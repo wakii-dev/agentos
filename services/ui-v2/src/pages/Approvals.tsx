@@ -19,6 +19,8 @@
  */
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useApprovalList, useApprovalStateFilter } from "@/lib/useApprovalList";
+import { ApprovalStateFilterBar } from "@/components/approvals/ApprovalStateFilter";
 import { useCapability, useCapabilitySet } from "@/lib/useCapability";
 import { cn } from "@/lib/format";
 import { defineMessages, t } from "@/lib/i18n";
@@ -26,7 +28,7 @@ import { TAB_STRIP_CLASS, useTabStrip } from "@/lib/useTabStrip";
 import { useApprovalFilters } from "@/lib/useApprovalFilters";
 import { useApprovalDeepLink } from "@/lib/useApprovalDeepLink";
 import { dateRangeInvalid, isFilterActive } from "@/lib/approvalFilters";
-import { EmptyState, ErrorNote, PageHeader, Spinner } from "@/components/ui";
+import { Button, EmptyState, ErrorNote, PageHeader, Spinner } from "@/components/ui";
 import { ApprovalFilterBar } from "@/components/approvals/ApprovalFilterBar";
 import { FILTER_MSG } from "@/components/approvals/ApprovalFilterBar.messages";
 import { ApprovalList } from "@/components/approvals/ApprovalList";
@@ -38,10 +40,6 @@ import { WriteConfirmationsSection } from "@/components/devices/WriteConfirmatio
 import { TabCountBadge } from "@/components/TabCountBadge";
 import { listLoadErrorMessage, approvalsApi, type Approval } from "@/lib/approvalsApi";
 import { FAILED_RUNS_KEY, failedRunsApi } from "@/lib/failedRunsApi";
-import { isWaitingForActor } from "@/lib/approvalActorReadiness";
-
-/** Nhịp đọc lại danh sách khi có phiếu chờ người phụ trách đăng ký PAT (#2156). */
-const ACTOR_WAIT_POLL_MS = 15_000;
 
 const MSG = defineMessages({
   tabPending: { id: "work.approvals.page.tab-pending", defaultMessage: "Chờ duyệt", description: "Tab phiếu đang chờ duyệt" },
@@ -67,6 +65,9 @@ const MSG = defineMessages({
   loading: { id: "work.approvals.page.loading", defaultMessage: "Đang tải phiếu duyệt…", description: "Spinner khi tải danh sách phiếu" },
   emptyHint: { id: "work.approvals.page.empty-hint", defaultMessage: "Phiếu duyệt sinh ra từ bước cần người xác nhận trong quy trình đang chạy.", description: "Gợi ý khi danh sách trống" },
   emptyFiltered: { id: "work.approvals.page.empty-filtered", defaultMessage: "Không có phiếu nào khớp bộ lọc.", description: "Trống vì bộ lọc/ô tìm đang bật loại hết phiếu (khác với chưa có phiếu nào)" },
+  more: { id: "work.approvals.page.more", defaultMessage: "Xem thêm", description: "Nút nạp thêm 10 phiếu (tab lịch sử)" },
+  moreLoading: { id: "work.approvals.page.more-loading", defaultMessage: "Đang tải thêm…", description: "Nút Xem thêm khi đang tải" },
+  countMore: { id: "work.approvals.page.count-more", defaultMessage: "Đang hiện {count} phiếu — bấm Xem thêm để xem tiếp", description: "Dòng đếm khi còn trang sau; {count} = số phiếu đang hiện" },
   emptyFilteredHint: { id: "work.approvals.page.empty-filtered-hint", defaultMessage: "Thử bỏ bớt bộ lọc, đổi từ khoá tìm kiếm hoặc bấm Xoá lọc.", description: "Gợi ý dưới thông báo không có phiếu khớp bộ lọc" },
 });
 
@@ -95,18 +96,10 @@ export function ApprovalsPage() {
   const rangeInvalid = dateRangeInvalid(applied);
   const filterActive = isFilterActive(applied);
 
-  const list = useQuery({
-    queryKey: ["approvals", tab, applied, sort],
-    queryFn: () => approvalsApi.list(tabStatus, applied, sort),
-    // Đổi bộ lọc: giữ danh sách cũ tới khi có dữ liệu mới (không nhấp nháy). ĐỔI TAB thì KHÔNG giữ
-    // (tránh hiện phiếu của tab khác). Khoảng ngày sai (Từ > Đến) ⇒ KHÔNG gọi server (sẽ 422) — thanh lọc báo lỗi tại ô.
-    // Tab "Chạy lỗi" không phải trạng thái phiếu ⇒ không gọi (FailedRunsPanel tự nạp dòng của nó).
-    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === tab ? prev : undefined),
-    enabled: !rangeInvalid && !onFailedTab,
-    // #2156: phiếu chờ người phụ trách đăng ký PAT ⇒ đọc lại định kỳ để khung vàng tự tắt khi
-    // họ đăng ký xong (server tính lại mỗi lần đọc); không có phiếu như vậy ⇒ không poll.
-    refetchInterval: (query) => (query.state.data ?? []).some(isWaitingForActor)
-      ? ACTOR_WAIT_POLL_MS : false,
+  // approvals-pagination-expiry: Chờ duyệt nạp đủ; các tab lịch sử theo trang 10 + "Xem thêm".
+  const { states, setStates } = useApprovalStateFilter();
+  const list = useApprovalList({
+    tab, filters: applied, sort, states, enabled: !rangeInvalid && !onFailedTab,
   });
 
   // KHÔNG kèm bộ lọc: badge luôn là số phiếu chờ duyệt chưa lọc (R-10). Cùng khoá với ChatApprovalCard.
@@ -144,9 +137,9 @@ export function ApprovalsPage() {
     setNotice("");
   };
   // `?id=` từ thông báo "Phiếu duyệt mới" (spec portal-notifications R-3) — chỉ xét danh sách thật của tab.
-  useApprovalDeepLink({ items: list.isPlaceholderData ? undefined : list.data, tab, setTab, onOpen: openApproval });
+  useApprovalDeepLink({ items: list.settled, tab, setTab, onOpen: openApproval });
 
-  const items = list.data ?? [];
+  const items = list.items;
   // Đang chờ dữ liệu của khoá mới mà chỉ có danh sách cũ (placeholderData) và danh sách cũ trống ⇒ chưa được
   // kết luận "không có phiếu" (sẽ nói sai trong lúc tải).
   const loading = list.isLoading || (!rangeInvalid && list.isPlaceholderData && items.length === 0);
@@ -155,7 +148,7 @@ export function ApprovalsPage() {
   const activeTab = TABS.find((item) => item.id === tab) ?? TABS[0];
   const count = pendingCount.data;
   // Dòng đếm: chỉ khi có số thật (không đang tải / lỗi / khoảng ngày sai); vùng live luôn có trong DOM.
-  const showCount = !loading && !list.isError && !rangeInvalid && list.data !== undefined;
+  const showCount = !loading && !list.isError && !rangeInvalid && list.settled !== undefined;
 
   return (
     <>
@@ -218,9 +211,14 @@ export function ApprovalsPage() {
           />
         </div>
       )}
+      {tab === "all" && (
+        <div className="mb-4">
+          <ApprovalStateFilterBar value={states} onChange={setStates} />
+        </div>
+      )}
       {!onFailedTab && (
         <p role="status" className="mb-3 min-h-5 text-sm text-muted">
-          {showCount ? t(FILTER_MSG.count, { count: items.length }) : ""}
+          {showCount ? t(list.hasMore ? MSG.countMore : FILTER_MSG.count, { count: items.length }) : ""}
         </p>
       )}
 
@@ -251,6 +249,13 @@ export function ApprovalsPage() {
                 items={items}
                 onOpen={openApproval}
               />
+            )}
+            {list.hasMore && (
+              <div className="mt-4 flex justify-center">
+                <Button variant="ghost" onClick={list.loadMore} disabled={list.loadingMore}>
+                  {t(list.loadingMore ? MSG.moreLoading : MSG.more)}
+                </Button>
+              </div>
             )}
           </>
         )}

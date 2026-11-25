@@ -47,7 +47,7 @@ from __future__ import annotations
 import logging
 import threading
 from contextlib import nullcontext
-from typing import Any, Callable, ContextManager, Iterator
+from typing import Any, Callable, ContextManager
 
 logger = logging.getLogger("agentos.runtime.migrations.guard")
 

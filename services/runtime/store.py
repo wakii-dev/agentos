@@ -320,7 +320,7 @@ class PgStore:
         return run_id
 
     def set_run_status(self, run_id: str, status: str, outputs: dict | None = None,
-                       error: str | None = None) -> None:
+                       error: str | None = None, *, approvals_decider: str | None = None) -> bool:
         """Update run status; a TERMINAL row is never clobbered to a DIFFERENT terminal
         status (MR-F / Hazard-2: a late ``failed`` must not downgrade ``cancelled``) — the
         UPDATE is then a no-op. Audited only when the row changed; ``succeeded`` also
@@ -341,12 +341,14 @@ class PgStore:
             if changed and status == "succeeded":  # AD-S5-4: completed | rejected
                 from .run_outcome import record_outcome
                 record_outcome(self, c, run_id, outputs)
-            closed = close_open_approvals(self, c, run_id, status) if changed and finished else []
+            closed = (close_open_approvals(self, c, run_id, status, decider=approvals_decider)
+                      if changed and finished else [])  # decider: why closed (#2440)
         if changed:
             self.audit(run_id=run_id, event_type=f"run.{status}",
                        payload={"error": error} if error else {})
             if finished:  # the status write already landed (never undone by its waits)
-                after_run_finished(self, run_id, status, closed)
+                after_run_finished(self, run_id, status, closed, decider=approvals_decider)
+        return changed
 
     def reap_stale_runs(self, *, stale_seconds: int) -> list[str]:
         """Backstop sweep: fail runs stuck in a NON-terminal status way past any
@@ -549,25 +551,23 @@ class PgStore:
         approval_id = f"appr_{uuid.uuid4().hex[:16]}"
         tenant_id = self._run_tenant(run_id)
         required = max(1, int(required_approvers))
-        # MR-F / P1-8 (P2): the partial UNIQUE(run_id, step_id) WHERE
-        # status='pending' index (migration ``approvals_pending_unique``) is the
-        # data-layer idempotency key. ``ON CONFLICT (run_id, step_id) WHERE
-        # status='pending' DO NOTHING`` makes a CONCURRENT duplicate pending insert
-        # a transaction-safe no-op (instead of a UniqueViolation that would abort
-        # the txn) — closing the find_open_approval→create_approval TOCTOU. We
-        # detect the conflict via ``RETURNING`` (no row → the insert was skipped)
-        # and fall back to the existing pending approval for the step.
+        # MR-F / P1-8: the partial UNIQUE(run_id, step_id) WHERE status='pending' index
+        # (``approvals_pending_unique``) makes a CONCURRENT duplicate pending insert a
+        # no-op (no RETURNING row ⇒ reuse it): no TOCTOU. ``expires_at``: #2440 R-1.
+        from .approval_expiry import expires_at_for
+        now = self._now()
         with self._conn() as c:
             cur = self._exec(
                 c,
                 "INSERT INTO approvals (approval_id, run_id, step_id, approver_role, status, "
                 "payload_json, created_at, tenant_id, required_approvers, escalated, amount, "
-                "signatures_json, assigned_sub) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                "signatures_json, assigned_sub, expires_at) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
                 "ON CONFLICT (run_id, step_id) WHERE status='pending' DO NOTHING "
                 "RETURNING approval_id",
                 (approval_id, run_id, step_id, approver_role, "pending",
-                 self._json(payload), self._now(), tenant_id,
-                 required, bool(escalated), amount, self._json([]), assigned_sub or None),
+                 self._json(payload), now, tenant_id, required, bool(escalated), amount,
+                 self._json([]), assigned_sub or None, expires_at_for(self, run_id, step_id, now)),
             )
             inserted = cur.fetchone()
         if inserted is None:

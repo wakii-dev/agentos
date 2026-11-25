@@ -264,6 +264,8 @@ def _apply_approval_side_tables_postgres(conn) -> None:
     from .approval_amendments import apply_postgres as apply_amendments_pg
     from .approval_auto_rules import apply_postgres as apply_auto_rules_pg
     from .approval_step_policies import apply_postgres as apply_step_policies_pg
+    from .approvals_expiry import apply_postgres as apply_appr_expiry_pg
     apply_amendments_pg(conn)
     apply_auto_rules_pg(conn)
     apply_step_policies_pg(conn)
+    apply_appr_expiry_pg(conn)  # after step policies: adds their ttl_hours (#2440)

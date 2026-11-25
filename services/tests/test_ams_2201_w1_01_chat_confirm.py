@@ -79,7 +79,7 @@ def _is_write_or_handoff(step: dict) -> bool:
 def test_one_chat_approval_and_every_write_handoff_and_approval_waits_for_it():
     steps = _steps()
     order = list(steps)
-    assert _wf()["version"] == "1.55.0"  # #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); 1.50.0 = #2201 (s06_chat_confirm); 1.51.0 = #2053 (+ wf_ams_inc_02_3 target)
+    assert _wf()["version"] == "1.61.0"  # #2377: W1-01 1.55.1 (ams_required_fields 1.1.0); #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); 1.50.0 = #2201 (s06_chat_confirm); 1.51.0 = #2053 (+ wf_ams_inc_02_3 target)
     chat = [s for s in steps.values() if s["type"] == "approval"
             and "s00_run_mode" in str(s.get("guard"))]
     # #2380: exactly one of two chat cards fires (the second one also picks the Monitor)
@@ -324,7 +324,11 @@ def test_chat_run_with_only_the_key_runs_through_after_the_confirmation(definiti
     state = engine._state[runs[1]["run_id"]]
     step = next(s for s in state["compiled"].definition["steps"] if s["id"] == "s07c_action")
     assert "updated" not in state["vars"]["ticket"]
-    assert _resolve_value(step["inputs"], state["vars"])["item_version"] == issue["updated"]
+    # #2451: #2375 — item_version is s03v_requester_version's content version (sha256), not
+    # the raw `updated`; on a chat run s03v reads s01a, so it is set and drives s07c
+    version = state["vars"]["s03v_requester_version"]["rows_derived"][0]["version"]
+    assert version.startswith("sha256:") and version != issue["updated"]
+    assert _resolve_value(step["inputs"], state["vars"])["item_version"] == version
 
 
 def test_chat_card_shows_ticket_use_case_missing_data_and_monitor():

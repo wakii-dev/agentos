@@ -99,7 +99,7 @@ def test_every_w1_01_handoff_still_reads_the_s03v_version():
         assert "s03v_requester_version" in step["depends_on"], sid
 
 
-# ── s01t: the tracking label stops a scan only on a Re-Open ticket (#2413 R-11) ─────────
+# ── s01t: the tracking label never stops a scan (#2450, reverses #2413 R-11) ───────────
 
 def _tracking(labels, status="2. IN PROGRESS", chat=0, tracking_cfg=None) -> dict:
     step = _steps()["s01t_tracking"]
@@ -121,7 +121,7 @@ def test_the_tracking_label_is_table_data():
 
 
 @pytest.mark.parametrize(("labels", "status", "chat", "skip"), [
-    (["Data_Bravo", "Oshin"], "8. Re-Open", 0, 1),         # R-11: label + Re-Open ⇒ stopped
+    (["Data_Bravo", "Oshin"], "8. Re-Open", 0, 0),         # #2450: label + Re-Open ⇒ runs too
     (["Oshin"], "2. IN PROGRESS", 0, 0),                    # R-11: label, another status ⇒ runs
     (["Oshin"], "0. OPEN", 0, 0),
     (["Oshin"], "8. Re-Open", 1, 0),                        # a person asked from chat
@@ -143,8 +143,9 @@ def test_an_empty_tracking_table_skips_nothing():
 
 
 def test_a_renamed_label_follows_the_table():
-    assert _tracking(["Tracked"], "8. Re-Open", tracking_cfg=[{"label": "Tracked"}])["skip"] == 1
-    assert _tracking(["Tracked"], tracking_cfg=[{"label": "Tracked"}])["skip"] == 0
+    row = _tracking(["Tracked"], "8. Re-Open", tracking_cfg=[{"label": "Tracked"}])
+    assert (row["tracked_label"], row["skip"]) == ("Tracked", 0)   # #2450: tracked, never stopped
+    assert _tracking(["Oshin"], "8. Re-Open", tracking_cfg=[{"label": "Tracked"}])["tracked_label"] == ""
 
 
 def _vars(skip: int) -> dict:
@@ -214,4 +215,4 @@ def test_s07c_caps_the_automatic_reruns_at_ten_a_day():
 
 
 def test_w1_01_version():
-    assert _w1_01()["version"] == "1.60.4"  # #2307: W1-01 1.60.4 (FADS · INC-18.1 fields row); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11 (Oshin stops a Re-Open only); #2411-#2413; #2367 (code in name); #2414 INC-06.1 fields row; #2375: content version, tracking stop, daily cap
+    assert _w1_01()["version"] == "1.61.1"  # #2307: W1-01 1.61.1 (FADS · INC-18.1 fields row, ghép ci); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11 (Oshin stops a Re-Open only); #2411-#2413; #2367 (code in name); #2414 INC-06.1 fields row; #2375: content version, tracking stop, daily cap

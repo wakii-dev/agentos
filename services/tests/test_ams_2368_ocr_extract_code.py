@@ -154,7 +154,7 @@ def test_the_rule_is_data_and_reads_only_the_ocr_text_and_the_ticket_codes(pack)
     # #2415 (R-8, AD-6): + the near pictures of s02c and their re-read (s02d2_code_reread)
     row = step["inputs"]["rows"][0]
     assert set(row) == {"read", "ex", "not_read", "ocr_unread", "fetch_failed", "codes",
-                        "near_items", "rr", "rr_report"}
+                        "near_items", "rr", "rr_report", "dr", "dr_items", "dr_report"}
     assert row["codes"] == "${s00b_ticket_facts.rows_derived.0.run_codes}"
     assert "s03" not in data["fields_raw"] and "s04" not in data["fields_raw"]
 

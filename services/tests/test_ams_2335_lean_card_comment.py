@@ -62,7 +62,10 @@ def test_w1_02_is_republished():
 
 @pytest.mark.parametrize("sid", COMMENTS)
 def test_the_comment_is_the_summary_and_the_check_note_only(sid):
-    body = _steps()[sid]["params"]["comment_body"]
+    # #2451: #2360 (85959f95) — the comment row is built once in s04e_comment_text (old_body)
+    assert _steps()[sid]["params"]["comment_body"] == (
+        "${s04e_comment_text.rows_derived.0.comment_body}")
+    body = _steps()["s04e_comment_text"]["inputs"]["rows"][0]["old_body"]
     assert body == COMMENT
     for word in ("PL:", "Chuỗi", "Hạn xử lý", "Epic", "s02f_assignee_line"):
         assert word not in body, word

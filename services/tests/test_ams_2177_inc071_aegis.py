@@ -27,7 +27,7 @@ PACKS = Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs"
 W2 = PACKS / "ams-w2-order-payment-investigation.json"
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 WF = "wf_ams_inc_07_1"
-O = "99001000000000000001"
+ORG_ID = "99001000000000000001"
 STEPS = {
     "s00a_jira_get_issue": ("mcp_jira_jira_get_issue", "1.0.3"),
     "s00m_monitor_email": ("mcp_jira_jira_get_user_access", "1.0.2"),  # #2177 monitor chosen (#2218 pattern)
@@ -100,10 +100,10 @@ def test_long_chau_only_read_only_and_every_lookup_is_the_monitor_s():
 
 def test_the_order_codes_are_read_in_turn_from_the_field_and_the_ticket():
     facts = _derive("s00b_ticket_facts", {
-        "order_code": f"{O}561, {O}564", "order_codes_in": None, "summary": "Ticket mẫu", "monitor_email": "m@mock.example",
-        "description": f"Các đơn: {O}562; {O}564 (trùng). Đơn {O}5650 sai độ dài. Voucher lcp_mock1 lỗi",
+        "order_code": f"{ORG_ID}561, {ORG_ID}564", "order_codes_in": None, "summary": "Ticket mẫu", "monitor_email": "m@mock.example",
+        "description": f"Các đơn: {ORG_ID}562; {ORG_ID}564 (trùng). Đơn {ORG_ID}5650 sai độ dài. Voucher lcp_mock1 lỗi",
         "max_orders": 2})
-    assert facts["order_codes"] == [f"{O}561", f"{O}564"]  # first-seen order, capped by data
+    assert facts["order_codes"] == [f"{ORG_ID}561", f"{ORG_ID}564"]  # first-seen order, capped by data
     assert facts["n_dropped"] == 1  # …562 is past the cap; the 24-digit token is not a code
     assert facts["voucher_codes"] == ["LCP_MOCK1"]
     assert facts["lookup"] == [{"order_code": c, "monitor_email": "m@mock.example"} for c in facts["order_codes"]]
@@ -166,9 +166,10 @@ def test_the_table_rows_are_the_template_s_and_the_ticket_pl_follows_the_rank():
     assert none["handoff_pl"] is None and none["ticket_note"].endswith("bị lỗi hoàn tất.")
 
 
+# #2451: #2436 (941dd06d) renamed O -> ORG_ID but missed these uses (NameError)
 def _ops_case(**over) -> dict:
     """TADS-67496 (vận hành 23/11): 2 đơn treo, 1 đã dùng, 1 không còn voucher, 3 đơn vướng."""
-    codes = [f"{O}{n}" for n in (601, 602, 603, 604)]
+    codes = [f"{ORG_ID}{n}" for n in (601, 602, 603, 604)]
     ids = ["pl_pl2_2", "pl_pl2_2", "pl_pl1", "no_active_exchange"]
     pls = ["PL2.2", "PL2.2", "PL1", ""]
     vouchers = ["LCP_A đang treo (Unused)", "LCP_B đang treo (Unused)", "LCP_C đã dùng (Used)", ""]
@@ -197,9 +198,9 @@ def test_the_comment_is_one_line_per_result_and_one_ask():
     lines = _ops_case()["ticket_note"].split("\n")
     assert lines == [
         "Kiểm 4 đơn:",
-        f"- Voucher đổi điểm đang treo: {O}601 (LCP_A), {O}602 (LCP_B).",
-        f"- Voucher đổi điểm đã dùng: {O}603 (LCP_C).",
-        f"- Không còn voucher đổi điểm: {O}604.",
+        f"- Voucher đổi điểm đang treo: {ORG_ID}601 (LCP_A), {ORG_ID}602 (LCP_B).",
+        f"- Voucher đổi điểm đã dùng: {ORG_ID}603 (LCP_C).",
+        f"- Không còn voucher đổi điểm: {ORG_ID}604.",
         "Chuyển PL2.2 — team Loyalty: nhờ clear voucher + hoàn điểm cho đơn có voucher đang treo."]
     assert "Bước 5" not in "\n".join(lines)
     assert "báo HOT" not in "\n".join(lines)  # #2433: vận hành bỏ câu nghi sự cố khỏi comment
@@ -280,9 +281,9 @@ def test_several_orders_come_from_the_list_field_the_single_field_and_the_ticket
     assert ins["order_codes"]["type"] == "array" and ins["order_codes"]["required"] is False
     assert ins["order_codes"]["items"]["pattern"] == ins["order_code"]["pattern"]
     facts = _derive("s00b_ticket_facts", {
-        "order_code": f"{O}564", "order_codes_in": [f"{O}561", f"{O}564"], "summary": "Ticket mẫu",
-        "description": f"Đơn {O}562", "monitor_email": "m@mock.example", "max_orders": 10})
-    assert facts["order_codes"] == [f"{O}564", f"{O}561", f"{O}562"]
+        "order_code": f"{ORG_ID}564", "order_codes_in": [f"{ORG_ID}561", f"{ORG_ID}564"], "summary": "Ticket mẫu",
+        "description": f"Đơn {ORG_ID}562", "monitor_email": "m@mock.example", "max_orders": 10})
+    assert facts["order_codes"] == [f"{ORG_ID}564", f"{ORG_ID}561", f"{ORG_ID}562"]
     empty = _derive("s00b_ticket_facts", {"order_code": None, "order_codes_in": None, "summary": "",
-                                         "description": f"{O}565", "monitor_email": "m@mock.example", "max_orders": 10})
-    assert empty["order_codes"] == [f"{O}565"]
+                                         "description": f"{ORG_ID}565", "monitor_email": "m@mock.example", "max_orders": 10})
+    assert empty["order_codes"] == [f"{ORG_ID}565"]

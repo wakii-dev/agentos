@@ -883,6 +883,10 @@
     "defaultMessage": "Nạp tệp từ hệ thống ngoài",
     "description": "Nhãn loại sự kiện nhật ký `mcp.file.ingested`"
   },
+  "admin.audit.event.mcp-file-outbound": {
+    "defaultMessage": "Gửi tệp sang hệ thống ngoài",
+    "description": "Nhãn loại sự kiện nhật ký `mcp.file.outbound` (tools/mcp_file_input.py): nền tảng gửi một tệp (theo tham chiếu) cho công cụ ghi của hệ thống ngoài"
+  },
   "admin.audit.event.notify-recipient-added": {
     "defaultMessage": "Thêm người nhận thông báo",
     "description": "Nhãn loại sự kiện nhật ký `notify.recipient.added`"
@@ -890,6 +894,10 @@
   "admin.audit.event.notify-recipient-removed": {
     "defaultMessage": "Bớt người nhận thông báo",
     "description": "Nhãn loại sự kiện nhật ký `notify.recipient.removed`"
+  },
+  "admin.audit.event.notify-run-failed-alert": {
+    "defaultMessage": "Báo chủ ca làm khi ca chạy theo lịch thất bại",
+    "description": "Nhãn loại sự kiện nhật ký `notify.run_failed_alert` (run_failure_alert.py): báo qua FPT Chat cho chủ ca làm một lần khi ca do lịch khởi chạy kết thúc lỗi"
   },
   "admin.audit.event.notify-send-duplicate": {
     "defaultMessage": "Bỏ thông báo trùng",
@@ -910,6 +918,10 @@
   "admin.audit.event.notify-send-skipped": {
     "defaultMessage": "Bỏ qua gửi thông báo",
     "description": "Nhãn loại sự kiện nhật ký `notify.send.skipped`"
+  },
+  "admin.audit.event.pack-catalog-reseed": {
+    "defaultMessage": "Cập nhật khai báo công cụ của gói theo hợp đồng nền tảng",
+    "description": "Nhãn loại sự kiện nhật ký `pack.catalog.reseed` (workforce_seed/pack_tools.py): dòng công cụ được seed từ hợp đồng được ghi lại theo hợp đồng hiện tại"
   },
   "admin.audit.event.pack-failed": {
     "defaultMessage": "Đồng bộ gói nhân viên số không thành công",
@@ -1143,6 +1155,10 @@
     "defaultMessage": "Xóa lịch chạy",
     "description": "Nhãn loại sự kiện nhật ký `schedule.deleted`"
   },
+  "admin.audit.event.schedule-skipped": {
+    "defaultMessage": "Bỏ qua lần chạy theo lịch",
+    "description": "Nhãn loại sự kiện nhật ký `schedule.skipped` (schedule_skip.py): lịch không khởi chạy vì trong ngày đã có ca chạy tay thành công"
+  },
   "admin.audit.event.schedule-updated": {
     "defaultMessage": "Sửa lịch chạy",
     "description": "Nhãn loại sự kiện nhật ký `schedule.updated`"
@@ -1154,6 +1170,10 @@
   "admin.audit.event.service-grant-revoked": {
     "defaultMessage": "Thu hồi quyền dùng dịch vụ",
     "description": "Nhãn loại sự kiện nhật ký `service_grant.revoked`"
+  },
+  "admin.audit.event.session-api-read": {
+    "defaultMessage": "Đọc dữ liệu cổng bằng phiên đăng nhập của người chạy",
+    "description": "Nhãn loại sự kiện nhật ký `session_api.read` (activities/portal_session_api.py): đọc API JSON của cổng bằng phiên đăng nhập của chính người chạy"
   },
   "admin.audit.event.session-bindings-inherited": {
     "defaultMessage": "Phiên mới thừa hưởng liên kết của phiên cũ",
@@ -1178,6 +1198,10 @@
   "admin.audit.event.session-owner-transferred": {
     "defaultMessage": "Chuyển chủ phiên đăng nhập",
     "description": "Nhãn loại sự kiện nhật ký `session.owner_transferred`"
+  },
+  "admin.audit.event.session-refreshed": {
+    "defaultMessage": "Làm mới phiên đăng nhập",
+    "description": "Nhãn loại sự kiện nhật ký `session.refreshed` (routes_runtime_sessions.py): máy chạy ghi lại phiên đăng nhập đã làm mới"
   },
   "admin.audit.event.session-remediation-applied": {
     "defaultMessage": "Đã sửa liên kết phiên đăng nhập",
@@ -1414,6 +1438,10 @@
   "admin.audit.event.workflow-ocr": {
     "defaultMessage": "Đọc ảnh (OCR) trong quy trình",
     "description": "Nhãn loại sự kiện nhật ký `workflow.ocr`"
+  },
+  "admin.audit.event.workflow-prior-table-reused": {
+    "defaultMessage": "Dùng lại bảng kết quả của ca làm trước",
+    "description": "Nhãn loại sự kiện nhật ký `workflow.prior_table_reused` (activities/prior_run_table.py): dùng bảng kết quả của ca trước cùng quy trình, cùng mã tra cứu"
   },
   "admin.audit.event.workflow-publish-refused": {
     "defaultMessage": "Từ chối phát hành quy trình",
@@ -17059,6 +17087,10 @@
     "defaultMessage": "Phân tích Marketing",
     "description": "Vai trò marketing.analyst"
   },
+  "shell.role.marketing-approver": {
+    "defaultMessage": "Người duyệt Marketing",
+    "description": "Vai trò marketing.approver (duyệt phiếu Marketing không phải đăng bài, MKT-03 #2209)"
+  },
   "shell.role.marketing-editor": {
     "defaultMessage": "Biên tập Marketing",
     "description": "Vai trò marketing.editor"
@@ -21787,6 +21819,18 @@
     "defaultMessage": "(đã rút gọn) — nội dung dài, chỉ hiện phần đầu.",
     "description": "Tham số đã bị rút gọn vì quá dài"
   },
+  "work.approvals.expiry.cancel-expired": {
+    "defaultMessage": "Hết hạn duyệt (quá 7 ngày)",
+    "description": "Lý do phiếu Đã huỷ: không ai duyệt trước hạn"
+  },
+  "work.approvals.expiry.cancel-run-ended": {
+    "defaultMessage": "Ca làm đã kết thúc",
+    "description": "Lý do phiếu Đã huỷ: ca làm của phiếu đã kết thúc trước khi có quyết định"
+  },
+  "work.approvals.expiry.expiring": {
+    "defaultMessage": "{hours, plural, =0 {Sắp hết hạn, quá hạn phiếu sẽ tự huỷ} other {Còn # giờ, quá hạn phiếu sẽ tự huỷ}}",
+    "description": "Phiếu chờ sắp hết hạn duyệt; {hours} = số giờ còn lại"
+  },
   "work.approvals.failed.cancel": {
     "defaultMessage": "Huỷ",
     "description": "Nút huỷ trong các hộp của tab Chạy lỗi và hộp Cho quét lại"
@@ -22311,6 +22355,10 @@
     "defaultMessage": "Đã duyệt phiếu.",
     "description": "Thông báo sau khi duyệt"
   },
+  "work.approvals.page.count-more": {
+    "defaultMessage": "Đang hiện {count} phiếu — bấm Xem thêm để xem tiếp",
+    "description": "Dòng đếm khi còn trang sau; {count} = số phiếu đang hiện"
+  },
   "work.approvals.page.desc": {
     "defaultMessage": "Những việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp. Đồng ý duyệt không bắt buộc ghi chú; Từ chối phải kèm ghi chú nói rõ vì sao để sau này tra lại được.",
     "description": "Mô tả trang Phiếu duyệt"
@@ -22346,6 +22394,14 @@
   "work.approvals.page.loading": {
     "defaultMessage": "Đang tải phiếu duyệt…",
     "description": "Spinner khi tải danh sách phiếu"
+  },
+  "work.approvals.page.more": {
+    "defaultMessage": "Xem thêm",
+    "description": "Nút nạp thêm 10 phiếu (tab lịch sử)"
+  },
+  "work.approvals.page.more-loading": {
+    "defaultMessage": "Đang tải thêm…",
+    "description": "Nút Xem thêm khi đang tải"
   },
   "work.approvals.page.no-decide": {
     "defaultMessage": "Bạn chưa được cấp quyền quyết định phiếu duyệt (approvals.decide). Bạn vẫn xem được danh sách, nhưng thao tác duyệt/từ chối sẽ bị từ chối.",
@@ -22514,6 +22570,10 @@
   "work.approvals.scan-block.release-title": {
     "defaultMessage": "Cho quét lại ticket {key}",
     "description": "Tiêu đề hộp Cho quét lại và aria-label nút; {key} = mã ticket"
+  },
+  "work.approvals.state-filter.group": {
+    "defaultMessage": "Lọc theo trạng thái",
+    "description": "aria-label nhóm nút lọc trạng thái trong tab Tất cả"
   },
   "work.approvals.ticket-set.summary": {
     "defaultMessage": "{count, plural, other {{count} ticket}}: {keys}",

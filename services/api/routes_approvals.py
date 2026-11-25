@@ -17,10 +17,11 @@ from pydantic import BaseModel, field_validator
 
 from .auth import Principal, bearer, current_principal, require_permission, tenant_of
 from ._approval_run_ended import refuse_if_run_ended
-from ._approval_actor_ready import (
-    refuse_card_if_actor_not_ready, refuse_if_actor_not_ready, with_actor_readiness)
+from ._approval_actor_ready import refuse_card_if_actor_not_ready, refuse_if_actor_not_ready
 from ._approval_filters import QueryList, approval_facets, parse_filter_params
-from ._approval_visibility import only_assigned, scoped_inbox, with_scan_labels
+from ._approval_list import read_list
+from ._approval_page import PageLimit, parse_states
+from ._approval_visibility import only_assigned, scoped_inbox
 
 logger = logging.getLogger("agentos.api.routes_approvals")
 
@@ -51,19 +52,17 @@ async def list_approvals(
         priority: QueryList = None, project: QueryList = None, sort: str | None = None,
         decided_by: QueryList = None, created_from: str | None = None,
         created_to: str | None = None, ticket: str | None = None,
-        creds: HTTPAuthorizationCredentials | None = Depends(bearer)) -> list[dict]:
+        state: QueryList = None, limit: PageLimit = None,
+        cursor: str | None = None,
+        creds: HTTPAuthorizationCredentials | None = Depends(bearer)) -> list[dict] | dict:
+    """No ``limit`` ⇒ the whole visible list (array, as before); ``limit`` ⇒ one page
+    ``{items, next_cursor}`` (approvals-pagination-expiry R-5/R-9). Pipeline: ``_approval_list``."""
     f = parse_filter_params(priority=priority, project=project, decided_by=decided_by, sort=sort,
                             created_from=created_from, created_to=created_to, ticket=ticket)
+    states = parse_states(state, cursor)
     store = _get_store()
-    rows = with_scan_labels(store, p, f.select(_visible_rows(store, p, status)))  # R-12 + v2 R-5
-    from ._approval_options import with_editable_inputs  # R-10: the card's editable fields
-    rows = with_editable_inputs(store, rows)
-    from .authz_evaluator import authorize
-    if authorize(p, "approvals.decide", _telemetry=False).allow:  # names read AS the approver
-        from ._approval_labels import attach_labels  # approval-picker-dropdown R-7
-        rows = await attach_labels(store, rows, token=getattr(creds, "credentials", None),
-                                   sub=str(p.username))
-    return with_actor_readiness(store, rows)  # #2156: live
+    return await read_list(store, p, _visible_rows(store, p, status), f=f, states=states,
+                           limit=limit, cursor=cursor, token=getattr(creds, "credentials", None))
 
 
 @router.get("/approvals/facets")

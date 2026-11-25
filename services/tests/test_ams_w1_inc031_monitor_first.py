@@ -270,14 +270,13 @@ def _required_rows() -> list[dict]:
 
 def _missing(attachments) -> list[str]:
     """``s03r_required`` on an INC-03.1 ticket that names its order code (#2333)."""
-    from services.runtime.specs.expr_engine import evaluate
+    # #2451: #2403 (e0b7d972) — ams_ticket_required_check is a multi-op pipeline; run it whole
+    from services.tests._ams_required_check import required_check
 
     col = {"use_case": "INC-03.1", "required": _required_rows(), "summary": "",
            "description": f"Mã đơn {CODE}", "comments": [], "attachments": attachments,
-           "provided": {}}
-    for d in _steps()["s03r_required"]["params"]["derivations"]:
-        col[d["as"]] = evaluate(d["expr"], {"col": col})
-    return list(col["missing_list"])
+           "provided": {}, "agent_comment_times": []}
+    return list(required_check([col])[0]["missing_list"])
 
 
 def _verdict(lint_ctx, **facts) -> dict:

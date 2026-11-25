@@ -75,4 +75,8 @@ def test_no_write_step_consumes_ticket_view() -> None:
     steps = _wf("wf_ams_w1_02")["steps"]
     users = [s["id"] for s in steps
              if s["id"] != "s05_approval" and "ticket_view" in json.dumps(s, ensure_ascii=False)]
-    assert users == []  # R-5: display only, the write steps are untouched
+    # #2451: the later approval cards show it too (#2226 s05c, #2135 s05t, #2259 s05a,
+    # #2201 s05h) — still display only: every user is an approval card, no write step
+    assert users == ["s05h_chat_approval", "s05t_confirm_approval", "s05a_assign_approval",
+                     "s05c_conclusion_approval"]
+    assert {s["type"] for s in steps if s["id"] in users} == {"approval"}

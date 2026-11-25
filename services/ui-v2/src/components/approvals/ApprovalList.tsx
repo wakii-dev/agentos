@@ -21,6 +21,7 @@ import { isWaitingForActor } from "@/lib/approvalActorReadiness";
 import { cn, fmtDateTime } from "@/lib/format";
 import { deciderLabel, isApprovalDecided } from "@/lib/approvalDecider";
 import { RoleName } from "@/components/admin/RoleName";
+import { ApprovalExpiryNote, isExpiringSoon } from "@/components/approvals/ApprovalExpiryNote";
 
 const MSG = defineMessages({
   open: { id: "work.approvals.list.open", defaultMessage: "Mở phiếu duyệt: {title}", description: "aria-label nút mở một phiếu duyệt; {title} = tiêu đề phiếu" },
@@ -63,13 +64,17 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
   const externalContent = egressBindingsOf(approval).some((b) => b.external_content);
   // #2156: người phụ trách chưa có PAT ⇒ dòng tô vàng (token status-warn) + huy hiệu.
   const waitingPat = isWaitingForActor(approval);
+  // approvals-pagination-expiry R-4: còn dưới 24 giờ tới hạn ⇒ tô vàng (server đã đưa lên đầu).
+  const expiring = isExpiringSoon(approval);
+  const warn = waitingPat || expiring;
 
   return (
     <li
       data-waiting-pat={waitingPat ? "true" : undefined}
+      data-expiring={expiring ? "true" : undefined}
       className={cn(
         "rounded-2xl border shadow-[var(--shadow-card)] transition duration-200 hover:border-accent/35",
-        waitingPat ? "border-status-warn bg-status-warn-bg" : "border-line bg-card",
+        warn ? "border-status-warn bg-status-warn-bg" : "border-line bg-card",
       )}
     >
       <div className="flex flex-col gap-2 p-4 sm:flex-row sm:items-start sm:justify-between">
@@ -116,6 +121,7 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
             )}
             {typeof submittedBy === "string" && submittedBy && <span>{t(MSG.submittedBy, { name: submittedBy })}</span>}
             <span>{fmtDateTime(shownAtOf(approval))}</span>
+            <ApprovalExpiryNote approval={approval} />
           </span>
         </button>
 

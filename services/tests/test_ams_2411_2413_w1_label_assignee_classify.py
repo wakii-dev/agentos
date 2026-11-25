@@ -17,7 +17,7 @@ W1-01 08:33 scored INC-03.1 = INC-03.2 = INC-05.1 = 1 (tie ⇒ no route); W1-02 
 
 Offline, no DB. Red when reverted: R-1 the ``labels_final`` guard; R-2 the 1.3.0 pin / expr;
 R-3 / R-4 / R-5 the 1.1.0 derivations; R-6 the table rows (TADS-67441 ties again).
-R-11 (W1-01 1.59.0): ``s01t_tracking.skip`` stops only a tracking-labelled ticket that is Re-Open
+#2450 (W1-01 1.61.0): ``s01t_tracking.skip`` is always 0 (Oshin only tracks). Before — R-11 (W1-01 1.59.0): ``s01t_tracking.skip`` stopped only a tracking-labelled ticket that is Re-Open
 (and not a chat run) — red when the ``not col['reopen']`` rule of #2375 is put back.
 """
 from __future__ import annotations
@@ -323,19 +323,19 @@ def test_without_the_flag_no_assignee_is_written():
     assert "assignee" not in col["fields"]
 
 
-# ── R-11 (#2413): the tracking label stops a scan only on a Re-Open ticket ───────────────────
+# ── R-11 (#2413), reversed by #2450: the tracking label never stops a scan ─────────────
 
 @pytest.mark.parametrize(("labels", "status", "chat", "skip"), [
     (["Oshin"], "0. OPEN", 0, 0),          # labelled, Open, automatic ⇒ runs like an unlabelled one
     (["Oshin"], "2. IN PROGRESS", 0, 0),   # labelled, any other status ⇒ runs
-    (["Oshin"], "8. Re-Open", 0, 1),       # labelled + Re-Open, automatic ⇒ stopped
-    (["Data_Bravo", "Oshin"], "8. Re-Open", 0, 1),
+    (["Oshin"], "8. Re-Open", 0, 0),       # #2450: labelled + Re-Open, automatic ⇒ runs too
+    (["Data_Bravo", "Oshin"], "8. Re-Open", 0, 0),
     (["Oshin"], "8. Re-Open", 1, 0),       # labelled + Re-Open, run from chat ⇒ runs
     ([], "8. Re-Open", 0, 0),              # no label + Re-Open ⇒ runs
     (["Data_Bravo"], "8. Re-Open", 0, 0),  # another label + Re-Open ⇒ runs
 ], ids=["oshin_open", "oshin_in_progress", "oshin_reopen", "oshin_among_labels_reopen",
         "oshin_reopen_chat", "no_label_reopen", "other_label_reopen"])
-def test_r11_only_a_labelled_reopen_ticket_is_stopped(labels, status, chat, skip):
+def test_2450_no_labelled_ticket_is_stopped(labels, status, chat, skip):
     assert _tracking(labels, status, chat)["skip"] == skip
 
 

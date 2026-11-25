@@ -41,17 +41,20 @@ def run_has_ended(run: dict | None) -> bool:
             and not str(run.get("error") or "").startswith(REAPED_ERROR_PREFIX))
 
 
-def close_open_approvals(store: Any, conn: Any, run_id: str, run_status: str) -> list[dict]:
+def close_open_approvals(store: Any, conn: Any, run_id: str, run_status: str, *,
+                         decider: str | None = None) -> list[dict]:
     """Move ``run_id``'s pending approvals to ``cancelled`` on ``conn`` (the run-status
     transaction). Returns ``[{approval_id, step_id}]`` of the rows closed. Runs in a
-    SAVEPOINT: a failure here is logged and rolled back alone, never the status write."""
+    SAVEPOINT: a failure here is logged and rolled back alone, never the status write.
+    ``decider`` (default :data:`RUN_ENDED_DECIDER`) names why: ``system:expired`` when the
+    run ended because the approval passed its deadline (``approval_expiry``)."""
     try:
         with conn.transaction():
             rows = store._fetchall(  # noqa: SLF001 - store-internal helper, same transaction
                 conn,
                 "UPDATE approvals SET status='cancelled', decided_by=%s, decided_at=%s "
                 "WHERE run_id=%s AND status='pending' RETURNING approval_id, step_id",
-                (RUN_ENDED_DECIDER, store._now(), run_id),
+                (decider or RUN_ENDED_DECIDER, store._now(), run_id),
             )
     except psycopg.Error as exc:
         logger.warning("closing approvals of run %s (%s) failed: %s", run_id, run_status, exc)
@@ -60,12 +63,12 @@ def close_open_approvals(store: Any, conn: Any, run_id: str, run_status: str) ->
 
 
 def after_run_finished(store: Any, run_id: str, run_status: str,
-                       closed_approvals: list[dict]) -> None:
+                       closed_approvals: list[dict], *, decider: str | None = None) -> None:
     """After the terminal status committed: audit each closed approval, close the run's
     login waits and update its failed-run row. Never raises — the status write landed."""
     for row in closed_approvals:
         store.audit(run_id=run_id, event_type="approval.cancelled",
-                    payload={**row, "reason": f"run_{run_status}"})
+                    payload={**row, "reason": _reason(run_status, decider)})
     try:  # a lingering notice is resolvable (pending_login_waits skips finished runs)
         from .session_resume import close_login_waits
         close_login_waits(store, run_id, run_status)
@@ -77,6 +80,12 @@ def after_run_finished(store: Any, run_id: str, run_status: str,
     except Exception as exc:  # noqa: BLE001 — never undo the status write
         logger.warning("failed-run row of run %s not updated: %s", run_id, exc)
 
+
+def _reason(run_status: str, decider: str | None) -> str:
+    """The audit reason: ``expired`` for a deadline, else ``run_<status>`` (#2111)."""
+    from .approval_expiry import EXPIRED_DECIDER
+
+    return "expired" if decider == EXPIRED_DECIDER else f"run_{run_status}"
 
 __all__ = ["RUN_ENDED_DECIDER", "after_run_finished", "close_open_approvals",
            "run_has_ended"]

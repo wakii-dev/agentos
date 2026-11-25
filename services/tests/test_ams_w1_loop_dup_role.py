@@ -79,7 +79,10 @@ def test_the_same_ask_back_text_is_posted_once_per_ticket(comments, want):
 def test_the_ask_back_is_written_once(posted, want):
     step = _w1()["s05_jira_add_comment"]
     assert "s05a_ask_text" in step["depends_on"] and "s07b_route" in step["depends_on"]
-    assert step["params"]["comment_body"] == "${s05a_ask_text.rows_derived.0.body}"
+    # #2451: #1942 (9bcba186) — one comment per s05a row, written as that row's Monitor
+    assert step["for_each"]["over"] == "${s05a_ask_text.rows_derived}"
+    assert step["for_each"]["max_items"] == 1
+    assert step["params"]["comment_body"] == "${item.body}"
     vars_ = {"s03_evaluator": {"verdict": {"blocked": 1}},
              "s07b_route": {"rows_mapped": [{"workflow_id": "wf_ams_inc_01_1"}]},  # #2154: routed
              "s05a_ask_text": {"rows_derived": [{"posted_before": posted}]}}

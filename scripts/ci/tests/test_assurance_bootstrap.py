@@ -26,6 +26,11 @@ IMMUTABLE_INPUTS = (
 )
 
 
+# Read by the CI realization check (scripts/ci/assurance_ci.py PROD_CD_INCLUDE), not an
+# immutable input of the evidence contract.
+CI_INCLUDES = (".gitlab/ci/prod-cd.yml",)
+
+
 def _prepare_assurance_repo(repo: Path, *, object_format: str | None = None) -> None:
     """Copy the immutable contract into a throwaway repo and git-init it with
     byte-stable, hermetic EOL config.
@@ -38,7 +43,7 @@ def _prepare_assurance_repo(repo: Path, *, object_format: str | None = None) -> 
     keeps the suite hermetic and stops the config drifting between lanes (the
     sha256 lane once hand-rolled its own setup and silently missed the pin).
     """
-    for relative in IMMUTABLE_INPUTS:
+    for relative in (*IMMUTABLE_INPUTS, *CI_INCLUDES):
         destination = repo / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / relative, destination)
