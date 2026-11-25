@@ -84,7 +84,8 @@
     "#2420 (owner, 2026-11-23; aegis#311 MR !316): W1-01 1.60.0 — s08d_confirm_image_fetch (ảnh xác nhận của ticket xin cấp quyền, OCR) ghim mcp_jira_files_jira_get_attachment@1.1.0 và truyền max_bytes / max_px = s08a image_max_bytes / image_max_px = int của tenant.<name> từ deployment.tenant_params (fptshop, long_chau: image_max_bytes 300000, image_max_px 1600; cùng khoá với W2 / W3) — aegis trả ảnh đã thu nhỏ (JPEG) nên ảnh chụp lớn không còn bị cổng cắt. s01c (đọc tệp văn bản) giữ @1.0.0. Một ảnh aegis từ chối (422 image_*) hay bận (503) vẫn là một mục lỗi của for_each (on_item_error continue) ⇒ ảnh không có chữ (images_unread) như trước. Sửa ở pack thành phẩm (s08a / s08d chỉ có ở đây); overlay nâng version + tenant_params.",
     "#2425 (2026-11-24, INC-02.3, spec ams-inc-02-3-aegis AD-25): ams_required_fields 1.1.5 thêm hai dòng INC-02.3: media (media_attachment, ảnh hoặc clip lỗi) và product_ref (text) — product_ref dùng ĐÚNG điều kiện của bước s00c_product_ref của UC: giá trị của dòng «Tên/mã sản phẩm» là link https?://…fptshop.com.vn/… hoặc chỉ 6–12 chữ số (văn bản đã chuẩn hoá bỏ dấu | và markup quanh nhãn, nên giá trị phải là cả phần còn lại của dòng). Số điện thoại, mã đơn hay mã ticket nằm ở chỗ khác trong mô tả không làm đủ. Nhờ vậy cổng W1-01 hỏi requester MỘT lần và giữ trạng thái, thay vì UC tự dừng. W1-01 1.60.3 gắn lại bảng (#2066). Chỉ là dữ liệu.",
     "#2389 (2026-11-25, spec ams-inc-02-2-aegis AD-16 / AD-10 / T-5): ams_use_case_keywords 1.16.0 adds the three FADS · INC-02.2 rows of AD-16 (owner OQ-10 (a): no exclusion rule, SR «chỉnh / cập nhật thông số» not merged); wf_ams_w1_01 1.62.0 appends wf_ams_inc_02_2 to s07c_action.allowed_targets. handoff_inputs not widened: the required inputs of INC-02.2 (issue_key, project_key, issue_type) and sku / pl are already passed. Finished pack edited by script like #2053.",
-    "#2465 (2026-11-25, spec ams-sr-04-2 R-1…R-4, T-2): W1-01 1.63.0 — SR-04.2 «Xoá tài khoản gia đình». ams_use_case_routes 1.13.0: SR-04.2 needs_confirmation = 1. Cổng xác nhận chung (s08a…s08f) bật theo cờ needs_confirmation thay cho mã workflow SR-10.1 (SR-10.1 vẫn là route có cờ, hành vi không đổi). Bảng mới ams_confirmers 1.0.0 (use_case, username, label, active): use case có dòng ⇒ s08c_confirm_facts chỉ nhận bình luận của đúng các username đó (author_name, không theo tên hiển thị; xác nhận qua ảnh không nhận); s08k_confirm_gate.confirm_valid thêm điều kiện confirmer_allowed. «cf» là lời đồng ý. Thiếu/sai xác nhận đi đường dữ liệu bắt buộc chung: ams_required_fields 1.1.7 + 3 dòng SR-04.2 (SĐT khách, xác nhận của khách về việc mất quyền lợi, confirm Trưởng bộ phận CSKH = ô provided confirmation_approved do s08k_confirm_gate điền; chữ câu hỏi không khớp pattern của chính nó) ⇒ s03b hỏi lại đúng mục thiếu; s03r_required(+_agent_comments) chờ s08k. ams_use_case_fields 1.27.0 + TADS · SR-04.2 · PL FP · Epic TADS-59033 · assignee monitor."
+    "#2465 (2026-11-25, spec ams-sr-04-2 R-1…R-4, T-2): W1-01 1.63.0 — SR-04.2 «Xoá tài khoản gia đình». ams_use_case_routes 1.13.0: SR-04.2 needs_confirmation = 1. Cổng xác nhận chung (s08a…s08f) bật theo cờ needs_confirmation thay cho mã workflow SR-10.1 (SR-10.1 vẫn là route có cờ, hành vi không đổi). Bảng mới ams_confirmers 1.0.0 (use_case, username, label, active): use case có dòng ⇒ s08c_confirm_facts chỉ nhận bình luận của đúng các username đó (author_name, không theo tên hiển thị; xác nhận qua ảnh không nhận); s08k_confirm_gate.confirm_valid thêm điều kiện confirmer_allowed. «cf» là lời đồng ý. Thiếu/sai xác nhận đi đường dữ liệu bắt buộc chung: ams_required_fields 1.1.7 + 3 dòng SR-04.2 (SĐT khách, xác nhận của khách về việc mất quyền lợi, confirm Trưởng bộ phận CSKH = ô provided confirmation_approved do s08k_confirm_gate điền; chữ câu hỏi không khớp pattern của chính nó) ⇒ s03b hỏi lại đúng mục thiếu; s03r_required(+_agent_comments) chờ s08k. ams_use_case_fields 1.27.0 + TADS · SR-04.2 · PL FP · Epic TADS-59033 · assignee monitor.",
+    "#2477 (2026-11-25, chủ dự án quyết định): W1-02 1.44.0 — kết luận của use case không có PL, không có đội (s00_run_inputs.uc_unassigned) đi nhánh «lượt có kết luận» khi Monitor trên ticket thuộc đội AMS, không còn chờ người duyệt ở s05_approval (FADS-52605 run_3d4bd24c69d047f9, FADS-52616 run_910785afbed142f0: INC-21.1 kết luận 8b, pl null, assignee_team null, uc_unassigned true, conclusion_lane false ⇒ kẹt awaiting_approval ở thẻ có ô sửa, không tự duyệt được). s02h_ticket_state nhận thêm ô uc_unassigned; conclusion_lane = (conclusion_run HOẶC uc_unassigned) VÀ Monitor trên ticket đúng dạng VÀ thuộc ams_monitors — điều kiện Monitor giữ nguyên, không cờ / bảng / input mới, không điều kiện theo mã use case. s02e_transform chờ thêm s02h_ticket_state, nhận hai ô ticket_monitor (${s02a_jira_get_issue.monitor_name}) và conclusion_lane; assignee_final: lượt uc_unassigned đi nhánh kết luận mà không có người phụ trách nào khác ⇒ Assignee = Monitor trên ticket (đi tiếp đường cũ fields → s06kc_jira_update_issue, s02f_assignee_line.assignee_written → tag trong comment). Trạng thái ticket giữ nguyên: confirmed_run vẫn = … and not uc_unassigned ⇒ s07ka/s07kb/s07kc không chạy; s08k_reply_handoff vẫn chuyển WF-W1-04. Mọi ghi Jira của nhánh vẫn đứng tên Monitor (s05cz_actor). Câu uc_unassigned_note (comment, thẻ s05_approval / s05h_chat_approval, nay thêm thẻ s05c_conclusion_approval) và lý do dừng ở s07c / s07hc / s07kc đổi thành «Kết luận không cần chuyển đội dự án: giao AMS (Monitor) theo dõi, giữ nguyên trạng thái ticket.». Monitor không thuộc AMS hoặc ticket chưa có Monitor ⇒ như cũ (s05_approval, người duyệt, không gắn Assignee). Kết luận có PL / đội, các lượt monitor_only / fields_only / assign_only / transition_only / chat_decided, team_comment: không đổi. Rà độc lập (cùng ngày): Assignee = Monitor chỉ ghi khi ticket còn ở trạng thái Open/Re-Open (ams_open_statuses) — ticket đã sang trạng thái khác giữ nguyên Assignee đang có; câu ghi chú mới chỉ dùng trên nhánh kết luận, ngoài nhánh (Monitor ngoài AMS / chưa có) giữ câu cũ «chưa giao PL/đội»; lý do «chưa được xác nhận đồng ý cấp quyền» không còn nêu cho lượt uc_unassigned."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -6532,7 +6533,58 @@
           },
           {
             "depends_on": [
-              "s02d_evidence_check"
+              "s02a_jira_get_issue"
+            ],
+            "id": "s02h_ticket_state",
+            "inputs": {
+              "rows": [
+                {
+                  "status": "${s02a_jira_get_issue.status || ''}",
+                  "ticket_monitor": "${s02a_jira_get_issue.monitor_name || ''}",
+                  "open_cfg": "${table.ams_open_statuses}",
+                  "ams_team": "${table.ams_monitors}",
+                  "conclusion_run": "${s00_run_inputs.rows_derived.0.conclusion_run?}",
+                  "uc_unassigned": "${s00_run_inputs.rows_derived.0.uc_unassigned?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "status_open",
+                  "expr": "cell_text(map_value('status', col, '')) in [cell_text(map_value('status', r, '')) for r in (map_value('open_cfg', col, []) or []) if r]"
+                },
+                {
+                  "as": "monitor_in_ams",
+                  "expr": "cell_text(col['ticket_monitor']) in [cell_text(map_value('username', r, '')) for r in (map_value('ams_team', col, []) or []) if r]"
+                },
+                {
+                  "as": "monitor_outside",
+                  "expr": "col['status_open'] and cell_text(col['ticket_monitor']) != '' and not col['monitor_in_ams']"
+                },
+                {
+                  "as": "monitor_note",
+                  "expr": "('\\n\\nMonitor hiện tại trên ticket: ' + cell_text(col['ticket_monitor']) + ' — không thuộc đội AMS, ticket đang ' + cell_text(col['status']) + ': AMS chọn Monitor mới.') if col['monitor_outside'] else ''"
+                },
+                {
+                  "as": "conclusion_lane",
+                  "expr": "(bool(map_value('conclusion_run', col, False)) or bool(map_value('uc_unassigned', col, False))) and bool(regex_match(cell_text(col['ticket_monitor']), '^[A-Za-z0-9._-]{2,64}$')) and col['monitor_in_ams']"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2.8",
+            "title": "Trạng thái ticket thuộc nhóm Open (ams_open_statuses) + Monitor hiện tại có thuộc đội AMS không (#2160)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02d_evidence_check",
+              "s02h_ticket_state"
             ],
             "id": "s02e_transform",
             "inputs": {
@@ -6559,7 +6611,10 @@
                   "fields_only_run": "${s00_run_inputs.rows_derived.0.fields_only_run?}",
                   "pl_rows": "${s01_mapping.rows_mapped?}",
                   "pl_dropped": "${s00_run_inputs.rows_derived.0.pl_dropped?}",
-                  "uc_unassigned": "${s00_run_inputs.rows_derived.0.uc_unassigned?}"
+                  "uc_unassigned": "${s00_run_inputs.rows_derived.0.uc_unassigned?}",
+                  "ticket_monitor": "${s02a_jira_get_issue.monitor_name || ''}",
+                  "conclusion_lane": "${s02h_ticket_state.rows_derived.0.conclusion_lane?}",
+                  "status_open": "${s02h_ticket_state.rows_derived.0.status_open?}"
                 }
               ]
             },
@@ -6586,7 +6641,7 @@
                 },
                 {
                   "as": "assignee_final",
-                  "expr": "col['monitor_user'] if col['monitor_only_on'] else (col['assignee'] or col['pl_assignee'])"
+                  "expr": "col['monitor_user'] if col['monitor_only_on'] else (col['assignee'] or col['pl_assignee'] or (cell_text(map_value('ticket_monitor', col, '')) if bool(map_value('uc_unassigned', col, False)) and bool(map_value('conclusion_lane', col, False)) and bool(map_value('status_open', col, False)) else ''))"
                 },
                 {
                   "as": "sla_days",
@@ -6718,7 +6773,7 @@
                 },
                 {
                   "as": "uc_unassigned_note",
-                  "expr": "'\\n\\nKết luận này chưa giao PL/đội nên giữ nguyên trạng thái ticket.' if bool(map_value('uc_unassigned', col, False)) else ''"
+                  "expr": "('\\n\\nKết luận không cần chuyển đội dự án: giao AMS (Monitor) theo dõi, giữ nguyên trạng thái ticket.' if bool(map_value('conclusion_lane', col, False)) else '\\n\\nKết luận này chưa giao PL/đội nên giữ nguyên trạng thái ticket.') if bool(map_value('uc_unassigned', col, False)) else ''"
                 },
                 {
                   "as": "card_plan_note",
@@ -6774,55 +6829,6 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2.6",
             "title": "Người phụ trách thật sự ghi lên Jira (cho dòng comment)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s02a_jira_get_issue"
-            ],
-            "id": "s02h_ticket_state",
-            "inputs": {
-              "rows": [
-                {
-                  "status": "${s02a_jira_get_issue.status || ''}",
-                  "ticket_monitor": "${s02a_jira_get_issue.monitor_name || ''}",
-                  "open_cfg": "${table.ams_open_statuses}",
-                  "ams_team": "${table.ams_monitors}",
-                  "conclusion_run": "${s00_run_inputs.rows_derived.0.conclusion_run?}"
-                }
-              ]
-            },
-            "params": {
-              "column_formats": {},
-              "derivations": [
-                {
-                  "as": "status_open",
-                  "expr": "cell_text(map_value('status', col, '')) in [cell_text(map_value('status', r, '')) for r in (map_value('open_cfg', col, []) or []) if r]"
-                },
-                {
-                  "as": "monitor_in_ams",
-                  "expr": "cell_text(col['ticket_monitor']) in [cell_text(map_value('username', r, '')) for r in (map_value('ams_team', col, []) or []) if r]"
-                },
-                {
-                  "as": "monitor_outside",
-                  "expr": "col['status_open'] and cell_text(col['ticket_monitor']) != '' and not col['monitor_in_ams']"
-                },
-                {
-                  "as": "monitor_note",
-                  "expr": "('\\n\\nMonitor hiện tại trên ticket: ' + cell_text(col['ticket_monitor']) + ' — không thuộc đội AMS, ticket đang ' + cell_text(col['status']) + ': AMS chọn Monitor mới.') if col['monitor_outside'] else ''"
-                },
-                {
-                  "as": "conclusion_lane",
-                  "expr": "bool(map_value('conclusion_run', col, False)) and bool(regex_match(cell_text(col['ticket_monitor']), '^[A-Za-z0-9._-]{2,64}$')) and col['monitor_in_ams']"
-                }
-              ]
-            },
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2.8",
-            "title": "Trạng thái ticket thuộc nhóm Open (ams_open_statuses) + Monitor hiện tại có thuộc đội AMS không (#2160)",
             "type": "ai_generated"
           },
           {
@@ -7477,7 +7483,7 @@
                 },
                 {
                   "reason": "Ticket chưa được xác nhận đồng ý cấp quyền — giữ nguyên trạng thái, chưa chuyển 1. Confirm.",
-                  "when": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.confirmed_run"
+                  "when": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.uc_unassigned"
                 },
                 {
                   "reason": "Ticket không có bước chuyển '1. Confirm' — AMS chuyển trạng thái trên Jira.",
@@ -7917,7 +7923,7 @@
                 },
                 {
                   "reason": "Ticket chưa được xác nhận đồng ý cấp quyền — giữ nguyên trạng thái, chưa chuyển 1. Confirm.",
-                  "when": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.confirmed_run"
+                  "when": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.uc_unassigned"
                 },
                 {
                   "reason": "Ticket không có bước chuyển '1. Confirm' — AMS chuyển trạng thái trên Jira.",
@@ -8414,7 +8420,7 @@
             "payload": {
               "title": "${s00_run_inputs.rows_derived.0.card_title_run}",
               "approver_hint": "AMS xác nhận trên AgentOS — PL, người phụ trách, hạn xử lý theo kết luận của quy trình kiểm tra; muốn sửa thì Từ chối rồi chạy lại tay; ghi bằng tài khoản Monitor của ticket",
-              "summary": "AMS xác nhận gắn PL theo kết luận của quy trình kiểm tra${s02h_ticket_state.rows_derived.0.monitor_note || ''}${s02e_transform.rows_derived.0.card_plan_note || ''}${s02e_transform.rows_derived.0.epic_card_note || ''}\n\nDuyệt để ghi lên Jira; Từ chối nếu kết luận chưa đúng.",
+              "summary": "AMS xác nhận gắn PL theo kết luận của quy trình kiểm tra${s02h_ticket_state.rows_derived.0.monitor_note || ''}${s02e_transform.rows_derived.0.card_plan_note || ''}${s02e_transform.rows_derived.0.epic_card_note || ''}${s02e_transform.rows_derived.0.uc_unassigned_note || ''}\n\nDuyệt để ghi lên Jira; Từ chối nếu kết luận chưa đúng.",
               "ticket_view": {
                 "issue_key": "${issue_key}",
                 "title": "${s02a_jira_get_issue.summary}",
@@ -8788,12 +8794,12 @@
                   "when": "not s02h_ticket_state.rows_derived.0.status_open"
                 },
                 {
-                  "reason": "Kết luận này chưa giao PL/đội nên giữ nguyên trạng thái ticket.",
+                  "reason": "Kết luận không cần chuyển đội dự án: giao AMS (Monitor) theo dõi, giữ nguyên trạng thái ticket.",
                   "when": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.uc_unassigned"
                 },
                 {
                   "reason": "Ticket chưa được xác nhận đồng ý cấp quyền — giữ nguyên trạng thái, chưa chuyển 1. Confirm.",
-                  "when": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.confirmed_run"
+                  "when": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.uc_unassigned"
                 },
                 {
                   "reason": "Ticket không có bước chuyển '1. Confirm' — AMS chuyển trạng thái trên Jira.",
@@ -8911,7 +8917,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.43.2"
+      "version": "1.44.0"
     },
     {
       "data_classes": [

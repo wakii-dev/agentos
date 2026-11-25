@@ -34,6 +34,7 @@
   <h2>Changelog</h2>
   <section class="card"><table>
     <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-11-25</td><td>#2477 (chủ dự án quyết định): thêm R-12, T-10. Gốc lỗi tái hiện trên CI: FADS-52605 <code>run_3d4bd24c69d047f9</code>, FADS-52616 <code>run_910785afbed142f0</code> (INC-21.1 kết luận 8b, không PL, không đội, Monitor thuộc AMS) có <code>uc_unassigned</code> = true nên <code>conclusion_lane</code> = false, lượt dừng <code>awaiting_approval</code> ở <code>s05_approval</code> (thẻ có ô sửa, không tự duyệt được). Sửa: W1-02 1.44.0, <code>conclusion_lane</code> nhận cả lượt <code>uc_unassigned</code> với cùng điều kiện Monitor; lượt đó gắn Assignee = Monitor, giữ trạng thái. Test: <code>test_ams_2477_unassigned_conclusion_lane.py</code> + 2 ca golden W1-02.</td></tr>
     <tr><td>2026-11-23</td><td>R-11: đảo luật chặn nhãn Oshin của W1-01 (B: «trạng thái reopen mới chặn còn các trạng thái khác phải chạy», chọn «Đảo ngược»). Thay R-7 / OQ-6 của spec ams-ticket-content-version.</td></tr>
     <tr><td>2026-11-23</td><td>Thêm #2415 (INC-03, ticket TADS-67440): R-8..R-10, T-7..T-8 — B yêu cầu sửa trong cùng MR («fix trong cùng mr này lun nhé»).</td></tr>
     <tr><td>2026-11-23</td><td>Approved (B: «approve»).</td></tr>
@@ -79,6 +80,7 @@ Nguyên nhân: Còn thiếu hoặc lệch bằng chứng của từng đơn:
 
 Nhờ anh/chị đính kèm ảnh chuyển khoản có mã đơn, hoặc comment xác nhận ảnh chuyển khoản là của đơn nào (ghi đúng mã đơn 23 số trong comment; mỗi comment xác nhận chỉ áp cho đơn có mã trong comment đó) và gửi ảnh chi tiết đơn hàng trên hệ thống.</pre>Mỗi lỗi một dòng <code>+</code>; phần Nguyên nhân không chen lời nhờ; câu nhờ ghép các việc bằng «và», chỉ nêu việc ứng với lỗi thật có.</td><td><span class="pill p1">Must</span></td></tr>
     <tr><td>R-11 (#2413)</td><td>W1-01 <code>s01t_tracking</code>: ticket có nhãn tracking (Oshin) ở trạng thái Re-Open (bảng <code>ams_reopen_statuses</code>) ⇒ chạy tự động bị CHẶN; có nhãn ở mọi trạng thái khác ⇒ chạy như ticket không nhãn (luật phiên bản nội dung + 10 lần/ngày). Chạy từ chat không bị chặn.</td><td><code>skip = 1</code> khi có nhãn tracking VÀ đang Re-Open VÀ không phải chat; ngược lại 0. Lý do skip nói rõ «Re-Open + nhãn». Test đỏ khi revert. Thay R-7 / OQ-6 của <code>ams-ticket-content-version</code> (B 2026-11-23).</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-12 (#2477)</td><td>Kết luận của use case không có PL, không có đội (<code>uc_unassigned</code>) mà Monitor trên ticket thuộc đội AMS ⇒ W1-02 đi nhánh «lượt có kết luận» (thẻ <code>s05c_conclusion_approval</code>, tự duyệt được), ghi comment, gắn Assignee = Monitor khi ticket còn ở trạng thái Open / Re-Open (ticket đã sang trạng thái khác giữ Assignee đang có), giữ nguyên trạng thái ticket, vẫn chuyển WF-W1-04 phản hồi requester. Câu «giao AMS (Monitor) theo dõi» chỉ ghi trên nhánh này; ngoài nhánh giữ câu «chưa giao PL/đội».</td><td>Không chuyển «1. Confirm»; mọi ghi Jira đứng tên Monitor. Monitor không thuộc AMS hoặc ticket chưa có Monitor ⇒ như cũ (<code>s05_approval</code>, người duyệt, không gắn Assignee). Kết luận có PL / đội và các lượt <code>monitor_only</code> / <code>fields_only</code> / <code>assign_only</code> / <code>transition_only</code> / <code>chat_decided</code> không đổi. Không điều kiện theo mã use case. Test đỏ khi revert.</td><td><span class="pill p1">Must</span></td></tr>
   </table>
   <p class="muted">Ngoài phạm vi: gỡ nhãn Oshin đã ghi sai trên ticket cũ (AMS gỡ tay / Re-Open); đổi bộ phân loại sang LLM; luật từ khoá UC khác ngoài 03.1 / 03.2 / 05.1.</p></section>
 
@@ -135,6 +137,7 @@ Nhờ anh/chị đính kèm ảnh chuyển khoản có mã đơn, hoặc comment
     <tr><td>T-7</td><td>INC-03.1 / 03.2: đọc lại mã gần trùng, ảnh <code>other</code> có lý do, mẫu comment (R-8..R-10)</td><td>M</td><td>—</td><td>✅ INC-03.1 2.12.0 / 03.2 2.11.0: đọc lại document_image_extract (độ dài ≠ 23), ảnh other có lý do, mẫu comment; W1-04 1.12.0 dòng trống</td></tr>
     <tr><td>T-8</td><td>Test + golden INC-03 (R-8..R-10)</td><td>M</td><td>T-7</td><td>✅ test_ams_2415 + golden INC-03 / W1-04</td></tr>
     <tr><td>T-9</td><td>W1-01 <code>s01t_tracking</code> đảo luật Oshin + lý do skip + test (R-11)</td><td>M</td><td>—</td><td>⬜</td></tr>
+    <tr><td>T-10</td><td>W1-02 1.44.0: kết luận không PL / đội đi nhánh kết luận, Assignee = Monitor, giữ trạng thái (R-12)</td><td>M</td><td>—</td><td>🔄 pack + test offline xanh (<code>test_ams_2477_unassigned_conclusion_lane.py</code>, golden W1-02); chưa chạy pytest trên EKS, chưa E2E trên ci-agentos</td></tr>
     <tr><td>T-6</td><td>EKS: pytest nhánh vs merge-base; sau merge seed không <code>seeding failed</code></td><td>M</td><td>T-5</td><td>🔄 pytest EKS 140 file AMS: nhánh 70 đỏ / 4333 xanh, baseline ci 76 đỏ — 0 đỏ mới, 6 đỏ cũ hết. Chưa E2E trên ci-agentos; seed kiểm sau merge</td></tr>
   </table><p class="muted">⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p></section>
 
@@ -144,6 +147,7 @@ Nhờ anh/chị đính kèm ảnh chuyển khoản có mã đơn, hoặc comment
     <li>R-2: ticket không route ⇒ handoff có <code>assignee_from_monitor</code>, W1-02 <code>fields.assignee = monitor</code>; Monitor đổi ở phiếu ⇒ Assignee theo Monitor mới.</li>
     <li>R-3..R-7: golden phân loại xanh; TADS-67441 ⇒ INC-03.1; biến thể có voucher ⇒ INC-03.2; không dấu cho kết quả như có dấu; <code>[INC3.1]</code> ⇒ INC-03.1.</li>
     <li>R-8..R-10: ca TADS-67440 — OCR 22 số + đọc lại trùng đúng ⇒ nhận mã; đọc lại khác ⇒ <code>read_unconfirmed</code>; ảnh <code>other</code> có dòng lý do; comment khớp mẫu từng dòng.</li>
+    <li>R-12: golden <code>uc_unassigned_ams_monitor_takes_conclusion_lane</code> — thẻ <code>s05c_conclusion_approval</code>, 1 comment, 1 lần cập nhật trường có <code>assignee</code> = Monitor của ticket, 0 lần chuyển trạng thái, có chuyển WF-W1-04; <code>uc_unassigned_monitor_outside_ams_keeps_editable_card</code> — <code>s05_approval</code>, không có <code>assignee</code>. Đỏ khi revert pack.</li>
     <li>Pytest trên EKS (<code>scripts/test-eks.sh</code>): danh sách đỏ của nhánh ⊆ merge-base.</li>
   </ul></section>
 
