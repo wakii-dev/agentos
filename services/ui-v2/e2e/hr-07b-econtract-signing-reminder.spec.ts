@@ -4,18 +4,18 @@
  *
  *   1. HR chủ phiên eContract đăng nhập qua SSO công ty (persona E2E_HR07B_SSO trong
  *      E2E_PASSWORD_FILE: idp + tenant long_chau) — danh sách eContract đọc theo người đăng nhập.
- *   2. Mở `/workflows/wf_hr_07b.long_chau` → "Chạy quy trình": Ngày chạy (DatePicker
- *      dd/mm/yyyy), Cách gửi = Gửi thử (`test`), Người nhận thử = E2E_HR07B_TO → "Chạy".
+ *   2. Mở `/workflows/wf_hr_07b.long_chau` → "Chạy quy trình": form KHÔNG có ô nào (B 2026-11-25:
+ *      Ngày chạy = ngày bấm chạy, Cách gửi = Gửi thử, Người nhận thử = danh sách của pack — ba
+ *      ô `handoff_only`) → "Chạy".
  *   3. Lượt chạy kết thúc "succeeded" (bước duyệt qua Tự duyệt — chính sách của tenant).
  *   4. Thẻ "Kết quả" có đủ 7 bảng (R-15); hai bảng "Lỗi gửi" rỗng.
  *   5. Biên nhận hai bước gửi: không bước nào "failed"; E2E_HR07B_EXPECT_SENT=1 ⇒ ít nhất một
  *      bước "sent" (tin đi bằng bot của bước — R-23).
  *
- * Người nhận thử phải là tài khoản mà bot của bước nhắn được (bot FLC.BanNhanSu: chỉ người dùng
- * FRT). Khoá chống trùng gồm người nhận: cùng ngày + cùng người nhận lần hai ⇒ "already_sent".
+ * Hôm không có hồ sơ ở mốc nhắc ⇒ hai bước gửi "skipped" (không lỗi). Khoá chống trùng gồm người
+ * nhận: chạy lại cùng ngày ⇒ "already_sent".
  *
- * Chạy: E2E_PASSWORD_FILE=… E2E_HR07B_SSO=sso.hr07b E2E_HR07B_TO=<email FRT> \
- *   E2E_HR07B_DATE=2026-11-04 PLAYWRIGHT_BASE_URL=https://ci-agentos.frt.vn \
+ * Chạy: E2E_PASSWORD_FILE=… E2E_HR07B_SSO=sso.hr07b PLAYWRIGHT_BASE_URL=https://ci-agentos.frt.vn \
  *   npx playwright test --project=hr-07b
  */
 import { expect, test, type Browser, type Page } from "@playwright/test";
@@ -25,9 +25,6 @@ import { ssoAccount } from "./helpers/target";
 
 const WORKFLOW = "wf_hr_07b.long_chau";
 const SSO = process.env.E2E_HR07B_SSO?.trim() || "";
-const TO = process.env.E2E_HR07B_TO?.trim() || "";
-/** ISO yyyy-MM-dd; trống ⇒ để mặc định của form (hôm nay). */
-const RUN_DATE = process.env.E2E_HR07B_DATE?.trim() || "";
 const EXPECT_SENT = process.env.E2E_HR07B_EXPECT_SENT === "1";
 /** `result_steps` của wf_hr_07b (R-15) — tiêu đề bảng trên trang lượt chạy. */
 const TABLES = ["Đã nhắc lần 1", "Đã nhắc lần 2", "Quá hạn", "Lỗi dữ liệu", "Lỗi gửi lần 1",
@@ -63,24 +60,18 @@ async function settle(page: Page, runId: string): Promise<string> {
   return status;
 }
 
-const display = (iso: string) => iso.split("-").reverse().join("/");
-
 test.describe.serial("HR-07b — nhắc ký HĐLĐ qua Portal", () => {
-  test("chạy gửi thử ⇒ succeeded, đủ 7 bảng, không tin lỗi gửi", async ({ browser }) => {
-    test.skip(!SSO || !TO, "cần E2E_HR07B_SSO (HR chủ phiên eContract) và E2E_HR07B_TO (người nhận thử)");
+  test("form không có ô nào ⇒ chạy ⇒ succeeded, đủ 7 bảng, không tin lỗi gửi", async ({ browser }) => {
+    test.skip(!SSO, "cần E2E_HR07B_SSO (HR chủ phiên eContract)");
     const page = await ssoSession(browser, SSO);
     await page.goto(`/workflows/${WORKFLOW}`);
     await page.getByRole("button", { name: "Chạy quy trình" }).click();
 
-    const date = page.locator("#run-run_date");
-    await expect(date).toBeVisible({ timeout: 60_000 });
-    if (RUN_DATE) {
-      await date.fill(display(RUN_DATE));
-      await date.press("Tab");
-      await expect(date).toHaveValue(display(RUN_DATE));
+    // ba ô ẩn (handoff_only): form chỉ còn nút Chạy
+    await expect(page.getByRole("button", { name: "Chạy", exact: true })).toBeVisible({ timeout: 60_000 });
+    for (const name of ["run_date", "send_mode", "test_recipient"]) {
+      await expect(page.locator(`#run-${name}`), `ô ${name} phải ẩn`).toHaveCount(0);
     }
-    await page.locator("#run-send_mode").selectOption("test");
-    await page.locator("#run-test_recipient").fill(TO);
     await page.evaluate(() => window.scrollTo(0, document.scrollingElement?.scrollHeight ?? 0));
     await page.getByRole("button", { name: "Chạy", exact: true }).click();
     await expect(page).toHaveURL(/\/runs\/[^/]+$/, { timeout: 60_000 });
