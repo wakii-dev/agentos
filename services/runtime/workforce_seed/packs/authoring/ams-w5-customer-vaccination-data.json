@@ -1,11 +1,15 @@
 {
   "_comment": [
-    "AUTHORING overlay of drafts/ams-w5-customer-vaccination-data.json (factory Stage 3): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, inputs, status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w5-customer-vaccination-data.json; never edit the finished pack."
+    "AUTHORING overlay of drafts/ams-w5-customer-vaccination-data.json (factory Stage 3): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, inputs, status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w5-customer-vaccination-data.json; never edit the finished pack.",
+    "#2465 (spec ams-sr-04-2 T-4): wf_ams_sr_04_2 2.0.0 is a hand-written fragment (include_workflows); its generated draft workflow and the 1.2.7 authored values are removed."
+  ],
+  "include_workflows": [
+    "wf_ams_sr_04_2"
   ],
   "pack": {
     "_comment": [
       "W5 'Hỗ trợ dữ liệu khách hàng & tiêm chủng' — FINISHED pack = draft + this overlay (scripts/pack_from_template.py --finish). Long Châu only (template Worker-Workflow-Skill: tenant long_chau for all 11 workflows).",
-      "Personal + health data: minimal fields (masked profile, codes, doses), no free LLM step; the only L3 write (rsa-vaccine.update_customer) runs after an AMS approval guarded on the same condition. Deletions (SR-04.x) and the TCQG push (SR-19.1) are done by a person (approval-type human step), never by the worker.",
+      "Personal + health data: minimal fields (masked profile, codes, doses), no free LLM step; the only L3 write (rsa-vaccine.update_customer) runs after an AMS approval guarded on the same condition. SR-04.1 deletion and the TCQG push (SR-19.1) are done by a person (approval-type human step); SR-04.2 (fragment wf_ams_sr_04_2, #2465) inactivates a family through aegis lc-family-write (L3) only after an AMS approval.",
       "wf_ams_sr_01_1 published (S3i-gen): the generator emits TWO update steps for its two-change row (split_writes) — s04a sets the TCQG code on the right customer, s04b removes it from the other one, both after AMS approval.",
       "Approver roles (approver-executor-split R-9): ams.approver = AMS, who also records the Trưởng bộ phận CSKH confirmation on the card (was the finance.approver stand-in, R-18); platform.admin = người thực hiện / dự án (the human tasks, unchanged).",
       "R-21 (2026-11-04, spec access-request-chat-self-service R-21 (#1832), OQ-14/OQ-15): the ticket envelope fills itself from the chat — issue_key from a pasted Jira link (x-agentos-derive from_url /browse/{value}, hosts intent.derive_hosts.jira) or the typed key (pattern), project_key = the key prefix (from_slot), issue_type = jira_get_issue /issuetype read with the ASKER's own Jira PAT on the read-only server jira-requester-read (runner_pat, L0, generator workflow_inputs.read_servers); not derivable ⇒ asked with the reason. Every envelope workflow +1 patch (R-16).",
@@ -359,81 +363,6 @@
         "s04a_jira_add_comment": {
           "params": {
             "comment_body": "Đã xoá lịch sử mua hàng cho SĐT trên ticket sau khi Trưởng bộ phận CSKH duyệt (${s02_approval.status}) và người thực hiện xác nhận trên Tool 87333 (${s03_human_task.status}). (Bình luận do nhân viên số AgentOS soạn.)",
-            "issue_key": "${issue_key}"
-          }
-        },
-        "s04b_handoff": {
-          "params": {
-            "handoff_inputs": {
-              "issue_key": "${issue_key}"
-            }
-          }
-        }
-      },
-      "version": "1.2.7"
-    },
-    "wf_ams_sr_04_2": {
-      "data_classes": [
-        "customer_personal_data",
-        "order",
-        "ticket"
-      ],
-      "data_purpose": "Huỷ tài khoản gia đình theo yêu cầu khiếu nại, chỉ sau khi Trưởng bộ phận CSKH duyệt trên AgentOS và người thực hiện xác nhận đã làm trên Tool 87333; worker không xoá dữ liệu và không chép SĐT vào ticket (Nghị định 13/2023).",
-      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_04_2.jsonl",
-      "inputs": [
-        {
-          "advanced": false,
-          "name": "issue_key"
-        },
-        {
-          "advanced": false,
-          "label": "SĐT KH",
-          "max_length": 20,
-          "name": "customer_phone",
-          "note": "SĐT khách hàng — chỉ người thực hiện trên Tool 87333 dùng; worker không chép SĐT vào bình luận.",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "intent": {
-        "examples": [
-          "xoá tài khoản gia đình của khách",
-          "huỷ tài khoản family theo yêu cầu khách hàng",
-          "khách muốn huỷ tài khoản gia đình, đã đồng ý mất quyền lợi",
-          "nhờ huỷ family account trên tool 87333",
-          "hỗ trợ xoá tài khoản gia đình theo khiếu nại",
-          "yêu cầu huỷ tài khoản gia đình gắn với SĐT khách",
-          "KH yêu cầu bỏ tài khoản gia đình, CSKH đã confirm",
-          "ticket huỷ tài khoản gia đình lý do theo mã ticket"
-        ],
-        "negative_examples": [
-          "xoá lịch sử mua hàng của SĐT khách hàng",
-          "inactive mã khách hàng trùng",
-          "xoá lịch sử mũi tiêm của KH",
-          "phân quyền IAM cho user mới"
-        ]
-      },
-      "status": "published",
-      "steps": {
-        "s01_jira_add_comment": {
-          "params": {
-            "comment_body": "AMS đã nhận yêu cầu huỷ tài khoản gia đình. Lưu ý trước khi thực hiện: khách hàng sẽ mất hết quyền lợi của tài khoản gia đình — dữ liệu không thể khôi phục. Cần xác nhận đồng ý của khách hàng trên ticket và confirm của Trưởng bộ phận CSKH (duyệt trên AgentOS). (Bình luận do nhân viên số AgentOS soạn.)",
-            "issue_key": "${issue_key}"
-          }
-        },
-        "s02_approval": {
-          "approver_role": "ams.approver"
-        },
-        "s03_human_task": {
-          "approver_role": "platform.admin",
-          "degrade_when_skipped": {
-            "reason": "Người thực hiện chưa xác nhận đã huỷ tài khoản gia đình trên Tool 87333 nên em chưa báo kết quả."
-          },
-          "guard": "True"
-        },
-        "s04a_jira_add_comment": {
-          "params": {
-            "comment_body": "Đã huỷ tài khoản gia đình cho SĐT trên ticket sau khi Trưởng bộ phận CSKH duyệt (${s02_approval.status}) và người thực hiện xác nhận trên Tool 87333 (${s03_human_task.status}). (Bình luận do nhân viên số AgentOS soạn.)",
             "issue_key": "${issue_key}"
           }
         },
