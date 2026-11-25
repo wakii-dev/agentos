@@ -111,6 +111,42 @@ def test_trial_is_dry_run(pg_store, fptchat, domains):
     assert sent == []
 
 
+def test_frame_envelope_items_are_sent_as_their_rows(pg_store, fptchat, domains):
+    """A table with column lineage crosses the activity boundary as a frame envelope
+    (``perf.table_transport.frame_to_inline``), not a bare list (HR-07b on CI)."""
+    from services.runtime.perf.table_transport import FRAME_ENVELOPE_KIND
+
+    sent, _ = fptchat
+    run_id = _seed(pg_store, approval=True)
+    envelope = {"__kind__": FRAME_ENVELOPE_KIND, "columns": list(ITEMS[0]), "records": ITEMS,
+                "_column_lineage": {"assignee_email": {"op": "derive"}}}
+    out = _run(pg_store, run_id, envelope)
+    assert out["status"] == "sent" and out["recipients_count"] == 2
+    assert set(_by_recipient(sent)) == {"a@corp.test", "b@corp.test"}
+
+
+def test_group_items_reads_a_frame_envelope_like_its_rows():
+    """Pure (no PG): the one seam every digest row goes through."""
+    from services.runtime.activities.notify_digest import group_items
+    from services.runtime.perf.table_transport import FRAME_ENVELOPE_KIND
+
+    envelope = {"__kind__": FRAME_ENVELOPE_KIND, "columns": list(ITEMS[0]), "records": ITEMS}
+    assert group_items(envelope, "assignee_email", 10) == group_items(ITEMS, "assignee_email", 10)
+    with pytest.raises(ValueError, match="NOTIFY_DIGEST_ITEMS_NOT_LIST"):
+        group_items({"key": "x"}, "assignee_email", 10)
+
+
+def test_empty_frame_envelope_is_skipped(pg_store, fptchat, domains):
+    from services.runtime.perf.table_transport import FRAME_ENVELOPE_KIND
+
+    sent, _ = fptchat
+    run_id = _seed(pg_store, approval=True)
+    empty = {"__kind__": FRAME_ENVELOPE_KIND, "columns": ["key", "assignee_email"],
+             "records": []}
+    assert _run(pg_store, run_id, empty)["status"] == "skipped"
+    assert sent == []
+
+
 @pytest.mark.parametrize("items,code", [
     ({"key": "x"}, "NOTIFY_DIGEST_ITEMS_NOT_LIST"),
     (["x"], "NOTIFY_DIGEST_ITEM_NOT_OBJECT")])
