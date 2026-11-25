@@ -7,7 +7,8 @@
     "1.0.3 (#2333): table renamed to ams_required_fields owned by W1 because a table name belongs to one pack (pack_tables._install refuses W1 shipping a name W2 installed; W1 installs before W2, so W1 could not read a W2 table on a fresh tenant); the old W2 table ams_ticket_required_fields is no longer declared and is not read.",
     "#2333 review P1: Bước 4.1 evaluated by the SAME skill as W1-01 (s00r_required, ams_ticket_required_check@1.1.0, summary + description + comments; chat inputs via provided); s00b_ticket_facts no longer re-evaluates the rows.",
     "#2333 delta review: one ticket text (s00b reads s00r_required.text / key); chat-input validity moved verbatim into s00p_chat_inputs before the gate.",
-    "#2403: đọc sổ bình luận theo tenant/ticket trước ams_ticket_required_check@1.2.0; không đổi nội dung bình luận."
+    "#2403: đọc sổ bình luận theo tenant/ticket trước ams_ticket_required_check@1.2.0; không đổi nội dung bình luận.",
+    "1.1.0 (#2132 tiếp, chuẩn INC-08.1 điểm 4 + 6; tái hiện CI run_fb2ae32d13144ed1 / TADS-67457: handoff missing_info không mang chữ phản hồi Requester): s03d thêm reply_result / reply_cause — chữ là DỮ LIỆU của ams_w2_conclusions 1.34.0 (requester_reply_result / requester_reply_cause, đọc qua s03b), «Đơn <mã>: » khi mã hợp lệ, mục ticket còn thiếu đứng trước nguyên nhân khi missing_info / info_incomplete; s03e_handoff business_keys + reply_cause, reply_result; ảnh truyền evidence_ref + evidence_filename (như INC-08.1), bỏ evidence_files. Bảng có dòng cho MỌI kết luận s03a (missing_info, order_not_found, info_incomplete không PL; order_read PL1.1). UC vẫn tự kiểm dữ liệu ticket (bỏ cổng UC chờ diff W1, như SR-13.1). Review P2: s03e_handoff chỉ chạy khi s03b tìm THẤY dòng bảng (rows_mapped.0.conclusion — table_lookup là left merge, check_id luôn còn); không có dòng ⇒ degrade nêu kết luận + project (như INC-08.1 s03h), không chuyển W1-02 với PL + chữ rỗng."
   ],
   "workflow": {
     "data_classes": [
@@ -1251,7 +1252,7 @@
             "version": "1.0.1"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.1#5",
-          "title": "Viết ghi chú ticket (mỗi bước kiểm một câu, mục ticket còn thiếu + câu hỏi lại, đối chiếu mã user, sửa đơn lần cuối, một dòng «Tra log: …», kết luận) và danh sách ảnh bằng chứng",
+          "title": "Viết ghi chú ticket (mỗi bước kiểm một câu, mục ticket còn thiếu + câu hỏi lại, đối chiếu mã user, sửa đơn lần cuối, một dòng «Tra log: …», kết luận) và câu trả Requester (reply_result / reply_cause, chữ từ bảng kết luận)",
           "type": "ai_generated",
           "guard": "s03b_conclusion.rows_mapped.0.check_id",
           "inputs": {
@@ -1275,7 +1276,9 @@
                 "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
                 "ticket_unread_text": "${s00b_ticket_facts.rows_derived.0.ticket_unread_text}",
                 "asked_text": "${s02b_check.rows_derived.0.asked_text?}",
-                "modified_sentence": "${s01b_order_facts.rows_derived.0.modified_sentence?}"
+                "modified_sentence": "${s01b_order_facts.rows_derived.0.modified_sentence?}",
+                "reply_result_row": "${s03b_conclusion.rows_mapped.0.requester_reply_result?}",
+                "reply_cause_row": "${s03b_conclusion.rows_mapped.0.requester_reply_cause?}"
               }
             ]
           },
@@ -1327,8 +1330,12 @@
                 "expr": "join_text([x for x in [col['ticket_sentence'], col['missing_sentence'], col['order_sentence'], col['people_sentence'], col['asked_sentence'], col['modified_line'], col['log_sentence'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
               },
               {
-                "as": "evidence_files",
-                "expr": "[f for f in [{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(f['ref']) != '']"
+                "as": "reply_result",
+                "expr": "((('Đơn ' + cell_text(col['order_code']) + ': ') if col['code_valid'] == 1 else '') + cell_text(col['reply_result_row'])) if cell_text(col['reply_result_row']) != '' else ''"
+              },
+              {
+                "as": "reply_cause",
+                "expr": "join_text([x for x in [(('Ticket chưa nêu: ' + join_text(col['missing'], ', ') + '.') if col['check_id'] in ['missing_info', 'info_incomplete'] and len(col['missing'] or []) > 0 else ''), cell_text(col['reply_cause_row'])] if cell_text(x) != ''], ' ')"
               }
             ]
           }
@@ -1345,7 +1352,7 @@
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.1#5",
           "title": "Kết luận PL / hướng xử lý → WF-W1-02 (ghi chú + ảnh lên ticket sau khi AMS duyệt; Bước 5 / 8)",
           "type": "ai_generated",
-          "guard": "s03b_conclusion.rows_mapped.0.check_id",
+          "guard": "s03b_conclusion.rows_mapped.0.check_id and s03b_conclusion.rows_mapped.0.conclusion",
           "params": {
             "allowed_targets": [
               "wf_ams_w1_02"
@@ -1353,22 +1360,37 @@
             "business_keys": [
               "assignee",
               "pl",
-              "monitor"
+              "monitor",
+              "reply_cause",
+              "reply_result"
             ],
             "handoff_inputs": {
               "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
-              "evidence_files": "${s03d_ticket_text.rows_derived.0.evidence_files}",
+              "evidence_filename": "order-log-evidence-${run_id}.png",
+              "evidence_ref": "${s03c_evidence.report.ref?}",
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
               "monitor": "${s00a_jira_get_issue.monitor_name?}",
               "pl": "${s03d_ticket_text.rows_derived.0.handoff_pl?}",
               "project_key": "${project_key}",
+              "reply_cause": "${s03d_ticket_text.rows_derived.0.reply_cause}",
+              "reply_result": "${s03d_ticket_text.rows_derived.0.reply_result}",
               "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
             },
             "item_key": "${issue_key}:conclusion",
             "item_version": "${s00a_jira_get_issue.updated?}",
             "single_card": true,
             "target_workflow": "wf_ams_w1_02"
+          },
+          "degrade_when_skipped": {
+            "cases": [
+              {
+                "reason": "Không tra được kết luận ${s03b_conclusion.rows_mapped.0.check_id} của project ${project_key} trong bảng ams_w2_conclusions (PL + câu trả lời Requester) — chưa chuyển WF-W1-02; AMS bổ sung bảng rồi chạy lại.",
+                "when": "s03b_conclusion.rows_mapped.0.check_id and not s03b_conclusion.rows_mapped.0.conclusion"
+              }
+            ],
+            "reason": "Chưa chuyển WF-W1-02: không tra được kết luận trong bảng ams_w2_conclusions; AMS bổ sung bảng rồi chạy lại.",
+            "unless": "not s03b_conclusion.rows_mapped.0.check_id"
           }
         }
       ],
@@ -1407,7 +1429,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.0.5"
+    "version": "1.1.0"
   },
   "external_tables": [
     "ams_required_fields"
