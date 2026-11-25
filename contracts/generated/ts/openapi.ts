@@ -11181,10 +11181,12 @@ export interface components {
             /**
              * @description Every value `mcp_servers.token_strategy` admits (`mcp_schema_ddl.TOKEN_STRATEGIES`).
              *     `runner_pat` / `approver_pat` are set by seed packs only (the acting person's
-             *     PAT, mcp-aegis-jira-confluence R-11); create/update accept the first three.
+             *     PAT, mcp-aegis-jira-confluence R-11); `item_actor_pat` / `item_actor_sso` (seed
+             *     packs only) act as the person named on each item, by PAT or SSO session.
+             *     create/update accept the first three.
              * @enum {string}
              */
-            token_strategy: "user" | "client_credentials" | "skill_owner_secret" | "runner_pat" | "approver_pat";
+            token_strategy: "user" | "client_credentials" | "skill_owner_secret" | "runner_pat" | "approver_pat" | "item_actor_pat" | "item_actor_sso";
             tools: components["schemas"]["McpTool"][];
             /**
              * @description Per-server transport override (null = use AGENTOS_MCP_TRANSPORT)

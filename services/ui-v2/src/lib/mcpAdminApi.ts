@@ -20,7 +20,8 @@ export type McpEffects = "read" | "write";
 export type McpLevel = "L0" | "L1" | "L2" | "L3" | "L4" | "L5";
 /** Giá trị `token_strategy` máy chủ trả (đối chiếu `mcp_credentials_resolve.PAT_STRATEGIES`): hai PAT theo người chạy/người duyệt chỉ do hệ thống đặt. */
 export type McpTokenStrategy =
-  | "user" | "client_credentials" | "skill_owner_secret" | "runner_pat" | "approver_pat";
+  | "user" | "client_credentials" | "skill_owner_secret" | "runner_pat" | "approver_pat"
+  | "item_actor_pat" | "item_actor_sso";
 /** Cách xác thực quản trị viên được chọn khi tạo/sửa (route `routes_mcp_servers` chỉ nhận ba giá trị này). */
 export const MCP_WRITABLE_TOKEN_STRATEGIES: readonly McpTokenStrategy[] = ["user", "client_credentials", "skill_owner_secret"];
 export type McpLabelSource = "seed" | "annotation" | "default" | "admin";
@@ -168,6 +169,8 @@ const MSG = defineMessages({
   tokenClient: { id: "admin.mcp.token-strategy.client-credentials", defaultMessage: "Tài khoản dịch vụ của nền tảng", description: "Cách lấy mã truy cập: tài khoản dịch vụ" },
   tokenRunnerPat: { id: "admin.mcp.token-strategy.runner-pat", defaultMessage: "Mã truy cập cá nhân của người chạy bước", description: "Cách lấy mã truy cập: PAT của người mà lần chạy hành động thay (do hệ thống đặt)" },
   tokenApproverPat: { id: "admin.mcp.token-strategy.approver-pat", defaultMessage: "Mã truy cập cá nhân của người duyệt bước", description: "Cách lấy mã truy cập: PAT của người đã duyệt bước (do hệ thống đặt)" },
+  tokenItemActorPat: { id: "admin.mcp.token-strategy.item-actor-pat", defaultMessage: "Mã truy cập cá nhân của người phụ trách từng mục", description: "Cách lấy mã truy cập: PAT của người được ghi trên từng mục (do hệ thống đặt)" },
+  tokenItemActorSso: { id: "admin.mcp.token-strategy.item-actor-sso", defaultMessage: "Phiên đăng nhập SSO của người phụ trách từng mục", description: "Cách lấy mã truy cập: phiên SSO của người được ghi trên từng mục (do hệ thống đặt)" },
   tokenOwner: { id: "admin.mcp.token-strategy.skill-owner-secret", defaultMessage: "Mã truy cập cá nhân của chủ sở hữu nhân viên số", description: "Cách lấy mã truy cập: mã cá nhân của chủ sở hữu nhân viên số" },
   sourceGateway: { id: "admin.mcp.server-source.gateway", defaultMessage: "Từ cổng MCP", description: "Nguồn máy chủ: lấy từ cổng MCP" },
   sourceSeed: { id: "admin.mcp.server-source.seed", defaultMessage: "Khai báo tay", description: "Nguồn máy chủ: khai báo tay" },
@@ -188,6 +191,8 @@ export const TOKEN_STRATEGY_LABEL: Record<McpTokenStrategy, MessageDescriptor> =
   skill_owner_secret: MSG.tokenOwner,
   runner_pat: MSG.tokenRunnerPat,
   approver_pat: MSG.tokenApproverPat,
+  item_actor_pat: MSG.tokenItemActorPat,
+  item_actor_sso: MSG.tokenItemActorSso,
 };
 
 export const SOURCE_LABEL: Record<McpServer["source"], MessageDescriptor> = {

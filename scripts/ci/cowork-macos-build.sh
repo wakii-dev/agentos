@@ -71,7 +71,7 @@ case "$IDENTITY" in
   *) die "developer_id_identity_missing: APPLE_SIGNING_IDENTITY must name a 'Developer ID Application: …' identity (no ad-hoc path)" ;;
 esac
 command -v security >/dev/null || die "developer_id_identity_missing: the 'security' tool is not on this agent"
-if ! security find-identity -v -p codesigning 2>/dev/null | grep -qF "\"$IDENTITY\""; then
+if ! security find-identity -v -p codesigning 2>/dev/null | grep -F "\"$IDENTITY\"" >/dev/null; then
   die "developer_id_identity_missing: '$IDENTITY' is not a valid codesigning identity in the agent user's keychain (IT, OQ-17)"
 fi
 say "signing identity present in the agent keychain"
