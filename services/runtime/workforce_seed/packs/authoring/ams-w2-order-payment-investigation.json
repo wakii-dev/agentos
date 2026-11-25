@@ -13155,7 +13155,7 @@
             "rows": [
               {
                 "assignees": "${s04d_order_text.rows_derived.*.action_assignee?}",
-                "blocks": "${s04d_order_text.rows_derived.*.block}",
+                "blocks": "${s04d_order_text.rows_derived.*.block?}",
                 "checks": "${s04d_order_text.rows_derived.*.check_id}",
                 "codes_text": "${s00n_order_codes.rows_derived.0.codes_text}",
                 "issue_key": "${issue_key}",
@@ -13605,7 +13605,7 @@
           "guard": "s04b_conclusion.rows_mapped.0.check_id"
         }
       },
-      "version": "1.11.5",
+      "version": "1.11.6",
       "include_blocks": [
         {
           "block": "ams_ticket_intake",

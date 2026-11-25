@@ -30,7 +30,7 @@ MIN_SKILL = (1, 2, 0)
 MIN_FINISHED = {"ams-w1-ticket-coordination.json": 2,
                 "ams-w2-order-payment-investigation.json": 21,
                 "ams-w3-finance-reconciliation.json": 6,
-                "ams-w4-channel-integration-check.json": 8}
+                "ams-w4-channel-integration-check.json": 7}  # 8→7: INC-02.1 1.2.0 (24209991) merged to one hand-off
 
 
 def _hand_offs(node, path: str = ""):
