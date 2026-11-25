@@ -344,8 +344,8 @@ rust-checks:
 # (#1593). No cache, like rust-checks. Not under .assurance-required.
 cowork-tauri-checks:
   stage: test
+  # Không gắn tag `agentos` (runner shell): cần docker executor để `image` có hiệu lực và apt chạy bằng root (#2470).
   image: rust:1.99.1-trixie
-  tags: [agentos]
   script:
     - bash scripts/ci/cowork-tauri-checks.sh
   rules:
