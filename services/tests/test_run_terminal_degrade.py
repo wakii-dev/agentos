@@ -289,9 +289,18 @@ def test_the_shipped_sign_in_cases_are_the_only_recheck_ones():
                 for value in node:
                     walk(value)
         walk(json.loads(path.read_text(encoding="utf-8")))
+    # 77e2204b (#2053): W4 INC-02.3 stops on the Monitor's expired FPTShop SSO session;
+    # a85afb45 (#2167) split SR-10.1 Jira/Confluence turns + aa69bb2d (#1994) first sign-in
     assert flagged == [
+        ("ams-w4-channel-integration-check", "s03a_detect", "reason"),
+        ("ams-w4-channel-integration-check", "s03a_detect",
+         "s02b_facts.rows_derived.0.lookup_blocked"),
         ("ams-w6-access-config-admin", "s04a_jira_add_user_to_project_role",
-         "(jira_group or jira_project) and not s02a_jira_get_user_access.name"),
-        ("ams-w6-access-config-admin", "s04c_confluence_add_user_to_group",
-         "space_key and not s02f_confluence_get_user_groups.found"),
+         "(system == 'jira' and (jira_group or jira_project))"
+         " and not s02a_jira_get_user_access.name"),
+        ("ams-w6-access-config-admin", "s04c_confluence_grant_space",
+         "space_key and not s02f_confluence_get_user.found"),
+        ("ams-w6-access-config-admin", "s04c_confluence_grant_space",
+         "space_key and s02f_confluence_get_user.found"
+         " and not s02h_confluence_find_user.size"),
     ]

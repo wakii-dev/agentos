@@ -27,15 +27,15 @@ from services.runtime.workforce_seed.pack_tools import (
 )
 from services.runtime.tools.mcp_contract_keys import refreshed_contract_schema
 from services.tests._golden_fake_engine import PACKS, compiled_definition, install_libraries
+from services.tests.test_s1c_route_support import libraries_of
 
 PACK_ID = "ams-w2-order-payment-investigation"
 INC08 = "wf_ams_inc_08_1"
 SERVER, TOOL = "ict-order-read", "getOrderByOrderCode"
 TENANT = "fptshop"
-LIBRARIES = ("library-rsa", "library-ict-sales", "library-promotion", "library-ptt-notify",
-             "library-outbound-fsell", "library-jira-confluence", "library-rules",
-             "library-table", "library-reconcile", "library-workflow", "library-report",
-             "library-lc")
+#: read from the pack file: a fixed list went stale when W2 moved its ticket reads to the
+#: aegis Jira library (mcp_jira_requester_read_*, f5870f0b #1948) and later aegis reads
+LIBRARIES = tuple(libraries_of((PACK_ID,)))
 _SCHEMA_IN = {"type": "object", "properties": {"code": {"type": "string"}}}
 _SCHEMA_OUT = {"type": "object", "properties": {"id": {"type": "string"}}}
 _WIDER_OUT = {"type": "object", "properties": {"id": {"type": "string"},

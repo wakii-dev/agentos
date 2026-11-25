@@ -1,4 +1,4 @@
-"""Use-case code at the head of a workflow name (spec ams-workflow-name-prefix D-2, D-3).
+"""Use-case code at the head of a workflow name (workflow-name-prefix spec, D-2 / D-3).
 
 ONE rule, used by ``finish()`` (overlay flag ``pack.name_code_prefix``) and by the one-off
 ``scripts/pack_name_code_prefix.py``: the code comes from the workflow's ``source_ref``
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-#: ``…:INC-03.1`` / ``…:SR-24.01`` / ``…:WF-W1-01`` at the END of ``source_ref``.
+#: ``…:<KIND>-<NN>.<N>`` (a use-case code, e.g. ``…:WF-W1-01``) at the END of ``source_ref``.
 SOURCE_CODE_RE = re.compile(r":((?:INC|SR|WF)-[A-Za-z0-9.-]+)$")
 SEPARATOR = " - "
 #: A name that already opens with some code (any of the three families) + the separator.

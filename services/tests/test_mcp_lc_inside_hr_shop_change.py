@@ -20,8 +20,9 @@ def test_lc_inside_hr_answers_the_shop_change_contract_field_for_field():
         "read", "L0", "none")
     assert set(tool["output_schema"]["properties"]["data"]["items"]["required"]) == (
         LC_INSIDE_HR_SHOP_CHANGE_FIELDS)
+    # cfb4cfaf (#2343) added 2026-11-09: one person under several job-title codes
     assert (tool["fixture_by_argument"], set(tool["fixture_overrides"])) == (
-        "date", {"2026-11-06", "2026-11-07", "2026-11-08"})
+        "date", {"2026-11-06", "2026-11-07", "2026-11-08", "2026-11-09"})
     for day in ("2026-10-01", *tool["fixture_overrides"]):
         answer = mcp_mock.resolve_output("lc-inside-hr", name, {"date": day})
         jsonschema.validate(answer, tool["output_schema"])

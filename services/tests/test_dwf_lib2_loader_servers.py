@@ -186,7 +186,11 @@ def test_v2_inline_tool_declarations_are_refused(store):
 
 
 def test_v2_keeps_the_tenant_catalog_row_including_an_admin_disable(store):
+    """An admin's kill switch survives a reseed; the description is contract-owned on a
+    seeded row and comes back from the contract (2d76385c, #1800 ``pack_tools.reseeded``)."""
     seed_worker_pack(store, v2_pack())
+    contract_description = _tool(store, "inside", "manager_of")["description"]
+    assert contract_description not in ("", "admin")
     with store._conn() as conn:
         conn.execute("UPDATE mcp_server_tools SET enabled = FALSE, description = 'admin' "
                      "WHERE tenant_id = %s AND server_key = 'inside' "
@@ -194,7 +198,7 @@ def test_v2_keeps_the_tenant_catalog_row_including_an_admin_disable(store):
         conn.commit()
     seed_worker_pack(store, v2_pack())
     row = _tool(store, "inside", "manager_of")
-    assert (row["enabled"], row["description"]) == (False, "admin")
+    assert (row["enabled"], row["description"]) == (False, contract_description)
 
 
 def test_v1_reseed_keeps_an_admin_disable_of_a_tool_and_of_a_server(store):

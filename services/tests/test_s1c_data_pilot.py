@@ -12,9 +12,11 @@ from __future__ import annotations
 import asyncio
 import copy
 import json
+import re
 
 import pytest
 
+from services.runtime.run_param_check import PARAM_CLOCK_KEY
 from services.runtime.workforce_seed import PackValidationError, seed_worker_pack
 from services.tests.test_s1c_data_support import (
     MockMcp, ModelDouble, bound_pilot, step_id, step_of, workflow_steps,
@@ -29,6 +31,8 @@ W3 = "ams-w3-finance-reconciliation"
 #: list went stale when W1 moved to the aegis Jira library and install refused it).
 LIBRARIES = tuple(libraries_of((W1, W3)))
 #: the ticket envelope every ticket-started use-case workflow takes (generator G-b)
+#: the frozen run clock (``run_param_check.param_clock``) — after the synthetic tickets' dates
+RUN_CLOCK = {"at": "2026-10-26T09:00:00+07:00", "tz": "Asia/Ho_Chi_Minh"}
 ENVELOPE = {"issue_key": "VADS-9301", "payment_method": "COD", "project_key": "VADS",
             "issue_type": "Incident"}
 
@@ -116,7 +120,10 @@ def _run(db, tmp_path, wf_id: str, inputs: dict):
     definition = row["definition_json"]
     definition = json.loads(definition) if isinstance(definition, str) else definition
     wf = parse_workflow({"name": wf_id, **definition, "id": wf_id})
-    run_id = asyncio.run(Executor(db, tmp_path).run_sync(wf, {"chain": TENANT, **inputs}))
+    # every door stamps the run's frozen clock (POST /runs, chat confirm, trigger); a test
+    # that calls the executor directly stamps it too, or a clock-reading op fails loud
+    run_inputs = {"chain": TENANT, PARAM_CLOCK_KEY: RUN_CLOCK, **inputs}
+    run_id = asyncio.run(Executor(db, tmp_path).run_sync(wf, run_inputs))
     steps = {s["step_id"]: s for s in db.list_steps(run_id)}
     return db.get_run(run_id), steps, definition
 
@@ -152,8 +159,15 @@ def _w1(wf_id: str, role: str, table: str | None = None) -> str:
 
 def _tool_key(wf_id: str, role: str) -> str:
     """``<server>.<tool>`` the W1 step of ``role`` calls — from its library definition, so
-    a server move (jira-confluence → aegis jira) needs no test edit."""
-    ref = step_of(bound_pilot(W1), wf_id, role)["skill_ref"]
+    a server move (jira-confluence → aegis jira) needs no test edit. A role a workflow plays
+    more than once (W1-02 re-reads the ticket after each card, 3b76af37 #2259) is fine as
+    long as every such step calls the same definition — one mock answer serves them all."""
+    refs = {(s["skill_ref"]["skill_id"], s["skill_ref"]["version"])
+            for s in workflow_steps(bound_pilot(W1), wf_id)
+            if re.fullmatch(rf"s\d+[a-z]*_{re.escape(role)}", s["id"]) and "skill_ref" in s}
+    assert len(refs) == 1, (wf_id, role, refs)
+    ((skill_id, version),) = refs
+    ref = {"skill_id": skill_id, "version": version}
     for path in PACKS.glob("library-*.json"):
         for e in json.loads(path.read_text(encoding="utf-8")).get("skills") or []:
             if (e["skill_id"], e["version"]) == (ref["skill_id"], ref["version"]):

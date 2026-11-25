@@ -292,7 +292,7 @@ class Executor:
                 # TD-0159 fail-CLOSED: only a CLEANLY-FALSE guard skips — an unevaluable
                 # guard (verdict None) enforces the gate, never silently disables it.
                 logger.info("Step %s skipped (governance_gate guard false: %s)", step.id, step.guard)
-                self.store.step_finished(sid, "skipped", outputs={"guard": step.guard, "skipped": True})
+                self.store.step_finished(sid, "skipped", outputs=ctx.vars.setdefault(step.id, {"guard": step.guard, "skipped": True}))  # blackboard marker: Temporal parity
                 return {"skipped": True}
             if getattr(step, "for_each", None):  # S1c-data: once per item, same _run_step
                 outputs = await run_for_each_in_process(self, wf, step, ctx)
@@ -306,7 +306,7 @@ class Executor:
                 outputs = await self._handle_governance_gate(step, ctx)
             elif step.guard and not _eval_guard(step.guard, ctx.vars):
                 logger.info("Step %s skipped (guard false: %s)", step.id, step.guard)
-                self.store.step_finished(sid, "skipped", outputs={"guard": step.guard, "skipped": True})
+                self.store.step_finished(sid, "skipped", outputs=ctx.vars.setdefault(step.id, {"guard": step.guard, "skipped": True}))  # blackboard marker: Temporal parity
                 return {"skipped": True}
             elif step.type == "ai_generated":
                 outputs = await self._run_ai_generated_step(step, ctx)

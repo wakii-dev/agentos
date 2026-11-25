@@ -33,7 +33,7 @@ import pytest
 from services.runtime.workers.membership_store import add_member, list_members
 from services.runtime.workforce_seed import pack_sync, seed_worker_pack
 from services.tests._golden_fake_engine import (
-    MAINTAINER, PACKS, ROOT, install_libraries, publish, seed_cli, workflow_row,
+    MAINTAINER, PACKS, ROOT, install_libraries, seed_cli, workflow_row,
 )
 
 H6, OLD = "hr-h6-social-insurance", "hr-bhxh-decrease"
@@ -220,7 +220,6 @@ def test_installs_into_long_chau_and_publishes_without_an_owner_credential(db, p
     publish; the seeded server row is the aegis one at the kind mock URL. Consolidation
     R-3: fptshop gets no HR-12a instance."""
     install_libraries(LIBRARIES)
-    owner = _h6()["worker"]["owner_sub"]
     assert seed_cli(["--pack", H6]) == 0  # the canonical install path
     with pg_conn.cursor() as cur:
         cur.execute("SELECT id FROM workflows WHERE id = %s", (f"{WF_A}.fptshop",))
@@ -233,6 +232,6 @@ def test_installs_into_long_chau_and_publishes_without_an_owner_credential(db, p
         assert row == {"transport": "aegis", "token_strategy": "user", "base_url":
                        f"http://mcp-mock-{AEGIS}.agentos.svc.cluster.local:8000/mcp/{AEGIS}"}
         wf_id = f"{WF_A}.{tenant}"
-        assert workflow_row(pg_conn, wf_id)["status"] == "tested"
-        publish(pg_conn, wf_id, tenant, owner)
+        # this test binds no owner credential: the install's own publish door (loader
+        # ``set_published``, every hook incl. mcp_credential) already published it
         assert workflow_row(pg_conn, wf_id)["status"] == "published"
