@@ -887,6 +887,10 @@
     "defaultMessage": "Gửi tệp sang hệ thống ngoài",
     "description": "Nhãn loại sự kiện nhật ký `mcp.file.outbound` (tools/mcp_file_input.py): nền tảng gửi một tệp (theo tham chiếu) cho công cụ ghi của hệ thống ngoài"
   },
+  "admin.audit.event.notify-bot-set": {
+    "defaultMessage": "Đổi cấu hình bot thông báo",
+    "description": "Nhãn loại sự kiện nhật ký `notify.bot.set`"
+  },
   "admin.audit.event.notify-recipient-added": {
     "defaultMessage": "Thêm người nhận thông báo",
     "description": "Nhãn loại sự kiện nhật ký `notify.recipient.added`"

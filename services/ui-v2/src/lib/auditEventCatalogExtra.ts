@@ -47,6 +47,7 @@ const M = defineMessages({
   feedbackExported: { id: "admin.audit.event.feedback-exported", defaultMessage: "Xuất danh sách báo lỗi & góp ý", description: "Nhãn loại sự kiện nhật ký `feedback.exported` (spec platform-feedback R-22): team AI tải tệp Excel/CSV" },
   // Loại sự kiện BE ghi nhưng thiếu nhãn (phát hiện khi chạy RUN_CI, #2436).
   mcpFileOutbound: { id: "admin.audit.event.mcp-file-outbound", defaultMessage: "Gửi tệp sang hệ thống ngoài", description: "Nhãn loại sự kiện nhật ký `mcp.file.outbound` (tools/mcp_file_input.py): nền tảng gửi một tệp (theo tham chiếu) cho công cụ ghi của hệ thống ngoài" },
+  notifyBotSet: { id: "admin.audit.event.notify-bot-set", defaultMessage: "Đổi cấu hình bot thông báo", description: "Nhãn loại sự kiện nhật ký `notify.bot.set`" },
   notifyRunFailedAlert: { id: "admin.audit.event.notify-run-failed-alert", defaultMessage: "Báo chủ ca làm khi ca chạy theo lịch thất bại", description: "Nhãn loại sự kiện nhật ký `notify.run_failed_alert` (run_failure_alert.py): báo qua FPT Chat cho chủ ca làm một lần khi ca do lịch khởi chạy kết thúc lỗi" },
   packCatalogReseed: { id: "admin.audit.event.pack-catalog-reseed", defaultMessage: "Cập nhật khai báo công cụ của gói theo hợp đồng nền tảng", description: "Nhãn loại sự kiện nhật ký `pack.catalog.reseed` (workforce_seed/pack_tools.py): dòng công cụ được seed từ hợp đồng được ghi lại theo hợp đồng hiện tại" },
   scheduleSkipped: { id: "admin.audit.event.schedule-skipped", defaultMessage: "Bỏ qua lần chạy theo lịch", description: "Nhãn loại sự kiện nhật ký `schedule.skipped` (schedule_skip.py): lịch không khởi chạy vì trong ngày đã có ca chạy tay thành công" },
@@ -89,6 +90,7 @@ const EXTRA_OWN_META = {
   "admin.approval_self_decision.set": { label: M.adminApprovalSelfDecisionSet, severity: "warn" },
   "approval.auto_rule.retired": { label: M.approvalAutoRuleRetired, severity: "ok" },
   "mcp.file.outbound": { label: M.mcpFileOutbound, severity: "ok" },
+  "notify.bot.set": { label: M.notifyBotSet, severity: "ok" },
   "notify.run_failed_alert": { label: M.notifyRunFailedAlert, severity: "warn" },
   "pack.catalog.reseed": { label: M.packCatalogReseed, severity: "ok" },
   "schedule.skipped": { label: M.scheduleSkipped, severity: "warn" },
