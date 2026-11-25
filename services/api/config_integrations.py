@@ -387,3 +387,105 @@ def m365_max_response_bytes() -> int:
     """Byte cap for one Graph response (``AGENTOS_M365_MAX_RESPONSE_BYTES``)."""
     return _m365_positive_int("AGENTOS_M365_MAX_RESPONSE_BYTES",
                               M365_MAX_RESPONSE_BYTES_DEFAULT, minimum=1024)
+
+
+# ── Keycloak / item-actor OIDC (moved verbatim from config_infra, #2445) ─────
+
+
+def get_keycloak_internal_url(default: str = "") -> str:
+    """Internal (cluster-DNS) Keycloak base URL for server-to-server calls
+    (``AGENTOS_KEYCLOAK_INTERNAL_URL``). Separate from the issuer claim string;
+    callers pass their own ``default`` (the API login passes the issuer; the
+    runtime keycloak client passes the realm URL) — both read the SAME env var,
+    only the fallback differs, matching the prior scattered reads.
+    """
+    return os.environ.get("AGENTOS_KEYCLOAK_INTERNAL_URL", default)
+
+
+#: Local realm ``agentos`` ships this public ROPC client (``agentos-realm.template.json``).
+_DEFAULT_KEYCLOAK_ROPC_CLIENT = "agentos-web"
+
+
+def get_keycloak_ropc_client_id() -> str:
+    """Keycloak client the CORE ``/auth/login`` + ``/auth/refresh`` grants run through
+    (``AGENTOS_KEYCLOAK_ROPC_CLIENT_ID``; default ``agentos-web`` = the local realm).
+
+    Config, not a constant (fix/v3-login-single-client): the CI realm ``ain-dev`` has no
+    ``agentos-web``, and a hard-coded id there turned every login into Keycloak
+    ``invalid_client``. The web Portal no longer uses this path — the BFF runs the
+    password grant with its own OIDC client — so only non-BFF callers (seed/e2e
+    scripts, k6, Cowork dev login, golden runners) depend on it. Login and refresh
+    read the SAME value: a refresh token is bound to the client that issued it.
+    """
+    return (os.environ.get("AGENTOS_KEYCLOAK_ROPC_CLIENT_ID") or "").strip() \
+        or _DEFAULT_KEYCLOAK_ROPC_CLIENT
+
+
+def get_keycloak_client_secret(chain: str) -> str:
+    """Per-chain runtime service-account client secret
+    (``AGENTOS_KEYCLOAK_CLIENT_SECRET_<CHAIN>``). SECRET — stays in env; the var
+    name is chain-scoped (FPTShop/Long Châu have separate clients). Empty when
+    unset (the token mint then fails closed)."""
+    return os.environ.get(f"AGENTOS_KEYCLOAK_CLIENT_SECRET_{chain.upper()}", "")
+
+
+def get_keycloak_admin_client_secret() -> str | None:
+    """Confidential service-account secret for the realm-admin Keycloak client
+    (``AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET``). SECRET — stays in env; only the
+    read is centralized. Used by ``KeycloakAdminClient`` (client ``agentos-admin``)
+    to mint a client-credentials token with realm-management ``view-users`` +
+    ``manage-users`` scope for the Admin Users feature. ``None`` when unset so the
+    admin client fails LOUD (RuntimeError → 503) instead of attempting an
+    unauthenticated call. The secret is NEVER logged."""
+    return os.environ.get("AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET")
+
+
+#: The BFF's own OIDC client id in the local lane (``infra/helm/agentos-bff/values-local.yaml``).
+_DEFAULT_ITEM_ACTOR_OIDC_CLIENT = "agentos-bff"
+
+
+def get_item_actor_oidc_client_id() -> str:
+    """OIDC client the worker refreshes an ``item_actor_sso`` person's token through
+    (``AGENTOS_ITEM_ACTOR_OIDC_CLIENT_ID``, #2207). A refresh token only works with the
+    client that issued it, so this is the BFF's client id (per environment, set in the
+    worker chart's ``env`` map). Empty/unset ⇒ ``agentos-bff``, the BFF's default client
+    (local lane). Refresh stays off until the secret is also set."""
+    return ((os.environ.get("AGENTOS_ITEM_ACTOR_OIDC_CLIENT_ID") or "").strip()
+            or _DEFAULT_ITEM_ACTOR_OIDC_CLIENT)
+
+
+def get_item_actor_oidc_client_secret() -> str:
+    """Secret of :func:`get_item_actor_oidc_client_id` (``AGENTOS_ITEM_ACTOR_OIDC_CLIENT_SECRET``,
+    from Secret ``agentos-bff-secret``). SECRET — stays in env, NEVER logged. Empty when unset."""
+    return (os.environ.get("AGENTOS_ITEM_ACTOR_OIDC_CLIENT_SECRET") or "").strip()
+
+
+# ── Log Center shipping (spec agentos-log-center-shipping, #1865) ────────────
+
+
+def _bounded_env(name: str, default: float, lo: float, hi: float) -> float:
+    """A numeric env in ``[lo, hi]``; unset / unparseable / out of range ⇒ ``default``."""
+    try:
+        value = float(os.environ.get(name, "").strip())
+    except ValueError:
+        return default
+    return value if lo <= value <= hi else default
+
+
+def get_log_center_settings() -> dict[str, object]:
+    """Log Center (Elasticsearch) shipping settings — OFF unless
+    ``AGENTOS_LOG_CENTER_ENABLED=true``.
+
+    ``url`` (``AGENTOS_LOG_CENTER_URL``) is the base URL (the shipper posts to
+    ``<url>/_bulk``); ``auth`` (``AGENTOS_LOG_CENTER_AUTH``) is the FULL ``Authorization``
+    header value and comes from the pod Secret — never log it. ``index`` (``…_INDEX``) may
+    carry ``{yyyy.MM.dd}``; empty ⇒ the shipper derives ``logs-agentos-<service>-…``.
+    Batch size 1–5000 (default 200), flush interval 0.1–60 s (default 2)."""
+    return {
+        "enabled": os.environ.get("AGENTOS_LOG_CENTER_ENABLED", "").strip().lower() == "true",
+        "url": os.environ.get("AGENTOS_LOG_CENTER_URL", "").strip(),
+        "index": os.environ.get("AGENTOS_LOG_CENTER_INDEX", "").strip(),
+        "auth": os.environ.get("AGENTOS_LOG_CENTER_AUTH", "").strip(),
+        "batch_size": int(_bounded_env("AGENTOS_LOG_CENTER_BATCH_SIZE", 200, 1, 5000)),
+        "flush_seconds": _bounded_env("AGENTOS_LOG_CENTER_FLUSH_SECONDS", 2.0, 0.1, 60.0),
+    }
