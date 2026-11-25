@@ -175,7 +175,7 @@ def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval
                      "s06m_chat_confirm_monitor", "s08m_confirm_data", "s07g_chat_decided",
                      "s07f_transition_handoff", "s07e_fields_handoff", "s04_approval",
                      "s05_jira_add_comment", "s07c_action"]
-    assert wf["version"] == "1.61.0"  # #2451: #2450 (12736556)
+    assert wf["version"] == "1.62.0"  # #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2451: #2450 (12736556)
     steps = _steps()
     # #2451: + the two chat-run cards (#2201, #2380); writes still follow s04 only
     assert [s["id"] for s in steps.values() if s["type"] == "approval"] == [
