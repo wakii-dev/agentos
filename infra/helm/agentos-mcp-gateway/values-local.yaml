@@ -69,34 +69,24 @@ agentgateway-standalone:
             - 'mcp.tool.target == "payroll" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             # Wave L + Stage 3 worker packs (AMS W2/W4/W5/W6, HR H1/H2/H5/H7/H8):
             - 'mcp.tool.target == "doc-library" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
-            - 'mcp.tool.target == "dsms" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
-            - 'mcp.tool.target == "econtract" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "eho" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "epayment" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "mrp" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
-            - 'mcp.tool.target == "outbound-fsell" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "outside" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "pos" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "promotion" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "ptt-notify" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
-            - 'mcp.tool.target == "rsa-ecom" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
-            - 'mcp.tool.target == "rsa-pharmacy" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "rsa-vaccine" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "uservices" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             # S3i-gen (W4 re-finished: Web/App FPTShop planned + CMS, Omni, RSA ICT). Facebook is an
             # EXTERNAL-zone server (spec mcp-external-gateway): never a rule on this gateway.
-            - 'mcp.tool.target == "cms" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
-            - 'mcp.tool.target == "fptshop-web" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "omni" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "rsa-ict" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
-            # S4-close (W3 INC-12.1 / INC-19.1 finished): PIM and AR reads.
-            - 'mcp.tool.target == "ar" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
-            - 'mcp.tool.target == "pim" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             # MKT-03 (mkt-m1-store-profile): Hệ thống quản trị Marketing, mock until it is on aegis.
             - 'mcp.tool.target == "mkt-admin" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             # … and PER-TOOL rules on inside/ssc, which also serve user-token (BYOT) calls:
             # the service identity reaches only the tools an owner pack declares.
-            - 'mcp.tool.target == "inside" && mcp.tool.name in ["attach_contract", "download_file", "fetch_report", "get_dependents", "get_headcount", "import_dependents", "list_employee_changes", "list_leave_records", "list_resigned_employees"] && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
+            - 'mcp.tool.target == "inside" && mcp.tool.name in ["download_file", "fetch_report", "get_dependents", "get_headcount", "import_dependents", "list_leave_records"] && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "ssc" && mcp.tool.name in ["download_file", "get_ticket", "search_tickets"] && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
       targets:
         # Target names may not contain "_" (the gateway's prefix separator).

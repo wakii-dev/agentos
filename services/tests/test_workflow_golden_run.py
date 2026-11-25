@@ -317,7 +317,8 @@ def test_every_golden_controls_the_mock_the_gateway_calls(golden):
 OFFLINE_DOUBLES = {"agentos-dataset", "agentos-device"}
 #: (published workflow, offline-only double) pairs allowed until their in-cluster mock exists —
 #: each one an open issue, never a silent pass (B 2026-11-23: FChat trial on CI first).
-PUBLISHED_OFFLINE_EXEMPT = {("wf_hr_07b", "portal-session"): "#2435 (HR-07b T-8)"}
+PUBLISHED_OFFLINE_EXEMPT = {("wf_hr_07b", "portal-session"): "#2435 (HR-07b T-8)",
+                            ("wf_ams_inc_21_1", "agentos-tool-invocations"): "#2479 (ledger double)"}
 
 
 def _canonical(golden: Path) -> str:
