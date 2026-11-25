@@ -125,6 +125,7 @@ if "--build-only" in a:
     n = out + "/rai-cowork-%s-aarch64" % ver
     open(n + ".app.tar.gz", "wb").write(b"TARBYTES"); open(n + ".dmg", "wb").write(b"DMGBYTES")
     json.dump({"apple_signature": {"status": os.environ.get("STUB_APPLE_STATUS", "notarized")}}, open(n + ".app.tar.gz.manifest.json", "w"))
+    if not os.environ.get("STUB_NO_APP"): os.makedirs(repo + "/apps/cowork/src-tauri/target/release/bundle/macos/RAI Cowork.app/Contents", exist_ok=True)
 elif "--macos-artifact" in a and "--verify-only" not in a:
     if os.environ.get("STUB_MACOS_RC"):
         sys.stderr.write(os.environ.get("STUB_MACOS_MSG", "refused") + "\\n"); sys.exit(int(os.environ["STUB_MACOS_RC"]))
@@ -145,7 +146,22 @@ case "$1" in
 esac
 '''
 STUB_CODESIGN = ('#!/usr/bin/env bash\necho "codesign $*" >> "$STUB_DIR/codesign.log"\n'
+                 '[ "$1" != "--verify" ] || exit "${STUB_CODESIGN_VERIFY_RC:-0}"\n'
                  '[ "${STUB_CODESIGN_RC:-0}" = 0 ] || echo "stub: errSecInternalComponent" >&2\nexit "${STUB_CODESIGN_RC:-0}"\n')
+# ditto -c -k [opts] <src> <zip> / ditto -x -k <zip> <dir>, as a real zip (stdlib) so the extract + verify path runs.
+STUB_DITTO = '''#!/usr/bin/env python3
+import os, sys, zipfile
+a = [x for x in sys.argv[1:] if not x.startswith("--")]
+open(os.environ["STUB_DIR"] + "/ditto.log", "a").write(" ".join(sys.argv[1:]) + "\\n")
+if a[0] == "-x":
+    zipfile.ZipFile(a[2]).extractall(a[3]); sys.exit(0)
+with zipfile.ZipFile(a[3], "w") as z:
+    for root, _, files in os.walk(a[2]):
+        rel = os.path.join(os.path.basename(a[2]), os.path.relpath(root, a[2])).rstrip("/.")
+        z.writestr(rel + "/", "")
+        for f in files: z.write(os.path.join(root, f), os.path.join(rel, f))
+'''
+
 STUB_LOGGER = '#!/usr/bin/env bash\necho "$(basename "$0") $*" >> "$STUB_DIR/$(basename "$0").log"\nexit "${STUB_EXIT:-0}"\n'
 STUB_MINISIGN = ('#!/usr/bin/env bash\necho "minisign $*" >> "$STUB_DIR/minisign.log"\n'
                  '[ -z "${STUB_MINISIGN_FAIL:-}" ] || { echo "Signature verification failed" >&2; exit 1; }\n')
@@ -197,7 +213,7 @@ class Env:
         for name, body in {"aws": STUB_AWS, "security": STUB_SECURITY,
                            "vault": STUB_LOGGER, "minisign": STUB_MINISIGN,
                            "cargo": "#!/usr/bin/env bash\nexit 0\n", "node": "#!/usr/bin/env bash\nexit 0\n",
-                           "npm": "#!/usr/bin/env bash\nexit 0\n", "codesign": STUB_CODESIGN}.items():
+                           "npm": "#!/usr/bin/env bash\nexit 0\n", "codesign": STUB_CODESIGN, "ditto": STUB_DITTO}.items():
             p = self.stub / "bin" / name
             p.write_text(body)
             p.chmod(0o755)
@@ -653,6 +669,14 @@ def test_notarizing_build_that_did_not_end_notarized_is_red(env: Env) -> None:
     assert r.returncode != 0 and "notarize_not_confirmed" in out(r)
     r = mac(env, "--unnotarized", env={"STUB_APPLE_STATUS": "developer-id"})
     assert r.returncode == 0, out(r)
+
+
+def test_build_drops_a_stale_zip_and_appcenter_evidence(env: Env) -> None:
+    d = env.build_out()
+    (d / "rai-cowork-0.1.0-aarch64.zip").write_text("old")
+    (d / "appcenter-evidence.json").write_text("{}")
+    assert mac(env, "--unnotarized").returncode == 0
+    assert not (d / "rai-cowork-0.1.0-aarch64.zip").exists() and not (d / "appcenter-evidence.json").exists()
 
 
 def test_updater_key_or_s3_credential_in_the_mac_job_is_refused(env: Env) -> None:

@@ -103,7 +103,7 @@ done
 mkdir -p "$OUT_DIR" "$SECRET_TMP"
 # One workspace for the whole job (no stash): drop the previous build's outputs so the publish stage can
 # never pick up a stale artifact, manifest or evidence file.
-rm -f "$OUT_DIR"/*.app.tar.gz "$OUT_DIR"/*.app.tar.gz.manifest.json "$OUT_DIR"/*.dmg "$OUT_DIR"/release-evidence.json
+rm -f "$OUT_DIR"/*.app.tar.gz "$OUT_DIR"/*.app.tar.gz.manifest.json "$OUT_DIR"/*.dmg "$OUT_DIR"/*.zip "$OUT_DIR"/release-evidence.json "$OUT_DIR"/appcenter-evidence.json
 chmod 700 "$SECRET_TMP"
 
 # ── signing keychain (spec decision A, OQ-17) ────────────────────────────────────────
@@ -149,4 +149,33 @@ if [ "$NOTARIZE" = 1 ]; then
     [ "$st" = notarized ] || die "notarize_not_confirmed: the build ran with the notary credential but apple_signature.status is '$st' ($(basename "$m"))"
   done
 fi
+
+# ── .zip of the signed .app for the App Center (B 2026-11-23) ───────────────────────────────────────
+# After the notarize check, so the .app is already stapled when notarized. `ditto -c -k --sequesterRsrc
+# --keepParent` keeps the signature (plain `zip` breaks it); the zip is then extracted into a private temp dir
+# and checked with codesign, so a zip that would not open signed on a user's Mac fails here, named.
+APP_BUNDLE=""
+for a in "$REPO_ROOT"/apps/cowork/src-tauri/target/release/bundle/macos/*.app; do
+  if [ -d "$a" ]; then APP_BUNDLE="$a"; break; fi
+done
+[ -n "$APP_BUNDLE" ] || die "zip_source_missing: no *.app under apps/cowork/src-tauri/target/release/bundle/macos after the build"
+ART=""
+for m in "$OUT_DIR"/rai-cowork-*-aarch64.app.tar.gz; do
+  if [ -f "$m" ]; then ART="$m"; fi
+done
+[ -n "$ART" ] || die "artifact_missing: no $OUT_DIR/rai-cowork-<version>-aarch64.app.tar.gz to take the version from"
+ZIP_VER="$(basename "$ART")"
+ZIP_VER="${ZIP_VER#rai-cowork-}"
+ZIP_VER="${ZIP_VER%-aarch64.app.tar.gz}"
+ZIP_OUT="$OUT_DIR/rai-cowork-$ZIP_VER-aarch64.zip"
+rm -f "$ZIP_OUT"
+ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "$ZIP_OUT" \
+  || die "zip_source_missing: ditto could not zip $(basename "$APP_BUNDLE")"
+ZIP_CHECK="$(mktemp -d "$SECRET_TMP/zipcheck.XXXXXX")"
+chmod 700 "$ZIP_CHECK"
+ditto -x -k "$ZIP_OUT" "$ZIP_CHECK" || die "zip_signature_invalid: $(basename "$ZIP_OUT") does not extract"
+codesign --verify --deep --strict "$ZIP_CHECK/$(basename "$APP_BUNDLE")" >/dev/null 2>&1 \
+  || die "zip_signature_invalid: the .app inside $(basename "$ZIP_OUT") fails codesign --verify --deep --strict"
+rm -rf "$ZIP_CHECK"
+say "zip: $(basename "$ZIP_OUT") (signature verified after extraction)"
 say "build done → $OUT_DIR"
