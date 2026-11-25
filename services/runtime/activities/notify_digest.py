@@ -153,9 +153,23 @@ def once_key_for(template: str, item: dict) -> str | None:
     return key or None
 
 
+def _table_rows(items: Any) -> Any:
+    """A table step's output as its rows when it crossed the activity boundary in a table
+    transport (``perf.table_transport``): a frame envelope (column lineage / 0 rows) or a
+    TableRef spilled to the object store. Anything else is returned as-is (checked next)."""
+    from ..perf.table_transport import is_frame_envelope, is_table_ref, resolve_ref
+
+    if is_frame_envelope(items):
+        return list(items.get("records") or [])
+    if is_table_ref(items):
+        return resolve_ref(items).to_dict(orient="records")
+    return items
+
+
 def _entries(items: Any, recipient_field: str) -> list[tuple[int, dict, str]]:
     """``[(index, item, email)]`` of the rows with a recipient (lower-cased; blank
     skipped); fail loud on bad shapes."""
+    items = _table_rows(items)
     if not isinstance(items, list):
         raise ValueError(f"NOTIFY_DIGEST_ITEMS_NOT_LIST: inputs.items is a "
                          f"{type(items).__name__}, not a list")
