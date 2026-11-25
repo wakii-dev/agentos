@@ -127,6 +127,6 @@ def test_an_lcd_order_still_on_the_road_is_not_a_mismatch():
     completes, then the driver delivers) — #2414 called it a mismatch. The golden case k pins «khớp» (Bước 8)."""
     body = json.dumps(_wf(), ensure_ascii=False)
     assert "order_shipment_mismatch" not in body and "order_ship_ok" not in body
-    case = next(json.loads(l) for l in (GOLDEN / f"{WF}.jsonl").read_text("utf-8").splitlines()
-                if json.loads(l).get("id") == "k_completed_in_delivery")
+    case = next(json.loads(line) for line in (GOLDEN / f"{WF}.jsonl").read_text("utf-8").splitlines()
+                if json.loads(line).get("id") == "k_completed_in_delivery")
     assert case["expect"]["decisions"]["outputs.s03a_detect.decisions.0.check_id"] == "carrier_unverified"

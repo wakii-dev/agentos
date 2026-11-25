@@ -117,7 +117,8 @@ def test_template_text_matches_bu_sheet_sentences(sid, lan, han):
         bu = bu.replace(" " + note, "")
     filled = text.replace("{ngay_ky_text}", "01-12-2025")
     assert filled.replace(han, "20/11/2025" if lan == "lan1" else "09/10/2025") == bu
-    assert "ThAnh/Chị/Kiểm tra" in text  # kept verbatim (B 2026-11-23)
+    # BU sheet 2026-11-25 fixed "ThAnh/Chị/Kiểm tra" (the 11-23 sheet) to "thanh tra/kiểm tra"
+    assert "thanh tra/kiểm tra" in text and "ThAnh" not in text
 
 
 def test_result_tables_titles_and_independence():
