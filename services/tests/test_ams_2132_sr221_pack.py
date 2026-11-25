@@ -90,7 +90,7 @@ def test_a_fragment_carried_verbatim_equal_to_the_generator_long_chau_only():
     assert json.dumps(_wf(), ensure_ascii=False, indent=2) == json.dumps(gen, ensure_ascii=False, indent=2)
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert (_wf()["version"], _wf()["status"]) == ("1.0.5", "published")
+    assert (_wf()["version"], _wf()["status"]) == ("1.1.0", "published")  # 1.1.0: reply_* + evidence_ref (#2132)
     assert _wf()["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert [s["id"] for s in _wf()["definition"]["steps"]] == STEPS
     assert not [s for s in _wf()["definition"]["steps"] if s["type"] == "approval"]
@@ -127,10 +127,11 @@ def test_four_closed_conclusions_and_order_read_goes_to_pl1_1():
     assert [r["id"] for r in rules] == ["missing_info", "order_not_found", "info_incomplete", "order_read"]
     assert {c["column"] for r in rules for c in r["conditions"]} == {"code_valid", "order_found", "complete"}
     rows = [r for r in _table("ams_w2_conclusions")["rows"] if r["use_case"] == UC]
-    assert rows == [{"use_case": UC, "project": "TADS", "conclusion": "order_read", "pl": "PL1.1",
-                     "in_masterdata": True, "labels": [], "team": "", "priority": None, "assignee": "",
-                     # #2334: columns epic + requester_reply_* (empty: SR-22.1 sends no reply yet)
-                     "epic": "", "requester_reply_result": "", "requester_reply_cause": ""}]
+    # #2132 (1.1.0): one TADS row per conclusion, PL only for order_read; the requester reply is DATA
+    assert [(r["project"], r["conclusion"], r["pl"]) for r in rows] == [
+        ("TADS", "order_read", "PL1.1"), ("TADS", "order_not_found", ""), ("TADS", "info_incomplete", ""),
+        ("TADS", "missing_info", "")]
+    assert all(r["requester_reply_result"] and r["requester_reply_cause"] for r in rows)
     w1_tbl = next(t for t in _load(W1)["tables"] if t["name"] == "ams_assignee_by_pl")
     assert [r["assignee"] for r in w1_tbl["rows"] if (r["project"], r["pl"]) == ("TADS", "PL1.1")] == ["DungDV18", "TrungTM7", "KhiemHT"]  # #2139: one row per SM
 
@@ -273,7 +274,8 @@ def test_the_note_stays_within_the_cap_of_the_approval_card():
            "order_sentence": "S" * 900, "people_text": "P" * 900, "asked_text": "A" * 400,
            "modified_sentence": "M" * 300, "log_note": "L" * 200, "order_found": 1, "check_id": "info_incomplete",
            "reason": "R" * 300, "pl_row": "", "assignee_row": "", "evidence_ref": "", "evidence_filename": "x.png",
-           "ticket_unread": 0, "ticket_unread_text": ""}
+           "ticket_unread": 0, "ticket_unread_text": "",
+           "reply_result_row": "", "reply_cause_row": ""}
     assert len(_derive(WF, "s03d_ticket_text", [row])[0]["ticket_note"]) <= 4000  # W1-02 cuts at 4000
 
 
@@ -325,3 +327,64 @@ def test_w1_reverting_the_row_gives_the_ticket_back_to_sr_22_3():
         if r["use_case"] == UC:
             r["use_case"] = "SR-22.3"
     assert _route("TADS-1", "Check log thao tác của user trên đơn hàng", rules=rows) == "SR-22.3"
+
+
+# ------------------------------------------------------------------------------- INC-08.1 points 4 + 6 (#2132 1.1.0)
+def test_every_conclusion_the_rules_can_reach_has_a_row_with_a_requester_reply():
+    """CI run_fb2ae32d13144ed1 (TADS-67457): missing_info handed W1-02 a card with no reply because
+    SR-22.1 had a row for order_read only. Removing any row below turns this red."""
+    rule_ids = [r["id"] for r in _steps(WF)["s03a_detect"]["params"]["rules"]]
+    rows = {r["conclusion"]: r for r in _table("ams_w2_conclusions")["rows"]
+            if (r["use_case"], r["project"]) == (UC, "TADS")}
+    assert sorted(rows) == sorted(rule_ids)
+    for rid in rule_ids:
+        assert rows[rid]["requester_reply_result"].strip() and rows[rid]["requester_reply_cause"].strip(), rid
+        assert "s0" not in rows[rid]["requester_reply_result"] + rows[rid]["requester_reply_cause"]  # no step codes
+
+
+def test_the_hand_off_carries_the_reply_and_the_image_like_inc_08_1():
+    hand = _steps(WF)["s03e_handoff"]["params"]
+    assert hand["business_keys"] == ["assignee", "pl", "monitor", "reply_cause", "reply_result"]
+    inputs = hand["handoff_inputs"]
+    assert inputs["reply_result"] == "${s03d_ticket_text.rows_derived.0.reply_result}"
+    assert inputs["reply_cause"] == "${s03d_ticket_text.rows_derived.0.reply_cause}"
+    assert inputs["evidence_ref"] == "${s03c_evidence.report.ref?}"
+    assert inputs["evidence_filename"] == "order-log-evidence-${run_id}.png"
+    assert "evidence_files" not in inputs
+    assert all("${" in str(v) for v in inputs.values())  # path-only
+    s03d = _steps(WF)["s03d_ticket_text"]["inputs"]["rows"][0]
+    assert s03d["reply_result_row"] == "${s03b_conclusion.rows_mapped.0.requester_reply_result?}"
+    assert s03d["reply_cause_row"] == "${s03b_conclusion.rows_mapped.0.requester_reply_cause?}"
+
+
+@pytest.mark.parametrize("case", ["a_missing_info", "b_order_refused_403", "c_complete_ticket_order_read",
+                                  "d_missing_action_asks_back"])
+def test_each_conclusion_reaches_w1_02_with_a_non_empty_reply(case):
+    assert _value(case, "outputs.s03e_handoff.target_workflow") == "wf_ams_w1_02"
+    result = _value(case, "outputs.s03d_ticket_text.rows_derived.0.reply_result")
+    cause = _value(case, "outputs.s03d_ticket_text.rows_derived.0.reply_cause")
+    assert result and cause
+    assert result == _pinned(case, "outputs.s03d_ticket_text.rows_derived.0.reply_result")
+    assert cause == _pinned(case, "outputs.s03d_ticket_text.rows_derived.0.reply_cause")
+
+
+def test_a_conclusion_without_a_table_row_degrades_instead_of_an_empty_hand_off():
+    """Review P2 (#2132 1.1.0): table_lookup is a LEFT merge — check_id survives a missing row, so the
+    hand-off guard reads the row's own ``conclusion``. Runtime path: drop the SR-22.1 missing_info row
+    from the finished pack, run golden case a_missing_info on the fake engine ⇒ degraded, no W1-02."""
+    from services.runtime.ai.eval.workflow_golden_data import build_view, resolve_view
+    from services.tests._golden_fake_engine import compile_workflows, load_pack_file, run_golden
+
+    pack = load_pack_file("ams-w2-order-payment-investigation.json")
+    table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
+    table["rows"] = [r for r in table["rows"] if (r["use_case"], r["conclusion"]) != (UC, "missing_info")]
+    lines = (GOLDEN / f"{WF}.jsonl").read_text("utf-8").splitlines()
+    out = Path(tempfile.mkdtemp())
+    golden = out / "one.jsonl"
+    keep = [ln for ln in lines[1:] if json.loads(ln)["id"] == "a_missing_info"]
+    golden.write_text(chr(10).join([lines[0], *keep]) + chr(10), "utf-8")
+    run_golden(golden, out / "run", compile_workflows(pack, "long_chau"), tenant="long_chau")
+    view = build_view(json.loads((out / "run" / "results.jsonl").read_text("utf-8").splitlines()[0]))
+    assert resolve_view(view, "run.status")[1] == "degraded"
+    assert resolve_view(view, "outputs.s03e_handoff.target_workflow")[1] is None
+    assert "missing_info" in str(resolve_view(view, "run.error")[1])
