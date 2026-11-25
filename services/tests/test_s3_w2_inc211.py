@@ -126,7 +126,11 @@ def test_fptshop_only_published_and_generated_by_the_one_finish_path():
     assert pack_v2.workflow_scope(pack, WF) == ["fptshop"]
     assert (wf["status"], wf["version"]) == ("published", "1.6.6")  # #2367 (ba177e15)
     assert tuple(s["id"] for s in wf["definition"]["steps"]) == STEPS
-    assert _wf(json.loads(finished_text(PACK_FILE[:-5]))) == wf  # never hand-edited
+    # #2480: W1-01's hand-edited hand-off widens a voucher_code input here, so the fresh
+    # finish differs from the shipped workflow on exactly that contract
+    from services.tests._pack_hand_edits import assert_still_hand_edited
+
+    assert_still_hand_edited(PACK_FILE[:-5], _wf(json.loads(finished_text(PACK_FILE[:-5]))), wf)
     assert set(wf["data_classes"]) == {"sales_data", "shop_master_data", "ticket_content",
                                        "ticket_attachment"}
 

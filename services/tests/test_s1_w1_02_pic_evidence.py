@@ -509,4 +509,7 @@ def test_w1_02_in_the_finished_pack_is_what_the_finisher_builds():
     done = finish(draft, overlay, build.load_library(PACK_PATH.parent),
                   lambda srv, tool: build._level(CATALOG.TOOL_LEVEL[(srv, tool)]), PACK_PATH.stem)
     pick = lambda p: next(w for w in p["workflows"] if w["id"] == "wf_ams_w1_02")  # noqa: E731
-    assert pick(done) == pick(_pack())
+    # #2480: W1 is edited in the finished pack (overlay: "chỉ sửa ở finished pack")
+    from services.tests._pack_hand_edits import assert_still_hand_edited
+
+    assert_still_hand_edited(PACK_PATH.stem, pick(done), pick(_pack()))

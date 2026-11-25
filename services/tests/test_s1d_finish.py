@@ -84,7 +84,12 @@ def test_the_finished_packs_merge_the_overlay_into_the_checked_in_drafts(library
     fin.derive_dispatch(done)
     fin.widen_contracts(done)
     fin.check_markers(done)
+    from services.tests._pack_hand_edits import HAND_EDITED_PACKS, assert_still_hand_edited
+
     for stem, pack in done.items():
+        if stem in HAND_EDITED_PACKS:  # #2480: edited in the finished pack, not the overlay
+            assert_still_hand_edited(stem, pack, _load(PACKS / f"{stem}.json"))
+            continue
         assert pack == _load(PACKS / f"{stem}.json"), stem
 
 
@@ -126,6 +131,11 @@ def test_a_finished_pack_keeps_the_draft_structure(stem):
     omit = omitted_steps(stem)  # the steps the owner dropped ("omit": true)
     draft = {wf: [s for s in steps if s[0] not in omit.get(wf, set())]
              for wf, steps in draft.items()}
+    if stem == "ams-w1-ticket-coordination":  # #2480: W1-01..04 steps edited in the pack
+        from services.tests._pack_hand_edits import assert_still_hand_edited
+
+        assert_still_hand_edited(stem, {k: draft[k] for k in done}, done)
+        return
     assert {k: draft[k] for k in done} == done
 
 
