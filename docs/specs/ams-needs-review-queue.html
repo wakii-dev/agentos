@@ -82,6 +82,7 @@
   <h2>Changelog</h2>
   <section class="card">
     <table><tr><th>Ngày</th><th>Thay đổi</th></tr>
+      <tr><td>2026-11-26</td><td>#2500 (E2E TADS-67626): thêm R-6 (bỏ câu thừa «Chưa chuyển WF-W1-02», sót từ D-3), R-7 (lý do ca AI chưa chắc ngắn, có việc cần làm), D-5, T-7, T-8. B duyệt trong chat (2026-11-26); M hiện thực T-7, T-8.</td></tr>
       <tr><td>2026-11-26</td><td>B duyệt (<code>approve spec ams-needs-review-queue</code>). M hiện thực T-1…T-5; ghi các quyết định tự chọn vào §Design "Autonomous decisions".</td></tr>
       <tr><td>2026-11-26</td><td>Bản nháp đầu theo 5 điểm B chốt trong chat. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
     </table>
@@ -107,6 +108,8 @@
       <tr><td>R-3</td><td>INC-03.1 và INC-03.2: ca trong <code>stop_ids</code> <b>không</b> hand-off W1-04, <b>không</b> comment Jira, giữ nguyên trạng thái ticket; thay vào đó ra dòng "AI chưa chắc".</td><td>Test pack cho cả hai workflow: <code>read_unconfirmed</code> ⇒ <code>s06j_handoff</code> skipped, run degraded, có dòng. <code>needs_requester</code>/<code>no_order_code</code>/<code>order_code_invalid</code> vẫn hand-off W1-04 như cũ.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-4</td><td>Giữ các nút "Chi tiết", "Chạy lại" (chạy lại toàn flow), "Đã xử lý tay" như hiện tại. Chi tiết của dòng AI chưa chắc hiện lý do của pack (câu <code>runs.error</code>) và những gì đã tra được.</td><td>Dùng lại <code>FailedRunDetailDialog</code>; khối "Lỗi" đổi tiêu đề thành "Lý do AI chưa chắc" khi <code>kind = needs_review</code>.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-5</td><td>Ai thấy, ai bấm, thời hạn: <b>đúng luật hiện có</b> của dòng Chạy lỗi (D-4 của spec <code>approvals-rejected-block-failed-runs</code>). Không comment nhắc hạn.</td><td>Không đổi <code>_approval_scope.failed_run_visible</code>; test quyền hiện có xanh với dòng <code>needs_review</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Ca AI chưa chắc chỉ mang <b>một</b> lý do: lý do của chính ca đó. Không gắn câu mặc định của bước chuyển W1-02.</td><td>Test pack cả hai workflow: <code>read_unconfirmed</code> có Monitor ⇒ <code>degrade_causes</code> trả đúng 1 câu, không chứa «WF-W1-02». Ca kết luận được mà thiếu PL vẫn ra câu W1-02.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Lý do của dòng AI chưa chắc viết cho người xử lý, theo 3 ý: <b>chuyện gì</b> · <b>ở đâu</b> (tệp ảnh / mã đơn / giá trị đọc được) · <b>việc cần làm</b> (nêu đúng nút «Chạy lại» / «Đã xử lý tay»). Chi tiết từng đơn vẫn giữ nhưng nằm sau, dưới nhãn «Chi tiết:». Câu «việc cần làm» theo từng mã ca dừng là DATA trong pack.</td><td>TADS-67626 ra:<br><i>AI chưa đọc chắc ảnh: Chưa đọc chắc mã đơn trên ảnh screenshot-2.png (đọc trên ảnh: …; OCR: …).<br>Việc cần làm: mở ảnh đối chiếu với ticket; đúng thì bấm «Chạy lại», sai thì xử lý trên ticket rồi bấm «Đã xử lý tay».<br>Chi tiết: Đơn 8000… — …</i><br>Test pack: mỗi mã trong <code>stop_ids</code> có câu việc cần làm không rỗng; câu đầu không còn câu luật kỹ thuật «không khớp chữ OCR của cùng ảnh».</td><td><span class="pill p1">Must</span></td></tr>
     </table>
   </section>
 
@@ -158,6 +161,15 @@
       <li>i18n vi/en, <code>docs/guide/user-guide.html</code> và <code>docs/guide/agentops-user-guide.html</code>.</li>
     </ul>
 
+    <h3>D-5. Lý do ngắn cho ca AI chưa chắc (R-6, R-7) — Governance</h3>
+    <ul>
+      <li><b>R-6 (sót của D-3):</b> <code>s06i_handoff.degrade_when_skipped.unless</code> bỏ vế <code>and s06f_ticket_text.rows_derived.0.stop_to_monitor != 1</code>. Đi chung version của R-7.</li>
+      <li><b>R-7, data trong pack:</b> <code>s06f_ticket_text</code> thêm cột <code>stop_title</code> (map mã → «chuyện gì», vd <code>read_unconfirmed</code> → «AI chưa đọc chắc ảnh»), <code>stop_action</code> (map mã → «việc cần làm»; mỗi mã trong <code>stop_ids</code> một câu), <code>stop_where</code> = phần cụ thể đã có (<code>unconfirmed_text</code> / <code>unusable_text</code> / <code>fetch_failed_text</code> — không sinh dữ liệu mới), <code>review_reason</code> = <code>stop_title: stop_where</code> ↵ <code>Việc cần làm: stop_action</code> ↵ <code>Chi tiết: detail_text</code>.</li>
+      <li>Các case có <code>review</code> của <code>s06j_handoff</code> đổi <code>reason</code> thành <code>${s06f_ticket_text.rows_derived.0.review_reason}</code>. Câu luật ở <code>s06a</code>/<code>s06c</code> giữ nguyên (bảng kết quả + audit).</li>
+      <li>UI: khối «Lý do AI chưa chắc» của <code>FailedRunDetailDialog</code> giữ xuống dòng (<code>whitespace-pre-line</code>); không parse chuỗi, không đổi API.</li>
+      <li>Version: INC-03.1 2.15.0 → 2.16.0, INC-03.2 2.14.0 → 2.15.0, pack 0.7.2 → 0.7.3 (finished + <code>authoring/</code>). Không deploy trước merge (seed bất biến).</li>
+    </ul>
+
     <h3>Autonomous decisions (lúc code)</h3>
     <ul>
       <li><b>D-1:</b> giữ nguyên chữ ký <code>degrade_causes</code> (2 phần tử); thêm hàm <code>run_terminal.review_codes</code> dùng chung vòng lặp nội bộ <code>_causes</code>. Không caller nào phải đổi.</li>
@@ -187,6 +199,8 @@
       <tr><td>T-4</td><td>D-4: API <code>kind</code></td><td><code>services/api/routes_approval_failed_runs.py</code>, test</td><td>✅ code + test (pytest EKS: nhánh 16 đỏ = baseline ci 16 đỏ, 0 đỏ mới; FE check:fe + vitest 294/294)</td></tr>
       <tr><td>T-5</td><td>D-4: UI + i18n + guide</td><td><code>pages/Approvals.tsx</code>, <code>components/approvals/FailedRun*</code>, <code>lib/failedRunsApi.ts</code>, <code>src/i18n/en/*</code>, guide</td><td>✅ code + test (pytest EKS: nhánh 16 đỏ = baseline ci 16 đỏ, 0 đỏ mới; FE check:fe + vitest 294/294)</td></tr>
       <tr><td>T-6</td><td>Deploy dev EKS + E2E TADS-67626</td><td>—</td><td>⬜ sau merge (deploy trước merge sẽ seed version pack bất biến — không làm)</td></tr>
+      <tr><td>T-7</td><td>D-5 R-6: sửa <code>unless</code> của <code>s06i_handoff</code></td><td>pack (+ authoring), <code>services/tests/test_2500_inc03_review_reason.py</code></td><td>✅ code + test (4 passed; 2 đỏ khi revert pack)</td></tr>
+      <tr><td>T-8</td><td>D-5 R-7: cột <code>review_reason</code> + reason các case review; UI xuống dòng; bump version</td><td>pack (+ authoring), test pack INC-03, <code>FailedRunDetailDialog.tsx</code>, guide</td><td>✅ code + test (test_2500 12 passed; suite pack INC-03/W2 không đỏ mới so với ci: 8F+2E cùng danh sách; vitest approvals 245/245)</td></tr>
     </table>
     <p class="muted">DAG: T-1 → (T-2 ∥ T-3) → T-4 → T-5 → T-6. T-2 và T-3 không sửa chung file. Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
   </section>
@@ -218,7 +232,7 @@
   </ul></section>
 
   <h2>Reviewer Log</h2>
-  <section class="card"><p class="muted">Chưa có pass.</p></section>
+  <section class="card"><p><b>Pass 1 — 2026-11-26</b> (#2500): R-6 là sót của D-3 (#2489) — vế <code>stop_to_monitor != 1</code> trong <code>unless</code> của s06i; test đỏ khi revert. R-7 data trong pack, không đổi API.</p></section>
 </div>
 </body>
 </html>

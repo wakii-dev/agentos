@@ -48,7 +48,8 @@
     "#2171 Pha 4 lượt 3 (2026-11-25, rà phần chênh P2-a / P2-b / P3-c…f): wf_ams_inc_14_1 2.1.0 (chưa phát hành) — MỘT nguồn chữ và MỘT mẫu (khuôn SR-22.1 / INC-21.1): thêm s00r_required_agent_comments (ticket_agent_comments 1.0.0) + s00r_required (ams_ticket_required_check 1.2.0, use_case INC-14.1, provided.order_code = ô nhập); s00b_ticket_facts bỏ mọi regex tự viết (so_row / so_h3 / long_code / shop_row / shop_h3 / shop_free) và đọc số đơn / shop bằng chính pattern dòng order_code / shop của bảng ams_required_fields trên key đã chuẩn hoá của kỹ năng (regex_findall, rồi tách giá trị cuối; nhãn SO đứng trước mã 23 số khi cả hai có), nên cổng W1-01 «có» ⇔ UC đọc được giá trị (bỏ markup, nối dòng «nhãn:», bỏ bình luận hệ thống đã ghi — P3-c). Bảng thiếu hoặc thừa dòng ⇒ lỗi to. Câu RSA 403: «tài khoản Monitor của ticket chưa có quyền xem đơn này, hoặc số đơn chưa đúng».",
     "#2171 Pha 4 rà Pass 4 (2026-11-25): wf_ams_inc_14_1 2.1.0 (chưa phát hành) — s00b tách giá trị sau dấu nối («SO-8662400» ⇒ 8662400, không còn «so-8662400»); giữ chữ hoa / thường của mã theo chữ ticket (key đã viết thường) — đọc thêm cột text của s00r_required. Giá trị có nhãn vẫn đứng trước mã 23 chữ số trơn; nhãn «SO» trần đã bị chặn theo vị trí ở dòng bảng ams_required_fields (một mẫu cho cổng và UC).",
     "#2489 (2026-11-26, spec ams-needs-review-queue, ca TADS-67626 run_da6892bfa2d742ae): INC-03.1 2.15.0 + INC-03.2 2.14.0 — ca dừng AI chưa chắc (stop_ids, có Monitor) KHÔNG còn chuyển WF-W1-04 comment Jira: s06j_handoff chỉ cho ca cần Requester; s06j degrade_when_skipped tách một case mỗi mã, mỗi case khai review = mã (trừ no_monitor) ⇒ run degraded mở dòng «AI chưa chắc» ở tab «Cần xử lý» của trang Phiếu duyệt (auto_run_failure kind needs_review); bỏ case stop_to_monitor của s06i (câu «đã chuyển WF-W1-04»). Pack 0.7.1 → 0.7.2.",
-    "#2474 (2026-11-26, chủ dự án chọn (a) 2026-11-25: «Cmt ngắn gọn đủ thông tin»): ghi chú ticket cho team dự án = dữ liệu đã kiểm + kết quả + lý do, không câu nhờ requester / việc tiếp theo, không câu lặp — W1-02 1.46.0 bỏ đoạn tóm tắt kết luận của mô hình khi lượt có ghi chú. wf_ams_inc_08_1 1.11.0 — s03d_order_lines.note_reason = phần trước «;» của requester_reply_cause (quy ước «lý do; việc tiếp theo» của các dòng INC-08.1 trong ams_w2_conclusions); s03e_ticket_text nêu mỗi lý do MỘT lần (uniq_reasons): một đơn ⇒ cùng dòng của đơn (một đơn một dòng như cũ), nhiều đơn ⇒ các dòng lý do sau các dòng đơn (không lặp theo từng đơn); dòng đơn chưa tra được chỉ nêu lý do — phần trước dấu phẩy của unresolved_reply («lý do, việc tiếp theo.» của s01b), không câu nhờ anh/chị / shop. wf_ams_sr_13_1 2.2.0 — nhánh system_sent nêu số tin theo trạng thái (s02b_count.status_counts; danh sách chi tiết ở ảnh); lines đọc cùng nhãn trạng thái (status_labels), chữ không đổi; nhánh need_info bỏ câu «Nhờ Requester bổ sung trên ticket.» (lời nhờ requester không thuộc comment cho team dự án). reply_result / reply_cause không đổi."
+    "#2474 (2026-11-26, chủ dự án chọn (a) 2026-11-25: «Cmt ngắn gọn đủ thông tin»): ghi chú ticket cho team dự án = dữ liệu đã kiểm + kết quả + lý do, không câu nhờ requester / việc tiếp theo, không câu lặp — W1-02 1.46.0 bỏ đoạn tóm tắt kết luận của mô hình khi lượt có ghi chú. wf_ams_inc_08_1 1.11.0 — s03d_order_lines.note_reason = phần trước «;» của requester_reply_cause (quy ước «lý do; việc tiếp theo» của các dòng INC-08.1 trong ams_w2_conclusions); s03e_ticket_text nêu mỗi lý do MỘT lần (uniq_reasons): một đơn ⇒ cùng dòng của đơn (một đơn một dòng như cũ), nhiều đơn ⇒ các dòng lý do sau các dòng đơn (không lặp theo từng đơn); dòng đơn chưa tra được chỉ nêu lý do — phần trước dấu phẩy của unresolved_reply («lý do, việc tiếp theo.» của s01b), không câu nhờ anh/chị / shop. wf_ams_sr_13_1 2.2.0 — nhánh system_sent nêu số tin theo trạng thái (s02b_count.status_counts; danh sách chi tiết ở ảnh); lines đọc cùng nhãn trạng thái (status_labels), chữ không đổi; nhánh need_info bỏ câu «Nhờ Requester bổ sung trên ticket.» (lời nhờ requester không thuộc comment cho team dự án). reply_result / reply_cause không đổi.",
+    "#2500 (2026-11-26, spec ams-needs-review-queue R-6/R-7, ca TADS-67626): INC-03.1 2.16.0 + INC-03.2 2.15.0 — (1) s06i_handoff unless drops the stale «and stop_to_monitor != 1» arm (left by #2489), so a Monitor stop no longer also carries the W1-02 default sentence. (2) s06f stop_title / stop_action (data maps per stop code) + stop_where + review_reason «<chuyện gì>: <ở đâu> ↵ Việc cần làm: … ↵ Chi tiết: <detail_text>»; every s06j case with a review code uses review_reason. Pack 0.7.2 → 0.7.3."
   ],
   "include_workflows": [
     "wf_ams_sr_23_1",
@@ -134,7 +135,7 @@
       "#2501 (2026-11-26, E2E FADS-52661 run_50927dab4de24330 sau !821): wf_ams_inc_21_1 1.7.1 — s00c luôn đọc dòng nhãn mã sản phẩm / MSP / SKU của ticket (label_windows, trên key đã cắt 10.000 ký tự) để nêu mã sai dạng (bad_codes), kể cả khi ô sku / skus đã có SKU hợp lệ (form tự điền mã 8 số); bộ SKU để kiểm không đổi (ô nhập thắng). Trong dãy mã sau nhãn: «a/b» gồm toàn SKU được tách và kiểm cả hai (label_skus, chỉ khi không nhập SKU), cụm có / hoặc . chứa dãy ≥ 5 chữ số mà không phải giá (1.990.000) và không toàn SKU được nêu nguyên cụm (label_odd); mã đọc từ chữ ticket được nêu theo chữ gốc của người dùng (label_codes tra trong 10.000 ký tự đầu của text, SP12345 thay vì sp12345), bỏ trùng không phân biệt hoa thường."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.2",
+    "pack_version": "0.7.3",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -5350,6 +5351,22 @@
                 "expr": "1 if cell_text(col['decision']) in col['stop_ids'] and cell_text(map_value('has_monitor', col, '')) == '1' else 0"
               },
               {
+                "as": "stop_title",
+                "expr": "map_value(cell_text(col['decision']), {'text_too_long': 'Mô tả ticket quá dài, AI chưa đọc hết', 'too_many_codes': 'Ticket có quá nhiều mã đơn', 'no_image': 'Ticket chưa có ảnh đính kèm', 'too_many_images': 'Ticket có quá nhiều ảnh đính kèm', 'lookup_error': 'Chưa tra được đơn hoặc thanh toán trên RSA', 'fetch_failed': 'Chưa tải được ảnh đính kèm', 'read_unconfirmed': 'AI chưa đọc chắc ảnh', 'no_voucher': 'Chưa tra được voucher của đơn', 'no_result': 'AI chưa ra được kết luận'}, cell_text(col['decision_reason']))"
+              },
+              {
+                "as": "stop_action",
+                "expr": "map_value(cell_text(col['decision']), {'text_too_long': 'nhờ Requester rút gọn mô tả (chỉ giữ mã đơn và thông tin chính), rồi bấm «Chạy lại»; nếu đã xử lý xong trên ticket thì bấm «Đã xử lý tay».', 'too_many_codes': 'nhờ Requester tách ticket để mỗi ticket ít mã đơn hơn, rồi bấm «Chạy lại»; nếu đã xử lý xong trên ticket thì bấm «Đã xử lý tay».', 'no_image': 'nhờ Requester đính kèm ảnh chuyển khoản và ảnh chi tiết đơn, rồi bấm «Chạy lại»; nếu đã xử lý xong trên ticket thì bấm «Đã xử lý tay».', 'too_many_images': 'nhờ Requester chỉ giữ ảnh chuyển khoản và ảnh chi tiết đơn, rồi bấm «Chạy lại»; nếu đã xử lý xong trên ticket thì bấm «Đã xử lý tay».', 'lookup_error': 'lỗi tạm của hệ thống: đợi vài phút rồi bấm «Chạy lại»; nếu đã xử lý xong trên ticket thì bấm «Đã xử lý tay».', 'fetch_failed': 'kiểm tra ảnh còn mở được trên ticket, rồi bấm «Chạy lại»; nếu đã xử lý xong trên ticket thì bấm «Đã xử lý tay».', 'read_unconfirmed': 'mở ảnh đối chiếu với ticket; đúng thì bấm «Chạy lại», sai thì xử lý trên ticket rồi bấm «Đã xử lý tay».', 'no_voucher': 'kiểm tra voucher của đơn trên RSA, rồi bấm «Chạy lại»; nếu đã xử lý xong trên ticket thì bấm «Đã xử lý tay».', 'no_result': 'xem phần chi tiết bên dưới, rồi bấm «Chạy lại»; nếu đã xử lý xong trên ticket thì bấm «Đã xử lý tay».'}, '')"
+              },
+              {
+                "as": "stop_where",
+                "expr": "cell_text(map_value('unconfirmed_text', col, '')) if cell_text(col['decision']) == 'read_unconfirmed' else (cell_text(col['fetch_failed_text']) if cell_text(col['decision']) == 'fetch_failed' else '')"
+              },
+              {
+                "as": "review_reason",
+                "expr": "col['stop_title'] + ((': ' + col['stop_where']) if col['stop_where'] != '' else '.') + (('\\nViệc cần làm: ' + col['stop_action']) if col['stop_action'] != '' else '') + (('\\nChi tiết: ' + col['detail_text']) if col['detail_text'] != '' else '')"
+              },
+              {
                 "as": "reply_result",
                 "expr": "(join_text((['Đã xác nhận thanh toán của đơn ' + join_text(col['paid_codes'], ', ') + '.'] if len(col['paid_codes']) > 0 else []) + (['Đơn ' + join_text(col['unpaid_codes'], ', ') + ' khớp ảnh nhưng RSA chưa ghi nhận thanh toán.'] if len(col['unpaid_codes']) > 0 else []) + (['Chưa xác nhận được thanh toán của đơn ' + join_text(col['ask_codes'], ', ') + '.'] if len(col['ask_codes']) > 0 else []), ' ') if col['part'] == 1 else ('Chưa xác nhận được thanh toán của ' + cell_text(col['codes_phrase']) + '.')) if cell_text(col['decision']) in ['needs_requester', 'partial'] else ('Chưa kiểm tra được thanh toán vì ticket chưa có mã đơn hàng.' if cell_text(col['decision']) == 'no_order_code' else ('Chưa kiểm tra được thanh toán vì mã đơn hàng trên ticket không hợp lệ.' if cell_text(col['decision']) == 'order_code_invalid' else (('Quy trình kiểm tra thanh toán chưa kết luận được ' + cell_text(col['codes_phrase']) + '.') if col['stop_to_monitor'] == 1 else '')))"
               },
@@ -5484,7 +5501,7 @@
               }
             ],
             "reason": "Chưa chuyển WF-W1-02: không tra được PL + đội theo kết luận trong bảng ams_w2_conclusions; AMS bổ sung bảng hoặc khai PL rồi chạy lại.",
-            "unless": "s06c_ticket_decision.decisions.0.check_id not in ['paid', 'not_paid', 'mixed', 'partial'] and s06f_ticket_text.rows_derived.0.stop_to_monitor != 1"
+            "unless": "s06c_ticket_decision.decisions.0.check_id not in ['paid', 'not_paid', 'mixed', 'partial']"
           },
           "skill_ref": {
             "skill_id": "workflow_handoff",
@@ -5520,22 +5537,22 @@
           "degrade_when_skipped": {
             "cases": [
               {
-                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
                 "when": "s06c_ticket_decision.decisions.0.check_id == 'text_too_long'",
                 "review": "text_too_long"
               },
               {
-                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
                 "when": "s06c_ticket_decision.decisions.0.check_id == 'too_many_codes'",
                 "review": "too_many_codes"
               },
               {
-                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
                 "when": "s06c_ticket_decision.decisions.0.check_id == 'no_image'",
                 "review": "no_image"
               },
               {
-                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
                 "when": "s06c_ticket_decision.decisions.0.check_id == 'too_many_images'",
                 "review": "too_many_images"
               },
@@ -5544,22 +5561,22 @@
                 "when": "s06c_ticket_decision.decisions.0.check_id == 'no_monitor'"
               },
               {
-                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
                 "when": "s06c_ticket_decision.decisions.0.check_id == 'lookup_error'",
                 "review": "lookup_error"
               },
               {
-                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
                 "when": "s06c_ticket_decision.decisions.0.check_id == 'fetch_failed'",
                 "review": "fetch_failed"
               },
               {
-                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
                 "when": "s06c_ticket_decision.decisions.0.check_id == 'read_unconfirmed'",
                 "review": "read_unconfirmed"
               },
               {
-                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
                 "when": "s06c_ticket_decision.decisions.0.check_id == 'no_result'",
                 "review": "no_result"
               }
@@ -5579,7 +5596,7 @@
           }
         }
       },
-      "version": "2.15.0",
+      "version": "2.16.0",
       "result_steps": [
         {
           "step": "s06h_result",
@@ -8154,6 +8171,22 @@
                 "expr": "1 if cell_text(col['decision']) in col['stop_ids'] and cell_text(map_value('has_monitor', col, '')) == '1' else 0"
               },
               {
+                "as": "stop_title",
+                "expr": "map_value(cell_text(col['decision']), {'text_too_long': 'Mô tả ticket quá dài, AI chưa đọc hết', 'too_many_codes': 'Ticket có quá nhiều mã đơn', 'no_image': 'Ticket chưa có ảnh đính kèm', 'too_many_images': 'Ticket có quá nhiều ảnh đính kèm', 'lookup_error': 'Chưa tra được đơn hoặc thanh toán trên RSA', 'fetch_failed': 'Chưa tải được ảnh đính kèm', 'read_unconfirmed': 'AI chưa đọc chắc ảnh', 'no_voucher': 'Chưa tra được voucher của đơn', 'no_result': 'AI chưa ra được kết luận'}, cell_text(col['decision_reason']))"
+              },
+              {
+                "as": "stop_action",
+                "expr": "map_value(cell_text(col['decision']), {'text_too_long': 'nhờ Requester rút gọn mô tả (chỉ giữ mã đơn và thông tin chính), rồi bấm «Chạy lại»; nếu đã xử lý xong trên ticket thì bấm «Đã xử lý tay».', 'too_many_codes': 'nhờ Requester tách ticket để mỗi ticket ít mã đơn hơn, rồi bấm «Chạy lại»; nếu đã xử lý xong trên ticket thì bấm «Đã xử lý tay».', 'no_image': 'nhờ Requester đính kèm ảnh chuyển khoản và ảnh chi tiết đơn, rồi bấm «Chạy lại»; nếu đã xử lý xong trên ticket thì bấm «Đã xử lý tay».', 'too_many_images': 'nhờ Requester chỉ giữ ảnh chuyển khoản và ảnh chi tiết đơn, rồi bấm «Chạy lại»; nếu đã xử lý xong trên ticket thì bấm «Đã xử lý tay».', 'lookup_error': 'lỗi tạm của hệ thống: đợi vài phút rồi bấm «Chạy lại»; nếu đã xử lý xong trên ticket thì bấm «Đã xử lý tay».', 'fetch_failed': 'kiểm tra ảnh còn mở được trên ticket, rồi bấm «Chạy lại»; nếu đã xử lý xong trên ticket thì bấm «Đã xử lý tay».', 'read_unconfirmed': 'mở ảnh đối chiếu với ticket; đúng thì bấm «Chạy lại», sai thì xử lý trên ticket rồi bấm «Đã xử lý tay».', 'no_voucher': 'kiểm tra voucher của đơn trên RSA, rồi bấm «Chạy lại»; nếu đã xử lý xong trên ticket thì bấm «Đã xử lý tay».', 'no_result': 'xem phần chi tiết bên dưới, rồi bấm «Chạy lại»; nếu đã xử lý xong trên ticket thì bấm «Đã xử lý tay».'}, '')"
+              },
+              {
+                "as": "stop_where",
+                "expr": "cell_text(map_value('unconfirmed_text', col, '')) if cell_text(col['decision']) == 'read_unconfirmed' else (cell_text(col['fetch_failed_text']) if cell_text(col['decision']) == 'fetch_failed' else '')"
+              },
+              {
+                "as": "review_reason",
+                "expr": "col['stop_title'] + ((': ' + col['stop_where']) if col['stop_where'] != '' else '.') + (('\\nViệc cần làm: ' + col['stop_action']) if col['stop_action'] != '' else '') + (('\\nChi tiết: ' + col['detail_text']) if col['detail_text'] != '' else '')"
+              },
+              {
                 "as": "reply_result",
                 "expr": "(join_text((['Đã xác nhận thanh toán của đơn ' + join_text(col['paid_codes'], ', ') + '.'] if len(col['paid_codes']) > 0 else []) + (['Đơn ' + join_text(col['unpaid_codes'], ', ') + ' khớp ảnh nhưng RSA chưa ghi nhận thanh toán.'] if len(col['unpaid_codes']) > 0 else []) + (['Chưa xác nhận được thanh toán của đơn ' + join_text(col['ask_codes'], ', ') + '.'] if len(col['ask_codes']) > 0 else []), ' ') if col['part'] == 1 else ('Chưa xác nhận được thanh toán của ' + cell_text(col['codes_phrase']) + '.')) if cell_text(col['decision']) in ['needs_requester', 'partial'] else ('Chưa kiểm tra được thanh toán vì ticket chưa có mã đơn hàng.' if cell_text(col['decision']) == 'no_order_code' else ('Chưa kiểm tra được thanh toán vì mã đơn hàng trên ticket không hợp lệ.' if cell_text(col['decision']) == 'order_code_invalid' else (('Quy trình kiểm tra thanh toán chưa kết luận được ' + cell_text(col['codes_phrase']) + '.') if col['stop_to_monitor'] == 1 else '')))"
               },
@@ -8295,7 +8328,7 @@
               }
             ],
             "reason": "Chưa chuyển WF-W1-02: không tra được PL + đội theo kết luận trong bảng ams_w2_conclusions; AMS bổ sung bảng hoặc khai PL rồi chạy lại.",
-            "unless": "s06c_ticket_decision.decisions.0.check_id not in ['paid_voucher_used', 'not_paid', 'paid_voucher_unused', 'mixed', 'partial'] and s06f_ticket_text.rows_derived.0.stop_to_monitor != 1"
+            "unless": "s06c_ticket_decision.decisions.0.check_id not in ['paid_voucher_used', 'not_paid', 'paid_voucher_unused', 'mixed', 'partial']"
           },
           "skill_ref": {
             "skill_id": "workflow_handoff",
@@ -8331,22 +8364,22 @@
           "degrade_when_skipped": {
             "cases": [
               {
-                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
                 "when": "s06c_ticket_decision.decisions.0.check_id == 'text_too_long'",
                 "review": "text_too_long"
               },
               {
-                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
                 "when": "s06c_ticket_decision.decisions.0.check_id == 'too_many_codes'",
                 "review": "too_many_codes"
               },
               {
-                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
                 "when": "s06c_ticket_decision.decisions.0.check_id == 'no_image'",
                 "review": "no_image"
               },
               {
-                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
                 "when": "s06c_ticket_decision.decisions.0.check_id == 'too_many_images'",
                 "review": "too_many_images"
               },
@@ -8355,27 +8388,27 @@
                 "when": "s06c_ticket_decision.decisions.0.check_id == 'no_monitor'"
               },
               {
-                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
                 "when": "s06c_ticket_decision.decisions.0.check_id == 'lookup_error'",
                 "review": "lookup_error"
               },
               {
-                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
                 "when": "s06c_ticket_decision.decisions.0.check_id == 'fetch_failed'",
                 "review": "fetch_failed"
               },
               {
-                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
                 "when": "s06c_ticket_decision.decisions.0.check_id == 'read_unconfirmed'",
                 "review": "read_unconfirmed"
               },
               {
-                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
                 "when": "s06c_ticket_decision.decisions.0.check_id == 'no_voucher'",
                 "review": "no_voucher"
               },
               {
-                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
                 "when": "s06c_ticket_decision.decisions.0.check_id == 'no_result'",
                 "review": "no_result"
               }
@@ -8395,7 +8428,7 @@
           }
         }
       },
-      "version": "2.14.0",
+      "version": "2.15.0",
       "result_steps": [
         {
           "step": "s06h_result",
