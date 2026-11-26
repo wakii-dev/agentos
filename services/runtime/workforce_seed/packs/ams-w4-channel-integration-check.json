@@ -7,7 +7,8 @@
     "R-21 (2026-11-04, spec access-request-chat-self-service R-21 (#1832), OQ-14/OQ-15): the ticket envelope fills itself from the chat — issue_key from a pasted Jira link (x-agentos-derive from_url /browse/{value}, hosts intent.derive_hosts.jira) or the typed key (pattern), project_key = the key prefix (from_slot), issue_type = jira_get_issue /issuetype read with the ASKER's own Jira PAT on the read-only server jira-requester-read (runner_pat, L0, generator workflow_inputs.read_servers); not derivable ⇒ asked with the reason. Every envelope workflow +1 patch (R-16).",
     "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
     "INC-02.3 (spec ams-inc-02-3-aegis, #2053): wf_ams_inc_02_3 1.1.0 reads the ticket attachments with the runner's own PAT (jira-requester-read), then the FPTShop product page (ict-product-search, ict-product-read) and the CMS image fields through aegis; four data-level conclusions (product_unresolved, web_image_missing, cms_not_published, data_ok). It no longer calls fptshop-web / cms (still the planned mocks of INC-02.1 / INC-02.2), so it is no longer held by PLANNED, but the pack keeps it 'tested': publishing it from the pack would add it to the W1 dispatcher routes and widen every published target's inputs across packs (derive_dispatch / widen_contracts), which is its own step (spec AD-12); the admin publishes it on CI after the golden run. The draft is hand-edited (step 2.2 is a column_derive, not the generator's keyed_reconcile): the workbook cannot reproduce it.",
-    "INC-02.2 (spec ams-inc-02-2-aegis, #2389): wf_ams_inc_02_2 1.1.0 no longer calls the planned mocks fptshop-web / cms (removed from the pack: no other W4 workflow called them, AD-12). It reads the ticket with the owner's Jira credential, then — as the ticket's Monitor (for_each.actor_from, item_actor_sso) — the product page spec table (ict-product-read.getProductAttributes) and the PIM portal (new server ict-pim-portal-read, 4 GET), the App channel through the requester's pictures (jira-files + OCR); a deterministic spec comparison and a ticket-level rule table, exactly one hand-off (W1-02 / W1-04). Kept 'tested' until aegis delivers the tools on CI."
+    "INC-02.2 (spec ams-inc-02-2-aegis, #2389): wf_ams_inc_02_2 1.1.0 no longer calls the planned mocks fptshop-web / cms (removed from the pack: no other W4 workflow called them, AD-12). It reads the ticket with the owner's Jira credential, then — as the ticket's Monitor (for_each.actor_from, item_actor_sso) — the product page spec table (ict-product-read.getProductAttributes) and the PIM portal (new server ict-pim-portal-read, 4 GET), the App channel through the requester's pictures (jira-files + OCR); a deterministic spec comparison and a ticket-level rule table, exactly one hand-off (W1-02 / W1-04). Kept 'tested' until aegis delivers the tools on CI.",
+    "#2474 (2026-11-26, chủ dự án chọn (a) 2026-11-25: «Cmt ngắn gọn đủ thông tin»): wf_ams_inc_02_3 1.9.0 — ghi chú ticket = «Sản phẩm …: <kết quả>. <lý do>.»: lý do là phần trước «;» của requester_reply_cause (note_reason; bảng ams_w4_inc_02_3_conclusions 1.2.1 ghi quy ước «lý do; việc tiếp theo»), không lấy việc tiếp theo của AMS / đội dự án. W1-02 1.46.0 bỏ đoạn tóm tắt kết luận của mô hình khi lượt có ghi chú. reply_result / reply_cause không đổi."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -320,7 +321,7 @@
           "type": "boolean"
         }
       ],
-      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL = ICT2.1 (FADS: WebFPTShop, CMS; assignee W1-02 tra từ Masterdata, spec AD-29); đội, Epic để trống, AMS chọn ở phiếu WF-W1-02. Mọi kết luận giữ trạng thái ticket (chuẩn AMS: W1-04 giữ trạng thái). confirmed: false (data_ok, product_unresolved) ⇒ WF-W1-02 không chuyển «1. Confirm», ticket ở lại Open; true (cms_not_published, web_image_missing) ⇒ chuyển «1. Confirm» (B 2026-11-25).",
+      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL = ICT2.1 (FADS: WebFPTShop, CMS; assignee W1-02 tra từ Masterdata, spec AD-29); đội, Epic để trống, AMS chọn ở phiếu WF-W1-02. Mọi kết luận giữ trạng thái ticket (chuẩn AMS: W1-04 giữ trạng thái). confirmed: false (data_ok, product_unresolved) ⇒ WF-W1-02 không chuyển «1. Confirm», ticket ở lại Open; true (cms_not_published, web_image_missing) ⇒ chuyển «1. Confirm» (B 2026-11-25). #2474: câu nguyên nhân viết theo «lý do; việc tiếp theo» — ghi chú cho team dự án chỉ lấy phần trước dấu «;» đầu tiên; câu không có «;» chỉ là việc tiếp theo (kết quả đã nêu lý do) nên ghi chú không lấy.",
       "name": "ams_w4_inc_02_3_conclusions",
       "rows": [
         {
@@ -384,7 +385,7 @@
           "use_case": "INC-02.3"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.2.1"
     }
   ],
   "worker": {
@@ -5084,8 +5085,12 @@
                   "expr": "cell_text(col['reply_cause'])"
                 },
                 {
+                  "as": "note_reason",
+                  "expr": "regex_extract(cell_text(col['reply_cause_text']), '^([^;]+);', 1) or ''"
+                },
+                {
                   "as": "ticket_note",
-                  "expr": "'Sản phẩm ' + col['product_text'] + ': ' + col['reply_result_text']"
+                  "expr": "'Sản phẩm ' + col['product_text'] + ': ' + col['reply_result_text'] + (('. ' + col['note_reason'] + '.') if col['note_reason'] != '' else '')"
                 }
               ]
             },
@@ -5303,7 +5308,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.8.2"
+      "version": "1.9.0"
     },
     {
       "data_classes": [

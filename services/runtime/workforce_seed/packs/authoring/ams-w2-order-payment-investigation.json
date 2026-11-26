@@ -46,7 +46,8 @@
     "#2171 Pha 4 (2026-11-25, rà độc lập P2-1 / P2-2 / P3-3 / P3-5): wf_ams_inc_14_1 2.1.0 (chưa phát hành) — s00b đọc số đơn / shop trên CÙNG chữ cổng W1-01 ams_required_fields đọc (tiêu đề + mô tả + mọi comment, 10000 ký tự), nhãn SO đúng dạng ở cả hai bên: «*SO*|», «SO/Chứng từ» (đậm hoặc không, sau đó «|» / «:» hoặc khoảng trắng), «h3. SO» đúng nhãn (không còn khớp «h3. Số điện thoại»); lý do dừng thiếu số đơn không khẳng định cổng đã hỏi Requester; phản hồi order_not_found tách «không đọc được đơn» (RSA từ chối / không trả) với «không khớp ticket» (đơn đọc được, khác shop); s03e dừng có lý do khi paid không có dòng ams_w2_conclusions và không có PL nhập tay (khuôn INC-08.1 s03h).",
     "#2171 Pha 4 lượt 3 (2026-11-25, rà phần chênh P2-a / P2-b / P3-c…f): wf_ams_inc_14_1 2.1.0 (chưa phát hành) — MỘT nguồn chữ và MỘT mẫu (khuôn SR-22.1 / INC-21.1): thêm s00r_required_agent_comments (ticket_agent_comments 1.0.0) + s00r_required (ams_ticket_required_check 1.2.0, use_case INC-14.1, provided.order_code = ô nhập); s00b_ticket_facts bỏ mọi regex tự viết (so_row / so_h3 / long_code / shop_row / shop_h3 / shop_free) và đọc số đơn / shop bằng chính pattern dòng order_code / shop của bảng ams_required_fields trên key đã chuẩn hoá của kỹ năng (regex_findall, rồi tách giá trị cuối; nhãn SO đứng trước mã 23 số khi cả hai có), nên cổng W1-01 «có» ⇔ UC đọc được giá trị (bỏ markup, nối dòng «nhãn:», bỏ bình luận hệ thống đã ghi — P3-c). Bảng thiếu hoặc thừa dòng ⇒ lỗi to. Câu RSA 403: «tài khoản Monitor của ticket chưa có quyền xem đơn này, hoặc số đơn chưa đúng».",
     "#2171 Pha 4 rà Pass 4 (2026-11-25): wf_ams_inc_14_1 2.1.0 (chưa phát hành) — s00b tách giá trị sau dấu nối («SO-8662400» ⇒ 8662400, không còn «so-8662400»); giữ chữ hoa / thường của mã theo chữ ticket (key đã viết thường) — đọc thêm cột text của s00r_required. Giá trị có nhãn vẫn đứng trước mã 23 chữ số trơn; nhãn «SO» trần đã bị chặn theo vị trí ở dòng bảng ams_required_fields (một mẫu cho cổng và UC).",
-    "#2489 (2026-11-26, spec ams-needs-review-queue, ca TADS-67626 run_da6892bfa2d742ae): INC-03.1 2.15.0 + INC-03.2 2.14.0 — ca dừng AI chưa chắc (stop_ids, có Monitor) KHÔNG còn chuyển WF-W1-04 comment Jira: s06j_handoff chỉ cho ca cần Requester; s06j degrade_when_skipped tách một case mỗi mã, mỗi case khai review = mã (trừ no_monitor) ⇒ run degraded mở dòng «AI chưa chắc» ở tab «Cần xử lý» của trang Phiếu duyệt (auto_run_failure kind needs_review); bỏ case stop_to_monitor của s06i (câu «đã chuyển WF-W1-04»). Pack 0.7.1 → 0.7.2."
+    "#2489 (2026-11-26, spec ams-needs-review-queue, ca TADS-67626 run_da6892bfa2d742ae): INC-03.1 2.15.0 + INC-03.2 2.14.0 — ca dừng AI chưa chắc (stop_ids, có Monitor) KHÔNG còn chuyển WF-W1-04 comment Jira: s06j_handoff chỉ cho ca cần Requester; s06j degrade_when_skipped tách một case mỗi mã, mỗi case khai review = mã (trừ no_monitor) ⇒ run degraded mở dòng «AI chưa chắc» ở tab «Cần xử lý» của trang Phiếu duyệt (auto_run_failure kind needs_review); bỏ case stop_to_monitor của s06i (câu «đã chuyển WF-W1-04»). Pack 0.7.1 → 0.7.2.",
+    "#2474 (2026-11-26, chủ dự án chọn (a) 2026-11-25: «Cmt ngắn gọn đủ thông tin»): ghi chú ticket cho team dự án = dữ liệu đã kiểm + kết quả + lý do, không câu nhờ requester / việc tiếp theo, không câu lặp — W1-02 1.46.0 bỏ đoạn tóm tắt kết luận của mô hình khi lượt có ghi chú. wf_ams_inc_08_1 1.11.0 — s03d_order_lines.note_reason = phần trước «;» của requester_reply_cause (quy ước «lý do; việc tiếp theo» của các dòng INC-08.1 trong ams_w2_conclusions); s03e_ticket_text nêu mỗi lý do MỘT lần (uniq_reasons): một đơn ⇒ cùng dòng của đơn (một đơn một dòng như cũ), nhiều đơn ⇒ các dòng lý do sau các dòng đơn (không lặp theo từng đơn); dòng đơn chưa tra được chỉ nêu lý do — phần trước dấu phẩy của unresolved_reply («lý do, việc tiếp theo.» của s01b), không câu nhờ anh/chị / shop. wf_ams_sr_13_1 2.2.0 — nhánh system_sent nêu số tin theo trạng thái (s02b_count.status_counts; danh sách chi tiết ở ảnh); lines đọc cùng nhãn trạng thái (status_labels), chữ không đổi; nhánh need_info bỏ câu «Nhờ Requester bổ sung trên ticket.» (lời nhờ requester không thuộc comment cho team dự án). reply_result / reply_cause không đổi."
   ],
   "include_workflows": [
     "wf_ams_sr_23_1",
@@ -10335,7 +10336,11 @@
             "derivations": [
               {
                 "as": "note_line",
-                "expr": "('Đơn ' + col['orderCode'] + ' — ' + col['money_text'] + '.' + ((' Kết luận: ' + cell_text(map_value('requester_reply_result', col, ''))) if cell_text(map_value('requester_reply_result', col, '')) != '' else '')) if col['resolved'] == 1 else ('Đơn ' + col['orderCode'] + ' — chưa tra được: ' + cell_text(map_value('unresolved_reply', col, '')))"
+                "expr": "('Đơn ' + col['orderCode'] + ' — ' + col['money_text'] + '.' + ((' Kết luận: ' + cell_text(map_value('requester_reply_result', col, ''))) if cell_text(map_value('requester_reply_result', col, '')) != '' else '')) if col['resolved'] == 1 else ('Đơn ' + col['orderCode'] + ' — chưa tra được: ' + (regex_extract(cell_text(map_value('unresolved_reply', col, '')), '^([^,]+),', 1) or cell_text(map_value('unresolved_reply', col, ''))) + '.')"
+              },
+              {
+                "as": "note_reason",
+                "expr": "(regex_extract(cell_text(map_value('requester_reply_cause', col, '')), '^([^;]+);', 1) or '') if col['resolved'] == 1 else ''"
               },
               {
                 "as": "title_part",
@@ -10365,7 +10370,8 @@
                 "reply_results": "${s03d_order_lines.rows_derived.*.reply_result_line?}",
                 "reply_causes": "${s03d_order_lines.rows_derived.*.reply_cause_line?}",
                 "title_parts": "${s03d_order_lines.rows_derived.*.title_part}",
-                "title_parts_order": "${s03d_order_lines.rows_derived.*.title_part_order}"
+                "title_parts_order": "${s03d_order_lines.rows_derived.*.title_part_order}",
+                "note_reasons": "${s03d_order_lines.rows_derived.*.note_reason?}"
               }
             ]
           },
@@ -10373,8 +10379,16 @@
             "column_formats": {},
             "derivations": [
               {
+                "as": "reasons",
+                "expr": "[cell_text(x) for x in (col['note_reasons'] or [])]"
+              },
+              {
+                "as": "uniq_reasons",
+                "expr": "[r for i, r in enumerate(col['reasons']) if r != '' and r not in col['reasons'][:i]]"
+              },
+              {
                 "as": "ticket_note",
-                "expr": "join_text(col['note_lines'], '\\n')"
+                "expr": "join_text(col['note_lines'] + [r + '.' for r in col['uniq_reasons']], '\\n' if len(col['note_lines']) > 1 else ' ')"
               },
               {
                 "as": "image_title",
@@ -10509,7 +10523,7 @@
           }
         }
       },
-      "version": "1.10.1",
+      "version": "1.11.0",
       "result_steps": [
         {
           "step": "s03g_result",
