@@ -63,7 +63,7 @@ def test_inc032_pl_follows_the_voucher_and_a_missing_voucher_is_never_guessed():
         "paid_transfer_is_confirm_number_0_voucher_used": (
             "paid_voucher_used", "PL1.2", "succeeded"),
         "payment_history_read_failed_is_not_looked_up_no_voucher_read": (
-            "lookup_error", None, "failed"),  # #2352: system fault ⇒ writes held
+            "lookup_error", None, "degraded"),  # #2352 system fault; #2489: no hand-off left to hold
         # #2252 (R-19): amount without the code ⇒ paid; a 24-digit code on the ticket ⇒ ask
         "paid_transfer_amount_matches_without_txn_code_voucher_used": (
             "paid_voucher_used", "PL1.2", "succeeded"),
@@ -123,7 +123,7 @@ def _workflow() -> dict:
 
 def test_the_w1_02_hand_off_takes_the_tables_pl_by_the_ticket_conclusion():
     wf = _workflow()
-    assert wf["version"] == "2.13.0"  # #2426; 2.12.0: (detail re-read, partial); #2420 (as INC-03.1 2.13.0: aegis image shrink); 2.11.0: #2415 (as INC-03.1 2.12.0: near code ⇒ Monitor, other picture named, reply template); 2.10.0: #2383 (as INC-03.1 2.11.0: code by its 23-digit shape, epic TADS-18205, team comment template + Voucher line); 2.9.0: #2368 (code from the picture's OCR text, as INC-03.1 2.10.0); 2.8.0: #2360; 2.7.0: #2354 (picture usable by its read, as INC-03.1 2.8.0); 2.6.1: #2323 (cross_text bound, as INC-03.1 2.7.1); 2.6.0: #2305 (pictures read on the image + double read, as INC-03.1 2.7.0); 2.5.0: #2304 (image kind by rule, as INC-03.1 2.6.0); 2.4.0: #2266 (evidence per order); 2.3.1: #2259 (s06i/s06j single_card); 2.0.1: one payment_proof_attachment_id input; 2.1.0: #2158; 2.1.1: #2175; 2.1.2: #2190; 2.1.3: #2212; 2.2.0: #2217 (wallet rule); 2.2.1: #2231; 2.3.0: #2252 (amount rule)
+    assert wf["version"] == "2.14.0"  # #2489; 2.13.0: #2426; 2.12.0: (detail re-read, partial); #2420 (as INC-03.1 2.13.0: aegis image shrink); 2.11.0: #2415 (as INC-03.1 2.12.0: near code ⇒ Monitor, other picture named, reply template); 2.10.0: #2383 (as INC-03.1 2.11.0: code by its 23-digit shape, epic TADS-18205, team comment template + Voucher line); 2.9.0: #2368 (code from the picture's OCR text, as INC-03.1 2.10.0); 2.8.0: #2360; 2.7.0: #2354 (picture usable by its read, as INC-03.1 2.8.0); 2.6.1: #2323 (cross_text bound, as INC-03.1 2.7.1); 2.6.0: #2305 (pictures read on the image + double read, as INC-03.1 2.7.0); 2.5.0: #2304 (image kind by rule, as INC-03.1 2.6.0); 2.4.0: #2266 (evidence per order); 2.3.1: #2259 (s06i/s06j single_card); 2.0.1: one payment_proof_attachment_id input; 2.1.0: #2158; 2.1.1: #2175; 2.1.2: #2190; 2.1.3: #2212; 2.2.0: #2217 (wallet rule); 2.2.1: #2231; 2.3.0: #2252 (amount rule)
     hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                 and "wf_ams_w1_02" in s["params"]["allowed_targets"])
     assert hand["id"] == "s06i_handoff"
@@ -136,8 +136,7 @@ def test_the_w1_02_hand_off_takes_the_tables_pl_by_the_ticket_conclusion():
     assert "wf_ams_w1_04" in reply["params"]["allowed_targets"]
     assert reply["guard"] == (
         "s06c_ticket_decision.decisions.0.check_id in "
-        "['needs_requester', 'no_order_code', 'order_code_invalid', 'partial'] "  # #2426
-        "or s06f_ticket_text.rows_derived.0.stop_to_monitor == 1")
+        "['needs_requester', 'no_order_code', 'order_code_invalid', 'partial']")  # #2426; #2489
     # W1-04 replies only from real conclusion fields (#2054 mục 6): result / cause / action;
     # #2158: every reply keeps the ticket's status (a question / a note, not a conclusion);
     # #2266 (R-29): + the greeting of the reporter (empty for a note to the Monitor)

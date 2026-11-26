@@ -341,7 +341,8 @@ def test_r8_a_reread_that_is_not_the_ticket_code_goes_to_the_monitor(pack, value
     assert text["reply_action"].startswith("Monitor kiểm tra")
     for said in ("Nhờ anh/chị", "đính kèm ảnh chuyển khoản", "gửi ảnh có mã đơn"):
         assert said not in text["reply_action"] + text["reply_cause"], said
-    assert route["to_w1_04"] is True and route["reply"]["ready"] == 1
+    # #2489: the Monitor sees it in the «Cần xử lý» queue, no W1-04 comment any more
+    assert route["to_w1_04"] is False
 
 
 def test_r8_a_failed_reread_is_said_and_goes_to_the_monitor(pack):

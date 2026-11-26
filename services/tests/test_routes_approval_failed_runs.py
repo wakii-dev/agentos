@@ -37,7 +37,7 @@ OTHER_TENANT = "long_chau"
 BROWSE = "https://jira.example.test/browse/{key}"
 LIST_KEYS = {"id", "item_key", "ticket_url", "workflow_id", "workflow_name", "run_id",
              "summary_code", "summary_step", "summary_tool", "hint_code", "hint_system",
-             "hint_person", "can_act", "created_at"}
+             "hint_person", "can_act", "created_at", "kind"}
 DETAIL_KEYS = LIST_KEYS | {"status", "run_status", "faults", "run_error", "history",
                            "read_results", "read_results_cut", "held_writes", "held_writes_cut"}
 MONITOR_EMAIL = "monitor.fr@example.test"

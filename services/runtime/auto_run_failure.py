@@ -52,6 +52,14 @@ EVENTS = ("opened", "superseded", "resolved_rerun", "resolved_manual", "rerun_re
           "error")
 AUTO_RUN_FAILURES = Counter("agentos_auto_run_failures_total",
                             "Failed auto-run rows by lifecycle event", ["event"])
+#: Row kinds (``auto_run_failures.kind``, GitLab #2489).
+KIND_SYSTEM = "system"
+KIND_NEEDS_REVIEW = "needs_review"
+#: A degraded run whose review code could not be worked out (definition / blackboard unreadable):
+#: still a row a person can resolve, never a silent drop (spec ams-needs-review-queue D-2).
+REVIEW_UNKNOWN = "review_unknown"
+NEEDS_REVIEW_ROWS = Counter("agentos_auto_run_needs_review_total",
+                            "Needs-review rows opened for degraded auto-runs, by code", ["code"])
 
 
 @dataclass(frozen=True)
@@ -158,7 +166,8 @@ _DESCENDANT_OPEN_SQL = (
 
 
 def _open(store: Any, conn: Any, root: TicketRoot, run_id: str, run_status: str,
-          run: dict[str, Any], faults: list[Fault]) -> list[str]:
+          run: dict[str, Any], faults: list[Fault], *, kind: str = KIND_SYSTEM,
+          review_code: str | None = None) -> list[str]:
     """Supersede the open row of this ticket + trigger, write the new one.
 
     A run that failed with NO fault of its own (``run_failed``) while a run it handed to already
@@ -166,7 +175,8 @@ def _open(store: Any, conn: Any, root: TicketRoot, run_id: str, run_status: str,
     failed because the child did, and its row would say less (review P2-3)."""
     first = faults[0] if faults else None
     key = (root.tenant_id, root.item_key, root.source_ref)
-    if first is None and store._fetchone(conn, _DESCENDANT_OPEN_SQL, (*key, run_id)):
+    if kind == KIND_SYSTEM and first is None and store._fetchone(
+            conn, _DESCENDANT_OPEN_SQL, (*key, run_id)):
         return []
     hint = first.hint_code if first else None
     email, name = monitor_of(store, conn, root)
@@ -180,13 +190,14 @@ def _open(store: Any, conn: Any, root: TicketRoot, run_id: str, run_status: str,
         conn,
         "INSERT INTO auto_run_failures (tenant_id, item_key, source_ref, root_run_id, run_id, "
         "workflow_id, domain, run_status, summary_code, summary_step, summary_tool, faults, "
-        "monitor_email, monitor_name, hint_code, hint_system, hint_person, created_at) "
-        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+        "monitor_email, monitor_name, hint_code, hint_system, hint_person, created_at, kind) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
         (*key, root.root_run_id, run_id, run["workflow_id"], run["domain"], run_status,
-         (first.code or first.reason) if first else RUN_FAILED,
+         review_code if kind == KIND_NEEDS_REVIEW else
+         ((first.code or first.reason) if first else RUN_FAILED),
          first.step if first else None, first.tool if first else None,
          store._json([f.as_dict() for f in faults]), email, name, hint,
-         first.server if hint else None, first.identity_sub if hint else None, now))
+         first.server if hint else None, first.identity_sub if hint else None, now, kind))
     return ["superseded"] * len(old) + ["opened"]
 
 
@@ -222,7 +233,57 @@ def _apply(store: Any, conn: Any, run_id: str, run_status: str) -> list[str]:
         return _open(store, conn, root, run_id, run_status, run, faults)
     if run_status == "succeeded":
         return _resolve(store, conn, root, run_id, run)
+    if run_status == "degraded":
+        code = review_code_of(store, conn, run_id)
+        if code:
+            NEEDS_REVIEW_ROWS.labels(code=code).inc()
+            return _open(store, conn, root, run_id, run_status, run, [],
+                         kind=KIND_NEEDS_REVIEW, review_code=code)
     return []
+
+
+def review_code_of(store: Any, conn: Any, run_id: str) -> str | None:
+    """The first ``review`` code (``run_terminal.review_codes``) of a degraded run, worked out
+    again from the run's PINNED definition and its stored blackboard (``runs.inputs_json`` +
+    ``runs.outputs_json``, which keeps every step result incl. skip records) — the same pure
+    rule the engine degraded the run by, so no workflow code changes (no Temporal replay risk).
+
+    ``None`` = no cause asked for review (today's behaviour). A definition that declares a review
+    case but cannot be evaluated ⇒ :data:`REVIEW_UNKNOWN` (degrade-to-resolvable, R-2)."""
+    from .specs.run_terminal import REVIEW_KEY, review_codes
+
+    row = store._fetchone(conn, "SELECT workflow_id, inputs_json, outputs_json FROM runs "
+                                "WHERE run_id = %s", (run_id,))
+    if row is None:
+        return None
+    try:
+        from .workflow_versions.runtime_load import definition_for_activity
+
+        defn = definition_for_activity(store, str(row["workflow_id"]), run_id=run_id)[0] or {}
+    except Exception as exc:  # noqa: BLE001 - unreadable definition: say so, do not guess
+        logger.warning("review code of run %s: definition unreadable (%s)", run_id,
+                       type(exc).__name__)
+        return None
+    steps = [s for s in (defn.get("steps") or []) if isinstance(s, dict)]
+    if not any(REVIEW_KEY in json.dumps(s.get("degrade_when_skipped") or {}) for s in steps):
+        return None
+    outputs = _as_dict(row["outputs_json"])
+    blackboard = {**_as_dict(row["inputs_json"]), **outputs}
+    try:
+        codes = review_codes(steps, outputs, vars_=blackboard)
+    except Exception as exc:  # noqa: BLE001 - see docstring
+        logger.warning("review code of run %s not resolved: %s", run_id, type(exc).__name__)
+        return REVIEW_UNKNOWN
+    return codes[0] if codes else None
+
+
+def _as_dict(value: Any) -> dict[str, Any]:
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return {}
+    return dict(value) if isinstance(value, dict) else {}
 
 
 def on_run_finished(store: Any, run_id: str, run_status: str) -> None:
@@ -239,5 +300,6 @@ def on_run_finished(store: Any, run_id: str, run_status: str) -> None:
         count(event)
 
 
-__all__ = ["AUTO_RUN_FAILURES", "EVENTS", "FAILED_STATUSES", "MonitorSource", "RUN_FAILED",
+__all__ = ["AUTO_RUN_FAILURES", "EVENTS", "FAILED_STATUSES", "KIND_NEEDS_REVIEW", "KIND_SYSTEM",
+           "REVIEW_UNKNOWN", "review_code_of", "MonitorSource", "RUN_FAILED",
            "TICKET_MONITOR_SOURCE", "count", "monitor_of", "on_run_finished", "run_domain"]

@@ -34,8 +34,12 @@ const statusText = (status: string): string => {
   return msg ? t(msg) : status;
 };
 
-function FaultsTable({ detail }: { detail: FailedRunDetail }) {
-  const heading = <h3 className="mb-2 text-sm font-semibold text-ink">{t(FAILED_MSG.errorsHeading)}</h3>;
+function FaultsTable({ detail, review }: { detail: FailedRunDetail; review: boolean }) {
+  const heading = (
+    <h3 className="mb-2 text-sm font-semibold text-ink">
+      {t(review ? FAILED_MSG.reviewHeading : FAILED_MSG.errorsHeading)}
+    </h3>
+  );
   if (detail.faults.length === 0) {
     return (
       <section>
@@ -134,7 +138,7 @@ export function FailedRunDetailDialog({ item, onClose }: { item: FailedRunItem; 
         {detail && (
           <>
             <ReadResults detail={detail} />
-            <FaultsTable detail={detail} />
+            <FaultsTable detail={detail} review={item.kind === "needs_review"} />
             <HeldWrites detail={detail} />
             <Link
               to={`/runs/${encodeURIComponent(detail.run_id)}`}

@@ -2774,6 +2774,10 @@ class Case(BaseModel):
     """
     Same as the top-level `recheck`, for this case's sentence.
     """
+    review: Annotated[str | None, Field(pattern='^[a-z0-9_]+$')] = None
+    """
+    Same as the top-level `review`, for this case.
+    """
 
 
 class WorkerPackDegrade(BaseModel):
@@ -2788,6 +2792,10 @@ class WorkerPackDegrade(BaseModel):
     recheck: bool | None = False
     """
     The person can remove the cause of this skip themselves (a first sign-in, a connection, a permission) and the SAME request run again may get further: a degraded run whose sentence carries it offers the chat chip «Em đăng nhập rồi, kiểm lại» (GitLab #1828, spec access-request-chat-self-service R-8). Absent/false = a business stop: the run reached its conclusion and a person takes it from here, no chip (specs/run_terminal.py RECHECK_KEY).
+    """
+    review: Annotated[str | None, Field(pattern='^[a-z0-9_]+$')] = None
+    """
+    The stop is a case the AI was not sure about: a run degraded by it opens a «AI chưa chắc» row (kind needs_review) in the «Cần xử lý» tab of the approvals page instead of a ticket comment; the code names the case (GitLab #2489, spec ams-needs-review-queue; specs/run_terminal.py REVIEW_KEY).
     """
     cases: Annotated[list[Case] | None, Field(min_length=1)] = None
     """

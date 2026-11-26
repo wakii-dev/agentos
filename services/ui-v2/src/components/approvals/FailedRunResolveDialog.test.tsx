@@ -13,7 +13,7 @@ vi.mock("@/lib/failedRunsApi", async (importOriginal) => {
 const ITEM: FailedRunItem = {
   id: 7, item_key: "TADS-67321", ticket_url: null, workflow_id: "wf", workflow_name: null, run_id: "run_f1",
   summary_code: "schema", summary_step: "s03a", summary_tool: null, hint_code: null, hint_system: null,
-  hint_person: null, can_act: true, created_at: "2026-11-20T09:12:00Z",
+  hint_person: null, can_act: true, created_at: "2026-11-20T09:12:00Z", kind: "system",
 };
 
 function renderDialog() {

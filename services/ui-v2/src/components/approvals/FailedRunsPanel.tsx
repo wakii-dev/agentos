@@ -25,7 +25,7 @@ import { listLoadErrorMessage } from "@/lib/approvalsApi";
 import { fmtDateTime } from "@/lib/format";
 import { ApiError } from "@/lib/http";
 import { t, tNode } from "@/lib/i18n";
-import { FAILED_RUNS_KEY, failedRunsApi, type FailedRunItem } from "@/lib/failedRunsApi";
+import { FAILED_RUNS_KEY, failedRunsApi, type FailedRunItem, type FailedRunKind } from "@/lib/failedRunsApi";
 
 const LINK_CLASS =
   "rounded font-medium underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
@@ -74,6 +74,7 @@ function FailedRunRow({ item, rerunning, onDetail, onRerun, onResolve }: {
   onResolve: () => void;
 }) {
   const person = item.hint_code !== null;
+  const review = item.kind === "needs_review";
   const hint = failedRunHint(item);
   return (
     <li className="rounded-2xl border border-line bg-card p-4 shadow-[var(--shadow-card)]" data-testid="failed-run-row">
@@ -84,8 +85,8 @@ function FailedRunRow({ item, rerunning, onDetail, onRerun, onResolve }: {
         </span>
       </div>
       <div className="mt-2 flex flex-wrap items-start gap-2 text-sm text-ink">
-        <Badge className={person ? "bg-status-warn-bg text-status-warn" : "bg-status-err-bg text-status-err"}>
-          {t(person ? FAILED_MSG.chipPerson : FAILED_MSG.chipSystem)}
+        <Badge className={review || person ? "bg-status-warn-bg text-status-warn" : "bg-status-err-bg text-status-err"}>
+          {t(review ? FAILED_MSG.chipReview : person ? FAILED_MSG.chipPerson : FAILED_MSG.chipSystem)}
         </Badge>
         <span className="min-w-0 break-words [overflow-wrap:anywhere]">{failedRunSummary(item)}</span>
       </div>
@@ -115,6 +116,27 @@ function FailedRunRow({ item, rerunning, onDetail, onRerun, onResolve }: {
   );
 }
 
+type KindChoice = FailedRunKind | "all";
+const KIND_OPTIONS: { value: KindChoice; label: () => string }[] = [
+  { value: "all", label: () => t(FAILED_MSG.filterAll) },
+  { value: "system", label: () => t(FAILED_MSG.chipSystem) },
+  { value: "needs_review", label: () => t(FAILED_MSG.chipReview) },
+];
+
+/** Bộ lọc loại dòng (#2489, R-1): state tại chỗ, không thêm tham số URL. */
+function KindFilter({ value, onChange }: { value: KindChoice; onChange: (v: KindChoice) => void }) {
+  return (
+    <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label={t(FAILED_MSG.filterAria)}>
+      {KIND_OPTIONS.map((opt) => (
+        <Button key={opt.value} variant={value === opt.value ? "primary" : "ghost"} aria-pressed={value === opt.value}
+          onClick={() => onChange(opt.value)} data-testid={`failed-kind-${opt.value}`}>
+          {opt.label()}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
 export function FailedRunsPanel() {
   const queryClient = useQueryClient();
   const list = useQuery({ queryKey: FAILED_RUNS_KEY, queryFn: failedRunsApi.list });
@@ -122,6 +144,7 @@ export function FailedRunsPanel() {
   const [resolving, setResolving] = useState<FailedRunItem | null>(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [kind, setKind] = useState<KindChoice>("all");
   const reload = () => queryClient.invalidateQueries({ queryKey: FAILED_RUNS_KEY });
 
   const rerun = useMutation({
@@ -139,7 +162,8 @@ export function FailedRunsPanel() {
     },
   });
 
-  const items = list.data ?? [];
+  const all = list.data ?? [];
+  const items = kind === "all" ? all : all.filter((item) => (item.kind ?? "system") === kind);
   return (
     <>
       {notice && (
@@ -148,9 +172,11 @@ export function FailedRunsPanel() {
       {error && <div className="mb-4"><ErrorNote message={error} /></div>}
       {list.isLoading && <Spinner label={t(FAILED_MSG.loading)} />}
       {list.isError && <ErrorNote message={listLoadErrorMessage(list.error)} />}
-      {!list.isLoading && !list.isError && items.length === 0 && (
+      {all.length > 0 && <KindFilter value={kind} onChange={setKind} />}
+      {!list.isLoading && !list.isError && all.length === 0 && (
         <EmptyState title={t(FAILED_MSG.empty)} hint={t(FAILED_MSG.emptyHint)} />
       )}
+      {all.length > 0 && items.length === 0 && <EmptyState title={t(FAILED_MSG.emptyFiltered)} />}
       {items.length > 0 && (
         <ul className="flex flex-col gap-2" aria-label={t(FAILED_MSG.listAria)}>
           {items.map((item) => (

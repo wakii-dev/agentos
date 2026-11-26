@@ -70,7 +70,9 @@ def _public(row: dict[str, Any], *, can: bool) -> dict[str, Any]:
         "run_id": row["run_id"], "summary_code": row["summary_code"],
         "summary_step": row["summary_step"], "summary_tool": row["summary_tool"],
         "hint_code": row["hint_code"], "hint_system": row["hint_system"],
-        "hint_person": row["hint_person"], "can_act": can, "created_at": row["created_at"]}
+        "hint_person": row["hint_person"], "can_act": can, "created_at": row["created_at"],
+        # GitLab #2489: "system" (a tool / platform fault) or "needs_review" (the AI was not sure)
+        "kind": row.get("kind") or "system"}
 
 
 def _failure_rows(store, p: Principal, where: str, params: tuple) -> list[dict[str, Any]]:
