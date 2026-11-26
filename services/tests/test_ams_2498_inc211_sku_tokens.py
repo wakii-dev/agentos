@@ -21,6 +21,11 @@ Pinned (red when reverted):
     from ticket text needs a code shape (>= 5 chars or - / _) and is never phone- or IMEI-shaped, so a
     list marker, a count, a quantity, a phone or an IMEI is not named; a letter-led code (SP12345) is;
     a ticket whose only gap is the malformed code asks once; «chưa tra được» keeps its reason.
+  * #2501 (E2E FADS-52661 ``run_50927dab4de24330``, 1.7.0: the run form pre-fills ``skus`` =
+    ['00001002'] ⇒ the label line was not read ⇒ «00030-037672» dropped): the label line is read
+    for malformed codes even when valid SKUs are typed (the SKUs checked stay the typed ones); in the
+    code run after the label «a/b» of two SKUs is split, another «/» or «.» chunk with a 5-digit run
+    that is not a price is named whole; a code read from the ticket is named as the user wrote it.
 
 Offline: the shipped packs, the real ``derive_column`` / ``rule_table_decision`` ops, the real
 ``_resolve_value`` bindings of s00c and s05f.
@@ -272,7 +277,7 @@ def test_a_list_marker_a_count_a_phone_or_an_imei_is_never_a_malformed_code(desc
 
 @pytest.mark.parametrize(("description", "typed", "skus", "bad"), [
     ("|Shop|31438|\n|MSP 2|00030-037672|", {}, [], ["00030-037672"]),   # a digit in the label cell
-    ("Shop 31438 boom giá MSP: SP12345 00001002", {}, ["00001002"], ["sp12345"]),  # starts with a letter
+    ("Shop 31438 boom giá MSP: SP12345 00001002", {}, ["00001002"], ["SP12345"]),  # as typed (#2501)
     ("Shop 31438 boom giá", {"sku": "00030/037672"}, [], ["00030/037672"]),
     ("Shop 31438 boom giá", {"sku": "00030.037672"}, [], ["00030.037672"]),
     ("Shop 31438 boom giá", {"sku": "SP12345 00001002"}, ["00001002"], ["SP12345"]),
@@ -283,6 +288,31 @@ def test_every_typed_piece_and_a_letter_led_label_code_is_checked_or_named(descr
                                                                           bad):
     got = fields(pack(), "Không in được boom giá", description, **typed)
     assert (got["skus"], got["bad_codes"]) == (skus, bad)
+
+
+# ── #2501: the label line is read even with typed / pre-filled SKUs; a/b, dotted, original case ─
+
+def test_fads_52661_prefilled_skus_still_name_the_malformed_label_code():
+    got = fields(pack(), FADS_SUMMARY, FADS_DESC, skus=["00001002"])  # the run form's pre-fill
+    assert (got["skus"], got["run_skus"], got["missing"]) == (["00001002"], ["00001002"], [])
+    assert (got["bad_codes"], got["bad_codes_text"], got["bad_only"]) == (["00030-037672"], "00030-037672", 0)
+
+
+@pytest.mark.parametrize(("description", "typed", "skus", "bad"), [
+    ("Shop 31438 boom giá MSP: 00001002/00001003", {}, ["00001002", "00001003"], []),
+    ("Shop 31438 boom giá MSP: 00001002/0003-0376", {}, [], ["00001002/0003-0376"]),
+    ("Shop 31438 boom giá MSP: 00030.037672 00001002", {}, ["00001002"], ["00030.037672"]),
+    ("Shop 31438 boom giá MSP: 00030.037672 00001002", {"skus": ["00001002"]}, ["00001002"],
+     ["00030.037672"]),
+    ("Shop 31438 boom giá MSP: SP12345 00001002", {"skus": ["00001002"]}, ["00001002"], ["SP12345"]),
+    ("Shop 31438 boom giá MSP: SP12345", {"sku": "sp12345"}, [], ["sp12345"]),   # one name, typed first
+    ("Shop 31438 boom giá MSP: 00001002 giá 1.990.000 1.990.000đ 12/11/2026", {"skus": ["00001002"]},
+     ["00001002"], []),
+])
+def test_a_slash_a_dotted_or_a_letter_led_label_code_is_split_or_named_as_written(description, typed,
+                                                                                 skus, bad):
+    got = fields(pack(), "Không in được boom giá", description, **typed)
+    assert (got["skus"], got["bad_codes"]) == (skus, bad), got["label_tokens"]
 
 
 def test_the_patterns_are_step_data_and_fit_the_regex_bound():
@@ -344,11 +374,13 @@ def test_two_skus_name_the_ticket_conclusion_once_from_the_top_sku():
 def test_republished_with_a_changelog_and_the_copies_agree():
     fin = pack()
     wf = next(w for w in fin["workflows"] if w["id"] == WF)
-    assert wf["version"] == "1.7.0"
+    assert wf["version"] == "1.7.1"
     assert any(c.startswith("#2498 / #2496 (2026-11-26") for c in fin["_comment"])
+    assert any(c.startswith("#2501 (2026-11-26") for c in fin["_comment"])
     overlay = json.loads((PACKS / f"authoring/{W2}.json").read_text("utf-8"))
-    assert overlay["workflows"][WF]["version"] == "1.7.0"
+    assert overlay["workflows"][WF]["version"] == "1.7.1"
     assert any(c.startswith("#2498 / #2496 (2026-11-26") for c in overlay["pack"]["_comment"])
+    assert any(c.startswith("#2501 (2026-11-26") for c in overlay["pack"]["_comment"])
     finished = steps(fin)
     for sid in ("s00c_ticket_fields", "s03d_sku_facts", "s05d_sku_lines", "s05f_ticket_text"):
         authored = overlay["workflows"][WF]["steps"][sid]

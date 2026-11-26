@@ -247,7 +247,7 @@ def test_the_goldens_count_the_new_call_and_no_case_mentions_the_pim_server():
 
 def test_the_workflow_version_and_the_published_pim_skill():
     # #2259: 1.5.1 — the W1-02 hand-off carries item_key + item_version + single_card
-    assert _wf()["version"] == "1.7.0" and _wf()["id"] == WF  # #2498 / #2496: 1.7.0; #2472: 1.6.7 (ticket_note gọn); #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert _wf()["version"] == "1.7.1" and _wf()["id"] == WF  # #2501: 1.7.1; #2498 / #2496: 1.7.0; #2472: 1.6.7 (ticket_note gọn); #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     lib = json.loads((PACKS / "library-ict-sales.json").read_text(encoding="utf-8"))
     pim = [s for s in lib["skills"] if s["skill_id"] == "mcp_ict_pim_category_read_get_product_categories"]
     assert [s["version"] for s in pim] == ["1.0.0"]  # immutable, kept; no workflow step calls it

@@ -4916,10 +4916,6 @@
                   "expr": "[c for i, c in enumerate(col['typed_all']) if c not in col['typed_all'][:i]]"
                 },
                 {
-                  "as": "skus",
-                  "expr": "col['typed_skus'] if len(col['typed_skus']) > 0 else [s for s in regex_findall(col['key'], col['sku_pattern']) if col['shop'] == '' or not regex_match(s, '^' + col['shop'])]"
-                },
-                {
                   "as": "code_token",
                   "expr": "'(?i)(?<![0-9a-z_/-])(?<![0-9][.,])(?!\\\\d{1,4}[-/.]\\\\d{1,2}[-/.]\\\\d{1,4}\\\\b)[0-9a-z]*[0-9][0-9a-z]*(?:[-_][0-9a-z]+)*(?![0-9a-z_/-]|[.,][0-9a-z])'"
                 },
@@ -4932,16 +4928,48 @@
                   "expr": "[q for q in col['typed_pieces'] if regex_findall(q, col['sku_pattern']) != [q]]"
                 },
                 {
+                  "as": "label_windows",
+                  "expr": "regex_findall(col['key'], col['code_label'])"
+                },
+                {
+                  "as": "label_pieces",
+                  "expr": "[t for v in col['label_windows'] for p in regex_findall(v, '[^\\\\s,;]+') for t in [regex_extract(p, '^[.:()\\\\[\\\\]]*(.*?)[.:()\\\\[\\\\]]*$', 1)] if regex_match(t, '[0-9]')]"
+                },
+                {
+                  "as": "label_skus",
+                  "expr": "[z for t in col['label_pieces'] for h in [split_text(t, '/')] if len(h) > 1 and len([y for y in h if regex_findall(y, col['sku_pattern']) != [y]]) == 0 for z in h]"
+                },
+                {
+                  "as": "label_odd",
+                  "expr": "[t for t in col['label_pieces'] if regex_match(t, '[./]') and regex_match(t, '[0-9]{5}') and not regex_match(t, '^[0-9]{1,3}(?:[.,][0-9]{3})+(?:d|vnd)?$') and len([y for y in split_text(t, '/') if regex_findall(y, col['sku_pattern']) != [y]]) > 0]"
+                },
+                {
                   "as": "label_tokens",
-                  "expr": "[t for v in regex_findall(col['key'], col['code_label']) for t in regex_findall(v, col['code_token']) if (len(t) >= 5 or regex_match(t, '[-_]')) and not regex_match(t, '^(?:0[0-9]{9,10}|[0-9]{15})$')] if len(col['typed_skus']) == 0 else []"
+                  "expr": "[t for v in col['label_windows'] for t in regex_findall(v, col['code_token']) if (len(t) >= 5 or regex_match(t, '[-_]')) and not regex_match(t, '^(?:0[0-9]{9,10}|[0-9]{15})$')] + col['label_odd']"
+                },
+                {
+                  "as": "text_window",
+                  "expr": "cell_text(col['text'])[:10000]"
+                },
+                {
+                  "as": "label_codes",
+                  "expr": "[regex_extract(col['text_window'], '(?i)(?<![0-9a-z_./-])' + text_replace(t, '.', '\\\\.') + '(?![0-9a-z_./-])') or t for t in col['label_tokens']]"
+                },
+                {
+                  "as": "text_skus",
+                  "expr": "[s for s in regex_findall(col['key'], col['sku_pattern']) + col['label_skus'] if col['shop'] == '' or not regex_match(s, '^' + col['shop'])]"
+                },
+                {
+                  "as": "skus",
+                  "expr": "col['typed_skus'] if len(col['typed_skus']) > 0 else [c for i, c in enumerate(col['text_skus']) if c not in col['text_skus'][:i]]"
                 },
                 {
                   "as": "bad_all",
-                  "expr": "[t for t in col['typed_bad'] + col['label_tokens'] if t != col['shop'] and regex_findall(t, col['sku_pattern']) != [t]]"
+                  "expr": "[t for t in col['typed_bad'] + col['label_codes'] if t != col['shop'] and regex_findall(t, col['sku_pattern']) != [t]]"
                 },
                 {
                   "as": "bad_codes",
-                  "expr": "[c for i, c in enumerate(col['bad_all']) if c not in col['bad_all'][:i]]"
+                  "expr": "[c for i, c in enumerate(col['bad_all']) if upper_text(c) not in [upper_text(x) for x in col['bad_all'][:i]]]"
                 },
                 {
                   "as": "bad_codes_text",
