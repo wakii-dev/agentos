@@ -54,7 +54,7 @@ CI_REPLIES = {'boom_shown': ('[8b] SKU 99000106 tại shop 99901 đang có boom 
                 'SKU 99000106: Dữ liệu In Bom của shop đã có đủ mẫu boom cần in; nhờ anh/chị '
                 'chọn lý do in «Thường» (lý do «Thay đổi …» chỉ hiện sản phẩm có thay đổi từ '
                 '20:00 hôm trước), đúng loại boom và đúng shop.',
-                None,
+                'Data',  # #2515: PL Data, chỉ phân loại (pl_classify_only)
                 None),
  'lookup_failed': ('', '', '', None, None),
  'need_info': ('[8a] Ticket chưa đủ thông tin để kiểm tra: thiếu mã sản phẩm 99000106 không có '
@@ -63,7 +63,7 @@ CI_REPLIES = {'boom_shown': ('[8b] SKU 99000106 tại shop 99901 đang có boom 
                'SKU 99000106: chưa đủ thông tin để kiểm tra.',
                'SKU 99000106: Ticket còn thiếu thông tin cần để kiểm tra boom; nhờ anh/chị bổ '
                'sung mã shop, mã sản phẩm, loại in boom và ảnh màn hình In Bom.',
-               None,
+               'Data',  # #2515: PL Data, chỉ phân loại (pl_classify_only)
                None),
  'need_info_ticket': ('[8a] Ticket chưa đủ thông tin để kiểm tra: thiếu mã shop, ảnh/clip màn '
                       'hình In Bom. Nhờ anh/chị bổ sung mã shop, mã sản phẩm, loại boom và ảnh '
@@ -71,7 +71,7 @@ CI_REPLIES = {'boom_shown': ('[8b] SKU 99000106 tại shop 99901 đang có boom 
                       'SKU : chưa đủ thông tin để kiểm tra.',
                       'SKU : Ticket còn thiếu thông tin cần để kiểm tra boom; nhờ anh/chị bổ '
                       'sung mã shop, mã sản phẩm, loại in boom và ảnh màn hình In Bom.',
-                      None,
+                      'Data',  # #2515: PL Data, chỉ phân loại (pl_classify_only)
                       None),
  'no_hotsale_promotion': ('[8] SKU 99000106 tại shop 99901 chưa có chương trình khuyến mãi '
                           'hotsale áp cho shop, nên màn In Bom không có boom hotsale. Đây là '
@@ -80,7 +80,7 @@ CI_REPLIES = {'boom_shown': ('[8b] SKU 99000106 tại shop 99901 đang có boom 
                           'SKU 99000106: Shop chưa có chương trình khuyến mãi hotsale áp cho '
                           'sản phẩm nên màn In Bom không có boom hotsale; đây là thiết kế của '
                           'hệ thống.',
-                          None,
+                          'Data',  # #2515: PL Data, chỉ phân loại (pl_classify_only)
                           None),
  'no_masterdata': ('[8d] Ngành hàng 09 Máy cũ / loại hàng 100 Máy cũ - ĐTDĐ chưa có mẫu '
                    'BoomGia_Hotsale trong định nghĩa in boom. Nhờ anh/chị liên hệ ngành hàng '
@@ -90,7 +90,7 @@ CI_REPLIES = {'boom_shown': ('[8b] SKU 99000106 tại shop 99901 đang có boom 
                    'SKU 99000106: Mẫu boom cần in chưa được định nghĩa cho sản phẩm này; nhờ '
                    'anh/chị liên hệ ngành hàng log CR để dự án bổ sung định nghĩa in boom cho '
                    'sản phẩm.',
-                   None,
+                   'Data',  # #2515: PL Data, chỉ phân loại (pl_classify_only)
                    None),
  'no_stock': ('[8c] SKU 99000106 không có tồn ở kho 99901010 của shop 99901 (các kho có bản '
               'ghi: 99901010: 0 / 0), nên màn In Bom không hiện boom. Đây là thiết kế của hệ '
@@ -98,7 +98,7 @@ CI_REPLIES = {'boom_shown': ('[8b] SKU 99000106 tại shop 99901 đang có boom 
               'SKU 99000106: không có tồn ở kho cần xét của shop.',
               'SKU 99000106: Sản phẩm không có tồn ở kho cần xét của shop nên màn In Bom không '
               'hiện boom; đây là thiết kế của hệ thống.',
-              None,
+              'Data',  # #2515: PL Data, chỉ phân loại (pl_classify_only)
               None),
  'not_in_boom_data': ('[5/6 Data] Chuyển Data: SKU 99000106 có tồn 1 ở kho 99901010 nhưng dữ '
                       'liệu boom của shop 99901 không có SKU, trong khi ngành hàng / loại hàng '
@@ -360,11 +360,11 @@ def test_two_skus_name_the_ticket_conclusion_once_from_the_top_sku():
 def test_republished_with_a_changelog_and_the_copies_agree():
     fin = pack()
     wf = next(w for w in fin["workflows"] if w["id"] == WF)
-    assert wf["version"] == "1.9.0"
+    assert wf["version"] == "1.10.0"
     assert any(c.startswith("#2498 / #2496 (2026-11-26") for c in fin["_comment"])
     assert any(c.startswith("#2501 (2026-11-26") for c in fin["_comment"])
     overlay = json.loads((PACKS / f"authoring/{W2}.json").read_text("utf-8"))
-    assert overlay["workflows"][WF]["version"] == "1.9.0"
+    assert overlay["workflows"][WF]["version"] == "1.10.0"
     assert any(c.startswith("#2498 / #2496 (2026-11-26") for c in overlay["pack"]["_comment"])
     assert any(c.startswith("#2501 (2026-11-26") for c in overlay["pack"]["_comment"])
     finished = steps(fin)

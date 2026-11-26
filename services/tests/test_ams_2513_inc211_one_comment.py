@@ -159,8 +159,8 @@ def test_old_machine_code_is_looked_up_like_any_sku():
 def test_versions_and_changelog_agree():
     pack = fx.pack()
     overlay = json.loads((PACKS / f"authoring/{fx.W2}.json").read_text("utf-8"))
-    assert next(w for w in pack["workflows"] if w["id"] == fx.WF)["version"] == "1.9.0"
-    assert overlay["workflows"][fx.WF]["version"] == "1.9.0"
+    assert next(w for w in pack["workflows"] if w["id"] == fx.WF)["version"] == "1.10.0"  # #2515: 1.10.0 (PL Data chỉ phân loại)
+    assert overlay["workflows"][fx.WF]["version"] == "1.10.0"  # #2515: 1.10.0 (PL Data chỉ phân loại)
     for comments in (pack["_comment"], overlay["pack"]["_comment"]):
         assert sum(c.startswith("#2513 (2026-11-26") for c in comments) == 1
     steps = fx.steps(pack)
