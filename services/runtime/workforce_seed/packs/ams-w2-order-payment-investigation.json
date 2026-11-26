@@ -1246,7 +1246,7 @@
         {
           "assignee": null,
           "conclusion": "no_refund_line",
-          "epic": "",
+          "epic": "TADS-2778",
           "in_masterdata": true,
           "labels": [
             "PayNT"
@@ -1490,7 +1490,7 @@
           "use_case": "INC-06.1"
         }
       ],
-      "version": "1.34.0"
+      "version": "1.35.0"
     },
     {
       "columns": [
@@ -33033,21 +33033,21 @@
               "check_id"
             ],
             "labels": {
-              "check_id": "Kết luận",
               "order_code": "Mã đơn",
+              "check_id": "Kết luận",
               "reason": "Lý do"
             },
             "step": "s03a_detect",
             "value_labels": {
               "check_id": {
-                "conditions_met": "Điều kiện CTKM đạt",
-                "conditions_not_met": "Có điều kiện CTKM không đạt",
-                "info_incomplete": "Ticket chưa đủ thông tin — chưa kết luận",
-                "mismatch_found": "Mã KM ticket nêu không có trên đơn",
                 "missing_info": "Thiếu mã đơn",
-                "not_compared": "Chưa đối chiếu được mã ticket nêu",
                 "order_not_found": "Chưa tra được đơn",
-                "promotion_not_read": "Chưa đọc được CTKM"
+                "info_incomplete": "Ticket chưa đủ thông tin — chưa kết luận",
+                "not_compared": "Chưa đối chiếu được mã ticket nêu",
+                "mismatch_found": "Mã KM ticket nêu không có trên đơn",
+                "conditions_not_met": "Có điều kiện CTKM không đạt",
+                "promotion_not_read": "Chưa đọc được CTKM",
+                "conditions_met": "Điều kiện CTKM đạt"
               }
             }
           },
@@ -33060,15 +33060,15 @@
               "discount",
               "result"
             ],
+            "step": "s02f_code_table",
             "labels": {
               "code": "Mã CTKM",
-              "discount": "Giảm trên đơn (đ)",
               "name": "Tên",
               "on_order": "Có trên đơn",
-              "result": "Kết quả đối chiếu (cấu hình hiện tại)",
-              "updated_vn": "Sửa cấu hình lần cuối (giờ VN)"
-            },
-            "step": "s02f_code_table"
+              "updated_vn": "Sửa cấu hình lần cuối (giờ VN)",
+              "discount": "Giảm trên đơn (đ)",
+              "result": "Kết quả đối chiếu (cấu hình hiện tại)"
+            }
           },
           {
             "columns": [
@@ -33076,46 +33076,46 @@
               "employee_code",
               "ts_vn"
             ],
+            "step": "s01c_step_people",
             "labels": {
-              "employee_code": "Mã NV",
               "step_label": "Bước (chỉ lần cuối mỗi bước)",
+              "employee_code": "Mã NV",
               "ts_vn": "Lúc (giờ VN)"
-            },
-            "step": "s01c_step_people"
+            }
           },
           {
             "columns": [
               "ticket_note"
             ],
+            "step": "s03d_ticket_text",
             "labels": {
               "ticket_note": "Ghi chú lên ticket (Bước 5 / 8)"
-            },
-            "step": "s03d_ticket_text"
+            }
           },
           {
+            "step": "s00r_required",
             "columns": [
               "agent_comment_note"
             ],
             "labels": {
               "agent_comment_note": "Ghi chú lịch sử bình luận"
-            },
-            "step": "s00r_required"
+            }
           }
         ],
         "steps": [
           {
             "depends_on": [],
             "id": "s00a_jira_get_issue",
-            "params": {
-              "issue_key": "${issue_key}"
-            },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_issue",
               "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#0.1",
             "title": "Đọc ticket Jira: thông tin requester cung cấp (Bước 2.1; Monitor do người chạy chọn, #2218) — đọc mềm: không đọc được ticket thì lượt vẫn chạy và nói rõ",
-            "type": "ai_generated"
+            "type": "ai_generated",
+            "params": {
+              "issue_key": "${issue_key}"
+            }
           },
           {
             "depends_on": [
@@ -33169,20 +33169,20 @@
             "type": "ai_generated"
           },
           {
+            "id": "s00r_required_agent_comments",
+            "type": "ai_generated",
+            "title": "Đọc lịch sử bình luận đã ghi trên ticket (#2403)",
             "depends_on": [
               "s00a_jira_get_issue",
               "s00p_chat_inputs"
             ],
-            "id": "s00r_required_agent_comments",
-            "inputs": {
-              "issue_key": "${issue_key}"
-            },
             "skill_ref": {
               "skill_id": "ticket_agent_comments",
               "version": "1.0.0"
             },
-            "title": "Đọc lịch sử bình luận đã ghi trên ticket (#2403)",
-            "type": "ai_generated"
+            "inputs": {
+              "issue_key": "${issue_key}"
+            }
           },
           {
             "depends_on": [
@@ -33194,7 +33194,6 @@
             "inputs": {
               "rows": [
                 {
-                  "agent_comment_times": "${s00r_required_agent_comments.rows}",
                   "attachments": "${s00a_jira_get_issue.attachments?}",
                   "comments": "${s00a_jira_get_issue.comments?}",
                   "description": "${s00a_jira_get_issue.description?}",
@@ -33204,7 +33203,8 @@
                   },
                   "required": "${table.ams_required_fields}",
                   "summary": "${s00a_jira_get_issue.summary?}",
-                  "use_case": "SR-22.2"
+                  "use_case": "SR-22.2",
+                  "agent_comment_times": "${s00r_required_agent_comments.rows}"
                 }
               ]
             },
@@ -33302,6 +33302,14 @@
             "type": "ai_generated"
           },
           {
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#1.1",
+            "title": "Tra RSA Thuốc › Lịch sử đơn hàng: giờ tạo, user thao tác theo bước, KM trên đơn (Bước 4.1) — bằng phiên SSO của Monitor",
+            "type": "ai_generated",
+            "id": "s01a_get_order_history",
+            "skill_ref": {
+              "skill_id": "mcp_lc_rsa_order_read_get_order_history",
+              "version": "1.0.0"
+            },
             "depends_on": [
               "s00b_ticket_facts"
             ],
@@ -33312,57 +33320,56 @@
               "on_item_error": "continue",
               "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
             },
-            "id": "s01a_get_order_history",
             "params": {
               "order_code": "${lookup.order_code}"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_lc_rsa_order_read_get_order_history",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#1.1",
-            "title": "Tra RSA Thuốc › Lịch sử đơn hàng: giờ tạo, user thao tác theo bước, KM trên đơn (Bước 4.1) — bằng phiên SSO của Monitor",
-            "type": "ai_generated"
+            }
           },
           {
-            "degrade_when_skipped": {
-              "cases": [
-                {
-                  "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error}) nên chưa tra đơn ${order_code}, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại.",
-                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 1"
-                },
-                {
-                  "reason": "Monitor ${monitor} đã chọn không có email trên tài khoản Jira (hoặc không tìm thấy tài khoản) — SR-22.2 tra đơn và CTKM bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${order_code}, chưa kết luận. Chọn Monitor khác trong danh sách AMS (hoặc bổ sung email cho tài khoản Jira) rồi chạy lại.",
-                  "when": "s00b_ticket_facts.rows_derived.0.can_conclude != 1 and s00b_ticket_facts.rows_derived.0.ticket_unread != 1"
-                }
-              ],
-              "reason": "Monitor ${monitor} đã chọn không có email trên Jira — chưa tra đơn, chưa kết luận; chọn Monitor khác rồi chạy lại."
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#1.2",
+            "title": "Dữ kiện đơn: trạng thái (bảng ams_oms_order_status), giờ tạo / chốt (giờ VN), mã NV tạo, KM trên đơn; mã requester nêu có trên đơn không; mã CTKM cần tra (≤ 5)",
+            "type": "ai_generated",
+            "id": "s01b_order_facts",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
             },
             "depends_on": [
               "s01a_get_order_history"
             ],
             "guard": "s00b_ticket_facts.rows_derived.0.can_conclude == 1",
-            "id": "s01b_order_facts",
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 1",
+                  "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error}) nên chưa tra đơn ${order_code}, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại."
+                },
+                {
+                  "when": "s00b_ticket_facts.rows_derived.0.can_conclude != 1 and s00b_ticket_facts.rows_derived.0.ticket_unread != 1",
+                  "reason": "Monitor ${monitor} đã chọn không có email trên tài khoản Jira (hoặc không tìm thấy tài khoản) — SR-22.2 tra đơn và CTKM bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${order_code}, chưa kết luận. Chọn Monitor khác trong danh sách AMS (hoặc bổ sung email cho tài khoản Jira) rồi chạy lại."
+                }
+              ],
+              "reason": "Monitor ${monitor} đã chọn không có email trên Jira — chưa tra đơn, chưa kết luận; chọn Monitor khác rồi chạy lại."
+            },
             "inputs": {
               "rows": [
                 {
-                  "asked": "${s00b_ticket_facts.rows_derived.0.asked_codes}",
-                  "commit": "${s01a_get_order_history.items.0.commitTime?}",
-                  "created": "${s01a_get_order_history.items.0.createdDate?}",
-                  "created_by": "${s01a_get_order_history.items.0.createdBy?}",
-                  "found_code": "${s01a_get_order_history.items.0.orderCode?}",
-                  "item_code": "${s01a_get_order_history.report.0.code?}",
-                  "item_reason": "${s01a_get_order_history.report.0.reason?}",
-                  "item_status": "${s01a_get_order_history.report.0.status?}",
                   "lookup": "${s00b_ticket_facts.rows_derived.0.lookup}",
-                  "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
                   "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
-                  "promotions": "${s01a_get_order_history.items.0.promotions?}",
-                  "shop": "${s01a_get_order_history.items.0.shopCode?}",
-                  "source": "Đọc từ RSA Thuốc (lc-rsa-order-read) và Promotion Thuốc (lc-promotion-read) qua aegis lúc chạy lượt ${run_id} bằng phiên SSO của Monitor — cấu hình CTKM HIỆN TẠI, không phải lúc tạo đơn; giờ Việt Nam; không phải ảnh chụp màn hình",
+                  "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
+                  "item_status": "${s01a_get_order_history.report.0.status?}",
+                  "item_reason": "${s01a_get_order_history.report.0.reason?}",
+                  "item_code": "${s01a_get_order_history.report.0.code?}",
+                  "found_code": "${s01a_get_order_history.items.0.orderCode?}",
                   "status": "${s01a_get_order_history.items.0.orderStatus?}",
                   "status_name": "${s01a_get_order_history.items.0.orderStatusName?}",
-                  "status_table": "${table.ams_oms_order_status}"
+                  "status_table": "${table.ams_oms_order_status}",
+                  "created": "${s01a_get_order_history.items.0.createdDate?}",
+                  "commit": "${s01a_get_order_history.items.0.commitTime?}",
+                  "created_by": "${s01a_get_order_history.items.0.createdBy?}",
+                  "shop": "${s01a_get_order_history.items.0.shopCode?}",
+                  "promotions": "${s01a_get_order_history.items.0.promotions?}",
+                  "asked": "${s00b_ticket_facts.rows_derived.0.asked_codes}",
+                  "source": "Đọc từ RSA Thuốc (lc-rsa-order-read) và Promotion Thuốc (lc-promotion-read) qua aegis lúc chạy lượt ${run_id} bằng phiên SSO của Monitor — cấu hình CTKM HIỆN TẠI, không phải lúc tạo đơn; giờ Việt Nam; không phải ảnh chụp màn hình"
                 }
               ]
             },
@@ -33502,24 +33509,24 @@
                   "expr": "'' if col['looked'] == 0 else (('Đơn ' + col['order_code'] + ': chưa tra được đơn trên RSA Thuốc (' + col['failure_text'] + ') — chưa kiểm được khuyến mãi; chạy lại sau.') if col['lookup_failed'] == 1 else (('RSA Thuốc không trả đơn ' + col['order_code'] + ' (không có đơn hoặc đơn không được xem) — chưa kiểm được khuyến mãi.') if col['order_found'] == 0 else ('Đơn ' + col['order_code'] + ' trên RSA Thuốc (giờ VN): nhà thuốc ' + (col['order_shop'] or 'chưa có') + ', trạng thái ' + col['status_text'] + ', tạo lúc ' + col['created_vn'] + ' (mã NV tạo ' + col['created_by_text'] + '), giờ chốt đơn ' + col['commit_vn'] + '; hoàn tất: ' + col['completion_text'] + '; KM trên đơn: ' + (join_text(col['order_codes'], ', ') if len(col['order_codes']) > 0 else 'không có') + '.' + ((' Mã requester nêu — ' + col['asked_text'] + '.') if col['asked_text'] != '' else ''))))"
                 }
               ]
-            },
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#1.2",
-            "title": "Dữ kiện đơn: trạng thái (bảng ams_oms_order_status), giờ tạo / chốt (giờ VN), mã NV tạo, KM trên đơn; mã requester nêu có trên đơn không; mã CTKM cần tra (≤ 5)",
-            "type": "ai_generated"
+            }
           },
           {
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#1.3",
+            "title": "User thao tác theo từng bước OMS (nhãn từ bảng ams_oms_employee_steps, mã NV, giờ VN — chỉ lần cuối mỗi bước; bước đứng thay «hoàn tất» do cột finish_substitute chỉ định)",
+            "type": "ai_generated",
+            "id": "s01c_step_people",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.1.0"
+            },
             "depends_on": [
               "s01b_order_facts"
             ],
             "guard": "s01b_order_facts.rows_derived.0.order_found == 1 and s01a_get_order_history.items.0.employees.0",
-            "id": "s01c_step_people",
             "inputs": {
-              "replacements": "${table.ams_oms_employee_steps}",
-              "rows": "${s01a_get_order_history.items.0.employees}"
+              "rows": "${s01a_get_order_history.items.0.employees}",
+              "replacements": "${table.ams_oms_employee_steps}"
             },
             "params": {
               "column_formats": {},
@@ -33529,11 +33536,11 @@
                   "expr": "cell_text(int(step)) if not_null(step) else ''"
                 },
                 {
-                  "as": "step_named",
-                  "column": "step_text",
-                  "from": "step",
                   "op": "replace_by_table",
+                  "column": "step_text",
+                  "as": "step_named",
                   "table": "replacements",
+                  "from": "step",
                   "to": "label"
                 },
                 {
@@ -33553,11 +33560,11 @@
                   "expr": "(ts_n[8:10] + '/' + ts_n[5:7] + '/' + ts_n[:4] + ' ' + ts_n[11:16]) if ts_n != '' else (cell_text(createdDate) or None)"
                 },
                 {
-                  "as": "finish_named",
-                  "column": "step_text",
-                  "from": "step",
                   "op": "replace_by_table",
+                  "column": "step_text",
+                  "as": "finish_named",
                   "table": "replacements",
+                  "from": "step",
                   "to": "finish_substitute"
                 },
                 {
@@ -33565,19 +33572,21 @@
                   "expr": "1 if step_text != '' and finish_named != step_text and finish_named != '' else 0"
                 }
               ]
-            },
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.1.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#1.3",
-            "title": "User thao tác theo từng bước OMS (nhãn từ bảng ams_oms_employee_steps, mã NV, giờ VN — chỉ lần cuối mỗi bước; bước đứng thay «hoàn tất» do cột finish_substitute chỉ định)",
-            "type": "ai_generated"
+            }
           },
           {
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#2.1",
+            "title": "Tra Promotion Thuốc › Danh sách CTKM theo mã: hiệu lực, user + giờ cập nhật, CTKM loại trừ, shop / kênh áp dụng (Bước 4.2) — bằng phiên SSO của Monitor",
+            "type": "ai_generated",
+            "id": "s02a_find_promotion_by_code",
+            "skill_ref": {
+              "skill_id": "mcp_lc_promotion_read_find_promotion_by_code",
+              "version": "1.0.0"
+            },
             "depends_on": [
               "s01c_step_people"
             ],
+            "guard": "s01b_order_facts.rows_derived.0.promo_count",
             "for_each": {
               "actor_from": "${promo.monitor_email}",
               "as": "promo",
@@ -33585,32 +33594,30 @@
               "on_item_error": "continue",
               "over": "${s01b_order_facts.rows_derived.0.promo_lookup}"
             },
-            "guard": "s01b_order_facts.rows_derived.0.promo_count",
-            "id": "s02a_find_promotion_by_code",
             "params": {
               "promotion_code": "${promo.promo_code}"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_lc_promotion_read_find_promotion_by_code",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#2.1",
-            "title": "Tra Promotion Thuốc › Danh sách CTKM theo mã: hiệu lực, user + giờ cập nhật, CTKM loại trừ, shop / kênh áp dụng (Bước 4.2) — bằng phiên SSO của Monitor",
-            "type": "ai_generated"
+            }
           },
           {
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#2.2",
+            "title": "CTKM tìm được đúng một bản ghi theo mã ⇒ danh sách id cần đọc điều kiện (giữ thứ tự mã)",
+            "type": "ai_generated",
+            "id": "s02b_promo_found",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
             "depends_on": [
               "s02a_find_promotion_by_code"
             ],
             "guard": "s01b_order_facts.rows_derived.0.promo_count",
-            "id": "s02b_promo_found",
             "inputs": {
               "rows": [
                 {
                   "codes": "${s01b_order_facts.rows_derived.0.promo_codes}",
                   "finds": "${s02a_find_promotion_by_code.items?}",
-                  "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
-                  "report": "${s02a_find_promotion_by_code.report?}"
+                  "report": "${s02a_find_promotion_by_code.report?}",
+                  "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}"
                 }
               ]
             },
@@ -33626,19 +33633,21 @@
                   "expr": "len(col['cond_lookup'])"
                 }
               ]
-            },
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#2.2",
-            "title": "CTKM tìm được đúng một bản ghi theo mã ⇒ danh sách id cần đọc điều kiện (giữ thứ tự mã)",
-            "type": "ai_generated"
+            }
           },
           {
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#2.3",
+            "title": "Tra Promotion Thuốc › điều kiện CTKM theo id: điều kiện đầu vào (sản phẩm áp dụng / loại trừ), điều kiện đầu ra (Bước 4.2)",
+            "type": "ai_generated",
+            "id": "s02c_get_promotion_condition",
+            "skill_ref": {
+              "skill_id": "mcp_lc_promotion_read_get_promotion_condition_by_id",
+              "version": "1.0.0"
+            },
             "depends_on": [
               "s02b_promo_found"
             ],
+            "guard": "s02b_promo_found.rows_derived.0.cond_count",
             "for_each": {
               "actor_from": "${cond.monitor_email}",
               "as": "cond",
@@ -33646,40 +33655,38 @@
               "on_item_error": "continue",
               "over": "${s02b_promo_found.rows_derived.0.cond_lookup}"
             },
-            "guard": "s02b_promo_found.rows_derived.0.cond_count",
-            "id": "s02c_get_promotion_condition",
             "params": {
               "promotion_id": "${cond.promotion_id}"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_lc_promotion_read_get_promotion_condition_by_id",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#2.3",
-            "title": "Tra Promotion Thuốc › điều kiện CTKM theo id: điều kiện đầu vào (sản phẩm áp dụng / loại trừ), điều kiện đầu ra (Bước 4.2)",
-            "type": "ai_generated"
+            }
           },
           {
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#2.4",
+            "title": "Đối chiếu điều kiện CTKM (cấu hình hiện tại) với đơn: hiệu lực, giờ, shop, sản phẩm áp dụng / loại trừ, số lượng, CTKM loại trừ, điều kiện đầu ra, người / giờ cập nhật (sửa sau khi tạo đơn?)",
+            "type": "ai_generated",
+            "id": "s02d_promo_conditions",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
             "depends_on": [
               "s02c_get_promotion_condition"
             ],
             "guard": "s01b_order_facts.rows_derived.0.promo_count",
-            "id": "s02d_promo_conditions",
             "inputs": {
               "rows": [
                 {
-                  "asked_rows": "${s01b_order_facts.rows_derived.0.asked_rows?}",
                   "codes": "${s01b_order_facts.rows_derived.0.promo_codes}",
-                  "cond_lookup": "${s02b_promo_found.rows_derived.0.cond_lookup?}",
-                  "cond_report": "${s02c_get_promotion_condition.report?}",
-                  "conds": "${s02c_get_promotion_condition.items?}",
-                  "created": "${s01a_get_order_history.items.0.createdDate?}",
-                  "err_labels": "${table.ams_tool_error_labels}",
                   "finds": "${s02a_find_promotion_by_code.items?}",
+                  "report": "${s02a_find_promotion_by_code.report?}",
+                  "cond_lookup": "${s02b_promo_found.rows_derived.0.cond_lookup?}",
+                  "conds": "${s02c_get_promotion_condition.items?}",
+                  "cond_report": "${s02c_get_promotion_condition.report?}",
+                  "created": "${s01a_get_order_history.items.0.createdDate?}",
                   "lines": "${s01a_get_order_history.items.0.lines?}",
-                  "order_shop": "${s01b_order_facts.rows_derived.0.order_shop?}",
                   "promotions": "${s01a_get_order_history.items.0.promotions?}",
-                  "report": "${s02a_find_promotion_by_code.report?}"
+                  "order_shop": "${s01b_order_facts.rows_derived.0.order_shop?}",
+                  "asked_rows": "${s01b_order_facts.rows_derived.0.asked_rows?}",
+                  "err_labels": "${table.ams_tool_error_labels}"
                 }
               ]
             },
@@ -33799,21 +33806,21 @@
                   "expr": "len([x for x in col['promos'] if x['found'] == 0])"
                 }
               ]
-            },
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#2.4",
-            "title": "Đối chiếu điều kiện CTKM (cấu hình hiện tại) với đơn: hiệu lực, giờ, shop, sản phẩm áp dụng / loại trừ, số lượng, CTKM loại trừ, điều kiện đầu ra, người / giờ cập nhật (sửa sau khi tạo đơn?)",
-            "type": "ai_generated"
+            }
           },
           {
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#2.5",
+            "title": "Bảng điều kiện khuyến mãi: điều kiện · CTKM yêu cầu · đơn thực tế · đạt?",
+            "type": "ai_generated",
+            "id": "s02e_promo_table",
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
             "depends_on": [
               "s02d_promo_conditions"
             ],
             "guard": "s01b_order_facts.rows_derived.0.promo_count",
-            "id": "s02e_promo_table",
             "inputs": {
               "rows": "${s02d_promo_conditions.rows_derived.0.cond_rows}"
             },
@@ -33840,21 +33847,21 @@
                   "field": "status"
                 }
               ]
-            },
+            }
+          },
+          {
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#2.6",
+            "title": "Bảng từng mã CTKM: tên, có trên đơn, sửa cấu hình lần cuối, giảm trên đơn, kết quả đối chiếu",
+            "type": "ai_generated",
+            "id": "s02f_code_table",
             "skill_ref": {
               "skill_id": "template_columns_select",
               "version": "1.0.1"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#2.5",
-            "title": "Bảng điều kiện khuyến mãi: điều kiện · CTKM yêu cầu · đơn thực tế · đạt?",
-            "type": "ai_generated"
-          },
-          {
             "depends_on": [
               "s02e_promo_table"
             ],
             "guard": "s01b_order_facts.rows_derived.0.promo_count",
-            "id": "s02f_code_table",
             "inputs": {
               "rows": "${s02d_promo_conditions.rows_derived.0.code_rows}"
             },
@@ -33885,44 +33892,43 @@
                   "field": "result"
                 }
               ]
-            },
-            "skill_ref": {
-              "skill_id": "template_columns_select",
-              "version": "1.0.1"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#2.6",
-            "title": "Bảng từng mã CTKM: tên, có trên đơn, sửa cấu hình lần cuối, giảm trên đơn, kết quả đối chiếu",
-            "type": "ai_generated"
+            }
           },
           {
             "depends_on": [
               "s02f_code_table"
             ],
-            "guard": "s00b_ticket_facts.rows_derived.0.can_conclude == 1",
             "id": "s02g_check",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.0",
+            "title": "Một dòng dữ kiện cho kết luận + phần đầu ảnh bằng chứng (mã đơn, trạng thái, giờ, người theo bước, KM trên đơn)",
+            "type": "ai_generated",
             "inputs": {
               "rows": [
                 {
-                  "code_table": "${s02f_code_table.rows_templated?}",
-                  "code_valid": "${s00b_ticket_facts.rows_derived.0.code_valid}",
-                  "commit_vn": "${s01b_order_facts.rows_derived.0.commit_vn?}",
-                  "complete": "${s00b_ticket_facts.rows_derived.0.complete}",
-                  "created_by_text": "${s01b_order_facts.rows_derived.0.created_by_text?}",
-                  "created_vn": "${s01b_order_facts.rows_derived.0.created_vn?}",
-                  "missing_final": "${s01b_order_facts.rows_derived.0.asked_missing?}",
-                  "not_met": "${s02d_promo_conditions.rows_derived.0.not_met_count?}",
-                  "open": "${s01b_order_facts.rows_derived.0.asked_open?}",
-                  "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
-                  "order_codes": "${s01b_order_facts.rows_derived.0.order_codes?}",
-                  "order_found": "${s01b_order_facts.rows_derived.0.order_found?}",
-                  "order_shop": "${s01b_order_facts.rows_derived.0.order_shop?}",
-                  "people": "${s01c_step_people.rows_derived?}",
+                  "use_case": "SR-22.2",
                   "project": "${project_key}",
+                  "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
+                  "code_valid": "${s00b_ticket_facts.rows_derived.0.code_valid}",
+                  "complete": "${s00b_ticket_facts.rows_derived.0.complete}",
+                  "order_found": "${s01b_order_facts.rows_derived.0.order_found?}",
                   "promo_count": "${s01b_order_facts.rows_derived.0.promo_count?}",
-                  "status_text": "${s01b_order_facts.rows_derived.0.status_text?}",
-                  "steps": "${table.ams_oms_employee_steps}",
+                  "missing_final": "${s01b_order_facts.rows_derived.0.asked_missing?}",
+                  "open": "${s01b_order_facts.rows_derived.0.asked_open?}",
+                  "not_met": "${s02d_promo_conditions.rows_derived.0.not_met_count?}",
                   "unread": "${s02d_promo_conditions.rows_derived.0.unread_count?}",
-                  "use_case": "SR-22.2"
+                  "status_text": "${s01b_order_facts.rows_derived.0.status_text?}",
+                  "created_vn": "${s01b_order_facts.rows_derived.0.created_vn?}",
+                  "commit_vn": "${s01b_order_facts.rows_derived.0.commit_vn?}",
+                  "created_by_text": "${s01b_order_facts.rows_derived.0.created_by_text?}",
+                  "order_codes": "${s01b_order_facts.rows_derived.0.order_codes?}",
+                  "people": "${s01c_step_people.rows_derived?}",
+                  "code_table": "${s02f_code_table.rows_templated?}",
+                  "steps": "${table.ams_oms_employee_steps}",
+                  "order_shop": "${s01b_order_facts.rows_derived.0.order_shop?}"
                 }
               ]
             },
@@ -33995,20 +34001,20 @@
                 }
               ]
             },
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.0",
-            "title": "Một dòng dữ kiện cho kết luận + phần đầu ảnh bằng chứng (mã đơn, trạng thái, giờ, người theo bước, KM trên đơn)",
-            "type": "ai_generated"
+            "guard": "s00b_ticket_facts.rows_derived.0.can_conclude == 1"
           },
           {
             "depends_on": [
               "s02g_check"
             ],
-            "guard": "s00b_ticket_facts.rows_derived.0.can_conclude == 1",
             "id": "s03a_detect",
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.1",
+            "title": "Kết luận tất định (Bước 5 / Bước 8)",
+            "type": "ai_generated",
             "inputs": {
               "facts": "${s02g_check.rows_derived}"
             },
@@ -34217,20 +34223,20 @@
                 }
               ]
             },
-            "skill_ref": {
-              "skill_id": "rule_table_decision",
-              "version": "1.1.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.1",
-            "title": "Kết luận tất định (Bước 5 / Bước 8)",
-            "type": "ai_generated"
+            "guard": "s00b_ticket_facts.rows_derived.0.can_conclude == 1"
           },
           {
             "depends_on": [
               "s03a_detect"
             ],
-            "guard": "s00b_ticket_facts.rows_derived.0.can_conclude == 1",
             "id": "s03b_conclusion",
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.2",
+            "title": "Tra PL theo kết luận (bảng ams_w2_conclusions)",
+            "type": "ai_generated",
             "inputs": {
               "reference": "${table.ams_w2_conclusions}",
               "rows": "${s03a_detect.decisions}"
@@ -34247,20 +34253,21 @@
                 "conclusion"
               ]
             },
-            "skill_ref": {
-              "skill_id": "table_lookup",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.2",
-            "title": "Tra PL theo kết luận (bảng ams_w2_conclusions)",
-            "type": "ai_generated"
+            "guard": "s00b_ticket_facts.rows_derived.0.can_conclude == 1"
           },
           {
             "depends_on": [
               "s03b_conclusion"
             ],
-            "guard": "s02g_check.rows_derived.0.order_found == 1",
             "id": "s03c_evidence",
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.3",
+            "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt: phần đầu (mã đơn, trạng thái, giờ, mã NV, người theo bước, KM trên đơn, tên + giờ áp từng CTKM), bảng điều kiện CTKM (dòng không đạt tô vàng)",
+            "type": "ai_generated",
+            "guard": "s02g_check.rows_derived.0.order_found == 1",
             "inputs": {
               "filename": "promotion-evidence-${run_id}.png",
               "header": "${s02g_check.rows_derived}",
@@ -34344,21 +34351,21 @@
                   "label": "CTKM trên đơn: tên, giảm"
                 }
               ]
-            },
-            "skill_ref": {
-              "skill_id": "table_evidence_image",
-              "version": "1.1.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.3",
-            "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt: phần đầu (mã đơn, trạng thái, giờ, mã NV, người theo bước, KM trên đơn, tên + giờ áp từng CTKM), bảng điều kiện CTKM (dòng không đạt tô vàng)",
-            "type": "ai_generated"
+            }
           },
           {
             "depends_on": [
               "s03c_evidence"
             ],
-            "guard": "s03b_conclusion.rows_mapped.0.check_id",
             "id": "s03d_ticket_text",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.4",
+            "title": "Viết ghi chú ticket (mỗi bước kiểm một câu, mục ticket còn thiếu + câu hỏi lại, kết luận) và danh sách ảnh bằng chứng",
+            "type": "ai_generated",
+            "guard": "s03b_conclusion.rows_mapped.0.check_id",
             "inputs": {
               "rows": [
                 {
@@ -34480,7 +34487,7 @@
                 },
                 {
                   "as": "monitor_note",
-                  "expr": "join_text([x for x in [('Ticket chưa có mã đơn Long Châu 23 chữ số' + ((' (mã đọc được: ' + cell_text(col['order_code']) + ')') if cell_text(col['order_code']) != '' else '') + '.') if col['code_valid'] == 0 else '', ('Chưa đọc được ticket (' + cell_text(col['ticket_unread_text']) + ').') if col['ticket_unread'] == 1 else '', ('Thông tin cần bổ sung: ' + join_text(col['missing'], '; ') + '.') if col['ticket_unread'] != 1 and len(col['missing'] or []) > 0 else '', ('RSA Thuốc không trả đơn ' + cell_text(col['order_code']) + ' — nhờ Requester kiểm lại mã đơn.') if col['check_id'] == 'order_not_found' else '', ('Chi tiết từng điều kiện CTKM: ảnh đính kèm.' if cell_text(col['evidence_ref']) != '' and num(col['has_promo']) == 1 else '')] if cell_text(x) != ''], '\\n')"
+                  "expr": "join_text([x for x in [('Chưa đọc được ticket (' + cell_text(col['ticket_unread_text']) + ').') if col['ticket_unread'] == 1 else '', ('Chưa đủ cơ sở để kiểm tra, nhờ Requester bổ sung thêm thông tin như sau: ' + join_text((['mã đơn hàng Long Châu (23 chữ số)' + ((' — mã đọc được: ' + cell_text(col['order_code'])) if cell_text(col['order_code']) != '' else '')] if col['code_valid'] == 0 else []) + [cell_text(x) for x in (col['missing'] or [])], '; ') + '.') if col['ticket_unread'] != 1 and (col['code_valid'] == 0 or len(col['missing'] or []) > 0) else '', ('RSA Thuốc không trả đơn ' + cell_text(col['order_code']) + ' — nhờ Requester kiểm lại mã đơn.') if col['check_id'] == 'order_not_found' else ''] if cell_text(x) != ''], '\\n')"
                 },
                 {
                   "as": "ticket_note",
@@ -34488,24 +34495,24 @@
                 },
                 {
                   "as": "evidence_files",
-                  "expr": "[f for f in [{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(f['ref']) != '']"
+                  "expr": "[f for f in [{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(f['ref']) != '' and col['has_pl'] == 1]"
                 }
               ]
-            },
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.4",
-            "title": "Viết ghi chú ticket (mỗi bước kiểm một câu, mục ticket còn thiếu + câu hỏi lại, kết luận) và danh sách ảnh bằng chứng",
-            "type": "ai_generated"
+            }
           },
           {
             "depends_on": [
               "s03d_ticket_text"
             ],
-            "guard": "s03b_conclusion.rows_mapped.0.check_id",
             "id": "s03e_handoff",
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.5",
+            "title": "Kết luận PL / hướng xử lý → WF-W1-02 (ghi chú + ảnh lên ticket sau khi AMS duyệt)",
+            "type": "ai_generated",
+            "guard": "s03b_conclusion.rows_mapped.0.check_id",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
@@ -34519,28 +34526,21 @@
               ],
               "handoff_inputs": {
                 "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
+                "assignee_team": "${s03d_ticket_text.rows_derived.0.handoff_team?}",
+                "confirmed": "${s03d_ticket_text.rows_derived.0.handoff_confirmed?}",
                 "evidence_files": "${s03d_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
                 "monitor": "${monitor}",
                 "pl": "${s03d_ticket_text.rows_derived.0.handoff_pl?}",
                 "project_key": "${project_key}",
-                "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}",
-                "assignee_team": "${s03d_ticket_text.rows_derived.0.handoff_team?}",
-                "confirmed": "${s03d_ticket_text.rows_derived.0.handoff_confirmed?}"
+                "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
               "single_card": true,
               "target_workflow": "wf_ams_w1_02"
-            },
-            "skill_ref": {
-              "skill_id": "workflow_handoff",
-              "version": "1.3.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.5",
-            "title": "Kết luận PL / hướng xử lý → WF-W1-02 (ghi chú + ảnh lên ticket sau khi AMS duyệt)",
-            "type": "ai_generated"
+            }
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -34578,7 +34578,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.6"
+      "version": "1.1.7"
     },
     {
       "data_classes": [
@@ -36760,6 +36760,110 @@
             "type": "ai_generated"
           },
           {
+            "id": "s02c_evidence_rows",
+            "type": "ai_generated",
+            "title": "Dòng ảnh bằng chứng: trạng thái RSA và phiếu chi AR của từng đơn",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#4.4",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "depends_on": [
+              "s02b_refund_facts"
+            ],
+            "guard": "s02b_refund_facts.rows_derived.0.n_orders > 0",
+            "inputs": {
+              "rows": "${s02b_refund_facts.rows_derived.0.facts}"
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "rsa_text",
+                  "expr": "(cell_text(col['status_name']) or 'Không tìm thấy đơn') if (num(col['read_failed']) or 0) == 0 else 'Chưa đọc được'"
+                },
+                {
+                  "as": "cancel_info",
+                  "expr": "cell_text(col['cancel_text']) or '–'"
+                },
+                {
+                  "as": "pay_info",
+                  "expr": "cell_text(col['pay_text']) or '–'"
+                },
+                {
+                  "as": "ar_text",
+                  "expr": "cell_text(col['refund_text']) if (num(col['has_refund']) or 0) == 1 else ('Chưa có phiếu chi' if (num(col['cancelled']) or 0) == 1 else '–')"
+                }
+              ]
+            }
+          },
+          {
+            "id": "s02d_refund_evidence",
+            "type": "ai_generated",
+            "title": "Tạo ảnh bằng chứng RSA + AR của các đơn từ dữ liệu của lượt",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#4.4",
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.1.0"
+            },
+            "depends_on": [
+              "s02c_evidence_rows"
+            ],
+            "guard": "s02b_refund_facts.rows_derived.0.n_orders > 0",
+            "inputs": {
+              "filename": "refund-evidence-${run_id}.png",
+              "header": "${s02b_refund_facts.rows_derived}",
+              "rows": "${s02c_evidence_rows.rows_derived}",
+              "source_note": "Đọc từ hệ thống bán hàng Nhà thuốc (lịch sử đơn) và AR (phiếu chi hoàn tiền) bằng phiên đăng nhập của Monitor lúc chạy, không phải ảnh chụp màn hình.",
+              "title": "Đơn huỷ cọc và phiếu chi AR trên ticket ${issue_key}"
+            },
+            "params": {
+              "columns": [
+                "Mã đơn",
+                "Trạng thái đơn",
+                "Huỷ",
+                "Thanh toán",
+                "Phiếu chi (AR)"
+              ],
+              "column_map": [
+                {
+                  "as": "Mã đơn",
+                  "from": "order_code"
+                },
+                {
+                  "as": "Trạng thái đơn",
+                  "from": "rsa_text"
+                },
+                {
+                  "as": "Huỷ",
+                  "from": "cancel_info"
+                },
+                {
+                  "as": "Thanh toán",
+                  "from": "pay_info"
+                },
+                {
+                  "as": "Phiếu chi (AR)",
+                  "from": "ar_text"
+                }
+              ],
+              "highlight": {
+                "column": "Phiếu chi (AR)",
+                "equals": "Chưa có phiếu chi"
+              },
+              "info": [
+                {
+                  "from": "n_orders",
+                  "label": "Số đơn đã kiểm"
+                },
+                {
+                  "from": "n_no_refund",
+                  "label": "Đơn huỷ chưa có phiếu chi"
+                }
+              ]
+            }
+          },
+          {
             "depends_on": [
               "s02b_refund_facts"
             ],
@@ -36917,7 +37021,8 @@
           },
           {
             "depends_on": [
-              "s03b_conclusion"
+              "s03b_conclusion",
+              "s02d_refund_evidence"
             ],
             "guard": "s00b_ticket_facts.rows_derived.0.has_monitor == 1",
             "id": "s03c_ticket_text",
@@ -36933,7 +37038,19 @@
                   "pl_in": "${pl?}",
                   "pl_rank": [
                     "no_refund_line"
-                  ]
+                  ],
+                  "evidence_ref": "${s02d_refund_evidence.report.ref?}",
+                  "evidence_filename": "refund-evidence-${run_id}.png",
+                  "short_by_check": {
+                    "order_read_failed": "chưa đọc được — AMS kiểm quyền xem của Monitor rồi chạy lại",
+                    "order_not_found": "RSA không trả đơn — nhờ Requester kiểm tra lại mã đơn",
+                    "not_cancelled": "đơn chưa huỷ — nhờ Requester kiểm tra lại trạng thái đơn",
+                    "refund_line": "AR đã có phiếu chi — phản hồi Requester trạng thái phiếu",
+                    "no_refund_line": "đơn đã huỷ nhưng AR chưa có phiếu chi"
+                  },
+                  "team_names": {
+                    "payment": "Payment"
+                  }
                 }
               ]
             },
@@ -36969,20 +37086,28 @@
                   "expr": "(map_value('labels', col['ranked'][0]) or []) if col['has_pl'] == 1 else []"
                 },
                 {
+                  "as": "handoff_epic",
+                  "expr": "(cell_text(map_value('epic', col['ranked'][0])) or None) if col['has_pl'] == 1 else None"
+                },
+                {
                   "as": "ticket_sentence",
-                  "expr": "'Ticket ' + col['issue_key'] + ((' (' + cell_text(col['issue_type']) + ')') if cell_text(col['issue_type']) != '' else '') + ': đơn huỷ cọc không chi tiền — ' + (('kiểm lần lượt ' + cell_text(col['n_orders']) + ' đơn' + ((' (bỏ ' + cell_text(col['n_dropped']) + ' mã vượt giới hạn mỗi lượt)') if (num(col['n_dropped']) or 0) > 0 else '') + '.') if (num(col['n_orders']) or 0) > 0 else 'ticket và ô nhập chưa có mã đơn Long Châu 23 chữ số.')"
+                  "expr": "('Kiểm ' + cell_text(col['n_orders']) + ' đơn' + ((' (bỏ ' + cell_text(col['n_dropped']) + ' mã vượt giới hạn mỗi lượt)') if (num(col['n_dropped']) or 0) > 0 else '') + ':') if (num(col['n_orders']) or 0) > 0 else 'Ticket và ô nhập chưa có mã đơn Long Châu 23 chữ số.'"
                 },
                 {
                   "as": "order_lines",
-                  "expr": "[('- Đơn ' + cell_text(map_value('order_code', m)) + ': ' + (('trạng thái ' + cell_text(map_value('status_name', f)) + (('; ' + cell_text(map_value('cancel_text', f))) if cell_text(map_value('cancel_text', f)) != '' else '') + '; thanh toán: ' + cell_text(map_value('pay_text', f)) + (('; phiếu chi AR: ' + cell_text(map_value('refund_text', f))) if (num(map_value('has_refund', f)) or 0) == 1 else ('; AR chưa có phiếu chi' if (num(map_value('cancelled', f)) or 0) == 1 and (num(map_value('read_failed', f)) or 0) == 0 else ''))) if (num(map_value('order_found', f)) or 0) == 1 else ('chưa đọc được' if (num(map_value('read_failed', f)) or 0) == 1 else 'RSA không trả đơn')) + ' ⇒ ' + cell_text(map_value('reason', m)) + ((' (chuyển ' + cell_text(map_value('pl', m)) + ')') if cell_text(map_value('pl', m)) != '' else '') + '.') for m in col['rows'] for f in [([x for x in (col['facts'] or []) if cell_text(map_value('order_code', x)) == cell_text(map_value('order_code', m))] or [None])[0]]]"
+                  "expr": "[('- Đơn ' + cell_text(map_value('order_code', m)) + ': ' + (('trạng thái ' + cell_text(map_value('status_name', f)) + (('; ' + cell_text(map_value('cancel_text', f))) if cell_text(map_value('cancel_text', f)) != '' else '') + '; thanh toán: ' + cell_text(map_value('pay_text', f)) + (('; phiếu chi AR: ' + cell_text(map_value('refund_text', f))) if (num(map_value('has_refund', f)) or 0) == 1 else ('; AR chưa có phiếu chi' if (num(map_value('cancelled', f)) or 0) == 1 and (num(map_value('read_failed', f)) or 0) == 0 else ''))) if (num(map_value('order_found', f)) or 0) == 1 else ('chưa đọc được' if (num(map_value('read_failed', f)) or 0) == 1 else 'RSA không trả đơn')) + ' ⇒ ' + cell_text(map_value(cell_text(map_value('check_id', m)), col['short_by_check'] or {}, map_value('reason', m))) + '.') for m in col['rows'] for f in [([x for x in (col['facts'] or []) if cell_text(map_value('order_code', x)) == cell_text(map_value('order_code', m))] or [None])[0]]]"
                 },
                 {
                   "as": "conclusion_sentence",
-                  "expr": "('Kết luận ticket: chuyển ' + col['handoff_pl'] + ((', team ' + col['handoff_team']) if cell_text(col['handoff_team']) != '' else '') + ((', label ' + join_text(col['handoff_labels'], ', ')) if len(col['handoff_labels'] or []) > 0 else '') + ' — đơn huỷ chưa có phiếu chi tiền trên AR (Bước 4.4 → Bước 5).') if col['has_pl'] == 1 else ('Kết luận ticket: Bước 8 — hỏi lại Requester mã đơn Long Châu (23 chữ số) bị huỷ cọc không chi tiền.' if (num(col['n_orders']) or 0) == 0 else ('Kết luận ticket: còn đơn chưa đọc được — AMS kiểm tra quyền xem của Monitor rồi chạy lại trước khi phản hồi.' if len([m for m in col['rows'] if cell_text(map_value('check_id', m)) == 'order_read_failed']) > 0 else 'Kết luận ticket: Bước 8 — phản hồi Requester theo từng đơn ở trên (không có đơn nào cần chuyển PL).'))"
+                  "expr": "('Chuyển ' + col['handoff_pl'] + ((' — team ' + cell_text(map_value(col['handoff_team'], col['team_names'] or {}, col['handoff_team']))) if cell_text(col['handoff_team']) != '' else '') + ': nhờ kiểm tra và chi tiền huỷ cọc cho đơn đã huỷ chưa có phiếu chi.') if col['has_pl'] == 1 else ('Nhờ Requester bổ sung mã đơn Long Châu (23 chữ số) bị huỷ cọc không chi tiền.' if (num(col['n_orders']) or 0) == 0 else ('Còn đơn chưa đọc được — AMS kiểm quyền xem của Monitor rồi chạy lại trước khi phản hồi.' if len([m for m in col['rows'] if cell_text(map_value('check_id', m)) == 'order_read_failed']) > 0 else 'Không đơn nào cần chuyển PL — phản hồi Requester theo từng đơn ở trên.'))"
                 },
                 {
                   "as": "ticket_note",
                   "expr": "join_text([x for x in [col['ticket_sentence']] + col['order_lines'] + [col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
+                },
+                {
+                  "as": "evidence_files",
+                  "expr": "[f for f in [{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(f['ref']) != '' and col['has_pl'] == 1]"
                 }
               ]
             },
@@ -37004,15 +37129,11 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
-              "business_keys": [
-                "assignee",
-                "assignee_team",
-                "pl",
-                "monitor"
-              ],
               "handoff_inputs": {
                 "assignee": "${s03c_ticket_text.rows_derived.0.handoff_assignee?}",
                 "assignee_team": "${s03c_ticket_text.rows_derived.0.handoff_team?}",
+                "epic": "${s03c_ticket_text.rows_derived.0.handoff_epic?}",
+                "evidence_files": "${s03c_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
                 "labels": "${s03c_ticket_text.rows_derived.0.handoff_labels?}",
@@ -37023,8 +37144,14 @@
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
+              "target_workflow": "wf_ams_w1_02",
               "single_card": true,
-              "target_workflow": "wf_ams_w1_02"
+              "business_keys": [
+                "assignee",
+                "assignee_team",
+                "pl",
+                "monitor"
+              ]
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
@@ -37068,7 +37195,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.3"
+      "version": "2.2.0"
     },
     {
       "data_classes": [

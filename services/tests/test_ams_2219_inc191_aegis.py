@@ -37,6 +37,8 @@ STEPS = {
     "s01b_order_facts": ("column_derive", "1.0.1"),
     "s02a_get_refund_by_order_code": ("mcp_lc_refund_read_get_refund_by_order_code", "1.0.0"),
     "s02b_refund_facts": ("column_derive", "1.0.1"),
+    "s02c_evidence_rows": ("column_derive", "1.0.1"),  # #2484: ảnh bằng chứng RSA + AR
+    "s02d_refund_evidence": ("table_evidence_image", "1.1.0"),
     "s03a_detect": ("rule_table_decision", "1.1.0"),
     "s03b_conclusion": ("table_lookup", "1.0.0"),
     "s03c_ticket_text": ("column_derive", "1.0.1"),
@@ -80,7 +82,7 @@ def test_moved_to_w2_as_the_fragment_long_chau_only_read_only_as_the_monitor():
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.1.3" and wf["status"] == "published"  # #2367 (code in name); 2.1.2: + voucher_code (handoff_only, #2414); 2.1.0: Monitor do người chạy chọn (#2218); 2.0.1: #2259 single_card  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert wf["version"] == "2.2.0" and wf["status"] == "published"  # 2.2.0: ảnh RSA + AR, Epic, comment gọn (#2484); #2367 (code in name); 2.1.2: + voucher_code (handoff_only, #2414); 2.1.0: Monitor do người chạy chọn (#2218); 2.0.1: #2259 single_card  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     assert json.loads(FRAGMENT.read_text("utf-8"))["workflow"] == wf  # the shipped one IS the fragment
     assert all(w["id"] != WF for w in _pack(W3)["workflows"])
     assert "workflow:" + WF in pack["intent_labels"] and pack_v2.workflow_scope(pack, WF) == ["long_chau"]
@@ -97,7 +99,7 @@ def test_moved_to_w2_as_the_fragment_long_chau_only_read_only_as_the_monitor():
         assert fe["max_items"] == 10 and fe["on_item_error"] == "continue", sid
     body = json.dumps(wf, ensure_ascii=False)
     for old in ("mcp_rsa_get_order", "fund_report", "get_deposit_refund", "getPaymentHistory",
-                "table_evidence_image", "wf_ams_w1_04"):
+                "wf_ams_w1_04"):  # #2484: table_evidence_image quay lại (ảnh RSA + AR theo vận hành)
         assert old not in body, old
 
 
@@ -157,20 +159,22 @@ def test_the_rules_conclude_exactly_once_on_every_reachable_order_fact():
 
 def test_no_slip_routes_to_pl1_1_team_payment_and_a_typed_pl_wins():
     table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.34.0"  # 1.34.0: SR-22.1 every conclusion + reply_* (#2132); 1.33.0: SR-24.01 orphan_book / book_has_transactions PL5.2 (#2377); 1.32.0: + SR-13.1 system_sent / need_info TADS / VADS (#2172); 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395); 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); #2205 SR-24.01 rows (above ci 1.22.0 = SR-13.1 #2172)
-    assert [(r["conclusion"], r["pl"], r["team"], r["labels"]) for r in table["rows"] if r["use_case"] == "INC-19.1"] == [
-        ("no_refund_line", "PL1.1", "payment", ["PayNT"])]
+    assert table["version"] == "1.35.0"  # 1.35.0: INC-19.1 epic TADS-2778 (#2484); 1.34.0: SR-22.1 every conclusion + reply_* (#2132); 1.33.0: SR-24.01 orphan_book / book_has_transactions PL5.2 (#2377); 1.32.0: + SR-13.1 system_sent / need_info TADS / VADS (#2172); 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395); 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); #2205 SR-24.01 rows (above ci 1.22.0 = SR-13.1 #2172)
+    assert [(r["conclusion"], r["pl"], r["team"], r["labels"], r["epic"]) for r in table["rows"] if r["use_case"] == "INC-19.1"] == [
+        ("no_refund_line", "PL1.1", "payment", ["PayNT"], "TADS-2778")]  # #2484: Epic 1.6.4.AMS
     assert _steps()["s03c_ticket_text"]["inputs"]["rows"][0]["pl_rank"] == ["no_refund_line"]
     mapped = [{"order_code": "A", "check_id": "refund_line", "pl": "", "reason": "Bước 8"},
               {"order_code": "B", "check_id": "no_refund_line", "pl": "PL1.1", "team": "payment", "labels": ["PayNT"],
                "reason": "Bước 5"}]
+    data = _steps()["s03c_ticket_text"]["inputs"]["rows"][0]
     row = {"issue_key": "TADS-1", "issue_type": "Incident", "mapped": mapped, "n_orders": 2, "n_dropped": 0,
-           "facts": [], "pl_rank": ["no_refund_line"], "pl_in": None}
+           "facts": [], "pl_rank": ["no_refund_line"], "pl_in": None, "evidence_ref": None,
+           "evidence_filename": "refund-evidence-r.png", **{k: data[k] for k in ("short_by_check", "team_names")}}
     got = _derive("s03c_ticket_text", row)
     assert (got["handoff_pl"], got["handoff_team"], got["handoff_labels"]) == ("PL1.1", "payment", ["PayNT"])
     assert _derive("s03c_ticket_text", {**row, "pl_in": "PL2.1"})["handoff_pl"] == "PL2.1"
     reply = _derive("s03c_ticket_text", {**row, "mapped": mapped[:1]})
-    assert reply["handoff_pl"] is None and "Bước 8" in reply["conclusion_sentence"]
+    assert reply["handoff_pl"] is None and reply["conclusion_sentence"].startswith("Không đơn nào cần chuyển PL")  # #2484
 
 
 def test_one_hand_off_to_w1_02_with_jira_s_issue_type_and_the_labels():
@@ -182,7 +186,8 @@ def test_one_hand_off_to_w1_02_with_jira_s_issue_type_and_the_labels():
     assert set(hand["business_keys"]) <= set(hand["handoff_inputs"])
     assert hand["handoff_inputs"]["issue_type"] == "${s00a_jira_get_issue.issuetype || issue_type}"
     assert hand["handoff_inputs"]["labels"] == "${s03c_ticket_text.rows_derived.0.handoff_labels?}"
-    assert "evidence_files" not in hand["handoff_inputs"]
+    # #2484 (vận hành TADS-67604): ảnh RSA + AR đính kèm khi chuyển PL (thay quyết định «không ảnh» 18/11)
+    assert hand["handoff_inputs"]["evidence_files"] == "${s03c_ticket_text.rows_derived.0.evidence_files}"
 
 
 def test_the_golden_is_green_and_its_broken_twin_is_red(tmp_path):
@@ -205,3 +210,22 @@ def test_the_golden_is_red_when_cancelled_is_no_longer_the_status_2(tmp_path):
                                  tenant="long_chau")
     assert code == 1
     assert {"a_no_slip", "b_approved", "f_four_orders"} <= {c["id"] for c in scores["cases"] if not c["strict"]}
+
+
+def test_ops_2484_epic_evidence_and_short_comment():
+    """#2484 (vận hành TADS-67604): Epic TADS-2778 «1.6.4.AMS. Đơn hàng hủy cọc không chi tiền» theo dòng kết luận,
+    ảnh bằng chứng RSA + AR (table_evidence_image) chỉ đính kèm khi chuyển PL, comment không còn «Bước x → Bước y»
+    hay dòng «Kết luận ticket». Đỏ khi hoàn lại."""
+    pack = _pack()
+    steps = {s["id"]: s for s in _wf(pack)["definition"]["steps"]}
+    assert steps["s02d_refund_evidence"]["skill_ref"]["skill_id"] == "table_evidence_image"
+    hand = steps["s03d_handoff"]["params"]["handoff_inputs"]
+    assert hand["epic"] == "${s03c_ticket_text.rows_derived.0.handoff_epic?}"
+    assert hand["evidence_files"] == "${s03c_ticket_text.rows_derived.0.evidence_files}"
+    table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
+    assert [r["epic"] for r in table["rows"] if r["use_case"] == "INC-19.1" and r["conclusion"] == "no_refund_line"] == ["TADS-2778"]
+    golden = Path(__file__).resolve().parent / "fixtures/workflow_golden/wf_ams_inc_19_1.jsonl"
+    for case in map(json.loads, golden.read_text("utf-8").splitlines()):
+        note = (case.get("expect") or {}).get("decisions", {}).get("outputs.s03c_ticket_text.rows_derived.0.ticket_note")
+        if note:
+            assert "Bước 4" not in note and "Kết luận ticket" not in note, case["id"]
