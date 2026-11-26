@@ -19,6 +19,7 @@ Two halves, split by the Temporal determinism rule:
 """
 from __future__ import annotations
 
+import re
 from typing import Any, Callable
 
 #: The approval payload key the workflow body fills and the activity consumes (never
@@ -32,6 +33,10 @@ _MCP_ACTIVITY = "mcp_call"
 #: write (ticket, text, who it is attributed to), but such a row never becomes an egress
 #: binding — a per-item external write stays as it was (spec ams-w1-03-monitor-pat-auto R-11).
 ITEM_FLAG = "for_each_item"
+#: #2511: the Temporal patch under which a downstream write whose guard is ALREADY settled
+#: false (every step it reads ran before the card) is left off the card.
+SETTLED_GUARD_PATCH = "approval-card-settled-guard-v1"
+_NAME_DOT = re.compile(r"(?<![\w.'\"])([A-Za-z_]\w*)\.")
 
 
 def _descendants(steps: list[dict], root: str) -> set[str]:
@@ -48,16 +53,40 @@ def _descendants(steps: list[dict], root: str) -> set[str]:
     return seen
 
 
+def settled_false(step: dict, step_ids: set[str], below: set[str],
+                  vars_: dict[str, Any]) -> bool:
+    """#2511: ``step``'s guard is ALREADY false at the card: every step it names ran before
+    the approval (in ``vars_``, none of them below it) and the engine's own tri-state guard
+    reads ``False``. Then the step will be skipped — the card does not list it (a W1-01
+    «nhờ … làm rõ: .» comment that is never posted). A guard naming a step that has not
+    run, or one that cannot be evaluated, is NOT settled (the row stays, «Chỉ chạy khi…»)."""
+    guard = step.get("guard")
+    if not guard:
+        return False
+    named = set(_NAME_DOT.findall(str(guard))) & step_ids
+    if not named or named & below or any(n not in vars_ for n in named):
+        return False
+    from ..specs.guard import eval_guard_tristate
+
+    return eval_guard_tristate(str(guard), vars_) is False
+
+
 def egress_candidates(steps: list[dict], approval_step_id: str, vars_: dict[str, Any],
-                      resolve: Callable[..., Any]) -> list[dict[str, Any]]:
-    """Downstream ``mcp_call`` writes with their arguments resolved now (pure)."""
+                      resolve: Callable[..., Any], *,
+                      drop_settled: bool = False) -> list[dict[str, Any]]:
+    """Downstream ``mcp_call`` writes with their arguments resolved now (pure).
+    ``drop_settled`` (#2511, :data:`SETTLED_GUARD_PATCH`): leave off a write whose guard is
+    already false (:func:`settled_false`)."""
     steps = [s for s in steps or [] if isinstance(s, dict)]
     below = _descendants(steps, str(approval_step_id))
+    step_ids = {str(s.get("id")) for s in steps}
     out: list[dict[str, Any]] = []
     for step in steps:
         inputs = step.get("inputs") or {}
         if (str(step.get("id")) not in below or step.get("activity") != _MCP_ACTIVITY
                 or inputs.get("compiled_effects") == "read"):
+            continue
+        if drop_settled and settled_false(step, step_ids, below, vars_):
             continue
         if step.get("for_each"):  # one row per item, resolved with the item in scope
             out += _item_candidates(step, inputs, vars_, resolve)

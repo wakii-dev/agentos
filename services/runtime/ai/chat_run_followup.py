@@ -256,8 +256,24 @@ def request_rows(definition: Mapping[str, Any] | None,
         text = "" if value in (None, {}) else row_value_text(value, into_field(definition, name))
         if not text:
             continue
-        rows.append((labels.get(name, name), text[:ROW_VALUE_CHARS]))
+        rows.append((labels.get(name, name), _clip(text)))
     return rows[:MAX_REQUEST_ROWS]
+
+
+def _clip(text: str) -> str:
+    """#2511: a long value is cut at the last line break / sentence / word before
+    :data:`ROW_VALUE_CHARS` and ends with «…» — never mid-sentence after a «⇒» (a W1-02
+    «Tóm tắt kết quả kiểm tra» read «… AR chưa có phiếu chi ⇒»). The full text stays on the
+    run page («Chi tiết lượt chạy»)."""
+    if len(text) <= ROW_VALUE_CHARS:
+        return text
+    head = text[:ROW_VALUE_CHARS]
+    for mark in ("\n", ". ", "; ", " "):
+        cut = head.rfind(mark)
+        if cut >= ROW_VALUE_CHARS // 2:
+            head = head[:cut + (1 if mark in (". ", "; ") else 0)]
+            break
+    return head.rstrip(" ⇒→-—:;,\n") + " …"
 
 
 def _headline(phase: str, run: Mapping[str, Any], notice: str | None,
