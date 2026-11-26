@@ -239,7 +239,7 @@ class RunMessage:
 def request_rows(definition: Mapping[str, Any] | None,
                  inputs: Mapping[str, Any] | None) -> list[tuple[str, str]]:
     """``(label, value)`` of each given input, in the definition's order and wording."""
-    from .chat_cards import _labels_of, row_value_text
+    from .chat_cards import _labels_of, into_field, row_value_text
 
     labels = _labels_of(definition)
     # Not what the person asked: platform stamps (``_…``) and what another workflow handed over.
@@ -253,7 +253,7 @@ def request_rows(definition: Mapping[str, Any] | None,
     for name in ordered:
         value = params.get(name)
         # A list input (several order codes) reads "A, B", never Python's ['A', 'B'] (#2021).
-        text = "" if value in (None, {}) else row_value_text(value)
+        text = "" if value in (None, {}) else row_value_text(value, into_field(definition, name))
         if not text:
             continue
         rows.append((labels.get(name, name), text[:ROW_VALUE_CHARS]))

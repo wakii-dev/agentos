@@ -265,12 +265,29 @@ def auto_filled_suffix(source: str | None, from_label: str | None = None) -> str
     return AUTO_FILLED_SUFFIXES.get(str(source), AUTO_FILLED_SUFFIX)
 
 
-def row_value_text(value: Any) -> str:
+def into_field(definition: Mapping[str, Any] | None, name: str) -> str:
+    """The field an OBJECT input shows (``x-agentos-derive.into``, #2201), else ``""``."""
+    for spec in ((definition or {}).get("inputs") or ()):
+        if isinstance(spec, Mapping) and str(spec.get("name") or spec.get("key") or "") == name:
+            raw = spec.get("x-agentos-derive")
+            return str(raw.get("into") or "") if isinstance(raw, Mapping) else ""
+    return ""
+
+
+def row_value_text(value: Any, into: str = "") -> str:
     """A confirm-row value as a person reads it: a list (an ``array`` input, e.g. several order
     codes read from one sentence — intent/slots ``KIND_PATTERN_LIST``) is its items joined by
-    ", ", never Python's ``['A', 'B']``; anything else is ``str(value)`` as before."""
+    ", ", never Python's ``['A', 'B']``. An object shows its ``into`` field (a derive ``into``
+    input, ``{key: FADS-1}`` → ``FADS-1``, #2407); any other object reads ``a: 1, b: 2``;
+    never a Python or JSON repr. Anything else is ``str(value)``."""
     if isinstance(value, (list, tuple)):
-        return ", ".join(str(v) for v in value if v is not None and str(v) != "")
+        parts = (row_value_text(v, into) for v in value if v is not None)
+        return ", ".join(t for t in parts if t)
+    if isinstance(value, Mapping):
+        if into and value.get(into) not in (None, ""):
+            return row_value_text(value[into])
+        parts = ((str(k), row_value_text(v)) for k, v in value.items() if v is not None)
+        return ", ".join(f"{k}: {t}" for k, t in parts if t)
     return str(value)
 
 
@@ -299,12 +316,13 @@ def confirm_from_plan(
     refs = getattr(plan, "context_refs", {}) or {}
     sources = dict(refs.get("slot_sources") or {})
     read_from = dict(refs.get("slot_derived_from") or {})  # R-21: input → its source input
-    pairs = ([(str(r["label"]), r["value"]) for r in rows] if rows is not None
+    pairs = ([(str(r["label"]), r["value"], "") for r in rows] if rows is not None
              else [(labels.get(name, name) + auto_filled_suffix(
-                 sources.get(name), labels.get(str(read_from.get(name) or ""))), value)
+                 sources.get(name), labels.get(str(read_from.get(name) or ""))), value,
+                 into_field(definition, name))
                    for name, value in shown_params(plan).items()])  # R-4: label of a code
-    shown = [{"label": label, "value": row_value_text(value)[:ROW_VALUE_CHARS]}
-             for label, value in pairs[:MAX_ROWS]]
+    shown = [{"label": label, "value": row_value_text(value, into)[:ROW_VALUE_CHARS]}
+             for label, value, into in pairs[:MAX_ROWS]]
     if manager:
         source = str(manager.get("source") or "")
         who = str(manager.get("display_name") or manager.get("username") or "")
