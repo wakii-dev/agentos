@@ -153,7 +153,10 @@ env:
   AGENTOS_MAX_CONCURRENT_TEST_RUNS: "2"
   AGENTOS_QUOTA_ENABLED: "true"
   AGENTOS_TABLE_READ_MAX_ROWS: "0"
-  # Pack sync after deploy (spec pack-sync-after-deploy; #2509): approve = install + trial,
-  # stop before publish — a person publishes. Ends the cutover hold (runbook §12 / T4).
-  AGENTOS_PACK_SYNC_MODE: "approve"
-  AGENTOS_PACK_SYNC_MAINTAINER: "datnm11"
+  # Pack sync after deploy (spec pack-sync-after-deploy; #2509): auto = install + trial +
+  # publish the library definitions (worker packs install the same in every mode; a workflow
+  # held at tested still waits for its owner). Ends the cutover hold (runbook §12 / T4).
+  AGENTOS_PACK_SYNC_MODE: "auto"
+  # Maintainer = owner of the library skills migrated from CI (khoipd): pack sync's trial
+  # (mark_tested) writes as this user, never as admin, so it must own every library row.
+  AGENTOS_PACK_SYNC_MAINTAINER: "khoipd"
