@@ -6265,7 +6265,7 @@
         ],
         "mcp_server_strategies": {
           "lc-family-read": "item_actor_sso",
-          "lc-family-write": "item_actor_sso"
+          "lc-family-write": "approver_sso"
         },
         "name": "SR-04.2 - Hỗ trợ xoá tài khoản gia đình theo khiếu nại khách hàng",
         "result_steps": [
@@ -6500,6 +6500,7 @@
             "type": "ai_generated"
           },
           {
+            "approver_from": "${monitor?}",
             "approver_role": "ams.approver",
             "depends_on": [
               "s01c_family_state"
@@ -6519,7 +6520,6 @@
               "s02_approval"
             ],
             "for_each": {
-              "actor_from": "${lookup.monitor_email}",
               "as": "lookup",
               "max_items": 1,
               "on_item_error": "continue",
@@ -6538,7 +6538,7 @@
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-04.2#2",
-            "title": "Tool 87333: Family → Hành động → Hủy tài khoản gia đình, lý do «<mã ticket>: <tiêu đề ticket>», bằng phiên SSO của Monitor ticket (sau khi AMS duyệt)",
+            "title": "Tool 87333: Family → Hành động → Hủy tài khoản gia đình, lý do «<mã ticket>: <tiêu đề ticket>», bằng phiên SSO của người duyệt — Monitor của ticket (sau khi duyệt)",
             "type": "ai_generated"
           },
           {
@@ -6848,7 +6848,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.0"
+      "version": "2.2.0"
     }
   ]
 }
