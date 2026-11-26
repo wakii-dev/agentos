@@ -54,7 +54,7 @@ def _row(monitor, text="Shop 99901 boom giá SKU 99000101 99000102", **kw) -> di
 
 
 def test_every_rsa_ict_read_runs_as_the_monitor_and_only_in_inc_21_1():
-    assert _wf()["version"] == "1.9.0"  # #2513: 1.9.0 (một comment, tra cả mã máy cũ); #2501: 1.7.1 (mã sai dạng luôn đọc từ dòng nhãn); #2498 / #2496: 1.7.0 (mã sai dạng, ghi chú cho team); #2472: 1.6.7 (ticket_note gọn)
+    assert _wf()["version"] == "1.10.0"  # #2515: 1.10.0 (PL Data chỉ phân loại, pl_classify_only); #2513: 1.9.0 (một comment, tra cả mã máy cũ); #2501: 1.7.1 (mã sai dạng luôn đọc từ dòng nhãn); #2498 / #2496: 1.7.0 (mã sai dạng, ghi chú cho team); #2472: 1.6.7 (ticket_note gọn)
     strat = {"ict-boom-read": "item_actor_sso"}
     assert _wf()["definition"]["mcp_server_strategies"] == strat
     drafts = _pack(sub="drafts")
@@ -275,11 +275,12 @@ def _rows() -> list[dict]:
 def test_every_non_pl_branch_has_requester_replies_and_pl_rows_are_untouched():
     rows = {r["conclusion"]: r for r in _rows()}
     table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.37.0"  # 1.37.0: INC-06.1 carrier_mismatch / carrier_match + PL1.1 team shipment (#2499); 1.36.0: SR-22.1 order_read team rsa_offline (#2485); 1.35.0: INC-19.1 epic TADS-2778 (#2484); 1.34.0: SR-22.1 every conclusion + reply_* (#2132); 1.33.0: SR-24.01 orphan_book / book_has_transactions PL5.2 (#2377); 1.32.0: + SR-13.1 system_sent / need_info TADS / VADS (#2172); 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395)
+    assert table["version"] == "1.38.0"  # 1.38.0: INC-21.1 cột pl_classify_only, kết luận không lỗi PL Data (#2515); 1.37.0: INC-06.1 carrier_mismatch / carrier_match + PL1.1 team shipment (#2499); 1.36.0: SR-22.1 order_read team rsa_offline (#2485); 1.35.0: INC-19.1 epic TADS-2778 (#2484); 1.34.0: SR-22.1 every conclusion + reply_* (#2132); 1.33.0: SR-24.01 orphan_book / book_has_transactions PL5.2 (#2377); 1.32.0: + SR-13.1 system_sent / need_info TADS / VADS (#2172); 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395)
     for cid in NON_PL:
         r = rows[cid]
         assert r["requester_reply_result"] and r["requester_reply_cause"], cid
-        assert not (r["pl"] or r["team"]), cid
+        # #2515: PL Data is only a classification (pl_classify_only) — no team is handed the ticket
+        assert (r["pl"], r["pl_classify_only"], r["team"]) == ("Data", True, ""), cid
         assert r["epic"] == "", cid  # the epic lives in W1 ams_use_case_fields (one source)
         for tech in ("run_id", "API", "UTC", "aegis", "RSA", "PIM", "POS"):
             assert tech not in r["requester_reply_result"] + r["requester_reply_cause"], (cid, tech)
@@ -288,6 +289,7 @@ def test_every_non_pl_branch_has_requester_replies_and_pl_rows_are_untouched():
     assert "«Thường»" in rows["boom_shown"]["requester_reply_cause"]
     for cid in ("not_in_boom_data", "price_not_positive", "print_config_suspect"):
         assert not rows[cid]["requester_reply_result"], cid  # PL rows keep no reply
+        assert rows[cid]["pl_classify_only"] is False, cid  # #2515: the hand-over rows
     assert {(rows[c]["pl"], rows[c]["team"]) for c in ("not_in_boom_data", "price_not_positive",
                                                        "print_config_suspect")} == {
         ("Data", ""), ("ICT1", "be_rsa")}

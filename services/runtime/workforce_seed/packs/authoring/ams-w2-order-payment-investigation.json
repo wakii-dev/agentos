@@ -134,7 +134,8 @@
       "#2498 / #2496 (2026-11-26, ca FADS-52661 run_6f4118b8feac43f7 + E2E FADS-52638 run_081e205ec9784e01): wf_ams_inc_21_1 1.7.0 — (#2498) s00c giữ mọi mã người dùng ghi ở ô mã sản phẩm (sku / skus) hoặc ở dòng nhãn mã sản phẩm / MSP / SKU của ticket (code_label, chữ đã fold) mà không phải SKU 8 số (code_token: chuỗi chữ số, nối bằng - hoặc _; ngày, giá có dấu . , /, mã shop không tính) ⇒ bad_codes_text; SKU đúng vẫn kiểm như cũ, s05f thêm MỘT dòng «Mã … không phải mã sản phẩm 8 số, chưa kiểm.» vào ghi chú + reply_result và câu nhờ bổ sung đúng mã vào reply_cause (không đổi kết luận của SKU đúng; không có SKU đúng nào thì vẫn 8a thiếu mã sản phẩm như cũ). (#2496) ghi chú cho team dự án = kết quả + lý do: s05d.ticket_line = team_line (không còn câu phản hồi requester «Nhờ …», không tiền tố «Chuyển …»), s03d.missing_reason = phần lý do của missing_info (missing_info không đổi), s05f header không còn tên hệ thống, «Kết luận của ticket (SKU …)» theo team_result của SKU đầu, bỏ câu «Chuyển PL …» (W1-02 tự gắn PL); reply / reply_line / reply_result_line / reply_cause_line giữ nguyên. wf_ams_inc_14_1 2.2.0 — s01b.order_note / s02b.payment_note (câu cho team, không tên hệ thống / trường kỹ thuật), s03d ghi chú dùng hai câu đó + «Kết luận: …» theo check_id, bỏ lý do quy tắc có «nhờ Requester …» và câu «Chuyển …»; reply_result / reply_cause / reply_action giữ nguyên. Rà độc lập vòng 1 (2026-11-26): ô nhập tách theo khoảng trắng , ; (mảnh «a/b» gồm toàn SKU được tách và kiểm cả hai, mọi mảnh có chữ số khác SKU đều nêu); dòng nhãn chỉ nối sang dòng sau khi dòng đó toàn mã, mã đọc từ chữ ticket phải ≥ 5 ký tự hoặc có - / _ và không dạng SĐT / IMEI (bỏ số thứ tự, số lượng); nhãn nhận mã bắt đầu bằng chữ (SP12345); dòng 8a của PIM không còn «thiếu …»; dòng «chưa tra được» giữ lý do; ticket chỉ thiếu vì mã sai dạng chỉ nhờ một câu (bad_only).",
       "#2501 (2026-11-26, E2E FADS-52661 run_50927dab4de24330 sau !821): wf_ams_inc_21_1 1.7.1 — s00c luôn đọc dòng nhãn mã sản phẩm / MSP / SKU của ticket (label_windows, trên key đã cắt 10.000 ký tự) để nêu mã sai dạng (bad_codes), kể cả khi ô sku / skus đã có SKU hợp lệ (form tự điền mã 8 số); bộ SKU để kiểm không đổi (ô nhập thắng). Trong dãy mã sau nhãn: «a/b» gồm toàn SKU được tách và kiểm cả hai (label_skus, chỉ khi không nhập SKU), cụm có / hoặc . chứa dãy ≥ 5 chữ số mà không phải giá (1.990.000) và không toàn SKU được nêu nguyên cụm (label_odd); mã đọc từ chữ ticket được nêu theo chữ gốc của người dùng (label_codes tra trong 10.000 ký tự đầu của text, SP12345 thay vì sp12345), bỏ trùng không phân biệt hoa thường.",
       "#2506 (2026-11-26): wf_ams_inc_21_1 1.8.0 — s05f derives boolean reply_to_testing once from the top conclusion, every SKU check_id and malformed codes: fully answered 8b/8c/8d/8 without need_info / lookup_failed / bad codes => true (W1-02 hands W1-04 keep_status=false ⇒ 3. Testing + Monitor); all other conclusions => false (keep status). Reuses the W1-02 handoff-only input reply_to_testing added by #2497 (one flag, no new W1 input). s05h hands it to W1-02 and includes it in business_keys so a changed status intent cannot reuse an older single card.",
-      "#2513 (2026-11-26, test FADS-52691 run_13d480013e7646a0 + run_9f74eb1daada47bb, FADS-52689 run_618d1c0acad24eeb + run_d6606622e79641e7): wf_ams_inc_21_1 1.9.0 — (1) kết luận không PL / đội (8a / 8b / 8c / 8d / 8 hotsale) chỉ còn MỘT comment cho requester: s05f soạn reply_text = [~reporter] (reply_greeting từ s00a reporter_name) + dòng «Đã kiểm … của shop …» + một dòng mỗi SKU (s05d comment_line: vế đầu của requester_reply_cause, hoặc «SKU <mã> không tìm thấy trên hệ thống. Vui lòng kiểm tra lại mã sản phẩm» khi PIM không có mã) + các câu việc cần làm / «đây là thiết kế» không trùng (s05d comment_actions); s05h gửi reply_only = true (W1-02 không ghi comment đề xuất / ghi chú, chỉ WF-W1-04 ghi đúng reply_text) — dùng lại input reply_only / reply_text / reply_greeting của #2497, không thêm cờ. Kết luận có PL / đội giữ như cũ (reply_only = false, reply_text rỗng). (2) s00c không còn bad_codes: mọi mã ở ô mã sản phẩm hoặc dòng MSP / SKU không phải 8 số (vd mã máy cũ 00030-037672) được tra API như SKU (extra_codes nối vào skus, bỏ trùng không phân biệt hoa thường); bộ lọc SĐT / IMEI / giá / ngày / số thứ tự giữ nguyên (đảo #2498 / #2501 theo chủ dự án 2026-11-26). Mã không có trên PIM là 8a ⇒ reply_to_testing = false (giữ trạng thái). Rà độc lập vòng 1: mọi SKU chưa tra được ⇒ không reply_text / reply_only (giữ ghi chú nội bộ như ci); các việc «nhờ anh/chị …» gộp MỘT câu «Nhờ anh/chị a; b.» (bỏ trùng, giữ thứ tự), câu «đây là thiết kế» một dòng; «/» luôn tách thành từng mã (mỗi mảnh qua bộ lọc dạng mã / SĐT / IMEI); tag [~reporter] chỉ khi reporter_name khớp ^[A-Za-z0-9._-]{2,64}$; dòng 8a thiếu ngành hàng PIM dùng missing_reason (không «nhờ»). Rà vòng 2: mảnh tách (ô nhập + dòng nhãn) bỏ giá (price_shape trên chữ đã fold) và ngày (date_shape); 8a PIM thiếu ngành hàng gộp «nhờ anh/chị liên hệ ngành hàng bổ sung …» vào câu Nhờ duy nhất."
+      "#2513 (2026-11-26, test FADS-52691 run_13d480013e7646a0 + run_9f74eb1daada47bb, FADS-52689 run_618d1c0acad24eeb + run_d6606622e79641e7): wf_ams_inc_21_1 1.9.0 — (1) kết luận không PL / đội (8a / 8b / 8c / 8d / 8 hotsale) chỉ còn MỘT comment cho requester: s05f soạn reply_text = [~reporter] (reply_greeting từ s00a reporter_name) + dòng «Đã kiểm … của shop …» + một dòng mỗi SKU (s05d comment_line: vế đầu của requester_reply_cause, hoặc «SKU <mã> không tìm thấy trên hệ thống. Vui lòng kiểm tra lại mã sản phẩm» khi PIM không có mã) + các câu việc cần làm / «đây là thiết kế» không trùng (s05d comment_actions); s05h gửi reply_only = true (W1-02 không ghi comment đề xuất / ghi chú, chỉ WF-W1-04 ghi đúng reply_text) — dùng lại input reply_only / reply_text / reply_greeting của #2497, không thêm cờ. Kết luận có PL / đội giữ như cũ (reply_only = false, reply_text rỗng). (2) s00c không còn bad_codes: mọi mã ở ô mã sản phẩm hoặc dòng MSP / SKU không phải 8 số (vd mã máy cũ 00030-037672) được tra API như SKU (extra_codes nối vào skus, bỏ trùng không phân biệt hoa thường); bộ lọc SĐT / IMEI / giá / ngày / số thứ tự giữ nguyên (đảo #2498 / #2501 theo chủ dự án 2026-11-26). Mã không có trên PIM là 8a ⇒ reply_to_testing = false (giữ trạng thái). Rà độc lập vòng 1: mọi SKU chưa tra được ⇒ không reply_text / reply_only (giữ ghi chú nội bộ như ci); các việc «nhờ anh/chị …» gộp MỘT câu «Nhờ anh/chị a; b.» (bỏ trùng, giữ thứ tự), câu «đây là thiết kế» một dòng; «/» luôn tách thành từng mã (mỗi mảnh qua bộ lọc dạng mã / SĐT / IMEI); tag [~reporter] chỉ khi reporter_name khớp ^[A-Za-z0-9._-]{2,64}$; dòng 8a thiếu ngành hàng PIM dùng missing_reason (không «nhờ»). Rà vòng 2: mảnh tách (ô nhập + dòng nhãn) bỏ giá (price_shape trên chữ đã fold) và ngày (date_shape); 8a PIM thiếu ngành hàng gộp «nhờ anh/chị liên hệ ngành hàng bổ sung …» vào câu Nhờ duy nhất.",
+      "#2515 (2026-11-26, chủ dự án chọn (a); FADS-52689 run_ad841ba930354aee giao người của PL + «1. Confirm» trước kết luận run_618d1c0acad24eeb): wf_ams_inc_21_1 1.10.0 + ams_w2_conclusions 1.38.0 — PL trên ticket là trường PHÂN LOẠI. Bảng ams_w2_conclusions thêm cột boolean pl_classify_only (mặc định false); các kết luận INC-21.1 không giao đội (8a need_info / SKU không tìm thấy, 8b boom_shown, 8c no_stock, 8d no_masterdata, 8 no_hotsale_promotion) mang PL Data + pl_classify_only = true (một nguồn); kết luận lỗi (not_in_boom_data / price_not_positive ⇒ Data, print_config_suspect ⇒ ICT1 + be_rsa) giữ PL / đội, false. s05f: pl_classify_only và handoff_pl lấy từ dòng đầu (s05c), MỘT cờ suy ra team_handover = có PL và không pl_classify_only thay mọi điều kiện «không PL» của #2513 (handoff_team, reply_text, reply_only) ⇒ kết luận không lỗi vẫn đúng MỘT comment WF-W1-04 có tag reporter, reply_to_testing không đổi; ô nhập pl chỉ áp cho lượt giao đội. s05h chuyển pl_classify_only (input handoff_only của W1-02 1.49.0, #2515 W1: ghi PL, không tra người theo PL, không Confirm, Assignee = Monitor) và đưa vào business_keys. Ticket nhiều SKU: dòng đầu quyết."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "pack_version": "0.7.4",
@@ -240,7 +241,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.37.0",
+        "version": "1.38.0",
         "columns": [
           {
             "name": "team",
@@ -271,6 +272,11 @@
             "name": "requester_reply_cause",
             "type": "string",
             "default": ""
+          },
+          {
+            "name": "pl_classify_only",
+            "type": "boolean",
+            "default": false
           }
         ],
         "rows": [
@@ -286,7 +292,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "đã được thu đủ tiền.",
-            "requester_reply_cause": "Hệ thống đã ghi nhận đủ các khoản thanh toán của đơn, nên lỗi khi hoàn tất đơn không do thiếu tiền; đội dự án đang kiểm tra tiếp phía hệ thống."
+            "requester_reply_cause": "Hệ thống đã ghi nhận đủ các khoản thanh toán của đơn, nên lỗi khi hoàn tất đơn không do thiếu tiền; đội dự án đang kiểm tra tiếp phía hệ thống.",
+            "pl_classify_only": false
           },
           {
             "use_case": "INC-08.1",
@@ -300,7 +307,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "thông tin thanh toán của đơn giữa hệ thống bán hàng và hệ thống thanh toán chưa khớp nhau.",
-            "requester_reply_cause": "Hai hệ thống ghi nhận khoản thanh toán của đơn khác nhau nên đơn chưa hoàn tất được; đội dự án đang đối chiếu và xử lý."
+            "requester_reply_cause": "Hai hệ thống ghi nhận khoản thanh toán của đơn khác nhau nên đơn chưa hoàn tất được; đội dự án đang đối chiếu và xử lý.",
+            "pl_classify_only": false
           },
           {
             "use_case": "INC-08.1",
@@ -314,7 +322,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "mới được thu một phần tiền.",
-            "requester_reply_cause": "Đơn còn khoản chưa được ghi nhận thanh toán nên chưa hoàn tất được; nhờ shop kiểm tra lại giao dịch của khách và thu đủ phần còn lại."
+            "requester_reply_cause": "Đơn còn khoản chưa được ghi nhận thanh toán nên chưa hoàn tất được; nhờ shop kiểm tra lại giao dịch của khách và thu đủ phần còn lại.",
+            "pl_classify_only": false
           },
           {
             "use_case": "INC-08.1",
@@ -328,7 +337,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "chưa được ghi nhận thanh toán.",
-            "requester_reply_cause": "Hệ thống chưa nhận được khoản thanh toán nào của đơn nên chưa hoàn tất được; nhờ shop kiểm tra lại giao dịch của khách, nếu khách đã thanh toán thì gửi ảnh giao dịch thành công lên ticket."
+            "requester_reply_cause": "Hệ thống chưa nhận được khoản thanh toán nào của đơn nên chưa hoàn tất được; nhờ shop kiểm tra lại giao dịch của khách, nếu khách đã thanh toán thì gửi ảnh giao dịch thành công lên ticket.",
+            "pl_classify_only": false
           },
           {
             "use_case": "INC-15.1",
@@ -342,7 +352,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "INC-03.1",
@@ -356,7 +367,8 @@
             "assignee": null,
             "epic": "TADS-18205",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "INC-03.1",
@@ -370,7 +382,8 @@
             "assignee": null,
             "epic": "TADS-18205",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "INC-03.1",
@@ -384,7 +397,8 @@
             "assignee": null,
             "epic": "TADS-18205",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "INC-03.2",
@@ -398,7 +412,8 @@
             "assignee": null,
             "epic": "TADS-18205",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "INC-03.2",
@@ -412,7 +427,8 @@
             "assignee": null,
             "epic": "TADS-18205",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "INC-03.2",
@@ -426,7 +442,8 @@
             "assignee": null,
             "epic": "TADS-18205",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "INC-03.2",
@@ -440,21 +457,23 @@
             "assignee": null,
             "epic": "TADS-18205",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "INC-21.1",
             "project": "FADS",
             "conclusion": "need_info",
-            "pl": "",
-            "in_masterdata": false,
+            "pl": "Data",
+            "in_masterdata": true,
             "labels": [],
             "team": "",
             "priority": 1,
             "assignee": "",
             "epic": "",
             "requester_reply_result": "chưa đủ thông tin để kiểm tra.",
-            "requester_reply_cause": "Ticket còn thiếu thông tin cần để kiểm tra boom; nhờ anh/chị bổ sung mã shop, mã sản phẩm, loại in boom và ảnh màn hình In Bom."
+            "requester_reply_cause": "Ticket còn thiếu thông tin cần để kiểm tra boom; nhờ anh/chị bổ sung mã shop, mã sản phẩm, loại in boom và ảnh màn hình In Bom.",
+            "pl_classify_only": true
           },
           {
             "use_case": "INC-21.1",
@@ -468,7 +487,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "INC-21.1",
@@ -482,7 +502,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "INC-21.1",
@@ -496,63 +517,68 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "INC-21.1",
             "project": "FADS",
             "conclusion": "no_masterdata",
-            "pl": "",
-            "in_masterdata": false,
+            "pl": "Data",
+            "in_masterdata": true,
             "labels": [],
             "team": "",
             "priority": 5,
             "assignee": "",
             "epic": "",
             "requester_reply_result": "chưa có định nghĩa in boom cho ngành hàng / loại hàng của sản phẩm.",
-            "requester_reply_cause": "Mẫu boom cần in chưa được định nghĩa cho sản phẩm này; nhờ anh/chị liên hệ ngành hàng log CR để dự án bổ sung định nghĩa in boom cho sản phẩm."
+            "requester_reply_cause": "Mẫu boom cần in chưa được định nghĩa cho sản phẩm này; nhờ anh/chị liên hệ ngành hàng log CR để dự án bổ sung định nghĩa in boom cho sản phẩm.",
+            "pl_classify_only": true
           },
           {
             "use_case": "INC-21.1",
             "project": "FADS",
             "conclusion": "no_stock",
-            "pl": "",
-            "in_masterdata": false,
+            "pl": "Data",
+            "in_masterdata": true,
             "labels": [],
             "team": "",
             "priority": 6,
             "assignee": "",
             "epic": "",
             "requester_reply_result": "không có tồn ở kho cần xét của shop.",
-            "requester_reply_cause": "Sản phẩm không có tồn ở kho cần xét của shop nên màn In Bom không hiện boom; đây là thiết kế của hệ thống."
+            "requester_reply_cause": "Sản phẩm không có tồn ở kho cần xét của shop nên màn In Bom không hiện boom; đây là thiết kế của hệ thống.",
+            "pl_classify_only": true
           },
           {
             "use_case": "INC-21.1",
             "project": "FADS",
             "conclusion": "no_hotsale_promotion",
-            "pl": "",
-            "in_masterdata": false,
+            "pl": "Data",
+            "in_masterdata": true,
             "labels": [],
             "team": "",
             "priority": 7,
             "assignee": "",
             "epic": "",
             "requester_reply_result": "chưa có chương trình khuyến mãi hotsale áp cho shop.",
-            "requester_reply_cause": "Shop chưa có chương trình khuyến mãi hotsale áp cho sản phẩm nên màn In Bom không có boom hotsale; đây là thiết kế của hệ thống."
+            "requester_reply_cause": "Shop chưa có chương trình khuyến mãi hotsale áp cho sản phẩm nên màn In Bom không có boom hotsale; đây là thiết kế của hệ thống.",
+            "pl_classify_only": true
           },
           {
             "use_case": "INC-21.1",
             "project": "FADS",
             "conclusion": "boom_shown",
-            "pl": "",
-            "in_masterdata": false,
+            "pl": "Data",
+            "in_masterdata": true,
             "labels": [],
             "team": "",
             "priority": 8,
             "assignee": "",
             "epic": "",
             "requester_reply_result": "đã có boom trên màn In Bom.",
-            "requester_reply_cause": "Dữ liệu In Bom của shop đã có đủ mẫu boom cần in; nhờ anh/chị chọn lý do in «Thường» (lý do «Thay đổi …» chỉ hiện sản phẩm có thay đổi từ 20:00 hôm trước), đúng loại boom và đúng shop."
+            "requester_reply_cause": "Dữ liệu In Bom của shop đã có đủ mẫu boom cần in; nhờ anh/chị chọn lý do in «Thường» (lý do «Thay đổi …» chỉ hiện sản phẩm có thay đổi từ 20:00 hôm trước), đúng loại boom và đúng shop.",
+            "pl_classify_only": true
           },
           {
             "use_case": "SR-22.3",
@@ -566,7 +592,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-22.3",
@@ -580,7 +607,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-23.1",
@@ -594,7 +622,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-22.1",
@@ -608,7 +637,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "đã kiểm log thao tác của user trên đơn.",
-            "requester_reply_cause": "AMS đã đọc user thao tác theo bước, giờ tạo / thu tiền / hoàn tất và lần sửa đơn cuối (xem ghi chú và ảnh đính kèm); đội dự án kiểm tiếp thao tác của user anh/chị nêu."
+            "requester_reply_cause": "AMS đã đọc user thao tác theo bước, giờ tạo / thu tiền / hoàn tất và lần sửa đơn cuối (xem ghi chú và ảnh đính kèm); đội dự án kiểm tiếp thao tác của user anh/chị nêu.",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-22.1",
@@ -622,7 +652,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "không đọc được đơn trên hệ thống.",
-            "requester_reply_cause": "Nhờ anh/chị kiểm tra lại mã đơn Long Châu (23 chữ số) trên ticket; nếu mã đúng, AMS kiểm tiếp quyền xem đơn."
+            "requester_reply_cause": "Nhờ anh/chị kiểm tra lại mã đơn Long Châu (23 chữ số) trên ticket; nếu mã đúng, AMS kiểm tiếp quyền xem đơn.",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-22.1",
@@ -636,7 +667,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "chưa đủ thông tin để kết luận về thao tác của user trên đơn.",
-            "requester_reply_cause": "Nhờ anh/chị bổ sung trên ticket các mục còn thiếu."
+            "requester_reply_cause": "Nhờ anh/chị bổ sung trên ticket các mục còn thiếu.",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-22.1",
@@ -650,7 +682,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "Chưa kiểm tra được log thao tác vì ticket chưa có mã đơn Long Châu (23 chữ số).",
-            "requester_reply_cause": "Nhờ anh/chị bổ sung mã đơn trên ticket."
+            "requester_reply_cause": "Nhờ anh/chị bổ sung mã đơn trên ticket.",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-23.2",
@@ -664,7 +697,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-23.2",
@@ -678,7 +712,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-23.2",
@@ -692,7 +727,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-23.2",
@@ -706,7 +742,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-23.2",
@@ -720,7 +757,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-23.3",
@@ -734,7 +772,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-23.3",
@@ -748,7 +787,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-23.3",
@@ -762,7 +802,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-23.3",
@@ -776,7 +817,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-23.3",
@@ -790,7 +832,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-23.3",
@@ -804,7 +847,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-23.3",
@@ -818,7 +862,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "INC-15.2",
@@ -832,7 +877,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-22.2",
@@ -846,7 +892,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-22.2",
@@ -860,7 +907,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-22.2",
@@ -874,7 +922,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-22.2",
@@ -888,7 +937,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-22.2",
@@ -902,7 +952,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "INC-14.1",
@@ -918,7 +969,8 @@
             "assignee": null,
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "INC-19.1",
@@ -934,7 +986,8 @@
             "assignee": null,
             "epic": "TADS-2778",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "INC-13.1",
@@ -950,7 +1003,8 @@
             "assignee": null,
             "epic": "TADS-1079",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "INC-13.1",
@@ -966,7 +1020,8 @@
             "assignee": null,
             "epic": "TADS-1079",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "INC-13.1",
@@ -982,7 +1037,8 @@
             "assignee": null,
             "epic": "TADS-1079",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-13.1",
@@ -996,7 +1052,8 @@
             "assignee": "VietHQ3",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-13.1",
@@ -1010,7 +1067,8 @@
             "assignee": "VietHQ3",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-24.01",
@@ -1024,7 +1082,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-24.01",
@@ -1038,7 +1097,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-24.01",
@@ -1052,7 +1112,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-24.01",
@@ -1066,7 +1127,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-24.01",
@@ -1080,7 +1142,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-13.1",
@@ -1094,7 +1157,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-13.1",
@@ -1108,7 +1172,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-13.1",
@@ -1122,7 +1187,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "chưa đủ thông tin để kiểm tra log gửi tin SMS / ZNS / OTP.",
-            "requester_reply_cause": "Nhờ anh/chị bổ sung trên ticket (ngày, giờ nếu có, khách nhận tin và SĐT khách)."
+            "requester_reply_cause": "Nhờ anh/chị bổ sung trên ticket (ngày, giờ nếu có, khách nhận tin và SĐT khách).",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-13.1",
@@ -1136,7 +1202,8 @@
             "assignee": "",
             "epic": "",
             "requester_reply_result": "chưa đủ thông tin để kiểm tra log gửi tin SMS / ZNS / OTP.",
-            "requester_reply_cause": "Nhờ anh/chị bổ sung trên ticket (ngày, giờ nếu có, khách nhận tin và SĐT khách)."
+            "requester_reply_cause": "Nhờ anh/chị bổ sung trên ticket (ngày, giờ nếu có, khách nhận tin và SĐT khách).",
+            "pl_classify_only": false
           },
           {
             "use_case": "INC-06.1",
@@ -1150,7 +1217,8 @@
             "assignee": null,
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "INC-06.1",
@@ -1164,7 +1232,8 @@
             "assignee": null,
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "INC-06.1",
@@ -1178,7 +1247,8 @@
             "assignee": null,
             "epic": "",
             "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "INC-06.1",
@@ -1192,7 +1262,8 @@
             "assignee": null,
             "epic": "",
             "requester_reply_result": "Trạng thái giao hàng trên RSA đang khớp với trạng thái tại nhà vận chuyển.",
-            "requester_reply_cause": "Trạng thái hiện tại:"
+            "requester_reply_cause": "Trạng thái hiện tại:",
+            "pl_classify_only": false
           }
         ]
       },
@@ -15419,7 +15490,7 @@
     },
     "wf_ams_inc_21_1": {
       "status": "published",
-      "version": "1.9.0",
+      "version": "1.10.0",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_21_1.jsonl",
       "data_classes": [
         "sales_data",
@@ -15452,7 +15523,7 @@
           "name": "pl",
           "required": false,
           "type": "string",
-          "note": "PL + đội lấy theo kết luận ở bảng ams_w2_conclusions (chỉ các nhánh chuyển dự án có PL); chỉ khai khi AMS muốn dùng PL khác. Nhánh phản hồi requester (Bước 8) không chuyển PL."
+          "note": "PL + đội lấy theo kết luận ở bảng ams_w2_conclusions (chỉ các nhánh chuyển dự án có PL); chỉ khai khi AMS muốn dùng PL khác. Nhánh phản hồi requester (Bước 8) chỉ ghi PL Data để phân loại (#2515), không chuyển đội, ô này không áp cho nhánh đó."
         },
         {
           "name": "shop_code",
@@ -16637,6 +16708,7 @@
                 "issue_key": "${issue_key}",
                 "pl_in": "${pl?}",
                 "pl_row": "${s05c_conclusion_order.rows_sorted.0.pl?}",
+                "classify_row": "${s05c_conclusion_order.rows_sorted.0.pl_classify_only?}",
                 "reply_causes": "${s05d_sku_lines.rows_derived.*.reply_cause_line?}",
                 "reply_results": "${s05d_sku_lines.rows_derived.*.reply_result_line?}",
                 "shop": "${s00c_ticket_fields.rows_derived.0.shop}",
@@ -16673,12 +16745,20 @@
                 "expr": "1 if cell_text(col['pl_row']) != '' else 0"
               },
               {
+                "as": "pl_classify_only",
+                "expr": "col['has_pl'] == 1 and cell_text(map_value('classify_row', col, '')) in ['True', 'true', '1']"
+              },
+              {
+                "as": "team_handover",
+                "expr": "col['has_pl'] == 1 and not col['pl_classify_only']"
+              },
+              {
                 "as": "handoff_pl",
-                "expr": "(cell_text(col['pl_in']) or col['pl_row']) if col['has_pl'] == 1 else None"
+                "expr": "((cell_text(col['pl_in']) or col['pl_row']) if col['team_handover'] else col['pl_row']) if col['has_pl'] == 1 else None"
               },
               {
                 "as": "handoff_team",
-                "expr": "cell_text(col['team_row']) if col['has_pl'] == 1 and cell_text(col['team_row']) != '' else None"
+                "expr": "cell_text(col['team_row']) if col['team_handover'] and cell_text(col['team_row']) != '' else None"
               },
               {
                 "as": "conclusion_sentence",
@@ -16742,11 +16822,11 @@
               },
               {
                 "as": "reply_text",
-                "expr": "join_text([x for x in [col['reply_greeting'], col['checked_line']] if x != ''] + col['comment_body'] + col['action_lines'], '\\n') if col['has_pl'] == 0 and len(col['comment_body']) > 0 and len([x for x in (col['check_ids'] or []) if x != 'lookup_failed']) > 0 else ''"
+                "expr": "join_text([x for x in [col['reply_greeting'], col['checked_line']] if x != ''] + col['comment_body'] + col['action_lines'], '\\n') if not col['team_handover'] and len(col['comment_body']) > 0 and len([x for x in (col['check_ids'] or []) if x != 'lookup_failed']) > 0 else ''"
               },
               {
                 "as": "reply_only",
-                "expr": "col['has_pl'] == 0 and col['reply_text'] != ''"
+                "expr": "not col['team_handover'] and col['reply_text'] != ''"
               }
             ]
           },
@@ -16907,6 +16987,7 @@
               "assignee_team",
               "monitor",
               "pl",
+              "pl_classify_only",
               "reply_cause",
               "reply_only",
               "reply_result",
@@ -16921,6 +17002,7 @@
               "labels": "${s05c_conclusion_order.rows_sorted.0.labels?}",
               "monitor": "${s00a_jira_get_issue.monitor_name?}",
               "pl": "${s05f_ticket_text.rows_derived.0.handoff_pl?}",
+              "pl_classify_only": "${s05f_ticket_text.rows_derived.0.pl_classify_only}",
               "project_key": "${project_key}",
               "reply_cause": "${s05f_ticket_text.rows_derived.0.reply_cause}",
               "reply_result": "${s05f_ticket_text.rows_derived.0.reply_result}",
