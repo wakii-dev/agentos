@@ -83,22 +83,6 @@
     },
     {
       "allow_tools": [
-        "jira_get_issue",
-        "jira_get_user_access"
-      ],
-      "base_url": "http://mcp-mock-jira.agentos.svc.cluster.local:8000/mcp/jira",
-      "credential_headers": [
-        "X-Jira-Token"
-      ],
-      "credential_system": "jira",
-      "delegation_level": "L0",
-      "display_name": "Jira",
-      "server_key": "jira",
-      "token_strategy": "skill_owner_secret",
-      "transport": "aegis"
-    },
-    {
-      "allow_tools": [
         "findFamilyCustomer",
         "getFamilyByCustomer",
         "getFamilyById"
@@ -6332,7 +6316,7 @@
               "issue_key": "${issue_key}"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_jira_get_issue",
+              "skill_id": "mcp_jira_requester_read_jira_get_issue",
               "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-04.2#1",
@@ -6499,7 +6483,7 @@
                 },
                 {
                   "as": "state",
-                  "expr": "'missing_info' if num(col['ticket_unread']) == 1 or num(col['phone_ok']) == 0 or num(col['has_monitor']) == 0 else ('read_failed' if col['find_failed'] == 1 or col['family_failed'] == 1 else ('no_customer' if cell_text(col['customer_id']) == '' else ('no_family' if cell_text(col['family_id']) == '' else ('already_inactive' if fold_text(cell_text(col['status'])) == 'inactive' else 'active'))))"
+                  "expr": "'read_failed' if num(col['ticket_unread']) == 1 else ('missing_info' if num(col['phone_ok']) == 0 or num(col['has_monitor']) == 0 else ('read_failed' if col['find_failed'] == 1 or col['family_failed'] == 1 else ('no_customer' if cell_text(col['customer_id']) == '' else ('no_family' if cell_text(col['family_id']) == '' else ('already_inactive' if fold_text(cell_text(col['status'])) == 'inactive' else 'active')))))"
                 },
                 {
                   "as": "family_line",
@@ -6709,6 +6693,7 @@
                   "family_line": "${s01c_family_state.rows_derived.0.family_line}",
                   "has_monitor": "${s00b_ticket_facts.rows_derived.0.has_monitor}",
                   "issue_key": "${issue_key}",
+                  "monitor_name": "${s00b_ticket_facts.rows_derived.0.monitor_name?}",
                   "note_text": "${s00b_ticket_facts.rows_derived.0.note_text}",
                   "outcome": "${s04b_result.rows_derived.0.outcome}",
                   "phone_ok": "${s00b_ticket_facts.rows_derived.0.phone_ok}",
@@ -6730,15 +6715,15 @@
                 },
                 {
                   "as": "reply_greeting",
-                  "expr": "('Dear anh/chị' + ((' ' + col['who']) if col['who'] != '' else '') + ',') if col['reply_to'] == 'requester' else ''"
+                  "expr": "col['who'] if col['reply_to'] == 'requester' else (('[~' + cell_text(col['monitor_name']) + ']') if cell_text(col['monitor_name']) != '' else '')"
                 },
                 {
                   "as": "reply_result",
-                  "expr": "map_value(col['outcome'], {'done': 'Đã huỷ tài khoản gia đình của khách theo ticket (trạng thái sau khi huỷ: Inactive).', 'already_inactive': 'Tài khoản gia đình của khách đã ở trạng thái Inactive từ trước, không cần huỷ thêm.', 'no_customer': 'Không tìm thấy khách hàng theo số điện thoại trên ticket nên chưa huỷ tài khoản gia đình.', 'no_family': 'Khách hàng theo số điện thoại trên ticket hiện không thuộc tài khoản gia đình nào nên không có gì để huỷ.', 'missing_info': 'Chưa huỷ được tài khoản gia đình vì ticket chưa đủ thông tin.', 'read_failed': 'Chưa đọc được tài khoản gia đình trên hệ thống Long Châu nên chưa huỷ.', 'write_failed': 'Lệnh huỷ tài khoản gia đình chưa thành công.', 'not_inactive': 'Đã gửi lệnh huỷ nhưng đọc lại tài khoản gia đình chưa thấy trạng thái Inactive.'}, '')"
+                  "expr": "'Chưa xử lý được vì hệ thống chưa đọc được ticket trên Jira.' if num(col['ticket_unread']) == 1 else map_value(col['outcome'], {'done': 'Đã huỷ tài khoản gia đình của khách theo ticket (trạng thái sau khi huỷ: Inactive).', 'already_inactive': 'Tài khoản gia đình của khách đã ở trạng thái Inactive từ trước, không cần huỷ thêm.', 'no_customer': 'Không tìm thấy khách hàng theo số điện thoại trên ticket nên chưa huỷ tài khoản gia đình.', 'no_family': 'Khách hàng theo số điện thoại trên ticket hiện không thuộc tài khoản gia đình nào nên không có gì để huỷ.', 'missing_info': 'Chưa huỷ được tài khoản gia đình vì ticket chưa đủ thông tin.', 'read_failed': 'Chưa đọc được tài khoản gia đình trên hệ thống Long Châu nên chưa huỷ.', 'write_failed': 'Lệnh huỷ tài khoản gia đình chưa thành công.', 'not_inactive': 'Đã gửi lệnh huỷ nhưng đọc lại tài khoản gia đình chưa thấy trạng thái Inactive.'}, '')"
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "join_text([x for x in ['Ticket chưa có số điện thoại khách hàng (10 chữ số).' if num(col['phone_ok']) == 0 else '', 'Ticket chưa có Monitor để tra hệ thống.' if num(col['has_monitor']) == 0 else '', 'Không đọc được ticket.' if num(col['ticket_unread']) == 1 else ''] if x != ''], ' ') if col['outcome'] == 'missing_info' else (cell_text(col['family_line']) if col['outcome'] in ['already_inactive', 'write_failed', 'not_inactive'] else '')"
+                  "expr": "'Lỗi kết nối khi đọc ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin).' if num(col['ticket_unread']) == 1 else (join_text([x for x in ['Ticket chưa có số điện thoại khách hàng (10 chữ số).' if num(col['phone_ok']) == 0 else '', 'Ticket chưa có Monitor để tra hệ thống.' if num(col['has_monitor']) == 0 else ''] if x != ''], ' ') if col['outcome'] == 'missing_info' else (cell_text(col['family_line']) if col['outcome'] in ['already_inactive', 'write_failed', 'not_inactive'] else ''))"
                 },
                 {
                   "as": "reply_action",
@@ -6863,7 +6848,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.1"
+      "version": "2.1.0"
     }
   ]
 }
