@@ -32,7 +32,13 @@ export interface FailedRunItem {
   /** Hiện nút «Chạy lại» / «Đã xử lý tay» chỉ khi `true` (server quyết, R-5g). */
   can_act: boolean;
   created_at: string;
+  /** #2489 (spec ams-needs-review-queue): `system` = lỗi công cụ / hệ thống; `needs_review` = quy trình
+   *  tự dừng vì AI chưa chắc (`summary_code` là mã ca dừng của pack, vd `read_unconfirmed`). */
+  kind: FailedRunKind;
 }
+
+/** Loại dòng ở tab «Cần xử lý». */
+export type FailedRunKind = "system" | "needs_review";
 
 /** Một lỗi bước trong `faults` (JSONB của runtime, nguyên văn: mã có giới hạn, không có chữ của upstream). */
 export interface FailedRunFault {

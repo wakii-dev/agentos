@@ -21843,6 +21843,10 @@
     "defaultMessage": "Chờ người xử lý",
     "description": "Huy hiệu dòng lỗi cần một người làm việc trước (thêm PAT hoặc đăng nhập lại)"
   },
+  "work.approvals.failed.chip-review": {
+    "defaultMessage": "AI chưa chắc",
+    "description": "Huy hiệu dòng mà quy trình tự dừng vì AI chưa chắc kết quả, cần người xem"
+  },
   "work.approvals.failed.chip-system": {
     "defaultMessage": "Lỗi hệ thống",
     "description": "Huy hiệu dòng lỗi do công cụ hoặc hệ thống hỏng"
@@ -21888,12 +21892,16 @@
     "description": "Tiêu đề hộp chi tiết lỗi; {key} = mã ticket"
   },
   "work.approvals.failed.empty": {
-    "defaultMessage": "Không có lượt chạy lỗi nào cần xử lý.",
-    "description": "Trống: tab Chạy lỗi không có dòng nào"
+    "defaultMessage": "Không có lượt chạy nào cần xử lý.",
+    "description": "Trống: tab Cần xử lý không có dòng nào"
+  },
+  "work.approvals.failed.empty-filtered": {
+    "defaultMessage": "Không có dòng nào thuộc loại này.",
+    "description": "Trống: bộ lọc loại ở tab Cần xử lý không còn dòng nào"
   },
   "work.approvals.failed.empty-hint": {
-    "defaultMessage": "Khi một ticket tự động bị lỗi hệ thống, dòng lỗi hiện ở đây để anh chị xem và chạy lại.",
-    "description": "Gợi ý dưới thông báo trống của tab Chạy lỗi"
+    "defaultMessage": "Khi một ticket tự động bị lỗi hệ thống hoặc AI chưa chắc kết quả, dòng đó hiện ở đây để anh chị xem và chạy lại.",
+    "description": "Gợi ý dưới thông báo trống của tab Cần xử lý"
   },
   "work.approvals.failed.err-conflict": {
     "defaultMessage": "Mục này đã được xử lý hoặc đã có lần mới thay thế — danh sách đã được tải lại.",
@@ -21930,6 +21938,14 @@
   "work.approvals.failed.faults-heading": {
     "defaultMessage": "Lỗi từng bước",
     "description": "Tiêu đề bảng lỗi theo từng bước trong hộp chi tiết"
+  },
+  "work.approvals.failed.filter-all": {
+    "defaultMessage": "Tất cả",
+    "description": "Nút lọc: hiện mọi dòng ở tab Cần xử lý"
+  },
+  "work.approvals.failed.filter-aria": {
+    "defaultMessage": "Lọc theo loại",
+    "description": "aria-label nhóm nút lọc loại dòng ở tab Cần xử lý"
   },
   "work.approvals.failed.held-at": {
     "defaultMessage": "Giữ lúc {time}",
@@ -22115,9 +22131,53 @@
     "defaultMessage": "Đã xử lý tay — {key}",
     "description": "Tiêu đề hộp Đã xử lý tay; {key} = mã ticket"
   },
+  "work.approvals.failed.review-heading": {
+    "defaultMessage": "Lý do AI chưa chắc",
+    "description": "Tiêu đề khối lý do trong hộp chi tiết của dòng AI chưa chắc"
+  },
   "work.approvals.failed.run-error-heading": {
     "defaultMessage": "Thông báo của hệ thống",
     "description": "Tiêu đề khối thông báo lỗi của ca làm khi không có lỗi bước nào"
+  },
+  "work.approvals.failed.rv-fetch-failed": {
+    "defaultMessage": "chưa tải hoặc đọc được ảnh đính kèm",
+    "description": "Lý do của mã ca dừng fetch_failed"
+  },
+  "work.approvals.failed.rv-lookup-error": {
+    "defaultMessage": "chưa tra được đơn trên hệ thống",
+    "description": "Lý do của mã ca dừng lookup_error"
+  },
+  "work.approvals.failed.rv-no-image": {
+    "defaultMessage": "ticket chưa có ảnh đính kèm",
+    "description": "Lý do của mã ca dừng no_image"
+  },
+  "work.approvals.failed.rv-no-result": {
+    "defaultMessage": "chưa có kết quả kiểm tra",
+    "description": "Lý do của mã ca dừng no_result"
+  },
+  "work.approvals.failed.rv-no-voucher": {
+    "defaultMessage": "chưa xác định được voucher của đơn",
+    "description": "Lý do của mã ca dừng no_voucher"
+  },
+  "work.approvals.failed.rv-read-unconfirmed": {
+    "defaultMessage": "chưa đọc chắc mã đơn hoặc số tiền trên ảnh",
+    "description": "Lý do của mã ca dừng read_unconfirmed"
+  },
+  "work.approvals.failed.rv-text-too-long": {
+    "defaultMessage": "mô tả ticket quá dài",
+    "description": "Lý do của mã ca dừng text_too_long"
+  },
+  "work.approvals.failed.rv-too-many-codes": {
+    "defaultMessage": "ticket có quá nhiều mã đơn",
+    "description": "Lý do của mã ca dừng too_many_codes"
+  },
+  "work.approvals.failed.rv-too-many-images": {
+    "defaultMessage": "ticket có quá nhiều ảnh",
+    "description": "Lý do của mã ca dừng too_many_images"
+  },
+  "work.approvals.failed.rv-unknown": {
+    "defaultMessage": "AI chưa chắc kết quả (mã {code})",
+    "description": "Lý do khi mã ca dừng chưa có câu riêng; {code} = mã"
   },
   "work.approvals.failed.saving": {
     "defaultMessage": "Đang lưu…",
@@ -22147,6 +22207,10 @@
     "defaultMessage": "Lỗi: {phrase}.",
     "description": "Câu tóm tắt lỗi khi không biết bước; {phrase} = nguyên nhân viết sẵn theo mã lỗi"
   },
+  "work.approvals.failed.summary-review": {
+    "defaultMessage": "Quy trình dừng chờ người xem: {phrase}.",
+    "description": "Câu tóm tắt dòng AI chưa chắc; {phrase} = lý do viết sẵn theo mã ca dừng"
+  },
   "work.approvals.failed.summary-run-failed": {
     "defaultMessage": "Ca làm dừng vì lỗi hệ thống, chưa có kết quả tin cậy.",
     "description": "Câu tóm tắt khi ca làm thất bại mà không có lỗi công cụ nào"
@@ -22160,8 +22224,8 @@
     "description": "Câu tóm tắt lỗi; {step} = mã bước, {tool} = server.tool, {phrase} = nguyên nhân viết sẵn theo mã lỗi"
   },
   "work.approvals.failed.tab": {
-    "defaultMessage": "Chạy lỗi",
-    "description": "Tên tab trên trang Phiếu duyệt: các lần chạy tự động của ticket bị lỗi hệ thống cần người xem và chạy lại"
+    "defaultMessage": "Cần xử lý",
+    "description": "Tên tab trên trang Phiếu duyệt: các lần chạy tự động của ticket cần người xem — bị lỗi hệ thống hoặc AI chưa chắc kết quả"
   },
   "work.approvals.failed.ticket-link": {
     "defaultMessage": "Mở ticket {key} trong tab mới",

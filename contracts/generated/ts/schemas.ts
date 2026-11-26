@@ -4010,6 +4010,10 @@ export interface WorkerPackDegrade {
    */
   recheck?: boolean;
   /**
+   * The stop is a case the AI was not sure about: a run degraded by it opens a «AI chưa chắc» row (kind needs_review) in the «Cần xử lý» tab of the approvals page instead of a ticket comment; the code names the case (GitLab #2489, spec ams-needs-review-queue; specs/run_terminal.py REVIEW_KEY).
+   */
+  review?: string;
+  /**
    * Which precondition failed (spec mcp-aegis-jira-confluence R-5/R-16): when the step is skipped, every case whose `when` guard is true on the run's blackboard gives its `reason` (a sentence with `${ref}`s; a list reads `a, b`) instead of the plain `reason` (specs/run_terminal.py).
    *
    * @minItems 1
@@ -4022,6 +4026,10 @@ export interface WorkerPackDegrade {
        * Same as the top-level `recheck`, for this case's sentence.
        */
       recheck?: boolean;
+      /**
+       * Same as the top-level `review`, for this case.
+       */
+      review?: string;
     },
     ...{
       when: string;
@@ -4030,6 +4038,10 @@ export interface WorkerPackDegrade {
        * Same as the top-level `recheck`, for this case's sentence.
        */
       recheck?: boolean;
+      /**
+       * Same as the top-level `review`, for this case.
+       */
+      review?: string;
     }[]
   ];
 }

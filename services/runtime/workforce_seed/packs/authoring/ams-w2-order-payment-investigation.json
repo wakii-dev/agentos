@@ -45,7 +45,8 @@
     "#2171 Pha 3 (2026-11-25, spec ams-inc-14-1-aegis R-10…R-12, thiết kế Pha 2 duyệt msg_91a78393c5f2 + quyết định chủ U7 2026-11-25; live TADS-67594 run_ecf68d5312c249e3): wf_ams_inc_14_1 2.1.0 — (A) MỘT bàn giao WF-W1-02 cho mọi kết luận: s03e_handoff guard mọi check_id, business_keys [assignee_team, pl, monitor, reply_cause, reply_result], truyền reply_result / reply_cause / reply_action; s03f_handoff (thẳng WF-W1-04, item_key :reply) bỏ — kết luận không PL (order_not_found, not_paid) ⇒ W1-02 giữ trạng thái (#2393) rồi chuyển W1-04 phản hồi Requester (keep_status true). (B) dữ liệu bắt buộc ở MỘT nơi: ảnh + mã đơn + shop là dòng ams_required_fields của W1 (cổng W1-01 hỏi Requester một lần); UC bỏ missing / complete / luật missing_info — s00b chỉ còn đọc ticket + Monitor + số đơn tách được (go), thiếu ⇒ dừng có lý do cho AMS, không comment; ticket không ghi shop ⇒ không đối chiếu shop (không suy ra «không khớp»). (403) RSA từ chối (upstream_forbidden) nói «không đọc được đơn» thay «không tìm thấy đơn (đơn không tồn tại hoặc khách đã ẩn đơn)» như SR-22.1 (#2132): 403 không chứng minh đơn không tồn tại. Câu phản hồi Requester cho paid: chưa có (chờ AMS) ⇒ để trống như 2.0.6.",
     "#2171 Pha 4 (2026-11-25, rà độc lập P2-1 / P2-2 / P3-3 / P3-5): wf_ams_inc_14_1 2.1.0 (chưa phát hành) — s00b đọc số đơn / shop trên CÙNG chữ cổng W1-01 ams_required_fields đọc (tiêu đề + mô tả + mọi comment, 10000 ký tự), nhãn SO đúng dạng ở cả hai bên: «*SO*|», «SO/Chứng từ» (đậm hoặc không, sau đó «|» / «:» hoặc khoảng trắng), «h3. SO» đúng nhãn (không còn khớp «h3. Số điện thoại»); lý do dừng thiếu số đơn không khẳng định cổng đã hỏi Requester; phản hồi order_not_found tách «không đọc được đơn» (RSA từ chối / không trả) với «không khớp ticket» (đơn đọc được, khác shop); s03e dừng có lý do khi paid không có dòng ams_w2_conclusions và không có PL nhập tay (khuôn INC-08.1 s03h).",
     "#2171 Pha 4 lượt 3 (2026-11-25, rà phần chênh P2-a / P2-b / P3-c…f): wf_ams_inc_14_1 2.1.0 (chưa phát hành) — MỘT nguồn chữ và MỘT mẫu (khuôn SR-22.1 / INC-21.1): thêm s00r_required_agent_comments (ticket_agent_comments 1.0.0) + s00r_required (ams_ticket_required_check 1.2.0, use_case INC-14.1, provided.order_code = ô nhập); s00b_ticket_facts bỏ mọi regex tự viết (so_row / so_h3 / long_code / shop_row / shop_h3 / shop_free) và đọc số đơn / shop bằng chính pattern dòng order_code / shop của bảng ams_required_fields trên key đã chuẩn hoá của kỹ năng (regex_findall, rồi tách giá trị cuối; nhãn SO đứng trước mã 23 số khi cả hai có), nên cổng W1-01 «có» ⇔ UC đọc được giá trị (bỏ markup, nối dòng «nhãn:», bỏ bình luận hệ thống đã ghi — P3-c). Bảng thiếu hoặc thừa dòng ⇒ lỗi to. Câu RSA 403: «tài khoản Monitor của ticket chưa có quyền xem đơn này, hoặc số đơn chưa đúng».",
-    "#2171 Pha 4 rà Pass 4 (2026-11-25): wf_ams_inc_14_1 2.1.0 (chưa phát hành) — s00b tách giá trị sau dấu nối («SO-8662400» ⇒ 8662400, không còn «so-8662400»); giữ chữ hoa / thường của mã theo chữ ticket (key đã viết thường) — đọc thêm cột text của s00r_required. Giá trị có nhãn vẫn đứng trước mã 23 chữ số trơn; nhãn «SO» trần đã bị chặn theo vị trí ở dòng bảng ams_required_fields (một mẫu cho cổng và UC)."
+    "#2171 Pha 4 rà Pass 4 (2026-11-25): wf_ams_inc_14_1 2.1.0 (chưa phát hành) — s00b tách giá trị sau dấu nối («SO-8662400» ⇒ 8662400, không còn «so-8662400»); giữ chữ hoa / thường của mã theo chữ ticket (key đã viết thường) — đọc thêm cột text của s00r_required. Giá trị có nhãn vẫn đứng trước mã 23 chữ số trơn; nhãn «SO» trần đã bị chặn theo vị trí ở dòng bảng ams_required_fields (một mẫu cho cổng và UC).",
+    "#2489 (2026-11-26, spec ams-needs-review-queue, ca TADS-67626 run_da6892bfa2d742ae): INC-03.1 2.15.0 + INC-03.2 2.14.0 — ca dừng AI chưa chắc (stop_ids, có Monitor) KHÔNG còn chuyển WF-W1-04 comment Jira: s06j_handoff chỉ cho ca cần Requester; s06j degrade_when_skipped tách một case mỗi mã, mỗi case khai review = mã (trừ no_monitor) ⇒ run degraded mở dòng «AI chưa chắc» ở tab «Cần xử lý» của trang Phiếu duyệt (auto_run_failure kind needs_review); bỏ case stop_to_monitor của s06i (câu «đã chuyển WF-W1-04»). Pack 0.7.1 → 0.7.2."
   ],
   "include_workflows": [
     "wf_ams_sr_23_1",
@@ -129,7 +130,7 @@
       "#2025 (spec ams-inc-06-1, aegis MR !347 merged 19/11, conditions aegis #350): wf_ams_inc_06_1 2.0.0 MOVED from W4 (1.0.3, mock rsa-by-project + replay_web) to W2 as a hand-written fragment — «Lệch trạng thái giao hàng ĐH ↔ NVC», chỉ long_chau, chỉ đọc: Jira → lần lượt từng đơn (tối đa 10) lc-rsa-order-read.getOrderHistory (shipment.statusCodeCurrent, planningId) → lc-shipment-read.getShipmentBooking(planningId), cả hai bằng SSO của Monitor (bước Monitor từ khối ams_monitor_chosen, #2303). Kết luận: read_failed / order_not_found / no_shipment / carrier_unverified ⇒ Bước 8; rsa_shipment_mismatch, shipment_missing ⇒ Bước 5 = ams_w2_conclusions 1.24.0 TADS · INC-06.1 (chưa PL / đội: OQ-2, AMS chọn trên phiếu). Long Châu Delivery (lc-delivery-read) tắt ở aegis ⇒ chưa đọc trạng thái nhà vận chuyển."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.1",
+    "pack_version": "0.7.2",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -5474,12 +5475,8 @@
           "degrade_when_skipped": {
             "cases": [
               {
-                "when": "s06c_ticket_decision.decisions.0.check_id in ['paid', 'not_paid', 'mixed', 'partial'] and not pl and not s06d_conclusion.rows_mapped.0.pl",
-                "reason": "Không tra được PL + đội cho kết luận ${s06c_ticket_decision.decisions.0.check_id} của project ${project_key} trong bảng ams_w2_conclusions — chưa chuyển WF-W1-02; AMS bổ sung bảng hoặc khai PL rồi chạy lại."
-              },
-              {
-                "when": "s06f_ticket_text.rows_derived.0.stop_to_monitor == 1",
-                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text} — đã chuyển WF-W1-04 ghi comment cho Monitor của ticket (đứng tên Monitor, giữ nguyên trạng thái)."
+                "reason": "Không tra được PL + đội cho kết luận ${s06c_ticket_decision.decisions.0.check_id} của project ${project_key} trong bảng ams_w2_conclusions — chưa chuyển WF-W1-02; AMS bổ sung bảng hoặc khai PL rồi chạy lại.",
+                "when": "s06c_ticket_decision.decisions.0.check_id in ['paid', 'not_paid', 'mixed', 'partial'] and not pl and not s06d_conclusion.rows_mapped.0.pl"
               }
             ],
             "reason": "Chưa chuyển WF-W1-02: không tra được PL + đội theo kết luận trong bảng ams_w2_conclusions; AMS bổ sung bảng hoặc khai PL rồi chạy lại.",
@@ -5515,12 +5512,52 @@
           }
         },
         "s06j_handoff": {
-          "guard": "s06c_ticket_decision.decisions.0.check_id in ['needs_requester', 'no_order_code', 'order_code_invalid', 'partial'] or s06f_ticket_text.rows_derived.0.stop_to_monitor == 1",
+          "guard": "s06c_ticket_decision.decisions.0.check_id in ['needs_requester', 'no_order_code', 'order_code_invalid', 'partial']",
           "degrade_when_skipped": {
             "cases": [
               {
-                "when": "s06c_ticket_decision.decisions.0.check_id in ['text_too_long', 'too_many_codes', 'no_image', 'too_many_images', 'no_monitor', 'lookup_error', 'fetch_failed', 'read_unconfirmed', 'no_result']",
-                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}"
+                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "when": "s06c_ticket_decision.decisions.0.check_id == 'text_too_long'",
+                "review": "text_too_long"
+              },
+              {
+                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "when": "s06c_ticket_decision.decisions.0.check_id == 'too_many_codes'",
+                "review": "too_many_codes"
+              },
+              {
+                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "when": "s06c_ticket_decision.decisions.0.check_id == 'no_image'",
+                "review": "no_image"
+              },
+              {
+                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "when": "s06c_ticket_decision.decisions.0.check_id == 'too_many_images'",
+                "review": "too_many_images"
+              },
+              {
+                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "when": "s06c_ticket_decision.decisions.0.check_id == 'no_monitor'"
+              },
+              {
+                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "when": "s06c_ticket_decision.decisions.0.check_id == 'lookup_error'",
+                "review": "lookup_error"
+              },
+              {
+                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "when": "s06c_ticket_decision.decisions.0.check_id == 'fetch_failed'",
+                "review": "fetch_failed"
+              },
+              {
+                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "when": "s06c_ticket_decision.decisions.0.check_id == 'read_unconfirmed'",
+                "review": "read_unconfirmed"
+              },
+              {
+                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "when": "s06c_ticket_decision.decisions.0.check_id == 'no_result'",
+                "review": "no_result"
               }
             ],
             "reason": "Chưa có kết luận cấp ticket — AMS kiểm tra ticket rồi chạy lại.",
@@ -5538,7 +5575,7 @@
           }
         }
       },
-      "version": "2.14.0",
+      "version": "2.15.0",
       "result_steps": [
         {
           "step": "s06h_result",
@@ -8249,12 +8286,8 @@
           "degrade_when_skipped": {
             "cases": [
               {
-                "when": "s06c_ticket_decision.decisions.0.check_id in ['paid_voucher_used', 'not_paid', 'paid_voucher_unused', 'mixed', 'partial'] and not pl and not s06d_conclusion.rows_mapped.0.pl",
-                "reason": "Không tra được PL + đội cho kết luận ${s06c_ticket_decision.decisions.0.check_id} của project ${project_key} trong bảng ams_w2_conclusions — chưa chuyển WF-W1-02; AMS bổ sung bảng hoặc khai PL rồi chạy lại."
-              },
-              {
-                "when": "s06f_ticket_text.rows_derived.0.stop_to_monitor == 1",
-                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text} — đã chuyển WF-W1-04 ghi comment cho Monitor của ticket (đứng tên Monitor, giữ nguyên trạng thái)."
+                "reason": "Không tra được PL + đội cho kết luận ${s06c_ticket_decision.decisions.0.check_id} của project ${project_key} trong bảng ams_w2_conclusions — chưa chuyển WF-W1-02; AMS bổ sung bảng hoặc khai PL rồi chạy lại.",
+                "when": "s06c_ticket_decision.decisions.0.check_id in ['paid_voucher_used', 'not_paid', 'paid_voucher_unused', 'mixed', 'partial'] and not pl and not s06d_conclusion.rows_mapped.0.pl"
               }
             ],
             "reason": "Chưa chuyển WF-W1-02: không tra được PL + đội theo kết luận trong bảng ams_w2_conclusions; AMS bổ sung bảng hoặc khai PL rồi chạy lại.",
@@ -8290,12 +8323,57 @@
           }
         },
         "s06j_handoff": {
-          "guard": "s06c_ticket_decision.decisions.0.check_id in ['needs_requester', 'no_order_code', 'order_code_invalid', 'partial'] or s06f_ticket_text.rows_derived.0.stop_to_monitor == 1",
+          "guard": "s06c_ticket_decision.decisions.0.check_id in ['needs_requester', 'no_order_code', 'order_code_invalid', 'partial']",
           "degrade_when_skipped": {
             "cases": [
               {
-                "when": "s06c_ticket_decision.decisions.0.check_id in ['text_too_long', 'too_many_codes', 'no_image', 'too_many_images', 'no_monitor', 'lookup_error', 'fetch_failed', 'read_unconfirmed', 'no_voucher', 'no_result']",
-                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}"
+                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "when": "s06c_ticket_decision.decisions.0.check_id == 'text_too_long'",
+                "review": "text_too_long"
+              },
+              {
+                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "when": "s06c_ticket_decision.decisions.0.check_id == 'too_many_codes'",
+                "review": "too_many_codes"
+              },
+              {
+                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "when": "s06c_ticket_decision.decisions.0.check_id == 'no_image'",
+                "review": "no_image"
+              },
+              {
+                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "when": "s06c_ticket_decision.decisions.0.check_id == 'too_many_images'",
+                "review": "too_many_images"
+              },
+              {
+                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "when": "s06c_ticket_decision.decisions.0.check_id == 'no_monitor'"
+              },
+              {
+                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "when": "s06c_ticket_decision.decisions.0.check_id == 'lookup_error'",
+                "review": "lookup_error"
+              },
+              {
+                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "when": "s06c_ticket_decision.decisions.0.check_id == 'fetch_failed'",
+                "review": "fetch_failed"
+              },
+              {
+                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "when": "s06c_ticket_decision.decisions.0.check_id == 'read_unconfirmed'",
+                "review": "read_unconfirmed"
+              },
+              {
+                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "when": "s06c_ticket_decision.decisions.0.check_id == 'no_voucher'",
+                "review": "no_voucher"
+              },
+              {
+                "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
+                "when": "s06c_ticket_decision.decisions.0.check_id == 'no_result'",
+                "review": "no_result"
               }
             ],
             "reason": "Chưa có kết luận cấp ticket — AMS kiểm tra ticket rồi chạy lại.",
@@ -8313,7 +8391,7 @@
           }
         }
       },
-      "version": "2.13.0",
+      "version": "2.14.0",
       "result_steps": [
         {
           "step": "s06h_result",

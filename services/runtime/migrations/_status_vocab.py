@@ -264,6 +264,8 @@ VOCAB: dict[str, dict[str, Enum]] = {
                         "resolved_manual")),
         # What a person must do for a "waiting for a person" fault (OQ-2); NULL = none.
         "hint_code": Enum(("pat", "sso")),
+        # GitLab #2489: a system fault, or a stop the AI was not sure about (needs a person).
+        "kind": Enum(("system", "needs_review")),
     },
     "run_held_writes": {
         # Which door held the write (= ``run_faults.DOORS``): an MCP write or a handoff.

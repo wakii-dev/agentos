@@ -179,7 +179,7 @@ def test_the_library_keeps_1_0_0_and_adds_1_1_0_with_a_user_cross_text():
 def test_the_pack_pins_1_1_0_and_bumps_both_workflows():
     overlay = _load(W2_OVERLAY)["workflows"]
     assert (overlay["wf_ams_inc_03_1"]["version"], overlay["wf_ams_inc_03_2"]["version"]) \
-        == ("2.14.0", "2.13.0")  # #2426 (detail re-read, partial); #2420, #2415, #2383, #2368, #2360, #2354 bumped both again on top of #2323's 2.7.1 / 2.6.1
+        == ("2.15.0", "2.14.0")  # #2489; #2426 (detail re-read, partial); #2420, #2415, #2383, #2368, #2360, #2354 bumped both again on top of #2323's 2.7.1 / 2.6.1
     for wf in WORKFLOWS:
         assert _wf_steps(W2_OVERLAY, wf)["s02d_image_fields"]["skill_ref"] == {
             "skill_id": "document_image_extract", "version": "1.1.0"}

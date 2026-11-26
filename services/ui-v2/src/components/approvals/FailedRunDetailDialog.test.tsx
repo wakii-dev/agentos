@@ -14,7 +14,7 @@ const ITEM: FailedRunItem = {
   id: 7, item_key: "TADS-67321", ticket_url: null, workflow_id: "wf_ams_inc_03_1", workflow_name: "INC-03.1",
   run_id: "run_f1", summary_code: "schema", summary_step: "s03a_get_order_history",
   summary_tool: "lc-rsa-order-read.getOrderHistory", hint_code: null, hint_system: null, hint_person: null,
-  can_act: true, created_at: "2026-11-20T09:12:00Z",
+  can_act: true, created_at: "2026-11-20T09:12:00Z", kind: "system",
 };
 
 const COMMENT = "Đơn B-0002 đã thanh toán (isPayment = true).\nĐơn A-0001: chưa tra được.";
