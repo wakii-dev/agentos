@@ -49,6 +49,7 @@ REPLY_NOTE_HANDOFFS = {
     (W2, "wf_ams_inc_08_1", "s03h_handoff"), (W2, "wf_ams_inc_21_1", "s05h_handoff"),
     (W2, "wf_ams_sr_22_1", "s03e_handoff"), (W2, "wf_ams_sr_13_1", "s06_handoff"),
     (W2, "wf_ams_inc_14_1", "s03e_handoff"),  # INC-14.1 2.1.0 (#2171, merged 2026-11-26)
+    (W2, "wf_ams_inc_06_1", "s03d_handoff"),  # INC-06.1 2.3.0 carrier_match ⇒ phản hồi người báo (#2499)
     (W4, "wf_ams_inc_02_3", "s03e_handoff"), (W5, "wf_ams_sr_04_2", "s07a_handoff_w102"),
     (W6, "wf_ams_sr_05_1", "s08b_handoff"),
 }

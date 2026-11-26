@@ -135,7 +135,7 @@
       "#2501 (2026-11-26, E2E FADS-52661 run_50927dab4de24330 sau !821): wf_ams_inc_21_1 1.7.1 — s00c luôn đọc dòng nhãn mã sản phẩm / MSP / SKU của ticket (label_windows, trên key đã cắt 10.000 ký tự) để nêu mã sai dạng (bad_codes), kể cả khi ô sku / skus đã có SKU hợp lệ (form tự điền mã 8 số); bộ SKU để kiểm không đổi (ô nhập thắng). Trong dãy mã sau nhãn: «a/b» gồm toàn SKU được tách và kiểm cả hai (label_skus, chỉ khi không nhập SKU), cụm có / hoặc . chứa dãy ≥ 5 chữ số mà không phải giá (1.990.000) và không toàn SKU được nêu nguyên cụm (label_odd); mã đọc từ chữ ticket được nêu theo chữ gốc của người dùng (label_codes tra trong 10.000 ký tự đầu của text, SP12345 thay vì sp12345), bỏ trùng không phân biệt hoa thường."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.3",
+    "pack_version": "0.7.4",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -238,7 +238,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.36.0",
+        "version": "1.37.0",
         "columns": [
           {
             "name": "team",
@@ -1140,10 +1140,10 @@
             "use_case": "INC-06.1",
             "project": "TADS",
             "conclusion": "rsa_shipment_mismatch",
-            "pl": null,
+            "pl": "PL1.1",
             "in_masterdata": false,
             "labels": [],
-            "team": null,
+            "team": "shipment",
             "priority": null,
             "assignee": null,
             "epic": "",
@@ -1154,6 +1154,34 @@
             "use_case": "INC-06.1",
             "project": "TADS",
             "conclusion": "shipment_missing",
+            "pl": "PL1.1",
+            "in_masterdata": false,
+            "labels": [],
+            "team": "shipment",
+            "priority": null,
+            "assignee": null,
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
+          },
+          {
+            "use_case": "INC-06.1",
+            "project": "TADS",
+            "conclusion": "carrier_mismatch",
+            "pl": "PL1.1",
+            "in_masterdata": false,
+            "labels": [],
+            "team": "shipment",
+            "priority": null,
+            "assignee": null,
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": ""
+          },
+          {
+            "use_case": "INC-06.1",
+            "project": "TADS",
+            "conclusion": "carrier_match",
             "pl": null,
             "in_masterdata": false,
             "labels": [],
@@ -1161,8 +1189,8 @@
             "priority": null,
             "assignee": null,
             "epic": "",
-            "requester_reply_result": "",
-            "requester_reply_cause": ""
+            "requester_reply_result": "Trạng thái giao hàng trên RSA đang khớp với trạng thái tại nhà vận chuyển.",
+            "requester_reply_cause": "Trạng thái hiện tại:"
           }
         ]
       },
@@ -3128,6 +3156,450 @@
               "BoomGia",
               "BoomGia_Hotsale"
             ]
+          }
+        ]
+      },
+      {
+        "name": "ams_carrier_providers",
+        "version": "1.0.0",
+        "description": "#2499 INC-06.1: nhà vận chuyển của vận đơn RSA → mã nhà cung cấp tích hợp (IntegrationProviderId) để đọc trạng thái thật ở hãng qua lc-carrier-read. carrier_code = shipmentInfo.carrierCode RSA (lc-cart CarrierName: 1 GRAB, 2 VNPOST, 3 VIETTELPOST, 4 AHAMOVE, 5 GHN, 6 LCD; shipment EnumCarrier XanhSM = 12); name_key = tên hãng bỏ dấu, chữ thường, bỏ dấu cách (dùng khi mã trống / lạ). provider_id: appsettings CI / UAT của shipment-execution-api và shipment-webhook-api (khối IntegrationProviders, hai môi trường trùng nhau). detail_read = 1 khi shipment-integration-api có thao tác detail-order cho hãng (Ahamove, GHN, Grab, VNPost, XanhSM); 0 ⇒ không gọi, trả Monitor kiểm tay trên portal hãng.",
+        "columns": [
+          {
+            "name": "carrier_code",
+            "type": "string"
+          },
+          {
+            "name": "name_key",
+            "type": "string"
+          },
+          {
+            "name": "provider",
+            "type": "string"
+          },
+          {
+            "name": "provider_name",
+            "type": "string"
+          },
+          {
+            "name": "provider_id",
+            "type": "string"
+          },
+          {
+            "name": "detail_read",
+            "type": "integer"
+          }
+        ],
+        "rows": [
+          {
+            "carrier_code": "1",
+            "name_key": "grab",
+            "provider": "grab",
+            "provider_name": "Grab",
+            "provider_id": "C14874E3-53A3-49C4-8612-93A87E9E52DE",
+            "detail_read": 1
+          },
+          {
+            "carrier_code": "2",
+            "name_key": "vnpost",
+            "provider": "vnpost",
+            "provider_name": "VNPost",
+            "provider_id": "AFB85F23-8422-4AC2-85E7-5A4253AC8BF7",
+            "detail_read": 1
+          },
+          {
+            "carrier_code": "3",
+            "name_key": "viettelpost",
+            "provider": "viettelpost",
+            "provider_name": "Viettel Post",
+            "provider_id": "5543C11B-5259-4250-8C09-1606784C7C62",
+            "detail_read": 0
+          },
+          {
+            "carrier_code": "4",
+            "name_key": "ahamove",
+            "provider": "ahamove",
+            "provider_name": "Ahamove",
+            "provider_id": "5AC63958-3FEC-4FB7-8C71-384589AF1DA8",
+            "detail_read": 1
+          },
+          {
+            "carrier_code": "5",
+            "name_key": "ghn",
+            "provider": "ghn",
+            "provider_name": "GHN",
+            "provider_id": "84BDA175-05A9-4AC1-93E6-A7CB0FE081B0",
+            "detail_read": 1
+          },
+          {
+            "carrier_code": "6",
+            "name_key": "longchaudelivery",
+            "provider": "lcd",
+            "provider_name": "Long Châu Delivery",
+            "provider_id": "7B66F44E-4FAC-405F-B484-2DD09D6AD6C0",
+            "detail_read": 0
+          },
+          {
+            "carrier_code": "12",
+            "name_key": "xanhsm",
+            "provider": "xanhsm",
+            "provider_name": "XanhSM",
+            "provider_id": "A2FE398D-C959-47B3-997E-D6CB796BE4BE",
+            "detail_read": 1
+          }
+        ]
+      },
+      {
+        "name": "ams_delivery_status_phase",
+        "version": "1.0.0",
+        "description": "#2499 INC-06.1 (luật AMS duyệt 23/11/2026): mã trạng thái giao hàng → giai đoạn (progress đang xử lý, delivered giao xong, canceled huỷ, return thất bại / hoàn hàng — shipment tự đưa Ahamove FAILED về return / inReturn nên đang hoàn và đã hoàn là MỘT giai đoạn; GHN DELIVERY_FAIL còn giao lại ⇒ đang xử lý). source rsa = statusCodeCurrent RSA (8 mã shipment); các nguồn còn lại = mã THÔ hãng trả qua lc-carrier-read (status, sub_status viết hoa; sub_status trống = mọi trạng thái phụ). RSA và hãng khác giai đoạn ⇒ lệch; mã không có trong bảng (VNPost trả tên trạng thái, GHN exception / damage / lost, XanhSM NOTFOUND…) ⇒ chưa đọc được trạng thái hãng ⇒ trả Monitor.",
+        "columns": [
+          {
+            "name": "source",
+            "type": "string"
+          },
+          {
+            "name": "status",
+            "type": "string"
+          },
+          {
+            "name": "sub_status",
+            "type": "string"
+          },
+          {
+            "name": "phase",
+            "type": "string"
+          }
+        ],
+        "rows": [
+          {
+            "source": "rsa",
+            "status": "CREATED",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "rsa",
+            "status": "CONFIRMED",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "rsa",
+            "status": "PICKING",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "rsa",
+            "status": "INDELIVERED",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "rsa",
+            "status": "DELIVERED",
+            "sub_status": "",
+            "phase": "delivered"
+          },
+          {
+            "source": "rsa",
+            "status": "CANCELED",
+            "sub_status": "",
+            "phase": "canceled"
+          },
+          {
+            "source": "rsa",
+            "status": "INRETURN",
+            "sub_status": "",
+            "phase": "return"
+          },
+          {
+            "source": "rsa",
+            "status": "RETURN",
+            "sub_status": "",
+            "phase": "return"
+          },
+          {
+            "source": "ghn",
+            "status": "READY_TO_PICK",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "ghn",
+            "status": "PICKING",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "ghn",
+            "status": "MONEY_COLLECT_PICKING",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "ghn",
+            "status": "PICKED",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "ghn",
+            "status": "STORING",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "ghn",
+            "status": "TRANSPORTING",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "ghn",
+            "status": "SORTING",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "ghn",
+            "status": "DELIVERING",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "ghn",
+            "status": "MONEY_COLLECT_DELIVERING",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "ghn",
+            "status": "DELIVERED",
+            "sub_status": "",
+            "phase": "delivered"
+          },
+          {
+            "source": "ghn",
+            "status": "CANCEL",
+            "sub_status": "",
+            "phase": "canceled"
+          },
+          {
+            "source": "ghn",
+            "status": "DELIVERY_FAIL",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "ghn",
+            "status": "WAITING_TO_RETURN",
+            "sub_status": "",
+            "phase": "return"
+          },
+          {
+            "source": "ghn",
+            "status": "RETURN",
+            "sub_status": "",
+            "phase": "return"
+          },
+          {
+            "source": "ghn",
+            "status": "RETURN_TRANSPORTING",
+            "sub_status": "",
+            "phase": "return"
+          },
+          {
+            "source": "ghn",
+            "status": "RETURN_SORTING",
+            "sub_status": "",
+            "phase": "return"
+          },
+          {
+            "source": "ghn",
+            "status": "RETURNING",
+            "sub_status": "",
+            "phase": "return"
+          },
+          {
+            "source": "ghn",
+            "status": "RETURNED",
+            "sub_status": "",
+            "phase": "return"
+          },
+          {
+            "source": "ahamove",
+            "status": "IDLE",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "ahamove",
+            "status": "ASSIGNING",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "ahamove",
+            "status": "ACCEPTED",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "ahamove",
+            "status": "IN PROCESS",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "ahamove",
+            "status": "COMPLETED",
+            "sub_status": "",
+            "phase": "delivered"
+          },
+          {
+            "source": "ahamove",
+            "status": "COMPLETED",
+            "sub_status": "FAILED",
+            "phase": "return"
+          },
+          {
+            "source": "ahamove",
+            "status": "COMPLETED",
+            "sub_status": "RETURNED",
+            "phase": "return"
+          },
+          {
+            "source": "ahamove",
+            "status": "CANCELLED",
+            "sub_status": "",
+            "phase": "canceled"
+          },
+          {
+            "source": "grab",
+            "status": "ALLOCATING",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "grab",
+            "status": "PENDING_PICKUP",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "grab",
+            "status": "PICKING_UP",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "grab",
+            "status": "PENDING_DROP_OFF",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "grab",
+            "status": "IN_DELIVERY",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "grab",
+            "status": "COMPLETED",
+            "sub_status": "",
+            "phase": "delivered"
+          },
+          {
+            "source": "grab",
+            "status": "CANCELED",
+            "sub_status": "",
+            "phase": "canceled"
+          },
+          {
+            "source": "grab",
+            "status": "FAILED",
+            "sub_status": "",
+            "phase": "return"
+          },
+          {
+            "source": "grab",
+            "status": "IN_RETURN",
+            "sub_status": "",
+            "phase": "return"
+          },
+          {
+            "source": "grab",
+            "status": "RETURNED",
+            "sub_status": "",
+            "phase": "return"
+          },
+          {
+            "source": "xanhsm",
+            "status": "SCHEDULING",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "xanhsm",
+            "status": "COMING",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "xanhsm",
+            "status": "ARRIVED",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "xanhsm",
+            "status": "JOURNEY",
+            "sub_status": "",
+            "phase": "progress"
+          },
+          {
+            "source": "xanhsm",
+            "status": "COMPLETED",
+            "sub_status": "",
+            "phase": "delivered"
+          },
+          {
+            "source": "xanhsm",
+            "status": "CCANCELLED",
+            "sub_status": "",
+            "phase": "canceled"
+          },
+          {
+            "source": "xanhsm",
+            "status": "DCANCELLED",
+            "sub_status": "",
+            "phase": "canceled"
+          },
+          {
+            "source": "xanhsm",
+            "status": "ACANCELLED",
+            "sub_status": "",
+            "phase": "canceled"
+          },
+          {
+            "source": "xanhsm",
+            "status": "PCANCELLED",
+            "sub_status": "",
+            "phase": "canceled"
+          },
+          {
+            "source": "xanhsm",
+            "status": "RETURN",
+            "sub_status": "",
+            "phase": "return"
+          },
+          {
+            "source": "xanhsm",
+            "status": "RETURNED",
+            "sub_status": "",
+            "phase": "return"
           }
         ]
       }

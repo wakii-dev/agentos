@@ -3,7 +3,8 @@
     "#2417 (2026-11-23): 2.2.0 — GỠ luật order_shipment_mismatch của #2414 (giả định của dev, không qua AMS): E2E CI đơn LCD …1874 / TADS-67485 lúc shipper đang giao (RSA Completed, vận đơn inDelivered — luồng bình thường) ra «lệch» ⇒ báo nhầm. Trở về so RSA hiển thị ↔ vận đơn như bản AMS duyệt; luật lệch thêm chờ AMS trả lời (hỏi group 23/11).",
     "INC-06.1 «Lệch trạng thái giao hàng ĐH ↔ NVC» Long Châu (spec ams-inc-06-1, #2025) 2.0.0: hand-written workflow on the INC-19.1 2.1.0 frame (orders one by one, Monitor SSO, one hand-off to WF-W1-02), Monitor step from the shared block ams_monitor_chosen (#2303). Moved from W4 (1.0.3, mock rsa-by-project + replay_web) to W2: W2 holds the LC aegis reads, the Monitor pattern and the conclusion table.",
     "Sources (aegis MR !347, merged 19/11/2026, conditions aegis #350): RSA getOrderHistory.shipment (statusCodeCurrent = the delivery status RSA shows, planningId) → lc-shipment-read.getShipmentBooking(planningId) (the booking shipment holds, read from its search index). The carrier itself (Long Châu Delivery, lc-delivery-read) is switched OFF at aegis (the API answers only an SM or the driver) ⇒ RSA = shipment concludes carrier_unverified (AMS checks the carrier portal). PL of a mismatch: spec OQ-2 open ⇒ the table row carries none, AMS picks it on the W1-02 card (typed pl wins).",
-    "#2414 (E2E CI 23/11 run_641ced09d7e24300, TADS-67442): 2.1.0 — đơn …7248 Completed mà vận đơn inDelivered ra «Khớp» vì chỉ so statusCodeCurrent ↔ booking. + luật order_shipment_mismatch: trạng thái ĐƠN có trong bảng order_ship_ok (dữ liệu bước s02b: Completed ⇒ delivered; Cancelled ⇒ canceled / return / inReturn) mà vận đơn không thuộc danh sách ⇒ Bước 5 (ams_w2_conclusions 1.28.0)."
+    "#2414 (E2E CI 23/11 run_641ced09d7e24300, TADS-67442): 2.1.0 — đơn …7248 Completed mà vận đơn inDelivered ra «Khớp» vì chỉ so statusCodeCurrent ↔ booking. + luật order_shipment_mismatch: trạng thái ĐƠN có trong bảng order_ship_ok (dữ liệu bước s02b: Completed ⇒ delivered; Cancelled ⇒ canceled / return / inReturn) mà vận đơn không thuộc danh sách ⇒ Bước 5 (ams_w2_conclusions 1.28.0).",
+    "#2499 (luật AMS duyệt 23/11/2026, aegis !388 lc-carrier-read): 2.3.0 — so thêm trạng thái giao RSA (statusCodeCurrent) với trạng thái THẬT ở nhà vận chuyển: s02c (hãng → IntegrationProviderId, bảng ams_carrier_providers 1.0.0), s02d getCarrierDelivery bằng phiên của Monitor, s02b xếp giai đoạn hai bên (bảng ams_delivery_status_phase 1.0.0). Luật carrier_unverified thay bằng carrier_mismatch (Bước 5 PL1.1 team shipment, cùng rsa_shipment_mismatch / shipment_missing — ams_w2_conclusions 1.36.0), carrier_unreadable (trả Monitor: assignee = Monitor, confirmed false) và carrier_match (Bước 8: reply_result / reply_cause ⇒ W1-02 chuyển W1-04 phản hồi người báo). Comment mỗi đơn: trạng thái + giờ RSA, shipment, hãng."
   ],
   "workflow": {
     "data_classes": [
@@ -12,7 +13,7 @@
       "shipment",
       "employee_identifier"
     ],
-    "data_purpose": "Kiểm lần lượt từng đơn trên ticket «Lệch trạng thái giao hàng ĐH ↔ NVC»: đọc đơn RSA Thuốc (trạng thái đơn, trạng thái giao RSA đang hiển thị, planningId, hãng, mã vận đơn) và vận đơn phía shipment (trạng thái, giờ đổi, các mốc) qua aegis bằng phiên của Monitor để kết luận lệch RSA ↔ shipment (Bước 5) hoặc phản hồi Requester (Bước 8); chỉ đọc, không ghi hệ thống nào. Không người gửi / nhận / tài xế.",
+    "data_purpose": "Kiểm lần lượt từng đơn trên ticket «Lệch trạng thái giao hàng ĐH ↔ NVC»: đọc đơn RSA Thuốc (trạng thái đơn, trạng thái giao RSA đang hiển thị, planningId, hãng, mã vận đơn) vận đơn phía shipment (trạng thái, giờ đổi, các mốc) và trạng thái thật ở nhà vận chuyển (mã trạng thái, các mốc) qua aegis bằng phiên của Monitor để kết luận lệch (Bước 5), trả Monitor khi chưa đọc được trạng thái hãng, hoặc phản hồi Requester (Bước 8); chỉ đọc, không ghi hệ thống nào. Không người gửi / nhận / tài xế.",
     "definition": {
       "domain": "ams",
       "inputs": [
@@ -221,7 +222,7 @@
         {
           "label": "Monitor (AMS)",
           "name": "monitor",
-          "note": "Bắt buộc: chọn Monitor trong danh sách đội AMS (bảng ams_monitors). Mọi tra cứu aegis của lượt (RSA, shipment) đứng tên Monitor này (phiên SSO theo email tài khoản Jira của họ); kết luận chuyển WF-W1-02 với Monitor này.",
+          "note": "Bắt buộc: chọn Monitor trong danh sách đội AMS (bảng ams_monitors). Mọi tra cứu aegis của lượt (RSA, shipment, nhà vận chuyển) đứng tên Monitor này (phiên SSO theo email tài khoản Jira của họ); kết luận chuyển WF-W1-02 với Monitor này.",
           "pattern": "^[A-Za-z0-9._-]{2,64}$",
           "required": true,
           "type": "string",
@@ -469,7 +470,8 @@
       ],
       "mcp_server_strategies": {
         "lc-rsa-order-read": "item_actor_sso",
-        "lc-shipment-read": "item_actor_sso"
+        "lc-shipment-read": "item_actor_sso",
+        "lc-carrier-read": "item_actor_sso"
       },
       "name": "INC-06.1 - Lệch trạng thái giao hàng ĐH ↔ NVC",
       "result_steps": [
@@ -480,7 +482,8 @@
             "reason",
             "status_name",
             "rsa_code",
-            "ship_code"
+            "ship_code",
+            "car_status"
           ],
           "columns_only": true,
           "headline": "reason",
@@ -494,7 +497,8 @@
             "reason": "Lý do",
             "status_name": "Trạng thái đơn",
             "rsa_code": "Giao hàng trên RSA",
-            "ship_code": "Vận đơn shipment"
+            "ship_code": "Vận đơn shipment",
+            "car_status": "Trạng thái ở nhà vận chuyển"
           },
           "step": "s03a_detect",
           "value_labels": {
@@ -504,7 +508,9 @@
               "no_shipment": "Chưa có vận đơn",
               "shipment_missing": "Shipment không có vận đơn",
               "rsa_shipment_mismatch": "Lệch RSA ↔ shipment",
-              "carrier_unverified": "Khớp — chưa kiểm nhà vận chuyển"
+              "carrier_mismatch": "Lệch RSA ↔ nhà vận chuyển",
+              "carrier_unreadable": "Chưa đọc được trạng thái hãng",
+              "carrier_match": "Khớp nhà vận chuyển"
             }
           }
         }
@@ -621,11 +627,11 @@
           "degrade_when_skipped": {
             "cases": [
               {
-                "reason": "Monitor ${monitor} đã chọn không có email trên tài khoản Jira (hoặc không tìm thấy tài khoản) — INC-06.1 tra RSA và shipment bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn, chưa kết luận. Chọn Monitor khác trong danh sách AMS (hoặc bổ sung email cho tài khoản Jira) rồi chạy lại.",
+                "reason": "Monitor ${monitor} đã chọn không có email trên tài khoản Jira (hoặc không tìm thấy tài khoản) — INC-06.1 tra RSA, shipment và nhà vận chuyển bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn, chưa kết luận. Chọn Monitor khác trong danh sách AMS (hoặc bổ sung email cho tài khoản Jira) rồi chạy lại.",
                 "when": "s00b_ticket_facts.rows_derived.0.has_monitor != 1"
               }
             ],
-            "reason": "Monitor ${monitor} đã chọn không có email trên tài khoản Jira (hoặc không tìm thấy tài khoản) — INC-06.1 tra RSA và shipment bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn, chưa kết luận. Chọn Monitor khác trong danh sách AMS (hoặc bổ sung email cho tài khoản Jira) rồi chạy lại."
+            "reason": "Monitor ${monitor} đã chọn không có email trên tài khoản Jira (hoặc không tìm thấy tài khoản) — INC-06.1 tra RSA, shipment và nhà vận chuyển bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn, chưa kết luận. Chọn Monitor khác trong danh sách AMS (hoặc bổ sung email cho tài khoản Jira) rồi chạy lại."
           },
           "depends_on": [
             "s01a_get_order_history"
@@ -647,7 +653,7 @@
             "derivations": [
               {
                 "as": "orders2",
-                "expr": "[{'order_code': c, 'failed': 1 if cell_text(map_value('status', rep)) == 'failed' else 0, 'refused': 1 if cell_text(map_value('status', rep)) == 'failed' and cell_text(map_value('reason', rep)) == 'not_permitted' and cell_text(map_value('code', rep)) == 'upstream_forbidden' else 0, 'found': 1 if not_null(h) and cell_text(map_value('orderCode', h)) != '' else 0, 'status_name': cell_text(map_value('orderStatusName', h)) if not_null(h) else '', 'rsa_code': cell_text(map_value('statusCodeCurrent', sh)) if not_null(sh) else '', 'planning_id': cell_text(map_value('planningId', sh)) if not_null(sh) else '', 'carrier': cell_text(map_value('carrierName', sh)) if not_null(sh) else '', 'tracking': cell_text(map_value('deliveryOrderCode', sh)) if not_null(sh) else ''} for i, c in enumerate(col['codes'] or []) for h in [(col['hist'] or [])[i] if i < len(col['hist'] or []) else None] for rep in [(col['report'] or [])[i] if i < len(col['report'] or []) else None] for sh in [map_value('shipment', h) if not_null(h) else None]]"
+                "expr": "[{'order_code': c, 'failed': 1 if cell_text(map_value('status', rep)) == 'failed' else 0, 'refused': 1 if cell_text(map_value('status', rep)) == 'failed' and cell_text(map_value('reason', rep)) == 'not_permitted' and cell_text(map_value('code', rep)) == 'upstream_forbidden' else 0, 'found': 1 if not_null(h) and cell_text(map_value('orderCode', h)) != '' else 0, 'status_name': cell_text(map_value('orderStatusName', h)) if not_null(h) else '', 'rsa_code': cell_text(map_value('statusCodeCurrent', sh)) if not_null(sh) else '', 'planning_id': cell_text(map_value('planningId', sh)) if not_null(sh) else '', 'carrier': cell_text(map_value('carrierName', sh)) if not_null(sh) else '', 'tracking': cell_text(map_value('deliveryOrderCode', sh)) if not_null(sh) else '', 'carrier_code': cell_text(map_value('carrierCode', sh)) if not_null(sh) else '', 'delivery_id': cell_text(map_value('deliveryId', sh)) if not_null(sh) else '', 'rsa_name': cell_text(map_value('statusName', sh)) if not_null(sh) else '', 'rsa_at': (text_replace(cell_text(map_value('statusLastTime', sh))[:16], 'T', ' ') + (' UTC' if cell_text(map_value('statusLastTime', sh))[-1:] == 'Z' else '')) if not_null(sh) else ''} for i, c in enumerate(col['codes'] or []) for h in [(col['hist'] or [])[i] if i < len(col['hist'] or []) else None] for rep in [(col['report'] or [])[i] if i < len(col['report'] or []) else None] for sh in [map_value('shipment', h) if not_null(h) else None]]"
               },
               {
                 "as": "plan_lookup",
@@ -697,7 +703,77 @@
         },
         {
           "depends_on": [
-            "s02a_get_shipment_booking"
+            "s01b_order_facts"
+          ],
+          "guard": "s00b_ticket_facts.rows_derived.0.has_monitor == 1",
+          "id": "s02c_carrier_lookup",
+          "inputs": {
+            "rows": [
+              {
+                "orders": "${s01b_order_facts.rows_derived.0.orders2}",
+                "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
+                "providers": "${table.ams_carrier_providers}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "carriers",
+                "expr": "[{'order_code': o['order_code'], 'delivery_id': o['delivery_id'], 'provider': cell_text(map_value('provider', p)), 'provider_name': cell_text(map_value('provider_name', p)) or o['carrier'], 'provider_id': cell_text(map_value('provider_id', p)), 'readable': 1 if not_null(p) and (num(map_value('detail_read', p)) or 0) == 1 and cell_text(map_value('provider_id', p)) != '' else 0} for o in (col['orders'] or []) if o['found'] == 1 and o['delivery_id'] != '' for p in [([x for x in (col['providers'] or []) if cell_text(map_value('carrier_code', x)) != '' and cell_text(map_value('carrier_code', x)) == o['carrier_code']] or [x for x in (col['providers'] or []) if cell_text(map_value('name_key', x)) != '' and cell_text(map_value('name_key', x)) == fold_text(text_replace(o['carrier'], ' ', ''))] or [None])[0]]]"
+              },
+              {
+                "as": "carrier_lookup",
+                "expr": "[{'provider_id': c['provider_id'], 'delivery_id': c['delivery_id'], 'monitor_email': cell_text(col['monitor_email'])} for c in col['carriers'] if c['readable'] == 1]"
+              },
+              {
+                "as": "carrier_codes",
+                "expr": "[c['order_code'] for c in col['carriers'] if c['readable'] == 1]"
+              },
+              {
+                "as": "n_carrier",
+                "expr": "len(col['carrier_codes'])"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#4.3",
+          "title": "Nhà vận chuyển của từng vận đơn (4.3): mã hãng / tên hãng RSA → mã nhà cung cấp tích hợp (bảng ams_carrier_providers); hãng chưa hỗ trợ đọc chi tiết thì không gọi",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s02c_carrier_lookup"
+          ],
+          "for_each": {
+            "actor_from": "${lookup.monitor_email}",
+            "as": "lookup",
+            "max_items": 10,
+            "on_item_error": "continue",
+            "over": "${s02c_carrier_lookup.rows_derived.0.carrier_lookup}"
+          },
+          "guard": "s02c_carrier_lookup.rows_derived.0.n_carrier",
+          "id": "s02d_get_carrier_delivery",
+          "params": {
+            "provider_id": "${lookup.provider_id}",
+            "delivery_id": "${lookup.delivery_id}"
+          },
+          "skill_ref": {
+            "skill_id": "mcp_lc_carrier_read_get_carrier_delivery",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#4.3",
+          "title": "Đọc trạng thái thật của vận đơn ở nhà vận chuyển — aegis lc-carrier-read, bằng phiên đăng nhập của Monitor (4.3)",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s02a_get_shipment_booking",
+            "s02d_get_carrier_delivery"
           ],
           "guard": "s00b_ticket_facts.rows_derived.0.has_monitor == 1",
           "id": "s02b_compare_facts",
@@ -709,7 +785,12 @@
                 "bk_items": "${s02a_get_shipment_booking.items?}",
                 "bk_report": "${s02a_get_shipment_booking.report?}",
                 "project": "${project_key}",
-                "use_case": "INC-06.1"
+                "use_case": "INC-06.1",
+                "carriers": "${s02c_carrier_lookup.rows_derived.0.carriers?}",
+                "cr_codes": "${s02c_carrier_lookup.rows_derived.0.carrier_codes?}",
+                "cr_items": "${s02d_get_carrier_delivery.items?}",
+                "cr_report": "${s02d_get_carrier_delivery.report?}",
+                "phases": "${table.ams_delivery_status_phase}"
               }
             ]
           },
@@ -721,8 +802,16 @@
                 "expr": "[{'order_code': c, 'b_failed': 1 if cell_text(map_value('status', rep)) == 'failed' else 0, 'bk': b} for j, c in enumerate(col['plan_codes'] or []) for b in [(col['bk_items'] or [])[j] if j < len(col['bk_items'] or []) else None] for rep in [(col['bk_report'] or [])[j] if j < len(col['bk_report'] or []) else None]]"
               },
               {
+                "as": "cmap",
+                "expr": "[{'order_code': c, 'c_failed': 1 if cell_text(map_value('status', rep)) == 'failed' else 0, 'cr': x} for j, c in enumerate(col['cr_codes'] or []) for x in [(col['cr_items'] or [])[j] if j < len(col['cr_items'] or []) else None] for rep in [(col['cr_report'] or [])[j] if j < len(col['cr_report'] or []) else None]]"
+              },
+              {
+                "as": "cfacts",
+                "expr": "[{'order_code': o['order_code'], 'provider_name': cell_text(map_value('provider_name', k)) or o['carrier'], 'readable': 1 if not_null(k) and k['readable'] == 1 and not_null(m) and m['c_failed'] == 0 and not_null(m['cr']) else 0, 'car_status': cell_text(map_value('status', m['cr'])) if not_null(m) and not_null(m['cr']) else '', 'car_sub': cell_text(map_value('subStatus', m['cr'])) if not_null(m) and not_null(m['cr']) else '', 'car_at': ((text_replace(sorted(ts)[-1][:16], 'T', ' ') + (' UTC' if sorted(ts)[-1][-1:] == 'Z' else '')) if len(ts) > 0 else ''), 'rsa_phase': ([cell_text(map_value('phase', r)) for r in (col['phases'] or []) if cell_text(map_value('source', r)) == 'rsa' and cell_text(map_value('status', r)) == upper_text(o['rsa_code'])] or [''])[0], 'car_phase': ([cell_text(map_value('phase', r)) for r in (col['phases'] or []) if cell_text(map_value('source', r)) == cell_text(map_value('provider', k)) and cell_text(map_value('status', r)) == upper_text(cs) and cell_text(map_value('sub_status', r)) == upper_text(cb)] or [cell_text(map_value('phase', r)) for r in (col['phases'] or []) if cell_text(map_value('source', r)) == cell_text(map_value('provider', k)) and cell_text(map_value('status', r)) == upper_text(cs) and cell_text(map_value('sub_status', r)) == ''] or [''])[0] if cs != '' else ''} for o in (col['orders'] or []) for k in [([x for x in (col['carriers'] or []) if x['order_code'] == o['order_code']] or [None])[0]] for m in [([x for x in col['cmap'] if x['order_code'] == o['order_code']] or [None])[0]] for cs in [cell_text(map_value('status', m['cr'])) if not_null(m) and not_null(m['cr']) else ''] for cb in [cell_text(map_value('subStatus', m['cr'])) if not_null(m) and not_null(m['cr']) else ''] for ts in [[cell_text(v) for v in [map_value(t, map_value('timeline', m['cr'])) for t in ['create', 'allocate', 'pickup', 'dropoff', 'completed', 'cancel', 'return', 'fail']] if cell_text(v) != ''] if not_null(m) and not_null(m['cr']) and not_null(map_value('timeline', m['cr'])) else []]]"
+              },
+              {
                 "as": "facts",
-                "expr": "[{'use_case': col['use_case'], 'project': col['project'], 'order_code': o['order_code'], 'state': ('read_failed' if (o['failed'] == 1 and o['refused'] == 0) or (not_null(r) and r['b_failed'] == 1) else 'order_not_found' if o['found'] == 0 else 'no_shipment' if o['planning_id'] == '' else 'shipment_missing' if (num(map_value('count', r['bk'] if not_null(r) else None)) or 0) == 0 else 'rsa_shipment_mismatch' if cell_text(map_value('statusCode', r['bk'] if not_null(r) else None)) != o['rsa_code'] else 'carrier_unverified'), 'status_name': o['status_name'], 'rsa_code': o['rsa_code'], 'ship_code': cell_text(map_value('statusCode', r['bk'])) if not_null(r) and not_null(r['bk']) else '', 'ship_at': text_replace(cell_text(map_value('statusLasttime', r['bk']))[:16], 'T', ' ') if not_null(r) and not_null(r['bk']) else '', 'carrier': o['carrier'], 'tracking': o['tracking']} for o in (col['orders'] or []) for r in [([x for x in col['bmap'] if x['order_code'] == o['order_code']] or [None])[0]]]"
+                "expr": "[{'use_case': col['use_case'], 'project': col['project'], 'order_code': o['order_code'], 'state': ('read_failed' if (o['failed'] == 1 and o['refused'] == 0) or (not_null(r) and r['b_failed'] == 1) else 'order_not_found' if o['found'] == 0 else 'no_shipment' if o['planning_id'] == '' else 'shipment_missing' if (num(map_value('count', r['bk'] if not_null(r) else None)) or 0) == 0 else 'rsa_shipment_mismatch' if cell_text(map_value('statusCode', r['bk'] if not_null(r) else None)) != o['rsa_code'] else 'carrier_unreadable' if not not_null(q) or q['readable'] == 0 or q['car_phase'] == '' or q['rsa_phase'] == '' else 'carrier_mismatch' if q['car_phase'] != q['rsa_phase'] else 'carrier_match'), 'status_name': o['status_name'], 'rsa_code': o['rsa_code'], 'ship_code': cell_text(map_value('statusCode', r['bk'])) if not_null(r) and not_null(r['bk']) else '', 'ship_at': (text_replace(cell_text(map_value('statusLasttime', r['bk']))[:16], 'T', ' ') + (' UTC' if cell_text(map_value('statusLasttime', r['bk']))[-1:] == 'Z' else '')) if not_null(r) and not_null(r['bk']) else '', 'carrier': o['carrier'], 'tracking': o['tracking'], 'rsa_name': o['rsa_name'], 'rsa_at': o['rsa_at'], 'provider_name': cell_text(map_value('provider_name', q)) or o['carrier'], 'car_status': cell_text(map_value('car_status', q)), 'car_sub': cell_text(map_value('car_sub', q)), 'car_at': cell_text(map_value('car_at', q)), 'car_phase': cell_text(map_value('car_phase', q))} for o in (col['orders'] or []) for r in [([x for x in col['bmap'] if x['order_code'] == o['order_code']] or [None])[0]] for q in [([x for x in col['cfacts'] if x['order_code'] == o['order_code']] or [None])[0]]]"
               },
               {
                 "as": "n_orders",
@@ -735,7 +824,7 @@
             "version": "1.0.1"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#4.2",
-          "title": "So trạng thái giao RSA đang hiển thị với vận đơn shipment (4.2): mỗi đơn đúng một trạng thái — chưa đọc được / không tìm thấy đơn / chưa có vận đơn / shipment không có vận đơn / lệch RSA ↔ shipment / khớp (nhà vận chuyển chưa kiểm được)",
+          "title": "So trạng thái giao RSA đang hiển thị với vận đơn shipment (4.2) và với trạng thái thật ở nhà vận chuyển (4.3): mỗi đơn đúng một trạng thái — chưa đọc được / không tìm thấy đơn / chưa có vận đơn / shipment không có vận đơn / lệch RSA ↔ shipment / lệch RSA ↔ nhà vận chuyển / khớp / chưa đọc được trạng thái hãng",
           "type": "ai_generated"
         },
         {
@@ -794,7 +883,7 @@
                   }
                 ],
                 "id": "shipment_missing",
-                "reason": "Bước 4.2 lệch: RSA có kế hoạch giao nhưng shipment không có vận đơn — Bước 5: gán PL (AMS chọn; đề xuất team Shipment)",
+                "reason": "Bước 4.2 lệch: RSA có kế hoạch giao nhưng shipment không có vận đơn → Bước 5: PL1.1, team Shipment kiểm lại vận đơn",
                 "severity": "info"
               },
               {
@@ -806,7 +895,7 @@
                   }
                 ],
                 "id": "rsa_shipment_mismatch",
-                "reason": "Bước 4.2 lệch: trạng thái giao RSA đang hiển thị khác vận đơn phía shipment — lỗi đồng bộ shipment → OMS/RSA → Bước 5: gán PL (AMS chọn)",
+                "reason": "Bước 4.2 lệch: trạng thái giao RSA đang hiển thị khác vận đơn phía shipment — đồng bộ shipment → RSA bị rớt → Bước 5: PL1.1, team Shipment đồng bộ lại trạng thái",
                 "severity": "info"
               },
               {
@@ -814,11 +903,35 @@
                   {
                     "column": "state",
                     "op": "==",
-                    "value": "carrier_unverified"
+                    "value": "carrier_mismatch"
                   }
                 ],
-                "id": "carrier_unverified",
-                "reason": "Bước 4.2 khớp: RSA khớp vận đơn shipment; trạng thái thật phía nhà vận chuyển chưa đọc được (nguồn Long Châu Delivery đang tắt) — AMS kiểm trên portal nhà vận chuyển rồi phản hồi Requester",
+                "id": "carrier_mismatch",
+                "reason": "Bước 4.3 lệch: trạng thái giao RSA đang hiển thị khác trạng thái thật ở nhà vận chuyển — cập nhật từ hãng về hệ thống bị rớt → Bước 5: PL1.1, team Shipment kiểm lại cập nhật từ hãng và đồng bộ trạng thái",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "carrier_unreadable"
+                  }
+                ],
+                "id": "carrier_unreadable",
+                "reason": "Bước 4.3: chưa đọc được trạng thái ở nhà vận chuyển (hãng chưa hỗ trợ đọc chi tiết, lỗi tra cứu hoặc mã trạng thái lạ) — Monitor kiểm tay trên portal nhà vận chuyển",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "carrier_match"
+                  }
+                ],
+                "id": "carrier_match",
+                "reason": "Bước 4.3 khớp: trạng thái giao RSA khớp trạng thái ở nhà vận chuyển → Bước 8: phản hồi người báo kèm trạng thái hiện tại",
                 "severity": "info"
               }
             ]
@@ -878,9 +991,11 @@
                 "n_orders": "${s00b_ticket_facts.rows_derived.0.n_orders}",
                 "pl_in": "${pl?}",
                 "pl_rank": [
+                  "carrier_mismatch",
                   "rsa_shipment_mismatch",
                   "shipment_missing"
-                ]
+                ],
+                "monitor": "${monitor}"
               }
             ]
           },
@@ -904,8 +1019,16 @@
                 "expr": "(cell_text(col['pl_in']) or cell_text(map_value('pl', col['ranked'][0])) or None) if col['has_pl'] == 1 else (cell_text(col['pl_in']) or None)"
               },
               {
+                "as": "to_monitor",
+                "expr": "1 if col['has_pl'] == 0 and len([m for m in col['rows'] if cell_text(map_value('check_id', m)) in ['carrier_unreadable', 'read_failed']]) > 0 else 0"
+              },
+              {
+                "as": "to_reply",
+                "expr": "1 if col['has_pl'] == 0 and col['to_monitor'] == 0 and len(col['rows']) > 0 and len([m for m in col['rows'] if cell_text(map_value('check_id', m)) != 'carrier_match']) == 0 else 0"
+              },
+              {
                 "as": "handoff_assignee",
-                "expr": "cell_text(map_value('assignee', col['ranked'][0])) if col['has_pl'] == 1 and cell_text(map_value('assignee', col['ranked'][0])) != '' else None"
+                "expr": "(cell_text(col['monitor']) or None) if col['to_monitor'] == 1 else (cell_text(map_value('assignee', col['ranked'][0])) if col['has_pl'] == 1 and cell_text(map_value('assignee', col['ranked'][0])) != '' else None)"
               },
               {
                 "as": "handoff_team",
@@ -916,16 +1039,32 @@
                 "expr": "(map_value('labels', col['ranked'][0]) or []) if col['has_pl'] == 1 else []"
               },
               {
+                "as": "handoff_confirmed",
+                "expr": "False if col['to_monitor'] == 1 else None"
+              },
+              {
                 "as": "ticket_sentence",
-                "expr": "'Ticket ' + col['issue_key'] + ((' (' + cell_text(col['issue_type']) + ')') if cell_text(col['issue_type']) != '' else '') + ': lệch trạng thái giao hàng đơn hàng ↔ nhà vận chuyển — ' + (('so RSA ↔ shipment lần lượt ' + cell_text(col['n_orders']) + ' đơn' + ((' (bỏ ' + cell_text(col['n_dropped']) + ' mã vượt giới hạn mỗi lượt)') if (num(col['n_dropped']) or 0) > 0 else '') + '.') if (num(col['n_orders']) or 0) > 0 else 'ticket và ô nhập chưa có mã đơn Long Châu 23 chữ số.')"
+                "expr": "'Ticket ' + col['issue_key'] + ((' (' + cell_text(col['issue_type']) + ')') if cell_text(col['issue_type']) != '' else '') + ': lệch trạng thái giao hàng đơn hàng ↔ nhà vận chuyển — ' + (('so RSA ↔ shipment ↔ nhà vận chuyển lần lượt ' + cell_text(col['n_orders']) + ' đơn' + ((' (bỏ ' + cell_text(col['n_dropped']) + ' mã vượt giới hạn mỗi lượt)') if (num(col['n_dropped']) or 0) > 0 else '') + '.') if (num(col['n_orders']) or 0) > 0 else 'ticket và ô nhập chưa có mã đơn Long Châu 23 chữ số.')"
               },
               {
                 "as": "order_lines",
-                "expr": "[('- Đơn ' + cell_text(map_value('order_code', m)) + ': ' + (('trạng thái đơn ' + (cell_text(map_value('status_name', f)) or 'chưa có tên') + '; RSA hiển thị giao hàng ' + (cell_text(map_value('rsa_code', f)) or 'chưa có vận đơn') + ((', shipment ' + cell_text(map_value('ship_code', f)) + ((' (đổi lúc ' + cell_text(map_value('ship_at', f)) + ')') if cell_text(map_value('ship_at', f)) != '' else '')) if cell_text(map_value('ship_code', f)) != '' else '') + ((', hãng ' + cell_text(map_value('carrier', f))) if cell_text(map_value('carrier', f)) != '' else '') + ((', mã vận đơn ' + cell_text(map_value('tracking', f))) if cell_text(map_value('tracking', f)) != '' else '')) if cell_text(map_value('check_id', m)) not in ('order_not_found', 'read_failed') else ('chưa đọc được' if cell_text(map_value('check_id', m)) == 'read_failed' else 'RSA không trả đơn')) + ' ⇒ ' + cell_text(map_value('reason', m)) + '.') for m in col['rows'] for f in [([x for x in (col['facts'] or []) if cell_text(map_value('order_code', x)) == cell_text(map_value('order_code', m))] or [None])[0]]]"
+                "expr": "[('- Đơn ' + cell_text(map_value('order_code', m)) + ': ' + (('RSA giao hàng «' + (cell_text(map_value('rsa_name', f)) or cell_text(map_value('rsa_code', f)) or 'chưa có vận đơn') + '»' + ((' (' + cell_text(map_value('rsa_code', f)) + ((', lúc ' + cell_text(map_value('rsa_at', f))) if cell_text(map_value('rsa_at', f)) != '' else '') + ')') if cell_text(map_value('rsa_code', f)) != '' else '') + ((', shipment ' + cell_text(map_value('ship_code', f)) + ((' (lúc ' + cell_text(map_value('ship_at', f)) + ')') if cell_text(map_value('ship_at', f)) != '' else '')) if cell_text(map_value('ship_code', f)) != '' else '') + ((', nhà vận chuyển ' + cell_text(map_value('provider_name', f)) + ' «' + cell_text(map_value('car_status', f)) + ((' / ' + cell_text(map_value('car_sub', f))) if cell_text(map_value('car_sub', f)) != '' else '') + '»' + ((' (lúc ' + cell_text(map_value('car_at', f)) + ')') if cell_text(map_value('car_at', f)) != '' else '')) if cell_text(map_value('car_status', f)) != '' else ((', hãng ' + cell_text(map_value('provider_name', f))) if cell_text(map_value('provider_name', f)) != '' else '')) + ((', mã vận đơn ' + cell_text(map_value('tracking', f))) if cell_text(map_value('tracking', f)) != '' else '')) if cell_text(map_value('check_id', m)) not in ('order_not_found', 'read_failed') else ('chưa đọc được' if cell_text(map_value('check_id', m)) == 'read_failed' else 'RSA không trả đơn')) + ' ⇒ ' + cell_text(map_value('reason', m)) + '.') for m in col['rows'] for f in [([x for x in (col['facts'] or []) if cell_text(map_value('order_code', x)) == cell_text(map_value('order_code', m))] or [None])[0]]]"
               },
               {
                 "as": "conclusion_sentence",
-                "expr": "('Kết luận ticket: lệch trạng thái giao hàng — chuyển ' + (col['handoff_pl'] if cell_text(col['handoff_pl']) != '' else 'team dự án (AMS chọn PL trên phiếu)') + ((', team ' + col['handoff_team']) if cell_text(col['handoff_team']) != '' else '') + ' (Bước 4.2 → Bước 5).') if col['has_pl'] == 1 else ('Kết luận ticket: còn đơn chưa đọc được — AMS kiểm tra quyền xem của Monitor rồi chạy lại trước khi phản hồi.' if len([m for m in col['rows'] if cell_text(map_value('check_id', m)) == 'read_failed']) > 0 else ('Kết luận ticket: Bước 8 — hỏi lại Requester mã đơn Long Châu (23 chữ số) bị lệch trạng thái giao hàng.' if (num(col['n_orders']) or 0) == 0 else 'Kết luận ticket: không thấy lệch RSA ↔ shipment — AMS kiểm trạng thái phía nhà vận chuyển (portal) rồi phản hồi Requester (Bước 8).'))"
+                "expr": "('Kết luận ticket: lệch trạng thái giao hàng — chuyển ' + (col['handoff_pl'] if cell_text(col['handoff_pl']) != '' else 'team dự án (AMS chọn PL trên phiếu)') + ((', team ' + upper_text(cell_text(col['handoff_team'])[:1]) + cell_text(col['handoff_team'])[1:]) if cell_text(col['handoff_team']) != '' else '') + (' kiểm lại cập nhật trạng thái từ nhà vận chuyển và đồng bộ lại' if cell_text(map_value('check_id', col['ranked'][0])) == 'carrier_mismatch' else ' đồng bộ lại trạng thái giao hàng shipment → RSA') + ' (Bước 4 → Bước 5).') if col['has_pl'] == 1 else (('Kết luận ticket: chưa đọc được trạng thái ở nhà vận chuyển — trả Monitor kiểm tay trên trang của nhà vận chuyển rồi phản hồi Requester.' if len([m for m in col['rows'] if cell_text(map_value('check_id', m)) == 'carrier_unreadable']) > 0 else 'Kết luận ticket: chưa đọc được đơn bằng tài khoản của Monitor — trả Monitor kiểm quyền xem đơn rồi chạy lại.') if col['to_monitor'] == 1 else ('Kết luận ticket: Bước 8 — hỏi lại Requester mã đơn Long Châu (23 chữ số) bị lệch trạng thái giao hàng.' if (num(col['n_orders']) or 0) == 0 else ('Kết luận ticket: trạng thái giao hàng RSA khớp nhà vận chuyển — phản hồi người báo kèm trạng thái hiện tại (Bước 8).' if col['to_reply'] == 1 else 'Kết luận ticket: không thấy lệch — phản hồi Requester (Bước 8).')))"
+              },
+              {
+                "as": "match_rows",
+                "expr": "[m for m in col['rows'] if cell_text(map_value('check_id', m)) == 'carrier_match']"
+              },
+              {
+                "as": "reply_result",
+                "expr": "(cell_text(map_value('requester_reply_result', col['match_rows'][0])) or None) if col['to_reply'] == 1 else None"
+              },
+              {
+                "as": "reply_cause",
+                "expr": "join_text([cell_text(map_value('requester_reply_cause', col['match_rows'][0]))] + ['Đơn ' + cell_text(map_value('order_code', f)) + ' — RSA «' + (cell_text(map_value('rsa_name', f)) or cell_text(map_value('rsa_code', f))) + '»' + ((' lúc ' + cell_text(map_value('rsa_at', f))) if cell_text(map_value('rsa_at', f)) != '' else '') + ', ' + cell_text(map_value('provider_name', f)) + ' «' + (map_value(cell_text(map_value('car_phase', f)), {'progress': 'đang giao', 'delivered': 'đã giao thành công', 'canceled': 'đã huỷ giao', 'return': 'giao thất bại / hoàn hàng'}) or cell_text(map_value('car_status', f))) + '»' + ((' lúc ' + cell_text(map_value('car_at', f))) if cell_text(map_value('car_at', f)) != '' else '') + '.' for m in col['match_rows'] for f in [([x for x in (col['facts'] or []) if cell_text(map_value('order_code', x)) == cell_text(map_value('order_code', m))] or [None])[0]] if not_null(f)], ' ') if col['to_reply'] == 1 else None"
               },
               {
                 "as": "ticket_note",
@@ -938,7 +1077,7 @@
             "version": "1.0.1"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#5",
-          "title": "Kết luận ticket (PL theo thứ hạng là dữ liệu của bước; PL nhập tay thắng), ghi chú ticket mỗi đơn một dòng",
+          "title": "Kết luận ticket (luật AMS 23/11): lệch ⇒ PL1.1 team Shipment; chưa đọc được trạng thái hãng ⇒ trả Monitor; khớp ⇒ phản hồi người báo (Bước 8). Ghi chú mỗi đơn một dòng: trạng thái + giờ của RSA và nhà vận chuyển",
           "type": "ai_generated"
         },
         {
@@ -960,7 +1099,10 @@
               "monitor": "${monitor}",
               "pl": "${s03c_ticket_text.rows_derived.0.handoff_pl?}",
               "project_key": "${project_key}",
-              "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}"
+              "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}",
+              "confirmed": "${s03c_ticket_text.rows_derived.0.handoff_confirmed?}",
+              "reply_result": "${s03c_ticket_text.rows_derived.0.reply_result?}",
+              "reply_cause": "${s03c_ticket_text.rows_derived.0.reply_cause?}"
             },
             "item_key": "${issue_key}:conclusion",
             "item_version": "${s00a_jira_get_issue.updated?}",
@@ -970,7 +1112,10 @@
               "assignee",
               "assignee_team",
               "pl",
-              "monitor"
+              "monitor",
+              "confirmed",
+              "reply_cause",
+              "reply_result"
             ]
           },
           "skill_ref": {
@@ -985,7 +1130,7 @@
       "tenant_timezone": "Asia/Ho_Chi_Minh",
       "workflow_id": "wf_ams_inc_06_1"
     },
-    "description": "Lệch trạng thái giao hàng đơn hàng ↔ nhà vận chuyển — trạng thái giao trên RSA khác vận đơn shipment / nhà vận chuyển. Đầu vào: Mã đơn hàng. Kết quả: Bước 5: lệch RSA ↔ shipment hoặc shipment không có vận đơn ⇒ gán PL (AMS chọn); Bước 8: khớp (AMS kiểm portal nhà vận chuyển) / chưa có vận đơn / không tìm thấy đơn.",
+    "description": "Lệch trạng thái giao hàng đơn hàng ↔ nhà vận chuyển — trạng thái giao trên RSA khác vận đơn shipment / trạng thái thật ở nhà vận chuyển. Đầu vào: Mã đơn hàng. Kết quả (luật AMS 23/11/2026): lệch RSA ↔ shipment / shipment không có vận đơn / lệch RSA ↔ nhà vận chuyển ⇒ PL1.1, team Shipment; chưa đọc được trạng thái hãng ⇒ trả Monitor kiểm tay trên portal hãng; khớp ⇒ phản hồi người báo kèm trạng thái hiện tại (Bước 8); chưa có vận đơn / không tìm thấy đơn ⇒ Bước 8.",
     "domain": "ams",
     "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_06_1.jsonl",
     "id": "wf_ams_inc_06_1",
@@ -1014,7 +1159,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.2.0"
+    "version": "2.3.0"
   },
   "include_blocks": [
     {
@@ -1034,6 +1179,17 @@
       "delegation_level": "L0",
       "display_name": "Long Châu — vận đơn phía shipment",
       "server_key": "lc-shipment-read",
+      "token_strategy": "user",
+      "transport": "aegis"
+    },
+    {
+      "allow_tools": [
+        "getCarrierDelivery"
+      ],
+      "base_url": "http://mcp-mock-lc-carrier-read.agentos.svc.cluster.local:8000/mcp/lc-carrier-read",
+      "delegation_level": "L0",
+      "display_name": "Long Châu — trạng thái vận đơn ở nhà vận chuyển",
+      "server_key": "lc-carrier-read",
       "token_strategy": "user",
       "transport": "aegis"
     }

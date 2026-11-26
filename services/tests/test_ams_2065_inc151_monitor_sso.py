@@ -91,7 +91,7 @@ def test_every_aegis_lookup_runs_as_the_monitor_and_only_in_inc_15_1():
         "wf_ams_inc_07_1": {"lc-loyalty-exchange-read", "lc-rsa-order-read"},
         "wf_ams_inc_19_1": {"lc-refund-read", "lc-rsa-order-read"},
         "wf_ams_sr_24_1": {"lc-booking-read", "lc-inventory-read"},
-        "wf_ams_inc_06_1": {"lc-rsa-order-read", "lc-shipment-read"}}
+        "wf_ams_inc_06_1": {"lc-rsa-order-read", "lc-shipment-read", "lc-carrier-read"}}  # #2499: + carrier read
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     assert {servers[k]["token_strategy"] for k in LC} == {"user"}  # INC-08.1, SR-02.1 …
     calls = {sid: s for sid, s in _steps().items() if _server(s)}
