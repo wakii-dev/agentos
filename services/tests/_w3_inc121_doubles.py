@@ -60,6 +60,13 @@ def _pending(suffix: str) -> dict[str, str | None]:
     return {"image_kind": "pending_status", "order_suffix": suffix}
 
 
+def _mrsa(number: str) -> dict[str, str | None]:
+    """The real mRSA order-detail screen: «Mã đơn hàng: <number>» under the status."""
+    return {"image_kind": "pending_status", "order_code": number, "ocr": (
+        f"Chi tiết đơn hàng\nHoàn tất cọc\nMã đơn hàng: {number}\nThẻ nạp (mẫu)\n"
+        "Trạng thái NCC: Đang xử lý")}
+
+
 def _partner(txn: str, *, partner: str = "yes", result: str = "Đối tác xác nhận giao dịch "
              "còn chờ xử lý (mẫu)") -> dict[str, str | None]:
     return {"image_kind": "partner_check", "is_partner": partner,
@@ -101,10 +108,11 @@ IMAGES: dict[str, dict[str, str | None]] = {
     "pending-8-so.png": _pending("21210001"),
     "anh-khac.png": {"image_kind": "other"},
     # AD-66 (2.1.2): the real mRSA order-detail screen writes «Mã đơn hàng: <7 digits>» under the
-    # status «Hoàn tất cọc»; the PIM «Quản lý tình trạng đơn hàng» screen prints the whole code
-    "mrsa-chi-tiet-1210001.png": {**_pending("1210001"), "ocr": (
-        "Chi tiết đơn hàng\nHoàn tất cọc\nMã đơn hàng: 1210001\nThẻ nạp (mẫu)\n"
-        "Trạng thái NCC: Đang xử lý")},
+    # status «Hoàn tất cọc»; the PIM «Quản lý tình trạng đơn hàng» screen prints the whole code.
+    # AD-67 (2.1.3): the model reads that line into ``order_code`` and leaves ``order_suffix`` empty
+    # (real run on CI) — 7 digits there are the order suffix; 6 or 8 digits are not
+    **{f"mrsa-chi-tiet-{name}.png": _mrsa(number) for name, number in (
+        ("1210001", "1210001"), ("lech", "1219999"), ("6-so", "210001"), ("8-so", "21210001"))},
     "pim-tinh-trang-1210001.png": {
         "image_kind": "pending_status", "order_code": _code("1210001"), "ocr": (
             "Quản lý tình trạng đơn hàng\n" + _code("1210001") + "\nThẻ nạp (mẫu) Đang xử lý\n"

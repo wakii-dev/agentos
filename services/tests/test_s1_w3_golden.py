@@ -376,6 +376,25 @@ def test_inc121_the_evidence_image_of_an_earlier_run_is_no_requester_image(tmp_p
                       "c121_bot_evidence_ignored_beside_requester_images"}
 
 
+def test_inc121_seven_digits_in_order_code_are_the_order_suffix(tmp_path, monkeypatch):
+    """AD-67 (real run of 2.1.2): the mRSA screen labels the 7 digits «Mã đơn hàng», so the model
+    returns them in ``order_code`` with ``order_suffix`` empty. s02e reads exactly-7-digit codes as
+    the suffix; without that rule the three mRSA cases fail, and the 6 / 8 digit case never
+    depended on it (mutation)."""
+    pack = _inc121_pack()
+    images = _derivation(_inc121_step(pack, "s02e_image_rows"), "images")
+    rule = "len(cn) == col['suffix_len'] and regex_match(cn, '^[0-9]+$')"
+    assert images["expr"].count(rule) == 1
+    images["expr"] = images["expr"].replace(rule, "False")
+    code, scores, _ = _run(tmp_path, INC121_GOLDEN, pack, tenant=FPTSHOP,
+                           monkeypatch=monkeypatch)
+    assert code == 1
+    assert {c["id"] for c in scores["cases"] if not c["strict"]} == {
+        "c121_mrsa_seven_digits_in_order_code_ok",
+        "c121_mrsa_seven_digits_in_order_code_mismatch",
+        "c121_mrsa_detail_and_pim_no_partner_image"}
+
+
 def _with_description(case: dict, extra: str) -> dict:
     case = copy.deepcopy(case)
     issue = case["mock"]["records"]["jira-requester-read"][0]["outputs"]["jira_get_issue"]
