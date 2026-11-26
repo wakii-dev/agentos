@@ -45,6 +45,11 @@ PHONE_FORMS = ("(090) " + "-".join(("111", "2222")), "/".join(("090", "111", "22
                ",".join(("090", "111", "2222")), "0901 " + "11" + "2222", "090 " + "111" + "2222")
 
 
+#: AD-66: ``pis-check-<run_id>.png`` of an earlier run (run_id = ``run_`` + 16 hex; no run of 9+
+#: digits in the source)
+BOT_EVIDENCE = "pis-check-run_a1b2c3d4e5f60718.png"
+
+
 def _code(tail: str) -> str:
     if tail == "1210009":
         return "11201np-MOCK-ORDER-1210009"
@@ -95,6 +100,19 @@ IMAGES: dict[str, dict[str, str | None]] = {
     "pending-6-so.png": _pending("210001"),
     "pending-8-so.png": _pending("21210001"),
     "anh-khac.png": {"image_kind": "other"},
+    # AD-66 (2.1.2): the real mRSA order-detail screen writes «Mã đơn hàng: <7 digits>» under the
+    # status «Hoàn tất cọc»; the PIM «Quản lý tình trạng đơn hàng» screen prints the whole code
+    "mrsa-chi-tiet-1210001.png": {**_pending("1210001"), "ocr": (
+        "Chi tiết đơn hàng\nHoàn tất cọc\nMã đơn hàng: 1210001\nThẻ nạp (mẫu)\n"
+        "Trạng thái NCC: Đang xử lý")},
+    "pim-tinh-trang-1210001.png": {
+        "image_kind": "pending_status", "order_code": _code("1210001"), "ocr": (
+            "Quản lý tình trạng đơn hàng\n" + _code("1210001") + "\nThẻ nạp (mẫu) Đang xử lý\n"
+            "Log gửi / nhận NCC")},
+    # AD-66: the evidence image a previous run attached (s06d / s06e file name). It reads like a
+    # pending screen of the order — the entry gate must drop it by name before any read
+    BOT_EVIDENCE: {**_pending("1210001"), "ocr": (
+        "Kết quả kiểm tra của đơn\nSố đơn (7 số cuối) 1210001\nTrạng thái NCC Đang xử lý")},
 }
 
 
@@ -102,11 +120,13 @@ def ocr_text(name: str) -> str | None:
     f = IMAGES.get(name)
     if f is None:
         return None
+    if f.get("ocr"):
+        return f["ocr"]
     if f["image_kind"] == "pending_status":
         return f"Chi tiết đơn hàng\n{f['order_suffix']}\nTrạng thái NCC: Đang xử lý"
     if f["image_kind"] == "partner_check":
-        return (f"Kiểm tra với đối tác\nMã giao dịch: {f['pending_txn_code']}\n"
-                f"Phản hồi: {f['partner_result']}")
+        return (f"Kiểm tra với đối tác\nĐơn vị xử lý: {f['partner_handler']}\n"
+                f"Mã giao dịch: {f['pending_txn_code']}\nPhản hồi: {f['partner_result']}")
     return "Ảnh chụp màn hình khác (mẫu)"
 
 
@@ -129,16 +149,30 @@ def _read_document(data, params, ctx) -> dict:
 
 def _model(vars_: dict, step: dict, spec: dict) -> dict:
     """The grounded extractor of ``s02d_image_fields``: the seven allowlisted fields of one image,
-    nothing else; a field the image does not carry is None."""
+    nothing else; a field the image does not carry is None.
+
+    AD-66 (2.1.2): only the MODEL is doubled. What it answers (``data`` + one quote per value, no
+    quote for an ``enum`` label) goes through the platform's own Phase-C check
+    (:func:`validate_extraction_result`, as op ``extract`` does) with the step's own ``fields``:
+    a value the document does not carry, or a label declared as free text, comes back null —
+    the 2.1.1 double returned its values unchecked and hid that ``image_kind`` was a ``string``."""
+    from services.api.config import settings
+    from services.runtime.ai.eval.extraction_validation import validate_extraction_result
+    from services.runtime.ai.extraction_contract import ENUM_TYPE, validate_field_config
+
     kinds = {op["kind"] for op in spec["operations"]}
     assert "extract" in kinds and str(step["id"]).startswith("s02d_image_fields"), (
         step["id"], sorted(kinds))
     op = next(o for o in spec["operations"] if o["kind"] == "extract")
-    names = [f["name"] for f in op["params"]["fields"]]
+    fields = validate_field_config(op["params"]["fields"], limits=settings)
     img = vars_.get("img") or {}
     got = IMAGES.get(str(img.get("file")), {})
     doc = str(img.get("text") or "")
-    return {"extraction": {"data": {n: _grounded(got.get(n), doc) for n in names}}}
+    data = {f["name"]: _grounded(got.get(f["name"]), doc) or None for f in fields}
+    evidence = {f["name"]: {"source_span": None if f["type"] == ENUM_TYPE or data[f["name"]] is None
+                            else {"quote": data[f["name"]]}} for f in fields}
+    return {"extraction": validate_extraction_result(doc, {"data": data, "evidence": evidence},
+                                                     fields)}
 
 
 _LONG_RUN = re.compile(r"(?<![A-Za-z0-9_-])[0-9]{9,}(?![A-Za-z0-9_-])")
