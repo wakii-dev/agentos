@@ -3784,11 +3784,17 @@
               "rows": "${s12a_rejected_sheet.rows_templated}"
             },
             "params": {
+              "columns": [
+                "Mã NV",
+                "Tên NV",
+                "Mã mẫu",
+                "Lý do"
+              ],
               "filename": "hr07a-rejected-list.xlsx"
             },
             "skill_ref": {
               "skill_id": "table_report_file",
-              "version": "1.0.1"
+              "version": "1.1.0"
             },
             "title": "Xuất Excel danh sách Bị loại",
             "type": "ai_generated"
@@ -3834,11 +3840,16 @@
               "rows": "${s13a_warning_sheet.rows_templated}"
             },
             "params": {
+              "columns": [
+                "Mã NV",
+                "Tên NV",
+                "Cảnh báo"
+              ],
               "filename": "hr07a-warning-list.xlsx"
             },
             "skill_ref": {
               "skill_id": "table_report_file",
-              "version": "1.0.1"
+              "version": "1.1.0"
             },
             "title": "Xuất Excel danh sách Cảnh báo",
             "type": "ai_generated"
@@ -3877,7 +3888,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.8.0"
+      "version": "1.8.1"
     },
     {
       "data_classes": [
