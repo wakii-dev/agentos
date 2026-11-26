@@ -21,10 +21,11 @@ from datetime import timedelta
 from typing import Any, Awaitable, Callable
 
 from temporalio import workflow
-from temporalio.exceptions import ActivityError, CancelledError
+from temporalio.exceptions import ActivityError
 
 from .reject_steps import decision_vars  # noqa: F401 — re-exported for workflow.py (#2149)
 from .workflow_resolve import _resolve
+from .workflow_step_policy import is_cancellation
 
 logger = logging.getLogger("agentos.workflow")
 
@@ -78,7 +79,7 @@ async def run_on_reject(
             on["activity"], resolved, start_to_close_timeout=activity_timeout)
         return {"on_reject_result": res}, None
     except ActivityError as exc:
-        if isinstance(exc.cause, CancelledError):
+        if is_cancellation(exc):   # one test with the run body's #2517 tail
             raise
         err = f"{type(exc.cause).__name__ if exc.cause else 'ActivityError'}: {exc.cause or exc}"
     except Exception as exc:  # noqa: BLE001 — a bad input ref must not undo the rejection
