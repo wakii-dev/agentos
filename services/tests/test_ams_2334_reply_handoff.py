@@ -204,7 +204,8 @@ def test_the_w2_conclusions_table_has_the_epic_and_requester_columns():
     assert table["rows"] and {(r["use_case"], r["epic"]) for r in table["rows"]
                               if r["epic"] != ""} == {("INC-03.1", "TADS-18205"),
                                                       ("INC-03.2", "TADS-18205"),
-                                                      ("INC-13.1", "TADS-1079")}  # #2416
+                                                      ("INC-13.1", "TADS-1079"),  # #2416
+                                                      ("INC-19.1", "TADS-2778")}  # #2484
     assert sum(1 for r in table["rows"] if r["epic"] == "TADS-18205") == 7
     filled = {r["conclusion"] for r in table["rows"] if r[REQUESTER[0]] and r[REQUESTER[1]]}
     assert filled == {"paid", "oms_gateway_mismatch", "partly_paid", "not_paid",
