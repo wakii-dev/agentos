@@ -194,7 +194,9 @@ def test_w1_02_lookup_derive_lookup_draft_get_real_rows_and_a_pack_table(db, eng
     tenants = _w1("wf_ams_w1_02", "mapping", "ams_pl_tenant")
     assert _out(steps[tenants])["rows_mapped"][0]["tenant"] == "long_chau"
     prompt = engine["model"].prompts[-1]
-    assert "TADS-9101" in prompt and "Dev phụ trách RSA Ecom, CTV" in prompt
+    # #2335 (5e22e2e7): the card narrative summarises the ticket's title + description only —
+    # never the PL, the assignee or the due date the run derived (those stay in the card)
+    assert "Tóm tắt vấn đề requester" in prompt and "Dev phụ trách RSA Ecom, CTV" not in prompt
     # the table was read BY NAME from pack_tables at install; provenance in the definition
     lookup = next(s for s in definition["steps"] if s["id"] == assignees)
     assert lookup["config"]["tables"][0]["name"] == "ams_assignee_by_pl"
@@ -246,6 +248,7 @@ def _publish_w1_02(db, pack: dict) -> None:
         publish(conn, wf_id, TENANT, owner)
 
 
+@pytest.mark.usefixtures("self_hosted_llm")  # W1-02 is published here: the GOV2 PII guard
 def test_w1_01_attachment_text_then_extract_then_rule(db, engine, tmp_path):
     engine["decision"] = "rejected"  # stop at the AMS confirmation, before any write
     wf = "wf_ams_w1_01"
