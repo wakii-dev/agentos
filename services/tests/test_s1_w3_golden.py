@@ -284,13 +284,96 @@ def test_inc121_no_run_of_nine_digits_outside_the_ocr_step(tmp_path, monkeypatch
                      ("c121_partner_txn_pis_digits_mismatch", "s02b_image_ocr"),
                      *(("c121_partner_txn_lettered_serial_masked", step)
                        for step in ("s02b_image_ocr", "s02c_image_text", "s02d_image_fields"))}
-    # the spaced phone is on the image (OCR output), the dotted one only in what the extractor
-    # returned (its own output) — both masked from s02c / s02e on
+    # the spaced phone (the partner's answer) is masked from s02c on, the dotted one from s02e on
     where = {(r["id"], step) for r in results for step, value in r["run"]["outputs"].items()
              if grouped(value)}
-    assert where == {("c121_partner_phone_grouped_masked", "s02b_image_ocr"),
-                     ("c121_partner_phone_grouped_masked", "s02d_image_fields"),
+    # 2.1.2 (AD-66): the handler's name with the dotted phone glued to letters stands on the image
+    # too (the real extraction check drops a value the image does not carry) — like the lettered
+    # serial above it is not a lone run, so it reaches the extractor; s02e masks it
+    assert where == {*(("c121_partner_phone_grouped_masked", step)
+                       for step in ("s02b_image_ocr", "s02c_image_text", "s02d_image_fields")),
                      ("c121_partner_txn_pis_digits_32_grouped", "s02b_image_ocr")}
+
+
+def test_inc121_image_labels_pass_the_real_extraction_check():
+    """AD-66 (run on a real ticket, 2.1.1): ``image_kind`` / ``is_partner`` were ``string`` fields, so
+    the platform asked for a verbatim quote of the label in the image text, found none and nulled
+    them — every real image read as ``other``. With the step's OWN fields the platform's Phase-C
+    check must keep the labels of a real mRSA order-detail screen and of a partner screen."""
+    from services.api.config import settings
+    from services.runtime.ai.eval.extraction_validation import validate_extraction_result
+    from services.runtime.ai.extraction_contract import validate_field_config
+
+    params = _inc121_step(load_w3_pack(), "s02d_image_fields")["params"]
+    fields = validate_field_config(params["fields"], limits=settings)
+    assert {f["name"]: f.get("options") for f in fields if f["type"] == "enum"} == {
+        "image_kind": ["pending_status", "partner_check", "other"],
+        "is_partner": ["yes", "no", "unknown"]}
+
+    def check(doc: str, answer: dict, quotes: dict) -> dict:
+        data = {f["name"]: answer.get(f["name"]) for f in fields}
+        evidence = {f["name"]: {"source_span": ({"quote": quotes[f["name"]]} if f["name"] in quotes
+                                                else None)} for f in fields}
+        return validate_extraction_result(doc, {"data": data, "evidence": evidence}, fields)
+
+    mrsa = ("Chi tiết đơn hàng Hoàn tất cọc Mã đơn hàng: 1210001 Thẻ nạp (mẫu) "
+            "Trạng thái NCC: Đang xử lý")
+    # the self-hosted tier quotes the line that made it choose the label, or gives no quote
+    for quotes in ({"image_kind": "Trạng thái NCC: Đang xử lý", "order_suffix": "Mã đơn hàng: 1210001"},
+                   {"order_suffix": "Mã đơn hàng: 1210001"}):
+        out = check(mrsa, {"image_kind": "pending_status", "order_suffix": "1210001"}, quotes)
+        assert out["data"]["image_kind"] == "pending_status", quotes
+        assert out["data"]["order_suffix"] == "1210001"
+        assert out["validation"] == {"outcome": "pass", "unverified_fields": []}
+    partner = "Kiểm tra với đối tác Mã giao dịch: PIS-MOCK-1210001 Phản hồi: còn chờ xử lý (mẫu)"
+    out = check(partner, {"image_kind": "partner_check", "is_partner": "yes",
+                          "pending_txn_code": "PIS-MOCK-1210001",
+                          "partner_result": "còn chờ xử lý (mẫu)"},
+                {"pending_txn_code": "Mã giao dịch: PIS-MOCK-1210001",
+                 "partner_result": "Phản hồi: còn chờ xử lý (mẫu)"})
+    assert (out["data"]["image_kind"], out["data"]["is_partner"]) == ("partner_check", "yes")
+    assert out["validation"]["unverified_fields"] == []
+    # a label outside the options is never trusted: it reads as no label (⇒ `other` in s02e)
+    out = check(mrsa, {"image_kind": "man_hinh_cho"}, {})
+    assert out["data"]["image_kind"] is None and out["validation"]["unverified_fields"] == ["image_kind"]
+
+
+@pytest.mark.parametrize("name", ["image_kind", "is_partner"])
+def test_inc121_a_label_declared_as_free_text_turns_the_golden_red(tmp_path, monkeypatch, name):
+    """Mutation (AD-66): back to ``string`` ⇒ the extractor double runs the real check, the label
+    is nulled and the image cases fail — the 2.1.1 golden could not see this."""
+    pack = _inc121_pack()
+    field = next(f for f in _inc121_step(pack, "s02d_image_fields")["params"]["fields"]
+                 if f["name"] == name)
+    field["type"] = "string"
+    del field["options"]
+    code, scores, _ = _run(tmp_path, INC121_GOLDEN, pack, tenant=FPTSHOP,
+                           monkeypatch=monkeypatch)
+    assert code == 1 and scores["metrics"]["decision_strict"] < 1.0
+
+
+def test_inc121_the_evidence_image_of_an_earlier_run_is_no_requester_image(tmp_path, monkeypatch):
+    """AD-66: ``pis-check-<run_id>.png`` (s06d names it, W1 attaches it) is dropped by name at the
+    entry gate — the pattern is the file name the workflow itself writes; without it the bot's
+    own evidence reads as the pending screen of the order (mutation ⇒ red)."""
+    pack = _inc121_pack()
+    pattern = _derivation(_inc121_step(pack, "s00b_ticket_facts"), "bot_image_pattern")
+    regex = re.compile(pattern["expr"].strip("'"))
+    for step_id in ("s06d_evidence", "s06e_ticket_text"):
+        names = set(re.findall(r"pis-check-\$\{run_id\}[.]png",
+                               json.dumps(_inc121_step(pack, step_id))))
+        assert names == {"pis-check-${run_id}.png"}, step_id
+    assert regex.search("pis-check-run_" + "0a1b" * 4 + ".png")
+    for requester_file in ("pis-check.png", "pis-check-run_.png", "anh-pis-check-run_" + "0a1b" * 4
+                           + ".png", "pis-check-run_" + "0a1b" * 4 + ".png.jpg"):
+        assert not regex.search(requester_file), requester_file
+    pattern["expr"] = "'^$'"
+    code, scores, _ = _run(tmp_path, INC121_GOLDEN, pack, tenant=FPTSHOP,
+                           monkeypatch=monkeypatch)
+    assert code == 1
+    failed = {c["id"] for c in scores["cases"] if not c["strict"]}
+    assert failed == {"c121_only_bot_evidence_image_asks_both",
+                      "c121_bot_evidence_ignored_beside_requester_images"}
 
 
 def _with_description(case: dict, extra: str) -> dict:

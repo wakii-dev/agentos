@@ -8,7 +8,8 @@
     "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
     "#2302 (spec ams-inc-12-1-aegis, B duyệt 2026-11-19): wf_ams_inc_12_1 2.0.0 — INC-12.1 (mRSA) + INC-12.3 (online, shop 30298) in ONE workflow, branch by the shop / order prefix; read-only through aegis: soft ticket read (jira-requester-read 1.1.0), the INC-03.1 image chain (pending_status + partner_check with 3 facts), ict-order-read, the new ict-pis-read, the provider-call log (ict-log-read searchPisPartnerCallLogs); tables ams_w3_order_status / ams_w3_pis_status / ams_w3_pis_type + ams_w3_conclusions 1.1.0 (INC-12 rows, requester_action); exactly one hand-off per run (ICT5 ⇒ WF-W1-02, missing info / no match ⇒ WF-W1-04 with evidence_files). pim / rsa-ecom mocks no longer called (no W3 step uses them). G8 pass 1: the evidence log note says what was read (not checked / no hit / read error / the hit), kind http >= 400 is a failed call too, read errors reach the reply as a fixed label (PIS code / HTTP status / reason, never the tool text), OCR text masked (lone runs of 9+ digits) before the extractor and no raw OCR / extraction / error column is kept, SO = 22–32 characters, issue_type not required. G8 pass 2: no shop typed / on the ticket and exactly one SO ⇒ shop = the SO's first 5 digits (R-3, F-16); the W1-02 cards take the type of the ticket read (typed issue_type = fallback); a failed read shows on the evidence as such (order read error label, images not checked); every extracted value is masked when it leaves s02e (runs of 9+ digits, also inside a code); http ⇒ «lỗi HTTP». G8 pass 3: (ii) also finds a PIS code that is a run of digits in the raw OCR text of the partner image, inline (F-80); groups of 9+ digits joined by ' ' / '.' / '-' are masked like a run (F-81). G8 fix4 (docs/ams-e2e-flow-standard.md, B duyệt 2026-11-20): the RSA ICT / PIS reads (s03a, now a one-item for_each, s03b, s04a) act as the ticket's Monitor (for_each actor_from ${order.monitor_email}, definition.mcp_server_strategies ict-order-read / ict-pis-read = item_actor_sso); the ticket and its images are read with the owner's Jira credential (jira-requester-read / jira-files = skill_owner_secret), as INC-03.1; the Log Center keeps the owner's API key (no per-person identity); no Monitor ⇒ no read, no hand-off, degraded (no_monitor); a lookup_error run (Monitor note on WF-W1-04) ends degraded; the W1-02 card carries monitor (monitor_name) + assignee_team, business_keys assignee_team / pl / monitor.",
     "#2420 (owner, 2026-11-23; aegis#311 MR !316): wf_ams_inc_12_1 2.1.0 — s02a pins mcp_jira_files_jira_get_attachment@1.1.0 with max_bytes / max_px = s00b image_max_bytes / image_max_px = int of tenant.<name> from deployment.tenant_params (fptshop, long_chau: 300000 / 1600, same keys as W2); s02c: a failed download whose report[i].code is in refused_codes (['invalid_arguments'] = an aegis 422 image_*) is not a download failure (refused_idx, out of failed_idx) — the picture has no text, so it is asked again like an unreadable picture (ocr_unread); 503 image_busy / 500 stay download_failed (system fault).",
-    "#2302 AD-65 (owner, 2026-11-26): wf_ams_inc_12_1 2.1.1 — the provider-call log read is switched OFF for now: step 4.3 (ict-log-read searchPisPartnerCallLogs) and its table 4.4 are not generated (binding INC-12.1#4), s04e_facts is now s04c_facts and takes fixed log_* values, so the result, the evidence image, the ticket note and the reply say 'chưa tra log lời gọi NCC' instead of 'không thấy lỗi'; the log never changed the PL, so the conclusions are the same. Why: the tool is not on aegis CI yet (aegis !363, stacked on the Draft !321, which needs the undeployed ict-log-center service of agentos-mcps); with the step gone the workflow has no ict-log-read usage, so the run door asks for no log-center connection. Put back when !363 is merged (binding + overlay steps s04c / s04d of 2.1.0)."
+    "#2302 AD-65 (owner, 2026-11-26): wf_ams_inc_12_1 2.1.1 — the provider-call log read is switched OFF for now: step 4.3 (ict-log-read searchPisPartnerCallLogs) and its table 4.4 are not generated (binding INC-12.1#4), s04e_facts is now s04c_facts and takes fixed log_* values, so the result, the evidence image, the ticket note and the reply say 'chưa tra log lời gọi NCC' instead of 'không thấy lỗi'; the log never changed the PL, so the conclusions are the same. Why: the tool is not on aegis CI yet (aegis !363, stacked on the Draft !321, which needs the undeployed ict-log-center service of agentos-mcps); with the step gone the workflow has no ict-log-read usage, so the run door asks for no log-center connection. Put back when !363 is merged (binding + overlay steps s04c / s04d of 2.1.0).",
+    "#2302 AD-66 (owner, 2026-11-26; run on FADS-52649): wf_ams_inc_12_1 2.1.2 — s02d_image_fields: image_kind and is_partner are `enum` fields (options pending_status / partner_check / other; yes / no / unknown). As `string` they needed a verbatim quote of the label in the image text, which no image carries, so the platform nulled them and every real image read as `other` (both image asks on every run). s00b_ticket_facts: the evidence image a previous run attached to the ticket (pis-check-run_<16 hex>.png — s06d / s06e file name) is not a requester image: bot_image_pattern drops it from images_raw (not counted, not downloaded, not read). Golden 66 cases; the extractor double runs the real validate_extraction_result."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -2890,8 +2891,12 @@
                   "expr": "[c for i, c in enumerate(col['image_codes_all']) if c not in col['image_codes_all'][:i]]"
                 },
                 {
+                  "as": "bot_image_pattern",
+                  "expr": "'(?i)^pis-check-run_[0-9a-f]{16}[.]png$'"
+                },
+                {
                   "as": "images_raw",
-                  "expr": "[{'id': cell_text(map_value('id', a, '')), 'filename': cell_text(map_value('filename', a, '')), 'mime': cell_text(map_value('mime_type', a, '')), 'size': num(map_value('size', a, 0))} for a in ((col['attachments'] or []) if col['ticket_read'] == 1 else []) if a and (regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^image/') or regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](jpe?g|png|heic|heif|webp)$'))]"
+                  "expr": "[{'id': cell_text(map_value('id', a, '')), 'filename': cell_text(map_value('filename', a, '')), 'mime': cell_text(map_value('mime_type', a, '')), 'size': num(map_value('size', a, 0))} for a in ((col['attachments'] or []) if col['ticket_read'] == 1 else []) if a and (regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^image/') or regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](jpe?g|png|heic|heif|webp)$')) and not regex_match(cell_text(map_value('filename', a, '')), col['bot_image_pattern'])]"
                 },
                 {
                   "as": "images_all",
@@ -3117,7 +3122,12 @@
                 {
                   "instruction": "Loại ảnh, trả đúng MỘT trong ba giá trị: pending_status = ảnh màn hình mRSA / RSA Ecom / PIM cho thấy đơn hoặc giao dịch đang chờ ('Đang xử lý', pending) — màn chi tiết đơn có số đơn ở góc trên bên trái; partner_check = ảnh kiểm tra với đối tác / nhà cung cấp (portal NCC, phản hồi của NCC, màn tra cứu của đối tác); other = mọi ảnh khác. Không chắc thì trả other",
                   "name": "image_kind",
-                  "type": "string"
+                  "options": [
+                    "pending_status",
+                    "partner_check",
+                    "other"
+                  ],
+                  "type": "enum"
                 },
                 {
                   "instruction": "Chỉ với ảnh màn chi tiết đơn của mRSA / RSA Ecom: số đơn ở góc trên bên trái (7 chữ số cuối của mã đơn), trích NGUYÊN VĂN; ảnh khác hoặc không thấy thì để trống",
@@ -3132,7 +3142,12 @@
                 {
                   "instruction": "Chỉ với ảnh kiểm tra với đối tác: bên xử lý / phản hồi trên ảnh là đối tác hoặc nhà cung cấp (không phải nhân viên shop hay AMS)? Trả đúng MỘT: yes, no, unknown; ảnh khác trả unknown",
                   "name": "is_partner",
-                  "type": "string"
+                  "options": [
+                    "yes",
+                    "no",
+                    "unknown"
+                  ],
+                  "type": "enum"
                 },
                 {
                   "instruction": "Tên đơn vị đối tác / nhà cung cấp xử lý trên ảnh (chỉ tên công ty hoặc dịch vụ); KHÔNG lấy tên cá nhân, SĐT, email; không có thì để trống",
@@ -4299,7 +4314,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.1"
+      "version": "2.1.2"
     },
     {
       "data_classes": [
