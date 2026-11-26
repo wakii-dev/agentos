@@ -45,7 +45,6 @@ W2 = "ams-w2-order-payment-investigation"
 WF = "wf_ams_inc_21_1"
 FADS_SUMMARY = "[AI TEST] Lỗi không in được boom giá sản phẩm - Nhiều sku không in hotsale"
 FADS_DESC = "||Shop||31438||\r\n|MSP|00030-037672\r\n00001002|\r\n|Mô tả|Không in được bom cấu hình|"
-BAD = "Mã 00030-037672 không phải mã sản phẩm 8 số, chưa kiểm."
 #: origin/ci 1.6.7 (52c6958f) per branch of ``branch_rows``: (reply_line, reply_result,
 #: reply_cause, handoff_pl, handoff_team) — frozen so no test needs a git ref.
 CI_REPLIES = {'boom_shown': ('[8b] SKU 99000106 tại shop 99901 đang có boom BoomGia trên dữ liệu In Bom. '
@@ -197,7 +196,7 @@ def render(p: dict, rows: list[dict], s00c: dict | None = None) -> tuple[list[di
     lines = inc21._derive_many(st["s05d_sku_lines"]["params"], rows)
     vars_ = {"s05c_conclusion_order": {"rows_sorted": rows}, "s05d_sku_lines": {"rows_derived": lines},
              "s00c_ticket_fields": {"rows_derived": [s00c or {"shop": "99901", "source": "nhập khi chạy",
-                                                              "bad_codes_text": "", "bad_only": 0}]},
+                                                              "ready": 1}]},
              "s05e_evidence": {"report": {}}, "issue_key": "FADS-1", "run_id": "run_x", "pl": None}
     row = _resolve_value(st["s05f_ticket_text"]["inputs"], vars_, fail_loud=True)["rows"][0]
     return lines, inc21._derive(st["s05f_ticket_text"]["params"], row)
@@ -214,38 +213,25 @@ def notes(p: dict | None = None) -> list[tuple[str, str]]:
     return out
 
 
-# ── #2498: a product code that is not an 8-digit SKU ─────────────────────────────────────────
+# ── #2498 → #2513: every code the user wrote on the product-code line is looked up ──────────
+# The owner reversed #2498 / #2501 on 2026-11-26 (#2513): an old-machine code such as 00030-037672
+# is a product code; it is looked up through the APIs like any SKU (no «không phải mã 8 số» line).
+# The token filters below (shop, warehouse, price, date, list marker, count, phone, IMEI) still hold.
 
 @pytest.mark.parametrize("typed", [{"sku": "00030-037672 00001002"},
                                    {"skus": ["00030-037672", "00001002"]}, {}],
                          ids=["typed-sku", "typed-skus", "ticket-msp-line"])
-def test_fads_52661_checks_the_valid_sku_and_names_the_other_code(typed):
+def test_fads_52661_looks_up_the_old_machine_code_too(typed):
     got = fields(pack(), FADS_SUMMARY, FADS_DESC, **typed)
-    assert (got["skus"], got["run_skus"], got["missing"]) == (["00001002"], ["00001002"], [])
-    assert (got["bad_codes"], got["bad_codes_text"]) == (["00030-037672"], "00030-037672")
-    row = dict(branch_rows(pack())["no_masterdata"], sku="00001002", shop="31438")
-    lines, out = render(pack(), [row], got)
-    note = out["ticket_note"].split("\n")
-    assert note[0].startswith("Đã kiểm dữ liệu In Bom") and "shop 31438" in note[0]
-    assert note[1:] == [lines[0]["team_line"], BAD]
-    assert lines[0]["team_line"].startswith("SKU 00001002: ngành hàng ")
-    assert out["reply_result"] == ("SKU 00001002: chưa có định nghĩa in boom cho ngành hàng / loại hàng của "
-                                   "sản phẩm.\n" + BAD)
-    assert out["reply_cause"].split("\n")[-1] == (
-        "Mã 00030-037672 không phải mã sản phẩm 8 số nên chưa kiểm; nhờ anh/chị bổ sung đúng mã sản "
-        "phẩm 8 số của sản phẩm lỗi.")
+    assert (got["skus"], got["run_skus"], got["missing"]) == (
+        ["00001002", "00030-037672"], ["00001002", "00030-037672"], [])
+    assert [x["sku"] for x in got["lookup"]] == ["00001002", "00030-037672"]
+    assert "bad_codes" not in got
 
 
-def test_a_ticket_with_only_a_malformed_code_stays_8a_and_names_it():
+def test_a_ticket_with_only_an_old_machine_code_is_looked_up():
     got = fields(pack(), "Không in được boom giá", "Shop 31438 MSP: 00030-037672", )
-    assert (got["skus"], got["missing"], got["bad_codes"]) == ([], ["mã sản phẩm (SKU)"], ["00030-037672"])
-    row = dict(branch_rows(pack())["need_info_ticket"], missing_text="mã sản phẩm (SKU)",
-               missing_reason="mã sản phẩm (SKU)")
-    _lines, out = render(pack(), [row], got)
-    assert out["ticket_note"].endswith("thiếu mã sản phẩm (SKU).\n" + BAD)
-    assert out["reply_result"].endswith(BAD)
-    assert out["reply_cause"] == ("Mã 00030-037672 không phải mã sản phẩm 8 số nên chưa kiểm; nhờ anh/chị "
-                                  "bổ sung đúng mã sản phẩm 8 số của sản phẩm lỗi.")  # one request
+    assert (got["skus"], got["missing"]) == (["00030-037672"], [])
 
 
 @pytest.mark.parametrize(("description", "typed"), [
@@ -255,9 +241,9 @@ def test_a_ticket_with_only_a_malformed_code_stays_8a_and_names_it():
     ("Shop 31438 SKU 00001002", {"sku": "31438"}),           # the shop typed in the SKU box
     ("Shop 31438", {"skus": ["00001002", "31438010"]}),       # a warehouse code is 8 digits
 ])
-def test_a_shop_a_warehouse_a_price_or_a_date_is_never_a_malformed_code(description, typed):
+def test_a_shop_a_warehouse_a_price_or_a_date_is_never_an_extra_code(description, typed):
     got = fields(pack(), "Không in được boom giá", description, **typed)
-    assert got["bad_codes"] == [] and got["bad_codes_text"] == "", got
+    assert got["extra_codes"] == [], got
     assert "00001002" in got["skus"]
 
 
@@ -269,57 +255,57 @@ def test_a_shop_a_warehouse_a_price_or_a_date_is_never_a_malformed_code(descript
     ("Shop 31438 boom giá MSP: 1. 00001002 2. 00001003", ["00001002", "00001003"]),   # numbered
     ("Shop 31438 boom giá MSP 00001002 0901234567", ["00001002"]),                    # a phone
     ("Shop 31438 boom giá MSP 00001002 356789012345678", ["00001002"]),               # an IMEI
+    ("Shop 31438 boom giá MSP: 00001002 1.500.000/2.000.000đ", ["00001002"]),          # a price pair
 ])
-def test_a_list_marker_a_count_a_phone_or_an_imei_is_never_a_malformed_code(description, skus):
+def test_a_list_marker_a_count_a_phone_or_an_imei_is_never_looked_up(description, skus):
     got = fields(pack(), "Không in được boom giá", description)
-    assert (got["skus"], got["bad_codes"]) == (skus, []), got["label_tokens"]
+    assert (got["skus"], got["extra_codes"]) == (skus, []), got["label_tokens"]
 
 
-@pytest.mark.parametrize(("description", "typed", "skus", "bad"), [
-    ("|Shop|31438|\n|MSP 2|00030-037672|", {}, [], ["00030-037672"]),   # a digit in the label cell
-    ("Shop 31438 boom giá MSP: SP12345 00001002", {}, ["00001002"], ["SP12345"]),  # as typed (#2501)
-    ("Shop 31438 boom giá", {"sku": "00030/037672"}, [], ["00030/037672"]),
-    ("Shop 31438 boom giá", {"sku": "00030.037672"}, [], ["00030.037672"]),
-    ("Shop 31438 boom giá", {"sku": "SP12345 00001002"}, ["00001002"], ["SP12345"]),
-    ("Shop 31438 boom giá", {"sku": "00001002/00001003"}, ["00001002", "00001003"], []),  # two SKUs
-    ("Shop 31438 boom giá", {"sku": "00001002/123"}, [], ["00001002/123"]),
+@pytest.mark.parametrize(("description", "typed", "skus"), [
+    ("|Shop|31438|\n|MSP 2|00030-037672|", {}, ["00030-037672"]),   # a digit in the label cell
+    ("Shop 31438 boom giá MSP: SP12345 00001002", {}, ["00001002", "SP12345"]),  # as typed (#2501)
+    ("Shop 31438 boom giá", {"sku": "00030/037672"}, ["00030", "037672"]),  # «/» always splits
+    ("Shop 31438 boom giá", {"sku": "00030.037672"}, ["00030.037672"]),
+    ("Shop 31438 boom giá", {"sku": "SP12345 00001002"}, ["00001002", "SP12345"]),
+    ("Shop 31438 boom giá", {"sku": "00001002/00001003"}, ["00001002", "00001003"]),  # two SKUs
+    ("Shop 31438 boom giá", {"sku": "00001002/123"}, ["00001002"]),  # «123» is no code shape
 ])
-def test_every_typed_piece_and_a_letter_led_label_code_is_checked_or_named(description, typed, skus,
-                                                                          bad):
+def test_every_typed_piece_and_a_letter_led_label_code_is_looked_up(description, typed, skus):
     got = fields(pack(), "Không in được boom giá", description, **typed)
-    assert (got["skus"], got["bad_codes"]) == (skus, bad)
+    assert got["skus"] == skus
 
 
-# ── #2501: the label line is read even with typed / pre-filled SKUs; a/b, dotted, original case ─
-
-def test_fads_52661_prefilled_skus_still_name_the_malformed_label_code():
+def test_fads_52661_prefilled_skus_still_look_up_the_label_code():
     got = fields(pack(), FADS_SUMMARY, FADS_DESC, skus=["00001002"])  # the run form's pre-fill
-    assert (got["skus"], got["run_skus"], got["missing"]) == (["00001002"], ["00001002"], [])
-    assert (got["bad_codes"], got["bad_codes_text"], got["bad_only"]) == (["00030-037672"], "00030-037672", 0)
+    assert (got["skus"], got["run_skus"], got["missing"]) == (
+        ["00001002", "00030-037672"], ["00001002", "00030-037672"], [])
 
 
-@pytest.mark.parametrize(("description", "typed", "skus", "bad"), [
-    ("Shop 31438 boom giá MSP: 00001002/00001003", {}, ["00001002", "00001003"], []),
-    ("Shop 31438 boom giá MSP: 00001002/0003-0376", {}, [], ["00001002/0003-0376"]),
-    ("Shop 31438 boom giá MSP: 00030.037672 00001002", {}, ["00001002"], ["00030.037672"]),
-    ("Shop 31438 boom giá MSP: 00030.037672 00001002", {"skus": ["00001002"]}, ["00001002"],
-     ["00030.037672"]),
-    ("Shop 31438 boom giá MSP: SP12345 00001002", {"skus": ["00001002"]}, ["00001002"], ["SP12345"]),
-    ("Shop 31438 boom giá MSP: SP12345", {"sku": "sp12345"}, [], ["sp12345"]),   # one name, typed first
+@pytest.mark.parametrize(("description", "typed", "skus"), [
+    ("Shop 31438 boom giá MSP: 00001002/00001003", {}, ["00001002", "00001003"]),
+    ("Shop 31438 boom giá MSP: 00001002/0003-0376", {}, ["00001002", "0003-0376"]),  # #2513 split
+    ("Shop 31438 boom giá MSP: 00001002/0003-0376", {"skus": ["00001002"]}, ["00001002", "0003-0376"]),
+    ("Shop 31438 boom giá MSP: 00001002 ngày 12/11/2026", {}, ["00001002"]),   # a date is no code
+    ("Shop 31438 boom giá MSP: 00030.037672 00001002", {}, ["00001002", "00030.037672"]),
+    ("Shop 31438 boom giá MSP: 00030.037672 00001002", {"skus": ["00001002"]},
+     ["00001002", "00030.037672"]),
+    ("Shop 31438 boom giá MSP: SP12345 00001002", {"skus": ["00001002"]}, ["00001002", "SP12345"]),
+    ("Shop 31438 boom giá MSP: SP12345", {"sku": "sp12345"}, ["sp12345"]),   # one code, typed first
     ("Shop 31438 boom giá MSP: 00001002 giá 1.990.000 1.990.000đ 12/11/2026", {"skus": ["00001002"]},
-     ["00001002"], []),
+     ["00001002"]),
 ])
-def test_a_slash_a_dotted_or_a_letter_led_label_code_is_split_or_named_as_written(description, typed,
-                                                                                 skus, bad):
+def test_a_slash_a_dotted_or_a_letter_led_label_code_is_split_or_kept_as_written(description, typed,
+                                                                                 skus):
     got = fields(pack(), "Không in được boom giá", description, **typed)
-    assert (got["skus"], got["bad_codes"]) == (skus, bad), got["label_tokens"]
+    assert got["skus"] == skus, got["label_tokens"]
 
 
 def test_the_patterns_are_step_data_and_fit_the_regex_bound():
     ders = {d["as"]: d["expr"] for d in steps(pack())["s00c_ticket_fields"]["params"]["derivations"]}
     for name in ("code_token", "code_label"):
         assert len(eval(ders[name])) <= 200  # noqa: S307 — a string literal of the pack
-    assert "col['sku_pattern']" in ders["bad_all"] and "col['shop']" in ders["bad_all"]
+    assert "col['sku_pattern']" in ders["extra_codes"] and "col['shop']" in ders["extra_codes"]
     assert "typed_tokens" not in ders and "col['typed_pieces']" in ders["typed_all"]
 
 
@@ -374,11 +360,11 @@ def test_two_skus_name_the_ticket_conclusion_once_from_the_top_sku():
 def test_republished_with_a_changelog_and_the_copies_agree():
     fin = pack()
     wf = next(w for w in fin["workflows"] if w["id"] == WF)
-    assert wf["version"] == "1.8.0"
+    assert wf["version"] == "1.9.0"
     assert any(c.startswith("#2498 / #2496 (2026-11-26") for c in fin["_comment"])
     assert any(c.startswith("#2501 (2026-11-26") for c in fin["_comment"])
     overlay = json.loads((PACKS / f"authoring/{W2}.json").read_text("utf-8"))
-    assert overlay["workflows"][WF]["version"] == "1.8.0"
+    assert overlay["workflows"][WF]["version"] == "1.9.0"
     assert any(c.startswith("#2498 / #2496 (2026-11-26") for c in overlay["pack"]["_comment"])
     assert any(c.startswith("#2501 (2026-11-26") for c in overlay["pack"]["_comment"])
     finished = steps(fin)
@@ -387,3 +373,11 @@ def test_republished_with_a_changelog_and_the_copies_agree():
         assert {k: finished[sid].get(k) for k in authored} == authored, sid
     draft = steps(json.loads((PACKS / f"drafts/{W2}.json").read_text("utf-8")))
     assert draft["s00c_ticket_fields"] == finished["s00c_ticket_fields"]
+
+
+@pytest.mark.parametrize("typed", ["00001002 1.500.000/2.000.000", "00001002 1.500.000/2.000.000đ",
+                                   "00001002 12-11-2026", "00001002 12/11/2026", "00001002 12.11.2026"])
+def test_a_typed_price_pair_or_date_is_never_looked_up(typed):
+    """#2513 review round 2: every «/» piece passes the price and date filters too."""
+    got = fields(pack(), "Không in được boom giá", "Shop 31438", sku=typed)
+    assert got["skus"] == ["00001002"], got["typed_pieces"]

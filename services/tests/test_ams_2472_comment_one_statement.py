@@ -54,7 +54,8 @@ def _derive(params: dict, row: dict) -> dict:
 def _out(**over) -> dict:
     row = {"check_id": "no_stock", "evidence_filename": "boom-evidence-run_x.png",
            "evidence_ref": "", "issue_key": "FADS-2103", "pl_in": None, "pl_row": "",
-           "team_row": "", "reply_causes": [], "reply_results": [], "bad_codes": "", "bad_only": 0,
+           "team_row": "", "reply_causes": [], "reply_results": [], "ready": 1, "reporter": "",
+           "comment_lines": [], "comment_actions": [], "check_ids": [],
            "top_sku": "99000107", "top_result": "không có tồn ở kho cần xét — đúng thiết kế",
            "shop": "99901", "source": "nhập khi chạy", "ticket_lines": [LINE], **over}
     return _derive(_steps(W2_FILE, "wf_ams_inc_21_1")["s05f_ticket_text"]["params"], row)
