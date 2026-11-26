@@ -1,0 +1,143 @@
+"""#2492 (playbook «Luồng 2 — chat», vận hành TADS-67604 / TADS-67617) — a chat turn routed to a
+use case the intake workflow (WF-W1-01) hands tickets to, naming ONE ticket, goes through the intake
+workflow: one confirm card with Monitor / PL, the early Monitor + Assignee write, then the use case
+— never the use case on its own (which wrote the Monitor only after approval and asked Project /
+Loại ticket again).
+
+Red when reverted:
+  * ``ticket_ref.find_one`` reads the one ticket key of a free-text turn ("INC 13.1 TADS-1 nhờ check");
+  * ``ticket_ref.reroute`` offers the intake workflow only for a target among its steps'
+    ``allowed_targets`` (data, no per-use-case code), never for another workflow / the intake / a
+    non-workflow label / no or two tickets;
+  * ``_intent_chat._route`` re-asks the gateway with that context when Stage A chose such a use
+    case, and replaces a use case picked on a clarify card.
+Synthetic hosts, keys and workflow ids only.
+"""
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+
+from services.runtime.intent import config as intent_config
+from services.runtime.intent import ticket_ref
+from services.runtime.intent.slot_derive_spec import parse
+from services.runtime.intent.turn_context import ContextCandidate
+
+JIRA = "jira.example.test"
+INTAKE = "wf_intake.t1"
+D_TICKET = {"into": "key", "projects": "FADS, TADS",
+            "from_url": {"hosts_config": "jira", "path": ["/browse/{value}"]},
+            "from_tool": [{"server": "jira", "tool": "jira_get_issue",
+                           "args": {"issue_key": "{value}"}, "take": "/key", "verify": True}]}
+DERIVE = parse(D_TICKET)
+HOSTS = frozenset({JIRA})
+
+
+@pytest.mark.parametrize(("text", "key"), [
+    ("INC 13.1 TADS-67621 Compare Báo Cáo Quỹ nhờ team check giúp", "TADS-67621"),
+    ("Nhờ kiểm tra TADS-7.", "TADS-7"),
+    (f"xem giúp https://{JIRA}/browse/FADS-52331 với", "FADS-52331"),
+    ("TADS-9 và lại TADS-9", "TADS-9"),                 # the same key twice is one ticket
+])
+def test_find_one_reads_the_ticket_of_a_free_text_turn(text, key):
+    assert ticket_ref.find_one(text, DERIVE, HOSTS) == key
+
+
+@pytest.mark.parametrize("text", ["INC-13.1 lệch quỹ", "TADS-1 và TADS-2", "OTHER-5 giúp em",
+                                  "https://jira.other.test/browse/TADS-1", "", "lệch quỹ"])
+def test_find_one_gives_nothing_otherwise(text):
+    assert ticket_ref.find_one(text, DERIVE, HOSTS) is None
+
+
+@pytest.fixture
+def intake(monkeypatch):
+    monkeypatch.setattr(intent_config, "ticket_intake_workflow", lambda tenant: INTAKE)
+    monkeypatch.setattr(intent_config, "derive_hosts", lambda tenant, name: HOSTS)
+    monkeypatch.setattr("services.runtime.intent.slot_derive.declared",
+                        lambda conn, label, tenant_id: {"ticket": D_TICKET}
+                        if label == f"workflow:{INTAKE}" else {})
+    definition = {"steps": [{"id": "s07c_action", "params": {"allowed_targets": ["wf_uc_a", "wf_uc_b"]}},
+                            {"id": "s07e", "params": {"allowed_targets": ["wf_fields"]}}]}
+    monkeypatch.setattr("services.runtime.ai.surface_cowork.workflow_context",
+                        lambda conn, wid, tenant: {"definition": definition} if wid == INTAKE else {})
+
+
+def _reroute(target, text="INC 19.1 TADS-67604 huỷ cọc không chi tiền"):
+    return ticket_ref.reroute(object(), tenant_id="t1", text=text, target=target)
+
+
+def test_a_use_case_the_intake_routes_goes_through_it(intake):
+    got = _reroute("workflow:wf_uc_a.t1")
+    assert isinstance(got, ContextCandidate) and got.label == f"workflow:{INTAKE}"
+    assert got.inputs == {"ticket": {"key": "TADS-67604"}}
+
+
+@pytest.mark.parametrize("target", ["workflow:wf_other.t1", f"workflow:{INTAKE}", "kb:hr", "status"])
+def test_anything_else_routes_as_before(intake, target):
+    assert _reroute(target) is None
+
+
+def test_no_or_two_tickets_route_as_before(intake):
+    assert _reroute("workflow:wf_uc_a.t1", "INC 19.1 huỷ cọc không chi tiền") is None
+    assert _reroute("workflow:wf_uc_a.t1", "TADS-1 với TADS-2") is None
+
+
+def test_feature_off_routes_as_before(intake, monkeypatch):
+    monkeypatch.setattr(intent_config, "ticket_intake_workflow", lambda tenant: None)
+    assert _reroute("workflow:wf_uc_a.t1") is None
+
+
+# ── _route ────────────────────────────────────────────────────────────────────
+
+@pytest.fixture
+def routed(monkeypatch):
+    from services.runtime.intent import context as intent_context
+    from services.runtime.intent import gateway as intent_gateway
+
+    seen: list = []
+    uc_plan = SimpleNamespace(kind="run_workflow", target="wf_uc_a.t1")
+
+    def fake_turn(conn, **kw):
+        seen.append(kw)
+        if kw["context"] is None and kw["chosen_label"] is None:  # Stage A chose the use case
+            return intent_gateway.GatewayOutcome(intent_gateway.OUTCOME_BLOCKED, plan=uc_plan,
+                                                 reason="target_not_allowed")
+        return intent_gateway.GatewayOutcome(intent_gateway.OUTCOME_BLOCKED,
+                                             reason="target_not_allowed")
+
+    monkeypatch.setattr(intent_gateway, "gateway_turn", fake_turn)
+    monkeypatch.setattr(intent_context, "allowed_labels",
+                        lambda *a, **k: intent_context.AllowedLabels(labels=()))
+    monkeypatch.setattr(ticket_ref, "propose", lambda conn, tenant_id, text: None)
+    return seen
+
+
+def _route(text, chosen=None):
+    from services.api import _intent_chat
+
+    return _intent_chat._route(None, SimpleNamespace(username="u1"), "t1", text=text,
+                               turn_id="turn_1", conversation_id=None, chosen_label=chosen)
+
+
+def test_stage_a_s_use_case_is_asked_again_through_the_intake(routed, monkeypatch):
+    found = ContextCandidate(f"workflow:{INTAKE}", INTAKE, {"ticket": {"key": "TADS-1"}})
+    monkeypatch.setattr(ticket_ref, "reroute", lambda conn, tenant_id, text, target:
+                        found if target == "workflow:wf_uc_a.t1" else None)
+    _route("INC 19.1 TADS-1 huỷ cọc")
+    assert len(routed) == 2 and routed[0]["context"] is None
+    assert routed[1]["chosen_label"] is None and routed[1]["context"].propose() is found
+
+
+def test_a_use_case_picked_on_the_clarify_card_is_replaced(routed, monkeypatch):
+    found = ContextCandidate(f"workflow:{INTAKE}", INTAKE, {"ticket": {"key": "TADS-1"}})
+    monkeypatch.setattr(ticket_ref, "reroute", lambda conn, tenant_id, text, target: found)
+    _route("INC 19.1 TADS-1 huỷ cọc", chosen="workflow:wf_uc_a.t1")
+    assert len(routed) == 1 and routed[0]["chosen_label"] is None
+    assert routed[0]["context"].propose() is found
+
+
+def test_without_a_ticket_nothing_changes(routed, monkeypatch):
+    monkeypatch.setattr(ticket_ref, "reroute", lambda conn, tenant_id, text, target: None)
+    _route("INC 19.1 huỷ cọc không chi tiền")
+    assert len(routed) == 1 and routed[0]["context"] is None
