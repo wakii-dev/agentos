@@ -399,9 +399,6 @@ be-checks:
   # because --maxfail=5 stopped it early). Six file-shards (CI_NODE_INDEX/TOTAL), the lints once.
   parallel: 6
   timeout: 2h
-  # TEMPORARY (owner, MR !800): red shards warn, they do not fail the pipeline — remove
-  # once a full six-shard run is green (#2495).
-  allow_failure: true
   # #2445: pip wheels cached across runs/shards (keyed on the dependency files); the six
   # shards otherwise each download the full requirements on every pipeline.
   variables:
