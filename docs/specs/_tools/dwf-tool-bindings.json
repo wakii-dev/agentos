@@ -2396,10 +2396,13 @@
     "dsms-shop-read": [
      "findDsmsShop",
      "getDsmsShop"
+    ],
+    "dsms-master-data": [
+     "getDsmsMasterData"
     ]
    },
    "verdict_pass1": "wrong_tool",
-   "note": "Thông tin tạo shop lấy từ ticket KSNH (MCP Jira); shop chưa tồn tại. spec ams-sr-05-1-go-live R-2 / R-6: đọc ticket bằng jira-requester-read (có email Monitor, như INC-08.1), dựng danh sách tra một dòng {mã, email Monitor} để mọi lệnh đọc DSMS mang SSO của Monitor (item_actor_sso); tra shop tham chiếu (cùng khu vực) theo mã, khớp ĐÚNG mã, rồi dựng giá trị shop đã mã hoá (trường chung chép từ shop tham chiếu, trường riêng từ thông tin KSNH; Typeshop theo R-5).",
+   "note": "Thông tin tạo shop lấy từ ticket KSNH (MCP Jira); shop chưa tồn tại. spec ams-sr-05-1-go-live R-2 / R-6: đọc ticket bằng jira-requester-read (có email Monitor, như INC-08.1), dựng danh sách tra một dòng {mã, email Monitor} để mọi lệnh đọc DSMS mang SSO của Monitor (item_actor_sso); tra shop tham chiếu (cùng khu vực) theo mã, khớp ĐÚNG mã, rồi dựng giá trị shop đã mã hoá (trường chung chép từ shop tham chiếu, trường riêng từ thông tin KSNH; Typeshop theo R-5). Bản 3 (#2504): đọc bảng KSNH trong mô tả ticket theo tên cột; đọc danh mục DSMS Area và ShopType theo Monitor (getDsmsMasterData, một lệnh mỗi danh mục) để đổi tên khu vực và loại shop ra mã; giá trị shop dựng sau lệnh đọc danh mục.",
    "verdict_pass2": "fixed",
    "after": {
     "jira-confluence.jira_get_attachment": [
@@ -2409,11 +2412,11 @@
       "title": "Danh sách tra DSMS: mã shop, mã shop mẫu và Monitor của ticket (người đứng tên mọi lệnh đọc)"
      }
     ],
-    "dsms-shop-read.getDsmsShop": [
+    "dsms-master-data.getDsmsMasterData": [
      {
       "definition": "column_derive",
       "suffix": "shop_value",
-      "title": "Dựng giá trị shop đã mã hoá: trường riêng từ KSNH, trường chung chép từ shop tham chiếu, Typeshop theo lựa chọn của AMS"
+      "title": "Dựng giá trị shop đã mã hoá: bảng KSNH trên ticket, khu vực và loại shop tra ra mã, phần chung chép từ shop mẫu nếu có, Typeshop theo lựa chọn của AMS"
      }
     ]
    }

@@ -71,7 +71,8 @@ def test_reads_stand_in_the_monitor_and_writes_in_the_approver():
     ticket's Monitor (item_actor_sso), never the runner (the W1-01 owner in the scanner chain); every DSMS
     write carries no per-item actor and stands in the approver (approver_sso), after the approval."""
     wf = _workflow("wf_ams_sr_05_1")
-    assert wf["definition"]["mcp_server_strategies"] == {
+    assert wf["definition"]["mcp_server_strategies"] == {  # bản 3 (#2504): the lists too
+        "dsms-master-data": "item_actor_sso",
         "dsms-shop-read": "item_actor_sso", "dsms-shop-write": "approver_sso"}
     steps = wf["definition"]["steps"]
     order = [s["id"] for s in steps]
@@ -103,15 +104,15 @@ def test_the_conclusion_goes_to_w1_02_once_per_ticket_and_no_comment_of_its_own(
 def test_without_a_complete_value_nothing_is_written():
     """OQ-12 / AD-14, re-cut by spec ams-sr-05-1-go-live R-6: shop_value is optional now (the value may be
     built from a reference shop), so the input gate no longer refuses a run without it. The fail-loud
-    property moves to s01f_shop_value: every DSMS write needs its ``ready`` (all 20 fields) and a value for
+    property moves to s01g_shop_value: every DSMS write needs its ``ready`` (all 20 fields) and a value for
     THIS shop; there is still no soft 'read only' write path. W1-01 keeps handing shop_value on."""
     wf = _workflow("wf_ams_sr_05_1")
     inputs = {i["name"]: i for i in wf["definition"]["inputs"]}
     assert inputs["shop_value"].get("required") is False and inputs["shop_value"]["handoff_carried"] is True
     steps = {s["id"]: s for s in wf["definition"]["steps"]}
     for sid in ("s04d_update_dsms_shop", "s05_create_dsms_shop", "s06b_create_dsms_warehouse"):
-        assert ("s01f_shop_value.rows_derived.0.ready == 1 and "
-                "s01f_shop_value.rows_derived.0.value.code == shop_code") in steps[sid]["guard"], sid
+        assert ("s01g_shop_value.rows_derived.0.ready == 1 and "
+                "s01g_shop_value.rows_derived.0.value.code == shop_code") in steps[sid]["guard"], sid
     assert "no_value" not in json.dumps(wf["definition"]["steps"], ensure_ascii=False)
 
 
@@ -137,7 +138,7 @@ _EDITABLE = {"legalEntity": "legal_entity", "region": "region", "area": "area", 
 
 
 def _shop_value(**row) -> dict:
-    """s01f_shop_value's own derivations on one row, through the real column_derive op."""
+    """s01g_shop_value's own derivations on one row, through the real column_derive op."""
     import asyncio
 
     import pandas as pd
@@ -146,9 +147,10 @@ def _shop_value(**row) -> dict:
     from services.runtime.operations.base import OpContext
     from services.runtime.specs.expr_engine import ExprEngine
 
-    step = next(s for s in _workflow("wf_ams_sr_05_1")["definition"]["steps"] if s["id"] == "s01f_shop_value")
+    step = next(s for s in _workflow("wf_ams_sr_05_1")["definition"]["steps"] if s["id"] == "s01g_shop_value")
     base = {"shop_code": "89903", "shop_type": None, "given": None, "fields": None, "ref_code": None, "ref": None,
-            "has_monitor": 1, **{f"e_{k}": None for k in _EDITABLE}}
+            "has_monitor": 1, "ksnh": None, "ksnh_rows": 0, "areas": None, "types": None,
+            **{f"e_{k}": None for k in _EDITABLE}}
     frame = pd.DataFrame([{**base, **row}])
     return asyncio.run(derive_column.execute(step["params"], frame, OpContext(expr=ExprEngine()))).iloc[0].to_dict()
 
@@ -211,7 +213,7 @@ def test_the_approver_can_change_every_copied_field_on_the_card():
     entries = {e["name"]: e for e in card["editable_inputs"] if isinstance(e, dict)}
     inputs = {i["name"]: i for i in wf["definition"]["inputs"]}
     for field, name in _EDITABLE.items():
-        assert entries[name]["suggested"] == f"${{s01f_shop_value.rows_derived.0.sug_{name}}}", name
+        assert entries[name]["suggested"] == f"${{s01g_shop_value.rows_derived.0.sug_{name}}}", name
         assert inputs[name]["required"] is False and inputs[name]["type"] == "string", name
     ref = {**_VALUE, "code": "89901", "status": True}
     own = {"name": "Shop", "nameOnBill": "NT", "address": "a", "district": "d", "ward": "w",
@@ -290,7 +292,8 @@ def _lookup(**row) -> dict:
     from services.runtime.specs.expr_engine import ExprEngine
 
     step = next(s for s in _workflow("wf_ams_sr_05_1")["definition"]["steps"] if s["id"] == "s01c_lookup")
-    base = {"shop_code": "89903", "ref_code": None, "monitor_email": "m@example.com", "connector_given": None}
+    base = {"shop_code": "89903", "ref_code": None, "monitor_email": "m@example.com", "connector_given": None,
+            "description": None}
     frame = pd.DataFrame([{**base, **row}])
     return asyncio.run(derive_column.execute(step["params"], frame, OpContext(expr=ExprEngine()))).iloc[0].to_dict()
 
@@ -329,9 +332,12 @@ def test_card_edits_rerun_the_right_steps_and_an_empty_shop_type_refuses_approva
 
     definition = _workflow("wf_ams_sr_05_1")["definition"]
     ids = lambda names: [s["id"] for s in dependent_steps(definition["steps"], "s02_approval", names)]  # noqa: E731
-    assert ids(["connector_code"]) == ["s01c_lookup", "s01d_find_dsms_shop", "s01e_get_dsms_shop",
-                                       "s01f_shop_value"]
-    assert ids(["shop_type"]) == ["s01f_shop_value"] and ids(["short_name"]) == ["s01f_shop_value"]
+    reads = ["s01c_lookup", "s01d_find_dsms_shop", "s01e_get_dsms_shop", "s01f_get_dsms_master_data",
+             "s01g_shop_value"]
+    assert ids(["connector_code"]) == reads
+    # bản 3: a reference shop typed on the card re-reads it (and everything after it)
+    assert ids(["reference_shop_code"]) == reads
+    assert ids(["shop_type"]) == ["s01g_shop_value"] and ids(["short_name"]) == ["s01g_shop_value"]
     assert set(required_missing(definition, "s02_approval", {})) == {"shop_type"}
     assert required_missing(definition, "s02_approval", {"shop_type": "FLCMOCK"}) == {}
 

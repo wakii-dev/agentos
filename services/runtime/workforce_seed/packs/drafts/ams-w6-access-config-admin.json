@@ -1165,6 +1165,7 @@
           }
         ],
         "mcp_server_strategies": {
+          "dsms-master-data": "item_actor_sso",
           "dsms-shop-read": "item_actor_sso",
           "dsms-shop-write": "approver_sso"
         },
@@ -1254,7 +1255,24 @@
             "depends_on": [
               "s01e_get_dsms_shop"
             ],
-            "id": "s01f_shop_value",
+            "id": "s01f_get_dsms_master_data",
+            "params": {
+              "template_code": "TODO_AUTHOR",
+              "tenant_name": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_dsms_master_data_get_dsms_master_data",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.6",
+            "title": "Tra DSMS: Pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, TK TM FPT, Vùng BH, đặc điểm kinh doanh; Typeshop theo mã (1.6)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01f_get_dsms_master_data"
+            ],
+            "id": "s01g_shop_value",
             "params": {
               "column_formats": "TODO_AUTHOR",
               "derivations": "TODO_AUTHOR"
@@ -1263,14 +1281,14 @@
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.6",
-            "title": "Dựng giá trị shop đã mã hoá: trường riêng từ KSNH, trường chung chép từ shop tham chiếu, Typeshop theo lựa chọn của AMS",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.7",
+            "title": "Dựng giá trị shop đã mã hoá: bảng KSNH trên ticket, khu vực và loại shop tra ra mã, phần chung chép từ shop mẫu nếu có, Typeshop theo lựa chọn của AMS",
             "type": "ai_generated"
           },
           {
             "approver_role": "TODO_AUTHOR",
             "depends_on": [
-              "s01f_shop_value"
+              "s01g_shop_value"
             ],
             "guard": "True",
             "id": "s02_approval",
