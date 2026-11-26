@@ -284,8 +284,14 @@ def test_the_hand_off_passes_only_w1_02_inputs_with_its_own_item_key():
     # #2456: chat_decided (#2380) = AMS approved W1-01's OWN chat card (s06_chat_confirm /
     # s06m_chat_confirm_monitor → s07g_chat_decided); the block has no such card (only
     # ib_use_case_approval on a mismatch), so it never sends it — every other key is shared
-    assert set(s07e["handoff_inputs"]) - {"chat_decided"} == set(hand["handoff_inputs"])
-    assert "chat_decided" in s07e["handoff_inputs"]
+    # #2515: pl_classify_only = W1-01's route column (ams_use_case_routes.concludes) and is
+    # W1-01-only. The block lives in the use-case packs (W2/W3, out of #2515's scope):
+    # ib_fields_plan.pl is '' for INC-15.1 (monitor_only) but, for INC-12.1 / INC-12.3, the
+    # ticket's existing PL — that hand-off still assigns the PL team + «1. Confirm» as on ci
+    # until the block passes the flag too (follow-up reported with #2515)
+    assert set(s07e["handoff_inputs"]) - {"chat_decided", "pl_classify_only"} == set(
+        hand["handoff_inputs"])
+    assert {"chat_decided", "pl_classify_only"} <= set(s07e["handoff_inputs"])
     conclusion = next(s for s in _wf(_w2(), WF)["definition"]["steps"]
                       if s["id"] == "s04e_handoff")["params"]["item_key"]
     assert conclusion != hand["item_key"]

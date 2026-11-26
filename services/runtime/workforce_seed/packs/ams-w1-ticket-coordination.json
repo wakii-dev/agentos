@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2515 (2026-11-26, chủ dự án chọn (a)): PL trên ticket AMS là trường PHÂN LOẠI. W1-02 1.49.0 — input handoff_only pl_classify_only (mặc định false = như cũ): true ⇒ ghi PL, không tra ams_assignee_by_pl (s01_mapping bỏ qua), không «1. Confirm»; s00_run_inputs.pl_classify_run, conclusion_run cần PL không-phân-loại hoặc đội, uc_unassigned nhận PL phân loại (cờ thắng cả labels / assignee của lượt kết luận); conclusion_run và uc_unassigned đều quyết theo team_handover (nhánh #2477/#2494: Assignee = Monitor khi Open, giữ trạng thái hoặc 3. Testing qua reply_to_testing), team_handover thay đuôi #2494 trên s07a/b/c, s07ha/hb/hc; s02e.card_plan_note ghi «chỉ phân loại». W1-01 1.67.0 — ams_use_case_routes 1.14.0 cột concludes (tính từ pack: use case tự kết luận kèm PL/đội), s07e_fields_handoff chuyển pl_classify_only = concludes. FADS-52689 run_ad841ba930354aee (phiếu gắn Monitor chọn Data ⇒ giao 33409 + 1. Confirm trước kết luận) ⇒ run_618d1c0acad24eeb không gắn Monitor. Use case không tự kết luận / chưa nhận diện ⇒ như cũ. Thẻ duyệt không đổi.",
     "#2494 (2026-11-26, chủ dự án quyết định): W1-02 1.48.0 — lượt gắn Monitor fields_only không PL/đội không chuyển 1. Confirm; fields_only có PL/đội vẫn chuyển như ci (s07a/b/c + chat s07ha/hb/hc; transition_only/assign_only giữ nhánh riêng); FADS-52657 run_0c16b3b93d1e44dd chuyển sớm khiến run_a8ea937f580540a0 không gắn Assignee. Giữ fallback #2477 chỉ Open/Re-Open. Kết luận không lỗi đi 3. Testing qua cờ có sẵn reply_to_testing của #2497 (một nguồn: true ⇒ s08/s08k gửi WF-W1-04 keep_status=false); cần thêm thông tin giữ trạng thái. Quy trình nguồn bật cờ ở #2506; không suy từ câu chữ. Không đổi phiếu duyệt hoặc WF-W1-04.",
     "#2377 (spec ams-sr-24-01 R-16, T-8b): ams_required_fields 1.1.0 + 2 rows for SR-24.01 (MSP 6–8 digits, shop 5 digits; the SAME patterns as wf_ams_sr_24_1 s00b_ticket_facts) so W1-01 branch B asks the requester before the use case; W1-01 1.55.1 re-publishes the table (a published workflow keeps the rows it was published with, #2066).",
     "W1 'Điều phối ticket AMS' — FINISHED pack = drafts/ams-w1-ticket-coordination.json + authoring/ams-w1-ticket-coordination.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
@@ -242,298 +243,359 @@
         {
           "name": "needs_confirmation",
           "type": "integer"
+        },
+        {
+          "name": "concludes",
+          "type": "boolean"
         }
       ],
-      "description": "Use case (mã sub của template) → workflow xử lý — sinh từ template, chỉ các workflow bắt đầu từ ticket. needs_confirmation = 1 (#2062, B 2026-11-13: chỉ SR-10.1; use case khác cần thì bật ở dòng của nó) ⇒ ticket chỉ chuyển «1. Confirm» khi đã có xác nhận đồng ý hợp lệ (W1-01 s08c_confirm_facts); 0 ⇒ như cũ.",
+      "description": "Use case (mã sub của template) → workflow xử lý — sinh từ template, chỉ các workflow bắt đầu từ ticket. needs_confirmation = 1 (#2062, B 2026-11-13: chỉ SR-10.1; use case khác cần thì bật ở dòng của nó) ⇒ ticket chỉ chuyển «1. Confirm» khi đã có xác nhận đồng ý hợp lệ (W1-01 s08c_confirm_facts); 0 ⇒ như cũ. concludes (#2515, chủ dự án 2026-11-26) = workflow use case tự chuyển kết luận cho WF-W1-02 kèm PL/đội lấy từ chính kết quả của nó (bước workflow_handoff → wf_ams_w1_02, không fields_only, pl/assignee_team tham chiếu đầu ra một bước) — test services/tests/test_ams_2515_pl_classification.py tính lại từ các pack và đòi khớp từng dòng. true ⇒ W1-01 s07e_fields_handoff đặt pl_classify_only: PL chọn ở phiếu gắn Monitor chỉ là phân loại, đội + «1. Confirm» do kết luận có lỗi quyết định; false / không có dòng ⇒ như cũ.",
       "name": "ams_use_case_routes",
       "rows": [
         {
           "use_case": "INC-03.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_03_1"
+          "workflow_id": "wf_ams_inc_03_1",
+          "concludes": true
         },
         {
           "use_case": "INC-03.2",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_03_2"
+          "workflow_id": "wf_ams_inc_03_2",
+          "concludes": true
         },
         {
           "use_case": "INC-07.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_07_1"
+          "workflow_id": "wf_ams_inc_07_1",
+          "concludes": true
         },
         {
           "use_case": "INC-08.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_08_1"
+          "workflow_id": "wf_ams_inc_08_1",
+          "concludes": true
         },
         {
           "use_case": "INC-10.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_10_1"
+          "workflow_id": "wf_ams_inc_10_1",
+          "concludes": false
         },
         {
           "use_case": "INC-11.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_11_1"
+          "workflow_id": "wf_ams_inc_11_1",
+          "concludes": true
         },
         {
           "use_case": "INC-14.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_14_1"
+          "workflow_id": "wf_ams_inc_14_1",
+          "concludes": true
         },
         {
           "use_case": "INC-15.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_15_1"
+          "workflow_id": "wf_ams_inc_15_1",
+          "concludes": true
         },
         {
           "use_case": "INC-15.2",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_15_2"
+          "workflow_id": "wf_ams_inc_15_2",
+          "concludes": true
         },
         {
           "use_case": "INC-21.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_21_1"
+          "workflow_id": "wf_ams_inc_21_1",
+          "concludes": true
         },
         {
           "use_case": "SR-02.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_sr_02_1"
+          "workflow_id": "wf_ams_sr_02_1",
+          "concludes": false
         },
         {
           "use_case": "SR-22.2",
           "workflow_id": "wf_ams_sr_22_2",
-          "needs_confirmation": 0
+          "needs_confirmation": 0,
+          "concludes": true
         },
         {
           "use_case": "SR-22.1",
           "workflow_id": "wf_ams_sr_22_1",
-          "needs_confirmation": 0
+          "needs_confirmation": 0,
+          "concludes": true
         },
         {
           "use_case": "SR-22.3",
           "workflow_id": "wf_ams_sr_22_3",
-          "needs_confirmation": 0
+          "needs_confirmation": 0,
+          "concludes": true
         },
         {
           "use_case": "SR-23.1",
           "workflow_id": "wf_ams_sr_23_1",
-          "needs_confirmation": 0
+          "needs_confirmation": 0,
+          "concludes": true
         },
         {
           "use_case": "SR-23.2",
           "workflow_id": "wf_ams_sr_23_2",
-          "needs_confirmation": 0
+          "needs_confirmation": 0,
+          "concludes": true
         },
         {
           "use_case": "SR-23.3",
           "workflow_id": "wf_ams_sr_23_3",
-          "needs_confirmation": 0
+          "needs_confirmation": 0,
+          "concludes": true
         },
         {
           "use_case": "SR-03.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_sr_03_1"
+          "workflow_id": "wf_ams_sr_03_1",
+          "concludes": false
         },
         {
           "use_case": "SR-13.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_sr_13_1"
+          "workflow_id": "wf_ams_sr_13_1",
+          "concludes": true
         },
         {
           "use_case": "INC-01.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_01_1"
+          "workflow_id": "wf_ams_inc_01_1",
+          "concludes": true
         },
         {
           "use_case": "INC-05.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_05_1"
+          "workflow_id": "wf_ams_inc_05_1",
+          "concludes": true
         },
         {
           "use_case": "INC-12.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_12_1"
+          "workflow_id": "wf_ams_inc_12_1",
+          "concludes": true
         },
         {
           "use_case": "INC-12.3",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_12_1"
+          "workflow_id": "wf_ams_inc_12_1",
+          "concludes": true
         },
         {
           "use_case": "INC-16.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_16_1"
+          "workflow_id": "wf_ams_inc_16_1",
+          "concludes": true
         },
         {
           "use_case": "INC-16.2",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_16_2"
+          "workflow_id": "wf_ams_inc_16_2",
+          "concludes": true
         },
         {
           "use_case": "INC-19.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_19_1"
+          "workflow_id": "wf_ams_inc_19_1",
+          "concludes": true
         },
         {
           "use_case": "INC-13.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_13_1"
+          "workflow_id": "wf_ams_inc_13_1",
+          "concludes": true
         },
         {
           "use_case": "INC-02.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_02_1"
+          "workflow_id": "wf_ams_inc_02_1",
+          "concludes": false
         },
         {
           "use_case": "INC-02.2",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_02_2"
+          "workflow_id": "wf_ams_inc_02_2",
+          "concludes": false
         },
         {
           "use_case": "INC-02.3",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_02_3"
+          "workflow_id": "wf_ams_inc_02_3",
+          "concludes": true
         },
         {
           "use_case": "INC-04.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_04_1"
+          "workflow_id": "wf_ams_inc_04_1",
+          "concludes": true
         },
         {
           "use_case": "INC-04.2",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_04_2"
+          "workflow_id": "wf_ams_inc_04_2",
+          "concludes": true
         },
         {
           "use_case": "INC-06.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_06_1"
+          "workflow_id": "wf_ams_inc_06_1",
+          "concludes": true
         },
         {
           "use_case": "INC-09.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_09_1"
+          "workflow_id": "wf_ams_inc_09_1",
+          "concludes": true
         },
         {
           "use_case": "INC-18.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_18_1"
+          "workflow_id": "wf_ams_inc_18_1",
+          "concludes": true
         },
         {
           "use_case": "SR-01.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_sr_01_1"
+          "workflow_id": "wf_ams_sr_01_1",
+          "concludes": false
         },
         {
           "use_case": "SR-01.2",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_sr_01_2"
+          "workflow_id": "wf_ams_sr_01_2",
+          "concludes": false
         },
         {
           "use_case": "SR-04.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_sr_04_1"
+          "workflow_id": "wf_ams_sr_04_1",
+          "concludes": false
         },
         {
           "use_case": "SR-04.2",
           "needs_confirmation": 1,
-          "workflow_id": "wf_ams_sr_04_2"
+          "workflow_id": "wf_ams_sr_04_2",
+          "concludes": false
         },
         {
           "use_case": "SR-11.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_sr_11_1"
+          "workflow_id": "wf_ams_sr_11_1",
+          "concludes": false
         },
         {
           "use_case": "SR-14.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_sr_14_1"
+          "workflow_id": "wf_ams_sr_14_1",
+          "concludes": false
         },
         {
           "use_case": "SR-15.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_sr_15_1"
+          "workflow_id": "wf_ams_sr_15_1",
+          "concludes": false
         },
         {
           "use_case": "SR-16.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_sr_16_1"
+          "workflow_id": "wf_ams_sr_16_1",
+          "concludes": false
         },
         {
           "use_case": "SR-18.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_sr_18_1"
+          "workflow_id": "wf_ams_sr_18_1",
+          "concludes": false
         },
         {
           "use_case": "SR-18.2",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_sr_18_2"
+          "workflow_id": "wf_ams_sr_18_2",
+          "concludes": false
         },
         {
           "use_case": "SR-19.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_sr_19_1"
+          "workflow_id": "wf_ams_sr_19_1",
+          "concludes": false
         },
         {
           "use_case": "INC-17.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_17_1"
+          "workflow_id": "wf_ams_inc_17_1",
+          "concludes": false
         },
         {
           "use_case": "INC-17.2",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_inc_17_2"
+          "workflow_id": "wf_ams_inc_17_2",
+          "concludes": false
         },
         {
           "use_case": "SR-05.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_sr_05_1"
+          "workflow_id": "wf_ams_sr_05_1",
+          "concludes": false
         },
         {
           "use_case": "SR-09.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_sr_09_1"
+          "workflow_id": "wf_ams_sr_09_1",
+          "concludes": false
         },
         {
           "use_case": "SR-10.1",
           "needs_confirmation": 1,
-          "workflow_id": "wf_ams_sr_10_1"
+          "workflow_id": "wf_ams_sr_10_1",
+          "concludes": false
         },
         {
           "use_case": "SR-12.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_sr_12_1"
+          "workflow_id": "wf_ams_sr_12_1",
+          "concludes": false
         },
         {
           "use_case": "SR-17.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_sr_17_1"
+          "workflow_id": "wf_ams_sr_17_1",
+          "concludes": false
         },
         {
           "use_case": "SR-06.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_sr_06_1"
+          "workflow_id": "wf_ams_sr_06_1",
+          "concludes": false
         },
         {
           "use_case": "SR-07.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_sr_07_1"
+          "workflow_id": "wf_ams_sr_07_1",
+          "concludes": false
         },
         {
           "use_case": "SR-08.1",
           "needs_confirmation": 0,
-          "workflow_id": "wf_ams_sr_08_1"
+          "workflow_id": "wf_ams_sr_08_1",
+          "concludes": false
         },
         {
           "use_case": "SR-24.01",
           "workflow_id": "wf_ams_sr_24_1",
-          "needs_confirmation": 0
+          "needs_confirmation": 0,
+          "concludes": true
         }
       ],
-      "version": "1.13.0"
+      "version": "1.14.0"
     },
     {
       "name": "ams_ask_styles",
@@ -5825,7 +5887,8 @@
                 "confirmed": "${s08m_confirm_data.rows_derived.0.confirmed}",
                 "ticket_note": "${s03b_ask_reasons.rows_derived.0.ask_text || ''}",
                 "assign_only": "${s07d_fields.rows_derived.0.assign_only}",
-                "chat_decided": "${s07g_chat_decided.rows_derived.0.chat_decided}"
+                "chat_decided": "${s07g_chat_decided.rows_derived.0.chat_decided}",
+                "pl_classify_only": "${s07b_route.rows_mapped.0.concludes || false}"
               },
               "target_workflow": "wf_ams_w1_02",
               "item_key": "${ticket.key}",
@@ -6109,7 +6172,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.66.0"
+      "version": "1.67.0"
     },
     {
       "data_classes": [
@@ -6383,6 +6446,16 @@
             "required": false,
             "type": "boolean",
             "note": "#2497 (SR-04.2): true ⇒ WF-W1-04 phản hồi requester rồi chuyển ticket 1. Confirm → 2. In Progress → 3. Testing (keep_status = false). Trống / false ⇒ như cũ (giữ trạng thái)."
+          },
+          {
+            "advanced": true,
+            "default": false,
+            "handoff_only": true,
+            "label": "PL chỉ để phân loại",
+            "name": "pl_classify_only",
+            "required": false,
+            "type": "boolean",
+            "note": "#2515 (chủ dự án 2026-11-26): true ⇒ PL chỉ là trường phân loại — ghi PL lên ticket, KHÔNG tra người phụ trách theo PL (ams_assignee_by_pl), KHÔNG chuyển «1. Confirm». W1-01 đặt theo ams_use_case_routes.concludes (use case tự kết luận); quy trình use case đặt ở kết luận không lỗi. Trống / false ⇒ như cũ (PL ⇒ giao đội + 1. Confirm)."
           }
         ],
         "name": "WF-W1-02 - Gắn trường monitor & chuyển team dự án (bước 5)",
@@ -6412,7 +6485,8 @@
                   "reply_cause": "${reply_cause?}",
                   "chat_decided": "${chat_decided?}",
                   "reply_text": "${reply_text?}",
-                  "reply_to_testing": "${reply_to_testing?}"
+                  "reply_to_testing": "${reply_to_testing?}",
+                  "pl_classify_only": "${pl_classify_only?}"
                 }
               ]
             },
@@ -6480,12 +6554,20 @@
                   "expr": "join_text(col['pl_list'], '\\n')"
                 },
                 {
+                  "as": "pl_classify_run",
+                  "expr": "cell_text(map_value('pl_classify_only', col, '')) in ['True', 'true', '1']"
+                },
+                {
+                  "as": "team_handover",
+                  "expr": "(bool(col['pl_list']) and not col['pl_classify_run']) or bool(cell_text(map_value('assignee_team', col, '')))"
+                },
+                {
                   "as": "conclusion_run",
-                  "expr": "bool(cell_text(col['handoff_parent'])) and not col['monitor_only_run'] and not col['fields_only_run'] and not col['assign_only_run'] and (bool(col['pl_list']) or bool(cell_text(map_value('assignee_team', col, ''))))"
+                  "expr": "bool(cell_text(col['handoff_parent'])) and not col['monitor_only_run'] and not col['fields_only_run'] and not col['assign_only_run'] and col['team_handover']"
                 },
                 {
                   "as": "uc_unassigned",
-                  "expr": "bool(cell_text(col['handoff_parent'])) and not col['monitor_only_run'] and not col['fields_only_run'] and not col['assign_only_run'] and not col['pl_list'] and not cell_text(map_value('assignee_team', col, '')) and not cell_text(col['assignee']) and not col['labels_in']"
+                  "expr": "bool(cell_text(col['handoff_parent'])) and not col['monitor_only_run'] and not col['fields_only_run'] and not col['assign_only_run'] and not col['team_handover'] and (col['pl_classify_run'] or (not cell_text(col['assignee']) and not col['labels_in']))"
                 },
                 {
                   "as": "confirmed_run",
@@ -6529,7 +6611,7 @@
             "depends_on": [
               "s00_run_inputs"
             ],
-            "guard": "not assignee_team and not s00_run_inputs.rows_derived.0.monitor_only_run",
+            "guard": "not assignee_team and not s00_run_inputs.rows_derived.0.monitor_only_run and not s00_run_inputs.rows_derived.0.pl_classify_run",
             "id": "s01_mapping",
             "inputs": {
               "reference": "${table.ams_assignee_by_pl}",
@@ -6772,7 +6854,8 @@
                   "status_open": "${s02h_ticket_state.rows_derived.0.status_open?}",
                   "run_started": "${_handoff.parent_started_at?}",
                   "will_confirm": "${s02h_ticket_state.rows_derived.0.status_open?}",
-                  "confirmed_run": "${s00_run_inputs.rows_derived.0.confirmed_run?}"
+                  "confirmed_run": "${s00_run_inputs.rows_derived.0.confirmed_run?}",
+                  "pl_classify": "${s00_run_inputs.rows_derived.0.pl_classify_run?}"
                 }
               ]
             },
@@ -6940,7 +7023,7 @@
                 },
                 {
                   "as": "card_plan_note",
-                  "expr": "'' if cell_text(map_value('monitor_only', col, '')) in ['True', 'true', '1'] else ('\\n\\nPL: ' + (cell_text(col['pl_all']) or 'chưa có') + ' · Hạn xử lý: ' + (cell_text(col['due_write']) or 'chưa ghi'))"
+                  "expr": "'' if cell_text(map_value('monitor_only', col, '')) in ['True', 'true', '1'] else ('\\n\\nPL: ' + (cell_text(col['pl_all']) or 'chưa có') + (' (chỉ phân loại — đội dự án được giao khi kết luận có lỗi)' if cell_text(map_value('pl_classify', col, '')) in ['True', 'true', '1'] and cell_text(col['pl_all']) else '') + ' · Hạn xử lý: ' + (cell_text(col['due_write']) or 'chưa ghi'))"
                 }
               ]
             },
@@ -7601,7 +7684,7 @@
             "depends_on": [
               "s06c_jira_update_issue"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.pl_list and not s00_run_inputs.rows_derived.0.assignee_team)",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)",
             "id": "s07a_jira_get_transitions",
             "params": {
               "issue_key": "${issue_key}"
@@ -7618,7 +7701,7 @@
             "depends_on": [
               "s07a_jira_get_transitions"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.pl_list and not s00_run_inputs.rows_derived.0.assignee_team)",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)",
             "id": "s07b_transition",
             "inputs": {
               "entries": "${s07a_jira_get_transitions.items}",
@@ -7654,12 +7737,12 @@
                 }
               ],
               "reason": "Chưa chuyển trạng thái ticket sang team dự án — AMS chuyển trên Jira.",
-              "unless": "s00_run_inputs.rows_derived.0.monitor_only_run or s00_run_inputs.rows_derived.0.transition_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s00_run_inputs.rows_derived.0.assign_only_run or s00_run_inputs.rows_derived.0.chat_decided_run or (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.pl_list and not s00_run_inputs.rows_derived.0.assignee_team)"
+              "unless": "s00_run_inputs.rows_derived.0.monitor_only_run or s00_run_inputs.rows_derived.0.transition_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s00_run_inputs.rows_derived.0.assign_only_run or s00_run_inputs.rows_derived.0.chat_decided_run or (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)"
             },
             "depends_on": [
               "s07b_transition"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and s07b_transition.matched.0.id and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.pl_list and not s00_run_inputs.rows_derived.0.assignee_team)",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and s07b_transition.matched.0.id and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)",
             "id": "s07c_jira_transition",
             "params": {
               "issue_key": "${item.key}",
@@ -8041,7 +8124,7 @@
             "depends_on": [
               "s06hc_jira_update_issue"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.pl_list and not s00_run_inputs.rows_derived.0.assignee_team)",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)",
             "id": "s07ha_jira_get_transitions",
             "params": {
               "issue_key": "${issue_key}"
@@ -8058,7 +8141,7 @@
             "depends_on": [
               "s07ha_jira_get_transitions"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.pl_list and not s00_run_inputs.rows_derived.0.assignee_team)",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)",
             "id": "s07hb_transition",
             "inputs": {
               "entries": "${s07ha_jira_get_transitions.items}",
@@ -8094,12 +8177,12 @@
                 }
               ],
               "reason": "Chưa chuyển trạng thái ticket sang team dự án — AMS chuyển trên Jira.",
-              "unless": "s00_run_inputs.rows_derived.0.monitor_only_run or s00_run_inputs.rows_derived.0.transition_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s00_run_inputs.rows_derived.0.assign_only_run or not s00_run_inputs.rows_derived.0.chat_decided_run or (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.pl_list and not s00_run_inputs.rows_derived.0.assignee_team)"
+              "unless": "s00_run_inputs.rows_derived.0.monitor_only_run or s00_run_inputs.rows_derived.0.transition_only_run or s02h_ticket_state.rows_derived.0.conclusion_lane or s00_run_inputs.rows_derived.0.assign_only_run or not s00_run_inputs.rows_derived.0.chat_decided_run or (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)"
             },
             "depends_on": [
               "s07hb_transition"
             ],
-            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run and s07hb_transition.matched.0.id and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.pl_list and not s00_run_inputs.rows_derived.0.assignee_team)",
+            "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and s00_run_inputs.rows_derived.0.chat_decided_run and s07hb_transition.matched.0.id and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)",
             "id": "s07hc_jira_transition",
             "params": {
               "issue_key": "${item.key}",
@@ -9082,7 +9165,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.48.0"
+      "version": "1.49.0"
     },
     {
       "data_classes": [

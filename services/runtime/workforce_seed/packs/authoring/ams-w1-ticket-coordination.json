@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2515 (2026-11-26, chủ dự án chọn (a)): PL trên ticket AMS là trường PHÂN LOẠI. W1-02 1.49.0 — input handoff_only pl_classify_only (mặc định false = như cũ): true ⇒ ghi PL, không tra ams_assignee_by_pl (s01_mapping bỏ qua), không «1. Confirm»; s00_run_inputs.pl_classify_run, conclusion_run cần PL không-phân-loại hoặc đội, uc_unassigned nhận PL phân loại (nhánh #2477/#2494: Assignee = Monitor khi Open, giữ trạng thái hoặc 3. Testing qua reply_to_testing), team_handover thay đuôi #2494 trên s07a/b/c, s07ha/hb/hc; s02e.card_plan_note ghi «chỉ phân loại». W1-01 1.67.0 — ams_use_case_routes 1.14.0 cột concludes (tính từ pack: use case tự kết luận kèm PL/đội), s07e_fields_handoff chuyển pl_classify_only = concludes. FADS-52689 run_ad841ba930354aee (phiếu gắn Monitor chọn Data ⇒ giao 33409 + 1. Confirm trước kết luận) ⇒ run_618d1c0acad24eeb không gắn Monitor. Use case không tự kết luận / chưa nhận diện ⇒ như cũ. Thẻ duyệt không đổi. Chỉ sửa ở finished pack (như #2494); overlay chỉ nâng version W1-02 (version W1-01 ở overlay không theo finished pack từ #2154).",
     "#2494 (2026-11-26, chủ dự án quyết định): W1-02 1.48.0 — lượt gắn Monitor fields_only không PL/đội không chuyển 1. Confirm; fields_only có PL/đội vẫn chuyển như ci (s07a/b/c + chat s07ha/hb/hc; transition_only/assign_only giữ nhánh riêng); FADS-52657 run_0c16b3b93d1e44dd chuyển sớm khiến run_a8ea937f580540a0 không gắn Assignee. Giữ fallback #2477 chỉ Open/Re-Open. Kết luận không lỗi đi 3. Testing qua cờ có sẵn reply_to_testing của #2497 (một nguồn: true ⇒ s08/s08k gửi WF-W1-04 keep_status=false); cần thêm thông tin giữ trạng thái. Quy trình nguồn bật cờ ở #2506; không suy từ câu chữ. Không đổi phiếu duyệt hoặc WF-W1-04.",
     "AUTHORING overlay of drafts/ams-w1-ticket-coordination.json (factory S1d): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w1-ticket-coordination.json; never edit the finished pack.",
     "#2317 (hồi quy #2241): W1-02 1.29.1 — s04_narrative.context.due đọc 12 cột của s02e_transform dạng tuỳ chọn (${…?}); team_person (và các cột khác) rỗng khi quy trình chuyển giao không truyền assignee_team (SR-22.2 theo PL, Bước 8 của INC-07.1 / INC-19.1, INC-13.1 missing_fields) ⇒ trước đây UNRESOLVED_REFERENCE, cả lượt W1-02 lỗi (E2E CI 19/11 run_5e0ebf59e9d746bd). Ngữ cảnh soạn văn bản: giá trị rỗng chỉ bớt dòng tương ứng.",
@@ -2058,7 +2059,7 @@
         }
       },
       "status": "published",
-      "version": "1.48.0"
+      "version": "1.49.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [
