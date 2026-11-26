@@ -34,10 +34,6 @@ logger = logging.getLogger("agentos.runtime.intent.slot_model")
 FEATURE = "intent.slot_fill"
 TOOL_NAME = "fill_slots"
 MAX_TOKENS = 256
-#: A redaction sentinel the model echoed without its guillemets (``NAME_1`` for ``«NAME_1»``,
-#: ``ai.redactor``'s bare form). #2507: such a value is grounded in the REDACTED text the model
-#: saw, so ``grounded`` alone let ``monitor = "NAME_1"`` through to the W1-01 card.
-_BARE_SENTINEL = re.compile(r"(?<![\w«])([A-Z]+(?:_[A-Z]+)*_\d+)(?![\w»])")
 
 _SYSTEM = (
     "Bạn điền giá trị cho các trường của một quy trình từ ĐÚNG câu người dùng đã viết. "
@@ -85,9 +81,15 @@ def grounded(value: Any, text: str) -> bool:
 
 
 def _echoes_sentinel(value: Any, text: str) -> bool:
-    """``value`` carries a redaction sentinel of ``text`` (``NAME_1`` where ``text`` has
-    ``«NAME_1»``): a masked identity, never a value the person wrote."""
-    return any(f"«{token}»" in (text or "") for token in _BARE_SENTINEL.findall(str(value)))
+    """#2507: ``value`` carries a redaction sentinel of ``text`` (``NAME_1`` / ``name_1`` /
+    ``NAME_1»`` where ``text`` has ``«NAME_1»``) — a masked identity, never a value the person
+    wrote. ``grounded`` compares folded text, so the bare echo of a sentinel of the REDACTED turn
+    the model saw passed it (``monitor = "NAME_1"``, run_8f5e18d433484697)."""
+    from services.runtime.ai.redactor import _TOKEN_PATTERN
+
+    folded = fold(str(value))
+    return any(fold(f"{m.group(1)}_{m.group(2)}") in folded
+               for m in _TOKEN_PATTERN.finditer(text or ""))
 
 
 def validate(specs: Sequence[Any], data: Any, text: str) -> tuple[dict[str, Any], list[str]]:

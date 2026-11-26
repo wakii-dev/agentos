@@ -33,7 +33,7 @@ def _spec(name):
                            max_length=None, json_type="string")
 
 
-@pytest.mark.parametrize("value", ["NAME_1", "NAME_1 ", "anh NAME_1"])
+@pytest.mark.parametrize("value", ["NAME_1", "NAME_1 ", "name_1", "Name_1", "NAME_1»", "anh NAME_1"])
 def test_a_sentinel_of_the_redacted_turn_is_never_a_value(value, monkeypatch):
     monkeypatch.setattr(slot_model, "_property", lambda spec: {"type": "string"})
     accepted, refused = slot_model.validate([_spec("monitor")], {"monitor": value}, REDACTED)
@@ -115,8 +115,21 @@ def test_an_unsettled_turn_with_a_ticket_goes_through_the_intake(monkeypatch):
                  _outcome("OUTCOME_BLOCKED", "target_not_allowed"))
     _route(REDACTED)
     assert len(seen) == 2 and seen[0]["context"] is None
-    assert seen[1]["context"].propose() is FOUND and seen[1]["context"].request == ""
-    assert seen[1]["chosen_label"] is None
+    assert seen[1]["context"].propose() is FOUND and seen[1]["context"].request == REDACTED
+    assert seen[1]["chosen_label"] is None  # the question guard of #2201 still reads the words
+
+
+def test_the_intake_outcome_replaces_the_clarify_card(monkeypatch):
+    from services.api import _intent_chat
+
+    plan = SimpleNamespace(kind="run_workflow", target=f"workflow:{INTAKE}")
+    _wire(monkeypatch, _outcome("OUTCOME_CLARIFY", "ambiguous"), _outcome("OUTCOME_PLAN", "", plan))
+    monkeypatch.setattr(_intent_chat, "_clarify", lambda outcome, allowed: ("hỏi lại", []))
+    monkeypatch.setattr("services.runtime.ai.chat_confirm.is_startable", lambda kind, target: True)
+    monkeypatch.setattr("services.runtime.ai.surface_cowork.park_confirmation",
+                        lambda conn, plan, principal, tenant_id: ("task", {"title": "Xác nhận W1-01"}))
+    out = _route(REDACTED)
+    assert out[0]["data"]["reply"].startswith("Xác nhận W1-01")
 
 
 @pytest.mark.parametrize(("first", "chosen"), [

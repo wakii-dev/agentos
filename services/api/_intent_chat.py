@@ -291,7 +291,7 @@ def _route(
         # workflow reads it and routes it (a pasted ticket + its summary, TADS-67681)
         again = ticket_ref.intake(conn, tenant_id=tenant_id, text=text)
         if again is not None:
-            second = ask(again, None, "")
+            second = ask(again, None, text)  # a question about the ticket stays a question
             if not (second.outcome == OUTCOME_BLOCKED and second.plan is None):
                 outcome, plan, ticket = second, second.plan, again  # refused ⇒ the question
     if outcome.outcome == OUTCOME_BLOCKED and plan is None and form is not None:
