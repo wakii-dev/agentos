@@ -135,7 +135,11 @@ def test_the_only_write_runs_after_the_card_as_the_monitor_with_the_ticket_reaso
     assert card["type"] == "approval" and card["approver_role"] == "ams.approver"
     assert write["depends_on"] == ["s02_approval"] and write["guard"] == card["guard"]
     assert write["skill_ref"]["skill_id"] == "mcp_lc_family_write_inactivate_family"
-    assert write["for_each"]["actor_from"] == "${lookup.monitor_email}"
+    # #2491: the write runs with the approver's SSO (ADR-0111), the card belongs to the Monitor
+    assert "actor_from" not in write["for_each"] and card["approver_from"] == "${monitor?}"
+    wf = next(w for w in _pack(W5)["workflows"] if w["id"] == WF)
+    assert wf["definition"]["mcp_server_strategies"] == {
+        "lc-family-read": "item_actor_sso", "lc-family-write": "approver_sso"}
     assert write["params"]["modified_by"] == "${s00b_ticket_facts.rows_derived.0.actor}"
     assert steps["s04a_reread_family"]["skill_ref"]["skill_id"] == \
         "mcp_lc_family_read_get_family_by_id"

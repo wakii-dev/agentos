@@ -137,9 +137,14 @@ def test_the_only_write_tools_are_the_approved_update_and_ticket_comments():
         effects = {t["name"]: t["effects"] for t in load_fixture(server)["tools"]}[tool]
         if effects != "read":
             assert (server, tool) in {("rsa-vaccine", "update_customer"),
-                                      ("jira-confluence", "jira_add_comment")}, (server, tool)
+                                      ("jira-confluence", "jira_add_comment"),
+                                      ("lc-family-write", "inactivateFamily")}, (server, tool)
     assert ("rsa-vaccine", "push_tcqg_dose") not in tools
-    assert {s["token_strategy"] for s in _pack()["mcp_servers"]} == {"skill_owner_secret"}
+    # #2465 / #2491: lc-family-* go through aegis as a person (strategies per workflow);
+    # jira-requester-read reads with the runner's PAT
+    assert {s["server_key"]: s["token_strategy"] for s in _pack()["mcp_servers"]
+            if s["token_strategy"] != "skill_owner_secret"} == {
+        "jira-requester-read": "runner_pat", "lc-family-read": "user", "lc-family-write": "user"}
 
 
 @pytest.mark.parametrize("wf_id", ("wf_ams_sr_01_1", "wf_ams_sr_01_2"))
