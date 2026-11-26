@@ -170,9 +170,11 @@ def test_the_real_hand_off_matches_w1_02_and_keeps_the_status_without_a_pl(tmp_p
         else:  # no PL / team / label ⇒ W1-02 uc_unassigned keeps the status (#2393), then W1-04 replies
             assert (hand["pl"], hand["assignee_team"], hand["labels"]) == (None, None, None), cid
             assert hand["reply_result"] and hand["reply_cause"] and hand["reply_action"], cid
-    # W1-02 hands W1-04 the reply, always keeping the ticket's status
+    # #2494: owner 2026-11-26 uses a structured flag; absent on these producers means keep status.
     reply = {s["id"]: s for s in w1_02["steps"]}["s08_reply_handoff"]["params"]["handoff_inputs"]
-    assert (reply["result"], reply["cause"], reply["keep_status"]) == ("${reply_result}", "${reply_cause}", True)
+    from services.tests.test_ams_w1_02_conclusion_approval import _resolve, _run_vars
+    assert (reply["result"], reply["cause"]) == ("${reply_result}", "${reply_cause}")
+    assert _resolve(reply["keep_status"], _run_vars(pl="")) is True
 
 
 def test_rsa_403_reads_as_unreadable_never_as_a_missing_order(tmp_path):
