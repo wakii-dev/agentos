@@ -50,9 +50,7 @@ COMMENT = ("jira-confluence", "jira_add_comment")
 LIBRARIES = ("library-rsa", "library-ict-sales", "library-promotion", "library-ptt-notify",
              "library-outbound-fsell",
              "library-jira-confluence", "library-rules", "library-table", "library-reconcile",
-             "library-workflow", "library-report", "library-lc", "library-ams-intake",
-             "library-atlassian-aegis", "library-text", "library-vac-sales")  # #2275 / #2333
-W1_PACK = "ams-w1-ticket-coordination"  # #2275/#2333: the intake block binds W1's tables
+             "library-workflow", "library-report", "library-lc")
 
 #: spec ams-inc-08-1-aegis: the aegis server INC-08.1 reads with the REQUESTER's token
 INC08 = "wf_ams_inc_08_1"
@@ -83,6 +81,8 @@ INC08_STEPS = (INC08_ORDER, INC08_FOLD, "s01c_order_rows", INC08_PAYMENTS, INC08
 INC08_ENTRY = ("s00a_jira_get_issue", "s00b_media_check", "s00c_order_codes")
 #: spec ams-sr-02-1-aegis R-10: SR-02.1 adds two reads on the same aegis server
 SR021, SR021_READS, SR231, SR232, SR233, SR222, SR131 = "wf_ams_sr_02_1", ("getOrderCheckSnapshot",), "wf_ams_sr_23_1", "wf_ams_sr_23_2", "wf_ams_sr_23_3", "wf_ams_sr_22_2", "wf_ams_sr_13_1"  # SR131: #2172, a fragment replacing its draft
+#: no owner credential gates publish (aegis user token: INC-08.1 R-4, SR-02.1 R-12)
+USER_TOKEN_ONLY = {INC08, SR021, "wf_ams_inc_21_1"}
 #: spec ams-inc-15-1-aegis (#2032): INC-15.1 reads these Long Châu aegis servers (one tool each)
 INC15, INC031, INC21 = "wf_ams_inc_15_1", "wf_ams_inc_03_1", "wf_ams_inc_21_1"
 INC15_SERVERS = {"lc-rsa-order-read": "getOrderHistory", "lc-voucher-read": "getVoucherBySeriesCode",
@@ -130,9 +130,9 @@ def test_the_finished_pack_is_the_draft_plus_the_overlay():
                             lambda s, t: _level(CATALOG.TOOL_LEVEL[(s, t)]), PACK_ID)}
     widen_contracts(done)
     check_markers(done)
-    # S3i-gen cross-pack finish; #2480: W2 is edited in the finished pack (W1-01 hand-off)
-    from services.tests._pack_hand_edits import assert_still_hand_edited
-    assert_still_hand_edited(PACK_ID, finished_text(PACK_ID), (PACKS / PACK_FILE).read_text(encoding="utf-8"))
+    # S3i-gen: the cross-pack finish (derived dispatcher targets + widened contracts)
+
+    assert finished_text(PACK_ID) == (PACKS / PACK_FILE).read_text(encoding="utf-8")
 
 
 @pytest.mark.skipif(not (TEMPLATES / "ams" / "AMS-Top20-usecase-v02-template.xlsx").exists(),
@@ -165,10 +165,8 @@ def test_only_author_data_differs_from_the_generator_draft():
     for wf in pack["workflows"][:-10]:  # the last ten are (+ INC-06.1 #2025) the SR-23.1 / SR-23.2 / SR-23.3 / SR-22.2 / SR-22.1 (#2132) / INC-19.1 (#2219) / INC-13.1 (#2293) / SR-24.01 (#2205) / SR-13.1 (#2172, replaces its draft: overlay `deploy: false`) fragments: no draft
         src = _wf(draft, wf["id"])
         # ``version`` is authored since S3i-gen; ``name`` may be (#2057: 'INC-15.1 - …')
-        for key in ("source_ref", "triggers", "description"):
+        for key in ("name", "source_ref", "triggers", "description"):
             assert wf[key] == authored.get(wf["id"], {}).get(key, src[key]), (wf["id"], key)
-        name, code = authored.get(wf["id"], {}).get("name", src["name"]), "{}-{}.{}".format(*wf["id"].removeprefix("wf_ams_").upper().split("_"))
-        assert wf["name"] == (name if name.startswith(code) else f"{code} - {name}"), wf["id"]  # ba177e15 (#2367): code-led name
         got = without_block_steps(without_notice_gates(wf["definition"]["steps"]))  # #2275
         dropped = omitted_steps(PACK_ID).get(wf["id"], set())  # the author's `omit: true`
         gen = [s for s in src["definition"]["steps"] if s["id"] not in dropped]
@@ -190,8 +188,7 @@ def test_only_author_data_differs_from_the_generator_draft():
         "wf_ams_sr_22_1": ["long_chau"], "wf_ams_inc_19_1": ["long_chau"], "wf_ams_inc_13_1": ["long_chau"], "wf_ams_sr_24_1": ["long_chau"], "wf_ams_inc_06_1": ["long_chau"]},  # #2132, #2219, #2293, #2205, #2025
         # #2132 Log Center 7 days (SR-22.1); #2420 aegis image shrink limits (jira_get_attachment)
         "tenant_params": {t: {"image_max_bytes": "300000", "image_max_px": "1600",
-                              "sr021_log_retention_days": "7",  # 7a057e85 (#2377): LC SR-24.01 fallback
-                              **({"sr2401_fallback_assignee": "105671"} if t == "long_chau" else {})} for t in ("fptshop", "long_chau")}}
+                              "sr021_log_retention_days": "7"} for t in ("fptshop", "long_chau")}}
     assert pack["deployment"] == authored
 
 
@@ -267,7 +264,7 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
             assert decl["required"] is False
         assert hand["degrade_when_skipped"]["reason"], wf["id"]
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.34.0"  # 1.34.0: e7f259d3 SR-24.01 Monitor card (#2469); 1.33.0: efac04ec INC-03 (#2426); 1.28.0: ba177e15 (#2367); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395); 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); 1.23.0: + SR-24.01 (#2205; ci has 1.22.0); 1.22.0: + SR-13.1 not_sent → PL2.3 · VietHQ3 for TADS and VADS (#2172); 1.21.0: + INC-13.1 ready / data_mismatch → payment · PayNT, missing_fields → Monitor (#2293); 1.20.0: + INC-19.1 no_refund_line → PL1.1 · payment · PayNT (#2219); 1.19.0: + INC-14.1 paid → PL1.1 · payment · PayNT (#2171); 1.18.0: INC-15.1 / INC-15.2 team loyalty (#2138); 1.17.0: + SR-22.1 order_read → PL1.1 (#2132); 1.16.0: + SR-22.2 → PL1.1 (#2090); 1.15.0: + SR-23.1 order_read → ICT1 (#2126); …1.10.0 INC-15.2 (#2055); 1.11.0 SR-22.3 R-12 (#2108); 1.12.0 SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
+    assert table["version"] == "1.27.0"  # 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395); 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); 1.23.0: + SR-24.01 (#2205; ci has 1.22.0); 1.22.0: + SR-13.1 not_sent → PL2.3 · VietHQ3 for TADS and VADS (#2172); 1.21.0: + INC-13.1 ready / data_mismatch → payment · PayNT, missing_fields → Monitor (#2293); 1.20.0: + INC-19.1 no_refund_line → PL1.1 · payment · PayNT (#2219); 1.19.0: + INC-14.1 paid → PL1.1 · payment · PayNT (#2171); 1.18.0: INC-15.1 / INC-15.2 team loyalty (#2138); 1.17.0: + SR-22.1 order_read → PL1.1 (#2132); 1.16.0: + SR-22.2 → PL1.1 (#2090); 1.15.0: + SR-23.1 order_read → ICT1 (#2126); …1.10.0 INC-15.2 (#2055); 1.11.0 SR-22.3 R-12 (#2108); 1.12.0 SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
     assert {r["conclusion"]: r["priority"] for r in table["rows"] if r["use_case"] == "INC-08.1"} == {
         "oms_gateway_mismatch": 1, "not_paid": 2, "partly_paid": 3, "paid": 4}
     assert all(r["priority"] is None for r in table["rows"] if r["use_case"] not in ("INC-08.1", "INC-21.1"))
@@ -275,7 +272,7 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
     assert {(r["use_case"], r["pl"], r["team"]) for r in table["rows"] if r["use_case"] not in own} == {
         ("INC-07.1", "PL1", ""), ("INC-07.1", "PL2.2", ""), ("INC-08.1", "ICT1", "ict"), ("INC-08.1", "ICT1", "payment"),
         ("INC-15.1", "PL2.2", "loyalty"), ("INC-15.2", "PL2.2", "loyalty")}  # own files pin theirs (SR-22.1: #2132; SR-13.1: #2172, test_ams_2172_sr131_pack.py); #2138 Loyalty SM
-    assert {(r["use_case"], r["project"], r["conclusion"], r["assignee"]) for r in table["rows"] if r["assignee"]} == {("SR-13.1", "TADS", "not_sent", "VietHQ3"), ("SR-13.1", "VADS", "not_sent", "VietHQ3")} # 7a057e85 (#2377): SR-24.01 orphan_book keeps the ticket's assignee, 105671 is the tenant fallback (sr2401_fallback_assignee); #2377: read_failed no longer carries the developer (W1-04 → Monitor); #2068: an assignee must exist on Jira (CuongVD14 không có); #2172: VietHQ3 is in ams_assignee_by_pl (TADS PL2.3), VADS alike (AMS sr-13.1-Q-2b)
+    assert {(r["use_case"], r["project"], r["conclusion"], r["assignee"]) for r in table["rows"] if r["assignee"]} == {("SR-13.1", "TADS", "not_sent", "VietHQ3"), ("SR-13.1", "VADS", "not_sent", "VietHQ3")} | {("SR-24.01", "TADS", "orphan_book", "105671")}  # #2377: read_failed no longer carries the developer (W1-04 → Monitor); #2068: an assignee must exist on Jira (CuongVD14 không có); #2172: VietHQ3 is in ams_assignee_by_pl (TADS PL2.3), VADS alike (AMS sr-13.1-Q-2b)
     assert {r["conclusion"]: r["team"] for r in table["rows"] if r["use_case"] == "INC-08.1"} == {
         "paid": "ict", "oms_gateway_mismatch": "ict", "partly_paid": "payment", "not_paid": "payment"}
     assert all(r["project"] == "FADS" and r["in_masterdata"] and r["labels"] == [] for r in table["rows"] if r["use_case"] == "INC-08.1")
@@ -348,7 +345,7 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
     # #1888 first CI run: the money sentence + readable wording ⇒ 1.5.1.
     # entry check (the ticket needs an image/clip before any RSA call) ⇒ 1.6.0.
     # requester_read get_issue 1.0.1 (#1966) ⇒ 1.6.1; every order code of the ticket ⇒ 1.7.0.
-    assert _wf(pack, INC08)["version"] == "1.10.2"  # 1.10.2: e7645ea5 shop_value hand-off input (#2480); 1.10.1: ba177e15 code-led name (#2367); #2361: lean evidence image (title / 5 columns / footer, reasons without system names); #2349: ict-order-read as the ticket Monitor (item_actor_sso); #2334: reply_result / reply_cause / epic → W1-02; #2259: keyed single_card hand-off; #2024: result table step (AD-68)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert _wf(pack, INC08)["version"] == "1.10.0"  # #2361: lean evidence image (title / 5 columns / footer, reasons without system names); #2349: ict-order-read as the ticket Monitor (item_actor_sso); #2334: reply_result / reply_cause / epic → W1-02; #2259: keyed single_card hand-off; #2024: result table step (AD-68)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
 
 
 def test_inc08_without_the_requester_token_fails_loud_before_any_call():
@@ -675,7 +672,7 @@ def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
     from services.runtime.workforce_seed import pack_v2
 
     pack, wf = _pack(), _wf(_pack(), INC15)
-    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.11.7"  # 1.11.7: e7645ea5 shop_value (#2480); 1.11.6: 5a45b289 (#2445); #2259: 1.8.1 (single_card); #2275: 1.9.0; #2287: 1.10.1; #2297: 1.11.0; #2332: 1.11.1 (fields_plan@1.1.0); #2333: 1.11.2 (required_check@1.1.0)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.11.5"  # #2259: 1.8.1 (single_card); #2275: 1.9.0; #2287: 1.10.1; #2297: 1.11.0; #2332: 1.11.1 (fields_plan@1.1.0); #2333: 1.11.2 (required_check@1.1.0)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     for key, tool in INC15_SERVERS.items():
         s = servers[key]
@@ -729,3 +726,75 @@ def test_inc15_concludes_exactly_once_on_every_reachable_fact_row():
 
 
 # ── PG: install → publish refused → bind → published ─────────────────────────
+
+
+@pytest.fixture
+def db(pg_store, monkeypatch):
+    from services.api import config
+    from services.runtime import store as store_mod
+
+    monkeypatch.setattr(config, "get_db_url", lambda: "postgresql://test/agentos")
+    monkeypatch.setattr(store_mod, "Store", lambda: pg_store)
+    monkeypatch.setenv("AGENTOS_MCP_GATEWAY_URL", "http://gw.svc.cluster.local:8080/mcp")
+    # facebook is an external-zone server (dwf_catalog.ZONE + its contract): a new row
+    # gets the EXTERNAL gateway endpoint, never the internal one (mcp-external-gateway R-8).
+    monkeypatch.setenv("AGENTOS_MCP_EXTERNAL_GATEWAY_URL",
+                       "http://ext-gw.agentos-external.svc.cluster.local/mcp")
+    return pg_store
+
+
+@pytest.fixture
+def vault():
+    from services.tests.conftest import TestSessionVault
+
+    return TestSessionVault()
+
+
+@pytest.mark.usefixtures("self_hosted_llm")
+def test_installs_per_workflow_tenant_and_publishes_only_once_bound(db, pg_conn, vault):
+    from services.runtime.workflow_versions import PublishRefused
+    from services.runtime.workforce_seed import pack_v2
+
+    install_libraries(LIBRARIES)
+    pack = _pack()
+    owner = pack["worker"]["owner_sub"]
+    assert seed_cli(["--pack", PACK_ID]) == 0  # the canonical install path
+    servers = [s["server_key"] for s in pack["mcp_servers"]]
+    for tenant in pack["deployment"]["tenants"]:
+        set_header_names(pg_conn, tenant, servers)
+    published = 0
+    for wf in pack["workflows"]:
+        for tenant in pack_v2.workflow_scope(pack, wf["id"]):
+            wf_id = pack_v2.instance_id(wf["id"], tenant, True)
+            assert workflow_row(pg_conn, wf_id)["status"] == "tested", wf_id
+            if wf["status"] != "published":
+                continue
+            if wf["id"] in USER_TOKEN_ONLY:  # the requester's token: nothing to bind (R-4)
+                publish(pg_conn, wf_id, tenant, owner)
+                assert workflow_row(pg_conn, wf_id)["status"] == "published", wf_id
+                published += 1
+                continue
+            with pytest.raises(PublishRefused) as exc:
+                publish(pg_conn, wf_id, tenant, owner)
+            pg_conn.rollback()
+            assert exc.value.reason == "mcp_credential", wf_id
+            assert bind_owner_credentials(pg_conn, vault, tenant=tenant, workflow_id=wf_id,
+                                          owner=owner) > 0
+            publish(pg_conn, wf_id, tenant, owner)
+            assert workflow_row(pg_conn, wf_id)["status"] == "published", wf_id
+            published += 1
+    assert published == 15  # 14 published workflows; SR-13.1 in both tenants (+ INC-21.1 fptshop)
+
+
+@pytest.mark.usefixtures("self_hosted_llm")
+def test_w2_w3_w4_install_side_by_side_in_the_same_tenants(db, pg_conn):
+    """E2E-4 on kind: with W3 installed, W2 and W4 were REFUSED (`table ams_conclusions:
+    already installed … by pack 'ams-w3-…'`). Each worker pack now ships its own table."""
+    install_libraries(tuple(sorted(p.stem for p in PACKS.glob("library-*.json"))))
+    for pack_id in ("ams-w3-finance-reconciliation", PACK_ID, "ams-w4-channel-integration-check"):
+        assert seed_cli(["--pack", pack_id]) == 0, pack_id
+    rows = pg_conn.execute("SELECT DISTINCT name, pack_id FROM pack_tables "
+                           "WHERE name LIKE %s ORDER BY name", ("%conclusions",)).fetchall()
+    assert [(r["name"], r["pack_id"]) for r in rows] == [("ams_w2_conclusions", PACK_ID),
+            ("ams_w3_conclusions", "ams-w3-finance-reconciliation"),
+            ("ams_w4_conclusions", "ams-w4-channel-integration-check")]

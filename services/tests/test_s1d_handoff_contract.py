@@ -40,17 +40,10 @@ def handoff_findings():
     return lambda doc: [f for f in lint_pack(doc, ctx) if f.check == "handoff"]
 
 
-#: W1-01 has several hand-off steps since e89a5d5c (#2062: s07e/s07f hand back to W1-02);
-#: the dispatcher to the route workflows is ``s07c_action``
-DISPATCH_STEP = "s07c_action"
-
-
-def _step(pack: dict, wf_id: str, skill: str = "workflow_handoff",
-          step_id: str | None = None) -> dict:
+def _step(pack: dict, wf_id: str, skill: str = "workflow_handoff") -> dict:
     wf = next(w for w in pack["workflows"] if w["id"] == wf_id)
     return next(s for s in wf["definition"]["steps"]
-                if (s.get("skill_ref") or {}).get("skill_id") == skill
-                and (step_id is None or s["id"] == step_id))
+                if (s.get("skill_ref") or {}).get("skill_id") == skill)
 
 
 @pytest.mark.parametrize("stem", PILOTS)
@@ -63,7 +56,7 @@ def test_the_dispatcher_covers_every_targets_required_inputs():
     W1-01 passes ⊆ what each target declares."""
     by_id = {w["id"]: w for s in sorted(p.stem for p in PACKS.glob("ams-w*.json"))
              for w in _pack(s)["workflows"]}
-    params = _step(_pack(PILOTS[0]), "wf_ams_w1_01", step_id=DISPATCH_STEP)["params"]
+    params = _step(_pack(PILOTS[0]), "wf_ams_w1_01")["params"]
     passed = set(params["handoff_inputs"])
     # the 8 pilots (authored) + every published route workflow (S3i-gen derive_dispatch)
     assert set(params["allowed_targets"][:8]) == set(PILOT_TARGETS)
@@ -76,7 +69,7 @@ def test_the_dispatcher_covers_every_targets_required_inputs():
 
 def test_a_missing_required_input_is_a_finding(handoff_findings):
     pack = copy.deepcopy(_pack(PILOTS[0]))
-    del _step(pack, "wf_ams_w1_01", step_id=DISPATCH_STEP)["params"]["handoff_inputs"]["username"]
+    del _step(pack, "wf_ams_w1_01")["params"]["handoff_inputs"]["username"]
     found = handoff_findings(pack)
     # every target that requires it says so (S3i-gen: the dispatcher reaches more targets)
     assert "hand-off to 'wf_ams_sr_09_1' does not pass its required input(s) ['username']" in [
@@ -91,13 +84,9 @@ def test_an_undeclared_input_is_a_finding(handoff_findings):
     assert len(found) == 1 and "passes input(s) ['note'] it does not declare" in found[0].message
 
 
-def test_a_hand_back_without_the_target_s_required_input_is_a_finding(handoff_findings):
-    """W1-02 ``pl`` is optional since 97b56d82 (#1845: W1-01 hands back without a PL), so a
-    hand-back without it is clean; a required one (``project_key``) missing is the finding."""
+def test_a_hand_back_without_the_target_s_pl_is_a_finding(handoff_findings):
     pack = copy.deepcopy(_pack("ams-w3-finance-reconciliation"))
     del _step(pack, "wf_ams_inc_01_1")["params"]["handoff_inputs"]["pl"]
-    assert handoff_findings(pack) == []
-    del _step(pack, "wf_ams_inc_01_1")["params"]["handoff_inputs"]["project_key"]
     found = handoff_findings(pack)
-    assert len(found) == 1 and "'wf_ams_w1_02'" in found[0].message and "['project_key']" in \
+    assert len(found) == 1 and "'wf_ams_w1_02'" in found[0].message and "['pl']" in \
         found[0].message

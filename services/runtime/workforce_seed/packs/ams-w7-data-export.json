@@ -507,15 +507,6 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Giá trị shop đã mã hoá (DSMS)",
-            "name": "shop_value",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "object"
           }
         ],
         "name": "SR-06.1 - Hỗ trợ xuất data của chuỗi ICT",
@@ -693,7 +684,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.8"
+      "version": "1.1.7"
     },
     {
       "data_classes": [
@@ -1112,15 +1103,6 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Giá trị shop đã mã hoá (DSMS)",
-            "name": "shop_value",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "object"
           }
         ],
         "name": "SR-07.1 - Hỗ trợ xuất data của chuỗi VACCINE",
@@ -1298,7 +1280,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.8"
+      "version": "1.1.7"
     },
     {
       "data_classes": [
@@ -1717,15 +1699,6 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Giá trị shop đã mã hoá (DSMS)",
-            "name": "shop_value",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "object"
           }
         ],
         "name": "SR-08.1 - Hỗ trợ xuất data liên quan chuỗi Nhà thuốc",
@@ -1902,7 +1875,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.8"
+      "version": "1.1.7"
     }
   ]
 }

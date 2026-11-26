@@ -221,12 +221,9 @@ def test_the_pim_portal_server_opens_four_reads_and_no_cut_field():
 # ── the cards (§4.2 / §5.2) ──────────────────────────────────────────────────────────────────
 
 def _ci_inputs(target: str) -> set[str]:
-    try:
-        raw = subprocess.run(["git", "show", "origin/ci:services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json"], capture_output=True, text=True, cwd=ROOT)
-        ok = raw.returncode == 0
-    except FileNotFoundError:
-        ok = False
-    w1 = json.loads(raw.stdout) if ok else load_pack("ams-w1-ticket-coordination")
+    raw = subprocess.run(["git", "show", "origin/ci:services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json"],
+                         capture_output=True, text=True, cwd=ROOT)
+    w1 = json.loads(raw.stdout) if raw.returncode == 0 else load_pack("ams-w1-ticket-coordination")
     return {i["name"] for i in next(w for w in w1["workflows"] if w["id"] == target)["definition"]["inputs"]}
 
 

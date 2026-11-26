@@ -364,11 +364,7 @@ def test_the_shipped_conclusions_table_is_the_draft_table_and_data_ok_claims_no_
                         / f"{PACK_ID}.json").read_text(encoding="utf-8"))
     want = next(t for t in draft["tables"] if t["name"] == "ams_w4_inc_02_3_conclusions")
     got = next(t for t in load_pack(PACK_ID)["tables"] if t["name"] == "ams_w4_inc_02_3_conclusions")
-    # #2480: the table is edited in the finished pack only (1.2.0, PL ICT2.1 — 53a48d20,
-    # 03fda363, 653f40b4); the draft stays 1.0.0. The shipped wording is what is checked.
-    from services.tests._pack_hand_edits import assert_still_hand_edited
-
-    assert_still_hand_edited(PACK_ID, want, got)
+    assert got == want
     cause = next(r for r in got["rows"] if r["conclusion"] == "data_ok")["requester_reply_cause"]
     assert "có thể nằm" in cause and "không phải dữ liệu sản phẩm" not in cause
 

@@ -117,7 +117,7 @@
           }
         }
       },
-      "version": "1.1.8"
+      "version": "1.1.7"
     },
     "wf_ams_sr_07_1": {
       "data_classes": [
@@ -218,7 +218,7 @@
           }
         }
       },
-      "version": "1.1.8"
+      "version": "1.1.7"
     },
     "wf_ams_sr_08_1": {
       "data_classes": [
@@ -317,7 +317,7 @@
           }
         }
       },
-      "version": "1.1.8",
+      "version": "1.1.7",
       "status": "published"
     }
   }
