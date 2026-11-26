@@ -12,9 +12,11 @@ from __future__ import annotations
 import asyncio
 import copy
 import json
+import re
 
 import pytest
 
+from services.runtime.run_param_check import PARAM_CLOCK_KEY
 from services.runtime.workforce_seed import PackValidationError, seed_worker_pack
 from services.tests.test_s1c_data_support import (
     MockMcp, ModelDouble, bound_pilot, step_id, step_of, workflow_steps,
@@ -29,6 +31,8 @@ W3 = "ams-w3-finance-reconciliation"
 #: list went stale when W1 moved to the aegis Jira library and install refused it).
 LIBRARIES = tuple(libraries_of((W1, W3)))
 #: the ticket envelope every ticket-started use-case workflow takes (generator G-b)
+#: the frozen run clock (``run_param_check.param_clock``) — after the synthetic tickets' dates
+RUN_CLOCK = {"at": "2026-10-26T09:00:00+07:00", "tz": "Asia/Ho_Chi_Minh"}
 ENVELOPE = {"issue_key": "VADS-9301", "payment_method": "COD", "project_key": "VADS",
             "issue_type": "Incident"}
 
@@ -76,7 +80,7 @@ def engine(monkeypatch):
     monkeypatch.setattr(LLMService, "complete_with_tool",
                         lambda self, *a, **k: model.complete_with_tool(*a, **k))
     monkeypatch.setattr(gateway, "complete_text", model.complete_text)
-    monkeypatch.setattr(llm_generate, "_is_trial_or_mock", lambda ctx: None)
+    monkeypatch.setattr(llm_generate, "_is_trial_or_mock", lambda ctx, **_k: None)  # feature/tier kwargs
     notified = []
 
     async def notify(ctx, **inputs):
@@ -116,7 +120,10 @@ def _run(db, tmp_path, wf_id: str, inputs: dict):
     definition = row["definition_json"]
     definition = json.loads(definition) if isinstance(definition, str) else definition
     wf = parse_workflow({"name": wf_id, **definition, "id": wf_id})
-    run_id = asyncio.run(Executor(db, tmp_path).run_sync(wf, {"chain": TENANT, **inputs}))
+    # every door stamps the run's frozen clock (POST /runs, chat confirm, trigger); a test
+    # that calls the executor directly stamps it too, or a clock-reading op fails loud
+    run_inputs = {"chain": TENANT, PARAM_CLOCK_KEY: RUN_CLOCK, **inputs}
+    run_id = asyncio.run(Executor(db, tmp_path).run_sync(wf, run_inputs))
     steps = {s["step_id"]: s for s in db.list_steps(run_id)}
     return db.get_run(run_id), steps, definition
 
@@ -152,8 +159,15 @@ def _w1(wf_id: str, role: str, table: str | None = None) -> str:
 
 def _tool_key(wf_id: str, role: str) -> str:
     """``<server>.<tool>`` the W1 step of ``role`` calls — from its library definition, so
-    a server move (jira-confluence → aegis jira) needs no test edit."""
-    ref = step_of(bound_pilot(W1), wf_id, role)["skill_ref"]
+    a server move (jira-confluence → aegis jira) needs no test edit. A role a workflow plays
+    more than once (W1-02 re-reads the ticket after each card, 3b76af37 #2259) is fine as
+    long as every such step calls the same definition — one mock answer serves them all."""
+    refs = {(s["skill_ref"]["skill_id"], s["skill_ref"]["version"])
+            for s in workflow_steps(bound_pilot(W1), wf_id)
+            if re.fullmatch(rf"s\d+[a-z]*_{re.escape(role)}", s["id"]) and "skill_ref" in s}
+    assert len(refs) == 1, (wf_id, role, refs)
+    ((skill_id, version),) = refs
+    ref = {"skill_id": skill_id, "version": version}
     for path in PACKS.glob("library-*.json"):
         for e in json.loads(path.read_text(encoding="utf-8")).get("skills") or []:
             if (e["skill_id"], e["version"]) == (ref["skill_id"], ref["version"]):
@@ -180,7 +194,9 @@ def test_w1_02_lookup_derive_lookup_draft_get_real_rows_and_a_pack_table(db, eng
     tenants = _w1("wf_ams_w1_02", "mapping", "ams_pl_tenant")
     assert _out(steps[tenants])["rows_mapped"][0]["tenant"] == "long_chau"
     prompt = engine["model"].prompts[-1]
-    assert "TADS-9101" in prompt and "Dev phụ trách RSA Ecom, CTV" in prompt
+    # #2335 (5e22e2e7): the card narrative summarises the ticket's title + description only —
+    # never the PL, the assignee or the due date the run derived (those stay in the card)
+    assert "Tóm tắt vấn đề requester" in prompt and "Dev phụ trách RSA Ecom, CTV" not in prompt
     # the table was read BY NAME from pack_tables at install; provenance in the definition
     lookup = next(s for s in definition["steps"] if s["id"] == assignees)
     assert lookup["config"]["tables"][0]["name"] == "ams_assignee_by_pl"
@@ -219,14 +235,33 @@ W1_01_ATTACHMENT = {"attachment_id": "9001", "filename": "mo-ta-mau.txt",
                     "base64": None}
 
 
+def _publish_w1_02(db, pack: dict) -> None:
+    """The hand-back target must be published: bind the owner's credentials, publish."""
+    from services.tests._golden_fake_faults import bind_owner_credentials, publish
+    from services.tests._session_vault_double import TestSessionVault
+
+    wf_id, owner = f"wf_ams_w1_02.{TENANT}", pack["worker"]["owner_sub"]
+    with db._conn() as conn:
+        bind_owner_credentials(conn, TestSessionVault(), tenant=TENANT, workflow_id=wf_id,
+                               owner=owner)
+        conn.commit()
+        publish(conn, wf_id, TENANT, owner)
+
+
+@pytest.mark.usefixtures("self_hosted_llm")  # W1-02 is published here: the GOV2 PII guard
 def test_w1_01_attachment_text_then_extract_then_rule(db, engine, tmp_path):
     engine["decision"] = "rejected"  # stop at the AMS confirmation, before any write
     wf = "wf_ams_w1_01"
     engine["use"](MockMcp(outputs={_tool_key(wf, "jira_get_issue"): W1_01_ISSUE,
                                    _tool_key(wf, "jira_get_attachment"): W1_01_ATTACHMENT}))
-    seed_worker_pack(db, bound_pilot(W1), tenant_id=TENANT)
-    run, steps, _ = _run(db, tmp_path, f"{wf}.{TENANT}", {
-        "ticket": {"key": "AMS-101", "reporter": "nv.mau02"}})
+    pack = bound_pilot(W1)
+    seed_worker_pack(db, pack, tenant_id=TENANT)
+    _publish_w1_02(db, pack)  # #2062: missing fields hand the ticket back to W1-02 first
+    from services.runtime.session_runner_gate import RUN_ACTOR_INPUT_KEY
+
+    run, steps, _ = _run(db, tmp_path, f"{wf}.{TENANT}", {  # a ticket poll acts as the owner
+        "ticket": {"key": "AMS-101", "reporter": "nv.mau02"},
+        RUN_ACTOR_INPUT_KEY: pack["worker"]["owner_sub"]})
     assert run["status"] == "succeeded", run.get("error")
     assert not [c for c in engine["mcp"].calls if c["key"]]  # rejected ⇒ no write
     attach = steps[_w1(wf, "jira_get_attachment")]
@@ -239,20 +274,41 @@ def test_w1_01_attachment_text_then_extract_then_rule(db, engine, tmp_path):
     assert verdict["total"] == 1  # the rule table ran on the extracted row
 
 
+def _w1_03_ticket(n: int) -> dict:
+    """A seeded record (``MockMcp(records=…)``) of one silent VADS ticket: the search row and
+    its own ``jira_get_issue`` answer, whose last comment (the reporter tagging the assignee)
+    is three days older than :data:`RUN_CLOCK`."""
+    row = {"key": f"VADS-{n}", "summary": "Ticket mẫu", "status": "2. In Progress",
+           "assignee": "Nhân viên Mẫu", "assignee_name": f"nv.mau{n}",
+           "reporter": "Trưởng nhóm Mẫu"}
+    issue = {**row, "reporter_name": "truongnhom.mau", "monitor": "Giám sát Mẫu",
+             "monitor_name": "giamsat.mau",
+             "comments": [{"author": "Trưởng nhóm Mẫu", "author_name": "truongnhom.mau",
+                           "created": "2026-10-23T09:00:00.000+0700",
+                           "body": f"[~nv.mau{n}] nhờ anh kiểm tra và cập nhật tiến độ xử lý"}]}
+    return {"key": row["key"], "project": "VADS",
+            "outputs": {"jira_search": row, "jira_get_issue": issue}}
+
+
 def test_w1_03_reminds_every_due_ticket_once_with_its_own_key(db, engine, tmp_path):
-    issues = [{"key": f"VADS-{n}", "summary": "Ticket mẫu", "status": "Open",
-               "priority": "Medium", "assignee": "Nhân viên Mẫu", "assignee_name": f"nv.mau{n}",
-               "assignee_email": f"nv.mau{n}@example.com", "reporter": "Trưởng nhóm Mẫu",
-               "updated": "2026-10-20T09:15:00.000+0700", "duedate": "2026-10-25"}
-              for n in (11, 12, 13)]
-    mcp = engine["use"](MockMcp(outputs={_tool_key("wf_ams_w1_03", "jira_search"):
-                                         {"issues": issues, "total": 3}}))
+    """W1-03 1.10.x = the stale-comment reminder (#1751, golden ``test_s1_w1_03_golden``):
+    every ticket silent > 24h on the run clock gets ONE reminder naming that ticket, with
+    its own idempotency key, after the approval."""
+    server = _tool_key("wf_ams_w1_03", "jira_search").split(".")[0]
+    assert server == _tool_key("wf_ams_w1_03", "get_issue").split(".")[0]
+    mcp = engine["use"](MockMcp(records={server: [_w1_03_ticket(n) for n in (11, 12, 13)]}))
     seed_worker_pack(db, bound_pilot(W1), tenant_id=TENANT)
     run, steps, _ = _run(db, tmp_path, f"wf_ams_w1_03.{TENANT}", {})
     assert run["status"] == "succeeded", run.get("error")
+    assert engine["approvals"]  # the reminders went out after the approval
+    reads = [c["arguments"]["issue_key"] for c in mcp.calls if c["tool"] == "jira_get_issue"]
+    assert reads == ["VADS-11", "VADS-12", "VADS-13"]  # each ticket read on its own
     comments = [c for c in mcp.calls if c["tool"] == "jira_add_comment"]
     assert [c["arguments"]["issue_key"] for c in comments] == ["VADS-11", "VADS-12", "VADS-13"]
-    assert all("đến hạn 2026-10-25" in c["arguments"]["comment_body"] for c in comments)
+    for n, c in zip((11, 12, 13), comments):  # branch 1: the assignee is tagged, own key
+        body = c["arguments"]["comment_body"]
+        assert body.startswith(f"[~nv.mau{n}] Ticket VADS-{n} đã hơn"), body
+        assert "chưa có trao đổi mới" in body
     assert len({c["key"] for c in comments}) == 3  # one idempotency key per item
     remind = _w1("wf_ams_w1_03", "jira_add_comment")
     assert {c["usage_id"] for c in comments} == {remind}  # credential usage

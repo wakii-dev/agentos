@@ -53,7 +53,7 @@ def _run_golden(tmp_path, mutate=None):
 
 def test_version_and_status():
     wf = _wf(load_pack(PACK_ID))
-    assert wf["version"] == "1.2.0"  # draft 4 (#2321): Monitor identity + one hand-off per conclusion
+    assert wf["version"] == "1.2.1"  # 1.2.1: ba177e15 code-led name (#2367); draft 4 (#2321): Monitor identity + one hand-off per conclusion
     assert wf["status"] == "tested"  # AD-5: until aegis delivers getProductPromotions
 
 

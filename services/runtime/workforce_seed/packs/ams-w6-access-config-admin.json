@@ -700,6 +700,15 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
           }
         ],
         "name": "INC-17.1 - Epayment – Không tìm thấy Manager phê duyệt",
@@ -830,7 +839,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.7"
+      "version": "1.1.8"
     },
     {
       "data_classes": [
@@ -1254,6 +1263,15 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
           }
         ],
         "name": "INC-17.2 - Epayment – Không tìm thấy đơn vị phê duyệt",
@@ -1383,7 +1401,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.7"
+      "version": "1.1.8"
     },
     {
       "data_classes": [
@@ -2541,6 +2559,15 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
           }
         ],
         "name": "SR-09.1 - Phân quyền IAM",
@@ -2686,7 +2713,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.7"
+      "version": "1.1.8"
     },
     {
       "data_classes": [
@@ -3912,6 +3939,15 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
           }
         ],
         "name": "SR-12.1 - NCC chưa thấy được PO do chưa được phân quyền nhãn",
@@ -4039,7 +4075,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.7"
+      "version": "1.2.8"
     },
     {
       "data_classes": [

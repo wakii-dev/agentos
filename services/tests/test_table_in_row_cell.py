@@ -46,15 +46,22 @@ def _step(step_id: str) -> dict:
 
 
 def _log(rows: int = 400) -> pd.DataFrame:
-    """Views (grouped by the step, so none hits the expression ceiling) + one main action."""
+    """Views (grouped by the step, so none hits the expression ceiling) + one main action.
+    ``listed_action``: what s04c_timeline derives on every row and s07a's ``collapse_runs``
+    keys on (30643c63, #1915 — a row without a key column fails loud); ``employee_id_type``: the
+    type s04_identify gives a code, compared with the expected events' type only (358fce86,
+    #1923)."""
     views = [{"id": f"log-{i}", "ts": f"2026-11-03T03:00:{i % 60:02d}.000Z", "method": "GET",
               "path": "/api/v1/order/X1", "status": 200, "direction": "inbound",
               "_join_status": "both", "importance": "view", "employee_code": "NV1",
-              "process_step": "xem", "pad": PAD} for i in range(rows - 1)]
+              "process_step": "xem", "listed_action": "xem",
+              "employee_id_type": "order_employee_code", "pad": PAD}
+             for i in range(rows - 1)]
     action = {"id": "log-main", "ts": "2026-11-03T02:59:00.000Z", "method": "POST",
               "path": "/api/v1/order/X1/cancel", "status": 200, "direction": "inbound",
               "_join_status": "both", "importance": "change", "employee_code": "",
-              "process_step": "huy", "pad": PAD}
+              "process_step": "huy", "listed_action": "huy",
+              "employee_id_type": "order_employee_code", "pad": PAD}
     return pd.DataFrame([action, *views])
 
 

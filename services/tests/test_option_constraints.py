@@ -204,6 +204,8 @@ def test_mcp_call_hands_the_step_config_constraints_to_the_hub(monkeypatch):
     monkeypatch.setattr(mcp_approval_audit, "gating_approval", lambda *a, **kw: None)
     monkeypatch.setattr(mcp_credential_gate, "acting_identity", lambda *a, **kw: None)
     monkeypatch.setattr(mcp_soft_read, "degrade_now", lambda *a: False)
+    # b97e86e5 (#2352): the run-fault door reads the ledger first; no fault in this run.
+    monkeypatch.setattr(mcp_call, "hold_write_after_fault", lambda *a, **kw: None)
     ctx = {"store": object(), "run_id": "r", "vars": {"chain": "t"}, "vault": object(),
            "principal_token": "tok"}
     for config in [{"input_constraints": RULE}, {}, None]:

@@ -5,6 +5,8 @@ typed, the limits say why), that one failed read does not spoil the others, and 
 of the multi-order pieces (first code only, the priority of the table)."""
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from services.tests._golden_fake_engine import GoldenEngine, compile_workflows, run_golden
@@ -160,8 +162,14 @@ def test_a_failed_read_still_concludes_the_other_orders_but_holds_the_handoff_wi
     held_first, held_second = held_inputs["ticket_note"].split("\n")   # redacted, same lines
     # the held text is the REDACTED one (G6): the redactor masks names / codes («NAME_1»), so only
     # what follows the masked code is compared — the same line structure as the note
-    assert held_first.startswith("Chưa tra được đơn ")
-    assert "(RSA ICT) — kết luận: Chưa thu" in held_second
+    # (wording of 5e22e2e7 #2335 R-6: 'Đơn <code> — …', asserted on the note above)
+    # With the NER layer on (presidio + spaCy en_core_web_sm, in the EKS test image) PERSON may
+    # swallow 'Đơn <code>' whole into one «NAME_n» sentinel — more masking, never less (G6):
+    # the line then starts with the sentinel instead. Without the model (offline) it stays 'Đơn '.
+    for held_line in (held_first, held_second):
+        assert re.match(r"(Đơn |«[A-Z]+(?:_[A-Z]+)*_\d+» — )", held_line), held_line
+    assert held_first.split(" — ", 1)[1] == first.split(" — ", 1)[1]
+    assert held_second.split(" — ", 1)[1] == second.split(" — ", 1)[1]
 
 
 def test_one_image_holds_every_order_with_its_code_first():

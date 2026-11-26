@@ -21,7 +21,7 @@ The generator never sees a fragment, so it is appended as written and checked li
 rest (all fail loud, ``FinishError``): an unknown key, a name that is not a plain file
 stem, a missing file, a left author marker; a workflow id that is a deployed draft workflow
 or another fragment's (a draft the overlay holds back with ``deploy: false`` may be REPLACED
-by the fragment of the same id, spec ams-sr-13-1); a table / server already in the pack that
+by the fragment of the same id — fragment spec); a table / server already in the pack that
 DIFFERS (an identical one is shared, e.g. two fragments reading the same table); a
 ``${table.<name>}`` binding (``data_flow.table_refs``) or a server/tool its steps call
 (their library ``mcp_server``/``tools`` — the index ``_servers`` cuts the generated

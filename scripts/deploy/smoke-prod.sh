@@ -70,7 +70,7 @@ for path in $HEADER_PATHS; do
     2>/dev/null | tr -d '\r' | sed -nE 's/^([A-Za-z0-9-]+):.*$/\1/p' | tr 'A-Z' 'a-z' || true)"
   for h in $headers; do
     lower="$(printf '%s' "$h" | tr 'A-Z' 'a-z')"
-    if printf '%s\n' "$got_headers" | grep -qx -- "$lower"; then
+    if printf '%s\n' "$got_headers" | grep -x -- "$lower" >/dev/null; then
       row header "$path $h" present present
     else
       row header "$path $h" present missing

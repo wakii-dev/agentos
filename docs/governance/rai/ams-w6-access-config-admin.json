@@ -2,24 +2,18 @@
   "_comment": "Signed Responsible AI record (AIMS-RAI-001 v1.0) — canonical store docs/governance/rai/<pack_id>.json, read by scripts/pack_lint.py (_pack_lint_rai). Item = true means A accepts it; status 'conditional' = accepted on the stated condition, NOT on evidence.",
   "checklist": "AIMS-RAI-001 v1.0",
   "pack_id": "ams-w6-access-config-admin",
-  "pack_version": "1.1.0",
+  "pack_version": "1.2.0",
   "worker_id": "wk_ams_w6",
   "effective_level": "L3",
   "decision": "approved_with_conditions",
   "signed_by": {
-    "sub": "khoipd",
-    "email": "KhoiPD@fpt.com",
+    "sub": "hungnt49",
     "capacity": [
-      "A (Approver)",
-      "B (Builder)",
-      "CTO",
-      "đại diện BOD",
-      "domain owner",
-      "skill-library maintainer"
+      "A (Approver)"
     ]
   },
-  "signed_at": "2026-10-25",
-  "authority": "B, chat 2026-10-25 (nguyên văn): \"khoipd full quyền cả tổ chức, CTO incharge, đại diện BOD ký hết các yêu cầu\"",
+  "signed_at": "2026-11-25",
+  "authority": "A, chat 2026-11-25 (nguyên văn): \"Tôi (A) ký 1.2.0\" — ký pack_version 1.2.0 (SR-10.1 tách lượt Jira/Confluence, cấp quyền space Confluence, chặn group hệ thống, #2167). Bản 1.1.0 do khoipd ký 2026-10-25 theo uỷ quyền của B (\"khoipd full quyền cả tổ chức, CTO incharge, đại diện BOD ký hết các yêu cầu\").",
   "data_classes": {
     "wf_ams_inc_17_1": [
       "user_account",
@@ -46,6 +40,10 @@
     ],
     "wf_ams_sr_17_1": [
       "shop_master_data"
+    ],
+    "wf_ams_access_grant": [
+      "user_account",
+      "access_rights"
     ]
   },
   "items": {

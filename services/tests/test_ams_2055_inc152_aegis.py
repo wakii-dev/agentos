@@ -103,7 +103,7 @@ def test_servers_strategies_and_calls_are_the_monitor_s_on_five_servers():
     from services.tests._golden_fake_engine import compiled_definition
 
     pack, wf = _pack(), _wf()
-    assert pack_v2.workflow_scope(pack, WF) == ["long_chau"] and wf["version"] == "2.2.8"  # #2451: bumped by b179bf5c (INC-15.1/15.2 comment)
+    assert pack_v2.workflow_scope(pack, WF) == ["long_chau"] and wf["version"] == "2.2.9"  # #2451: bumped by b179bf5c (INC-15.1/15.2 comment)
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     new = servers[NEW]
     assert (new["transport"], new["token_strategy"], new["delegation_level"]) == \

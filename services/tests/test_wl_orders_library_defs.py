@@ -23,6 +23,7 @@ import pytest
 from services.runtime.skills.contract_trial import ContractTrialError, trial
 from services.runtime.skills.versioning import definition_hash, gate_signature
 from services.runtime.workforce_seed import load_pack, seed_worker_pack
+from services.tests._pack_hand_edits import HAND_EDITED_PACKS
 from services.runtime.workforce_seed.skill_library import (
     LibraryError, library_row_id, resolve_step,
 )
@@ -76,6 +77,13 @@ PILOT_ROWS = {
     "SR-15.1#2.2": "mcp_rsa_list_calls", "SR-16.1#1": "mcp_rsa_get_shop",          # W5
     "INC-12.1#1": "mcp_rsa_list_bill_payments", "INC-12.1#2": "mcp_pim_get_transaction",
     "INC-19.1#2": "mcp_ar_get_deposit_refund",                                     # W3
+}
+#: #2480: rows the hand-edited drafts moved off this family onto aegis read flows (the
+#: template still maps them here, so a regeneration answers PILOT_ROWS in full)
+MOVED_TO_AEGIS = {
+    "INC-03.2#4.2": "909d8219", "SR-02.1#1.2": "dce62b09", "INC-12.1#1": "03b998a8",
+    "INC-12.1#2": "03b998a8", "INC-15.1#3": "b3592d9d", "INC-15.2#3": "892c637c",
+    "INC-19.1#2": "66d6946e",
 }
 TEMPLATES = next((d for d in (ROOT / "tmp", ROOT.parent) if (d / "ams").is_dir()), ROOT / "tmp")
 AMS_XLSX = TEMPLATES / "ams" / "AMS-Top20-usecase-v02-template.xlsx"
@@ -208,6 +216,9 @@ def _rows(pack: dict):
     for wf in pack["workflows"]:
         steps = {s["id"]: s for s in wf["definition"]["steps"]}
         for s in steps.values():
+            if "source_ref" not in s:  # #2480: a hand-added step answers no template row
+                assert pack["pack_id"] in HAND_EDITED_PACKS, (pack["pack_id"], s["id"])
+                continue
             yield s["source_ref"].rsplit(":", 1)[1], s, steps
 
 
@@ -231,7 +242,8 @@ def test_every_family_row_is_answered_by_a_definition_on_its_server():
                 seen[ref] = d.skill_id
             elif step.get("skill_ref", {}).get("skill_id") in WL_IDS:
                 seen[ref] = step["skill_ref"]["skill_id"]
-    assert seen == PILOT_ROWS
+    assert set(WORKERS) <= set(HAND_EDITED_PACKS) and set(MOVED_TO_AEGIS) <= set(PILOT_ROWS)
+    assert seen == {r: d for r, d in PILOT_ROWS.items() if r not in MOVED_TO_AEGIS}
 
 
 def test_the_profile_update_always_follows_an_approval():

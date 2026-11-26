@@ -1,4 +1,4 @@
-﻿"""M365 connector factory (spec R-9).
+"""M365 connector factory (spec R-9).
 
 The SINGLE door that decides whether a caller gets the deterministic MOCK adapter
 (default) or the real Microsoft Graph adapter — gated by the ``m365_live`` feature flag

@@ -21,7 +21,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "data"))
 
-from services.tests.test_ci_to_eks_mirror import throwaway_dbs  # noqa: E402,F401 — fixture
+from services.tests.test_ci_to_eks_mirror import (  # noqa: E402,F401 — fixtures
+    _test_pg_counts_as_the_port_forward, throwaway_dbs)
 from services.tests.test_ci_to_eks_mirror_relay import (  # noqa: E402,F401 — fixture + helpers
     ROW_QUERIES,
     _bundle,
@@ -446,9 +447,9 @@ def test_a_pending_record_of_an_aborted_transaction_runs_the_phase(dbs, tmp_path
                                                                     monkeypatch):
     src, dst = dbs
     root = _bundle(src, tmp_path)
-    monkeypatch.setattr(ph, "run_phase", lambda *a, **k: None)
-    assert _apply(root, dst) == 0  # tables loaded, no phase
-    monkeypatch.undo()
+    with monkeypatch.context() as m:  # NOT monkeypatch.undo(): that also drops the autouse
+        m.setattr(ph, "run_phase", lambda *a, **k: None)  # CI-host-as-port-forward patch
+        assert _apply(root, dst) == 0  # tables loaded, no phase
     with psycopg.connect(dst) as conn:  # a transaction that rolled back
         xid = conn.execute("SELECT pg_current_xact_id()::text").fetchone()[0]
         conn.rollback()

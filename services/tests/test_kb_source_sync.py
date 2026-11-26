@@ -97,9 +97,18 @@ def qms(monkeypatch):
     import services.runtime.activities.api_fetch as api_fetch
 
     server = FakeQms()
-    monkeypatch.setattr(
-        api_fetch.socket, "getaddrinfo",
-        lambda host, port, *a, **kw: [(2, 1, 6, "", ("93.184.216.34", port or 443))])
+    real_getaddrinfo = api_fetch.socket.getaddrinfo
+
+    def fake_getaddrinfo(host, port, *a, **kw):
+        # ``api_fetch.socket`` IS the process-wide ``socket`` module, so the stub must answer
+        # for the mock QMS host ONLY: psycopg resolves the test PG host through the same
+        # function, and a catch-all stub sent every ``pg_store`` connect to this public IP
+        # (ConnectionTimeout on the EKS test Job).
+        if host == HOST:
+            return [(2, 1, 6, "", ("93.184.216.34", port or 443))]
+        return real_getaddrinfo(host, port, *a, **kw)
+
+    monkeypatch.setattr(api_fetch.socket, "getaddrinfo", fake_getaddrinfo)
     real_init = httpx.AsyncClient.__init__
 
     def patched_init(self, *args, **kwargs):

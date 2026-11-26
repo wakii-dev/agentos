@@ -5822,6 +5822,7 @@
                 "shop_address": "${s02_detect.extraction.data.shop_address?}",
                 "shop_code": "${s02_detect.extraction.data.shop_code?}",
                 "shop_info": "${s02_detect.extraction.data.shop_info?}",
+                "shop_value": "${s02_detect.extraction.data.shop_value?}",
                 "sku": "${s02_detect.extraction.data.sku?}",
                 "supplier_code": "${s02_detect.extraction.data.supplier_code?}",
                 "tcqg_code": "${s02_detect.extraction.data.tcqg_code?}",
@@ -5900,7 +5901,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.62.1"
+      "version": "1.62.2"
     },
     {
       "data_classes": [

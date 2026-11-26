@@ -108,14 +108,22 @@ def test_a_malformed_update_by_key_template_is_refused(mutate):
 
 
 @pytest.mark.parametrize("template", [
-    {"input": "tang_ca_upload"},  # fill needs its sheet
     {"input": "tang_ca_upload", "sheet": "Biểu mẫu",
      "key": {"from": "__row_key", "kind": "sheet_row"}},  # H7 members ride only with update_by_key
     {"input": "tang_ca_upload", "sheet": "Biểu mẫu", "mode": "fill",
      "set": [{"header": "A", "from": "a"}]},
-], ids=["fill-no-sheet", "fill-with-key", "fill-with-set"])
-def test_a_fill_template_without_sheet_or_with_h7_members_is_refused(template):
+], ids=["fill-with-key", "fill-with-set"])
+def test_a_fill_template_with_h7_members_is_refused(template):
     assert _schema_errors(_report(template))
+
+
+def test_an_xlsx_fill_template_without_sheet_is_refused():
+    """An xlsx ``fill`` needs its ``sheet``. Since 25cead7e (HR-16, a docx ``marker`` template
+    has no sheet) the schema's template object no longer requires ``sheet`` — it cannot see
+    the sibling ``format`` — so the refusal is pinned where it now lives: the deliverable
+    normaliser every report run goes through (``report_delivery/capabilities._template``)."""
+    with pytest.raises(ValueError, match="'sheet'"):
+        normalize_deliverables(_report({"input": "tang_ca_upload"})["params"])
 
 
 # ── fetch page_reader ─────────────────────────────────────────────────────────

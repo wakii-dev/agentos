@@ -124,9 +124,13 @@ def test_fptshop_only_published_and_generated_by_the_one_finish_path():
     pack = _pack()
     wf = _wf(pack)
     assert pack_v2.workflow_scope(pack, WF) == ["fptshop"]
-    assert (wf["status"], wf["version"]) == ("published", "1.6.5")
+    assert (wf["status"], wf["version"]) == ("published", "1.6.6")  # #2367 (ba177e15)
     assert tuple(s["id"] for s in wf["definition"]["steps"]) == STEPS
-    assert _wf(json.loads(finished_text(PACK_FILE[:-5]))) == wf  # never hand-edited
+    # #2480: W1-01's hand-edited hand-off widens a voucher_code input here, so the fresh
+    # finish differs from the shipped workflow on exactly that contract
+    from services.tests._pack_hand_edits import assert_still_hand_edited
+
+    assert_still_hand_edited(PACK_FILE[:-5], _wf(json.loads(finished_text(PACK_FILE[:-5]))), wf)
     assert set(wf["data_classes"]) == {"sales_data", "shop_master_data", "ticket_content",
                                        "ticket_attachment"}
 
@@ -561,7 +565,8 @@ def test_the_golden_covers_every_conclusion_and_the_spec_cases():
 def test_one_hand_over_to_w1_02_with_declared_inputs_and_the_spec_conclusions():
     hand = _step("s05h_handoff")
     assert hand["params"]["allowed_targets"] == ["wf_ams_w1_02"]
-    assert hand["skill_ref"] == {"skill_id": "workflow_handoff", "version": "1.1.0"}
+    # 1.3.0: #2259 (3b76af37) one W1-02 card per ticket + stage
+    assert hand["skill_ref"] == {"skill_id": "workflow_handoff", "version": "1.3.0"}
     w1 = json.loads((PACKS / "ams-w1-ticket-coordination.json").read_text(encoding="utf-8"))
     declared = {i["name"] for w in w1["workflows"] if w["id"] == "wf_ams_w1_02"
                 for i in w["definition"]["inputs"]}
@@ -573,7 +578,7 @@ def test_one_hand_over_to_w1_02_with_declared_inputs_and_the_spec_conclusions():
     assert {r["conclusion"]: (r["priority"], r["pl"], r["team"]) for r in rows} == CONCLUSIONS
     assert all(r["project"] == "FADS" and r["in_masterdata"] == bool(r["pl"])
                and r["labels"] == [] and r["assignee"] == "" for r in rows)
-    assert table["version"] == "1.17.0"  # 1.17.0: + SR-22.1 order_read (#2132); 1.16.0: + SR-22.2 (#2090); 1.15.0: + SR-23.1 order_read (#2126); 1.14.0 #2120: INC-21.1 Data rows PL ICT1 / data -> Data / ''
+    assert table["version"] == "1.34.0"  # 1.34.0: SR-22.1 1.1.0 (7340442e, #2132); 1.17.0: + SR-22.1 order_read (#2132); 1.16.0: + SR-22.2 (#2090); 1.15.0: + SR-23.1 order_read (#2126); 1.14.0 #2120: INC-21.1 Data rows PL ICT1 / data -> Data / ''
     # be_rsa stays ICT1 + team be_rsa (W2 hands the person over by team); the Data PL has no team, so
     # W1-02 takes the person from ams_assignee_by_pl (PL Data) — one source
     assert CONCLUSIONS["print_config_suspect"] == (4, "ICT1", "be_rsa")

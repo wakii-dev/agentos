@@ -138,7 +138,12 @@ def test_the_only_write_tools_are_the_approved_update_and_ticket_comments():
             assert (server, tool) in {("rsa-vaccine", "update_customer"),
                                       ("jira-confluence", "jira_add_comment")}, (server, tool)
     assert ("rsa-vaccine", "push_tcqg_dose") not in tools
-    assert {s["token_strategy"] for s in _pack()["mcp_servers"]} == {"skill_owner_secret"}
+    # 27ee005f (#1832): the ticket envelope reads the ticket with the requester's PAT
+    # (jira-requester-read, runner_pat, read-only); every other server is the owner's secret
+    strategies = {s["server_key"]: s["token_strategy"] for s in _pack()["mcp_servers"]}
+    assert {k for k, v in strategies.items() if v != "skill_owner_secret"} == \
+        {"jira-requester-read"}
+    assert strategies["jira-requester-read"] == "runner_pat"
 
 
 @pytest.mark.parametrize("wf_id", ("wf_ams_sr_01_1", "wf_ams_sr_01_2"))

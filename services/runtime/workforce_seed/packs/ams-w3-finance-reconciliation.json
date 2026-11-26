@@ -1078,6 +1078,15 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
           }
         ],
         "name": "INC-01.1 - Đẩy thiếu phiếu thu qua Bravo",
@@ -1356,7 +1365,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.7"
+      "version": "1.2.8"
     },
     {
       "data_classes": [
@@ -1781,6 +1790,15 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
           }
         ],
         "name": "INC-05.1 - Không đẩy số phiếu thu/chi sang Bravo",
@@ -2079,7 +2097,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.7"
+      "version": "1.2.8"
     },
     {
       "data_classes": [
@@ -4846,6 +4864,15 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
           }
         ],
         "name": "INC-16.1 - Truyền double phiếu thu/chi sang Bravo – Double phiếu thu sang Bravo",
@@ -5082,7 +5109,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.7"
+      "version": "1.2.8"
     },
     {
       "data_classes": [
@@ -5505,6 +5532,15 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
           }
         ],
         "name": "INC-16.2 - Truyền double phiếu thu/chi sang Bravo – Double phiếu chi sang Bravo",
@@ -5764,7 +5800,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.7"
+      "version": "1.2.8"
     }
   ]
 }
