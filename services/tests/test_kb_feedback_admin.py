@@ -16,7 +16,8 @@ Covered:
 """
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -212,7 +213,10 @@ def test_filters_by_date_range_inclusive_of_the_to_day(client):
     _vote(fresh, value=-1, reason="other")
     _age(old, 10)
     hdr = _hdr(ADMIN)
-    today = date.today()
+    # "Today" on the SAME calendar the store buckets by (tenant reporting zone, see
+    # kb_feedback_store._reporting_tz) — not the process clock: a UTC runner (CI
+    # python:3.12-slim, no TZ) is a day behind Asia/Ho_Chi_Minh from 17:00 UTC.
+    today = datetime.now(ZoneInfo(feedback_store._reporting_tz(TENANT))).date()
     old_day = today - timedelta(days=10)
 
     def ids(query: str) -> list[str]:

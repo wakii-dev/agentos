@@ -158,8 +158,12 @@ def test_left_join_keeps_integer_codes_integer():
     right = pd.DataFrame({"Mail ngắn gọn": ["A1"], "Inside Thuốc": [105001]})
     params = {"mode": "join", "join_how": "left", "left_on": ["Mail"], "right_on": ["Mail ngắn gọn"]}
     out = asyncio.run(merge.execute(params, [left, right], _ctx()))
-    assert out["Inside Thuốc"].iloc[0] == 105001 and str(out["Inside Thuốc"].dtype) == "Int64"
-    assert pd.isna(out["Inside Thuốc"].iloc[1])
+    # #1845 (3a14d55c, _nulls_to_none): a column with an unmatched cell is object dtype with
+    # a Python None, so the dtype is no longer Int64 — the cell must still be an int.
+    code = out["Inside Thuốc"].iloc[0]
+    assert code == 105001 and isinstance(code, int) and not isinstance(code, float)
+    assert str(code) == "105001"
+    assert out["Inside Thuốc"].iloc[1] is None
 
 
 def test_a_transform_missing_from_the_mapping_is_refused_not_dropped():

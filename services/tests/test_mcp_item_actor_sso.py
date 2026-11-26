@@ -121,6 +121,11 @@ def gateway(monkeypatch):
         return http_gateway.HttpFetchResult(status_code=401, content_type="application/json",
                                             body=b'{"error":"unauthorized"}')
 
+    # ``mcp_wire`` is the gateway path; the code default ``AGENTOS_MCP_TRANSPORT`` is
+    # ``legacy_http`` (config_integrations.get_mcp_transport), which dials the row's own URL
+    # instead — pin the switch as the sibling suites do (test_mcp_credentials_call).
+    monkeypatch.setenv("AGENTOS_MCP_TRANSPORT", "gateway")
+    monkeypatch.setenv("AGENTOS_MCP_GATEWAY_URL", "http://gw.svc.cluster.local:8080/mcp")
     monkeypatch.setattr(mcp_wire, "_post_once", _post_once)
     return sent
 

@@ -98,7 +98,12 @@ def test_result_validates_shape_and_type_without_phase_c_grounding():
     assert validate_result(result, _fields())["evidence"]["document_number"]["source_span"]["quote"] == "bịa"
 
 
-def test_raw_model_contract_rejects_offsets():
+def test_raw_model_contract_does_not_trust_offsets():
+    """Offsets are not part of the model contract. Since f41aa9b9 (#1717) a value whose
+    evidence is not a bare ``{"quote"}`` is demoted to null (counted), not a failed run."""
+    from services.runtime.ai.extraction_contract import EXTRACTION_DEMOTED
+
+    before = EXTRACTION_DEMOTED.labels("missing_span")._value.get()
     result = {
         "data": {"document_number": "123/QĐ", "issued_date": None},
         "evidence": {
@@ -108,8 +113,10 @@ def test_raw_model_contract_rejects_offsets():
             "issued_date": {"source_span": None},
         },
     }
-    with pytest.raises(OperationError, match="source_span"):
-        validate_result(result, _fields())
+    out = validate_result(result, _fields())
+    assert out["data"]["document_number"] is None
+    assert out["evidence"]["document_number"] == {"source_span": None}
+    assert EXTRACTION_DEMOTED.labels("missing_span")._value.get() == before + 1
 
 
 @pytest.mark.parametrize("value,iso", [("05/10/2026", "2026-10-05"), ("5-10-2026", "2026-10-05"),

@@ -154,7 +154,8 @@ class TestExport:
         resp = client.get("/feedback/export", headers=headers(ADMIN))
         assert resp.status_code == 200, resp.text
         book = load_workbook(io.BytesIO(resp.content))
-        assert book.sheetnames == ["Báo cáo", "Tổng hợp"]
+        # 74b275e8 (#2208, R-26) added the attachments sheet between the two.
+        assert book.sheetnames == ["Báo cáo", "Tệp đính kèm", "Tổng hợp"]
         assert book["Báo cáo"].max_row == 3
         pairs = {(r[0].value, r[1].value) for r in book["Tổng hợp"].iter_rows()
                  if len(r) > 1 and r[1].value is not None}

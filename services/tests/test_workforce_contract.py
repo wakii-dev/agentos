@@ -214,8 +214,9 @@ def test_page_schemas_carry_the_known_additional_properties_defect(spec):
             b.get("$ref", "").endswith("/PageMeta")
             for b in schema.get("allOf", []) if isinstance(b, dict))
     ]
+    # FeedbackPage joined in ecc3d137 (feedback channel, #1809) — same allOf shape.
     assert set(page_names) == {"WorkerPage", "SkillPage", "RunPage", "DevicePage",
-                               "IssuePage", "CatalogPage"}, page_names
+                               "IssuePage", "CatalogPage", "FeedbackPage"}, page_names
     meta_closed = spec["components"]["schemas"]["PageMeta"].get("additionalProperties")
     if meta_closed is False:
         pytest.skip(

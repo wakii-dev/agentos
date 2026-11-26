@@ -123,7 +123,10 @@ def test_w1_02_jira_writes_run_after_the_ams_approval(db, engine, tmp_path):  # 
     assert "jira_add_comment" in tools and "jira_transition" in tools, tools
     from services.tests.test_s1c_data_support import step_id, workflow_steps
 
-    w1_02 = workflow_steps(bound_pilot(W1), "wf_ams_w1_02")  # writes by ROLE (#1604)
+    # writes by ROLE (#1604) on the approved lane: #2149 (41ce07b2) added a reject-lane
+    # jira_update_issue (s05r_*, guard "… == 'rejected'") beside the approved one
+    w1_02 = [s for s in workflow_steps(bound_pilot(W1), "wf_ams_w1_02")
+             if "'rejected'" not in str(s.get("guard") or "")]
     for role in ("jira_add_comment", "jira_update_issue", "jira_transition"):
         sid = step_id(w1_02, role)
         assert steps[sid]["status"] == "succeeded", (sid, steps[sid])

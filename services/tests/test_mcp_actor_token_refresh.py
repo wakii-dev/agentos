@@ -45,15 +45,18 @@ def _jwt(exp: float | None, tag: str = "x") -> str:
     return f"{part({'alg': 'none'})}.{part(claims)}.sig"
 
 
-RT1 = _jwt(time.time() + 1800, "rt1")
-RT2 = _jwt(time.time() + 1800, "rt2")
-AT1 = _jwt(time.time() + 300, "at1")
-AT2 = _jwt(time.time() + 300, "at2")
+# Minted at IMPORT: a full-suite run collects long before these tests run (the CI run took
+# >5 min, so an AT living 300 s was already past ``exp - CLOCK_SKEW_S`` and never cached).
+# Hours of life keep every assertion about them independent of the suite's wall clock.
+RT1 = _jwt(time.time() + 6 * 3600, "rt1")
+RT2 = _jwt(time.time() + 6 * 3600, "rt2")
+AT1 = _jwt(time.time() + 3600, "at1")
+AT2 = _jwt(time.time() + 3600, "at2")
 
 
 @pytest.fixture
 def vault():
-    from services.tests.conftest import TestSessionVault
+    from services.tests._session_vault_double import TestSessionVault
 
     return TestSessionVault()
 

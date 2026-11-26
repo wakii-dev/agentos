@@ -53,7 +53,7 @@ _PERSONAS = (
 )
 
 # The expected post-W6 full roster size (29 after W5 → 33 after +4 marketing personas).
-_EXPECTED_ROSTER = 33
+_EXPECTED_ROSTER = 34  # +1 HR-07b automation_portal_api "An Cổng" (a7598d39, #2319)
 
 
 # ── T-6.2: personas register + resolve by capability ─────────────────────────
@@ -85,8 +85,8 @@ def test_personas_are_in_the_canonical_seed_roster():
         assert display_name in display_names
 
 
-def test_full_roster_count_is_thirty_three():
-    """Four new personas land on top of the W5 roster (29 → 33)."""
+def test_full_roster_count_matches_the_registry():
+    """Four new personas land on the W5 roster (29 → 33); HR-07b added one more (34)."""
     reg = WorkerRegistry()
     n = register_all_rosters(reg)
     assert n == _EXPECTED_ROSTER, f"roster has {n} workers, expected {_EXPECTED_ROSTER}"

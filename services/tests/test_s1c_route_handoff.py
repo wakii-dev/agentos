@@ -142,7 +142,11 @@ def _parent(db) -> dict:
     """The W1-01 hand-off step AS INSTALLED for the tenant (compiled: allowlist, target
     binding AND the dispatcher input mapping from the instance definition)."""
     stored = definition(db, f"wf_ams_w1_01.{TENANT}")
-    step = copy.deepcopy(next(s for s in stored["steps"] if s.get("type") == "handoff"))
+    # the USE-CASE hand-off (s07c_action): W1-01 also hands the ticket back to W1-02
+    # (s07e / s07f, allowed_targets [wf_ams_w1_02] — e89a5d5c #2062), listed before it
+    step = copy.deepcopy(next(
+        s for s in stored["steps"] if s.get("type") == "handoff"
+        and all(t in json.dumps(s.get("params") or s) for t in TARGETS)))
     step.pop("guard", None)
     step.pop("degrade_when_skipped", None)
     step.pop("depends_on", None)
@@ -168,7 +172,11 @@ def _upstream(db, *, use_case: str, found: dict) -> dict:
                                            "summary": "Ticket mẫu",
                                            "attachments": [{"id": "att-1"}]},
         step_id(steps, "detect"): {"extraction": {"data": found}},
-        step_id(steps, "project_key"): {"rows_derived": [{"project_key": "VADS"}]},
+        # 023b7884 (#1726): the access-request user / project / role come from the ticket
+        # (s07a) — the W6 ``username`` is the ticket's, not the extraction's
+        step_id(steps, "project_key"): {"rows_derived": [{
+            "project_key": "VADS", "ticket_username": found.get("target_user", ""),
+            "ticket_project": "", "ticket_role": ""}]},
         step_id(steps, "route"): {"rows_mapped": [{"workflow_id": use_case}]}}
 
 
