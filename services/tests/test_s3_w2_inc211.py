@@ -124,7 +124,7 @@ def test_fptshop_only_published_and_generated_by_the_one_finish_path():
     pack = _pack()
     wf = _wf(pack)
     assert pack_v2.workflow_scope(pack, WF) == ["fptshop"]
-    assert (wf["status"], wf["version"]) == ("published", "1.6.7")  # #2472: 1.6.7 (ticket_note gọn)
+    assert (wf["status"], wf["version"]) == ("published", "1.7.0")  # #2498 / #2496: 1.7.0; #2472: 1.6.7 (ticket_note gọn)
     assert tuple(s["id"] for s in wf["definition"]["steps"]) == STEPS
     assert _wf(json.loads(finished_text(PACK_FILE[:-5]))) == wf  # never hand-edited
     assert set(wf["data_classes"]) == {"sales_data", "shop_master_data", "ticket_content",

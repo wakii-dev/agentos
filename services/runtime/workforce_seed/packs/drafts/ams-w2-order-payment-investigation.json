@@ -4824,15 +4824,15 @@
                 {
                   "groups_typed": "${boom_groups?}",
                   "has_media": "${s00b_media_check.rows_derived.0.has_media}",
+                  "key": "${s00r_required.rows_derived.0.key}",
+                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
                   "print_typed": "${print_issue?}",
+                  "req_present": "${s00r_required.rows_derived.0.present}",
+                  "req_rules": "${s00r_required.rows_derived.0.rules}",
                   "shop_typed": "${shop_code?}",
                   "sku_typed": "${sku?}",
                   "skus_typed": "${skus?}",
-                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
-                  "key": "${s00r_required.rows_derived.0.key}",
-                  "text": "${s00r_required.rows_derived.0.text}",
-                  "req_rules": "${s00r_required.rows_derived.0.rules}",
-                  "req_present": "${s00r_required.rows_derived.0.present}"
+                  "text": "${s00r_required.rows_derived.0.text}"
                 }
               ]
             },
@@ -4904,8 +4904,12 @@
                   "expr": "(col['shop_typed_trimmed'] if regex_match(col['shop_typed_trimmed'], '^\\\\d{5}$') else col['shop_ticket']) if col['shop_present'] else ''"
                 },
                 {
+                  "as": "typed_pieces",
+                  "expr": "[q for x in (col['skus_typed'] or []) + [col['sku_typed']] for p in regex_findall(cell_text(x), '[^\\\\s,;]+') for t in [regex_extract(p, '^[.:()\\\\[\\\\]]*(.*?)[.:()\\\\[\\\\]]*$', 1)] for h in [split_text(t, '/')] for q in (h if len(h) > 1 and len([y for y in h if regex_findall(y, col['sku_pattern']) != [y]]) == 0 else [t]) if regex_match(q, '[0-9]')]"
+                },
+                {
                   "as": "typed_all",
-                  "expr": "[m for x in (col['skus_typed'] or []) + [col['sku_typed']] for m in regex_findall(cell_text(x), col['sku_pattern'])]"
+                  "expr": "[q for q in col['typed_pieces'] if regex_findall(q, col['sku_pattern']) == [q]]"
                 },
                 {
                   "as": "typed_skus",
@@ -4914,6 +4918,34 @@
                 {
                   "as": "skus",
                   "expr": "col['typed_skus'] if len(col['typed_skus']) > 0 else [s for s in regex_findall(col['key'], col['sku_pattern']) if col['shop'] == '' or not regex_match(s, '^' + col['shop'])]"
+                },
+                {
+                  "as": "code_token",
+                  "expr": "'(?i)(?<![0-9a-z_/-])(?<![0-9][.,])(?!\\\\d{1,4}[-/.]\\\\d{1,2}[-/.]\\\\d{1,4}\\\\b)[0-9a-z]*[0-9][0-9a-z]*(?:[-_][0-9a-z]+)*(?![0-9a-z_/-]|[.,][0-9a-z])'"
+                },
+                {
+                  "as": "code_label",
+                  "expr": "'(?<![a-z0-9])(?:ma\\\\s*s(?:an\\\\s*pham|p)|msp|skus?)\\\\b[^a-z0-9\\\\n]{0,12}(?:[0-9a-z_./-]*[0-9][0-9a-z_./-]*(?![0-9a-z_./-])[ \\\\t,;]*)*(?:\\\\n[ \\\\t]*(?:[0-9][0-9a-z_-]*(?![0-9a-z_-])[ \\\\t,;]*)+(?=\\\\n|$))*'"
+                },
+                {
+                  "as": "typed_bad",
+                  "expr": "[q for q in col['typed_pieces'] if regex_findall(q, col['sku_pattern']) != [q]]"
+                },
+                {
+                  "as": "label_tokens",
+                  "expr": "[t for v in regex_findall(col['key'], col['code_label']) for t in regex_findall(v, col['code_token']) if (len(t) >= 5 or regex_match(t, '[-_]')) and not regex_match(t, '^(?:0[0-9]{9,10}|[0-9]{15})$')] if len(col['typed_skus']) == 0 else []"
+                },
+                {
+                  "as": "bad_all",
+                  "expr": "[t for t in col['typed_bad'] + col['label_tokens'] if t != col['shop'] and regex_findall(t, col['sku_pattern']) != [t]]"
+                },
+                {
+                  "as": "bad_codes",
+                  "expr": "[c for i, c in enumerate(col['bad_all']) if c not in col['bad_all'][:i]]"
+                },
+                {
+                  "as": "bad_codes_text",
+                  "expr": "join_text(col['bad_codes'], ', ')"
                 },
                 {
                   "as": "sku_count",
@@ -4948,6 +4980,10 @@
                   "expr": "[x for x in ['mã shop' if not col['shop_present'] or col['shop'] == '' else '', 'mã sản phẩm (SKU)' if col['sku_count'] == 0 else '', 'ảnh/clip màn hình In Bom' if not col['has_media'] else '', 'loại in bom (boom giá thường / hotsale / cấu hình)' if not col['print_type_present'] else '', ('quá ' + cell_text(col['max_skus']) + ' mã sản phẩm một lượt (ticket có ' + cell_text(col['sku_count']) + ' mã)') if col['sku_count'] > col['max_skus'] else ''] if x != '']"
                 },
                 {
+                  "as": "bad_only",
+                  "expr": "1 if len(col['bad_codes']) > 0 and col['sku_count'] == 0 and len(col['missing']) == 1 else 0"
+                },
+                {
                   "as": "ready",
                   "expr": "1 if len(col['missing']) == 0 and col['has_monitor'] == 1 else 0"
                 },
@@ -4978,7 +5014,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#0.3",
-            "title": "Gom mã shop 5 số và loại in bom theo dữ liệu bắt buộc của ticket; gom mã sản phẩm, ảnh lỗi và Monitor để tra cứu",
+            "title": "Gom mã shop 5 số và loại in bom theo dữ liệu bắt buộc của ticket; gom mã sản phẩm, ảnh lỗi và Monitor để tra cứu; mã người dùng ghi ở ô mã sản phẩm / dòng MSP mà không phải SKU 8 số được giữ lại để nêu, không bỏ im lặng (#2498)",
             "type": "ai_generated"
           },
           {

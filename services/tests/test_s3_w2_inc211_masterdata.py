@@ -216,8 +216,8 @@ def test_the_new_result_column_shows_the_definition_in_the_table_the_evidence_an
     assert undefined["md_text"] == "chưa có định nghĩa"
     line = _derive(_step("s05d_sku_lines")["params"], {**facts, "check_id": "boom_shown",
                                                        "reason": "r", "sku": "99000115"})
-    assert "định nghĩa in boom: ngành 4 / loại 513: BoomGia" in line["detail"]  # → ticket_note
-    assert "định nghĩa in boom: ngành 4 / loại 513: BoomGia" in line["note_line"]
+    assert "định nghĩa in boom: ngành 4 / loại 513: BoomGia" in line["detail"]  # → result + image
+    assert "note_line" not in line  # #2496: the note line is the team line (result + reason)
     evidence = _step("s05e_evidence")["params"]
     assert {"as": "Định nghĩa in boom", "from": "md_text"} in evidence["column_map"]
     assert "Định nghĩa in boom" in evidence["columns"]
