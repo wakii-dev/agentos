@@ -6614,13 +6614,15 @@
                   "uc_unassigned": "${s00_run_inputs.rows_derived.0.uc_unassigned?}",
                   "ticket_monitor": "${s02a_jira_get_issue.monitor_name || ''}",
                   "conclusion_lane": "${s02h_ticket_state.rows_derived.0.conclusion_lane?}",
-                  "status_open": "${s02h_ticket_state.rows_derived.0.status_open?}"
+                  "status_open": "${s02h_ticket_state.rows_derived.0.status_open?}",
+                  "run_started": "${_handoff.parent_started_at?}"
                 }
               ]
             },
             "params": {
               "column_formats": {
-                "created": "%Y-%m-%dT%H:%M:%S.%f%z"
+                "created": "%Y-%m-%dT%H:%M:%S.%f%z",
+                "run_started": "ISO8601"
               },
               "derivations": [
                 {
@@ -6673,7 +6675,7 @@
                 },
                 {
                   "as": "start_write",
-                  "expr": "'' if col['monitor_only_on'] or cell_text(map_value('schema_type', map_value('customfield_10403', col['ef'], {}) or {}, '')) != 'date' else dt_text(col['created'], 'yyyy-MM-dd')"
+                  "expr": "'' if col['monitor_only_on'] or cell_text(map_value('schema_type', map_value('customfield_10403', col['ef'], {}) or {}, '')) != 'date' else (dt_text(dt_in_zone(col['run_started'], run_zone), 'yyyy-MM-dd') if cell_text(col['run_started']) != '' else dt_text(col['created'], 'yyyy-MM-dd'))"
                 },
                 {
                   "as": "pl_list",
@@ -8917,7 +8919,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.44.0"
+      "version": "1.44.1"
     },
     {
       "data_classes": [

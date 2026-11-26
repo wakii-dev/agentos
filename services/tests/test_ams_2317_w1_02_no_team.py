@@ -34,7 +34,7 @@ def test_the_narrative_reads_no_transform_column_in_the_pack_and_the_overlay():
     context no longer reads ANY ``s02e_transform`` column (the class that failed on an empty
     ``team_person``); its hand-off values are optional references."""
     overlay = json.loads(OVERLAY.read_text("utf-8"))["workflows"]["wf_ams_w1_02"]
-    assert _w1_02()["version"] == overlay["version"] == "1.44.0"  # #2477: W1-02 1.44.0 (kết luận không PL đi nhánh kết luận); #2454: W1-02 1.43.2 (reply_greeting); #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2310: W1-02 1.38.0 (card title without ticket summary; s02g_card_title removed); #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2360; #2335: W1-02 1.31.0 (K6 comment + card); #2334: reply → W1-04; #2310: W1-02 1.39.0
+    assert _w1_02()["version"] == overlay["version"] == "1.44.1"  # #2483: W1-02 1.44.1 (Start Date = ngày chuyển Confirm); #2477: W1-02 1.44.0 (kết luận không PL đi nhánh kết luận); #2454: W1-02 1.43.2 (reply_greeting); #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2310: W1-02 1.38.0 (card title without ticket summary; s02g_card_title removed); #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2360; #2335: W1-02 1.31.0 (K6 comment + card); #2334: reply → W1-04; #2310: W1-02 1.39.0
     with_conclusion = next(s for s in _w1_02()["definition"]["steps"]
                            if s["id"] == "s04k_conclusion_narrative")["inputs"]["context"]
     for ctx in (_narrative()["inputs"]["context"],
