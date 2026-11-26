@@ -47,7 +47,7 @@ function FaultsTable({ detail, review }: { detail: FailedRunDetail; review: bool
         {detail.run_error ? (
           <>
             <h4 className="mb-1 text-xs font-semibold text-muted">{t(FAILED_MSG.runErrorHeading)}</h4>
-            <p className="break-words text-sm leading-6 text-muted [overflow-wrap:anywhere]" data-i18n="user-content">
+            <p className="whitespace-pre-line break-words text-sm leading-6 text-muted [overflow-wrap:anywhere]" data-i18n="user-content">
               {detail.run_error}
             </p>
           </>
