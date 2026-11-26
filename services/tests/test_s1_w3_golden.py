@@ -282,6 +282,8 @@ def test_inc121_no_run_of_nine_digits_outside_the_ocr_step(tmp_path, monkeypatch
     assert where == {("c121_partner_result_digits_masked", "s02b_image_ocr"),
                      ("c121_partner_txn_is_a_serial_masked", "s02b_image_ocr"),
                      ("c121_partner_txn_pis_digits_mismatch", "s02b_image_ocr"),
+                     # AD-68: the long chat — its runs and phones stay in the OCR output only
+                     ("c121_partner_chat_long_many_digit_runs", "s02b_image_ocr"),
                      *(("c121_partner_txn_lettered_serial_masked", step)
                        for step in ("s02b_image_ocr", "s02c_image_text", "s02d_image_fields"))}
     # the spaced phone (the partner's answer) is masked from s02c on, the dotted one from s02e on
@@ -292,7 +294,8 @@ def test_inc121_no_run_of_nine_digits_outside_the_ocr_step(tmp_path, monkeypatch
     # serial above it is not a lone run, so it reaches the extractor; s02e masks it
     assert where == {*(("c121_partner_phone_grouped_masked", step)
                        for step in ("s02b_image_ocr", "s02c_image_text", "s02d_image_fields")),
-                     ("c121_partner_txn_pis_digits_32_grouped", "s02b_image_ocr")}
+                     ("c121_partner_txn_pis_digits_32_grouped", "s02b_image_ocr"),
+                     ("c121_partner_chat_long_many_digit_runs", "s02b_image_ocr")}
 
 
 def test_inc121_image_labels_pass_the_real_extraction_check():

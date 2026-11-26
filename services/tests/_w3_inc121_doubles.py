@@ -56,6 +56,29 @@ def _code(tail: str) -> str:
     return f"{ONLINE if tail.startswith('123') else SHOP}-MOCK-ORDER-{tail}"
 
 
+#: AD-68 (2.1.4): the partner's chat screen of the real ticket — a long, wordy image
+CHAT_LONG = "doi-tac-chat-dai.png"
+CHAT_LINES = 56
+
+
+def chat_long_text() -> str:
+    """A partner chat of :data:`CHAT_LINES` bubbles, 44+ words each (as much text as the four
+    images of the real ticket together), with runs of digits on two lines out of three: a lone
+    run of 12 digits, two runs joined by '/', a phone in each :data:`PHONE_FORMS` shape, one
+    bubble with six phones — and the 32-digit PIS code of the order. Built at run time: the
+    source carries no run of 9+ digits."""
+    filler = " ".join(["đối", "tác", "đang", "kiểm", "tra", "giao", "dịch", "mẫu"] * 5 + ["ạ"] * 4)
+    lines = ["Kiểm tra với đối tác", "Đơn vị xử lý: Đối tác mẫu"]
+    for k in range(CHAT_LINES):
+        digit, other = str(k % 9 + 1), str((k + 3) % 9 + 1)
+        extra = ("" if k % 3 == 1 else f"mã tham chiếu {digit * 12} nhé" if k % 3 == 0
+                 else f"số {digit * 10}/{other * 11} và" if k % 2 else f"gọi {PHONE_FORMS[k % 5]} nhé")
+        lines.append(f"[{10 + k // 6}:{k % 6}5] Đối tác mẫu: {filler} {extra}".rstrip())
+    lines.append("Liên hệ: " + "; ".join((*PHONE_FORMS, PHONE_SPACED)) + " (mẫu)")
+    lines += [f"Mã giao dịch: {PIS_32}", "Phản hồi: Đối tác xác nhận giao dịch còn chờ xử lý (mẫu)"]
+    return "\n".join(lines)
+
+
 def _pending(suffix: str) -> dict[str, str | None]:
     return {"image_kind": "pending_status", "order_suffix": suffix}
 
@@ -83,6 +106,9 @@ IMAGES: dict[str, dict[str, str | None]] = {
     "doi-tac-ma-pis-so-23.png": _partner(PIS_23),
     "doi-tac-ma-pis-so-32-nhom.png": _partner(" ".join(PIS_32[k:k + 4] for k in range(0, 32, 4))),
     "doi-tac-ma-pis-so-lech.png": _partner(OTHER_23),
+    # AD-68: the long chat — the PIS code is masked in the text the extractor reads, (ii) finds it
+    # in the raw OCR text
+    CHAT_LONG: {**_partner(PIS_32), "ocr": chat_long_text()},
     # F-81: a phone in groups in the partner's answer (in the OCR text) and in the handler name
     # the extractor returns (not on the image: the extractor broke its instruction)
     "doi-tac-sdt-nhom.png": {**_partner(_code("1210001"), result="Đối tác hẹn gọi lại số "
