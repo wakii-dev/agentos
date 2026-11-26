@@ -174,10 +174,10 @@ def test_b2_gets_a_current_state_image():
 
 
 # ── B1 / B2 move the ticket to 3. Testing (B 2026-11-26) ─────────────────
-@pytest.mark.parametrize("outcome,want", [("done", 1), ("already_inactive", 1), ("no_customer", 0),
-                                          ("no_family", 0)])
+@pytest.mark.parametrize("outcome,want", [("done", True), ("already_inactive", True), ("no_customer", False),
+                                          ("no_family", False)])
 def test_b1_and_b2_ask_w1_04_to_move_to_testing(outcome, want):
-    assert _text(outcome)["to_testing"] == want
+    assert _text(outcome)["to_testing"] is want  # #2508: boolean, W1-02 declares it so
     hi = _steps(W5, WF)["s07a_handoff_w102"]["params"]["handoff_inputs"]
     assert hi["reply_to_testing"] == "${s06_ticket_text.rows_derived.0.to_testing}"
 
@@ -193,3 +193,17 @@ def test_w1_02_keeps_the_status_unless_reply_to_testing(flag, keep):
     for sid in ("s08_reply_handoff", "s08k_reply_handoff"):
         assert steps[sid]["params"]["handoff_inputs"]["keep_status"] == \
             "${s00_run_inputs.rows_derived.0.reply_keep_status}"
+
+
+def test_2508_the_testing_flag_passes_w1_02_input_check():
+    """TADS-67682 run_8076d79de65741b1: 1/0 ⇒ HandoffInputInvalid at W1-02."""
+    from services.runtime.triggers.targets import check_declared_inputs
+
+    w2 = next(w for w in __import__("json").loads(
+        (__import__("pathlib").Path(__file__).resolve().parents[1] / "runtime" / "workforce_seed"
+         / "packs" / W1).read_text("utf-8"))["workflows"] if w["id"] == "wf_ams_w1_02")
+    flag = _text("done")["to_testing"]
+    required = {d["name"]: (d.get("values") or ["x"])[0] for d in w2["definition"]["inputs"]
+                if d.get("required")}
+    check_declared_inputs(w2["definition"], {**required, "reply_only": True,
+                                             "reply_to_testing": flag})

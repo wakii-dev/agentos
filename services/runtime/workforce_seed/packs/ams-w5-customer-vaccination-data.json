@@ -6817,7 +6817,7 @@
                 },
                 {
                   "as": "to_testing",
-                  "expr": "1 if col['outcome'] in ['done', 'already_inactive'] else 0"
+                  "expr": "True if col['outcome'] in ['done', 'already_inactive'] else False"
                 },
                 {
                   "as": "ticket_note",
@@ -6964,7 +6964,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.3.0"
+      "version": "2.3.1"
     }
   ]
 }
