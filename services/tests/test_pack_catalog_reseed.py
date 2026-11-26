@@ -35,7 +35,9 @@ SERVER, TOOL = "ict-order-read", "getOrderByOrderCode"
 TENANT = "fptshop"
 #: read from the pack file: a fixed list went stale when W2 moved its ticket reads to the
 #: aegis Jira library (mcp_jira_requester_read_*, f5870f0b #1948) and later aegis reads
-LIBRARIES = tuple(libraries_of((PACK_ID,)))
+#: W2's intake block (INC-21.1 s00r_required, #2333) reads W1's tables: W1 installs first
+W1_PACK = "ams-w1-ticket-coordination"
+LIBRARIES = tuple(libraries_of((W1_PACK, PACK_ID)))
 _SCHEMA_IN = {"type": "object", "properties": {"code": {"type": "string"}}}
 _SCHEMA_OUT = {"type": "object", "properties": {"id": {"type": "string"}}}
 _WIDER_OUT = {"type": "object", "properties": {"id": {"type": "string"},
@@ -239,6 +241,7 @@ def test_pg_install_reseeds_the_seeded_row_audits_it_and_installs(db, pg_conn):
     from services.runtime.workforce_seed.loader import seed_worker_pack
 
     install_libraries(LIBRARIES)
+    seed_worker_pack(db, W1_PACK)  # the tables W2 binds
     seed_worker_pack(db, PACK_ID)
     _age_the_row(pg_conn, "seed")
     seed_worker_pack(db, PACK_ID)  # CI: PackValidationError ... does not declare omsPayments
@@ -260,6 +263,7 @@ def test_pg_install_over_a_gateway_row_still_fails_loud(db, pg_conn):
     from services.runtime.workforce_seed.loader import PackValidationError, seed_worker_pack
 
     install_libraries(LIBRARIES)
+    seed_worker_pack(db, W1_PACK)  # the tables W2 binds
     seed_worker_pack(db, PACK_ID)
     _age_the_row(pg_conn, "gateway")
     with pytest.raises(PackValidationError, match="omsPayments"):

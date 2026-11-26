@@ -447,9 +447,9 @@ def test_a_pending_record_of_an_aborted_transaction_runs_the_phase(dbs, tmp_path
                                                                     monkeypatch):
     src, dst = dbs
     root = _bundle(src, tmp_path)
-    monkeypatch.setattr(ph, "run_phase", lambda *a, **k: None)
-    assert _apply(root, dst) == 0  # tables loaded, no phase
-    monkeypatch.undo()
+    with monkeypatch.context() as m:  # NOT monkeypatch.undo(): that also drops the autouse
+        m.setattr(ph, "run_phase", lambda *a, **k: None)  # CI-host-as-port-forward patch
+        assert _apply(root, dst) == 0  # tables loaded, no phase
     with psycopg.connect(dst) as conn:  # a transaction that rolled back
         xid = conn.execute("SELECT pg_current_xact_id()::text").fetchone()[0]
         conn.rollback()
