@@ -139,7 +139,7 @@ def test_sr_02_1_no_longer_owns_the_einvoice_keyword():
 
 def test_route_fields_and_dispatch_carry_sr_23_3():
     pack = _pack()
-    assert {"use_case": "SR-23.3", "workflow_id": SR233, "needs_confirmation": 0} in _table("ams_use_case_routes", pack)["rows"]
+    assert {"use_case": "SR-23.3", "workflow_id": SR233, "needs_confirmation": 0, "concludes": True} in _table("ams_use_case_routes", pack)["rows"]
     assert {"project": "FADS", "use_case": "SR-23.3", "pl": "", "epic": "", "assignee": "",
             "monitor_only": True, "monitor_ams_required": False} in _table("ams_use_case_fields", pack)["rows"]
     allowed = _steps(pack)["s07c_action"]["params"]["allowed_targets"]

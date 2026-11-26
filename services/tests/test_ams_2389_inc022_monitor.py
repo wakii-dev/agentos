@@ -296,7 +296,7 @@ def test_w1_carries_the_fields_row_and_no_required_fields_row():
     assert rows == [{"project": "FADS", "use_case": "INC-02.2", "pl": "", "epic": "", "assignee": "",
                      "monitor_only": True, "monitor_ams_required": False}]
     assert tuple(map(int, tables["ams_use_case_fields"]["version"].split("."))) >= (1, 24, 0)
-    assert {"use_case": "INC-02.2", "workflow_id": WF, "needs_confirmation": 0} in tables["ams_use_case_routes"]["rows"]
+    assert {"use_case": "INC-02.2", "workflow_id": WF, "needs_confirmation": 0, "concludes": False} in tables["ams_use_case_routes"]["rows"]
     assert not [r for r in tables["ams_required_fields"]["rows"] if r.get("use_case") == "INC-02.2"]
     names = {i["name"] for i in _wf()["definition"]["inputs"]}
     assert {"sku", "pl", "product_ref"} <= names                      # W1-01 hands «sku» / «pl»

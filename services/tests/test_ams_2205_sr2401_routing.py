@@ -110,7 +110,7 @@ def _mine(rules: list[dict] | None = None) -> list[dict]:
 
 def test_route_row_and_version():
     routes = _table("ams_use_case_routes")
-    assert {"use_case": UC, "workflow_id": SR2401, "needs_confirmation": 0} in routes["rows"]
+    assert {"use_case": UC, "workflow_id": SR2401, "needs_confirmation": 0, "concludes": True} in routes["rows"]
     assert _ver(routes["version"]) >= (1, 9, 0)
     assert [r["use_case"] for r in routes["rows"]].count(UC) == 1
 

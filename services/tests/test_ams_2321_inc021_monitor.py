@@ -451,7 +451,7 @@ def test_w1_carries_the_fields_row_and_waits_for_publish_to_route():
     assert rows == [{"project": "FADS", "use_case": "INC-02.1", "pl": "", "epic": "",
                      "assignee": "", "monitor_only": True, "monitor_ams_required": False}]
     assert tuple(map(int, tables["ams_use_case_fields"]["version"].split("."))) >= (1, 23, 0)
-    assert {"use_case": "INC-02.1", "workflow_id": WF, "needs_confirmation": 0} in \
+    assert {"use_case": "INC-02.1", "workflow_id": WF, "needs_confirmation": 0, "concludes": False} in \
         tables["ams_use_case_routes"]["rows"]
     assert not [r for r in tables["ams_use_case_keywords"]["rows"] if r["use_case"] == "INC-02.1"]
     w101 = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")

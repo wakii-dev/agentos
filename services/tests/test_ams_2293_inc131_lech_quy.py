@@ -171,7 +171,7 @@ def test_one_hand_off_to_w1_02_single_card():
 def test_w1_01_routes_compare_tickets_of_tads_to_it_with_a_chosen_monitor():
     pack = _pack(W1)
     tables = {t["name"]: t for t in pack["tables"]}
-    assert {"use_case": "INC-13.1", "needs_confirmation": 0, "workflow_id": WF} in tables["ams_use_case_routes"]["rows"]
+    assert {"use_case": "INC-13.1", "needs_confirmation": 0, "workflow_id": WF, "concludes": True} in tables["ams_use_case_routes"]["rows"]
     kw = [r for r in tables["ams_use_case_keywords"]["rows"] if r["use_case"] == "INC-13.1"]
     assert kw == [{"use_case": "INC-13.1", "all_of": ["(?i)compare\\s+báo\\s+cáo\\s+quỹ"], "none_of": [], "weight": 3, "project": "TADS"}]  # #2413: + none_of column
     assert [(r["monitor_only"], r["monitor_ams_required"]) for r in tables["ams_use_case_fields"]["rows"]
