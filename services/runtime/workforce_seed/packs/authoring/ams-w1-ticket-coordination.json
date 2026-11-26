@@ -1727,6 +1727,35 @@
           "required": false,
           "type": "boolean",
           "note": "#2380: W1-01 đặt true khi AMS đã duyệt phiếu xác nhận chat (kể cả chọn Monitor trên phiếu đó) ⇒ phiếu duyệt đề xuất ở W1-02 là s05h_chat_approval (không ô sửa, có thể tự duyệt theo người duyệt phiếu cha) thay s05_approval. Trống ⇒ như cũ (máy quét không đặt)."
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Phản hồi requester — nội dung soạn sẵn",
+          "name": "reply_text",
+          "required": false,
+          "type": "string",
+          "note": "#2497: câu phản hồi requester do quy trình use case soạn sẵn (gồm cả lời chào). Có ⇒ đủ để chuyển WF-W1-04 (không cần reply_result / reply_cause) và W1-04 ghi đúng câu này. Trống ⇒ như cũ (Kết quả / Nguyên nhân)."
+        },
+        {
+          "advanced": true,
+          "default": false,
+          "handoff_only": true,
+          "label": "Chỉ phản hồi requester (không comment đề xuất)",
+          "name": "reply_only",
+          "required": false,
+          "type": "boolean",
+          "note": "#2497 (SR-04.2): true ⇒ lượt có phản hồi requester KHÔNG ghi comment đề xuất của W1-02 (s04 / s04k tóm tắt, s06b / s06kb comment); chỉ còn comment của WF-W1-04. Ảnh bằng chứng, ghi trường, chuyển trạng thái giữ nguyên. Trống / false ⇒ như cũ."
+        },
+        {
+          "advanced": true,
+          "default": false,
+          "handoff_only": true,
+          "label": "Phản hồi xong thì chuyển 3. Testing",
+          "name": "reply_to_testing",
+          "required": false,
+          "type": "boolean",
+          "note": "#2497 (SR-04.2): true ⇒ WF-W1-04 phản hồi requester rồi chuyển ticket 1. Confirm → 2. In Progress → 3. Testing (keep_status = false). Trống / false ⇒ như cũ (giữ trạng thái)."
         }
       ],
       "intent": {
@@ -2033,7 +2062,7 @@
         }
       },
       "status": "published",
-      "version": "1.46.0"
+      "version": "1.47.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [
@@ -2142,6 +2171,15 @@
           "note": "#2302 (spec ams-inc-12-1-aegis AD-18): danh sách {ref, filename} do quy trình chuyển giao truyền vào (mỗi ảnh một tệp của nền tảng do lượt gọi tạo); có ⇒ sau khi AMS duyệt, đính kèm từng ảnh lên ticket (đứng tên Monitor) trước comment, bỏ qua ảnh ticket đã có tệp cùng tên. Thiếu ref/tên tệp, hoặc hai ảnh khác nhau trùng tên ⇒ bước đính kèm lỗi, không comment, không chuyển trạng thái. Trống ⇒ như 1.10.1.",
           "required": false,
           "type": "array"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Nội dung phản hồi soạn sẵn",
+          "name": "reply_body",
+          "required": false,
+          "type": "string",
+          "note": "#2497: câu phản hồi trọn vẹn do quy trình use case soạn (gồm lời chào). Có ⇒ ghi đúng câu này (vẫn chặn tên trạng thái Jira nội bộ), không cần kết quả / nguyên nhân. Trống ⇒ như cũ (Kết quả / Nguyên nhân)."
         }
       ],
       "intent": {
@@ -2254,7 +2292,7 @@
         }
       },
       "status": "published",
-      "version": "1.12.0"
+      "version": "1.13.0"
     }
   }
 }

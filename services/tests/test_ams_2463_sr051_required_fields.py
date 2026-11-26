@@ -80,8 +80,8 @@ def test_the_table_has_the_sr_05_1_shop_code_row_and_is_bumped():
     assert all(len(r["pattern"]) <= 200 for r in mine)  # regex_match bound (expr_text)
     # #2394: the ask must not contain the words its own pattern looks for (the #2331 comment loop)
     assert mine[0]["ask"] and not re.search(mine[0]["pattern"], _fold(mine[0]["ask"]))
-    assert _table()["version"] == "1.1.10"
-    assert next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.65.1"
+    assert _table()["version"] == "1.1.11"
+    assert next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.66.0"
 
 
 def test_w1_01_hands_no_new_key():

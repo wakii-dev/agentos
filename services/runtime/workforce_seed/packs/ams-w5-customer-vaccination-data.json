@@ -6576,6 +6576,7 @@
                 {
                   "actor": "${s00b_ticket_facts.rows_derived.0.actor}",
                   "after": "${s04a_reread_family.items.0.status?}",
+                  "approval": "${s02_approval.status?}",
                   "before": "${s01b_get_family.items.0.status?}",
                   "family_id": "${s01b_get_family.items.0.familyId?}",
                   "family_name": "${s01b_get_family.items.0.familyName?}",
@@ -6601,11 +6602,15 @@
                 },
                 {
                   "as": "outcome",
-                  "expr": "col['state'] if col['state'] != 'active' else ('done' if col['done'] == 1 else ('write_failed' if col['write_failed'] == 1 else 'not_inactive'))"
+                  "expr": "col['state'] if col['state'] != 'active' else ('rejected' if fold_text(cell_text(map_value('approval', col, ''))) == 'rejected' else ('done' if col['done'] == 1 else ('write_failed' if col['write_failed'] == 1 else 'not_inactive')))"
                 },
                 {
                   "as": "evidence_job",
                   "expr": "[{'rows': [{'k': 'Mã tài khoản gia đình', 'b': cell_text(col['family_id']), 'a': cell_text(col['family_id'])}, {'k': 'Tên gia đình', 'b': cell_text(col['family_name']), 'a': cell_text(col['family_name'])}, {'k': 'Trạng thái', 'b': cell_text(col['before']), 'a': cell_text(col['after'])}, {'k': 'Số thành viên', 'b': cell_text(col['members']), 'a': cell_text(col['members'])}], 'key': cell_text(col['issue_key']), 'header': [{'key': cell_text(col['issue_key']), 'note': cell_text(col['note_text']), 'actor': cell_text(col['actor'])}]}] if col['done'] == 1 else []"
+                },
+                {
+                  "as": "evidence_now",
+                  "expr": "[{'rows': [{'k': 'Mã tài khoản gia đình', 'v': cell_text(col['family_id'])}, {'k': 'Tên gia đình', 'v': cell_text(col['family_name'])}, {'k': 'Trạng thái', 'v': cell_text(col['before'])}, {'k': 'Số thành viên', 'v': cell_text(col['members'])}], 'key': cell_text(col['issue_key']), 'header': [{'key': cell_text(col['issue_key']), 'note': 'Không thực hiện huỷ — tài khoản gia đình đã Inactive từ trước'}]}] if col['outcome'] == 'already_inactive' else []"
                 }
               ]
             },
@@ -6681,18 +6686,75 @@
           },
           {
             "depends_on": [
+              "s04b_result"
+            ],
+            "for_each": {
+              "as": "job",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s04b_result.rows_derived.0.evidence_now}"
+            },
+            "guard": "s04b_result.rows_derived.0.outcome == 'already_inactive'",
+            "id": "s05b_evidence_now",
+            "inputs": {
+              "filename": "family-current-${run_id}.png",
+              "header": "${job.header}",
+              "rows": "${job.rows}",
+              "source_note": "Đọc từ hệ thống Long Châu (Tool 87333) bằng phiên đăng nhập của Monitor ticket; không phải ảnh chụp màn hình.",
+              "title": "Trạng thái tài khoản gia đình theo ticket ${job.key}"
+            },
+            "params": {
+              "column_map": [
+                {
+                  "as": "Thông tin",
+                  "from": "k"
+                },
+                {
+                  "as": "Hiện tại (đọc lúc kiểm tra)",
+                  "from": "v"
+                }
+              ],
+              "columns": [
+                "Thông tin",
+                "Hiện tại (đọc lúc kiểm tra)"
+              ],
+              "info": [
+                {
+                  "from": "key",
+                  "label": "Ticket"
+                },
+                {
+                  "from": "note",
+                  "label": "Ghi chú"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-04.2#3b",
+            "title": "Ảnh bằng chứng trạng thái hiện tại khi tài khoản gia đình đã Inactive từ trước (không huỷ; không phải ảnh chụp màn hình; không có SĐT)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
               "s04b_result",
-              "s05_evidence"
+              "s05_evidence",
+              "s05b_evidence_now"
             ],
             "id": "s06_ticket_text",
             "inputs": {
               "rows": [
                 {
                   "evidence_filename": "family-inactivate-${run_id}.png",
+                  "evidence_filename_now": "family-current-${run_id}.png",
                   "evidence_ref": "${s05_evidence.items.0.report.ref?}",
+                  "evidence_ref_now": "${s05b_evidence_now.items.0.report.ref?}",
                   "family_line": "${s01c_family_state.rows_derived.0.family_line}",
                   "has_monitor": "${s00b_ticket_facts.rows_derived.0.has_monitor}",
                   "issue_key": "${issue_key}",
+                  "members": "${s01b_get_family.items.0.memberCount?}",
                   "monitor_name": "${s00b_ticket_facts.rows_derived.0.monitor_name?}",
                   "note_text": "${s00b_ticket_facts.rows_derived.0.note_text}",
                   "outcome": "${s04b_result.rows_derived.0.outcome}",
@@ -6731,7 +6793,31 @@
                 },
                 {
                   "as": "evidence_files",
-                  "expr": "[f for f in [{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(f['ref']) != '']"
+                  "expr": "[f for f in [{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}, {'ref': map_value('evidence_ref_now', col, ''), 'filename': map_value('evidence_filename_now', col, '')}] if cell_text(f['ref']) != '']"
+                },
+                {
+                  "as": "attention",
+                  "expr": "1 if col['outcome'] in ['write_failed', 'not_inactive', 'read_failed'] or (col['outcome'] == 'missing_info' and num(col['phone_ok']) == 1) else 0"
+                },
+                {
+                  "as": "requester_ask",
+                  "expr": "1 if col['outcome'] == 'missing_info' and num(col['phone_ok']) == 0 and num(col['ticket_unread']) == 0 else 0"
+                },
+                {
+                  "as": "dear",
+                  "expr": "'Dear anh/chị' + ((' ' + cell_text(col['who'])) if cell_text(col['who']) != '' else '') + ', '"
+                },
+                {
+                  "as": "member_part",
+                  "expr": "(' (' + cell_text(map_value('members', col, '')) + ' thành viên)') if cell_text(map_value('members', col, '')) != '' else ''"
+                },
+                {
+                  "as": "reply_text",
+                  "expr": "map_value(col['outcome'], {'done': col['dear'] + 'AMS đã huỷ tài khoản gia đình của khách' + col['member_part'] + ', trạng thái hiện tại: Inactive.' + (' Ảnh trước / sau khi huỷ đính kèm ticket.' if len(col['evidence_files']) > 0 else ''), 'already_inactive': col['dear'] + 'tài khoản gia đình của khách' + col['member_part'] + ' đã ở trạng thái Inactive từ trước, không cần huỷ thêm.' + (' Ảnh trạng thái hiện tại đính kèm ticket.' if len(col['evidence_files']) > 0 else ''), 'no_customer': col['dear'] + 'không tìm thấy khách hàng theo số điện thoại trên ticket nên chưa huỷ tài khoản gia đình. Nhờ anh/chị kiểm tra lại số điện thoại và update mô tả ticket giúp em.', 'no_family': col['dear'] + 'khách hàng theo số điện thoại trên ticket hiện không thuộc tài khoản gia đình nào nên không có gì để huỷ. Nhờ anh/chị kiểm tra lại số điện thoại và update ticket giúp em.', 'missing_info': (col['dear'] + 'ticket chưa có số điện thoại khách hàng (10 chữ số), nhờ anh/chị bổ sung.') if col['requester_ask'] == 1 else ''}, '')"
+                },
+                {
+                  "as": "to_testing",
+                  "expr": "1 if col['outcome'] in ['done', 'already_inactive'] else 0"
                 },
                 {
                   "as": "ticket_note",
@@ -6769,7 +6855,10 @@
                 "reply_action": "${s06_ticket_text.rows_derived.0.reply_action}",
                 "reply_cause": "${s06_ticket_text.rows_derived.0.reply_cause}",
                 "reply_greeting": "${s06_ticket_text.rows_derived.0.reply_greeting}",
+                "reply_only": true,
                 "reply_result": "${s06_ticket_text.rows_derived.0.reply_result}",
+                "reply_text": "${s06_ticket_text.rows_derived.0.reply_text}",
+                "reply_to_testing": "${s06_ticket_text.rows_derived.0.to_testing}",
                 "ticket_note": "${s06_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
@@ -6786,10 +6875,36 @@
             "type": "ai_generated"
           },
           {
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "Lệnh huỷ tài khoản gia đình chưa thành công (${s06_ticket_text.rows_derived.0.family_line}). Kiểm tra và xử lý trên Tool 87333, rồi cập nhật ticket.",
+                  "review": "write_failed",
+                  "when": "s06_ticket_text.rows_derived.0.outcome == 'write_failed'"
+                },
+                {
+                  "reason": "Đã gửi lệnh huỷ nhưng đọc lại tài khoản gia đình chưa thấy Inactive (${s06_ticket_text.rows_derived.0.family_line}). Kiểm tra trên Tool 87333, rồi cập nhật ticket.",
+                  "review": "not_inactive",
+                  "when": "s06_ticket_text.rows_derived.0.outcome == 'not_inactive'"
+                },
+                {
+                  "reason": "${s06_ticket_text.rows_derived.0.reply_result} ${s06_ticket_text.rows_derived.0.reply_cause}",
+                  "review": "read_failed",
+                  "when": "s06_ticket_text.rows_derived.0.outcome == 'read_failed'"
+                },
+                {
+                  "reason": "Ticket chưa có Monitor để tra hệ thống Long Châu — gắn Monitor rồi chạy lại.",
+                  "review": "no_monitor",
+                  "when": "s06_ticket_text.rows_derived.0.outcome == 'missing_info'"
+                }
+              ],
+              "reason": "Kết quả huỷ tài khoản gia đình cần người xem.",
+              "unless": "s06_ticket_text.rows_derived.0.attention == 0"
+            },
             "depends_on": [
               "s06_ticket_text"
             ],
-            "guard": "s06_ticket_text.rows_derived.0.to_w102 == 0",
+            "guard": "s06_ticket_text.rows_derived.0.requester_ask == 1",
             "id": "s07b_handoff_w104",
             "params": {
               "allowed_targets": [
@@ -6800,6 +6915,7 @@
                 "greeting": "${s06_ticket_text.rows_derived.0.reply_greeting}",
                 "issue_key": "${issue_key}",
                 "keep_status": true,
+                "reply_body": "${s06_ticket_text.rows_derived.0.reply_text}",
                 "requester_action": "${s06_ticket_text.rows_derived.0.reply_action}",
                 "result": "${s06_ticket_text.rows_derived.0.reply_result}"
               },
@@ -6848,7 +6964,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.2.0"
+      "version": "2.3.0"
     }
   ]
 }
