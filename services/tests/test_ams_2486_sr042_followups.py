@@ -131,4 +131,5 @@ def test_an_unread_ticket_goes_to_the_monitor_and_never_asks_the_requester():
 def test_the_comment_tags_the_requester_instead_of_dear():
     got = _text()
     assert got["reply_greeting"] == "[~31184]"
-    assert "Dear" not in json.dumps(_steps(W5, WF)["s06_ticket_text"], ensure_ascii=False)
+    # #2497: the sentence itself now opens «Dear anh/chị [~reporter], …» (B's wording)
+    assert _text()["reply_text"].startswith("Dear anh/chị [~31184], ")

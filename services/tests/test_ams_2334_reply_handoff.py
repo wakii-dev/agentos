@@ -67,7 +67,8 @@ def test_the_conclusion_lane_hands_w1_04_the_reply_once_keeping_the_status():
     assert params["single_card"] is True
     assert params["handoff_inputs"] == {
         "issue_key": KEY, "result": REPLY["reply_result"], "cause": REPLY["reply_cause"],
-        "requester_action": None, "greeting": None, "keep_status": True}
+        "requester_action": None, "greeting": None, "keep_status": True,
+        "reply_body": None}  # #2497
 
 
 @pytest.mark.parametrize("inputs", [{"ticket_monitor": ""}, {"ticket_monitor": "nhanvienmau01"}],
