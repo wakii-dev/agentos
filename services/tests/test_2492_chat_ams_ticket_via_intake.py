@@ -73,6 +73,10 @@ def test_a_use_case_the_intake_routes_goes_through_it(intake):
     assert got.inputs == {"ticket": {"key": "TADS-67604"}}
 
 
+def test_a_bare_workflow_id_is_read_as_its_label(intake):
+    assert _reroute("wf_uc_a.t1") is not None  # plan.target spelled without the prefix
+
+
 @pytest.mark.parametrize("target", ["workflow:wf_other.t1", f"workflow:{INTAKE}", "kb:hr", "status"])
 def test_anything_else_routes_as_before(intake, target):
     assert _reroute(target) is None
@@ -81,6 +85,17 @@ def test_anything_else_routes_as_before(intake, target):
 def test_no_or_two_tickets_route_as_before(intake):
     assert _reroute("workflow:wf_uc_a.t1", "INC 19.1 huỷ cọc không chi tiền") is None
     assert _reroute("workflow:wf_uc_a.t1", "TADS-1 với TADS-2") is None
+
+
+def test_the_intake_s_own_siblings_are_no_use_case(monkeypatch, intake):
+    monkeypatch.setattr(intent_config, "ticket_intake_workflow", lambda tenant: "wf_ams_w1_01.t1")
+    monkeypatch.setattr("services.runtime.intent.slot_derive.declared",
+                        lambda conn, label, tenant_id: {"ticket": D_TICKET})
+    definition = {"steps": [{"params": {"allowed_targets": ["wf_ams_inc_19_1", "wf_ams_w1_02"]}}]}
+    monkeypatch.setattr("services.runtime.ai.surface_cowork.workflow_context",
+                        lambda conn, wid, tenant: {"definition": definition})
+    assert _reroute("workflow:wf_ams_inc_19_1.t1") is not None
+    assert _reroute("workflow:wf_ams_w1_02.t1") is None  # W1-02 run with a ticket stays W1-02
 
 
 def test_feature_off_routes_as_before(intake, monkeypatch):
@@ -96,7 +111,7 @@ def routed(monkeypatch):
     from services.runtime.intent import gateway as intent_gateway
 
     seen: list = []
-    uc_plan = SimpleNamespace(kind="run_workflow", target="wf_uc_a.t1")
+    uc_plan = SimpleNamespace(kind="run_workflow", target="workflow:wf_uc_a.t1")  # compile_plan: the label
 
     def fake_turn(conn, **kw):
         seen.append(kw)
@@ -127,6 +142,7 @@ def test_stage_a_s_use_case_is_asked_again_through_the_intake(routed, monkeypatc
     _route("INC 19.1 TADS-1 huỷ cọc")
     assert len(routed) == 2 and routed[0]["context"] is None
     assert routed[1]["chosen_label"] is None and routed[1]["context"].propose() is found
+    assert routed[1]["context"].request == ""  # the person already chose the work
 
 
 def test_a_use_case_picked_on_the_clarify_card_is_replaced(routed, monkeypatch):
@@ -134,7 +150,34 @@ def test_a_use_case_picked_on_the_clarify_card_is_replaced(routed, monkeypatch):
     monkeypatch.setattr(ticket_ref, "reroute", lambda conn, tenant_id, text, target: found)
     _route("INC 19.1 TADS-1 huỷ cọc", chosen="workflow:wf_uc_a.t1")
     assert len(routed) == 1 and routed[0]["chosen_label"] is None
-    assert routed[0]["context"].propose() is found
+    assert routed[0]["context"].propose() is found and routed[0]["context"].request == ""
+
+
+def test_a_refused_intake_keeps_the_use_case_outcome(monkeypatch):
+    """A person who may run the use case but not the intake keeps the first outcome."""
+    from services.runtime.intent import context as intent_context
+    from services.runtime.intent import gateway as intent_gateway
+
+    uc_plan = SimpleNamespace(kind="run_workflow", target="workflow:wf_uc_a.t1")
+    calls: list = []
+
+    def fake_turn(conn, **kw):
+        calls.append(kw)
+        if kw["context"] is None:
+            return intent_gateway.GatewayOutcome(intent_gateway.OUTCOME_BLOCKED, plan=uc_plan,
+                                                 reason="x")
+        return intent_gateway.GatewayOutcome(intent_gateway.OUTCOME_BLOCKED,
+                                             reason="target_not_allowed")
+
+    monkeypatch.setattr(intent_gateway, "gateway_turn", fake_turn)
+    monkeypatch.setattr(intent_context, "allowed_labels",
+                        lambda *a, **k: intent_context.AllowedLabels(labels=()))
+    monkeypatch.setattr(ticket_ref, "propose", lambda conn, tenant_id, text: None)
+    monkeypatch.setattr(ticket_ref, "reroute", lambda conn, tenant_id, text, target:
+                        ContextCandidate(f"workflow:{INTAKE}", INTAKE, {"ticket": {"key": "TADS-1"}}))
+    out = _route("INC 19.1 TADS-1 huỷ cọc")
+    assert len(calls) == 2
+    assert out is not None and out[0]["data"]["intent"] == "workflow:wf_uc_a.t1"  # the use case's own card
 
 
 def test_without_a_ticket_nothing_changes(routed, monkeypatch):

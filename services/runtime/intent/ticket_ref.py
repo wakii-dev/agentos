@@ -100,12 +100,23 @@ def _base(workflow_id: str) -> str:
     return str(workflow_id or "").split(".", 1)[0]
 
 
+def _family(workflow_id: str) -> str:
+    """``wf_ams_w1_01`` → ``wf_ams_w1_``: the stem the intake shares with its own sibling
+    workflows (W1-02, W1-04), which it also hands to but which are no use case."""
+    base = _base(workflow_id)
+    stem = base.rstrip("0123456789")
+    return stem if stem != base else base + "."
+
+
 def reroute(conn: Any, *, tenant_id: str, text: str, target: str) -> ContextCandidate | None:
     """#2492: the intake candidate for a turn routed to ``target`` (``workflow:<id>``) when
     the intake workflow hands tickets to that use case and the turn names exactly one ticket
     of the tenant; else ``None`` (feature off, another kind of label, the intake itself, a
     workflow it does not route to, no / two tickets) — the turn routes as before."""
-    if conn is None or not str(target or "").startswith("workflow:"):
+    target = str(target or "")
+    if target and ":" not in target:
+        target = f"workflow:{target}"  # a bare workflow id (some callers pass plan.target)
+    if conn is None or not target.startswith("workflow:"):
         return None
     from . import config as intent_config
     from .slot_derive import declared
@@ -118,8 +129,10 @@ def reroute(conn: Any, *, tenant_id: str, text: str, target: str) -> ContextCand
         return None
     from services.runtime.ai.surface_cowork import workflow_context
 
+    family = _family(workflow_id)  # the intake's own siblings (W1-02 …) are not use cases
     targets = {_base(t) for t in _intake_targets(
-        (workflow_context(conn, workflow_id, tenant_id) or {}).get("definition") or {})}
+        (workflow_context(conn, workflow_id, tenant_id) or {}).get("definition") or {})
+        if not _base(t).startswith(family)}
     if wanted not in targets:
         return None
     label = f"workflow:{workflow_id}"
