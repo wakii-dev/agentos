@@ -701,9 +701,9 @@ def test_w1_02_fields_only_card_title_and_inputs_read_before_the_ticket():
     # #2335 (R-6 review): the draft is split by whether the run carries a conclusion —
     # either way never on a fields_only run
     assert _step(pack, "wf_ams_w1_02", "s04_narrative")["guard"] == \
-        gate + " and not s00_run_inputs.rows_derived.0.reply_ready"
+        gate + " and not s00_run_inputs.rows_derived.0.reply_ready and not skip_narrative"  # + #2488
     assert _step(pack, "wf_ams_w1_02", "s04k_conclusion_narrative")["guard"] == \
-        gate + " and s00_run_inputs.rows_derived.0.reply_ready"
+        gate + " and s00_run_inputs.rows_derived.0.reply_ready and not skip_narrative"
     # #2135: the comment also carries the transition_only conjunct (mcp_gate: implied by s05)
     # #2226 (spec ams-w1-02-aegis D-7.3): and «not conclusion_lane» — s05_approval's guard
     # gained it (a conclusion run has its own card s05c), so the write must imply it too
