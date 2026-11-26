@@ -257,7 +257,7 @@ def _route(
     # (code, no model); the gateway still checks RBAC and verifies the key as the person.
     ticket = None if form is not None or chosen_label else ticket_ref.propose(
         conn, tenant_id=tenant_id, text=text)
-    picked_reroute = False
+    picked_reroute, picked = False, chosen_label
     if ticket is None and form is None and chosen_label:
         # #2492: a use case picked on a clarify card for a ticket goes through intake
         ticket = ticket_ref.reroute(conn, tenant_id=tenant_id, text=text, target=chosen_label)
@@ -275,6 +275,8 @@ def _route(
     # a rerouted ticket (#2492) is the work the person already chose: request "" so a
     # question-shaped turn does not drop it; a ticket-only turn (#2201) keeps its words
     outcome = ask(ticket, chosen_label, "" if picked_reroute else text)
+    if picked_reroute and outcome.outcome == OUTCOME_BLOCKED and outcome.plan is None:
+        outcome, ticket = ask(None, picked, text), None  # intake refused ⇒ the pick itself
     plan = outcome.plan
     if ticket is None and form is None and plan is not None and plan.kind == "run_workflow":
         # #2492: Stage A chose a use case the intake workflow routes; the turn names a ticket

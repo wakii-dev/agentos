@@ -149,7 +149,7 @@ def test_a_use_case_picked_on_the_clarify_card_is_replaced(routed, monkeypatch):
     found = ContextCandidate(f"workflow:{INTAKE}", INTAKE, {"ticket": {"key": "TADS-1"}})
     monkeypatch.setattr(ticket_ref, "reroute", lambda conn, tenant_id, text, target: found)
     _route("INC 19.1 TADS-1 huỷ cọc", chosen="workflow:wf_uc_a.t1")
-    assert len(routed) == 1 and routed[0]["chosen_label"] is None
+    assert routed[0]["chosen_label"] is None  # first ask: the intake, not the pick
     assert routed[0]["context"].propose() is found and routed[0]["context"].request == ""
 
 
@@ -178,6 +178,26 @@ def test_a_refused_intake_keeps_the_use_case_outcome(monkeypatch):
     out = _route("INC 19.1 TADS-1 huỷ cọc")
     assert len(calls) == 2
     assert out is not None and out[0]["data"]["intent"] == "workflow:wf_uc_a.t1"  # the use case's own card
+
+
+def test_a_refused_intake_on_a_clarify_pick_runs_the_pick(monkeypatch):
+    from services.runtime.intent import context as intent_context
+    from services.runtime.intent import gateway as intent_gateway
+
+    calls: list = []
+
+    def fake_turn(conn, **kw):
+        calls.append(kw)
+        return intent_gateway.GatewayOutcome(intent_gateway.OUTCOME_BLOCKED, reason="target_not_allowed")
+
+    monkeypatch.setattr(intent_gateway, "gateway_turn", fake_turn)
+    monkeypatch.setattr(intent_context, "allowed_labels",
+                        lambda *a, **k: intent_context.AllowedLabels(labels=()))
+    monkeypatch.setattr(ticket_ref, "reroute", lambda conn, tenant_id, text, target:
+                        ContextCandidate(f"workflow:{INTAKE}", INTAKE, {"ticket": {"key": "TADS-1"}}))
+    _route("INC 19.1 TADS-1 huỷ cọc", chosen="workflow:wf_uc_a.t1")
+    assert [c["chosen_label"] for c in calls] == [None, "workflow:wf_uc_a.t1"]
+    assert calls[1]["context"] is None
 
 
 def test_without_a_ticket_nothing_changes(routed, monkeypatch):
