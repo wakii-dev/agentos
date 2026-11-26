@@ -84,6 +84,7 @@
 
   <!-- ═══════════════════════ CHANGELOG ═══════════════════════ -->
   <h2>Changelog</h2>
+  <p>#2506 (2026-11-26): INC-21.1 1.8.0 — truyền reply_to_testing (cờ W1-02 có sẵn từ #2497) theo dữ kiện kết luận; hoàn tất phản hồi → true ⇒ Testing + Monitor, thiếu thông tin → false ⇒ giữ trạng thái.</p>
   <section class="card">
     <div class="tw"><table>
       <tr><th>Date</th><th>Change</th></tr>
@@ -172,6 +173,13 @@
 
   <!-- ═══════════════════════ DESIGN ═══════════════════════ -->
   <h2>Design</h2>
+  <section class="card">
+    <h3>#2506 — kết luận đã trả lời xong (2026-11-26)</h3>
+    <p>Context + Orchestration: dùng đường column_derive hiện có tại s05f_ticket_text, chỉ dữ liệu trong workflow, không thêm runtime riêng hay approval step. Biên ra là handoff_inputs của s05h_handoff → W1-02 (input boolean reply_to_testing có sẵn ở W1-02 từ #2497 cho SR-04.2, mặc định false; true ⇒ W1-02 đưa W1-04 keep_status=false ⇒ 1. Confirm → 2. In Progress → 3. Testing. Một nguồn: không thêm cờ thứ hai cho cùng ý định, không sửa W1).</p>
+    <p>True chỉ khi check_id đầu là boom_shown / no_stock / no_masterdata / no_hotsale_promotion, không SKU nào need_info / lookup_failed và bad_codes_text rỗng; mọi trường hợp khác false, gồm Data / be-rsa. W1 chuyển kết luận đã trả lời xong tới 3. Testing và gán Monitor; thiếu thông tin giữ trạng thái.</p>
+    <p>Thêm reply_to_testing vào business_keys: thay đổi ý định chuyển trạng thái phải tạo phiên bản quyết định mới, không tái dùng single-card của quyết định giữ trạng thái dù chữ phản hồi giống nhau. Công cụ / thư viện không đổi; template là các derivation s05f hiện có, binding và biểu thức chạy qua executor / ExprEngine thật.</p>
+    <p>Phạm vi: W2 finished + authoring (1.7.1 → 1.8.0), test pin phiên bản, test mới test_ams_2506_inc211_reply_to_testing.py, golden INC-21.1 nếu pin handoff, và spec này. Draft s05f / s05h khác finished nên không sửa. Test mới tái hiện đỏ trước sửa; kiểm từng nhánh, hỗn hợp và biên boolean.</p>
+  </section>
   <section class="card">
     <h3>Thành phần harness (G0) → code home</h3>
     <div class="tw"><table>
@@ -494,6 +502,7 @@
       <tr><td>T-10</td><td>#2074: đọc shop dạng bảng Jira / chữ đậm / <code>[shop]</code> đầu tiêu đề (1.2.1); R-16 hỏi thiếu trong chat (1.3.0, AD-15…AD-17)</td><td>Test đỏ-khi-revert; <code>check_pack_versions</code>, <code>pack_lint</code> 0 lỗi; chạy thật ở T-7</td><td>T-7</td><td>🔄 2026-11-14 — code + test offline xanh; pytest EKS + chạy thật CI chưa</td></tr>
       <tr><td>T-11</td><td>#2120: bước 4.5 tra masterdata (bảng <code>ams_boom_masterdata</code> 1.0.0 trong <code>s03d</code>, 1.4.0) + PL <code>Data</code> cho hai nhánh Data (<code>ams_w2_conclusions</code> 1.14.0, W1 <code>ams_assignee_by_pl</code> 1.3.0, <code>ams_team_pic</code> 1.2.0, <code>wf_ams_w1_02</code> 1.15.1)</td><td>Test đỏ-khi-revert (<code>test_s3_w2_inc211.py</code>, golden W2 22 ca + W1-02); <code>pack_lint</code>, <code>check_pack_versions --base origin/ci</code>; sau merge: chạy thật trên bản sao FADS <code>[AI TEST]</code> (cặp chưa định nghĩa ⇒ 8d) và FADS-52082 (be-rsa không đổi)</td><td>T-4</td><td>✅ code + test + tài liệu 2026-11-15 · ⬜ chạy thật sau merge + phát hành lại W2 / W1-02</td></tr>
       <tr><td>T-12</td><td>#2498 mã sai dạng nêu rõ (s00c → s05f) + #2496 ghi chú cho đội dự án = kết quả + lý do (s05d / s05f)</td><td>Test đỏ trên origin/ci; câu phản hồi requester mọi nhánh bằng origin/ci; <code>check_pack_versions</code> rc 0</td><td>—</td><td>🔄 2026-11-26 — code + test xong; chờ rà độc lập, E2E CI</td></tr>
+      <tr><td>T-13</td><td>#2506: reply_to_testing từ dữ kiện s05f → W1-02, business_keys gồm ý định chuyển trạng thái; INC-21.1 1.8.0</td><td>14 test mới đỏ trên origin/ci; nhánh 8b/8c/8d/8 true, thiếu thông tin / lookup_failed / mã sai / Data / be-rsa false; golden INC-21.1 + broken xanh; version check rc 0</td><td>—</td><td>✅ code + test 2026-11-26; dùng lại input reply_to_testing W1-02 đã khai trên ci (#2497) ⇒ pack_lint 0 finding, không sửa W1</td></tr>
       <tr><td>T-A</td><td>aegis: R2 (chữ mô tả), R4/R6 (spec Catalyst + PII thay <code>TODO</code>) — ngoài repo</td><td>MR aegis merged; không đổi <code>response.select</code></td><td>—</td><td>⬜</td></tr>
     </table></div>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. Thứ tự triển khai: AgentOS (bên dùng) trước, đổi hợp đồng aegis (bên cung cấp) sau (bài học sự cố #1800 của INC-08.1).</p>
@@ -501,6 +510,7 @@
 
   <!-- ═══════════════════════ VERIFICATION ═══════════════════════ -->
   <h2>Verification</h2>
+  <p>#2506: 14/14 test mới đỏ trên origin/ci trước sửa (13 ca thiếu cờ chuyển trạng thái, 1 ca pin phiên bản); test mới sau sửa: 14 passed (trong lượt cuối 35 passed với RSA product); golden INC-21.1 + broken: 2 passed; suite chính 265 passed / 3 failed (2 lỗi baseline, 1 lỗi W1 chưa khai input); 121 ca regression khác xanh, pin RSA product đã sửa và chạy lại xanh. Đổi sang reply_to_testing (cờ duy nhất của W1-02, #2497; đảo giá trị, golden 27 giá trị đảo theo): test mới 14 passed, cùng 2498 / 2474 / 2393 / 2482: 308 passed; golden INC-21.1 + broken: 2 passed; check_pack_versions rc 0; pack_lint W2 0 finding. Hai lỗi có sẵn trên baseline: generated inputs lệch (voucher_code / connector_code / monitor), và test_s3_w2_inc211 pin workflow_handoff 1.1.0 trong khi pack dùng 1.3.0; không đổi hành vi ngoài phạm vi.</p>
   <section class="card">
     <ul>
       <li><b>R-1:</b> test library defs + mock contract; so khoá fixture với <code>response.select</code> aegis từng khoá.</li>
