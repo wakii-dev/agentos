@@ -15,7 +15,8 @@
     "R-21 (2026-11-04, spec access-request-chat-self-service R-21 (#1832), OQ-14/OQ-15): the ticket envelope fills itself from the chat — issue_key from a pasted Jira link (x-agentos-derive from_url /browse/{value}, hosts intent.derive_hosts.jira) or the typed key (pattern), project_key = the key prefix (from_slot), issue_type = jira_get_issue /issuetype read with the ASKER's own Jira PAT on the read-only server jira-requester-read (runner_pat, L0, generator workflow_inputs.read_servers); not derivable ⇒ asked with the reason. Every envelope workflow +1 patch (R-16). SR-10.1 keeps OQ-7: its issue_key is the access-request ticket, so the link derive is removed (\"x-agentos-derive\": null — the finish drops null keys); project_key / issue_type still derive from the key typed for that ticket.",
     "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
     "SR-10.1 1.19.1 (approver-executor-split R-1/R-6, #1837): approver ≠ executor — the grants (jira-admin, confluence-admin) run on the workflow OWNER's connection (skill_owner_secret, bound per usage; mcp_credential_gate refuses publish until bound), so the AMS approver needs no admin PAT; the AMS-ticket comment keeps the approver's PAT (jira-write = approver_pat, as built since #1745). Above 1.19.0 of #1835 (R-16).",
-    "SR-10.1 1.25.0 (#2135, 2026-11-16): s05c_handoff gives W1-04 the conclusion it needs (#2054 gate s01b_reply_check) — result = s05a0_comment_text.result_text (new derivation: user + systems + the granted Jira/Confluence/Tailieu lines, from the same columns as the ticket comment), cause = 'Theo yêu cầu cấp quyền của ticket <key>, đã có xác nhận của người có thẩm quyền.' (no internal Jira status name). Before, W1-04 got issue_key only and stopped degraded (thiếu kết quả, nguyên nhân). Hand-edited in the finished pack (the overlay still omits s05c_handoff)."
+    "SR-10.1 1.25.0 (#2135, 2026-11-16): s05c_handoff gives W1-04 the conclusion it needs (#2054 gate s01b_reply_check) — result = s05a0_comment_text.result_text (new derivation: user + systems + the granted Jira/Confluence/Tailieu lines, from the same columns as the ticket comment), cause = 'Theo yêu cầu cấp quyền của ticket <key>, đã có xác nhận của người có thẩm quyền.' (no internal Jira status name). Before, W1-04 got issue_key only and stopped degraded (thiếu kết quả, nguyên nhân). Hand-edited in the finished pack (the overlay still omits s05c_handoff).",
+    "#2474 (2026-11-26, chủ dự án chọn (a) 2026-11-25: «Cmt ngắn gọn đủ thông tin»): wf_ams_sr_05_1 1.4.0 — ghi chú ticket (s07d_ticket_text.ticket_note) cho team dự án = kết quả + lý do, không việc của AMS, không câu lặp: đã ghi ⇒ shop + kho + đọc lại + «Ticket yêu cầu tạo / cập nhật shop … và kho cửa hàng trên DSMS Long Châu.»; không ghi ⇒ «Chưa tạo / cập nhật shop … trên DSMS.» + lý do. s06c_result tách shop_reason / wh_reason (lý do không kèm việc của AMS); shop_text / wh_text = lý do + phần việc của AMS như cũ (chữ không đổi). W1-02 1.46.0 bỏ đoạn tóm tắt kết luận của mô hình khi lượt có ghi chú. reply_result / reply_cause không đổi."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -2696,12 +2697,20 @@
                   "expr": "'created' if cell_text(wh_new_id) else ('exists' if wh_total == 1 and wh_code == shop_code else ('unclear' if wh_total not in (0, None, '') else ('waiting' if not (found_exact or cell_text(new_id)) else 'not_written')))"
                 },
                 {
+                  "as": "shop_reason",
+                  "expr": "'Đã cập nhật shop ' + shop_code if shop_state == 'updated' else ('Đã tạo shop mới ' + shop_code if shop_state == 'created' else ('Không ghi shop: ticket chưa có Monitor nên chưa tra được DSMS' if shop_state == 'no_monitor' else ('Không ghi shop: kết quả tra mã ' + shop_code + ' không rõ ràng (có shop khác khớp một phần hoặc nhiều dòng)' if shop_state == 'unclear' else ('Không ghi shop: giá trị shop nhập vào có mã ' + cell_text(value_code) + ', khác mã shop ' + shop_code if shop_state == 'value_mismatch' else ('Không ghi shop: không tìm thấy đúng shop mẫu ' + cell_text(ref_code) + ' trên DSMS để chép phần chung' if shop_state == 'notfound' else ('Không ghi shop: chưa có loại cửa hàng của shop ' + shop_code if shop_state == 'no_shop_type' else ('Không ghi shop: giá trị shop còn thiếu ' + cell_text(missing_text) if shop_state == 'not_written' else 'Không ghi shop')))))))"
+                },
+                {
                   "as": "shop_text",
-                  "expr": "('Đã cập nhật shop ' + shop_code if shop_state == 'updated' else ('Đã tạo shop mới ' + shop_code if shop_state == 'created' else ('Không ghi shop: ticket chưa có Monitor nên chưa tra được DSMS' if shop_state == 'no_monitor' else ('Không ghi shop: kết quả tra mã ' + shop_code + ' không rõ ràng (có shop khác khớp một phần hoặc nhiều dòng), AMS kiểm tay trên DSMS' if shop_state == 'unclear' else ('Không ghi shop: giá trị shop nhập vào có mã ' + cell_text(value_code) + ', khác mã shop ' + shop_code if shop_state == 'value_mismatch' else ('Không ghi shop: không tìm thấy đúng shop mẫu ' + cell_text(ref_code) + ' trên DSMS để chép phần chung' if shop_state == 'notfound' else ('Không ghi shop: chưa có loại cửa hàng của shop ' + shop_code + ' (AMS chọn trên phiếu duyệt)' if shop_state == 'no_shop_type' else ('Không ghi shop: giá trị shop còn thiếu ' + cell_text(missing_text) + ', AMS kiểm lại' if shop_state == 'not_written' else 'Không ghi shop'))))))))"
+                  "expr": "shop_reason + map_value(shop_state, {'unclear': ', AMS kiểm tay trên DSMS', 'no_shop_type': ' (AMS chọn trên phiếu duyệt)', 'not_written': ', AMS kiểm lại'}, '')"
+                },
+                {
+                  "as": "wh_reason",
+                  "expr": "'Đã tạo bản ghi kho (mã kết nối ' + connector_code + ', 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090)' if wh_state == 'created' else ('Shop đã có bản ghi kho, không tạo lại' if wh_state == 'exists' else ('Không tạo kho: kết quả tra kho không rõ ràng' if wh_state == 'unclear' else ('Không tạo kho vì chưa có shop' if wh_state == 'waiting' else 'Không tạo kho')))"
                 },
                 {
                   "as": "wh_text",
-                  "expr": "('Đã tạo bản ghi kho (mã kết nối ' + connector_code + ', 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090)' if wh_state == 'created' else ('Shop đã có bản ghi kho, không tạo lại' if wh_state == 'exists' else ('Không tạo kho: kết quả tra kho không rõ ràng, AMS kiểm tay trên DSMS' if wh_state == 'unclear' else ('Không tạo kho vì chưa có shop' if wh_state == 'waiting' else 'Không tạo kho'))))"
+                  "expr": "wh_reason + (', AMS kiểm tay trên DSMS' if wh_state == 'unclear' else '')"
                 },
                 {
                   "as": "reply",
@@ -2864,7 +2873,9 @@
                   "shop_code": "${shop_code}",
                   "shop_state": "${s06c_result.rows_derived.0.shop_state}",
                   "shop_text": "${s06c_result.rows_derived.0.shop_text}",
-                  "wh_text": "${s06c_result.rows_derived.0.wh_text}"
+                  "wh_text": "${s06c_result.rows_derived.0.wh_text}",
+                  "shop_reason": "${s06c_result.rows_derived.0.shop_reason}",
+                  "wh_reason": "${s06c_result.rows_derived.0.wh_reason}"
                 }
               ]
             },
@@ -2889,7 +2900,7 @@
                 },
                 {
                   "as": "ticket_note",
-                  "expr": "reply_result"
+                  "expr": "(shop_reason + '. ' + wh_reason + '.' + ('' if readback_ok == 1 else ' Đọc lại shop trên DSMS sau khi ghi chưa thấy đúng mã ' + shop_code + '.') + ' Ticket yêu cầu tạo / cập nhật shop ' + shop_code + ' và kho cửa hàng trên DSMS Long Châu.') if written == 1 else ('Chưa tạo / cập nhật shop ' + shop_code + ' trên DSMS. ' + shop_reason + '.')"
                 },
                 {
                   "as": "evidence_ref",
@@ -2999,7 +3010,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.3.0"
+      "version": "1.4.0"
     },
     {
       "data_classes": [

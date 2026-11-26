@@ -90,7 +90,8 @@
     "#2171 Pha 4 lượt 3 (2026-11-25): ams_required_fields 1.1.9 (chưa phát hành) — dòng INC-14.1 order_code nhận thêm câu trả lời tự nhiên «SO 8662400», «SO: 8662400», «Số SO: …», «Mã đơn / Số đơn (hàng): …» (nhãn + tối đa 9 ký tự không phải chữ/số, kể cả xuống dòng như «h3. SO»), giá trị phải kết thúc bằng chữ số; không nhận số điện thoại (0 + 8–10 chữ số), nên «|*Số*|<số điện thoại>|» / «Số điện thoại …» không thành mã đơn. wf_ams_inc_14_1 đọc giá trị bằng chính pattern này (một mẫu cho cổng và UC). Chỉ là dữ liệu.",
     "#2171 Pha 4 rà Pass 4–6 (2026-11-25): ams_required_fields 1.1.9 (chưa phát hành) — dòng INC-14.1 order_code ưu tiên chính xác (mã sai ⇒ tra nhầm đơn; thiếu ⇒ cổng hỏi lại): chỉ nhận nhãn tường minh — «SO/Chứng từ», «Mã đơn (hàng)», «Số đơn (hàng)» ở mọi vị trí; nhãn «SO» trần («Số SO» được) khi đứng đầu dòng, trong ô bảng (hai dấu cách sau khi bỏ markup) hoặc sau «, ; ( : . -» — «Ticket số 67595», «hoá đơn số …», «tổng đài số …», «Tổng đơn hàng 350000» không thành mã đơn; giá trị 6–63 ký tự chữ/số kết thúc bằng chữ số (hậu tố «-01» được), không nhận số điện thoại 0… / 84… (dạng có dấu cách chỉ còn nhóm ≤ 4 số). Chỉ là dữ liệu.",
     "#2171 Pha 5 (2026-11-26): rebase lên origin/ci có #2488 (W1-01 1.63.1, ams_required_fields 1.1.8 = bỏ dòng SR-22.2 «mã user thao tác») ⇒ phần INC-14.1 của nhánh lên W1-01 1.63.2, ams_required_fields 1.1.9; nội dung hai dòng INC-14.1 không đổi, thay đổi #2488 giữ nguyên.",
-    "#2486 (2026-11-26, spec ams-sr-04-2; trace TADS-67589 / TADS-67642): (1) ams_use_case_keywords 1.17.0 — SR-04.2 + «xóa / xoá / hủy / huỷ tài khoản gia đình» (cả hai kiểu đặt dấu) và «TKGĐ / TKGD», trọng số 1 (tiêu đề thật «Xóa TKGĐ - … - SĐT …» trước đó về SR-04.1 nhờ «SĐT» 0,25). (2) W1-01 1.65.0 (1.64.0 đã có trên CI do phát hành lại bảng ams_confirmers): cổng confirm — bình luận của BẤT KỲ username nào trong ams_confirmers (không phải reporter, có từ đồng ý) là đủ, không phụ thuộc câu AI chọn (listed_hits); xác nhận qua ẢNH (câu có trong chữ đọc từ ảnh) được tin, không xét danh sách; bình luận của người ngoài danh sách vẫn không đạt. s08k đọc quote_use / confirmer_use / ok_* của s08c."
+    "#2486 (2026-11-26, spec ams-sr-04-2; trace TADS-67589 / TADS-67642): (1) ams_use_case_keywords 1.17.0 — SR-04.2 + «xóa / xoá / hủy / huỷ tài khoản gia đình» (cả hai kiểu đặt dấu) và «TKGĐ / TKGD», trọng số 1 (tiêu đề thật «Xóa TKGĐ - … - SĐT …» trước đó về SR-04.1 nhờ «SĐT» 0,25). (2) W1-01 1.65.0 (1.64.0 đã có trên CI do phát hành lại bảng ams_confirmers): cổng confirm — bình luận của BẤT KỲ username nào trong ams_confirmers (không phải reporter, có từ đồng ý) là đủ, không phụ thuộc câu AI chọn (listed_hits); xác nhận qua ẢNH (câu có trong chữ đọc từ ảnh) được tin, không xét danh sách; bình luận của người ngoài danh sách vẫn không đạt. s08k đọc quote_use / confirmer_use / ok_* của s08c.",
+    "#2474 (2026-11-26, chủ dự án chọn (a) 2026-11-25: «Cmt ngắn gọn đủ thông tin»): W1-02 1.46.0 (trên 1.45.2 của #2488) — lượt có ghi chú của use case dùng bản tóm tắt chỉ-vấn-đề s04_narrative; s04k_conclusion_narrative (vấn đề + dữ liệu đã kiểm + kết luận) chỉ chạy khi có câu trả lời mà KHÔNG có ghi chú; skip_narrative (#2488) vẫn bỏ cả hai. Hai guard đọc cờ mới s02e_transform.has_note = bool(note_text) (suy ra từ chính ghi chú, không phải nguồn thứ hai; guard thay giá trị vào biểu thức tối đa 4000 ký tự nên không đọc chính ghi chú). Tiêu đề s04_narrative bỏ «(lượt chưa có kết luận)» (instruction giữ nguyên). Kết luận vì thế chỉ nêu một lần trên comment, trong ghi chú của use case (INC-02.3, INC-08.1, SR-13.1, SR-05.1 sửa ghi chú: dữ liệu + kết quả + lý do, không câu nhờ requester / việc của AMS; INC-21.1, SR-22.1, SR-04.2 không đổi). Chỉ sửa ở finished pack (overlay chưa có các bước này); thẻ duyệt, lane, ghi Jira, W1-04 không đổi; overlay chỉ nâng version."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -6845,6 +6846,10 @@
                   "expr": "('\\n\\n' + col['note_text'][:4000] + (' …(đã cắt, xem đầy đủ trong lượt chạy)' if len(col['note_text']) > 4000 or len(cell_text(col['ticket_note'])) > 9000 else '')) if col['note_text'] else ''"
                 },
                 {
+                  "as": "has_note",
+                  "expr": "bool(col['note_text'])"
+                },
+                {
                   "as": "monitor_only_block",
                   "expr": "'\\n\\nLượt này chỉ gắn Monitor; PL và người phụ trách sẽ được gắn sau khi có kết luận.' if cell_text(map_value('monitor_only', col, '')) in ['True', 'true', '1'] else ''"
                 },
@@ -6965,9 +6970,9 @@
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#4",
-            "title": "Tóm tắt vấn đề của ticket cho team dự án (lượt chưa có kết luận)",
+            "title": "Tóm tắt vấn đề requester gặp cho team dự án",
             "type": "ai_generated",
-            "guard": "not s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.reply_ready and not skip_narrative"
+            "guard": "not s00_run_inputs.rows_derived.0.fields_only_run and (not s00_run_inputs.rows_derived.0.reply_ready or s02e_transform.rows_derived.0.has_note) and not skip_narrative"
           },
           {
             "depends_on": [
@@ -6995,7 +7000,7 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#4k",
             "title": "Lượt có kết luận: tóm tắt vấn đề + dữ liệu đã kiểm + kết luận cho team dự án",
             "type": "ai_generated",
-            "guard": "not s00_run_inputs.rows_derived.0.fields_only_run and s00_run_inputs.rows_derived.0.reply_ready and not skip_narrative"
+            "guard": "not s00_run_inputs.rows_derived.0.fields_only_run and s00_run_inputs.rows_derived.0.reply_ready and not s02e_transform.rows_derived.0.has_note and not skip_narrative"
           },
           {
             "depends_on": [
@@ -8998,7 +9003,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.45.2"
+      "version": "1.46.0"
     },
     {
       "data_classes": [
