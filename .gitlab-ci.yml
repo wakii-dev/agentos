@@ -395,6 +395,10 @@ be-checks:
     - .pg-test
     - .assurance-required
   image: python:3.12-slim
+  # #2445: ~38k tests no longer fit one 1h job (one job at -n 4 ≈ 4–5 h; it only "finished"
+  # because --maxfail=5 stopped it early). Six file-shards (CI_NODE_INDEX/TOTAL), the lints once.
+  parallel: 6
+  timeout: 2h
   before_script:
     # pytest-asyncio + pytest-xdist are REQUIRED by the test suite: the addopts in
     # pyproject.toml use `-n auto --dist loadgroup` (xdist) and 28+ test files use
@@ -406,11 +410,12 @@ be-checks:
     - apt-get update && apt-get install -y --no-install-recommends nodejs media-types && rm -rf /var/lib/apt/lists/*
     - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
   script:
-    - ruff check services/ scripts/                                 # mandatory: runtime and repository tooling share one lint gate
-    - bash scripts/lint-guardrails.sh                               # mandatory: size ratchet + code-health rules
-    - pytest services/tests -k "not integration" --maxfail=5 -q -n 4 --reruns 2 --reruns-delay 1 --only-rerun "timed out" --only-rerun "TimeoutError"   # BLOCKING fast DB-free subset (was `|| true`); full pg-backed pytest still gated by phase4-postgres-contract. Tests needing absent services importorskip themselves. --reruns is SCOPED to timeout errors only (--only-rerun) so flaky Temporal-workflow timeouts under xdist parallel load self-heal, while a real AssertionError/ImportError still fails immediately (never masked).
-    - node scripts/check-be-auth.mjs                                # mandatory: NEW unauth endpoints fail; allowlist + ADR required
-    - node scripts/check-be-pagination.mjs                          # mandatory: forbidden ?page/?offset/?per_page fail; cursor-based only
+    - '[ "${CI_NODE_INDEX:-1}" != 1 ] || ruff check services/ scripts/'   # mandatory (shard 1): runtime and repository tooling share one lint gate
+    - '[ "${CI_NODE_INDEX:-1}" != 1 ] || bash scripts/lint-guardrails.sh' # mandatory (shard 1): size ratchet + code-health rules
+    - python3 -c "import glob, os; f = sorted(glob.glob('services/tests/**/test_*.py', recursive=True)); i, n = int(os.environ.get('CI_NODE_INDEX', '1')) - 1, int(os.environ.get('CI_NODE_TOTAL', '1')); open('be-shard.txt', 'w').write(chr(10).join(f[i::n]) + chr(10))"
+    - pytest $(cat be-shard.txt) -k "not integration" --maxfail=5 -q -n 2 --reruns 2 --reruns-delay 1 --only-rerun "timed out" --only-rerun "TimeoutError"   # BLOCKING fast DB-free subset (was `|| true`); full pg-backed pytest still gated by phase4-postgres-contract. Tests needing absent services importorskip themselves. --reruns is SCOPED to timeout errors only (--only-rerun) so flaky Temporal-workflow timeouts under xdist parallel load self-heal, while a real AssertionError/ImportError still fails immediately (never masked).
+    - '[ "${CI_NODE_INDEX:-1}" != 1 ] || node scripts/check-be-auth.mjs'       # mandatory (shard 1): NEW unauth endpoints fail; allowlist + ADR required
+    - '[ "${CI_NODE_INDEX:-1}" != 1 ] || node scripts/check-be-pagination.mjs' # mandatory (shard 1): forbidden ?page/?offset/?per_page fail; cursor-based only
 
 # Conformance gate (Roadmap Reset W2.2 — Stream D) — MANDATORY whenever a pipeline
 # is opted in. It is NOT one of the 12 manifest jobs, and merges are not blocked on a
