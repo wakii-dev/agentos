@@ -128,7 +128,6 @@ def reroute(conn: Any, *, tenant_id: str, text: str, target: str) -> ContextCand
     if conn is None or not target.startswith("workflow:"):
         return None
     from . import config as intent_config
-    from .slot_derive import declared
 
     workflow_id = intent_config.ticket_intake_workflow(tenant_id)
     if workflow_id is None:
@@ -144,6 +143,19 @@ def reroute(conn: Any, *, tenant_id: str, text: str, target: str) -> ContextCand
         if not _base(t).startswith(family)}
     if wanted not in targets:
         return None
+    found = _named_ticket(conn, tenant_id=tenant_id, text=text, workflow_id=workflow_id)
+    if found is not None:
+        logger.info("ticket ref: a ticket for %s goes through %s (#2492)", wanted, workflow_id)
+    return found
+
+
+def _named_ticket(conn: Any, *, tenant_id: str, text: str,
+                  workflow_id: str) -> ContextCandidate | None:
+    """The intake candidate when ``text`` names exactly ONE ticket of the tenant (the intake's
+    one ``into`` declaration: its projects, its link hosts); else ``None``."""
+    from . import config as intent_config
+    from .slot_derive import declared
+
     label = f"workflow:{workflow_id}"
     into = [(name, raw) for name, raw in declared(conn, label, tenant_id=tenant_id).items()
             if isinstance(raw, Mapping) and raw.get("into")]
@@ -158,8 +170,25 @@ def reroute(conn: Any, *, tenant_id: str, text: str, target: str) -> ContextCand
     key = find_one(text, derive, intent_config.derive_hosts(tenant_id, derive.hosts_config))
     if key is None:
         return None
-    logger.info("ticket ref: %s for %s goes through %s (#2492)", key, wanted, workflow_id)
     return ContextCandidate(label=label, title=label, inputs={name: {derive.into: key}})
+
+
+def intake(conn: Any, *, tenant_id: str, text: str) -> ContextCandidate | None:
+    """#2507: the intake candidate for a free-text turn that names exactly one ticket of the
+    tenant, whatever use case it is about — for a turn Stage A could not settle (it asked which
+    work), so the intake workflow reads the ticket and routes it (playbook «Luồng 2 — chat»).
+    ``None`` when the feature is off or the turn names no / two tickets."""
+    if conn is None:
+        return None
+    from . import config as intent_config
+
+    workflow_id = intent_config.ticket_intake_workflow(tenant_id)
+    if workflow_id is None:
+        return None
+    found = _named_ticket(conn, tenant_id=tenant_id, text=text, workflow_id=workflow_id)
+    if found is not None:
+        logger.info("ticket ref: a ticket on an unsettled turn goes through %s (#2507)", workflow_id)
+    return found
 
 
 def propose(conn: Any, *, tenant_id: str, text: str) -> ContextCandidate | None:
@@ -180,4 +209,4 @@ def propose(conn: Any, *, tenant_id: str, text: str) -> ContextCandidate | None:
                      hosts_of=lambda name: intent_config.derive_hosts(tenant_id, name))
 
 
-__all__ = ["candidate", "find_one", "match", "propose", "reroute"]
+__all__ = ["candidate", "find_one", "intake", "match", "propose", "reroute"]
