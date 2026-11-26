@@ -102,7 +102,8 @@
     "#2513 (2026-11-26, test FADS-52691 run_13d480013e7646a0 + run_9f74eb1daada47bb, FADS-52689 run_618d1c0acad24eeb + run_d6606622e79641e7): wf_ams_inc_21_1 1.9.0 — (1) kết luận không PL / đội (8a / 8b / 8c / 8d / 8 hotsale) chỉ còn MỘT comment cho requester: s05f soạn reply_text = [~reporter] (reply_greeting từ s00a reporter_name) + dòng «Đã kiểm … của shop …» + một dòng mỗi SKU (s05d comment_line: vế đầu của requester_reply_cause, hoặc «SKU <mã> không tìm thấy trên hệ thống. Vui lòng kiểm tra lại mã sản phẩm» khi PIM không có mã) + các câu việc cần làm / «đây là thiết kế» không trùng (s05d comment_actions); s05h gửi reply_only = true (W1-02 không ghi comment đề xuất / ghi chú, chỉ WF-W1-04 ghi đúng reply_text) — dùng lại input reply_only / reply_text / reply_greeting của #2497, không thêm cờ. Kết luận có PL / đội giữ như cũ (reply_only = false, reply_text rỗng). (2) s00c không còn bad_codes: mọi mã ở ô mã sản phẩm hoặc dòng MSP / SKU không phải 8 số (vd mã máy cũ 00030-037672) được tra API như SKU (extra_codes nối vào skus, bỏ trùng không phân biệt hoa thường); bộ lọc SĐT / IMEI / giá / ngày / số thứ tự giữ nguyên (đảo #2498 / #2501 theo chủ dự án 2026-11-26). Mã không có trên PIM là 8a ⇒ reply_to_testing = false (giữ trạng thái). Rà độc lập vòng 1: mọi SKU chưa tra được ⇒ không reply_text / reply_only (giữ ghi chú nội bộ như ci); các việc «nhờ anh/chị …» gộp MỘT câu «Nhờ anh/chị a; b.» (bỏ trùng, giữ thứ tự), câu «đây là thiết kế» một dòng; «/» luôn tách thành từng mã (mỗi mảnh qua bộ lọc dạng mã / SĐT / IMEI); tag [~reporter] chỉ khi reporter_name khớp ^[A-Za-z0-9._-]{2,64}$; dòng 8a thiếu ngành hàng PIM dùng missing_reason (không «nhờ»). Rà vòng 2: mảnh tách (ô nhập + dòng nhãn) bỏ giá (price_shape trên chữ đã fold) và ngày (date_shape); 8a PIM thiếu ngành hàng gộp «nhờ anh/chị liên hệ ngành hàng bổ sung …» vào câu Nhờ duy nhất.",
     "#2515 (2026-11-26, chủ dự án chọn (a); FADS-52689 run_ad841ba930354aee giao người của PL + «1. Confirm» trước kết luận run_618d1c0acad24eeb): wf_ams_inc_21_1 1.10.0 + ams_w2_conclusions 1.38.0 — PL trên ticket là trường PHÂN LOẠI. Bảng ams_w2_conclusions thêm cột boolean pl_classify_only (mặc định false); các kết luận INC-21.1 không giao đội (8a need_info / SKU không tìm thấy, 8b boom_shown, 8c no_stock, 8d no_masterdata, 8 no_hotsale_promotion) mang PL Data + pl_classify_only = true (một nguồn); kết luận lỗi (not_in_boom_data / price_not_positive ⇒ Data, print_config_suspect ⇒ ICT1 + be_rsa) giữ PL / đội, false. s05f: pl_classify_only và handoff_pl lấy từ dòng đầu (s05c), MỘT cờ suy ra team_handover = có PL và không pl_classify_only thay mọi điều kiện «không PL» của #2513 (handoff_team, reply_text, reply_only) ⇒ kết luận không lỗi vẫn đúng MỘT comment WF-W1-04 có tag reporter, reply_to_testing không đổi; ô nhập pl chỉ áp cho lượt giao đội. s05h chuyển pl_classify_only (input handoff_only của W1-02 1.49.0, #2515 W1: ghi PL, không tra người theo PL, không Confirm, Assignee = Monitor) và đưa vào business_keys. Ticket nhiều SKU: dòng đầu quyết.",
     "#2406 (2026-11-27, ca FADS-52688 run_1e6787568ea2466b + FADS-52423 run_c748c31735544e7a): wf_ams_inc_21_1 1.11.0 + ams_tool_error_labels 1.2.0 — mọi lời gọi RSA ICT / PIM bị từ chối (Monitor thuộc đơn vị long_chau chưa được làm việc ở fptshop, câu R-7 của nền tảng) hoặc aegis 503 «failure to get a peer from the ring-balancer» mà lượt vẫn degrade «AMS kiểm tra lại mã shop / mã sản phẩm» — sai nguyên nhân. Chỉ kết luận loại lỗi khi có bằng chứng chắc: system = code của hub trong SYSTEM_CODES của run_faults hoặc reason timeout, hay HTTP 429/5xx qua cột mới kind của ams_tool_error_labels ⇒ «hệ thống tra cứu tạm lỗi, chạy lại sau»; data = not_found hay 404 ⇒ giữ «AMS kiểm tra lại mã shop / mã sản phẩm rồi chạy lại»; MỌI lỗi khác (từ chối đơn vị R-7, R-4 Monitor không có quyền xem, đăng nhập / PAT / SSO, Console, policy, 403 của hệ thống, lỗi chưa rõ) = refused: lời khuyên là chính câu lỗi của nền tảng (câu đầu, ≤ 200 ký tự, từ report[].error) + « — AMS xử lý theo lỗi trên rồi chạy lại». s03b: lookup_kind / lookup_advice cho từng SKU và cho ticket (refused > system > data; không SKU nào lỗi mà bảng ams_boom_masterdata rỗng ⇒ masterdata). Chỉ câu degrade của s05h (và thẻ kết quả s05g trên AgentOS) mang câu lỗi thô + lời khuyên; dòng team_line / ticket_line lookup_failed của s05d (đi vào ticket_note → W1-02 → Jira) là câu trung tính cố định «SKU X: chưa tra được dữ liệu lúc chạy nên chưa kết luận SKU này — xem lý do ở lượt chạy AgentOS.» (không chữ lỗi, không tên người, không tên công cụ); dòng comment requester không đổi. Không có bằng chứng nào và bảng ams_boom_masterdata không rỗng ⇒ câu trung tính «chưa tra được dữ liệu — xem lý do ở lượt chạy AgentOS». Golden every_sku_fails_503 (mới, FADS-2406) + team_handover_with_a_failing_sku_is_neutral (mới, FADS-2407); mock SKU 99000121 / 99000122 trả getProductBySku 503).",
-    "#2518 (2026-11-27, luật (a) chủ dự án 2026-11-26): wf_ams_inc_21_1 1.12.0 — ticket vừa thiếu thông tin vừa có lỗi cần đội: need_info (ưu tiên 1, chỉ phân loại) đứng đầu s05c nên s05f (đọc PL / đội / pl_classify_only từ dòng 0) chỉ phân loại, không giao đội, và reply_text mang dòng nội bộ của SKU lỗi («…nghi cấu hình in PRINT_BOOM_TEMPLATE_CONFIG…», «…pipeline update-boom-list-ict…», «Giá bán … 0 đ») vì comment_line của s05d lấy team_line khi dòng không có câu cho requester. Sửa (một nguồn = cột pl / team / pl_classify_only của ams_w2_conclusions trên MỌI dòng s05c đã xếp theo priority): s05d ghi cho mỗi dòng handover = «PL|đội» khi dòng có PL mà không pl_classify_only (rỗng nếu không); s05f đọc ${s05d_sku_lines.rows_derived.*.handover} (theo thứ tự priority của s05c) — dòng đội đầu tiên quyết định: team_handover = có dòng đó; handoff_pl = pl nhập tay hoặc PL của nó, handoff_team = đội của nó; pl_classify_only = dòng đầu có PL và không có dòng đội (ticket chỉ phân loại không đổi). comment_line của s05d không bao giờ là team_line (ticket thiếu trường: câu từ missing_reason; dòng đội: rỗng). Giao đội ⇒ W1-02 ghi chú đội + PL / đội + «1. Confirm»; W1-04 chỉ nhận các dòng requester_reply_* (vd câu nhờ bổ sung của need_info), không dòng nội bộ. Golden mixed_need_info_and_be_rsa_hands_to_team (mới, FADS-2518)."
+    "#2518 (2026-11-27, luật (a) chủ dự án 2026-11-26): wf_ams_inc_21_1 1.12.0 — ticket vừa thiếu thông tin vừa có lỗi cần đội: need_info (ưu tiên 1, chỉ phân loại) đứng đầu s05c nên s05f (đọc PL / đội / pl_classify_only từ dòng 0) chỉ phân loại, không giao đội, và reply_text mang dòng nội bộ của SKU lỗi («…nghi cấu hình in PRINT_BOOM_TEMPLATE_CONFIG…», «…pipeline update-boom-list-ict…», «Giá bán … 0 đ») vì comment_line của s05d lấy team_line khi dòng không có câu cho requester. Sửa (một nguồn = cột pl / team / pl_classify_only của ams_w2_conclusions trên MỌI dòng s05c đã xếp theo priority): s05d ghi cho mỗi dòng handover = «PL|đội» khi dòng có PL mà không pl_classify_only (rỗng nếu không); s05f đọc ${s05d_sku_lines.rows_derived.*.handover} (theo thứ tự priority của s05c) — dòng đội đầu tiên quyết định: team_handover = có dòng đó; handoff_pl = pl nhập tay hoặc PL của nó, handoff_team = đội của nó; pl_classify_only = dòng đầu có PL và không có dòng đội (ticket chỉ phân loại không đổi). comment_line của s05d không bao giờ là team_line (ticket thiếu trường: câu từ missing_reason; dòng đội: rỗng). Giao đội ⇒ W1-02 ghi chú đội + PL / đội + «1. Confirm»; W1-04 chỉ nhận các dòng requester_reply_* (vd câu nhờ bổ sung của need_info), không dòng nội bộ. Golden mixed_need_info_and_be_rsa_hands_to_team (mới, FADS-2518).",
+    "#2172 (2026-11-26, test live TADS-67627 run_20480fe307314fdd + tester TADS-67664): wf_ams_sr_13_1 2.2.1 — s00c bỏ đường dẫn http(s) và ảnh Jira !…! khỏi chữ quét ngày / giờ / SĐT (ảnh upload «…/2026-11-07/6aee…» không còn thành ngày 7/6); ngày-tháng có biên phải (?![0-9A-Za-z]); need_info bàn giao W1-02 assignee = người tạo ticket (reporter_name), confirmed = false, không PL ⇒ W1-02 không chuyển trạng thái."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -39568,6 +39569,7 @@
                   "phone_typed": "${customer_phone?}",
                   "project": "${project_key}",
                   "req_rules": "${s00r_required.rows_derived.0.rules}",
+                  "ticket_raw": "${s00r_required.rows_derived.0.ticket_raw?}",
                   "time_typed": "${message_time?}"
                 }
               ]
@@ -39592,12 +39594,20 @@
                   "expr": "col['req_rules'][col['phone_index']]['pattern']"
                 },
                 {
+                  "as": "img_tokens",
+                  "expr": "[x for t in split_text(split_text(split_text(cell_text(col['ticket_raw']), '\\n'), '\\t'), ' ') if regex_match(t, '^![^!]+!$') for x in split_text(fold_text(text_replace(text_replace(t, '|', ' '), '*', ' ')), ' ')]"
+                },
+                {
+                  "as": "key_text",
+                  "expr": "join_text([join_text([regex_extract(t, '^(.*?)(?:!?https?://.*)?$', 1) for t in split_text(split_text(l, '\\t'), ' ') if regex_extract(t, '^![^!]*!$') == '' and t not in col['img_tokens']], ' ') for l in split_text(col['key'], '\\n')], '\\n')"
+                },
+                {
                   "as": "phone_ticket",
-                  "expr": "regex_extract(col['key'], col['phone_pattern'], 0)"
+                  "expr": "regex_extract(col['key_text'], col['phone_pattern'], 0)"
                 },
                 {
                   "as": "phone_rest_1",
-                  "expr": "text_replace(col['key'], col['phone_ticket'], ' ') if col['phone_ticket'] != '' else col['key']"
+                  "expr": "text_replace(col['key_text'], col['phone_ticket'], ' ') if col['phone_ticket'] != '' else col['key_text']"
                 },
                 {
                   "as": "phone_ticket_2",
@@ -39637,7 +39647,7 @@
                 },
                 {
                   "as": "date_pattern",
-                  "expr": "'(?<!\\\\d)(?:(?<=[Nn]gày )|(?<=[Nn]gay )|(?<=[Hh]ôm )|(?<=[Hh]om )|(?=\\\\d+ */|\\\\d+ *[.-] *\\\\d+ *[.-] *\\\\d\\\\d))(0?[1-9]|[12]\\\\d|3[01]) *[/.-] *(0?[1-9]|1[0-2])(?: *[/.-] *(\\\\d{4}|\\\\d\\\\d))?(?!\\\\d)'"
+                  "expr": "'(?<!\\\\d)(?:(?<=[Nn]gày )|(?<=[Nn]gay )|(?<=[Hh]ôm )|(?<=[Hh]om )|(?=\\\\d+ */|\\\\d+ *[.-] *\\\\d+ *[.-] *\\\\d\\\\d))(0?[1-9]|[12]\\\\d|3[01]) *[/.-] *(0?[1-9]|1[0-2])(?: *[/.-] *(\\\\d{4}|\\\\d\\\\d))?(?![\\\\dA-Za-z])'"
                 },
                 {
                   "as": "date_typed_text",
@@ -39685,7 +39695,7 @@
                 },
                 {
                   "as": "slash_dms",
-                  "expr": "[str(int(regex_extract(a, '(?<!\\\\d)(0?[1-9]|[12]\\\\d|3[01])$', 1))) + '/' + str(int(regex_extract(b, '^(0?[1-9]|1[0-2])(?!\\\\d)', 1))) for a, b in zip(split_text(col['date_src'], '/'), split_text(col['date_src'], '/')[1:]) if regex_extract(a, '(?<!\\\\d)(0?[1-9]|[12]\\\\d|3[01])$', 1) != '' and regex_extract(b, '^(0?[1-9]|1[0-2])(?!\\\\d)', 1) != ''] if col['d_txt'] != '' else []"
+                  "expr": "[str(int(regex_extract(a, '(?<!\\\\d)(0?[1-9]|[12]\\\\d|3[01])$', 1))) + '/' + str(int(regex_extract(b, '^(0?[1-9]|1[0-2])(?![\\\\dA-Za-z])', 1))) for a, b in zip(split_text(col['date_src'], '/'), split_text(col['date_src'], '/')[1:]) if regex_extract(a, '(?<!\\\\d)(0?[1-9]|[12]\\\\d|3[01])$', 1) != '' and regex_extract(b, '^(0?[1-9]|1[0-2])(?![\\\\dA-Za-z])', 1) != ''] if col['d_txt'] != '' else []"
                 },
                 {
                   "as": "other_dms",
@@ -39794,7 +39804,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-13.1#0.2",
-            "title": "Phạm vi (dự án có dòng SR-13.1 trong bảng kết luận), SĐT khách + ngày + giờ nhận tin: nhập khi chạy thì dùng, không thì đọc từ tiêu đề + mô tả + bình luận ticket (SĐT theo bảng dữ liệu bắt buộc của W1)",
+            "title": "Phạm vi (dự án có dòng SR-13.1 trong bảng kết luận), SĐT khách + ngày + giờ nhận tin: nhập khi chạy thì dùng, không thì đọc từ tiêu đề + mô tả + bình luận ticket (bỏ đường dẫn và ảnh Jira !…! trước khi quét) (SĐT theo bảng dữ liệu bắt buộc của W1)",
             "type": "ai_generated"
           },
           {
@@ -40063,9 +40073,10 @@
                   "pl_row": "${s04_conclusion.rows_mapped.0.pl?}",
                   "reply_cause_row": "${s04_conclusion.rows_mapped.0.requester_reply_cause?}",
                   "reply_result_row": "${s04_conclusion.rows_mapped.0.requester_reply_result?}",
+                  "reporter_user": "${s00a_jira_get_issue.reporter_name?}",
                   "sources": "${s02b_count.rows_derived.0.sources || ''}",
-                  "window_label": "${s02b_count.rows_derived.0.window_label || ''}",
-                  "status_counts": "${s02b_count.rows_derived.0.status_counts || ''}"
+                  "status_counts": "${s02b_count.rows_derived.0.status_counts || ''}",
+                  "window_label": "${s02b_count.rows_derived.0.window_label || ''}"
                 }
               ]
             },
@@ -40089,8 +40100,16 @@
                   "expr": "col['pl_row'] if col['has_pl'] == 1 else None"
                 },
                 {
+                  "as": "requester_user",
+                  "expr": "regex_extract(cell_text(col['reporter_user']), '^\\\\s*([A-Za-z0-9._-]{2,64})\\\\s*$', 1)"
+                },
+                {
                   "as": "handoff_assignee",
-                  "expr": "col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else None"
+                  "expr": "col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else ((col['requester_user'] or None) if col['check_id'] == 'need_info' else None)"
+                },
+                {
+                  "as": "handoff_confirmed",
+                  "expr": "False if col['check_id'] == 'need_info' else None"
                 },
                 {
                   "as": "ticket_note",
@@ -40154,10 +40173,12 @@
                 "pl",
                 "monitor",
                 "reply_cause",
-                "reply_result"
+                "reply_result",
+                "confirmed"
               ],
               "handoff_inputs": {
                 "assignee": "${s05_text.rows_derived.0.handoff_assignee?}",
+                "confirmed": "${s05_text.rows_derived.0.handoff_confirmed?}",
                 "evidence_filename": "ptt-evidence-${run_id}.png",
                 "evidence_ref": "${s05h_evidence.report.ref?}",
                 "issue_key": "${issue_key}",
@@ -40215,7 +40236,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.2.0"
+      "version": "2.2.1"
     },
     {
       "data_classes": [

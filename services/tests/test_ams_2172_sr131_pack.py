@@ -49,7 +49,9 @@ def test_the_fragment_replaces_the_draft_workflow_and_equals_the_generator():
     assert json.dumps(_wf(), ensure_ascii=False, sort_keys=True) == json.dumps(gen, ensure_ascii=False, sort_keys=True)
     assert [w["id"] for w in _pack()["workflows"]].count(WF) == 1
     assert f"workflow:{WF}" in _pack()["intent_labels"]
-    assert _wf()["version"] == "2.2.0"  # #2474: 2.2.0 (ghi chú system_sent nêu danh sách tin); INC-08.1 standard (above ci 2.0.2 #2367 code in name): ticket read, one W1-02 card, no Jira write
+    # 2.2.1: links / Jira images leave the date scan, need_info back to the reporter (live 26/11);
+    # #2474 2.2.0: system_sent note counts the messages; 2.1.0: INC-08.1 standard (ticket read, one W1-02 card)
+    assert _wf()["version"] == "2.2.1"
 
 
 def test_the_window_comes_from_the_list_messages_1_1_0_contract_and_the_old_skill_stays():
@@ -148,8 +150,9 @@ def test_one_w1_02_card_for_every_conclusion_with_the_reply_the_image_and_the_mo
     assert p["target_workflow"] == "wf_ams_w1_02" and p["allowed_targets"] == ["wf_ams_w1_02"]
     assert p["single_card"] is True and p["item_key"] == "${issue_key}:conclusion"
     assert p["item_version"] == "${s00a_jira_get_issue.updated?}"
-    assert set(p["business_keys"]) == {"assignee", "pl", "monitor", "reply_cause", "reply_result"}
+    assert set(p["business_keys"]) == {"assignee", "pl", "monitor", "reply_cause", "reply_result", "confirmed"}
     hi = p["handoff_inputs"]
+    assert hi["confirmed"] == "${s05_text.rows_derived.0.handoff_confirmed?}"  # 2.2.1: need_info ⇒ false
     assert hi["evidence_ref"] == "${s05h_evidence.report.ref?}"
     assert hi["monitor"] == "${s00a_jira_get_issue.monitor_name?}"
     assert hi["reply_result"] == "${s05_text.rows_derived.0.reply_result}"
@@ -274,7 +277,8 @@ def _s00c(key: str, **typed: str) -> dict:
              if r["use_case"] == "SR-13.1"]
     row = {"conclusions": [{"use_case": "SR-13.1", "project": "TADS"}], "project": "TADS", "key": key,
            "req_rules": rules, "phone_typed": typed.get("phone", ""), "date_typed": typed.get("date", ""),
-           "time_typed": typed.get("time", ""), "created": "2026-11-20T08:30:00.000+0700"}
+           "time_typed": typed.get("time", ""), "created": "2026-11-20T08:30:00.000+0700",
+           "ticket_raw": typed.get("raw", "")}
     out = asyncio.run(derive_column.execute(_steps()["s00c_ticket_fields"]["params"], pd.DataFrame([row]),
                                             OpContext(expr=ExprEngine())))
     return out.iloc[0].to_dict()
@@ -321,6 +325,34 @@ def test_an_impossible_date_says_so():
     assert r["need_text"] == "Ngày nhận tin không hợp lệ (31/11)"
     assert _s00c(f"sdt {_P1} nhan tin otp")["need_text"] == "Ticket chưa có ngày nhận tin"
 
+#: live 26/11 (TADS-67627): a chatbot upload image in the description — the path holds «2026-11-07/6aee…»
+_UPLOAD = "!https://s3.mock.example/ls2-user-upload/9f1c/2026-11-07/6aee81b6c0de/anh.jpg!"
+
+
+@pytest.mark.parametrize("image", [_UPLOAD, _UPLOAD.strip("!"), "!image-20261107-6aee.png|thumbnail!",
+                                   f"(xem {_UPLOAD.strip('!')})"])
+def test_an_image_or_link_in_the_ticket_is_not_read_as_a_date(image):
+    """2.2.1: URLs and Jira image markup leave the scanned text before the date / time / phone scan."""
+    r = _s00c(f"sdt {_P1} khach nhan otp luc 17h10 ngay 06/11 {image}")
+    assert (r["dm_other"], r["date_ambiguous"], r["state"]) == ("", 0, "ready"), r["dm_other"]
+    assert (r["date_iso"], r["time_text"]) == ("2026-11-06", "17:10")
+
+
+@pytest.mark.parametrize(("text", "want"), [("ngay 7/6aee", None), ("ngay 6/11a", None), ("ngay 6/11.", ("6", "11", ""))])
+def test_a_day_month_followed_by_a_letter_is_not_a_date(text, want):
+    m = _pattern("date_pattern").search(text)
+    assert (m.groups(default="") if m else None) == want
+    r = _s00c(f"sdt {_P1} ngay 06/11 roi 07/6aee nhan otp")
+    assert (r["dm_other"], r["state"]) == ("", "ready")
+
+
+def test_a_phone_inside_a_link_is_not_the_customers():
+    r = _s00c(f"sdt {_P1} nhan tin ngay 19/11 !https://mock.example/u/0900000132/a.jpg!")
+    assert (r["phone"], r["phone_conflict"], r["state"]) == (_P1_DIGITS, 0, "ready")
+    only_link = _s00c("nhan tin ngay 19/11 https://mock.example/u/0900000132/a.jpg")
+    assert (only_link["phone"], only_link["state"]) == ("", "need_info")
+
+
 def test_the_time_pattern_does_not_start_after_a_colon():
     """``(?<![\\d:])``: the minutes:seconds of «10:20:30» are not read as a second time."""
     assert [m.groups() for m in _pattern("time_pattern").finditer("lúc 10:20:30")] == [("10", "20")]
@@ -355,13 +387,18 @@ def test_the_golden_covers_the_window_shapes_the_decisions_the_ticket_read_and_t
         "no_message_vads_window_crosses_midnight", "date_and_time_read_from_ticket",
         "missing_date_need_info_no_jira_write", "missing_phone_and_date_need_info", "out_of_scope_project_stops",
         "ptt_error_fails_loud", "two_dates_in_ticket_need_info", "date_after_created_is_last_year",
-        "day_inside_other_day_need_info", "bare_hour_and_time_whole_day", "impossible_date_need_info"}
+        "day_inside_other_day_need_info", "bare_hour_and_time_whole_day", "impossible_date_need_info",
+        "chatbot_upload_image_date_in_link"}
     got = {cid: c["expect"]["decisions"] for cid, c in cases.items()}
     win = "outputs.s00d_window.rows_derived.0."
     s00c = "outputs.s00c_ticket_fields.rows_derived.0."
     assert got["day_inside_other_day_need_info"][s00c + "state"] == "need_info"
     assert (got["bare_hour_and_time_whole_day"][win + "window_from"],
             got["bare_hour_and_time_whole_day"][win + "window_to"]) == ("2026-10-19T00:00:00", "2026-10-19T23:59:59")
+    # 2.2.1 (live TADS-67627): the date inside an upload link («…/2026-11-07/6aee…») is not a second date
+    up = got["chatbot_upload_image_date_in_link"]
+    assert (up[s00c + "dm_other"], up[s00c + "state"], up["calls.ptt-notify.list_messages"]) == ("", "ready", 1)
+    assert (up[win + "window_from"], up[win + "window_to"]) == ("2026-11-06T15:10:00", "2026-11-06T19:10:00")
     assert got["impossible_date_need_info"][s00c + "need_text"] == "Ngày nhận tin không hợp lệ (31/9)"
     assert (got["with_time_window_several_messages"][win + "window_from"],
             got["with_time_window_several_messages"][win + "window_to"]) == ("2026-10-19T07:33:00", "2026-10-19T11:33:00")
@@ -381,6 +418,8 @@ def test_the_golden_covers_the_window_shapes_the_decisions_the_ticket_read_and_t
         assert got[cid]["writes"] == 0 and got[cid]["calls.ptt-notify.list_messages"] == 0
         assert got[cid]["steps.s05h_evidence.status"] == "skipped" and got[cid][hand + "inputs.pl"] is None
         assert got[cid][hand + "target_workflow"] == "wf_ams_w1_02" and got[cid][hand + "inputs.reply_result"]
+        # 2.2.1 (live TADS-67664): back to the Requester, never «1. Confirm»
+        assert (got[cid][hand + "inputs.assignee"], got[cid][hand + "inputs.confirmed"]) == ("nv.mau13", False)
     # review P2: two different dates in the text, none typed ⇒ ask which one, never take the first
     assert "Chưa rõ ngày khách nhận tin (ticket nêu nhiều ngày: 15/10, 19/10)" in got["two_dates_in_ticket_need_info"][hand + "inputs.ticket_note"]
     # review P3: a day/month after the ticket's creation without a year ⇒ the year before
@@ -396,3 +435,70 @@ def test_no_phone_number_in_the_golden_texts(name):
     for row in rows:
         case = json.loads(row)
         assert "090****131" not in json.dumps(case["expect"], ensure_ascii=False)
+
+
+def _s05_need_info(reporter: str) -> dict:
+    """``s05_text`` of a need_info run (the pack's derivations, real op) + the s06 hand-off it resolves."""
+    import asyncio
+
+    import pandas as pd
+
+    from services.runtime.executor import _resolve_value
+    from services.runtime.operations import derive_column
+    from services.runtime.operations.base import OpContext
+    from services.runtime.specs.expr_engine import ExprEngine
+    from services.tests._ams_need_info_w102 import resolve_handoff
+
+    steps = _steps()
+    board = {"s00a_jira_get_issue": {"reporter_name": reporter, "monitor_name": "", "updated": "x"},
+             "s04_conclusion": {"rows_mapped": [{"check_id": "need_info", "pl": "", "assignee": "",
+                                                 "requester_reply_result": "r", "requester_reply_cause": "c"}]},
+             "s02b_count": {"rows_derived": [{}]},
+             "s00c_ticket_fields": {"rows_derived": [{"need_text": "Ticket chưa có ngày nhận tin"}]}}
+    row = _resolve_value(steps["s05_text"]["inputs"]["rows"][0], board)
+    out = asyncio.run(derive_column.execute(steps["s05_text"]["params"], pd.DataFrame([row]),
+                                            OpContext(expr=ExprEngine())))
+    board.update({"s05_text": {"rows_derived": [out.iloc[0].to_dict()]}, "issue_key": "TADS-9208",
+                  "project_key": "TADS", "issue_type": "Support Request", "run_id": "run_x"})
+    return resolve_handoff(steps["s06_handoff"]["params"]["handoff_inputs"], board)
+
+
+def test_need_info_goes_back_to_the_requester_without_status_change_or_pl():
+    """Live 26/11 TADS-67664: a need_info card approved with a PL + Monitor picked on it moved the ticket
+    to «1. Confirm» (no ``confirmed`` handed ⇒ true). 2.2.1 hands Assignee = reporter + confirmed=false.
+    Red when reverted: assignee None / confirmed None ⇒ W1-02 confirms after the card edit."""
+    from services.tests._ams_need_info_w102 import assert_back_to_the_requester
+
+    assert "confirmed" in _steps()["s06_handoff"]["params"]["business_keys"]
+    assert_back_to_the_requester(_s05_need_info("nv.mau13"), "nv.mau13")
+    # no readable reporter ⇒ nobody named, still not confirmed (W1-02 uc_unassigned keeps the status)
+    blank = _s05_need_info("")
+    assert (blank["assignee"], blank["confirmed"], blank["pl"]) == (None, False, None)
+
+
+def _gate13(desc: str) -> dict:
+    """The real shared ``s00r_required`` (W1 rows of SR-13.1) on one ticket: its folded key + raw text."""
+    from services.tests._ams_required_check import required_check
+
+    w1 = json.loads((PACKS / "ams-w1-ticket-coordination.json").read_text("utf-8"))
+    rows = [r for t in w1["tables"] if t["name"] == "ams_required_fields" for r in t["rows"]]
+    gate, = required_check([{"use_case": "SR-13.1", "required": rows, "summary": "", "description": desc,
+                             "comments": [], "attachments": [], "provided": {}, "agent_comment_times": []}])
+    return gate
+
+
+def test_a_jira_image_with_attributes_is_not_read_as_a_date():
+    """Review P2-3: s00r turns «|» into a space, so «!anh_07.11.2026.jpg|thumbnail!» reached the key as two tokens and
+    its date «7/11» made a second date (need_info). The image tokens now come from the raw text. Red when reverted."""
+    gate = _gate13(f"sdt {_P1} khach nhan otp luc 17h10 ngay 06/11 !anh_07.11.2026.jpg|thumbnail!")
+    r = _s00c(gate["key"], raw=gate["ticket_raw"])
+    assert (r["dm_other"], r["date_ambiguous"], r["state"]) == ("", 0, "ready"), r["dm_other"]
+    assert r["date_iso"] == "2026-11-06"
+
+
+def test_a_phone_is_never_joined_across_two_lines():
+    """Review P2-2: the scan joined every line with a space, so «0900» at a line end + «000 131» on the next became a
+    phone nobody wrote. Lines stay lines. Red when reverted: phone 0900000131, state ready."""
+    gate = _gate13("ma don 0900\n000 131 khach nhan otp ngay 06/11")
+    r = _s00c(gate["key"], raw=gate["ticket_raw"])
+    assert (r["phone"], r["state"]) == ("", "need_info")
