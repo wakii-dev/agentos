@@ -496,10 +496,12 @@ def test_sr_22_1_note_carries_the_data_and_the_conclusion_on_every_branch():
             "people_text": "tạo: 10001, thu tiền: 10002" if found else "",
             "pl_row": row["pl"], "reason": reason,
             "reply_cause_row": row["requester_reply_cause"],
-            "reply_result_row": row["requester_reply_result"], "ticket_unread": 0,
-            "ticket_unread_text": ""}])[0]
+            "reply_result_row": row["requester_reply_result"], "team_row": row["team"],  # #2485 input
+            "ticket_unread": 0, "ticket_unread_text": ""}])[0]
         note = out["ticket_note"]
         assert out["reply_result"] and out["reply_cause"], check_id
+        # #2485: the PL branch hands the team (W1-02 picks the person from ams_team_pic), no PL ⇒ none
+        assert out["handoff_team"] == ("rsa_offline" if row["pl"] else None), check_id
         assert "Kết luận: " + reason in note, check_id  # result + why (the rule's reason)
         if found:
             assert "User thao tác theo bước: tạo: 10001" in note  # the data checked

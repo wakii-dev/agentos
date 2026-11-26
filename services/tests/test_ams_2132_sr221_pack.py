@@ -90,7 +90,7 @@ def test_a_fragment_carried_verbatim_equal_to_the_generator_long_chau_only():
     assert json.dumps(_wf(), ensure_ascii=False, indent=2) == json.dumps(gen, ensure_ascii=False, indent=2)
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert (_wf()["version"], _wf()["status"]) == ("1.1.0", "published")  # 1.1.0: reply_* + evidence_ref (#2132)
+    assert (_wf()["version"], _wf()["status"]) == ("1.1.1", "published")  # 1.1.1: assignee_team (#2485); 1.1.0: reply_* + evidence_ref (#2132)
     assert _wf()["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert [s["id"] for s in _wf()["definition"]["steps"]] == STEPS
     assert not [s for s in _wf()["definition"]["steps"] if s["type"] == "approval"]
@@ -134,6 +134,26 @@ def test_four_closed_conclusions_and_order_read_goes_to_pl1_1():
     assert all(r["requester_reply_result"] and r["requester_reply_cause"] for r in rows)
     w1_tbl = next(t for t in _load(W1)["tables"] if t["name"] == "ams_assignee_by_pl")
     assert [r["assignee"] for r in w1_tbl["rows"] if (r["project"], r["pl"]) == ("TADS", "PL1.1")] == ["DungDV18", "TrungTM7", "KhiemHT"]  # #2139: one row per SM
+
+
+def test_step_5_hands_the_rsa_offline_team_so_w1_02_assigns_one_person():
+    """#2485 (khuôn SR-22.2 #2433): ams_assignee_by_pl TADS·PL1.1 có 3 người ⇒ chỉ PL thì W1-02 không chọn được
+    Assignee. Sheet: «Bước 5: PL1.1, Assignee RSA TrungTM7» ⇒ dòng có PL mang team rsa_offline, s03d tính
+    handoff_team từ dòng đó, s03e truyền assignee_team; W1-02 tra người theo Project + đội ở ams_team_pic.
+    Dòng không PL không mang team (Bước 8, không giao người).
+    Đỏ khi hoàn lại: team rỗng / thiếu handoff_team / thiếu assignee_team."""
+    rows = [r for r in _table("ams_w2_conclusions")["rows"] if r["use_case"] == UC]
+    assert {(r["conclusion"], r["team"]) for r in rows if r["pl"]} == {("order_read", "rsa_offline")}
+    assert all(r["team"] == "" for r in rows if not r["pl"])
+    # W1-02: assignee_team given ⇒ the person comes from ams_team_pic (Project + team), not from the PL's three
+    w1_team = next(t for t in _load(W1)["tables"] if t["name"] == "ams_team_pic")
+    assert [r["assignee"] for r in w1_team["rows"] if (r["project"], r["team"]) == ("TADS", "rsa_offline")] == ["TrungTM7"]
+    team = _expr(WF, "s03d_ticket_text", "handoff_team")
+    assert team == _expr("wf_ams_sr_22_2", "s03d_ticket_text", "handoff_team")  # one rule for both LC use cases
+    assert _steps(WF)["s03d_ticket_text"]["inputs"]["rows"][0]["team_row"] == "${s03b_conclusion.rows_mapped.0.team?}"
+    hand = _steps(WF)["s03e_handoff"]["params"]
+    assert hand["handoff_inputs"]["assignee_team"] == "${s03d_ticket_text.rows_derived.0.handoff_team?}"
+    assert "assignee_team" in hand["business_keys"]
 
 
 # ------------------------------------------------------------------------------- one source (R-2, R-3, R-4)
@@ -344,7 +364,8 @@ def test_every_conclusion_the_rules_can_reach_has_a_row_with_a_requester_reply()
 
 def test_the_hand_off_carries_the_reply_and_the_image_like_inc_08_1():
     hand = _steps(WF)["s03e_handoff"]["params"]
-    assert hand["business_keys"] == ["assignee", "pl", "monitor", "reply_cause", "reply_result"]
+    # #2485: + assignee_team (the team picks one person of PL1.1, as SR-22.2 #2433)
+    assert hand["business_keys"] == ["assignee", "assignee_team", "pl", "monitor", "reply_cause", "reply_result"]
     inputs = hand["handoff_inputs"]
     assert inputs["reply_result"] == "${s03d_ticket_text.rows_derived.0.reply_result}"
     assert inputs["reply_cause"] == "${s03d_ticket_text.rows_derived.0.reply_cause}"
