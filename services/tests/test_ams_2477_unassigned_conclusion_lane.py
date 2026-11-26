@@ -263,6 +263,6 @@ def test_engine_conclusion_with_a_pl_is_unchanged(definitions, tmp_path, monkeyp
 
 def test_version_and_changelog_in_both_pack_files():
     overlay = json.loads((W1.parent / "authoring" / W1.name).read_text("utf-8"))
-    assert _wf()["version"] == overlay["workflows"]["wf_ams_w1_02"]["version"] == "1.44.2"  # #2483 Start Date = ngày chuyển Confirm
+    assert _wf()["version"] == overlay["workflows"]["wf_ams_w1_02"]["version"] == "1.45.0"  # #2483 Start Date = ngày chuyển Confirm
     for doc in (json.loads(W1.read_text("utf-8")), overlay):
         assert len([c for c in doc["_comment"] if c.startswith("#2477 (2026-11-25")]) == 1

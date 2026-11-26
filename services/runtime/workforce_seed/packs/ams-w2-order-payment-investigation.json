@@ -34496,6 +34496,10 @@
                 {
                   "as": "evidence_files",
                   "expr": "[f for f in [{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(f['ref']) != '' and col['has_pl'] == 1]"
+                },
+                {
+                  "as": "handoff_skip_narrative",
+                  "expr": "True if col['to_monitor'] == 1 else None"
                 }
               ]
             }
@@ -34534,6 +34538,7 @@
                 "monitor": "${monitor}",
                 "pl": "${s03d_ticket_text.rows_derived.0.handoff_pl?}",
                 "project_key": "${project_key}",
+                "skip_narrative": "${s03d_ticket_text.rows_derived.0.handoff_skip_narrative?}",
                 "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
@@ -34578,7 +34583,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.7"
+      "version": "1.1.8"
     },
     {
       "data_classes": [
@@ -37108,6 +37113,10 @@
                 {
                   "as": "evidence_files",
                   "expr": "[f for f in [{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(f['ref']) != '' and col['has_pl'] == 1]"
+                },
+                {
+                  "as": "handoff_skip_narrative",
+                  "expr": "True"
                 }
               ]
             },
@@ -37140,6 +37149,7 @@
                 "monitor": "${monitor}",
                 "pl": "${s03c_ticket_text.rows_derived.0.handoff_pl?}",
                 "project_key": "${project_key}",
+                "skip_narrative": "${s03c_ticket_text.rows_derived.0.handoff_skip_narrative?}",
                 "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
@@ -37195,7 +37205,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.2.1"
+      "version": "2.2.2"
     },
     {
       "data_classes": [

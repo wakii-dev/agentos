@@ -3837,14 +3837,6 @@
           "ask": ""
         },
         {
-          "field": "user",
-          "label": "mã user thao tác",
-          "pattern": "\\b(?:user|nv|nhan\\s*vien)\\b(?:\\s+(?:thao\\s*tac|tao\\s*don|hoan\\s*tat|tao|sua))*[ \\t\\xa0]*[:#=-]?[ \\t\\xa0]*(?![0-9]{15,}(?![0-9a-z_-]))(?=[a-z0-9._-]*\\d)[a-z0-9._-]{3,}",
-          "source": "text",
-          "use_case": "SR-22.2",
-          "ask": ""
-        },
-        {
           "field": "promo_code",
           "label": "mã / tên cơ cấu khuyến mãi",
           "pattern": "(?:(?:ma|co\\s*cau)\\s*(?:km|khuyen\\s*mai)|ctkm)(?:[\\s:#]|la|so)*(?=[\\w-]*\\d)[\\w-]{3}|(?:ctkm|chuong\\s*trinh|co\\s*cau)(?:\\s*(?:km|khuyen\\s*mai))?[ \\t\\xa0]*(?:[:-]\\s*[\\u201c\\xab\"']?|[\\u201c\\xab\"'])\\w{3}",
@@ -4285,7 +4277,7 @@
           "ask": "thiếu confirm của Trưởng bộ phận CSKH — nhờ Trưởng bộ phận CSKH bình luận xác nhận trực tiếp trên ticket bằng tài khoản Jira của mình (ví dụ «cf»)"
         }
       ],
-      "version": "1.1.7"
+      "version": "1.1.8"
     }
   ],
   "worker": {
@@ -5999,7 +5991,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.63.0"
+      "version": "1.63.1"
     },
     {
       "data_classes": [
@@ -6225,6 +6217,16 @@
             "required": false,
             "type": "string",
             "note": "#2360: văn bản comment đã dựng sẵn do quy trình kiểm tra chuyển giao truyền vào (lời chào, các dòng tóm tắt, việc cần team dự án làm). Có ⇒ comment lên ticket đúng nguyên văn này, KHÔNG kèm đoạn tóm tắt của mô hình, khối «Đề xuất của nhân viên số AgentOS» và khối «Tóm tắt kết quả kiểm tra» (ticket_note vẫn không được ghi). PL, người phụ trách, Due date, Monitor, label và chuyển trạng thái vẫn ghi lên Jira như cũ; phiếu duyệt vẫn hiện các trường sẽ ghi. Trống ⇒ comment như cũ."
+          },
+          {
+            "advanced": true,
+            "default": false,
+            "handoff_only": true,
+            "label": "Bỏ đoạn tóm tắt ticket",
+            "name": "skip_narrative",
+            "required": false,
+            "type": "boolean",
+            "note": "#2488 (vận hành 25–26/11): true ⇒ comment không kèm đoạn tóm tắt ticket do mô hình viết (s04_narrative / s04k_conclusion_narrative); chỉ còn phần ghi chú của quy trình kiểm tra (ticket_note). INC-19.1 luôn bật; SR-22.2 bật ở Bước 8 (câu mở đầu «Chưa đủ cơ sở…» thay đoạn tóm tắt). Trống / false ⇒ như cũ."
           },
           {
             "advanced": true,
@@ -6890,7 +6892,7 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#4",
             "title": "Tóm tắt vấn đề của ticket cho team dự án (lượt chưa có kết luận)",
             "type": "ai_generated",
-            "guard": "not s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.reply_ready"
+            "guard": "not s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.reply_ready and not skip_narrative"
           },
           {
             "depends_on": [
@@ -6918,7 +6920,7 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#4k",
             "title": "Lượt có kết luận: tóm tắt vấn đề + dữ liệu đã kiểm + kết luận cho team dự án",
             "type": "ai_generated",
-            "guard": "not s00_run_inputs.rows_derived.0.fields_only_run and s00_run_inputs.rows_derived.0.reply_ready"
+            "guard": "not s00_run_inputs.rows_derived.0.fields_only_run and s00_run_inputs.rows_derived.0.reply_ready and not skip_narrative"
           },
           {
             "depends_on": [
@@ -8921,7 +8923,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.44.2"
+      "version": "1.45.0"
     },
     {
       "data_classes": [
