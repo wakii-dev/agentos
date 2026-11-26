@@ -7,7 +7,8 @@
     "R-21 (2026-11-04, spec access-request-chat-self-service R-21 (#1832), OQ-14/OQ-15): the ticket envelope fills itself from the chat — issue_key from a pasted Jira link (x-agentos-derive from_url /browse/{value}, hosts intent.derive_hosts.jira) or the typed key (pattern), project_key = the key prefix (from_slot), issue_type = jira_get_issue /issuetype read with the ASKER's own Jira PAT on the read-only server jira-requester-read (runner_pat, L0, generator workflow_inputs.read_servers); not derivable ⇒ asked with the reason. Every envelope workflow +1 patch (R-16).",
     "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
     "#2302 (spec ams-inc-12-1-aegis, B duyệt 2026-11-19): wf_ams_inc_12_1 2.0.0 — INC-12.1 (mRSA) + INC-12.3 (online, shop 30298) in ONE workflow, branch by the shop / order prefix; read-only through aegis: soft ticket read (jira-requester-read 1.1.0), the INC-03.1 image chain (pending_status + partner_check with 3 facts), ict-order-read, the new ict-pis-read, the provider-call log (ict-log-read searchPisPartnerCallLogs); tables ams_w3_order_status / ams_w3_pis_status / ams_w3_pis_type + ams_w3_conclusions 1.1.0 (INC-12 rows, requester_action); exactly one hand-off per run (ICT5 ⇒ WF-W1-02, missing info / no match ⇒ WF-W1-04 with evidence_files). pim / rsa-ecom mocks no longer called (no W3 step uses them). G8 pass 1: the evidence log note says what was read (not checked / no hit / read error / the hit), kind http >= 400 is a failed call too, read errors reach the reply as a fixed label (PIS code / HTTP status / reason, never the tool text), OCR text masked (lone runs of 9+ digits) before the extractor and no raw OCR / extraction / error column is kept, SO = 22–32 characters, issue_type not required. G8 pass 2: no shop typed / on the ticket and exactly one SO ⇒ shop = the SO's first 5 digits (R-3, F-16); the W1-02 cards take the type of the ticket read (typed issue_type = fallback); a failed read shows on the evidence as such (order read error label, images not checked); every extracted value is masked when it leaves s02e (runs of 9+ digits, also inside a code); http ⇒ «lỗi HTTP». G8 pass 3: (ii) also finds a PIS code that is a run of digits in the raw OCR text of the partner image, inline (F-80); groups of 9+ digits joined by ' ' / '.' / '-' are masked like a run (F-81). G8 fix4 (docs/ams-e2e-flow-standard.md, B duyệt 2026-11-20): the RSA ICT / PIS reads (s03a, now a one-item for_each, s03b, s04a) act as the ticket's Monitor (for_each actor_from ${order.monitor_email}, definition.mcp_server_strategies ict-order-read / ict-pis-read = item_actor_sso); the ticket and its images are read with the owner's Jira credential (jira-requester-read / jira-files = skill_owner_secret), as INC-03.1; the Log Center keeps the owner's API key (no per-person identity); no Monitor ⇒ no read, no hand-off, degraded (no_monitor); a lookup_error run (Monitor note on WF-W1-04) ends degraded; the W1-02 card carries monitor (monitor_name) + assignee_team, business_keys assignee_team / pl / monitor.",
-    "#2420 (owner, 2026-11-23; aegis#311 MR !316): wf_ams_inc_12_1 2.1.0 — s02a pins mcp_jira_files_jira_get_attachment@1.1.0 with max_bytes / max_px = s00b image_max_bytes / image_max_px = int of tenant.<name> from deployment.tenant_params (fptshop, long_chau: 300000 / 1600, same keys as W2); s02c: a failed download whose report[i].code is in refused_codes (['invalid_arguments'] = an aegis 422 image_*) is not a download failure (refused_idx, out of failed_idx) — the picture has no text, so it is asked again like an unreadable picture (ocr_unread); 503 image_busy / 500 stay download_failed (system fault)."
+    "#2420 (owner, 2026-11-23; aegis#311 MR !316): wf_ams_inc_12_1 2.1.0 — s02a pins mcp_jira_files_jira_get_attachment@1.1.0 with max_bytes / max_px = s00b image_max_bytes / image_max_px = int of tenant.<name> from deployment.tenant_params (fptshop, long_chau: 300000 / 1600, same keys as W2); s02c: a failed download whose report[i].code is in refused_codes (['invalid_arguments'] = an aegis 422 image_*) is not a download failure (refused_idx, out of failed_idx) — the picture has no text, so it is asked again like an unreadable picture (ocr_unread); 503 image_busy / 500 stay download_failed (system fault).",
+    "#2302 AD-65 (owner, 2026-11-26): wf_ams_inc_12_1 2.1.1 — the provider-call log read is switched OFF for now: step 4.3 (ict-log-read searchPisPartnerCallLogs) and its table 4.4 are not generated (binding INC-12.1#4), s04e_facts is now s04c_facts and takes fixed log_* values, so the result, the evidence image, the ticket note and the reply say 'chưa tra log lời gọi NCC' instead of 'không thấy lỗi'; the log never changed the PL, so the conclusions are the same. Why: the tool is not on aegis CI yet (aegis !363, stacked on the Draft !321, which needs the undeployed ict-log-center service of agentos-mcps); with the step gone the workflow has no ict-log-read usage, so the run door asks for no log-center connection. Put back when !363 is merged (binding + overlay steps s04c / s04d of 2.1.0)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -69,21 +70,6 @@
       "display_name": "Báo cáo quỹ (BCQ)",
       "server_key": "fund-report",
       "token_strategy": "skill_owner_secret"
-    },
-    {
-      "allow_tools": [
-        "searchPisPartnerCallLogs"
-      ],
-      "base_url": "http://mcp-mock-ict-log-read.agentos.svc.cluster.local:8000/mcp/ict-log-read",
-      "credential_headers": [
-        "X-Log-Api-Key"
-      ],
-      "credential_system": "log-center-ict",
-      "delegation_level": "L0",
-      "display_name": "Log Center FPTShop — đọc log thao tác",
-      "server_key": "ict-log-read",
-      "token_strategy": "skill_owner_secret",
-      "transport": "aegis"
     },
     {
       "allow_tools": [
@@ -2087,7 +2073,7 @@
         "payment",
         "ticket_attachment"
       ],
-      "data_purpose": "Kiểm giao dịch thẻ nạp / topup / thu hộ / SIM du lịch / key phần mềm đã thanh toán mà nhà cung cấp chưa trả kết quả cuối (INC-12.1 đơn tại shop mRSA, INC-12.3 đơn online shop 30298): đọc ticket Jira bằng kết nối Jira của chủ quy trình (mã shop, mã đơn, Monitor, tên / loại tệp ảnh), đọc chữ ảnh requester trên tier vision tự host và chỉ giữ 7 trường (loại ảnh, 7 số đơn, mã đơn, bên xử lý là đối tác, tên đơn vị đối tác, mã giao dịch pending, kết quả đối tác — dãy ≥ 9 chữ số bị che), đọc trạng thái đơn + dòng hàng (RSA ICT) và trạng thái giao dịch PIS bằng phiên đăng nhập của Monitor ticket (kênh bán, trạng thái NCC, loại dịch vụ, sản phẩm, nhà cung cấp) và log lời gọi nhà cung cấp (không body) qua aegis, chỉ đọc. Không có thông tin khách, hợp đồng, IMEI, thẻ cào, SIM, key; quy trình không tự ghi Jira — kết quả, ảnh bằng chứng tạo từ dữ liệu lượt và ghi chú đi sang WF-W1-02 (PL ICT5) hoặc WF-W1-04 (phản hồi requester), AMS duyệt rồi mới ghi.",
+      "data_purpose": "Kiểm giao dịch thẻ nạp / topup / thu hộ / SIM du lịch / key phần mềm đã thanh toán mà nhà cung cấp chưa trả kết quả cuối (INC-12.1 đơn tại shop mRSA, INC-12.3 đơn online shop 30298): đọc ticket Jira bằng kết nối Jira của chủ quy trình (mã shop, mã đơn, Monitor, tên / loại tệp ảnh), đọc chữ ảnh requester trên tier vision tự host và chỉ giữ 7 trường (loại ảnh, 7 số đơn, mã đơn, bên xử lý là đối tác, tên đơn vị đối tác, mã giao dịch pending, kết quả đối tác — dãy ≥ 9 chữ số bị che), đọc trạng thái đơn + dòng hàng (RSA ICT) và trạng thái giao dịch PIS bằng phiên đăng nhập của Monitor ticket (kênh bán, trạng thái NCC, loại dịch vụ, sản phẩm, nhà cung cấp) qua aegis, chỉ đọc; log lời gọi nhà cung cấp tạm chưa đọc (bước tra log tạm tắt). Không có thông tin khách, hợp đồng, IMEI, thẻ cào, SIM, key; quy trình không tự ghi Jira — kết quả, ảnh bằng chứng tạo từ dữ liệu lượt và ghi chú đi sang WF-W1-02 (PL ICT5) hoặc WF-W1-04 (phản hồi requester), AMS duyệt rồi mới ghi.",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -2178,7 +2164,7 @@
             },
             "label": "Ngày tra log (mốc 7 ngày lưu log)",
             "name": "as_of",
-            "note": "Không nhập ⇒ hôm nay. Log lời gọi NCC được tra trong 7 ngày tới hết ngày này.",
+            "note": "Không nhập ⇒ hôm nay. Mốc 7 ngày của bước tra log lời gọi NCC (bước này đang tạm tắt).",
             "required": false,
             "type": "date"
           },
@@ -3584,114 +3570,7 @@
             "depends_on": [
               "s04b_pis_facts"
             ],
-            "for_each": {
-              "as": "txn",
-              "max_items": 5,
-              "on_item_error": "continue",
-              "over": "${s04b_pis_facts.rows_derived.0.log_items}"
-            },
-            "guard": "s00b_ticket_facts.rows_derived.0.lookup == 1 and (s04b_pis_facts.rows_derived.0.log_count or 0) > 0",
-            "id": "s04c_search_pis_partner_call_logs",
-            "params": {
-              "from": "${s04b_pis_facts.rows_derived.0.from_arg}",
-              "phrase": "${txn.code}",
-              "size": 20,
-              "to": "${s04b_pis_facts.rows_derived.0.to_arg}"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_ict_log_read_search_pis_partner_call_logs",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#4.3",
-            "title": "Tra log lời gọi NCC của từng giao dịch PIS (aegis ict-log-read, 7 ngày, tối đa 5 giao dịch, không body)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s04c_search_pis_partner_call_logs"
-            ],
-            "guard": "s00b_ticket_facts.rows_derived.0.lookup == 1",
-            "id": "s04d_log_rows",
-            "inputs": {
-              "rows": [
-                {
-                  "items": "${s04c_search_pis_partner_call_logs.items?}",
-                  "pis_error": "${s04b_pis_facts.rows_derived.0.pis_error?}",
-                  "report": "${s04c_search_pis_partner_call_logs.report?}",
-                  "txns": "${s04b_pis_facts.rows_derived.0.log_items?}"
-                }
-              ]
-            },
-            "params": {
-              "column_formats": {},
-              "derivations": [
-                {
-                  "as": "per",
-                  "expr": "[{'code': t['code'], 'r': r, 'read': 1 if r != None and not map_value('degraded', r, False) and cell_text(map_value('tool_error', r, '')) == '' else 0, 'hits': ((map_value('hits', r, []) or []) if r != None else [])} for i, t in enumerate(col['txns'] or []) for r in [(col['items'] or [])[i] if i < len(col['items'] or []) else None]]"
-                },
-                {
-                  "as": "checks",
-                  "expr": "[{'code': x['code'], 'read': x['read'], 'n': len(x['hits']), 'http_bad': [h for h in x['hits'] if cell_text(map_value('kind', h, '')) in ['partner_http', 'http'] and num(map_value('status', h, 0)) >= 400], 'partner_ok': [cell_text(map_value('status', h, '')) for h in x['hits'] if cell_text(map_value('kind', h, '')) == 'partner_http' and num(map_value('status', h, 0)) > 0 and num(map_value('status', h, 0)) < 400], 'asked': len([h for h in x['hits'] if cell_text(map_value('kind', h, '')) in ['controller_request', 'partner_request']]) > 0, 'answered': len([h for h in x['hits'] if cell_text(map_value('kind', h, '')) == 'partner_response_type']) > 0} for x in col['per']]"
-                },
-                {
-                  "as": "notes",
-                  "expr": "[('chưa đọc được log lời gọi NCC của giao dịch ' + c['code'] + ' (lỗi tra log)') if c['read'] == 0 else ('không thấy log gọi NCC của giao dịch ' + c['code'] + ' trong 7 ngày') if c['n'] == 0 else ('gọi NCC lỗi ở giao dịch ' + c['code'] + ' (' + join_text([v for v in [('NCC trả HTTP ' + join_text([cell_text(map_value('status', h, '')) for h in c['http_bad'] if cell_text(map_value('kind', h, '')) == 'partner_http'], ', ')) if len([h for h in c['http_bad'] if cell_text(map_value('kind', h, '')) == 'partner_http']) > 0 else '', ('PIS integration trả HTTP ' + join_text([cell_text(map_value('status', h, '')) for h in c['http_bad'] if cell_text(map_value('kind', h, '')) == 'http'], ', ')) if len([h for h in c['http_bad'] if cell_text(map_value('kind', h, '')) == 'http']) > 0 else ''] if v != ''], '; ') + ')') if len(c['http_bad']) > 0 else ('gọi NCC lỗi ở giao dịch ' + c['code'] + ' (có lời gọi NCC nhưng không thấy NCC trả kết quả)') if c['asked'] and not c['answered'] else '' for c in col['checks']]"
-                },
-                {
-                  "as": "log_failed",
-                  "expr": "len([c for c in col['checks'] if c['read'] == 1 and (len(c['http_bad']) > 0 or (c['asked'] and not c['answered']))])"
-                },
-                {
-                  "as": "log_unread",
-                  "expr": "len([c for c in col['checks'] if c['read'] == 0])"
-                },
-                {
-                  "as": "log_note",
-                  "expr": "join_text([n for n in col['notes'] if n != ''], '; ')"
-                },
-                {
-                  "as": "log_checked",
-                  "expr": "1 if len(col['per']) > 0 else 0"
-                },
-                {
-                  "as": "ok_notes",
-                  "expr": "[('NCC đã trả kết quả cho giao dịch ' + c['code'] + ' (log có dòng phản hồi của NCC)') if c['answered'] else ('NCC trả HTTP ' + join_text(c['partner_ok'], ', ') + ' cho giao dịch ' + c['code']) if len(c['partner_ok']) > 0 else ('log giao dịch ' + c['code'] + ' không có lỗi gọi NCC (chỉ có dòng HTTP của PIS integration)') for c in col['checks']]"
-                },
-                {
-                  "as": "log_summary",
-                  "expr": "join_text([n if n != '' else o for n, o in zip(col['notes'], col['ok_notes'])], '; ') if col['log_checked'] == 1 else 'chưa kiểm log NCC (tra giao dịch PIS lỗi)' if cell_text(col['pis_error']) == '1' else 'chưa kiểm log NCC (không có mã giao dịch PIS)'"
-                },
-                {
-                  "as": "log_rows",
-                  "expr": "[{'txn': x['code'], 'ts': cell_text(map_value('ts', h, '')), 'kind': cell_text(map_value('kind', h, '')), 'partner_client': cell_text(map_value('partner_client', h, '')), 'path': cell_text(map_value('path', h, '')), 'method': cell_text(map_value('method', h, '')), 'status': cell_text(map_value('status', h, '')), 'response_type': cell_text(map_value('response_type', h, ''))} for x in col['per'] for h in x['hits'] if h]"
-                },
-                {
-                  "as": "log_lines",
-                  "expr": "[r['ts'] + ' · ' + r['txn'] + ' · ' + r['kind'] + join_text([v for v in [' · ' + r['partner_client'] if r['partner_client'] != '' else '', (' · ' + join_text([v for v in [r['method'], r['path']] if v != ''], ' ')) if r['method'] != '' or r['path'] != '' else '', ' · HTTP ' + r['status'] if r['status'] != '' else '', ' · ' + r['response_type'] if r['response_type'] != '' else ''] if v != ''], '') for r in col['log_rows']]"
-                },
-                {
-                  "as": "items",
-                  "expr": "None"
-                },
-                {
-                  "as": "report",
-                  "expr": "None"
-                }
-              ]
-            },
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#4.4",
-            "title": "Bảng log lời gọi NCC (giờ UTC, loại dòng, client NCC, path, status, response) và ghi chú gọi NCC lỗi / không thấy log / chưa đọc được log",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s04d_log_rows"
-            ],
-            "id": "s04e_facts",
+            "id": "s04c_facts",
             "inputs": {
               "rows": [
                 {
@@ -3706,10 +3585,10 @@
                   "images": "${s02e_image_rows.rows_derived.0.images?}",
                   "images_over": "${s00b_ticket_facts.rows_derived.0.images_over}",
                   "imgs": "${s00b_ticket_facts.rows_derived.0.image_items}",
-                  "log_failed": "${s04d_log_rows.rows_derived.0.log_failed?}",
-                  "log_lines": "${s04d_log_rows.rows_derived.0.log_lines?}",
-                  "log_note": "${s04d_log_rows.rows_derived.0.log_note?}",
-                  "log_summary_in": "${s04d_log_rows.rows_derived.0.log_summary?}",
+                  "log_failed": 0,
+                  "log_lines": [],
+                  "log_note": "chưa tra log lời gọi NCC (bước tra log tạm tắt)",
+                  "log_summary_in": "chưa tra log lời gọi NCC (bước tra log tạm tắt)",
                   "lookup": "${s00b_ticket_facts.rows_derived.0.lookup}",
                   "missing_text": "${s00b_ticket_facts.rows_derived.0.missing_text}",
                   "mixed_note": "${s04b_pis_facts.rows_derived.0.mixed_note?}",
@@ -3943,17 +3822,17 @@
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#4.5",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#4.3",
             "title": "Kiểm ảnh requester (ảnh pending, ảnh đối tác đủ 3 thông tin, đúng mã) và dữ kiện kết luận của lượt (một dòng)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s04e_facts"
+              "s04c_facts"
             ],
             "id": "s06a_detect",
             "inputs": {
-              "facts": "${s04e_facts.rows_derived}"
+              "facts": "${s04c_facts.rows_derived}"
             },
             "params": {
               "rules": [
@@ -4014,7 +3893,7 @@
                     }
                   ],
                   "id": "need_info",
-                  "reason": "Thiếu thông tin — đã tra đơn, PIS và log NCC nhưng ảnh requester chưa đạt (thiếu, sai loại, lệch mã, ảnh đối tác chưa đủ) hoặc chưa kiểm được ticket; không kết luận PL, chuyển WF-W1-04 xin Requester bổ sung",
+                  "reason": "Thiếu thông tin — đã tra đơn và PIS (chưa tra log lời gọi NCC) nhưng ảnh requester chưa đạt (thiếu, sai loại, lệch mã, ảnh đối tác chưa đủ) hoặc chưa kiểm được ticket; không kết luận PL, chuyển WF-W1-04 xin Requester bổ sung",
                   "severity": "info"
                 },
                 {
@@ -4125,7 +4004,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#6.3",
-            "title": "Kết quả kiểm tra của đơn (Bước 4.1 + 4.2 + log NCC + ảnh)",
+            "title": "Kết quả kiểm tra của đơn (Bước 4.1 + 4.2 + ảnh; chưa tra log NCC)",
             "type": "ai_generated"
           },
           {
@@ -4141,12 +4020,12 @@
                   "pl": "${s06b_conclusion.rows_mapped.0.pl || 'không chuyển PL'}",
                   "reason": "${s06a_detect.decisions.0.reason}",
                   "shop": "${s00b_ticket_facts.rows_derived.0.shop}",
-                  "suffix": "${s04e_facts.rows_derived.0.order_suffix}"
+                  "suffix": "${s04c_facts.rows_derived.0.order_suffix}"
                 }
               ],
-              "rows": "${s04e_facts.rows_derived.0.evidence_rows}",
-              "source_note": "Nguồn: dữ liệu đơn hàng, giao dịch PIS và log gọi nhà cung cấp, đọc lúc kiểm tra — không phải ảnh chụp màn hình; không có thông tin khách, thẻ cào, SIM, key phần mềm.",
-              "title": "${s00b_ticket_facts.rows_derived.0.branch} — kiểm giao dịch NCC của đơn …${s04e_facts.rows_derived.0.order_suffix}"
+              "rows": "${s04c_facts.rows_derived.0.evidence_rows}",
+              "source_note": "Nguồn: dữ liệu đơn hàng và giao dịch PIS, đọc lúc kiểm tra (chưa tra log lời gọi nhà cung cấp) — không phải ảnh chụp màn hình; không có thông tin khách, thẻ cào, SIM, key phần mềm.",
+              "title": "${s00b_ticket_facts.rows_derived.0.branch} — kiểm giao dịch NCC của đơn …${s04c_facts.rows_derived.0.order_suffix}"
             },
             "params": {
               "column_map": [
@@ -4187,7 +4066,7 @@
               "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#6.4",
-            "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt (thay Bước 4.3, gồm bảng log NCC)",
+            "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt (thay Bước 4.3; chưa có bảng log NCC)",
             "type": "ai_generated"
           },
           {
@@ -4199,38 +4078,38 @@
               "rows": [
                 {
                   "action_row": "${s06b_conclusion.rows_mapped.0.requester_action?}",
-                  "asks": "${s04e_facts.rows_derived.0.asks?}",
-                  "branch": "${s04e_facts.rows_derived.0.branch?}",
-                  "channel_note": "${s04e_facts.rows_derived.0.channel_note?}",
+                  "asks": "${s04c_facts.rows_derived.0.asks?}",
+                  "branch": "${s04c_facts.rows_derived.0.branch?}",
+                  "channel_note": "${s04c_facts.rows_derived.0.channel_note?}",
                   "check_id": "${s06a_detect.decisions.0.check_id}",
-                  "code": "${s04e_facts.rows_derived.0.code?}",
-                  "detail": "${s04e_facts.rows_derived.0.detail?}",
+                  "code": "${s04c_facts.rows_derived.0.code?}",
+                  "detail": "${s04c_facts.rows_derived.0.detail?}",
                   "evidence_filename": "pis-check-${run_id}.png",
                   "evidence_ref": "${s06d_evidence.report.ref?}",
-                  "fetch_failed_text": "${s04e_facts.rows_derived.0.fetch_failed_text?}",
-                  "image_check": "${s04e_facts.rows_derived.0.image_check?}",
-                  "log_note": "${s04e_facts.rows_derived.0.log_note?}",
-                  "mismatch_text": "${s04e_facts.rows_derived.0.mismatch_text?}",
-                  "missing_text": "${s04e_facts.rows_derived.0.missing_text?}",
-                  "mixed_note": "${s04e_facts.rows_derived.0.mixed_note?}",
-                  "need_partner": "${s04e_facts.rows_derived.0.need_partner?}",
-                  "note_facts": "${s04e_facts.rows_derived.0.note_facts?}",
-                  "order_error": "${s04e_facts.rows_derived.0.order_error?}",
-                  "order_lines": "${s04e_facts.rows_derived.0.order_lines?}",
-                  "order_status": "${s04e_facts.rows_derived.0.order_status_text?}",
-                  "order_suffix": "${s04e_facts.rows_derived.0.order_suffix?}",
-                  "partner_text": "${s04e_facts.rows_derived.0.partner_text?}",
-                  "pis_error_text": "${s04e_facts.rows_derived.0.pis_error_text?}",
+                  "fetch_failed_text": "${s04c_facts.rows_derived.0.fetch_failed_text?}",
+                  "image_check": "${s04c_facts.rows_derived.0.image_check?}",
+                  "log_note": "${s04c_facts.rows_derived.0.log_note?}",
+                  "mismatch_text": "${s04c_facts.rows_derived.0.mismatch_text?}",
+                  "missing_text": "${s04c_facts.rows_derived.0.missing_text?}",
+                  "mixed_note": "${s04c_facts.rows_derived.0.mixed_note?}",
+                  "need_partner": "${s04c_facts.rows_derived.0.need_partner?}",
+                  "note_facts": "${s04c_facts.rows_derived.0.note_facts?}",
+                  "order_error": "${s04c_facts.rows_derived.0.order_error?}",
+                  "order_lines": "${s04c_facts.rows_derived.0.order_lines?}",
+                  "order_status": "${s04c_facts.rows_derived.0.order_status_text?}",
+                  "order_suffix": "${s04c_facts.rows_derived.0.order_suffix?}",
+                  "partner_text": "${s04c_facts.rows_derived.0.partner_text?}",
+                  "pis_error_text": "${s04c_facts.rows_derived.0.pis_error_text?}",
                   "pl_row": "${s06b_conclusion.rows_mapped.0.pl?}",
-                  "provider": "${s04e_facts.rows_derived.0.provider_text?}",
-                  "provider_status": "${s04e_facts.rows_derived.0.ncc_text?}",
+                  "provider": "${s04c_facts.rows_derived.0.provider_text?}",
+                  "provider_status": "${s04c_facts.rows_derived.0.ncc_text?}",
                   "reason": "${s06a_detect.decisions.0.reason}",
                   "reporter": "${s00a_jira_get_issue.reporter?}",
                   "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
-                  "sales_channel": "${s04e_facts.rows_derived.0.system?}",
-                  "service": "${s04e_facts.rows_derived.0.service_text?}",
-                  "service_type": "${s04e_facts.rows_derived.0.type_text?}",
-                  "shop": "${s04e_facts.rows_derived.0.shop?}",
+                  "sales_channel": "${s04c_facts.rows_derived.0.system?}",
+                  "service": "${s04c_facts.rows_derived.0.service_text?}",
+                  "service_type": "${s04c_facts.rows_derived.0.type_text?}",
+                  "shop": "${s04c_facts.rows_derived.0.shop?}",
                   "ticket_error": "${s00b_ticket_facts.rows_derived.0.ticket_error?}",
                   "typed_note": "${s00b_ticket_facts.rows_derived.0.typed_note?}"
                 }
@@ -4253,7 +4132,7 @@
                 },
                 {
                   "as": "ticket_note",
-                  "expr": "join_text([x for x in ['Đã kiểm: trạng thái đơn, giao dịch PIS, log gọi nhà cung cấp và ảnh requester gửi.', cell_text(col['note_facts']), ('Đối tác phản hồi: ' + cell_text(col['partner_text']) + '.') if cell_text(col['partner_text']) != '' else '', 'Kết luận: giao dịch của đơn đang chờ nhà cung cấp trả kết quả, đúng điều kiện cập nhật giao dịch treo; ảnh requester gửi đạt.', 'Ảnh bằng chứng đính kèm ticket.' if len(col['evidence_files']) > 0 else ''] if x != ''], '\\n') if col['cid'] == 'ict5' else ''"
+                  "expr": "join_text([x for x in ['Đã kiểm: trạng thái đơn, giao dịch PIS và ảnh requester gửi; chưa tra log lời gọi nhà cung cấp.', cell_text(col['note_facts']), ('Đối tác phản hồi: ' + cell_text(col['partner_text']) + '.') if cell_text(col['partner_text']) != '' else '', 'Kết luận: giao dịch của đơn đang chờ nhà cung cấp trả kết quả, đúng điều kiện cập nhật giao dịch treo; ảnh requester gửi đạt.', 'Ảnh bằng chứng đính kèm ticket.' if len(col['evidence_files']) > 0 else ''] if x != ''], '\\n') if col['cid'] == 'ict5' else ''"
                 },
                 {
                   "as": "who",
@@ -4301,7 +4180,7 @@
                   "when": "s06a_detect.decisions.0.check_id == 'no_ticket_no_code'"
                 },
                 {
-                  "reason": "${s06a_detect.decisions.0.reason}. ${s04e_facts.rows_derived.0.detail}",
+                  "reason": "${s06a_detect.decisions.0.reason}. ${s04c_facts.rows_derived.0.detail}",
                   "when": "s06a_detect.decisions.0.check_id == 'no_monitor'"
                 }
               ],
@@ -4340,7 +4219,7 @@
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "reason": "${s06a_detect.decisions.0.reason}. ${s04e_facts.rows_derived.0.detail} — đã chuyển WF-W1-04 ghi comment cho Monitor của ticket (đứng tên Monitor, giữ nguyên trạng thái).",
+                  "reason": "${s06a_detect.decisions.0.reason}. ${s04c_facts.rows_derived.0.detail} — đã chuyển WF-W1-04 ghi comment cho Monitor của ticket (đứng tên Monitor, giữ nguyên trạng thái).",
                   "when": "s06a_detect.decisions.0.check_id == 'lookup_error'"
                 }
               ],
@@ -4420,7 +4299,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.0"
+      "version": "2.1.1"
     },
     {
       "data_classes": [

@@ -197,11 +197,14 @@ def test_inc121_names_no_person_and_reads_only():
     w1 = load_pack("ams-w1-ticket-coordination")
     monitors = next(t for t in w1["tables"] if t["name"] == "ams_monitors")["rows"]
     assert [m["username"] for m in monitors if f'"{m["username"]}"' in text] == []
-    used = {"jira-requester-read", "jira-files", "ict-order-read", "ict-pis-read", "ict-log-read"}
+    used = {"jira-requester-read", "jira-files", "ict-order-read", "ict-pis-read"}
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     assert {servers[k]["delegation_level"] for k in used} == {"L0"}
     assert servers["ict-pis-read"]["allow_tools"] == ["getTransactionStatusByOrderCode"]
-    assert servers["ict-log-read"]["allow_tools"] == ["searchPisPartnerCallLogs"]
+    # AD-65 (owner 2026-11-26): the provider-call log read is off until the tool is on aegis —
+    # no step calls it, so the pack asks for no log-center connection
+    assert "ict-log-read" not in servers
+    assert "search_pis_partner_call_logs" not in text
 
 
 # ── G8 pass 1 (#2302): the fixes pinned beyond the golden's decisions ─────────
@@ -219,34 +222,35 @@ def _results(tmp_path: Path, monkeypatch, golden: Path = INC121_GOLDEN, pack: di
 
 
 def test_inc121_the_log_note_on_the_evidence_says_what_was_read(tmp_path, monkeypatch):
-    """F-1: the evidence row «Ghi chú log NCC» is the run's own log summary — «NCC đã trả kết
-    quả» only when the log read has the provider's answer, «chưa kiểm log» when nothing was
-    searched; the old blanket «NCC đã nhận và trả kết quả» never appears."""
+    """F-1 + AD-65 (owner 2026-11-26): while the provider-call log read is off, every run that
+    looked the order up says «chưa tra log lời gọi NCC» — on the evidence row «Ghi chú log NCC»,
+    in the result's log note and in the ticket note; it never says the log has no error
+    («không thấy lỗi») or that the provider answered, and no step calls the log tool."""
     code, _scores, results = _results(tmp_path, monkeypatch)
     assert code == 0
-    seen = set()
+    not_read, seen = "chưa tra log lời gọi NCC (bước tra log tạm tắt)", 0
     for result in results:
         out = result["run"]["outputs"]
-        assert "NCC đã nhận và trả kết quả" not in json.dumps(out, ensure_ascii=False), result["id"]
-        facts = _records((out.get("s04e_facts") or {}).get("rows_derived"))
+        text = json.dumps(out, ensure_ascii=False)
+        for claim in ("NCC đã nhận và trả kết quả", "NCC đã trả kết quả", "không thấy lỗi",
+                      "log gọi nhà cung cấp và ảnh"):
+            assert claim not in text, (result["id"], claim)
+        assert not [step for step in out if "log" in step], result["id"]
+        facts = _records((out.get("s04c_facts") or {}).get("rows_derived"))
         # a run that looked nothing up (gate stop, no Monitor) has no PIS facts: no log note to judge
         # (fix4: this IndexError was reported by the plain runner as a missing fixture, i.e. skipped)
         if not facts or not facts[0].get("evidence_rows") or \
                 not _records((out.get("s04b_pis_facts") or {}).get("rows_derived")):
             continue
         row = [e["value"] for e in facts[0]["evidence_rows"] if e["item"] == "Ghi chú log NCC"]
-        assert row == [facts[0]["log_summary"]], result["id"]
-        logs = out.get("s04c_search_pis_partner_call_logs") or {}
-        kinds = {h.get("kind") for item in logs.get("items") or [] if item
-                 for h in item.get("hits") or []}
-        answered = "NCC đã trả kết quả" in row[0]
-        assert answered == ("partner_response_type" in kinds and "lỗi" not in row[0]), result["id"]
-        if not logs.get("count"):  # G8 pass 2 F-45: a failed PIS read says so
-            pis = _records((out.get("s04b_pis_facts") or {}).get("rows_derived"))[0]
-            assert row[0] == ("chưa kiểm log NCC (tra giao dịch PIS lỗi)" if pis["pis_error"] == 1
-                              else "chưa kiểm log NCC (không có mã giao dịch PIS)"), result["id"]
-        seen.add("answered" if answered else row[0].split(" ")[0])
-    assert {"answered", "chưa", "không", "gọi", "NCC"} <= seen
+        assert row == [facts[0]["log_summary"]] == [not_read], result["id"]
+        assert facts[0]["log_note"] == not_read, result["id"]
+        assert not [e for e in facts[0]["evidence_rows"] if e["item"] == "Log NCC"], result["id"]
+        note = _records((out.get("s06e_ticket_text") or {}).get("rows_derived"))[0].get("ticket_note")
+        if note and "Đã kiểm" in note:
+            assert "chưa tra log lời gọi nhà cung cấp" in note, result["id"]
+        seen += 1
+    assert seen >= 20
 
 
 def test_inc121_no_run_of_nine_digits_outside_the_ocr_step(tmp_path, monkeypatch):
