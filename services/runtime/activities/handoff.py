@@ -76,7 +76,7 @@ def _run_row(store: Any, run_id: str) -> dict[str, Any] | None:
     with store._conn() as conn:
         row = store._fetchone(
             conn, "SELECT run_id, workflow_id, COALESCE(tenant_id, '') AS tenant_id, "
-                  "parent_run_id, initiator, inputs_json, workspace, started_at FROM runs "
+                  "parent_run_id, initiator, inputs_json, workspace, started_at, status FROM runs "
                   "WHERE run_id = %s", (run_id,))
     return dict(row) if row else None
 
@@ -202,6 +202,26 @@ def tenant_instance(store: Any, target_id: str, tenant_id: str) -> str:
 RETRYABLE_STATUSES = ("failed", "cancelled", "degraded", "partially_failed")
 
 
+def _refuse_cancelled_fallback(parent: dict[str, Any], step_id: str) -> None:
+    """#2517: a person cancelled the run (the cancel route writes ``cancelled`` first) ⇒ its
+    ``on_no_handback`` fallback hand never runs, whatever path the cancel took in the engine."""
+    from ..specs.no_handback import STEP_ID
+    from ..triggers.targets import SpawnRefused
+
+    if step_id == STEP_ID and str(parent.get("status") or "") == "cancelled":
+        raise SpawnRefused("run đã bị huỷ — không chuyển việc dự phòng",
+                           code="HandoffParentCancelled")
+
+
+def _no_handback(payload: dict[str, Any]) -> dict[str, Any]:
+    """#2517: the step's resolved ``on_no_handback`` contract, stamped on the child as a
+    platform key (``when`` not true / malformed ⇒ nothing stamped; ``specs.no_handback``)."""
+    from ..specs.no_handback import CONTRACT_KEY, stamp
+
+    contract = stamp(payload.get(CONTRACT_KEY))
+    return {CONTRACT_KEY: contract} if contract else {}
+
+
 def _business_inputs(raw: Any) -> dict[str, Any]:
     """A hand's inputs without the platform keys stamped at spawn (``_*`` and
     ``spawn.STAMPED_INPUT_KEYS``: ``chain``, ``worker_id``). The stored run of a hand carries
@@ -312,6 +332,7 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
     parent = _run_row(store, parent_run_id)
     if parent is None:
         raise SpawnRefused(f"không có run cha {parent_run_id!r}", code="HandoffParentNotFound")
+    _refuse_cancelled_fallback(parent, step_id)
     _hold_system_fault(store, parent_run_id, parent["tenant_id"], payload)
     tenant_id = parent["tenant_id"]
     target_id = tenant_instance(store, allowed_target(payload, target_id, tenant_id),
@@ -414,7 +435,8 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
                     "_handoff": {"parent_run_id": parent_run_id, "step_id": step_id,
                                  "from_workflow": parent["workflow_id"], "item_key": item_key,
                                  "parent_started_at": _utc_text(parent.get("started_at")),
-                                 **({REENTRY_KEY: True} if allow_reentry else {})}},
+                                 **({REENTRY_KEY: True} if allow_reentry else {}),
+                                 **_no_handback(payload)}},
             initiator=INITIATOR, workspace=str(parent.get("workspace") or ""),
             parent_run_id=parent_run_id)
     if spawned.created:

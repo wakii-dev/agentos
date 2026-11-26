@@ -28,7 +28,7 @@ from .executor_governance import (
     maybe_attach_narrative,
 )
 from .refs import UnresolvedReferenceError, maybe_literal as _maybe_literal, walk_path as _walk_path
-from .executor_handoff import run_handoff_step
+from .executor_handoff import finish_run_dev, run_handoff_step
 from .executor_vars import start_vars
 from .step_for_each import run_in_process as run_for_each_in_process
 
@@ -183,12 +183,11 @@ class Executor:
     async def _run(self, wf: WorkflowDefinition, inputs: dict, run_id: str, workspace: Path, initiator: str | None) -> None:
         vars_, bad_default = start_vars(inputs, run_id, initiator, wf.inputs)  # R-16, #2128
         if bad_default:  # a relative-date default / clock that cannot be applied: failed, loudly
-            self.store.set_run_status(run_id, RunStatus.FAILED.value, error=bad_default)
+            await finish_run_dev(self, run_id, vars_, RunStatus.FAILED.value, error=bad_default)
             return
         ctx = ExecutionContext(run_id=run_id, workspace=workspace, store=self.store, inputs=inputs, vars=vars_, initiator=initiator)
         tracer = get_tracer("ho-agentos.executor")
-        has_depends_on = any(s.depends_on is not None for s in wf.steps)
-        if has_depends_on:
+        if any(s.depends_on is not None for s in wf.steps):
             await self._run_dag(wf, ctx, tracer)
         else:
             await self._run_linear(wf, ctx, tracer)
@@ -208,7 +207,7 @@ class Executor:
                                 ctx.vars.pop("_otel_step_span", None)
                     else:
                         await self._run_step(wf, step, ctx)
-            self.store.set_run_status(ctx.run_id, RunStatus.SUCCEEDED.value, outputs=_pluck_serializable(ctx.vars))
+            await finish_run_dev(self, ctx.run_id, ctx.vars, RunStatus.SUCCEEDED.value, outputs=_pluck_serializable(ctx.vars))
         except GovernanceDenied as gd:
             # MR-H (Hazard-3): a governance_gate deny BLOCKS the run fail-closed —
             # record failed with a SPECIFIC reason; the protected downstream step
@@ -216,14 +215,14 @@ class Executor:
             # Temporal engine's deny branch (set_run_status "failed", reason).
             logger.warning("Run %s blocked by governance deny on %s: %s",
                            ctx.run_id, gd.step_id, gd.reason)
-            self.store.set_run_status(
-                ctx.run_id, RunStatus.FAILED.value,
+            await finish_run_dev(self,
+                ctx.run_id, ctx.vars, RunStatus.FAILED.value,
                 error=f"governance denied ({gd.step_id}): {gd.reason}")
         except _ApprovalRejected as rej:
-            self.store.set_run_status(ctx.run_id, RunStatus.SUCCEEDED.value, outputs={"rejected_step": rej.step_id, "reason": rej.reason})
+            await finish_run_dev(self, ctx.run_id, ctx.vars, RunStatus.SUCCEEDED.value, outputs={"rejected_step": rej.step_id, "reason": rej.reason})
         except Exception as exc:
             logger.exception("Run %s failed: %s", ctx.run_id, exc)
-            self.store.set_run_status(ctx.run_id, RunStatus.FAILED.value, error=str(exc))
+            await finish_run_dev(self, ctx.run_id, ctx.vars, RunStatus.FAILED.value, error=str(exc))
 
     async def _run_dag(self, wf: WorkflowDefinition, ctx: ExecutionContext, tracer: Any) -> None:
         from .dag_scheduler import DAGScheduler, NodeStatus
@@ -246,12 +245,12 @@ class Executor:
         try:
             final_status = await scheduler.run()
             if final_status == "succeeded":
-                self.store.set_run_status(ctx.run_id, RunStatus.SUCCEEDED.value, outputs=_pluck_serializable(ctx.vars))
+                await finish_run_dev(self, ctx.run_id, ctx.vars, RunStatus.SUCCEEDED.value, outputs=_pluck_serializable(ctx.vars))
             elif final_status == "waiting":
                 self.store.set_run_status(ctx.run_id, RunStatus.AWAITING_APPROVAL.value)
             else:
                 errors = [f"{n.step.id}: {n.error}" for n in scheduler.nodes.values() if n.status == NodeStatus.FAILED]
-                self.store.set_run_status(ctx.run_id, RunStatus.FAILED.value, error="; ".join(errors) if errors else "dag failed")
+                await finish_run_dev(self, ctx.run_id, ctx.vars, RunStatus.FAILED.value, error="; ".join(errors) if errors else "dag failed")
         except GovernanceDenied as gd:
             # MR-H (Hazard-3): a governance_gate ``deny`` on a DAG workflow BLOCKS
             # the run fail-closed with the SAME terminal status + reason message as
@@ -263,8 +262,8 @@ class Executor:
             # the scheduler).
             logger.warning("Run %s blocked by governance deny on %s: %s",
                            ctx.run_id, gd.step_id, gd.reason)
-            self.store.set_run_status(
-                ctx.run_id, RunStatus.FAILED.value,
+            await finish_run_dev(self,
+                ctx.run_id, ctx.vars, RunStatus.FAILED.value,
                 error=f"governance denied ({gd.step_id}): {gd.reason}")
         except _ApprovalRejected as rej:
             # MR-H (Hazard-3): an escalate/approval REJECT on a DAG workflow records
@@ -273,10 +272,10 @@ class Executor:
             # 'succeeded' + governance_rejected). The DAGScheduler now re-raises this
             # control signal out of ``run()`` so this handler (previously DEAD for
             # DAG runs, which recorded the reject as 'failed') fires.
-            self.store.set_run_status(ctx.run_id, RunStatus.SUCCEEDED.value, outputs={"rejected_step": rej.step_id, "reason": rej.reason})
+            await finish_run_dev(self, ctx.run_id, ctx.vars, RunStatus.SUCCEEDED.value, outputs={"rejected_step": rej.step_id, "reason": rej.reason})
         except Exception as exc:
             logger.exception("Run %s DAG failed: %s", ctx.run_id, exc)
-            self.store.set_run_status(ctx.run_id, RunStatus.FAILED.value, error=str(exc))
+            await finish_run_dev(self, ctx.run_id, ctx.vars, RunStatus.FAILED.value, error=str(exc))
 
     async def _run_step(self, wf: WorkflowDefinition, step: WorkflowStep, ctx: ExecutionContext) -> dict | None:
         sid = self.store.step_started(ctx.run_id, step.id, step.type)
