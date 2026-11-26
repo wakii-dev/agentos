@@ -209,10 +209,10 @@ def _custom_fields(ctx, chain: str, monitor: str, pl: str = "PL1.2", epic: str =
            "assignee": "", "duedate_override": "", "pl": pl, "project_key": "TADS",
            "monitor": monitor, "edit_fields": edit_fields or EDIT_FIELDS, "ticket_note": "", "epic": epic,
            "assignee_team": "", "team_assignee": "",
-           # every column the step's ``inputs.rows`` declares (s00_run_inputs: one PL ⇒
-           # pl_all == pl; a hand-off without the flag ⇒ monitor_only False)
+           # every column of the step's inputs.rows (one PL ⇒ pl_all == pl; no flag ⇒ monitor_only False)
            "pl_all": pl, "monitor_only": False,
-           "chain_map": [{"project": "TADS", "pl": "PL1.2", "chain": chain}], "pl_rows": []}
+           "chain_map": [{"project": "TADS", "pl": "PL1.2", "chain": chain}], "pl_rows": [], "run_started": None,
+           "will_confirm": False, "confirmed_run": False}
     out = asyncio.run(Interpreter().run_skill_spec(
         spec, {"rows": pd.DataFrame([row])}, extra={"run_id": "t", "step_id": "t"}))
     return out.outputs["rows_derived"].iloc[0].to_dict()
