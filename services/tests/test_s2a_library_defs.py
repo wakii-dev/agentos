@@ -509,3 +509,73 @@ def test_s2a_definitions_are_trialled_and_published_in_both_tenants(db):
     op = mcp_step["config"]["skill_spec"]["operations"][0]
     assert (op["kind"], op["params"]["source"], op["params"]["tool"]) == \
         ("fetch", "mcp", "list_payroll_rows")
+
+
+# ── hr-07a XLSX-LIST (#1997): table_report_file@1.1.0 = 1.0.1 + optional columns ──
+
+#: definition_hash of the WHOLE pack entries on origin/ci before 1.1.0 — immutable versions.
+TABLE_FILE_HASHES = {
+    "1.0.0": "d99019dee49e54ee739e64211e5b168db8b81c0de858de9552288fb9dd540b24",
+    "1.0.1": "24c674f81c2d0b692e2dcbcb65e7800d4c1faa8b9de363c4e2da5a3dbbbca6ce",
+}
+#: A table as a real run hands it over: Temporal's JSON converter sorts the record keys.
+SORTED_ROWS = [{"Lý do": "Thiếu số CCCD", "Mã NV": "NV-MOCK-0001", "Mã mẫu": "HD12T",
+                "Tên NV": "Nhân Viên Mock 01"}]
+
+
+def _table_file_header(version: str, params: dict, rows: list[dict]) -> tuple:
+    """Run ``table_report_file@version`` through the real binder + interpreter; the header
+    row of the delivered xlsx."""
+    import asyncio
+    import io
+
+    from openpyxl import load_workbook
+
+    from services.runtime.skills.contract_trial import bind_usage
+    from services.runtime.skills.contract_trial_cases import _frame_inputs
+    from services.runtime.specs.interpreter import Interpreter
+
+    spec = bind_usage(_version("table_report_file", version), params)
+    extra = {"run_id": "t", "step_id": "t", "trial": True, "_llm_simulated": [],
+             "ref_objects": {}}
+    report = asyncio.run(Interpreter().run_skill_spec(
+        spec, _frame_inputs({"rows": rows}), extra=extra)).outputs["report"]
+    book = load_workbook(io.BytesIO(report.deliveries[0].content))
+    return next(book.active.iter_rows(values_only=True))
+
+
+def test_table_report_file_1_1_0_adds_columns_and_keeps_earlier_versions():
+    from services.runtime.skills.versioning import infer_bump
+
+    old, new = _version("table_report_file", "1.0.1"), _version("table_report_file", "1.1.0")
+    assert infer_bump(old["spec"], new["spec"]) == "minor"
+    assert new["spec"]["provenance"] == old["spec"]["provenance"]
+    assert new["spec"]["operations"][0]["params"] == \
+        {"columns": "${columns}", **old["spec"]["operations"][0]["params"]}
+    assert {p["name"]: p["required"] for p in new["parameters"]} == \
+        {"filename": True, "columns": False}
+    decl = next(i for i in new["spec"]["inputs"] if i["name"] == "columns")
+    assert (decl["type"], decl["source"], decl["required"]) == ("array", "const", False)
+    assert new["spec"]["inputs"][:-1] == old["spec"]["inputs"]
+    for version, digest in TABLE_FILE_HASHES.items():  # immutable earlier versions
+        e = _version("table_report_file", version)
+        assert definition_hash(e) == digest, version
+        assert '"columns"' not in json.dumps(e)
+    assert case_trial(new, case_for(new)) == gate_signature(new["spec"])
+
+
+def test_table_report_file_columns_restore_the_order_a_real_run_loses():
+    """Red without ``columns``: the keys arrive sorted, so 1.0.1 writes them sorted; 1.1.0
+    writes the declared order. Absent ⇒ the 1.0.1 file (key dropped from the op params)."""
+    from services.runtime.skills.contract_trial import bind_usage
+
+    order = ["Mã NV", "Tên NV", "Mã mẫu", "Lý do"]
+    base = {"filename": "hr07a-rejected-list.xlsx"}
+    assert _table_file_header("1.0.1", base, SORTED_ROWS) == tuple(sorted(order))
+    assert _table_file_header("1.1.0", {**base, "columns": order}, SORTED_ROWS) == tuple(order)
+    assert "columns" not in bind_usage(_version("table_report_file", "1.1.0"),
+                                       base)["operations"][0]["params"]
+    assert _table_file_header("1.1.0", base, SORTED_ROWS) == \
+        _table_file_header("1.0.1", base, SORTED_ROWS)
+    with pytest.raises(Exception, match="Ghi chú"):  # a declared column the table lacks stops
+        _table_file_header("1.1.0", {**base, "columns": ["Mã NV", "Ghi chú"]}, SORTED_ROWS)

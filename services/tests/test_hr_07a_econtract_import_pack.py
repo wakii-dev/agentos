@@ -96,9 +96,9 @@ STEPS = [  # (step id, skill_id, version) — the plan's table as built (1.8.0: 
         (f"s11_{b}", "template_report_fill", "1.2.0"))),
     # 1.8.0: the "Bị loại" / "Cảnh báo" lists as Excel files (Vietnamese headers)
     ("s12a_rejected_sheet", "template_columns_select", "1.0.1"),
-    ("s12b_rejected_file", "table_report_file", "1.0.1"),
+    ("s12b_rejected_file", "table_report_file", "1.1.0"),
     ("s13a_warning_sheet", "template_columns_select", "1.0.1"),
-    ("s13b_warning_file", "table_report_file", "1.0.1"),
+    ("s13b_warning_file", "table_report_file", "1.1.0"),
 ]
 RESULT_STEPS = [  # T-5 "result_steps" as built
     {"columns": ["ma_nv", "ten_nv", "ma_mau", "ly_do_loi"], "step": "s08e_rejected",
@@ -143,7 +143,7 @@ def test_the_workflow_is_hr_07a_of_the_h5_worker_long_chau_only():
     pack, wf = _pack(), _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
     assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == (
-        "1.8.0", "published", WF)
+        "1.8.1", "published", WF)
     assert pack["pack_version"] == "1.5.0" and pack["worker"]["worker_id"] == "wk_hr_h5"
     assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]
     assert wf["triggers"] == [{"kind": "chat"}]
@@ -546,8 +546,13 @@ def test_each_list_file_is_guarded_like_the_fills():
     assert (steps["s12b_rejected_file"]["guard"], steps["s13b_warning_file"]["guard"]) == (
         f"s08_split.matched.0.check_id == '{rejected['id']}'",
         f"s08w1_warned.matched.0.check_id == '{warned['id']}'")
-    assert steps["s12b_rejected_file"]["params"] == {"filename": "hr07a-rejected-list.xlsx"}
-    assert steps["s13b_warning_file"]["params"] == {"filename": "hr07a-warning-list.xlsx"}
+    # 1.8.1: the column order is declared — a real run hands the table over with its keys
+    # sorted (Temporal JSON), so a file without ``columns`` came out "Lý do, Mã NV, …"
+    for out, sel, name in (("s12b_rejected_file", "s12a_rejected_sheet", "hr07a-rejected-list"),
+                           ("s13b_warning_file", "s13a_warning_sheet", "hr07a-warning-list")):
+        assert steps[out]["params"] == {
+            "filename": f"{name}.xlsx",
+            "columns": [c["as"] for c in steps[sel]["params"]["columns"]]}
 
 
 def test_each_fill_is_guarded_on_its_own_partition():

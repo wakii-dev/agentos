@@ -12,11 +12,12 @@
     "1.5.0 (AD-34, BU 14/11: 'chỉ cần check điều kiện mẫu cột D có tồn tại là được, cột C em đừng ràng rule gì cả'; B: 'loại luôn'): bỏ luật ngoài 7 mã (e_file_loai_hd) và kiểm cặp mã – mẫu (e_template_mau, s04m_contract_pair, s05d_join_contract_pair; 35 bước). Mã mẫu phải là 1 trong 4 mẫu. Cột C (đã cắt khoảng trắng) vẫn dùng tra ký hiệu HĐ (sheet HĐ cột B) và bảng cố định; mã không tra được ⇒ loại, lý do nêu đúng giá trị thiếu (không điền trống âm thầm). Loai_HD thêm 0024 / 0005 'Hợp đồng lao động xác định thời hạn 12 tháng' (mẫu HD24T với mã 12 tháng).",
     "1.6.0 (AD-35, B 2026-11-15 'loại'; thay AD-33): HĐ cần ngày hết hạn HĐ hiện tại để tính ngày bắt đầu (thời hạn theo mã cột C khác 'Theo chức danh') mà Inside không có currentContractEndDate ⇒ dòng bị loại (v1_currentContractEndDate), không lấy ngày vào Long Châu, không Cảnh báo. Luật theo mã HĐ sẽ ký, không theo mẫu: HĐ thử việc 0018 / 0004 không bao giờ cần ngày này. Ngày sai dạng cũng chỉ kiểm khi HĐ cần ngày đó.",
     "1.7.0 (AD-36, B 2026-11-23 file 'Rule chặn loại HĐLD hr07a.xlsx'): luật chặn loại HĐ ký tiếp theo HĐ hiện tại trên Inside (currentContract, cắt khoảng trắng; thay OQ-T26 'không bước nào đọc'): 0018 / 0004 ⇒ ký tiếp chỉ 0024, 0005, 0006, 0007; 0024 / 0005 / 0006 / 0007 ⇒ chỉ 0024, 0005, 0006, 0007, 0008; 0008 ⇒ không được ký tiếp; 0012 / 0014 / 0017 ⇒ loại nào cũng được. Sai ⇒ Bị loại (v6_ky_tiep_*), lý do nêu mã hiện tại và mã file ghi. Inside không có mã hiện tại (nhân viên mới) ⇒ không áp. Mã hiện tại ngoài bảng ⇒ loại (v6_ky_tiep_ma_la, fail-loud, không cho qua âm thầm). Chỉ áp khi mã file ghi tra được (thoi_han khác rỗng): mã không tra được đã bị loại với lý do riêng. Bảng là biểu thức ky_tiep_chan ở s06a.",
-    "1.8.0 (AD-37, B 2026-11-25: 'positionSalary … so sánh nó với mức lương bhxh mà HR import, nếu sai cho cảnh báo'; 'lấy inside so với mức lương bhxh mà HR import', 'so tuyệt đối', 'cảnh báo thiếu'): s06b đọc lương chức danh Inside (positionSalary) và so tuyệt đối với Mức lương HĐ HR nhập (so_muc_luong, cùng cách đọc số tiền của e_file_luong); lệch ⇒ cảnh báo w_luong_lech_inside nêu cả hai số; Inside không có ⇒ cảnh báo w_luong_thieu_inside. HR bỏ trống Mức lương HĐ đã là lỗi e_file_thieu_luong (Bị loại), nên không thêm cảnh báo thiếu phía HR. Cảnh báo không loại dòng. aegis chưa cho positionSalary qua select: hợp đồng khai trường này tùy chọn, mặc định null (mcp_output_defaults) ⇒ tới khi aegis mở, mọi dòng có cảnh báo thiếu, lượt chạy không lỗi. Cùng bản 1.8.0 (B 2026-11-26: 'họ muốn xuất excel danh sách lỗi'; chọn 'Bị loại + Cảnh báo', 'không tạo file' khi không có dòng): s12a/s12b xuất danh sách Bị loại ra hr07a-rejected-list.xlsx (Mã NV, Tên NV, Mã mẫu, Lý do — cùng cột và nhãn bảng Bị loại trên trang lượt chạy), s13a/s13b xuất danh sách Cảnh báo ra hr07a-warning-list.xlsx (Mã NV, Tên NV, Cảnh báo); kỹ năng thư viện table_report_file@1.0.1 (ô bắt đầu = + - @ bị vô hiệu hoá). Bước xuất có guard như bước điền file (check_id của dòng đầu phân nhóm s08_split 'bi_loai' / s08w1_warned 'co_canh_bao'): không có dòng Bị loại / Cảnh báo thì bỏ qua, không tạo file."
+    "1.8.0 (AD-37, B 2026-11-25: 'positionSalary … so sánh nó với mức lương bhxh mà HR import, nếu sai cho cảnh báo'; 'lấy inside so với mức lương bhxh mà HR import', 'so tuyệt đối', 'cảnh báo thiếu'): s06b đọc lương chức danh Inside (positionSalary) và so tuyệt đối với Mức lương HĐ HR nhập (so_muc_luong, cùng cách đọc số tiền của e_file_luong); lệch ⇒ cảnh báo w_luong_lech_inside nêu cả hai số; Inside không có ⇒ cảnh báo w_luong_thieu_inside. HR bỏ trống Mức lương HĐ đã là lỗi e_file_thieu_luong (Bị loại), nên không thêm cảnh báo thiếu phía HR. Cảnh báo không loại dòng. aegis chưa cho positionSalary qua select: hợp đồng khai trường này tùy chọn, mặc định null (mcp_output_defaults) ⇒ tới khi aegis mở, mọi dòng có cảnh báo thiếu, lượt chạy không lỗi. Cùng bản 1.8.0 (B 2026-11-26: 'họ muốn xuất excel danh sách lỗi'; chọn 'Bị loại + Cảnh báo', 'không tạo file' khi không có dòng): s12a/s12b xuất danh sách Bị loại ra hr07a-rejected-list.xlsx (Mã NV, Tên NV, Mã mẫu, Lý do — cùng cột và nhãn bảng Bị loại trên trang lượt chạy), s13a/s13b xuất danh sách Cảnh báo ra hr07a-warning-list.xlsx (Mã NV, Tên NV, Cảnh báo); kỹ năng thư viện table_report_file@1.0.1 (ô bắt đầu = + - @ bị vô hiệu hoá). Bước xuất có guard như bước điền file (check_id của dòng đầu phân nhóm s08_split 'bi_loai' / s08w1_warned 'co_canh_bao'): không có dòng Bị loại / Cảnh báo thì bỏ qua, không tạo file.",
+    "1.8.1 (#1997, E2E CI 26/11 run_756c5a9d1df8487c): hai file danh sách ra cột theo thứ tự chữ cái ('Lý do, Mã NV, Mã mẫu, Tên NV') vì bảng qua Temporal được tuần tự hoá sort_keys; golden không qua Temporal nên không bắt. s12b/s13b dùng table_report_file@1.1.0 với columns = đúng các cột của s12a/s13a, theo thứ tự (Mã NV, Tên NV, Mã mẫu, Lý do · Mã NV, Tên NV, Cảnh báo)."
   ],
   "workflow": {
     "id": "wf_hr_07a",
-    "version": "1.8.0",
+    "version": "1.8.1",
     "status": "published",
     "domain": "hr",
     "name": "HR-07a - Chuẩn bị file import HĐLĐ lên eContract và PPX",
@@ -3744,13 +3745,19 @@
           "guard": "s08_split.matched.0.check_id == 'bi_loai'",
           "skill_ref": {
             "skill_id": "table_report_file",
-            "version": "1.0.1"
+            "version": "1.1.0"
           },
           "inputs": {
             "rows": "${s12a_rejected_sheet.rows_templated}"
           },
           "params": {
-            "filename": "hr07a-rejected-list.xlsx"
+            "filename": "hr07a-rejected-list.xlsx",
+            "columns": [
+              "Mã NV",
+              "Tên NV",
+              "Mã mẫu",
+              "Lý do"
+            ]
           }
         },
         {
@@ -3794,13 +3801,18 @@
           "guard": "s08w1_warned.matched.0.check_id == 'co_canh_bao'",
           "skill_ref": {
             "skill_id": "table_report_file",
-            "version": "1.0.1"
+            "version": "1.1.0"
           },
           "inputs": {
             "rows": "${s13a_warning_sheet.rows_templated}"
           },
           "params": {
-            "filename": "hr07a-warning-list.xlsx"
+            "filename": "hr07a-warning-list.xlsx",
+            "columns": [
+              "Mã NV",
+              "Tên NV",
+              "Cảnh báo"
+            ]
           }
         }
       ],

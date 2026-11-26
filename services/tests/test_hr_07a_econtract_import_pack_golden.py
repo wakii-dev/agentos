@@ -125,6 +125,7 @@ def test_valid_plus_rejected_rows_equal_the_rows_hr_sent(batch):
         report = out[f"{prefix}b_{sheet.split('_')[0]}_file"]["report"]
         assert [d["filename"] for d in report["deliverables"]] == [filename]
         assert report["row_count"] == len(_table(out, source))
+        assert report["columns"] == list(headers)  # 1.8.1: declared order, not the key order
         assert _table(out, f"{prefix}a_{sheet}") == [
             {vi: r[col] for vi, col in headers.items()} for r in _table(out, source)]
 
