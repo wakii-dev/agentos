@@ -93,8 +93,8 @@ def test_one_source_for_the_einvoice_reads_and_the_shared_tables():
     # SR-22.1 (#2132) reads the gate table too; its RSA errors are SR-22.3's report[] classification, not this table
     assert readers("ams_required_fields") == {  # + INC-15.1 (#2275, intake block)
         "wf_ams_inc_15_1", "wf_ams_sr_22_1", "wf_ams_sr_22_2", "wf_ams_sr_23_1", "wf_ams_sr_23_2", WF,
-        # #2451: + INC-21.1 (#2398, 36d948a5), + SR-13.1 2.1.0 (#2172, 6338feb4)
-        "wf_ams_inc_21_1", "wf_ams_sr_13_1"}
+        # #2451: + INC-21.1 (#2398, 36d948a5), + SR-13.1 2.1.0 (#2172, 6338feb4); #2171: + INC-14.1 2.1.0
+        "wf_ams_inc_21_1", "wf_ams_sr_13_1", "wf_ams_inc_14_1"}
     assert readers("ams_oms_employee_steps") == {"wf_ams_sr_02_1", "wf_ams_sr_22_2", "wf_ams_sr_23_1", "wf_ams_sr_23_2", WF}
     fields = _table("ams_required_fields")["rows"]
     assert [r["label"] for r in fields if r["use_case"] == "SR-23.3"] == [

@@ -60,5 +60,5 @@ def test_an_already_installed_tenant_takes_the_new_w1_and_w2_tables(db):  # noqa
     with db._conn() as conn:  # noqa: SLF001
         install_tables(db, conn, load_pack(W2), TENANT)      # W2 no longer declares OLD
         conn.commit()
-        assert read_table(db, conn, TENANT, NEW)["version"] == "1.1.8"
+        assert read_table(db, conn, TENANT, NEW)["version"] == "1.1.9"  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user
     assert _owners(db) == {OLD: {W2}, NEW: {W1}}           # old rows stay, unread

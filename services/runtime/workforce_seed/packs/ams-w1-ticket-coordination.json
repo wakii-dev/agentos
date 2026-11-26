@@ -85,7 +85,11 @@
     "#2425 (2026-11-24, INC-02.3, spec ams-inc-02-3-aegis AD-25): ams_required_fields 1.1.5 thêm hai dòng INC-02.3: media (media_attachment, ảnh hoặc clip lỗi) và product_ref (text) — product_ref dùng ĐÚNG điều kiện của bước s00c_product_ref của UC: giá trị của dòng «Tên/mã sản phẩm» là link https?://…fptshop.com.vn/… hoặc chỉ 6–12 chữ số (văn bản đã chuẩn hoá bỏ dấu | và markup quanh nhãn, nên giá trị phải là cả phần còn lại của dòng). Số điện thoại, mã đơn hay mã ticket nằm ở chỗ khác trong mô tả không làm đủ. Nhờ vậy cổng W1-01 hỏi requester MỘT lần và giữ trạng thái, thay vì UC tự dừng. W1-01 1.60.3 gắn lại bảng (#2066). Chỉ là dữ liệu.",
     "#2389 (2026-11-25, spec ams-inc-02-2-aegis AD-16 / AD-10 / T-5): ams_use_case_keywords 1.16.0 adds the three FADS · INC-02.2 rows of AD-16 (owner OQ-10 (a): no exclusion rule, SR «chỉnh / cập nhật thông số» not merged); wf_ams_w1_01 1.62.0 appends wf_ams_inc_02_2 to s07c_action.allowed_targets. handoff_inputs not widened: the required inputs of INC-02.2 (issue_key, project_key, issue_type) and sku / pl are already passed. Finished pack edited by script like #2053.",
     "#2465 (2026-11-25, spec ams-sr-04-2 R-1…R-4, T-2): W1-01 1.63.0 — SR-04.2 «Xoá tài khoản gia đình». ams_use_case_routes 1.13.0: SR-04.2 needs_confirmation = 1. Cổng xác nhận chung (s08a…s08f) bật theo cờ needs_confirmation thay cho mã workflow SR-10.1 (SR-10.1 vẫn là route có cờ, hành vi không đổi). Bảng mới ams_confirmers 1.0.0 (use_case, username, label, active): use case có dòng ⇒ s08c_confirm_facts chỉ nhận bình luận của đúng các username đó (author_name, không theo tên hiển thị; xác nhận qua ảnh không nhận); s08k_confirm_gate.confirm_valid thêm điều kiện confirmer_allowed. «cf» là lời đồng ý. Thiếu/sai xác nhận đi đường dữ liệu bắt buộc chung: ams_required_fields 1.1.7 + 3 dòng SR-04.2 (SĐT khách, xác nhận của khách về việc mất quyền lợi, confirm Trưởng bộ phận CSKH = ô provided confirmation_approved do s08k_confirm_gate điền; chữ câu hỏi không khớp pattern của chính nó) ⇒ s03b hỏi lại đúng mục thiếu; s03r_required(+_agent_comments) chờ s08k. ams_use_case_fields 1.27.0 + TADS · SR-04.2 · PL FP · Epic TADS-59033 · assignee monitor.",
-    "#2477 (2026-11-25, chủ dự án quyết định): W1-02 1.44.0 — kết luận của use case không có PL, không có đội (s00_run_inputs.uc_unassigned) đi nhánh «lượt có kết luận» khi Monitor trên ticket thuộc đội AMS, không còn chờ người duyệt ở s05_approval (FADS-52605 run_3d4bd24c69d047f9, FADS-52616 run_910785afbed142f0: INC-21.1 kết luận 8b, pl null, assignee_team null, uc_unassigned true, conclusion_lane false ⇒ kẹt awaiting_approval ở thẻ có ô sửa, không tự duyệt được). s02h_ticket_state nhận thêm ô uc_unassigned; conclusion_lane = (conclusion_run HOẶC uc_unassigned) VÀ Monitor trên ticket đúng dạng VÀ thuộc ams_monitors — điều kiện Monitor giữ nguyên, không cờ / bảng / input mới, không điều kiện theo mã use case. s02e_transform chờ thêm s02h_ticket_state, nhận hai ô ticket_monitor (${s02a_jira_get_issue.monitor_name}) và conclusion_lane; assignee_final: lượt uc_unassigned đi nhánh kết luận mà không có người phụ trách nào khác ⇒ Assignee = Monitor trên ticket (đi tiếp đường cũ fields → s06kc_jira_update_issue, s02f_assignee_line.assignee_written → tag trong comment). Trạng thái ticket giữ nguyên: confirmed_run vẫn = … and not uc_unassigned ⇒ s07ka/s07kb/s07kc không chạy; s08k_reply_handoff vẫn chuyển WF-W1-04. Mọi ghi Jira của nhánh vẫn đứng tên Monitor (s05cz_actor). Câu uc_unassigned_note (comment, thẻ s05_approval / s05h_chat_approval, nay thêm thẻ s05c_conclusion_approval) và lý do dừng ở s07c / s07hc / s07kc đổi thành «Kết luận không cần chuyển đội dự án: giao AMS (Monitor) theo dõi, giữ nguyên trạng thái ticket.». Monitor không thuộc AMS hoặc ticket chưa có Monitor ⇒ như cũ (s05_approval, người duyệt, không gắn Assignee). Kết luận có PL / đội, các lượt monitor_only / fields_only / assign_only / transition_only / chat_decided, team_comment: không đổi. Rà độc lập (cùng ngày): Assignee = Monitor chỉ ghi khi ticket còn ở trạng thái Open/Re-Open (ams_open_statuses) — ticket đã sang trạng thái khác giữ nguyên Assignee đang có; câu ghi chú mới chỉ dùng trên nhánh kết luận, ngoài nhánh (Monitor ngoài AMS / chưa có) giữ câu cũ «chưa giao PL/đội»; lý do «chưa được xác nhận đồng ý cấp quyền» không còn nêu cho lượt uc_unassigned."
+    "#2477 (2026-11-25, chủ dự án quyết định): W1-02 1.44.0 — kết luận của use case không có PL, không có đội (s00_run_inputs.uc_unassigned) đi nhánh «lượt có kết luận» khi Monitor trên ticket thuộc đội AMS, không còn chờ người duyệt ở s05_approval (FADS-52605 run_3d4bd24c69d047f9, FADS-52616 run_910785afbed142f0: INC-21.1 kết luận 8b, pl null, assignee_team null, uc_unassigned true, conclusion_lane false ⇒ kẹt awaiting_approval ở thẻ có ô sửa, không tự duyệt được). s02h_ticket_state nhận thêm ô uc_unassigned; conclusion_lane = (conclusion_run HOẶC uc_unassigned) VÀ Monitor trên ticket đúng dạng VÀ thuộc ams_monitors — điều kiện Monitor giữ nguyên, không cờ / bảng / input mới, không điều kiện theo mã use case. s02e_transform chờ thêm s02h_ticket_state, nhận hai ô ticket_monitor (${s02a_jira_get_issue.monitor_name}) và conclusion_lane; assignee_final: lượt uc_unassigned đi nhánh kết luận mà không có người phụ trách nào khác ⇒ Assignee = Monitor trên ticket (đi tiếp đường cũ fields → s06kc_jira_update_issue, s02f_assignee_line.assignee_written → tag trong comment). Trạng thái ticket giữ nguyên: confirmed_run vẫn = … and not uc_unassigned ⇒ s07ka/s07kb/s07kc không chạy; s08k_reply_handoff vẫn chuyển WF-W1-04. Mọi ghi Jira của nhánh vẫn đứng tên Monitor (s05cz_actor). Câu uc_unassigned_note (comment, thẻ s05_approval / s05h_chat_approval, nay thêm thẻ s05c_conclusion_approval) và lý do dừng ở s07c / s07hc / s07kc đổi thành «Kết luận không cần chuyển đội dự án: giao AMS (Monitor) theo dõi, giữ nguyên trạng thái ticket.». Monitor không thuộc AMS hoặc ticket chưa có Monitor ⇒ như cũ (s05_approval, người duyệt, không gắn Assignee). Kết luận có PL / đội, các lượt monitor_only / fields_only / assign_only / transition_only / chat_decided, team_comment: không đổi. Rà độc lập (cùng ngày): Assignee = Monitor chỉ ghi khi ticket còn ở trạng thái Open/Re-Open (ams_open_statuses) — ticket đã sang trạng thái khác giữ nguyên Assignee đang có; câu ghi chú mới chỉ dùng trên nhánh kết luận, ngoài nhánh (Monitor ngoài AMS / chưa có) giữ câu cũ «chưa giao PL/đội»; lý do «chưa được xác nhận đồng ý cấp quyền» không còn nêu cho lượt uc_unassigned.",
+    "#2171 (2026-11-25, spec ams-inc-14-1-aegis R-11 / AD-14 / AD-17, quyết định chủ U7 2026-11-25; live TADS-67595 run_89e42e97ae4847a4 chỉ bị hỏi ảnh): ams_required_fields 1.1.9 thêm hai dòng INC-14.1 cạnh dòng image — order_code (text; mã SO ngắn kiểu 8662400 hoặc mã 23 chữ số) và shop (text). Mẫu khớp ĐÚNG nhãn mà wf_ams_inc_14_1 2.1.0 s00b_ticket_facts đọc, trên cùng chữ (tiêu đề + mô tả + mọi comment; một nguồn, bài học #2398): mã đơn = 23 chữ số, hoặc giá trị có chữ số sau «SO/Chứng từ» (đậm hoặc không), ô «*SO*» đậm, «h3. SO» / «h3. SO/Chứng từ» đúng nhãn (không khớp «h3. Số điện thoại» — «Số» bỏ dấu = «so»); shop = 3–8 số sau «mã shop» / «shop» / «cửa hàng», dòng kế «h3. Shop», hoặc 4–6 số sau «nhà thuốc» / «NT». Mã đơn W1-01 đã trích (provided.order_code) cũng tính là có. UC bỏ kiểm thiếu của mình (missing_info). W1-01 1.63.2 gắn lại bảng (#2066). Chỉ là dữ liệu.",
+    "#2171 Pha 4 lượt 3 (2026-11-25): ams_required_fields 1.1.9 (chưa phát hành) — dòng INC-14.1 order_code nhận thêm câu trả lời tự nhiên «SO 8662400», «SO: 8662400», «Số SO: …», «Mã đơn / Số đơn (hàng): …» (nhãn + tối đa 9 ký tự không phải chữ/số, kể cả xuống dòng như «h3. SO»), giá trị phải kết thúc bằng chữ số; không nhận số điện thoại (0 + 8–10 chữ số), nên «|*Số*|<số điện thoại>|» / «Số điện thoại …» không thành mã đơn. wf_ams_inc_14_1 đọc giá trị bằng chính pattern này (một mẫu cho cổng và UC). Chỉ là dữ liệu.",
+    "#2171 Pha 4 rà Pass 4–6 (2026-11-25): ams_required_fields 1.1.9 (chưa phát hành) — dòng INC-14.1 order_code ưu tiên chính xác (mã sai ⇒ tra nhầm đơn; thiếu ⇒ cổng hỏi lại): chỉ nhận nhãn tường minh — «SO/Chứng từ», «Mã đơn (hàng)», «Số đơn (hàng)» ở mọi vị trí; nhãn «SO» trần («Số SO» được) khi đứng đầu dòng, trong ô bảng (hai dấu cách sau khi bỏ markup) hoặc sau «, ; ( : . -» — «Ticket số 67595», «hoá đơn số …», «tổng đài số …», «Tổng đơn hàng 350000» không thành mã đơn; giá trị 6–63 ký tự chữ/số kết thúc bằng chữ số (hậu tố «-01» được), không nhận số điện thoại 0… / 84… (dạng có dấu cách chỉ còn nhóm ≤ 4 số). Chỉ là dữ liệu.",
+    "#2171 Pha 5 (2026-11-26): rebase lên origin/ci có #2488 (W1-01 1.63.1, ams_required_fields 1.1.8 = bỏ dòng SR-22.2 «mã user thao tác») ⇒ phần INC-14.1 của nhánh lên W1-01 1.63.2, ams_required_fields 1.1.9; nội dung hai dòng INC-14.1 không đổi, thay đổi #2488 giữ nguyên."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -4157,6 +4161,22 @@
           "ask": "thiếu ảnh lỗi đính kèm"
         },
         {
+          "use_case": "INC-14.1",
+          "field": "order_code",
+          "label": "mã đơn hàng (số SO/Chứng từ hoặc mã đơn 23 chữ số)",
+          "pattern": "(?m)(?<!\\d)\\d{23}(?!\\d)|(?:\\bso\\s*/\\s*chung\\s*tu|\\b(?:ma|so) +don(?: +hang)?|(?:^|  |[,;(:.-]) *(?:so +)?so)\\b[^a-z0-9]{0,9}(?!(?:0|84)\\d{8,10}\\b)\\w{5,62}\\d(?:-\\d+)*(?![\\w-])",
+          "source": "text",
+          "ask": "thiếu mã đơn hàng (số SO/Chứng từ hoặc mã đơn 23 chữ số)"
+        },
+        {
+          "use_case": "INC-14.1",
+          "field": "shop",
+          "label": "mã shop",
+          "pattern": "(?m)(?<![a-z0-9])(?:ma[ \\t]*shop|shop|cua[ \\t]*hang)[ \\t_+:.-]*[0-9]{3,8}(?![0-9])|^[ \\t]*h3\\.[ \\t]*shop\\b[^\\n]{0,20}\\n[ \\t\\n]*[0-9]{3,8}(?![0-9])|\\b(?:nha\\s*thuoc|nt)\\s*[:#-]?\\s*[0-9]{4,6}\\b",
+          "source": "text",
+          "ask": "thiếu mã shop"
+        },
+        {
           "use_case": "INC-15.2",
           "field": "order_code",
           "label": "mã đơn hàng",
@@ -4277,7 +4297,7 @@
           "ask": "thiếu confirm của Trưởng bộ phận CSKH — nhờ Trưởng bộ phận CSKH bình luận xác nhận trực tiếp trên ticket bằng tài khoản Jira của mình (ví dụ «cf»)"
         }
       ],
-      "version": "1.1.8"
+      "version": "1.1.9"
     }
   ],
   "worker": {
@@ -5991,7 +6011,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.63.1"
+      "version": "1.63.2"
     },
     {
       "data_classes": [
