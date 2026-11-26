@@ -6966,7 +6966,7 @@
                 },
                 {
                   "as": "comment_body",
-                  "expr": "(col['team_text'] if col['has_team'] else col['old_body']) + cell_text(map_value('uc_note', col, ''))"
+                  "expr": "regex_extract((col['team_text'] if col['has_team'] else col['old_body']) + cell_text(map_value('uc_note', col, '')), '^\\\\s*([\\\\s\\\\S]*)$', 1)"
                 }
               ]
             },
@@ -8923,7 +8923,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.45.0"
+      "version": "1.45.1"
     },
     {
       "data_classes": [
