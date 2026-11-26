@@ -98,6 +98,46 @@ def test_the_intake_s_own_siblings_are_no_use_case(monkeypatch, intake):
     assert _reroute("workflow:wf_ams_w1_02.t1") is None  # W1-02 run with a ticket stays W1-02
 
 
+def _stored_w1_01() -> dict:
+    """WF-W1-01 as the seed STORES it: each ``skill_ref`` usage embedded the way
+    ``skill_library.resolve_step`` does (library spec + ``apply_params``, ``params`` dropped),
+    then ``loader.published_definition`` (handoff compile)."""
+    from services.runtime.workforce_seed import load_pack
+    from services.runtime.workforce_seed.loader import published_definition
+    from services.runtime.workforce_seed.skill_library import apply_params
+
+    library = {(d["skill_id"], d["version"]): d["spec"]
+               for d in load_pack("library-workflow")["skills"]}
+    pack = load_pack("ams-w1-ticket-coordination")
+    wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")
+    steps = []
+    for step in wf["definition"]["steps"]:
+        ref = step.get("skill_ref") or {}
+        spec = library.get((ref.get("skill_id"), ref.get("version")))
+        if spec is not None:
+            step = {**{k: v for k, v in step.items() if k not in ("skill_ref", "params")},
+                    "type": "ai_generated",
+                    "config": {"skill_spec": apply_params(spec, step.get("params"), "t")}}
+        steps.append(step)
+    return published_definition(pack, wf, steps)
+
+
+def test_the_stored_intake_definition_lists_its_use_cases(intake, monkeypatch):
+    """CI (TADS-67604, after !815): the stored W1-01 has no ``params`` on its hand-off step —
+    the list is in the compiled ``handoff`` step's ``inputs``. Red when only ``params`` is read."""
+    definition = _stored_w1_01()
+    hand = next(s for s in definition["steps"] if s["id"] == "s07c_action")
+    assert hand["type"] == "handoff" and "params" not in hand
+    assert "wf_ams_inc_19_1" in ticket_ref._intake_targets(definition)
+    monkeypatch.setattr(intent_config, "ticket_intake_workflow", lambda tenant: "wf_ams_w1_01.t1")
+    monkeypatch.setattr("services.runtime.intent.slot_derive.declared",
+                        lambda conn, label, tenant_id: {"ticket": D_TICKET})
+    monkeypatch.setattr("services.runtime.ai.surface_cowork.workflow_context",
+                        lambda conn, wid, tenant: {"definition": definition})
+    got = _reroute("workflow:wf_ams_inc_19_1.t1")
+    assert got is not None and got.inputs == {"ticket": {"key": "TADS-67604"}}
+
+
 def test_feature_off_routes_as_before(intake, monkeypatch):
     monkeypatch.setattr(intent_config, "ticket_intake_workflow", lambda tenant: None)
     assert _reroute("workflow:wf_uc_a.t1") is None
