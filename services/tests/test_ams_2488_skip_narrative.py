@@ -43,6 +43,6 @@ def test_inc_19_1_always_and_sr_22_2_only_at_step_8_skip_it():
 def test_sr_22_2_no_longer_requires_the_user_code():
     pack = json.loads((PACKS / "ams-w1-ticket-coordination.json").read_text("utf-8"))
     table = next(t for t in pack["tables"] if t["name"] == "ams_required_fields")
-    assert table["version"] == "1.1.9"  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user
+    assert table["version"] == "1.1.10"  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user
     fields = {r["field"] for r in table["rows"] if r["use_case"] == "SR-22.2"}
     assert "user" not in fields and {"promo_code", "time", "goal"} <= fields

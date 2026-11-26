@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 BUSINESS = ["no_book", "orphan_book", "book_has_transactions"]
 CHASE = ["missing_info", "read_failed"]
 FALLBACK = "105671"
-PINS = {"ams_required_fields": "1.1.9", "wf_ams_w1_01": "1.65.0", "ams_w2_conclusions": "1.36.0", WF: "1.3.0"}  # 1.36.0: #2485
+PINS = {"ams_required_fields": "1.1.10", "wf_ams_w1_01": "1.65.1", "ams_w2_conclusions": "1.36.0", WF: "1.3.0"}  # 1.36.0: #2485
 ALL = ["missing_info", "read_failed", *BUSINESS]
 @pytest.fixture(scope="module")
 def lib():
