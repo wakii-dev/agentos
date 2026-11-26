@@ -71,7 +71,7 @@ def _ticket(desc: str, attachments: list | None = None, summary: str = "", comme
 
 def test_read_only_on_aegis_as_the_monitor():
     wf = _wf()
-    assert wf["version"] == "2.1.0" and wf["status"] == "published"  # 2.1.0: one W1-02 hand-off + W1 data gate (#2171 Pha 3); 2.0.5: + voucher_code (handoff_only, #2414); 2.0.3: #2259 (single_card)
+    assert wf["version"] == "2.2.0" and wf["status"] == "published"  # 2.2.0: ghi chú cho team dự án = kết quả + lý do (#2496); 2.1.0: one W1-02 hand-off + W1 data gate (#2171 Pha 3); 2.0.5: + voucher_code (handoff_only, #2414); 2.0.3: #2259 (single_card)
     assert wf["definition"]["mcp_server_strategies"] == {
         "lc-payment-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso"}
     steps = wf["definition"]["steps"]
@@ -460,3 +460,95 @@ def test_every_key_w1_01_hands_over_is_declared_by_inc_14_1():
     sample = {"object": {}, "array": [], "boolean": True, "integer": 1, "number": 1}
     check_declared_inputs(_wf()["definition"], {  # an undeclared key (2026-11-19: voucher_code) refuses
         k: sample.get(declared.get(k, ""), "x") for k in action["handoff_inputs"]})
+
+
+# ── #2496 (2026-11-26): the note for the project team carries no request; the reply is unchanged ─────────
+
+#: one case per reply / hand-off branch: (check_id, s01a item, s01a report, s02a item)
+INC141_CASES = {
+    "paid": ("paid", {"orderCode": "8662400", "shopCode": "80006", "payment": {"paymentCode": "PC-1"}},
+             {"status": "succeeded"}, {"isPayment": True, "totalRealAmount": 1000000}),
+    "not_paid": ("not_paid", {"orderCode": "8662400", "shopCode": "80006", "payment": {"paymentCode": "PC-1"}},
+                 {"status": "succeeded"}, {"isPayment": False, "totalRealAmount": 0}),
+    "order_missing": ("order_not_found", {}, {"status": "succeeded"}, {}),
+    "order_refused": ("order_not_found", {}, {"status": "failed", "reason": "not_permitted",
+                                              "code": "upstream_forbidden"}, {}),
+    "shop_differs": ("order_not_found", {"orderCode": "8662400", "shopCode": "80007",
+                                         "payment": {"paymentCode": "PC-1"}}, {"status": "succeeded"}, {}),
+}
+
+
+def inc141_note(p: dict, case: str) -> dict:
+    """s01b → s02b → s03d of pack ``p`` through their real bindings for one ``INC141_CASES`` case."""
+    from services.runtime.executor import _resolve_value
+    from services.tests.test_ams_2498_inc211_sku_tokens import steps
+    from services.tests.test_s3_w2_inc211 import _derive as derive
+
+    check_id, item, report, pay = INC141_CASES[case]
+    st = steps(p, WF)
+    rules = {r["id"]: r["reason"] for r in st["s03a_detect"]["params"]["rules"]}
+    row = next((r for r in next(t for t in p["tables"] if t["name"] == "ams_w2_conclusions")["rows"]
+                if (r["use_case"], r["conclusion"]) == (UC, check_id)), {})
+    vars_ = {"s00b_ticket_facts": {"rows_derived": [{"code": "8662400", "shop": "80006", "monitor_email": "m@x"}]},
+             "s01a_get_order_history": {"items": [{"orderStatus": 1, "orderStatusName": "Confirmed",
+                                                   "total": 1000000, **item}] if item else [], "report": [report]},
+             "s02a_get_payment_history": {"items": [{"qr": [], "transfers": [], **pay}] if pay else [],
+                                          "report": [{"status": "succeeded"}] if pay else []},
+             "s03b_conclusion": {"rows_mapped": [{"check_id": check_id, "reason": rules[check_id],
+                                                  "pl": row.get("pl"), "team": row.get("team")}]},
+             "s03c_evidence": {"report": {}}, "s00a_jira_get_issue": {"issuetype": "Incident"},
+             "issue_key": "TADS-3", "run_id": "run_x", "pl": None}
+    for sid in ("s01b_order_facts", "s02b_check", "s03d_ticket_text"):
+        got = derive(st[sid]["params"], _resolve_value(st[sid]["inputs"], vars_, fail_loud=True)["rows"][0])
+        vars_[sid] = {"rows_derived": [got]}
+    return got
+
+
+def inc141_notes() -> list[tuple[str, str]]:
+    from services.tests.test_ams_2498_inc211_sku_tokens import pack
+
+    p = pack()
+    return [(f"INC-14.1 {case}", inc141_note(p, case)["ticket_note"]) for case in INC141_CASES]
+
+
+#: origin/ci 2.1.0 (52c6958f) per case: (reply_result, reply_cause, reply_action, handoff_pl) — frozen so
+#: no test needs a git ref.
+CI_REPLIES_14 = {'not_paid': ('Đơn 8662400 chưa ghi nhận thanh toán đủ trên RSA (isPayment = false; đã thu 0đ '
+              '/ tổng đơn 1000000đ, còn thiếu 1000000đ).',
+              'Hệ thống chưa nhận đủ tiền thanh toán của đơn nên chưa cho hoàn tất đơn.',
+              'Nhờ shop kiểm tra giao dịch thanh toán của khách (QR / chuyển khoản / thẻ), thu '
+              'đủ tiền rồi bấm hoàn tất đơn lại; nếu khách đã thanh toán thì gửi ảnh giao dịch '
+              'thành công lên ticket.',
+              None),
+ 'order_missing': ('AMS không đọc được đơn 8662400 của shop 80006 trên RSA Long Châu.',
+                   'RSA không trả đơn 8662400 (không có đơn hoặc đơn không được xem) — chưa '
+                   'kiểm được thanh toán.',
+                   'Nhờ anh chị kiểm tra lại số đơn trên ticket rồi phản hồi lại; nếu số đơn '
+                   'đúng, AMS kiểm tiếp quyền xem đơn.',
+                   None),
+ 'order_refused': ('AMS không đọc được đơn 8662400 của shop 80006 trên RSA Long Châu.',
+                   'Đơn 8662400: không đọc được đơn trên RSA Long Châu (RSA từ chối trả dữ '
+                   'liệu đơn: tài khoản Monitor của ticket chưa có quyền xem đơn này, hoặc số '
+                   'đơn chưa đúng) — chưa kiểm được thanh toán.',
+                   'Nhờ anh chị kiểm tra lại số đơn trên ticket rồi phản hồi lại; nếu số đơn '
+                   'đúng, AMS kiểm tiếp quyền xem đơn.',
+                   None),
+ 'paid': ('', '', '', 'PL1.1'),
+ 'shop_differs': ('Thông tin đơn 8662400 trên RSA Long Châu không khớp ticket.',
+                  'Đơn 8662400 trên RSA thuộc shop 80007, ticket ghi shop 80006 — không khớp.',
+                  'Nhờ anh chị kiểm tra lại số đơn và mã shop trên ticket rồi phản hồi lại.',
+                  None)}
+
+
+@pytest.mark.parametrize("case", list(INC141_CASES))
+def test_the_note_drops_the_request_and_the_reply_is_unchanged_from_ci(case):
+    from services.tests.test_ams_2498_inc211_sku_tokens import pack
+
+    new = inc141_note(pack(), case)
+    assert tuple(new[k] for k in ("reply_result", "reply_cause", "reply_action", "handoff_pl")) == (
+        CI_REPLIES_14[case])
+    note = new["ticket_note"]
+    assert "nhờ" not in note.lower() and "Chuyển" not in note and "RSA" not in note, note
+    assert note.split("\n")[-1].startswith("Kết luận: "), note
+    if new["handoff_pl"]:  # the PL goes to Jira through W1-02's fields, not as a sentence
+        assert new["handoff_pl"] not in note

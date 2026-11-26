@@ -8,7 +8,8 @@ dài dòng lan man») — the W1-02 comment for the PROJECT TEAM says the conclu
   without ``team_comment`` states in its note the checked data + the result + the reason, on every
   branch that reaches W1-02 — and never a request to the requester, an AMS next step, a pattern of
   ``scripts/_pack_lint_ticket_note.json`` or the same sentence twice: INC-02.3 1.9.0, INC-08.1 1.11.0,
-  SR-13.1 2.2.0, SR-05.1 1.4.0 (fixed here); INC-21.1, SR-22.1, SR-04.2 (unchanged, pinned).
+  SR-13.1 2.2.0, SR-05.1 1.4.0 (fixed here); INC-21.1 1.7.0 + INC-14.1 2.2.0 (#2496);
+  SR-22.1, SR-04.2 (unchanged, pinned).
 * Golden ``reply_with_note_drafts_the_problem_only``: s04_narrative ran, s04k skipped, comment
   = draft + note block.
 
@@ -29,6 +30,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from services.tests.test_ams_2171_inc141_aegis import inc141_notes
+from services.tests.test_ams_2498_inc211_sku_tokens import notes as inc211_notes
 from services.tests.test_ams_w1_02_conclusion_approval import _guard, _steps, _wf
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -340,6 +343,7 @@ def _all_notes() -> list[tuple[str, str]]:
     notes += [(f"SR-13.1 {c}", _sr13(c)["ticket_note"]) for c in ("system_sent", "need_info")]
     notes += [(f"SR-05.1 {s}", _sr05(s)["ticket_note"]) for s in SR05_STATES]
     notes += [(f"SR-04.2 {o}", got["ticket_note"]) for o, got in _sr04_notes()]
+    notes += inc211_notes() + inc141_notes()  # #2496: INC-21.1 1.7.0, INC-14.1 2.2.0
     return notes
 
 
@@ -511,70 +515,48 @@ def test_sr_22_1_note_carries_the_data_and_the_conclusion_on_every_branch():
             assert "Ticket chưa có mã đơn Long Châu 23 chữ số" in note
 
 
-def test_inc_14_1_note_carries_the_data_and_the_conclusion_on_every_reply_branch():
-    """Not changed here (#2171 owns it): pinned that each reply branch's note states the checked
-    order / payment data and the conclusion's reason."""
-    step = _uc_step(W2, "wf_ams_inc_14_1", "s03d_ticket_text")
-    rules = {r["id"]: r["reason"] for r in _uc_step(W2, "wf_ams_inc_14_1", "s03a_detect")
-             ["params"]["rules"]}
-    for check_id in ("order_not_found", "not_paid"):
-        out = _derive(step, [{
-            "amount_text": "tổng 1.000.000 đ, đã thu 0 đ", "check_id": check_id,
-            "evidence_filename": "x.png", "evidence_ref": "", "issue_key": "TADS-3",
-            "issue_type": "Incident", "order_code": "8662400", "order_found": 1,
-            "order_sentence": "Đơn 8662400 của shop 12345, tạo lúc 2026-11-20 10:00.",
-            "payment_sentence": "Thanh toán: isPayment = false." if check_id == "not_paid" else "",
-            "pl_in": "", "pl_row": "", "reason": rules[check_id], "shop": "12345",
-            "team_row": ""}])[0]
-        assert out["reply_result"] and out["reply_cause"], check_id
+def test_inc_14_1_note_carries_the_data_and_the_conclusion_on_every_branch():
+    """#2496 (INC-14.1 2.2.0): each branch's note states the checked order / payment data and the
+    team conclusion — never the rule reason «… nhờ Requester …» (the reply keeps the request)."""
+    from services.tests.test_ams_2171_inc141_aegis import INC141_CASES, inc141_note
+
+    for case in INC141_CASES:
+        out = inc141_note(_pack(W2), case)
         note = out["ticket_note"]
-        assert "Kết luận: " + rules[check_id] in note and "Đơn 8662400 của shop 12345" in note
+        assert "8662400" in note and note.split("\n")[-1].startswith("Kết luận: "), (case, note)
+        if case in ("paid", "not_paid"):
+            assert "Thanh toán: " in note and "Đơn 8662400: shop 80006" in note, note
+        if case != "paid":  # a reply branch: the request stays in the reply only
+            assert out["reply_result"] and out["reply_action"].startswith("Nhờ"), case
 
 
 def test_inc_21_1_note_carries_each_skus_result_and_cause():
-    from services.tests import test_s3_w2_inc211 as inc21
+    """#2496 (INC-21.1 1.7.0): the note line of each SKU is its team line (result + reason), the
+    reply columns keep the requester request; one note holding every branch states each once."""
+    from services.tests.test_ams_2498_inc211_sku_tokens import branch_rows, pack, render
 
-    facts = inc21._derive_many(_uc_step(W2, "wf_ams_inc_21_1", "s03d_sku_facts")["params"],
-                               inc21._combinations())
-    rules = _uc_step(W2, "wf_ams_inc_21_1", "s05a_detect")["params"]["rules"]
-    got = inc21._decide(rules, [{f: r[f] for f in inc21.FLAGS} for r in facts])
-    table = {r["conclusion"]: r for r in _table(W2, "ams_w2_conclusions")
-             if r["use_case"] == "INC-21.1"}
-    reasons = {r["id"]: r["reason"] for r in rules}
-    picked = {}
-    for fact, check_id in zip(facts, got):
-        if check_id in table and check_id not in picked:
-            picked[check_id] = {**fact, **table[check_id], "check_id": check_id,
-                                "reason": reasons[check_id]}
-    need = copy.deepcopy(next(iter(picked.values())))
-    need.update(check_id="need_info", missing_info="mã sản phẩm", reason=reasons["need_info"],
-                **{k: table["need_info"][k] for k in ("requester_reply_result",
-                                                      "requester_reply_cause")})
-    picked["need_info"] = need
-    replied = {c for c, r in table.items() if r["requester_reply_result"]}
-    assert replied <= set(picked)
-    lines = _derive(_uc_step(W2, "wf_ams_inc_21_1", "s05d_sku_lines"), list(picked.values()))
-    out = _derive(_uc_step(W2, "wf_ams_inc_21_1", "s05f_ticket_text"), [{
-        "check_id": "no_stock", "evidence_filename": "b.png", "evidence_ref": "",
-        "issue_key": "FADS-1", "pl_in": "", "pl_row": "", "reason_top": "r",
-        "reply_causes": [ln["reply_cause_line"] for ln in lines],
-        "reply_results": [ln["reply_result_line"] for ln in lines],
-        "shop": "99901", "source": "trên ticket", "team_row": "",
-        "ticket_lines": [ln["ticket_line"] for ln in lines]}])[0]
+    p = pack()
+    rows = branch_rows(p)
+    many = sorted((r for c, r in rows.items() if c != "need_info_ticket"),
+                  key=lambda r: (r.get("priority") is None, r.get("priority") or 0))
+    lines, out = render(p, many)
     note = out["ticket_note"]
-    #: per branch with a reply: (a phrase of the result, a phrase of the cause) in its note line
-    want = {"need_info": ("chưa đủ thông tin để kiểm tra", "thiếu mã sản phẩm"),
-            "boom_shown": ("đang có boom", 'chọn lý do in "Thường"'),
-            "no_stock": ("không có tồn ở kho", "nên màn In Bom không hiện boom"),
-            "no_masterdata": ("chưa có mẫu", "liên hệ ngành hàng log CR"),
-            "no_hotsale_promotion": ("chưa có chương trình khuyến mãi hotsale",
-                                     "nên màn In Bom không có boom hotsale")}
-    assert set(want) == replied
-    for check_id, ln in zip(picked, lines):
-        if check_id in want:
-            assert ln["ticket_line"] in note, check_id
-            for phrase in want[check_id]:
-                assert phrase in ln["ticket_line"], (check_id, phrase, ln["ticket_line"])
+    #: per branch: a phrase of the result + a phrase of the reason in its note line
+    want = {"need_info": ("chưa đủ thông tin để kiểm tra", "không có trên PIM"),
+            "boom_shown": ("đang có boom", "đã đủ mẫu boom cần in"),
+            "no_stock": ("không có tồn ở kho", "đúng thiết kế"),
+            "no_masterdata": ("chưa có mẫu", "trong định nghĩa in boom"),
+            "no_hotsale_promotion": ("chưa có chương trình khuyến mãi hotsale", "đúng thiết kế"),
+            "not_in_boom_data": ("dữ liệu boom của shop", "nghi pipeline"),
+            "price_not_positive": ("Giá bán của SKU", "nên không có boom giá"),
+            "print_config_suspect": ("có đủ mẫu boom", "nghi cấu hình in")}
+    for ln in lines:
+        if ln["check_id"] in want:
+            assert ln["ticket_line"] in note, ln["check_id"]
+            for phrase in want[ln["check_id"]]:
+                assert phrase in ln["ticket_line"], (ln["check_id"], phrase, ln["ticket_line"])
+    assert {ln["check_id"] for ln in lines} >= set(want)
+    assert out["reply_result"] and out["reply_cause"]
 
 
 # ── versions + changelog of the use cases fixed here ──────────────────────────

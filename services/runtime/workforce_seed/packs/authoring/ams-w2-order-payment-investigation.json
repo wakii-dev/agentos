@@ -129,7 +129,8 @@
       "#2400 (2026-11-22): INC-21.1 1.6.4 — typed SKU cells («00922445 - tên SP») contribute only the 8-digit matches of the W1 ams_required_fields INC-21.1 sku row (read from s00r rules; s00c literal removed; missing/duplicate row = config error); no match ⇒ the s00r key; item.sku of every RSA/PIM lookup is always 8 digits. Root: CI run_e21ef11eee7044c8 FADS-52423 sent the raw cell to getProductBySku ⇒ wrong need_info «không có trên PIM». Ticket note says «tồn kho ICT» instead of POS.",
       "#2398 (2026-11-22): INC-21.1 1.6.3 — BoomGia keeps the [/,-] lookahead on the folded key (boom giá / hotsale = hotsale group); s00r_required reuses ams_ticket_required_check@1.1.0 and W1 ams_required_fields (summary, description, all returned comments). s00c reads the same rules/present/key; shop is always five captured digits, typed shop cannot hide a missing ticket field. Groups are classified directly on the folded s00r key, preserving token positions; presence comes only from the W1 print_type row; missing/duplicate required rows fail configuration. Bỏ veto độ dài riêng của s00c: cắt 10.000 ký tự theo W1, nội dung sau mốc này coi như không có. Nhóm in nhập ở chat không thay loại in thiếu trên ticket. Stock wording: Hệ thống không có bản ghi tồn cho kho.",
       "#2383 phần A (2026-11-20, spec document-image-read R-15 / R-16 / R-17): INC-03.1 2.11.0 + INC-03.2 2.10.0, ams_w2_conclusions 1.26.0 — (1) mã đơn theo DẠNG 23 số, không theo nhãn (thay phần nhãn của R-14): s02e quét chữ OCR của chính ảnh (scan_chars đầu) theo từng dòng (run_long: ≥ 23 chữ số có thể xen khoảng trắng / . / -) và nối đuôi dòng với đầu dòng sau (run_tail + run_head, mã tách 2 dòng); bỏ các ký tự code_strip rồi phải đúng 23 số; trùng nhau gộp; có mã thuộc ticket (input codes = s00b run_codes) thì chỉ giữ mã của ticket; còn đúng MỘT mã ⇒ lấy (2 mã khác ticket ⇒ trống; 1 mã khác ⇒ code_mismatch như cũ); trường ảnh đã đọc không đổi. order_code_labels / label_value bỏ. (2) epic TADS-18205 theo use case: 7 dòng INC-03.1 / INC-03.2 của ams_w2_conclusions, s06i_handoff truyền epic = s06d_conclusion epic cho W1-02. (3) mẫu comment team mới (B chốt nguyên văn): s06f team_text (dữ liệu: lời chào có chỗ giữ {assignee} — W1-02 1.41.0 thay bằng tag người phụ trách —, kênh «Web NT Long Châu», hiện tượng, câu đính kèm, lời cảm ơn) + team_comment = các dòng nối bằng xuống dòng; INC-03.2 thêm «- Voucher: <serial>: đã sử dụng | chưa sử dụng; …» ngay sau «- Mã đơn hàng: …». team_ids không đổi (INC-03.1 paid; INC-03.2 paid_voucher_used, paid_voucher_unused — đều isPayment true, câu «RSA đã map tiền» đúng). pack_version stays 0.7.0.",
-      "#2025 (spec ams-inc-06-1, aegis MR !347 merged 19/11, conditions aegis #350): wf_ams_inc_06_1 2.0.0 MOVED from W4 (1.0.3, mock rsa-by-project + replay_web) to W2 as a hand-written fragment — «Lệch trạng thái giao hàng ĐH ↔ NVC», chỉ long_chau, chỉ đọc: Jira → lần lượt từng đơn (tối đa 10) lc-rsa-order-read.getOrderHistory (shipment.statusCodeCurrent, planningId) → lc-shipment-read.getShipmentBooking(planningId), cả hai bằng SSO của Monitor (bước Monitor từ khối ams_monitor_chosen, #2303). Kết luận: read_failed / order_not_found / no_shipment / carrier_unverified ⇒ Bước 8; rsa_shipment_mismatch, shipment_missing ⇒ Bước 5 = ams_w2_conclusions 1.24.0 TADS · INC-06.1 (chưa PL / đội: OQ-2, AMS chọn trên phiếu). Long Châu Delivery (lc-delivery-read) tắt ở aegis ⇒ chưa đọc trạng thái nhà vận chuyển."
+      "#2025 (spec ams-inc-06-1, aegis MR !347 merged 19/11, conditions aegis #350): wf_ams_inc_06_1 2.0.0 MOVED from W4 (1.0.3, mock rsa-by-project + replay_web) to W2 as a hand-written fragment — «Lệch trạng thái giao hàng ĐH ↔ NVC», chỉ long_chau, chỉ đọc: Jira → lần lượt từng đơn (tối đa 10) lc-rsa-order-read.getOrderHistory (shipment.statusCodeCurrent, planningId) → lc-shipment-read.getShipmentBooking(planningId), cả hai bằng SSO của Monitor (bước Monitor từ khối ams_monitor_chosen, #2303). Kết luận: read_failed / order_not_found / no_shipment / carrier_unverified ⇒ Bước 8; rsa_shipment_mismatch, shipment_missing ⇒ Bước 5 = ams_w2_conclusions 1.24.0 TADS · INC-06.1 (chưa PL / đội: OQ-2, AMS chọn trên phiếu). Long Châu Delivery (lc-delivery-read) tắt ở aegis ⇒ chưa đọc trạng thái nhà vận chuyển.",
+      "#2498 / #2496 (2026-11-26, ca FADS-52661 run_6f4118b8feac43f7 + E2E FADS-52638 run_081e205ec9784e01): wf_ams_inc_21_1 1.7.0 — (#2498) s00c giữ mọi mã người dùng ghi ở ô mã sản phẩm (sku / skus) hoặc ở dòng nhãn mã sản phẩm / MSP / SKU của ticket (code_label, chữ đã fold) mà không phải SKU 8 số (code_token: chuỗi chữ số, nối bằng - hoặc _; ngày, giá có dấu . , /, mã shop không tính) ⇒ bad_codes_text; SKU đúng vẫn kiểm như cũ, s05f thêm MỘT dòng «Mã … không phải mã sản phẩm 8 số, chưa kiểm.» vào ghi chú + reply_result và câu nhờ bổ sung đúng mã vào reply_cause (không đổi kết luận của SKU đúng; không có SKU đúng nào thì vẫn 8a thiếu mã sản phẩm như cũ). (#2496) ghi chú cho team dự án = kết quả + lý do: s05d.ticket_line = team_line (không còn câu phản hồi requester «Nhờ …», không tiền tố «Chuyển …»), s03d.missing_reason = phần lý do của missing_info (missing_info không đổi), s05f header không còn tên hệ thống, «Kết luận của ticket (SKU …)» theo team_result của SKU đầu, bỏ câu «Chuyển PL …» (W1-02 tự gắn PL); reply / reply_line / reply_result_line / reply_cause_line giữ nguyên. wf_ams_inc_14_1 2.2.0 — s01b.order_note / s02b.payment_note (câu cho team, không tên hệ thống / trường kỹ thuật), s03d ghi chú dùng hai câu đó + «Kết luận: …» theo check_id, bỏ lý do quy tắc có «nhờ Requester …» và câu «Chuyển …»; reply_result / reply_cause / reply_action giữ nguyên. Rà độc lập vòng 1 (2026-11-26): ô nhập tách theo khoảng trắng , ; (mảnh «a/b» gồm toàn SKU được tách và kiểm cả hai, mọi mảnh có chữ số khác SKU đều nêu); dòng nhãn chỉ nối sang dòng sau khi dòng đó toàn mã, mã đọc từ chữ ticket phải ≥ 5 ký tự hoặc có - / _ và không dạng SĐT / IMEI (bỏ số thứ tự, số lượng); nhãn nhận mã bắt đầu bằng chữ (SP12345); dòng 8a của PIM không còn «thiếu …»; dòng «chưa tra được» giữ lý do; ticket chỉ thiếu vì mã sai dạng chỉ nhờ một câu (bad_only)."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "pack_version": "0.7.2",
@@ -11669,8 +11670,8 @@
           "degrade_when_skipped": {
             "cases": [
               {
-                "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 1",
-                "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error}) nên chưa biết Monitor và thông tin ticket — chưa tra đơn, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại."
+                "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error}) nên chưa biết Monitor và thông tin ticket — chưa tra đơn, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại.",
+                "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 1"
               },
               {
                 "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor != 1",
@@ -11686,18 +11687,18 @@
           "inputs": {
             "rows": [
               {
-                "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
-                "ticket_shop": "${s00b_ticket_facts.rows_derived.0.shop}",
-                "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
                 "found_code": "${s01a_get_order_history.items.0.orderCode?}",
-                "item_status": "${s01a_get_order_history.report.0.status?}",
-                "item_reason": "${s01a_get_order_history.report.0.reason?}",
                 "item_code": "${s01a_get_order_history.report.0.code?}",
+                "item_reason": "${s01a_get_order_history.report.0.reason?}",
+                "item_status": "${s01a_get_order_history.report.0.status?}",
+                "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
+                "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
+                "payment": "${s01a_get_order_history.items.0.payment?}",
+                "shop_code": "${s01a_get_order_history.items.0.shopCode?}",
                 "status": "${s01a_get_order_history.items.0.orderStatus?}",
                 "status_name": "${s01a_get_order_history.items.0.orderStatusName?}",
-                "shop_code": "${s01a_get_order_history.items.0.shopCode?}",
-                "total": "${s01a_get_order_history.items.0.total?}",
-                "payment": "${s01a_get_order_history.items.0.payment?}"
+                "ticket_shop": "${s00b_ticket_facts.rows_derived.0.shop}",
+                "total": "${s01a_get_order_history.items.0.total?}"
               }
             ]
           },
@@ -11767,6 +11768,10 @@
               {
                 "as": "order_sentence",
                 "expr": "('Đơn ' + col['order_code'] + ': chưa tra được đơn trên RSA (' + col['failure_text'] + ') — chưa kết luận; chạy lại sau.') if col['lookup_failed'] == 1 else (('Đơn ' + col['order_code'] + ': không đọc được đơn trên RSA Long Châu (RSA từ chối trả dữ liệu đơn: tài khoản Monitor của ticket chưa có quyền xem đơn này, hoặc số đơn chưa đúng) — chưa kiểm được thanh toán.') if col['rsa_refused'] == 1 else (('RSA không trả đơn ' + col['order_code'] + ' (không có đơn hoặc đơn không được xem) — chưa kiểm được thanh toán.') if col['order_found'] == 0 else (('Đơn ' + col['order_code'] + ' trên RSA thuộc shop ' + col['order_shop'] + ', ticket ghi shop ' + cell_text(col['ticket_shop']) + ' — không khớp.') if col['shop_match'] == 0 else ('Đơn ' + col['order_code'] + ' trên RSA: ' + (('shop ' + col['order_shop'] + (' (ticket chưa ghi shop, chưa đối chiếu)' if cell_text(col['ticket_shop']) == '' else '')) if col['order_shop'] != '' else 'không có mã shop (RSA không trả, chưa đối chiếu được với ticket)') + ', trạng thái ' + col['status_text'] + ', tổng đơn ' + (((cell_text(int(num(col['total']))) + 'đ') if cell_text(col['total']) != '' else '') or 'chưa có') + ', phương thức thanh toán: ' + col['method_text'] + '.'))))"
+              },
+              {
+                "as": "order_note",
+                "expr": "('Đơn ' + col['order_code'] + ': chưa tra được đơn (' + col['failure_text'] + ') — chưa kết luận.') if col['lookup_failed'] == 1 else (('Đơn ' + col['order_code'] + ': hệ thống bán hàng Long Châu từ chối trả dữ liệu đơn (tài khoản Monitor của ticket chưa có quyền xem đơn này, hoặc số đơn chưa đúng) — chưa kiểm được thanh toán.') if col['rsa_refused'] == 1 else (('Không tìm thấy đơn ' + col['order_code'] + ' trên hệ thống bán hàng (không có đơn hoặc đơn không được xem) — chưa kiểm được thanh toán.') if col['order_found'] == 0 else (('Đơn ' + col['order_code'] + ' thuộc shop ' + col['order_shop'] + ', ticket ghi shop ' + cell_text(col['ticket_shop']) + ' — không khớp.') if col['shop_match'] == 0 else ('Đơn ' + col['order_code'] + ': ' + (('shop ' + col['order_shop'] + (' (ticket chưa ghi shop, chưa đối chiếu)' if cell_text(col['ticket_shop']) == '' else '')) if col['order_shop'] != '' else 'không có mã shop (hệ thống không trả, chưa đối chiếu được với ticket)') + ', trạng thái ' + col['status_text'] + ', tổng đơn ' + (((cell_text(int(num(col['total']))) + 'đ') if cell_text(col['total']) != '' else '') or 'chưa có') + ', phương thức thanh toán: ' + col['method_text'] + '.'))))"
               }
             ]
           }
@@ -11794,8 +11799,8 @@
           "degrade_when_skipped": {
             "cases": [
               {
-                "when": "s01b_order_facts.rows_derived.0.lookup_failed == 1",
-                "reason": "Chưa tra được đơn ${s00b_ticket_facts.rows_derived.0.code} trên RSA (${s01b_order_facts.rows_derived.0.failure_text}) — chưa kết luận, chưa chuyển WF-W1-02 / WF-W1-04; chạy lại sau."
+                "reason": "Chưa tra được đơn ${s00b_ticket_facts.rows_derived.0.code} trên RSA (${s01b_order_facts.rows_derived.0.failure_text}) — chưa kết luận, chưa chuyển WF-W1-02 / WF-W1-04; chạy lại sau.",
+                "when": "s01b_order_facts.rows_derived.0.lookup_failed == 1"
               }
             ],
             "reason": "Chưa tra được đơn trên RSA — chưa kết luận; chạy lại sau.",
@@ -11804,16 +11809,16 @@
           "inputs": {
             "rows": [
               {
-                "order_found": "${s01b_order_facts.rows_derived.0.order_found?}",
-                "shop_match": "${s01b_order_facts.rows_derived.0.shop_match?}",
-                "order_is_payment": "${s01b_order_facts.rows_derived.0.order_is_payment?}",
-                "payment_code": "${s01b_order_facts.rows_derived.0.payment_code?}",
-                "pay_lines": "${s01b_order_facts.rows_derived.0.pay_lines?}",
-                "total": "${s01a_get_order_history.items.0.total?}",
-                "pay_status": "${s02a_get_payment_history.report.0.status?}",
                 "hist_is_payment": "${s02a_get_payment_history.items.0.isPayment?}",
-                "real_amount": "${s02a_get_payment_history.items.0.totalRealAmount?}",
+                "order_found": "${s01b_order_facts.rows_derived.0.order_found?}",
+                "order_is_payment": "${s01b_order_facts.rows_derived.0.order_is_payment?}",
+                "pay_lines": "${s01b_order_facts.rows_derived.0.pay_lines?}",
+                "pay_status": "${s02a_get_payment_history.report.0.status?}",
+                "payment_code": "${s01b_order_facts.rows_derived.0.payment_code?}",
                 "qr": "${s02a_get_payment_history.items.0.qr?}",
+                "real_amount": "${s02a_get_payment_history.items.0.totalRealAmount?}",
+                "shop_match": "${s01b_order_facts.rows_derived.0.shop_match?}",
+                "total": "${s01a_get_order_history.items.0.total?}",
                 "transfers": "${s02a_get_payment_history.items.0.transfers?}"
               }
             ]
@@ -11888,6 +11893,10 @@
               {
                 "as": "payment_sentence",
                 "expr": "('isPayment = ' + col['is_payment_text'] + '; ' + col['amount_text'] + '; QR gần nhất: ' + col['qr_text'] + '.') if col['order_ok'] == 1 else ''"
+              },
+              {
+                "as": "payment_note",
+                "expr": "('Thanh toán: ' + ('đã ghi nhận' if col['is_payment'] == 1 else ('chưa ghi nhận đủ' if col['is_payment'] == 0 else 'chưa đọc được trạng thái')) + ((' (theo ' + col['is_payment_source'] + ')') if col['is_payment_source'] != '' else '') + '; ' + col['amount_text'] + '; QR gần nhất: ' + col['qr_text'] + '.') if col['order_ok'] == 1 else ''"
               }
             ]
           }
@@ -12077,21 +12086,22 @@
           "inputs": {
             "rows": [
               {
+                "amount_text": "${s02b_check.rows_derived.0.amount_text?}",
+                "check_id": "${s03b_conclusion.rows_mapped.0.check_id}",
+                "evidence_filename": "ispayment-check-${run_id}.png",
+                "evidence_ref": "${s03c_evidence.report.ref?}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${s00a_jira_get_issue.issuetype?}",
                 "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
-                "shop": "${s00b_ticket_facts.rows_derived.0.shop}",
+                "order_found": "${s01b_order_facts.rows_derived.0.order_found?}",
+                "order_note": "${s01b_order_facts.rows_derived.0.order_note?}",
                 "order_sentence": "${s01b_order_facts.rows_derived.0.order_sentence?}",
+                "payment_note": "${s02b_check.rows_derived.0.payment_note?}",
                 "payment_sentence": "${s02b_check.rows_derived.0.payment_sentence?}",
-                "amount_text": "${s02b_check.rows_derived.0.amount_text?}",
-                "check_id": "${s03b_conclusion.rows_mapped.0.check_id}",
-                "reason": "${s03b_conclusion.rows_mapped.0.reason}",
-                "pl_row": "${s03b_conclusion.rows_mapped.0.pl?}",
-                "team_row": "${s03b_conclusion.rows_mapped.0.team?}",
                 "pl_in": "${pl?}",
-                "evidence_ref": "${s03c_evidence.report.ref?}",
-                "evidence_filename": "ispayment-check-${run_id}.png",
-                "order_found": "${s01b_order_facts.rows_derived.0.order_found?}"
+                "pl_row": "${s03b_conclusion.rows_mapped.0.pl?}",
+                "shop": "${s00b_ticket_facts.rows_derived.0.shop}",
+                "team_row": "${s03b_conclusion.rows_mapped.0.team?}"
               }
             ]
           },
@@ -12112,11 +12122,11 @@
               },
               {
                 "as": "conclusion_sentence",
-                "expr": "'Kết luận: ' + cell_text(col['reason']) + '.' + ((' Chuyển ' + cell_text(col['handoff_pl']) + ((', team ' + cell_text(col['team_row'])) if cell_text(col['team_row']) != '' else '') + '.') if col['handoff_pl'] is not None else '')"
+                "expr": "'Kết luận: ' + ('chưa kiểm được thanh toán vì không đọc được đơn hoặc đơn không khớp shop trên ticket' if cell_text(col['check_id']) == 'order_not_found' else ('đơn đã ghi nhận thanh toán nhưng hoàn tất đơn vẫn báo lỗi thanh toán' if cell_text(col['check_id']) == 'paid' else ('đơn chưa ghi nhận thanh toán đủ nên hệ thống chưa cho hoàn tất đơn' if cell_text(col['check_id']) == 'not_paid' else 'chưa có'))) + '.'"
               },
               {
                 "as": "ticket_note",
-                "expr": "join_text([x for x in [col['ticket_sentence'], cell_text(col['order_sentence']), cell_text(col['payment_sentence']), col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
+                "expr": "join_text([x for x in [col['ticket_sentence'], cell_text(col['order_note']), cell_text(col['payment_note']), col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
               },
               {
                 "as": "evidence_files",
@@ -12189,7 +12199,7 @@
           "omit": true
         }
       },
-      "version": "2.1.0",
+      "version": "2.2.0",
       "result_steps": [
         {
           "step": "s03a_detect",
@@ -14901,7 +14911,7 @@
     },
     "wf_ams_inc_21_1": {
       "status": "published",
-      "version": "1.6.7",
+      "version": "1.7.0",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_21_1.jsonl",
       "data_classes": [
         "sales_data",
@@ -15041,21 +15051,21 @@
           }
         },
         "s00c_ticket_fields": {
-          "title": "Gom mã shop 5 số và loại in bom theo dữ liệu bắt buộc của ticket; gom mã sản phẩm, ảnh lỗi và Monitor để tra cứu",
+          "title": "Gom mã shop 5 số và loại in bom theo dữ liệu bắt buộc của ticket; gom mã sản phẩm, ảnh lỗi và Monitor để tra cứu; mã người dùng ghi ở ô mã sản phẩm / dòng MSP mà không phải SKU 8 số được giữ lại để nêu, không bỏ im lặng (#2498)",
           "inputs": {
             "rows": [
               {
                 "groups_typed": "${boom_groups?}",
                 "has_media": "${s00b_media_check.rows_derived.0.has_media}",
+                "key": "${s00r_required.rows_derived.0.key}",
+                "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
                 "print_typed": "${print_issue?}",
+                "req_present": "${s00r_required.rows_derived.0.present}",
+                "req_rules": "${s00r_required.rows_derived.0.rules}",
                 "shop_typed": "${shop_code?}",
                 "sku_typed": "${sku?}",
                 "skus_typed": "${skus?}",
-                "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
-                "key": "${s00r_required.rows_derived.0.key}",
-                "text": "${s00r_required.rows_derived.0.text}",
-                "req_rules": "${s00r_required.rows_derived.0.rules}",
-                "req_present": "${s00r_required.rows_derived.0.present}"
+                "text": "${s00r_required.rows_derived.0.text}"
               }
             ]
           },
@@ -15127,8 +15137,12 @@
                 "expr": "(col['shop_typed_trimmed'] if regex_match(col['shop_typed_trimmed'], '^\\\\d{5}$') else col['shop_ticket']) if col['shop_present'] else ''"
               },
               {
+                "as": "typed_pieces",
+                "expr": "[q for x in (col['skus_typed'] or []) + [col['sku_typed']] for p in regex_findall(cell_text(x), '[^\\\\s,;]+') for t in [regex_extract(p, '^[.:()\\\\[\\\\]]*(.*?)[.:()\\\\[\\\\]]*$', 1)] for h in [split_text(t, '/')] for q in (h if len(h) > 1 and len([y for y in h if regex_findall(y, col['sku_pattern']) != [y]]) == 0 else [t]) if regex_match(q, '[0-9]')]"
+              },
+              {
                 "as": "typed_all",
-                "expr": "[m for x in (col['skus_typed'] or []) + [col['sku_typed']] for m in regex_findall(cell_text(x), col['sku_pattern'])]"
+                "expr": "[q for q in col['typed_pieces'] if regex_findall(q, col['sku_pattern']) == [q]]"
               },
               {
                 "as": "typed_skus",
@@ -15137,6 +15151,34 @@
               {
                 "as": "skus",
                 "expr": "col['typed_skus'] if len(col['typed_skus']) > 0 else [s for s in regex_findall(col['key'], col['sku_pattern']) if col['shop'] == '' or not regex_match(s, '^' + col['shop'])]"
+              },
+              {
+                "as": "code_token",
+                "expr": "'(?i)(?<![0-9a-z_/-])(?<![0-9][.,])(?!\\\\d{1,4}[-/.]\\\\d{1,2}[-/.]\\\\d{1,4}\\\\b)[0-9a-z]*[0-9][0-9a-z]*(?:[-_][0-9a-z]+)*(?![0-9a-z_/-]|[.,][0-9a-z])'"
+              },
+              {
+                "as": "code_label",
+                "expr": "'(?<![a-z0-9])(?:ma\\\\s*s(?:an\\\\s*pham|p)|msp|skus?)\\\\b[^a-z0-9\\\\n]{0,12}(?:[0-9a-z_./-]*[0-9][0-9a-z_./-]*(?![0-9a-z_./-])[ \\\\t,;]*)*(?:\\\\n[ \\\\t]*(?:[0-9][0-9a-z_-]*(?![0-9a-z_-])[ \\\\t,;]*)+(?=\\\\n|$))*'"
+              },
+              {
+                "as": "typed_bad",
+                "expr": "[q for q in col['typed_pieces'] if regex_findall(q, col['sku_pattern']) != [q]]"
+              },
+              {
+                "as": "label_tokens",
+                "expr": "[t for v in regex_findall(col['key'], col['code_label']) for t in regex_findall(v, col['code_token']) if (len(t) >= 5 or regex_match(t, '[-_]')) and not regex_match(t, '^(?:0[0-9]{9,10}|[0-9]{15})$')] if len(col['typed_skus']) == 0 else []"
+              },
+              {
+                "as": "bad_all",
+                "expr": "[t for t in col['typed_bad'] + col['label_tokens'] if t != col['shop'] and regex_findall(t, col['sku_pattern']) != [t]]"
+              },
+              {
+                "as": "bad_codes",
+                "expr": "[c for i, c in enumerate(col['bad_all']) if c not in col['bad_all'][:i]]"
+              },
+              {
+                "as": "bad_codes_text",
+                "expr": "join_text(col['bad_codes'], ', ')"
               },
               {
                 "as": "sku_count",
@@ -15169,6 +15211,10 @@
               {
                 "as": "missing",
                 "expr": "[x for x in ['mã shop' if not col['shop_present'] or col['shop'] == '' else '', 'mã sản phẩm (SKU)' if col['sku_count'] == 0 else '', 'ảnh/clip màn hình In Bom' if not col['has_media'] else '', 'loại in bom (boom giá thường / hotsale / cấu hình)' if not col['print_type_present'] else '', ('quá ' + cell_text(col['max_skus']) + ' mã sản phẩm một lượt (ticket có ' + cell_text(col['sku_count']) + ' mã)') if col['sku_count'] > col['max_skus'] else ''] if x != '']"
+              },
+              {
+                "as": "bad_only",
+                "expr": "1 if len(col['bad_codes']) > 0 and col['sku_count'] == 0 and len(col['missing']) == 1 else 0"
               },
               {
                 "as": "ready",
@@ -15504,8 +15550,12 @@
                 "expr": "1 if col['ready'] == 0 or (col['lookup_ok'] == 1 and (col['pim_found'] == 0 or col['industry_known'] == 0)) else 0"
               },
               {
+                "as": "missing_reason",
+                "expr": "col['missing_text'] if col['ready'] == 0 else ('' if col['need_info'] == 0 else ('mã sản phẩm ' + cell_text(col['sku']) + ' không có trên PIM') if col['pim_found'] == 0 else ('mã sản phẩm ' + cell_text(col['sku']) + ': PIM chưa có ngành hàng (cấp 1) nên chưa biết kho cần xét 010 / 060'))"
+              },
+              {
                 "as": "missing_info",
-                "expr": "col['missing_text'] if col['ready'] == 0 else ('' if col['need_info'] == 0 else ('mã sản phẩm ' + cell_text(col['sku']) + ' không có trên PIM (nhờ kiểm lại mã)') if col['pim_found'] == 0 else ('mã sản phẩm ' + cell_text(col['sku']) + ': PIM chưa có ngành hàng (cấp 1) nên chưa biết kho cần xét 010 / 060 (nhờ ngành hàng bổ sung trên PIM)'))"
+                "expr": "col['missing_reason'] + ('' if col['ready'] == 0 or col['need_info'] == 0 else (' (nhờ kiểm lại mã)' if col['pim_found'] == 0 else ' (nhờ ngành hàng bổ sung trên PIM)'))"
               },
               {
                 "as": "lookup_note",
@@ -15986,16 +16036,24 @@
                 "expr": "('Chưa tra được: ' + cell_text(col['lookup_note'])) if col['check_id'] == 'lookup_failed' else (('Thiếu: ' + col['missing_info']) if col['check_id'] == 'need_info' else ('Trên In Bom: ' + col['in_boom_text'] + '; nhóm có: ' + col['groups_present_text'] + '; nhóm thiếu: ' + col['groups_missing_text'] + '; định nghĩa in boom: ' + col['md_text'] + '; giá ' + col['price_text'] + '; CTKM hotsale: ' + col['hotsale_text'] + '; kho cần xét ' + col['required_whs'] + ' có tồn: ' + col['stock_text'] + '; dữ liệu boom cập nhật lúc ' + col['last_modified_text']))"
               },
               {
-                "as": "note_line",
-                "expr": "'SKU ' + cell_text(col['sku']) + ((' (' + col['sku_name'] + ')') if col['sku_name'] != 'chưa có' else '') + ' — ' + col['reason'] + '. ' + col['detail'] + '.'"
-              },
-              {
                 "as": "reply_line",
                 "expr": "('[' + col['branch'] + '] ' + col['reply']) if col['reply'] != '' and col['check_id'] != 'lookup_failed' else ''"
               },
               {
+                "as": "team_undefined",
+                "expr": "(' Ngoài ra ngành hàng ' + col['industry_text'] + ' / loại hàng ' + col['product_type_text'] + ' chưa có mẫu ' + col['undefined_text'] + ' trong định nghĩa in boom.') if col['undefined_count'] > 0 else ''"
+              },
+              {
+                "as": "team_line",
+                "expr": "('Ticket chưa đủ thông tin để kiểm tra: ' + (('thiếu ' + cell_text(col['missing_reason'])) if col['ready'] == 0 else cell_text(col['missing_reason'])) + '.') if col['check_id'] == 'need_info' else ('SKU ' + col['sku'] + ' tại shop ' + col['shop'] + ' đang có boom ' + col['groups_present_text'] + ' trên dữ liệu In Bom: dữ liệu đã đủ mẫu boom cần in.') if col['check_id'] == 'boom_shown' else ('SKU ' + col['sku'] + ' không có tồn ở kho ' + col['required_whs'] + ' của shop ' + col['shop'] + ' (các kho có bản ghi: ' + col['stock_whs'] + ') nên màn In Bom không hiện boom — đúng thiết kế.') if col['check_id'] == 'no_stock' else ('SKU ' + col['sku'] + ': ngành hàng ' + col['industry_text'] + ' / loại hàng ' + col['product_type_text'] + ' chưa có mẫu ' + col['undefined_text'] + ' trong định nghĩa in boom nên màn In Bom không có mẫu này.') if col['check_id'] == 'no_masterdata' else ('SKU ' + col['sku'] + ' tại shop ' + col['shop'] + ' chưa có chương trình khuyến mãi hotsale áp cho shop nên màn In Bom không có boom hotsale — đúng thiết kế.') if col['check_id'] == 'no_hotsale_promotion' else ((('SKU ' + col['sku'] + ' có tồn ' + col['stock_qty_text'] + ' ở kho ' + col['required_whs'] + ' nhưng dữ liệu boom của shop ' + col['shop'] + ' không có SKU, trong khi ngành hàng / loại hàng đã định nghĩa mẫu ' + col['defined_unexplained_text'] + ' — nghi pipeline cập nhật danh sách boom (update-boom-list-ict) chưa chạy hoặc lệch nguồn tồn giữa tồn kho ICT và pipeline boom.') if col['in_boom'] == 0 else ('SKU ' + col['sku'] + ' có tồn ' + col['stock_qty_text'] + ' ở kho ' + col['required_whs'] + ' và có trên dữ liệu boom của shop ' + col['shop'] + ' nhưng thiếu mẫu ' + col['defined_unexplained_text'] + ' dù ngành hàng / loại hàng đã định nghĩa — nghi pipeline cập nhật dữ liệu boom.')) + col['team_undefined']) if col['check_id'] == 'not_in_boom_data' else ('Giá bán của SKU ' + col['sku'] + ' là ' + col['price_text'] + ' (đổi giá lúc ' + col['price_changed_text'] + ') nên không có boom giá.' + ((' Ngoài ra còn thiếu mẫu ' + col['defined_unexplained_text'] + ' không do giá / CTKM dù ngành hàng ' + col['industry_text'] + ' / loại hàng ' + col['product_type_text'] + ' đã định nghĩa mẫu đó.') if col['defined_unexplained_count'] > 0 else '') + col['team_undefined']) if col['check_id'] == 'price_not_positive' else ('SKU ' + col['sku'] + ' có đủ mẫu boom (' + col['groups_present_text'] + ', typePrintBoomCode ' + col['type_print_text'] + ') mà requester báo in ra không có — nghi cấu hình in PRINT_BOOM_TEMPLATE_CONFIG thiếu mã loại in của mẫu.') if col['check_id'] == 'print_config_suspect' else ('SKU ' + cell_text(col['sku']) + ': chưa tra được dữ liệu lúc chạy (' + cell_text(col['lookup_note']) + ') nên chưa kết luận SKU này.') if col['check_id'] == 'lookup_failed' else ''"
+              },
+              {
+                "as": "team_result",
+                "expr": "'chưa đủ thông tin để kiểm tra' if col['check_id'] == 'need_info' else 'đã có boom trên dữ liệu In Bom' if col['check_id'] == 'boom_shown' else 'không có tồn ở kho cần xét — đúng thiết kế' if col['check_id'] == 'no_stock' else 'chưa có định nghĩa mẫu boom cho ngành hàng / loại hàng' if col['check_id'] == 'no_masterdata' else 'chưa có chương trình khuyến mãi hotsale — đúng thiết kế' if col['check_id'] == 'no_hotsale_promotion' else 'thiếu dữ liệu boom dù ngành hàng / loại hàng đã định nghĩa mẫu' if col['check_id'] == 'not_in_boom_data' else 'giá bán không dương nên không có boom giá' if col['check_id'] == 'price_not_positive' else 'nghi cấu hình in thiếu mã loại in của mẫu' if col['check_id'] == 'print_config_suspect' else ''"
+              },
+              {
                 "as": "ticket_line",
-                "expr": "col['reply_line'] if col['reply_line'] != '' else col['note_line']"
+                "expr": "col['team_line']"
               },
               {
                 "as": "reply_result_line",
@@ -16013,19 +16071,22 @@
           "inputs": {
             "rows": [
               {
-                "ticket_lines": "${s05d_sku_lines.rows_derived.*.ticket_line?}",
+                "bad_codes": "${s00c_ticket_fields.rows_derived.0.bad_codes_text}",
+                "bad_only": "${s00c_ticket_fields.rows_derived.0.bad_only}",
+                "check_id": "${s05c_conclusion_order.rows_sorted.0.check_id}",
+                "evidence_filename": "boom-evidence-${run_id}.png",
+                "evidence_ref": "${s05e_evidence.report.ref?}",
                 "issue_key": "${issue_key}",
+                "pl_in": "${pl?}",
+                "pl_row": "${s05c_conclusion_order.rows_sorted.0.pl?}",
+                "reply_causes": "${s05d_sku_lines.rows_derived.*.reply_cause_line?}",
+                "reply_results": "${s05d_sku_lines.rows_derived.*.reply_result_line?}",
                 "shop": "${s00c_ticket_fields.rows_derived.0.shop}",
                 "source": "${s00c_ticket_fields.rows_derived.0.source}",
-                "check_id": "${s05c_conclusion_order.rows_sorted.0.check_id}",
-                "reason_top": "${s05c_conclusion_order.rows_sorted.0.reason}",
-                "pl_row": "${s05c_conclusion_order.rows_sorted.0.pl?}",
                 "team_row": "${s05c_conclusion_order.rows_sorted.0.team?}",
-                "pl_in": "${pl?}",
-                "evidence_ref": "${s05e_evidence.report.ref?}",
-                "evidence_filename": "boom-evidence-${run_id}.png",
-                "reply_results": "${s05d_sku_lines.rows_derived.*.reply_result_line?}",
-                "reply_causes": "${s05d_sku_lines.rows_derived.*.reply_cause_line?}"
+                "ticket_lines": "${s05d_sku_lines.rows_derived.*.ticket_line?}",
+                "top_result": "${s05d_sku_lines.rows_derived.0.team_result?}",
+                "top_sku": "${s05d_sku_lines.rows_derived.0.sku?}"
               }
             ]
           },
@@ -16034,11 +16095,19 @@
             "derivations": [
               {
                 "as": "header",
-                "expr": "'Đã kiểm trên RSA ICT, PIM, tồn kho ICT (đọc qua API lúc chạy); shop ' + (cell_text(col['shop']) or 'chưa có') + ', SKU ' + col['source'] + '.'"
+                "expr": "'Đã kiểm dữ liệu In Bom, ngành hàng / loại hàng trên PIM và tồn kho ICT (đọc qua API lúc chạy); shop ' + (cell_text(col['shop']) or 'chưa có') + ', SKU ' + col['source'] + '.'"
               },
               {
                 "as": "fact_lines",
                 "expr": "[cell_text(x) for x in (col['ticket_lines'] or []) if cell_text(x) != '']"
+              },
+              {
+                "as": "bad_line",
+                "expr": "('Mã ' + cell_text(col['bad_codes']) + ' không phải mã sản phẩm 8 số, chưa kiểm.') if cell_text(col['bad_codes']) != '' else ''"
+              },
+              {
+                "as": "bad_cause",
+                "expr": "('Mã ' + cell_text(col['bad_codes']) + ' không phải mã sản phẩm 8 số nên chưa kiểm; nhờ anh/chị bổ sung đúng mã sản phẩm 8 số của sản phẩm lỗi.') if cell_text(col['bad_codes']) != '' else ''"
               },
               {
                 "as": "has_pl",
@@ -16054,11 +16123,11 @@
               },
               {
                 "as": "conclusion_sentence",
-                "expr": "(('Kết luận của ticket: ' + cell_text(col['reason_top']) + '.') if len(col['fact_lines']) > 1 else '') + ((' ' if len(col['fact_lines']) > 1 else '') + ('Chuyển PL ' + cell_text(map_value('handoff_pl', col, '')) + ((', đội ' + cell_text(map_value('handoff_team', col, ''))) if cell_text(map_value('handoff_team', col, '')) != '' else '') + '.') if col['has_pl'] == 1 else '')"
+                "expr": "('Kết luận của ticket (SKU ' + cell_text(col['top_sku']) + '): ' + cell_text(col['top_result']) + '.') if len(col['fact_lines']) > 1 and cell_text(col['top_result']) != '' else ''"
               },
               {
                 "as": "ticket_note",
-                "expr": "join_text([col['header']] + col['fact_lines'] + ([col['conclusion_sentence']] if col['conclusion_sentence'] != '' else []), '\\n')"
+                "expr": "join_text([col['header']] + col['fact_lines'] + [x for x in [col['bad_line'], col['conclusion_sentence']] if x != ''], '\\n')"
               },
               {
                 "as": "evidence_files",
@@ -16066,11 +16135,11 @@
               },
               {
                 "as": "reply_result",
-                "expr": "join_text([x for x in (col['reply_results'] or []) if cell_text(x) != ''], '\\n')"
+                "expr": "join_text([x for x in (col['reply_results'] or []) + [col['bad_line']] if cell_text(x) != ''], '\\n')"
               },
               {
                 "as": "reply_cause",
-                "expr": "join_text([x for x in (col['reply_causes'] or []) if cell_text(x) != ''], '\\n')"
+                "expr": "join_text([x for x in ([] if col['bad_only'] == 1 else (col['reply_causes'] or [])) + [col['bad_cause']] if cell_text(x) != ''], '\\n')"
               }
             ]
           },
