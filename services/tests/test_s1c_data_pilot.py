@@ -80,7 +80,7 @@ def engine(monkeypatch):
     monkeypatch.setattr(LLMService, "complete_with_tool",
                         lambda self, *a, **k: model.complete_with_tool(*a, **k))
     monkeypatch.setattr(gateway, "complete_text", model.complete_text)
-    monkeypatch.setattr(llm_generate, "_is_trial_or_mock", lambda ctx: None)
+    monkeypatch.setattr(llm_generate, "_is_trial_or_mock", lambda ctx, **_k: None)  # feature/tier kwargs
     notified = []
 
     async def notify(ctx, **inputs):
@@ -233,12 +233,27 @@ W1_01_ATTACHMENT = {"attachment_id": "9001", "filename": "mo-ta-mau.txt",
                     "base64": None}
 
 
+def _publish_w1_02(db, pack: dict) -> None:
+    """The hand-back target must be published: bind the owner's credentials, publish."""
+    from services.tests._golden_fake_faults import bind_owner_credentials, publish
+    from services.tests._session_vault_double import TestSessionVault
+
+    wf_id, owner = f"wf_ams_w1_02.{TENANT}", pack["worker"]["owner_sub"]
+    with db._conn() as conn:
+        bind_owner_credentials(conn, TestSessionVault(), tenant=TENANT, workflow_id=wf_id,
+                               owner=owner)
+        conn.commit()
+        publish(conn, wf_id, TENANT, owner)
+
+
 def test_w1_01_attachment_text_then_extract_then_rule(db, engine, tmp_path):
     engine["decision"] = "rejected"  # stop at the AMS confirmation, before any write
     wf = "wf_ams_w1_01"
     engine["use"](MockMcp(outputs={_tool_key(wf, "jira_get_issue"): W1_01_ISSUE,
                                    _tool_key(wf, "jira_get_attachment"): W1_01_ATTACHMENT}))
-    seed_worker_pack(db, bound_pilot(W1), tenant_id=TENANT)
+    pack = bound_pilot(W1)
+    seed_worker_pack(db, pack, tenant_id=TENANT)
+    _publish_w1_02(db, pack)  # #2062: missing fields hand the ticket back to W1-02 first
     run, steps, _ = _run(db, tmp_path, f"{wf}.{TENANT}", {
         "ticket": {"key": "AMS-101", "reporter": "nv.mau02"}})
     assert run["status"] == "succeeded", run.get("error")

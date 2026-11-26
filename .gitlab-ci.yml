@@ -407,7 +407,11 @@ be-checks:
     - pip install --no-cache-dir ruff==0.16.0 pytest pytest-rerunfailures pytest-asyncio pytest-xdist pydantic pydantic-settings
     # media-types = /etc/mime.types: the runtime images ship it (2b56c558); without it
     # Python cannot type .xlsx/.docx (test_image_mime_types, test_download_token_auth).
-    - apt-get update && apt-get install -y --no-install-recommends nodejs media-types && rm -rf /var/lib/apt/lists/*
+    # git: tests read the repo (test_kb_uat_ready, test_shell_no_grep_q_under_pipefail, #2445)
+    - apt-get update && apt-get install -y --no-install-recommends nodejs media-types git && rm -rf /var/lib/apt/lists/*
+    # CPU torch FIRST, as the images do (services/requirements.txt): the default CUDA wheel
+    # pulls several GB of nvidia-* per shard that no test uses (#2445)
+    - pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.14.1
     - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
   script:
     - '[ "${CI_NODE_INDEX:-1}" != 1 ] || ruff check services/ scripts/'   # mandatory (shard 1): runtime and repository tooling share one lint gate
