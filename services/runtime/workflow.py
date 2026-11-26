@@ -87,8 +87,7 @@ from .step_for_each import FOR_EACH_KEY, FOR_EACH_PATCH  # noqa: E402
 from .run_vars import (  # noqa: E402
     DECLARED_INPUTS_PATCH, RELATIVE_DEFAULTS_PATCH, seed_declared_inputs)
 from .tools.mcp_egress_bindings import (  # noqa: E402
-    CANDIDATES_KEY, egress_candidates, strip_authored,
-)
+    CANDIDATES_KEY, SETTLED_GUARD_PATCH, egress_candidates, strip_authored)
 from .step_for_each import run_on_temporal as run_for_each_on_temporal  # noqa: E402
 from .refs import LIST_INDEX_PATCH, NO_LIST_INDEX_KEY, TABLE_CELLS_KEY, TABLE_CELLS_PATCH  # noqa: E402
 from .workflow_table_cells import read_step_table_cells  # noqa: E402
@@ -1239,7 +1238,8 @@ class RunWorkflow(FrontierSchedulerMixin):
             if workflow.patched(ASSIGNEE_PATCH):  # the re-opened card keeps its one decider
                 payload = with_assignee(payload, step, vars_, _resolve)
             if workflow.patched("external-egress-bindings-v1"):  # same as the first card
-                payload[CANDIDATES_KEY] = egress_candidates(steps, step["id"], vars_, _resolve)
+                payload[CANDIDATES_KEY] = egress_candidates(
+                    steps, step["id"], vars_, _resolve, drop_settled=workflow.patched(SETTLED_GUARD_PATCH))
             # amount None: a re-opened card is never policy-auto-approved (quorum applies).
             rec = await workflow.execute_activity(
                 "record_governed_approval_step",
@@ -1385,8 +1385,8 @@ class RunWorkflow(FrontierSchedulerMixin):
                 if workflow.patched(ASSIGNEE_PATCH):  # ams-w1 R-9: approver_from → one decider
                     payload = with_assignee(payload, step, vars_, _resolve)
                 if workflow.patched("external-egress-bindings-v1"):  # mcp-external-gateway R-6
-                    payload = {**payload, CANDIDATES_KEY: egress_candidates(
-                        getattr(self, "_def_steps", []), step_id, vars_, _resolve)}
+                    payload = {**payload, CANDIDATES_KEY: egress_candidates(getattr(self, "_def_steps", []),
+                        step_id, vars_, _resolve, drop_settled=workflow.patched(SETTLED_GUARD_PATCH))}
                 rec = await workflow.execute_activity(
                     "record_governed_approval_step",
                     args=[run_id, step_id, role, summary, auto_skip, amount, payload],

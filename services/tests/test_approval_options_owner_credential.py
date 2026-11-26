@@ -122,7 +122,8 @@ def _choices(db, monkeypatch, vault, definition: dict = DEFINITION) -> dict:
 def test_owner_usage_is_the_first_gated_step_of_the_system(db):
     got = owner_usage(db, tenant_id=TENANT, workflow_id=WORKFLOW, run_id=RUN,
                       definition=DEFINITION, approval_step="appr", server=SERVER)
-    assert got == {"run_id": RUN, "workflow_id": WORKFLOW, "usage_id": "s_after"}
+    assert got == {"run_id": RUN, "workflow_id": WORKFLOW, "usage_id": "s_after",
+                   "usage_server": SERVER}  # #2511: the server its binding is keyed by
 
 
 def test_owner_bound_source_loads_with_the_owner_credential(db, vault, sent, monkeypatch):

@@ -350,6 +350,7 @@ async def call_tool(
     run_id: str | None = None,
     usage_id: str | None = None,
     workflow_id: str | None = None,
+    usage_server: str | None = None,
     egress: Any = None,
     keep_items: Any = None, item_actor_sub: str | None = None, redact_items: Any = None,
     item_actor_fallback: str | None = None, step_config: Any = None,
@@ -410,7 +411,8 @@ async def call_tool(
         identity = await _resolve_token(
             policy, principal_token=principal_token, vault=vault, worker_id=worker_id,
             conn=conn, principal_sub=principal_sub,
-            usage={"run_id": run_id, "usage_id": usage_id, "workflow_id": workflow_id, "item_actor_sub": item_actor_sub,
+            usage={"run_id": run_id, "usage_id": usage_id, "workflow_id": workflow_id,
+                   "usage_server": usage_server, "item_actor_sub": item_actor_sub,
                    "item_actor_fallback": item_actor_fallback})
         guarded: dict[str, Any] = {}
         if policy.zone == "external":  # R-6: data class + redactor + guard + approval hash
