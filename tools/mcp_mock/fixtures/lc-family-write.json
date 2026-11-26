@@ -64,6 +64,13 @@
               "null"
             ],
             "description": "Trạng thái sau khi huỷ"
+          },
+          "lastUpdateStatusTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Thời điểm đổi trạng thái gần nhất"
           }
         }
       },
