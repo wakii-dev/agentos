@@ -96,7 +96,7 @@ def test_masterdata_carries_roles_and_only_verified_single_usernames():
     import re
 
     rows = _table(_pack(), "ams_assignee_by_pl")
-    assert len(rows) == 38 and {frozenset(r) for r in rows} == \
+    assert len(rows) == 37 and {frozenset(r) for r in rows} == \
         {frozenset({"project", "pl", "assignee_role", "assignee"})}
     assert all(re.match(r"^(Dev )?[Pp]hụ trách", r["assignee_role"]) for r in rows)
     named = [r for r in rows if r["assignee"]]

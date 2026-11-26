@@ -183,7 +183,7 @@ def test_the_note_is_derived_before_either_draft_runs():
 
 def test_w1_02_and_its_overlay_carry_1_46_0():
     overlay = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
-    assert _wf()["version"] == overlay["workflows"]["wf_ams_w1_02"]["version"] == "1.47.0"
+    assert _wf()["version"] == overlay["workflows"]["wf_ams_w1_02"]["version"] == "1.47.1"  # #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0)
 
 
 def _golden_run(tmp_path, monkeypatch) -> tuple[dict, dict]:
