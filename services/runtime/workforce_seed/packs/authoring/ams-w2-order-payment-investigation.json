@@ -49,7 +49,8 @@
     "#2171 Pha 4 rà Pass 4 (2026-11-25): wf_ams_inc_14_1 2.1.0 (chưa phát hành) — s00b tách giá trị sau dấu nối («SO-8662400» ⇒ 8662400, không còn «so-8662400»); giữ chữ hoa / thường của mã theo chữ ticket (key đã viết thường) — đọc thêm cột text của s00r_required. Giá trị có nhãn vẫn đứng trước mã 23 chữ số trơn; nhãn «SO» trần đã bị chặn theo vị trí ở dòng bảng ams_required_fields (một mẫu cho cổng và UC).",
     "#2489 (2026-11-26, spec ams-needs-review-queue, ca TADS-67626 run_da6892bfa2d742ae): INC-03.1 2.15.0 + INC-03.2 2.14.0 — ca dừng AI chưa chắc (stop_ids, có Monitor) KHÔNG còn chuyển WF-W1-04 comment Jira: s06j_handoff chỉ cho ca cần Requester; s06j degrade_when_skipped tách một case mỗi mã, mỗi case khai review = mã (trừ no_monitor) ⇒ run degraded mở dòng «AI chưa chắc» ở tab «Cần xử lý» của trang Phiếu duyệt (auto_run_failure kind needs_review); bỏ case stop_to_monitor của s06i (câu «đã chuyển WF-W1-04»). Pack 0.7.1 → 0.7.2.",
     "#2474 (2026-11-26, chủ dự án chọn (a) 2026-11-25: «Cmt ngắn gọn đủ thông tin»): ghi chú ticket cho team dự án = dữ liệu đã kiểm + kết quả + lý do, không câu nhờ requester / việc tiếp theo, không câu lặp — W1-02 1.46.0 bỏ đoạn tóm tắt kết luận của mô hình khi lượt có ghi chú. wf_ams_inc_08_1 1.11.0 — s03d_order_lines.note_reason = phần trước «;» của requester_reply_cause (quy ước «lý do; việc tiếp theo» của các dòng INC-08.1 trong ams_w2_conclusions); s03e_ticket_text nêu mỗi lý do MỘT lần (uniq_reasons): một đơn ⇒ cùng dòng của đơn (một đơn một dòng như cũ), nhiều đơn ⇒ các dòng lý do sau các dòng đơn (không lặp theo từng đơn); dòng đơn chưa tra được chỉ nêu lý do — phần trước dấu phẩy của unresolved_reply («lý do, việc tiếp theo.» của s01b), không câu nhờ anh/chị / shop. wf_ams_sr_13_1 2.2.0 — nhánh system_sent nêu số tin theo trạng thái (s02b_count.status_counts; danh sách chi tiết ở ảnh); lines đọc cùng nhãn trạng thái (status_labels), chữ không đổi; nhánh need_info bỏ câu «Nhờ Requester bổ sung trên ticket.» (lời nhờ requester không thuộc comment cho team dự án). reply_result / reply_cause không đổi.",
-    "#2500 (2026-11-26, spec ams-needs-review-queue R-6/R-7, ca TADS-67626): INC-03.1 2.16.0 + INC-03.2 2.15.0 — (1) s06i_handoff unless drops the stale «and stop_to_monitor != 1» arm (left by #2489), so a Monitor stop no longer also carries the W1-02 default sentence. (2) s06f stop_title / stop_action (data maps per stop code) + stop_where + review_reason «<chuyện gì>: <ở đâu> ↵ Việc cần làm: … ↵ Chi tiết: <detail_text>»; every s06j case with a review code uses review_reason. Pack 0.7.2 → 0.7.3."
+    "#2500 (2026-11-26, spec ams-needs-review-queue R-6/R-7, ca TADS-67626): INC-03.1 2.16.0 + INC-03.2 2.15.0 — (1) s06i_handoff unless drops the stale «and stop_to_monitor != 1» arm (left by #2489), so a Monitor stop no longer also carries the W1-02 default sentence. (2) s06f stop_title / stop_action (data maps per stop code) + stop_where + review_reason «<chuyện gì>: <ở đâu> ↵ Việc cần làm: … ↵ Chi tiết: <detail_text>»; every s06j case with a review code uses review_reason. Pack 0.7.2 → 0.7.3.",
+    "#2171 (2026-11-26, test live TADS-67659 run_9a761390ade44c27 / chat TADS-67595 run_d82cfa6089c942cd + tester TADS-67664): wf_ams_inc_14_1 2.2.1 — s00b: mã đơn nhập tay phải qua cùng dòng order_code của bảng W1 ams_required_fields (giá trị đặt sau nhãn «SO» trơn mà chính dòng đó nhận) và khác mã ticket, sai ⇒ coi như không nhập (lấy số đơn trên ticket; không có ⇒ dừng có lý do nêu giá trị bị bỏ). Câu trả lời Requester ngắn (≤ 3 câu, không «tài khoản Monitor», «RSA từ chối trả dữ liệu», «isPayment»): «AMS chưa kiểm được thanh toán của đơn … (shop …)» / «AMS chưa xem được đơn này trên RSA» / «Nhờ anh chị kiểm tra lại số đơn trên ticket; nếu số đơn đúng, anh chị phản hồi để AMS kiểm tiếp.»; ghi chú ticket giữ bản #2498 (2.2.0); order_not_found ⇒ W1-02 assignee = người tạo ticket, confirmed = false, không PL. Lý do dừng thiếu số đơn rút gọn."
   ],
   "include_workflows": [
     "wf_ams_sr_23_1",
@@ -12154,7 +12155,8 @@
                 "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
                 "ticket_error": "${s00a_jira_get_issue.tool_error?}",
                 "typed": "${order_code?}",
-                "text": "${s00r_required.rows_derived.0.text}"
+                "text": "${s00r_required.rows_derived.0.text}",
+                "issue_key": "${issue_key}"
               }
             ]
           },
@@ -12202,8 +12204,40 @@
                 "expr": "[m for m in col['order_hits'] if not regex_match(m, '^[0-9]{23}$')]"
               },
               {
-                "as": "typed_code",
+                "as": "typed_raw",
                 "expr": "cell_text(regex_extract(cell_text(col['typed']), '^\\\\s*(.*?)\\\\s*$', 1))"
+              },
+              {
+                "as": "issue_norm",
+                "expr": "upper_text(text_replace(cell_text(col['issue_key']), '-', ''))"
+              },
+              {
+                "as": "typed_probe",
+                "expr": "'so ' + fold_text(col['typed_raw'])"
+              },
+              {
+                "as": "typed_hits",
+                "expr": "regex_findall(col['typed_probe'], col['order_pattern']) if col['typed_raw'] != '' else []"
+              },
+              {
+                "as": "typed_whole",
+                "expr": "1 if col['typed_raw'] != '' and col['typed_probe'] in col['typed_hits'] else 0"
+              },
+              {
+                "as": "typed_value",
+                "expr": "regex_extract(col['typed_probe'], '(\\\\w*[0-9](?:-[0-9]+)*)$', 1) if col['typed_whole'] == 1 else ''"
+              },
+              {
+                "as": "typed_ok",
+                "expr": "1 if col['typed_value'] != '' and upper_text(text_replace(col['typed_value'], '-', '')) != col['issue_norm'] and upper_text(text_replace(col['typed_raw'], '-', '')) != col['issue_norm'] else 0"
+              },
+              {
+                "as": "typed_code",
+                "expr": "([m for m in regex_findall(col['typed_raw'], '(?i)(?<![a-z0-9])' + col['typed_value'] + '(?![a-z0-9])')] + [col['typed_value']])[0] if col['typed_ok'] == 1 else ''"
+              },
+              {
+                "as": "typed_rejected",
+                "expr": "col['typed_raw'] if col['typed_raw'] != '' and col['typed_ok'] == 0 else ''"
               },
               {
                 "as": "ticket_value",
@@ -12266,16 +12300,20 @@
           "degrade_when_skipped": {
             "cases": [
               {
-                "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error}) nên chưa biết Monitor và thông tin ticket — chưa tra đơn, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại.",
-                "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 1"
+                "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 1",
+                "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error}) nên chưa biết Monitor và thông tin ticket — chưa tra đơn, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại."
               },
               {
                 "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor != 1",
                 "reason": "Ticket chưa có Monitor — INC-14.1 tra RSA bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${s00b_ticket_facts.rows_derived.0.code}, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại."
               },
               {
-                "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor == 1 and s00b_ticket_facts.rows_derived.0.code_valid != 1",
-                "reason": "Ticket chưa có số đơn đọc được (giá trị sau nhãn SO/Chứng từ, SO, Mã đơn / Số đơn, hoặc mã đơn 23 chữ số trên tiêu đề / mô tả / bình luận — cùng dòng mã đơn của bảng dữ liệu bắt buộc mà cổng WF-W1-01 đọc) — chưa tra RSA, chưa kết luận. AMS kiểm số đơn trên ticket (hoặc nhập mã đơn khi chạy tay) rồi chạy lại."
+                "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor == 1 and s00b_ticket_facts.rows_derived.0.code_valid != 1 and s00b_ticket_facts.rows_derived.0.typed_rejected != ''",
+                "reason": "Mã đơn nhập tay «${s00b_ticket_facts.rows_derived.0.typed_rejected}» không phải số đơn (sai dạng hoặc là mã ticket) và ticket chưa có số đơn — chưa tra RSA. AMS nhập đúng mã đơn rồi chạy lại."
+              },
+              {
+                "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor == 1 and s00b_ticket_facts.rows_derived.0.code_valid != 1 and s00b_ticket_facts.rows_derived.0.typed_rejected == ''",
+                "reason": "Ticket chưa có số đơn — chưa tra RSA. AMS nhập mã đơn rồi chạy lại."
               }
             ],
             "reason": "Chưa tra đơn, chưa kết luận: chưa đọc được ticket, ticket chưa có Monitor hoặc chưa có số đơn — AMS kiểm ticket rồi chạy lại."
@@ -12697,7 +12735,10 @@
                 "pl_in": "${pl?}",
                 "pl_row": "${s03b_conclusion.rows_mapped.0.pl?}",
                 "shop": "${s00b_ticket_facts.rows_derived.0.shop}",
-                "team_row": "${s03b_conclusion.rows_mapped.0.team?}"
+                "team_row": "${s03b_conclusion.rows_mapped.0.team?}",
+                "order_shop": "${s01b_order_facts.rows_derived.0.order_shop?}",
+                "real_amount": "${s02a_get_payment_history.items.0.totalRealAmount?}",
+                "reporter_user": "${s00a_jira_get_issue.reporter_name?}"
               }
             ]
           },
@@ -12729,20 +12770,40 @@
                 "expr": "[f for f in [{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(f['ref']) != '']"
               },
               {
+                "as": "found",
+                "expr": "1 if num(col['order_found'] or 0) == 1 else 0"
+              },
+              {
                 "as": "who",
-                "expr": "'đơn ' + cell_text(col['order_code']) if cell_text(col['order_code']) != '' else 'đơn trên ticket'"
+                "expr": "('đơn ' + cell_text(col['order_code']) + ((' (shop ' + cell_text(col['shop']) + ')') if cell_text(col['shop']) != '' else '')) if cell_text(col['order_code']) != '' else 'đơn trên ticket'"
               },
               {
                 "as": "reply_result",
-                "expr": "((('AMS không đọc được ' + col['who'] + ((' của shop ' + cell_text(col['shop'])) if cell_text(col['shop']) != '' else '') + ' trên RSA Long Châu.') if num(col['order_found'] or 0) != 1 else ('Thông tin ' + col['who'] + ' trên RSA Long Châu không khớp ticket.')) if cell_text(col['check_id']) == 'order_not_found' else (('Đơn ' + cell_text(col['order_code']) + ' chưa ghi nhận thanh toán đủ trên RSA (isPayment = false; ' + cell_text(col['amount_text']) + ').') if cell_text(col['check_id']) == 'not_paid' else ''))"
+                "expr": "('AMS chưa kiểm được thanh toán của ' + col['who'] + '.') if cell_text(col['check_id']) == 'order_not_found' else (('Đơn ' + cell_text(col['order_code']) + ': ' + cell_text(col['amount_text']) + '.') if cell_text(col['check_id']) == 'not_paid' else '')"
               },
               {
                 "as": "reply_cause",
-                "expr": "cell_text(col['order_sentence']) if cell_text(col['check_id']) == 'order_not_found' else ('Hệ thống chưa nhận đủ tiền thanh toán của đơn nên chưa cho hoàn tất đơn.' if cell_text(col['check_id']) == 'not_paid' else '')"
+                "expr": "(('Đơn này trên RSA thuộc shop ' + cell_text(col['order_shop']) + ', khác shop trên ticket.') if col['found'] == 1 else 'AMS chưa xem được đơn này trên RSA.') if cell_text(col['check_id']) == 'order_not_found' else ('Hệ thống chưa nhận đủ tiền nên chưa cho hoàn tất đơn.' if cell_text(col['check_id']) == 'not_paid' else '')"
               },
               {
                 "as": "reply_action",
-                "expr": "(('Nhờ anh chị kiểm tra lại số đơn trên ticket rồi phản hồi lại; nếu số đơn đúng, AMS kiểm tiếp quyền xem đơn.' if num(col['order_found'] or 0) != 1 else 'Nhờ anh chị kiểm tra lại số đơn và mã shop trên ticket rồi phản hồi lại.') if cell_text(col['check_id']) == 'order_not_found' else ('Nhờ shop kiểm tra giao dịch thanh toán của khách (QR / chuyển khoản / thẻ), thu đủ tiền rồi bấm hoàn tất đơn lại; nếu khách đã thanh toán thì gửi ảnh giao dịch thành công lên ticket.' if cell_text(col['check_id']) == 'not_paid' else ''))"
+                "expr": "(('Nhờ anh chị kiểm tra lại số đơn và mã shop trên ticket rồi phản hồi lại.' if col['found'] == 1 else 'Nhờ anh chị kiểm tra lại số đơn trên ticket; nếu số đơn đúng, anh chị phản hồi để AMS kiểm tiếp.') if cell_text(col['check_id']) == 'order_not_found' else ('Nhờ shop kiểm tra giao dịch của khách (QR / chuyển khoản / thẻ), thu đủ tiền rồi bấm hoàn tất lại; nếu khách đã trả thì gửi ảnh giao dịch thành công lên ticket.' if cell_text(col['check_id']) == 'not_paid' else ''))"
+              },
+              {
+                "as": "ask_requester",
+                "expr": "1 if cell_text(col['check_id']) in ['order_not_found', 'not_paid'] else 0"
+              },
+              {
+                "as": "requester_user",
+                "expr": "regex_extract(cell_text(col['reporter_user']), '^\\\\s*([A-Za-z0-9._-]{2,64})\\\\s*$', 1)"
+              },
+              {
+                "as": "handoff_assignee",
+                "expr": "(col['requester_user'] or None) if col['ask_requester'] == 1 else None"
+              },
+              {
+                "as": "handoff_confirmed",
+                "expr": "False if col['ask_requester'] == 1 else None"
               }
             ]
           }
@@ -12762,7 +12823,9 @@
               "pl",
               "monitor",
               "reply_cause",
-              "reply_result"
+              "reply_result",
+              "assignee",
+              "confirmed"
             ],
             "handoff_inputs": {
               "issue_key": "${issue_key}",
@@ -12776,7 +12839,9 @@
               "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}",
               "reply_result": "${s03d_ticket_text.rows_derived.0.reply_result}",
               "reply_cause": "${s03d_ticket_text.rows_derived.0.reply_cause}",
-              "reply_action": "${s03d_ticket_text.rows_derived.0.reply_action}"
+              "reply_action": "${s03d_ticket_text.rows_derived.0.reply_action}",
+              "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
+              "confirmed": "${s03d_ticket_text.rows_derived.0.handoff_confirmed?}"
             }
           },
           "title": "Kết luận → WF-W1-02, một phiếu cho mọi kết luận (isPayment = true ⇒ PL1.1, team Payment, label PayNT; không thấy đơn / isPayment = false ⇒ không PL, giữ trạng thái); ghi chú + ảnh + phản hồi Requester sau khi Monitor duyệt (Bước 5 / 8)",
@@ -12795,7 +12860,7 @@
           "omit": true
         }
       },
-      "version": "2.2.0",
+      "version": "2.2.1",
       "result_steps": [
         {
           "step": "s03a_detect",
