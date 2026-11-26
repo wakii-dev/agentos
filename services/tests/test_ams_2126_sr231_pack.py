@@ -146,7 +146,8 @@ def test_required_field_pattern_one_per_field():
     for field in ("user", "goal"):
         pats = {r["pattern"] for r in rows if r["field"] == field}
         assert len(pats) == 1, (field, pats)
-        assert {r["use_case"] for r in rows if r["field"] == field} == {"SR-22.1", "SR-22.2", "SR-23.1", "SR-23.2", "SR-23.3"}  # + SR-22.2 (#2090), SR-22.1 (#2132)
+        want = {"SR-22.1", "SR-22.2", "SR-23.1", "SR-23.2", "SR-23.3"} - ({"SR-22.2"} if field == "user" else set())
+        assert {r["use_case"] for r in rows if r["field"] == field} == want  # + SR-22.2 (#2090), SR-22.1 (#2132); #2488: SR-22.2 bỏ user
     assert [r["field"] for r in rows if r["use_case"] == "SR-23.1"] == ["action", "user", "goal"]  # the sheet's Bước 1
 
 
