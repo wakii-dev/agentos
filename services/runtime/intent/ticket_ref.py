@@ -89,10 +89,19 @@ def find_one(text: str, derive: Derive, hosts: frozenset[str]) -> str | None:
 
 
 def _intake_targets(definition: Mapping[str, Any]) -> frozenset[str]:
-    """Workflow ids the intake workflow may hand a ticket to (its steps' allowed_targets)."""
+    """Workflow ids the intake workflow may hand a ticket to (its steps' allowed_targets).
+
+    The STORED definition is the compiled one (``loader.published_definition``): a
+    ``workflow_handoff`` usage is a ``handoff`` step whose list sits in ``inputs`` — the
+    pack's ``params`` are gone once the seed embedded the skill. Both shapes are read."""
     out: set[str] = set()
     for step in (definition or {}).get("steps") or ():
-        out.update(str(t) for t in ((step.get("params") or {}).get("allowed_targets") or ()))
+        if not isinstance(step, Mapping):
+            continue
+        for where in (step.get("inputs"), step.get("params")):
+            targets = where.get("allowed_targets") if isinstance(where, Mapping) else None
+            if isinstance(targets, (list, tuple)):
+                out.update(str(t) for t in targets)
     return frozenset(out)
 
 
