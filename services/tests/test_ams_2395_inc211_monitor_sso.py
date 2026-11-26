@@ -54,7 +54,7 @@ def _row(monitor, text="Shop 99901 boom giá SKU 99000101 99000102", **kw) -> di
 
 
 def test_every_rsa_ict_read_runs_as_the_monitor_and_only_in_inc_21_1():
-    assert _wf()["version"] == "1.7.0"  # #2498 / #2496: 1.7.0 (mã sai dạng, ghi chú cho team); #2472: 1.6.7 (ticket_note gọn)
+    assert _wf()["version"] == "1.7.1"  # #2501: 1.7.1 (mã sai dạng luôn đọc từ dòng nhãn); #2498 / #2496: 1.7.0 (mã sai dạng, ghi chú cho team); #2472: 1.6.7 (ticket_note gọn)
     strat = {"ict-boom-read": "item_actor_sso"}
     assert _wf()["definition"]["mcp_server_strategies"] == strat
     drafts = _pack(sub="drafts")

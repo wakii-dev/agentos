@@ -95,7 +95,8 @@
     "#2171 Pha 4 rà Pass 4 (2026-11-25): wf_ams_inc_14_1 2.1.0 (chưa phát hành) — s00b tách giá trị sau dấu nối («SO-8662400» ⇒ 8662400, không còn «so-8662400»); giữ chữ hoa / thường của mã theo chữ ticket (key đã viết thường) — đọc thêm cột text của s00r_required. Giá trị có nhãn vẫn đứng trước mã 23 chữ số trơn; nhãn «SO» trần đã bị chặn theo vị trí ở dòng bảng ams_required_fields (một mẫu cho cổng và UC).",
     "#2489 (2026-11-26, spec ams-needs-review-queue, ca TADS-67626 run_da6892bfa2d742ae): INC-03.1 2.15.0 + INC-03.2 2.14.0 — ca dừng AI chưa chắc (stop_ids, có Monitor) KHÔNG còn chuyển WF-W1-04 comment Jira: s06j_handoff chỉ cho ca cần Requester; s06j degrade_when_skipped tách một case mỗi mã, mỗi case khai review = mã (trừ no_monitor) ⇒ run degraded mở dòng «AI chưa chắc» ở tab «Cần xử lý» của trang Phiếu duyệt (auto_run_failure kind needs_review); bỏ case stop_to_monitor của s06i (câu «đã chuyển WF-W1-04»). Pack 0.7.1 → 0.7.2.",
     "#2474 (2026-11-26, chủ dự án chọn (a) 2026-11-25: «Cmt ngắn gọn đủ thông tin»): ghi chú ticket cho team dự án = dữ liệu đã kiểm + kết quả + lý do, không câu nhờ requester / việc tiếp theo, không câu lặp — W1-02 1.46.0 bỏ đoạn tóm tắt kết luận của mô hình khi lượt có ghi chú. wf_ams_inc_08_1 1.11.0 — s03d_order_lines.note_reason = phần trước «;» của requester_reply_cause (quy ước «lý do; việc tiếp theo» của các dòng INC-08.1 trong ams_w2_conclusions); s03e_ticket_text nêu mỗi lý do MỘT lần (uniq_reasons): một đơn ⇒ cùng dòng của đơn (một đơn một dòng như cũ), nhiều đơn ⇒ các dòng lý do sau các dòng đơn (không lặp theo từng đơn); dòng đơn chưa tra được chỉ nêu lý do — phần trước dấu phẩy của unresolved_reply («lý do, việc tiếp theo.» của s01b), không câu nhờ anh/chị / shop. wf_ams_sr_13_1 2.2.0 — nhánh system_sent nêu số tin theo trạng thái (s02b_count.status_counts; danh sách chi tiết ở ảnh); lines đọc cùng nhãn trạng thái (status_labels), chữ không đổi; nhánh need_info bỏ câu «Nhờ Requester bổ sung trên ticket.» (lời nhờ requester không thuộc comment cho team dự án). reply_result / reply_cause không đổi.",
-    "#2498 / #2496 (2026-11-26, ca FADS-52661 run_6f4118b8feac43f7 + E2E FADS-52638 run_081e205ec9784e01): wf_ams_inc_21_1 1.7.0 — (#2498) s00c giữ mọi mã người dùng ghi ở ô mã sản phẩm (sku / skus) hoặc ở dòng nhãn mã sản phẩm / MSP / SKU của ticket (code_label, chữ đã fold) mà không phải SKU 8 số (code_token: chuỗi chữ số, nối bằng - hoặc _; ngày, giá có dấu . , /, mã shop không tính) ⇒ bad_codes_text; SKU đúng vẫn kiểm như cũ, s05f thêm MỘT dòng «Mã … không phải mã sản phẩm 8 số, chưa kiểm.» vào ghi chú + reply_result và câu nhờ bổ sung đúng mã vào reply_cause (không đổi kết luận của SKU đúng; không có SKU đúng nào thì vẫn 8a thiếu mã sản phẩm như cũ). (#2496) ghi chú cho team dự án = kết quả + lý do: s05d.ticket_line = team_line (không còn câu phản hồi requester «Nhờ …», không tiền tố «Chuyển …»), s03d.missing_reason = phần lý do của missing_info (missing_info không đổi), s05f header không còn tên hệ thống, «Kết luận của ticket (SKU …)» theo team_result của SKU đầu, bỏ câu «Chuyển PL …» (W1-02 tự gắn PL); reply / reply_line / reply_result_line / reply_cause_line giữ nguyên. wf_ams_inc_14_1 2.2.0 — s01b.order_note / s02b.payment_note (câu cho team, không tên hệ thống / trường kỹ thuật), s03d ghi chú dùng hai câu đó + «Kết luận: …» theo check_id, bỏ lý do quy tắc có «nhờ Requester …» và câu «Chuyển …»; reply_result / reply_cause / reply_action giữ nguyên. Rà độc lập vòng 1 (2026-11-26): ô nhập tách theo khoảng trắng , ; (mảnh «a/b» gồm toàn SKU được tách và kiểm cả hai, mọi mảnh có chữ số khác SKU đều nêu); dòng nhãn chỉ nối sang dòng sau khi dòng đó toàn mã, mã đọc từ chữ ticket phải ≥ 5 ký tự hoặc có - / _ và không dạng SĐT / IMEI (bỏ số thứ tự, số lượng); nhãn nhận mã bắt đầu bằng chữ (SP12345); dòng 8a của PIM không còn «thiếu …»; dòng «chưa tra được» giữ lý do; ticket chỉ thiếu vì mã sai dạng chỉ nhờ một câu (bad_only)."
+    "#2498 / #2496 (2026-11-26, ca FADS-52661 run_6f4118b8feac43f7 + E2E FADS-52638 run_081e205ec9784e01): wf_ams_inc_21_1 1.7.0 — (#2498) s00c giữ mọi mã người dùng ghi ở ô mã sản phẩm (sku / skus) hoặc ở dòng nhãn mã sản phẩm / MSP / SKU của ticket (code_label, chữ đã fold) mà không phải SKU 8 số (code_token: chuỗi chữ số, nối bằng - hoặc _; ngày, giá có dấu . , /, mã shop không tính) ⇒ bad_codes_text; SKU đúng vẫn kiểm như cũ, s05f thêm MỘT dòng «Mã … không phải mã sản phẩm 8 số, chưa kiểm.» vào ghi chú + reply_result và câu nhờ bổ sung đúng mã vào reply_cause (không đổi kết luận của SKU đúng; không có SKU đúng nào thì vẫn 8a thiếu mã sản phẩm như cũ). (#2496) ghi chú cho team dự án = kết quả + lý do: s05d.ticket_line = team_line (không còn câu phản hồi requester «Nhờ …», không tiền tố «Chuyển …»), s03d.missing_reason = phần lý do của missing_info (missing_info không đổi), s05f header không còn tên hệ thống, «Kết luận của ticket (SKU …)» theo team_result của SKU đầu, bỏ câu «Chuyển PL …» (W1-02 tự gắn PL); reply / reply_line / reply_result_line / reply_cause_line giữ nguyên. wf_ams_inc_14_1 2.2.0 — s01b.order_note / s02b.payment_note (câu cho team, không tên hệ thống / trường kỹ thuật), s03d ghi chú dùng hai câu đó + «Kết luận: …» theo check_id, bỏ lý do quy tắc có «nhờ Requester …» và câu «Chuyển …»; reply_result / reply_cause / reply_action giữ nguyên. Rà độc lập vòng 1 (2026-11-26): ô nhập tách theo khoảng trắng , ; (mảnh «a/b» gồm toàn SKU được tách và kiểm cả hai, mọi mảnh có chữ số khác SKU đều nêu); dòng nhãn chỉ nối sang dòng sau khi dòng đó toàn mã, mã đọc từ chữ ticket phải ≥ 5 ký tự hoặc có - / _ và không dạng SĐT / IMEI (bỏ số thứ tự, số lượng); nhãn nhận mã bắt đầu bằng chữ (SP12345); dòng 8a của PIM không còn «thiếu …»; dòng «chưa tra được» giữ lý do; ticket chỉ thiếu vì mã sai dạng chỉ nhờ một câu (bad_only).",
+    "#2501 (2026-11-26, E2E FADS-52661 run_50927dab4de24330 sau !821): wf_ams_inc_21_1 1.7.1 — s00c luôn đọc dòng nhãn mã sản phẩm / MSP / SKU của ticket (label_windows, trên key đã cắt 10.000 ký tự) để nêu mã sai dạng (bad_codes), kể cả khi ô sku / skus đã có SKU hợp lệ (form tự điền mã 8 số); bộ SKU để kiểm không đổi (ô nhập thắng). Trong dãy mã sau nhãn: «a/b» gồm toàn SKU được tách và kiểm cả hai (label_skus, chỉ khi không nhập SKU), cụm có / hoặc . chứa dãy ≥ 5 chữ số mà không phải giá (1.990.000) và không toàn SKU được nêu nguyên cụm (label_odd); mã đọc từ chữ ticket được nêu theo chữ gốc của người dùng (label_codes tra trong 10.000 ký tự đầu của text, SP12345 thay vì sp12345), bỏ trùng không phân biệt hoa thường."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -22711,10 +22712,6 @@
                   "expr": "[c for i, c in enumerate(col['typed_all']) if c not in col['typed_all'][:i]]"
                 },
                 {
-                  "as": "skus",
-                  "expr": "col['typed_skus'] if len(col['typed_skus']) > 0 else [s for s in regex_findall(col['key'], col['sku_pattern']) if col['shop'] == '' or not regex_match(s, '^' + col['shop'])]"
-                },
-                {
                   "as": "code_token",
                   "expr": "'(?i)(?<![0-9a-z_/-])(?<![0-9][.,])(?!\\\\d{1,4}[-/.]\\\\d{1,2}[-/.]\\\\d{1,4}\\\\b)[0-9a-z]*[0-9][0-9a-z]*(?:[-_][0-9a-z]+)*(?![0-9a-z_/-]|[.,][0-9a-z])'"
                 },
@@ -22727,16 +22724,48 @@
                   "expr": "[q for q in col['typed_pieces'] if regex_findall(q, col['sku_pattern']) != [q]]"
                 },
                 {
+                  "as": "label_windows",
+                  "expr": "regex_findall(col['key'], col['code_label'])"
+                },
+                {
+                  "as": "label_pieces",
+                  "expr": "[t for v in col['label_windows'] for p in regex_findall(v, '[^\\\\s,;]+') for t in [regex_extract(p, '^[.:()\\\\[\\\\]]*(.*?)[.:()\\\\[\\\\]]*$', 1)] if regex_match(t, '[0-9]')]"
+                },
+                {
+                  "as": "label_skus",
+                  "expr": "[z for t in col['label_pieces'] for h in [split_text(t, '/')] if len(h) > 1 and len([y for y in h if regex_findall(y, col['sku_pattern']) != [y]]) == 0 for z in h]"
+                },
+                {
+                  "as": "label_odd",
+                  "expr": "[t for t in col['label_pieces'] if regex_match(t, '[./]') and regex_match(t, '[0-9]{5}') and not regex_match(t, '^[0-9]{1,3}(?:[.,][0-9]{3})+(?:d|vnd)?$') and len([y for y in split_text(t, '/') if regex_findall(y, col['sku_pattern']) != [y]]) > 0]"
+                },
+                {
                   "as": "label_tokens",
-                  "expr": "[t for v in regex_findall(col['key'], col['code_label']) for t in regex_findall(v, col['code_token']) if (len(t) >= 5 or regex_match(t, '[-_]')) and not regex_match(t, '^(?:0[0-9]{9,10}|[0-9]{15})$')] if len(col['typed_skus']) == 0 else []"
+                  "expr": "[t for v in col['label_windows'] for t in regex_findall(v, col['code_token']) if (len(t) >= 5 or regex_match(t, '[-_]')) and not regex_match(t, '^(?:0[0-9]{9,10}|[0-9]{15})$')] + col['label_odd']"
+                },
+                {
+                  "as": "text_window",
+                  "expr": "cell_text(col['text'])[:10000]"
+                },
+                {
+                  "as": "label_codes",
+                  "expr": "[regex_extract(col['text_window'], '(?i)(?<![0-9a-z_./-])' + text_replace(t, '.', '\\\\.') + '(?![0-9a-z_./-])') or t for t in col['label_tokens']]"
+                },
+                {
+                  "as": "text_skus",
+                  "expr": "[s for s in regex_findall(col['key'], col['sku_pattern']) + col['label_skus'] if col['shop'] == '' or not regex_match(s, '^' + col['shop'])]"
+                },
+                {
+                  "as": "skus",
+                  "expr": "col['typed_skus'] if len(col['typed_skus']) > 0 else [c for i, c in enumerate(col['text_skus']) if c not in col['text_skus'][:i]]"
                 },
                 {
                   "as": "bad_all",
-                  "expr": "[t for t in col['typed_bad'] + col['label_tokens'] if t != col['shop'] and regex_findall(t, col['sku_pattern']) != [t]]"
+                  "expr": "[t for t in col['typed_bad'] + col['label_codes'] if t != col['shop'] and regex_findall(t, col['sku_pattern']) != [t]]"
                 },
                 {
                   "as": "bad_codes",
-                  "expr": "[c for i, c in enumerate(col['bad_all']) if c not in col['bad_all'][:i]]"
+                  "expr": "[c for i, c in enumerate(col['bad_all']) if upper_text(c) not in [upper_text(x) for x in col['bad_all'][:i]]]"
                 },
                 {
                   "as": "bad_codes_text",
@@ -24071,7 +24100,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.7.0"
+      "version": "1.7.1"
     },
     {
       "data_classes": [
