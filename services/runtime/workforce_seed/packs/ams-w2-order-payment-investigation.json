@@ -98,7 +98,8 @@
     "#2498 / #2496 (2026-11-26, ca FADS-52661 run_6f4118b8feac43f7 + E2E FADS-52638 run_081e205ec9784e01): wf_ams_inc_21_1 1.7.0 — (#2498) s00c giữ mọi mã người dùng ghi ở ô mã sản phẩm (sku / skus) hoặc ở dòng nhãn mã sản phẩm / MSP / SKU của ticket (code_label, chữ đã fold) mà không phải SKU 8 số (code_token: chuỗi chữ số, nối bằng - hoặc _; ngày, giá có dấu . , /, mã shop không tính) ⇒ bad_codes_text; SKU đúng vẫn kiểm như cũ, s05f thêm MỘT dòng «Mã … không phải mã sản phẩm 8 số, chưa kiểm.» vào ghi chú + reply_result và câu nhờ bổ sung đúng mã vào reply_cause (không đổi kết luận của SKU đúng; không có SKU đúng nào thì vẫn 8a thiếu mã sản phẩm như cũ). (#2496) ghi chú cho team dự án = kết quả + lý do: s05d.ticket_line = team_line (không còn câu phản hồi requester «Nhờ …», không tiền tố «Chuyển …»), s03d.missing_reason = phần lý do của missing_info (missing_info không đổi), s05f header không còn tên hệ thống, «Kết luận của ticket (SKU …)» theo team_result của SKU đầu, bỏ câu «Chuyển PL …» (W1-02 tự gắn PL); reply / reply_line / reply_result_line / reply_cause_line giữ nguyên. wf_ams_inc_14_1 2.2.0 — s01b.order_note / s02b.payment_note (câu cho team, không tên hệ thống / trường kỹ thuật), s03d ghi chú dùng hai câu đó + «Kết luận: …» theo check_id, bỏ lý do quy tắc có «nhờ Requester …» và câu «Chuyển …»; reply_result / reply_cause / reply_action giữ nguyên. Rà độc lập vòng 1 (2026-11-26): ô nhập tách theo khoảng trắng , ; (mảnh «a/b» gồm toàn SKU được tách và kiểm cả hai, mọi mảnh có chữ số khác SKU đều nêu); dòng nhãn chỉ nối sang dòng sau khi dòng đó toàn mã, mã đọc từ chữ ticket phải ≥ 5 ký tự hoặc có - / _ và không dạng SĐT / IMEI (bỏ số thứ tự, số lượng); nhãn nhận mã bắt đầu bằng chữ (SP12345); dòng 8a của PIM không còn «thiếu …»; dòng «chưa tra được» giữ lý do; ticket chỉ thiếu vì mã sai dạng chỉ nhờ một câu (bad_only).",
     "#2501 (2026-11-26, E2E FADS-52661 run_50927dab4de24330 sau !821): wf_ams_inc_21_1 1.7.1 — s00c luôn đọc dòng nhãn mã sản phẩm / MSP / SKU của ticket (label_windows, trên key đã cắt 10.000 ký tự) để nêu mã sai dạng (bad_codes), kể cả khi ô sku / skus đã có SKU hợp lệ (form tự điền mã 8 số); bộ SKU để kiểm không đổi (ô nhập thắng). Trong dãy mã sau nhãn: «a/b» gồm toàn SKU được tách và kiểm cả hai (label_skus, chỉ khi không nhập SKU), cụm có / hoặc . chứa dãy ≥ 5 chữ số mà không phải giá (1.990.000) và không toàn SKU được nêu nguyên cụm (label_odd); mã đọc từ chữ ticket được nêu theo chữ gốc của người dùng (label_codes tra trong 10.000 ký tự đầu của text, SP12345 thay vì sp12345), bỏ trùng không phân biệt hoa thường.",
     "#2500 (2026-11-26, spec ams-needs-review-queue R-6/R-7, ca TADS-67626): INC-03.1 2.16.0 + INC-03.2 2.15.0 — (1) s06i_handoff unless drops the stale «and stop_to_monitor != 1» arm (left by #2489), so a Monitor stop no longer also carries the W1-02 default sentence. (2) s06f stop_title / stop_action (data maps per stop code) + stop_where + review_reason «<chuyện gì>: <ở đâu> ↵ Việc cần làm: … ↵ Chi tiết: <detail_text>»; every s06j case with a review code uses review_reason. Pack 0.7.2 → 0.7.3.",
-    "#2506 (2026-11-26): wf_ams_inc_21_1 1.8.0 — s05f derives boolean reply_to_testing once from the top conclusion, every SKU check_id and malformed codes: fully answered 8b/8c/8d/8 without need_info / lookup_failed / bad codes => true (W1-02 hands W1-04 keep_status=false ⇒ 3. Testing + Monitor); all other conclusions => false (keep status). Reuses the W1-02 handoff-only input reply_to_testing added by #2497 (one flag, no new W1 input). s05h hands it to W1-02 and includes it in business_keys so a changed status intent cannot reuse an older single card."
+    "#2506 (2026-11-26): wf_ams_inc_21_1 1.8.0 — s05f derives boolean reply_to_testing once from the top conclusion, every SKU check_id and malformed codes: fully answered 8b/8c/8d/8 without need_info / lookup_failed / bad codes => true (W1-02 hands W1-04 keep_status=false ⇒ 3. Testing + Monitor); all other conclusions => false (keep status). Reuses the W1-02 handoff-only input reply_to_testing added by #2497 (one flag, no new W1 input). s05h hands it to W1-02 and includes it in business_keys so a changed status intent cannot reuse an older single card.",
+    "#2513 (2026-11-26, test FADS-52691 run_13d480013e7646a0 + run_9f74eb1daada47bb, FADS-52689 run_618d1c0acad24eeb + run_d6606622e79641e7): wf_ams_inc_21_1 1.9.0 — (1) kết luận không PL / đội (8a / 8b / 8c / 8d / 8 hotsale) chỉ còn MỘT comment cho requester: s05f soạn reply_text = [~reporter] (reply_greeting từ s00a reporter_name) + dòng «Đã kiểm … của shop …» + một dòng mỗi SKU (s05d comment_line: vế đầu của requester_reply_cause, hoặc «SKU <mã> không tìm thấy trên hệ thống. Vui lòng kiểm tra lại mã sản phẩm» khi PIM không có mã) + các câu việc cần làm / «đây là thiết kế» không trùng (s05d comment_actions); s05h gửi reply_only = true (W1-02 không ghi comment đề xuất / ghi chú, chỉ WF-W1-04 ghi đúng reply_text) — dùng lại input reply_only / reply_text / reply_greeting của #2497, không thêm cờ. Kết luận có PL / đội giữ như cũ (reply_only = false, reply_text rỗng). (2) s00c không còn bad_codes: mọi mã ở ô mã sản phẩm hoặc dòng MSP / SKU không phải 8 số (vd mã máy cũ 00030-037672) được tra API như SKU (extra_codes nối vào skus, bỏ trùng không phân biệt hoa thường); bộ lọc SĐT / IMEI / giá / ngày / số thứ tự giữ nguyên (đảo #2498 / #2501 theo chủ dự án 2026-11-26). Mã không có trên PIM là 8a ⇒ reply_to_testing = false (giữ trạng thái). Rà độc lập vòng 1: mọi SKU chưa tra được ⇒ không reply_text / reply_only (giữ ghi chú nội bộ như ci); các việc «nhờ anh/chị …» gộp MỘT câu «Nhờ anh/chị a; b.» (bỏ trùng, giữ thứ tự), câu «đây là thiết kế» một dòng; «/» luôn tách thành từng mã (mỗi mảnh qua bộ lọc dạng mã / SĐT / IMEI); tag [~reporter] chỉ khi reporter_name khớp ^[A-Za-z0-9._-]{2,64}$; dòng 8a thiếu ngành hàng PIM dùng missing_reason (không «nhờ»). Rà vòng 2: mảnh tách (ô nhập + dòng nhãn) bỏ giá (price_shape trên chữ đã fold) và ngày (date_shape); 8a PIM thiếu ngành hàng gộp «nhờ anh/chị liên hệ ngành hàng bổ sung …» vào câu Nhờ duy nhất."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -23217,8 +23218,20 @@
                   "expr": "(col['shop_typed_trimmed'] if regex_match(col['shop_typed_trimmed'], '^\\\\d{5}$') else col['shop_ticket']) if col['shop_present'] else ''"
                 },
                 {
+                  "as": "phone_imei",
+                  "expr": "'^(?:0[0-9]{9,10}|[0-9]{15})$'"
+                },
+                {
+                  "as": "price_shape",
+                  "expr": "'^[0-9]{1,3}(?:[.,][0-9]{3})+(?:d|vnd)?$'"
+                },
+                {
+                  "as": "date_shape",
+                  "expr": "'^[0-9]{1,4}[-/.][0-9]{1,2}[-/.][0-9]{1,4}$'"
+                },
+                {
                   "as": "typed_pieces",
-                  "expr": "[q for x in (col['skus_typed'] or []) + [col['sku_typed']] for p in regex_findall(cell_text(x), '[^\\\\s,;]+') for t in [regex_extract(p, '^[.:()\\\\[\\\\]]*(.*?)[.:()\\\\[\\\\]]*$', 1)] for h in [split_text(t, '/')] for q in (h if len(h) > 1 and len([y for y in h if regex_findall(y, col['sku_pattern']) != [y]]) == 0 else [t]) if regex_match(q, '[0-9]')]"
+                  "expr": "[q for x in (col['skus_typed'] or []) + [col['sku_typed']] for p in regex_findall(cell_text(x), '[^\\\\s,;]+') for t in [regex_extract(p, '^[.:()\\\\[\\\\]]*(.*?)[.:()\\\\[\\\\]]*$', 1)] for q in split_text(t, '/') if regex_match(q, '[0-9]') and not regex_match(fold_text(q), col['price_shape']) and not regex_match(q, col['date_shape']) and (regex_findall(q, col['sku_pattern']) == [q] or ((len(q) >= 5 or regex_match(q, '[-_]')) and not regex_match(q, col['phone_imei'])))]"
                 },
                 {
                   "as": "typed_all",
@@ -23249,16 +23262,20 @@
                   "expr": "[t for v in col['label_windows'] for p in regex_findall(v, '[^\\\\s,;]+') for t in [regex_extract(p, '^[.:()\\\\[\\\\]]*(.*?)[.:()\\\\[\\\\]]*$', 1)] if regex_match(t, '[0-9]')]"
                 },
                 {
+                  "as": "label_split",
+                  "expr": "[z for t in col['label_pieces'] if regex_match(t, '/') for z in split_text(t, '/') if regex_match(z, '[0-9]') and not regex_match(fold_text(z), col['price_shape']) and not regex_match(z, col['date_shape']) and (regex_findall(z, col['sku_pattern']) == [z] or ((len(z) >= 5 or regex_match(z, '[-_]')) and not regex_match(z, col['phone_imei'])))]"
+                },
+                {
                   "as": "label_skus",
-                  "expr": "[z for t in col['label_pieces'] for h in [split_text(t, '/')] if len(h) > 1 and len([y for y in h if regex_findall(y, col['sku_pattern']) != [y]]) == 0 for z in h]"
+                  "expr": "[z for z in col['label_split'] if regex_findall(z, col['sku_pattern']) == [z]]"
                 },
                 {
                   "as": "label_odd",
-                  "expr": "[t for t in col['label_pieces'] if regex_match(t, '[./]') and regex_match(t, '[0-9]{5}') and not regex_match(t, '^[0-9]{1,3}(?:[.,][0-9]{3})+(?:d|vnd)?$') and len([y for y in split_text(t, '/') if regex_findall(y, col['sku_pattern']) != [y]]) > 0]"
+                  "expr": "[t for t in col['label_pieces'] if not regex_match(t, '/') and regex_match(t, '[.]') and regex_match(t, '[0-9]{5}') and not regex_match(t, '^[0-9]{1,3}(?:[.,][0-9]{3})+(?:d|vnd)?$')]"
                 },
                 {
                   "as": "label_tokens",
-                  "expr": "[t for v in col['label_windows'] for t in regex_findall(v, col['code_token']) if (len(t) >= 5 or regex_match(t, '[-_]')) and not regex_match(t, '^(?:0[0-9]{9,10}|[0-9]{15})$')] + col['label_odd']"
+                  "expr": "[t for v in col['label_windows'] for t in regex_findall(v, col['code_token']) if (len(t) >= 5 or regex_match(t, '[-_]')) and not regex_match(t, col['phone_imei'])] + col['label_odd'] + [z for z in col['label_split'] if regex_findall(z, col['sku_pattern']) != [z]]"
                 },
                 {
                   "as": "text_window",
@@ -23273,20 +23290,20 @@
                   "expr": "[s for s in regex_findall(col['key'], col['sku_pattern']) + col['label_skus'] if col['shop'] == '' or not regex_match(s, '^' + col['shop'])]"
                 },
                 {
-                  "as": "skus",
+                  "as": "base_skus",
                   "expr": "col['typed_skus'] if len(col['typed_skus']) > 0 else [c for i, c in enumerate(col['text_skus']) if c not in col['text_skus'][:i]]"
                 },
                 {
-                  "as": "bad_all",
+                  "as": "extra_codes",
                   "expr": "[t for t in col['typed_bad'] + col['label_codes'] if t != col['shop'] and regex_findall(t, col['sku_pattern']) != [t]]"
                 },
                 {
-                  "as": "bad_codes",
-                  "expr": "[c for i, c in enumerate(col['bad_all']) if upper_text(c) not in [upper_text(x) for x in col['bad_all'][:i]]]"
+                  "as": "sku_all",
+                  "expr": "col['base_skus'] + col['extra_codes']"
                 },
                 {
-                  "as": "bad_codes_text",
-                  "expr": "join_text(col['bad_codes'], ', ')"
+                  "as": "skus",
+                  "expr": "[c for i, c in enumerate(col['sku_all']) if upper_text(c) not in [upper_text(x) for x in col['sku_all'][:i]]]"
                 },
                 {
                   "as": "sku_count",
@@ -23321,10 +23338,6 @@
                   "expr": "[x for x in ['mã shop' if not col['shop_present'] or col['shop'] == '' else '', 'mã sản phẩm (SKU)' if col['sku_count'] == 0 else '', 'ảnh/clip màn hình In Bom' if not col['has_media'] else '', 'loại in bom (boom giá thường / hotsale / cấu hình)' if not col['print_type_present'] else '', ('quá ' + cell_text(col['max_skus']) + ' mã sản phẩm một lượt (ticket có ' + cell_text(col['sku_count']) + ' mã)') if col['sku_count'] > col['max_skus'] else ''] if x != '']"
                 },
                 {
-                  "as": "bad_only",
-                  "expr": "1 if len(col['bad_codes']) > 0 and col['sku_count'] == 0 and len(col['missing']) == 1 else 0"
-                },
-                {
                   "as": "ready",
                   "expr": "1 if len(col['missing']) == 0 and col['has_monitor'] == 1 else 0"
                 },
@@ -23355,7 +23368,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#0.3",
-            "title": "Gom mã shop 5 số và loại in bom theo dữ liệu bắt buộc của ticket; gom mã sản phẩm, ảnh lỗi và Monitor để tra cứu; mã người dùng ghi ở ô mã sản phẩm / dòng MSP mà không phải SKU 8 số được giữ lại để nêu, không bỏ im lặng (#2498)",
+            "title": "Gom mã shop 5 số và loại in bom theo dữ liệu bắt buộc của ticket; gom mã sản phẩm, ảnh lỗi và Monitor để tra cứu; mọi mã người dùng ghi ở ô mã sản phẩm / dòng MSP (kể cả mã máy cũ không phải 8 số) đều được tra như SKU (#2513)",
             "type": "ai_generated"
           },
           {
@@ -24278,6 +24291,18 @@
                 {
                   "as": "reply_cause_line",
                   "expr": "('SKU ' + cell_text(col['sku']) + ': ' + cell_text(map_value('requester_reply_cause', col, ''))) if col['check_id'] != 'lookup_failed' and cell_text(map_value('requester_reply_cause', col, '')) != '' else ''"
+                },
+                {
+                  "as": "reply_parts",
+                  "expr": "split_text(cell_text(map_value('requester_reply_cause', col, '')), '; ')"
+                },
+                {
+                  "as": "comment_line",
+                  "expr": "('SKU ' + cell_text(col['sku']) + ' không tìm thấy trên hệ thống. Vui lòng kiểm tra lại mã sản phẩm') if col['check_id'] == 'need_info' and col['ready'] == 1 and col['pim_found'] == 0 else (upper_text(cell_text(col['missing_reason'])[:1]) + cell_text(col['missing_reason'])[1:] + '.') if col['check_id'] == 'need_info' and col['ready'] == 1 else col['team_line'] if col['check_id'] == 'need_info' else ('SKU ' + cell_text(col['sku']) + ': chưa tra được dữ liệu lúc kiểm nên chưa kết luận.') if col['check_id'] == 'lookup_failed' else ('SKU ' + cell_text(col['sku']) + ': ' + regex_extract(col['reply_parts'][0], '^(.*?)[.]?$', 1) + '.') if len(col['reply_parts']) > 0 else col['team_line']"
+                },
+                {
+                  "as": "comment_actions",
+                  "expr": "([] if col['pim_found'] == 0 else ['nhờ anh/chị liên hệ ngành hàng bổ sung ngành hàng / loại hàng của sản phẩm trên PIM']) if col['check_id'] == 'need_info' and col['ready'] == 1 else [regex_extract(p, '^(.*?)[.]?$', 1) for p in col['reply_parts'][1:]]"
                 }
               ]
             },
@@ -24410,8 +24435,6 @@
             "inputs": {
               "rows": [
                 {
-                  "bad_codes": "${s00c_ticket_fields.rows_derived.0.bad_codes_text}",
-                  "bad_only": "${s00c_ticket_fields.rows_derived.0.bad_only}",
                   "check_id": "${s05c_conclusion_order.rows_sorted.0.check_id}",
                   "evidence_filename": "boom-evidence-${run_id}.png",
                   "evidence_ref": "${s05e_evidence.report.ref?}",
@@ -24426,7 +24449,11 @@
                   "ticket_lines": "${s05d_sku_lines.rows_derived.*.ticket_line?}",
                   "top_result": "${s05d_sku_lines.rows_derived.0.team_result?}",
                   "top_sku": "${s05d_sku_lines.rows_derived.0.sku?}",
-                  "check_ids": "${s05d_sku_lines.rows_derived.*.check_id}"
+                  "check_ids": "${s05d_sku_lines.rows_derived.*.check_id}",
+                  "ready": "${s00c_ticket_fields.rows_derived.0.ready}",
+                  "reporter": "${s00a_jira_get_issue.reporter_name?}",
+                  "comment_lines": "${s05d_sku_lines.rows_derived.*.comment_line?}",
+                  "comment_actions": "${s05d_sku_lines.rows_derived.*.comment_actions?}"
                 }
               ]
             },
@@ -24434,20 +24461,16 @@
               "column_formats": {},
               "derivations": [
                 {
+                  "as": "checked",
+                  "expr": "'Đã kiểm dữ liệu In Bom, ngành hàng / loại hàng trên PIM và tồn kho ICT'"
+                },
+                {
                   "as": "header",
-                  "expr": "'Đã kiểm dữ liệu In Bom, ngành hàng / loại hàng trên PIM và tồn kho ICT (đọc qua API lúc chạy); shop ' + (cell_text(col['shop']) or 'chưa có') + ', SKU ' + col['source'] + '.'"
+                  "expr": "col['checked'] + ' (đọc qua API lúc chạy); shop ' + (cell_text(col['shop']) or 'chưa có') + ', SKU ' + col['source'] + '.'"
                 },
                 {
                   "as": "fact_lines",
                   "expr": "[cell_text(x) for x in (col['ticket_lines'] or []) if cell_text(x) != '']"
-                },
-                {
-                  "as": "bad_line",
-                  "expr": "('Mã ' + cell_text(col['bad_codes']) + ' không phải mã sản phẩm 8 số, chưa kiểm.') if cell_text(col['bad_codes']) != '' else ''"
-                },
-                {
-                  "as": "bad_cause",
-                  "expr": "('Mã ' + cell_text(col['bad_codes']) + ' không phải mã sản phẩm 8 số nên chưa kiểm; nhờ anh/chị bổ sung đúng mã sản phẩm 8 số của sản phẩm lỗi.') if cell_text(col['bad_codes']) != '' else ''"
                 },
                 {
                   "as": "has_pl",
@@ -24467,7 +24490,7 @@
                 },
                 {
                   "as": "ticket_note",
-                  "expr": "join_text([col['header']] + col['fact_lines'] + [x for x in [col['bad_line'], col['conclusion_sentence']] if x != ''], '\\n')"
+                  "expr": "join_text([col['header']] + col['fact_lines'] + [x for x in [col['conclusion_sentence']] if x != ''], '\\n')"
                 },
                 {
                   "as": "evidence_files",
@@ -24475,15 +24498,59 @@
                 },
                 {
                   "as": "reply_result",
-                  "expr": "join_text([x for x in (col['reply_results'] or []) + [col['bad_line']] if cell_text(x) != ''], '\\n')"
+                  "expr": "join_text([x for x in (col['reply_results'] or []) if cell_text(x) != ''], '\\n')"
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "join_text([x for x in ([] if col['bad_only'] == 1 else (col['reply_causes'] or [])) + [col['bad_cause']] if cell_text(x) != ''], '\\n')"
+                  "expr": "join_text([x for x in (col['reply_causes'] or []) if cell_text(x) != ''], '\\n')"
                 },
                 {
                   "as": "reply_to_testing",
-                  "expr": "col['check_id'] in ['boom_shown', 'no_stock', 'no_masterdata', 'no_hotsale_promotion'] and len([x for x in (col['check_ids'] or []) if x in ['need_info', 'lookup_failed']]) == 0 and cell_text(col['bad_codes']) == ''"
+                  "expr": "col['check_id'] in ['boom_shown', 'no_stock', 'no_masterdata', 'no_hotsale_promotion'] and len([x for x in (col['check_ids'] or []) if x in ['need_info', 'lookup_failed']]) == 0"
+                },
+                {
+                  "as": "reply_greeting",
+                  "expr": "('[~' + cell_text(col['reporter']) + ']') if regex_match(cell_text(col['reporter']), '^[A-Za-z0-9._-]{2,64}$') else ''"
+                },
+                {
+                  "as": "checked_line",
+                  "expr": "(col['checked'] + ' của shop ' + cell_text(col['shop']) + '.') if col['ready'] == 1 and cell_text(col['shop']) != '' else ''"
+                },
+                {
+                  "as": "action_all",
+                  "expr": "[cell_text(a) for x in (col['comment_actions'] or []) for a in (x or []) if cell_text(a) != '']"
+                },
+                {
+                  "as": "ask_all",
+                  "expr": "[regex_extract(a, '^[Nn]hờ anh/chị (.*)$', 1) for a in col['action_all'] if regex_match(a, '^[Nn]hờ anh/chị ')]"
+                },
+                {
+                  "as": "ask_parts",
+                  "expr": "[a for i, a in enumerate(col['ask_all']) if a not in col['ask_all'][:i]]"
+                },
+                {
+                  "as": "note_all",
+                  "expr": "[upper_text(a[:1]) + a[1:] + '.' for a in col['action_all'] if not regex_match(a, '^[Nn]hờ anh/chị ')]"
+                },
+                {
+                  "as": "note_lines",
+                  "expr": "[a for i, a in enumerate(col['note_all']) if a not in col['note_all'][:i]]"
+                },
+                {
+                  "as": "action_lines",
+                  "expr": "col['note_lines'] + (['Nhờ anh/chị ' + join_text(col['ask_parts'], '; ') + '.'] if len(col['ask_parts']) > 0 else [])"
+                },
+                {
+                  "as": "comment_body",
+                  "expr": "[cell_text(x) for x in (col['comment_lines'] or []) if cell_text(x) != '']"
+                },
+                {
+                  "as": "reply_text",
+                  "expr": "join_text([x for x in [col['reply_greeting'], col['checked_line']] if x != ''] + col['comment_body'] + col['action_lines'], '\\n') if col['has_pl'] == 0 and len(col['comment_body']) > 0 and len([x for x in (col['check_ids'] or []) if x != 'lookup_failed']) > 0 else ''"
+                },
+                {
+                  "as": "reply_only",
+                  "expr": "col['has_pl'] == 0 and col['reply_text'] != ''"
                 }
               ]
             },
@@ -24561,7 +24628,9 @@
                 "monitor",
                 "pl",
                 "reply_cause",
+                "reply_only",
                 "reply_result",
+                "reply_text",
                 "reply_to_testing"
               ],
               "handoff_inputs": {
@@ -24576,7 +24645,10 @@
                 "reply_cause": "${s05f_ticket_text.rows_derived.0.reply_cause}",
                 "reply_result": "${s05f_ticket_text.rows_derived.0.reply_result}",
                 "ticket_note": "${s05f_ticket_text.rows_derived.0.ticket_note}",
-                "reply_to_testing": "${s05f_ticket_text.rows_derived.0.reply_to_testing}"
+                "reply_to_testing": "${s05f_ticket_text.rows_derived.0.reply_to_testing}",
+                "reply_only": "${s05f_ticket_text.rows_derived.0.reply_only}",
+                "reply_text": "${s05f_ticket_text.rows_derived.0.reply_text}",
+                "reply_greeting": "${s05f_ticket_text.rows_derived.0.reply_greeting}"
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
@@ -24624,7 +24696,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.8.0"
+      "version": "1.9.0"
     },
     {
       "data_classes": [

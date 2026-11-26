@@ -1080,7 +1080,8 @@
           "industryName": "Máy cũ",
           "productTypeCode": "513",
           "productTypeName": "PC-AIO"
-        }
+        },
+        "99000-123456": {}
       },
       "annotations": {
         "readOnlyHint": true,

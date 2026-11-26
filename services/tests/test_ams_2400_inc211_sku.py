@@ -71,7 +71,8 @@ def test_changed_w1_pattern_drives_both_typed_and_ticket_extraction():
     for typed in ('00922445, 00922446 - Cáp', 'Cáp'):
         got, _ = ticket_fields('Shop 31438 boom giá SKU 00922445, 00922446',
                               sku_typed=typed, rows=rows)
-        _assert_lookups(got, ['00922446'])
+        # #2513: a code the W1 pattern does not match is still looked up (owner 2026-11-26).
+        _assert_lookups(got, ['00922446', '00922445'])
 
 
 def test_fallback_uses_the_normalized_ticket_key_and_excludes_shop_prefix():
