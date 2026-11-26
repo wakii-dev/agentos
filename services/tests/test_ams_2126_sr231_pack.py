@@ -155,7 +155,7 @@ def test_the_conclusion_row_and_the_pl():
     table = _table("ams_w2_conclusions")
     mine = [r for r in table["rows"] if r["use_case"] == "SR-23.1"]
     assert {(r["project"], r["conclusion"], r["pl"], r["assignee"]) for r in mine} == {("FADS", "order_read", "ICT1", "")}
-    assert table["version"] == "1.36.0"  # 1.36.0: SR-22.1 order_read team rsa_offline (#2485); 1.35.0: INC-19.1 epic TADS-2778 (#2484); 1.34.0: SR-22.1 every conclusion + reply_* (#2132); 1.17.0: + SR-22.1 (#2132); 1.16.0: + SR-22.2 (#2090)
+    assert table["version"] == "1.37.0"  # 1.37.0: INC-06.1 carrier_mismatch / carrier_match + PL1.1 team shipment (#2499); 1.36.0: SR-22.1 order_read team rsa_offline (#2485); 1.35.0: INC-19.1 epic TADS-2778 (#2484); 1.34.0: SR-22.1 every conclusion + reply_* (#2132); 1.17.0: + SR-22.1 (#2132); 1.16.0: + SR-22.2 (#2090)
     # Bước 8 conclusions have NO row: no PL, the question only travels in the note (D-5)
     assert not {"missing_info", "order_not_found", "info_incomplete"} & {r["conclusion"] for r in mine}
 

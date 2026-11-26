@@ -1,0 +1,264 @@
+{
+  "server_key": "lc-carrier-read",
+  "display_name": "Long Châu — trạng thái vận đơn ở nhà vận chuyển",
+  "_comment": [
+    "aegis lc-carrier-read (aegis MR !388 MERGED 26/11/2026; agentos #2499 INC-06.1): ONE tool on lc-shipment-integration-api, auth lc-sso-user tenant lc. getCarrierDelivery(providerId, deliveryId) = POST /api/integration/v1/delivery/detail → DeliveryDetailsResponseDTO cut to the aegis response.select (keys in its order; every field optional and nullable). status = the carrier's RAW code (GHN delivered, Ahamove IN PROCESS / COMPLETED, Grab IN_DELIVERY…); the carrier answers «no such delivery» with a 404 (DLV-MOCK-0610, a business answer ⇒ the workflow hands the ticket back to the Monitor); a 5xx is a system fault the platform holds the hand-off on.",
+    "SYNTHETIC: deliveries DLV-MOCK-06xx of orders 99001…06xx of a non-existent mock shop. Cut at aegis: origin / destination (name, phone, address, coordinates), courier, packages, amount / cod, extra, trackingUrl."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/lc-carrier-read",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getCarrierDelivery",
+      "description": "Đọc trạng thái một vận đơn ngay tại nhà vận chuyển. providerId là mã nhà vận chuyển trong hệ thống tích hợp (IntegrationProviderId, Guid theo môi trường); deliveryId là mã đơn phía hãng (shipment.deliveryId của lc-rsa-order-read getOrderHistory). Trả partner (nhà vận chuyển), status và subStatus (trạng thái phía hãng), timeline (giờ tạo, nhận đơn, lấy hàng, đến nơi, giao xong, huỷ, hoàn, thất bại). Nhà vận chuyển chưa hỗ trợ đọc chi tiết (Viettel Post, NhatTin…) thì lỗi. Không sửa vận đơn.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "providerId",
+          "deliveryId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "providerId": {
+            "type": "string",
+            "description": "IntegrationProviderId của nhà vận chuyển (Guid)"
+          },
+          "deliveryId": {
+            "type": "string",
+            "description": "Mã đơn phía hãng"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "partner": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nhà vận chuyển"
+          },
+          "deliveryId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã đơn phía hãng"
+          },
+          "merchantOrderId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã đơn phía Long Châu ở hãng"
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã trạng thái thô của hãng"
+          },
+          "subStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trạng thái phụ của hãng"
+          },
+          "service": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Dịch vụ của hãng"
+          },
+          "timeline": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Các mốc thời gian của hãng",
+            "additionalProperties": false,
+            "properties": {
+              "create": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Giờ tạo"
+              },
+              "allocate": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Giờ nhận đơn"
+              },
+              "pickup": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Giờ lấy hàng"
+              },
+              "dropoff": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Giờ đến nơi"
+              },
+              "completed": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Giờ giao xong"
+              },
+              "cancel": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Giờ huỷ"
+              },
+              "return": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Giờ hoàn"
+              },
+              "fail": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Giờ thất bại"
+              }
+            }
+          }
+        },
+        "x-agentos-absent-on": [
+          404
+        ],
+        "x-agentos-note": "shipment-integration answers an unknown delivery with a 404 ⇒ the absent answer {} (no status) — INC-06.1 reads it as «chưa đọc được trạng thái hãng» and hands the ticket back to the Monitor; a 5xx stays a system fault (the platform holds the hand-off)."
+      },
+      "fixtures": {
+        "default": {
+          "partner": "GHN",
+          "deliveryId": "DLV-MOCK-0600",
+          "merchantOrderId": "VD-MOCK-0600",
+          "status": "delivered",
+          "subStatus": null,
+          "service": "2",
+          "timeline": {
+            "create": "2026-11-18T07:00:00",
+            "allocate": null,
+            "pickup": null,
+            "dropoff": null,
+            "completed": "2026-11-18T08:05:00",
+            "cancel": null,
+            "return": null,
+            "fail": null
+          }
+        }
+      },
+      "fixture_by_argument": "deliveryId",
+      "fixture_overrides": {
+        "DLV-MOCK-0608": {
+          "partner": "GHN",
+          "deliveryId": "DLV-MOCK-0608",
+          "merchantOrderId": "VD-MOCK-0608",
+          "status": "delivered",
+          "subStatus": null,
+          "service": "2",
+          "timeline": {
+            "create": "2026-11-18T07:00:00",
+            "allocate": "2026-11-18T07:10:00",
+            "pickup": null,
+            "dropoff": null,
+            "completed": "2026-11-18T09:30:00",
+            "cancel": null,
+            "return": null,
+            "fail": null
+          }
+        },
+        "DLV-MOCK-0609": {
+          "partner": "AHAMOVE",
+          "deliveryId": "DLV-MOCK-0609",
+          "merchantOrderId": "VD-MOCK-0609",
+          "status": "IN PROCESS",
+          "subStatus": "ACCEPTED",
+          "service": "SGN-BIKE",
+          "timeline": {
+            "create": "2026-11-18T07:00:00",
+            "allocate": "2026-11-18T07:05:00",
+            "pickup": "2026-11-18T07:30:00",
+            "dropoff": null,
+            "completed": null,
+            "cancel": null,
+            "return": null,
+            "fail": null
+          }
+        },
+        "DLV-MOCK-0610": {
+          "$tool_error": "call failed, status: 404, response: {\"error\":\"Delivery not found at provider (mock)\"}"
+        },
+        "DLV-MOCK-0611": {
+          "partner": "GHN",
+          "deliveryId": "DLV-MOCK-0611",
+          "merchantOrderId": "VD-MOCK-0611",
+          "status": "exception",
+          "subStatus": null,
+          "service": "2",
+          "timeline": {
+            "create": "2026-11-18T07:00:00",
+            "allocate": "2026-11-18T07:10:00",
+            "pickup": null,
+            "dropoff": null,
+            "completed": null,
+            "cancel": null,
+            "return": null,
+            "fail": null
+          }
+        },
+        "DLV-MOCK-0612": {
+          "partner": "AHAMOVE",
+          "deliveryId": "DLV-MOCK-0612",
+          "merchantOrderId": "VD-MOCK-0612",
+          "status": "COMPLETED",
+          "subStatus": "FAILED",
+          "service": "SGN-BIKE",
+          "timeline": {
+            "create": "2026-11-18T07:00:00",
+            "allocate": "2026-11-18T07:05:00",
+            "pickup": "2026-11-18T07:30:00",
+            "dropoff": null,
+            "completed": "2026-11-18T09:00:00",
+            "cancel": null,
+            "return": null,
+            "fail": null
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

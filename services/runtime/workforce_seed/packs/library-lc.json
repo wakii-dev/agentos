@@ -1,6 +1,6 @@
 {
   "pack_id": "library-lc",
-  "pack_version": "1.9.0",
+  "pack_version": "1.10.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for the Long Châu (RSA Thuốc) order / payment reads served by aegis (spec ams-inc-03-1-aegis R-1 / R-2, T-1; aegis MR !149): lc-order-read (getOrderByOrderCode — the order and its paymentRequestCode) and lc-payment-read (getPaymentRequest — the payment request and its paymentCode; getPaymentHistory — isPayment, amounts and the bank-transfer transactions).",
@@ -20,7 +20,8 @@
     "#2219 (INC-19.1, aegis MR !315 MERGED 17/11, điều kiện aegis #314): + mcp_lc_refund_read_get_refund_by_order_code@1.0.0 on the new server lc-refund-read (longchau/debitservice GET /api/debit-service/refund/by-order-code/{orderCode}, RefundDto allowlist: status 0/1/2, amounts, payment methods/codes, partner, reasonReject, employee CODES; no customer field). Mock fixture tools/mcp_mock/fixtures/lc-refund-read.json.",
     "1.7.0 (spec ams-sr-24-01 R-1 / R-2 / R-3, T-1; aegis MR !320 merged and delivered to CI 2026-11-18, T-A): two NEW definitions — mcp_lc_inventory_read_get_inventory_items_shops (server lc-inventory-read, tool getInventoryItemsShops: the stock of ONE sku at ONE shop per warehouse, quantity / quantityOrder = 'Đã đặt (book)' / quantityAvailable = quantity − quantityOrder + quantityUnits; a line with every number 0 is dropped by the service ⇒ no line = 0, never an error) and mcp_lc_booking_read_get_booking_transaction_by_sku_whs_code (server lc-booking-read, tool getBookingTransactionBySkuWhsCode: the open booking transactions of ONE sku at one shop in a date window, newest first, paged from 1 without a total, no status field and no person name — createdByName cut at aegis). whsCode / whsCodes are not exposed (absent ⇒ every warehouse, CI 2026-11-17). Every earlier entry is unchanged. Contract test: services/tests/test_lc_inventory_booking_library_defs.py.",
     "1.8.0 (agentos #2025 INC-06.1, aegis MR !347 merged 19/11/2026, duyệt có điều kiện aegis #350): one NEW definition mcp_lc_shipment_read_get_shipment_booking (server lc-shipment-read, tool getShipmentBooking: the booking the shipment service holds for one planningId — status code / name / enum, last change, carrier, delivery ids, timeline; read L0, credential required). Outputs = output_schema keys = aegis select. Grant only to use cases with dataClasses ≥ personal, never beside a send-out tool (aegis #350 D1); not granted until the A0 of the path is measured. getOrderHistory keeps 1.0.0: its shipment OBJECT gains carrierCode / statusCodeCurrent / deliveryId / planningId in the mock contract (D7).",
-    "1.9.0 (agentos #2465 SR-04.2, spec ams-sr-04-2 R-5 / T-3; aegis lc-be-helpdesk-service servers lc-family-read + lc-family-write): four NEW definitions — mcp_lc_family_read_find_family_customer (findFamilyCustomer: SĐT → customerId), mcp_lc_family_read_get_family_by_customer (getFamilyByCustomer: familyId, tên gói, trạng thái, số thành viên; read L0), mcp_lc_family_read_get_family_by_id (getFamilyById: đọc lại theo mã sau khi huỷ; read L0) and mcp_lc_family_write_inactivate_family (inactivateFamily: huỷ tài khoản gia đình; WRITE L3, idempotency run_step, chỉ sau thẻ duyệt). Outputs = output_schema keys of tools/mcp_mock/fixtures/lc-family-{read,write}.json (= the aegis response.select)."
+    "1.9.0 (agentos #2465 SR-04.2, spec ams-sr-04-2 R-5 / T-3; aegis lc-be-helpdesk-service servers lc-family-read + lc-family-write): four NEW definitions — mcp_lc_family_read_find_family_customer (findFamilyCustomer: SĐT → customerId), mcp_lc_family_read_get_family_by_customer (getFamilyByCustomer: familyId, tên gói, trạng thái, số thành viên; read L0), mcp_lc_family_read_get_family_by_id (getFamilyById: đọc lại theo mã sau khi huỷ; read L0) and mcp_lc_family_write_inactivate_family (inactivateFamily: huỷ tài khoản gia đình; WRITE L3, idempotency run_step, chỉ sau thẻ duyệt). Outputs = output_schema keys of tools/mcp_mock/fixtures/lc-family-{read,write}.json (= the aegis response.select).",
+    "1.10.0 (agentos #2499 INC-06.1, aegis MR !388 merged 26/11/2026): one NEW definition mcp_lc_carrier_read_get_carrier_delivery (server lc-carrier-read, tool getCarrierDelivery: the status the CARRIER holds for one delivery, read live through shipment-integration-api POST /api/integration/v1/delivery/detail {providerId, deliveryId}; status is the carrier's RAW code, one code set per carrier; timeline is an object of milestone times). Outputs = output_schema keys = aegis select (partner, deliveryId, merchantOrderId, status, subStatus, service, timeline). Read L0, credential required. Carriers without a detail-order handler (Viettel Post, NhatTin, LCD, 247, VanLoi…) fail the call. Every earlier entry is unchanged. Contract test: services/tests/test_lc_carrier_library_defs.py."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -1733,6 +1734,101 @@
             "version": 1,
             "provenance": {
                 "library_key": "mcp:lc-family-write.inactivateFamily"
+            }
+        }
+    },
+    {
+        "skill_id": "mcp_lc_carrier_read_get_carrier_delivery",
+        "version": "1.0.0",
+        "status": "published",
+        "mcp_server": "lc-carrier-read",
+        "tools": [
+            "getCarrierDelivery"
+        ],
+        "credential": "required",
+        "delegation_level": "L0",
+        "parameters": [
+            {
+                "name": "provider_id",
+                "description": "IntegrationProviderId của nhà vận chuyển (Guid)",
+                "required": true
+            },
+            {
+                "name": "delivery_id",
+                "description": "Mã đơn phía hãng — shipment.deliveryId của getOrderHistory",
+                "required": true
+            }
+        ],
+        "spec": {
+            "skill_id": "mcp_lc_carrier_read_get_carrier_delivery",
+            "name": "Trạng thái vận đơn tại nhà vận chuyển (aegis)",
+            "skill_type": "fetch",
+            "mission": "Đọc trạng thái một vận đơn ngay tại nhà vận chuyển qua hệ thống tích hợp vận chuyển Long Châu (aegis lc-carrier-read, shipment-integration-api delivery/detail): partner (hãng), status (mã trạng thái THÔ của hãng, mỗi hãng một bộ mã), subStatus, service, deliveryId, merchantOrderId, timeline (create, allocate, pickup, dropoff, completed, cancel, return, fail) — chỉ đọc; providerId = IntegrationProviderId của hãng (Guid); hãng chưa hỗ trợ đọc chi tiết (Viettel Post, Nhất Tín, Long Châu Delivery…) hoặc lỗi 4xx/5xx ⇒ chưa đọc được trạng thái hãng; không người gửi / nhận / tài xế / địa chỉ / tiền.",
+            "inputs": [
+                {
+                    "name": "provider_id",
+                    "type": "string",
+                    "required": true,
+                    "description": "IntegrationProviderId của nhà vận chuyển (Guid)"
+                },
+                {
+                    "name": "delivery_id",
+                    "type": "string",
+                    "required": true,
+                    "description": "Mã đơn phía hãng — shipment.deliveryId của getOrderHistory"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "partner",
+                    "type": "string"
+                },
+                {
+                    "name": "deliveryId",
+                    "type": "string"
+                },
+                {
+                    "name": "merchantOrderId",
+                    "type": "string"
+                },
+                {
+                    "name": "status",
+                    "type": "string"
+                },
+                {
+                    "name": "subStatus",
+                    "type": "string"
+                },
+                {
+                    "name": "service",
+                    "type": "string"
+                },
+                {
+                    "name": "timeline",
+                    "type": "object"
+                }
+            ],
+            "operations": [
+                {
+                    "id": "call_get_carrier_delivery",
+                    "kind": "fetch",
+                    "description": "Đọc trạng thái một vận đơn ngay tại nhà vận chuyển qua hệ thống tích hợp vận chuyển Long Châu (aegis lc-carrier-read, shipment-integration-api delivery/detail): partner (hãng), status (mã trạng thái THÔ của hãng, mỗi hãng một bộ mã), subStatus, service, deliveryId, merchantOrderId, timeline (create, allocate, pickup, dropoff, completed, cancel, return, fail) — chỉ đọc; providerId = IntegrationProviderId của hãng (Guid); hãng chưa hỗ trợ đọc chi tiết (Viettel Post, Nhất Tín, Long Châu Delivery…) hoặc lỗi 4xx/5xx ⇒ chưa đọc được trạng thái hãng; không người gửi / nhận / tài xế / địa chỉ / tiền.",
+                    "params": {
+                        "source": "mcp",
+                        "server": "lc-carrier-read",
+                        "tool": "getCarrierDelivery",
+                        "idempotency": "none",
+                        "arguments": {
+                            "providerId": "${provider_id}",
+                            "deliveryId": "${delivery_id}"
+                        }
+                    }
+                }
+            ],
+            "acceptance_criteria": [],
+            "version": 1,
+            "provenance": {
+                "library_key": "mcp:lc-carrier-read.getCarrierDelivery"
             }
         }
     }
