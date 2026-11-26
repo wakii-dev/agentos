@@ -8,7 +8,8 @@
     "#2333 review P1: Bước 4.1 evaluated by the SAME skill as W1-01 (s00r_required, ams_ticket_required_check@1.1.0, summary + description + comments; chat inputs via provided); s00b_ticket_facts no longer re-evaluates the rows.",
     "#2333 delta review: one ticket text (s00b reads s00r_required.text / key); chat-input validity moved verbatim into s00p_chat_inputs before the gate.",
     "#2403: đọc sổ bình luận theo tenant/ticket trước ams_ticket_required_check@1.2.0; không đổi nội dung bình luận.",
-    "1.1.0 (#2132 tiếp, chuẩn INC-08.1 điểm 4 + 6; tái hiện CI run_fb2ae32d13144ed1 / TADS-67457: handoff missing_info không mang chữ phản hồi Requester): s03d thêm reply_result / reply_cause — chữ là DỮ LIỆU của ams_w2_conclusions 1.34.0 (requester_reply_result / requester_reply_cause, đọc qua s03b), «Đơn <mã>: » khi mã hợp lệ, mục ticket còn thiếu đứng trước nguyên nhân khi missing_info / info_incomplete; s03e_handoff business_keys + reply_cause, reply_result; ảnh truyền evidence_ref + evidence_filename (như INC-08.1), bỏ evidence_files. Bảng có dòng cho MỌI kết luận s03a (missing_info, order_not_found, info_incomplete không PL; order_read PL1.1). UC vẫn tự kiểm dữ liệu ticket (bỏ cổng UC chờ diff W1, như SR-13.1). Review P2: s03e_handoff chỉ chạy khi s03b tìm THẤY dòng bảng (rows_mapped.0.conclusion — table_lookup là left merge, check_id luôn còn); không có dòng ⇒ degrade nêu kết luận + project (như INC-08.1 s03h), không chuyển W1-02 với PL + chữ rỗng."
+    "1.1.0 (#2132 tiếp, chuẩn INC-08.1 điểm 4 + 6; tái hiện CI run_fb2ae32d13144ed1 / TADS-67457: handoff missing_info không mang chữ phản hồi Requester): s03d thêm reply_result / reply_cause — chữ là DỮ LIỆU của ams_w2_conclusions 1.34.0 (requester_reply_result / requester_reply_cause, đọc qua s03b), «Đơn <mã>: » khi mã hợp lệ, mục ticket còn thiếu đứng trước nguyên nhân khi missing_info / info_incomplete; s03e_handoff business_keys + reply_cause, reply_result; ảnh truyền evidence_ref + evidence_filename (như INC-08.1), bỏ evidence_files. Bảng có dòng cho MỌI kết luận s03a (missing_info, order_not_found, info_incomplete không PL; order_read PL1.1). UC vẫn tự kiểm dữ liệu ticket (bỏ cổng UC chờ diff W1, như SR-13.1). Review P2: s03e_handoff chỉ chạy khi s03b tìm THẤY dòng bảng (rows_mapped.0.conclusion — table_lookup là left merge, check_id luôn còn); không có dòng ⇒ degrade nêu kết luận + project (như INC-08.1 s03h), không chuyển W1-02 với PL + chữ rỗng.",
+    "1.1.1 (#2485, khuôn SR-22.2 #2433): Bước 5 có Assignee — s03d thêm team_row + handoff_team (team của dòng ams_w2_conclusions khi có PL; ams_w2_conclusions 1.36.0: order_read mang team rsa_offline), s03e_handoff truyền assignee_team (business_keys + handoff_inputs) ⇒ W1-02 tra ams_team_pic theo Project + đội thay cho 3 người của PL1.1."
   ],
   "workflow": {
     "data_classes": [
@@ -1271,6 +1272,7 @@
                 "reason": "${s03b_conclusion.rows_mapped.0.reason}",
                 "pl_row": "${s03b_conclusion.rows_mapped.0.pl?}",
                 "assignee_row": "${s03b_conclusion.rows_mapped.0.assignee?}",
+                "team_row": "${s03b_conclusion.rows_mapped.0.team?}",
                 "evidence_ref": "${s03c_evidence.report.ref?}",
                 "evidence_filename": "order-log-evidence-${run_id}.png",
                 "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
@@ -1322,6 +1324,10 @@
                 "expr": "col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else None"
               },
               {
+                "as": "handoff_team",
+                "expr": "cell_text(col['team_row']) if col['has_pl'] == 1 and cell_text(col['team_row']) != '' else None"
+              },
+              {
                 "as": "conclusion_sentence",
                 "expr": "'Kết luận: ' + cell_text(col['reason']) + '.' + ((' Chuyển ' + cell_text(col['handoff_pl']) + ((', người phụ trách ' + cell_text(col['handoff_assignee'])) if cell_text(col['handoff_assignee']) != '' else ', người phụ trách theo PL') + '.') if col['has_pl'] == 1 else '')"
               },
@@ -1359,6 +1365,7 @@
             ],
             "business_keys": [
               "assignee",
+              "assignee_team",
               "pl",
               "monitor",
               "reply_cause",
@@ -1366,6 +1373,7 @@
             ],
             "handoff_inputs": {
               "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
+              "assignee_team": "${s03d_ticket_text.rows_derived.0.handoff_team?}",
               "evidence_filename": "order-log-evidence-${run_id}.png",
               "evidence_ref": "${s03c_evidence.report.ref?}",
               "issue_key": "${issue_key}",
@@ -1429,7 +1437,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.1.0"
+    "version": "1.1.1"
   },
   "external_tables": [
     "ams_required_fields"

@@ -87,6 +87,7 @@
     "#2383 phần A (2026-11-20, spec document-image-read R-15 / R-16 / R-17): INC-03.1 2.11.0 + INC-03.2 2.10.0, ams_w2_conclusions 1.26.0 — (1) mã đơn theo DẠNG 23 số, không theo nhãn (thay phần nhãn của R-14): s02e quét chữ OCR của chính ảnh (scan_chars đầu) theo từng dòng (run_long: ≥ 23 chữ số có thể xen khoảng trắng / . / -) và nối đuôi dòng với đầu dòng sau (run_tail + run_head, mã tách 2 dòng); bỏ các ký tự code_strip rồi phải đúng 23 số; trùng nhau gộp; có mã thuộc ticket (input codes = s00b run_codes) thì chỉ giữ mã của ticket; còn đúng MỘT mã ⇒ lấy (2 mã khác ticket ⇒ trống; 1 mã khác ⇒ code_mismatch như cũ); trường ảnh đã đọc không đổi. order_code_labels / label_value bỏ. (2) epic TADS-18205 theo use case: 7 dòng INC-03.1 / INC-03.2 của ams_w2_conclusions, s06i_handoff truyền epic = s06d_conclusion epic cho W1-02. (3) mẫu comment team mới (B chốt nguyên văn): s06f team_text (dữ liệu: lời chào có chỗ giữ {assignee} — W1-02 1.41.0 thay bằng tag người phụ trách —, kênh «Web NT Long Châu», hiện tượng, câu đính kèm, lời cảm ơn) + team_comment = các dòng nối bằng xuống dòng; INC-03.2 thêm «- Voucher: <serial>: đã sử dụng | chưa sử dụng; …» ngay sau «- Mã đơn hàng: …». team_ids không đổi (INC-03.1 paid; INC-03.2 paid_voucher_used, paid_voucher_unused — đều isPayment true, câu «RSA đã map tiền» đúng). pack_version stays 0.7.0.",
     "#2426 (2026-11-23, spec ams-inc-03-overlay-detail-partial R-1..R-4, ticket TADS-67497 run_f6e5aad61480481d): INC-03.1 2.14.0 + INC-03.2 2.13.0 (on top of #2420's 2.13.0 / 2.12.0) — (R-1) bước mới s02d3_detail_candidates (column_derive) chọn ảnh cần đọc lại số đơn: ảnh đã đọc được (không chỉ «Trống…»), doc_type không phải transfer / order_detail, hoặc order_detail chưa có số đơn (dữ liệu lẫn read_value trống), và CHỈ khi còn mã đơn của ticket chưa có ảnh chi tiết (detail_codes / missing_codes, cùng luật số cuối suffix_min…suffix_max); bước mới s02d4_detail_reread (document_image_extract@1.1.0, for_each detail_items, on_item_error continue, như s02d2) đọc lại ba trường doc_type + order_number (số đơn góc trên bên trái, kể cả khi nền bị popup / hộp thoại làm tối) + amount (AD-3: ảnh chi tiết chỉ được xác nhận khi có cả số đơn và số tiền; số tiền vẫn chỉ được xác nhận bằng luật hệ thống có sẵn của s04i — khớp tổng tiền đơn hoặc một giao dịch RSA). (R-2) s02e detail_reread / fields_dr: chỉ khi lần đọc lại ra doc_type order_detail VÀ số đơn (bỏ code_strip, 6–9 chữ số) TRÙNG ĐÚNG số cuối một mã đơn của ticket VÀ có số tiền (của lần đọc lại, hoặc của lượt đọc đầu) thì ảnh thành order_detail (evidence source reread_detail; trường OCR không xác nhận ⇒ unverified ⇒ pending ⇒ s04i sys_ok / sys_confirmed như #2360 — không có luật nhận thứ hai); số đơn đúng nhưng không có số tiền ⇒ ảnh giữ nguyên, dòng others nêu dr_no_amount_why thay cho other_why; khác / trống ⇒ ảnh giữ nguyên (others với dòng lý do #2415 R-9); lỗi gọi ⇒ ảnh giữ nguyên + dr_failed_why trong dòng others / missing. (R-3) s06b n_concluded / partial / conclusion_key; s06c luật mới partial (có đơn kết luận được + có đơn cần Requester; INC-03.2 thêm n_no_voucher == 0) trước needs_requester (needs_requester thêm partial == 0, mọi luật vẫn loại trừ nhau); s06d tra ams_w2_conclusions theo conclusion_key (= kết luận paid / not_paid / mixed … của các đơn kết luận được; bảng không đổi); s06d / s06g / s06i (guard + degrade_when_skipped) / s06j nhận partial; s06f concluded_ids (dữ liệu) ⇒ W1-02 chỉ mang đơn kết luận được (ticket_note w102_lines, ảnh bằng chứng w102_rows + w102_phrase, team_comment w102_codes_text), W1-04 chỉ đơn còn thiếu (reply_cause / reply_action vốn chỉ có đơn có lỗi), keep_status giữ nguyên. (R-4, AD-4) s06f reply_result của partial, theo thứ tự: «Đã xác nhận thanh toán của đơn A.» (paid_codes) → «Đơn C khớp ảnh nhưng RSA chưa ghi nhận thanh toán.» (unpaid_codes, unpaid_ids dữ liệu) → «Chưa xác nhận được thanh toán của đơn B.» (ask_codes), câu không có đơn thì bỏ; needs_requester như cũ. (AD-5) INC-03.2 đơn no_voucher + đơn thiếu giữ needs_requester; ghi chú W1-02 của partial chỉ phần đơn đã kết luận. Bước s02d3 / s02d4 thêm tay vào draft (khung) + overlay (giá trị) + finished pack như #2415. pack_version stays 0.7.0.",
     "#2132 tiếp (SR-22.1 1.1.0, chuẩn INC-08.1): ams_w2_conclusions 1.34.0 (sau ci 1.33.0 SR-13.1 #2172 + SR-24.01 #2377) — SR-22.1 TADS có dòng cho mọi kết luận (order_read PL1.1; order_not_found, info_incomplete, missing_info không PL) kèm requester_reply_result / requester_reply_cause (chữ nháp, chờ AMS duyệt Q-SR221-03); wf_ams_sr_22_1 1.1.0 đọc qua s03b.",
+    "#2485 (khuôn SR-22.2 #2433): ams_w2_conclusions 1.36.0 (sau ci 1.35.0 #2484) — dòng SR-22.1 order_read (PL1.1) mang team rsa_offline: ams_assignee_by_pl TADS·PL1.1 có 3 người nên W1-02 không chọn được Assignee; sheet AMS «Bước 5: PL1.1, Assignee RSA TrungTM7». wf_ams_sr_22_1 1.1.1: s03d_ticket_text thêm cột handoff_team (team của dòng kết luận khi có PL), s03e_handoff truyền assignee_team (business_keys + handoff_inputs).",
     "#2472 (2026-11-25, comment FADS-52585 của run_f5790183ca8a4f0f → run_c5e24d9e526f44ad nêu kết luận 8c năm lần): INC-21.1 1.6.7 — ticket_note mỗi SKU MỘT dòng: câu theo nhánh ([8c] …) nếu có, không thì dòng «chưa tra được» (s05d ticket_line); bỏ khối «Phản hồi / ghi chú đề xuất» lặp lại và dòng liệt kê mọi mục đã kiểm (vẫn có trong ảnh bằng chứng + bảng kết quả của lượt); «Kết luận của ticket» chỉ khi có từ hai dòng SKU; câu «Chuyển PL …» đứng riêng và không còn bị rớt khi kết luận có PL mà không có đội (handoff_team rỗng làm cả câu thành rỗng — nhánh Data).",
     "#2171 Pha 3 (2026-11-25, spec ams-inc-14-1-aegis R-10…R-12, thiết kế Pha 2 duyệt msg_91a78393c5f2 + quyết định chủ U7 2026-11-25; live TADS-67594 run_ecf68d5312c249e3): wf_ams_inc_14_1 2.1.0 — (A) MỘT bàn giao WF-W1-02 cho mọi kết luận: s03e_handoff guard mọi check_id, business_keys [assignee_team, pl, monitor, reply_cause, reply_result], truyền reply_result / reply_cause / reply_action; s03f_handoff (thẳng WF-W1-04, item_key :reply) bỏ — kết luận không PL (order_not_found, not_paid) ⇒ W1-02 giữ trạng thái (#2393) rồi chuyển W1-04 phản hồi Requester (keep_status true). (B) dữ liệu bắt buộc ở MỘT nơi: ảnh + mã đơn + shop là dòng ams_required_fields của W1 (cổng W1-01 hỏi Requester một lần); UC bỏ missing / complete / luật missing_info — s00b chỉ còn đọc ticket + Monitor + số đơn tách được (go), thiếu ⇒ dừng có lý do cho AMS, không comment; ticket không ghi shop ⇒ không đối chiếu shop (không suy ra «không khớp»). (403) RSA từ chối (upstream_forbidden) nói «không đọc được đơn» thay «không tìm thấy đơn (đơn không tồn tại hoặc khách đã ẩn đơn)» như SR-22.1 (#2132): 403 không chứng minh đơn không tồn tại. Câu phản hồi Requester cho paid: chưa có (chờ AMS) ⇒ để trống như 2.0.6.",
     "#2171 Pha 4 (2026-11-25, rà độc lập P2-1 / P2-2 / P3-3 / P3-5): wf_ams_inc_14_1 2.1.0 (chưa phát hành) — s00b đọc số đơn / shop trên CÙNG chữ cổng W1-01 ams_required_fields đọc (tiêu đề + mô tả + mọi comment, 10000 ký tự), nhãn SO đúng dạng ở cả hai bên: «*SO*|», «SO/Chứng từ» (đậm hoặc không, sau đó «|» / «:» hoặc khoảng trắng), «h3. SO» đúng nhãn (không còn khớp «h3. Số điện thoại»); lý do dừng thiếu số đơn không khẳng định cổng đã hỏi Requester; phản hồi order_not_found tách «không đọc được đơn» (RSA từ chối / không trả) với «không khớp ticket» (đơn đọc được, khác shop); s03e dừng có lý do khi paid không có dòng ams_w2_conclusions và không có PL nhập tay (khuôn INC-08.1 s03h).",
@@ -936,7 +937,7 @@
           "project": "TADS",
           "requester_reply_cause": "AMS đã đọc user thao tác theo bước, giờ tạo / thu tiền / hoàn tất và lần sửa đơn cuối (xem ghi chú và ảnh đính kèm); đội dự án kiểm tiếp thao tác của user anh/chị nêu.",
           "requester_reply_result": "đã kiểm log thao tác của user trên đơn.",
-          "team": "",
+          "team": "rsa_offline",
           "use_case": "SR-22.1"
         },
         {
@@ -1496,7 +1497,7 @@
           "use_case": "INC-06.1"
         }
       ],
-      "version": "1.35.0"
+      "version": "1.36.0"
     },
     {
       "columns": [
@@ -35930,6 +35931,7 @@
                   "reason": "${s03b_conclusion.rows_mapped.0.reason}",
                   "reply_cause_row": "${s03b_conclusion.rows_mapped.0.requester_reply_cause?}",
                   "reply_result_row": "${s03b_conclusion.rows_mapped.0.requester_reply_result?}",
+                  "team_row": "${s03b_conclusion.rows_mapped.0.team?}",
                   "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
                   "ticket_unread_text": "${s00b_ticket_facts.rows_derived.0.ticket_unread_text}"
                 }
@@ -35973,6 +35975,10 @@
                 {
                   "as": "handoff_assignee",
                   "expr": "col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else None"
+                },
+                {
+                  "as": "handoff_team",
+                  "expr": "cell_text(col['team_row']) if col['has_pl'] == 1 and cell_text(col['team_row']) != '' else None"
                 },
                 {
                   "as": "conclusion_sentence",
@@ -36022,6 +36028,7 @@
               ],
               "business_keys": [
                 "assignee",
+                "assignee_team",
                 "pl",
                 "monitor",
                 "reply_cause",
@@ -36029,6 +36036,7 @@
               ],
               "handoff_inputs": {
                 "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
+                "assignee_team": "${s03d_ticket_text.rows_derived.0.handoff_team?}",
                 "evidence_filename": "order-log-evidence-${run_id}.png",
                 "evidence_ref": "${s03c_evidence.report.ref?}",
                 "issue_key": "${issue_key}",
@@ -36089,7 +36097,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.1.1"
     },
     {
       "data_classes": [
