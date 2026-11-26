@@ -215,12 +215,12 @@ def test_every_l3_write_follows_an_approval_that_never_auto_skips(wf_id):
         assert enforced_approval_upstream(list(steps.values()), steps[sid]), sid
 
 
-#: SR-05.1 1.3.0 (spec ams-sr-05-1-go-live R-6): every DSMS write reads the ONE value s01f_shop_value
+#: SR-05.1 1.3.0 (spec ams-sr-05-1-go-live R-6): every DSMS write reads the ONE value s01g_shop_value
 #: built (given shop_value, or reference shop + shop_fields) and runs only when that value is complete
 #: (``ready``: all 20 required Shop fields, checked by the step itself — test_dsms_aegis_w6_guards) and
 #: is for THIS shop.
-_VALUE_OK = ("s01f_shop_value.rows_derived.0.ready == 1 and "
-             "s01f_shop_value.rows_derived.0.value.code == shop_code")
+_VALUE_OK = ("s01g_shop_value.rows_derived.0.ready == 1 and "
+             "s01g_shop_value.rows_derived.0.value.code == shop_code")
 
 
 def test_declared_degrade_branches():
@@ -239,8 +239,8 @@ def test_declared_degrade_branches():
     # is for THIS shop and carries all 20 required Shop-template fields; a partial match (total 1, another
     # code) or two rows writes nothing; the warehouse needs the same complete, matching value
     value_ok = _VALUE_OK
-    assert s05["s05_create_dsms_shop"]["params"]["value"] == "${s01f_shop_value.rows_derived.0.value}"
-    assert s05["s04c_update_value"]["inputs"]["rows"][0]["value"] == "${s01f_shop_value.rows_derived.0.value}"
+    assert s05["s05_create_dsms_shop"]["params"]["value"] == "${s01g_shop_value.rows_derived.0.value}"
+    assert s05["s04c_update_value"]["inputs"]["rows"][0]["value"] == "${s01g_shop_value.rows_derived.0.value}"
     assert s05["s04d_update_dsms_shop"]["guard"] == f"{exact} and {value_ok}"
     assert s05["s05_create_dsms_shop"]["guard"] == f"s04a_find_dsms_shop.items.0.total == 0 and {value_ok}"
     assert s05["s06a_find_dsms_warehouse"]["guard"] == (
