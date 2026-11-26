@@ -257,8 +257,11 @@ def test_w1_01_attachment_text_then_extract_then_rule(db, engine, tmp_path):
     pack = bound_pilot(W1)
     seed_worker_pack(db, pack, tenant_id=TENANT)
     _publish_w1_02(db, pack)  # #2062: missing fields hand the ticket back to W1-02 first
-    run, steps, _ = _run(db, tmp_path, f"{wf}.{TENANT}", {
-        "ticket": {"key": "AMS-101", "reporter": "nv.mau02"}})
+    from services.runtime.session_runner_gate import RUN_ACTOR_INPUT_KEY
+
+    run, steps, _ = _run(db, tmp_path, f"{wf}.{TENANT}", {  # a ticket poll acts as the owner
+        "ticket": {"key": "AMS-101", "reporter": "nv.mau02"},
+        RUN_ACTOR_INPUT_KEY: pack["worker"]["owner_sub"]})
     assert run["status"] == "succeeded", run.get("error")
     assert not [c for c in engine["mcp"].calls if c["key"]]  # rejected ⇒ no write
     attach = steps[_w1(wf, "jira_get_attachment")]
