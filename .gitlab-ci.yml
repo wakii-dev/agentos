@@ -399,20 +399,29 @@ be-checks:
   # because --maxfail=5 stopped it early). Six file-shards (CI_NODE_INDEX/TOTAL), the lints once.
   parallel: 6
   timeout: 2h
+  # #2445: pip wheels cached across runs/shards (keyed on the dependency files); the six
+  # shards otherwise each download the full requirements on every pipeline.
+  variables:
+    PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  cache:
+    key:
+      files: [services/requirements.txt, pyproject.toml]
+      prefix: be-pip
+    paths: [.cache/pip]
   before_script:
     # pytest-asyncio + pytest-xdist are REQUIRED by the test suite: the addopts in
     # pyproject.toml use `-n auto --dist loadgroup` (xdist) and 28+ test files use
     # `@pytest.mark.asyncio`. Without them the subset cannot run (xdist) or silently
     # no-ops async tests. requirements.txt carries the rest of the test deps.
-    - pip install --no-cache-dir ruff==0.16.0 pytest pytest-rerunfailures pytest-asyncio pytest-xdist pydantic pydantic-settings
+    - pip install ruff==0.16.0 pytest pytest-rerunfailures pytest-asyncio pytest-xdist pydantic pydantic-settings
     # media-types = /etc/mime.types: the runtime images ship it (2b56c558); without it
     # Python cannot type .xlsx/.docx (test_image_mime_types, test_download_token_auth).
     # git: tests read the repo (test_kb_uat_ready, test_shell_no_grep_q_under_pipefail, #2445)
     - apt-get update && apt-get install -y --no-install-recommends nodejs media-types git && rm -rf /var/lib/apt/lists/*
     # CPU torch FIRST, as the images do (services/requirements.txt): the default CUDA wheel
     # pulls several GB of nvidia-* per shard that no test uses (#2445)
-    - pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.14.1
-    - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
+    - pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1
+    - pip install -e . 2>/dev/null || pip install -r services/requirements.txt 2>/dev/null || true
   script:
     - '[ "${CI_NODE_INDEX:-1}" != 1 ] || ruff check services/ scripts/'   # mandatory (shard 1): runtime and repository tooling share one lint gate
     - '[ "${CI_NODE_INDEX:-1}" != 1 ] || bash scripts/lint-guardrails.sh' # mandatory (shard 1): size ratchet + code-health rules
