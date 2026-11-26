@@ -66,35 +66,16 @@ def _shipped_inputs():
                     yield path.stem, wf["id"], item
 
 
-#: Inputs the W1 pack declares hand-off-only BY HAND (not widened): the values W1-01 / the
-#: use-case workflows hand to W1-02 / W1-04 — #1888 (ca9bc9b8) assignee_team + evidence,
-#: #1945 fields_only, #2054 monitor_only, #2062 confirmed / transition_only, #2158 keep_status,
-#: #2259 assign_only, #2266 greeting, #2302 evidence_files, #2334 reply_*, #2360 team_comment,
-#: #2380 chat_decided, #2454 reply_greeting.
-AUTHORED_HANDOFF_ONLY = {
-    ("wf_ams_w1_02", name) for name in (
-        "assignee_team", "evidence_ref", "evidence_filename", "evidence_files", "fields_only",
-        "monitor_only", "confirmed", "transition_only", "assign_only", "reply_result",
-        "reply_cause", "reply_action", "reply_greeting", "team_comment", "chat_decided")} | {
-    ("wf_ams_w1_04", name) for name in ("keep_status", "greeting", "evidence_files")}
-
-
 def test_the_shipped_packs_flag_exactly_the_widened_inputs():
     flagged = widened = 0
-    authored = set()
     for stem, wf_id, item in _shipped_inputs():
         is_widened = WIDENED_NOTE in str(item.get("note") or "")
-        is_authored = (wf_id, item["name"]) in AUTHORED_HANDOFF_ONLY
-        assert (item.get(HANDOFF_ONLY_KEY) is True) == (is_widened or is_authored), (
-            stem, wf_id, item["name"])
-        if is_widened or is_authored:
+        assert (item.get(HANDOFF_ONLY_KEY) is True) == is_widened, (stem, wf_id, item["name"])
+        if is_widened:
             assert item["required"] is False, (stem, wf_id, item["name"])
-        if is_authored:
-            authored.add((wf_id, item["name"]))
         flagged += item.get(HANDOFF_ONLY_KEY) is True
         widened += is_widened
-    assert authored == AUTHORED_HANDOFF_ONLY  # every listed one is still shipped
-    assert flagged == widened + len(authored) and widened > 0
+    assert flagged == widened > 0
 
 
 def test_sr_10_1_has_35_handoff_only_inputs_and_no_slot_for_any():
