@@ -127,6 +127,7 @@ def _with_gate(wf_id: str, row: dict) -> dict:
 
 # --------------------------------------------------------------------------------- B1
 ORDER = "ICT-MOCK-0201"
+ORDER_23 = "99001000000000000002101"  # 23 digits: an order code, never a user code
 USER_OK = "Mã user thao tác: NV-MOCK-011."
 GOAL_OK = "Mong muốn: xác nhận KM áp đúng điều kiện."
 TIME_OK = "Áp lúc 10:02 ngày 04/11/2026."
@@ -156,6 +157,8 @@ CASES_232 = [
     ("user_other_wording", f"Nhân viên 106119 thao tác. {PROMO_OK} {TIME_OK} {GOAL_OK}", []),
     ("user_nv_wording", f"NV 106119 thao tác. {PROMO_OK} {TIME_OK} {GOAL_OK}", []),
     ("user_without_digit_is_not_a_code", f"Mã user thao tác: khuyentb. {PROMO_OK} {TIME_OK} {GOAL_OK}", [M_USER]),
+    # #2505: a 23-digit order code after «user tạo đơn» is the order, not the user (#2132 F-2)
+    ("order_code_after_user_tao_don_is_not_a_user", f"Nhờ check user tạo đơn {ORDER_23} lúc 08:05. {PROMO_OK} {TIME_OK} {GOAL_OK}", [M_USER]),
     ("goal_without_colon", f"{USER_OK} {PROMO_OK} {TIME_OK} Mong muốn kiểm tra lại điều kiện KM.", []),
     ("goal_label_without_text", f"{USER_OK} {PROMO_OK} {TIME_OK}\nMong muốn:\nXin cảm ơn.", [M_GOAL]),
     ("goal_asked_with_de_nghi", f"{USER_OK} {PROMO_OK} {TIME_OK} Đề nghị kiểm tra điều kiện áp dụng.", []),
