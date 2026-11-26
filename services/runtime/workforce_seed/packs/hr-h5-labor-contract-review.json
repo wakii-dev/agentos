@@ -59,7 +59,7 @@
         "employee_personal_data",
         "labor_contract"
       ],
-      "data_purpose": "Chuẩn bị file import hợp đồng lao động (eContract) và hợp đồng trên PeopleX cho các nhân viên trong danh sách ký của HR: đọc từ Inside 18 trường (mã nhân viên, họ tên, ngày vào Long Châu, mã loại hợp đồng hiện tại, ngày hết hạn hợp đồng hiện tại, ngày sinh, giới tính, địa chỉ, số, ngày và nơi cấp CCCD, số điện thoại, email FPT, mã chức danh, level FPT, cờ đã có 2 HĐ xác định thời hạn liên tiếp, mã PeopleX, số hồ sơ nhân sự); điền vào file mẫu của HR để HR kiểm tra và tự import. Chỉ đọc, không gửi dữ liệu nhân viên vào mô hình (Nghị định 13/2023).",
+      "data_purpose": "Chuẩn bị file import hợp đồng lao động (eContract) và hợp đồng trên PeopleX cho các nhân viên trong danh sách ký của HR: đọc từ Inside 19 trường (mã nhân viên, họ tên, ngày vào Long Châu, mã loại hợp đồng hiện tại, ngày hết hạn hợp đồng hiện tại, ngày sinh, giới tính, địa chỉ, số, ngày và nơi cấp CCCD, số điện thoại, email FPT, mã chức danh, level FPT, cờ đã có 2 HĐ xác định thời hạn liên tiếp, mã PeopleX, số hồ sơ nhân sự, lương chức danh); điền vào file mẫu của HR để HR kiểm tra và tự import. Chỉ đọc, không gửi dữ liệu nhân viên vào mô hình (Nghị định 13/2023).",
       "definition": {
         "domain": "hr",
         "form": {
@@ -807,6 +807,22 @@
                 {
                   "as": "o_trong",
                   "expr": "null"
+                },
+                {
+                  "as": "luong_txt_inside",
+                  "expr": "regex_extract(cell_text(positionSalary), '^[ ]*(.*[^ ])[ ]*$', 1)"
+                },
+                {
+                  "as": "luong_inside",
+                  "expr": "'' if luong_txt_inside == '' else (cell_text(int(num(luong_txt_inside))) if num(luong_txt_inside) == int(num(luong_txt_inside)) else luong_txt_inside)"
+                },
+                {
+                  "as": "thieu_luong_inside",
+                  "expr": "'1' if luong_txt_inside == '' else ''"
+                },
+                {
+                  "as": "lech_luong_inside",
+                  "expr": "'1' if (luong_txt_inside != '' and not is_null(so_muc_luong) and num(luong_txt_inside) != so_muc_luong) else ''"
                 }
               ]
             },
@@ -2280,6 +2296,40 @@
                   "id": "w_ppx_hsns",
                   "reason": "Thiếu số hồ sơ nhân sự (employeeRecordNumber), không vào file PPX",
                   "severity": "warn"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "thieu_luong_inside",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "w_luong_thieu_inside",
+                  "reason": "Inside chưa có lương chức danh (positionSalary): chưa so được với Mức lương HĐ HR nhập §muc_luong§",
+                  "severity": "warn"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "lech_luong_inside",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "w_luong_lech_inside",
+                  "reason": "Mức lương HĐ HR nhập §muc_luong§ khác lương chức danh trên Inside (positionSalary) §luong_inside§",
+                  "severity": "warn"
                 }
               ],
               "reason_column": "canh_bao"
@@ -2308,7 +2358,7 @@
                 },
                 {
                   "as": "canh_bao",
-                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(canh_bao, '§currentContractEndDate§', cell_text(currentContractEndDate)), '§dateOfBirth§', cell_text(dateOfBirth)), '§employeeName§', cell_text(employeeName)), '§fptLevel§', cell_text(fptLevel)), '§idCardIssueDate§', cell_text(idCardIssueDate)), '§jobCode§', cell_text(jobCode)), '§ma_loai_hd§', cell_text(ma_loai_hd)), '§longChauStartDate§', cell_text(longChauStartDate)), '§ma_mau§', cell_text(ma_mau)), '§muc_luong§', cell_text(muc_luong)), '§muc_luong_pl§', cell_text(muc_luong_pl)), '§ngay_ket_thuc_bn§', cell_text(ngay_ket_thuc_bn)), '§ngay_quyet_dinh§', cell_text(ngay_quyet_dinh)), '§ten_nv§', cell_text(ten_nv)), '§thoi_han§', cell_text(thoi_han)), '§ma_nv_goc§', cell_text(ma_nv_goc)), '§ma_hd_ky§', cell_text(ma_hd_ky))"
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(canh_bao, '§currentContractEndDate§', cell_text(currentContractEndDate)), '§dateOfBirth§', cell_text(dateOfBirth)), '§employeeName§', cell_text(employeeName)), '§fptLevel§', cell_text(fptLevel)), '§idCardIssueDate§', cell_text(idCardIssueDate)), '§jobCode§', cell_text(jobCode)), '§ma_loai_hd§', cell_text(ma_loai_hd)), '§longChauStartDate§', cell_text(longChauStartDate)), '§ma_mau§', cell_text(ma_mau)), '§muc_luong§', cell_text(muc_luong)), '§muc_luong_pl§', cell_text(muc_luong_pl)), '§ngay_ket_thuc_bn§', cell_text(ngay_ket_thuc_bn)), '§ngay_quyet_dinh§', cell_text(ngay_quyet_dinh)), '§ten_nv§', cell_text(ten_nv)), '§thoi_han§', cell_text(thoi_han)), '§ma_nv_goc§', cell_text(ma_nv_goc)), '§ma_hd_ky§', cell_text(ma_hd_ky)), '§luong_inside§', cell_text(luong_inside))"
                 }
               ]
             },
@@ -3688,6 +3738,110 @@
             },
             "title": "Điền file import PPX (PeopleX)",
             "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08e_rejected"
+            ],
+            "id": "s12a_rejected_sheet",
+            "inputs": {
+              "rows": "${s08e_rejected.rows_templated}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "Mã NV",
+                  "field": "ma_nv"
+                },
+                {
+                  "as": "Tên NV",
+                  "field": "ten_nv"
+                },
+                {
+                  "as": "Mã mẫu",
+                  "field": "ma_mau"
+                },
+                {
+                  "as": "Lý do",
+                  "field": "ly_do_loi"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Cột tiếng Việt của danh sách Bị loại",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s12a_rejected_sheet"
+            ],
+            "guard": "s08_split.matched.0.check_id == 'bi_loai'",
+            "id": "s12b_rejected_file",
+            "inputs": {
+              "rows": "${s12a_rejected_sheet.rows_templated}"
+            },
+            "params": {
+              "filename": "hr07a-rejected-list.xlsx"
+            },
+            "skill_ref": {
+              "skill_id": "table_report_file",
+              "version": "1.0.1"
+            },
+            "title": "Xuất Excel danh sách Bị loại",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08w2_warnings"
+            ],
+            "id": "s13a_warning_sheet",
+            "inputs": {
+              "rows": "${s08w2_warnings.rows_templated}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "Mã NV",
+                  "field": "ma_nv"
+                },
+                {
+                  "as": "Tên NV",
+                  "field": "ten_nv"
+                },
+                {
+                  "as": "Cảnh báo",
+                  "field": "canh_bao"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Cột tiếng Việt của danh sách Cảnh báo",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s13a_warning_sheet"
+            ],
+            "guard": "s08w1_warned.matched.0.check_id == 'co_canh_bao'",
+            "id": "s13b_warning_file",
+            "inputs": {
+              "rows": "${s13a_warning_sheet.rows_templated}"
+            },
+            "params": {
+              "filename": "hr07a-warning-list.xlsx"
+            },
+            "skill_ref": {
+              "skill_id": "table_report_file",
+              "version": "1.0.1"
+            },
+            "title": "Xuất Excel danh sách Cảnh báo",
+            "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -3723,7 +3877,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.7.0"
+      "version": "1.8.0"
     },
     {
       "data_classes": [
