@@ -82,7 +82,7 @@ def test_moved_to_w2_as_the_fragment_long_chau_only_read_only_as_the_monitor():
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.2.0" and wf["status"] == "published"  # 2.2.0: ảnh RSA + AR, Epic, comment gọn (#2484); #2367 (code in name); 2.1.2: + voucher_code (handoff_only, #2414); 2.1.0: Monitor do người chạy chọn (#2218); 2.0.1: #2259 single_card  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert wf["version"] == "2.2.1" and wf["status"] == "published"  # 2.2.1: ảnh AR lỗi ghi «Chưa đọc được»; 2.2.0: ảnh RSA + AR, Epic, comment gọn (#2484); #2367 (code in name); 2.1.2: + voucher_code (handoff_only, #2414); 2.1.0: Monitor do người chạy chọn (#2218); 2.0.1: #2259 single_card  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     assert json.loads(FRAGMENT.read_text("utf-8"))["workflow"] == wf  # the shipped one IS the fragment
     assert all(w["id"] != WF for w in _pack(W3)["workflows"])
     assert "workflow:" + WF in pack["intent_labels"] and pack_v2.workflow_scope(pack, WF) == ["long_chau"]

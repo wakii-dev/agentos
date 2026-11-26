@@ -36780,7 +36780,7 @@
               "derivations": [
                 {
                   "as": "rsa_text",
-                  "expr": "(cell_text(col['status_name']) or 'Không tìm thấy đơn') if (num(col['read_failed']) or 0) == 0 else 'Chưa đọc được'"
+                  "expr": "(cell_text(col['status_name']) or 'chưa có tên trạng thái') if (num(col['order_found']) or 0) == 1 else ('Chưa đọc được' if (num(col['read_failed']) or 0) == 1 else 'Không tìm thấy đơn')"
                 },
                 {
                   "as": "cancel_info",
@@ -36792,7 +36792,7 @@
                 },
                 {
                   "as": "ar_text",
-                  "expr": "cell_text(col['refund_text']) if (num(col['has_refund']) or 0) == 1 else ('Chưa có phiếu chi' if (num(col['cancelled']) or 0) == 1 else '–')"
+                  "expr": "'Chưa đọc được' if (num(col['read_failed']) or 0) == 1 else (cell_text(col['refund_text']) if (num(col['has_refund']) or 0) == 1 else ('Chưa có phiếu chi' if (num(col['cancelled']) or 0) == 1 else '–'))"
                 }
               ]
             }
@@ -37043,7 +37043,7 @@
                   "evidence_filename": "refund-evidence-${run_id}.png",
                   "short_by_check": {
                     "order_read_failed": "chưa đọc được — AMS kiểm quyền xem của Monitor rồi chạy lại",
-                    "order_not_found": "RSA không trả đơn — nhờ Requester kiểm tra lại mã đơn",
+                    "order_not_found": "nhờ Requester kiểm tra lại mã đơn",
                     "not_cancelled": "đơn chưa huỷ — nhờ Requester kiểm tra lại trạng thái đơn",
                     "refund_line": "AR đã có phiếu chi — phản hồi Requester trạng thái phiếu",
                     "no_refund_line": "đơn đã huỷ nhưng AR chưa có phiếu chi"
@@ -37195,7 +37195,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.2.0"
+      "version": "2.2.1"
     },
     {
       "data_classes": [
