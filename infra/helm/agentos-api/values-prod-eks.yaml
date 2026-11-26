@@ -156,4 +156,6 @@ env:
   # Pack sync after deploy (spec pack-sync-after-deploy; #2509): approve = install + trial,
   # stop before publish — a person publishes. Ends the cutover hold (runbook §12 / T4).
   AGENTOS_PACK_SYNC_MODE: "approve"
-  AGENTOS_PACK_SYNC_MAINTAINER: "datnm11"
+  # Maintainer = owner of the library skills migrated from CI (khoipd): pack sync's trial
+  # (mark_tested) writes as this user, never as admin, so it must own every library row.
+  AGENTOS_PACK_SYNC_MAINTAINER: "khoipd"
