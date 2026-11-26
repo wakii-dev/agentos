@@ -285,6 +285,15 @@ def _route(
             second = ask(again, None, "")
             if not (second.outcome == OUTCOME_BLOCKED and second.plan is None):
                 outcome, plan, ticket = second, second.plan, again  # refused ⇒ keep the first
+    if (ticket is None and form is None and not picked and outcome.outcome == OUTCOME_CLARIFY
+            and outcome.reason != "missing_params"):
+        # #2507: Stage A could not settle the work, but the turn names ONE ticket ⇒ the intake
+        # workflow reads it and routes it (a pasted ticket + its summary, TADS-67681)
+        again = ticket_ref.intake(conn, tenant_id=tenant_id, text=text)
+        if again is not None:
+            second = ask(again, None, "")
+            if not (second.outcome == OUTCOME_BLOCKED and second.plan is None):
+                outcome, plan, ticket = second, second.plan, again  # refused ⇒ the question
     if outcome.outcome == OUTCOME_BLOCKED and plan is None and form is not None:
         # a submitted form is no question for the KB: refuse on the card's own turn
         copy = (REFUSAL_INPUT if outcome.reason != "target_not_allowed"

@@ -34,6 +34,10 @@ logger = logging.getLogger("agentos.runtime.intent.slot_model")
 FEATURE = "intent.slot_fill"
 TOOL_NAME = "fill_slots"
 MAX_TOKENS = 256
+#: A redaction sentinel the model echoed without its guillemets (``NAME_1`` for ``«NAME_1»``,
+#: ``ai.redactor``'s bare form). #2507: such a value is grounded in the REDACTED text the model
+#: saw, so ``grounded`` alone let ``monitor = "NAME_1"`` through to the W1-01 card.
+_BARE_SENTINEL = re.compile(r"(?<![\w«])([A-Z]+(?:_[A-Z]+)*_\d+)(?![\w»])")
 
 _SYSTEM = (
     "Bạn điền giá trị cho các trường của một quy trình từ ĐÚNG câu người dùng đã viết. "
@@ -80,6 +84,12 @@ def grounded(value: Any, text: str) -> bool:
     return bool(folded_value) and folded_value in fold(text)
 
 
+def _echoes_sentinel(value: Any, text: str) -> bool:
+    """``value`` carries a redaction sentinel of ``text`` (``NAME_1`` where ``text`` has
+    ``«NAME_1»``): a masked identity, never a value the person wrote."""
+    return any(f"«{token}»" in (text or "") for token in _BARE_SENTINEL.findall(str(value)))
+
+
 def validate(specs: Sequence[Any], data: Any, text: str) -> tuple[dict[str, Any], list[str]]:
     """``(accepted values, refused slot names)`` for a model's tool input. Pure."""
     import jsonschema
@@ -96,7 +106,7 @@ def validate(specs: Sequence[Any], data: Any, text: str) -> tuple[dict[str, Any]
         except jsonschema.ValidationError:
             refused.append(spec.name)
             continue
-        if "«" in str(value) or not grounded(value, text):
+        if "«" in str(value) or _echoes_sentinel(value, text) or not grounded(value, text):
             refused.append(spec.name)
             continue
         accepted[spec.name] = value
