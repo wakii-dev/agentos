@@ -114,7 +114,8 @@ def test_the_sheet_fields_are_the_sr232_ones():
     ours = [(r["field"], r["pattern"]) for r in rows if r["use_case"] == "SR-22.2"]
     ict = [(r["field"], r["pattern"]) for r in rows if r["use_case"] == "SR-23.2"]
     # #2488 (FB-0054): SR-22.2 bỏ «mã user thao tác» (có ca hỏi user nào đã sửa CTKM); phần còn lại vẫn là của SR-23.2
-    assert ours == [x for x in ict if x[0] != "user"] and [f for f, _ in ours] == ["promo_code", "time", "goal"]
+    # #2524: SR-23.2 asks for the order code too (hand-over order_code); SR-22.2 is a separate use case, not changed here
+    assert ours == [x for x in ict if x[0] not in ("user", "order_code")] and [f for f, _ in ours] == ["promo_code", "time", "goal"]
 
 
 def test_lc_times_are_never_zone_converted():
