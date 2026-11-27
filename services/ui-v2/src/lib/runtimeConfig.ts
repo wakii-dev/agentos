@@ -13,6 +13,12 @@ export interface AppConfig {
   wsBase?: string;
   /** Gốc Jira để mở ticket, vd "https://reqs.frt.vn" (spec ams-approval-card-ticket-info R-11). */
   jiraBrowseBase?: string;
+  /**
+   * Gốc API của trang chat nhúng trong app di động (relay của app, vd
+   * "https://relay.example/kb-chat-api"). Path `/kb/...` được nối sau. Chỉ do cấu hình triển khai
+   * đặt — KHÔNG đọc từ URL/query vì token sẽ được gửi tới đúng địa chỉ này.
+   */
+  embedApiBase?: string;
 }
 
 function appConfig(): AppConfig {
@@ -35,6 +41,15 @@ export function getApiBase(): string {
 /** WebSocket base — mặc định theo apiBase khi không cấu hình riêng. */
 export function getWsBase(): string {
   return firstNonEmpty(appConfig().wsBase, import.meta.env.VITE_WS_BASE, getApiBase());
+}
+
+/**
+ * Gốc API của trang chat nhúng (relay của app di động), đúng như cấu hình: runtime rồi build-time,
+ * trống nếu không đặt. Trống KHÔNG có nghĩa là "báo lỗi": `embed/embedApiBase.ts::resolveEmbedApiBase`
+ * quyết định mặc định (API cùng origin của portal); giá trị đã đặt mà sai thì báo lỗi cấu hình.
+ */
+export function getEmbedApiBase(): string {
+  return firstNonEmpty(appConfig().embedApiBase, import.meta.env.VITE_EMBED_API_BASE, "");
 }
 
 /** Gốc Jira theo môi trường; trống ⇒ portal không dựng link Jira (R-11). */

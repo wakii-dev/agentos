@@ -10,7 +10,8 @@
     "INC-02.2 (spec ams-inc-02-2-aegis, #2389): wf_ams_inc_02_2 1.1.0 no longer calls the planned mocks fptshop-web / cms (removed from the pack: no other W4 workflow called them, AD-12). It reads the ticket with the owner's Jira credential, then — as the ticket's Monitor (for_each.actor_from, item_actor_sso) — the product page spec table (ict-product-read.getProductAttributes) and the PIM portal (new server ict-pim-portal-read, 4 GET), the App channel through the requester's pictures (jira-files + OCR); a deterministic spec comparison and a ticket-level rule table, exactly one hand-off (W1-02 / W1-04). Kept 'tested' until aegis delivers the tools on CI.",
     "#2389 (2026-11-25): wf_ams_inc_02_2 1.2.1 — joins the W1-01 allowlist, so widen_contracts adds the dispatcher's hand-over keys as handoff_only inputs (advanced, optional); its own steps are unchanged.",
     "#2389 (owner 2026-11-25, spec ams-inc-02-2-aegis AD-24 / T-5): wf_ams_inc_02_2 1.2.2 — status 'tested' → 'published', so the W1-01 hand-over reaches it (a hand-over to a non-published target is refused: TargetNotReady). Published before T-2 measured the PIM step: the live run read the ticket and its pictures through Jira; the product page / PIM reads wait for the Monitor's SSO session. Steps and inputs unchanged.",
-    "#2389 (2026-11-25, spec ams-inc-02-2-aegis AD-25): wf_ams_inc_02_2 1.2.3 — s02e_spec_compare no longer loops a list inside a loop over the same list (live run on a real product page: derivation fe_props passed the engine's 5000-element ceiling). The duplicates go through dedupe_rows, the per-spec lookups (names, PIM / web values, App picture pairs) through tables keyed by propertyName built once (sort_rows + collapse_runs). Same rows, states and sentences; the step also keeps the helper tables in its output."
+    "#2389 (2026-11-25, spec ams-inc-02-2-aegis AD-25): wf_ams_inc_02_2 1.2.3 — s02e_spec_compare no longer loops a list inside a loop over the same list (live run on a real product page: derivation fe_props passed the engine's 5000-element ceiling). The duplicates go through dedupe_rows, the per-spec lookups (names, PIM / web values, App picture pairs) through tables keyed by propertyName built once (sort_rows + collapse_runs). Same rows, states and sentences; the step also keeps the helper tables in its output.",
+    "#2474 (2026-11-26, chủ dự án chọn (a) 2026-11-25: «Cmt ngắn gọn đủ thông tin»): wf_ams_inc_02_3 1.9.0 — ghi chú ticket = «Sản phẩm …: <kết quả>. <lý do>.»: lý do là phần trước «;» của requester_reply_cause (note_reason; bảng ams_w4_inc_02_3_conclusions 1.2.1 ghi quy ước «lý do; việc tiếp theo»), không lấy việc tiếp theo của AMS / đội dự án. W1-02 1.46.0 bỏ đoạn tóm tắt kết luận của mô hình khi lượt có ghi chú. reply_result / reply_cause không đổi."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -323,7 +324,7 @@
           "type": "boolean"
         }
       ],
-      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL = ICT2.1 (FADS: WebFPTShop, CMS; assignee W1-02 tra từ Masterdata, spec AD-29); đội, Epic để trống, AMS chọn ở phiếu WF-W1-02. Mọi kết luận giữ trạng thái ticket (chuẩn AMS: W1-04 giữ trạng thái). confirmed: false (data_ok, product_unresolved) ⇒ WF-W1-02 không chuyển «1. Confirm», ticket ở lại Open; true (cms_not_published, web_image_missing) ⇒ chuyển «1. Confirm» (B 2026-11-25).",
+      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL = ICT2.1 (FADS: WebFPTShop, CMS; assignee W1-02 tra từ Masterdata, spec AD-29); đội, Epic để trống, AMS chọn ở phiếu WF-W1-02. Mọi kết luận giữ trạng thái ticket (chuẩn AMS: W1-04 giữ trạng thái). confirmed: false (data_ok, product_unresolved) ⇒ WF-W1-02 không chuyển «1. Confirm», ticket ở lại Open; true (cms_not_published, web_image_missing) ⇒ chuyển «1. Confirm» (B 2026-11-25). #2474: câu nguyên nhân viết theo «lý do; việc tiếp theo» — ghi chú cho team dự án chỉ lấy phần trước dấu «;» đầu tiên; câu không có «;» chỉ là việc tiếp theo (kết quả đã nêu lý do) nên ghi chú không lấy.",
       "name": "ams_w4_inc_02_3_conclusions",
       "rows": [
         {
@@ -387,7 +388,7 @@
           "use_case": "INC-02.3"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.2.1"
     }
   ],
   "worker": {
@@ -5183,8 +5184,12 @@
                   "expr": "cell_text(col['reply_cause'])"
                 },
                 {
+                  "as": "note_reason",
+                  "expr": "regex_extract(cell_text(col['reply_cause_text']), '^([^;]+);', 1) or ''"
+                },
+                {
                   "as": "ticket_note",
-                  "expr": "'Sản phẩm ' + col['product_text'] + ': ' + col['reply_result_text']"
+                  "expr": "'Sản phẩm ' + col['product_text'] + ': ' + col['reply_result_text'] + (('. ' + col['note_reason'] + '.') if col['note_reason'] != '' else '')"
                 }
               ]
             },
@@ -5402,7 +5407,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.8.2"
+      "version": "1.9.0"
     },
     {
       "data_classes": [

@@ -196,7 +196,7 @@ def amendment_problems(
             continue
         entry, spec = allowed[name]
         multiple = entry_multiple(entry)
-        if multiple and isinstance(raw, str):  # R-26: one value per line, normalised
+        if multiple and isinstance(raw, str):  # R-26: one per line, normalised, compared as a list
             items = multi_items(raw)
             if len(items) > MAX_MULTI_ITEMS or any(len(i) > MAX_VALUE_LEN for i in items):
                 problems[name] = (f"Tối đa {MAX_MULTI_ITEMS} giá trị, mỗi giá trị tối đa "
@@ -213,11 +213,11 @@ def amendment_problems(
             problems[name] = "Ô này bắt buộc, không để trống được."
             continue
         old = _text(current.get(name))
-        if multiple:  # compare as lists: a re-ordered or re-spaced same list is no change
-            old = MULTI_SEP.join(multi_items(current.get(name))) or old
+        old = (MULTI_SEP.join(multi_items(current.get(name))) or old) if multiple else old
         if value != (old or ""):
             changes[name] = (old, value)
-    problems.update(value_problems(definition, {k: v for k, (_o, v) in changes.items()}))
+    lists = {k for k, (e, _s) in allowed.items() if entry_multiple(e)}  # #2529: per value
+    problems.update(value_problems(definition, {k: v for k, (_o, v) in changes.items()}, lists))
     return {k: v for k, v in changes.items() if k not in problems}, problems
 
 

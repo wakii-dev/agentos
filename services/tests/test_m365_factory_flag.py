@@ -1,4 +1,4 @@
-﻿"""M365 feature flag, tunables and the mock-vs-Graph factory.
+"""M365 feature flag, tunables and the mock-vs-Graph factory.
 
 Spec docs/specs/m365-connector.html R-9. ``tenant_id`` is always None so no DB is read.
 """

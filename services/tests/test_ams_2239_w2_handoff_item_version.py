@@ -26,13 +26,13 @@ LIBRARY_JIRA = PACKS / "library-atlassian-aegis.json"
 HANDOFF = "workflow_handoff"
 VERSION_EXPR = "${s00a_jira_get_issue.updated?}"
 READ_STEP = "s00a_jira_get_issue"
-#: The five item-keyed handoffs of the W2 pack at #2239 — the scan must find at least these.
+#: Item-keyed W2 handoffs (#2239; INC-14.1 s03f gone, #2171) — the scan finds at least these.
 KNOWN = {("wf_ams_inc_07_1", "s03d_handoff"), ("wf_ams_inc_14_1", "s03e_handoff"),
-         ("wf_ams_inc_14_1", "s03f_handoff"), ("wf_ams_inc_15_1", "s04e_handoff"),
+         ("wf_ams_inc_15_1", "s04e_handoff"),
          ("wf_ams_inc_15_2", "s04e_handoff")}
 # #2451: later bumps (INC-07.1 #2177/#2427, INC-14.1 #2171/#2414, INC-15.1 #2297/#2409,
 # INC-15.2 b179bf5c); pack and overlay must still agree (1.7.1 > CI hand-published 1.7.0)
-VERSIONS = {"wf_ams_inc_07_1": "2.1.5", "wf_ams_inc_14_1": "2.0.6",
+VERSIONS = {"wf_ams_inc_07_1": "2.1.5", "wf_ams_inc_14_1": "2.2.0",
             "wf_ams_inc_15_1": "1.11.5",
             "wf_ams_inc_15_2": "2.2.8"}
 
@@ -155,6 +155,6 @@ def test_the_versions_and_the_changelog_follow_the_change():
     overlay = _load(W2_OVERLAY)
     assert {wf: finished[wf] for wf in VERSIONS} == VERSIONS
     assert {wf: overlay["workflows"][wf]["version"] for wf in VERSIONS} == VERSIONS
-    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.7.1"  # #2451: 0.7.1 SR-24.01 (#2377, 7a057e85); 0.7.0: + INC-06.1 (#2025); 0.4.1: #2253; 0.5.0: #2219; 0.6.0: #2293
+    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.7.5"  # 0.7.5: SR-23.2 Monitor SSO (#2523); 0.7.4: INC-06.1 carrier (#2499); 0.7.2: #2489; #2451: 0.7.1 SR-24.01 (#2377, 7a057e85); 0.7.0: + INC-06.1 (#2025); 0.4.1: #2253; 0.5.0: #2219; 0.6.0: #2293
     for comments in (_load(W2)["_comment"], overlay["pack"]["_comment"]):
         assert any(c.startswith("#2239 (spec ams-w2-handoff-item-version") for c in comments)

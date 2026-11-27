@@ -116,3 +116,31 @@ def test_the_confirm_card_shows_a_list_input_as_its_items():
     assert rows == {"Các mã đơn hàng": "ICT-MOCK-0801, ICT-MOCK-0806", "Mã ticket Jira": "FADS-1"}
     assert chat_cards.row_value_text(["A", None, "", "B"]) == "A, B"
     assert chat_cards.row_value_text(3) == "3"
+
+
+# ── #2407: an OBJECT input reads as its value, never as a Python repr ────────
+
+_TICKET_DEF = {"inputs": [{"name": "ticket", "label": "Ticket Jira",
+                           "x-agentos-derive": {"into": "key"}}]}
+
+
+def test_object_input_shows_its_into_value_in_the_followup_rows():
+    from services.runtime.ai.chat_run_followup import request_rows
+
+    rows = request_rows(_TICKET_DEF, {"ticket": {"key": "FADS-52423"}})
+    assert rows == [("Ticket Jira", "FADS-52423")]
+    other = request_rows({"inputs": [{"name": "o", "label": "O"}]}, {"o": {"a": 1, "b": "x"}})
+    assert other == [("O", "a: 1, b: x")]
+
+
+def test_object_input_shows_its_into_value_on_the_confirm_card():
+    from types import SimpleNamespace
+
+    from services.runtime.ai import chat_cards
+
+    plan = SimpleNamespace(turn_id="t1", plan_hash="sha256:1", effects="read",
+                           delegation_level=1, kind="run_workflow", target="workflow:wf_x",
+                           params={"ticket": {"key": "FADS-52423"}})
+    card = chat_cards.confirm_from_plan(plan, definition=_TICKET_DEF)
+    assert {r["label"]: r["value"] for r in card["rows"]} == {"Ticket Jira": "FADS-52423"}
+    assert "{" not in card["rows"][0]["value"]

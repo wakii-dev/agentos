@@ -2,7 +2,7 @@
   "server_key": "lc-family-read",
   "display_name": "Long Châu — tài khoản gia đình theo SĐT (aegis lc-family-read)",
   "_comment": [
-    "aegis lc-family-read (spec ams-sr-04-2 R-5): findFamilyCustomer(customerPhone) → GET /api/v1/family-package/search?q, getFamilyByCustomer(customerId) → GET /api/v1/family-package/detail, getFamilyById(familyId) → GET /api/v1/family-package/{familyId}/detail (the re-read after the write: it reflects lc-family-write.inactivateFamily of the same run — status set to Inactive). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant lc ⇒ the call carries the acting person's own token. output_schema = the platform contract = the aegis response.select (kong-routes/apis/lc-be-helpdesk-service/tools.yaml, agentos #2465); every field optional and nullable; the real shape is NOT SEEN yet (swagger 1.0.1 types no response) ⇒ verified_against null until the first real CI answer (spec ams-sr-04-2 OQ-3). SYNTHETIC: masked phones, made-up ids.",
+    "aegis lc-family-read (spec ams-sr-04-2 R-5): findFamilyCustomer(customerPhone) → GET /api/v1/family-package/search?q, getFamilyByCustomer(customerId) → GET /api/v1/family-package/detail, getFamilyById(familyId) → GET /api/v1/family-package/{familyId}/detail (the re-read after the write: it reflects lc-family-write.inactivateFamily of the same run — status set to INACTIVE). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant lc ⇒ the call carries the acting person's own token. output_schema = the platform contract = the aegis response.select (kong-routes/apis/lc-be-helpdesk-service/tools.yaml, agentos #2465); every field optional and nullable; the real shape is NOT SEEN yet (swagger 1.0.1 types no response) ⇒ verified_against null until the first real CI answer (spec ams-sr-04-2 OQ-3). SYNTHETIC: masked phones, made-up ids.",
     "Phones never sit in this file: findFamilyCustomer answers per golden case from records seeded by phone (records.py, by_argument customerPhone); unseeded ⇒ the default CUS-MOCK-420. getFamilyByCustomer by customerId: CUS-MOCK-421 = Active FAM-MOCK-421 (3 members), CUS-MOCK-423 = no family, CUS-MOCK-424 = FAM-MOCK-424 already Inactive; any other = the default Active FAM-MOCK-420."
   ],
   "wire": {
@@ -106,7 +106,7 @@
               "string",
               "null"
             ],
-            "description": "Trạng thái: Active / Inactive"
+            "description": "Trạng thái: ACTIVE / INACTIVE / CREATE / PENDING_VERIFY"
           },
           "memberCount": {
             "type": [
@@ -121,6 +121,13 @@
               "null"
             ],
             "description": "Ngày tạo"
+          },
+          "lastUpdateStatusTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Thời điểm đổi trạng thái gần nhất"
           }
         }
       },
@@ -128,7 +135,7 @@
         "default": {
           "familyId": "FAM-MOCK-420",
           "familyName": "Gia đình mẫu",
-          "status": "Active",
+          "status": "ACTIVE",
           "memberCount": 2,
           "createdAt": "2026-06-01T02:00:00Z"
         }
@@ -138,7 +145,7 @@
         "CUS-MOCK-421": {
           "familyId": "FAM-MOCK-421",
           "familyName": "Gia đình mẫu 421",
-          "status": "Active",
+          "status": "ACTIVE",
           "memberCount": 3,
           "createdAt": "2026-05-10T02:00:00Z"
         },
@@ -146,7 +153,7 @@
         "CUS-MOCK-424": {
           "familyId": "FAM-MOCK-424",
           "familyName": "Gia đình mẫu 424",
-          "status": "Inactive",
+          "status": "INACTIVE",
           "memberCount": 2,
           "createdAt": "2026-04-02T02:00:00Z"
         }
@@ -202,7 +209,7 @@
               "string",
               "null"
             ],
-            "description": "Trạng thái: Active / Inactive"
+            "description": "Trạng thái: ACTIVE / INACTIVE / CREATE / PENDING_VERIFY"
           },
           "memberCount": {
             "type": [
@@ -217,6 +224,13 @@
               "null"
             ],
             "description": "Ngày tạo"
+          },
+          "lastUpdateStatusTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Thời điểm đổi trạng thái gần nhất"
           }
         }
       },
@@ -224,7 +238,7 @@
         "default": {
           "familyId": "FAM-MOCK-420",
           "familyName": "Gia đình mẫu",
-          "status": "Active",
+          "status": "ACTIVE",
           "memberCount": 2,
           "createdAt": "2026-06-01T02:00:00Z"
         }
@@ -234,7 +248,7 @@
         "FAM-MOCK-421": {
           "familyId": "FAM-MOCK-421",
           "familyName": "Gia đình mẫu 421",
-          "status": "Active",
+          "status": "ACTIVE",
           "memberCount": 3,
           "createdAt": "2026-05-10T02:00:00Z"
         }
@@ -252,7 +266,7 @@
             "familyId": "id"
           },
           "set": {
-            "status": "Inactive"
+            "status": "INACTIVE"
           }
         }
       ]

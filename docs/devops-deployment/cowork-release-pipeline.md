@@ -6,6 +6,8 @@
 
 # A. macOS, kênh `ci`: job Jenkins `cowork-release-ci`
 
+> **Từ 2026-11-23 (B, spec R-15, §Design 20):** mặc định job phân phối bản macOS qua **App Center** của công ty (như job mobile của mRSA) bằng một `.zip` của `.app` đã ký (tham số `COWORK_RELEASE_TARGET=appcenter`, mục A12). Feed S3 (Tauri updater) là target thứ hai `s3-feed`, **mặc định tắt**. Các mục A2 (stage 2, 4 ký updater, 5), A5 (khoá updater, credential S3), A6 (feed), A7 (bridge), A8 (rollback), A9 chỉ áp dụng khi chọn `s3-feed`. Ở target `appcenter` không bind khoá updater, credential S3 hay credential App Center nào. ci và prod là hai job riêng; job prod ở mục A13.
+
 ## A1. Job làm gì, ai kích hoạt
 
 Bản cài macOS (`.app`, `.app.tar.gz`, `.dmg`) của kênh `ci` **chỉ** được build và phát hành bởi job Jenkins **`cowork-release-ci`** (Pipeline from SCM, file `infra/jenkins/cowork-release-ci.Jenkinsfile`, **chỉ nhánh `ci`**; kích hoạt bằng Build with Parameters như các job khác (người bấm, cổng OneClick hoặc tài khoản CI `rai`); không dùng webhook GitLab; job không tự chạy khi merge; job do IT cấu hình, ticket ITBU-12603). Không có lệnh phát hành macOS tay. Ngoại lệ G13 (build native trên Mac) ghi ở ADR 0109.
@@ -77,14 +79,14 @@ Script **không khoá lại** keychain (build mobile chạy cùng lúc có thể
 | `cowork-apple-notary-api` | credential Jenkins (Secret file `.p8`) → `APPLE_API_KEY_PATH` | 3 | IT tạo, phạm vi job `cowork-release-ci`; chưa cấp (OQ-16). `APPLE_API_KEY` (Key ID) và `APPLE_API_ISSUER` (Issuer ID) là định danh, không bí mật: biến môi trường của job do IT đặt |
 | `cowork-updater-key-ci` | credential Jenkins (Secret text: khoá riêng updater) → `TAURI_SIGNING_PRIVATE_KEY` | 4 | khoá ci đang dùng (khoá ci **cũ** tới khi bridge xong, key id `BBB484C143DB1610`, giữ tới khi gỡ, mục A9; từ 0.2.1 là khoá **mới**). Giá trị hiện ở Vault `kv/agentos/cowork/updater-ci`, IT sao vào Jenkins |
 | `cowork-updater-key-password-ci` | Secret text → `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 4 | mật khẩu của khoá trên |
-| `cowork-s3-release` | Username with password (access key id / secret) → `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | 4 | chỉ ghi `cowork-releases/updates/*` và `cowork-releases/feeds/ci-v2/updates/*`. Giá trị hiện ở Vault `kv/agentos/cowork/s3-release`, IT sao vào Jenkins |
+| `cowork-s3-release-nonprod` | Username with password (access key id / secret) → `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | 4 | key của bucket `agentos-cowork-releases-nonprod`, IT tạo (ITBU-12996, 2026-11-26). Cần ghi/đọc `updates/*` và `feeds/ci-v2/updates/*` (quyền thực tế chưa kiểm) |
 | `cowork-updater-key-prev`, `cowork-updater-key-password-prev` | Secret text → `COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY`, `COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 4, **chỉ chế độ bridge** (tạo khi tới lúc bridge) | khoá cũ để ký feed cũ |
 | `cowork-build-keychain` | credential Jenkins dạng chuỗi (mật khẩu mở khoá keychain) → `COWORK_BUILD_KEYCHAIN_PASSWORD` | 3 | nhóm mobile/IT cấp, phạm vi chỉ job `cowork-release-ci`, chỉ bind ở stage 3; **chưa cấp** (OQ-21). Đường file keychain ở biến không bí mật `COWORK_BUILD_KEYCHAIN` (đặt ở môi trường job) |
 | Keychain `build` của user agent | định danh `Developer ID Application: … (44KB27KZ38)` + intermediate G2 | 3 | có sẵn (kiểm 2026-11-20); không nhập `.p12`, không đường dự phòng |
 
 `withCredentials` của khoá updater và credential S3 chỉ bọc đúng lệnh ký + upload của stage 4 (cùng Mac, sau version gate); `withCredentials` ở stage 3 chỉ bọc `cowork-apple-notary-api` và `cowork-build-keychain`; stage 1-2 và dry-run không bind credential nào. Mọi credential có phạm vi job `cowork-release-ci`, được che trong log. **Rủi ro còn lại (ADR 0109):** khoá updater và credential S3 nằm trong kho credential Jenkins (quản trị viên Jenkins đọc được) thay vì Vault, và được đưa vào môi trường stage publish trên Mac dùng chung với nhóm mobile. Đường Vault không còn áp dụng; không cần Mac tới Vault.
 
-Biến **không bí mật** của job (D-7): `COWORK_FEED_S3_ENDPOINT_CI` (endpoint S3 FPT Cloud, xem mục 2.2 của `cowork-release-d2-d3-guide.md`), `COWORK_RELEASE_BUCKET` (mặc định `cowork-releases`), `APPLE_TEAM_ID=44KB27KZ38`, `COWORK_BUILD_KEYCHAIN` (đường file keychain), `COWORK_TOOLS_DIR` (mặc định `~/cowork-tools`), `AWS_REQUEST_CHECKSUM_CALCULATION=when_required`, `AWS_RESPONSE_CHECKSUM_VALIDATION=when_required` (Jenkinsfile đặt ở stage 4). Thiếu khoá ⇒ `updater_key_missing` / `updater_prev_key_missing` trước khi ký; map nhầm credential ⇒ cổng key id bắt trước upload. Khoá chỉ đi qua biến môi trường, không argv; không `set -x`; `post { always }` của stage 3 và 4 xoá file bí mật rồi kiểm lại (`secret_file_left`, `keychain_not_cleaned`).
+Biến **không bí mật** của job (D-7): `COWORK_FEED_S3_ENDPOINT_CI=https://s3-han02.fptcloud.com` và `COWORK_RELEASE_BUCKET=agentos-cowork-releases-nonprod` (Jenkinsfile đặt ở stage 4; mặc định của script là `cowork-releases`), `APPLE_TEAM_ID=44KB27KZ38`, `COWORK_BUILD_KEYCHAIN` (đường file keychain), `COWORK_TOOLS_DIR` (mặc định `~/cowork-tools`), `AWS_REQUEST_CHECKSUM_CALCULATION=when_required`, `AWS_RESPONSE_CHECKSUM_VALIDATION=when_required` (Jenkinsfile đặt ở stage 4). Thiếu khoá ⇒ `updater_key_missing` / `updater_prev_key_missing` trước khi ký; map nhầm credential ⇒ cổng key id bắt trước upload. Khoá chỉ đi qua biến môi trường, không argv; không `set -x`; `post { always }` của stage 3 và 4 xoá file bí mật rồi kiểm lại (`secret_file_left`, `keychain_not_cleaned`).
 
 ## A6. Feed
 
@@ -162,9 +164,68 @@ Khoá cũ (credential `cowork-updater-key-prev`, nguồn gốc ở Vault) **ch�
 
 Mã `windows_*` / `authenticode_*` của đường Windows nằm ở phần B, không đổi.
 
+## A12. Target `appcenter` (mặc định): App Center
+
+**Làm gì.** Stage 1 (kiểm crate) và stage 3 (build ký Developer ID, notarize khi có credential) chạy như cũ. Sau đó stage "4 · App Center" gọi `scripts/ci/cowork-appcenter.sh`: đóng `out/rai-cowork-<version>-aarch64.zip` bằng `ditto -c -k --sequesterRsrc --keepParent` từ `.app` đã ký (đã staple khi notarize), giải nén kiểm `codesign --verify --deep --strict`, rồi đăng lên App Center bằng 4 lời gọi API. Stage 2 (version gate), kiểm khô S3, stage 4 (ký updater + publish) và stage 5 (smoke) **không chạy**; chế độ `bridge`/`rollback` chỉ có ở `s3-feed`. Dry-run (`COWORK_RELEASE_DRY_RUN=1`) chạy `--plan`: in chuỗi lời gọi, không gọi mạng.
+
+**Luồng 4 lời gọi** (không token; chỉ cần Mac tới được App Center qua mạng nội bộ, đã có vì các job mobile chạy trên cùng Mac):
+
+| # | Lời gọi | Kết quả |
+|---|---|---|
+| 1 | `GET /api/v1/distribute/link` với `AppId`, `OsId`, `VersionName`, `VersionCode` | JSON `{link, path}` |
+| 2 | `PUT <link>` file `.zip`, `Content-Type: application/octet-stream` | HTTP 200 |
+| 3 | `POST /api/v2/version` (form: `PathFileS3=<path>`, `ReleaseNotes`, `VersionName`, `VersionCode`, `OsId`, `AppId`, `IsForce`) | JSON `{id}` |
+| 4 | `PUT /api/v1/version/status/<id>` `{isForce, isShowPopup, isShowHeader}` | HTTP 2xx |
+
+VersionName = version của app (`x.y.z`); VersionCode = số build Jenkins (`BUILD_NUMBER`). Bằng chứng: `out/appcenter-evidence.json` (không chứa link tải lên), artifact của build Jenkins.
+
+**Tham số của job** (mặc định; host App Center ghi sẵn theo spec OQ-28, ngoại lệ P7):
+
+| Tham số | Mặc định | Ý nghĩa |
+|---|---|---|
+| `COWORK_RELEASE_TARGET` | `appcenter` | `appcenter` hoặc `s3-feed` (tùy chọn, mặc định tắt) |
+| `COWORK_APPCENTER_URL` | `http://uat-app-center-be.lc.frt.local` | host chung của hai job, đặt sẵn trong Jenkinsfile (spec OQ-28) |
+| `COWORK_APPCENTER_OS_ID` | `3a2519ba-72a9-fc3e-a3b9-4afb5b4dc62f` | OsId macOS |
+| `COWORK_RELEASE_NOTES` | "RAI Cowork <version> (<7 ký tự commit>)" | ghi chú phát hành |
+| `COWORK_APPCENTER_FORCE` | `0` | cờ `IsForce` |
+
+**Mã lỗi `appcenter_*`, `zip_*`: gặp thì làm gì**
+
+| Mã | Nghĩa | Làm gì |
+|---|---|---|
+| `appcenter_url_unset` / `appcenter_url_invalid` | thiếu / sai dạng `COWORK_APPCENTER_URL` | điền base URL đúng (http/https) ở tham số job |
+| `appcenter_app_id_unset` / `appcenter_os_id_unset` | thiếu AppId / OsId | điền tham số; nếu chưa có, hỏi chủ App Center (OQ-23, OQ-24) |
+| `appcenter_version_invalid` | version cây không phải `x.y.z` | sửa version qua MR bump (`--bump-only`) |
+| `zip_source_missing` | không có `.app` đã ký để đóng zip | stage 3 chưa ra `.app`; xem log build |
+| `zip_signature_invalid` | `.app` trong zip không qua `codesign --verify --deep --strict` | không đăng gì; điều tra ký/zip (đừng đăng bản hỏng) |
+| `appcenter_zip_missing` | không có file `.zip` lúc đăng | chạy lại cả job; kiểm bước đóng zip |
+| `appcenter_link_failed` | lời gọi 1 lỗi HTTP/mạng | kiểm Mac tới App Center (mạng nội bộ), URL, AppId/OsId |
+| `appcenter_link_bad_response` | lời gọi 1 trả JSON không có `link`/`path` | AppId/OsId có thể sai hoặc API đổi; hỏi chủ App Center |
+| `appcenter_upload_failed` | lời gọi 2 không trả 200 | link hết hạn hoặc App Center không nhận `.zip`; chạy lại, hỏi chủ App Center (OQ-24) |
+| `appcenter_version_failed` / `appcenter_version_bad_response` | lời gọi 3 lỗi / không có `id` | VersionCode trùng, field sai; xem log, hỏi chủ App Center |
+| `appcenter_status_failed` | lời gọi 4 lỗi | bản đã đăng nhưng chưa bật popup/force; đặt tay trên App Center hoặc chạy lại |
+
+**IT/DevOps phải làm gì cho target này:** không gì thêm ngoài credential notary khi muốn notarize (`cowork-apple-notary-api`, OQ-16) và credential keychain build nếu lần chạy thật báo khoá (OQ-21). Credential khoá updater/S3 (ITBU-12920) chỉ cần khi bật `s3-feed`. Việc còn mở nằm ở chủ App Center: tạo app (AppId), cho biết có OsId macOS và có nhận `.zip` không. Tự cập nhật trong app chưa có đường qua App Center (OQ-26): app vẫn nhúng endpoint feed S3.
+
+## A13. Job prod (spec R-16, §Design 21)
+
+**IT cần làm:** tạo một job Pipeline from SCM, cùng repo và nhánh `ci` như job ci, script `infra/jenkins/cowork-release-prod.Jenkinsfile`. Không webhook, không trigger. Giới hạn quyền Build cho người được phát hành prod: bấm job là phát hành, không có bước duyệt thứ hai (ADR 0109). Credential dùng chung: `cowork-build-keychain`, `cowork-apple-notary-api`; không cần credential S3 hay khoá updater.
+
+| Tham số | Mặc định | Ghi chú |
+|---|---|---|
+| `COWORK_RELEASE_DRY_RUN` | `1` | chỉ giá trị `0` mới đăng bản lên App Center |
+| `COWORK_APPCENTER_URL` | `http://uat-app-center-be.lc.frt.local` | host chung của hai job, đặt sẵn trong Jenkinsfile (spec OQ-28) |
+| `COWORK_APPCENTER_OS_ID` | OsId macOS | |
+| `COWORK_RELEASE_NOTES` | rỗng | |
+| `COWORK_APPCENTER_FORCE` | `1` | ép cập nhật |
+| `COWORK_UNLOCK_KEYCHAIN` | `1` | |
+| `COWORK_APPLE_NOTARIZE` | `0` | bật khi Apple chấp nhận khoá notary |
+
+Kênh `prod` và AppId prod cố định trong file, không phải tham số; job ci cũng cố định AppId ci. `COWORK_APPCENTER_URL` đã có mặc định; xoá trống ⇒ đỏ ngay stage 1. Tham số chỉ hiện sau lần chạy đầu của job. Prod chưa có feed updater: người dùng lấy bản mới từ App Center.
+
 ## A11. Chưa chốt (không đoán)
 
-OQ-15 đã chốt (không dùng agent Linux, B 2026-11-20; đường Vault không còn áp dụng) · OQ-16 đóng gói credential notary · OQ-17 đã chốt (keychain `build`) · OQ-18 một phần (cùng user với job mobile; lock không còn cần; còn mở: cùng user macOS với job mobile) · OQ-21 ai cấp credential `cowork-build-keychain` · OQ-22 mật khẩu keychain mobile lộ trong log của họ · OQ-19 Jenkinsfile trong repo hay shared library · OQ-11 route feed mới, OQ-12 tên credential khoá mới · OQ-13 bằng chứng gỡ khoá cũ. Cấu hình phía IT: ITBU-12603.
+OQ-15 đã chốt (không dùng agent Linux, B 2026-11-20; đường Vault không còn áp dụng) · OQ-16 đóng gói credential notary · OQ-17 đã chốt (keychain `build`) · OQ-18 một phần (cùng user với job mobile; lock không còn cần; còn mở: cùng user macOS với job mobile) · OQ-21 ai cấp credential `cowork-build-keychain` · OQ-22 mật khẩu keychain mobile lộ trong log của họ · OQ-19 Jenkinsfile trong repo hay shared library · OQ-11 route feed mới, OQ-12 tên credential khoá mới · OQ-13 bằng chứng gỡ khoá cũ · OQ-23 AppId App Center · OQ-24 OsId macOS và `.zip` có được nhận không · OQ-25 App Center không-prod hay prod cho ci · OQ-26 tự cập nhật trong app. Cấu hình phía IT: ITBU-12603.
 
 ---
 

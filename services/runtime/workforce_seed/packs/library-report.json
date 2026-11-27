@@ -1,6 +1,6 @@
 {
   "pack_id": "library-report",
-  "pack_version": "1.7.0",
+  "pack_version": "1.8.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory S2a): result files for a PERSON — a download artifact of the run (MinIO, link with access check), never a mail attachment.",
@@ -14,7 +14,8 @@
     "hr-16-work-assignment-decision (#1930, R-20 fix): template_report_fill@1.3.0 is re-cut as 1.2.0's EXACT input/output contract + the OPTIONAL `split_by` (xlsx only — `sheet` stays required, no `format`), so infer_bump(1.2.0, 1.3.0) is `minor` and the pack installs. The Word fill is its OWN skill template_docx_fill@1.0.0 (a NEW skill_id: a changed input contract is a major change, R-20) under its own key 'report:điền mẫu word theo ô'; test: services/tests/test_library_versions_no_major_bump.py.",
     "1.5.0 (spec recording-screenshot-evidence R-3, T-4): web_capture_by_recording@1.0.0 — replay a taught browser recording on the server with the login session bound to the digital worker (the existing browser_recording fetch: binding, run gate, awaiting_login) and return its `screenshot` steps as a table `screenshots` (one row per PNG: name, ref minio://… under the run's tenant, filename, size_bytes, sha256); a later step takes ${<step>.screenshots}. Read-only (L0), no MCP, no library key (a workflow references it by skill_ref). A replay with no screenshot and no file fails loud. Contract case: packs/trials/library-report.json (fetch_data snapshot).",
     "1.6.0 (ams-inc-15-1-aegis R-11, T-11): table_evidence_image@1.1.0 — 1.0.0 + the OPTIONAL usage parameters `info` (deliverables[0].info: label | value lines under the title, each {label, from} read from the OPTIONAL one-row table input `header` — op param header_table — or {label, value}) and `highlight` (deliverables[0].highlight {column, equals, fill? = #FFFF00, bold? = true}: the rows whose column reads equals drawn on fill, bold). Same library key 'report:ảnh bằng chứng' (minor bump: only optional inputs added) so the generator picks 1.1.0; without info / highlight / header it binds to 1.0.0's op params plus header_table and draws the same image; 1.0.0 unchanged byte-for-byte; contract case packs/trials/library-report.json.",
-    "1.7.0 (spec ams-inc-15-1-aegis, #2297): table_evidence_image@1.2.0 — 1.1.0 + the OPTIONAL usage parameters `group_by` (deliverables[0].split_by: one image per value of the column, first-appearance order, file name `{column}` placeholders, title / source line `{column}` filled per group), `max_groups` (default 5; over it ⇒ no image and report.split.over_cap = true, never a silent cut) and `header_key` (the header table column matching the group value: each image reads its own one header row). Same library key (minor bump: only optional inputs added); unset ⇒ the 1.1.0 image; 1.0.0 / 1.1.0 unchanged. Contract case: packs/trials/library-report.json."
+    "1.7.0 (spec ams-inc-15-1-aegis, #2297): table_evidence_image@1.2.0 — 1.1.0 + the OPTIONAL usage parameters `group_by` (deliverables[0].split_by: one image per value of the column, first-appearance order, file name `{column}` placeholders, title / source line `{column}` filled per group), `max_groups` (default 5; over it ⇒ no image and report.split.over_cap = true, never a silent cut) and `header_key` (the header table column matching the group value: each image reads its own one header row). Same library key (minor bump: only optional inputs added); unset ⇒ the 1.1.0 image; 1.0.0 / 1.1.0 unchanged. Contract case: packs/trials/library-report.json.",
+    "1.8.0 (hr-07a XLSX-LIST, GitLab #1997): table_report_file@1.1.0 = 1.0.1 + the OPTIONAL usage parameter `columns` (op params.columns of the report op: the columns written, in that order; a column absent from the table stops the step; absent ⇒ left out, the 1.0.1 file). Why: a table crosses Temporal as records serialized with sort_keys=True, so on a real run the record keys (= the columns) arrive alphabetically sorted — a template-less file loses the order the workflow selected (seen on CI 26/11/2026: 'Lý do, Mã NV, Mã mẫu, Tên NV'). Same key as 1.0.1 (minor bump, the template_report_fill@1.2.0 precedent); 1.0.0 and 1.0.1 unchanged byte-for-byte; contract case packs/trials/library-report.json."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -145,6 +146,94 @@
             "input_ref": "rows",
             "description": "Một file xlsx tải về từ bảng kết quả, đủ dòng.",
             "params": {
+              "deliverables": [
+                {
+                  "channel": "download",
+                  "format": "xlsx",
+                  "filename": "${filename}"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "every_row_exported",
+            "kind": "row_count",
+            "expect": "File có đúng số dòng của bảng kết quả; ô bắt đầu bằng = + - @ được vô hiệu hoá (chống chèn công thức)."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "report:đề xuất shortlist",
+          "library_keys": [
+            "report:đề xuất shortlist",
+            "report:xuất báo cáo kết",
+            "report:xuất ds hợp lệ/không"
+          ]
+        }
+      }
+    },
+    {
+      "skill_id": "table_report_file",
+      "version": "1.1.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "filename",
+          "description": "Tên file tải về (.xlsx)",
+          "required": true
+        },
+        {
+          "name": "columns",
+          "description": "Các cột ghi ra file, đúng thứ tự (tuỳ chọn). Bỏ trống ⇒ ghi mọi cột như bản 1.0.1 — khi chạy thật thứ tự cột có thể bị xếp lại, nên khai khi thứ tự cột quan trọng",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "table_report_file",
+        "name": "Xuất file kết quả",
+        "skill_type": "report",
+        "mission": "Xuất bảng kết quả thành một file Excel tải về (lưu ở kho tệp của lượt chạy, mở bằng link có kiểm quyền) — không gửi tệp đính kèm, không ghi hệ thống nguồn.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng kết quả cần xuất"
+          },
+          {
+            "name": "filename",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Tên file tải về (.xlsx)"
+          },
+          {
+            "name": "columns",
+            "type": "array",
+            "source": "const",
+            "required": false,
+            "description": "Các cột ghi ra file, đúng thứ tự (thiếu cột ⇒ dừng)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "report",
+            "type": "file"
+          }
+        ],
+        "operations": [
+          {
+            "id": "report",
+            "kind": "report",
+            "input_ref": "rows",
+            "description": "Một file xlsx tải về từ bảng kết quả, đủ dòng; columns (nếu có) chọn và xếp thứ tự cột.",
+            "params": {
+              "columns": "${columns}",
               "deliverables": [
                 {
                   "channel": "download",

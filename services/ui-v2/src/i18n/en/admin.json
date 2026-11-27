@@ -705,6 +705,8 @@
   "admin.mcp.servers.transport-legacy": "Called directly (transition mode)",
   "admin.mcp.token-strategy.approver-pat": "Personal access token of the person who approved the step",
   "admin.mcp.token-strategy.client-credentials": "Platform service account",
+  "admin.mcp.token-strategy.item-actor-pat": "Personal access token of the person named on each item",
+  "admin.mcp.token-strategy.item-actor-sso": "SSO session of the person named on each item",
   "admin.mcp.token-strategy.runner-pat": "Personal access token of the person running the step",
   "admin.mcp.token-strategy.skill-owner-secret": "Personal access token of the digital worker's owner",
   "admin.mcp.token-strategy.user": "The user's own permissions",

@@ -2739,7 +2739,9 @@ class TokenStrategy(StrEnum):
     """
     Every value `mcp_servers.token_strategy` admits (`mcp_schema_ddl.TOKEN_STRATEGIES`).
     `runner_pat` / `approver_pat` are set by seed packs only (the acting person's
-    PAT, mcp-aegis-jira-confluence R-11); create/update accept the first three.
+    PAT, mcp-aegis-jira-confluence R-11); `item_actor_pat` / `item_actor_sso` (seed
+    packs only) act as the person named on each item, by PAT or SSO session.
+    create/update accept the first three.
 
     """
 
@@ -2748,6 +2750,8 @@ class TokenStrategy(StrEnum):
     skill_owner_secret = 'skill_owner_secret'
     runner_pat = 'runner_pat'
     approver_pat = 'approver_pat'
+    item_actor_pat = 'item_actor_pat'
+    item_actor_sso = 'item_actor_sso'
 
 
 class Transport(Enum):
@@ -2773,7 +2777,9 @@ class McpServer(BaseModel):
     """
     Every value `mcp_servers.token_strategy` admits (`mcp_schema_ddl.TOKEN_STRATEGIES`).
     `runner_pat` / `approver_pat` are set by seed packs only (the acting person's
-    PAT, mcp-aegis-jira-confluence R-11); create/update accept the first three.
+    PAT, mcp-aegis-jira-confluence R-11); `item_actor_pat` / `item_actor_sso` (seed
+    packs only) act as the person named on each item, by PAT or SSO session.
+    create/update accept the first three.
 
     """
     allow_tools: list[str] | None

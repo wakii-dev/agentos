@@ -5,11 +5,11 @@
   ],
   "workflow": {
     "id": "wf_hr_07b",
-    "version": "1.2.0",
+    "version": "1.3.1",
     "status": "published",
     "domain": "hr",
     "name": "HR-07b - Nhắc ký HĐLĐ trên eContract",
-    "description": "Mỗi ngày đọc hồ sơ đang chờ ký trên eContract bằng phiên đăng nhập của HR chạy (chỉ đọc), tính D = ngày công ty hoàn thành đóng dấu, nhắc người ký bên nhân viên qua FPT Chat theo mẫu của BU: lần 1 vào ngày D+2, lần 2 vào D+3 hoặc D+4, từ D+5 chỉ báo HR (bảng Quá hạn). Mỗi hồ sơ một tin, mỗi mốc gửi một lần; ngày ký HĐLĐ lấy từ trường mẫu Ngày ký của hồ sơ. Một bước duyệt (Tự duyệt được) trước khi gửi. Không bước LLM.",
+    "description": "Đọc hồ sơ đang chờ ký trên eContract bằng phiên đăng nhập của HR (chỉ đọc), tính D = ngày công ty hoàn thành đóng dấu và nhắc người ký bên nhân viên qua FPT Chat (bot FLC.BanNhanSu) theo mẫu của BU: lần 1 vào ngày D+2, lần 2 vào D+3 hoặc D+4; từ D+5 chỉ báo HR (bảng Quá hạn). Chạy theo lịch 12h00 do HR đặt, hoặc HR bấm \"Chạy quy trình\" (không cần nhập gì; ngày chạy là hôm nay). Giai đoạn thử: mọi tin gửi tới danh sách người nhận thử, chưa gửi nhân viên. Mỗi hồ sơ mỗi mốc chỉ gửi một lần. Xong mỗi lượt, người chạy nhận tin tóm tắt số hồ sơ đã nhắc, quá hạn, lỗi kèm link xem danh sách. Không bước LLM.",
     "source_ref": "docs/specs/hr-07b-econtract-signing-reminder.html",
     "golden": "services/tests/fixtures/workflow_golden/wf_hr_07b.jsonl",
     "data_classes": [
@@ -37,22 +37,6 @@
     "triggers": [
       {
         "kind": "chat"
-      },
-      {
-        "kind": "schedule",
-        "cron": "0 12 * * *",
-        "test_cron": "*/5 * * * *",
-        "time_zone": "Asia/Ho_Chi_Minh",
-        "inputs": {
-          "run_date": {
-            "format": "yyyy-MM-dd",
-            "relative": "D"
-          },
-          "skip_if_manual_success": "day",
-          "notify_on": [
-            "failed"
-          ]
-        }
       }
     ],
     "definition": {
@@ -64,14 +48,15 @@
         {
           "name": "run_date",
           "type": "date",
-          "required": true,
+          "required": false,
           "default": {
             "relative": "D"
           },
           "advanced": false,
           "label": "Ngày chạy",
           "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
-          "note": "Mặc định hôm nay. Nhắc lần 1 khi ngày chạy là D+2, lần 2 khi D+3 hoặc D+4 (D = ngày công ty hoàn thành đóng dấu); từ D+5 vào bảng Quá hạn."
+          "note": "Ẩn trên form: mặc định ngày bấm chạy ({\"relative\": \"D\"}, áp lúc bắt đầu lượt — run_vars). Lịch / API vẫn truyền được. Nhắc lần 1 khi ngày chạy là D+2, lần 2 khi D+3 hoặc D+4; từ D+5 vào bảng Quá hạn.",
+          "handoff_only": true
         },
         {
           "name": "send_mode",
@@ -81,18 +66,21 @@
             "real"
           ],
           "default": "test",
-          "required": true,
+          "required": false,
           "advanced": false,
           "label": "Cách gửi",
-          "note": "test = Gửi thử: mọi tin tới Người nhận thử; real = Gửi thật tới người ký."
+          "note": "Ẩn trên form: mặc định test (Gửi thử). Chuyển sang real chỉ khi B duyệt go-live.",
+          "handoff_only": true
         },
         {
           "name": "test_recipient",
           "type": "string",
           "required": false,
           "advanced": false,
-          "label": "Người nhận thử (email)",
-          "note": "Bắt buộc khi Gửi thử; để trống thì không gửi tin nào, mọi hồ sơ cần nhắc vào bảng Lỗi dữ liệu."
+          "label": "Người nhận thử (danh sách email, phân cách dấu phẩy)",
+          "note": "Ẩn trên form: mặc định là danh sách người nhận thử của pack (B 2026-11-25). Mỗi hồ sơ một tin cho từng người nhận thử.",
+          "handoff_only": true,
+          "default": "huynh56@fpt.com, nhilny@fpt.com, hoant195@fpt.com"
         }
       ],
       "steps": [
@@ -309,11 +297,11 @@
               },
               {
                 "as": "email_gui",
-                "expr": "nguoi_nhan_thu if che_do == 'test' else email"
+                "expr": "split_text(nguoi_nhan_thu, ',') if che_do == 'test' else split_text(email, ',')"
               },
               {
                 "as": "ly_do_loi",
-                "expr": "'Ngày đóng dấu trên eContract không đọc được (múi giờ khác nhau hoặc sai dạng)' if ngay_dong_dau_goc != '' and is_null(d0) and da_ky != '1' else '' if nhom not in ['lan1', 'lan2'] else ('Hồ sơ không có email người ký trên eContract' if email == '' else ('Chế độ thử nhưng chưa nhập người nhận thử' if email_gui == '' else ''))"
+                "expr": "'Ngày đóng dấu trên eContract không đọc được (múi giờ khác nhau hoặc sai dạng)' if ngay_dong_dau_goc != '' and is_null(d0) and da_ky != '1' else '' if nhom not in ['lan1', 'lan2'] else ('Hồ sơ không có email người ký trên eContract' if email == '' else ('Chế độ thử nhưng không có người nhận thử' if che_do == 'test' and nguoi_nhan_thu == '' else ''))"
               }
             ]
           }
@@ -650,6 +638,42 @@
           }
         },
         {
+          "id": "s06i_gui_lan1",
+          "title": "Mỗi người nhận một tin (nhắc lần 1)",
+          "type": "ai_generated",
+          "depends_on": [
+            "s06g_lan1"
+          ],
+          "skill_ref": {
+            "skill_id": "table_unnest",
+            "version": "1.0.0"
+          },
+          "inputs": {
+            "rows": "${s06g_lan1.matched}"
+          },
+          "params": {
+            "column": "email_gui"
+          }
+        },
+        {
+          "id": "s06j_gui_lan2",
+          "title": "Mỗi người nhận một tin (nhắc lần 2)",
+          "type": "ai_generated",
+          "depends_on": [
+            "s06h_lan2"
+          ],
+          "skill_ref": {
+            "skill_id": "table_unnest",
+            "version": "1.0.0"
+          },
+          "inputs": {
+            "rows": "${s06h_lan2.matched}"
+          },
+          "params": {
+            "column": "email_gui"
+          }
+        },
+        {
           "id": "s07_duyet",
           "title": "HR xác nhận gửi tin nhắc ký",
           "type": "approval",
@@ -672,11 +696,12 @@
           "type": "activity",
           "activity": "notify_send",
           "depends_on": [
+            "s06i_gui_lan1",
             "s07_duyet"
           ],
           "guard": "s06g_lan1.matched.0.envelope_id",
           "inputs": {
-            "items": "${s06g_lan1.matched}"
+            "items": "${s06i_gui_lan1.rows_unnested}"
           },
           "config": {
             "channel": "fptchat",
@@ -700,11 +725,12 @@
           "type": "activity",
           "activity": "notify_send",
           "depends_on": [
+            "s06j_gui_lan2",
             "s07_duyet"
           ],
           "guard": "s06h_lan2.matched.0.envelope_id",
           "inputs": {
-            "items": "${s06h_lan2.matched}"
+            "items": "${s06j_gui_lan2.rows_unnested}"
           },
           "config": {
             "channel": "fptchat",
@@ -963,6 +989,30 @@
               }
             ]
           }
+        },
+        {
+          "id": "s10_bao_nguoi_chay",
+          "title": "Báo kết quả cho người chạy qua FChat",
+          "type": "activity",
+          "activity": "notify_send",
+          "depends_on": [
+            "s09a_da_nhac_lan1",
+            "s09b_da_nhac_lan2",
+            "s09c_qua_han",
+            "s09e_loi_du_lieu",
+            "s09f_loi_gui_lan1",
+            "s09g_loi_gui_lan2",
+            "s09h_cho_xu_ly"
+          ],
+          "config": {
+            "channel": "fptchat",
+            "bot": "flc_ban_nhan_su",
+            "recipients": [
+              "initiator",
+              "input:_on_behalf_of"
+            ],
+            "on_failure": "report"
+          }
         }
       ],
       "result_steps": [
@@ -1068,6 +1118,7 @@
           }
         }
       ],
+      "summary_from_results": true,
       "form": {
         "columns": 2
       }

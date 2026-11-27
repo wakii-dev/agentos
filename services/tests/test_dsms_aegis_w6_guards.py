@@ -66,12 +66,54 @@ def test_the_region_check_has_a_verdict_for_a_shop_without_province():
     assert order == sorted(order)
 
 
-def test_shop_value_is_a_required_input_so_a_missing_one_fails_loud():
-    """OQ-12 / AD-14: no soft 'read only' path — without shop_value the run is refused at the input."""
-    inputs = {i["name"]: i for i in _workflow("wf_ams_sr_05_1")["definition"]["inputs"]}
-    assert inputs["shop_value"].get("required") is True
-    steps = json.dumps(_workflow("wf_ams_sr_05_1")["definition"]["steps"], ensure_ascii=False)
-    assert "no_value" not in steps
+def test_reads_stand_in_the_monitor_and_writes_in_the_approver():
+    """Spec ams-sr-05-1-go-live R-2 (playbook, bài học INC-08.1): every DSMS read is a for_each item as the
+    ticket's Monitor (item_actor_sso), never the runner (the W1-01 owner in the scanner chain); every DSMS
+    write carries no per-item actor and stands in the approver (approver_sso), after the approval."""
+    wf = _workflow("wf_ams_sr_05_1")
+    assert wf["definition"]["mcp_server_strategies"] == {  # bản 3 (#2504): the lists too
+        "dsms-master-data": "item_actor_sso",
+        "dsms-shop-read": "item_actor_sso", "dsms-shop-write": "approver_sso"}
+    steps = wf["definition"]["steps"]
+    order = [s["id"] for s in steps]
+    for s in steps:
+        sid = (s.get("skill_ref") or {}).get("skill_id", "")
+        if sid.startswith("mcp_dsms_shop_read_"):
+            fe = s.get("for_each") or {}
+            assert fe.get("actor_from") == "${item.monitor_email}", s["id"]
+            assert fe["over"].startswith("${s01c_lookup.rows_derived.0.") and fe.get("max_items") == 1, s["id"]
+        if sid.startswith("mcp_dsms_shop_write_"):
+            assert "for_each" not in s and order.index(s["id"]) > order.index("s02_approval"), s["id"]
+    lookup = next(s for s in steps if s["id"] == "s01c_lookup")
+    assert lookup["inputs"]["rows"][0]["monitor_email"] == "${s01a_jira_get_issue.monitor_email?}"
+    assert next(s for s in steps if s["id"] == "s01a_jira_get_issue")["skill_ref"]["skill_id"] == (
+        "mcp_jira_requester_read_jira_get_issue")
+
+
+def test_the_conclusion_goes_to_w1_02_once_per_ticket_and_no_comment_of_its_own():
+    """R-4 (playbook luồng chuẩn): ONE conclusion card per ticket on W1-02 (single_card, item_key
+    :conclusion, item_version = the ticket's updated), paths only in handoff_inputs (#2371)."""
+    steps = {s["id"]: s for s in _workflow("wf_ams_sr_05_1")["definition"]["steps"]}
+    p = steps["s08b_handoff"]["params"]
+    assert (p["target_workflow"], p["allowed_targets"], p["single_card"]) == ("wf_ams_w1_02", ["wf_ams_w1_02"], True)
+    assert p["item_key"] == "${issue_key}:conclusion" and p["item_version"] == "${s01a_jira_get_issue.updated?}"
+    assert all(re.fullmatch(r"\$\{[^}|]+\}", v) for v in p["handoff_inputs"].values()), p["handoff_inputs"]
+    assert steps["s08a_jira_add_comment"]["guard"] == "False"
+
+
+def test_without_a_complete_value_nothing_is_written():
+    """OQ-12 / AD-14, re-cut by spec ams-sr-05-1-go-live R-6: shop_value is optional now (the value may be
+    built from a reference shop), so the input gate no longer refuses a run without it. The fail-loud
+    property moves to s01g_shop_value: every DSMS write needs its ``ready`` (all 20 fields) and a value for
+    THIS shop; there is still no soft 'read only' write path. W1-01 keeps handing shop_value on."""
+    wf = _workflow("wf_ams_sr_05_1")
+    inputs = {i["name"]: i for i in wf["definition"]["inputs"]}
+    assert inputs["shop_value"].get("required") is False and inputs["shop_value"]["handoff_carried"] is True
+    steps = {s["id"]: s for s in wf["definition"]["steps"]}
+    for sid in ("s04d_update_dsms_shop", "s05_create_dsms_shop", "s06b_create_dsms_warehouse"):
+        assert ("s01g_shop_value.rows_derived.0.ready == 1 and "
+                "s01g_shop_value.rows_derived.0.value.code == shop_code") in steps[sid]["guard"], sid
+    assert "no_value" not in json.dumps(wf["definition"]["steps"], ensure_ascii=False)
 
 
 _VALUE = {"code": "89903", "name": "Nhà thuốc Mock", "status": True, "shopType": ["01"], "nameOnBill": "NT Mock",
@@ -79,28 +121,248 @@ _VALUE = {"code": "89903", "name": "Nhà thuốc Mock", "status": True, "shopTyp
           "ward": "00001", "region": "00901", "area": "01901", "regionInsurance": "3", "provinceInside": "01911",
           "regulatedProvince": "911", "regulatedWard": "90101", "regulatedAddress": "1 Đường Mock",
           "wareHouseHO": "80001", "wareHouseHOMRP": "80001"}
+#: R-6: the fields a new shop shares with its reference shop (same area), written out independently.
+_COMMON = ("legalEntity", "region", "area", "province", "provinceInside", "regulatedProvince",
+           "regionInsurance", "wareHouseHO", "wareHouseHOMRP", "shopScope", "status")
+#: Owner 2026-11-25: each common field is a card-editable run input (DSMS field → input).
+_EDITABLE = {"legalEntity": "legal_entity", "region": "region", "area": "area", "province": "province",
+             "provinceInside": "province_inside", "regulatedProvince": "regulated_province",
+             "regionInsurance": "region_insurance", "wareHouseHO": "warehouse_ho",
+             "wareHouseHOMRP": "warehouse_ho_mrp", "shopScope": "shop_scope", "status": "shop_status",
+             # owner 2026-11-25: the shop's own fields are card-editable too
+             "name": "shop_name", "nameOnBill": "name_on_bill", "address": "shop_address",
+             "district": "district", "ward": "ward", "regulatedWard": "regulated_ward",
+             "regulatedAddress": "regulated_address",
+             # owner 2026-11-25 ("tuân theo sheet"): sheet 4.1 tên viết tắt, địa chỉ viết tắt
+             "shortName": "short_name", "shortAddress": "short_address"}
 
 
-@pytest.mark.parametrize("step", ("s04c_update_dsms_shop", "s05_create_dsms_shop", "s06b_create_dsms_warehouse"))
-def test_a_write_needs_all_20_shop_fields_not_only_the_matching_code(step):
-    """AD-14: the real aegis tool only declares `value: object`, so completeness is checked by the workflow guard."""
-    from services.runtime.specs.guard import eval_guard_strict
+def _shop_value(**row) -> dict:
+    """s01g_shop_value's own derivations on one row, through the real column_derive op."""
+    import asyncio
 
-    guard = next(x for x in _workflow("wf_ams_sr_05_1")["definition"]["steps"] if x.get("id") == step)["guard"]
+    import pandas as pd
+
+    from services.runtime.operations import derive_column
+    from services.runtime.operations.base import OpContext
+    from services.runtime.specs.expr_engine import ExprEngine
+
+    step = next(s for s in _workflow("wf_ams_sr_05_1")["definition"]["steps"] if s["id"] == "s01g_shop_value")
+    base = {"shop_code": "89903", "shop_type": None, "given": None, "fields": None, "ref_code": None, "ref": None,
+            "has_monitor": 1, "ksnh": None, "ksnh_rows": 0, "areas": None, "types": None,
+            **{f"e_{k}": None for k in _EDITABLE}}
+    frame = pd.DataFrame([{**base, **row}])
+    return asyncio.run(derive_column.execute(step["params"], frame, OpContext(expr=ExprEngine()))).iloc[0].to_dict()
+
+
+def test_a_write_needs_all_20_shop_fields_not_only_the_matching_code():
+    """AD-14: the real aegis tool only declares `value: object`, so completeness is checked by the workflow
+    (s01e ``ready``; every write guard requires it — test above)."""
     assert len(_VALUE) == 20
-
-    def ok(value):
-        # a state in which the shop lookups would let this very step run
-        vars_ = {"shop_code": "89903", "shop_value": value,
-                 "s04a_find_dsms_shop": {"total": 1, "items": [{"id": "x", "code": "89903"}]},
-                 "s06a_find_dsms_warehouse": {"total": 0, "items": []}, "s05_create_dsms_shop": {"id": "n"}}
-        if step == "s05_create_dsms_shop":
-            vars_["s04a_find_dsms_shop"] = {"total": 0, "items": []}
-        return eval_guard_strict(guard, vars_, raise_with=lambda m, **_: RuntimeError(m))
-
-    assert ok(dict(_VALUE)) is True
+    assert _shop_value(given=dict(_VALUE))["ready"] == 1
     for key in _VALUE:
-        assert ok({k: v for k, v in _VALUE.items() if k != key}) is False, key
-    assert ok({**_VALUE, "address": ""}) is False
-    assert ok({**_VALUE, "shopType": []}) is False
-    assert ok({**_VALUE, "status": False}) is True  # a closed shop is a valid value
+        got = _shop_value(given={k: v for k, v in _VALUE.items() if k != key})
+        assert got["ready"] == 0 and key in got["missing"], key
+    assert _shop_value(given={**_VALUE, "address": ""})["ready"] == 0
+    assert _shop_value(given={**_VALUE, "shopType": []})["ready"] == 0
+    assert _shop_value(given={**_VALUE, "status": False})["ready"] == 1  # a closed shop is a valid value
+
+
+def test_the_value_built_from_a_reference_shop_copies_only_the_common_fields():
+    """R-6: the reference shop (found by EXACT code) gives the common fields; the shop's own fields
+    (name, address, ward …) come only from shop_fields — never the reference's."""
+    ref = {**_VALUE, "code": "89901", "name": "Shop tham chiếu", "address": "Địa chỉ tham chiếu", "ward": "77777"}
+    own = {"name": "Shop mới", "nameOnBill": "NT Mới", "address": "2 Đường Mock", "district": "002",
+           "ward": "00002", "regulatedWard": "90102", "regulatedAddress": "2 Đường Mock"}
+    got = _shop_value(ref_code="89901", ref=ref, fields=own, shop_type="01")
+    assert got["source"] == "reference" and got["ready"] == 1
+    assert got["value"]["code"] == "89903" and got["value"]["shopType"] == ["01"]
+    assert all(got["value"][k] == ref[k] for k in _COMMON)
+    assert all(got["value"][k] == v for k, v in own.items())
+    # the shop's own fields are never taken from the reference
+    assert _shop_value(ref_code="89901", ref=ref, fields={}, shop_type="01")["missing"] == [
+        "name", "nameOnBill", "address", "district", "ward", "regulatedWard", "regulatedAddress"]
+    # a reference that is not EXACTLY the named code gives nothing
+    partial = _shop_value(ref_code="89904", ref={**ref, "code": "189904"}, fields=own)
+    assert partial["source"] == "notfound" and partial["ready"] == 0
+
+
+def test_shop_type_is_the_ams_pick_never_the_reference_shop_s():
+    """R-5 + sheet Bước 4.1 (owner 2026-11-25 "tuân theo sheet"): the Typeshop follows the shop code
+    class (8xxxx F Longchau, 58xxx Vaccine or Xét nghiệm) and the AMS confirms it on the card; it is
+    never copied from the reference shop, so without the pick nothing is written — 8xxxx too."""
+    ref = {**_VALUE, "code": "89901", "shopType": ["LC"]}
+    own = {"name": "Shop", "nameOnBill": "NT", "address": "a", "district": "d", "ward": "w",
+           "regulatedWard": "rw", "regulatedAddress": "ra"}
+    vaccine = _shop_value(shop_code="58903", ref_code="89901", ref=ref, fields=own)
+    assert vaccine["value"]["shopType"] == [] and vaccine["missing"] == ["shopType"] and vaccine["ready"] == 0
+    pharmacy = _shop_value(shop_code="89903", ref_code="89901", ref=ref, fields=own)
+    assert pharmacy["value"]["shopType"] == [] and pharmacy["missing"] == ["shopType"]
+    assert "F Longchau" in pharmacy["type_text"] and "Xét nghiệm" in pharmacy["type_text"]
+    picked = _shop_value(shop_code="58903", shop_type="LAB", ref_code="89901", ref=ref, fields=own)
+    assert picked["value"]["shopType"] == ["LAB"] and picked["ready"] == 1
+    assert _shop_value(given=dict(_VALUE), shop_type="LAB")["value"]["shopType"] == ["LAB"]
+
+
+def test_the_approver_can_change_every_copied_field_on_the_card():
+    """Owner 2026-11-25: the common fields are copied from the reference shop, but the AMS approver sees
+    each one on the card (suggested = the value that will be written) and may change it; the card value
+    wins over shop_fields and the reference (also over a given shop_value). Status is true / false."""
+    wf = _workflow("wf_ams_sr_05_1")
+    card = next(s for s in wf["definition"]["steps"] if s["id"] == "s02_approval")
+    entries = {e["name"]: e for e in card["editable_inputs"] if isinstance(e, dict)}
+    inputs = {i["name"]: i for i in wf["definition"]["inputs"]}
+    for field, name in _EDITABLE.items():
+        assert entries[name]["suggested"] == f"${{s01g_shop_value.rows_derived.0.sug_{name}}}", name
+        assert inputs[name]["required"] is False and inputs[name]["type"] == "string", name
+    ref = {**_VALUE, "code": "89901", "status": True}
+    own = {"name": "Shop", "nameOnBill": "NT", "address": "a", "district": "d", "ward": "w",
+           "regulatedWard": "rw", "regulatedAddress": "ra"}
+    copied = _shop_value(ref_code="89901", ref=ref, fields=own, shop_type="01")
+    assert copied["sug_legal_entity"] == [ref["legalEntity"]] and copied["sug_shop_status"] == ["true"]
+    edited = _shop_value(ref_code="89901", ref=ref, fields=own, shop_type="01", e_legalEntity="099999",
+                         e_status="false")
+    assert edited["value"]["legalEntity"] == "099999" and edited["value"]["status"] is False
+    assert edited["value"]["region"] == ref["region"] and edited["ready"] == 1
+    given = _shop_value(given=dict(_VALUE), e_wareHouseHO="80002")
+    assert given["value"]["wareHouseHO"] == "80002" and given["ready"] == 1
+
+
+def test_the_approver_can_type_the_shop_s_own_fields_on_the_card():
+    """Owner 2026-11-25 ("cho sửa 7 trường riêng"): a ticket handed by W1-01 brings only the shop code
+    (and maybe the address); the approver types the rest on the card and the shop becomes writable. The
+    own fields are never taken from the reference shop."""
+    ref = {**_VALUE, "code": "89901", "name": "Shop tham chiếu"}
+    without = _shop_value(ref_code="89901", ref=ref, shop_type="01")
+    assert without["ready"] == 0 and without["missing"] == [
+        "name", "nameOnBill", "address", "district", "ward", "regulatedWard", "regulatedAddress"]
+    typed = _shop_value(ref_code="89901", ref=ref, shop_type="01", e_name="Nhà thuốc mới", e_nameOnBill="NT MOI",
+                        e_address="2 Đường Mock", e_district="002", e_ward="00002", e_regulatedWard="90102",
+                        e_regulatedAddress="2 Đường Mock", e_shortName="LC MOI", e_shortAddress="2 Mock")
+    assert typed["ready"] == 1 and typed["value"]["name"] == "Nhà thuốc mới"
+    # sheet 4.1: tên viết tắt / địa chỉ viết tắt are typed on the card too, and shown on it
+    assert typed["value"]["shortName"] == "LC MOI" and typed["value"]["shortAddress"] == "2 Mock"
+    assert "Tên viết tắt: LC MOI" in typed["card_text"]
+    assert typed["value"]["legalEntity"] == ref["legalEntity"]  # the common part still comes from the reference
+    inputs = {i["name"]: i for i in _workflow("wf_ams_sr_05_1")["definition"]["inputs"]}
+    assert not inputs["shop_address"].get("handoff_only")  # W1-01's shop_address lands on the card field
+
+
+@pytest.mark.parametrize("typed,expected", [("true", True), ("TRUE", True), (" True ", True), ("false", False)])
+def test_a_typed_status_is_read_in_any_case(typed, expected):
+    got = _shop_value(given=dict(_VALUE), e_status=typed)
+    assert got["value"]["status"] is expected and got["ready"] == 1
+
+
+@pytest.mark.parametrize("typed", ["Đang hoạt động", "1", "yes"])
+def test_a_status_that_is_not_true_or_false_is_never_written_as_closed(typed):
+    """Review P1-1: an unreadable status is a missing field (nothing written), never False."""
+    got = _shop_value(given=dict(_VALUE), e_status=typed)
+    assert got["ready"] == 0 and "status" in got["missing"]
+
+
+def test_a_given_value_writes_only_the_shop_template_fields_the_card_shows():
+    """Review P1-2: a key outside the Shop-template allowlist in a given shop_value (e.g. a password
+    or a cash account) is dropped — it is neither written nor hidden from the approver."""
+    got = _shop_value(given={**_VALUE, "pwDQG": "SECRET", "cashAccount": "123", "accDQG": "x"})
+    assert not {"pwDQG", "cashAccount", "accDQG"} & set(got["value"]) and got["ready"] == 1
+
+
+def test_a_blank_typed_value_is_not_a_value():
+    """Review P2-3: spaces only count as empty — the field stays missing."""
+    ref = {**_VALUE, "code": "89901"}
+    got = _shop_value(ref_code="89901", ref=ref, e_name="   ", e_region="  ")
+    assert "name" in got["missing"] and got["value"]["region"] == ref["region"]
+
+
+def test_a_given_shop_type_as_one_text_becomes_a_list():
+    """Review P2-4: a hand-off carrying shopType as a text does not break the card."""
+    got = _shop_value(given={**_VALUE, "shopType": "LC"})
+    assert got["value"]["shopType"] == ["LC"] and got["ready"] == 1
+
+
+def _lookup(**row) -> dict:
+    """s01c_lookup's own derivations on one row (real column_derive op)."""
+    import asyncio
+
+    import pandas as pd
+
+    from services.runtime.operations import derive_column
+    from services.runtime.operations.base import OpContext
+    from services.runtime.specs.expr_engine import ExprEngine
+
+    step = next(s for s in _workflow("wf_ams_sr_05_1")["definition"]["steps"] if s["id"] == "s01c_lookup")
+    base = {"shop_code": "89903", "ref_code": None, "monitor_email": "m@example.com", "connector_given": None,
+            "description": None}
+    frame = pd.DataFrame([{**base, **row}])
+    return asyncio.run(derive_column.execute(step["params"], frame, OpContext(expr=ExprEngine()))).iloc[0].to_dict()
+
+
+@pytest.mark.parametrize("code,typed,expected", [
+    ("81287", None, "L1287"), ("58187", None, "VX187"), ("81287", " L9999 ", "L9999"),
+    ("81287", "   ", "L1287"), ("12345", None, ""), ("8990", None, "")])
+def test_the_connector_code_is_derived_from_the_shop_code_unless_typed(code, typed, expected):
+    """Owner 2026-11-25 (sheet 4.2.3) + second review P2-2: a blank typed value is no value."""
+    assert _lookup(shop_code=code, connector_given=typed)["connector"] == expected
+
+
+def test_the_card_follows_the_sheet_type_and_connector_rules():
+    """Owner 2026-11-25 ("tuân theo sheet"): sheet 4.1 gives every shop a Typeshop ⇒ the AMS must pick
+    it on the card (required entry); sheet 4.2.3 has the VX rule for VACCINE shops only while 58xxx is
+    also a testing shop (AM-14) ⇒ the connector code is card-editable, suggested = the derived code, and
+    a derived 58xxx code is flagged. The card also names what the tools cannot write (4.1 TK TM FPT)."""
+    card = next(s for s in _workflow("wf_ams_sr_05_1")["definition"]["steps"] if s["id"] == "s02_approval")
+    entries = {e["name"]: e for e in card["editable_inputs"] if isinstance(e, dict)}
+    assert entries["shop_type"].get("required") is True
+    assert entries["connector_code"]["suggested"] == "${s01c_lookup.rows_derived.0.sug_connector}"
+    assert "${s01c_lookup.rows_derived.0.connector_note}" in card["payload"]["summary"]
+    assert "TK TM FPT" in card["payload"]["why"] and "thông tin liên lạc" in card["payload"]["why"]
+    vaccine = _lookup(shop_code="58187")
+    assert vaccine["sug_connector"] == ["VX187"] and "Xét nghiệm" in vaccine["connector_note"]
+    assert _lookup(shop_code="58187", connector_given="XN187")["connector_note"] == ""
+    assert _lookup(shop_code="81287")["connector_note"] == ""
+    assert _lookup(shop_code="12345")["sug_connector"] == [] and "AMS nhập" in _lookup(shop_code="12345")["connector_note"]
+
+
+def test_card_edits_rerun_the_right_steps_and_an_empty_shop_type_refuses_approval():
+    """Review pass 4 P2-1 / P3-2, on the REAL definition: an edited connector code re-runs the lookup
+    and every read after it (the warehouse then uses the new code); an edited Typeshop or short name
+    re-runs only the shop value; approving with no Typeshop is refused (sheet 4.1)."""
+    from services.runtime.approval_amendments import dependent_steps, required_missing
+
+    definition = _workflow("wf_ams_sr_05_1")["definition"]
+    ids = lambda names: [s["id"] for s in dependent_steps(definition["steps"], "s02_approval", names)]  # noqa: E731
+    reads = ["s01c_lookup", "s01d_find_dsms_shop", "s01e_get_dsms_shop", "s01f_get_dsms_master_data",
+             "s01g_shop_value"]
+    assert ids(["connector_code"]) == reads
+    # bản 3: a reference shop typed on the card re-reads it (and everything after it)
+    assert ids(["reference_shop_code"]) == reads
+    assert ids(["shop_type"]) == ["s01g_shop_value"] and ids(["short_name"]) == ["s01g_shop_value"]
+    assert set(required_missing(definition, "s02_approval", {})) == {"shop_type"}
+    assert required_missing(definition, "s02_approval", {"shop_type": "FLCMOCK"}) == {}
+
+
+def test_a_typed_shop_type_is_trimmed_and_a_text_given_shop_type_is_never_read_as_a_list():
+    """Second review P2-1: ' LAB ' ⇒ ['LAB']; ['  '] is empty (missing); a text '[x' is one value."""
+    assert _shop_value(given=dict(_VALUE), shop_type=" LAB ")["value"]["shopType"] == ["LAB"]
+    blank = _shop_value(given={**_VALUE, "shopType": ["  "]})
+    assert blank["value"]["shopType"] == [] and "shopType" in blank["missing"]
+    assert _shop_value(given={**_VALUE, "shopType": "[x"})["value"]["shopType"] == ["[x"]
+
+
+@pytest.mark.parametrize("given,expected", [("TRUE", True), (" false ", False), (True, True), (False, False)])
+def test_a_given_status_is_read_like_a_card_edit(given, expected):
+    """Second review P2-3: the given status is normalised the same way as a typed one."""
+    got = _shop_value(given={**_VALUE, "status": given})
+    assert got["value"]["status"] is expected and got["ready"] == 1
+
+
+def test_an_unreadable_given_status_is_missing_and_a_null_given_field_is_not_sent():
+    """Second review P2-3 / P3-2 / P3-4: 'yes' is not a status; a null given field is not sent (the
+    update would blank the current one); a blank given field is missing."""
+    bad = _shop_value(given={**_VALUE, "status": "yes"})
+    assert bad["ready"] == 0 and "status" in bad["missing"]
+    got = _shop_value(given={**_VALUE, "openingDate": None})
+    assert "openingDate" not in got["value"] and got["ready"] == 1
+    blank = _shop_value(given={**_VALUE, "name": "   "})
+    assert blank["ready"] == 0 and "name" in blank["missing"]

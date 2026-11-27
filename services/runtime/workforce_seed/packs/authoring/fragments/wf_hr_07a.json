@@ -11,11 +11,13 @@
     "1.4.0 (B 2026-11-14, AD-33): nhân viên mới chưa có HĐ nào thì Inside không có currentContractEndDate — không còn loại dòng (bỏ v1_currentContractEndDate). Ngày bắt đầu HĐ có thời hạn / không thời hạn = currentContractEndDate + 1, Inside trống thì = longChauStartDate, kèm Cảnh báo w_chua_co_hd. Ngày hết hạn có mà không đọc được vẫn bị loại; cả hai ngày trống ⇒ v_ngay_bat_dau (ngay_bat_dau_thieu chỉ còn miễn cho HDTV, đã có v1_longChauStartDate).",
     "1.5.0 (AD-34, BU 14/11: 'chỉ cần check điều kiện mẫu cột D có tồn tại là được, cột C em đừng ràng rule gì cả'; B: 'loại luôn'): bỏ luật ngoài 7 mã (e_file_loai_hd) và kiểm cặp mã – mẫu (e_template_mau, s04m_contract_pair, s05d_join_contract_pair; 35 bước). Mã mẫu phải là 1 trong 4 mẫu. Cột C (đã cắt khoảng trắng) vẫn dùng tra ký hiệu HĐ (sheet HĐ cột B) và bảng cố định; mã không tra được ⇒ loại, lý do nêu đúng giá trị thiếu (không điền trống âm thầm). Loai_HD thêm 0024 / 0005 'Hợp đồng lao động xác định thời hạn 12 tháng' (mẫu HD24T với mã 12 tháng).",
     "1.6.0 (AD-35, B 2026-11-15 'loại'; thay AD-33): HĐ cần ngày hết hạn HĐ hiện tại để tính ngày bắt đầu (thời hạn theo mã cột C khác 'Theo chức danh') mà Inside không có currentContractEndDate ⇒ dòng bị loại (v1_currentContractEndDate), không lấy ngày vào Long Châu, không Cảnh báo. Luật theo mã HĐ sẽ ký, không theo mẫu: HĐ thử việc 0018 / 0004 không bao giờ cần ngày này. Ngày sai dạng cũng chỉ kiểm khi HĐ cần ngày đó.",
-    "1.7.0 (AD-36, B 2026-11-23 file 'Rule chặn loại HĐLD hr07a.xlsx'): luật chặn loại HĐ ký tiếp theo HĐ hiện tại trên Inside (currentContract, cắt khoảng trắng; thay OQ-T26 'không bước nào đọc'): 0018 / 0004 ⇒ ký tiếp chỉ 0024, 0005, 0006, 0007; 0024 / 0005 / 0006 / 0007 ⇒ chỉ 0024, 0005, 0006, 0007, 0008; 0008 ⇒ không được ký tiếp; 0012 / 0014 / 0017 ⇒ loại nào cũng được. Sai ⇒ Bị loại (v6_ky_tiep_*), lý do nêu mã hiện tại và mã file ghi. Inside không có mã hiện tại (nhân viên mới) ⇒ không áp. Mã hiện tại ngoài bảng ⇒ loại (v6_ky_tiep_ma_la, fail-loud, không cho qua âm thầm). Chỉ áp khi mã file ghi tra được (thoi_han khác rỗng): mã không tra được đã bị loại với lý do riêng. Bảng là biểu thức ky_tiep_chan ở s06a."
+    "1.7.0 (AD-36, B 2026-11-23 file 'Rule chặn loại HĐLD hr07a.xlsx'): luật chặn loại HĐ ký tiếp theo HĐ hiện tại trên Inside (currentContract, cắt khoảng trắng; thay OQ-T26 'không bước nào đọc'): 0018 / 0004 ⇒ ký tiếp chỉ 0024, 0005, 0006, 0007; 0024 / 0005 / 0006 / 0007 ⇒ chỉ 0024, 0005, 0006, 0007, 0008; 0008 ⇒ không được ký tiếp; 0012 / 0014 / 0017 ⇒ loại nào cũng được. Sai ⇒ Bị loại (v6_ky_tiep_*), lý do nêu mã hiện tại và mã file ghi. Inside không có mã hiện tại (nhân viên mới) ⇒ không áp. Mã hiện tại ngoài bảng ⇒ loại (v6_ky_tiep_ma_la, fail-loud, không cho qua âm thầm). Chỉ áp khi mã file ghi tra được (thoi_han khác rỗng): mã không tra được đã bị loại với lý do riêng. Bảng là biểu thức ky_tiep_chan ở s06a.",
+    "1.8.0 (AD-37, B 2026-11-25: 'positionSalary … so sánh nó với mức lương bhxh mà HR import, nếu sai cho cảnh báo'; 'lấy inside so với mức lương bhxh mà HR import', 'so tuyệt đối', 'cảnh báo thiếu'): s06b đọc lương chức danh Inside (positionSalary) và so tuyệt đối với Mức lương HĐ HR nhập (so_muc_luong, cùng cách đọc số tiền của e_file_luong); lệch ⇒ cảnh báo w_luong_lech_inside nêu cả hai số; Inside không có ⇒ cảnh báo w_luong_thieu_inside. HR bỏ trống Mức lương HĐ đã là lỗi e_file_thieu_luong (Bị loại), nên không thêm cảnh báo thiếu phía HR. Cảnh báo không loại dòng. aegis chưa cho positionSalary qua select: hợp đồng khai trường này tùy chọn, mặc định null (mcp_output_defaults) ⇒ tới khi aegis mở, mọi dòng có cảnh báo thiếu, lượt chạy không lỗi. Cùng bản 1.8.0 (B 2026-11-26: 'họ muốn xuất excel danh sách lỗi'; chọn 'Bị loại + Cảnh báo', 'không tạo file' khi không có dòng): s12a/s12b xuất danh sách Bị loại ra hr07a-rejected-list.xlsx (Mã NV, Tên NV, Mã mẫu, Lý do — cùng cột và nhãn bảng Bị loại trên trang lượt chạy), s13a/s13b xuất danh sách Cảnh báo ra hr07a-warning-list.xlsx (Mã NV, Tên NV, Cảnh báo); kỹ năng thư viện table_report_file@1.0.1 (ô bắt đầu = + - @ bị vô hiệu hoá). Bước xuất có guard như bước điền file (check_id của dòng đầu phân nhóm s08_split 'bi_loai' / s08w1_warned 'co_canh_bao'): không có dòng Bị loại / Cảnh báo thì bỏ qua, không tạo file.",
+    "1.8.1 (#1997, E2E CI 26/11 run_756c5a9d1df8487c): hai file danh sách ra cột theo thứ tự chữ cái ('Lý do, Mã NV, Mã mẫu, Tên NV') vì bảng qua Temporal được tuần tự hoá sort_keys; golden không qua Temporal nên không bắt. s12b/s13b dùng table_report_file@1.1.0 với columns = đúng các cột của s12a/s13a, theo thứ tự (Mã NV, Tên NV, Mã mẫu, Lý do · Mã NV, Tên NV, Cảnh báo)."
   ],
   "workflow": {
     "id": "wf_hr_07a",
-    "version": "1.7.0",
+    "version": "1.8.1",
     "status": "published",
     "domain": "hr",
     "name": "HR-07a - Chuẩn bị file import HĐLĐ lên eContract và PPX",
@@ -26,7 +28,7 @@
       "employee_personal_data",
       "labor_contract"
     ],
-    "data_purpose": "Chuẩn bị file import hợp đồng lao động (eContract) và hợp đồng trên PeopleX cho các nhân viên trong danh sách ký của HR: đọc từ Inside 18 trường (mã nhân viên, họ tên, ngày vào Long Châu, mã loại hợp đồng hiện tại, ngày hết hạn hợp đồng hiện tại, ngày sinh, giới tính, địa chỉ, số, ngày và nơi cấp CCCD, số điện thoại, email FPT, mã chức danh, level FPT, cờ đã có 2 HĐ xác định thời hạn liên tiếp, mã PeopleX, số hồ sơ nhân sự); điền vào file mẫu của HR để HR kiểm tra và tự import. Chỉ đọc, không gửi dữ liệu nhân viên vào mô hình (Nghị định 13/2023).",
+    "data_purpose": "Chuẩn bị file import hợp đồng lao động (eContract) và hợp đồng trên PeopleX cho các nhân viên trong danh sách ký của HR: đọc từ Inside 19 trường (mã nhân viên, họ tên, ngày vào Long Châu, mã loại hợp đồng hiện tại, ngày hết hạn hợp đồng hiện tại, ngày sinh, giới tính, địa chỉ, số, ngày và nơi cấp CCCD, số điện thoại, email FPT, mã chức danh, level FPT, cờ đã có 2 HĐ xác định thời hạn liên tiếp, mã PeopleX, số hồ sơ nhân sự, lương chức danh); điền vào file mẫu của HR để HR kiểm tra và tự import. Chỉ đọc, không gửi dữ liệu nhân viên vào mô hình (Nghị định 13/2023).",
     "intent": {
       "examples": [
         "chuẩn bị file import hợp đồng eContract cho đợt ký",
@@ -772,6 +774,22 @@
               {
                 "as": "o_trong",
                 "expr": "null"
+              },
+              {
+                "as": "luong_txt_inside",
+                "expr": "regex_extract(cell_text(positionSalary), '^[ ]*(.*[^ ])[ ]*$', 1)"
+              },
+              {
+                "as": "luong_inside",
+                "expr": "'' if luong_txt_inside == '' else (cell_text(int(num(luong_txt_inside))) if num(luong_txt_inside) == int(num(luong_txt_inside)) else luong_txt_inside)"
+              },
+              {
+                "as": "thieu_luong_inside",
+                "expr": "'1' if luong_txt_inside == '' else ''"
+              },
+              {
+                "as": "lech_luong_inside",
+                "expr": "'1' if (luong_txt_inside != '' and not is_null(so_muc_luong) and num(luong_txt_inside) != so_muc_luong) else ''"
               }
             ]
           }
@@ -2246,6 +2264,40 @@
                 ],
                 "reason": "Thiếu số hồ sơ nhân sự (employeeRecordNumber), không vào file PPX",
                 "severity": "warn"
+              },
+              {
+                "id": "w_luong_thieu_inside",
+                "conditions": [
+                  {
+                    "column": "_join_status",
+                    "op": "==",
+                    "value": "both"
+                  },
+                  {
+                    "column": "thieu_luong_inside",
+                    "op": "!=",
+                    "value": ""
+                  }
+                ],
+                "reason": "Inside chưa có lương chức danh (positionSalary): chưa so được với Mức lương HĐ HR nhập §muc_luong§",
+                "severity": "warn"
+              },
+              {
+                "id": "w_luong_lech_inside",
+                "conditions": [
+                  {
+                    "column": "_join_status",
+                    "op": "==",
+                    "value": "both"
+                  },
+                  {
+                    "column": "lech_luong_inside",
+                    "op": "!=",
+                    "value": ""
+                  }
+                ],
+                "reason": "Mức lương HĐ HR nhập §muc_luong§ khác lương chức danh trên Inside (positionSalary) §luong_inside§",
+                "severity": "warn"
               }
             ]
           }
@@ -2273,7 +2325,7 @@
               },
               {
                 "as": "canh_bao",
-                "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(canh_bao, '§currentContractEndDate§', cell_text(currentContractEndDate)), '§dateOfBirth§', cell_text(dateOfBirth)), '§employeeName§', cell_text(employeeName)), '§fptLevel§', cell_text(fptLevel)), '§idCardIssueDate§', cell_text(idCardIssueDate)), '§jobCode§', cell_text(jobCode)), '§ma_loai_hd§', cell_text(ma_loai_hd)), '§longChauStartDate§', cell_text(longChauStartDate)), '§ma_mau§', cell_text(ma_mau)), '§muc_luong§', cell_text(muc_luong)), '§muc_luong_pl§', cell_text(muc_luong_pl)), '§ngay_ket_thuc_bn§', cell_text(ngay_ket_thuc_bn)), '§ngay_quyet_dinh§', cell_text(ngay_quyet_dinh)), '§ten_nv§', cell_text(ten_nv)), '§thoi_han§', cell_text(thoi_han)), '§ma_nv_goc§', cell_text(ma_nv_goc)), '§ma_hd_ky§', cell_text(ma_hd_ky))"
+                "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(canh_bao, '§currentContractEndDate§', cell_text(currentContractEndDate)), '§dateOfBirth§', cell_text(dateOfBirth)), '§employeeName§', cell_text(employeeName)), '§fptLevel§', cell_text(fptLevel)), '§idCardIssueDate§', cell_text(idCardIssueDate)), '§jobCode§', cell_text(jobCode)), '§ma_loai_hd§', cell_text(ma_loai_hd)), '§longChauStartDate§', cell_text(longChauStartDate)), '§ma_mau§', cell_text(ma_mau)), '§muc_luong§', cell_text(muc_luong)), '§muc_luong_pl§', cell_text(muc_luong_pl)), '§ngay_ket_thuc_bn§', cell_text(ngay_ket_thuc_bn)), '§ngay_quyet_dinh§', cell_text(ngay_quyet_dinh)), '§ten_nv§', cell_text(ten_nv)), '§thoi_han§', cell_text(thoi_han)), '§ma_nv_goc§', cell_text(ma_nv_goc)), '§ma_hd_ky§', cell_text(ma_hd_ky)), '§luong_inside§', cell_text(luong_inside))"
               }
             ]
           }
@@ -3646,6 +3698,121 @@
             "sheet": "Import",
             "mode": "marker",
             "filename": "hr07a-ppx-import.xlsx"
+          }
+        },
+        {
+          "id": "s12a_rejected_sheet",
+          "title": "Cột tiếng Việt của danh sách Bị loại",
+          "type": "ai_generated",
+          "depends_on": [
+            "s08e_rejected"
+          ],
+          "skill_ref": {
+            "skill_id": "template_columns_select",
+            "version": "1.0.1"
+          },
+          "inputs": {
+            "rows": "${s08e_rejected.rows_templated}"
+          },
+          "params": {
+            "columns": [
+              {
+                "field": "ma_nv",
+                "as": "Mã NV"
+              },
+              {
+                "field": "ten_nv",
+                "as": "Tên NV"
+              },
+              {
+                "field": "ma_mau",
+                "as": "Mã mẫu"
+              },
+              {
+                "field": "ly_do_loi",
+                "as": "Lý do"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s12b_rejected_file",
+          "title": "Xuất Excel danh sách Bị loại",
+          "type": "ai_generated",
+          "depends_on": [
+            "s12a_rejected_sheet"
+          ],
+          "guard": "s08_split.matched.0.check_id == 'bi_loai'",
+          "skill_ref": {
+            "skill_id": "table_report_file",
+            "version": "1.1.0"
+          },
+          "inputs": {
+            "rows": "${s12a_rejected_sheet.rows_templated}"
+          },
+          "params": {
+            "filename": "hr07a-rejected-list.xlsx",
+            "columns": [
+              "Mã NV",
+              "Tên NV",
+              "Mã mẫu",
+              "Lý do"
+            ]
+          }
+        },
+        {
+          "id": "s13a_warning_sheet",
+          "title": "Cột tiếng Việt của danh sách Cảnh báo",
+          "type": "ai_generated",
+          "depends_on": [
+            "s08w2_warnings"
+          ],
+          "skill_ref": {
+            "skill_id": "template_columns_select",
+            "version": "1.0.1"
+          },
+          "inputs": {
+            "rows": "${s08w2_warnings.rows_templated}"
+          },
+          "params": {
+            "columns": [
+              {
+                "field": "ma_nv",
+                "as": "Mã NV"
+              },
+              {
+                "field": "ten_nv",
+                "as": "Tên NV"
+              },
+              {
+                "field": "canh_bao",
+                "as": "Cảnh báo"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s13b_warning_file",
+          "title": "Xuất Excel danh sách Cảnh báo",
+          "type": "ai_generated",
+          "depends_on": [
+            "s13a_warning_sheet"
+          ],
+          "guard": "s08w1_warned.matched.0.check_id == 'co_canh_bao'",
+          "skill_ref": {
+            "skill_id": "table_report_file",
+            "version": "1.1.0"
+          },
+          "inputs": {
+            "rows": "${s13a_warning_sheet.rows_templated}"
+          },
+          "params": {
+            "filename": "hr07a-warning-list.xlsx",
+            "columns": [
+              "Mã NV",
+              "Tên NV",
+              "Cảnh báo"
+            ]
           }
         }
       ],

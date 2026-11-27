@@ -185,7 +185,7 @@ def test_einvoice_rows_are_scoped_sr_23_1_fads_sr_22_3_tads():
 def test_route_fields_and_dispatch_carry_sr_22_3():
     pack = _pack()
     routes = _table("ams_use_case_routes", pack)
-    assert {"use_case": "SR-22.3", "workflow_id": SR223, "needs_confirmation": 0} in routes["rows"]
+    assert {"use_case": "SR-22.3", "workflow_id": SR223, "needs_confirmation": 0, "concludes": True} in routes["rows"]
     assert tuple(map(int, routes["version"].split("."))) >= (1, 3, 0)
     fields = _table("ams_use_case_fields", pack)
     assert {"project": "TADS", "use_case": "SR-22.3", "pl": "", "epic": "", "assignee": "",

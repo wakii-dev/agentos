@@ -213,7 +213,7 @@ class TestFallback:
 # ── Admin roster API ─────────────────────────────────────────────────────────
 
 @pytest.fixture
-def client():
+def client(_clean_test_workers):
     return TestClient(app, raise_server_exceptions=False)
 
 
@@ -251,8 +251,13 @@ def _purge_test_workers() -> None:
     worker_registry.load_from_db()
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def _clean_test_workers():
+    """Admin-API tests only (requested by ``client``): they write on the SHARED app store,
+    which the per-test flip clone rebinds. The ``fresh_store`` (``pg_store``) tests above
+    skip that rebind, so purging through ``get_store()`` there touched whatever app store
+    the xdist worker last held — on the EKS Job a dropped flip clone
+    (``database "agentos_flip_…" does not exist`` at setup); they never needed it."""
     _purge_test_workers()
     yield
     _purge_test_workers()

@@ -35,6 +35,12 @@ export default defineConfig(({ command }) => ({
   },
   build: {
     rollupOptions: {
+      // Hai trang HTML: portal (`index.html`) và trang chat nhúng cho WebView của app di động
+      // (`embed-kb-chat.html`, spec kb-chat-mobile-embed). Dùng chung chunk vendor/i18n.
+      input: {
+        main: path.resolve(__dirname, "index.html"),
+        "embed-kb-chat": path.resolve(__dirname, "embed-kb-chat.html"),
+      },
       output: {
         // Asset `.mjs` (worker pdf.js) → đuôi `.js`: nginx không map `mjs` (#1749, xem buildAssetNames.ts).
         assetFileNames,

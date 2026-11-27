@@ -201,7 +201,12 @@ def _presence_field(schema: Any) -> str | None:
 
 def presence_view(output: Any, schema: Any) -> Any:
     """``output`` with the contract's presence field set to ``true`` when the answer did
-    not already say (the absent answer carries ``false``). No declaration ⇒ unchanged."""
+    not already say (the absent answer carries ``false``), and every absent property that
+    declares a ``default`` read as it (``mcp_output_defaults``, hr-07a AD-37). No
+    declaration ⇒ unchanged."""
+    from .mcp_output_defaults import fill_declared_defaults
+
+    output = fill_declared_defaults(output, schema)
     field = _presence_field(schema)
     if not field or not isinstance(output, dict) or field in output:
         return output

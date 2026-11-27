@@ -238,8 +238,10 @@ async def test_list_approvals_response_has_no_server_side_refs(objects, card, mo
     monkeypatch.setattr(routes_approvals, "_get_store", lambda: _ListStore())
     monkeypatch.setattr(_approval_cross_tenant, "assigned_elsewhere", lambda *a, **k: [])
     monkeypatch.setattr(_approval_options, "with_editable_inputs", lambda store, rows: rows)
-    admin = SimpleNamespace(username="admin", tenant_id=TENANT, roles=["platform.admin"],
-                            is_admin=True)
+    from services.api.auth import Principal
+
+    admin = Principal(username="admin", email="", name="admin", roles=["platform.admin"],
+                      groups=[], tenant_id=TENANT)
     rows = await routes_approvals.list_approvals(None, admin)
     dumped = json.dumps(rows, ensure_ascii=False)
     assert rows and approval_preview.PREVIEW_REFS_KEY not in dumped and KEY not in dumped

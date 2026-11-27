@@ -20,7 +20,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "data"))
 
-from services.tests.test_ci_to_eks_mirror import throwaway_dbs  # noqa: E402,F401 — fixture
+from services.tests.test_ci_to_eks_mirror import (  # noqa: E402,F401 — fixtures
+    _test_pg_counts_as_the_port_forward, throwaway_dbs)
 
 export = importlib.import_module("relay_export")
 imp = importlib.import_module("relay_import")

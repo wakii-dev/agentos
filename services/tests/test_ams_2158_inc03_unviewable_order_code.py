@@ -254,7 +254,8 @@ def test_the_new_order_states_have_their_own_conclusion(wf):
 def test_every_w1_04_hand_off_keeps_the_status(wf):
     hand = _steps(W2, wf)["s06j_handoff"]
     assert hand["params"]["handoff_inputs"]["keep_status"] is True
-    assert "'lookup_error', 'fetch_failed'" in hand["degrade_when_skipped"]["cases"][0]["when"]
+    whens = [c["when"] for c in hand["degrade_when_skipped"]["cases"]]  # #2489: one case per code
+    assert {"lookup_error", "fetch_failed"} <= {w.split("== ")[-1].strip("'") for w in whens}
 
 
 def _ticket_text(wf: str, decision: str, **kw) -> dict:
@@ -321,7 +322,7 @@ def test_w1_04_declares_keep_status_as_a_hand_off_flag():
     wf = next(w for w in _load(W1)["workflows"] if w["id"] == "wf_ams_w1_04")
     item = next(i for i in wf["definition"]["inputs"] if i["name"] == "keep_status")
     assert (item["type"], item["required"], item["handoff_only"]) == ("boolean", False, True)
-    assert wf["version"] == "1.12.0"   # #2415: blank line before requester_action; #2367 (code in name); #2302: + evidence_files; #2285: no auto_approve_from_parent; #2266: + greeting (1.9.0 = #2158 keep_status)
+    assert wf["version"] == "1.13.0"   # #2415: blank line before requester_action; #2367 (code in name); #2302: + evidence_files; #2285: no auto_approve_from_parent; #2266: + greeting (1.9.0 = #2158 keep_status)
 
 
 def test_the_finished_pack_matches_the_overlay_for_the_2158_steps():
@@ -335,7 +336,7 @@ def test_the_finished_pack_matches_the_overlay_for_the_2158_steps():
                 for key, value in (overlay["steps"][sid].get(part) or {}).items():
                     assert finished[sid][part][key] == value, (wf, sid, part, key)
     versions = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
-    assert (versions["wf_ams_inc_03_1"], versions["wf_ams_inc_03_2"]) == ("2.14.0", "2.13.0")  # #2426 (detail re-read, partial); #2420 (aegis image shrink); #2415 (near code ⇒ Monitor, other picture named, reply template); #2367 (code in name); #2383 (code by its 23-digit shape, epic, team comment); #2368 (code from the picture's OCR text); #2360; #2354 (picture usable by its read); #2323 (cross_text bound); #2305 (pictures read on the image); #2304 (image kind by rule); #2266 (evidence per order); #2259: s06i/s06j single_card (2.4.1 = #2253 intent on ci); #2252
+    assert (versions["wf_ams_inc_03_1"], versions["wf_ams_inc_03_2"]) == ("2.16.0", "2.15.0")  # #2500; #2489; #2426 (detail re-read, partial); #2420 (aegis image shrink); #2415 (near code ⇒ Monitor, other picture named, reply template); #2367 (code in name); #2383 (code by its 23-digit shape, epic, team comment); #2368 (code from the picture's OCR text); #2360; #2354 (picture usable by its read); #2323 (cross_text bound); #2305 (pictures read on the image); #2304 (image kind by rule); #2266 (evidence per order); #2259: s06i/s06j single_card (2.4.1 = #2253 intent on ci); #2252
 
 
 # ── #2158 item 2: every stop of the ticket ⇒ a note for the Monitor via WF-W1-04 ────────
@@ -347,7 +348,7 @@ STOPS_BY_WF = {"wf_ams_inc_03_1": STOPS, "wf_ams_inc_03_2": STOPS + ("no_voucher
 
 def _route(wf: str, decision: str, has_monitor: int) -> dict:
     """Which hand-off runs and whether the run degrades, for one ticket decision."""
-    from services.runtime.specs.run_terminal import degrade_causes
+    from services.runtime.specs.run_terminal import degrade_causes, review_codes
 
     text = _ticket_text(wf, decision,
                         has_monitor=has_monitor, decision_reason="Lý do mẫu — việc cần làm mẫu",
@@ -361,23 +362,20 @@ def _route(wf: str, decision: str, has_monitor: int) -> dict:
            for sid in ("s06i_handoff", "s06j_handoff")}
     results = {sid: ({"skipped": True} if not ok else {"ok": True}) for sid, ok in ran.items()}
     causes = degrade_causes([steps[sid] for sid in ran], results, vars_=vars_)
-    return {"ran": ran, "degraded": bool(causes), "text": text}
+    review = review_codes([steps[sid] for sid in ran], results, vars_=vars_)
+    return {"ran": ran, "degraded": bool(causes), "text": text, "review": review}
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
-def test_every_stop_with_a_monitor_hands_w1_04_a_note_and_still_degrades(wf):
-    for decision in STOPS_BY_WF[wf]:
+def test_every_stop_with_a_monitor_goes_to_the_review_queue_not_a_comment(wf):
+    """#2489 (spec ams-needs-review-queue R-3): a stop the AI was not sure about no longer hands
+    WF-W1-04 a Jira comment; the run degrades with the stop's own review code, so the run lands in
+    the «Cần xử lý» tab of the approvals page (auto_run_failure, kind needs_review)."""
+    for decision in STOPS_BY_WF[wf] + ("read_unconfirmed",):
         got = _route(wf, decision, has_monitor=1)
-        assert got["ran"] == {"s06i_handoff": False, "s06j_handoff": True}, decision
+        assert got["ran"] == {"s06i_handoff": False, "s06j_handoff": False}, decision
         assert got["degraded"] is True, decision     # AMS still sees the stop on the run
-        text = got["text"]
-        reply = (text["reply_result"], text["reply_cause"], text["reply_action"])
-        assert all(reply), decision
-        assert all("[~" not in r and "nv.mau" not in r for r in reply), decision  # Monitor only
-        gate = _derive(_steps(W1, "wf_ams_w1_04")["s01b_reply_check"], {
-            "issue_key": "TADS-1", "result": reply[0], "cause": reply[1],
-            "requester_action": reply[2], "keep_status": True})
-        assert (gate["ready"], gate["keep_status_run"]) == (1, True), decision
+        assert got["review"] == [decision], decision
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
@@ -395,6 +393,7 @@ def test_no_monitor_and_stops_without_a_monitor_keep_the_old_degrade_without_han
         assert got["ran"] == {"s06i_handoff": False, "s06j_handoff": False}, decision
         assert got["degraded"] is True and got["text"]["stop_to_monitor"] == 0, decision
         assert got["text"]["reply_result"] == "", decision
+        assert got["review"] == ([] if decision == "no_monitor" else [decision]), decision
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)

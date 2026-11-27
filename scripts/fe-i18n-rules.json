@@ -28,6 +28,9 @@
     ],
     "notifications": [
       "notifications"
+    ],
+    "embed": [
+      "embed"
     ]
   },
   "ignore_marker": "i18n-ignore:",

@@ -226,3 +226,47 @@ describe("Mở lại hội thoại ⇒ tin kết quả + chip kiểm lại (R-8/
     expect(screen.getByRole("button", { name: new RegExp(RECHECK_LABEL) })).toBeTruthy();
   });
 });
+
+describe("#2521 dán ticket ⇒ MỘT phiếu: thẻ xác nhận của quy trình tiếp nhận tự gửi", () => {
+  it("thẻ auto_confirm không vẽ nút Đồng ý và gửi /confirm đúng một lần với khoá của thẻ", async () => {
+    const auto: KbConfirmCard = { ...CONFIRM, turn_id: "kbt_auto", title: "Xác nhận wf-w1-01", auto_confirm: true };
+    vi.mocked(kbApi.confirmFollow).mockImplementation(async (_b, _k, onEvent) => {
+      onEvent({ event: "card", data: runCard("running") });
+    });
+    vi.mocked(kbApi.chat).mockImplementation(async (_b: KbChatRequest, onEvent: (e: SseEvent) => void) => {
+      onEvent({ event: "done", data: done({ reply: "Em tiếp nhận ticket và chạy tiếp ngay.", turn_id: "kbt_auto",
+        conversation_id: "kbc_first", cards: [auto] }) });
+    });
+    renderChat();
+    const box = screen.getByLabelText("Câu hỏi của anh chị");
+    fireEvent.change(box, { target: { value: "TADS-67679 lệch quỹ" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(kbApi.confirmFollow).toHaveBeenCalledTimes(1));
+    expect(kbApi.confirmFollow).toHaveBeenCalledWith(
+      { turn_id: "kbt_auto", plan_hash: auto.plan_hash, decision: "approve", follow: true,
+        conversation_id: "kbc_first" },  // review P1: the turn's own (new) conversation, never a 2nd one
+      confirmIdempotencyKey(auto), expect.any(Function), expect.any(AbortSignal),
+    );
+    expect(screen.queryByRole("button", { name: /Đồng ý/ })).toBeNull();
+  });
+
+  it("tự gửi bị từ chối ⇒ còn nút «Chạy tiếp» gửi lại ĐÚNG thẻ (review P2)", async () => {
+    const auto: KbConfirmCard = { ...CONFIRM, turn_id: "kbt_auto2", auto_confirm: true };
+    vi.mocked(kbApi.confirmFollow).mockRejectedValueOnce(new Error("mạng đứt"));
+    vi.mocked(kbApi.chat).mockImplementation(async (_b: KbChatRequest, onEvent: (e: SseEvent) => void) => {
+      onEvent({ event: "done", data: done({ reply: "Em tiếp nhận ticket.", turn_id: "kbt_auto2", cards: [auto] }) });
+    });
+    renderChat();
+    const box = screen.getByLabelText("Câu hỏi của anh chị");
+    fireEvent.change(box, { target: { value: "TADS-67681 lệch quỹ" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    const retry = await screen.findByRole("button", { name: /Chạy tiếp/ });
+    expect(screen.queryByRole("button", { name: /^Đồng ý/ })).toBeNull();
+    vi.mocked(kbApi.confirmFollow).mockImplementation(async (_b, _k, onEvent) => {
+      onEvent({ event: "card", data: runCard("running") });
+    });
+    fireEvent.click(retry);
+    await waitFor(() => expect(kbApi.confirmFollow).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(kbApi.confirmFollow).mock.calls[1][1]).toBe(confirmIdempotencyKey(auto));
+  });
+});

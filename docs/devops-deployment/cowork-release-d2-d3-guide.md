@@ -90,6 +90,8 @@ openssl rsa -in /tmp/cowork-extension.pem -pubout -outform DER | base64 | tr -d 
 
 Job đã có Jenkinsfile thật trong repo: `infra/jenkins/cowork-release-ci.Jenkinsfile` (Pipeline from SCM, **chỉ nhánh `ci`**). Mô tả đầy đủ stage, tham số, mã lỗi: `cowork-release-pipeline.md` phần A. Mục này chỉ nêu việc DevOps/IT phải dựng (ticket ITBU-12603). **macOS ci chỉ phát hành qua job này, không có lệnh tay.** Windows vẫn đi đường tay (`cowork-release-pipeline.md` phần B).
 
+> **Từ 2026-11-23 (B, spec R-15):** target mặc định của job là `appcenter` (phân phối qua App Center bằng `.zip`, như job mobile của mRSA). Với target này **IT không phải làm gì** ngoài credential notary khi muốn notarize (mục "Làm sau" bên dưới): không cần khoá updater, credential S3, route feed hay credential App Center. Các mục 1.1, 2.2 bước 2, 3 và credential S3/khoá updater (ITBU-12920) chỉ áp dụng khi bật target `s3-feed` (tùy chọn, mặc định tắt). Chi tiết, tham số, mã lỗi: `cowork-release-pipeline.md` mục A12. ci và prod là hai job riêng; hiện chỉ ci.
+
 ### 2.1 Máy cần có
 
 | Máy | Cần | Trạng thái đã kiểm (2026-11-20, chỉ đọc) |
@@ -105,8 +107,8 @@ Máy Mac (`MacStudio-iOS-Agent`) đã có định danh Developer ID và đã bui
 **Cần để chạy dry-run đầu tiên** (khớp ticket ITBU-12603):
 
 1. Tạo job `cowork-release-ci` (Pipeline from SCM, repo agentos, nhánh `ci`, đường dẫn Jenkinsfile như trên), không bật webhook GitLab: kích hoạt bằng Build with Parameters như các job khác (người bấm, cổng OneClick hoặc tài khoản CI `rai`); job không tự chạy khi merge.
-2. Tạo các Jenkins credentials, phạm vi chỉ job `cowork-release-ci`, từ giá trị hiện ở Vault (`kv/agentos/cowork/updater-ci`, `kv/agentos/cowork/s3-release`): `cowork-updater-key-ci` (Secret text, khoá riêng updater), `cowork-updater-key-password-ci` (Secret text), `cowork-s3-release` (Username with password: access key id / secret). Job chỉ bind chúng ở stage 4, sau version gate. Biến môi trường job không bí mật: `COWORK_FEED_S3_ENDPOINT_CI`, `APPLE_TEAM_ID`. Hai biến path Vault cũ (`COWORK_UPDATER_…_PATH_CI`) không còn tồn tại.
-3. Bảo đảm Mac `MacStudio-iOS-Agent` tới được S3 (đã kiểm: job mobile đã upload lên cùng dịch vụ từ Mac này). Không cần agent Linux: tất cả chạy trên MacStudio-iOS-Agent.
+2. **(Chỉ khi bật target `s3-feed`; target `appcenter` mặc định không cần.)** Tạo các Jenkins credentials, phạm vi chỉ job `cowork-release-ci`, từ giá trị hiện ở Vault (`kv/agentos/cowork/updater-ci`, `kv/agentos/cowork/s3-release`): `cowork-updater-key-ci` (Secret text, khoá riêng updater), `cowork-updater-key-password-ci` (Secret text), `cowork-s3-release` (Username with password: access key id / secret). Job chỉ bind chúng ở stage 4, sau version gate. Biến môi trường job không bí mật: `COWORK_FEED_S3_ENDPOINT_CI`, `APPLE_TEAM_ID`. Hai biến path Vault cũ (`COWORK_UPDATER_…_PATH_CI`) không còn tồn tại.
+3. (Chỉ `s3-feed`.) Bảo đảm Mac `MacStudio-iOS-Agent` tới được S3 (đã kiểm: job mobile đã upload lên cùng dịch vụ từ Mac này). Không cần agent Linux: tất cả chạy trên MacStudio-iOS-Agent.
 
 **Làm sau, không chặn dry-run:**
 

@@ -135,7 +135,11 @@ def test_the_only_write_runs_after_the_card_as_the_monitor_with_the_ticket_reaso
     assert card["type"] == "approval" and card["approver_role"] == "ams.approver"
     assert write["depends_on"] == ["s02_approval"] and write["guard"] == card["guard"]
     assert write["skill_ref"]["skill_id"] == "mcp_lc_family_write_inactivate_family"
-    assert write["for_each"]["actor_from"] == "${lookup.monitor_email}"
+    # #2491: the write runs with the approver's SSO (ADR-0111), the card belongs to the Monitor
+    assert "actor_from" not in write["for_each"] and card["approver_from"] == "${monitor?}"
+    wf = next(w for w in _pack(W5)["workflows"] if w["id"] == WF)
+    assert wf["definition"]["mcp_server_strategies"] == {
+        "lc-family-read": "item_actor_sso", "lc-family-write": "approver_sso"}
     assert write["params"]["modified_by"] == "${s00b_ticket_facts.rows_derived.0.actor}"
     assert steps["s04a_reread_family"]["skill_ref"]["skill_id"] == \
         "mcp_lc_family_read_get_family_by_id"
@@ -153,11 +157,12 @@ def test_facts_take_the_typed_phone_first_and_never_put_it_in_the_reason():
         "ticket_error": ""})
     assert (got["phone"], got["phone_ok"], got["actor"]) == ("0100000421", 1, "monitor.mau42")
     assert got["note_text"] == "TADS-9427: Xóa TKGĐ - SĐT 0100000424"
+    assert got["actor_name"] == "monitor.mau42 - Monitor Mẫu 42"  # «<mã NV> - <tên>» like Helpdesk
     assert got["lookup"] == [{"phone": "0100000421", "monitor_email": "m@mock.example"}]
 
 
-@pytest.mark.parametrize("status,want", [("Active", "active"), ("Inactive", "already_inactive"),
-                                         ("INACTIVE", "already_inactive")])
+@pytest.mark.parametrize("status,want", [("ACTIVE", "active"), ("INACTIVE", "already_inactive"),
+                                         ("Inactive", "already_inactive"), ("PENDING_VERIFY", "active")])
 def test_only_an_active_family_reaches_the_card(status, want):
     got = _derive(W5, WF, "s01c_family_state", {
         "ticket_unread": 0, "phone_ok": 1, "has_monitor": 1, "customer_id": "C1", "find_status": "",
@@ -183,10 +188,10 @@ def test_the_family_re_read_reflects_the_inactivate_of_the_same_run():
                                       .read_text("utf-8"))["tools"] if t["name"] == "getFamilyById")
     check_reflects(tool, "lc-family-read.getFamilyById")
     write = {"tool": "lc-family-write.inactivateFamily", "arguments": {"id": "F1"}}
-    assert apply_reflects(tool, {"familyId": "F1"}, {"status": "Active"}, [write])["status"] == \
-        "Inactive"
-    assert apply_reflects(tool, {"familyId": "F2"}, {"status": "Active"}, [write])["status"] == \
-        "Active"
+    assert apply_reflects(tool, {"familyId": "F1"}, {"status": "ACTIVE"}, [write])["status"] == \
+        "INACTIVE"
+    assert apply_reflects(tool, {"familyId": "F2"}, {"status": "ACTIVE"}, [write])["status"] == \
+        "ACTIVE"
     bad = {**tool, "reflects": [{"write": "lc-family-write.inactivateFamily",
                                  "match": {"familyId": "id"}, "set": {"nope": "x"}}]}
     with pytest.raises(FixtureContractError):

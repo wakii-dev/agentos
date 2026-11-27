@@ -148,6 +148,13 @@ def _handoff_inputs(params: dict[str, Any], where: str) -> dict[str, Any]:
             raise HandoffStepError(
                 f"{where}: handoff 'rerun_on_target_upgrade' must be true or false")
         out["rerun_on_target_upgrade"] = params["rerun_on_target_upgrade"]
+    if "on_no_handback" in params:   # #2517: the child's fallback hand (specs/no_handback)
+        from ..specs.no_handback import contract_problem
+
+        problem = contract_problem(params["on_no_handback"])
+        if problem:
+            raise HandoffStepError(f"{where}: handoff 'on_no_handback' {problem}")
+        out["on_no_handback"] = params["on_no_handback"]
     allowed = _allowed_targets(params, target.strip(), where)
     if allowed is not None:
         out[ALLOWED] = allowed

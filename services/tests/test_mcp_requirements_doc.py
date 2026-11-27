@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -93,7 +94,10 @@ def test_no_deferred_tool_is_asked_for(built):
     # (planned); Facebook is behind the external MCP gateway — its own sheet, not an ask
     assert "fptshop-web" in {s for s, _ in asked} and "facebook" not in external
     assert {s for s, _ in _pairs(_sheet(xlsx, "Hệ thống ngoài"))} == {"facebook"}
-    assert all("://" not in str(c) for r in _sheet(xlsx, "Tools") for c in r)
+    # no endpoint in what is asked: a URL with a host. #1888 (ca9bc9b8): jira_add_attachment's
+    # contract names the platform's file reference «minio://…» (a scheme, no host) — not one
+    assert not [c for r in _sheet(xlsx, "Tools") for c in r
+                if re.search(r"[A-Za-z][A-Za-z0-9+.-]*://[A-Za-z0-9\[]", str(c))]
 
 
 def test_write_tools_carry_idempotency_and_contract_schema(built):

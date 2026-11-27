@@ -73,7 +73,7 @@ externalSecrets:
   # ONE secret /agentos/prod/agentos-api, nested JSON {"<path>": {"<property>": …}}.
   keyPrefix: /agentos/prod
   bundle: agentos-api
-  anthropicApiKey: true   # FAQ tier only (ADR-0084, B 2026-11-19, #2306)
+  anthropicApiKey: false  # B 2026-11-25: Claude off on prod, every tier is self-hosted Gemma (ADR-0084 status)
   # The bucket secret DevOps owns (endpoint, region, bucket, access_key, secret_key):
   # read flat, outside the bundle.
   pathOverrides:
@@ -105,7 +105,7 @@ env:
   AGENTOS_KEYCLOAK_IDP_ALIASES: '[{"alias":"frt-identity","label":"FPTShop"},{"alias":"frt-identity-lc","label":"Long Châu"}]'
   # ── LLM tiers (ADR-0057/0084): same models as CI on the shared company H100 (CTO 11.1).
   #    LLM_BASE_URL_<TIER> + AGENTOS_RERANK_BASE_URL: helm-args.sh from PROD_LLM_BASE_URL.
-  #    Except FAQ: Anthropic claude-opus-5-5 for tenants in kb.faq.faq_tier_tenants (ADR-0084, #2306).
+  #    FAQ tier too (B 2026-11-25): Gemma, no Anthropic on prod. ADR-0084 opt-in routing stays, on Gemma.
   LLM_PROVIDER_LIGHT: "openai_compat"
   LLM_MODEL_LIGHT: "google/gemma-4-26B-A4B-it"
   LLM_EXTRA_BODY_LIGHT: '{"reasoning_effort":"none"}'
@@ -130,9 +130,10 @@ env:
   LLM_EXTRA_BODY_DECISION: '{"reasoning_effort":"none"}'
   LLM_DECISION_ENABLED: "true"
   LLM_DECISION_TOP_LOGPROBS: "20"
-  LLM_PROVIDER_FAQ: "anthropic"
-  LLM_MODEL_FAQ: "claude-opus-5-5"
-  LLM_TOOL_CHOICE_FAQ: "auto"   # Opus 5.5 refuses forced tool_choice (400); gateway sends auto
+  LLM_PROVIDER_FAQ: "openai_compat"
+  LLM_MODEL_FAQ: "google/gemma-4-26B-A4B-it"
+  LLM_EXTRA_BODY_FAQ: '{"reasoning_effort":"none"}'
+  LLM_STRUCTURED_OUTPUT_FAQ: "json_schema"
   # Rerank: the H100 bge-reranker-v2-m3 via the TEI adapter (base URL = server root, TD-2313).
   AGENTOS_RERANK_BACKEND: "tei"
   AGENTOS_RERANK_MODEL: "BAAI/bge-reranker-v2-m3"
@@ -153,3 +154,10 @@ env:
   AGENTOS_MAX_CONCURRENT_TEST_RUNS: "2"
   AGENTOS_QUOTA_ENABLED: "true"
   AGENTOS_TABLE_READ_MAX_ROWS: "0"
+  # Pack sync after deploy (spec pack-sync-after-deploy; #2509): auto = install + trial +
+  # publish the library definitions (worker packs install the same in every mode; a workflow
+  # held at tested still waits for its owner). Ends the cutover hold (runbook §12 / T4).
+  AGENTOS_PACK_SYNC_MODE: "auto"
+  # Maintainer = owner of the library skills migrated from CI (khoipd): pack sync's trial
+  # (mark_tested) writes as this user, never as admin, so it must own every library row.
+  AGENTOS_PACK_SYNC_MAINTAINER: "khoipd"

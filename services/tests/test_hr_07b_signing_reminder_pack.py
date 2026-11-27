@@ -20,6 +20,7 @@ PACK_FILE = "hr-h5-labor-contract-review.json"
 WF = "wf_hr_07b"
 BU = json.loads((ROOT / "services/tests/fixtures/hr07b_bu_template_nhac_ky.json")
                 .read_text(encoding="utf-8"))
+DEFAULT_RECIPIENTS = "huynh56@fpt.com, nhilny@fpt.com, hoant195@fpt.com"  # B 2026-11-25
 RESULTS = ["s09a_da_nhac_lan1", "s09b_da_nhac_lan2", "s09c_qua_han", "s09e_loi_du_lieu",
            "s09f_loi_gui_lan1", "s09g_loi_gui_lan2", "s09h_cho_xu_ly"]
 TITLES = {"s09a_da_nhac_lan1": "Đã nhắc lần 1", "s09b_da_nhac_lan2": "Đã nhắc lần 2",
@@ -49,15 +50,16 @@ def golden_run(tmp_path: Path, name: str = WF):
 # ── offline: shape ───────────────────────────────────────────────────────────
 
 
-def test_triggers_and_cron():
-    trig = _wf()["triggers"]
-    assert trig[0] == {"kind": "chat"}
-    sched = trig[1]
-    assert sched["kind"] == "schedule" and sched["cron"] == "0 12 * * *"
-    assert sched["time_zone"] == "Asia/Ho_Chi_Minh"
-    assert sched["inputs"]["skip_if_manual_success"] == "day"
-    assert sched["inputs"]["notify_on"] == ["failed"]
-    assert "test_recipient" not in sched["inputs"]  # R-20: never in the pack
+def test_triggers_chat_only_and_inputs_hidden():
+    """B 2026-11-25: no schedule trigger in the pack (a pack schedule acts as the worker owner,
+    who holds no eContract session — the HR session owner arms the schedule) and the run form
+    shows no field: run date = the run's day, send mode = test, recipients = the pack list."""
+    assert _wf()["triggers"] == [{"kind": "chat"}]
+    inputs = {i["name"]: i for i in _wf()["definition"]["inputs"]}
+    assert all(i.get("handoff_only") is True for i in inputs.values())
+    assert inputs["run_date"]["default"] == {"relative": "D"}
+    assert inputs["send_mode"]["default"] == "test"
+    assert inputs["test_recipient"]["default"] == DEFAULT_RECIPIENTS
 
 
 def test_only_long_chau_and_worker_h5():
@@ -94,7 +96,9 @@ def test_approval_step_shape():
 @pytest.mark.parametrize("sid,lan", [("s08a_gui_lan1", "lan1"), ("s08b_gui_lan2", "lan2")])
 def test_digest_configs(sid, lan):
     step = _steps()[sid]
-    assert step["activity"] == "notify_send" and step["depends_on"] == ["s07_duyet"]
+    fan = {"lan1": "s06i_gui_lan1", "lan2": "s06j_gui_lan2"}[lan]
+    assert step["activity"] == "notify_send" and step["depends_on"] == [fan, "s07_duyet"]
+    assert step["inputs"]["items"] == "${%s.rows_unnested}" % fan  # one row per recipient
     cfg = step["config"]
     d = cfg["digest"]
     assert cfg["on_failure"] == "report" and cfg["channel"] == "fptchat"
@@ -163,22 +167,41 @@ def test_the_deliberately_broken_case_exits_non_zero(tmp_path):
     assert code == 1 and scores["metrics"]["decision_strict"] == 0.0
 
 
+def _records_of(value):
+    return value["records"] if isinstance(value, dict) else value
+
+
 def test_send_mode_test_redirects_every_message_to_the_test_recipient(golden):
     _code, _scores, _engine, rec = golden
     out = rec["h7b_test_mode_recipient"]["run"]["outputs"]
-    rows = (out["s06g_lan1"]["matched"]["records"] + out["s06h_lan2"]["matched"]["records"]
-            if isinstance(out["s06g_lan1"]["matched"], dict)
-            else out["s06g_lan1"]["matched"] + out["s06h_lan2"]["matched"])
-    assert rows and {r["email_gui"] for r in rows} == {"hr.test07b@example.test"}
-    real = rec["h7b_rules_real"]["run"]["outputs"]["s06g_lan1"]["matched"]
-    real = real["records"] if isinstance(real, dict) else real
-    assert all(r["email_gui"] == r["email"] for r in real)
+    rows = _records_of(out["s06g_lan1"]["matched"]) + _records_of(out["s06h_lan2"]["matched"])
+    assert rows and all(r["email_gui"] == ["hr.test07b@example.test"] for r in rows)
+    sent = (_records_of(out["s06i_gui_lan1"]["rows_unnested"])
+            + _records_of(out["s06j_gui_lan2"]["rows_unnested"]))
+    assert {r["email_gui"] for r in sent} == {"hr.test07b@example.test"}
+    assert len(sent) == len(rows)
+    real = _records_of(rec["h7b_rules_real"]["run"]["outputs"]["s06g_lan1"]["matched"])
+    assert all(r["email_gui"] == [r["email"]] for r in real)
+
+
+def test_no_recipient_input_sends_one_message_per_default_recipient(golden):
+    """The hidden field left empty ⇒ the pack list: each envelope once per test recipient."""
+    _code, _scores, _engine, rec = golden
+    out = rec["h7b_default_recipients"]["run"]["outputs"]
+    rows = _records_of(out["s06g_lan1"]["matched"]) + _records_of(out["s06h_lan2"]["matched"])
+    sent = (_records_of(out["s06i_gui_lan1"]["rows_unnested"])
+            + _records_of(out["s06j_gui_lan2"]["rows_unnested"]))
+    expected = {e.strip() for e in DEFAULT_RECIPIENTS.split(",")}
+    assert {r["email_gui"] for r in sent} == expected
+    assert len(sent) == len(rows) * len(expected)
+    assert len({(r["envelope_id"], r["email_gui"]) for r in sent}) == len(sent)
 
 
 def test_test_mode_without_recipient_sends_nothing(golden):
     _code, _scores, engine, rec = golden
     run_id = rec["h7b_test_mode_no_recipient"]["run_id"]
-    assert not [n for n in engine.notified if n["run_id"] == run_id]
+    assert not [n for n in engine.notified if n["run_id"] == run_id
+                and n["step_id"] in ("s08a_gui_lan1", "s08b_gui_lan2")]
 
 
 def test_the_detail_api_is_read_only_for_envelopes_to_remind(golden):
@@ -189,3 +212,18 @@ def test_the_detail_api_is_read_only_for_envelopes_to_remind(golden):
     assert {r["envelope_id"] for r in detail} == {
         "ENV-MOCK-01", "ENV-MOCK-02", "ENV-MOCK-03", "ENV-MOCK-08", "ENV-MOCK-10",
         "ENV-MOCK-11"}
+
+
+def test_the_runner_is_told_the_run_result_on_fpt_chat(golden):
+    """AD-27: after the result tables, the person who ran it (pressed run, or armed the
+    schedule — ``_on_behalf_of``) gets the run summary (counts per table + link), every run."""
+    step = _steps()["s10_bao_nguoi_chay"]
+    assert step["activity"] == "notify_send" and "digest" not in step["config"]
+    assert set(step["depends_on"]) == set(RESULTS)
+    assert step["config"]["recipients"] == ["initiator", "input:_on_behalf_of"]
+    assert step["config"]["bot"] == "flc_ban_nhan_su" and step["config"]["on_failure"] == "report"
+    _code, _scores, engine, rec = golden
+    for case in ("h7b_rules_real", "h7b_nothing_due"):
+        run_id = rec[case]["run_id"]
+        assert [n for n in engine.notified if n["run_id"] == run_id
+                and n["step_id"] == "s10_bao_nguoi_chay"], case

@@ -8,9 +8,9 @@ this workflow's three intake steps and five marked templates.
 Pinned (red when the property breaks):
   * R-1 / R-12: the H5 worker, ``long_chau`` only, chat trigger, two-column form, one
     workflow deployed; the run form is one upload + six stored files;
-  * the 35 steps of the plan with their library skills (1.5.0, AD-34: sheet HĐ code trimmed
+  * the 39 steps of the plan with their library skills (1.5.0, AD-34: sheet HĐ code trimmed
     by s04j, symbol by code grouped by ``table_group_summary`` s04k, joined s05c; no pair
-    steps); no approval, no model step;
+    steps; 1.8.0: the two lists exported as Excel files); no approval, no model step;
   * R-3: ONE read call of ``lc-hr-profile.getEmployeeProfilesByCodes`` with the non-blank
     codes; the server block (AD-27: aegis server of its own) is reached like hr-h6's
     ``lc-inside-hr`` (aegis, the requester's token, L0, the mock at /mcp/<server_key>);
@@ -69,7 +69,7 @@ SHEET_HD_COLUMNS = ["Mã loại Hợp đồng", "Ký hiệu Hợp đồng"]
 #: đừng ràng rule gì cả" — the template HR writes is only checked to be one of the 4)
 SHEET_HD_UNREAD = ["Tên Hợp đồng", "Template chuẩn sẽ tạo trên Agent (flow 0)",
                    "Template hợp đồng Econtract"]
-STEPS = [  # (step id, skill_id, version) — the plan's table as built (1.5.0: 35)
+STEPS = [  # (step id, skill_id, version) — the plan's table as built (1.8.0: 39)
     ("s01_contract_list", "uploaded_table_intake", "1.2.0"),
     ("s02_rename", "template_columns_select", "1.0.1"),
     ("s02f_with_code", "rule_partition", "1.0.0"),
@@ -94,6 +94,11 @@ STEPS = [  # (step id, skill_id, version) — the plan's table as built (1.5.0: 
         (f"s09_{b}", "rule_partition", "1.0.0"),
         (f"s10_{b}", "template_columns_select", "1.0.1"),
         (f"s11_{b}", "template_report_fill", "1.2.0"))),
+    # 1.8.0: the "Bị loại" / "Cảnh báo" lists as Excel files (Vietnamese headers)
+    ("s12a_rejected_sheet", "template_columns_select", "1.0.1"),
+    ("s12b_rejected_file", "table_report_file", "1.1.0"),
+    ("s13a_warning_sheet", "template_columns_select", "1.0.1"),
+    ("s13b_warning_file", "table_report_file", "1.1.0"),
 ]
 RESULT_STEPS = [  # T-5 "result_steps" as built
     {"columns": ["ma_nv", "ten_nv", "ma_mau", "ly_do_loi"], "step": "s08e_rejected",
@@ -138,7 +143,7 @@ def test_the_workflow_is_hr_07a_of_the_h5_worker_long_chau_only():
     pack, wf = _pack(), _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
     assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == (
-        "1.7.0", "published", WF)
+        "1.8.1", "published", WF)
     assert pack["pack_version"] == "1.5.0" and pack["worker"]["worker_id"] == "wk_hr_h5"
     assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]
     assert wf["triggers"] == [{"kind": "chat"}]
@@ -194,11 +199,11 @@ def test_column_c_of_the_contract_list_is_the_contract_to_sign():
     assert "mã HĐ sẽ ký" in note and "cặp" not in note
 
 
-def test_the_steps_are_the_35_of_the_plan_with_their_skills():
+def test_the_steps_are_the_39_of_the_plan_with_their_skills():
     steps = _wf()["definition"]["steps"]
     assert [(s["id"], s["skill_ref"]["skill_id"], s["skill_ref"]["version"])
             for s in steps] == STEPS
-    assert len(steps) == 35 and not any(s.get("type") == "approval" for s in steps)
+    assert len(steps) == 39 and not any(s.get("type") == "approval" for s in steps)
     compiled = compiled_definition(_pack(), WF)
     kinds = {op.get("kind") for s in compiled["steps"]
              for op in ((s.get("config") or {}).get("skill_spec") or {}).get("operations") or []}
@@ -532,6 +537,24 @@ def _files(run: dict) -> dict[str, int]:
             for d in run["outputs"][sid]["report"]["deliverables"]}
 
 
+def test_each_list_file_is_guarded_like_the_fills():
+    """1.8.0: the list files are skipped when the list is empty — like the fills, the guard
+    reads the first listed row's ``check_id`` of the partition that makes the list."""
+    steps = _steps()
+    [rejected] = steps["s08_split"]["params"]["checks"]
+    [warned] = steps["s08w1_warned"]["params"]["checks"]
+    assert (steps["s12b_rejected_file"]["guard"], steps["s13b_warning_file"]["guard"]) == (
+        f"s08_split.matched.0.check_id == '{rejected['id']}'",
+        f"s08w1_warned.matched.0.check_id == '{warned['id']}'")
+    # 1.8.1: the column order is declared — a real run hands the table over with its keys
+    # sorted (Temporal JSON), so a file without ``columns`` came out "Lý do, Mã NV, …"
+    for out, sel, name in (("s12b_rejected_file", "s12a_rejected_sheet", "hr07a-rejected-list"),
+                           ("s13b_warning_file", "s13a_warning_sheet", "hr07a-warning-list")):
+        assert steps[out]["params"] == {
+            "filename": f"{name}.xlsx",
+            "columns": [c["as"] for c in steps[sel]["params"]["columns"]]}
+
+
 def test_each_fill_is_guarded_on_its_own_partition():
     """The guard reads the partition's first ``check_id`` (always set on a matched row): a
     scalar, so the rewritten guard stays far under ``MAX_EXPRESSION_LENGTH`` whatever the row
@@ -555,6 +578,9 @@ def test_a_template_with_no_employee_gets_no_file_and_the_run_succeeds(tmp_path)
         "s11_hdtv": "skipped", "s11_hd12t": "succeeded", "s11_hd24t": "skipped",
         "s11_hd24t_plbn": "skipped", "s11_ppx": "succeeded"}
     assert _files(run) == {"hr07a-econtract-hd12t.xlsx": 1, "hr07a-ppx-import.xlsx": 1}
+    # 1.8.0: no "Bị loại" / "Cảnh báo" row ⇒ no list file (B 2026-11-26 "không tạo file")
+    assert (steps["s12b_rejected_file"], steps["s13b_warning_file"]) == ("skipped", "skipped")
+    assert not {"s12b_rejected_file", "s13b_warning_file"} & set(run["outputs"])
     unguarded = _one_row_run(tmp_path / "unguarded", _without_fill_guards())
     assert unguarded["status"] == "succeeded"
     assert _files(unguarded) == {name: (1 if b in ("hd12t", "ppx") else 0)

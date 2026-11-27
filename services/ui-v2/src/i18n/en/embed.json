@@ -1,0 +1,23 @@
+{
+  "embed.app.close": "Close",
+  "embed.app.expired": "Your sign-in session has expired. Try again or sign in to the app again.",
+  "embed.app.no-session": "No sign-in session was received from the app. Try again, or close and reopen the chat.",
+  "embed.app.not-configured": "The chat page has no server address configured — contact an administrator.",
+  "embed.app.retry": "Try again",
+  "embed.app.waiting": "Connecting…",
+  "embed.kb-chat.cards-unsupported": "This action is not available in the mobile app yet — please use the web portal.",
+  "embed.kb-chat.close": "Close",
+  "embed.kb-chat.forbidden": "You haven't been granted access to policy Q&A.",
+  "embed.kb-chat.history": "Conversation history",
+  "embed.kb-chat.load-error": "Could not load the conversation — try again.",
+  "embed.kb-chat.loading": "Loading conversation…",
+  "embed.kb-chat.loading-older": "Loading older messages…",
+  "embed.kb-chat.new-chat": "New question",
+  "embed.kb-chat.not-found": "This conversation was not found (or it doesn't belong to you).",
+  "embed.kb-chat.older": "View older messages",
+  "embed.kb-chat.older-error": "Could not load older messages.",
+  "embed.kb-chat.retry": "Try again",
+  "embed.kb-chat.scopes-error": "Could not load the scope list — you can still ask; Tím will ask you if needed.",
+  "embed.kb-chat.title": "Policy Q&A",
+  "embed.kb-chat.transcript": "Conversation content"
+}

@@ -1424,26 +1424,16 @@
    "tools": {
     "ict-pis-read": [
      "getTransactionStatusByOrderCode"
-    ],
-    "ict-log-read": [
-     "searchPisPartnerCallLogs"
     ]
    },
    "verdict_pass1": "added",
-   "note": "Spec ams-inc-12-1-aegis (#2302, B duyệt 2026-11-19) R-6 / R-11 / R-13 (AD-3…AD-9, AD-13, AD-14): Bước 4.2 (và kênh bán + trạng thái NCC của Bước 4.1) từ một route aegis mới ict-pis-read.getTransactionStatusByOrderCode (PIS app, cùng nguồn màn PIM; 403 PISCoreAPI:00404 = không có giao dịch); bảng tra ams_w3_pis_status / ams_w3_pis_type. Thêm (không có trong template): log lời gọi NCC theo từng transactionCode (ict-log-read.searchPisPartnerCallLogs, for_each ≤ 5, đọc mềm; không bao giờ body) — 'gọi NCC lỗi' chỉ ghi chú, không đổi PL. Sau cùng kiểm ảnh requester (đủ loại, đúng mã — so cả transactionCode của PIS) và dựng một dòng dữ kiện cho kết luận.",
+   "note": "Spec ams-inc-12-1-aegis (#2302, B duyệt 2026-11-19) R-6 / R-11 / R-13 (AD-3…AD-9, AD-13, AD-14): Bước 4.2 (và kênh bán + trạng thái NCC của Bước 4.1) từ một route aegis mới ict-pis-read.getTransactionStatusByOrderCode (PIS app, cùng nguồn màn PIM; 403 PISCoreAPI:00404 = không có giao dịch); bảng tra ams_w3_pis_status / ams_w3_pis_type. Thêm (không có trong template): log lời gọi NCC theo từng transactionCode (ict-log-read.searchPisPartnerCallLogs, for_each ≤ 5, đọc mềm; không bao giờ body) — 'gọi NCC lỗi' chỉ ghi chú, không đổi PL. Sau cùng kiểm ảnh requester (đủ loại, đúng mã — so cả transactionCode của PIS) và dựng một dòng dữ kiện cho kết luận. · TẠM BỎ (owner 2026-11-26, spec AD-65, wf 2.1.1): bước tra log NCC (ict-log-read.searchPisPartnerCallLogs) và bảng log không sinh — tool chưa có trên aegis CI (aegis !363, xếp trên !321); dòng dữ kiện ghi 'chưa tra log lời gọi NCC'. Bật lại khi !363 merge: trả tools ict-log-read + after log_rows về binding này.",
    "after": {
     "ict-pis-read.getTransactionStatusByOrderCode": [
      {
       "definition": "column_derive",
       "suffix": "pis_facts",
       "title": "PIM: kênh bán, số đơn (7 số cuối), loại dịch vụ, dịch vụ, trạng thái NCC, nhà cung cấp từng giao dịch; không có giao dịch PIS; trạng thái lệch giữa các giao dịch"
-     }
-    ],
-    "ict-log-read.searchPisPartnerCallLogs": [
-     {
-      "definition": "column_derive",
-      "suffix": "log_rows",
-      "title": "Bảng log lời gọi NCC (giờ UTC, loại dòng, client NCC, path, status, response) và ghi chú gọi NCC lỗi / không thấy log / chưa đọc được log"
      },
      {
       "definition": "column_derive",
@@ -1475,12 +1465,12 @@
      {
       "definition": "template_columns_select",
       "suffix": "result",
-      "title": "Kết quả kiểm tra của đơn (Bước 4.1 + 4.2 + log NCC + ảnh)"
+      "title": "Kết quả kiểm tra của đơn (Bước 4.1 + 4.2 + ảnh; chưa tra log NCC)"
      },
      {
       "definition": "table_evidence_image",
       "suffix": "evidence",
-      "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt (thay Bước 4.3, gồm bảng log NCC)"
+      "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt (thay Bước 4.3; chưa có bảng log NCC)"
      },
      {
       "definition": "column_derive",
@@ -2397,13 +2387,39 @@
   "SR-05.1#1": {
    "skill": "Tra DSMS: Pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, TK TM FPT, Vùng BH, đặc điểm kinh doanh; Typeshop theo mã",
    "tools": {
-    "jira-confluence": [
-     "jira_get_issue",
+    "jira-requester-read": [
+     "jira_get_issue"
+    ],
+    "jira-files": [
      "jira_get_attachment"
+    ],
+    "dsms-shop-read": [
+     "findDsmsShop",
+     "getDsmsShop"
+    ],
+    "dsms-master-data": [
+     "getDsmsMasterData"
     ]
    },
    "verdict_pass1": "wrong_tool",
-   "note": "Thông tin tạo shop lấy từ ticket KSNH (MCP Jira); shop chưa tồn tại"
+   "note": "Thông tin tạo shop lấy từ ticket KSNH (MCP Jira); shop chưa tồn tại. spec ams-sr-05-1-go-live R-2 / R-6: đọc ticket bằng jira-requester-read (có email Monitor, như INC-08.1), dựng danh sách tra một dòng {mã, email Monitor} để mọi lệnh đọc DSMS mang SSO của Monitor (item_actor_sso); tra shop tham chiếu (cùng khu vực) theo mã, khớp ĐÚNG mã, rồi dựng giá trị shop đã mã hoá (trường chung chép từ shop tham chiếu, trường riêng từ thông tin KSNH; Typeshop theo R-5). Bản 3 (#2504): đọc bảng KSNH trong mô tả ticket theo tên cột; đọc danh mục DSMS Area và ShopType theo Monitor (getDsmsMasterData, một lệnh mỗi danh mục) để đổi tên khu vực và loại shop ra mã; giá trị shop dựng sau lệnh đọc danh mục. #2525: tệp đính kèm đọc qua jira-files (nhóm kết nối jira, khuôn INC-03.1 / INC-02.2), không qua server cũ jira-confluence.",
+   "verdict_pass2": "fixed",
+   "after": {
+    "jira-files.jira_get_attachment": [
+     {
+      "definition": "column_derive",
+      "suffix": "lookup",
+      "title": "Danh sách tra DSMS: mã shop, mã shop mẫu và Monitor của ticket (người đứng tên mọi lệnh đọc)"
+     }
+    ],
+    "dsms-master-data.getDsmsMasterData": [
+     {
+      "definition": "column_derive",
+      "suffix": "shop_value",
+      "title": "Dựng giá trị shop đã mã hoá: bảng KSNH trên ticket, khu vực và loại shop tra ra mã, phần chung chép từ shop mẫu nếu có, Typeshop theo lựa chọn của AMS"
+     }
+    ]
+   }
   },
   "SR-05.1#2": {
    "skill": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
@@ -2431,8 +2447,17 @@
     ]
    },
    "verdict_pass1": "missing_tool",
-   "note": "Điều kiện 'shop đã có (tạo tạm để nhập hàng)?': tra shop theo mã (khớp ĐÚNG mã), xem hiện trạng, rồi cập nhật khi đã có. spec ams-dsms-aegis R-4, AD-1…AD-3 (aegis MR !106: dsms-shop-read, dsms-shop-write). Thay get_shop / upsert_shop của mock cũ.",
-   "verdict_pass2": "fixed"
+   "note": "Điều kiện 'shop đã có (tạo tạm để nhập hàng)?': tra shop theo mã (khớp ĐÚNG mã), xem hiện trạng, rồi cập nhật khi đã có. spec ams-dsms-aegis R-4, AD-1…AD-3 (aegis MR !106: dsms-shop-read, dsms-shop-write). Thay get_shop / upsert_shop của mock cũ. spec ams-sr-05-1-go-live (AD-14 của ams-dsms-aegis): giá trị cập nhật = bản đọc hiện tại của shop + giá trị mới, để PUT gửi cả bản ghi không xoá trường đọc được mà không sửa.",
+   "verdict_pass2": "fixed",
+   "after": {
+    "dsms-shop-read.getDsmsShop": [
+     {
+      "definition": "column_derive",
+      "suffix": "update_value",
+      "title": "Giá trị cập nhật: giữ mọi trường hiện có của shop, thay bằng giá trị đã duyệt"
+     }
+    ]
+   }
   },
   "SR-05.1#5": {
    "skill": "Thực hiện: Các trường shop theo yêu cầu trên Jira",
@@ -2470,22 +2495,43 @@
   },
   "SR-05.1#7": {
    "skill": "Thực hiện: Ảnh shop đã tạo",
-   "tools": {},
+   "tools": {
+    "dsms-shop-read": [
+     "getDsmsShop"
+    ]
+   },
    "verdict_pass1": "missing_tool",
-   "note": "Trùng bước ghi kết quả + bằng chứng cuối workflow",
+   "note": "spec ams-sr-05-1-go-live R-4: đọc lại shop vừa ghi trên DSMS, dựng ảnh bằng chứng từ dữ liệu đọc được (không phải ảnh chụp màn hình) và danh sách tệp cho WF-W1-04 đính kèm ticket.",
    "verdict_pass2": "fixed",
-   "no_step": true
+   "after": {
+    "dsms-shop-read.getDsmsShop": [
+     {
+      "definition": "column_derive",
+      "suffix": "evidence_rows",
+      "title": "Dòng bằng chứng: shop và kho đọc lại sau khi ghi"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "evidence",
+      "title": "Sinh ảnh bằng chứng shop và kho đã ghi"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_text",
+      "title": "Kết quả, nguyên nhân và danh sách ảnh bằng chứng gửi WF-W1-04"
+     }
+    ]
+   }
   },
   "SR-05.1#8": {
    "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
    "tools": {
-    "jira-confluence": [
-     "jira_add_comment",
-     "add_attachment"
+    "jira-write": [
+     "jira_add_comment"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment. #2525 (playbook luồng chuẩn, khuôn INC-12.1 #6): SR-05.1 không tự ghi Jira — kết luận + ảnh bằng chứng đi WF-W1-02 → WF-W1-04 (W1-04 ghi comment duy nhất, đính ảnh). Bước comment của dòng này (s08a) giữ guard False như bản 2 và chuyển từ server cũ jira-confluence sang jira-write (nhóm kết nối jira, như W1-04) để SR-05.1 không còn dùng jira-confluence."
   },
   "SR-09.1#1": {
    "skill": "Tra IAM: Permission, role hiện tại của user",

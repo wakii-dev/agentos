@@ -80,6 +80,18 @@ def grounded(value: Any, text: str) -> bool:
     return bool(folded_value) and folded_value in fold(text)
 
 
+def _echoes_sentinel(value: Any, text: str) -> bool:
+    """#2507: ``value`` carries a redaction sentinel of ``text`` (``NAME_1`` / ``name_1`` /
+    ``NAME_1»`` where ``text`` has ``«NAME_1»``) — a masked identity, never a value the person
+    wrote. ``grounded`` compares folded text, so the bare echo of a sentinel of the REDACTED turn
+    the model saw passed it (``monitor = "NAME_1"``, run_8f5e18d433484697)."""
+    from services.runtime.ai.redactor import _TOKEN_PATTERN
+
+    folded = fold(str(value))
+    return any(fold(f"{m.group(1)}_{m.group(2)}") in folded
+               for m in _TOKEN_PATTERN.finditer(text or ""))
+
+
 def validate(specs: Sequence[Any], data: Any, text: str) -> tuple[dict[str, Any], list[str]]:
     """``(accepted values, refused slot names)`` for a model's tool input. Pure."""
     import jsonschema
@@ -96,7 +108,7 @@ def validate(specs: Sequence[Any], data: Any, text: str) -> tuple[dict[str, Any]
         except jsonschema.ValidationError:
             refused.append(spec.name)
             continue
-        if "«" in str(value) or not grounded(value, text):
+        if "«" in str(value) or _echoes_sentinel(value, text) or not grounded(value, text):
             refused.append(spec.name)
             continue
         accepted[spec.name] = value

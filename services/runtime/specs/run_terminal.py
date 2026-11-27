@@ -31,6 +31,7 @@ what makes it safe to call from Temporal workflow code (behind
 """
 from __future__ import annotations
 
+import re
 from typing import Any, Mapping, Sequence
 
 # Module level (never inside a function): this runs in the Temporal workflow sandbox,
@@ -74,19 +75,38 @@ UNLESS_KEY = "unless"
 #: its own flag: the plain ``reason`` the top-level one, a case its own.
 RECHECK_KEY = "recheck"
 
+#: Optional ``degrade_when_skipped.review`` and ``cases[].review`` (GitLab #2489, spec
+#: ams-needs-review-queue D-1): a code (``[a-z0-9_]+``) saying the stop is a case the AI was
+#: NOT SURE about — the run goes to the "Cần xử lý" queue of the approvals page
+#: (``auto_run_failure``, kind ``needs_review``) instead of a ticket comment. Absent ⇒ the
+#: degrade means what it always meant (no queue row).
+REVIEW_KEY = "review"
+_REVIEW_CODE = re.compile(r"[a-z0-9_]+")
+
+
+def review_code_ok(declared: Mapping[str, Any]) -> bool:
+    """:data:`REVIEW_KEY` is absent or a code ``[a-z0-9_]+`` (the seed gate, ``pack_checks``)."""
+    code = declared.get(REVIEW_KEY)
+    return code is None or (isinstance(code, str) and _REVIEW_CODE.fullmatch(code) is not None)
+
+
+def _review_code(declared: Mapping[str, Any]) -> str:
+    code = declared.get(REVIEW_KEY)
+    return code.strip() if isinstance(code, str) else ""
+
 
 def _case_reasons(declared: Mapping[str, Any],
-                  vars_: Mapping[str, Any] | None) -> list[tuple[str, bool]]:
+                  vars_: Mapping[str, Any] | None) -> list[tuple[str, bool, str]]:
     if vars_ is None:
         return []
-    out: list[tuple[str, bool]] = []
+    out: list[tuple[str, bool, str]] = []
     for case in declared.get(CASES_KEY) or ():
         if not isinstance(case, Mapping):
             continue
         if eval_guard_tristate(str(case.get("when") or ""), dict(vars_)) is True:
             text = render_text(str(case.get("reason") or ""), vars_).strip()
             if text:
-                out.append((text, case.get(RECHECK_KEY) is True))
+                out.append((text, case.get(RECHECK_KEY) is True, _review_code(case)))
     return out
 
 
@@ -180,8 +200,29 @@ def degrade_causes(
     wave merges), so ``${_skip_reasons}`` saw no skipped sibling and the comment read
     "lý do: ." — yet the engine always stores a step's result in ``vars_[step_id]``.
     Still pure: only the two arguments are read."""
+    return [(text, recheck) for text, recheck, _review in _causes(steps, outputs, vars_)]
+
+
+def review_codes(
+    steps: Sequence[Any] | None,
+    outputs: Any,
+    *,
+    vars_: Mapping[str, Any] | None = None,
+) -> list[str]:
+    """The :data:`REVIEW_KEY` codes of the causes that degrade the run, in step order, no
+    duplicates — same rule as :func:`degrade_causes` (GitLab #2489). Empty ⇒ no cause asked
+    for a person's review (the run is not degraded, or degraded for another reason)."""
+    out: list[str] = []
+    for _text, _recheck, review in _causes(steps, outputs, vars_):
+        if review and review not in out:
+            out.append(review)
+    return out
+
+
+def _causes(steps: Sequence[Any] | None, outputs: Any,
+            vars_: Mapping[str, Any] | None) -> list[tuple[str, bool, str]]:
     results = outputs if isinstance(outputs, Mapping) else {}
-    causes: list[tuple[str, bool]] = []
+    causes: list[tuple[str, bool, str]] = []
     for step in steps or ():
         if not isinstance(step, Mapping):
             continue
@@ -193,7 +234,7 @@ def degrade_causes(
                 result = from_vars
         broken = _guard_error_cause(step_id, result)
         if broken:  # R-1: a guard that broke is a reason on its own, declared or not
-            causes.append((broken, False))
+            causes.append((broken, False, ""))
             continue
         reason = declared_degrade_reason(step)
         if reason is None:
@@ -205,7 +246,8 @@ def degrade_causes(
                 continue
             cases = _case_reasons(declared, vars_)
             causes.extend(cases or [(reason or f"bước '{step_id}' không chạy",
-                                     declared.get(RECHECK_KEY) is True)])
+                                     declared.get(RECHECK_KEY) is True,
+                                     _review_code(declared))])
     return causes
 
 
@@ -215,6 +257,7 @@ __all__ = [
     "DEGRADE_PATCH",
     "MAX_REASON_CHARS",
     "RECHECK_KEY",
+    "REVIEW_KEY",
     "STATUS_DEGRADED",
     "SKIP_REASONS_VAR",
     "STATUS_SUCCEEDED",
@@ -222,6 +265,8 @@ __all__ = [
     "declared_degrade_reason",
     "degrade_causes",
     "join_reasons",
+    "review_code_ok",
+    "review_codes",
     "skip_reasons_so_far",
     "terminal_run_status",
 ]

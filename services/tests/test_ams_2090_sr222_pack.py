@@ -55,7 +55,7 @@ def test_the_workflow_ships_for_long_chau_only_and_asks_to_publish():
     wf = _wf(pack)
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     # 1.1.0: Monitor do người chạy chọn (khuôn #2218); #2259: 1.0.3 — the W1-02 hand-off carries item_key + item_version + single_card
-    assert wf["status"] == "published" and wf["version"] == "1.1.6"  # 1.1.6: Bước 8 theo mã kết luận; 1.1.5: Bước 8 trả Monitor (#2441); 1.1.4: team + comment gọn (#2433); #2333: 1.1.1 (ams_required_fields)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert wf["status"] == "published" and wf["version"] == "1.1.8"  # 1.1.7: Bước 8 câu mở đầu + không ảnh (#2484); 1.1.6: Bước 8 theo mã kết luận; 1.1.5: Bước 8 trả Monitor (#2441); 1.1.4: team + comment gọn (#2433); #2333: 1.1.1 (ams_required_fields)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     assert wf["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_22_2.jsonl"
     assert f"workflow:{WF}" in pack["intent_labels"]
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == "lc-promotion-read")
@@ -113,7 +113,9 @@ def test_the_sheet_fields_are_the_sr232_ones():
     rows = _table(load_pack("ams-w1-ticket-coordination"), "ams_required_fields")  # #2333: W1 owns it
     ours = [(r["field"], r["pattern"]) for r in rows if r["use_case"] == "SR-22.2"]
     ict = [(r["field"], r["pattern"]) for r in rows if r["use_case"] == "SR-23.2"]
-    assert ours == ict and [f for f, _ in ours] == ["user", "promo_code", "time", "goal"]
+    # #2488 (FB-0054): SR-22.2 bỏ «mã user thao tác» (có ca hỏi user nào đã sửa CTKM); phần còn lại vẫn là của SR-23.2
+    # #2524: SR-23.2 asks for the order code too (hand-over order_code); SR-22.2 is a separate use case, not changed here
+    assert ours == [x for x in ict if x[0] not in ("user", "order_code")] and [f for f, _ in ours] == ["promo_code", "time", "goal"]
 
 
 def test_lc_times_are_never_zone_converted():
@@ -167,5 +169,9 @@ def test_step_8_goes_back_to_the_monitor_without_confirm_and_a_short_ask():
         assert cases[cid][key + "handoff_confirmed"] is False, cid
         assert cases[cid][key + "handoff_assignee"], cid
     note = cases["c_info_incomplete"][key + "ticket_note"]
-    assert note.startswith("Thông tin cần bổ sung: ") and "Đơn " not in note and "Kết quả" not in note
+    # #2484 (FB-0054): câu mở đầu do vận hành chốt, Bước 8 không gắn ảnh
+    assert note.startswith("Chưa đủ cơ sở để kiểm tra, nhờ Requester bổ sung thêm thông tin như sau: ")
+    assert "Đơn " not in note and "Kết quả" not in note and "ảnh" not in note
+    for cid in ("a_missing_info", "b_order_not_found", "c_info_incomplete"):
+        assert cases[cid].get(key + "evidence_files", []) == [], cid
     assert cases["d_conditions_met"][key + "handoff_confirmed"] is None

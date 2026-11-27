@@ -146,7 +146,8 @@ def test_required_field_pattern_one_per_field():
     for field in ("user", "goal"):
         pats = {r["pattern"] for r in rows if r["field"] == field}
         assert len(pats) == 1, (field, pats)
-        assert {r["use_case"] for r in rows if r["field"] == field} == {"SR-22.1", "SR-22.2", "SR-23.1", "SR-23.2", "SR-23.3"}  # + SR-22.2 (#2090), SR-22.1 (#2132)
+        want = {"SR-22.1", "SR-22.2", "SR-23.1", "SR-23.2", "SR-23.3"} - ({"SR-22.2"} if field == "user" else set())
+        assert {r["use_case"] for r in rows if r["field"] == field} == want  # + SR-22.2 (#2090), SR-22.1 (#2132); #2488: SR-22.2 bỏ user
     assert [r["field"] for r in rows if r["use_case"] == "SR-23.1"] == ["action", "user", "goal"]  # the sheet's Bước 1
 
 
@@ -154,7 +155,7 @@ def test_the_conclusion_row_and_the_pl():
     table = _table("ams_w2_conclusions")
     mine = [r for r in table["rows"] if r["use_case"] == "SR-23.1"]
     assert {(r["project"], r["conclusion"], r["pl"], r["assignee"]) for r in mine} == {("FADS", "order_read", "ICT1", "")}
-    assert table["version"] == "1.34.0"  # 1.34.0: SR-22.1 every conclusion + reply_* (#2132); 1.17.0: + SR-22.1 (#2132); 1.16.0: + SR-22.2 (#2090)
+    assert table["version"] == "1.38.0"  # 1.38.0: INC-21.1 cột pl_classify_only, kết luận không lỗi PL Data (#2515); 1.37.0: INC-06.1 carrier_mismatch / carrier_match + PL1.1 team shipment (#2499); 1.36.0: SR-22.1 order_read team rsa_offline (#2485); 1.35.0: INC-19.1 epic TADS-2778 (#2484); 1.34.0: SR-22.1 every conclusion + reply_* (#2132); 1.17.0: + SR-22.1 (#2132); 1.16.0: + SR-22.2 (#2090)
     # Bước 8 conclusions have NO row: no PL, the question only travels in the note (D-5)
     assert not {"missing_info", "order_not_found", "info_incomplete"} & {r["conclusion"] for r in mine}
 
@@ -509,7 +510,7 @@ def _w1_table(name: str) -> dict:
 
 def test_w1_routes_fields_dispatch_and_keywords_carry_sr_23_1():
     w1 = _load(W1)
-    assert {"use_case": "SR-23.1", "workflow_id": SR231, "needs_confirmation": 0} in _w1_table("ams_use_case_routes")["rows"]
+    assert {"use_case": "SR-23.1", "workflow_id": SR231, "needs_confirmation": 0, "concludes": True} in _w1_table("ams_use_case_routes")["rows"]
     assert {"project": "FADS", "use_case": "SR-23.1", "pl": "", "epic": "", "assignee": "", "monitor_only": True,
             "monitor_ams_required": False} in \
         _w1_table("ams_use_case_fields")["rows"]
@@ -517,7 +518,7 @@ def test_w1_routes_fields_dispatch_and_keywords_carry_sr_23_1():
     assert SR231 in send["params"]["allowed_targets"]
     assert {t["name"]: t["version"] for t in w1["tables"] if t["name"] in (
         "ams_use_case_routes", "ams_use_case_fields", "ams_use_case_keywords")} == {
-        "ams_use_case_routes": "1.13.0", "ams_use_case_fields": "1.27.0", "ams_use_case_keywords": "1.16.0"}  # #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.x fields (ci sync: above 1.11.0 / 1.21.0 / 1.13.0); #2053 INC-02.3 target + five FADS keyword rows (W1-01 1.50.0, ams_use_case_keywords 1.13.0); #2205 + SR-24.01 (ci had 1.10.0 / 1.20.0 / 1.11.0); #2293 INC-13.1 route / fields / keyword; fields 1.19.0: INC-19.1 monitor_ams_required (#2219); fields 1.18.0: INC-07.1 monitor_ams_required (#2177); fields 1.17.0: SR-05.1 (#2263); fields 1.16.0: SR-22.2 monitor_ams_required (#2090); #2253 INC-20.1 merged (routes 1.9.0, keywords 1.10.0); fields 1.15.0: INC-11.1 VADS (#2091); 1.14.0: monitor_ams_required (#2218); 1.13.0: INC-14.1 (#2171); + SR-22.1 (#2132); 1.7.0 / 1.11.0 / 1.7.0: + SR-22.2 (#2090); keywords 1.8.0 voucher + KM
+        "ams_use_case_routes": "1.14.0", "ams_use_case_fields": "1.29.0", "ams_use_case_keywords": "1.17.0"}  # #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.x fields (ci sync: above 1.11.0 / 1.21.0 / 1.13.0); #2053 INC-02.3 target + five FADS keyword rows (W1-01 1.50.0, ams_use_case_keywords 1.13.0); #2205 + SR-24.01 (ci had 1.10.0 / 1.20.0 / 1.11.0); #2293 INC-13.1 route / fields / keyword; fields 1.19.0: INC-19.1 monitor_ams_required (#2219); fields 1.18.0: INC-07.1 monitor_ams_required (#2177); fields 1.17.0: SR-05.1 (#2263); fields 1.16.0: SR-22.2 monitor_ams_required (#2090); #2253 INC-20.1 merged (routes 1.9.0, keywords 1.10.0); fields 1.15.0: INC-11.1 VADS (#2091); 1.14.0: monitor_ams_required (#2218); 1.13.0: INC-14.1 (#2171); + SR-22.1 (#2132); 1.7.0 / 1.11.0 / 1.7.0: + SR-22.2 (#2090); keywords 1.8.0 voucher + KM
     draft = _load(PACKS / "drafts/ams-w1-ticket-coordination.json")
     assert {"use_case": "SR-23.1", "workflow_id": SR231} in next(
         t for t in draft["tables"] if t["name"] == "ams_use_case_routes")["rows"]

@@ -57,7 +57,7 @@ def _forbidden_in(text: str) -> list[str]:
 
 
 def test_w1_02_is_republished():
-    assert _wf()["version"] == "1.43.2"  # #2454: W1-02 1.43.2 (reply_greeting); #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2310: W1-02 1.39.0
+    assert _wf()["version"] == "1.51.0"  # #2535: W1-02 1.51.0 (issue_type_to, INC-21.1 Support Request); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0); #2474: W1-02 1.46.0 (lượt có ghi chú: chỉ s04_narrative); #2483: W1-02 1.44.2 (Start Date = ngày chuyển Confirm, chỉ lượt chuyển Confirm); #2477: W1-02 1.44.0 (kết luận không PL đi nhánh kết luận); #2454: W1-02 1.43.2 (reply_greeting); #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2310: W1-02 1.39.0
 
 
 @pytest.mark.parametrize("sid", COMMENTS)
@@ -99,8 +99,11 @@ def test_with_a_conclusion_the_draft_adds_data_and_conclusion_from_it():
 @pytest.mark.parametrize(("ready", "fields_only"), [(True, False), (False, False),
                                                     (True, True), (False, True)])
 def test_exactly_one_draft_runs_unless_the_run_writes_fields_only(ready, fields_only):
+    # #2474: a run without a use-case note (with one ⇒ s04_narrative only, see
+    # test_ams_2474_comment_one_conclusion)
     vars_ = {"s00_run_inputs": {"rows_derived": [{"reply_ready": ready,
-                                                  "fields_only_run": fields_only}]}}
+                                                  "fields_only_run": fields_only}]},
+             "s02e_transform": {"rows_derived": [{"has_note": False}]}}
     got = {sid: _guard(_steps()[sid]["guard"], vars_) for sid in DRAFTS}
     if fields_only:
         assert got == {"s04_narrative": False, "s04k_conclusion_narrative": False}
@@ -226,17 +229,30 @@ def _context_seen(tmp_path, monkeypatch, case_id: str, step_id: str, *, inputs=N
 
 def test_the_context_the_model_receives_carries_no_dropped_field(tmp_path, monkeypatch):
     """Resolved by the engine on a conclusion run WITH a check note, a PL, a due date and a
-    reply: none of the note, the PL, the due date or a system label reaches the model; the
-    conclusion does."""
+    reply: none of the note, the PL, the due date or a system label reaches the model. #2474:
+    with a note the draft is the problem only (s04_narrative) — the note is the one place the
+    conclusion is said."""
     from services.tests.test_s1_w1_pack import NOTE_HEAD
 
     note = "Đơn 1 (RSA Long Châu qua aegis): số tiền trên ảnh 184000; AMS kiểm tra lại"
     context = _context_seen(tmp_path, monkeypatch, "reply_conclusion_lane_hands_to_w1_04",
-                            "s04k_conclusion_narrative", inputs={"ticket_note": note},
+                            "s04_narrative", inputs={"ticket_note": note},
                             expect={"outputs.s02e_transform.rows_derived.0.ticket_note_block":
                                     NOTE_HEAD + note})
     text = json.dumps(context, ensure_ascii=False, default=str)
     for gone in (note, "qua aegis", "184000", "PL1.2", "2026-10-", "TrungTM7", "90001"):
+        assert gone not in text, gone
+    assert set(context) == {"issue_key", "summary", "description"}
+
+
+def test_a_reply_without_a_note_gives_the_model_the_conclusion_and_nothing_dropped(
+        tmp_path, monkeypatch):
+    """#2474 twin: a reply WITHOUT a use-case note ⇒ s04k_conclusion_narrative gets the
+    conclusion {result, cause}; still no PL, due date or assignee."""
+    context = _context_seen(tmp_path, monkeypatch, "reply_conclusion_lane_hands_to_w1_04",
+                            "s04k_conclusion_narrative")
+    text = json.dumps(context, ensure_ascii=False, default=str)
+    for gone in ("PL1.2", "2026-10-", "TrungTM7", "90001"):
         assert gone not in text, gone
     assert set(context) == {"issue_key", "summary", "description", "conclusion"}
     assert context["conclusion"]["result"] and context["conclusion"]["cause"]

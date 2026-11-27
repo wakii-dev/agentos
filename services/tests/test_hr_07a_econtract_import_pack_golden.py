@@ -40,7 +40,7 @@ VALID = ["NV-MOCK-0701", "NV-MOCK-0702", "NV-MOCK-0703", "NV-MOCK-0704", "NV-MOC
 REJECTED = ["NV-MOCK-0707", "NV-MOCK-0708", "NV-MOCK-0716", "NV-MOCK-0799", "NV-MOCK-0709",
             "NV-MOCK-0710", "NV-MOCK-0714", "NV-MOCK-0713", "NV-MOCK-0715",
             "NV-MOCK-0724", "NV-MOCK-0725"]  # r07–r13, r16, r17, r26, r27 (AD-35)
-WARNED = ["NV-MOCK-0711", "NV-MOCK-0712"]  # r14, r15
+WARNED = ["NV-MOCK-0703", "NV-MOCK-0706", "NV-MOCK-0711", "NV-MOCK-0712"]  # r4, r7, r14, r15
 #: the frame s06a reads (the last join); a per-row edit of a joined cell goes here
 JOINED = "s05c_join_contract_type"
 #: the reason of a Mã mẫu that is none of the 4 templates (e_template_nhanh, quoting it as typed)
@@ -91,7 +91,9 @@ def _chain(outputs: dict, start: str, stop: str, pack: dict | None = None) -> di
 def test_valid_plus_rejected_rows_equal_the_rows_hr_sent(batch):
     """26 data rows = 15 hợp lệ + 11 Bị loại; the fully blank r18 (mid-sheet) is neither
     counted nor listed (1.4.0 put the new-hire row r28 where the trailing blank row was);
-    each valid row is in exactly ONE eContract file; 5 files are filled; 2 Cảnh báo."""
+    each valid row is in exactly ONE eContract file; 5 files are filled; 4 Cảnh báo (1.8.0
+    AD-37: 0703 Inside has no position salary, 0706 differs from Mức lương HĐ); the 11 Bị loại
+    and 4 Cảnh báo rows are also in their two Excel list files (1.8.0)."""
     from openpyxl import load_workbook
 
     ws = load_workbook(FILES / "hr07a-contract-list-synthetic.xlsx").active
@@ -113,6 +115,19 @@ def test_valid_plus_rejected_rows_equal_the_rows_hr_sent(batch):
         report = out[f"s11_{branch}"]["report"]
         assert [d["filename"] for d in report["deliverables"]] == [filename]
         assert report["row_count"] == len(_table(out, f"s10_{branch}"))
+    # 1.8.0: the two lists as Excel files, every listed row, the run page's headers
+    lists = {"s12": ("hr07a-rejected-list.xlsx", "s08e_rejected",
+                     {"Mã NV": "ma_nv", "Tên NV": "ten_nv", "Mã mẫu": "ma_mau", "Lý do": "ly_do_loi"}),
+             "s13": ("hr07a-warning-list.xlsx", "s08w2_warnings",
+                     {"Mã NV": "ma_nv", "Tên NV": "ten_nv", "Cảnh báo": "canh_bao"})}
+    for (prefix, (filename, source, headers)), sheet in zip(
+            lists.items(), ("rejected_sheet", "warning_sheet")):
+        report = out[f"{prefix}b_{sheet.split('_')[0]}_file"]["report"]
+        assert [d["filename"] for d in report["deliverables"]] == [filename]
+        assert report["row_count"] == len(_table(out, source))
+        assert report["columns"] == list(headers)  # 1.8.1: declared order, not the key order
+        assert _table(out, f"{prefix}a_{sheet}") == [
+            {vi: r[col] for vi, col in headers.items()} for r in _table(out, source)]
 
 
 # ── R-7 dates, salary as a number ────────────────────────────────────────────
@@ -683,3 +698,45 @@ def test_inside_returning_a_code_twice_fails_loud(batch):
     with pytest.raises(Exception) as err:  # noqa: PT011 - the error type is B's call
         _chain(out, "s05a_join_inside", "s05a_join_inside")
     assert "NV-MOCK-0702" in str(err.value)
+
+
+# ── 1.8.0 (AD-37): Mức lương HĐ HR nhập vs lương chức danh Inside (positionSalary) ──
+SALARY_ROW = "NV-MOCK-0702"  # HR typed "4.812.000"; Inside 4812000 in the golden ⇒ no warning
+NO_SALARY = ("Inside chưa có lương chức danh (positionSalary): chưa so được với Mức lương HĐ "
+             "HR nhập 4.812.000")
+
+
+def _warnings(got: dict) -> dict[str, str]:
+    return {r["ma_nv"]: r["canh_bao"] for r in rows(got["s07r_reason_values"]["rows_derived"])}
+
+
+@pytest.mark.parametrize(("value", "warning"), [
+    (4812000, ""), (4812000.0, ""),
+    (4812001, "Mức lương HĐ HR nhập 4.812.000 khác lương chức danh trên Inside "
+              "(positionSalary) 4812001"),
+    (4812000.5, "Mức lương HĐ HR nhập 4.812.000 khác lương chức danh trên Inside "
+                "(positionSalary) 4812000.5"),
+    (None, NO_SALARY), (float("nan"), NO_SALARY), ("", NO_SALARY),
+], ids=["equal", "equal-float", "differs", "differs-by-half", "null", "nan", "blank"])
+def test_the_salary_is_compared_exactly_and_a_missing_one_is_warned(batch, value, warning):
+    """B 25/11: exact comparison of Inside's positionSalary with the HR salary (read as the
+    e_file_luong check reads it, dots allowed); differs or missing ⇒ a Cảnh báo quoting both
+    values, the row stays valid (a warning never rejects). Red when w_luong_* goes."""
+    got = _chain(_with_inside(_outputs(batch), SALARY_ROW, "positionSalary", value),
+                 "s06a_dates", "s08_split")
+    assert _warnings(got)[SALARY_ROW] == warning
+    assert _is_valid(got, SALARY_ROW)
+
+
+def test_until_aegis_passes_the_salary_every_valid_row_is_warned_and_the_run_goes_on(batch):
+    """aegis's select does not pass positionSalary yet: the hub reads it as null (the
+    contract's default, mcp_output_defaults), so every valid row gets the 'chưa có' warning
+    and the same rows stay valid — degrade-to-resolvable, never a failed run."""
+    out = copy.deepcopy(_outputs(batch))
+    for row in rows(out[JOINED]["rows_mapped"]):
+        row["positionSalary"] = None
+    got = _chain(out, "s06a_dates", "s08_split")
+    valid = [r["ma_nv"] for r in rows(got["s08_split"]["unmatched"])]
+    assert valid == VALID
+    warned = _warnings(got)
+    assert all("Inside chưa có lương chức danh (positionSalary)" in warned[c] for c in valid)

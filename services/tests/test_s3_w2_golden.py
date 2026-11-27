@@ -96,7 +96,7 @@ def test_a_mismatched_paid_order_never_hands_back_even_with_a_pl():
 def test_inc14_reads_only_and_concludes_on_ispayment():  # #2171: no 'bấm Thanh toán', no approval
     cases = _cases("wf_ams_inc_14_1").values()
     got = [c["expect"]["decisions"].get("outputs.s03a_detect.decisions.0.check_id") for c in cases]
-    assert {"missing_info", "order_not_found", "paid", "not_paid"} <= {g for g in got if isinstance(g, str)}
+    assert {"order_not_found", "paid", "not_paid"} == {g for g in got if isinstance(g, str)}  # 2.1.0: W1 gate (#2171)
     assert all(c["approvals"] == [] and c["expect"]["decisions"]["writes"] == 0 for c in cases)
 
 

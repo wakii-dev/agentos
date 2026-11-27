@@ -15,7 +15,12 @@
     "R-21 (2026-11-04, spec access-request-chat-self-service R-21 (#1832), OQ-14/OQ-15): the ticket envelope fills itself from the chat — issue_key from a pasted Jira link (x-agentos-derive from_url /browse/{value}, hosts intent.derive_hosts.jira) or the typed key (pattern), project_key = the key prefix (from_slot), issue_type = jira_get_issue /issuetype read with the ASKER's own Jira PAT on the read-only server jira-requester-read (runner_pat, L0, generator workflow_inputs.read_servers); not derivable ⇒ asked with the reason. Every envelope workflow +1 patch (R-16). SR-10.1 keeps OQ-7: its issue_key is the access-request ticket, so the link derive is removed (\"x-agentos-derive\": null — the finish drops null keys); project_key / issue_type still derive from the key typed for that ticket.",
     "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
     "SR-10.1 1.19.1 (approver-executor-split R-1/R-6, #1837): approver ≠ executor — the grants (jira-admin, confluence-admin) run on the workflow OWNER's connection (skill_owner_secret, bound per usage; mcp_credential_gate refuses publish until bound), so the AMS approver needs no admin PAT; the AMS-ticket comment keeps the approver's PAT (jira-write = approver_pat, as built since #1745). Above 1.19.0 of #1835 (R-16).",
-    "SR-10.1 1.25.0 (#2135, 2026-11-16): s05c_handoff gives W1-04 the conclusion it needs (#2054 gate s01b_reply_check) — result = s05a0_comment_text.result_text (new derivation: user + systems + the granted Jira/Confluence/Tailieu lines, from the same columns as the ticket comment), cause = 'Theo yêu cầu cấp quyền của ticket <key>, đã có xác nhận của người có thẩm quyền.' (no internal Jira status name). Before, W1-04 got issue_key only and stopped degraded (thiếu kết quả, nguyên nhân). Hand-edited in the finished pack (the overlay still omits s05c_handoff)."
+    "SR-10.1 1.25.0 (#2135, 2026-11-16): s05c_handoff gives W1-04 the conclusion it needs (#2054 gate s01b_reply_check) — result = s05a0_comment_text.result_text (new derivation: user + systems + the granted Jira/Confluence/Tailieu lines, from the same columns as the ticket comment), cause = 'Theo yêu cầu cấp quyền của ticket <key>, đã có xác nhận của người có thẩm quyền.' (no internal Jira status name). Before, W1-04 got issue_key only and stopped degraded (thiếu kết quả, nguyên nhân). Hand-edited in the finished pack (the overlay still omits s05c_handoff).",
+    "#2474 (2026-11-26, chủ dự án chọn (a) 2026-11-25: «Cmt ngắn gọn đủ thông tin»): wf_ams_sr_05_1 1.4.0 — ghi chú ticket (s07d_ticket_text.ticket_note) cho team dự án = kết quả + lý do, không việc của AMS, không câu lặp: đã ghi ⇒ shop + kho + đọc lại + «Ticket yêu cầu tạo / cập nhật shop … và kho cửa hàng trên DSMS Long Châu.»; không ghi ⇒ «Chưa tạo / cập nhật shop … trên DSMS.» + lý do. s06c_result tách shop_reason / wh_reason (lý do không kèm việc của AMS); shop_text / wh_text = lý do + phần việc của AMS như cũ (chữ không đổi). W1-02 1.46.0 bỏ đoạn tóm tắt kết luận của mô hình khi lượt có ghi chú. reply_result / reply_cause không đổi.",
+    "#2504 (2026-11-26, spec ams-sr-05-1-go-live bản 3, owner 75981 duyệt): wf_ams_sr_05_1 1.5.0 — ticket SR-05.1 thật (Epic TADS-5960) là một bảng KSNH, không có shop mẫu. s01c_lookup đọc bảng trong mô tả ticket theo tên cột (split_text / fold_text, không LLM; ô trống giữ đúng vị trí cột) ⇒ ksnh (mã shop, tên, tên viết tắt, địa chỉ, địa chỉ viết tắt, kho tổng quản lý / chia tồn, vùng BH, pháp nhân, tên khu vực, tên loại shop) + ksnh_rows. Bước mới s01f_get_dsms_master_data đọc danh mục DSMS Area và ShopType theo Monitor (for_each, dsms-master-data: item_actor_sso; ô chọn trên phiếu vẫn dùng phiên của người duyệt). s01f_shop_value đổi tên s01g_shop_value: ưu tiên ô sửa trên phiếu > shop_fields > bảng KSNH > shop mẫu (phần chung); khu vực khớp ĐÚNG tên một dòng ⇒ mã khu vực + vùng của nó, không khớp ⇒ để trống cho AMS chọn (không lấy của shop mẫu, không đoán theo KVnn); loại shop khớp đúng tên ⇒ gợi ý đầu danh sách (AMS vẫn bắt buộc chọn); bảng của shop khác ⇒ bỏ qua; bảng nhiều shop ⇒ không ghi (s06c multi_shop). Phiếu: ô khu vực / vùng chọn từ danh mục DSMS, ô shop mẫu sửa được (đọc lại các bước tra). Không thêm khoá chuyển giao W1-01. Gộp sẵn thay đổi #2474 (shop_reason / wh_reason, ticket_note). Golden 17 ca.",
+    "#2525 (2026-11-27, owner 75981: «tuân theo luồng chuẩn trong playbook»): wf_ams_sr_05_1 1.5.1 — SR-05.1 không còn gọi server cũ jira-confluence (không có credential_system, kết nối nhóm jira của chủ worker không dùng được ⇒ trên CI publish 1.5.0 bị hook mcp_credential chặn vì kết nối jira-confluence cũ đã hết hạn). s01b đọc tệp đính kèm qua jira-files (nhóm jira, runner_pat như jira-requester-read; khuôn INC-03.1 / INC-02.2), tham số chỉ còn attachment_id; pack khai thêm server jira-files. Bước comment s08a (guard False từ bản 2) chuyển sang jira-write; comment duy nhất trên ticket vẫn do WF-W1-04 ghi qua WF-W1-02 (luồng chuẩn). s08b_handoff giữ pin 1.6.0.",
+    "#2532 (2026-11-27, ticket thử TADS-67750 «sao tôi vô phiếu duyệt nhưng không thấy ticket»): wf_ams_sr_05_1 1.5.2 — ô shop_info thành tuỳ chọn, kiểu chữ. W1-01 chuyển ${s02_detect.extraction.data.shop_info?} (intake khai chữ, «không có thì để trống»); ticket KSNH là bảng nên ô này trống, cửa hand-off chặn HandoffInputInvalid «thiếu đầu vào bắt buộc 'shop_info'» trước khi có phiếu duyệt. Workflow không đọc ô này (dữ liệu shop lấy từ bảng KSNH). Test chốt: không ô hand-off có thể trống nào là đầu vào bắt buộc của SR-05.1, trừ ô ams_required_fields bảo đảm (shop_code).",
+    "#2534 (2026-11-27, ticket thử TADS-67760, owner 75981: «chỉ sửa cho UC này»): wf_ams_sr_05_1 1.5.3 — ô chọn Loại cửa hàng / Vùng / Khu vực trên phiếu duyệt báo «Không tải được danh sách: x-agentos-options-from.arguments.TenantName phải là đúng một ${…}»: pack khai tham số cố định, trong khi mcp_options.bound_arguments (#1831) chỉ nhận đúng một ${ref}. Giá trị cố định (flc, ShopType, Area, Region) thành cột tính sẵn opt_* của s01c_lookup, nguồn danh sách tham chiếu ${s01c_lookup.rows_derived.0.opt_*}."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -196,14 +201,27 @@
     },
     {
       "allow_tools": [
-        "jira_add_comment",
-        "jira_get_attachment",
-        "jira_get_issue"
+        "jira_add_comment"
       ],
       "delegation_level": "L2",
       "display_name": "Jira + Confluence",
       "server_key": "jira-confluence",
       "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "jira_get_attachment"
+      ],
+      "base_url": "http://mcp-mock-jira-files.agentos.svc.cluster.local:8000/mcp/jira-files",
+      "credential_headers": [
+        "X-Jira-Token"
+      ],
+      "credential_system": "jira",
+      "delegation_level": "L0",
+      "display_name": "Jira — tệp đính kèm",
+      "server_key": "jira-files",
+      "token_strategy": "runner_pat",
+      "transport": "aegis"
     },
     {
       "aegis_server": "jira",
@@ -1389,7 +1407,7 @@
       "data_classes": [
         "shop_master_data"
       ],
-      "data_purpose": "Tạo/cập nhật shop và bản ghi kho (9 kho con) trên DSMS Long Châu theo thông tin KSNH trên ticket, sau khi AMS xác nhận và chỉ khi mã shop khớp đúng; không xử lý dữ liệu cá nhân.",
+      "data_purpose": "Tạo/cập nhật shop và bản ghi kho (9 kho con) trên DSMS Long Châu theo thông tin KSNH trên ticket: đọc DSMS bằng SSO của Monitor ticket (shop mẫu cùng khu vực để chép phần chung, tra shop và kho, đọc lại sau khi ghi để dựng ảnh bằng chứng từ dữ liệu, không chụp màn hình), ghi DSMS bằng SSO của AMS đã duyệt (approver_sso, ADR-0111); kết luận chuyển WF-W1-02 rồi WF-W1-04 ghi lên ticket; chỉ ghi khi AMS xác nhận và mã shop khớp đúng; không xử lý dữ liệu cá nhân.",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -1442,15 +1460,16 @@
           {
             "label": "Thông tin shop từ KSNH",
             "name": "shop_info",
-            "note": "Ngữ cảnh: đối tượng thông tin shop (tên, không phải mã DSMS) do W1 trích từ ticket/tệp KSNH. Không dùng để ghi: DSMS nhận MÃ, xem shop_value (spec ams-dsms-aegis AD-3).",
-            "required": true,
-            "type": "object"
+            "note": "Ngữ cảnh, tuỳ chọn (#2532): thông tin shop từ KSNH (chữ) do W1-01 trích nguyên văn, thường trống vì ticket KSNH là bảng. Workflow không dùng ô này: dữ liệu shop đọc từ bảng KSNH trên mô tả ticket; ghi DSMS dùng giá trị đã mã hoá.",
+            "required": false,
+            "type": "string"
           },
           {
+            "handoff_carried": true,
             "label": "Giá trị shop đã mã hoá (DSMS)",
             "name": "shop_value",
-            "note": "Đối tượng các trường của template Shop trên DSMS (khoá = tên trường, trường tham chiếu nhận MÃ), do người chuẩn bị theo thông tin KSNH; AMS kiểm khi duyệt. Có đủ 20 trường bắt buộc (code, name, status, shopType, nameOnBill, shopScope, legalEntity, address, province, district, ward, region, area, regionInsurance, provinceInside, regulatedProvince, regulatedWard, regulatedAddress, wareHouseHO, wareHouseHOMRP) và code bằng shop_code. Bắt buộc: thiếu thì workflow báo lỗi ngay từ đầu vào, không chạy tiếp (AD-14).",
-            "required": true,
+            "note": "Tuỳ chọn (spec ams-sr-05-1-go-live R-6): đối tượng các trường của template Shop trên DSMS (khoá = tên trường, trường tham chiếu nhận MÃ), có code bằng shop_code. Có ⇒ dùng nguyên giá trị này (loại cửa hàng AMS chọn trên phiếu vẫn thắng). Không có ⇒ workflow dựng từ shop mẫu (reference_shop_code) + shop_fields. Thiếu trường bắt buộc nào trong 20 trường ⇒ không ghi DSMS, kết luận nêu trường thiếu.",
+            "required": false,
             "type": "object"
           },
           {
@@ -1468,8 +1487,227 @@
             "label": "Mã kết nối kho",
             "max_length": 64,
             "name": "connector_code",
-            "note": "Quy tắc template SR-05.1 bước 4.2.3: nhà thuốc bỏ chữ số đầu 8 thay bằng L (81287 → L1287); vaccine bỏ 58 thay bằng VX (58187 → VX187). AMS kiểm khi duyệt.",
-            "required": true,
+            "note": "Tuỳ chọn (owner 2026-11-25): không nhập thì workflow tự suy từ mã shop theo sheet bước 4.2.3 (nhà thuốc 8xxxx ⇒ L + 4 số cuối, vd 81287 → L1287; vaccine 58xxx ⇒ VX + 3 số cuối, vd 58187 → VX187). Nhập tay hoặc W1-01 chuyển sang thì dùng giá trị đó. AMS sửa được trên phiếu duyệt; quy trình chưa có quy tắc cho shop Xét nghiệm 58xxx (AM-14) nên phiếu nhắc AMS sửa mã với shop đó.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": false,
+            "label": "Mã shop mẫu",
+            "max_length": 64,
+            "name": "reference_shop_code",
+            "note": "R-6: shop đang chạy cùng khu vực (KSNH hoặc AMS nêu). Workflow tra ĐÚNG mã này trên DSMS và chép phần chung (pháp nhân, vùng, khu vực, tỉnh, tỉnh nội bộ, tỉnh sau sáp nhập, vùng BH, kho tổng, kho tổng MRP, phạm vi shop, trạng thái); không khớp đúng mã ⇒ không ghi. Bản 3: ticket KSNH không nêu shop mẫu; AMS gõ trên phiếu duyệt khi cần điền các trường chung còn trống.",
+            "pattern": "^(8[0-9]{4}|58[0-9]{3})$",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "label": "Thông tin riêng của shop (mã hoá)",
+            "name": "shop_fields",
+            "note": "R-6: trường riêng của shop mới theo KSNH, khoá = tên trường DSMS, trường tham chiếu nhận MÃ (name, nameOnBill, address, district, ward, regulatedWard, regulatedAddress, …). Trường có ở đây thắng trường chép từ shop mẫu.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": false,
+            "label": "Loại cửa hàng",
+            "max_length": 64,
+            "name": "shop_type",
+            "note": "R-5 (owner 2026-11-25: theo sheet bước 4.1): mã loại cửa hàng (DSMS ShopType), AMS BẮT BUỘC chọn trên phiếu duyệt, theo quy trình (sheet bước 4.1): shop 8xxxx chọn F Longchau; shop 58xxx chọn Vaccine hoặc Xét nghiệm. Có ⇒ thắng mọi nguồn khác (cả shopType trong shop_value). Không lấy theo shop mẫu. Chạy không qua phiếu mà để trống ⇒ không ghi, kết luận nêu rõ. Bản 3: cột «Loại shop» của bảng KSNH khớp đúng tên một dòng ShopType ⇒ gợi ý đầu danh sách trên phiếu.",
+            "required": false,
+            "type": "string",
+            "x-agentos-options-from": {
+              "arguments": {
+                "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_shop_type}",
+                "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}"
+              },
+              "items": "/items",
+              "label": "name",
+              "server": "dsms-master-data",
+              "tool": "getDsmsMasterData",
+              "value": "code"
+            }
+          },
+          {
+            "advanced": true,
+            "label": "Pháp nhân",
+            "max_length": 64,
+            "name": "legal_entity",
+            "note": "R-6 (owner 2026-11-25): Pháp nhân của shop mới. Mặc định chép từ shop mẫu; AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và shop mẫu.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Vùng",
+            "max_length": 64,
+            "name": "region",
+            "note": "R-6 (owner 2026-11-25): Vùng của shop mới. Mặc định chép từ shop mẫu; AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và shop mẫu.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Khu vực",
+            "max_length": 64,
+            "name": "area",
+            "note": "R-6 (owner 2026-11-25): Khu vực của shop mới. Mặc định chép từ shop mẫu; AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và shop mẫu.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Tỉnh",
+            "max_length": 64,
+            "name": "province",
+            "note": "R-6 (owner 2026-11-25): Tỉnh của shop mới. Mặc định chép từ shop mẫu; AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và shop mẫu.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Tỉnh nội bộ",
+            "max_length": 64,
+            "name": "province_inside",
+            "note": "R-6 (owner 2026-11-25): Tỉnh nội bộ của shop mới. Mặc định chép từ shop mẫu; AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và shop mẫu.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Tỉnh (sau sáp nhập)",
+            "max_length": 64,
+            "name": "regulated_province",
+            "note": "R-6 (owner 2026-11-25): Tỉnh (sau sáp nhập) của shop mới. Mặc định chép từ shop mẫu; AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và shop mẫu.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Vùng BH",
+            "max_length": 64,
+            "name": "region_insurance",
+            "note": "R-6 (owner 2026-11-25): Vùng BH của shop mới. Mặc định chép từ shop mẫu; AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và shop mẫu.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Kho tổng",
+            "max_length": 64,
+            "name": "warehouse_ho",
+            "note": "R-6 (owner 2026-11-25): Kho tổng của shop mới. Mặc định chép từ shop mẫu; AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và shop mẫu.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Kho tổng MRP",
+            "max_length": 64,
+            "name": "warehouse_ho_mrp",
+            "note": "R-6 (owner 2026-11-25): Kho tổng MRP của shop mới. Mặc định chép từ shop mẫu; AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và shop mẫu.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Phạm vi shop",
+            "max_length": 64,
+            "name": "shop_scope",
+            "note": "R-6 (owner 2026-11-25): Phạm vi shop của shop mới. Mặc định chép từ shop mẫu; AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và shop mẫu.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Trạng thái",
+            "max_length": 64,
+            "name": "shop_status",
+            "note": "R-6 (owner 2026-11-25): Trạng thái của shop mới. Mặc định chép từ shop mẫu; AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và shop mẫu. Nhập true (đang hoạt động) hoặc false.",
+            "pattern": "^(true|false)$",
+            "required": false,
+            "type": "string",
+            "x-agentos-pattern-reason": "Nhập true (đang hoạt động) hoặc false (ngừng hoạt động)."
+          },
+          {
+            "advanced": true,
+            "label": "Tên",
+            "max_length": 255,
+            "name": "shop_name",
+            "note": "R-6 (owner 2026-11-25): Tên của shop mới. Mặc định lấy từ shop_fields (thông tin KSNH); AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và shop mẫu.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Tên in bill",
+            "max_length": 255,
+            "name": "name_on_bill",
+            "note": "R-6 (owner 2026-11-25): Tên in bill của shop mới. Mặc định lấy từ shop_fields (thông tin KSNH); AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và shop mẫu.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Địa chỉ",
+            "max_length": 255,
+            "name": "shop_address",
+            "note": "R-6 (owner 2026-11-25): Địa chỉ của shop mới. Mặc định lấy từ shop_fields (thông tin KSNH); AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và shop mẫu.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Quận / huyện",
+            "max_length": 64,
+            "name": "district",
+            "note": "R-6 (owner 2026-11-25): Quận / huyện của shop mới. Mặc định lấy từ shop_fields (thông tin KSNH); AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và shop mẫu.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Phường / xã",
+            "max_length": 64,
+            "name": "ward",
+            "note": "R-6 (owner 2026-11-25): Phường / xã của shop mới. Mặc định lấy từ shop_fields (thông tin KSNH); AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và shop mẫu.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Phường (sau sáp nhập)",
+            "max_length": 64,
+            "name": "regulated_ward",
+            "note": "R-6 (owner 2026-11-25): Phường (sau sáp nhập) của shop mới. Mặc định lấy từ shop_fields (thông tin KSNH); AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và shop mẫu.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Địa chỉ (sau sáp nhập)",
+            "max_length": 255,
+            "name": "regulated_address",
+            "note": "R-6 (owner 2026-11-25): Địa chỉ (sau sáp nhập) của shop mới. Mặc định lấy từ shop_fields (thông tin KSNH); AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và shop mẫu.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Tên viết tắt",
+            "max_length": 64,
+            "name": "short_name",
+            "note": "R-6 (owner 2026-11-25): Tên viết tắt của shop mới. Mặc định lấy từ shop_fields (thông tin KSNH); AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và shop mẫu.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Địa chỉ viết tắt",
+            "max_length": 255,
+            "name": "short_address",
+            "note": "R-6 (owner 2026-11-25): Địa chỉ viết tắt của shop mới. Mặc định lấy từ shop_fields (thông tin KSNH); AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và shop mẫu.",
+            "required": false,
             "type": "string"
           },
           {
@@ -1673,15 +1911,6 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Địa chỉ (theo ticket)",
-            "name": "shop_address",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
             "label": "Account shop (theo ticket)",
             "name": "shop_account",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -1815,6 +2044,11 @@
             "type": "string"
           }
         ],
+        "mcp_server_strategies": {
+          "dsms-master-data": "item_actor_sso",
+          "dsms-shop-read": "item_actor_sso",
+          "dsms-shop-write": "approver_sso"
+        },
         "name": "SR-05.1 - Tạo kho và shop",
         "steps": [
           {
@@ -1824,8 +2058,8 @@
               "issue_key": "${issue_key}"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_get_issue",
-              "version": "1.0.0"
+              "skill_id": "mcp_jira_requester_read_jira_get_issue",
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.1",
             "title": "Tra DSMS: Pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, TK TM FPT, Vùng BH, đặc điểm kinh doanh; Typeshop theo mã (1.1)",
@@ -1838,27 +2072,580 @@
             "guard": "s01a_jira_get_issue.attachments.0.id",
             "id": "s01b_jira_get_attachment",
             "params": {
-              "attachment_id": "${s01a_jira_get_issue.attachments.0.id}",
-              "issue_key": "${issue_key}"
+              "attachment_id": "${s01a_jira_get_issue.attachments.0.id}"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_get_attachment",
-              "version": "1.0.0"
+              "skill_id": "mcp_jira_files_jira_get_attachment",
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.2",
             "title": "Tra DSMS: Pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, TK TM FPT, Vùng BH, đặc điểm kinh doanh; Typeshop theo mã (1.2)",
             "type": "ai_generated"
           },
           {
-            "approver_role": "ams.approver",
             "depends_on": [
               "s01b_jira_get_attachment"
+            ],
+            "id": "s01c_lookup",
+            "inputs": {
+              "rows": [
+                {
+                  "connector_given": "${connector_code?}",
+                  "description": "${s01a_jira_get_issue.description?}",
+                  "monitor_email": "${s01a_jira_get_issue.monitor_email?}",
+                  "ref_code": "${reference_shop_code?}",
+                  "shop_code": "${shop_code}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "lines",
+                  "expr": "split_text(cell_text(col['description']), '\\n')"
+                },
+                {
+                  "as": "head_i",
+                  "expr": "([i for i, l in enumerate(col['lines']) if l[:1] == '|' and 'ma shop' in fold_text(l)] or [-1])[0]"
+                },
+                {
+                  "as": "cells",
+                  "expr": "[[(regex_extract(text_replace(p, '\\x01', ''), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '') for p in split_text(text_replace(l, '|', '|\\x01'), '|')] for l in col['lines'][col['head_i']:] if l[:1] == '|'] if col['head_i'] >= 0 else []"
+                },
+                {
+                  "as": "ksnh_idx",
+                  "expr": "dict([[fold_text(h), i] for i, h in enumerate((col['cells'] or [[]])[0]) if h != ''])"
+                },
+                {
+                  "as": "ksnh_w",
+                  "expr": "(len(col['cells'][0]) - (1 if col['cells'][0][-1] == '' else 0)) if len(col['cells']) > 0 and len(col['cells'][0]) > 0 else 0"
+                },
+                {
+                  "as": "ksnh_data",
+                  "expr": "[r for r in col['cells'][1:] if 'ma shop' in list(col['ksnh_idx']) and len(r) > map_value('ma shop', col['ksnh_idx'], 0) and (len(r) - (1 if r[-1] == '' else 0)) <= col['ksnh_w'] and regex_match(r[map_value('ma shop', col['ksnh_idx'], 0)], '^(8[0-9]{4}|58[0-9]{3})$')]"
+                },
+                {
+                  "as": "ksnh_rows",
+                  "expr": "len(col['ksnh_data'])"
+                },
+                {
+                  "as": "ksnh",
+                  "expr": "dict([p for p in [[f, (col['ksnh_data'][0][map_value(h, col['ksnh_idx'], 0)] if h in list(col['ksnh_idx']) and len(col['ksnh_data'][0]) > map_value(h, col['ksnh_idx'], 0) else '')] for f, h in [['code', 'ma shop'], ['name', 'ten long chau'], ['shortName', 'ten viet tat'], ['address', 'dia chi'], ['shortAddress', 'dia chi viet tat'], ['wareHouseHO', 'kho tong quan ly'], ['wareHouseHOMRP', 'kho tong chia ton'], ['regionInsurance', 'vung bh'], ['legalEntity', 'phap nhan cong ty'], ['areaName', 'khu vuc'], ['typeName', 'loai shop']]] if p[1] != '']) if len(col['ksnh_data']) > 0 else {}"
+                },
+                {
+                  "as": "monitor",
+                  "expr": "cell_text(col['monitor_email'])"
+                },
+                {
+                  "as": "has_monitor",
+                  "expr": "1 if col['monitor'] != '' else 0"
+                },
+                {
+                  "as": "connector",
+                  "expr": "(regex_extract(cell_text(col['connector_given']), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '') if (regex_extract(cell_text(col['connector_given']), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '') != '' else ('L' + cell_text(col['shop_code'])[1:] if regex_match(cell_text(col['shop_code']), '^8[0-9]{4}$') else ('VX' + cell_text(col['shop_code'])[2:] if regex_match(cell_text(col['shop_code']), '^58[0-9]{3}$') else ''))"
+                },
+                {
+                  "as": "sug_connector",
+                  "expr": "[col['connector']] if col['connector'] != '' else []"
+                },
+                {
+                  "as": "connector_note",
+                  "expr": "(' (chưa có, AMS nhập mã kết nối trên phiếu)' if col['connector'] == '' else (' (tự suy theo quy trình bước 4.2.3, chỉ đúng cho shop Vaccine; shop Xét nghiệm thì AMS sửa mã kết nối trên phiếu)' if regex_match(cell_text(col['shop_code']), '^58[0-9]{3}$') and (regex_extract(cell_text(col['connector_given']), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '') == '' else ''))"
+                },
+                {
+                  "as": "shop_lookup",
+                  "expr": "[{'code': col['shop_code'], 'monitor_email': col['monitor']}] if col['has_monitor'] == 1 else []"
+                },
+                {
+                  "as": "ref_lookup",
+                  "expr": "[{'code': cell_text(col['ref_code']), 'monitor_email': col['monitor']}] if col['has_monitor'] == 1 and cell_text(col['ref_code']) != '' else []"
+                },
+                {
+                  "as": "master_lookup",
+                  "expr": "[{'template': 'Area', 'monitor_email': col['monitor']}, {'template': 'ShopType', 'monitor_email': col['monitor']}] if col['has_monitor'] == 1 else []"
+                },
+                {
+                  "as": "opt_tenant",
+                  "expr": "'flc'"
+                },
+                {
+                  "as": "opt_tpl_shop_type",
+                  "expr": "'ShopType'"
+                },
+                {
+                  "as": "opt_tpl_area",
+                  "expr": "'Area'"
+                },
+                {
+                  "as": "opt_tpl_region",
+                  "expr": "'Region'"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.3",
+            "title": "Danh sách tra DSMS: mã shop, mã shop mẫu và Monitor của ticket (người đứng tên mọi lệnh đọc)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01c_lookup"
+            ],
+            "for_each": {
+              "actor_from": "${item.monitor_email}",
+              "as": "item",
+              "max_items": 1,
+              "over": "${s01c_lookup.rows_derived.0.ref_lookup}"
+            },
+            "guard": "reference_shop_code",
+            "id": "s01d_find_dsms_shop",
+            "params": {
+              "search_text": "${item.code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_dsms_shop_read_find_dsms_shop",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.4",
+            "title": "Tra DSMS: Pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, TK TM FPT, Vùng BH, đặc điểm kinh doanh; Typeshop theo mã (1.4)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01d_find_dsms_shop"
+            ],
+            "for_each": {
+              "actor_from": "${item.monitor_email}",
+              "as": "item",
+              "max_items": 1,
+              "over": "${s01c_lookup.rows_derived.0.ref_lookup}"
+            },
+            "guard": "s01d_find_dsms_shop.items.0.total == 1 and s01d_find_dsms_shop.items.0.items.0.code == reference_shop_code",
+            "id": "s01e_get_dsms_shop",
+            "params": {
+              "shop_id": "${s01d_find_dsms_shop.items.0.items.0.id}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_dsms_shop_read_get_dsms_shop",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.5",
+            "title": "Tra DSMS: Pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, TK TM FPT, Vùng BH, đặc điểm kinh doanh; Typeshop theo mã (1.5)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01e_get_dsms_shop"
+            ],
+            "for_each": {
+              "actor_from": "${item.monitor_email}",
+              "as": "item",
+              "max_items": 2,
+              "over": "${s01c_lookup.rows_derived.0.master_lookup}"
+            },
+            "id": "s01f_get_dsms_master_data",
+            "params": {
+              "template_code": "${item.template}",
+              "tenant_name": "flc"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_dsms_master_data_get_dsms_master_data",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.6",
+            "title": "Tra DSMS: Pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, TK TM FPT, Vùng BH, đặc điểm kinh doanh; Typeshop theo mã (1.6)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01f_get_dsms_master_data"
+            ],
+            "guard": "True",
+            "id": "s01g_shop_value",
+            "inputs": {
+              "rows": [
+                {
+                  "areas": "${s01f_get_dsms_master_data.items.0.items?}",
+                  "e_address": "${shop_address?}",
+                  "e_area": "${area?}",
+                  "e_district": "${district?}",
+                  "e_legalEntity": "${legal_entity?}",
+                  "e_name": "${shop_name?}",
+                  "e_nameOnBill": "${name_on_bill?}",
+                  "e_province": "${province?}",
+                  "e_provinceInside": "${province_inside?}",
+                  "e_region": "${region?}",
+                  "e_regionInsurance": "${region_insurance?}",
+                  "e_regulatedAddress": "${regulated_address?}",
+                  "e_regulatedProvince": "${regulated_province?}",
+                  "e_regulatedWard": "${regulated_ward?}",
+                  "e_shopScope": "${shop_scope?}",
+                  "e_shortAddress": "${short_address?}",
+                  "e_shortName": "${short_name?}",
+                  "e_status": "${shop_status?}",
+                  "e_ward": "${ward?}",
+                  "e_wareHouseHO": "${warehouse_ho?}",
+                  "e_wareHouseHOMRP": "${warehouse_ho_mrp?}",
+                  "fields": "${shop_fields?}",
+                  "given": "${shop_value?}",
+                  "has_monitor": "${s01c_lookup.rows_derived.0.has_monitor}",
+                  "ksnh": "${s01c_lookup.rows_derived.0.ksnh?}",
+                  "ksnh_rows": "${s01c_lookup.rows_derived.0.ksnh_rows?}",
+                  "ref": "${s01e_get_dsms_shop.items.0?}",
+                  "ref_code": "${reference_shop_code?}",
+                  "shop_code": "${shop_code}",
+                  "shop_type": "${shop_type?}",
+                  "types": "${s01f_get_dsms_master_data.items.1.items?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "ref_ok",
+                  "expr": "1 if cell_text(col['ref_code']) != '' and cell_text(map_value('code', col['ref'], '')) == cell_text(col['ref_code']) else 0"
+                },
+                {
+                  "as": "ref_use",
+                  "expr": "col['ref'] if col['ref_ok'] == 1 else {}"
+                },
+                {
+                  "as": "k_ok",
+                  "expr": "1 if cell_text(map_value('code', col['ksnh'], '')) != '' and cell_text(map_value('code', col['ksnh'], '')) == cell_text(col['shop_code']) else 0"
+                },
+                {
+                  "as": "k_use",
+                  "expr": "col['ksnh'] if col['k_ok'] == 1 else {}"
+                },
+                {
+                  "as": "area_name",
+                  "expr": "regex_extract(cell_text(map_value('areaName', col['k_use'], '')), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
+                },
+                {
+                  "as": "area_hits",
+                  "expr": "[a for a in (col['areas'] or []) if col['area_name'] != '' and fold_text(regex_extract(cell_text(map_value('name', a, '')), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '') == fold_text(col['area_name'])]"
+                },
+                {
+                  "as": "area_code",
+                  "expr": "cell_text(map_value('code', col['area_hits'][0], '')) if len(col['area_hits']) == 1 else ''"
+                },
+                {
+                  "as": "region_code",
+                  "expr": "cell_text(map_value('code', map_value('region', col['area_hits'][0], None) or {}, '')) if len(col['area_hits']) == 1 else ''"
+                },
+                {
+                  "as": "area_blocked",
+                  "expr": "1 if col['area_name'] != '' and col['area_code'] == '' else 0"
+                },
+                {
+                  "as": "type_name",
+                  "expr": "regex_extract(cell_text(map_value('typeName', col['k_use'], '')), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
+                },
+                {
+                  "as": "type_hits",
+                  "expr": "[t for t in (col['types'] or []) if col['type_name'] != '' and fold_text(regex_extract(cell_text(map_value('name', t, '')), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '') == fold_text(col['type_name'])]"
+                },
+                {
+                  "as": "sug_shop_type",
+                  "expr": "[cell_text(map_value('code', col['type_hits'][0], ''))] if len(col['type_hits']) == 1 else []"
+                },
+                {
+                  "as": "k_vals",
+                  "expr": "dict([[f, map_value(f, col['k_use'], '')] for f in ['name', 'shortName', 'address', 'shortAddress', 'wareHouseHO', 'wareHouseHOMRP', 'regionInsurance', 'legalEntity'] if cell_text(map_value(f, col['k_use'], '')) != '' and not (col['ref_ok'] == 1 and f in ['legalEntity', 'regionInsurance'])] + ([['area', col['area_code']], ['region', col['region_code']]] if col['area_code'] != '' else []))"
+                },
+                {
+                  "as": "edit_text",
+                  "expr": "dict([[k, (regex_extract(cell_text(col['e_' + k]), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '')] for k in ['legalEntity', 'region', 'area', 'province', 'provinceInside', 'regulatedProvince', 'regionInsurance', 'wareHouseHO', 'wareHouseHOMRP', 'shopScope', 'status', 'name', 'nameOnBill', 'address', 'district', 'ward', 'regulatedWard', 'regulatedAddress', 'shortName', 'shortAddress'] if (regex_extract(cell_text(col['e_' + k]), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '') != ''])"
+                },
+                {
+                  "as": "given_status",
+                  "expr": "(True if fold_text((regex_extract(cell_text(map_value('status', col['given'], None)), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '')) == 'true' else (False if fold_text((regex_extract(cell_text(map_value('status', col['given'], None)), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '')) == 'false' else None)) if not is_null(col['given']) and not is_null(map_value('status', col['given'], None)) else None"
+                },
+                {
+                  "as": "bad_edits",
+                  "expr": "(['status'] if 'status' in list(col['edit_text']) and fold_text(map_value('status', col['edit_text'], '')) not in ['true', 'false'] else []) + (['status'] if not is_null(col['given']) and not is_null(map_value('status', col['given'], None)) and is_null(col['given_status']) and 'status' not in list(col['edit_text']) else [])"
+                },
+                {
+                  "as": "edits",
+                  "expr": "dict([[k, (fold_text(map_value(k, col['edit_text'], '')) == 'true') if k == 'status' else map_value(k, col['edit_text'], '')] for k in list(col['edit_text']) if k not in col['bad_edits']])"
+                },
+                {
+                  "as": "type_value",
+                  "expr": "[(regex_extract(cell_text(col['shop_type']), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '')] if (regex_extract(cell_text(col['shop_type']), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '') != '' else ((([(regex_extract(cell_text(x), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '') for x in map_value('shopType', col['given'], None) if (regex_extract(cell_text(x), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '') != ''] if not is_null(map_value('shopType', col['given'], None)) and cell_text(map_value('shopType', col['given'], None)) != map_value('shopType', col['given'], None) else ([(regex_extract(cell_text(map_value('shopType', col['given'], None)), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '')] if (regex_extract(cell_text(map_value('shopType', col['given'], None)), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '') != '' else []))) if not is_null(col['given']) else [])"
+                },
+                {
+                  "as": "built_pairs",
+                  "expr": "[[k, (map_value(k, col['edits'], None) if k in list(col['edits']) else (map_value(k, col['fields'], None) if cell_text(map_value(k, col['fields'], '')) != '' else (map_value(k, col['k_vals'], None) if k in list(col['k_vals']) else (None if col['area_blocked'] == 1 and k in ['area', 'region'] else (map_value(k, col['ref_use'], None) if k in ['legalEntity', 'region', 'area', 'province', 'provinceInside', 'regulatedProvince', 'regionInsurance', 'wareHouseHO', 'wareHouseHOMRP', 'shopScope', 'status', 'regionInside'] else None)))))] for k in ['name', 'status', 'nameOnBill', 'shopScope', 'legalEntity', 'address', 'province', 'district', 'ward', 'region', 'area', 'regionInsurance', 'provinceInside', 'regulatedProvince', 'regulatedWard', 'regulatedAddress', 'wareHouseHO', 'wareHouseHOMRP', 'shortName', 'shortAddress', 'regulatedShortAddress', 'regionInside', 'openingDate', 'shopFeatures', 'isGDP']]"
+                },
+                {
+                  "as": "value",
+                  "expr": "dict([[k, v] for k, v in [[k, map_value(k, col['edits'], col['given_status'] if k == 'status' else map_value(k, col['given'], None))] for k in [g for g in list(col['given']) if g in ['code', 'shopType', 'name', 'status', 'nameOnBill', 'shopScope', 'legalEntity', 'address', 'province', 'district', 'ward', 'region', 'area', 'regionInsurance', 'provinceInside', 'regulatedProvince', 'regulatedWard', 'regulatedAddress', 'wareHouseHO', 'wareHouseHOMRP', 'shortName', 'shortAddress', 'regulatedShortAddress', 'regionInside', 'openingDate', 'shopFeatures', 'isGDP']] + [e for e in list(col['edits']) if e not in list(col['given'])] if k != 'shopType'] if not is_null(v)] + [['shopType', col['type_value']]]) if not is_null(col['given']) else dict([['code', col['shop_code']], ['shopType', col['type_value']]] + [p for p in col['built_pairs'] if p[1] is not None])"
+                },
+                {
+                  "as": "sug_legal_entity",
+                  "expr": "[cell_text(map_value('legalEntity', col['value'], ''))] if cell_text(map_value('legalEntity', col['value'], '')) != '' else []"
+                },
+                {
+                  "as": "sug_region",
+                  "expr": "[cell_text(map_value('region', col['value'], ''))] if cell_text(map_value('region', col['value'], '')) != '' else []"
+                },
+                {
+                  "as": "sug_area",
+                  "expr": "[cell_text(map_value('area', col['value'], ''))] if cell_text(map_value('area', col['value'], '')) != '' else []"
+                },
+                {
+                  "as": "sug_province",
+                  "expr": "[cell_text(map_value('province', col['value'], ''))] if cell_text(map_value('province', col['value'], '')) != '' else []"
+                },
+                {
+                  "as": "sug_province_inside",
+                  "expr": "[cell_text(map_value('provinceInside', col['value'], ''))] if cell_text(map_value('provinceInside', col['value'], '')) != '' else []"
+                },
+                {
+                  "as": "sug_regulated_province",
+                  "expr": "[cell_text(map_value('regulatedProvince', col['value'], ''))] if cell_text(map_value('regulatedProvince', col['value'], '')) != '' else []"
+                },
+                {
+                  "as": "sug_region_insurance",
+                  "expr": "[cell_text(map_value('regionInsurance', col['value'], ''))] if cell_text(map_value('regionInsurance', col['value'], '')) != '' else []"
+                },
+                {
+                  "as": "sug_warehouse_ho",
+                  "expr": "[cell_text(map_value('wareHouseHO', col['value'], ''))] if cell_text(map_value('wareHouseHO', col['value'], '')) != '' else []"
+                },
+                {
+                  "as": "sug_warehouse_ho_mrp",
+                  "expr": "[cell_text(map_value('wareHouseHOMRP', col['value'], ''))] if cell_text(map_value('wareHouseHOMRP', col['value'], '')) != '' else []"
+                },
+                {
+                  "as": "sug_shop_scope",
+                  "expr": "[cell_text(map_value('shopScope', col['value'], ''))] if cell_text(map_value('shopScope', col['value'], '')) != '' else []"
+                },
+                {
+                  "as": "sug_shop_status",
+                  "expr": "[('true' if cell_text(map_value('status', col['value'], '')) == 'True' else 'false')] if cell_text(map_value('status', col['value'], '')) != '' else []"
+                },
+                {
+                  "as": "sug_shop_name",
+                  "expr": "[cell_text(map_value('name', col['value'], ''))] if cell_text(map_value('name', col['value'], '')) != '' else []"
+                },
+                {
+                  "as": "sug_name_on_bill",
+                  "expr": "[cell_text(map_value('nameOnBill', col['value'], ''))] if cell_text(map_value('nameOnBill', col['value'], '')) != '' else []"
+                },
+                {
+                  "as": "sug_shop_address",
+                  "expr": "[cell_text(map_value('address', col['value'], ''))] if cell_text(map_value('address', col['value'], '')) != '' else []"
+                },
+                {
+                  "as": "sug_district",
+                  "expr": "[cell_text(map_value('district', col['value'], ''))] if cell_text(map_value('district', col['value'], '')) != '' else []"
+                },
+                {
+                  "as": "sug_ward",
+                  "expr": "[cell_text(map_value('ward', col['value'], ''))] if cell_text(map_value('ward', col['value'], '')) != '' else []"
+                },
+                {
+                  "as": "sug_regulated_ward",
+                  "expr": "[cell_text(map_value('regulatedWard', col['value'], ''))] if cell_text(map_value('regulatedWard', col['value'], '')) != '' else []"
+                },
+                {
+                  "as": "sug_regulated_address",
+                  "expr": "[cell_text(map_value('regulatedAddress', col['value'], ''))] if cell_text(map_value('regulatedAddress', col['value'], '')) != '' else []"
+                },
+                {
+                  "as": "sug_short_name",
+                  "expr": "[cell_text(map_value('shortName', col['value'], ''))] if cell_text(map_value('shortName', col['value'], '')) != '' else []"
+                },
+                {
+                  "as": "sug_short_address",
+                  "expr": "[cell_text(map_value('shortAddress', col['value'], ''))] if cell_text(map_value('shortAddress', col['value'], '')) != '' else []"
+                },
+                {
+                  "as": "source",
+                  "expr": "'given' if not is_null(col['given']) else ('ksnh' if col['k_ok'] == 1 else ('reference' if col['ref_ok'] == 1 else ('notfound' if cell_text(col['ref_code']) != '' else 'none')))"
+                },
+                {
+                  "as": "missing",
+                  "expr": "[k for k in ['code', 'name', 'status', 'shopType', 'nameOnBill', 'shopScope', 'legalEntity', 'address', 'province', 'district', 'ward', 'region', 'area', 'regionInsurance', 'provinceInside', 'regulatedProvince', 'regulatedWard', 'regulatedAddress', 'wareHouseHO', 'wareHouseHOMRP'] if (k == 'shopType' and len(map_value(k, col['value'], None) or []) == 0) or (k != 'shopType' and (regex_extract(cell_text(map_value(k, col['value'], '')), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '') == '') or k in col['bad_edits']] + (['multi'] if (col['ksnh_rows'] or 0) > 1 else [])"
+                },
+                {
+                  "as": "missing_text",
+                  "expr": "join_text([map_value(k, {'code': 'Mã shop', 'name': 'Tên', 'status': 'Trạng thái', 'shopType': 'Loại cửa hàng', 'nameOnBill': 'Tên in bill', 'shopScope': 'Phạm vi shop', 'legalEntity': 'Pháp nhân', 'address': 'Địa chỉ', 'province': 'Tỉnh', 'district': 'Quận / huyện', 'ward': 'Phường / xã', 'region': 'Vùng', 'area': 'Khu vực', 'regionInsurance': 'Vùng BH', 'provinceInside': 'Tỉnh nội bộ', 'regulatedProvince': 'Tỉnh (sau sáp nhập)', 'regulatedWard': 'Phường (sau sáp nhập)', 'regulatedAddress': 'Địa chỉ (sau sáp nhập)', 'wareHouseHO': 'Kho tổng', 'wareHouseHOMRP': 'Kho tổng MRP', 'shortName': 'Tên viết tắt', 'shortAddress': 'Địa chỉ viết tắt', 'multi': 'ticket có nhiều shop (AMS xử lý tay từng shop)'}, k) for k in col['missing']], ', ')"
+                },
+                {
+                  "as": "ready",
+                  "expr": "1 if len(col['missing']) == 0 else 0"
+                },
+                {
+                  "as": "type_text",
+                  "expr": "(join_text(col['type_value'] or [], ', ') if len(col['type_value'] or []) > 0 else 'chưa có') + '; AMS chọn trên phiếu theo quy trình (sheet bước 4.1): shop 8xxxx chọn F Longchau; shop 58xxx chọn Vaccine hoặc Xét nghiệm'"
+                },
+                {
+                  "as": "ksnh_note",
+                  "expr": "(('; khu vực «' + col['area_name'] + '» ' + ('tra ra mã ' + col['area_code'] if col['area_code'] != '' else 'không có đúng một dòng trong danh mục DSMS, AMS chọn khu vực và vùng trên phiếu')) if col['area_name'] != '' else '') + (('; loại shop «' + col['type_name'] + '» ' + ('gợi ý mã ' + join_text(col['sug_shop_type'], '') if len(col['sug_shop_type']) == 1 else 'không có trong danh mục DSMS')) if col['type_name'] != '' else '') + (('; ticket có ' + str(col['ksnh_rows']) + ' shop, AMS xử lý tay từng shop') if (col['ksnh_rows'] or 0) > 1 else '')"
+                },
+                {
+                  "as": "source_text",
+                  "expr": "('bảng KSNH trên ticket' + (', phần chung còn trống chép từ shop mẫu ' + cell_text(col['ref_code']) if col['ref_ok'] == 1 else (', không tìm thấy đúng shop mẫu ' + cell_text(col['ref_code']) + ' trên DSMS' if cell_text(col['ref_code']) != '' else '')) + col['ksnh_note']) if col['source'] == 'ksnh' else ('giá trị đã mã hoá do người chuẩn bị nhập' if col['source'] == 'given' else ('phần chung chép từ shop mẫu ' + cell_text(col['ref_code']) + ', phần riêng theo thông tin KSNH' if col['source'] == 'reference' else ('chưa đọc được shop mẫu: ticket chưa có Monitor' if col['has_monitor'] != 1 and cell_text(col['ref_code']) != '' else ('không tìm thấy đúng shop mẫu ' + cell_text(col['ref_code']) + ' trên DSMS' if col['source'] == 'notfound' else 'chưa có giá trị shop, chưa có shop mẫu'))))"
+                },
+                {
+                  "as": "card_text",
+                  "expr": "join_text([map_value(k, {'code': 'Mã shop', 'name': 'Tên', 'status': 'Trạng thái', 'shopType': 'Loại cửa hàng', 'nameOnBill': 'Tên in bill', 'shopScope': 'Phạm vi shop', 'legalEntity': 'Pháp nhân', 'address': 'Địa chỉ', 'province': 'Tỉnh', 'district': 'Quận / huyện', 'ward': 'Phường / xã', 'region': 'Vùng', 'area': 'Khu vực', 'regionInsurance': 'Vùng BH', 'provinceInside': 'Tỉnh nội bộ', 'regulatedProvince': 'Tỉnh (sau sáp nhập)', 'regulatedWard': 'Phường (sau sáp nhập)', 'regulatedAddress': 'Địa chỉ (sau sáp nhập)', 'wareHouseHO': 'Kho tổng', 'wareHouseHOMRP': 'Kho tổng MRP', 'shortName': 'Tên viết tắt', 'shortAddress': 'Địa chỉ viết tắt', 'multi': 'ticket có nhiều shop (AMS xử lý tay từng shop)'}, k) + ': ' + (join_text(map_value(k, col['value'], None) or [], ', ') if k == 'shopType' else (('Đang hoạt động' if cell_text(map_value(k, col['value'], '')) == 'True' else 'Ngừng hoạt động') if k == 'status' else cell_text(map_value(k, col['value'], '')))) for k in ['code', 'name', 'status', 'shopType', 'nameOnBill', 'shopScope', 'legalEntity', 'address', 'province', 'district', 'ward', 'region', 'area', 'regionInsurance', 'provinceInside', 'regulatedProvince', 'regulatedWard', 'regulatedAddress', 'wareHouseHO', 'wareHouseHOMRP', 'shortName', 'shortAddress'] if k == 'shopType' or cell_text(map_value(k, col['value'], '')) != ''], ' · ') + (('. Còn thiếu: ' + col['missing_text'] + '. Còn thiếu thì không ghi DSMS') if col['ready'] == 0 else '')"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.7",
+            "title": "Dựng giá trị shop đã mã hoá: bảng KSNH trên ticket, khu vực và loại shop tra ra mã, phần chung chép từ shop mẫu nếu có, Typeshop theo lựa chọn của AMS",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "ams.approver",
+            "depends_on": [
+              "s01g_shop_value"
+            ],
+            "editable_inputs": [
+              {
+                "name": "shop_type",
+                "required": true,
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_shop_type}",
+                "x-agentos-options-from": {
+                  "arguments": {
+                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_shop_type}",
+                    "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}"
+                  },
+                  "items": "/items",
+                  "label": "name",
+                  "server": "dsms-master-data",
+                  "tool": "getDsmsMasterData",
+                  "value": "code"
+                }
+              },
+              {
+                "name": "connector_code",
+                "suggested": "${s01c_lookup.rows_derived.0.sug_connector}"
+              },
+              {
+                "name": "reference_shop_code"
+              },
+              {
+                "name": "legal_entity",
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_legal_entity}"
+              },
+              {
+                "name": "region",
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_region}",
+                "x-agentos-options-from": {
+                  "arguments": {
+                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_region}",
+                    "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}"
+                  },
+                  "items": "/items",
+                  "label": "name",
+                  "server": "dsms-master-data",
+                  "tool": "getDsmsMasterData",
+                  "value": "code"
+                }
+              },
+              {
+                "name": "area",
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_area}",
+                "x-agentos-options-from": {
+                  "arguments": {
+                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_area}",
+                    "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}"
+                  },
+                  "items": "/items",
+                  "label": "name",
+                  "server": "dsms-master-data",
+                  "tool": "getDsmsMasterData",
+                  "value": "code"
+                }
+              },
+              {
+                "name": "province",
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_province}"
+              },
+              {
+                "name": "province_inside",
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_province_inside}"
+              },
+              {
+                "name": "regulated_province",
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_regulated_province}"
+              },
+              {
+                "name": "region_insurance",
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_region_insurance}"
+              },
+              {
+                "name": "warehouse_ho",
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_warehouse_ho}"
+              },
+              {
+                "name": "warehouse_ho_mrp",
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_warehouse_ho_mrp}"
+              },
+              {
+                "name": "shop_scope",
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_shop_scope}"
+              },
+              {
+                "name": "shop_status",
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_shop_status}"
+              },
+              {
+                "name": "shop_name",
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_shop_name}"
+              },
+              {
+                "name": "name_on_bill",
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_name_on_bill}"
+              },
+              {
+                "name": "shop_address",
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_shop_address}"
+              },
+              {
+                "name": "district",
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_district}"
+              },
+              {
+                "name": "ward",
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_ward}"
+              },
+              {
+                "name": "regulated_ward",
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_regulated_ward}"
+              },
+              {
+                "name": "regulated_address",
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_regulated_address}"
+              },
+              {
+                "name": "short_name",
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_short_name}"
+              },
+              {
+                "name": "short_address",
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_short_address}"
+              }
             ],
             "guard": "True",
             "id": "s02_approval",
             "payload": {
               "approver_hint": "AMS xác nhận trên AgentOS",
-              "summary": "Lấy duyệt: AMS xác nhận trước khi thực hiện"
+              "summary": "Mã shop ${shop_code}, mã kết nối kho ${s01c_lookup.rows_derived.0.connector}${s01c_lookup.rows_derived.0.connector_note}. Giá trị shop sẽ ghi (${s01g_shop_value.rows_derived.0.source_text}): ${s01g_shop_value.rows_derived.0.card_text}",
+              "why": "Loại cửa hàng: ${s01g_shop_value.rows_derived.0.type_text}. Sau khi duyệt, nhân viên số ghi DSMS bằng tài khoản của người duyệt: shop đã có (khớp đúng mã) thì cập nhật, chưa có thì tạo mới; shop chưa có kho thì tạo bản ghi kho 9 kho con; đọc lại shop vừa ghi để làm ảnh bằng chứng. Shop đã có: DSMS nhận cả bản ghi gửi lên, workflow giữ mọi trường đọc được trên DSMS, nhưng thông tin liên lạc và tài khoản của shop (công cụ không đọc) có thể bị xoá, AMS kiểm trên DSMS sau khi ghi. Công cụ không ghi TK TM FPT, Tên TK FPT (tài khoản tiền) và kho tổng vaccine: ticket có các mục này thì AMS cập nhật trên DSMS."
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#2",
             "title": "Lấy duyệt: AMS xác nhận trước khi thực hiện",
@@ -1868,9 +2655,15 @@
             "depends_on": [
               "s02_approval"
             ],
+            "for_each": {
+              "actor_from": "${item.monitor_email}",
+              "as": "item",
+              "max_items": 1,
+              "over": "${s01c_lookup.rows_derived.0.shop_lookup}"
+            },
             "id": "s04a_find_dsms_shop",
             "params": {
-              "search_text": "${shop_code}"
+              "search_text": "${item.code}"
             },
             "skill_ref": {
               "skill_id": "mcp_dsms_shop_read_find_dsms_shop",
@@ -1884,10 +2677,16 @@
             "depends_on": [
               "s04a_find_dsms_shop"
             ],
-            "guard": "s04a_find_dsms_shop.total == 1 and s04a_find_dsms_shop.items.0.code == shop_code",
+            "for_each": {
+              "actor_from": "${item.monitor_email}",
+              "as": "item",
+              "max_items": 1,
+              "over": "${s01c_lookup.rows_derived.0.shop_lookup}"
+            },
+            "guard": "s04a_find_dsms_shop.items.0.total == 1 and s04a_find_dsms_shop.items.0.items.0.code == shop_code",
             "id": "s04b_get_dsms_shop",
             "params": {
-              "shop_id": "${s04a_find_dsms_shop.items.0.id}"
+              "shop_id": "${s04a_find_dsms_shop.items.0.items.0.id}"
             },
             "skill_ref": {
               "skill_id": "mcp_dsms_shop_read_get_dsms_shop",
@@ -1901,29 +2700,64 @@
             "depends_on": [
               "s04b_get_dsms_shop"
             ],
-            "guard": "s04a_find_dsms_shop.total == 1 and s04a_find_dsms_shop.items.0.code == shop_code and shop_value.code == shop_code and shop_value.name != None and shop_value.name != '' and shop_value.status != None and shop_value.shopType.0 != None and shop_value.nameOnBill != None and shop_value.nameOnBill != '' and shop_value.shopScope != None and shop_value.shopScope != '' and shop_value.legalEntity != None and shop_value.legalEntity != '' and shop_value.address != None and shop_value.address != '' and shop_value.province != None and shop_value.province != '' and shop_value.district != None and shop_value.district != '' and shop_value.ward != None and shop_value.ward != '' and shop_value.region != None and shop_value.region != '' and shop_value.area != None and shop_value.area != '' and shop_value.regionInsurance != None and shop_value.regionInsurance != '' and shop_value.provinceInside != None and shop_value.provinceInside != '' and shop_value.regulatedProvince != None and shop_value.regulatedProvince != '' and shop_value.regulatedWard != None and shop_value.regulatedWard != '' and shop_value.regulatedAddress != None and shop_value.regulatedAddress != '' and shop_value.wareHouseHO != None and shop_value.wareHouseHO != '' and shop_value.wareHouseHOMRP != None and shop_value.wareHouseHOMRP != ''",
-            "id": "s04c_update_dsms_shop",
+            "guard": "s04a_find_dsms_shop.items.0.total == 1 and s04a_find_dsms_shop.items.0.items.0.code == shop_code and s01g_shop_value.rows_derived.0.ready == 1 and s01g_shop_value.rows_derived.0.value.code == shop_code",
+            "id": "s04c_update_value",
+            "inputs": {
+              "rows": [
+                {
+                  "current": "${s04b_get_dsms_shop.items.0?}",
+                  "value": "${s01g_shop_value.rows_derived.0.value}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "kept",
+                  "expr": "[k for k in list(col['current'] or {}) if k not in list(col['value']) and not is_null(map_value(k, col['current'], None))]"
+                },
+                {
+                  "as": "value",
+                  "expr": "dict([[k, map_value(k, col['current'], None)] for k in col['kept']] + [[k, map_value(k, col['value'], None)] for k in list(col['value'])])"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#4.3",
+            "title": "Giá trị cập nhật: giữ mọi trường hiện có của shop, thay bằng giá trị đã duyệt",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04c_update_value"
+            ],
+            "guard": "s04a_find_dsms_shop.items.0.total == 1 and s04a_find_dsms_shop.items.0.items.0.code == shop_code and s01g_shop_value.rows_derived.0.ready == 1 and s01g_shop_value.rows_derived.0.value.code == shop_code",
+            "id": "s04d_update_dsms_shop",
             "params": {
               "modify_description": "${issue_key}: cập nhật shop ${shop_code} theo yêu cầu KSNH (AMS đã duyệt)",
-              "shop_id": "${s04a_find_dsms_shop.items.0.id}",
-              "value": "${shop_value}"
+              "shop_id": "${s04a_find_dsms_shop.items.0.items.0.id}",
+              "value": "${s04c_update_value.rows_derived.0.value}"
             },
             "skill_ref": {
               "skill_id": "mcp_dsms_shop_write_update_dsms_shop",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#4.3",
-            "title": "Thực hiện: Mã shop; các trường cần cập nhật (4.3)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#4.4",
+            "title": "Thực hiện: Mã shop; các trường cần cập nhật (4.4)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s04c_update_dsms_shop"
+              "s04d_update_dsms_shop"
             ],
-            "guard": "s04a_find_dsms_shop.total == 0 and shop_value.code == shop_code and shop_value.name != None and shop_value.name != '' and shop_value.status != None and shop_value.shopType.0 != None and shop_value.nameOnBill != None and shop_value.nameOnBill != '' and shop_value.shopScope != None and shop_value.shopScope != '' and shop_value.legalEntity != None and shop_value.legalEntity != '' and shop_value.address != None and shop_value.address != '' and shop_value.province != None and shop_value.province != '' and shop_value.district != None and shop_value.district != '' and shop_value.ward != None and shop_value.ward != '' and shop_value.region != None and shop_value.region != '' and shop_value.area != None and shop_value.area != '' and shop_value.regionInsurance != None and shop_value.regionInsurance != '' and shop_value.provinceInside != None and shop_value.provinceInside != '' and shop_value.regulatedProvince != None and shop_value.regulatedProvince != '' and shop_value.regulatedWard != None and shop_value.regulatedWard != '' and shop_value.regulatedAddress != None and shop_value.regulatedAddress != '' and shop_value.wareHouseHO != None and shop_value.wareHouseHO != '' and shop_value.wareHouseHOMRP != None and shop_value.wareHouseHOMRP != ''",
+            "guard": "s04a_find_dsms_shop.items.0.total == 0 and s01g_shop_value.rows_derived.0.ready == 1 and s01g_shop_value.rows_derived.0.value.code == shop_code",
             "id": "s05_create_dsms_shop",
             "params": {
-              "value": "${shop_value}"
+              "value": "${s01g_shop_value.rows_derived.0.value}"
             },
             "skill_ref": {
               "skill_id": "mcp_dsms_shop_write_create_dsms_shop",
@@ -1937,10 +2771,16 @@
             "depends_on": [
               "s05_create_dsms_shop"
             ],
-            "guard": "(s04a_find_dsms_shop.total == 1 and s04a_find_dsms_shop.items.0.code == shop_code) or s05_create_dsms_shop.id",
+            "for_each": {
+              "actor_from": "${item.monitor_email}",
+              "as": "item",
+              "max_items": 1,
+              "over": "${s01c_lookup.rows_derived.0.shop_lookup}"
+            },
+            "guard": "(s04a_find_dsms_shop.items.0.total == 1 and s04a_find_dsms_shop.items.0.items.0.code == shop_code) or s05_create_dsms_shop.id",
             "id": "s06a_find_dsms_warehouse",
             "params": {
-              "search_text": "${shop_code}"
+              "search_text": "${item.code}"
             },
             "skill_ref": {
               "skill_id": "mcp_dsms_shop_read_find_dsms_warehouse",
@@ -1954,12 +2794,12 @@
             "depends_on": [
               "s06a_find_dsms_warehouse"
             ],
-            "guard": "s06a_find_dsms_warehouse.total == 0 and ((s04a_find_dsms_shop.total == 1 and s04a_find_dsms_shop.items.0.code == shop_code) or s05_create_dsms_shop.id) and shop_value.code == shop_code and shop_value.name != None and shop_value.name != '' and shop_value.status != None and shop_value.shopType.0 != None and shop_value.nameOnBill != None and shop_value.nameOnBill != '' and shop_value.shopScope != None and shop_value.shopScope != '' and shop_value.legalEntity != None and shop_value.legalEntity != '' and shop_value.address != None and shop_value.address != '' and shop_value.province != None and shop_value.province != '' and shop_value.district != None and shop_value.district != '' and shop_value.ward != None and shop_value.ward != '' and shop_value.region != None and shop_value.region != '' and shop_value.area != None and shop_value.area != '' and shop_value.regionInsurance != None and shop_value.regionInsurance != '' and shop_value.provinceInside != None and shop_value.provinceInside != '' and shop_value.regulatedProvince != None and shop_value.regulatedProvince != '' and shop_value.regulatedWard != None and shop_value.regulatedWard != '' and shop_value.regulatedAddress != None and shop_value.regulatedAddress != '' and shop_value.wareHouseHO != None and shop_value.wareHouseHO != '' and shop_value.wareHouseHOMRP != None and shop_value.wareHouseHOMRP != ''",
+            "guard": "s06a_find_dsms_warehouse.items.0.total == 0 and ((s04a_find_dsms_shop.items.0.total == 1 and s04a_find_dsms_shop.items.0.items.0.code == shop_code) or s05_create_dsms_shop.id) and s01g_shop_value.rows_derived.0.ready == 1 and s01g_shop_value.rows_derived.0.value.code == shop_code and s01c_lookup.rows_derived.0.connector",
             "id": "s06b_create_dsms_warehouse",
             "params": {
               "value": {
                 "code": "${shop_code}",
-                "name": "${connector_code}",
+                "name": "${s01c_lookup.rows_derived.0.connector}",
                 "status": true,
                 "warehouseSubtype": [
                   "010",
@@ -1990,17 +2830,23 @@
             "inputs": {
               "rows": [
                 {
-                  "connector_code": "${connector_code}",
-                  "find_code": "${s04a_find_dsms_shop.items.0.code?}",
-                  "find_total": "${s04a_find_dsms_shop.total?}",
+                  "connector_code": "${s01c_lookup.rows_derived.0.connector}",
+                  "find_code": "${s04a_find_dsms_shop.items.0.items.0.code?}",
+                  "find_total": "${s04a_find_dsms_shop.items.0.total?}",
+                  "has_monitor": "${s01c_lookup.rows_derived.0.has_monitor}",
+                  "ksnh_rows": "${s01c_lookup.rows_derived.0.ksnh_rows?}",
+                  "missing_text": "${s01g_shop_value.rows_derived.0.missing_text?}",
                   "new_id": "${s05_create_dsms_shop.id?}",
+                  "ref_code": "${reference_shop_code?}",
                   "shop_code": "${shop_code}",
-                  "shop_name": "${s04b_get_dsms_shop.name?}",
-                  "upd_id": "${s04c_update_dsms_shop.id?}",
-                  "value_code": "${shop_value.code?}",
-                  "wh_code": "${s06a_find_dsms_warehouse.items.0.code?}",
+                  "shop_name": "${s04b_get_dsms_shop.items.0.name?}",
+                  "upd_id": "${s04d_update_dsms_shop.id?}",
+                  "value_code": "${s01g_shop_value.rows_derived.0.value.code?}",
+                  "value_missing": "${s01g_shop_value.rows_derived.0.missing?}",
+                  "value_source": "${s01g_shop_value.rows_derived.0.source?}",
+                  "wh_code": "${s06a_find_dsms_warehouse.items.0.items.0.code?}",
                   "wh_new_id": "${s06b_create_dsms_warehouse.id?}",
-                  "wh_total": "${s06a_find_dsms_warehouse.total?}"
+                  "wh_total": "${s06a_find_dsms_warehouse.items.0.total?}"
                 }
               ]
             },
@@ -2017,23 +2863,31 @@
                 },
                 {
                   "as": "shop_state",
-                  "expr": "'updated' if cell_text(upd_id) else ('created' if cell_text(new_id) else ('unclear' if not (found_exact or absent) else ('value_mismatch' if cell_text(value_code) != shop_code else 'not_written')))"
+                  "expr": "'updated' if cell_text(upd_id) else ('created' if cell_text(new_id) else ('no_monitor' if has_monitor != 1 else ('multi_shop' if (ksnh_rows or 0) > 1 else ('unclear' if not (found_exact or absent) else ('value_mismatch' if cell_text(value_code) != shop_code else ('notfound' if value_source == 'notfound' else ('no_shop_type' if 'shopType' in (value_missing or []) else 'not_written')))))))"
                 },
                 {
                   "as": "wh_state",
                   "expr": "'created' if cell_text(wh_new_id) else ('exists' if wh_total == 1 and wh_code == shop_code else ('unclear' if wh_total not in (0, None, '') else ('waiting' if not (found_exact or cell_text(new_id)) else 'not_written')))"
                 },
                 {
+                  "as": "shop_reason",
+                  "expr": "'Đã cập nhật shop ' + shop_code if shop_state == 'updated' else ('Đã tạo shop mới ' + shop_code if shop_state == 'created' else ('Không ghi shop: ticket chưa có Monitor nên chưa tra được DSMS' if shop_state == 'no_monitor' else ('Không ghi shop: bảng KSNH trên ticket có ' + str(ksnh_rows) + ' shop' if shop_state == 'multi_shop' else ('Không ghi shop: kết quả tra mã ' + shop_code + ' không rõ ràng (có shop khác khớp một phần hoặc nhiều dòng)' if shop_state == 'unclear' else ('Không ghi shop: giá trị shop nhập vào có mã ' + cell_text(value_code) + ', khác mã shop ' + shop_code if shop_state == 'value_mismatch' else ('Không ghi shop: không tìm thấy đúng shop mẫu ' + cell_text(ref_code) + ' trên DSMS để chép phần chung' if shop_state == 'notfound' else ('Không ghi shop: chưa có loại cửa hàng của shop ' + shop_code if shop_state == 'no_shop_type' else ('Không ghi shop: giá trị shop còn thiếu ' + cell_text(missing_text) if shop_state == 'not_written' else 'Không ghi shop'))))))))"
+                },
+                {
                   "as": "shop_text",
-                  "expr": "('Đã cập nhật shop ' + shop_code if shop_state == 'updated' else ('Đã tạo shop mới ' + shop_code if shop_state == 'created' else ('Không ghi shop: kết quả tra mã ' + shop_code + ' không rõ ràng (có shop khác khớp một phần hoặc nhiều dòng), AMS kiểm tay trên DSMS' if shop_state == 'unclear' else ('Không ghi shop: code trong shop_value (' + cell_text(value_code) + ') khác mã shop ' + shop_code if shop_state == 'value_mismatch' else ('Không ghi shop: shop_value thiếu trường bắt buộc của template Shop (20 trường), AMS kiểm lại' if shop_state == 'not_written' else 'Không ghi shop')))))"
+                  "expr": "shop_reason + map_value(shop_state, {'unclear': ', AMS kiểm tay trên DSMS', 'no_shop_type': ' (AMS chọn trên phiếu duyệt)', 'not_written': ', AMS kiểm lại', 'multi_shop': ', AMS xử lý tay từng shop'}, '')"
+                },
+                {
+                  "as": "wh_reason",
+                  "expr": "'Đã tạo bản ghi kho (mã kết nối ' + connector_code + ', 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090)' if wh_state == 'created' else ('Shop đã có bản ghi kho, không tạo lại' if wh_state == 'exists' else ('Không tạo kho: kết quả tra kho không rõ ràng' if wh_state == 'unclear' else ('Không tạo kho vì chưa có shop' if wh_state == 'waiting' else 'Không tạo kho')))"
                 },
                 {
                   "as": "wh_text",
-                  "expr": "('Đã tạo bản ghi kho (mã kết nối ' + connector_code + ', 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090)' if wh_state == 'created' else ('Shop đã có bản ghi kho, không tạo lại' if wh_state == 'exists' else ('Không tạo kho: kết quả tra kho không rõ ràng, AMS kiểm tay trên DSMS' if wh_state == 'unclear' else ('Không tạo kho vì chưa có shop' if wh_state == 'waiting' else 'Không tạo kho')))) "
+                  "expr": "wh_reason + (', AMS kiểm tay trên DSMS' if wh_state == 'unclear' else '')"
                 },
                 {
                   "as": "reply",
-                  "expr": "shop_text + '. ' + wh_text + '. AMS kiểm lại trên DSMS rồi chụp ảnh shop và kho đính kèm ticket.'"
+                  "expr": "shop_text + '. ' + wh_text + '.'"
                 }
               ]
             },
@@ -2049,13 +2903,208 @@
             "depends_on": [
               "s06c_result"
             ],
+            "for_each": {
+              "actor_from": "${item.monitor_email}",
+              "as": "item",
+              "max_items": 1,
+              "over": "${s01c_lookup.rows_derived.0.shop_lookup}"
+            },
+            "guard": "(s04d_update_dsms_shop.id or s05_create_dsms_shop.id)",
+            "id": "s07a_get_dsms_shop",
+            "params": {
+              "shop_id": "${s05_create_dsms_shop.id || s04a_find_dsms_shop.items.0.items.0.id}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_dsms_shop_read_get_dsms_shop",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#7.1",
+            "title": "Thực hiện: Ảnh shop đã tạo (7.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07a_get_dsms_shop"
+            ],
+            "guard": "s07a_get_dsms_shop.items.0.code",
+            "id": "s07b_evidence_rows",
+            "inputs": {
+              "rows": [
+                {
+                  "address": "${s07a_get_dsms_shop.items.0.address?}",
+                  "area": "${s07a_get_dsms_shop.items.0.area?}",
+                  "code": "${s07a_get_dsms_shop.items.0.code?}",
+                  "district": "${s07a_get_dsms_shop.items.0.district?}",
+                  "legalEntity": "${s07a_get_dsms_shop.items.0.legalEntity?}",
+                  "name": "${s07a_get_dsms_shop.items.0.name?}",
+                  "nameOnBill": "${s07a_get_dsms_shop.items.0.nameOnBill?}",
+                  "province": "${s07a_get_dsms_shop.items.0.province?}",
+                  "region": "${s07a_get_dsms_shop.items.0.region?}",
+                  "regionInsurance": "${s07a_get_dsms_shop.items.0.regionInsurance?}",
+                  "result_text": "${s06c_result.rows_derived.0.shop_text}. ${s06c_result.rows_derived.0.wh_text}.",
+                  "shopScope": "${s07a_get_dsms_shop.items.0.shopScope?}",
+                  "shopType": "${s07a_get_dsms_shop.items.0.shopType?}",
+                  "shortAddress": "${s07a_get_dsms_shop.items.0.shortAddress?}",
+                  "shortName": "${s07a_get_dsms_shop.items.0.shortName?}",
+                  "status": "${s07a_get_dsms_shop.items.0.status?}",
+                  "ward": "${s07a_get_dsms_shop.items.0.ward?}",
+                  "wareHouseHO": "${s07a_get_dsms_shop.items.0.wareHouseHO?}",
+                  "wareHouseHOMRP": "${s07a_get_dsms_shop.items.0.wareHouseHOMRP?}",
+                  "wh_code": "${s06a_find_dsms_warehouse.items.0.items.0.code?}",
+                  "wh_name": "${s06a_find_dsms_warehouse.items.0.items.0.name?}",
+                  "wh_new_code": "${s06b_create_dsms_warehouse.code?}",
+                  "wh_new_id": "${s06b_create_dsms_warehouse.id?}",
+                  "wh_new_name": "${s06b_create_dsms_warehouse.name?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "evidence_rows",
+                  "expr": "[{'item': l, 'value': v} for l, v in [['Mã shop', cell_text(code)], ['Tên', cell_text(name)], ['Trạng thái', 'Đang hoạt động' if cell_text(status) == 'True' else ('Ngừng hoạt động' if cell_text(status) == 'False' else '')], ['Loại cửa hàng', join_text(shopType or [], ', ')], ['Pháp nhân', cell_text(legalEntity)], ['Vùng', cell_text(region)], ['Khu vực', cell_text(area)], ['Tỉnh', cell_text(province)], ['Quận / huyện', cell_text(district)], ['Phường / xã', cell_text(ward)], ['Địa chỉ', cell_text(address)], ['Tên in bill', cell_text(nameOnBill)], ['Phạm vi shop', cell_text(shopScope)], ['Vùng BH', cell_text(regionInsurance)], ['Kho tổng', cell_text(wareHouseHO)], ['Kho tổng MRP', cell_text(wareHouseHOMRP)], ['Tên viết tắt', cell_text(shortName)], ['Địa chỉ viết tắt', cell_text(shortAddress)], ['Bản ghi kho (mã shop)', first_text([cell_text(wh_new_code), cell_text(wh_code)])], ['Mã kết nối kho', first_text([cell_text(wh_new_name), cell_text(wh_name)])], ['Kho con', '010, 020, 030, 040, 050, 060, 073, 077, 090' if cell_text(wh_new_id) != '' else 'đã có từ trước, không tạo lại'], ['Kết quả', result_text]]]"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#7.2",
+            "title": "Dòng bằng chứng: shop và kho đọc lại sau khi ghi",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07b_evidence_rows"
+            ],
+            "guard": "s07a_get_dsms_shop.items.0.code",
+            "id": "s07c_evidence",
+            "inputs": {
+              "filename": "sr-05-1-shop-${shop_code}-${run_id}.png",
+              "header": [
+                {
+                  "connector": "${s01c_lookup.rows_derived.0.connector}",
+                  "shop_code": "${shop_code}",
+                  "state": "${s06c_result.rows_derived.0.shop_text}"
+                }
+              ],
+              "rows": "${s07b_evidence_rows.rows_derived.0.evidence_rows}",
+              "source_note": "Nguồn: đọc lại shop và bản ghi kho trên DSMS ngay sau khi ghi, không phải ảnh chụp màn hình.",
+              "title": "Shop ${shop_code} trên DSMS Long Châu, ticket ${issue_key}"
+            },
+            "params": {
+              "column_map": [
+                {
+                  "as": "Mục",
+                  "from": "item"
+                },
+                {
+                  "as": "Giá trị",
+                  "from": "value"
+                }
+              ],
+              "columns": [
+                "Mục",
+                "Giá trị"
+              ],
+              "info": [
+                {
+                  "from": "shop_code",
+                  "label": "Mã shop"
+                },
+                {
+                  "from": "connector",
+                  "label": "Mã kết nối"
+                },
+                {
+                  "from": "state",
+                  "label": "Kết quả"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.2.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#7.3",
+            "title": "Sinh ảnh bằng chứng shop và kho đã ghi",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07c_evidence"
+            ],
+            "id": "s07d_ticket_text",
+            "inputs": {
+              "rows": [
+                {
+                  "evidence_filename_raw": "sr-05-1-shop-${shop_code}-${run_id}.png",
+                  "evidence_ref_raw": "${s07c_evidence.report.ref?}",
+                  "readback_code": "${s07a_get_dsms_shop.items.0.code?}",
+                  "shop_code": "${shop_code}",
+                  "shop_reason": "${s06c_result.rows_derived.0.shop_reason}",
+                  "shop_state": "${s06c_result.rows_derived.0.shop_state}",
+                  "shop_text": "${s06c_result.rows_derived.0.shop_text}",
+                  "wh_reason": "${s06c_result.rows_derived.0.wh_reason}",
+                  "wh_text": "${s06c_result.rows_derived.0.wh_text}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "written",
+                  "expr": "1 if shop_state in ['updated', 'created'] else 0"
+                },
+                {
+                  "as": "readback_ok",
+                  "expr": "1 if cell_text(readback_code) == shop_code else 0"
+                },
+                {
+                  "as": "reply_result",
+                  "expr": "(shop_text + '. ' + wh_text + '.' + ('' if readback_ok == 1 else ' Đọc lại shop trên DSMS sau khi ghi chưa thấy đúng mã ' + shop_code + ', AMS kiểm tay trên DSMS.')) if written == 1 else ('Chưa tạo / cập nhật shop ' + shop_code + ' trên DSMS.')"
+                },
+                {
+                  "as": "reply_cause",
+                  "expr": "('Ticket yêu cầu tạo / cập nhật shop ' + shop_code + ' và kho cửa hàng trên DSMS Long Châu; AMS đã duyệt trên AgentOS' + ('; dữ liệu đọc lại trên DSMS sau khi ghi có trong ảnh bằng chứng.' if cell_text(evidence_ref_raw) != '' else '; chưa có ảnh bằng chứng (đọc lại shop trên DSMS chưa được), AMS kiểm tay trên DSMS.')) if written == 1 else (shop_text + '.')"
+                },
+                {
+                  "as": "ticket_note",
+                  "expr": "(shop_reason + '. ' + wh_reason + '.' + ('' if readback_ok == 1 else ' Đọc lại shop trên DSMS sau khi ghi chưa thấy đúng mã ' + shop_code + '.') + ' Ticket yêu cầu tạo / cập nhật shop ' + shop_code + ' và kho cửa hàng trên DSMS Long Châu.') if written == 1 else ('Chưa tạo / cập nhật shop ' + shop_code + ' trên DSMS. ' + shop_reason + '.')"
+                },
+                {
+                  "as": "evidence_ref",
+                  "expr": "cell_text(evidence_ref_raw)"
+                },
+                {
+                  "as": "evidence_filename",
+                  "expr": "cell_text(evidence_filename_raw) if cell_text(evidence_ref_raw) != '' else ''"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#7.4",
+            "title": "Kết quả, nguyên nhân và danh sách ảnh bằng chứng gửi WF-W1-04",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07d_ticket_text"
+            ],
+            "guard": "False",
             "id": "s08a_jira_add_comment",
             "params": {
-              "comment_body": "${s06c_result.rows_derived.0.reply}",
+              "comment_body": "${s07d_ticket_text.rows_derived.0.reply_result}",
               "issue_key": "${issue_key}"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "skill_id": "mcp_jira_write_jira_add_comment",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#8.1",
@@ -2069,16 +3118,32 @@
             "id": "s08b_handoff",
             "params": {
               "allowed_targets": [
-                "wf_ams_w1_04"
+                "wf_ams_w1_02"
+              ],
+              "business_keys": [
+                "monitor",
+                "reply_cause",
+                "reply_result"
               ],
               "handoff_inputs": {
-                "issue_key": "${issue_key}"
+                "evidence_filename": "${s07d_ticket_text.rows_derived.0.evidence_filename}",
+                "evidence_ref": "${s07d_ticket_text.rows_derived.0.evidence_ref}",
+                "issue_key": "${issue_key}",
+                "issue_type": "${issue_type}",
+                "monitor": "${s01a_jira_get_issue.monitor_name?}",
+                "project_key": "${project_key}",
+                "reply_cause": "${s07d_ticket_text.rows_derived.0.reply_cause}",
+                "reply_result": "${s07d_ticket_text.rows_derived.0.reply_result}",
+                "ticket_note": "${s07d_ticket_text.rows_derived.0.ticket_note}"
               },
-              "target_workflow": "wf_ams_w1_04"
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s01a_jira_get_issue.updated?}",
+              "single_card": true,
+              "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.6.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#8.2",
             "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (8.2)",
@@ -2118,7 +3183,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.1"
+      "version": "1.5.3"
     },
     {
       "data_classes": [

@@ -98,6 +98,10 @@ def statements() -> tuple[str, ...]:
         f"{TABLE_FAILURES} (tenant_id, item_key, source_ref) WHERE status = 'open'",
         f"CREATE INDEX IF NOT EXISTS idx_auto_run_failures_tenant_status ON "
         f"{TABLE_FAILURES} (tenant_id, status, created_at DESC)",
+        # GitLab #2489 (spec ams-needs-review-queue D-2): a system fault, or a stop the pack
+        # declared as "the AI was not sure" (``degrade_when_skipped`` ``review``).
+        f"ALTER TABLE {TABLE_FAILURES} ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL "
+        f"DEFAULT 'system' {_chk(TABLE_FAILURES, 'kind')}",
         # The ledger side of R-3: the hub's error CODE and "this read was declared degrade".
         "ALTER TABLE tool_invocations ADD COLUMN IF NOT EXISTS error_code TEXT",
         "ALTER TABLE tool_invocations ADD COLUMN IF NOT EXISTS degraded "

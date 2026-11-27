@@ -64,20 +64,27 @@
               "null"
             ],
             "description": "Trạng thái sau khi huỷ"
+          },
+          "lastUpdateStatusTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Thời điểm đổi trạng thái gần nhất"
           }
         }
       },
       "fixtures": {
         "default": {
           "familyId": "FAM-MOCK-421",
-          "status": "Inactive"
+          "status": "INACTIVE"
         }
       },
       "fixture_by_argument": "id",
       "fixture_overrides": {
         "FAM-MOCK-420": {
           "familyId": "FAM-MOCK-420",
-          "status": "Inactive"
+          "status": "INACTIVE"
         }
       },
       "annotations": {

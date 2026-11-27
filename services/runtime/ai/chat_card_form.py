@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import logging
 from datetime import date
-from typing import Any, Iterable, Mapping
+from typing import Any, Collection, Iterable, Mapping
 
 from .chat_card_samples import SAMPLE_REF_KEY
 from .chat_card_schema import CARD_FORM, validate_card
@@ -250,7 +250,8 @@ def form_from_definition(
 # ── a submitted form: check values, ask again (both chat surfaces) ───────────
 
 def value_problems(definition: Mapping[str, Any] | None,
-                   values: Mapping[str, Any] | None) -> dict[str, str]:
+                   values: Mapping[str, Any] | None,
+                   lists: Collection[str] = ()) -> dict[str, str]:
     """``{input: reason}`` for each submitted value its input's contract refuses.
 
     The slot's OWN check (``intent/slots``: ``pattern`` / month shape + ``max_length``,
@@ -258,6 +259,8 @@ def value_problems(definition: Mapping[str, Any] | None,
     ``pattern`` miss reads the input's ``x-agentos-pattern-reason`` when it declares
     one) — a caller value is otherwise taken as is by the gateway. Choices loaded from a tool
     (``x-agentos-options-from``) are checked by ``slot_options.prepare``, not here.
+    ``lists`` names the inputs whose text holds several values, one per line (an approval
+    card's ``"multiple": true`` field, #2529): the fixed list is checked value by value.
     """
     from services.runtime.intent.slots import (
         KIND_PATTERN, KIND_PATTERN_LIST, KIND_TEXT, _pattern_ok, item_ok, list_values,
@@ -280,8 +283,10 @@ def value_problems(definition: Mapping[str, Any] | None,
         if spec is None or not isinstance(value, str) or not value.strip():
             continue
         label = spec.description or spec.name
-        if spec.choices and spec.options_from is None and value not in spec.choices:
-            out[spec.name] = (f"«{value}» không có trong danh sách «{label}», anh chị "
+        items = [v.strip() for v in value.split("\n") if v.strip()] if name in lists else [value]
+        off = next((v for v in items if v not in (spec.choices or ())), None)
+        if spec.choices and spec.options_from is None and off is not None:
+            out[spec.name] = (f"«{off}» không có trong danh sách «{label}», anh chị "
                               "chọn lại giúp em.")
         elif spec.kind == KIND_PATTERN and not _pattern_ok(spec, value.strip()) \
                 and spec.pattern_reason:

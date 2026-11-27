@@ -1,7 +1,7 @@
 """Authored tables of a pack overlay (``--finish`` of ``scripts/pack_from_template.py``).
 
 A table the overlay names is new, or, with ``"extends": true``, author data on top of a table
-the generator owns (spec ams-inc-08-1-aegis R-10): new columns with the ``default`` the generated
+the generator owns (aegis use-case spec R-10): new columns with the ``default`` the generated
 rows take, new rows filling every column, at the author's version. The generated rows stay as
 generated, so the draft stays reproducible from the template. Anything else fails loud.
 """

@@ -341,7 +341,8 @@ def test_r8_a_reread_that_is_not_the_ticket_code_goes_to_the_monitor(pack, value
     assert text["reply_action"].startswith("Monitor kiểm tra")
     for said in ("Nhờ anh/chị", "đính kèm ảnh chuyển khoản", "gửi ảnh có mã đơn"):
         assert said not in text["reply_action"] + text["reply_cause"], said
-    assert route["to_w1_04"] is True and route["reply"]["ready"] == 1
+    # #2489: the Monitor sees it in the «Cần xử lý» queue, no W1-04 comment any more
+    assert route["to_w1_04"] is False
 
 
 def test_r8_a_failed_reread_is_said_and_goes_to_the_monitor(pack):
@@ -542,7 +543,7 @@ def test_w1_04_version_is_bumped():
     finished = json.loads(W1.read_text("utf-8"))
     overlay = json.loads((W1.parent / "authoring" / W1.name).read_text("utf-8"))
     assert next(w for w in finished["workflows"] if w["id"] == "wf_ams_w1_04")["version"] == \
-        overlay["workflows"]["wf_ams_w1_04"]["version"] == "1.12.0"
+        overlay["workflows"]["wf_ams_w1_04"]["version"] == "1.13.0"
 
 
 def test_r10_the_other_picture_is_one_more_line_and_no_more_ask(pack):

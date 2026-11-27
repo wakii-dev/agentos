@@ -3,7 +3,13 @@
     "AUTHORING overlay of drafts/ams-w3-finance-reconciliation.json (factory S1d): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w3-finance-reconciliation.json; never edit the finished pack.",
     "#2219: wf_ams_inc_19_1 (1.0.5, mock rsa-by-project / fund-report / ar) removed — INC-19.1 2.0.0 lives in W2 (fragment, aegis lc-rsa-order-read + lc-refund-read; spec ams-inc-19-1-aegis).",
     "#2293: wf_ams_inc_13_1 (1.2.2, mail search → mock fund compare → FPT Chat → create ticket, cron 08:00) removed — INC-13.1 2.0.0 lives in W2 (fragment, Jira only: AMS logs the ticket from the D-1 mail, the workflow checks the 5 rows and routes it; spec ams-inc-13-1-lech-quy).",
-    "#2420 (owner, aegis#311): wf_ams_inc_12_1 2.1.0 — tenant_params image_max_bytes 300000 / image_max_px 1600 (fptshop, long_chau); s00b image_max_bytes / image_max_px = int of tenant.<name> (bound at install); s02a = jira_get_attachment@1.1.0 (pinned in the draft) + max_bytes / max_px; s02c refused_codes ⇒ an aegis 422 image_* is not a download failure. Edited here AND in the finished pack."
+    "#2420 (owner, aegis#311): wf_ams_inc_12_1 2.1.0 — tenant_params image_max_bytes 300000 / image_max_px 1600 (fptshop, long_chau); s00b image_max_bytes / image_max_px = int of tenant.<name> (bound at install); s02a = jira_get_attachment@1.1.0 (pinned in the draft) + max_bytes / max_px; s02c refused_codes ⇒ an aegis 422 image_* is not a download failure. Edited here AND in the finished pack.",
+    "#2302 AD-65 (owner, 2026-11-26): wf_ams_inc_12_1 2.1.1 — the provider-call log read is switched OFF for now: step 4.3 (ict-log-read searchPisPartnerCallLogs) and its table 4.4 are not generated (binding INC-12.1#4), s04e_facts is now s04c_facts and takes fixed log_* values, so the result, the evidence image, the ticket note and the reply say 'chưa tra log lời gọi NCC' instead of 'không thấy lỗi'; the log never changed the PL, so the conclusions are the same. Why: the tool is not on aegis CI yet (aegis !363, stacked on the Draft !321, which needs the undeployed ict-log-center service of agentos-mcps); with the step gone the workflow has no ict-log-read usage, so the run door asks for no log-center connection. Put back when !363 is merged (binding + overlay steps s04c / s04d of 2.1.0).",
+    "#2302 AD-66 (owner, 2026-11-26; run on FADS-52649): wf_ams_inc_12_1 2.1.2 — s02d_image_fields: image_kind and is_partner are `enum` fields (options pending_status / partner_check / other; yes / no / unknown). As `string` they needed a verbatim quote of the label in the image text, which no image carries, so the platform nulled them and every real image read as `other` (both image asks on every run). s00b_ticket_facts: the evidence image a previous run attached to the ticket (pis-check-run_<16 hex>.png — s06d / s06e file name) is not a requester image: bot_image_pattern drops it from images_raw (not counted, not downloaded, not read). Golden 66 cases; the extractor double runs the real validate_extraction_result.",
+    "#2302 AD-67 (owner, 2026-11-26; run 2.1.2 on FADS-52649): wf_ams_inc_12_1 2.1.3 — s02e_image_rows: the real mRSA order-detail screen labels the 7 digits «Mã đơn hàng», so the extractor returns them in order_code and leaves order_suffix empty; 2.1.2 then asked for the whole order code and said «không trùng mã đơn». An order_code that is exactly suffix_len (7) digits while order_suffix is empty is now read as the order suffix (sx_e / cn_e): matched on the last 7 digits by s04c_facts as before, not counted as a whole code. Nothing else is loosened (6 / 8 digits, or a 7-digit code beside a suffix, keep the 2.1.2 rule). Golden 69 cases; the extractor double puts the mRSA number in order_code as the model did.",
+    "#2302 AD-68 (owner, 2026-11-26; run_353b4780f5e0460b on FADS-52649): wf_ams_inc_12_1 2.1.4 — s02c_image_text.read_items: the masking of long digit runs looped every word of every line of every image (2 loop elements a word), so four images with a wordy partner chat passed the expression ceiling (5000 loop elements an evaluation) and the run failed. A line with fewer than 9 digits is now passed through without the per-line work, and a word is opened only when it carries a lone run of 9+ digits. Same masks, same patterns, same col['codes'] exception.",
+    "#2519 (2026-11-27, follow-up #2515; chủ dự án 2026-11-26 option a): wf_ams_inc_12_1 2.1.5 — khối ams_ticket_fields thêm ib_own_route (table_lookup dòng INC-12.1 của ams_use_case_routes, cùng bảng + cột concludes W1-01 s07b_route đọc) và ib_fields_handoff chuyển pl_classify_only = ${ib_own_route.rows_mapped.0.concludes || false}: lượt MANUAL INC-12.1 / INC-12.3 trên ticket Open chưa có Monitor AMS vẫn có phiếu gắn Monitor ghi PL hiện có của ticket, nhưng PL đó chỉ là phân loại — W1-02 không tra người PL (s01_mapping, ams_assignee_by_pl) và không giao ticket cho đội PL trước kết luận (kết luận ICT5 của chính quy trình quyết; thẻ gửi confirmed = false nên vốn không sang «1. Confirm»). Không có dòng route ⇒ false (như cũ). Test services/tests/test_ams_2519_intake_pl_classify.py.",
+    "#2302 AD-69 (owner, 2026-11-27 item 66; run_2e9a10d52294451b on FADS-52701, an order code that does not exist): wf_ams_inc_12_1 2.1.6 — 'not found' is the source system's ANSWER, not a lookup error. (1) ict-pis-read getTransactionStatusByOrderCode: PIS app answers an order it has no transaction for with HTTP 404 PIS_ERROR:00404 (not the 403 PISCoreAPI:00404 of pis-core that AD-5 assumed); the tool contract (tools/mcp_mock/fixtures/ict-pis-read.json) now declares x-agentos-absent-on [404] + x-agentos-presence 'found', so the read answers {found: false} instead of failing as reason http (a system fault that held the hand-off). s04b_pis_facts.not_found reads found == false first (the 403 PISCoreAPI:00404 rule stays as the compatibility path); found does not count the presence field. (2) ict-order-read: OMS answers an unknown order code with HTTP 403 OMSAPI:00602, passed through by BE RSA and kept by the platform as report[].upstream_code; s03c_order_facts.not_found reads it ⇒ found = 0, lookup_failed = 0 ('không tìm thấy đơn', not 'không có quyền đọc'). Any other 403 code is still a lookup error, and its label names that code (error_label reads upstream_code first, as s04b does — R-6 / AD-62). Both absent ⇒ need_info «kiểm tra lại mã đơn» (AD-31); only PIS absent ⇒ pis_not_found."
   ],
   "pack": {
     "_comment": [
@@ -13,7 +19,11 @@
       "S1e TD-1977: every hand-back to WF-W1-02 looks its conclusion up in the generated table ams_w3_conclusions (template 'Kết quả cuối có thể có' → masterdata PL code + label list) and carries pl + labels; decision ids are the generated conclusion ids (pl_<slug>/label_<slug>).",
       "R-21 (2026-11-04, spec access-request-chat-self-service R-21 (#1832), OQ-14/OQ-15): the ticket envelope fills itself from the chat — issue_key from a pasted Jira link (x-agentos-derive from_url /browse/{value}, hosts intent.derive_hosts.jira) or the typed key (pattern), project_key = the key prefix (from_slot), issue_type = jira_get_issue /issuetype read with the ASKER's own Jira PAT on the read-only server jira-requester-read (runner_pat, L0, generator workflow_inputs.read_servers); not derivable ⇒ asked with the reason. Every envelope workflow +1 patch (R-16).",
       "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
-      "#2302 (spec ams-inc-12-1-aegis, B duyệt 2026-11-19): wf_ams_inc_12_1 2.0.0 — INC-12.1 (mRSA) + INC-12.3 (online, shop 30298) in ONE workflow, branch by the shop / order prefix; read-only through aegis: soft ticket read (jira-requester-read 1.1.0), the INC-03.1 image chain (pending_status + partner_check with 3 facts), ict-order-read, the new ict-pis-read, the provider-call log (ict-log-read searchPisPartnerCallLogs); tables ams_w3_order_status / ams_w3_pis_status / ams_w3_pis_type + ams_w3_conclusions 1.1.0 (INC-12 rows, requester_action); exactly one hand-off per run (ICT5 ⇒ WF-W1-02, missing info / no match ⇒ WF-W1-04 with evidence_files). pim / rsa-ecom mocks no longer called (no W3 step uses them). G8 pass 1: the evidence log note says what was read (not checked / no hit / read error / the hit), kind http >= 400 is a failed call too, read errors reach the reply as a fixed label (PIS code / HTTP status / reason, never the tool text), OCR text masked (lone runs of 9+ digits) before the extractor and no raw OCR / extraction / error column is kept, SO = 22–32 characters, issue_type not required. G8 pass 2: no shop typed / on the ticket and exactly one SO ⇒ shop = the SO's first 5 digits (R-3, F-16); the W1-02 cards take the type of the ticket read (typed issue_type = fallback); a failed read shows on the evidence as such (order read error label, images not checked); every extracted value is masked when it leaves s02e (runs of 9+ digits, also inside a code); http ⇒ «lỗi HTTP». G8 pass 3: (ii) also finds a PIS code that is a run of digits in the raw OCR text of the partner image, inline (F-80); groups of 9+ digits joined by ' ' / '.' / '-' are masked like a run (F-81). G8 fix4 (docs/ams-e2e-flow-standard.md, B duyệt 2026-11-20): the RSA ICT / PIS reads (s03a, now a one-item for_each, s03b, s04a) act as the ticket's Monitor (for_each actor_from ${order.monitor_email}, definition.mcp_server_strategies ict-order-read / ict-pis-read = item_actor_sso); the ticket and its images are read with the owner's Jira credential (jira-requester-read / jira-files = skill_owner_secret), as INC-03.1; the Log Center keeps the owner's API key (no per-person identity); no Monitor ⇒ no read, no hand-off, degraded (no_monitor); a lookup_error run (Monitor note on WF-W1-04) ends degraded; the W1-02 card carries monitor (monitor_name) + assignee_team, business_keys assignee_team / pl / monitor."
+      "#2302 (spec ams-inc-12-1-aegis, B duyệt 2026-11-19): wf_ams_inc_12_1 2.0.0 — INC-12.1 (mRSA) + INC-12.3 (online, shop 30298) in ONE workflow, branch by the shop / order prefix; read-only through aegis: soft ticket read (jira-requester-read 1.1.0), the INC-03.1 image chain (pending_status + partner_check with 3 facts), ict-order-read, the new ict-pis-read, the provider-call log (ict-log-read searchPisPartnerCallLogs); tables ams_w3_order_status / ams_w3_pis_status / ams_w3_pis_type + ams_w3_conclusions 1.1.0 (INC-12 rows, requester_action); exactly one hand-off per run (ICT5 ⇒ WF-W1-02, missing info / no match ⇒ WF-W1-04 with evidence_files). pim / rsa-ecom mocks no longer called (no W3 step uses them). G8 pass 1: the evidence log note says what was read (not checked / no hit / read error / the hit), kind http >= 400 is a failed call too, read errors reach the reply as a fixed label (PIS code / HTTP status / reason, never the tool text), OCR text masked (lone runs of 9+ digits) before the extractor and no raw OCR / extraction / error column is kept, SO = 22–32 characters, issue_type not required. G8 pass 2: no shop typed / on the ticket and exactly one SO ⇒ shop = the SO's first 5 digits (R-3, F-16); the W1-02 cards take the type of the ticket read (typed issue_type = fallback); a failed read shows on the evidence as such (order read error label, images not checked); every extracted value is masked when it leaves s02e (runs of 9+ digits, also inside a code); http ⇒ «lỗi HTTP». G8 pass 3: (ii) also finds a PIS code that is a run of digits in the raw OCR text of the partner image, inline (F-80); groups of 9+ digits joined by ' ' / '.' / '-' are masked like a run (F-81). G8 fix4 (docs/ams-e2e-flow-standard.md, B duyệt 2026-11-20): the RSA ICT / PIS reads (s03a, now a one-item for_each, s03b, s04a) act as the ticket's Monitor (for_each actor_from ${order.monitor_email}, definition.mcp_server_strategies ict-order-read / ict-pis-read = item_actor_sso); the ticket and its images are read with the owner's Jira credential (jira-requester-read / jira-files = skill_owner_secret), as INC-03.1; the Log Center keeps the owner's API key (no per-person identity); no Monitor ⇒ no read, no hand-off, degraded (no_monitor); a lookup_error run (Monitor note on WF-W1-04) ends degraded; the W1-02 card carries monitor (monitor_name) + assignee_team, business_keys assignee_team / pl / monitor.",
+      "#2302 AD-65 (owner, 2026-11-26): wf_ams_inc_12_1 2.1.1 — the provider-call log read is switched OFF for now: step 4.3 (ict-log-read searchPisPartnerCallLogs) and its table 4.4 are not generated (binding INC-12.1#4), s04e_facts is now s04c_facts and takes fixed log_* values, so the result, the evidence image, the ticket note and the reply say 'chưa tra log lời gọi NCC' instead of 'không thấy lỗi'; the log never changed the PL, so the conclusions are the same. Why: the tool is not on aegis CI yet (aegis !363, stacked on the Draft !321, which needs the undeployed ict-log-center service of agentos-mcps); with the step gone the workflow has no ict-log-read usage, so the run door asks for no log-center connection. Put back when !363 is merged (binding + overlay steps s04c / s04d of 2.1.0).",
+      "#2302 AD-66 (owner, 2026-11-26; run on FADS-52649): wf_ams_inc_12_1 2.1.2 — s02d_image_fields: image_kind and is_partner are `enum` fields (options pending_status / partner_check / other; yes / no / unknown). As `string` they needed a verbatim quote of the label in the image text, which no image carries, so the platform nulled them and every real image read as `other` (both image asks on every run). s00b_ticket_facts: the evidence image a previous run attached to the ticket (pis-check-run_<16 hex>.png — s06d / s06e file name) is not a requester image: bot_image_pattern drops it from images_raw (not counted, not downloaded, not read). Golden 66 cases; the extractor double runs the real validate_extraction_result.",
+      "#2302 AD-67 (owner, 2026-11-26; run 2.1.2 on FADS-52649): wf_ams_inc_12_1 2.1.3 — s02e_image_rows: the real mRSA order-detail screen labels the 7 digits «Mã đơn hàng», so the extractor returns them in order_code and leaves order_suffix empty; 2.1.2 then asked for the whole order code and said «không trùng mã đơn». An order_code that is exactly suffix_len (7) digits while order_suffix is empty is now read as the order suffix (sx_e / cn_e): matched on the last 7 digits by s04c_facts as before, not counted as a whole code. Nothing else is loosened (6 / 8 digits, or a 7-digit code beside a suffix, keep the 2.1.2 rule). Golden 69 cases; the extractor double puts the mRSA number in order_code as the model did.",
+      "#2302 AD-68 (owner, 2026-11-26; run_353b4780f5e0460b on FADS-52649): wf_ams_inc_12_1 2.1.4 — s02c_image_text.read_items: the masking of long digit runs looped every word of every line of every image (2 loop elements a word), so four images with a wordy partner chat passed the expression ceiling (5000 loop elements an evaluation) and the run failed. A line with fewer than 9 digits is now passed through without the per-line work, and a word is opened only when it carries a lone run of 9+ digits. Same masks, same patterns, same col['codes'] exception."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "tenant_params": {
@@ -402,16 +412,6 @@
         "display_name": "Jira — tệp đính kèm",
         "token_strategy": "runner_pat",
         "transport": "aegis"
-      },
-      "ict-log-read": {
-        "base_url": "http://mcp-mock-ict-log-read.agentos.svc.cluster.local:8000/mcp/ict-log-read",
-        "credential_headers": [
-          "X-Log-Api-Key"
-        ],
-        "credential_system": "log-center-ict",
-        "display_name": "Log Center FPTShop — đọc log thao tác",
-        "token_strategy": "skill_owner_secret",
-        "transport": "aegis"
       }
     },
     "name_code_prefix": true
@@ -752,7 +752,7 @@
       "status": "published"
     },
     "wf_ams_inc_12_1": {
-      "version": "2.1.0",
+      "version": "2.1.6",
       "status": "published",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_12_1.jsonl",
       "approver_role": "ams.approver",
@@ -761,7 +761,7 @@
         "payment",
         "ticket_attachment"
       ],
-      "data_purpose": "Kiểm giao dịch thẻ nạp / topup / thu hộ / SIM du lịch / key phần mềm đã thanh toán mà nhà cung cấp chưa trả kết quả cuối (INC-12.1 đơn tại shop mRSA, INC-12.3 đơn online shop 30298): đọc ticket Jira bằng kết nối Jira của chủ quy trình (mã shop, mã đơn, Monitor, tên / loại tệp ảnh), đọc chữ ảnh requester trên tier vision tự host và chỉ giữ 7 trường (loại ảnh, 7 số đơn, mã đơn, bên xử lý là đối tác, tên đơn vị đối tác, mã giao dịch pending, kết quả đối tác — dãy ≥ 9 chữ số bị che), đọc trạng thái đơn + dòng hàng (RSA ICT) và trạng thái giao dịch PIS bằng phiên đăng nhập của Monitor ticket (kênh bán, trạng thái NCC, loại dịch vụ, sản phẩm, nhà cung cấp) và log lời gọi nhà cung cấp (không body) qua aegis, chỉ đọc. Không có thông tin khách, hợp đồng, IMEI, thẻ cào, SIM, key; quy trình không tự ghi Jira — kết quả, ảnh bằng chứng tạo từ dữ liệu lượt và ghi chú đi sang WF-W1-02 (PL ICT5) hoặc WF-W1-04 (phản hồi requester), AMS duyệt rồi mới ghi.",
+      "data_purpose": "Kiểm giao dịch thẻ nạp / topup / thu hộ / SIM du lịch / key phần mềm đã thanh toán mà nhà cung cấp chưa trả kết quả cuối (INC-12.1 đơn tại shop mRSA, INC-12.3 đơn online shop 30298): đọc ticket Jira bằng kết nối Jira của chủ quy trình (mã shop, mã đơn, Monitor, tên / loại tệp ảnh), đọc chữ ảnh requester trên tier vision tự host và chỉ giữ 7 trường (loại ảnh, 7 số đơn, mã đơn, bên xử lý là đối tác, tên đơn vị đối tác, mã giao dịch pending, kết quả đối tác — dãy ≥ 9 chữ số bị che), đọc trạng thái đơn + dòng hàng (RSA ICT) và trạng thái giao dịch PIS bằng phiên đăng nhập của Monitor ticket (kênh bán, trạng thái NCC, loại dịch vụ, sản phẩm, nhà cung cấp) qua aegis, chỉ đọc; log lời gọi nhà cung cấp tạm chưa đọc (bước tra log tạm tắt). Không có thông tin khách, hợp đồng, IMEI, thẻ cào, SIM, key; quy trình không tự ghi Jira — kết quả, ảnh bằng chứng tạo từ dữ liệu lượt và ghi chú đi sang WF-W1-02 (PL ICT5) hoặc WF-W1-04 (phản hồi requester), AMS duyệt rồi mới ghi.",
       "inputs": [
         {
           "name": "issue_type",
@@ -794,7 +794,7 @@
           "default": {
             "relative": "D"
           },
-          "note": "Không nhập ⇒ hôm nay. Log lời gọi NCC được tra trong 7 ngày tới hết ngày này."
+          "note": "Không nhập ⇒ hôm nay. Mốc 7 ngày của bước tra log lời gọi NCC (bước này đang tạm tắt)."
         },
         {
           "name": "customer_phone",
@@ -1003,8 +1003,12 @@
                 "expr": "[c for i, c in enumerate(col['image_codes_all']) if c not in col['image_codes_all'][:i]]"
               },
               {
+                "as": "bot_image_pattern",
+                "expr": "'(?i)^pis-check-run_[0-9a-f]{16}[.]png$'"
+              },
+              {
                 "as": "images_raw",
-                "expr": "[{'id': cell_text(map_value('id', a, '')), 'filename': cell_text(map_value('filename', a, '')), 'mime': cell_text(map_value('mime_type', a, '')), 'size': num(map_value('size', a, 0))} for a in ((col['attachments'] or []) if col['ticket_read'] == 1 else []) if a and (regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^image/') or regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](jpe?g|png|heic|heif|webp)$'))]"
+                "expr": "[{'id': cell_text(map_value('id', a, '')), 'filename': cell_text(map_value('filename', a, '')), 'mime': cell_text(map_value('mime_type', a, '')), 'size': num(map_value('size', a, 0))} for a in ((col['attachments'] or []) if col['ticket_read'] == 1 else []) if a and (regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^image/') or regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](jpe?g|png|heic|heif|webp)$')) and not regex_match(cell_text(map_value('filename', a, '')), col['bot_image_pattern'])]"
               },
               {
                 "as": "images_all",
@@ -1146,7 +1150,7 @@
               },
               {
                 "as": "read_items",
-                "expr": "[{'file': cell_text(i['filename']), 'text': join_text([['***' if len(gv) > 10000 else ('(đã ẩn: quá nhiều dãy số)' if len(gr) > 5 else text_replace(text_replace(text_replace(text_replace(text_replace(gv, (gr[0] if len(gr) > 0 else '§§§§'), '***'), (gr[1] if len(gr) > 1 else '§§§§'), '***'), (gr[2] if len(gr) > 2 else '§§§§'), '***'), (gr[3] if len(gr) > 3 else '§§§§'), '***'), (gr[4] if len(gr) > 4 else '§§§§'), '***')) for gv in [join_text([w if len(rr) == 0 else text_replace(w, rr[0], '***') if len(rr) == 1 else text_replace(text_replace(w, rr[0], '***'), rr[1], '***') if len(rr) == 2 else '***' for w in split_text(ln, ' ') for rr in [[x for x in regex_findall(w, '(?<![A-Za-z0-9_-])[0-9]{9,}(?![A-Za-z0-9_-])') if x not in (col['codes'] or [])]]], ' ')] for gr in [[q[1] for q in sorted([[len(x), x] for x in regex_findall(gv, '(?<![A-Za-z0-9_.-])[(]?(?:[0-9]{1,4}(?:(?:[)]? ?[.-] ?|[)]? |[)/,])[0-9]{1,4})+|(?:0[0-9]{2,3}|84[0-9]{1,3})(?:[)]? ?[.-] ?|[)]? |[)/,])[0-9]{5,8})(?![A-Za-z0-9_]|:[0-9])') if x not in (col['codes'] or []) and len(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(x, ' ', ''), '.', ''), '-', ''), '/', ''), ',', ''), '(', ''), ')', '')) >= 9], reverse=True)]]][0] for ln in split_text(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', ''), '\\n')], ' ')} for k, i in enumerate(col['images'] or []) for o in [((col['ocr'] or []) + [None] * len(col['images'] or []))[k]] for tx in [cell_text(text_replace(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', ''), '\\n', ' ') if o and 'document' in o and o['document'] and 'text' in o['document'] else '')] if tx != '']"
+                "expr": "[{'file': cell_text(i['filename']), 'text': join_text([join_text(split_text(ln, ' '), ' ') if len(ln) <= 10000 and '§' not in ln and not regex_match(ln, '(?:[0-9][^0-9]*){9}') else ['***' if len(gv) > 10000 else ('(đã ẩn: quá nhiều dãy số)' if len(gr) > 5 else text_replace(text_replace(text_replace(text_replace(text_replace(gv, (gr[0] if len(gr) > 0 else '§§§§'), '***'), (gr[1] if len(gr) > 1 else '§§§§'), '***'), (gr[2] if len(gr) > 2 else '§§§§'), '***'), (gr[3] if len(gr) > 3 else '§§§§'), '***'), (gr[4] if len(gr) > 4 else '§§§§'), '***')) for ws in [regex_findall(join_text(split_text(ln, ' '), ' '), '[^ ]*(?<![A-Za-z0-9_-])[0-9]{9,}(?![A-Za-z0-9_-])[^ ]*') if len(ln) <= 1000 and '§' not in ln else None] for gv in [join_text([w if len(w) <= 10000 and not regex_match(w, '(?<![A-Za-z0-9_-])[0-9]{9,}(?![A-Za-z0-9_-])') else [w if len(rr) == 0 else text_replace(w, rr[0], '***') if len(rr) == 1 else text_replace(text_replace(w, rr[0], '***'), rr[1], '***') if len(rr) == 2 else '***' for rr in [[x for x in regex_findall(w, '(?<![A-Za-z0-9_-])[0-9]{9,}(?![A-Za-z0-9_-])') if x not in (col['codes'] or [])]]][0] for w in split_text(ln, ' ')], ' ') if ws == None or len(ws) > 6 else [text_replace(join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(' ' + join_text(split_text(ln, ' '), '  ') + ' ', m[0][0], m[0][1]), m[1][0], m[1][1]), m[2][0], m[2][1]), m[3][0], m[3][1]), m[4][0], m[4][1]), m[5][0], m[5][1]), ' '), ' '), '§', '') for m in [[[' ' + w + ' ', ' §' + (w if len(rr) == 0 else text_replace(w, rr[0], '***') if len(rr) == 1 else text_replace(text_replace(w, rr[0], '***'), rr[1], '***') if len(rr) == 2 else '***') + ' '] for w in ws for rr in [[x for x in regex_findall(w, '(?<![A-Za-z0-9_-])[0-9]{9,}(?![A-Za-z0-9_-])') if x not in (col['codes'] or [])]]] + [['§', '§']] * 6]][0]] for gr in [[q[1] for q in sorted([[len(x), x] for x in regex_findall(gv, '(?<![A-Za-z0-9_.-])[(]?(?:[0-9]{1,4}(?:(?:[)]? ?[.-] ?|[)]? |[)/,])[0-9]{1,4})+|(?:0[0-9]{2,3}|84[0-9]{1,3})(?:[)]? ?[.-] ?|[)]? |[)/,])[0-9]{5,8})(?![A-Za-z0-9_]|:[0-9])') if x not in (col['codes'] or []) and len(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(x, ' ', ''), '.', ''), '-', ''), '/', ''), ',', ''), '(', ''), ')', '')) >= 9], reverse=True)]]][0] for ln in split_text(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', ''), '\\n')], ' ')} for k, i in enumerate(col['images'] or []) for o in [((col['ocr'] or []) + [None] * len(col['images'] or []))[k]] for tx in [cell_text(text_replace(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', ''), '\\n', ' ') if o and 'document' in o and o['document'] and 'text' in o['document'] else '')] if tx != '']"
               },
               {
                 "as": "ocr_unread",
@@ -1181,7 +1185,12 @@
             "fields": [
               {
                 "name": "image_kind",
-                "type": "string",
+                "type": "enum",
+                "options": [
+                  "pending_status",
+                  "partner_check",
+                  "other"
+                ],
                 "instruction": "Loại ảnh, trả đúng MỘT trong ba giá trị: pending_status = ảnh màn hình mRSA / RSA Ecom / PIM cho thấy đơn hoặc giao dịch đang chờ ('Đang xử lý', pending) — màn chi tiết đơn có số đơn ở góc trên bên trái; partner_check = ảnh kiểm tra với đối tác / nhà cung cấp (portal NCC, phản hồi của NCC, màn tra cứu của đối tác); other = mọi ảnh khác. Không chắc thì trả other"
               },
               {
@@ -1196,7 +1205,12 @@
               },
               {
                 "name": "is_partner",
-                "type": "string",
+                "type": "enum",
+                "options": [
+                  "yes",
+                  "no",
+                  "unknown"
+                ],
                 "instruction": "Chỉ với ảnh kiểm tra với đối tác: bên xử lý / phản hồi trên ảnh là đối tác hoặc nhà cung cấp (không phải nhân viên shop hay AMS)? Trả đúng MỘT: yes, no, unknown; ảnh khác trả unknown"
               },
               {
@@ -1250,7 +1264,7 @@
               },
               {
                 "as": "images",
-                "expr": "[{'file': f['file'], 'kind': kd, 'suffix_len_raw': len(sx), 'suffix': sx if len(sx) == col['suffix_len'] else '', 'has_code': cn != '', 'code_ok': cn != '' and cn in col['keys'], 'is_partner': ip, 'handler': [('(đã ẩn: quá nhiều dãy số)' if len(mr) > 5 else text_replace(text_replace(text_replace(text_replace(text_replace(mv, (mr[0] if len(mr) > 0 else '§§§§'), '***'), (mr[1] if len(mr) > 1 else '§§§§'), '***'), (mr[2] if len(mr) > 2 else '§§§§'), '***'), (mr[3] if len(mr) > 3 else '§§§§'), '***'), (mr[4] if len(mr) > 4 else '§§§§'), '***')) for mv in [cell_text(map_value('partner_handler', f['d'], ''))] for mr in [[q[1] for q in sorted([[len(x), x] for x in regex_findall(mv, '[(]?(?=(?:[0-9](?:[)]? ?[.-] ?|[)]? |[)/,])?){9})[0-9]+(?:(?:[)]? ?[.-] ?|[)]? |[)/,])[0-9]+)*(?!:[0-9])') if len(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(x, ' ', ''), '.', ''), '-', ''), '/', ''), ',', ''), '(', ''), ')', '')) >= 9], reverse=True)]]][0][:80], 'txn': [('(đã ẩn: quá nhiều dãy số)' if len(mr) > 5 else text_replace(text_replace(text_replace(text_replace(text_replace(mv, (mr[0] if len(mr) > 0 else '§§§§'), '***'), (mr[1] if len(mr) > 1 else '§§§§'), '***'), (mr[2] if len(mr) > 2 else '§§§§'), '***'), (mr[3] if len(mr) > 3 else '§§§§'), '***'), (mr[4] if len(mr) > 4 else '§§§§'), '***')) for mv in [text_replace(cell_text(map_value('pending_txn_code', f['d'], '')), ' ', '')] for mr in [[q[1] for q in sorted([[len(x), x] for x in regex_findall(mv, '[(]?(?=(?:[0-9](?:[)]? ?[.-] ?|[)]? |[)/,])?){9})[0-9]+(?:(?:[)]? ?[.-] ?|[)]? |[)/,])[0-9]+)*(?!:[0-9])') if len(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(x, ' ', ''), '.', ''), '-', ''), '/', ''), ',', ''), '(', ''), ')', '')) >= 9], reverse=True)]]][0], 'ii': tn != '', 'result': [('(đã ẩn: quá nhiều dãy số)' if len(mr) > 5 else text_replace(text_replace(text_replace(text_replace(text_replace(mv, (mr[0] if len(mr) > 0 else '§§§§'), '***'), (mr[1] if len(mr) > 1 else '§§§§'), '***'), (mr[2] if len(mr) > 2 else '§§§§'), '***'), (mr[3] if len(mr) > 3 else '§§§§'), '***'), (mr[4] if len(mr) > 4 else '§§§§'), '***')) for mv in [res0] for mr in [[q[1] for q in sorted([[len(x), x] for x in regex_findall(mv, '[(]?(?=(?:[0-9](?:[)]? ?[.-] ?|[)]? |[)/,])?){9})[0-9]+(?:(?:[)]? ?[.-] ?|[)]? |[)/,])[0-9]+)*(?!:[0-9])') if len(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(x, ' ', ''), '.', ''), '-', ''), '/', ''), ',', ''), '(', ''), ')', '')) >= 9], reverse=True)]]][0][:300], 'ex': f['ok']} for r, x in zip(col['read'] or [], (col['ex'] or []) + [None] * len(col['read'] or [])) for f in [{'file': cell_text(map_value('file', r, '')), 'ok': 1 if x else 0, 'd': (map_value('data', map_value('extraction', x, {}) or {}, {}) or {}) if x else {}}] for cn in [text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(map_value('order_code', f['d'], ''))), ' ', ''), '.', ''), '-', ''), '_', '')] for tn in [text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(map_value('pending_txn_code', f['d'], ''))), ' ', ''), '.', ''), '-', ''), '_', '')] for kr in [cell_text(map_value('image_kind', f['d'], ''))] for kd in ['pending_status' if regex_match(kr, '(?i)^ *pending[_ -]?status *$') else 'partner_check' if regex_match(kr, '(?i)^ *partner[_ -]?check *$') else 'other'] for sx in [text_replace(text_replace(text_replace(cell_text(map_value('order_suffix', f['d'], '')), ' ', ''), '.', ''), '-', '')] for ipr in [cell_text(map_value('is_partner', f['d'], ''))] for ip in ['yes' if regex_match(ipr, '(?i)^ *(yes|có|true) *$') else 'no' if regex_match(ipr, '(?i)^ *(no|không|false) *$') else 'unknown'] for res0 in [cell_text(map_value('partner_result', f['d'], ''))]]"
+                "expr": "[{'file': f['file'], 'kind': kd, 'suffix_len_raw': len(sx_e), 'suffix': sx_e if len(sx_e) == col['suffix_len'] else '', 'has_code': cn_e != '', 'code_ok': cn_e != '' and cn_e in col['keys'], 'is_partner': ip, 'handler': [('(đã ẩn: quá nhiều dãy số)' if len(mr) > 5 else text_replace(text_replace(text_replace(text_replace(text_replace(mv, (mr[0] if len(mr) > 0 else '§§§§'), '***'), (mr[1] if len(mr) > 1 else '§§§§'), '***'), (mr[2] if len(mr) > 2 else '§§§§'), '***'), (mr[3] if len(mr) > 3 else '§§§§'), '***'), (mr[4] if len(mr) > 4 else '§§§§'), '***')) for mv in [cell_text(map_value('partner_handler', f['d'], ''))] for mr in [[q[1] for q in sorted([[len(x), x] for x in regex_findall(mv, '[(]?(?=(?:[0-9](?:[)]? ?[.-] ?|[)]? |[)/,])?){9})[0-9]+(?:(?:[)]? ?[.-] ?|[)]? |[)/,])[0-9]+)*(?!:[0-9])') if len(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(x, ' ', ''), '.', ''), '-', ''), '/', ''), ',', ''), '(', ''), ')', '')) >= 9], reverse=True)]]][0][:80], 'txn': [('(đã ẩn: quá nhiều dãy số)' if len(mr) > 5 else text_replace(text_replace(text_replace(text_replace(text_replace(mv, (mr[0] if len(mr) > 0 else '§§§§'), '***'), (mr[1] if len(mr) > 1 else '§§§§'), '***'), (mr[2] if len(mr) > 2 else '§§§§'), '***'), (mr[3] if len(mr) > 3 else '§§§§'), '***'), (mr[4] if len(mr) > 4 else '§§§§'), '***')) for mv in [text_replace(cell_text(map_value('pending_txn_code', f['d'], '')), ' ', '')] for mr in [[q[1] for q in sorted([[len(x), x] for x in regex_findall(mv, '[(]?(?=(?:[0-9](?:[)]? ?[.-] ?|[)]? |[)/,])?){9})[0-9]+(?:(?:[)]? ?[.-] ?|[)]? |[)/,])[0-9]+)*(?!:[0-9])') if len(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(x, ' ', ''), '.', ''), '-', ''), '/', ''), ',', ''), '(', ''), ')', '')) >= 9], reverse=True)]]][0], 'ii': tn != '', 'result': [('(đã ẩn: quá nhiều dãy số)' if len(mr) > 5 else text_replace(text_replace(text_replace(text_replace(text_replace(mv, (mr[0] if len(mr) > 0 else '§§§§'), '***'), (mr[1] if len(mr) > 1 else '§§§§'), '***'), (mr[2] if len(mr) > 2 else '§§§§'), '***'), (mr[3] if len(mr) > 3 else '§§§§'), '***'), (mr[4] if len(mr) > 4 else '§§§§'), '***')) for mv in [res0] for mr in [[q[1] for q in sorted([[len(x), x] for x in regex_findall(mv, '[(]?(?=(?:[0-9](?:[)]? ?[.-] ?|[)]? |[)/,])?){9})[0-9]+(?:(?:[)]? ?[.-] ?|[)]? |[)/,])[0-9]+)*(?!:[0-9])') if len(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(x, ' ', ''), '.', ''), '-', ''), '/', ''), ',', ''), '(', ''), ')', '')) >= 9], reverse=True)]]][0][:300], 'ex': f['ok']} for r, x in zip(col['read'] or [], (col['ex'] or []) + [None] * len(col['read'] or [])) for f in [{'file': cell_text(map_value('file', r, '')), 'ok': 1 if x else 0, 'd': (map_value('data', map_value('extraction', x, {}) or {}, {}) or {}) if x else {}}] for cn in [text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(map_value('order_code', f['d'], ''))), ' ', ''), '.', ''), '-', ''), '_', '')] for tn in [text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(map_value('pending_txn_code', f['d'], ''))), ' ', ''), '.', ''), '-', ''), '_', '')] for kr in [cell_text(map_value('image_kind', f['d'], ''))] for kd in ['pending_status' if regex_match(kr, '(?i)^ *pending[_ -]?status *$') else 'partner_check' if regex_match(kr, '(?i)^ *partner[_ -]?check *$') else 'other'] for sx in [text_replace(text_replace(text_replace(cell_text(map_value('order_suffix', f['d'], '')), ' ', ''), '.', ''), '-', '')] for c7 in [1 if sx == '' and len(cn) == col['suffix_len'] and regex_match(cn, '^[0-9]+$') else 0] for sx_e in [cn if c7 == 1 else sx] for cn_e in ['' if c7 == 1 else cn] for ipr in [cell_text(map_value('is_partner', f['d'], ''))] for ip in ['yes' if regex_match(ipr, '(?i)^ *(yes|có|true) *$') else 'no' if regex_match(ipr, '(?i)^ *(no|không|false) *$') else 'unknown'] for res0 in [cell_text(map_value('partner_result', f['d'], ''))]]"
               },
               {
                 "as": "unusable",
@@ -1361,12 +1375,16 @@
                 "expr": "(1 if cell_text(map_value('orderCode', col['oms'], '')) != '' else 0) if col['online'] == 1 else (1 if cell_text(col['snap_code']) != '' else 0)"
               },
               {
+                "as": "not_found",
+                "expr": "1 if col['found'] == 0 and cell_text(map_value('upstream_code', ((col['oms_report'] if col['online'] == 1 else col['snap_report']) or [None])[0], '')) == 'OMSAPI:00602' else 0"
+              },
+              {
                 "as": "lookup_failed",
-                "expr": "1 if col['found'] == 0 and (cell_text(map_value('error', (col['oms_report'] or [None])[0], '')) if col['online'] == 1 else (cell_text(map_value('error', (col['snap_report'] or [None])[0], '')) or (cell_text(map_value('tool_error', (col['snap_items'] or [None])[0], '')) or cell_text(map_value('reason', (col['snap_report'] or [None])[0], '')) or cell_text(map_value('tool_error', (col['snap_report'] or [None])[0], '')) or ('error' if cell_text(map_value('error', (col['snap_report'] or [None])[0], '')) != '' else '')))) != '' else 0"
+                "expr": "1 if col['found'] == 0 and col['not_found'] == 0 and (cell_text(map_value('error', (col['oms_report'] or [None])[0], '')) if col['online'] == 1 else (cell_text(map_value('error', (col['snap_report'] or [None])[0], '')) or (cell_text(map_value('tool_error', (col['snap_items'] or [None])[0], '')) or cell_text(map_value('reason', (col['snap_report'] or [None])[0], '')) or cell_text(map_value('tool_error', (col['snap_report'] or [None])[0], '')) or ('error' if cell_text(map_value('error', (col['snap_report'] or [None])[0], '')) != '' else '')))) != '' else 0"
               },
               {
                 "as": "error_label",
-                "expr": "(('mã ' + regex_extract((cell_text(map_value('error', (col['oms_report'] or [None])[0], '')) if col['online'] == 1 else (cell_text(map_value('error', (col['snap_report'] or [None])[0], '')) or (cell_text(map_value('tool_error', (col['snap_items'] or [None])[0], '')) or cell_text(map_value('reason', (col['snap_report'] or [None])[0], '')) or cell_text(map_value('tool_error', (col['snap_report'] or [None])[0], '')) or ('error' if cell_text(map_value('error', (col['snap_report'] or [None])[0], '')) != '' else '')))), '(PISCoreAPI:[0-9]{5})', 1)) if regex_extract((cell_text(map_value('error', (col['oms_report'] or [None])[0], '')) if col['online'] == 1 else (cell_text(map_value('error', (col['snap_report'] or [None])[0], '')) or (cell_text(map_value('tool_error', (col['snap_items'] or [None])[0], '')) or cell_text(map_value('reason', (col['snap_report'] or [None])[0], '')) or cell_text(map_value('tool_error', (col['snap_report'] or [None])[0], '')) or ('error' if cell_text(map_value('error', (col['snap_report'] or [None])[0], '')) != '' else '')))), '(PISCoreAPI:[0-9]{5})', 1) else ('HTTP ' + regex_extract((cell_text(map_value('error', (col['oms_report'] or [None])[0], '')) if col['online'] == 1 else (cell_text(map_value('error', (col['snap_report'] or [None])[0], '')) or (cell_text(map_value('tool_error', (col['snap_items'] or [None])[0], '')) or cell_text(map_value('reason', (col['snap_report'] or [None])[0], '')) or cell_text(map_value('tool_error', (col['snap_report'] or [None])[0], '')) or ('error' if cell_text(map_value('error', (col['snap_report'] or [None])[0], '')) != '' else '')))), 'status:\\\\s*([0-9]{3})', 1)) if regex_extract((cell_text(map_value('error', (col['oms_report'] or [None])[0], '')) if col['online'] == 1 else (cell_text(map_value('error', (col['snap_report'] or [None])[0], '')) or (cell_text(map_value('tool_error', (col['snap_items'] or [None])[0], '')) or cell_text(map_value('reason', (col['snap_report'] or [None])[0], '')) or cell_text(map_value('tool_error', (col['snap_report'] or [None])[0], '')) or ('error' if cell_text(map_value('error', (col['snap_report'] or [None])[0], '')) != '' else '')))), 'status:\\\\s*([0-9]{3})', 1) else map_value(cell_text(((cell_text(map_value('reason', (col['oms_report'] or [None])[0], '')) or cell_text(map_value('tool_error', (col['oms_report'] or [None])[0], ''))) if col['online'] == 1 else (cell_text(map_value('tool_error', (col['snap_items'] or [None])[0], '')) or cell_text(map_value('reason', (col['snap_report'] or [None])[0], '')) or cell_text(map_value('tool_error', (col['snap_report'] or [None])[0], '')) or ('error' if cell_text(map_value('error', (col['snap_report'] or [None])[0], '')) != '' else '')))), {'http': 'lỗi HTTP','timeout': 'hết thời gian chờ', 'auth': 'không có quyền đọc', 'not_permitted': 'không có quyền đọc', 'sso_required': 'cần đăng nhập SSO công ty', 'sso_relogin': 'cần đăng nhập lại SSO công ty', 'policy': 'nền tảng chặn lời gọi', 'ssrf': 'nền tảng chặn lời gọi', 'schema': 'dữ liệu trả về không đúng dạng'}, 'lỗi hệ thống')) if col['lookup_failed'] == 1 else ''"
+                "expr": "(('mã ' + cell_text(map_value('upstream_code', ((col['oms_report'] if col['online'] == 1 else col['snap_report']) or [None])[0], ''))) if cell_text(map_value('upstream_code', ((col['oms_report'] if col['online'] == 1 else col['snap_report']) or [None])[0], '')) != '' else ((('mã ' + regex_extract((cell_text(map_value('error', (col['oms_report'] or [None])[0], '')) if col['online'] == 1 else (cell_text(map_value('error', (col['snap_report'] or [None])[0], '')) or (cell_text(map_value('tool_error', (col['snap_items'] or [None])[0], '')) or cell_text(map_value('reason', (col['snap_report'] or [None])[0], '')) or cell_text(map_value('tool_error', (col['snap_report'] or [None])[0], '')) or ('error' if cell_text(map_value('error', (col['snap_report'] or [None])[0], '')) != '' else '')))), '(PISCoreAPI:[0-9]{5})', 1)) if regex_extract((cell_text(map_value('error', (col['oms_report'] or [None])[0], '')) if col['online'] == 1 else (cell_text(map_value('error', (col['snap_report'] or [None])[0], '')) or (cell_text(map_value('tool_error', (col['snap_items'] or [None])[0], '')) or cell_text(map_value('reason', (col['snap_report'] or [None])[0], '')) or cell_text(map_value('tool_error', (col['snap_report'] or [None])[0], '')) or ('error' if cell_text(map_value('error', (col['snap_report'] or [None])[0], '')) != '' else '')))), '(PISCoreAPI:[0-9]{5})', 1) else ('HTTP ' + regex_extract((cell_text(map_value('error', (col['oms_report'] or [None])[0], '')) if col['online'] == 1 else (cell_text(map_value('error', (col['snap_report'] or [None])[0], '')) or (cell_text(map_value('tool_error', (col['snap_items'] or [None])[0], '')) or cell_text(map_value('reason', (col['snap_report'] or [None])[0], '')) or cell_text(map_value('tool_error', (col['snap_report'] or [None])[0], '')) or ('error' if cell_text(map_value('error', (col['snap_report'] or [None])[0], '')) != '' else '')))), 'status:\\\\s*([0-9]{3})', 1)) if regex_extract((cell_text(map_value('error', (col['oms_report'] or [None])[0], '')) if col['online'] == 1 else (cell_text(map_value('error', (col['snap_report'] or [None])[0], '')) or (cell_text(map_value('tool_error', (col['snap_items'] or [None])[0], '')) or cell_text(map_value('reason', (col['snap_report'] or [None])[0], '')) or cell_text(map_value('tool_error', (col['snap_report'] or [None])[0], '')) or ('error' if cell_text(map_value('error', (col['snap_report'] or [None])[0], '')) != '' else '')))), 'status:\\\\s*([0-9]{3})', 1) else map_value(cell_text(((cell_text(map_value('reason', (col['oms_report'] or [None])[0], '')) or cell_text(map_value('tool_error', (col['oms_report'] or [None])[0], ''))) if col['online'] == 1 else (cell_text(map_value('tool_error', (col['snap_items'] or [None])[0], '')) or cell_text(map_value('reason', (col['snap_report'] or [None])[0], '')) or cell_text(map_value('tool_error', (col['snap_report'] or [None])[0], '')) or ('error' if cell_text(map_value('error', (col['snap_report'] or [None])[0], '')) != '' else '')))), {'http': 'lỗi HTTP','timeout': 'hết thời gian chờ', 'auth': 'không có quyền đọc', 'not_permitted': 'không có quyền đọc', 'sso_required': 'cần đăng nhập SSO công ty', 'sso_relogin': 'cần đăng nhập lại SSO công ty', 'policy': 'nền tảng chặn lời gọi', 'ssrf': 'nền tảng chặn lời gọi', 'schema': 'dữ liệu trả về không đúng dạng'}, 'lỗi hệ thống')))) if col['lookup_failed'] == 1 else ''"
               },
               {
                 "as": "error_text",
@@ -1454,11 +1472,11 @@
               },
               {
                 "as": "not_found",
-                "expr": "1 if cell_text(map_value('upstream_code', (col['report'] or [None])[0], '')) == 'PISCoreAPI:00404' or regex_match(cell_text(map_value('error', (col['report'] or [None])[0], '')), 'PISCoreAPI:00404') else 0"
+                "expr": "1 if map_value('found', col['pis'], None) == False or cell_text(map_value('upstream_code', (col['report'] or [None])[0], '')) == 'PISCoreAPI:00404' or regex_match(cell_text(map_value('error', (col['report'] or [None])[0], '')), 'PISCoreAPI:00404') else 0"
               },
               {
                 "as": "found",
-                "expr": "1 if col['pis'] != None and col['not_found'] == 0 and len(col['pis']) > 0 else 0"
+                "expr": "1 if col['pis'] != None and col['not_found'] == 0 and len(col['pis']) > (1 if map_value('found', col['pis'], None) != None else 0) else 0"
               },
               {
                 "as": "pis_error",
@@ -1571,93 +1589,7 @@
             ]
           }
         },
-        "s04c_search_pis_partner_call_logs": {
-          "title": "Tra log lời gọi NCC của từng giao dịch PIS (aegis ict-log-read, 7 ngày, tối đa 5 giao dịch, không body)",
-          "guard": "s00b_ticket_facts.rows_derived.0.lookup == 1 and (s04b_pis_facts.rows_derived.0.log_count or 0) > 0",
-          "params": {
-            "phrase": "${txn.code}",
-            "from": "${s04b_pis_facts.rows_derived.0.from_arg}",
-            "to": "${s04b_pis_facts.rows_derived.0.to_arg}",
-            "size": 20
-          },
-          "for_each": {
-            "over": "${s04b_pis_facts.rows_derived.0.log_items}",
-            "as": "txn",
-            "max_items": 5,
-            "on_item_error": "continue"
-          }
-        },
-        "s04d_log_rows": {
-          "guard": "s00b_ticket_facts.rows_derived.0.lookup == 1",
-          "inputs": {
-            "rows": [
-              {
-                "txns": "${s04b_pis_facts.rows_derived.0.log_items?}",
-                "items": "${s04c_search_pis_partner_call_logs.items?}",
-                "report": "${s04c_search_pis_partner_call_logs.report?}",
-                "pis_error": "${s04b_pis_facts.rows_derived.0.pis_error?}"
-              }
-            ]
-          },
-          "params": {
-            "column_formats": {},
-            "derivations": [
-              {
-                "as": "per",
-                "expr": "[{'code': t['code'], 'r': r, 'read': 1 if r != None and not map_value('degraded', r, False) and cell_text(map_value('tool_error', r, '')) == '' else 0, 'hits': ((map_value('hits', r, []) or []) if r != None else [])} for i, t in enumerate(col['txns'] or []) for r in [(col['items'] or [])[i] if i < len(col['items'] or []) else None]]"
-              },
-              {
-                "as": "checks",
-                "expr": "[{'code': x['code'], 'read': x['read'], 'n': len(x['hits']), 'http_bad': [h for h in x['hits'] if cell_text(map_value('kind', h, '')) in ['partner_http', 'http'] and num(map_value('status', h, 0)) >= 400], 'partner_ok': [cell_text(map_value('status', h, '')) for h in x['hits'] if cell_text(map_value('kind', h, '')) == 'partner_http' and num(map_value('status', h, 0)) > 0 and num(map_value('status', h, 0)) < 400], 'asked': len([h for h in x['hits'] if cell_text(map_value('kind', h, '')) in ['controller_request', 'partner_request']]) > 0, 'answered': len([h for h in x['hits'] if cell_text(map_value('kind', h, '')) == 'partner_response_type']) > 0} for x in col['per']]"
-              },
-              {
-                "as": "notes",
-                "expr": "[('chưa đọc được log lời gọi NCC của giao dịch ' + c['code'] + ' (lỗi tra log)') if c['read'] == 0 else ('không thấy log gọi NCC của giao dịch ' + c['code'] + ' trong 7 ngày') if c['n'] == 0 else ('gọi NCC lỗi ở giao dịch ' + c['code'] + ' (' + join_text([v for v in [('NCC trả HTTP ' + join_text([cell_text(map_value('status', h, '')) for h in c['http_bad'] if cell_text(map_value('kind', h, '')) == 'partner_http'], ', ')) if len([h for h in c['http_bad'] if cell_text(map_value('kind', h, '')) == 'partner_http']) > 0 else '', ('PIS integration trả HTTP ' + join_text([cell_text(map_value('status', h, '')) for h in c['http_bad'] if cell_text(map_value('kind', h, '')) == 'http'], ', ')) if len([h for h in c['http_bad'] if cell_text(map_value('kind', h, '')) == 'http']) > 0 else ''] if v != ''], '; ') + ')') if len(c['http_bad']) > 0 else ('gọi NCC lỗi ở giao dịch ' + c['code'] + ' (có lời gọi NCC nhưng không thấy NCC trả kết quả)') if c['asked'] and not c['answered'] else '' for c in col['checks']]"
-              },
-              {
-                "as": "log_failed",
-                "expr": "len([c for c in col['checks'] if c['read'] == 1 and (len(c['http_bad']) > 0 or (c['asked'] and not c['answered']))])"
-              },
-              {
-                "as": "log_unread",
-                "expr": "len([c for c in col['checks'] if c['read'] == 0])"
-              },
-              {
-                "as": "log_note",
-                "expr": "join_text([n for n in col['notes'] if n != ''], '; ')"
-              },
-              {
-                "as": "log_checked",
-                "expr": "1 if len(col['per']) > 0 else 0"
-              },
-              {
-                "as": "ok_notes",
-                "expr": "[('NCC đã trả kết quả cho giao dịch ' + c['code'] + ' (log có dòng phản hồi của NCC)') if c['answered'] else ('NCC trả HTTP ' + join_text(c['partner_ok'], ', ') + ' cho giao dịch ' + c['code']) if len(c['partner_ok']) > 0 else ('log giao dịch ' + c['code'] + ' không có lỗi gọi NCC (chỉ có dòng HTTP của PIS integration)') for c in col['checks']]"
-              },
-              {
-                "as": "log_summary",
-                "expr": "join_text([n if n != '' else o for n, o in zip(col['notes'], col['ok_notes'])], '; ') if col['log_checked'] == 1 else 'chưa kiểm log NCC (tra giao dịch PIS lỗi)' if cell_text(col['pis_error']) == '1' else 'chưa kiểm log NCC (không có mã giao dịch PIS)'"
-              },
-              {
-                "as": "log_rows",
-                "expr": "[{'txn': x['code'], 'ts': cell_text(map_value('ts', h, '')), 'kind': cell_text(map_value('kind', h, '')), 'partner_client': cell_text(map_value('partner_client', h, '')), 'path': cell_text(map_value('path', h, '')), 'method': cell_text(map_value('method', h, '')), 'status': cell_text(map_value('status', h, '')), 'response_type': cell_text(map_value('response_type', h, ''))} for x in col['per'] for h in x['hits'] if h]"
-              },
-              {
-                "as": "log_lines",
-                "expr": "[r['ts'] + ' · ' + r['txn'] + ' · ' + r['kind'] + join_text([v for v in [' · ' + r['partner_client'] if r['partner_client'] != '' else '', (' · ' + join_text([v for v in [r['method'], r['path']] if v != ''], ' ')) if r['method'] != '' or r['path'] != '' else '', ' · HTTP ' + r['status'] if r['status'] != '' else '', ' · ' + r['response_type'] if r['response_type'] != '' else ''] if v != ''], '') for r in col['log_rows']]"
-              },
-              {
-                "as": "items",
-                "expr": "None"
-              },
-              {
-                "as": "report",
-                "expr": "None"
-              }
-            ]
-          }
-        },
-        "s04e_facts": {
+        "s04c_facts": {
           "inputs": {
             "rows": [
               {
@@ -1705,10 +1637,10 @@
                 "provider_text": "${s04b_pis_facts.rows_derived.0.provider_text?}",
                 "channel_note": "${s04b_pis_facts.rows_derived.0.channel_note?}",
                 "mixed_note": "${s04b_pis_facts.rows_derived.0.mixed_note?}",
-                "log_note": "${s04d_log_rows.rows_derived.0.log_note?}",
-                "log_failed": "${s04d_log_rows.rows_derived.0.log_failed?}",
-                "log_lines": "${s04d_log_rows.rows_derived.0.log_lines?}",
-                "log_summary_in": "${s04d_log_rows.rows_derived.0.log_summary?}",
+                "log_note": "chưa tra log lời gọi NCC (bước tra log tạm tắt)",
+                "log_failed": 0,
+                "log_lines": [],
+                "log_summary_in": "chưa tra log lời gọi NCC (bước tra log tạm tắt)",
                 "typed_note": "${s00b_ticket_facts.rows_derived.0.typed_note}",
                 "missing_text": "${s00b_ticket_facts.rows_derived.0.missing_text}",
                 "use_case": "${s00b_ticket_facts.rows_derived.0.branch}",
@@ -1908,7 +1840,7 @@
         },
         "s06a_detect": {
           "inputs": {
-            "facts": "${s04e_facts.rows_derived}"
+            "facts": "${s04c_facts.rows_derived}"
           },
           "params": {
             "rules": [
@@ -1970,7 +1902,7 @@
                     "value": "need_info"
                   }
                 ],
-                "reason": "Thiếu thông tin — đã tra đơn, PIS và log NCC nhưng ảnh requester chưa đạt (thiếu, sai loại, lệch mã, ảnh đối tác chưa đủ) hoặc chưa kiểm được ticket; không kết luận PL, chuyển WF-W1-04 xin Requester bổ sung"
+                "reason": "Thiếu thông tin — đã tra đơn và PIS (chưa tra log lời gọi NCC) nhưng ảnh requester chưa đạt (thiếu, sai loại, lệch mã, ảnh đối tác chưa đủ) hoặc chưa kiểm được ticket; không kết luận PL, chuyển WF-W1-04 xin Requester bổ sung"
               },
               {
                 "id": "pis_not_found",
@@ -2057,17 +1989,17 @@
         "s06d_evidence": {
           "guard": "s00b_ticket_facts.rows_derived.0.lookup == 1 and s06a_detect.decisions.0.check_id in ['lookup_error', 'need_info', 'ict5', 'pis_not_found', 'not_matched']",
           "inputs": {
-            "rows": "${s04e_facts.rows_derived.0.evidence_rows}",
+            "rows": "${s04c_facts.rows_derived.0.evidence_rows}",
             "header": [
               {
                 "shop": "${s00b_ticket_facts.rows_derived.0.shop}",
-                "suffix": "${s04e_facts.rows_derived.0.order_suffix}",
+                "suffix": "${s04c_facts.rows_derived.0.order_suffix}",
                 "reason": "${s06a_detect.decisions.0.reason}",
                 "pl": "${s06b_conclusion.rows_mapped.0.pl || 'không chuyển PL'}"
               }
             ],
-            "title": "${s00b_ticket_facts.rows_derived.0.branch} — kiểm giao dịch NCC của đơn …${s04e_facts.rows_derived.0.order_suffix}",
-            "source_note": "Nguồn: dữ liệu đơn hàng, giao dịch PIS và log gọi nhà cung cấp, đọc lúc kiểm tra — không phải ảnh chụp màn hình; không có thông tin khách, thẻ cào, SIM, key phần mềm.",
+            "title": "${s00b_ticket_facts.rows_derived.0.branch} — kiểm giao dịch NCC của đơn …${s04c_facts.rows_derived.0.order_suffix}",
+            "source_note": "Nguồn: dữ liệu đơn hàng và giao dịch PIS, đọc lúc kiểm tra (chưa tra log lời gọi nhà cung cấp) — không phải ảnh chụp màn hình; không có thông tin khách, thẻ cào, SIM, key phần mềm.",
             "filename": "pis-check-${run_id}.png"
           },
           "params": {
@@ -2111,31 +2043,31 @@
               {
                 "check_id": "${s06a_detect.decisions.0.check_id}",
                 "reason": "${s06a_detect.decisions.0.reason}",
-                "branch": "${s04e_facts.rows_derived.0.branch?}",
-                "shop": "${s04e_facts.rows_derived.0.shop?}",
-                "code": "${s04e_facts.rows_derived.0.code?}",
-                "order_suffix": "${s04e_facts.rows_derived.0.order_suffix?}",
-                "sales_channel": "${s04e_facts.rows_derived.0.system?}",
-                "order_status": "${s04e_facts.rows_derived.0.order_status_text?}",
-                "order_lines": "${s04e_facts.rows_derived.0.order_lines?}",
-                "service_type": "${s04e_facts.rows_derived.0.type_text?}",
-                "service": "${s04e_facts.rows_derived.0.service_text?}",
-                "provider_status": "${s04e_facts.rows_derived.0.ncc_text?}",
-                "provider": "${s04e_facts.rows_derived.0.provider_text?}",
-                "log_note": "${s04e_facts.rows_derived.0.log_note?}",
-                "image_check": "${s04e_facts.rows_derived.0.image_check?}",
-                "detail": "${s04e_facts.rows_derived.0.detail?}",
-                "note_facts": "${s04e_facts.rows_derived.0.note_facts?}",
-                "asks": "${s04e_facts.rows_derived.0.asks?}",
-                "mismatch_text": "${s04e_facts.rows_derived.0.mismatch_text?}",
-                "missing_text": "${s04e_facts.rows_derived.0.missing_text?}",
-                "need_partner": "${s04e_facts.rows_derived.0.need_partner?}",
-                "channel_note": "${s04e_facts.rows_derived.0.channel_note?}",
-                "mixed_note": "${s04e_facts.rows_derived.0.mixed_note?}",
-                "partner_text": "${s04e_facts.rows_derived.0.partner_text?}",
-                "order_error": "${s04e_facts.rows_derived.0.order_error?}",
-                "pis_error_text": "${s04e_facts.rows_derived.0.pis_error_text?}",
-                "fetch_failed_text": "${s04e_facts.rows_derived.0.fetch_failed_text?}",
+                "branch": "${s04c_facts.rows_derived.0.branch?}",
+                "shop": "${s04c_facts.rows_derived.0.shop?}",
+                "code": "${s04c_facts.rows_derived.0.code?}",
+                "order_suffix": "${s04c_facts.rows_derived.0.order_suffix?}",
+                "sales_channel": "${s04c_facts.rows_derived.0.system?}",
+                "order_status": "${s04c_facts.rows_derived.0.order_status_text?}",
+                "order_lines": "${s04c_facts.rows_derived.0.order_lines?}",
+                "service_type": "${s04c_facts.rows_derived.0.type_text?}",
+                "service": "${s04c_facts.rows_derived.0.service_text?}",
+                "provider_status": "${s04c_facts.rows_derived.0.ncc_text?}",
+                "provider": "${s04c_facts.rows_derived.0.provider_text?}",
+                "log_note": "${s04c_facts.rows_derived.0.log_note?}",
+                "image_check": "${s04c_facts.rows_derived.0.image_check?}",
+                "detail": "${s04c_facts.rows_derived.0.detail?}",
+                "note_facts": "${s04c_facts.rows_derived.0.note_facts?}",
+                "asks": "${s04c_facts.rows_derived.0.asks?}",
+                "mismatch_text": "${s04c_facts.rows_derived.0.mismatch_text?}",
+                "missing_text": "${s04c_facts.rows_derived.0.missing_text?}",
+                "need_partner": "${s04c_facts.rows_derived.0.need_partner?}",
+                "channel_note": "${s04c_facts.rows_derived.0.channel_note?}",
+                "mixed_note": "${s04c_facts.rows_derived.0.mixed_note?}",
+                "partner_text": "${s04c_facts.rows_derived.0.partner_text?}",
+                "order_error": "${s04c_facts.rows_derived.0.order_error?}",
+                "pis_error_text": "${s04c_facts.rows_derived.0.pis_error_text?}",
+                "fetch_failed_text": "${s04c_facts.rows_derived.0.fetch_failed_text?}",
                 "typed_note": "${s00b_ticket_facts.rows_derived.0.typed_note?}",
                 "ticket_error": "${s00b_ticket_facts.rows_derived.0.ticket_error?}",
                 "action_row": "${s06b_conclusion.rows_mapped.0.requester_action?}",
@@ -2164,7 +2096,7 @@
               },
               {
                 "as": "ticket_note",
-                "expr": "join_text([x for x in ['Đã kiểm: trạng thái đơn, giao dịch PIS, log gọi nhà cung cấp và ảnh requester gửi.', cell_text(col['note_facts']), ('Đối tác phản hồi: ' + cell_text(col['partner_text']) + '.') if cell_text(col['partner_text']) != '' else '', 'Kết luận: giao dịch của đơn đang chờ nhà cung cấp trả kết quả, đúng điều kiện cập nhật giao dịch treo; ảnh requester gửi đạt.', 'Ảnh bằng chứng đính kèm ticket.' if len(col['evidence_files']) > 0 else ''] if x != ''], '\\n') if col['cid'] == 'ict5' else ''"
+                "expr": "join_text([x for x in ['Đã kiểm: trạng thái đơn, giao dịch PIS và ảnh requester gửi; chưa tra log lời gọi nhà cung cấp.', cell_text(col['note_facts']), ('Đối tác phản hồi: ' + cell_text(col['partner_text']) + '.') if cell_text(col['partner_text']) != '' else '', 'Kết luận: giao dịch của đơn đang chờ nhà cung cấp trả kết quả, đúng điều kiện cập nhật giao dịch treo; ảnh requester gửi đạt.', 'Ảnh bằng chứng đính kèm ticket.' if len(col['evidence_files']) > 0 else ''] if x != ''], '\\n') if col['cid'] == 'ict5' else ''"
               },
               {
                 "as": "who",
@@ -2207,7 +2139,7 @@
               },
               {
                 "when": "s06a_detect.decisions.0.check_id == 'no_monitor'",
-                "reason": "${s06a_detect.decisions.0.reason}. ${s04e_facts.rows_derived.0.detail}"
+                "reason": "${s06a_detect.decisions.0.reason}. ${s04c_facts.rows_derived.0.detail}"
               }
             ],
             "reason": "Chưa có kết luận của lượt — AMS kiểm tra ticket rồi chạy lại.",
@@ -2235,7 +2167,7 @@
             "cases": [
               {
                 "when": "s06a_detect.decisions.0.check_id == 'lookup_error'",
-                "reason": "${s06a_detect.decisions.0.reason}. ${s04e_facts.rows_derived.0.detail} — đã chuyển WF-W1-04 ghi comment cho Monitor của ticket (đứng tên Monitor, giữ nguyên trạng thái)."
+                "reason": "${s06a_detect.decisions.0.reason}. ${s04c_facts.rows_derived.0.detail} — đã chuyển WF-W1-04 ghi comment cho Monitor của ticket (đứng tên Monitor, giữ nguyên trạng thái)."
               }
             ],
             "reason": "Khớp luật ICT5 nhưng không tra được PL cho ${s00b_ticket_facts.rows_derived.0.branch} của project ${project_key} trong bảng ams_w3_conclusions — chưa chuyển WF-W1-02; AMS bổ sung bảng rồi chạy lại.",

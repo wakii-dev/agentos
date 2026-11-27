@@ -59,7 +59,7 @@
         "employee_personal_data",
         "labor_contract"
       ],
-      "data_purpose": "Chuẩn bị file import hợp đồng lao động (eContract) và hợp đồng trên PeopleX cho các nhân viên trong danh sách ký của HR: đọc từ Inside 18 trường (mã nhân viên, họ tên, ngày vào Long Châu, mã loại hợp đồng hiện tại, ngày hết hạn hợp đồng hiện tại, ngày sinh, giới tính, địa chỉ, số, ngày và nơi cấp CCCD, số điện thoại, email FPT, mã chức danh, level FPT, cờ đã có 2 HĐ xác định thời hạn liên tiếp, mã PeopleX, số hồ sơ nhân sự); điền vào file mẫu của HR để HR kiểm tra và tự import. Chỉ đọc, không gửi dữ liệu nhân viên vào mô hình (Nghị định 13/2023).",
+      "data_purpose": "Chuẩn bị file import hợp đồng lao động (eContract) và hợp đồng trên PeopleX cho các nhân viên trong danh sách ký của HR: đọc từ Inside 19 trường (mã nhân viên, họ tên, ngày vào Long Châu, mã loại hợp đồng hiện tại, ngày hết hạn hợp đồng hiện tại, ngày sinh, giới tính, địa chỉ, số, ngày và nơi cấp CCCD, số điện thoại, email FPT, mã chức danh, level FPT, cờ đã có 2 HĐ xác định thời hạn liên tiếp, mã PeopleX, số hồ sơ nhân sự, lương chức danh); điền vào file mẫu của HR để HR kiểm tra và tự import. Chỉ đọc, không gửi dữ liệu nhân viên vào mô hình (Nghị định 13/2023).",
       "definition": {
         "domain": "hr",
         "form": {
@@ -807,6 +807,22 @@
                 {
                   "as": "o_trong",
                   "expr": "null"
+                },
+                {
+                  "as": "luong_txt_inside",
+                  "expr": "regex_extract(cell_text(positionSalary), '^[ ]*(.*[^ ])[ ]*$', 1)"
+                },
+                {
+                  "as": "luong_inside",
+                  "expr": "'' if luong_txt_inside == '' else (cell_text(int(num(luong_txt_inside))) if num(luong_txt_inside) == int(num(luong_txt_inside)) else luong_txt_inside)"
+                },
+                {
+                  "as": "thieu_luong_inside",
+                  "expr": "'1' if luong_txt_inside == '' else ''"
+                },
+                {
+                  "as": "lech_luong_inside",
+                  "expr": "'1' if (luong_txt_inside != '' and not is_null(so_muc_luong) and num(luong_txt_inside) != so_muc_luong) else ''"
                 }
               ]
             },
@@ -2280,6 +2296,40 @@
                   "id": "w_ppx_hsns",
                   "reason": "Thiếu số hồ sơ nhân sự (employeeRecordNumber), không vào file PPX",
                   "severity": "warn"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "thieu_luong_inside",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "w_luong_thieu_inside",
+                  "reason": "Inside chưa có lương chức danh (positionSalary): chưa so được với Mức lương HĐ HR nhập §muc_luong§",
+                  "severity": "warn"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "lech_luong_inside",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "w_luong_lech_inside",
+                  "reason": "Mức lương HĐ HR nhập §muc_luong§ khác lương chức danh trên Inside (positionSalary) §luong_inside§",
+                  "severity": "warn"
                 }
               ],
               "reason_column": "canh_bao"
@@ -2308,7 +2358,7 @@
                 },
                 {
                   "as": "canh_bao",
-                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(canh_bao, '§currentContractEndDate§', cell_text(currentContractEndDate)), '§dateOfBirth§', cell_text(dateOfBirth)), '§employeeName§', cell_text(employeeName)), '§fptLevel§', cell_text(fptLevel)), '§idCardIssueDate§', cell_text(idCardIssueDate)), '§jobCode§', cell_text(jobCode)), '§ma_loai_hd§', cell_text(ma_loai_hd)), '§longChauStartDate§', cell_text(longChauStartDate)), '§ma_mau§', cell_text(ma_mau)), '§muc_luong§', cell_text(muc_luong)), '§muc_luong_pl§', cell_text(muc_luong_pl)), '§ngay_ket_thuc_bn§', cell_text(ngay_ket_thuc_bn)), '§ngay_quyet_dinh§', cell_text(ngay_quyet_dinh)), '§ten_nv§', cell_text(ten_nv)), '§thoi_han§', cell_text(thoi_han)), '§ma_nv_goc§', cell_text(ma_nv_goc)), '§ma_hd_ky§', cell_text(ma_hd_ky))"
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(canh_bao, '§currentContractEndDate§', cell_text(currentContractEndDate)), '§dateOfBirth§', cell_text(dateOfBirth)), '§employeeName§', cell_text(employeeName)), '§fptLevel§', cell_text(fptLevel)), '§idCardIssueDate§', cell_text(idCardIssueDate)), '§jobCode§', cell_text(jobCode)), '§ma_loai_hd§', cell_text(ma_loai_hd)), '§longChauStartDate§', cell_text(longChauStartDate)), '§ma_mau§', cell_text(ma_mau)), '§muc_luong§', cell_text(muc_luong)), '§muc_luong_pl§', cell_text(muc_luong_pl)), '§ngay_ket_thuc_bn§', cell_text(ngay_ket_thuc_bn)), '§ngay_quyet_dinh§', cell_text(ngay_quyet_dinh)), '§ten_nv§', cell_text(ten_nv)), '§thoi_han§', cell_text(thoi_han)), '§ma_nv_goc§', cell_text(ma_nv_goc)), '§ma_hd_ky§', cell_text(ma_hd_ky)), '§luong_inside§', cell_text(luong_inside))"
                 }
               ]
             },
@@ -3688,6 +3738,121 @@
             },
             "title": "Điền file import PPX (PeopleX)",
             "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08e_rejected"
+            ],
+            "id": "s12a_rejected_sheet",
+            "inputs": {
+              "rows": "${s08e_rejected.rows_templated}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "Mã NV",
+                  "field": "ma_nv"
+                },
+                {
+                  "as": "Tên NV",
+                  "field": "ten_nv"
+                },
+                {
+                  "as": "Mã mẫu",
+                  "field": "ma_mau"
+                },
+                {
+                  "as": "Lý do",
+                  "field": "ly_do_loi"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Cột tiếng Việt của danh sách Bị loại",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s12a_rejected_sheet"
+            ],
+            "guard": "s08_split.matched.0.check_id == 'bi_loai'",
+            "id": "s12b_rejected_file",
+            "inputs": {
+              "rows": "${s12a_rejected_sheet.rows_templated}"
+            },
+            "params": {
+              "columns": [
+                "Mã NV",
+                "Tên NV",
+                "Mã mẫu",
+                "Lý do"
+              ],
+              "filename": "hr07a-rejected-list.xlsx"
+            },
+            "skill_ref": {
+              "skill_id": "table_report_file",
+              "version": "1.1.0"
+            },
+            "title": "Xuất Excel danh sách Bị loại",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08w2_warnings"
+            ],
+            "id": "s13a_warning_sheet",
+            "inputs": {
+              "rows": "${s08w2_warnings.rows_templated}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "Mã NV",
+                  "field": "ma_nv"
+                },
+                {
+                  "as": "Tên NV",
+                  "field": "ten_nv"
+                },
+                {
+                  "as": "Cảnh báo",
+                  "field": "canh_bao"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Cột tiếng Việt của danh sách Cảnh báo",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s13a_warning_sheet"
+            ],
+            "guard": "s08w1_warned.matched.0.check_id == 'co_canh_bao'",
+            "id": "s13b_warning_file",
+            "inputs": {
+              "rows": "${s13a_warning_sheet.rows_templated}"
+            },
+            "params": {
+              "columns": [
+                "Mã NV",
+                "Tên NV",
+                "Cảnh báo"
+              ],
+              "filename": "hr07a-warning-list.xlsx"
+            },
+            "skill_ref": {
+              "skill_id": "table_report_file",
+              "version": "1.1.0"
+            },
+            "title": "Xuất Excel danh sách Cảnh báo",
+            "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -3723,7 +3888,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.7.0"
+      "version": "1.8.1"
     },
     {
       "data_classes": [
@@ -3742,20 +3907,22 @@
             "default": {
               "relative": "D"
             },
+            "handoff_only": true,
             "label": "Ngày chạy",
             "name": "run_date",
-            "note": "Mặc định hôm nay. Nhắc lần 1 khi ngày chạy là D+2, lần 2 khi D+3 hoặc D+4 (D = ngày công ty hoàn thành đóng dấu); từ D+5 vào bảng Quá hạn.",
+            "note": "Ẩn trên form: mặc định ngày bấm chạy ({\"relative\": \"D\"}, áp lúc bắt đầu lượt — run_vars). Lịch / API vẫn truyền được. Nhắc lần 1 khi ngày chạy là D+2, lần 2 khi D+3 hoặc D+4; từ D+5 vào bảng Quá hạn.",
             "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
-            "required": true,
+            "required": false,
             "type": "date"
           },
           {
             "advanced": false,
             "default": "test",
+            "handoff_only": true,
             "label": "Cách gửi",
             "name": "send_mode",
-            "note": "test = Gửi thử: mọi tin tới Người nhận thử; real = Gửi thật tới người ký.",
-            "required": true,
+            "note": "Ẩn trên form: mặc định test (Gửi thử). Chuyển sang real chỉ khi B duyệt go-live.",
+            "required": false,
             "type": "enum",
             "values": [
               "test",
@@ -3764,9 +3931,11 @@
           },
           {
             "advanced": false,
-            "label": "Người nhận thử (email)",
+            "default": "huynh56@fpt.com, nhilny@fpt.com, hoant195@fpt.com",
+            "handoff_only": true,
+            "label": "Người nhận thử (danh sách email, phân cách dấu phẩy)",
             "name": "test_recipient",
-            "note": "Bắt buộc khi Gửi thử; để trống thì không gửi tin nào, mọi hồ sơ cần nhắc vào bảng Lỗi dữ liệu.",
+            "note": "Ẩn trên form: mặc định là danh sách người nhận thử của pack (B 2026-11-25). Mỗi hồ sơ một tin cho từng người nhận thử.",
             "required": false,
             "type": "string"
           }
@@ -4083,11 +4252,11 @@
                 },
                 {
                   "as": "email_gui",
-                  "expr": "nguoi_nhan_thu if che_do == 'test' else email"
+                  "expr": "split_text(nguoi_nhan_thu, ',') if che_do == 'test' else split_text(email, ',')"
                 },
                 {
                   "as": "ly_do_loi",
-                  "expr": "'Ngày đóng dấu trên eContract không đọc được (múi giờ khác nhau hoặc sai dạng)' if ngay_dong_dau_goc != '' and is_null(d0) and da_ky != '1' else '' if nhom not in ['lan1', 'lan2'] else ('Hồ sơ không có email người ký trên eContract' if email == '' else ('Chế độ thử nhưng chưa nhập người nhận thử' if email_gui == '' else ''))"
+                  "expr": "'Ngày đóng dấu trên eContract không đọc được (múi giờ khác nhau hoặc sai dạng)' if ngay_dong_dau_goc != '' and is_null(d0) and da_ky != '1' else '' if nhom not in ['lan1', 'lan2'] else ('Hồ sơ không có email người ký trên eContract' if email == '' else ('Chế độ thử nhưng không có người nhận thử' if che_do == 'test' and nguoi_nhan_thu == '' else ''))"
                 }
               ]
             },
@@ -4430,6 +4599,42 @@
             "type": "ai_generated"
           },
           {
+            "depends_on": [
+              "s06g_lan1"
+            ],
+            "id": "s06i_gui_lan1",
+            "inputs": {
+              "rows": "${s06g_lan1.matched}"
+            },
+            "params": {
+              "column": "email_gui"
+            },
+            "skill_ref": {
+              "skill_id": "table_unnest",
+              "version": "1.0.0"
+            },
+            "title": "Mỗi người nhận một tin (nhắc lần 1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06h_lan2"
+            ],
+            "id": "s06j_gui_lan2",
+            "inputs": {
+              "rows": "${s06h_lan2.matched}"
+            },
+            "params": {
+              "column": "email_gui"
+            },
+            "skill_ref": {
+              "skill_id": "table_unnest",
+              "version": "1.0.0"
+            },
+            "title": "Mỗi người nhận một tin (nhắc lần 2)",
+            "type": "ai_generated"
+          },
+          {
             "approver_role": "hr.approver",
             "auto_approve_allowed": true,
             "depends_on": [
@@ -4464,12 +4669,13 @@
               "on_failure": "report"
             },
             "depends_on": [
+              "s06i_gui_lan1",
               "s07_duyet"
             ],
             "guard": "s06g_lan1.matched.0.envelope_id",
             "id": "s08a_gui_lan1",
             "inputs": {
-              "items": "${s06g_lan1.matched}"
+              "items": "${s06i_gui_lan1.rows_unnested}"
             },
             "title": "Gửi FChat nhắc ký lần 1",
             "type": "activity"
@@ -4492,12 +4698,13 @@
               "on_failure": "report"
             },
             "depends_on": [
+              "s06j_gui_lan2",
               "s07_duyet"
             ],
             "guard": "s06h_lan2.matched.0.envelope_id",
             "id": "s08b_gui_lan2",
             "inputs": {
-              "items": "${s06h_lan2.matched}"
+              "items": "${s06j_gui_lan2.rows_unnested}"
             },
             "title": "Gửi FChat nhắc ký lần 2",
             "type": "activity"
@@ -4743,12 +4950,37 @@
             },
             "title": "Chờ xử lý của HR",
             "type": "ai_generated"
+          },
+          {
+            "activity": "notify_send",
+            "config": {
+              "bot": "flc_ban_nhan_su",
+              "channel": "fptchat",
+              "on_failure": "report",
+              "recipients": [
+                "initiator",
+                "input:_on_behalf_of"
+              ]
+            },
+            "depends_on": [
+              "s09a_da_nhac_lan1",
+              "s09b_da_nhac_lan2",
+              "s09c_qua_han",
+              "s09e_loi_du_lieu",
+              "s09f_loi_gui_lan1",
+              "s09g_loi_gui_lan2",
+              "s09h_cho_xu_ly"
+            ],
+            "id": "s10_bao_nguoi_chay",
+            "title": "Báo kết quả cho người chạy qua FChat",
+            "type": "activity"
           }
         ],
+        "summary_from_results": true,
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_hr_07b"
       },
-      "description": "Mỗi ngày đọc hồ sơ đang chờ ký trên eContract bằng phiên đăng nhập của HR chạy (chỉ đọc), tính D = ngày công ty hoàn thành đóng dấu, nhắc người ký bên nhân viên qua FPT Chat theo mẫu của BU: lần 1 vào ngày D+2, lần 2 vào D+3 hoặc D+4, từ D+5 chỉ báo HR (bảng Quá hạn). Mỗi hồ sơ một tin, mỗi mốc gửi một lần; ngày ký HĐLĐ lấy từ trường mẫu Ngày ký của hồ sơ. Một bước duyệt (Tự duyệt được) trước khi gửi. Không bước LLM.",
+      "description": "Đọc hồ sơ đang chờ ký trên eContract bằng phiên đăng nhập của HR (chỉ đọc), tính D = ngày công ty hoàn thành đóng dấu và nhắc người ký bên nhân viên qua FPT Chat (bot FLC.BanNhanSu) theo mẫu của BU: lần 1 vào ngày D+2, lần 2 vào D+3 hoặc D+4; từ D+5 chỉ báo HR (bảng Quá hạn). Chạy theo lịch 12h00 do HR đặt, hoặc HR bấm \"Chạy quy trình\" (không cần nhập gì; ngày chạy là hôm nay). Giai đoạn thử: mọi tin gửi tới danh sách người nhận thử, chưa gửi nhân viên. Mỗi hồ sơ mỗi mốc chỉ gửi một lần. Xong mỗi lượt, người chạy nhận tin tóm tắt số hồ sơ đã nhắc, quá hạn, lỗi kèm link xem danh sách. Không bước LLM.",
       "domain": "hr",
       "golden": "services/tests/fixtures/workflow_golden/wf_hr_07b.jsonl",
       "id": "wf_hr_07b",
@@ -4775,25 +5007,9 @@
       "triggers": [
         {
           "kind": "chat"
-        },
-        {
-          "cron": "0 12 * * *",
-          "inputs": {
-            "notify_on": [
-              "failed"
-            ],
-            "run_date": {
-              "format": "yyyy-MM-dd",
-              "relative": "D"
-            },
-            "skip_if_manual_success": "day"
-          },
-          "kind": "schedule",
-          "test_cron": "*/5 * * * *",
-          "time_zone": "Asia/Ho_Chi_Minh"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.3.1"
     }
   ]
 }

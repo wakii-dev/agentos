@@ -57,7 +57,10 @@ def test_pack_versions_moved_forward_and_stay_ho_shared():
     # 1.24.0: plan_time_slices@1.0.0 (ams-log-trace-multi-chain T-9)
     # 1.25.0: plan_time_slices@1.0.0 (ams-log-trace-multi-chain T-9 / R-19)
     # 1.26.0: comment_staleness@1.5.0 = remind_once_per_day (#2106, W1-03 R-9)
-    assert load_pack("library-table")["pack_version"] == "1.26.0"
+    # 1.27.0: table_row_window@1.1.0 (INC-15.1, #2297)
+    # 1.28.0: table_group_summary@1.1.0 one row per person (HR-16, #2343)
+    # 1.29.0: portal_session_read@1.0.0 (HR-07b T-9)
+    assert load_pack("library-table")["pack_version"] == "1.29.0"
     assert load_pack("library-text")["pack_version"] == "1.3.0"
     for pack_id in S2B_DEFS:
         assert load_pack(pack_id)["deployment"] == {"kind": "ho_shared", "tenants": list(TENANTS)}

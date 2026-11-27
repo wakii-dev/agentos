@@ -76,7 +76,7 @@ externalSecrets:
   # ONE secret /agentos/prod/agentos-worker, nested JSON {"<path>": {"<property>": …}}.
   keyPrefix: /agentos/prod
   bundle: agentos-worker
-  anthropicApiKey: true   # FAQ tier only (ADR-0084, B 2026-11-19, #2306)
+  anthropicApiKey: false  # B 2026-11-25: Claude off on prod, every tier is self-hosted Gemma (ADR-0084 status)
   # The bucket secret DevOps owns (endpoint, region, bucket, access_key, secret_key):
   # read flat, outside the bundle.
   pathOverrides:
@@ -138,9 +138,10 @@ env:
   LLM_EXTRA_BODY_DECISION: '{"reasoning_effort":"none"}'
   LLM_DECISION_ENABLED: "true"
   LLM_DECISION_TOP_LOGPROBS: "20"
-  LLM_PROVIDER_FAQ: "anthropic"
-  LLM_MODEL_FAQ: "claude-opus-5-5"
-  LLM_TOOL_CHOICE_FAQ: "auto"   # Opus 5.5 refuses forced tool_choice (400); gateway sends auto
+  LLM_PROVIDER_FAQ: "openai_compat"
+  LLM_MODEL_FAQ: "google/gemma-4-26B-A4B-it"
+  LLM_EXTRA_BODY_FAQ: '{"reasoning_effort":"none"}'
+  LLM_STRUCTURED_OUTPUT_FAQ: "json_schema"
   AGENTOS_RERANK_BACKEND: "tei"
   AGENTOS_RERANK_MODEL: "BAAI/bge-reranker-v2-m3"
   AGENTOS_RERANK_TIMEOUT_S: "2.0"

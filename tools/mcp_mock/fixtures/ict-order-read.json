@@ -21,7 +21,8 @@
     "SR-23.2 (#2084, ADD-only): ICT-MOCK-2302 also has a step-8 (Xem chi tiết) and an unknown step-9 employee; ICT-MOCK-2303 = 0201 with KM-MOCK-98 applied (its configuration read is refused); ICT-MOCK-2304 = 0201 with KM-MOCK-24 applied (its rules read is a 404).",
     "SR-23.2 review (#2084, ADD-only): ICT-MOCK-2305 = 0201 whose KM-MOCK-01 line carries discountCode VC-MOCK-0201 (a requester naming VC-MOCK-0201 matches only the voucher code ⇒ 'không đối chiếu', G-ICT-9); ICT-MOCK-2311 / 2312 / 2313 = 0201 with KM-MOCK-02 (ended) / 04 (other SKU) / 05 (minimum bill) APPLIED ⇒ conditions_not_met for a code that is on the order.",
     "SR-23.1 (#2083, wf_ams_log_trace 2.2.0): getOrderCheckSnapshot answers three log-trace golden orders — 00000TEST00000001 (rsa-v2 order, steps 1 + 2 by NV000123 at the log times), 00000TEST00000009 (online order whose rsa-ecom log has no employee code: step 1 NV000990 at the POST /order time, step 5 NV000992) 00000TEST00000002 = no order ({} — aegis 'không đọc được đơn với mã này'), 00000TEST00000003 (#2102: completed order, steps 1 + 2 and an UNLABELLED step 9 — its log has no hit, so the run reads the order only) and 00000TEST00000021 = a tool error with the text CI returned for a password login (run_4143b3d7709e4302). Other log-trace codes get the default ICT-MOCK-0200 ⇒ the workflow says 'OMS trả đơn khác'. Fixture data only.",
-    "ams-inc-12-1-aegis (#2302, ADD-only): getOrderCheckSnapshot answers the INC-12.1 (mRSA shop 11201) orders 11201-MOCK-ORDER-1210001…1210013 / 11201np-MOCK-ORDER-1210009 (orderStatus 6 FinishDeposit, except -1210003 = 4 Completed and -1210005 = 103, a code outside the workflow's status table; one card top-up line) and -1210010 = no order ({}); getOrderByOrderCode answers the INC-12.3 online orders 30298-MOCK-ORDER-1230001…1230004 (orderType 2; status 1 Confirmed / 6 FinishDeposit / 4 Completed / 1). Mode __timeout__ on both = the tool error (HTTP 504, the INC-12 lookup_error branch). Fixture data only."
+    "ams-inc-12-1-aegis (#2302, ADD-only): getOrderCheckSnapshot answers the INC-12.1 (mRSA shop 11201) orders 11201-MOCK-ORDER-1210001…1210013 / 11201np-MOCK-ORDER-1210009 (orderStatus 6 FinishDeposit, except -1210003 = 4 Completed and -1210005 = 103, a code outside the workflow's status table; one card top-up line) and -1210010 = no order ({}); getOrderByOrderCode answers the INC-12.3 online orders 30298-MOCK-ORDER-1230001…1230004 (orderType 2; status 1 Confirmed / 6 FinishDeposit / 4 Completed / 1). Mode __timeout__ on both = the tool error (HTTP 504, the INC-12 lookup_error branch). Fixture data only.",
+    "#2302 AD-69 (2026-11-27, ADD-only): an order code OMS does not know is HTTP 403 OMSAPI:00602 «OrderCode … không tồn tại» passed through by BE RSA (CI probe run_2e9a10d52294451b) — getOrderCheckSnapshot 11201-MOCK-ORDER-1210016 and getOrderByOrderCode 30298-MOCK-ORDER-1230005 answer it (real body shape, synthetic text); -1210018 / -1230007 = a 403 with ANOTHER code (a real refusal); -1210017 / -1230006 = an ordinary order (its PIS read answers 404)."
   ],
   "wire": {
     "mcp_path": "/mcp/ict-order-read",
@@ -1322,6 +1323,64 @@
               "paymentDate": "2026-10-20T10:05:00"
             }
           ]
+        },
+        "30298-MOCK-ORDER-1230005": {
+          "$tool_error": "call failed, status: 403, response: {\"coreUrl\":\"/api/v1/order/30298-MOCK-ORDER-1230005?isReal=true\",\"status\":403,\"error\":{\"code\":\"OMSAPI:00602\",\"message\":\"OrderCode 30298-MOCK-ORDER-1230005 không tồn tại (mẫu)\",\"details\":\"Lỗi hệ thống tích hợp (mẫu)\",\"validationErrors\":null,\"config\":{\"method\":\"get\",\"url\":\"api/oms/order/30298-MOCK-ORDER-1230005\"}},\"path\":\"/api/v1/order/30298-MOCK-ORDER-1230005?isReal=true\",\"method\":\"GET\"}"
+        },
+        "30298-MOCK-ORDER-1230006": {
+          "orderCode": "30298-MOCK-ORDER-1230006",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "2",
+          "totalBill": 150000,
+          "total": 150000,
+          "totalCustomerDeposit": 0,
+          "totalCustomerDepositedAndPaid": 150000,
+          "totalDepositRemain": 0,
+          "isCOD": "N",
+          "amountCOD": 0,
+          "payments": [
+            {
+              "paymentCode": "PAY-MOCK-1230006",
+              "isPayment": true,
+              "total": 150000,
+              "remainingAmount": 0,
+              "totalCash": 0,
+              "totalVoucher": 0,
+              "totalCod": 0,
+              "onlineStatus": "Thành công",
+              "onlinePartner": "MOCKPAY",
+              "methods": [
+                {
+                  "name": "Chuyển khoản",
+                  "paymentMethodId": 3,
+                  "paymentRequestCode": "PRQ-MOCK-1230006",
+                  "amount": [
+                    150000
+                  ],
+                  "details": [
+                    {
+                      "amount": 150000,
+                      "createdDate": "2026-10-20T10:05:00",
+                      "transactionVendor": "TXN-MOCK-1230006"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "omsPayments": [
+            {
+              "paymentCode": "PAY-MOCK-1230006",
+              "total": 150000,
+              "paymentType": 1,
+              "paymentStatus": 4,
+              "paymentDate": "2026-10-20T10:05:00"
+            }
+          ]
+        },
+        "30298-MOCK-ORDER-1230007": {
+          "$tool_error": "call failed, status: 403, response: {\"coreUrl\":\"/api/v1/order/30298-MOCK-ORDER-1230007?isReal=true\",\"status\":403,\"error\":{\"code\":\"OMSAPI:00403\",\"message\":\"Mock: không được xem đơn này\",\"details\":\"Lỗi hệ thống tích hợp (mẫu)\",\"validationErrors\":null,\"config\":{\"method\":\"get\",\"url\":\"api/oms/order/30298-MOCK-ORDER-1230007\"}},\"path\":\"/api/v1/order/30298-MOCK-ORDER-1230007?isReal=true\",\"method\":\"GET\"}"
         }
       },
       "annotations": {
@@ -3506,6 +3565,54 @@
               "orderCancelChannel": 0
             }
           ]
+        },
+        "11201-MOCK-ORDER-1210016": {
+          "$tool_error": "call failed, status: 403, response: {\"coreUrl\":\"/api/v1/order/11201-MOCK-ORDER-1210016?isReal=true\",\"status\":403,\"error\":{\"code\":\"OMSAPI:00602\",\"message\":\"OrderCode 11201-MOCK-ORDER-1210016 không tồn tại (mẫu)\",\"details\":\"Lỗi hệ thống tích hợp (mẫu)\",\"validationErrors\":null,\"config\":{\"method\":\"get\",\"url\":\"api/oms/order/11201-MOCK-ORDER-1210016\"}},\"path\":\"/api/v1/order/11201-MOCK-ORDER-1210016?isReal=true\",\"method\":\"GET\"}"
+        },
+        "11201-MOCK-ORDER-1210017": {
+          "orderCode": "11201-MOCK-ORDER-1210017",
+          "orderStatus": 6,
+          "orderStatusName": "FinishDeposit",
+          "orderType": "1",
+          "createdDate": "2026-11-04T02:10:00+00:00",
+          "modifiedDate": "2026-11-04T02:40:00.155623+00:00",
+          "commitTime": "2026-11-04T02:10:00.000Z",
+          "createdBy": "NV-MOCK-001",
+          "modifiedBy": "NV-MOCK-003",
+          "subTotal": 100000,
+          "totalDiscount": 0,
+          "totalTax": 0,
+          "totalBill": 100000,
+          "totalBillWithoutVoucher": 100000,
+          "lines": [
+            {
+              "itemCode": "MOCK-SKU-121",
+              "itemName": "Thẻ nạp mẫu 100.000đ",
+              "quantity": 1,
+              "unitName": "Thẻ",
+              "price": 100000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "priceAfterDiscount": 100000,
+              "total": 100000,
+              "totalBill": 100000,
+              "lineNum": 1
+            }
+          ],
+          "reasonCancel": "",
+          "promotions": [],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-001",
+              "step": 1,
+              "createdDate": "2026-11-04T02:10:00.742732",
+              "orderCancelChannel": 0
+            }
+          ]
+        },
+        "11201-MOCK-ORDER-1210018": {
+          "$tool_error": "call failed, status: 403, response: {\"coreUrl\":\"/api/v1/order/11201-MOCK-ORDER-1210018?isReal=true\",\"status\":403,\"error\":{\"code\":\"OMSAPI:00403\",\"message\":\"Mock: không được xem đơn này\",\"details\":\"Lỗi hệ thống tích hợp (mẫu)\",\"validationErrors\":null,\"config\":{\"method\":\"get\",\"url\":\"api/oms/order/11201-MOCK-ORDER-1210018\"}},\"path\":\"/api/v1/order/11201-MOCK-ORDER-1210018?isReal=true\",\"method\":\"GET\"}"
         }
       },
       "annotations": {

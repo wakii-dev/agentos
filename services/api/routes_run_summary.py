@@ -27,6 +27,18 @@ from .auth import Principal, current_principal
 router = APIRouter(tags=["runs"])
 
 
+def _step_titles(store: Any, run: dict, run_id: str) -> dict[str, str]:
+    """Step titles of the run's pinned definition, so a step note names its step — only for a
+    definition that opts in (``summary_from_results``); ``{}`` keeps the bare notes."""
+    from services.runtime import run_step_notes
+    from services.runtime.run_result_tables import summary_from_results
+    from services.runtime.workflow_versions.runtime_load import definition_for_activity
+
+    definition, _source = definition_for_activity(store, str(run.get("workflow_id") or ""),
+                                                  run_id=run_id)
+    return run_step_notes.step_titles(definition) if summary_from_results(definition) else {}
+
+
 @router.get("/runs/{run_id}/summary")
 async def get_run_summary(run_id: str, p: Principal = Depends(current_principal)) -> dict[str, Any]:
     from services.runtime import run_result_tables, run_step_notes, run_summary
@@ -56,7 +68,8 @@ async def get_run_summary(run_id: str, p: Principal = Depends(current_principal)
         summary["results"] = results
     # Step notes (spec hr-16 AD-13, #1931): what the steps said they skipped / could not do
     # (`outputs._warnings`), read at request time like `results` — an empty result is never silent.
-    notes = run_step_notes.collect_notes(store.list_steps(run_id))
+    titles = await asyncio.to_thread(_step_titles, store, run, run_id)  # hr-07b AD-27
+    notes = run_step_notes.collect_notes(store.list_steps(run_id), titles)
     if notes:
         summary["notes"] = notes
     return summary

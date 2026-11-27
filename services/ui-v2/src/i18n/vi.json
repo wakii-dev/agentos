@@ -4471,6 +4471,14 @@
     "defaultMessage": "Tài khoản dịch vụ của nền tảng",
     "description": "Cách lấy mã truy cập: tài khoản dịch vụ"
   },
+  "admin.mcp.token-strategy.item-actor-pat": {
+    "defaultMessage": "Mã truy cập cá nhân của người phụ trách từng mục",
+    "description": "Cách lấy mã truy cập: PAT của người được ghi trên từng mục (do hệ thống đặt)"
+  },
+  "admin.mcp.token-strategy.item-actor-sso": {
+    "defaultMessage": "Phiên đăng nhập SSO của người phụ trách từng mục",
+    "description": "Cách lấy mã truy cập: phiên SSO của người được ghi trên từng mục (do hệ thống đặt)"
+  },
   "admin.mcp.token-strategy.runner-pat": {
     "defaultMessage": "Mã truy cập cá nhân của người chạy bước",
     "description": "Cách lấy mã truy cập: PAT của người mà lần chạy hành động thay (do hệ thống đặt)"
@@ -6098,6 +6106,90 @@
   "admin.users.username": {
     "defaultMessage": "Tên đăng nhập",
     "description": "Nhãn ô tên đăng nhập"
+  },
+  "embed.app.close": {
+    "defaultMessage": "Đóng",
+    "description": "Nút đóng chat, báo app đóng màn hình"
+  },
+  "embed.app.expired": {
+    "defaultMessage": "Phiên đăng nhập đã hết hạn. Vui lòng thử lại hoặc đăng nhập lại ứng dụng.",
+    "description": "Lỗi khi token bị từ chối và không lấy được token mới"
+  },
+  "embed.app.no-session": {
+    "defaultMessage": "Không nhận được phiên đăng nhập từ ứng dụng. Vui lòng thử lại hoặc đóng rồi mở lại chat.",
+    "description": "Lỗi khi app không đưa token cho trang chat"
+  },
+  "embed.app.not-configured": {
+    "defaultMessage": "Trang chat chưa được cấu hình địa chỉ máy chủ — liên hệ quản trị.",
+    "description": "Lỗi cấu hình: thiếu hoặc sai embedApiBase"
+  },
+  "embed.app.retry": {
+    "defaultMessage": "Thử lại",
+    "description": "Nút thử kết nối lại"
+  },
+  "embed.app.waiting": {
+    "defaultMessage": "Đang kết nối…",
+    "description": "Spinner khi chờ app đưa phiên đăng nhập vào trang chat"
+  },
+  "embed.kb-chat.cards-unsupported": {
+    "defaultMessage": "Thao tác này chưa dùng được trên ứng dụng di động — vui lòng thực hiện trên cổng web.",
+    "description": "Thay cho thẻ thao tác (chạy quy trình, phê duyệt, form) mà trang chat di động không hiển thị"
+  },
+  "embed.kb-chat.close": {
+    "defaultMessage": "Đóng",
+    "description": "aria-label nút đóng chat — báo app di động đóng màn hình"
+  },
+  "embed.kb-chat.forbidden": {
+    "defaultMessage": "Bạn chưa được cấp quyền hỏi đáp quy định.",
+    "description": "Lỗi 403 thiếu quyền kb.read"
+  },
+  "embed.kb-chat.history": {
+    "defaultMessage": "Lịch sử hội thoại",
+    "description": "aria-label nút mở lịch sử hội thoại và của màn lịch sử"
+  },
+  "embed.kb-chat.load-error": {
+    "defaultMessage": "Không tải được hội thoại — vui lòng thử lại.",
+    "description": "Lỗi tải hội thoại chung"
+  },
+  "embed.kb-chat.loading": {
+    "defaultMessage": "Đang tải hội thoại…",
+    "description": "Spinner khi tải hội thoại"
+  },
+  "embed.kb-chat.loading-older": {
+    "defaultMessage": "Đang tải tin cũ hơn…",
+    "description": "Spinner khi tải tin cũ hơn"
+  },
+  "embed.kb-chat.new-chat": {
+    "defaultMessage": "Câu hỏi mới",
+    "description": "aria-label nút bắt đầu hội thoại mới"
+  },
+  "embed.kb-chat.not-found": {
+    "defaultMessage": "Không tìm thấy hội thoại này (hoặc hội thoại không thuộc về bạn).",
+    "description": "Lỗi 404 hội thoại"
+  },
+  "embed.kb-chat.older": {
+    "defaultMessage": "Xem tin cũ hơn",
+    "description": "Nút tải tin cũ hơn"
+  },
+  "embed.kb-chat.older-error": {
+    "defaultMessage": "Không tải được tin cũ hơn.",
+    "description": "Lỗi tải tin cũ hơn"
+  },
+  "embed.kb-chat.retry": {
+    "defaultMessage": "Thử lại",
+    "description": "Nút thử lại tải tin cũ hơn"
+  },
+  "embed.kb-chat.scopes-error": {
+    "defaultMessage": "Không tải được danh mục phạm vi — bạn vẫn hỏi được, Tím sẽ hỏi lại nếu cần.",
+    "description": "Lỗi tải danh mục phạm vi"
+  },
+  "embed.kb-chat.title": {
+    "defaultMessage": "Hỏi đáp quy định",
+    "description": "Tiêu đề thanh trên của trang chat nhúng trong app di động"
+  },
+  "embed.kb-chat.transcript": {
+    "defaultMessage": "Nội dung hội thoại",
+    "description": "aria-label vùng hội thoại"
   },
   "feedback.actor.lead": {
     "defaultMessage": "Lead mảng",
@@ -11878,6 +11970,14 @@
   "kb.labels.hold-why-link-only-requested": {
     "defaultMessage": "Chỉ lưu liên kết theo yêu cầu — chưa có nội dung để trả lời.",
     "description": "Vì sao văn bản bị giữ `link_only_requested`"
+  },
+  "kb.labels.intent-auto-confirm": {
+    "defaultMessage": "Đang tiếp nhận ticket — phiếu chọn Monitor / xác nhận sẽ hiện ở tin tiếp theo.",
+    "description": "#2521: dòng thay thẻ xác nhận tự gửi (dán ticket ⇒ một phiếu)"
+  },
+  "kb.labels.intent-auto-confirm-retry": {
+    "defaultMessage": "Chưa thấy phiếu? Chạy tiếp",
+    "description": "#2521: nút dự phòng khi tự gửi xác nhận chưa chạy được"
   },
   "kb.labels.intent-clarify-group": {
     "defaultMessage": "Chọn việc anh chị muốn làm",
@@ -21671,6 +21771,10 @@
     "defaultMessage": "Chọn được nhiều giá trị — chọn thêm ở ô tìm, bấm × để bỏ.",
     "description": "Gợi ý ô nhiều giá trị trên phiếu duyệt"
   },
+  "work.approvals.amend.multi-tick-hint": {
+    "defaultMessage": "Chọn được nhiều giá trị — tick để chọn, bỏ tick để bỏ.",
+    "description": "Gợi ý ô nhiều giá trị có danh sách cố định (ô tick) trên phiếu duyệt"
+  },
   "work.approvals.amend.no-value": {
     "defaultMessage": "Chưa có giá trị",
     "description": "Ô sửa chưa có giá trị"
@@ -21843,6 +21947,10 @@
     "defaultMessage": "Chờ người xử lý",
     "description": "Huy hiệu dòng lỗi cần một người làm việc trước (thêm PAT hoặc đăng nhập lại)"
   },
+  "work.approvals.failed.chip-review": {
+    "defaultMessage": "AI chưa chắc",
+    "description": "Huy hiệu dòng mà quy trình tự dừng vì AI chưa chắc kết quả, cần người xem"
+  },
   "work.approvals.failed.chip-system": {
     "defaultMessage": "Lỗi hệ thống",
     "description": "Huy hiệu dòng lỗi do công cụ hoặc hệ thống hỏng"
@@ -21888,12 +21996,16 @@
     "description": "Tiêu đề hộp chi tiết lỗi; {key} = mã ticket"
   },
   "work.approvals.failed.empty": {
-    "defaultMessage": "Không có lượt chạy lỗi nào cần xử lý.",
-    "description": "Trống: tab Chạy lỗi không có dòng nào"
+    "defaultMessage": "Không có lượt chạy nào cần xử lý.",
+    "description": "Trống: tab Cần xử lý không có dòng nào"
+  },
+  "work.approvals.failed.empty-filtered": {
+    "defaultMessage": "Không có dòng nào thuộc loại này.",
+    "description": "Trống: bộ lọc loại ở tab Cần xử lý không còn dòng nào"
   },
   "work.approvals.failed.empty-hint": {
-    "defaultMessage": "Khi một ticket tự động bị lỗi hệ thống, dòng lỗi hiện ở đây để anh chị xem và chạy lại.",
-    "description": "Gợi ý dưới thông báo trống của tab Chạy lỗi"
+    "defaultMessage": "Khi một ticket tự động bị lỗi hệ thống hoặc AI chưa chắc kết quả, dòng đó hiện ở đây để anh chị xem và chạy lại.",
+    "description": "Gợi ý dưới thông báo trống của tab Cần xử lý"
   },
   "work.approvals.failed.err-conflict": {
     "defaultMessage": "Mục này đã được xử lý hoặc đã có lần mới thay thế — danh sách đã được tải lại.",
@@ -21930,6 +22042,14 @@
   "work.approvals.failed.faults-heading": {
     "defaultMessage": "Lỗi từng bước",
     "description": "Tiêu đề bảng lỗi theo từng bước trong hộp chi tiết"
+  },
+  "work.approvals.failed.filter-all": {
+    "defaultMessage": "Tất cả",
+    "description": "Nút lọc: hiện mọi dòng ở tab Cần xử lý"
+  },
+  "work.approvals.failed.filter-aria": {
+    "defaultMessage": "Lọc theo loại",
+    "description": "aria-label nhóm nút lọc loại dòng ở tab Cần xử lý"
   },
   "work.approvals.failed.held-at": {
     "defaultMessage": "Giữ lúc {time}",
@@ -22115,9 +22235,53 @@
     "defaultMessage": "Đã xử lý tay — {key}",
     "description": "Tiêu đề hộp Đã xử lý tay; {key} = mã ticket"
   },
+  "work.approvals.failed.review-heading": {
+    "defaultMessage": "Lý do AI chưa chắc",
+    "description": "Tiêu đề khối lý do trong hộp chi tiết của dòng AI chưa chắc"
+  },
   "work.approvals.failed.run-error-heading": {
     "defaultMessage": "Thông báo của hệ thống",
     "description": "Tiêu đề khối thông báo lỗi của ca làm khi không có lỗi bước nào"
+  },
+  "work.approvals.failed.rv-fetch-failed": {
+    "defaultMessage": "chưa tải hoặc đọc được ảnh đính kèm",
+    "description": "Lý do của mã ca dừng fetch_failed"
+  },
+  "work.approvals.failed.rv-lookup-error": {
+    "defaultMessage": "chưa tra được đơn trên hệ thống",
+    "description": "Lý do của mã ca dừng lookup_error"
+  },
+  "work.approvals.failed.rv-no-image": {
+    "defaultMessage": "ticket chưa có ảnh đính kèm",
+    "description": "Lý do của mã ca dừng no_image"
+  },
+  "work.approvals.failed.rv-no-result": {
+    "defaultMessage": "chưa có kết quả kiểm tra",
+    "description": "Lý do của mã ca dừng no_result"
+  },
+  "work.approvals.failed.rv-no-voucher": {
+    "defaultMessage": "chưa xác định được voucher của đơn",
+    "description": "Lý do của mã ca dừng no_voucher"
+  },
+  "work.approvals.failed.rv-read-unconfirmed": {
+    "defaultMessage": "chưa đọc chắc mã đơn hoặc số tiền trên ảnh",
+    "description": "Lý do của mã ca dừng read_unconfirmed"
+  },
+  "work.approvals.failed.rv-text-too-long": {
+    "defaultMessage": "mô tả ticket quá dài",
+    "description": "Lý do của mã ca dừng text_too_long"
+  },
+  "work.approvals.failed.rv-too-many-codes": {
+    "defaultMessage": "ticket có quá nhiều mã đơn",
+    "description": "Lý do của mã ca dừng too_many_codes"
+  },
+  "work.approvals.failed.rv-too-many-images": {
+    "defaultMessage": "ticket có quá nhiều ảnh",
+    "description": "Lý do của mã ca dừng too_many_images"
+  },
+  "work.approvals.failed.rv-unknown": {
+    "defaultMessage": "AI chưa chắc kết quả (mã {code})",
+    "description": "Lý do khi mã ca dừng chưa có câu riêng; {code} = mã"
   },
   "work.approvals.failed.saving": {
     "defaultMessage": "Đang lưu…",
@@ -22147,6 +22311,10 @@
     "defaultMessage": "Lỗi: {phrase}.",
     "description": "Câu tóm tắt lỗi khi không biết bước; {phrase} = nguyên nhân viết sẵn theo mã lỗi"
   },
+  "work.approvals.failed.summary-review": {
+    "defaultMessage": "Quy trình dừng chờ người xem: {phrase}.",
+    "description": "Câu tóm tắt dòng AI chưa chắc; {phrase} = lý do viết sẵn theo mã ca dừng"
+  },
   "work.approvals.failed.summary-run-failed": {
     "defaultMessage": "Ca làm dừng vì lỗi hệ thống, chưa có kết quả tin cậy.",
     "description": "Câu tóm tắt khi ca làm thất bại mà không có lỗi công cụ nào"
@@ -22160,8 +22328,8 @@
     "description": "Câu tóm tắt lỗi; {step} = mã bước, {tool} = server.tool, {phrase} = nguyên nhân viết sẵn theo mã lỗi"
   },
   "work.approvals.failed.tab": {
-    "defaultMessage": "Chạy lỗi",
-    "description": "Tên tab trên trang Phiếu duyệt: các lần chạy tự động của ticket bị lỗi hệ thống cần người xem và chạy lại"
+    "defaultMessage": "Cần xử lý",
+    "description": "Tên tab trên trang Phiếu duyệt: các lần chạy tự động của ticket cần người xem — bị lỗi hệ thống hoặc AI chưa chắc kết quả"
   },
   "work.approvals.failed.ticket-link": {
     "defaultMessage": "Mở ticket {key} trong tab mới",

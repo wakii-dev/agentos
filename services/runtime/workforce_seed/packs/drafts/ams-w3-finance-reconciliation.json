@@ -59,15 +59,6 @@
     },
     {
       "allow_tools": [
-        "searchPisPartnerCallLogs"
-      ],
-      "delegation_level": "L0",
-      "display_name": "FPTShop — tra log thao tác (Log Center)",
-      "server_key": "ict-log-read",
-      "token_strategy": "skill_owner_secret"
-    },
-    {
-      "allow_tools": [
         "getOrderByOrderCode",
         "getOrderCheckSnapshot"
       ],
@@ -1074,58 +1065,22 @@
             "depends_on": [
               "s04b_pis_facts"
             ],
-            "id": "s04c_search_pis_partner_call_logs",
+            "id": "s04c_facts",
             "params": {
-              "from": "TODO_AUTHOR",
-              "phrase": "TODO_AUTHOR",
-              "size": "TODO_AUTHOR",
-              "to": "TODO_AUTHOR"
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_ict_log_read_search_pis_partner_call_logs",
-              "version": "1.0.0"
+              "skill_id": "column_derive",
+              "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#4.3",
-            "title": "Tra PIM ICT: Loại dịch vụ; dịch vụ; trạng thái; số đơn hàng (7 số cuối); nhà cung cấp (4.3)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s04c_search_pis_partner_call_logs"
-            ],
-            "id": "s04d_log_rows",
-            "params": {
-              "column_formats": "TODO_AUTHOR",
-              "derivations": "TODO_AUTHOR"
-            },
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#4.4",
-            "title": "Bảng log lời gọi NCC (giờ UTC, loại dòng, client NCC, path, status, response) và ghi chú gọi NCC lỗi / không thấy log / chưa đọc được log",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s04d_log_rows"
-            ],
-            "id": "s04e_facts",
-            "params": {
-              "column_formats": "TODO_AUTHOR",
-              "derivations": "TODO_AUTHOR"
-            },
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#4.5",
             "title": "Kiểm ảnh requester (ảnh pending, ảnh đối tác đủ 3 thông tin, đúng mã) và dữ kiện kết luận của lượt (một dòng)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s04e_facts"
+              "s04c_facts"
             ],
             "id": "s06a_detect",
             "params": {
@@ -1169,7 +1124,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#6.3",
-            "title": "Kết quả kiểm tra của đơn (Bước 4.1 + 4.2 + log NCC + ảnh)",
+            "title": "Kết quả kiểm tra của đơn (Bước 4.1 + 4.2 + ảnh; chưa tra log NCC)",
             "type": "ai_generated"
           },
           {
@@ -1185,7 +1140,7 @@
               "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#6.4",
-            "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt (thay Bước 4.3, gồm bảng log NCC)",
+            "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt (thay Bước 4.3; chưa có bảng log NCC)",
             "type": "ai_generated"
           },
           {

@@ -127,17 +127,25 @@ def _rows(conn, sql: str, params: tuple) -> list[dict]:
 # ── person checks ────────────────────────────────────────────────────────────
 
 
-def _approver_pat_servers(conn, *, tenant_id: str, workflow_id: str, definition: dict,
-                          step_id: str) -> list[str]:
-    """Servers the ``approver_pat`` usages gated by approval ``step_id`` call."""
+def gated_strategy_servers(conn, *, tenant_id: str, workflow_id: str, definition: dict,
+                           step_id: str, strategy: str) -> list[str]:
+    """Servers the usages gated by approval ``step_id`` call with token ``strategy``."""
     from .tools.mcp_credentials_resolve import definition_usages, usage_strategies
-    from .tools.mcp_person_pat import APPROVER_PAT
 
     strategies = usage_strategies(conn, tenant_id=tenant_id, workflow_id=workflow_id)
     gated = set(gated_step_ids(definition, step_id))
     return sorted({u["server_key"] for u in definition_usages(definition)
-                   if strategies.get(u["server_key"]) == APPROVER_PAT
+                   if strategies.get(u["server_key"]) == strategy
                    and str(u.get("usage_id")).split("[", 1)[0] in gated})
+
+
+def _approver_pat_servers(conn, *, tenant_id: str, workflow_id: str, definition: dict,
+                          step_id: str) -> list[str]:
+    """Servers the ``approver_pat`` usages gated by approval ``step_id`` call."""
+    from .tools.mcp_person_pat import APPROVER_PAT
+
+    return gated_strategy_servers(conn, tenant_id=tenant_id, workflow_id=workflow_id,
+                                  definition=definition, step_id=step_id, strategy=APPROVER_PAT)
 
 
 def account_refusal(person: str) -> str | None:

@@ -60,6 +60,8 @@ def _derive(wf_id: str, step: str, rows: list[dict]) -> list[dict]:
 
     if step == "s00b_ticket_facts":
         rows = [_with_gate(wf_id, r) for r in rows]
+        if wf_id == SR232:  # #2523: SR-23.2 s00b reads the ticket's Monitor (a row may still override it)
+            rows = [{"monitor_email": "monitor.mau23@mock.example", **r} for r in rows]
     out = asyncio.run(derive_column.execute(_steps(wf_id)[step]["params"], pd.DataFrame(rows),
                                             OpContext(expr=ExprEngine())))
     return out.to_dict("records")
@@ -127,6 +129,7 @@ def _with_gate(wf_id: str, row: dict) -> dict:
 
 # --------------------------------------------------------------------------------- B1
 ORDER = "ICT-MOCK-0201"
+ORDER_23 = "99001000000000000002101"  # 23 digits: an order code, never a user code
 USER_OK = "Mã user thao tác: NV-MOCK-011."
 GOAL_OK = "Mong muốn: xác nhận KM áp đúng điều kiện."
 TIME_OK = "Áp lúc 10:02 ngày 04/11/2026."
@@ -156,6 +159,8 @@ CASES_232 = [
     ("user_other_wording", f"Nhân viên 106119 thao tác. {PROMO_OK} {TIME_OK} {GOAL_OK}", []),
     ("user_nv_wording", f"NV 106119 thao tác. {PROMO_OK} {TIME_OK} {GOAL_OK}", []),
     ("user_without_digit_is_not_a_code", f"Mã user thao tác: khuyentb. {PROMO_OK} {TIME_OK} {GOAL_OK}", [M_USER]),
+    # #2505: a 23-digit order code after «user tạo đơn» is the order, not the user (#2132 F-2)
+    ("order_code_after_user_tao_don_is_not_a_user", f"Nhờ check user tạo đơn {ORDER_23} lúc 08:05. {PROMO_OK} {TIME_OK} {GOAL_OK}", [M_USER]),
     ("goal_without_colon", f"{USER_OK} {PROMO_OK} {TIME_OK} Mong muốn kiểm tra lại điều kiện KM.", []),
     ("goal_label_without_text", f"{USER_OK} {PROMO_OK} {TIME_OK}\nMong muốn:\nXin cảm ơn.", [M_GOAL]),
     ("goal_asked_with_de_nghi", f"{USER_OK} {PROMO_OK} {TIME_OK} Đề nghị kiểm tra điều kiện áp dụng.", []),
@@ -199,12 +204,13 @@ def test_b1_one_table_feeds_both_workflows_and_every_pattern_fits_the_expression
     from services.runtime.specs.expr_text import _MAX_REGEX_PATTERN
 
     table = _table("ams_required_fields")
-    assert table["version"] == "1.1.7"  # #2465: W1-01 1.63.0 (SR-04.2 confirm); #2394 fix: ask; #2394: + INC-21.1 shop, print_type; #2333: W1 ams_required_fields 1.0.0 = W2 ams_ticket_required_fields 1.7.0; 1.7.0 (#2333): + column ask, + the W1-01 presence rules and the sheet rows of the Done + Testing use cases; 1.6.0 (#2275): + column source, + the INC-15.1 set; 1.5.0 (#2132): + the SR-22.1 set; 1.4.0 (#2090): + the SR-22.2 set; 1.3.0 (#2126): + the SR-23.1 set
+    assert table["version"] == "1.1.12"  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); #2394 fix: ask; #2394: + INC-21.1 shop, print_type; #2333: W1 ams_required_fields 1.0.0 = W2 ams_ticket_required_fields 1.7.0; 1.7.0 (#2333): + column ask, + the W1-01 presence rules and the sheet rows of the Done + Testing use cases; 1.6.0 (#2275): + column source, + the INC-15.1 set; 1.5.0 (#2132): + the SR-22.1 set; 1.4.0 (#2090): + the SR-22.2 set; 1.3.0 (#2126): + the SR-23.1 set
     assert {r["use_case"] for r in table["rows"]} == {"SR-22.1", "SR-22.2", "SR-23.1", "SR-23.2", "SR-23.3", "INC-15.1"} | {  # + SR-22.1 (#2132), INC-15.1 (#2275)
         "INC-01.1", "INC-05.1", "INC-16.1", "INC-16.2", "SR-06.1", "SR-07.1", "SR-08.1", "SR-09.1", "SR-10.1",  # #2333: W1-01 presence rules
         "INC-03.1", "INC-03.2", "INC-07.1", "INC-08.1", "INC-11.1", "INC-14.1", "INC-15.2", "INC-19.1", "INC-21.1", "SR-13.1",  # #2333: sheet rows
         "SR-24.01",  # #2377: sku + shop (W1-01 branch B asks before the use case)
         "SR-04.2",  # #2465: SĐT, khách đồng ý mất quyền lợi, confirm Trưởng bộ phận CSKH
+        "SR-05.1",  # #2463: mã shop (bảng KSNH)
         "SR-22.3", "INC-02.3"}  # #2451: SR-22.3 W1 rows (67c0d141); INC-02.3 (#2437, 2bbb2b4b)
     for sid in ("s00r_required",):  # #2333: the shared gate reads the table (s00b no longer)
         for wf_id in (SR231, SR232, SR233):
@@ -382,7 +388,7 @@ def test_b1_f1_f2_the_other_readers_of_the_ticket_text_see_the_same_normalised_t
 
 
 def test_b1_f1_f2_versions_and_the_provenance_line_numbers():
-    assert _table("ams_required_fields")["version"] == "1.1.7"  # #2465: W1-01 1.63.0 (SR-04.2 confirm); + INC-21.1 shop, print_type (#2394); + SR-22.2 (#2090), SR-22.1 (#2132), INC-15.1 + source (#2275), + ask + every use case (#2333)
+    assert _table("ams_required_fields")["version"] == "1.1.12"  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); + INC-21.1 shop, print_type (#2394); + SR-22.2 (#2090), SR-22.1 (#2132), INC-15.1 + source (#2275), + ask + every use case (#2333)
     status = _table("ams_oms_order_status")
     assert status["version"] == "1.0.1"
     # review F-7: OrderStatus is at :2-9 of order-status.enum.ts (:159 is EmployeeStep), still «Chưa xác minh»
@@ -391,7 +397,7 @@ def test_b1_f1_f2_versions_and_the_provenance_line_numbers():
     assert "Chưa xác minh" in status["description"]
     versions = {w["id"]: w["version"] for w in _pack()["workflows"] if w["id"] in (SR231, SR232, SR233)}
     # #2259: each +0.0.1 — the W1-02 hand-off carries item_key + item_version + single_card
-    assert versions == {SR231: "1.0.6", SR232: "1.3.5", SR233: "1.1.5"}  # #2333: +0.0.1 each (table ams_required_fields of W1); #2126: D-9 / T-5 + review !530 Δ-F2; + columns_only on s03a_detect  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert versions == {SR231: "1.0.6", SR232: "1.3.6", SR233: "1.1.5"}  # #2523: SR-23.2 reads as the Monitor (+0.0.1); #2333: +0.0.1 each (table ams_required_fields of W1); #2126: D-9 / T-5 + review !530 Δ-F2; + columns_only on s03a_detect  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
 
 
 def test_b1_f9_the_two_workflows_and_the_tables_are_byte_equal_to_the_generator():

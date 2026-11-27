@@ -96,7 +96,7 @@ def test_masterdata_carries_roles_and_only_verified_single_usernames():
     import re
 
     rows = _table(_pack(), "ams_assignee_by_pl")
-    assert len(rows) == 38 and {frozenset(r) for r in rows} == \
+    assert len(rows) == 37 and {frozenset(r) for r in rows} == \
         {frozenset({"project", "pl", "assignee_role", "assignee"})}
     assert all(re.match(r"^(Dev )?[Pp]hụ trách", r["assignee_role"]) for r in rows)
     named = [r for r in rows if r["assignee"]]
@@ -209,10 +209,10 @@ def _custom_fields(ctx, chain: str, monitor: str, pl: str = "PL1.2", epic: str =
            "assignee": "", "duedate_override": "", "pl": pl, "project_key": "TADS",
            "monitor": monitor, "edit_fields": edit_fields or EDIT_FIELDS, "ticket_note": "", "epic": epic,
            "assignee_team": "", "team_assignee": "",
-           # every column the step's ``inputs.rows`` declares (s00_run_inputs: one PL ⇒
-           # pl_all == pl; a hand-off without the flag ⇒ monitor_only False)
+           # every column of the step's inputs.rows (one PL ⇒ pl_all == pl; no flag ⇒ monitor_only False)
            "pl_all": pl, "monitor_only": False,
-           "chain_map": [{"project": "TADS", "pl": "PL1.2", "chain": chain}], "pl_rows": []}
+           "chain_map": [{"project": "TADS", "pl": "PL1.2", "chain": chain}], "pl_rows": [], "run_started": None,
+           "will_confirm": False, "confirmed_run": False}
     out = asyncio.run(Interpreter().run_skill_spec(
         spec, {"rows": pd.DataFrame([row])}, extra={"run_id": "t", "step_id": "t"}))
     return out.outputs["rows_derived"].iloc[0].to_dict()
@@ -470,7 +470,7 @@ def test_monitor_and_field_tables_are_data_usernames_only():
     # #2218 (spec ams-inc-15-1-aegis OQ-7/OQ-9): only INC-15.1 needs an ams_monitors Monitor
     fields = _table(pack, "ams_use_case_fields")
     # #2451: + INC-13.1 (#2293, 1ffc7c86), + INC-06.1 (#2414, 3507762e)
-    assert {r["use_case"] for r in fields if r["monitor_ams_required"]} == {"INC-06.1", "INC-07.1", "INC-13.1", "INC-15.1", "INC-19.1", "SR-22.2", "SR-24.01"}  # + SR-24.01 (#2469, khuôn #2218); + SR-22.2 (#2090, khuôn #2218); + INC-07.1 (#2177); + INC-19.1 (#2219)
+    assert {r["use_case"] for r in fields if r["monitor_ams_required"]} == {"INC-06.1", "INC-07.1", "INC-13.1", "INC-15.1", "INC-19.1", "SR-22.1", "SR-22.2", "SR-24.01"}  # + SR-22.1 (#2502, khuôn #2218); + SR-24.01 (#2469, khuôn #2218); + SR-22.2 (#2090, khuôn #2218); + INC-07.1 (#2177); + INC-19.1 (#2219)
     assert [{k: v for k, v in r.items() if k != "monitor_ams_required"} for r in fields
             if r["use_case"] != "SR-04.2"] == [  # #2465: SR-04.2 row pinned in test_ams_2465
         {"project": "TADS", "use_case": "SR-10.1", "pl": "PL8. Hệ thống khác",
@@ -698,23 +698,23 @@ def test_w1_02_fields_only_card_title_and_inputs_read_before_the_ticket():
     steps = w2["steps"]
     assert steps[0]["id"] == "s00_run_inputs" and steps[0]["depends_on"] == []
     gate = "not s00_run_inputs.rows_derived.0.fields_only_run"
-    # #2335 (R-6 review): the draft is split by whether the run carries a conclusion —
-    # either way never on a fields_only run
+    # #2335/#2474 (+#2517 no_conclusion): conclusion draft only for a reply without a note
+    r, n, nc = "s00_run_inputs.rows_derived.0.reply_ready", "s02e_transform.rows_derived.0.has_note", "s00_run_inputs.rows_derived.0.no_conclusion_run"
     assert _step(pack, "wf_ams_w1_02", "s04_narrative")["guard"] == \
-        gate + " and not s00_run_inputs.rows_derived.0.reply_ready"
+        f"({gate} and (not {r} or {n}) and not skip_narrative and not {nc}) and not (reply_only and {r})"
     assert _step(pack, "wf_ams_w1_02", "s04k_conclusion_narrative")["guard"] == \
-        gate + " and s00_run_inputs.rows_derived.0.reply_ready"
+        f"({gate} and {r} and not {n} and not skip_narrative and not {nc}) and not (reply_only and {r})"
     # #2135: the comment also carries the transition_only conjunct (mcp_gate: implied by s05)
     # #2226 (spec ams-w1-02-aegis D-7.3): and «not conclusion_lane» — s05_approval's guard
     # gained it (a conclusion run has its own card s05c), so the write must imply it too
     # #2259 (spec ams-w1-02-single-card D-4): and «not assign_only_run» — the assign-only run
     # has its own card s05a, so the review card's branch carries the same exclusion
-    assert _step(pack, "wf_ams_w1_02", "s06b_jira_add_comment")["guard"] == (
+    assert _step(pack, "wf_ams_w1_02", "s06b_jira_add_comment")["guard"] == "(" + (
         gate + " and not s00_run_inputs.rows_derived.0.transition_only_run"
         " and not s02h_ticket_state.rows_derived.0.conclusion_lane"
         " and not s00_run_inputs.rows_derived.0.assign_only_run"
         # #2451: #2380 (0ef3ae49) — a chat-decided run wrote through the chat card already
-        " and not s00_run_inputs.rows_derived.0.chat_decided_run")
+        " and not s00_run_inputs.rows_derived.0.chat_decided_run") + f") and not (reply_only and {r})"
     assert _step(pack, "wf_ams_w1_02", "s05_approval")["payload"]["title"] == \
         "${s00_run_inputs.rows_derived.0.card_title_run}"  # #2310: no ticket summary
     early = _step(pack, "wf_ams_w1_01", "s07e_fields_handoff")["params"]["handoff_inputs"]
@@ -785,8 +785,8 @@ def test_inc21_boom_tickets_route_to_their_workflow_and_exclusions_do_not():
     assert {t["name"]: t["version"] for t in pack["tables"]
             if t["name"] in ("ams_use_case_routes", "ams_use_case_keywords",
                              "ams_use_case_fields")} == {
-        "ams_use_case_routes": "1.13.0", "ams_use_case_keywords": "1.16.0",
-        "ams_use_case_fields": "1.27.0"}  # #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.1 + INC-12.3 fields (ci sync: above 1.11.0 / 1.13.0 / 1.21.0); #2053 INC-02.3 five FADS keyword rows (1.13.0); #2205 SR-24.01 (route, 6 TADS keyword rows, fields; one minor above ci 1.9.0 / 1.10.0 / 1.20.0); #2293 INC-13.1 route / keyword / monitor_ams_required; #2219 INC-19.1 monitor_ams_required; #2177 INC-07.1 monitor_ams_required; #2263 SR-05.1 row (1.17.0); #2090 SR-22.2 monitor_ams_required; #2253 INC-20.1 merged into INC-03.1 (route + keyword rows); #2091 INC-11.1 row TADS → VADS (OQ-16); #2218 monitor_ams_required; #2171 INC-14.1 monitor_only; #2132 SR-22.1 (route, TADS «log thao tác» row, fields); #2090 SR-22.2 (route, its TADS keyword rows, fields; keywords 1.8.0 voucher + KM); #2126 SR-23.1 (T-2: its 3 FADS keyword rows); #2077 SR-22.3 + keyword project; #2084 SR-23.2;
+        "ams_use_case_routes": "1.14.0", "ams_use_case_keywords": "1.17.0",
+        "ams_use_case_fields": "1.29.0"}  # #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.1 + INC-12.3 fields (ci sync: above 1.11.0 / 1.13.0 / 1.21.0); #2053 INC-02.3 five FADS keyword rows (1.13.0); #2205 SR-24.01 (route, 6 TADS keyword rows, fields; one minor above ci 1.9.0 / 1.10.0 / 1.20.0); #2293 INC-13.1 route / keyword / monitor_ams_required; #2219 INC-19.1 monitor_ams_required; #2177 INC-07.1 monitor_ams_required; #2263 SR-05.1 row (1.17.0); #2090 SR-22.2 monitor_ams_required; #2253 INC-20.1 merged into INC-03.1 (route + keyword rows); #2091 INC-11.1 row TADS → VADS (OQ-16); #2218 monitor_ams_required; #2171 INC-14.1 monitor_only; #2132 SR-22.1 (route, TADS «log thao tác» row, fields); #2090 SR-22.2 (route, its TADS keyword rows, fields; keywords 1.8.0 voucher + KM); #2126 SR-23.1 (T-2: its 3 FADS keyword rows); #2077 SR-22.3 + keyword project; #2084 SR-23.2;
     # #2091 INC-11.1; #2055 INC-15.2; #2085 SR-23.3 (1.5.1: problem rows 0.05, review P2-7;
     # fields 1.9.0: ci already ships 1.8.0 with the INC-15.2 row — review F-1)
     dispatch = next(st for w in pack["workflows"] if w["id"] == "wf_ams_w1_01"
