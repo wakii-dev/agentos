@@ -10,7 +10,8 @@
     "#2403: đọc sổ bình luận theo tenant/ticket trước ams_ticket_required_check@1.2.0; không đổi nội dung bình luận.",
     "1.1.0 (#2132 tiếp, chuẩn INC-08.1 điểm 4 + 6; tái hiện CI run_fb2ae32d13144ed1 / TADS-67457: handoff missing_info không mang chữ phản hồi Requester): s03d thêm reply_result / reply_cause — chữ là DỮ LIỆU của ams_w2_conclusions 1.34.0 (requester_reply_result / requester_reply_cause, đọc qua s03b), «Đơn <mã>: » khi mã hợp lệ, mục ticket còn thiếu đứng trước nguyên nhân khi missing_info / info_incomplete; s03e_handoff business_keys + reply_cause, reply_result; ảnh truyền evidence_ref + evidence_filename (như INC-08.1), bỏ evidence_files. Bảng có dòng cho MỌI kết luận s03a (missing_info, order_not_found, info_incomplete không PL; order_read PL1.1). UC vẫn tự kiểm dữ liệu ticket (bỏ cổng UC chờ diff W1, như SR-13.1). Review P2: s03e_handoff chỉ chạy khi s03b tìm THẤY dòng bảng (rows_mapped.0.conclusion — table_lookup là left merge, check_id luôn còn); không có dòng ⇒ degrade nêu kết luận + project (như INC-08.1 s03h), không chuyển W1-02 với PL + chữ rỗng.",
     "1.1.1 (#2485, khuôn SR-22.2 #2433): Bước 5 có Assignee — s03d thêm team_row + handoff_team (team của dòng ams_w2_conclusions khi có PL; ams_w2_conclusions 1.36.0: order_read mang team rsa_offline), s03e_handoff truyền assignee_team (business_keys + handoff_inputs) ⇒ W1-02 tra ams_team_pic theo Project + đội thay cho 3 người của PL1.1.",
-    "1.2.0 (#2502, E2E TADS-67672 run_9ec0dac25d64414a + rà senior): Monitor do người chạy chọn trong chat (khuôn #2218: ô monitor bắt buộc = ô INC-15.1, s00m_monitor_email ⇒ SSO tra RSA, W1-02 nhận đúng username; W1 ams_use_case_fields monitor_ams_required); comment theo #2474 (lý do kết luận không «Bước N», không lời nhờ Requester / việc của AMS, bỏ câu «Chuyển PL…, người phụ trách…»; bảng user ghi «chỉ lần cuối mỗi bước»); ảnh: nguồn «hệ thống Long Châu», trạng thái không «(mã n)», không tên API / aegis / mã lượt chạy. 1.2.1 — rà độc lập (#2502): ảnh + bảng trên phiếu cột «Bước (chỉ lần cuối mỗi bước)»; lý do order_read không trỏ «xem bảng / ảnh»; nhãn phiếu không «RSA», «chuyển PL», «(Bước 5 / 8)»; mô tả / tiêu đề bước «Monitor đã chọn»."
+    "1.2.0 (#2502, E2E TADS-67672 run_9ec0dac25d64414a + rà senior): Monitor do người chạy chọn trong chat (khuôn #2218: ô monitor bắt buộc = ô INC-15.1, s00m_monitor_email ⇒ SSO tra RSA, W1-02 nhận đúng username; W1 ams_use_case_fields monitor_ams_required); comment theo #2474 (lý do kết luận không «Bước N», không lời nhờ Requester / việc của AMS, bỏ câu «Chuyển PL…, người phụ trách…»; bảng user ghi «chỉ lần cuối mỗi bước»); ảnh: nguồn «hệ thống Long Châu», trạng thái không «(mã n)», không tên API / aegis / mã lượt chạy. 1.2.1 — rà độc lập (#2502): ảnh + bảng trên phiếu cột «Bước (chỉ lần cuối mỗi bước)»; lý do order_read không trỏ «xem bảng / ảnh»; nhãn phiếu không «RSA», «chuyển PL», «(Bước 5 / 8)»; mô tả / tiêu đề bước «Monitor đã chọn».",
+    "1.2.2 (#2502, rà phần chênh fd6b3db3): dòng «Tra log» bỏ vế «người thao tác xem ở bảng user theo bước» (comment không có bảng; bảng user đã nằm trong comment); data_purpose «Monitor đã chọn»."
   ],
   "workflow": {
     "data_classes": [
@@ -19,7 +20,7 @@
       "employee_identifier",
       "ticket_content"
     ],
-    "data_purpose": "Đọc ticket Jira (kết nối Jira của chủ nhân viên số) và một đơn Long Châu trên RSA Thuốc qua aegis bằng phiên đăng nhập của Monitor ticket (trạng thái; giờ tạo / thu tiền / hoàn tất / chốt; sửa đơn lần cuối; hẹn giao hiện tại; mã NV theo từng bước) để kiểm ticket đã đủ thông tin chưa (số đơn, mô tả hành động, mã user, mong muốn) và trả user thao tác theo bước; chỉ đọc. Không đọc Log Center, không chuyển sang nhân viên số khác ngoài WF-W1-02; ghi chú ticket chỉ có một dòng trạng thái tra log. Không dữ liệu khách hàng. Một ảnh bằng chứng dựng từ dữ liệu của lượt (không phải ảnh chụp màn hình), chỉ lên ticket qua WF-W1-02 sau khi AMS duyệt.",
+    "data_purpose": "Đọc ticket Jira (kết nối Jira của chủ nhân viên số) và một đơn Long Châu trên RSA Thuốc qua aegis bằng phiên đăng nhập của Monitor đã chọn (trạng thái; giờ tạo / thu tiền / hoàn tất / chốt; sửa đơn lần cuối; hẹn giao hiện tại; mã NV theo từng bước) để kiểm ticket đã đủ thông tin chưa (số đơn, mô tả hành động, mã user, mong muốn) và trả user thao tác theo bước; chỉ đọc. Không đọc Log Center, không chuyển sang nhân viên số khác ngoài WF-W1-02; ghi chú ticket chỉ có một dòng trạng thái tra log. Không dữ liệu khách hàng. Một ảnh bằng chứng dựng từ dữ liệu của lượt (không phải ảnh chụp màn hình), chỉ lên ticket qua WF-W1-02 sau khi AMS duyệt.",
     "definition": {
       "domain": "ams",
       "inputs": [
@@ -935,7 +936,7 @@
               },
               {
                 "as": "log_note",
-                "expr": "'' if col['code_valid'] == 0 else ('không tra log — chưa đọc được đơn' if col['found'] == 0 else (('log đã hết hạn lưu (đơn tạo ngày ' + dt_text(col['log_from'], 'dd/MM/yyyy') + ', ' + cell_text(col['log_age_days']) + ' ngày trước ' + col['as_of_label'] + '; hạn lưu log ' + cell_text(col['retention']) + ' ngày)') if col['log_expired'] == 1 else 'không dùng Truy vết thao tác (log Long Châu không ghi mã NV); người thao tác xem ở bảng user theo bước'))"
+                "expr": "'' if col['code_valid'] == 0 else ('không tra log — chưa đọc được đơn' if col['found'] == 0 else (('log đã hết hạn lưu (đơn tạo ngày ' + dt_text(col['log_from'], 'dd/MM/yyyy') + ', ' + cell_text(col['log_age_days']) + ' ngày trước ' + col['as_of_label'] + '; hạn lưu log ' + cell_text(col['retention']) + ' ngày)') if col['log_expired'] == 1 else 'không dùng Truy vết thao tác (log Long Châu không ghi mã NV)'))"
               }
             ]
           },
@@ -1460,7 +1461,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.2.1"
+    "version": "1.2.2"
   },
   "external_tables": [
     "ams_required_fields"

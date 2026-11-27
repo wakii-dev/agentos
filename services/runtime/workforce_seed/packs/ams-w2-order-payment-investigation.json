@@ -35608,7 +35608,7 @@
         "employee_identifier",
         "ticket_content"
       ],
-      "data_purpose": "Đọc ticket Jira (kết nối Jira của chủ nhân viên số) và một đơn Long Châu trên RSA Thuốc qua aegis bằng phiên đăng nhập của Monitor ticket (trạng thái; giờ tạo / thu tiền / hoàn tất / chốt; sửa đơn lần cuối; hẹn giao hiện tại; mã NV theo từng bước) để kiểm ticket đã đủ thông tin chưa (số đơn, mô tả hành động, mã user, mong muốn) và trả user thao tác theo bước; chỉ đọc. Không đọc Log Center, không chuyển sang nhân viên số khác ngoài WF-W1-02; ghi chú ticket chỉ có một dòng trạng thái tra log. Không dữ liệu khách hàng. Một ảnh bằng chứng dựng từ dữ liệu của lượt (không phải ảnh chụp màn hình), chỉ lên ticket qua WF-W1-02 sau khi AMS duyệt.",
+      "data_purpose": "Đọc ticket Jira (kết nối Jira của chủ nhân viên số) và một đơn Long Châu trên RSA Thuốc qua aegis bằng phiên đăng nhập của Monitor đã chọn (trạng thái; giờ tạo / thu tiền / hoàn tất / chốt; sửa đơn lần cuối; hẹn giao hiện tại; mã NV theo từng bước) để kiểm ticket đã đủ thông tin chưa (số đơn, mô tả hành động, mã user, mong muốn) và trả user thao tác theo bước; chỉ đọc. Không đọc Log Center, không chuyển sang nhân viên số khác ngoài WF-W1-02; ghi chú ticket chỉ có một dòng trạng thái tra log. Không dữ liệu khách hàng. Một ảnh bằng chứng dựng từ dữ liệu của lượt (không phải ảnh chụp màn hình), chỉ lên ticket qua WF-W1-02 sau khi AMS duyệt.",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -36518,7 +36518,7 @@
                 },
                 {
                   "as": "log_note",
-                  "expr": "'' if col['code_valid'] == 0 else ('không tra log — chưa đọc được đơn' if col['found'] == 0 else (('log đã hết hạn lưu (đơn tạo ngày ' + dt_text(col['log_from'], 'dd/MM/yyyy') + ', ' + cell_text(col['log_age_days']) + ' ngày trước ' + col['as_of_label'] + '; hạn lưu log ' + cell_text(col['retention']) + ' ngày)') if col['log_expired'] == 1 else 'không dùng Truy vết thao tác (log Long Châu không ghi mã NV); người thao tác xem ở bảng user theo bước'))"
+                  "expr": "'' if col['code_valid'] == 0 else ('không tra log — chưa đọc được đơn' if col['found'] == 0 else (('log đã hết hạn lưu (đơn tạo ngày ' + dt_text(col['log_from'], 'dd/MM/yyyy') + ', ' + cell_text(col['log_age_days']) + ' ngày trước ' + col['as_of_label'] + '; hạn lưu log ' + cell_text(col['retention']) + ' ngày)') if col['log_expired'] == 1 else 'không dùng Truy vết thao tác (log Long Châu không ghi mã NV)'))"
                 }
               ]
             },
@@ -37049,7 +37049,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.1"
+      "version": "1.2.2"
     },
     {
       "data_classes": [

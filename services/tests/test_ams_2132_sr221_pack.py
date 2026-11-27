@@ -91,7 +91,7 @@ def test_a_fragment_carried_verbatim_equal_to_the_generator_long_chau_only():
     assert json.dumps(_wf(), ensure_ascii=False, indent=2) == json.dumps(gen, ensure_ascii=False, indent=2)
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert (_wf()["version"], _wf()["status"]) == ("1.2.1", "published")  # 1.2.1: rà độc lập (ảnh / phiếu «chỉ lần cuối mỗi bước»); 1.2.0: Monitor chọn khi chạy + comment #2474 (#2502); 1.1.1: assignee_team (#2485); 1.1.0: reply_* + evidence_ref (#2132)
+    assert (_wf()["version"], _wf()["status"]) == ("1.2.2", "published")  # 1.2.2: «Tra log» không trỏ bảng; 1.2.1: rà độc lập (ảnh / phiếu «chỉ lần cuối mỗi bước»); 1.2.0: Monitor chọn khi chạy + comment #2474 (#2502); 1.1.1: assignee_team (#2485); 1.1.0: reply_* + evidence_ref (#2132)
     assert _wf()["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert [s["id"] for s in _wf()["definition"]["steps"]] == STEPS
     assert not [s for s in _wf()["definition"]["steps"] if s["type"] == "approval"]
@@ -425,7 +425,7 @@ def test_a_conclusion_without_a_table_row_degrades_instead_of_an_empty_hand_off(
 # ------------------------------------------------------------------------------- #2502 R-11 / R-12 / R-14
 # process step numbers («Bước 8:», «(Bước 2.1)») — not RSA's own step label «bước 99 chưa có nghĩa»
 TECH_NOTE = re.compile(r"\bbước\s*\d+(?:\.\d+)?\s*[:)/→]|\(\s*bước\s*\d|\brsa\b|\baegis\b|\bapi\b|\brun_[0-9a-f]{3,}|đề\s+nghị\s+requester|chuyển\s+pl|"
-                       r"người\s+phụ\s+trách|\bams\s+[^\W\d_]|xem\s+(?:bảng|ảnh)", re.IGNORECASE)  # rà độc lập P2-2: no «xem bảng / ảnh»
+                       r"người\s+phụ\s+trách|\bams\s+[^\W\d_]|xem\s+(?:ở\s+)?(?:bảng|ảnh)", re.IGNORECASE)  # rà độc lập P2-2 + phần chênh: no «xem (ở) bảng / ảnh»
 
 
 def test_the_note_is_data_result_reason_only_on_every_branch():
@@ -457,7 +457,12 @@ def test_the_evidence_image_names_no_system_tool_or_run():
     table = next(r for r in _wf()["definition"]["result_steps"] if r["step"] == "s02a_people_table")
     assert table["labels"]["step_label"] == last
     shown = json.dumps(_wf()["definition"]["result_steps"], ensure_ascii=False)
-    assert not re.search(r"\bRSA\b|chuyển PL|\(Bước \d", shown), shown  # P3-3: labels on the card
+    assert not re.search(r"\brsa\b|chuyển\s+pl|bước\s*\d", shown, re.IGNORECASE), shown  # P3-3: labels on the card
+    # P3-2: the definition says the Monitor is the chosen one, never the ticket's
+    wf = _wf()
+    shown_wf = [wf["description"], wf["data_purpose"]] + [s["title"] for s in wf["definition"]["steps"]]
+    assert not [x for x in shown_wf if re.search(r"Monitor (?:của )?ticket", x)], shown_wf
+    assert "Monitor đã chọn" in wf["data_purpose"]
 
 
 def test_the_hand_off_pins_the_chosen_monitor_the_team_and_the_reply_on_every_branch():
