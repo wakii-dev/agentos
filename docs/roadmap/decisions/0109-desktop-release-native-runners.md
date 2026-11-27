@@ -75,6 +75,13 @@ Cho phép **một** ngoại lệ G13: build native macOS aarch64 của RAI Cowor
 | A9 | Đọc khoá updater và credential S3 từ Vault bằng plugin Vault (bản gốc) | Jenkins không có plugin HashiCorp Vault (2026-11-20). B chọn Jenkins credentials, chấp nhận rủi ro ở mục Negative; Vault giữ giá trị gốc. |
 | A7 | Keychain riêng cho Cowork | Lối thoát nếu IT phản đối việc mở khoá keychain dùng chung (OQ-21); chưa chọn vì cần IT cài chứng chỉ lại. |
 
+## Bổ sung 2026-11-25: job prod và miễn bước duyệt thứ hai (spec R-16, §Design 21)
+
+- **Quyết định của B.** Job `infra/jenkins/cowork-release-prod.Jenkinsfile` phân phối bản macOS prod qua App Center; "chạy job là lên", không có bước duyệt thứ hai; `IsForce` mặc định bật.
+- **Phạm vi miễn (G11).** Chỉ thao tác phát hành của job này. MR vào `ci` vẫn review như thường.
+- **Còn lại để chặn.** `COWORK_RELEASE_DRY_RUN` mặc định `1`; kênh và AppId cố định trong file; job không bind khoá updater hay credential S3; job ci từ chối AppId của kênh khác.
+- **Rủi ro còn lại.** Ai bấm được job thì phát hành được và ép mọi người dùng cập nhật. Bản chưa notarize (Apple đang trả 401) làm macOS cảnh báo. Không có rollback tự động: gỡ bản lỗi bằng cách xử lý version trên App Center.
+
 ## Implementation Tasks
 
 ### Infra (CI)
