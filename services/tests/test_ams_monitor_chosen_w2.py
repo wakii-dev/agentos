@@ -33,6 +33,7 @@ CASES = {
     "wf_ams_sr_22_2": ("SR-22.2", "s03e_handoff", {"n_no_monitor_degrades"}),
     "wf_ams_inc_19_1": ("INC-19.1", "s03d_handoff", {"h_no_monitor"}),
     "wf_ams_inc_07_1": ("INC-07.1", "s03d_handoff", {"g_no_monitor"}),
+    "wf_ams_sr_22_1": ("SR-22.1", "s03e_handoff", {"i_no_monitor_degrades"}),  # #2502 (E2E TADS-67672)
 }
 
 

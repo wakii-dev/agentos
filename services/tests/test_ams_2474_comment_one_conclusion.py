@@ -510,7 +510,8 @@ def test_sr_22_1_note_carries_the_data_and_the_conclusion_on_every_branch():
         assert out["handoff_team"] == ("rsa_offline" if row["pl"] else None), check_id
         assert "Kết luận: " + reason in note, check_id  # result + why (the rule's reason)
         if found:
-            assert "User thao tác theo bước: tạo: 10001" in note  # the data checked
+            # the data checked; #2502 R-13: the table is the last person per step, said so
+            assert "User thao tác theo bước (chỉ lần cuối mỗi bước, không phải lịch sử): tạo: 10001" in note
         if check_id == "info_incomplete":
             assert "Ticket chưa nêu: user thao tác" in note
         if check_id == "missing_info":
