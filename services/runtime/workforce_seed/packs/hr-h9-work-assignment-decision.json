@@ -32,7 +32,7 @@
     }
   ],
   "pack_id": "hr-h9-work-assignment-decision",
-  "pack_version": "1.2.0",
+  "pack_version": "1.2.1",
   "requested_by": "khoipd",
   "schema": 2,
   "tables": [],
@@ -1555,7 +1555,7 @@
           "time_zone": "Asia/Ho_Chi_Minh"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.2.1"
     }
   ]
 }
