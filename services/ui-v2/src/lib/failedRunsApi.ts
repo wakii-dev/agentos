@@ -7,6 +7,7 @@
  * backend chỉ trả MÃ (`summary_code`, `hint_code`), FE ghép câu theo mã — không chép câu của upstream.
  */
 import { call } from "@/lib/http";
+import type { RunSummaryResultTable } from "@/lib/teachRunResultApi";
 
 /** Vòng đời một dòng lỗi (R-5); danh sách chỉ trả `open`, chi tiết trả mọi trạng thái. */
 export type FailedRunStatus =
@@ -78,6 +79,9 @@ export interface FailedRunDetail extends FailedRunItem {
   /** Khối «Hệ thống đã giữ lại (chưa gửi)»: lệnh ghi / chuyển giao bị giữ (tối đa 50; `held_writes_cut` = còn nữa). */
   held_writes: FailedRunHeldWrite[];
   held_writes_cut: boolean;
+  /** #2533: bảng kết quả của lượt (`result_steps` của quy trình — INC-03: từng đơn); vắng khi quy
+   *  trình không khai. Cùng shape `GET /runs/{id}/summary`.results. */
+  results?: RunSummaryResultTable[];
 }
 
 /** Một lời gọi công cụ thành công (#2352): tóm tắt từ kết quả ĐÃ che dữ liệu nhạy cảm, tối đa 500 ký tự. */

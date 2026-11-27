@@ -2097,7 +2097,7 @@ class RunWorkflow(FrontierSchedulerMixin):
                         return outputs
                     # "continue" (or None) → proceed to the next step.
 
-            await finish_run(run_id, map_terminal_status(terminal_run_status(steps, _json_safe(outputs), degrade_enabled=workflow.patched(DEGRADE_PATCH), vars_=vars_), steps), vars_)
+            await finish_run(run_id, map_terminal_status(terminal_run_status(steps, _json_safe(outputs), degrade_enabled=workflow.patched(DEGRADE_PATCH), vars_=vars_), steps), vars_, steps)
             return outputs
         except CancelledError:
             # MR-F / Hazard-2: a cancelled run must STAY cancelled. Temporal

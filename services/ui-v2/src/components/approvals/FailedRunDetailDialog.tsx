@@ -14,6 +14,7 @@ import { Modal } from "@/components/sessions/Modal";
 import { Badge, Button, ErrorNote, Spinner } from "@/components/ui";
 import { FAILED_MSG, failedRunSummary } from "@/components/approvals/FailedRunsPanel.messages";
 import { HeldWrites, ReadResults } from "@/components/approvals/FailedRunEvidence";
+import { ResultTable } from "@/components/runs/RunResultTables";
 import { listLoadErrorMessage } from "@/lib/approvalsApi";
 import { fmtDateTime } from "@/lib/format";
 import { t, type MessageDescriptor } from "@/lib/i18n";
@@ -139,6 +140,10 @@ export function FailedRunDetailDialog({ item, onClose }: { item: FailedRunItem; 
           <>
             <ReadResults detail={detail} />
             <FaultsTable detail={detail} review={item.kind === "needs_review"} />
+            {/* #2533 R-3: tình hình từng đơn (bảng kết quả quy trình khai) — AMS thấy đủ đơn đã kiểm / đơn cần xử lý tay */}
+            {(detail.results ?? []).map((table) => (
+              <ResultTable key={table.step_id} table={table} runId={item.run_id} />
+            ))}
             <HeldWrites detail={detail} />
             <Link
               to={`/runs/${encodeURIComponent(detail.run_id)}`}
