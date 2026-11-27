@@ -35,11 +35,12 @@ def _tool(name: str) -> dict:
 
 
 @pytest.mark.parametrize("name", ["getFamilyByCustomer", "findFamilyCustomer"])
-def test_a_404_is_the_absent_answer_and_a_500_stays_an_error(name):
+def test_404_and_for_now_500_are_the_absent_answer(name):
+    """TEMPORARY (#2539): be-helpdesk answers 500 for every error, «no family» included."""
     from services.runtime.tools import mcp_aegis_result as ar
 
     schema = _tool(name)["output_schema"]
-    assert schema[ar.ABSENT_KEY] == [404]
+    assert schema[ar.ABSENT_KEY] == [404, 500]
     assert "getFamilyById" != name and ar.ABSENT_KEY not in _tool("getFamilyById")["output_schema"]
 
 
@@ -104,3 +105,17 @@ def test_a_bare_cf_of_a_listed_person_counts():
     """#2497 escaped «\bcf\b» wrongly in listed_hits: a bare «cf» never matched."""
     got = _facts([_c("Trưởng CSKH", "36588", "cf")])
     assert (got["use_listed"], got["ok_allowed"]) == (1, 1)
+
+
+def test_the_real_helpdesk_500_text_becomes_an_empty_family_answer():
+    """TADS-67775: «call failed, status: 500, response: {...Internal server error}»."""
+    from services.runtime.tools.mcp_aegis_result import absent_output, upstream_status
+
+    result = {"isError": True, "content": [{"type": "text", "text": (
+        'call failed, status: 500, response: {"statusCode":500,'
+        '"message":"Internal server error"}')}]}
+    status = upstream_status(result)
+    assert status == 500
+    got = absent_output(_tool("getFamilyByCustomer")["output_schema"], status)
+    assert got is not None and not got.get("familyId")
+    assert absent_output(_tool("getFamilyByCustomer")["output_schema"], 502) is None
