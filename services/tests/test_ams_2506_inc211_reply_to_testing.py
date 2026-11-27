@@ -44,8 +44,8 @@ def test_published_and_authoring_have_one_derivation_and_the_same_handoff():
     steps = fixture.steps(pack)
     overlay = json.loads((fixture.PACKS / f'authoring/{fixture.W2}.json').read_text('utf-8'))
     authored = overlay['workflows'][fixture.WF]
-    assert next(w for w in pack['workflows'] if w['id'] == fixture.WF)['version'] == '1.11.0'  # #2406: 1.11.0; #2515: 1.10.0 (PL Data chỉ phân loại)
-    assert authored['version'] == '1.11.0'  # #2406: 1.11.0; #2515: 1.10.0 (PL Data chỉ phân loại)
+    assert next(w for w in pack['workflows'] if w['id'] == fixture.WF)['version'] == '1.12.0'  # #2518: 1.12.0 (dòng đội quyết định giao đội); #2406: 1.11.0; #2515: 1.10.0 (PL Data chỉ phân loại)
+    assert authored['version'] == '1.12.0'  # #2518: 1.12.0 (dòng đội quyết định giao đội); #2406: 1.11.0; #2515: 1.10.0 (PL Data chỉ phân loại)
     for sid in ('s05f_ticket_text', 's05h_handoff'):
         assert {k: steps[sid].get(k) for k in authored['steps'][sid]} == authored['steps'][sid]
     assert sum(d['as'] == 'reply_to_testing'

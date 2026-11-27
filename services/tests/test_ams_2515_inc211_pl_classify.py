@@ -90,10 +90,10 @@ def test_mixed_data_error_on_top_of_8b_is_a_team_handover():
     assert out["reply_text"] == ""
 
 
-def test_mixed_8b_on_top_of_a_data_error_follows_the_top_row():
-    """The top row decides (s05c sorts by priority; here the caller hands 8b first)."""
+def test_mixed_8b_on_top_of_a_data_error_is_still_a_team_handover():
+    """#2518 (rule (a)): ANY row needing a team decides the hand-over, whatever row is on top."""
     out = one._render([one._row("boom_shown", sku="00001002"), one._row("not_in_boom_data", sku="00001001")])
-    assert _got(out)[:4] == ("Data", True, False, True)
+    assert _got(out)[:4] == ("Data", False, True, False)
 
 
 def test_an_operator_pl_only_overrides_a_team_handover():
@@ -145,7 +145,8 @@ def test_the_handoff_passes_the_flag_and_w1_02_declares_it():
     assert hi["handoff_inputs"]["pl_classify_only"] == "${s05f_ticket_text.rows_derived.0.pl_classify_only}"
     assert "pl_classify_only" in hi["business_keys"]
     st = fx.steps(fx.pack())["s05f_ticket_text"]
-    assert st["inputs"]["rows"][0]["classify_row"] == "${s05c_conclusion_order.rows_sorted.0.pl_classify_only?}"
+    # #2518: every ordered row is read (the first TEAM row decides), not only row 0
+    assert st["inputs"]["rows"][0]["handovers"] == "${s05d_sku_lines.rows_derived.*.handover?}"
     # one derived boolean keys the one-comment path (no second «no PL» condition)
     exprs = {d["as"]: d["expr"] for d in st["params"]["derivations"]}
     assert "has_pl'] == 0" not in exprs["reply_text"] and "has_pl'] == 0" not in exprs["reply_only"]
@@ -155,8 +156,8 @@ def test_the_handoff_passes_the_flag_and_w1_02_declares_it():
 def test_versions_and_changelog_agree():
     pack = fx.pack()
     overlay = json.loads((PACKS / f"authoring/{fx.W2}.json").read_text("utf-8"))
-    assert next(w for w in pack["workflows"] if w["id"] == fx.WF)["version"] == "1.11.0"  # #2406
-    assert overlay["workflows"][fx.WF]["version"] == "1.11.0"  # #2406
+    assert next(w for w in pack["workflows"] if w["id"] == fx.WF)["version"] == "1.12.0"  # #2518: 1.12.0 (dòng đội quyết định giao đội); #2406
+    assert overlay["workflows"][fx.WF]["version"] == "1.12.0"  # #2518: 1.12.0 (dòng đội quyết định giao đội); #2406
     ext = next(t for t in overlay["pack"]["tables"] if t["name"] == "ams_w2_conclusions")
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
     assert ext["version"] == table["version"] == "1.38.0"
