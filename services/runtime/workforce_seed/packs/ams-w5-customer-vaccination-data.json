@@ -6847,7 +6847,6 @@
                 "monitor"
               ],
               "handoff_inputs": {
-                "assignee": "${s00a_jira_get_issue.monitor_name?}",
                 "epic": "TADS-59033",
                 "evidence_files": "${s06_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
@@ -6967,7 +6966,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.4.0"
+      "version": "2.4.1"
     }
   ]
 }

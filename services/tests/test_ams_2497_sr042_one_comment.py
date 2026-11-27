@@ -215,8 +215,8 @@ def test_2512_the_scan_only_attaches_the_monitor_and_the_conclusion_writes_pl_ep
     row = next(r for r in _table("ams_use_case_fields")["rows"] if r["use_case"] == "SR-04.2")
     assert (row["monitor_only"], row["pl"], row["epic"]) == (True, "FP", "TADS-59033")
     hi = _steps(W5, WF)["s07a_handoff_w102"]["params"]["handoff_inputs"]
-    assert (hi["pl"], hi["epic"], hi["assignee"]) == (
-        row["pl"], row["epic"], "${s00a_jira_get_issue.monitor_name?}")
+    assert (hi["pl"], hi["epic"]) == (row["pl"], row["epic"])
+    assert "assignee" not in hi  # set once by the first (monitor_only) pass: Assignee = Monitor
 
 
 def test_2512_dear_style_hands_no_reporter_to_the_ask_skill_so_the_name_is_not_doubled():
