@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# scripts/ci/cowork-macos-build.sh — stage 3 of the Jenkins job cowork-release-ci (agent MacStudio-iOS-Agent).
+# scripts/ci/cowork-macos-build.sh — the build stage of the Jenkins jobs cowork-release-ci / -prod (agent MacStudio-iOS-Agent).
 # Spec cowork-release-pipeline T-3, Design 5 (build side), 9 (what may sit on this Mac).
 #
-#   cowork-macos-build.sh [--unnotarized]   build + Developer ID sign (+ notarize unless --unnotarized)
+#   cowork-macos-build.sh [--channel ci|prod] [--unnotarized]   (default channel ci)
+#                                           build + Developer ID sign (+ notarize unless --unnotarized)
 #   cowork-macos-build.sh --cleanup         post { always }: remove temp files, check nothing secret is left
 #
 # What this stage may hold: the Developer ID identity already in the agent user's keychain (IT, OQ-17)
 # and, when notarizing, the notary API key (Jenkins "Secret file" → APPLE_API_KEY_PATH; key id and issuer
 # id are identifiers: APPLE_API_KEY / APPLE_API_ISSUER). It never holds the updater key or the S3
 # credential: if one is in the environment the build stops with `channel_key_in_build_job`.
-# The build itself is `scripts/cowork-release.sh --channel ci --build-only` (throw-away build key,
+# The build itself is `scripts/cowork-release.sh --channel <ci|prod> --build-only` (throw-away build key,
 # temp .sig dropped, <artifact>.manifest.json written); this script only gates, hands the credential
 # over by environment, and cleans up. --unnotarized is this script's flag only: it removes the
 # APPLE_API_* variables so Tauri signs with Developer ID and does not notarize (apple_signature.status
@@ -23,17 +24,24 @@ SECRET_TMP="$REPO_ROOT/.cowork-build-tmp"
 RELEASE="$REPO_ROOT/scripts/cowork-release.sh"
 MODE=build
 NOTARIZE=1
+CHANNEL=ci
 
 die() { printf ' ✗ %s\n' "$*" >&2; exit 1; }
 say() { printf ' · %s\n' "$*"; }
 
-for arg in "$@"; do
-  case "$arg" in
+while [ $# -gt 0 ]; do
+  case "$1" in
     --cleanup) MODE=cleanup ;;
     --unnotarized) NOTARIZE=0 ;;
-    *) die "unknown argument: $arg" ;;
+    --channel) CHANNEL="${2:-}"; [ $# -lt 2 ] || shift ;;
+    *) die "unknown argument: $1" ;;
   esac
+  shift
 done
+case "$CHANNEL" in
+  ci|prod) : ;;
+  *) die "build_channel_invalid: --channel must be ci or prod, got '$CHANNEL'" ;;
+esac
 
 # ── --cleanup ────────────────────────────────────────────────────────────────
 if [ "$MODE" = cleanup ]; then
@@ -139,7 +147,7 @@ say "codesign probe OK"
 # the bundler stalls ("AppleEvent timed out -1712") and `tauri build` fails after the .app is already signed.
 # With CI set, tauri-bundler passes --skip-jenkins (dmg/mod.rs) and skips only that cosmetic step.
 export CI=true
-TMPDIR="$SECRET_TMP" bash "$RELEASE" --channel ci --build-only ${FLAGS[@]+"${FLAGS[@]}"} --out-dir "$OUT_DIR"
+TMPDIR="$SECRET_TMP" bash "$RELEASE" --channel "$CHANNEL" --build-only ${FLAGS[@]+"${FLAGS[@]}"} --out-dir "$OUT_DIR"
 # A notarizing run must end notarized: if Tauri signed but did not staple, the app would ship as plain
 # Developer ID with the credential bound, i.e. a silent downgrade. Stop here, named, before the stash.
 if [ "$NOTARIZE" = 1 ]; then

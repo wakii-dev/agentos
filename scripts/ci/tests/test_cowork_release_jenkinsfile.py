@@ -40,7 +40,7 @@ TRIGGER_PATHS = [
 ]
 MACOS = "MacStudio-iOS-Agent"
 # B 2026-11-20: no Vault plugin on this Jenkins; the publish stage binds these Jenkins credentials.
-PUBLISH_CREDENTIALS = ("cowork-s3-release", "cowork-updater-key-ci", "cowork-updater-key-password-ci",
+PUBLISH_CREDENTIALS = ("cowork-s3-release-nonprod", "cowork-updater-key-ci", "cowork-updater-key-password-ci",
                        "cowork-updater-key-prev", "cowork-updater-key-password-prev")
 SECRET_WORDS = ("TAURI_SIGNING_PRIVATE_KEY", "AWS_SECRET_ACCESS_KEY", "AWS_ACCESS_KEY_ID",
                 "COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY", "cowork-updater-key", "cowork-s3-release")
@@ -257,7 +257,7 @@ def test_credentials_only_in_the_publish_stage_after_the_gate(code, stages):
 
 def test_credential_types_and_env_names(stages):
     publish = _stage(stages, "4 · ký updater")
-    assert re.search(r"usernamePassword\(credentialsId: 'cowork-s3-release',\s*usernameVariable: 'AWS_ACCESS_KEY_ID', "
+    assert re.search(r"usernamePassword\(credentialsId: 'cowork-s3-release-nonprod',\s*usernameVariable: 'AWS_ACCESS_KEY_ID', "
                      r"passwordVariable: 'AWS_SECRET_ACCESS_KEY'\)", publish)
     for cid, var in (("cowork-updater-key-ci", "TAURI_SIGNING_PRIVATE_KEY"),
                      ("cowork-updater-key-password-ci", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"),
@@ -333,6 +333,12 @@ def test_modes_and_parameters(code):
     assert "COWORK_RELEASE_CHANNEL = 'ci'" in code, "channel is fixed to ci today"
 
 
+def test_publish_stage_targets_the_non_prod_bucket(stages):
+    body = _stage(stages, "4 · ký updater + publish")
+    assert "COWORK_FEED_S3_ENDPOINT_CI = 'https://s3-han02.fptcloud.com'" in body
+    assert "COWORK_RELEASE_BUCKET = 'agentos-cowork-releases-nonprod'" in body
+
+
 def test_smoke_runs_after_publish(code, stages):
     body = _stage(stages, "5 · smoke")
     assert "cowork-publish.sh --smoke macos ci" in body
@@ -341,8 +347,10 @@ def test_smoke_runs_after_publish(code, stages):
 
 
 def test_out_of_scope_today(code):
+    # The one App Center host both jobs share (spec OQ-28) is not a uat stage.
+    rest = code.replace("http://uat-app-center-be.lc.frt.local", "")
     for word in ("uat", "prod", "windows", "Windows", "cowork-v"):
-        assert not re.search(r"\b%s\b" % word, code), "out of scope today: %s" % word
+        assert not re.search(r"\b%s\b" % word, rest), "out of scope today: %s" % word
 
 
 def test_no_shell_tracing(code):
@@ -357,7 +365,7 @@ def _when(body: str) -> str:
 def test_release_target_and_app_center_parameters(code):
     assert re.search(r"choice\(name:\s*'COWORK_RELEASE_TARGET',\s*choices:\s*\['appcenter',\s*'s3-feed'\]", code), \
         "appcenter is the default (first choice)"
-    for name, default in (("COWORK_APPCENTER_URL", ""), ("COWORK_APPCENTER_APP_ID", "3a2519c9-0ff2-5a27-3e5d-5dcce22dd304"), ("COWORK_APPCENTER_OS_ID", "3a2519ba-72a9-fc3e-a3b9-4afb5b4dc62f"),
+    for name, default in (("COWORK_APPCENTER_URL", "http://uat-app-center-be.lc.frt.local"), ("COWORK_APPCENTER_OS_ID", "3a2519ba-72a9-fc3e-a3b9-4afb5b4dc62f"),
                           ("COWORK_RELEASE_NOTES", ""), ("COWORK_APPCENTER_FORCE", "0")):
         assert re.search(r"string\(name:\s*'%s',\s*defaultValue:\s*'%s'" % (name, default), code), name
 
@@ -376,7 +384,7 @@ def test_app_center_stage_runs_the_script_with_no_credential(code, stages):
     # only the validated params reach the script, by environment (never interpolated into a shell string)
     assert "withEnv(appCenterEnv)" in body
     assert not re.search(r'sh\s+"', body), "no Groovy-interpolated shell command in the App Center stage"
-    for var in ("COWORK_APPCENTER_URL", "COWORK_APPCENTER_APP_ID", "COWORK_APPCENTER_OS_ID",
+    for var in ("COWORK_APPCENTER_URL", "COWORK_APPCENTER_OS_ID",
                 "COWORK_RELEASE_NOTES", "COWORK_APPCENTER_FORCE"):
         assert '"%s=${params.%s}"' % (var, var) in body
     assert "appcenter-evidence.json" in body and "archiveArtifacts" in body

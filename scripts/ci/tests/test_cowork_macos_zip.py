@@ -1,4 +1,5 @@
 """Tests for signed .app zip packaging in the macOS build stage."""
+# ruff: noqa: F811 — the imported `env` pytest fixture is named again by each test that uses it
 from __future__ import annotations
 
 import shutil
@@ -7,7 +8,7 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from test_cowork_publish import Env, env, mac, out
+from test_cowork_publish import Env, env, mac, out  # noqa: E402, F401
 
 
 def test_build_zips_the_signed_app_with_ditto_and_verifies_the_extracted_copy(env: Env) -> None:
