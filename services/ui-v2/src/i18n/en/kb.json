@@ -1290,6 +1290,8 @@
   "kb.labels.intent-session-wait": "Your sign-in has expired — reopen / sign in to the Portal again and the work will continue by itself.",
   "kb.labels.intent-edit": "Edit",
   "kb.labels.intent-edit-back": "Back to the confirmation card",
+  "kb.labels.intent-auto-confirm": "Taking in the ticket — the Monitor / confirmation card will appear in the next message.",
+  "kb.labels.intent-auto-confirm-retry": "No card yet? Continue",
   "kb.labels.intent-steps": "Step {done}/{total}",
   "kb.labels.no-window": "No effective dates declared",
   "kb.labels.ocr-provenance": "OCR text",

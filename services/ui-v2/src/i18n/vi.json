@@ -11887,6 +11887,14 @@
     "defaultMessage": "Chỉ lưu liên kết theo yêu cầu — chưa có nội dung để trả lời.",
     "description": "Vì sao văn bản bị giữ `link_only_requested`"
   },
+  "kb.labels.intent-auto-confirm": {
+    "defaultMessage": "Đang tiếp nhận ticket — phiếu chọn Monitor / xác nhận sẽ hiện ở tin tiếp theo.",
+    "description": "#2521: dòng thay thẻ xác nhận tự gửi (dán ticket ⇒ một phiếu)"
+  },
+  "kb.labels.intent-auto-confirm-retry": {
+    "defaultMessage": "Chưa thấy phiếu? Chạy tiếp",
+    "description": "#2521: nút dự phòng khi tự gửi xác nhận chưa chạy được"
+  },
   "kb.labels.intent-clarify-group": {
     "defaultMessage": "Chọn việc anh chị muốn làm",
     "description": "aria-label nhóm lựa chọn việc"

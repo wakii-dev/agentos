@@ -210,6 +210,8 @@ pub enum ChatCard {
     },
     #[serde(rename = "confirm")]
     Confirm {
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        auto_confirm: ::std::option::Option<bool>,
         cancel_label: ::std::string::String,
         confirm_label: ::std::string::String,
         delegation_level: ChatCardDelegationLevel,

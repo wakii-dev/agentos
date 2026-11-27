@@ -5640,9 +5640,9 @@
             "guard": "s00_run_mode.rows_derived.0.chat == 1 and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '')",
             "id": "s06_chat_confirm",
             "payload": {
-              "title": "Chạy tiếp ticket ${ticket.key}?",
+              "title": "Chạy tiếp ticket ${ticket.key} → ${s07a_project_key.rows_derived.0.use_case || 'chưa nhận diện'}?",
               "approver_hint": "AMS xác nhận trên AgentOS — Từ chối thì dừng, không ghi gì lên Jira",
-              "summary": "Người hỏi: ${_on_behalf_of || ''}\nTicket ${ticket.key}: ${s01a_jira_get_issue.summary || ''}\nUse case: ${s07a_project_key.rows_derived.0.use_case || 'chưa nhận diện được'} → quy trình ${s07b_route.rows_mapped.0.workflow_id || '(không có — AMS chọn tay)'} (${s07a_project_key.rows_derived.0.route_reason || ''})\nCòn thiếu / cần hỏi lại requester: ${s03b_ask_reasons.rows_derived.0.ask_text || 'không — ticket đủ thông tin'}\nMonitor: ${s07d_fields.rows_derived.0.monitor || 'chưa có'}\nPL đề xuất: ${s07d_fields.rows_derived.0.pl || 'chưa có'} (chọn ở ô PL nếu muốn đổi; để trống = giữ đề xuất)\nChạy không? Duyệt ⇒ hỏi lại requester hoặc chuyển quy trình như bộ quét; Từ chối ⇒ dừng.",
+              "summary": "Người hỏi: ${_on_behalf_of || ''}\nTicket ${ticket.key}: ${s01a_jira_get_issue.summary || ''}\nUse case: ${s07a_project_key.rows_derived.0.use_case || 'chưa nhận diện được'} → quy trình ${s07b_route.rows_mapped.0.workflow_id || '(không có — AMS chọn tay)'} (${s07a_project_key.rows_derived.0.route_reason || ''})\nCòn thiếu / cần hỏi lại requester: ${s03b_ask_reasons.rows_derived.0.ask_text || 'không — ticket đủ thông tin'}\nMonitor: ${s07d_fields.rows_derived.0.monitor || 'chưa có'}\nPL theo cấu hình: ${s07d_fields.rows_derived.0.pl || 'quy trình tự kết luận sau khi kiểm'} (để trống ô PL = dùng PL này; chỉ chọn khi muốn đổi)\nChạy không? Duyệt ⇒ hỏi lại requester hoặc chuyển quy trình như bộ quét; Từ chối ⇒ dừng.",
               "ticket_view": {
                 "issue_key": "${ticket.key}",
                 "title": "${s01a_jira_get_issue.summary?}",
@@ -5685,9 +5685,9 @@
             "guard": "s00_run_mode.rows_derived.0.chat == 1 and s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == ''",
             "id": "s06m_chat_confirm_monitor",
             "payload": {
-              "title": "Chạy tiếp ticket ${ticket.key} và chọn Monitor?",
+              "title": "Chạy tiếp ticket ${ticket.key} → ${s07a_project_key.rows_derived.0.use_case || 'chưa nhận diện'} và chọn Monitor?",
               "approver_hint": "AMS xác nhận trên AgentOS — Từ chối thì dừng, không ghi gì lên Jira",
-              "summary": "Người hỏi: ${_on_behalf_of || ''}\nTicket ${ticket.key}: ${s01a_jira_get_issue.summary || ''}\nUse case: ${s07a_project_key.rows_derived.0.use_case || 'chưa nhận diện được'} → quy trình ${s07b_route.rows_mapped.0.workflow_id || '(không có — AMS chọn tay)'} (${s07a_project_key.rows_derived.0.route_reason || ''})\nCòn thiếu / cần hỏi lại requester: ${s03b_ask_reasons.rows_derived.0.ask_text || 'không — ticket đủ thông tin'}\nMonitor: ticket chưa có — chọn Monitor ở ô bên dưới (bắt buộc)\nPL đề xuất: ${s07d_fields.rows_derived.0.pl || 'chưa có'} (chọn ở ô PL nếu muốn đổi; để trống = giữ đề xuất)\nChạy không? Duyệt ⇒ gắn Monitor đã chọn, hỏi lại requester hoặc chuyển quy trình như bộ quét; Từ chối ⇒ dừng.",
+              "summary": "Người hỏi: ${_on_behalf_of || ''}\nTicket ${ticket.key}: ${s01a_jira_get_issue.summary || ''}\nUse case: ${s07a_project_key.rows_derived.0.use_case || 'chưa nhận diện được'} → quy trình ${s07b_route.rows_mapped.0.workflow_id || '(không có — AMS chọn tay)'} (${s07a_project_key.rows_derived.0.route_reason || ''})\nCòn thiếu / cần hỏi lại requester: ${s03b_ask_reasons.rows_derived.0.ask_text || 'không — ticket đủ thông tin'}\nMonitor: ticket chưa có — chọn Monitor ở ô bên dưới (bắt buộc)\nPL theo cấu hình: ${s07d_fields.rows_derived.0.pl || 'quy trình tự kết luận sau khi kiểm'} (để trống ô PL = dùng PL này; chỉ chọn khi muốn đổi)\nChạy không? Duyệt ⇒ gắn Monitor đã chọn, hỏi lại requester hoặc chuyển quy trình như bộ quét; Từ chối ⇒ dừng.",
               "ticket_view": {
                 "issue_key": "${ticket.key}",
                 "title": "${s01a_jira_get_issue.summary?}",
@@ -6196,7 +6196,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.68.0"
+      "version": "1.69.0"
     },
     {
       "data_classes": [

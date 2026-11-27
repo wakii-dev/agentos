@@ -78,6 +78,26 @@ export function RunStatusView({ card }: { card: KbRunStatusCard }) {
   return <div className="flex flex-col gap-2">{status}<IntentConnectionGuide /></div>;
 }
 
+/**
+ * #2521 (dán ticket ⇒ MỘT phiếu): thẻ xác nhận của quy trình tiếp nhận đã được tự gửi — chỉ một dòng.
+ * Nút dự phòng gửi lại ĐÚNG thẻ (cùng khoá chống trùng ⇒ không thành hai lượt) khi tự gửi lỗi / bị ngắt.
+ */
+function AutoConfirmLine({ card, onConfirm, disabled }: {
+  card: KbConfirmCard; onConfirm?: IntentCardsProps["onConfirm"]; disabled?: boolean;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm text-muted" data-card="confirm-auto">
+      <span>{INTENT_CARD.autoConfirm}</span>
+      {onConfirm && (
+        <button type="button" disabled={disabled} onClick={() => void onConfirm(card, "approve")}
+          className="text-xs font-semibold text-accent hover:underline disabled:opacity-50">
+          {INTENT_CARD.autoConfirmRetry}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function ConfirmView({ card, onConfirm, onSubmitForm, disabled }: {
   card: KbConfirmCard; onConfirm?: IntentCardsProps["onConfirm"];
   onSubmitForm?: IntentCardsProps["onSubmitForm"]; disabled?: boolean;
@@ -211,6 +231,7 @@ export function IntentCards({
         const key = `${card.card}-${index}`;
         switch (card.card) {
           case "confirm":
+            if (card.auto_confirm) return <AutoConfirmLine key={key} card={card} onConfirm={onConfirm} disabled={disabled} />;
             return <ConfirmView key={key} card={card} onConfirm={onConfirm} onSubmitForm={onSubmitForm}
                 disabled={disabled} />;
           case "run_status":

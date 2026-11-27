@@ -72,6 +72,8 @@ export const INTENT_CARD = {
   get edit(): string { return t(KBL.intentEdit); },
   get editBack(): string { return t(KBL.intentEditBack); },
   get clarifyGroup(): string { return t(KBL.intentClarifyGroup); },
+  get autoConfirm(): string { return t(KBL.intentAutoConfirm); },
+  get autoConfirmRetry(): string { return t(KBL.intentAutoConfirmRetry); },
   steps: (done: number, total: number) => (total ? t(KBL.intentSteps, { done, total }) : ""),
 };
 
