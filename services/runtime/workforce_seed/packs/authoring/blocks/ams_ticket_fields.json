@@ -2,7 +2,8 @@
   "_comment": [
     "Khối tiếp nhận RÚT GỌN dùng chung (spec ams-inc-12-1-aegis R-15 / AD-17, #2302): chỉ phần đề xuất + gắn trường của ams_ticket_intake (ib_run, ib_fields_plan, ib_fields_handoff — biểu thức chép nguyên), cho WF use case KHÔNG có ô `monitor` và đọc ticket bằng PAT của người chạy. Chèn bằng overlay `include_blocks: [{\"block\": \"ams_ticket_fields\", \"params\": {…}, \"before\": \"<bước>\"}]`.",
     "Lượt MANUAL (không có `_handoff.parent_run_id`): đọc ticket (mcp_jira_requester_read_jira_get_issue@1.1.0, đọc mềm — ticket không đọc được ⇒ trạng thái rỗng ⇒ không có thẻ, lượt không đỏ), đề xuất trường theo bảng ams_use_case_fields của W1 (Monitor = Monitor đang có trên ticket, không hardcode tên), rồi handoff W1-02 fields_only CHỈ khi ticket đang Open (ams_open_statuses) và Monitor hiện tại chưa thuộc đội AMS (ams_monitors). Lượt AUTO (W1-01 chuyển): mọi bước bị guard bỏ qua — W1-01 đã gắn lúc quét (s07d_fields / s07e_fields_handoff), không đọc ticket lần hai.",
-    "Khác ams_ticket_intake: không nhận diện use case (quy trình đã được chọn), không kiểm đủ thông tin (WF chủ tự kiểm), không cần ô `monitor` (thẻ mang Monitor của ticket, rỗng thì AMS chọn trên thẻ W1-02), confirmed = false (không tự sang «1. Confirm»). `issue_type` của thẻ = loại ticket ib_get_issue vừa đọc (giá trị nhập / chuyển giao là dự phòng): WF chủ có thể không bắt buộc ô này. item_key `${issue_key}` + business_keys như W1-01 s07e ⇒ single_card giữ MỘT phiếu W1-02 gắn trường cho ticket."
+    "Khác ams_ticket_intake: không nhận diện use case (quy trình đã được chọn), không kiểm đủ thông tin (WF chủ tự kiểm), không cần ô `monitor` (thẻ mang Monitor của ticket, rỗng thì AMS chọn trên thẻ W1-02), confirmed = false (không tự sang «1. Confirm»). `issue_type` của thẻ = loại ticket ib_get_issue vừa đọc (giá trị nhập / chuyển giao là dự phòng): WF chủ có thể không bắt buộc ô này. item_key `${issue_key}` + business_keys như W1-01 s07e ⇒ single_card giữ MỘT phiếu W1-02 gắn trường cho ticket.",
+    "#2519 (2026-11-27, follow-up #2515): ib_own_route tra dòng của chính use case của WF chủ trong ams_use_case_routes (table_lookup như W1-01 s07b_route, cùng bảng, cùng cột concludes — một nguồn) và ib_fields_handoff chuyển pl_classify_only = ${ib_own_route.rows_mapped.0.concludes || false} như W1-01 s07e_fields_handoff: quy trình tự kết luận ⇒ PL ghi ở phiếu gắn Monitor chỉ là phân loại: W1-02 không tra người PL (s01_mapping) và không giao đội PL, việc giao đội do kết luận có lỗi quyết định; không có dòng ⇒ false (như cũ)."
   ],
   "params": {
     "use_case": {
@@ -20,6 +21,7 @@
     "issue_type"
   ],
   "external_tables": [
+    "ams_use_case_routes",
     "ams_use_case_fields",
     "ams_monitors",
     "ams_open_statuses",
@@ -105,11 +107,41 @@
       }
     },
     {
+      "id": "ib_own_route",
+      "type": "ai_generated",
+      "depends_on": [
+        "ib_run"
+      ],
+      "guard": "ib_run.rows_derived.0.manual == 1",
+      "title": "Tiếp nhận (MANUAL): dòng của use case {{use_case}} trong bảng ams_use_case_routes (cột concludes: quy trình tự kết luận ⇒ PL trên phiếu gắn Monitor chỉ là phân loại)",
+      "skill_ref": {
+        "skill_id": "table_lookup",
+        "version": "1.0.0"
+      },
+      "inputs": {
+        "reference": "${table.ams_use_case_routes}",
+        "rows": [
+          {
+            "use_case": "{{use_case}}"
+          }
+        ]
+      },
+      "params": {
+        "left_on": [
+          "use_case"
+        ],
+        "right_on": [
+          "use_case"
+        ]
+      }
+    },
+    {
       "id": "ib_fields_handoff",
       "type": "ai_generated",
       "depends_on": [
         "ib_run",
-        "ib_fields_plan"
+        "ib_fields_plan",
+        "ib_own_route"
       ],
       "guard": "ib_run.rows_derived.0.manual == 1 and ib_fields_plan.rows_derived.0.applies == 1 and ib_fields_plan.rows_derived.0.status_open and not ib_fields_plan.rows_derived.0.monitor_in_ams",
       "title": "Tiếp nhận (MANUAL): gắn Monitor (+ Assignee / PL / Epic theo cấu hình) sớm qua WF-W1-02 — chỉ khi ticket đang Open và chưa có Monitor AMS",
@@ -135,7 +167,8 @@
           "assignee_from_monitor": "${ib_fields_plan.rows_derived.0.assignee_from_monitor}",
           "ticket_note": "",
           "confirmed": false,
-          "assign_only": "${ib_fields_plan.rows_derived.0.assign_only}"
+          "assign_only": "${ib_fields_plan.rows_derived.0.assign_only}",
+          "pl_classify_only": "${ib_own_route.rows_mapped.0.concludes || false}"
         },
         "item_key": "${issue_key}",
         "item_version": "${ib_get_issue.updated?}",
