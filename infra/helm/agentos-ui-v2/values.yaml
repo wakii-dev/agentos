@@ -37,6 +37,10 @@ endpoints:
   # Gốc Jira cho link "Mở ticket trên Jira" trên phiếu duyệt (spec ams-approval-card-ticket-info
   # R-11). Trống ⇒ không có link. Phải là https://.
   jiraBrowseBase: ""
+  # Gốc API của trang chat nhúng trong app di động (spec kb-chat-mobile-embed): relay của app,
+  # vd https://relay.example/kb-chat-api. Token người dùng được gửi tới đúng địa chỉ này nên KHÔNG
+  # có mặc định — trống ⇒ trang /embed-kb-chat.html báo lỗi cấu hình. Phải là https://.
+  embedApiBase: ""
 resources:
   requests:
     cpu: 25m
