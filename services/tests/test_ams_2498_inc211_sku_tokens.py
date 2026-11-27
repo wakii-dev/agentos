@@ -360,11 +360,11 @@ def test_two_skus_name_the_ticket_conclusion_once_from_the_top_sku():
 def test_republished_with_a_changelog_and_the_copies_agree():
     fin = pack()
     wf = next(w for w in fin["workflows"] if w["id"] == WF)
-    assert wf["version"] == "1.10.0"
+    assert wf["version"] == "1.11.0"  # #2406
     assert any(c.startswith("#2498 / #2496 (2026-11-26") for c in fin["_comment"])
     assert any(c.startswith("#2501 (2026-11-26") for c in fin["_comment"])
     overlay = json.loads((PACKS / f"authoring/{W2}.json").read_text("utf-8"))
-    assert overlay["workflows"][WF]["version"] == "1.10.0"
+    assert overlay["workflows"][WF]["version"] == "1.11.0"  # #2406
     assert any(c.startswith("#2498 / #2496 (2026-11-26") for c in overlay["pack"]["_comment"])
     assert any(c.startswith("#2501 (2026-11-26") for c in overlay["pack"]["_comment"])
     finished = steps(fin)

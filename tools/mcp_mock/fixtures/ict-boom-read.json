@@ -4,7 +4,7 @@
   "_comment": [
     "aegis ict-boom-read (spec ams-inc-21-1-aegis R-1 / R-9 / T-1; aegis MR !195, Nacos ict-boom-read@1.0.0): kong-routes/apis/ict-be-rsa-v2-service/tools.yaml, two READ tools — getBoomStatus = POST /api/v1/boom/get-boom-data (fixed boomTypeCodes [1], templateGroupCodes [BoomCauHinh, BoomGia, BoomGia_Hotsale], pageSize 50, one SKU per call) and getShopStock = GET /api/v1/inventory/{shopCode}/stocks (aegis 'also' sends the shop in path + query). Output keys = the aegis response.select, field for field; attributes of templates, installments, promotion texts, coupons, brand and model are CUT at aegis (R-9).",
     "Types from the source DTOs (aegis openapi.yaml of the same folder: ict-nest-report-api@1.0.55 GetBoomDataV2Response / BoomData / BoomTemplate, ict-nest-inventory@1.4.15 StockLib): totalCount, price, finalPrice, finalPriceHotSale, onHand, qtyAvailable, onOrder, qtyOrder are numbers; isDemo boolean; codes, names and dates strings; hotSalePromotionCode = promotionActiveDate.promotionCode (object nullable in the DTO, its code read as a string). GJSON omits a missing field ⇒ required [] and nullable everywhere. verified_against null until the T-7 run on the aegis CI gateway.",
-    "Auth: the runner's own lc-sso token (token_strategy user, tenant fsh). Synthetic records keyed on [shopCode, itemCode] (fixture_by_argument; a shop-only key answers every SKU of that shop): shop 99901, SKU 99000101 all 3 templates + stock 010 · 99000102 not in boom (totalCount 0) with stock 010 · 99000103 price 0 so no BoomGia (and no hotsale promo) · 99000104 no BoomGia_Hotsale and no hotsale promo · 99000105 no BoomCauHinh with price + promo + stock · 99000106 used phone (industry 04) stocked only in 060 · 99000107 not in boom and no stock record at all · 99000108 only BoomCauHinh, 010 onHand 0 (stock only on display 051) · 99000109 stock call 404 RSA_ADJUST_ORDER_SHOP_CODE_WRONG; shop 99909 ⇒ that 404 for every SKU. Default (any other key) carries every field.",
+    "Auth: the runner's own lc-sso token (token_strategy user, tenant fsh). Synthetic records keyed on [shopCode, itemCode] (fixture_by_argument; a shop-only key answers every SKU of that shop): shop 99901, SKU 99000101 all 3 templates + stock 010 · 99000102 not in boom (totalCount 0) with stock 010 · 99000103 price 0 so no BoomGia (and no hotsale promo) · 99000104 no BoomGia_Hotsale and no hotsale promo · 99000105 no BoomCauHinh with price + promo + stock · 99000106 used phone (industry 04) stocked only in 060 · 99000107 not in boom and no stock record at all · 99000108 only BoomCauHinh, 010 onHand 0 (stock only on display 051) · 99000109 stock call 404 RSA_ADJUST_ORDER_SHOP_CODE_WRONG; shop 99909 ⇒ that 404 for every SKU. #2406: SKUs 99000121 / 99000122 ⇒ getProductBySku 503 «failure to get a peer from the ring-balancer» (ICT PIM outage, run_c748c31735544e7a). SKU 99000123 ⇒ getProductBySku 403 of the system itself (a refusal, not a system fault: the hand-off is not held). Default (any other key) carries every field.",
     "#2120: SKUs 99000111…99000115 for the masterdata step (INC-21.1 4.5), PIM pairs in ict-pim-category-read: 99000111 not in boom + stock 010 (like 102) · 99000112 price 0 (like 103) · 99000113 no hotsale promo (like 104) · 99000114 no BoomCauHinh (like 105) — all on the defined pair ngành 2 / loại 111; 99000115 ngành 04 loại 513 (BoomGia only) with only BoomGia, stocked in 060.",
     "#2129 (2026-11-16, B): getProductBySku (ADD-ONLY, the two tools above are byte-identical) = GET /api/v1/sales-consultant/product-redis/{sku} (be-rsa-v2; path-only, no shop; aegis agentos#259): the industry / product type of ONE SKU as ONE flat object — response.select {skuCode: data.sku, skuName: data.name, industryCode: data.productSector.uniqueId, industryName: data.productSector.categoryName, productTypeCode: data.productType.uniqueId, productTypeName: data.productType.categoryName}; data null (unknown SKU) ⇒ {}. rootIndustry / rootProductType are a different tree (a laptop: industry 05, rootIndustry 04) and are never read. Same SKUs and pairs as ict-pim-category-read.json serves today (generated from it: level 1 → industry, level 2 → product type, level 3 dropped; 99000110 ⇒ {}); wf_ams_inc_21_1 1.5.0 calls this tool, ict-pim-category-read.json stays for the published PIM skill. Types from the real sample (6/6 SKUs on CI, handoff rsa-product-redis-sample-2129): strings; verified_against null until the T-7 run on the aegis CI gateway."
   ],
@@ -1081,7 +1081,16 @@
           "productTypeCode": "513",
           "productTypeName": "PC-AIO"
         },
-        "99000-123456": {}
+        "99000-123456": {},
+        "99000121": {
+          "$tool_error": "call failed, status: 503, response: failure to get a peer from the ring-balancer"
+        },
+        "99000122": {
+          "$tool_error": "call failed, status: 503, response: failure to get a peer from the ring-balancer"
+        },
+        "99000123": {
+          "$tool_error": "call failed, status: 403, response: forbidden"
+        }
       },
       "annotations": {
         "readOnlyHint": true,
