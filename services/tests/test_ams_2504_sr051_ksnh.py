@@ -156,10 +156,12 @@ def test_the_card_suggests_the_ticket_type_and_picks_area_region_from_dsms():
     entries = {e["name"]: e for e in card["editable_inputs"]}
     assert entries["shop_type"]["suggested"] == "${s01g_shop_value.rows_derived.0.sug_shop_type}"
     assert entries["shop_type"]["required"] is True
-    for name, template in (("area", "Area"), ("region", "Region")):
+    # #2534: each argument is ONE ${ref} (bound_arguments); the values are pinned in test_ams_2534
+    for name, col in (("area", "opt_tpl_area"), ("region", "opt_tpl_region")):
         src = entries[name]["x-agentos-options-from"]
         assert (src["server"], src["tool"], src["arguments"]["TemplateCode"], src["value"], src["label"]) == (
-            "dsms-master-data", "getDsmsMasterData", template, "code", "name"), name
+            "dsms-master-data", "getDsmsMasterData", "${s01c_lookup.rows_derived.0." + col + "}",
+            "code", "name"), name
     assert "reference_shop_code" in entries
 
 
@@ -169,4 +171,4 @@ def test_the_reference_lists_are_read_before_the_card_as_the_monitor():
     step = next(s for s in wf["definition"]["steps"] if s["id"] == "s01f_get_dsms_master_data")
     assert step["for_each"]["actor_from"] == "${item.monitor_email}"
     assert step["params"] == {"tenant_name": "flc", "template_code": "${item.template}"}
-    assert wf["version"] == "1.5.2"  # 1.5.1: #2525, 1.5.2: #2532
+    assert wf["version"] == "1.5.3"  # 1.5.1: #2525, 1.5.2: #2532, 1.5.3: #2534

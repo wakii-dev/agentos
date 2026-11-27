@@ -32,7 +32,8 @@
       "#2474 (2026-11-26, chủ dự án chọn (a) 2026-11-25: «Cmt ngắn gọn đủ thông tin»): wf_ams_sr_05_1 1.4.0 — ghi chú ticket (s07d_ticket_text.ticket_note) cho team dự án = kết quả + lý do, không việc của AMS, không câu lặp: đã ghi ⇒ shop + kho + đọc lại + «Ticket yêu cầu tạo / cập nhật shop … và kho cửa hàng trên DSMS Long Châu.»; không ghi ⇒ «Chưa tạo / cập nhật shop … trên DSMS.» + lý do. s06c_result tách shop_reason / wh_reason (lý do không kèm việc của AMS); shop_text / wh_text = lý do + phần việc của AMS như cũ (chữ không đổi). W1-02 1.46.0 bỏ đoạn tóm tắt kết luận của mô hình khi lượt có ghi chú. reply_result / reply_cause không đổi.",
       "#2504 (2026-11-26, spec ams-sr-05-1-go-live bản 3, owner 75981 duyệt): wf_ams_sr_05_1 1.5.0 — ticket SR-05.1 thật (Epic TADS-5960) là một bảng KSNH, không có shop mẫu. s01c_lookup đọc bảng trong mô tả ticket theo tên cột (split_text / fold_text, không LLM; ô trống giữ đúng vị trí cột) ⇒ ksnh (mã shop, tên, tên viết tắt, địa chỉ, địa chỉ viết tắt, kho tổng quản lý / chia tồn, vùng BH, pháp nhân, tên khu vực, tên loại shop) + ksnh_rows. Bước mới s01f_get_dsms_master_data đọc danh mục DSMS Area và ShopType theo Monitor (for_each, dsms-master-data: item_actor_sso; ô chọn trên phiếu vẫn dùng phiên của người duyệt). s01f_shop_value đổi tên s01g_shop_value: ưu tiên ô sửa trên phiếu > shop_fields > bảng KSNH > shop mẫu (phần chung); khu vực khớp ĐÚNG tên một dòng ⇒ mã khu vực + vùng của nó, không khớp ⇒ để trống cho AMS chọn (không lấy của shop mẫu, không đoán theo KVnn); loại shop khớp đúng tên ⇒ gợi ý đầu danh sách (AMS vẫn bắt buộc chọn); bảng của shop khác ⇒ bỏ qua; bảng nhiều shop ⇒ không ghi (s06c multi_shop). Phiếu: ô khu vực / vùng chọn từ danh mục DSMS, ô shop mẫu sửa được (đọc lại các bước tra). Không thêm khoá chuyển giao W1-01. Gộp sẵn thay đổi #2474 (shop_reason / wh_reason, ticket_note). Golden 17 ca.",
       "#2525 (2026-11-27, owner 75981: «tuân theo luồng chuẩn trong playbook»): wf_ams_sr_05_1 1.5.1 — SR-05.1 không còn gọi server cũ jira-confluence (không có credential_system, kết nối nhóm jira của chủ worker không dùng được ⇒ trên CI publish 1.5.0 bị hook mcp_credential chặn vì kết nối jira-confluence cũ đã hết hạn). s01b đọc tệp đính kèm qua jira-files (nhóm jira, runner_pat như jira-requester-read; khuôn INC-03.1 / INC-02.2), tham số chỉ còn attachment_id; pack khai thêm server jira-files. Bước comment s08a (guard False từ bản 2) chuyển sang jira-write; comment duy nhất trên ticket vẫn do WF-W1-04 ghi qua WF-W1-02 (luồng chuẩn). s08b_handoff giữ pin 1.6.0.",
-      "#2532 (2026-11-27, ticket thử TADS-67750 «sao tôi vô phiếu duyệt nhưng không thấy ticket»): wf_ams_sr_05_1 1.5.2 — ô shop_info thành tuỳ chọn, kiểu chữ. W1-01 chuyển ${s02_detect.extraction.data.shop_info?} (intake khai chữ, «không có thì để trống»); ticket KSNH là bảng nên ô này trống, cửa hand-off chặn HandoffInputInvalid «thiếu đầu vào bắt buộc 'shop_info'» trước khi có phiếu duyệt. Workflow không đọc ô này (dữ liệu shop lấy từ bảng KSNH). Test chốt: không ô hand-off có thể trống nào là đầu vào bắt buộc của SR-05.1, trừ ô ams_required_fields bảo đảm (shop_code)."
+      "#2532 (2026-11-27, ticket thử TADS-67750 «sao tôi vô phiếu duyệt nhưng không thấy ticket»): wf_ams_sr_05_1 1.5.2 — ô shop_info thành tuỳ chọn, kiểu chữ. W1-01 chuyển ${s02_detect.extraction.data.shop_info?} (intake khai chữ, «không có thì để trống»); ticket KSNH là bảng nên ô này trống, cửa hand-off chặn HandoffInputInvalid «thiếu đầu vào bắt buộc 'shop_info'» trước khi có phiếu duyệt. Workflow không đọc ô này (dữ liệu shop lấy từ bảng KSNH). Test chốt: không ô hand-off có thể trống nào là đầu vào bắt buộc của SR-05.1, trừ ô ams_required_fields bảo đảm (shop_code).",
+      "#2534 (2026-11-27, ticket thử TADS-67760, owner 75981: «chỉ sửa cho UC này»): wf_ams_sr_05_1 1.5.3 — ô chọn Loại cửa hàng / Vùng / Khu vực trên phiếu duyệt báo «Không tải được danh sách: x-agentos-options-from.arguments.TenantName phải là đúng một ${…}»: pack khai tham số cố định, trong khi mcp_options.bound_arguments (#1831) chỉ nhận đúng một ${ref}. Giá trị cố định (flc, ShopType, Area, Region) thành cột tính sẵn opt_* của s01c_lookup, nguồn danh sách tham chiếu ${s01c_lookup.rows_derived.0.opt_*}."
     ],
     "pack_version": "1.2.0",
     "requested_by": "khoipd",
@@ -344,8 +345,8 @@
             "server": "dsms-master-data",
             "tool": "getDsmsMasterData",
             "arguments": {
-              "TenantName": "flc",
-              "TemplateCode": "ShopType"
+              "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+              "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_shop_type}"
             },
             "items": "/items",
             "value": "code",
@@ -575,8 +576,8 @@
                 "server": "dsms-master-data",
                 "tool": "getDsmsMasterData",
                 "arguments": {
-                  "TenantName": "flc",
-                  "TemplateCode": "ShopType"
+                  "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_shop_type}"
                 },
                 "items": "/items",
                 "value": "code",
@@ -602,8 +603,8 @@
                 "server": "dsms-master-data",
                 "tool": "getDsmsMasterData",
                 "arguments": {
-                  "TenantName": "flc",
-                  "TemplateCode": "Region"
+                  "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_region}"
                 },
                 "items": "/items",
                 "value": "code",
@@ -617,8 +618,8 @@
                 "server": "dsms-master-data",
                 "tool": "getDsmsMasterData",
                 "arguments": {
-                  "TenantName": "flc",
-                  "TemplateCode": "Area"
+                  "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_area}"
                 },
                 "items": "/items",
                 "value": "code",
@@ -906,6 +907,22 @@
               {
                 "as": "master_lookup",
                 "expr": "[{'template': 'Area', 'monitor_email': col['monitor']}, {'template': 'ShopType', 'monitor_email': col['monitor']}] if col['has_monitor'] == 1 else []"
+              },
+              {
+                "as": "opt_tenant",
+                "expr": "'flc'"
+              },
+              {
+                "as": "opt_tpl_shop_type",
+                "expr": "'ShopType'"
+              },
+              {
+                "as": "opt_tpl_area",
+                "expr": "'Area'"
+              },
+              {
+                "as": "opt_tpl_region",
+                "expr": "'Region'"
               }
             ]
           }
@@ -1400,7 +1417,7 @@
           }
         }
       },
-      "version": "1.5.2",
+      "version": "1.5.3",
       "tenants": [
         "long_chau"
       ]
