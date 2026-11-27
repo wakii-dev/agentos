@@ -169,4 +169,4 @@ def test_the_reference_lists_are_read_before_the_card_as_the_monitor():
     step = next(s for s in wf["definition"]["steps"] if s["id"] == "s01f_get_dsms_master_data")
     assert step["for_each"]["actor_from"] == "${item.monitor_email}"
     assert step["params"] == {"tenant_name": "flc", "template_code": "${item.template}"}
-    assert wf["version"] == "1.5.1"  # 1.5.1: #2525
+    assert wf["version"] == "1.5.2"  # 1.5.1: #2525, 1.5.2: #2532
