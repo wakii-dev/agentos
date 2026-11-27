@@ -54,6 +54,16 @@ def _db_dsn(name: str, user: str, password: str) -> str:
     return make_conninfo(**{**base, "dbname": name, "user": user, "password": password})
 
 
+@pytest.fixture(autouse=True)
+def _test_pg_counts_as_the_port_forward(monkeypatch):
+    """The mirror only writes a LOOPBACK target (the operator's port-forward). The test PG
+    stands in for it but sits on a service host in CI (``postgres``); count exactly that
+    host as loopback. Any other host (``test_remote_target_*``) is still refused."""
+    test_hosts = set(guard.dsn_hosts(os.environ.get("AGENTOPS_TEST_PG_URL", "")))
+    real = guard.is_loopback
+    monkeypatch.setattr(guard, "is_loopback", lambda host: real(host) or host in test_hosts)
+
+
 @pytest.fixture
 def throwaway_dbs():
     """Two fresh databases (source, target) owned by a throwaway superuser whose

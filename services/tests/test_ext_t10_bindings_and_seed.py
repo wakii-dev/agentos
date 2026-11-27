@@ -32,7 +32,7 @@ def test_candidates_are_the_downstream_writes_resolved_now():
     vars_ = {"read": {"first_id": WRITE_ARGS["comment_id"]}, "draft": WRITE_ARGS["text"]}
     [cand] = egress_candidates(STEPS, "approve", vars_, _resolve)
     assert cand == {"step_id": "reply", "server": SERVER, "tool": "reply_comment",
-                    "arguments": WRITE_ARGS}
+                    "arguments": WRITE_ARGS, "conditional": False}  # #1722 (a2388a18): guarded?
     assert egress_candidates(STEPS, "read", vars_, _resolve)[0]["step_id"] == "reply"
     assert egress_candidates(STEPS, "reply", vars_, _resolve) == []   # nothing below
 

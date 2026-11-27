@@ -332,9 +332,10 @@ def test_marketing_pack_parses():
     assert "social" in pack.keywords
     assert pack.owner_role == "marketing.lead"
     assert pack.default_approver_role == "marketing.publisher"
+    # marketing.approver added for MKT-03 HITL approval (762c7abc, #2209).
     assert set(pack.roles) == {
         "marketing.lead", "marketing.editor", "marketing.planner",
-        "marketing.publisher", "marketing.analyst"}
+        "marketing.publisher", "marketing.analyst", "marketing.approver"}
     assert "inbox.read" in pack.permission_grants
 
 

@@ -4471,6 +4471,14 @@
     "defaultMessage": "Tài khoản dịch vụ của nền tảng",
     "description": "Cách lấy mã truy cập: tài khoản dịch vụ"
   },
+  "admin.mcp.token-strategy.item-actor-pat": {
+    "defaultMessage": "Mã truy cập cá nhân của người phụ trách từng mục",
+    "description": "Cách lấy mã truy cập: PAT của người được ghi trên từng mục (do hệ thống đặt)"
+  },
+  "admin.mcp.token-strategy.item-actor-sso": {
+    "defaultMessage": "Phiên đăng nhập SSO của người phụ trách từng mục",
+    "description": "Cách lấy mã truy cập: phiên SSO của người được ghi trên từng mục (do hệ thống đặt)"
+  },
   "admin.mcp.token-strategy.runner-pat": {
     "defaultMessage": "Mã truy cập cá nhân của người chạy bước",
     "description": "Cách lấy mã truy cập: PAT của người mà lần chạy hành động thay (do hệ thống đặt)"

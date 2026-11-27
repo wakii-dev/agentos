@@ -144,7 +144,8 @@ def test_template_deliverable_requires_xlsx_download_and_input_sheet():
         "channel": "download", "format": "xlsx", "filename": "out.xlsx",
         "template": {"input": "tang_ca_upload", "sheet": "Biểu mẫu", "extra": 1}}]})
     assert req.template == {"input": "tang_ca_upload", "sheet": "Biểu mẫu"}
-    with pytest.raises(ValueError, match="xlsx download"):
+    # HR-16 (25cead7e, #1930) also allows a docx marker template: "xlsx or docx download".
+    with pytest.raises(ValueError, match="xlsx or docx download"):
         normalize_deliverables({"deliverables": [{
             "channel": "download", "format": "csv", "template": {"input": "a", "sheet": "b"}}]})
     with pytest.raises(ValueError, match="'input' and 'sheet'"):

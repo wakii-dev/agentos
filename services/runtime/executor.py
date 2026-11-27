@@ -30,6 +30,7 @@ from .executor_governance import (
 from .refs import UnresolvedReferenceError, maybe_literal as _maybe_literal, walk_path as _walk_path
 from .executor_handoff import finish_run_dev, run_handoff_step
 from .executor_vars import start_vars
+from .executor_parity import ai_step_inputs, resolve_live_fetch, wire_cells
 from .step_for_each import run_in_process as run_for_each_in_process
 
 logger = logging.getLogger(__name__)
@@ -148,7 +149,6 @@ class Executor:
         self.workspace_root = Path(workspace_root)
         self.workspace_root.mkdir(parents=True, exist_ok=True)
 
-    # Expose helpers for handler functions
     _resolve_value = staticmethod(_resolve_value)
     _eval_guard = staticmethod(_eval_guard)
     _guard_verdict = staticmethod(_guard_verdict)
@@ -291,7 +291,7 @@ class Executor:
                 # TD-0159 fail-CLOSED: only a CLEANLY-FALSE guard skips — an unevaluable
                 # guard (verdict None) enforces the gate, never silently disables it.
                 logger.info("Step %s skipped (governance_gate guard false: %s)", step.id, step.guard)
-                self.store.step_finished(sid, "skipped", outputs={"guard": step.guard, "skipped": True})
+                self.store.step_finished(sid, "skipped", outputs=ctx.vars.setdefault(step.id, {"guard": step.guard, "skipped": True}))  # blackboard marker: Temporal parity
                 return {"skipped": True}
             if getattr(step, "for_each", None):  # S1c-data: once per item, same _run_step
                 outputs = await run_for_each_in_process(self, wf, step, ctx)
@@ -305,7 +305,7 @@ class Executor:
                 outputs = await self._handle_governance_gate(step, ctx)
             elif step.guard and not _eval_guard(step.guard, ctx.vars):
                 logger.info("Step %s skipped (guard false: %s)", step.id, step.guard)
-                self.store.step_finished(sid, "skipped", outputs={"guard": step.guard, "skipped": True})
+                self.store.step_finished(sid, "skipped", outputs=ctx.vars.setdefault(step.id, {"guard": step.guard, "skipped": True}))  # blackboard marker: Temporal parity
                 return {"skipped": True}
             elif step.type == "ai_generated":
                 outputs = await self._run_ai_generated_step(step, ctx)
@@ -330,7 +330,7 @@ class Executor:
                 # template. Fail-loud is scoped to ``ai_generated`` (LLM-composed)
                 # steps, where a hallucinated ${ref} to a non-existent step is the
                 # real silent-corruption hazard (see _run_ai_generated_step).
-                resolved_inputs = _resolve_value(step.inputs, ctx.vars)
+                resolved_inputs = wire_cells(_resolve_value(step.inputs, ctx.vars))  # Temporal cells
                 if step.config:
                     resolved_inputs["_step_config"] = step.config
                 # W6 / OQ-3 pre_action gate (generic activity path). A risky_action
@@ -437,25 +437,25 @@ class Executor:
         if getattr(step, "risky_action", False):
             self._enforce_pre_action(step, ctx, spec)
 
-        # MR-M / P3-3: fail loud on a missing required ${ref} (parity with the
-        # generic branch + the Temporal body's gated fail-loud).
-        resolved_inputs = (
-            _resolve_value(step.inputs, ctx.vars, fail_loud=True) if step.inputs else {})
-        # ``store`` may be absent on a bare Executor (unit tests build one via
-        # ``Executor.__new__`` to exercise the interpreter path only). When there
-        # is no store the shared executor skips the worker_invocations write and
-        # just returns the interpreter outputs — same outputs, no persistence.
+        # MR-M / P3-3: fail loud on a missing required ${ref} (Temporal body parity).
+        resolved_inputs = ai_step_inputs(  # + the run inputs under ``_inputs``, like Temporal
+            _resolve_value(step.inputs, ctx.vars, fail_loud=True) if step.inputs else {},
+            getattr(ctx, "inputs", None))
+        # ``store`` may be absent on a bare Executor (``Executor.__new__``, interpreter-only
+        # unit tests): no worker_invocations write, no live fetch — same outputs.
         store = getattr(self, "store", None)
+        tenant = self._resolve_run_tenant(ctx.run_id) if store is not None else None
         ai_outputs = await execute_skill_spec_step(
             spec,
             resolved_inputs,
             run_id=ctx.run_id,
             step_id=step.id,
             store=store,
-            attempt=1,
-            workspace=ctx.workspace,
-            tenant_id=self._resolve_run_tenant(ctx.run_id) if store is not None else None,
-            fetch=config.get("fetch") or {},
+            attempt=1, workspace=ctx.workspace,
+            tenant_id=tenant,  # live fetch ops resolved like run_skill_spec (workflow.py):
+            fetch=await resolve_live_fetch(spec, config.get("fetch"), run_id=ctx.run_id,
+                                           step_id=step.id, inputs=resolved_inputs,
+                                           store=store, tenant_id=tenant),
         )
         # Stash the RESOLVED inputs (the ${ref} values pulled from the blackboard =
         # upstream workers' outputs) so _run_step can record them in the cohesive

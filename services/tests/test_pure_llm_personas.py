@@ -154,7 +154,10 @@ def test_display_name_validator_still_rejects_malformed():
     # Lowercase / empty / non-"An" / off-pattern names still rejected (regression).
     # "An ơn" exercises the Unicode trap: [À-Ỹ] spans lowercase codepoints, so the
     # validator's isupper() word check must catch a lowercase-diacritic word start.
-    for bad in ("lowercase", "an quang", "An tóm lược", "An Tóm Lược Thêm Từ", "An ơn"):
+    # bfed9a33 (#1710) raised MAX_WORDS 3 → 6: "too many words" is now one past the limit.
+    from services.runtime.workers.persona_name import MAX_WORDS
+    too_many = "An " + " ".join(["Từ"] * (MAX_WORDS + 1))
+    for bad in ("lowercase", "an quang", "An tóm lược", too_many, "An ơn"):
         with pytest.raises(ValueError):
             _validate_display_name(bad)
     with pytest.raises(ValueError, match="cannot be empty"):

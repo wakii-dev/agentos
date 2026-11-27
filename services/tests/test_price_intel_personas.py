@@ -48,10 +48,11 @@ _PERSONAS = (
 )
 
 # The canonical full roster size: 27 (W4) → 29 (+2 price-intel, W5) → 33 (+4
-# marketing personas, W6). ``register_all_rosters`` returns the whole roster, so this
+# marketing personas, W6) → 34 (+1 ``automation_portal_api`` "An Cổng", HR-07b a7598d39,
+# #2319). ``register_all_rosters`` returns the whole roster, so this
 # tracks the latest total (the +2 W5 increment is asserted in
 # ``test_personas_register_and_resolve_by_capability`` against ``register_price_intel_workers``).
-_EXPECTED_ROSTER = 33
+_EXPECTED_ROSTER = 34
 
 
 # ── T-5.2: personas register + resolve by capability ─────────────────────────
@@ -84,8 +85,8 @@ def test_personas_are_in_the_canonical_seed_roster():
 
 
 def test_full_roster_count():
-    """The price-intel personas are part of the canonical full roster (now 33 after
-    the W6 +4 marketing personas; the W5 +2 increment is asserted separately)."""
+    """The price-intel personas are part of the canonical full roster (now 34: W6 +4
+    marketing, HR-07b +1 portal-API reader; the W5 +2 increment is asserted separately)."""
     reg = WorkerRegistry()
     n = register_all_rosters(reg)
     assert n == _EXPECTED_ROSTER, f"roster has {n} workers, expected {_EXPECTED_ROSTER}"

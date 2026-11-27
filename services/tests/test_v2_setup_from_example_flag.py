@@ -33,7 +33,7 @@ def _get(monkeypatch, enabled: bool) -> tuple[dict, dict]:
     monkeypatch.setattr(_teams_helpers, "_get_tenant_id", lambda _p: "tenant-a")
     monkeypatch.setattr(_teams_helpers, "_get_store", lambda: object())
     monkeypatch.setattr(_teams_helpers, "_require_session", lambda *_a, **_kw: {"v2_setup": {}})
-    out = asyncio.run(v2.v2_get_draft("s1", SimpleNamespace(username="user")))
+    out = asyncio.run(v2.v2_get_draft("s1", SimpleNamespace(username="user", is_admin=False)))
     return out, {**seen, "classic": classic}
 
 

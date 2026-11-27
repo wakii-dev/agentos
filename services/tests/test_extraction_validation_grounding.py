@@ -4,7 +4,6 @@ import pytest
 
 from services.runtime.ai.eval.extraction_validation import validate_extraction_result
 from services.runtime.ai.eval.grounding import verify_span
-from services.runtime.operations.base import OperationError
 
 
 def _span(source: str, quote: str) -> dict[str, object]:
@@ -157,8 +156,14 @@ def test_field_states_demote_fabrication_without_hiding_it():
     ],
 )
 def test_null_span_invariant_remains_structural(raw):
-    with pytest.raises(OperationError):
-        validate_extraction_result("a", raw, [{"name": "x", "type": "string", "instruction": ""}])
+    """#1717 (f41aa9b9) replaced the raise with per-field demotion: a value without a quote
+    and a null value carrying a leftover span both degrade the FIELD, never the run. The
+    invariant is still structural: nothing absent from the source is ever published."""
+    fields = [{"name": "x", "type": "string", "instruction": ""}]
+    out = validate_extraction_result("b", raw, fields)  # "a" is not in the source
+    assert out["data"]["x"] is None
+    assert out["evidence"]["x"]["source_span"] is None
+    assert out["evidence"]["x"]["status"] != "verified"
 
 
 @pytest.mark.asyncio
@@ -259,6 +264,15 @@ def test_a_quote_given_as_a_bare_string_is_the_same_evidence():
         doc, {"data": {"code": "DH-9"}, "evidence": {"code": {"source_span": "Mã đơn: DH-9"}}},
         fields)
     assert invented["data"]["code"] is None  # not in the document ⇒ demoted, never trusted
-    with pytest.raises(OperationError):
-        validate_extraction_result(
-            doc, {"data": {"code": "DH-1"}, "evidence": {"code": {"source_span": "  "}}}, fields)
+    # A blank quote is no evidence. Since #1717 (f41aa9b9) that demotes the field instead of
+    # raising, and R-6 (ams-w1) may re-ground the value from the SOURCE (never the model):
+    # a value present verbatim keeps a source-derived span, an absent one stays null.
+    blank = validate_extraction_result(
+        doc, {"data": {"code": "DH-1"}, "evidence": {"code": {"source_span": "  "}}}, fields)
+    assert blank["data"]["code"] == "DH-1"
+    assert blank["evidence"]["code"]["status"] == "verified"
+    assert blank["evidence"]["code"]["source_span"]["quote"] in doc
+    blank_invented = validate_extraction_result(
+        doc, {"data": {"code": "DH-9"}, "evidence": {"code": {"source_span": "  "}}}, fields)
+    assert blank_invented["data"]["code"] is None
+    assert blank_invented["evidence"]["code"]["source_span"] is None

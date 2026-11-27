@@ -39,6 +39,9 @@ import pack_from_template as cli  # noqa: E402
 from _pack_from_template_source import CATALOG, CONFIG  # noqa: E402
 
 from services.runtime.workforce_seed import loader  # noqa: E402
+from services.tests._pack_hand_edits import (  # noqa: E402
+    HAND_EDITED_PACKS, assert_still_hand_edited,
+)
 from services.tests._dwf_bindings_support import (  # noqa: E402,F401 — fixture
     frozen_bindings, skill as frozen_skill,
 )
@@ -89,9 +92,15 @@ def test_fifteen_drafts_cover_every_template_row():
         pack = _load(path)
         assert pack["pack_id"] == path.stem
         for wf, steps in _steps(pack):
+            # #2480: a hand-edited AMS draft also holds hand-added steps with no template row
+            # (ff9af7c3 W1-01 s08*, e0b7d972 INC-21.1 s00r*, a85afb45 SR-10.1 s05d); a
+            # generated draft never does
+            rowless = [s["id"] for s in steps if "source_ref" not in s]
+            assert not rowless or path.stem in HAND_EDITED_PACKS, (path.stem, rowless)
             per_team[path.stem.split("-", 1)[0]].update(
                 (wf["source_ref"].rsplit(":", 1)[1],
-                 s["source_ref"].rsplit("#", 1)[1].split(".")[0]) for s in steps)
+                 s["source_ref"].rsplit("#", 1)[1].split(".")[0])
+                for s in steps if "source_ref" in s)
     report = cli.REPORT.read_text(encoding="utf-8")
     section = report.split("## Không sinh bước")[1].split("\n## ")[0]
     for line in section.splitlines():
@@ -100,7 +109,16 @@ def test_fifteen_drafts_cover_every_template_row():
             wf, tt = cells[0].split("#")
             per_team[cells[1].strip("`").split("-", 1)[0]].add((wf, tt))
     # hr + 2: the generated HITL approvals of HR-13 / HR-15 (source_ref "#HITL", S3i-gen)
-    assert {k: len(v) for k, v in per_team.items()} == {"ams": 220, "hr": 87}
+    counts = {k: len(v) for k, v in per_team.items()}
+    assert counts["hr"] == 87
+    # #2480: the AMS drafts were edited by hand after the last template run (report
+    # 5268a364: 220 AMS rows) — rows renumbered/added (#0, SR-10.1#grant, INC-21.1 …) or
+    # folded into aegis flows; the template coverage holds again only once they regenerate
+    ams = sorted(p.stem for p in DRAFTS if p.stem.startswith("ams-"))
+    if set(ams) <= set(HAND_EDITED_PACKS):
+        assert_still_hand_edited("ams drafts (template coverage)", 220, counts["ams"])
+    else:
+        assert counts["ams"] == 220
 
 
 @pytest.mark.parametrize("path", DRAFTS, ids=lambda p: p.stem)
@@ -369,8 +387,10 @@ def test_generator_code_names_no_use_case():
     hits = [f"{f.name}:{n}" for f in files
             for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1)
             if pattern.search(line)]
-    # + _conclusions (S1e TD-1977), _library (S3 H2), _rows (S3i-gen), _notice (TD-2035)
-    assert len(files) == 12 and hits == []
+    # + _conclusions (S1e TD-1977), _library (S3 H2), _rows (S3i-gen), _notice (TD-2035),
+    # _tables (ca9bc9b8 #1888), _include (8501f468), _blocks (e06b0d3f #2275),
+    # _names + _overlays (ba177e15 #2367)
+    assert len(files) == 17 and hits == []
 
 
 def test_an_unmapped_who_value_fails_loud_instead_of_being_copied():
