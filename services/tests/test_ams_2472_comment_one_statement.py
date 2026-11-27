@@ -52,9 +52,12 @@ def _derive(params: dict, row: dict) -> dict:
 
 
 def _out(**over) -> dict:
+    pl_row, team_row = over.pop("pl_row", ""), over.pop("team_row", "")  # #2518: the s05d
+    handovers = [f"{pl_row}|{team_row or ''}"] if pl_row else []  # «PL|team» of a team row
     row = {"check_id": "no_stock", "evidence_filename": "boom-evidence-run_x.png",
-           "evidence_ref": "", "issue_key": "FADS-2103", "pl_in": None, "pl_row": "",
-           "team_row": "", "reply_causes": [], "reply_results": [], "ready": 1, "reporter": "",
+           "evidence_ref": "", "issue_key": "FADS-2103", "pl_in": None, "pl_row": pl_row,
+           "handovers": handovers,
+           "reply_causes": [], "reply_results": [], "ready": 1, "reporter": "",
            "comment_lines": [], "comment_actions": [], "check_ids": [],
            "top_sku": "99000107", "top_result": "không có tồn ở kho cần xét — đúng thiết kế",
            "shop": "99901", "source": "nhập khi chạy", "ticket_lines": [LINE], **over}
