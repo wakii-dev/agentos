@@ -91,7 +91,7 @@ def test_a_fragment_carried_verbatim_equal_to_the_generator_long_chau_only():
     assert json.dumps(_wf(), ensure_ascii=False, indent=2) == json.dumps(gen, ensure_ascii=False, indent=2)
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert (_wf()["version"], _wf()["status"]) == ("1.2.0", "published")  # 1.2.0: Monitor chọn khi chạy + comment #2474 (#2502); 1.1.1: assignee_team (#2485); 1.1.0: reply_* + evidence_ref (#2132)
+    assert (_wf()["version"], _wf()["status"]) == ("1.2.1", "published")  # 1.2.1: rà độc lập (ảnh / phiếu «chỉ lần cuối mỗi bước»); 1.2.0: Monitor chọn khi chạy + comment #2474 (#2502); 1.1.1: assignee_team (#2485); 1.1.0: reply_* + evidence_ref (#2132)
     assert _wf()["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert [s["id"] for s in _wf()["definition"]["steps"]] == STEPS
     assert not [s for s in _wf()["definition"]["steps"] if s["type"] == "approval"]
@@ -425,7 +425,7 @@ def test_a_conclusion_without_a_table_row_degrades_instead_of_an_empty_hand_off(
 # ------------------------------------------------------------------------------- #2502 R-11 / R-12 / R-14
 # process step numbers («Bước 8:», «(Bước 2.1)») — not RSA's own step label «bước 99 chưa có nghĩa»
 TECH_NOTE = re.compile(r"\bbước\s*\d+(?:\.\d+)?\s*[:)/→]|\(\s*bước\s*\d|\brsa\b|\baegis\b|\bapi\b|\brun_[0-9a-f]{3,}|đề\s+nghị\s+requester|chuyển\s+pl|"
-                       r"người\s+phụ\s+trách|\bams\s+[^\W\d_]", re.IGNORECASE)
+                       r"người\s+phụ\s+trách|\bams\s+[^\W\d_]|xem\s+(?:bảng|ảnh)", re.IGNORECASE)  # rà độc lập P2-2: no «xem bảng / ảnh»
 
 
 def test_the_note_is_data_result_reason_only_on_every_branch():
@@ -450,6 +450,14 @@ def test_the_evidence_image_names_no_system_tool_or_run():
     assert source.startswith("Nguồn: hệ thống Long Châu") and "Monitor đã chọn" in source
     assert not re.search(r"\brsa\b|aegis|\bapi\b|run_id|\$\{", source, re.IGNORECASE), source
     assert _steps(WF)["s03c_evidence"]["inputs"]["source_note"] == "${s01b_order_facts.rows_derived.0.source}."
+    # R-13 (rà độc lập P2-1): the image column and the approval-card table say «chỉ lần cuối mỗi bước», like SR-22.2
+    last = "Bước (chỉ lần cuối mỗi bước)"
+    params = _steps(WF)["s03c_evidence"]["params"]
+    assert params["columns"][0] == last and params["column_map"][0] == {"as": last, "from": "step_label"}
+    table = next(r for r in _wf()["definition"]["result_steps"] if r["step"] == "s02a_people_table")
+    assert table["labels"]["step_label"] == last
+    shown = json.dumps(_wf()["definition"]["result_steps"], ensure_ascii=False)
+    assert not re.search(r"\bRSA\b|chuyển PL|\(Bước \d", shown), shown  # P3-3: labels on the card
 
 
 def test_the_hand_off_pins_the_chosen_monitor_the_team_and_the_reply_on_every_branch():

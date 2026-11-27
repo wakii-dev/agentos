@@ -10,7 +10,7 @@
     "#2403: đọc sổ bình luận theo tenant/ticket trước ams_ticket_required_check@1.2.0; không đổi nội dung bình luận.",
     "1.1.0 (#2132 tiếp, chuẩn INC-08.1 điểm 4 + 6; tái hiện CI run_fb2ae32d13144ed1 / TADS-67457: handoff missing_info không mang chữ phản hồi Requester): s03d thêm reply_result / reply_cause — chữ là DỮ LIỆU của ams_w2_conclusions 1.34.0 (requester_reply_result / requester_reply_cause, đọc qua s03b), «Đơn <mã>: » khi mã hợp lệ, mục ticket còn thiếu đứng trước nguyên nhân khi missing_info / info_incomplete; s03e_handoff business_keys + reply_cause, reply_result; ảnh truyền evidence_ref + evidence_filename (như INC-08.1), bỏ evidence_files. Bảng có dòng cho MỌI kết luận s03a (missing_info, order_not_found, info_incomplete không PL; order_read PL1.1). UC vẫn tự kiểm dữ liệu ticket (bỏ cổng UC chờ diff W1, như SR-13.1). Review P2: s03e_handoff chỉ chạy khi s03b tìm THẤY dòng bảng (rows_mapped.0.conclusion — table_lookup là left merge, check_id luôn còn); không có dòng ⇒ degrade nêu kết luận + project (như INC-08.1 s03h), không chuyển W1-02 với PL + chữ rỗng.",
     "1.1.1 (#2485, khuôn SR-22.2 #2433): Bước 5 có Assignee — s03d thêm team_row + handoff_team (team của dòng ams_w2_conclusions khi có PL; ams_w2_conclusions 1.36.0: order_read mang team rsa_offline), s03e_handoff truyền assignee_team (business_keys + handoff_inputs) ⇒ W1-02 tra ams_team_pic theo Project + đội thay cho 3 người của PL1.1.",
-    "1.2.0 (#2502, E2E TADS-67672 run_9ec0dac25d64414a + rà senior): Monitor do người chạy chọn trong chat (khuôn #2218: ô monitor bắt buộc = ô INC-15.1, s00m_monitor_email ⇒ SSO tra RSA, W1-02 nhận đúng username; W1 ams_use_case_fields monitor_ams_required); comment theo #2474 (lý do kết luận không «Bước N», không lời nhờ Requester / việc của AMS, bỏ câu «Chuyển PL…, người phụ trách…»; bảng user ghi «chỉ lần cuối mỗi bước»); ảnh: nguồn «hệ thống Long Châu», trạng thái không «(mã n)», không tên API / aegis / mã lượt chạy."
+    "1.2.0 (#2502, E2E TADS-67672 run_9ec0dac25d64414a + rà senior): Monitor do người chạy chọn trong chat (khuôn #2218: ô monitor bắt buộc = ô INC-15.1, s00m_monitor_email ⇒ SSO tra RSA, W1-02 nhận đúng username; W1 ams_use_case_fields monitor_ams_required); comment theo #2474 (lý do kết luận không «Bước N», không lời nhờ Requester / việc của AMS, bỏ câu «Chuyển PL…, người phụ trách…»; bảng user ghi «chỉ lần cuối mỗi bước»); ảnh: nguồn «hệ thống Long Châu», trạng thái không «(mã n)», không tên API / aegis / mã lượt chạy. 1.2.1 — rà độc lập (#2502): ảnh + bảng trên phiếu cột «Bước (chỉ lần cuối mỗi bước)»; lý do order_read không trỏ «xem bảng / ảnh»; nhãn phiếu không «RSA», «chuyển PL», «(Bước 5 / 8)»; mô tả / tiêu đề bước «Monitor đã chọn»."
   ],
   "workflow": {
     "data_classes": [
@@ -497,9 +497,9 @@
           "value_labels": {
             "check_id": {
               "missing_info": "Thiếu mã đơn",
-              "order_not_found": "RSA không trả đơn",
+              "order_not_found": "Hệ thống Long Châu không trả đơn",
               "info_incomplete": "Ticket chưa đủ thông tin — chưa kết luận",
-              "order_read": "Đã đọc đơn — chuyển PL"
+              "order_read": "Đã đọc đơn"
             }
           }
         },
@@ -511,7 +511,7 @@
           ],
           "step": "s02a_people_table",
           "labels": {
-            "step_label": "Bước",
+            "step_label": "Bước (chỉ lần cuối mỗi bước)",
             "employee_code": "Mã NV",
             "ts_vn": "Lúc (giờ VN)"
           }
@@ -522,7 +522,7 @@
           ],
           "step": "s03d_ticket_text",
           "labels": {
-            "ticket_note": "Ghi chú lên ticket (Bước 5 / 8)"
+            "ticket_note": "Ghi chú lên ticket"
           }
         },
         {
@@ -544,7 +544,7 @@
             "version": "1.1.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.1#2.1",
-          "title": "Đọc ticket Jira: thông tin requester cung cấp và Monitor của ticket (Bước 2.1) — đọc mềm: không đọc được ticket thì lượt dừng có lý do (không biết Monitor để tra RSA)",
+          "title": "Đọc ticket Jira: thông tin requester cung cấp (Bước 2.1; Monitor do người chạy chọn, #2218 / #2502) — đọc mềm: không đọc được ticket thì lượt dừng có lý do",
           "type": "ai_generated",
           "params": {
             "issue_key": "${issue_key}"
@@ -685,7 +685,7 @@
             "version": "1.0.1"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.1#2.1",
-          "title": "Dữ kiện ticket: mã đơn Long Châu 23 chữ số (bắt buộc), Monitor (phiên SSO tra RSA), mã user ticket nêu cần tra, mục sheet còn thiếu (mô tả hành động, mã user, mong muốn)",
+          "title": "Dữ kiện ticket: mã đơn Long Châu 23 chữ số (bắt buộc), email Monitor đã chọn (phiên SSO tra RSA), mã user ticket nêu cần tra, mục sheet còn thiếu (mô tả hành động, mã user, mong muốn)",
           "type": "ai_generated"
         },
         {
@@ -1146,7 +1146,7 @@
                 ],
                 "id": "order_read",
                 "severity": "info",
-                "reason": "Đã đọc đơn: user thao tác theo bước (lần cuối mỗi bước), giờ tạo / thu tiền / hoàn tất, sửa đơn lần cuối — xem bảng và ảnh bằng chứng; kết luận là gợi ý, chưa khẳng định ai thao tác"
+                "reason": "Đã đọc đơn; kết luận là gợi ý, chưa khẳng định ai thao tác"
               }
             ]
           },
@@ -1205,7 +1205,7 @@
           "params": {
             "column_map": [
               {
-                "as": "Bước",
+                "as": "Bước (chỉ lần cuối mỗi bước)",
                 "from": "step_label"
               },
               {
@@ -1218,7 +1218,7 @@
               }
             ],
             "columns": [
-              "Bước",
+              "Bước (chỉ lần cuối mỗi bước)",
               "Mã NV",
               "Lúc (giờ VN)"
             ],
@@ -1428,7 +1428,7 @@
       "tenant_timezone": "Asia/Ho_Chi_Minh",
       "workflow_id": "wf_ams_sr_22_1"
     },
-    "description": "Kiểm tra ticket «check log thao tác của user trên đơn hàng» của đơn Long Châu (RSA Thuốc): ticket đã đủ số đơn, mô tả hành động, mã user, mong muốn chưa; user thao tác theo bước, giờ tạo, giờ thu tiền, giờ hoàn tất, sửa đơn lần cuối; mã user ticket nêu có trên đơn không. Đầu vào: Mã đơn hàng (23 chữ số); mô tả hành động của user trên đơn, mã user thao tác, mong muốn. Tra RSA bằng phiên đăng nhập của Monitor ticket. Kết quả: Bước 5: gán PL1.1 kèm ảnh thông tin đơn; Bước 8: hỏi lại Requester (thiếu mã đơn / RSA không trả đơn / ticket chưa đủ thông tin). Workflow này không tra Log Center: ghi chú ticket chỉ nêu một dòng trạng thái tra log.",
+    "description": "Kiểm tra ticket «check log thao tác của user trên đơn hàng» của đơn Long Châu (RSA Thuốc): ticket đã đủ số đơn, mô tả hành động, mã user, mong muốn chưa; user thao tác theo bước, giờ tạo, giờ thu tiền, giờ hoàn tất, sửa đơn lần cuối; mã user ticket nêu có trên đơn không. Đầu vào: Mã đơn hàng (23 chữ số); mô tả hành động của user trên đơn, mã user thao tác, mong muốn. Tra RSA bằng phiên đăng nhập của Monitor đã chọn. Kết quả: Bước 5: gán PL1.1 kèm ảnh thông tin đơn; Bước 8: hỏi lại Requester (thiếu mã đơn / RSA không trả đơn / ticket chưa đủ thông tin). Workflow này không tra Log Center: ghi chú ticket chỉ nêu một dòng trạng thái tra log.",
     "domain": "ams",
     "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_22_1.jsonl",
     "id": "wf_ams_sr_22_1",
@@ -1460,7 +1460,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.2.0"
+    "version": "1.2.1"
   },
   "external_tables": [
     "ams_required_fields"
