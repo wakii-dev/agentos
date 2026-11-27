@@ -227,20 +227,30 @@ def _ci_inputs(target: str) -> set[str]:
 
 
 def test_the_hand_off_cards_follow_the_standard():
-    steps = _steps()
+    pack = load_pack(PACK_ID)
+    steps = _steps(pack)
     w102, w104 = steps["s03f_handoff"]["params"], steps["s03e_reply_handoff"]["params"]
     assert w102["business_keys"] == ["assignee_team", "pl", "monitor", "ticket_note"]
     assert w104["business_keys"] == ["result", "cause", "requester_action", "greeting"]
     assert (w102["item_key"], w102["single_card"]) == ("${issue_key}:conclusion", True)
     assert (w104["item_key"], w104["single_card"]) == ("${issue_key}:reply", True)
     assert w102["item_version"] == w104["item_version"] == "${s00a_jira_get_issue.updated?}"
-    assert w102["handoff_inputs"]["pl"] == "${pl || ''}"                 # never the conclusion code (#2386)
+    assert w102["handoff_inputs"]["pl"] == "${pl || s03d_ticket_note.rows_derived.0.conclusion_pl}"
     assert w102["handoff_inputs"]["monitor"] == "${s00a_jira_get_issue.monitor_name?}"
     assert set(w102["handoff_inputs"]) <= _ci_inputs("wf_ams_w1_02")
     assert w104["handoff_inputs"]["keep_status"] is True
+    assert w104["handoff_inputs"]["evidence_files"] == "${s03d_ticket_note.rows_derived.0.evidence_files}"
     assert set(w104["handoff_inputs"]) <= _ci_inputs("wf_ams_w1_04")
     assert steps["s03c_evidence"]["skill_ref"] == {"skill_id": "table_evidence_image", "version": "1.1.0"}
     assert {steps[s]["skill_ref"]["version"] for s in ("s03e_reply_handoff", "s03f_handoff")} == {"1.3.0"}
+    # AD-28: FADS · INC-02.2 · spec_mismatch -> PL ICT2.1 in ams_w4_conclusions (Assignee DoanNT19 in W1)
+    concl = next(t for t in pack["tables"] if t["name"] == "ams_w4_conclusions")
+    assert concl["version"] == "1.1.0"
+    assert {"use_case": "INC-02.2", "project": "FADS", "conclusion": "spec_mismatch",
+            "pl": "ICT2.1", "in_masterdata": True, "labels": []} in concl["rows"]
+    w1 = load_pack("ams-w1-ticket-coordination")
+    by_pl = next(t for t in w1["tables"] if t["name"] == "ams_assignee_by_pl")["rows"]
+    assert any(r["project"] == "FADS" and r["pl"] == "ICT2.1" and r["assignee"] == "DoanNT19" for r in by_pl)
 
 
 def test_each_golden_run_sends_exactly_one_card_the_right_way(tmp_path, monkeypatch):
@@ -257,7 +267,8 @@ def test_each_golden_run_sends_exactly_one_card_the_right_way(tmp_path, monkeypa
         sent = _resolve_value(steps[sid]["inputs"], vars_)["inputs"]
         # .get, never [] : a missing key must FAIL the assertion (a KeyError would read as a skip)
         if sid == "s03f_handoff":
-            assert sent.get("pl") == (case["trigger"]["inputs"].get("pl") or ""), case["id"]
+            want_pl = case["trigger"]["inputs"].get("pl") or ("ICT2.1" if decision == "spec_mismatch" else "")
+            assert sent.get("pl") == want_pl, case["id"]
             assert sent.get("pl") != decision and sent.get("monitor") == "monitor.mau01", case["id"]
             assert sent.get("assignee_team") == "" and sent.get("evidence_ref"), case["id"]
             assert str(sent.get("evidence_filename") or "").startswith("inc-02-2-evidence-"), case["id"]
@@ -270,10 +281,16 @@ def test_each_golden_run_sends_exactly_one_card_the_right_way(tmp_path, monkeypa
             want_greet = (f"Dear anh/chị [~{rname}]," if rname else (f"Dear anh/chị {rdisp}," if rdisp else "Dear anh/chị,"))
             assert sent.get("greeting") == (want_greet if decision in TO_REQ else ""), case["id"]
             assert "[~reporter]" not in str(sent.get("greeting") or ""), case["id"]
+            ev_files = sent.get("evidence_files") or []
+            if decision == "spec_match":
+                assert len(ev_files) == 1 and ev_files[0].get("ref") and str(
+                    ev_files[0].get("filename") or "").startswith("inc-02-2-evidence-"), case["id"]
+            else:
+                assert ev_files == [], case["id"]
             cards["wf_ams_w1_04"] += 1
         # AD-21: the used-device long code never reaches a card
         assert "MDT-MOCK" not in json.dumps(sent, ensure_ascii=False), case["id"]
-    assert cards["wf_ams_w1_02"] >= 9 and cards["wf_ams_w1_04"] >= 18 and cards["none"] >= 4
+    assert cards["wf_ams_w1_02"] >= 11 and cards["wf_ams_w1_04"] >= 20 and cards["none"] >= 4
 
 
 def test_the_used_device_code_stays_out_of_the_result_and_the_evidence(tmp_path, monkeypatch):

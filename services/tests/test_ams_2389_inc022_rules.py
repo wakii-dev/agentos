@@ -27,7 +27,7 @@ PACK_ID = "ams-w4-channel-integration-check"
 WF = "wf_ams_inc_02_2"
 MON = "monitor.mau01@mock.example"
 GREET = "Dear anh/chị [~nv.mau02],"
-STATES = ("ok", "fe_missing", "missing_unit", "duplicate_unit", "value_mismatch", "be_missing",
+STATES = ("ok", "both_empty", "fe_missing", "missing_unit", "duplicate_unit", "value_mismatch", "be_missing",
           "image_mismatch", "image_missing", "unchecked")
 
 
@@ -288,6 +288,8 @@ def _pairs(*pairs):
 
 CASES = {  # state → (row overrides, the spec)
     "ok": ({"named_terms": ["ram"]}, "ram"),
+    "both_empty": ({"sku": "99022017", "slug": "may-tinh-xach-tay/mau-ram-ocung-khop-11-cpu-14-gpu",
+                    "upc": "UPC-MOCK-2217", "named_terms": ["ram"]}, "ramspeed"),
     "fe_missing": ({"sku": "99022002", "slug": "dien-thoai/mau-b", "upc": "UPC-MOCK-2202",
                     "named_terms": ["dung luong pin"]}, "batterycapacity"),
     "missing_unit": ({"sku": "99022014", "slug": "dien-thoai/mau-cpu-thieu-don-vi", "upc": "UPC-MOCK-2201",
@@ -620,3 +622,73 @@ def test_no_inc022_derivation_scans_a_list_inside_a_loop_over_the_same_list():
             for name in set(re.findall(r" in col\['(\w+)'\]", d["expr"])):
                 hits = len(re.findall(r" for [\w, ]+ in (?:enumerate\()?\(?col\['" + name + r"'\]", d["expr"]))
                 assert hits <= 1 or name in ("fe_idx", "pim_idx", "pv_by", "fv_by", "fd_by"), (step_id, d["as"], name)
+
+
+# ── AD-28 (1.2.5): RAM + ổ cứng exact targeting, both_empty, PL ICT2.1, per-spec conclusion ──
+
+def test_storage_terms_and_url_stripping_keep_named_terms_exact():
+    got = _gate(
+        summary="Web/App FPTShop – Trang chi tiết sản phẩm thiếu thông số kỹ thuật (mẫu)",
+        description="Trang https://fptshop.com.vn/may-tinh-xach-tay/mau-ram-ocung-khop-11-cpu-14-gpu?sku=99022017 "
+                    "trên web thiếu thông số RAM và ổ cứng (mẫu).",
+    )
+    assert got["named_terms"] == ["ram", "o cung"] and got["channel"] == "web"
+    for phrase, want in [
+        ("thiếu thông số SSD", "ssd"), ("thiếu thông số HDD", "hdd"),
+        ("sai thông số lưu trữ", "luu tru"), ("sai thông số bộ nhớ trong", "bo nho trong"),
+        ("sai thông số o cung", "o cung"), ("thiếu thông số ROM", "rom"),
+    ]:
+        assert want in _gate(summary="", description=f"SKU 99022017 {phrase}")["named_terms"], phrase
+
+
+def test_ram_and_storage_groups_expand_without_cross_contamination():
+    laptop = dict(sku="99022017", slug="may-tinh-xach-tay/mau-ram-ocung-khop-11-cpu-14-gpu", upc="UPC-MOCK-2217")
+    ram_only = _cmp(**laptop, named_terms=["ram"])
+    assert [r["p"] for r in ram_only["rows"]] == ["ramcapacity", "ramtype", "ramspeed"]
+    assert ram_only["n_mismatch"] == 0 and ram_only["n_both_empty"] == 1
+    for term in ("o cung", "ssd", "hdd", "luu tru", "bo nho trong", "rom"):
+        sto = _cmp(**laptop, named_terms=[term])
+        assert [r["p"] for r in sto["rows"]] == ["harddrivecapacity", "harddrivetype"], term
+        assert sto["n_mismatch"] == 0
+    # On a phone, "ổ cứng" also maps to Dung lượng lưu trữ (rom)
+    phone = _cmp(named_terms=["o cung"])
+    assert [r["p"] for r in phone["rows"]] == ["rom"] and phone["rows"][0]["state"] == "ok"
+
+
+def test_both_empty_is_never_be_missing_or_mismatch():
+    got = _cmp(
+        named_terms=["ram"],
+        fe_item={"skuCode": "99022017", "groups": [{"groupName": "RAM", "attributes": [
+            {"propertyName": "ramSpeed", "displayName": "Tốc độ RAM", "unit": None, "values": []}]}]},
+        sku_item={"sku": "99022017", "attributeValues": [
+            {"propertyName": "ramSpeed", "propertyDisplayName": "Tốc độ RAM", "value": "", "name": "", "unit": None}]},
+        upc_item={"attributeValues": []}, tpl_items=None,
+    )
+    assert [(r["p"], r["state"], r["state_text"]) for r in got["rows"]] == [
+        ("ramspeed", "both_empty", "Cùng trống (không lệch)")]
+    assert got["n_mismatch"] == 0 and got["n_both_empty"] == 1 and got["n_compared"] == 1
+    rules = STEPS["s03a_detect"]["params"]["rules"]
+    assert _fires(rules, {"state": got["state"], "n_compared": got["n_compared"],
+                          "n_mismatch": got["n_mismatch"], "n_unchecked": got["n_unchecked"]}) == ["spec_match"]
+
+
+def test_conclusion_pl_and_per_spec_sentences_in_ticket_note_and_w1_04_reply():
+    concl_rows = next(t for t in load_pack(PACK_ID)["tables"] if t["name"] == "ams_w4_conclusions")["rows"]
+    base = {**NOTE, "conclusions_cfg": concl_rows, "project_key": "FADS",
+            "evidence_filename": "inc-02-2-evidence-run_001.png",
+            "ok_lines": ["Dung lượng RAM: PIM «16 GB», web «16 GB» — Khớp.",
+                         "Tốc độ RAM: PIM «—», web «—» — Cùng trống (không lệch)."]}
+    mis = _derive("s03d_ticket_note", {**base, "check_id": "spec_mismatch",
+                                       "mismatch_lines": ["Dung lượng ổ cứng: PIM «512 GB», web «—» — Web không hiển thị."]})
+    assert mis["conclusion_pl"] == "ICT2.1" and mis["evidence_files"] == []
+    assert "Dung lượng ổ cứng: PIM «512 GB», web «—» — Web không hiển thị." in mis["ticket_note"]
+    assert "Dung lượng RAM: PIM «16 GB», web «16 GB» — Khớp." in mis["ticket_note"]
+    assert "Tốc độ RAM: PIM «—», web «—» — Cùng trống (không lệch)." in mis["ticket_note"]
+    unc = _derive("s03d_ticket_note", {**base, "check_id": "spec_unchecked", "unchecked_lines": ["RAM: x."]})
+    assert unc["conclusion_pl"] == "" and unc["evidence_files"] == []
+    ok = _derive("s03d_ticket_note", {**base, "check_id": "spec_match"})
+    assert ok["conclusion_pl"] == "" and ok["reply_greeting"] == GREET
+    assert "Dung lượng RAM: PIM «16 GB», web «16 GB» — Khớp." in ok["reply_cause"]
+    assert ok["evidence_files"] == [{"ref": "minio://x", "filename": "inc-02-2-evidence-run_001.png"}]
+    err = _derive("s03d_ticket_note", {**base, "check_id": "lookup_error"})
+    assert err["evidence_files"] == [] and err["reply_greeting"] == ""

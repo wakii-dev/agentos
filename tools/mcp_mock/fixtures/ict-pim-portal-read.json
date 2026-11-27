@@ -1095,6 +1095,145 @@
               "unit": "GB"
             }
           ]
+        },
+        "99022017": {
+          "sku": "99022017",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2217",
+          "productId": 2217,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "ramCapacity",
+              "propertyDisplayName": "Dung lượng RAM",
+              "value": "36",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "ramType",
+              "propertyDisplayName": "Loại RAM",
+              "value": "OPT-MOCK-UNI",
+              "name": "Unified",
+              "unit": null
+            },
+            {
+              "propertyName": "ramSpeed",
+              "propertyDisplayName": "Tốc độ RAM",
+              "value": "",
+              "name": "",
+              "unit": null
+            },
+            {
+              "propertyName": "hardDriveCapacity",
+              "propertyDisplayName": "Dung lượng ổ cứng",
+              "value": "512",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "hardDriveType",
+              "propertyDisplayName": "Loại ổ",
+              "value": "OPT-MOCK-SSD",
+              "name": "SSD",
+              "unit": null
+            },
+            {
+              "propertyName": "cpuSpeed",
+              "propertyDisplayName": "Tốc độ CPU tối thiểu",
+              "value": "2.3",
+              "name": "GHz",
+              "unit": "GHz"
+            }
+          ]
+        },
+        "99022018": {
+          "sku": "99022018",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2217",
+          "productId": 2217,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "ramCapacity",
+              "propertyDisplayName": "Dung lượng RAM",
+              "value": "16",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "ramType",
+              "propertyDisplayName": "Loại RAM",
+              "value": "OPT-MOCK-LPDDR5",
+              "name": "LPDDR5",
+              "unit": null
+            },
+            {
+              "propertyName": "ramSpeed",
+              "propertyDisplayName": "Tốc độ RAM",
+              "value": "",
+              "name": "",
+              "unit": null
+            },
+            {
+              "propertyName": "hardDriveCapacity",
+              "propertyDisplayName": "Dung lượng ổ cứng",
+              "value": "512",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "hardDriveType",
+              "propertyDisplayName": "Loại ổ",
+              "value": "OPT-MOCK-SSD",
+              "name": "SSD",
+              "unit": null
+            }
+          ]
+        },
+        "99022019": {
+          "sku": "99022019",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2217",
+          "productId": 2217,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "ramCapacity",
+              "propertyDisplayName": "Dung lượng RAM",
+              "value": "16",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "ramType",
+              "propertyDisplayName": "Loại RAM",
+              "value": "OPT-MOCK-DDR5",
+              "name": "DDR5",
+              "unit": null
+            },
+            {
+              "propertyName": "ramSpeed",
+              "propertyDisplayName": "Tốc độ RAM",
+              "value": "4800",
+              "name": "MHz",
+              "unit": "MHz"
+            },
+            {
+              "propertyName": "hardDriveCapacity",
+              "propertyDisplayName": "Dung lượng ổ cứng",
+              "value": "1",
+              "name": "TB",
+              "unit": "TB"
+            },
+            {
+              "propertyName": "hardDriveType",
+              "propertyDisplayName": "Loại ổ",
+              "value": "OPT-MOCK-SSD",
+              "name": "SSD",
+              "unit": null
+            }
+          ]
         }
       },
       "annotations": {
@@ -1830,7 +1969,25 @@
             }
           ]
         },
-        "UPC-MOCK-2299": {}
+        "UPC-MOCK-2299": {},
+        "UPC-MOCK-2217": {
+          "productId": 2217,
+          "upc": "UPC-MOCK-2217",
+          "name": "Laptop mẫu 14 (mẫu)",
+          "isPublished": true,
+          "isActive": true,
+          "categories": [
+            {
+              "uniqueId": "CAT-MOCK-LAPTOP",
+              "level": 1
+            },
+            {
+              "uniqueId": "CAT-MOCK-ULTRABOOK",
+              "level": 2
+            }
+          ],
+          "attributeValues": []
+        }
       },
       "annotations": {
         "readOnlyHint": true,

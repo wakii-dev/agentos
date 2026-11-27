@@ -2587,6 +2587,223 @@
               ]
             }
           ]
+        },
+        "may-tinh-xach-tay/mau-ram-ocung-khop-11-cpu-14-gpu?sku=99022017": {
+          "skuCode": "99022017",
+          "productType": {
+            "code": "PT-MOCK-02",
+            "name": "Laptop (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "Bộ xử lý",
+              "attributes": [
+                {
+                  "propertyName": "cpuSpeed",
+                  "displayName": "Tốc độ CPU tối thiểu",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "2.3",
+                      "displayValue": "2.3"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "RAM",
+              "attributes": [
+                {
+                  "propertyName": "ramCapacity",
+                  "displayName": "Dung lượng RAM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "36 GB",
+                      "displayValue": "36 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ramType",
+                  "displayName": "Loại RAM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Unified",
+                      "displayValue": "Unified"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ramSpeed",
+                  "displayName": "Tốc độ RAM",
+                  "unit": null,
+                  "values": []
+                }
+              ]
+            },
+            {
+              "groupName": "Lưu trữ",
+              "attributes": [
+                {
+                  "propertyName": "hardDriveCapacity",
+                  "displayName": "Dung lượng ổ cứng",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "512 GB",
+                      "displayValue": "512 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "hardDriveType",
+                  "displayName": "Loại ổ",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "SSD",
+                      "displayValue": "SSD"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "may-tinh-xach-tay/mau-ram-ocung-thieu?sku=99022018": {
+          "skuCode": "99022018",
+          "productType": {
+            "code": "PT-MOCK-02",
+            "name": "Laptop (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "RAM",
+              "attributes": [
+                {
+                  "propertyName": "ramCapacity",
+                  "displayName": "Dung lượng RAM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "16 GB",
+                      "displayValue": "16 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ramType",
+                  "displayName": "Loại RAM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "LPDDR5",
+                      "displayValue": "LPDDR5"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ramSpeed",
+                  "displayName": "Tốc độ RAM",
+                  "unit": null,
+                  "values": []
+                }
+              ]
+            },
+            {
+              "groupName": "Lưu trữ",
+              "attributes": [
+                {
+                  "propertyName": "hardDriveType",
+                  "displayName": "Loại ổ",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "SSD",
+                      "displayValue": "SSD"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "may-tinh-xach-tay/mau-ram-ocung-khac?sku=99022019": {
+          "skuCode": "99022019",
+          "productType": {
+            "code": "PT-MOCK-02",
+            "name": "Laptop (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "RAM",
+              "attributes": [
+                {
+                  "propertyName": "ramCapacity",
+                  "displayName": "Dung lượng RAM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "8 GB",
+                      "displayValue": "8 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ramType",
+                  "displayName": "Loại RAM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "DDR5",
+                      "displayValue": "DDR5"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ramSpeed",
+                  "displayName": "Tốc độ RAM",
+                  "unit": "MHz",
+                  "values": [
+                    {
+                      "value": "4800",
+                      "displayValue": "4800"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Lưu trữ",
+              "attributes": [
+                {
+                  "propertyName": "hardDriveCapacity",
+                  "displayName": "Dung lượng ổ cứng",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "512 GB",
+                      "displayValue": "512 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "hardDriveType",
+                  "displayName": "Loại ổ",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "SSD",
+                      "displayValue": "SSD"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         }
       },
       "annotations": {
