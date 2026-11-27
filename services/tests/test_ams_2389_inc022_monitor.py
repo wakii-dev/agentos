@@ -38,7 +38,6 @@ PACK_ID = "ams-w4-channel-integration-check"
 WF = "wf_ams_inc_02_2"
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden" / f"{WF}.jsonl"
 MON = "monitor.mau01@mock.example"
-GREET = "Dear anh/chị [~reporter],"
 AS_MONITOR = ("ict-pim-portal-read", "ict-product-read", "ict-product-search")
 #: step → the list its one item comes from
 READS = {"s00d_get_upc_only": "${s00c_inputs.rows_derived.0.upc_items}",
@@ -265,7 +264,12 @@ def test_each_golden_run_sends_exactly_one_card_the_right_way(tmp_path, monkeypa
             cards["wf_ams_w1_02"] += 1
         else:
             assert sent.get("keep_status") is True, case["id"]
-            assert sent.get("greeting") == (GREET if decision in TO_REQ else ""), case["id"]
+            issue = (case.get("mock", {}).get("records", {}).get("jira-requester-read") or [{}])[0].get(
+                "outputs", {}).get("jira_get_issue", {})
+            rname, rdisp = str(issue.get("reporter_name") or ""), str(issue.get("reporter") or "")
+            want_greet = (f"Dear anh/chị [~{rname}]," if rname else (f"Dear anh/chị {rdisp}," if rdisp else "Dear anh/chị,"))
+            assert sent.get("greeting") == (want_greet if decision in TO_REQ else ""), case["id"]
+            assert "[~reporter]" not in str(sent.get("greeting") or ""), case["id"]
             cards["wf_ams_w1_04"] += 1
         # AD-21: the used-device long code never reaches a card
         assert "MDT-MOCK" not in json.dumps(sent, ensure_ascii=False), case["id"]

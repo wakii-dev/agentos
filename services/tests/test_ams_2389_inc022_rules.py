@@ -26,8 +26,9 @@ from services.runtime.workforce_seed import load_pack
 PACK_ID = "ams-w4-channel-integration-check"
 WF = "wf_ams_inc_02_2"
 MON = "monitor.mau01@mock.example"
-GREET = "Dear anh/chị [~reporter],"
-STATES = ("ok", "fe_missing", "value_mismatch", "be_missing", "image_mismatch", "image_missing", "unchecked")
+GREET = "Dear anh/chị [~nv.mau02],"
+STATES = ("ok", "fe_missing", "missing_unit", "duplicate_unit", "value_mismatch", "be_missing",
+          "image_mismatch", "image_missing", "unchecked")
 
 
 def _steps() -> dict[str, dict]:
@@ -174,7 +175,22 @@ def test_each_missing_input_stops_the_lookup(over, missing):
 def test_the_app_channel_and_the_ticket_size_guard():
     assert _gate(description="Trên app FPTShop, SKU 99022001 sai RAM")["channel"] == "app"
     assert _gate(description="Trên ứng dụng, SKU 99022001 sai RAM")["channel"] == "app"
+    assert _gate(summary="App FPTShop sai RAM",
+                 description="Trên app, sản phẩm https://fptshop.com.vn/dien-thoai/mau-a?sku=99022001 sai RAM")["channel"] == "app"
+    assert _gate(summary="Web/App FPTShop – Detail sản phẩm sai RAM",
+                 description="Trên app FPTShop, SKU 99022001 sai RAM")["channel"] == "app"
     assert _gate(description="Trên web, SKU 99022001 sai RAM, happy")["channel"] == "web"
+    # AD-27: «Web/App» / «App/Web» (with or without spaces) is a generic label, never forces App
+    assert _gate(summary="[AI TEST] INC-02.2 Web/App FPTShop – Trang chi tiết sản phẩm thiếu thông số kỹ thuật",
+                 description="Trang https://fptshop.com.vn/dien-thoai/mau-a?sku=99022001 trên web FPTShop thiếu thông số")["channel"] == "web"
+    assert _gate(summary="Web / App FPTShop sai thông số RAM",
+                 description="Link https://fptshop.com.vn/dien-thoai/mau-a?sku=99022001")["channel"] == "web"
+    assert _gate(summary="App/Web FPTShop sai thông số RAM", description="SKU 99022001 sai RAM")["channel"] == "web"
+    assert _gate(summary="App / Web FPTShop sai thông số RAM", description="SKU 99022001 sai RAM")["channel"] == "web"
+    assert _gate(summary="Web FPTShop sai thông số RAM",
+                 description="Trên web hiển thị khác trên app, link https://fptshop.com.vn/dien-thoai/mau-a?sku=99022001")["channel"] == "web"
+    assert _gate(summary="Web/App FPTShop sai RAM",
+                 description="Link https://fptshop.com.vn/dien-thoai/app-mau-a?sku=99022001")["channel"] == "web"
     long = _gate(description="x" * 10001 + " SKU 99022001 sai RAM")
     assert long["text_too_long"] and not long["has_ref"]               # an oversized ticket is not scanned
 
@@ -274,6 +290,10 @@ CASES = {  # state → (row overrides, the spec)
     "ok": ({"named_terms": ["ram"]}, "ram"),
     "fe_missing": ({"sku": "99022002", "slug": "dien-thoai/mau-b", "upc": "UPC-MOCK-2202",
                     "named_terms": ["dung luong pin"]}, "batterycapacity"),
+    "missing_unit": ({"sku": "99022014", "slug": "dien-thoai/mau-cpu-thieu-don-vi", "upc": "UPC-MOCK-2201",
+                      "named_terms": ["cpu"]}, "cpuspeed"),
+    "duplicate_unit": ({"sku": "99022015", "slug": "dien-thoai/mau-cpu-lap-don-vi", "upc": "UPC-MOCK-2201",
+                        "named_terms": ["cpu"]}, "cpuspeed"),
     "value_mismatch": ({"sku": "99022003", "slug": "dien-thoai/mau-c", "upc": "UPC-MOCK-2203",
                         "named_terms": ["trong luong"]}, "weight"),
     "be_missing": ({"sku": "99022004", "slug": "dien-thoai/mau-d", "upc": "UPC-MOCK-2204",
@@ -328,6 +348,57 @@ def test_values_are_normalised_sets_and_units_join_the_value():
     assert _state(nbsp, "ram") == "ok"                    # NBSP, case, and a propertyName in another case
     option = _cmp(named_terms=["he dieu hanh"])
     assert option["rows"][0]["pim"] == "Android 14"       # unit null ⇒ the option label, not its code
+
+
+def test_fe_unit_joining_missing_unit_duplicate_unit_and_mismatch():
+    """AD-27 (owner 2026-11-27, docs/estore-spec-unit.md): compare webDisplay (value + unit as FE
+    HighlightSpecs renders) against pimDisplay (value + unit), classifying missing_unit, duplicate_unit,
+    and value_mismatch clearly for AMS."""
+    def _pair(pim_val: str, fe_val, *, prop: str = "cpuSpeed", label: str = "Tốc độ CPU tối thiểu",
+              pim_unit: str | None = None, fe_unit: str | None = None, fe_disp=None):
+        over = dict(
+            named_terms=[],
+            fe_item={"skuCode": "99022001", "groups": [{"groupName": "g", "attributes": [
+                {"propertyName": prop, "displayName": label, "unit": fe_unit,
+                 "values": [{"value": fe_val, "displayValue": fe_val if fe_disp is None else fe_disp}]}]}]},
+            sku_item={"sku": "99022001", "attributeValues": [
+                {"propertyName": prop, "propertyDisplayName": label,
+                 "value": pim_val, "name": pim_unit or pim_val, "unit": pim_unit}]},
+            upc_item={"attributeValues": []},
+            tpl_items=None,
+        )
+        got = _cmp(**over)
+        return next(r for r in got["rows"] if r["p"] == prop.lower()), got
+
+    # 1. Web "2.3" + unit "GHz" vs PIM "2.3 GHz" => ok (and case-insensitive unit "Ghz")
+    r_ok, _ = _pair("2.3", "2.3", pim_unit="GHz", fe_unit="GHz")
+    assert (r_ok["state"], r_ok["fe"], r_ok["pim"]) == ("ok", "2.3 GHz", "2.3 GHz")
+    assert _pair("2.3", "2.3", pim_unit="GHz", fe_unit="Ghz")[0]["state"] == "ok"
+    assert _pair("2.3", "2.3 GHz", pim_unit="GHz", fe_unit=None)[0]["state"] == "ok"     # BE baked unit in value
+    assert _pair("2.3 GHz", "2.3", pim_unit="GHz", fe_unit="GHz")[0]["state"] == "ok"     # PIM dedups unit
+    # 2. Web "2.3" + unit null vs PIM "2.3 GHz" => missing_unit (Web thiếu đơn vị)
+    r_miss, g_miss = _pair("2.3", "2.3", pim_unit="GHz", fe_unit=None)
+    assert (r_miss["state"], r_miss["state_text"], r_miss["fe"]) == ("missing_unit", "Web thiếu đơn vị", "2.3")
+    assert g_miss["n_mismatch"] == 1 and "Web thiếu đơn vị" in g_miss["mismatch_lines"][0]
+    assert _pair("2.3", "2,3", pim_unit="GHz", fe_unit=None)[0]["state"] == "missing_unit"
+    # 3. Web "2.3 GHz" + unit "GHz" vs PIM "2.3 GHz" => duplicate_unit (FE PDP renders "2.3 GHz GHz")
+    r_dup, g_dup = _pair("2.3", "2.3 GHz", pim_unit="GHz", fe_unit="GHz")
+    assert (r_dup["state"], r_dup["state_text"], r_dup["fe"]) == ("duplicate_unit", "Web lặp đơn vị", "2.3 GHz GHz")
+    assert g_dup["n_mismatch"] == 1 and "Web lặp đơn vị" in g_dup["mismatch_lines"][0]
+    # 4. Different unit or different value => value_mismatch
+    assert _pair("2.4", "2.3 GHz", pim_unit="GHz", fe_unit=None)[0]["state"] == "value_mismatch"
+    assert _pair("2.4", "2.3", pim_unit="GHz", fe_unit="GHz")[0]["state"] == "value_mismatch"
+    assert _pair("2.4", "2.3", pim_unit="GHz", fe_unit=None)[0]["state"] == "value_mismatch"
+    assert _pair("2.3", "2.3", pim_unit="GHz", fe_unit="MHz")[0]["state"] == "value_mismatch"
+    # 5. Neither has valid unit => compare value only ("-" / "N/A" ignored as unit)
+    assert _pair("6", "6", pim_unit=None, fe_unit=None)[0]["state"] == "ok"
+    assert _pair("6", "8", pim_unit=None, fe_unit=None)[0]["state"] == "value_mismatch"
+    assert _pair("2.3", "2.3", pim_unit="-", fe_unit=None)[0]["state"] == "ok"
+    assert _pair("2.3", "2.3", pim_unit="N/A", fe_unit=None)[0]["state"] == "ok"
+    # 6. FE bool -> Có/Không and displayValue with baked unit (real BFF rom shape)
+    assert _pair("Có", True, prop="fastCharge", label="Sạc nhanh")[0]["state"] == "ok"
+    assert _pair("256", "256", prop="rom", label="ROM", pim_unit="GB", fe_unit=None, fe_disp="256 GB")[0]["state"] == "ok"
+    assert _pair("Android 14", "Android 15", prop="os", label="Hệ điều hành")[0]["state"] == "value_mismatch"
 
 
 def test_the_sku_value_wins_over_the_upc_value_and_internal_attributes_are_not_compared():
@@ -457,16 +528,31 @@ NOTE = {"reason": "r", "sku_label": "99022001", "channel_label": "Web", "n_compa
         "ok_names": "RAM", "error_lines": ["Lỗi hệ thống khi đọc SKU trên PIM portal (HTTP 504)."],
         "missing_lines": ["Ticket chưa có link trang sản phẩm hoặc mã SKU."],
         "media_lines": ["Ticket chưa có ảnh chụp màn chi tiết sản phẩm."], "product_line": "Không tìm thấy x.",
-        "pim_note": "", "default_note": "", "typed_note": "", "evidence_ref": "minio://x"}
+        "pim_note": "", "default_note": "", "typed_note": "", "evidence_ref": "minio://x",
+        "reporter": "Nhân viên Mẫu 02", "reporter_name": "nv.mau02"}
 
 
 @pytest.mark.parametrize("check_id", ["spec_match", "need_input", "need_media", "product_unresolved", "lookup_error"])
 def test_the_w1_04_sentences_greet_only_the_requester(check_id):
     got = _derive("s03d_ticket_note", {**NOTE, "check_id": check_id})
     assert got["reply_greeting"] == ("" if check_id == "lookup_error" else GREET)
+    assert "[~reporter]" not in got["reply_greeting"]
+    assert got["reporter"] is None and got["reporter_name"] is None
     assert got["reply_result"] and got["reply_cause"] and got["reply_action"]
     assert ("Monitor" in got["reply_action"]) == (check_id == "lookup_error")
     assert "1. Confirm" not in " ".join(str(got[k]) for k in ("reply_result", "reply_cause", "reply_action"))
+
+
+def test_the_requester_greeting_uses_reporter_name_or_falls_back_cleanly():
+    named = _derive("s03d_ticket_note", {**NOTE, "check_id": "spec_match", "reporter_name": "nv.mau09"})
+    assert named["reply_greeting"] == "Dear anh/chị [~nv.mau09],"
+    display = _derive("s03d_ticket_note", {**NOTE, "check_id": "spec_match", "reporter_name": "",
+                                           "reporter": "Nhân viên Mẫu 02"})
+    assert display["reply_greeting"] == "Dear anh/chị Nhân viên Mẫu 02,"
+    empty = _derive("s03d_ticket_note", {**NOTE, "check_id": "spec_match", "reporter_name": "", "reporter": ""})
+    assert empty["reply_greeting"] == "Dear anh/chị,"
+    none_ = _derive("s03d_ticket_note", {**NOTE, "check_id": "need_media", "reporter_name": None, "reporter": None})
+    assert none_["reply_greeting"] == "Dear anh/chị,"
 
 
 def test_the_ticket_note_lists_each_spec_and_never_tells_ams_what_to_do():
