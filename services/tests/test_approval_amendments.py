@@ -107,6 +107,20 @@ def test_contract_check_refuses_undeclared_handoff_and_bad_values():
     assert set(problems) == {"group"}
 
 
+def test_a_multi_value_with_a_fixed_list_is_checked_one_value_at_a_time():
+    """#2529 (SR-10.1 s01_select_systems): «jira\\nconfluence» is two listed values, not one
+    unlisted value; a value outside the list is still refused."""
+    d = _definition(editable=({"name": "systems", "multiple": True},))
+    d["inputs"].append({"name": "systems", "type": "string", "required": False,
+                        "max_length": 64, "values": ["jira", "confluence", "tailieu"]})
+    changes, problems = am.amendment_problems(
+        d, "appr", {"systems": "jira\nconfluence"}, current={})
+    assert problems == {}
+    assert changes == {"systems": (None, "jira\nconfluence")}
+    _c, problems = am.amendment_problems(d, "appr", {"systems": "jira\nbitbucket"}, current={})
+    assert set(problems) == {"systems"} and "bitbucket" in problems["systems"]
+
+
 # ── API ───────────────────────────────────────────────────────────────────────
 
 def _bearer(username: str) -> dict[str, str]:

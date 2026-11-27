@@ -1297,6 +1297,7 @@
   "work.connections.list.group-tenants": "Used in units: {units}",
   "work.approvals.amend.remove": "Remove {value}",
   "work.approvals.amend.multi-hint": "Several values allowed — add more in the search box, press × to remove one.",
+  "work.approvals.amend.multi-tick-hint": "Several values allowed — tick to choose, untick to remove.",
   "work.approvals.planned.files": "Files to be attached",
   "work.workflows.run.advanced": "Advanced options",
   "work.workflows.run.derive-failed": "Could not fill this field automatically — enter it yourself and try again.",
