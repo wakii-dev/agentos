@@ -30,8 +30,14 @@ from __future__ import annotations
 import re
 from typing import Any, Mapping
 
+# Module level: this runs in the Temporal workflow sandbox (no call-time import).
+from .run_terminal import review_codes
+
 #: ``workflow.patched`` id of the engine tail (decided only when the contract is present).
 PATCH = "no-handback-tail-v1"
+#: #2533: a ``degraded`` run whose stop declared a ``review`` code (it opened a «Cần xử lý» row,
+#: #2489) was handed to a person — no fallback hand. Asked only for a degraded run with a contract.
+REVIEW_PATCH = "no-handback-review-v1"
 CONTRACT_KEY = "on_no_handback"
 HANDOFF_KEY = "_handoff"
 STEP_ID = "_no_handback"
@@ -120,12 +126,22 @@ def first_sentence(text: Any) -> str:
     return s
 
 
+def reviewed_stop(steps: Any, outputs: Any, vars_: Mapping[str, Any] | None) -> bool:
+    """#2533: the run's stop declared a ``review`` code — the SAME pure rule
+    (``run_terminal.review_codes``) that opens its ``needs_review`` row (``auto_run_failure``),
+    so «in the Cần xử lý queue» and «no fallback hand» can never disagree."""
+    return bool(review_codes(steps, outputs, vars_=vars_))
+
+
 def tail_handoff(contract: Mapping[str, Any] | None, *, status: str, error: Any,
-                 results: Mapping[str, Any] | None) -> tuple[dict[str, Any], dict[str, Any]] | None:
+                 results: Mapping[str, Any] | None,
+                 reviewed: bool = False) -> tuple[dict[str, Any], dict[str, Any]] | None:
     """``(step, resolved)`` of the fallback hand for a run that ended with ``status``, or ``None``
     (no contract, not ended — cancelled or waiting —, or the run handed back). ``resolved`` is what a ``handoff`` step's
     inputs resolve to — the caller passes both to the engine's ordinary hand-off path."""
     if not contract or status not in ENDED_STATUSES:
+        return None
+    if reviewed and status == "degraded":   # #2533: already handed to a person («Cần xử lý»)
         return None
     targets = [str(t) for t in contract.get("targets") or []]
     if handed_back(results, targets):
@@ -143,5 +159,6 @@ def tail_handoff(contract: Mapping[str, Any] | None, *, status: str, error: Any,
     return {"id": STEP_ID, "inputs": {}}, resolved
 
 
-__all__ = ["CONTRACT_KEY", "ENDED_STATUSES", "MAX_REASON_CHARS", "PATCH", "STEP_ID", "contract_of",
-           "contract_problem", "first_sentence", "handed_back", "stamp", "tail_handoff"]
+__all__ = ["CONTRACT_KEY", "ENDED_STATUSES", "MAX_REASON_CHARS", "PATCH", "REVIEW_PATCH", "STEP_ID",
+           "contract_of", "contract_problem", "first_sentence", "handed_back", "reviewed_stop",
+           "stamp", "tail_handoff"]

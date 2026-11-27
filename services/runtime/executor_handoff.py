@@ -67,19 +67,23 @@ async def run_handoff_step(executor: Any, step: Any, ctx: Any) -> dict[str, Any]
 
 
 async def run_no_handback_tail(executor: Any, run_id: str, vars_: dict[str, Any] | None, *,
-                               status: str, error: Any = None) -> dict[str, Any] | None:
+                               status: str, error: Any = None, outputs: Any = None,
+                               steps: Any = None) -> dict[str, Any] | None:
     """#2517 parity with ``workflow_no_handback.no_handback_tail``: the same decision
     (``specs.no_handback.tail_handoff``) and the same ``start_handoff`` (which refuses the hand
     of a run already ``cancelled``). Never raises: a refusal is logged, the status stands."""
     from .activities.handoff import start_handoff
-    from .specs.no_handback import contract_of, tail_handoff
+    from .specs.no_handback import contract_of, reviewed_stop, tail_handoff
     from .triggers.workflows import handoff_payload, handoff_step_result
 
     contract = contract_of(vars_)
     if not contract:
         return None
     try:
-        tail = tail_handoff(contract, status=status, error=error, results=vars_)
+        reviewed = (status == "degraded" and steps is not None   # #2533: same rule as Temporal
+                    and reviewed_stop(steps, outputs, vars_))
+        tail = tail_handoff(contract, status=status, error=error, results=vars_,
+                            reviewed=reviewed)
         if not tail:
             return None
         spawned = start_handoff(executor.store, handoff_payload(tail[0], tail[1], run_id=run_id))
@@ -92,10 +96,11 @@ async def run_no_handback_tail(executor: Any, run_id: str, vars_: dict[str, Any]
 
 
 async def finish_run_dev(executor: Any, run_id: str, vars_: dict[str, Any] | None, status: str,
-                         *, outputs: Any = None, error: Any = None) -> None:
+                         *, outputs: Any = None, error: Any = None, steps: Any = None) -> None:
     """The dev executor's terminal write, in the Temporal order (``finish_run``): the #2517
     tail first, then ``set_run_status``."""
-    await run_no_handback_tail(executor, run_id, vars_, status=status, error=error)
+    await run_no_handback_tail(executor, run_id, vars_, status=status, error=error,
+                               outputs=outputs, steps=steps)
     executor.store.set_run_status(run_id, status, outputs=outputs, error=error)
 
 

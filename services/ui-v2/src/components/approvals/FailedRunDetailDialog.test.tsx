@@ -186,3 +186,28 @@ describe("FailedRunDetailDialog — chi tiết lỗi (R-4)", () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("FailedRunDetailDialog — bảng từng đơn (#2533 R-3)", () => {
+  it("hiện bảng kết quả quy trình khai (đơn đã kiểm + đơn cần xử lý tay)", async () => {
+    vi.mocked(failedRunsApi.detail).mockResolvedValue({
+      ...DETAIL,
+      results: [{
+        step_id: "s06h_result", title: "Kết quả kiểm từng đơn", status: "succeeded",
+        columns: ["orderCode", "check_id"], column_labels: ["Mã đơn", "Kết quả kiểm"],
+        rows: [["80202665961794886875008", "paid"], ["80006239781794888242925", "image_read_unconfirmed"]],
+        row_count: 2, truncated: false,
+      }],
+    } as FailedRunDetail);
+    renderDialog();
+    expect(await screen.findByText("Kết quả kiểm từng đơn")).toBeTruthy();
+    expect(screen.getByText("80202665961794886875008")).toBeTruthy();
+    expect(screen.getByText("80006239781794888242925")).toBeTruthy();
+  });
+
+  it("không có results ⇒ không có bảng", async () => {
+    vi.mocked(failedRunsApi.detail).mockResolvedValue(DETAIL);
+    renderDialog();
+    await screen.findByText("Lỗi từng bước");
+    expect(screen.queryByText("Kết quả kiểm từng đơn")).toBeNull();
+  });
+});

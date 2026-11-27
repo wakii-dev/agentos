@@ -26,20 +26,26 @@ from typing import Any, Mapping, Sequence
 from temporalio import workflow
 from temporalio.exceptions import CancelledError
 
-from .specs.no_handback import PATCH, contract_of, tail_handoff
+from .specs.no_handback import PATCH, REVIEW_PATCH, contract_of, reviewed_stop, tail_handoff
 from .triggers.workflows import run_handoff_step
 from .workflow_step_policy import is_cancellation
 
 
 async def no_handback_tail(run_id: str, decided: Sequence[Any],
-                           vars_: Mapping[str, Any] | None) -> dict[str, Any] | None:
+                           vars_: Mapping[str, Any] | None,
+                           steps: Sequence[Any] | None = None) -> dict[str, Any] | None:
     """Run the fallback hand when due; ``None`` when not due or when it failed (logged)."""
     contract = contract_of(vars_)
     if not contract or not workflow.patched(PATCH):
         return None
     status, error = str(decided[0]), decided[2] if len(decided) > 2 else None
+    # #2533: a degraded stop that opened a «Cần xử lý» row was handed to a person (new patch,
+    # asked only here, so an older history replays unchanged)
+    reviewed = (status == "degraded" and steps is not None and workflow.patched(REVIEW_PATCH)
+                and reviewed_stop(steps, decided[1] if len(decided) > 1 else None, vars_))
     try:
-        tail = tail_handoff(contract, status=status, error=error, results=vars_)
+        tail = tail_handoff(contract, status=status, error=error, results=vars_,
+                            reviewed=reviewed)
         return await run_handoff_step(tail[0], tail[1], run_id=run_id) if tail else None
     except CancelledError:
         raise
@@ -52,10 +58,11 @@ async def no_handback_tail(run_id: str, decided: Sequence[Any],
 
 
 async def finish_run(run_id: str, decided: Sequence[Any],
-                     vars_: Mapping[str, Any] | None) -> None:
+                     vars_: Mapping[str, Any] | None,
+                     steps: Sequence[Any] | None = None) -> None:
     """The #2517 tail, then the terminal ``set_run_status`` (``decided`` = status, outputs,
     error — the args the run body always wrote)."""
-    await no_handback_tail(run_id, decided, vars_)
+    await no_handback_tail(run_id, decided, vars_, steps)
     await workflow.execute_activity(
         "set_run_status", args=[run_id, *decided],
         start_to_close_timeout=timedelta(seconds=30))
