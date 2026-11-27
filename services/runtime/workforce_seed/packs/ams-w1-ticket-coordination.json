@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2535 (2026-11-27, chủ dự án, chỉ INC-21.1): W1-02 1.51.0 — input handoff_only issue_type_to (mặc định '' = như cũ); có và khác loại hiện tại (s02a.issuetype) ⇒ s02e.fields thêm issuetype {name}, ghi bằng bước cập nhật trường đã có (s06c / s06hc / s06kc) sau phiếu duyệt; thẻ duyệt ghi «Loại ticket: … → …». Chỉ INC-21.1 truyền input này. Chỉ sửa ở finished pack (như #2515); overlay chỉ nâng version W1-02.",
     "#2517 (2026-11-26, chủ dự án chọn (2)): lượt use case tự kết luận (ams_use_case_routes.concludes) kết thúc mà không chuyển kết luận/phản hồi sang WF-W1-02/WF-W1-04 (degraded, lỗi, nhánh dừng, phiếu bị từ chối) ⇒ một bước chung của nền tảng: W1-01 1.68.0 s07c_action (workflow_handoff 1.7.0) khai on_no_handback (when = concludes; targets W1-02/W1-04; item ${ticket.key}:conclusion, single_card); run use case kết thúc không chuyển ⇒ engine chuyển WF-W1-02 một lần với no_conclusion=true + no_conclusion_reason (câu đầu lý do degraded, ≤200 ký tự). W1-02 1.50.0 — đi nhánh uc_unassigned có sẵn: Assignee = Monitor khi Open, giữ trạng thái, comment duy nhất cố định «Chưa kiểm được, AMS xử lý tay: lượt kiểm tra tự động chưa ra kết luận cho ticket này.»; lý do dừng chỉ hiện trên phiếu AgentOS cho AMS, không bao giờ ghi lên Jira. FADS-52688 run_1e6787568ea2466b (INC-21.1 tra hỏng, s05h_handoff bỏ qua). Thẻ duyệt không đổi.",
     "#2515 (2026-11-26, chủ dự án chọn (a)): PL trên ticket AMS là trường PHÂN LOẠI. W1-02 1.49.0 — input handoff_only pl_classify_only (mặc định false = như cũ): true ⇒ ghi PL, không tra ams_assignee_by_pl (s01_mapping bỏ qua), không «1. Confirm»; s00_run_inputs.pl_classify_run, conclusion_run cần PL không-phân-loại hoặc đội, uc_unassigned nhận PL phân loại (cờ thắng cả labels / assignee của lượt kết luận); conclusion_run và uc_unassigned đều quyết theo team_handover (nhánh #2477/#2494: Assignee = Monitor khi Open, giữ trạng thái hoặc 3. Testing qua reply_to_testing), team_handover thay đuôi #2494 trên s07a/b/c, s07ha/hb/hc; s02e.card_plan_note ghi «chỉ phân loại». W1-01 1.67.0 — ams_use_case_routes 1.14.0 cột concludes (tính từ pack: use case tự kết luận kèm PL/đội), s07e_fields_handoff chuyển pl_classify_only = concludes. FADS-52689 run_ad841ba930354aee (phiếu gắn Monitor chọn Data ⇒ giao 33409 + 1. Confirm trước kết luận) ⇒ run_618d1c0acad24eeb không gắn Monitor. Use case không tự kết luận / chưa nhận diện ⇒ như cũ. Thẻ duyệt không đổi.",
     "#2494 (2026-11-26, chủ dự án quyết định): W1-02 1.48.0 — lượt gắn Monitor fields_only không PL/đội không chuyển 1. Confirm; fields_only có PL/đội vẫn chuyển như ci (s07a/b/c + chat s07ha/hb/hc; transition_only/assign_only giữ nhánh riêng); FADS-52657 run_0c16b3b93d1e44dd chuyển sớm khiến run_a8ea937f580540a0 không gắn Assignee. Giữ fallback #2477 chỉ Open/Re-Open. Kết luận không lỗi đi 3. Testing qua cờ có sẵn reply_to_testing của #2497 (một nguồn: true ⇒ s08/s08k gửi WF-W1-04 keep_status=false); cần thêm thông tin giữ trạng thái. Quy trình nguồn bật cờ ở #2506; không suy từ câu chữ. Không đổi phiếu duyệt hoặc WF-W1-04.",
@@ -6254,6 +6255,15 @@
             ]
           },
           {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Đổi loại ticket thành",
+            "name": "issue_type_to",
+            "required": false,
+            "type": "string",
+            "note": "Loại ticket do quy trình chuyển giao truyền vào (hiện chỉ INC-21.1: kết luận không lỗi ⇒ Support Request); có và khác loại hiện tại ⇒ ghi issuetype cùng các trường khác sau phiếu duyệt. Trống ⇒ như cũ."
+          },
+          {
             "advanced": false,
             "label": "PL đã kết luận",
             "name": "pl",
@@ -6933,7 +6943,9 @@
                   "confirmed_run": "${s00_run_inputs.rows_derived.0.confirmed_run?}",
                   "pl_classify": "${s00_run_inputs.rows_derived.0.pl_classify_run?}",
                   "no_conclusion": "${s00_run_inputs.rows_derived.0.no_conclusion_run?}",
-                  "nc_reason": "${s00_run_inputs.rows_derived.0.nc_reason_in?}"
+                  "nc_reason": "${s00_run_inputs.rows_derived.0.nc_reason_in?}",
+                  "issue_type_to": "${issue_type_to || ''}",
+                  "issue_type_now": "${s02a_jira_get_issue.issuetype || issue_type || ''}"
                 }
               ]
             },
@@ -7072,8 +7084,12 @@
                   "expr": "[k for k in dict([[cell_text(v), 1] for v in ((map_value('ticket_labels', col, []) or []) + (col['labels'] or []) + ([] if cell_text(map_value('monitor_only', col, '')) in ['True', 'true', '1'] or cell_text(map_value('fields_only_run', col, '')) in ['True', 'true', '1'] else col['tracking_labels'])) if cell_text(v)])]"
                 },
                 {
+                  "as": "type_to",
+                  "expr": "'' if cell_text(map_value('monitor_only', col, '')) in ['True', 'true', '1'] or cell_text(map_value('issue_type_to', col, '')) == cell_text(map_value('issue_type_now', col, '')) else cell_text(map_value('issue_type_to', col, ''))"
+                },
+                {
                   "as": "fields",
-                  "expr": "({k: v for k, v in [['assignee', ({'name': col['assignee_final']} if col['assignee_final'] else None)]] if v}) if cell_text(map_value('no_conclusion', col, '')) in ['True', 'true', '1'] else ({k: v for k, v in [['duedate', col['due_write']], ['customfield_10403', col['start_write']], ['labels', col['labels_final']], ['assignee', ({'name': col['team_person']} if col['team_given'] and col['team_person'] else ({'name': col['assignee_final']} if col['assignee_final'] and not col['team_given'] else None))], ['customfield_10101', (cell_text(col['epic']) if bool(col['epic_ok']) else None)], ['customfield_10530', ([({'id': map_value('id', o, None)} if map_value('id', o, None) else {'value': map_value('value', o, None)}) for o in col['pl_options']] or None)], ['customfield_11408', ([({'id': map_value('id', col['chain_option'], None)} if map_value('id', col['chain_option'], None) else {'value': map_value('value', col['chain_option'], None)})] if bool(col['chain_option']) else None)], ['customfield_11114', ({'name': col['monitor']} if bool(col['monitor_ok']) else None)]] if v})"
+                  "expr": "({k: v for k, v in [['assignee', ({'name': col['assignee_final']} if col['assignee_final'] else None)]] if v}) if cell_text(map_value('no_conclusion', col, '')) in ['True', 'true', '1'] else ({k: v for k, v in [['duedate', col['due_write']], ['customfield_10403', col['start_write']], ['labels', col['labels_final']], ['assignee', ({'name': col['team_person']} if col['team_given'] and col['team_person'] else ({'name': col['assignee_final']} if col['assignee_final'] and not col['team_given'] else None))], ['customfield_10101', (cell_text(col['epic']) if bool(col['epic_ok']) else None)], ['customfield_10530', ([({'id': map_value('id', o, None)} if map_value('id', o, None) else {'value': map_value('value', o, None)}) for o in col['pl_options']] or None)], ['customfield_11408', ([({'id': map_value('id', col['chain_option'], None)} if map_value('id', col['chain_option'], None) else {'value': map_value('value', col['chain_option'], None)})] if bool(col['chain_option']) else None)], ['customfield_11114', ({'name': col['monitor']} if bool(col['monitor_ok']) else None)], ['issuetype', ({'name': map_value('type_to', col, '')} if map_value('type_to', col, '') else None)]] if v})"
                 },
                 {
                   "as": "note_text",
@@ -7101,7 +7117,7 @@
                 },
                 {
                   "as": "card_plan_note",
-                  "expr": "'' if cell_text(map_value('monitor_only', col, '')) in ['True', 'true', '1'] else ('\\n\\nPL: ' + (cell_text(col['pl_all']) or 'chưa có') + (' (chỉ phân loại — đội dự án được giao khi kết luận có lỗi)' if cell_text(map_value('pl_classify', col, '')) in ['True', 'true', '1'] and cell_text(col['pl_all']) else '') + ' · Hạn xử lý: ' + (cell_text(col['due_write']) or 'chưa ghi'))"
+                  "expr": "'' if cell_text(map_value('monitor_only', col, '')) in ['True', 'true', '1'] else ('\\n\\nPL: ' + (cell_text(col['pl_all']) or 'chưa có') + (' (chỉ phân loại — đội dự án được giao khi kết luận có lỗi)' if cell_text(map_value('pl_classify', col, '')) in ['True', 'true', '1'] and cell_text(col['pl_all']) else '') + ' · Hạn xử lý: ' + (cell_text(col['due_write']) or 'chưa ghi') + (('\\nLoại ticket: ' + cell_text(map_value('issue_type_now', col, '')) + ' → ' + cell_text(map_value('type_to', col, ''))) if map_value('type_to', col, '') else ''))"
                 }
               ]
             },
@@ -9244,7 +9260,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.50.0"
+      "version": "1.51.0"
     },
     {
       "data_classes": [
