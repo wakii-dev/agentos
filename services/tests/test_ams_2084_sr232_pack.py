@@ -361,7 +361,9 @@ def test_owner_oq4_a_returned_order_is_final_a_deposit_order_is_not():
     def state(status):
         col = dict.fromkeys(("error", "order_status", "created", "modified", "commit", "created_by",
                              "total_bill"))
-        col.update({"lookup": [{"order_code": "X1"}], "order_code": "X1", "found_code": "X1",
+        col.update({"lookup": [{"order_code": "X1", "monitor_email": "m@x"}], "order_code": "X1",
+                    "monitor_email": "m@x", "code_valid": 1, "has_monitor": 1,  # #2523: the Monitor reads
+                    "found_code": "X1",
                     "order_status_code": status, "err_labels": [], "asked": ["KM-9"],
                     "promotions": [{"promotionCode": "KM-1"}], "status_table": _status_table()})
         for d in ders:

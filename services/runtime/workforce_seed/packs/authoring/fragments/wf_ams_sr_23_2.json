@@ -10,7 +10,9 @@
     "1.3.3 (#2333): table renamed to ams_required_fields owned by W1 because a table name belongs to one pack (pack_tables._install refuses W1 shipping a name W2 installed; W1 installs before W2, so W1 could not read a W2 table on a fresh tenant); the old W2 table ams_ticket_required_fields is no longer declared and is not read.",
     "#2333 review P1: Bước 4.1 evaluated by the SAME skill as W1-01 (s00r_required, ams_ticket_required_check@1.1.0, summary + description + comments; chat inputs via provided); s00b_ticket_facts no longer re-evaluates the rows.",
     "#2333 delta review: one ticket text (s00b reads s00r_required.text / key); chat-input validity moved verbatim into s00p_chat_inputs before the gate.",
-    "#2403: đọc sổ bình luận theo tenant/ticket trước ams_ticket_required_check@1.2.0; không đổi nội dung bình luận."
+    "#2403: đọc sổ bình luận theo tenant/ticket trước ams_ticket_required_check@1.2.0; không đổi nội dung bình luận.",
+    "#2523 (spec ams-use-case-contract R-10, E2E FADS-52699 auto run as Monitor khaidd3): wf_ams_sr_23_2 1.3.6 - ict-order-read and ict-promotion-read are item_actor_sso in this workflow only (server level stays user for SR-02.1 / chat): the automatic run has no SSO session of its own, so every read is a for_each item {order_code | promo_code, monitor_email} whose actor_from is the ticket's Monitor (s00a_jira_get_issue.monitor_email, as SR-22.1 / SR-24.1 / INC-08.1 #2349). No Monitor on the ticket => empty lookup (0 aegis calls), the existing order_not_found conclusion.",
+    "#2524 (spec ams-use-case-contract R-2, E2E FADS-52684 asked twice): ams_required_fields 1.1.12 (W1) + SR-23.2 order_code; s00r_required passes the hand-over order code as provided.order_code, so the first round already asks for it."
   ],
   "workflow": {
     "data_classes": [
@@ -461,6 +463,10 @@
           "type": "object"
         }
       ],
+      "mcp_server_strategies": {
+        "ict-order-read": "item_actor_sso",
+        "ict-promotion-read": "item_actor_sso"
+      },
       "name": "SR-23.2 - Hỗ trợ kiểm tra thông tin đơn hàng – Check thông tin khuyến mãi",
       "result_steps": [
         {
@@ -626,6 +632,7 @@
                 "description": "${s00a_jira_get_issue.description?}",
                 "provided": {
                   "goal": "${requester_goal?}",
+                  "order_code": "${s00p_chat_inputs.rows_derived.0.code}",
                   "promo_code": "${s00p_chat_inputs.rows_derived.0.chat_promo}"
                 },
                 "required": "${table.ams_required_fields}",
@@ -655,6 +662,7 @@
                 "goal": "${requester_goal?}",
                 "input_codes": "${s00p_chat_inputs.rows_derived.0.input_codes}",
                 "key": "${s00r_required.rows_derived.0.key}",
+                "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
                 "req_present": "${s00r_required.rows_derived.0.present?}",
                 "req_rules": "${s00r_required.rows_derived.0.rules?}",
                 "text": "${s00r_required.rows_derived.0.text}",
@@ -702,8 +710,16 @@
                 "expr": "1 if len(col['missing']) == 0 else 0"
               },
               {
+                "as": "monitor_email",
+                "expr": "cell_text(col['monitor_email'])"
+              },
+              {
+                "as": "has_monitor",
+                "expr": "1 if col['monitor_email'] != '' else 0"
+              },
+              {
                 "as": "lookup",
-                "expr": "[{'order_code': col['code']}] if col['code_valid'] == 1 else []"
+                "expr": "[{'order_code': col['code'], 'monitor_email': col['monitor_email']}] if col['code_valid'] == 1 and col['has_monitor'] == 1 else []"
               }
             ]
           },
@@ -728,6 +744,7 @@
           "title": "Tra RSA ICT: giờ tạo, user thao tác theo bước, KM trên đơn + giờ áp, giờ chốt (Bước 4.2)",
           "type": "ai_generated",
           "for_each": {
+            "actor_from": "${order.monitor_email}",
             "as": "order",
             "max_items": 1,
             "on_item_error": "continue",
@@ -767,7 +784,10 @@
                 "asked": "${s00b_ticket_facts.rows_derived.0.asked_codes}",
                 "total_bill": "${s01a_get_order_check_snapshot.items.0.totalBill?}",
                 "err_labels": "${table.ams_tool_error_labels}",
-                "source": "Đọc từ RSA ICT (ict-order-read) và Promotion ICT (ict-promotion-read) qua aegis lúc chạy lượt ${run_id} — cấu hình CTKM HIỆN TẠI, không phải lúc tạo đơn; giờ Việt Nam (UTC+7); không phải ảnh chụp màn hình"
+                "source": "Đọc từ RSA ICT (ict-order-read) và Promotion ICT (ict-promotion-read) qua aegis lúc chạy lượt ${run_id} — cấu hình CTKM HIỆN TẠI, không phải lúc tạo đơn; giờ Việt Nam (UTC+7); không phải ảnh chụp màn hình",
+                "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
+                "code_valid": "${s00b_ticket_facts.rows_derived.0.code_valid}",
+                "has_monitor": "${s00b_ticket_facts.rows_derived.0.has_monitor}"
               }
             ]
           },
@@ -887,12 +907,16 @@
                 "expr": "len(col['promo_codes'])"
               },
               {
+                "as": "promo_lookup",
+                "expr": "[{'promo_code': c, 'monitor_email': col['monitor_email']} for c in col['promo_codes']]"
+              },
+              {
                 "as": "promo_more",
                 "expr": "len(col['promo_distinct']) - col['promo_count']"
               },
               {
                 "as": "order_sentence",
-                "expr": "'' if col['looked'] == 0 else (('Đơn ' + col['order_code'] + ': chưa đọc được trên RSA ICT (' + col['read_reason'] + ') — chưa kiểm được khuyến mãi.') if col['read_error'] != '' else (('Đơn ' + col['order_code'] + ': RSA ICT trả về đơn rỗng — chưa kiểm được khuyến mãi.') if col['order_found'] == 0 else ('Đơn ' + col['order_code'] + ' trên RSA ICT: trạng thái ' + col['status_text'] + ', tạo lúc ' + col['created_vn'] + ' (mã NV tạo ' + col['created_by_text'] + '), giờ chốt đơn ' + col['commit_vn'] + ', sửa cuối ' + col['modified_vn'] + '; hoàn tất: ' + col['completion_text'] + '; KM trên đơn: ' + (join_text(col['order_codes'], ', ') if len(col['order_codes']) > 0 else 'không có') + '.' + ((' Mã requester nêu — ' + col['asked_text'] + '.') if col['asked_text'] != '' else ''))))"
+                "expr": "('Đơn ' + col['order_code'] + ': chưa tra RSA ICT — ticket chưa có Monitor hoặc chưa đọc được ticket, mà RSA ICT chỉ tra bằng tài khoản Monitor — chưa kiểm được khuyến mãi.' if col['code_valid'] == 1 and col['has_monitor'] == 0 else '') if col['looked'] == 0 else (('Đơn ' + col['order_code'] + ': chưa đọc được trên RSA ICT (' + col['read_reason'] + ') — chưa kiểm được khuyến mãi.') if col['read_error'] != '' else (('Đơn ' + col['order_code'] + ': RSA ICT trả về đơn rỗng — chưa kiểm được khuyến mãi.') if col['order_found'] == 0 else ('Đơn ' + col['order_code'] + ' trên RSA ICT: trạng thái ' + col['status_text'] + ', tạo lúc ' + col['created_vn'] + ' (mã NV tạo ' + col['created_by_text'] + '), giờ chốt đơn ' + col['commit_vn'] + ', sửa cuối ' + col['modified_vn'] + '; hoàn tất: ' + col['completion_text'] + '; KM trên đơn: ' + (join_text(col['order_codes'], ', ') if len(col['order_codes']) > 0 else 'không có') + '.' + ((' Mã requester nêu — ' + col['asked_text'] + '.') if col['asked_text'] != '' else ''))))"
               }
             ]
           }
@@ -972,13 +996,14 @@
           "type": "ai_generated",
           "guard": "s01b_order_facts.rows_derived.0.promo_count",
           "for_each": {
-            "as": "promo_code",
+            "actor_from": "${promo.monitor_email}",
+            "as": "promo",
             "max_items": 5,
             "on_item_error": "continue",
-            "over": "${s01b_order_facts.rows_derived.0.promo_codes}"
+            "over": "${s01b_order_facts.rows_derived.0.promo_lookup}"
           },
           "params": {
-            "promotion_code": "${promo_code}"
+            "promotion_code": "${promo.promo_code}"
           }
         },
         {
@@ -995,13 +1020,14 @@
           "type": "ai_generated",
           "guard": "s01b_order_facts.rows_derived.0.promo_count",
           "for_each": {
-            "as": "promo_code",
+            "actor_from": "${promo.monitor_email}",
+            "as": "promo",
             "max_items": 5,
             "on_item_error": "continue",
-            "over": "${s01b_order_facts.rows_derived.0.promo_codes}"
+            "over": "${s01b_order_facts.rows_derived.0.promo_lookup}"
           },
           "params": {
-            "promotion_code": "${promo_code}"
+            "promotion_code": "${promo.promo_code}"
           }
         },
         {
@@ -1956,7 +1982,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.3.5"
+    "version": "1.3.6"
   },
   "external_tables": [
     "ams_required_fields"
