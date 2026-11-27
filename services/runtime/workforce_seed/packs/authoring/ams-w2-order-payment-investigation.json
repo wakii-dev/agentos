@@ -135,7 +135,8 @@
       "#2501 (2026-11-26, E2E FADS-52661 run_50927dab4de24330 sau !821): wf_ams_inc_21_1 1.7.1 — s00c luôn đọc dòng nhãn mã sản phẩm / MSP / SKU của ticket (label_windows, trên key đã cắt 10.000 ký tự) để nêu mã sai dạng (bad_codes), kể cả khi ô sku / skus đã có SKU hợp lệ (form tự điền mã 8 số); bộ SKU để kiểm không đổi (ô nhập thắng). Trong dãy mã sau nhãn: «a/b» gồm toàn SKU được tách và kiểm cả hai (label_skus, chỉ khi không nhập SKU), cụm có / hoặc . chứa dãy ≥ 5 chữ số mà không phải giá (1.990.000) và không toàn SKU được nêu nguyên cụm (label_odd); mã đọc từ chữ ticket được nêu theo chữ gốc của người dùng (label_codes tra trong 10.000 ký tự đầu của text, SP12345 thay vì sp12345), bỏ trùng không phân biệt hoa thường.",
       "#2506 (2026-11-26): wf_ams_inc_21_1 1.8.0 — s05f derives boolean reply_to_testing once from the top conclusion, every SKU check_id and malformed codes: fully answered 8b/8c/8d/8 without need_info / lookup_failed / bad codes => true (W1-02 hands W1-04 keep_status=false ⇒ 3. Testing + Monitor); all other conclusions => false (keep status). Reuses the W1-02 handoff-only input reply_to_testing added by #2497 (one flag, no new W1 input). s05h hands it to W1-02 and includes it in business_keys so a changed status intent cannot reuse an older single card.",
       "#2513 (2026-11-26, test FADS-52691 run_13d480013e7646a0 + run_9f74eb1daada47bb, FADS-52689 run_618d1c0acad24eeb + run_d6606622e79641e7): wf_ams_inc_21_1 1.9.0 — (1) kết luận không PL / đội (8a / 8b / 8c / 8d / 8 hotsale) chỉ còn MỘT comment cho requester: s05f soạn reply_text = [~reporter] (reply_greeting từ s00a reporter_name) + dòng «Đã kiểm … của shop …» + một dòng mỗi SKU (s05d comment_line: vế đầu của requester_reply_cause, hoặc «SKU <mã> không tìm thấy trên hệ thống. Vui lòng kiểm tra lại mã sản phẩm» khi PIM không có mã) + các câu việc cần làm / «đây là thiết kế» không trùng (s05d comment_actions); s05h gửi reply_only = true (W1-02 không ghi comment đề xuất / ghi chú, chỉ WF-W1-04 ghi đúng reply_text) — dùng lại input reply_only / reply_text / reply_greeting của #2497, không thêm cờ. Kết luận có PL / đội giữ như cũ (reply_only = false, reply_text rỗng). (2) s00c không còn bad_codes: mọi mã ở ô mã sản phẩm hoặc dòng MSP / SKU không phải 8 số (vd mã máy cũ 00030-037672) được tra API như SKU (extra_codes nối vào skus, bỏ trùng không phân biệt hoa thường); bộ lọc SĐT / IMEI / giá / ngày / số thứ tự giữ nguyên (đảo #2498 / #2501 theo chủ dự án 2026-11-26). Mã không có trên PIM là 8a ⇒ reply_to_testing = false (giữ trạng thái). Rà độc lập vòng 1: mọi SKU chưa tra được ⇒ không reply_text / reply_only (giữ ghi chú nội bộ như ci); các việc «nhờ anh/chị …» gộp MỘT câu «Nhờ anh/chị a; b.» (bỏ trùng, giữ thứ tự), câu «đây là thiết kế» một dòng; «/» luôn tách thành từng mã (mỗi mảnh qua bộ lọc dạng mã / SĐT / IMEI); tag [~reporter] chỉ khi reporter_name khớp ^[A-Za-z0-9._-]{2,64}$; dòng 8a thiếu ngành hàng PIM dùng missing_reason (không «nhờ»). Rà vòng 2: mảnh tách (ô nhập + dòng nhãn) bỏ giá (price_shape trên chữ đã fold) và ngày (date_shape); 8a PIM thiếu ngành hàng gộp «nhờ anh/chị liên hệ ngành hàng bổ sung …» vào câu Nhờ duy nhất.",
-      "#2515 (2026-11-26, chủ dự án chọn (a); FADS-52689 run_ad841ba930354aee giao người của PL + «1. Confirm» trước kết luận run_618d1c0acad24eeb): wf_ams_inc_21_1 1.10.0 + ams_w2_conclusions 1.38.0 — PL trên ticket là trường PHÂN LOẠI. Bảng ams_w2_conclusions thêm cột boolean pl_classify_only (mặc định false); các kết luận INC-21.1 không giao đội (8a need_info / SKU không tìm thấy, 8b boom_shown, 8c no_stock, 8d no_masterdata, 8 no_hotsale_promotion) mang PL Data + pl_classify_only = true (một nguồn); kết luận lỗi (not_in_boom_data / price_not_positive ⇒ Data, print_config_suspect ⇒ ICT1 + be_rsa) giữ PL / đội, false. s05f: pl_classify_only và handoff_pl lấy từ dòng đầu (s05c), MỘT cờ suy ra team_handover = có PL và không pl_classify_only thay mọi điều kiện «không PL» của #2513 (handoff_team, reply_text, reply_only) ⇒ kết luận không lỗi vẫn đúng MỘT comment WF-W1-04 có tag reporter, reply_to_testing không đổi; ô nhập pl chỉ áp cho lượt giao đội. s05h chuyển pl_classify_only (input handoff_only của W1-02 1.49.0, #2515 W1: ghi PL, không tra người theo PL, không Confirm, Assignee = Monitor) và đưa vào business_keys. Ticket nhiều SKU: dòng đầu quyết."
+      "#2515 (2026-11-26, chủ dự án chọn (a); FADS-52689 run_ad841ba930354aee giao người của PL + «1. Confirm» trước kết luận run_618d1c0acad24eeb): wf_ams_inc_21_1 1.10.0 + ams_w2_conclusions 1.38.0 — PL trên ticket là trường PHÂN LOẠI. Bảng ams_w2_conclusions thêm cột boolean pl_classify_only (mặc định false); các kết luận INC-21.1 không giao đội (8a need_info / SKU không tìm thấy, 8b boom_shown, 8c no_stock, 8d no_masterdata, 8 no_hotsale_promotion) mang PL Data + pl_classify_only = true (một nguồn); kết luận lỗi (not_in_boom_data / price_not_positive ⇒ Data, print_config_suspect ⇒ ICT1 + be_rsa) giữ PL / đội, false. s05f: pl_classify_only và handoff_pl lấy từ dòng đầu (s05c), MỘT cờ suy ra team_handover = có PL và không pl_classify_only thay mọi điều kiện «không PL» của #2513 (handoff_team, reply_text, reply_only) ⇒ kết luận không lỗi vẫn đúng MỘT comment WF-W1-04 có tag reporter, reply_to_testing không đổi; ô nhập pl chỉ áp cho lượt giao đội. s05h chuyển pl_classify_only (input handoff_only của W1-02 1.49.0, #2515 W1: ghi PL, không tra người theo PL, không Confirm, Assignee = Monitor) và đưa vào business_keys. Ticket nhiều SKU: dòng đầu quyết.",
+      "#2406 (2026-11-27, ca FADS-52688 run_1e6787568ea2466b + FADS-52423 run_c748c31735544e7a): wf_ams_inc_21_1 1.11.0 + ams_tool_error_labels 1.2.0 — mọi lời gọi RSA ICT / PIM bị từ chối (Monitor thuộc đơn vị long_chau chưa được làm việc ở fptshop, câu R-7 của nền tảng) hoặc aegis 503 «failure to get a peer from the ring-balancer» mà lượt vẫn degrade «AMS kiểm tra lại mã shop / mã sản phẩm» — sai nguyên nhân. Chỉ kết luận loại lỗi khi có bằng chứng chắc: system = code của hub trong SYSTEM_CODES của run_faults hoặc reason timeout, hay HTTP 429/5xx qua cột mới kind của ams_tool_error_labels ⇒ «hệ thống tra cứu tạm lỗi, chạy lại sau»; data = not_found hay 404 ⇒ giữ «AMS kiểm tra lại mã shop / mã sản phẩm rồi chạy lại»; MỌI lỗi khác (từ chối đơn vị R-7, R-4 Monitor không có quyền xem, đăng nhập / PAT / SSO, Console, policy, 403 của hệ thống, lỗi chưa rõ) = refused: lời khuyên là chính câu lỗi của nền tảng (câu đầu, ≤ 200 ký tự, từ report[].error) + « — AMS xử lý theo lỗi trên rồi chạy lại». s03b: lookup_kind / lookup_advice cho từng SKU và cho ticket (refused > system > data; không SKU nào lỗi mà bảng ams_boom_masterdata rỗng ⇒ masterdata). Chỉ câu degrade của s05h (và thẻ kết quả s05g trên AgentOS) mang câu lỗi thô + lời khuyên; dòng team_line / ticket_line lookup_failed của s05d (đi vào ticket_note → W1-02 → Jira) là câu trung tính cố định «SKU X: chưa tra được dữ liệu lúc chạy nên chưa kết luận SKU này — xem lý do ở lượt chạy AgentOS.» (không chữ lỗi, không tên người, không tên công cụ); dòng comment requester không đổi. Không có bằng chứng nào và bảng ams_boom_masterdata không rỗng ⇒ câu trung tính «chưa tra được dữ liệu — xem lý do ở lượt chạy AgentOS». Golden every_sku_fails_503 (mới, FADS-2406) + team_handover_with_a_failing_sku_is_neutral (mới, FADS-2407); mock SKU 99000121 / 99000122 trả getProductBySku 503)."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "pack_version": "0.7.4",
@@ -1535,8 +1536,8 @@
       },
       {
         "name": "ams_tool_error_labels",
-        "version": "1.1.0",
-        "description": "Lý do ngắn cho người đọc của một lần đọc hệ thống bị lỗi (spec ams-sr-23-ict-order-checks): dòng có `match` khớp lỗi trước (cổng aegis trả «not allowed on tools» khi use case chưa được Console cấp công cụ ⇒ «chờ cấp quyền Console»), không thì theo mã HTTP trong lỗi (`status: nnn` hoặc `(HTTP nnn)`); dòng có `server` thay nhãn chung cho riêng công cụ đó (FIS trả 403 cả khi chưa có hoá đơn). Ghi chú Jira và ảnh bằng chứng chỉ mang nhãn này, lỗi nguyên văn ở trang lượt chạy. Chỉ để hiển thị (#1916). Không khớp dòng nào ⇒ câu mặc định.",
+        "version": "1.2.0",
+        "description": "Lý do ngắn cho người đọc của một lần đọc hệ thống bị lỗi (spec ams-sr-23-ict-order-checks): dòng có `match` khớp lỗi trước (cổng aegis trả «not allowed on tools» khi use case chưa được Console cấp công cụ ⇒ «chờ cấp quyền Console»), không thì theo mã HTTP trong lỗi (`status: nnn` hoặc `(HTTP nnn)`); dòng có `server` thay nhãn chung cho riêng công cụ đó (FIS trả 403 cả khi chưa có hoá đơn). Ghi chú Jira và ảnh bằng chứng chỉ mang nhãn này, lỗi nguyên văn ở trang lượt chạy. Chỉ để hiển thị (#1916). Không khớp dòng nào ⇒ câu mặc định. #2406: kind = system (429 / 5xx: hệ thống tạm lỗi) | data (404: thứ cần tra không có) | '' (không phải bằng chứng; INC-21.1 nói nguyên câu lỗi của nền tảng). Chỉ đọc khi hub không để lại code có giới hạn.",
         "columns": [
           {
             "name": "status",
@@ -1553,6 +1554,10 @@
           {
             "name": "label",
             "type": "string"
+          },
+          {
+            "name": "kind",
+            "type": "string"
           }
         ],
         "rows": [
@@ -1560,67 +1565,78 @@
             "status": "400",
             "match": "",
             "server": "",
-            "label": "hệ thống từ chối yêu cầu (dữ liệu tra không hợp lệ)"
+            "label": "hệ thống từ chối yêu cầu (dữ liệu tra không hợp lệ)",
+            "kind": ""
           },
           {
             "status": "401",
             "match": "",
             "server": "",
-            "label": "phiên đăng nhập không hợp lệ — đăng nhập lại rồi chạy lại"
+            "label": "phiên đăng nhập không hợp lệ — đăng nhập lại rồi chạy lại",
+            "kind": ""
           },
           {
             "status": "403",
             "match": "",
             "server": "",
-            "label": "tài khoản chạy chưa có quyền xem dữ liệu này"
+            "label": "tài khoản chạy chưa có quyền xem dữ liệu này",
+            "kind": ""
           },
           {
             "status": "404",
             "match": "",
             "server": "",
-            "label": "không tìm thấy, hoặc công cụ chưa được mở ở hub"
+            "label": "không tìm thấy, hoặc công cụ chưa được mở ở hub",
+            "kind": "data"
           },
           {
             "status": "429",
             "match": "",
             "server": "",
-            "label": "quá giới hạn số lần tra — chạy lại sau ít phút"
+            "label": "quá giới hạn số lần tra — chạy lại sau ít phút",
+            "kind": "system"
           },
           {
             "status": "500",
             "match": "",
             "server": "",
-            "label": "hệ thống nguồn lỗi"
+            "label": "hệ thống nguồn lỗi",
+            "kind": "system"
           },
           {
             "status": "502",
             "match": "",
             "server": "",
-            "label": "hệ thống nguồn không trả lời"
+            "label": "hệ thống nguồn không trả lời",
+            "kind": "system"
           },
           {
             "status": "503",
             "match": "",
             "server": "",
-            "label": "hệ thống nguồn tạm ngừng"
+            "label": "hệ thống nguồn tạm ngừng",
+            "kind": "system"
           },
           {
             "status": "504",
             "match": "",
             "server": "",
-            "label": "hệ thống nguồn trả lời quá lâu"
+            "label": "hệ thống nguồn trả lời quá lâu",
+            "kind": "system"
           },
           {
             "status": "",
             "match": "not allowed on tools",
             "server": "",
-            "label": "chờ cấp quyền Console — use case chưa được cấp công cụ này trên aegis"
+            "label": "chờ cấp quyền Console — use case chưa được cấp công cụ này trên aegis",
+            "kind": ""
           },
           {
             "status": "403",
             "match": "",
             "server": "ict-einvoice-read",
-            "label": "hệ thống HĐĐT trả 403 — chưa có hoá đơn hoặc lỗi hệ thống HĐĐT (FIS trả cùng một mã cho cả hai)"
+            "label": "hệ thống HĐĐT trả 403 — chưa có hoá đơn hoặc lỗi hệ thống HĐĐT (FIS trả cùng một mã cho cả hai)",
+            "kind": ""
           }
         ]
       },
@@ -15490,7 +15506,7 @@
     },
     "wf_ams_inc_21_1": {
       "status": "published",
-      "version": "1.10.0",
+      "version": "1.11.0",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_21_1.jsonl",
       "data_classes": [
         "sales_data",
@@ -15911,6 +15927,7 @@
             "rows": [
               {
                 "codes": "${s00c_ticket_fields.rows_derived.0.run_skus}",
+                "err_labels": "${table.ams_tool_error_labels}",
                 "ready": "${s00c_ticket_fields.rows_derived.0.ready}",
                 "shop": "${s00c_ticket_fields.rows_derived.0.shop}",
                 "skus_text": "${s00c_ticket_fields.rows_derived.0.skus_text}",
@@ -15935,8 +15952,36 @@
             "column_formats": {},
             "derivations": [
               {
+                "as": "kind_of",
+                "expr": "{'upstream_unavailable': 'system', 'upstream_timeout': 'system', 'upstream_bad_response': 'system', 'upstream_rate_limited': 'system', 'internal': 'system', 'egress_blocked': 'system', 'outcome_unknown': 'system', 'not_found': 'data'}"
+              },
+              {
+                "as": "status_kind",
+                "expr": "dict([[cell_text(map_value('status', r)), cell_text(map_value('kind', r))] for r in (col['err_labels'] or []) if cell_text(map_value('status', r)) != '' and cell_text(map_value('server', r)) == ''])"
+              },
+              {
+                "as": "kind_rank",
+                "expr": "['refused', 'system', 'data']"
+              },
+              {
+                "as": "advice_of",
+                "expr": "{'system': 'hệ thống tra cứu tạm lỗi, chạy lại sau', 'data': 'AMS kiểm tra lại mã shop / mã sản phẩm rồi chạy lại', 'masterdata': 'AMS bổ sung bảng tra cứu định nghĩa in boom (ams_boom_masterdata) rồi chạy lại', 'unknown': 'chưa tra được dữ liệu — xem lý do ở lượt chạy AgentOS'}"
+              },
+              {
+                "as": "sku_calls",
+                "expr": "[[{'k': first_text([map_value(cell_text(map_value('code', rep)), col['kind_of'], 'refused') if cell_text(map_value('code', rep)) != '' else ('system' if cell_text(map_value('reason', rep)) == 'timeout' else map_value(regex_extract(cell_text(map_value('error', rep)), '(?:status:\\\\s*|HTTP\\\\s+)([0-9]{3})', 1), col['status_kind'], '')), 'refused']), 'e': (regex_extract(cell_text(map_value('error', rep)), '^(?:[A-Za-z_][A-Za-z0-9_]*: )?(.*?)[.!?](?=\\\\s|$)', 1) or regex_extract(cell_text(map_value('error', rep)), '^(?:[A-Za-z_][A-Za-z0-9_]*: )?(.*)$', 1))[:200]} for rep in [(col[rk] or [])[i] if i < len(col[rk] or []) else None for rk in ['boom_report', 'pim_report', 'stock_report']] if cell_text(map_value('status', rep)) == 'failed'] for i, c in enumerate(col['codes'])] if col['ready'] == 1 else [[]]"
+              },
+              {
+                "as": "sku_kinds",
+                "expr": "[first_text([k for k in col['kind_rank'] if k in [x['k'] for x in cs]]) for cs in col['sku_calls']]"
+              },
+              {
+                "as": "sku_advice",
+                "expr": "[(first_text([x['e'] for x in cs if x['k'] == 'refused']) + ' — AMS xử lý theo lỗi trên rồi chạy lại') if k == 'refused' else map_value(k, col['advice_of'], '') for cs, k in zip(col['sku_calls'], col['sku_kinds'])]"
+              },
+              {
                 "as": "skus",
-                "expr": "[{'sku': c, 'boom': col['boom_items'][i] if i < len(col['boom_items'] or []) else None, 'pim': col['pim_items'][i] if i < len(col['pim_items'] or []) else None, 'stock': col['stock_items'][i] if i < len(col['stock_items'] or []) else None, 'lookup_error': join_text([t for t in ['RSA In Bom: ' + e1 if e1 != '' else '', 'Ngành/loại hàng (RSA): ' + e2 if e2 != '' else '', 'tồn kho: ' + e3 if e3 != '' else ''] if t != ''], '; '), 'last_modified': map_value('lastModificationTime', (map_value('items', col['boom_items'][i] if i < len(col['boom_items'] or []) else None, []) or [None])[0]), 'price_changed': map_value('priceChangeDate', (map_value('items', col['boom_items'][i] if i < len(col['boom_items'] or []) else None, []) or [None])[0])} for i, c in enumerate(col['codes']) for e1 in [cell_text(map_value('error', col['boom_report'][i], '')) if i < len(col['boom_report'] or []) and map_value('status', col['boom_report'][i], '') == 'failed' else ''] for e2 in [cell_text(map_value('error', col['pim_report'][i], '')) if i < len(col['pim_report'] or []) and map_value('status', col['pim_report'][i], '') == 'failed' else ''] for e3 in [cell_text(map_value('error', col['stock_report'][i], '')) if i < len(col['stock_report'] or []) and map_value('status', col['stock_report'][i], '') == 'failed' else '']] if col['ready'] == 1 else [{'sku': col['skus_text'], 'boom': None, 'pim': None, 'stock': None, 'lookup_error': '', 'last_modified': None, 'price_changed': None}]"
+                "expr": "[{'sku': c, 'boom': col['boom_items'][i] if i < len(col['boom_items'] or []) else None, 'pim': col['pim_items'][i] if i < len(col['pim_items'] or []) else None, 'stock': col['stock_items'][i] if i < len(col['stock_items'] or []) else None, 'lookup_kind': col['sku_kinds'][i] if i < len(col['sku_kinds']) else '', 'lookup_advice': col['sku_advice'][i] if i < len(col['sku_advice']) else '', 'lookup_error': join_text([t for t in ['RSA In Bom: ' + e1 if e1 != '' else '', 'Ngành/loại hàng (RSA): ' + e2 if e2 != '' else '', 'tồn kho: ' + e3 if e3 != '' else ''] if t != ''], '; '), 'last_modified': map_value('lastModificationTime', (map_value('items', col['boom_items'][i] if i < len(col['boom_items'] or []) else None, []) or [None])[0]), 'price_changed': map_value('priceChangeDate', (map_value('items', col['boom_items'][i] if i < len(col['boom_items'] or []) else None, []) or [None])[0])} for i, c in enumerate(col['codes']) for e1 in [cell_text(map_value('error', col['boom_report'][i], '')) if i < len(col['boom_report'] or []) and map_value('status', col['boom_report'][i], '') == 'failed' else ''] for e2 in [cell_text(map_value('error', col['pim_report'][i], '')) if i < len(col['pim_report'] or []) and map_value('status', col['pim_report'][i], '') == 'failed' else ''] for e3 in [cell_text(map_value('error', col['stock_report'][i], '')) if i < len(col['stock_report'] or []) and map_value('status', col['stock_report'][i], '') == 'failed' else '']] if col['ready'] == 1 else [{'sku': col['skus_text'], 'boom': None, 'pim': None, 'stock': None, 'lookup_kind': '', 'lookup_advice': '', 'lookup_error': '', 'last_modified': None, 'price_changed': None}]"
               },
               {
                 "as": "failed",
@@ -15957,6 +16002,14 @@
               {
                 "as": "sku_count",
                 "expr": "len(col['skus'])"
+              },
+              {
+                "as": "lookup_kind",
+                "expr": "first_text([k for k in col['kind_rank'] if k in [s['lookup_kind'] for s in col['skus']]]) or ('masterdata' if col['md_loaded'] == 0 else 'unknown')"
+              },
+              {
+                "as": "lookup_advice",
+                "expr": "first_text([s['lookup_advice'] for s in col['skus'] if s['lookup_kind'] == col['lookup_kind']]) or map_value(col['lookup_kind'], col['advice_of'], '')"
               }
             ]
           },
@@ -16664,7 +16717,7 @@
               },
               {
                 "as": "team_line",
-                "expr": "('Ticket chưa đủ thông tin để kiểm tra: ' + (('thiếu ' + cell_text(col['missing_reason'])) if col['ready'] == 0 else cell_text(col['missing_reason'])) + '.') if col['check_id'] == 'need_info' else ('SKU ' + col['sku'] + ' tại shop ' + col['shop'] + ' đang có boom ' + col['groups_present_text'] + ' trên dữ liệu In Bom: dữ liệu đã đủ mẫu boom cần in.') if col['check_id'] == 'boom_shown' else ('SKU ' + col['sku'] + ' không có tồn ở kho ' + col['required_whs'] + ' của shop ' + col['shop'] + ' (các kho có bản ghi: ' + col['stock_whs'] + ') nên màn In Bom không hiện boom — đúng thiết kế.') if col['check_id'] == 'no_stock' else ('SKU ' + col['sku'] + ': ngành hàng ' + col['industry_text'] + ' / loại hàng ' + col['product_type_text'] + ' chưa có mẫu ' + col['undefined_text'] + ' trong định nghĩa in boom nên màn In Bom không có mẫu này.') if col['check_id'] == 'no_masterdata' else ('SKU ' + col['sku'] + ' tại shop ' + col['shop'] + ' chưa có chương trình khuyến mãi hotsale áp cho shop nên màn In Bom không có boom hotsale — đúng thiết kế.') if col['check_id'] == 'no_hotsale_promotion' else ((('SKU ' + col['sku'] + ' có tồn ' + col['stock_qty_text'] + ' ở kho ' + col['required_whs'] + ' nhưng dữ liệu boom của shop ' + col['shop'] + ' không có SKU, trong khi ngành hàng / loại hàng đã định nghĩa mẫu ' + col['defined_unexplained_text'] + ' — nghi pipeline cập nhật danh sách boom (update-boom-list-ict) chưa chạy hoặc lệch nguồn tồn giữa tồn kho ICT và pipeline boom.') if col['in_boom'] == 0 else ('SKU ' + col['sku'] + ' có tồn ' + col['stock_qty_text'] + ' ở kho ' + col['required_whs'] + ' và có trên dữ liệu boom của shop ' + col['shop'] + ' nhưng thiếu mẫu ' + col['defined_unexplained_text'] + ' dù ngành hàng / loại hàng đã định nghĩa — nghi pipeline cập nhật dữ liệu boom.')) + col['team_undefined']) if col['check_id'] == 'not_in_boom_data' else ('Giá bán của SKU ' + col['sku'] + ' là ' + col['price_text'] + ' (đổi giá lúc ' + col['price_changed_text'] + ') nên không có boom giá.' + ((' Ngoài ra còn thiếu mẫu ' + col['defined_unexplained_text'] + ' không do giá / CTKM dù ngành hàng ' + col['industry_text'] + ' / loại hàng ' + col['product_type_text'] + ' đã định nghĩa mẫu đó.') if col['defined_unexplained_count'] > 0 else '') + col['team_undefined']) if col['check_id'] == 'price_not_positive' else ('SKU ' + col['sku'] + ' có đủ mẫu boom (' + col['groups_present_text'] + ', typePrintBoomCode ' + col['type_print_text'] + ') mà requester báo in ra không có — nghi cấu hình in PRINT_BOOM_TEMPLATE_CONFIG thiếu mã loại in của mẫu.') if col['check_id'] == 'print_config_suspect' else ('SKU ' + cell_text(col['sku']) + ': chưa tra được dữ liệu lúc chạy (' + cell_text(col['lookup_note']) + ') nên chưa kết luận SKU này.') if col['check_id'] == 'lookup_failed' else ''"
+                "expr": "('Ticket chưa đủ thông tin để kiểm tra: ' + (('thiếu ' + cell_text(col['missing_reason'])) if col['ready'] == 0 else cell_text(col['missing_reason'])) + '.') if col['check_id'] == 'need_info' else ('SKU ' + col['sku'] + ' tại shop ' + col['shop'] + ' đang có boom ' + col['groups_present_text'] + ' trên dữ liệu In Bom: dữ liệu đã đủ mẫu boom cần in.') if col['check_id'] == 'boom_shown' else ('SKU ' + col['sku'] + ' không có tồn ở kho ' + col['required_whs'] + ' của shop ' + col['shop'] + ' (các kho có bản ghi: ' + col['stock_whs'] + ') nên màn In Bom không hiện boom — đúng thiết kế.') if col['check_id'] == 'no_stock' else ('SKU ' + col['sku'] + ': ngành hàng ' + col['industry_text'] + ' / loại hàng ' + col['product_type_text'] + ' chưa có mẫu ' + col['undefined_text'] + ' trong định nghĩa in boom nên màn In Bom không có mẫu này.') if col['check_id'] == 'no_masterdata' else ('SKU ' + col['sku'] + ' tại shop ' + col['shop'] + ' chưa có chương trình khuyến mãi hotsale áp cho shop nên màn In Bom không có boom hotsale — đúng thiết kế.') if col['check_id'] == 'no_hotsale_promotion' else ((('SKU ' + col['sku'] + ' có tồn ' + col['stock_qty_text'] + ' ở kho ' + col['required_whs'] + ' nhưng dữ liệu boom của shop ' + col['shop'] + ' không có SKU, trong khi ngành hàng / loại hàng đã định nghĩa mẫu ' + col['defined_unexplained_text'] + ' — nghi pipeline cập nhật danh sách boom (update-boom-list-ict) chưa chạy hoặc lệch nguồn tồn giữa tồn kho ICT và pipeline boom.') if col['in_boom'] == 0 else ('SKU ' + col['sku'] + ' có tồn ' + col['stock_qty_text'] + ' ở kho ' + col['required_whs'] + ' và có trên dữ liệu boom của shop ' + col['shop'] + ' nhưng thiếu mẫu ' + col['defined_unexplained_text'] + ' dù ngành hàng / loại hàng đã định nghĩa — nghi pipeline cập nhật dữ liệu boom.')) + col['team_undefined']) if col['check_id'] == 'not_in_boom_data' else ('Giá bán của SKU ' + col['sku'] + ' là ' + col['price_text'] + ' (đổi giá lúc ' + col['price_changed_text'] + ') nên không có boom giá.' + ((' Ngoài ra còn thiếu mẫu ' + col['defined_unexplained_text'] + ' không do giá / CTKM dù ngành hàng ' + col['industry_text'] + ' / loại hàng ' + col['product_type_text'] + ' đã định nghĩa mẫu đó.') if col['defined_unexplained_count'] > 0 else '') + col['team_undefined']) if col['check_id'] == 'price_not_positive' else ('SKU ' + col['sku'] + ' có đủ mẫu boom (' + col['groups_present_text'] + ', typePrintBoomCode ' + col['type_print_text'] + ') mà requester báo in ra không có — nghi cấu hình in PRINT_BOOM_TEMPLATE_CONFIG thiếu mã loại in của mẫu.') if col['check_id'] == 'print_config_suspect' else ('SKU ' + cell_text(col['sku']) + ': chưa tra được dữ liệu lúc chạy nên chưa kết luận SKU này — xem lý do ở lượt chạy AgentOS.') if col['check_id'] == 'lookup_failed' and col['lookup_ok'] == 0 else ('SKU ' + cell_text(col['sku']) + ': chưa tra được dữ liệu lúc chạy (' + cell_text(col['lookup_note']) + ') nên chưa kết luận SKU này.') if col['check_id'] == 'lookup_failed' else ''"
               },
               {
                 "as": "team_result",
@@ -16964,7 +17017,7 @@
           "degrade_when_skipped": {
             "cases": [
               {
-                "reason": "Chưa tra được SKU nào của ticket trên RSA ICT / PIM: ${s03b_sku_list.rows_derived.0.failed_text} — chưa kết luận, chưa chuyển WF-W1-02; AMS kiểm tra lại mã shop / mã sản phẩm rồi chạy lại.",
+                "reason": "Chưa tra được SKU nào của ticket trên RSA ICT / PIM: ${s03b_sku_list.rows_derived.0.failed_text} — chưa kết luận, chưa chuyển WF-W1-02; ${s03b_sku_list.rows_derived.0.lookup_advice}.",
                 "when": "s05c_conclusion_order.rows_sorted.0.check_id == 'lookup_failed'"
               },
               {

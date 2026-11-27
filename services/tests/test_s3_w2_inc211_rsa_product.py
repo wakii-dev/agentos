@@ -189,7 +189,9 @@ def _s03b(pim_report, pim_items=None, boom_error="") -> dict:
                                                          if boom_error else {}],
            "pim_items": pim_items if pim_items is not None else [None], "pim_report": pim_report,
            "stock_items": [USED["stock"]], "stock_report": [{}], "use_case": "INC-21.1",
-           "project": "FADS", "ticket_created": None, "md_table": [{"x": 1}]}
+           "project": "FADS", "ticket_created": None, "md_table": [{"x": 1}],
+           "err_labels": next(t for t in _pack()["tables"]
+                                 if t["name"] == "ams_tool_error_labels")["rows"]}  # #2406: s03b binds the shared table
     return _derive(_step("s03b_sku_list")["params"], row)
 
 
@@ -247,7 +249,7 @@ def test_the_goldens_count_the_new_call_and_no_case_mentions_the_pim_server():
 
 def test_the_workflow_version_and_the_published_pim_skill():
     # #2259: 1.5.1 — the W1-02 hand-off carries item_key + item_version + single_card
-    assert _wf()["version"] == "1.10.0" and _wf()["id"] == WF  # #2515: 1.10.0; #2513: 1.9.0; #2501: 1.7.1; #2498 / #2496: 1.7.0; #2472: 1.6.7 (ticket_note gọn); #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert _wf()["version"] == "1.11.0" and _wf()["id"] == WF  # #2406: 1.11.0; #2515: 1.10.0; #2513: 1.9.0; #2501: 1.7.1; #2498 / #2496: 1.7.0; #2472: 1.6.7 (ticket_note gọn); #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     lib = json.loads((PACKS / "library-ict-sales.json").read_text(encoding="utf-8"))
     pim = [s for s in lib["skills"] if s["skill_id"] == "mcp_ict_pim_category_read_get_product_categories"]
     assert [s["version"] for s in pim] == ["1.0.0"]  # immutable, kept; no workflow step calls it
