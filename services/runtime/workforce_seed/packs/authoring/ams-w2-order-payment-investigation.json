@@ -142,7 +142,7 @@
       "#2518 (2026-11-27, luật (a) chủ dự án 2026-11-26): wf_ams_inc_21_1 1.12.0 — ticket vừa thiếu thông tin vừa có lỗi cần đội: need_info (ưu tiên 1, chỉ phân loại) đứng đầu s05c nên s05f (đọc PL / đội / pl_classify_only từ dòng 0) chỉ phân loại, không giao đội, và reply_text mang dòng nội bộ của SKU lỗi («…nghi cấu hình in PRINT_BOOM_TEMPLATE_CONFIG…», «…pipeline update-boom-list-ict…», «Giá bán … 0 đ») vì comment_line của s05d lấy team_line khi dòng không có câu cho requester. Sửa (một nguồn = cột pl / team / pl_classify_only của ams_w2_conclusions trên MỌI dòng s05c đã xếp theo priority): s05d ghi cho mỗi dòng handover = «PL|đội» khi dòng có PL mà không pl_classify_only (rỗng nếu không); s05f đọc ${s05d_sku_lines.rows_derived.*.handover} (theo thứ tự priority của s05c) — dòng đội đầu tiên quyết định: team_handover = có dòng đó; handoff_pl = pl nhập tay hoặc PL của nó, handoff_team = đội của nó; pl_classify_only = dòng đầu có PL và không có dòng đội (ticket chỉ phân loại không đổi). comment_line của s05d không bao giờ là team_line (ticket thiếu trường: câu từ missing_reason; dòng đội: rỗng). Giao đội ⇒ W1-02 ghi chú đội + PL / đội + «1. Confirm»; W1-04 chỉ nhận các dòng requester_reply_* (vd câu nhờ bổ sung của need_info), không dòng nội bộ. Golden mixed_need_info_and_be_rsa_hands_to_team (mới, FADS-2518)."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.5",
+    "pack_version": "0.7.6",
     "worker": {
       "owner_sub": "khoipd"
     },

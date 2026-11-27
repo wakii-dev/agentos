@@ -3,7 +3,9 @@
   "display_name": "Long Châu — tài khoản gia đình theo SĐT (aegis lc-family-read)",
   "_comment": [
     "aegis lc-family-read (spec ams-sr-04-2 R-5): findFamilyCustomer(customerPhone) → GET /api/v1/family-package/search?q, getFamilyByCustomer(customerId) → GET /api/v1/family-package/detail, getFamilyById(familyId) → GET /api/v1/family-package/{familyId}/detail (the re-read after the write: it reflects lc-family-write.inactivateFamily of the same run — status set to INACTIVE). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant lc ⇒ the call carries the acting person's own token. output_schema = the platform contract = the aegis response.select (kong-routes/apis/lc-be-helpdesk-service/tools.yaml, agentos #2465); every field optional and nullable; the real shape is NOT SEEN yet (swagger 1.0.1 types no response) ⇒ verified_against null until the first real CI answer (spec ams-sr-04-2 OQ-3). SYNTHETIC: masked phones, made-up ids.",
-    "Phones never sit in this file: findFamilyCustomer answers per golden case from records seeded by phone (records.py, by_argument customerPhone); unseeded ⇒ the default CUS-MOCK-420. getFamilyByCustomer by customerId: CUS-MOCK-421 = Active FAM-MOCK-421 (3 members), CUS-MOCK-423 = no family, CUS-MOCK-424 = FAM-MOCK-424 already Inactive; any other = the default Active FAM-MOCK-420."
+    "Phones never sit in this file: findFamilyCustomer answers per golden case from records seeded by phone (records.py, by_argument customerPhone); unseeded ⇒ the default CUS-MOCK-420. getFamilyByCustomer by customerId: CUS-MOCK-421 = Active FAM-MOCK-421 (3 members), CUS-MOCK-423 = no family, CUS-MOCK-424 = FAM-MOCK-424 already Inactive; any other = the default Active FAM-MOCK-420.",
+    "#2537 (Team LC 2026-11-27): khách chưa có gia đình ⇒ /family-package/detail trả 404 ⇒ x-agentos-absent-on [404] trên getFamilyByCustomer (và findFamilyCustomer: SĐT không có khách) ⇒ câu trả lời rỗng ⇒ no_family / no_customer, comment B4 / B3; 500 vẫn là lỗi hệ thống.",
+    "TẠM (#2537, B 2026-11-27; gỡ ở #2539): be-helpdesk-service hiện trả 500 cho MỌI lỗi, kể cả không tìm thấy gia đình ⇒ 500 cũng đọc là câu trả lời rỗng. Rủi ro chấp nhận: Helpdesk lỗi thật cũng ra B4 / B3. Team LC tách 404 ⇒ bỏ 500."
   ],
   "wire": {
     "mcp_path": "/mcp/lc-family-read",
@@ -44,7 +46,11 @@
             ],
             "description": "Mã khách hàng (customerId) của Helpdesk"
           }
-        }
+        },
+        "x-agentos-absent-on": [
+          404,
+          500
+        ]
       },
       "fixtures": {
         "default": {
@@ -129,7 +135,11 @@
             ],
             "description": "Thời điểm đổi trạng thái gần nhất"
           }
-        }
+        },
+        "x-agentos-absent-on": [
+          404,
+          500
+        ]
       },
       "fixtures": {
         "default": {
