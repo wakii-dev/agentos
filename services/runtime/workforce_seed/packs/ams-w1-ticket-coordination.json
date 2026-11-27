@@ -100,7 +100,8 @@
     "#2497 (2026-11-26, spec ams-sr-04-2 bản 5; B chốt câu chữ): (1) bảng mới ams_ask_styles 1.0.0 (use_case → ask_style; không dòng = khuôn cũ «[~reporter] AMS đã tiếp nhận … bổ sung/làm rõ: …»; 'dear' = «Dear anh/chị [~reporter], <mục cần bổ sung>.»), chỉ SR-04.2 = dear (ams_use_case_routes không đổi); ams_required_fields: câu hỏi SR-04.2 thành câu trọn. W1-01 1.66.0: s03b_ask_reasons dựng ask_body (một chỗ), s05a_ask_text đọc nó — UC khác byte-identical. (2) W1-02: input reply_text (câu soạn sẵn ⇒ đủ để chuyển W1-04) + reply_only (true ⇒ không comment đề xuất, chỉ còn comment W1-04; ảnh / trường / trạng thái giữ nguyên). (3) W1-04 1.13.0: input reply_body ghi nguyên câu (vẫn chặn tên trạng thái Jira). UC không gửi khoá mới ⇒ như cũ. (4) W1-02 input reply_to_testing (true ⇒ W1-04 không giữ trạng thái: chuyển tới 3. Testing sau comment); SR-04.2 bật cho B1 và B2. ams_required_fields 1.1.11 (rebase lên ci có #2463 = 1.1.10, dòng SR-05.1 shop_code giữ nguyên).",
     "#2503 (2026-11-26, chủ dự án quyết định): ams_assignee_by_pl 1.6.0 — bỏ dòng FADS · ICT5 · VietHQ3; FADS · ICT5 chỉ còn VanLTB8 (sheet Masterdata Assignee) nên lượt có kết luận PL ICT5 tự gắn Assignee (FADS-52649: bảng 1.5.0 có 2 người ⇒ W1-02 không gắn). W1-02 1.47.1 (trên 1.47.0 của #2497) chỉ để đọc bảng mới (#2066), định nghĩa không đổi.",
     "#2512 (2026-11-27, trace TADS-67682; B: «sau khi done cuối mới gắn (PL/Epic), chung đợt với label»; «giữ tên sau Dear thôi»): (1) ams_use_case_fields 1.28.0 — SR-04.2 monitor_only true: lượt quét đầu chỉ gắn Monitor + Assignee = Monitor (một lần, như quy trình chuẩn); PL FP / Epic TADS-59033 do wf_ams_sr_04_2 2.4.1 gửi W1-02 lúc kết luận. (2) W1-01 1.70.0 (trên 1.69.0 của ci) — kiểu hỏi lại 'dear' không truyền reporter_name cho ams_requester_ask_text (skill đó tự chèn [~reporter] khi câu không mở bằng [~ ⇒ tên bị lặp); tên chỉ còn sau «Dear anh/chị». Khuôn cũ giữ nguyên.",
-    "#2537 (2026-11-27, trace TADS-67775 / TADS-67776): (1) W1-02 1.52.0 — s02e_transform.epic_ok thêm «not monitor_only_on»: lượt chỉ gắn Monitor không ghi Epic (PL đã không ghi), Epic chỉ ghi ở lượt kết luận. (3) W1-01 1.71.0 — s08c_confirm_facts.unlisted_users / unlisted_note: bình luận có từ đồng ý của username NGOÀI ams_confirmers (không phải reporter, không phải câu nhờ của bot), khi chưa có xác nhận hợp lệ ⇒ câu hỏi lại mở bằng «xác nhận của [~x] chưa được ghi nhận vì không thuộc danh sách người được duyệt; …». Câu mới chỉ gửi một lần (chống lặp của ams_requester_ask_text); use case không có ams_confirmers không đổi. Kèm: s08c.listed_hits dùng đúng regex của approval_word (bản #2497 escape sai «\bcf\b» ⇒ bình luận chỉ «cf» của người trong danh sách không được tính)."
+    "#2537 (2026-11-27, trace TADS-67775 / TADS-67776): (1) W1-02 1.52.0 — s02e_transform.epic_ok thêm «not monitor_only_on»: lượt chỉ gắn Monitor không ghi Epic (PL đã không ghi), Epic chỉ ghi ở lượt kết luận. (3) W1-01 1.71.0 — s08c_confirm_facts.unlisted_users / unlisted_note: bình luận có từ đồng ý của username NGOÀI ams_confirmers (không phải reporter, không phải câu nhờ của bot), khi chưa có xác nhận hợp lệ ⇒ câu hỏi lại mở bằng «xác nhận của [~x] chưa được ghi nhận vì không thuộc danh sách người được duyệt; …». Câu mới chỉ gửi một lần (chống lặp của ams_requester_ask_text); use case không có ams_confirmers không đổi. Kèm: s08c.listed_hits dùng đúng regex của approval_word (bản #2497 escape sai «\bcf\b» ⇒ bình luận chỉ «cf» của người trong danh sách không được tính).",
+    "#2389 (2026-11-27, owner duyệt gộp !785, spec ams-inc-02-2-aegis AD-26, đối chiếu sheet Use case/Bước): ams_use_case_keywords 1.18.0 (W1-01 1.72.0) tách rõ INC-02.2 (thông số / thông tin sản phẩm / chi tiết sản phẩm, dòng lỗi/sai/thiếu + thông số/thông tin sản phẩm trọng số 1.0) khỏi INC-02.3 (lỗi UI: giữ 5 dòng sheet lỗi UI / padding / layout / title / hình ảnh sản phẩm + bổ sung font / cỡ chữ / căn lề / vỡ-lệch giao diện / màu chữ-nền, tất cả có none_of loại trừ «thông số» và dòng «hình ảnh sản phẩm» loại trừ thêm «thông tin sản phẩm»). Hết hoà điểm 0.5 ở «Sai thông số hình ảnh sản phẩm» (⇒ INC-02.2)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -3276,7 +3277,9 @@
           "all_of": [
             "(?i)l[ỗo]i\\ UI\\b"
           ],
-          "none_of": [],
+          "none_of": [
+            "(?i)th[ôo]ng\\ s[ốo]"
+          ],
           "weight": 1,
           "project": "FADS"
         },
@@ -3285,7 +3288,9 @@
           "all_of": [
             "(?i)\\bpadding\\b"
           ],
-          "none_of": [],
+          "none_of": [
+            "(?i)th[ôo]ng\\ s[ốo]"
+          ],
           "weight": 1,
           "project": "FADS"
         },
@@ -3295,7 +3300,9 @@
             "(?i)\\blayout\\b",
             "(?i)(\\bpadding\\b|\\btitle\\b|l[ỗo]i\\ UI\\b)"
           ],
-          "none_of": [],
+          "none_of": [
+            "(?i)th[ôo]ng\\ s[ốo]"
+          ],
           "weight": 1,
           "project": "FADS"
         },
@@ -3305,7 +3312,9 @@
             "(?i)\\btitle\\b",
             "(?i)(\\bpadding\\b|\\blayout\\b|l[ỗo]i\\ UI\\b)"
           ],
-          "none_of": [],
+          "none_of": [
+            "(?i)th[ôo]ng\\ s[ốo]"
+          ],
           "weight": 0.25,
           "project": "FADS"
         },
@@ -3314,14 +3323,28 @@
           "all_of": [
             "(?i)h[ìi]nh\\ [ảa]nh\\ s[ảa]n\\ ph[ẩa]m"
           ],
-          "none_of": [],
+          "none_of": [
+            "(?i)th[ôo]ng\\ s[ốo]",
+            "(?i)th[ôo]ng\\ tin\\ s[ảa]n\\ ph[ẩa]m"
+          ],
           "weight": 0.5,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-02.3",
+          "all_of": [
+            "(?i)(\\bfont\\b|ph[ôo]ng\\ ch[ữư]|c[ỡo]\\ ch[ữư]|c[ăa]n\\ l[ềe]|(v[ỡo]|l[ệe]ch)\\ (giao\\ di[ệe]n|khung|l[ềe]|d[òo]ng|ch[ữư]|n[úu]t|v[ịi]\\ tr[íi])|m[àa]u\\ (ch[ữư]|n[ềe]n|giao\\ di[ệe]n))"
+          ],
+          "none_of": [
+            "(?i)th[ôo]ng\\ s[ốo]"
+          ],
+          "weight": 1,
           "project": "FADS"
         },
         {
           "use_case": "INC-02.2",
           "all_of": [
-            "(?i)thi[ếe]u\\ th[ôo]ng\\ (tin|s[ốo])\\ (s[ảa]n\\ ph[ẩa]m|k[ỹy]\\ thu[ậa]t)"
+            "(?i)(sai|thi[ếe]u|l[ỗo]i|kh[ôo]ng\\ hi[ểe]n\\ th[ịi]|kh[ôo]ng\\ hi[ệe]n)\\ th[ôo]ng\\ (tin|s[ốo])\\ (s[ảa]n\\ ph[ẩa]m|k[ỹy]\\ thu[ậa]t)"
           ],
           "none_of": [],
           "weight": 1,
@@ -3330,18 +3353,18 @@
         {
           "use_case": "INC-02.2",
           "all_of": [
-            "(?i)(sai|thi[ếe]u|kh[ôo]ng\\ hi[ểe]n\\ th[ịi]|kh[ôo]ng\\ hi[ệe]n)",
-            "(?i)th[ôo]ng\\ s[ốo]"
+            "(?i)(sai|thi[ếe]u|l[ỗo]i|kh[ôo]ng\\ hi[ểe]n\\ th[ịi]|kh[ôo]ng\\ hi[ệe]n)",
+            "(?i)(th[ôo]ng\\ s[ốo]|th[ôo]ng\\ tin\\ s[ảa]n\\ ph[ẩa]m)"
           ],
           "none_of": [],
-          "weight": 0.5,
+          "weight": 1,
           "project": "FADS"
         },
         {
           "use_case": "INC-02.2",
           "all_of": [
             "(?i)(\\bweb\\b|\\bapp\\b|\\bdetail\\b|chi\\ ti[ếe]t\\ s[ảa]n\\ ph[ẩa]m|trang\\ s[ảa]n\\ ph[ẩa]m)",
-            "(?i)th[ôo]ng\\ s[ốo]"
+            "(?i)(th[ôo]ng\\ s[ốo]|th[ôo]ng\\ tin\\ (chi\\ ti[ếe]t|s[ảa]n\\ ph[ẩa]m|k[ỹy]\\ thu[ậa]t)|(sai|thi[ếe]u|kh[ôo]ng\\ hi[ểe]n\\ th[ịi]|kh[ôo]ng\\ hi[ệe]n)\\ th[ôo]ng\\ tin)"
           ],
           "none_of": [],
           "weight": 0.5,
@@ -3366,7 +3389,7 @@
           "project": ""
         }
       ],
-      "version": "1.17.0"
+      "version": "1.18.0"
     },
     {
       "columns": [
@@ -6230,7 +6253,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.71.1"
+      "version": "1.72.0"
     },
     {
       "data_classes": [

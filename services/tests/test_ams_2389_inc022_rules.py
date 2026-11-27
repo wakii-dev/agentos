@@ -478,3 +478,59 @@ def test_the_ticket_note_lists_each_spec_and_never_tells_ams_what_to_do():
     assert "RAM: x." in unc["ticket_note"] and "Chưa tìm thấy SKU 1" in unc["ticket_note"]
     assert "AMS" not in unc["ticket_note"]
     assert _derive("s03d_ticket_note", {**NOTE, "check_id": "spec_match"})["ticket_note"] == ""
+
+
+# ── s02e on a real-size product page (AD-25): no list is looped inside a loop over itself ──────
+
+def _big_page(n=320, app=False):
+    """n specs on the web page (40 of them listed twice), PIM and the template; every 7th differs."""
+    props = [f"Spec{i:03d}" for i in range(n)]
+    label = {p: f"thong so {i:03d}" for i, p in enumerate(props)}
+    attrs = [{"propertyName": p, "displayName": label[p],
+              "values": [{"value": v, "displayValue": v} for v in ["9" if i % 7 == 0 else str(i)]]}
+             for i, p in enumerate(props)]
+    attrs += attrs[:40]                                           # the page repeats 40 specs
+    row = _cmp_row(
+        fe_item={"skuCode": "99022001", "groups": [{"groupName": f"Nhóm {g}", "attributes": attrs[g::4]}
+                                                   for g in range(4)]},
+        sku_item={"sku": "99022001", "attributeValues": [
+            {"propertyName": p, "propertyDisplayName": label[p], "value": str(i), "name": "", "unit": ""}
+            for i, p in enumerate(props)]},
+        upc_item={"attributeValues": []},
+        tpl_items=[{"items": [{"items": [{"label": "Nhóm T", "list": [
+            {"propertyName": p, "label": label[p], "groupName": "G"} for p in props]}]}]}])
+    if app:
+        row.update(channel="app", go_images=True, app_image_count=3, img_pairs=_pairs(
+            *[(label[p], str(i + (1 if i % 2 else 0))) for i, p in enumerate(props[:24])]))
+    return props, row
+
+
+def test_a_page_of_320_specs_with_repeats_is_compared_within_the_engine_ceiling():
+    props, row = _big_page()
+    got = _derive("s02e_spec_compare", row)                       # the live run stopped at fe_props
+    assert len(got["fe_list"]) == 360 and len(got["fe_props"]) == 320
+    firsts = [p.lower() for g in range(4) for p in ([f"Spec{i:03d}" for i in range(320)] + props[:40])[g::4]]
+    assert got["fe_props"] == list(dict.fromkeys(firsts))         # first appearance, in page order
+    assert [r["p"] for r in got["rows"]] == got["fe_props"] and got["n_compared"] == 320
+    wrong = {f"spec{i:03d}" for i in range(0, 320, 7)} - {"spec009"}   # 9 == 9
+    assert {r["p"] for r in got["rows"] if r["state"] == "value_mismatch"} == wrong
+    assert got["n_mismatch"] == len(wrong) and got["state"] == "checked"
+    assert next(r for r in got["rows"] if r["p"] == "spec001")["name"] == "thong so 001"
+
+
+def test_app_pictures_on_a_page_of_320_specs_stay_within_the_engine_ceiling():
+    _props, row = _big_page(app=True)
+    got = _derive("s02e_spec_compare", row)
+    seen = {m["p"]: [pr["value"] for pr in m["pairs"]] for m in got["img_matches"] if m["pairs"]}
+    assert seen == {f"spec{i:03d}": [str(i + (1 if i % 2 else 0))] for i in range(24)}
+    by = {r["p"]: r["state"] for r in got["rows"]}
+    assert by["spec001"] == "image_mismatch" and by["spec002"] == "ok" and len(got["rows"]) == 320
+
+
+def test_no_inc022_derivation_scans_a_list_inside_a_loop_over_the_same_list():
+    """The shape that broke: `… for x in col['A'] … [… for y in col['A'] …]` is O(n²) in the engine's count."""
+    for step_id, step in STEPS.items():
+        for d in (step.get("params") or {}).get("derivations") or []:
+            for name in set(re.findall(r" in col\['(\w+)'\]", d["expr"])):
+                hits = len(re.findall(r" for [\w, ]+ in (?:enumerate\()?\(?col\['" + name + r"'\]", d["expr"]))
+                assert hits <= 1 or name in ("fe_idx", "pim_idx", "pv_by", "fv_by", "fd_by"), (step_id, d["as"], name)
