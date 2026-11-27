@@ -1003,6 +1003,98 @@
               "unit": null
             }
           ]
+        },
+        "99022013": {
+          "sku": "99022013",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2201",
+          "productId": 2201,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "cpuSpeed",
+              "propertyDisplayName": "Tốc độ CPU tối thiểu",
+              "value": "2.3",
+              "name": "GHz",
+              "unit": "GHz"
+            },
+            {
+              "propertyName": "ram",
+              "propertyDisplayName": "RAM",
+              "value": "8",
+              "name": "GB",
+              "unit": "GB"
+            }
+          ]
+        },
+        "99022014": {
+          "sku": "99022014",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2201",
+          "productId": 2201,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "cpuSpeed",
+              "propertyDisplayName": "Tốc độ CPU tối thiểu",
+              "value": "2.3",
+              "name": "GHz",
+              "unit": "GHz"
+            },
+            {
+              "propertyName": "ram",
+              "propertyDisplayName": "RAM",
+              "value": "8",
+              "name": "GB",
+              "unit": "GB"
+            }
+          ]
+        },
+        "99022015": {
+          "sku": "99022015",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2201",
+          "productId": 2201,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "cpuSpeed",
+              "propertyDisplayName": "Tốc độ CPU tối thiểu",
+              "value": "2.3",
+              "name": "GHz",
+              "unit": "GHz"
+            },
+            {
+              "propertyName": "ram",
+              "propertyDisplayName": "RAM",
+              "value": "8",
+              "name": "GB",
+              "unit": "GB"
+            }
+          ]
+        },
+        "99022016": {
+          "sku": "99022016",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2201",
+          "productId": 2201,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "cpuSpeed",
+              "propertyDisplayName": "Tốc độ CPU tối thiểu",
+              "value": "2.4",
+              "name": "GHz",
+              "unit": "GHz"
+            },
+            {
+              "propertyName": "ram",
+              "propertyDisplayName": "RAM",
+              "value": "8",
+              "name": "GB",
+              "unit": "GB"
+            }
+          ]
         }
       },
       "annotations": {

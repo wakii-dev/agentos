@@ -958,6 +958,13 @@
                           }
                         },
                         "description": "Các giá trị (nhiều giá trị = nhiều phần tử)"
+                      },
+                      "unit": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Đơn vị hậu tố do BFF trả riêng (FE PDP ghép sau value nếu khác rỗng)"
                       }
                     }
                   },
@@ -2416,7 +2423,171 @@
           },
           "groups": []
         },
-        "dien-thoai/khong-ton-tai-mock?sku=99022098": {}
+        "dien-thoai/khong-ton-tai-mock?sku=99022098": {},
+        "dien-thoai/mau-cpu-khop?sku=99022013": {
+          "skuCode": "99022013",
+          "productType": {
+            "code": "PT-MOCK-01",
+            "name": "Laptop (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "Bộ xử lý",
+              "attributes": [
+                {
+                  "propertyName": "cpuSpeed",
+                  "displayName": "Tốc độ CPU tối thiểu",
+                  "unit": "GHz",
+                  "values": [
+                    {
+                      "value": "2.3",
+                      "displayValue": "2.3"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Cấu hình & Bộ nhớ",
+              "attributes": [
+                {
+                  "propertyName": "ram",
+                  "displayName": "RAM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "8 GB",
+                      "displayValue": "8 GB"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "dien-thoai/mau-cpu-thieu-don-vi?sku=99022014": {
+          "skuCode": "99022014",
+          "productType": {
+            "code": "PT-MOCK-01",
+            "name": "Laptop (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "Bộ xử lý",
+              "attributes": [
+                {
+                  "propertyName": "cpuSpeed",
+                  "displayName": "Tốc độ CPU tối thiểu",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "2.3",
+                      "displayValue": "2.3"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Cấu hình & Bộ nhớ",
+              "attributes": [
+                {
+                  "propertyName": "ram",
+                  "displayName": "RAM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "8 GB",
+                      "displayValue": "8 GB"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "dien-thoai/mau-cpu-lap-don-vi?sku=99022015": {
+          "skuCode": "99022015",
+          "productType": {
+            "code": "PT-MOCK-01",
+            "name": "Laptop (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "Bộ xử lý",
+              "attributes": [
+                {
+                  "propertyName": "cpuSpeed",
+                  "displayName": "Tốc độ CPU tối thiểu",
+                  "unit": "GHz",
+                  "values": [
+                    {
+                      "value": "2.3 GHz",
+                      "displayValue": "2.3 GHz"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Cấu hình & Bộ nhớ",
+              "attributes": [
+                {
+                  "propertyName": "ram",
+                  "displayName": "RAM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "8 GB",
+                      "displayValue": "8 GB"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "dien-thoai/mau-cpu-lech?sku=99022016": {
+          "skuCode": "99022016",
+          "productType": {
+            "code": "PT-MOCK-01",
+            "name": "Laptop (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "Bộ xử lý",
+              "attributes": [
+                {
+                  "propertyName": "cpuSpeed",
+                  "displayName": "Tốc độ CPU tối thiểu",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "2.3 GHz",
+                      "displayValue": "2.3 GHz"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Cấu hình & Bộ nhớ",
+              "attributes": [
+                {
+                  "propertyName": "ram",
+                  "displayName": "RAM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "8 GB",
+                      "displayValue": "8 GB"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
       },
       "annotations": {
         "readOnlyHint": true,
