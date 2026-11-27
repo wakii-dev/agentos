@@ -53,8 +53,14 @@ Quy tắc cho host:
 | `AGENTOS_EMBED_API_BASE` | `endpoints.embedApiBase` | Gốc API của relay, ví dụ `https://relay.example/kb-chat-api`. Path `/kb/...` được nối sau. **Không có mặc định.** |
 
 - Giá trị vào `window.__APP_CONFIG__.embedApiBase` (`/config.js`) và vào `connect-src` của CSP (chỉ khi là `https://host[:port]/…` đúng dạng).
-- FE kiểm lại (`src/embed/embedApiBase.ts`): https (http chỉ loopback), không userinfo/query/hash, không protocol-relative, không backslash.
-  Sai hoặc thiếu ⇒ trang báo "chưa cấu hình", không gửi gì đi.
+- FE kiểm lại (`src/embed/embedApiBase.ts::resolveEmbedApiBase`): https (http chỉ loopback), không userinfo/query/hash, không protocol-relative, không backslash.
+  - **Đã đặt nhưng sai** ⇒ trang báo "chưa cấu hình", không gửi gì đi, và KHÔNG lùi về mặc định.
+  - **Không đặt** ⇒ dùng API cùng origin của portal: `apiBase` của `/config.js` nếu là đường dẫn tương đối, mặc định `/api`
+    (route `/api` của edge tới core, nhận Bearer Keycloak như Cowork). Token không rời origin của trang. `apiBase` tuyệt đối
+    (tách domain) không được dùng làm mặc định.
+- **Vì sao có mặc định cùng origin:** job CI `deploy-eks` chạy `deploy-fast.sh` KHÔNG có `--helm` (CI không có file secret), nên mọi thay đổi
+  chart/values không bao giờ tới cluster qua pipeline. Cấu hình có mặc định đi theo image thì chạy được sau một lần rollout image.
+  Prod vẫn phải đặt `embedApiBase` tường minh trỏ tới relay.
 - Địa chỉ KHÔNG bao giờ đọc từ URL/query của trang, vì token được gửi tới đúng địa chỉ này.
 
 ## 5. Hợp đồng relay (đội backend app)

@@ -5,24 +5,25 @@
  * host chỉ đưa token sau khi thấy `ready`; (2) cài transport bearer — từ đây mọi `call`/`streamSse`
  * đi tới relay bằng `Authorization: Bearer`, không cookie, không CSRF; (3) mới dựng React.
  *
- * Gốc API chỉ lấy từ cấu hình triển khai và phải qua `safeEmbedApiBase`: token sẽ được gửi tới
- * đúng địa chỉ đó. Sai/thiếu ⇒ KHÔNG cài transport, trang hiện lỗi cấu hình và không gửi gì đi.
+ * Gốc API chỉ lấy từ cấu hình triển khai và phải qua `resolveEmbedApiBase`: token sẽ được gửi tới
+ * đúng địa chỉ đó. Không cấu hình ⇒ API cùng origin của portal (`/api`); cấu hình sai ⇒ KHÔNG cài
+ * transport, trang hiện lỗi cấu hình và không gửi gì đi.
  */
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { installTransport } from "@/lib/authTransport";
 import { queryClient } from "@/lib/queryClient";
 import { initLocale, useLocale } from "@/lib/i18n";
-import { getEmbedApiBase } from "@/lib/runtimeConfig";
+import { getApiBase, getEmbedApiBase } from "@/lib/runtimeConfig";
 import { initTheme } from "@/lib/theme";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { EmbedApp } from "@/embed/EmbedApp";
-import { safeEmbedApiBase } from "@/embed/embedApiBase";
+import { resolveEmbedApiBase } from "@/embed/embedApiBase";
 import { installWindowBridge } from "@/embed/hostBridge";
 import "../styles.css";
 
 const bridge = installWindowBridge();
-const apiBase = safeEmbedApiBase(getEmbedApiBase());
+const apiBase = resolveEmbedApiBase(getEmbedApiBase(), getApiBase());
 if (apiBase) {
   installTransport({
     kind: "bearer",

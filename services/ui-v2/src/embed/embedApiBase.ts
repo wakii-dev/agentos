@@ -6,6 +6,23 @@
  * (http, userinfo, query) bị từ chối thay vì "sửa cho đúng". Hàm thuần, không đọc `window`.
  */
 
+/**
+ * Gốc API của trang nhúng từ cấu hình triển khai.
+ *
+ *   • `configured` có giá trị ⇒ BẮT BUỘC hợp lệ (`safeEmbedApiBase`); sai thì `null` (báo lỗi cấu hình),
+ *     KHÔNG lùi về mặc định — một địa chỉ relay gõ sai phải lộ ra, không được âm thầm đổi đích gửi token.
+ *   • `configured` trống ⇒ dùng API cùng origin của chính portal (`portalApiBase`, mặc định `/api`),
+ *     CHỈ khi nó là đường dẫn tương đối. Token khi đó không rời origin của trang đang chạy, nên không
+ *     có đường rò; và deploy chỉ đổi image (CI `deploy-eks` không chạy helm) vẫn dùng được trang này.
+ *     Cấu hình `apiBase` tuyệt đối (tách domain) KHÔNG được dùng làm mặc định: gửi token sang domain khác
+ *     phải là quyết định tường minh qua `embedApiBase`.
+ */
+export function resolveEmbedApiBase(configured: string, portalApiBase: string): string | null {
+  if (configured.trim()) return safeEmbedApiBase(configured);
+  const fallback = portalApiBase.trim();
+  return fallback.startsWith("/") ? safeEmbedApiBase(fallback) : null;
+}
+
 /** Gốc API đã chuẩn hoá (không `/` cuối), hoặc `null` khi không an toàn / không hợp lệ. */
 export function safeEmbedApiBase(raw: string | undefined | null): string | null {
   const value = (raw ?? "").trim();

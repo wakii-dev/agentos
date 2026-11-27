@@ -44,8 +44,9 @@ export function getWsBase(): string {
 }
 
 /**
- * Gốc API của trang chat nhúng (relay của app di động). Cấu hình runtime rồi build-time; KHÔNG
- * có mặc định: trống ⇒ trang nhúng báo lỗi cấu hình thay vì gửi token tới một địa chỉ đoán.
+ * Gốc API của trang chat nhúng (relay của app di động), đúng như cấu hình: runtime rồi build-time,
+ * trống nếu không đặt. Trống KHÔNG có nghĩa là "báo lỗi": `embed/embedApiBase.ts::resolveEmbedApiBase`
+ * quyết định mặc định (API cùng origin của portal); giá trị đã đặt mà sai thì báo lỗi cấu hình.
  */
 export function getEmbedApiBase(): string {
   return firstNonEmpty(appConfig().embedApiBase, import.meta.env.VITE_EMBED_API_BASE, "");

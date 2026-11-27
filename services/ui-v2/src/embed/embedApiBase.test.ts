@@ -1,5 +1,35 @@
 import { describe, expect, it } from "vitest";
-import { safeEmbedApiBase } from "@/embed/embedApiBase";
+import { resolveEmbedApiBase, safeEmbedApiBase } from "@/embed/embedApiBase";
+
+describe("resolveEmbedApiBase", () => {
+  it("có cấu hình hợp lệ thì dùng cấu hình, bỏ qua apiBase của portal", () => {
+    expect(resolveEmbedApiBase("https://relay.example/kb-chat-api/", "/api")).toBe("https://relay.example/kb-chat-api");
+    expect(resolveEmbedApiBase("/embed-api", "/api")).toBe("/embed-api");
+  });
+
+  it("không cấu hình ⇒ dùng API cùng origin của portal (/api), như deploy chỉ đổi image", () => {
+    expect(resolveEmbedApiBase("", "/api")).toBe("/api");
+    expect(resolveEmbedApiBase("   ", "/api/")).toBe("/api");
+  });
+
+  it("đã cấu hình nhưng sai ⇒ báo lỗi, KHÔNG lùi về mặc định (không âm thầm đổi đích gửi token)", () => {
+    expect(resolveEmbedApiBase("http://relay.example/api", "/api")).toBeNull();
+    expect(resolveEmbedApiBase("//evil.example", "/api")).toBeNull();
+    expect(resolveEmbedApiBase("javascript:alert(1)", "/api")).toBeNull();
+    expect(resolveEmbedApiBase("relay.example", "/api")).toBeNull();
+  });
+
+  it("không cấu hình và apiBase của portal là địa chỉ tuyệt đối ⇒ KHÔNG dùng (gửi token sang domain khác phải tường minh)", () => {
+    expect(resolveEmbedApiBase("", "https://api.other.example/api")).toBeNull();
+    expect(resolveEmbedApiBase("", "//other.example/api")).toBeNull();
+    expect(resolveEmbedApiBase("", "")).toBeNull();
+  });
+
+  it("apiBase của portal sai dạng ⇒ null", () => {
+    expect(resolveEmbedApiBase("", "/api?x=1")).toBeNull();
+    expect(resolveEmbedApiBase("", "/a\\b")).toBeNull();
+  });
+});
 
 describe("safeEmbedApiBase", () => {
   it("nhận https và bỏ dấu / cuối", () => {
