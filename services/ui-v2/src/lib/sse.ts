@@ -14,8 +14,9 @@
  * Cho phép NHIỀU dòng `data:` trong một frame (gộp bằng "\n" theo spec SSE) và
  * frame bị cắt ngang giữa hai chunk mạng (buffer tới khi thấy dòng trống).
  */
-import { ApiError, BASE, needsCsrf } from "@/lib/http";
+import { ApiError, dataBase, needsCsrf } from "@/lib/http";
 import { CSRF_HEADER, csrfToken, locale } from "@/lib/authToken";
+import { transportFetch, usesCsrf } from "@/lib/authTransport";
 
 /** Một frame SSE đã parse. `data` là JSON đã decode, hoặc chuỗi thô nếu không phải JSON. */
 export interface SseEvent {
@@ -95,7 +96,7 @@ export async function streamSse(path: string, opts: SseStreamOptions): Promise<v
     Accept: "text/event-stream",
     "Accept-Language": locale(),
   };
-  if (needsCsrf(method)) {
+  if (usesCsrf() && needsCsrf(method)) {
     const token = csrfToken();
     if (token) headers[CSRF_HEADER] = token;
   }
@@ -107,12 +108,11 @@ export async function streamSse(path: string, opts: SseStreamOptions): Promise<v
 
   let res: Response;
   try {
-    res = await fetch(`${BASE}${path}`, {
+    res = await transportFetch(`${dataBase()}${path}`, {
       method,
       headers,
       body: payload,
       signal,
-      credentials: "include",
     });
   } catch (err) {
     if (isAbort(err)) return;

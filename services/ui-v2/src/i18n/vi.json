@@ -6107,6 +6107,90 @@
     "defaultMessage": "Tên đăng nhập",
     "description": "Nhãn ô tên đăng nhập"
   },
+  "embed.app.close": {
+    "defaultMessage": "Đóng",
+    "description": "Nút đóng chat, báo app đóng màn hình"
+  },
+  "embed.app.expired": {
+    "defaultMessage": "Phiên đăng nhập đã hết hạn. Vui lòng thử lại hoặc đăng nhập lại ứng dụng.",
+    "description": "Lỗi khi token bị từ chối và không lấy được token mới"
+  },
+  "embed.app.no-session": {
+    "defaultMessage": "Không nhận được phiên đăng nhập từ ứng dụng. Vui lòng thử lại hoặc đóng rồi mở lại chat.",
+    "description": "Lỗi khi app không đưa token cho trang chat"
+  },
+  "embed.app.not-configured": {
+    "defaultMessage": "Trang chat chưa được cấu hình địa chỉ máy chủ — liên hệ quản trị.",
+    "description": "Lỗi cấu hình: thiếu hoặc sai embedApiBase"
+  },
+  "embed.app.retry": {
+    "defaultMessage": "Thử lại",
+    "description": "Nút thử kết nối lại"
+  },
+  "embed.app.waiting": {
+    "defaultMessage": "Đang kết nối…",
+    "description": "Spinner khi chờ app đưa phiên đăng nhập vào trang chat"
+  },
+  "embed.kb-chat.cards-unsupported": {
+    "defaultMessage": "Thao tác này chưa dùng được trên ứng dụng di động — vui lòng thực hiện trên cổng web.",
+    "description": "Thay cho thẻ thao tác (chạy quy trình, phê duyệt, form) mà trang chat di động không hiển thị"
+  },
+  "embed.kb-chat.close": {
+    "defaultMessage": "Đóng",
+    "description": "aria-label nút đóng chat — báo app di động đóng màn hình"
+  },
+  "embed.kb-chat.forbidden": {
+    "defaultMessage": "Bạn chưa được cấp quyền hỏi đáp quy định.",
+    "description": "Lỗi 403 thiếu quyền kb.read"
+  },
+  "embed.kb-chat.history": {
+    "defaultMessage": "Lịch sử hội thoại",
+    "description": "aria-label nút mở lịch sử hội thoại và của màn lịch sử"
+  },
+  "embed.kb-chat.load-error": {
+    "defaultMessage": "Không tải được hội thoại — vui lòng thử lại.",
+    "description": "Lỗi tải hội thoại chung"
+  },
+  "embed.kb-chat.loading": {
+    "defaultMessage": "Đang tải hội thoại…",
+    "description": "Spinner khi tải hội thoại"
+  },
+  "embed.kb-chat.loading-older": {
+    "defaultMessage": "Đang tải tin cũ hơn…",
+    "description": "Spinner khi tải tin cũ hơn"
+  },
+  "embed.kb-chat.new-chat": {
+    "defaultMessage": "Câu hỏi mới",
+    "description": "aria-label nút bắt đầu hội thoại mới"
+  },
+  "embed.kb-chat.not-found": {
+    "defaultMessage": "Không tìm thấy hội thoại này (hoặc hội thoại không thuộc về bạn).",
+    "description": "Lỗi 404 hội thoại"
+  },
+  "embed.kb-chat.older": {
+    "defaultMessage": "Xem tin cũ hơn",
+    "description": "Nút tải tin cũ hơn"
+  },
+  "embed.kb-chat.older-error": {
+    "defaultMessage": "Không tải được tin cũ hơn.",
+    "description": "Lỗi tải tin cũ hơn"
+  },
+  "embed.kb-chat.retry": {
+    "defaultMessage": "Thử lại",
+    "description": "Nút thử lại tải tin cũ hơn"
+  },
+  "embed.kb-chat.scopes-error": {
+    "defaultMessage": "Không tải được danh mục phạm vi — bạn vẫn hỏi được, Tím sẽ hỏi lại nếu cần.",
+    "description": "Lỗi tải danh mục phạm vi"
+  },
+  "embed.kb-chat.title": {
+    "defaultMessage": "Hỏi đáp quy định",
+    "description": "Tiêu đề thanh trên của trang chat nhúng trong app di động"
+  },
+  "embed.kb-chat.transcript": {
+    "defaultMessage": "Nội dung hội thoại",
+    "description": "aria-label vùng hội thoại"
+  },
   "feedback.actor.lead": {
     "defaultMessage": "Lead mảng",
     "description": "Người thực hiện trên dòng thời gian: lead mảng / người xem mọi báo cáo (không phải người báo, không phải team AI)"
