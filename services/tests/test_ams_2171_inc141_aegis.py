@@ -66,12 +66,15 @@ def _ticket(desc: str, attachments: list | None = None, summary: str = "", comme
     """One s00b input row for a ticket with a Monitor: the key / rules come from the real s00r_required skill."""
     gate = _gate(desc, summary, comments, attachments)
     return {"key": gate["key"], "req_rules": gate["rules"], "text": gate["text"], "monitor_email": "m@mock.example",
-            "attachments": IMAGE if attachments is None else attachments, "ticket_error": None, "typed": None}
+            "attachments": IMAGE if attachments is None else attachments, "ticket_error": None, "typed": None,
+            "issue_key": "TADS-9140"}
 
 
 def test_read_only_on_aegis_as_the_monitor():
     wf = _wf()
-    assert wf["version"] == "2.2.0" and wf["status"] == "published"  # 2.2.0: ghi chú cho team dự án = kết quả + lý do (#2496); 2.1.0: one W1-02 hand-off + W1 data gate (#2171 Pha 3); 2.0.5: + voucher_code (handoff_only, #2414); 2.0.3: #2259 (single_card)
+    # 2.2.1 (live 26/11): typed code through the W1 row, short reply, need-info back to the reporter;
+    # 2.2.0: ghi chú cho team dự án = kết quả + lý do (#2496)
+    assert wf["version"] == "2.2.1" and wf["status"] == "published"  # 2.1.0: one W1-02 hand-off + W1 data gate (#2171 Pha 3); 2.0.5: + voucher_code (handoff_only, #2414); 2.0.3: #2259 (single_card)
     assert wf["definition"]["mcp_server_strategies"] == {
         "lc-payment-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso"}
     steps = wf["definition"]["steps"]
@@ -121,9 +124,10 @@ def test_every_conclusion_goes_through_one_w1_02_hand_off():
     p = steps[HANDOFF]["params"]
     assert steps[HANDOFF]["guard"].startswith("s03b_conclusion.rows_mapped.0.check_id and (")  # every check_id
     assert (p["target_workflow"], p["item_key"], p["single_card"]) == ("wf_ams_w1_02", "${issue_key}:conclusion", True)
-    assert p["business_keys"] == ["assignee_team", "pl", "monitor", "reply_cause", "reply_result"]
+    assert p["business_keys"] == ["assignee_team", "pl", "monitor", "reply_cause", "reply_result", "assignee",
+                                  "confirmed"]
     assert {"assignee_team", "labels", "pl", "evidence_files", "ticket_note", "monitor",
-            "reply_result", "reply_cause", "reply_action"} <= set(p["handoff_inputs"])
+            "reply_result", "reply_cause", "reply_action", "assignee", "confirmed"} <= set(p["handoff_inputs"])
     table = _table("ams_w2_conclusions")
     assert [(r["conclusion"], r["pl"], r["team"], r["labels"]) for r in table["rows"] if r["use_case"] == UC] == [
         ("paid", "PL1.1", "payment", ["PayNT"])]
@@ -158,7 +162,8 @@ def test_the_real_hand_off_matches_w1_02_and_keeps_the_status_without_a_pl(tmp_p
     assert code == 0
     w1_02 = _w1("wf_ams_w1_02")["definition"]
     sent = {cid: payload for cid, (_run, payload) in runs.items() if payload is not None}
-    assert set(runs) - set(sent) == {"d_no_order_code_stops_for_ams", "h_no_monitor", "i_payment_unreadable"}
+    assert set(runs) - set(sent) == {"d_no_order_code_stops_for_ams", "h_no_monitor", "i_payment_unreadable",
+                                     "n_typed_ticket_key_stops"}
     for cid, hand in sent.items():
         check_declared_inputs(w1_02, hand)
         assert hand["monitor"] == "MonitorMau14", cid  # the ticket's Monitor (golden jira record)
@@ -181,13 +186,18 @@ def test_rsa_403_reads_as_unreadable_never_as_a_missing_order(tmp_path):
     _code, runs = _handoffs(tmp_path)
     hand = runs["f_rsa_403_not_found"][1]
     words = hand["reply_result"] + " " + hand["reply_cause"] + " " + hand["ticket_note"]
-    assert "không đọc được đơn" in hand["reply_result"] and "không đọc được đơn" in hand["reply_cause"]
+    # 2.1.1 (owner, live TADS-67659): the owner's three sentences, W1-04's «Kết quả / Nguyên nhân» + the action
+    assert hand["reply_result"] == "AMS chưa kiểm được thanh toán của đơn 99001000000000000002209 (shop 99001)."
+    assert hand["reply_cause"] == "AMS chưa xem được đơn này trên RSA."
+    assert hand["reply_action"] == ("Nhờ anh chị kiểm tra lại số đơn trên ticket; nếu số đơn đúng, anh chị phản hồi "
+                                    "để AMS kiểm tiếp.")
+    assert "không đọc được đơn" in hand["ticket_note"]
     assert "không tồn tại" not in words and "ẩn đơn" not in words and "không tìm thấy" not in words
-    assert "quyền xem đơn" in hand["reply_action"]
-    # review Pha 4 P3-3: an order that WAS read but belongs to another shop is «không khớp», never «không đọc được»
+    # review Pha 4 P3-3: an order that WAS read but belongs to another shop is «khác shop», never «chưa xem được»
     other = runs["g_shop_differs"][1]
-    assert "không khớp ticket" in other["reply_result"] and "không đọc được" not in other["reply_result"]
-    assert "mã shop" in other["reply_action"] and "quyền xem đơn" not in other["reply_action"]
+    assert other["reply_cause"] == "Đơn này trên RSA thuộc shop 99002, khác shop trên ticket."
+    assert "chưa xem được" not in other["reply_cause"] and "không khớp" in other["ticket_note"]
+    assert "mã shop" in other["reply_action"] and "nếu số đơn đúng" not in other["reply_action"]
 
 
 def test_a_paid_conclusion_without_a_table_row_or_a_pl_stops_with_the_reason():
@@ -212,7 +222,7 @@ def test_golden_covers_each_conclusion_and_the_stops():
            for cid, c in _cases().items()}
     assert {v[0] for v in got.values() if v[0] != absent} == {"order_not_found", "paid", "not_paid"}
     assert got["f_rsa_403_not_found"] == ("order_not_found", "succeeded")  # #2190 R-20: RSA 403, not readable
-    for cid in ("h_no_monitor", "d_no_order_code_stops_for_ams"):
+    for cid in ("h_no_monitor", "d_no_order_code_stops_for_ams", "n_typed_ticket_key_stops"):
         stop = _cases()[cid]["expect"]["decisions"]
         assert got[cid] == (absent, "degraded"), cid
         assert (stop["steps.s03e_handoff.status"], stop["writes"], stop["calls.lc-rsa-order-read.getOrderHistory"]) == (
@@ -424,7 +434,9 @@ def test_s00b_reads_with_the_w1_rows_on_the_shared_key_and_no_pattern_of_its_own
     assert s00b["inputs"]["rows"][0]["key"] == "${s00r_required.rows_derived.0.key}"
     assert set(s00b["inputs"]["rows"][0]) >= {"key", "req_rules"} and "description" not in s00b["inputs"]["rows"][0]
     exprs = " ".join(d["expr"] for d in s00b["params"]["derivations"])
-    assert "chung" not in exprs and "shop|" not in exprs and "fold_text" not in exprs  # no own label pattern
+    # 2.1.1: the typed code alone is folded — the W1 row is written for the folded key (review P1-1)
+    assert exprs.count("fold_text") == 1 and "'so ' + fold_text(col['typed_raw'])" in exprs
+    assert "chung" not in exprs and "shop|" not in exprs  # no own label pattern
     # a table without exactly one order_code / shop row of INC-14.1 fails loud, never «no code»
     bad = _ticket("SO 8662400")
     bad["req_rules"] = [r for r in bad["req_rules"] if r["field"] != "order_code"]
@@ -440,7 +452,7 @@ def test_a_platform_comment_is_not_read_as_the_requester_s_order_code():
                              "attachments": IMAGE, "provided": {}, "agent_comment_times": [{"created": ledger}]}])
     row = {"key": gate["key"], "req_rules": gate["rules"], "text": gate["text"], "monitor_email": "m@mock.example",
            "attachments": IMAGE,
-           "ticket_error": None, "typed": None}
+           "ticket_error": None, "typed": None, "issue_key": "TADS-9140"}
     facts, = _derive(WF, "s00b_ticket_facts", [row])
     assert (facts["code"], facts["go"]) == ("", 0) and any("mã đơn" in m for m in gate["missing_list"])
 
@@ -513,37 +525,29 @@ def inc141_notes() -> list[tuple[str, str]]:
     return [(f"INC-14.1 {case}", inc141_note(p, case)["ticket_note"]) for case in INC141_CASES]
 
 
-#: origin/ci 2.1.0 (52c6958f) per case: (reply_result, reply_cause, reply_action, handoff_pl) — frozen so
-#: no test needs a git ref.
-CI_REPLIES_14 = {'not_paid': ('Đơn 8662400 chưa ghi nhận thanh toán đủ trên RSA (isPayment = false; đã thu 0đ '
-              '/ tổng đơn 1000000đ, còn thiếu 1000000đ).',
-              'Hệ thống chưa nhận đủ tiền thanh toán của đơn nên chưa cho hoàn tất đơn.',
-              'Nhờ shop kiểm tra giao dịch thanh toán của khách (QR / chuyển khoản / thẻ), thu '
-              'đủ tiền rồi bấm hoàn tất đơn lại; nếu khách đã thanh toán thì gửi ảnh giao dịch '
-              'thành công lên ticket.',
-              None),
- 'order_missing': ('AMS không đọc được đơn 8662400 của shop 80006 trên RSA Long Châu.',
-                   'RSA không trả đơn 8662400 (không có đơn hoặc đơn không được xem) — chưa '
-                   'kiểm được thanh toán.',
-                   'Nhờ anh chị kiểm tra lại số đơn trên ticket rồi phản hồi lại; nếu số đơn '
-                   'đúng, AMS kiểm tiếp quyền xem đơn.',
-                   None),
- 'order_refused': ('AMS không đọc được đơn 8662400 của shop 80006 trên RSA Long Châu.',
-                   'Đơn 8662400: không đọc được đơn trên RSA Long Châu (RSA từ chối trả dữ '
-                   'liệu đơn: tài khoản Monitor của ticket chưa có quyền xem đơn này, hoặc số '
-                   'đơn chưa đúng) — chưa kiểm được thanh toán.',
-                   'Nhờ anh chị kiểm tra lại số đơn trên ticket rồi phản hồi lại; nếu số đơn '
-                   'đúng, AMS kiểm tiếp quyền xem đơn.',
-                   None),
- 'paid': ('', '', '', 'PL1.1'),
- 'shop_differs': ('Thông tin đơn 8662400 trên RSA Long Châu không khớp ticket.',
-                  'Đơn 8662400 trên RSA thuộc shop 80007, ticket ghi shop 80006 — không khớp.',
-                  'Nhờ anh chị kiểm tra lại số đơn và mã shop trên ticket rồi phản hồi lại.',
-                  None)}
+#: 2.2.1 (#2171, live 26/11, owner approved 2026-11-26): the short Requester replies; paid has none (AD-16)
+CI_REPLIES_14 = {
+    "paid": ("", "", "", "PL1.1"),
+    "not_paid": ("Đơn 8662400: đã thu 0đ / tổng đơn 1000000đ, còn thiếu 1000000đ.",
+                 "Hệ thống chưa nhận đủ tiền nên chưa cho hoàn tất đơn.",
+                 "Nhờ shop kiểm tra giao dịch của khách (QR / chuyển khoản / thẻ), thu đủ tiền rồi bấm hoàn tất lại; "
+                 "nếu khách đã trả thì gửi ảnh giao dịch thành công lên ticket.", None),
+    "order_missing": ("AMS chưa kiểm được thanh toán của đơn 8662400 (shop 80006).",
+                      "AMS chưa xem được đơn này trên RSA.",
+                      "Nhờ anh chị kiểm tra lại số đơn trên ticket; nếu số đơn đúng, anh chị phản hồi để AMS kiểm tiếp.",
+                      None),
+    "order_refused": ("AMS chưa kiểm được thanh toán của đơn 8662400 (shop 80006).",
+                      "AMS chưa xem được đơn này trên RSA.",
+                      "Nhờ anh chị kiểm tra lại số đơn trên ticket; nếu số đơn đúng, anh chị phản hồi để AMS kiểm tiếp.",
+                      None),
+    "shop_differs": ("AMS chưa kiểm được thanh toán của đơn 8662400 (shop 80006).",
+                     "Đơn này trên RSA thuộc shop 80007, khác shop trên ticket.",
+                     "Nhờ anh chị kiểm tra lại số đơn và mã shop trên ticket rồi phản hồi lại.", None),
+}
 
 
 @pytest.mark.parametrize("case", list(INC141_CASES))
-def test_the_note_drops_the_request_and_the_reply_is_unchanged_from_ci(case):
+def test_the_note_drops_the_request_and_the_reply_is_the_approved_text(case):
     from services.tests.test_ams_2498_inc211_sku_tokens import pack
 
     new = inc141_note(pack(), case)
@@ -554,3 +558,75 @@ def test_the_note_drops_the_request_and_the_reply_is_unchanged_from_ci(case):
     assert note.split("\n")[-1].startswith("Kết luận: "), note
     if new["handoff_pl"]:  # the PL goes to Jira through W1-02's fields, not as a sentence
         assert new["handoff_pl"] not in note
+# ── 2.1.1 (live 26/11, TADS-67659 / chat TADS-67595 run_d82cfa6089c942cd, tester TADS-67664) ──────────────
+#: words of AMS's own runbook / system a Requester reply must not carry (owner, live 26/11)
+_INTERNAL = r"Bước \d|tài khoản Monitor|từ chối trả dữ liệu|isPayment|RSA Long Châu|\(mã \d+\)"
+
+
+@pytest.mark.parametrize(("typed", "code", "rejected"), [
+    ("TADS-9140", "", "TADS-9140"),  # the ticket key the chat typed into «Mã đơn hàng» (run_d82cfa6089c942cd)
+    ("tads9140", "", "tads9140"),  # the same key, other spelling
+    ("Khongco", "", "Khongco"),  # a word: not the W1 row's value
+    ("0901234567", "", "0901234567"),  # a phone: the W1 row refuses it
+    (" 8662400 ", "8662400", ""),  # a short SO passes the W1 row
+    ("99001000000000000001402", "99001000000000000001402", ""),  # a 23-digit code
+    ("SO-8662400", "8662400", ""),  # review P1-1: the value the row reads, as on the ticket
+    ("FADS-123456", "", "FADS-123456"),  # review P1-1: another ticket's key (upper case) is not a code
+    ("TADS-1234567", "", "TADS-1234567"),
+])
+def test_a_typed_order_code_passes_the_w1_row_and_is_not_the_ticket_key(typed, code, rejected):
+    """s00b: a hand-typed code is read with the SAME W1 ams_required_fields order_code row as the ticket (after a bare
+    «SO» label that row accepts) and must not be the ticket key; else it is no code. Red when reverted: the typed
+    TADS-9140 / Khongco / phone became the code and RSA was asked for «đơn TADS-9140»."""
+    row = {**_ticket("Shop 80006 báo lỗi khi hoàn tất đơn."), "typed": typed}
+    facts, = _derive(WF, "s00b_ticket_facts", [row])
+    assert (facts["code"], facts["typed_rejected"], facts["go"]) == (code, rejected, 1 if code else 0)
+
+
+def test_a_rejected_typed_code_falls_back_to_the_ticket_s_code_and_the_stop_names_it():
+    row = {**_ticket("||*SO/Chứng từ*|8662400|\n||*Shop*|80006|"), "typed": "TADS-9140"}
+    facts, = _derive(WF, "s00b_ticket_facts", [row])
+    assert (facts["code"], facts["go"]) == ("8662400", 1)  # the ticket's own code wins over a rejected typed one
+    stop = _cases()["n_typed_ticket_key_stops"]["expect"]["decisions"]
+    assert stop["run.error"].startswith("Mã đơn nhập tay «TADS-9614» không phải số đơn")
+    assert stop["calls.lc-rsa-order-read.getOrderHistory"] == 0 and stop["writes"] == 0
+    assert _cases()["n_typed_ticket_key_stops"]["trigger"]["inputs"]["order_code"] == "TADS-9614"
+
+
+def test_every_requester_reply_is_short_plain_and_never_repeats(tmp_path):
+    """Owner 26/11: each reply ≤ 3 sentences, no internal words, no sentence twice; the note is data + result, no
+    runbook step and no next step. Red when reverted: «… (RSA từ chối trả dữ liệu đơn: tài khoản Monitor …)» and
+    «không đọc được đơn» said twice; «Kết luận: Bước 4.1 → Bước 8 …» in the note."""
+    import re
+
+    _code, runs = _handoffs(tmp_path)
+    replied = 0
+    for cid, (_run, hand) in runs.items():
+        if hand is None:
+            continue
+        note = hand["ticket_note"]
+        assert not re.search(r"Bước \d|→|Chuyển PL|nhờ", note, re.I), (cid, note)  # the note itself: #2498
+        if not hand["reply_result"]:
+            continue
+        replied += 1
+        parts = [hand["reply_result"], hand["reply_cause"], hand["reply_action"]]
+        text = " ".join(parts)
+        assert len(re.findall(r"[.?!](?:\s|$)", text)) <= 3, (cid, text)
+        assert not re.search(_INTERNAL, text), (cid, text)
+        assert len(set(parts)) == 3, (cid, parts)
+    assert replied == 5  # b, e, f, g, j
+
+
+def test_order_not_found_goes_back_to_the_reporter_without_status_change_or_pl(tmp_path):
+    """SR-13.1's live 26/11 rule (TADS-67664) for INC-14.1's ask-the-requester outcome: Assignee = the reporter,
+    confirmed=false, no PL ⇒ W1-02 never moves the status, even after AMS picks a PL + Monitor on the card;
+    not_paid too (the shop acts). paid keeps its PL1.1 lane. Red when reverted: assignee / confirmed
+    not handed."""
+    from services.tests._ams_need_info_w102 import assert_back_to_the_requester
+
+    _code, runs = _handoffs(tmp_path)
+    # review P2-7: not_paid asks the shop to act ⇒ back to the requester too (a card PL must never confirm it)
+    for cid in ("e_order_empty", "f_rsa_403_not_found", "g_shop_differs", "b_not_paid", "j_h3_description_not_paid"):
+        assert_back_to_the_requester(runs[cid][1], "nv.mau14")
+    hand = runs["a_paid"][1]
+    assert (hand["pl"], hand["assignee"], hand["confirmed"]) == ("PL1.1", None, None)
