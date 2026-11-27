@@ -24,6 +24,7 @@ def _ask(style: str, asks: list[str]) -> str:
     return _derive(W1, "wf_ams_w1_01", "s03b_ask_reasons", {
         "rules": [{"ask": a} for a in asks], "present": [0] * len(asks), "reasons": ["r"],
         "missing_hit": 1, "styles": _table("ams_ask_styles")["rows"], "use_case": uc,
+        "reporter_name": "31184",
         "mention": R + " ", "key": "TADS-1", "route_note": ""})["ask_body"]
 
 
@@ -207,3 +208,26 @@ def test_2508_the_testing_flag_passes_w1_02_input_check():
                 if d.get("required")}
     check_declared_inputs(w2["definition"], {**required, "reply_only": True,
                                              "reply_to_testing": flag})
+
+
+# ── #2512: fields at the conclusion only; one name after «Dear» ───────────
+def test_2512_the_scan_only_attaches_the_monitor_and_the_conclusion_writes_pl_epic():
+    row = next(r for r in _table("ams_use_case_fields")["rows"] if r["use_case"] == "SR-04.2")
+    assert (row["monitor_only"], row["pl"], row["epic"]) == (True, "FP", "TADS-59033")
+    hi = _steps(W5, WF)["s07a_handoff_w102"]["params"]["handoff_inputs"]
+    assert (hi["pl"], hi["epic"], hi["assignee"]) == (
+        row["pl"], row["epic"], "${s00a_jira_get_issue.monitor_name?}")
+
+
+def test_2512_dear_style_hands_no_reporter_to_the_ask_skill_so_the_name_is_not_doubled():
+    def ask(uc, mention):
+        return _derive(W1, "wf_ams_w1_01", "s03b_ask_reasons", {
+            "rules": [{"ask": "nhờ X"}], "present": [0], "reasons": ["r"], "missing_hit": 1,
+            "styles": _table("ams_ask_styles")["rows"], "use_case": uc, "mention": mention,
+            "key": "T", "route_note": "", "reporter_name": "71176"})
+    got = ask("SR-04.2", "[~71176] ")
+    assert (got["ask_body"], got["ask_reporter"]) == ("Dear anh/chị [~71176], nhờ X.", "")
+    assert ask("SR-04.2", "")["ask_body"] == "Dear anh/chị [~71176], nhờ X."
+    assert ask("SR-10.1", "[~71176] ")["ask_reporter"] == "71176"
+    s05a = _steps(W1, "wf_ams_w1_01")["s05a_ask_text"]["inputs"]["rows"][0]
+    assert s05a["reporter_name"] == "${s03b_ask_reasons.rows_derived.0.ask_reporter || ''}"

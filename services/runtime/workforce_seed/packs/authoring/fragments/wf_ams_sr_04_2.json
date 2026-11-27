@@ -6,11 +6,12 @@
     "2.1.0 (#2486, trace TADS-67642 run_b7fc0fae52f349a4): (1) đọc ticket bằng mcp_jira_requester_read_jira_get_issue 1.1.0 (server jira-requester-read, PAT của người chạy) như các luồng W2/W5 đang chạy; bỏ server «jira» riêng (skill_owner_secret, chưa có kết nối chủ sở hữu ⇒ tool_error auth). (2) Không đọc được ticket ⇒ read_failed, báo Monitor qua W1-04 (giữ trạng thái), không còn «ticket chưa có SĐT / Monitor» gửi requester. (3) Bình luận mở bằng tag người nhận ([~reporter] hoặc [~Monitor]) thay cho «Dear anh/chị».",
     "2.2.0 (#2491, trace TADS-67642 run_4b7483e1095f45f9): lệnh huỷ bị chặn vì item_actor_sso chỉ cho đọc L0 (ADR-0103). lc-family-write = approver_sso (ADR-0111, như SR-05.1 dsms-shop-write): ghi bằng phiên SSO của người bấm duyệt, chỉ khi có phiếu người thật đã duyệt. Phiếu s02_approval giao đúng Monitor của ticket (approver_from = monitor, như SR-10.1) ⇒ người duyệt là Monitor, modifiedBy vẫn là mã NV của Monitor. Đọc lc-family-read giữ item_actor_sso.",
     "2.3.0 (#2497, B chốt câu 2026-11-26): MỘT comment cho requester — W1-02 nhận reply_only + reply_text (không comment đề xuất), W1-04 ghi đúng câu soạn sẵn: B1 đã huỷ (+ ảnh trước/sau), B2 đã Inactive từ trước (+ ảnh trạng thái hiện tại, s05b_evidence_now), B3 không tìm thấy KH, B4 không thuộc gia đình nào, thiếu SĐT. B5 phiếu bị từ chối ⇒ outcome rejected, không comment. B6–B9 (ghi lỗi / đọc lại chưa Inactive / không đọc được / thiếu Monitor) ⇒ không comment, lượt degraded với mã review (write_failed, not_inactive, read_failed, no_monitor) ⇒ tab «Cần xử lý». B1/B2 ⇒ reply_to_testing: W1-04 chuyển ticket tới 3. Testing sau comment; B3/B4 giữ trạng thái.",
-    "2.3.1 (#2508, trace TADS-67682 run_8076d79de65741b1): to_testing trả True/False — W1-02 khai reply_to_testing là boolean, 1/0 ⇒ HandoffInputInvalid."
+    "2.3.1 (#2508, trace TADS-67682 run_8076d79de65741b1): to_testing trả True/False — W1-02 khai reply_to_testing là boolean, 1/0 ⇒ HandoffInputInvalid.",
+    "2.4.0 (#2512, trace TADS-67682): lúc kết luận gửi W1-02 pl FP + epic TADS-59033 (= dòng TADS · SR-04.2 của ams_use_case_fields, như INC-13.1 / INC-19.1 tự gửi pl/epic) — lượt quét đầu chỉ gắn Monitor (monitor_only), nên PL/Epic/Assignee/hạn/label ghi một lần ở lượt kết luận. Assignee = Monitor của ticket (ams_assignee_by_pl không có dòng FP ⇒ W1-02 không tự gán)."
   ],
   "workflow": {
     "id": "wf_ams_sr_04_2",
-    "version": "2.3.1",
+    "version": "2.4.0",
     "status": "published",
     "domain": "ams",
     "name": "SR-04.2 - Hỗ trợ xoá tài khoản gia đình theo khiếu nại khách hàng",
@@ -669,7 +670,10 @@
               "ticket_note": "${s06_ticket_text.rows_derived.0.ticket_note}",
               "reply_only": true,
               "reply_text": "${s06_ticket_text.rows_derived.0.reply_text}",
-              "reply_to_testing": "${s06_ticket_text.rows_derived.0.to_testing}"
+              "reply_to_testing": "${s06_ticket_text.rows_derived.0.to_testing}",
+              "pl": "FP",
+              "epic": "TADS-59033",
+              "assignee": "${s00a_jira_get_issue.monitor_name?}"
             },
             "item_key": "${issue_key}:conclusion",
             "item_version": "${s00a_jira_get_issue.updated?}",
