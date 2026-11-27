@@ -154,6 +154,15 @@
       "token_strategy": "skill_owner_secret"
     },
     {
+      "allow_tools": [
+        "jira_get_attachment"
+      ],
+      "delegation_level": "L0",
+      "display_name": "Jira — tệp đính kèm",
+      "server_key": "jira-files",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
       "aegis_server": "jira",
       "allow_tools": [
         "jira_get_issue"
@@ -1191,12 +1200,11 @@
             ],
             "id": "s01b_jira_get_attachment",
             "params": {
-              "attachment_id": "TODO_AUTHOR",
-              "issue_key": "TODO_AUTHOR"
+              "attachment_id": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_get_attachment",
-              "version": "1.0.0"
+              "skill_id": "mcp_jira_files_jira_get_attachment",
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.2",
             "title": "Tra DSMS: Pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, TK TM FPT, Vùng BH, đặc điểm kinh doanh; Typeshop theo mã (1.2)",
@@ -1508,7 +1516,7 @@
               "issue_key": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "skill_id": "mcp_jira_write_jira_add_comment",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#8.1",
