@@ -3577,7 +3577,7 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true,
-          "monitor_ams_required": false
+          "monitor_ams_required": true
         },
         {
           "project": "TADS",
@@ -3715,7 +3715,7 @@
           "monitor_ams_required": false
         }
       ],
-      "version": "1.28.0"
+      "version": "1.29.0"
     },
     {
       "columns": [
@@ -6215,7 +6215,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.70.1"
+      "version": "1.70.2"
     },
     {
       "data_classes": [

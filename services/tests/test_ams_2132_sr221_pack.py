@@ -17,6 +17,7 @@ Offline: the real ``derive_column`` op / the fake engine (golden once per module
 from __future__ import annotations
 
 import json
+import re
 import tempfile
 from functools import lru_cache
 from pathlib import Path
@@ -31,7 +32,7 @@ PACKS = ROOT / "services/runtime/workforce_seed/packs"
 W1 = PACKS / "ams-w1-ticket-coordination.json"
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 WF, SR223, SR231, UC = "wf_ams_sr_22_1", "wf_ams_sr_22_3", "wf_ams_sr_23_1", "SR-22.1"
-STEPS = ["s00a_jira_get_issue", "s00r_required_agent_comments", "s00r_required", "s00b_ticket_facts", "s01a_get_order_history", "s01b_order_facts", "s01e_log_scope",
+STEPS = ["s00a_jira_get_issue", "s00m_monitor_email", "s00r_required_agent_comments", "s00r_required", "s00b_ticket_facts", "s01a_get_order_history", "s01b_order_facts", "s01e_log_scope",
          "s02a_people_table", "s02b_check", "s03a_detect", "s03b_conclusion", "s03c_evidence", "s03d_ticket_text",
          "s03e_handoff"]
 NOTE = "outputs.s03d_ticket_text.rows_derived.0.ticket_note"
@@ -90,7 +91,7 @@ def test_a_fragment_carried_verbatim_equal_to_the_generator_long_chau_only():
     assert json.dumps(_wf(), ensure_ascii=False, indent=2) == json.dumps(gen, ensure_ascii=False, indent=2)
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert (_wf()["version"], _wf()["status"]) == ("1.1.0", "published")  # 1.1.0: reply_* + evidence_ref (#2132)
+    assert (_wf()["version"], _wf()["status"]) == ("1.3.0", "published")  # 1.3.0: FB-0055 comment Bước 5 theo mẫu AMS; 1.2.2: «Tra log» không trỏ bảng; 1.2.1: rà độc lập (ảnh / phiếu «chỉ lần cuối mỗi bước»); 1.2.0: Monitor chọn khi chạy + comment #2474 (#2502); 1.1.1: assignee_team (#2485); 1.1.0: reply_* + evidence_ref (#2132)
     assert _wf()["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert [s["id"] for s in _wf()["definition"]["steps"]] == STEPS
     assert not [s for s in _wf()["definition"]["steps"] if s["type"] == "approval"]
@@ -99,6 +100,7 @@ def test_a_fragment_carried_verbatim_equal_to_the_generator_long_chau_only():
 def test_reads_jira_and_the_lc_order_only_as_the_monitor():
     skills = {s["skill_ref"]["skill_id"] for s in _steps(WF).values()}
     assert {s for s in skills if s.startswith("mcp_")} == {"mcp_jira_jira_get_issue",
+                                                            "mcp_jira_jira_get_user_access",  # #2502: s00m (Monitor chọn khi chạy)
                                                             "mcp_lc_rsa_order_read_get_order_history"}
     assert _wf()["definition"]["mcp_server_strategies"] == {"lc-rsa-order-read": "item_actor_sso"}
     s01a = _steps(WF)["s01a_get_order_history"]
@@ -136,6 +138,26 @@ def test_four_closed_conclusions_and_order_read_goes_to_pl1_1():
     assert [r["assignee"] for r in w1_tbl["rows"] if (r["project"], r["pl"]) == ("TADS", "PL1.1")] == ["DungDV18", "TrungTM7", "KhiemHT"]  # #2139: one row per SM
 
 
+def test_step_5_hands_the_rsa_offline_team_so_w1_02_assigns_one_person():
+    """#2485 (khuôn SR-22.2 #2433): ams_assignee_by_pl TADS·PL1.1 có 3 người ⇒ chỉ PL thì W1-02 không chọn được
+    Assignee. Sheet: «Bước 5: PL1.1, Assignee RSA TrungTM7» ⇒ dòng có PL mang team rsa_offline, s03d tính
+    handoff_team từ dòng đó, s03e truyền assignee_team; W1-02 tra người theo Project + đội ở ams_team_pic.
+    Dòng không PL không mang team (Bước 8, không giao người).
+    Đỏ khi hoàn lại: team rỗng / thiếu handoff_team / thiếu assignee_team."""
+    rows = [r for r in _table("ams_w2_conclusions")["rows"] if r["use_case"] == UC]
+    assert {(r["conclusion"], r["team"]) for r in rows if r["pl"]} == {("order_read", "rsa_offline")}
+    assert all(r["team"] == "" for r in rows if not r["pl"])
+    # W1-02: assignee_team given ⇒ the person comes from ams_team_pic (Project + team), not from the PL's three
+    w1_team = next(t for t in _load(W1)["tables"] if t["name"] == "ams_team_pic")
+    assert [r["assignee"] for r in w1_team["rows"] if (r["project"], r["team"]) == ("TADS", "rsa_offline")] == ["TrungTM7"]
+    team = _expr(WF, "s03d_ticket_text", "handoff_team")
+    assert team == _expr("wf_ams_sr_22_2", "s03d_ticket_text", "handoff_team")  # one rule for both LC use cases
+    assert _steps(WF)["s03d_ticket_text"]["inputs"]["rows"][0]["team_row"] == "${s03b_conclusion.rows_mapped.0.team?}"
+    hand = _steps(WF)["s03e_handoff"]["params"]
+    assert hand["handoff_inputs"]["assignee_team"] == "${s03d_ticket_text.rows_derived.0.handoff_team?}"
+    assert "assignee_team" in hand["business_keys"]
+
+
 # ------------------------------------------------------------------------------- one source (R-2, R-3, R-4)
 def test_the_gate_rows_are_sr_23_1_s_and_the_ticket_is_read_with_its_expressions():
     rows = _table("ams_required_fields")["rows"]
@@ -166,16 +188,25 @@ def test_the_log_scope_is_sr_23_1_s_with_rsa_lc_times_and_the_lc_hint():
 
 
 def test_the_order_code_monitor_and_read_failure_are_sr_22_3_s():
-    for name in ("code_valid", "monitor_email", "has_monitor", "can_conclude", "lookup"):
+    for name in ("code_valid", "monitor_email", "has_monitor", "can_conclude"):
         assert _expr(WF, "s00b_ticket_facts", name) == _expr(SR223, "s00b_ticket_facts", name), name
+    # #2502 AD-18: the Monitor is chosen (its e-mail exists even when the ticket is unreadable) — the one guard more
+    # keeps SR-22.3's behaviour (an unreadable ticket reads nothing on RSA; golden k_jira_unreadable_degrades)
+    guard = "col['ticket_unread'] == 0 and "
+    assert _expr(WF, "s00b_ticket_facts", "lookup") == \
+        _expr(SR223, "s00b_ticket_facts", "lookup").replace("if col['has_monitor']", "if " + guard + "col['has_monitor']")
     for name in ("looked", "read_failed", "rsa_refused", "lookup_failed", "failure_text", "order_found",
                  "done_steps", "pay_times", "pay_raw", "completed_raw", "pay_text", "created_text", "completed_text",
-                 "commit_text", "created_by_text", "status_text"):
+                 "commit_text", "created_by_text"):
         assert _expr(WF, "s01b_order_facts", name) == _expr(SR223, "s01b_order_facts", name), name
+    # #2502 R-12: the evidence image shows the status name only, no «(mã n)» (SR-22.3 keeps its own text)
+    assert "(mã " in _expr(SR223, "s01b_order_facts", "status_text")
+    assert "(mã " not in _expr(WF, "s01b_order_facts", "status_text")
     mine = _steps(WF)["s01b_order_facts"]["degrade_when_skipped"]
     theirs = _steps(SR223)["s01b_order_facts"]["degrade_when_skipped"]
     assert [c["when"] for c in mine["cases"]] == [c["when"] for c in theirs["cases"]]
-    assert all("SR-22.1 tra đơn trên RSA" in c["reason"] for c in mine["cases"])
+    assert all("${order_code}" in c["reason"] and "RSA" not in c["reason"] for c in mine["cases"])
+    assert "Monitor đã chọn" in mine["cases"][1]["reason"]  # #2502: no «Ticket chưa có Monitor» any more
 
 
 def test_step_labels_come_from_the_one_lc_table_and_an_unknown_step_says_so():
@@ -244,10 +275,11 @@ def test_the_match_names_steps_creator_and_last_editor_or_says_not_on_the_order(
 
 
 def test_ad5_the_last_edit_never_names_who_edited_a_field():
-    note = _pinned("f_asked_user_is_the_last_editor", NOTE)
-    assert "hệ thống chỉ lưu lần sửa cuối, không cho biết trường nào được sửa" in note
-    assert "hẹn giao hiện tại: 10/11/2026 17:00" in note
-    assert "cập nhật thời gian hẹn giao" not in note.split("\n", 1)[1]  # the ticket's question is not echoed as a fact
+    # FB-0055: the order_read note is the AMS template; the fact sentence is still derived (image / card) from s01b
+    sentence = _value("f_asked_user_is_the_last_editor", "outputs.s01b_order_facts.rows_derived.0.modified_sentence")
+    assert "hệ thống chỉ lưu lần sửa cuối, không cho biết trường nào được sửa" in sentence
+    assert "hẹn giao hiện tại: 10/11/2026 17:00" in sentence
+    assert "cập nhật thời gian hẹn giao" not in sentence  # the ticket's question is not echoed as a fact
 
 
 # ------------------------------------------------------------------------------- golden (R-9)
@@ -263,7 +295,8 @@ def test_the_golden_covers_every_branch_and_runs_offline():
     assert _value("i_no_monitor_degrades", "calls.lc-rsa-order-read.getOrderHistory") == 0
     assert _value("b_order_refused_403", "outputs.s03a_detect.decisions.0.check_id") == "order_not_found"
     assert _value("h_log_expired_is_a_note_not_a_conclusion", "outputs.s03a_detect.decisions.0.check_id") == "order_read"
-    assert "Tra log: log đã hết hạn lưu" in _value("h_log_expired_is_a_note_not_a_conclusion", NOTE)
+    assert _value("h_log_expired_is_a_note_not_a_conclusion",
+                  "outputs.s01e_log_scope.rows_derived.0.log_note").startswith("log đã hết hạn lưu")
     broken = _cases(f"{WF}_broken")
     assert list(broken) == ["c_complete_ticket_order_read"]
 
@@ -287,13 +320,13 @@ def _w1_table(name: str) -> dict:
 def test_w1_routes_fields_and_dispatch_carry_sr_22_1():
     assert {"use_case": UC, "workflow_id": WF, "needs_confirmation": 0, "concludes": True} in _w1_table("ams_use_case_routes")["rows"]
     assert {"project": "TADS", "use_case": UC, "pl": "", "epic": "", "assignee": "", "monitor_only": True,
-            "monitor_ams_required": False} in \
-        _w1_table("ams_use_case_fields")["rows"]
+            "monitor_ams_required": True} in \
+        _w1_table("ams_use_case_fields")["rows"]  # #2502: W1-01 trao Monitor đã chọn (khuôn #2218)
     w01 = next(w for w in _load(W1)["workflows"] if w["id"] == "wf_ams_w1_01")
     act = next(s for s in w01["definition"]["steps"] if s["id"] == "s07c_action")
     # 1.38.0 / keywords 1.9.0: ci shipped 1.37.0 / 1.8.0 with the SR-22.2 voucher row (review F-1)
     # 1.38.0 / keywords 1.9.0: ci đã ship 1.37.0 / 1.8.0 có dòng voucher SR-22.2 (review F-1)
-    assert WF in act["params"]["allowed_targets"] and w01["version"] == "1.70.1"  # #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2377: SR-24.01 image row (ghép ci); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414; #2375; #2394 rebind; #2321 INC-02.1 fields row; #2302 INC-12.3 route / keywords / INC-12.x fields (ci sync); #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5 (s06_chat_confirm); #2025 W1-01 1.47.1 (+ INC-06.1 target), then #2332 fields_plan@1.1.0, then #2333 s03r_required; #2205 (+ wf_ams_sr_24_1 target, above ci 1.46.1); #2293 route INC-13.1; #2275 library-ams-intake; #2219 monitor chosen (fields 1.19.0); #2177 monitor chosen (fields 1.18.0); #2263 SR-05.1 (fields 1.17.0); #2090 monitor chosen; #2259 (s07e/s07f single_card); #2253; #2091; #2218; #2171; #2190; #2192; #2160
+    assert WF in act["params"]["allowed_targets"] and w01["version"] == "1.70.2"  #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2377: SR-24.01 image row (ghép ci); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414; #2375; #2394 rebind; #2321 INC-02.1 fields row; #2302 INC-12.3 route / keywords / INC-12.x fields (ci sync); #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5 (s06_chat_confirm); #2025 W1-01 1.47.1 (+ INC-06.1 target), then #2332 fields_plan@1.1.0, then #2333 s03r_required; #2205 (+ wf_ams_sr_24_1 target, above ci 1.46.1); #2293 route INC-13.1; #2275 library-ams-intake; #2219 monitor chosen (fields 1.19.0); #2177 monitor chosen (fields 1.18.0); #2263 SR-05.1 (fields 1.17.0); #2090 monitor chosen; #2259 (s07e/s07f single_card); #2253; #2091; #2218; #2171; #2190; #2192; #2160
     assert _w1_table("ams_use_case_keywords")["version"] == "1.17.0"  # #2389: INC-02.2 three FADS rows (1.16.0); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2302 INC-12.3 rows (ci sync, above 1.13.0); #2205: + SR-24.01 keyword rows (ci 1.11.0); #2293 INC-13.1 «compare báo cáo quỹ»; #2253 INC-20.1 rows → INC-03.1
     assert any(r["use_case"] == "SR-22.2" and r["all_of"][0] == "(?i)voucher" and r["project"] == "TADS"
                for r in _w1_table("ams_use_case_keywords")["rows"])  # the #2090 row survived the merge
@@ -344,7 +377,8 @@ def test_every_conclusion_the_rules_can_reach_has_a_row_with_a_requester_reply()
 
 def test_the_hand_off_carries_the_reply_and_the_image_like_inc_08_1():
     hand = _steps(WF)["s03e_handoff"]["params"]
-    assert hand["business_keys"] == ["assignee", "pl", "monitor", "reply_cause", "reply_result"]
+    # #2485: + assignee_team (the team picks one person of PL1.1, as SR-22.2 #2433)
+    assert hand["business_keys"] == ["assignee", "assignee_team", "pl", "monitor", "reply_cause", "reply_result"]
     inputs = hand["handoff_inputs"]
     assert inputs["reply_result"] == "${s03d_ticket_text.rows_derived.0.reply_result}"
     assert inputs["reply_cause"] == "${s03d_ticket_text.rows_derived.0.reply_cause}"
@@ -388,3 +422,183 @@ def test_a_conclusion_without_a_table_row_degrades_instead_of_an_empty_hand_off(
     assert resolve_view(view, "run.status")[1] == "degraded"
     assert resolve_view(view, "outputs.s03e_handoff.target_workflow")[1] is None
     assert "missing_info" in str(resolve_view(view, "run.error")[1])
+
+
+# ------------------------------------------------------------------------------- #2502 R-11 / R-12 / R-14
+# process step numbers («Bước 8:», «(Bước 2.1)») — not RSA's own step label «bước 99 chưa có nghĩa»
+TECH_NOTE = re.compile(r"\bbước\s*\d+(?:\.\d+)?\s*[:)/→]|\(\s*bước\s*\d|\brsa\b|\baegis\b|\bapi\b|\brun_[0-9a-f]{3,}|đề\s+nghị\s+requester|chuyển\s+pl|"
+                       r"người\s+phụ\s+trách|\bams\s+[^\W\d_]|xem\s+(?:ở\s+)?(?:bảng|ảnh)", re.IGNORECASE)  # rà độc lập P2-2 + phần chênh: no «xem (ở) bảng / ảnh»
+
+
+def test_the_note_is_data_result_reason_only_on_every_branch():
+    """#2502 (E2E TADS-67672 comment 1620825: «Kết luận: Bước 8: …»): per #2474 the comment states the data
+    checked, the result and its reason — no step numbers, no request to the Requester, no AMS to-do, no PL /
+    person (W1-02 writes PL + Assignee, W1-04 asks the Requester), no system / tool names. Red when reverted:
+    any reason / sentence of 1.1.1 is back."""
+    notes = {cid: c["expect"]["decisions"][NOTE] for cid, c in _cases().items() if NOTE in c["expect"]["decisions"]}
+    assert len(notes) >= 11
+    for cid, note in notes.items():
+        assert not TECH_NOTE.search(note), (cid, TECH_NOTE.search(note).group(0))
+        if _cases()[cid]["expect"]["decisions"].get("outputs.s03a_detect.decisions.0.check_id") == "order_read":
+            assert note.startswith("Dear [~") and "\nKết luận: " not in note, cid  # FB-0055: AMS template
+            assert [ln.split(": ")[0] for ln in note.split("\n")[1:]] == [
+                "User cần kiểm tra", "Mã đơn hàng", "Thời gian", "Mong muốn"], cid
+        else:
+            assert "\nKết luận: " in note, cid
+    for rule in _steps(WF)["s03a_detect"]["params"]["rules"]:
+        assert not TECH_NOTE.search(rule["reason"]), rule["id"]
+    # R-13: the order_read note is the AMS template now (FB-0055); the user table stays on the other branches
+    assert "(chỉ lần cuối mỗi bước, không phải lịch sử)" in notes["d_missing_action_asks_back"]
+
+
+def test_the_evidence_image_names_no_system_tool_or_run():
+    """#2502 R-12 (rà senior P1-2): the image said «Đọc từ RSA (lc-rsa-ecom-api) qua aegis lúc chạy lượt ${run_id}»
+    and «Completed (mã 4)». The source is the Long Châu system, read as the chosen Monitor."""
+    source = _steps(WF)["s01b_order_facts"]["inputs"]["rows"][0]["source"]
+    assert source.startswith("Nguồn: hệ thống Long Châu") and "Monitor đã chọn" in source
+    assert not re.search(r"\brsa\b|aegis|\bapi\b|run_id|\$\{", source, re.IGNORECASE), source
+    assert _steps(WF)["s03c_evidence"]["inputs"]["source_note"] == "${s01b_order_facts.rows_derived.0.source}."
+    # R-13 (rà độc lập P2-1): the image column and the approval-card table say «chỉ lần cuối mỗi bước», like SR-22.2
+    last = "Bước (chỉ lần cuối mỗi bước)"
+    params = _steps(WF)["s03c_evidence"]["params"]
+    assert params["columns"][0] == last and params["column_map"][0] == {"as": last, "from": "step_label"}
+    table = next(r for r in _wf()["definition"]["result_steps"] if r["step"] == "s02a_people_table")
+    assert table["labels"]["step_label"] == last
+    shown = json.dumps(_wf()["definition"]["result_steps"], ensure_ascii=False)
+    assert not re.search(r"\brsa\b|chuyển\s+pl|bước\s*\d", shown, re.IGNORECASE), shown  # P3-3: labels on the card
+    # P3-2: the definition says the Monitor is the chosen one, never the ticket's
+    wf = _wf()
+    shown_wf = [wf["description"], wf["data_purpose"]] + [s["title"] for s in wf["definition"]["steps"]]
+    assert not [x for x in shown_wf if re.search(r"Monitor (?:của )?ticket", x)], shown_wf
+    assert "Monitor đã chọn" in wf["data_purpose"]
+
+
+def test_the_hand_off_pins_the_chosen_monitor_the_team_and_the_reply_on_every_branch():
+    """#2502 R-14 (rà senior P2-8): the golden pins what W1-02 receives — the Monitor the runner chose, the
+    team only where a PL is suggested (order_read → rsa_offline, #2485), and the Requester reply."""
+    hand = "outputs.s03e_handoff.inputs."
+    pinned = {cid: c["expect"]["decisions"] for cid, c in _cases().items() if hand + "monitor" in c["expect"]["decisions"]}
+    assert {"a_missing_info", "b_order_refused_403", "c_complete_ticket_order_read", "d_missing_action_asks_back"} <= set(pinned)
+    for cid, dec in pinned.items():
+        assert dec[hand + "monitor"] == _cases()[cid]["trigger"]["inputs"]["monitor"], cid
+        assert dec[hand + "reply_result"] and dec[hand + "reply_cause"], cid
+        read = dec.get("outputs.s03a_detect.decisions.0.reason", "").startswith("Đã đọc đơn")
+        assert dec[hand + "assignee_team"] == ("rsa_offline" if read else None), cid
+
+
+# ------------------------------------------------------------------------------- FB-0055 R-15 … R-18
+def _facts(text: str, goal: str = "", **extra) -> dict:
+    """s00b on a ticket text through the shared gate (as ``_ticket_facts``), with the chat ``requester_goal``."""
+    row = {"summary": "Check log thao tác (mẫu)", "description": text, "order_code": "99001000000000000002101",
+           "goal": goal, "required": _table("ams_required_fields")["rows"], "ticket_error": "",
+           "monitor_email": "m@mock.example", **extra}
+    return _derive(WF, "s00b_ticket_facts", [row])[0]
+
+
+def _step5(**over) -> dict:
+    """s03d on an order_read row, the inputs the workflow hands it (s00b facts + the chosen Monitor)."""
+    row = {"issue_key": "TADS-2", "issue_type": "Support", "order_code": "99001000000000000002101", "code_valid": 1,
+           "missing": [], "order_found": 1, "check_id": "order_read", "order_sentence": "Đơn tạo.",
+           "people_text": "tạo: NV-1", "asked_text": "", "modified_sentence": "", "log_note": "", "reason": "R",
+           "pl_row": "PL1.1", "assignee_row": "", "evidence_ref": "", "evidence_filename": "x.png",
+           "ticket_unread": 0, "ticket_unread_text": "", "reply_result_row": "r", "reply_cause_row": "c",
+           "team_row": "rsa_offline", "monitor": "90005", "goal_text": "xác nhận người thu tiền",
+           "time_text": "10/11/2026", "asked_raw": "NV-Mock-2103", **over}
+    return _derive(WF, "s03d_ticket_text", [row])[0]
+
+
+def test_step_5_note_is_the_five_line_ams_template_with_the_chosen_monitor():
+    """R-15 / AD-19: exactly five lines, the chosen Monitor tagged ``[~username]``, no data / «Kết luận».
+    Red when reverted: the old data + result + reason note is back."""
+    assert _step5()["ticket_note"] == (
+        "Dear [~90005], Reporter cần kiểm tra thông tin như sau:\nUser cần kiểm tra: NV-Mock-2103\n"
+        "Mã đơn hàng: 99001000000000000002101\nThời gian: 10/11/2026\nMong muốn: xác nhận người thu tiền")
+    assert _step5(asked_raw="", time_text="")["ticket_note"].split("\n")[1::2] == [
+        "User cần kiểm tra: ticket không nêu", "Thời gian: ticket không nêu"]
+
+
+def test_step_5_other_branches_keep_the_data_result_reason_note():
+    for check_id in ("missing_info", "order_not_found", "info_incomplete"):
+        out = _step5(check_id=check_id)
+        assert not out["ticket_note"].startswith("Dear [~") and "\nKết luận: " in out["ticket_note"], check_id
+
+
+@pytest.mark.parametrize("text,date", [
+    ("Check log đơn ngày 10/11/2026 và 12/11/2026. Mong muốn: xác nhận", "10/11/2026"),  # the first date wins
+    ("Đơn tạo 5/1/2026 lúc 08:05. Mong muốn: xác nhận", "5/1/2026"),                       # d/m/yyyy
+    ("Check log đơn không nêu ngày. Mong muốn: xác nhận", ""),                              # none ⇒ template says so
+    ("Mã 123/456/78901 không phải ngày. Mong muốn: xác nhận", ""),
+])
+def test_the_time_is_the_first_date_the_requester_wrote(text, date):
+    """R-16: dd/mm/yyyy (or d/m/yyyy) read from the ticket text; none ⇒ «ticket không nêu» in the note."""
+    got = _facts(text)["time_text"]
+    assert got == date
+    assert _step5(time_text=got)["ticket_note"].split("\n")[3] == "Thời gian: " + (date or "ticket không nêu")
+
+
+def test_the_goal_pattern_is_the_one_w1_row_not_a_copy():
+    """R-17 / AD-20: the goal is matched with the ``goal`` row of ``ams_required_fields`` (one source, #2398)."""
+    expr = _expr(WF, "s00b_ticket_facts", "goal_rx")
+    assert "'goal'" in expr and "req_rules" in expr and "mong" not in expr  # read from the table rows, no literal
+    w1_goal = [r["pattern"] for r in _w1_table("ams_required_fields")["rows"] if (r["use_case"], r["field"]) == (UC, "goal")]
+    assert len(w1_goal) == 1
+    assert _facts("Mong muốn: xác nhận")["goal_rx"] == w1_goal[0]
+
+
+@pytest.mark.parametrize("text,goal", [
+    ("Check log.\nMong muốn: xác nhận user đã thu tiền\nCảm ơn", "xác nhận user đã thu tiền"),  # diacritics kept, to EOL
+    ("Check log.\nMong muốn: xác nhận user.  \nCảm ơn", "xác nhận user"),
+    ("Check log đơn.", ""),                                                                         # no goal, no default
+])
+def test_the_goal_is_the_requester_s_own_line_after_the_label(text, goal):
+    assert _facts(text)["goal_text"] == goal
+
+
+def test_the_goal_is_capped_at_200_characters():
+    assert len(_facts("Mong muốn: " + "x" * 400)["goal_text"]) <= 200
+
+
+def test_the_chat_requester_goal_wins_over_the_ticket():
+    assert _facts("Mong muốn: câu trong ticket", goal="câu ở ô chat")["goal_text"] == "câu ở ô chat"
+    assert _facts("Mong muốn: câu trong ticket")["goal_text"] == "câu trong ticket"
+
+
+@pytest.mark.parametrize("text,asked", [
+    ("Mã user thao tác: NV-Mock-2103.", "NV-Mock-2103"),   # trailing dot is not part of the code, case kept
+    ("Nhờ kiểm tra user 106119 đã thu tiền đơn", "106119"),
+    ("Không nêu mã ai.", ""),                              # nothing matched ⇒ the normalised asked_user (empty)
+])
+def test_the_asked_user_keeps_the_requester_s_case_and_falls_back_to_the_normalised_one(text, asked):
+    facts = _facts(text)
+    assert facts["asked_raw"] == asked
+    if not asked:
+        assert facts["asked_raw"] == facts["asked_user"]
+
+
+def test_the_asked_user_falls_back_to_the_normalised_code_when_it_cannot_be_located():
+    """Red when reverted: ``asked_at`` unmatched ⇒ a wrong slice of the ticket text instead of ``asked_user``."""
+    out = _derive(WF, "s00b_ticket_facts", [{
+        "summary": "x", "description": "", "order_code": "", "goal": "", "ticket_error": "", "monitor_email": "m@x",
+        "required": _table("ams_required_fields")["rows"]}])[0]
+    assert out["asked_raw"] == out["asked_user"] == ""
+
+
+def test_step_5_hands_over_without_narrative_and_without_confirmed_false():
+    """R-18: only order_read skips W1-02's narrative; the hand-off keeps rsa_offline and never sends
+    ``confirmed = false`` ⇒ W1-02 takes ``conclusion_run`` and moves the ticket to «1. Confirm»."""
+    assert _step5()["handoff_skip_narrative"] is True and _step5()["handoff_team"] == "rsa_offline"
+    for check_id in ("missing_info", "order_not_found", "info_incomplete"):
+        assert _step5(check_id=check_id)["handoff_skip_narrative"] is None, check_id
+    hand = _steps(WF)["s03e_handoff"]["params"]
+    assert hand["handoff_inputs"]["skip_narrative"] == "${s03d_ticket_text.rows_derived.0.handoff_skip_narrative?}"
+    assert hand["handoff_inputs"]["assignee_team"] == "${s03d_ticket_text.rows_derived.0.handoff_team?}"
+    assert "confirmed" not in hand["handoff_inputs"] and "confirmed" not in hand["business_keys"]
+    w1_02 = next(w for w in _load(W1)["workflows"] if w["id"] == "wf_ams_w1_02")
+    assert {"skip_narrative", "assignee_team"} <= {i["name"] for i in w1_02["definition"]["inputs"]}
+    # the golden pins what W1-02 receives
+    hin = "outputs.s03e_handoff.inputs."
+    for cid in ("c_complete_ticket_order_read", "e_asked_user_not_on_order"):
+        dec = _cases()[cid]["expect"]["decisions"]
+        assert dec[hin + "skip_narrative"] is True and dec[hin + "assignee_team"] == "rsa_offline", cid
+        assert hin + "confirmed" not in dec
+    assert _cases()["a_missing_info"]["expect"]["decisions"].get(hin + "skip_narrative") in (None, False)
