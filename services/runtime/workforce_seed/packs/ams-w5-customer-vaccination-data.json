@@ -6847,10 +6847,12 @@
                 "monitor"
               ],
               "handoff_inputs": {
+                "epic": "TADS-59033",
                 "evidence_files": "${s06_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
                 "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "pl": "FP",
                 "project_key": "${project_key}",
                 "reply_action": "${s06_ticket_text.rows_derived.0.reply_action}",
                 "reply_cause": "${s06_ticket_text.rows_derived.0.reply_cause}",
@@ -6964,7 +6966,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.3.1"
+      "version": "2.4.1"
     }
   ]
 }
