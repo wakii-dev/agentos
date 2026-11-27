@@ -22,8 +22,11 @@ WS_BASE=$(_sanitize "${AGENTOS_WS_BASE:-}")
 # R-11). Same sanitising; the FE also refuses anything that is not https://.
 JIRA_BROWSE_BASE=$(_sanitize "${AGENTOS_JIRA_BROWSE_BASE:-}")
 # API root of the mobile-embed chat page (spec kb-chat-mobile-embed): the app backend's relay,
-# e.g. https://relay.example/kb-chat-api. The user's bearer token is sent to exactly this address,
-# so there is NO default: empty ⇒ the page reports "not configured" and sends nothing anywhere.
+# e.g. https://relay.example/kb-chat-api. The user's bearer token is sent to exactly this address.
+# Empty ⇒ the page uses the portal's OWN same-origin API (apiBase, default /api): the token never
+# leaves the page's origin, and an image-only deploy (CI `deploy-eks` runs no helm, so a chart
+# change never reaches the cluster) still works. A value that is SET but malformed is NOT replaced
+# by that default: the page reports "not configured" and sends nothing anywhere.
 # The FE re-validates it (src/embed/embedApiBase.ts: https only, no userinfo/query).
 EMBED_API_BASE=$(_sanitize "${AGENTOS_EMBED_API_BASE:-}")
 
