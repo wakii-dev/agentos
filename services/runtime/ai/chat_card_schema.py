@@ -287,7 +287,7 @@ _CARDS: dict[str, dict[str, Any]] = {
          "delegation_level": {"type": "string", "pattern": "^L[0-5]$"},
          "rows": {"type": "array", "items": _ROW},
          "confirm_label": _STR, "cancel_label": _STR,
-         "edit_form": _FORM_CARD},  # "Sửa" (R-27): optional, absent ⇒ no edit button
+         "edit_form": _FORM_CARD, "auto_confirm": {"type": "boolean"}},  # R-27 "Sửa"; #2521 client confirms
         ("card", "turn_id", "plan_hash", "title", "effects",
          "delegation_level", "rows", "confirm_label", "cancel_label")),
     CARD_RUN_STATUS: _obj(

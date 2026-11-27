@@ -129,7 +129,9 @@ def test_the_intake_outcome_replaces_the_clarify_card(monkeypatch):
     monkeypatch.setattr("services.runtime.ai.surface_cowork.park_confirmation",
                         lambda conn, plan, principal, tenant_id: ("task", {"title": "Xác nhận W1-01"}))
     out = _route(REDACTED)
-    assert out[0]["data"]["reply"].startswith("Xác nhận W1-01")
+    # #2521: the intake reached through a ticket ⇒ its confirm card is sent by the client (one card)
+    assert out[0]["data"]["cards"][0]["auto_confirm"] is True
+    assert out[0]["data"]["reply"].startswith("Em tiếp nhận ticket")
 
 
 @pytest.mark.parametrize(("first", "chosen"), [

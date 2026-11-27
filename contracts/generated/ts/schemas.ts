@@ -175,6 +175,7 @@ export type ChatCard =
           };
         }[];
       };
+      auto_confirm?: boolean;
     }
   | {
       card: "run_status";

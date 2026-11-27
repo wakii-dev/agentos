@@ -338,8 +338,19 @@ def _route(
         return frame(card["text"], [card], "abstained")
     logger.info("kb chat %s: run plan %s parked for confirmation", turn_id,
                 plan.target)
+    if ticket is not None and _base_id(plan.target) == _base_id(ticket.label):
+        # #2521 (playbook «dán ticket ⇒ W1-01 ⇒ MỘT phiếu»): the intake workflow only READS before
+        # its own Monitor / PL card, so this confirm is sent by the client at once (the same
+        # /kb/chat/confirm gates: runs.trigger, is_startable, idempotency) instead of a 2nd card
+        return frame("Em tiếp nhận ticket và chạy tiếp ngay — phiếu chọn Monitor / xác nhận "
+                     "(nếu cần) sẽ hiện ngay bên dưới.", [{**card, "auto_confirm": True}])
     return frame(f"{card['title']}? Anh chị xem lại rồi bấm Đồng ý để em chạy.",
                  [card])
+
+
+def _base_id(label: Any) -> str:
+    """``workflow:wf_ams_w1_01.long_chau`` → ``wf_ams_w1_01``."""
+    return str(label or "").split(":", 1)[-1].split(".", 1)[0]
 
 
 __all__ = [

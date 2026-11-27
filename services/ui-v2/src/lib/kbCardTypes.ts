@@ -25,6 +25,8 @@ export interface KbConfirmCard {
   rows: KbConfirmRow[];
   confirm_label: string;
   cancel_label: string;
+  /** #2521: thẻ của lượt chat dán ticket (quy trình tiếp nhận) — client tự xác nhận một lần, không vẽ thẻ. */
+  auto_confirm?: boolean;
   /**
    * Nút "Sửa": các ô nhập của quy trình điền sẵn giá trị của kế hoạch đang chờ (cùng thẻ
    * `form` — gửi đi qua `onSubmitForm`, server lập kế hoạch lại và trả thẻ xác nhận MỚI).

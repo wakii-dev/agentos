@@ -197,9 +197,11 @@ def test_w1_01_hands_the_route_column(route, want):
 FINGERPRINTS = {
     "wf_ams_w1_01": {
         "s04_approval": "50ebb979da10d5e1ed752e58e180e7c23d711ae1ec4e54e28b6570ef84fab4a4",
-        "s06_chat_confirm": "b219f3ae0a46b8afa165804fca299448bbc5efd4830640581f5106c4df166eca",
+        # #2521: title names the use case + «PL theo cấu hình» line ⇒ new fingerprints (a stored
+        # auto-approval policy on these two steps turns needs_review — the safe side)
+        "s06_chat_confirm": "6f86c015ffb95f4c021314de5de067febfbfa9c545f717f1ce7e87f005e30e33",
         "s06m_chat_confirm_monitor":
-            "3772698fa201d578d6b66d7053d50b922c47c68997c1fbc3e249dd3b49fa81f1",
+            "6f5c79d9ebf148954708cec7c04f7cc779cc52e95daee8d9c7f2c883919a79d9",
     },
     "wf_ams_w1_02": {
         "s05_approval": "14bf68bcc7a4b3be0163463d17b92e761108904620c03e9a53c6fcdfe7163307",

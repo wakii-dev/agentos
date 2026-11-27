@@ -316,6 +316,7 @@ class ChatCard6(BaseModel):
     confirm_label: str
     cancel_label: str
     edit_form: EditForm | None = None
+    auto_confirm: bool | None = None
 
 
 class Card7(StrEnum):
