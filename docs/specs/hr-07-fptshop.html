@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>HR-07 cho FPT Shop</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>HR-07 cho FPT Shop — 07a (chuẩn bị import HĐLĐ) và 07b (nhắc ký)</h1>
+  <div class="sub">Spec slug <code>hr-07-fptshop</code> · Workflow <code>wf_hr_07a</code>, <code>wf_hr_07b</code> · Worker <code>wk_hr_h5</code> · Tenant <code>long_chau</code> + <code>fptshop</code> · Owner B · Born 2026-11-27 · Issue <a href="https://git2.fptshop.com.vn/frt-public-projects/aix-bo/agentos/-/work_items/2530">#2530</a> · Nhánh <code>feat/2530-hr-07-fptshop</code> · Nền <code>origin/ci</code> b8ef9dfa</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-27</td><td>Bản đầu, từ phiên brainstorming (hướng ① sửa lại, 4 phần thiết kế đã duyệt từng phần trong chat). <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>BU yêu cầu "dựng 07a cho chuỗi FPTShop", nguồn hồ sơ nhân viên là Inside ICT (<code>&lt;inside-ict-ci-host&gt;</code>). Hiện HR-07a (<code>wf_hr_07a</code> 1.8.1) và HR-07b (<code>wf_hr_07b</code> 1.3.1) chỉ cài cho <code>long_chau</code>: pack <code>hr-h5-labor-contract-review</code> 1.5.0 có <code>deployment.tenants: ["long_chau"]</code>; quy trình cũ <code>wf_hr_07.fptshop</code> đã archived khi làm 07a (spec <code>hr-07a-econtract-import-prep</code> OQ-T4), worker <code>wk_hr_h5</code> của FPT Shop còn lại không có quy trình (OQ-T14).</p>
+    <p>Rules P1.2 cấm sao chép thành quy trình riêng cho FPT Shop. Spec này giữ <b>một</b> quy trình cho hai công ty: phần khác nhau (nguồn Inside, bot FPT Chat, file quy đổi, mẫu, tên tổ chức) đi vào dữ liệu và cấu hình theo tenant.</p>
+    <h3>Khảo sát (2026-11-27, chỉ đọc)</h3>
+    <table>
+      <tr><th>Chỗ</th><th>Thấy gì</th></tr>
+      <tr><td>Inside ICT swagger (<code>/swagger/v2/swagger.json</code>, 102 operation)</td><td><code>GET /api/inside/ict/v2/agentos/get-employee-profile-by-code?EmployeeCode=…</code> trả cùng bộ trường như Inside Long Châu, trừ <code>fptShopStartDate</code> thay <code>longChauStartDate</code>; có <code>currentContract</code>, <code>currentContractEndDate</code>, <code>hasTwoConsecutiveFixedTermContracts</code>, <code>positionSalary</code>, <code>ppxCode</code>, <code>employeeRecordNumber</code>. Gọi không token ⇒ <code>401 Bearer</code>. Từ máy dev: TCP mở được nhưng bị reset; trình duyệt vào được.</td></tr>
+      <tr><td>Aegis (<code>connectors/aegis/docs/guide/api/expose-api-as-tool.md</code>)</td><td>Một API = một service = một upstream; <code>tenants: [lc, fsh]</code> chỉ chọn token lc-sso của tenant. Không có định tuyến upstream theo tenant ⇒ cần server riêng cho Inside ICT.</td></tr>
+      <tr><td>AgentOS (<code>services/runtime/workforce_seed/writers.py::_server_base_url</code>)</td><td>Server aegis được gọi tại <code>AGENTOS_MCP_AEGIS_BASE_URL/mcp/&lt;server_key&gt;</code>, giống nhau mọi tenant. Bảng <code>skills</code> có <code>tenant_id</code>; pack thư viện có <code>deployment.tenants</code> (<code>library-inside</code>: <code>["fptshop","long_chau"]</code>).</td></tr>
+      <tr><td><code>wf_hr_07a</code> 1.8.1</td><td>File quy đổi + 4 mẫu eContract + mẫu PPX là ô <code>stored: true</code> (dữ liệu theo tenant sẵn). Viết cứng: tên tổ chức ở <code>s06b</code>; <code>longChauStartDate</code> ở <code>s06a</code>/<code>s07</code>; bảng luật 7 mã HĐ ở <code>s06a</code>/<code>s07</code> (AD-28); 4 nhánh mẫu cố định <code>s09…s11</code>.</td></tr>
+      <tr><td><code>wf_hr_07b</code> 1.3.1</td><td>Đọc eContract lọc theo <code>owner</code>/<code>orgIn</code> từ phiên của HR (tự đúng tổ chức). Viết cứng: <code>"bot": "flc_ban_nhan_su"</code> ở 2 bước gửi; mẫu tin từ sheet BU Long Châu; mốc D+2/D+3–4/D+5; người nhận thử mặc định là email nhóm Long Châu.</td></tr>
+    </table>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Pack hr-h5 cài <code>wf_hr_07a</code> cho cả <code>long_chau</code> và <code>fptshop</code>; <code>wf_hr_07b</code> chỉ thêm <code>fptshop</code> khi R-9 xong.</td><td><code>deployment.tenants</code> có hai tenant; <code>workflow_tenants</code> giới hạn 07b; pack sync trên CI cài 07a cho FPT Shop, worker <code>wk_hr_h5</code> FPT Shop có lại quy trình.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Aegis có server <code>ict-hr-profile</code> (API Inside ICT, <code>auth: lc-sso-user</code>, <code>tenants: [fsh]</code>), tool <code>getEmployeeProfilesByCodes</code> cùng tham số và cùng khuôn kết quả với <code>lc-hr-profile</code>.</td><td>Gọi tool với token HR FPT Shop trên CI trả <code>{"items": [...]}</code> đúng bộ trường; mã không có ⇒ không có trong items (E-INSIDE như Long Châu).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Ngày vào công ty có một tên chung <code>companyStartDate</code> ở cả hai server (Aegis <code>response.select</code> đổi tên).</td><td><code>wf_hr_07a</code> không còn <code>longChauStartDate</code>; chuyển tiếp: <code>lc-hr-profile</code> trả cả hai tên tới khi AgentOS lên CI.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Một skill_id trung tính <code>mcp_hr_profile_get_employee_profiles_by_codes</code>, bản theo tenant trỏ đúng server.</td><td>Sau pack sync: skill của <code>long_chau</code> có <code>mcp_server = lc-hr-profile</code>, của <code>fptshop</code> có <code>ict-hr-profile</code>; <code>s03_inside</code> chỉ tham chiếu skill trung tính.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Tên tổ chức ghi trên HĐ là dữ liệu trong file quy đổi, không viết cứng.</td><td>File thiếu tên tổ chức ⇒ lượt dừng ở bước đọc file, nêu sheet/cột thiếu. Không có giá trị mặc định.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Long Châu không đổi kết quả.</td><td>Golden <code>wf_hr_07a.jsonl</code> trên 1.9.0 = 1.8.1 (Bị loại, Cảnh báo, từng ô 4 file eContract + PPX), trừ câu chữ "ngày vào Long Châu" → "ngày vào công ty" liệt kê ở bảng điểm lệch.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>HR FPT Shop chạy 07a trên CI.</td><td>E2E qua ingress thật, SSO tenant <code>fsh</code>, Aegis thật: ra 4 file eContract + PPX theo mẫu FPT Shop đã lưu, bảng Bị loại / Cảnh báo đúng luật. Có video/ảnh bằng chứng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>Lỗi nguồn fail loud.</td><td>Inside ICT lỗi / 403 ⇒ lượt dừng ở <code>s03</code> với lý do; token sai tenant ⇒ báo "đăng nhập đúng công ty"; ngày Inside không đọc được ⇒ Bị loại kèm giá trị gốc.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td>07b cho FPT Shop: bot FPT Chat gắn theo tenant; mẫu tin, mốc nhắc, người nhận thử theo dữ liệu BU FPT Shop.</td><td>Không còn <code>flc_ban_nhan_su</code> viết thẳng trong bước gửi; Long Châu vẫn gửi bằng FLC.BanNhanSu; lượt test FPT Shop gửi bằng bot FPT Shop tới người nhận thử.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Kiến trúc</h3>
+    <div class="diagram">
+      <div class="flabel">07a — đọc hồ sơ Inside</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">HR long_chau / fptshop</span><span class="d">đăng nhập SSO đúng công ty (frt-identity-lc / frt-identity)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">wf_hr_07a 1.9.0</span><span class="d">một bản; s03 gọi skill trung tính</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">skill theo tenant</span><span class="d">long_chau → lc-hr-profile · fptshop → ict-hr-profile</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">Aegis lc-hr-profile</span><span class="d">Inside LC · longChauStartDate → companyStartDate</span></div>
+        <span class="farrow">·</span>
+        <div class="fnode good"><span class="t">Aegis ict-hr-profile (mới)</span><span class="d">Inside ICT /api/inside/ict/v2/agentos/… · fptShopStartDate → companyStartDate</span></div>
+      </div>
+      <div class="flabel">07b — gửi nhắc ký</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">eContract</span><span class="d">lọc owner/orgIn theo phiên HR (không đổi)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">wf_hr_07b</span><span class="d">bước gửi đọc bot theo tenant</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">bot FPT Chat theo tenant</span><span class="d">long_chau → FLC.BanNhanSu · fptshop → bot BU chỉ định</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Đổi</span><span class="l-ok">Mới</span></div>
+    </div>
+
+    <h3>Vị trí, file sẽ sửa (G4.1)</h3>
+    <table>
+      <tr><th>Component (G0)</th><th>File</th><th>Đổi</th></tr>
+      <tr><td>Tool</td><td>repo Aegis: <code>kong-routes/apis/&lt;ict inside&gt;/api.yaml</code>, tool + server <code>ict-hr-profile</code>; <code>lc-hr-profile</code> select</td><td>MR Aegis (R-2, R-3)</td></tr>
+      <tr><td>Tool</td><td><code>services/runtime/workforce_seed/packs/library-inside.json</code> + pack thư viện mới cho <code>fptshop</code></td><td>skill trung tính theo tenant (R-4)</td></tr>
+      <tr><td>Orchestration / Context</td><td><code>packs/authoring/fragments/wf_hr_07a.json</code>, <code>wf_hr_07b.json</code>, <code>packs/authoring/hr-h5-labor-contract-review.json</code> → build <code>packs/hr-h5-labor-contract-review.json</code></td><td>R-1, R-3, R-5, R-9</td></tr>
+      <tr><td>Validation</td><td><code>services/tests/fixtures/workflow_golden/wf_hr_07a*.jsonl</code>, golden FPT Shop mới, fixture file quy đổi giả, <code>tools/mcp_mock/fixtures/</code> (<code>lc-hr-profile.json</code>, <code>ict-hr-profile.json</code> mới), <code>infra/eks/mcp-mocks.yaml</code></td><td>R-6, R-7</td></tr>
+      <tr><td>Governance</td><td>hồ sơ RAI hr-h5</td><td>A ký lại một lần cho cả hai quy trình</td></tr>
+      <tr><td>Docs</td><td><code>docs/guide/user-guide.html</code>, <code>docs/guide/agentops-user-guide.html</code>, <code>docs/integrations/mcp-requirements.html</code> (sinh lại)</td><td>HDSD FPT Shop</td></tr>
+    </table>
+    <p>Mẫu theo: thay đổi server Aegis của 07a (AD-27, MR aegis!165), pack sync theo <code>deployment.workflow_tenants</code> (<code>pack_v2.workflow_tenants</code>).</p>
+
+    <h3>Gắn theo tenant — cơ chế</h3>
+    <p>Phương án chính (chỉ dữ liệu): hai pack thư viện cùng khai skill_id trung tính, <code>deployment.tenants</code> rời nhau (<code>long_chau</code> / <code>fptshop</code>), mỗi bản trỏ một server. Chưa kiểm bằng test việc pack sync chấp nhận một skill_id ở hai pack khác tenant ⇒ T-1 viết test này trước. Bị chặn ⇒ phương án dự phòng: pack khai <code>tenant_bindings</code> {logical key → server_key / bot theo tenant}, loader ghi theo tenant (sửa <code>writers.py</code> + <code>pack_v2.py</code>, có test). Cùng cơ chế dùng cho bot FPT Chat của 07b (R-9).</p>
+
+    <h3>Dữ liệu theo tenant</h3>
+    <table>
+      <tr><th>Dữ liệu</th><th>Hiện tại</th><th>Sau</th></tr>
+      <tr><td>File quy đổi, 4 mẫu eContract, mẫu PPX</td><td>ô <code>stored</code> theo tenant</td><td>Không đổi; HR FPT Shop lưu bản của mình (đúng tên sheet/cột).</td></tr>
+      <tr><td>Tên tổ chức</td><td>chuỗi cứng trong <code>s06b</code></td><td>Sheet "Chung" (một dòng, cột "Tên tổ chức") trong file quy đổi (OQ-6). HR Long Châu lưu lại file một lần.</td></tr>
+      <tr><td>Bảng luật 7 mã HĐ</td><td>biểu thức trong <code>s06a</code>/<code>s07</code> (AD-28)</td><td>Giữ, chờ OQ-1. FPT Shop khác ⇒ đề xuất sheet "Luật HĐ" (đảo AD-28, B duyệt).</td></tr>
+      <tr><td>Bộ 4 nhánh mẫu</td><td>bước cố định</td><td>Giữ, chờ OQ-2. Khác số mẫu ⇒ đổi phạm vi.</td></tr>
+    </table>
+
+    <h3>Bảng điểm lệch với bản Long Châu 1.8.1</h3>
+    <table>
+      <tr><th>Hành vi</th><th>Gốc</th><th>Mới</th><th>Căn cứ</th></tr>
+      <tr><td>Câu báo lỗi thiếu / sai ngày vào công ty</td><td>"ngày vào Long Châu (longChauStartDate)"</td><td>"ngày vào công ty (companyStartDate)"</td><td>P1.2 (một quy trình hai công ty) — chờ B ký</td></tr>
+      <tr><td>File quy đổi thiếu tên tổ chức</td><td>chạy được (tên cứng)</td><td>dừng, nêu sheet/cột</td><td>G0 inv. 4, R-5 — chờ B ký</td></tr>
+    </table>
+
+    <h3>Thứ tự triển khai</h3>
+    <ol>
+      <li>MR Aegis: <code>ict-hr-profile</code>; <code>lc-hr-profile</code> trả cả <code>longChauStartDate</code> lẫn <code>companyStartDate</code>.</li>
+      <li>MR AgentOS: 07a 1.9.0 + pack + skill (merge sau khi Aegis lên CI).</li>
+      <li>HR Long Châu lưu lại file quy đổi có sheet "Chung" trước lượt chạy kế tiếp (báo BU trước).</li>
+      <li>HR FPT Shop lưu file quy đổi + mẫu, chạy E2E.</li>
+      <li>MR Aegis dọn: bỏ <code>longChauStartDate</code>.</li>
+      <li>07b FPT Shop khi BU xác nhận (OQ-7).</li>
+    </ol>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>Không thêm thư viện; dùng skill/pack/Aegis có sẵn</td><td>—</td><td>—</td><td><span class="ok">OK</span></td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <ul><li>(trống — ghi khi implement)</li></ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Test: hai pack thư viện cùng skill_id, tenant rời nhau ⇒ mỗi tenant đúng server. Đỏ ⇒ làm phương án <code>tenant_bindings</code>.</td><td>M</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-2</td><td>Đo trên CI: token Inside ICT nhận (issuer), Kong Aegis tới host ICT, định dạng các trường ngày (như AD-31).</td><td>M + Aegis platform</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-3</td><td>MR Aegis: server <code>ict-hr-profile</code> + select đổi tên ở hai server.</td><td>M</td><td>T-2</td><td>⬜</td></tr>
+      <tr><td>T-4</td><td>Skill trung tính theo tenant + mock <code>ict-hr-profile</code> + fixture.</td><td>M</td><td>T-1</td><td>⬜</td></tr>
+      <tr><td>T-5</td><td><code>wf_hr_07a</code> 1.9.0: <code>companyStartDate</code>, sheet "Chung", skill trung tính; pack tenants + <code>workflow_tenants</code>.</td><td>M</td><td>T-4</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>Golden Long Châu (= 1.8.1 trừ bảng điểm lệch) + golden FPT Shop + test thiếu tên tổ chức; pytest trên EKS.</td><td>M</td><td>T-5</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>Hồ sơ RAI hr-h5 cập nhật; A ký.</td><td>M → A</td><td>T-5</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>HDSD vi/en (phần FPT Shop, sheet "Chung").</td><td>M</td><td>T-5</td><td>⬜</td></tr>
+      <tr><td>T-9</td><td>E2E CI: Long Châu 1 NV + FPT Shop danh sách thật; bằng chứng.</td><td>M + HR</td><td>T-3, T-6, OQ-5</td><td>⬜</td></tr>
+      <tr><td>T-10</td><td>07b: bot FPT Chat theo tenant, mẫu tin / mốc / người nhận thử theo BU FPT Shop; golden; E2E gửi thử.</td><td>M</td><td>T-1, OQ-7</td><td>⬜</td></tr>
+      <tr><td>T-11</td><td>MR Aegis dọn <code>longChauStartDate</code>; gỡ skill cũ <code>mcp_lc_hr_profile_…</code>.</td><td>M</td><td>T-9</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1, R-4: test pack sync (T-1) + kiểm bảng <code>skills</code>/<code>workflows</code> theo tenant sau deploy CI.</li>
+      <li>R-2, R-3, R-8: gọi tool qua Aegis CI với token HR FPT Shop; mock contract test.</li>
+      <li>R-5, R-6: golden + test thiếu sheet "Chung" (pytest trên EKS, so danh sách đỏ với baseline).</li>
+      <li>R-7, R-9: E2E trên CI qua ingress, trình duyệt tự động, video/ảnh.</li>
+    </ul>
+    <h3>So với bản gốc</h3>
+    <table>
+      <tr><th>R</th><th>Phép so đo được với bản gốc</th><th>Kết quả</th></tr>
+      <tr><td>R-6</td><td>Golden <code>wf_hr_07a.jsonl</code>: đầu ra 1.9.0 so 1.8.1 trên cùng dữ liệu giả, từng ô</td><td>—</td></tr>
+      <tr><td>R-9</td><td>Golden <code>wf_hr_07b.jsonl</code> Long Châu không đổi (bot, nội dung tin)</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Luật mã HĐ của FPT Shop (thời hạn, ký hiệu tên tài liệu, chặn 2 HĐ, mã hiện tại → mã được ký) giống Long Châu? Khác thì đưa ra sheet "Luật HĐ" (đảo AD-28)?</td><td>— (BU FPT Shop, rồi B)</td><td>—</td></tr>
+      <tr><td>OQ-2</td><td>FPT Shop có đúng 4 mẫu eContract (HDTV, HD12T, HD24T, HD24T_PLBN) và dùng PPX?</td><td>— (BU)</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td>Inside ICT CI nhận token issuer nào; Kong Aegis có tới host ICT?</td><td>— (Inside ICT / Aegis platform; T-2)</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>Định dạng các trường ngày của Inside ICT.</td><td>— (đo, T-2)</td><td>—</td></tr>
+      <tr><td>OQ-5</td><td>Tài khoản HR FPT Shop (SSO + eContract) để E2E trên CI.</td><td>— (B / BU)</td><td>—</td></tr>
+      <tr><td>OQ-6</td><td>Tên tổ chức: sheet "Chung" riêng hay cột trong sheet có sẵn?</td><td>Đề xuất sheet "Chung" — chờ B</td><td>—</td></tr>
+      <tr><td>OQ-7</td><td>07b cho FPT Shop: bot FPT Chat nào, mẫu tin lần 1/2, mốc nhắc, người nhận thử?</td><td>— (BU FPT Shop)</td><td>—</td></tr>
+      <tr><td>OQ-8</td><td>"ngày vào Long Châu" → "ngày vào công ty" trong câu báo lỗi Long Châu (bảng điểm lệch) — B ký?</td><td>—</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/hr-07a-econtract-import-prep.html</code> (AD-27, AD-28, AD-31, OQ-T4, OQ-T14), <code>docs/specs/hr-07b-econtract-signing-reminder.html</code></li>
+      <li>Aegis: <code>connectors/aegis/docs/guide/api/expose-api-as-tool.md</code>, <code>docs/guide/agent/integrate-agent.md</code> §2.2</li>
+      <li><code>services/runtime/workforce_seed/writers.py</code>, <code>pack_v2.py</code> (<code>deployment_tenants</code>, <code>workflow_tenants</code>)</li>
+      <li>Inside ICT swagger: <code>&lt;inside-ict-ci-host&gt;/swagger/v2/swagger.json</code> (đọc 2026-11-27)</li>
+      <li>Issue <a href="https://git2.fptshop.com.vn/frt-public-projects/aix-bo/agentos/-/work_items/2530">#2530</a></li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p class="muted">(chưa có pass nào)</p>
+  </section>
+
+</div>
+</body>
+</html>
