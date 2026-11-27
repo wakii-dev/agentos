@@ -91,7 +91,7 @@ def test_a_fragment_carried_verbatim_equal_to_the_generator_long_chau_only():
     assert json.dumps(_wf(), ensure_ascii=False, indent=2) == json.dumps(gen, ensure_ascii=False, indent=2)
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert (_wf()["version"], _wf()["status"]) == ("1.2.2", "published")  # 1.2.2: «Tra log» không trỏ bảng; 1.2.1: rà độc lập (ảnh / phiếu «chỉ lần cuối mỗi bước»); 1.2.0: Monitor chọn khi chạy + comment #2474 (#2502); 1.1.1: assignee_team (#2485); 1.1.0: reply_* + evidence_ref (#2132)
+    assert (_wf()["version"], _wf()["status"]) == ("1.3.0", "published")  # 1.3.0: FB-0055 comment Bước 5 theo mẫu AMS; 1.2.2: «Tra log» không trỏ bảng; 1.2.1: rà độc lập (ảnh / phiếu «chỉ lần cuối mỗi bước»); 1.2.0: Monitor chọn khi chạy + comment #2474 (#2502); 1.1.1: assignee_team (#2485); 1.1.0: reply_* + evidence_ref (#2132)
     assert _wf()["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert [s["id"] for s in _wf()["definition"]["steps"]] == STEPS
     assert not [s for s in _wf()["definition"]["steps"] if s["type"] == "approval"]
@@ -275,10 +275,11 @@ def test_the_match_names_steps_creator_and_last_editor_or_says_not_on_the_order(
 
 
 def test_ad5_the_last_edit_never_names_who_edited_a_field():
-    note = _pinned("f_asked_user_is_the_last_editor", NOTE)
-    assert "hệ thống chỉ lưu lần sửa cuối, không cho biết trường nào được sửa" in note
-    assert "hẹn giao hiện tại: 10/11/2026 17:00" in note
-    assert "cập nhật thời gian hẹn giao" not in note.split("\n", 1)[1]  # the ticket's question is not echoed as a fact
+    # FB-0055: the order_read note is the AMS template; the fact sentence is still derived (image / card) from s01b
+    sentence = _value("f_asked_user_is_the_last_editor", "outputs.s01b_order_facts.rows_derived.0.modified_sentence")
+    assert "hệ thống chỉ lưu lần sửa cuối, không cho biết trường nào được sửa" in sentence
+    assert "hẹn giao hiện tại: 10/11/2026 17:00" in sentence
+    assert "cập nhật thời gian hẹn giao" not in sentence  # the ticket's question is not echoed as a fact
 
 
 # ------------------------------------------------------------------------------- golden (R-9)
@@ -294,7 +295,8 @@ def test_the_golden_covers_every_branch_and_runs_offline():
     assert _value("i_no_monitor_degrades", "calls.lc-rsa-order-read.getOrderHistory") == 0
     assert _value("b_order_refused_403", "outputs.s03a_detect.decisions.0.check_id") == "order_not_found"
     assert _value("h_log_expired_is_a_note_not_a_conclusion", "outputs.s03a_detect.decisions.0.check_id") == "order_read"
-    assert "Tra log: log đã hết hạn lưu" in _value("h_log_expired_is_a_note_not_a_conclusion", NOTE)
+    assert _value("h_log_expired_is_a_note_not_a_conclusion",
+                  "outputs.s01e_log_scope.rows_derived.0.log_note").startswith("log đã hết hạn lưu")
     broken = _cases(f"{WF}_broken")
     assert list(broken) == ["c_complete_ticket_order_read"]
 
@@ -437,10 +439,16 @@ def test_the_note_is_data_result_reason_only_on_every_branch():
     assert len(notes) >= 11
     for cid, note in notes.items():
         assert not TECH_NOTE.search(note), (cid, TECH_NOTE.search(note).group(0))
-        assert "\nKết luận: " in note, cid
+        if _cases()[cid]["expect"]["decisions"].get("outputs.s03a_detect.decisions.0.check_id") == "order_read":
+            assert note.startswith("Dear [~") and "\nKết luận: " not in note, cid  # FB-0055: AMS template
+            assert [ln.split(": ")[0] for ln in note.split("\n")[1:]] == [
+                "User cần kiểm tra", "Mã đơn hàng", "Thời gian", "Mong muốn"], cid
+        else:
+            assert "\nKết luận: " in note, cid
     for rule in _steps(WF)["s03a_detect"]["params"]["rules"]:
         assert not TECH_NOTE.search(rule["reason"]), rule["id"]
-    assert "(chỉ lần cuối mỗi bước, không phải lịch sử)" in notes["c_complete_ticket_order_read"]  # R-13
+    # R-13: the order_read note is the AMS template now (FB-0055); the user table stays on the other branches
+    assert "(chỉ lần cuối mỗi bước, không phải lịch sử)" in notes["d_missing_action_asks_back"]
 
 
 def test_the_evidence_image_names_no_system_tool_or_run():
@@ -476,3 +484,121 @@ def test_the_hand_off_pins_the_chosen_monitor_the_team_and_the_reply_on_every_br
         assert dec[hand + "reply_result"] and dec[hand + "reply_cause"], cid
         read = dec.get("outputs.s03a_detect.decisions.0.reason", "").startswith("Đã đọc đơn")
         assert dec[hand + "assignee_team"] == ("rsa_offline" if read else None), cid
+
+
+# ------------------------------------------------------------------------------- FB-0055 R-15 … R-18
+def _facts(text: str, goal: str = "", **extra) -> dict:
+    """s00b on a ticket text through the shared gate (as ``_ticket_facts``), with the chat ``requester_goal``."""
+    row = {"summary": "Check log thao tác (mẫu)", "description": text, "order_code": "99001000000000000002101",
+           "goal": goal, "required": _table("ams_required_fields")["rows"], "ticket_error": "",
+           "monitor_email": "m@mock.example", **extra}
+    return _derive(WF, "s00b_ticket_facts", [row])[0]
+
+
+def _step5(**over) -> dict:
+    """s03d on an order_read row, the inputs the workflow hands it (s00b facts + the chosen Monitor)."""
+    row = {"issue_key": "TADS-2", "issue_type": "Support", "order_code": "99001000000000000002101", "code_valid": 1,
+           "missing": [], "order_found": 1, "check_id": "order_read", "order_sentence": "Đơn tạo.",
+           "people_text": "tạo: NV-1", "asked_text": "", "modified_sentence": "", "log_note": "", "reason": "R",
+           "pl_row": "PL1.1", "assignee_row": "", "evidence_ref": "", "evidence_filename": "x.png",
+           "ticket_unread": 0, "ticket_unread_text": "", "reply_result_row": "r", "reply_cause_row": "c",
+           "team_row": "rsa_offline", "monitor": "90005", "goal_text": "xác nhận người thu tiền",
+           "time_text": "10/11/2026", "asked_raw": "NV-Mock-2103", **over}
+    return _derive(WF, "s03d_ticket_text", [row])[0]
+
+
+def test_step_5_note_is_the_five_line_ams_template_with_the_chosen_monitor():
+    """R-15 / AD-19: exactly five lines, the chosen Monitor tagged ``[~username]``, no data / «Kết luận».
+    Red when reverted: the old data + result + reason note is back."""
+    assert _step5()["ticket_note"] == (
+        "Dear [~90005], Reporter cần kiểm tra thông tin như sau:\nUser cần kiểm tra: NV-Mock-2103\n"
+        "Mã đơn hàng: 99001000000000000002101\nThời gian: 10/11/2026\nMong muốn: xác nhận người thu tiền")
+    assert _step5(asked_raw="", time_text="")["ticket_note"].split("\n")[1::2] == [
+        "User cần kiểm tra: ticket không nêu", "Thời gian: ticket không nêu"]
+
+
+def test_step_5_other_branches_keep_the_data_result_reason_note():
+    for check_id in ("missing_info", "order_not_found", "info_incomplete"):
+        out = _step5(check_id=check_id)
+        assert not out["ticket_note"].startswith("Dear [~") and "\nKết luận: " in out["ticket_note"], check_id
+
+
+@pytest.mark.parametrize("text,date", [
+    ("Check log đơn ngày 10/11/2026 và 12/11/2026. Mong muốn: xác nhận", "10/11/2026"),  # the first date wins
+    ("Đơn tạo 5/1/2026 lúc 08:05. Mong muốn: xác nhận", "5/1/2026"),                       # d/m/yyyy
+    ("Check log đơn không nêu ngày. Mong muốn: xác nhận", ""),                              # none ⇒ template says so
+    ("Mã 123/456/78901 không phải ngày. Mong muốn: xác nhận", ""),
+])
+def test_the_time_is_the_first_date_the_requester_wrote(text, date):
+    """R-16: dd/mm/yyyy (or d/m/yyyy) read from the ticket text; none ⇒ «ticket không nêu» in the note."""
+    got = _facts(text)["time_text"]
+    assert got == date
+    assert _step5(time_text=got)["ticket_note"].split("\n")[3] == "Thời gian: " + (date or "ticket không nêu")
+
+
+def test_the_goal_pattern_is_the_one_w1_row_not_a_copy():
+    """R-17 / AD-20: the goal is matched with the ``goal`` row of ``ams_required_fields`` (one source, #2398)."""
+    expr = _expr(WF, "s00b_ticket_facts", "goal_rx")
+    assert "'goal'" in expr and "req_rules" in expr and "mong" not in expr  # read from the table rows, no literal
+    w1_goal = [r["pattern"] for r in _w1_table("ams_required_fields")["rows"] if (r["use_case"], r["field"]) == (UC, "goal")]
+    assert len(w1_goal) == 1
+    assert _facts("Mong muốn: xác nhận")["goal_rx"] == w1_goal[0]
+
+
+@pytest.mark.parametrize("text,goal", [
+    ("Check log.\nMong muốn: xác nhận user đã thu tiền\nCảm ơn", "xác nhận user đã thu tiền"),  # diacritics kept, to EOL
+    ("Check log.\nMong muốn: xác nhận user.  \nCảm ơn", "xác nhận user"),
+    ("Check log đơn.", ""),                                                                         # no goal, no default
+])
+def test_the_goal_is_the_requester_s_own_line_after_the_label(text, goal):
+    assert _facts(text)["goal_text"] == goal
+
+
+def test_the_goal_is_capped_at_200_characters():
+    assert len(_facts("Mong muốn: " + "x" * 400)["goal_text"]) <= 200
+
+
+def test_the_chat_requester_goal_wins_over_the_ticket():
+    assert _facts("Mong muốn: câu trong ticket", goal="câu ở ô chat")["goal_text"] == "câu ở ô chat"
+    assert _facts("Mong muốn: câu trong ticket")["goal_text"] == "câu trong ticket"
+
+
+@pytest.mark.parametrize("text,asked", [
+    ("Mã user thao tác: NV-Mock-2103.", "NV-Mock-2103"),   # trailing dot is not part of the code, case kept
+    ("Nhờ kiểm tra user 106119 đã thu tiền đơn", "106119"),
+    ("Không nêu mã ai.", ""),                              # nothing matched ⇒ the normalised asked_user (empty)
+])
+def test_the_asked_user_keeps_the_requester_s_case_and_falls_back_to_the_normalised_one(text, asked):
+    facts = _facts(text)
+    assert facts["asked_raw"] == asked
+    if not asked:
+        assert facts["asked_raw"] == facts["asked_user"]
+
+
+def test_the_asked_user_falls_back_to_the_normalised_code_when_it_cannot_be_located():
+    """Red when reverted: ``asked_at`` unmatched ⇒ a wrong slice of the ticket text instead of ``asked_user``."""
+    out = _derive(WF, "s00b_ticket_facts", [{
+        "summary": "x", "description": "", "order_code": "", "goal": "", "ticket_error": "", "monitor_email": "m@x",
+        "required": _table("ams_required_fields")["rows"]}])[0]
+    assert out["asked_raw"] == out["asked_user"] == ""
+
+
+def test_step_5_hands_over_without_narrative_and_without_confirmed_false():
+    """R-18: only order_read skips W1-02's narrative; the hand-off keeps rsa_offline and never sends
+    ``confirmed = false`` ⇒ W1-02 takes ``conclusion_run`` and moves the ticket to «1. Confirm»."""
+    assert _step5()["handoff_skip_narrative"] is True and _step5()["handoff_team"] == "rsa_offline"
+    for check_id in ("missing_info", "order_not_found", "info_incomplete"):
+        assert _step5(check_id=check_id)["handoff_skip_narrative"] is None, check_id
+    hand = _steps(WF)["s03e_handoff"]["params"]
+    assert hand["handoff_inputs"]["skip_narrative"] == "${s03d_ticket_text.rows_derived.0.handoff_skip_narrative?}"
+    assert hand["handoff_inputs"]["assignee_team"] == "${s03d_ticket_text.rows_derived.0.handoff_team?}"
+    assert "confirmed" not in hand["handoff_inputs"] and "confirmed" not in hand["business_keys"]
+    w1_02 = next(w for w in _load(W1)["workflows"] if w["id"] == "wf_ams_w1_02")
+    assert {"skip_narrative", "assignee_team"} <= {i["name"] for i in w1_02["definition"]["inputs"]}
+    # the golden pins what W1-02 receives
+    hin = "outputs.s03e_handoff.inputs."
+    for cid in ("c_complete_ticket_order_read", "e_asked_user_not_on_order"):
+        dec = _cases()[cid]["expect"]["decisions"]
+        assert dec[hin + "skip_narrative"] is True and dec[hin + "assignee_team"] == "rsa_offline", cid
+        assert hin + "confirmed" not in dec
+    assert _cases()["a_missing_info"]["expect"]["decisions"].get(hin + "skip_narrative") in (None, False)
