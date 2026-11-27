@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2535 (2026-11-27, chủ dự án): INC-21.1 1.13.0 — kết luận không lỗi đổi loại ticket thành «Support Request». Một nguồn «không lỗi» = s05f.reply_to_testing (#2506: boom_shown / no_stock / no_masterdata / no_hotsale_promotion, không SKU need_info / lookup_failed); s05f.issue_type_to = 'Support Request' khi cờ bật, còn lại ''; s05h chuyển issue_type_to cho WF-W1-02 (ghi sau phiếu duyệt). Tái hiện FADS-52710: PUT issuetype Incident → Support Request được, giữ trạng thái 0. OPEN (đã đổi lại Incident).",
     "W2 'Điều tra đơn hàng & thanh toán' — FINISHED pack = draft + this overlay (never hand-edited). Read-only investigation: RSA / RSAECOM / RSA Thuốc / Promotion / PTT / Outbound reads, the ONLY writes are templated Jira comments (L2, no personal data). INC-14.1's payment check is the dry-run read check_order_payment, after AMS's approval (ams.approver — approver-executor-split R-9; was the platform.admin stand-in of OQ-W1-2).",
     "PL: the template names a PL only for INC-07.1 (PL1 / PL2.2, generated table ams_w2_conclusions). Every other use case says 'gán PL (PL chưa nêu)' ⇒ the run input `pl` (AMS) — absent, the hand-back to WF-W1-02 is skipped with a stated reason.",
     "INC-10.1 / INC-15.1 / INC-15.2 stay 'tested': the template searches Promotion by the customer's phone; mcp_promotion_get_voucher_status@1.0.0 only takes a voucher code (integration request).",
@@ -24719,6 +24720,10 @@
                   "expr": "col['check_id'] in ['boom_shown', 'no_stock', 'no_masterdata', 'no_hotsale_promotion'] and len([x for x in (col['check_ids'] or []) if x in ['need_info', 'lookup_failed']]) == 0"
                 },
                 {
+                  "as": "issue_type_to",
+                  "expr": "'Support Request' if col['reply_to_testing'] else ''"
+                },
+                {
                   "as": "reply_greeting",
                   "expr": "('[~' + cell_text(col['reporter']) + ']') if regex_match(cell_text(col['reporter']), '^[A-Za-z0-9._-]{2,64}$') else ''"
                 },
@@ -24835,6 +24840,7 @@
               ],
               "business_keys": [
                 "assignee_team",
+                "issue_type_to",
                 "monitor",
                 "pl",
                 "pl_classify_only",
@@ -24849,6 +24855,7 @@
                 "evidence_files": "${s05f_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
+                "issue_type_to": "${s05f_ticket_text.rows_derived.0.issue_type_to}",
                 "labels": "${s05c_conclusion_order.rows_sorted.0.labels?}",
                 "monitor": "${s00a_jira_get_issue.monitor_name?}",
                 "pl": "${s05f_ticket_text.rows_derived.0.handoff_pl?}",
@@ -24908,7 +24915,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.12.0"
+      "version": "1.13.0"
     },
     {
       "data_classes": [
