@@ -289,6 +289,44 @@
         },
         "99022099": {
           "items": []
+        },
+        "99022020": {
+          "items": [
+            {
+              "code": "UPC-MOCK-2220",
+              "displayName": "Máy lọc nước RO nóng nguội lạnh Kangaroo KG11A6 (mẫu)",
+              "slug": "may-loc-nuoc/mau-may-loc-nuoc-kg11a6",
+              "skus": [
+                {
+                  "sku": "99022020",
+                  "slug": "may-loc-nuoc/mau-may-loc-nuoc-kg11a6?sku=99022020",
+                  "displayName": "Máy lọc nước RO nóng nguội lạnh Kangaroo KG11A6 (mẫu)",
+                  "statusOnWeb": {
+                    "displayName": "Mua ngay"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "99022021": {
+          "items": [
+            {
+              "code": "UPC-MOCK-2220",
+              "displayName": "Máy lọc nước RO nóng nguội lạnh Kangaroo KG11A6 (mẫu)",
+              "slug": "may-loc-nuoc/mau-may-loc-nuoc-kg11a6-du",
+              "skus": [
+                {
+                  "sku": "99022021",
+                  "slug": "may-loc-nuoc/mau-may-loc-nuoc-kg11a6-du?sku=99022021",
+                  "displayName": "Máy lọc nước RO nóng nguội lạnh Kangaroo KG11A6 (mẫu)",
+                  "statusOnWeb": {
+                    "displayName": "Mua ngay"
+                  }
+                }
+              ]
+            }
+          ]
         }
       },
       "annotations": {
