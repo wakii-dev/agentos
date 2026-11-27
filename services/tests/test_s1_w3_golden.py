@@ -143,7 +143,9 @@ def _derivation(step: dict, name: str) -> dict:
 def test_inc121_every_looked_up_run_hands_off_exactly_once(tmp_path, monkeypatch):
     """R-14: one card per run — W1-02 (ICT5) xor W1-04 (missing info / no match); only a run
     with no code AND no readable ticket ends degraded with none (R-12); a lookup error sends none
-    either: the platform holds it and the run fails (#2352 D-2, AD-64)."""
+    either: the platform holds it and the run fails (#2352 D-2, AD-64) — unless the "error" is
+    the system's own 403 with a code that is not "not found" (AD-69): a business answer, so the
+    Monitor note on WF-W1-04 is sent and the run ends degraded."""
     code, _scores, _ = _run(tmp_path, INC121_GOLDEN, tenant=FPTSHOP, monkeypatch=monkeypatch)
     assert code == 0
     for line in (tmp_path / "results.jsonl").read_text(encoding="utf-8").splitlines():
@@ -151,7 +153,12 @@ def test_inc121_every_looked_up_run_hands_off_exactly_once(tmp_path, monkeypatch
         steps = {s["step_id"]: s["status"] for s in result["run"]["steps"]}
         sent = [s for s in ("s06f_reply_handoff", "s06g_handoff") if steps.get(s) == "succeeded"]
         top = _records((result["run"]["outputs"].get("s06a_detect") or {}).get("decisions"))
-        if top and top[0]["check_id"] == "lookup_error":
+        if result["id"] in ("c121_order_refused_other_403_code",
+                            "c123_online_order_refused_other_403_code"):
+            assert top[0]["check_id"] == "lookup_error", result["id"]
+            assert (result["run"]["status"], sent) == ("degraded", ["s06f_reply_handoff"]), \
+                result["id"]
+        elif top and top[0]["check_id"] == "lookup_error":
             # ci #2352 D-2 (spec AD-64): a lookup error is a system fault, so the platform holds
             # the W1-04 hand-off (s06f tried, refused) and the run fails («Chạy lỗi», rerun);
             # was G8 fix4: degraded + the Monitor note on WF-W1-04
