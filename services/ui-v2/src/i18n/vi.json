@@ -21771,6 +21771,10 @@
     "defaultMessage": "Chọn được nhiều giá trị — chọn thêm ở ô tìm, bấm × để bỏ.",
     "description": "Gợi ý ô nhiều giá trị trên phiếu duyệt"
   },
+  "work.approvals.amend.multi-tick-hint": {
+    "defaultMessage": "Chọn được nhiều giá trị — tick để chọn, bỏ tick để bỏ.",
+    "description": "Gợi ý ô nhiều giá trị có danh sách cố định (ô tick) trên phiếu duyệt"
+  },
   "work.approvals.amend.no-value": {
     "defaultMessage": "Chưa có giá trị",
     "description": "Ô sửa chưa có giá trị"
