@@ -1234,6 +1234,122 @@
               "unit": null
             }
           ]
+        },
+        "99022020": {
+          "sku": "99022020",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2220",
+          "productId": 2220,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "origin",
+              "propertyDisplayName": "Xuất xứ",
+              "value": "OPT-MOCK-VN",
+              "name": "Việt Nam",
+              "unit": null
+            },
+            {
+              "propertyName": "warrantyMonth",
+              "propertyDisplayName": "Thời gian bảo hành",
+              "value": "24",
+              "name": "tháng",
+              "unit": "tháng"
+            },
+            {
+              "propertyName": "dimensions",
+              "propertyDisplayName": "Kích thước",
+              "value": "360 x 430 x 900 mm",
+              "name": "360 x 430 x 900 mm",
+              "unit": null
+            },
+            {
+              "propertyName": "weight",
+              "propertyDisplayName": "Trọng lượng",
+              "value": "25",
+              "name": "kg",
+              "unit": "kg"
+            },
+            {
+              "propertyName": "filterType",
+              "propertyDisplayName": "Loại máy lọc",
+              "value": "OPT-MOCK-RO",
+              "name": "Máy lọc nước RO nóng nguội lạnh",
+              "unit": null
+            },
+            {
+              "propertyName": "voltage",
+              "propertyDisplayName": "Điện áp",
+              "value": "220V - 50Hz",
+              "name": "220V - 50Hz",
+              "unit": null
+            },
+            {
+              "propertyName": "power",
+              "propertyDisplayName": "Công suất",
+              "value": "580",
+              "name": "W",
+              "unit": "W"
+            }
+          ]
+        },
+        "99022021": {
+          "sku": "99022021",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2220",
+          "productId": 2220,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "origin",
+              "propertyDisplayName": "Xuất xứ",
+              "value": "OPT-MOCK-VN",
+              "name": "Việt Nam",
+              "unit": null
+            },
+            {
+              "propertyName": "warrantyMonth",
+              "propertyDisplayName": "Thời gian bảo hành",
+              "value": "24",
+              "name": "tháng",
+              "unit": "tháng"
+            },
+            {
+              "propertyName": "dimensions",
+              "propertyDisplayName": "Kích thước",
+              "value": "360 x 430 x 900 mm",
+              "name": "360 x 430 x 900 mm",
+              "unit": null
+            },
+            {
+              "propertyName": "weight",
+              "propertyDisplayName": "Trọng lượng",
+              "value": "25",
+              "name": "kg",
+              "unit": "kg"
+            },
+            {
+              "propertyName": "filterType",
+              "propertyDisplayName": "Loại máy lọc",
+              "value": "OPT-MOCK-RO",
+              "name": "Máy lọc nước RO nóng nguội lạnh",
+              "unit": null
+            },
+            {
+              "propertyName": "voltage",
+              "propertyDisplayName": "Điện áp",
+              "value": "220V - 50Hz",
+              "name": "220V - 50Hz",
+              "unit": null
+            },
+            {
+              "propertyName": "power",
+              "propertyDisplayName": "Công suất",
+              "value": "580",
+              "name": "W",
+              "unit": "W"
+            }
+          ]
         }
       },
       "annotations": {
@@ -1987,6 +2103,24 @@
             }
           ],
           "attributeValues": []
+        },
+        "UPC-MOCK-2220": {
+          "productId": 2220,
+          "upc": "UPC-MOCK-2220",
+          "name": "Máy lọc nước RO nóng nguội lạnh Kangaroo KG11A6 (mẫu)",
+          "isPublished": true,
+          "isActive": true,
+          "categories": [
+            {
+              "uniqueId": "CAT-MOCK-APPLIANCE",
+              "level": 1
+            },
+            {
+              "uniqueId": "CAT-MOCK-WATER-PURIFIER",
+              "level": 2
+            }
+          ],
+          "attributeValues": []
         }
       },
       "annotations": {
@@ -2456,7 +2590,8 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": true
-      }
+      },
+      "fixture_overrides": {}
     }
   ]
 }

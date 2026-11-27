@@ -124,4 +124,4 @@ def test_the_dispatcher_may_hand_over_to_inc022_and_its_contract_holds():
     extra = [i for i in me["definition"]["inputs"] if i["name"] not in ("issue_key", "project_key",
                                                                          "issue_type", "product_ref", "sku", "pl")]
     assert extra and all(i.get("handoff_only") and not i["required"] and i.get("advanced") for i in extra)
-    assert me["version"] == "1.2.5"  # 1.2.2 = published (AD-24), 1.2.3 = AD-25, 1.2.4 = AD-27, 1.2.5 = AD-28; inputs as 1.2.1
+    assert me["version"] == "1.2.6"  # 1.2.2 = published (AD-24), 1.2.3 = AD-25, 1.2.4 = AD-27, 1.2.5/1.2.6 = AD-28; inputs as 1.2.1

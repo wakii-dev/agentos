@@ -2804,6 +2804,198 @@
               ]
             }
           ]
+        },
+        "may-loc-nuoc/mau-may-loc-nuoc-kg11a6?sku=99022020": {
+          "skuCode": "99022020",
+          "productType": {
+            "code": "PT-MOCK-03",
+            "name": "Máy lọc nước (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "Thông tin hàng hoá",
+              "attributes": [
+                {
+                  "propertyName": "origin",
+                  "displayName": "Xuất xứ",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Việt Nam",
+                      "displayValue": "Việt Nam"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "warrantyMonth",
+                  "displayName": "Thời gian bảo hành",
+                  "unit": "tháng",
+                  "values": [
+                    {
+                      "value": "24",
+                      "displayValue": "24"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thiết kế & Trọng lượng",
+              "attributes": [
+                {
+                  "propertyName": "dimensions",
+                  "displayName": "Kích thước",
+                  "unit": null,
+                  "values": []
+                },
+                {
+                  "propertyName": "weight",
+                  "displayName": "Trọng lượng",
+                  "unit": "kg",
+                  "values": [
+                    {
+                      "value": "25",
+                      "displayValue": "25"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thông số cơ bản",
+              "attributes": [
+                {
+                  "propertyName": "filterType",
+                  "displayName": "Loại máy lọc",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Máy lọc nước RO nóng nguội lạnh",
+                      "displayValue": "Máy lọc nước RO nóng nguội lạnh"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "voltage",
+                  "displayName": "Điện áp",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "220V - 50Hz",
+                      "displayValue": "220V - 50Hz"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "power",
+                  "displayName": "Công suất",
+                  "unit": null,
+                  "values": []
+                }
+              ]
+            }
+          ]
+        },
+        "may-loc-nuoc/mau-may-loc-nuoc-kg11a6-du?sku=99022021": {
+          "skuCode": "99022021",
+          "productType": {
+            "code": "PT-MOCK-03",
+            "name": "Máy lọc nước (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "Thông tin hàng hoá",
+              "attributes": [
+                {
+                  "propertyName": "origin",
+                  "displayName": "Xuất xứ",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Việt Nam",
+                      "displayValue": "Việt Nam"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "warrantyMonth",
+                  "displayName": "Thời gian bảo hành",
+                  "unit": "tháng",
+                  "values": [
+                    {
+                      "value": "24",
+                      "displayValue": "24"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thiết kế & Trọng lượng",
+              "attributes": [
+                {
+                  "propertyName": "dimensions",
+                  "displayName": "Kích thước",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "360 x 430 x 900 mm",
+                      "displayValue": "360 x 430 x 900 mm"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "weight",
+                  "displayName": "Trọng lượng",
+                  "unit": "kg",
+                  "values": [
+                    {
+                      "value": "25",
+                      "displayValue": "25"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thông số cơ bản",
+              "attributes": [
+                {
+                  "propertyName": "filterType",
+                  "displayName": "Loại máy lọc",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Máy lọc nước RO nóng nguội lạnh",
+                      "displayValue": "Máy lọc nước RO nóng nguội lạnh"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "voltage",
+                  "displayName": "Điện áp",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "220V - 50Hz",
+                      "displayValue": "220V - 50Hz"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "power",
+                  "displayName": "Công suất",
+                  "unit": "W",
+                  "values": [
+                    {
+                      "value": "580",
+                      "displayValue": "580"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         }
       },
       "annotations": {
