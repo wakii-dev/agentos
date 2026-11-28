@@ -5,11 +5,12 @@
     "RANH GIỚI VỚI 12d (spec 12c R-7, §Design): s01 (nguồn) và s05x_variant (ra ĐÚNG hai cột chữ hieu_luc_tu_ngay = X dd/MM/yyyy, phuong_an = AB) là phần riêng; mọi bước khác là phần dùng chung, giống hệt giữa 12c và 12d — services/tests/test_hr_bhxh_increase_pack.py (shared_steps / assert_shared_steps_equal) đỏ khi lệch. Nguồn của 12d phải có cùng tên cột, kể cả contractSignDate (AD) và dualInsuranceFlag (check co_2_noi_trong).",
     "Quyết định HR (spec OQ, 2026-11-03): X = AD = contractSignDate; AB = TL khi dualInsuranceFlag true, còn lại TM (null ⇒ TM + lý do co_2_noi_trong, severity warn; #2004 B 2026-11-12: ON của #1981 là nhầm, ON thuộc 12d #2002 — bước chung s05/s06 vẫn nhận cả TM lẫn ON); AE 32 / 0,5 và AF 1 / 6 theo AB (ON như TM), bỏ qua socialInsuranceRate; AG = 1 khi chưa có số sổ (không ghi lỗi); AC = số thứ tự (s08 column_map.row_number, template_report_fill@1.2.0); vùng + KCB tra theo wardCode cho cả FO lẫn BO (như 12a R-21); mã tỉnh KCB pad 2 chữ số; AM = VN, AN = 01; AR = AP, AS = AQ; CCCD / SĐT chỉ kiểm trống.",
     "Khối mcp_servers lc-inside-hr phải giống hệt ở cả ba fragment (finisher từ chối hai khai báo khác nhau) — đổi ở đây thì đổi cả wf_hr_12a.json và wf_hr_12b.json.",
-    "2026-11-27 (spec hr-12-fptshop-tenant, B duyệt 2026-11-27; #2540): mở cho FPT Shop (tenants fptshop + long_chau, cùng nhân viên số An BHXH, thao tác y hệt Long Châu — R-8). Bước nguồn gọi skill_ref mcp_${tenant.hr_inside}_get_… (tenant_params của authoring: lc_inside_hr ở Long Châu, ict_inside_hr ở FPT Shop) và fragment khai thêm server aegis ict-inside-hr (MR !436). Định nghĩa đã gắn của long_chau giữ nguyên byte (R-4) nên version không đổi; check_pack_versions so bản đã gắn của từng tenant."
+    "2026-11-27 (spec hr-12-fptshop-tenant, B duyệt 2026-11-27; #2540): mở cho FPT Shop (tenants fptshop + long_chau, cùng nhân viên số An BHXH, thao tác y hệt Long Châu — R-8). Bước nguồn gọi skill_ref mcp_${tenant.hr_inside}_get_… (tenant_params của authoring: lc_inside_hr ở Long Châu, ict_inside_hr ở FPT Shop) và fragment khai thêm server aegis ict-inside-hr (MR !436). Định nghĩa đã gắn của long_chau giữ nguyên byte (R-4) nên version không đổi; check_pack_versions so bản đã gắn của từng tenant.",
+    "2026-11-28 (#2542): kỳ không có nhân viên (nguồn trả 0 dòng) không còn là lỗi mẫu — bước điền không tạo file và ghi 'Không có dữ liệu trong kỳ này nên không tạo file.' (operations/report.py), bước duyệt s09_approval có guard s08_fill.report.row_count > 0 nên không hỏi HR khi không có dòng; version 1.1.1 → 1.1.2."
   ],
   "workflow": {
     "id": "wf_hr_12c",
-    "version": "1.1.1",
+    "version": "1.1.2",
     "status": "published",
     "domain": "hr",
     "name": "HR-12c - Tăng BHXH do ký HĐLĐ lần đầu",
@@ -788,6 +789,7 @@
         },
         {
           "id": "s09_approval",
+          "guard": "s08_fill.report.row_count > 0",
           "title": "HR duyệt file D02-LT tăng (HR tự nộp phần mềm BHXH)",
           "type": "approval",
           "depends_on": [
