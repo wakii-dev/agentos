@@ -4,7 +4,8 @@
     "Nguồn: aegis lc-inside-hr.getFirstContractEmployees (aegis 17f0dbd, EmployeeFirstContractDto 21 trường, L0, chỉ đọc, token của người chạy). Không bước LLM; dòng lỗi không bao giờ bị bỏ (lý do ở cột ghi_chu = BN).",
     "RANH GIỚI VỚI 12d (spec 12c R-7, §Design): s01 (nguồn) và s05x_variant (ra ĐÚNG hai cột chữ hieu_luc_tu_ngay = X dd/MM/yyyy, phuong_an = AB) là phần riêng; mọi bước khác là phần dùng chung, giống hệt giữa 12c và 12d — services/tests/test_hr_bhxh_increase_pack.py (shared_steps / assert_shared_steps_equal) đỏ khi lệch. Nguồn của 12d phải có cùng tên cột, kể cả contractSignDate (AD) và dualInsuranceFlag (check co_2_noi_trong).",
     "Quyết định HR (spec OQ, 2026-11-03): X = AD = contractSignDate; AB = TL khi dualInsuranceFlag true, còn lại TM (null ⇒ TM + lý do co_2_noi_trong, severity warn; #2004 B 2026-11-12: ON của #1981 là nhầm, ON thuộc 12d #2002 — bước chung s05/s06 vẫn nhận cả TM lẫn ON); AE 32 / 0,5 và AF 1 / 6 theo AB (ON như TM), bỏ qua socialInsuranceRate; AG = 1 khi chưa có số sổ (không ghi lỗi); AC = số thứ tự (s08 column_map.row_number, template_report_fill@1.2.0); vùng + KCB tra theo wardCode cho cả FO lẫn BO (như 12a R-21); mã tỉnh KCB pad 2 chữ số; AM = VN, AN = 01; AR = AP, AS = AQ; CCCD / SĐT chỉ kiểm trống.",
-    "Khối mcp_servers lc-inside-hr phải giống hệt ở cả ba fragment (finisher từ chối hai khai báo khác nhau) — đổi ở đây thì đổi cả wf_hr_12a.json và wf_hr_12b.json."
+    "Khối mcp_servers lc-inside-hr phải giống hệt ở cả ba fragment (finisher từ chối hai khai báo khác nhau) — đổi ở đây thì đổi cả wf_hr_12a.json và wf_hr_12b.json.",
+    "2026-11-27 (spec hr-12-fptshop-tenant, B duyệt 2026-11-27; #2540): mở cho FPT Shop (tenants fptshop + long_chau, cùng nhân viên số An BHXH, thao tác y hệt Long Châu — R-8). Bước nguồn gọi skill_ref mcp_${tenant.hr_inside}_get_… (tenant_params của authoring: lc_inside_hr ở Long Châu, ict_inside_hr ở FPT Shop) và fragment khai thêm server aegis ict-inside-hr (MR !436). Định nghĩa đã gắn của long_chau giữ nguyên byte (R-4) nên version không đổi; check_pack_versions so bản đã gắn của từng tenant."
   ],
   "workflow": {
     "id": "wf_hr_12c",
@@ -12,7 +13,7 @@
     "status": "published",
     "domain": "hr",
     "name": "HR-12c - Tăng BHXH do ký HĐLĐ lần đầu",
-    "description": "Tăng BHXH do ký HĐLĐ lần đầu (mẫu D02-LT): lấy danh sách nhân viên ký hợp đồng lao động lần đầu trong kỳ từ Inside (aegis lc-inside-hr), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm và nơi KCB theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tính các cột vàng của mẫu D02-LT chiều tăng (ngày hiệu lực, phương án TM/TL theo cờ đóng BHXH 2 nơi, tỷ lệ, đối tượng, địa chỉ và phường thường trú, số điện thoại), kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú lỗi), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày.",
+    "description": "Tăng BHXH do ký HĐLĐ lần đầu (mẫu D02-LT): lấy danh sách nhân viên ký hợp đồng lao động lần đầu trong kỳ từ Inside (aegis lc-inside-hr ở Long Châu, ict-inside-hr ở FPT Shop), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm và nơi KCB theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tính các cột vàng của mẫu D02-LT chiều tăng (ngày hiệu lực, phương án TM/TL theo cờ đóng BHXH 2 nơi, tỷ lệ, đối tượng, địa chỉ và phường thường trú, số điện thoại), kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú lỗi), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày.",
     "source_ref": "docs/specs/hr-12c-bhxh-increase-new-contract.html",
     "golden": "services/tests/fixtures/workflow_golden/wf_hr_12c.jsonl",
     "data_classes": [
@@ -101,7 +102,7 @@
           "type": "ai_generated",
           "depends_on": [],
           "skill_ref": {
-            "skill_id": "mcp_lc_inside_hr_get_first_contract_employees",
+            "skill_id": "mcp_${tenant.hr_inside}_get_first_contract_employees",
             "version": "1.0.0"
           },
           "params": {
@@ -820,12 +821,40 @@
         "getResignedEmployees",
         "getSalaryChangeEmployees"
       ]
+    },
+    {
+      "server_key": "ict-inside-hr",
+      "display_name": "Inside FPT Shop — nghỉ việc, HĐLĐ đầu, đổi lương",
+      "base_url": "http://mcp-mock-ict-inside-hr.agentos.svc.cluster.local:8000/mcp/ict-inside-hr",
+      "transport": "aegis",
+      "token_strategy": "user",
+      "delegation_level": "L0",
+      "timeout_s": 30,
+      "allow_tools": [
+        "getFirstContractEmployees",
+        "getResignedEmployees",
+        "getSalaryChangeEmployees"
+      ]
+    },
+    {
+      "server_key": "ict-hr-maternity",
+      "display_name": "Inside FPT Shop — nghỉ thai sản, hết thai sản",
+      "base_url": "http://mcp-mock-ict-hr-maternity.agentos.svc.cluster.local:8000/mcp/ict-hr-maternity",
+      "transport": "aegis",
+      "token_strategy": "user",
+      "delegation_level": "L0",
+      "timeout_s": 30,
+      "allow_tools": [
+        "getMaternityEndEmployees",
+        "getMaternityLeaveEmployees"
+      ]
     }
   ],
   "intent_labels": [
     "workflow:wf_hr_12c"
   ],
   "tenants": [
+    "fptshop",
     "long_chau"
   ]
 }

@@ -50,9 +50,11 @@ from services.runtime.workforce_seed import loader, pack_v2  # noqa: E402
 EXIT_USAGE = 4
 
 
-def compile_subject(pack: dict, workflow: dict, ctx: LintContext) -> tuple[Subject, list[Gap]]:
-    """The workflow as pack_lint sees it. A definition the loader refuses still yields a
-    subject (raw steps) plus one ``skill`` gap naming the refusal, so the other layers run."""
+def compile_subject(pack: dict, workflow: dict, ctx: LintContext,
+                    tenant: str | None = None) -> tuple[Subject, list[Gap]]:
+    """The workflow as pack_lint sees it (``tenant``: that instance's bound workflow). A
+    definition the loader refuses still yields a subject (raw steps) plus one ``skill`` gap
+    naming the refusal, so the other layers run."""
     where = f"$.workflows[{workflow.get('id')}]"
     steps, findings = resolve_usages(workflow, ctx, where)
     extra: list[Gap] = []
@@ -63,14 +65,16 @@ def compile_subject(pack: dict, workflow: dict, ctx: LintContext) -> tuple[Subje
         extra.append(gap("skill", "missing", "definition", f"loader từ chối compile: {exc}",
                          "python scripts/pack_lint.py <pack> và sửa theo finding"))
     subject = Subject(pack=pack, workflow=workflow, steps=steps, definition=definition,
-                      usage_findings=findings, where=where)
+                      usage_findings=findings, where=where, tenant=tenant)
     return subject, extra
 
 
 def assess(pack: dict, workflow: dict, ctx: LintContext, sources: Sources) -> dict:
     """The report document of one workflow (spec §Design "Output JSON")."""
-    subject, extra = compile_subject(pack, workflow, ctx)
-    gaps = extra + run_layers(ctx, subject, sources)
+    gaps: list[Gap] = []
+    for tenant, bound in pack_v2.tenant_bound_workflows(pack, [workflow]):  # each instance
+        subject, extra = compile_subject(pack, bound, ctx, tenant)  # (hr-12-fptshop-tenant R-2)
+        gaps += extra + run_layers(ctx, subject, sources)  # same gap twice ⇒ one (sort_gaps)
     return report_json(workflow=subject.wf_id, pack=subject.pack_id,
                        pack_version=pack.get("pack_version"),
                        generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),

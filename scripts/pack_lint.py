@@ -70,7 +70,7 @@ from _pack_lint_user_text import check_user_text  # noqa: E402
 from _pack_lint_workflow import (  # noqa: E402
     check_approvals, check_data_flow, check_golden, check_guards, check_handoffs,
     check_intent, check_rai, check_rule_tables, check_tables, check_tool_levels, check_tools,
-    pack_tool_index,
+    pack_tool_index, tenant_scope_findings,
 )
 from _pack_lint_zone import check_internal_gateway, check_zone  # noqa: E402
 
@@ -97,7 +97,15 @@ def lint_pack(pack: dict, ctx: LintContext) -> list[Finding]:
     tools, found = pack_tool_index(pack)
     findings += found + check_tool_levels(tools, ctx) + check_tables(pack, ctx)
     definitions = []
-    for i, workflow in enumerate(workflows):
+    try:  # hr-12-fptshop-tenant R-2: lint what each tenant instance publishes; the
+        # findings keep the canonical path, so a tenant-free finding dedupes to one
+        bound = [(i, tenant, wf) for i, canonical in enumerate(workflows)
+                 for tenant, wf in pack_v2.tenant_bound_workflows(pack, [canonical])]
+        params = pack_v2.tenant_params(pack)
+    except pack_v2.PackShapeError as exc:
+        return _dedupe(findings + [Finding("loader", "$.deployment", str(exc))])
+    scope_values: dict = {}  # tenant → tenant-scope inputs of its bound definitions
+    for i, tenant, workflow in bound:
         where = f"$.workflows[{i}]" if "workflows" in pack else "$.workflow"
         findings += check_step_shapes(pack, workflow, ctx, where)
         findings += check_sensitive_attributes(workflow, where)
@@ -117,13 +125,15 @@ def lint_pack(pack: dict, ctx: LintContext) -> list[Finding]:
                 continue  # nothing compiles; the loader finding says why
         definitions.append(definition)
         findings += check_readiness(workflow, definition, ctx, where)
-        findings += check_tools(pack, workflow, definition, tools, ctx, where)
+        findings += check_tools(pack, workflow, definition, tools, ctx, where,
+                                None if tenant is None else scope_values.setdefault(tenant, {}))
         findings += check_approvals(definition, ctx, where,
                                     workflow.get("data_classes"))
         findings += check_zone(workflow, definition, ctx, where)
         findings += check_guards(definition, ctx, where)
         findings += check_intent(pack, workflow, ctx, where)
         findings += check_golden(pack, workflow, ctx, where)
+    findings += tenant_scope_findings(scope_values, params)
     findings += check_rai(pack, definitions, ctx)
     return _dedupe(findings)
 

@@ -27,7 +27,8 @@ import sys
 from pathlib import Path
 
 PACK_DIR = "services/runtime/workforce_seed/packs/"
-_PACK_TABLES = Path(__file__).resolve().parents[1] / "services/runtime/workforce_seed/pack_tables.py"
+_ROOT = Path(__file__).resolve().parents[1]
+_PACK_TABLES = _ROOT / "services/runtime/workforce_seed/pack_tables.py"
 
 
 def _git(*args: str) -> str:
@@ -67,16 +68,83 @@ def _index(doc: dict) -> dict[tuple[str, str], dict]:
             units[("table", str(tb["name"]))] = tb
     for wf in doc.get("workflows") or []:
         if isinstance(wf, dict) and wf.get("id"):
-            units[("workflow", str(wf["id"]))] = wf
+            units[("workflow", str(wf["id"]))] = {**wf, _PUBLISHED: _published(doc, wf)}
     for sk in doc.get("skills") or []:
         if isinstance(sk, dict) and sk.get("skill_id"):
             units[(f"skill@{sk.get('version')}", str(sk["skill_id"]))] = sk
     return units
 
 
+#: Key of the installer's view of a workflow inside its ``_index`` entry (never in a pack).
+_PUBLISHED = "__published__"
+
+
+def _pack_v2():
+    """``workforce_seed.pack_v2`` (the ONE tenant binding). A hook interpreter without the
+    runtime's I/O libraries (no ``psycopg``: the package ``__init__`` pulls the loader) loads
+    the module alone — its imports are stdlib + ``runtime.intent`` — under a transient parent
+    package entry that is removed again. ``None`` when even that fails."""
+    if str(_ROOT) not in sys.path:
+        sys.path.append(str(_ROOT))
+    try:
+        from services.runtime.workforce_seed import pack_v2
+        return pack_v2
+    except ImportError:
+        pass
+    import types
+
+    pkg = "services.runtime.workforce_seed"
+    name = f"{pkg}.pack_v2"
+    if name in sys.modules:
+        return sys.modules[name]
+    stub = types.ModuleType(pkg)
+    stub.__path__ = [str(_ROOT / "services/runtime/workforce_seed")]
+    sys.modules[pkg] = stub
+    try:
+        spec = importlib.util.spec_from_file_location(name, stub.__path__[0] + "/pack_v2.py")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+        return module
+    except ImportError:
+        sys.modules.pop(name, None)
+        return None
+    finally:
+        if sys.modules.get(pkg) is stub:
+            del sys.modules[pkg]
+
+
+def _published(doc: dict, wf: dict) -> dict:
+    """What the installer hashes for each instance of ``wf`` (``loader.definition_hash`` of
+    the definition + triggers), by tenant: on an ``ho_shared`` pack one entry per tenant in
+    the workflow's scope with ``${tenant.<name>}`` bound (hr-12-fptshop-tenant R-4: moving a
+    per-tenant value into a tenant parameter publishes nothing new), else ``{None: the two
+    fields as written}``. The binding is ``pack_v2``'s own (:func:`_pack_v2`); if it cannot
+    load, the raw fields are compared — stricter, never a silent pass. Limit: only tenants
+    on both sides are compared, so a tenant dropped and re-added at the same version with
+    another definition passes here (the installer refuses it at deploy)."""
+    raw = {None: {"definition": wf.get("definition"), "triggers": wf.get("triggers")}}
+    deployment = doc.get("deployment")
+    if not (isinstance(deployment, dict) and deployment.get("kind") == "ho_shared"):
+        return raw
+    pack_v2 = _pack_v2()
+    if pack_v2 is None:
+        return raw
+    try:
+        return {tenant: {"definition": bound.get("definition"),
+                         "triggers": bound.get("triggers")}
+                for tenant, bound in pack_v2.tenant_bound_workflows(doc, [wf])}
+    except pack_v2.PackShapeError:
+        return raw  # an unbindable pack: the loader reports it; compare what is written
+
+
 def _differs(kind: str, prev: dict, unit: dict) -> bool:
     if kind == "table":  # only what ``pack_tables._install`` refuses (#2085 F-1)
         return _table_digest(prev) != _table_digest(unit)
+    if kind == "workflow":  # only what the installer refuses: an instance it already
+        before, after = prev[_PUBLISHED], unit[_PUBLISHED]  # published, now different (a
+        common = before.keys() & after.keys()  # tenant added or dropped is no edit)
+        return any(before[t] != after[t] for t in common) if common else before != after
     return prev != unit
 
 

@@ -5,7 +5,8 @@
     "RANH GIỚI VỚI 12a (spec R-5): s02m/s02j/s02t, s02a, s02b, s03, s04, s06b giống hệt wf_hr_12a (chỉ s02a đọc ${s01_list_long_leave.data} thay cho bước nguồn của 12a) — services/tests/test_hr_bhxh_long_leave_pack.py đỏ khi lệch. Khác 12a: Z = leaveFrom; AA = tháng kỳ chạy (form) MM/yyyy; AB = OF (ODS) / KL (OKL) theo leaveTypeCode; AD = Z; AG và X, Y, AC, AF, AH để trống; F kiểm đủ 12 số (B F-09).",
     "Tháng kỳ chạy vào biểu thức (spec §Design): run_month và run_year là input của lượt chạy (kiểu integer), không phải cột của dòng; s05k gắn khoá hằng khoa_ky = '1', s05r nối bảng một dòng [{khoa_ky: '1', run_month: ${run_month}, run_year: ${run_year}}] (runtime thay ${ref} trong bảng literal) nên mọi dòng có hai cột đó và số dòng giữ nguyên; s05_derive ghép AA = MM/yyyy (tháng đệm số 0). Không thêm op, skill hay tham số engine (cùng đường với 12e).",
     "Thẻ duyệt (spec R-10): s06c đếm dòng có lý do ở AJ bằng rule_check_summary (thư viện); s09 đọc ${s06c_error_count.verdict.by_check.dong_co_loi}, ${run_month}/${run_year}, ${s01_list_long_leave.totalEmployee}.",
-    "Bảng hr_bhxh_insurance_rate_codes và khối mcp_servers lc-hr-long-leave chỉ do fragment này khai (aegis MR !348: server riêng vì dữ liệu sức khoẻ) (finisher từ chối hai khai báo khác nhau)."
+    "Bảng hr_bhxh_insurance_rate_codes và khối mcp_servers lc-hr-long-leave chỉ do fragment này khai (aegis MR !348: server riêng vì dữ liệu sức khoẻ) (finisher từ chối hai khai báo khác nhau).",
+    "2026-11-27 (spec hr-12-fptshop-tenant, B duyệt 2026-11-27; #2540): mở cho FPT Shop (tenants fptshop + long_chau, cùng nhân viên số An BHXH, thao tác y hệt Long Châu — R-8). Bước nguồn gọi skill_ref mcp_${tenant.hr_long_leave}_get_… (tenant_params của authoring: lc_hr_long_leave ở Long Châu, ict_hr_long_leave ở FPT Shop) và fragment khai thêm server aegis ict-hr-long-leave (MR !436). Định nghĩa đã gắn của long_chau giữ nguyên byte (R-4) nên version không đổi; check_pack_versions so bản đã gắn của từng tenant."
   ],
   "workflow": {
     "id": "wf_hr_12f",
@@ -13,7 +14,7 @@
     "status": "published",
     "domain": "hr",
     "name": "HR-12f - Giảm BHXH nghỉ ốm / không lương",
-    "description": "Giảm BHXH do nghỉ ốm dài ngày hoặc nghỉ không lương trên 14 ngày (mẫu D02-LT, phương án OF / KL): lấy danh sách nhân viên nghỉ ốm (ODS) hoặc nghỉ không lương (OKL) của tháng chạy từ Inside (aegis lc-inside-hr, theo tháng và năm), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tra chức danh khai BHXH, giải mã tỷ lệ đóng, tra Mã Vùng BHXH theo mã phường wardCode, chuẩn hoá địa chỉ nơi làm việc, tính các cột vàng (ngày bắt đầu nghỉ, tháng kỳ chạy, phương án OF / KL theo loại nghỉ), kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú AJ, gồm kiểm CCCD đủ 12 số), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay, chọn tháng và năm.",
+    "description": "Giảm BHXH do nghỉ ốm dài ngày hoặc nghỉ không lương trên 14 ngày (mẫu D02-LT, phương án OF / KL): lấy danh sách nhân viên nghỉ ốm (ODS) hoặc nghỉ không lương (OKL) của tháng chạy từ Inside (aegis lc-hr-long-leave ở Long Châu, ict-hr-long-leave ở FPT Shop, theo tháng và năm), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tra chức danh khai BHXH, giải mã tỷ lệ đóng, tra Mã Vùng BHXH theo mã phường wardCode, chuẩn hoá địa chỉ nơi làm việc, tính các cột vàng (ngày bắt đầu nghỉ, tháng kỳ chạy, phương án OF / KL theo loại nghỉ), kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú AJ, gồm kiểm CCCD đủ 12 số), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay, chọn tháng và năm.",
     "source_ref": "docs/specs/hr-12f-bhxh-decrease-long-leave.html",
     "golden": "services/tests/fixtures/workflow_golden/wf_hr_12f.jsonl",
     "data_classes": [
@@ -105,7 +106,7 @@
           "type": "ai_generated",
           "depends_on": [],
           "skill_ref": {
-            "skill_id": "mcp_lc_hr_long_leave_get_long_leave_employees",
+            "skill_id": "mcp_${tenant.hr_long_leave}_get_long_leave_employees",
             "version": "1.0.0"
           },
           "params": {
@@ -761,12 +762,25 @@
       "allow_tools": [
         "getLongLeaveEmployees"
       ]
+    },
+    {
+      "server_key": "ict-hr-long-leave",
+      "display_name": "Inside FPT Shop — nghỉ ốm / không lương >14 ngày",
+      "base_url": "http://mcp-mock-ict-hr-long-leave.agentos.svc.cluster.local:8000/mcp/ict-hr-long-leave",
+      "transport": "aegis",
+      "token_strategy": "user",
+      "delegation_level": "L0",
+      "timeout_s": 30,
+      "allow_tools": [
+        "getLongLeaveEmployees"
+      ]
     }
   ],
   "intent_labels": [
     "workflow:wf_hr_12f"
   ],
   "tenants": [
+    "fptshop",
     "long_chau"
   ]
 }
