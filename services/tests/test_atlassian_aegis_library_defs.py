@@ -295,7 +295,7 @@ def test_the_generated_draft_follows_the_role_read_back_with_the_actor_lookup():
     assert follow["inputs"] == {"entries": "${s04e_jira_get_project_role.actors}",
                                 "name": "TODO_AUTHOR"}
     assert list(steps).index("s04e_jira_get_project_role") > list(steps).index(
-        "s04d_grant_user_access")  # only AFTER every write
+        "s04c_confluence_grant_space")  # only AFTER every write (#2551: no Tailieu write)
 
 
 def test_the_read_back_follow_up_is_guarded_like_the_read_it_follows():

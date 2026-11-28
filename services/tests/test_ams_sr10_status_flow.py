@@ -199,19 +199,13 @@ def test_w1_04_stop_reason_names_what_is_missing_not_a_template():
 GRANT = "wf_ams_access_grant"
 GRANT_ROWS = [
     ("jira", {"jira_group_added": "tads-users", "jira_role_added": "Developers",
-              "jira_project": "TADS", "space_key": "", "conf_done": None, "conf_ops": None,
-              "doc_group": "", "doc_audit": ""},
+              "jira_project": "TADS", "space_key": "", "conf_done": None, "conf_ops": None},
      "Đã cấp quyền cho User 39668 trên Jira. Jira: group tads-users, vai trò Developers — "
      "project TADS."),
     ("confluence", {"jira_group_added": "", "jira_role_added": "", "jira_project": "",
-                    "space_key": "SPMAU", "conf_done": True, "conf_ops": ["space.read"],
-                    "doc_group": "", "doc_audit": ""},
+                    "space_key": "SPMAU", "conf_done": True, "conf_ops": ["space.read"]},
      "Đã cấp quyền cho User 39668 trên Confluence. Confluence: quyền space space.read cho "
      "đúng tài khoản — space SPMAU."),
-    ("tailieu", {"jira_group_added": "", "jira_role_added": "", "jira_project": "",
-                 "space_key": "", "conf_done": None, "conf_ops": None, "doc_group": "tl-mau",
-                 "doc_audit": "AUD-1"},
-     "Đã cấp quyền cho User 39668 trên Tailieu. Tailieu: group tl-mau — mã audit AUD-1."),
 ]
 
 
@@ -237,7 +231,7 @@ def test_sr_10_1_hands_w1_04_a_result_and_cause_it_accepts(system, granted, resu
     item_key, so two systems' conclusions are never deduped into one."""
     from services.runtime.triggers.targets import check_declared_inputs
 
-    assert (_wf(W6, SR10)["version"], _wf(W6, GRANT)["version"]) == ("1.26.2", "1.0.0")
+    assert (_wf(W6, SR10)["version"], _wf(W6, GRANT)["version"]) == ("2.0.0", "2.0.0")  # #2551: no Tailieu
     assert not any("wf_ams_w1_04" in json.dumps(s.get("params") or {})
                    for s in _steps(W6, SR10).values())
     child = _steps(W6, GRANT)

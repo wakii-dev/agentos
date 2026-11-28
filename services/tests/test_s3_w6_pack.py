@@ -43,7 +43,6 @@ AUTHOR_KEYS = {"params", "approver_role", "approver_from", "guard", "degrade_whe
 L3_WRITES = {("uservices", "create_fim_ticket"), ("dsms-shop-write", "createDsmsShop"),
              ("dsms-shop-write", "updateDsmsShop"), ("dsms-shop-write", "createDsmsWarehouse"),
              ("jira-confluence", "grant_user_access"),
-             ("doc-library", "grant_user_access"),
              # aegis (spec mcp-aegis-jira-confluence): grants + the ticket comment are L3
              ("jira-admin", "jira_add_user_to_project_role"),
              ("jira-admin", "jira_add_user_to_group"),  # R-19: Jira by group
@@ -334,7 +333,7 @@ def vault():
     return TestSessionVault()
 
 
-SERVERS = ["iam", "jira-confluence", "epayment", "uservices", "doc-library",
+SERVERS = ["iam", "jira-confluence", "epayment", "uservices",
            "outside", "mrp"]  # the aegis servers carry their own PAT header names (pack)
 
 
@@ -343,7 +342,7 @@ def test_installs_per_tenant_and_publishes_only_once_bound(db, pg_conn, vault):
 
     install_libraries(("library-iam", "library-jira-confluence", "library-workflow",
                        "library-epayment", "library-uservices", "library-dsms",
-                       "library-doc-library", "library-outside", "library-mrp",
+                       "library-outside", "library-mrp",
                        "library-atlassian-aegis", "library-table"))
     owner = _pack()["worker"]["owner_sub"]
     assert seed_cli(["--pack", PACK_ID]) == 0
