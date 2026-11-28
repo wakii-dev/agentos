@@ -6,11 +6,12 @@
     "Tháng kỳ chạy vào biểu thức (spec §Design): run_month và run_year là input của lượt chạy (kiểu integer), không phải cột của dòng; s05k gắn khoá hằng khoa_ky = '1', s05r nối bảng một dòng [{khoa_ky: '1', run_month: ${run_month}, run_year: ${run_year}}] (runtime thay ${ref} trong bảng literal) nên mọi dòng có hai cột đó và số dòng giữ nguyên; s05_derive ghép AA = MM/yyyy (tháng đệm số 0). Không thêm op, skill hay tham số engine (cùng đường với 12e).",
     "Thẻ duyệt (spec R-10): s06c đếm dòng có lý do ở AJ bằng rule_check_summary (thư viện); s09 đọc ${s06c_error_count.verdict.by_check.dong_co_loi}, ${run_month}/${run_year}, ${s01_list_long_leave.totalEmployee}.",
     "Bảng hr_bhxh_insurance_rate_codes và khối mcp_servers lc-hr-long-leave chỉ do fragment này khai (aegis MR !348: server riêng vì dữ liệu sức khoẻ) (finisher từ chối hai khai báo khác nhau).",
-    "2026-11-27 (spec hr-12-fptshop-tenant, B duyệt 2026-11-27; #2540): mở cho FPT Shop (tenants fptshop + long_chau, cùng nhân viên số An BHXH, thao tác y hệt Long Châu — R-8). Bước nguồn gọi skill_ref mcp_${tenant.hr_long_leave}_get_… (tenant_params của authoring: lc_hr_long_leave ở Long Châu, ict_hr_long_leave ở FPT Shop) và fragment khai thêm server aegis ict-hr-long-leave (MR !436). Định nghĩa đã gắn của long_chau giữ nguyên byte (R-4) nên version không đổi; check_pack_versions so bản đã gắn của từng tenant."
+    "2026-11-27 (spec hr-12-fptshop-tenant, B duyệt 2026-11-27; #2540): mở cho FPT Shop (tenants fptshop + long_chau, cùng nhân viên số An BHXH, thao tác y hệt Long Châu — R-8). Bước nguồn gọi skill_ref mcp_${tenant.hr_long_leave}_get_… (tenant_params của authoring: lc_hr_long_leave ở Long Châu, ict_hr_long_leave ở FPT Shop) và fragment khai thêm server aegis ict-hr-long-leave (MR !436). Định nghĩa đã gắn của long_chau giữ nguyên byte (R-4) nên version không đổi; check_pack_versions so bản đã gắn của từng tenant.",
+    "2026-11-28 (#2542): kỳ không có nhân viên (nguồn trả 0 dòng) không còn là lỗi mẫu — bước điền không tạo file và ghi 'Không có dữ liệu trong kỳ này nên không tạo file.' (operations/report.py), bước duyệt s09_approval có guard s08_fill.report.row_count > 0 nên không hỏi HR khi không có dòng; version 1.0.1 → 1.0.2."
   ],
   "workflow": {
     "id": "wf_hr_12f",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "status": "published",
     "domain": "hr",
     "name": "HR-12f - Giảm BHXH nghỉ ốm / không lương",
@@ -700,6 +701,7 @@
         },
         {
           "id": "s09_approval",
+          "guard": "s08_fill.report.row_count > 0",
           "title": "HR duyệt file D02-LT giảm BHXH nghỉ ốm / không lương (HR tự nộp phần mềm BHXH)",
           "type": "approval",
           "depends_on": [

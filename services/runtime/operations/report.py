@@ -51,6 +51,8 @@ from .base import OpContext, OperationError, ReportArtifact, register
 
 #: Cap of files one ``split_by`` deliverable may produce (spec hr-16 G-2); over it ⇒ fail loud.
 REPORT_SPLIT_MAX_FILES = 500
+#: Note of a template deliverable whose table is untyped-empty (#2542) — shown on the result.
+NO_DATA_NOTE = "Không có dữ liệu trong kỳ này nên không tạo file."
 _UNSAFE_NAME_CHARS = re.compile(r"[^\w.\-]+")
 
 
@@ -153,6 +155,13 @@ def _render_requested(report: CanonicalReport, request: DeliveryRequest, languag
     A grouped png (#2297) fills ``{column}`` in its title / source line, reads its own header
     row (``header_key``) and, over ``max_groups``, renders nothing and records ``over_cap``."""
     if not request.split_by:
+        if request.template and report.frame.shape == (0, 0):
+            # Untyped-empty (AD-13, #2542): the source answered with no rows, so no column was
+            # ever known and no marker of the template can be matched. "No data in" is not a
+            # template error: no file, and a note that says why (same outcome as split_by).
+            if warnings is not None:
+                warnings.append(NO_DATA_NOTE)
+            return []
         return [render_delivery(report, request, language, template_loader=loader,
                                 warnings=warnings, diff=diff, header=header)]
     column, frame = request.split_by, report.frame

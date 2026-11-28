@@ -6,11 +6,12 @@
     "Quyết định B / HR (2026-11-03): X = AD = maternityEndDate + 1 (ô ngày Excel dd/mm/yyyy; OQ-8); AG để trống; thiếu số sổ ⇒ dòng vẫn có, C trống, BN 'Thiếu số sổ BHXH' (cờ bat_buoc_so_so_bhxh = true bật check chung thieu_so_so_bhxh); AB = TL khi dualInsuranceFlag true, còn lại ON (v9 #2002 như 12c v8; null ⇒ ON + lý do co_2_noi_trong_on, warn); AC = số thứ tự; không đối chiếu 12b (OQ-7). OQ-10 (maternityEndDate có phải ngày nghỉ cuối) còn chờ xác nhận trên CI: nếu là ngày đi làm lại thì bỏ dt_add_days ở X, AD.",
     "Check chung ngay_ky_dau_khong_doc_duoc (cột ngay_ky_qd trống ⇒ 'Không đọc được ngày hiệu lực') là câu chung của 12c và 12d (B chốt 2026-11-03); vì AD = X, ngày lỗi ghi hai câu cùng nghĩa (cột X và câu chung), tính theo hai check riêng.",
     "Khối mcp_servers lc-inside-hr phải giống hệt ở cả bốn fragment (finisher từ chối hai khai báo khác nhau) — đổi ở đây thì đổi cả wf_hr_12a.json, wf_hr_12b.json và wf_hr_12c.json.",
-    "2026-11-27 (spec hr-12-fptshop-tenant, B duyệt 2026-11-27; #2540): mở cho FPT Shop (tenants fptshop + long_chau, cùng nhân viên số An BHXH, thao tác y hệt Long Châu — R-8). Bước nguồn gọi skill_ref mcp_${tenant.hr_maternity}_get_… (tenant_params của authoring: lc_inside_hr ở Long Châu, ict_hr_maternity ở FPT Shop) và fragment khai thêm server aegis ict-hr-maternity (MR !436). Định nghĩa đã gắn của long_chau giữ nguyên byte (R-4) nên version không đổi; check_pack_versions so bản đã gắn của từng tenant."
+    "2026-11-27 (spec hr-12-fptshop-tenant, B duyệt 2026-11-27; #2540): mở cho FPT Shop (tenants fptshop + long_chau, cùng nhân viên số An BHXH, thao tác y hệt Long Châu — R-8). Bước nguồn gọi skill_ref mcp_${tenant.hr_maternity}_get_… (tenant_params của authoring: lc_inside_hr ở Long Châu, ict_hr_maternity ở FPT Shop) và fragment khai thêm server aegis ict-hr-maternity (MR !436). Định nghĩa đã gắn của long_chau giữ nguyên byte (R-4) nên version không đổi; check_pack_versions so bản đã gắn của từng tenant.",
+    "2026-11-28 (#2542): kỳ không có nhân viên (nguồn trả 0 dòng) không còn là lỗi mẫu — bước điền không tạo file và ghi 'Không có dữ liệu trong kỳ này nên không tạo file.' (operations/report.py), bước duyệt s09_approval có guard s08_fill.report.row_count > 0 nên không hỏi HR khi không có dòng; version 1.1.0 → 1.1.1."
   ],
   "workflow": {
     "id": "wf_hr_12d",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "status": "published",
     "domain": "hr",
     "name": "HR-12d - Tăng BHXH do nghỉ thai sản đi làm lại",
@@ -791,6 +792,7 @@
         },
         {
           "id": "s09_approval",
+          "guard": "s08_fill.report.row_count > 0",
           "title": "HR duyệt file D02-LT tăng (HR tự nộp phần mềm BHXH)",
           "type": "approval",
           "depends_on": [

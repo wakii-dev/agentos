@@ -11,11 +11,12 @@
     "Chỉ chạy tay (B 2026-10-31: tạm chưa chạy theo lịch; OQ-14 hoãn) — triggers chỉ còn chat / chạy tay với từ ngày / đến ngày. File mẫu (bhxh_template) và file quy đổi (bhxh_mapping) đều là input 'stored' (R-11, R-20): chủ quy trình lưu một lần trên trang cấu hình; lượt chạy không chọn file dùng bản mới nhất, chọn file thì chỉ lượt đó dùng file mới; chưa lưu thì dừng báo thiếu đầu vào.",
     "2026-11-02 v2.3 (B, R-21..R-23): file quy đổi mới 'Mapping HR-12' — vùng + Mã Vùng BHXH tra theo mã phường wardCode của Inside (cả FO lẫn BO, bỏ tra theo mã kho; sheet 'Mã Vùng BHXH'); sheet 'Chức danh'; sheet 'Mapping tỉnh' có HAI bảng đặt cạnh nhau (tỉnh A→B, phường D→E) ⇒ hai phép replace_by_table cùng bảng, dòng trống cả hai phía của bảng ngắn được bỏ qua; bảng tỷ lệ thành dữ liệu thật; lý do AB 'Tỷ lệ đóng chưa xác định được'; tên 'HR-12a - Giảm BHXH do nghỉ việc' (id kỹ thuật giữ nguyên).",
     "v2.4 (spec hr-12b-bhxh-decrease-maternity, B 2026-11-02): second workflow wf_hr_12b 'HR-12b - Giảm BHXH do nghỉ thai sản' in the SAME pack (one pack owns the lc-inside-hr server row: two packs would overwrite each other's allow_tools on sync). It is wf_hr_12a with exactly: s01 = aegis getMaternityLeaveEmployees (maternityLeaveDate instead of lastDay); Z/AA/AD = the maternity date itself (no +1); AG (ly_do) = 2; the unreadable-date reason; labels, names, intent, data_classes + health_data, output filename. Every other step is identical — services/tests/test_hr_bhxh_decrease_maternity_pack.py fails when the two drift. R-8: from_date / to_date of both workflows are type date (the run form draws the DatePicker; the value stays YYYY-MM-DD), so wf_hr_12a is 2.3.1.",
-    "2026-11-27 (spec hr-12-fptshop-tenant, B duyệt 2026-11-27; #2540): mở cho FPT Shop (tenants fptshop + long_chau, cùng nhân viên số An BHXH, thao tác y hệt Long Châu — R-8). Bước nguồn gọi skill_ref mcp_${tenant.hr_inside}_get_… (tenant_params của authoring: lc_inside_hr ở Long Châu, ict_inside_hr ở FPT Shop) và fragment khai thêm server aegis ict-inside-hr (MR !436). Định nghĩa đã gắn của long_chau giữ nguyên byte (R-4) nên version không đổi; check_pack_versions so bản đã gắn của từng tenant."
+    "2026-11-27 (spec hr-12-fptshop-tenant, B duyệt 2026-11-27; #2540): mở cho FPT Shop (tenants fptshop + long_chau, cùng nhân viên số An BHXH, thao tác y hệt Long Châu — R-8). Bước nguồn gọi skill_ref mcp_${tenant.hr_inside}_get_… (tenant_params của authoring: lc_inside_hr ở Long Châu, ict_inside_hr ở FPT Shop) và fragment khai thêm server aegis ict-inside-hr (MR !436). Định nghĩa đã gắn của long_chau giữ nguyên byte (R-4) nên version không đổi; check_pack_versions so bản đã gắn của từng tenant.",
+    "2026-11-28 (#2542): kỳ không có nhân viên (nguồn trả 0 dòng) không còn là lỗi mẫu — bước điền không tạo file và ghi 'Không có dữ liệu trong kỳ này nên không tạo file.' (operations/report.py), bước duyệt s09_approval có guard s08_fill.report.row_count > 0 nên không hỏi HR khi không có dòng; version 2.5.0 → 2.5.1."
   ],
   "workflow": {
     "id": "wf_hr_12a",
-    "version": "2.5.0",
+    "version": "2.5.1",
     "status": "published",
     "domain": "hr",
     "name": "HR-12a - Giảm BHXH do nghỉ việc",
@@ -598,6 +599,7 @@
         },
         {
           "id": "s09_approval",
+          "guard": "s08_fill.report.row_count > 0",
           "title": "HR duyệt file D02-LT (HR tự nộp phần mềm BHXH)",
           "type": "approval",
           "depends_on": [
