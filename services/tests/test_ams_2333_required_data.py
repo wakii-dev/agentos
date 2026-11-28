@@ -275,9 +275,9 @@ def test_the_evaluator_has_no_per_use_case_presence_rule_and_one_table_source():
     assert TABLE in _w1_tables() and TABLE not in {t["name"] for t in _load(W2)["tables"]}
     assert "s03r_required_values" in steps["s03_evaluator"]["depends_on"]
     assert steps["s03r_required_values"]["depends_on"] == ["s03r_required"]
-    assert _wf()["version"] == "1.73.0"  #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414: W1-01 1.57.2; #2375: W1-01 1.57.0; #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: 1.50.0 (s06_chat_confirm)
+    assert _wf()["version"] == "1.74.0"  #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414: W1-01 1.57.2; #2375: W1-01 1.57.0; #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: 1.50.0 (s06_chat_confirm)
     table = next(t for t in _load(W1)["tables"] if t["name"] == TABLE)
-    assert table["version"] == "1.1.14" and "ask" in [c["name"] for c in table["columns"]]  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user
+    assert table["version"] == "1.1.15" and "ask" in [c["name"] for c in table["columns"]]  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user
 
 
 def test_every_done_and_testing_use_case_of_the_sheet_has_rows():
@@ -360,7 +360,8 @@ _USER, _GOAL = "Mã user thao tác: NV-MOCK-011.", "Mong muốn: xác nhận l�
 #: what W1-01 s02_detect hands over: #2524 SR-23.2 also asks for the order code (#2538: or a 20–25 digit code in the text)
 _EXTRACTED = {"SR-23.2": {"order_code": "ICT-MOCK-0201"}}
 _FIELDS = {
-    "SR-23.1": ["Khách hủy đơn sau khi tạo đơn.", _USER, _GOAL],
+    "SR-23.1": ["58000000000000000000123", "Hành động: hủy đơn sau khi tạo đơn.",
+                _USER, "Mong muốn: xác nhận ai chốt đơn."],
     "SR-22.1": ["Khách hủy đơn sau khi tạo đơn.", _USER, _GOAL],
     "SR-23.2": ["Mã KM: KM230045.", "Áp lúc 10:02 ngày 04/11/2026.", _USER, _GOAL],
     "SR-22.2": ["Mã KM: KM230045.", "Áp lúc 10:02 ngày 04/11/2026.", _USER, _GOAL],
@@ -372,6 +373,11 @@ def _tickets(uc: str) -> list[tuple[str, str, list]]:
     """(id, description, comments): complete · «Mã KM:» / «Số HĐĐT» wording · the user answered
     in a comment · a field missing (goal)."""
     f = _FIELDS[uc]
+    if uc == "SR-23.1":
+        return [("complete", "\n".join(f), []),
+                ("user_in_a_comment", "\n".join(x for x in f if x != _USER),
+                 [{"author": "nv.mau02", "body": _USER}]),
+                ("goal_missing", "\n".join(f[:-1]), [])]
     no_user = [x for x in f if x != _USER]
     return [("complete", " ".join(f), []),
             ("user_in_a_comment", " ".join(no_user), [{"author": "nv.mau02", "body": _USER}]),
@@ -386,12 +392,15 @@ def _sr_facts(uc: str, description: str, comments: list, **chat) -> dict:
            "order_code": "ICT-MOCK-0201", "goal": None, "expected": None, "exp_no": None,
            "exp_date": None, "monitor_email": "mon@example.com", "ticket_error": "",
            "required": _table(TABLE)["rows"]} | chat
+    if uc == "SR-23.1":
+        row["order_code"] = None  # direct run obtains the number from the Jira snapshot
     return _derive(SR_WF[uc], "s00b_ticket_facts", [row])[0]
 
 
 def _sr_verdict(uc: str, description: str, comments: list) -> tuple[int, int]:
     got = _sr_facts(uc, description, comments)
-    return int(got["complete"]), len(list(got["missing"]))
+    missing = got["present"].count(0) if uc == "SR-23.1" else len(got["missing"])
+    return int(got["complete"]), missing
 
 
 @pytest.mark.parametrize("uc", sorted(SR_WF))
@@ -400,12 +409,40 @@ def test_w1_01_and_the_use_case_give_the_same_verdict_on_the_same_ticket(lib, uc
     complete, SR asks again). Both now run ams_ticket_required_check on summary + description +
     comments with the table's patterns ⇒ the same verdict. Red on the code before the fix."""
     for case, description, comments in _tickets(uc):
-        w1 = _run(lib, uc, text=description, comments=comments, extracted=_EXTRACTED.get(uc))["s03r_required"][
-            "rows_derived"][0]
+        run = _run(lib, uc, text=description, comments=comments, extracted=_EXTRACTED.get(uc))
+        w1 = run["s03r_required"]["rows_derived"][0]
+        if uc == "SR-23.1":
+            present = run["s03r_required_values"]["rows_derived"][0]["present"]
+            w1 = {"complete": int(0 not in present), "missing_list": [v for v in present if v == 0]}
         sr_complete, sr_missing = _sr_verdict(uc, description, comments)
         assert (int(w1["complete"]), len(list(w1["missing_list"]))) == \
             (sr_complete, sr_missing), (uc, case)
         assert w1["complete"] == (0 if case == "goal_missing" else 1), (uc, case)
+
+
+def test_sr231_so_comes_from_ticket_text_when_provided_disagrees():
+    """Whole-value captures follow the text. Contextual Vaccine captures accept supplied values."""
+    from services.tests._ams_required_check import required_check
+
+    step = _steps()["s03r_required_values"]
+
+    def capture(use_case, description, provided):
+        row = required_check([{"use_case": use_case, "required": _rows(), "summary": "",
+                               "description": description, "attachments": [], "comments": [],
+                               "provided": {"order_code": provided}, "agent_comment_times": []}])[0]
+        return _derive(step, {"s03r_required": {"rows_derived": [row]}})
+
+    order = "58000000000000000000123"
+    got = capture("SR-23.1", f"Số đơn: {order}", "OTHERCODE99")
+    assert got["values"]["order_code"] == order
+    assert got["present"] == [1, 0, 0, 0]
+    blank = capture("SR-23.1", "Số đơn:", "OTHERCODE99")
+    assert blank["values"] == {"order_code": ""} and blank["present"] == [0, 0, 0, 0]
+
+    for prefix in ("Mã đơn hàng: Vac-Text-01\n", ""):
+        control = capture("INC-11.1", prefix + "Mã phiếu khám: TK-Mau-123", "Vac-Provided-02")
+        assert control["values"] == {"order_code": "Vac-Provided-02", "ticket_code": "TK-Mau-123"}
+        assert control["present"] == [1, 0, 1]
 
 
 _TIME = "Áp lúc 10:02 ngày 04/11/2026."

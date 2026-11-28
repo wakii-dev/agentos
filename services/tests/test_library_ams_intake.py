@@ -278,18 +278,17 @@ def _sr231_rows() -> list[dict]:
 
 
 def _s00b_missing(ticket: dict, goal: str | None) -> list[str]:
-    """SR-23.1's own Bước 4.1 verdict as the workflow runs it — #2333: s00r_required (this
-    skill, through the workflow's own binding) then s00b_ticket_facts."""
+    """Run the workflow's gate and capture; an optional chat goal is never ticket evidence."""
     from services.tests.test_ams_2121_sr23_gapfix import _derive
 
-    row = {"description": ticket["description"], "summary": ticket["summary"], "goal": goal,
-           "order_code": ORDER, "required": _sr231_rows(), "ticket_error": None}
-    return list(_derive("wf_ams_sr_23_1", "s00b_ticket_facts", [row])[0]["missing"])
+    row = {**ticket, "goal": goal, "required": _sr231_rows(), "ticket_error": None}
+    facts = _derive("wf_ams_sr_23_1", "s00b_ticket_facts", [row])[0]
+    return [r["label"] for r, present in zip(facts["rules"], facts["present"], strict=True) if not present]
 
 
 SR231_TICKETS = [
-    {"summary": "Đơn hàng bị sai", "description": "*Mã user thao tác (NV):* nv_mock_011\n"
-     "Mô tả: user tạo đơn xong thì huỷ đơn\nMong muốn: kiểm tra giúp nguyên nhân"},
+    {"summary": "Đơn hàng bị sai", "description": "58000000000000000000123\n"
+     "User: *nv_mock_011*\nHành động: hủy đơn sau khi chốt.\nMong muốn: xác nhận ai chốt đơn."},
     {"summary": "Kiểm tra đơn", "description": "Nhờ kiểm tra giúp đơn này"},
     {"summary": "Hóa đơn", "description": "User: 12345\n||*Mong muốn*| |"},
     {"summary": "Sửa đơn", "description": "NV: abc123 đã sửa đơn hôm qua"},
@@ -302,7 +301,7 @@ def test_sr231_rows_behave_as_s00b_ticket_facts(ticket, goal):
     want = _s00b_missing(ticket, goal)
     out = _run(CHECK, [{"use_case": "SR-23.1", "required": _sr231_rows(),
                         "summary": ticket["summary"], "description": ticket["description"],
-                        "comments": [], "attachments": [], "provided": {"goal": goal},
+                        "comments": [], "attachments": [], "provided": {},
                         "agent_comment_times": []}])[0]
     assert out["has_rules"] == 1
     assert out["missing_list"] == want

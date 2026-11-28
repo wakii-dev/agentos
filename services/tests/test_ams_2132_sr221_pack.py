@@ -159,16 +159,28 @@ def test_step_5_hands_the_rsa_offline_team_so_w1_02_assigns_one_person():
 
 
 # ------------------------------------------------------------------------------- one source (R-2, R-3, R-4)
-def test_the_gate_rows_are_sr_23_1_s_and_the_ticket_is_read_with_its_expressions():
+def test_the_gate_keeps_shared_user_goal_patterns_and_reads_the_same_ticket_text():
+    """SR-23.1 has stricter action, employee and goal rules for its four ticket fields.
+    SR-22.1 retains the employee and goal patterns used by its other siblings.
+    """
     rows = _table("ams_required_fields")["rows"]
-    mine = [{k: v for k, v in r.items() if k != "use_case"} for r in rows if r["use_case"] == UC]
-    theirs = [{k: v for k, v in r.items() if k != "use_case"} for r in rows if r["use_case"] == "SR-23.1"]
-    assert mine == theirs and [r["field"] for r in mine] == ["action", "user", "goal"]
-    # #2333: no `computed`; the ticket text is the gate's (s00r_required), the same for both
-    for name in ("complete", "ticket_unread"):
-        assert _expr(WF, "s00b_ticket_facts", name) == _expr(SR231, "s00b_ticket_facts", name), name
-    assert _expr(WF, "s00b_ticket_facts", "missing") == _expr(SR231, "s00b_ticket_facts", "missing").replace(
-        "'SR-23.1'", "'SR-22.1'")
+
+    def patterns(use_case):
+        return {r["field"]: r["pattern"] for r in rows if r["use_case"] == use_case}
+
+    mine, fads = patterns(UC), patterns("SR-23.1")
+    assert list(mine) == ["action", "user", "goal"]
+    assert list(fads) == ["order_code", "action", "user", "goal"]
+    for field in ("user", "goal"):
+        assert mine[field] != fads[field]
+        for sibling in ("SR-22.2", "SR-23.2", "SR-23.3"):
+            if field == "user" and sibling == "SR-22.2":
+                assert field not in patterns(sibling)  # #2488
+            else:
+                assert patterns(sibling)[field] == mine[field]
+    from services.tests.test_ams_2121_sr23_gapfix import _text_exprs
+
+    assert _text_exprs(WF) == _text_exprs(SR231)
 
 
 def test_the_log_scope_is_sr_23_1_s_with_rsa_lc_times_and_the_lc_hint():
@@ -326,8 +338,8 @@ def test_w1_routes_fields_and_dispatch_carry_sr_22_1():
     act = next(s for s in w01["definition"]["steps"] if s["id"] == "s07c_action")
     # 1.38.0 / keywords 1.9.0: ci shipped 1.37.0 / 1.8.0 with the SR-22.2 voucher row (review F-1)
     # 1.38.0 / keywords 1.9.0: ci đã ship 1.37.0 / 1.8.0 có dòng voucher SR-22.2 (review F-1)
-    assert WF in act["params"]["allowed_targets"] and w01["version"] == "1.73.0"  #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2377: SR-24.01 image row (ghép ci); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414; #2375; #2394 rebind; #2321 INC-02.1 fields row; #2302 INC-12.3 route / keywords / INC-12.x fields (ci sync); #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5 (s06_chat_confirm); #2025 W1-01 1.47.1 (+ INC-06.1 target), then #2332 fields_plan@1.1.0, then #2333 s03r_required; #2205 (+ wf_ams_sr_24_1 target, above ci 1.46.1); #2293 route INC-13.1; #2275 library-ams-intake; #2219 monitor chosen (fields 1.19.0); #2177 monitor chosen (fields 1.18.0); #2263 SR-05.1 (fields 1.17.0); #2090 monitor chosen; #2259 (s07e/s07f single_card); #2253; #2091; #2218; #2171; #2190; #2192; #2160
-    assert _w1_table("ams_use_case_keywords")["version"] == "1.19.0"  # #2389: INC-02.2 three FADS rows (1.16.0); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2302 INC-12.3 rows (ci sync, above 1.13.0); #2205: + SR-24.01 keyword rows (ci 1.11.0); #2293 INC-13.1 «compare báo cáo quỹ»; #2253 INC-20.1 rows → INC-03.1
+    assert WF in act["params"]["allowed_targets"] and w01["version"] == "1.74.0"  #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2377: SR-24.01 image row (ghép ci); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414; #2375; #2394 rebind; #2321 INC-02.1 fields row; #2302 INC-12.3 route / keywords / INC-12.x fields (ci sync); #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5 (s06_chat_confirm); #2025 W1-01 1.47.1 (+ INC-06.1 target), then #2332 fields_plan@1.1.0, then #2333 s03r_required; #2205 (+ wf_ams_sr_24_1 target, above ci 1.46.1); #2293 route INC-13.1; #2275 library-ams-intake; #2219 monitor chosen (fields 1.19.0); #2177 monitor chosen (fields 1.18.0); #2263 SR-05.1 (fields 1.17.0); #2090 monitor chosen; #2259 (s07e/s07f single_card); #2253; #2091; #2218; #2171; #2190; #2192; #2160
+    assert _w1_table("ams_use_case_keywords")["version"] == "1.20.0"  # #2389: INC-02.2 three FADS rows (1.16.0); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2302 INC-12.3 rows (ci sync, above 1.13.0); #2205: + SR-24.01 keyword rows (ci 1.11.0); #2293 INC-13.1 «compare báo cáo quỹ»; #2253 INC-20.1 rows → INC-03.1
     assert any(r["use_case"] == "SR-22.2" and r["all_of"][0] == "(?i)voucher" and r["project"] == "TADS"
                for r in _w1_table("ams_use_case_keywords")["rows"])  # the #2090 row survived the merge
     draft = _load(PACKS / "drafts/ams-w1-ticket-coordination.json")

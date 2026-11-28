@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2552: W1-01 1.74.0 đọc bốn mục bắt buộc của SR-23.1 (1.1.15), nhận diện theo từ khóa (1.20.0) và chuyển số đơn lấy từ nội dung phiếu.",
     "#2091: W1-02 1.52.1 dùng bảng đội 1.6.0. VADS / rsa_vaccine: AnhBLV1, tên đăng nhập Jira cần AMS kiểm. Chỉ điền người phụ trách ở pack thành phẩm.",
     "#2535 (2026-11-27, chủ dự án, chỉ INC-21.1): W1-02 1.51.0 — input handoff_only issue_type_to (mặc định '' = như cũ); có và khác loại hiện tại (s02a.issuetype) ⇒ s02e.fields thêm issuetype {name}, ghi bằng bước cập nhật trường đã có (s06c / s06hc / s06kc) sau phiếu duyệt; thẻ duyệt ghi «Loại ticket: … → …». Chỉ INC-21.1 truyền input này. Chỉ sửa ở finished pack (như #2515); overlay chỉ nâng version W1-02.",
     "#2517 (2026-11-26, chủ dự án chọn (2)): lượt use case tự kết luận (ams_use_case_routes.concludes) kết thúc mà không chuyển kết luận/phản hồi sang WF-W1-02/WF-W1-04 (degraded, lỗi, nhánh dừng, phiếu bị từ chối) ⇒ một bước chung của nền tảng: W1-01 1.68.0 s07c_action (workflow_handoff 1.7.0) khai on_no_handback (when = concludes; targets W1-02/W1-04; item ${ticket.key}:conclusion, single_card); run use case kết thúc không chuyển ⇒ engine chuyển WF-W1-02 một lần với no_conclusion=true + no_conclusion_reason (câu đầu lý do degraded, ≤200 ký tự). W1-02 1.50.0 — đi nhánh uc_unassigned có sẵn: Assignee = Monitor khi Open, giữ trạng thái, comment duy nhất cố định «Chưa kiểm được, AMS xử lý tay: lượt kiểm tra tự động chưa ra kết luận cho ticket này.»; lý do dừng chỉ hiện trên phiếu AgentOS cho AMS, không bao giờ ghi lên Jira. FADS-52688 run_1e6787568ea2466b (INC-21.1 tra hỏng, s05h_handoff bỏ qua). Thẻ duyệt không đổi.",
@@ -1747,28 +1748,53 @@
         {
           "use_case": "SR-23.1",
           "all_of": [
-            "(?i)kiểm\\ tra\\ đơn\\ hàng"
+            "(?i)\\b(?:thời\\s+gian|giờ)\\s+(?:tạo\\s*(?:[/,]|và)\\s*hoàn\\s+tất|(?:tạo|hoàn\\s+tất)\\s+(?:đơn|của\\s+đơn))\\b"
           ],
-          "none_of": [],
-          "weight": 1,
+          "none_of": [
+            "(?i)\\bisPayment\\b",
+            "(?i)đã\\s+được\\s+ghi\\s+nhận\\s+thanh\\s+toán",
+            "(?i)thanh\\s+toán\\s+không\\s+thành\\s+công|(?:chưa|không)\\s+đẩy\\s+(?:đơn|shop)"
+          ],
+          "weight": 1.81,
           "project": "FADS"
         },
         {
           "use_case": "SR-23.1",
           "all_of": [
-            "(?i)log\\ thao\\ tác"
+            "(?i)\\b(?:user|nhân\\s+viên)\\s+thao\\s+tác\\b",
+            "(?i)\\bđơn(?:\\s+hàng)?\\b"
           ],
-          "none_of": [],
-          "weight": 1,
+          "none_of": [
+            "(?i)\\b(?:thời\\s+gian|giờ)\\s+(?:tạo\\s*(?:[/,]|và)\\s*hoàn\\s+tất|(?:tạo|hoàn\\s+tất)\\s+(?:đơn|của\\s+đơn))\\b",
+            "(?i)\\bisPayment\\b",
+            "(?i)đã\\s+được\\s+ghi\\s+nhận\\s+thanh\\s+toán",
+            "(?i)thanh\\s+toán\\s+không\\s+thành\\s+công|(?:chưa|không)\\s+đẩy\\s+(?:đơn|shop)"
+          ],
+          "weight": 1.71,
           "project": "FADS"
         },
         {
           "use_case": "SR-23.1",
           "all_of": [
-            "(?i)thời\\ gian\\ tạo/hoàn\\ tất"
+            "(?i)\\b(?:log|lịch\\s+sử)\\s+thao\\s+tác\\b"
+          ],
+          "none_of": [
+            "(?i)\\b(?:thời\\s+gian|giờ)\\s+(?:tạo\\s*(?:[/,]|và)\\s*hoàn\\s+tất|(?:tạo|hoàn\\s+tất)\\s+(?:đơn|của\\s+đơn))\\b",
+            "(?is)\\A(?=.*\\b(?:user|nhân\\s+viên)\\s+thao\\s+tác\\b)(?=.*\\bđơn\\b)",
+            "(?i)\\bisPayment\\b",
+            "(?i)đã\\s+được\\s+ghi\\s+nhận\\s+thanh\\s+toán",
+            "(?i)thanh\\s+toán\\s+không\\s+thành\\s+công|(?:chưa|không)\\s+đẩy\\s+(?:đơn|shop)"
+          ],
+          "weight": 1.61,
+          "project": "FADS"
+        },
+        {
+          "use_case": "SR-23.1",
+          "all_of": [
+            "(?i)\\A\\s*kiểm\\s+tra\\s+đơn\\s+hàng[.!?]?\\s*\\Z"
           ],
           "none_of": [],
-          "weight": 1,
+          "weight": 0.11,
           "project": "FADS"
         },
         {
@@ -3392,7 +3418,7 @@
           "project": ""
         }
       ],
-      "version": "1.19.0"
+      "version": "1.20.0"
     },
     {
       "columns": [
@@ -3884,28 +3910,36 @@
           "ask": ""
         },
         {
-          "field": "action",
-          "label": "mô tả hành động thao tác trên đơn",
-          "pattern": "\\b(?:tao|sua|huy|thu\\s*tien|ap|go|hoan\\s*tat|xuat)\\b[^\\n]{0,25}?\\bdon\\b|\\bdon\\b[^\\n]{0,25}?\\b(?:tao|sua|huy|thu\\s*tien|ap|go|hoan\\s*tat|xuat)\\b",
+          "field": "order_code",
+          "label": "mã đơn hàng (20–25 chữ số)",
+          "pattern": "(?P<value>(?<![0-9])[0-9]{20,25}(?![0-9]))",
           "source": "text",
           "use_case": "SR-23.1",
-          "ask": ""
+          "ask": "ghi thêm các mục còn thiếu trong bốn mục sau, ghi đúng một số đơn (bỏ số ghi nhầm), mô tả việc đã làm, ghi mã người thực hiện và nêu kết quả cần làm rõ"
+        },
+        {
+          "field": "action",
+          "label": "mô tả hành động thao tác trên đơn",
+          "pattern": "(?m)^[ \\t-]*(?:(?:hanh dong|thao tac|mo ta)[ \\t]*:[ \\t]*|(?:nhan vien|user|nv)\\b[^\\n:]{0,35}?[ \\t]+da[ \\t]+)(?:tao|sua|huy|hoan tat|thu tien|ap|go|xuat)\\b[^\\n]{0,34}\\bdon\\b",
+          "source": "text",
+          "use_case": "SR-23.1",
+          "ask": "ghi thêm các mục còn thiếu trong bốn mục sau, ghi đúng một số đơn (bỏ số ghi nhầm), mô tả việc đã làm, ghi mã người thực hiện và nêu kết quả cần làm rõ"
         },
         {
           "field": "user",
-          "label": "mã user thao tác",
-          "pattern": "\\b(?:user|nv|nhan\\s*vien)\\b(?:\\s+(?:thao\\s*tac|tao\\s*don|hoan\\s*tat|tao|sua))*[ \\t\\xa0]*[:#=-]?[ \\t\\xa0]*(?![0-9]{15,}(?![0-9a-z_-]))(?=[a-z0-9._-]*\\d)[a-z0-9._-]{3,}",
+          "label": "mã nhân viên thực hiện",
+          "pattern": "(?m)(?:^[ \\t]*\\d{6}[ \\t]*$|(?<![\\w.-])(?:(?:user|nv|nhan vien)(?: thao tac)?[ \\t:#=]+(?!\\d{15,}\\b)(?=[\\w.-]*\\d)[\\w.-]{3,}|nv[_-](?=\\w*\\d)\\w+)(?![\\w-]|\\.\\w))",
           "source": "text",
           "use_case": "SR-23.1",
-          "ask": ""
+          "ask": "ghi thêm các mục còn thiếu trong bốn mục sau, ghi đúng một số đơn (bỏ số ghi nhầm), mô tả việc đã làm, ghi mã người thực hiện và nêu kết quả cần làm rõ"
         },
         {
           "field": "goal",
           "label": "mong muốn",
-          "pattern": "(?:mong\\s*(?:muon|doi)|de\\s*nghi|nho\\s*(?:kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(?:kiem|check|xac\\s*nhan))[a-z]*[ \\t\\xa0]*[:,-]?[ \\t\\xa0]*[a-z]{3,}",
+          "pattern": "(?m)^[ \\t-]*(?:(?:mong muon|de nghi)[ \\t]*:[ \\t]*(?:(?:nho|can)[ \\t]+)?|(?:nho|can|de nghi)[ \\t]+)(?:kiem tra|xac nhan|doi chieu|lam ro|biet|tim)[ \\t]+(?!(?:giup|ho|cam on)\\b)[a-z][^\\n]{2,}",
           "source": "text",
           "use_case": "SR-23.1",
-          "ask": ""
+          "ask": "ghi thêm các mục còn thiếu trong bốn mục sau, ghi đúng một số đơn (bỏ số ghi nhầm), mô tả việc đã làm, ghi mã người thực hiện và nêu kết quả cần làm rõ"
         },
         {
           "field": "order_code",
@@ -4452,7 +4486,7 @@
           "ask": "Anh/chị bổ sung giúp em mã 5 số của shop cần tạo (8xxxx hoặc 58xxx)"
         }
       ],
-      "version": "1.1.14"
+      "version": "1.1.15"
     }
   ],
   "worker": {
@@ -5360,7 +5394,7 @@
               "derivations": [
                 {
                   "as": "patterns",
-                  "expr": "[r['pattern'] if '(?P<value>' in cell_text(r['pattern']) else '' for r in col['rules']]"
+                  "expr": "[cell_text(map_value('pattern', r, '')) if '(?P<value>' in cell_text(map_value('pattern', r, '')) else '' for r in col['rules']]"
                 },
                 {
                   "as": "matches",
@@ -5368,7 +5402,7 @@
                 },
                 {
                   "as": "values",
-                  "expr": "dict([[r['field'], (cell_text(map_value(r['field'], col['provided'], '')) or (col['matches'][i] + [''])[0]) if len(col['matches'][i]) <= 1 else ''] for i, r in enumerate(col['rules']) if col['patterns'][i]])"
+                  "expr": "dict([[r['field'], ((col['matches'][i] + [''])[0] if col['patterns'][i][:10] == '(?P<value>' else (cell_text(map_value(r['field'], col['provided'], '')) or (col['matches'][i] + [''])[0])) if len(col['matches'][i]) <= 1 else ''] for i, r in enumerate(col['rules']) if col['patterns'][i]])"
                 },
                 {
                   "as": "present",
@@ -6112,7 +6146,7 @@
                 }
               ],
               "reason": "Chưa chuyển sang quy trình xử lý.",
-              "unless": "s07b_route.rows_mapped.0.workflow_id == 'wf_ams_inc_11_1'"
+              "unless": "s07b_route.rows_mapped.0.workflow_id == 'wf_ams_inc_11_1' or s07b_route.rows_mapped.0.workflow_id == 'wf_ams_sr_23_1'"
             },
             "depends_on": [
               "s05_jira_add_comment",
@@ -6125,7 +6159,7 @@
               "s01t_tracking",
               "s03r_required_values"
             ],
-            "guard": "s03_evaluator.verdict.blocked == 0 and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and not s01t_tracking.rows_derived.0.skip and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_inc_11_1'",
+            "guard": "s03_evaluator.verdict.blocked == 0 and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and not s01t_tracking.rows_derived.0.skip and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_inc_11_1' and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_23_1'",
             "id": "s07c_action",
             "params": {
               "allowed_targets": [
@@ -6150,7 +6184,6 @@
                 "wf_ams_sr_22_2",
                 "wf_ams_sr_22_1",
                 "wf_ams_sr_22_3",
-                "wf_ams_sr_23_1",
                 "wf_ams_sr_23_2",
                 "wf_ams_sr_23_3",
                 "wf_ams_sr_03_1",
@@ -6352,6 +6385,94 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.3",
             "title": "Chuyển kiểm tra thanh toán đơn Vaccine với mã đơn và mã phiếu khám",
             "type": "ai_generated"
+          },
+          {
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "Ticket đã giao team dự án (nhãn ${s01t_tracking.rows_derived.0.tracked_label}) và đang Re-Open — không tự chạy lại; muốn kiểm lại thì chạy tay từ chat.",
+                  "when": "s01t_tracking.rows_derived.0.skip == 1"
+                },
+                {
+                  "reason": "Chưa nhận diện được quy trình xử lý cho ticket này (${s07a_project_key.rows_derived.0.route_reason || 'mã use case không có trong bảng quy trình'}) — AMS chọn quy trình và chạy tay.",
+                  "when": "not s07b_route.rows_mapped.0.workflow_id and not s01t_tracking.rows_derived.0.skip"
+                },
+                {
+                  "reason": "Ticket chưa có Monitor — đã chuyển AMS gắn Monitor (W1-02).",
+                  "when": "s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '' and not s07d_fields.rows_derived.0.monitor_reassign and not s01t_tracking.rows_derived.0.skip"
+                },
+                {
+                  "reason": "Monitor ${s07d_fields.rows_derived.0.monitor_prev} không thuộc đội AMS (ticket đang ${s01a_jira_get_issue.status}) — đã chuyển AMS gắn lại Monitor (W1-02).",
+                  "when": "s07d_fields.rows_derived.0.monitor_reassign and not s01t_tracking.rows_derived.0.skip"
+                },
+                {
+                  "reason": "Ticket còn thiếu thông tin — đã hỏi lại requester, chưa chuyển sang workflow use case.",
+                  "when": "s03_evaluator.verdict.blocked > 0 and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip"
+                }
+              ],
+              "reason": "Chưa chuyển sang quy trình xử lý.",
+              "unless": "(s07b_route.rows_mapped.0.workflow_id or '') != 'wf_ams_sr_23_1' or s07a_project_key.rows_derived.0.project_key != 'FADS'"
+            },
+            "depends_on": [
+              "s05_jira_add_comment",
+              "s07b_route",
+              "s07d_fields",
+              "s05a_ask_text",
+              "s06_chat_confirm",
+              "s06m_chat_confirm_monitor",
+              "s03v_requester_version",
+              "s01t_tracking",
+              "s03r_required_values"
+            ],
+            "guard": "s03_evaluator.verdict.blocked == 0 and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and not s01t_tracking.rows_derived.0.skip and s07b_route.rows_mapped.0.workflow_id == 'wf_ams_sr_23_1'",
+            "id": "s07c_order_action",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_sr_23_1"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${ticket.key}",
+                "project_key": "${s07a_project_key.rows_derived.0.project_key}",
+                "issue_type": "${s01a_jira_get_issue.issuetype}",
+                "order_code": "${s03r_required_values.rows_derived.0.values.order_code}",
+                "monitor": "${s07d_fields.rows_derived.0.handoff_monitor || s05a_ask_text.rows_derived.0.monitor_email || s07d_fields.rows_derived.0.monitor || ''}"
+              },
+              "target_workflow": "${s07b_route.rows_mapped.0.workflow_id}",
+              "item_key": "${ticket.key}",
+              "item_version": "${s03v_requester_version.rows_derived.0.version || ticket.updated || s01a_jira_get_issue.updated || ''}",
+              "rerun_on_target_upgrade": true,
+              "rerun_limit_per_day": 10,
+              "on_no_handback": {
+                "when": "${s07b_route.rows_mapped.0.concludes || false}",
+                "targets": [
+                  "wf_ams_w1_02",
+                  "wf_ams_w1_04"
+                ],
+                "target_workflow": "wf_ams_w1_02",
+                "item_key": "${ticket.key}:conclusion",
+                "single_card": true,
+                "business_keys": [
+                  "monitor",
+                  "no_conclusion",
+                  "no_conclusion_reason"
+                ],
+                "reason_input": "no_conclusion_reason",
+                "handoff_inputs": {
+                  "issue_key": "${ticket.key}",
+                  "project_key": "${s07a_project_key.rows_derived.0.project_key}",
+                  "issue_type": "${s01a_jira_get_issue.issuetype}",
+                  "monitor": "${s01a_jira_get_issue.monitor_name || ''}",
+                  "no_conclusion": true
+                }
+              }
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.7.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.3",
+            "title": "Chuyển kiểm tra thao tác trên đơn với số đơn lấy từ nội dung phiếu",
+            "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -6407,7 +6528,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.73.0"
+      "version": "1.74.0"
     },
     {
       "data_classes": [

@@ -122,3 +122,13 @@ def test_inc111_lane_uses_vads_and_covers_the_vaccine_outcomes():
         decision = cases[cid]["expect"]["decisions"]
         assert decision["outputs.s02b_payment_facts.rows_derived.0.check_id"] == outcome
         assert decision["outputs.s03c_handoff.target_workflow"] == "wf_ams_w1_02"
+
+
+def test_sr231_lane_includes_both_approved_destinations_and_mock_servers():
+    row = next(r for r in LANE.load_rows() if r["workflow_id"] == "wf_ams_sr_23_1")
+    plan = LANE.plan_row(row)
+    assert plan.tenant == "fptshop"
+    assert plan.needed[plan.instance] == ("ams-w2-order-payment-investigation", "1.1.0")
+    assert set(plan.needed) == {plan.instance, "wf_ams_w1_02.fptshop", "wf_ams_w1_04.fptshop"}
+    assert set(plan.mock_servers) == {"jira", "ict-order-read"}
+    assert "ticket Monitor" in row["ref"]

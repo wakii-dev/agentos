@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2552: SR-23.1 1.1.0 tra đơn bằng phiên của Monitor, trình kết luận có ảnh hoặc phản hồi khi hệ thống báo không có đơn. Bảng kết luận 1.40.0.",
     "SR-23.1 «Check log thao tác của user trên đơn hàng» (spec ams-sr-23-ict-order-checks, #2126, MR-B; decisions-sr23 D-2 / D-3 / D-5 / D-9, T-1…T-5): hand-written workflow (the AMS workbook has no SR-23.x row), the ticket-side of SR-23.1 in the W2 pack beside SR-23.2 / SR-23.3 (one required-fields table, one conclusions table, one hand-off to WF-W1-02). OMS (ict-order-read) is the main source and the ONLY one: this workflow hands over to WF-W1-02 and to nobody else (review !533 F-1, decisions-sr23 T-7: the engine has no soft hand-off, so a refused hand-off to the log worker would make the run `failed`; it comes back with #2127). The log is ONE visible status line in the ticket note (expired / order not read / «Tra log: dùng Truy vết thao tác nếu cần»), never a conclusion, never `degraded`, never a claim about something that did not happen. s00b_ticket_facts reads the ticket with the SAME ticket_raw / ticket_lines / text / key expressions as 23.2 / 23.3 (tests force the three equal).",
     "1.0.1 (#2126; 1.0.0 was the first push of the branch, never on ci — the local gate [I] refuses a changed definition under the same version as HEAD): s00a read ticket (soft) → s00b gate (ams_ticket_required_fields SR-23.1: action, user, goal; order code is a hard stop) → s01a OMS snapshot → s01b order facts → s01c people per step (+ is_finish from ams_oms_employee_steps.finish_substitute) → s01d expected events (unused until #2127) → s01e log expiry + status → s02a/s02b table + facts → s03a conclusion (missing_info / order_not_found / info_incomplete / order_read) → s03b PL (ams_w2_conclusions SR-23.1 FADS ICT1) → s03c PNG built from data (D-7) → s03d ticket note (questions for the requester travel in it: the ONLY write is WF-W1-02's approval card, D-5) → s03e hand-off to WF-W1-02 (the only hand-off). No s03f: removed in the review follow-up (T-7).",
     "1.0.2: result_steps[0] (s03a_detect) columns_only - the decision table shows only order_code / check_id / reason, no raw fact columns.",
@@ -15,7 +16,7 @@
       "employee_identifier",
       "ticket_content"
     ],
-    "data_purpose": "Đọc ticket Jira (kết nối Jira của chủ nhân viên số) và một đơn FPT Shop trên RSA ICT qua aegis (trạng thái, giờ tạo / chốt / sửa cuối, mã NV theo từng bước OMS, giờ của bước đứng thay «hoàn tất») để kiểm ticket đã đủ thông tin chưa (số đơn, mô tả hành động, mã user, mong muốn) và trả user thao tác theo bước; chỉ đọc, bằng token của người chạy. Không đọc Log Center và không chuyển sang nhân viên số khác ngoài WF-W1-02; ghi chú ticket chỉ có một dòng trạng thái tra log (hết hạn lưu / chưa đọc được đơn / dùng Truy vết thao tác nếu cần). Không dữ liệu khách hàng. Một ảnh bằng chứng dựng từ dữ liệu của lượt (không phải ảnh chụp màn hình), chỉ lên ticket qua WF-W1-02 sau khi AMS duyệt.",
+    "data_purpose": "Đọc nội dung phiếu và kiểm tra một đơn hàng bằng quyền của Monitor. Kết quả có ảnh bằng chứng được chuyển AMS xác nhận. Nếu hệ thống báo số đơn không tồn tại, AMS duyệt phản hồi cho người gửi phiếu.",
     "definition": {
       "domain": "ams",
       "inputs": [
@@ -66,7 +67,7 @@
           }
         },
         {
-          "label": "Mã đơn hàng",
+          "label": "Số đơn đã xác định từ nội dung phiếu",
           "name": "order_code",
           "note": "Mã đơn FPT Shop (W1-01 đọc từ ticket). Trống hoặc sai dạng ⇒ kết luận thiếu thông tin (Bước 8, hỏi lại Requester), không tra RSA ICT.",
           "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
@@ -75,7 +76,7 @@
           "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
         },
         {
-          "label": "Mong muốn của requester (chat)",
+          "label": "Kết quả cần làm rõ (ghi trong nội dung phiếu)",
           "name": "requester_goal",
           "note": "Ô của chat. Đường ticket đọc câu 'Mong muốn: …' từ nội dung ticket.",
           "required": false,
@@ -460,7 +461,7 @@
           "type": "object"
         }
       ],
-      "name": "SR-23.1 - Hỗ trợ kiểm tra thông tin đơn hàng – Check log thao tác của user trên đơn hàng",
+      "name": "SR-23.1 - Kiểm tra thao tác trên đơn hàng FPT Shop",
       "result_steps": [
         {
           "columns": [
@@ -482,10 +483,14 @@
           "step": "s03a_detect",
           "value_labels": {
             "check_id": {
-              "missing_info": "Thiếu mã đơn",
-              "order_not_found": "Chưa tra được đơn",
-              "info_incomplete": "Ticket chưa đủ thông tin — chưa kết luận",
-              "order_read": "Đã đọc đơn — chuyển PL"
+              "jira_unread": "Chưa đọc được phiếu",
+              "no_monitor": "Thiếu người theo dõi",
+              "missing_info": "Thiếu thông tin cần kiểm tra",
+              "stale_order": "Số đơn trên phiếu đã đổi",
+              "lookup_denied": "Chưa xem được thông tin đơn",
+              "lookup_error": "Chưa xác nhận được thông tin đơn",
+              "order_not_found": "Không tìm thấy đơn",
+              "order_read": "Đã kiểm tra đơn"
             }
           }
         },
@@ -504,11 +509,11 @@
         },
         {
           "columns": [
-            "ticket_note"
+            "log_note"
           ],
-          "step": "s03d_ticket_text",
+          "step": "s01e_log_scope",
           "labels": {
-            "ticket_note": "Ghi chú lên ticket (Bước 5 / 8)"
+            "log_note": "Lịch sử thao tác"
           }
         },
         {
@@ -530,7 +535,7 @@
             "version": "1.1.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.1#0.1",
-          "title": "Đọc ticket Jira: thông tin requester cung cấp (Bước 4.1) — đọc mềm: không đọc được ticket thì lượt vẫn chạy và nói rõ (#2085 F-2)",
+          "title": "Đọc nội dung phiếu và người theo dõi",
           "type": "ai_generated",
           "params": {
             "issue_key": "${issue_key}"
@@ -539,7 +544,7 @@
         {
           "id": "s00r_required_agent_comments",
           "type": "ai_generated",
-          "title": "Đọc lịch sử bình luận đã ghi trên ticket (#2403)",
+          "title": "Đọc lịch sử bình luận do hệ thống ghi",
           "depends_on": [
             "s00a_jira_get_issue"
           ],
@@ -563,9 +568,7 @@
                 "attachments": "${s00a_jira_get_issue.attachments?}",
                 "comments": "${s00a_jira_get_issue.comments?}",
                 "description": "${s00a_jira_get_issue.description?}",
-                "provided": {
-                  "goal": "${requester_goal?}"
-                },
+                "provided": {},
                 "required": "${table.ams_required_fields}",
                 "summary": "${s00a_jira_get_issue.summary?}",
                 "use_case": "SR-23.1",
@@ -577,7 +580,41 @@
             "skill_id": "ams_ticket_required_check",
             "version": "1.2.0"
           },
-          "title": "Bước 4.1: ticket đã đủ thông tin bắt buộc của SR-23.1 chưa — cùng kỹ năng, cùng bảng ams_required_fields, cùng chữ ticket (tiêu đề + mô tả + comment) với W1-01 s03r_required",
+          "title": "Kiểm tra bốn mục bắt buộc trong nội dung phiếu",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s00a_jira_get_issue"
+          ],
+          "id": "s00v_requester_version",
+          "inputs": {
+            "rows": [
+              {
+                "key": "${issue_key}",
+                "summary": "${s00a_jira_get_issue.summary || ''}",
+                "description": "${s00a_jira_get_issue.description || ''}",
+                "reporter_name": "${s00a_jira_get_issue.reporter_name || ''}",
+                "reporter": "${s00a_jira_get_issue.reporter || ''}",
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "attachments": "${s00a_jira_get_issue.attachments?}",
+                "created": "${s00a_jira_get_issue.created || ''}",
+                "updated": "${s00a_jira_get_issue.updated || ''}",
+                "status": "${s00a_jira_get_issue.status || ''}",
+                "reopen_cfg": "${table.ams_reopen_statuses}"
+              }
+            ]
+          },
+          "params": {
+            "mode": "content",
+            "evidence_file_pattern": "(?i)^[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16}[.]png$"
+          },
+          "skill_ref": {
+            "skill_id": "ams_requester_version",
+            "version": "1.1.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.1#0.2",
+          "title": "Xác định phiên bản nội dung phiếu để gửi duyệt",
           "type": "ai_generated"
         },
         {
@@ -589,12 +626,13 @@
           "inputs": {
             "rows": [
               {
-                "goal": "${requester_goal?}",
-                "key": "${s00r_required.rows_derived.0.key}",
-                "order_code": "${order_code?}",
-                "req_present": "${s00r_required.rows_derived.0.present?}",
-                "req_rules": "${s00r_required.rows_derived.0.rules?}",
+                "rules": "${s00r_required.rows_derived.0.rules}",
+                "initial_present": "${s00r_required.rows_derived.0.present}",
+                "provided": {},
                 "text": "${s00r_required.rows_derived.0.text}",
+                "ticket_raw": "${s00r_required.rows_derived.0.ticket_raw}",
+                "incoming_so": "${order_code?}",
+                "monitor_email_raw": "${s00a_jira_get_issue.monitor_email?}",
                 "ticket_error": "${s00a_jira_get_issue.tool_error?}"
               }
             ]
@@ -603,32 +641,56 @@
             "column_formats": {},
             "derivations": [
               {
+                "as": "patterns",
+                "expr": "[cell_text(map_value('pattern', r, '')) if '(?P<value>' in cell_text(map_value('pattern', r, '')) else '' for r in col['rules']]"
+              },
+              {
+                "as": "matches",
+                "expr": "[sorted(set([regex_extract(m, p, 1) for m in (regex_findall(col['ticket_raw'], p) or regex_findall(col['text'][:10000], p))])) if p else [] for p in col['patterns']]"
+              },
+              {
+                "as": "values",
+                "expr": "dict([[r['field'], ((col['matches'][i] + [''])[0] if col['patterns'][i][:10] == '(?P<value>' else (cell_text(map_value(r['field'], col['provided'], '')) or (col['matches'][i] + [''])[0])) if len(col['matches'][i]) <= 1 else ''] for i, r in enumerate(col['rules']) if col['patterns'][i]])"
+              },
+              {
+                "as": "present",
+                "expr": "[(1 if col['values'][r['field']] else 0) if col['patterns'][i] else col['initial_present'][i] for i, r in enumerate(col['rules'])]"
+              },
+              {
+                "as": "missing_text",
+                "expr": "join_text([cell_text(r['label']) for i, r in enumerate(col['rules']) if col['present'][i] == 0], ', ')"
+              },
+              {
                 "as": "code",
-                "expr": "regex_extract(cell_text(col['order_code']), '^\\\\s*(.*?)\\\\s*$', 1)"
+                "expr": "cell_text(map_value('order_code', col['values'], ''))"
+              },
+              {
+                "as": "monitor_email",
+                "expr": "regex_extract(cell_text(col['monitor_email_raw']), '^\\s*(\\S+)\\s*$', 1)"
               },
               {
                 "as": "code_valid",
-                "expr": "1 if regex_match(col['code'], '^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$') else 0"
-              },
-              {
-                "as": "ticket_unread",
-                "expr": "1 if cell_text(col['ticket_error']) != '' else 0"
-              },
-              {
-                "as": "ticket_unread_text",
-                "expr": "('chưa đọc được ticket Jira (mã lý do ' + cell_text(col['ticket_error']) + ')') if col['ticket_unread'] == 1 else ''"
-              },
-              {
-                "as": "missing",
-                "expr": "([col['ticket_unread_text']] if col['ticket_unread'] == 1 else []) + [cell_text(map_value('label', r)) for i, r in enumerate(col['req_rules'] or []) if (col['req_present'] or [])[i] == 0]"
+                "expr": "1 if col['code'] else 0"
               },
               {
                 "as": "complete",
-                "expr": "1 if len(col['missing']) == 0 else 0"
+                "expr": "0 if 0 in col['present'] else 1"
+              },
+              {
+                "as": "has_monitor",
+                "expr": "1 if cell_text(col['monitor_email']) else 0"
+              },
+              {
+                "as": "pre_stop",
+                "expr": "('jira_unread' if cell_text(col['ticket_error']) else 'no_monitor' if col['has_monitor'] == 0 else 'missing_info' if 0 in col['present'] else 'stale_order' if cell_text(col['incoming_so']) and cell_text(col['incoming_so']) != col['code'] else '')"
+              },
+              {
+                "as": "ready",
+                "expr": "0 if col['pre_stop'] else 1"
               },
               {
                 "as": "lookup",
-                "expr": "[{'order_code': col['code']}] if col['code_valid'] == 1 else []"
+                "expr": "[{'order_code': col['code'], 'monitor_email': col['monitor_email']}] if col['ready'] == 1 else []"
               }
             ]
           },
@@ -637,7 +699,7 @@
             "version": "1.0.1"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.1#0.2",
-          "title": "Dữ kiện ticket: mã đơn (bắt buộc), mong muốn đọc tất định từ ticket (và ô chat), mục sheet còn thiếu (mô tả hành động, mã user, mong muốn)",
+          "title": "Xác định một số đơn và người theo dõi từ nội dung phiếu",
           "type": "ai_generated"
         },
         {
@@ -650,21 +712,24 @@
             "version": "1.0.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.1#1.1",
-          "title": "Tra RSA ICT: user thao tác theo bước, giờ tạo / thu tiền, trạng thái, giờ chốt (Bước 4.2)",
+          "title": "Tra thông tin và thao tác đã ghi nhận trên đơn",
           "type": "ai_generated",
           "for_each": {
             "as": "order",
             "max_items": 1,
             "on_item_error": "continue",
-            "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
+            "over": "${s00b_ticket_facts.rows_derived.0.lookup}",
+            "actor_from": "${order.monitor_email}"
           },
           "params": {
             "order_code": "${order.order_code}"
-          }
+          },
+          "guard": "s00b_ticket_facts.rows_derived.0.ready == 1"
         },
         {
           "depends_on": [
-            "s01a_get_order_check_snapshot"
+            "s01a_get_order_check_snapshot",
+            "s00b_ticket_facts"
           ],
           "id": "s01b_order_facts",
           "skill_ref": {
@@ -672,109 +737,86 @@
             "version": "1.0.1"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.1#1.2",
-          "title": "Dữ kiện đơn: trạng thái (hoàn tất / đã chốt theo bảng ams_oms_order_status), giờ tạo / chốt / sửa cuối (giờ VN), mã NV tạo / sửa cuối",
+          "title": "Đối chiếu số đơn và thông tin hệ thống bán hàng trả về",
           "type": "ai_generated",
           "inputs": {
             "rows": [
               {
-                "lookup": "${s00b_ticket_facts.rows_derived.0.lookup}",
-                "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
-                "error": "${s01a_get_order_check_snapshot.report.0.error?}",
                 "found_code": "${s01a_get_order_check_snapshot.items.0.orderCode?}",
-                "order_status": "${s01a_get_order_check_snapshot.items.0.orderStatusName?}",
                 "order_status_code": "${s01a_get_order_check_snapshot.items.0.orderStatus?}",
                 "status_table": "${table.ams_oms_order_status}",
                 "created": "${s01a_get_order_check_snapshot.items.0.createdDate?}",
-                "modified": "${s01a_get_order_check_snapshot.items.0.modifiedDate?}",
                 "commit": "${s01a_get_order_check_snapshot.items.0.commitTime?}",
                 "created_by": "${s01a_get_order_check_snapshot.items.0.createdBy?}",
                 "modified_by": "${s01a_get_order_check_snapshot.items.0.modifiedBy?}",
-                "err_labels": "${table.ams_tool_error_labels}",
-                "source": "Đọc từ RSA ICT (ict-order-read) qua aegis lúc chạy lượt ${run_id}; giờ Việt Nam (UTC+7); không phải ảnh chụp màn hình"
+                "code": "${s00b_ticket_facts.rows_derived.0.code}",
+                "pre_stop": "${s00b_ticket_facts.rows_derived.0.pre_stop}",
+                "status_labels": {
+                  "Confirmed": "Đã chốt",
+                  "Cancel": "Đã hủy",
+                  "FullReturn": "Đã trả toàn bộ",
+                  "Completed": "Đã hoàn tất",
+                  "PartialReturn": "Đã trả một phần",
+                  "FinishDeposit": "Đã đặt cọc"
+                },
+                "count": "${s01a_get_order_check_snapshot.count?}",
+                "failed": "${s01a_get_order_check_snapshot.failed?}",
+                "status": "${s01a_get_order_check_snapshot.report.0.status?}",
+                "reason": "${s01a_get_order_check_snapshot.report.0.reason?}",
+                "upstream_code": "${s01a_get_order_check_snapshot.report.0.upstream_code?}",
+                "employees": "${s01a_get_order_check_snapshot.items.0.employees?}"
               }
             ]
           },
           "params": {
             "column_formats": {
               "created": "ISO8601",
-              "modified": "ISO8601",
               "commit": "ISO8601"
             },
             "derivations": [
               {
-                "as": "err_map",
-                "expr": "dict([[cell_text(map_value('status', r)), cell_text(map_value('label', r))] for r in (col['err_labels'] or []) if cell_text(map_value('status', r)) != '' and cell_text(map_value('server', r)) == ''])"
-              },
-              {
-                "as": "looked",
-                "expr": "1 if len(col['lookup'] or []) > 0 else 0"
-              },
-              {
-                "as": "read_error",
-                "expr": "cell_text(col['error'])"
-              },
-              {
-                "as": "read_reason",
-                "expr": "(first_text([cell_text(map_value('label', r)) for r in (col['err_labels'] or []) if cell_text(map_value('match', r)) != '' and regex_match(col['read_error'], cell_text(map_value('match', r)))]) or map_value(regex_extract(col['read_error'], '(?:status:\\\\s*|HTTP\\\\s+)([0-9]{3})', 1), col['err_map'], 'lỗi khi tra — chi tiết ở trang lượt chạy')) if col['read_error'] != '' else ''"
+                "as": "verdict",
+                "expr": "col['pre_stop'] or ('order_read' if col['count'] == 1 and col['failed'] == 0 and col['status'] == 'succeeded' and cell_text(col['found_code']) == col['code'] else 'order_not_found' if col['count'] == 1 and col['failed'] == 1 and col['status'] == 'failed' and col['upstream_code'] == 'OMSAPI:00602' else 'lookup_denied' if col['count'] == 1 and col['status'] == 'failed' and col['reason'] == 'not_permitted' else 'lookup_error')"
               },
               {
                 "as": "order_found",
-                "expr": "1 if col['read_error'] == '' and cell_text(col['found_code']) != '' else 0"
+                "expr": "1 if col['verdict'] == 'order_read' else 0"
               },
               {
-                "as": "status_text",
-                "expr": "(cell_text(col['order_status']) if cell_text(col['order_status']) != '' else 'chưa có tên trạng thái') + ' (mã ' + cell_text(col['order_status_code']) + ')'"
+                "as": "has_people",
+                "expr": "1 if col['verdict'] == 'order_read' and col['employees'] else 0"
               },
               {
                 "as": "created_vn",
-                "expr": "(dt_text(dt_in_zone(col['created'], run_zone), 'dd/MM/yyyy HH:mm') if not_null(col['created']) else 'chưa có')"
+                "expr": "(dt_text(dt_in_zone(col['created'], run_zone), 'dd/MM/yyyy HH:mm') if not_null(col['created']) else 'Chưa có thông tin')"
               },
               {
                 "as": "commit_vn",
-                "expr": "(dt_text(dt_in_zone(col['commit'], run_zone), 'dd/MM/yyyy HH:mm') if not_null(col['commit']) else 'chưa có')"
-              },
-              {
-                "as": "modified_vn",
-                "expr": "(dt_text(dt_in_zone(col['modified'], run_zone), 'dd/MM/yyyy HH:mm') if not_null(col['modified']) else 'chưa có')"
+                "expr": "(dt_text(dt_in_zone(col['commit'], run_zone), 'dd/MM/yyyy HH:mm') if not_null(col['commit']) else 'Chưa có thông tin')"
               },
               {
                 "as": "created_by_text",
-                "expr": "cell_text(col['created_by']) if cell_text(col['created_by']) != '' else 'chưa có'"
+                "expr": "cell_text(col['created_by']) if cell_text(col['created_by']) != '' else 'Chưa có thông tin'"
               },
               {
                 "as": "modified_by_text",
-                "expr": "cell_text(col['modified_by']) if cell_text(col['modified_by']) != '' else 'chưa có'"
+                "expr": "cell_text(col['modified_by']) if cell_text(col['modified_by']) != '' else 'Chưa có thông tin'"
               },
               {
                 "as": "status_rows",
                 "expr": "[r for r in (col['status_table'] or []) if cell_text(map_value('code', r)) == cell_text(col['order_status_code'])]"
               },
               {
-                "as": "completed",
-                "expr": "1 if col['order_found'] == 1 and len([r for r in col['status_rows'] if cell_text(map_value('completed', r)) == '1']) > 0 else 0"
-              },
-              {
-                "as": "final",
-                "expr": "1 if len([r for r in col['status_rows'] if cell_text(map_value('final', r)) == '1']) > 0 else 0"
-              },
-              {
-                "as": "open_status",
-                "expr": "1 if len(col['status_rows']) > 0 and col['completed'] == 0 and col['final'] == 0 else 0"
-              },
-              {
-                "as": "completion_text",
-                "expr": "('đã hoàn tất (trạng thái ' + cell_text(col['order_status']) + '); giờ sửa cuối không phải giờ hoàn tất') if col['completed'] == 1 else (('chưa hoàn tất (trạng thái ' + cell_text(col['order_status']) + ')') if col['open_status'] == 1 else ('trạng thái ' + cell_text(col['order_status'])))"
-              },
-              {
-                "as": "order_sentence",
-                "expr": "'' if col['looked'] == 0 else (('Đơn ' + col['order_code'] + ': chưa đọc được trên RSA ICT (' + col['read_reason'] + ') — chưa kiểm được thao tác của user trên đơn.') if col['read_error'] != '' else (('Đơn ' + col['order_code'] + ': RSA ICT trả về đơn rỗng — chưa kiểm được thao tác của user trên đơn.') if col['order_found'] == 0 else ('Đơn ' + col['order_code'] + ' trên RSA ICT: trạng thái ' + col['status_text'] + ', tạo lúc ' + col['created_vn'] + ' (mã NV tạo ' + col['created_by_text'] + '), giờ chốt đơn ' + col['commit_vn'] + ', sửa cuối ' + col['modified_vn'] + ' (mã NV sửa cuối ' + col['modified_by_text'] + '); hoàn tất: ' + col['completion_text'] + '.')))"
+                "as": "status_text",
+                "expr": "map_value(first_text([cell_text(map_value('name', r)) for r in col['status_rows']]), col['status_labels'], 'Chưa có thông tin')"
               }
             ]
           }
         },
         {
           "depends_on": [
-            "s01b_order_facts"
+            "s01b_order_facts",
+            "s01a_get_order_check_snapshot"
           ],
           "id": "s01c_step_people",
           "skill_ref": {
@@ -782,9 +824,9 @@
             "version": "1.1.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.1#1.3",
-          "title": "User thao tác theo từng bước OMS (nhãn từ bảng ams_oms_employee_steps, mã NV, giờ VN — chỉ lần cuối mỗi bước; bước đứng thay «hoàn tất» do cột finish_substitute của bảng đó chỉ định)",
+          "title": "Nhân viên và thời gian ghi nhận theo từng bước",
           "type": "ai_generated",
-          "guard": "s01a_get_order_check_snapshot.items.0.employees.0",
+          "guard": "s01b_order_facts.rows_derived.0.has_people == 1",
           "inputs": {
             "rows": "${s01a_get_order_check_snapshot.items.0.employees}",
             "replacements": "${table.ams_oms_employee_steps}"
@@ -843,9 +885,10 @@
         },
         {
           "depends_on": [
-            "s01c_step_people"
+            "s01c_step_people",
+            "s01b_order_facts"
           ],
-          "guard": "s01a_get_order_check_snapshot.items.0.employees.0",
+          "guard": "s01b_order_facts.rows_derived.0.has_people == 1",
           "id": "s01d_expected_events",
           "inputs": {
             "rows": "${s01c_step_people.rows_derived}"
@@ -871,12 +914,14 @@
             "version": "1.0.1"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.1#1.4",
-          "title": "Sự kiện kỳ vọng (bước OMS, mã NV, giờ) — CHƯA có bước dùng: dành cho bước chuyển Truy vết thao tác khi engine có handoff mềm (#2127)",
+          "title": "Tổng hợp các bước có thông tin nhân viên",
           "type": "ai_generated"
         },
         {
           "depends_on": [
-            "s01b_order_facts"
+            "s01b_order_facts",
+            "s01a_get_order_check_snapshot",
+            "s00b_ticket_facts"
           ],
           "id": "s01e_log_scope",
           "skill_ref": {
@@ -884,7 +929,7 @@
             "version": "1.0.1"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.1#1.5",
-          "title": "Hạn lưu log (bảng tham số tenant) tính từ giờ tạo đơn OMS và MỘT dòng trạng thái tra log: hết hạn lưu / chưa đọc được đơn / dùng Truy vết thao tác nếu cần — OMS là nguồn chính, không đổi kết luận (D-2)",
+          "title": "Kiểm tra thời hạn lưu lịch sử thao tác",
           "type": "ai_generated",
           "inputs": {
             "rows": [
@@ -939,11 +984,14 @@
                 "expr": "'' if col['code_valid'] == 0 else ('không tra log — chưa đọc được đơn' if col['found'] == 0 else (('log đã hết hạn lưu (đơn tạo ngày ' + dt_text(col['log_from'], 'dd/MM/yyyy') + ', ' + cell_text(col['log_age_days']) + ' ngày trước ' + col['as_of_label'] + '; hạn lưu log ' + cell_text(col['retention']) + ' ngày)') if col['log_expired'] == 1 else 'dùng Truy vết thao tác nếu cần'))"
               }
             ]
-          }
+          },
+          "guard": "s01b_order_facts.rows_derived.0.verdict == 'order_read'"
         },
         {
           "depends_on": [
-            "s01d_expected_events"
+            "s01d_expected_events",
+            "s01c_step_people",
+            "s01b_order_facts"
           ],
           "id": "s02a_people_table",
           "skill_ref": {
@@ -951,9 +999,9 @@
             "version": "1.0.1"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.1#2.1",
-          "title": "Bảng user thao tác theo bước: bước · mã NV · lúc (giờ VN)",
+          "title": "Bảng thao tác theo từng bước",
           "type": "ai_generated",
-          "guard": "s01a_get_order_check_snapshot.items.0.employees.0",
+          "guard": "s01b_order_facts.rows_derived.0.has_people == 1",
           "inputs": {
             "rows": "${s01c_step_people.rows_derived}"
           },
@@ -977,7 +1025,10 @@
         {
           "depends_on": [
             "s02a_people_table",
-            "s01e_log_scope"
+            "s01e_log_scope",
+            "s01c_step_people",
+            "s01b_order_facts",
+            "s00b_ticket_facts"
           ],
           "id": "s02b_check",
           "skill_ref": {
@@ -985,7 +1036,7 @@
             "version": "1.0.1"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.1#2.2",
-          "title": "Một dòng dữ kiện cho kết luận + phần đầu ảnh bằng chứng (mã đơn, trạng thái, giờ, người theo bước, giờ hoàn tất thay thế)",
+          "title": "Tổng hợp dữ kiện và thông tin cho ảnh bằng chứng",
           "type": "ai_generated",
           "inputs": {
             "rows": [
@@ -1002,17 +1053,14 @@
                 "created_by_text": "${s01b_order_facts.rows_derived.0.created_by_text?}",
                 "modified_by_text": "${s01b_order_facts.rows_derived.0.modified_by_text?}",
                 "people": "${s01c_step_people.rows_derived?}",
-                "steps": "${table.ams_oms_employee_steps}"
+                "steps": "${table.ams_oms_employee_steps}",
+                "verdict": "${s01b_order_facts.rows_derived.0.verdict}"
               }
             ]
           },
           "params": {
             "column_formats": {},
             "derivations": [
-              {
-                "as": "people_text",
-                "expr": "join_text([cell_text(map_value('step_label', r)) + ': ' + cell_text(map_value('employee_code', r)) + ' lúc ' + cell_text(map_value('ts_vn', r)) for r in (map_value('records', col['people'], col['people']) or [])], '; ') or 'chưa có'"
-              },
               {
                 "as": "finish_substitute",
                 "expr": "cell_text(first_text([cell_text(map_value('finish_substitute', r)) for r in (col['steps'] or []) if cell_text(map_value('finish_substitute', r)) != '']))"
@@ -1022,20 +1070,12 @@
                 "expr": "cell_text(first_text([cell_text(map_value('ts_vn', r)) for r in (map_value('records', col['people'], col['people']) or []) if (num(map_value('is_finish', r)) or 0) == 1 and cell_text(map_value('ts_vn', r)) != '']))"
               },
               {
-                "as": "finish_label",
-                "expr": "('Giờ hoàn tất (thay thế: giờ ' + col['finish_substitute'] + ' — OMS không lưu giờ hoàn tất)') if col['finish_substitute'] != '' else ''"
-              },
-              {
-                "as": "finish_text",
-                "expr": "(col['finish_label'] + ': ' + (col['finish_time'] or 'chưa có')) if col['finish_label'] != '' else ''"
-              },
-              {
                 "as": "finish_image",
-                "expr": "((col['finish_time'] or 'chưa có') + ' — giờ ' + col['finish_substitute'] + ', OMS không lưu giờ hoàn tất') if col['finish_substitute'] != '' else 'chưa có'"
+                "expr": "((col['finish_time'] or 'Chưa có thông tin') + ' (giờ ' + col['finish_substitute'] + ')') if col['finish_substitute'] != '' else 'Chưa có thông tin'"
               },
               {
                 "as": "no_people_rows",
-                "expr": "[{'step_label': 'chưa có người theo bước nào', 'employee_code': 'chưa có', 'ts_vn': 'chưa có'}]"
+                "expr": "[{'step_label': 'Chưa có thông tin', 'employee_code': '—', 'ts_vn': '—'}]"
               }
             ]
           }
@@ -1060,65 +1100,98 @@
               {
                 "conditions": [
                   {
-                    "column": "code_valid",
+                    "column": "verdict",
                     "op": "==",
-                    "value": 0
+                    "value": "jira_unread"
+                  }
+                ],
+                "id": "jira_unread",
+                "severity": "info",
+                "reason": "AMS chưa đọc được nội dung phiếu Jira. Mở lại phiếu qua W1-01 để kiểm tra."
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "no_monitor"
+                  }
+                ],
+                "id": "no_monitor",
+                "severity": "info",
+                "reason": "Phiếu chưa có Monitor để tra đơn trên hệ thống bán hàng."
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "missing_info"
                   }
                 ],
                 "id": "missing_info",
                 "severity": "info",
-                "reason": "Bước 8: ticket chưa có mã đơn hợp lệ — hỏi lại Requester mã đơn (chưa tra RSA ICT)"
+                "reason": "Phiếu thiếu thông tin bắt buộc hoặc chưa xác định được đúng một số đơn. Kiểm tra lại thông tin qua W1-01."
               },
               {
                 "conditions": [
                   {
-                    "column": "code_valid",
+                    "column": "verdict",
                     "op": "==",
-                    "value": 1
-                  },
-                  {
-                    "column": "order_found",
-                    "op": "==",
-                    "value": 0
+                    "value": "stale_order"
                   }
                 ],
-                "id": "order_not_found",
+                "id": "stale_order",
                 "severity": "info",
-                "reason": "Bước 8: RSA ICT không trả được đơn (không có đơn, không được xem hoặc lỗi tra cứu) — AMS kiểm lại mã đơn rồi phản hồi Requester"
+                "reason": "Số đơn hiện tại đã khác số chuyển giao. Mở lại phiếu qua W1-01 để kiểm tra."
               },
               {
                 "conditions": [
                   {
-                    "column": "order_found",
+                    "column": "verdict",
                     "op": "==",
-                    "value": 1
-                  },
-                  {
-                    "column": "complete",
-                    "op": "==",
-                    "value": 0
+                    "value": "lookup_denied"
                   }
                 ],
-                "id": "info_incomplete",
+                "id": "lookup_denied",
                 "severity": "info",
-                "reason": "Bước 8: ticket chưa đủ thông tin (xem mục còn thiếu) — đã đọc đơn để AMS tham khảo, chưa kết luận; gửi Requester câu hỏi bổ sung (Bước 4.1)"
+                "reason": "Hệ thống bán hàng không cho xem thông tin của đơn này."
               },
               {
                 "conditions": [
                   {
-                    "column": "order_found",
+                    "column": "verdict",
                     "op": "==",
-                    "value": 1
-                  },
+                    "value": "lookup_error"
+                  }
+                ],
+                "id": "lookup_error",
+                "severity": "info",
+                "reason": "Hệ thống bán hàng chưa xác nhận được thông tin khớp với số đơn cần kiểm tra."
+              },
+              {
+                "conditions": [
                   {
-                    "column": "complete",
+                    "column": "verdict",
                     "op": "==",
-                    "value": 1
+                    "value": "order_read"
                   }
                 ],
                 "id": "order_read",
                 "severity": "info",
-                "reason": "Bước 5: đã đọc đơn trên RSA ICT (user thao tác theo bước, giờ tạo / thu tiền, giờ hoàn tất thay thế — xem bảng, ảnh bằng chứng); kết luận chỉ là gợi ý cho AMS — chuyển PL kiểm theo bảng kết luận"
+                "reason": "Kết quả đề xuất để AMS xác nhận."
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "order_not_found"
+                  }
+                ],
+                "id": "order_not_found",
+                "severity": "info",
+                "reason": "Hệ thống bán hàng báo số đơn này không tồn tại."
               }
             ]
           }
@@ -1133,7 +1206,7 @@
             "version": "1.0.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.1#3.2",
-          "title": "Tra PL theo kết luận (bảng ams_w2_conclusions)",
+          "title": "Xác định hướng xử lý theo kết quả kiểm tra",
           "type": "ai_generated",
           "inputs": {
             "reference": "${table.ams_w2_conclusions}",
@@ -1154,7 +1227,11 @@
         },
         {
           "depends_on": [
-            "s03b_conclusion"
+            "s03b_conclusion",
+            "s02b_check",
+            "s02a_people_table",
+            "s01b_order_facts",
+            "s00b_ticket_facts"
           ],
           "id": "s03c_evidence",
           "skill_ref": {
@@ -1162,15 +1239,15 @@
             "version": "1.1.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.1#3.3",
-          "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt (không phải ảnh chụp màn hình): phần đầu (mã đơn, trạng thái, giờ tạo / chốt, giờ hoàn tất thay thế, mã NV tạo / sửa cuối), bảng user thao tác theo bước",
+          "title": "Tạo ảnh bằng chứng về thao tác trên đơn",
           "type": "ai_generated",
-          "guard": "s02b_check.rows_derived.0.order_found == 1",
+          "guard": "s03b_conclusion.rows_mapped.0.check_id == 'order_read' and s03b_conclusion.rows_mapped.0._join_status == 'both' and s03b_conclusion.rows_mapped.0.pl == 'ICT1' and s03b_conclusion.rows_mapped.0.team == 'ict' and s03b_conclusion.rows_mapped.0.requester_reply_result and s03b_conclusion.rows_mapped.0.requester_reply_cause",
           "inputs": {
-            "filename": "order-log-evidence-${run_id}.png",
+            "filename": "${issue_key}-evidence-${run_id}.png",
             "header": "${s02b_check.rows_derived}",
             "rows": "${s02a_people_table.rows_templated || s02b_check.rows_derived.0.no_people_rows}",
-            "source_note": "${s01b_order_facts.rows_derived.0.source}.",
-            "title": "Thao tác của user trên đơn ${s00b_ticket_facts.rows_derived.0.code}"
+            "source_note": "Dữ liệu từ hệ thống bán hàng · giờ Việt Nam",
+            "title": "Thao tác trên đơn ${s00b_ticket_facts.rows_derived.0.code}"
           },
           "params": {
             "column_map": [
@@ -1226,7 +1303,13 @@
         },
         {
           "depends_on": [
-            "s03c_evidence"
+            "s03c_evidence",
+            "s03b_conclusion",
+            "s02b_check",
+            "s01e_log_scope",
+            "s01b_order_facts",
+            "s00b_ticket_facts",
+            "s00a_jira_get_issue"
           ],
           "id": "s03d_ticket_text",
           "skill_ref": {
@@ -1234,30 +1317,33 @@
             "version": "1.0.1"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.1#3.4",
-          "title": "Viết ghi chú ticket (mỗi bước kiểm một câu, mục ticket còn thiếu + câu hỏi lại, một dòng «Tra log: …», kết luận) và danh sách ảnh bằng chứng",
+          "title": "Chuẩn bị kết luận hoặc hướng xử lý để AMS xác nhận",
           "type": "ai_generated",
-          "guard": "s03b_conclusion.rows_mapped.0.check_id",
           "inputs": {
             "rows": [
               {
-                "issue_key": "${issue_key}",
-                "issue_type": "${s00a_jira_get_issue.issuetype?}",
-                "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
-                "code_valid": "${s00b_ticket_facts.rows_derived.0.code_valid}",
-                "missing": "${s00b_ticket_facts.rows_derived.0.missing}",
-                "order_sentence": "${s01b_order_facts.rows_derived.0.order_sentence?}",
-                "people_text": "${s02b_check.rows_derived.0.people_text?}",
-                "finish_text": "${s02b_check.rows_derived.0.finish_text?}",
-                "log_note": "${s01e_log_scope.rows_derived.0.log_note}",
-                "order_found": "${s02b_check.rows_derived.0.order_found}",
+                "code": "${s00b_ticket_facts.rows_derived.0.code}",
                 "check_id": "${s03b_conclusion.rows_mapped.0.check_id}",
-                "reason": "${s03b_conclusion.rows_mapped.0.reason}",
-                "pl_row": "${s03b_conclusion.rows_mapped.0.pl?}",
-                "assignee_row": "${s03b_conclusion.rows_mapped.0.assignee?}",
+                "join_status": "${s03b_conclusion.rows_mapped.0._join_status}",
+                "pl": "${s03b_conclusion.rows_mapped.0.pl?}",
+                "team": "${s03b_conclusion.rows_mapped.0.team?}",
+                "reply_result": "${s03b_conclusion.rows_mapped.0.requester_reply_result?}",
+                "reply_cause": "${s03b_conclusion.rows_mapped.0.requester_reply_cause?}",
+                "log_note": "${s01e_log_scope.rows_derived.0.log_note?}",
                 "evidence_ref": "${s03c_evidence.report.ref?}",
-                "evidence_filename": "order-log-evidence-${run_id}.png",
-                "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
-                "ticket_unread_text": "${s00b_ticket_facts.rows_derived.0.ticket_unread_text}"
+                "evidence_filename": "${s03c_evidence.report.deliverables.0.filename?}",
+                "evidence_pattern": "(?i)^[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16}[.]png$",
+                "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
+                "stops": {
+                  "jira_unread": "AMS chưa đọc được nội dung phiếu Jira. Mở lại phiếu qua W1-01 để kiểm tra.",
+                  "no_monitor": "Phiếu chưa có Monitor để tra đơn trên hệ thống bán hàng.",
+                  "missing_info": "Phiếu thiếu thông tin bắt buộc hoặc chưa xác định được đúng một số đơn. Kiểm tra lại thông tin qua W1-01.",
+                  "stale_order": "Số đơn hiện tại đã khác số chuyển giao. Mở lại phiếu qua W1-01 để kiểm tra.",
+                  "lookup_denied": "Hệ thống bán hàng không cho xem thông tin của đơn này.",
+                  "lookup_error": "Hệ thống bán hàng chưa xác nhận được thông tin khớp với số đơn cần kiểm tra.",
+                  "order_read": "AMS chưa có đủ thông tin phân công hoặc ảnh bằng chứng để trình kết luận.",
+                  "order_not_found": "AMS chưa có nội dung phản hồi cho kết quả không tìm thấy đơn."
+                }
               }
             ]
           },
@@ -1265,55 +1351,42 @@
             "column_formats": {},
             "derivations": [
               {
-                "as": "ticket_sentence",
-                "expr": "'Ticket ' + col['issue_key'] + ((' (' + cell_text(col['issue_type']) + ')') if cell_text(col['issue_type']) != '' else '') + ': kiểm log thao tác của user trên đơn ' + (cell_text(col['order_code']) if cell_text(col['order_code']) != '' else '(ticket chưa có mã đơn)') + '.'"
+                "as": "conclusion_ready",
+                "expr": "1 if col['check_id'] == 'order_read' and col['join_status'] == 'both' and col['pl'] == 'ICT1' and col['team'] == 'ict' and cell_text(col['reply_result']) and cell_text(col['reply_cause']) and cell_text(col['evidence_ref']) and regex_match(cell_text(col['evidence_filename']), col['evidence_pattern']) else 0"
               },
               {
-                "as": "missing_sentence",
-                "expr": "join_text([x for x in [('Ticket chưa có mã đơn hợp lệ' + ((' (mã đọc được: ' + cell_text(col['order_code']) + ')') if cell_text(col['order_code']) != '' else '') + ' — chưa tra RSA ICT.') if col['code_valid'] == 0 else '', ('Ticket: ' + col['ticket_unread_text'] + ' — chưa biết ticket đã nêu những gì; AMS kiểm tra mã ticket / quyền đọc rồi hỏi lại Requester nếu cần (Bước 4.1).') if col['ticket_unread'] == 1 else (('Ticket chưa nêu: ' + join_text(col['missing'], ', ') + '. Đề nghị Requester bổ sung: ' + join_text(col['missing'], '; ') + ' (Bước 4.1).') if len(col['missing'] or []) > 0 else '')] if x != ''], ' ')"
-              },
-              {
-                "as": "people_sentence",
-                "expr": "('User thao tác theo bước (chỉ lần cuối mỗi bước, không phải lịch sử): ' + cell_text(col['people_text']) + '.') if num(col['order_found']) == 1 else ''"
-              },
-              {
-                "as": "finish_sentence",
-                "expr": "(cell_text(col['finish_text']) + '.') if num(col['order_found']) == 1 and cell_text(col['finish_text']) != '' else ''"
-              },
-              {
-                "as": "log_sentence",
-                "expr": "('Tra log: ' + cell_text(col['log_note']) + '.') if cell_text(col['log_note']) != '' else ''"
-              },
-              {
-                "as": "has_pl",
-                "expr": "1 if cell_text(col['pl_row']) != '' else 0"
-              },
-              {
-                "as": "handoff_pl",
-                "expr": "col['pl_row'] if col['has_pl'] == 1 else None"
-              },
-              {
-                "as": "handoff_assignee",
-                "expr": "col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else None"
-              },
-              {
-                "as": "conclusion_sentence",
-                "expr": "'Kết luận: ' + cell_text(col['reason']) + '.' + ((' Chuyển ' + cell_text(col['handoff_pl']) + ((', người phụ trách ' + cell_text(col['handoff_assignee'])) if cell_text(col['handoff_assignee']) != '' else ', người phụ trách theo PL') + '.') if col['has_pl'] == 1 else '')"
+                "as": "reply_ready",
+                "expr": "1 if col['check_id'] == 'order_not_found' and col['join_status'] == 'both' and cell_text(col['reply_result']) and cell_text(col['reply_cause']) else 0"
               },
               {
                 "as": "ticket_note",
-                "expr": "join_text([x for x in [col['ticket_sentence'], col['missing_sentence'], col['order_sentence'], col['people_sentence'], col['finish_sentence'], col['log_sentence'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
+                "expr": "'Kết quả đề xuất để AMS xác nhận.' if col['conclusion_ready'] == 1 else ''"
               },
               {
-                "as": "evidence_files",
-                "expr": "[f for f in [{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(f['ref']) != '']"
+                "as": "requester_action",
+                "expr": "'Anh/chị vui lòng kiểm tra lại số đơn ' + col['code'] + '.'"
+              },
+              {
+                "as": "reply_greeting",
+                "expr": "('Dear anh/chị [~' + cell_text(col['reporter_name']) + '],') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else 'Dear anh/chị,'"
+              },
+              {
+                "as": "keep_status",
+                "expr": "True"
+              },
+              {
+                "as": "stop_reason",
+                "expr": "map_value(col['check_id'], col['stops'], 'AMS chưa có đủ kết quả và bằng chứng để đề xuất xử lý.')"
               }
             ]
           }
         },
         {
           "depends_on": [
-            "s03d_ticket_text"
+            "s03d_ticket_text",
+            "s00v_requester_version",
+            "s00a_jira_get_issue",
+            "s03b_conclusion"
           ],
           "id": "s03e_handoff",
           "skill_ref": {
@@ -1321,39 +1394,97 @@
             "version": "1.3.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.1#3.5",
-          "title": "Kết luận PL / hướng xử lý → WF-W1-02 (ghi chú + ảnh lên ticket sau khi AMS duyệt)",
+          "title": "Chuyển đề xuất phân công và ảnh bằng chứng để AMS xác nhận",
           "type": "ai_generated",
-          "guard": "s03b_conclusion.rows_mapped.0.check_id",
+          "guard": "s03d_ticket_text.rows_derived.0.conclusion_ready == 1",
           "params": {
             "allowed_targets": [
               "wf_ams_w1_02"
             ],
             "business_keys": [
-              "assignee",
+              "assignee_team",
               "pl",
-              "monitor"
+              "monitor",
+              "reply_cause",
+              "reply_result"
             ],
             "handoff_inputs": {
-              "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
-              "evidence_files": "${s03d_ticket_text.rows_derived.0.evidence_files}",
+              "assignee_team": "${s03b_conclusion.rows_mapped.0.team}",
+              "epic": "${s03b_conclusion.rows_mapped.0.epic}",
+              "evidence_filename": "${s03d_ticket_text.rows_derived.0.evidence_filename}",
+              "evidence_ref": "${s03d_ticket_text.rows_derived.0.evidence_ref}",
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
+              "labels": "${s03b_conclusion.rows_mapped.0.labels}",
               "monitor": "${s00a_jira_get_issue.monitor_name?}",
-              "pl": "${s03d_ticket_text.rows_derived.0.handoff_pl?}",
+              "pl": "${s03b_conclusion.rows_mapped.0.pl}",
               "project_key": "${project_key}",
+              "reply_cause": "${s03d_ticket_text.rows_derived.0.reply_cause}",
+              "reply_result": "${s03d_ticket_text.rows_derived.0.reply_result}",
               "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
             },
             "item_key": "${issue_key}:conclusion",
-            "item_version": "${s00a_jira_get_issue.updated?}",
+            "item_version": "${s00v_requester_version.rows_derived.0.version}",
             "single_card": true,
             "target_workflow": "wf_ams_w1_02"
+          },
+          "degrade_when_skipped": {
+            "reason": "AMS chưa có đủ thông tin phân công hoặc ảnh bằng chứng để trình kết luận.",
+            "unless": "s03d_ticket_text.rows_derived.0.reply_ready == 1",
+            "cases": [
+              {
+                "when": "s03d_ticket_text.rows_derived.0.stop_reason",
+                "reason": "${s03d_ticket_text.rows_derived.0.stop_reason}"
+              }
+            ]
+          }
+        },
+        {
+          "depends_on": [
+            "s03d_ticket_text",
+            "s00v_requester_version",
+            "s03b_conclusion"
+          ],
+          "id": "s03f_reply_handoff",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.1#3.6",
+          "title": "Chuyển phản hồi không tìm thấy đơn để AMS xác nhận",
+          "type": "ai_generated",
+          "guard": "s03d_ticket_text.rows_derived.0.reply_ready == 1",
+          "params": {
+            "allowed_targets": [
+              "wf_ams_w1_04"
+            ],
+            "business_keys": [
+              "result",
+              "cause",
+              "requester_action"
+            ],
+            "handoff_inputs": {
+              "cause": "${s03d_ticket_text.rows_derived.0.reply_cause}",
+              "greeting": "${s03d_ticket_text.rows_derived.0.reply_greeting}",
+              "issue_key": "${issue_key}",
+              "keep_status": "${s03d_ticket_text.rows_derived.0.keep_status}",
+              "requester_action": "${s03d_ticket_text.rows_derived.0.requester_action}",
+              "result": "${s03d_ticket_text.rows_derived.0.reply_result}"
+            },
+            "item_key": "${issue_key}:reply",
+            "item_version": "${s00v_requester_version.rows_derived.0.version}",
+            "single_card": true,
+            "target_workflow": "wf_ams_w1_04"
           }
         }
       ],
       "tenant_timezone": "Asia/Ho_Chi_Minh",
-      "workflow_id": "wf_ams_sr_23_1"
+      "workflow_id": "wf_ams_sr_23_1",
+      "mcp_server_strategies": {
+        "ict-order-read": "item_actor_sso"
+      }
     },
-    "description": "Kiểm tra ticket «check log thao tác của user trên đơn hàng» của đơn FPT Shop (RSA ICT): ticket đã đủ số đơn, mô tả hành động, mã user, mong muốn chưa; user thao tác theo bước (tạo / thu tiền / hoàn tất), giờ tạo, giờ thu tiền, giờ hoàn tất (thay thế). Đầu vào: Mã đơn hàng; mô tả hành động của user trên đơn, mã user thao tác, mong muốn. Kết quả: Bước 5: gán PL ICT1 kèm ảnh thông tin đơn; Bước 8: hỏi lại Requester (thiếu mã đơn / không tra được đơn / ticket chưa đủ thông tin). Workflow này không tra Log Center: ghi chú ticket chỉ nêu một dòng trạng thái tra log; muốn tra log thì dùng «Truy vết thao tác».",
+    "description": "Kiểm tra nhân viên và thời gian thao tác trên đơn hàng FPT Shop. Phiếu cần có một số đơn, việc đã làm, mã nhân viên thực hiện và kết quả cần làm rõ.",
     "domain": "ams",
     "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_23_1.jsonl",
     "id": "wf_ams_sr_23_1",
@@ -1378,7 +1509,7 @@
         "tra log giao dịch thanh toán theo mã giao dịch"
       ]
     },
-    "name": "SR-23.1 - Hỗ trợ kiểm tra thông tin đơn hàng – Check log thao tác của user trên đơn hàng",
+    "name": "SR-23.1 - Kiểm tra thao tác trên đơn hàng FPT Shop",
     "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.1",
     "status": "published",
     "triggers": [
@@ -1386,10 +1517,11 @@
         "kind": "chat"
       }
     ],
-    "version": "1.0.6"
+    "version": "1.1.0"
   },
   "external_tables": [
-    "ams_required_fields"
+    "ams_required_fields",
+    "ams_reopen_statuses"
   ],
   "mcp_servers": [],
   "intent_labels": [

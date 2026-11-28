@@ -76,8 +76,9 @@ def _text_exprs(wf_id: str) -> dict[str, str]:
     ds = {d["as"]: d["expr"] for d in gate["resolved_spec"]["operations"][-1]["params"]["derivations"]}
     s00b = _steps(wf_id)["s00b_ticket_facts"]
     row = s00b["inputs"]["rows"][0]
-    assert (row["text"], row["key"]) == ("${s00r_required.rows_derived.0.text}",
-                                         "${s00r_required.rows_derived.0.key}"), wf_id
+    assert row["text"] == "${s00r_required.rows_derived.0.text}", wf_id
+    other = "ticket_raw" if wf_id == SR231 else "key"
+    assert row[other] == f"${{s00r_required.rows_derived.0.{other}}}", wf_id
     assert not {"ticket_raw", "ticket_lines", "text", "key"} & {
         d["as"] for d in s00b["params"]["derivations"]}, wf_id  # no second text builder
     return {n: ds[n] for n in ("ticket_raw", "ticket_lines", "text", "key")}
@@ -122,6 +123,13 @@ def _with_gate(wf_id: str, row: dict) -> dict:
     from services.tests._ams_required_check import required_check
 
     got = required_check([gate_row])[0]
+    if wf_id == SR231:
+        vars_["s00r_required"] = {"rows_derived": [got]}
+        vars_["s00a_jira_get_issue"].update(
+            monitor_email=row.get("monitor_email", "monitor.mau23@mock.example"),
+            tool_error=row.get("ticket_error"),
+        )
+        return _resolve_value(steps["s00b_ticket_facts"]["inputs"]["rows"][0], vars_)
     rest = {k: v for k, v in row.items() if k != "required"}
     return rest | chat | {"text": got["text"], "key": got["key"], "req_rules": got["rules"],
                           "req_present": got["present"]}
@@ -144,6 +152,8 @@ M_TIME3, M_USER3 = "thời gian tạo, hoàn tất đơn hàng", "mã user thao 
 def _facts(wf_id: str, text: str) -> dict:
     row = {"summary": "Kiểm tra (mẫu)", "description": text, "order_code": ORDER, "goal": "",
            "required": _table("ams_required_fields")["rows"], "ticket_error": ""}
+    if wf_id == SR231:
+        row["order_code"] = None
     row |= {"expected": ""} if wf_id == SR232 else {"exp_no": "", "exp_date": ""}
     return _derive(wf_id, "s00b_ticket_facts", [row])[0]
 
@@ -204,7 +214,7 @@ def test_b1_one_table_feeds_both_workflows_and_every_pattern_fits_the_expression
     from services.runtime.specs.expr_text import _MAX_REGEX_PATTERN
 
     table = _table("ams_required_fields")
-    assert table["version"] == "1.1.14"  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); #2394 fix: ask; #2394: + INC-21.1 shop, print_type; #2333: W1 ams_required_fields 1.0.0 = W2 ams_ticket_required_fields 1.7.0; 1.7.0 (#2333): + column ask, + the W1-01 presence rules and the sheet rows of the Done + Testing use cases; 1.6.0 (#2275): + column source, + the INC-15.1 set; 1.5.0 (#2132): + the SR-22.1 set; 1.4.0 (#2090): + the SR-22.2 set; 1.3.0 (#2126): + the SR-23.1 set
+    assert table["version"] == "1.1.15"  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); #2394 fix: ask; #2394: + INC-21.1 shop, print_type; #2333: W1 ams_required_fields 1.0.0 = W2 ams_ticket_required_fields 1.7.0; 1.7.0 (#2333): + column ask, + the W1-01 presence rules and the sheet rows of the Done + Testing use cases; 1.6.0 (#2275): + column source, + the INC-15.1 set; 1.5.0 (#2132): + the SR-22.1 set; 1.4.0 (#2090): + the SR-22.2 set; 1.3.0 (#2126): + the SR-23.1 set
     assert {r["use_case"] for r in table["rows"]} == {"SR-22.1", "SR-22.2", "SR-23.1", "SR-23.2", "SR-23.3", "INC-15.1"} | {  # + SR-22.1 (#2132), INC-15.1 (#2275)
         "INC-01.1", "INC-05.1", "INC-16.1", "INC-16.2", "SR-06.1", "SR-07.1", "SR-08.1", "SR-09.1", "SR-10.1",  # #2333: W1-01 presence rules
         "INC-03.1", "INC-03.2", "INC-07.1", "INC-08.1", "INC-11.1", "INC-14.1", "INC-15.2", "INC-19.1", "INC-21.1", "SR-13.1",  # #2333: sheet rows
@@ -355,9 +365,14 @@ def test_b1_f1_f2_the_normalisation_is_one_expression_shared_by_both_workflows()
         ds = _text_exprs(wf_id)
         exprs[wf_id] = (ds["ticket_raw"], ds["ticket_lines"], ds["text"])
         assert ds["key"] == "fold_text(col['text'])[:10000]"
-        missing = next(d["expr"] for d in _steps(wf_id)["s00b_ticket_facts"]["params"]["derivations"]
-                       if d["as"] == "missing")
-        assert "col['req_present']" in missing and "pattern" not in missing
+        if wf_id == SR231:
+            step = _steps(wf_id)["s00b_ticket_facts"]
+            assert step["inputs"]["rows"][0]["initial_present"] == "${s00r_required.rows_derived.0.present}"
+            assert "initial_present" in next(d["expr"] for d in step["params"]["derivations"] if d["as"] == "present")
+        else:
+            missing = next(d["expr"] for d in _steps(wf_id)["s00b_ticket_facts"]["params"]["derivations"]
+                           if d["as"] == "missing")
+            assert "col['req_present']" in missing and "pattern" not in missing
     assert exprs[SR231] == exprs[SR232] == exprs[SR233]  # #2126: ONE expression for the three workflows
     from services.runtime.specs.expr_text import _MAX_REGEX_PATTERN
 
@@ -388,7 +403,7 @@ def test_b1_f1_f2_the_other_readers_of_the_ticket_text_see_the_same_normalised_t
 
 
 def test_b1_f1_f2_versions_and_the_provenance_line_numbers():
-    assert _table("ams_required_fields")["version"] == "1.1.14"  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); + INC-21.1 shop, print_type (#2394); + SR-22.2 (#2090), SR-22.1 (#2132), INC-15.1 + source (#2275), + ask + every use case (#2333)
+    assert _table("ams_required_fields")["version"] == "1.1.15"  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); + INC-21.1 shop, print_type (#2394); + SR-22.2 (#2090), SR-22.1 (#2132), INC-15.1 + source (#2275), + ask + every use case (#2333)
     status = _table("ams_oms_order_status")
     assert status["version"] == "1.0.1"
     # review F-7: OrderStatus is at :2-9 of order-status.enum.ts (:159 is EmployeeStep), still «Chưa xác minh»
@@ -397,7 +412,7 @@ def test_b1_f1_f2_versions_and_the_provenance_line_numbers():
     assert "Chưa xác minh" in status["description"]
     versions = {w["id"]: w["version"] for w in _pack()["workflows"] if w["id"] in (SR231, SR232, SR233)}
     # #2259: each +0.0.1 — the W1-02 hand-off carries item_key + item_version + single_card
-    assert versions == {SR231: "1.0.6", SR232: "1.3.7", SR233: "1.1.5"}  # #2523: SR-23.2 reads as the Monitor (+0.0.1); #2333: +0.0.1 each (table ams_required_fields of W1); #2126: D-9 / T-5 + review !530 Δ-F2; + columns_only on s03a_detect  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert versions == {SR231: "1.1.0", SR232: "1.3.7", SR233: "1.1.5"}  # #2523: SR-23.2 reads as the Monitor (+0.0.1); #2333: +0.0.1 each (table ams_required_fields of W1); #2126: D-9 / T-5 + review !530 Δ-F2; + columns_only on s03a_detect  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
 
 
 def test_b1_f9_the_two_workflows_and_the_tables_are_byte_equal_to_the_generator():
@@ -463,13 +478,21 @@ def test_b2_both_workflows_read_it_and_no_status_constant_is_left_in_an_expressi
 
 
 @pytest.mark.parametrize("code", [1, 2, 3, 4, 5, 6, 7, None])
-def test_b2_one_definition_of_completed_and_final_for_both_workflows(code):
+def test_b2_one_source_for_order_status_and_for_promotion_invoice_completion(code):
     name, completed, final = STATUS_TABLE_ROWS.get(str(code), ("", 0, 0))
-    got = {wf_id: _order(wf_id, code) for wf_id in (SR231, SR232, SR233)}
+    got = {wf_id: _order(wf_id, code) for wf_id in (SR232, SR233)}
+    step = _steps(SR231)["s01b_order_facts"]
+    row = {key: None for key in step["inputs"]["rows"][0]}
+    row.update(code=ORDER, found_code=ORDER, count=1, failed=0, status="succeeded",
+               order_status_code=code, status_table=_table("ams_oms_order_status")["rows"],
+               status_labels=step["inputs"]["rows"][0]["status_labels"])
+    (sr231,) = _derive(SR231, step["id"], [row])
+    assert sr231["verdict"] == "order_read"
+    assert sr231["status_text"] == row["status_labels"].get(name, "Chưa có thông tin")
     for wf_id, row in got.items():
         assert (row["completed"], row["final"]) == (completed, final), (wf_id, code)
     # the same sentence in both workflows — the old pack said «đã hoàn tất» for 4 only while SR-23.3 counted 3 / 4 / 5
-    assert got[SR231]["completion_text"] == got[SR232]["completion_text"] == got[SR233]["completion_text"]
+    assert got[SR232]["completion_text"] == got[SR233]["completion_text"]
     text = got[SR232]["completion_text"]
     # D-9 (#2126): the completion TIME is written once, by the check step («Giờ hoàn tất (thay thế: …)»); this sentence
     # only says whether the order is completed — it no longer claims «hệ thống không lưu giờ hoàn tất riêng»

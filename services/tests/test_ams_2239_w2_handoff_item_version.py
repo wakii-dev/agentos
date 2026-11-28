@@ -75,7 +75,10 @@ def test_every_item_keyed_handoff_passes_the_tickets_updated(source):
             assert params.get("business_keys"), (wf, sid, "single_card without business_keys")
         else:
             assert version, f"{wf}.{sid}: item_key without item_version ⇒ reused forever"
-            assert ".updated" in version, (wf, sid, version)
+            if wf == "wf_ams_sr_23_1":
+                assert version == "${s00v_requester_version.rows_derived.0.version}"
+            else:
+                assert ".updated" in version, (wf, sid, version)
         # 1.1.0 declares no item_version: the value would never reach the handoff.
         # #2259: a step that keeps one open card (single_card, spec ams-w1-02-single-card
         # D-1/D-5) pins 1.3.0 — the version that declares single_card + business_keys.
@@ -155,6 +158,28 @@ def test_the_versions_and_the_changelog_follow_the_change():
     overlay = _load(W2_OVERLAY)
     assert {wf: finished[wf] for wf in VERSIONS} == VERSIONS
     assert {wf: overlay["workflows"][wf]["version"] for wf in VERSIONS} == VERSIONS
-    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.7.7"  # 0.7.5: SR-23.2 Monitor SSO (#2523); 0.7.4: INC-06.1 carrier (#2499); 0.7.2: #2489; #2451: 0.7.1 SR-24.01 (#2377, 7a057e85); 0.7.0: + INC-06.1 (#2025); 0.4.1: #2253; 0.5.0: #2219; 0.6.0: #2293
+    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.7.8"  # 0.7.5: SR-23.2 Monitor SSO (#2523); 0.7.4: INC-06.1 carrier (#2499); 0.7.2: #2489; #2451: 0.7.1 SR-24.01 (#2377, 7a057e85); 0.7.0: + INC-06.1 (#2025); 0.4.1: #2253; 0.5.0: #2219; 0.6.0: #2293
     for comments in (_load(W2)["_comment"], overlay["pack"]["_comment"]):
         assert any(c.startswith("#2239 (spec ams-w2-handoff-item-version") for c in comments)
+
+
+def test_sr231_conclusion_and_reply_pass_the_same_content_version_with_distinct_card_keys():
+    from services.runtime.executor import _resolve_value
+    from services.runtime.triggers.workflows import handoff_payload
+    from services.tests.test_ams_2126_sr231_pack import TENANT, _pack, _run_sr_case, _sr_steps, compile_workflows
+
+    definitions = compile_workflows(_pack(), TENANT)
+    steps = _sr_steps(definitions)
+    for case, sid, suffix, keys in (
+        ("c_complete_ticket_reads_the_order_step_5", "s03e_handoff", "conclusion",
+         ["assignee_team", "pl", "monitor", "reply_cause", "reply_result"]),
+        ("b3_order_not_found", "s03f_reply_handoff", "reply", ["result", "cause", "requester_action"]),
+    ):
+        engine, run = _run_sr_case(case, definitions)
+        state = engine._state[run["run_id"]]["vars"]
+        step = steps[sid]
+        assert step["inputs"]["item_version"] == "${s00v_requester_version.rows_derived.0.version}"
+        payload = handoff_payload(step, _resolve_value(step["inputs"], state, fail_loud=True), run_id=run["run_id"])
+        assert payload["item_key"] == f"{state['issue_key']}:{suffix}"
+        assert payload["item_version"].startswith("sha256:")
+        assert payload["single_card"] is True and payload["business_keys"] == keys
