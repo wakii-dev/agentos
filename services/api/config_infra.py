@@ -360,6 +360,7 @@ from .config_integrations import (  # noqa: E402,F401  (re-export — pre-split 
     get_approval_title_templates, get_bi_base_url, get_bi_export_timeout_ms, get_bi_report_path,
     get_bi_url_for_tenant, get_cqt_base_url, get_cqt_base_url_for_tenant,
     get_einvoice_portal_origin, get_einvoice_portal_origin_for_tenant, get_fptshop_bi_url,
+    get_embed_sso_env,
     get_fptshop_bi_url_for_tenant, get_item_actor_oidc_client_id,
     get_item_actor_oidc_client_secret, get_keycloak_admin_client_secret,
     get_keycloak_client_secret, get_keycloak_idp_aliases, get_keycloak_internal_url,
