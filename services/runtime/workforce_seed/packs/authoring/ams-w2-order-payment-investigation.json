@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2553: SR-23.1 1.1.1 chỉ nâng phiên bản để nhận các dòng mới của bảng mục bắt buộc 1.1.16 (W1). Bản 1.1.0 đã publish giữ dòng cũ nên vẫn hỏi lại phiếu FADS-52771 đủ thông tin.",
     "#2552: SR-23.1 1.1.0 tra đơn bằng phiên của Monitor, trình kết luận có ảnh hoặc phản hồi khi hệ thống báo không có đơn. Bảng kết luận 1.40.0.",
     "#2456 (2026-11-25): ams_w2_conclusions 1.33.0 — the overlay rows take the row ORDER of the shipped pack (the #2377 hand-edit placed the SR-24.01 rows after SR-22.3); same 60 rows, no content or version change, so --finish output == the published pack again (test_b1_f9).",
     "#2377 (spec ams-sr-24-01, sr-24-01-sheet-alignment task 2.2): ams_w2_conclusions 1.30.0 — SR-24.01 orphan_book and book_has_transactions share one flow: pl = PL5.2 (chờ AMS xác nhận; in_masterdata = false until AMS confirms PL5.2 for TADS), assignee empty so W1-02 gets the ticket's current assignee, else tenant_params long_chau.sr2401_fallback_assignee = 105671; this CHANGES #2377 part A, which kept orphan_book on 105671 / PL1.1 (owner decision 2026-11-23). read_failed unchanged (no PL, no assignee). pack_version 0.7.1.",
@@ -143,7 +144,7 @@
       "#2518 (2026-11-27, luật (a) chủ dự án 2026-11-26): wf_ams_inc_21_1 1.12.0 — ticket vừa thiếu thông tin vừa có lỗi cần đội: need_info (ưu tiên 1, chỉ phân loại) đứng đầu s05c nên s05f (đọc PL / đội / pl_classify_only từ dòng 0) chỉ phân loại, không giao đội, và reply_text mang dòng nội bộ của SKU lỗi («…nghi cấu hình in PRINT_BOOM_TEMPLATE_CONFIG…», «…pipeline update-boom-list-ict…», «Giá bán … 0 đ») vì comment_line của s05d lấy team_line khi dòng không có câu cho requester. Sửa (một nguồn = cột pl / team / pl_classify_only của ams_w2_conclusions trên MỌI dòng s05c đã xếp theo priority): s05d ghi cho mỗi dòng handover = «PL|đội» khi dòng có PL mà không pl_classify_only (rỗng nếu không); s05f đọc ${s05d_sku_lines.rows_derived.*.handover} (theo thứ tự priority của s05c) — dòng đội đầu tiên quyết định: team_handover = có dòng đó; handoff_pl = pl nhập tay hoặc PL của nó, handoff_team = đội của nó; pl_classify_only = dòng đầu có PL và không có dòng đội (ticket chỉ phân loại không đổi). comment_line của s05d không bao giờ là team_line (ticket thiếu trường: câu từ missing_reason; dòng đội: rỗng). Giao đội ⇒ W1-02 ghi chú đội + PL / đội + «1. Confirm»; W1-04 chỉ nhận các dòng requester_reply_* (vd câu nhờ bổ sung của need_info), không dòng nội bộ. Golden mixed_need_info_and_be_rsa_hands_to_team (mới, FADS-2518)."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.8",
+    "pack_version": "0.7.9",
     "worker": {
       "owner_sub": "khoipd"
     },
