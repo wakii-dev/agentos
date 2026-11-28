@@ -6107,6 +6107,10 @@
     "defaultMessage": "Tên đăng nhập",
     "description": "Nhãn ô tên đăng nhập"
   },
+  "embed.app.account-conflict": {
+    "defaultMessage": "Tài khoản đăng nhập đang xung đột với một tài khoản có sẵn — liên hệ quản trị.",
+    "description": "Lỗi khi máy chủ không tự liên kết được tài khoản (account_conflict)"
+  },
   "embed.app.close": {
     "defaultMessage": "Đóng",
     "description": "Nút đóng chat, báo app đóng màn hình"
@@ -6118,6 +6122,10 @@
   "embed.app.no-session": {
     "defaultMessage": "Không nhận được phiên đăng nhập từ ứng dụng. Vui lòng thử lại hoặc đóng rồi mở lại chat.",
     "description": "Lỗi khi app không đưa token cho trang chat"
+  },
+  "embed.app.not-allowed": {
+    "defaultMessage": "Ứng dụng này chưa được phép dùng chat hỏi đáp — liên hệ quản trị.",
+    "description": "Lỗi khi máy chủ từ chối app hoặc công ty của token (client_not_allowed / tenant_not_allowed)"
   },
   "embed.app.not-configured": {
     "defaultMessage": "Trang chat chưa được cấu hình địa chỉ máy chủ — liên hệ quản trị.",

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { EmbedApp } from "@/embed/EmbedApp";
+import { createEmbedSession } from "@/embed/embedSession";
 import { createHostBridge, type HostMessage } from "@/embed/hostBridge";
 import { kbApi } from "@/lib/kbApi";
 
@@ -31,11 +32,15 @@ function makeBridge(online = true) {
   return { bridge, sent };
 }
 
-function renderApp(bridge: ReturnType<typeof makeBridge>["bridge"], apiBaseOk = true) {
+function renderApp(
+  bridge: ReturnType<typeof makeBridge>["bridge"],
+  apiBaseOk = true,
+  session?: ReturnType<typeof createEmbedSession>,
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <EmbedApp bridge={bridge} apiBaseOk={apiBaseOk} />
+      <EmbedApp bridge={bridge} apiBaseOk={apiBaseOk} session={session} />
     </QueryClientProvider>,
   );
 }
@@ -121,5 +126,54 @@ describe("EmbedApp", () => {
     fireEvent.click(screen.getByRole("button", { name: "Đóng" }));
 
     expect(sent).toContainEqual({ type: "close" });
+  });
+});
+
+describe("EmbedApp — đổi phiên SSO → Keycloak", () => {
+  function withSession(response: Response) {
+    const { bridge, sent } = makeBridge();
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(response);
+    const session = createEmbedSession({ base: "/api", bridge, fetch: fetchMock });
+    return { bridge, sent, session, fetchMock };
+  }
+  const json = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+  it("đổi được token ⇒ dựng trang chat", async () => {
+    const { bridge, session, fetchMock } = withSession(json(200, { access_token: "kc-token", expires_in: 300 }));
+    renderApp(bridge, true, session);
+    act(() => {
+      bridge.receiveToken(TOKEN);
+    });
+    expect(await screen.findByRole("heading", { name: "Hỏi đáp quy định" })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["client_not_allowed", "tenant_not_allowed"])("403 %s ⇒ lời 'app chưa được phép'", async (code) => {
+    const { bridge, sent, session } = withSession(json(403, { error: code }));
+    renderApp(bridge, true, session);
+    act(() => {
+      bridge.receiveToken(TOKEN);
+    });
+    expect((await screen.findByRole("alert")).textContent).toContain("chưa được phép dùng chat");
+    expect(sent).toContainEqual({ type: "auth_failed" });
+  });
+
+  it("403 account_conflict ⇒ lời 'tài khoản xung đột'", async () => {
+    const { bridge, session } = withSession(json(403, { error: "account_conflict" }));
+    renderApp(bridge, true, session);
+    act(() => {
+      bridge.receiveToken(TOKEN);
+    });
+    expect((await screen.findByRole("alert")).textContent).toContain("xung đột");
+  });
+
+  it("503 ⇒ lời 'không nhận được phiên đăng nhập'", async () => {
+    const { bridge, session } = withSession(json(503, { error: "embed_misconfigured" }));
+    renderApp(bridge, true, session);
+    act(() => {
+      bridge.receiveToken(TOKEN);
+    });
+    expect((await screen.findByRole("alert")).textContent).toContain("Không nhận được phiên đăng nhập");
   });
 });

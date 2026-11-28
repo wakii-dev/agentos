@@ -23,6 +23,7 @@ from contextlib import contextmanager
 from typing import Iterator
 
 import httpx
+from .keycloak_admin_idp import KeycloakAdminIdpLinks
 
 logger = logging.getLogger(__name__)
 
@@ -102,7 +103,7 @@ class KeycloakServiceClient:
         return {"Authorization": f"Bearer {self.get_token()}"}
 
 
-class KeycloakAdminClient:
+class KeycloakAdminClient(KeycloakAdminIdpLinks):
     """Realm-admin client (spec admin-users-keycloak): the confidential ``agentos-admin``
     service-account (client-credentials) on the Admin REST API
     (``{kc_root}/admin/realms/{realm}``). SAME token cache + bounded-retry + metrics as

@@ -440,6 +440,14 @@ def get_keycloak_admin_client_secret() -> str | None:
     return os.environ.get("AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET")
 
 
+def get_embed_sso_env() -> dict[str, str]:
+    """Raw ``AGENTOS_EMBED_*`` values (spec kb-chat-mobile-embed §4.2), blank when unset;
+    parsed + validated by ``embed_sso.load_embed_config``. Holds a SECRET — never log."""
+    return {k: (os.environ.get(f"AGENTOS_EMBED_{k}") or "").strip() for k in (
+        "SSO_ISSUER", "SSO_JWKS_URL", "SSO_CLIENT_IDS", "SSO_TENANTS",
+        "KEYCLOAK_CLIENT_ID", "KEYCLOAK_CLIENT_SECRET")}
+
+
 #: The BFF's own OIDC client id in the local lane (``infra/helm/agentos-bff/values-local.yaml``).
 _DEFAULT_ITEM_ACTOR_OIDC_CLIENT = "agentos-bff"
 
