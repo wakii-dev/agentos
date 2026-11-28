@@ -61,13 +61,17 @@ def _routes() -> dict[str, str]:
             if r["workflow_id"]}
 
 
-@pytest.fixture(scope="module")
-def lib():
+def _library():
     if str(ROOT / "scripts") not in sys.path:
         sys.path.insert(0, str(ROOT / "scripts"))
     from _pack_lint_context import build_context
 
     return build_context().library
+
+
+@pytest.fixture(scope="module")
+def lib():
+    return _library()
 
 
 def _derive(step: dict, vars_: dict) -> dict:
@@ -106,23 +110,26 @@ def _verdict(lib, vars_: dict) -> dict:
 
 def _run(lib, use_case: str, *, extracted: dict | None = None, text: str = "",
          attachments: list | None = None, comments: list | None = None,
-         access_username: str = "", monitor: str = "66096") -> dict:
+         access_username: str = "", monitor: str = "66096", project: str = "TADS",
+         agent_comment_times: list | None = None) -> dict:
     """W1-01 from s03r_required to s05a_ask_text for one ticket (upstream steps as data)."""
     steps = _steps()
     route = _routes().get(use_case, "")
     vars_ = {
-        "ticket": {"key": "TADS-1"},
-        "s03r_required_agent_comments": {"rows": []},
+        "ticket": {"key": f"{project}-1"},
+        "s03r_required_agent_comments": {"rows": agent_comment_times or []},
         "s01a_jira_get_issue": {"summary": "Ticket mẫu", "description": text,
                                 "comments": comments or [], "attachments": attachments or [],
-                                "monitor_email": "mon@example.com", "reporter_name": "nvmau02"},
+                                "monitor_email": "mon@example.com", "reporter_name": "nvmau02",
+                                "issuetype": "Incident"},
         "s02_detect": {"extraction": {"data": dict(extracted or {})}},
         "s07a_project_key": {"rows_derived": [{"use_case": use_case, "route_note": "",
-                                               "access_username": access_username}]},
+                                               "access_username": access_username, "project_key": project}]},
         "s07b_route": {"rows_mapped": [{"workflow_id": route, "needs_confirmation": 0}]},
         "s08j_access_login_state": {"rows_derived": [{"any_ready": 1}]},
     }
     vars_["s03r_required"] = {"rows_derived": [_derive(steps["s03r_required"], vars_)]}
+    vars_["s03r_required_values"] = {"rows_derived": [_derive(steps["s03r_required_values"], vars_)]}
     vars_["s03_evaluator"] = {"verdict": _verdict(lib, vars_)}
     vars_["s03b_ask_reasons"] = {"rows_derived": [_derive(steps["s03b_ask_reasons"], vars_)]}
     vars_["s05a_ask_text"] = {"rows_derived": [_derive(steps["s05a_ask_text"], vars_)]}
@@ -266,10 +273,11 @@ def test_the_evaluator_has_no_per_use_case_presence_rule_and_one_table_source():
                                                    "version": "1.2.0"}  # #2403 ledger filter
     # one owner: pack W1 (a table name belongs to one pack and W1 installs first); W2 reads it
     assert TABLE in _w1_tables() and TABLE not in {t["name"] for t in _load(W2)["tables"]}
-    assert "s03r_required" in steps["s03_evaluator"]["depends_on"]
-    assert _wf()["version"] == "1.72.0"  #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414: W1-01 1.57.2; #2375: W1-01 1.57.0; #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: 1.50.0 (s06_chat_confirm)
+    assert "s03r_required_values" in steps["s03_evaluator"]["depends_on"]
+    assert steps["s03r_required_values"]["depends_on"] == ["s03r_required"]
+    assert _wf()["version"] == "1.73.0"  #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414: W1-01 1.57.2; #2375: W1-01 1.57.0; #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: 1.50.0 (s06_chat_confirm)
     table = next(t for t in _load(W1)["tables"] if t["name"] == TABLE)
-    assert table["version"] == "1.1.13" and "ask" in [c["name"] for c in table["columns"]]  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user
+    assert table["version"] == "1.1.14" and "ask" in [c["name"] for c in table["columns"]]  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user
 
 
 def test_every_done_and_testing_use_case_of_the_sheet_has_rows():

@@ -2913,7 +2913,7 @@
           },
           {
             "depends_on": [
-              "s03a_detect"
+              "s02b_payment_facts"
             ],
             "id": "s03b_conclusion",
             "params": {
@@ -2930,7 +2930,32 @@
           },
           {
             "depends_on": [
+              "s03a_detect",
               "s03b_conclusion"
+            ],
+            "id": "s03e_ticket_text",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Soạn ghi chú từ dữ kiện thanh toán đã kiểm tra",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03e_ticket_text"
+            ],
+            "id": "s03f_evidence",
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.0.0"
+            },
+            "title": "Tạo ảnh kết quả kiểm tra thanh toán đơn Vaccine",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03f_evidence"
             ],
             "id": "s03c_handoff",
             "params": {

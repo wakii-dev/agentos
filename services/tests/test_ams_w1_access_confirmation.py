@@ -170,12 +170,13 @@ def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval
                      "s08b_confirm_extract", "s08c_confirm_facts", "s08k_confirm_gate",
                      "s08g_jira_get_user_access", "s08h_jira_login_state",
                      "s08i_confluence_find_user", "s08j_access_login_state",
-                     "s03r_required_agent_comments", "s03r_required", "s03_evaluator",
+                     "s03r_required_agent_comments", "s03r_required", "s03r_required_values",
+                     "s03_evaluator",
                      "s03b_ask_reasons", "s05a_ask_text", "s06_chat_confirm",
                      "s06m_chat_confirm_monitor", "s08m_confirm_data", "s07g_chat_decided",
                      "s07f_transition_handoff", "s07e_fields_handoff", "s04_approval",
-                     "s05_jira_add_comment", "s07c_action"]
-    assert wf["version"] == "1.72.0"  #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2451: #2450 (12736556)
+                     "s05_jira_add_comment", "s07c_action", "s07c_exam_action"]
+    assert wf["version"] == "1.73.0"  #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2451: #2450 (12736556)
     steps = _steps()
     # #2451: + the two chat-run cards (#2201, #2380); writes still follow s04 only
     assert [s["id"] for s in steps.values() if s["type"] == "approval"] == [
@@ -231,7 +232,8 @@ def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval
         "(s07b_route.rows_mapped.0.workflow_id or '') != '' and not "
         "(s07d_fields.rows_derived.0.applies == 1 and "
         "(s07d_fields.rows_derived.0.monitor or '') == '') and "
-        "not s01t_tracking.rows_derived.0.skip")  # #2375 R-7: a tracked ticket is not handed
+        "not s01t_tracking.rows_derived.0.skip and "
+        "s07b_route.rows_mapped.0.workflow_id != 'wf_ams_inc_11_1'")
     # owner 2026-11-04 (#1831): W1-01 no longer renames the ticket — no update_issue step
     assert "s05_jira_add_comment" in act["depends_on"]
     assert not any("jira_update_issue" in str(s.get("skill_ref")) for s in steps.values())

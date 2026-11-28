@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2091: W1-02 1.52.1 dùng bảng đội 1.6.0. VADS / rsa_vaccine: AnhBLV1, tên đăng nhập Jira cần AMS kiểm. Chỉ điền người phụ trách ở pack thành phẩm.",
     "#2535 (2026-11-27, chủ dự án, chỉ INC-21.1): W1-02 1.51.0 — input handoff_only issue_type_to (mặc định '' = như cũ); có và khác loại hiện tại (s02a.issuetype) ⇒ s02e.fields thêm issuetype {name}, ghi bằng bước cập nhật trường đã có (s06c / s06hc / s06kc) sau phiếu duyệt; thẻ duyệt ghi «Loại ticket: … → …». Chỉ INC-21.1 truyền input này. Chỉ sửa ở finished pack (như #2515); overlay chỉ nâng version W1-02.",
     "#2517 (2026-11-26, chủ dự án chọn (2)): lượt use case tự kết luận (ams_use_case_routes.concludes) kết thúc mà không chuyển kết luận/phản hồi sang WF-W1-02/WF-W1-04 (degraded, lỗi, nhánh dừng, phiếu bị từ chối) ⇒ một bước chung của nền tảng: W1-01 1.68.0 s07c_action (workflow_handoff 1.7.0) khai on_no_handback (when = concludes; targets W1-02/W1-04; item ${ticket.key}:conclusion, single_card); run use case kết thúc không chuyển ⇒ engine chuyển WF-W1-02 một lần với no_conclusion=true + no_conclusion_reason (câu đầu lý do degraded, ≤200 ký tự). W1-02 1.50.0 — đi nhánh uc_unassigned có sẵn: Assignee = Monitor khi Open, giữ trạng thái, comment duy nhất cố định «Chưa kiểm được, AMS xử lý tay: lượt kiểm tra tự động chưa ra kết luận cho ticket này.»; lý do dừng chỉ hiện trên phiếu AgentOS cho AMS, không bao giờ ghi lên Jira. FADS-52688 run_1e6787568ea2466b (INC-21.1 tra hỏng, s05h_handoff bỏ qua). Thẻ duyệt không đổi.",
     "#2515 (2026-11-26, chủ dự án chọn (a)): PL trên ticket AMS là trường PHÂN LOẠI. W1-02 1.49.0 — input handoff_only pl_classify_only (mặc định false = như cũ): true ⇒ ghi PL, không tra ams_assignee_by_pl (s01_mapping bỏ qua), không «1. Confirm»; s00_run_inputs.pl_classify_run, conclusion_run cần PL không-phân-loại hoặc đội, uc_unassigned nhận PL phân loại (cờ thắng cả labels / assignee của lượt kết luận); conclusion_run và uc_unassigned đều quyết theo team_handover (nhánh #2477/#2494: Assignee = Monitor khi Open, giữ trạng thái hoặc 3. Testing qua reply_to_testing), team_handover thay đuôi #2494 trên s07a/b/c, s07ha/hb/hc; s02e.card_plan_note ghi «chỉ phân loại». W1-01 1.67.0 — ams_use_case_routes 1.14.0 cột concludes (tính từ pack: use case tự kết luận kèm PL/đội), s07e_fields_handoff chuyển pl_classify_only = concludes. FADS-52689 run_ad841ba930354aee (phiếu gắn Monitor chọn Data ⇒ giao 33409 + 1. Confirm trước kết luận) ⇒ run_618d1c0acad24eeb không gắn Monitor. Use case không tự kết luận / chưa nhận diện ⇒ như cũ. Thẻ duyệt không đổi.",
@@ -1295,7 +1296,7 @@
           "team": "callcenter"
         },
         {
-          "assignee": "",
+          "assignee": "AnhBLV1",
           "assignee_role": "Dev phụ trách RSA Vaccine/RSA Ecom – VADS",
           "project": "VADS",
           "team": "rsa_vaccine"
@@ -1319,7 +1320,7 @@
           "team": "ptt_bapp"
         }
       ],
-      "version": "1.5.0"
+      "version": "1.6.0"
     },
     {
       "columns": [
@@ -1597,29 +1598,31 @@
         {
           "use_case": "INC-11.1",
           "all_of": [
-            "(?i)Pay_Core\\.0090x"
+            "(?i)(?:\\bPay_Core\\.0090[0-9x]\\b|(?<![\\w.-])0090[78x](?![\\w-]))"
           ],
           "none_of": [],
-          "weight": 1,
-          "project": ""
+          "weight": 4,
+          "project": "VADS"
         },
         {
           "use_case": "INC-11.1",
           "all_of": [
+            "(?i)(?:\\bPay_Core\\.0090[0-9x]\\b|(?<![\\w.-])0090[78x](?![\\w-]))",
             "(?i)hoàn\\ tất\\ đơn"
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "VADS"
         },
         {
           "use_case": "INC-11.1",
           "all_of": [
+            "(?i)(?:\\bPay_Core\\.0090[0-9x]\\b|(?<![\\w.-])0090[78x](?![\\w-]))",
             "(?i)isPayment"
           ],
           "none_of": [],
           "weight": 1,
-          "project": ""
+          "project": "VADS"
         },
         {
           "use_case": "INC-14.1",
@@ -3389,7 +3392,7 @@
           "project": ""
         }
       ],
-      "version": "1.18.0"
+      "version": "1.19.0"
     },
     {
       "columns": [
@@ -4276,9 +4279,9 @@
           "use_case": "INC-11.1",
           "field": "order_code",
           "label": "mã đơn hàng",
-          "pattern": "",
+          "pattern": "(?i)(?<!\\w)(?:m[ãa]\\s*(?:đ[ơo]n(?:\\s*h[àa]ng)?|don(?:\\s*hang)?)|SO|order_code)[*_ \\t]*[:：=|][*_\\s]*(?P<value>(?-i:(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}))(?![\\w-])",
           "source": "text",
-          "ask": "thiếu mã đơn hàng"
+          "ask": "ghi tên mục và dấu hai chấm trước từng mã (Mã đơn hàng, Mã phiếu khám), đính kèm ảnh hoặc đoạn phim ghi lại sự cố nếu chưa có"
         },
         {
           "use_case": "INC-11.1",
@@ -4286,7 +4289,15 @@
           "label": "ảnh/clip lỗi đính kèm",
           "pattern": "",
           "source": "media_attachment",
-          "ask": "thiếu ảnh/clip lỗi đính kèm"
+          "ask": "ghi tên mục và dấu hai chấm trước từng mã (Mã đơn hàng, Mã phiếu khám), đính kèm ảnh hoặc đoạn phim ghi lại sự cố nếu chưa có"
+        },
+        {
+          "use_case": "INC-11.1",
+          "field": "ticket_code",
+          "label": "mã phiếu khám",
+          "pattern": "(?i)(?<!\\w)(?:m[ãa]\\s*phi[ếe]u\\s*kh[áa]m|ticket_code)[*_ \\t]*[:：=|][*_\\s]*(?P<value>(?-i:(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}))(?![\\w-])",
+          "source": "text",
+          "ask": "ghi tên mục và dấu hai chấm trước từng mã (Mã đơn hàng, Mã phiếu khám), đính kèm ảnh hoặc đoạn phim ghi lại sự cố nếu chưa có"
         },
         {
           "use_case": "INC-14.1",
@@ -4441,7 +4452,7 @@
           "ask": "Anh/chị bổ sung giúp em mã 5 số của shop cần tạo (8xxxx hoặc 58xxx)"
         }
       ],
-      "version": "1.1.13"
+      "version": "1.1.14"
     }
   ],
   "worker": {
@@ -5330,17 +5341,66 @@
           },
           {
             "depends_on": [
+              "s03r_required"
+            ],
+            "id": "s03r_required_values",
+            "inputs": {
+              "rows": [
+                {
+                  "rules": "${s03r_required.rows_derived.0.rules}",
+                  "initial_present": "${s03r_required.rows_derived.0.present}",
+                  "provided": "${s03r_required.rows_derived.0.provided}",
+                  "text": "${s03r_required.rows_derived.0.text}",
+                  "ticket_raw": "${s03r_required.rows_derived.0.ticket_raw}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "patterns",
+                  "expr": "[r['pattern'] if '(?P<value>' in cell_text(r['pattern']) else '' for r in col['rules']]"
+                },
+                {
+                  "as": "matches",
+                  "expr": "[sorted(set([regex_extract(m, p, 1) for m in (regex_findall(col['ticket_raw'], p) or regex_findall(col['text'][:10000], p))])) if p else [] for p in col['patterns']]"
+                },
+                {
+                  "as": "values",
+                  "expr": "dict([[r['field'], (cell_text(map_value(r['field'], col['provided'], '')) or (col['matches'][i] + [''])[0]) if len(col['matches'][i]) <= 1 else ''] for i, r in enumerate(col['rules']) if col['patterns'][i]])"
+                },
+                {
+                  "as": "present",
+                  "expr": "[(1 if col['values'][r['field']] else 0) if col['patterns'][i] else col['initial_present'][i] for i, r in enumerate(col['rules'])]"
+                },
+                {
+                  "as": "missing_text",
+                  "expr": "join_text([cell_text(r['label']) for i, r in enumerate(col['rules']) if col['present'][i] == 0], ', ')"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Lấy mã từ nội dung phiếu và kiểm tra các mục còn thiếu",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
               "s08g_jira_get_user_access",
               "s08h_jira_login_state",
               "s08i_confluence_find_user",
               "s08j_access_login_state",
-              "s03r_required"
+              "s03r_required",
+              "s03r_required_values"
             ],
             "id": "s03_evaluator",
             "inputs": {
               "facts": [
                 {
-                  "missing_fields": "${s03r_required.rows_derived.0.missing_text || ''}",
+                  "missing_fields": "${s03r_required_values.rows_derived.0.missing_text}",
                   "route_workflow": "${s07b_route.rows_mapped.0.workflow_id || ''}",
                   "confirm_quote": "${s08c_confirm_facts.rows_derived.0.quote || ''}",
                   "confirmer": "${s08c_confirm_facts.rows_derived.0.confirmer || ''}",
@@ -5599,14 +5659,15 @@
               "s03r_required",
               "s08c_confirm_facts",
               "s07a_project_key",
-              "s01a_jira_get_issue"
+              "s01a_jira_get_issue",
+              "s03r_required_values"
             ],
             "id": "s03b_ask_reasons",
             "inputs": {
               "rows": [
                 {
                   "rules": "${s03r_required.rows_derived.0.rules?}",
-                  "present": "${s03r_required.rows_derived.0.present?}",
+                  "present": "${s03r_required_values.rows_derived.0.present}",
                   "reasons": "${s03_evaluator.verdict.reasons?}",
                   "missing_hit": "${s03_evaluator.verdict.by_check.missing_fields || 0}",
                   "mention": "${s08c_confirm_facts.rows_derived.0.reporter_mention || ''}",
@@ -5627,12 +5688,16 @@
                   "expr": "[cell_text(map_value('ask', r, '')) or cell_text(map_value('label', r, '')) for i, r in enumerate(col['rules'] or []) if (col['present'] or [])[i] == 0]"
                 },
                 {
+                  "as": "unique_asks",
+                  "expr": "[a for i, a in enumerate(col['asks']) if a not in col['asks'][:i]]"
+                },
+                {
                   "as": "other_reasons",
                   "expr": "[cell_text(x) for x in (col['reasons'] or [])][1:] if num(col['missing_hit']) > 0 else [cell_text(x) for x in (col['reasons'] or [])]"
                 },
                 {
                   "as": "ask_text",
-                  "expr": "join_text([x for x in [cell_text(map_value('unlisted_note', col, ''))] if x != ''] + col['other_reasons'] + col['asks'], '; ')"
+                  "expr": "join_text([x for x in [cell_text(map_value('unlisted_note', col, ''))] if x != ''] + col['other_reasons'] + col['unique_asks'], '; ')"
                 },
                 {
                   "as": "ask_style",
@@ -6046,7 +6111,8 @@
                   "when": "s03_evaluator.verdict.blocked > 0 and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip"
                 }
               ],
-              "reason": "Chưa chuyển sang quy trình xử lý."
+              "reason": "Chưa chuyển sang quy trình xử lý.",
+              "unless": "s07b_route.rows_mapped.0.workflow_id == 'wf_ams_inc_11_1'"
             },
             "depends_on": [
               "s05_jira_add_comment",
@@ -6056,9 +6122,10 @@
               "s06_chat_confirm",
               "s06m_chat_confirm_monitor",
               "s03v_requester_version",
-              "s01t_tracking"
+              "s01t_tracking",
+              "s03r_required_values"
             ],
-            "guard": "s03_evaluator.verdict.blocked == 0 and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and not s01t_tracking.rows_derived.0.skip",
+            "guard": "s03_evaluator.verdict.blocked == 0 and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and not s01t_tracking.rows_derived.0.skip and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_inc_11_1'",
             "id": "s07c_action",
             "params": {
               "allowed_targets": [
@@ -6075,7 +6142,6 @@
                 "wf_ams_inc_07_1",
                 "wf_ams_inc_08_1",
                 "wf_ams_inc_10_1",
-                "wf_ams_inc_11_1",
                 "wf_ams_inc_14_1",
                 "wf_ams_inc_15_1",
                 "wf_ams_inc_15_2",
@@ -6198,6 +6264,94 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.3",
             "title": "Chuyển sang workflow use case tương ứng (7.3) · #2517: use case tự kết luận (route concludes) mà kết thúc không chuyển kết luận ⇒ nền tảng chuyển WF-W1-02 (Assignee = Monitor + một comment lý do, giữ trạng thái)",
             "type": "ai_generated"
+          },
+          {
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "Ticket đã giao team dự án (nhãn ${s01t_tracking.rows_derived.0.tracked_label}) và đang Re-Open — không tự chạy lại; muốn kiểm lại thì chạy tay từ chat.",
+                  "when": "s01t_tracking.rows_derived.0.skip == 1"
+                },
+                {
+                  "reason": "Chưa nhận diện được quy trình xử lý cho ticket này (${s07a_project_key.rows_derived.0.route_reason || 'mã use case không có trong bảng quy trình'}) — AMS chọn quy trình và chạy tay.",
+                  "when": "not s07b_route.rows_mapped.0.workflow_id and not s01t_tracking.rows_derived.0.skip"
+                },
+                {
+                  "reason": "Ticket chưa có Monitor — đã chuyển AMS gắn Monitor (W1-02).",
+                  "when": "s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '' and not s07d_fields.rows_derived.0.monitor_reassign and not s01t_tracking.rows_derived.0.skip"
+                },
+                {
+                  "reason": "Monitor ${s07d_fields.rows_derived.0.monitor_prev} không thuộc đội AMS (ticket đang ${s01a_jira_get_issue.status}) — đã chuyển AMS gắn lại Monitor (W1-02).",
+                  "when": "s07d_fields.rows_derived.0.monitor_reassign and not s01t_tracking.rows_derived.0.skip"
+                },
+                {
+                  "reason": "Ticket còn thiếu thông tin — đã hỏi lại requester, chưa chuyển sang workflow use case.",
+                  "when": "s03_evaluator.verdict.blocked > 0 and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip"
+                }
+              ],
+              "reason": "Chưa chuyển sang quy trình xử lý.",
+              "unless": "(s07b_route.rows_mapped.0.workflow_id or '') != 'wf_ams_inc_11_1' or s07a_project_key.rows_derived.0.project_key != 'VADS'"
+            },
+            "depends_on": [
+              "s05_jira_add_comment",
+              "s07b_route",
+              "s07d_fields",
+              "s05a_ask_text",
+              "s06_chat_confirm",
+              "s06m_chat_confirm_monitor",
+              "s03v_requester_version",
+              "s01t_tracking",
+              "s03r_required_values"
+            ],
+            "guard": "s03_evaluator.verdict.blocked == 0 and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and not s01t_tracking.rows_derived.0.skip and s07b_route.rows_mapped.0.workflow_id == 'wf_ams_inc_11_1'",
+            "id": "s07c_exam_action",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_inc_11_1"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${ticket.key}",
+                "project_key": "${s07a_project_key.rows_derived.0.project_key}",
+                "issue_type": "${s01a_jira_get_issue.issuetype}",
+                "order_code": "${s03r_required_values.rows_derived.0.values.order_code}",
+                "ticket_code": "${s03r_required_values.rows_derived.0.values.ticket_code}"
+              },
+              "target_workflow": "${s07b_route.rows_mapped.0.workflow_id}",
+              "item_key": "${ticket.key}",
+              "item_version": "${s03v_requester_version.rows_derived.0.version || ticket.updated || s01a_jira_get_issue.updated || ''}",
+              "rerun_on_target_upgrade": true,
+              "rerun_limit_per_day": 10,
+              "on_no_handback": {
+                "when": "${s07b_route.rows_mapped.0.concludes || false}",
+                "targets": [
+                  "wf_ams_w1_02",
+                  "wf_ams_w1_04"
+                ],
+                "target_workflow": "wf_ams_w1_02",
+                "item_key": "${ticket.key}:conclusion",
+                "single_card": true,
+                "business_keys": [
+                  "monitor",
+                  "no_conclusion",
+                  "no_conclusion_reason"
+                ],
+                "reason_input": "no_conclusion_reason",
+                "handoff_inputs": {
+                  "issue_key": "${ticket.key}",
+                  "project_key": "${s07a_project_key.rows_derived.0.project_key}",
+                  "issue_type": "${s01a_jira_get_issue.issuetype}",
+                  "monitor": "${s01a_jira_get_issue.monitor_name || ''}",
+                  "no_conclusion": true
+                }
+              }
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.7.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.3",
+            "title": "Chuyển kiểm tra thanh toán đơn Vaccine với mã đơn và mã phiếu khám",
+            "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -6253,7 +6407,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.72.0"
+      "version": "1.73.0"
     },
     {
       "data_classes": [
@@ -9297,7 +9451,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.52.0"
+      "version": "1.52.1"
     },
     {
       "data_classes": [

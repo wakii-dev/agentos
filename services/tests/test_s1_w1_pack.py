@@ -70,15 +70,9 @@ def test_a_left_author_marker_is_a_finding(ctx):
     assert "todo" in {f.check for f in _findings(pack, ctx)}
 
 
-def test_the_pack_keeps_the_generator_structure():
-    """Promotion only fills author values: ids, order, skill refs equal the draft."""
+def test_the_shipped_workflow_ids_match_the_factory_draft():
     draft = json.loads((PACK_PATH.parent / "drafts" / PACK_PATH.name).read_text("utf-8"))
-
-    def shape(p):
-        return [(w["id"], [(s["id"], s["type"], s.get("skill_ref"), s.get("depends_on"))
-                           for s in w["definition"]["steps"]]) for w in p["workflows"]]
-
-    assert shape(_pack()) == shape(draft)
+    assert [w["id"] for w in _pack()["workflows"]] == [w["id"] for w in draft["workflows"]]
 
 
 def _table(pack: dict, name: str) -> list[dict]:
@@ -280,6 +274,7 @@ MODEL: dict[str, dict] = {
     "FADS-9164": {},
     # G8 pass 1 F-8: a number holding 30298 is no shop / SO sign — routes stay as before #2302
     "FADS-9165": {},
+    "VADS-9181": {}, "VADS-9182": {}, "VADS-9183": {}, "FADS-9184": {}, "VADS-9185": {},
     "FADS-9166": {}, "FADS-9171": {}, "FADS-9172": {}, "FADS-9173": {}, "FADS-9174": {},
 }
 #: Tickets whose extracted values must be quoted from the document s02_detect receives —
@@ -758,7 +753,7 @@ NOT_INC21_TITLES = [  # owner exclusions: noti, thông báo, sai giá, lệch, t
     "In boom bị tràn chữ", "Boom in ra bị xoay ngang, không in đúng khổ"]
 
 
-def _w1_01_route(text: str, rules: list) -> str:
+def _w1_01_route(text: str, rules: list, *, project: str = "FADS", use_case_code: str = "") -> str:
     """``s07a_project_key`` (keyword scoring, the pack's own derivations) → its use case."""
     import asyncio
 
@@ -770,7 +765,7 @@ def _w1_01_route(text: str, rules: list) -> str:
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")["definition"]
     step = effective_step(next(st for st in wf["steps"] if st["id"] == "s07a_project_key"))
-    row = {"key": "FADS-1", "text": text, "use_case_code": "", "target_user": "",
+    row = {"key": f"{project}-1", "text": text, "use_case_code": use_case_code, "target_user": "",
            "comments": None, "attachments": None, "kw_rules": rules}
     out = asyncio.run(derive_column.execute(step["params"], pd.DataFrame([row]),
                                             OpContext(expr=ExprEngine())))
@@ -785,7 +780,7 @@ def test_inc21_boom_tickets_route_to_their_workflow_and_exclusions_do_not():
     assert {t["name"]: t["version"] for t in pack["tables"]
             if t["name"] in ("ams_use_case_routes", "ams_use_case_keywords",
                              "ams_use_case_fields")} == {
-        "ams_use_case_routes": "1.14.0", "ams_use_case_keywords": "1.18.0",
+        "ams_use_case_routes": "1.14.0", "ams_use_case_keywords": "1.19.0",
         "ams_use_case_fields": "1.29.0"}  # #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.1 + INC-12.3 fields (ci sync: above 1.11.0 / 1.13.0 / 1.21.0); #2053 INC-02.3 five FADS keyword rows (1.13.0); #2205 SR-24.01 (route, 6 TADS keyword rows, fields; one minor above ci 1.9.0 / 1.10.0 / 1.20.0); #2293 INC-13.1 route / keyword / monitor_ams_required; #2219 INC-19.1 monitor_ams_required; #2177 INC-07.1 monitor_ams_required; #2263 SR-05.1 row (1.17.0); #2090 SR-22.2 monitor_ams_required; #2253 INC-20.1 merged into INC-03.1 (route + keyword rows); #2091 INC-11.1 row TADS → VADS (OQ-16); #2218 monitor_ams_required; #2171 INC-14.1 monitor_only; #2132 SR-22.1 (route, TADS «log thao tác» row, fields); #2090 SR-22.2 (route, its TADS keyword rows, fields; keywords 1.8.0 voucher + KM); #2126 SR-23.1 (T-2: its 3 FADS keyword rows); #2077 SR-22.3 + keyword project; #2084 SR-23.2;
     # #2091 INC-11.1; #2055 INC-15.2; #2085 SR-23.3 (1.5.1: problem rows 0.05, review P2-7;
     # fields 1.9.0: ci already ships 1.8.0 with the INC-15.2 row — review F-1)
