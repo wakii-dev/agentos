@@ -246,7 +246,9 @@ def _servers(pack: dict, library: list, level_of, read_servers: dict | None = No
     tool that is not a no-approval read). A step MAY also call such a server (a ticket read
     in the middle of a flow): it is then ONE server with the declared identity and the union
     of the tools."""
-    used = step_tools(pack["workflows"], library)
+    import _pack_from_template_include as INCLUDE  # tenant binding (lazy: import cycle)
+    used = step_tools(INCLUDE.tenant_bound(pack["workflows"], (pack.get("deployment") or {})
+                                           .get("tenant_params"), library, "servers"), library)
     reads = authored_reads(pack)
     declared = read_servers or {}
     stray = sorted(set(reads) - set(used) - set(declared))

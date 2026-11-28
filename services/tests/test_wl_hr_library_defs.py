@@ -64,8 +64,9 @@ NEW_PACKS = ("library-sharepoint", "library-bapp", "library-econtract", "library
 #: 1.3.0 = S3i-gen (min_group_size: grouped_summary_report / grouped_rate / group_pass_rate
 #: @1.1.0, test_s3i_gen_platform).
 #: 1.4.0 = senior review 2026-10-25 (group_pass_rate@1.2.0: khong_du_nhom / chua_gan_nhom).
-#: library-inside 1.3.0 = hr-07a AD-27 (the profile tool moved to aegis lc-hr-profile).
-EXTENDED = {"library-inside": "1.3.0", "library-long-chill": "1.1.0", "library-hr": "1.4.0"}
+#: library-inside 1.3.0 = hr-07a AD-27 (the profile tool moved to aegis lc-hr-profile);
+#: 1.4.0 = hr-12-fptshop-tenant R-3 (the FPT Shop ict-* twins of the HR-12 source skills).
+EXTENDED = {"library-inside": "1.4.0", "library-long-chill": "1.1.0", "library-hr": "1.4.0"}
 #: Stage 3 H2: the follow-up declaration is a NEW patch version (test_s3_h2_follow_up);
 #: S3i-gen: the small-group suppression versions.
 PATCHED = {("criteria_evidence_score", "1.0.1"), ("grouped_summary_report", "1.1.0"),

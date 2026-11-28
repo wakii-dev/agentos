@@ -150,12 +150,16 @@ def compile_workflows(pack: dict, tenant: str | None = None, *,
     return out
 
 
-def compiled_definition(pack: dict, workflow_id: str) -> dict:
-    """The canonical (tenant-free) compiled definition of one workflow."""
+def compiled_definition(pack: dict, workflow_id: str, tenant: str | None = None) -> dict:
+    """The canonical (tenant-free) compiled definition of one workflow; with ``tenant``, the
+    one that tenant's instance publishes (``${tenant.<name>}`` bound — a shared pack may pick
+    its library definition per tenant, hr-12-fptshop-tenant R-2), still under its canonical id."""
     from services.runtime.workforce_seed import loader, pack_v2
 
     resolve_usages, ctx = _resolve_usages()
     workflow = next(w for w in pack_v2.pack_workflows(pack) if w["id"] == workflow_id)
+    if tenant is not None:
+        workflow = dict(pack_v2.tenant_bound_workflows(pack, [workflow]))[tenant]
     steps, findings = resolve_usages(workflow, ctx, "$")
     assert not findings, findings
     return loader.published_definition(pack, workflow, steps)

@@ -35,6 +35,9 @@ WF = "wf_hr_12c"
 NAME = "HR-12c - Tăng BHXH do ký HĐLĐ lần đầu"
 TOOL = "getFirstContractEmployees"
 SKILL = ("mcp_lc_inside_hr_get_first_contract_employees", "1.0.0")
+#: s01 as written: the tenant picks its Inside server (hr-12-fptshop-tenant R-3); SKILL
+#: is what long_chau binds it to.
+SOURCE = "mcp_${tenant.hr_inside}_get_first_contract_employees"
 TEMPLATE = GOLDEN / "files" / "d02lt-increase-marked-template.xlsx"
 SHEET = "Tăng BHXH"
 ISO_DAY = "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
@@ -99,7 +102,7 @@ def assert_shared_steps_equal(other: dict, other_source: str) -> None:
 
 # ── offline: shape ───────────────────────────────────────────────────────────
 
-def test_the_workflow_is_hr_12c_of_the_bhxh_worker_long_chau_only_chat_only():
+def test_the_workflow_is_hr_12c_of_the_bhxh_worker_in_both_tenants_chat_only():
     from services.runtime.workforce_seed import pack_v2
 
     pack, wf = _pack(), _wf()
@@ -110,7 +113,7 @@ def test_the_workflow_is_hr_12c_of_the_bhxh_worker_long_chau_only_chat_only():
     assert wf["source_ref"] == "docs/specs/hr-12c-bhxh-increase-new-contract.html"
     assert wf["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert pack["worker"]["worker_id"] == "wk_hr_h6"
-    assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]
+    assert pack_v2.workflow_scope(pack, WF) == ["fptshop", "long_chau"]  # #2540 R-1
     assert f"workflow:{WF}" in pack["intent_labels"]
 
 
@@ -132,9 +135,9 @@ def test_s01_reads_the_first_contract_tool_with_the_run_window():
     from services.runtime.workforce_seed import load_pack
 
     step = _steps()[PRIVATE_STEPS[0]]
-    assert (step["skill_ref"]["skill_id"], step["skill_ref"]["version"]) == SKILL
+    assert step["skill_ref"] == {"skill_id": SOURCE, "version": SKILL[1]}  # bound per tenant
     assert step["params"] == {"from_date": "${from_date}", "to_date": "${to_date}"}
-    [call] = [s for s in compiled_definition(_pack(), WF)["steps"]
+    [call] = [s for s in compiled_definition(_pack(), WF, "long_chau")["steps"]
               if s.get("activity") == "mcp_call"]
     assert (call["inputs"]["server"], call["inputs"]["tool"], call["inputs"]["compiled_effects"]) \
         == (AEGIS, TOOL, "read")
@@ -158,7 +161,7 @@ def test_the_lc_inside_hr_server_is_declared_identically_by_every_fragment():
 
 
 def test_no_step_is_a_model_and_nothing_is_written():
-    compiled = compiled_definition(_pack(), WF)
+    compiled = compiled_definition(_pack(), WF, "long_chau")
     kinds = {op.get("kind") for s in compiled["steps"]
              for op in ((s.get("config") or {}).get("skill_spec") or {}).get("operations") or []}
     assert kinds and not kinds & MODEL_KINDS

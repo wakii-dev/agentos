@@ -117,9 +117,40 @@ def _merge_by(existing: list, extra, key: str, where: str) -> list:
     return out
 
 
-def _calls(wf: dict, library: list) -> dict[str, set]:
-    """``{server: tools}`` one workflow calls or reads (module doc)."""
-    need = step_tools([wf], library)
+def tenant_bound(workflows: list, tenant_params: dict | None, library: list,
+                 where: str) -> list:
+    """``workflows`` with each one that carries ``${tenant.<name>}`` repeated once per tenant
+    binding (hr-12-fptshop-tenant R-2), so :func:`step_tools` sees the library definition
+    every instance pins. An unbound name, a pack without ``tenant_params`` or a bound
+    ``skill_ref`` that is no library definition fails loud (never skipped)."""
+    known = {(d.skill_id, d.version) for d in library}
+    out = []
+    for wf in workflows:
+        if not pack_v2.TENANT_REF.search(json.dumps(wf.get("definition") or {})):
+            out.append(wf)
+            continue
+        if not tenant_params:
+            raise FinishError(f"{where}: {wf['id']!r} uses ${{tenant.*}}; no tenant_params")
+        for tenant, params in sorted(tenant_params.items()):
+            try:
+                definition = pack_v2.bind_tenant_params(wf["definition"], params,
+                                                        f"{where}.{wf['id']} ({tenant})")
+            except pack_v2.PackShapeError as exc:
+                raise FinishError(str(exc)) from exc
+            for raw, step in zip(wf["definition"]["steps"], definition["steps"]):
+                ref = step.get("skill_ref") or {}
+                if pack_v2.TENANT_REF.search(json.dumps(raw.get("skill_ref") or {})) and (
+                        (ref.get("skill_id"), ref.get("version")) not in known):
+                    raise FinishError(f"{where}.{wf['id']} ({tenant}): step {step['id']!r} "
+                                      f"binds to {ref.get('skill_id')}@{ref.get('version')}, "
+                                      "no library definition")
+            out.append({**wf, "definition": definition})
+    return out
+
+
+def _calls(wf: dict, library: list, tenant_params: dict | None = None) -> dict[str, set]:
+    """``{server: tools}`` one workflow calls or reads (module doc), every tenant binding."""
+    need = step_tools(tenant_bound([wf], tenant_params, library, "calls"), library)
     for server, tools in authored_reads({"workflows": [wf]}).items():
         need.setdefault(server, set()).update(tools)
     for step in wf["definition"]["steps"]:
@@ -138,7 +169,8 @@ def _check_declared(pack: dict, wf: dict, library: list, where: str,
         raise FinishError(f"{where}: binds table(s) {missing} the pack does not declare "
                           "(nor the fragment's external_tables)")
     servers = {s["server_key"]: set(s.get("allow_tools") or []) for s in pack["mcp_servers"]}
-    for server, tools in sorted(_calls(wf, library).items()):
+    params = (pack.get("deployment") or {}).get("tenant_params")
+    for server, tools in sorted(_calls(wf, library, params).items()):
         if server not in servers:
             raise FinishError(f"{where}: calls server {server!r} the pack does not declare")
         extra = sorted(tools - servers[server])

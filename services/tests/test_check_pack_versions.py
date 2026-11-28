@@ -175,3 +175,32 @@ def test_shipped_packs_never_reuse_a_published_version_with_other_content_f1():
             found += [f"{rel}: {u}" for u in unbumped(json.loads(base),
                                                       json.loads(path.read_text("utf-8")))]
     assert found == []
+
+
+def _shared(skill_id: str, tenants: list[str], params: dict, scope: list[str] | None = None,
+            version: str = "1.0.0") -> dict:
+    """An ``ho_shared`` pack with one workflow whose step pins ``skill_id`` (may carry
+    ``${tenant.src}``)."""
+    deployment = {"kind": "ho_shared", "tenants": tenants, "tenant_params": params}
+    if scope:
+        deployment["workflow_tenants"] = {"wf_a": scope}
+    step = {"id": "s1", "type": "ai_generated", "skill_ref": {"skill_id": skill_id,
+                                                              "version": "1.0.0"}}
+    return {"deployment": deployment,
+            "workflows": [{"id": "wf_a", "version": version, "definition": {"steps": [step]}}]}
+
+
+def test_a_value_moved_into_a_tenant_parameter_publishes_nothing_new_2540():
+    """hr-12-fptshop-tenant R-4: the gate compares what each INSTANCE publishes. Moving
+    long_chau's literal into ``${tenant.src}`` binds to the same definition there; the new
+    fptshop instance is a new unit, not an edit; a binding that changes long_chau's is."""
+    lc = {"long_chau": {"src": "lc_hr"}}
+    old = _shared("mcp_lc_hr_get_x", ["fptshop", "long_chau"], lc, scope=["long_chau"])
+    both = {**lc, "fptshop": {"src": "ict_hr"}}
+    new = _shared("mcp_${tenant.src}_get_x", ["fptshop", "long_chau"], both)
+    assert unbumped(old, new) == []
+    moved = _shared("mcp_${tenant.src}_get_x", ["fptshop", "long_chau"],
+                    {**both, "long_chau": {"src": "lc_other"}})
+    assert unbumped(old, moved) == ["workflow wf_a v1.0.0"]
+    assert unbumped(old, {**moved, "workflows": [{**moved["workflows"][0],
+                                                   "version": "1.0.1"}]}) == []

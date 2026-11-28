@@ -537,12 +537,18 @@
       "additionalProperties": false,
       "properties": {
         "skill_id": {
-          "$ref": "#/$defs/WorkerPackId"
+          "$ref": "#/$defs/WorkerPackSkillRefId"
         },
         "version": {
           "$ref": "#/$defs/WorkerPackSemver"
         }
       }
+    },
+    "WorkerPackSkillRefId": {
+      "title": "WorkerPackSkillRefId",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\$\\{tenant\\.[a-z][a-z0-9_]{0,63}\\}[a-z0-9_]*)*$",
+      "description": "A WorkerPackId, or (ho_shared pack only, hr-12-fptshop-tenant R-2) one with ${tenant.<name>} parts bound per tenant instance from deployment.tenant_params at install, so each tenant pins its own library definition (e.g. mcp_${tenant.hr_inside}_get_resigned_employees). The bound id is a WorkerPackId; the pack validation resolves every tenant's binding."
     },
     "WorkerPackDegrade": {
       "title": "WorkerPackDegrade",

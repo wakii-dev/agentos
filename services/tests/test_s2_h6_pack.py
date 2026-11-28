@@ -9,9 +9,9 @@ Pinned (red when the property is broken):
   * the OCR threshold stays the definition's 0.95 (a usage cannot lower it) and every
     Inside read / comparison / file waits for ``review.route == 'auto'``;
   * consolidation (spec hr-bhxh-worker-consolidation): the pack also carries HR-12a / HR-12b
-    (authoring fragments, ``include_workflows``); WF-HR-12, 12a, 12b install into long_chau
-    only, WF-HR-08 into both tenants;
-  * PG: WF-HR-08 installs in both tenants, WF-HR-12 in long_chau, as ``tested``; publish
+    (authoring fragments, ``include_workflows``); since hr-12-fptshop-tenant every workflow
+    installs into both tenants, each tenant reading its own Inside (``tenant_params``);
+  * PG: every workflow installs in both tenants as ``tested``; WF-HR-08's publish
     refuses until bound, then publishes. The worker sits in ``hr-operations`` (the org is
     seeded first — a pack worker's unit must exist in its tenant).
 """
@@ -37,7 +37,12 @@ FRAGMENTS = ("wf_hr_12a", "wf_hr_12b",  # included (R-4)
              "wf_hr_12d",  # + HR-12d (spec hr-12d)
              "wf_hr_12e",
              "wf_hr_12f")  # + HR-12e, HR-12f (specs hr-12e, hr-12f)
-LONG_CHAU_ONLY = FRAGMENTS  # consolidation R-3
+#: hr-12-fptshop-tenant R-3: each tenant's Inside source of HR-12 (the server part of the
+#: library skill id ``mcp_<server>_<tool>``); FPT Shop keeps maternity on its own server.
+HR_SOURCES = {"fptshop": {"hr_inside": "ict_inside_hr", "hr_maternity": "ict_hr_maternity",
+                          "hr_long_leave": "ict_hr_long_leave"},
+              "long_chau": {"hr_inside": "lc_inside_hr", "hr_maternity": "lc_inside_hr",
+                            "hr_long_leave": "lc_hr_long_leave"}}
 TENANTS = ("fptshop", "long_chau")
 RAI_FIXTURE = ROOT / "services" / "tests" / "fixtures" / "pack_lint" / "rai-checklist.json"
 AUTHOR_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs", "for_each"}
@@ -109,11 +114,10 @@ def _optional_params(step: dict) -> set[str]:
 
 def test_hr_is_shared_by_both_tenants_and_approved_by_a_realm_hr_role():
     pack = _pack()
-    assert pack["deployment"] == {"kind": "ho_shared", "tenants": list(TENANTS),
-                                  "tenant_params": {"fptshop": {"ssc_company": "FPTSHOP"},
-                                                    "long_chau": {"ssc_company": "LONGCHAU"}},
-                                  "workflow_tenants": dict.fromkeys(LONG_CHAU_ONLY,
-                                                                    ["long_chau"])}
+    assert pack["deployment"] == {  # hr-12-fptshop-tenant R-1: every workflow, both tenants
+        "kind": "ho_shared", "tenants": list(TENANTS),
+        "tenant_params": {"fptshop": {"ssc_company": "FPTSHOP", **HR_SOURCES["fptshop"]},
+                          "long_chau": {"ssc_company": "LONGCHAU", **HR_SOURCES["long_chau"]}}}
     assert {w["id"]: w["status"] for w in pack["workflows"]} == dict.fromkeys(
         (*WORKFLOWS, *FRAGMENTS), "published")
     roles = set().union(*realm_roles().values())
@@ -140,8 +144,11 @@ def test_the_worker_never_submits_anything():
             continue
         assert {effects[t] for t in server["allow_tools"]} == {"read"}, server["server_key"]
         assert server["delegation_level"] == "L0"
-    for wf_id in (*WORKFLOWS, *FRAGMENTS):
-        compiled = compiled_definition(_pack(), wf_id)
+    from services.runtime.workforce_seed import pack_v2
+
+    for wf_id, tenant in [(w, t) for w in (*WORKFLOWS, *FRAGMENTS)
+                          for t in pack_v2.workflow_scope(_pack(), w)]:
+        compiled = compiled_definition(_pack(), wf_id, tenant)  # each tenant's own source
         calls = [s for s in compiled["steps"] if s.get("activity") == "mcp_call"]
         writes = [s for s in calls if s["inputs"]["compiled_effects"] != "read"]
         assert calls and all((s["inputs"]["server"], s["inputs"]["tool"]) == EMPLOYEE_MESSAGE
@@ -222,9 +229,10 @@ def test_installs_where_scoped_and_publishes_only_once_bound(db, pg_conn, vault)
     assert seed_cli(["--pack", PACK_ID]) == 0  # the canonical install path (both tenants)
     # MCP usages: ssc ×2 + inside + long-chill + the SSC ticket trigger (S2c); inside
     expected = {"wf_hr_08": 5}
-    with pg_conn.cursor() as cur:  # R-3: WF-HR-12a..d are Long Châu's only
+    with pg_conn.cursor() as cur:  # hr-12-fptshop-tenant R-1/R-8: HR-12a..f at FPT Shop too
         cur.execute("SELECT id FROM workflows WHERE id LIKE %s ORDER BY id", ("wf_hr_%.fptshop",))
-        assert [r["id"] for r in cur.fetchall()] == ["wf_hr_08.fptshop"]
+        assert [r["id"] for r in cur.fetchall()] == [f"{w}.fptshop"
+                                                     for w in (*WORKFLOWS, *FRAGMENTS)]
     for tenant in TENANTS:
         set_header_names(pg_conn, tenant, ["ssc", "inside", "long-chill"])
         for wf in (w for w in WORKFLOWS if tenant in workflow_scope(_pack(), w)):
