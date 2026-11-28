@@ -47,8 +47,10 @@ CONTRACT = {"targets": ["wf_ams_w1_02", "wf_ams_w1_04"], "target_workflow": "wf_
 FADS_52688 = ("Chưa tra được SKU nào của ticket trên RSA ICT / PIM: SKU 00123456 (lỗi tra cứu)"
               " — chưa kết luận, chưa chuyển WF-W1-02; AMS kiểm tra lại mã shop / mã sản phẩm"
               " rồi chạy lại.")
-#: An INC-11.1 degrade sentence with no internal wording (``amount_unknown`` family).
+#: The sentence stored in the recorded Temporal histories.
 CLEAN = "Chưa có dữ liệu thanh toán của đợt trên cổng thanh toán — chưa kết luận."
+VACCINE_REASON = ("Chưa xác định được cổng thanh toán đã ghi nhận khoản của đợt này hay chưa. "
+                  "AMS kiểm tra và xử lý tiếp.")
 #: The ONE Jira sentence of a fallback run (owner 2026-11-26, verbatim).
 DEFAULT_LINE = "Chưa kiểm được, AMS xử lý tay: lượt kiểm tra tự động chưa ra kết luận cho ticket này."
 
@@ -199,7 +201,7 @@ def test_no_conclusion_takes_the_uc_unassigned_lane_and_keeps_the_status():
         assert _guard(_steps()[sid]["guard"], vars_) is False, sid
 
 
-@pytest.mark.parametrize("reason", [CLEAN, "", "Đã chuyển PL Data", "Chưa chuyển WF-W1-02: x."])
+@pytest.mark.parametrize("reason", [CLEAN, VACCINE_REASON, "", "Đã chuyển PL Data", "Chưa chuyển WF-W1-02: x."])
 def test_the_jira_comment_is_one_fixed_sentence_whatever_the_reason(reason):
     """Owner 2026-11-26: no degrade text ever reaches Jira — the comment is fixed; the reason
     only lands on the AgentOS card for AMS."""
@@ -378,8 +380,8 @@ def test_an_old_history_without_the_contract_replays_unchanged():
         _replay(FIXTURES / name, wid)
 
 
-@pytest.mark.skip(reason="fixture recorder, run by hand (temporal time-skipping test server)")
-def test_record():  # pragma: no cover
+def record_histories():  # pragma: no cover
+    """Manually regenerate the fixtures using a Temporal time-skipping test server."""
     for kind in RUNS:
         asyncio.run(_record(kind))
 

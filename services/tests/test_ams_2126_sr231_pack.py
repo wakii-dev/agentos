@@ -155,7 +155,7 @@ def test_the_conclusion_row_and_the_pl():
     table = _table("ams_w2_conclusions")
     mine = [r for r in table["rows"] if r["use_case"] == "SR-23.1"]
     assert {(r["project"], r["conclusion"], r["pl"], r["assignee"]) for r in mine} == {("FADS", "order_read", "ICT1", "")}
-    assert table["version"] == "1.38.0"  # 1.38.0: INC-21.1 cột pl_classify_only, kết luận không lỗi PL Data (#2515); 1.37.0: INC-06.1 carrier_mismatch / carrier_match + PL1.1 team shipment (#2499); 1.36.0: SR-22.1 order_read team rsa_offline (#2485); 1.35.0: INC-19.1 epic TADS-2778 (#2484); 1.34.0: SR-22.1 every conclusion + reply_* (#2132); 1.17.0: + SR-22.1 (#2132); 1.16.0: + SR-22.2 (#2090)
+    assert table["version"] == "1.39.0"  # 1.38.0: INC-21.1 cột pl_classify_only, kết luận không lỗi PL Data (#2515); 1.37.0: INC-06.1 carrier_mismatch / carrier_match + PL1.1 team shipment (#2499); 1.36.0: SR-22.1 order_read team rsa_offline (#2485); 1.35.0: INC-19.1 epic TADS-2778 (#2484); 1.34.0: SR-22.1 every conclusion + reply_* (#2132); 1.17.0: + SR-22.1 (#2132); 1.16.0: + SR-22.2 (#2090)
     # Bước 8 conclusions have NO row: no PL, the question only travels in the note (D-5)
     assert not {"missing_info", "order_not_found", "info_incomplete"} & {r["conclusion"] for r in mine}
 
@@ -518,20 +518,19 @@ def test_w1_routes_fields_dispatch_and_keywords_carry_sr_23_1():
     assert SR231 in send["params"]["allowed_targets"]
     assert {t["name"]: t["version"] for t in w1["tables"] if t["name"] in (
         "ams_use_case_routes", "ams_use_case_fields", "ams_use_case_keywords")} == {
-        "ams_use_case_routes": "1.14.0", "ams_use_case_fields": "1.29.0", "ams_use_case_keywords": "1.18.0"}  # #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.x fields (ci sync: above 1.11.0 / 1.21.0 / 1.13.0); #2053 INC-02.3 target + five FADS keyword rows (W1-01 1.50.0, ams_use_case_keywords 1.13.0); #2205 + SR-24.01 (ci had 1.10.0 / 1.20.0 / 1.11.0); #2293 INC-13.1 route / fields / keyword; fields 1.19.0: INC-19.1 monitor_ams_required (#2219); fields 1.18.0: INC-07.1 monitor_ams_required (#2177); fields 1.17.0: SR-05.1 (#2263); fields 1.16.0: SR-22.2 monitor_ams_required (#2090); #2253 INC-20.1 merged (routes 1.9.0, keywords 1.10.0); fields 1.15.0: INC-11.1 VADS (#2091); 1.14.0: monitor_ams_required (#2218); 1.13.0: INC-14.1 (#2171); + SR-22.1 (#2132); 1.7.0 / 1.11.0 / 1.7.0: + SR-22.2 (#2090); keywords 1.8.0 voucher + KM
+        "ams_use_case_routes": "1.14.0", "ams_use_case_fields": "1.29.0", "ams_use_case_keywords": "1.19.0"}  # #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.x fields (ci sync: above 1.11.0 / 1.21.0 / 1.13.0); #2053 INC-02.3 target + five FADS keyword rows (W1-01 1.50.0, ams_use_case_keywords 1.13.0); #2205 + SR-24.01 (ci had 1.10.0 / 1.20.0 / 1.11.0); #2293 INC-13.1 route / fields / keyword; fields 1.19.0: INC-19.1 monitor_ams_required (#2219); fields 1.18.0: INC-07.1 monitor_ams_required (#2177); fields 1.17.0: SR-05.1 (#2263); fields 1.16.0: SR-22.2 monitor_ams_required (#2090); #2253 INC-20.1 merged (routes 1.9.0, keywords 1.10.0); fields 1.15.0: INC-11.1 VADS (#2091); 1.14.0: monitor_ams_required (#2218); 1.13.0: INC-14.1 (#2171); + SR-22.1 (#2132); 1.7.0 / 1.11.0 / 1.7.0: + SR-22.2 (#2090); keywords 1.8.0 voucher + KM
     draft = _load(PACKS / "drafts/ams-w1-ticket-coordination.json")
     assert {"use_case": "SR-23.1", "workflow_id": SR231} in next(
         t for t in draft["tables"] if t["name"] == "ams_use_case_routes")["rows"]
 
 
-def test_w1_the_three_fads_keyword_rows_moved_from_sr_02_1_and_no_vads_row_was_touched():
+def test_w1_moves_the_sr231_keyword_rows_to_fads_only():
     rows = _w1_table("ams_use_case_keywords")["rows"]
     mine = [r for r in rows if r["use_case"] == "SR-23.1"]
     assert sorted(r["all_of"][0] for r in mine) == sorted(
         ["(?i)kiểm\\ tra\\ đơn\\ hàng", "(?i)log\\ thao\\ tác", "(?i)thời\\ gian\\ tạo/hoàn\\ tất"])
     assert {(r["project"], r["weight"]) for r in mine} == {("FADS", 1)}
     assert not [r for r in rows if r["use_case"] == "SR-02.1"]
-    assert not [r for r in rows if r["project"] == "VADS"]  # nothing of VADS was added or renamed
 
 
 LOG_TICKETS = [

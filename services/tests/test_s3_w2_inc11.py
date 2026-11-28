@@ -1,15 +1,15 @@
-"""INC-11.1 2.0.1 in the W2 pack (spec ams-inc-11-1-aegis T-4, R-4…R-8, R-12, R-13): the
+"""INC-11.1 2.1.0 in the W2 pack (spec ams-inc-11-1-aegis T-4, R-4…R-8, R-12, R-13): the
 Pay_Core.0090x check of one partial-payment round of a vaccination order, read-only, no model.
 
 * R-13 / ADR-0103 — the order (vac-order-read) and the payment (lc-payment-read) are read as the
   ticket's MONITOR (``item_actor_sso``, a one-item ``for_each`` whose ``actor_from`` names the
   item's ``monitor_email``), the ticket on the OWNER's credential; both tools are L0 reads.
-* R-4 / R-7 — five conclusions + ``amount_unknown`` decided on two flags only; equal is NOT an
+* R-4 / R-7 — five supplementary monetary verdicts decided on two comparisons; equal is NOT an
   error (the condition is ``amount > remaining``); the numbers are exact to the đồng.
 * R-5 — every stop is ONE reason and no later call.
 * #2097 — ``orderPayments[].paymentStatus`` is the RSA VAC ``PaymentStatus``: 1 = open, 2 = canceled,
   4 = paid. ONE source (the s01b ``status_roles`` derivation): a canceled code is never the round, a
-  paid code is not the round either.
+  sole paid code can be checked.
 * Red-on-revert: no ``go`` guard, no ``actor_from``, ``>`` turned into ``>=``, the 2.0.0 reading of
   the statuses (2 = paid) and each half of the meaning dropped.
 
@@ -155,7 +155,8 @@ def test_the_five_conclusions_and_amount_unknown_are_each_pinned_and_the_boundar
     assert _decisions("payment_remaining_absent_cannot_compare")[F + "over"] == "unknown"
     assert _decisions("rsa_remaining_absent_is_unknown_not_zero")[F + "rem_match"] == "unknown"
     no_amount = _decisions("payment_amount_absent_names_the_rsa_amount")
-    assert no_amount[F + "over"] == "unknown" and "thiếu số tiền của đợt phía RSA" in no_amount["run.error"]
+    assert no_amount[F + "over"] == "unknown"
+    assert no_amount[F + "missing_text"] == "số tiền của đợt phía hệ thống bán hàng"
     s01b = "outputs.s01b_order_facts.rows_derived.0."
     assert no_amount[s01b + "deposited_text"] == no_amount[s01b + "amount_rsa_text"] == "chưa có"
     assert _decisions("rsa_remaining_absent_is_unknown_not_zero")[F + "remaining_rsa_text"] == "chưa có"
@@ -168,9 +169,9 @@ def test_every_stop_is_one_reason_and_makes_no_call_after_it():
                   "media_lookalike_names_stop", "no_monitor_makes_no_aegis_call",
                   "no_ticket_code_makes_no_aegis_call", "media_then_monitor_then_code_one_reason_only")
     after_order = ("order_not_found_degrades", "order_without_payment_codes_degrades",
-                   "two_codes_without_payment_code_lists_both", "single_code_already_paid_is_not_the_round",
+                   "two_codes_without_payment_code_lists_both",
                    "typed_code_of_another_order_degrades", "all_codes_canceled_stops",
-                   "canceled_and_paid_names_only_the_paid_code", "code_without_a_status_is_never_picked",
+                   "code_without_a_status_is_never_picked",
                    "status_outside_the_enum_blocks_the_pick_of_its_sibling",
                    "several_live_codes_list_only_the_live_ones", "typed_canceled_code_stops_with_its_own_reason")
     pay = "calls.lc-payment-read.getPaymentHistory"
@@ -203,8 +204,7 @@ def test_a_canceled_code_is_never_the_round_and_the_status_meaning_has_one_sourc
     boundary = _decisions("equal_boundary_is_within_not_an_error")
     assert (canceled[s01b + "pick"], canceled[s01b + "payment_code"]) == (1, "PC-MOCK-1122")
     assert canceled[D + "check_id"] == boundary[D + "check_id"] == "within_remaining"
-    assert {k: v for k, v in canceled.items() if k != s01b + "payment_code"} == {
-        k: v for k, v in boundary.items() if k != s01b + "payment_code"}
+    assert canceled[F + "check_id"] == boundary[F + "check_id"] == "payment_not_recorded"
     derivations = [d["as"] for d in _steps()[FOLD]["params"]["derivations"]]
     assert derivations.count("status_roles") == 1 and "paid_status" not in derivations
     roles = next(d for d in _steps()[FOLD]["params"]["derivations"] if d["as"] == "status_roles")
@@ -212,11 +212,11 @@ def test_a_canceled_code_is_never_the_round_and_the_status_meaning_has_one_sourc
 
 
 def test_the_pick_never_passes_a_doubt_and_never_lists_a_canceled_code():
-    """#2097 round 2: only role ``open`` is auto-picked; a status outside 1/2/4 (3, absent) is a
+    """#2097 round 2: one known, active code is auto-picked; a status outside 1/2/4 (3, absent) is a
     live candidate that blocks the pick and is NAMED with its value; a canceled code is never
     listed as a candidate, and a typed canceled code stops with its own reason."""
     s01b = "outputs.s01b_order_facts.rows_derived.0."
-    for cid in ("all_codes_canceled_stops", "canceled_and_paid_names_only_the_paid_code",
+    for cid in ("all_codes_canceled_stops",
                 "code_without_a_status_is_never_picked", "status_outside_the_enum_blocks_the_pick_of_its_sibling",
                 "several_live_codes_list_only_the_live_ones", "typed_canceled_code_stops_with_its_own_reason"):
         d = _decisions(cid)
@@ -224,8 +224,8 @@ def test_the_pick_never_passes_a_doubt_and_never_lists_a_canceled_code():
     err = {cid: _decisions(cid)["run.error"] for cid in _cases(INC11)
            if "run.error" in _decisions(cid)}
     assert "tất cả đã huỷ" in err["all_codes_canceled_stops"]
-    paid_only = err["canceled_and_paid_names_only_the_paid_code"]
-    assert "PC-MOCK-1144" in paid_only and "PC-MOCK-1143" not in paid_only
+    paid_only = _decisions("canceled_code_leaves_the_paid_code_to_check")
+    assert (paid_only[s01b + "pick"], paid_only[s01b + "payment_code"]) == (1, "PC-MOCK-1144")
     assert "PC-MOCK-1145 (không có trạng thái)" in err["code_without_a_status_is_never_picked"]
     sibling = err["status_outside_the_enum_blocks_the_pick_of_its_sibling"]
     assert "PC-MOCK-1147 (3)" in sibling and "không tự chọn mã" in sibling
@@ -235,16 +235,17 @@ def test_the_pick_never_passes_a_doubt_and_never_lists_a_canceled_code():
         "Mã thanh toán PC-MOCK-1121 của đơn VAC-MOCK-1112 đã huỷ")
 
 
-def test_a_conclusion_without_a_pl_says_so_and_a_pl_hands_over_but_never_amount_unknown():
-    no_pl = _decisions("equal_boundary_is_within_not_an_error")
-    assert no_pl["steps.s03c_handoff.status"] == "skipped"
-    assert no_pl["run.error"].startswith("Chưa có PL cho kết luận within_remaining")
-    done = _decisions("handoff_with_pl_succeeds")
-    assert (done["run.status"], done["outputs.s03c_handoff.target_workflow"]) == (
-        "succeeded", "wf_ams_w1_02")
-    unknown = _decisions("amount_unknown_is_never_handed_over_even_with_a_pl")
-    assert unknown["steps.s03c_handoff.status"] == "skipped" and unknown["run.status"] == "degraded"
-    assert "thiếu số còn lại phía cổng thanh toán" in unknown["run.error"]
+def test_vaccine_conclusion_hands_off_with_or_without_money_comparison():
+    for cid in ("vaccine_conclusion_without_manual_pl", "inconclusive_money_check_still_hands_off"):
+        decision = _decisions(cid)
+        assert decision["run.status"] == "succeeded"
+        assert decision["outputs.s03b_conclusion.rows_mapped.0.pl"] == "Vaccine"
+        assert decision["outputs.s03c_handoff.target_workflow"] == "wf_ams_w1_02"
+        assert decision["outputs.s03f_evidence.report.ref"] == {"$present": True}
+    unknown = _decisions("inconclusive_money_check_still_hands_off")
+    assert unknown[D + "check_id"] == "amount_unknown"
+    assert unknown[F + "check_id"] == "payment_not_recorded"
+    assert "Chưa đủ số để đối chiếu" in unknown["outputs.s03e_ticket_text.rows_derived.0.ticket_note"]
 
 
 # ── red-on-revert of the golden ───────────────────────────────────────────────────────────────────
@@ -302,12 +303,10 @@ def _replace_in(derivation: str, old: str, new: str):
 
 
 #: each branch of the pick broken once: an unknown status read as open · the all-canceled stop gone ·
-#: the paid stop naming every code · a typed canceled code accepted · the several-codes stop listing
+#: a typed canceled code accepted · the several-codes stop listing
 #: the canceled ones · the unknown-status stop gone
 _unknown_is_open = _replace_in("pay_rows", "'unknown')", "'open')")
 _no_all_canceled_stop = _replace_in("pick_reason", "len(col['live_codes']) == 0", "1 == 0")
-_paid_stop_names_all = _replace_in("pick_reason", "' chỉ có mã thanh toán ' + col['live_text']",
-                                   "' chỉ có mã thanh toán ' + col['codes_text']")
 _typed_canceled_accepted = _replace_in("typed_ok", " and col['typed_code'] not in col['canceled_codes']", "")
 _several_stop_lists_all = _replace_in("pick_reason", "' mã thanh toán (' + col['live_text']",
                                       "' mã thanh toán (' + col['codes_text']")
@@ -324,15 +323,13 @@ _paid_unknown = _status_roles("{'1': 'open', '2': 'canceled'}")
                     "no_ticket_code_makes_no_aegis_call"}),
     (_greater_or_equal, {"equal_boundary_is_within_not_an_error", "within_and_calc_differs_from_remaining"}),
     (_typed_code_unchecked, {"typed_code_of_another_order_degrades"}),
-    (_no_pick_check, {"two_codes_without_payment_code_lists_both",
-                      "single_code_already_paid_is_not_the_round"}),
-    (_was_two_is_paid, {"canceled_code_is_never_the_round", "single_code_already_paid_is_not_the_round"}),
+    (_no_pick_check, {"two_codes_without_payment_code_lists_both", "all_codes_canceled_stops"}),
+    (_was_two_is_paid, {"canceled_code_is_never_the_round", "single_paid_code_is_checked"}),
     (_canceled_unknown, {"canceled_code_is_never_the_round"}),
-    (_paid_unknown, {"single_code_already_paid_is_not_the_round"}),
+    (_paid_unknown, {"single_paid_code_is_checked"}),
     (_unknown_is_open, {"code_without_a_status_is_never_picked",
                         "status_outside_the_enum_blocks_the_pick_of_its_sibling"}),
     (_no_all_canceled_stop, {"all_codes_canceled_stops"}),
-    (_paid_stop_names_all, {"canceled_and_paid_names_only_the_paid_code"}),
     (_typed_canceled_accepted, {"typed_canceled_code_stops_with_its_own_reason"}),
     (_several_stop_lists_all, {"several_live_codes_list_only_the_live_ones"}),
     (_no_unknown_stop, {"code_without_a_status_is_never_picked",
@@ -342,3 +339,185 @@ def test_the_golden_is_red_when_a_guard_or_the_comparison_is_reverted(tmp_path, 
     code, failed = _golden_failures(tmp_path, mutate)
     assert code == 1
     assert red <= failed, failed
+
+
+def test_vaccine_conclusions_are_keyed_by_the_payment_flag():
+    import json
+
+    from services.runtime.specs.guard import eval_guard_tristate
+    from services.tests.test_ams_2333_required_data import W2
+
+    table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
+    assert {(r["project"], r["conclusion"], r["pl"], r["team"]) for r in table["rows"]
+            if r["use_case"] == "INC-11.1"} == {
+        ("VADS", "payment_recorded", "Vaccine", "rsa_vaccine"),
+        ("VADS", "payment_not_recorded", "Vaccine", "rsa_vaccine"),
+    }
+    overlay = json.loads((W2.parent / "authoring" / W2.name).read_text())
+    authored = overlay["workflows"][INC11]
+    assert authored["version"] == _workflow()["version"] == "2.1.0"
+    assert authored["result_steps"] == _workflow()["definition"]["result_steps"]
+    steps = _steps()
+    assert all(value == steps[sid][key] for sid, step in authored["steps"].items()
+               for key, value in step.items())
+    lookup = steps["s03b_conclusion"]
+    assert lookup["inputs"]["rows"] == "${s02b_payment_facts.rows_derived}"
+    assert lookup["params"]["left_on"] == ["use_case", "project", "check_id"]
+    handoff = steps["s03c_handoff"]
+    inputs = handoff["params"]["handoff_inputs"]
+    assert "confirmed" not in inputs and all(p.startswith("${") and p.endswith("}") for p in inputs.values())
+    assert inputs["evidence_ref"] == "${s03f_evidence.report.ref}"
+    assert handoff["params"]["item_version"] == "${s00a_jira_get_issue.updated?}"
+    state = {
+        FACTS: {"rows_derived": [{"check_id": "payment_not_recorded", "over": "unknown"}]},
+        "s03b_conclusion": {"rows_mapped": [{"pl": "Vaccine", "team": "rsa_vaccine"}]},
+        "s03f_evidence": {"report": {"ref": "minio://evidence", "deliverables": [{"filename": "evidence.png"}]}},
+    }
+    assert eval_guard_tristate(handoff["guard"], state) is True
+    del state["s03f_evidence"]["report"]["ref"]
+    assert eval_guard_tristate(handoff["guard"], state) is False
+    state[FACTS] = {"skipped": True}
+    for sid in ("s03b_conclusion", "s03e_ticket_text", "s03f_evidence", "s03c_handoff"):
+        assert eval_guard_tristate(steps[sid]["guard"], state) is False
+
+
+def _run_vaccine_case(case_id):
+    from services.runtime.ai.eval.workflow_golden_data import load_golden
+    from services.tests._golden_fake_engine import GoldenEngine, GoldenMocks
+
+    golden = load_golden(GOLDEN / f"{INC11}.jsonl")
+    case = next(c for c in golden.cases if c["id"] == case_id)
+    mocks = GoldenMocks(golden.config["mock_servers"])
+    for server, records in case["mock"]["records"].items():
+        mocks.state(server).seed_records(records)
+    engine = GoldenEngine(compile_workflows(_pack(), TENANT), mocks, tenant=TENANT)
+    run_id = engine._start({"workflow_id": f"{INC11}.{TENANT}", "inputs": case["trigger"]["inputs"]},
+                           "finance.lead").json()["run_id"]
+    return engine.runs[run_id]
+
+
+def test_vaccine_handles_an_order_read_error_and_an_inconclusive_gateway():
+    from services.runtime.tools.mcp_client_hub import McpCallError
+    from services.tests._golden_fake_engine import GoldenMocks
+
+    read = GoldenMocks.run
+    case_id = "equal_boundary_is_within_not_an_error"
+    for value in ("order_read_error", None, "false"):
+        def answer(self, server, tool, arguments, **kw):
+            if value == "order_read_error" and tool == "getVaccineOrderByTicket":
+                raise McpCallError("Không đọc được đơn")
+            result = read(self, server, tool, arguments, **kw)
+            return {**result, "isPayment": value} if tool == "getPaymentHistory" else result
+
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(GoldenMocks, "run", answer)
+            run = _run_vaccine_case(case_id)
+        assert run["status"] == "degraded", run["error"]
+        assert "s03f_evidence" not in run["outputs"] and "s03c_handoff" not in run["outputs"]
+        if value == "order_read_error":
+            assert run["outputs"][ORDER]["failed"] == 1
+            assert run["error"] == "Chưa đọc được đơn Vaccine từ hệ thống bán hàng. AMS kiểm tra và xử lý tiếp."
+        else:
+            facts = run["outputs"][FACTS]["rows_derived"]["records"][0]
+            assert facts["check_id"] == "" and facts["is_payment_text"] == "Chưa rõ"
+
+
+def test_vaccine_handoff_requires_a_saved_image():
+    from services.tests import _golden_fake_engine as fe
+
+    stand_in = fe._stand_in_refs
+
+    def without_image_ref(outputs, run_id, step_id, tenant):
+        if step_id != "s03f_evidence":
+            stand_in(outputs, run_id, step_id, tenant)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(fe, "_stand_in_refs", without_image_ref)
+        run = _run_vaccine_case("equal_boundary_is_within_not_an_error")
+    assert run["status"] == "degraded"
+    assert run["error"] == "Chưa lưu được ảnh kết quả kiểm tra thanh toán đơn Vaccine. AMS kiểm tra và xử lý tiếp."
+    assert "s03c_handoff" not in run["outputs"]
+
+
+def test_vaccine_checks_the_paid_code_when_the_other_code_is_canceled():
+    from services.tests._golden_fake_engine import GoldenMocks
+
+    read = GoldenMocks.run
+
+    def paid_answer(self, server, tool, arguments, **kw):
+        if tool == "getPaymentHistory":
+            assert arguments["paymentCode"] == "PC-MOCK-1144"
+            return {"paymentCode": "PC-MOCK-1144", "isPayment": True, "remainingAmount": 0}
+        return read(self, server, tool, arguments, **kw)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(GoldenMocks, "run", paid_answer)
+        run = _run_vaccine_case("canceled_code_leaves_the_paid_code_to_check")
+    assert run["status"] == "succeeded", run["error"]
+    assert run["outputs"]["s03c_handoff"]["inputs"]["reply_result"].startswith("Cổng thanh toán đã ghi nhận")
+
+
+def test_vaccine_evidence_and_reply_reach_the_existing_jira_workflows():
+    import copy
+    import json
+
+    from services.runtime.triggers.targets import check_declared_inputs
+    from services.tests import test_s1_w1_pack as w1
+    from services.tests._golden_fake_engine import GoldenEngine, GoldenMocks
+
+    uc = _run_vaccine_case("inconclusive_money_check_still_hands_off")
+    assert uc["status"] == "succeeded", uc["error"]
+    handoff = uc["outputs"]["s03c_handoff"]
+    sent = handoff["inputs"]
+    report = uc["outputs"]["s03f_evidence"]["report"]
+    assert sent["evidence_ref"] == report["ref"]
+    assert sent["evidence_filename"] == report["deliverables"][0]["filename"]
+    assert "Chưa đủ số để đối chiếu" in sent["ticket_note"]
+    w1_02, w1_04 = f"wf_ams_w1_02.{TENANT}", f"wf_ams_w1_04.{TENANT}"
+    definitions = compile_workflows(w1._pack(), TENANT)
+    check_declared_inputs(definitions[w1_02].definition, sent)
+
+    config, *cases = map(json.loads, (GOLDEN / "wf_ams_w1_02.jsonl").read_text().splitlines())
+    case = next(c for c in cases if c["id"] == "no_conclusion_monitor_lane_2517")
+    records = copy.deepcopy(case["mock"]["records"]["jira"])
+    record = records[0]
+    issue = record["outputs"]["jira_get_issue"]
+    record["key"] = issue["key"] = sent["issue_key"]
+    mocks = GoldenMocks(config["golden_config"]["mock_servers"])
+    for server in ("jira", "jira-requester-read"):
+        mocks.state(server).seed_records(records)
+    engine = GoldenEngine(definitions, mocks, tenant=TENANT, model=w1._model)
+    run_id = engine._start({"workflow_id": w1_02, "inputs": {
+        **sent, "_handoff": {"parent_run_id": uc["run_id"]},
+    }}, "finance.lead").json()["run_id"]
+    run = engine.runs[run_id]
+    (approval,) = run["approvals"]
+    assert approval["step_id"] == "s05c_conclusion_approval"
+    response = engine._decide(approval["approval_id"], {"status": "approved"}, "ams.approver")
+    assert response.status_code == 200, response.text
+    assert run["status"] == "succeeded", run["error"]
+    fields = run["outputs"]["s02e_transform"]["rows_derived"]["records"][0]["fields"]
+    assert fields["customfield_10530"] == [{"id": "31020"}] and fields["assignee"] == {"name": "AnhBLV1"}
+    assert run["outputs"]["s06ka_jira_add_attachment"]["succeeded"] == 1
+    attachment = run["outputs"]["s02d_evidence_check"]["rows_derived"]["records"][0]
+    assert attachment["evidence_due"] == [{"ref": sent["evidence_ref"], "filename": sent["evidence_filename"]}]
+    reply = run["outputs"]["s08k_reply_handoff"]["inputs"]
+    check_declared_inputs(definitions[w1_04].definition, reply)
+    assert (reply["result"], reply["cause"], reply["keep_status"]) == (
+        sent["reply_result"], sent["reply_cause"], True)
+    assert run["outputs"]["s07kc_jira_transition"]["succeeded"] == 1
+
+    reply_id = engine._start({"workflow_id": w1_04, "inputs": {
+        **reply, "_handoff": {"parent_run_id": run_id},
+    }}, "finance.lead").json()["run_id"]
+    reply_run = engine.runs[reply_id]
+    (approval,) = reply_run["approvals"]
+    assert approval["step_id"] == "s03_approval"
+    response = engine._decide(approval["approval_id"], {"status": "approved"}, "ams.approver")
+    assert response.status_code == 200, response.text
+    assert reply_run["status"] == "succeeded", reply_run["error"]
+    assert reply_run["outputs"]["s04_jira_add_comment"]["succeeded"] == 1
+    assert all(output.get("succeeded", 0) == 0 for sid, output in reply_run["outputs"].items()
+               if sid.endswith("_jira_transition"))
+    body = reply_run["outputs"]["s01b_reply_check"]["rows_derived"]["records"][0]["reply_text"]
+    assert sent["reply_result"] in body and sent["reply_cause"] in body

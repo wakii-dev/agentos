@@ -81,7 +81,7 @@ def _rules() -> list:
 def test_the_keyword_rows_are_exactly_the_three_ad16_rows():
     w1 = _w1()
     table = next(t for t in w1["tables"] if t["name"] == "ams_use_case_keywords")
-    assert table["version"] == "1.18.0"
+    assert table["version"] == "1.19.0"
     assert [r for r in table["rows"] if r["use_case"] == UC] == AD26
     joined = " ".join(p for r in AD26 for p in r["all_of"])
     assert "CMS" not in joined                                   # AD-16: never «CMS» alone
@@ -111,7 +111,7 @@ def test_the_new_rows_do_not_take_a_neighbours_ticket():
 def test_the_dispatcher_may_hand_over_to_inc022_and_its_contract_holds():
     w1 = _w1()
     w101 = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert w101["version"] == "1.72.0"  #2389: W1-01 1.72.0 (ams_use_case_keywords 1.18.0, AD-26); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm)
+    assert w101["version"] == "1.73.0"  #2389: W1-01 1.72.0 (ams_use_case_keywords 1.18.0, AD-26); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm)
     dispatch = next(s for s in w101["definition"]["steps"] if s["id"] == "s07c_action")["params"]
     assert WF in dispatch["allowed_targets"]
     assert len(dispatch["allowed_targets"]) == len(set(dispatch["allowed_targets"]))

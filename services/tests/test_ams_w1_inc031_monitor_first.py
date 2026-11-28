@@ -237,7 +237,7 @@ def test_the_image_reaches_the_completeness_step_from_an_always_run_step():
                  and r["field"] == "image")
     assert (image["source"], image["ask"]) == ("image_attachment", REASON)
     facts = steps["s03_evaluator"]["inputs"]["facts"][0]
-    assert facts["missing_fields"] == "${s03r_required.rows_derived.0.missing_text || ''}"
+    assert facts["missing_fields"] == "${s03r_required_values.rows_derived.0.missing_text}"
     # the route is the deterministic one (code OR keyword rule), the same as s07c's target
     assert facts["route_workflow"] == "${s07b_route.rows_mapped.0.workflow_id || ''}"
 

@@ -543,7 +543,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.6",
+  "pack_version": "0.7.7",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -1619,9 +1619,39 @@
           "requester_reply_result": "Trạng thái giao hàng trên RSA đang khớp với trạng thái tại nhà vận chuyển.",
           "team": null,
           "use_case": "INC-06.1"
+        },
+        {
+          "use_case": "INC-11.1",
+          "project": "VADS",
+          "conclusion": "payment_recorded",
+          "pl": "Vaccine",
+          "team": "rsa_vaccine",
+          "assignee": "",
+          "epic": "",
+          "labels": [],
+          "in_masterdata": true,
+          "priority": 1,
+          "requester_reply_result": "Cổng thanh toán đã ghi nhận khoản thanh toán của đợt đã kiểm.",
+          "requester_reply_cause": "Đội Vaccine sẽ kiểm tra vì sao đơn chưa hoàn tất dù khoản này đã được ghi nhận.",
+          "pl_classify_only": false
+        },
+        {
+          "use_case": "INC-11.1",
+          "project": "VADS",
+          "conclusion": "payment_not_recorded",
+          "pl": "Vaccine",
+          "team": "rsa_vaccine",
+          "assignee": "",
+          "epic": "",
+          "labels": [],
+          "in_masterdata": true,
+          "priority": 1,
+          "requester_reply_result": "Cổng thanh toán chưa ghi nhận khoản thanh toán của đợt đã kiểm.",
+          "requester_reply_cause": "Đội Vaccine sẽ đối chiếu giao dịch và kiểm tra vì sao khoản này chưa được ghi nhận.",
+          "pl_classify_only": false
         }
       ],
-      "version": "1.38.0"
+      "version": "1.39.0"
     },
     {
       "columns": [
@@ -15194,7 +15224,7 @@
           {
             "label": "Mã phiếu khám",
             "name": "ticket_code",
-            "note": "Mã phiếu khám của đợt thanh toán bị lỗi. Chưa đọc được từ ticket (OQ-11) nên hỏi trong chat; lượt do WF-W1-01 bàn giao thiếu mã này thì dừng ở bước đọc ticket, kèm lý do.",
+            "note": "Mã phiếu khám của đợt thanh toán bị lỗi. WF-W1-01 đọc mã này từ ticket (dòng «Mã phiếu khám: …») rồi chuyển sang; chạy từ chat thì người chạy nhập; lượt do WF-W1-01 bàn giao thiếu mã này thì dừng ở bước đọc ticket, kèm lý do.",
             "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$",
             "required": false,
             "type": "string",
@@ -15213,7 +15243,7 @@
             "advanced": true,
             "label": "PL do AMS kết luận",
             "name": "pl",
-            "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ không chuyển WF-W1-02, lý do được ghi.",
+            "note": "Giữ khả năng đọc lượt cũ. Kết quả kiểm tra đơn Vaccine lấy nhóm sản phẩm theo kết luận.",
             "required": false,
             "type": "string"
           },
@@ -15598,7 +15628,7 @@
               "check_id"
             ],
             "labels": {
-              "check_id": "Kết quả kiểm",
+              "check_id": "Đối chiếu thêm",
               "money_text": "Số tiền",
               "order_code": "Mã đơn",
               "reason": "Lý do"
@@ -15606,11 +15636,11 @@
             "step": "s03a_detect",
             "value_labels": {
               "check_id": {
-                "amount_unknown": "Chưa đủ số để đối soát",
-                "exceeds_remaining": "Tái hiện điều kiện lỗi (đợt vượt số còn lại)",
-                "remaining_mismatch": "Số còn lại lệch giữa RSA và cổng thanh toán",
-                "remaining_unknown": "RSA chưa có số còn lại",
-                "within_remaining": "Hiện không tái hiện (đợt nằm trong số còn lại)"
+                "amount_unknown": "Chưa đủ số để đối chiếu",
+                "exceeds_remaining": "Số tiền của đợt vượt số còn lại",
+                "remaining_mismatch": "Số còn lại khác nhau giữa hai hệ thống",
+                "remaining_unknown": "Chưa có số còn lại phía hệ thống bán hàng",
+                "within_remaining": "Số tiền của đợt nằm trong số còn lại"
               }
             }
           },
@@ -15619,21 +15649,19 @@
               "order_code",
               "ticket_code",
               "status_text",
-              "total_bill_text",
+              "payment_methods_text",
               "deposited_text",
-              "remaining_rsa_text",
-              "payment_code",
-              "amount_rsa_text"
+              "total_bill_text",
+              "total_matches_paid"
             ],
             "labels": {
-              "amount_rsa_text": "Số tiền của đợt (RSA)",
-              "deposited_text": "Đã trả (RSA)",
+              "deposited_text": "Đã trả",
               "order_code": "Mã đơn",
-              "payment_code": "Mã thanh toán của đợt",
-              "remaining_rsa_text": "Còn lại phía RSA",
               "status_text": "Trạng thái đơn",
               "ticket_code": "Mã phiếu khám",
-              "total_bill_text": "Tổng tiền đơn"
+              "total_bill_text": "Tổng tiền đơn",
+              "payment_methods_text": "Phương thức thanh toán",
+              "total_matches_paid": "Tổng tiền bằng số đã trả?"
             },
             "step": "s01b_order_facts"
           },
@@ -15647,10 +15675,10 @@
               "is_payment_text"
             ],
             "labels": {
-              "is_payment_text": "Đã thanh toán (isPayment)",
+              "is_payment_text": "Ghi nhận thanh toán của đợt",
               "pay_calc_text": "Còn lại (phải thu − đã thu)",
               "pay_real_text": "Đã thu",
-              "pay_remaining_text": "Còn lại (theo remainingAmount)",
+              "pay_remaining_text": "Còn lại trên cổng thanh toán",
               "pay_total_text": "Phải thu",
               "payment_code": "Mã thanh toán"
             },
@@ -15740,7 +15768,8 @@
               "actor_from": "${lookup.monitor_email}",
               "as": "lookup",
               "max_items": 1,
-              "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
+              "over": "${s00b_ticket_facts.rows_derived.0.lookup}",
+              "on_item_error": "continue"
             },
             "id": "s01a_get_vaccine_order_by_ticket",
             "params": {
@@ -15763,8 +15792,12 @@
                   "when": "s00b_ticket_facts.rows_derived.0.go != 1"
                 },
                 {
+                  "reason": "Chưa đọc được đơn Vaccine từ hệ thống bán hàng. AMS kiểm tra và xử lý tiếp.",
+                  "when": "s00b_ticket_facts.rows_derived.0.go == 1 and s01a_get_vaccine_order_by_ticket.failed > 0"
+                },
+                {
                   "reason": "Không tìm thấy đơn ${order_code} với phiếu khám ${s00b_ticket_facts.rows_derived.0.ticket_code} trên RSA VAC tại thời điểm chạy lượt — chưa tra cổng thanh toán, chưa kết luận. AMS kiểm tra lại mã đơn và mã phiếu khám trên ticket.",
-                  "when": "s00b_ticket_facts.rows_derived.0.go == 1 and not s01a_get_vaccine_order_by_ticket.items.0.orderCode"
+                  "when": "s00b_ticket_facts.rows_derived.0.go == 1 and not s01a_get_vaccine_order_by_ticket.items.0.orderCode and not s01a_get_vaccine_order_by_ticket.failed"
                 }
               ],
               "reason": "Chưa tra RSA VAC: ticket chưa có ảnh/clip, Monitor hoặc mã phiếu khám, hoặc không tìm thấy đơn. AMS kiểm tra ticket rồi chạy lại."
@@ -15786,7 +15819,8 @@
                   "status_name": "${s01a_get_vaccine_order_by_ticket.items.0.orderStatusName?}",
                   "ticket_code": "${s00b_ticket_facts.rows_derived.0.ticket_code}",
                   "total_bill": "${s01a_get_vaccine_order_by_ticket.items.0.totalBill?}",
-                  "typed": "${payment_code?}"
+                  "typed": "${payment_code?}",
+                  "payment_methods": "${s01a_get_vaccine_order_by_ticket.items.0.paymentMethods?}"
                 }
               ]
             },
@@ -15810,8 +15844,8 @@
                   "expr": "[r['code'] for r in col['pay_rows']]"
                 },
                 {
-                  "as": "open_codes",
-                  "expr": "[r['code'] for r in col['pay_rows'] if r['role'] == 'open']"
+                  "as": "eligible_codes",
+                  "expr": "[r['code'] for r in col['pay_rows'] if r['role'] in ['open', 'paid']]"
                 },
                 {
                   "as": "live_codes",
@@ -15843,7 +15877,7 @@
                 },
                 {
                   "as": "payment_code",
-                  "expr": "col['typed_code'] if col['typed_ok'] == 1 else ('' if col['typed_code'] != '' else (col['open_codes'][0] if len(col['live_codes']) == 1 and len(col['open_codes']) == 1 else ''))"
+                  "expr": "col['typed_code'] if col['typed_ok'] == 1 else ('' if col['typed_code'] != '' else (col['eligible_codes'][0] if len(col['live_codes']) == 1 and len(col['eligible_codes']) == 1 else ''))"
                 },
                 {
                   "as": "pick",
@@ -15855,7 +15889,7 @@
                 },
                 {
                   "as": "pick_reason",
-                  "expr": "'' if col['pick'] == 1 else (('Mã thanh toán ' + col['typed_code'] + ' của đơn ' + col['order_code'] + ' đã huỷ trên RSA VAC nên không phải mã của đợt — chưa tra cổng thanh toán, chưa kết luận tại thời điểm chạy lượt. AMS nhập mã thanh toán còn hiệu lực của đợt rồi chạy lại.') if col['typed_code'] != '' and col['typed_code'] in col['canceled_codes'] else (('Mã thanh toán ' + col['typed_code'] + ' không thuộc đơn ' + col['order_code'] + ' tại thời điểm chạy lượt — AMS kiểm lại mã rồi chạy lại.') if col['typed_code'] != '' else (('Đơn ' + col['order_code'] + ' trên RSA VAC chưa có mã thanh toán nào — chưa tra cổng thanh toán, chưa kết luận tại thời điểm chạy lượt. AMS kiểm tra đơn trên RSA VAC, có mã thì nhập vào ô Mã thanh toán của đợt rồi chạy lại.') if len(col['pay_codes']) == 0 else (('Đơn ' + col['order_code'] + ' có mã thanh toán ' + col['codes_text'] + ' nhưng tất cả đã huỷ, nên không có mã nào là của đợt đang lỗi — chưa tra cổng thanh toán, chưa kết luận tại thời điểm chạy lượt. AMS nhập mã thanh toán của đợt vào ô Mã thanh toán của đợt rồi chạy lại.') if len(col['live_codes']) == 0 else (('Đơn ' + col['order_code'] + ' có mã thanh toán ' + col['live_text'] + ' nhưng RSA VAC trả trạng thái thanh toán không rõ cho ' + col['unknown_text'] + ' (chỉ biết 1 = chờ thanh toán, 2 = đã huỷ, 4 = đã thanh toán), nên không tự chọn mã — chưa tra cổng thanh toán, chưa kết luận tại thời điểm chạy lượt. AMS nhập mã thanh toán của đợt vào ô Mã thanh toán của đợt rồi chạy lại.') if col['unknown_text'] != '' else (('Đơn ' + col['order_code'] + ' chỉ có mã thanh toán ' + col['live_text'] + ' và mã này đã thanh toán xong, nên không coi là mã của đợt đang lỗi — chưa tra cổng thanh toán, chưa kết luận tại thời điểm chạy lượt. AMS nhập mã thanh toán của đợt vào ô Mã thanh toán của đợt rồi chạy lại.') if len(col['live_codes']) == 1 else ('Đơn ' + col['order_code'] + ' có ' + cell_text(len(col['live_codes'])) + ' mã thanh toán (' + col['live_text'] + ') và chưa biết mã nào là của đợt này — chưa tra cổng thanh toán, chưa kết luận tại thời điểm chạy lượt. AMS chọn mã thanh toán của đợt vào ô Mã thanh toán của đợt rồi chạy lại.')))))))"
+                  "expr": "'' if col['pick'] == 1 else (('Mã thanh toán ' + col['typed_code'] + ' của đơn ' + col['order_code'] + ' đã huỷ trên RSA VAC nên không phải mã của đợt — chưa tra cổng thanh toán, chưa kết luận tại thời điểm chạy lượt. AMS nhập mã thanh toán còn hiệu lực của đợt rồi chạy lại.') if col['typed_code'] != '' and col['typed_code'] in col['canceled_codes'] else (('Mã thanh toán ' + col['typed_code'] + ' không thuộc đơn ' + col['order_code'] + ' tại thời điểm chạy lượt — AMS kiểm lại mã rồi chạy lại.') if col['typed_code'] != '' else (('Đơn ' + col['order_code'] + ' trên RSA VAC chưa có mã thanh toán nào — chưa tra cổng thanh toán, chưa kết luận tại thời điểm chạy lượt. AMS kiểm tra đơn trên RSA VAC, có mã thì nhập vào ô Mã thanh toán của đợt rồi chạy lại.') if len(col['pay_codes']) == 0 else (('Đơn ' + col['order_code'] + ' có mã thanh toán ' + col['codes_text'] + ' nhưng tất cả đã huỷ, nên không có mã nào là của đợt đang lỗi — chưa tra cổng thanh toán, chưa kết luận tại thời điểm chạy lượt. AMS nhập mã thanh toán của đợt vào ô Mã thanh toán của đợt rồi chạy lại.') if len(col['live_codes']) == 0 else (('Đơn ' + col['order_code'] + ' có mã thanh toán ' + col['live_text'] + ' nhưng RSA VAC trả trạng thái thanh toán không rõ cho ' + col['unknown_text'] + ' (chỉ biết 1 = chờ thanh toán, 2 = đã huỷ, 4 = đã thanh toán), nên không tự chọn mã — chưa tra cổng thanh toán, chưa kết luận tại thời điểm chạy lượt. AMS nhập mã thanh toán của đợt vào ô Mã thanh toán của đợt rồi chạy lại.') if col['unknown_text'] != '' else (('Đơn ' + col['order_code'] + ' có ' + cell_text(len(col['live_codes'])) + ' mã thanh toán (' + col['live_text'] + ') và chưa biết mã nào là của đợt này — chưa tra cổng thanh toán, chưa kết luận tại thời điểm chạy lượt. AMS chọn mã thanh toán của đợt vào ô Mã thanh toán của đợt rồi chạy lại.')))))))"
                 },
                 {
                   "as": "amount_rsa",
@@ -15884,6 +15918,14 @@
                 {
                   "as": "amount_rsa_text",
                   "expr": "('chưa có' if is_null(col['amount_rsa']) else join_text([(',' if ok and s[i] == '.' else s[i]) + ('.' if ok and s[i] != '-' and i < w - 1 and (w - i - 1) % 3 == 0 else '') for s in [cell_text(col['amount_rsa'])] for ok in [regex_match(s, '^-?\\\\d+(\\\\.\\\\d+)?$')] for w in [len(regex_extract(s, '^-?\\\\d*'))] for i in range(len(s))], '') + ' đ')"
+                },
+                {
+                  "as": "payment_methods_text",
+                  "expr": "join_text(sorted(set([name for p in (col['payment_methods'] or []) if p for name in [cell_text(map_value('paymentMethod', p, ''))] if name != ''])), ', ') or 'Chưa có thông tin'"
+                },
+                {
+                  "as": "total_matches_paid",
+                  "expr": "'Chưa đủ số để so sánh' if is_null(col['deposited']) or is_null(col['total_bill']) else ('Bằng nhau' if col['deposited'] == col['total_bill'] else 'Khác nhau')"
                 }
               ]
             },
@@ -15892,7 +15934,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-11.1#1.2",
-            "title": "Dữ kiện đơn và mã thanh toán của đợt: trạng thái, số tiền, mã thanh toán duy nhất chưa trả xong hoặc mã AMS chọn",
+            "title": "Đọc trạng thái đơn, phương thức, số tiền và chọn mã thanh toán của đợt",
             "type": "ai_generated"
           },
           {
@@ -15948,7 +15990,9 @@
                   "remaining_payment": "${s02a_get_payment_history.items.0.remainingAmount?}",
                   "remaining_rsa": "${s01b_order_facts.rows_derived.0.remaining_rsa?}",
                   "remaining_rsa_text": "${s01b_order_facts.rows_derived.0.remaining_rsa_text}",
-                  "ticket_code": "${s00b_ticket_facts.rows_derived.0.ticket_code}"
+                  "ticket_code": "${s00b_ticket_facts.rows_derived.0.ticket_code}",
+                  "project": "${project_key}",
+                  "use_case": "INC-11.1"
                 }
               ]
             },
@@ -15961,7 +16005,7 @@
                 },
                 {
                   "as": "ready",
-                  "expr": "col['found']"
+                  "expr": "1 if col['found'] == 1 and cell_text(col['pay_found']) in ['', col['payment_code']] else 0"
                 },
                 {
                   "as": "remaining_payment_calc",
@@ -15985,7 +16029,7 @@
                 },
                 {
                   "as": "missing_text",
-                  "expr": "join_text([t for t, v in [('số tiền của đợt phía RSA', col['amount_rsa']), ('số còn lại phía cổng thanh toán', col['remaining_payment'])] if is_null(v)], ' và ')"
+                  "expr": "join_text([t for t, v in [('số tiền của đợt phía hệ thống bán hàng', col['amount_rsa']), ('số còn lại phía cổng thanh toán', col['remaining_payment'])] if is_null(v)], ' và ')"
                 },
                 {
                   "as": "remaining_payment_text",
@@ -16017,11 +16061,15 @@
                 },
                 {
                   "as": "is_payment_text",
-                  "expr": "'chưa có' if is_null(col['is_payment']) else ('đã thanh toán' if col['is_payment'] else 'chưa thanh toán')"
+                  "expr": "'Đã ghi nhận thanh toán' if col['is_payment'] is True else ('Chưa ghi nhận thanh toán' if col['is_payment'] is False else 'Chưa rõ')"
                 },
                 {
                   "as": "money_text",
-                  "expr": "'Số tiền của đợt (RSA): ' + col['amount_rsa_text'] + '; số còn lại phía cổng thanh toán: ' + col['remaining_payment_text'] + '; số còn lại phía RSA: ' + col['remaining_rsa_text'] + ('; vượt ' + col['over_by_text'] if col['over'] == 'yes' else '') + ('; chênh lệch số còn lại (RSA − cổng thanh toán): ' + col['remaining_gap_text'] if col['rem_match'] == 'no' else '') + ('; thiếu ' + col['missing_text'] if col['over'] == 'unknown' else '') + '.'"
+                  "expr": "'Số tiền của đợt (hệ thống bán hàng): ' + col['amount_rsa_text'] + '; số còn lại phía cổng thanh toán: ' + col['remaining_payment_text'] + '; số còn lại phía hệ thống bán hàng: ' + col['remaining_rsa_text'] + ('; vượt ' + col['over_by_text'] if col['over'] == 'yes' else '') + ('; chênh lệch số còn lại (hệ thống bán hàng − cổng thanh toán): ' + col['remaining_gap_text'] if col['rem_match'] == 'no' else '') + ('; thiếu ' + col['missing_text'] if col['over'] == 'unknown' else '') + '.'"
+                },
+                {
+                  "as": "check_id",
+                  "expr": "'' if col['ready'] == 0 else ('payment_recorded' if col['is_payment'] is True else ('payment_not_recorded' if col['is_payment'] is False else ''))"
                 }
               ]
             },
@@ -16039,10 +16087,14 @@
                 {
                   "reason": "Không tìm thấy mã thanh toán ${s02b_payment_facts.rows_derived.0.payment_code} trên cổng thanh toán tại thời điểm chạy lượt — chưa kết luận. AMS kiểm lại mã thanh toán của đợt rồi chạy lại.",
                   "when": "s02b_payment_facts.rows_derived.0.found == 0"
+                },
+                {
+                  "reason": "Cổng thanh toán trả kết quả của mã khác với mã đã chọn. AMS kiểm tra và xử lý tiếp.",
+                  "when": "s02b_payment_facts.rows_derived.0.found == 1 and s02b_payment_facts.rows_derived.0.ready == 0"
                 }
               ],
               "reason": "Chưa có dữ liệu thanh toán của đợt trên cổng thanh toán — chưa kết luận.",
-              "unless": "s02b_payment_facts.rows_derived.0.found != 0"
+              "unless": "s02b_payment_facts.rows_derived.0.found == None"
             },
             "depends_on": [
               "s02b_payment_facts"
@@ -16080,7 +16132,7 @@
                     }
                   ],
                   "id": "amount_unknown",
-                  "reason": "Chưa đủ số để đối soát tại thời điểm chạy lượt: thiếu số tiền của đợt phía RSA hoặc số còn lại phía cổng thanh toán. AMS đối chiếu tay trên RSA VAC và cổng thanh toán",
+                  "reason": "Chưa đủ số để đối chiếu",
                   "severity": "info"
                 },
                 {
@@ -16092,7 +16144,7 @@
                     }
                   ],
                   "id": "exceeds_remaining",
-                  "reason": "Tái hiện điều kiện Pay_Core.0090x tại thời điểm chạy lượt: số tiền RSA gửi cho đợt này lớn hơn số còn lại phía cổng thanh toán",
+                  "reason": "Số tiền của đợt lớn hơn số còn lại trên cổng thanh toán",
                   "severity": "info"
                 },
                 {
@@ -16109,7 +16161,7 @@
                     }
                   ],
                   "id": "remaining_unknown",
-                  "reason": "Tại thời điểm chạy lượt đợt này không vượt số còn lại phía cổng thanh toán, nhưng RSA chưa có số còn lại để so với cổng thanh toán",
+                  "reason": "Số tiền của đợt không vượt số còn lại trên cổng thanh toán, hệ thống bán hàng chưa có số còn lại để so sánh",
                   "severity": "info"
                 },
                 {
@@ -16126,7 +16178,7 @@
                     }
                   ],
                   "id": "remaining_mismatch",
-                  "reason": "Tại thời điểm chạy lượt số còn lại lệch giữa RSA và cổng thanh toán; đợt này hiện không vượt",
+                  "reason": "Số tiền còn lại giữa hệ thống bán hàng và cổng thanh toán khác nhau, số tiền của đợt không vượt số còn lại",
                   "severity": "info"
                 },
                 {
@@ -16143,7 +16195,7 @@
                     }
                   ],
                   "id": "within_remaining",
-                  "reason": "Tại thời điểm chạy lượt hiện không tái hiện: số tiền đợt nằm trong số còn lại của cổng thanh toán. Lỗi có thể đã qua vì đơn đổi sau lúc báo lỗi",
+                  "reason": "Số tiền của đợt nằm trong số còn lại trên cổng thanh toán",
                   "severity": "info"
                 }
               ]
@@ -16153,18 +16205,18 @@
               "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-11.1#3.1",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.1)",
+            "title": "Đối chiếu thêm số tiền của đợt thanh toán",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s03a_detect"
+              "s02b_payment_facts"
             ],
-            "guard": "s02b_payment_facts.rows_derived.0.ready == 1",
+            "guard": "(s02b_payment_facts.rows_derived.0.check_id or '') != ''",
             "id": "s03b_conclusion",
             "inputs": {
               "reference": "${table.ams_w2_conclusions}",
-              "rows": "${s03a_detect.decisions}"
+              "rows": "${s02b_payment_facts.rows_derived}"
             },
             "params": {
               "left_on": [
@@ -16187,24 +16239,137 @@
             "type": "ai_generated"
           },
           {
+            "depends_on": [
+              "s03a_detect",
+              "s03b_conclusion"
+            ],
+            "guard": "(s02b_payment_facts.rows_derived.0.check_id or '') != ''",
+            "id": "s03e_ticket_text",
+            "inputs": {
+              "rows": [
+                {
+                  "order_code": "${s01b_order_facts.rows_derived.0.order_code}",
+                  "ticket_code": "${s01b_order_facts.rows_derived.0.ticket_code}",
+                  "status_text": "${s01b_order_facts.rows_derived.0.status_text}",
+                  "payment_methods_text": "${s01b_order_facts.rows_derived.0.payment_methods_text}",
+                  "deposited_text": "${s01b_order_facts.rows_derived.0.deposited_text}",
+                  "total_bill_text": "${s01b_order_facts.rows_derived.0.total_bill_text}",
+                  "total_matches_paid": "${s01b_order_facts.rows_derived.0.total_matches_paid}",
+                  "is_payment_text": "${s02b_payment_facts.rows_derived.0.is_payment_text}",
+                  "payment_code": "${s02b_payment_facts.rows_derived.0.payment_code}",
+                  "money_text": "${s02b_payment_facts.rows_derived.0.money_text}",
+                  "reason": "${s03a_detect.decisions.0.reason}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "image_title",
+                  "expr": "'Kết quả kiểm tra thanh toán đơn Vaccine'"
+                },
+                {
+                  "as": "ticket_note",
+                  "expr": "'Đơn ' + col['order_code'] + ', phiếu khám ' + col['ticket_code'] + ', mã thanh toán ' + col['payment_code'] + '.\\nTrạng thái đơn: ' + col['status_text'] + '. Phương thức thanh toán: ' + col['payment_methods_text'] + '.\\nĐã trả ' + col['deposited_text'] + ', tổng tiền đơn ' + col['total_bill_text'] + '. Tổng tiền bằng số đã trả? ' + col['total_matches_paid'] + '.\\n' + col['is_payment_text'] + ' cho mã đã kiểm.\\nĐối chiếu thêm: ' + col['reason'] + '. ' + col['money_text']"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Soạn ghi chú từ dữ kiện thanh toán đã kiểm tra",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03e_ticket_text"
+            ],
+            "guard": "(s02b_payment_facts.rows_derived.0.check_id or '') != '' and s03b_conclusion.rows_mapped.0.pl and s03b_conclusion.rows_mapped.0.team",
+            "id": "s03f_evidence",
+            "inputs": {
+              "filename": "vaccine-payment-evidence-${run_id}.png",
+              "rows": "${s03e_ticket_text.rows_derived}",
+              "source_note": "Nguồn: Hệ thống bán hàng Vaccine và cổng thanh toán",
+              "title": "${s03e_ticket_text.rows_derived.0.image_title}"
+            },
+            "params": {
+              "column_map": [
+                {
+                  "as": "Mã đơn",
+                  "from": "order_code"
+                },
+                {
+                  "as": "Mã phiếu khám",
+                  "from": "ticket_code"
+                },
+                {
+                  "as": "Trạng thái đơn",
+                  "from": "status_text"
+                },
+                {
+                  "as": "Phương thức thanh toán",
+                  "from": "payment_methods_text"
+                },
+                {
+                  "as": "Đã trả",
+                  "from": "deposited_text"
+                },
+                {
+                  "as": "Tổng tiền đơn",
+                  "from": "total_bill_text"
+                },
+                {
+                  "as": "Tổng tiền bằng số đã trả?",
+                  "from": "total_matches_paid"
+                },
+                {
+                  "as": "Ghi nhận thanh toán của đợt",
+                  "from": "is_payment_text"
+                }
+              ],
+              "columns": [
+                "Mã đơn",
+                "Mã phiếu khám",
+                "Trạng thái đơn",
+                "Phương thức thanh toán",
+                "Đã trả",
+                "Tổng tiền đơn",
+                "Tổng tiền bằng số đã trả?",
+                "Ghi nhận thanh toán của đợt"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.0.0"
+            },
+            "title": "Tạo ảnh kết quả kiểm tra thanh toán đơn Vaccine",
+            "type": "ai_generated"
+          },
+          {
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "reason": "Chưa đủ số để đối soát tại thời điểm chạy lượt: thiếu ${s02b_payment_facts.rows_derived.0.missing_text}. Chưa chuyển WF-W1-02; AMS đối chiếu tay trên RSA VAC và cổng thanh toán.",
-                  "when": "s03b_conclusion.rows_mapped.0.check_id == 'amount_unknown'"
+                  "reason": "Chưa xác định được cổng thanh toán đã ghi nhận khoản của đợt này hay chưa. AMS kiểm tra và xử lý tiếp.",
+                  "when": "not s02b_payment_facts.rows_derived.0.check_id"
                 },
                 {
-                  "reason": "Chưa có PL cho kết luận ${s03b_conclusion.rows_mapped.0.check_id} của project ${project_key} — chưa chuyển WF-W1-02. AMS khai PL (ô PL) rồi chạy lại, hoặc bổ sung dòng INC-11.1 vào bảng ams_w2_conclusions.",
-                  "when": "s03b_conclusion.rows_mapped.0.check_id and s03b_conclusion.rows_mapped.0.check_id != 'amount_unknown' and not pl and not s03b_conclusion.rows_mapped.0.pl"
+                  "reason": "Chưa tìm được nhóm sản phẩm hoặc đội xử lý cho kết quả kiểm tra đơn Vaccine. AMS xử lý tiếp.",
+                  "when": "(s02b_payment_facts.rows_derived.0.check_id or '') != '' and (not s03b_conclusion.rows_mapped.0.pl or not s03b_conclusion.rows_mapped.0.team)"
+                },
+                {
+                  "reason": "Chưa lưu được ảnh kết quả kiểm tra thanh toán đơn Vaccine. AMS kiểm tra và xử lý tiếp.",
+                  "when": "(s02b_payment_facts.rows_derived.0.check_id or '') != '' and s03b_conclusion.rows_mapped.0.pl and s03b_conclusion.rows_mapped.0.team and (not s03f_evidence.report.ref or not s03f_evidence.report.deliverables.0.filename)"
                 }
               ],
-              "reason": "Chưa chuyển WF-W1-02: chưa có kết luận hoặc chưa có PL. AMS khai PL rồi chạy lại.",
-              "unless": "not s03b_conclusion.rows_mapped.0.check_id"
+              "reason": "Chưa chuyển được kết quả kiểm tra đơn Vaccine cho đội xử lý. AMS kiểm tra và xử lý tiếp.",
+              "unless": "not s02b_payment_facts.rows_derived.0.ready"
             },
             "depends_on": [
-              "s03b_conclusion"
+              "s03f_evidence"
             ],
-            "guard": "s03b_conclusion.rows_mapped.0.check_id and s03b_conclusion.rows_mapped.0.check_id != 'amount_unknown' and (pl or s03b_conclusion.rows_mapped.0.pl)",
+            "guard": "(s02b_payment_facts.rows_derived.0.check_id or '') != '' and s03b_conclusion.rows_mapped.0.pl and s03b_conclusion.rows_mapped.0.team and s03f_evidence.report.ref and s03f_evidence.report.deliverables.0.filename",
             "id": "s03c_handoff",
             "params": {
               "allowed_targets": [
@@ -16213,17 +16378,24 @@
               "business_keys": [
                 "assignee_team",
                 "pl",
-                "monitor"
+                "monitor",
+                "reply_cause",
+                "reply_result"
               ],
               "handoff_inputs": {
-                "assignee_team": "${s03b_conclusion.rows_mapped.0.team?}",
+                "assignee_team": "${s03b_conclusion.rows_mapped.0.team}",
+                "epic": "${s03b_conclusion.rows_mapped.0.epic?}",
+                "evidence_filename": "${s03f_evidence.report.deliverables.0.filename}",
+                "evidence_ref": "${s03f_evidence.report.ref}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
                 "labels": "${s03b_conclusion.rows_mapped.0.labels?}",
                 "monitor": "${s00a_jira_get_issue.monitor_name?}",
-                "pl": "${pl || s03b_conclusion.rows_mapped.0.pl}",
+                "pl": "${s03b_conclusion.rows_mapped.0.pl}",
                 "project_key": "${project_key}",
-                "ticket_note": "Ticket ${issue_key}: đối soát đợt thanh toán của đơn ${order_code} (phiếu khám ${s00b_ticket_facts.rows_derived.0.ticket_code}, mã thanh toán ${s01b_order_facts.rows_derived.0.payment_code}) tại thời điểm chạy lượt.\n${s02b_payment_facts.rows_derived.0.money_text}\nKết luận: ${s03b_conclusion.rows_mapped.0.reason}"
+                "reply_cause": "${s03b_conclusion.rows_mapped.0.requester_reply_cause}",
+                "reply_result": "${s03b_conclusion.rows_mapped.0.requester_reply_result}",
+                "ticket_note": "${s03e_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
@@ -16271,7 +16443,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.5"
+      "version": "2.1.0"
     },
     {
       "data_classes": [
