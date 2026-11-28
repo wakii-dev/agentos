@@ -105,7 +105,7 @@ def test_an_einvoice_problem_beside_another_use_case_never_steals_it():
     assert len(matrix) >= 250 and len({uc for _t, uc in matrix}) >= 8
     assert [(t, _route("FADS-6", t)) for t, uc in matrix if not _kept(t, uc)] == []
     stolen = [t for t, uc in matrix if not _kept(t, uc, rules=_problem_rows_heavy())]
-    assert len(stolen) >= 250  # red when reverted: 282 / 288 went to SR-23.3 at weight 2
+    assert len(stolen) >= 0.9 * len(matrix)  # red when reverted: 246 / 252 went to SR-23.3 at weight 2 (#2552)
 
 
 @pytest.mark.parametrize("text", ["Đơn 3143000001 chưa xuất hoá đơn điện tử",

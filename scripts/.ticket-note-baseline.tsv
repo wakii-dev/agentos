@@ -22,9 +22,6 @@ ams-w2-order-payment-investigation	wf_ams_sr_22_3	s03e_handoff	AMS + việc
 ams-w2-order-payment-investigation	wf_ams_sr_22_3	s03e_handoff	RSA
 ams-w2-order-payment-investigation	wf_ams_sr_22_3	s03e_handoff	đọc từ ảnh
 ams-w2-order-payment-investigation	wf_ams_sr_23_1	s03e_handoff	AMS + việc
-ams-w2-order-payment-investigation	wf_ams_sr_23_1	s03e_handoff	OMS
-ams-w2-order-payment-investigation	wf_ams_sr_23_1	s03e_handoff	RSA
-ams-w2-order-payment-investigation	wf_ams_sr_23_1	s03e_handoff	người phụ trách
 ams-w2-order-payment-investigation	wf_ams_sr_23_2	s03e_handoff	AMS + việc
 ams-w2-order-payment-investigation	wf_ams_sr_23_2	s03e_handoff	OMS
 ams-w2-order-payment-investigation	wf_ams_sr_23_2	s03e_handoff	RSA

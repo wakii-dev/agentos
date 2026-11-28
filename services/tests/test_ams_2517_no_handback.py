@@ -567,3 +567,50 @@ def test_start_handoff_refuses_the_fallback_of_a_cancelled_run():
     assert err.value.code == "HandoffParentCancelled" and err.value.code in NON_RETRYABLE
     _refuse_cancelled_fallback({"status": "degraded"}, nh.STEP_ID)      # the run ended
     _refuse_cancelled_fallback({"status": "cancelled"}, "s05h_handoff")  # not the fallback
+
+
+def test_sr231_compiled_dispatch_stamps_one_fallback_on_stop_and_none_after_either_handoff():
+    from services.runtime.executor import _resolve_value
+    from services.runtime.triggers.workflows import handoff_payload
+    from services.tests.test_ams_2126_sr231_pack import TENANT, _pack as sr_pack, _run_sr_case, _sr_steps
+    from services.tests._golden_fake_engine import compile_workflows
+
+    steps = {s["id"]: s for s in compile_workflows(_pack(), TENANT)[f"wf_ams_w1_01.{TENANT}"].definition["steps"]}
+    send = steps["s07c_order_action"]
+    assert send["inputs"]["on_no_handback"] == steps["s07c_exam_action"]["inputs"]["on_no_handback"]
+    def row(**fields):
+        return {"rows_derived": [fields]}
+
+    state = {"ticket": {"key": "FADS-52688"},
+             "s07a_project_key": row(project_key="FADS"),
+             "s07b_route": {"rows_mapped": [{"workflow_id": "wf_ams_sr_23_1", "concludes": True}]},
+             "s01a_jira_get_issue": {"issuetype": "Incident", "monitor_name": "70480"},
+             "s03r_required_values": row(values={"order_code": "58000000000000000000123"}),
+             "s03v_requester_version": row(version="content-v1"),
+             "s07d_fields": row(handoff_monitor="70480")}
+    resolved = _resolve_value(send["inputs"], state, fail_loud=True)
+    payload = handoff_payload(send, resolved, run_id="run_parent")
+    assert payload["inputs"]["order_code"] == "58000000000000000000123"
+    assert payload["item_version"] == "content-v1"
+    assert payload["rerun_on_target_upgrade"] is True and payload["rerun_limit_per_day"] == 10
+    contract = nh.stamp(payload["on_no_handback"])
+    definitions = compile_workflows(sr_pack(), TENANT)
+
+    for name, fallback in (
+        ("b_order_refused", True), ("b2_order_empty", True), ("d8_no_monitor_stops", True),
+        ("b3_order_not_found", False), ("c_complete_ticket_reads_the_order_step_5", False),
+    ):
+        sr_engine, run = _run_sr_case(name, definitions)
+        vars_ = sr_engine._state[run["run_id"]]["vars"]
+        results = {sid: result | {"handoff": True} if sid.endswith("handoff") else result
+                   for sid, result in run["outputs"].items()}
+        tail = nh.tail_handoff(contract, status=run["status"], error=run["error"], results=results,
+                               reviewed=nh.reviewed_stop(list(_sr_steps(definitions).values()), results, vars_))
+        assert (tail is not None) == fallback, (name, run["status"], run["error"])
+        if tail:
+            _, hand = tail
+            assert hand["item_key"] == "FADS-52688:conclusion" and hand["single_card"] is True
+            assert hand["inputs"]["no_conclusion"] is True
+            assert hand["inputs"]["no_conclusion_reason"] == nh.first_sentence(run["error"])
+            conclusion = _s00(no_conclusion=True, no_conclusion_reason=hand["inputs"]["no_conclusion_reason"])
+            assert conclusion["uc_unassigned"] is True and conclusion["nc_text"] == DEFAULT_LINE

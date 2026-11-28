@@ -89,7 +89,7 @@ def test_one_source_for_the_einvoice_reads_and_the_shared_tables():
                 if f"${{table.{table}}}" in json.dumps(s.get("inputs"))}
 
     assert readers("ams_tool_error_labels") == {
-        "wf_ams_sr_22_2", "wf_ams_sr_23_1", "wf_ams_sr_23_2", WF,  # + SR-23.1 (#2126), SR-22.2 (#2090)
+        "wf_ams_sr_22_2", "wf_ams_sr_23_2", WF,  # SR-22.2 (#2090)
         "wf_ams_inc_21_1"}  # #2406: INC-21.1 s03b reads the kind column (lookup error kind)
     # SR-22.1 (#2132) reads the gate table too; its RSA errors are SR-22.3's report[] classification, not this table
     assert readers("ams_required_fields") == {  # + INC-15.1 (#2275, intake block)

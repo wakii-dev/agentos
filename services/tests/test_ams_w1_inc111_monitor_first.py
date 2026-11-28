@@ -144,6 +144,7 @@ def test_exam_handoff_waits_for_both_codes_and_asks_once():
     from services.runtime.triggers.workflows import handoff_payload
     from services.runtime.workflow_resolve import _resolve
     from services.tests._pack_step_params import resolved_spec
+    from services.tests.test_ams_2077_sr223_routing import _derived
     from services.tests.test_ams_2333_required_data import IMG, _library, _run
     from services.tests.test_s3_w2_inc11 import _pack, _workflow
 
@@ -166,12 +167,13 @@ def test_exam_handoff_waits_for_both_codes_and_asks_once():
     assert _guard(exam["guard"], first) is False
     assert _guard(steps["s05_jira_add_comment"]["guard"], first) is True
     folded = _fold_text(question)
-    for table in ("ams_required_fields", "ams_use_case_keywords"):
-        patterns = (pattern for row in _table(table)["rows"]
-                    for pattern in ([row["pattern"]] if table == "ams_required_fields" else row["all_of"])
-                    if pattern)
-        assert not [match.group() for pattern in patterns for text in (question, folded)
-                    if (match := re.search(pattern, text)) and match.group()]
+    patterns = [row["pattern"] for row in _table("ams_required_fields")["rows"] if row["pattern"]]
+    assert not [match.group() for pattern in patterns for text in (question, folded)
+                if (match := re.search(pattern, text)) and match.group()]
+    # A keyword row matches only when every condition matches. The generic «đơn»
+    # component of SR-23.1 still needs the employee-action phrase in the same row.
+    for project in ("VADS", "FADS", "TADS"):
+        assert _derived(f"{project}-1", question)["kw_hit_rules"] == []
 
     for text in ("Mã đơn hàng: VAc__One-01", ""):
         comments = [{"body": question}]
