@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2553: 1.1.1 chỉ nâng phiên bản để bản publish nhận các dòng SR-23.1 mới của bảng ams_required_fields 1.1.16 (W1).",
     "#2552: SR-23.1 1.1.0 tra đơn bằng phiên của Monitor, trình kết luận có ảnh hoặc phản hồi khi hệ thống báo không có đơn. Bảng kết luận 1.40.0.",
     "SR-23.1 «Check log thao tác của user trên đơn hàng» (spec ams-sr-23-ict-order-checks, #2126, MR-B; decisions-sr23 D-2 / D-3 / D-5 / D-9, T-1…T-5): hand-written workflow (the AMS workbook has no SR-23.x row), the ticket-side of SR-23.1 in the W2 pack beside SR-23.2 / SR-23.3 (one required-fields table, one conclusions table, one hand-off to WF-W1-02). OMS (ict-order-read) is the main source and the ONLY one: this workflow hands over to WF-W1-02 and to nobody else (review !533 F-1, decisions-sr23 T-7: the engine has no soft hand-off, so a refused hand-off to the log worker would make the run `failed`; it comes back with #2127). The log is ONE visible status line in the ticket note (expired / order not read / «Tra log: dùng Truy vết thao tác nếu cần»), never a conclusion, never `degraded`, never a claim about something that did not happen. s00b_ticket_facts reads the ticket with the SAME ticket_raw / ticket_lines / text / key expressions as 23.2 / 23.3 (tests force the three equal).",
     "1.0.1 (#2126; 1.0.0 was the first push of the branch, never on ci — the local gate [I] refuses a changed definition under the same version as HEAD): s00a read ticket (soft) → s00b gate (ams_ticket_required_fields SR-23.1: action, user, goal; order code is a hard stop) → s01a OMS snapshot → s01b order facts → s01c people per step (+ is_finish from ams_oms_employee_steps.finish_substitute) → s01d expected events (unused until #2127) → s01e log expiry + status → s02a/s02b table + facts → s03a conclusion (missing_info / order_not_found / info_incomplete / order_read) → s03b PL (ams_w2_conclusions SR-23.1 FADS ICT1) → s03c PNG built from data (D-7) → s03d ticket note (questions for the requester travel in it: the ONLY write is WF-W1-02's approval card, D-5) → s03e hand-off to WF-W1-02 (the only hand-off). No s03f: removed in the review follow-up (T-7).",
@@ -1517,7 +1518,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.1.0"
+    "version": "1.1.1"
   },
   "external_tables": [
     "ams_required_fields",

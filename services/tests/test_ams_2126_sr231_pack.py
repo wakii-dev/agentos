@@ -67,7 +67,20 @@ def test_the_workflow_is_a_fragment_carried_verbatim_and_equal_to_the_generator(
     assert pack["deployment"]["workflow_tenants"][SR231] == ["fptshop"]
     assert f"workflow:{SR231}" in pack["intent_labels"]
     # #2259: 1.0.3 — the W1-02 hand-off carries item_key + item_version + single_card
-    assert got["version"] == "1.1.0" and got["golden"] == f"services/tests/fixtures/workflow_golden/{SR231}.jsonl"  # #2333  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert got["version"] == "1.1.1" and got["golden"] == f"services/tests/fixtures/workflow_golden/{SR231}.jsonl"  # #2333  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+
+
+def test_the_published_version_is_rebound_when_its_required_field_rows_change():
+    """#2553: the loader binds the table rows INTO a workflow version (#2066), and the version gate
+    only sees readers of the SAME pack. SR-23.1 (W2) reads the W1 table: !881 changed its rows,
+    SR-23.1 stayed 1.1.0 and kept asking a complete ticket (FADS-52771, run_19f694e01a774dde).
+    New rows ⇒ bump SR-23.1, then move this pin."""
+    import hashlib
+    rows = [r for r in next(t for t in _load(W1)["tables"] if t["name"] == "ams_required_fields")["rows"]
+            if r["use_case"] == "SR-23.1"]
+    digest = hashlib.sha256(json.dumps(rows, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
+    version = next(w for w in _pack()["workflows"] if w["id"] == SR231)["version"]
+    assert (digest, version) == ("2e706f0993e601f3", "1.1.1")
 
 
 def test_it_declares_every_input_w1_01_hands_over_and_the_chat_boxes():
