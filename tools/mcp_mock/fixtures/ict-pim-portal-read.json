@@ -1003,6 +1003,353 @@
               "unit": null
             }
           ]
+        },
+        "99022013": {
+          "sku": "99022013",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2201",
+          "productId": 2201,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "cpuSpeed",
+              "propertyDisplayName": "Tốc độ CPU tối thiểu",
+              "value": "2.3",
+              "name": "GHz",
+              "unit": "GHz"
+            },
+            {
+              "propertyName": "ram",
+              "propertyDisplayName": "RAM",
+              "value": "8",
+              "name": "GB",
+              "unit": "GB"
+            }
+          ]
+        },
+        "99022014": {
+          "sku": "99022014",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2201",
+          "productId": 2201,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "cpuSpeed",
+              "propertyDisplayName": "Tốc độ CPU tối thiểu",
+              "value": "2.3",
+              "name": "GHz",
+              "unit": "GHz"
+            },
+            {
+              "propertyName": "ram",
+              "propertyDisplayName": "RAM",
+              "value": "8",
+              "name": "GB",
+              "unit": "GB"
+            }
+          ]
+        },
+        "99022015": {
+          "sku": "99022015",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2201",
+          "productId": 2201,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "cpuSpeed",
+              "propertyDisplayName": "Tốc độ CPU tối thiểu",
+              "value": "2.3",
+              "name": "GHz",
+              "unit": "GHz"
+            },
+            {
+              "propertyName": "ram",
+              "propertyDisplayName": "RAM",
+              "value": "8",
+              "name": "GB",
+              "unit": "GB"
+            }
+          ]
+        },
+        "99022016": {
+          "sku": "99022016",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2201",
+          "productId": 2201,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "cpuSpeed",
+              "propertyDisplayName": "Tốc độ CPU tối thiểu",
+              "value": "2.4",
+              "name": "GHz",
+              "unit": "GHz"
+            },
+            {
+              "propertyName": "ram",
+              "propertyDisplayName": "RAM",
+              "value": "8",
+              "name": "GB",
+              "unit": "GB"
+            }
+          ]
+        },
+        "99022017": {
+          "sku": "99022017",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2217",
+          "productId": 2217,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "ramCapacity",
+              "propertyDisplayName": "Dung lượng RAM",
+              "value": "36",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "ramType",
+              "propertyDisplayName": "Loại RAM",
+              "value": "OPT-MOCK-UNI",
+              "name": "Unified",
+              "unit": null
+            },
+            {
+              "propertyName": "ramSpeed",
+              "propertyDisplayName": "Tốc độ RAM",
+              "value": "",
+              "name": "",
+              "unit": null
+            },
+            {
+              "propertyName": "hardDriveCapacity",
+              "propertyDisplayName": "Dung lượng ổ cứng",
+              "value": "512",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "hardDriveType",
+              "propertyDisplayName": "Loại ổ",
+              "value": "OPT-MOCK-SSD",
+              "name": "SSD",
+              "unit": null
+            },
+            {
+              "propertyName": "cpuSpeed",
+              "propertyDisplayName": "Tốc độ CPU tối thiểu",
+              "value": "2.3",
+              "name": "GHz",
+              "unit": "GHz"
+            }
+          ]
+        },
+        "99022018": {
+          "sku": "99022018",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2217",
+          "productId": 2217,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "ramCapacity",
+              "propertyDisplayName": "Dung lượng RAM",
+              "value": "16",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "ramType",
+              "propertyDisplayName": "Loại RAM",
+              "value": "OPT-MOCK-LPDDR5",
+              "name": "LPDDR5",
+              "unit": null
+            },
+            {
+              "propertyName": "ramSpeed",
+              "propertyDisplayName": "Tốc độ RAM",
+              "value": "",
+              "name": "",
+              "unit": null
+            },
+            {
+              "propertyName": "hardDriveCapacity",
+              "propertyDisplayName": "Dung lượng ổ cứng",
+              "value": "512",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "hardDriveType",
+              "propertyDisplayName": "Loại ổ",
+              "value": "OPT-MOCK-SSD",
+              "name": "SSD",
+              "unit": null
+            }
+          ]
+        },
+        "99022019": {
+          "sku": "99022019",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2217",
+          "productId": 2217,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "ramCapacity",
+              "propertyDisplayName": "Dung lượng RAM",
+              "value": "16",
+              "name": "GB",
+              "unit": "GB"
+            },
+            {
+              "propertyName": "ramType",
+              "propertyDisplayName": "Loại RAM",
+              "value": "OPT-MOCK-DDR5",
+              "name": "DDR5",
+              "unit": null
+            },
+            {
+              "propertyName": "ramSpeed",
+              "propertyDisplayName": "Tốc độ RAM",
+              "value": "4800",
+              "name": "MHz",
+              "unit": "MHz"
+            },
+            {
+              "propertyName": "hardDriveCapacity",
+              "propertyDisplayName": "Dung lượng ổ cứng",
+              "value": "1",
+              "name": "TB",
+              "unit": "TB"
+            },
+            {
+              "propertyName": "hardDriveType",
+              "propertyDisplayName": "Loại ổ",
+              "value": "OPT-MOCK-SSD",
+              "name": "SSD",
+              "unit": null
+            }
+          ]
+        },
+        "99022020": {
+          "sku": "99022020",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2220",
+          "productId": 2220,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "origin",
+              "propertyDisplayName": "Xuất xứ",
+              "value": "OPT-MOCK-VN",
+              "name": "Việt Nam",
+              "unit": null
+            },
+            {
+              "propertyName": "warrantyMonth",
+              "propertyDisplayName": "Thời gian bảo hành",
+              "value": "24",
+              "name": "tháng",
+              "unit": "tháng"
+            },
+            {
+              "propertyName": "dimensions",
+              "propertyDisplayName": "Kích thước",
+              "value": "360 x 430 x 900 mm",
+              "name": "360 x 430 x 900 mm",
+              "unit": null
+            },
+            {
+              "propertyName": "weight",
+              "propertyDisplayName": "Trọng lượng",
+              "value": "25",
+              "name": "kg",
+              "unit": "kg"
+            },
+            {
+              "propertyName": "filterType",
+              "propertyDisplayName": "Loại máy lọc",
+              "value": "OPT-MOCK-RO",
+              "name": "Máy lọc nước RO nóng nguội lạnh",
+              "unit": null
+            },
+            {
+              "propertyName": "voltage",
+              "propertyDisplayName": "Điện áp",
+              "value": "220V - 50Hz",
+              "name": "220V - 50Hz",
+              "unit": null
+            },
+            {
+              "propertyName": "power",
+              "propertyDisplayName": "Công suất",
+              "value": "580",
+              "name": "W",
+              "unit": "W"
+            }
+          ]
+        },
+        "99022021": {
+          "sku": "99022021",
+          "refSKU": null,
+          "upc": "UPC-MOCK-2220",
+          "productId": 2220,
+          "isActive": true,
+          "attributeValues": [
+            {
+              "propertyName": "origin",
+              "propertyDisplayName": "Xuất xứ",
+              "value": "OPT-MOCK-VN",
+              "name": "Việt Nam",
+              "unit": null
+            },
+            {
+              "propertyName": "warrantyMonth",
+              "propertyDisplayName": "Thời gian bảo hành",
+              "value": "24",
+              "name": "tháng",
+              "unit": "tháng"
+            },
+            {
+              "propertyName": "dimensions",
+              "propertyDisplayName": "Kích thước",
+              "value": "360 x 430 x 900 mm",
+              "name": "360 x 430 x 900 mm",
+              "unit": null
+            },
+            {
+              "propertyName": "weight",
+              "propertyDisplayName": "Trọng lượng",
+              "value": "25",
+              "name": "kg",
+              "unit": "kg"
+            },
+            {
+              "propertyName": "filterType",
+              "propertyDisplayName": "Loại máy lọc",
+              "value": "OPT-MOCK-RO",
+              "name": "Máy lọc nước RO nóng nguội lạnh",
+              "unit": null
+            },
+            {
+              "propertyName": "voltage",
+              "propertyDisplayName": "Điện áp",
+              "value": "220V - 50Hz",
+              "name": "220V - 50Hz",
+              "unit": null
+            },
+            {
+              "propertyName": "power",
+              "propertyDisplayName": "Công suất",
+              "value": "580",
+              "name": "W",
+              "unit": "W"
+            }
+          ]
         }
       },
       "annotations": {
@@ -1738,7 +2085,43 @@
             }
           ]
         },
-        "UPC-MOCK-2299": {}
+        "UPC-MOCK-2299": {},
+        "UPC-MOCK-2217": {
+          "productId": 2217,
+          "upc": "UPC-MOCK-2217",
+          "name": "Laptop mẫu 14 (mẫu)",
+          "isPublished": true,
+          "isActive": true,
+          "categories": [
+            {
+              "uniqueId": "CAT-MOCK-LAPTOP",
+              "level": 1
+            },
+            {
+              "uniqueId": "CAT-MOCK-ULTRABOOK",
+              "level": 2
+            }
+          ],
+          "attributeValues": []
+        },
+        "UPC-MOCK-2220": {
+          "productId": 2220,
+          "upc": "UPC-MOCK-2220",
+          "name": "Máy lọc nước RO nóng nguội lạnh Kangaroo KG11A6 (mẫu)",
+          "isPublished": true,
+          "isActive": true,
+          "categories": [
+            {
+              "uniqueId": "CAT-MOCK-APPLIANCE",
+              "level": 1
+            },
+            {
+              "uniqueId": "CAT-MOCK-WATER-PURIFIER",
+              "level": 2
+            }
+          ],
+          "attributeValues": []
+        }
       },
       "annotations": {
         "readOnlyHint": true,
@@ -2207,7 +2590,8 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": true
-      }
+      },
+      "fixture_overrides": {}
     }
   ]
 }
