@@ -214,7 +214,7 @@ def test_b1_one_table_feeds_both_workflows_and_every_pattern_fits_the_expression
     from services.runtime.specs.expr_text import _MAX_REGEX_PATTERN
 
     table = _table("ams_required_fields")
-    assert table["version"] == "1.1.15"  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); #2394 fix: ask; #2394: + INC-21.1 shop, print_type; #2333: W1 ams_required_fields 1.0.0 = W2 ams_ticket_required_fields 1.7.0; 1.7.0 (#2333): + column ask, + the W1-01 presence rules and the sheet rows of the Done + Testing use cases; 1.6.0 (#2275): + column source, + the INC-15.1 set; 1.5.0 (#2132): + the SR-22.1 set; 1.4.0 (#2090): + the SR-22.2 set; 1.3.0 (#2126): + the SR-23.1 set
+    assert table["version"] == "1.1.16"  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); #2394 fix: ask; #2394: + INC-21.1 shop, print_type; #2333: W1 ams_required_fields 1.0.0 = W2 ams_ticket_required_fields 1.7.0; 1.7.0 (#2333): + column ask, + the W1-01 presence rules and the sheet rows of the Done + Testing use cases; 1.6.0 (#2275): + column source, + the INC-15.1 set; 1.5.0 (#2132): + the SR-22.1 set; 1.4.0 (#2090): + the SR-22.2 set; 1.3.0 (#2126): + the SR-23.1 set
     assert {r["use_case"] for r in table["rows"]} == {"SR-22.1", "SR-22.2", "SR-23.1", "SR-23.2", "SR-23.3", "INC-15.1"} | {  # + SR-22.1 (#2132), INC-15.1 (#2275)
         "INC-01.1", "INC-05.1", "INC-16.1", "INC-16.2", "SR-06.1", "SR-07.1", "SR-08.1", "SR-09.1", "SR-10.1",  # #2333: W1-01 presence rules
         "INC-03.1", "INC-03.2", "INC-07.1", "INC-08.1", "INC-11.1", "INC-14.1", "INC-15.2", "INC-19.1", "INC-21.1", "SR-13.1",  # #2333: sheet rows
@@ -403,7 +403,7 @@ def test_b1_f1_f2_the_other_readers_of_the_ticket_text_see_the_same_normalised_t
 
 
 def test_b1_f1_f2_versions_and_the_provenance_line_numbers():
-    assert _table("ams_required_fields")["version"] == "1.1.15"  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); + INC-21.1 shop, print_type (#2394); + SR-22.2 (#2090), SR-22.1 (#2132), INC-15.1 + source (#2275), + ask + every use case (#2333)
+    assert _table("ams_required_fields")["version"] == "1.1.16"  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); + INC-21.1 shop, print_type (#2394); + SR-22.2 (#2090), SR-22.1 (#2132), INC-15.1 + source (#2275), + ask + every use case (#2333)
     status = _table("ams_oms_order_status")
     assert status["version"] == "1.0.1"
     # review F-7: OrderStatus is at :2-9 of order-status.enum.ts (:159 is EmployeeStep), still «Chưa xác minh»

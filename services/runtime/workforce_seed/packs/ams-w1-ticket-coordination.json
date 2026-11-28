@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2552 (E2E FADS-52771): W1-01 1.74.1, bảng mục bắt buộc 1.1.16. SR-23.1 nhận nhãn «Mô tả hành động cần check:» và «Mong muốn: kiểm tra giúp …» của mẫu ticket AMS.",
     "#2552: W1-01 1.74.0 đọc bốn mục bắt buộc của SR-23.1 (1.1.15), nhận diện theo từ khóa (1.20.0) và chuyển số đơn lấy từ nội dung phiếu.",
     "#2091: W1-02 1.52.1 dùng bảng đội 1.6.0. VADS / rsa_vaccine: AnhBLV1, tên đăng nhập Jira cần AMS kiểm. Chỉ điền người phụ trách ở pack thành phẩm.",
     "#2535 (2026-11-27, chủ dự án, chỉ INC-21.1): W1-02 1.51.0 — input handoff_only issue_type_to (mặc định '' = như cũ); có và khác loại hiện tại (s02a.issuetype) ⇒ s02e.fields thêm issuetype {name}, ghi bằng bước cập nhật trường đã có (s06c / s06hc / s06kc) sau phiếu duyệt; thẻ duyệt ghi «Loại ticket: … → …». Chỉ INC-21.1 truyền input này. Chỉ sửa ở finished pack (như #2515); overlay chỉ nâng version W1-02.",
@@ -3920,7 +3921,7 @@
         {
           "field": "action",
           "label": "mô tả hành động thao tác trên đơn",
-          "pattern": "(?m)^[ \\t-]*(?:(?:hanh dong|thao tac|mo ta)[ \\t]*:[ \\t]*|(?:nhan vien|user|nv)\\b[^\\n:]{0,35}?[ \\t]+da[ \\t]+)(?:tao|sua|huy|hoan tat|thu tien|ap|go|xuat)\\b[^\\n]{0,34}\\bdon\\b",
+          "pattern": "(?m)^[ \\t-]*(?:(?:hanh dong|thao tac|mo ta)[a-z ]{0,25}:[^\\n]{0,60}?|(?:nhan vien|user|nv)\\b[^\\n:]{0,35}?[ \\t]+da[ \\t]+)\\b(?:tao|sua|huy|hoan tat|thu tien|ap|go|xuat)\\b[^\\n]{0,34}\\bdon\\b",
           "source": "text",
           "use_case": "SR-23.1",
           "ask": "ghi thêm các mục còn thiếu trong bốn mục sau, ghi đúng một số đơn (bỏ số ghi nhầm), mô tả việc đã làm, ghi mã người thực hiện và nêu kết quả cần làm rõ"
@@ -3936,7 +3937,7 @@
         {
           "field": "goal",
           "label": "mong muốn",
-          "pattern": "(?m)^[ \\t-]*(?:(?:mong muon|de nghi)[ \\t]*:[ \\t]*(?:(?:nho|can)[ \\t]+)?|(?:nho|can|de nghi)[ \\t]+)(?:kiem tra|xac nhan|doi chieu|lam ro|biet|tim)[ \\t]+(?!(?:giup|ho|cam on)\\b)[a-z][^\\n]{2,}",
+          "pattern": "(?m)^[ \\t-]*(?:(?:mong muon|de nghi)[ \\t]*:[ \\t]*(?:(?:nho|can) )?|(?:nho|can|de nghi)[ \\t]+)(?:kiem tra|xac nhan|doi chieu|lam ro|biet|tim)[ \\t]+(?:giup |ho )?(?!(?:giup|ho|cam on)\\b)[a-z][^\\n]{2,}",
           "source": "text",
           "use_case": "SR-23.1",
           "ask": "ghi thêm các mục còn thiếu trong bốn mục sau, ghi đúng một số đơn (bỏ số ghi nhầm), mô tả việc đã làm, ghi mã người thực hiện và nêu kết quả cần làm rõ"
@@ -4486,7 +4487,7 @@
           "ask": "Anh/chị bổ sung giúp em mã 5 số của shop cần tạo (8xxxx hoặc 58xxx)"
         }
       ],
-      "version": "1.1.15"
+      "version": "1.1.16"
     }
   ],
   "worker": {
@@ -6528,7 +6529,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.74.0"
+      "version": "1.74.1"
     },
     {
       "data_classes": [

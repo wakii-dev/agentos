@@ -165,10 +165,28 @@ def test_the_conclusion_rows_and_the_pl():
     ("Mã đơn … mong muốn: tìm ai sửa", (0, 0, 0)),
     ("Liên hệ nv 0912345678", (0, 1, 0)),
     ("user 2024-11-02", (0, 1, 0)),
+    # #2552 E2E FADS-52771: the labels of the AMS ticket template (run_f95cb27259d845b5 asked for them back)
+    ("Mô tả hành động cần check: kiểm tra user thao tác tạo đơn, thu tiền và hoàn tất đơn", (1, 0, 0)),
+    ("Mã user thao tác: 106119", (0, 1, 0)),
+    ("Mong muốn: kiểm tra giúp user nào đã thao tác trên đơn và thời gian tạo đơn", (0, 0, 1)),
+    ("Thao tác cần kiểm tra: NV hủy đơn sau khi thu tiền", (1, 0, 0)),
+    ("Nhờ kiểm tra giúp", (0, 0, 0)),
+    ("Mong muốn: kiểm tra giúp", (0, 0, 0)),
+    ("Mô tả hành động cần check: chưa rõ", (0, 0, 0)),
 ])
 def test_sr231_required_field_vectors_use_the_real_gate(description, expected):
     got = _facts(SR231, description)
     assert tuple(got["present"][1:]) == expected
+
+
+def test_the_ams_template_ticket_of_the_e2e_is_complete():
+    """#2552: FADS-52771 carried all four template lines and was still asked for two of them."""
+    got = _facts(SR231, "\n".join([
+        "Số đơn hàng: " + ORDER + " (đơn ICT FPT Shop)",
+        "Mô tả hành động cần check: kiểm tra user thao tác tạo đơn, thu tiền và hoàn tất đơn",
+        "Mã user thao tác: 106119",
+        "Mong muốn: kiểm tra giúp user nào đã thao tác trên đơn và thời gian tạo đơn, thu tiền, hoàn tất"]))
+    assert got["present"] == [1, 1, 1, 1] and got["values"] == {"order_code": ORDER}
 
 
 def _missing_fields(wf_id: str, text: str) -> list[str]:
