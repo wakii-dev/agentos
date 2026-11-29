@@ -319,3 +319,29 @@ async def test_a_system_error_code_rides_the_step_error_details(seeded, monkeypa
     assert err.value.details[0] == {"reason": "not_permitted", "code": "upstream_forbidden",
                                     "upstream_code": "PISCoreAPI:00404"}
     assert err.value.non_retryable
+
+
+# ── #2560: a whole-value tracker key survives the ledger redaction ───────────────────────
+
+@pytest.mark.parametrize("key", ["VADS-34802", "TADS-34802"])
+def test_a_whole_value_ticket_key_stays_readable_in_the_ledger_copy(key):
+    """The key is a lookup key; the NER layer used to mask some keys as a person name."""
+    out = mcp_call_mod._redact(
+        {"issue_key": key, "nested": {"k": key}, "keys": [key, "free text"],
+         "comment_body": "Nguyen Van An said hi"}, TENANT)
+    assert out["issue_key"] == key
+    assert out["nested"]["k"] == key
+    assert out["keys"][0] == key
+    assert "Nguyen Van An" not in out["comment_body"]
+
+
+def test_the_redaction_marker_path_never_restores_a_key(monkeypatch):
+    import services.runtime.ai.redactor as redactor_mod
+
+    class Exploding:
+        def redact(self, *_a, **_k):
+            raise RuntimeError("redactor down")
+
+    monkeypatch.setattr(redactor_mod, "Redactor", Exploding)
+    assert mcp_call_mod._redact({"issue_key": "VADS-34802"}, TENANT) == {
+        "__redaction_failed__": True}
