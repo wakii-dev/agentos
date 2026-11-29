@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 import re
 
@@ -269,7 +270,7 @@ def _structure_violations(rel, scope, by):
     callers = _callers(by)
     if not callers and any(TABLE in json.dumps(s) for s in by.values()):
         bad.append(f'{rel}::{scope}: binds {TABLE} but has no {CALLER} caller')
-    bound = {r.get('agent_comment_times') for s in callers.values() for r in _step_rows(s)}
+    bound = [r.get('agent_comment_times') for s in callers.values() for r in _step_rows(s)]
     for sid, s in by.items():
         if (s.get('skill_ref') or {}).get('skill_id') == 'ticket_agent_comments' \
                 and '${' + sid + '.rows}' not in bound:
@@ -374,6 +375,149 @@ def test_all_caller_copies_bind_the_right_ticket_and_dependency():
         problems += contract_violations(doc, rel)
         seen += len(inventory(doc, rel))
     assert seen and not problems, '\n'.join(problems)
+
+
+def _wf_def(doc, wid):
+    return next(w['definition'] for w in doc['workflows'] if w['definition'].get('workflow_id') == wid)
+
+
+def _step(doc, wid, sid):
+    return next(s for s in _wf_def(doc, wid)['steps'] if s['id'] == sid)
+
+
+def _drop_step(doc, wid, sid):
+    d = _wf_def(doc, wid)
+    d['steps'] = [s for s in d['steps'] if s['id'] != sid]
+
+
+def _drop_card(doc, wid, sid):
+    d = _wf_def(doc, wid)
+    d['result_steps'] = [r for r in d['result_steps'] if r['step'] != sid]
+
+
+W1, W2 = FINISHED
+G1, T1 = 's03r_required', 's03l_comment_history'          # W1-01 gate and its history twin
+R1 = W1_READER
+GW, RW = 's00r_required', 's00r_required_agent_comments'  # a plain W2 gate and its reader
+
+
+def _mut_no_times(doc):
+    del _step(doc, 'wf_ams_w1_01', T1)['inputs']['rows'][0]['agent_comment_times']
+
+
+def _mut_empty_times(doc):
+    _step(doc, 'wf_ams_sr_23_1', GW)['inputs']['rows'][0]['agent_comment_times'] = []
+
+
+def _mut_wrong_skill(doc):
+    _step(doc, 'wf_ams_sr_23_1', GW)['inputs']['rows'][0]['agent_comment_times'] = '${s00a_jira_get_issue.rows}'
+
+
+def _mut_wrong_version(doc):
+    _step(doc, 'wf_ams_sr_23_1', RW)['skill_ref']['version'] = '1.0.1'
+
+
+def _mut_key(want, wid, rid):
+    def go(doc):
+        _step(doc, wid, rid)['inputs']['issue_key'] = want
+    return go
+
+
+def _mut_dep_gone(wid, sid, rid):
+    def go(doc):
+        s = _step(doc, wid, sid)
+        s['depends_on'] = [d for d in s['depends_on'] if d != rid]
+    return go
+
+
+def _mut_reader_loses_gate(doc):
+    r = _step(doc, 'wf_ams_w1_01', R1)
+    r['depends_on'] = [d for d in r['depends_on'] if d != 's08k_confirm_gate']
+
+
+def _mut_gate_gains_dep(doc):
+    s = _step(doc, 'wf_ams_sr_23_1', GW)
+    by = {x['id']: x for x in _wf_def(doc, 'wf_ams_sr_23_1')['steps']}
+    skip = {GW, RW, *_deps(s), *_downstream(by, RW)}
+    s['depends_on'] = [*s['depends_on'], next(i for i in by if i not in skip)]
+
+
+def _mut_twin_comments(doc):
+    _step(doc, 'wf_ams_w1_01', T1)['inputs']['rows'][0]['comments'] = '${s01a_jira_get_issue.description?}'
+
+
+def _mut_twin_required(doc):
+    _step(doc, 'wf_ams_w1_01', T1)['inputs']['rows'][0]['required'] = '${s03l_line_values.rows_derived.0.required?}'
+
+
+def _mut_orphan_reader(doc):
+    d = _wf_def(doc, 'wf_ams_inc_21_1')
+    d['steps'].append({**copy.deepcopy(_step(doc, 'wf_ams_inc_21_1', RW)), 'id': 'zz_unbound_reader'})
+
+
+def _mut_version(doc):
+    _step(doc, 'wf_ams_sr_22_1', GW)['skill_ref']['version'] = '1.1.0'
+
+
+def _mut_original_2403_defect(doc):
+    # a caller with no reader at all: no binding, no reader step
+    _drop_step(doc, 'wf_ams_inc_21_1', RW)
+    del _step(doc, 'wf_ams_inc_21_1', GW)['inputs']['rows'][0]['agent_comment_times']
+
+
+def _mut_drop_both_callers(doc):
+    _drop_step(doc, 'wf_ams_w1_01', T1)
+    _drop_step(doc, 'wf_ams_w1_01', G1)
+
+
+def _lost_caller(doc, rel):
+    return [f'inventory lost {x}' for x in sorted(
+        {i for i in CALLER_INVENTORY if i.startswith(rel + '::')} - set(inventory(doc, rel)))]
+
+
+def _plain(cards=False):
+    return lambda doc, rel: contract_violations(doc, rel, cards=cards)
+
+
+# (label, file, mutation, detector, text the NEW failure must contain)
+MUTATIONS = [
+    ('a1 caller without agent_comment_times (history twin)', W1, _mut_no_times, _plain(), f'{T1}: every row must bind'),
+    ('a2 agent_comment_times set to []', W2, _mut_empty_times, _plain(), f'wf_ams_sr_23_1::{GW}: every row must bind'),
+    ('b1 bound to a step of the wrong skill', W2, _mut_wrong_skill, _plain(), "reader 's00a_jira_get_issue' is"),
+    ('b2 reader at the wrong version', W2, _mut_wrong_version, _plain(), f'reader {RW!r} is'),
+    ('c1 W1 reader issue_key changed to ${issue_key}', W1, _mut_key('${issue_key}', 'wf_ams_w1_01', R1), _plain(), "issue_key '${issue_key}' != '${ticket.key}'"),
+    ('c2 W2 reader issue_key changed to ${ticket.key}', W2, _mut_key('${ticket.key}', 'wf_ams_sr_23_1', RW), _plain(), "issue_key '${ticket.key}' != '${issue_key}'"),
+    ('c3 W2 reader issue_key changed to another expression', W2, _mut_key('${other.key}', 'wf_ams_sr_23_1', RW), _plain(), "issue_key '${other.key}' != '${issue_key}'"),
+    ('d1 gate no longer depends on its reader', W2, _mut_dep_gone('wf_ams_sr_23_1', GW, RW), _plain(), 'does not contain its reader'),
+    ('d2 history twin no longer depends on its reader', W1, _mut_dep_gone('wf_ams_w1_01', T1, R1), _plain(), f'{T1}: depends_on does not contain'),
+    ('d3 reader lost the confirm gate the caller has', W1, _mut_reader_loses_gate, _plain(), f'{G1}: depends_on (minus'),
+    ('d4 gate gained a dependency the reader lacks', W2, _mut_gate_gains_dep, _plain(), f'wf_ams_sr_23_1::{GW}: depends_on (minus'),
+    ('e1 gate card removed (gate and its twin fail)', W1, lambda d: _drop_card(d, 'wf_ams_w1_01', G1), _plain(True), f'{T1}: agent_comment_note'),
+    ('e2 gate card removed in a plain workflow', W2, lambda d: _drop_card(d, 'wf_ams_sr_23_1', GW), _plain(True), f'wf_ams_sr_23_1::{GW}: agent_comment_note'),
+    ('f twin whose comments binding differs', W1, _mut_twin_comments, _plain(True), f'{T1}: '),
+    ('g twin with a non-empty required', W1, _mut_twin_required, _plain(True), f'{T1}: '),
+    ('h1 caller deleted from W1-01 (inventory)', W1, lambda d: _drop_step(d, 'wf_ams_w1_01', T1), _lost_caller, f'{T1}'),
+    ('h2 both W1-01 callers deleted (table cross-check)', W1, _mut_drop_both_callers, _plain(), 'has no ams_ticket_required_check caller'),
+    ('i extra reader nobody binds', W2, _mut_orphan_reader, _plain(), 'zz_unbound_reader: reader is bound by no caller'),
+    ('j caller on skill version 1.1.0', W2, _mut_version, _plain(), "skill version '1.1.0'"),
+    ('k original #2403 defect: caller with no reader at all', W2, _mut_original_2403_defect, _plain(), f'wf_ams_inc_21_1::{GW}: every row must bind'),
+]
+
+
+def test_the_contract_rejects_the_known_defects():
+    docs = {rel: json.loads((PACKS / rel).read_text()) for rel in FINISHED}
+    for rel, doc in docs.items():  # unmutated baseline: only the SR-13.1 card gap (#2562 part 2)
+        assert [m for m in contract_violations(doc, rel, cards=True) if 'wf_ams_sr_13_1' not in m] == []
+    missed = []
+    for label, rel, mutate, detect, expect in MUTATIONS:
+        before = set(detect(docs[rel], rel))
+        doc = copy.deepcopy(docs[rel])
+        mutate(doc)
+        assert doc != docs[rel], f'{label}: the mutation changed nothing'
+        new = [m for m in detect(doc, rel) if m not in before]
+        if not any(expect in m for m in new):
+            missed.append(f'{label}: expected {expect!r}, new violations {new!r}')
+    assert not missed, '\n'.join(missed)
 
 
 def test_golden_rerun_after_own_comment_keeps_8b(tmp_path):
