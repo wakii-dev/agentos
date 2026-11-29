@@ -204,8 +204,20 @@ def _gate_partners(by, sid):
             and [(r.get('comments'), r.get('agent_comment_times')) for r in _step_rows(v)] == mine]
 
 
+def _only_excluded_indexes_consumed(by, sid):
+    """True when every other step reads this step's output only as `<sid>.rows_derived.0._excluded_indexes`
+    (depends_on is ordering, not consumption)."""
+    use = re.compile(r'(?<![\w])' + re.escape(sid) + r'\.(?!rows_derived\.0\._excluded_indexes\b)')
+    return not any(use.search(json.dumps({k: v for k, v in s.items() if k != 'depends_on'}))
+                   for o, s in by.items() if o != sid)
+
+
 def _twin_partners(by, sid):
-    return _gate_partners(by, sid) if _is_history(by[sid]) else []
+    """Gates a history step can borrow its card from: same comments+times AND its output is consumed
+    only via _excluded_indexes (a pure function of comments+times, see the note premise test)."""
+    if not _is_history(by[sid]) or not _only_excluded_indexes_consumed(by, sid):
+        return []
+    return _gate_partners(by, sid)
 
 
 def _downstream(by, rid):
@@ -462,6 +474,11 @@ def _mut_gate_gains_own_descendant(doc):
     s['depends_on'] = [*s['depends_on'], own[0]]
 
 
+def _mut_twin_consumed_elsewhere(doc):
+    s = _step(doc, 'wf_ams_w1_01', 's03l_line_values')
+    s['inputs']['rows'][0]['leak'] = '${s03l_comment_history.rows}'
+
+
 def _mut_twin_comments(doc):
     _step(doc, 'wf_ams_w1_01', T1)['inputs']['rows'][0]['comments'] = '${s01a_jira_get_issue.description?}'
 
@@ -515,6 +532,7 @@ MUTATIONS = [
     ('d5 gate depends on its own descendant (cycle)', W2, _mut_gate_gains_own_descendant, _plain(), f'wf_ams_sr_23_1::{GW}: depends_on (minus'),
     ('e1 gate card removed (gate and its twin fail)', W1, lambda d: _drop_card(d, 'wf_ams_w1_01', G1), _plain(True), f'{T1}: agent_comment_note'),
     ('e2 gate card removed in a plain workflow', W2, lambda d: _drop_card(d, 'wf_ams_sr_23_1', GW), _plain(True), f'wf_ams_sr_23_1::{GW}: agent_comment_note'),
+    ('f2 twin output consumed beyond _excluded_indexes', W1, _mut_twin_consumed_elsewhere, _plain(True), f'{T1}: '),
     ('f twin whose comments binding differs', W1, _mut_twin_comments, _plain(True), f'{T1}: '),
     ('g twin with a non-empty required', W1, _mut_twin_required, _plain(True), f'{T1}: '),
     ('h1 caller deleted from W1-01 (inventory)', W1, lambda d: _drop_step(d, 'wf_ams_w1_01', T1), _lost_caller, f'{T1}'),
