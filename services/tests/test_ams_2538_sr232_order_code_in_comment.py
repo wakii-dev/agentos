@@ -32,7 +32,7 @@ def _row():
 
 def test_the_sr232_order_code_row_reads_an_ict_order_code_in_the_text():
     table, row = _row()
-    assert table["version"] == "1.1.16" and row["source"] == "text"
+    assert table["version"] == "1.1.18" and row["source"] == "text"
     assert row["pattern"] == "(?<![0-9])[0-9]{20,25}(?![0-9])"  # the INC-08.1 class
     rx = re.compile(row["pattern"])
     assert rx.search(CODE) and rx.search(f"ma don {CODE}.")

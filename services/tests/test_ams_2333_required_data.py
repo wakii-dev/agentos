@@ -128,6 +128,12 @@ def _run(lib, use_case: str, *, extracted: dict | None = None, text: str = "",
         "s07b_route": {"rows_mapped": [{"workflow_id": route, "needs_confirmation": 0}]},
         "s08j_access_login_state": {"rows_derived": [{"any_ready": 1}]},
     }
+    if agent_comment_times:
+        from services.tests._ams_required_check import required_check
+        history = required_check([dict(summary="", description="", comments=comments or [], required=[],
+                                       provided={}, attachments=[], use_case="", agent_comment_times=agent_comment_times)])
+        vars_["s03l_comment_history"] = {"rows_derived": history}
+    vars_["s03l_line_values"] = {"rows_derived": [_derive(steps["s03l_line_values"], vars_)]}
     vars_["s03r_required"] = {"rows_derived": [_derive(steps["s03r_required"], vars_)]}
     vars_["s03r_required_values"] = {"rows_derived": [_derive(steps["s03r_required_values"], vars_)]}
     vars_["s03_evaluator"] = {"verdict": _verdict(lib, vars_)}
@@ -268,16 +274,17 @@ def test_the_evaluator_has_no_per_use_case_presence_rule_and_one_table_source():
                 for cond in c["conditions"] if cond["column"] in ("use_case", "image_count")]
     assert [c["id"] for c in checks if c["id"].startswith("missing_")] == \
         ["missing_fields", "missing_access_confirmation"]  # the TBP confirmation stays (T-7)
-    assert steps["s03r_required"]["inputs"]["rows"][0]["required"] == f"${{table.{TABLE}}}"
+    assert steps["s03l_line_values"]["inputs"]["rows"][0]["required"] == f"${{table.{TABLE}}}"
+    assert steps["s03r_required"]["inputs"]["rows"][0]["required"] == "${s03l_line_values.rows_derived.0.required?}"
     assert steps["s03r_required"]["skill_ref"] == {"skill_id": "ams_ticket_required_check",
                                                    "version": "1.2.0"}  # #2403 ledger filter
     # one owner: pack W1 (a table name belongs to one pack and W1 installs first); W2 reads it
     assert TABLE in _w1_tables() and TABLE not in {t["name"] for t in _load(W2)["tables"]}
     assert "s03r_required_values" in steps["s03_evaluator"]["depends_on"]
     assert steps["s03r_required_values"]["depends_on"] == ["s03r_required"]
-    assert _wf()["version"] == "1.74.1"  #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414: W1-01 1.57.2; #2375: W1-01 1.57.0; #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: 1.50.0 (s06_chat_confirm)
+    assert _wf()["version"] == "1.75.1"  #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414: W1-01 1.57.2; #2375: W1-01 1.57.0; #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: 1.50.0 (s06_chat_confirm)
     table = next(t for t in _load(W1)["tables"] if t["name"] == TABLE)
-    assert table["version"] == "1.1.16" and "ask" in [c["name"] for c in table["columns"]]  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user
+    assert table["version"] == "1.1.18" and "ask" in [c["name"] for c in table["columns"]]  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user
 
 
 def test_every_done_and_testing_use_case_of_the_sheet_has_rows():
@@ -365,7 +372,9 @@ _FIELDS = {
     "SR-22.1": ["Khách hủy đơn sau khi tạo đơn.", _USER, _GOAL],
     "SR-23.2": ["Mã KM: KM230045.", "Áp lúc 10:02 ngày 04/11/2026.", _USER, _GOAL],
     "SR-22.2": ["Mã KM: KM230045.", "Áp lúc 10:02 ngày 04/11/2026.", _USER, _GOAL],
-    "SR-23.3": ["Đơn tạo lúc 10:00 ngày 04/11/2026.", "Số HĐĐT 0000201.", _USER, _GOAL],
+    "SR-23.3": ["Số đơn hàng: 57000000000000000000201",
+                "Thời gian tạo, hoàn tất đơn hàng: 04/11/2026 10:00; 10:25",
+                "Số HĐĐT 0000201.", _USER, _GOAL],
 }
 
 
@@ -373,7 +382,7 @@ def _tickets(uc: str) -> list[tuple[str, str, list]]:
     """(id, description, comments): complete · «Mã KM:» / «Số HĐĐT» wording · the user answered
     in a comment · a field missing (goal)."""
     f = _FIELDS[uc]
-    if uc == "SR-23.1":
+    if uc in {"SR-23.1", "SR-23.3"}:
         return [("complete", "\n".join(f), []),
                 ("user_in_a_comment", "\n".join(x for x in f if x != _USER),
                  [{"author": "nv.mau02", "body": _USER}]),
@@ -392,7 +401,7 @@ def _sr_facts(uc: str, description: str, comments: list, **chat) -> dict:
            "order_code": "ICT-MOCK-0201", "goal": None, "expected": None, "exp_no": None,
            "exp_date": None, "monitor_email": "mon@example.com", "ticket_error": "",
            "required": _table(TABLE)["rows"]} | chat
-    if uc == "SR-23.1":
+    if uc in {"SR-23.1", "SR-23.3"}:
         row["order_code"] = None  # direct run obtains the number from the Jira snapshot
     return _derive(SR_WF[uc], "s00b_ticket_facts", [row])[0]
 
@@ -456,7 +465,7 @@ _ONE_TEXT = [
     ("km_code_only_in_a_comment_lc", "SR-22.2", " ".join(_PROMO_BASE),
      [{"author": "nv.mau02", "body": "Mã KM: KM230045"}], {}, 1, "asked_codes", ["KM230045"]),
     ("invoice_number_only_in_a_comment", "SR-23.3",
-     " ".join(["Đơn tạo lúc 10:00 ngày 04/11/2026.", _USER, _GOAL]),
+     "\n".join(_FIELDS["SR-23.3"][:2] + [_USER, _GOAL]),
      [{"author": "nv.mau02", "body": "Số HĐĐT 0000201"}], {}, 1, "asked_no", "0000201"),
     ("program_word_and_a_year_is_not_a_code", "SR-23.2",
      " ".join(["Lỗi chương trình 2024 khuyến mãi tết.", *_PROMO_BASE]), [], {},

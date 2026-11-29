@@ -26,8 +26,6 @@ ams-w2-order-payment-investigation	wf_ams_sr_22_3	s03c_evidence	API
 ams-w2-order-payment-investigation	wf_ams_sr_22_3	s03c_evidence	RSA
 ams-w2-order-payment-investigation	wf_ams_sr_23_2	s03c_evidence	RSA
 ams-w2-order-payment-investigation	wf_ams_sr_23_2	s03c_evidence	tên múi giờ
-ams-w2-order-payment-investigation	wf_ams_sr_23_3	s03c_evidence	RSA
-ams-w2-order-payment-investigation	wf_ams_sr_23_3	s03c_evidence	tên múi giờ
 ams-w5-customer-vaccination-data	wf_ams_sr_14_1	s02_human_task	RSA
 ams-w5-customer-vaccination-data	wf_ams_sr_15_1	s03_human_task	RSA
 mkt-m1-store-profile	wf_mkt_03	s04_approval	tên tool / trường

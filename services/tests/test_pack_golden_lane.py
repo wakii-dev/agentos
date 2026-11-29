@@ -132,3 +132,15 @@ def test_sr231_lane_includes_both_approved_destinations_and_mock_servers():
     assert set(plan.needed) == {plan.instance, "wf_ams_w1_02.fptshop", "wf_ams_w1_04.fptshop"}
     assert set(plan.mock_servers) == {"jira", "ict-order-read"}
     assert "ticket Monitor" in row["ref"]
+
+
+def test_sr233_lane_includes_both_approved_destinations_and_sso_servers():
+    row = next(row for row in LANE.load_rows() if row["workflow_id"] == "wf_ams_sr_23_3")
+    plan = LANE.plan_row(row)
+    assert plan.tenant == "fptshop"
+    assert plan.needed[plan.instance] == ("ams-w2-order-payment-investigation", "1.2.1")
+    assert set(plan.needed) == {
+        plan.instance, "wf_ams_w1_02.fptshop", "wf_ams_w1_04.fptshop",
+    }
+    assert set(plan.company_sso_servers) == {"ict-order-read", "ict-einvoice-read"}
+    assert set(plan.mock_servers) == {"jira", "ict-order-read", "ict-einvoice-read"}

@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2554: SR-23.3 1.2.0 đọc bằng phiên của Monitor, nhận các mục bắt buộc từ phiếu và trình kết luận có ảnh hoặc phản hồi khi đơn không tồn tại. Bảng kết luận 1.41.0.",
     "#2553: SR-23.1 1.1.1 chỉ nâng phiên bản để nhận các dòng mới của bảng mục bắt buộc 1.1.16 (W1). Bản 1.1.0 đã publish giữ dòng cũ nên vẫn hỏi lại phiếu FADS-52771 đủ thông tin.",
     "#2552: SR-23.1 1.1.0 tra đơn bằng phiên của Monitor, trình kết luận có ảnh hoặc phản hồi khi hệ thống báo không có đơn. Bảng kết luận 1.40.0.",
     "#2456 (2026-11-25): ams_w2_conclusions 1.33.0 — the overlay rows take the row ORDER of the shipped pack (the #2377 hand-edit placed the SR-24.01 rows after SR-22.3); same 60 rows, no content or version change, so --finish output == the published pack again (test_b1_f9).",
@@ -144,7 +145,7 @@
       "#2518 (2026-11-27, luật (a) chủ dự án 2026-11-26): wf_ams_inc_21_1 1.12.0 — ticket vừa thiếu thông tin vừa có lỗi cần đội: need_info (ưu tiên 1, chỉ phân loại) đứng đầu s05c nên s05f (đọc PL / đội / pl_classify_only từ dòng 0) chỉ phân loại, không giao đội, và reply_text mang dòng nội bộ của SKU lỗi («…nghi cấu hình in PRINT_BOOM_TEMPLATE_CONFIG…», «…pipeline update-boom-list-ict…», «Giá bán … 0 đ») vì comment_line của s05d lấy team_line khi dòng không có câu cho requester. Sửa (một nguồn = cột pl / team / pl_classify_only của ams_w2_conclusions trên MỌI dòng s05c đã xếp theo priority): s05d ghi cho mỗi dòng handover = «PL|đội» khi dòng có PL mà không pl_classify_only (rỗng nếu không); s05f đọc ${s05d_sku_lines.rows_derived.*.handover} (theo thứ tự priority của s05c) — dòng đội đầu tiên quyết định: team_handover = có dòng đó; handoff_pl = pl nhập tay hoặc PL của nó, handoff_team = đội của nó; pl_classify_only = dòng đầu có PL và không có dòng đội (ticket chỉ phân loại không đổi). comment_line của s05d không bao giờ là team_line (ticket thiếu trường: câu từ missing_reason; dòng đội: rỗng). Giao đội ⇒ W1-02 ghi chú đội + PL / đội + «1. Confirm»; W1-04 chỉ nhận các dòng requester_reply_* (vd câu nhờ bổ sung của need_info), không dòng nội bộ. Golden mixed_need_info_and_be_rsa_hands_to_team (mới, FADS-2518)."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.9",
+    "pack_version": "0.7.10",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -247,7 +248,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.40.0",
+        "version": "1.41.0",
         "columns": [
           {
             "name": "team",
@@ -818,12 +819,12 @@
             "pl": "ICT1",
             "in_masterdata": true,
             "labels": [],
-            "team": "",
+            "team": "ict",
             "priority": null,
             "assignee": "",
             "epic": "",
-            "requester_reply_result": "",
-            "requester_reply_cause": "",
+            "requester_reply_result": "AMS đã kiểm tra tình trạng của đơn hàng.",
+            "requester_reply_cause": "Đơn chưa ở trạng thái hoàn tất tại thời điểm kiểm tra nên AMS chưa đối chiếu việc phát hành hóa đơn.",
             "pl_classify_only": false
           },
           {
@@ -833,12 +834,12 @@
             "pl": "ICT1",
             "in_masterdata": true,
             "labels": [],
-            "team": "",
+            "team": "ict",
             "priority": null,
             "assignee": "",
             "epic": "",
-            "requester_reply_result": "",
-            "requester_reply_cause": "",
+            "requester_reply_result": "AMS chưa xác nhận được thông tin hóa đơn điện tử của đơn.",
+            "requester_reply_cause": "Thông tin hóa đơn điện tử chưa đọc được từ hệ thống bán hàng tại thời điểm kiểm tra.",
             "pl_classify_only": false
           },
           {
@@ -848,12 +849,12 @@
             "pl": "ICT1",
             "in_masterdata": true,
             "labels": [],
-            "team": "",
+            "team": "ict",
             "priority": null,
             "assignee": "",
             "epic": "",
-            "requester_reply_result": "",
-            "requester_reply_cause": "",
+            "requester_reply_result": "AMS thấy có thông tin hóa đơn khác với nội dung anh/chị cung cấp.",
+            "requester_reply_cause": "Số hoặc ngày hóa đơn đã đối chiếu có chênh lệch với thông tin trên phiếu.",
             "pl_classify_only": false
           },
           {
@@ -863,12 +864,12 @@
             "pl": "ICT1",
             "in_masterdata": true,
             "labels": [],
-            "team": "",
+            "team": "ict",
             "priority": null,
             "assignee": "",
             "epic": "",
-            "requester_reply_result": "",
-            "requester_reply_cause": "",
+            "requester_reply_result": "AMS tìm thấy bản tạm của hóa đơn điện tử.",
+            "requester_reply_cause": "Tại thời điểm kiểm tra, hệ thống có bản tạm và AMS chưa xác nhận được bản phát hành chính thức.",
             "pl_classify_only": false
           },
           {
@@ -878,12 +879,12 @@
             "pl": "ICT1",
             "in_masterdata": true,
             "labels": [],
-            "team": "",
+            "team": "ict",
             "priority": null,
             "assignee": "",
             "epic": "",
-            "requester_reply_result": "",
-            "requester_reply_cause": "",
+            "requester_reply_result": "AMS tìm thấy hóa đơn điện tử đã phát hành.",
+            "requester_reply_cause": "Thông tin trong phạm vi đối chiếu khớp với dữ liệu ghi trên hệ thống bán hàng.",
             "pl_classify_only": false
           },
           {
@@ -893,12 +894,12 @@
             "pl": "ICT1",
             "in_masterdata": true,
             "labels": [],
-            "team": "",
+            "team": "ict",
             "priority": null,
             "assignee": "",
             "epic": "",
-            "requester_reply_result": "",
-            "requester_reply_cause": "",
+            "requester_reply_result": "AMS đã đọc được thông tin hóa đơn và chưa đối chiếu số, ngày.",
+            "requester_reply_cause": "Loại hóa đơn ghi nhận chưa thuộc phạm vi đối chiếu của lượt kiểm tra này.",
             "pl_classify_only": false
           },
           {
@@ -908,12 +909,27 @@
             "pl": "ICT1",
             "in_masterdata": true,
             "labels": [],
+            "team": "ict",
+            "priority": null,
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "AMS tìm thấy hóa đơn điện tử đã phát hành.",
+            "requester_reply_cause": "Chưa có đủ giá trị đọc được ở hai phía để xác nhận số hoặc ngày hóa đơn có khớp.",
+            "pl_classify_only": false
+          },
+          {
+            "use_case": "SR-23.3",
+            "project": "FADS",
+            "conclusion": "order_not_found",
+            "pl": "",
+            "in_masterdata": false,
+            "labels": [],
             "team": "",
             "priority": null,
             "assignee": "",
             "epic": "",
-            "requester_reply_result": "",
-            "requester_reply_cause": "",
+            "requester_reply_result": "AMS chưa tìm thấy đơn theo số đã cung cấp.",
+            "requester_reply_cause": "Hệ thống bán hàng báo số đơn này không tồn tại.",
             "pl_classify_only": false
           },
           {
@@ -14121,7 +14137,7 @@
             "rows": [
               {
                 "assignees": "${s04d_order_text.rows_derived.*.action_assignee?}",
-                "blocks": "${s04d_order_text.rows_derived.*.block}",
+                "blocks": "${s04d_order_text.rows_derived.*.block?}",
                 "checks": "${s04d_order_text.rows_derived.*.check_id}",
                 "codes_text": "${s00n_order_codes.rows_derived.0.codes_text}",
                 "issue_key": "${issue_key}",
@@ -14571,7 +14587,7 @@
           "guard": "s04b_conclusion.rows_mapped.0.check_id"
         }
       },
-      "version": "1.11.5",
+      "version": "1.11.6",
       "include_blocks": [
         {
           "block": "ams_ticket_intake",

@@ -18,7 +18,7 @@ import pytest
 from services.tests._golden_fake_engine import GoldenEngine, GoldenMocks, compile_workflows, run_golden
 from services.tests.test_ams_2077_sr223_routing import _derived, _route
 from services.tests.test_ams_2121_sr23_gapfix import (
-    SR231, SR232, SR233, _derive, _facts, _missing, _pack, _steps, _table, _text_exprs, _ticket)
+    SR231, SR232, SR233, _derive, _facts, _missing_fields, _pack, _steps, _table, _text_exprs, _ticket)
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKS = ROOT / "services/runtime/workforce_seed/packs"
@@ -130,13 +130,14 @@ def test_required_field_pattern_one_per_field():
     """
     rows = _table("ams_required_fields")["rows"]
     for field in ("user", "goal"):
-        siblings = {"SR-22.1", "SR-22.2", "SR-23.2", "SR-23.3"}
+        siblings = {"SR-22.1", "SR-22.2", "SR-23.2"}
         if field == "user":
             siblings.remove("SR-22.2")  # #2488 removed the employee field from SR-22.2
         by_case = {r["use_case"]: r["pattern"] for r in rows if r["field"] == field}
-        assert set(by_case) == siblings | {"SR-23.1"}
+        assert set(by_case) == siblings | {"SR-23.1", "SR-23.3"}
         shared = {by_case[uc] for uc in siblings}
-        assert len(shared) == 1 and by_case["SR-23.1"] not in shared
+        assert len(shared) == 1
+        assert all(by_case[uc] not in shared for uc in ("SR-23.1", "SR-23.3"))
     mine = [r for r in rows if r["use_case"] == "SR-23.1"]
     assert [r["field"] for r in mine] == ["order_code", "action", "user", "goal"]
     assert len({r["ask"] for r in mine}) == 1 and all(len(r["pattern"]) <= 200 for r in mine)
@@ -146,7 +147,7 @@ def test_the_conclusion_rows_and_the_pl():
     table = _table("ams_w2_conclusions")
     mine = {r["conclusion"]: r for r in table["rows"] if r["use_case"] == "SR-23.1"}
     assert set(mine) == {"order_read", "order_not_found", "lookup_denied", "lookup_error"}
-    assert table["version"] == "1.40.0"
+    assert table["version"] == "1.41.0"
     assert {(r["project"], r["assignee"]) for r in mine.values()} == {("FADS", "")}
     assert (mine["order_read"]["pl"], mine["order_read"]["team"]) == ("ICT1", "ict")
     assert all(not mine[k]["pl"] and not mine[k]["team"] for k in mine.keys() - {"order_read"})
@@ -202,20 +203,12 @@ def test_the_ams_template_ticket_of_the_e2e_is_complete():
     assert got["present"] == [1, 1, 1, 1] and got["values"] == {"order_code": ORDER}
 
 
-def _missing_fields(wf_id: str, text: str) -> list[str]:
-    if wf_id != SR231:
-        return _missing(wf_id, text)
-    facts = _facts(wf_id, text)
-    return [r["label"] for r, present in zip(facts["rules"], facts["present"], strict=True) if not present]
-
-
 def _base(wf_id: str) -> list[str]:
-    """The complete ticket lines of a workflow WITHOUT its goal line (the goal is added by the case)."""
     if wf_id == SR231:
         return [CODE_LINE, ACTION_OK, USER_OK]
     if wf_id == SR232:
         return ["Mã đơn ICT-MOCK-0201", USER_OK, "Mã CTKM: KM-MOCK-01", "Thời gian áp dụng: 04/11/2026 10:02"]
-    return ["Mã đơn ICT-MOCK-0201", USER_OK, "Thời gian tạo đơn: 04/11/2026 10:00",
+    return [CODE_LINE, USER_OK, "Thời gian tạo đơn: 04/11/2026 10:00",
             "Thông tin hoá đơn điện tử: chưa thấy trên hệ thống."]
 
 
@@ -280,6 +273,10 @@ def test_d9_one_label_one_time_from_the_column(wf_id):
     if wf_id == SR231:
         assert got["finish_image"] == "04/11/2026 10:20:00 (giờ xác nhận thu tiền)"
         return
+    if wf_id == SR233:
+        assert got["finish_text"] == "Giờ hoàn tất (dùng giờ xác nhận thu tiền): 04/11/2026 10:20:00"
+        assert got["finish_image"] == "04/11/2026 10:20:00"
+        return
     assert got["finish_label"] == FINISH_LABEL  # the SAME wording as wf_ams_log_trace
     assert got["finish_text"] == f"{FINISH_LABEL}: 04/11/2026 10:20:00"
     assert got["finish_image"] == "04/11/2026 10:20:00 — giờ xác nhận thu tiền, OMS không lưu giờ hoàn tất"
@@ -291,6 +288,9 @@ def test_d9_an_order_without_that_step_says_chua_co_and_a_table_without_the_colu
     assert got["finish_time"] == ""
     if wf_id == SR231:
         assert got["finish_image"].startswith("Chưa có thông tin")
+    elif wf_id == SR233:
+        assert got["finish_text"] == "Giờ hoàn tất (dùng giờ xác nhận thu tiền): Chưa có thông tin"
+        assert got["finish_image"] == "Chưa có thông tin"
     else:
         assert got["finish_text"] == f"{FINISH_LABEL}: chưa có"
     # red when the column is removed: with no step standing in, no completion line is invented (no constant in the expression)
@@ -299,12 +299,16 @@ def test_d9_an_order_without_that_step_says_chua_co_and_a_table_without_the_colu
         assert bare["finish_image"] == "Chưa có thông tin"
     else:
         assert (bare["finish_label"], bare["finish_text"]) == ("", "")
+        if wf_id == SR233:
+            assert (bare["finish_time"], bare["finish_image"]) == ("", "Chưa có thông tin")
     # the step that stands in is DATA: move the column to step 3 and the same expression follows it
     moved = [dict(r, finish_substitute="đảm trách" if r["step"] == "3" else "") for r in STEPS]
     got = _check(wf_id, [dict(PEOPLE[0], is_finish=0), dict(PEOPLE[1], is_finish=0, step_label="Đảm trách", ts_vn="05/11/2026 08:00:00")
                          | {"is_finish": 1}], moved)
     if wf_id == SR231:
         assert got["finish_image"] == "05/11/2026 08:00:00 (giờ đảm trách)"
+    elif wf_id == SR233:
+        assert got["finish_text"] == "Giờ hoàn tất (dùng giờ đảm trách): 05/11/2026 08:00:00"
     else:
         assert got["finish_label"].startswith("Giờ hoàn tất (thay thế: giờ đảm trách")
     assert got["finish_time"] == "05/11/2026 08:00:00"
@@ -368,11 +372,10 @@ def test_d9_the_updater_row_of_sr_23_2_says_what_the_system_gives():
 def test_d9_the_goldens_pin_the_finish_sentence_of_each_workflow():
     assert _cases()["g_open_order_has_no_payment_step"]["expect"]["decisions"][
         "outputs.s02b_check.rows_derived.0.finish_time"] == ""
-    for wf_id in (SR232, SR233):
-        notes = [c["expect"]["decisions"].get("outputs.s03d_ticket_text.rows_derived.0.ticket_note", "")
-                 for c in _cases(wf_id).values()]
-        assert any(f"\n{FINISH_LABEL}: 04/11/2026 10:20:00." in n for n in notes), wf_id
-        assert any(f"\n{FINISH_LABEL}: chưa có." in n for n in notes), wf_id
+    notes = [c["expect"]["decisions"].get("outputs.s03d_ticket_text.rows_derived.0.ticket_note", "")
+             for c in _cases(SR232).values()]
+    assert any(f"\n{FINISH_LABEL}: 04/11/2026 10:20:00." in n for n in notes)
+    assert any(f"\n{FINISH_LABEL}: chưa có." in n for n in notes)
 
 
 # --------------------------------------------------------------------------- D-2 / T-4: the log status line
@@ -494,11 +497,11 @@ def test_w1_routes_fields_dispatch_and_keywords_carry_sr_23_1():
             "monitor_ams_required": False} in \
         _w1_table("ams_use_case_fields")["rows"]
     steps = _w1_steps()
-    assert steps["s07c_order_action"]["params"]["allowed_targets"] == [SR231]
-    assert SR231 not in steps["s07c_action"]["params"]["allowed_targets"]
+    assert steps["s07c_order_action"]["params"]["allowed_targets"] == [SR231, "wf_ams_sr_23_3"]
+    assert {SR231, "wf_ams_sr_23_3"}.isdisjoint(steps["s07c_action"]["params"]["allowed_targets"])
     assert {t["name"]: t["version"] for t in w1["tables"] if t["name"] in (
         "ams_use_case_routes", "ams_use_case_fields", "ams_use_case_keywords")} == {
-        "ams_use_case_routes": "1.14.0", "ams_use_case_fields": "1.29.0", "ams_use_case_keywords": "1.20.0"}  # #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.x fields (ci sync: above 1.11.0 / 1.21.0 / 1.13.0); #2053 INC-02.3 target + five FADS keyword rows (W1-01 1.50.0, ams_use_case_keywords 1.13.0); #2205 + SR-24.01 (ci had 1.10.0 / 1.20.0 / 1.11.0); #2293 INC-13.1 route / fields / keyword; fields 1.19.0: INC-19.1 monitor_ams_required (#2219); fields 1.18.0: INC-07.1 monitor_ams_required (#2177); fields 1.17.0: SR-05.1 (#2263); fields 1.16.0: SR-22.2 monitor_ams_required (#2090); #2253 INC-20.1 merged (routes 1.9.0, keywords 1.10.0); fields 1.15.0: INC-11.1 VADS (#2091); 1.14.0: monitor_ams_required (#2218); 1.13.0: INC-14.1 (#2171); + SR-22.1 (#2132); 1.7.0 / 1.11.0 / 1.7.0: + SR-22.2 (#2090); keywords 1.8.0 voucher + KM
+        "ams_use_case_routes": "1.14.0", "ams_use_case_fields": "1.29.0", "ams_use_case_keywords": "1.21.1"}  # #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.x fields (ci sync: above 1.11.0 / 1.21.0 / 1.13.0); #2053 INC-02.3 target + five FADS keyword rows (W1-01 1.50.0, ams_use_case_keywords 1.13.0); #2205 + SR-24.01 (ci had 1.10.0 / 1.20.0 / 1.11.0); #2293 INC-13.1 route / fields / keyword; fields 1.19.0: INC-19.1 monitor_ams_required (#2219); fields 1.18.0: INC-07.1 monitor_ams_required (#2177); fields 1.17.0: SR-05.1 (#2263); fields 1.16.0: SR-22.2 monitor_ams_required (#2090); #2253 INC-20.1 merged (routes 1.9.0, keywords 1.10.0); fields 1.15.0: INC-11.1 VADS (#2091); 1.14.0: monitor_ams_required (#2218); 1.13.0: INC-14.1 (#2171); + SR-22.1 (#2132); 1.7.0 / 1.11.0 / 1.7.0: + SR-22.2 (#2090); keywords 1.8.0 voucher + KM
     draft = _load(PACKS / "drafts/ams-w1-ticket-coordination.json")
     assert {"use_case": "SR-23.1", "workflow_id": SR231} in next(
         t for t in draft["tables"] if t["name"] == "ams_use_case_routes")["rows"]

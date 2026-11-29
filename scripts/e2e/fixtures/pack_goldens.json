@@ -29,7 +29,7 @@
       "workflow_id": "wf_ams_sr_23_3",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_23_3.jsonl",
       "tenant": "fptshop",
-      "ref": "spec ams-sr-23-ict-order-checks R-5..R-8 (#2085): SR-23.3 (FADS, FPTShop) on the aegis jira + ict-order-read + ict-einvoice-read mocks (official, then temporary invoice)"
+      "ref": "#2554 SR-23.3 (FADS): Jira owner read, order and both invoice reads as the ticket Monitor. Evidence-backed conclusion to wf_ams_w1_02 or confirmed absence reply to wf_ams_w1_04."
     },
     {
       "workflow_id": "wf_ams_sr_05_1",
