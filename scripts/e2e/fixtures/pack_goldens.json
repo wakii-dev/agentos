@@ -32,6 +32,18 @@
       "ref": "#2554 SR-23.3 (FADS): Jira owner read, order and both invoice reads as the ticket Monitor. Evidence-backed conclusion to wf_ams_w1_02 or confirmed absence reply to wf_ams_w1_04."
     },
     {
+      "workflow_id": "wf_ams_sr_02_1_vac",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_02_1_vac.jsonl",
+      "tenant": "long_chau",
+      "ref": "#2086 SR-02.1 VAC (VADS, Long Châu): Jira owner read and vac-order-check-read as the ticket Monitor. Evidence-backed conclusion to wf_ams_w1_02 or confirmed absence reply to wf_ams_w1_04; any other failure is a neutral stop."
+    },
+    {
+      "workflow_id": "wf_ams_sr_02_2_vac",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_02_2_vac.jsonl",
+      "tenant": "long_chau",
+      "ref": "#2087 SR-02.2 VAC (VADS, Long Châu): Jira owner read, vac-order-check-read and vac-promotion-read as the ticket Monitor. Suggestion with an evidence image to wf_ams_w1_02; order or promotion code not found straight to wf_ams_w1_04; any other failure is a neutral stop."
+    },
+    {
       "workflow_id": "wf_ams_sr_05_1",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_05_1.jsonl",
       "tenant": "long_chau",

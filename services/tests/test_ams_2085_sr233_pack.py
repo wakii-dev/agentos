@@ -95,12 +95,12 @@ def test_the_finished_workflow_is_the_fragment():
     assert _load(FRAGMENT)["workflow"] == _wf(pack)
     assert pack["deployment"]["workflow_tenants"][WF] == ["fptshop"]
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert pack["pack_version"] == overlay["pack_version"] == "0.7.10"
+    assert pack["pack_version"] == overlay["pack_version"] == "0.7.12"
     overlay_table = next(t for t in overlay["tables"] if t["name"] == "ams_w2_conclusions")
     assert [r for r in overlay_table["rows"] if r["use_case"] == "SR-23.3"] == [
         r for r in _table("ams_w2_conclusions")["rows"] if r["use_case"] == "SR-23.3"
     ]
-    assert overlay_table["version"] == "1.41.0"
+    assert overlay_table["version"] == "1.43.0"
 
 
 def test_the_published_version_is_rebound_when_its_required_field_rows_change():
@@ -109,15 +109,15 @@ def test_the_published_version_is_rebound_when_its_required_field_rows_change():
     assert tuple(r["field"] for r in rows) == FIELDS
     assert {r["source"] for r in rows} == {"text"}
     digest = hashlib.sha256(json.dumps(rows, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
-    assert (digest, _wf(_load(W2))["version"]) == ("bbbe00a7be789a0e", "1.2.1")
+    assert (digest, _wf(_load(W2))["version"]) == ("0649738d70e2f354", "1.2.2")  # #2086: every row carries `tier` now (was bbbe00a7be789a0e, 1.2.1)
 
 
 def test_neighbouring_use_cases_keep_their_required_rows_and_versions():
     rows = _table("ams_required_fields")["rows"]
     pack = _load(W2)
     for use_case, digest, version in (
-        ("SR-23.1", "2e706f0993e601f3", "1.1.1"),
-        ("SR-23.2", "bb3ebfc985b10744", "1.3.7"),
+        ("SR-23.1", "f7bc783d1ef1e4f2", "1.1.1"),  # #2086: + column tier (was 2e706f0993e601f3, 1.1.1)
+        ("SR-23.2", "71c7206b21a13310", "1.3.7"),  # (was bb3ebfc985b10744, 1.3.7)
     ):
         bound = [r for r in rows if r["use_case"] == use_case]
         actual = hashlib.sha256(json.dumps(bound, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]

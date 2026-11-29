@@ -1,0 +1,1599 @@
+{
+  "server_key": "vac-promotion-read",
+  "display_name": "Long Châu — cấu hình khuyến mãi tiêm chủng",
+  "_comment": [
+    "aegis vac-promotion-read (aegis kong-routes/apis/vac-promotion-service): ONE tool, getVaccinePromotionByCode(promotionCode in path), upstream GET /api/promotion/{promotionCode}; auth lc-sso-user tenant lc ⇒ the call carries the caller's own SSO token (SR-02.2 VAC: the ticket Monitor's, item_actor_sso). Read only (L0).",
+    "REAL (CI, 2026-11-29, handoff live-getVaccinePromotionByCode-ci.json, byte-for-byte): KM-1126-0029 (HTTP 200, status 2, fromDate/toDate naive YYYY-MM-DDTHH:MM:SS, fromHour/toHour HH:MM:SS, empty channels / orderTypes / storeTypes / sourceOrders / shopConditions = no restriction recorded) and KM-1126-9999 (a code that does not exist: HTTP 200 with code and name null, status 0, creationTime 0001-01-01, empty lists — NOT an HTTP error). The default answer of this mock is the not-found answer.",
+    "SYNTHETIC (PII-free): KM-1126-0101 ended 20/11; …0102 shops other than 58002; …0103 last day 27/11; …0104 shop 58002 listed; …0105 hours 15:56-15:56; …0106 hours 08:00-12:00; …0107 answers ANOTHER code; …0108 excludes KM-1126-0029; …0109 valid on 27/11 only; …0110 declares no date, hour or shop; …0403 403 without a business code; …0500 500; …0504 504; …0000 the empty answer {}; …0201-…0206 six more valid configurations (cap test)."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/vac-promotion-read",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getVaccinePromotionByCode",
+      "description": "Xem cấu hình HIỆN TẠI của một chương trình khuyến mãi tiêm chủng Long Châu theo mã (mã trên đơn là promotionId): trạng thái (số, chưa có bảng nghĩa), ngày và giờ hiệu lực, kênh / loại đơn / loại cửa hàng, shop áp dụng, điều kiện đầu vào và đầu ra, CTKM loại trừ. Đây là cấu hình lúc gọi, không phải lúc tạo đơn; không có giờ sửa cuối. Mã không tồn tại ⇒ vẫn trả thành công nhưng code và name là null; lỗi 4xx / 5xx nghĩa là không đọc được. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": "2026-11-29",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "promotionCode"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "promotionCode": {
+            "type": "string",
+            "description": "Mã cơ cấu khuyến mãi (không dấu cách)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "promotionClass": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "promotionType": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "programType": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fromDate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "toDate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fromHour": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "toHour": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updateBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "creationTime": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "priority": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "channels": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "orderTypes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "storeTypes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "sourceOrders": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "amountCondition": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ]
+              },
+              "minAmount": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "maxAmount": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "quota": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "quantity": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "limitQuantityShop": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "limitQuantityVaccine": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "shopConditions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "shopCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "fromDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "toDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "itemInputs": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "itemCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "categoryCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "groupCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "brandCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "typeCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "quantity": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "diseaseGroupId": {
+                  "type": [
+                    "string",
+                    "number",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "itemInputExcludes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "promotionExcludes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "promotionCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "promotionExcludeType": {
+                  "type": [
+                    "string",
+                    "number",
+                    "null"
+                  ]
+                },
+                "allowDisplay": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "outputs": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "qualifierCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "operatorCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "quantity": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "minQuantity": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "maxQuantity": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "minValue": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "maxValue": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "discount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "itemCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "categoryCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "brandCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "giftCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "couponCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "schemeCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "paymentMethodCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "extraConditions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "qualifierCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "operatorCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "values": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "paymentConditions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "paymentType": {
+                  "type": [
+                    "string",
+                    "number",
+                    "null"
+                  ]
+                },
+                "paymentForms": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "paymentMethodIds": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "code": null,
+          "name": null,
+          "status": 0,
+          "priority": null,
+          "promotionClass": null,
+          "promotionType": null,
+          "programType": null,
+          "fromDate": null,
+          "toDate": null,
+          "fromHour": null,
+          "toHour": null,
+          "channels": null,
+          "orderTypes": null,
+          "storeTypes": null,
+          "sourceOrders": null,
+          "updateBy": null,
+          "creationTime": "0001-01-01T00:00:00",
+          "amountCondition": null,
+          "quota": null,
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "promotionExcludes": [],
+          "outputs": [],
+          "extraConditions": [],
+          "paymentConditions": []
+        },
+        "__timeout__": {
+          "$tool_error": "call failed, status: 504, response: {\"error\":\"upstream timed out (mock)\",\"status\":504}"
+        }
+      },
+      "fixture_by_argument": "promotionCode",
+      "fixture_overrides": {
+        "KM-1126-0029": {
+          "code": "KM-1126-0029",
+          "name": "Khách hàng mới - VACCINE GIẢM 100k",
+          "status": 2,
+          "priority": 1,
+          "promotionClass": "Product",
+          "promotionType": "BuyProductGetDiscount",
+          "programType": "Month",
+          "fromDate": "2026-11-25T00:00:00",
+          "toDate": "2026-12-31T00:00:00",
+          "fromHour": "00:00:00",
+          "toHour": "23:59:00",
+          "channels": [],
+          "orderTypes": [],
+          "storeTypes": [],
+          "sourceOrders": [],
+          "updateBy": "42104",
+          "creationTime": "2026-11-25T16:21:55.7030266",
+          "amountCondition": null,
+          "quota": null,
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": null,
+              "categoryCode": "34",
+              "groupCode": null,
+              "brandCode": null,
+              "typeCode": null,
+              "quantity": 1,
+              "diseaseGroupId": null
+            }
+          ],
+          "itemInputExcludes": [],
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "ProductAmountOff",
+              "operatorCode": "Equal",
+              "quantity": 0,
+              "minQuantity": 0,
+              "maxQuantity": 1,
+              "minValue": 0,
+              "maxValue": 0,
+              "discount": 100000,
+              "itemCode": null,
+              "categoryCode": "34",
+              "brandCode": null,
+              "giftCode": null,
+              "couponCode": null,
+              "schemeCode": null,
+              "paymentMethodCode": null
+            }
+          ],
+          "extraConditions": [],
+          "paymentConditions": []
+        },
+        "KM-1126-9999": {
+          "code": null,
+          "name": null,
+          "status": 0,
+          "priority": null,
+          "promotionClass": null,
+          "promotionType": null,
+          "programType": null,
+          "fromDate": null,
+          "toDate": null,
+          "fromHour": null,
+          "toHour": null,
+          "channels": null,
+          "orderTypes": null,
+          "storeTypes": null,
+          "sourceOrders": null,
+          "updateBy": null,
+          "creationTime": "0001-01-01T00:00:00",
+          "amountCondition": null,
+          "quota": null,
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "promotionExcludes": [],
+          "outputs": [],
+          "extraConditions": [],
+          "paymentConditions": []
+        },
+        "KM-1126-0101": {
+          "code": "KM-1126-0101",
+          "name": "Thử nghiệm - đã hết hạn",
+          "status": 2,
+          "priority": 1,
+          "promotionClass": "Product",
+          "promotionType": "BuyProductGetDiscount",
+          "programType": "Month",
+          "fromDate": "2026-10-01T00:00:00",
+          "toDate": "2026-11-20T00:00:00",
+          "fromHour": "00:00:00",
+          "toHour": "23:59:00",
+          "channels": [],
+          "orderTypes": [],
+          "storeTypes": [],
+          "sourceOrders": [],
+          "updateBy": "42104",
+          "creationTime": "2026-11-25T16:21:55.7030266",
+          "amountCondition": null,
+          "quota": null,
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": null,
+              "categoryCode": "34",
+              "groupCode": null,
+              "brandCode": null,
+              "typeCode": null,
+              "quantity": 1,
+              "diseaseGroupId": null
+            }
+          ],
+          "itemInputExcludes": [],
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "ProductAmountOff",
+              "operatorCode": "Equal",
+              "quantity": 0,
+              "minQuantity": 0,
+              "maxQuantity": 1,
+              "minValue": 0,
+              "maxValue": 0,
+              "discount": 100000,
+              "itemCode": null,
+              "categoryCode": "34",
+              "brandCode": null,
+              "giftCode": null,
+              "couponCode": null,
+              "schemeCode": null,
+              "paymentMethodCode": null
+            }
+          ],
+          "extraConditions": [],
+          "paymentConditions": []
+        },
+        "KM-1126-0102": {
+          "code": "KM-1126-0102",
+          "name": "Thử nghiệm - chỉ vài shop",
+          "status": 2,
+          "priority": 1,
+          "promotionClass": "Product",
+          "promotionType": "BuyProductGetDiscount",
+          "programType": "Month",
+          "fromDate": "2026-11-25T00:00:00",
+          "toDate": "2026-12-31T00:00:00",
+          "fromHour": "00:00:00",
+          "toHour": "23:59:00",
+          "channels": [],
+          "orderTypes": [],
+          "storeTypes": [],
+          "sourceOrders": [],
+          "updateBy": "42104",
+          "creationTime": "2026-11-25T16:21:55.7030266",
+          "amountCondition": null,
+          "quota": null,
+          "shopConditions": [
+            {
+              "shopCode": "58999",
+              "fromDate": null,
+              "toDate": null
+            }
+          ],
+          "itemInputs": [
+            {
+              "itemCode": null,
+              "categoryCode": "34",
+              "groupCode": null,
+              "brandCode": null,
+              "typeCode": null,
+              "quantity": 1,
+              "diseaseGroupId": null
+            }
+          ],
+          "itemInputExcludes": [],
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "ProductAmountOff",
+              "operatorCode": "Equal",
+              "quantity": 0,
+              "minQuantity": 0,
+              "maxQuantity": 1,
+              "minValue": 0,
+              "maxValue": 0,
+              "discount": 100000,
+              "itemCode": null,
+              "categoryCode": "34",
+              "brandCode": null,
+              "giftCode": null,
+              "couponCode": null,
+              "schemeCode": null,
+              "paymentMethodCode": null
+            }
+          ],
+          "extraConditions": [],
+          "paymentConditions": []
+        },
+        "KM-1126-0103": {
+          "code": "KM-1126-0103",
+          "name": "Thử nghiệm - ngày cuối",
+          "status": 2,
+          "priority": 1,
+          "promotionClass": "Product",
+          "promotionType": "BuyProductGetDiscount",
+          "programType": "Month",
+          "fromDate": "2026-11-01T00:00:00",
+          "toDate": "2026-11-27T00:00:00",
+          "fromHour": "00:00:00",
+          "toHour": "23:59:00",
+          "channels": [],
+          "orderTypes": [],
+          "storeTypes": [],
+          "sourceOrders": [],
+          "updateBy": "42104",
+          "creationTime": "2026-11-25T16:21:55.7030266",
+          "amountCondition": null,
+          "quota": null,
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": null,
+              "categoryCode": "34",
+              "groupCode": null,
+              "brandCode": null,
+              "typeCode": null,
+              "quantity": 1,
+              "diseaseGroupId": null
+            }
+          ],
+          "itemInputExcludes": [],
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "ProductAmountOff",
+              "operatorCode": "Equal",
+              "quantity": 0,
+              "minQuantity": 0,
+              "maxQuantity": 1,
+              "minValue": 0,
+              "maxValue": 0,
+              "discount": 100000,
+              "itemCode": null,
+              "categoryCode": "34",
+              "brandCode": null,
+              "giftCode": null,
+              "couponCode": null,
+              "schemeCode": null,
+              "paymentMethodCode": null
+            }
+          ],
+          "extraConditions": [],
+          "paymentConditions": []
+        },
+        "KM-1126-0104": {
+          "code": "KM-1126-0104",
+          "name": "Thử nghiệm - đủ cho đơn 58002",
+          "status": 2,
+          "priority": 1,
+          "promotionClass": "Product",
+          "promotionType": "BuyProductGetDiscount",
+          "programType": "Month",
+          "fromDate": "2026-11-25T00:00:00",
+          "toDate": "2026-12-31T00:00:00",
+          "fromHour": "00:00:00",
+          "toHour": "23:59:00",
+          "channels": [],
+          "orderTypes": [],
+          "storeTypes": [],
+          "sourceOrders": [],
+          "updateBy": "42104",
+          "creationTime": "2026-11-25T16:21:55.7030266",
+          "amountCondition": null,
+          "quota": null,
+          "shopConditions": [
+            {
+              "shopCode": "58002",
+              "fromDate": "2026-11-01T00:00:00",
+              "toDate": "2026-12-31T00:00:00"
+            }
+          ],
+          "itemInputs": [
+            {
+              "itemCode": null,
+              "categoryCode": "34",
+              "groupCode": null,
+              "brandCode": null,
+              "typeCode": null,
+              "quantity": 1,
+              "diseaseGroupId": null
+            }
+          ],
+          "itemInputExcludes": [],
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "ProductAmountOff",
+              "operatorCode": "Equal",
+              "quantity": 0,
+              "minQuantity": 0,
+              "maxQuantity": 1,
+              "minValue": 0,
+              "maxValue": 0,
+              "discount": 100000,
+              "itemCode": null,
+              "categoryCode": "34",
+              "brandCode": null,
+              "giftCode": null,
+              "couponCode": null,
+              "schemeCode": null,
+              "paymentMethodCode": null
+            }
+          ],
+          "extraConditions": [],
+          "paymentConditions": []
+        },
+        "KM-1126-0105": {
+          "code": "KM-1126-0105",
+          "name": "Thử nghiệm - giờ",
+          "status": 2,
+          "priority": 1,
+          "promotionClass": "Product",
+          "promotionType": "BuyProductGetDiscount",
+          "programType": "Month",
+          "fromDate": "2026-11-25T00:00:00",
+          "toDate": "2026-12-31T00:00:00",
+          "fromHour": "15:56:00",
+          "toHour": "15:56:00",
+          "channels": [],
+          "orderTypes": [],
+          "storeTypes": [],
+          "sourceOrders": [],
+          "updateBy": "42104",
+          "creationTime": "2026-11-25T16:21:55.7030266",
+          "amountCondition": null,
+          "quota": null,
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": null,
+              "categoryCode": "34",
+              "groupCode": null,
+              "brandCode": null,
+              "typeCode": null,
+              "quantity": 1,
+              "diseaseGroupId": null
+            }
+          ],
+          "itemInputExcludes": [],
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "ProductAmountOff",
+              "operatorCode": "Equal",
+              "quantity": 0,
+              "minQuantity": 0,
+              "maxQuantity": 1,
+              "minValue": 0,
+              "maxValue": 0,
+              "discount": 100000,
+              "itemCode": null,
+              "categoryCode": "34",
+              "brandCode": null,
+              "giftCode": null,
+              "couponCode": null,
+              "schemeCode": null,
+              "paymentMethodCode": null
+            }
+          ],
+          "extraConditions": [],
+          "paymentConditions": []
+        },
+        "KM-1126-0106": {
+          "code": "KM-1126-0106",
+          "name": "Thử nghiệm - ngoài khung giờ",
+          "status": 2,
+          "priority": 1,
+          "promotionClass": "Product",
+          "promotionType": "BuyProductGetDiscount",
+          "programType": "Month",
+          "fromDate": "2026-11-25T00:00:00",
+          "toDate": "2026-12-31T00:00:00",
+          "fromHour": "08:00:00",
+          "toHour": "12:00:00",
+          "channels": [],
+          "orderTypes": [],
+          "storeTypes": [],
+          "sourceOrders": [],
+          "updateBy": "42104",
+          "creationTime": "2026-11-25T16:21:55.7030266",
+          "amountCondition": null,
+          "quota": null,
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": null,
+              "categoryCode": "34",
+              "groupCode": null,
+              "brandCode": null,
+              "typeCode": null,
+              "quantity": 1,
+              "diseaseGroupId": null
+            }
+          ],
+          "itemInputExcludes": [],
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "ProductAmountOff",
+              "operatorCode": "Equal",
+              "quantity": 0,
+              "minQuantity": 0,
+              "maxQuantity": 1,
+              "minValue": 0,
+              "maxValue": 0,
+              "discount": 100000,
+              "itemCode": null,
+              "categoryCode": "34",
+              "brandCode": null,
+              "giftCode": null,
+              "couponCode": null,
+              "schemeCode": null,
+              "paymentMethodCode": null
+            }
+          ],
+          "extraConditions": [],
+          "paymentConditions": []
+        },
+        "KM-1126-0107": {
+          "code": "KM-1126-0999",
+          "name": "Thử nghiệm - mã lệch",
+          "status": 2,
+          "priority": 1,
+          "promotionClass": "Product",
+          "promotionType": "BuyProductGetDiscount",
+          "programType": "Month",
+          "fromDate": "2026-11-25T00:00:00",
+          "toDate": "2026-12-31T00:00:00",
+          "fromHour": "00:00:00",
+          "toHour": "23:59:00",
+          "channels": [],
+          "orderTypes": [],
+          "storeTypes": [],
+          "sourceOrders": [],
+          "updateBy": "42104",
+          "creationTime": "2026-11-25T16:21:55.7030266",
+          "amountCondition": null,
+          "quota": null,
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": null,
+              "categoryCode": "34",
+              "groupCode": null,
+              "brandCode": null,
+              "typeCode": null,
+              "quantity": 1,
+              "diseaseGroupId": null
+            }
+          ],
+          "itemInputExcludes": [],
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "ProductAmountOff",
+              "operatorCode": "Equal",
+              "quantity": 0,
+              "minQuantity": 0,
+              "maxQuantity": 1,
+              "minValue": 0,
+              "maxValue": 0,
+              "discount": 100000,
+              "itemCode": null,
+              "categoryCode": "34",
+              "brandCode": null,
+              "giftCode": null,
+              "couponCode": null,
+              "schemeCode": null,
+              "paymentMethodCode": null
+            }
+          ],
+          "extraConditions": [],
+          "paymentConditions": []
+        },
+        "KM-1126-0108": {
+          "code": "KM-1126-0108",
+          "name": "Thử nghiệm - loại trừ",
+          "status": 2,
+          "priority": 1,
+          "promotionClass": "Product",
+          "promotionType": "BuyProductGetDiscount",
+          "programType": "Month",
+          "fromDate": "2026-11-25T00:00:00",
+          "toDate": "2026-12-31T00:00:00",
+          "fromHour": "00:00:00",
+          "toHour": "23:59:00",
+          "channels": [],
+          "orderTypes": [],
+          "storeTypes": [],
+          "sourceOrders": [],
+          "updateBy": "42104",
+          "creationTime": "2026-11-25T16:21:55.7030266",
+          "amountCondition": null,
+          "quota": null,
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": null,
+              "categoryCode": "34",
+              "groupCode": null,
+              "brandCode": null,
+              "typeCode": null,
+              "quantity": 1,
+              "diseaseGroupId": null
+            }
+          ],
+          "itemInputExcludes": [],
+          "promotionExcludes": [
+            {
+              "code": "KM-1126-0029",
+              "name": "Khách hàng mới - VACCINE GIẢM 100k",
+              "promotionCode": "KM-1126-0029",
+              "promotionExcludeType": 1,
+              "allowDisplay": false
+            }
+          ],
+          "outputs": [
+            {
+              "qualifierCode": "ProductAmountOff",
+              "operatorCode": "Equal",
+              "quantity": 0,
+              "minQuantity": 0,
+              "maxQuantity": 1,
+              "minValue": 0,
+              "maxValue": 0,
+              "discount": 100000,
+              "itemCode": null,
+              "categoryCode": "34",
+              "brandCode": null,
+              "giftCode": null,
+              "couponCode": null,
+              "schemeCode": null,
+              "paymentMethodCode": null
+            }
+          ],
+          "extraConditions": [],
+          "paymentConditions": []
+        },
+        "KM-1126-0109": {
+          "code": "KM-1126-0109",
+          "name": "Thử nghiệm - đúng một ngày",
+          "status": 2,
+          "priority": 1,
+          "promotionClass": "Product",
+          "promotionType": "BuyProductGetDiscount",
+          "programType": "Month",
+          "fromDate": "2026-11-27T00:00:00",
+          "toDate": "2026-11-27T00:00:00",
+          "fromHour": "00:00:00",
+          "toHour": "23:59:00",
+          "channels": [],
+          "orderTypes": [],
+          "storeTypes": [],
+          "sourceOrders": [],
+          "updateBy": "42104",
+          "creationTime": "2026-11-25T16:21:55.7030266",
+          "amountCondition": null,
+          "quota": null,
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": null,
+              "categoryCode": "34",
+              "groupCode": null,
+              "brandCode": null,
+              "typeCode": null,
+              "quantity": 1,
+              "diseaseGroupId": null
+            }
+          ],
+          "itemInputExcludes": [],
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "ProductAmountOff",
+              "operatorCode": "Equal",
+              "quantity": 0,
+              "minQuantity": 0,
+              "maxQuantity": 1,
+              "minValue": 0,
+              "maxValue": 0,
+              "discount": 100000,
+              "itemCode": null,
+              "categoryCode": "34",
+              "brandCode": null,
+              "giftCode": null,
+              "couponCode": null,
+              "schemeCode": null,
+              "paymentMethodCode": null
+            }
+          ],
+          "extraConditions": [],
+          "paymentConditions": []
+        },
+        "KM-1126-0110": {
+          "code": "KM-1126-0110",
+          "name": "Thử nghiệm - không khai báo điều kiện",
+          "status": 2,
+          "priority": 1,
+          "promotionClass": "Product",
+          "promotionType": "BuyProductGetDiscount",
+          "programType": "Month",
+          "fromDate": null,
+          "toDate": null,
+          "fromHour": null,
+          "toHour": null,
+          "channels": [],
+          "orderTypes": [],
+          "storeTypes": [],
+          "sourceOrders": [],
+          "updateBy": "42104",
+          "creationTime": "2026-11-25T16:21:55.7030266",
+          "amountCondition": null,
+          "quota": null,
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": null,
+              "categoryCode": "34",
+              "groupCode": null,
+              "brandCode": null,
+              "typeCode": null,
+              "quantity": 1,
+              "diseaseGroupId": null
+            }
+          ],
+          "itemInputExcludes": [],
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "ProductAmountOff",
+              "operatorCode": "Equal",
+              "quantity": 0,
+              "minQuantity": 0,
+              "maxQuantity": 1,
+              "minValue": 0,
+              "maxValue": 0,
+              "discount": 100000,
+              "itemCode": null,
+              "categoryCode": "34",
+              "brandCode": null,
+              "giftCode": null,
+              "couponCode": null,
+              "schemeCode": null,
+              "paymentMethodCode": null
+            }
+          ],
+          "extraConditions": [],
+          "paymentConditions": []
+        },
+        "KM-1126-0500": {
+          "$tool_error": "call failed, status: 500, response: {\"status\":500,\"error\":\"Internal Server Error\"}"
+        },
+        "KM-1126-0504": {
+          "$tool_error": "call failed, status: 504, response: {\"error\":\"upstream timed out (mock)\",\"status\":504}"
+        },
+        "KM-1126-0403": {
+          "$tool_error": "call failed, status: 403, response: {\"status\":403,\"error\":{\"message\":\"Forbidden\"}}"
+        },
+        "KM-1126-0000": {},
+        "KM-1126-0201": {
+          "code": "KM-1126-0201",
+          "name": "Thử nghiệm - mã 1",
+          "status": 2,
+          "priority": 1,
+          "promotionClass": "Product",
+          "promotionType": "BuyProductGetDiscount",
+          "programType": "Month",
+          "fromDate": "2026-11-25T00:00:00",
+          "toDate": "2026-12-31T00:00:00",
+          "fromHour": "00:00:00",
+          "toHour": "23:59:00",
+          "channels": [],
+          "orderTypes": [],
+          "storeTypes": [],
+          "sourceOrders": [],
+          "updateBy": "42104",
+          "creationTime": "2026-11-25T16:21:55.7030266",
+          "amountCondition": null,
+          "quota": null,
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": null,
+              "categoryCode": "34",
+              "groupCode": null,
+              "brandCode": null,
+              "typeCode": null,
+              "quantity": 1,
+              "diseaseGroupId": null
+            }
+          ],
+          "itemInputExcludes": [],
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "ProductAmountOff",
+              "operatorCode": "Equal",
+              "quantity": 0,
+              "minQuantity": 0,
+              "maxQuantity": 1,
+              "minValue": 0,
+              "maxValue": 0,
+              "discount": 100000,
+              "itemCode": null,
+              "categoryCode": "34",
+              "brandCode": null,
+              "giftCode": null,
+              "couponCode": null,
+              "schemeCode": null,
+              "paymentMethodCode": null
+            }
+          ],
+          "extraConditions": [],
+          "paymentConditions": []
+        },
+        "KM-1126-0202": {
+          "code": "KM-1126-0202",
+          "name": "Thử nghiệm - mã 2",
+          "status": 2,
+          "priority": 1,
+          "promotionClass": "Product",
+          "promotionType": "BuyProductGetDiscount",
+          "programType": "Month",
+          "fromDate": "2026-11-25T00:00:00",
+          "toDate": "2026-12-31T00:00:00",
+          "fromHour": "00:00:00",
+          "toHour": "23:59:00",
+          "channels": [],
+          "orderTypes": [],
+          "storeTypes": [],
+          "sourceOrders": [],
+          "updateBy": "42104",
+          "creationTime": "2026-11-25T16:21:55.7030266",
+          "amountCondition": null,
+          "quota": null,
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": null,
+              "categoryCode": "34",
+              "groupCode": null,
+              "brandCode": null,
+              "typeCode": null,
+              "quantity": 1,
+              "diseaseGroupId": null
+            }
+          ],
+          "itemInputExcludes": [],
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "ProductAmountOff",
+              "operatorCode": "Equal",
+              "quantity": 0,
+              "minQuantity": 0,
+              "maxQuantity": 1,
+              "minValue": 0,
+              "maxValue": 0,
+              "discount": 100000,
+              "itemCode": null,
+              "categoryCode": "34",
+              "brandCode": null,
+              "giftCode": null,
+              "couponCode": null,
+              "schemeCode": null,
+              "paymentMethodCode": null
+            }
+          ],
+          "extraConditions": [],
+          "paymentConditions": []
+        },
+        "KM-1126-0203": {
+          "code": "KM-1126-0203",
+          "name": "Thử nghiệm - mã 3",
+          "status": 2,
+          "priority": 1,
+          "promotionClass": "Product",
+          "promotionType": "BuyProductGetDiscount",
+          "programType": "Month",
+          "fromDate": "2026-11-25T00:00:00",
+          "toDate": "2026-12-31T00:00:00",
+          "fromHour": "00:00:00",
+          "toHour": "23:59:00",
+          "channels": [],
+          "orderTypes": [],
+          "storeTypes": [],
+          "sourceOrders": [],
+          "updateBy": "42104",
+          "creationTime": "2026-11-25T16:21:55.7030266",
+          "amountCondition": null,
+          "quota": null,
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": null,
+              "categoryCode": "34",
+              "groupCode": null,
+              "brandCode": null,
+              "typeCode": null,
+              "quantity": 1,
+              "diseaseGroupId": null
+            }
+          ],
+          "itemInputExcludes": [],
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "ProductAmountOff",
+              "operatorCode": "Equal",
+              "quantity": 0,
+              "minQuantity": 0,
+              "maxQuantity": 1,
+              "minValue": 0,
+              "maxValue": 0,
+              "discount": 100000,
+              "itemCode": null,
+              "categoryCode": "34",
+              "brandCode": null,
+              "giftCode": null,
+              "couponCode": null,
+              "schemeCode": null,
+              "paymentMethodCode": null
+            }
+          ],
+          "extraConditions": [],
+          "paymentConditions": []
+        },
+        "KM-1126-0204": {
+          "code": "KM-1126-0204",
+          "name": "Thử nghiệm - mã 4",
+          "status": 2,
+          "priority": 1,
+          "promotionClass": "Product",
+          "promotionType": "BuyProductGetDiscount",
+          "programType": "Month",
+          "fromDate": "2026-11-25T00:00:00",
+          "toDate": "2026-12-31T00:00:00",
+          "fromHour": "00:00:00",
+          "toHour": "23:59:00",
+          "channels": [],
+          "orderTypes": [],
+          "storeTypes": [],
+          "sourceOrders": [],
+          "updateBy": "42104",
+          "creationTime": "2026-11-25T16:21:55.7030266",
+          "amountCondition": null,
+          "quota": null,
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": null,
+              "categoryCode": "34",
+              "groupCode": null,
+              "brandCode": null,
+              "typeCode": null,
+              "quantity": 1,
+              "diseaseGroupId": null
+            }
+          ],
+          "itemInputExcludes": [],
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "ProductAmountOff",
+              "operatorCode": "Equal",
+              "quantity": 0,
+              "minQuantity": 0,
+              "maxQuantity": 1,
+              "minValue": 0,
+              "maxValue": 0,
+              "discount": 100000,
+              "itemCode": null,
+              "categoryCode": "34",
+              "brandCode": null,
+              "giftCode": null,
+              "couponCode": null,
+              "schemeCode": null,
+              "paymentMethodCode": null
+            }
+          ],
+          "extraConditions": [],
+          "paymentConditions": []
+        },
+        "KM-1126-0205": {
+          "code": "KM-1126-0205",
+          "name": "Thử nghiệm - mã 5",
+          "status": 2,
+          "priority": 1,
+          "promotionClass": "Product",
+          "promotionType": "BuyProductGetDiscount",
+          "programType": "Month",
+          "fromDate": "2026-11-25T00:00:00",
+          "toDate": "2026-12-31T00:00:00",
+          "fromHour": "00:00:00",
+          "toHour": "23:59:00",
+          "channels": [],
+          "orderTypes": [],
+          "storeTypes": [],
+          "sourceOrders": [],
+          "updateBy": "42104",
+          "creationTime": "2026-11-25T16:21:55.7030266",
+          "amountCondition": null,
+          "quota": null,
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": null,
+              "categoryCode": "34",
+              "groupCode": null,
+              "brandCode": null,
+              "typeCode": null,
+              "quantity": 1,
+              "diseaseGroupId": null
+            }
+          ],
+          "itemInputExcludes": [],
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "ProductAmountOff",
+              "operatorCode": "Equal",
+              "quantity": 0,
+              "minQuantity": 0,
+              "maxQuantity": 1,
+              "minValue": 0,
+              "maxValue": 0,
+              "discount": 100000,
+              "itemCode": null,
+              "categoryCode": "34",
+              "brandCode": null,
+              "giftCode": null,
+              "couponCode": null,
+              "schemeCode": null,
+              "paymentMethodCode": null
+            }
+          ],
+          "extraConditions": [],
+          "paymentConditions": []
+        },
+        "KM-1126-0206": {
+          "code": "KM-1126-0206",
+          "name": "Thử nghiệm - mã 6",
+          "status": 2,
+          "priority": 1,
+          "promotionClass": "Product",
+          "promotionType": "BuyProductGetDiscount",
+          "programType": "Month",
+          "fromDate": "2026-11-25T00:00:00",
+          "toDate": "2026-12-31T00:00:00",
+          "fromHour": "00:00:00",
+          "toHour": "23:59:00",
+          "channels": [],
+          "orderTypes": [],
+          "storeTypes": [],
+          "sourceOrders": [],
+          "updateBy": "42104",
+          "creationTime": "2026-11-25T16:21:55.7030266",
+          "amountCondition": null,
+          "quota": null,
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": null,
+              "categoryCode": "34",
+              "groupCode": null,
+              "brandCode": null,
+              "typeCode": null,
+              "quantity": 1,
+              "diseaseGroupId": null
+            }
+          ],
+          "itemInputExcludes": [],
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "ProductAmountOff",
+              "operatorCode": "Equal",
+              "quantity": 0,
+              "minQuantity": 0,
+              "maxQuantity": 1,
+              "minValue": 0,
+              "maxValue": 0,
+              "discount": 100000,
+              "itemCode": null,
+              "categoryCode": "34",
+              "brandCode": null,
+              "giftCode": null,
+              "couponCode": null,
+              "schemeCode": null,
+              "paymentMethodCode": null
+            }
+          ],
+          "extraConditions": [],
+          "paymentConditions": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

@@ -39,6 +39,8 @@ SERVER_NOTES: dict[str, str] = {
     "lc-family-write": "qua aegis (server lc-family-write, lc-be-helpdesk-service): huỷ tài khoản gia đình, ghi không khôi phục, chỉ sau thẻ duyệt AMS",
     "lc-loyalty-point-read": "qua aegis (server lc-loyalty-point-read, lc-be-helpdesk-service: lịch sử điểm theo SĐT, ≤ 1000 dòng một trang), chỉ đọc",
     "vac-order-read": "qua aegis (server vac-order-read, RSA VAC vac-rsa-be-v2: đơn tiêm chủng theo mã đơn + mã phiếu khám, số tiền và các mã thanh toán của đơn, dòng mũi tiêm; không khách / nhân viên), chỉ đọc",
+    "vac-order-check-read": "qua aegis (server vac-order-check-read, RSA VAC vac-rsa-be-v2: đơn tiêm chủng chỉ theo mã đơn — ai tạo, thu tiền, hoàn tất và lúc nào, mã nhân viên theo bước; chỉ mã nhân viên, không tên, không khách), chỉ đọc",
+    "vac-promotion-read": "qua aegis (server vac-promotion-read, promotion tiêm chủng: cấu hình HIỆN TẠI của một chương trình khuyến mãi theo mã — ngày và giờ hiệu lực, shop, điều kiện; không có giờ sửa cuối, không tên người), chỉ đọc",
     "lc-loyalty-exchange-read": "qua aegis (server lc-loyalty-exchange-read, lc-voucher-integration: bản ghi đổi điểm còn hiệu lực theo mã đơn; đã trả điểm = không trả về), chỉ đọc",
     "ict-log-read": "qua aegis (server ict-log-read, Log Center ITBU; searchPisPartnerCallLogs = REST agentos-mcps ict-log-center, lời gọi NCC theo mã giao dịch PIS, ams-inc-12-1-aegis AD-13), chỉ đọc, không body",
     "ict-product-read": "qua aegis (server ict-product-read, ict-bff-before-order: trang chi tiết sản phẩm (gồm thông số kỹ thuật) và ảnh CMS đã publish; dữ liệu sản phẩm công khai, không PII), chỉ đọc",
