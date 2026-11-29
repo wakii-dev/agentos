@@ -114,7 +114,7 @@ def test_every_row_of_the_table_has_the_tier_column_and_every_pattern_fits_the_e
     t = _table("ams_required_fields")
     assert [c["name"] for c in t["columns"]][-1] == "tier"
     assert all(set(r) == {c["name"] for c in t["columns"]} for r in t["rows"])
-    assert {r["tier"] for r in t["rows"] if r["use_case"] != VAC} == {""}
+    assert {r["tier"] for r in t["rows"] if r["use_case"] not in (VAC, "SR-02.2-VAC")} == {""}  # #2087: SR-02.2-VAC carries the same tiers
     assert all(len(r["pattern"]) <= 200 for r in t["rows"] if r["use_case"] == VAC)
     assert {r["source"] for r in t["rows"]} <= {"text", "image_attachment", "media_attachment"}  # the skill's own vocabulary
 
@@ -126,7 +126,7 @@ def _corpus():
     return out + [t for _n, t, _c, _d in VECTORS]
 
 
-@pytest.mark.parametrize("use_case", sorted({r["use_case"] for r in _table("ams_required_fields")["rows"] if r["use_case"] != VAC}))
+@pytest.mark.parametrize("use_case", sorted({r["use_case"] for r in _table("ams_required_fields")["rows"] if r["use_case"] not in (VAC, "SR-02.2-VAC")}))
 def test_the_generic_expressions_equal_the_old_ones_on_every_existing_use_case(use_case):
     steps = _w1_steps()
     old = _mutant(steps["s03l_line_values"], values=OLD_VALUES, required=OLD_REQUIRED)

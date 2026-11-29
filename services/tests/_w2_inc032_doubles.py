@@ -165,7 +165,7 @@ def doubles(monkeypatch, workflow: str) -> dict:
 
 
 #: Workflows that hand off only an evidence file named `<name>-(check|evidence)-run_<16 hex>.png` (s03d evidence_pattern).
-PLATFORM_RUN_ID = {"wf_ams_sr_23_1", "wf_ams_sr_23_3", "wf_ams_sr_02_1_vac"}
+PLATFORM_RUN_ID = {"wf_ams_sr_23_1", "wf_ams_sr_23_3", "wf_ams_sr_02_1_vac", "wf_ams_sr_02_2_vac"}
 
 
 def platform_run_ids(workflow: str):

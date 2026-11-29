@@ -108,9 +108,9 @@ def _field_names(node):
 
 def test_the_pack_holds_one_definition_and_is_synced_after_deploy():
     pack = load_pack(PACK_ID)
-    assert (pack["pack_version"], pack["deployment"]["kind"]) == ("1.1.0", "ho_shared")  # #2086: + vac-order-check-read
+    assert (pack["pack_version"], pack["deployment"]["kind"]) == ("1.2.0", "ho_shared")  # #2087: + vac-promotion-read; #2086: + vac-order-check-read
     assert [(e["skill_id"], e["version"]) for e in pack["skills"]] == [
-        (SKILL_ID, "1.0.0"), ("mcp_vac_order_check_read_get_vaccine_order_check", "1.0.0")]
+        (SKILL_ID, "1.0.0"), ("mcp_vac_order_check_read_get_vaccine_order_check", "1.0.0"), ("mcp_vac_promotion_read_get_vaccine_promotion_by_code", "1.0.0")]
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     assert PACK_ID in manifest["libraries"]
 
