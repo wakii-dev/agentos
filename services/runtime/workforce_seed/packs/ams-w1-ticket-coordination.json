@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2558 (SR-02.2 chuỗi Vaccine, VADS, nhiều mã đơn): W1-01 1.79.0, ams_required_fields 1.4.0 — THÊM đúng một hàng SR-02.2-VAC order_code `fallback` đứng ngay SAU hàng dự phòng 23 chữ số: mẫu = `(?s)\\A.*?` + mẫu hàng dự phòng (mã ĐẦU TIÊN trong nội dung phiếu). Hàng có nhãn, hàng dự phòng và hàng Mô tả giữ NGUYÊN BẰNG hàng SR-02.1-VAC (SR-02.1-VAC không đổi). Qua biểu thức chung: đúng một mã có nhãn ⇒ mã đó; không có nhãn mà có từ hai mã ⇒ mã đầu tiên (không hỏi lại; wf_ams_sr_02_2_vac 1.1.0 tra tối đa 3 mã); từ hai mã có nhãn (hai dòng SO, hoặc requester sửa «Số đơn đúng: B») ⇒ vẫn hỏi lại đúng như trước. Thứ tự hàng dự phòng được test ghim. Lời hỏi không đổi.",
     "#2087 (SR-02.2 chuỗi Vaccine, VADS): W1-01 1.78.0 — khoá use case `SR-02.2-VAC` (tuyến + ba hàng từ khoá + hàng trường + ba hàng ams_required_fields BẰNG hàng SR-02.1-VAC, chỉ khác use_case — test ép bằng nhau) → wf_ams_sr_02_2_vac; từ khoá VADS: kiểm tra / xem / tra cứu / chọn / áp + khuyến mãi / KM / CTKM (mã KM-dddd-dddd đứng một mình KHÔNG là từ khoá), loại trừ hoá đơn / HĐĐT / HĐ / VAT / Pay_Core / lỗi / phiếu khám / báo cáo / tồn kho; trên VADS «Check thao tác chọn KM trên đơn …» nay vào SR-02.2-VAC (trước đây SR-17.1; golden sr021v_promotion_title_stays_out đổi đúng kỳ vọng đó). routes 1.16.0, keywords 1.24.0, fields 1.31.0, ams_required_fields 1.3.0; làn VADS duy nhất s07c_exam_action nhận thêm wf_ams_sr_02_2_vac, s07c_action loại nó, làn FADS không đổi.",
     "#2086 (SR-02.1 chuỗi Vaccine, VADS): W1-01 1.76.0 — khoá use case `SR-02.1-VAC` (tuyến + ba hàng từ khoá/bảng) → wf_ams_sr_02_1_vac; bảng ams_required_fields 1.2.0 thêm cột `tier` (rỗng = luật có nhãn; `fallback` = bậc dự phòng của CÙNG trường, chỉ nhận khi không luật nào khác của trường khớp) và ba hàng SR-02.1-VAC (order_code có nhãn SO/Chứng từ, order_code dự phòng 23 chữ số bắt đầu 58, description = mục Mô tả); bước s03l_line_values dùng biểu thức chung: một luật SAU không khớp KHÔNG còn ghi đè giá trị của luật TRƯỚC đã khớp, và hàng `fallback` không vào bản chiếu `required` của cổng (kiểm tương đương trên mọi use case hiện có, SR-23.3 W2 s00l_line_values dùng đúng biểu thức đó); Trên VADS «Check log thao tác … đơn hàng» nay vào SR-02.1-VAC (trước đây không vào quy trình nào; test_ams_2132 đổi đúng kỳ vọng đó). routes 1.15.0, keywords 1.22.0 (VADS, none_of mọi cách viết hoá đơn / khuyến mãi / voucher / mã giảm giá / Pay_Core / lỗi), fields 1.30.0; làn VADS duy nhất s07c_exam_action nhận thêm wf_ams_sr_02_1_vac, s07c_action loại nó, làn FADS không đổi.",
     "#2554: SR-23.3 kiểm một số đơn từ nội dung phiếu, nhận mẫu kiểm hóa đơn điện tử của FPT Shop và chuyển riêng theo số đơn. Chỉ nhận một số có nhãn trên cùng dòng từ phiếu hoặc người yêu cầu, trước khi kiểm các mục mô tả.",
@@ -4737,6 +4738,15 @@
         },
         {
           "use_case": "SR-02.2-VAC",
+          "field": "order_code",
+          "label": "mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58)",
+          "pattern": "(?s)\\A.*?(?<![\\da-z])(?P<line_value>58\\d{21})(?![\\da-z])",
+          "source": "text",
+          "ask": "ghi một mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
+          "tier": "fallback"
+        },
+        {
+          "use_case": "SR-02.2-VAC",
           "field": "description",
           "label": "nội dung cần kiểm tra (mục Mô tả)",
           "pattern": "(?m)^ *mo ta(?> loi(?: *\\(actual\\))?|)[ :]+[a-z0-9]|(?s:\\A(?!.*?(?:\\n *(?:shop|ma shop|so|so/chung tu|nguoi bao|mo ta)\\b|ams da tiep nhan ticket))[^\\n]*\\n[^\\n]*[a-z])",
@@ -4745,7 +4755,7 @@
           "tier": ""
         }
       ],
-      "version": "1.3.0"
+      "version": "1.4.0"
     }
   ],
   "worker": {
@@ -6880,7 +6890,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.78.0"
+      "version": "1.79.0"
     },
     {
       "data_classes": [
