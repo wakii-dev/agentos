@@ -35,11 +35,17 @@ def _w1_rows():
 
 
 def _gate(tickets, rows, use_case=VAC22):
-    """``order_code`` of each ticket through the W1 line step with ``rows`` as the table (the real step, the real expressions)."""
+    """Per ticket ``(order_code, present, values)`` through the three places that read the code (W1 line step, the shared required check,
+    W1 ``s03r_required_values``) with ``rows`` as the table: the same evaluation as ``run_gate`` of the SR-02.1 test, over a given table."""
     steps = _w1_steps()
     data = [dict(use_case=use_case, required=rows, summary=t.get("summary", ""), description=t.get("description", ""),
                  comments=t.get("comments", []), reporter="sangpt19", reporter_name="", supplied="", excluded_indexes="") for t in tickets]
-    return [p["order_code"] for p in _derive(steps["s03l_line_values"], data)]
+    pre = _derive(steps["s03l_line_values"], data)
+    gate = required_check([dict(use_case=use_case, required=p["required"], provided={"order_code": p["order_code"]}, description=r["description"],
+                                summary=r["summary"], comments=r["comments"], attachments=[], agent_comment_times=[]) for p, r in zip(pre, data, strict=True)])
+    vals = _derive(steps["s03r_required_values"], [dict(rules=g["rules"], initial_present=g["present"], provided=g["provided"], text=g["text"],
+                                                        ticket_raw=g["ticket_raw"]) for g in gate])
+    return [(p["order_code"], v["present"], v["values"]) for p, v in zip(pre, vals, strict=True)]
 
 
 def _expected22():
@@ -53,9 +59,13 @@ def _expected22():
 
 
 def _wrong22(rows):
+    """Vectors whose order code, value, «present» of the code or description bit differ from the strict SR-02.2 expectation
+    (the first code for the 5 CHANGED vectors, never ``!= ''``)."""
     got = _gate([t for _n, t, _c, _d in VECTORS], rows)
     exp = _expected22()
-    return {n for (n, *_), g in zip(VECTORS, got, strict=True) if g != exp[n]}
+    return {n for (n, _t, _c, desc), (c, present, values) in zip(VECTORS, got, strict=True)
+            if c != exp[n] or values.get("order_code", "") != exp[n] or not present or present[0] != (1 if exp[n] else 0)
+            or (desc is not None and (len(present) < 2 or present[1] != desc))}
 
 
 # ---------------------------------------------------------------------------------------------- W1: the row
@@ -64,6 +74,13 @@ def test_the_five_two_code_vectors_read_the_first_code_and_the_other_thirty_are_
     exp = _expected22()
     assert {n for n, *_ in VECTORS if exp[n] != next(c for m, _t, c, _d in VECTORS if m == n)} == CHANGED
     assert all(exp[n] for n in CHANGED)  # strict: the first code, never "non-empty"
+
+
+def test_the_vector_check_covers_present_and_the_description_bit_not_only_the_code():
+    """Red when the check is weakened back to «order_code only»: a never-matching description row leaves every code right but 29 of 35 vectors wrong."""
+    rows = _w1_rows()
+    next(r for r in rows if r["use_case"] == VAC22 and r["field"] == "description")["pattern"] = "(?P<value>ZZZNEVERZZZ)"
+    assert len(_wrong22(rows)) == 29 and len(VECTORS) == 35
 
 
 def test_the_added_row_is_what_makes_the_difference():
