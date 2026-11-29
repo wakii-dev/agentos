@@ -96,7 +96,7 @@ def test_w1_01_binds_the_new_definitions():
     steps = {s["id"]: s for s in _wf("wf_ams_w1_01")["definition"]["steps"]}
     assert steps["s07a_project_key"]["skill_ref"] == {"skill_id": ROUTE, "version": "1.1.0"}
     assert steps["s07d_fields"]["skill_ref"] == {"skill_id": PLAN, "version": "1.3.0"}
-    assert _table("ams_use_case_keywords")["version"] == "1.20.0"  # #2486: SR-04.2 «xóa/hủy tài khoản gia đình», «TKGĐ»
+    assert _table("ams_use_case_keywords")["version"] == "1.21.1"  # #2486: SR-04.2 «xóa/hủy tài khoản gia đình», «TKGĐ»
 
 
 # ── R-7: classification golden on the real table ────────────────────────────────────────────
@@ -173,7 +173,7 @@ def test_every_keyword_row_carries_none_of():
     rows = _table("ams_use_case_keywords")["rows"]
     assert all(isinstance(r["none_of"], list) for r in rows)
     with_exclusions = {(r["use_case"], r["all_of"][0]) for r in rows if r["none_of"]}
-    assert {u for u, _ in with_exclusions} == {"INC-02.3", "INC-03.1", "SR-23.1"}  # #2389 AD-26: INC-02.3 excludes «thông số»
+    assert {u for u, _ in with_exclusions} == {"INC-02.3", "INC-03.1", "SR-23.1", "SR-23.3"}  # #2389 AD-26: INC-02.3 excludes «thông số»
 
 
 # ── R-4: a ticket written without diacritics ─────────────────────────────────────────────────

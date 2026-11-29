@@ -310,6 +310,44 @@
       },
       "fixture_by_argument": "orderCode",
       "fixture_overrides": {
+        "57000000000000000000201": {
+          "transactionCode": "57000000000000000000201",
+          "form": "1",
+          "symBill": "C26TMK",
+          "typeBill": "01GTKT",
+          "invoiceType": 1,
+          "delaySign": 0,
+          "invoiceDate": "2026-11-04T03:26:00.000Z",
+          "status": 1,
+          "statusCQT": 1,
+          "sellerTaxNumber": "MST-MOCK-SELLER",
+          "shopCode": "SHOP-MOCK-01",
+          "numBill": "0000201",
+          "total": 5680000
+        },
+        "57000000000000000000202": {
+          "$tool_error": "call failed, status: 403, response: {\"error\":{\"code\":null,\"message\":\"Mock: no e-invoice for this transaction code\",\"details\":null,\"data\":{},\"validationErrors\":null}}"
+        },
+        "57000000000000000000204": {
+          "$tool_error": "call failed, status: 403, response: {\"error\":{\"code\":null,\"message\":\"Mock: no e-invoice for this transaction code\",\"details\":null,\"data\":{},\"validationErrors\":null}}"
+        },
+        "57000000000000000000205": {
+          "transactionCode": "57000000000000000000205",
+          "form": "1",
+          "symBill": "C26TMK",
+          "typeBill": "01GTKT",
+          "invoiceType": 1,
+          "delaySign": 2,
+          "invoiceDate": "2026-10-01T02:31:00",
+          "status": 1,
+          "statusCQT": 1,
+          "sellerTaxNumber": "MST-MOCK-SELLER",
+          "shopCode": "SHOP-MOCK-02",
+          "numBill": "0000205",
+          "total": 2490000,
+          "buyerTaxNumber": "MST-MOCK-0205",
+          "buyerCompany": "Công ty Mock 0205"
+        },
         "ICT-MOCK-0201": {
           "transactionCode": "ICT-MOCK-0201",
           "form": "1",
@@ -517,6 +555,23 @@
       },
       "fixture_by_argument": "orderCode",
       "fixture_overrides": {
+        "57000000000000000000202": {
+          "transactionCode": "57000000000000000000202",
+          "form": "1",
+          "symBill": "C26TTM",
+          "typeBill": "01GTKT",
+          "invoiceType": 1,
+          "delaySign": 0,
+          "invoiceDate": "2026-11-05T08:05:00+00:00",
+          "status": 0,
+          "statusCQT": 0,
+          "sellerTaxNumber": "MST-MOCK-SELLER",
+          "shopCode": "SHOP-MOCK-01",
+          "total": 900000
+        },
+        "57000000000000000000204": {
+          "$tool_error": "call failed, status: 403, response: {\"error\":{\"code\":null,\"message\":\"Mock: no e-invoice for this transaction code\",\"details\":null,\"data\":{},\"validationErrors\":null}}"
+        },
         "ICT-MOCK-0202": {
           "transactionCode": "ICT-MOCK-0202",
           "form": "1",

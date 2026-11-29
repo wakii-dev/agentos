@@ -142,8 +142,9 @@ def test_route_fields_and_dispatch_carry_sr_23_3():
     assert {"use_case": "SR-23.3", "workflow_id": SR233, "needs_confirmation": 0, "concludes": True} in _table("ams_use_case_routes", pack)["rows"]
     assert {"project": "FADS", "use_case": "SR-23.3", "pl": "", "epic": "", "assignee": "",
             "monitor_only": True, "monitor_ams_required": False} in _table("ams_use_case_fields", pack)["rows"]
-    allowed = _steps(pack)["s07c_action"]["params"]["allowed_targets"]
-    assert SR233 in allowed and len(allowed) == len(set(allowed))
+    steps = _steps(pack)
+    assert SR233 in steps["s07c_order_action"]["params"]["allowed_targets"]
+    assert SR233 not in steps["s07c_action"]["params"]["allowed_targets"]
 
 
 # ── chat routing: SR-02.1 does not claim the «log thao tác» sentences of wf_ams_log_trace ────
@@ -215,3 +216,67 @@ def test_the_log_trace_still_owns_the_sentences_sr_02_1_gave_up():
     trace = _intent("wf_ams_log_trace", "ams-log-trace.json")["intent"]["examples"]
     assert "check log thao tác của đơn FPT Shop: ai tạo đơn, ai thu tiền, hoàn tất lúc mấy giờ" in trace
     assert any("log thao tác" in e for e in trace)
+
+
+def test_invoice_template_wording_wins_or_surfaces_a_visible_promotion_tie():
+    from services.tests.test_ams_2085_sr233_pack import GOAL, TEMPLATE
+
+    rows = _rows()
+    new_rows = [r for r in rows if r["use_case"] == "SR-23.3" and (
+        r["none_of"] or any(p.startswith("(?i)th[ôo]ng") for p in r["all_of"]))]
+    assert len(new_rows) == 2
+    before = [r for r in rows if r not in new_rows]
+    for goal in (GOAL, "Mong muốn: kiểm tra giúp em thời gian xuất hoá đơn điện tử",
+                 "Mong muốn: kiểm tra thời gian xuất hóa đơn của đơn hàng",
+                 "Mong muốn: check giúp giờ xuất hoá đơn điện tử",
+                 "Mong muốn: xem thời gian phát hành hoá đơn điện tử"):
+        text = "Kiểm tra đơn hàng " + TEMPLATE.replace(GOAL, goal)
+        assert _route("FADS-1", text) == "SR-23.3"
+        assert _route("FADS-1", text, rules=before) == "SR-23.1"
+    tie = _derived("FADS-1", TEMPLATE.replace(GOAL, "Mong muốn: kiểm tra giúp khuyến mãi và hóa đơn"))
+    assert tie["use_case"] == "" and tie["kw_hits"] == ["SR-23.2", "SR-23.3"]
+    assert "SR-23.2 / SR-23.3" in tie["route_reason"]
+    for project in ("TADS", "VADS"):
+        assert "SR-23.3" not in {r["use_case"] for r in _derived(f"{project}-1", TEMPLATE)["kw_hit_rules"]}
+
+
+@pytest.mark.parametrize(("expected", "template"), [
+    ("SR-23.1", ("Số đơn hàng: 314381061191793593393161\n"
+                 "Mô tả hành động cần check: kiểm tra user thao tác tạo đơn, thu tiền và hoàn tất đơn\n"
+                 "Mã user thao tác: 106119\n"
+                 "Mong muốn: kiểm tra giúp user nào đã thao tác trên đơn và thời gian tạo đơn, thu tiền, hoàn tất")),
+    ("SR-23.2", ("Mã đơn hàng: 314381061191793593393161\n"
+                 "Mã CTKM: KM-1026-0151\nThời gian áp dụng: 25/11/2026 10:20\nMã user thao tác: 106119\n"
+                 "Mong muốn: kiểm tra giúp khuyến mãi có áp đúng không")),
+])
+def test_a_blank_invoice_header_keeps_the_completed_templates_route(expected, template):
+    assert _route("FADS-1", template) == expected
+    for header in ("Thông tin hóa đơn điện tử:", "*Thông tin hóa đơn điện tử:*", "Thông tin hóa đơn điện tử: | |"):
+        for text in (template + "\n" + header, header + "\n" + template):
+            assert _route("FADS-1", text) == expected, text
+
+
+def test_order_lane_and_generic_lane_are_exclusive_and_own_their_stop_reason():
+    from services.runtime.specs.guard import eval_guard_tristate
+    from services.runtime.specs.run_terminal import degrade_causes
+
+    steps = _steps()
+    generic, order = (steps[s] for s in ("s07c_action", "s07c_order_action"))
+    for target, project, active in (
+        ("wf_ams_sr_23_1", "FADS", (False, True)),
+        (SR233, "FADS", (False, True)),
+        ("wf_ams_sr_23_2", "FADS", (True, False)),
+        ("wf_ams_inc_11_1", "TADS", (False, False)),
+    ):
+        values = {
+            "s03_evaluator": {"verdict": {"blocked": 0}},
+            "s07b_route": {"rows_mapped": [{"workflow_id": target}]},
+            "s07d_fields": {"rows_derived": [{"applies": 1, "monitor": "70480"}]},
+            "s01t_tracking": {"rows_derived": [{"skip": False}]},
+            "s07a_project_key": {"rows_derived": [{"project_key": project}]},
+        }
+        assert tuple(eval_guard_tristate(s["guard"], values) for s in (generic, order)) == active
+        values["s03_evaluator"]["verdict"]["blocked"] = 1
+        assert all(eval_guard_tristate(s["guard"], values) is False for s in (generic, order))
+        assert tuple(bool(degrade_causes([s], {s["id"]: {"skipped": True}}, vars_=values))
+                     for s in (generic, order)) == active

@@ -325,11 +325,8 @@ def test_golden_passes_offline(definitions, tmp_path, wf, monkeypatch):
     monkeypatch.setattr(_ref_document, "read_document", access.fake_read_document)  # OCR
     golden = GOLDEN / f"{wf}.jsonl"
     if wf == "wf_ams_w1_01":
-        header, *cases = golden.read_text("utf-8").splitlines()
-        # The FADS subset is run on fptshop in test_ams_2126_sr231_pack.
         golden = tmp_path / golden.name
-        picked = [line for line in cases if not json.loads(line)["id"].startswith("sr231_")]
-        golden.write_text("\n".join([header, *picked]) + "\n", encoding="utf-8")
+        golden.write_text("\n".join(access.long_chau_scanner_lines()) + "\n", encoding="utf-8")
     rc, scores = _score(definitions, golden, tmp_path / wf)
     assert rc == 0, [c for c in scores["cases"] if not c["strict"]]
     assert scores["metrics"]["decision_strict"] == 1.0
@@ -785,7 +782,7 @@ def test_inc21_boom_tickets_route_to_their_workflow_and_exclusions_do_not():
     assert {t["name"]: t["version"] for t in pack["tables"]
             if t["name"] in ("ams_use_case_routes", "ams_use_case_keywords",
                              "ams_use_case_fields")} == {
-        "ams_use_case_routes": "1.14.0", "ams_use_case_keywords": "1.20.0",
+        "ams_use_case_routes": "1.14.0", "ams_use_case_keywords": "1.21.1",
         "ams_use_case_fields": "1.29.0"}  # #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.1 + INC-12.3 fields (ci sync: above 1.11.0 / 1.13.0 / 1.21.0); #2053 INC-02.3 five FADS keyword rows (1.13.0); #2205 SR-24.01 (route, 6 TADS keyword rows, fields; one minor above ci 1.9.0 / 1.10.0 / 1.20.0); #2293 INC-13.1 route / keyword / monitor_ams_required; #2219 INC-19.1 monitor_ams_required; #2177 INC-07.1 monitor_ams_required; #2263 SR-05.1 row (1.17.0); #2090 SR-22.2 monitor_ams_required; #2253 INC-20.1 merged into INC-03.1 (route + keyword rows); #2091 INC-11.1 row TADS → VADS (OQ-16); #2218 monitor_ams_required; #2171 INC-14.1 monitor_only; #2132 SR-22.1 (route, TADS «log thao tác» row, fields); #2090 SR-22.2 (route, its TADS keyword rows, fields; keywords 1.8.0 voucher + KM); #2126 SR-23.1 (T-2: its 3 FADS keyword rows); #2077 SR-22.3 + keyword project; #2084 SR-23.2;
     # #2091 INC-11.1; #2055 INC-15.2; #2085 SR-23.3 (1.5.1: problem rows 0.05, review P2-7;
     # fields 1.9.0: ci already ships 1.8.0 with the INC-15.2 row — review F-1)

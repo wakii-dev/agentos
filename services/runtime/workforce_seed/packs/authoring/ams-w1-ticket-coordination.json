@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2554: SR-23.3 kiểm một số đơn từ nội dung phiếu, nhận mẫu kiểm hóa đơn điện tử của FPT Shop và chuyển riêng theo số đơn. Chỉ nhận một số có nhãn trên cùng dòng từ phiếu hoặc người yêu cầu, trước khi kiểm các mục mô tả.",
     "#2552 (E2E FADS-52771): W1-01 1.74.1, bảng mục bắt buộc 1.1.16. SR-23.1 nhận nhãn «Mô tả hành động cần check:» và «Mong muốn: kiểm tra giúp …» của mẫu ticket AMS. Nghiệp vụ chỉ sửa ở pack thành phẩm.",
     "#2552: W1-01 1.74.0 đọc bốn mục bắt buộc của SR-23.1 (1.1.15), nhận diện theo từ khóa (1.20.0) và chuyển số đơn lấy từ nội dung phiếu. Nghiệp vụ chỉ sửa ở pack thành phẩm.",
     "#2091: W1-02 1.52.1 dùng bảng đội 1.6.0. VADS / rsa_vaccine: AnhBLV1, tên đăng nhập Jira cần AMS kiểm. Chỉ điền người phụ trách ở pack thành phẩm.",
@@ -1612,7 +1613,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.74.1",
+      "version": "1.75.1",
       "status": "published"
     },
     "wf_ams_w1_02": {
