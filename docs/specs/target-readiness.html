@@ -84,6 +84,7 @@
     <table>
       <tr><th>Date</th><th>Change</th></tr>
       <tr><td>2026-11-29</td><td>Lát 1 (nền tảng): luật <code>unrunnable</code> dùng chung + thao tác <code>target_readiness</code>. Không pack nào dùng thao tác này; hành vi mọi workflow hiện có không đổi.</td></tr>
+      <tr><td>2026-11-29</td><td>Lát 2 (pack/library): <code>table_lookup@1.1.0</code> (library-table 1.30.0) = phép nối 1.0.0 + <code>target_readiness</code>; W1-01 1.81.0 dùng ở <code>s07b_route</code> (<code>workflow_column: workflow_id</code>): đích chưa phát hành / chưa cài ở tenant của lượt chạy ⇒ dòng tuyến trống (trạng thái «AMS chọn tay» có sẵn) + <code>target_cause</code>; evaluator có fact <code>route_cause</code> + check <code>use_case_unavailable</code>; <code>s07c_action</code> thêm hai câu lý do (<code>not_published</code>, <code>not_found</code>). Khoảng hở còn lại: chat / nhập tay (<code>ib_own_route</code> vẫn <code>table_lookup@1.0.0</code>).</td></tr>
     </table>
   </section>
 
@@ -129,7 +130,7 @@
       <tr><td>T-1</td><td><code>unrunnable</code> + <code>CAUSE_OF_CODE</code> + <code>target_cause</code> trong <code>targets.py</code>; cổng gọi <code>unrunnable</code></td><td>M</td><td>—</td><td>✅</td></tr>
       <tr><td>T-2</td><td>Thao tác <code>target_readiness</code> + đăng ký + schema</td><td>M</td><td>T-1</td><td>✅</td></tr>
       <tr><td>T-3</td><td>Test offline + test PG (dòng thật, id dùng chung HO, chéo tenant, dòng vắng)</td><td>M</td><td>T-2</td><td>✅</td></tr>
-      <tr><td>T-4</td><td>Lát 2 (pack/library dùng thao tác): ngoài lát này</td><td>M</td><td>T-3</td><td>⬜</td></tr>
+      <tr><td>T-4</td><td>Lát 2 (pack/library dùng thao tác): <code>table_lookup@1.1.0</code>, W1-01 1.81.0, evaluator, hai câu lý do, golden theo tenant từng ca, <code>test_ams_2559_route_not_runnable.py</code></td><td>M</td><td>T-3</td><td>✅</td></tr>
     </table>
   </section>
 
