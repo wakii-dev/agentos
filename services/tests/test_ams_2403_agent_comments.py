@@ -323,6 +323,50 @@ def _card_cases():
     return out
 
 
+# Pinned inventory of every ams_ticket_required_check caller the walker visits (trials excluded):
+# a dropped or added caller is a diff here AND fails the table / orphan-reader cross-checks.
+CALLER_INVENTORY = [
+    'ams-w1-ticket-coordination.json::wf_ams_w1_01::s03l_comment_history',
+    'ams-w1-ticket-coordination.json::wf_ams_w1_01::s03r_required',
+    'ams-w2-order-payment-investigation.json::wf_ams_inc_14_1::s00r_required',
+    'ams-w2-order-payment-investigation.json::wf_ams_inc_15_1::ib_required',
+    'ams-w2-order-payment-investigation.json::wf_ams_inc_21_1::s00r_required',
+    'ams-w2-order-payment-investigation.json::wf_ams_sr_02_1_vac::s00l_comment_history',
+    'ams-w2-order-payment-investigation.json::wf_ams_sr_02_1_vac::s00r_required',
+    'ams-w2-order-payment-investigation.json::wf_ams_sr_02_2_vac::s00l_comment_history',
+    'ams-w2-order-payment-investigation.json::wf_ams_sr_02_2_vac::s00r_required',
+    'ams-w2-order-payment-investigation.json::wf_ams_sr_13_1::s00r_required',
+    'ams-w2-order-payment-investigation.json::wf_ams_sr_22_1::s00r_required',
+    'ams-w2-order-payment-investigation.json::wf_ams_sr_22_2::s00r_required',
+    'ams-w2-order-payment-investigation.json::wf_ams_sr_23_1::s00r_required',
+    'ams-w2-order-payment-investigation.json::wf_ams_sr_23_2::s00r_required',
+    'ams-w2-order-payment-investigation.json::wf_ams_sr_23_3::s00l_comment_history',
+    'ams-w2-order-payment-investigation.json::wf_ams_sr_23_3::s00r_required',
+    'authoring/ams-w2-order-payment-investigation.json::workflows/wf_ams_inc_14_1::s00r_required',
+    'authoring/ams-w2-order-payment-investigation.json::workflows/wf_ams_inc_21_1::s00r_required',
+    'authoring/blocks/ams_ticket_intake.json::<root>::ib_required',
+    'authoring/fragments/wf_ams_sr_02_1_vac.json::wf_ams_sr_02_1_vac::s00l_comment_history',
+    'authoring/fragments/wf_ams_sr_02_1_vac.json::wf_ams_sr_02_1_vac::s00r_required',
+    'authoring/fragments/wf_ams_sr_02_2_vac.json::wf_ams_sr_02_2_vac::s00l_comment_history',
+    'authoring/fragments/wf_ams_sr_02_2_vac.json::wf_ams_sr_02_2_vac::s00r_required',
+    'authoring/fragments/wf_ams_sr_13_1.json::wf_ams_sr_13_1::s00r_required',
+    'authoring/fragments/wf_ams_sr_22_1.json::wf_ams_sr_22_1::s00r_required',
+    'authoring/fragments/wf_ams_sr_22_2.json::wf_ams_sr_22_2::s00r_required',
+    'authoring/fragments/wf_ams_sr_23_1.json::wf_ams_sr_23_1::s00r_required',
+    'authoring/fragments/wf_ams_sr_23_2.json::wf_ams_sr_23_2::s00r_required',
+    'authoring/fragments/wf_ams_sr_23_3.json::wf_ams_sr_23_3::s00l_comment_history',
+    'authoring/fragments/wf_ams_sr_23_3.json::wf_ams_sr_23_3::s00r_required',
+    'drafts/ams-w2-order-payment-investigation.json::wf_ams_inc_14_1::s00r_required',
+    'drafts/ams-w2-order-payment-investigation.json::wf_ams_inc_21_1::s00r_required',
+]
+
+
+def test_caller_inventory_is_pinned():
+    found = sorted(x for rel, doc in all_packs() for x in inventory(doc, rel))
+    assert found == CALLER_INVENTORY, (
+        f'dropped: {sorted(set(CALLER_INVENTORY) - set(found))} added: {sorted(set(found) - set(CALLER_INVENTORY))}')
+
+
 def test_all_caller_copies_bind_the_right_ticket_and_dependency():
     seen = 0
     problems = []
