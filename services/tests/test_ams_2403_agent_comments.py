@@ -326,25 +326,14 @@ def all_packs():
             yield path.relative_to(PACKS).as_posix(), json.loads(path.read_text())
 
 
-class KnownGap(AssertionError):
-    """Raised only for the one known SR-13.1 gap, so the strict xfail swallows nothing else."""
-
-
-SR131_GAP = (f'{FINISHED[1]}::wf_ams_sr_13_1::s00r_required: {NOTE} is not declared on a result '
-             'card for this step')
-
-
 def _card_cases():
-    sr131 = pytest.mark.xfail(strict=True, raises=KnownGap,
-                              reason='#2562 part 2: SR-13.1 result card')
     out = []
     for rel in FINISHED:
         doc = json.loads((PACKS / rel).read_text())
         for path, x, by in _containers(doc):
             if _callers(by):
                 scope = _scope(path, x)
-                out.append(pytest.param(rel, scope, id=scope,
-                                        marks=sr131 if scope == 'wf_ams_sr_13_1' else ()))
+                out.append(pytest.param(rel, scope, id=scope))
     return out
 
 
@@ -545,8 +534,8 @@ MUTATIONS = [
 
 def test_the_contract_rejects_the_known_defects():
     docs = {rel: json.loads((PACKS / rel).read_text()) for rel in FINISHED}
-    for rel, doc in docs.items():  # unmutated baseline: only the SR-13.1 card gap (#2562 part 2)
-        assert [m for m in contract_violations(doc, rel, cards=True) if m != SR131_GAP] == []
+    for rel, doc in docs.items():  # unmutated baseline: the contract holds with no exception
+        assert contract_violations(doc, rel, cards=True) == []
     missed = []
     for label, rel, mutate, detect, expect in MUTATIONS:
         before = set(detect(docs[rel], rel))
@@ -585,11 +574,6 @@ def test_undated_or_unreadable_ticket_comments_are_kept():
 def test_warnings_are_declared_on_result_cards(rel, scope):
     doc = json.loads((PACKS / rel).read_text())
     mine = [m for m in contract_violations(doc, rel, cards=True) if m.startswith(f'{rel}::{scope}::')]
-    if scope == 'wf_ams_sr_13_1':  # #2562 part 2: exactly this one message is the known gap
-        assert mine in ([], [SR131_GAP]), '\n'.join(mine)
-        if mine:
-            raise KnownGap(mine[0])
-        return
     assert not mine, '\n'.join(mine)
 
 

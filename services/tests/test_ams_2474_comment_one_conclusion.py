@@ -579,7 +579,7 @@ def test_inc_21_1_note_carries_each_skus_result_and_cause():
 
 @pytest.mark.parametrize(("stem", "wid", "version"), [
     (W4, "wf_ams_inc_02_3", "1.9.0"), (W2, "wf_ams_inc_08_1", "1.11.0"),
-    (W2, "wf_ams_sr_13_1", "2.2.1"), (W6, "wf_ams_sr_05_1", "1.5.3")])  # SR-05.1: #2504 #2525 #2532, 1.5.3: #2534
+    (W2, "wf_ams_sr_13_1", "2.2.2"), (W6, "wf_ams_sr_05_1", "1.5.3")])  # SR-05.1: #2504 #2525 #2532, 1.5.3: #2534
 def test_the_fixed_use_cases_are_republished_with_a_changelog(stem, wid, version):
     pack = _pack(stem)
     assert _uc(stem, wid, pack)["version"] == version
