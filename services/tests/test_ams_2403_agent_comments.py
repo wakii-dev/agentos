@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 
 import pytest
 
@@ -144,41 +145,191 @@ def test_multiple_tickets_keep_rows_separate_and_empty_comments_are_valid():
     assert [r['complete'] for r in result] == [1, 0, 1]
 
 
-def test_all_caller_copies_bind_the_right_ticket_and_dependency():
-    found = []
+CALLER = 'ams_ticket_required_check'
+READER = {'skill_id': 'ticket_agent_comments', 'version': '1.0.0'}
+W1_READER = 's03r_required_agent_comments'  # the one reader that reads ${ticket.key}
+TABLE = '${table.ams_required_fields}'
+TIMES = re.compile(r'\$\{(\w+)\.rows\}')
+FINISHED = ('ams-w1-ticket-coordination.json', 'ams-w2-order-payment-investigation.json')
+NOTE = 'agent_comment_note'
 
-    def walk(x, path):
-        if isinstance(x, dict):
-            steps = x.get('steps')
-            if isinstance(steps, (list, dict)):
-                by_id = steps if isinstance(steps, dict) else {s['id']: s for s in steps if 'id' in s}
-                for sid, s in by_id.items():
-                    if s.get('skill_ref', {}).get('skill_id') != 'ams_ticket_required_check':
-                        continue
-                    found.append(path)
-                    fid = sid + '_agent_comments'
-                    f = by_id[fid]
-                    assert f['skill_ref'] == {'skill_id': 'ticket_agent_comments', 'version': '1.0.0'}
-                    assert f['inputs']['issue_key'] == ('${ticket.key}' if sid == 's03r_required'
-                                                       else '${issue_key}')
-                    if 'authoring/ams-w2' not in str(path):
-                        assert fid in s['depends_on']
-                        assert set(f['depends_on']) == set(s['depends_on']) - {fid}
-                    assert s['skill_ref']['version'] == '1.2.0'
-                    assert all(r['agent_comment_times'] == '${' + fid + '.rows}'
-                               for r in s['inputs']['rows'])
-            for v in x.values():
-                walk(v, path)
-        elif isinstance(x, list):
-            for v in x:
-                walk(v, path)
 
-    for path in PACKS.rglob('*.json'):
+def _containers(x, path=()):
+    """Every dict that holds `steps`: (path, dict, {step_id: step}). Same reach as the old walker."""
+    if isinstance(x, dict):
+        steps = x.get('steps')
+        if isinstance(steps, (list, dict)):
+            by = steps if isinstance(steps, dict) else {
+                s['id']: s for s in steps if isinstance(s, dict) and 'id' in s}
+            yield path, x, by
+        for k, v in x.items():
+            yield from _containers(v, (*path, str(k)))
+    elif isinstance(x, list):
+        for i, v in enumerate(x):
+            yield from _containers(v, (*path, str(i)))
+
+
+def _scope(path, x):
+    return x.get('workflow_id') or '/'.join(path) or '<root>'
+
+
+def _callers(by):
+    return {sid: s for sid, s in by.items()
+            if (s.get('skill_ref') or {}).get('skill_id') == CALLER}
+
+
+def _step_rows(s):
+    rows = (s.get('inputs') or {}).get('rows')
+    return rows if isinstance(rows, list) else []
+
+
+def _deps(s):
+    return set(s.get('depends_on') or [])
+
+
+def _is_history(s):
+    """A step that only reads history: it has rows and every row has `required` == []."""
+    rows = _step_rows(s)
+    return bool(rows) and all(r.get('required') == [] for r in rows)
+
+
+def _gate_partners(by, sid):
+    """Gate callers (some row has a real `required`) whose `comments` and `agent_comment_times`
+    are string-equal to this step's, row by row. Non-empty: a twin must name a real gate."""
+    mine = [(r.get('comments'), r.get('agent_comment_times')) for r in _step_rows(by[sid])]
+    if not mine or not all(isinstance(c, str) and c and isinstance(t, str) and t for c, t in mine):
+        return []
+    return [g for g, v in _callers(by).items() if g != sid and not _is_history(v)
+            and [(r.get('comments'), r.get('agent_comment_times')) for r in _step_rows(v)] == mine]
+
+
+def _twin_partners(by, sid):
+    return _gate_partners(by, sid) if _is_history(by[sid]) else []
+
+
+def _downstream(by, rid):
+    """Steps that transitively depend on `rid`, proven from the depends_on graph."""
+    out, grew = set(), True
+    while grew:
+        grew = False
+        for sid, s in by.items():
+            if sid not in out and (rid in _deps(s) or out & _deps(s)):
+                out.add(sid)
+                grew = True
+    return out
+
+
+def _binding_violations(rel, scope, by):
+    bad = []
+    for sid, s in _callers(by).items():
+        def fail(msg, sid=sid):
+            bad.append(f'{rel}::{scope}::{sid}: {msg}')
+
+        if (s.get('skill_ref') or {}).get('version') != '1.2.0':
+            fail(f"skill version {(s.get('skill_ref') or {}).get('version')!r} != '1.2.0'")
+        rows = _step_rows(s)
+        if not rows:
+            fail('no rows to bind agent_comment_times on')
+            continue
+        matches = [TIMES.fullmatch(r['agent_comment_times']) if isinstance(
+            r.get('agent_comment_times'), str) else None for r in rows]
+        if not all(matches):
+            fail('every row must bind agent_comment_times to ${<reader>.rows}, got '
+                 f"{[r.get('agent_comment_times') for r in rows]!r}")
+            continue
+        readers = {m[1] for m in matches}
+        if len(readers) != 1:
+            fail(f'rows bind agent_comment_times to different readers {sorted(readers)}')
+            continue
+        rid = readers.pop()
+        reader = by.get(rid)
+        if reader is None:
+            fail(f'agent_comment_times reader {rid!r} is not a step of this workflow')
+            continue
+        if reader.get('skill_ref') != READER:
+            fail(f"reader {rid!r} is {reader.get('skill_ref')!r}, not {READER!r}")
+        want = '${ticket.key}' if rid == W1_READER else '${issue_key}'
+        if (reader.get('inputs') or {}).get('issue_key') != want:
+            fail(f"reader {rid!r} issue_key {(reader.get('inputs') or {}).get('issue_key')!r} != {want!r}")
+        if 'authoring/ams-w2' in rel:
+            continue
+        if rid not in _deps(s):
+            fail(f'depends_on does not contain its reader {rid!r}')
+        extra = _deps(s) - {rid} - _downstream(by, rid)
+        twin = bool(_twin_partners(by, sid)) and _deps(s) == {rid}
+        if extra != _deps(reader) and not twin:
+            fail(f'depends_on (minus reader and its downstream) {sorted(extra)} != reader depends_on '
+                 f'{sorted(_deps(reader))}')
+    return bad
+
+
+def _structure_violations(rel, scope, by):
+    """Cross-checks independent of the caller walk: no silently dropped caller, no orphan reader."""
+    bad = []
+    callers = _callers(by)
+    if not callers and any(TABLE in json.dumps(s) for s in by.values()):
+        bad.append(f'{rel}::{scope}: binds {TABLE} but has no {CALLER} caller')
+    bound = {r.get('agent_comment_times') for s in callers.values() for r in _step_rows(s)}
+    for sid, s in by.items():
+        if (s.get('skill_ref') or {}).get('skill_id') == 'ticket_agent_comments' \
+                and '${' + sid + '.rows}' not in bound:
+            bad.append(f'{rel}::{scope}::{sid}: reader is bound by no caller (orphan)')
+    return bad
+
+
+def _card_violations(rel, scope, x, by):
+    def has_note(sid):
+        return any(r.get('step') == sid and NOTE in (r.get('columns') or [])
+                   for r in x.get('result_steps') or [])
+
+    return [f'{rel}::{scope}::{sid}: {NOTE} is not declared on a result card for this step'
+            + ('' if not _is_history(s) else ' (and no gate twin declares it)')
+            for sid, s in _callers(by).items()
+            if not has_note(sid) and not any(has_note(g) for g in _twin_partners(by, sid))]
+
+
+def contract_violations(doc, rel, cards=False):
+    """The #2403 caller contract over one loaded pack dict; [] when it holds."""
+    bad = []
+    for path, x, by in _containers(doc):
+        scope = _scope(path, x)
+        bad += _binding_violations(rel, scope, by)
+        bad += _structure_violations(rel, scope, by)
+        if cards:
+            bad += _card_violations(rel, scope, x, by)
+    return bad
+
+
+def inventory(doc, rel):
+    return [f'{rel}::{_scope(p, x)}::{sid}' for p, x, by in _containers(doc) for sid in _callers(by)]
+
+
+def all_packs():
+    for path in sorted(PACKS.rglob('*.json')):
         if 'trials' not in path.parts:
-            walk(json.loads(path.read_text()), path)
-    # #2451: + SR-13.1 2.1.0 published + its authoring fragment (#2172, 6338feb4)
-    # #2171: + INC-14.1 2.1.0 s00r_required (finished pack, overlay, draft)
-    assert len(found) == 21
+            yield path.relative_to(PACKS).as_posix(), json.loads(path.read_text())
+
+
+def _card_cases():
+    sr131 = pytest.mark.xfail(strict=True, reason='#2562 part 2: SR-13.1 result card')
+    out = []
+    for rel in FINISHED:
+        doc = json.loads((PACKS / rel).read_text())
+        for path, x, by in _containers(doc):
+            if _callers(by):
+                scope = _scope(path, x)
+                out.append(pytest.param(rel, scope, id=scope,
+                                        marks=sr131 if scope == 'wf_ams_sr_13_1' else ()))
+    return out
+
+
+def test_all_caller_copies_bind_the_right_ticket_and_dependency():
+    seen = 0
+    problems = []
+    for rel, doc in all_packs():
+        problems += contract_violations(doc, rel)
+        seen += len(inventory(doc, rel))
+    assert seen and not problems, '\n'.join(problems)
 
 
 def test_golden_rerun_after_own_comment_keeps_8b(tmp_path):
@@ -203,14 +354,24 @@ def test_undated_or_unreadable_ticket_comments_are_kept():
     assert '31221' in out['ticket_raw'] and 'nội dung tay' in out['ticket_raw']
 
 
-def test_warnings_are_declared_on_result_cards():
-    for name in ('ams-w1-ticket-coordination.json', 'ams-w2-order-payment-investigation.json'):
-        pack = json.loads((PACKS / name).read_text())
-        for wf in pack['workflows']:
-            for step in wf['definition']['steps']:
-                if step.get('skill_ref', {}).get('skill_id') == 'ams_ticket_required_check':
-                    assert any(r['step'] == step['id'] and 'agent_comment_note' in r['columns']
-                               for r in wf['definition']['result_steps'])
+@pytest.mark.parametrize('rel,scope', _card_cases())
+def test_warnings_are_declared_on_result_cards(rel, scope):
+    doc = json.loads((PACKS / rel).read_text())
+    mine = [m for m in contract_violations(doc, rel, cards=True) if m.startswith(f'{rel}::{scope}::')]
+    assert not mine, '\n'.join(mine)
+
+
+def test_agent_comment_note_depends_only_on_comments_and_times():
+    # premise of the history-twin rule: same comments + times => same note, whatever else differs
+    times = asyncio.run(fetch_rows(Ledger([ledger_row(), ledger_row({'created': 'bad'})])))
+    comments = [{'created': UTC, 'body': 'Mã shop 31438'},
+                {'created': '2026-11-22T04:18:38.714Z', 'body': 'Mã shop 31221'}]
+    gate = row(comments, times)
+    twin = {**gate, 'required': [], 'summary': 'khác', 'description': 'khác', 'attachments': [],
+            'provided': {}, 'use_case': 'SR-23.3'}
+    notes = [required_check([r])[0]['agent_comment_note'] for r in (gate, twin)]
+    assert notes[0] == notes[1]
+    assert 'Có 1 bản ghi' in notes[0] and 'Đã bỏ 1 bình luận' in notes[0]
 
 
 def test_reader_preserves_duplicate_bodies_order_and_whitespace():
