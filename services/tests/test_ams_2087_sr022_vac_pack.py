@@ -111,12 +111,12 @@ def test_the_finished_workflow_is_the_fragment_scoped_to_long_chau_and_nothing_e
     pack, overlay = _load(W2), _load(PACKS / "authoring/ams-w2-order-payment-investigation.json")
     assert _load(FRAGMENT)["workflow"] == _wf(pack) and WF in overlay["include_workflows"]
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"] and f"workflow:{WF}" in pack["intent_labels"]
-    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.12" and _wf(pack)["version"] == "1.0.2"
+    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.13" and _wf(pack)["version"] == "1.1.0"
     assert _wf(pack)["source_ref"] == "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.2" and _wf(pack)["golden"].endswith("wf_ams_sr_02_2_vac.jsonl")
     # the workflows whose content this change did not touch keep their version (no rerun of concluded tickets)
     assert {w["id"]: w["version"] for w in pack["workflows"] if w["id"] in ("wf_ams_sr_02_1", "wf_ams_sr_02_1_vac", "wf_ams_sr_22_2", "wf_ams_sr_23_3", "wf_ams_inc_11_1", "wf_ams_inc_15_1")} == {
         "wf_ams_sr_02_1": "2.1.4", "wf_ams_sr_02_1_vac": "1.0.2", "wf_ams_sr_22_2": "1.1.8", "wf_ams_sr_23_3": "1.2.2", "wf_ams_inc_11_1": "2.1.0", "wf_ams_inc_15_1": "1.11.6"}
-    assert _table(pack, "ams_w2_conclusions")["version"] == "1.43.0"
+    assert _table(pack, "ams_w2_conclusions")["version"] == "1.44.0"
     assert _wf(pack, "wf_ams_sr_22_2")["id"] and pack["deployment"]["workflow_tenants"]["wf_ams_sr_22_2"] == ["long_chau"]
 
 
@@ -140,12 +140,12 @@ def test_the_order_is_read_once_then_each_code_as_the_monitor_in_a_loop_capped_a
     reads = [s["skill_ref"]["skill_id"] for s in definition["steps"] if s["skill_ref"]["skill_id"].startswith("mcp_")]
     assert reads == ["mcp_jira_requester_read_jira_get_issue", "mcp_vac_order_check_read_get_vaccine_order_check", "mcp_vac_promotion_read_get_vaccine_promotion_by_code"]
     order, promo = _steps()["s01a_get_vaccine_order_check"], _steps()["s02a_get_vaccine_promotion"]
-    assert order["for_each"]["max_items"] == 1 and order["guard"] == "s00b_ticket_facts.rows_derived.0.ready == 1"
+    assert order["for_each"]["max_items"] == 3 and order["guard"] == "s00b_ticket_facts.rows_derived.0.ready == 1"
     assert promo["for_each"] == {"actor_from": "${promo.monitor_email}", "as": "promo", "max_items": 5, "on_item_error": "continue",
-                                 "over": "${s01b_order_facts.rows_derived.0.promo_lookup}"}
-    assert promo["guard"] == "s01b_order_facts.rows_derived.0.promo_count" and promo["params"] == {"promotion_code": "${promo.promo_code}"}
-    cut = next(d for d in _steps()["s01b_order_facts"]["params"]["derivations"] if d["as"] == "promo_codes")["expr"]
-    assert cut == "col['lookup_all'][:5]"  # the cap sits BEFORE the loop: for_each raises above max_items, never truncates
+                                 "over": "${s01c_promo_plan.rows_derived.0.promo_lookup}"}
+    assert promo["guard"] == "s01c_promo_plan.rows_derived.0.promo_count" and promo["params"] == {"promotion_code": "${promo.promo_code}"}
+    cut = next(d for d in _steps()["s01c_promo_plan"]["params"]["derivations"] if d["as"] == "promo_codes")["expr"]
+    assert cut == "col['lookup_all'][:5] if col['any_read'] == 1 else []"  # the cap sits BEFORE the loop: for_each raises above max_items, never truncates
     assert "jira_add_comment" not in json.dumps(_steps()) and "jira_transition" not in json.dumps(_steps())
 
 
@@ -153,7 +153,7 @@ def test_the_hand_off_has_the_shape_of_the_sibling_and_only_two_targets():
     steps = _steps()
     a, b = steps["s03e_handoff"], steps["s03f_reply_handoff"]
     assert a["params"]["allowed_targets"] == ["wf_ams_w1_02"] and a["params"]["single_card"] is True and a["params"]["item_key"] == "${issue_key}:conclusion"
-    assert sorted(a["params"]["handoff_inputs"]) == sorted(["assignee_team", "epic", "evidence_filename", "evidence_ref", "issue_key", "issue_type", "labels",
+    assert sorted(a["params"]["handoff_inputs"]) == sorted(["assignee_team", "epic", "evidence_files", "evidence_filename", "evidence_ref", "issue_key", "issue_type", "labels",
                                                            "monitor", "pl", "project_key", "reply_cause", "reply_result", "ticket_note"])
     assert b["params"]["allowed_targets"] == ["wf_ams_w1_04"] and b["params"]["item_key"] == "${issue_key}:reply" and b["params"]["handoff_inputs"].keys() == {
         "cause", "greeting", "issue_key", "keep_status", "requester_action", "result"}
@@ -181,8 +181,8 @@ def test_nothing_the_ams_or_the_requester_reads_uses_technical_words_or_claims_a
         if r["use_case"] == VAC:
             texts += [r["requester_reply_result"], r["requester_reply_cause"]]
     texts += [r["reason"] for r in _steps()["s03a_detect"]["params"]["rules"]]
-    texts += list(_steps()["s03d_ticket_text"]["inputs"]["rows"][0]["stops"].values())
-    texts += [e["expr"] for s in ("s02c_check", "s03d_ticket_text") for e in _steps()[s]["params"]["derivations"] if e["as"] in ("detail_text", "summary_text", "malformed_note", "more_note", "ticket_note", "stop_reason", "requester_action")]
+    texts += [e["expr"] for e in _steps()["s03b_order_lines"]["params"]["derivations"] if e["as"] in ("stop_text", "stop_part", "done_part", "result_line", "action_line", "cause_line", "summary_line")]
+    texts += [e["expr"] for s in ("s02c_check", "s03d_ticket_text", "s00b_ticket_facts") for e in _steps()[s]["params"]["derivations"] if e["as"] in ("detail_text", "summary_text", "malformed_note", "more_note", "ticket_note", "stop_reason", "requester_action", "stop_first", "orders_note")]
     texts += [_steps()["s03c_evidence"]["inputs"]["source_note"], _steps()["s03c_evidence"]["inputs"]["title"]]
     assert texts and not [t for t in texts if TECHNICAL.search(t)], [t for t in texts if TECHNICAL.search(t)]
     assert d["steps"]  # (compiled by the golden below)
@@ -238,6 +238,8 @@ def test_every_verdict_of_the_design_has_a_golden_case_and_the_lane_of_each_is_t
     seen = {}
     for cid, c in _cases().items():
         d = c["expect"]["decisions"]
+        if cid.startswith("vac_multi_"):  # several orders: the lane of each is asserted in test_ams_2558 (the keys differ: s03c_evidence_orders)
+            continue
         seen.setdefault(d[DET], []).append(cid)
         a, b = d["outputs.s03e_handoff.target_workflow"], d["outputs.s03f_reply_handoff.target_workflow"]
         if d[DET] in REPLY_ONLY:
@@ -250,7 +252,8 @@ def test_every_verdict_of_the_design_has_a_golden_case_and_the_lane_of_each_is_t
 
 
 def test_the_stops_of_a_failed_read_are_neutral_and_never_claim_a_missing_permission():
-    stops = _steps()["s03d_ticket_text"]["inputs"]["rows"][0]["stops"]
+    expr = next(d for d in _steps()["s03b_order_lines"]["params"]["derivations"] if d["as"] == "stop_text")["expr"]
+    stops = dict(re.findall(r"'(\w+)': '([^']*)'", expr))
     for k in ("lookup_denied", "lookup_error", "promotion_not_read"):
         assert not re.search(r"chưa được phép|quyền|Monitor|từ chối", stops[k], re.I), k
     assert stops["lookup_denied"] == "Chưa đọc được đơn từ hệ thống bán hàng tiêm chủng, chưa rõ nguyên nhân. AMS kiểm tra và xử lý tiếp."
@@ -302,7 +305,7 @@ def test_a_malformed_code_is_shown_and_never_read():
 
 
 def test_at_most_five_codes_are_read_and_the_rest_is_said():
-    mutant = _mutant("s01b_order_facts", "promo_codes", "[:5]", "[:6]")
+    mutant = _mutant("s01c_promo_plan", "promo_codes", "[:5]", "[:6]")
     assert "vac_promo_six_codes_asked_only_five_are_read" in _failing(mutant, ["vac_promo_six_codes_asked_only_five_are_read"])
 
 
@@ -313,9 +316,10 @@ def test_a_code_only_on_the_order_is_shown_but_never_drives_the_verdict():
 
 def test_the_codes_on_the_order_come_from_promotion_group_never_from_the_null_id_promotions_row():
     pack = json.loads(W2.read_text("utf-8"))
-    step = next(s for s in _wf(pack)["definition"]["steps"] if s["id"] == "s01b_order_facts")
-    assert step["inputs"]["rows"][0]["groups"] == "${s01a_get_vaccine_order_check.items.0.promotionGroup?}"
-    step["inputs"]["rows"][0]["groups"] = "${s01a_get_vaccine_order_check.items.0.promotions?}"
+    step = next(s for s in _wf(pack)["definition"]["steps"] if s["id"] == "s01b_order_list")
+    d = next(x for x in step["params"]["derivations"] if x["as"] == "orders")
+    assert "'groups': map_value('promotionGroup', it, None)" in d["expr"]
+    d["expr"] = d["expr"].replace("'groups': map_value('promotionGroup', it, None)", "'groups': map_value('promotions', it, None)")
     assert _failing(pack, ["vac_promo_applied_ok_real_order"]) == {"vac_promo_applied_ok_real_order"}
 
 
@@ -345,7 +349,7 @@ def test_only_the_reviewed_verdicts_are_sent_straight_to_the_requester():
 def test_a_failed_order_read_reads_no_promotion():
     cases = _cases()
     for cid in ("vac_promo_order_not_found_403_oms_00602_is_a_reply", "vac_promo_other_403_on_the_order_is_a_neutral_stop", "vac_promo_order_500_is_a_neutral_stop",
-                "vac_promo_order_answer_for_another_order_is_a_neutral_stop", "vac_promo_two_order_codes_ask_once_and_read_nothing", "vac_promo_without_monitor_reads_nothing"):
+                "vac_promo_order_answer_for_another_order_is_a_neutral_stop", "vac_multi_requester_correction_comment_still_asks_once", "vac_promo_without_monitor_reads_nothing"):
         assert cases[cid]["expect"]["decisions"]["calls.vac-promotion-read.getVaccinePromotionByCode"] == 0, cid
 
 
@@ -367,8 +371,8 @@ def test_one_vads_lane_each_order_lane_guarded_by_its_own_workflows_and_project(
 def test_the_w1_tables_carry_the_new_use_case_and_every_changed_table_and_the_w1_workflow_moved_one_version():
     w1 = _load(W1)
     assert {t["name"]: t["version"] for t in w1["tables"] if t["name"] in ("ams_use_case_routes", "ams_use_case_keywords", "ams_use_case_fields", "ams_required_fields")} == {
-        "ams_use_case_routes": "1.16.0", "ams_use_case_keywords": "1.24.0", "ams_use_case_fields": "1.31.0", "ams_required_fields": "1.3.0"}
-    assert _wf(w1, "wf_ams_w1_01")["version"] == "1.78.0" and _load(PACKS / "authoring/ams-w1-ticket-coordination.json")["workflows"]["wf_ams_w1_01"]["version"] == "1.78.0"
+        "ams_use_case_routes": "1.16.0", "ams_use_case_keywords": "1.24.0", "ams_use_case_fields": "1.31.0", "ams_required_fields": "1.4.0"}
+    assert _wf(w1, "wf_ams_w1_01")["version"] == "1.79.0" and _load(PACKS / "authoring/ams-w1-ticket-coordination.json")["workflows"]["wf_ams_w1_01"]["version"] == "1.79.0"
     assert [r for r in _table(w1, "ams_use_case_routes")["rows"] if r["use_case"] == VAC] == [{"use_case": VAC, "workflow_id": WF, "needs_confirmation": 0, "concludes": True}]
     assert [r for r in _table(w1, "ams_use_case_fields")["rows"] if r["use_case"] == VAC] == [
         {"project": "VADS", "use_case": VAC, "pl": "", "epic": "", "assignee": "", "monitor_only": True, "monitor_ams_required": False}]
