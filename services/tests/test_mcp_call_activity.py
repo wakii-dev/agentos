@@ -10,6 +10,7 @@ from __future__ import annotations
 import pytest
 
 from services.runtime.activities import mcp_call as mcp_call_mod
+from services.runtime.activities._ledger_keys import restore_whole_value_keys
 from services.runtime.tools import http_gateway, mcp_policy
 from services.runtime.tools.http_gateway import HttpFetchResult
 from services.runtime.tools.mcp_schema_ddl import apply_to
@@ -319,3 +320,44 @@ async def test_a_system_error_code_rides_the_step_error_details(seeded, monkeypa
     assert err.value.details[0] == {"reason": "not_permitted", "code": "upstream_forbidden",
                                     "upstream_code": "PISCoreAPI:00404"}
     assert err.value.non_retryable
+
+
+# ── #2560: a whole-value tracker key survives the ledger redaction ───────────────────────
+
+@pytest.mark.parametrize("key", ["VADS-34802", "TADS-34802"])
+def test_a_whole_value_ticket_key_stays_readable_in_the_ledger_copy(key):
+    """The key is a lookup key; the NER layer used to mask some keys as a person name."""
+    out = mcp_call_mod._redact(
+        {"issue_key": key, "nested": {"k": key}, "keys": [key, "free text"],
+         "comment_body": "Nguyen Van An said hi"}, TENANT)
+    assert out["issue_key"] == key
+    assert out["nested"]["k"] == key
+    assert out["keys"][0] == key
+    assert "Nguyen Van An" not in out["comment_body"]
+
+
+def test_a_key_inside_free_text_is_not_restored_by_the_helper():
+    raw = "see VADS-34802 please"
+    assert restore_whole_value_keys({"t": raw}, {"t": "see «NAME_1» please"}) \
+        == {"t": "see «NAME_1» please"}
+    assert restore_whole_value_keys({"t": "VADS-34802"}, {"t": "«NAME_1»"}) \
+        == {"t": "VADS-34802"}
+
+
+def test_a_shape_mismatch_keeps_the_redacted_node():
+    assert restore_whole_value_keys(
+        {"k": ["VADS-1", "VADS-2"]}, {"k": ["«NAME_1»"]}) == {"k": ["«NAME_1»"]}
+    assert restore_whole_value_keys("VADS-1", {"k": "«NAME_1»"}) \
+        == {"k": "«NAME_1»"}
+
+
+def test_the_redaction_marker_path_never_restores_a_key(monkeypatch):
+    import services.runtime.ai.redactor as redactor_mod
+
+    class Exploding:
+        def redact(self, *_a, **_k):
+            raise RuntimeError("redactor down")
+
+    monkeypatch.setattr(redactor_mod, "Redactor", Exploding)
+    assert mcp_call_mod._redact({"issue_key": "VADS-34802"}, TENANT) == {
+        "__redaction_failed__": True}
