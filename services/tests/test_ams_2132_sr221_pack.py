@@ -33,7 +33,7 @@ W1 = PACKS / "ams-w1-ticket-coordination.json"
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 WF, SR223, SR231, UC = "wf_ams_sr_22_1", "wf_ams_sr_22_3", "wf_ams_sr_23_1", "SR-22.1"
 STEPS = ["s00a_jira_get_issue", "s00m_monitor_email", "s00r_required_agent_comments", "s00r_required", "s00b_ticket_facts", "s01a_get_order_history", "s01b_order_facts", "s01e_log_scope",
-         "s02a_people_table", "s02b_check", "s03a_detect", "s03b_conclusion", "s03c_evidence", "s03d_ticket_text",
+         "s02a_people_table", "s02b_check", "s03a_detect", "s03b_conclusion", "s03ba_team_pic", "s03c_evidence", "s03d_ticket_text",
          "s03e_handoff"]
 NOTE = "outputs.s03d_ticket_text.rows_derived.0.ticket_note"
 
@@ -91,7 +91,7 @@ def test_a_fragment_carried_verbatim_equal_to_the_generator_long_chau_only():
     assert json.dumps(_wf(), ensure_ascii=False, indent=2) == json.dumps(gen, ensure_ascii=False, indent=2)
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert (_wf()["version"], _wf()["status"]) == ("1.3.0", "published")  # 1.3.0: FB-0055 comment Bước 5 theo mẫu AMS; 1.2.2: «Tra log» không trỏ bảng; 1.2.1: rà độc lập (ảnh / phiếu «chỉ lần cuối mỗi bước»); 1.2.0: Monitor chọn khi chạy + comment #2474 (#2502); 1.1.1: assignee_team (#2485); 1.1.0: reply_* + evidence_ref (#2132)
+    assert (_wf()["version"], _wf()["status"]) == ("1.4.0", "published")  # 1.4.0: #2543 Dear @Assignee (ams_team_pic) + bỏ comment 2 (reply_result/reply_cause rỗng mọi nhánh); 1.3.0: FB-0055 comment Bước 5 theo mẫu AMS; 1.2.2: «Tra log» không trỏ bảng; 1.2.1: rà độc lập (ảnh / phiếu «chỉ lần cuối mỗi bước»); 1.2.0: Monitor chọn khi chạy + comment #2474 (#2502); 1.1.1: assignee_team (#2485); 1.1.0: reply_* + evidence_ref (#2132)
     assert _wf()["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert [s["id"] for s in _wf()["definition"]["steps"]] == STEPS
     assert not [s for s in _wf()["definition"]["steps"] if s["type"] == "approval"]
@@ -405,11 +405,11 @@ def test_the_hand_off_carries_the_reply_and_the_image_like_inc_08_1():
 
 @pytest.mark.parametrize("case", ["a_missing_info", "b_order_refused_403", "c_complete_ticket_order_read",
                                   "d_missing_action_asks_back"])
-def test_each_conclusion_reaches_w1_02_with_a_non_empty_reply(case):
+def test_each_conclusion_reaches_w1_02_with_an_empty_reply_so_w1_04_is_skipped(case):
     assert _value(case, "outputs.s03e_handoff.target_workflow") == "wf_ams_w1_02"
     result = _value(case, "outputs.s03d_ticket_text.rows_derived.0.reply_result")
     cause = _value(case, "outputs.s03d_ticket_text.rows_derived.0.reply_cause")
-    assert result and cause
+    assert result == "" and cause == ""
     assert result == _pinned(case, "outputs.s03d_ticket_text.rows_derived.0.reply_result")
     assert cause == _pinned(case, "outputs.s03d_ticket_text.rows_derived.0.reply_cause")
 
@@ -493,7 +493,7 @@ def test_the_hand_off_pins_the_chosen_monitor_the_team_and_the_reply_on_every_br
     assert {"a_missing_info", "b_order_refused_403", "c_complete_ticket_order_read", "d_missing_action_asks_back"} <= set(pinned)
     for cid, dec in pinned.items():
         assert dec[hand + "monitor"] == _cases()[cid]["trigger"]["inputs"]["monitor"], cid
-        assert dec[hand + "reply_result"] and dec[hand + "reply_cause"], cid
+        assert dec[hand + "reply_result"] == "" and dec[hand + "reply_cause"] == "", cid
         read = dec.get("outputs.s03a_detect.decisions.0.reason", "").startswith("Đã đọc đơn")
         assert dec[hand + "assignee_team"] == ("rsa_offline" if read else None), cid
 
@@ -514,17 +514,20 @@ def _step5(**over) -> dict:
            "people_text": "tạo: NV-1", "asked_text": "", "modified_sentence": "", "log_note": "", "reason": "R",
            "pl_row": "PL1.1", "assignee_row": "", "evidence_ref": "", "evidence_filename": "x.png",
            "ticket_unread": 0, "ticket_unread_text": "", "reply_result_row": "r", "reply_cause_row": "c",
-           "team_row": "rsa_offline", "monitor": "90005", "goal_text": "xác nhận người thu tiền",
-           "time_text": "10/11/2026", "asked_raw": "NV-Mock-2103", **over}
+           "team_row": "rsa_offline", "monitor": "90005", "assignee_username": "TrungTM7",
+           "goal_text": "xác nhận người thu tiền", "time_text": "10/11/2026", "asked_raw": "NV-Mock-2103", **over}
     return _derive(WF, "s03d_ticket_text", [row])[0]
 
 
-def test_step_5_note_is_the_five_line_ams_template_with_the_chosen_monitor():
-    """R-15 / AD-19: exactly five lines, the chosen Monitor tagged ``[~username]``, no data / «Kết luận».
-    Red when reverted: the old data + result + reason note is back."""
-    assert _step5()["ticket_note"] == (
-        "Dear [~90005], Reporter cần kiểm tra thông tin như sau:\nUser cần kiểm tra: NV-Mock-2103\n"
+def test_step_5_note_is_the_five_line_ams_template_with_the_assignee_tag():
+    """#2543 / R-15 / AD-19: exactly five lines, the Assignee tagged ``[~username]`` (fallback Monitor),
+    no data / «Kết luận», and empty reply_result/reply_cause so W1-02 skips W1-04."""
+    out = _step5()
+    assert out["ticket_note"] == (
+        "Dear [~TrungTM7], Reporter cần kiểm tra thông tin như sau:\nUser cần kiểm tra: NV-Mock-2103\n"
         "Mã đơn hàng: 99001000000000000002101\nThời gian: 10/11/2026\nMong muốn: xác nhận người thu tiền")
+    assert out["reply_result"] == "" and out["reply_cause"] == ""
+    assert _step5(assignee_username="")["ticket_note"].startswith("Dear [~90005],")
     assert _step5(asked_raw="", time_text="")["ticket_note"].split("\n")[1::2] == [
         "User cần kiểm tra: ticket không nêu", "Thời gian: ticket không nêu"]
 
@@ -533,6 +536,7 @@ def test_step_5_other_branches_keep_the_data_result_reason_note():
     for check_id in ("missing_info", "order_not_found", "info_incomplete"):
         out = _step5(check_id=check_id)
         assert not out["ticket_note"].startswith("Dear [~") and "\nKết luận: " in out["ticket_note"], check_id
+        assert out["reply_result"] == "" and out["reply_cause"] == "", check_id
 
 
 @pytest.mark.parametrize("text,date", [

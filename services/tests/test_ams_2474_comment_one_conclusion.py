@@ -505,15 +505,16 @@ def test_sr_22_1_note_carries_the_data_and_the_conclusion_on_every_branch():
             "reply_cause_row": row["requester_reply_cause"],
             "reply_result_row": row["requester_reply_result"], "team_row": row["team"],  # #2485 input
             "ticket_unread": 0, "ticket_unread_text": "",
-            # FB-0055 inputs of the order_read template
-            "monitor": "90005", "goal_text": "xác nhận user thu tiền", "time_text": "10/11/2026",
+            # FB-0055 + #2543 inputs of the order_read template
+            "monitor": "90005", "assignee_username": "TrungTM7" if row["pl"] else "",
+            "goal_text": "xác nhận user thu tiền", "time_text": "10/11/2026",
             "asked_raw": "NV-Mock-2103"}])[0]
         note = out["ticket_note"]
-        assert out["reply_result"] and out["reply_cause"], check_id
+        assert out["reply_result"] == "" and out["reply_cause"] == "", check_id
         # #2485: the PL branch hands the team (W1-02 picks the person from ams_team_pic), no PL ⇒ none
         assert out["handoff_team"] == ("rsa_offline" if row["pl"] else None), check_id
-        if check_id == "order_read":  # FB-0055: the AMS template, not the data + conclusion note
-            assert note == ("Dear [~90005], Reporter cần kiểm tra thông tin như sau:\nUser cần kiểm tra: NV-Mock-2103\n"
+        if check_id == "order_read":  # FB-0055 + #2543: the AMS template tags Assignee, not Monitor
+            assert note == ("Dear [~TrungTM7], Reporter cần kiểm tra thông tin như sau:\nUser cần kiểm tra: NV-Mock-2103\n"
                             "Mã đơn hàng: " + "1" * 23 + "\nThời gian: 10/11/2026\nMong muốn: xác nhận user thu tiền")
             assert out["handoff_skip_narrative"] is True
             continue
