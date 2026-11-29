@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2086 (SR-02.1 chuỗi Vaccine, VADS): wf_ams_sr_02_1_vac 1.0.1 (tenant long_chau) kiểm thao tác trên đơn tiêm chủng — đọc 1 lần getVaccineOrderCheck (server vac-order-check-read, phiên SSO của Monitor), 403 + OMSAPI:00602 = không có đơn, mọi lỗi khác = dừng trung tính cho AMS; giờ có múi giờ (Z) đổi sang giờ Việt Nam, giờ từng bước (employees[], paymentMethods[]) hiển thị đúng như hệ thống trả kèm «giờ theo hệ thống ghi nhận». Bảng ams_vac_employee_steps 1.0.1 — nhãn bước (đều kèm «(bước n)», tên CHỜ AMS xác nhận): số + mô tả theo vaccine/vaccine-reward-point/vaccine-reward-point-rule OrderStepEnum.cs:5-42; tên thành viên dùng thật ở vaccine/vaccine-rsa-v2-service (printCenter.service.ts:1315-1323, orders-family-package.service.ts:1772 getStep4 = EmployeeCancel = «Thao tác hủy», không có nghĩa đơn đã hủy; updateStep12 = đẩy đơn; depositCancel.service.ts:563); mã khác = «bước n». Giờ từng bước đổi định dạng dd/MM/yyyy HH:mm:ss, không đổi múi giờ. ams_w2_conclusions 1.42.0 (+2 hàng SR-02.1-VAC/VADS: đọc được → W1-02 PL Vaccine, không có đơn → W1-04); SR-23.3 1.2.2: s00l_line_values dùng biểu thức chung mới (một luật sau không khớp không còn ghi đè luật trước đã khớp); các workflow khác đọc bảng đổi KHÔNG tăng version (cổng chỉ chặn khi không reader nào tăng; workflow mới + SR-23.3 đã tăng; tránh chạy lại phiếu đã kết luận qua rerun_on_target_upgrade). Pack 0.7.11.",
     "#2554: SR-23.3 1.2.0 đọc bằng phiên của Monitor, nhận các mục bắt buộc từ phiếu và trình kết luận có ảnh hoặc phản hồi khi đơn không tồn tại. Bảng kết luận 1.41.0.",
     "#2553: SR-23.1 1.1.1 chỉ nâng phiên bản để nhận các dòng mới của bảng mục bắt buộc 1.1.16 (W1). Bản 1.1.0 đã publish giữ dòng cũ nên vẫn hỏi lại phiếu FADS-52771 đủ thông tin.",
     "#2552: SR-23.1 1.1.0 tra đơn bằng phiên của Monitor, trình kết luận có ảnh hoặc phản hồi khi hệ thống báo không có đơn. Bảng kết luận 1.40.0.",
@@ -65,7 +66,8 @@
     "wf_ams_inc_13_1",
     "wf_ams_sr_13_1",
     "wf_ams_sr_24_1",
-    "wf_ams_inc_06_1"
+    "wf_ams_inc_06_1",
+    "wf_ams_sr_02_1_vac"
   ],
   "pack": {
     "_comment": [
@@ -145,7 +147,7 @@
       "#2518 (2026-11-27, luật (a) chủ dự án 2026-11-26): wf_ams_inc_21_1 1.12.0 — ticket vừa thiếu thông tin vừa có lỗi cần đội: need_info (ưu tiên 1, chỉ phân loại) đứng đầu s05c nên s05f (đọc PL / đội / pl_classify_only từ dòng 0) chỉ phân loại, không giao đội, và reply_text mang dòng nội bộ của SKU lỗi («…nghi cấu hình in PRINT_BOOM_TEMPLATE_CONFIG…», «…pipeline update-boom-list-ict…», «Giá bán … 0 đ») vì comment_line của s05d lấy team_line khi dòng không có câu cho requester. Sửa (một nguồn = cột pl / team / pl_classify_only của ams_w2_conclusions trên MỌI dòng s05c đã xếp theo priority): s05d ghi cho mỗi dòng handover = «PL|đội» khi dòng có PL mà không pl_classify_only (rỗng nếu không); s05f đọc ${s05d_sku_lines.rows_derived.*.handover} (theo thứ tự priority của s05c) — dòng đội đầu tiên quyết định: team_handover = có dòng đó; handoff_pl = pl nhập tay hoặc PL của nó, handoff_team = đội của nó; pl_classify_only = dòng đầu có PL và không có dòng đội (ticket chỉ phân loại không đổi). comment_line của s05d không bao giờ là team_line (ticket thiếu trường: câu từ missing_reason; dòng đội: rỗng). Giao đội ⇒ W1-02 ghi chú đội + PL / đội + «1. Confirm»; W1-04 chỉ nhận các dòng requester_reply_* (vd câu nhờ bổ sung của need_info), không dòng nội bộ. Golden mixed_need_info_and_be_rsa_hands_to_team (mới, FADS-2518)."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.10",
+    "pack_version": "0.7.11",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -248,7 +250,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.41.0",
+        "version": "1.42.0",
         "columns": [
           {
             "name": "team",
@@ -1361,6 +1363,36 @@
             "requester_reply_result": "Cổng thanh toán chưa ghi nhận khoản thanh toán của đợt đã kiểm.",
             "requester_reply_cause": "Đội Vaccine sẽ đối chiếu giao dịch và kiểm tra vì sao khoản này chưa được ghi nhận.",
             "pl_classify_only": false
+          },
+          {
+            "use_case": "SR-02.1-VAC",
+            "project": "VADS",
+            "conclusion": "order_read",
+            "pl": "Vaccine",
+            "team": "rsa_vaccine",
+            "assignee": "",
+            "epic": "",
+            "labels": [],
+            "in_masterdata": true,
+            "priority": 1,
+            "requester_reply_result": "AMS đã kiểm tra các thao tác ghi nhận trên đơn tiêm chủng.",
+            "requester_reply_cause": "Nhân viên thao tác và giờ ghi nhận của từng bước có trong ảnh đính kèm.",
+            "pl_classify_only": false
+          },
+          {
+            "use_case": "SR-02.1-VAC",
+            "project": "VADS",
+            "conclusion": "order_not_found",
+            "pl": "",
+            "team": "",
+            "assignee": "",
+            "epic": "",
+            "labels": [],
+            "in_masterdata": false,
+            "priority": null,
+            "requester_reply_result": "AMS chưa tìm thấy đơn theo mã đã cung cấp.",
+            "requester_reply_cause": "Hệ thống bán hàng báo không có đơn theo mã này.",
+            "pl_classify_only": false
           }
         ]
       },
@@ -1505,6 +1537,47 @@
           {
             "step": 11,
             "label": "cập nhật ngày dự sinh"
+          }
+        ]
+      },
+      {
+        "name": "ams_vac_employee_steps",
+        "version": "1.0.1",
+        "description": "Nhãn bước của nhân viên trên đơn tiêm chủng Long Châu (RSA VAC employees[].step), spec SR-02.1 #2086. Tên chờ AMS xác nhận; mỗi nhãn kèm «(bước n)» để AMS đối chiếu. Nguồn: số + mô tả theo OrderStepEnum (vaccine/vaccine-reward-point/vaccine-reward-point-rule src/FRT.VaccineRewardPointRule.Domain.Shared/Enums/OrderStepEnum.cs:5-42); RSA VAC vaccine/vaccine-rsa-v2-service dùng cùng tên thành viên: EmployeeCreate, EmployeeConfirmAndCollectMoney, EmployeeCancel (getStep4, libs/modules/src/modules/orders/services/orders-family-package.service.ts:1772 — là thao tác hủy, KHÔNG có nghĩa đơn đã hủy: gặp cả trên đơn đã hoàn tất), EmployeeUpdateOrderDeposit, EmployeeCancelDeposit, EmployeePushOrder (updateStep12) (print-center/services/printCenter.service.ts:1315-1323, deposit-cancel/services/depositCancel.service.ts:563). Bước ngoài bảng ⇒ 'bước n', không đoán.",
+        "columns": [
+          {
+            "name": "step",
+            "type": "string"
+          },
+          {
+            "name": "label",
+            "type": "string"
+          }
+        ],
+        "rows": [
+          {
+            "step": "1",
+            "label": "Tạo đơn (bước 1)"
+          },
+          {
+            "step": "2",
+            "label": "Hoàn tất đơn (bước 2)"
+          },
+          {
+            "step": "4",
+            "label": "Thao tác hủy (bước 4)"
+          },
+          {
+            "step": "5",
+            "label": "Thu tiền đặt cọc (bước 5)"
+          },
+          {
+            "step": "10",
+            "label": "Hủy cọc (bước 10)"
+          },
+          {
+            "step": "12",
+            "label": "Đẩy đơn (bước 12)"
           }
         ]
       },

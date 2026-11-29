@@ -13,7 +13,7 @@
 #                     lc-inventory-read, lc-booking-read,
 #                     lc-voucher-read, lc-loyalty-point-read, lc-loyalty-exchange-read,
 #                     lc-family-read, lc-family-write,
-#                     vac-order-read, ict-log-read, ict-log-errors,
+#                     vac-order-read, vac-order-check-read, ict-log-read, ict-log-errors,
 #                     lc-log-read, lc-log-errors, vac-log-read, vac-log-errors,
 #                     ict-payment-read, ict-boom-read, ict-pim-category-read,
 #                     ict-einvoice-read, ict-promotion-read, lc-promotion-read, lc-refund-read, lc-shipment-read, lc-carrier-read,
@@ -1783,6 +1783,67 @@ metadata:
 spec:
   type: ClusterIP
   selector: { app: mcp-mock, server: vac-order-read }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-mock-vac-order-check-read
+  namespace: agentos
+  labels: { app: mcp-mock, server: vac-order-check-read, role: mock-only }
+spec:
+  # Its own pod (not the --server all one): its wire path is /mcp/<server_key>, the
+  # aegis URL shape the ams-w2-order-payment-investigation pack points at (ams-inc-11-1-aegis).
+  replicas: 1
+  selector:
+    matchLabels: { app: mcp-mock, server: vac-order-check-read }
+  template:
+    metadata:
+      # mcp-transport: the api's kind egress rule for aegis servers selects it.
+      labels: { app: mcp-mock, server: vac-order-check-read, role: mock-only, mcp-transport: aegis }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp-mock
+          image: mcp-mock:dev
+          imagePullPolicy: Never
+          args: ["--server", "vac-order-check-read", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "25m", memory: "64Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-vac-order-check-read
+  namespace: agentos
+  labels: { app: mcp-mock, server: vac-order-check-read, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: vac-order-check-read }
   ports:
     - { name: http, port: 8000, targetPort: 8000 }
 ---

@@ -1,9 +1,9 @@
 {
   "pack_id": "library-vac-sales",
-  "pack_version": "1.0.0",
+  "pack_version": "1.1.0",
   "schema": 2,
   "_comment": [
-    "Shared skill-library definitions for the Long Châu vaccination (RSA VAC) sales reads served by aegis (spec ams-inc-11-1-aegis T-2; aegis MR !154, kong-routes/apis/vac-rsa-be-v2): vac-order-read (getVaccineOrderByTicket — the order of an examination ticket: status, amounts, its payment codes, payment methods, vaccine lines). The payment side of a payment code is mcp_lc_payment_read_get_payment_history@1.1.0 of library-lc, not redefined here.",
+    "Shared skill-library definitions for the Long Châu vaccination (RSA VAC) sales reads served by aegis (spec ams-inc-11-1-aegis T-2; aegis MR !154, kong-routes/apis/vac-rsa-be-v2): vac-order-read (getVaccineOrderByTicket — the order of an examination ticket: status, amounts, its payment codes, payment methods, vaccine lines) and vac-order-check-read (getVaccineOrderCheck — the order by its code alone: who created / collected / completed it and when, employee codes per step; SR-02.1 VAC, aegis !220). The payment side of a payment code is mcp_lc_payment_read_get_payment_history@1.1.0 of library-lc, not redefined here.",
     "One definition = one tool = one job; skill_id = mcp_<server>_<tool> in snake case (SKILL_ID_RE is lowercase); tool contract = tools/mcp_mock/fixtures/vac-order-read.json (the aegis response.select). The snake-case inputs order_code / ticket_code map to the aegis camelCase arguments orderCode / ticketCode, like library-ict-sales.",
     "Read only (L0); auth lc-sso-user tenant lc ⇒ credential required = the caller's own SSO token (INC-11.1: the ticket Monitor's, ADR-0103 item_actor_sso). No customer / employee / accounting / screening field reaches AgentOS (cut at aegis); lines[] are vaccine names tied to an order ⇒ a workflow using this declares health_data (spec AD-9).",
     "Every output is OPTIONAL (SkillSpecOutput has no optional flag — name/type/schema only): the tool's output_schema has required [] and nullable types, because GJSON multipath omits a missing field; a consumer reads a field it needs through a guard / ${ref?} (a missing key resolves to None), never assumes it. An unknown order / ticket pair answers {}.",
@@ -146,6 +146,161 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:vac-order-read.getVaccineOrderByTicket"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_vac_order_check_read_get_vaccine_order_check",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "vac-order-check-read",
+      "tools": [
+        "getVaccineOrderCheck"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "order_code",
+          "description": "Mã đơn hàng tiêm chủng Long Châu (23 chữ số)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_vac_order_check_read_get_vaccine_order_check",
+        "name": "Đọc đơn tiêm chủng Long Châu theo mã đơn để kiểm thao tác (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc một đơn tiêm chủng Long Châu (RSA VAC) chỉ theo mã đơn qua aegis (vac-order-check-read): trạng thái, cửa hàng, giờ tạo / sửa cuối / chốt / hoàn tất, mã nhân viên tạo / sửa cuối, nhân viên theo từng bước (mã bước là số), các lần thu / chi tiền, khuyến mãi áp trên đơn, cờ hoá đơn điện tử, các dòng mũi tiêm — chỉ đọc; chỉ có mã nhân viên, không có tên, không có thông tin khách. Mọi trường có thể vắng. Không có đơn ⇒ lỗi 403 kèm mã OMSAPI:00602; lỗi khác ⇒ không đọc được đơn.",
+        "inputs": [
+          {
+            "name": "order_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã đơn hàng tiêm chủng Long Châu (23 chữ số)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "orderCode",
+            "type": "string"
+          },
+          {
+            "name": "orderStatus",
+            "type": "number"
+          },
+          {
+            "name": "orderStatusName",
+            "type": "string"
+          },
+          {
+            "name": "orderType",
+            "type": "string"
+          },
+          {
+            "name": "orderChanel",
+            "type": "string"
+          },
+          {
+            "name": "shopCode",
+            "type": "string"
+          },
+          {
+            "name": "shopName",
+            "type": "string"
+          },
+          {
+            "name": "isCompleted",
+            "type": "boolean"
+          },
+          {
+            "name": "createdDate",
+            "type": "string"
+          },
+          {
+            "name": "createdBy",
+            "type": "string"
+          },
+          {
+            "name": "modifiedDate",
+            "type": "string"
+          },
+          {
+            "name": "modifiedBy",
+            "type": "string"
+          },
+          {
+            "name": "commitTime",
+            "type": "string"
+          },
+          {
+            "name": "orderCompletedDate",
+            "type": "string"
+          },
+          {
+            "name": "reasonCancel",
+            "type": "string"
+          },
+          {
+            "name": "totalBill",
+            "type": "number"
+          },
+          {
+            "name": "totalDiscount",
+            "type": "number"
+          },
+          {
+            "name": "total",
+            "type": "number"
+          },
+          {
+            "name": "isHasInvoice",
+            "type": "boolean"
+          },
+          {
+            "name": "einvoices",
+            "type": "array"
+          },
+          {
+            "name": "employees",
+            "type": "array"
+          },
+          {
+            "name": "paymentMethods",
+            "type": "array"
+          },
+          {
+            "name": "promotions",
+            "type": "array"
+          },
+          {
+            "name": "promotionGroup",
+            "type": "array"
+          },
+          {
+            "name": "lines",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_vaccine_order_check",
+            "kind": "fetch",
+            "description": "Đọc một đơn tiêm chủng Long Châu (RSA VAC) chỉ theo mã đơn qua aegis (vac-order-check-read): trạng thái, cửa hàng, giờ tạo / sửa cuối / chốt / hoàn tất, mã nhân viên tạo / sửa cuối, nhân viên theo từng bước (mã bước là số), các lần thu / chi tiền, khuyến mãi áp trên đơn, cờ hoá đơn điện tử, các dòng mũi tiêm — chỉ đọc; chỉ có mã nhân viên, không có tên, không có thông tin khách. Mọi trường có thể vắng. Không có đơn ⇒ lỗi 403 kèm mã OMSAPI:00602; lỗi khác ⇒ không đọc được đơn.",
+            "params": {
+              "source": "mcp",
+              "server": "vac-order-check-read",
+              "tool": "getVaccineOrderCheck",
+              "idempotency": "none",
+              "arguments": {
+                "orderCode": "${order_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:vac-order-check-read.getVaccineOrderCheck"
         }
       }
     }

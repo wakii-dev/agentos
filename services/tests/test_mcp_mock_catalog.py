@@ -333,7 +333,7 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
                        "lc-loyalty-point-read", "lc-rsa-order-invoice-read",
                        "lc-rsa-order-invoice-buyer-read", "lc-promotion-read", "lc-refund-read", "lc-shipment-read", "lc-carrier-read",
                        "lc-inventory-read", "lc-booking-read",
-                       "vac-order-read", "lc-loyalty-exchange-read",
+                       "vac-order-read", "vac-order-check-read", "lc-loyalty-exchange-read",
                        "dsms-master-data",
                        "dsms-shop-read", "dsms-shop-write", "jira",
                        "confluence", "jira-write", "jira-files", "jira-files-write",
