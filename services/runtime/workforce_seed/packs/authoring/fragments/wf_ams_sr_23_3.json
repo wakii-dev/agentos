@@ -690,9 +690,71 @@
         },
         {
           "depends_on": [
+            "s00l_line_values"
+          ],
+          "id": "s00g_order_guard",
+          "inputs": {
+            "rows": [
+              {
+                "evidence": "${table.ams_line_evidence}",
+                "line_matches": "${s00l_line_values.rows_derived.0.line_matches}",
+                "line_rules": "${s00l_line_values.rows_derived.0.line_rules}",
+                "line_text": "${s00l_line_values.rows_derived.0.line_text}",
+                "order_code_in": "${s00l_line_values.rows_derived.0.order_code}",
+                "use_case": "${s00l_line_values.rows_derived.0.use_case}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "ev",
+                "expr": "[r for r in (col['evidence'] or []) if r['use_case'] == col['use_case']]"
+              },
+              {
+                "as": "hits",
+                "expr": "[sorted(set([regex_extract(m, r['pattern'], 1) for m in regex_findall(col['line_text'], r['pattern'])])) if col['line_text'] and len(col['line_text']) <= 10000 else [] for r in col['ev']]"
+              },
+              {
+                "as": "prim",
+                "expr": "[m for i, r in enumerate(col['line_rules']) if r['field'] == 'order_code' and cell_text(map_value('tier', r, '')) != 'fallback' for m in col['line_matches'][i]]"
+              },
+              {
+                "as": "denied",
+                "expr": "[m for i, r in enumerate(col['ev']) if r['role'] == 'deny' for m in col['hits'][i]]"
+              },
+              {
+                "as": "alts",
+                "expr": "[m for i, r in enumerate(col['ev']) if r['role'] == 'also' for m in col['hits'][i]]"
+              },
+              {
+                "as": "base",
+                "expr": "[m for m in col['prim'] if m not in col['denied']]"
+              },
+              {
+                "as": "cands",
+                "expr": "sorted(set(col['base'] + [m for m in col['alts'] if m not in col['denied']])) if col['base'] else []"
+              },
+              {
+                "as": "order_code",
+                "expr": "col['order_code_in'] if not col['ev'] else (col['cands'][0] if len(col['cands']) == 1 else '')"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "title": "Số đơn duy nhất: loại số bị phủ định, hỏi lại khi phiếu nêu số khác",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
             "s00a_jira_get_issue",
             "s00r_required_agent_comments",
-            "s00l_line_values"
+            "s00l_line_values",
+            "s00g_order_guard"
           ],
           "id": "s00r_required",
           "inputs": {
@@ -703,7 +765,7 @@
                 "comments": "${s00a_jira_get_issue.comments?}",
                 "description": "${s00a_jira_get_issue.description?}",
                 "provided": {
-                  "order_code": "${s00l_line_values.rows_derived.0.order_code?}"
+                  "order_code": "${s00g_order_guard.rows_derived.0.order_code?}"
                 },
                 "required": "${s00l_line_values.rows_derived.0.required?}",
                 "summary": "${s00a_jira_get_issue.summary?}",
@@ -766,7 +828,7 @@
                 "initial_present": "${s00r_required.rows_derived.0.present}",
                 "key": "${s00r_required.rows_derived.0.key}",
                 "monitor_email_raw": "${s00a_jira_get_issue.monitor_email?}",
-                "number_date": "^(?:hddt +|hoa don +)?(?:so +)?([0-9]{1,10})(?![\\w/])(?: *(?:[,/-] *)?(?:ky hieu|mau) +[\\w.-]+)?(?: +ngay +(\\d\\d?/\\d\\d?/\\d{4})(?![\\w/]))?(?: *(?:[,/-] *)?(?:ky hieu|mau) +[\\w.-]+)*[ .]*$",
+                "number_date": "^(?!.*ngay.*ngay)(?:hddt +|hoa don +)?(?:so(?: hd(?:dt)?)?[ :]+)?([0-9]{1,10})(?![\\w/])(?:[ ,;/-]*(?:(?:ky hieu|mau(?: so)?)[ :]+[\\w./-]+|ngay[ :]+(\\d\\d?/\\d\\d?/\\d{4})(?![\\w/])))*[ .]*$",
                 "provided": "${s00r_required.rows_derived.0.provided}",
                 "rules": "${s00r_required.rows_derived.0.rules}",
                 "text": "${s00r_required.rows_derived.0.text}",
@@ -2113,11 +2175,12 @@
         "kind": "chat"
       }
     ],
-    "version": "1.2.2"
+    "version": "1.3.0"
   },
   "external_tables": [
     "ams_required_fields",
-    "ams_reopen_statuses"
+    "ams_reopen_statuses",
+    "ams_line_evidence"
   ],
   "mcp_servers": [
     {
