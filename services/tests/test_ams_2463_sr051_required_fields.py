@@ -81,7 +81,7 @@ def test_the_table_has_the_sr_05_1_shop_code_row_and_is_bumped():
     # #2394: the ask must not contain the words its own pattern looks for (the #2331 comment loop)
     assert mine[0]["ask"] and not re.search(mine[0]["pattern"], _fold(mine[0]["ask"]))
     assert _table()["version"] == "1.4.0"
-    assert next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.80.0"  #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only)
+    assert next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.81.0"  #2559: W1-01 1.81.0 (route readiness); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only)
 
 
 def test_w1_01_hands_no_new_key():

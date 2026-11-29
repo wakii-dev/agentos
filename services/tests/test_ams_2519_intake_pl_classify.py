@@ -95,7 +95,13 @@ def test_each_block_hands_its_own_route_concludes(block, use_case):
 @pytest.mark.parametrize("block", ["ams_ticket_fields"])
 def test_the_block_reads_the_same_fact_as_w1_01(block):
     s07e = _w1_01_step("s07e_fields_handoff")["params"]["handoff_inputs"]["pl_classify_only"]
-    lookup = {k: _w1_01_step("s07b_route")[k] for k in ("skill_ref", "params")}
+    w1_route = _w1_01_step("s07b_route")
+    #: the block's own route keeps table_lookup@1.0.0 (#2559: the chat intake still hands off to a
+    #: target that is not runnable in the tenant, refused loudly at the hand-off — a later slice);
+    #: it reads the SAME join: same skill, same keys
+    lookup = {"skill_ref": {"skill_id": "table_lookup", "version": "1.0.0"},
+              "params": {k: w1_route["params"][k] for k in ("left_on", "right_on")}}
+    assert w1_route["skill_ref"] == {"skill_id": "table_lookup", "version": "1.1.0"}
     steps = _block_steps(block, "X")
     assert s07e.replace("s07b_route", "ib_own_route") == FLAG
     assert steps["ib_fields_handoff"]["params"]["handoff_inputs"]["pl_classify_only"] == FLAG

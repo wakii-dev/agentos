@@ -60,6 +60,10 @@ from services.tests._golden_fake_faults import (  # noqa: F401 - the PG helpers 
     publish, seed_cli, set_header_names, workflow_row)
 from services.tests._golden_fake_notify import notify_double
 from services.tests._golden_fake_portal import PORTAL_STORE, PortalStore, live_portal_ops
+from services.tests._golden_fake_tenants import (  # noqa: F401 - the one door for a case's tenant
+    assert_all_strict, assert_cases_run_in, golden_case_tenant, golden_tenant_groups,
+    run_golden_by_tenant)
+from services.tests._golden_fake_workflows import WORKFLOWS_STORE, WorkflowStore
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKS = ROOT / "services" / "runtime" / "workforce_seed" / "packs"
@@ -189,7 +193,8 @@ class GoldenMocks:
             return self.states.setdefault(server, Ledger())
         # the platform dataset store, machine steps (edge_dispatch replays) and a portal API
         # read with a session (hr-07b) are no MCP mocks
-        store = {DATASET_STORE: DatasetStore, DEVICE_STORE: DeviceStore, PORTAL_STORE: PortalStore}
+        store = {DATASET_STORE: DatasetStore, DEVICE_STORE: DeviceStore, PORTAL_STORE: PortalStore,
+                 WORKFLOWS_STORE: WorkflowStore}
         if server in store:
             return self.states.setdefault(server, store[server](server))
         return self.states.setdefault(server, self._cls(server))
@@ -275,6 +280,8 @@ class GoldenEngine:
         self.extra = {"tenant_id": tenant, **(extra or {})} if tenant else dict(extra or {})
         self.bindings, self.model, self.notify = bindings or {}, model, notify
         self.write_before_approval = write_before_approval
+        #: ``{ticket key: [{id, status|None}]}`` — a case's ``workflows`` table overrides (#2559)
+        self.workflow_overrides: dict[str, list[dict]] = {}
         self.roles = realm_roles()
         self.runs: dict[str, dict[str, Any]] = {}
         self.uploads: dict[str, bytes] = {}  # D-5: what the upload door stored
@@ -361,6 +368,11 @@ class GoldenEngine:
         # #2128: a relative-date default is its date text, the day the case runs
         seed_declared_inputs(vars_, definition.get("inputs"), now=datetime.now(timezone.utc))
         vars_.update(run_id=run_id, initiator=user)
+        if self.workflow_overrides:  # a golden whose cases carry ``workflows``: seeded per run
+            key = str(((body.get("inputs") or {}).get("ticket") or {}).get("key") or "")
+            workflows = self.mocks.state(WORKFLOWS_STORE)
+            workflows.reset()
+            workflows.seed_records(self.workflow_overrides.get(key, []))
         if self.tenant:  # the server-authoritative chain (_run_start_service: inputs["chain"])
             vars_["chain"] = self.tenant
         run = {"run_id": run_id, "workflow_id": body["workflow_id"], "initiator": user,
@@ -651,6 +663,9 @@ class GoldenEngine:
                 from services.tests._golden_fake_agent_comments import LEDGER_STORE
 
                 extra = {**extra, "store": self.mocks.state(LEDGER_STORE)}
+            if "target_readiness" in kinds:   # #2559: the op reads the RUN's tenant, nothing else
+                assert extra["tenant_id"] == self.tenant, (extra.get("tenant_id"), self.tenant)
+                extra = {**extra, "store": self.mocks.state(WORKFLOWS_STORE)}
             return _interpret(spec, data, run["run_id"], step["id"], extra)
         if self.model is None:
             raise AssertionError(f"step {step['id']!r}: no offline double "
@@ -724,15 +739,21 @@ def _no_nan(value: Any) -> Any:
 def run_golden(golden: Path, out: Path, workflows: dict[str, Compiled], *,
                tenant: str | None = None, **engine_kw: Any) -> tuple[int, dict, GoldenEngine]:
     """``(scorer exit code, scores.json, engine)`` for ``golden`` on the fake engine.
-    ``tenant`` is passed to the runner as ``--tenant`` (shared pack → instance id)."""
+    ``tenant`` is passed to the runner as ``--tenant`` (shared pack → instance id). A case that
+    names its own ``tenant`` must run in it: a replay whose tenant differs fails (one source)."""
     from services.runtime.ai.eval import workflow_golden_run as runner
     from services.runtime.ai.eval import workflow_golden_score as scorer
     from services.runtime.ai.eval.workflow_golden_data import load_golden
 
-    config = load_golden(golden).config
+    golden_set = load_golden(golden)
+    config = golden_set.config
+    assert_cases_run_in(golden_set.cases, tenant)
+    overrides = {c["trigger"]["inputs"]["ticket"]["key"]: c["workflows"]
+                 for c in golden_set.cases if c.get("workflows")}
     mocks = GoldenMocks(config["mock_servers"])
     engine = GoldenEngine(workflows, mocks, tenant=tenant,
                           **{"clock": config.get("clock"), **engine_kw})
+    engine.workflow_overrides = overrides
     http = engine.client()
     argv = ["--golden", str(golden), "--out", str(out), "--poll-s", "0", "--password", "demo"]
     try:

@@ -221,13 +221,18 @@ def test_the_hand_over_inputs_are_declared_by_every_target_of_the_vads_lane():
     assert {"issue_key", "project_key", "issue_type", "order_code"} <= declared
 
 
-def test_a_ticket_that_names_sr_02_1_goes_to_the_fpt_shop_workflow_which_has_no_long_chau_instance():
+def test_a_ticket_that_names_sr_02_1_on_vads_ends_on_ams_choosing_not_on_a_failed_hand_off():
     """Nothing special is implemented for «SR-02.1» written on a VADS ticket: the W1 route row of SR-02.1 still points at the ICT
-    workflow (golden ``sr021v_explicit_sr021_code_is_not_the_vaccine_workflow``). That workflow is scoped to fptshop, so in
-    tenant long_chau there is no instance to receive the hand-over (the platform refuses a target the tenant does not have,
-    activities/handoff.py::tenant_instance / allowed_target)."""
+    workflow, which is scoped to fptshop — in tenant long_chau its row is archived (CI) and the pack has no instance. The hand-off
+    would be refused (TargetNotReady, a FAILED run); since #2559 ``s07b_route`` reads that as data (``target_readiness``): the
+    route is blank, the cause ``not_published``, and the run ends degraded for AMS to choose by hand (golden
+    ``sr021v_explicit_sr021_code_is_not_the_vaccine_workflow``; its FADS twin keeps the hand-off)."""
     definitions = compile_workflows(_load(W2), TENANT)
     assert f"{WF}.{TENANT}" in definitions and f"wf_ams_sr_02_1.{TENANT}" not in definitions
     case = next(json.loads(line) for line in (ROOT / "services/tests/fixtures/workflow_golden/wf_ams_w1_01.jsonl").read_text("utf-8").splitlines()[1:]
                 if json.loads(line)["id"] == "sr021v_explicit_sr021_code_is_not_the_vaccine_workflow")
-    assert case["expect"]["decisions"]["outputs.s07b_route.rows_mapped.0.workflow_id"] == "wf_ams_sr_02_1"
+    decisions = case["expect"]["decisions"]
+    assert decisions["outputs.s07b_route.rows_mapped.0.workflow_id"] is None
+    assert decisions["outputs.s07b_route.rows_mapped.0.target_cause"] == "not_published"
+    assert decisions["outputs.s07a_project_key.rows_derived.0.use_case"] == "SR-02.1"
+    assert decisions["run.status"] == "degraded" and decisions["steps.s07c_action.status"] == "skipped"
