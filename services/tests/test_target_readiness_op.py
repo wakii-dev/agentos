@@ -127,6 +127,17 @@ def test_gate_and_op_both_call_the_one_rule(monkeypatch):
     assert len(seen) == 2
 
 
+def test_one_read_per_distinct_id():
+    store = FakeStore({"a": (TENANT, "published", None), "b": (TENANT, "archived", None)})
+    ids = ["a", "b", "a", "b", "a", "", "zz", "zz"]
+    lookup = pd.DataFrame({"use_case": list("ABCDEFGH"), "workflow_id": ids})
+    out = _run({"workflow_column": "workflow_id"}, [lookup, lookup[["use_case"]]], _ctx(store))
+    assert out["target_cause"].tolist() == ["", "not_published", "", "not_published", "",
+                                            "", "not_found", "not_found"]
+    # 3 distinct non-blank ids; "a" and "b" are 2 SELECTs each (tenant_instance + find_target)
+    assert store.calls <= 3 * 2 and store.calls == 6
+
+
 def test_the_gate_texts_and_codes_are_unchanged():
     store = FakeStore({"wf": (TENANT, "tested", None), "ow": (OTHER, "published", None)})
     with pytest.raises(SpawnRefused) as exc:
@@ -227,9 +238,19 @@ def test_a_store_error_is_loud_and_nothing_is_cleared():
     store = FakeStore({"wf": (TENANT, "published", None)}, boom=RuntimeError("db down"))
     lookup = _lookup(["wf"])
     before = lookup.copy()
-    with pytest.raises(OperationError, match="db down"):
+    with pytest.raises(OperationError, match="RuntimeError") as exc:
         _run({"workflow_column": "workflow_id"}, [lookup, ROWS[:1]], _ctx(store))
     assert lookup.equals(before)
+    assert "db down" not in str(exc.value) and isinstance(exc.value.__cause__, RuntimeError)
+
+
+def test_the_error_message_never_carries_the_driver_text():
+    boom = RuntimeError('connection to server at "10.1.2.3", port 5432 failed')
+    with pytest.raises(OperationError) as exc:
+        _run({"workflow_column": "workflow_id"}, [_lookup(["wf"]), ROWS[:1]],
+             _ctx(FakeStore(boom=boom)))
+    assert "10.1.2.3" not in str(exc.value) and "5432" not in str(exc.value)
+    assert exc.value.__cause__ is boom
 
 
 @pytest.mark.parametrize("extra", [{}, {"store": FakeStore()}, {"tenant_id": TENANT},

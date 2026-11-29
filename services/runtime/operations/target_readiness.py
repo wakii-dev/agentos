@@ -92,15 +92,15 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
                              "a target", kind=KIND)
 
     ids = [_clean(v) for v in lookup[column].tolist()]
-    causes: list[str] = []
+    cause_of: dict[str, str] = {}   # one read per DISTINCT id (pure: same tenant, same store)
     try:
-        for target_id in ids:
-            causes.append(target_cause(store, target_id, tenant_id)[2] if target_id else "")
-    except OperationError:
-        raise
+        for target_id in dict.fromkeys(i for i in ids if i):
+            cause_of[target_id] = target_cause(store, target_id, tenant_id)[2]
     except Exception as exc:  # noqa: BLE001 - any store fault: fail closed, loud
-        raise OperationError(f"{KIND}: cannot read the target workflow ({type(exc).__name__}: "
-                             f"{exc})", kind=KIND) from exc
+        # the type only: a driver message can carry a host / DSN (kept on __cause__)
+        raise OperationError(f"{KIND}: cannot read the target workflow ({type(exc).__name__})",
+                             kind=KIND) from exc
+    causes = [cause_of.get(i, "") for i in ids]
 
     out = lookup.copy()
     unready = pd.Series([c != "" for c in causes], index=out.index, dtype=bool)
