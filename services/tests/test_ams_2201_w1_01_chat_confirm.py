@@ -234,18 +234,19 @@ def _run(definitions, tmp_path, lines: list[str], name: str):
 
 def test_scanner_golden_unchanged_and_the_chat_card_skipped_on_every_case(definitions, tmp_path,
                                                                          ocr):
-    from services.tests.test_ams_w1_access_confirmation import long_chau_scanner_lines
+    from services.tests._golden_fake_engine import assert_all_strict, run_golden_by_tenant
+    from services.tests.test_ams_w1_access_confirmation import scanner_lines
 
-    lines = long_chau_scanner_lines()
-    rc, scores, engine = _run(definitions, tmp_path, lines, "scan")
-    assert rc == 0, [c for c in scores["cases"] if not c["strict"]]
-    assert scores["metrics"]["decision_strict"] == 1.0
-    assert scores["metrics"]["unapproved_writes"] == 0
-    assert len(engine.runs) == len(lines) - 1
-    for run in engine.runs.values():
-        assert not [a for a in run["approvals"] if a["step_id"] == CONFIRM]
-        rec = [s for s in run["steps"] if s.get("step_id", s.get("id")) == CONFIRM]
-        assert rec and rec[-1]["status"] == "skipped", run["run_id"]
+    lines = scanner_lines()
+    results = run_golden_by_tenant(lines, tmp_path, _pack(), model=_model)  # per-case tenant
+    assert set(results) == {"fptshop", "long_chau"}
+    assert sum(len(engine.runs) for _, _, engine in results.values()) == len(lines) - 1
+    assert_all_strict(results)
+    for _, _, engine in results.values():
+        for run in engine.runs.values():
+            assert not [a for a in run["approvals"] if a["step_id"] == CONFIRM]
+            rec = [s for s in run["steps"] if s.get("step_id", s.get("id")) == CONFIRM]
+            assert rec and rec[-1]["status"] == "skipped", run["run_id"]
 
 
 #: evidence of a chat run stopped at s06: the run mode was read, the ticket was read

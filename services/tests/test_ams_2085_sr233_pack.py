@@ -498,19 +498,18 @@ def test_the_requester_question_does_not_supply_fields_or_route_keywords():
 def test_w1_offline_scanner_asks_once_then_dispatches_a_requester_order():
     from services.tests.test_ams_w1_access_confirmation import _model
 
+    from services.tests._golden_fake_engine import run_golden_by_tenant
+
     golden = GOLDEN.with_name("wf_ams_w1_01.jsonl")
     header, *lines = golden.read_text().splitlines()
-    config = json.loads(header)
-    config["golden_config"]["workflow_id"] = "wf_ams_w1_01"
     cases = [line for line in lines if json.loads(line)["id"].startswith("sr233_")]
-    with TemporaryDirectory(dir=ROOT) as tmp:
-        path = Path(tmp) / golden.name
-        path.write_text("\n".join([json.dumps(config), *cases]) + "\n")
-        rc, scores, _ = run_golden(path, Path(tmp) / "out", compile_workflows(_load(W1), TENANT),
-                                   tenant=TENANT, model=_model)
-    assert rc == 0 and scores["metrics"]["decision_strict"] == 1, [
-        case for case in scores["cases"] if not case["strict"]
-    ]
+    with TemporaryDirectory(dir=ROOT) as tmp:  # each case runs in its own tenant
+        results = run_golden_by_tenant([header, *cases], Path(tmp), _load(W1), model=_model)
+    assert "fptshop" in results
+    for rc, scores, _ in results.values():
+        assert rc == 0 and scores["metrics"]["decision_strict"] == 1, [
+            case for case in scores["cases"] if not case["strict"]
+        ]
 
 
 def test_ams_approval_gates_the_conclusion_attachment_and_absence_reply():

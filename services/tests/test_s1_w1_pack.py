@@ -324,11 +324,9 @@ def test_golden_passes_offline(definitions, tmp_path, wf, monkeypatch):
     from services.tests import test_ams_w1_access_confirmation as access
 
     monkeypatch.setattr(_ref_document, "read_document", access.fake_read_document)  # OCR
-    golden = GOLDEN / f"{wf}.jsonl"
-    if wf == "wf_ams_w1_01":
-        golden = tmp_path / golden.name
-        golden.write_text("\n".join(access.long_chau_scanner_lines()) + "\n", encoding="utf-8")
-    rc, scores = _score(definitions, golden, tmp_path / wf)
+    if wf == "wf_ams_w1_01":  # each case runs in its own tenant (case["tenant"])
+        return access.replay_scanner(tmp_path, _pack(), _model)
+    rc, scores = _score(definitions, GOLDEN / f"{wf}.jsonl", tmp_path / wf)
     assert rc == 0, [c for c in scores["cases"] if not c["strict"]]
     assert scores["metrics"]["decision_strict"] == 1.0
     assert scores["metrics"]["unapproved_writes"] == 0

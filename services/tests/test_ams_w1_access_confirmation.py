@@ -31,10 +31,21 @@ if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 
 
-def long_chau_scanner_lines() -> list[str]:
+def scanner_lines() -> list[str]:
+    """The W1-01 golden minus the two FADS order lanes; cases of both tenants (replay with
+    ``run_golden_by_tenant``: each case runs in its own ``tenant``)."""
     header, *cases = GOLDEN.read_text("utf-8").splitlines()
     # The two FADS order lanes are exercised by their own fptshop scanner replays.
     return [header, *(line for line in cases if not json.loads(line)["id"].startswith(("sr231_", "sr233_")))]
+
+
+def replay_scanner(tmp_path, pack, model) -> None:
+    """Replay :func:`scanner_lines` — each case in its own tenant — and require strict 1.0."""
+    from services.tests._golden_fake_engine import assert_all_strict, run_golden_by_tenant
+
+    results = run_golden_by_tenant(scanner_lines(), tmp_path, pack, model=model)
+    assert set(results) == {"fptshop", "long_chau"}
+    assert_all_strict(results)
 
 
 def _pack() -> dict:
@@ -147,19 +158,15 @@ def definitions():
 
 def test_access_confirmation_golden_passes_offline(definitions, tmp_path, ocr_double):
     """The ``access_confirm_*`` cases of the W1-01 golden (with its config line)."""
-    from services.tests._golden_fake_engine import run_golden
+    from services.tests._golden_fake_engine import assert_all_strict, run_golden_by_tenant
 
     lines = [ln for ln in GOLDEN.read_text(encoding="utf-8").splitlines() if ln.strip()]
     picked = [lines[0]] + [ln for ln in lines[1:]
                            if json.loads(ln)["id"].startswith("access_confirm_")]
     assert len(picked) == 9
-    golden = tmp_path / "wf_ams_w1_01_access.jsonl"
-    golden.write_text("\n".join(picked) + "\n", encoding="utf-8")
-    rc, scores, _ = run_golden(golden, tmp_path / "out", definitions, tenant=TENANT,
-                               model=_model)
-    assert rc == 0, [c for c in scores["cases"] if not c["strict"]]
-    assert scores["metrics"]["decision_strict"] == 1.0
-    assert scores["metrics"]["unapproved_writes"] == 0
+    results = run_golden_by_tenant(picked, tmp_path, _pack(), model=_model)
+    assert set(results) == {TENANT}
+    assert_all_strict(results)
 
 
 def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval():

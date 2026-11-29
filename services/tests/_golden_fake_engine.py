@@ -60,6 +60,9 @@ from services.tests._golden_fake_faults import (  # noqa: F401 - the PG helpers 
     publish, seed_cli, set_header_names, workflow_row)
 from services.tests._golden_fake_notify import notify_double
 from services.tests._golden_fake_portal import PORTAL_STORE, PortalStore, live_portal_ops
+from services.tests._golden_fake_tenants import (  # noqa: F401 - the one door for a case's tenant
+    assert_all_strict, assert_cases_run_in, golden_case_tenant, golden_tenant_groups,
+    run_golden_by_tenant)
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKS = ROOT / "services" / "runtime" / "workforce_seed" / "packs"
@@ -724,12 +727,15 @@ def _no_nan(value: Any) -> Any:
 def run_golden(golden: Path, out: Path, workflows: dict[str, Compiled], *,
                tenant: str | None = None, **engine_kw: Any) -> tuple[int, dict, GoldenEngine]:
     """``(scorer exit code, scores.json, engine)`` for ``golden`` on the fake engine.
-    ``tenant`` is passed to the runner as ``--tenant`` (shared pack → instance id)."""
+    ``tenant`` is passed to the runner as ``--tenant`` (shared pack → instance id). A case that
+    names its own ``tenant`` must run in it: a replay whose tenant differs fails (one source)."""
     from services.runtime.ai.eval import workflow_golden_run as runner
     from services.runtime.ai.eval import workflow_golden_score as scorer
     from services.runtime.ai.eval.workflow_golden_data import load_golden
 
-    config = load_golden(golden).config
+    golden_set = load_golden(golden)
+    config = golden_set.config
+    assert_cases_run_in(golden_set.cases, tenant)
     mocks = GoldenMocks(config["mock_servers"])
     engine = GoldenEngine(workflows, mocks, tenant=tenant,
                           **{"clock": config.get("clock"), **engine_kw})
