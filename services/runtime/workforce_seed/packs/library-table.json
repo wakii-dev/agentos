@@ -1,6 +1,6 @@
 {
   "pack_id": "library-table",
-  "pack_version": "1.29.0",
+  "pack_version": "1.30.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory Stage 1): deterministic table work (no model).",
@@ -31,7 +31,8 @@
     "1.26.0 (spec ams-w1-03-stale-comment-remind R-9 / OQ-7b, #2106): comment_staleness@1.5.0 — the 1.4.1 contract (same inputs/outputs, so a compatible minor) with the 1.3.0 params (skip_awaiting_requester stays off: its two optional inputs are not read) + the op param remind_once_per_day: true. A reminder does not reset the 24h clock, so a still-silent ticket was picked again on every scan (up to 10 per day); with the rule a ticket that already carries this workflow's own reminder dated today (the run clock's day in its zone) is dropped until the next day. The fast test cadence lifts the rule. 1.1.0–1.4.1 unchanged (immutable); no library key. Contract case: packs/trials/library-table.json.",
     "1.27.0 (spec ams-inc-15-1-aegis, #2297): table_row_window@1.1.0 — 1.0.0 + the OPTIONAL usage parameter `group_by` (rule group_by of operations/_window_rows.py): the window is computed per value of that column (match, before/after, fill_other_side, on_no_match / nearest all inside the group), groups in first-appearance order, group column kept, row_number_column still whole-table; unset ⇒ one window, same output as 1.0.0. Same library key (minor bump: only an optional input added); 1.0.0 unchanged. Contract case: packs/trials/library-table.json.",
     "1.28.0 (spec hr-16-work-assignment-decision R-22, #2343): table_group_summary@1.1.0 — 1.0.1 + aggregation func join_unique (distinct non-blank values of the group, first-seen order, joined by a newline) + the OPTIONAL usage parameter `sort_groups` (false keeps groups in first-seen order instead of sorting by key; unset ⇒ same output as 1.0.1). Same library key (minor bump: only an optional input and a func added); 1.0.0 / 1.0.1 unchanged. Contract case: packs/trials/library-table.json.",
-    "1.29.0 (spec hr-07b-econtract-signing-reminder T-9, #2319): portal_session_read@1.0.0 — new: read a portal's JSON API with the RUNNER's saved login session through the live capability portal_session_api (GET only, same origin, server Set-Cookie renewal saved back, 401 ⇒ one browser refresh then awaiting_login; optional per-row mode each_input = rows with {column} slots in path, max_items). Contract case: packs/trials/library-table.json."
+    "1.29.0 (spec hr-07b-econtract-signing-reminder T-9, #2319): portal_session_read@1.0.0 — new: read a portal's JSON API with the RUNNER's saved login session through the live capability portal_session_api (GET only, same origin, server Set-Cookie renewal saved back, 401 ⇒ one browser refresh then awaiting_login; optional per-row mode each_input = rows with {column} slots in path, max_items). Contract case: packs/trials/library-table.json.",
+    "1.30.0 (#2559, spec target-readiness): table_lookup@1.1.0 — the 1.0.0 merge op byte-identical + the generic op target_readiness (operations/target_readiness.py) on its result: per row target_cause ('' | not_published | not_found) + target_unready_id, by THE runnable rule of the hand-off gate (triggers/targets.py), tenant = the run's; a row whose target cannot run in the run's tenant becomes an exact left-only row (right-side columns null, _join_status left_only) — the existing 'no route' state. NEW OPTIONAL const workflow_column (default workflow_id: the lookup column holding the workflow id — optional so 1.0.0 → 1.1.0 is a compatible minor, R-20 / the 1.22.0 precedent); every other usage stays on 1.0.0 (declares NO library key, so the generator keeps resolving 1.0.0 — the path_template_lookup 1.0.0 → 1.1.0 precedent, 1.15.0); 1.0.0 unchanged (immutable). The merge op of 1.1.0 equals 1.0.0's (test_ams_2559_route_not_runnable.py). Contract case: packs/trials/library-table.json (declares `workflows` + `tenant`, the table the op reads; contract_trial_cases._WorkflowRows) + test_target_readiness_op.py + the PG test."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -137,6 +138,127 @@
             "mapping:ánh xạ pl /"
           ]
         }
+      }
+    },
+    {
+      "skill_id": "table_lookup",
+      "version": "1.1.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "left_on",
+          "description": "Cột khoá của bảng dữ kiện",
+          "required": true
+        },
+        {
+          "name": "right_on",
+          "description": "Cột khoá tương ứng của bảng tham chiếu",
+          "required": true
+        },
+        {
+          "name": "workflow_column",
+          "description": "Cột của bảng tham chiếu chứa id quy trình đích (kiểm quy trình đích có chạy được ở đơn vị của lượt chạy không)",
+          "required": false,
+          "default": "workflow_id"
+        }
+      ],
+      "spec": {
+        "skill_id": "table_lookup",
+        "name": "Tra bảng tham chiếu theo khoá",
+        "skill_type": "transform",
+        "mission": "Gắn giá trị từ bảng tham chiếu (masterdata) vào từng dòng theo khoá; dòng không có trong bảng tham chiếu được đánh dấu để người xử lý, không bị bỏ. Với mỗi dòng đã tra được, kiểm quy trình đích có chạy được ở đơn vị của lượt chạy không (đã phát hành, có trong đơn vị): không chạy được thì dòng thành dòng không tra được (cột bên phải để trống) kèm target_cause cho người xử lý.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng dữ kiện cần gắn giá trị"
+          },
+          {
+            "name": "reference",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng tham chiếu (masterdata)"
+          },
+          {
+            "name": "left_on",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột khoá của bảng dữ kiện"
+          },
+          {
+            "name": "right_on",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột khoá của bảng tham chiếu"
+          },
+          {
+            "name": "workflow_column",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Cột của bảng tham chiếu chứa id quy trình đích",
+            "default": "workflow_id"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_mapped",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "lookup",
+            "kind": "merge",
+            "input_ref": [
+              "rows",
+              "reference"
+            ],
+            "description": "Nối trái theo khoá; cột _join_status = left_only cho dòng không tra được.",
+            "params": {
+              "mode": "join",
+              "join_how": "left",
+              "left_on": "${left_on}",
+              "right_on": "${right_on}",
+              "mark_unmatched": true,
+              "key_normalize": [
+                "trim"
+              ]
+            }
+          },
+          {
+            "id": "readiness",
+            "kind": "target_readiness",
+            "input_ref": [
+              "lookup",
+              "rows"
+            ],
+            "description": "Mỗi dòng: target_cause ('' | not_published | not_found) + target_unready_id theo đúng luật của cổng chuyển giao; dòng đích không chạy được thành dòng left_only (cột bên phải null).",
+            "params": {
+              "workflow_column": "${workflow_column}"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "no_row_lost",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng dữ kiện vào; dòng không tra được có _join_status = left_only."
+          },
+          {
+            "id": "target_cause_always_written",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng dữ kiện vào; cột target_cause / target_unready_id luôn có ở mọi dòng."
+          }
+        ],
+        "version": 1
       }
     },
     {

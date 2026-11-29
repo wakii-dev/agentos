@@ -101,11 +101,14 @@ def test_a_ticket_without_a_recognised_use_case_is_not_asked_back(rows_mapped):
 
 
 def test_use_case_unknown_still_blocks_a_ticket_without_route():
-    """Unchanged rule: the run still ends degraded with the reason; only the comment goes."""
+    """Unchanged rule: the run still ends degraded with the reason; only the comment goes. Since
+    #2559 it fires only for a route that is empty WITHOUT a cause (``route_cause == ''``): a
+    recognised code whose workflow cannot run is ``use_case_unavailable`` instead."""
     checks = {c["id"]: c for c in _steps()["s03_evaluator"]["params"]["checks"]}
     assert checks["use_case_unknown"]["severity"] == "error"
     assert checks["use_case_unknown"]["conditions"] == [
-        {"column": "route_workflow", "op": "==", "value": ""}]
+        {"column": "route_workflow", "op": "==", "value": ""},
+        {"column": "route_cause", "op": "==", "value": ""}]
 
 
 # ── (c) a route and missing data: asked back as before ────────────────────────

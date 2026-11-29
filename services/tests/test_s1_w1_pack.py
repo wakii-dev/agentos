@@ -276,7 +276,7 @@ MODEL: dict[str, dict] = {
     "FADS-9165": {},
     "VADS-9181": {}, "VADS-9182": {}, "VADS-9183": {}, "FADS-9184": {}, "VADS-9185": {},
     "FADS-9166": {}, "FADS-9171": {}, "FADS-9172": {}, "FADS-9173": {}, "FADS-9174": {},
-    **{f"VADS-9500{n}": {} for n in (1, 2, 3, 4, 5, 8)}, "VADS-95006": {"use_case": "SR-02.1", "use_case_keyword": "Check thao tác"}, **{f"VADS-9600{n}": {} for n in range(1, 10)},  # #2086 SR-02.1 VAC; #2087 SR-02.2 VAC
+    **{f"VADS-9500{n}": {} for n in (1, 2, 3, 4, 5, 8)}, "VADS-95006": {"use_case": "SR-02.1", "use_case_keyword": "Check thao tác"}, **{k: {"use_case": uc, "use_case_keyword": "Check thao tác"} for k, uc in (("FADS-95006", "SR-02.1"), ("TADS-95041", "INC-04.1"), ("TADS-95042", "INC-04.2"), ("FADS-95051", "SR-05.1"), ("FADS-95171", "SR-17.1"))}, **{f"VADS-9600{n}": {} for n in range(1, 10)},  # #2086 SR-02.1 VAC; #2087 SR-02.2 VAC; #2559 route not runnable in the tenant (the 5 cases above)
 }
 #: Tickets whose extracted values must be quoted from the document s02_detect receives —
 #: here they exist only in the attachment, so this proves the file text reaches detection.
