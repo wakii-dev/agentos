@@ -845,6 +845,15 @@
       },
       "additionalProperties": false
     },
+    "params_target_readiness": {
+      "type": "object",
+      "description": "#2559 (target-readiness): mỗi dòng của bảng tra cứu → target_cause ('' | not_published | not_found) + target_unready_id theo ĐÚNG luật của cổng chuyển giao (tenant, rồi trạng thái published); dòng không chạy được thành dòng left-only (cột bên phải của phép nối = null). Tenant chỉ lấy từ lượt chạy — không có tham số tenant; đọc kho lỗi ⇒ OperationError (operations/target_readiness.py).",
+      "required": ["workflow_column"],
+      "properties": {
+        "workflow_column": { "$ref": "#/$defs/fieldName", "description": "Cột của bảng tra cứu chứa id quy trình đích." }
+      },
+      "additionalProperties": false
+    },
     "params_path_template_lookup": {
       "type": "object",
       "description": "ams-log-trace-worker T-2b: mỗi dòng → dòng bảng mẫu khớp (method, mẫu path có biến {name}); mẫu cụ thể nhất thắng, hoà ⇒ ambiguous (operations/path_template_lookup.py).",
@@ -904,7 +913,7 @@
       "required": ["id", "kind", "params"],
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
-        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness", "requester_version", "path_template_lookup", "plan_time_slices"] },
+        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness", "requester_version", "path_template_lookup", "plan_time_slices", "target_readiness"] },
         "description": { "type": "string", "description": "Human-readable, one-line summary of what this operation does (shown in the Đầu vào→Thao tác→Đầu ra view); traces to source_br." },
         "source_br": { "type": "array", "items": { "type": "string" }, "description": "Business-rule ids this operation implements." },
         "input_ref": {
@@ -951,7 +960,8 @@
         { "if": { "properties": { "kind": { "const": "comment_staleness" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_comment_staleness" } } } },
         { "if": { "properties": { "kind": { "const": "requester_version" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_requester_version" } } } },
         { "if": { "properties": { "kind": { "const": "path_template_lookup" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_path_template_lookup" } } } },
-        { "if": { "properties": { "kind": { "const": "plan_time_slices" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_plan_time_slices" } } } }
+        { "if": { "properties": { "kind": { "const": "plan_time_slices" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_plan_time_slices" } } } },
+        { "if": { "properties": { "kind": { "const": "target_readiness" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_target_readiness" } } } }
       ],
       "additionalProperties": false
     }

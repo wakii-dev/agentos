@@ -71,12 +71,10 @@ def worker_owner(store: Any, workflow_id: str) -> str:
     return str(dict(row)["owner_sub"] or "") if row else ""
 
 
-def load_target(store: Any, workflow_id: str) -> TargetWorkflow:
-    """The target row, or ``SpawnRefused(code='TargetNotFound')``.
-
-    ``owner_sub`` = the owning worker's owner (spec R-18: runs by ticket/handoff act
-    with the worker owner's rights), falling back to ``workflows.owner_sub``.
-    """
+def find_target(store: Any, workflow_id: str) -> TargetWorkflow | None:
+    """The target row (any tenant), or ``None`` — the ONE read of a target; ``owner_sub`` =
+    the owning worker's owner (spec R-18: runs by ticket/handoff act with the worker owner's
+    rights), falling back to ``workflows.owner_sub``."""
     with store._conn() as conn:
         row = store._fetchone(
             conn,
@@ -87,12 +85,86 @@ def load_target(store: Any, workflow_id: str) -> TargetWorkflow:
             "FROM workflows w LEFT JOIN workers k ON k.worker_id = w.worker_id "
             "WHERE w.id = %s", (workflow_id,))
     if row is None:
-        raise SpawnRefused(f"quy trình đích {workflow_id!r} không tồn tại",
-                           code="TargetNotFound")
+        return None
     return TargetWorkflow(
         id=row["id"], tenant_id=row["tenant_id"], status=str(row["status"] or ""),
         worker_id=row["worker_id"], owner_sub=row["owner_sub"],
         created_by=row["created_by"], definition=_definition(row.get("definition_json")))
+
+
+def load_target(store: Any, workflow_id: str) -> TargetWorkflow:
+    """The target row, or ``SpawnRefused(code='TargetNotFound')``."""
+    target = find_target(store, workflow_id)
+    if target is None:
+        raise SpawnRefused(f"quy trình đích {workflow_id!r} không tồn tại",
+                           code="TargetNotFound")
+    return target
+
+
+def tenant_instance(store: Any, target_id: str, tenant_id: str) -> str:
+    """A canonical workflow id → the CALLER tenant's instance ``<id>.<tenant>`` of an
+    HO-shared pack (R-14), when that row exists in the tenant and IS that workflow
+    (``definition._pack_ref.workflow_id`` — set by ``pack_v2.instance_view``); otherwise
+    the id is unchanged (a tenant pack, or an id that already names an instance).
+
+    This is how a cross-worker handoff reaches another pack's workflow: the caller's
+    allowlist names it canonically (``instance_view`` re-points only its OWN pack's ids),
+    and the run lands on the same tenant's instance — never another tenant's."""
+    from ..workforce_seed.pack_v2 import instance_id
+
+    if not tenant_id or target_id.endswith(f".{tenant_id}"):
+        return target_id
+    candidate = instance_id(target_id, tenant_id, True)
+    with store._conn() as conn:
+        row = store._fetchone(
+            conn, "SELECT definition_json -> '_pack_ref' ->> 'workflow_id' AS canonical "
+                  "FROM workflows WHERE id = %s AND tenant_id = %s", (candidate, tenant_id))
+    return candidate if row and row["canonical"] == target_id else target_id
+
+
+def unrunnable(target: TargetWorkflow | None, tenant_id: str, *,
+               workflow_id: str = "") -> SpawnRefused | None:
+    """THE runnable rule of a target — tenant, then status — as the refusal it earns, or
+    ``None`` when the target may run in ``tenant_id``. ONE source: the hand-off gate
+    (:func:`assert_target_runnable`) raises it, the readiness op (``target_readiness``) maps
+    its ``code`` through :data:`CAUSE_OF_CODE`; neither re-inlines a check."""
+    if target is None:
+        return SpawnRefused(f"quy trình đích {workflow_id!r} không tồn tại",
+                            code="TargetNotFound")
+    if not str(tenant_id or "").strip() or target.tenant_id != tenant_id:  # '' == '' is no tenant
+        return SpawnRefused(f"quy trình đích {target.id!r} thuộc đơn vị khác",
+                            code="TargetForbidden")
+    if target.status != "published":
+        return SpawnRefused(
+            f"quy trình đích {target.id!r} chưa phát hành (trạng thái {target.status!r})",
+            code="TargetNotReady")
+    return None
+
+
+#: Refusal code of :func:`unrunnable` → the cause a skill can branch on (data, not an error).
+#: A row of another tenant reads as ``not_found``: in THIS tenant there is no such workflow.
+CAUSE_OF_CODE = {"TargetNotReady": "not_published", "TargetNotFound": "not_found",
+                 "TargetForbidden": "not_found"}
+
+
+def target_cause(store: Any, target_id: str, tenant_id: str) -> tuple[str, str, str]:
+    """``(resolved_id, state, cause)`` of ``target_id`` in ``tenant_id``: the hand-off's own
+    resolution (:func:`tenant_instance`) + row read (:func:`find_target`) + :func:`unrunnable`.
+    ``cause`` is ``''`` when runnable, else a :data:`CAUSE_OF_CODE` value; ``state`` keeps the
+    fine value for logs (``published`` | the row status | ``other_tenant`` | ``not_found``).
+    A store error propagates — unreadable is not evidence."""
+    resolved = tenant_instance(store, target_id, tenant_id)
+    target = find_target(store, resolved)
+    refusal = unrunnable(target, tenant_id, workflow_id=resolved)
+    if refusal is None:
+        return resolved, "published", ""
+    if target is None:
+        state = "not_found"
+    elif refusal.code == "TargetForbidden":
+        state = "other_tenant"
+    else:
+        state = target.status
+    return resolved, state, CAUSE_OF_CODE[refusal.code]
 
 
 def assert_ready(store: Any, target: TargetWorkflow, *, scope: str = "workflow",
@@ -118,13 +190,9 @@ def assert_target_runnable(store: Any, target: TargetWorkflow, *, tenant_id: str
     readiness scope (``"trigger:<id>"`` for a ticket poll: steps + that trigger)."""
     from ..workers.membership import may_run_as_subject
 
-    if not str(tenant_id or "").strip() or target.tenant_id != tenant_id:  # '' == '' is no tenant
-        raise SpawnRefused(f"quy trình đích {target.id!r} thuộc đơn vị khác",
-                           code="TargetForbidden")
-    if target.status != "published":
-        raise SpawnRefused(
-            f"quy trình đích {target.id!r} chưa phát hành (trạng thái {target.status!r})",
-            code="TargetNotReady")
+    refusal = unrunnable(target, tenant_id)
+    if refusal is not None:
+        raise refusal
     if not str(subject_sub or "").strip():
         raise SpawnRefused(f"không xác định được người đứng tên cho {target.id!r}",
                            code="TargetForbidden")
@@ -276,6 +344,7 @@ def application_error(exc: SpawnRefused):
     return ApplicationError(str(exc), type=exc.code, non_retryable=not exc.retryable)
 
 
-__all__ = ["OWNER_SQL", "SpawnRefused", "TargetWorkflow", "application_error", "assert_ready",
-           "assert_target_runnable", "check_declared_inputs", "check_table_source", "load_target",
-           "worker_owner"]
+__all__ = ["CAUSE_OF_CODE", "OWNER_SQL", "SpawnRefused", "TargetWorkflow", "application_error",
+           "assert_ready", "assert_target_runnable", "check_declared_inputs",
+           "check_table_source", "find_target", "load_target", "target_cause", "tenant_instance",
+           "unrunnable", "worker_owner"]
