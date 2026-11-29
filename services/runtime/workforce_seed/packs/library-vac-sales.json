@@ -1,9 +1,9 @@
 {
   "pack_id": "library-vac-sales",
-  "pack_version": "1.1.0",
+  "pack_version": "1.2.0",
   "schema": 2,
   "_comment": [
-    "Shared skill-library definitions for the Long Châu vaccination (RSA VAC) sales reads served by aegis (spec ams-inc-11-1-aegis T-2; aegis MR !154, kong-routes/apis/vac-rsa-be-v2): vac-order-read (getVaccineOrderByTicket — the order of an examination ticket: status, amounts, its payment codes, payment methods, vaccine lines) and vac-order-check-read (getVaccineOrderCheck — the order by its code alone: who created / collected / completed it and when, employee codes per step; SR-02.1 VAC, aegis !220). The payment side of a payment code is mcp_lc_payment_read_get_payment_history@1.1.0 of library-lc, not redefined here.",
+    "Shared skill-library definitions for the Long Châu vaccination (RSA VAC) sales reads served by aegis (spec ams-inc-11-1-aegis T-2; aegis MR !154, kong-routes/apis/vac-rsa-be-v2): vac-order-read (getVaccineOrderByTicket — the order of an examination ticket: status, amounts, its payment codes, payment methods, vaccine lines) and vac-order-check-read (getVaccineOrderCheck — the order by its code alone: who created / collected / completed it and when, employee codes per step; SR-02.1 VAC, aegis !220). The payment side of a payment code is mcp_lc_payment_read_get_payment_history@1.1.0 of library-lc, not redefined here. SR-02.2 VAC (#2087): vac-promotion-read (getVaccinePromotionByCode — the CURRENT configuration of a vaccine promotion by its code: dates, hours, shops, inputs / outputs; aegis vac-promotion-service).",
     "One definition = one tool = one job; skill_id = mcp_<server>_<tool> in snake case (SKILL_ID_RE is lowercase); tool contract = tools/mcp_mock/fixtures/vac-order-read.json (the aegis response.select). The snake-case inputs order_code / ticket_code map to the aegis camelCase arguments orderCode / ticketCode, like library-ict-sales.",
     "Read only (L0); auth lc-sso-user tenant lc ⇒ credential required = the caller's own SSO token (INC-11.1: the ticket Monitor's, ADR-0103 item_actor_sso). No customer / employee / accounting / screening field reaches AgentOS (cut at aegis); lines[] are vaccine names tied to an order ⇒ a workflow using this declares health_data (spec AD-9).",
     "Every output is OPTIONAL (SkillSpecOutput has no optional flag — name/type/schema only): the tool's output_schema has required [] and nullable types, because GJSON multipath omits a missing field; a consumer reads a field it needs through a guard / ${ref?} (a missing key resolves to None), never assumes it. An unknown order / ticket pair answers {}.",
@@ -301,6 +301,165 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:vac-order-check-read.getVaccineOrderCheck"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_vac_promotion_read_get_vaccine_promotion_by_code",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "vac-promotion-read",
+      "tools": [
+        "getVaccinePromotionByCode"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "promotion_code",
+          "description": "Mã cơ cấu khuyến mãi tiêm chủng Long Châu (dạng KM-MMYY-NNNN)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_vac_promotion_read_get_vaccine_promotion_by_code",
+        "name": "Đọc cấu hình hiện tại của khuyến mãi tiêm chủng Long Châu theo mã (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc cấu hình HIỆN TẠI của một chương trình khuyến mãi tiêm chủng Long Châu theo mã qua aegis (vac-promotion-read): trạng thái (số), ngày và giờ hiệu lực, kênh, loại đơn, loại cửa hàng, shop áp dụng, điều kiện đầu vào và đầu ra, CTKM loại trừ — chỉ đọc; không có tên người tạo / sửa, không có giờ sửa cuối. Mã không tồn tại ⇒ vẫn thành công nhưng code và name là null; lỗi 4xx / 5xx ⇒ không đọc được.",
+        "inputs": [
+          {
+            "name": "promotion_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã cơ cấu khuyến mãi tiêm chủng Long Châu (dạng KM-MMYY-NNNN)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "code",
+            "type": "string"
+          },
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "promotionClass",
+            "type": "string"
+          },
+          {
+            "name": "promotionType",
+            "type": "string"
+          },
+          {
+            "name": "programType",
+            "type": "string"
+          },
+          {
+            "name": "fromDate",
+            "type": "string"
+          },
+          {
+            "name": "toDate",
+            "type": "string"
+          },
+          {
+            "name": "fromHour",
+            "type": "string"
+          },
+          {
+            "name": "toHour",
+            "type": "string"
+          },
+          {
+            "name": "updateBy",
+            "type": "string"
+          },
+          {
+            "name": "creationTime",
+            "type": "string"
+          },
+          {
+            "name": "status",
+            "type": "number"
+          },
+          {
+            "name": "priority",
+            "type": "number"
+          },
+          {
+            "name": "channels",
+            "type": "array"
+          },
+          {
+            "name": "orderTypes",
+            "type": "array"
+          },
+          {
+            "name": "storeTypes",
+            "type": "array"
+          },
+          {
+            "name": "sourceOrders",
+            "type": "array"
+          },
+          {
+            "name": "amountCondition",
+            "type": "object"
+          },
+          {
+            "name": "quota",
+            "type": "object"
+          },
+          {
+            "name": "shopConditions",
+            "type": "array"
+          },
+          {
+            "name": "itemInputs",
+            "type": "array"
+          },
+          {
+            "name": "itemInputExcludes",
+            "type": "array"
+          },
+          {
+            "name": "promotionExcludes",
+            "type": "array"
+          },
+          {
+            "name": "outputs",
+            "type": "array"
+          },
+          {
+            "name": "extraConditions",
+            "type": "array"
+          },
+          {
+            "name": "paymentConditions",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_vaccine_promotion_by_code",
+            "kind": "fetch",
+            "description": "Đọc cấu hình HIỆN TẠI của một chương trình khuyến mãi tiêm chủng Long Châu theo mã qua aegis (vac-promotion-read): trạng thái (số), ngày và giờ hiệu lực, kênh, loại đơn, loại cửa hàng, shop áp dụng, điều kiện đầu vào và đầu ra, CTKM loại trừ — chỉ đọc; không có tên người tạo / sửa, không có giờ sửa cuối. Mã không tồn tại ⇒ vẫn thành công nhưng code và name là null; lỗi 4xx / 5xx ⇒ không đọc được.",
+            "params": {
+              "source": "mcp",
+              "server": "vac-promotion-read",
+              "tool": "getVaccinePromotionByCode",
+              "idempotency": "none",
+              "arguments": {
+                "promotionCode": "${promotion_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:vac-promotion-read.getVaccinePromotionByCode"
         }
       }
     }

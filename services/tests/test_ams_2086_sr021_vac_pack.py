@@ -55,7 +55,7 @@ def test_the_finished_workflow_is_the_fragment_scoped_to_long_chau_with_its_own_
     pack, overlay = _load(W2), _load(PACKS / "authoring/ams-w2-order-payment-investigation.json")
     assert _load(FRAGMENT)["workflow"] == _wf(pack) and WF in overlay["include_workflows"]
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"] and f"workflow:{WF}" in pack["intent_labels"]
-    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.11" and _wf(pack)["version"] == "1.0.1"
+    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.12" and _wf(pack)["version"] == "1.0.2"
     ict = _wf(pack, "wf_ams_sr_02_1")
     assert ict["version"] == "2.1.4" and pack["deployment"]["workflow_tenants"]["wf_ams_sr_02_1"] == ["fptshop"]
     assert _wf(pack)["source_ref"] == "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1" and _wf(pack)["golden"].endswith("wf_ams_sr_02_1_vac.jsonl")
@@ -75,7 +75,7 @@ def test_the_order_is_read_once_as_the_monitor_by_one_tool_and_the_ticket_by_the
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == SERVER)
     assert (server["allow_tools"], server["token_strategy"], server["transport"], server["delegation_level"]) == ([TOOL], "user", "aegis", "L0")
     reads = [s for s in definition["steps"] if s["skill_ref"]["skill_id"].startswith("mcp_")]
-    assert [s["skill_ref"]["skill_id"] for s in reads] == ["mcp_jira_jira_get_issue", "mcp_vac_order_check_read_get_vaccine_order_check"]
+    assert [s["skill_ref"]["skill_id"] for s in reads] == ["mcp_jira_requester_read_jira_get_issue", "mcp_vac_order_check_read_get_vaccine_order_check"]
     read = _steps()["s01a_get_vaccine_order_check"]
     assert read["for_each"] == {"actor_from": "${order.monitor_email}", "as": "order", "max_items": 1, "on_item_error": "continue",
                                 "over": "${s00b_ticket_facts.rows_derived.0.lookup}"}
@@ -98,7 +98,7 @@ def test_the_hand_off_has_the_shape_of_the_sr23_conclusions_and_never_writes():
 def test_conclusion_rows_say_it_in_business_words_and_route_to_the_vaccine_team():
     pack = _load(W2)
     rows = {r["conclusion"]: r for r in _table(pack, "ams_w2_conclusions")["rows"] if r["use_case"] == VAC}
-    assert set(rows) == {"order_read", "order_not_found"} and _table(pack, "ams_w2_conclusions")["version"] == "1.42.0"
+    assert set(rows) == {"order_read", "order_not_found"} and _table(pack, "ams_w2_conclusions")["version"] == "1.43.0"
     assert (rows["order_read"]["pl"], rows["order_read"]["team"], rows["order_read"]["project"]) == ("Vaccine", "rsa_vaccine", "VADS")
     assert rows["order_not_found"]["pl"] == "" and not rows["order_not_found"]["in_masterdata"]
     for r in rows.values():
@@ -205,7 +205,7 @@ def _w1_steps():
 def test_one_vads_lane_two_order_lanes_each_guarded_by_its_own_workflows_and_project():
     s = _w1_steps()
     exam, order, action = s["s07c_exam_action"], s["s07c_order_action"], s["s07c_action"]
-    assert exam["params"]["allowed_targets"] == ["wf_ams_inc_11_1", WF]
+    assert exam["params"]["allowed_targets"] == ["wf_ams_inc_11_1", WF, "wf_ams_sr_02_2_vac"]  # #2087: SR-02.2 VAC joins the same VADS lane
     assert order["params"]["allowed_targets"] == ["wf_ams_sr_23_1", "wf_ams_sr_23_3"]  # the FADS lane is untouched
     assert f"workflow_id != '{WF}'" in action["guard"] and f"== '{WF}'" in action["degrade_when_skipped"]["unless"]
     assert f"workflow_id == '{WF}'" in exam["guard"] and f"'{WF}'" in exam["degrade_when_skipped"]["unless"] and "!= 'VADS'" in exam["degrade_when_skipped"]["unless"]

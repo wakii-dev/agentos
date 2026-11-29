@@ -172,7 +172,7 @@
             "issue_key": "${issue_key}"
           },
           "skill_ref": {
-            "skill_id": "mcp_jira_jira_get_issue",
+            "skill_id": "mcp_jira_requester_read_jira_get_issue",
             "version": "1.1.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#0.1",
@@ -1166,7 +1166,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.0.1"
+    "version": "1.0.2"
   },
   "external_tables": [
     "ams_required_fields",

@@ -150,7 +150,17 @@ def test_sr021_vac_lane_includes_both_approved_destinations_and_the_monitor_sso_
     row = next(row for row in LANE.load_rows() if row["workflow_id"] == "wf_ams_sr_02_1_vac")
     plan = LANE.plan_row(row)
     assert plan.tenant == "long_chau"
-    assert plan.needed[plan.instance] == ("ams-w2-order-payment-investigation", "1.0.1")
+    assert plan.needed[plan.instance] == ("ams-w2-order-payment-investigation", "1.0.2")
     assert set(plan.needed) == {plan.instance, "wf_ams_w1_02.long_chau", "wf_ams_w1_04.long_chau"}
     assert set(plan.company_sso_servers) == {"vac-order-check-read"}
-    assert set(plan.mock_servers) == {"jira", "vac-order-check-read"}
+    assert set(plan.mock_servers) == {"jira-requester-read", "vac-order-check-read"}
+
+
+def test_sr022_vac_lane_includes_both_approved_destinations_and_the_two_monitor_sso_servers():
+    row = next(row for row in LANE.load_rows() if row["workflow_id"] == "wf_ams_sr_02_2_vac")
+    plan = LANE.plan_row(row)
+    assert plan.tenant == "long_chau"
+    assert plan.needed[plan.instance] == ("ams-w2-order-payment-investigation", "1.0.2")
+    assert set(plan.needed) == {plan.instance, "wf_ams_w1_02.long_chau", "wf_ams_w1_04.long_chau"}
+    assert set(plan.company_sso_servers) == {"vac-order-check-read", "vac-promotion-read"}
+    assert set(plan.mock_servers) == {"jira-requester-read", "vac-order-check-read", "vac-promotion-read"}

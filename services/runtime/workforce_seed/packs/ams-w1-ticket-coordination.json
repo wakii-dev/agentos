@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2087 (SR-02.2 chuỗi Vaccine, VADS): W1-01 1.78.0 — khoá use case `SR-02.2-VAC` (tuyến + ba hàng từ khoá + hàng trường + ba hàng ams_required_fields BẰNG hàng SR-02.1-VAC, chỉ khác use_case — test ép bằng nhau) → wf_ams_sr_02_2_vac; từ khoá VADS: kiểm tra / xem / tra cứu / chọn / áp + khuyến mãi / KM / CTKM (mã KM-dddd-dddd đứng một mình KHÔNG là từ khoá), loại trừ hoá đơn / HĐĐT / HĐ / VAT / Pay_Core / lỗi / phiếu khám / báo cáo / tồn kho; trên VADS «Check thao tác chọn KM trên đơn …» nay vào SR-02.2-VAC (trước đây SR-17.1; golden sr021v_promotion_title_stays_out đổi đúng kỳ vọng đó). routes 1.16.0, keywords 1.24.0, fields 1.31.0, ams_required_fields 1.3.0; làn VADS duy nhất s07c_exam_action nhận thêm wf_ams_sr_02_2_vac, s07c_action loại nó, làn FADS không đổi.",
     "#2086 (SR-02.1 chuỗi Vaccine, VADS): W1-01 1.76.0 — khoá use case `SR-02.1-VAC` (tuyến + ba hàng từ khoá/bảng) → wf_ams_sr_02_1_vac; bảng ams_required_fields 1.2.0 thêm cột `tier` (rỗng = luật có nhãn; `fallback` = bậc dự phòng của CÙNG trường, chỉ nhận khi không luật nào khác của trường khớp) và ba hàng SR-02.1-VAC (order_code có nhãn SO/Chứng từ, order_code dự phòng 23 chữ số bắt đầu 58, description = mục Mô tả); bước s03l_line_values dùng biểu thức chung: một luật SAU không khớp KHÔNG còn ghi đè giá trị của luật TRƯỚC đã khớp, và hàng `fallback` không vào bản chiếu `required` của cổng (kiểm tương đương trên mọi use case hiện có, SR-23.3 W2 s00l_line_values dùng đúng biểu thức đó); Trên VADS «Check log thao tác … đơn hàng» nay vào SR-02.1-VAC (trước đây không vào quy trình nào; test_ams_2132 đổi đúng kỳ vọng đó). routes 1.15.0, keywords 1.22.0 (VADS, none_of mọi cách viết hoá đơn / khuyến mãi / voucher / mã giảm giá / Pay_Core / lỗi), fields 1.30.0; làn VADS duy nhất s07c_exam_action nhận thêm wf_ams_sr_02_1_vac, s07c_action loại nó, làn FADS không đổi.",
     "#2554: SR-23.3 kiểm một số đơn từ nội dung phiếu, nhận mẫu kiểm hóa đơn điện tử của FPT Shop và chuyển riêng theo số đơn. Chỉ nhận một số có nhãn trên cùng dòng từ phiếu hoặc người yêu cầu, trước khi kiểm các mục mô tả.",
     "#2552 (E2E FADS-52771): W1-01 1.74.1, bảng mục bắt buộc 1.1.16. SR-23.1 nhận nhãn «Mô tả hành động cần check:» và «Mong muốn: kiểm tra giúp …» của mẫu ticket AMS.",
@@ -609,9 +610,15 @@
           "workflow_id": "wf_ams_sr_02_1_vac",
           "needs_confirmation": 0,
           "concludes": true
+        },
+        {
+          "use_case": "SR-02.2-VAC",
+          "workflow_id": "wf_ams_sr_02_2_vac",
+          "needs_confirmation": 0,
+          "concludes": true
         }
       ],
-      "version": "1.15.0"
+      "version": "1.16.0"
     },
     {
       "name": "ams_ask_styles",
@@ -3471,9 +3478,45 @@
           ],
           "weight": 2,
           "project": "VADS"
+        },
+        {
+          "use_case": "SR-02.2-VAC",
+          "all_of": [
+            "(?i)\\b(?:check|ki[eể]m tra|xem|tra c[uứ]u)\\b[^\\n]{0,40}(?:\\b(?:ct)?km\\b|khuy[eêế]n m[aãạ][ií]|c[oơ] c[aấ]u (?:km|khuy))"
+          ],
+          "none_of": [
+            "(?i)\\bh[oóò][aáà]? ?[dđ][oơ]n|\\bh[dđ][dđ]t\\b|\\bh[dđ]\\b|\\bvat\\b",
+            "(?i)pay_core|(?<!m[ôo] t[aả] )\\bl[oỗ]i\\b|\\b(?:treo|qu[yỹ])\\b|phi[eế]u kh[aá]m|b[aá]o c[aá]o|t[oồ]n kho|c[aấ]u h[iì]nh|\\bthu[oôốồổỗộ]c\\b"
+          ],
+          "weight": 2,
+          "project": "VADS"
+        },
+        {
+          "use_case": "SR-02.2-VAC",
+          "all_of": [
+            "(?i)(?:\\b(?:ct)?km\\b|khuy[eêế]n m[aãạ][ií]|c[oơ] c[aấ]u (?:km|khuy))[^\\n]{0,40}\\b(?:ch[oọ]n|[aáà]p|kh[oô]ng [dđ][uư][ợoơ]c|hay kh[oô]ng|ch[uư]a)\\b"
+          ],
+          "none_of": [
+            "(?i)\\bh[oóò][aáà]? ?[dđ][oơ]n|\\bh[dđ][dđ]t\\b|\\bh[dđ]\\b|\\bvat\\b",
+            "(?i)pay_core|(?<!m[ôo] t[aả] )\\bl[oỗ]i\\b|\\b(?:treo|qu[yỹ])\\b|phi[eế]u kh[aá]m|b[aá]o c[aá]o|t[oồ]n kho|c[aấ]u h[iì]nh|\\bthu[oôốồổỗộ]c\\b"
+          ],
+          "weight": 2,
+          "project": "VADS"
+        },
+        {
+          "use_case": "SR-02.2-VAC",
+          "all_of": [
+            "(?i)\\b(?:ch[oọ]n|[aáà]p)\\b[^\\n]{0,20}(?:\\b(?:ct)?km\\b|khuy[eêế]n m[aãạ][ií]|c[oơ] c[aấ]u (?:km|khuy))"
+          ],
+          "none_of": [
+            "(?i)\\bh[oóò][aáà]? ?[dđ][oơ]n|\\bh[dđ][dđ]t\\b|\\bh[dđ]\\b|\\bvat\\b",
+            "(?i)pay_core|(?<!m[ôo] t[aả] )\\bl[oỗ]i\\b|\\b(?:treo|qu[yỹ])\\b|phi[eế]u kh[aá]m|b[aá]o c[aá]o|t[oồ]n kho|c[aấ]u h[iì]nh|\\bthu[oôốồổỗộ]c\\b"
+          ],
+          "weight": 2,
+          "project": "VADS"
         }
       ],
-      "version": "1.22.0"
+      "version": "1.24.0"
     },
     {
       "columns": [
@@ -3831,9 +3874,18 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false
+        },
+        {
+          "project": "VADS",
+          "use_case": "SR-02.2-VAC",
+          "pl": "",
+          "epic": "",
+          "assignee": "",
+          "monitor_only": true,
+          "monitor_ams_required": false
         }
       ],
-      "version": "1.30.0"
+      "version": "1.31.0"
     },
     {
       "columns": [
@@ -4664,9 +4716,36 @@
           "source": "text",
           "ask": "ghi nội dung cần kiểm tra ở mục Mô tả",
           "tier": ""
+        },
+        {
+          "use_case": "SR-02.2-VAC",
+          "field": "order_code",
+          "label": "mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58)",
+          "pattern": "(?<![a-z\\d])(?:so(?: */ *chung tu)?|(?:ma|so) don(?: hang)?)(?: (?:dung|moi|cua em|a))?[ \\t\\xa0:*#|=-]+(?P<line_value>58\\d{21})(?![\\da-z])(?![\\s\\\\,;/|*]+58\\d{21})",
+          "source": "text",
+          "ask": "ghi một mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
+          "tier": ""
+        },
+        {
+          "use_case": "SR-02.2-VAC",
+          "field": "order_code",
+          "label": "mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58)",
+          "pattern": "(?<![\\da-z])(?P<line_value>58\\d{21})(?![\\da-z])",
+          "source": "text",
+          "ask": "ghi một mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
+          "tier": "fallback"
+        },
+        {
+          "use_case": "SR-02.2-VAC",
+          "field": "description",
+          "label": "nội dung cần kiểm tra (mục Mô tả)",
+          "pattern": "(?m)^ *mo ta(?> loi(?: *\\(actual\\))?|)[ :]+[a-z0-9]|(?s:\\A(?!.*?(?:\\n *(?:shop|ma shop|so|so/chung tu|nguoi bao|mo ta)\\b|ams da tiep nhan ticket))[^\\n]*\\n[^\\n]*[a-z])",
+          "source": "text",
+          "ask": "ghi nội dung cần kiểm tra ở mục Mô tả",
+          "tier": ""
         }
       ],
-      "version": "1.2.0"
+      "version": "1.3.0"
     }
   ],
   "worker": {
@@ -6417,7 +6496,7 @@
                 }
               ],
               "reason": "Chưa chuyển sang quy trình xử lý.",
-              "unless": "s07b_route.rows_mapped.0.workflow_id == 'wf_ams_inc_11_1' or s07b_route.rows_mapped.0.workflow_id == 'wf_ams_sr_23_1' or s07b_route.rows_mapped.0.workflow_id == 'wf_ams_sr_23_3' or s07b_route.rows_mapped.0.workflow_id == 'wf_ams_sr_02_1_vac'"
+              "unless": "s07b_route.rows_mapped.0.workflow_id == 'wf_ams_inc_11_1' or s07b_route.rows_mapped.0.workflow_id == 'wf_ams_sr_23_1' or s07b_route.rows_mapped.0.workflow_id == 'wf_ams_sr_23_3' or s07b_route.rows_mapped.0.workflow_id == 'wf_ams_sr_02_1_vac' or s07b_route.rows_mapped.0.workflow_id == 'wf_ams_sr_02_2_vac'"
             },
             "depends_on": [
               "s05_jira_add_comment",
@@ -6430,7 +6509,7 @@
               "s01t_tracking",
               "s03r_required_values"
             ],
-            "guard": "s03_evaluator.verdict.blocked == 0 and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and not s01t_tracking.rows_derived.0.skip and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_inc_11_1' and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_23_1' and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_23_3' and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_02_1_vac'",
+            "guard": "s03_evaluator.verdict.blocked == 0 and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and not s01t_tracking.rows_derived.0.skip and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_inc_11_1' and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_23_1' and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_23_3' and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_02_1_vac' and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_02_2_vac'",
             "id": "s07c_action",
             "params": {
               "allowed_targets": [
@@ -6593,7 +6672,7 @@
                 }
               ],
               "reason": "Chưa chuyển sang quy trình xử lý.",
-              "unless": "((s07b_route.rows_mapped.0.workflow_id or '') != 'wf_ams_inc_11_1' and (s07b_route.rows_mapped.0.workflow_id or '') != 'wf_ams_sr_02_1_vac') or s07a_project_key.rows_derived.0.project_key != 'VADS'"
+              "unless": "((s07b_route.rows_mapped.0.workflow_id or '') != 'wf_ams_inc_11_1' and (s07b_route.rows_mapped.0.workflow_id or '') != 'wf_ams_sr_02_1_vac' and (s07b_route.rows_mapped.0.workflow_id or '') != 'wf_ams_sr_02_2_vac') or s07a_project_key.rows_derived.0.project_key != 'VADS'"
             },
             "depends_on": [
               "s05_jira_add_comment",
@@ -6606,12 +6685,13 @@
               "s01t_tracking",
               "s03r_required_values"
             ],
-            "guard": "s03_evaluator.verdict.blocked == 0 and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and not s01t_tracking.rows_derived.0.skip and (s07b_route.rows_mapped.0.workflow_id == 'wf_ams_inc_11_1' or s07b_route.rows_mapped.0.workflow_id == 'wf_ams_sr_02_1_vac')",
+            "guard": "s03_evaluator.verdict.blocked == 0 and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and not s01t_tracking.rows_derived.0.skip and (s07b_route.rows_mapped.0.workflow_id == 'wf_ams_inc_11_1' or s07b_route.rows_mapped.0.workflow_id == 'wf_ams_sr_02_1_vac' or s07b_route.rows_mapped.0.workflow_id == 'wf_ams_sr_02_2_vac')",
             "id": "s07c_exam_action",
             "params": {
               "allowed_targets": [
                 "wf_ams_inc_11_1",
-                "wf_ams_sr_02_1_vac"
+                "wf_ams_sr_02_1_vac",
+                "wf_ams_sr_02_2_vac"
               ],
               "handoff_inputs": {
                 "issue_key": "${ticket.key}",
@@ -6800,7 +6880,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.76.0"
+      "version": "1.78.0"
     },
     {
       "data_classes": [
