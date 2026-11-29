@@ -1,0 +1,953 @@
+{
+  "server_key": "vac-order-check-read",
+  "display_name": "Long Châu — thao tác trên đơn tiêm chủng",
+  "_comment": [
+    "aegis vac-order-check-read (aegis !220, kong-routes/apis/vac-rsa-be-v2): ONE tool, getVaccineOrderCheck(orderCode in path), upstream RSA VAC GET /api/v1/orders/es/for-stc/{orderCode}. Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant lc ⇒ the call carries the caller's own SSO token (SR-02.1 VAC: the ticket Monitor's, item_actor_sso). Read only (L0).",
+    "output_schema = the aegis response.select (field allowlist; employee CODES only, no names, no customer): GJSON multipath omits a missing field ⇒ every field optional and nullable. REAL: the three orders 58002613731795850222234 / 58002734191795775040436 / 58002486461795769764914 and the not-found answer for 58002999991799999999999 (403, error.code OMSAPI:00602) are byte-for-byte what CI RSA Vaccine answered through aegis on 2026-11-29 (handoff live-getVaccineOrderCheck-ci.json). Times: createdDate / modifiedDate carry Z (UTC); employees[].createdDate is NAIVE and in the real answers MIXES Vietnam local time (6-digit microseconds) with UTC (3-digit milliseconds) — the pack never converts them.",
+    "SYNTHETIC (PII-free, codes 58002999990000000000xxx): …0403 a 403 WITHOUT a business code (permission, not 'not found'); …0401 401; …0500 500; …0504 504; …0000 the empty answer {}; …0100 an answer carrying ANOTHER order code (…0199); …0200 completed with commitTime + orderCompletedDate + a collect and a pay-out and an unknown step 99; …0300 no employee rows. Any other code answers the default (the first real order)."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/vac-order-check-read",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getVaccineOrderCheck",
+      "description": "Đọc một đơn tiêm chủng Long Châu (RSA VAC) chỉ theo mã đơn, để kiểm ai đã thao tác trên đơn và lúc nào: trạng thái, giờ tạo / sửa cuối / chốt / hoàn tất, mã nhân viên theo từng bước, các lần thu / chi tiền, khuyến mãi áp trên đơn, cờ hoá đơn điện tử. Chỉ có mã nhân viên, không có tên và không có thông tin khách. Không có đơn ⇒ lỗi 403 kèm mã OMSAPI:00602; lỗi khác nghĩa là không đọc được đơn, không kết luận gì về đơn. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": "2026-11-29",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "orderCode"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "orderCode": {
+            "type": "string",
+            "description": "Mã đơn hàng tiêm chủng (dãy số, không dấu cách)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "orderCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "orderStatus": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "orderStatusName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "orderType": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "orderChanel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "shopCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "shopName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isCompleted": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "createdDate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "modifiedDate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "modifiedBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "commitTime": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "orderCompletedDate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reasonCancel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "totalBill": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "totalDiscount": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "total": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "isHasInvoice": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "einvoices": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "isDisableEinvoice": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "createdDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "employees": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "employeeCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "step": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "createdDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "modifiedDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "orderCancelChannel": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "paymentMethods": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "paymentMethod": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "amount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "dateOfPayment": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "employeeCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "promotions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "promotionId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "promotionName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "discountCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "itemCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "itemCodeRoot": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "discount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "quantity": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "promotionGroup": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "promotionId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "promotionName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "discountCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "itemCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "itemCodeRoot": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "discount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "quantity": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "lines": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "itemCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "itemName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "quantity": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "price": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "discount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "discountPromotion": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "isPromotion": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "total": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "totalBill": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "orderCode": "58002613731795850222234",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "8",
+          "orderChanel": "14",
+          "shopCode": "58002",
+          "shopName": "VX HCM 224A Lê Văn Lương, P. Tân Hưng",
+          "isCompleted": false,
+          "createdDate": "2026-11-28T07:17:02.234Z",
+          "createdBy": "42118",
+          "modifiedDate": "2026-11-28T07:21:03.446Z",
+          "modifiedBy": "42118",
+          "commitTime": null,
+          "orderCompletedDate": null,
+          "reasonCancel": null,
+          "totalBill": 1850000,
+          "totalDiscount": 0,
+          "total": 1850000,
+          "isHasInvoice": true,
+          "einvoices": [],
+          "employees": [
+            {
+              "employeeCode": "42118",
+              "step": 1,
+              "createdDate": "2026-11-28T14:20:29.836367",
+              "modifiedDate": "2026-11-28T14:20:29.836369",
+              "orderCancelChannel": null
+            },
+            {
+              "employeeCode": "42118",
+              "step": 5,
+              "createdDate": "2026-11-28T14:19:15.933689",
+              "modifiedDate": "2026-11-28T14:19:15.933684",
+              "orderCancelChannel": null
+            },
+            {
+              "employeeCode": "42118",
+              "step": 4,
+              "createdDate": "2026-11-28T14:20:29.634395",
+              "modifiedDate": "2026-11-28T14:20:29.634393",
+              "orderCancelChannel": 14
+            },
+            {
+              "employeeCode": "42118",
+              "step": 9,
+              "createdDate": "2026-11-28T07:21:01.22",
+              "modifiedDate": "2026-11-28T07:21:01.22",
+              "orderCancelChannel": 5
+            },
+            {
+              "employeeCode": "42118",
+              "step": 2,
+              "createdDate": "2026-11-28T14:21:03.340333",
+              "modifiedDate": "2026-11-28T14:21:03.340334",
+              "orderCancelChannel": null
+            }
+          ],
+          "paymentMethods": null,
+          "promotions": [],
+          "promotionGroup": [],
+          "lines": [
+            {
+              "itemCode": "00040035",
+              "itemName": "Dịch vụ tiêm chủng Vắc-xin",
+              "quantity": 1,
+              "price": 1850000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "total": 1850000,
+              "totalBill": 1850000
+            }
+          ]
+        },
+        "__timeout__": {
+          "$tool_error": "call failed, status: 504, response: {\"error\":\"upstream timed out (mock)\",\"status\":504}"
+        }
+      },
+      "fixture_by_argument": "orderCode",
+      "fixture_overrides": {
+        "58002613731795850222234": {
+          "orderCode": "58002613731795850222234",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "8",
+          "orderChanel": "14",
+          "shopCode": "58002",
+          "shopName": "VX HCM 224A Lê Văn Lương, P. Tân Hưng",
+          "isCompleted": false,
+          "createdDate": "2026-11-28T07:17:02.234Z",
+          "createdBy": "42118",
+          "modifiedDate": "2026-11-28T07:21:03.446Z",
+          "modifiedBy": "42118",
+          "commitTime": null,
+          "orderCompletedDate": null,
+          "reasonCancel": null,
+          "totalBill": 1850000,
+          "totalDiscount": 0,
+          "total": 1850000,
+          "isHasInvoice": true,
+          "einvoices": [],
+          "employees": [
+            {
+              "employeeCode": "42118",
+              "step": 1,
+              "createdDate": "2026-11-28T14:20:29.836367",
+              "modifiedDate": "2026-11-28T14:20:29.836369",
+              "orderCancelChannel": null
+            },
+            {
+              "employeeCode": "42118",
+              "step": 5,
+              "createdDate": "2026-11-28T14:19:15.933689",
+              "modifiedDate": "2026-11-28T14:19:15.933684",
+              "orderCancelChannel": null
+            },
+            {
+              "employeeCode": "42118",
+              "step": 4,
+              "createdDate": "2026-11-28T14:20:29.634395",
+              "modifiedDate": "2026-11-28T14:20:29.634393",
+              "orderCancelChannel": 14
+            },
+            {
+              "employeeCode": "42118",
+              "step": 9,
+              "createdDate": "2026-11-28T07:21:01.22",
+              "modifiedDate": "2026-11-28T07:21:01.22",
+              "orderCancelChannel": 5
+            },
+            {
+              "employeeCode": "42118",
+              "step": 2,
+              "createdDate": "2026-11-28T14:21:03.340333",
+              "modifiedDate": "2026-11-28T14:21:03.340334",
+              "orderCancelChannel": null
+            }
+          ],
+          "paymentMethods": null,
+          "promotions": [],
+          "promotionGroup": [],
+          "lines": [
+            {
+              "itemCode": "00040035",
+              "itemName": "Dịch vụ tiêm chủng Vắc-xin",
+              "quantity": 1,
+              "price": 1850000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "total": 1850000,
+              "totalBill": 1850000
+            }
+          ]
+        },
+        "58002734191795775040436": {
+          "orderCode": "58002734191795775040436",
+          "orderStatus": 1,
+          "orderStatusName": "Confirmed",
+          "orderType": "8",
+          "orderChanel": "6",
+          "shopCode": "58002",
+          "shopName": "VX HCM 224A Lê Văn Lương, P. Tân Hưng",
+          "isCompleted": false,
+          "createdDate": "2026-11-27T10:24:00.436Z",
+          "createdBy": "001",
+          "modifiedDate": "2026-11-27T10:24:00.446Z",
+          "modifiedBy": null,
+          "commitTime": null,
+          "orderCompletedDate": null,
+          "reasonCancel": null,
+          "totalBill": 215000,
+          "totalDiscount": 0,
+          "total": 215000,
+          "isHasInvoice": false,
+          "einvoices": [],
+          "employees": [
+            {
+              "employeeCode": "001",
+              "step": 1,
+              "createdDate": "2026-11-27T17:24:00.503893",
+              "modifiedDate": "2026-11-27T17:24:00.503894",
+              "orderCancelChannel": null
+            },
+            {
+              "employeeCode": "001",
+              "step": 12,
+              "createdDate": "2026-11-27T17:24:00.503894",
+              "modifiedDate": "2026-11-27T17:24:00.503894",
+              "orderCancelChannel": null
+            }
+          ],
+          "paymentMethods": null,
+          "promotions": [],
+          "promotionGroup": [],
+          "lines": [
+            {
+              "itemCode": "00040035",
+              "itemName": "Dịch vụ tiêm chủng Vắc-xin",
+              "quantity": 1,
+              "price": 215000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "total": 215000,
+              "totalBill": 215000
+            }
+          ]
+        },
+        "58002486461795769764914": {
+          "orderCode": "58002486461795769764914",
+          "orderStatus": 2,
+          "orderStatusName": "Cancelled",
+          "orderType": "8",
+          "orderChanel": "14",
+          "shopCode": "58002",
+          "shopName": "VX HCM 224A Lê Văn Lương, P. Tân Hưng",
+          "isCompleted": false,
+          "createdDate": "2026-11-27T08:56:04.914Z",
+          "createdBy": "42118",
+          "modifiedDate": "2026-11-27T08:56:51.011Z",
+          "modifiedBy": "42118",
+          "commitTime": null,
+          "orderCompletedDate": null,
+          "reasonCancel": "Khách có nhu cầu huỷ cọc chi tiền",
+          "totalBill": 280000,
+          "totalDiscount": 100000,
+          "total": 380000,
+          "isHasInvoice": false,
+          "einvoices": [],
+          "employees": [
+            {
+              "employeeCode": "42118",
+              "step": 4,
+              "createdDate": "2026-11-27T15:56:51.106689",
+              "modifiedDate": "2026-11-27T15:56:51.106685",
+              "orderCancelChannel": 14
+            },
+            {
+              "employeeCode": "42118",
+              "step": 10,
+              "createdDate": "2026-11-27T08:56:46.593",
+              "modifiedDate": "2026-11-27T08:56:46.593",
+              "orderCancelChannel": 5
+            },
+            {
+              "employeeCode": "42118",
+              "step": 1,
+              "createdDate": "2026-11-27T15:56:05.911576",
+              "modifiedDate": "2026-11-27T15:56:05.911577",
+              "orderCancelChannel": null
+            },
+            {
+              "employeeCode": "42118",
+              "step": 5,
+              "createdDate": "2026-11-27T15:56:24.108535",
+              "modifiedDate": "2026-11-27T15:56:24.108525",
+              "orderCancelChannel": null
+            }
+          ],
+          "paymentMethods": null,
+          "promotions": [
+            {
+              "promotionId": null,
+              "promotionName": null,
+              "discountCode": null,
+              "discount": 100000,
+              "itemCode": "",
+              "itemCodeRoot": null,
+              "quantity": 0
+            }
+          ],
+          "promotionGroup": [
+            {
+              "promotionId": "KM-1126-0029",
+              "promotionName": "Khách hàng mới - VACCINE GIẢM 100k",
+              "discountCode": "",
+              "discount": 100000,
+              "itemCode": "",
+              "itemCodeRoot": "00038251",
+              "quantity": 0
+            }
+          ],
+          "lines": [
+            {
+              "itemCode": "00040035",
+              "itemName": "Dịch vụ tiêm chủng Vắc-xin",
+              "quantity": 1,
+              "price": 380000,
+              "discount": 0,
+              "discountPromotion": 100000,
+              "isPromotion": "N",
+              "total": 380000,
+              "totalBill": 280000
+            }
+          ]
+        },
+        "58002999991799999999999": {
+          "$tool_error": "call failed, status: 403, response: {\"coreUrl\":\"http://kong-kong-proxy.kong.svc.cluster.local/vac-oms/api/oms/vaccine/order/58002999991799999999999\",\"status\":403,\"error\":{\"code\":\"OMSAPI:00602\",\"message\":\"OrderCode 58002999991799999999999 không tồn tại\",\"details\":\"Lỗi hệ thống tích hợp\",\"validationErrors\":null,\"config\":null},\"timestamp\":\"2026-11-29T06:57:50.502Z\",\"path\":\"/api/v1/orders/es/for-stc/58002999991799999999999\",\"method\":\"GET\"}"
+        },
+        "58002999990000000000403": {
+          "$tool_error": "call failed, status: 403, response: {\"status\":403,\"error\":{\"message\":\"Forbidden\"}}"
+        },
+        "58002999990000000000401": {
+          "$tool_error": "call failed, status: 401, response: {\"status\":401,\"message\":\"Unauthorized\"}"
+        },
+        "58002999990000000000500": {
+          "$tool_error": "call failed, status: 500, response: {\"status\":500,\"error\":\"Internal Server Error\"}"
+        },
+        "58002999990000000000504": {
+          "$tool_error": "call failed, status: 504, response: {\"error\":\"upstream timed out (mock)\",\"status\":504}"
+        },
+        "58002999990000000000000": {},
+        "58002999990000000000100": {
+          "orderCode": "58002999990000000000199",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "8",
+          "orderChanel": "14",
+          "shopCode": "58002",
+          "shopName": "VX HCM 224A Lê Văn Lương, P. Tân Hưng",
+          "isCompleted": false,
+          "createdDate": "2026-11-28T07:17:02.234Z",
+          "createdBy": "42118",
+          "modifiedDate": "2026-11-28T07:21:03.446Z",
+          "modifiedBy": "42118",
+          "commitTime": null,
+          "orderCompletedDate": null,
+          "reasonCancel": null,
+          "totalBill": 1850000,
+          "totalDiscount": 0,
+          "total": 1850000,
+          "isHasInvoice": true,
+          "einvoices": [],
+          "employees": [
+            {
+              "employeeCode": "42118",
+              "step": 1,
+              "createdDate": "2026-11-28T14:20:29.836367",
+              "modifiedDate": "2026-11-28T14:20:29.836369",
+              "orderCancelChannel": null
+            },
+            {
+              "employeeCode": "42118",
+              "step": 5,
+              "createdDate": "2026-11-28T14:19:15.933689",
+              "modifiedDate": "2026-11-28T14:19:15.933684",
+              "orderCancelChannel": null
+            },
+            {
+              "employeeCode": "42118",
+              "step": 4,
+              "createdDate": "2026-11-28T14:20:29.634395",
+              "modifiedDate": "2026-11-28T14:20:29.634393",
+              "orderCancelChannel": 14
+            },
+            {
+              "employeeCode": "42118",
+              "step": 9,
+              "createdDate": "2026-11-28T07:21:01.22",
+              "modifiedDate": "2026-11-28T07:21:01.22",
+              "orderCancelChannel": 5
+            },
+            {
+              "employeeCode": "42118",
+              "step": 2,
+              "createdDate": "2026-11-28T14:21:03.340333",
+              "modifiedDate": "2026-11-28T14:21:03.340334",
+              "orderCancelChannel": null
+            }
+          ],
+          "paymentMethods": null,
+          "promotions": [],
+          "promotionGroup": [],
+          "lines": [
+            {
+              "itemCode": "00040035",
+              "itemName": "Dịch vụ tiêm chủng Vắc-xin",
+              "quantity": 1,
+              "price": 1850000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "total": 1850000,
+              "totalBill": 1850000
+            }
+          ]
+        },
+        "58002999990000000000200": {
+          "orderCode": "58002999990000000000200",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "8",
+          "orderChanel": "14",
+          "shopCode": "58002",
+          "shopName": "VX HCM 224A Lê Văn Lương, P. Tân Hưng",
+          "isCompleted": true,
+          "createdDate": "2026-11-28T07:17:02.234Z",
+          "createdBy": "42118",
+          "modifiedDate": "2026-11-28T07:21:03.446Z",
+          "modifiedBy": "42118",
+          "commitTime": "2026-11-28T07:20:30.000Z",
+          "orderCompletedDate": "2026-11-28T07:21:03.446Z",
+          "reasonCancel": null,
+          "totalBill": 1850000,
+          "totalDiscount": 0,
+          "total": 1850000,
+          "isHasInvoice": true,
+          "einvoices": [],
+          "employees": [
+            {
+              "employeeCode": "42118",
+              "step": 1,
+              "createdDate": "2026-11-28T14:17:02.100000",
+              "modifiedDate": "2026-11-28T14:17:02.100001",
+              "orderCancelChannel": null
+            },
+            {
+              "employeeCode": "42118",
+              "step": 2,
+              "createdDate": "2026-11-28T07:21:01.22",
+              "modifiedDate": "2026-11-28T07:21:01.22",
+              "orderCancelChannel": 5
+            },
+            {
+              "employeeCode": "52572",
+              "step": 99,
+              "createdDate": "2026-11-28T14:30:00.000000",
+              "modifiedDate": "2026-11-28T14:30:00.000000",
+              "orderCancelChannel": null
+            }
+          ],
+          "paymentMethods": [
+            {
+              "type": 1,
+              "paymentMethod": "Tiền mặt",
+              "amount": 1850000,
+              "dateOfPayment": "2026-11-28T07:19:15.933Z",
+              "employeeCode": "42118"
+            },
+            {
+              "type": 2,
+              "paymentMethod": "Tiền mặt",
+              "amount": 100000,
+              "dateOfPayment": "2026-11-28T07:25:00.000Z",
+              "employeeCode": "52572"
+            }
+          ],
+          "promotions": [],
+          "promotionGroup": [],
+          "lines": [
+            {
+              "itemCode": "00040035",
+              "itemName": "Dịch vụ tiêm chủng Vắc-xin",
+              "quantity": 1,
+              "price": 1850000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "total": 1850000,
+              "totalBill": 1850000
+            }
+          ]
+        },
+        "58002999990000000000300": {
+          "orderCode": "58002999990000000000300",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "8",
+          "orderChanel": "14",
+          "shopCode": "58002",
+          "shopName": "VX HCM 224A Lê Văn Lương, P. Tân Hưng",
+          "isCompleted": false,
+          "createdDate": "2026-11-28T07:17:02.234Z",
+          "createdBy": "42118",
+          "modifiedDate": "2026-11-28T07:21:03.446Z",
+          "modifiedBy": "42118",
+          "commitTime": null,
+          "orderCompletedDate": null,
+          "reasonCancel": null,
+          "totalBill": 1850000,
+          "totalDiscount": 0,
+          "total": 1850000,
+          "isHasInvoice": true,
+          "einvoices": [],
+          "employees": [],
+          "paymentMethods": null,
+          "promotions": [],
+          "promotionGroup": [],
+          "lines": [
+            {
+              "itemCode": "00040035",
+              "itemName": "Dịch vụ tiêm chủng Vắc-xin",
+              "quantity": 1,
+              "price": 1850000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "total": 1850000,
+              "totalBill": 1850000
+            }
+          ]
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

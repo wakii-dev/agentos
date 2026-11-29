@@ -669,7 +669,7 @@
               },
               {
                 "as": "values",
-                "expr": "dict([[r['field'], col['line_matches'][i][0] if len(col['line_matches'][i]) == 1 else ''] for i, r in enumerate(col['line_rules'])])"
+                "expr": "dict([[r['field'], ''] for r in col['line_rules']] + [[r['field'], col['line_matches'][i][0] if len(col['line_matches'][i]) == 1 else ''] for i, r in enumerate(col['line_rules']) if len(col['line_matches'][i]) > 0 and (not cell_text(map_value('tier', r, '')) == 'fallback' or not [j for j, q in enumerate(col['line_rules']) if q['field'] == r['field'] and not cell_text(map_value('tier', q, '')) == 'fallback' and len(col['line_matches'][j]) > 0])])"
               },
               {
                 "as": "order_code",
@@ -677,7 +677,7 @@
               },
               {
                 "as": "required",
-                "expr": "[dict([[k, r[k]] for k in r] + [['pattern', ''], ['line_pattern', r['pattern']]]) if r in col['line_rules'] else r for r in (col['required'] or []) if r['use_case'] == col['use_case']]"
+                "expr": "[dict([[k, r[k]] for k in r] + [['pattern', ''], ['line_pattern', r['pattern']]]) if r in col['line_rules'] else r for r in (col['required'] or []) if r['use_case'] == col['use_case'] and not cell_text(map_value('tier', r, '')) == 'fallback']"
               }
             ]
           },
@@ -2113,7 +2113,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.2.1"
+    "version": "1.2.2"
   },
   "external_tables": [
     "ams_required_fields",

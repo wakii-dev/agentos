@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2086 (SR-02.1 chuỗi Vaccine, VADS): W1-01 1.76.0 — khoá use case `SR-02.1-VAC` (tuyến + ba hàng từ khoá/bảng) → wf_ams_sr_02_1_vac; bảng ams_required_fields 1.2.0 thêm cột `tier` (rỗng = luật có nhãn; `fallback` = bậc dự phòng của CÙNG trường, chỉ nhận khi không luật nào khác của trường khớp) và ba hàng SR-02.1-VAC (order_code có nhãn SO/Chứng từ, order_code dự phòng 23 chữ số bắt đầu 58, description = mục Mô tả); bước s03l_line_values dùng biểu thức chung: một luật SAU không khớp KHÔNG còn ghi đè giá trị của luật TRƯỚC đã khớp, và hàng `fallback` không vào bản chiếu `required` của cổng (kiểm tương đương trên mọi use case hiện có, SR-23.3 W2 s00l_line_values dùng đúng biểu thức đó); Trên VADS «Check log thao tác … đơn hàng» nay vào SR-02.1-VAC (trước đây không vào quy trình nào; test_ams_2132 đổi đúng kỳ vọng đó). routes 1.15.0, keywords 1.22.0 (VADS, none_of mọi cách viết hoá đơn / khuyến mãi / voucher / mã giảm giá / Pay_Core / lỗi), fields 1.30.0; làn VADS duy nhất s07c_exam_action nhận thêm wf_ams_sr_02_1_vac, s07c_action loại nó, làn FADS không đổi.",
     "#2554: SR-23.3 kiểm một số đơn từ nội dung phiếu, nhận mẫu kiểm hóa đơn điện tử của FPT Shop và chuyển riêng theo số đơn. Chỉ nhận một số có nhãn trên cùng dòng từ phiếu hoặc người yêu cầu, trước khi kiểm các mục mô tả.",
     "#2552 (E2E FADS-52771): W1-01 1.74.1, bảng mục bắt buộc 1.1.16. SR-23.1 nhận nhãn «Mô tả hành động cần check:» và «Mong muốn: kiểm tra giúp …» của mẫu ticket AMS. Nghiệp vụ chỉ sửa ở pack thành phẩm.",
     "#2552: W1-01 1.74.0 đọc bốn mục bắt buộc của SR-23.1 (1.1.15), nhận diện theo từ khóa (1.20.0) và chuyển số đơn lấy từ nội dung phiếu. Nghiệp vụ chỉ sửa ở pack thành phẩm.",
@@ -1613,7 +1614,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.75.1",
+      "version": "1.76.0",
       "status": "published"
     },
     "wf_ams_w1_02": {
