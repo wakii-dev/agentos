@@ -48,6 +48,7 @@ from . import register
 from ..run_faults import hold_write_after_fault, retry_pending
 from ..tools.mcp_args_check import call_is_final  # noqa: F401
 from ._db_uow import activity_audit, activity_connection
+from ._ledger_keys import restore_whole_value_keys
 
 logger = logging.getLogger("agentos.runtime.activities.mcp_call")
 
@@ -107,7 +108,7 @@ def _redact(payload: Any, tenant_id: str) -> Any:
         domain="platform", feature="tools.mcp_call", mask_identity=True)
     try:
         redacted, _ = Redactor().redact(payload, policy, tenant_id=tenant_id)
-        return redacted
+        return restore_whole_value_keys(payload, redacted)
     except Exception as exc:  # noqa: BLE001 - fail-closed: never persist the raw payload
         logger.warning("mcp_call: redaction failed, storing marker instead: %s", exc)
         return {"__redaction_failed__": True}
