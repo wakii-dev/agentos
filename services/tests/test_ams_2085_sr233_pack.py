@@ -109,7 +109,7 @@ def test_the_published_version_is_rebound_when_its_required_field_rows_change():
     assert tuple(r["field"] for r in rows) == FIELDS
     assert {r["source"] for r in rows} == {"text"}
     digest = hashlib.sha256(json.dumps(rows, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
-    assert (digest, _wf(_load(W2))["version"]) == ("0649738d70e2f354", "1.2.2")  # #2086: every row carries `tier` now (was bbbe00a7be789a0e, 1.2.1)
+    assert (digest, _wf(_load(W2))["version"]) == ("0649738d70e2f354", "1.3.0")  # #2086: every row carries `tier` now (was bbbe00a7be789a0e, 1.2.1)
 
 
 def test_neighbouring_use_cases_keep_their_required_rows_and_versions():
@@ -179,7 +179,7 @@ def test_w1_hands_only_the_ticket_envelope_monitor_and_text_order():
         "expected_invoice_date", "expected_invoice_number", "requester_goal", "shop_code",
     }
     assert _steps()["s00r_required"]["inputs"]["rows"][0]["provided"] == {
-        "order_code": "${s00l_line_values.rows_derived.0.order_code?}"}
+        "order_code": "${s00g_order_guard.rows_derived.0.order_code?}"}
     assert _steps()["s00l_line_values"]["inputs"]["rows"][0]["supplied"] == ""
     assert _steps()["s00r_required"]["skill_ref"] == {"skill_id": "ams_ticket_required_check", "version": "1.2.0"}
 
