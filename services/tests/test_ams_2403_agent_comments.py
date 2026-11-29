@@ -256,7 +256,10 @@ def _binding_violations(rel, scope, by):
             continue
         if rid not in _deps(s):
             fail(f'depends_on does not contain its reader {rid!r}')
-        extra = _deps(s) - {rid} - _downstream(by, rid)
+        # only a step between the reader and this caller (e.g. <wf>_line_values) is forgiven; the
+        # caller's own descendants are not (that would be a cycle)
+        forgiven = _downstream(by, rid) - _downstream(by, sid) - {sid}
+        extra = _deps(s) - {rid} - forgiven
         twin = bool(_twin_partners(by, sid)) and _deps(s) == {rid}
         if extra != _deps(reader) and not twin:
             fail(f'depends_on (minus reader and its downstream) {sorted(extra)} != reader depends_on '
@@ -442,6 +445,14 @@ def _mut_gate_gains_dep(doc):
     s['depends_on'] = [*s['depends_on'], next(i for i in by if i not in skip)]
 
 
+def _mut_gate_gains_own_descendant(doc):
+    s = _step(doc, 'wf_ams_sr_23_1', GW)
+    by = {x['id']: x for x in _wf_def(doc, 'wf_ams_sr_23_1')['steps']}
+    own = sorted(_downstream(by, GW))
+    assert own, 'the SR-23.1 gate has no downstream step to turn into a cycle'
+    s['depends_on'] = [*s['depends_on'], own[0]]
+
+
 def _mut_twin_comments(doc):
     _step(doc, 'wf_ams_w1_01', T1)['inputs']['rows'][0]['comments'] = '${s01a_jira_get_issue.description?}'
 
@@ -492,6 +503,7 @@ MUTATIONS = [
     ('d2 history twin no longer depends on its reader', W1, _mut_dep_gone('wf_ams_w1_01', T1, R1), _plain(), f'{T1}: depends_on does not contain'),
     ('d3 reader lost the confirm gate the caller has', W1, _mut_reader_loses_gate, _plain(), f'{G1}: depends_on (minus'),
     ('d4 gate gained a dependency the reader lacks', W2, _mut_gate_gains_dep, _plain(), f'wf_ams_sr_23_1::{GW}: depends_on (minus'),
+    ('d5 gate depends on its own descendant (cycle)', W2, _mut_gate_gains_own_descendant, _plain(), f'wf_ams_sr_23_1::{GW}: depends_on (minus'),
     ('e1 gate card removed (gate and its twin fail)', W1, lambda d: _drop_card(d, 'wf_ams_w1_01', G1), _plain(True), f'{T1}: agent_comment_note'),
     ('e2 gate card removed in a plain workflow', W2, lambda d: _drop_card(d, 'wf_ams_sr_23_1', GW), _plain(True), f'wf_ams_sr_23_1::{GW}: agent_comment_note'),
     ('f twin whose comments binding differs', W1, _mut_twin_comments, _plain(True), f'{T1}: '),
