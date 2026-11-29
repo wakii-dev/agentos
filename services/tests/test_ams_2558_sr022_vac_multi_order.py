@@ -235,14 +235,10 @@ def test_three_stopped_orders_are_all_named_in_the_first_sentence_within_the_cap
     assert all(s in first for s in ("000500", "000403", "000504")), first
     assert "success" not in first.lower() and "Đã kiểm" not in first and first.startswith("Chưa kiểm được đơn ")
     assert "s03e_handoff" not in run["outputs"] or not run["outputs"]["s03e_handoff"].get("handoff")
-    # red when reverted: a per-order list instead of one sentence naming every order loses orders 2-3 in the first sentence
-    pack = _swap(_load(W2), "s03d_ticket_text", "stop_first", "'Chưa kiểm được đơn ' + join_text(col['unchecked'], ', ') + '.'", "'Chưa kiểm được.'") \
-        if False else _load(W2)
-    step = next(s for s in _wf(pack)["definition"]["steps"] if s["id"] == "s03d_ticket_text")
-    d = next(x for x in step["params"]["derivations"] if x["as"] == "stop_first")
-    d["expr"] = "'Chưa kiểm được các đơn của phiếu.'"
+    # red when reverted: a text that names ONE stopped order only (not every order) is caught
+    pack = _swap(_load(W2), "s03d_ticket_text", "stop_first", "join_text(col['unchecked'], ', ')", "(col['unchecked'] or [''])[0]")
     first2 = first_sentence(_row(_run("Check KM", f"{E500} {E403} {E504} {KM}", pack), "s03d_ticket_text")["stop_reason"])
-    assert not all(s in first2 for s in ("000500", "000403", "000504"))
+    assert "000500" in first2 and not all(s in first2 for s in ("000500", "000403", "000504"))
 
 
 def test_a_stopped_ticket_with_a_checked_order_says_which_orders_were_checked():
@@ -333,3 +329,35 @@ def test_every_multi_order_case_hands_off_only_through_the_lane_it_declares():
             assert a == {"$present": False} and b == {"$present": False} and d["writes"] == 0, cid
         seen.add(lane)
     assert {"w1_02", "w1_04", "stop"} <= seen
+
+
+def test_the_orders_evidence_step_is_the_single_step_plus_the_order_column():
+    one, many = _steps()["s03c_evidence"], _steps()["s03c_evidence_orders"]
+    assert {k: one["inputs"][k] for k in ("source_note", "header", "rows")} == {k: many["inputs"][k] for k in ("source_note", "header", "rows")}
+    assert many["params"]["info"] == one["params"]["info"]
+    assert many["params"]["column_map"] == [{"as": "Mã đơn", "from": "order_code"}] + one["params"]["column_map"]
+    assert many["params"]["columns"] == ["Mã đơn"] + one["params"]["columns"]
+
+
+def test_a_ticket_with_a_dropped_code_and_a_reply_verdict_stops_but_keeps_what_the_checked_orders_found():
+    issue, order = _issue("VADS-93002", "Check KM", _wiki("", f"58002999991799999999999 {OB} 58002734191795775040436 58002999990000000000011 {KM}"))
+    run = _engine_run(issue, order)
+    row = _row(run, "s03d_ticket_text")
+    assert _row(run, "s03b_ticket_lane")["lane"] == "stop"
+    assert not run["outputs"].get("s03f_reply_handoff", {}).get("handoff") and not run["outputs"].get("s03e_handoff", {}).get("handoff")
+    assert len(first_sentence(row["stop_reason"])) <= MAX_REASON_CHARS
+    assert "Đã kiểm đơn …999999 (không tìm thấy đơn), …222234 (chưa thấy trên đơn), …040436 (chưa thấy trên đơn)." in row["stop_reason"]
+    # red when the findings are dropped from the reason
+    pack = _swap(_load(W2), "s03d_ticket_text", "stop_reason", "len(col['checked']) > 0 else ''", "len(col['checked']) > 99 else ''")
+    issue, order = _issue("VADS-93002", "Check KM", _wiki("", f"58002999991799999999999 {OB} 58002734191795775040436 58002999990000000000011 {KM}"))
+    assert "Đã kiểm đơn" not in _row(_engine_run(issue, order, pack), "s03d_ticket_text")["stop_reason"]
+
+
+def test_the_grid_of_an_order_lists_only_the_codes_asked_or_applied_on_that_order():
+    run = _run("Check KM", f"{OA} 58002999990000000000015 {KM}")  # the second order also applies KM-1126-0104, the first does not
+    grids = [[(g["code"]) for g in r["grid"]] for r in (lambda t: t["records"] if isinstance(t, dict) else t)(run["outputs"]["s02b_promo_facts"]["rows_derived"])]
+    assert len(grids) == 2 and "KM-1126-0104" not in set(grids[0]) and "KM-1126-0104" in set(grids[1]) and KM in set(grids[0])
+    pack = _swap(_load(W2), "s02b_promo_facts", "blocks", " if col['asked_f'][i] == 1 or col['on_f'][i] == 1]", "]")
+    run2 = _run("Check KM", f"{OA} 58002999990000000000015 {KM}", pack)
+    g2 = [[g["code"] for g in r["grid"]] for r in (lambda t: t["records"] if isinstance(t, dict) else t)(run2["outputs"]["s02b_promo_facts"]["rows_derived"])]
+    assert "KM-1126-0104" in set(g2[0])  # reverted: the foreign code is listed again

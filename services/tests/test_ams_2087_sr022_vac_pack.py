@@ -181,8 +181,8 @@ def test_nothing_the_ams_or_the_requester_reads_uses_technical_words_or_claims_a
         if r["use_case"] == VAC:
             texts += [r["requester_reply_result"], r["requester_reply_cause"]]
     texts += [r["reason"] for r in _steps()["s03a_detect"]["params"]["rules"]]
-    texts += [e["expr"] for e in _steps()["s03b_order_lines"]["params"]["derivations"] if e["as"] in ("stop_text", "stop_part", "done_part", "result_line", "action_line")]
-    texts += [e["expr"] for s in ("s02c_check", "s03d_ticket_text") for e in _steps()[s]["params"]["derivations"] if e["as"] in ("detail_text", "summary_text", "malformed_note", "more_note", "ticket_note", "stop_reason", "requester_action")]
+    texts += [e["expr"] for e in _steps()["s03b_order_lines"]["params"]["derivations"] if e["as"] in ("stop_text", "stop_part", "done_part", "result_line", "action_line", "cause_line", "summary_line")]
+    texts += [e["expr"] for s in ("s02c_check", "s03d_ticket_text", "s00b_ticket_facts") for e in _steps()[s]["params"]["derivations"] if e["as"] in ("detail_text", "summary_text", "malformed_note", "more_note", "ticket_note", "stop_reason", "requester_action", "stop_first", "orders_note")]
     texts += [_steps()["s03c_evidence"]["inputs"]["source_note"], _steps()["s03c_evidence"]["inputs"]["title"]]
     assert texts and not [t for t in texts if TECHNICAL.search(t)], [t for t in texts if TECHNICAL.search(t)]
     assert d["steps"]  # (compiled by the golden below)
