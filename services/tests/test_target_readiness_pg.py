@@ -131,3 +131,23 @@ def test_an_unreadable_store_fails_loud(store):
 
     with pytest.raises(OperationError):
         _step(Down())
+
+
+def test_a_same_id_row_of_another_tenant_is_never_this_tenants_instance(store):
+    """The tenant filter of ``tenant_instance``' SQL (FakeStore re-implements it, so only real
+    rows can pin it): ``wf_x.tnt_a`` exists but belongs to tnt_b, and is published there."""
+    from services.runtime.triggers.targets import tenant_instance
+
+    _wf(store, f"wf_x.{TENANT}", tenant=OTHER, canonical="wf_x")
+    _wf(store, "wf_x", tenant=OTHER)
+    assert tenant_instance(store, "wf_x", TENANT) == "wf_x"   # NOT the other tenant's row
+    from services.runtime.operations.target_readiness import execute
+    from services.runtime.operations.base import OpContext
+    from services.runtime.specs.expr_engine import ExprEngine
+
+    lookup = pd.DataFrame({"use_case": ["X"], "workflow_id": ["wf_x"]})
+    out = asyncio.run(execute({"workflow_column": "workflow_id"}, [lookup, lookup[["use_case"]]],
+                              OpContext(expr=ExprEngine(),
+                                        extra={"store": store, "tenant_id": TENANT})))
+    assert out["target_cause"].tolist() == ["not_found"]
+    assert out["workflow_id"].tolist() == [None]
