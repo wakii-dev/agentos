@@ -1616,7 +1616,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.79.0",
+      "version": "1.80.0",
       "status": "published"
     },
     "wf_ams_w1_02": {

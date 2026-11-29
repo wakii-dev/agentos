@@ -121,6 +121,12 @@ def _with_gate(wf_id: str, row: dict) -> dict:
         pre = steps["s00l_line_values"]
         raw = _resolve_value({**pre["inputs"]["rows"][0], "required": None}, vars_)
         vars_["s00l_line_values"] = {"rows_derived": [run(pre, dict(raw, required=row["required"]))]}
+    if "s00g_order_guard" in steps:
+        guard = steps["s00g_order_guard"]
+        evidence = next(t["rows"] for t in json.loads((PACKS / "ams-w1-ticket-coordination.json").read_text("utf-8"))["tables"]
+                        if t["name"] == "ams_line_evidence")
+        raw = _resolve_value({**guard["inputs"]["rows"][0], "evidence": None}, vars_)
+        vars_["s00g_order_guard"] = {"rows_derived": [run(guard, dict(raw, evidence=evidence))]}
     gate = effective_step(steps["s00r_required"])
     gate_row = _resolve_value({**gate["inputs"]["rows"][0], "required": None}, vars_)
     gate_row["required"] = (vars_["s00l_line_values"]["rows_derived"][0]["required"]
@@ -433,7 +439,7 @@ def test_b1_f1_f2_versions_and_the_provenance_line_numbers():
     assert "Chưa xác minh" in status["description"]
     versions = {w["id"]: w["version"] for w in _pack()["workflows"] if w["id"] in (SR231, SR232, SR233)}
     # #2259: each +0.0.1 — the W1-02 hand-off carries item_key + item_version + single_card
-    assert versions == {SR231: "1.1.1", SR232: "1.3.7", SR233: "1.2.2"}  # #2523: SR-23.2 reads as the Monitor (+0.0.1); #2333: +0.0.1 each (table ams_required_fields of W1); #2126: D-9 / T-5 + review !530 Δ-F2; + columns_only on s03a_detect  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)  # #2086: +0.0.1 each (ams_required_fields 1.2.0, ams_w2_conclusions 1.42.0); SR-23.3 also its s00l_line_values
+    assert versions == {SR231: "1.1.1", SR232: "1.3.7", SR233: "1.3.0"}  # #2523: SR-23.2 reads as the Monitor (+0.0.1); #2333: +0.0.1 each (table ams_required_fields of W1); #2126: D-9 / T-5 + review !530 Δ-F2; + columns_only on s03a_detect  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)  # #2086: +0.0.1 each (ams_required_fields 1.2.0, ams_w2_conclusions 1.42.0); SR-23.3 also its s00l_line_values
 
 
 def test_b1_f9_the_two_workflows_and_the_tables_are_byte_equal_to_the_generator():

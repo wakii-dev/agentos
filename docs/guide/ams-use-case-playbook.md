@@ -123,6 +123,7 @@ Sau mỗi kịch bản ghi: run\_id từng bước, id comment, id ảnh; đọc
 | Câu hỏi bổ sung tự khớp mẫu của chính nó (#2394, giống #2331) | Câu hỏi «loại in bom» chứa đúng từ mà mẫu tìm | Câu hỏi bổ sung không được chứa từ khoá của mẫu; test #2333 kiểm cho mọi dòng bảng |
 | Dữ liệu bắt buộc khai ở hai nơi lệch nhau (#2398) | W1 kiểm “có mã shop/loại in” bằng mẫu riêng, UC trích giá trị bằng mẫu khác và không đọc comment | Có/thiếu phải suy ra từ đúng mẫu và đúng văn bản mà UC dùng để lấy giá trị (một nguồn) |
 | Đăng nhập lại xong bàn giao vẫn bị giữ “lỗi hệ thống” (#2396) | Bước đọc ghi sổ mỗi lần chạy một dòng mới; dòng lỗi trước đăng nhập vẫn bị đếm | Lỗi của một bước được xoá khi cùng bước, cùng công cụ chạy lại thành công sau đó; lỗi chưa khỏi vẫn giữ |
+| Số đơn bị nhận từ nhãn không phải đơn, hoặc hai số trên một dòng (#2556, SR-23.3) | Mẫu số đơn chỉ nhìn một nhãn; «mã số giao dịch», «không phải là số đơn», «N, X», «mã đơn đúng là X» đều cho ra một số | Bằng chứng ngoài nhãn chuẩn nằm trong một bảng (`ams_line_evidence`, vai `deny` / `also`) và một bước chặn đọc nó; mọi chỗ dùng số đơn đọc đầu ra của bước đó. Thêm câu mới = thêm một dòng bảng, không thêm `if` |
 
 ## Cách chạy nhanh mà vẫn đúng
 

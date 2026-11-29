@@ -4756,6 +4756,77 @@
         }
       ],
       "version": "1.4.0"
+    },
+    {
+      "name": "ams_line_evidence",
+      "version": "1.0.0",
+      "description": "Bằng chứng về số đơn ngoài nhãn chuẩn (#2556), MỘT nguồn cho bước s03g/s00g_order_guard. role=deny: số đứng sau phủ định hoặc nhãn «mã số …» không phải số đơn, bị loại khỏi ứng viên; role=also: số khác mà phiếu nêu cho đơn (số thứ hai trên dòng nhãn, đính chính), chỉ làm ứng viên thứ hai ⇒ hỏi lại một lần, không bao giờ tự cấp số đơn. pattern viết cho chữ đã fold_text, ≤200 ký tự, nhóm (?P<line_value>…).",
+      "columns": [
+        {
+          "name": "use_case",
+          "type": "string"
+        },
+        {
+          "name": "field",
+          "type": "string"
+        },
+        {
+          "name": "role",
+          "type": "string"
+        },
+        {
+          "name": "pattern",
+          "type": "string"
+        },
+        {
+          "name": "note",
+          "type": "string"
+        }
+      ],
+      "rows": [
+        {
+          "use_case": "SR-23.3",
+          "field": "order_code",
+          "role": "deny",
+          "pattern": "\\b(?:khong|ko) phai(?: la)? (?:(?:ma|so) don(?: hang)?|don hang so)\\b(?:[ \\t\\u00a0:*#|=–—-]|\\{color(?::[#\\w]+)?\\})+(?P<line_value>[0-9]{20,25})(?![\\w-])",
+          "note": "phủ định «không phải / ko phải» + nhãn đơn: số này không phải số đơn"
+        },
+        {
+          "use_case": "SR-23.3",
+          "field": "order_code",
+          "role": "deny",
+          "pattern": "\\b(?:ma|so) so (?:giao dich|hoa don|van don|thanh toan|phieu|tracking)(?: [a-z]+){0,3}(?:[ \\t\\u00a0:*#|=–—-]|\\{color(?::[#\\w]+)?\\})+(?P<line_value>[0-9]{20,25})(?![\\w-])",
+          "note": "«mã số / số SO» + tên một loại mã KHÁC (giao dịch, hóa đơn, vận đơn, thanh toán, phiếu, tracking): không phải số đơn; từ chỉ đơn (đặt hàng, mua hàng…) không bị loại"
+        },
+        {
+          "use_case": "SR-23.3",
+          "field": "order_code",
+          "role": "also",
+          "pattern": "\\b(?:ma|so) don(?: hang)?[^\\w\\n]{1,8}[0-9]{20,25}[^\\w\\n]*(?:\\([^)\\n]{0,20}\\)[^\\w\\n]*)?(?:(?:va|and|hoac|or) +(?:(?:(?:ma|so) )?don(?: hang)?[^\\w\\n]+)?)?(?P<line_value>[0-9]{20,25})(?![\\w-])",
+          "note": "số thứ hai đứng liền sau số đơn trên dòng nhãn (dấu cách, phẩy, gạch, ngoặc ghi chú, «và»)"
+        },
+        {
+          "use_case": "SR-23.3",
+          "field": "order_code",
+          "role": "also",
+          "pattern": "(?:\\b(?:ma|so) don(?: hang)?|(?:(?m:^)|[,;.!?])[^a-z\\n]{0,20}don(?: hang)?)(?: (?:dung|phai|moi|chinh xac|thuc te)(?: la)?| la)[^0-9a-z]{1,8}(?P<line_value>[0-9]{20,25})(?![\\w-])",
+          "note": "đính chính có chữ đơn: «mã đơn đúng là / phải là / mới / thực tế là X»"
+        },
+        {
+          "use_case": "SR-23.3",
+          "field": "order_code",
+          "role": "also",
+          "pattern": "(?:(?m:^)|[,;.!?]) *(?:dung|phai|moi|chinh xac|thuc te) la[^0-9a-z]{1,8}(?P<line_value>[0-9]{20,25})(?![\\w-])",
+          "note": "đính chính đầu mệnh đề: «, đúng là X»"
+        },
+        {
+          "use_case": "SR-23.3",
+          "field": "order_code",
+          "role": "also",
+          "pattern": "(?:\\b(?:ma|so) don(?: hang)?|(?m:^)[^a-z\\n]*don(?: hang)?) (?:khac|kia|thu [a-z]+|[0-9]{1,2})[^0-9a-z]{1,8}(?P<line_value>[0-9]{20,25})(?![\\w-])",
+          "note": "«đơn khác / đơn kia / đơn thứ hai / đơn 2» + số: phiếu tự nói còn một đơn khác"
+        }
+      ]
     }
   ],
   "worker": {
@@ -5690,10 +5761,72 @@
           },
           {
             "depends_on": [
+              "s03l_line_values"
+            ],
+            "id": "s03g_order_guard",
+            "inputs": {
+              "rows": [
+                {
+                  "evidence": "${table.ams_line_evidence}",
+                  "line_matches": "${s03l_line_values.rows_derived.0.line_matches}",
+                  "line_rules": "${s03l_line_values.rows_derived.0.line_rules}",
+                  "line_text": "${s03l_line_values.rows_derived.0.line_text}",
+                  "order_code_in": "${s03l_line_values.rows_derived.0.order_code}",
+                  "use_case": "${s03l_line_values.rows_derived.0.use_case}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "ev",
+                  "expr": "[r for r in (col['evidence'] or []) if r['use_case'] == col['use_case']]"
+                },
+                {
+                  "as": "hits",
+                  "expr": "[sorted(set([regex_extract(m, r['pattern'], 1) for m in regex_findall(col['line_text'], r['pattern'])])) if col['line_text'] and len(col['line_text']) <= 10000 else [] for r in col['ev']]"
+                },
+                {
+                  "as": "prim",
+                  "expr": "[m for i, r in enumerate(col['line_rules']) if r['field'] == 'order_code' and cell_text(map_value('tier', r, '')) != 'fallback' for m in col['line_matches'][i]]"
+                },
+                {
+                  "as": "denied",
+                  "expr": "[m for i, r in enumerate(col['ev']) if r['role'] == 'deny' for m in col['hits'][i]]"
+                },
+                {
+                  "as": "alts",
+                  "expr": "[m for i, r in enumerate(col['ev']) if r['role'] == 'also' for m in col['hits'][i]]"
+                },
+                {
+                  "as": "base",
+                  "expr": "[m for m in col['prim'] if m not in col['denied']]"
+                },
+                {
+                  "as": "cands",
+                  "expr": "sorted(set(col['base'] + [m for m in col['alts'] if m not in col['denied']])) if col['base'] else []"
+                },
+                {
+                  "as": "order_code",
+                  "expr": "col['order_code_in'] if not col['ev'] else (col['cands'][0] if len(col['cands']) == 1 else '')"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Số đơn duy nhất: loại số bị phủ định, hỏi lại khi phiếu nêu số khác",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
               "s07a_project_key",
               "s03r_required_agent_comments",
               "s08k_confirm_gate",
-              "s03l_line_values"
+              "s03l_line_values",
+              "s03g_order_guard"
             ],
             "id": "s03r_required",
             "inputs": {
@@ -5706,7 +5839,7 @@
                   "comments": "${s01a_jira_get_issue.comments?}",
                   "attachments": "${s01a_jira_get_issue.attachments?}",
                   "provided": {
-                    "order_code": "${s03l_line_values.rows_derived.0.order_code?}",
+                    "order_code": "${s03g_order_guard.rows_derived.0.order_code?}",
                     "payment_method": "${s02_detect.extraction.data.payment_method?}",
                     "return_order_code": "${s02_detect.extraction.data.return_order_code?}",
                     "export_purpose": "${s02_detect.extraction.data.export_purpose?}",
@@ -6890,7 +7023,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.79.0"
+      "version": "1.80.0"
     },
     {
       "data_classes": [
