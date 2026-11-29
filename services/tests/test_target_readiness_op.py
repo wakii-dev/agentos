@@ -127,6 +127,19 @@ def test_gate_and_op_both_call_the_one_rule(monkeypatch):
     assert len(seen) == 2
 
 
+def test_the_ready_path_calls_the_one_rule_too(monkeypatch):
+    """A published row: an inline shortcut for the ready case must go red as well."""
+    seen = []
+    real = targets.unrunnable
+    monkeypatch.setattr(targets, "unrunnable",
+                        lambda *a, **k: seen.append(a[0]) or real(*a, **k))
+    store = FakeStore({"wf": (TENANT, "published", None)})
+    assert target_cause(store, "wf", TENANT)[2] == "" and len(seen) == 1
+    assert _gate_code(store, "wf", TENANT) is None and len(seen) == 2
+    out = _run({"workflow_column": "workflow_id"}, [_lookup(["wf"]), ROWS[:1]], _ctx(store))
+    assert out["target_cause"].tolist() == [""] and len(seen) == 3
+
+
 def test_one_read_per_distinct_id():
     store = FakeStore({"a": (TENANT, "published", None), "b": (TENANT, "archived", None)})
     ids = ["a", "b", "a", "b", "a", "", "zz", "zz"]
