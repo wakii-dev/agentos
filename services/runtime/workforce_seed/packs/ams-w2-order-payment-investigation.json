@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2588 (2026-11-30, vận hành TADS-67870): wf_ams_inc_19_1 2.4.1 — ảnh tóm tắt đổi tên tom-tat-evidence-${run_id}.png, cột «Trạng thái đơn» của ảnh cũng ghi tiếng Việt như comment (khớp evidence_file_pattern của requester_version — ảnh AgentOS tự đính kèm không bị tính là thay đổi của người báo); comment: bỏ dòng «Đính kèm», trạng thái đơn tên RSA tiếng Việt, đơn huỷ chưa có phiếu chi tag Assignee của team (ams_team_pic). Pack 0.7.16, không workflow nào khác đổi.",
     "SR-22.1 1.4.1 (order_code từ comment): s00b_ticket_facts đọc mã đơn 23 chữ số duy nhất từ text (tiêu đề + mô tả + comment đã lọc comment AgentOS) khi input order_code rỗng/chưa hợp lệ.",
     "#2569 (2026-11-30, vận hành TADS-67787): wf_ams_inc_19_1 2.3.0 — comment gọn (bỏ dòng «Chuyển PLx — team …» khi chuyển PL), tag thẳng người báo [~reporter_name] thay «Requester», ảnh giữ nhưng ghi rõ «bảng tóm tắt do AgentOS tạo, không phải ảnh chụp màn hình» (tên tệp agentos-tom-tat-<run>.png). Pack 0.7.14, không workflow nào khác đổi.",
     "#2543 (fix SR-22.1 1.4.0): s03ba_team_pic tra ams_team_pic (project + team) để tag Assignee thay Monitor trong Dear [~...]; reply_result và reply_cause đặt rỗng ở mọi nhánh để W1-02 bỏ qua W1-04 không degrade (chỉ 1 comment duy nhất).",
@@ -584,7 +585,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.15",
+  "pack_version": "0.7.16",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -38792,7 +38793,7 @@
               "derivations": [
                 {
                   "as": "rsa_text",
-                  "expr": "(cell_text(col['status_name']) or 'chưa có tên trạng thái') if (num(col['order_found']) or 0) == 1 else ('Chưa đọc được' if (num(col['read_failed']) or 0) == 1 else 'Không tìm thấy đơn')"
+                  "expr": "(cell_text(map_value(cell_text(col['status_name']), {'Cancelled': 'Đơn hủy', 'Confirmed': 'Chưa hoàn tất', 'Completed': 'Hoàn tất', 'FullReturn': 'Trả hàng toàn phần', 'PartialReturn': 'Trả hàng một phần', 'FinishDeposit': 'Hoàn tất cọc', 'VerifyFailed': 'Xác thực thất bại'}, col['status_name'])) or 'chưa có tên trạng thái') if (num(col['order_found']) or 0) == 1 else ('Chưa đọc được' if (num(col['read_failed']) or 0) == 1 else 'Không tìm thấy đơn')"
                 },
                 {
                   "as": "cancel_info",
@@ -38823,7 +38824,7 @@
             "guard": "s02b_refund_facts.rows_derived.0.n_orders > 0",
             "id": "s02d_refund_evidence",
             "inputs": {
-              "filename": "agentos-tom-tat-${run_id}.png",
+              "filename": "tom-tat-evidence-${run_id}.png",
               "header": "${s02b_refund_facts.rows_derived}",
               "rows": "${s02c_evidence_rows.rows_derived}",
               "source_note": "Bảng do AgentOS tạo từ dữ liệu đọc lúc chạy (hệ thống bán hàng Nhà thuốc: lịch sử đơn; AR: phiếu chi hoàn tiền) bằng phiên đăng nhập của Monitor. KHÔNG phải ảnh chụp màn hình — muốn đối chiếu, mở đơn trên hệ thống bán hàng / AR theo mã đơn.",
@@ -39048,7 +39049,7 @@
             "inputs": {
               "rows": [
                 {
-                  "evidence_filename": "agentos-tom-tat-${run_id}.png",
+                  "evidence_filename": "tom-tat-evidence-${run_id}.png",
                   "evidence_ref": "${s02d_refund_evidence.report.ref?}",
                   "facts": "${s02b_refund_facts.rows_derived.0.facts?}",
                   "issue_key": "${issue_key}",
@@ -39068,9 +39069,19 @@
                     "order_read_failed": "chưa đọc được — AMS kiểm quyền xem của Monitor rồi chạy lại",
                     "refund_line": "AR đã có phiếu chi — phản hồi {reporter} trạng thái phiếu"
                   },
+                  "status_vi": {
+                    "Cancelled": "Đơn hủy",
+                    "Completed": "Hoàn tất",
+                    "Confirmed": "Chưa hoàn tất",
+                    "FinishDeposit": "Hoàn tất cọc",
+                    "FullReturn": "Trả hàng toàn phần",
+                    "PartialReturn": "Trả hàng một phần",
+                    "VerifyFailed": "Xác thực thất bại"
+                  },
                   "team_names": {
                     "payment": "Payment"
-                  }
+                  },
+                  "team_pic": "${table.ams_team_pic}"
                 }
               ]
             },
@@ -39106,6 +39117,14 @@
                   "expr": "cell_text(map_value('team', col['ranked'][0])) if col['has_pl'] == 1 and cell_text(map_value('team', col['ranked'][0])) != '' else None"
                 },
                 {
+                  "as": "pic",
+                  "expr": "([cell_text(map_value('assignee', r)) for r in (map_value('team_pic', col, []) or []) if r and cell_text(map_value('project', r)) == split_text(cell_text(col['issue_key']), '-')[0] and cell_text(map_value('team', r)) == cell_text(col['handoff_team'])] or [''])[0] if cell_text(col['handoff_team']) != '' else ''"
+                },
+                {
+                  "as": "ask_pic",
+                  "expr": "(' — nhờ anh/chị [~' + col['pic'] + '] kiểm tra giúp') if regex_match(cell_text(col['pic']), '^[A-Za-z0-9._-]{2,64}$') else ''"
+                },
+                {
                   "as": "handoff_labels",
                   "expr": "(map_value('labels', col['ranked'][0]) or []) if col['has_pl'] == 1 else []"
                 },
@@ -39119,7 +39138,7 @@
                 },
                 {
                   "as": "order_lines",
-                  "expr": "[('- Đơn ' + cell_text(map_value('order_code', m)) + ': ' + (('trạng thái ' + cell_text(map_value('status_name', f)) + (('; ' + cell_text(map_value('cancel_text', f))) if cell_text(map_value('cancel_text', f)) != '' else '') + '; thanh toán: ' + cell_text(map_value('pay_text', f)) + (('; phiếu chi AR: ' + cell_text(map_value('refund_text', f))) if (num(map_value('has_refund', f)) or 0) == 1 else ('; AR chưa có phiếu chi' if (num(map_value('cancelled', f)) or 0) == 1 and (num(map_value('read_failed', f)) or 0) == 0 else ''))) if (num(map_value('order_found', f)) or 0) == 1 else ('chưa đọc được' if (num(map_value('read_failed', f)) or 0) == 1 else 'RSA không trả đơn')) + ' ⇒ ' + text_replace(cell_text(map_value(cell_text(map_value('check_id', m)), col['short_by_check'] or {}, map_value('reason', m))), '{reporter}', col['mention']) + '.') for m in col['rows'] for f in [([x for x in (col['facts'] or []) if cell_text(map_value('order_code', x)) == cell_text(map_value('order_code', m))] or [None])[0]]]"
+                  "expr": "[('- Đơn ' + cell_text(map_value('order_code', m)) + ': ' + (('trạng thái ' + cell_text(map_value(cell_text(map_value('status_name', f)), col['status_vi'] or {}, map_value('status_name', f))) + (('; ' + cell_text(map_value('cancel_text', f))) if cell_text(map_value('cancel_text', f)) != '' else '') + '; thanh toán: ' + cell_text(map_value('pay_text', f)) + (('; phiếu chi AR: ' + cell_text(map_value('refund_text', f))) if (num(map_value('has_refund', f)) or 0) == 1 else ('; AR chưa có phiếu chi' if (num(map_value('cancelled', f)) or 0) == 1 and (num(map_value('read_failed', f)) or 0) == 0 else ''))) if (num(map_value('order_found', f)) or 0) == 1 else ('chưa đọc được' if (num(map_value('read_failed', f)) or 0) == 1 else 'RSA không trả đơn')) + ' ⇒ ' + text_replace(cell_text(map_value(cell_text(map_value('check_id', m)), col['short_by_check'] or {}, map_value('reason', m))), '{reporter}', col['mention']) + (col['ask_pic'] if cell_text(map_value('check_id', m)) == 'no_refund_line' else '') + '.') for m in col['rows'] for f in [([x for x in (col['facts'] or []) if cell_text(map_value('order_code', x)) == cell_text(map_value('order_code', m))] or [None])[0]]]"
                 },
                 {
                   "as": "conclusion_sentence",
@@ -39131,7 +39150,7 @@
                 },
                 {
                   "as": "ticket_note",
-                  "expr": "join_text([x for x in [col['ticket_sentence']] + col['order_lines'] + [col['conclusion_sentence'], ('Đính kèm: bảng tóm tắt do AgentOS tạo từ hệ thống bán hàng + AR (không phải ảnh chụp màn hình).' if len(col['evidence_files']) > 0 else '')] if cell_text(x) != ''], '\\n')"
+                  "expr": "join_text([x for x in [col['ticket_sentence']] + col['order_lines'] + [col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
                 },
                 {
                   "as": "handoff_skip_narrative",
@@ -39224,7 +39243,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.3.0"
+      "version": "2.4.1"
     },
     {
       "data_classes": [
