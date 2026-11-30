@@ -13,8 +13,9 @@ folded to ``-``):
   chain is checked when some group has >= ``MIN_DIGITS`` digits or the joining rule yields
   a token >= ``MIN_DIGITS``. The joining rule: ``' ' . ,`` join when the next group has >= 3
   digits and (the current block has >= 3 digits or the next group has exactly 3); ``-`` joins
-  only for >= 3 groups, >= 9 digits in total and no group > 4 digits (so ``2026-11-26`` is a
-  date, not an id). Dates, versions, times and amounts under 5 digits are never candidates.
+  only inside a run of groups joined by ``-`` alone (a space cuts the run) of >= 3 groups, >= 9
+  digits and no group > 4 digits, never for a date-shaped run (``26-11-2026``, ``2026-11-26``
+  stay dates, with or without a time after them). Dates, versions, times and amounts under 5 digits are never candidates.
 * **Any grounded reading passes** (in doubt, do not block): the chain is accepted when SOME
   split of it into runs of consecutive groups makes every run, squashed, a >= 5 digit token of
   the source; at most one short (< 5 digits) group may stand alone at each end of the chain
@@ -42,7 +43,8 @@ import pandas as pd
 MIN_DIGITS = 5
 MAX_GROUPS = 40  # above this a chain is only checked by the joining rule (bounds the DP)
 
-_ZERO_WIDTH = dict.fromkeys(map(ord, "​‌‍⁠﻿­"))
+_ZERO_WIDTH = dict.fromkeys(map(ord, (
+    "\u200b\u200c\u200d\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2060\ufeff\u00ad")))
 _DASHES = dict.fromkeys(map(ord, "‐‑‒–—―−"), "-")
 _CHAIN = re.compile(r"\d+(?:[ .,\-]\d+)*")
 _SEP = re.compile(r"[ .,\-]")
@@ -68,13 +70,37 @@ def _groups(chain: str) -> tuple[list[str], list[str]]:
     return _SEP.split(chain), _SEP.findall(chain)
 
 
+def _dash_runs(groups: list[str], seps: list[str]) -> list[bool]:
+    """Per join position: does the maximal run of groups connected by ``-`` ONLY around it
+    pass the dash rule? A run is cut at every other separator, so a group that follows a space
+    (the ``14`` of ``26-11-2026 14:35``) never counts. Rule: >= 3 groups, >= 9 digits, no group
+    > 4 digits, and not date-shaped (dd-mm-yyyy / yyyy-mm-dd, 1-2 digit day and month)."""
+    ok = [False] * len(seps)
+    i = 0
+    while i < len(seps):
+        if seps[i] != "-":
+            i += 1
+            continue
+        j = i
+        while j < len(seps) and seps[j] == "-":
+            j += 1
+        run = groups[i:j + 1]  # the groups joined by seps[i:j]
+        lens = [len(g) for g in run]
+        date = len(run) == 3 and ((lens[2] == 4 and lens[0] <= 2 and lens[1] <= 2)
+                                  or (lens[0] == 4 and lens[1] <= 2 and lens[2] <= 2))
+        good = len(run) >= 3 and sum(lens) >= 9 and max(lens) <= 4 and not date
+        ok[i:j] = [good] * (j - i)
+        i = j
+    return ok
+
+
 def _rule_join(groups: list[str], seps: list[str]) -> list[str]:
-    dash_ok = len(groups) >= 3 and sum(map(len, groups)) >= 9 and max(map(len, groups)) <= 4
+    dash_ok = _dash_runs(groups, seps)
     out: list[str] = []
     cur = groups[0]
-    for nxt, sep in zip(groups[1:], seps, strict=True):
+    for k, (nxt, sep) in enumerate(zip(groups[1:], seps, strict=True)):
         if sep == "-":
-            joins = dash_ok and len(nxt) >= 2
+            joins = dash_ok[k] and len(nxt) >= 2
         else:
             joins = len(nxt) >= 3 and (len(cur) >= 3 or len(nxt) == 3)
         if joins:

@@ -75,6 +75,105 @@ def test_prompt_leaves_walk_dict_list_frame_series():
     assert leaves[0].startswith("fix")  # the fixed text, refs cut out
 
 
+# ── dates and times (review of #2570): a date is never an identifier, with or without a time ───
+
+_WHEN = ["Hạn 26/11/2026 14:35", "Từ 26/11/2026 11:11 - 26/11/2026 11:20 (giờ VN)"]
+
+
+@pytest.mark.parametrize("out", [
+    "Hạn 26/11/2026 14:35", "Hạn 26-11-2026 14:35", "Hạn 2026-11-26 14:35",
+    "Hạn 26.11.2026 14:35", "Hạn 26-11-2026", "Hạn 2026-11-26", "lúc 14:35 ngày 26-11-2026",
+    "Hạn 26-11-2026 lúc 14:35", "Hạn 26-11-2026 14:35:20", "Hạn 2026-11-26T14:35",
+    "26-11-2026 - 27-11-2026", "Từ 26/11/2026 11:11 - 26/11/2026 11:20",
+    "Từ 2026-11-26 11:11 - 2026-11-26 11:20", "Từ 26-11-2026 11:11 đến 26-11-2026 11:20",
+])
+def test_a_date_with_a_time_is_never_blocked(out):
+    assert not find_ungrounded(out, [*_WHEN, "26/11/2026 14:35:20", "27/11/2026"])
+
+
+def test_a_date_beside_an_identifier_does_not_hide_a_wrong_digit():
+    src = [f"đơn {ORDER}", "Hạn 26/11/2026 14:35"]
+    for wrong in ("Đơn 5800261373179585022235 hạn 26-11-2026 14:35",
+                  "Hạn 26-11-2026 14:35 đơn 5800261373179585022235",
+                  "Đơn 5800-2613-7317-9585-0222-235 hạn 2026-11-26 14:35",
+                  "Đơn 5800 2613 7317 9585 0222 35 hạn 26-11-2026 14:35"):
+        assert find_ungrounded(wrong, src), wrong
+    for right in (f"Đơn {ORDER} hạn 26-11-2026 14:35",
+                  "Đơn 5800-2613-7317-9585-0222-234 hạn 2026-11-26 14:35"):
+        assert not find_ungrounded(right, src), right
+
+
+def test_a_dash_run_is_cut_by_a_space():
+    # 0909-123 456 : the space cuts the dash run (2 groups), the digits of 456 do not join it
+    assert find_ungrounded("SĐT 0909-123-457 14:35", ["SĐT 0909123456"])
+    assert not find_ungrounded("SĐT 0909-123-456 14:35", ["SĐT 0909123456"])
+
+
+@pytest.mark.parametrize("marks", ["\u200e", "\u200f", "\u202a", "\u202c", "\u200b"])
+def test_direction_marks_in_the_source_or_the_output_do_not_split_a_number(marks):
+    split = ORDER[:12] + marks + ORDER[12:]
+    assert not find_ungrounded(f"đơn {ORDER}", [f"đơn {split}"])
+    assert not find_ungrounded(f"đơn {split}", [f"đơn {ORDER}"])
+    assert find_ungrounded(f"đơn {ORDER[:-1]}", [f"đơn {split}"])
+
+
+# ── the reviewer's mutations of the real number (108) and legitimate strings ─────────────────
+
+
+def _mutations() -> list[str]:
+    n = ORDER
+
+    def swap(i):
+        digits = list(n)
+        digits[i], digits[i + 1] = digits[i + 1], digits[i]
+        return "".join(digits)
+
+    out = [n[:-1], n + "1", n[:10] + n[11:], n[:5] + "7" + n[5:], n[:-1] + "5",
+           "5800261373179585022234", "580026137317958502222234", n[1:], n[:-2], "0" + n,
+           "9" + n, n + "0", n.replace("2222", "222"), n.replace("0222", "022"),
+           n[:6] + " " + n[6:12] + " " + n[12:17] + " " + n[17:-1],
+           n[:4] + "." + n[4:8] + "." + n[8:12] + "." + n[12:16] + "." + n[16:20] + "."
+           + n[20:21] + n[22:],
+           n[:4] + "," + n[4:8] + "," + n[8:12] + "," + n[12:16] + "," + n[16:20] + ","
+           + n[20:-1],
+           n[:4] + "-" + n[4:8] + "-" + n[8:12] + "-" + n[12:16] + "-" + n[16:20] + "-"
+           + n[20:-1],
+           "5800 2613 7317 9585 0222 23", "5800 2613 7317 9585 0222 2234 5"]
+    out += [n[:i] + str((int(n[i]) + 1) % 10) + n[i + 1:] for i in (0, 3, 8, 12, 20)]
+    out += [swap(i) for i in (2, 9, 15, 19) if n[i] != n[i + 1]]
+    return out
+
+
+_RC_SRC = [f"Phiếu: đơn hàng {ORDER} lỗi không in được. SĐT 0909 123 456, KH Nguyen Van A. "
+           "Mã shop 30001 nv 12345, KM-20260101, FADS-52089, TK 4417123456789. Ngày 26/11/2026 "
+           "lúc 14:35, số tiền 1.250.000 đồng, 12.345,67. Mã SH-1234567 HĐ 0001234.",
+           "Cố định: mã 99887766 áp dụng"]
+
+
+@pytest.mark.parametrize("wrap", ["đơn hàng (mã số {})", "[{}]", "*{}*", "{{code}}{}{{code}}"])
+def test_every_mutation_of_the_real_number_is_dropped(wrap):
+    mutations = _mutations()
+    assert len(mutations) == 27
+    for m in mutations:
+        assert find_ungrounded(wrap.format(m), _RC_SRC), wrap.format(m)
+
+
+@pytest.mark.parametrize("legit", [
+    f"Đơn hàng {ORDER} lỗi không in được", "Ngày 26/11/2026 lúc 14:35", "Số tiền 1.250.000 đồng",
+    "Tổng 12.345,67", "Gọi 0909 123 456", "Gọi 0909.123.456", "Gọi 0909-123-456",
+    "Gọi 090 912 3456", "Shop 30001 và nhân viên 12345", "Mã KM-20260101 áp dụng",
+    "Liên quan FADS-52089", "TK 4417123456789", "mã SH-1234567", "HĐ 0001234",
+    "Mã 99887766 áp dụng", "30001 12345", "30001, 12345", "30001 và 12345",
+    f"Đơn {ORDER} và 0909123456", "ngày 2026-11-26", "phiên bản 1.53.0",
+    "Hạn 26/11/2026 14:35:20", "Hạn 26-11-2026 14:35", "Hạn 2026-11-26 14:35",
+    "KM-20260101 và FADS-52089", "fads-52089", "FADS 52089", "FADS52089", "Shop 30001 30001",
+    "0909123456", "0909 123 456 và 4417123456789", "x 12345 y 30001 z", "(30001)",
+    "30001-12345", "km-20260101", "Ngày 26.11.2026", "Lúc 14h35", "12 345,67",
+    "Mã đơn: " + ORDER + ".", "ID=4417123456789;"])
+def test_legitimate_strings_of_the_review_are_kept(legit):
+    assert not find_ungrounded(legit, _RC_SRC)
+
+
 # ── the op wired to the gateway ──────────────────────────────────────────────
 
 
@@ -132,7 +231,9 @@ def test_bad_sentence_becomes_fallback_with_note_counter_and_clean_log(monkeypat
     assert out == HEAD
     assert _counter() == before + 1
     note = ctx.extra["warnings"][0]
-    assert "digits" in note and ORDER not in note and "5800261373179585022234" not in note
+    assert "số" in note and "digits" not in note and "llm_generate" not in note
+    assert "draft_text" not in note and "5800261373179585022234" not in note
+    assert "22" in note and ORDER not in note
     log = " ".join(r.getMessage() for r in caplog.records if "ungrounded" in r.getMessage())
     assert "run_id=run_x" in log and "op_id=draft_text" in log
     assert "58002613731795" not in log and "Requester" not in log

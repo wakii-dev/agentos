@@ -324,10 +324,11 @@ def _ground(text: str, prompt_tmpl: str, blackboard: dict[str, Any], fallback: s
         LLM_UNGROUNDED.labels(feature=feature, kind=kind).inc()
     logger.warning("llm_generate.ungrounded run_id=%s op_id=%s kind=%s lengths=%s",
                    ctx.extra.get("run_id"), op_id, ",".join(kinds), lengths)
+    names = {"digits": "số", "code": "mã"}
     ctx.extra.setdefault("warnings", []).append(
-        f"llm_generate {op_id}: đã thay đoạn do mô hình viết bằng câu dự phòng vì có "
-        f"{len(found)} số/mã không khớp dữ liệu đầu vào (loại: {', '.join(kinds)}; "
-        f"độ dài: {lengths})")
+        "Đã thay phần văn bản do mô hình viết bằng câu dự phòng vì có "
+        f"{len(found)} số hoặc mã không có trong dữ liệu đầu vào "
+        f"({', '.join(names[k] for k in kinds)}; độ dài: {', '.join(map(str, lengths))} ký tự)")
     return fallback
 
 
