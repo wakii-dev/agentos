@@ -41,7 +41,7 @@ Hai lối vào gặp nhau ở cùng một cổng; từ đó trở đi luồng t�
 
 1. AMS dán mã/link ticket vào chat.
 2. W1-01 phân tích (không ghi Jira) và hiện thẻ trong chat: UC, còn thiếu gì, Monitor.
-3. MỘT phiếu xác nhận trong chat: ticket chưa có Monitor thì phiếu có ô chọn Monitor (bắt buộc) và PL (tuỳ chọn); người hỏi tự duyệt ("người khởi được tự quyết" bật cho cả hai tenant). W1-02 tự duyệt thay đúng người đó, không hiện phiếu thứ hai (#2380) — chỉ khi người duyệt có PAT Jira dùng được; thiếu PAT thì W1-02 hiện thẻ cho người duyệt (#2571).
+3. MỘT phiếu xác nhận trong chat: ticket chưa có Monitor thì phiếu có ô chọn Monitor (bắt buộc) và PL (tuỳ chọn); người hỏi tự duyệt ("người khởi được tự quyết" bật cho cả hai tenant). W1-02 tự duyệt thay đúng người đó, không hiện phiếu thứ hai (#2380).
 4. Đi tiếp từ bước 3 của Luồng 1, cùng phần kết.
 
 ## Giữ 10 người đi đúng một luồng
@@ -150,7 +150,7 @@ INC-08.1 đã xong về kỹ thuật cả hai luồng; còn chờ AMS nghiệm t
 | !683 | Người khởi được tự quyết theo quy trình (chat tự xác nhận) | #2364 |
 | Thẻ W1-02 của lượt chat bị bộ quét thay, chat không nhận kết quả (#2571) | Lượt bộ quét gửi Monitor trống và thay thẻ có Monitor người đã chọn | Lượt gửi “nói ít hơn” thẻ đang chờ (mọi khoá khác biệt đều trống) không bao giờ huỷ thẻ do người khởi chuỗi; khác biệt có giá trị vẫn thay thẻ. Sau triển khai đếm `run.handoff.superseded` có gốc chuỗi là người |
 
-Cấu hình đã bật trên fptshop: tự duyệt W1-02 phiếu kết luận + W1-01 hỏi lại; W1-02 `s05h_chat_approval` (inherit_parent); "người khởi được tự quyết" cho W1-01 xác nhận chat + hỏi lại; luồng chat bật cho tenant fptshop.
+Cấu hình đã bật trên fptshop: tự duyệt W1-02 phiếu kết luận + W1-01 hỏi lại; "người khởi được tự quyết" cho W1-01 xác nhận chat + hỏi lại; luồng chat bật cho tenant fptshop.
 
 Còn lại (không chặn):
 
