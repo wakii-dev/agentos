@@ -112,7 +112,8 @@
     "#2503 (2026-11-26, chủ dự án quyết định): ams_assignee_by_pl 1.6.0 — bỏ dòng FADS · ICT5 · VietHQ3; FADS · ICT5 chỉ còn VanLTB8 (sheet Masterdata Assignee) nên lượt có kết luận PL ICT5 tự gắn Assignee (FADS-52649: bảng 1.5.0 có 2 người ⇒ W1-02 không gắn). W1-02 1.47.1 (trên 1.47.0 của #2497) chỉ để đọc bảng mới (#2066), định nghĩa không đổi.",
     "#2512 (2026-11-27, trace TADS-67682; B: «sau khi done cuối mới gắn (PL/Epic), chung đợt với label»; «giữ tên sau Dear thôi»): (1) ams_use_case_fields 1.28.0 — SR-04.2 monitor_only true: lượt quét đầu chỉ gắn Monitor + Assignee = Monitor (một lần, như quy trình chuẩn); PL FP / Epic TADS-59033 do wf_ams_sr_04_2 2.4.1 gửi W1-02 lúc kết luận. (2) W1-01 1.70.0 (trên 1.69.0 của ci) — kiểu hỏi lại 'dear' không truyền reporter_name cho ams_requester_ask_text (skill đó tự chèn [~reporter] khi câu không mở bằng [~ ⇒ tên bị lặp); tên chỉ còn sau «Dear anh/chị». Khuôn cũ giữ nguyên.",
     "#2537 (2026-11-27, trace TADS-67775 / TADS-67776): (1) W1-02 1.52.0 — s02e_transform.epic_ok thêm «not monitor_only_on»: lượt chỉ gắn Monitor không ghi Epic (PL đã không ghi), Epic chỉ ghi ở lượt kết luận. (3) W1-01 1.71.0 — s08c_confirm_facts.unlisted_users / unlisted_note: bình luận có từ đồng ý của username NGOÀI ams_confirmers (không phải reporter, không phải câu nhờ của bot), khi chưa có xác nhận hợp lệ ⇒ câu hỏi lại mở bằng «xác nhận của [~x] chưa được ghi nhận vì không thuộc danh sách người được duyệt; …». Câu mới chỉ gửi một lần (chống lặp của ams_requester_ask_text); use case không có ams_confirmers không đổi. Kèm: s08c.listed_hits dùng đúng regex của approval_word (bản #2497 escape sai «\bcf\b» ⇒ bình luận chỉ «cf» của người trong danh sách không được tính).",
-    "#2389 (2026-11-27, owner duyệt gộp !785, spec ams-inc-02-2-aegis AD-26, đối chiếu sheet Use case/Bước): ams_use_case_keywords 1.18.0 (W1-01 1.72.0) tách rõ INC-02.2 (thông số / thông tin sản phẩm / chi tiết sản phẩm, dòng lỗi/sai/thiếu + thông số/thông tin sản phẩm trọng số 1.0) khỏi INC-02.3 (lỗi UI: giữ 5 dòng sheet lỗi UI / padding / layout / title / hình ảnh sản phẩm + bổ sung font / cỡ chữ / căn lề / vỡ-lệch giao diện / màu chữ-nền, tất cả có none_of loại trừ «thông số» và dòng «hình ảnh sản phẩm» loại trừ thêm «thông tin sản phẩm»). Hết hoà điểm 0.5 ở «Sai thông số hình ảnh sản phẩm» (⇒ INC-02.2)."
+    "#2389 (2026-11-27, owner duyệt gộp !785, spec ams-inc-02-2-aegis AD-26, đối chiếu sheet Use case/Bước): ams_use_case_keywords 1.18.0 (W1-01 1.72.0) tách rõ INC-02.2 (thông số / thông tin sản phẩm / chi tiết sản phẩm, dòng lỗi/sai/thiếu + thông số/thông tin sản phẩm trọng số 1.0) khỏi INC-02.3 (lỗi UI: giữ 5 dòng sheet lỗi UI / padding / layout / title / hình ảnh sản phẩm + bổ sung font / cỡ chữ / căn lề / vỡ-lệch giao diện / màu chữ-nền, tất cả có none_of loại trừ «thông số» và dòng «hình ảnh sản phẩm» loại trừ thêm «thông tin sản phẩm»). Hết hoà điểm 0.5 ở «Sai thông số hình ảnh sản phẩm» (⇒ INC-02.2).",
+    "#2576 (2026-11-30, B; trace TADS-67795 / TADS-67794): W1-01 1.84.0 — (4) s05r_reread_comments: đọc lại bình luận ngay trước s05a_ask_text ⇒ lượt chạy song song (quét + Hỏi đáp) không gửi trùng câu hỏi lại. (5) Lời từ chối của người trong ams_confirmers (mẫu cố định trên chữ bỏ dấu: không/ko/k + confirm/comfirm/cf/đồng ý/duyệt/xoá/huỷ, từ chối, reject; xét TRƯỚC đồng ý; ý kiến MỚI NHẤT của người trong danh sách thắng) + có dòng ở bảng mới ams_confirm_refusals ⇒ không hỏi lại; s07r_refused_handoff giao W1-02 kết luận (PL / Epic theo ams_use_case_fields, reply_text = «Dear anh/chị [~reporter], <reply>», reply_only, reply_to_testing ⇒ 3. Testing). Lời từ chối của người ngoài danh sách ⇒ câu hỏi lại nêu một lần «ý kiến không đồng ý của [~x] chưa được ghi nhận vì anh/chị ấy không thuộc danh sách người có quyền xác nhận». Lời đồng ý chứa chữ «confirm» trong câu từ chối («không confirm») không còn bị tính là đồng ý."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -3667,6 +3668,27 @@
       "version": "1.0.0"
     },
     {
+      "name": "ams_confirm_refusals",
+      "version": "1.0.0",
+      "description": "Câu trả lời requester khi người trong ams_confirmers TỪ CHỐI (#2576). Use case có dòng ⇒ W1-01 nhận biết lời từ chối (mẫu cố định, ý kiến mới nhất của người trong danh sách) và giao W1-02 kết luận: ghi PL / Epic theo ams_use_case_fields, chuyển 3. Testing, comment «Dear anh/chị [~reporter], <reply>». Không có dòng ⇒ lời từ chối không được xử lý riêng (như cũ).",
+      "columns": [
+        {
+          "name": "use_case",
+          "type": "string"
+        },
+        {
+          "name": "reply",
+          "type": "string"
+        }
+      ],
+      "rows": [
+        {
+          "use_case": "SR-04.2",
+          "reply": "trường hợp này CSKH không đồng ý xóa TKGĐ, nhờ anh/chị nhận tin giúp em nha."
+        }
+      ]
+    },
+    {
       "columns": [
         {
           "name": "project",
@@ -5437,7 +5459,8 @@
                   "evidence_image": "${s08b_confirm_extract.extraction.data.evidence_image || ''}",
                   "images": "${s08f_confirm_image_text.rows_derived.0.image_texts?}",
                   "use_case": "${s07a_project_key.rows_derived.0.use_case || ''}",
-                  "confirmers": "${table.ams_confirmers}"
+                  "confirmers": "${table.ams_confirmers}",
+                  "refusals": "${table.ams_confirm_refusals}"
                 }
               ]
             },
@@ -5473,24 +5496,56 @@
                   "expr": "1 if col['has_allowlist'] == 0 or (cell_text(col['confirmer_username']) != '' and cell_text(col['confirmer_username']) in col['allow_list']) else 0"
                 },
                 {
+                  "as": "opinions",
+                  "expr": "[{'u': cell_text(map_value('author_name', x, '')), 'kind': ('refuse' if regex_match(fold_text(cell_text(map_value('body', x, ''))), '(^|[^a-z])(khong|ko|k|hong|hok|kg)\\\\s*(dong\\\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\\\s*nhan|ok)([^a-z]|$)|tu\\\\s*choi|reject|not\\\\s*approve') else 'approve')} for x in (col['comments'] or []) if x and cell_text(map_value('author_name', x, '')) != '' and cell_text(map_value('author_name', x, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author', x, '')) != cell_text(col['reporter']) and not regex_match(cell_text(map_value('body', x, '')), '(?i)(dear anh/chị|am[s] đã tiếp nhận ticket|nhờ trưởng bộ phận)') and (regex_match(fold_text(cell_text(map_value('body', x, ''))), '(^|[^a-z])(khong|ko|k|hong|hok|kg)\\\\s*(dong\\\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\\\s*nhan|ok)([^a-z]|$)|tu\\\\s*choi|reject|not\\\\s*approve') or regex_match(cell_text(map_value('body', x, '')), '(?i)(đồng ý|đồng ý|xác nhận|phê duyệt|duyệt|chấp thuận|approved?|confirm(ed)?|agreed?|\\\\bcf\\\\b)'))]"
+                },
+                {
+                  "as": "listed_ops",
+                  "expr": "[o for o in col['opinions'] if col['has_allowlist'] == 1 and o['u'] in col['allow_list']]"
+                },
+                {
+                  "as": "listed_latest",
+                  "expr": "col['listed_ops'][-1]['kind'] if len(col['listed_ops']) > 0 else ''"
+                },
+                {
+                  "as": "refusal_reply",
+                  "expr": "([cell_text(map_value('reply', r, '')) for r in (map_value('refusals', col, []) or []) if r and cell_text(map_value('use_case', r, '')) == cell_text(col['use_case'])] + [''])[0]"
+                },
+                {
+                  "as": "listed_refused",
+                  "expr": "True if col['listed_latest'] == 'refuse' and col['refusal_reply'] != '' else False"
+                },
+                {
+                  "as": "refusal_text",
+                  "expr": "('Dear anh/chị' + ((' [~' + cell_text(col['reporter_name']) + ']') if cell_text(col['reporter_name']) != '' else '') + ', ' + col['refusal_reply']) if col['listed_refused'] else ''"
+                },
+                {
                   "as": "listed_hits",
-                  "expr": "[x for x in (col['comments'] or []) if x and col['has_allowlist'] == 1 and cell_text(map_value('author_name', x, '')) in col['allow_list'] and cell_text(map_value('author_name', x, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author', x, '')) != cell_text(col['reporter']) and regex_match(cell_text(map_value('body', x, '')), '(?i)(đồng ý|đồng ý|xác nhận|phê duyệt|duyệt|chấp thuận|approved?|confirm(ed)?|agreed?|\\\\bcf\\\\b)')]"
+                  "expr": "[x for x in (col['comments'] or []) if x and col['has_allowlist'] == 1 and cell_text(map_value('author_name', x, '')) in col['allow_list'] and cell_text(map_value('author_name', x, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author', x, '')) != cell_text(col['reporter']) and regex_match(cell_text(map_value('body', x, '')), '(?i)(đồng ý|đồng ý|xác nhận|phê duyệt|duyệt|chấp thuận|approved?|confirm(ed)?|agreed?|\\\\bcf\\\\b)') and not regex_match(fold_text(cell_text(map_value('body', x, ''))), '(^|[^a-z])(khong|ko|k|hong|hok|kg)\\\\s*(dong\\\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\\\s*nhan|ok)([^a-z]|$)|tu\\\\s*choi|reject|not\\\\s*approve')]"
                 },
                 {
                   "as": "use_listed",
-                  "expr": "1 if len(col['listed_hits']) > 0 else 0"
+                  "expr": "1 if col['listed_latest'] == 'approve' else 0"
                 },
                 {
                   "as": "unlisted_all",
-                  "expr": "[] if col['has_allowlist'] == 0 or col['use_listed'] == 1 else [cell_text(map_value('author_name', x, '')) for x in (col['comments'] or []) if x and cell_text(map_value('author_name', x, '')) != '' and cell_text(map_value('author_name', x, '')) not in col['allow_list'] and cell_text(map_value('author_name', x, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author', x, '')) != cell_text(col['reporter']) and not regex_match(cell_text(map_value('body', x, '')), '(?i)nhờ trưởng bộ phận') and regex_match(cell_text(map_value('body', x, '')), '(?i)(đồng ý|đồng ý|xác nhận|phê duyệt|duyệt|chấp thuận|approved?|confirm(ed)?|agreed?|\\\\bcf\\\\b)')]"
+                  "expr": "[] if col['has_allowlist'] == 0 or col['listed_latest'] != '' else [cell_text(map_value('author_name', x, '')) for x in (col['comments'] or []) if x and cell_text(map_value('author_name', x, '')) != '' and cell_text(map_value('author_name', x, '')) not in col['allow_list'] and cell_text(map_value('author_name', x, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author', x, '')) != cell_text(col['reporter']) and not regex_match(cell_text(map_value('body', x, '')), '(?i)nhờ trưởng bộ phận') and regex_match(cell_text(map_value('body', x, '')), '(?i)(đồng ý|đồng ý|xác nhận|phê duyệt|duyệt|chấp thuận|approved?|confirm(ed)?|agreed?|\\\\bcf\\\\b)') and not regex_match(fold_text(cell_text(map_value('body', x, ''))), '(^|[^a-z])(khong|ko|k|hong|hok|kg)\\\\s*(dong\\\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\\\s*nhan|ok)([^a-z]|$)|tu\\\\s*choi|reject|not\\\\s*approve')]"
                 },
                 {
                   "as": "unlisted_users",
                   "expr": "[u for i, u in enumerate(col['unlisted_all']) if u not in col['unlisted_all'][:i]]"
                 },
                 {
+                  "as": "unlisted_ref_all",
+                  "expr": "[o['u'] for o in col['opinions'] if col['has_allowlist'] == 1 and col['listed_latest'] == '' and o['kind'] == 'refuse' and o['u'] not in col['allow_list']]"
+                },
+                {
+                  "as": "unlisted_ref_users",
+                  "expr": "[u for i, u in enumerate(col['unlisted_ref_all']) if u not in col['unlisted_ref_all'][:i]]"
+                },
+                {
                   "as": "unlisted_note",
-                  "expr": "('xác nhận của ' + join_text(['[~' + u + ']' for u in col['unlisted_users']], ', ') + ' chưa được ghi nhận vì không thuộc danh sách người được duyệt') if len(col['unlisted_users']) > 0 else ''"
+                  "expr": "join_text([x for x in [(('xác nhận của ' + join_text(['[~' + u + ']' for u in col['unlisted_users']], ', ') + ' chưa được ghi nhận vì không thuộc danh sách người được duyệt') if len(col['unlisted_users']) > 0 else ''), (('ý kiến không đồng ý của ' + join_text(['[~' + u + ']' for u in col['unlisted_ref_users']], ', ') + ' chưa được ghi nhận vì anh/chị ấy không thuộc danh sách người có quyền xác nhận') if len(col['unlisted_ref_users']) > 0 else '')] if x != ''], '; ')"
                 },
                 {
                   "as": "quote_use",
@@ -5510,7 +5565,7 @@
                 },
                 {
                   "as": "ok_approval",
-                  "expr": "1 if col['use_listed'] == 1 else col['approval_word']"
+                  "expr": "0 if col['listed_latest'] == 'refuse' or regex_match(fold_text(cell_text(col['quote_use'])), '(^|[^a-z])(khong|ko|k|hong|hok|kg)\\\\s*(dong\\\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\\\s*nhan|ok)([^a-z]|$)|tu\\\\s*choi|reject|not\\\\s*approve') else (1 if col['use_listed'] == 1 else col['approval_word'])"
                 },
                 {
                   "as": "ok_in_comment",
@@ -6327,16 +6382,34 @@
             "type": "ai_generated"
           },
           {
+            "id": "s05r_reread_comments",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_issue",
+              "version": "1.0.3"
+            },
+            "title": "Đọc lại bình luận ngay trước khi hỏi lại (lượt chạy song song đã hỏi thì không hỏi trùng, #2576)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#2576",
+            "depends_on": [
+              "s03b_ask_reasons"
+            ],
+            "guard": "s03_evaluator.verdict.blocked > 0",
+            "params": {
+              "issue_key": "${ticket.key}"
+            }
+          },
+          {
             "depends_on": [
               "s03_evaluator",
-              "s03b_ask_reasons"
+              "s03b_ask_reasons",
+              "s05r_reread_comments"
             ],
             "id": "s05a_ask_text",
             "inputs": {
               "rows": [
                 {
                   "key": "${ticket.key}",
-                  "comments": "${s01a_jira_get_issue.comments?}",
+                  "comments": "${s05r_reread_comments.comments || s01a_jira_get_issue.comments?}",
                   "body": "${s03b_ask_reasons.rows_derived.0.ask_body}",
                   "ticket_monitor_email": "${s01a_jira_get_issue.monitor_email || ''}",
                   "reporter_name": "${s03b_ask_reasons.rows_derived.0.ask_reporter || ''}"
@@ -6607,6 +6680,44 @@
             "type": "ai_generated"
           },
           {
+            "depends_on": [
+              "s07d_fields",
+              "s08c_confirm_facts",
+              "s03v_requester_version",
+              "s01t_tracking",
+              "s07b_route"
+            ],
+            "guard": "(s08c_confirm_facts.rows_derived.0.listed_refused or False) and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip",
+            "id": "s07r_refused_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${ticket.key}",
+                "project_key": "${s07a_project_key.rows_derived.0.project_key}",
+                "issue_type": "${s01a_jira_get_issue.issuetype}",
+                "pl": "${s07d_fields.rows_derived.0.pl || ''}",
+                "epic": "${s07d_fields.rows_derived.0.epic || ''}",
+                "monitor": "${s07d_fields.rows_derived.0.monitor || ''}",
+                "reply_text": "${s08c_confirm_facts.rows_derived.0.refusal_text}",
+                "reply_only": true,
+                "reply_to_testing": true
+              },
+              "target_workflow": "wf_ams_w1_02",
+              "item_key": "${ticket.key}:conclusion",
+              "item_version": "${s03v_requester_version.rows_derived.0.version || ticket.updated || s01a_jira_get_issue.updated || ''}",
+              "single_card": true
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#2576",
+            "title": "CSKH (người trong danh sách) từ chối ⇒ giao W1-02 kết luận: PL / Epic, 3. Testing, một comment báo requester (#2576)",
+            "type": "ai_generated"
+          },
+          {
             "approver_role": "ams.approver",
             "depends_on": [
               "s05a_ask_text",
@@ -6644,7 +6755,7 @@
               "on_item_error": "fail",
               "over": "${s05a_ask_text.rows_derived}"
             },
-            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip",
+            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip and not (s08c_confirm_facts.rows_derived.0.listed_refused or False)",
             "id": "s05_jira_add_comment",
             "params": {
               "comment_body": "${item.body}",
@@ -7076,7 +7187,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.83.1"
+      "version": "1.84.0"
     },
     {
       "data_classes": [
