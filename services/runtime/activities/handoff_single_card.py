@@ -26,7 +26,10 @@ the card, or writing after it)        (``reuse_reason`` ``single_card_running``)
 pending card, ``business_keys`` same  keep the card, push it to the top of the inbox
                                       (``approvals.surfaced_at``, audit ``run.handoff.bumped``)
 pending card, ``business_keys`` differ cancel the card, cancel the run, mint a new hand
-                                      (audit ``run.handoff.superseded``)
+                                      (audit ``run.handoff.superseded``) — EXCEPT a hand that
+                                      says less (below)
+pending card, new hand says less,     reuse the card, write nothing (``reuse_reason``
+its chain root is a person            ``single_card_person_chain``)
 ====================================  =====================================================
 
 Cancelling is one atomic ``UPDATE approvals … WHERE status='pending'``: it is the claim of
@@ -38,6 +41,20 @@ its durable workflow by ``_run_lifecycle_service.cancel_durable_workflow`` — t
 ``routes_runs.cancel_run`` makes (no second way to cancel a run). The workflow cancel is
 async: :func:`decide` hands the run ids back (``Verdict.superseded_run_ids``) and the async
 activity wrapper calls :func:`cancel_durable`.
+
+**A hand that says less** (#2571, :func:`says_less`): every ``business_keys`` name that differs
+is blank on the new hand (``None``, a blank string, an empty list/dict; ``False`` and ``0`` are
+values) and not blank on the card; a name blank on both sides is no difference; no differing
+name at all is vacuously "says less"; empty ``business_keys`` switches the rule off. It never
+cancels a card whose chain root run (``run_lineage.root_run``, same tenant) was started by a
+person (``run_owner.is_person_initiator``): a person cannot choose a blank, so the card holds
+the person's choice. The data test runs first and needs no DB; the root is read only after it.
+An unreadable root (unknown, other or empty tenant, cycle, depth, empty initiator) never
+yields: the card is superseded as before and the audit reason is ``root_unknown``. Accepted
+cost: "removed in the source" is indistinguishable from "never set", so a value removed while
+a person's card is pending leaves the card standing (the approver sees it as cut and may reject
+it; bounded by the card's TTL); the same holds when the card's value came from the plan, not
+the person. An automatic chain's card is replaced as always.
 
 ``business_keys`` are compared after :func:`normalise` (strings trimmed, lists sorted) on the
 hand's business inputs (the caller strips the platform keys, as ``_business_inputs`` does).
@@ -58,6 +75,10 @@ SUPERSEDED_DECIDER = "system:superseded"
 SUPERSEDED_RUN_ERROR = "Superseded by a newer handoff card"
 #: ``reuse_reason`` values (the ``run.handoff.reused`` / ``.bumped`` audit).
 RUNNING, BUMPED, OWN_RETRY = "single_card_running", "single_card_bumped", "own_retry"
+#: a hand that says less yielded to a card whose chain a person started (#2571).
+PERSON_CHAIN = "single_card_person_chain"
+#: ``run.handoff.superseded`` ``reason``: the usual one, and "the chain root could not be read".
+SUPERSEDE_REASON, ROOT_UNKNOWN = "business_keys_changed", "root_unknown"
 #: prefix of the reason of a reused FINISHED hand: ``single_card_done:<handoff_version reason>``.
 DONE = "single_card_done"
 BUMPED_EVENT = "run.handoff.bumped"
@@ -134,6 +155,28 @@ def same_business(old: dict[str, Any], new: dict[str, Any], business_keys: list[
     equals ``None``, not ``""`` — a blank is a value."""
     names = business_keys or sorted(set(old) | set(new))
     return all(normalise(old.get(k)) == normalise(new.get(k)) for k in names)
+
+
+def _blank(value: Any) -> bool:
+    """Nothing said: ``None``, a blank string, an empty list/dict (after :func:`normalise`).
+    ``False`` and ``0`` are values."""
+    return value is None or value == "" or value == [] or value == {}
+
+
+def says_less(old: dict[str, Any], new: dict[str, Any], business_keys: list[str]) -> bool:
+    """Whether ``new`` adds nothing to ``old``: every ``business_keys`` name that differs after
+    :func:`normalise` is blank on ``new`` and set on ``old``. A name blank on both sides is not
+    a difference; no difference at all is vacuously true. Empty ``business_keys`` ⇒ ``False``
+    (certain evidence only). Not a second sameness: :func:`same_business` stays the one."""
+    if not business_keys:
+        return False
+    for name in business_keys:
+        was, now = normalise(old.get(name)), normalise(new.get(name))
+        if (_blank(was) and _blank(now)) or was == now:
+            continue
+        if not _blank(now) or _blank(was):
+            return False
+    return True
 
 
 def _claim(store: Any, sql: str, params: tuple) -> list[dict[str, Any]]:
@@ -214,12 +257,21 @@ def _decided_first(store: Any, found: dict[str, Any], *, same: bool,
     return _finished(store, now, same=same, item_version=item_version)
 
 
+def _root_of(store: Any, run_id: str, tenant_id: str) -> dict[str, Any] | None:
+    """The chain root run of the found hand (``run_lineage.root_run``), ``None`` = unknown."""
+    from ..run_lineage import root_run
+
+    with store._conn() as conn:  # noqa: SLF001 - the Store's own read seam
+        return root_run(store, conn, run_id, tenant_id)
+
+
 def decide(store: Any, *, found: dict[str, Any] | None, old_inputs: dict[str, Any],
            new_inputs: dict[str, Any], business_keys: list[str], own_key: str,
            tenant_id: str, target_id: str, item_key: str, parent_run_id: str,
            step_id: str, actor: str, item_version: str = "") -> Verdict:
     """The decision table of the module doc; performs its side effects (bump / supersede).
     ``item_version`` only matters for a finished ``succeeded`` hand (``reuse_reason``)."""
+    from ..run_owner import is_person_initiator
     from ..store import _RUN_TERMINAL_STATUSES
 
     if found is None:
@@ -238,6 +290,13 @@ def decide(store: Any, *, found: dict[str, Any] | None, old_inputs: dict[str, An
         if bump(store, run_id) == 0:    # decided between the read and the push
             return _decided_first(store, found, same=same, item_version=item_version)
         return Verdict({**found, "reuse_reason": BUMPED, "audit_event": BUMPED_EVENT})
+    reason = SUPERSEDE_REASON
+    if says_less(old_inputs, new_inputs, business_keys):    # data gate first: no DB read
+        root = _root_of(store, run_id, tenant_id)
+        if root is not None and is_person_initiator(root):
+            return Verdict({**found, "reuse_reason": PERSON_CHAIN})
+        if root is None or not str(root.get("initiator") or "").strip():
+            reason = ROOT_UNKNOWN
     closed = supersede(store, run_id, tenant_id=tenant_id)
     if not closed:                      # decided first: the run goes on (R-3)
         return _decided_first(store, found, same=same, item_version=item_version)
@@ -246,7 +305,7 @@ def decide(store: Any, *, found: dict[str, Any] | None, old_inputs: dict[str, An
                 payload={"step_id": step_id, "target_workflow": target_id,
                          "item_key": item_key, "superseded_run_id": run_id,
                          "approval_ids": [r["approval_id"] for r in closed],
-                         "reason": "business_keys_changed"})
+                         "reason": reason})
     return Verdict(None, (run_id,))
 
 
@@ -276,7 +335,8 @@ async def cancel_durable(run_ids: list[str]) -> None:
             logger.exception("superseded run %s: durable workflow cancel failed", run_id)
 
 
-__all__ = ["BUMPED", "BUMPED_EVENT", "DONE", "OWN_RETRY", "RUNNING", "SUPERSEDED_DECIDER",
+__all__ = ["BUMPED", "BUMPED_EVENT", "DONE", "OWN_RETRY", "PERSON_CHAIN", "RUNNING", "SUPERSEDED_DECIDER",
            "SUPERSEDED_EVENT", "SUPERSEDED_RUN_ERROR", "Verdict", "bump", "cancel_durable",
-           "decide", "lock", "normalise", "options", "same_business", "supersede",
+           "decide", "lock", "normalise", "options", "same_business", "says_less",
+           "supersede",
            "superseded_by"]
