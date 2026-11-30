@@ -5704,7 +5704,7 @@
                     }
                   ],
                   "id": "web_image_missing",
-                  "reason": "Sản phẩm có trên Web/App FPTShop nhưng trang không có ảnh sản phẩm nào → Bước 5: gán PL (khác) — AMS chọn PL",
+                  "reason": "Sản phẩm có trên Web/App FPTShop nhưng trang không có ảnh sản phẩm nào → gán PL (khác) — AMS chọn PL",
                   "severity": "info"
                 },
                 {
@@ -5726,7 +5726,7 @@
                     }
                   ],
                   "id": "cms_not_published",
-                  "reason": "Sản phẩm và ảnh có trên web nhưng UPC chưa có hoặc chưa publish trên CMS (theo dữ liệu CMS đã publish tại thời điểm chạy) → Bước 5: gán PL (khác) — AMS chọn PL",
+                  "reason": "Sản phẩm và ảnh có trên web nhưng UPC chưa có hoặc chưa publish trên CMS (theo dữ liệu CMS đã publish tại thời điểm chạy) → gán PL (khác) — AMS chọn PL",
                   "severity": "info"
                 },
                 {
@@ -5748,7 +5748,7 @@
                     }
                   ],
                   "id": "data_ok",
-                  "reason": "Sản phẩm, ảnh trên web và cấu hình CMS đều có, không thấy lỗi ở mức dữ liệu (theo dữ liệu tại thời điểm chạy); lỗi nằm ở phần hiển thị → Bước 8: phản hồi Requester, AMS xem ảnh ticket",
+                  "reason": "Sản phẩm, ảnh trên web và cấu hình CMS đều có, không thấy lỗi ở mức dữ liệu (theo dữ liệu tại thời điểm chạy); lỗi nằm ở phần hiển thị → phản hồi requester, AMS xem ảnh ticket",
                   "severity": "info"
                 }
               ]
@@ -6060,7 +6060,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.9.0"
+      "version": "1.9.1"
     },
     {
       "data_classes": [

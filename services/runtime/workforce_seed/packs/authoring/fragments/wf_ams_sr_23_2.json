@@ -13,7 +13,8 @@
     "#2403: đọc sổ bình luận theo tenant/ticket trước ams_ticket_required_check@1.2.0; không đổi nội dung bình luận.",
     "#2523 (spec ams-use-case-contract R-10, E2E FADS-52699 auto run as Monitor khaidd3): wf_ams_sr_23_2 1.3.6 - ict-order-read and ict-promotion-read are item_actor_sso in this workflow only (server level stays user for SR-02.1 / chat): the automatic run has no SSO session of its own, so every read is a for_each item {order_code | promo_code, monitor_email} whose actor_from is the ticket's Monitor (s00a_jira_get_issue.monitor_email, as SR-22.1 / SR-24.1 / INC-08.1 #2349). No Monitor on the ticket => empty lookup (0 aegis calls), the existing order_not_found conclusion.",
     "#2524 (spec ams-use-case-contract R-2, E2E FADS-52684 asked twice): ams_required_fields 1.1.12 (W1) + SR-23.2 order_code; s00r_required passes the hand-over order code as provided.order_code, so the first round already asks for it.",
-    "#2538 (E2E FADS-52748: mã đơn requester trả lời trong comment không được tính, luồng đứng): wf_ams_sr_23_2 1.3.7 - s00b_ticket_facts: code = mã đơn bàn giao nếu hợp lệ, nếu không thì mã đơn ICT 20–25 chữ số đọc trên chữ ticket (tiêu đề + mô tả + comment, chữ của cổng s00r_required) - cùng pattern với dòng order_code của ams_required_fields 1.1.13."
+    "#2538 (E2E FADS-52748: mã đơn requester trả lời trong comment không được tính, luồng đứng): wf_ams_sr_23_2 1.3.7 - s00b_ticket_facts: code = mã đơn bàn giao nếu hợp lệ, nếu không thì mã đơn ICT 20–25 chữ số đọc trên chữ ticket (tiêu đề + mô tả + comment, chữ của cổng s00r_required) - cùng pattern với dòng order_code của ams_required_fields 1.1.13.",
+    "#2567 (chủ use case chốt mẫu 30/11/2026 sau FADS-52746/52747/52793): wf_ams_sr_23_2 1.3.8 - bỏ số bước sheet (Bước 5/8, Bước 4.1) khỏi lý do kết luận + tiêu đề bảng; ghi chú ticket theo mẫu mới (đơn gọn, khuyến mãi mỗi mã một dòng, «chưa tự kiểm được», trỏ ảnh); skip_narrative (khuôn SR-22.1/22.2 #2488) - W1-02 không viết thêm đoạn tóm tắt."
   ],
   "workflow": {
     "data_classes": [
@@ -1490,7 +1491,7 @@
             "version": "1.1.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.2#3.1",
-          "title": "Kết luận tất định (Bước 5 / Bước 8)",
+          "title": "Kết luận tất định",
           "type": "ai_generated",
           "inputs": {
             "facts": "${s02h_check.rows_derived}"
@@ -1506,7 +1507,7 @@
                   }
                 ],
                 "id": "missing_info",
-                "reason": "Bước 8: ticket chưa có mã đơn hợp lệ — hỏi lại Requester mã đơn (chưa tra RSA ICT)",
+                "reason": "ticket chưa có mã đơn hợp lệ — hỏi lại requester mã đơn (chưa tra RSA ICT)",
                 "severity": "info"
               },
               {
@@ -1523,7 +1524,7 @@
                   }
                 ],
                 "id": "order_not_found",
-                "reason": "Bước 8: RSA ICT không trả được đơn (không có đơn, không được xem hoặc lỗi tra cứu) — AMS kiểm lại mã đơn rồi phản hồi Requester",
+                "reason": "RSA ICT không trả được đơn (không có đơn, không được xem hoặc lỗi tra cứu) — AMS kiểm lại mã đơn rồi phản hồi requester",
                 "severity": "info"
               },
               {
@@ -1540,7 +1541,7 @@
                   }
                 ],
                 "id": "info_incomplete",
-                "reason": "Bước 8: ticket chưa đủ thông tin (xem mục còn thiếu) — đã đọc đơn và CTKM để AMS tham khảo, chưa kết luận đạt / không đạt; gửi Requester câu hỏi bổ sung (Bước 4.1)",
+                "reason": "ticket chưa đủ thông tin — đã đọc đơn và CTKM để tham khảo, chưa kết luận đạt / không đạt; hỏi requester bổ sung",
                 "severity": "info"
               },
               {
@@ -1562,7 +1563,7 @@
                   }
                 ],
                 "id": "mismatch_found",
-                "reason": "Bước 5: CTKM requester nêu không được áp trên đơn đã hoàn tất / đã huỷ (xem bảng mã CTKM) — chuyển PL kiểm theo bảng kết luận",
+                "reason": "mã CTKM requester nêu không được áp trên đơn đã hoàn tất / đã huỷ — chuyển PL kiểm",
                 "severity": "info"
               },
               {
@@ -1589,7 +1590,7 @@
                   }
                 ],
                 "id": "not_compared",
-                "reason": "Bước 5: chưa đối chiếu được mã requester nêu (đơn chưa hoàn tất nên CTKM chưa áp, hoặc mã trùng mã giảm giá / voucher) — điều kiện CTKM vẫn hiện bên dưới; chuyển PL kiểm theo bảng kết luận",
+                "reason": "chưa đối chiếu được mã requester nêu (đơn chưa hoàn tất nên CTKM chưa áp, hoặc mã trùng mã giảm giá / voucher) — chuyển PL kiểm",
                 "severity": "info"
               },
               {
@@ -1621,7 +1622,7 @@
                   }
                 ],
                 "id": "conditions_not_met",
-                "reason": "Bước 5: có điều kiện CTKM (cấu hình hiện tại) không đạt với đơn (xem bảng điều kiện, ảnh bằng chứng) — chuyển PL kiểm theo bảng kết luận",
+                "reason": "có điều kiện CTKM (cấu hình hiện tại) không đạt với đơn — chuyển PL kiểm",
                 "severity": "info"
               },
               {
@@ -1658,7 +1659,7 @@
                   }
                 ],
                 "id": "promotion_not_read",
-                "reason": "Bước 5: chưa đọc được cấu hình của mã CTKM (không tìm thấy hoặc lỗi Promotion ICT) — chuyển PL kiểm CTKM trên Promotion theo bảng kết luận",
+                "reason": "chưa đọc được cấu hình CTKM trên Promotion — chuyển PL kiểm CTKM trên Promotion",
                 "severity": "info"
               },
               {
@@ -1695,7 +1696,7 @@
                   }
                 ],
                 "id": "conditions_met",
-                "reason": "Bước 5: các điều kiện CTKM đối chiếu được đều đạt (cấu hình hiện tại; xem phần chưa đối chiếu) — chuyển PL xác nhận với Requester theo bảng kết luận",
+                "reason": "khuyến mãi áp đúng các điều kiện kiểm được — chuyển PL xác nhận với requester",
                 "severity": "info"
               }
             ]
@@ -1859,7 +1860,12 @@
                 "evidence_filename": "promotion-evidence-${run_id}.png",
                 "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
                 "ticket_unread_text": "${s00b_ticket_facts.rows_derived.0.ticket_unread_text}",
-                "finish_text": "${s02h_check.rows_derived.0.finish_text?}"
+                "finish_text": "${s02h_check.rows_derived.0.finish_text?}",
+                "status_text": "${s01b_order_facts.rows_derived.0.status_text?}",
+                "created_vn": "${s01b_order_facts.rows_derived.0.created_vn?}",
+                "created_by_text": "${s01b_order_facts.rows_derived.0.created_by_text?}",
+                "order_codes": "${s01b_order_facts.rows_derived.0.order_codes?}",
+                "asked_text": "${s01b_order_facts.rows_derived.0.asked_text?}"
               }
             ]
           },
@@ -1868,15 +1874,19 @@
             "derivations": [
               {
                 "as": "ticket_sentence",
-                "expr": "'Ticket ' + col['issue_key'] + ((' (' + cell_text(col['issue_type']) + ')') if cell_text(col['issue_type']) != '' else '') + ': kiểm thông tin khuyến mãi của đơn ' + (cell_text(col['order_code']) if cell_text(col['order_code']) != '' else '(ticket chưa có mã đơn)') + '.'"
+                "expr": "('Kiểm tra khuyến mãi trên đơn ' + cell_text(col['order_code']) + ' (ticket ' + col['issue_key'] + ').') if cell_text(col['order_code']) != '' else ('Kiểm tra khuyến mãi (ticket ' + col['issue_key'] + '): ticket chưa có mã đơn.')"
               },
               {
                 "as": "missing_sentence",
-                "expr": "join_text([x for x in [('Ticket chưa có mã đơn hợp lệ' + ((' (mã đọc được: ' + cell_text(col['order_code']) + ')') if cell_text(col['order_code']) != '' else '') + ' — chưa tra RSA ICT.') if col['code_valid'] == 0 else '', ('Ticket: ' + col['ticket_unread_text'] + ' — chưa biết ticket đã nêu những gì; AMS kiểm tra mã ticket / quyền đọc rồi hỏi lại Requester nếu cần (Bước 4.1).') if col['ticket_unread'] == 1 else (('Ticket chưa nêu: ' + join_text(col['missing'], ', ') + '. Đề nghị Requester bổ sung: ' + join_text(col['missing'], '; ') + ' (Bước 4.1).') if len(col['missing'] or []) > 0 else '')] if x != ''], ' ')"
+                "expr": "join_text([x for x in [('Ticket chưa có mã đơn hợp lệ' + ((' (mã đọc được: ' + cell_text(col['order_code']) + ')') if cell_text(col['order_code']) != '' else '') + ' — chưa tra RSA ICT.') if col['code_valid'] == 0 else '', ('Chưa đọc được ticket (' + col['ticket_unread_text'] + ') — AMS kiểm tra mã ticket / quyền đọc rồi hỏi lại requester nếu cần.') if col['ticket_unread'] == 1 else (('Đề nghị requester bổ sung: ' + join_text(col['missing'], '; ') + '.') if len(col['missing'] or []) > 0 else '')] if x != ''], ' ')"
+              },
+              {
+                "as": "order_line",
+                "expr": "('Đơn hàng (RSA ICT): trạng thái ' + (regex_extract(cell_text(col['status_text']), '^(.*?)\\\\s*\\\\(mã [^)]*\\\\)\\\\s*$', 1) or cell_text(col['status_text'])) + '; tạo lúc ' + cell_text(col['created_vn']) + ' bởi NV ' + cell_text(col['created_by_text']) + '. KM trên đơn: ' + (join_text(col['order_codes'] or [], ', ') if len(col['order_codes'] or []) > 0 else 'không có') + '.' + ((' Mã CTKM requester nêu — ' + cell_text(col['asked_text']) + '.') if cell_text(col['asked_text']) != '' else '')) if num(col['order_found']) == 1 else cell_text(col['order_sentence'])"
               },
               {
                 "as": "people_sentence",
-                "expr": "('User thao tác theo bước (chỉ lần cuối mỗi bước, không phải lịch sử): ' + cell_text(col['people_text']) + '.') if num(col['order_found']) == 1 else ''"
+                "expr": "('Người thao tác (lần cuối mỗi bước): ' + cell_text(col['people_text']) + '.') if num(col['order_found']) == 1 and cell_text(col['people_text']) != '' else ''"
               },
               {
                 "as": "finish_sentence",
@@ -1884,7 +1894,7 @@
               },
               {
                 "as": "promo_sentence",
-                "expr": "('Khuyến mãi — theo cấu hình CTKM hiện tại, không phải lúc tạo đơn' + (' (để tham khảo, chưa kết luận vì ticket chưa đủ thông tin)' if col['check_id'] == 'info_incomplete' else '') + ': ' + cell_text(col['promo_summary']) + ('; còn ' + cell_text(col['promo_more']) + ' mã khác chưa tra (tối đa 5 mã một lượt)' if (num(col['promo_more']) or 0) > 0 else '') + '.') if num(col['has_promo']) == 1 and cell_text(col['promo_summary']) != '' else ''"
+                "expr": "('Khuyến mãi (cấu hình hiện tại trên Promotion' + ('; để tham khảo, chưa kết luận vì ticket chưa đủ thông tin' if col['check_id'] == 'info_incomplete' else '') + '):\\n' + join_text(['- ' + text_replace(text_replace(x, 'chưa đối chiếu:', 'chưa tự kiểm được:'), 'đối chiếu được', 'kiểm được') + '.' for x in split_text(cell_text(col['promo_summary']), ' | ')], '\\n') + (('\\n- Còn ' + cell_text(col['promo_more']) + ' mã khác chưa tra (tối đa 5 mã một lượt).') if (num(col['promo_more']) or 0) > 0 else '') + ('\\n- Chi tiết từng điều kiện trong ảnh đính kèm.' if cell_text(col['evidence_ref']) != '' else '')) if num(col['has_promo']) == 1 and cell_text(col['promo_summary']) != '' else ''"
               },
               {
                 "as": "has_pl",
@@ -1904,11 +1914,15 @@
               },
               {
                 "as": "ticket_note",
-                "expr": "join_text([x for x in [col['ticket_sentence'], col['missing_sentence'], col['order_sentence'], col['people_sentence'], col['finish_sentence'], col['promo_sentence'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
+                "expr": "join_text([x for x in [col['ticket_sentence'], col['missing_sentence'], col['order_line'], col['people_sentence'], col['promo_sentence'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
               },
               {
                 "as": "evidence_files",
                 "expr": "[f for f in [{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(f['ref']) != '']"
+              },
+              {
+                "as": "handoff_skip_narrative",
+                "expr": "True"
               }
             ]
           }
@@ -1943,7 +1957,8 @@
               "monitor": "${s00a_jira_get_issue.monitor_name?}",
               "pl": "${s03d_ticket_text.rows_derived.0.handoff_pl?}",
               "project_key": "${project_key}",
-              "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
+              "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}",
+              "skip_narrative": "${s03d_ticket_text.rows_derived.0.handoff_skip_narrative?}"
             },
             "item_key": "${issue_key}:conclusion",
             "item_version": "${s00a_jira_get_issue.updated?}",
@@ -1987,7 +2002,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.3.7"
+    "version": "1.3.8"
   },
   "external_tables": [
     "ams_required_fields"

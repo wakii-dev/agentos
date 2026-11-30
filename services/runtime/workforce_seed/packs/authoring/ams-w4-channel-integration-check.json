@@ -5,7 +5,8 @@
     "#2420 (owner 2026-11-23, ghép ci vào #2389): wf_ams_inc_02_2 1.2.0 — tenant_params image_max_bytes 300000 / image_max_px 1600 (fptshop, long_chau, như W1 / W2 / W3); s00b image_max_bytes / image_max_px = int của tenant.<name> (gắn lúc cài); s01e = mcp_jira_files_jira_get_attachment@1.1.0 (ghim ở draft) + max_bytes / max_px; s01g refused_codes ['invalid_arguments'] (aegis 422 image_* đọc theo report[i].code) ⇒ refused_idx tách khỏi failed_idx. Sửa ở overlay + draft rồi finish_one.",
     "#2389 (owner 2026-11-25, spec ams-inc-02-2-aegis AD-24 / T-5): wf_ams_inc_02_2 1.2.2 — status 'tested' → 'published', so the W1-01 hand-over reaches it (a hand-over to a non-published target is refused: TargetNotReady). Published before T-2 measured the PIM step: the live run read the ticket and its pictures through Jira; the product page / PIM reads wait for the Monitor's SSO session. Steps and inputs unchanged.",
     "#2389 (2026-11-25, spec ams-inc-02-2-aegis AD-25): wf_ams_inc_02_2 1.2.3 — s02e_spec_compare no longer loops a list inside a loop over the same list (live run on a real product page: derivation fe_props passed the engine's 5000-element ceiling). The duplicates go through dedupe_rows, the per-spec lookups (names, PIM / web values, App picture pairs) through tables keyed by propertyName built once (sort_rows + collapse_runs). Same rows, states and sentences; the step also keeps the helper tables in its output.",
-    "#2389 (owner 2026-11-30, item 69, spec ams-inc-02-2-aegis AD-29): wf_ams_inc_02_2 1.2.6 → 1.2.7 — status 'published' → 'tested' (tạm dừng trên CI tới khi sửa xong lỗi đọc giá trị PIM khiến 1.2.6 báo lệch nhầm và tự gắn PL ICT2.1 / DoanNT19). Steps, inputs, bảng PL và các workflow khác không đổi."
+    "#2389 (owner 2026-11-30, item 69, spec ams-inc-02-2-aegis AD-29): wf_ams_inc_02_2 1.2.6 → 1.2.7 — status 'published' → 'tested' (tạm dừng trên CI tới khi sửa xong lỗi đọc giá trị PIM khiến 1.2.6 báo lệch nhầm và tự gắn PL ICT2.1 / DoanNT19). Steps, inputs, bảng PL và các workflow khác không đổi.",
+    "#2567 (chủ use case chốt 30/11/2026): wf_ams_inc_02_3 1.9.1 - lý do kết luận bỏ «→ Bước 5:» / «→ Bước 8:» (số bước sheet AMS không có nghĩa với requester / PL); logic và bảng kết luận không đổi."
   ],
   "pack": {
     "_comment": [
@@ -3582,7 +3583,7 @@
                   }
                 ],
                 "id": "web_image_missing",
-                "reason": "Sản phẩm có trên Web/App FPTShop nhưng trang không có ảnh sản phẩm nào → Bước 5: gán PL (khác) — AMS chọn PL",
+                "reason": "Sản phẩm có trên Web/App FPTShop nhưng trang không có ảnh sản phẩm nào → gán PL (khác) — AMS chọn PL",
                 "severity": "info"
               },
               {
@@ -3604,7 +3605,7 @@
                   }
                 ],
                 "id": "cms_not_published",
-                "reason": "Sản phẩm và ảnh có trên web nhưng UPC chưa có hoặc chưa publish trên CMS (theo dữ liệu CMS đã publish tại thời điểm chạy) → Bước 5: gán PL (khác) — AMS chọn PL",
+                "reason": "Sản phẩm và ảnh có trên web nhưng UPC chưa có hoặc chưa publish trên CMS (theo dữ liệu CMS đã publish tại thời điểm chạy) → gán PL (khác) — AMS chọn PL",
                 "severity": "info"
               },
               {
@@ -3626,7 +3627,7 @@
                   }
                 ],
                 "id": "data_ok",
-                "reason": "Sản phẩm, ảnh trên web và cấu hình CMS đều có, không thấy lỗi ở mức dữ liệu (theo dữ liệu tại thời điểm chạy); lỗi nằm ở phần hiển thị → Bước 8: phản hồi Requester, AMS xem ảnh ticket",
+                "reason": "Sản phẩm, ảnh trên web và cấu hình CMS đều có, không thấy lỗi ở mức dữ liệu (theo dữ liệu tại thời điểm chạy); lỗi nằm ở phần hiển thị → phản hồi requester, AMS xem ảnh ticket",
                 "severity": "info"
               }
             ]
@@ -3818,7 +3819,7 @@
           }
         }
       },
-      "version": "1.9.0"
+      "version": "1.9.1"
     },
     "wf_ams_inc_04_1": {
       "data_classes": [
