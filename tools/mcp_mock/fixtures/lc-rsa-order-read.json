@@ -22,7 +22,8 @@
     "#2219 (INC-19.1, spec ams-inc-19-1-aegis): orders 99001…1901–1906 — 1901 / 1902 / 1903 / 1906 Cancelled (status 2) with a MoMo deposit of 150000 (lc-refund-read: 1901 approved, 1902 waiting, 1903 rejected, 1906 no slip); 1904 Confirmed (not cancelled); 1905 RSA 403 (not found).",
     "#2266 (ADD only, specs ams-inc-03-1-aegis R-24…R-26 / ams-inc-03-2-aegis R-20): INC-03 pairs the order's detail image by the LAST 7 DIGITS of its 23-digit code, so every golden order that needs a detail image is also answered under a real-shaped 23-digit code — the same order as the MOCK one (same payment code, history, serials), like …0331 = LC-MOCK-0301: …0330 = LC-MOCK-0300 · …0334 = LC-MOCK-0304 · …0335 = LC-MOCK-0305 · …0336 = LC-MOCK-0306 (INC-03.1); …0351…0358 = LC-MOCK-0321…0328 (INC-03.2).",
     "aegis MR !347 (merged 19/11/2026, agentos #2025 INC-06.1, aegis #350 D7): getOrderHistory.shipment also selects carrierCode, statusCodeCurrent, deliveryId, planningId (= shipmentInfo.timeLine[0].planningId), in the aegis select order. Orders 99001…0601–0606: the INC-06.1 golden (RSA shipment status vs the shipment booking).",
-    "#2499 (INC-06.1 so với nhà vận chuyển): đơn 99001…0608–0612 giao qua GHN (5), AHAMOVE (4), GRAB (1) — mã hãng theo lc-cart CarrierName; deliveryId DLV-MOCK-06xx là khoá của lc-carrier-read."
+    "#2499 (INC-06.1 so với nhà vận chuyển): đơn 99001…0608–0612 giao qua GHN (5), AHAMOVE (4), GRAB (1) — mã hãng theo lc-cart CarrierName; deliveryId DLV-MOCK-06xx là khoá của lc-carrier-read.",
+    "aegis lc-rsa-ecom-api (30/11/2026, agentos #2536 INC-24.1, spec ams-inc-24-1-aegis T-0c): getOrderHistory also selects ecomDisplay, fulfilment, pushedShopAt (= ecomExtraData.pushedShopAt), ecomSource (= ecomExtraData.source) and pushSourceType (= pushSource.type), right after orderChanel in the aegis select order. Codes and one time, no personal data; types unverified on a real answer through the gateway. The default (POS) order answers them null."
   ],
   "wire": {
     "mcp_path": "/mcp/lc-rsa-order-read",
@@ -94,6 +95,43 @@
               "null"
             ],
             "description": "Kênh bán của đơn (tên trường giữ nguyên chính tả của hệ thống)"
+          },
+          "ecomDisplay": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Đơn ecom: 0 = còn ở sale ecom (chưa đẩy), 1 = đã đẩy về nhà thuốc; vắng với đơn không phải ecom"
+          },
+          "fulfilment": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Trạng thái xử lý đơn ecom: 1 = chờ, 2 = huỷ, 4 = nhà thuốc đã nhận"
+          },
+          "pushedShopAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Giờ đẩy đơn về nhà thuốc (ô «Thời gian đẩy đơn» của màn RSA Ecom), giờ Việt Nam không kèm múi giờ"
+          },
+          "ecomSource": {
+            "type": [
+              "string",
+              "integer",
+              "null"
+            ],
+            "description": "Mã «Nguồn đơn hàng» của đơn ecom (kiểu chưa xác minh: chuỗi hoặc số)"
+          },
+          "pushSourceType": {
+            "type": [
+              "string",
+              "integer",
+              "null"
+            ],
+            "description": "Mã «Nguồn đẩy đơn» (kiểu chưa xác minh: chuỗi hoặc số)"
           },
           "shopCode": {
             "type": [
@@ -653,6 +691,11 @@
           "orderStatusName": "Cancelled",
           "orderType": "1",
           "orderChanel": "POS",
+          "ecomDisplay": null,
+          "fulfilment": null,
+          "pushedShopAt": null,
+          "ecomSource": null,
+          "pushSourceType": null,
           "shopCode": "99001",
           "shopName": "Nhà thuốc Mẫu 99001",
           "createdDate": "2026-11-01T02:05:00Z",

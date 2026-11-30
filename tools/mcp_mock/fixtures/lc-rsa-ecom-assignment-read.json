@@ -1,0 +1,788 @@
+{
+  "server_key": "lc-rsa-ecom-assignment-read",
+  "display_name": "Long Châu — phiếu phân công đơn ecom",
+  "_comment": [
+    "aegis lc-rsa-ecom-assignment-read (aegis MR !438 MERGED 27/11/2026; arg page aegis#468; agentos #2536 INC-24.1, spec ams-inc-24-1-aegis R-12 / T-0d): ONE tool on lc-rsa-ecom-processing, auth lc-sso-user tenant lc. getOrderTickets(orderCode, page?) = GET /api/v1/es/tickets?perPage=10&queryKey=<orderCode>[&page=<page>] (screen Phân công; page left out = page 1) → {total, tickets[]} (allowlist of the aegis response.select, keys in its order; every field optional and nullable).",
+    "queryKey is a FREE-TEXT search: tickets of other orders / requests come back too; a caller keeps the rows whose refCode equals the order code. Picked by orderCode|page (page left out = the orderCode key; page 1 falls back to it).",
+    "SYNTHETIC: orders 99001…24xx of a non-existent mock shop. Default (any other code) = {total: 0, tickets: []}. 99001…2401: one ticket, assigned 2026-11-20T02:30Z. 99001…2402: total 12 — page 1 has 10 tickets of other refs, page 2 has the order's two tickets (one with assignedAt empty, one assigned 03:30Z), page 3 is empty. Cut at aegis: customerPhone, customerName, every employee *Name, detail.content / note, refLink, ids."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/lc-rsa-ecom-assignment-read",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getOrderTickets",
+      "description": "Tìm phiếu phân công của một đơn ecom Long Châu theo mã đơn (23 chữ số). Ô tìm là tìm kiếm tự do, nên CHỈ dùng các phiếu có refCode đúng bằng mã đơn đã hỏi. Mỗi trang 10 phiếu: total (số phiếu khớp; 0 = đơn chưa có phiếu phân công nào; total lớn hơn số phiếu đã đọc thì gọi lại với page kế tiếp, chỉ tới page 5) và tickets (refCode, type, status, employeeCode, assignedByCode, assignedAt, …, histories). Giờ theo UTC (đuôi Z). Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "orderCode"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "orderCode": {
+            "type": "string",
+            "description": "Mã đơn hàng ecom Long Châu, 23 chữ số, không dấu cách"
+          },
+          "page": {
+            "type": "integer",
+            "description": "Trang, số nguyên 1 đến 5; bỏ trống là trang 1"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Số phiếu khớp ô tìm (0 = đơn chưa có phiếu phân công nào)"
+          },
+          "tickets": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Phiếu của trang này (tối đa 10)",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "refCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã đơn (phiếu đơn hàng) hoặc mã yêu cầu"
+                },
+                "type": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "1 yêu cầu, 2 đơn hàng, -1 yêu cầu GrabMart"
+                },
+                "subType": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Loại con (type 1 + subType 8 = Đơn hàng GrabMart)"
+                },
+                "status": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "1 mới tạo, 2 đã phân công, 3 đang xử lý, 4 hoàn thành"
+                },
+                "employeeCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã nhân viên đảm trách"
+                },
+                "assignedByCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã người phân công; trống = phiếu không ghi người phân công"
+                },
+                "assignedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Giờ phân công (UTC, đuôi Z); trống = màn hiện ---"
+                },
+                "assignedTargetAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Hạn phân công (UTC)"
+                },
+                "processedByCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã người xử lý"
+                },
+                "processedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Giờ xử lý (UTC)"
+                },
+                "finishedByCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã người hoàn thành"
+                },
+                "finishedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Giờ hoàn thành (UTC)"
+                },
+                "calledOutAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Giờ gọi ra (UTC)"
+                },
+                "createdByCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã người tạo phiếu"
+                },
+                "createdAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Giờ tạo phiếu (UTC)"
+                },
+                "updatedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Giờ sửa gần nhất (UTC)"
+                },
+                "refCreatedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Giờ tạo đơn / yêu cầu (UTC)"
+                },
+                "isLateAssigned": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Trễ phân công"
+                },
+                "isLateProcessing": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Trễ xử lý"
+                },
+                "isLateCallOut": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Trễ gọi ra"
+                },
+                "eventName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Sự kiện cuối, ví dụ lc.rsa.ecom.tickets.completed"
+                },
+                "leaderCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã trưởng nhóm"
+                },
+                "histories": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "description": "Các lần đổi trạng thái",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "status": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "description": "Trạng thái sau lần đổi: 1 mới tạo, 2 đã phân công, 3 đang xử lý, 4 hoàn thành, -1 chờ tạo, 5 đóng, 6 gọi ra"
+                      },
+                      "employeeCode": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Mã nhân viên đảm trách sau lần đổi"
+                      },
+                      "createdByCode": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Mã nhân viên thực hiện lần đổi"
+                      },
+                      "createdAt": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Giờ đổi (UTC, đuôi Z)"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "total": 0,
+          "tickets": []
+        }
+      },
+      "fixture_by_argument": [
+        "orderCode",
+        "page"
+      ],
+      "fixture_overrides": {
+        "99001000000000000002401": {
+          "total": 1,
+          "tickets": [
+            {
+              "refCode": "99001000000000000002401",
+              "type": 2,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-01",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T02:30:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T01:00:00.000Z",
+              "updatedAt": "2026-11-20T01:00:00.000Z",
+              "refCreatedAt": "2026-11-20T01:00:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T01:00:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-01",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T02:30:00.000Z"
+                }
+              ]
+            }
+          ]
+        },
+        "99001000000000000002402": {
+          "total": 12,
+          "tickets": [
+            {
+              "refCode": "REQ-MOCK-2400",
+              "type": 1,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-00",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T02:00:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T01:00:00.000Z",
+              "updatedAt": "2026-11-20T01:00:00.000Z",
+              "refCreatedAt": "2026-11-20T01:00:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T01:00:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-00",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T02:00:00.000Z"
+                }
+              ]
+            },
+            {
+              "refCode": "99001000000000000002490",
+              "type": 2,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-01",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T02:01:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T01:01:00.000Z",
+              "updatedAt": "2026-11-20T01:01:00.000Z",
+              "refCreatedAt": "2026-11-20T01:00:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T01:01:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-01",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T02:01:00.000Z"
+                }
+              ]
+            },
+            {
+              "refCode": "REQ-MOCK-2402",
+              "type": 1,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-02",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T02:02:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T01:02:00.000Z",
+              "updatedAt": "2026-11-20T01:02:00.000Z",
+              "refCreatedAt": "2026-11-20T01:00:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T01:02:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-02",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T02:02:00.000Z"
+                }
+              ]
+            },
+            {
+              "refCode": "99001000000000000002490",
+              "type": 2,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-03",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T02:03:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T01:03:00.000Z",
+              "updatedAt": "2026-11-20T01:03:00.000Z",
+              "refCreatedAt": "2026-11-20T01:00:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T01:03:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-03",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T02:03:00.000Z"
+                }
+              ]
+            },
+            {
+              "refCode": "REQ-MOCK-2404",
+              "type": 1,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-04",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T02:04:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T01:04:00.000Z",
+              "updatedAt": "2026-11-20T01:04:00.000Z",
+              "refCreatedAt": "2026-11-20T01:00:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T01:04:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-04",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T02:04:00.000Z"
+                }
+              ]
+            },
+            {
+              "refCode": "99001000000000000002490",
+              "type": 2,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-05",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T02:05:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T01:05:00.000Z",
+              "updatedAt": "2026-11-20T01:05:00.000Z",
+              "refCreatedAt": "2026-11-20T01:00:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T01:05:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-05",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T02:05:00.000Z"
+                }
+              ]
+            },
+            {
+              "refCode": "REQ-MOCK-2406",
+              "type": 1,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-06",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T02:06:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T01:06:00.000Z",
+              "updatedAt": "2026-11-20T01:06:00.000Z",
+              "refCreatedAt": "2026-11-20T01:00:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T01:06:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-06",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T02:06:00.000Z"
+                }
+              ]
+            },
+            {
+              "refCode": "99001000000000000002490",
+              "type": 2,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-07",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T02:07:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T01:07:00.000Z",
+              "updatedAt": "2026-11-20T01:07:00.000Z",
+              "refCreatedAt": "2026-11-20T01:00:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T01:07:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-07",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T02:07:00.000Z"
+                }
+              ]
+            },
+            {
+              "refCode": "REQ-MOCK-2408",
+              "type": 1,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-08",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T02:08:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T01:08:00.000Z",
+              "updatedAt": "2026-11-20T01:08:00.000Z",
+              "refCreatedAt": "2026-11-20T01:00:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T01:08:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-08",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T02:08:00.000Z"
+                }
+              ]
+            },
+            {
+              "refCode": "99001000000000000002490",
+              "type": 2,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-09",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T02:09:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T01:09:00.000Z",
+              "updatedAt": "2026-11-20T01:09:00.000Z",
+              "refCreatedAt": "2026-11-20T01:00:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T01:09:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-09",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T02:09:00.000Z"
+                }
+              ]
+            }
+          ]
+        },
+        "99001000000000000002402|2": {
+          "total": 12,
+          "tickets": [
+            {
+              "refCode": "99001000000000000002402",
+              "type": 2,
+              "subType": 0,
+              "status": 1,
+              "employeeCode": null,
+              "assignedByCode": null,
+              "assignedAt": null,
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T01:10:00.000Z",
+              "updatedAt": "2026-11-20T01:10:00.000Z",
+              "refCreatedAt": "2026-11-20T01:00:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.created",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T01:10:00.000Z"
+                }
+              ]
+            },
+            {
+              "refCode": "99001000000000000002402",
+              "type": 2,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-11",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T03:30:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T01:11:00.000Z",
+              "updatedAt": "2026-11-20T01:11:00.000Z",
+              "refCreatedAt": "2026-11-20T01:00:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T01:11:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-11",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T03:30:00.000Z"
+                }
+              ]
+            }
+          ]
+        },
+        "99001000000000000002402|3": {
+          "total": 12,
+          "tickets": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}
