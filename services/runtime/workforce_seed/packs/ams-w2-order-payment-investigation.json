@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2543 (fix SR-22.1 1.4.0): s03ba_team_pic tra ams_team_pic (project + team) để tag Assignee thay Monitor trong Dear [~...]; reply_result và reply_cause đặt rỗng ở mọi nhánh để W1-02 bỏ qua W1-04 không degrade (chỉ 1 comment duy nhất).",
     "#2558 (SR-02.2 chuỗi Vaccine, nhiều mã đơn): wf_ams_sr_02_2_vac 1.1.0 (tenant long_chau) đọc tối đa 3 mã đơn của phiếu thay vì hỏi lại (mã có nhãn SO luôn đứng đầu, mã thứ 4 trở đi ghi chú cho AMS, không tự gửi phản hồi), mỗi mã khuyến mãi tra một lần cho cả phiếu (tối đa 5), mỗi đơn một kết luận, một ảnh bằng chứng mỗi đơn. ams_w2_conclusions 1.44.0: độ ưu tiên (priority) của 7 hàng SR-02.2-VAC thành 1..7 (order_not_found 1, promotion_not_found 2, not_on_order_unknown 3, not_on_order_reason 4, applied_config_differs 5, no_promo_on_order 6, applied_ok 7; số nhỏ thắng) để chọn kết luận của cả phiếu như INC-21.1. Chỉ hàng SR-02.2-VAC đổi. Pack 0.7.13, không workflow nào khác tăng version. Đơn nào chưa kiểm được ⇒ dừng cả phiếu, nêu từng đơn.",
     "#2087 (SR-02.2 chuỗi Vaccine, VADS): wf_ams_sr_02_2_vac 1.0.2 (tenant long_chau) kiểm thông tin khuyến mãi trên đơn tiêm chủng — đọc đơn 1 lần (vac-order-check-read) rồi từng mã khuyến mãi người yêu cầu nêu (vac-promotion-read, vòng có chặn tối đa 5 lời gọi), đều bằng phiên SSO của Monitor. Mã KM-MMYY-NNNN (MM 01-12) lấy từ nội dung phiếu, tuỳ chọn; mã sai dạng chỉ hiển thị, không tra. Mã chỉ có trên đơn được tra và hiển thị nhưng KHÔNG quyết định kết luận. Ngày so theo NGÀY giờ Việt Nam (ngày cuối gồm), giờ so theo phút, shop theo shopConditions; sản phẩm, kênh, loại đơn, số tiền chỉ hiện. Không có mã = code null trong câu trả lời thành công; mã trả về khác mã hỏi hoặc lỗi = chưa đọc được. Kết luận «theo cấu hình hiện tại». Chỉ «không tìm thấy đơn» và «không tìm thấy mã khuyến mãi» đi thẳng W1-04; «có trên đơn» đi W1-02 kèm phản hồi; còn lại gợi ý cho AMS (W1-02) hoặc dừng trung tính. ams_w2_conclusions 1.43.0 (+7 hàng SR-02.2-VAC/VADS), library-vac-sales 1.2.0 (+ kỹ năng vac-promotion-read), không workflow nào khác tăng version. Pack 0.7.12.",
     "#2086 (SR-02.1 chuỗi Vaccine, VADS): wf_ams_sr_02_1_vac 1.0.1 (tenant long_chau) kiểm thao tác trên đơn tiêm chủng — đọc 1 lần getVaccineOrderCheck (server vac-order-check-read, phiên SSO của Monitor), 403 + OMSAPI:00602 = không có đơn, mọi lỗi khác = dừng trung tính cho AMS; giờ có múi giờ (Z) đổi sang giờ Việt Nam, giờ từng bước (employees[], paymentMethods[]) hiển thị đúng như hệ thống trả kèm «giờ theo hệ thống ghi nhận». Bảng ams_vac_employee_steps 1.0.1 — nhãn bước (đều kèm «(bước n)», tên CHỜ AMS xác nhận): số + mô tả theo vaccine/vaccine-reward-point/vaccine-reward-point-rule OrderStepEnum.cs:5-42; tên thành viên dùng thật ở vaccine/vaccine-rsa-v2-service (printCenter.service.ts:1315-1323, orders-family-package.service.ts:1772 getStep4 = EmployeeCancel = «Thao tác hủy», không có nghĩa đơn đã hủy; updateStep12 = đẩy đơn; depositCancel.service.ts:563); mã khác = «bước n». Giờ từng bước đổi định dạng dd/MM/yyyy HH:mm:ss, không đổi múi giờ. ams_w2_conclusions 1.42.0 (+2 hàng SR-02.1-VAC/VADS: đọc được → W1-02 PL Vaccine, không có đơn → W1-04); SR-23.3 1.2.2: s00l_line_values dùng biểu thức chung mới (một luật sau không khớp không còn ghi đè luật trước đã khớp); các workflow khác đọc bảng đổi KHÔNG tăng version (cổng chỉ chặn khi không reader nào tăng; workflow mới + SR-23.3 đã tăng; tránh chạy lại phiếu đã kết luận qua rerun_on_target_upgrade). Pack 0.7.11.",
@@ -37669,6 +37670,39 @@
             "depends_on": [
               "s03b_conclusion"
             ],
+            "guard": "s03b_conclusion.rows_mapped.0.team",
+            "id": "s03ba_team_pic",
+            "inputs": {
+              "reference": "${table.ams_team_pic}",
+              "rows": [
+                {
+                  "project": "${project_key}",
+                  "team": "${s03b_conclusion.rows_mapped.0.team?}"
+                }
+              ]
+            },
+            "params": {
+              "left_on": [
+                "project",
+                "team"
+              ],
+              "right_on": [
+                "project",
+                "team"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.1#5",
+            "title": "Tra username Assignee theo Project + doi (ams_team_pic) de tag vao comment Buoc 5",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_conclusion"
+            ],
             "guard": "s02b_check.rows_derived.0.order_found == 1 and s02b_check.rows_derived.0.ready == 1",
             "id": "s03c_evidence",
             "inputs": {
@@ -37751,7 +37785,8 @@
           },
           {
             "depends_on": [
-              "s03c_evidence"
+              "s03c_evidence",
+              "s03ba_team_pic"
             ],
             "guard": "s03b_conclusion.rows_mapped.0.check_id",
             "id": "s03d_ticket_text",
@@ -37761,6 +37796,7 @@
                   "asked_raw": "${s00b_ticket_facts.rows_derived.0.asked_raw?}",
                   "asked_text": "${s02b_check.rows_derived.0.asked_text?}",
                   "assignee_row": "${s03b_conclusion.rows_mapped.0.assignee?}",
+                  "assignee_username": "${s03ba_team_pic.rows_mapped.0.assignee?}",
                   "check_id": "${s03b_conclusion.rows_mapped.0.check_id}",
                   "code_valid": "${s00b_ticket_facts.rows_derived.0.code_valid}",
                   "evidence_filename": "order-log-evidence-${run_id}.png",
@@ -37836,7 +37872,7 @@
                 },
                 {
                   "as": "step5_note",
-                  "expr": "join_text(['Dear [~' + cell_text(col['monitor']) + '], Reporter cần kiểm tra thông tin như sau:', 'User cần kiểm tra: ' + (cell_text(col['asked_raw']) or 'ticket không nêu'), 'Mã đơn hàng: ' + cell_text(col['order_code']), 'Thời gian: ' + (cell_text(col['time_text']) or 'ticket không nêu'), 'Mong muốn: ' + (cell_text(col['goal_text']) or 'ticket không nêu')], '\\n') if col['check_id'] == 'order_read' else ''"
+                  "expr": "join_text(['Dear [~' + (cell_text(col['assignee_username']) or cell_text(col['assignee_row']) or cell_text(col['monitor'])) + '], Reporter cần kiểm tra thông tin như sau:', 'User cần kiểm tra: ' + (cell_text(col['asked_raw']) or 'ticket không nêu'), 'Mã đơn hàng: ' + cell_text(col['order_code']), 'Thời gian: ' + (cell_text(col['time_text']) or 'ticket không nêu'), 'Mong muốn: ' + (cell_text(col['goal_text']) or 'ticket không nêu')], '\\n') if col['check_id'] == 'order_read' else ''"
                 },
                 {
                   "as": "ticket_note",
@@ -37844,11 +37880,11 @@
                 },
                 {
                   "as": "reply_result",
-                  "expr": "((('Đơn ' + cell_text(col['order_code']) + ': ') if col['code_valid'] == 1 else '') + cell_text(col['reply_result_row'])) if cell_text(col['reply_result_row']) != '' else ''"
+                  "expr": "''"
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "join_text([x for x in [(('Ticket chưa nêu: ' + join_text(col['missing'], ', ') + '.') if col['check_id'] in ['missing_info', 'info_incomplete'] and len(col['missing'] or []) > 0 else ''), cell_text(col['reply_cause_row'])] if cell_text(x) != ''], ' ')"
+                  "expr": "''"
                 },
                 {
                   "as": "handoff_skip_narrative",
@@ -37922,6 +37958,7 @@
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "version": "1.4.0",
         "workflow_id": "wf_ams_sr_22_1"
       },
       "description": "Kiểm tra ticket «check log thao tác của user trên đơn hàng» của đơn Long Châu (RSA Thuốc): ticket đã đủ số đơn, mô tả hành động, mã user, mong muốn chưa; user thao tác theo bước, giờ tạo, giờ thu tiền, giờ hoàn tất, sửa đơn lần cuối; mã user ticket nêu có trên đơn không. Đầu vào: Mã đơn hàng (23 chữ số); mô tả hành động của user trên đơn, mã user thao tác, mong muốn. Tra RSA bằng phiên đăng nhập của Monitor đã chọn. Kết quả: Bước 5: gán PL1.1 kèm ảnh thông tin đơn; Bước 8: hỏi lại Requester (thiếu mã đơn / RSA không trả đơn / ticket chưa đủ thông tin). Workflow này không tra Log Center: ghi chú ticket chỉ nêu một dòng trạng thái tra log.",
@@ -37956,7 +37993,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.3.0"
+      "version": "1.4.0"
     },
     {
       "data_classes": [
