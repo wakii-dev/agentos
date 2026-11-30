@@ -145,7 +145,7 @@ def test_owner_oq3_missing_fields_read_the_data_and_ask_back_without_a_verdict()
     assert d["calls.ict-order-read.getOrderCheckSnapshot"] == 1  # read anyway (AMS has the data)
     assert d["calls.ict-promotion-read.getPromotionByCode"] == 1
     assert d["outputs.s03d_ticket_text.rows_derived.0.evidence_files.0.ref"] == {"$present": True}
-    assert "Đề nghị Requester bổ sung: mã user thao tác; mã / tên cơ cấu khuyến mãi" in d[NOTE]
+    assert "Đề nghị requester bổ sung: mã user thao tác; mã / tên cơ cấu khuyến mãi" in d[NOTE]
     assert "chưa kết luận đạt / không đạt" in d[NOTE]
     assert _d("i2_code_label_without_a_code")["outputs.s00b_ticket_facts.rows_derived.0.missing"] == [
         "mã / tên cơ cấu khuyến mãi (ticket có nhắc nhưng chưa đọc được mã)"]
