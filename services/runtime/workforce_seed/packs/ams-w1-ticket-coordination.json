@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2321 (2026-11-30, spec ams-inc-02-1-aegis T-9 / R-13 / AD-14): W1-01 1.82.0 (trên 1.81.0 của #2559), ams_use_case_keywords 1.25.0 — thêm năm dòng FADS · INC-02.1 của AD-14 (một cụm trọng số 1 + bốn cụm phụ 0,25); s07c_action.allowed_targets thêm wf_ams_inc_02_1 theo luật derive published_routes vì INC-02.1 đã published. handoff_inputs không đổi.",
     "#2559 (spec target-readiness): W1-01 1.81.0 — a ticket whose route workflow is not published (or not installed) in the ticket's tenant no longer ends in a FAILED run (TargetNotReady at the hand-off): s07b_route reads table_lookup@1.1.0 (library-table 1.30.0, workflow_column workflow_id) whose op target_readiness blanks the route row (the existing 'no route' state: 23 consumers unchanged) and writes target_cause ('' | not_published | not_found); s03_evaluator gets the fact route_cause, use_case_unknown only for a route with no cause, and the check use_case_unavailable (so the W1-02 ticket_note never says «chưa nhận diện được use case» for a recognised code); s07c_action.degrade_when_skipped: the no-route case needs cause == '' and two new cases (each ending `and not tracking skip`) give the not_published / not_found sentence — one ROUTE sentence per terminal case, AMS chọn quy trình và chạy tay, no card, no comment, no hand-off. wf_ams_w1_01 only; pack_version unchanged.",
     "#2558 (SR-02.2 chuỗi Vaccine, VADS, nhiều mã đơn): W1-01 1.79.0, ams_required_fields 1.4.0 — THÊM đúng một hàng SR-02.2-VAC order_code `fallback` đứng ngay SAU hàng dự phòng 23 chữ số: mẫu = `(?s)\\A.*?` + mẫu hàng dự phòng (mã ĐẦU TIÊN trong nội dung phiếu). Hàng có nhãn, hàng dự phòng và hàng Mô tả giữ NGUYÊN BẰNG hàng SR-02.1-VAC (SR-02.1-VAC không đổi). Qua biểu thức chung: đúng một mã có nhãn ⇒ mã đó; không có nhãn mà có từ hai mã ⇒ mã đầu tiên (không hỏi lại; wf_ams_sr_02_2_vac 1.1.0 tra tối đa 3 mã); từ hai mã có nhãn (hai dòng SO, hoặc requester sửa «Số đơn đúng: B») ⇒ vẫn hỏi lại đúng như trước. Thứ tự hàng dự phòng được test ghim. Lời hỏi không đổi.",
     "#2087 (SR-02.2 chuỗi Vaccine, VADS): W1-01 1.78.0 — khoá use case `SR-02.2-VAC` (tuyến + ba hàng từ khoá + hàng trường + ba hàng ams_required_fields BẰNG hàng SR-02.1-VAC, chỉ khác use_case — test ép bằng nhau) → wf_ams_sr_02_2_vac; từ khoá VADS: kiểm tra / xem / tra cứu / chọn / áp + khuyến mãi / KM / CTKM (mã KM-dddd-dddd đứng một mình KHÔNG là từ khoá), loại trừ hoá đơn / HĐĐT / HĐ / VAT / Pay_Core / lỗi / phiếu khám / báo cáo / tồn kho; trên VADS «Check thao tác chọn KM trên đơn …» nay vào SR-02.2-VAC (trước đây SR-17.1; golden sr021v_promotion_title_stays_out đổi đúng kỳ vọng đó). routes 1.16.0, keywords 1.24.0, fields 1.31.0, ams_required_fields 1.3.0; làn VADS duy nhất s07c_exam_action nhận thêm wf_ams_sr_02_2_vac, s07c_action loại nó, làn FADS không đổi.",
@@ -3516,9 +3517,54 @@
           ],
           "weight": 2,
           "project": "VADS"
+        },
+        {
+          "use_case": "INC-02.1",
+          "all_of": [
+            "(?i)sai\\ số\\ tiền|không\\ add\\ được\\ (KM|khuyến\\ mãi)|l[ỗo]i\\ thanh\\ toán"
+          ],
+          "none_of": [],
+          "weight": 1,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-02.1",
+          "all_of": [
+            "(?i)gi[ỏo]\\ hàng"
+          ],
+          "none_of": [],
+          "weight": 0.25,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-02.1",
+          "all_of": [
+            "(?i)khuyến\\ mãi|\\bKM\\b"
+          ],
+          "none_of": [],
+          "weight": 0.25,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-02.1",
+          "all_of": [
+            "(?i)thanh\\ toán"
+          ],
+          "none_of": [],
+          "weight": 0.25,
+          "project": "FADS"
+        },
+        {
+          "use_case": "INC-02.1",
+          "all_of": [
+            "(?i)Web/App\\ FPTShop|\\bFPTShop\\b"
+          ],
+          "none_of": [],
+          "weight": 0.25,
+          "project": "FADS"
         }
       ],
-      "version": "1.24.0"
+      "version": "1.25.0"
     },
     {
       "columns": [
@@ -6717,6 +6763,7 @@
                 "wf_ams_inc_12_1",
                 "wf_ams_inc_19_1",
                 "wf_ams_inc_13_1",
+                "wf_ams_inc_02_1",
                 "wf_ams_inc_09_1",
                 "wf_ams_inc_18_1",
                 "wf_ams_sr_01_1",
@@ -7057,7 +7104,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.81.0"
+      "version": "1.82.0"
     },
     {
       "data_classes": [

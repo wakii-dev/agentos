@@ -151,7 +151,7 @@ def test_the_dispatcher_targets_every_published_route_workflow():
               for r in t["rows"]}
     assert published & routed <= set(allowed)
     assert {"wf_ams_inc_18_1", "wf_ams_inc_09_1", "wf_ams_inc_10_1"} <= set(allowed)
-    assert "wf_ams_inc_02_1" not in allowed  # tested (planned MCP) ⇒ not a target
+    assert "wf_ams_inc_02_1" in allowed  # published since #2321 T-9 ⇒ a target (it was 'tested' before)
 
 
 def test_derive_adds_published_targets_and_their_required_inputs():

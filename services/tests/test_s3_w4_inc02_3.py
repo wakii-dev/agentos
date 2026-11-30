@@ -624,7 +624,7 @@ def test_the_ticket_text_routes_to_this_use_case_and_only_for_the_fads_project()
     assert _route("Lỗi UI ở trang chi tiết") == "INC-02.3"
     # `layout` and `title` are generic words: alone they route nowhere (no use case is chosen)
     assert _route("tiêu đề title") == ""
-    assert _route("lỗi layout giỏ hàng") == ""
+    assert _route("lỗi layout trang chủ") == ""  # #2321: was «lỗi layout giỏ hàng»; «giỏ hàng» now scores INC-02.1 (AD-14, 0.25)
     assert _route("layout và padding bị lệch") == "INC-02.3"
     # AD-26 (#2389): pure UI keywords (font, cỡ chữ, căn lề, vỡ giao diện, màu nền) route to INC-02.3
     assert _route("Lỗi font chữ và cỡ chữ trên trang sản phẩm") == "INC-02.3"

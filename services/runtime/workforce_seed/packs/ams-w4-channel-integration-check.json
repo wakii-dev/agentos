@@ -12,7 +12,8 @@
     "#2389 (owner 2026-11-25, spec ams-inc-02-2-aegis AD-24 / T-5): wf_ams_inc_02_2 1.2.2 — status 'tested' → 'published', so the W1-01 hand-over reaches it (a hand-over to a non-published target is refused: TargetNotReady). Published before T-2 measured the PIM step: the live run read the ticket and its pictures through Jira; the product page / PIM reads wait for the Monitor's SSO session. Steps and inputs unchanged.",
     "#2389 (2026-11-25, spec ams-inc-02-2-aegis AD-25): wf_ams_inc_02_2 1.2.3 — s02e_spec_compare no longer loops a list inside a loop over the same list (live run on a real product page: derivation fe_props passed the engine's 5000-element ceiling). The duplicates go through dedupe_rows, the per-spec lookups (names, PIM / web values, App picture pairs) through tables keyed by propertyName built once (sort_rows + collapse_runs). Same rows, states and sentences; the step also keeps the helper tables in its output.",
     "#2474 (2026-11-26, chủ dự án chọn (a) 2026-11-25: «Cmt ngắn gọn đủ thông tin»): wf_ams_inc_02_3 1.9.0 — ghi chú ticket = «Sản phẩm …: <kết quả>. <lý do>.»: lý do là phần trước «;» của requester_reply_cause (note_reason; bảng ams_w4_inc_02_3_conclusions 1.2.1 ghi quy ước «lý do; việc tiếp theo»), không lấy việc tiếp theo của AMS / đội dự án. W1-02 1.46.0 bỏ đoạn tóm tắt kết luận của mô hình khi lượt có ghi chú. reply_result / reply_cause không đổi.",
-    "#2389 (owner 2026-11-27, spec ams-inc-02-2-aegis AD-27): wf_ams_inc_02_2 1.2.4 — (1) s00c_inputs ignores 'web/app' / 'app/web' (with or without spaces) and URL text before channel detection, picking 'app' only when App/ứng dụng is stated without 'trên web'; (2) s03d_ticket_note builds reply_greeting from s00a reporter_name/reporter (fallback 'Dear anh/chị,') instead of hardcoded '[~reporter]'; (3) s02e_spec_compare reads attr.unit and compares webDisplay vs pimDisplay per estore HighlightSpecs rules (ok / missing_unit / duplicate_unit / value_mismatch), keeping AD-25 O(n) structure."
+    "#2389 (owner 2026-11-27, spec ams-inc-02-2-aegis AD-27): wf_ams_inc_02_2 1.2.4 — (1) s00c_inputs ignores 'web/app' / 'app/web' (with or without spaces) and URL text before channel detection, picking 'app' only when App/ứng dụng is stated without 'trên web'; (2) s03d_ticket_note builds reply_greeting from s00a reporter_name/reporter (fallback 'Dear anh/chị,') instead of hardcoded '[~reporter]'; (3) s02e_spec_compare reads attr.unit and compares webDisplay vs pimDisplay per estore HighlightSpecs rules (ok / missing_unit / duplicate_unit / value_mismatch), keeping AD-25 O(n) structure.",
+    "#2321 (2026-11-27, spec ams-inc-02-1-aegis T-9 / AD-5): wf_ams_inc_02_1 1.2.2 tested → published (vào luồng W1 tự động cùng năm dòng từ khoá FADS của AD-14 và allowed target của W1-01). Định nghĩa bước không đổi; widen_contracts thêm các đầu vào chuyển giao chung của W1-01 dưới dạng handoff_only (advanced, không bắt buộc)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -520,6 +521,357 @@
             "note": "Không nhập ⇒ hôm nay. CTKM có ngày kết thúc trước ngày này là hết hiệu lực.",
             "required": false,
             "type": "date"
+          },
+          {
+            "name": "payment_method",
+            "type": "string",
+            "label": "Hình thức thanh toán",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "attachment_id",
+            "type": "string",
+            "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "return_order_code",
+            "type": "string",
+            "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "export_purpose",
+            "type": "string",
+            "label": "Mục đích xuất dữ liệu",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "period",
+            "type": "string",
+            "label": "Kỳ cần xuất (YYYY-MM)",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "requester_email",
+            "type": "string",
+            "label": "Thư công ty của người yêu cầu (nhận link)",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "username",
+            "type": "string",
+            "label": "Tài khoản cần phân quyền",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "role",
+            "type": "string",
+            "label": "Vai trò IAM cần cấp",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "scope",
+            "type": "string",
+            "label": "Phạm vi cấp quyền",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "monitor",
+            "type": "string",
+            "label": "Monitor (AMS)",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "customer_phone",
+            "type": "string",
+            "label": "SĐT khách hàng",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "date_from",
+            "type": "date",
+            "label": "Từ ngày kiểm tra tin PTT",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "date_to",
+            "type": "date",
+            "label": "Đến ngày kiểm tra tin PTT",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "customer_code",
+            "type": "string",
+            "label": "Mã KH đúng (nhận mã TCQG)",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "customer_code_other",
+            "type": "string",
+            "label": "Mã KH còn lại",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "tcqg_code",
+            "type": "string",
+            "label": "Mã TCQG",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "message_date",
+            "type": "string",
+            "label": "Ngày nhận tin (YYYY-MM-DD)",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "channel",
+            "type": "string",
+            "label": "Kênh nhận tin",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "message_content",
+            "type": "string",
+            "label": "Nội dung tin",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "shop_code",
+            "type": "string",
+            "label": "Mã shop",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "shop_address",
+            "type": "string",
+            "label": "Địa chỉ (theo ticket)",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "shop_account",
+            "type": "string",
+            "label": "Account shop (theo ticket)",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "dose_info",
+            "type": "string",
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "dose_id",
+            "type": "string",
+            "label": "Mã mũi tiêm cần xoá",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "department",
+            "type": "string",
+            "label": "Phòng ban",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "user_email",
+            "type": "string",
+            "label": "Email user",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "approval_group_mail",
+            "type": "string",
+            "label": "Group mail phân quyền phê duyệt (FLC@…)",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "shop_value",
+            "type": "object",
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "access_request",
+            "type": "string",
+            "label": "Link/space/project cần phân quyền",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "request_reason",
+            "type": "string",
+            "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "group",
+            "type": "string",
+            "label": "Group cần add (Confluence)",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "supplier_code",
+            "type": "string",
+            "label": "Account NCC",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "po_no",
+            "type": "string",
+            "label": "Mã PO",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "new_region",
+            "type": "string",
+            "label": "Khu vực mới",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "connector_code",
+            "type": "string",
+            "label": "Mã kết nối kho",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "shop_info",
+            "type": "object",
+            "label": "Thông tin shop từ KSNH",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "voucher_code",
+            "type": "string",
+            "label": "Mã voucher",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "jira_project",
+            "type": "string",
+            "label": "Project Jira cần cấp quyền",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          },
+          {
+            "name": "jira_role",
+            "type": "string",
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "required": false,
+            "advanced": true,
+            "handoff_only": true,
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
           }
         ],
         "mcp_server_strategies": {
@@ -1758,13 +2110,13 @@
       },
       "name": "INC-02.1 - Web/App FPTShop lỗi giao diện/thao tác – - Giỏ hàng/ thanh toán (Sai số tiền màn hình thanh toán, không add đượ",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1",
-      "status": "tested",
+      "status": "published",
       "triggers": [
         {
           "kind": "chat"
         }
       ],
-      "version": "1.2.1"
+      "version": "1.2.2"
     },
     {
       "data_classes": [
