@@ -6,7 +6,8 @@
     "#2389 (owner 2026-11-25, spec ams-inc-02-2-aegis AD-24 / T-5): wf_ams_inc_02_2 1.2.2 — status 'tested' → 'published', so the W1-01 hand-over reaches it (a hand-over to a non-published target is refused: TargetNotReady). Published before T-2 measured the PIM step: the live run read the ticket and its pictures through Jira; the product page / PIM reads wait for the Monitor's SSO session. Steps and inputs unchanged.",
     "#2389 (2026-11-25, spec ams-inc-02-2-aegis AD-25): wf_ams_inc_02_2 1.2.3 — s02e_spec_compare no longer loops a list inside a loop over the same list (live run on a real product page: derivation fe_props passed the engine's 5000-element ceiling). The duplicates go through dedupe_rows, the per-spec lookups (names, PIM / web values, App picture pairs) through tables keyed by propertyName built once (sort_rows + collapse_runs). Same rows, states and sentences; the step also keeps the helper tables in its output.",
     "#2389 (owner 2026-11-30, item 69, spec ams-inc-02-2-aegis AD-29): wf_ams_inc_02_2 1.2.6 → 1.2.7 — status 'published' → 'tested' (tạm dừng trên CI tới khi sửa xong lỗi đọc giá trị PIM khiến 1.2.6 báo lệch nhầm và tự gắn PL ICT2.1 / DoanNT19). Steps, inputs, bảng PL và các workflow khác không đổi.",
-    "#2567 (chủ use case chốt 30/11/2026): wf_ams_inc_02_3 1.9.1 - lý do kết luận bỏ «→ Bước 5:» / «→ Bước 8:» (số bước sheet AMS không có nghĩa với requester / PL); logic và bảng kết luận không đổi."
+    "#2567 (chủ use case chốt 30/11/2026): wf_ams_inc_02_3 1.9.1 - lý do kết luận bỏ «→ Bước 5:» / «→ Bước 8:» (số bước sheet AMS không có nghĩa với requester / PL); logic và bảng kết luận không đổi.",
+    "#2575 (chủ use case chốt 30/11/2026, FADS-52826): wf_ams_inc_02_3 1.9.2 - bàn giao reply_only: true cho W1-02 (khuôn SR-04.2 #2497): một comment cho requester «Kết quả / Nguyên nhân», không ghi thêm đoạn tóm tắt lặp ý."
   ],
   "pack": {
     "_comment": [
@@ -3720,7 +3721,8 @@
               "reply_cause": "${s03c_ticket_text.rows_derived.0.reply_cause_text}",
               "reply_result": "${s03c_ticket_text.rows_derived.0.reply_result_text}",
               "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}",
-              "confirmed": "${s03b_conclusion.rows_mapped.0.confirmed}"
+              "confirmed": "${s03b_conclusion.rows_mapped.0.confirmed}",
+              "reply_only": true
             }
           },
           "degrade_when_skipped": {
@@ -3819,7 +3821,7 @@
           }
         }
       },
-      "version": "1.9.1"
+      "version": "1.9.2"
     },
     "wf_ams_inc_04_1": {
       "data_classes": [
