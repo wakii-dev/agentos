@@ -35,24 +35,56 @@ class TicketRoot:
     root_run_id: str
 
 
-def ticket_root(store: Any, conn: Any, run_id: str | None) -> TicketRoot | None:
-    """The :class:`TicketRoot` of ``run_id``'s chain, or ``None`` when no run of the chain
-    was started by a ticket trigger (or ``run_id`` is unknown)."""
+def _chain(store: Any, conn: Any, run_id: str | None, tenant_id: str | None = None):
+    """The ONE upward walk: yields the ``runs`` row of ``run_id``, then of its parent, … while
+    the chain is readable. Stops (without yielding the row) at an unknown run, a run of another
+    tenant (``tenant_id`` given; an empty tenant never matches), a cycle, or the
+    ``handoff.MAX_DEPTH`` bound (+1 for the run itself). The caller tells "reached the root"
+    (the last row has no parent) from "cut short" (it has one)."""
     from .activities.handoff import MAX_DEPTH  # the ONE chain-depth bound (lazy: imports temporalio)
 
     seen: set[str] = set()
     cursor = run_id
     while cursor and cursor not in seen and len(seen) <= MAX_DEPTH + 1:
         seen.add(cursor)
+        if tenant_id is None:
+            run = store._fetchone(
+                conn, "SELECT run_id, parent_run_id, initiator, tenant_id FROM runs "
+                      "WHERE run_id = %s", (cursor,))
+        else:
+            run = store._fetchone(
+                conn, "SELECT run_id, parent_run_id, initiator, tenant_id FROM runs "
+                      "WHERE run_id = %s AND COALESCE(tenant_id, '') = %s", (cursor, tenant_id))
+        if not run:
+            return
+        yield dict(run)
+        cursor = run["parent_run_id"]
+
+
+def root_run(store: Any, conn: Any, run_id: str | None, tenant_id: str) -> dict[str, Any] | None:
+    """The ``runs`` row (``run_id``, ``parent_run_id``, ``initiator``, ``tenant_id``) at the top
+    of ``run_id``'s chain, or ``None`` when it cannot be established with certainty: an unknown
+    run, an ancestor of another tenant or with an empty tenant, a cycle, a chain deeper than
+    the bound, or an empty ``tenant_id``. ``None`` is "unknown" and never evidence."""
+    if not run_id or not tenant_id:
+        return None
+    last = None
+    for last in _chain(store, conn, run_id, tenant_id):
+        pass
+    return last if last is not None and not last.get("parent_run_id") else None
+
+
+def ticket_root(store: Any, conn: Any, run_id: str | None) -> TicketRoot | None:
+    """The :class:`TicketRoot` of ``run_id``'s chain, or ``None`` when no run of the chain
+    was started by a ticket trigger (or ``run_id`` is unknown)."""
+    for run in _chain(store, conn, run_id):
         spawn = store._fetchone(
             conn, f"SELECT tenant_id, item_key, source_ref FROM {TABLE_SPAWNS} "
-                  "WHERE run_id = %s AND origin = %s", (cursor, TICKET_ORIGIN))
+                  "WHERE run_id = %s AND origin = %s", (run["run_id"], TICKET_ORIGIN))
         if spawn:
             return TicketRoot(tenant_id=spawn["tenant_id"], item_key=spawn["item_key"],
-                              source_ref=spawn["source_ref"], root_run_id=cursor)
-        run = store._fetchone(conn, "SELECT parent_run_id FROM runs WHERE run_id = %s", (cursor,))
-        cursor = run["parent_run_id"] if run else None
+                              source_ref=spawn["source_ref"], root_run_id=run["run_id"])
     return None
 
 
-__all__ = ["TICKET_ORIGIN", "TicketRoot", "ticket_root"]
+__all__ = ["TICKET_ORIGIN", "TicketRoot", "root_run", "ticket_root"]
