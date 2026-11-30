@@ -147,6 +147,8 @@ def _person_card(store, tmp_path, inputs: dict | None = None, who: str = PERSON)
     ({"m": "x", "a": "A"}, {"m": "", "a": "B"}, ["m", "a"], False),     # one differs, set
     ({"m": "x", "a": "A"}, {"m": "", "a": "A"}, ["m", "a"], True),
     ({"m": "x", "z": "other"}, {"m": "", "z": "different"}, ["m"], True),  # only declared keys
+    ({"c": False}, {}, ["c"], True),          # card False vs omitted on the new hand: says less
+    ({"c": 0}, {"c": None}, ["c"], True),     # card 0 vs None: says less (a value vs nothing)
     ({"m": "x"}, {"m": ""}, [], False),                           # empty business_keys: off
     ({"m": "x", "chat_decided": True}, {"m": "", "chat_decided": False}, [], False),
     ({"m": "x", "chat_decided": True}, {"m": "", "chat_decided": False},
@@ -172,7 +174,8 @@ def test_t1_same_business_stays_the_one_sameness():
 # ── T7: pack pin (pure; reads the pack, never edits it) ────────────────────────────────────
 
 def test_t7_the_fields_handoff_step_has_single_card_and_the_seven_keys_only():
-    pack = Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs/ams-w1-ticket-coordination.json"
+    pack = (Path(__file__).resolve().parents[1]
+            / "runtime/workforce_seed/packs/ams-w1-ticket-coordination.json")
     steps = json.loads(pack.read_text("utf-8"))["workflows"][0]["definition"]["steps"]
 
     def find(node):
@@ -205,6 +208,8 @@ class _FakeStore:
         self.cards = {"run_card": [{"approval_id": 1, "step_id": "s05h", "status": "pending"}]}
         self.runs = {"run_card": {"status": "awaiting_approval"}}
         self.events: list[tuple[str, dict]] = []
+        self.writes: list[str] = []      # every UPDATE the decision issued
+        self.status_calls: list[tuple] = []
 
     def _now(self):
         return "now"
@@ -216,6 +221,8 @@ class _FakeStore:
     def _fetchall(self, conn, sql, params):
         run_id = params[-1] if "decided_by" in sql else params[1]
         rows = [r for r in self.cards.get(run_id, []) if r["status"] == "pending"]
+        if sql.lstrip().upper().startswith("UPDATE"):
+            self.writes.append(sql)
         if sql.startswith("UPDATE approvals SET status='cancelled'"):
             for r in rows:
                 r["status"] = "cancelled"
@@ -228,16 +235,18 @@ class _FakeStore:
         self.events.append((kw.get("event_type"), kw.get("payload") or {}))
 
     def set_run_status(self, run_id, status, error=None):
+        self.status_calls.append((run_id, status))
         self.runs[run_id] = {"status": status, "error": error}
 
     def get_run(self, run_id):
         return self.runs.get(run_id)
 
 
-def _decide(store, new_inputs, *, old_inputs=None, keys=None):
+def _decide(store, new_inputs, *, old_inputs=None, keys=None, status="awaiting_approval"):
     from services.runtime.activities import handoff_single_card as sc
 
-    found = {"run_id": "run_card", "spawn_key": "k_card", "status": "awaiting_approval"}
+    found = {"run_id": "run_card", "spawn_key": "k_card", "status": status,
+             "item_version": "2020-01-01T00:00:00+00:00"}
     return sc.decide(
         store, found=found, old_inputs=CARD_HAND if old_inputs is None else old_inputs,
         new_inputs=new_inputs, business_keys=KEYS7 if keys is None else keys, own_key="k_new",
@@ -269,7 +278,20 @@ def test_t9_the_incident_yields_without_any_write(monkeypatch):
     assert verdict.existing["run_id"] == "run_card"
     assert store.cards["run_card"][0]["status"] == "pending" and store.events == []
     assert store.runs["run_card"]["status"] == "awaiting_approval"
+    assert store.writes == [] and store.status_calls == []      # no write to the card or run
     assert calls == [("run_card", TENANT)]
+    assert verdict.existing["audit_extra"] == {"root_run_id": "run_root",
+                                               "root_initiator_kind": "person"}
+
+
+@pytest.mark.parametrize("status", ["failed", "cancelled", "succeeded"])
+def test_t9_a_finished_found_hand_never_yields(monkeypatch, status):
+    """The yield sits after the finished-hand rule: a person root does not keep a dead hand."""
+    _root_returns(monkeypatch, {"run_id": "r", "initiator": PERSON, "tenant_id": TENANT})
+    store = _FakeStore()
+    verdict = _decide(store, SCAN_HAND, status=status)
+    assert verdict.existing is None and verdict.superseded_run_ids == ()
+    assert store.writes == []
 
 
 @pytest.mark.parametrize("initiator", ["ticket_poll", "handoff", "scheduler", "system"])
@@ -387,6 +409,8 @@ def test_t2_the_incident_the_scanner_hand_yields_to_the_persons_card(store, tmp_
     assert _audit_rows(store, "approval.cancelled") == []
     reused = _audit_rows(store, "run.handoff.reused")
     assert [(r, p["reuse_reason"]) for r, p in reused] == [(scan_root, PERSON_CHAIN)]
+    assert reused[0][1]["root_run_id"] == chat_root
+    assert reused[0][1]["root_initiator_kind"] == "person"
 
 
 def test_t3_reverse_order_a_person_hand_with_a_monitor_supersedes_the_scanner_card(
