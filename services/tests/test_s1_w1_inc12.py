@@ -36,8 +36,9 @@ INC12_4_TITLES = [
 #: G8 pass 1 F-8: other use cases' tickets that say «Đang xử lý» / «thu hộ» next to a number with
 #: 30298 — the stage-1 rows (keyword ∧ 30298, weight 2) tied or beat their own use case.
 OTHER_WITH_30298 = [
-    "[RSA] Khách thanh toán thành công nhưng chưa đẩy đơn về shop. Đơn web vẫn Đang xử lý, phiếu "
-    "chi PC-30298-0001", "Nhờ kiểm tra hoá đơn điện tử đơn, Đang xử lý, phiếu BN-30298-01"]
+    ("[RSA] Khách thanh toán thành công nhưng chưa đẩy đơn về shop. Đơn web vẫn Đang xử lý, phiếu "
+     "chi PC-30298-0001", "INC-03.1"),
+    ("Nhờ kiểm tra hoá đơn điện tử đơn, Đang xử lý, phiếu BN-30298-01", "SR-23.3")]
 
 
 def test_inc12_3_routes_by_30298_to_the_inc_12_1_workflow():
@@ -71,10 +72,15 @@ def test_inc12_3_routes_by_30298_to_the_inc_12_1_workflow():
         assert _w1_01_route(title, rules) == "INC-12.2", title
     for title in INC12_4_TITLES:
         assert _w1_01_route(title, rules) == "INC-12.4", title
-    # every other use case scores no higher for INC-12.x on generic «Đang xử lý» + 30298 number
-    for title in OTHER_WITH_30298:
-        route = _w1_01_route(title, rules)
-        assert route not in ("", "INC-12.1", "INC-12.2", "INC-12.3", "INC-12.4"), title
+    # every other use case keeps its exact route on generic «Đang xử lý» + 30298 number
+    for title, expected_uc in OTHER_WITH_30298:
+        assert _w1_01_route(title, rules) == expected_uc, (title, expected_uc)
+    # mutation proof: hijacking sentence 1 to another non-INC-12 UC breaks the exact-UC check
+    hijacked = rules + [{"use_case": "SR-17.1", "all_of": [r"(?i)PC-30298-0001"], "none_of": [],
+                         "weight": 5, "project": ""}]
+    s1_title, s1_expected = OTHER_WITH_30298[0]
+    got_hijacked = _w1_01_route(s1_title, hijacked)
+    assert got_hijacked == "SR-17.1" and got_hijacked != s1_expected
     fields = {r["use_case"]: r for r in _table(pack, "ams_use_case_fields")}
     for uc in ("INC-12.1", "INC-12.3"):
         assert fields[uc] == {"project": "FADS", "use_case": uc, "pl": "", "epic": "",
