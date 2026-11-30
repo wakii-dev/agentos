@@ -15,6 +15,8 @@
 #   3. ui-v2/bff  — when the diff touches the tree: vitest for the related files (ui-v2), `npm run check`
 #                   (bff). --accept: ui-v2 `check:fe` + the whole vitest suite, where only tests that are
 #                   not already red on the merge-base block.
+#   4. pytest     — only when the Job has Postgres (DC_SERVICE_DIR, kit#445): the test files related to the
+#                   diff; only tests that are not already red on the merge-base block (#2568).
 #   (contracts drift is step G of the hook.)
 #
 # A fresh dc worktree has no node_modules / venv: they are linked from the main clone, one link per
@@ -170,7 +172,7 @@ if ! [ "$MAIN" -ef "$ROOT" ] && { [ -e "$ROOT/.venv" ] || [ -L "$ROOT/.venv" ]; 
 fi
 
 # ── 1. the repo's pre-commit gate over the branch diff (R-2) ─────────────────────────────────────────
-say "1/3 .githooks/pre-commit over the branch diff"
+say "1/4 .githooks/pre-commit over the branch diff"
 hook() { GIT_DIR="$SCRATCH" GIT_WORK_TREE="$ROOT" bash .githooks/pre-commit; }
 if ! step "$WORK/hook.log" hook; then
   fail ".githooks/pre-commit" "$WORK/hook.log" 'BLOCK|✗|✖|FAILED|[0-9]+:[0-9]+ +error|drifted|never added'
@@ -180,7 +182,7 @@ fi
 PY_CHANGED="$WORK/py.txt"
 sgit diff --cached --name-only --no-renames --diff-filter=AM -- '*.py' > "$PY_CHANGED"
 if [ -s "$PY_CHANGED" ]; then
-  say "2/3 ruff on $(wc -l < "$PY_CHANGED" | tr -d ' ') changed .py file(s)"
+  say "2/4 ruff on $(wc -l < "$PY_CHANGED" | tr -d ' ') changed .py file(s)"
   RUFF="$(command -v ruff || true)"
   [ -n "$RUFF" ] || { [ -x "$MAIN/.venv/bin/ruff" ] && RUFF="$MAIN/.venv/bin/ruff"; }
   [ -n "$RUFF" ] || { echo "[dc-check] ruff not found (PATH, $MAIN/.venv/bin)" >&2; exit 2; }
@@ -200,11 +202,11 @@ if [ -s "$PY_CHANGED" ]; then
   if ! step "$WORK/ruff.log" python3 scripts/dc/checklib.py ruff-new "$WORK/ruff-now.json" "$ROOT" "$WORK/ruff-base.json" "$WORK/base"
   then fail "ruff: new finding(s)" "$WORK/ruff.log"; fi
 else
-  say "2/3 ruff — no .py file changed"
+  say "2/4 ruff — no .py file changed"
 fi
 
 # ── 3. ui-v2 / bff (R-4) ─────────────────────────────────────────────────────────────────────────────
-say "3/3 ui-v2 / bff"
+say "3/4 ui-v2 / bff"
 if [ "$TOUCH_BFF" = 1 ]; then
   bff_check() { (cd "$BFF" && npm run -s check); }
   step "$WORK/bff.log" bff_check || fail "bff: npm run check" "$WORK/bff.log"
@@ -265,6 +267,106 @@ if [ "$TOUCH_UI" = 1 ] && [ "$ACCEPT" = 1 ]; then
   fe_check() { (cd "$UI" && npm run -s check:fe); }
   step "$WORK/fe.log" fe_check || fail "ui-v2: npm run check:fe" "$WORK/fe.log"
   ui_vitest "whole suite" run
+fi
+
+# ── 4. pytest on the files related to the diff, when the Job has Postgres (#2568) ──────────────────────
+# The suite is PG-only (services/tests/conftest.py refuses to start without AGENTOPS_TEST_PG_URL), so the
+# step runs only when dc gives the check a Postgres: the kit's sidecar (kit#445) exports DC_SERVICE_DIR and
+# serves a unix socket in $DC_SERVICE_DIR/postgres — no TCP, the sandbox has no network. Without it the step
+# is skipped, as before; test-eks runs the tests on the MR (ADR-0101).
+# Files: every changed test_*.py, plus every services/tests file that names a changed module, unless that is
+# more than DC_PYTEST_MAX_FILES (checklib pytest-related). Like vitest, only a test that is red here and
+# not on the merge-base blocks. The harness keeps its template + per-worker DBs (agentos_flip_*) on the
+# sidecar between runs of one Job, so the migration runs once per tree; the sidecar dies with the pod.
+# Env: DC_PYTEST_MAX_FILES (default 30), DC_PYTEST_WORKERS (xdist workers, default 2: the Job's CPU).
+PG_SOCK=""; PG_DB=""
+pg_admin() {  # <sql> — one statement on the sidecar's postgres DB, as postgres (trust over the socket)
+  PGHOST="$PG_SOCK" python3 -c 'import sys, psycopg
+with psycopg.connect("postgresql://postgres@/postgres", connect_timeout=30, autocommit=True) as c:
+    c.execute(sys.argv[1])' "$1"
+}
+pg_drop() { if [ -n "$PG_DB" ]; then pg_admin "DROP DATABASE IF EXISTS $PG_DB WITH (FORCE)" >/dev/null 2>&1 || true; PG_DB=""; fi; }
+run_pytest() {  # <tree> <junit.xml> <log> — the files of $PY_TESTS that exist in <tree>; returns pytest's exit
+  local tree="$1" junit="$2" log="$3" files rc=0
+  files="$(while IFS= read -r f; do if [ -f "$tree/$f" ]; then echo "$f"; fi; done < "$PY_TESTS")"
+  [ -n "$files" ] || return 5                      # pytest's own "no tests collected"
+  # shellcheck disable=SC2086  # repo paths, no spaces
+  step "$log" pytest_in "$tree" --junitxml="$junit" $files || rc=$?
+  return "$rc"
+}
+pytest_in() {  # <tree> <pytest args…> — in <tree>, against the run's DB over the socket
+  local tree="$1"; shift
+  (cd "$tree" && PGHOST="$PG_SOCK" AGENTOPS_TEST_PG_URL="postgresql://postgres@/$PG_DB" \
+    python3 -m pytest -p no:cacheprovider -q -n "${DC_PYTEST_WORKERS:-2}" "$@")
+}
+PY_TESTS="$WORK/pytest-files.txt"
+if [ -z "${DC_SERVICE_DIR:-}" ]; then
+  say "4/4 pytest — no Postgres in this run (DC_SERVICE_DIR unset): skipped, test-eks runs it on the MR"
+else
+  python3 scripts/dc/checklib.py pytest-related "$CHANGED" "$ROOT" "${DC_PYTEST_MAX_FILES:-30}" > "$PY_TESTS" \
+    || { echo "[dc-check] could not list the test files related to the diff" >&2; exit 2; }
+  if [ ! -s "$PY_TESTS" ]; then
+    say "4/4 pytest — no test file related to the diff"
+  else
+    PG_SOCK="$DC_SERVICE_DIR/postgres"
+    [ -S "$PG_SOCK/.s.PGSQL.5432" ] \
+      || { echo "[dc-check] DC_SERVICE_DIR=$DC_SERVICE_DIR but no Postgres socket $PG_SOCK/.s.PGSQL.5432" >&2; exit 2; }
+    # The kit's default Job image is a plain python base: the suite's packages (services/requirements.txt,
+    # pytest-xdist) come only with a project base image. Without them nothing below can run — not the diff's fault.
+    python3 -c 'import psycopg, pytest, xdist' 2> "$WORK/py-deps.err" \
+      || { echo "[dc-check] this image has no test packages for pytest (psycopg, pytest, pytest-xdist): $(tail -n 1 "$WORK/py-deps.err")" >&2; exit 2; }
+    PG_DB="dc_check_$(python3 -c 'import secrets; print(secrets.token_hex(6))')"
+    trap 'pg_drop; rm -rf "$WORK"' EXIT
+    trap 'exit 130' INT TERM
+    pg_admin "CREATE DATABASE $PG_DB" 2> "$WORK/pg.err" \
+      || { PG_DB=""; echo "[dc-check] Postgres at $PG_SOCK: cannot create a test DB: $(tail -n 3 "$WORK/pg.err")" >&2; exit 2; }
+    say "4/4 pytest on $(wc -l < "$PY_TESTS" | tr -d ' ') file(s) related to the diff (Postgres $PG_SOCK, DB $PG_DB)"
+    PY_START=$(date +%s); PY_RC=0
+    run_pytest "$ROOT" "$WORK/pytest-now.xml" "$WORK/pytest.log" || PY_RC=$?
+    echo "  pytest: exit $PY_RC after $(( $(date +%s) - PY_START )) s"
+    PY_BASE="$WORK/pybase"
+    py_base_tree() { if [ ! -d "$PY_BASE" ]; then mkdir -p "$PY_BASE"; git archive "$BASE" | tar -x -C "$PY_BASE"; fi; }
+    if [ "$PY_RC" != 0 ] && [ "$PY_RC" != 5 ]; then
+      if [ ! -f "$WORK/pytest-now.xml" ]; then
+        # No report: the session died before any test (conftest, migration, collection). The diff did it only if
+        # the merge-base tree starts on the same Postgres; otherwise the Postgres or the image is wrong.
+        # The probe is one empty test in the base tree's suite dir: it loads the same conftest (migrations,
+        # template DB) whether or not the diff's test files exist on the merge-base.
+        py_base_tree
+        printf 'def test_dc_check_probe():\n    pass\n' > "$PY_BASE/services/tests/test_zz_dc_check_probe.py"
+        BASE_RC=0
+        pytest_in "$PY_BASE" --junitxml="$WORK/pytest-base.xml" services/tests/test_zz_dc_check_probe.py \
+          > "$WORK/pytest-base.log" 2>&1 || BASE_RC=$?
+        if [ "$BASE_RC" != 0 ]; then
+          echo "[dc-check] pytest cannot start on the merge-base $(git rev-parse --short "$BASE") either (exit $BASE_RC): the Postgres or the image is the problem, not the diff:" >&2
+          grep -E '^E |Error' "$WORK/pytest-base.log" | tail -n 5 >&2 || true
+          exit 2
+        fi
+        fail "pytest exited $PY_RC before running any test (it starts on the merge-base)" "$WORK/pytest.log" '^E |Error'
+      else
+        python3 scripts/dc/checklib.py pytest-red "$WORK/pytest-now.xml" > "$WORK/py-red-now.txt"
+        if [ ! -s "$WORK/py-red-now.txt" ]; then
+          # No failed testcase in the report, yet pytest failed: an error outside a test (a crashed worker,
+          # an internal error, a usage error) — the report does not carry it.
+          fail "pytest exited $PY_RC with no failed test in its report — an error outside a test:" "$WORK/pytest.log" 'Error|error|ERROR'
+        else
+          # Red: the SAME files on the whole merge-base tree (tests read docs/, infra/, qa-lab/ too).
+          py_base_tree
+          : > "$WORK/py-red-base.txt"
+          run_pytest "$PY_BASE" "$WORK/pytest-base.xml" "$WORK/pytest-base.log" >/dev/null 2>&1 || true
+          [ -f "$WORK/pytest-base.xml" ] && python3 scripts/dc/checklib.py pytest-red "$WORK/pytest-base.xml" > "$WORK/py-red-base.txt"
+          LC_ALL=C comm -23 "$WORK/py-red-now.txt" "$WORK/py-red-base.txt" > "$WORK/py-red-new.txt"
+          if [ -s "$WORK/py-red-new.txt" ]; then
+            fail "pytest — red here and not on the merge-base:" "$WORK/py-red-new.txt"
+            sed 's/^/    /' "$WORK/py-red-new.txt"
+          else
+            echo "  pytest: $(wc -l < "$WORK/py-red-now.txt" | tr -d ' ') red test(s), all already red on the merge-base $(git rev-parse --short "$BASE")"
+          fi
+        fi
+      fi
+    fi
+    pg_drop
+  fi
 fi
 
 if [ "$FAILED" = 1 ]; then
