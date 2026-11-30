@@ -68,7 +68,9 @@ def test_exchange_sends_the_v1_external_form(monkeypatch):
         "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
         "client_id": "agentos-embed-test", "client_secret": "s3",
         "subject_token": SUBJECT, "subject_issuer": "frt-identity-lc",
-        "subject_token_type": "urn:ietf:params:oauth:token-type:jwt",
+        # access_token, not jwt: Keycloak 24's jwt path needs a payload `typ` claim
+        # FRT Identity tokens lack (#2590) — it validates this type via IdP userinfo.
+        "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
         "requested_token_type": "urn:ietf:params:oauth:token-type:access_token",
     }]
     assert data["access_token"] == KC_TOKEN
