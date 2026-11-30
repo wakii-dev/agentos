@@ -91,7 +91,7 @@ def test_a_fragment_carried_verbatim_equal_to_the_generator_long_chau_only():
     assert json.dumps(_wf(), ensure_ascii=False, indent=2) == json.dumps(gen, ensure_ascii=False, indent=2)
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert (_wf()["version"], _wf()["status"]) == ("1.4.0", "published")  # 1.4.0: #2543 Dear @Assignee (ams_team_pic) + bỏ comment 2 (reply_result/reply_cause rỗng mọi nhánh); 1.3.0: FB-0055 comment Bước 5 theo mẫu AMS; 1.2.2: «Tra log» không trỏ bảng; 1.2.1: rà độc lập (ảnh / phiếu «chỉ lần cuối mỗi bước»); 1.2.0: Monitor chọn khi chạy + comment #2474 (#2502); 1.1.1: assignee_team (#2485); 1.1.0: reply_* + evidence_ref (#2132)
+    assert (_wf()["version"], _wf()["status"]) == ("1.4.1", "published")  # 1.4.1: fallback lấy mã đơn 23 số duy nhất từ text/comment khi input order_code rỗng/chưa hợp lệ; 1.4.0: #2543 Dear @Assignee (ams_team_pic) + bỏ comment 2 (reply_result/reply_cause rỗng mọi nhánh); 1.3.0: FB-0055 comment Bước 5 theo mẫu AMS; 1.2.2: «Tra log» không trỏ bảng; 1.2.1: rà độc lập (ảnh / phiếu «chỉ lần cuối mỗi bước»); 1.2.0: Monitor chọn khi chạy + comment #2474 (#2502); 1.1.1: assignee_team (#2485); 1.1.0: reply_* + evidence_ref (#2132)
     assert _wf()["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert [s["id"] for s in _wf()["definition"]["steps"]] == STEPS
     assert not [s for s in _wf()["definition"]["steps"] if s["type"] == "approval"]
@@ -618,3 +618,34 @@ def test_step_5_hands_over_without_narrative_and_without_confirmed_false():
         assert dec[hin + "skip_narrative"] is True and dec[hin + "assignee_team"] == "rsa_offline", cid
         assert hin + "confirmed" not in dec
     assert _cases()["a_missing_info"]["expect"]["decisions"].get(hin + "skip_narrative") in (None, False)
+
+
+def test_order_code_falls_back_to_unique_23_digit_code_in_ticket_comments():
+    """When W1-01 hands over an empty or malformed order_code, SR-22.1 recovers a unique
+    23-digit code from ticket text (including requester comments)."""
+    desc = "Mô tả hành động: nhân viên tạo đơn.\nMã user thao tác: NV-MOCK-2103.\nMong muốn: xác nhận"
+    code = "99001000000000000002101"
+    other = "99001000000000000002102"
+
+    # Empty input + single 23-digit code in comment -> extracted & lookup ready
+    got = _facts(desc, order_code="", comments=[{"author": "nv.mau21", "body": f"Mã đơn: {code}"}])
+    assert (got["code"], got["code_valid"], got["complete"]) == (code, 1, 1)
+    assert [x["order_code"] for x in got["lookup"]] == [code]
+
+    # Explicit valid 23-digit input wins over comment code
+    explicit = _facts(desc, order_code=other, comments=[{"author": "nv.mau21", "body": f"Mã đơn: {code}"}])
+    assert explicit["code"] == other and explicit["code_valid"] == 1
+
+    # Malformed input recovers when comment supplies a unique 23-digit code, else keeps malformed for note
+    recovered = _facts(desc, order_code="9900121", comments=[{"author": "nv.mau21", "body": code}])
+    assert recovered["code"] == code and recovered["code_valid"] == 1
+    still_bad = _facts(desc, order_code="9900121", comments=[])
+    assert still_bad["code"] == "9900121" and still_bad["code_valid"] == 0 and still_bad["lookup"] == []
+
+    # Two distinct 23-digit codes in comments without an explicit input -> ambiguous, does not guess
+    ambiguous = _facts(desc, order_code="", comments=[{"author": "nv.mau21", "body": f"Đơn {code} hay {other}"}])
+    assert ambiguous["code"] == "" and ambiguous["code_valid"] == 0 and ambiguous["lookup"] == []
+
+    # Golden case m_order_code_from_comment exercises the full end-to-end offline run
+    assert _value("m_order_code_from_comment", "outputs.s03a_detect.decisions.0.check_id") == "order_read"
+    assert _value("m_order_code_from_comment", "calls.lc-rsa-order-read.getOrderHistory") == 1
