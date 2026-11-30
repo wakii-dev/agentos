@@ -3931,7 +3931,7 @@
           },
           {
             "advanced": false,
-            "default": "huynh56@fpt.com, nhilny@fpt.com, hoant195@fpt.com",
+            "default": "huynh56@fpt.com, hoant195@fpt.com",
             "handoff_only": true,
             "label": "Người nhận thử (danh sách email, phân cách dấu phẩy)",
             "name": "test_recipient",
@@ -5009,7 +5009,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.3.1"
+      "version": "1.3.2"
     }
   ]
 }
