@@ -34,12 +34,16 @@ inside an event loop, so the blocking call is dispatched with
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 from typing import Any
 
 import pandas as pd
 
+from . import _llm_grounding
 from .base import OpContext, OperationError, register
+
+logger = logging.getLogger(__name__)
 
 # A single ``${ ... }`` placeholder. The body is a dotted lookup path, optionally
 # suffixed with ``?`` to mark it OPTIONAL (missing → empty string instead of an
@@ -220,6 +224,7 @@ async def execute(params: dict, data, ctx: OpContext):
 
     prompt = _substitute(prompt_tmpl, blackboard, op_id=op_id)
     system_prompt = _substitute(params.get("system_prompt") or "", blackboard, op_id=op_id)
+    fallback = _substitute(params.get("ungrounded_fallback") or "", blackboard, op_id=op_id)
     feature = params.get("feature") or "narrative"
     # The feature is user-authored; refuse one the routing map does not know (TD-1341)
     # BEFORE the mock short-circuit so a trial already surfaces the misconfiguration.
@@ -296,7 +301,34 @@ async def execute(params: dict, data, ctx: OpContext):
             f"llm_generate call failed: {exc}", op_id=op_id, kind="llm_generate"
         ) from exc
 
-    return _shape_output(resp.text or "", data, output_field)
+    text = resp.text or ""
+    if params.get("ground_identifiers"):
+        text = _ground(text, prompt_tmpl, blackboard, fallback, feature, op_id, ctx)
+    return _shape_output(text, data, output_field)
+
+
+def _ground(text: str, prompt_tmpl: str, blackboard: dict[str, Any], fallback: str,
+            feature: str, op_id: str | None, ctx: OpContext) -> str:
+    """Identifier grounding (#2570): ``text`` unless it carries a number/code the model was
+    not given — then ``fallback``. The source is read from the blackboard (before redaction);
+    ``text`` is already restored by the gateway. Only counts and kinds leave this function."""
+    leaves = _llm_grounding.prompt_leaves(prompt_tmpl, lambda path: _lookup(path, blackboard))
+    found = _llm_grounding.find_ungrounded(text, leaves)
+    if not found:
+        return text
+    from services.runtime.ai.metrics import LLM_UNGROUNDED
+
+    kinds = sorted({f.kind for f in found})
+    lengths = sorted(len(f.value) for f in found)
+    for kind in kinds:
+        LLM_UNGROUNDED.labels(feature=feature, kind=kind).inc()
+    logger.warning("llm_generate.ungrounded run_id=%s op_id=%s kind=%s lengths=%s",
+                   ctx.extra.get("run_id"), op_id, ",".join(kinds), lengths)
+    ctx.extra.setdefault("warnings", []).append(
+        f"llm_generate {op_id}: đã thay đoạn do mô hình viết bằng câu dự phòng vì có "
+        f"{len(found)} số/mã không khớp dữ liệu đầu vào (loại: {', '.join(kinds)}; "
+        f"độ dài: {lengths})")
+    return fallback
 
 
 def _shape_output(text: str, data, output_field):
