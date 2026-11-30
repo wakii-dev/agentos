@@ -12,9 +12,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 W1 = ROOT / "services" / "runtime" / "workforce_seed" / "packs" / "ams-w1-ticket-coordination.json"
-WRITES = ("s06a_jira_add_attachment", "s06b_jira_add_comment", "s06ha_jira_add_attachment",
-          "s06hb_jira_add_comment", "s06ka_jira_add_attachment", "s06kb_jira_add_comment")
+WRITES = ("s06a_jira_add_attachment", "s06b_jira_add_comment", "s06ha_jira_add_attachment", "s06hb_jira_add_comment")
 CLAUSE = "not s04e_comment_text.rows_derived.0.dup_comment"
+# the conclusion lane may post s05cz's override_comment (#2587), so it reads the flag of the text it really posts
+K_WRITES = ("s06ka_jira_add_attachment", "s06kb_jira_add_comment")
+K_CLAUSE = "not s05cz_actor.rows_derived.0.posted_dup"
 
 
 def _w1_02() -> dict:
@@ -56,6 +58,9 @@ def test_every_attachment_and_comment_step_skips_a_duplicate_and_field_writes_do
     steps = _steps()
     for sid in WRITES:
         assert steps[sid]["guard"].endswith(CLAUSE), sid
+    for sid in K_WRITES:
+        assert steps[sid]["guard"].endswith(K_CLAUSE) and "dup_comment" not in steps[sid]["guard"], sid
+    assert "s05cz_actor" in steps["s06ka_jira_add_attachment"]["depends_on"]
     for sid in ("s06c_jira_update_issue", "s06hc_jira_update_issue", "s06kc_jira_update_issue"):
         assert "dup_comment" not in steps[sid]["guard"], sid
     s04e = steps["s04e_comment_text"]
@@ -63,5 +68,28 @@ def test_every_attachment_and_comment_step_skips_a_duplicate_and_field_writes_do
     assert "s02a_jira_get_issue" in s04e["depends_on"]
 
 
+def _posted_dup(override, dup_comment, existing) -> bool:
+    from services.runtime.specs.expr_engine import evaluate
+
+    step = _steps()["s05cz_actor"]
+    assert step["inputs"]["rows"][0]["existing_comments"] == "${s02a_jira_get_issue.comments?}"
+    assert step["inputs"]["rows"][0]["dup_comment"] == "${s04e_comment_text.rows_derived.0.dup_comment?}"
+    col = {"override_comment": override, "dup_comment": dup_comment, "existing_comments": existing}
+    for d in step["params"]["derivations"]:
+        if d["as"] in ("override_dup", "posted_dup"):
+            col[d["as"]] = evaluate(d["expr"], {"col": col})
+    return col["posted_dup"]
+
+
+def test_the_conclusion_lane_checks_the_override_text_it_posts():
+    override = BODY + "\n\nKết luận không cần chuyển đội dự án: giữ nguyên Assignee hiện tại (AMS Monitor) và trạng thái ticket."
+    on_ticket = [{"id": "1", "body": override.replace("\n", "\r\n")}]
+    assert _posted_dup(override, False, on_ticket) is True  # base body differs, the posted override is already there
+    assert _posted_dup(override, True, [{"id": "1", "body": BODY}]) is False  # only the base body is there: post
+    assert _posted_dup(None, True, on_ticket) is True  # no override: s04e's flag decides
+    assert _posted_dup(None, False, on_ticket) is False
+    assert _posted_dup("", "True", None) is True
+
+
 def test_version_moved():
-    assert _w1_02()["version"] == "1.55.0"
+    assert _w1_02()["version"] == "1.55.1"

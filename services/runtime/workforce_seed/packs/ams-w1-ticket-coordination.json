@@ -1,6 +1,6 @@
 {
   "_comment": [
-    "#2589 (2026-11-30, vận hành TADS-67787): W1-02 1.55.0 — không đăng lại comment kết luận y hệt khi use case chạy lại (quét lại / quy trình đích lên version / chạy tay): s04e_comment_text so comment_body (chuẩn hoá: fold_text, gộp khoảng trắng + xuống dòng) với comments đang có trên ticket (s02a_jira_get_issue) ⇒ dup_comment; trùng ⇒ bỏ đính kèm + comment ở cả 3 lane (s06a/s06b, s06ha/s06hb, s06ka/s06kb); trường Jira (s06c/s06hc/s06kc) vẫn ghi nếu đổi.",
+    "#2589 (2026-11-30, vận hành TADS-67787): W1-02 1.55.1 — không đăng lại comment kết luận y hệt khi use case chạy lại (quét lại / quy trình đích lên version / chạy tay): s04e_comment_text so comment_body (chuẩn hoá: fold_text, gộp khoảng trắng + xuống dòng) với comments đang có trên ticket (s02a_jira_get_issue) ⇒ dup_comment; trùng ⇒ bỏ đính kèm + comment ở cả 3 lane (s06a/s06b, s06ha/s06hb, s06ka/s06kb); trường Jira (s06c/s06hc/s06kc) vẫn ghi nếu đổi. Lane kết luận giữ Assignee (#2587, override_comment) so chính đoạn được đăng: s05cz_actor.override_dup / posted_dup, s06ka/s06kb đọc posted_dup. Giới hạn: chỉ chặn được khi nội dung comment giống hệt lần trước (team_comment của use case, nc_text); câu tóm tắt do AI viết lại mỗi lượt hoặc ghi chú Assignee đổi theo hiện trạng thì vẫn đăng.",
     "#2587 (2026-11-30, spec ams-w1-02-keep-assignee, Owner chốt 30/11): W1-02 1.54.0 — nhánh uc_unassigned (gồm cả no_conclusion #2517, OQ-1 Lựa chọn 2) chỉ gán Monitor khi Assignee hiện tại trống (trên cả 0. OPEN và 8. Re-Open, giữ nguyên Assignee đang có kể cả Dev cũ và tài khoản đã nghỉ việc OQ-2). s02e_transform đọc toàn bộ s02a_jira_get_issue kiểm envelope (key, status, summary, created, issuetype) và assignee trống; s04e_comment_text tách base_body; s04c_actor và s05cx_jira_get_issue@1.0.3 (đọc cứng, lỗi ⇒ dừng 0 ghi) giữ nguyên; s05cz_actor kiểm lại hậu-duyệt (Assignee, trạng thái Open, Monitor không đổi M1→M2/trống, phản hồi 200 dị dạng gồm NaN), chỉ thu hẹp một chiều qua override_fields/override_comment (None khi không drop; no_conclusion luôn None để giữ từng byte DEFAULT_LINE #2517) và update_items ([] ⇒ s06kc chạy 0 item, không degrade giả), ghi đủ cột audit; s06kb/s06kc dùng fallback || (s06kc.guard giữ nguyên, 5 step_fingerprint giữ nguyên); s07kc tách lý do skip theo drop_assignee. Sửa ở finished pack + bump version authoring overlay.",
     "#2570 (2026-11-30): W1-02 1.53.0 — s04_narrative và s04k_conclusion_narrative dùng text_draft 1.1.0: số/mã trong câu tóm tắt do mô hình viết phải có nguyên văn trong mô tả phiếu, lệch ⇒ bỏ câu, comment có câu dự phòng cố định; s04k thêm input fallback_tail lấy từ cột dẫn xuất fallback_tail của s02e_transform (kết quả kiểm tra, lý do — ref có ? nên thiếu reply_* không làm hỏng lượt). Không đổi chỉ dẫn hai bước, tier, step duyệt.",
     "#2569 (2026-11-30, vận hành TADS-67787): W1-01 1.83.0 / 1.83.1 — phiếu chat «Chạy tiếp ticket …» (s06_chat_confirm, s06m_chat_confirm_monitor) bỏ ô PL: PL ghi ở bước kết luận (W1-02) theo cấu hình / kết luận của use case; s07g_chat_decided tự lấy plan_pl khi không có pl nhập tay. Dòng «PL: … (ghi lên Jira ở bước kết luận)» chỉ để xem. 1.83.1 (review): s07g pl_hand = plan_pl — không ô PL trên phiếu ⇒ PL người gọi truyền sẵn (chat / form) không bao giờ được chuyển.",
@@ -9956,7 +9956,9 @@
                   "planned_assignee": "${s02e_transform.rows_derived.0.assignee_final || ''}",
                   "planned_fields": "${s02e_transform.rows_derived.0.fields?}",
                   "base_body": "${s04e_comment_text.rows_derived.0.base_body?}",
-                  "no_conclusion": "${s00_run_inputs.rows_derived.0.no_conclusion_run?}"
+                  "no_conclusion": "${s00_run_inputs.rows_derived.0.no_conclusion_run?}",
+                  "existing_comments": "${s02a_jira_get_issue.comments?}",
+                  "dup_comment": "${s04e_comment_text.rows_derived.0.dup_comment?}"
                 }
               ]
             },
@@ -10070,6 +10072,14 @@
                 {
                   "as": "update_items",
                   "expr": "[] if (col['drop_assignee'] and not col['override_fields']) else [{'key': cell_text(col['key']), 'monitor_email': cell_text(col['monitor_email'])}]"
+                },
+                {
+                  "as": "override_dup",
+                  "expr": "len([c for c in (map_value('existing_comments', col, []) or []) if c and cell_text(col['override_comment']) != '' and join_text(split_text(split_text(fold_text(cell_text(map_value('body', c))), '\\n'), ' '), ' ') == join_text(split_text(split_text(fold_text(cell_text(col['override_comment'])), '\\n'), ' '), ' ')]) > 0"
+                },
+                {
+                  "as": "posted_dup",
+                  "expr": "col['override_dup'] if cell_text(col['override_comment']) != '' else (cell_text(map_value('dup_comment', col, '')) in ['True', 'true', '1'])"
                 }
               ]
             },
@@ -10226,7 +10236,7 @@
             "depends_on": [
               "s05cz_actor"
             ],
-            "guard": "((evidence_ref or evidence_files) and s02h_ticket_state.rows_derived.0.conclusion_lane) and not s04e_comment_text.rows_derived.0.dup_comment",
+            "guard": "((evidence_ref or evidence_files) and s02h_ticket_state.rows_derived.0.conclusion_lane) and not s05cz_actor.rows_derived.0.posted_dup",
             "id": "s06ka_jira_add_attachment",
             "params": {
               "file_ref": "${item.ref}",
@@ -10265,7 +10275,7 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6k.2",
             "title": "Lượt có kết luận: comment đề xuất lên ticket (6k.2)",
             "type": "ai_generated",
-            "guard": "((s02h_ticket_state.rows_derived.0.conclusion_lane) and not (reply_only and s00_run_inputs.rows_derived.0.reply_ready)) and not s04e_comment_text.rows_derived.0.dup_comment",
+            "guard": "((s02h_ticket_state.rows_derived.0.conclusion_lane) and not (reply_only and s00_run_inputs.rows_derived.0.reply_ready)) and not s05cz_actor.rows_derived.0.posted_dup",
             "for_each": {
               "as": "item",
               "actor_from": "${item.monitor_email}",
@@ -10475,7 +10485,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.55.0"
+      "version": "1.55.1"
     },
     {
       "data_classes": [
