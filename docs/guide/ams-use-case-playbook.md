@@ -148,6 +148,7 @@ INC-08.1 đã xong về kỹ thuật cả hai luồng; còn chờ AMS nghiệm t
 | !674 | Deploy không ghi đè chiến lược tra cứu | #2359 |
 | !677 | Thẻ duyệt + ảnh bằng chứng dễ hiểu; từ chối không comment; khoá theo ticket | #2361 #2345 |
 | !683 | Người khởi được tự quyết theo quy trình (chat tự xác nhận) | #2364 |
+| Thẻ W1-02 của lượt chat bị bộ quét thay, chat không nhận kết quả (#2571) | Lượt bộ quét gửi Monitor trống và thay thẻ có Monitor người đã chọn | Lượt gửi “nói ít hơn” thẻ đang chờ (mọi khoá khác biệt đều trống) không bao giờ huỷ thẻ do người khởi chuỗi; khác biệt có giá trị vẫn thay thẻ. Sau triển khai đếm `run.handoff.superseded` có gốc chuỗi là người |
 
 Cấu hình đã bật trên fptshop: tự duyệt W1-02 phiếu kết luận + W1-01 hỏi lại; "người khởi được tự quyết" cho W1-01 xác nhận chat + hỏi lại; luồng chat bật cho tenant fptshop.
 
