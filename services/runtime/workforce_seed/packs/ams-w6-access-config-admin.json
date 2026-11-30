@@ -24,7 +24,10 @@
     "#2551 (2026-11-28, chủ dự án: «gỡ hẳn tailieu khỏi SR-10.1», nhánh không dùng và đang lỗi): wf_ams_sr_10_1 2.0.0 + wf_ams_access_grant 2.0.0 — bỏ hệ thống Tailieu. SR-10.1: s00/s02 chỉ còn jira, confluence; bỏ bước s10_dispatch_tailieu, ô doc_group, giá trị 'tailieu' của requested_systems, phần Tailieu trong câu kết quả. access_grant: bỏ hai bước doc-library (s02i_get_user_access, s04d_grant_user_access; s02j nối s02h, s04e nối s04c — sửa ở bản nháp), system chỉ còn jira | confluence, bỏ ô doc_group và vế Tailieu trong guard / phiếu duyệt / comment. Server doc-library rời mcp_servers của pack (không còn bước nào gọi). Đổi I/O (bỏ input) ⇒ major (versioning.infer_bump). Jira và Confluence không đổi: guard mới = guard cũ khi system ∈ {jira, confluence} và doc_group rỗng (kiểm một lần khi làm MR bằng eval_guard_tristate trên mọi guard / unless / when của access_grant; test: services/tests/test_s3_w6_sr10_pack.py). Thư viện library-doc-library và fixture giả lập giữ nguyên.",
     "#2566 (2026-11-27, spec ams-sr-05-1-go-live bản 4, R-13 / AD-20; owner 75981: «tỉnh, tỉnh nội bộ, tỉnh sau sáp nhập, quận huyện, phường xã, phường sau sáp nhập chưa có bảng đề cử»): wf_ams_sr_05_1 1.5.4 — phiếu duyệt có danh sách chọn DSMS (mã, tên) cho Pháp nhân (LegalEntity), Tỉnh (MapProvince), Quận / huyện (MapDistrict), Phường / xã (MapWard), Tỉnh (sau sáp nhập) (MapRegulatedProvince), Phường (sau sáp nhập) (MapRegulatedWard), Tỉnh nội bộ (ProvinceInside); cùng getDsmsMasterData, tham số ${s01c_lookup.rows_derived.0.opt_*} (AD-19). s01f đọc thêm LegalEntity: tên pháp nhân trên bảng KSNH («HCM») khớp đúng một dòng ⇒ ghi MÃ, không khớp ⇒ không ghi chữ (shop mẫu / AMS chọn). Tỉnh nội bộ điền sẵn khi khu vực đã khớp có đúng một tỉnh nội bộ ngoài Default (10000).",
     "#2580 (2026-11-30, spec ams-sr-05-1-go-live AD-21 / OQ-23): wf_ams_sr_05_1 1.5.5 — ô Quận / huyện lấy danh sách từ dsms-master-data.findDsmsMasterDataByProvince (MapDistrict theo Tỉnh), Phường / xã từ findDsmsMasterDataByDistrict (MapWard theo Quận), Phường (sau sáp nhập) từ findDsmsMasterDataByRegulatedProvince (MapRegulatedWard theo Tỉnh (sau sáp nhập)); ba tool của aegis#465 (!447). Tham số lấy từ ô cha trên phiếu (${province} / ${district} / ${regulated_province}); ô cha trống ⇒ phiếu nhắc chọn trước (#1831). Không còn tải MapWard 10.711 dòng (cổng MCP 500).",
-    "#2585 (2026-11-30): wf_ams_sr_05_1 1.5.6 — ô Tỉnh, Quận / huyện, Phường / xã, Tỉnh (sau sáp nhập), Phường (sau sáp nhập), Tỉnh nội bộ hiện «tên (mã)» (label_fields [name, code]): tên địa chính lặp trên DSMS (hai «Huyện Vĩnh Thạnh» ở Cần Thơ / Bình Định, hai «Huyện Hòa Bình» ở tỉnh 6, ProvinceInside 762 mã / 78 tên lặp, đọc CI 30/11) làm phiếu báo «lựa chọn … bị trùng»; mã luôn duy nhất."
+    "#2585 (2026-11-30): wf_ams_sr_05_1 1.5.6 — ô Tỉnh, Quận / huyện, Phường / xã, Tỉnh (sau sáp nhập), Phường (sau sáp nhập), Tỉnh nội bộ hiện «tên (mã)» (label_fields [name, code]): tên địa chính lặp trên DSMS (hai «Huyện Vĩnh Thạnh» ở Cần Thơ / Bình Định, hai «Huyện Hòa Bình» ở tỉnh 6, ProvinceInside 762 mã / 78 tên lặp, đọc CI 30/11) làm phiếu báo «lựa chọn … bị trùng»; mã luôn duy nhất.",
+    "#2593 (2026-11-30, spec ams-sr-17-1-go-live, owner 75981 duyệt): wf_ams_sr_17_1 1.3.0 — SR-17.1 theo luồng chuẩn UC → W1-02 → W1-04 (playbook, khuôn SR-05.1 #2525). Không còn gọi server cũ jira-confluence (không có credential_system ⇒ publish bị hook mcp_credential chặn). Bước comment s02a (dòng binding SR-17.1#2, nay jira-write) bị bỏ khỏi pack (omit): jira-write là L3, UC không có bước duyệt (UC chỉ đọc) — comment duy nhất do W1-04 ghi qua W1-02. Bước mới s00_jira_get_issue (hàng binding SR-17.1#0, jira-requester-read, L0) cho Monitor + thời điểm cập nhật ticket. s01d_region_check thêm reply_result / reply_cause / ticket_note (chữ reply và 5 kết luận không đổi). s02b_handoff sang wf_ams_w1_02 (single_card, business_keys monitor / reply_cause / reply_result, item_key ${issue_key}:conclusion, workflow_handoff 1.6.0). Golden 7 ca.",
+    "#2593 review lượt 1 (2026-11-30): wf_ams_sr_17_1 1.3.1 — s02b_handoff bàn giao reply_only: true (khuôn INC-02.3 #2575 / SR-04.2 #2497) và không gửi ticket_note (trùng reply_result): với kết quả + nguyên nhân luôn có, W1-02 bỏ comment đề xuất + đoạn tóm tắt, chỉ W1-04 ghi một comment. s01d bỏ cột ticket_note; reply_cause không còn nói ai đổi khu vực (sheet: «Không có bước thay đổi, không nêu nhánh»).",
+    "#2593 review lượt 2 (2026-11-30): wf_ams_sr_17_1 1.4.0 — (1) đọc DSMS bằng SSO của Monitor ticket (mcp_server_strategies dsms-shop-read / dsms-master-data = item_actor_sso, khuôn SR-05.1 R-2): bước mới s00b_lookup (hàng binding SR-17.1#0 after) dựng danh sách tra một dòng {mã shop, email Monitor}; s01a/s01b/s01c for_each actor_from email Monitor. Lượt từ máy quét W1-01 không có người chạy nên token user không dùng được. Ticket chưa có Monitor ⇒ không đọc, kết luận no_monitor. (2) Chữ kết luận (reply = reply_result, gửi requester qua W1-04) chỉ nêu sự việc, bỏ các câu dặn AMS. s00_jira_get_issue đổi tên s00a_jira_get_issue (generator: hàng có 2 phần)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -5636,13 +5639,77 @@
             "type": "string"
           }
         ],
+        "mcp_server_strategies": {
+          "dsms-master-data": "item_actor_sso",
+          "dsms-shop-read": "item_actor_sso"
+        },
         "name": "SR-17.1 - Hỗ trợ thay đổi khu vực",
         "steps": [
           {
             "depends_on": [],
+            "id": "s00a_jira_get_issue",
+            "params": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_requester_read_jira_get_issue",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1#0.1",
+            "title": "Đọc ticket Jira: Monitor, thời điểm cập nhật (0.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue"
+            ],
+            "id": "s00b_lookup",
+            "inputs": {
+              "rows": [
+                {
+                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
+                  "shop_code": "${shop_code}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "monitor",
+                  "expr": "cell_text(col['monitor_email'])"
+                },
+                {
+                  "as": "has_monitor",
+                  "expr": "1 if col['monitor'] != '' else 0"
+                },
+                {
+                  "as": "shop_lookup",
+                  "expr": "[{'code': col['shop_code'], 'monitor_email': col['monitor']}] if col['has_monitor'] == 1 else []"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1#0.2",
+            "title": "Dữ kiện ticket: Monitor của ticket (phiên SSO tra DSMS), danh sách tra một dòng {mã shop, email Monitor} (0.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_lookup"
+            ],
+            "for_each": {
+              "actor_from": "${item.monitor_email}",
+              "as": "item",
+              "max_items": 1,
+              "over": "${s00b_lookup.rows_derived.0.shop_lookup}"
+            },
             "id": "s01a_find_dsms_shop",
             "params": {
-              "search_text": "${shop_code}"
+              "search_text": "${item.code}"
             },
             "skill_ref": {
               "skill_id": "mcp_dsms_shop_read_find_dsms_shop",
@@ -5656,10 +5723,16 @@
             "depends_on": [
               "s01a_find_dsms_shop"
             ],
-            "guard": "s01a_find_dsms_shop.total == 1 and s01a_find_dsms_shop.items.0.code == shop_code",
+            "for_each": {
+              "actor_from": "${item.monitor_email}",
+              "as": "item",
+              "max_items": 1,
+              "over": "${s00b_lookup.rows_derived.0.shop_lookup}"
+            },
+            "guard": "s01a_find_dsms_shop.items.0.total == 1 and s01a_find_dsms_shop.items.0.items.0.code == shop_code",
             "id": "s01b_get_dsms_shop",
             "params": {
-              "shop_id": "${s01a_find_dsms_shop.items.0.id}"
+              "shop_id": "${s01a_find_dsms_shop.items.0.items.0.id}"
             },
             "skill_ref": {
               "skill_id": "mcp_dsms_shop_read_get_dsms_shop",
@@ -5673,7 +5746,13 @@
             "depends_on": [
               "s01b_get_dsms_shop"
             ],
-            "guard": "s01a_find_dsms_shop.total == 1 and s01a_find_dsms_shop.items.0.code == shop_code",
+            "for_each": {
+              "actor_from": "${item.monitor_email}",
+              "as": "item",
+              "max_items": 1,
+              "over": "${s00b_lookup.rows_derived.0.shop_lookup}"
+            },
+            "guard": "s01a_find_dsms_shop.items.0.total == 1 and s01a_find_dsms_shop.items.0.items.0.code == shop_code",
             "id": "s01c_get_dsms_master_data",
             "params": {
               "template_code": "Region",
@@ -5695,14 +5774,15 @@
             "inputs": {
               "rows": [
                 {
-                  "find_code": "${s01a_find_dsms_shop.items.0.code?}",
-                  "find_total": "${s01a_find_dsms_shop.total?}",
+                  "find_code": "${s01a_find_dsms_shop.items.0.items.0.code?}",
+                  "find_total": "${s01a_find_dsms_shop.items.0.total?}",
+                  "has_monitor": "${s00b_lookup.rows_derived.0.has_monitor}",
                   "new_region": "${new_region}",
-                  "regions": "${s01c_get_dsms_master_data.items?}",
+                  "regions": "${s01c_get_dsms_master_data.items.0.items?}",
                   "shop_code": "${shop_code}",
-                  "shop_name": "${s01b_get_dsms_shop.name?}",
-                  "shop_province": "${s01b_get_dsms_shop.province?}",
-                  "shop_reg_province": "${s01b_get_dsms_shop.regulatedProvince?}"
+                  "shop_name": "${s01b_get_dsms_shop.items.0.name?}",
+                  "shop_province": "${s01b_get_dsms_shop.items.0.province?}",
+                  "shop_reg_province": "${s01b_get_dsms_shop.items.0.regulatedProvince?}"
                 }
               ]
             },
@@ -5735,11 +5815,19 @@
                 },
                 {
                   "as": "verdict",
-                  "expr": "'shop_not_found' if not shop_found else ('region_not_found' if not region_found else ('province_unknown' if not cell_text(shop_province) else ('region_contains_province' if match_old > 0 else 'region_mismatch')))"
+                  "expr": "'no_monitor' if not has_monitor else ('shop_not_found' if not shop_found else ('region_not_found' if not region_found else ('province_unknown' if not cell_text(shop_province) else ('region_contains_province' if match_old > 0 else 'region_mismatch'))))"
                 },
                 {
                   "as": "reply",
-                  "expr": "('Không tìm thấy shop ' + shop_code + ' trên DSMS (tra theo mã, khớp đúng mã) nên chưa kiểm được khu vực. AMS kiểm lại mã shop trong yêu cầu.' if verdict == 'shop_not_found' else ('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') có mã tỉnh ' + cell_text(shop_province) + '. DSMS không có khu vực nào có tên hoặc mã “' + new_region + '” trong danh mục Vùng miền. AMS kiểm lại tên khu vực.' if verdict == 'region_not_found' else ('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') chưa có mã tỉnh trên DSMS nên chưa kiểm được khu vực “' + region_name + '”. AMS bổ sung tỉnh thành của shop trên DSMS rồi kiểm lại.' if verdict == 'province_unknown' else ('Khu vực “' + region_name + '”' + (' CÓ chứa' if verdict == 'region_contains_province' else ' KHÔNG chứa') + ' tỉnh của shop ' + shop_code + ' (mã tỉnh ' + cell_text(shop_province) + '). Các tỉnh của khu vực: ' + region_provinces + '. Theo đơn vị hành chính mới (regulatedProvince): ' + ('khớp' if match_new > 0 else 'không khớp') + '. ' + ('AMS thực hiện thay đổi khu vực.' if verdict == 'region_contains_province' else 'AMS xác nhận lại khu vực hoặc tỉnh thành của shop với người yêu cầu.')))))"
+                  "expr": "('Ticket chưa có Monitor nên chưa tra được DSMS (DSMS đọc bằng phiên đăng nhập của Monitor).' if verdict == 'no_monitor' else ('Không tìm thấy shop ' + shop_code + ' trên DSMS (tra theo mã, khớp đúng mã) nên chưa kiểm được khu vực.' if verdict == 'shop_not_found' else ('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') có mã tỉnh ' + cell_text(shop_province) + '. DSMS không có khu vực nào có tên hoặc mã “' + new_region + '” trong danh mục Vùng miền.' if verdict == 'region_not_found' else ('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') chưa có mã tỉnh trên DSMS nên chưa kiểm được khu vực “' + region_name + '”.' if verdict == 'province_unknown' else ('Khu vực “' + region_name + '”' + (' CÓ chứa' if verdict == 'region_contains_province' else ' KHÔNG chứa') + ' tỉnh của shop ' + shop_code + ' (mã tỉnh ' + cell_text(shop_province) + '). Các tỉnh của khu vực: ' + region_provinces + '. Theo đơn vị hành chính mới (regulatedProvince): ' + ('khớp' if match_new > 0 else 'không khớp') + '.')))))"
+                },
+                {
+                  "as": "reply_result",
+                  "expr": "reply"
+                },
+                {
+                  "as": "reply_cause",
+                  "expr": "'Ticket yêu cầu thay đổi khu vực của shop ' + shop_code + ' sang “' + new_region + '”; hệ thống chỉ đọc DSMS để kiểm tra, không thay đổi khu vực.'"
                 }
               ]
             },
@@ -5753,38 +5841,36 @@
           },
           {
             "depends_on": [
+              "s00a_jira_get_issue",
               "s01d_region_check"
-            ],
-            "id": "s02a_jira_add_comment",
-            "params": {
-              "comment_body": "${s01d_region_check.rows_derived.0.reply}",
-              "issue_key": "${issue_key}"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_add_comment",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1#2.1",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.1)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s02a_jira_add_comment"
             ],
             "id": "s02b_handoff",
             "params": {
               "allowed_targets": [
-                "wf_ams_w1_04"
+                "wf_ams_w1_02"
+              ],
+              "business_keys": [
+                "monitor",
+                "reply_cause",
+                "reply_result"
               ],
               "handoff_inputs": {
-                "issue_key": "${issue_key}"
+                "issue_key": "${issue_key}",
+                "issue_type": "${issue_type}",
+                "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "project_key": "${project_key}",
+                "reply_cause": "${s01d_region_check.rows_derived.0.reply_cause}",
+                "reply_only": true,
+                "reply_result": "${s01d_region_check.rows_derived.0.reply_result}"
               },
-              "target_workflow": "wf_ams_w1_04"
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
+              "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.6.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1#2.2",
             "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.2)",
@@ -5824,7 +5910,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.1"
+      "version": "1.4.0"
     },
     {
       "data_classes": [

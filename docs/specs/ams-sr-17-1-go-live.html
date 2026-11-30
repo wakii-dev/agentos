@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SR-17.1 Thay đổi khu vực: theo luồng chuẩn UC → W1-02 → W1-04</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SR-17.1 "Thay đổi khu vực": theo luồng chuẩn UC → W1-02 → W1-04</h1>
+  <div class="sub">Spec slug <code>ams-sr-17-1-go-live</code> · Issue <code>#2593</code> · Born 2026-11-30 · Nối tiếp <code>ams-dsms-aegis</code> (#1935), khuôn <code>ams-sr-05-1-go-live</code> (#2525)</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-30</td><td><b>Review lượt 2 (tự review)</b>, <code>wf_ams_sr_17_1</code> 1.4.0: đọc DSMS bằng SSO của Monitor (AD-10, chốt OQ-1); chữ kết luận chỉ nêu sự việc, bỏ câu dặn AMS (AD-11); kết luận mới <code>no_monitor</code>; golden 8 ca.</td></tr>
+      <tr><td>2026-11-30</td><td><b>Review lượt 1 (MR !919)</b>, <code>wf_ams_sr_17_1</code> 1.3.1: bàn giao <code>reply_only: true</code> và bỏ <code>ticket_note</code> (AD-7, comment trùng); <code>reply_cause</code> không nêu ai đổi khu vực (AD-8); ghi rõ không có ảnh bằng chứng (AD-9). Sửa lại Changelog / Autonomous Decisions / OQ-3 của bản đã commit (bị mất chữ khi chỉnh bằng PowerShell). Xem Reviewer Log Pass 1.</td></tr>
+      <tr><td>2026-11-30</td><td><b>Owner 75981 duyệt</b> (<code>approve spec ams-sr-17-1-go-live</code>). Thực hiện: AD-4 (bỏ <code>s02a</code> bằng <code>omit</code> thay vì guard False), AD-5 (tên bước đọc ticket theo generator), AD-6 (mẫu test G-a chuyển sang SR-12.1).</td></tr>
+      <tr><td>2026-11-30</td><td>Bản nháp đầu. Mentor giao UC, chị Thanh đã xác nhận các bước trong sheet (Step 4 = <code>s01a</code>..<code>s01d</code>), mentor bảo triển. <span class="gate">Gate: Requirements / Design / Tasks — CHỜ <code>approve spec ams-sr-17-1-go-live</code></span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>SR-17.1 (<code>wf_ams_sr_17_1</code> 1.2.1, pack <code>ams-w6-access-config-admin</code> 1.2.0, Long Châu) kiểm khu vực mới có chứa tỉnh của shop trên DSMS rồi báo kết luận lên ticket. Phần kiểm (<code>s01a</code>..<code>s01d</code>, chỉ đọc, 5 kết luận) đúng theo sheet và đã có golden. Phần kết còn đi tắt, lệch luồng chuẩn của playbook (<code>docs/guide/ams-use-case-playbook.md</code>, bước 6-7):</p>
+    <ul>
+      <li><code>s02a_jira_add_comment</code> gọi server cũ <code>jira-confluence</code> (không có <code>credential_system</code>). SR-05.1 gặp đúng lỗi này: publish bị hook <code>mcp_credential</code> chặn (#2525, "nợ ngoài phạm vi: vd SR-17.1").</li>
+      <li><code>s02b_handoff</code> chỉ gửi <code>issue_key</code> thẳng sang <code>wf_ams_w1_04</code>: không có kết luận (<code>reply_result</code> / <code>reply_cause</code>), không qua W1-02 (không ghi Monitor, không khoá theo ticket), và comment có thể trùng với comment của W1-04. SR-10.1 từng dừng degraded vì lý do này (#2135).</li>
+    </ul>
+    <p>Template v01 không có bước thay đổi khu vực ("Không có bước thay đổi, không nêu nhánh"): UC giữ chỉ đọc, AMS tự đổi khu vực.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>SR-17.1 không còn gọi server <code>jira-confluence</code>.</td><td>Không bước nào của <code>wf_ams_sr_17_1</code> dùng skill <code>mcp_jira_confluence_*</code>; bước comment <code>s02a</code> không còn trong pack hoàn chỉnh (AD-4); comment duy nhất trên ticket do W1-04 ghi qua W1-02.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>UC bàn giao kết luận cho W1-02 theo hợp đồng UC.</td><td><code>s02b_handoff</code>: <code>target_workflow</code> và <code>allowed_targets</code> = <code>wf_ams_w1_02</code>; <code>single_card: true</code>; <code>business_keys</code> = [<code>monitor</code>, <code>reply_cause</code>, <code>reply_result</code>]; <code>item_key</code> = <code>${issue_key}:conclusion</code>; <code>item_version</code> = thời điểm cập nhật ticket; <code>handoff_inputs</code> gồm <code>issue_key</code>, <code>project_key</code>, <code>issue_type</code>, <code>monitor</code>, <code>reply_result</code>, <code>reply_cause</code>, <code>reply_only: true</code> (không gửi <code>ticket_note</code>, AD-7). Hợp đồng <code>test_2259_w1_02_handoff_keys</code> cho bước này; W1-02 không ghi comment nào của nó, W1-04 ghi đúng một comment (test đánh giá guard thật).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Kết luận gửi W1-02 là chữ có thật cho cả 5 kết quả kiểm.</td><td>Mỗi kết luận (<code>shop_not_found</code>, <code>region_not_found</code>, <code>province_unknown</code>, <code>region_contains_province</code>, <code>region_mismatch</code>) cho <code>reply_result</code> không rỗng (chữ <code>reply</code> hiện có, không đổi), <code>reply_cause</code> nêu ticket yêu cầu gì và hệ thống chỉ đọc DSMS, không nêu ai đổi khu vực (sheet không nói).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>UC vẫn chỉ đọc.</td><td>Không có bước ghi DSMS, không có approval; golden vẫn <code>human_approvals: 0</code>; không thêm bước đổi khu vực.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Golden, test và tài liệu theo hành vi mới.</td><td>7 ca golden SR-17.1 + bộ <code>_broken</code> đạt; nhóm test W6/DSMS đạt như baseline <code>origin/ci</code>; sheet AMS (cột nhánh đúng/sai, cách truy cập) cập nhật.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng sau khi sửa</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode good"><span class="t">s00 đọc ticket</span><span class="d">jira-requester-read: monitor_name, updated</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">s01a..s01c đọc DSMS</span><span class="d">không đổi</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">s01d kết luận</span><span class="d">+ reply_result / reply_cause / ticket_note</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">s02b handoff</span><span class="d">sang W1-02 (single_card)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">W1-02 → W1-04</span><span class="d">ghi Monitor, comment một lần</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Changed</span><span class="l-ok">New</span><span class="l-err">Removed: s02a (omit)</span></div>
+    </div>
+
+    <h3>Thay đổi</h3>
+    <ul>
+      <li><b>Location:</b> overlay <code>services/runtime/workforce_seed/packs/authoring/ams-w6-access-config-admin.json</code> (<code>wf_ams_sr_17_1</code>), bản nháp <code>packs/drafts/ams-w6-access-config-admin.json</code>, pack hoàn chỉnh <code>packs/ams-w6-access-config-admin.json</code>, bảng binding <code>docs/specs/_tools/dwf-tool-bindings.json</code> (hàng <code>SR-17.1#2</code>), golden <code>services/tests/fixtures/workflow_golden/wf_ams_sr_17_1{,_broken}.jsonl</code>, test <code>test_s3_w6_pack.py</code>, <code>test_s3_w6_golden.py</code>, <code>test_s1d_gen.py</code>.</li>
+      <li><b>Khuôn dùng:</b> SR-05.1 <code>s01a_jira_get_issue</code>, <code>s08a</code>, <code>s08b_handoff</code> (#2525) và INC-12.1 <code>s06g_handoff</code>.</li>
+      <li><b>s00_jira_get_issue (mới, hàng binding <code>SR-17.1#0</code>):</b> <code>mcp_jira_requester_read_jira_get_issue@1.1.0</code> (server <code>jira-requester-read</code> đã có trong pack, <code>runner_pat</code>, L0). Cho <code>monitor_name</code> và <code>updated</code>.</li>
+      <li><b>s01d_region_check:</b> thêm 2 cột tính: <code>reply_result</code> = <code>reply</code> hiện có; <code>reply_cause</code> = "Ticket yêu cầu thay đổi khu vực của shop … sang “…”; hệ thống chỉ đọc DSMS để kiểm tra, không thay đổi khu vực." Chữ <code>reply</code> và 5 kết luận không đổi.</li>
+      <li><b>s02a:</b> hàng binding <code>SR-17.1#2</code> sang <code>jira-write.jira_add_comment</code> (bản nháp), overlay <code>omit</code> (AD-4). <b>s02b:</b> như R-2, skill <code>workflow_handoff@1.6.0</code>, phụ thuộc <code>s00</code> + <code>s01d</code>.</li>
+      <li><b>Phiên bản:</b> <code>wf_ams_sr_17_1</code> 1.3.0 (thêm bước, đổi đích bàn giao; I/O không đổi). <code>pack_version</code> giữ 1.2.0 như các lần sửa trước (#2525, #2566).</li>
+      <li><b>Hạn chế:</b> không chạm W1-01 / W1-02 / W1-04 (một chủ nền tảng); W1-02 phải nhận đủ các tên trong <code>handoff_inputs</code> (test kiểm).</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <p>Không thêm thư viện hay API ngoài. Tool và skill dùng lại từ pack đang ship: <code>mcp_jira_requester_read_jira_get_issue@1.1.0</code>, <code>mcp_jira_write_jira_add_comment</code>, <code>workflow_handoff@1.6.0</code> (đã có trong SR-05.1 trên <code>ci</code>). Context7: không áp dụng (không có thư viện ngoài). <b>unverified</b> với server aegis thật: chỉ kiểm được trên CI.</p>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>AD-1. Gỡ comment của UC thay vì giữ cả hai: theo #2525, comment duy nhất do W1-04.</li>
+      <li>AD-2. Không thêm bước đổi khu vực: template v01 không có và test pack khẳng định SR-17.1 không có ghi L3.</li>
+      <li>AD-3. Đọc DSMS vẫn dùng <code>token_strategy: user</code> như hiện nay; chưa chuyển sang SSO của Monitor (xem OQ-1).</li>
+      <li>AD-4. <code>jira-write</code> là L3; <code>pack_lint</code> báo <code>ERR_MCP_APPROVAL_REQUIRED</code> cho <code>s02a</code> guard False vì SR-17.1 không có bước duyệt (SR-05.1 có). Nên <code>s02a</code> bị bỏ bằng <code>"omit": true</code> ở overlay; bản nháp giữ bước theo hàng binding, và <code>s02b</code> trong bản nháp phụ thuộc <code>s00</code> + <code>s01d</code> (không phụ thuộc <code>s02a</code>) để <code>omit</code> hợp lệ (xem OQ-4).</li>
+      <li>AD-5. Bản nháp sửa tay theo đúng hình dạng generator (dựng thử bằng <code>build_pack</code> với hàng tổng hợp): bước <code>s00_jira_get_issue</code>, <code>source_ref</code> <code>#0</code>, <code>s01a</code> phụ thuộc <code>s00</code>. Pack hoàn chỉnh ghép bằng <code>pack_from_template.finished</code> (kiểm trước: tái tạo đúng SR-17.1 đang ship), chỉ thay <code>wf_ams_sr_17_1</code>, giữ input chuyển giao W1-01 đang ship.</li>
+      <li>AD-6. <code>test_s1d_gen::test_g_a_a_new_upstream_part_keeps_the_attachment</code> khoá luật G-a của generator bằng hàng mẫu SR-17.1 (còn <code>jira-confluence.add_attachment</code>). Hàng mẫu chuyển sang SR-12.1 (còn server cũ); luật và độ chặt không đổi (đột biến: tắt G-a ⇒ đỏ).</li>
+      <li>AD-7. (Review lượt 1, P1) W1-02 1.54.0 nối <code>ticket_note</code> vào comment đề xuất của nó (<code>ticket_note_block</code>), W1-04 ghi câu trả lời từ <code>reply_result</code> ⇒ requester thấy câu kết quả hai lần (lỗi INC-02.3 #2575). Sửa: bàn giao <code>reply_only: true</code> (khuôn #2575 / SR-04.2 #2497) và không gửi <code>ticket_note</code>. <code>reply_result</code> + <code>reply_cause</code> luôn khác rỗng ⇒ W1-02 luôn <code>reply_ready</code> ⇒ mọi bước comment / tóm tắt của W1-02 tắt, đúng một bàn giao trả lời sang W1-04. W1-02 bỏ cả comment của nhánh kết luận là điều muốn có ở UC này (một comment duy nhất).</li>
+      <li>AD-8. (Review lượt 1, P2) <code>reply_cause</code> bỏ vế «việc đổi khu vực do AMS thực hiện»: sheet chỉ ghi «Không có bước thay đổi, không nêu nhánh». Câu mới chỉ nói điều quy trình làm (đọc DSMS, không thay đổi khu vực); test khoá nguyên văn. Chữ <code>reply</code> của 5 kết luận (có sẵn từ <code>ams-dsms-aegis</code>) không đổi trong spec này.</li>
+      <li>AD-9. (Review lượt 1, P2) Lệch khuôn SR-05.1 có chủ đích: SR-17.1 không có ảnh bằng chứng (không gửi <code>evidence_ref</code> / <code>evidence_filename</code>). Hàng gốc <code>SR-17.1#2</code> có phần <code>add_attachment</code> nhưng luật G-a của generator đã bỏ nó (bước đọc DSMS không sinh tệp bằng chứng); bằng chứng là chữ kết luận nêu tỉnh của shop và các tỉnh của khu vực.</li>
+      <li>AD-10. (Review lượt 2, chốt OQ-1) Lượt từ máy quét W1-01 không có người chạy ⇒ token <code>user</code> không đọc được DSMS (<code>mcp_requester_identity.requester_identity</code> báo thiếu đăng nhập). Đọc DSMS bằng SSO của Monitor ticket như SR-05.1 R-2: <code>mcp_server_strategies</code> <code>dsms-shop-read</code> / <code>dsms-master-data</code> = <code>item_actor_sso</code>; bước mới <code>s00b_lookup</code> (hàng binding <code>SR-17.1#0</code> <code>after</code>) dựng danh sách một dòng {mã shop, email Monitor}; <code>s01a</code>/<code>s01b</code>/<code>s01c</code> <code>for_each</code> <code>actor_from</code> email Monitor. Ticket chưa có Monitor ⇒ không đọc, kết luận <code>no_monitor</code>. <code>s00_jira_get_issue</code> đổi tên <code>s00a_jira_get_issue</code> (generator: hàng có 2 phần). <code>mcp_server_strategies</code> đặt tay ở pack hoàn chỉnh như SR-05.1.</li>
+      <li>AD-11. (Review lượt 2) <code>reply_result</code> = <code>reply</code> tới requester qua W1-04 ⇒ <code>reply</code> chỉ nêu sự việc (shop, mã tỉnh, khu vực có / không chứa tỉnh, các tỉnh của khu vực), bỏ mọi câu dặn AMS («AMS thực hiện thay đổi khu vực», «AMS kiểm lại …»); test chặn chữ «AMS» trong <code>reply</code>.</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Đối chiếu W1-02: tên input nhận, hợp đồng UC, hàng <code>ams_required_fields</code>; đọc golden SR-05.1 để biết cách khẳng định handoff</td><td>M</td><td>—</td><td>✅ W1-02 1.53.0 nhận đủ 7 tên; khuôn SR-05.1 + INC-12.1</td></tr>
+      <tr><td>T-2</td><td>Sửa overlay + bản nháp + pack: R-1..R-3 (s00a, cột tính, s02a, s02b); binding <code>SR-17.1#0</code> (mới) + <code>SR-17.1#2</code></td><td>M</td><td>T-1</td><td>✅ AD-4, AD-5</td></tr>
+      <tr><td>T-3</td><td>Golden 7 ca + <code>_broken</code>: thay <code>jira-confluence</code> bằng <code>jira-requester-read</code>; khẳng định handoff sang W1-02, không còn <code>jira_add_comment</code> của UC; cập nhật test W6</td><td>M</td><td>T-2</td><td>✅ golden 7 ca + broken; test mới <code>test_ams_2593_sr171_w1_02.py</code> (7 ca, gồm đếm comment qua W1-02); <code>test_s1d_gen</code> AD-6</td></tr>
+      <tr><td>T-4</td><td>Chạy test trên EKS (nhóm W6/DSMS, <code>test_2259_*</code>, <code>pack_lint</code>) và so với baseline <code>origin/ci</code></td><td>M</td><td>T-3</td><td>🔄 chạy cục bộ (không PG), danh sách test đỏ trùng baseline; Job EKS chưa chạy được (thiếu quyền ECR)</td></tr>
+      <tr><td>T-5</td><td>Review senior, quét secret, commit, MR vào <code>ci</code> (<code>Closes #2593</code>)</td><td>M</td><td>T-4</td><td>🔄 MR !919; review lượt 1 đã sửa</td></tr>
+      <tr><td>T-6</td><td>Sau merge: deploy, chạy thử trên CI bằng ticket test, cập nhật sheet; AMS ký UAT</td><td>B / A</td><td>T-5</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1: test pack khẳng định không còn skill <code>mcp_jira_confluence_*</code> trong <code>wf_ams_sr_17_1</code>; <code>mcp_credential_gate</code> không chặn publish (kiểm trên CI).</li>
+      <li>R-2: golden khẳng định handoff sang <code>wf_ams_w1_02</code> và <code>reply_only</code>; test đếm comment W1-02 / W1-04 (AD-7). <code>test_2259_w1_02_handoff_keys</code>: bước của SR-17.1 đạt; test còn đỏ do <code>s07r_refused_handoff</code> của W1 (đỏ sẵn trên baseline).</li>
+      <li>R-3: golden 7 ca, mỗi ca có <code>reply_result</code> / <code>reply_cause</code> không rỗng.</li>
+      <li>R-4: golden <code>human_approvals: 0</code>, không gọi <code>dsms-shop-write</code>.</li>
+      <li><b>Đã đo (2026-11-30, cục bộ, không PG, <code>--noconftest</code>):</b> 10 tệp test W6 / DSMS / hợp đồng W1-02 / generator: 256 đạt, 12 đỏ + 3 lỗi. Danh sách đỏ trùng hệt baseline <code>origin/ci</code> 3311d7a2 (W1 <code>s07r_refused_handoff</code>, RAI của pack 1.2.0, SR-09.1 1.1.7, lint W6 chỉ còn mục RAI như baseline, 7 test <code>test_s1d_finish</code> lệch sẵn ở W1/W3); 3 lỗi = cần PG. Không có test đỏ mới. Golden SR-17.1 7 ca xanh (<code>test_s3_w6_golden</code>). <code>pack_lint</code>: nhánh và baseline cùng 1 phát hiện (RAI).</li>
+      <li>E2E thật: ticket SR-17.1 trên CI qua W1-01 → UC → W1-02 → W1-04; kiểm đúng một comment trên ticket và Monitor được ghi.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Playbook bước 5: "đọc hệ thống bằng SSO của Monitor". SR-17.1 đọc DSMS bằng <code>user</code>. Có chuyển sang SSO Monitor (<code>item_actor_sso</code>, khuôn SR-05.1 R-2) trong lần này không?</td><td>Chốt ở review lượt 2: có, đọc bằng SSO Monitor (AD-10).</td><td>2026-11-30</td></tr>
+      <tr><td>OQ-2</td><td>OQ-W6-1 / OQ-W6-5: có thêm bước đổi khu vực (ghi DSMS sau khi AMS duyệt) hay bước đối chiếu không?</td><td>Mặc định: không (template v01).</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td>Có cần hàng <code>SR-17.1</code> trong <code>ams_required_fields</code> của W1-01 (mã shop, khu vực mới) để hỏi bổ sung một lần không? Thuộc chủ W1-01, mở issue riêng nếu cần.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>Chủ pack / người giữ workbook (generator): bản nháp lệch generator ở đúng một cạnh (<code>s02b</code> không phụ thuộc <code>s02a</code>). Khi chạy lại generator từ workbook: thêm dòng TT 0 của SR-17.1 (chữ như hàng binding <code>SR-17.1#0</code>, như INC-12.1#0) và giữ cạnh này, nếu không <code>omit</code> của <code>s02a</code> bị từ chối.</td><td>—</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/ams-sr-05-1-go-live.html</code>, issue #2525, #2504, #2135</li>
+      <li><code>docs/specs/ams-dsms-aegis.html</code> (R-3, T-4..T-6)</li>
+      <li><code>docs/guide/ams-use-case-playbook.md</code>; <code>services/tests/test_2259_w1_02_handoff_keys.py</code></li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-30 (MR !919)</h3>
+    <ul>
+      <li><b>P1</b> comment trùng qua W1-02 (<code>ticket_note</code> = <code>reply_result</code>) → AD-7: <code>reply_only: true</code>, bỏ <code>ticket_note</code>. Test mới <code>test_with_reply_only_w1_02_writes_no_comment_and_w1_04_gets_the_reply</code> đánh giá guard thật (<code>eval_guard_tristate</code>) của mọi bước comment / tóm tắt W1-02 trên 256 tổ hợp cờ: tắt hết, đúng một bàn giao W1-04. Đột biến: bỏ <code>reply_only</code> ⇒ <code>s06kb_jira_add_comment</code> bật (test đỏ). Golden 7 ca khẳng định <code>outputs.s02b_handoff.inputs.reply_only</code>. Kiểm "đúng một comment" trên CI vẫn là bước bắt buộc trước khi AMS ký UAT.</li>
+      <li><b>P2</b> <code>reply_cause</code> nêu ai đổi khu vực → AD-8, test khoá nguyên văn.</li>
+      <li><b>P2</b> lệch khuôn SR-05.1 (không ảnh bằng chứng) → AD-9.</li>
+      <li><b>P2</b> <code>test_s1d_gen</code> đổi hàng mẫu → đột biến: <code>evidence.attach_keys = []</code> (tắt G-a) ⇒ test đỏ; bật lại ⇒ xanh.</li>
+      <li><b>P3</b> bản nháp sửa tay → OQ-4 (người giữ workbook thêm dòng TT 0 của SR-17.1).</li>
+    </ul>
+  </section>
+
+</div>
+</body>
+</html>
