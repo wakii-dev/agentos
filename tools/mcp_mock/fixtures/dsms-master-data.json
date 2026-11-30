@@ -5,7 +5,8 @@
     "aegis dsms-master-data (spec ams-dsms-aegis R-1 / R-2, T-1; aegis MR !106): ONE read tool getDsmsMasterData = GET /api/Data/{TenantName}/{TemplateCode} of lc-master-data-api (kong-routes/apis/lc-master-data-api). aegis MR not delivered: no tools/list probe; names, arguments and fields follow the tools.yaml of the MR; verified_against null.",
     "Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text). The upstream answers a BARE ARRAY; the hub reads it as {items: [...]} (mcp_wire.hub_view), so fixtures.default is a list and output_schema is the hub view. response.select is an allowlist: code, name, status, isSLMS, region, province, regulatedProvince, provinceInside, warehouseType; any other field is dropped. Shape read from CI on 2026-11-08 (Region 8, Area 271, WarehouseSubType 37, WarehouseType 27, ShopType 13, CountryRegion 14 records); this fixture is SYNTHETIC (invented codes 90x/91x, 'Mock' names).",
     "The service itself does not check the token (A0 in the aegis openapi.yaml); Kong AI is the only check on this path.",
-    "#2566 (spec ams-sr-05-1-go-live bản 4, R-13): synthetic LegalEntity, ProvinceInside and the MappingCadastreDQG lists MapProvince / MapDistrict / MapWard / MapRegulatedProvince / MapRegulatedWard (DSMS CI has them; codes are the ones a shop stores, e.g. 88992 province 7, district 57). TemplateCode is a free path string on aegis (tools.yaml), so the same tool reads them."
+    "#2566 (spec ams-sr-05-1-go-live bản 4, R-13): synthetic LegalEntity, ProvinceInside and the MappingCadastreDQG lists MapProvince / MapDistrict / MapWard / MapRegulatedProvince / MapRegulatedWard (DSMS CI has them; codes are the ones a shop stores, e.g. 88992 province 7, district 57). TemplateCode is a free path string on aegis (tools.yaml), so the same tool reads them.",
+    "#2574: the reference fields (region, province, regulatedProvince, provinceInside, warehouseType) take an array of {code, name}, ONE {code, name}, or null. One endpoint serves every DSMS list and the shape follows the list: Region / Area carry arrays, the mapping lists carry an object (read on DSMS CI 2026-11-30: MapProvince regulatedProvince {code:'40', name:'Tỉnh Nghệ An'}, MapDistrict province {code:'26', name:'Hà Nội'}, ProvinceInside province {code:'13', …})."
   ],
   "tools": [
     {
@@ -59,71 +60,164 @@
                   "type": "boolean"
                 },
                 "region": {
-                  "type": "object",
-                  "properties": {
-                    "code": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
                     },
-                    "name": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
                     }
-                  }
+                  ]
                 },
                 "province": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "code": {
-                        "type": "string"
-                      },
-                      "name": {
-                        "type": "string"
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
                       }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
                     }
-                  }
+                  ]
                 },
                 "regulatedProvince": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "code": {
-                        "type": "string"
-                      },
-                      "name": {
-                        "type": "string"
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
                       }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
                     }
-                  }
+                  ]
                 },
                 "provinceInside": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "code": {
-                        "type": "string"
-                      },
-                      "name": {
-                        "type": "string"
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
                       }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
                     }
-                  }
+                  ]
                 },
                 "warehouseType": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "code": {
-                        "type": "string"
-                      },
-                      "name": {
-                        "type": "string"
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
                       }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
                     }
-                  }
+                  ]
                 }
               }
             }
@@ -393,36 +487,60 @@
           {
             "code": "01911",
             "name": "Tỉnh Mock 1",
-            "status": true
+            "status": true,
+            "province": {
+              "code": "901",
+              "name": "Tỉnh Mock 1"
+            }
           },
           {
             "code": "01912",
             "name": "Tỉnh Mock 2",
-            "status": true
+            "status": true,
+            "province": {
+              "code": "901",
+              "name": "Tỉnh Mock 1"
+            }
           }
         ],
         "MapProvince": [
           {
             "code": "901",
             "name": "Tỉnh Mock 1",
-            "status": true
+            "status": true,
+            "regulatedProvince": {
+              "code": "911",
+              "name": "Tỉnh Mock 1"
+            }
           },
           {
             "code": "902",
             "name": "Tỉnh Mock 2",
-            "status": true
+            "status": true,
+            "regulatedProvince": {
+              "code": "911",
+              "name": "Tỉnh Mock 1"
+            }
           }
         ],
         "MapDistrict": [
           {
             "code": "901",
             "name": "Quận Mock 1",
-            "status": true
+            "status": true,
+            "province": {
+              "code": "901",
+              "name": "Tỉnh Mock 1"
+            }
           },
           {
             "code": "902",
             "name": "Quận Mock 2",
-            "status": true
+            "status": true,
+            "province": {
+              "code": "901",
+              "name": "Tỉnh Mock 1"
+            }
           }
         ],
         "MapWard": [
