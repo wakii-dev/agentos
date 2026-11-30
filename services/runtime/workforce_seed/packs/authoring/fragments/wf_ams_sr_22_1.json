@@ -13,7 +13,8 @@
     "1.2.0 (#2502, E2E TADS-67672 run_9ec0dac25d64414a + rà senior): Monitor do người chạy chọn trong chat (khuôn #2218: ô monitor bắt buộc = ô INC-15.1, s00m_monitor_email ⇒ SSO tra RSA, W1-02 nhận đúng username; W1 ams_use_case_fields monitor_ams_required); comment theo #2474 (lý do kết luận không «Bước N», không lời nhờ Requester / việc của AMS, bỏ câu «Chuyển PL…, người phụ trách…»; bảng user ghi «chỉ lần cuối mỗi bước»); ảnh: nguồn «hệ thống Long Châu», trạng thái không «(mã n)», không tên API / aegis / mã lượt chạy. 1.2.1 — rà độc lập (#2502): ảnh + bảng trên phiếu cột «Bước (chỉ lần cuối mỗi bước)»; lý do order_read không trỏ «xem bảng / ảnh»; nhãn phiếu không «RSA», «chuyển PL», «(Bước 5 / 8)»; mô tả / tiêu đề bước «Monitor đã chọn».",
     "1.2.2 (#2502, rà phần chênh fd6b3db3): dòng «Tra log» bỏ vế «người thao tác xem ở bảng user theo bước» (comment không có bảng; bảng user đã nằm trong comment); data_purpose «Monitor đã chọn».",
     "1.3.0 (FB-0055, AMS QuyenLT26 chốt 2026-11-27; test manual TADS-67704): comment Bước 5 (order_read) đúng mẫu AMS — «Dear [~Monitor], Reporter cần kiểm tra thông tin như sau» + User cần kiểm tra (mã NV requester viết) + Mã đơn hàng + Thời gian (ngày đầu tiên ticket ghi, không có ⇒ «ticket không nêu») + Mong muốn (ô chat, không thì câu khớp đúng mẫu goal của W1 ams_required_fields, giữ dấu); bàn giao skip_narrative = true ⇒ W1-02 không chèn đoạn tóm tắt; giữ assignee_team rsa_offline, không confirmed=false ⇒ W1-02 chuyển «1. Confirm». Nhánh Bước 8 giữ comment cũ.",
-    "1.4.0 (fix Dear tag + bo comment 2): s03ba_team_pic tra ams_team_pic theo project + doi; step5_note tag Assignee that thay Monitor; reply_result va reply_cause luon rong => W1-02 bo qua W1-04 khong degrade => chi 1 comment moi nhanh."
+    "1.4.0 (fix Dear tag + bo comment 2): s03ba_team_pic tra ams_team_pic theo project + doi; step5_note tag Assignee that thay Monitor; reply_result va reply_cause luon rong => W1-02 bo qua W1-04 khong degrade => chi 1 comment moi nhanh.",
+    "1.4.1 (order_code tu comment): s00b_ticket_facts fallback doc ma don 23 chu so duy nhat tu text (tieu de + mo ta + comment da loc comment cua AgentOS) khi input order_code khong hop le / rong."
   ],
   "workflow": {
     "data_classes": [
@@ -646,8 +647,16 @@
                 "expr": "1 if col['monitor_email'] != '' else 0"
               },
               {
-                "as": "code",
+                "as": "code_in",
                 "expr": "regex_extract(cell_text(col['order_code']), '^\\\\s*(.*?)\\\\s*$', 1)"
+              },
+              {
+                "as": "text_order_codes",
+                "expr": "sorted(set(regex_findall(cell_text(col['text']), '(?<![0-9])[0-9]{23}(?![0-9])')))"
+              },
+              {
+                "as": "code",
+                "expr": "col['code_in'] if regex_match(col['code_in'], '^\\\\d{23}$') else (col['text_order_codes'][0] if len(col['text_order_codes']) == 1 else col['code_in'])"
               },
               {
                 "as": "code_valid",
@@ -1514,7 +1523,7 @@
       ],
       "tenant_timezone": "Asia/Ho_Chi_Minh",
       "workflow_id": "wf_ams_sr_22_1",
-      "version": "1.4.0"
+      "version": "1.4.1"
     },
     "description": "Kiểm tra ticket «check log thao tác của user trên đơn hàng» của đơn Long Châu (RSA Thuốc): ticket đã đủ số đơn, mô tả hành động, mã user, mong muốn chưa; user thao tác theo bước, giờ tạo, giờ thu tiền, giờ hoàn tất, sửa đơn lần cuối; mã user ticket nêu có trên đơn không. Đầu vào: Mã đơn hàng (23 chữ số); mô tả hành động của user trên đơn, mã user thao tác, mong muốn. Tra RSA bằng phiên đăng nhập của Monitor đã chọn. Kết quả: Bước 5: gán PL1.1 kèm ảnh thông tin đơn; Bước 8: hỏi lại Requester (thiếu mã đơn / RSA không trả đơn / ticket chưa đủ thông tin). Workflow này không tra Log Center: ghi chú ticket chỉ nêu một dòng trạng thái tra log.",
     "domain": "ams",
@@ -1548,7 +1557,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.4.0"
+    "version": "1.4.1"
   },
   "external_tables": [
     "ams_required_fields",

@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "SR-22.1 1.4.1 (order_code từ comment): s00b_ticket_facts đọc mã đơn 23 chữ số duy nhất từ text (tiêu đề + mô tả + comment đã lọc comment AgentOS) khi input order_code rỗng/chưa hợp lệ.",
     "#2569 (2026-11-30, vận hành TADS-67787): wf_ams_inc_19_1 2.3.0 — comment gọn (bỏ dòng «Chuyển PLx — team …» khi chuyển PL), tag thẳng người báo [~reporter_name] thay «Requester», ảnh giữ nhưng ghi rõ «bảng tóm tắt do AgentOS tạo, không phải ảnh chụp màn hình» (tên tệp agentos-tom-tat-<run>.png). Pack 0.7.14, không workflow nào khác đổi.",
     "#2543 (fix SR-22.1 1.4.0): s03ba_team_pic tra ams_team_pic (project + team) để tag Assignee thay Monitor trong Dear [~...]; reply_result và reply_cause đặt rỗng ở mọi nhánh để W1-02 bỏ qua W1-04 không degrade (chỉ 1 comment duy nhất).",
     "#2558 (SR-02.2 chuỗi Vaccine, nhiều mã đơn): wf_ams_sr_02_2_vac 1.1.0 (tenant long_chau) đọc tối đa 3 mã đơn của phiếu thay vì hỏi lại (mã có nhãn SO luôn đứng đầu, mã thứ 4 trở đi ghi chú cho AMS, không tự gửi phản hồi), mỗi mã khuyến mãi tra một lần cho cả phiếu (tối đa 5), mỗi đơn một kết luận, một ảnh bằng chứng mỗi đơn. ams_w2_conclusions 1.44.0: độ ưu tiên (priority) của 7 hàng SR-02.2-VAC thành 1..7 (order_not_found 1, promotion_not_found 2, not_on_order_unknown 3, not_on_order_reason 4, applied_config_differs 5, no_promo_on_order 6, applied_ok 7; số nhỏ thắng) để chọn kết luận của cả phiếu như INC-21.1. Chỉ hàng SR-02.2-VAC đổi. Pack 0.7.13, không workflow nào khác tăng version. Đơn nào chưa kiểm được ⇒ dừng cả phiếu, nêu từng đơn.",
@@ -37107,8 +37108,16 @@
                   "expr": "1 if col['monitor_email'] != '' else 0"
                 },
                 {
-                  "as": "code",
+                  "as": "code_in",
                   "expr": "regex_extract(cell_text(col['order_code']), '^\\\\s*(.*?)\\\\s*$', 1)"
+                },
+                {
+                  "as": "text_order_codes",
+                  "expr": "sorted(set(regex_findall(cell_text(col['text']), '(?<![0-9])[0-9]{23}(?![0-9])')))"
+                },
+                {
+                  "as": "code",
+                  "expr": "col['code_in'] if regex_match(col['code_in'], '^\\\\d{23}$') else (col['text_order_codes'][0] if len(col['text_order_codes']) == 1 else col['code_in'])"
                 },
                 {
                   "as": "code_valid",
@@ -37974,7 +37983,7 @@
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "version": "1.4.0",
+        "version": "1.4.1",
         "workflow_id": "wf_ams_sr_22_1"
       },
       "description": "Kiểm tra ticket «check log thao tác của user trên đơn hàng» của đơn Long Châu (RSA Thuốc): ticket đã đủ số đơn, mô tả hành động, mã user, mong muốn chưa; user thao tác theo bước, giờ tạo, giờ thu tiền, giờ hoàn tất, sửa đơn lần cuối; mã user ticket nêu có trên đơn không. Đầu vào: Mã đơn hàng (23 chữ số); mô tả hành động của user trên đơn, mã user thao tác, mong muốn. Tra RSA bằng phiên đăng nhập của Monitor đã chọn. Kết quả: Bước 5: gán PL1.1 kèm ảnh thông tin đơn; Bước 8: hỏi lại Requester (thiếu mã đơn / RSA không trả đơn / ticket chưa đủ thông tin). Workflow này không tra Log Center: ghi chú ticket chỉ nêu một dòng trạng thái tra log.",
@@ -38009,7 +38018,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.4.0"
+      "version": "1.4.1"
     },
     {
       "data_classes": [

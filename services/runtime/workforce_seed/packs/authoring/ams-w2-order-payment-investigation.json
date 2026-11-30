@@ -74,6 +74,7 @@
   ],
   "pack": {
     "_comment": [
+      "SR-22.1 1.4.1 (order_code từ comment): s00b_ticket_facts đọc mã đơn 23 chữ số duy nhất từ text (tiêu đề + mô tả + comment đã lọc comment AgentOS) khi input order_code rỗng/chưa hợp lệ.",
       "#2543 (fix SR-22.1 1.4.0): s03ba_team_pic tra ams_team_pic (project + team) để tag Assignee thay Monitor trong Dear [~...]; reply_result và reply_cause đặt rỗng ở mọi nhánh để W1-02 bỏ qua W1-04 không degrade (chỉ 1 comment duy nhất).",
       "#2535 (2026-11-27, chủ dự án): INC-21.1 1.13.0 — kết luận không lỗi đổi loại ticket thành «Support Request». Một nguồn «không lỗi» = s05f.reply_to_testing (#2506: boom_shown / no_stock / no_masterdata / no_hotsale_promotion, không SKU need_info / lookup_failed); s05f.issue_type_to = 'Support Request' khi cờ bật, còn lại ''; s05h chuyển issue_type_to cho WF-W1-02 (ghi sau phiếu duyệt). Tái hiện FADS-52710: PUT issuetype Incident → Support Request được, giữ trạng thái 0. OPEN (đã đổi lại Incident).",
       "W2 'Điều tra đơn hàng & thanh toán' — FINISHED pack = draft + this overlay (never hand-edited). Read-only investigation: RSA / RSAECOM / RSA Thuốc / Promotion / PTT / Outbound reads, the ONLY writes are templated Jira comments (L2, no personal data). INC-14.1's payment check is the dry-run read check_order_payment, after AMS's approval (ams.approver — approver-executor-split R-9; was the platform.admin stand-in of OQ-W1-2).",
