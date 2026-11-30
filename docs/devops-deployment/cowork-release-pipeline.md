@@ -77,7 +77,7 @@ Script **không khoá lại** keychain (build mobile chạy cùng lúc có thể
 | Thứ | Loại | Stage | Ghi chú |
 |---|---|---|---|
 | `cowork-apple-notary-api` | credential Jenkins (Secret file `.p8`) → `APPLE_API_KEY_PATH` | 3 | IT tạo, phạm vi job `cowork-release-ci`; chưa cấp (OQ-16). `APPLE_API_KEY` (Key ID) và `APPLE_API_ISSUER` (Issuer ID) là định danh, không bí mật: biến môi trường của job do IT đặt |
-| `cowork-updater-key-ci` | credential Jenkins (Secret text: khoá riêng updater) → `TAURI_SIGNING_PRIVATE_KEY` | 4 | khoá ci đang dùng (khoá ci **cũ** tới khi bridge xong, key id `BBB484C143DB1610`, giữ tới khi gỡ, mục A9; từ 0.2.1 là khoá **mới**). Giá trị hiện ở Vault `kv/agentos/cowork/updater-ci`, IT sao vào Jenkins |
+| `cowork-updater-key-ci` | credential Jenkins (Secret text: khoá riêng updater) → `TAURI_SIGNING_PRIVATE_KEY` | 4 | khoá ci **mới** từ 2026-11-27, key id `8D6ED6376F001D0D` (spec R-17). B giữ file gốc; IT nạp vào Jenkins (ITBU-13017) |
 | `cowork-updater-key-password-ci` | Secret text → `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 4 | mật khẩu của khoá trên |
 | `cowork-s3-release-nonprod` | Username with password (access key id / secret) → `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | 4 | key của bucket `agentos-cowork-releases-nonprod`, IT tạo (ITBU-12996, 2026-11-26). Cần ghi/đọc `updates/*` và `feeds/ci-v2/updates/*` (quyền thực tế chưa kiểm) |
 | `cowork-updater-key-prev`, `cowork-updater-key-password-prev` | Secret text → `COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY`, `COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 4, **chỉ chế độ bridge** (tạo khi tới lúc bridge) | khoá cũ để ký feed cũ |
@@ -98,6 +98,8 @@ Biến **không bí mật** của job (D-7): `COWORK_FEED_S3_ENDPOINT_CI=https:/
 Prefix bucket = path của `updater_endpoint` trong file kênh, bỏ đuôi `/cowork/updates/{{target}}-{{arch}}/latest.json`, cộng `updates/` (lệnh `cowork-release.sh --channel ci --print-feed-prefix`). Object dưới prefix: `rai-cowork-<v>-aarch64.app.tar.gz` và `.dmg` (không ghi đè), `darwin-aarch64/releases/<v>.json` (bản ghi, không ghi đè), `darwin-aarch64/latest.json` (object duy nhất được ghi đè). Thứ tự upload: artifact → `releases/<v>.json` → `latest.json`, để client đọc giữa chừng chỉ thấy bản cũ. Retention: bản có version không tự xoá, giữ tối thiểu 5 bản gần nhất cho rollback; dọn bản cũ là việc tay của D (OQ-8). Thẻ "Tải RAI Cowork" của Portal vẫn đọc feed cũ (OQ-14), nên sau bridge luôn mời tải 0.2.0; máy cài mới tự lên bản mới nhất trong một chu kỳ 15 phút.
 
 ## A7. Bản cầu nối (bridge): xoay khoá ci một lần
+
+> **2026-11-27 (spec R-17):** khoá ci đã được thay thẳng (`8D6ED6376F001D0D`), **không** qua bridge. Máy đang cài bản ký khoá cũ phải cài lại. Các mục A7, A9 không áp dụng cho lần đổi này.
 
 Vì sao: app chỉ tin pubkey nhúng lúc build, nên đổi khoá phải qua một bản ký **khoá cũ** nhưng mang **pubkey mới** bên trong. Bản cầu = **0.2.0**. Từ 0.2.1 ký khoá mới, chỉ lên feed mới; feed cũ đóng băng ở 0.2.0 để máy cập nhật muộn vẫn qua được.
 
