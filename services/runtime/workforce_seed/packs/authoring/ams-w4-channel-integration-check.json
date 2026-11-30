@@ -4,7 +4,8 @@
     "#2025: wf_ams_inc_06_1 (1.0.3, mock rsa-by-project + replay_web) removed — INC-06.1 2.0.0 lives in W2 (fragment, aegis lc-rsa-order-read + lc-shipment-read; spec ams-inc-06-1).",
     "#2420 (owner 2026-11-23, ghép ci vào #2389): wf_ams_inc_02_2 1.2.0 — tenant_params image_max_bytes 300000 / image_max_px 1600 (fptshop, long_chau, như W1 / W2 / W3); s00b image_max_bytes / image_max_px = int của tenant.<name> (gắn lúc cài); s01e = mcp_jira_files_jira_get_attachment@1.1.0 (ghim ở draft) + max_bytes / max_px; s01g refused_codes ['invalid_arguments'] (aegis 422 image_* đọc theo report[i].code) ⇒ refused_idx tách khỏi failed_idx. Sửa ở overlay + draft rồi finish_one.",
     "#2389 (owner 2026-11-25, spec ams-inc-02-2-aegis AD-24 / T-5): wf_ams_inc_02_2 1.2.2 — status 'tested' → 'published', so the W1-01 hand-over reaches it (a hand-over to a non-published target is refused: TargetNotReady). Published before T-2 measured the PIM step: the live run read the ticket and its pictures through Jira; the product page / PIM reads wait for the Monitor's SSO session. Steps and inputs unchanged.",
-    "#2389 (2026-11-25, spec ams-inc-02-2-aegis AD-25): wf_ams_inc_02_2 1.2.3 — s02e_spec_compare no longer loops a list inside a loop over the same list (live run on a real product page: derivation fe_props passed the engine's 5000-element ceiling). The duplicates go through dedupe_rows, the per-spec lookups (names, PIM / web values, App picture pairs) through tables keyed by propertyName built once (sort_rows + collapse_runs). Same rows, states and sentences; the step also keeps the helper tables in its output."
+    "#2389 (2026-11-25, spec ams-inc-02-2-aegis AD-25): wf_ams_inc_02_2 1.2.3 — s02e_spec_compare no longer loops a list inside a loop over the same list (live run on a real product page: derivation fe_props passed the engine's 5000-element ceiling). The duplicates go through dedupe_rows, the per-spec lookups (names, PIM / web values, App picture pairs) through tables keyed by propertyName built once (sort_rows + collapse_runs). Same rows, states and sentences; the step also keeps the helper tables in its output.",
+    "#2389 (owner 2026-11-30, item 69, spec ams-inc-02-2-aegis AD-29): wf_ams_inc_02_2 1.2.6 → 1.2.7 — status 'published' → 'tested' (tạm dừng trên CI tới khi sửa xong lỗi đọc giá trị PIM khiến 1.2.6 báo lệch nhầm và tự gắn PL ICT2.1 / DoanNT19). Steps, inputs, bảng PL và các workflow khác không đổi."
   ],
   "pack": {
     "_comment": [
@@ -16,7 +17,8 @@
       "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
       "INC-02.3 (spec ams-inc-02-3-aegis, #2053): wf_ams_inc_02_3 1.1.0 reads the ticket attachments with the runner's own PAT (jira-requester-read), then the FPTShop product page (ict-product-search, ict-product-read) and the CMS image fields through aegis; four data-level conclusions (product_unresolved, web_image_missing, cms_not_published, data_ok). It no longer calls fptshop-web / cms (still the planned mocks of INC-02.1 / INC-02.2), so it is no longer held by PLANNED, but the pack keeps it 'tested': publishing it from the pack would add it to the W1 dispatcher routes and widen every published target's inputs across packs (derive_dispatch / widen_contracts), which is its own step (spec AD-12); the admin publishes it on CI after the golden run. The draft is hand-edited (step 2.2 is a column_derive, not the generator's keyed_reconcile): the workbook cannot reproduce it.",
       "INC-02.2 (spec ams-inc-02-2-aegis, #2389): wf_ams_inc_02_2 1.1.0 no longer calls the planned mocks fptshop-web / cms (removed from the pack: no other W4 workflow called them, AD-12). It reads the ticket with the owner's Jira credential, then — as the ticket's Monitor (for_each.actor_from, item_actor_sso) — the product page spec table (ict-product-read.getProductAttributes) and the PIM portal (new server ict-pim-portal-read, 4 GET), the App channel through the requester's pictures (jira-files + OCR); a deterministic spec comparison and a ticket-level rule table, exactly one hand-off (W1-02 / W1-04). Kept 'tested' until aegis delivers the tools on CI.",
-      "#2474 (2026-11-26, chủ dự án chọn (a) 2026-11-25: «Cmt ngắn gọn đủ thông tin»): wf_ams_inc_02_3 1.9.0 — ghi chú ticket = «Sản phẩm …: <kết quả>. <lý do>.»: lý do là phần trước «;» của requester_reply_cause (note_reason; bảng ams_w4_inc_02_3_conclusions 1.2.1 ghi quy ước «lý do; việc tiếp theo»), không lấy việc tiếp theo của AMS / đội dự án. W1-02 1.46.0 bỏ đoạn tóm tắt kết luận của mô hình khi lượt có ghi chú. reply_result / reply_cause không đổi."
+      "#2474 (2026-11-26, chủ dự án chọn (a) 2026-11-25: «Cmt ngắn gọn đủ thông tin»): wf_ams_inc_02_3 1.9.0 — ghi chú ticket = «Sản phẩm …: <kết quả>. <lý do>.»: lý do là phần trước «;» của requester_reply_cause (note_reason; bảng ams_w4_inc_02_3_conclusions 1.2.1 ghi quy ước «lý do; việc tiếp theo»), không lấy việc tiếp theo của AMS / đội dự án. W1-02 1.46.0 bỏ đoạn tóm tắt kết luận của mô hình khi lượt có ghi chú. reply_result / reply_cause không đổi.",
+      "#2389 (owner 2026-11-30, item 69, spec ams-inc-02-2-aegis AD-29): wf_ams_inc_02_2 1.2.6 → 1.2.7 — status 'published' → 'tested' (tạm dừng trên CI tới khi sửa xong lỗi đọc giá trị PIM khiến 1.2.6 báo lệch nhầm và tự gắn PL ICT2.1 / DoanNT19). Steps, inputs, bảng PL và các workflow khác không đổi."
     ],
     "mcp_servers": {
       "ict-order-read": {
@@ -1249,7 +1251,7 @@
         "s03b_result",
         "s03d_ticket_note"
       ],
-      "status": "published",
+      "status": "tested",
       "steps": {
         "s00a_jira_get_issue": {
           "params": {
@@ -3258,7 +3260,7 @@
           "title": "Lệch / chưa đối chiếu được → WF-W1-02 (Bước 5: gán PL, đính ảnh bằng chứng, ghi chú)"
         }
       },
-      "version": "1.2.6"
+      "version": "1.2.7"
     },
     "wf_ams_inc_02_3": {
       "data_classes": [

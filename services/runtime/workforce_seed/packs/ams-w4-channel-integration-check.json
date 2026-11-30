@@ -13,7 +13,8 @@
     "#2389 (2026-11-25, spec ams-inc-02-2-aegis AD-25): wf_ams_inc_02_2 1.2.3 — s02e_spec_compare no longer loops a list inside a loop over the same list (live run on a real product page: derivation fe_props passed the engine's 5000-element ceiling). The duplicates go through dedupe_rows, the per-spec lookups (names, PIM / web values, App picture pairs) through tables keyed by propertyName built once (sort_rows + collapse_runs). Same rows, states and sentences; the step also keeps the helper tables in its output.",
     "#2474 (2026-11-26, chủ dự án chọn (a) 2026-11-25: «Cmt ngắn gọn đủ thông tin»): wf_ams_inc_02_3 1.9.0 — ghi chú ticket = «Sản phẩm …: <kết quả>. <lý do>.»: lý do là phần trước «;» của requester_reply_cause (note_reason; bảng ams_w4_inc_02_3_conclusions 1.2.1 ghi quy ước «lý do; việc tiếp theo»), không lấy việc tiếp theo của AMS / đội dự án. W1-02 1.46.0 bỏ đoạn tóm tắt kết luận của mô hình khi lượt có ghi chú. reply_result / reply_cause không đổi.",
     "#2389 (owner 2026-11-27, spec ams-inc-02-2-aegis AD-27): wf_ams_inc_02_2 1.2.4 — (1) s00c_inputs ignores 'web/app' / 'app/web' (with or without spaces) and URL text before channel detection, picking 'app' only when App/ứng dụng is stated without 'trên web'; (2) s03d_ticket_note builds reply_greeting from s00a reporter_name/reporter (fallback 'Dear anh/chị,') instead of hardcoded '[~reporter]'; (3) s02e_spec_compare reads attr.unit and compares webDisplay vs pimDisplay per estore HighlightSpecs rules (ok / missing_unit / duplicate_unit / value_mismatch), keeping AD-25 O(n) structure.",
-    "#2321 (2026-11-27, spec ams-inc-02-1-aegis T-9 / AD-5): wf_ams_inc_02_1 1.2.2 tested → published (vào luồng W1 tự động cùng năm dòng từ khoá FADS của AD-14 và allowed target của W1-01). Định nghĩa bước không đổi; widen_contracts thêm các đầu vào chuyển giao chung của W1-01 dưới dạng handoff_only (advanced, không bắt buộc)."
+    "#2321 (2026-11-27, spec ams-inc-02-1-aegis T-9 / AD-5): wf_ams_inc_02_1 1.2.2 tested → published (vào luồng W1 tự động cùng năm dòng từ khoá FADS của AD-14 và allowed target của W1-01). Định nghĩa bước không đổi; widen_contracts thêm các đầu vào chuyển giao chung của W1-01 dưới dạng handoff_only (advanced, không bắt buộc).",
+    "#2389 (owner 2026-11-30, item 69, spec ams-inc-02-2-aegis AD-29): wf_ams_inc_02_2 1.2.6 → 1.2.7 — status 'published' → 'tested' (tạm dừng trên CI tới khi sửa xong lỗi đọc giá trị PIM khiến 1.2.6 báo lệch nhầm và tự gắn PL ICT2.1 / DoanNT19). Steps, inputs, bảng PL và các workflow khác không đổi."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -4880,13 +4881,13 @@
       },
       "name": "INC-02.2 - Web/App FPTShop lỗi giao diện/thao tác – - Detail sản phẩm (Thiếu thông tin sản phẩm)",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2",
-      "status": "published",
+      "status": "tested",
       "triggers": [
         {
           "kind": "chat"
         }
       ],
-      "version": "1.2.6"
+      "version": "1.2.7"
     },
     {
       "data_classes": [

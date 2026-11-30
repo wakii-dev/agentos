@@ -138,6 +138,27 @@ def test_only_the_changed_pack_syncs(store, env):
     assert _status(_run(store, env, "auto")) == {LIB: "skipped", WORKER: "synced"}
 
 
+def test_bumping_a_published_workflow_to_tested_demotes_it_and_stops_target_readiness(store, env):
+    """Pausing a published workflow by bumping patch + status='tested' genuinely moves the DB
+    row out of 'published', so triggers.targets.target_cause reports not_published (#2389)."""
+    from services.runtime.triggers.targets import target_cause
+
+    assert _status(_run(store, env, "auto")) == {LIB: "synced", WORKER: "synced"}
+    wf_id = "wf_dwf_lib_main"
+    assert fetch(store, "SELECT status, version FROM workflows WHERE id=%s", (wf_id,)) == [
+        {"status": "published", "version": "2.0.0"}]
+    assert target_cause(store, wf_id, "fptshop") == (wf_id, "published", "")
+
+    paused = worker_pack_v2(version="2.0.1")
+    paused["workflows"][0]["status"] = "tested"
+    _write(env["packs"], paused)
+    results = _run(store, env, "auto")
+    assert _status(results) == {LIB: "skipped", WORKER: "synced"}
+    assert fetch(store, "SELECT status, version FROM workflows WHERE id=%s", (wf_id,)) == [
+        {"status": "tested", "version": "2.0.1"}]
+    assert target_cause(store, wf_id, "fptshop") == (wf_id, "tested", "not_published")
+
+
 def test_approve_stops_before_publish_and_the_next_pass_follows_a_manual_publish(store, env):
     results = _run(store, env, "approve")
     assert _status(results) == {LIB: "pending_publish", WORKER: "waiting_library"}

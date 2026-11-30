@@ -7,14 +7,19 @@
 * The new rows do not take a ticket away from a neighbour (INC-02.1 / INC-02.3 / INC-04.x / SR-23.x).
 
 Routing runs the pack's own ``s07a_project_key`` derivations (``_w1_01_route``), not a re-implementation.
-``wf_ams_inc_02_2`` is ``published`` from 1.2.2 (owner 2026-11-25, spec AD-24) — a hand-over to a
-non-published target is refused at run time (activities/handoff.py step 4); the pin is in test_s3_w4_pack.
+``wf_ams_inc_02_2`` was published from 1.2.2 (AD-24), then paused back to ``tested`` at 1.2.7
+(owner 2026-11-30, item 69, spec AD-29) until the PIM value read bug is fixed; W1-01 1.81.0
+(``target_readiness``, #2559) degrades cleanly to AMS without handing off or writing to Jira.
+The pin is also in test_s3_w4_pack.
 Titles are synthetic, shaped like the anonymised AD-16 sample (no ticket key, no person). Offline, no DB.
 """
 from __future__ import annotations
 
+import json
+
 from services.runtime.workforce_seed import load_pack
-from services.tests.test_s1_w1_pack import _table, _w1_01_route
+from services.tests import _golden_fake_engine as engine
+from services.tests.test_s1_w1_pack import EXTRACTION_FIELDS, _table, _w1_01_route
 
 UC = "INC-02.2"
 WF = "wf_ams_inc_02_2"
@@ -125,4 +130,86 @@ def test_the_dispatcher_may_hand_over_to_inc022_and_its_contract_holds():
     extra = [i for i in me["definition"]["inputs"] if i["name"] not in ("issue_key", "project_key",
                                                                          "issue_type", "product_ref", "sku", "pl")]
     assert extra and all(i.get("handoff_only") and not i["required"] and i.get("advanced") for i in extra)
-    assert me["version"] == "1.2.6"  # 1.2.2 = published (AD-24), 1.2.3 = AD-25, 1.2.4 = AD-27, 1.2.5/1.2.6 = AD-28; inputs as 1.2.1
+    assert (me["version"], me["status"]) == ("1.2.7", "tested")  # 1.2.7 = paused to tested (AD-29, 2026-11-30); 1.2.2..1.2.6 published
+
+
+def _inc022_w1_case(case_id: str, key: str, *, monitor_name: str | None) -> dict:
+    """Synthetic FADS INC-02.2 ticket run through real W1-01 1.81.0 with wf_ams_inc_02_2 paused."""
+    return {
+        "id": case_id,
+        "kind": "routing",
+        "tenant": "fptshop",
+        "workflows": [{"id": f"{WF}.fptshop", "status": "tested"}],
+        "trigger": {"type": "run", "inputs": {"ticket": {
+            "key": key, "summary": "Web không hiển thị thông số kỹ thuật của sản phẩm",
+            "status": "To Do", "priority": "Medium", "duedate": None,
+            "updated": "2026-11-30T09:00:00.000+0700", "assignee": None, "reporter": "nv.mau02"}}},
+        "as_user": "requester",
+        "mock": {"fixtures": {}, "records": {"jira": [{"key": key, "outputs": {"jira_get_issue": {
+            "key": key, "summary": "Web không hiển thị thông số kỹ thuật của sản phẩm",
+            "issuetype": "Incident", "status": "Open", "priority": "Medium",
+            "assignee": "nv.mau01", "reporter": "nv.mau02",
+            "created": "2026-11-30T08:00:00.000+0700", "updated": "2026-11-30T09:00:00.000+0700",
+            "duedate": "2026-12-07", "labels": [],
+            "description": "Trang https://fptshop.com.vn/dien-thoai/mau-a?sku=99022001 thiếu thông số trên web.",
+            "comments": [],
+            "attachments": [{"id": "9901", "filename": "anh-mau.png", "mime_type": "image/png", "size": 68}],
+            "links": [], "reporter_name": "nvmau02", "monitor_name": monitor_name}}}]}},
+        "approvals": [],
+        "expect": {"decisions": {
+            "calls.jira.jira_get_issue": 1,
+            "writes_before_approval": 0,
+            "human_approvals": 0,
+            "calls.jira-write.jira_add_comment": 0,
+            "calls.jira-write.jira_update_issue": 0,
+            "outputs.s07a_project_key.rows_derived.0.use_case": UC,
+            "outputs.s07b_route.rows_mapped.0.workflow_id": None,
+            "outputs.s07b_route.rows_mapped.0.target_cause": "not_published",
+            "outputs.s07b_route.rows_mapped.0.target_unready_id": WF,
+            "outputs.s03_evaluator.verdict.by_check.use_case_unavailable": 1,
+            "outputs.s03_evaluator.verdict.by_check.use_case_unknown": 0,
+            "steps.s07c_action.status": "skipped",
+            "run.status": "degraded",
+        }, "evidence": [{"conclusion": "outputs.s07a_project_key.rows_derived.0.use_case",
+                         "tools": ["jira.jira_get_issue"]}]},
+    }
+
+
+def test_w1_01_does_not_hand_off_to_inc022_when_tested(tmp_path):
+    """AD-29 (#2389) + #2559: when wf_ams_inc_02_2.fptshop is tested, W1-01 1.81.0 skips
+    s07c_action, writes nothing to Jira, and degrades cleanly instead of failing."""
+    me = next(w for w in load_pack("ams-w4-channel-integration-check")["workflows"] if w["id"] == WF)
+    assert me["status"] == "tested"
+    with_mon = _inc022_w1_case("inc022_paused_with_monitor", "FADS-9971", monitor_name="70480")
+    with_mon["expect"]["decisions"]["steps.s07e_fields_handoff.status"] = "skipped"
+    with_mon["expect"]["decisions"]["run.error"] = (
+        "Quy trình xử lý cho mã INC-02.2 hiện chưa được áp dụng cho dự án FADS "
+        "— AMS chọn quy trình và chạy tay."
+    )
+    no_mon = _inc022_w1_case("inc022_paused_without_monitor", "FADS-9972", monitor_name=None)
+    no_mon["expect"]["decisions"]["outputs.s07e_fields_handoff.target_workflow"] = "wf_ams_w1_02.fptshop"
+    no_mon["expect"]["decisions"]["run.error"] = (
+        "Quy trình xử lý cho mã INC-02.2 hiện chưa được áp dụng cho dự án FADS "
+        "— AMS chọn quy trình và chạy tay. · Ticket chưa có Monitor — đã chuyển AMS gắn Monitor (W1-02)."
+    )
+    golden = tmp_path / "w1_inc022_paused.jsonl"
+    header = {"golden_config": {
+        "pack_id": "ams-w1-ticket-coordination", "workflow_id": "wf_ams_w1_01.fptshop",
+        "synthetic": True, "timezone": "Asia/Ho_Chi_Minh",
+        "thresholds": {"decision_strict_min": 1.0},
+        "users": {"approver": "ams.approver", "requester": "finance.lead"},
+        "mock_servers": {"jira": "http://mcp-mock-jira.agentos.svc.cluster.local:8000",
+                         "jira-write": "http://mcp-mock-jira-write.agentos.svc.cluster.local:8000"}}}
+    golden.write_text(
+        "\n".join(json.dumps(row, ensure_ascii=False) for row in (header, with_mon, no_mon)) + "\n",
+        encoding="utf-8")
+    def _empty_extract(_vars, _step, spec):
+        kinds = {op["kind"] for op in spec["operations"]}
+        if "extract" in kinds:
+            return {"extraction": {"data": {f: None for f in EXTRACTION_FIELDS}}}
+        return {"text": "[MÔ PHỎNG]"}
+
+    code, scores, _ = engine.run_golden(
+        golden, tmp_path / "out", engine.compile_workflows(_w1(), "fptshop"),
+        tenant="fptshop", model=_empty_extract)
+    assert code == 0, scores
