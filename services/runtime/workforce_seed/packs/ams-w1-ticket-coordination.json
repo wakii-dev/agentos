@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2569 (2026-11-30, vận hành TADS-67787): W1-01 1.83.0 / 1.83.1 — phiếu chat «Chạy tiếp ticket …» (s06_chat_confirm, s06m_chat_confirm_monitor) bỏ ô PL: PL ghi ở bước kết luận (W1-02) theo cấu hình / kết luận của use case; s07g_chat_decided tự lấy plan_pl khi không có pl nhập tay. Dòng «PL: … (ghi lên Jira ở bước kết luận)» chỉ để xem. 1.83.1 (review): s07g pl_hand = plan_pl — không ô PL trên phiếu ⇒ PL người gọi truyền sẵn (chat / form) không bao giờ được chuyển.",
     "#2321 (2026-11-30, spec ams-inc-02-1-aegis T-9 / R-13 / AD-14): W1-01 1.82.0 (trên 1.81.0 của #2559), ams_use_case_keywords 1.25.0 — thêm năm dòng FADS · INC-02.1 của AD-14 (một cụm trọng số 1 + bốn cụm phụ 0,25); s07c_action.allowed_targets thêm wf_ams_inc_02_1 theo luật derive published_routes vì INC-02.1 đã published. handoff_inputs không đổi.",
     "#2559 (spec target-readiness): W1-01 1.81.0 — a ticket whose route workflow is not published (or not installed) in the ticket's tenant no longer ends in a FAILED run (TargetNotReady at the hand-off): s07b_route reads table_lookup@1.1.0 (library-table 1.30.0, workflow_column workflow_id) whose op target_readiness blanks the route row (the existing 'no route' state: 23 consumers unchanged) and writes target_cause ('' | not_published | not_found); s03_evaluator gets the fact route_cause, use_case_unknown only for a route with no cause, and the check use_case_unavailable (so the W1-02 ticket_note never says «chưa nhận diện được use case» for a recognised code); s07c_action.degrade_when_skipped: the no-route case needs cause == '' and two new cases (each ending `and not tracking skip`) give the not_published / not_found sentence — one ROUTE sentence per terminal case, AMS chọn quy trình và chạy tay, no card, no comment, no hand-off. wf_ams_w1_01 only; pack_version unchanged.",
     "#2558 (SR-02.2 chuỗi Vaccine, VADS, nhiều mã đơn): W1-01 1.79.0, ams_required_fields 1.4.0 — THÊM đúng một hàng SR-02.2-VAC order_code `fallback` đứng ngay SAU hàng dự phòng 23 chữ số: mẫu = `(?s)\\A.*?` + mẫu hàng dự phòng (mã ĐẦU TIÊN trong nội dung phiếu). Hàng có nhãn, hàng dự phòng và hàng Mô tả giữ NGUYÊN BẰNG hàng SR-02.1-VAC (SR-02.1-VAC không đổi). Qua biểu thức chung: đúng một mã có nhãn ⇒ mã đó; không có nhãn mà có từ hai mã ⇒ mã đầu tiên (không hỏi lại; wf_ams_sr_02_2_vac 1.1.0 tra tối đa 3 mã); từ hai mã có nhãn (hai dòng SO, hoặc requester sửa «Số đơn đúng: B») ⇒ vẫn hỏi lại đúng như trước. Thứ tự hàng dự phòng được test ghim. Lời hỏi không đổi.",
@@ -4940,7 +4941,7 @@
             "name": "pl",
             "required": false,
             "type": "string",
-            "note": "#2380: AMS có thể chọn PL ngay trên phiếu xác nhận chat; PL đã duyệt trên phiếu (không phải giá trị người gọi truyền sẵn) là nguồn duy nhất chuyển sang W1-02, trống ⇒ PL đề xuất."
+            "note": "#2569: phiếu chat «Chạy tiếp ticket …» không còn ô PL; PL chuyển sang W1-02 là PL theo cấu hình của use case (s07d_fields.pl), PL do quy trình use case kết luận ghi ở bước kết luận. Giá trị người gọi truyền sẵn vẫn không bao giờ được dùng (như #2380)."
           }
         ],
         "name": "WF-W1-01 - Tiếp nhận & phân loại ticket (bước 1–3)",
@@ -6363,7 +6364,7 @@
             "payload": {
               "title": "Chạy tiếp ticket ${ticket.key} → ${s07a_project_key.rows_derived.0.use_case || 'chưa nhận diện'}?",
               "approver_hint": "AMS xác nhận trên AgentOS — Từ chối thì dừng, không ghi gì lên Jira",
-              "summary": "Người hỏi: ${_on_behalf_of || ''}\nTicket ${ticket.key}: ${s01a_jira_get_issue.summary || ''}\nUse case: ${s07a_project_key.rows_derived.0.use_case || 'chưa nhận diện được'} → quy trình ${s07b_route.rows_mapped.0.workflow_id || '(không có — AMS chọn tay)'} (${s07a_project_key.rows_derived.0.route_reason || ''})\nCòn thiếu / cần hỏi lại requester: ${s03b_ask_reasons.rows_derived.0.ask_text || 'không — ticket đủ thông tin'}\nMonitor: ${s07d_fields.rows_derived.0.monitor || 'chưa có'}\nPL theo cấu hình: ${s07d_fields.rows_derived.0.pl || 'quy trình tự kết luận sau khi kiểm'} (để trống ô PL = dùng PL này; chỉ chọn khi muốn đổi)\nChạy không? Duyệt ⇒ hỏi lại requester hoặc chuyển quy trình như bộ quét; Từ chối ⇒ dừng.",
+              "summary": "Người hỏi: ${_on_behalf_of || ''}\nTicket ${ticket.key}: ${s01a_jira_get_issue.summary || ''}\nUse case: ${s07a_project_key.rows_derived.0.use_case || 'chưa nhận diện được'} → quy trình ${s07b_route.rows_mapped.0.workflow_id || '(không có — AMS chọn tay)'} (${s07a_project_key.rows_derived.0.route_reason || ''})\nCòn thiếu / cần hỏi lại requester: ${s03b_ask_reasons.rows_derived.0.ask_text || 'không — ticket đủ thông tin'}\nMonitor: ${s07d_fields.rows_derived.0.monitor || 'chưa có'}\nPL: ${s07d_fields.rows_derived.0.pl || 'quy trình tự kết luận sau khi kiểm'} (ghi lên Jira ở bước kết luận)\nChạy không? Duyệt ⇒ hỏi lại requester hoặc chuyển quy trình như bộ quét; Từ chối ⇒ dừng.",
               "ticket_view": {
                 "issue_key": "${ticket.key}",
                 "title": "${s01a_jira_get_issue.summary?}",
@@ -6376,23 +6377,7 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#0",
             "title": "AMS xác nhận chạy tiếp lượt chat (người hỏi dán mã/link ticket): ticket → use case, dữ liệu thiếu, Monitor",
             "type": "approval",
-            "approver_role": "ams.approver",
-            "editable_inputs": [
-              {
-                "name": "pl",
-                "multiple": true,
-                "x-agentos-options-from": {
-                  "server": "jira",
-                  "tool": "jira_get_edit_fields",
-                  "arguments": {
-                    "issue_key": "${ticket.key}"
-                  },
-                  "items": "/items/[id=customfield_10530]/allowed_values",
-                  "value": "value",
-                  "label": "value"
-                }
-              }
-            ]
+            "approver_role": "ams.approver"
           },
           {
             "depends_on": [
@@ -6408,7 +6393,7 @@
             "payload": {
               "title": "Chạy tiếp ticket ${ticket.key} → ${s07a_project_key.rows_derived.0.use_case || 'chưa nhận diện'} và chọn Monitor?",
               "approver_hint": "AMS xác nhận trên AgentOS — Từ chối thì dừng, không ghi gì lên Jira",
-              "summary": "Người hỏi: ${_on_behalf_of || ''}\nTicket ${ticket.key}: ${s01a_jira_get_issue.summary || ''}\nUse case: ${s07a_project_key.rows_derived.0.use_case || 'chưa nhận diện được'} → quy trình ${s07b_route.rows_mapped.0.workflow_id || '(không có — AMS chọn tay)'} (${s07a_project_key.rows_derived.0.route_reason || ''})\nCòn thiếu / cần hỏi lại requester: ${s03b_ask_reasons.rows_derived.0.ask_text || 'không — ticket đủ thông tin'}\nMonitor: ticket chưa có — chọn Monitor ở ô bên dưới (bắt buộc)\nPL theo cấu hình: ${s07d_fields.rows_derived.0.pl || 'quy trình tự kết luận sau khi kiểm'} (để trống ô PL = dùng PL này; chỉ chọn khi muốn đổi)\nChạy không? Duyệt ⇒ gắn Monitor đã chọn, hỏi lại requester hoặc chuyển quy trình như bộ quét; Từ chối ⇒ dừng.",
+              "summary": "Người hỏi: ${_on_behalf_of || ''}\nTicket ${ticket.key}: ${s01a_jira_get_issue.summary || ''}\nUse case: ${s07a_project_key.rows_derived.0.use_case || 'chưa nhận diện được'} → quy trình ${s07b_route.rows_mapped.0.workflow_id || '(không có — AMS chọn tay)'} (${s07a_project_key.rows_derived.0.route_reason || ''})\nCòn thiếu / cần hỏi lại requester: ${s03b_ask_reasons.rows_derived.0.ask_text || 'không — ticket đủ thông tin'}\nMonitor: ticket chưa có — chọn Monitor ở ô bên dưới (bắt buộc)\nPL: ${s07d_fields.rows_derived.0.pl || 'quy trình tự kết luận sau khi kiểm'} (ghi lên Jira ở bước kết luận)\nChạy không? Duyệt ⇒ gắn Monitor đã chọn, hỏi lại requester hoặc chuyển quy trình như bộ quét; Từ chối ⇒ dừng.",
               "ticket_view": {
                 "issue_key": "${ticket.key}",
                 "title": "${s01a_jira_get_issue.summary?}",
@@ -6430,20 +6415,6 @@
                   "table": "ams_monitors",
                   "value": "username",
                   "label": "label"
-                }
-              },
-              {
-                "name": "pl",
-                "multiple": true,
-                "x-agentos-options-from": {
-                  "server": "jira",
-                  "tool": "jira_get_edit_fields",
-                  "arguments": {
-                    "issue_key": "${ticket.key}"
-                  },
-                  "items": "/items/[id=customfield_10530]/allowed_values",
-                  "value": "value",
-                  "label": "value"
                 }
               }
             ]
@@ -6519,7 +6490,7 @@
                 },
                 {
                   "as": "pl_hand",
-                  "expr": "col['pl_decided'] or cell_text(col['plan_pl'])"
+                  "expr": "cell_text(col['plan_pl'])"
                 }
               ]
             },
@@ -7104,7 +7075,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.82.0"
+      "version": "1.83.1"
     },
     {
       "data_classes": [
