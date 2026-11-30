@@ -271,11 +271,16 @@ def test_each_golden_run_sends_exactly_one_card_the_right_way(tmp_path, monkeypa
             assert sent.get("pl") == want_pl, case["id"]
             assert sent.get("pl") != decision and sent.get("monitor") == "monitor.mau01", case["id"]
             assert sent.get("assignee_team") == "" and sent.get("evidence_ref"), case["id"]
+            assert sent.get("skip_narrative") is True, case["id"]
             assert str(sent.get("evidence_filename") or "").startswith("inc-02-2-evidence-"), case["id"]
             note = str(sent.get("ticket_note") or "")
             is_app = _records(vars_["s00c_inputs"]["rows_derived"])[0]["channel"] == "app"
             want_hdr = "||Thông số||PIM||Web||Ảnh App||Kết quả||" if is_app else "||Thông số||PIM||Web||Kết quả||"
-            assert want_hdr in note and "Requester báo:" in note and "SKU:" in note and "Kết luận:" in note, case["id"]
+            assert "Requester báo:" in note and "SKU:" in note and "Kết luận:" in note, case["id"]
+            if decision == "spec_mismatch":
+                assert want_hdr in note, case["id"]
+            else:
+                assert "Thông số chưa đối chiếu được:" in note and want_hdr not in note, case["id"]
             if _records(vars_["s02e_spec_compare"]["rows_derived"])[0]["named_rows_n"] == 0:
                 assert "không xác định được thông số requester nêu" in note.lower(), case["id"]
             cards["wf_ams_w1_02"] += 1
@@ -293,13 +298,14 @@ def test_each_golden_run_sends_exactly_one_card_the_right_way(tmp_path, monkeypa
                 cause = str(sent.get("cause") or "")
                 is_app = _records(vars_["s00c_inputs"]["rows_derived"])[0]["channel"] == "app"
                 want_hdr = "||Thông số||PIM||Web||Ảnh App||Kết quả||" if is_app else "||Thông số||PIM||Web||Kết quả||"
+                assert want_hdr not in cause, case["id"]
                 if cmp0["n_compared"] == 0 and cmp0.get("n_both_empty_named", 0) > 0:
                     assert ev_files == [], case["id"]
-                    assert want_hdr not in cause and "chưa có dữ liệu" in cause, case["id"]
+                    assert "chưa có dữ liệu" in cause and "ảnh đính kèm" not in cause, case["id"]
                 else:
                     assert len(ev_files) == 1 and ev_files[0].get("ref") and str(
                         ev_files[0].get("filename") or "").startswith("inc-02-2-evidence-"), case["id"]
-                    assert want_hdr in cause and "Requester báo:" in cause and "SKU:" in cause and "Kết luận:" in cause, case["id"]
+                    assert "Requester báo:" in cause and "Đã đối chiếu" in cause and "Chi tiết trong ảnh đính kèm." in cause, case["id"]
                     if cmp0["named_rows_n"] == 0:
                         assert "không xác định được thông số requester nêu" in cause.lower(), case["id"]
             else:

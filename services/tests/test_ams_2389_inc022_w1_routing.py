@@ -130,7 +130,7 @@ def test_the_dispatcher_may_hand_over_to_inc022_and_its_contract_holds():
     extra = [i for i in me["definition"]["inputs"] if i["name"] not in ("issue_key", "project_key",
                                                                          "issue_type", "product_ref", "sku", "pl")]
     assert extra and all(i.get("handoff_only") and not i["required"] and i.get("advanced") for i in extra)
-    assert (me["version"], me["status"]) == ("1.2.8", "published")  # 1.2.8 = Rules 1–5 fix & republish (AD-30, 2026-11-30)
+    assert (me["version"], me["status"]) == ("1.2.9", "published")  # 1.2.9 = skip_narrative + concise comment + clean PNG (AD-31, 2026-11-30)
 
 
 def _inc022_w1_case(case_id: str, key: str, *, monitor_name: str | None) -> dict:
