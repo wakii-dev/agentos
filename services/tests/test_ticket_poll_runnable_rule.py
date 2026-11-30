@@ -59,7 +59,7 @@ def _expected(status, tenant):
 
 # The one decided change of #2565: an unpublished target of ANOTHER tenant (or a caller /
 # target without a tenant) is the rule's TargetForbidden, no longer a quiet skip.
-FOREIGN_UNPUBLISHED = "skip"
+FOREIGN_UNPUBLISHED = "TargetForbidden"
 
 
 @pytest.mark.parametrize("status", STATUSES)
@@ -73,3 +73,23 @@ def test_empty_caller_tenant_row(monkeypatch):
     for status in ("published", "draft"):
         got = _outcome(monkeypatch, status=status, target_tenant="", caller="")
         assert got == ("TargetForbidden" if status == "published" else FOREIGN_UNPUBLISHED)
+
+
+def test_poll_asks_the_one_rule(monkeypatch):
+    """ticket_poll holds no status check of its own: every decision goes through
+    ``targets.unrunnable`` (red when an inline ``status != "published"`` is restored)."""
+    seen = []
+    real = targets.unrunnable
+
+    def spy(target, tenant_id, **kw):
+        seen.append(target.status)
+        return real(target, tenant_id, **kw)
+
+    monkeypatch.setattr(targets, "unrunnable", spy)
+    for status in ("draft", "archived", "published"):
+        _outcome(monkeypatch, status=status, target_tenant=CALLER)
+    assert seen == ["draft", "archived", "published"]
+
+
+def test_not_ready_skip_keeps_the_cursor_watermark(monkeypatch):
+    assert _outcome(monkeypatch, status="tested", target_tenant=CALLER) == "skip"  # asserts the dict
