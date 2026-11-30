@@ -2700,6 +2700,17 @@
    "verdict_pass1": "ok",
    "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
   },
+  "SR-17.1#0": {
+   "skill": "Đọc ticket Jira: Monitor, thời điểm cập nhật",
+   "tools": {
+    "jira-requester-read": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "added",
+   "after": {"jira-requester-read.jira_get_issue": [{"definition": "column_derive", "suffix": "lookup", "title": "Dữ kiện ticket: Monitor của ticket (phiên SSO tra DSMS), danh sách tra một dòng {mã shop, email Monitor}"}]},
+   "note": "Spec ams-sr-17-1-go-live (#2593) R-2: đọc ticket bằng PAT của người chạy (jira-requester-read, aegis jira, runner_pat, L0, như INC-12.1#0 / SR-05.1#1) để lấy Monitor và thời điểm cập nhật cho bàn giao WF-W1-02 (monitor, item_version). Workbook cần thêm dòng TT 0 của SR-17.1 với đúng chữ ở 'skill' (như INC-12.1#0). Bước column_derive ngay sau (after, khuôn SR-05.1 s01c / INC-07.1#0) dựng danh sách tra một dòng {mã shop, email Monitor} để mọi lệnh đọc DSMS mang SSO của Monitor (item_actor_sso, spec ams-sr-17-1-go-live AD-10); ticket chưa có Monitor ⇒ danh sách rỗng, không đọc."
+  },
   "SR-17.1#1": {
    "skill": "Tra DSMS: Khu vực; tỉnh thành của shop",
    "tools": {
@@ -2727,13 +2738,12 @@
   "SR-17.1#2": {
    "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
    "tools": {
-    "jira-confluence": [
-     "jira_add_comment",
-     "add_attachment"
+    "jira-write": [
+     "jira_add_comment"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment. #2593 (playbook luồng chuẩn, khuôn SR-05.1 #2525): SR-17.1 không tự ghi Jira — kết luận đi WF-W1-02 → WF-W1-04 (W1-04 ghi comment duy nhất). Bước comment của dòng này (s02a) chuyển từ server cũ jira-confluence sang jira-write trong bản nháp và bị bỏ khỏi pack hoàn chỉnh (overlay omit: jira-write L3, UC không có bước duyệt). Ticket đọc ở bước s00a_jira_get_issue qua jira-requester-read (Monitor, thời điểm cập nhật)."
   },
   "SR-06.1#1": {
    "skill": "Tra: Mục đích; thời gian cần xuất; file template excel",
