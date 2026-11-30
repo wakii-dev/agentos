@@ -128,7 +128,7 @@ def test_the_groups_definition_names_no_group_and_keeps_groups_only():
     assert not any(g in text for g in [*TADS_GROUPS, "jira-administrators"])
     assert "follow_up" not in entry["spec"]["provenance"]  # nothing person-shaped to read
     assert load_pack("library-atlassian-aegis")["pack_version"] == "1.14.0"  # … 1.14.0 Jira image download caps (#2420)
-    assert load_pack("library-table")["pack_version"] == "1.29.0"  # see test_s2b_library_defs for the history
+    assert load_pack("library-table")["pack_version"] == "1.30.0"  # see test_s2b_library_defs for the history
 
 
 def test_production_code_names_no_group_or_role():

@@ -1,5 +1,7 @@
 {
   "_comment": [
+    "#2559 (spec target-readiness): W1-01 1.81.0 — a ticket whose route workflow is not published (or not installed) in the ticket's tenant no longer ends in a FAILED run (TargetNotReady at the hand-off): s07b_route reads table_lookup@1.1.0 (library-table 1.30.0, workflow_column workflow_id) whose op target_readiness blanks the route row (the existing 'no route' state: 23 consumers unchanged) and writes target_cause ('' | not_published | not_found); s03_evaluator gets the fact route_cause, use_case_unknown only for a route with no cause, and the check use_case_unavailable (so the W1-02 ticket_note never says «chưa nhận diện được use case» for a recognised code); s07c_action.degrade_when_skipped: the no-route case needs cause == '' and two new cases (each ending `and not tracking skip`) give the not_published / not_found sentence — one ROUTE sentence per terminal case, AMS chọn quy trình và chạy tay, no card, no comment, no hand-off. wf_ams_w1_01 only; pack_version unchanged.",
+    "#2558 (SR-02.2 chuỗi Vaccine, VADS, nhiều mã đơn): W1-01 1.79.0, ams_required_fields 1.4.0 — THÊM đúng một hàng SR-02.2-VAC order_code `fallback` đứng ngay SAU hàng dự phòng 23 chữ số: mẫu = `(?s)\\A.*?` + mẫu hàng dự phòng (mã ĐẦU TIÊN trong nội dung phiếu). Hàng có nhãn, hàng dự phòng và hàng Mô tả giữ NGUYÊN BẰNG hàng SR-02.1-VAC (SR-02.1-VAC không đổi). Qua biểu thức chung: đúng một mã có nhãn ⇒ mã đó; không có nhãn mà có từ hai mã ⇒ mã đầu tiên (không hỏi lại; wf_ams_sr_02_2_vac 1.1.0 tra tối đa 3 mã); từ hai mã có nhãn (hai dòng SO, hoặc requester sửa «Số đơn đúng: B») ⇒ vẫn hỏi lại đúng như trước. Thứ tự hàng dự phòng được test ghim. Lời hỏi không đổi.",
     "#2087 (SR-02.2 chuỗi Vaccine, VADS): W1-01 1.78.0 — khoá use case `SR-02.2-VAC` (tuyến + ba hàng từ khoá + hàng trường + ba hàng ams_required_fields BẰNG hàng SR-02.1-VAC, chỉ khác use_case — test ép bằng nhau) → wf_ams_sr_02_2_vac; từ khoá VADS: kiểm tra / xem / tra cứu / chọn / áp + khuyến mãi / KM / CTKM (mã KM-dddd-dddd đứng một mình KHÔNG là từ khoá), loại trừ hoá đơn / HĐĐT / HĐ / VAT / Pay_Core / lỗi / phiếu khám / báo cáo / tồn kho; trên VADS «Check thao tác chọn KM trên đơn …» nay vào SR-02.2-VAC (trước đây SR-17.1; golden sr021v_promotion_title_stays_out đổi đúng kỳ vọng đó). routes 1.16.0, keywords 1.24.0, fields 1.31.0, ams_required_fields 1.3.0; làn VADS duy nhất s07c_exam_action nhận thêm wf_ams_sr_02_2_vac, s07c_action loại nó, làn FADS không đổi.",
     "#2086 (SR-02.1 chuỗi Vaccine, VADS): W1-01 1.76.0 — khoá use case `SR-02.1-VAC` (tuyến + ba hàng từ khoá/bảng) → wf_ams_sr_02_1_vac; bảng ams_required_fields 1.2.0 thêm cột `tier` (rỗng = luật có nhãn; `fallback` = bậc dự phòng của CÙNG trường, chỉ nhận khi không luật nào khác của trường khớp) và ba hàng SR-02.1-VAC (order_code có nhãn SO/Chứng từ, order_code dự phòng 23 chữ số bắt đầu 58, description = mục Mô tả); bước s03l_line_values dùng biểu thức chung: một luật SAU không khớp KHÔNG còn ghi đè giá trị của luật TRƯỚC đã khớp, và hàng `fallback` không vào bản chiếu `required` của cổng (kiểm tương đương trên mọi use case hiện có, SR-23.3 W2 s00l_line_values dùng đúng biểu thức đó); Trên VADS «Check log thao tác … đơn hàng» nay vào SR-02.1-VAC (trước đây không vào quy trình nào; test_ams_2132 đổi đúng kỳ vọng đó). routes 1.15.0, keywords 1.22.0 (VADS, none_of mọi cách viết hoá đơn / khuyến mãi / voucher / mã giảm giá / Pay_Core / lỗi), fields 1.30.0; làn VADS duy nhất s07c_exam_action nhận thêm wf_ams_sr_02_1_vac, s07c_action loại nó, làn FADS không đổi.",
     "#2554: SR-23.3 kiểm một số đơn từ nội dung phiếu, nhận mẫu kiểm hóa đơn điện tử của FPT Shop và chuyển riêng theo số đơn. Chỉ nhận một số có nhãn trên cùng dòng từ phiếu hoặc người yêu cầu, trước khi kiểm các mục mô tả.",
@@ -4737,6 +4739,15 @@
         },
         {
           "use_case": "SR-02.2-VAC",
+          "field": "order_code",
+          "label": "mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58)",
+          "pattern": "(?s)\\A.*?(?<![\\da-z])(?P<line_value>58\\d{21})(?![\\da-z])",
+          "source": "text",
+          "ask": "ghi một mã đơn tiêm chủng (23 chữ số, bắt đầu bằng 58) ở dòng SO/Chứng từ hoặc cùng dòng với nhãn Mã đơn",
+          "tier": "fallback"
+        },
+        {
+          "use_case": "SR-02.2-VAC",
           "field": "description",
           "label": "nội dung cần kiểm tra (mục Mô tả)",
           "pattern": "(?m)^ *mo ta(?> loi(?: *\\(actual\\))?|)[ :]+[a-z0-9]|(?s:\\A(?!.*?(?:\\n *(?:shop|ma shop|so|so/chung tu|nguoi bao|mo ta)\\b|ams da tiep nhan ticket))[^\\n]*\\n[^\\n]*[a-z])",
@@ -4745,7 +4756,78 @@
           "tier": ""
         }
       ],
-      "version": "1.3.0"
+      "version": "1.4.0"
+    },
+    {
+      "name": "ams_line_evidence",
+      "version": "1.0.0",
+      "description": "Bằng chứng về số đơn ngoài nhãn chuẩn (#2556), MỘT nguồn cho bước s03g/s00g_order_guard. role=deny: số đứng sau phủ định hoặc nhãn «mã số …» không phải số đơn, bị loại khỏi ứng viên; role=also: số khác mà phiếu nêu cho đơn (số thứ hai trên dòng nhãn, đính chính), chỉ làm ứng viên thứ hai ⇒ hỏi lại một lần, không bao giờ tự cấp số đơn. pattern viết cho chữ đã fold_text, ≤200 ký tự, nhóm (?P<line_value>…).",
+      "columns": [
+        {
+          "name": "use_case",
+          "type": "string"
+        },
+        {
+          "name": "field",
+          "type": "string"
+        },
+        {
+          "name": "role",
+          "type": "string"
+        },
+        {
+          "name": "pattern",
+          "type": "string"
+        },
+        {
+          "name": "note",
+          "type": "string"
+        }
+      ],
+      "rows": [
+        {
+          "use_case": "SR-23.3",
+          "field": "order_code",
+          "role": "deny",
+          "pattern": "\\b(?:khong|ko) phai(?: la)? (?:(?:ma|so) don(?: hang)?|don hang so)\\b(?:[ \\t\\u00a0:*#|=–—-]|\\{color(?::[#\\w]+)?\\})+(?P<line_value>[0-9]{20,25})(?![\\w-])",
+          "note": "phủ định «không phải / ko phải» + nhãn đơn: số này không phải số đơn"
+        },
+        {
+          "use_case": "SR-23.3",
+          "field": "order_code",
+          "role": "deny",
+          "pattern": "\\b(?:ma|so) so (?:giao dich|hoa don|van don|thanh toan|phieu|tracking)(?: [a-z]+){0,3}(?:[ \\t\\u00a0:*#|=–—-]|\\{color(?::[#\\w]+)?\\})+(?P<line_value>[0-9]{20,25})(?![\\w-])",
+          "note": "«mã số / số SO» + tên một loại mã KHÁC (giao dịch, hóa đơn, vận đơn, thanh toán, phiếu, tracking): không phải số đơn; từ chỉ đơn (đặt hàng, mua hàng…) không bị loại"
+        },
+        {
+          "use_case": "SR-23.3",
+          "field": "order_code",
+          "role": "also",
+          "pattern": "\\b(?:ma|so) don(?: hang)?[^\\w\\n]{1,8}[0-9]{20,25}[^\\w\\n]*(?:\\([^)\\n]{0,20}\\)[^\\w\\n]*)?(?:(?:va|and|hoac|or) +(?:(?:(?:ma|so) )?don(?: hang)?[^\\w\\n]+)?)?(?P<line_value>[0-9]{20,25})(?![\\w-])",
+          "note": "số thứ hai đứng liền sau số đơn trên dòng nhãn (dấu cách, phẩy, gạch, ngoặc ghi chú, «và»)"
+        },
+        {
+          "use_case": "SR-23.3",
+          "field": "order_code",
+          "role": "also",
+          "pattern": "(?:\\b(?:ma|so) don(?: hang)?|(?:(?m:^)|[,;.!?])[^a-z\\n]{0,20}don(?: hang)?)(?: (?:dung|phai|moi|chinh xac|thuc te)(?: la)?| la)[^0-9a-z]{1,8}(?P<line_value>[0-9]{20,25})(?![\\w-])",
+          "note": "đính chính có chữ đơn: «mã đơn đúng là / phải là / mới / thực tế là X»"
+        },
+        {
+          "use_case": "SR-23.3",
+          "field": "order_code",
+          "role": "also",
+          "pattern": "(?:(?m:^)|[,;.!?]) *(?:dung|phai|moi|chinh xac|thuc te) la[^0-9a-z]{1,8}(?P<line_value>[0-9]{20,25})(?![\\w-])",
+          "note": "đính chính đầu mệnh đề: «, đúng là X»"
+        },
+        {
+          "use_case": "SR-23.3",
+          "field": "order_code",
+          "role": "also",
+          "pattern": "(?:\\b(?:ma|so) don(?: hang)?|(?m:^)[^a-z\\n]*don(?: hang)?) (?:khac|kia|thu [a-z]+|[0-9]{1,2})[^0-9a-z]{1,8}(?P<line_value>[0-9]{20,25})(?![\\w-])",
+          "note": "«đơn khác / đơn kia / đơn thứ hai / đơn 2» + số: phiếu tự nói còn một đơn khác"
+        }
+      ]
     }
   ],
   "worker": {
@@ -5039,11 +5121,12 @@
               ],
               "right_on": [
                 "use_case"
-              ]
+              ],
+              "workflow_column": "workflow_id"
             },
             "skill_ref": {
               "skill_id": "table_lookup",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.2",
             "title": "Chuyển sang workflow use case tương ứng (7.2)",
@@ -5680,10 +5763,72 @@
           },
           {
             "depends_on": [
+              "s03l_line_values"
+            ],
+            "id": "s03g_order_guard",
+            "inputs": {
+              "rows": [
+                {
+                  "evidence": "${table.ams_line_evidence}",
+                  "line_matches": "${s03l_line_values.rows_derived.0.line_matches}",
+                  "line_rules": "${s03l_line_values.rows_derived.0.line_rules}",
+                  "line_text": "${s03l_line_values.rows_derived.0.line_text}",
+                  "order_code_in": "${s03l_line_values.rows_derived.0.order_code}",
+                  "use_case": "${s03l_line_values.rows_derived.0.use_case}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "ev",
+                  "expr": "[r for r in (col['evidence'] or []) if r['use_case'] == col['use_case']]"
+                },
+                {
+                  "as": "hits",
+                  "expr": "[sorted(set([regex_extract(m, r['pattern'], 1) for m in regex_findall(col['line_text'], r['pattern'])])) if col['line_text'] and len(col['line_text']) <= 10000 else [] for r in col['ev']]"
+                },
+                {
+                  "as": "prim",
+                  "expr": "[m for i, r in enumerate(col['line_rules']) if r['field'] == 'order_code' and cell_text(map_value('tier', r, '')) != 'fallback' for m in col['line_matches'][i]]"
+                },
+                {
+                  "as": "denied",
+                  "expr": "[m for i, r in enumerate(col['ev']) if r['role'] == 'deny' for m in col['hits'][i]]"
+                },
+                {
+                  "as": "alts",
+                  "expr": "[m for i, r in enumerate(col['ev']) if r['role'] == 'also' for m in col['hits'][i]]"
+                },
+                {
+                  "as": "base",
+                  "expr": "[m for m in col['prim'] if m not in col['denied']]"
+                },
+                {
+                  "as": "cands",
+                  "expr": "sorted(set(col['base'] + [m for m in col['alts'] if m not in col['denied']])) if col['base'] else []"
+                },
+                {
+                  "as": "order_code",
+                  "expr": "col['order_code_in'] if not col['ev'] else (col['cands'][0] if len(col['cands']) == 1 else '')"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Số đơn duy nhất: loại số bị phủ định, hỏi lại khi phiếu nêu số khác",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
               "s07a_project_key",
               "s03r_required_agent_comments",
               "s08k_confirm_gate",
-              "s03l_line_values"
+              "s03l_line_values",
+              "s03g_order_guard"
             ],
             "id": "s03r_required",
             "inputs": {
@@ -5696,7 +5841,7 @@
                   "comments": "${s01a_jira_get_issue.comments?}",
                   "attachments": "${s01a_jira_get_issue.attachments?}",
                   "provided": {
-                    "order_code": "${s03l_line_values.rows_derived.0.order_code?}",
+                    "order_code": "${s03g_order_guard.rows_derived.0.order_code?}",
                     "payment_method": "${s02_detect.extraction.data.payment_method?}",
                     "return_order_code": "${s02_detect.extraction.data.return_order_code?}",
                     "export_purpose": "${s02_detect.extraction.data.export_purpose?}",
@@ -5796,7 +5941,8 @@
                   "jira_never_logged_in": "${s08h_jira_login_state.rows_derived.0.never_logged_in || 0}",
                   "jira_state": "${s08j_access_login_state.rows_derived.0.jira_state || ''}",
                   "confluence_state": "${s08j_access_login_state.rows_derived.0.conf_state || ''}",
-                  "any_system_ready": "${s08j_access_login_state.rows_derived.0.any_ready || 0}"
+                  "any_system_ready": "${s08j_access_login_state.rows_derived.0.any_ready || 0}",
+                  "route_cause": "${s07b_route.rows_mapped.0.target_cause || ''}"
                 }
               ]
             },
@@ -5821,11 +5967,34 @@
                       "column": "route_workflow",
                       "op": "==",
                       "value": ""
+                    },
+                    {
+                      "column": "route_cause",
+                      "op": "==",
+                      "value": ""
                     }
                   ],
                   "id": "use_case_unknown",
                   "match": "all",
                   "reason": "chưa nhận diện được use case",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "route_workflow",
+                      "op": "==",
+                      "value": ""
+                    },
+                    {
+                      "column": "route_cause",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "use_case_unavailable",
+                  "match": "all",
+                  "reason": "mã use case của phiếu chưa có quy trình đang áp dụng cho dự án này",
                   "severity": "error"
                 },
                 {
@@ -6480,7 +6649,15 @@
                 },
                 {
                   "reason": "Chưa nhận diện được quy trình xử lý cho ticket này (${s07a_project_key.rows_derived.0.route_reason || 'mã use case không có trong bảng quy trình'}) — AMS chọn quy trình và chạy tay.",
-                  "when": "not s07b_route.rows_mapped.0.workflow_id and not s01t_tracking.rows_derived.0.skip"
+                  "when": "not s07b_route.rows_mapped.0.workflow_id and (s07b_route.rows_mapped.0.target_cause or '') == '' and not s01t_tracking.rows_derived.0.skip"
+                },
+                {
+                  "reason": "Quy trình xử lý cho mã ${s07a_project_key.rows_derived.0.use_case} hiện chưa được áp dụng cho dự án ${s07a_project_key.rows_derived.0.project_key} — AMS chọn quy trình và chạy tay.",
+                  "when": "not s07b_route.rows_mapped.0.workflow_id and s07b_route.rows_mapped.0.target_cause == 'not_published' and not s01t_tracking.rows_derived.0.skip"
+                },
+                {
+                  "reason": "Quy trình xử lý cho mã ${s07a_project_key.rows_derived.0.use_case} chưa được cài đặt cho dự án ${s07a_project_key.rows_derived.0.project_key} — AMS chọn quy trình và chạy tay.",
+                  "when": "not s07b_route.rows_mapped.0.workflow_id and s07b_route.rows_mapped.0.target_cause == 'not_found' and not s01t_tracking.rows_derived.0.skip"
                 },
                 {
                   "reason": "Ticket chưa có Monitor — đã chuyển AMS gắn Monitor (W1-02).",
@@ -6880,7 +7057,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.78.0"
+      "version": "1.81.0"
     },
     {
       "data_classes": [

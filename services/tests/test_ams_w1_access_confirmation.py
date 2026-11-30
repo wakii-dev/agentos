@@ -31,10 +31,21 @@ if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 
 
-def long_chau_scanner_lines() -> list[str]:
+def scanner_lines() -> list[str]:
+    """The W1-01 golden minus the two FADS order lanes; cases of both tenants (replay with
+    ``run_golden_by_tenant``: each case runs in its own ``tenant``)."""
     header, *cases = GOLDEN.read_text("utf-8").splitlines()
     # The two FADS order lanes are exercised by their own fptshop scanner replays.
     return [header, *(line for line in cases if not json.loads(line)["id"].startswith(("sr231_", "sr233_")))]
+
+
+def replay_scanner(tmp_path, pack, model) -> None:
+    """Replay :func:`scanner_lines` — each case in its own tenant — and require strict 1.0."""
+    from services.tests._golden_fake_engine import assert_all_strict, run_golden_by_tenant
+
+    results = run_golden_by_tenant(scanner_lines(), tmp_path, pack, model=model)
+    assert set(results) == {"fptshop", "long_chau"}
+    assert_all_strict(results)
 
 
 def _pack() -> dict:
@@ -147,19 +158,15 @@ def definitions():
 
 def test_access_confirmation_golden_passes_offline(definitions, tmp_path, ocr_double):
     """The ``access_confirm_*`` cases of the W1-01 golden (with its config line)."""
-    from services.tests._golden_fake_engine import run_golden
+    from services.tests._golden_fake_engine import assert_all_strict, run_golden_by_tenant
 
     lines = [ln for ln in GOLDEN.read_text(encoding="utf-8").splitlines() if ln.strip()]
     picked = [lines[0]] + [ln for ln in lines[1:]
                            if json.loads(ln)["id"].startswith("access_confirm_")]
     assert len(picked) == 9
-    golden = tmp_path / "wf_ams_w1_01_access.jsonl"
-    golden.write_text("\n".join(picked) + "\n", encoding="utf-8")
-    rc, scores, _ = run_golden(golden, tmp_path / "out", definitions, tenant=TENANT,
-                               model=_model)
-    assert rc == 0, [c for c in scores["cases"] if not c["strict"]]
-    assert scores["metrics"]["decision_strict"] == 1.0
-    assert scores["metrics"]["unapproved_writes"] == 0
+    results = run_golden_by_tenant(picked, tmp_path, _pack(), model=_model)
+    assert set(results) == {TENANT}
+    assert_all_strict(results)
 
 
 def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval():
@@ -176,13 +183,13 @@ def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval
                      "s08b_confirm_extract", "s08c_confirm_facts", "s08k_confirm_gate",
                      "s08g_jira_get_user_access", "s08h_jira_login_state",
                      "s08i_confluence_find_user", "s08j_access_login_state",
-                     "s03r_required_agent_comments", "s03l_comment_history", "s03l_line_values", "s03r_required", "s03r_required_values",
+                     "s03r_required_agent_comments", "s03l_comment_history", "s03l_line_values", "s03g_order_guard", "s03r_required", "s03r_required_values",
                      "s03_evaluator",
                      "s03b_ask_reasons", "s05a_ask_text", "s06_chat_confirm",
                      "s06m_chat_confirm_monitor", "s08m_confirm_data", "s07g_chat_decided",
                      "s07f_transition_handoff", "s07e_fields_handoff", "s04_approval",
                      "s05_jira_add_comment", "s07c_action", "s07c_exam_action", "s07c_order_action"]
-    assert wf["version"] == "1.78.0"  #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2451: #2450 (12736556)
+    assert wf["version"] == "1.81.0"  #2559: W1-01 1.81.0 (route readiness); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2451: #2450 (12736556)
     steps = _steps()
     # #2451: + the two chat-run cards (#2201, #2380); writes still follow s04 only
     assert [s["id"] for s in steps.values() if s["type"] == "approval"] == [

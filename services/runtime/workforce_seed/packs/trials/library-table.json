@@ -74,6 +74,121 @@
       ]
     },
     {
+      "skill_id": "table_lookup",
+      "version": "1.1.0",
+      "params": {
+        "left_on": [
+          "decision"
+        ],
+        "right_on": [
+          "code"
+        ],
+        "workflow_column": "workflow_id"
+      },
+      "tenant": "t1",
+      "workflows": [
+        {
+          "id": "wf_ok.t1",
+          "tenant_id": "t1",
+          "status": "published",
+          "canonical": "wf_ok"
+        },
+        {
+          "id": "wf_old.t1",
+          "tenant_id": "t1",
+          "status": "archived",
+          "canonical": "wf_old"
+        },
+        {
+          "id": "wf_far.t2",
+          "tenant_id": "t2",
+          "status": "published",
+          "canonical": "wf_far"
+        }
+      ],
+      "inputs": {
+        "rows": [
+          {
+            "ref": "A",
+            "decision": "ok"
+          },
+          {
+            "ref": "B",
+            "decision": "old"
+          },
+          {
+            "ref": "C",
+            "decision": "gone"
+          },
+          {
+            "ref": "D",
+            "decision": "far"
+          },
+          {
+            "ref": "E",
+            "decision": "none"
+          }
+        ],
+        "reference": [
+          {
+            "code": "ok",
+            "workflow_id": "wf_ok"
+          },
+          {
+            "code": "old",
+            "workflow_id": "wf_old"
+          },
+          {
+            "code": "gone",
+            "workflow_id": "wf_gone"
+          },
+          {
+            "code": "far",
+            "workflow_id": "wf_far"
+          }
+        ]
+      },
+      "expect": {
+        "rows_mapped": [
+          {
+            "ref": "A",
+            "workflow_id": "wf_ok",
+            "target_cause": "",
+            "target_unready_id": "",
+            "_join_status": "both"
+          },
+          {
+            "ref": "B",
+            "workflow_id": null,
+            "target_cause": "not_published",
+            "target_unready_id": "wf_old",
+            "_join_status": "left_only"
+          },
+          {
+            "ref": "C",
+            "workflow_id": null,
+            "target_cause": "not_found",
+            "target_unready_id": "wf_gone",
+            "_join_status": "left_only"
+          },
+          {
+            "ref": "D",
+            "workflow_id": null,
+            "target_cause": "not_found",
+            "target_unready_id": "wf_far",
+            "_join_status": "left_only"
+          },
+          {
+            "ref": "E",
+            "workflow_id": null,
+            "target_cause": "",
+            "target_unready_id": "",
+            "_join_status": "left_only"
+          }
+        ]
+      }
+    },
+    {
       "skill_id": "column_derive",
       "version": "1.0.0",
       "params": {

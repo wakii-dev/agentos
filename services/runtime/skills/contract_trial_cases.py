@@ -18,6 +18,9 @@ rules §3.2). The case is DATA, shipped beside the library pack in
                               | {"docx": ["paragraph with {{marker}}", ...]}},
                 "objects":  {"minio://<bucket>/<key>": {"text": "..."} | {"base64": "..."}},
                 "fetch_data": {"<fetch op id>": rows},                # a source snapshot
+                "tenant":   "<run tenant>",                            # with workflows (below)
+                "workflows": [{"id": "<row id>", "tenant_id": "<tenant>", "status": "published",
+                               "canonical": "<id without the tenant suffix>"}],
                 "refuse":   [{"params": {...}, "match": "<validator path>"}],
                 "clock":    {"at": "<ISO with offset>", "tz": "<IANA zone>"}}]}  # frozen run clock
 
@@ -30,6 +33,11 @@ rules §3.2). The case is DATA, shipped beside the library pack in
 * ``templates`` (S2a) builds a synthetic workbook (one sheet, one header row) per run input
   a report ``template`` deliverable fills — the run's ``template_files`` seam, no real file;
   ``{"docx": [paragraph, …]}`` builds a minimal Word form instead (hr-16, ``template_docx_fill``);
+* ``workflows`` + ``tenant`` (#2559) are the ``workflows`` table and the run tenant a
+  ``target_readiness`` op reads — REQUIRED for a skill that uses that op (a trial without them
+  is an authoring error, never a pass). The table double only ANSWERS the two reads of
+  ``triggers.targets`` (``find_target``, ``tenant_instance``); the runnable rule stays
+  ``targets.unrunnable``, decided by the op itself;
 * ``objects`` (S2b) are the synthetic files behind the object-store refs a ``read_ref`` op
   reads (``extra["ref_objects"]``, trial only — a trial never opens the object store);
 * ``fetch_data`` (#1851) is the snapshot a ``fetch`` op returns (``extra["fetch_data"]``,
@@ -59,7 +67,46 @@ CASES_DIR = Path(__file__).resolve().parents[1] / "workforce_seed" / "packs" / "
 COMPILED_OPS = frozenset({"workflow_call"})
 _CASE_KEYS = frozenset({"skill_id", "version", "params", "inputs", "expect", "simulated",
                         "compile", "refuse", "templates", "objects", "clock",
-                        "fetch_data"})
+                        "fetch_data", "tenant", "workflows"})
+
+
+_ROW_KEYS = ("id", "tenant_id", "status", "canonical")
+
+
+class _WorkflowRows:
+    """The ``workflows`` table of a trial: rows ``{id, tenant_id, status, canonical}``. It answers
+    the two reads of ``triggers.targets`` and decides NOTHING (the rule is ``unrunnable``). Any
+    other SQL fails loud, so a changed read in ``targets.py`` cannot pass a trial on a stale
+    double (``test_contract_trial_target_readiness`` ties both to the real functions)."""
+
+    #: the two reads, recognised by the text ``targets.find_target`` / ``tenant_instance`` send
+    FIND = "FROM workflows w LEFT JOIN workers k ON k.worker_id = w.worker_id WHERE w.id = %s"
+    CANONICAL = "definition_json -> '_pack_ref' ->> 'workflow_id' AS canonical"
+
+    def __init__(self, rows: list[dict]) -> None:
+        for n, row in enumerate(rows):
+            missing = [k for k in _ROW_KEYS if not isinstance(row, dict) or k not in row]
+            if missing:
+                raise ValueError(f"workflows row #{n + 1} lacks {missing} "
+                                 f"(every row needs {list(_ROW_KEYS)})")
+        self.rows = {str(r["id"]): r for r in rows}
+
+    def _conn(self):
+        from contextlib import nullcontext
+
+        return nullcontext()
+
+    def _fetchone(self, _conn: Any, sql: str, params: tuple) -> dict | None:
+        row = self.rows.get(str(params[0]))
+        if self.CANONICAL in sql and len(params) == 2:  # tenant_instance: this tenant's row
+            return ({"canonical": row["canonical"]}
+                    if row and row["tenant_id"] == params[1] else None)
+        if self.FIND in sql and len(params) == 1:  # find_target: the row of any tenant
+            if row is None:
+                return None
+            return {"id": row["id"], "tenant_id": row["tenant_id"], "status": row["status"],
+                    "worker_id": "", "definition_json": {}, "created_by": "", "owner_sub": ""}
+        raise AssertionError(f"contract-trial workflows double: unexpected read {sql!r}")
 
 
 def _error(where: str, message: str) -> Exception:
@@ -193,6 +240,16 @@ def _run(spec: dict, case: dict, where: str) -> None:
                              "ref_objects": _objects(case.get("objects") or {}),
                              "fetch_data": {str(k): pd.DataFrame(v) for k, v
                                             in (case.get("fetch_data") or {}).items()}}
+    uses_readiness = any(op.get("kind") == "target_readiness" for op in spec.get("operations") or [])
+    if uses_readiness and (case.get("workflows") is None or not case.get("tenant")):
+        raise _error(where, "the skill uses target_readiness: its contract case must declare "
+                            "`workflows` (the table rows) and `tenant` (the run tenant)")
+    if case.get("workflows") is not None:
+        try:
+            table = _WorkflowRows(case["workflows"])
+        except ValueError as exc:
+            raise _error(where, str(exc)) from exc
+        extra.update(store=table, tenant_id=str(case.get("tenant") or ""))
     if case.get("clock"):  # the frozen run clock a real run stamps (trial_runner shape)
         from ..run_param_check import PARAM_CLOCK_KEY
 

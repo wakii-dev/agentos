@@ -138,7 +138,7 @@ def get_delegation_level(type_id: str) -> DelegationLevel:
 #: ADR-0073) and ``workflow_call`` (handoff, ADR-0093).
 SKILL_TYPE_OP_FAMILY: dict[str, frozenset[str]] = {
     "transform": frozenset({"merge", "aggregate", "transform", "derive_column", "pivot", "unpivot",
-                            "interval_continuity", "comment_staleness", "requester_version", "actor_readiness", "path_template_lookup", "plan_time_slices"}),  # + read_ref in fetch: factory S2b
+                            "interval_continuity", "comment_staleness", "requester_version", "actor_readiness", "path_template_lookup", "plan_time_slices", "target_readiness"}),  # + read_ref in fetch: factory S2b
     "reconcile": frozenset({"reconcile"}),
     "fetch": frozenset({"fetch", "read_ref"}),
     "report": frozenset({"report"}),

@@ -27,30 +27,47 @@ def _rows(use_case, rows=None):
     return [r for r in (_table("ams_required_fields")["rows"] if rows is None else rows) if r["use_case"] == use_case]
 
 
+def _expected_rows22(rows):
+    """#2558: the SR-02.1-VAC rows with the use case swapped, plus EXACTLY ONE added row right after the list (fallback) row:
+    the same pattern anchored at the start of the text, i.e. the FIRST code. One grammar (the table's), no second regex."""
+    base = _rows(VAC21, rows)
+    fb = next(i for i, r in enumerate(base) if r["tier"] == "fallback")
+    added = dict(base[fb], pattern="(?s)\\A.*?" + base[fb]["pattern"])
+    return [dict(r, use_case=VAC22) for r in base[:fb + 1] + [added] + base[fb + 1:]]
+
+
 def _same_modulo_use_case(rows):
-    return [dict(r, use_case=VAC21) for r in _rows(VAC22, rows)] == _rows(VAC21, rows)
+    return _rows(VAC22, rows) == _expected_rows22(rows)
 
 
 def test_the_rows_of_sr022_are_the_rows_of_sr021_only_the_use_case_differs():
-    assert len(_rows(VAC22)) == 3 and _same_modulo_use_case(None)
+    assert len(_rows(VAC22)) == len(_rows(VAC21)) + 1 == 4 and _same_modulo_use_case(None)
 
 
 def test_a_drifting_row_is_caught_so_the_two_sets_cannot_fork_into_a_second_source():
     rows = json.loads(json.dumps(_table("ams_required_fields")["rows"]))
     next(r for r in rows if r["use_case"] == VAC22 and r["field"] == "order_code" and not r["tier"])["pattern"] += "|x"
     assert not _same_modulo_use_case(rows)
+    rows = json.loads(json.dumps(_table("ams_required_fields")["rows"]))
+    next(r for r in rows if r["use_case"] == VAC22 and r["pattern"].startswith("(?s)"))["pattern"] += "x"
+    assert not _same_modulo_use_case(rows)
+    rows = json.loads(json.dumps(_table("ams_required_fields")["rows"]))
     next(r for r in rows if r["use_case"] == VAC22 and r["field"] == "description")["ask"] = "khác"
     assert not _same_modulo_use_case(rows)
 
 
 def test_every_real_shaped_vaccine_ticket_yields_its_code_and_its_description_bit_under_the_new_use_case():
-    assert _wrong(run_gate([t for _n, t, _c, _d in VECTORS], use_case=VAC22)) == []
+    from services.tests.test_ams_2558_sr022_vac_multi_order import _wrong22
+
+    assert _wrong22(_table("ams_required_fields")["rows"]) == set()  # the 5 two-code vectors read the FIRST code (#2558); the other 30 are unchanged
 
 
 def test_a_use_case_without_rows_reads_nothing_so_the_rows_are_what_the_vectors_pin():
     got = run_gate([t_ for _n, t_, _c, _d in VECTORS], use_case="SR-02.9-NOROWS")
     assert {c for c, _p, _v in got} == {""} and all(p == [] for _c, p, _v in got)
-    assert _wrong(run_gate([t_ for _n, t_, _c, _d in VECTORS], use_case=VAC22)) == []
+    from services.tests.test_ams_2558_sr022_vac_multi_order import _wrong22
+
+    assert _wrong22(_table("ams_required_fields")["rows"]) == set()
 
 
 def test_the_ask_texts_read_after_the_ticket_greeting_and_name_no_promotion_word():
@@ -108,7 +125,7 @@ def test_a_string_that_looks_like_a_promotion_code_but_is_not_in_the_form_is_sho
     rec = lambda s: (lambda t: t["records"] if isinstance(t, dict) else t)(run["outputs"][s]["rows_derived"])[0]  # noqa: E731
     assert rec("s00b_ticket_facts")["promo_asked"] == [] and [m.lower() for m in rec("s00b_ticket_facts")["promo_malformed"]] == [text.lower()]
     check = rec("s02c_check")
-    assert rec("s01b_order_facts")["promo_lookup"] == [] and (run["outputs"].get("s02a_get_vaccine_promotion") or {}).get("count", 0) == 0  # nothing reaches the tool
+    assert rec("s01c_promo_plan")["promo_lookup"] == [] and (run["outputs"].get("s02a_get_vaccine_promotion") or {}).get("count", 0) == 0  # nothing reaches the tool
     assert "chuỗi giống mã khuyến mãi nhưng không đúng dạng" in check["malformed_note"] and text.upper() in check["malformed_note"]
     assert "phiếu chưa nêu mã" not in check["summary_text"]  # the ticket DID name something
 

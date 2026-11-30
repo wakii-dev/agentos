@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2558 (SR-02.2 chuỗi Vaccine, nhiều mã đơn): wf_ams_sr_02_2_vac 1.1.0 (tenant long_chau) đọc tối đa 3 mã đơn của phiếu thay vì hỏi lại (mã có nhãn SO luôn đứng đầu, mã thứ 4 trở đi ghi chú cho AMS, không tự gửi phản hồi), mỗi mã khuyến mãi tra một lần cho cả phiếu (tối đa 5), mỗi đơn một kết luận, một ảnh bằng chứng mỗi đơn. ams_w2_conclusions 1.44.0: độ ưu tiên (priority) của 7 hàng SR-02.2-VAC thành 1..7 (order_not_found 1, promotion_not_found 2, not_on_order_unknown 3, not_on_order_reason 4, applied_config_differs 5, no_promo_on_order 6, applied_ok 7; số nhỏ thắng) để chọn kết luận của cả phiếu như INC-21.1. Chỉ hàng SR-02.2-VAC đổi. Pack 0.7.13, không workflow nào khác tăng version. Đơn nào chưa kiểm được ⇒ dừng cả phiếu, nêu từng đơn.",
     "#2087 (SR-02.2 chuỗi Vaccine, VADS): wf_ams_sr_02_2_vac 1.0.2 (tenant long_chau) kiểm thông tin khuyến mãi trên đơn tiêm chủng — đọc đơn 1 lần (vac-order-check-read) rồi từng mã khuyến mãi người yêu cầu nêu (vac-promotion-read, vòng có chặn tối đa 5 lời gọi), đều bằng phiên SSO của Monitor. Mã KM-MMYY-NNNN (MM 01-12) lấy từ nội dung phiếu, tuỳ chọn; mã sai dạng chỉ hiển thị, không tra. Mã chỉ có trên đơn được tra và hiển thị nhưng KHÔNG quyết định kết luận. Ngày so theo NGÀY giờ Việt Nam (ngày cuối gồm), giờ so theo phút, shop theo shopConditions; sản phẩm, kênh, loại đơn, số tiền chỉ hiện. Không có mã = code null trong câu trả lời thành công; mã trả về khác mã hỏi hoặc lỗi = chưa đọc được. Kết luận «theo cấu hình hiện tại». Chỉ «không tìm thấy đơn» và «không tìm thấy mã khuyến mãi» đi thẳng W1-04; «có trên đơn» đi W1-02 kèm phản hồi; còn lại gợi ý cho AMS (W1-02) hoặc dừng trung tính. ams_w2_conclusions 1.43.0 (+7 hàng SR-02.2-VAC/VADS), library-vac-sales 1.2.0 (+ kỹ năng vac-promotion-read), không workflow nào khác tăng version. Pack 0.7.12.",
     "#2086 (SR-02.1 chuỗi Vaccine, VADS): wf_ams_sr_02_1_vac 1.0.1 (tenant long_chau) kiểm thao tác trên đơn tiêm chủng — đọc 1 lần getVaccineOrderCheck (server vac-order-check-read, phiên SSO của Monitor), 403 + OMSAPI:00602 = không có đơn, mọi lỗi khác = dừng trung tính cho AMS; giờ có múi giờ (Z) đổi sang giờ Việt Nam, giờ từng bước (employees[], paymentMethods[]) hiển thị đúng như hệ thống trả kèm «giờ theo hệ thống ghi nhận». Bảng ams_vac_employee_steps 1.0.1 — nhãn bước (đều kèm «(bước n)», tên CHỜ AMS xác nhận): số + mô tả theo vaccine/vaccine-reward-point/vaccine-reward-point-rule OrderStepEnum.cs:5-42; tên thành viên dùng thật ở vaccine/vaccine-rsa-v2-service (printCenter.service.ts:1315-1323, orders-family-package.service.ts:1772 getStep4 = EmployeeCancel = «Thao tác hủy», không có nghĩa đơn đã hủy; updateStep12 = đẩy đơn; depositCancel.service.ts:563); mã khác = «bước n». Giờ từng bước đổi định dạng dd/MM/yyyy HH:mm:ss, không đổi múi giờ. ams_w2_conclusions 1.42.0 (+2 hàng SR-02.1-VAC/VADS: đọc được → W1-02 PL Vaccine, không có đơn → W1-04); SR-23.3 1.2.2: s00l_line_values dùng biểu thức chung mới (một luật sau không khớp không còn ghi đè luật trước đã khớp); các workflow khác đọc bảng đổi KHÔNG tăng version (cổng chỉ chặn khi không reader nào tăng; workflow mới + SR-23.3 đã tăng; tránh chạy lại phiếu đã kết luận qua rerun_on_target_upgrade). Pack 0.7.11.",
     "#2554: SR-23.3 1.2.0 đọc bằng phiên của Monitor, nhận các mục bắt buộc từ phiếu và trình kết luận có ảnh hoặc phản hồi khi đơn không tồn tại. Bảng kết luận 1.41.0.",
@@ -253,7 +254,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.43.0",
+        "version": "1.44.0",
         "columns": [
           {
             "name": "team",
@@ -1407,7 +1408,7 @@
             "epic": "",
             "labels": [],
             "in_masterdata": true,
-            "priority": 1,
+            "priority": 7,
             "requester_reply_result": "AMS đã kiểm tra khuyến mãi trên đơn: {codes} có ghi nhận trên đơn.",
             "requester_reply_cause": "{detail}",
             "pl_classify_only": false
@@ -1422,7 +1423,7 @@
             "epic": "",
             "labels": [],
             "in_masterdata": true,
-            "priority": 1,
+            "priority": 5,
             "requester_reply_result": "",
             "requester_reply_cause": "",
             "pl_classify_only": false
@@ -1437,7 +1438,7 @@
             "epic": "",
             "labels": [],
             "in_masterdata": true,
-            "priority": 1,
+            "priority": 4,
             "requester_reply_result": "",
             "requester_reply_cause": "",
             "pl_classify_only": false
@@ -1452,7 +1453,7 @@
             "epic": "",
             "labels": [],
             "in_masterdata": true,
-            "priority": 1,
+            "priority": 3,
             "requester_reply_result": "",
             "requester_reply_cause": "",
             "pl_classify_only": false
@@ -1467,7 +1468,7 @@
             "epic": "",
             "labels": [],
             "in_masterdata": true,
-            "priority": 1,
+            "priority": 6,
             "requester_reply_result": "",
             "requester_reply_cause": "",
             "pl_classify_only": false
@@ -1482,7 +1483,7 @@
             "epic": "",
             "labels": [],
             "in_masterdata": false,
-            "priority": null,
+            "priority": 1,
             "requester_reply_result": "AMS chưa tìm thấy đơn theo mã đã cung cấp.",
             "requester_reply_cause": "Hệ thống bán hàng báo không có đơn theo mã này.",
             "pl_classify_only": false
@@ -1497,7 +1498,7 @@
             "epic": "",
             "labels": [],
             "in_masterdata": false,
-            "priority": null,
+            "priority": 2,
             "requester_reply_result": "AMS chưa tìm thấy chương trình khuyến mãi {codes} trên hệ thống khuyến mãi.",
             "requester_reply_cause": "Hệ thống khuyến mãi không có mã này.",
             "pl_classify_only": false

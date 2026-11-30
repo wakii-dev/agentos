@@ -50,6 +50,8 @@ REPLY_NOTE_HANDOFFS = {
     (W2, "wf_ams_inc_08_1", "s03h_handoff"), (W2, "wf_ams_inc_21_1", "s05h_handoff"),
     (W2, "wf_ams_sr_22_1", "s03e_handoff"), (W2, "wf_ams_sr_13_1", "s06_handoff"),
     (W2, "wf_ams_sr_02_1_vac", "s03e_handoff"),  # #2086 SR-02.1 VAC
+    (W2, "wf_ams_sr_02_2_vac", "s03e_handoff"),  # #2087 SR-02.2 VAC
+    (W2, "wf_ams_sr_23_1", "s03e_handoff"), (W2, "wf_ams_sr_23_3", "s03e_handoff"),  # #2554
     (W2, "wf_ams_inc_14_1", "s03e_handoff"),  # INC-14.1 2.1.0 (#2171, merged 2026-11-26)
     (W2, "wf_ams_inc_06_1", "s03d_handoff"),  # INC-06.1 2.3.0 carrier_match ⇒ phản hồi người báo (#2499)
     (W4, "wf_ams_inc_02_3", "s03e_handoff"), (W5, "wf_ams_sr_04_2", "s07a_handoff_w102"),
@@ -578,7 +580,7 @@ def test_inc_21_1_note_carries_each_skus_result_and_cause():
 
 @pytest.mark.parametrize(("stem", "wid", "version"), [
     (W4, "wf_ams_inc_02_3", "1.9.0"), (W2, "wf_ams_inc_08_1", "1.11.0"),
-    (W2, "wf_ams_sr_13_1", "2.2.1"), (W6, "wf_ams_sr_05_1", "1.5.3")])  # SR-05.1: #2504 #2525 #2532, 1.5.3: #2534
+    (W2, "wf_ams_sr_13_1", "2.2.2"), (W6, "wf_ams_sr_05_1", "1.5.3")])  # SR-05.1: #2504 #2525 #2532, 1.5.3: #2534
 def test_the_fixed_use_cases_are_republished_with_a_changelog(stem, wid, version):
     pack = _pack(stem)
     assert _uc(stem, wid, pack)["version"] == version
