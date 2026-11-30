@@ -128,9 +128,18 @@ def test_the_unassigned_lane_writes_but_never_moves_the_status():
     assert _verdicts(vars_, ("s08k_reply_handoff", "s08_reply_handoff")) == {
         "s08k_reply_handoff": True, "s08_reply_handoff": False}
     skipped = {"s07kc_jira_transition": {"skipped": True}}
+    # #2587: empty Assignee assigns Monitor (NOTE); kept Assignee states keeping current Assignee
+    vars_assign = {**vars_, "s02e_transform": {"rows_derived": [
+        {**vars_["s02e_transform"]["rows_derived"][0], "assignee_from_uc_fallback": True}]}}
     causes = [t for t, _ in degrade_causes([steps["s07kc_jira_transition"]], skipped,
-                                           vars_={**vars_, **skipped})]
+                                           vars_={**vars_assign, **skipped})]
     assert causes == [NOTE]  # the one reason: no «chưa được xác nhận» line for a no-PL run
+    vars_keep = {**vars_, "s02e_transform": {"rows_derived": [
+        {**vars_["s02e_transform"]["rows_derived"][0], "assignee_from_uc_fallback": False}]}}
+    causes_keep = [t for t, _ in degrade_causes([steps["s07kc_jira_transition"]], skipped,
+                                                vars_={**vars_keep, **skipped})]
+    assert causes_keep == [
+        "Kết luận không cần chuyển đội dự án: giữ nguyên Assignee hiện tại và trạng thái ticket."]
 
 
 def test_a_conclusion_with_a_pl_still_moves_the_ticket():
@@ -146,12 +155,20 @@ def test_a_conclusion_with_a_pl_still_moves_the_ticket():
 def _assignee_final(**col) -> str:
     from services.runtime.specs.expr_engine import evaluate
 
-    base = {"monitor_user": "", "monitor_only_on": False, "assignee": "", "pl_assignee": "",
+    issue = {"key": "FADS-52605", "status": "0. OPEN", "summary": "Ticket mau",
+             "created": "2026-11-30T09:00:00.000+0700", "issuetype": "Incident",
+             "assignee": None, "monitor_name": MONITOR}
+    base = {"issue_key_in": "FADS-52605", "s02a_issue": issue,
+            "monitor_user": "", "monitor_only_on": False, "assignee": "", "pl_assignee": "",
             "ticket_monitor": MONITOR, "uc_unassigned": False, "conclusion_lane": False,
             "status_open": True, **col}
-    expr = next(d["expr"] for d in _steps()["s02e_transform"]["params"]["derivations"]
-                if d["as"] == "assignee_final")
-    return evaluate(expr, {"col": base})
+    for d in _steps()["s02e_transform"]["params"]["derivations"]:
+        if d["as"].startswith("s02a_") or d["as"] in ("ticket_assignee_now", "uc_monitor_ok",
+                                                     "assignee_final"):
+            base[d["as"]] = evaluate(d["expr"], {"col": base})
+            if d["as"] == "assignee_final":
+                return base["assignee_final"]
+    raise AssertionError("assignee_final derivation missing")
 
 
 def test_assignee_is_the_tickets_monitor_only_for_the_unassigned_lane():
@@ -190,9 +207,17 @@ def test_s02e_reads_the_lane_and_the_ticket_monitor_from_their_one_source():
 def _note(unassigned_run, lane) -> str:
     from services.runtime.specs.expr_engine import evaluate
 
-    expr = next(d["expr"] for d in _steps()["s02e_transform"]["params"]["derivations"]
-                if d["as"] == "uc_unassigned_note")
-    return evaluate(expr, {"col": {"uc_unassigned": unassigned_run, "conclusion_lane": lane}})
+    issue = {"key": "FADS-52605", "status": "0. OPEN", "summary": "Ticket mau",
+             "created": "2026-11-30T09:00:00.000+0700", "issuetype": "Incident",
+             "assignee": None, "monitor_name": MONITOR}
+    col = {"issue_key_in": "FADS-52605", "s02a_issue": issue, "ticket_monitor": MONITOR,
+           "status_open": True, "uc_unassigned": unassigned_run, "conclusion_lane": lane,
+           "no_conclusion": False, "nc_reason": ""}
+    for d in _steps()["s02e_transform"]["params"]["derivations"]:
+        if d["as"].startswith("s02a_") or d["as"] in ("ticket_assignee_now", "uc_monitor_ok",
+                                                     "uc_unassigned_note"):
+            col[d["as"]] = evaluate(d["expr"], {"col": col})
+    return col["uc_unassigned_note"]
 
 
 def test_the_lane_card_needs_no_click_and_says_what_happens():
@@ -207,11 +232,19 @@ def test_the_lane_card_needs_no_click_and_says_what_happens():
     assert _note(True, False) == "\n\n" + unassigned.NOTE + "." and _note(True, None) == _note(True, False)
     assert NOTE.count(".") == 1 and len(NOTE) <= 110
     assert not re.search(r"run_id|API|UTC|\bstep\b|uc_unassigned|lane", NOTE)
-    for sid, said in (("s07kc_jira_transition", NOTE[:-1]), ("s07c_jira_transition", unassigned.NOTE),
+    for sid, said in (("s07c_jira_transition", unassigned.NOTE),
                       ("s07hc_jira_transition", unassigned.NOTE)):
         cases = _steps()[sid]["degrade_when_skipped"]["cases"]
         assert [c["reason"] for c in cases if c["when"].endswith(".uc_unassigned")
                 and "confirmed_run" not in c["when"]] == [said + "."], sid
+    kc_cases = _steps()["s07kc_jira_transition"]["degrade_when_skipped"]["cases"]
+    assert [c["reason"] for c in kc_cases if ".uc_unassigned" in c["when"]
+            and "confirmed_run" not in c["when"]] == [
+        NOTE,
+        "Kết luận không cần chuyển đội dự án: giữ nguyên Assignee hiện tại và trạng thái ticket.",
+    ]
+    for sid in ("s07kc_jira_transition", "s07c_jira_transition", "s07hc_jira_transition"):
+        cases = _steps()[sid]["degrade_when_skipped"]["cases"]
         # the unassigned run is never told it lacks a consent it does not need
         assert [c["when"] for c in cases if "đồng ý cấp quyền" in c["reason"]] == [
             "s02h_ticket_state.rows_derived.0.status_open and not "
@@ -263,6 +296,6 @@ def test_engine_conclusion_with_a_pl_is_unchanged(definitions, tmp_path, monkeyp
 
 def test_version_and_changelog_in_both_pack_files():
     overlay = json.loads((W1.parent / "authoring" / W1.name).read_text("utf-8"))
-    assert _wf()["version"] == overlay["workflows"]["wf_ams_w1_02"]["version"] == "1.53.0"  # #2535: W1-02 1.51.0 (issue_type_to, INC-21.1 Support Request); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0); #2474: W1-02 1.46.0 (lượt có ghi chú: chỉ s04_narrative); #2483 Start Date = ngày chuyển Confirm
+    assert _wf()["version"] == overlay["workflows"]["wf_ams_w1_02"]["version"] == "1.54.0"  # #2535: W1-02 1.51.0 (issue_type_to, INC-21.1 Support Request); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0); #2474: W1-02 1.46.0 (lượt có ghi chú: chỉ s04_narrative); #2483 Start Date = ngày chuyển Confirm
     for doc in (json.loads(W1.read_text("utf-8")), overlay):
         assert len([c for c in doc["_comment"] if c.startswith("#2477 (2026-11-25")]) == 1

@@ -136,9 +136,17 @@ def _plan_time_arguments(steps: list[dict], card: str, step: dict) -> dict:
     later = _descendants(steps, card)
     out = {}
     for name, value in (step["inputs"].get("arguments") or {}).items():
-        refs = set(re.findall(r"\$\{\s*([A-Za-z0-9_]+)", value)) if isinstance(value, str) else set()
-        if refs & later:
-            continue
+        if isinstance(value, str):
+            # A ``${post_step || pre_step}`` fallback resolves from ``pre_step`` at card time
+            # (same ``||`` semantics as ``executor._lookup`` / ``workflow_resolve._lookup``).
+            unresolved = False
+            for expr in re.findall(r"\$\{([^}]+)\}", value):
+                roots = [alt.strip().split(".", 1)[0] for alt in expr.split("||")]
+                if all(r in later for r in roots):
+                    unresolved = True
+                    break
+            if unresolved:
+                continue
         literal = isinstance(value, str) and not value.startswith("${")
         out[name] = value if literal or not isinstance(value, str) else (
             {"duedate": "d"} if name == "fields" else "x")

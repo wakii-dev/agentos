@@ -57,14 +57,18 @@ def _forbidden_in(text: str) -> list[str]:
 
 
 def test_w1_02_is_republished():
-    assert _wf()["version"] == "1.53.0"  # #2535: W1-02 1.51.0 (issue_type_to, INC-21.1 Support Request); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0); #2474: W1-02 1.46.0 (lượt có ghi chú: chỉ s04_narrative); #2483: W1-02 1.44.2 (Start Date = ngày chuyển Confirm, chỉ lượt chuyển Confirm); #2477: W1-02 1.44.0 (kết luận không PL đi nhánh kết luận); #2454: W1-02 1.43.2 (reply_greeting); #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2310: W1-02 1.39.0
+    assert _wf()["version"] == "1.54.0"  # #2535: W1-02 1.51.0 (issue_type_to, INC-21.1 Support Request); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0); #2474: W1-02 1.46.0 (lượt có ghi chú: chỉ s04_narrative); #2483: W1-02 1.44.2 (Start Date = ngày chuyển Confirm, chỉ lượt chuyển Confirm); #2477: W1-02 1.44.0 (kết luận không PL đi nhánh kết luận); #2454: W1-02 1.43.2 (reply_greeting); #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2310: W1-02 1.39.0
 
 
 @pytest.mark.parametrize("sid", COMMENTS)
 def test_the_comment_is_the_summary_and_the_check_note_only(sid):
-    # #2451: #2360 (85959f95) — the comment row is built once in s04e_comment_text (old_body)
-    assert _steps()[sid]["params"]["comment_body"] == (
-        "${s04e_comment_text.rows_derived.0.comment_body}")
+    # #2451: #2360 (85959f95) — the comment row is built once in s04e_comment_text (old_body);
+    # #2587: s06kb allows post-approval fixed-tail narrowing via s05cz_actor.override_comment ||
+    want = ("${s05cz_actor.rows_derived.0.override_comment || "
+            "s04e_comment_text.rows_derived.0.comment_body}"
+            if sid == "s06kb_jira_add_comment"
+            else "${s04e_comment_text.rows_derived.0.comment_body}")
+    assert _steps()[sid]["params"]["comment_body"] == want
     body = _steps()["s04e_comment_text"]["inputs"]["rows"][0]["old_body"]
     assert body == COMMENT
     for word in ("PL:", "Chuỗi", "Hạn xử lý", "Epic", "s02f_assignee_line"):

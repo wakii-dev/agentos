@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2587 (2026-11-30, spec ams-w1-02-keep-assignee, Owner chốt 30/11): W1-02 1.54.0 — nhánh uc_unassigned (gồm cả no_conclusion #2517, OQ-1 Lựa chọn 2) chỉ gán Monitor khi Assignee hiện tại trống (trên cả 0. OPEN và 8. Re-Open, giữ nguyên Assignee đang có kể cả Dev cũ và tài khoản đã nghỉ việc OQ-2). s02e_transform đọc toàn bộ s02a_jira_get_issue kiểm envelope (key, status, summary, created, issuetype) và assignee trống; s04e_comment_text tách base_body; s04c_actor và s05cx_jira_get_issue@1.0.3 (đọc cứng, lỗi ⇒ dừng 0 ghi) giữ nguyên; s05cz_actor kiểm lại hậu-duyệt (Assignee, trạng thái Open, Monitor không đổi M1→M2/trống, phản hồi 200 dị dạng gồm NaN), chỉ thu hẹp một chiều qua override_fields/override_comment (None khi không drop; no_conclusion luôn None để giữ từng byte DEFAULT_LINE #2517) và update_items ([] ⇒ s06kc chạy 0 item, không degrade giả), ghi đủ cột audit; s06kb/s06kc dùng fallback || (s06kc.guard giữ nguyên, 5 step_fingerprint giữ nguyên); s07kc tách lý do skip theo drop_assignee. Sửa ở finished pack + bump version authoring overlay.",
     "#2570 (2026-11-30): W1-02 1.53.0 — s04_narrative và s04k_conclusion_narrative dùng text_draft 1.1.0: số/mã trong câu tóm tắt do mô hình viết phải có nguyên văn trong mô tả phiếu, lệch ⇒ bỏ câu, comment có câu dự phòng cố định; s04k thêm input fallback_tail lấy từ cột dẫn xuất fallback_tail của s02e_transform (kết quả kiểm tra, lý do — ref có ? nên thiếu reply_* không làm hỏng lượt). Không đổi chỉ dẫn hai bước, tier, step duyệt.",
     "#2569 (2026-11-30, vận hành TADS-67787): W1-01 1.83.0 / 1.83.1 — phiếu chat «Chạy tiếp ticket …» (s06_chat_confirm, s06m_chat_confirm_monitor) bỏ ô PL: PL ghi ở bước kết luận (W1-02) theo cấu hình / kết luận của use case; s07g_chat_decided tự lấy plan_pl khi không có pl nhập tay. Dòng «PL: … (ghi lên Jira ở bước kết luận)» chỉ để xem. 1.83.1 (review): s07g pl_hand = plan_pl — không ô PL trên phiếu ⇒ PL người gọi truyền sẵn (chat / form) không bao giờ được chuyển.",
     "#2321 (2026-11-30, spec ams-inc-02-1-aegis T-9 / R-13 / AD-14): W1-01 1.82.0 (trên 1.81.0 của #2559), ams_use_case_keywords 1.25.0 — thêm năm dòng FADS · INC-02.1 của AD-14 (một cụm trọng số 1 + bốn cụm phụ 0,25); s07c_action.allowed_targets thêm wf_ams_inc_02_1 theo luật derive published_routes vì INC-02.1 đã published. handoff_inputs không đổi.",
@@ -7918,7 +7919,9 @@
                   "issue_type_to": "${issue_type_to || ''}",
                   "issue_type_now": "${s02a_jira_get_issue.issuetype || issue_type || ''}",
                   "reply_result": "${reply_result?}",
-                  "reply_cause": "${reply_cause?}"
+                  "reply_cause": "${reply_cause?}",
+                  "issue_key_in": "${issue_key}",
+                  "s02a_issue": "${s02a_jira_get_issue}"
                 }
               ]
             },
@@ -7945,8 +7948,44 @@
                   "expr": "col['monitor'] if bool(col['monitor']) and bool(regex_match(col['monitor'], '^[A-Za-z0-9._-]{2,64}$')) else ''"
                 },
                 {
+                  "as": "s02a_key_raw",
+                  "expr": "map_value('key', col['s02a_issue'], '__MISSING__')"
+                },
+                {
+                  "as": "s02a_status_raw",
+                  "expr": "map_value('status', col['s02a_issue'], '__MISSING__')"
+                },
+                {
+                  "as": "s02a_asg_raw",
+                  "expr": "map_value('assignee', col['s02a_issue'], '__MISSING__')"
+                },
+                {
+                  "as": "s02a_asg_name_raw",
+                  "expr": "map_value('assignee_name', col['s02a_issue'], '__MISSING__')"
+                },
+                {
+                  "as": "s02a_core_ok",
+                  "expr": "(col['s02a_key_raw'] == cell_text(col['issue_key_in'])) and (cell_text(col['issue_key_in']) != '') and not_null(col['s02a_status_raw']) and (col['s02a_status_raw'] != '__MISSING__') and (col['s02a_status_raw'] == cell_text(col['s02a_status_raw'])) and (col['s02a_status_raw'] != '') and all([not_null(map_value(k, col['s02a_issue'], None)) and (map_value(k, col['s02a_issue'], None) == cell_text(map_value(k, col['s02a_issue'], None))) and (map_value(k, col['s02a_issue'], '') != '') for k in ['summary', 'created', 'issuetype']])"
+                },
+                {
+                  "as": "s02a_asg_clear",
+                  "expr": "(is_null(map_value('assignee', col['s02a_issue'], '__MISSING__')) or map_value('assignee', col['s02a_issue'], '__MISSING__') == '__MISSING__') and (is_null(map_value('assignee_name', col['s02a_issue'], '__MISSING__')) or map_value('assignee_name', col['s02a_issue'], '__MISSING__') == '__MISSING__')"
+                },
+                {
+                  "as": "ticket_assignee_now",
+                  "expr": "col['s02a_asg_name_raw'] if (col['s02a_asg_name_raw'] != '__MISSING__' and not_null(col['s02a_asg_name_raw']) and col['s02a_asg_name_raw'] == cell_text(col['s02a_asg_name_raw']) and col['s02a_asg_name_raw'] != '') else (col['s02a_asg_raw'] if (col['s02a_asg_raw'] != '__MISSING__' and not_null(col['s02a_asg_raw']) and col['s02a_asg_raw'] == cell_text(col['s02a_asg_raw']) and col['s02a_asg_raw'] != '') else '')"
+                },
+                {
+                  "as": "s02a_assignee_empty",
+                  "expr": "col['s02a_core_ok'] and col['s02a_asg_clear']"
+                },
+                {
+                  "as": "uc_monitor_ok",
+                  "expr": "bool(map_value('uc_unassigned', col, False)) and bool(map_value('conclusion_lane', col, False)) and bool(map_value('status_open', col, False)) and col['s02a_assignee_empty']"
+                },
+                {
                   "as": "assignee_final",
-                  "expr": "col['monitor_user'] if col['monitor_only_on'] else (col['assignee'] or col['pl_assignee'] or (cell_text(map_value('ticket_monitor', col, '')) if bool(map_value('uc_unassigned', col, False)) and bool(map_value('conclusion_lane', col, False)) and bool(map_value('status_open', col, False)) else ''))"
+                  "expr": "col['monitor_user'] if col['monitor_only_on'] else (col['assignee'] or col['pl_assignee'] or (cell_text(map_value('ticket_monitor', col, '')) if col['uc_monitor_ok'] else ''))"
                 },
                 {
                   "as": "sla_days",
@@ -8065,6 +8104,10 @@
                   "expr": "({k: v for k, v in [['assignee', ({'name': col['assignee_final']} if col['assignee_final'] else None)]] if v}) if cell_text(map_value('no_conclusion', col, '')) in ['True', 'true', '1'] else ({k: v for k, v in [['duedate', col['due_write']], ['customfield_10403', col['start_write']], ['labels', col['labels_final']], ['assignee', ({'name': col['team_person']} if col['team_given'] and col['team_person'] else ({'name': col['assignee_final']} if col['assignee_final'] and not col['team_given'] else None))], ['customfield_10101', (cell_text(col['epic']) if bool(col['epic_ok']) else None)], ['customfield_10530', ([({'id': map_value('id', o, None)} if map_value('id', o, None) else {'value': map_value('value', o, None)}) for o in col['pl_options']] or None)], ['customfield_11408', ([({'id': map_value('id', col['chain_option'], None)} if map_value('id', col['chain_option'], None) else {'value': map_value('value', col['chain_option'], None)})] if bool(col['chain_option']) else None)], ['customfield_11114', ({'name': col['monitor']} if bool(col['monitor_ok']) else None)], ['issuetype', ({'name': map_value('type_to', col, '')} if map_value('type_to', col, '') else None)]] if v})"
                 },
                 {
+                  "as": "assignee_from_uc_fallback",
+                  "expr": "not col['monitor_only_on'] and not col['team_given'] and not cell_text(col['assignee']) and not cell_text(col['pl_assignee']) and col['uc_monitor_ok'] and bool(col['assignee_final'])"
+                },
+                {
                   "as": "note_text",
                   "expr": "regex_extract(cell_text(col['ticket_note'])[:9000], '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
                 },
@@ -8090,7 +8133,7 @@
                 },
                 {
                   "as": "uc_unassigned_note",
-                  "expr": "('\\n\\nLượt kiểm tra của use case không ra kết luận: AMS (Monitor) xử lý tay, giữ nguyên trạng thái ticket.' + (('\\nLý do dừng (chỉ hiện trên AgentOS, không ghi lên Jira): ' + cell_text(map_value('nc_reason', col, ''))) if cell_text(map_value('nc_reason', col, '')) else '')) if cell_text(map_value('no_conclusion', col, '')) in ['True', 'true', '1'] else (('\\n\\nKết luận không cần chuyển đội dự án: giao AMS (Monitor) theo dõi, giữ nguyên trạng thái ticket.' if bool(map_value('conclusion_lane', col, False)) else '\\n\\nKết luận này chưa giao PL/đội nên giữ nguyên trạng thái ticket.') if bool(map_value('uc_unassigned', col, False)) else '')"
+                  "expr": "(('\\n\\nLượt kiểm tra của use case không ra kết luận: AMS (Monitor) xử lý tay, giữ nguyên trạng thái ticket.' if col['uc_monitor_ok'] else ('\\n\\nLượt kiểm tra của use case không ra kết luận: giữ nguyên Assignee hiện tại (AMS Monitor) và trạng thái ticket.' if (col['ticket_assignee_now'] == cell_text(map_value('ticket_monitor', col, '')) and col['ticket_assignee_now'] != '' and bool(map_value('status_open', col, False))) else '\\n\\nLượt kiểm tra của use case không ra kết luận: giữ nguyên Assignee hiện tại và trạng thái ticket.')) + (('\\nLý do dừng (chỉ hiện trên AgentOS, không ghi lên Jira): ' + cell_text(map_value('nc_reason', col, ''))) if cell_text(map_value('nc_reason', col, '')) else '')) if cell_text(map_value('no_conclusion', col, '')) in ['True', 'true', '1'] else ((('\\n\\nKết luận không cần chuyển đội dự án: giao AMS (Monitor) theo dõi, giữ nguyên trạng thái ticket.' if col['uc_monitor_ok'] else ('\\n\\nKết luận không cần chuyển đội dự án: giữ nguyên Assignee hiện tại (AMS Monitor) và trạng thái ticket.' if (col['ticket_assignee_now'] == cell_text(map_value('ticket_monitor', col, '')) and col['ticket_assignee_now'] != '' and bool(map_value('status_open', col, False))) else '\\n\\nKết luận không cần chuyển đội dự án: giữ nguyên Assignee hiện tại và trạng thái ticket.')) if bool(map_value('conclusion_lane', col, False)) else '\\n\\nKết luận này chưa giao PL/đội nên giữ nguyên trạng thái ticket.') if bool(map_value('uc_unassigned', col, False)) else '')"
                 },
                 {
                   "as": "card_plan_note",
@@ -8278,8 +8321,12 @@
                   "expr": "cell_text(col['team_comment']) if not (bool(col['ph']) and col['ph'] in cell_text(col['team_comment'])) else (text_replace(cell_text(col['team_comment']), col['ph'], col['assignee_tag']) if col['assignee_tag'] else text_replace(text_replace(text_replace(text_replace(cell_text(col['team_comment']), ' ' + col['ph'], col['ph']), ' ' + col['ph'], col['ph']), ' ' + col['ph'], col['ph']), col['ph'], ''))"
                 },
                 {
+                  "as": "base_body",
+                  "expr": "col['team_text'] if col['has_team'] else regex_extract(col['old_body'], '^\\\\s*([\\\\s\\\\S]*)$', 1)"
+                },
+                {
                   "as": "comment_body",
-                  "expr": "cell_text(map_value('nc_text', col, '')) if cell_text(map_value('nc_text', col, '')) else ((col['team_text'] if col['has_team'] else regex_extract(col['old_body'], '^\\\\s*([\\\\s\\\\S]*)$', 1)) + cell_text(map_value('uc_note', col, '')))"
+                  "expr": "cell_text(map_value('nc_text', col, '')) if cell_text(map_value('nc_text', col, '')) else (col['base_body'] + cell_text(map_value('uc_note', col, '')))"
                 }
               ]
             },
@@ -9819,7 +9866,14 @@
                   "now_monitor": "${s05cx_jira_get_issue.monitor_name || ''}",
                   "now_email": "${s05cx_jira_get_issue.monitor_email || ''}",
                   "due": "${s02d_evidence_check.rows_derived.0.evidence_due?}",
-                  "problem": "${s02d_evidence_check.rows_derived.0.evidence_problem?}"
+                  "problem": "${s02d_evidence_check.rows_derived.0.evidence_problem?}",
+                  "now_issue": "${s05cx_jira_get_issue}",
+                  "open_cfg": "${table.ams_open_statuses}",
+                  "from_uc_fallback": "${s02e_transform.rows_derived.0.assignee_from_uc_fallback?}",
+                  "planned_assignee": "${s02e_transform.rows_derived.0.assignee_final || ''}",
+                  "planned_fields": "${s02e_transform.rows_derived.0.fields?}",
+                  "base_body": "${s04e_comment_text.rows_derived.0.base_body?}",
+                  "no_conclusion": "${s00_run_inputs.rows_derived.0.no_conclusion_run?}"
                 }
               ]
             },
@@ -9837,6 +9891,102 @@
                 {
                   "as": "evidence_items",
                   "expr": "('Không đính kèm ảnh bằng chứng: ' + cell_text(col['problem'])) if cell_text(col['problem']) != '' else [{'key': cell_text(col['key']), 'monitor_email': cell_text(col['monitor_email']), 'ref': w['ref'], 'filename': w['filename']} for w in (col['due'] or [])]"
+                },
+                {
+                  "as": "now_key_raw",
+                  "expr": "map_value('key', col['now_issue'], '__MISSING__')"
+                },
+                {
+                  "as": "now_status_raw",
+                  "expr": "map_value('status', col['now_issue'], '__MISSING__')"
+                },
+                {
+                  "as": "now_mon_raw",
+                  "expr": "map_value('monitor_name', col['now_issue'], '__MISSING__')"
+                },
+                {
+                  "as": "now_asg_raw",
+                  "expr": "map_value('assignee', col['now_issue'], '__MISSING__')"
+                },
+                {
+                  "as": "now_asg_name_raw",
+                  "expr": "map_value('assignee_name', col['now_issue'], '__MISSING__')"
+                },
+                {
+                  "as": "reread_core_ok",
+                  "expr": "(col['now_key_raw'] == cell_text(col['key'])) and (cell_text(col['key']) != '') and not_null(col['now_status_raw']) and (col['now_status_raw'] != '__MISSING__') and (col['now_status_raw'] == cell_text(col['now_status_raw'])) and (col['now_status_raw'] != '') and all([not_null(map_value(k, col['now_issue'], None)) and (map_value(k, col['now_issue'], None) == cell_text(map_value(k, col['now_issue'], None))) and (map_value(k, col['now_issue'], '') != '') for k in ['summary', 'created', 'issuetype']])"
+                },
+                {
+                  "as": "reread_asg_clear",
+                  "expr": "(is_null(map_value('assignee', col['now_issue'], '__MISSING__')) or map_value('assignee', col['now_issue'], '__MISSING__') == '__MISSING__') and (is_null(map_value('assignee_name', col['now_issue'], '__MISSING__')) or map_value('assignee_name', col['now_issue'], '__MISSING__') == '__MISSING__')"
+                },
+                {
+                  "as": "reread_asg_badtype",
+                  "expr": "(not col['reread_asg_clear']) and not ((col['now_asg_name_raw'] != '__MISSING__' and not_null(col['now_asg_name_raw']) and col['now_asg_name_raw'] == cell_text(col['now_asg_name_raw']) and col['now_asg_name_raw'] != '') or (col['now_asg_raw'] != '__MISSING__' and not_null(col['now_asg_raw']) and col['now_asg_raw'] == cell_text(col['now_asg_raw']) and col['now_asg_raw'] != ''))"
+                },
+                {
+                  "as": "reread_assignee",
+                  "expr": "col['now_asg_name_raw'] if (col['now_asg_name_raw'] != '__MISSING__' and not_null(col['now_asg_name_raw']) and col['now_asg_name_raw'] == cell_text(col['now_asg_name_raw']) and col['now_asg_name_raw'] != '') else (col['now_asg_raw'] if (col['now_asg_raw'] != '__MISSING__' and not_null(col['now_asg_raw']) and col['now_asg_raw'] == cell_text(col['now_asg_raw']) and col['now_asg_raw'] != '') else '')"
+                },
+                {
+                  "as": "reread_asg_key_present",
+                  "expr": "(col['now_asg_raw'] != '__MISSING__') or (col['now_asg_name_raw'] != '__MISSING__')"
+                },
+                {
+                  "as": "reread_status",
+                  "expr": "col['now_status_raw'] if (not_null(col['now_status_raw']) and col['now_status_raw'] != '__MISSING__' and col['now_status_raw'] == cell_text(col['now_status_raw'])) else ''"
+                },
+                {
+                  "as": "now_status_open",
+                  "expr": "col['reread_core_ok'] and (col['reread_status'] in [cell_text(map_value('status', r, '')) for r in (map_value('open_cfg', col, []) or []) if r])"
+                },
+                {
+                  "as": "reread_mon_valid",
+                  "expr": "not_null(col['now_mon_raw']) and (col['now_mon_raw'] != '__MISSING__') and (col['now_mon_raw'] == cell_text(col['now_mon_raw'])) and bool(regex_match(col['now_mon_raw'], '^[A-Za-z0-9._-]{2,64}$'))"
+                },
+                {
+                  "as": "reread_monitor",
+                  "expr": "col['now_mon_raw'] if col['reread_mon_valid'] else ''"
+                },
+                {
+                  "as": "reread_mon_badtype",
+                  "expr": "(col['now_mon_raw'] != '__MISSING__') and not_null(col['now_mon_raw']) and (col['now_mon_raw'] != cell_text(col['now_mon_raw']))"
+                },
+                {
+                  "as": "monitor_unchanged",
+                  "expr": "col['reread_mon_valid'] and (col['reread_monitor'] == cell_text(col['planned_assignee'])) and (cell_text(col['planned_assignee']) != '')"
+                },
+                {
+                  "as": "reread_payload_bad",
+                  "expr": "(not col['reread_core_ok']) or col['reread_asg_badtype'] or col['reread_mon_badtype']"
+                },
+                {
+                  "as": "drop_assignee",
+                  "expr": "bool(col['from_uc_fallback']) and (col['reread_payload_bad'] or (not col['reread_asg_clear']) or (not col['now_status_open']) or (not col['monitor_unchanged']))"
+                },
+                {
+                  "as": "drop_assignee_reason",
+                  "expr": "'' if not col['drop_assignee'] else ('reread_invalid_payload' if col['reread_payload_bad'] else (('assignee_present_monitor' if (col['reread_assignee'] == col['reread_monitor'] and col['reread_assignee'] != '') else 'assignee_present') if (not col['reread_asg_clear']) else ('status_changed' if (not col['now_status_open']) else 'monitor_changed')))"
+                },
+                {
+                  "as": "dropped_keys",
+                  "expr": "['assignee'] if col['drop_assignee'] else []"
+                },
+                {
+                  "as": "override_fields",
+                  "expr": "({k: col['planned_fields'][k] for k in (col['planned_fields'] or {}) if k != 'assignee'}) if col['drop_assignee'] else None"
+                },
+                {
+                  "as": "post_uc_note",
+                  "expr": "'' if not col['drop_assignee'] else ('\\n\\nKết luận không cần chuyển đội dự án: dữ liệu đọc lại chưa rõ nên giữ nguyên Assignee và trạng thái.' if col['drop_assignee_reason'] == 'reread_invalid_payload' else ('\\n\\nKết luận không cần chuyển đội dự án: Monitor đã đổi lúc chờ duyệt nên giữ nguyên Assignee và trạng thái.' if col['drop_assignee_reason'] == 'monitor_changed' else ('\\n\\nKết luận không cần chuyển đội dự án: giữ nguyên Assignee hiện tại (AMS Monitor) và trạng thái ticket.' if col['drop_assignee_reason'] == 'assignee_present_monitor' else '\\n\\nKết luận không cần chuyển đội dự án: giữ nguyên Assignee hiện tại và trạng thái ticket.')))"
+                },
+                {
+                  "as": "override_comment",
+                  "expr": "(cell_text(col['base_body']) + col['post_uc_note']) if (col['drop_assignee'] and not (cell_text(map_value('no_conclusion', col, '')) in ['True', 'true', '1'])) else None"
+                },
+                {
+                  "as": "update_items",
+                  "expr": "[] if (col['drop_assignee'] and not col['override_fields']) else [{'key': cell_text(col['key']), 'monitor_email': cell_text(col['monitor_email'])}]"
                 }
               ]
             },
@@ -10022,7 +10172,7 @@
             ],
             "id": "s06kb_jira_add_comment",
             "params": {
-              "comment_body": "${s04e_comment_text.rows_derived.0.comment_body}",
+              "comment_body": "${s05cz_actor.rows_derived.0.override_comment || s04e_comment_text.rows_derived.0.comment_body}",
               "issue_key": "${item.key}"
             },
             "skill_ref": {
@@ -10052,7 +10202,7 @@
             "guard": "s02e_transform.rows_derived.0.fields and s02h_ticket_state.rows_derived.0.conclusion_lane",
             "id": "s06kc_jira_update_issue",
             "params": {
-              "fields": "${s02e_transform.rows_derived.0.fields}",
+              "fields": "${s05cz_actor.rows_derived.0.override_fields || s02e_transform.rows_derived.0.fields}",
               "issue_key": "${item.key}"
             },
             "skill_ref": {
@@ -10067,7 +10217,7 @@
               "actor_from": "${item.monitor_email}",
               "max_items": 1,
               "on_item_error": "fail",
-              "over": "${s05cz_actor.rows_derived || s04c_actor.rows_derived}"
+              "over": "${s05cz_actor.rows_derived.0.update_items || s04c_actor.rows_derived}"
             }
           },
           {
@@ -10115,7 +10265,11 @@
                 },
                 {
                   "reason": "Kết luận không cần chuyển đội dự án: giao AMS (Monitor) theo dõi, giữ nguyên trạng thái ticket.",
-                  "when": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.uc_unassigned"
+                  "when": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.uc_unassigned and s02e_transform.rows_derived.0.assignee_from_uc_fallback and not s05cz_actor.rows_derived.0.drop_assignee"
+                },
+                {
+                  "reason": "Kết luận không cần chuyển đội dự án: giữ nguyên Assignee hiện tại và trạng thái ticket.",
+                  "when": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.uc_unassigned and (not s02e_transform.rows_derived.0.assignee_from_uc_fallback or s05cz_actor.rows_derived.0.drop_assignee)"
                 },
                 {
                   "reason": "Ticket chưa được xác nhận đồng ý cấp quyền — giữ nguyên trạng thái, chưa chuyển 1. Confirm.",
@@ -10238,7 +10392,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.53.0"
+      "version": "1.54.0"
     },
     {
       "data_classes": [
