@@ -6011,7 +6011,8 @@
                 "project_key": "${project_key}",
                 "reply_cause": "${s03c_ticket_text.rows_derived.0.reply_cause_text}",
                 "reply_result": "${s03c_ticket_text.rows_derived.0.reply_result_text}",
-                "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}"
+                "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}",
+                "reply_only": true
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
@@ -6060,7 +6061,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.9.1"
+      "version": "1.9.2"
     },
     {
       "data_classes": [
