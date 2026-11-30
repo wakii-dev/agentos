@@ -531,17 +531,17 @@ def test_the_two_hand_offs_are_disjoint_and_cover_every_conclusion_but_the_stops
 
 # ── s03d: sentences ──────────────────────────────────────────────────────────────────────────
 
-NOTE = {"reason": "r", "sku_label": "99022001", "channel_label": "Web", "n_compared": 2, "n_mismatch": 1,
-        "named_rows_n": 2,
+NOTE = {"reason": "r", "sku_label": "99022001", "channel_label": "Web", "n_compared": 2, "n_ok": 1, "n_mismatch": 1,
+        "n_unchecked": 0, "named_rows_n": 2, "table_pick_extra": 0, "unchecked_block": "", "unchecked_extra": 0,
         "mismatch_lines": ["RAM: PIM «8 GB», web «6 GB» — Web khác PIM."], "unchecked_lines": [],
-        "ok_names": "RAM", "error_lines": ["Lỗi hệ thống khi đọc SKU trên PIM portal (HTTP 504)."],
+        "ok_names": "", "error_lines": ["Lỗi hệ thống khi đọc SKU trên PIM portal (HTTP 504)."],
         "missing_lines": ["Ticket chưa có link trang sản phẩm hoặc mã SKU."],
         "media_lines": ["Ticket chưa có ảnh chụp màn chi tiết sản phẩm."], "product_line": "Không tìm thấy x.",
         "pim_note": "", "default_note": "", "typed_note": "", "evidence_ref": "minio://x",
         "reporter": "Nhân viên Mẫu 02", "reporter_name": "nv.mau02",
         "reported_summary": "thông số RAM, Trọng lượng",
-        "wiki_table": "||Thông số||PIM||Web||Kết quả||\n|RAM|8 GB|6 GB|Web khác PIM|\n|Trọng lượng|196 g|196 g|Khớp|",
-        "summary_line": "Tổng: 2 thông số requester nêu: 1 khớp, 1 lệch."}
+        "wiki_table": "||Thông số||PIM||Web||Kết quả||\n|RAM|8 GB|6 GB|Web khác PIM|",
+        "summary_line": "Đã đối chiếu 2 thông số: 1 khớp, 1 lệch."}
 
 
 @pytest.mark.parametrize("check_id", ["spec_match", "need_input", "need_media", "product_unresolved", "lookup_error"])
@@ -575,9 +575,14 @@ def test_the_ticket_note_lists_each_spec_and_never_tells_ams_what_to_do():
     vague = _derive("s03d_ticket_note", {**NOTE, "check_id": "spec_mismatch", "named_rows_n": 0,
                                          "reported_summary": "không xác định được thông số requester nêu (đối chiếu toàn bộ thông số của SKU)"})
     assert "Không xác định được thông số requester nêu" in vague["ticket_note"]
-    unc = _derive("s03d_ticket_note", {**NOTE, "check_id": "spec_unchecked", "unchecked_lines": ["RAM: x."],
+    unc = _derive("s03d_ticket_note", {**NOTE, "check_id": "spec_unchecked", "n_compared": 1, "n_ok": 0,
+                                       "n_mismatch": 0, "n_unchecked": 1, "wiki_table": "",
+                                       "unchecked_block": "Thông số chưa đối chiếu được:\n- RAM: PIM «—», Web «8 GB» — Chưa đối chiếu được (chưa tìm thấy SKU trên PIM portal).",
+                                       "summary_line": "Đã đối chiếu 1 thông số: 0 khớp, 0 lệch, 1 chưa đối chiếu được.",
+                                       "unchecked_lines": ["RAM: x."],
                                        "pim_note": " Chưa tìm thấy SKU 1 trên PIM portal."})
-    assert "||Thông số||PIM||Web||Kết quả||" in unc["ticket_note"] and "Chưa tìm thấy SKU 1" in unc["ticket_note"]
+    assert "Thông số chưa đối chiếu được:" in unc["ticket_note"] and "Chưa tìm thấy SKU 1" in unc["ticket_note"]
+    assert "||Thông số||" not in unc["ticket_note"]
     assert "AMS" not in unc["ticket_note"]
     assert _derive("s03d_ticket_note", {**NOTE, "check_id": "spec_match"})["ticket_note"] == ""
 
@@ -668,7 +673,7 @@ def test_dynamic_matching_on_water_purifier_specs_group_synonyms_and_vague_fallb
     assert two["named_props"] == ["dimensions", "power"] and two["n_compared"] == 2 and two["n_mismatch"] == 2
     grp = _cmp(**wp, text_no_link="may loc nuoc thieu thong so co ban")
     assert grp["named_props"] == ["filtertype", "voltage", "power"] and grp["n_compared"] == 3 and grp["n_mismatch"] == 1
-    assert "|Loại máy lọc|" in grp["wiki_table"] and "|Công suất|580 W|—|Web không hiển thị|" in grp["wiki_table"]
+    assert "|Loại máy lọc|" not in grp["wiki_table"] and "|Công suất|580 W|—|Web không hiển thị|" in grp["wiki_table"]
     syn = _cmp(**wp, text_no_link="may loc nuoc sai kich co va khoi luong")
     assert syn["named_props"] == ["dimensions", "weight"] and syn["n_compared"] == 2 and syn["n_mismatch"] == 1
     vague = _cmp(**wp, text_no_link="may loc nuoc thieu thong so ky thuat")
@@ -701,32 +706,39 @@ def test_both_empty_is_never_be_missing_or_mismatch():
 def test_conclusion_pl_and_per_spec_sentences_in_ticket_note_and_w1_04_reply():
     concl_rows = next(t for t in load_pack(PACK_ID)["tables"] if t["name"] == "ams_w4_conclusions")["rows"]
     wiki = ("||Thông số||PIM||Web||Kết quả||\n"
-            "|Dung lượng RAM|16 GB|16 GB|Khớp|\n"
-            "|Tốc độ RAM|—|—|Cả hai chưa có (không lệch)|\n"
             "|Dung lượng ổ cứng|512 GB|—|Web không hiển thị|")
     base = {**NOTE, "conclusions_cfg": concl_rows, "project_key": "FADS",
             "evidence_filename": "inc-02-2-evidence-run_001.png",
-            "reported_summary": "thông số RAM, ổ cứng", "wiki_table": wiki,
-            "summary_line": "Tổng: 3 thông số requester nêu: 1 khớp, 1 cả hai chưa có, 1 lệch."}
-    mis = _derive("s03d_ticket_note", {**base, "check_id": "spec_mismatch", "n_compared": 3, "n_mismatch": 1})
+            "reported_summary": "RAM, ổ cứng", "wiki_table": wiki,
+            "summary_line": "Đã đối chiếu 2 thông số: 1 khớp, 1 lệch."}
+    mis = _derive("s03d_ticket_note", {**base, "check_id": "spec_mismatch", "n_compared": 2, "n_ok": 1, "n_mismatch": 1})
     assert mis["conclusion_pl"] == "ICT2.1" and mis["evidence_files"] == []
+    assert mis["handoff_skip_narrative"] is True
     assert "||Thông số||PIM||Web||Kết quả||" in mis["ticket_note"]
     assert "|Dung lượng ổ cứng|512 GB|—|Web không hiển thị|" in mis["ticket_note"]
-    assert "|Dung lượng RAM|16 GB|16 GB|Khớp|" in mis["ticket_note"]
+    assert "|Dung lượng RAM|" not in mis["ticket_note"]
+    assert "Chi tiết đầy đủ trong ảnh đính kèm." in mis["ticket_note"]
     assert "(PL ICT2.1)" in mis["ticket_note"]
-    unc = _derive("s03d_ticket_note", {**base, "check_id": "spec_unchecked", "unchecked_lines": ["RAM: x."]})
+    unc = _derive("s03d_ticket_note", {**base, "check_id": "spec_unchecked", "n_compared": 1, "n_ok": 0,
+                                       "n_mismatch": 0, "n_unchecked": 1, "wiki_table": "",
+                                       "unchecked_block": "Thông số chưa đối chiếu được:\n- RAM: PIM «—», Web «8 GB» — Chưa đối chiếu được (chưa tìm thấy SKU trên PIM portal).",
+                                       "summary_line": "Đã đối chiếu 1 thông số: 0 khớp, 0 lệch, 1 chưa đối chiếu được.",
+                                       "unchecked_lines": ["RAM: x."]})
     assert unc["conclusion_pl"] == "" and unc["evidence_files"] == []
-    ok = _derive("s03d_ticket_note", {**base, "check_id": "spec_match"})
+    assert unc["handoff_skip_narrative"] is True
+    ok = _derive("s03d_ticket_note", {**base, "check_id": "spec_match", "n_compared": 2, "n_ok": 2, "n_mismatch": 0})
     assert ok["conclusion_pl"] == "" and ok["reply_greeting"] == GREET
-    assert "||Thông số||PIM||Web||Kết quả||" in ok["reply_cause"]
-    assert "|Dung lượng RAM|16 GB|16 GB|Khớp|" in ok["reply_cause"]
+    assert "||Thông số||" not in ok["reply_cause"]
+    assert "Đã đối chiếu 2 thông số: 2 khớp." in ok["reply_cause"]
+    assert "Chi tiết trong ảnh đính kèm." in ok["reply_cause"]
     assert ok["evidence_files"] == [{"ref": "minio://x", "filename": "inc-02-2-evidence-run_001.png"}]
     err = _derive("s03d_ticket_note", {**base, "check_id": "lookup_error"})
     assert err["evidence_files"] == [] and err["reply_greeting"] == ""
 
 
 def test_w1_02_and_w1_04_preserve_jira_wiki_table_markup_and_newlines():
-    """Verify W1-02 (s02e_transform) and W1-04 (s01b_reply_check) keep ||/| and \\n intact."""
+    """Verify W1-02 (s02e_transform) keeps mismatch Jira wiki table intact and W1-04 (s01b_reply_check)
+    renders concise table-free spec_match reply cleanly."""
     from services.runtime.operations import derive_column
     from services.runtime.operations.base import OpContext
     from services.runtime.specs.expr_engine import ExprEngine
@@ -734,13 +746,15 @@ def test_w1_02_and_w1_04_preserve_jira_wiki_table_markup_and_newlines():
     w1 = load_pack("ams-w1-ticket-coordination")
     w104_step = next(s for w in w1["workflows"] if w["id"] == "wf_ams_w1_04"
                      for s in w["definition"]["steps"] if s["id"] == "s01b_reply_check")
-    ok = _derive("s03d_ticket_note", {**NOTE, "check_id": "spec_match"})
+    ok = _derive("s03d_ticket_note", {**NOTE, "check_id": "spec_match", "n_compared": 2, "n_ok": 2, "n_mismatch": 0,
+                                      "evidence_filename": "inc-02-2-evidence-run_001.png"})
     row4 = {k: None for k in w104_step["inputs"]["rows"][0]}
     row4.update({"issue_key": "FADS-9999", "result": ok["reply_result"], "cause": ok["reply_cause"],
                  "requester_action": ok["reply_action"], "keep_status": True, "greeting": ok["reply_greeting"]})
     out4 = asyncio.run(derive_column.execute(w104_step["params"], pd.DataFrame([row4]), OpContext(expr=ExprEngine()))).iloc[0]
     assert out4["ready"] == 1 and out4["leaks"] == []
-    assert "||Thông số||PIM||Web||Kết quả||\n|RAM|8 GB|6 GB|Web khác PIM|" in out4["reply_text"]
+    assert "||Thông số||" not in out4["reply_text"]
+    assert "Đã đối chiếu 2 thông số: 2 khớp. Chi tiết trong ảnh đính kèm." in out4["reply_text"]
     w102_step = next(s for w in w1["workflows"] if w["id"] == "wf_ams_w1_02"
                      for s in w["definition"]["steps"] if s["id"] == "s02e_transform")
     mis = _derive("s03d_ticket_note", {**NOTE, "check_id": "spec_mismatch"})

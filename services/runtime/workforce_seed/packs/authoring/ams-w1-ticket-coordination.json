@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2587 (2026-11-30, spec ams-w1-02-keep-assignee): W1-02 1.54.0 — nhánh uc_unassigned (gồm no_conclusion #2517) giữ Assignee đang có trên ticket ở cả OPEN và Re-Open (chỉ sửa ở finished pack như #2517/#2570; overlay nâng version W1-02).",
     "#2559 (spec target-readiness): W1-01 1.81.0 — route readiness: s07b_route = table_lookup@1.1.0 (library-table 1.30.0) + the evaluator fact route_cause / check use_case_unavailable + two s07c_action degrade cases (not_published, not_found). The finished pack carries the steps; only the version is authored here.",
     "#2558 (SR-02.2 chuỗi Vaccine, VADS, nhiều mã đơn): W1-01 1.79.0, ams_required_fields 1.4.0 — THÊM đúng một hàng SR-02.2-VAC order_code `fallback` đứng ngay SAU hàng dự phòng 23 chữ số: mẫu = `(?s)\\A.*?` + mẫu hàng dự phòng (mã ĐẦU TIÊN trong nội dung phiếu). Hàng có nhãn, hàng dự phòng và hàng Mô tả giữ NGUYÊN BẰNG hàng SR-02.1-VAC (SR-02.1-VAC không đổi). Qua biểu thức chung: đúng một mã có nhãn ⇒ mã đó; không có nhãn mà có từ hai mã ⇒ mã đầu tiên (không hỏi lại; wf_ams_sr_02_2_vac 1.1.0 tra tối đa 3 mã); từ hai mã có nhãn (hai dòng SO, hoặc requester sửa «Số đơn đúng: B») ⇒ vẫn hỏi lại đúng như trước. Thứ tự hàng dự phòng được test ghim. Lời hỏi không đổi.",
     "#2087 (SR-02.2 chuỗi Vaccine, VADS): W1-01 1.78.0 — khoá use case `SR-02.2-VAC` (tuyến + ba hàng từ khoá + hàng trường + ba hàng ams_required_fields BẰNG hàng SR-02.1-VAC, chỉ khác use_case — test ép bằng nhau) → wf_ams_sr_02_2_vac; từ khoá VADS: kiểm tra / xem / tra cứu / chọn / áp + khuyến mãi / KM / CTKM (mã KM-dddd-dddd đứng một mình KHÔNG là từ khoá), loại trừ hoá đơn / HĐĐT / HĐ / VAT / Pay_Core / lỗi / phiếu khám / báo cáo / tồn kho; trên VADS «Check thao tác chọn KM trên đơn …» nay vào SR-02.2-VAC (trước đây SR-17.1; golden sr021v_promotion_title_stays_out đổi đúng kỳ vọng đó). routes 1.16.0, keywords 1.24.0, fields 1.31.0, ams_required_fields 1.3.0; làn VADS duy nhất s07c_exam_action nhận thêm wf_ams_sr_02_2_vac, s07c_action loại nó, làn FADS không đổi.",
@@ -1617,7 +1618,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.83.1",
+      "version": "1.84.1",
       "status": "published"
     },
     "wf_ams_w1_02": {
@@ -2075,7 +2076,7 @@
         }
       },
       "status": "published",
-      "version": "1.53.0"
+      "version": "1.54.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [

@@ -200,7 +200,7 @@ def _custom_fields(ctx, chain: str, monitor: str, pl: str = "PL1.2", epic: str =
 
     step = _step(_pack(), "wf_ams_w1_02", "s02e_transform")
     spec = bind_usage(_entry(ctx, step), step["params"])
-    row = {"created": "2026-10-20T09:15:00.000+0700", "priority": "High", "labels": [],
+    row = {"issue_key_in": "TADS-1", "s02a_issue": {"key": "TADS-1", "status": "0. OPEN", "summary": "s", "created": "2026-10-20T09:15:00.000+0700", "issuetype": "Incident", "assignee": None, "monitor_name": monitor}, "created": "2026-10-20T09:15:00.000+0700", "priority": "High", "labels": [],
            "assignee": "", "duedate_override": "", "pl": pl, "project_key": "TADS",
            "monitor": monitor, "edit_fields": edit_fields or EDIT_FIELDS, "ticket_note": "", "epic": epic,
            "assignee_team": "", "team_assignee": "",
@@ -278,6 +278,7 @@ MODEL: dict[str, dict] = {
     "VADS-9181": {}, "VADS-9182": {}, "VADS-9183": {}, "FADS-9184": {}, "VADS-9185": {},
     "FADS-9166": {}, "FADS-9171": {}, "FADS-9172": {}, "FADS-9173": {}, "FADS-9174": {},
     **{f"VADS-9500{n}": {} for n in (1, 2, 3, 4, 5, 8)}, "VADS-95006": {"use_case": "SR-02.1", "use_case_keyword": "Check thao tác"}, **{k: {"use_case": uc, "use_case_keyword": "Check thao tác"} for k, uc in (("FADS-95006", "SR-02.1"), ("TADS-95041", "INC-04.1"), ("TADS-95042", "INC-04.2"), ("FADS-95051", "SR-05.1"), ("FADS-95171", "SR-17.1"))}, **{f"VADS-9600{n}": {} for n in range(1, 10)},  # #2086 SR-02.1 VAC; #2087 SR-02.2 VAC; #2559 route not runnable in the tenant (the 5 cases above)
+    **{f"FADS-{k}": {} for k in range(92571, 92581)},  # #2578 INC-12.1/12.3 + unrouted INC-12.2/12.4 goldens
 }
 #: Tickets whose extracted values must be quoted from the document s02_detect receives —
 #: here they exist only in the attachment, so this proves the file text reaches detection.
@@ -784,7 +785,7 @@ def test_inc21_boom_tickets_route_to_their_workflow_and_exclusions_do_not():
     assert {t["name"]: t["version"] for t in pack["tables"]
             if t["name"] in ("ams_use_case_routes", "ams_use_case_keywords",
                              "ams_use_case_fields")} == {
-        "ams_use_case_routes": "1.16.0", "ams_use_case_keywords": "1.25.0",
+        "ams_use_case_routes": "1.16.0", "ams_use_case_keywords": "1.26.0",
         "ams_use_case_fields": "1.31.0"}  # #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.1 + INC-12.3 fields (ci sync: above 1.11.0 / 1.13.0 / 1.21.0); #2053 INC-02.3 five FADS keyword rows (1.13.0); #2205 SR-24.01 (route, 6 TADS keyword rows, fields; one minor above ci 1.9.0 / 1.10.0 / 1.20.0); #2293 INC-13.1 route / keyword / monitor_ams_required; #2219 INC-19.1 monitor_ams_required; #2177 INC-07.1 monitor_ams_required; #2263 SR-05.1 row (1.17.0); #2090 SR-22.2 monitor_ams_required; #2253 INC-20.1 merged into INC-03.1 (route + keyword rows); #2091 INC-11.1 row TADS → VADS (OQ-16); #2218 monitor_ams_required; #2171 INC-14.1 monitor_only; #2132 SR-22.1 (route, TADS «log thao tác» row, fields); #2090 SR-22.2 (route, its TADS keyword rows, fields; keywords 1.8.0 voucher + KM); #2126 SR-23.1 (T-2: its 3 FADS keyword rows); #2077 SR-22.3 + keyword project; #2084 SR-23.2;
     # #2091 INC-11.1; #2055 INC-15.2; #2085 SR-23.3 (1.5.1: problem rows 0.05, review P2-7;
     # fields 1.9.0: ci already ships 1.8.0 with the INC-15.2 row — review F-1)

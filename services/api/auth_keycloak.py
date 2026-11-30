@@ -193,7 +193,11 @@ _CLIENT_FAULT_ERRORS = frozenset(
     {"invalid_client", "unauthorized_client", "unsupported_grant_type"})
 
 _TOKEN_EXCHANGE_GRANT = "urn:ietf:params:oauth:grant-type:token-exchange"
-_JWT_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:jwt"
+#: Subject AND requested token type. The subject is sent as ``access_token`` so Keycloak
+#: validates it through the IdP userinfo endpoint: its ``jwt`` path (24.0.5
+#: ``OIDCIdentityProvider.validateJwt``) also requires a payload ``typ`` claim in
+#: {ID, Bearer, at+jwt}, which FRT Identity (IdentityServer) tokens never carry ⇒ 400
+#: "token type not supported" (#2590). AgentOS has already verified the signature (§5.2).
 _ACCESS_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token"
 
 
@@ -227,7 +231,7 @@ def keycloak_token_exchange(subject_token: str, idp_alias: str, *,
         "client_secret": client_secret,
         "subject_token": subject_token,
         "subject_issuer": idp_alias,
-        "subject_token_type": _JWT_TOKEN_TYPE,
+        "subject_token_type": _ACCESS_TOKEN_TYPE,
         "requested_token_type": _ACCESS_TOKEN_TYPE,
     }, "token_exchange")
     if response.status_code == 200:

@@ -2108,6 +2108,39 @@
         "steps": [
           {
             "depends_on": [],
+            "id": "s00a_jira_get_issue",
+            "params": {
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_requester_read_jira_get_issue",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1#0.1",
+            "title": "Đọc ticket Jira: Monitor, thời điểm cập nhật (0.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue"
+            ],
+            "id": "s00b_lookup",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1#0.2",
+            "title": "Dữ kiện ticket: Monitor của ticket (phiên SSO tra DSMS), danh sách tra một dòng {mã shop, email Monitor} (0.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_lookup"
+            ],
             "id": "s01a_find_dsms_shop",
             "params": {
               "search_text": "TODO_AUTHOR"
@@ -2180,7 +2213,7 @@
               "issue_key": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_add_comment",
+              "skill_id": "mcp_jira_write_jira_add_comment",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1#2.1",
@@ -2189,7 +2222,8 @@
           },
           {
             "depends_on": [
-              "s02a_jira_add_comment"
+              "s00a_jira_get_issue",
+              "s01d_region_check"
             ],
             "id": "s02b_handoff",
             "params": {
@@ -2201,7 +2235,7 @@
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.6.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1#2.2",
             "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (2.2)",
