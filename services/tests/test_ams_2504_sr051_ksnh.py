@@ -49,7 +49,7 @@ def test_the_table_is_read_by_column_name():
         "code": "89903", "name": "LC MOCK 1 Đường Mẫu, P. Mẫu", "shortName": "LC9903-MOCK-1DM,M",
         "address": "1 Đường Mẫu, P. Mẫu, Tỉnh Mẫu", "shortAddress": "1 Đường Mẫu, Tỉnh Mẫu",
         "wareHouseHO": "80001", "wareHouseHOMRP": "80001", "regionInsurance": "II",
-        "legalEntity": "HCM", "areaName": "Mock A - KV1", "typeName": "LifeStyle"}
+        "legalName": "HCM", "areaName": "Mock A - KV1", "typeName": "LifeStyle"}  # #2566: a name
     # the bank account columns are never taken (the DSMS tool cannot write them)
     assert not {"cashAccount", "TK TM FPT"} & set(got["ksnh"])
 
@@ -90,7 +90,7 @@ def test_two_shops_are_counted():
 
 def test_the_reference_lists_are_read_as_the_monitor_in_order():
     got = _lookup(description=_ticket(_row()))
-    assert [i["template"] for i in got["master_lookup"]] == ["Area", "ShopType"]
+    assert [i["template"] for i in got["master_lookup"]] == ["Area", "ShopType", "LegalEntity"]  # + #2566
     assert {i["monitor_email"] for i in got["master_lookup"]} == {"m@example.com"}
     assert _lookup(monitor_email="")["master_lookup"] == []  # no Monitor ⇒ nothing read
 
@@ -131,9 +131,11 @@ def test_a_card_edit_beats_the_ticket_and_the_reference_fills_only_the_gaps():
     assert "phần chung còn trống chép từ shop mẫu 89901" in got["source_text"]
     # review P2-2: the ticket's TEXT "HCM" / "II" never overrides the reference shop's codes
     assert v["legalEntity"] == ref["legalEntity"] and v["regionInsurance"] == ref["regionInsurance"]
-    # … but without a reference shop the ticket text is what the AMS sees (OQ-19)
-    alone = _value(_ticket(_row()))["value"]
-    assert (alone["legalEntity"], alone["regionInsurance"]) == ("HCM", "II")
+    # … without a reference shop the insurance region text is what the AMS sees (OQ-19); the
+    # legal entity NAME is never written as the code (#2566: no LegalEntity match ⇒ missing)
+    alone = _value(_ticket(_row()))
+    assert alone["value"]["regionInsurance"] == "II"
+    assert "legalEntity" not in alone["value"] and "legalEntity" in alone["missing"]
 
 
 def test_a_table_for_another_shop_is_ignored():
@@ -171,4 +173,4 @@ def test_the_reference_lists_are_read_before_the_card_as_the_monitor():
     step = next(s for s in wf["definition"]["steps"] if s["id"] == "s01f_get_dsms_master_data")
     assert step["for_each"]["actor_from"] == "${item.monitor_email}"
     assert step["params"] == {"tenant_name": "flc", "template_code": "${item.template}"}
-    assert wf["version"] == "1.5.3"  # 1.5.1: #2525, 1.5.2: #2532, 1.5.3: #2534
+    assert wf["version"] == "1.5.4"  # 1.5.2: #2532, 1.5.3: #2534, 1.5.4: #2566

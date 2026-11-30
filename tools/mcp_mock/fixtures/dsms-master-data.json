@@ -4,7 +4,8 @@
   "_comment": [
     "aegis dsms-master-data (spec ams-dsms-aegis R-1 / R-2, T-1; aegis MR !106): ONE read tool getDsmsMasterData = GET /api/Data/{TenantName}/{TemplateCode} of lc-master-data-api (kong-routes/apis/lc-master-data-api). aegis MR not delivered: no tools/list probe; names, arguments and fields follow the tools.yaml of the MR; verified_against null.",
     "Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text). The upstream answers a BARE ARRAY; the hub reads it as {items: [...]} (mcp_wire.hub_view), so fixtures.default is a list and output_schema is the hub view. response.select is an allowlist: code, name, status, isSLMS, region, province, regulatedProvince, provinceInside, warehouseType; any other field is dropped. Shape read from CI on 2026-11-08 (Region 8, Area 271, WarehouseSubType 37, WarehouseType 27, ShopType 13, CountryRegion 14 records); this fixture is SYNTHETIC (invented codes 90x/91x, 'Mock' names).",
-    "The service itself does not check the token (A0 in the aegis openapi.yaml); Kong AI is the only check on this path."
+    "The service itself does not check the token (A0 in the aegis openapi.yaml); Kong AI is the only check on this path.",
+    "#2566 (spec ams-sr-05-1-go-live bản 4, R-13): synthetic LegalEntity, ProvinceInside and the MappingCadastreDQG lists MapProvince / MapDistrict / MapWard / MapRegulatedProvince / MapRegulatedWard (DSMS CI has them; codes are the ones a shop stores, e.g. 88992 province 7, district 57). TemplateCode is a free path string on aegis (tools.yaml), so the same tool reads them."
   ],
   "tools": [
     {
@@ -374,6 +375,90 @@
                 "name": "Tỉnh Mock 1"
               }
             ]
+          }
+        ],
+        "LegalEntity": [
+          {
+            "code": "090901",
+            "name": "HCM",
+            "status": true
+          },
+          {
+            "code": "090902",
+            "name": "HN",
+            "status": true
+          }
+        ],
+        "ProvinceInside": [
+          {
+            "code": "01911",
+            "name": "Tỉnh Mock 1",
+            "status": true
+          },
+          {
+            "code": "01912",
+            "name": "Tỉnh Mock 2",
+            "status": true
+          }
+        ],
+        "MapProvince": [
+          {
+            "code": "901",
+            "name": "Tỉnh Mock 1",
+            "status": true
+          },
+          {
+            "code": "902",
+            "name": "Tỉnh Mock 2",
+            "status": true
+          }
+        ],
+        "MapDistrict": [
+          {
+            "code": "901",
+            "name": "Quận Mock 1",
+            "status": true
+          },
+          {
+            "code": "902",
+            "name": "Quận Mock 2",
+            "status": true
+          }
+        ],
+        "MapWard": [
+          {
+            "code": "90101",
+            "name": "Phường Mock 1",
+            "status": true
+          },
+          {
+            "code": "90102",
+            "name": "Phường Mock 2",
+            "status": true
+          }
+        ],
+        "MapRegulatedProvince": [
+          {
+            "code": "911",
+            "name": "Tỉnh Mock 1",
+            "status": true
+          },
+          {
+            "code": "912",
+            "name": "Tỉnh Mock 2",
+            "status": true
+          }
+        ],
+        "MapRegulatedWard": [
+          {
+            "code": "90101",
+            "name": "Phường Mock 1",
+            "status": true
+          },
+          {
+            "code": "90102",
+            "name": "Phường Mock 2",
+            "status": true
           }
         ]
       }
