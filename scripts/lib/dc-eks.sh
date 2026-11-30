@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # scripts/lib/dc-eks.sh — one dc run as a Job INSIDE the dev EKS cluster (spec dc-on-eks, GitLab #1983,
 # rule G13). Sourced by scripts/dc/run-eks.sh after eks-builder.sh / eks-job.sh. bash 3.2-safe.
+# NO LONGER USED (#2568): replaced by the kit's `cluster/` (kit#434); see scripts/dc/run-eks.sh.
 #
 # One Job per issue in ns $DC_EKS_NS, ONE pod:
 #   cred (init)  copies the tokens of the two operator-made Secrets into an in-memory volume as files the

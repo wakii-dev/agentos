@@ -1,4 +1,6 @@
 # syntax=docker/dockerfile:1
+# NO LONGER USED (#2568): the kit builds the Job image itself (`python3 -m cluster.image build`, kit#434);
+# this file only served scripts/dc/run-eks.sh (T-1..T-3). Kept for the record; not maintained.
 # dc.Dockerfile — the image of a Digital Coder (dc) run INSIDE the dev EKS cluster (spec dc-on-eks T-1,
 # GitLab #1983; rule G13). One Job = one issue: scripts/dc/run-eks.sh launches it, the pod clones the repo
 # and the kit, runs `python3 -m dc.run --from-issue N` and hands report.json back.

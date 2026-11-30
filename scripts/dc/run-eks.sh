@@ -2,6 +2,10 @@
 # scripts/dc/run-eks.sh — run the Digital Coder kit for ONE issue as a Job inside the dev EKS cluster
 # (spec dc-on-eks, GitLab #1983; rule G13: nothing of this runs on the developer machine except the launcher).
 #
+# NO LONGER USED (#2568): dc runs on the cluster through the kit's own layer (`cluster/` of the kit, kit#434):
+# the CronJob dc-flow-agentos-5b72ba in ns dc-kit (Jira flow) and `python3 -m cluster.launch|batch` for one
+# issue. Kept for the record of T-1..T-3 (docs/_handoff/dc-on-eks-stage-1-done.md); not maintained.
+#
 #   bash scripts/dc/run-eks.sh <issue>            # build images (cached), run dc for the issue, collect
 #   bash scripts/dc/run-eks.sh --doctor           # build images, run only `dc.doctor` in the pod
 #   bash scripts/dc/run-eks.sh --probe            # doctor, then what the agent's Bash can reach (sandbox_probe.py)
