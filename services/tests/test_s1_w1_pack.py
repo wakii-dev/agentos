@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from services.tests._pack_step_params import effective_step, effective_steps
+from services.tests._w1_grounded_draft import draft
 
 ROOT = Path(__file__).resolve().parents[2]
 PACK_PATH = ROOT / "services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json"
@@ -300,7 +301,7 @@ def _model(vars_: dict, step: dict, spec: dict) -> dict:
             assert all(str(v).casefold() in document for v in got.values()), document
         return {"extraction": {"data": {f: got.get(f) for f in EXTRACTION_FIELDS}}}
     if "llm_generate" in kinds:
-        return {"text": f"[MÔ PHỎNG] {spec['operations'][0]['params']['prompt'][:60]}"}
+        return draft(vars_, step, spec)
     raise AssertionError(f"no double for {sorted(kinds)}")
 
 
