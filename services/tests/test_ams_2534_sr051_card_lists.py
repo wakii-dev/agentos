@@ -76,4 +76,4 @@ def test_every_list_of_sr_05_1_binds_its_arguments_to_the_dsms_template():
 
 
 def test_sr_05_1_is_bumped_for_the_list_fix():
-    assert _workflow()["version"] == "1.5.5"  # 1.5.4: #2566, 1.5.5: #2580
+    assert _workflow()["version"] == "1.5.6"  # 1.5.5: #2580, 1.5.6: #2585
