@@ -111,6 +111,27 @@ def test_both_drafting_steps_use_1_1_0_and_nothing_else_does():
                                       if w["id"] == "wf_ams_w1_02")["version"] == "1.53.0"
 
 
+def test_overlay_and_draft_pin_the_same_text_draft_as_the_finished_pack():
+    """``--finish`` = draft + overlay: both must carry the version the finished pack uses, or a
+    regeneration silently puts text_draft@1.0.0 (no grounding) back. s04k exists only in the
+    finished pack (not in the draft/overlay) — if it ever appears there it must match too."""
+    finished = {s["id"]: s["skill_ref"]["version"] for s in _w1_02()["steps"]
+                if s.get("skill_ref", {}).get("skill_id") == "text_draft"}
+    overlay = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json")
+                         .read_text("utf-8"))["workflows"]["wf_ams_w1_02"]["steps"]
+    draft = next(w for w in json.loads((PACKS / "drafts/ams-w1-ticket-coordination.json")
+                                       .read_text("utf-8"))["workflows"]
+                 if w["id"] == "wf_ams_w1_02")["definition"]["steps"]
+    draft = {s["id"]: s for s in draft}
+    assert overlay["s04_narrative"]["skill_ref"] == {"skill_id": "text_draft",
+                                                     "version": finished["s04_narrative"]}
+    assert draft["s04_narrative"]["skill_ref"]["version"] == finished["s04_narrative"]
+    for sid in ("s04k_conclusion_narrative",):
+        for steps in (overlay, draft):
+            if sid in steps:
+                assert steps[sid]["skill_ref"]["version"] == finished[sid]
+
+
 def test_s04k_passes_the_tail_through_inputs_with_an_optional_ref():
     step = _step("s04k_conclusion_narrative")
     assert step["inputs"]["fallback_tail"] == "${s02e_transform.rows_derived.0.fallback_tail?}"
@@ -212,6 +233,7 @@ def test_skill_drops_the_bad_sentence_and_keeps_the_conclusion(monkeypatch):
     out = _run_skill(monkeypatch, {"context": CONTEXT, "fallback_tail": tail}, BAD)
     assert out["text"] == HEAD + tail
     assert out["warnings"] and "5800261373179585022234" not in out["warnings"][0]
+    assert "digits" not in out["warnings"][0] and "llm_generate" not in out["warnings"][0]
 
 
 def test_skill_without_a_tail_gives_the_head_only(monkeypatch):
