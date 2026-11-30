@@ -79,7 +79,11 @@ def test_w1_02_reply_only_drops_only_the_proposal_comment():
     steps = _steps(W1, "wf_ams_w1_02")
     for sid in ("s04_narrative", "s04k_conclusion_narrative", "s06b_jira_add_comment",
                 "s06kb_jira_add_comment", "s06hb_jira_add_comment"):
-        assert steps[sid]["guard"].endswith(
+        # #2589: the three comment writes also skip a conclusion already on the ticket
+        g = steps[sid]["guard"]
+        for dup in (" and not s04e_comment_text.rows_derived.0.dup_comment", " and not s05cz_actor.rows_derived.0.posted_dup"):
+            g = g[:-len(dup)].removesuffix(")") if g.endswith(dup) else g  # #2589
+        assert g.endswith(
             " and not (reply_only and s00_run_inputs.rows_derived.0.reply_ready)"), sid
     for sid in ("s06ka_jira_add_attachment", "s06kc_jira_update_issue", "s08k_reply_handoff"):
         assert "reply_only" not in steps[sid].get("guard", ""), sid

@@ -709,12 +709,12 @@ def test_w1_02_fields_only_card_title_and_inputs_read_before_the_ticket():
     # gained it (a conclusion run has its own card s05c), so the write must imply it too
     # #2259 (spec ams-w1-02-single-card D-4): and «not assign_only_run» — the assign-only run
     # has its own card s05a, so the review card's branch carries the same exclusion
-    assert _step(pack, "wf_ams_w1_02", "s06b_jira_add_comment")["guard"] == "(" + (
+    assert _step(pack, "wf_ams_w1_02", "s06b_jira_add_comment")["guard"] == "((" + (
         gate + " and not s00_run_inputs.rows_derived.0.transition_only_run"
         " and not s02h_ticket_state.rows_derived.0.conclusion_lane"
         " and not s00_run_inputs.rows_derived.0.assign_only_run"
         # #2451: #2380 (0ef3ae49) — a chat-decided run wrote through the chat card already
-        " and not s00_run_inputs.rows_derived.0.chat_decided_run") + f") and not (reply_only and {r})"
+        " and not s00_run_inputs.rows_derived.0.chat_decided_run") + f") and not (reply_only and {r})) and not s04e_comment_text.rows_derived.0.dup_comment"  # #2589
     assert _step(pack, "wf_ams_w1_02", "s05_approval")["payload"]["title"] == \
         "${s00_run_inputs.rows_derived.0.card_title_run}"  # #2310: no ticket summary
     early = _step(pack, "wf_ams_w1_01", "s07e_fields_handoff")["params"]["handoff_inputs"]
