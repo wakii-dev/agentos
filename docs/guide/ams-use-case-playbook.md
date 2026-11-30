@@ -123,6 +123,8 @@ Sau mỗi kịch bản ghi: run\_id từng bước, id comment, id ảnh; đọc
 | Câu hỏi bổ sung tự khớp mẫu của chính nó (#2394, giống #2331) | Câu hỏi «loại in bom» chứa đúng từ mà mẫu tìm | Câu hỏi bổ sung không được chứa từ khoá của mẫu; test #2333 kiểm cho mọi dòng bảng |
 | Dữ liệu bắt buộc khai ở hai nơi lệch nhau (#2398) | W1 kiểm “có mã shop/loại in” bằng mẫu riêng, UC trích giá trị bằng mẫu khác và không đọc comment | Có/thiếu phải suy ra từ đúng mẫu và đúng văn bản mà UC dùng để lấy giá trị (một nguồn) |
 | Đăng nhập lại xong bàn giao vẫn bị giữ “lỗi hệ thống” (#2396) | Bước đọc ghi sổ mỗi lần chạy một dòng mới; dòng lỗi trước đăng nhập vẫn bị đếm | Lỗi của một bước được xoá khi cùng bước, cùng công cụ chạy lại thành công sau đó; lỗi chưa khỏi vẫn giữ |
+| Số đơn bị nhận từ nhãn không phải đơn, hoặc hai số trên một dòng (#2556, SR-23.3) | Mẫu số đơn chỉ nhìn một nhãn; «mã số giao dịch», «không phải là số đơn», «N, X», «mã đơn đúng là X» đều cho ra một số | Bằng chứng ngoài nhãn chuẩn nằm trong một bảng (`ams_line_evidence`, vai `deny` / `also`) và một bước chặn đọc nó; mọi chỗ dùng số đơn đọc đầu ra của bước đó. Thêm câu mới = thêm một dòng bảng, không thêm `if` |
+| Phiếu ghi đúng mã use case nhưng quy trình đích chưa phát hành ở dự án (#2559, «SR-02.1» trên VADS) làm lượt chạy lỗi `TargetNotReady` | Tuyến chỉ tra bảng; trạng thái phát hành của quy trình đích chỉ được kiểm ở bước bàn giao cuối, sau khi 23 bước đã coi tuyến là hợp lệ | Đọc trạng thái đích ngay sau bước tra tuyến bằng thao tác chung `target_readiness` (đúng luật của cổng bàn giao, tenant lấy từ lượt chạy): đích không chạy được ⇒ dòng tuyến trống = trạng thái «AMS chọn tay» có sẵn + một câu lý do. Không thêm `if` theo mã, không chọn quy trình khác thay người |
 
 ## Cách chạy nhanh mà vẫn đúng
 
@@ -146,6 +148,7 @@ INC-08.1 đã xong về kỹ thuật cả hai luồng; còn chờ AMS nghiệm t
 | !674 | Deploy không ghi đè chiến lược tra cứu | #2359 |
 | !677 | Thẻ duyệt + ảnh bằng chứng dễ hiểu; từ chối không comment; khoá theo ticket | #2361 #2345 |
 | !683 | Người khởi được tự quyết theo quy trình (chat tự xác nhận) | #2364 |
+| Thẻ W1-02 của lượt chat bị bộ quét thay, chat không nhận kết quả (#2571) | Lượt bộ quét gửi Monitor trống và thay thẻ có Monitor người đã chọn | Lượt gửi “nói ít hơn” thẻ đang chờ (mọi khoá khác biệt đều trống) không bao giờ huỷ thẻ do người khởi chuỗi; khác biệt có giá trị vẫn thay thẻ. Sau triển khai đếm `run.handoff.superseded` có gốc chuỗi là người |
 
 Cấu hình đã bật trên fptshop: tự duyệt W1-02 phiếu kết luận + W1-01 hỏi lại; "người khởi được tự quyết" cho W1-01 xác nhận chat + hỏi lại; luồng chat bật cho tenant fptshop.
 

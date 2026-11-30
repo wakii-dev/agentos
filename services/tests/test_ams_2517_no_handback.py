@@ -47,8 +47,10 @@ CONTRACT = {"targets": ["wf_ams_w1_02", "wf_ams_w1_04"], "target_workflow": "wf_
 FADS_52688 = ("Chưa tra được SKU nào của ticket trên RSA ICT / PIM: SKU 00123456 (lỗi tra cứu)"
               " — chưa kết luận, chưa chuyển WF-W1-02; AMS kiểm tra lại mã shop / mã sản phẩm"
               " rồi chạy lại.")
-#: An INC-11.1 degrade sentence with no internal wording (``amount_unknown`` family).
+#: The sentence stored in the recorded Temporal histories.
 CLEAN = "Chưa có dữ liệu thanh toán của đợt trên cổng thanh toán — chưa kết luận."
+VACCINE_REASON = ("Chưa xác định được cổng thanh toán đã ghi nhận khoản của đợt này hay chưa. "
+                  "AMS kiểm tra và xử lý tiếp.")
 #: The ONE Jira sentence of a fallback run (owner 2026-11-26, verbatim).
 DEFAULT_LINE = "Chưa kiểm được, AMS xử lý tay: lượt kiểm tra tự động chưa ra kết luận cho ticket này."
 
@@ -199,7 +201,7 @@ def test_no_conclusion_takes_the_uc_unassigned_lane_and_keeps_the_status():
         assert _guard(_steps()[sid]["guard"], vars_) is False, sid
 
 
-@pytest.mark.parametrize("reason", [CLEAN, "", "Đã chuyển PL Data", "Chưa chuyển WF-W1-02: x."])
+@pytest.mark.parametrize("reason", [CLEAN, VACCINE_REASON, "", "Đã chuyển PL Data", "Chưa chuyển WF-W1-02: x."])
 def test_the_jira_comment_is_one_fixed_sentence_whatever_the_reason(reason):
     """Owner 2026-11-26: no degrade text ever reaches Jira — the comment is fixed; the reason
     only lands on the AgentOS card for AMS."""
@@ -378,8 +380,8 @@ def test_an_old_history_without_the_contract_replays_unchanged():
         _replay(FIXTURES / name, wid)
 
 
-@pytest.mark.skip(reason="fixture recorder, run by hand (temporal time-skipping test server)")
-def test_record():  # pragma: no cover
+def record_histories():  # pragma: no cover
+    """Manually regenerate the fixtures using a Temporal time-skipping test server."""
     for kind in RUNS:
         asyncio.run(_record(kind))
 
@@ -565,3 +567,50 @@ def test_start_handoff_refuses_the_fallback_of_a_cancelled_run():
     assert err.value.code == "HandoffParentCancelled" and err.value.code in NON_RETRYABLE
     _refuse_cancelled_fallback({"status": "degraded"}, nh.STEP_ID)      # the run ended
     _refuse_cancelled_fallback({"status": "cancelled"}, "s05h_handoff")  # not the fallback
+
+
+def test_sr231_compiled_dispatch_stamps_one_fallback_on_stop_and_none_after_either_handoff():
+    from services.runtime.executor import _resolve_value
+    from services.runtime.triggers.workflows import handoff_payload
+    from services.tests.test_ams_2126_sr231_pack import TENANT, _pack as sr_pack, _run_sr_case, _sr_steps
+    from services.tests._golden_fake_engine import compile_workflows
+
+    steps = {s["id"]: s for s in compile_workflows(_pack(), TENANT)[f"wf_ams_w1_01.{TENANT}"].definition["steps"]}
+    send = steps["s07c_order_action"]
+    assert send["inputs"]["on_no_handback"] == steps["s07c_exam_action"]["inputs"]["on_no_handback"]
+    def row(**fields):
+        return {"rows_derived": [fields]}
+
+    state = {"ticket": {"key": "FADS-52688"},
+             "s07a_project_key": row(project_key="FADS"),
+             "s07b_route": {"rows_mapped": [{"workflow_id": "wf_ams_sr_23_1", "concludes": True}]},
+             "s01a_jira_get_issue": {"issuetype": "Incident", "monitor_name": "70480"},
+             "s03r_required_values": row(values={"order_code": "58000000000000000000123"}),
+             "s03v_requester_version": row(version="content-v1"),
+             "s07d_fields": row(handoff_monitor="70480")}
+    resolved = _resolve_value(send["inputs"], state, fail_loud=True)
+    payload = handoff_payload(send, resolved, run_id="run_parent")
+    assert payload["inputs"]["order_code"] == "58000000000000000000123"
+    assert payload["item_version"] == "content-v1"
+    assert payload["rerun_on_target_upgrade"] is True and payload["rerun_limit_per_day"] == 10
+    contract = nh.stamp(payload["on_no_handback"])
+    definitions = compile_workflows(sr_pack(), TENANT)
+
+    for name, fallback in (
+        ("b_order_refused", True), ("b2_order_empty", True), ("d8_no_monitor_stops", True),
+        ("b3_order_not_found", False), ("c_complete_ticket_reads_the_order_step_5", False),
+    ):
+        sr_engine, run = _run_sr_case(name, definitions)
+        vars_ = sr_engine._state[run["run_id"]]["vars"]
+        results = {sid: result | {"handoff": True} if sid.endswith("handoff") else result
+                   for sid, result in run["outputs"].items()}
+        tail = nh.tail_handoff(contract, status=run["status"], error=run["error"], results=results,
+                               reviewed=nh.reviewed_stop(list(_sr_steps(definitions).values()), results, vars_))
+        assert (tail is not None) == fallback, (name, run["status"], run["error"])
+        if tail:
+            _, hand = tail
+            assert hand["item_key"] == "FADS-52688:conclusion" and hand["single_card"] is True
+            assert hand["inputs"]["no_conclusion"] is True
+            assert hand["inputs"]["no_conclusion_reason"] == nh.first_sentence(run["error"])
+            conclusion = _s00(no_conclusion=True, no_conclusion_reason=hand["inputs"]["no_conclusion_reason"])
+            assert conclusion["uc_unassigned"] is True and conclusion["nc_text"] == DEFAULT_LINE

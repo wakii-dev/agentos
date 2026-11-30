@@ -3111,16 +3111,17 @@ class WorkerPackSkillParameter(BaseModel):
     default: Any | None = None
 
 
-class WorkerPackSkillRef(BaseModel):
+class WorkerPackSkillRefId(RootModel[str]):
+    root: Annotated[
+        str,
+        Field(
+            pattern='^[a-z][a-z0-9_]*(\\$\\{tenant\\.[a-z][a-z0-9_]{0,63}\\}[a-z0-9_]*)*$',
+            title='WorkerPackSkillRefId',
+        ),
+    ]
     """
-    A pin on a published library definition: skill_id@version. Resolved by the loader against skill_versions; missing or deprecated ⇒ PackValidationError.
+    A WorkerPackId, or (ho_shared pack only, hr-12-fptshop-tenant R-2) one with ${tenant.<name>} parts bound per tenant instance from deployment.tenant_params at install, so each tenant pins its own library definition (e.g. mcp_${tenant.hr_inside}_get_resigned_employees). The bound id is a WorkerPackId; the pack validation resolves every tenant's binding.
     """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    skill_id: WorkerPackId
-    version: WorkerPackSemver
 
 
 class Config(BaseModel):
@@ -3134,49 +3135,11 @@ class Config(BaseModel):
     input_constraints: WorkerPackInputConstraints | None = None
 
 
-class WorkerPackSkillUsageStep(BaseModel):
-    """
-    One USAGE of a library skill in a v2 workflow. Closed: `config` admits only `input_constraints`, so a v2 step cannot embed a `skill_spec` (R-19). `params` may only fill parameters the definition declares — enforced by the loader.
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    id: WorkerPackId
-    type: Literal['ai_generated']
-    title: str | None = None
-    depends_on: list[WorkerPackId] | None = None
-    skill_ref: WorkerPackSkillRef
-    params: dict[str, Any] | None = None
-    """
-    Usage-specific values for the definition's declared parameters (JQL template, field, key, threshold). Values may use ${…} bindings.
-    """
-    guard: Annotated[str | None, Field(min_length=1)] = None
-    degrade_when_skipped: WorkerPackDegrade | None = None
-    inputs: dict[constr(pattern=r'^[a-z][a-z0-9_]{0,63}$'), Any] | None = None
-    """
-    Run-time data of the definition's `source: skill|user|upload|fetch` inputs (S1c-data): input name → `${<workflow input>}`, `${<earlier step>.<declared output>[.<i>…]}`, `${table.<pack table>}` (bound at install), `${<for_each as>…}`, a template string or a literal that nests refs (`[{"k": "${x}"}]` = one-row table). Parameters stay in `params`. Unknown input, type mismatch or a required input left unbound ⇒ install / lint fail (workforce_seed/data_flow.py).
-    """
-    for_each: WorkerPackForEach | None = None
-    config: Config | None = None
-    """
-    Usage-side config. Closed to `input_constraints` only (never a `skill_spec`, R-19): the declared argument constraints the workflow precheck and the hub write guard enforce (#2167 R-4, services/runtime/tools/option_exclusions.py).
-    """
-    source_ref: str | None = None
-    """
-    Trace back to the template row.
-    """
-
-
 class WorkerPackSlug(RootModel[str]):
     root: Annotated[str, Field(pattern='^[a-z0-9]+(-[a-z0-9]+)*$', title='WorkerPackSlug')]
     """
     Pack identifier: ASCII lowercase kebab-case, English (rules §13.1). Matches the file name without .json.
     """
-
-
-class WorkerPackStep(RootModel[WorkerPackSkillUsageStep | WorkerPackOtherStep]):
-    root: Annotated[WorkerPackSkillUsageStep | WorkerPackOtherStep, Field(title='WorkerPackStep')]
 
 
 class Type5(StrEnum):
@@ -4323,22 +4286,6 @@ class ResultSteps(BaseModel):
     """
 
 
-class WorkerPackDefinition(BaseModel):
-    """
-    Workflow definition in the spec_workflow shape. Only `steps` is pinned here; next_steps, tenant_timezone… stay owned by the definition compiler. `inputs[]` is open (the compiler owns its attributes) except the two provenance fields a file input may carry (spec wf-readiness R-5).
-    """
-
-    model_config = ConfigDict(
-        extra='allow',
-    )
-    steps: Annotated[list[WorkerPackStep], Field(min_length=1)]
-    result_steps: Annotated[list[WorkerPackId | ResultSteps] | None, Field(min_length=1)] = None
-    """
-    Optional (spec ams-inc-08-1-aegis T-15): THIS definition's steps whose table output the run result page shows as the "Kết quả" card, in this order (GET /runs/{id}/summary `results`). An item is a step id, or {"step": id, "columns": [..]} declaring the table's column display order (AD-26: declared columns first — one the table lacks is still listed, empty; the table's other columns follow in stored order). A step that is not in the definition, or one named twice ⇒ install / lint fail (workforce_seed/pack_checks.check_result_steps).
-    """
-    inputs: list[WorkerPackWorkflowInput] | None = None
-
-
 class WorkerPackDeployment(RootModel[WorkerPackDeploymentTenant | WorkerPackDeploymentHoShared]):
     root: Annotated[
         WorkerPackDeploymentTenant | WorkerPackDeploymentHoShared,
@@ -4394,6 +4341,56 @@ class WorkerPackMcpServer(BaseModel):
     tools: list[WorkerPackMcpTool] | None = None
 
 
+class WorkerPackSkillRef(BaseModel):
+    """
+    A pin on a published library definition: skill_id@version. Resolved by the loader against skill_versions; missing or deprecated ⇒ PackValidationError.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    skill_id: WorkerPackSkillRefId
+    version: WorkerPackSemver
+
+
+class WorkerPackSkillUsageStep(BaseModel):
+    """
+    One USAGE of a library skill in a v2 workflow. Closed: `config` admits only `input_constraints`, so a v2 step cannot embed a `skill_spec` (R-19). `params` may only fill parameters the definition declares — enforced by the loader.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: WorkerPackId
+    type: Literal['ai_generated']
+    title: str | None = None
+    depends_on: list[WorkerPackId] | None = None
+    skill_ref: WorkerPackSkillRef
+    params: dict[str, Any] | None = None
+    """
+    Usage-specific values for the definition's declared parameters (JQL template, field, key, threshold). Values may use ${…} bindings.
+    """
+    guard: Annotated[str | None, Field(min_length=1)] = None
+    degrade_when_skipped: WorkerPackDegrade | None = None
+    inputs: dict[constr(pattern=r'^[a-z][a-z0-9_]{0,63}$'), Any] | None = None
+    """
+    Run-time data of the definition's `source: skill|user|upload|fetch` inputs (S1c-data): input name → `${<workflow input>}`, `${<earlier step>.<declared output>[.<i>…]}`, `${table.<pack table>}` (bound at install), `${<for_each as>…}`, a template string or a literal that nests refs (`[{"k": "${x}"}]` = one-row table). Parameters stay in `params`. Unknown input, type mismatch or a required input left unbound ⇒ install / lint fail (workforce_seed/data_flow.py).
+    """
+    for_each: WorkerPackForEach | None = None
+    config: Config | None = None
+    """
+    Usage-side config. Closed to `input_constraints` only (never a `skill_spec`, R-19): the declared argument constraints the workflow precheck and the hub write guard enforce (#2167 R-4, services/runtime/tools/option_exclusions.py).
+    """
+    source_ref: str | None = None
+    """
+    Trace back to the template row.
+    """
+
+
+class WorkerPackStep(RootModel[WorkerPackSkillUsageStep | WorkerPackOtherStep]):
+    root: Annotated[WorkerPackSkillUsageStep | WorkerPackOtherStep, Field(title='WorkerPackStep')]
+
+
 class WorkerPackTrigger(
     RootModel[
         WorkerPackTriggerChat
@@ -4426,50 +4423,6 @@ class WorkerPackV1(BaseModel):
     manager_overrides: list[WorkerPackManagerOverride] | None = None
     workflow: WorkerPackLegacyWorkflow
     intent_labels: list[IntentLabel] | None = None
-
-
-class WorkerPackWorkflow(BaseModel):
-    """
-    One workflow of a v2 worker pack. Seeded idempotently by its definition hash, all workflows of the pack in one transaction.
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    id: WorkerPackId
-    name: Annotated[str, Field(min_length=1)]
-    description: str | None = None
-    domain: str | None = None
-    version: WorkerPackSemver
-    visibility: Annotated[str | None, Field(min_length=1)] = None
-    status: Status1 | None = None
-    """
-    Requested status. Seed lands on `tested` while any MCP skill usage lacks a credential binding; `published` only via the publish gate (R-13).
-    """
-    owner_role: str | None = None
-    source_ref: str | None = None
-    """
-    Trace back to the template row.
-    """
-    data_purpose: Annotated[str, Field(min_length=1)]
-    """
-    Processing purpose (R-15, Decree 13/2023).
-    """
-    data_classes: list[DataClass]
-    """
-    Data classes the workflow touches (R-15). Empty array = none.
-    """
-    intent: WorkerPackIntent | None = None
-    triggers: list[WorkerPackTrigger] | None = None
-    golden: Annotated[str | None, Field(pattern='^[a-z0-9][a-z0-9_./-]*\\.jsonl$')] = None
-    """
-    Repo-relative path of the workflow's golden cases (R-8).
-    """
-    declared_gaps: list[WorkerPackDeclaredGap] | None = None
-    """
-    The ONE channel for a gap the pack cannot infer from its shape (spec wf-readiness R-5). Authored in the overlay; absent = none declared.
-    """
-    definition: WorkerPackDefinition
 
 
 class EdgeJob(BaseModel):
@@ -4875,6 +4828,22 @@ class VendorProfileRateLimit(BaseModel):
     """
 
 
+class WorkerPackDefinition(BaseModel):
+    """
+    Workflow definition in the spec_workflow shape. Only `steps` is pinned here; next_steps, tenant_timezone… stay owned by the definition compiler. `inputs[]` is open (the compiler owns its attributes) except the two provenance fields a file input may carry (spec wf-readiness R-5).
+    """
+
+    model_config = ConfigDict(
+        extra='allow',
+    )
+    steps: Annotated[list[WorkerPackStep], Field(min_length=1)]
+    result_steps: Annotated[list[WorkerPackId | ResultSteps] | None, Field(min_length=1)] = None
+    """
+    Optional (spec ams-inc-08-1-aegis T-15): THIS definition's steps whose table output the run result page shows as the "Kết quả" card, in this order (GET /runs/{id}/summary `results`). An item is a step id, or {"step": id, "columns": [..]} declaring the table's column display order (AD-26: declared columns first — one the table lacks is still listed, empty; the table's other columns follow in stored order). A step that is not in the definition, or one named twice ⇒ install / lint fail (workforce_seed/pack_checks.check_result_steps).
+    """
+    inputs: list[WorkerPackWorkflowInput] | None = None
+
+
 class WorkerPackSkillDefinition(BaseModel):
     """
     One shared library definition (R-19 layer 1), stored as skill_versions.spec_json. Same skill_id@version ⇒ same definition_hash in every tenant. Carries `credential: required` but never a credential.
@@ -4901,38 +4870,48 @@ class WorkerPackSkillDefinition(BaseModel):
     spec: SkillSpec
 
 
-class WorkerPackV2(BaseModel):
+class WorkerPackWorkflow(BaseModel):
     """
-    One worker, many workflows; every skill step references the library.
+    One workflow of a v2 worker pack. Seeded idempotently by its definition hash, all workflows of the pack in one transaction.
     """
 
     model_config = ConfigDict(
         extra='forbid',
     )
-    pack_id: WorkerPackSlug
-    pack_version: WorkerPackSemver
-    schema_: Annotated[Literal[2], Field(alias='schema')]
-    tenant_id: Annotated[str | None, Field(min_length=1)] = None
-    deployment: WorkerPackDeployment | None = None
-    requested_by: Annotated[str | None, Field(min_length=1)] = None
+    id: WorkerPackId
+    name: Annotated[str, Field(min_length=1)]
+    description: str | None = None
+    domain: str | None = None
+    version: WorkerPackSemver
+    visibility: Annotated[str | None, Field(min_length=1)] = None
+    status: Status1 | None = None
     """
-    R-22: who asked for the worker.
+    Requested status. Seed lands on `tested` while any MCP skill usage lacks a credential binding; `published` only via the publish gate (R-13).
     """
-    built_by: Annotated[str | None, Field(min_length=1)] = None
+    owner_role: str | None = None
+    source_ref: str | None = None
     """
-    R-22: who built the pack.
+    Trace back to the template row.
     """
-    field_comment: Annotated[WorkerPackComment | None, Field(alias='_comment')] = None
-    worker: WorkerPackWorker
-    mcp_servers: list[WorkerPackV2McpServer] | None = None
-    manager_overrides: list[WorkerPackManagerOverride] | None = None
-    portals: list[WorkerPackPortal] | None = None
+    data_purpose: Annotated[str, Field(min_length=1)]
     """
-    spec hr-07b-econtract-signing-reminder R-21: the web portals the workflows sign in to; the installer writes each into the tenant's portal_catalog (pack_portals).
+    Processing purpose (R-15, Decree 13/2023).
     """
-    workflows: Annotated[list[WorkerPackWorkflow], Field(min_length=1)]
-    tables: list[WorkerPackTable] | None = None
-    intent_labels: list[IntentLabel] | None = None
+    data_classes: list[DataClass]
+    """
+    Data classes the workflow touches (R-15). Empty array = none.
+    """
+    intent: WorkerPackIntent | None = None
+    triggers: list[WorkerPackTrigger] | None = None
+    golden: Annotated[str | None, Field(pattern='^[a-z0-9][a-z0-9_./-]*\\.jsonl$')] = None
+    """
+    Repo-relative path of the workflow's golden cases (R-8).
+    """
+    declared_gaps: list[WorkerPackDeclaredGap] | None = None
+    """
+    The ONE channel for a gap the pack cannot infer from its shape (spec wf-readiness R-5). Authored in the overlay; absent = none declared.
+    """
+    definition: WorkerPackDefinition
 
 
 class EdgeFrameHello(BaseModel):
@@ -5070,6 +5049,40 @@ class WorkerPackLibrary(BaseModel):
     field_comment: Annotated[WorkerPackComment | None, Field(alias='_comment')] = None
     mcp_servers: list[WorkerPackV2McpServer] | None = None
     skills: Annotated[list[WorkerPackSkillDefinition], Field(min_length=1)]
+
+
+class WorkerPackV2(BaseModel):
+    """
+    One worker, many workflows; every skill step references the library.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    pack_id: WorkerPackSlug
+    pack_version: WorkerPackSemver
+    schema_: Annotated[Literal[2], Field(alias='schema')]
+    tenant_id: Annotated[str | None, Field(min_length=1)] = None
+    deployment: WorkerPackDeployment | None = None
+    requested_by: Annotated[str | None, Field(min_length=1)] = None
+    """
+    R-22: who asked for the worker.
+    """
+    built_by: Annotated[str | None, Field(min_length=1)] = None
+    """
+    R-22: who built the pack.
+    """
+    field_comment: Annotated[WorkerPackComment | None, Field(alias='_comment')] = None
+    worker: WorkerPackWorker
+    mcp_servers: list[WorkerPackV2McpServer] | None = None
+    manager_overrides: list[WorkerPackManagerOverride] | None = None
+    portals: list[WorkerPackPortal] | None = None
+    """
+    spec hr-07b-econtract-signing-reminder R-21: the web portals the workflows sign in to; the installer writes each into the tenant's portal_catalog (pack_portals).
+    """
+    workflows: Annotated[list[WorkerPackWorkflow], Field(min_length=1)]
+    tables: list[WorkerPackTable] | None = None
+    intent_labels: list[IntentLabel] | None = None
 
 
 class EdgeFrame(

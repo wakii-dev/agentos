@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterator
 
 from . import pack_sync_db as db
+from .pack_refs import skill_refs, tenant_skill_refs  # noqa: F401 — skill_refs re-exported
 from . import pack_retire, pack_tools, pack_v2
 from .pack_sync_db import (  # noqa: F401  (re-exported: the status vocabulary)
     FAILED, PENDING_PUBLISH, SKIPPED, SYNCED, SYSTEM_ACTOR, WAITING_LIBRARY,
@@ -232,25 +233,6 @@ def plan(manifest: dict[str, list[str]], state: dict[str, dict], *,
 # ── dependencies (R-3) ──────────────────────────────────────────────────────
 
 
-def skill_refs(document: dict) -> set[tuple[str, str]]:
-    """Every ``skill_ref`` ``(skill_id, version)`` anywhere in a worker pack."""
-    out: set[tuple[str, str]] = set()
-
-    def walk(value: Any) -> None:
-        if isinstance(value, dict):
-            ref = value.get("skill_ref")
-            if isinstance(ref, dict) and ref.get("skill_id"):
-                out.add((str(ref["skill_id"]), str(ref.get("version") or "")))
-            for item in value.values():
-                walk(item)
-        elif isinstance(value, list):
-            for item in value:
-                walk(item)
-
-    walk(document)
-    return out
-
-
 def providers(items: list[PlanItem]) -> dict[str, str]:
     """``skill_id`` → the manifest library pack that ships it (from the pack files)."""
     out: dict[str, str] = {}
@@ -264,7 +246,8 @@ def providers(items: list[PlanItem]) -> dict[str, str]:
 
 def dependencies(document: dict, provided_by: dict[str, str]) -> list[str]:
     """The library packs a worker pack depends on (one of its ``skill_ref``s is theirs)."""
-    return sorted({provided_by[s] for s, _ in skill_refs(document) if s in provided_by})
+    return sorted({provided_by[s] for refs in tenant_skill_refs(document).values()
+                   for s, _ in refs if s in provided_by})
 
 
 # ── one pass ────────────────────────────────────────────────────────────────
@@ -315,8 +298,8 @@ def _sync_worker(store, item: PlanItem, outcomes: dict[str, dict],
               if outcomes.get(d, {}).get("status") == FAILED]
     if broken:
         return WAITING_LIBRARY, "thư viện lỗi — " + "; ".join(broken)[:_DETAIL_MAX]
-    missing = db.unpublished_refs(store, sorted(skill_refs(item.document)),
-                                  pack_v2.deployment_tenants(item.document, None))
+    missing = [ref for tenant, refs in tenant_skill_refs(item.document).items()
+               for ref in db.unpublished_refs(store, sorted(refs), [tenant])]
     if missing:
         by_pack: dict[str, list[str]] = {}
         for ref in missing:

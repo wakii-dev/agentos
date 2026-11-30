@@ -958,6 +958,13 @@
                           }
                         },
                         "description": "Các giá trị (nhiều giá trị = nhiều phần tử)"
+                      },
+                      "unit": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Đơn vị hậu tố do BFF trả riêng (FE PDP ghép sau value nếu khác rỗng)"
                       }
                     }
                   },
@@ -2416,7 +2423,5048 @@
           },
           "groups": []
         },
-        "dien-thoai/khong-ton-tai-mock?sku=99022098": {}
+        "dien-thoai/khong-ton-tai-mock?sku=99022098": {},
+        "dien-thoai/mau-cpu-khop?sku=99022013": {
+          "skuCode": "99022013",
+          "productType": {
+            "code": "PT-MOCK-01",
+            "name": "Laptop (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "Bộ xử lý",
+              "attributes": [
+                {
+                  "propertyName": "cpuSpeed",
+                  "displayName": "Tốc độ CPU tối thiểu",
+                  "unit": "GHz",
+                  "values": [
+                    {
+                      "value": "2.3",
+                      "displayValue": "2.3"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Cấu hình & Bộ nhớ",
+              "attributes": [
+                {
+                  "propertyName": "ram",
+                  "displayName": "RAM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "8 GB",
+                      "displayValue": "8 GB"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "dien-thoai/mau-cpu-thieu-don-vi?sku=99022014": {
+          "skuCode": "99022014",
+          "productType": {
+            "code": "PT-MOCK-01",
+            "name": "Laptop (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "Bộ xử lý",
+              "attributes": [
+                {
+                  "propertyName": "cpuSpeed",
+                  "displayName": "Tốc độ CPU tối thiểu",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "2.3",
+                      "displayValue": "2.3"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Cấu hình & Bộ nhớ",
+              "attributes": [
+                {
+                  "propertyName": "ram",
+                  "displayName": "RAM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "8 GB",
+                      "displayValue": "8 GB"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "dien-thoai/mau-cpu-lap-don-vi?sku=99022015": {
+          "skuCode": "99022015",
+          "productType": {
+            "code": "PT-MOCK-01",
+            "name": "Laptop (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "Bộ xử lý",
+              "attributes": [
+                {
+                  "propertyName": "cpuSpeed",
+                  "displayName": "Tốc độ CPU tối thiểu",
+                  "unit": "GHz",
+                  "values": [
+                    {
+                      "value": "2.3 GHz",
+                      "displayValue": "2.3 GHz"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Cấu hình & Bộ nhớ",
+              "attributes": [
+                {
+                  "propertyName": "ram",
+                  "displayName": "RAM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "8 GB",
+                      "displayValue": "8 GB"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "dien-thoai/mau-cpu-lech?sku=99022016": {
+          "skuCode": "99022016",
+          "productType": {
+            "code": "PT-MOCK-01",
+            "name": "Laptop (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "Bộ xử lý",
+              "attributes": [
+                {
+                  "propertyName": "cpuSpeed",
+                  "displayName": "Tốc độ CPU tối thiểu",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "2.3 GHz",
+                      "displayValue": "2.3 GHz"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Cấu hình & Bộ nhớ",
+              "attributes": [
+                {
+                  "propertyName": "ram",
+                  "displayName": "RAM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "8 GB",
+                      "displayValue": "8 GB"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "may-tinh-xach-tay/mau-ram-ocung-khop-11-cpu-14-gpu?sku=99022017": {
+          "skuCode": "99022017",
+          "productType": {
+            "code": "PT-MOCK-02",
+            "name": "Laptop (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "Bộ xử lý",
+              "attributes": [
+                {
+                  "propertyName": "cpuSpeed",
+                  "displayName": "Tốc độ CPU tối thiểu",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "2.3",
+                      "displayValue": "2.3"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "RAM",
+              "attributes": [
+                {
+                  "propertyName": "ramCapacity",
+                  "displayName": "Dung lượng RAM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "36 GB",
+                      "displayValue": "36 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ramType",
+                  "displayName": "Loại RAM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Unified",
+                      "displayValue": "Unified"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ramSpeed",
+                  "displayName": "Tốc độ RAM",
+                  "unit": null,
+                  "values": []
+                }
+              ]
+            },
+            {
+              "groupName": "Lưu trữ",
+              "attributes": [
+                {
+                  "propertyName": "hardDriveCapacity",
+                  "displayName": "Dung lượng ổ cứng",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "512 GB",
+                      "displayValue": "512 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "hardDriveType",
+                  "displayName": "Loại ổ",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "SSD",
+                      "displayValue": "SSD"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "may-tinh-xach-tay/mau-ram-ocung-thieu?sku=99022018": {
+          "skuCode": "99022018",
+          "productType": {
+            "code": "PT-MOCK-02",
+            "name": "Laptop (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "RAM",
+              "attributes": [
+                {
+                  "propertyName": "ramCapacity",
+                  "displayName": "Dung lượng RAM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "16 GB",
+                      "displayValue": "16 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ramType",
+                  "displayName": "Loại RAM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "LPDDR5",
+                      "displayValue": "LPDDR5"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ramSpeed",
+                  "displayName": "Tốc độ RAM",
+                  "unit": null,
+                  "values": []
+                }
+              ]
+            },
+            {
+              "groupName": "Lưu trữ",
+              "attributes": [
+                {
+                  "propertyName": "hardDriveType",
+                  "displayName": "Loại ổ",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "SSD",
+                      "displayValue": "SSD"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "may-tinh-xach-tay/mau-ram-ocung-khac?sku=99022019": {
+          "skuCode": "99022019",
+          "productType": {
+            "code": "PT-MOCK-02",
+            "name": "Laptop (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "RAM",
+              "attributes": [
+                {
+                  "propertyName": "ramCapacity",
+                  "displayName": "Dung lượng RAM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "8 GB",
+                      "displayValue": "8 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ramType",
+                  "displayName": "Loại RAM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "DDR5",
+                      "displayValue": "DDR5"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ramSpeed",
+                  "displayName": "Tốc độ RAM",
+                  "unit": "MHz",
+                  "values": [
+                    {
+                      "value": "4800",
+                      "displayValue": "4800"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Lưu trữ",
+              "attributes": [
+                {
+                  "propertyName": "hardDriveCapacity",
+                  "displayName": "Dung lượng ổ cứng",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "512 GB",
+                      "displayValue": "512 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "hardDriveType",
+                  "displayName": "Loại ổ",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "SSD",
+                      "displayValue": "SSD"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "may-loc-nuoc/mau-may-loc-nuoc-kg11a6?sku=99022020": {
+          "skuCode": "99022020",
+          "productType": {
+            "code": "PT-MOCK-03",
+            "name": "Máy lọc nước (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "Thông tin hàng hoá",
+              "attributes": [
+                {
+                  "propertyName": "origin",
+                  "displayName": "Xuất xứ",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Việt Nam",
+                      "displayValue": "Việt Nam"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "warrantyMonth",
+                  "displayName": "Thời gian bảo hành",
+                  "unit": "tháng",
+                  "values": [
+                    {
+                      "value": "24",
+                      "displayValue": "24"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thiết kế & Trọng lượng",
+              "attributes": [
+                {
+                  "propertyName": "dimensions",
+                  "displayName": "Kích thước",
+                  "unit": null,
+                  "values": []
+                },
+                {
+                  "propertyName": "weight",
+                  "displayName": "Trọng lượng",
+                  "unit": "kg",
+                  "values": [
+                    {
+                      "value": "25",
+                      "displayValue": "25"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thông số cơ bản",
+              "attributes": [
+                {
+                  "propertyName": "filterType",
+                  "displayName": "Loại máy lọc",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Máy lọc nước RO nóng nguội lạnh",
+                      "displayValue": "Máy lọc nước RO nóng nguội lạnh"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "voltage",
+                  "displayName": "Điện áp",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "220V - 50Hz",
+                      "displayValue": "220V - 50Hz"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "power",
+                  "displayName": "Công suất",
+                  "unit": null,
+                  "values": []
+                }
+              ]
+            }
+          ]
+        },
+        "may-loc-nuoc/mau-may-loc-nuoc-kg11a6-du?sku=99022021": {
+          "skuCode": "99022021",
+          "productType": {
+            "code": "PT-MOCK-03",
+            "name": "Máy lọc nước (mẫu)"
+          },
+          "groups": [
+            {
+              "groupName": "Thông tin hàng hoá",
+              "attributes": [
+                {
+                  "propertyName": "origin",
+                  "displayName": "Xuất xứ",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Việt Nam",
+                      "displayValue": "Việt Nam"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "warrantyMonth",
+                  "displayName": "Thời gian bảo hành",
+                  "unit": "tháng",
+                  "values": [
+                    {
+                      "value": "24",
+                      "displayValue": "24"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thiết kế & Trọng lượng",
+              "attributes": [
+                {
+                  "propertyName": "dimensions",
+                  "displayName": "Kích thước",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "360 x 430 x 900 mm",
+                      "displayValue": "360 x 430 x 900 mm"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "weight",
+                  "displayName": "Trọng lượng",
+                  "unit": "kg",
+                  "values": [
+                    {
+                      "value": "25",
+                      "displayValue": "25"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thông số cơ bản",
+              "attributes": [
+                {
+                  "propertyName": "filterType",
+                  "displayName": "Loại máy lọc",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Máy lọc nước RO nóng nguội lạnh",
+                      "displayValue": "Máy lọc nước RO nóng nguội lạnh"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "voltage",
+                  "displayName": "Điện áp",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "220V - 50Hz",
+                      "displayValue": "220V - 50Hz"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "power",
+                  "displayName": "Công suất",
+                  "unit": "W",
+                  "values": [
+                    {
+                      "value": "580",
+                      "displayValue": "580"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "may-tinh-xach-tay/macbook-pro-14-2023-m3-pro-11-cpu-14-gpu-36gb-512gb?sku=00905860": {
+          "skuCode": "00905860",
+          "productType": {
+            "code": "04001",
+            "name": "Laptop"
+          },
+          "groups": [
+            {
+              "groupName": "Bộ xử lý",
+              "attributes": [
+                {
+                  "propertyName": "cpuBrand",
+                  "displayName": "Hãng CPU",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Apple",
+                      "displayValue": "Apple"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "cpuTechnology",
+                  "displayName": "Công nghệ CPU",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "M3 Pro",
+                      "displayValue": "M3 Pro"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "cpuType",
+                  "displayName": "Loại CPU",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "11-core",
+                      "displayValue": "11-core"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "cpuSpeed",
+                  "displayName": "Tốc độ CPU tối thiểu",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "2.3",
+                      "displayValue": "2.3 "
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "MaxSpeed",
+                  "displayName": "Tốc độ tối đa",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "cpuCores",
+                  "displayName": "Số nhân",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Thread",
+                  "displayName": "Số luồng",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Caching",
+                  "displayName": "Bộ nhớ đệm",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "busSpeed",
+                  "displayName": "Tốc độ BUS",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "IntegrateNPU",
+                  "displayName": "Tích hợp NPU",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "CpuAITops",
+                  "displayName": "Hiệu suất xử lý AI của NPU (TOPS)",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Đồ họa",
+              "attributes": [
+                {
+                  "propertyName": "CardOnboardBrand",
+                  "displayName": "Hãng (Card Oboard)",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Apple",
+                      "displayValue": "Apple"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "CardOnboardModel",
+                  "displayName": "Model (Card Oboard)",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "CardOnboardFullName",
+                  "displayName": "Tên đầy đủ (Card onbroad)",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Apple M3 Pro 14-core GPU",
+                      "displayValue": "Apple M3 Pro 14-core GPU"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "CardOnboardClock",
+                  "displayName": "Xung nhịp",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "CardOnboardMaximumClock",
+                  "displayName": "Xung nhịp tối đa",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "CardOnboardMemory",
+                  "displayName": "Bộ nhớ",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "CardDiscreteGraphicsBrand",
+                  "displayName": "Hãng (Card rời)",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "CardDiscreteGraphicsModel",
+                  "displayName": "Model (Card rời)",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "CardDiscreteGraphicsFullName",
+                  "displayName": "Tên đầy đủ (Card rời)",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "CardDiscreteGraphicsClock",
+                  "displayName": "Xung nhịp",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "CardDiscreteGraphicsMaximumClock",
+                  "displayName": "Xung nhịp tối đa",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "CardDiscreteGraphicsMemory",
+                  "displayName": "Bộ nhớ",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "CardDiscreteGraphicsAITops",
+                  "displayName": "Hiệu suất AI (TOPS)",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "RAM",
+              "attributes": [
+                {
+                  "propertyName": "ram",
+                  "displayName": "Dung lượng RAM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "36 GB",
+                      "displayValue": "36 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ramType",
+                  "displayName": "Loại RAM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Hãng không công bố",
+                      "displayValue": "Hãng không công bố"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "RAMSpeed",
+                  "displayName": "Tốc độ RAM",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "RemovableSlotQuantity",
+                  "displayName": "Số khe cắm rời",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "0",
+                      "displayValue": "0"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "AvailableRAMSlot",
+                  "displayName": "Số khe RAM còn lại",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "0",
+                      "displayValue": "0"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "OnboardRAM",
+                  "displayName": "Số RAM onboard",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "1",
+                      "displayValue": "1"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "MaximumRAM",
+                  "displayName": "Hỗ trợ RAM tối đa",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "128GB",
+                      "displayValue": "128GB"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Lưu trữ",
+              "attributes": [
+                {
+                  "propertyName": "HardDriveType",
+                  "displayName": "Kiểu ổ cứng",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "SSD",
+                      "displayValue": "SSD"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "IsOptane",
+                  "displayName": "Hỗ trợ công nghệ Optane",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "SSDHDDTrayTotal",
+                  "displayName": "Tổng số khe cắm SSD/HDD",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "SSDHDDTrayAvailable",
+                  "displayName": "Số khe SSD/HDD còn lại",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "MaxUpgradeHardDrive",
+                  "displayName": "Dung lượng nâng cấp tối đa ổ cứng",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "SSDType",
+                  "displayName": "Loại SSD",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "1 Hãng không công bố",
+                      "displayValue": "1 Hãng không công bố"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ssdCapacity",
+                  "displayName": "Dung lượng SSD",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "512",
+                      "displayValue": "512 "
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "M2Standard",
+                  "displayName": "Chuẩn M2",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "hddType",
+                  "displayName": "Kiểu HDD",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "hddCapacity",
+                  "displayName": "Dung Lượng",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "hddSpeed",
+                  "displayName": "Tốc độ quay HDD",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Màn hình",
+              "attributes": [
+                {
+                  "propertyName": "ScreenSize",
+                  "displayName": "Kích thước màn hình",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "14.2",
+                      "displayValue": "14.2 inch"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ScreenTechnology",
+                  "displayName": "Công nghệ màn hình",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Liquid Retina XDR",
+                      "displayValue": "Liquid Retina XDR"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Resolution",
+                  "displayName": "Độ phân giải",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "3024 x 1964 Pixels",
+                      "displayValue": "3024 x 1964 Pixels"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ScreenType",
+                  "displayName": "Loại màn hình",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "RefreshRate",
+                  "displayName": "Tần số quét",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "120",
+                      "displayValue": "120 Hz"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Panel",
+                  "displayName": "Tấm nền",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "IPS",
+                      "displayValue": "IPS"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Brightness",
+                  "displayName": "Độ sáng",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "1600 nit",
+                      "displayValue": "1600 nit"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ColorGamut",
+                  "displayName": "Độ phủ màu",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "ScreenRatio",
+                  "displayName": "Tỷ lệ màn hình",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Contrast",
+                  "displayName": "Độ tương phản",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "TouchScreen",
+                  "displayName": "Hỗ trợ cảm ứng",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Giao tiếp và kết nối",
+              "attributes": [
+                {
+                  "propertyName": "SerialPort",
+                  "displayName": "Cổng giao tiếp",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "1 SD Card",
+                      "displayValue": "1 SD Card"
+                    },
+                    {
+                      "value": "3 Type C",
+                      "displayValue": "3 Type C"
+                    },
+                    {
+                      "value": "1 HDMI",
+                      "displayValue": "1 HDMI"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Wifi",
+                  "displayName": "Wifi",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Wifi 6E",
+                      "displayValue": "Wifi 6E"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Bluetooth",
+                  "displayName": "Bluetooth",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "v5.3",
+                      "displayValue": "v5.3"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Webcam",
+                  "displayName": "Webcam",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Full HD Webcam (1080p Webcam)",
+                      "displayValue": "Full HD Webcam (1080p Webcam)"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Âm Thanh",
+              "attributes": [
+                {
+                  "propertyName": "AudioTechnology",
+                  "displayName": "Công nghệ âm thanh",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Dolby Atmost",
+                      "displayValue": "Dolby Atmost"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Ổ đĩa quang",
+              "attributes": [
+                {
+                  "propertyName": "OpticalDrive",
+                  "displayName": "Ổ đĩa quang",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "OpticalDiscType",
+                  "displayName": "Loại đĩa quang",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Hệ điều hành",
+              "attributes": [
+                {
+                  "propertyName": "os",
+                  "displayName": "OS",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "macOS",
+                      "displayValue": "macOS"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Version",
+                  "displayName": "Version",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Sonoma",
+                      "displayValue": "Sonoma"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Type",
+                  "displayName": "Type",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "OtherSofware",
+                  "displayName": "Phần mềm khác",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Bảo mật",
+              "attributes": [
+                {
+                  "propertyName": "Security",
+                  "displayName": "Bảo mật",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Mở khóa bằng mật mã",
+                      "displayValue": "Mở khóa bằng mật mã"
+                    },
+                    {
+                      "value": "Mở khóa vân tay",
+                      "displayValue": "Mở khóa vân tay"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Bàn phím & TouchPad",
+              "attributes": [
+                {
+                  "propertyName": "KeyboardType",
+                  "displayName": "Kiểu bàn phím",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "English International Backlit Keyboard",
+                      "displayValue": "English International Backlit Keyboard"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "NumericKeyboard",
+                  "displayName": "Bàn phím số",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Không",
+                      "displayValue": "Không"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "KeyboardLight",
+                  "displayName": "Đèn bàn phím",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "LED",
+                      "displayValue": "LED"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "KeyboardLightTechnology",
+                  "displayName": "Công nghệ đèn bàn phím",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "ledColor",
+                  "displayName": "Màu đèn LED",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Trắng",
+                      "displayValue": "Trắng"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "TouchPad",
+                  "displayName": "TouchPad",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Multi-touch touchpad",
+                      "displayValue": "Multi-touch touchpad"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thông tin pin & sạc",
+              "attributes": [
+                {
+                  "propertyName": "pinType",
+                  "displayName": "Loại PIN",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Lithium polymer",
+                      "displayValue": "Lithium polymer"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "BatteryCapacity",
+                  "displayName": "Dung lượng pin",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "22",
+                      "displayValue": "22 Giờ"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "PowerSupply",
+                  "displayName": "Power Supply",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Phụ kiện trong hộp",
+              "attributes": [
+                {
+                  "propertyName": "AccessoriesInsideBox",
+                  "displayName": "Phụ kiện trong hộp",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Củ sạc Macbook",
+                      "displayValue": "Củ sạc Macbook"
+                    },
+                    {
+                      "value": "Dây sạc",
+                      "displayValue": "Dây sạc"
+                    },
+                    {
+                      "value": "Sách HDSD",
+                      "displayValue": "Sách HDSD"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thông số cơ bản",
+              "attributes": [
+                {
+                  "propertyName": "ReadWriteSpeed",
+                  "displayName": "Tốc độ đọc/ghi",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "SpeakerNumber",
+                  "displayName": "Số lượng loa",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Thiết kế & Trọng lượng",
+              "attributes": [
+                {
+                  "propertyName": "Size",
+                  "displayName": "Kích thước",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "1.55 x 31.26 x 22.12 cm",
+                      "displayValue": "1.55 x 31.26 x 22.12 cm"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ProductWeight",
+                  "displayName": "Trọng lượng sản phẩm",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "1.61",
+                      "displayValue": "1.61 kg"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Hinge",
+                  "displayName": "Bản lề (Hinge / Kickstand)",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Radiator",
+                  "displayName": "Tản nhiệt",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Material",
+                  "displayName": "Chất liệu",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Khung máy: Nhôm nguyên khối",
+                      "displayValue": "Khung máy: Nhôm nguyên khối"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thông tin hàng hóa",
+              "attributes": [
+                {
+                  "propertyName": "pn",
+                  "displayName": "P/N",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Z1AU",
+                      "displayValue": "Z1AU"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Origin",
+                  "displayName": "Xuất xứ",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Trung Quốc",
+                      "displayValue": "Trung Quốc"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ReleaseTime",
+                  "displayName": "Thời điểm ra mắt",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "10/2023",
+                      "displayValue": "10/2023"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "WarrantyMonth",
+                  "displayName": "Thời gian bảo hành",
+                  "unit": "tháng",
+                  "values": [
+                    {
+                      "value": "12",
+                      "displayValue": "12"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "PreserveGuide",
+                  "displayName": "Hướng dẫn bảo quản",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Để nơi khô ráo, nhẹ tay, dễ vỡ.",
+                      "displayValue": "Để nơi khô ráo, nhẹ tay, dễ vỡ."
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "UsageGuide",
+                  "displayName": "Hướng dẫn sử dụng",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Xem trong sách hướng dẫn sử dụng",
+                      "displayValue": "Xem trong sách hướng dẫn sử dụng"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Color",
+                  "displayName": "Màu sắc",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Đen",
+                      "displayValue": "Đen"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "may-loc-nuoc/may-loc-nuoc-nong-lanh-ro-hydrogen-kangaroo-11-loi-kg11a6?sku=00907960": {
+          "skuCode": "00907960",
+          "productType": {
+            "code": "07005",
+            "name": "Máy lọc nước/ Cây nước"
+          },
+          "groups": [
+            {
+              "groupName": "Thông tin hàng hóa",
+              "attributes": [
+                {
+                  "propertyName": "Model",
+                  "displayName": "Model",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "KG11A6",
+                      "displayValue": "KG11A6"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Origin",
+                  "displayName": "Xuất xứ",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Việt Nam",
+                      "displayValue": "Việt Nam"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ReleaseTime",
+                  "displayName": "Thời điểm ra mắt",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "2024",
+                      "displayValue": "2024"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "WarrantyMonth",
+                  "displayName": "Thời gian bảo hành",
+                  "unit": "tháng",
+                  "values": [
+                    {
+                      "value": "24",
+                      "displayValue": "24"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "WarrantyAndInstallation",
+                  "displayName": "Chế độ bảo hành",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Bảo hành tại nhà",
+                      "displayValue": "Bảo hành tại nhà"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Color",
+                  "displayName": "Màu sắc",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Đen",
+                      "displayValue": "Đen"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thiết kế & Trọng lượng",
+              "attributes": [
+                {
+                  "propertyName": "Size",
+                  "displayName": "Kích thước",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "290 x 400 x 1000 mm",
+                      "displayValue": "290 x 400 x 1000 mm"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ProductWeight",
+                  "displayName": "Trọng lượng sản phẩm",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "33",
+                      "displayValue": "33 kg"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Material",
+                  "displayName": "Chất liệu",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Khung máy: Nhôm Aluminium",
+                      "displayValue": "Khung máy: Nhôm Aluminium"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thông số cơ bản",
+              "attributes": [
+                {
+                  "propertyName": "FilterMachineType",
+                  "displayName": "Loại máy lọc",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "RO Hydrogen",
+                      "displayValue": "RO Hydrogen"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Voltage",
+                  "displayName": "Điện áp",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "220 V / 50 Hz",
+                      "displayValue": "220 V / 50 Hz"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Wattage",
+                  "displayName": "Công suất",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "70 W",
+                      "displayValue": "70 W"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "FilterTechnology",
+                  "displayName": "Công nghệ lọc",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Thẩm thấu ngược RO",
+                      "displayValue": "Thẩm thấu ngược RO"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "FilterElements",
+                  "displayName": "Số lõi lọc",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "11 lõi",
+                      "displayValue": "11 lõi"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "FilterWasterRatio",
+                  "displayName": "Tỉ lệ lọc - thải",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Lọc 5 - Thải 5",
+                      "displayValue": "Lọc 5 - Thải 5"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "WaterFiltrationCapacity",
+                  "displayName": "Công suất lọc nước",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "18 lít/giờ",
+                      "displayValue": "18 lít/giờ"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "AveragePowerConsumption",
+                  "displayName": "Công suất tiêu thụ điện trung bình",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "0.024 kW/h",
+                      "displayValue": "0.024 kW/h"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Antibacterial",
+                  "displayName": "Kháng khuẩn",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Nano Bạc kháng khuẩn",
+                      "displayValue": "Nano Bạc kháng khuẩn"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ControlSystemAndDamper",
+                  "displayName": "Hệ thống bơm và van điều tiết",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Bơm - hút 2 chiều, van điện từ",
+                      "displayValue": "Bơm - hút 2 chiều, van điện từ"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "CoolingSystem",
+                  "displayName": "Hệ thống làm mát",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Bằng Chip điện tử",
+                      "displayValue": "Bằng Chip điện tử"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "WaterTemperature",
+                  "displayName": "Nhiệt độ nước",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "TankCapacity",
+                  "displayName": "Dung tích bình chứa",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "RO: 7 lít",
+                      "displayValue": "RO: 7 lít"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "CoarseFilterCore",
+                  "displayName": "Lõi lọc thô",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Lõi 1: PP 5 micron SX tại Việt Nam",
+                      "displayValue": "Lõi 1: PP 5 micron SX tại Việt Nam"
+                    },
+                    {
+                      "value": "Lõi 2: Than hoạt tính SX tại Việt Nam",
+                      "displayValue": "Lõi 2: Than hoạt tính SX tại Việt Nam"
+                    },
+                    {
+                      "value": "Lõi 3: PP 1 micron SX tại Việt Nam",
+                      "displayValue": "Lõi 3: PP 1 micron SX tại Việt Nam"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ROCore",
+                  "displayName": "Lõi RO",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Lõi RO: 100 GPD SX tại Hàn Quốc",
+                      "displayValue": "Lõi RO: 100 GPD SX tại Hàn Quốc"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "FunctionalFilterCore",
+                  "displayName": "Lõi lọc chức năng",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Lõi 5: FIR Hydrogen SX tại Việt Nam",
+                      "displayValue": "Lõi 5: FIR Hydrogen SX tại Việt Nam"
+                    },
+                    {
+                      "value": "Lõi 6: ORPH Hydrogen SX tại Việt Nam",
+                      "displayValue": "Lõi 6: ORPH Hydrogen SX tại Việt Nam"
+                    },
+                    {
+                      "value": "Lõi 7: HypH Hydrogen SX tại Việt Nam",
+                      "displayValue": "Lõi 7: HypH Hydrogen SX tại Việt Nam"
+                    },
+                    {
+                      "value": "Lõi 8: Mineral Hydrogen SX tại Việt Nam",
+                      "displayValue": "Lõi 8: Mineral Hydrogen SX tại Việt Nam"
+                    },
+                    {
+                      "value": "Lõi 9: Mineral Hydrogen SX tại Việt Nam",
+                      "displayValue": "Lõi 9: Mineral Hydrogen SX tại Việt Nam"
+                    },
+                    {
+                      "value": "Lõi 10: 5 in 1 Hydrogen SX tại Việt Nam",
+                      "displayValue": "Lõi 10: 5 in 1 Hydrogen SX tại Việt Nam"
+                    },
+                    {
+                      "value": "Lõi 11: Nano Carbon + SX tại Việt Nam",
+                      "displayValue": "Lõi 11: Nano Carbon + SX tại Việt Nam"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "OperationalProductivity",
+                  "displayName": "Năng suất hoạt động",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "ColdingSystem",
+                  "displayName": "Hệ thống làm lạnh",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Tính năng và tiện ích",
+              "attributes": [
+                {
+                  "propertyName": "Utilities",
+                  "displayName": "Tiện ích",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "3 chế độ nước Nóng – Lạnh – Hydrogen, 2 vòi – 3 van xoay",
+                      "displayValue": "3 chế độ nước Nóng – Lạnh – Hydrogen, 2 vòi – 3 van xoay"
+                    },
+                    {
+                      "value": "Hệ lõi siêu lọc 11 lõi mạnh mẽ, gấp đôi Hydrogen và khoáng chất",
+                      "displayValue": "Hệ lõi siêu lọc 11 lõi mạnh mẽ, gấp đôi Hydrogen và khoáng chất"
+                    },
+                    {
+                      "value": "Công nghệ tạo nước Hydrogen từ khoáng gốm",
+                      "displayValue": "Công nghệ tạo nước Hydrogen từ khoáng gốm"
+                    },
+                    {
+                      "value": "Chất liệu Aluminum cao cấp, vòi và van mạ Chrome độ bền cao",
+                      "displayValue": "Chất liệu Aluminum cao cấp, vòi và van mạ Chrome độ bền cao"
+                    },
+                    {
+                      "value": "Kiểu dáng nhỏ gọn, phong cách tối giản hiện đại",
+                      "displayValue": "Kiểu dáng nhỏ gọn, phong cách tối giản hiện đại"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Phụ kiện trong hộp",
+              "attributes": [
+                {
+                  "propertyName": "AccessoriesInsideBox",
+                  "displayName": "Phụ kiện trong hộp",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Dây nguồn",
+                      "displayValue": "Dây nguồn"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "An toàn sử dụng",
+              "attributes": [
+                {
+                  "propertyName": "SafetyGuide",
+                  "displayName": "An toàn sử dụng",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            }
+          ]
+        },
+        "dien-thoai/iphone-17-pro-max-1tb?sku=00921807": {
+          "skuCode": "00921807",
+          "productType": {
+            "code": "01002",
+            "name": "iPhone (IOS)"
+          },
+          "groups": [
+            {
+              "groupName": "Thông tin hàng hóa",
+              "attributes": [
+                {
+                  "propertyName": "Origin",
+                  "displayName": "Xuất xứ",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Trung Quốc",
+                      "displayValue": "Trung Quốc"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ReleaseTime",
+                  "displayName": "Thời điểm ra mắt",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "09/2025",
+                      "displayValue": "09/2025"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "WarrantyMonth",
+                  "displayName": "Thời gian bảo hành",
+                  "unit": "tháng",
+                  "values": [
+                    {
+                      "value": "12",
+                      "displayValue": "12"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "PreserveGuide",
+                  "displayName": "Hướng dẫn bảo quản",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "UsageGuide",
+                  "displayName": "Hướng dẫn sử dụng",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Thiết kế & Trọng lượng",
+              "attributes": [
+                {
+                  "propertyName": "Size",
+                  "displayName": "Kích thước",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "163.4 x 78 x 8.75 mm",
+                      "displayValue": "163.4 x 78 x 8.75 mm"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ProductWeight",
+                  "displayName": "Trọng lượng sản phẩm",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "231",
+                      "displayValue": "231 g"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "WaterDustResistantStandard",
+                  "displayName": "Chuẩn kháng nước / Bụi bẩn",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "IP68",
+                      "displayValue": "IP68"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ScreenUsableAreaRatio",
+                  "displayName": "Tỷ lệ diện tích sử dụng màn hình",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Material",
+                  "displayName": "Chất liệu",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Khung máy: Nhôm nguyên khối",
+                      "displayValue": "Khung máy: Nhôm nguyên khối"
+                    },
+                    {
+                      "value": "Mặt lưng máy: Ceramic Shield",
+                      "displayValue": "Mặt lưng máy: Ceramic Shield"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Bộ xử lý",
+              "attributes": [
+                {
+                  "propertyName": "cpuModel",
+                  "displayName": "Phiên bản CPU",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Apple A19 Pro",
+                      "displayValue": "Apple A19 Pro"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "cpuType",
+                  "displayName": "Loại CPU",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "12-Core",
+                      "displayValue": "12-Core"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "cpu",
+                  "displayName": "CPU",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "cpuCores",
+                  "displayName": "Số nhân",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "6",
+                      "displayValue": "6"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "MaxSpeed",
+                  "displayName": "Tốc độ tối đa",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Is64Bits",
+                  "displayName": "64 Bits",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "RAM",
+              "attributes": [
+                {
+                  "propertyName": "ram",
+                  "displayName": "RAM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "12 GB",
+                      "displayValue": "12 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ramType",
+                  "displayName": "Loại RAM",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Màn hình",
+              "attributes": [
+                {
+                  "propertyName": "ScreenSize",
+                  "displayName": "Kích thước màn hình",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "6.9",
+                      "displayValue": "6.9 inch"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ScreenTechnology",
+                  "displayName": "Công nghệ màn hình",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "OLED",
+                      "displayValue": "OLED"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "StandardScreen",
+                  "displayName": "Chuẩn màn hình",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Super Retina XDR",
+                      "displayValue": "Super Retina XDR"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Resolution",
+                  "displayName": "Độ phân giải",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "2868 x 1320 pixel",
+                      "displayValue": "2868 x 1320 pixel"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ScreenColor",
+                  "displayName": "Màu màn hình",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "RefreshRate",
+                  "displayName": "Tần số quét",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "120",
+                      "displayValue": "120 Hz"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "SubScreenSize",
+                  "displayName": "Kích thước màn hình phụ",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "GlassMaterial",
+                  "displayName": "Chất liệu mặt kính",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Ceramic Shield 2",
+                      "displayValue": "Ceramic Shield 2"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "TouchType",
+                  "displayName": "Loại cảm ứng",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "PixelDensity",
+                  "displayName": "Mật độ điểm ảnh",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "460 ppi",
+                      "displayValue": "460 ppi"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Brightness",
+                  "displayName": "Độ sáng tối đa",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "3000 nits",
+                      "displayValue": "3000 nits"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ColorGamut",
+                  "displayName": "Độ phủ màu",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "ScreenRatio",
+                  "displayName": "Tỷ lệ màn hình",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Contrast",
+                  "displayName": "Độ tương phản",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "2.000.000:1",
+                      "displayValue": "2.000.000:1"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Đồ họa",
+              "attributes": [
+                {
+                  "propertyName": "gpu",
+                  "displayName": "Chip đồ hoạ (GPU)",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Apple GPU 6 nhân",
+                      "displayValue": "Apple GPU 6 nhân"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "ANTUTU",
+              "attributes": [
+                {
+                  "propertyName": "AntutuBenchmark",
+                  "displayName": "ANTUTU",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Lưu trữ",
+              "attributes": [
+                {
+                  "propertyName": "rom",
+                  "displayName": "Dung lượng (ROM)",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "1",
+                      "displayValue": "1 TB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "AvailableMemory",
+                  "displayName": "Bộ nhớ còn lại",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "PhonebookCapacity",
+                  "displayName": "Danh bạ lưu trữ",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "ExternalMemoryCard",
+                  "displayName": "Thẻ nhớ ngoài",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "MaxMemoryCard",
+                  "displayName": "Hỗ trợ thẻ nhớ tối đa",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Camera sau",
+              "attributes": [
+                {
+                  "propertyName": "RearCameraQuantity",
+                  "displayName": "Số camera sau",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Triple rear camera",
+                      "displayValue": "Triple rear camera"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "CameraType1",
+                  "displayName": "Camera 1",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Main",
+                      "displayValue": "Main"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Camera1Sensor",
+                  "displayName": "Cảm biến",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Camera1Resolution",
+                  "displayName": "Độ phân giải",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "48.0 MP Fusion",
+                      "displayValue": "48.0 MP Fusion"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "TypeRearcamera1",
+                  "displayName": "Type",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Camera1Aperture",
+                  "displayName": "Khẩu độ",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "ƒ/1.78",
+                      "displayValue": "ƒ/1.78"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Camera1PixelSize",
+                  "displayName": "Kích thước điểm ảnh",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "iso",
+                  "displayName": "ISO",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "CameraType2",
+                  "displayName": "Camera 2",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Ultra Wide",
+                      "displayValue": "Ultra Wide"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Camera2Resolution",
+                  "displayName": "Độ phân giải",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "48.0 MP Fusion",
+                      "displayValue": "48.0 MP Fusion"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Camera2Sensor",
+                  "displayName": "Cảm biến",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "TypeRearcamera2",
+                  "displayName": "Type",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Camera2Aperture",
+                  "displayName": "Khẩu độ",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "ƒ/2.2",
+                      "displayValue": "ƒ/2.2"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Camera2PixelSize",
+                  "displayName": "Kích thước điểm ảnh",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "iso2",
+                  "displayName": "ISO",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "CameraType3",
+                  "displayName": "Camera 3",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Telephoto",
+                      "displayValue": "Telephoto"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Camera3Resolution",
+                  "displayName": "Độ phân giải",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "48.0 MP Fusion",
+                      "displayValue": "48.0 MP Fusion"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Camera3Sensor",
+                  "displayName": "Cảm biến",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "TypeRearcamera3",
+                  "displayName": "Type",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Camera3Aperture",
+                  "displayName": "Khẩu độ",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "ƒ/2.8",
+                      "displayValue": "ƒ/2.8"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Camera3PixelSize",
+                  "displayName": "Kích thước điểm ảnh",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "iso3",
+                  "displayName": "ISO",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "CameraType4",
+                  "displayName": "Camera 4",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Camera4Resolution",
+                  "displayName": "Độ phân giải",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Camera4Sensor",
+                  "displayName": "Cảm biến",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "TypeRearCamera4",
+                  "displayName": "Type",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Camera4Aperture",
+                  "displayName": "Khẩu độ",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Camera4PixelSize",
+                  "displayName": "Kích thước điểm ảnh",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "iso4",
+                  "displayName": "ISO",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "CameraType5",
+                  "displayName": "Camera 5",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Camera5Resolution",
+                  "displayName": "Độ phân giải",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Camera5Sensor",
+                  "displayName": "Cảm biến",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "TypeRearCamera5",
+                  "displayName": "Type",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Camera5Aperture",
+                  "displayName": "Khẩu độ",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Camera5PixelSize",
+                  "displayName": "Kích thước điểm ảnh",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "iso5",
+                  "displayName": "ISO",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "FilmRearCamera",
+                  "displayName": "Quay phim camera sau",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "4K Dolby Vision @120fps",
+                      "displayValue": "4K Dolby Vision @120fps"
+                    },
+                    {
+                      "value": "1080p Dolby Vision @120fps",
+                      "displayValue": "1080p Dolby Vision @120fps"
+                    },
+                    {
+                      "value": "720p Dolby Vision @30fps",
+                      "displayValue": "720p Dolby Vision @30fps"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "FeatureRearCamera",
+                  "displayName": "Tính năng",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Chụp chân dung",
+                      "displayValue": "Chụp chân dung"
+                    },
+                    {
+                      "value": "Chống rung quang học (OIS)",
+                      "displayValue": "Chống rung quang học (OIS)"
+                    },
+                    {
+                      "value": "Toàn cảnh (Panorama)",
+                      "displayValue": "Toàn cảnh (Panorama)"
+                    },
+                    {
+                      "value": "Tự động lấy nét (AF)",
+                      "displayValue": "Tự động lấy nét (AF)"
+                    },
+                    {
+                      "value": "Ban đêm (Night Mode)",
+                      "displayValue": "Ban đêm (Night Mode)"
+                    },
+                    {
+                      "value": "ProRAW",
+                      "displayValue": "ProRAW"
+                    },
+                    {
+                      "value": "Zoom quang học",
+                      "displayValue": "Zoom quang học"
+                    },
+                    {
+                      "value": "Siêu cận (Macro)",
+                      "displayValue": "Siêu cận (Macro)"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Camera Selfie",
+              "attributes": [
+                {
+                  "propertyName": "SelfieCameraQuantity",
+                  "displayName": "Số Camera Selfie",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Single selfie camera",
+                      "displayValue": "Single selfie camera"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "SelfieCamera1Resolution",
+                  "displayName": "Camera Selfie 1",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "18.0 MP Center Stage",
+                      "displayValue": "18.0 MP Center Stage"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "SelfieCamera1Sensor",
+                  "displayName": "Cảm biến",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "SelfieCamera1Type",
+                  "displayName": "Type",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "SelfieCamera1Aperture",
+                  "displayName": "Khẩu độ",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "ƒ/1.9",
+                      "displayValue": "ƒ/1.9"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "SelfieCamera1PixelSize",
+                  "displayName": "Kích thước điểm ảnh",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "ISOCameraSelfie1",
+                  "displayName": "ISO",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "ResolutionCameraSelfie2",
+                  "displayName": "Camera Selfie 2",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "SensorCameraSelfie2",
+                  "displayName": "Cảm biến",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "TypeCameraSelfie2",
+                  "displayName": "Type",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Aperture",
+                  "displayName": "Khẩu độ",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "ISOCameraSelfie2",
+                  "displayName": "ISO",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "ResolutionCameraSelfie3",
+                  "displayName": "Camera Selfie 3",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "SensorCameraSelfie3",
+                  "displayName": "Cảm biến",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "TypeCameraSelfie3",
+                  "displayName": "Type",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "ApertureCameraSelfie3",
+                  "displayName": "Khẩu độ",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "PixelsizeCameraSelfie3",
+                  "displayName": "Kích thước điểm ảnh",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "ISOCameraSelfie3",
+                  "displayName": "ISO",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "FilmSelfieCamera",
+                  "displayName": "Quay phim camera seflie",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "1080p Dolby Vision @60fps",
+                      "displayValue": "1080p Dolby Vision @60fps"
+                    },
+                    {
+                      "value": "4K Dolby Vision @60fps",
+                      "displayValue": "4K Dolby Vision @60fps"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "FeatureSelfieCamera",
+                  "displayName": "Tính năng",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Ban đêm (Night Mode)",
+                      "displayValue": "Ban đêm (Night Mode)"
+                    },
+                    {
+                      "value": "HDR",
+                      "displayValue": "HDR"
+                    },
+                    {
+                      "value": "Chế độ chân dung",
+                      "displayValue": "Chế độ chân dung"
+                    },
+                    {
+                      "value": "Tự động lấy nét (AF)",
+                      "displayValue": "Tự động lấy nét (AF)"
+                    },
+                    {
+                      "value": "ProRAW",
+                      "displayValue": "ProRAW"
+                    },
+                    {
+                      "value": "Ảnh động",
+                      "displayValue": "Ảnh động"
+                    },
+                    {
+                      "value": "Chống rung quang học",
+                      "displayValue": "Chống rung quang học"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Cảm biến",
+              "attributes": [
+                {
+                  "propertyName": "Sensor",
+                  "displayName": "Cảm biến",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Cảm biến khí áp kế",
+                      "displayValue": "Cảm biến khí áp kế"
+                    },
+                    {
+                      "value": "Con quay hồi chuyển",
+                      "displayValue": "Con quay hồi chuyển"
+                    },
+                    {
+                      "value": "Cảm biến tiệm cận",
+                      "displayValue": "Cảm biến tiệm cận"
+                    },
+                    {
+                      "value": "LiDAR Scanner",
+                      "displayValue": "LiDAR Scanner"
+                    },
+                    {
+                      "value": "Gia tốc kế lực G cao",
+                      "displayValue": "Gia tốc kế lực G cao"
+                    },
+                    {
+                      "value": "Hai cảm biến ánh sáng môi trường xung quanh",
+                      "displayValue": "Hai cảm biến ánh sáng môi trường xung quanh"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Bảo mật",
+              "attributes": [
+                {
+                  "propertyName": "Security",
+                  "displayName": "Bảo mật",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Mở khóa bằng mật mã",
+                      "displayValue": "Mở khóa bằng mật mã"
+                    },
+                    {
+                      "value": "Mở khóa khuôn mặt",
+                      "displayValue": "Mở khóa khuôn mặt"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Others",
+              "attributes": [
+                {
+                  "propertyName": "Cooling",
+                  "displayName": "Làm mát",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "ledFlashAlert",
+                  "displayName": "Thông báo LED",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "true",
+                      "displayValue": "true"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Feature",
+                  "displayName": "Tính năng đặc biệt",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Apple Intelligence",
+                      "displayValue": "Apple Intelligence"
+                    },
+                    {
+                      "value": "Khẩn cấp",
+                      "displayValue": "Khẩn cấp"
+                    },
+                    {
+                      "value": "Phát hiện va chạm (Crash Detection)",
+                      "displayValue": "Phát hiện va chạm (Crash Detection)"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Giao tiếp và kết nối",
+              "attributes": [
+                {
+                  "propertyName": "simType",
+                  "displayName": "Thẻ SIM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "1 eSIM và 1 nano SIM Hoặc 2 eSIM",
+                      "displayValue": "1 eSIM và 1 nano SIM Hoặc 2 eSIM"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "simTray",
+                  "displayName": "Số khe SIM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "1",
+                      "displayValue": "1"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "NetworkSupported",
+                  "displayName": "Hỗ trợ mạng",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "5G",
+                      "displayValue": "5G"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "SerialPort",
+                  "displayName": "Cổng giao tiếp",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Cổng sạc: Type C",
+                      "displayValue": "Cổng sạc: Type C"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Wifi",
+                  "displayName": "Wifi",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Wifi 7",
+                      "displayValue": "Wifi 7"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "GPS",
+                  "displayName": "GPS",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "GALILEO",
+                      "displayValue": "GALILEO"
+                    },
+                    {
+                      "value": "GLONASS",
+                      "displayValue": "GLONASS"
+                    },
+                    {
+                      "value": "BEIDOU",
+                      "displayValue": "BEIDOU"
+                    },
+                    {
+                      "value": "GPS",
+                      "displayValue": "GPS"
+                    },
+                    {
+                      "value": "QZSS",
+                      "displayValue": "QZSS"
+                    },
+                    {
+                      "value": "NavIC",
+                      "displayValue": "NavIC"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Bluetooth",
+                  "displayName": "Bluetooth",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "v5.3",
+                      "displayValue": "v5.3"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "OtherConnection",
+                  "displayName": "Kết nối khác",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "NFC",
+                      "displayValue": "NFC"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thông tin pin & sạc",
+              "attributes": [
+                {
+                  "propertyName": "pinType",
+                  "displayName": "Loại PIN",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Lithium-ion",
+                      "displayValue": "Lithium-ion"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "BatteryCapacity",
+                  "displayName": "Dung lượng pin",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "37",
+                      "displayValue": "37 Giờ"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "IsChargerIncluded",
+                  "displayName": "Củ sạc kèm máy",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "OtherInformation",
+                  "displayName": "Thông tin thêm",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Hỗ trợ sạc không dây",
+                      "displayValue": "Hỗ trợ sạc không dây"
+                    },
+                    {
+                      "value": "Sạc pin nhanh",
+                      "displayValue": "Sạc pin nhanh"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Hệ điều hành",
+              "attributes": [
+                {
+                  "propertyName": "os",
+                  "displayName": "OS",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "iOS",
+                      "displayValue": "iOS"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Version",
+                  "displayName": "Version",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "iOS 26",
+                      "displayValue": "iOS 26"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Phụ kiện trong hộp",
+              "attributes": [
+                {
+                  "propertyName": "AccessoriesInsideBox",
+                  "displayName": "Phụ kiện trong hộp",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Cáp USB-C to USB-C",
+                      "displayValue": "Cáp USB-C to USB-C"
+                    },
+                    {
+                      "value": "Que lấy SIM",
+                      "displayValue": "Que lấy SIM"
+                    },
+                    {
+                      "value": "Sách HDSD",
+                      "displayValue": "Sách HDSD"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "tivi/samsung-smart-tivi-qa-q60d?sku=00912281": {
+          "skuCode": "00912281",
+          "productType": {
+            "code": "06005",
+            "name": "Tivi"
+          },
+          "groups": [
+            {
+              "groupName": "Thông tin hàng hóa",
+              "attributes": [
+                {
+                  "propertyName": "Model",
+                  "displayName": "Model",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "QA65Q60DAKXXV",
+                      "displayValue": "QA65Q60DAKXXV"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Origin",
+                  "displayName": "Xuất xứ",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Việt Nam",
+                      "displayValue": "Việt Nam"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ReleaseTime",
+                  "displayName": "Thời điểm ra mắt",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "2024",
+                      "displayValue": "2024"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "WarrantyMonth",
+                  "displayName": "Thời gian bảo hành",
+                  "unit": "tháng",
+                  "values": [
+                    {
+                      "value": "24",
+                      "displayValue": "24"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thiết kế & Trọng lượng",
+              "attributes": [
+                {
+                  "propertyName": "Size",
+                  "displayName": "Kích thước",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Ngang 145.1 - Cao 89.71 - Dày 29.2 cm",
+                      "displayValue": "Ngang 145.1 - Cao 89.71 - Dày 29.2 cm"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "SizeWithoutStand",
+                  "displayName": "Kích thước không chân đế",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Ngang 145.1 - Cao 83.14 - Dày 2.57 cm",
+                      "displayValue": "Ngang 145.1 - Cao 83.14 - Dày 2.57 cm"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ProductWeight",
+                  "displayName": "Trọng lượng sản phẩm",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "21.8",
+                      "displayValue": "21.8 kg"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "WeightNotIncludeBracket",
+                  "displayName": "Trọng lượng không bao gồm chân đế",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "20.9",
+                      "displayValue": "20.9 kg"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Color",
+                  "displayName": "Màu sắc",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Đen",
+                      "displayValue": "Đen"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Material",
+                  "displayName": "Chất liệu",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Chân đế Nhựa",
+                      "displayValue": "Chân đế Nhựa"
+                    },
+                    {
+                      "value": "Khung viền: Kim loại",
+                      "displayValue": "Khung viền: Kim loại"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thông số cơ bản",
+              "attributes": [
+                {
+                  "propertyName": "ecomProductType",
+                  "displayName": "Loại Tivi",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Smart TV",
+                      "displayValue": "Smart TV"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ScreenType",
+                  "displayName": "Loại màn hình",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "QLED",
+                      "displayValue": "QLED"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ScreenSize",
+                  "displayName": "Kích thước màn hình",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "65",
+                      "displayValue": "65 inch"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "StandardScreen",
+                  "displayName": "Độ phân giải",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "4K",
+                      "displayValue": "4K"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Panel",
+                  "displayName": "Tấm nền",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "QLED",
+                      "displayValue": "QLED"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "RefreshRate",
+                  "displayName": "Tần số quét",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "60",
+                      "displayValue": "60 Hz"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ScreenColor",
+                  "displayName": "Độ sâu màu",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "ScreenRatio",
+                  "displayName": "Tỷ lệ màn hình",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Brightness",
+                  "displayName": "Độ sáng",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Contrast",
+                  "displayName": "Độ tương phản",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "ColorGamut",
+                  "displayName": "Độ phủ màu",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "View",
+                  "displayName": "Góc nhìn",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "MotionCompensationTechnology",
+                  "displayName": "Công nghệ bù chuyển động",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Chuyển động mượt Motion Xcelerator",
+                      "displayValue": "Chuyển động mượt Motion Xcelerator"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ImageTechnology",
+                  "displayName": "Công nghệ hình ảnh",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Supreme UHD Dimming",
+                      "displayValue": "Supreme UHD Dimming"
+                    },
+                    {
+                      "value": "Quantum HDR",
+                      "displayValue": "Quantum HDR"
+                    },
+                    {
+                      "value": "Quantum Dot",
+                      "displayValue": "Quantum Dot"
+                    },
+                    {
+                      "value": "Dual LED",
+                      "displayValue": "Dual LED"
+                    },
+                    {
+                      "value": "4K Upscaling",
+                      "displayValue": "4K Upscaling"
+                    },
+                    {
+                      "value": "Chuyển động mượt Motion Xcelerator",
+                      "displayValue": "Chuyển động mượt Motion Xcelerator"
+                    },
+                    {
+                      "value": "Super Ultra Wide Game View & Game Bar",
+                      "displayValue": "Super Ultra Wide Game View & Game Bar"
+                    },
+                    {
+                      "value": "Giảm độ trễ chơi game Auto Low Latency Mode (ALLM)",
+                      "displayValue": "Giảm độ trễ chơi game Auto Low Latency Mode (ALLM)"
+                    },
+                    {
+                      "value": "Căn chỉnh hình ảnh tự động bảo vệ mắt EyeComfort",
+                      "displayValue": "Căn chỉnh hình ảnh tự động bảo vệ mắt EyeComfort"
+                    },
+                    {
+                      "value": "Chế độ Game Motion Plus",
+                      "displayValue": "Chế độ Game Motion Plus"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Voltage",
+                  "displayName": "Điện áp",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "220-240V ~ 50/60 Hz",
+                      "displayValue": "220-240V ~ 50/60 Hz"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "PowerSupplyCapacity",
+                  "displayName": "Công suất bộ nguồn",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Âm Thanh",
+              "attributes": [
+                {
+                  "propertyName": "SpeakerNumber",
+                  "displayName": "Số lượng loa",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Wattage",
+                  "displayName": "Tổng công suất loa",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "20 W",
+                      "displayValue": "20 W"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "AudioTechnology",
+                  "displayName": "Công nghệ âm thanh",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Giao tiếp và kết nối",
+              "attributes": [
+                {
+                  "propertyName": "InternetConnection",
+                  "displayName": "Kết nối Internet",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "OtherConnection",
+                  "displayName": "Kết nối khác",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "usbPort",
+                  "displayName": "Cổng USB",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "2 x USB Type A",
+                      "displayValue": "2 x USB Type A"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ImageSoundPort",
+                  "displayName": "Cổng nhận hình ảnh và âm thanh",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "3 cổng HDMI",
+                      "displayValue": "3 cổng HDMI"
+                    },
+                    {
+                      "value": "1 cổng HDMI eARC (ARC)",
+                      "displayValue": "1 cổng HDMI eARC (ARC)"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "AudioOutputPort",
+                  "displayName": "Cổng xuất âm thanh",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Cổng eARC (ARC)",
+                      "displayValue": "Cổng eARC (ARC)"
+                    },
+                    {
+                      "value": "Cổng Optical",
+                      "displayValue": "Cổng Optical"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Bộ xử lý",
+              "attributes": [
+                {
+                  "propertyName": "cpuModel",
+                  "displayName": "CPU",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "cpuSpeed",
+                  "displayName": "Tốc độ CPU tối thiểu",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "ram",
+                  "displayName": "RAM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "8 GB",
+                      "displayValue": "8 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "gpu",
+                  "displayName": "Chip đồ hoạ (GPU)",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Quantum 4K Lite",
+                      "displayValue": "Quantum 4K Lite"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Tính năng & Tiện ích",
+              "attributes": [
+                {
+                  "propertyName": "Utilities",
+                  "displayName": "Tính năng - Tiện ích",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Multi View chia nhỏ màn hình tivi",
+                      "displayValue": "Multi View chia nhỏ màn hình tivi"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "RemoteControlbyMobile",
+                  "displayName": "Điều khiển tivi bằng điện thoại",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "VoiceControl",
+                  "displayName": "Điều khiển bằng giọng nói",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Google Assistant",
+                      "displayValue": "Google Assistant"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ScreenShare",
+                  "displayName": "Chiếu hình từ điện thoại lên TV",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "SmartRemote",
+                  "displayName": "Remote thông minh",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Hệ điều hành",
+              "attributes": [
+                {
+                  "propertyName": "os",
+                  "displayName": "OS",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "OS Tizen",
+                      "displayValue": "OS Tizen"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Version",
+                  "displayName": "Version",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Phụ kiện trong hộp",
+              "attributes": [
+                {
+                  "propertyName": "AccessoriesInsideBox",
+                  "displayName": "Phụ kiện trong hộp",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Remote",
+                      "displayValue": "Remote"
+                    },
+                    {
+                      "value": "Cáp nguồn",
+                      "displayValue": "Cáp nguồn"
+                    },
+                    {
+                      "value": "Sách HDSD",
+                      "displayValue": "Sách HDSD"
+                    },
+                    {
+                      "value": "Chân đế",
+                      "displayValue": "Chân đế"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "may-tinh-bang/ipad-a16-wifi?sku=00917019": {
+          "skuCode": "00917019",
+          "productType": {
+            "code": "02001",
+            "name": "iPadOS"
+          },
+          "groups": [
+            {
+              "groupName": "Thông tin hàng hóa",
+              "attributes": [
+                {
+                  "propertyName": "Origin",
+                  "displayName": "Xuất xứ",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Trung Quốc",
+                      "displayValue": "Trung Quốc"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ReleaseTime",
+                  "displayName": "Thời điểm ra mắt",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "04/2025",
+                      "displayValue": "04/2025"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "WarrantyMonth",
+                  "displayName": "Thời gian bảo hành",
+                  "unit": "tháng",
+                  "values": [
+                    {
+                      "value": "12",
+                      "displayValue": "12"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "PreserveGuide",
+                  "displayName": "Hướng dẫn bảo quản",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "UsageGuide",
+                  "displayName": "Hướng dẫn sử dụng",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Thiết kế & Trọng lượng",
+              "attributes": [
+                {
+                  "propertyName": "Size",
+                  "displayName": "Kích thước",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "248.6 x 179.5 x 7 mm",
+                      "displayValue": "248.6 x 179.5 x 7 mm"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ProductWeight",
+                  "displayName": "Trọng lượng sản phẩm",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "477",
+                      "displayValue": "477 g"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ScreenUsableAreaRatio",
+                  "displayName": "Tỷ lệ diện tích sử dụng màn hình",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "WaterDustResistantStandard",
+                  "displayName": "Chuẩn kháng nước / Bụi bẩn",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Material",
+                  "displayName": "Chất liệu",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Viền máy: Nhôm",
+                      "displayValue": "Viền máy: Nhôm"
+                    },
+                    {
+                      "value": "Vỏ máy: Nhôm",
+                      "displayValue": "Vỏ máy: Nhôm"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Bộ xử lý",
+              "attributes": [
+                {
+                  "propertyName": "cpuModel",
+                  "displayName": "CPU Model",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Apple A16",
+                      "displayValue": "Apple A16"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "cpuType",
+                  "displayName": "Loại CPU",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "cpu",
+                  "displayName": "CPU",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "cpuCores",
+                  "displayName": "Số nhân",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "5",
+                      "displayValue": "5"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "MaxSpeed",
+                  "displayName": "Tốc độ tối đa",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Is64Bits",
+                  "displayName": "64 Bits",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "RAM",
+              "attributes": [
+                {
+                  "propertyName": "ram",
+                  "displayName": "Dung lượng RAM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "6 GB",
+                      "displayValue": "6 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ramType",
+                  "displayName": "Loại RAM",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Màn hình",
+              "attributes": [
+                {
+                  "propertyName": "ScreenSize",
+                  "displayName": "Kích thước màn hình",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "11",
+                      "displayValue": "11 inch"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ScreenTechnology",
+                  "displayName": "Công nghệ màn hình",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Resolution",
+                  "displayName": "Độ phân giải",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "2360 x 1640 Pixels",
+                      "displayValue": "2360 x 1640 Pixels"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "StandardScreen",
+                  "displayName": "Chuẩn màn hình",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Liquid Retina HD",
+                      "displayValue": "Liquid Retina HD"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ScreenColor",
+                  "displayName": "Màu màn hình",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "GlassMaterial",
+                  "displayName": "Chất liệu mặt kính",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "TouchType",
+                  "displayName": "Loại cảm ứng",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "PixelDensity",
+                  "displayName": "Mật độ điểm ảnh",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "264 ppi",
+                      "displayValue": "264 ppi"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "RefreshRate",
+                  "displayName": "Tần số quét",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Brightness",
+                  "displayName": "Độ sáng",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "500 nits",
+                      "displayValue": "500 nits"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ColorGamut",
+                  "displayName": "Độ phủ màu",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "ScreenRatio",
+                  "displayName": "Tỷ lệ màn hình",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Contrast",
+                  "displayName": "Độ tương phản",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Đồ họa",
+              "attributes": [
+                {
+                  "propertyName": "gpu",
+                  "displayName": "Chip đồ hoạ (GPU)",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Apple GPU 4 nhân",
+                      "displayValue": "Apple GPU 4 nhân"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "ANTUTU",
+              "attributes": [
+                {
+                  "propertyName": "AntutuBenchmark",
+                  "displayName": "ANTUTU",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Lưu trữ",
+              "attributes": [
+                {
+                  "propertyName": "rom",
+                  "displayName": "Dung lượng (ROM)",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "128",
+                      "displayValue": "128 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "AvailableMemory",
+                  "displayName": "Bộ nhớ còn lại",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "PhonebookCapacity",
+                  "displayName": "Danh bạ lưu trữ",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "ExternalMemoryCard",
+                  "displayName": "Thẻ nhớ ngoài",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "MaxMemoryCard",
+                  "displayName": "Hỗ trợ thẻ nhớ tối đa",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Camera sau",
+              "attributes": [
+                {
+                  "propertyName": "RearCameraQuantity",
+                  "displayName": "Số camera sau",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "CameraType1",
+                  "displayName": "Camera 1",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Camera1Sensor",
+                  "displayName": "Cảm biến",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Camera1Resolution",
+                  "displayName": "Độ phân giải",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "TypeRearcamera1",
+                  "displayName": "Type",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Camera1Aperture",
+                  "displayName": "Khẩu độ",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Camera1PixelSize",
+                  "displayName": "Kích thước điểm ảnh",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "iso",
+                  "displayName": "ISO",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "CameraType2",
+                  "displayName": "Camera 2",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Camera2Sensor",
+                  "displayName": "Cảm biến",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Camera2Resolution",
+                  "displayName": "Độ phân giải",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "TypeRearcamera2",
+                  "displayName": "Type",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Camera2Aperture",
+                  "displayName": "Khẩu độ",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Camera2PixelSize",
+                  "displayName": "Kích thước điểm ảnh",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "iso2",
+                  "displayName": "ISO",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "CameraType3",
+                  "displayName": "Camera 3",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Camera3Sensor",
+                  "displayName": "Cảm biến",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Camera3Resolution",
+                  "displayName": "Độ phân giải",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "TypeRearcamera3",
+                  "displayName": "Type",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Camera3Aperture",
+                  "displayName": "Khẩu độ",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Camera3PixelSize",
+                  "displayName": "Kích thước điểm ảnh",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "iso3",
+                  "displayName": "ISO",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "FilmRearCamera",
+                  "displayName": "Quay phim camera sau",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "FeatureRearCamera",
+                  "displayName": "Tính năng",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Camera Selfie",
+              "attributes": [
+                {
+                  "propertyName": "SelfieCameraQuantity",
+                  "displayName": "Số Camera Selfie",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "SelfieCamera1Resolution",
+                  "displayName": "Camera Selfie 1",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "SelfieCamera1Sensor",
+                  "displayName": "Cảm biến",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "SelfieCamera1Type",
+                  "displayName": "Type",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "SelfieCamera1Aperture",
+                  "displayName": "Khẩu độ",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "SelfieCamera1PixelSize",
+                  "displayName": "Kích thước điểm ảnh",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "ISOCameraSelfie1",
+                  "displayName": "ISO",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "ResolutionCameraSelfie2",
+                  "displayName": "Camera Selfie 2",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "SensorCameraSelfie2",
+                  "displayName": "Cảm biến",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "TypeCameraSelfie2",
+                  "displayName": "Type",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Aperture",
+                  "displayName": "Khẩu độ",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Pixelsize",
+                  "displayName": "Kích thước điểm ảnh",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "ISOCameraSelfie2",
+                  "displayName": "ISO",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "ResolutionCameraSelfie3",
+                  "displayName": "Camera Selfie 3",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "SensorCameraSelfie3",
+                  "displayName": "Cảm biến",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "TypeCameraSelfie3",
+                  "displayName": "Type",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "ApertureCameraSelfie3",
+                  "displayName": "Khẩu độ",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "PixelsizeCameraSelfie3",
+                  "displayName": "Kích thước điểm ảnh",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "ISOCameraSelfie3",
+                  "displayName": "ISO",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "FilmSelfieCamera",
+                  "displayName": "Quay phim camera seflie",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "FeatureSelfieCamera",
+                  "displayName": "Tính năng",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Cảm biến",
+              "attributes": [
+                {
+                  "propertyName": "Sensor",
+                  "displayName": "Cảm biến",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Con quay hồi chuyển",
+                      "displayValue": "Con quay hồi chuyển"
+                    },
+                    {
+                      "value": "Cảm biến gia tốc kế",
+                      "displayValue": "Cảm biến gia tốc kế"
+                    },
+                    {
+                      "value": "Cảm biến ánh sáng",
+                      "displayValue": "Cảm biến ánh sáng"
+                    },
+                    {
+                      "value": "Touch ID",
+                      "displayValue": "Touch ID"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Bảo mật",
+              "attributes": [
+                {
+                  "propertyName": "Security",
+                  "displayName": "Bảo mật",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Mở khóa bằng mật mã",
+                      "displayValue": "Mở khóa bằng mật mã"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Others",
+              "attributes": [
+                {
+                  "propertyName": "Cooling",
+                  "displayName": "Làm mát",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "ledFlashAlert",
+                  "displayName": "Thông báo LED",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Giao tiếp và kết nối",
+              "attributes": [
+                {
+                  "propertyName": "simTray",
+                  "displayName": "Số khe SIM",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "0",
+                      "displayValue": "0"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Thông số cơ bản",
+              "attributes": [
+                {
+                  "propertyName": "simType",
+                  "displayName": "Thẻ SIM",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Giao tiếp và kết nối",
+              "attributes": [
+                {
+                  "propertyName": "NetworkSupported",
+                  "displayName": "Hỗ trợ mạng",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "SerialPort",
+                  "displayName": "Cổng giao tiếp",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Type C",
+                      "displayValue": "Type C"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Wifi",
+                  "displayName": "Wifi",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Wifi 6",
+                      "displayValue": "Wifi 6"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "GPS",
+                  "displayName": "GPS",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Bluetooth",
+                  "displayName": "Bluetooth",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "v5.3",
+                      "displayValue": "v5.3"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "OtherConnection",
+                  "displayName": "Kết nối khác",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Thông tin pin & sạc",
+              "attributes": [
+                {
+                  "propertyName": "pinType",
+                  "displayName": "Loại PIN",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Lithium polymer",
+                      "displayValue": "Lithium polymer"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "BatteryCapacity",
+                  "displayName": "Dung lượng pin",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "28.93",
+                      "displayValue": "28.93 Wh"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Hệ điều hành",
+              "attributes": [
+                {
+                  "propertyName": "os",
+                  "displayName": "OS",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "iPadOS",
+                      "displayValue": "iPadOS"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Version",
+                  "displayName": "Version",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "iOS 18",
+                      "displayValue": "iOS 18"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Phụ kiện trong hộp",
+              "attributes": [
+                {
+                  "propertyName": "AccessoriesInsideBox",
+                  "displayName": "Phụ kiện trong hộp",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Sách HDSD",
+                      "displayValue": "Sách HDSD"
+                    },
+                    {
+                      "value": "Cáp USB Type C",
+                      "displayValue": "Cáp USB Type C"
+                    },
+                    {
+                      "value": "Củ sạc iPad",
+                      "displayValue": "Củ sạc iPad"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "smartwatch/garmin-forerunner-970?sku=00918882": {
+          "skuCode": "00918882",
+          "productType": {
+            "code": "03001",
+            "name": "Đồng hồ thông minh"
+          },
+          "groups": [
+            {
+              "groupName": "Thông tin hàng hóa",
+              "attributes": [
+                {
+                  "propertyName": "Model",
+                  "displayName": "Model",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Forerunner 970",
+                      "displayValue": "Forerunner 970"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Origin",
+                  "displayName": "Xuất xứ",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Đài Loan",
+                      "displayValue": "Đài Loan"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ReleaseTime",
+                  "displayName": "Thời điểm ra mắt",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "2025",
+                      "displayValue": "2025"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "WarrantyMonth",
+                  "displayName": "Thời gian bảo hành",
+                  "unit": "tháng",
+                  "values": [
+                    {
+                      "value": "24",
+                      "displayValue": "24"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "PreserveGuide",
+                  "displayName": "Hướng dẫn bảo quản",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "UsageGuide",
+                  "displayName": "Hướng dẫn sử dụng",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Thiết kế & Trọng lượng",
+              "attributes": [
+                {
+                  "propertyName": "Size",
+                  "displayName": "Kích thước",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "47 x 47 x 12.9 mm",
+                      "displayValue": "47 x 47 x 12.9 mm"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ProductWeight",
+                  "displayName": "Trọng lượng sản phẩm",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "56",
+                      "displayValue": "56 g"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "WaterDustResistantStandard",
+                  "displayName": "Chống nước",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "5 ATM (Đi tắm, Đi bơi) Độ sâu 50m",
+                      "displayValue": "5 ATM (Đi tắm, Đi bơi) Độ sâu 50m"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ProductDiameter",
+                  "displayName": "Đường kính mặt đồng hồ",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "47",
+                      "displayValue": "47 mm"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "WireLength",
+                  "displayName": "Độ dài dây",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "WireWidth",
+                  "displayName": "Độ rộng dây",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "22",
+                      "displayValue": "22 mm"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Material",
+                  "displayName": "Chất liệu",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Mặt kính: Sapphire crystal glass",
+                      "displayValue": "Mặt kính: Sapphire crystal glass"
+                    },
+                    {
+                      "value": "Khung máy: Titanium",
+                      "displayValue": "Khung máy: Titanium"
+                    },
+                    {
+                      "value": "Dây: Silicone",
+                      "displayValue": "Dây: Silicone"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "DesignStyle",
+                  "displayName": "Kiểu dáng thiết kế",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Mặt đồng hồ tròn",
+                      "displayValue": "Mặt đồng hồ tròn"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Màn hình",
+              "attributes": [
+                {
+                  "propertyName": "ScreenSize",
+                  "displayName": "Kích thước màn hình",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "1.4",
+                      "displayValue": "1.4 inch"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "ScreenTechnology",
+                  "displayName": "Công nghệ màn hình",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "AMOLED",
+                      "displayValue": "AMOLED"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Resolution",
+                  "displayName": "Độ phân giải",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "454 x 454 Pixels",
+                      "displayValue": "454 x 454 Pixels"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Bộ xử lý",
+              "attributes": [
+                {
+                  "propertyName": "cpuModel",
+                  "displayName": "CPU",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Lưu trữ",
+              "attributes": [
+                {
+                  "propertyName": "MemoryStorage",
+                  "displayName": "Dung lượng (ROM)",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Thông số cơ bản",
+              "attributes": [
+                {
+                  "propertyName": "ChargingPort",
+                  "displayName": "Cổng sạc",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "UsageTimePerCharge",
+                  "displayName": "Thời gian sử dụng pin",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Tối đa 26 giờ Chế độ GPS không có nhạc",
+                      "displayValue": "Tối đa 26 giờ Chế độ GPS không có nhạc"
+                    },
+                    {
+                      "value": "23 giờ Chế độ GNSS SatIQ",
+                      "displayValue": "23 giờ Chế độ GNSS SatIQ"
+                    },
+                    {
+                      "value": "21 giờ Chế độ GNSS-toàn hệ thống và Đa băng tần",
+                      "displayValue": "21 giờ Chế độ GNSS-toàn hệ thống và Đa băng tần"
+                    },
+                    {
+                      "value": "14 giờ Chế độ GNSS-chỉ GPS có nhạc",
+                      "displayValue": "14 giờ Chế độ GNSS-chỉ GPS có nhạc"
+                    },
+                    {
+                      "value": "13 giờ Chế độ GNSS SatIQ có nhạc",
+                      "displayValue": "13 giờ Chế độ GNSS SatIQ có nhạc"
+                    },
+                    {
+                      "value": "12 giờ Chế độ GNSS-toàn hệ thống và Đa băng tần và âm nhạc",
+                      "displayValue": "12 giờ Chế độ GNSS-toàn hệ thống và Đa băng tần và âm nhạc"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "FullyChargeTime",
+                  "displayName": "Thời gian sạc đầy",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "simType",
+                  "displayName": "Loại SIM sử dụng",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Language",
+                  "displayName": "Ngôn ngữ",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Đa ngôn ngữ",
+                      "displayValue": "Đa ngôn ngữ"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "frtConnection",
+                  "displayName": "Kết nối",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "OperatingSystems",
+                  "displayName": "Hệ điều hành tương thích",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Android",
+                      "displayValue": "Android"
+                    },
+                    {
+                      "value": "iOS",
+                      "displayValue": "iOS"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Camera",
+              "attributes": [
+                {
+                  "propertyName": "SelfieCamera1Resolution",
+                  "displayName": "Camera",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Thông tin pin & sạc",
+              "attributes": [
+                {
+                  "propertyName": "BatteryCapacity",
+                  "displayName": "Dung lượng pin",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Giao tiếp và kết nối",
+              "attributes": [
+                {
+                  "propertyName": "Wifi",
+                  "displayName": "Wifi",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Có",
+                      "displayValue": "Có"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "GPS",
+                  "displayName": "GPS",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "GPS",
+                      "displayValue": "GPS"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "Bluetooth",
+                  "displayName": "Bluetooth",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Có",
+                      "displayValue": "Có"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Cảm biến",
+              "attributes": [
+                {
+                  "propertyName": "Sensor",
+                  "displayName": "Cảm biến",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Tính năng và tiện ích",
+              "attributes": [
+                {
+                  "propertyName": "Notification",
+                  "displayName": "Hiển thị thông báo",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Utilities",
+                  "displayName": "Tiện ích",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Theo dõi sức khỏe và thể chất",
+                      "displayValue": "Theo dõi sức khỏe và thể chất"
+                    },
+                    {
+                      "value": "Kết nối thông minh",
+                      "displayValue": "Kết nối thông minh"
+                    },
+                    {
+                      "value": "Tích hợp đèn Led",
+                      "displayValue": "Tích hợp đèn Led"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "SportSupport",
+                  "displayName": "Hỗ trợ môn thể thao",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Đi bộ",
+                      "displayValue": "Đi bộ"
+                    },
+                    {
+                      "value": "Chạy bộ",
+                      "displayValue": "Chạy bộ"
+                    },
+                    {
+                      "value": "Đạp xe",
+                      "displayValue": "Đạp xe"
+                    },
+                    {
+                      "value": "Bơi lội",
+                      "displayValue": "Bơi lội"
+                    },
+                    {
+                      "value": "Pilates",
+                      "displayValue": "Pilates"
+                    },
+                    {
+                      "value": "Yoga",
+                      "displayValue": "Yoga"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Others",
+              "attributes": [
+                {
+                  "propertyName": "Feature",
+                  "displayName": "Tính năng",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "Lưu trữ và chơi nhạc",
+                      "displayValue": "Lưu trữ và chơi nhạc"
+                    },
+                    {
+                      "value": "Nghe gọi Bluetooth",
+                      "displayValue": "Nghe gọi Bluetooth"
+                    },
+                    {
+                      "value": "Running Economy",
+                      "displayValue": "Running Economy"
+                    },
+                    {
+                      "value": "Speed step loss",
+                      "displayValue": "Speed step loss"
+                    },
+                    {
+                      "value": "Running Tolerance",
+                      "displayValue": "Running Tolerance"
+                    },
+                    {
+                      "value": "Running Dynamics & Power",
+                      "displayValue": "Running Dynamics & Power"
+                    },
+                    {
+                      "value": "Garmin Connect",
+                      "displayValue": "Garmin Connect"
+                    },
+                    {
+                      "value": "Garmin ECG App",
+                      "displayValue": "Garmin ECG App"
+                    },
+                    {
+                      "value": "Garmin Coach",
+                      "displayValue": "Garmin Coach"
+                    },
+                    {
+                      "value": "Garmin Pay",
+                      "displayValue": "Garmin Pay"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "groupName": "Hệ điều hành",
+              "attributes": [
+                {
+                  "propertyName": "os",
+                  "displayName": "OS",
+                  "unit": null,
+                  "values": null
+                },
+                {
+                  "propertyName": "Version",
+                  "displayName": "Version",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            },
+            {
+              "groupName": "Phụ kiện trong hộp",
+              "attributes": [
+                {
+                  "propertyName": "AccessoriesInsideBox",
+                  "displayName": "Phụ kiện trong hộp",
+                  "unit": null,
+                  "values": null
+                }
+              ]
+            }
+          ]
+        },
+        "dien-thoai/mau-bien-ad30?sku=99022025": {
+          "skuCode": "99022025",
+          "productType": {
+            "code": "EDGE",
+            "name": "Mẫu biên"
+          },
+          "groups": [
+            {
+              "groupName": "Thông số biên",
+              "attributes": [
+                {
+                  "propertyName": "WarrantyNum",
+                  "displayName": "Bảo hành thân máy",
+                  "unit": "tháng",
+                  "values": [
+                    {
+                      "value": "12",
+                      "displayValue": "12"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "WarrantyUnit",
+                  "displayName": "Bảo hành động cơ",
+                  "unit": "năm",
+                  "values": [
+                    {
+                      "value": "24",
+                      "displayValue": "24"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "StorageDisp",
+                  "displayName": "Bộ nhớ gốc",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "512",
+                      "displayValue": "512 GB"
+                    }
+                  ]
+                },
+                {
+                  "propertyName": "WaterProofFlag",
+                  "displayName": "Chống nước",
+                  "unit": null,
+                  "values": [
+                    {
+                      "value": "false",
+                      "displayValue": "false"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
       },
       "annotations": {
         "readOnlyHint": true,

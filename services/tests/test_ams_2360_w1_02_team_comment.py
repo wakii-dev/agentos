@@ -108,7 +108,7 @@ def test_team_comment_is_a_declared_optional_advanced_handoff_only_text_input():
         item = next(i for i in inputs if i["name"] == "team_comment")
         assert (item["type"], item["required"], item["advanced"], item["handoff_only"]) == (
             "string", False, True, True)
-    assert wf["version"] == "1.50.0"  # #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0); #2474: W1-02 1.46.0 (lượt có ghi chú: chỉ s04_narrative); #2483: W1-02 1.44.2 (Start Date = ngày chuyển Confirm, chỉ lượt chuyển Confirm); #2477: W1-02 1.44.0 (kết luận không PL đi nhánh kết luận); #2454: W1-02 1.43.2 (reply_greeting); #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2310: W1-02 1.39.0
+    assert wf["version"] == "1.54.0"  # #2535: W1-02 1.51.0 (issue_type_to, INC-21.1 Support Request); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0); #2474: W1-02 1.46.0 (lượt có ghi chú: chỉ s04_narrative); #2483: W1-02 1.44.2 (Start Date = ngày chuyển Confirm, chỉ lượt chuyển Confirm); #2477: W1-02 1.44.0 (kết luận không PL đi nhánh kết luận); #2454: W1-02 1.43.2 (reply_greeting); #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2310: W1-02 1.39.0
     check_declared_inputs(wf["definition"], {"issue_key": "TADS-1", "project_key": "TADS",
                                              "issue_type": "Incident", "pl": "PL1.2",
                                              "team_comment": TEAM_COMMENT})
@@ -119,7 +119,10 @@ def test_team_comment_is_a_declared_optional_advanced_handoff_only_text_input():
 def test_both_comment_steps_post_the_one_derived_text_and_both_cards_wait_for_it():
     steps = _steps()
     for sid in COMMENT_STEPS:
-        assert steps[sid]["params"]["comment_body"] == f"${{{STEP}.rows_derived.0.comment_body}}"
+        want = (f"${{s05cz_actor.rows_derived.0.override_comment || {STEP}.rows_derived.0.comment_body}}"
+                if sid == "s06kb_jira_add_comment"
+                else f"${{{STEP}.rows_derived.0.comment_body}}")
+        assert steps[sid]["params"]["comment_body"] == want
     for sid in CARDS:  # the card previews the comment, so the text exists before it
         assert STEP in steps[sid]["depends_on"], sid
     step = steps[STEP]

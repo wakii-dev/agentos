@@ -37,6 +37,9 @@ NAME = "HR-12f - Giảm BHXH nghỉ ốm / không lương"
 AEGIS = "lc-hr-long-leave"  # own aegis server (health data [pii, phi]; aegis MR !348, GitLab #2401)
 TOOL = "getLongLeaveEmployees"
 SKILL = ("mcp_lc_hr_long_leave_get_long_leave_employees", "1.0.0")
+#: s01 as written: the tenant picks its Inside server (hr-12-fptshop-tenant R-3); SKILL
+#: is what long_chau binds it to.
+SOURCE = "mcp_${tenant.hr_long_leave}_get_long_leave_employees"
 S01 = "s01_list_long_leave"
 TEMPLATE = GOLDEN / "files" / "d02lt-decrease-long-leave-marked-template.xlsx"
 SHEET = "Giảm BHXH"
@@ -86,7 +89,7 @@ def golden_records(tmp_path_factory):
 
 # ── shape ────────────────────────────────────────────────────────────────────
 
-def test_the_workflow_is_hr_12f_of_the_bhxh_worker_long_chau_only_chat_only():
+def test_the_workflow_is_hr_12f_of_the_bhxh_worker_in_both_tenants_chat_only():
     from services.runtime.workforce_seed import pack_v2
 
     pack, wf = _pack(), _wf()
@@ -99,8 +102,8 @@ def test_the_workflow_is_hr_12f_of_the_bhxh_worker_long_chau_only_chat_only():
     assert wf["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     # ODS sick leave is health data (NĐ 13/2023), as 12b / 12d declare; the RAI record says so too
     assert wf["data_classes"] == ["employee_personal_data", "social_insurance", "health_data"]
-    assert pack["worker"]["worker_id"] == "wk_hr_h6" and pack["pack_version"] == "1.5.0"
-    assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]
+    assert pack["worker"]["worker_id"] == "wk_hr_h6" and pack["pack_version"] == "1.6.0"
+    assert pack_v2.workflow_scope(pack, WF) == ["fptshop", "long_chau"]  # #2540 R-1
     assert f"workflow:{WF}" in pack["intent_labels"]
     assert _steps()["s09_approval"]["payload"]["summary"].startswith(
         "Giảm BHXH nghỉ ốm / không lương")
@@ -123,7 +126,7 @@ def test_the_run_form_is_two_integers_and_two_stored_files():
 
 
 def test_no_step_is_a_model_one_read_call_and_approval_last():
-    compiled = compiled_definition(_pack(), WF)
+    compiled = compiled_definition(_pack(), WF, "long_chau")
     kinds = {op.get("kind") for s in compiled["steps"]
              for op in ((s.get("config") or {}).get("skill_spec") or {}).get("operations") or []}
     assert kinds and not kinds & MODEL_KINDS
@@ -155,9 +158,9 @@ def test_s01_sends_the_form_month_and_year_as_integers_to_the_tool():
     from services.runtime.workforce_seed import load_pack
 
     step = _steps()[S01]
-    assert (step["skill_ref"]["skill_id"], step["skill_ref"]["version"]) == SKILL
+    assert step["skill_ref"] == {"skill_id": SOURCE, "version": SKILL[1]}  # bound per tenant
     assert step["params"] == {"run_month": "${run_month}", "run_year": "${run_year}"}
-    [call] = [s for s in compiled_definition(_pack(), WF)["steps"]
+    [call] = [s for s in compiled_definition(_pack(), WF, "long_chau")["steps"]
               if s.get("activity") == "mcp_call"]
     assert (call["inputs"]["server"], call["inputs"]["tool"]) == (AEGIS, TOOL)
     assert call["inputs"]["arguments"] == {"month": "${run_month}", "year": "${run_year}"}
@@ -184,7 +187,8 @@ def test_the_mock_publishes_the_tool_on_the_wire_with_month_and_year():
 def test_the_servers_and_rate_table_are_declared_consistently_by_every_fragment():
     """The finisher refuses two different declarations of one server or table. 12a..12e declare
     the same lc-inside-hr block (without getLongLeaveEmployees, which moved out); 12f declares
-    its own server lc-hr-long-leave with that one tool."""
+    its own server lc-hr-long-leave with that one tool, and its FPT Shop twin ict-hr-long-leave
+    (hr-12-fptshop-tenant R-3)."""
     frags = [json.loads((PACKS / "authoring" / "fragments" / f"{w}.json").read_text("utf-8"))
              for w in (WF_A, "wf_hr_12b", "wf_hr_12c", "wf_hr_12d", "wf_hr_12e", WF)]
     assert all(f["mcp_servers"] == frags[0]["mcp_servers"] for f in frags[:-1])
@@ -194,7 +198,7 @@ def test_the_servers_and_rate_table_are_declared_consistently_by_every_fragment(
     own = frags[-1]["mcp_servers"]
     assert [(m["server_key"], m["allow_tools"], m["transport"], m["token_strategy"],
              m["delegation_level"]) for m in own] == [
-        (AEGIS, [TOOL], "aegis", "user", "L0")]
+        (AEGIS, [TOOL], "aegis", "user", "L0"), ("ict-hr-long-leave", [TOOL], "aegis", "user", "L0")]
     assert own[0]["base_url"] == f"http://mcp-mock-{AEGIS}.agentos.svc.cluster.local:8000/mcp/{AEGIS}"
     assert AEGIS not in {m["server_key"] for m in frags[0]["mcp_servers"]}
 

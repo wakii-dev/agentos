@@ -46,6 +46,8 @@ from typing import Any
 
 from temporalio import activity
 
+from ..triggers.targets import tenant_instance  # noqa: F401  (module-level name: tests patch it)
+
 logger = logging.getLogger("agentos.runtime.activities.handoff")
 
 #: Spec §Chuyển giao: "Độ sâu tối đa 3" — counted inside ONE segment (see below).
@@ -175,27 +177,6 @@ def allowed_target(payload: dict[str, Any], target_id: str, tenant_id: str) -> s
             return candidate
     raise SpawnRefused(f"quy trình đích {target_id!r} không nằm trong allowed_targets "
                        f"{sorted(allowed)} của bước", code="HandoffTargetNotAllowed")
-
-
-def tenant_instance(store: Any, target_id: str, tenant_id: str) -> str:
-    """A canonical workflow id → the CALLER tenant's instance ``<id>.<tenant>`` of an
-    HO-shared pack (R-14), when that row exists in the tenant and IS that workflow
-    (``definition._pack_ref.workflow_id`` — set by ``pack_v2.instance_view``); otherwise
-    the id is unchanged (a tenant pack, or an id that already names an instance).
-
-    This is how a cross-worker handoff reaches another pack's workflow: the caller's
-    allowlist names it canonically (``instance_view`` re-points only its OWN pack's ids),
-    and the run lands on the same tenant's instance — never another tenant's."""
-    from ..workforce_seed.pack_v2 import instance_id
-
-    if not tenant_id or target_id.endswith(f".{tenant_id}"):
-        return target_id
-    candidate = instance_id(target_id, tenant_id, True)
-    with store._conn() as conn:
-        row = store._fetchone(
-            conn, "SELECT definition_json -> '_pack_ref' ->> 'workflow_id' AS canonical "
-                  "FROM workflows WHERE id = %s AND tenant_id = %s", (candidate, tenant_id))
-    return candidate if row and row["canonical"] == target_id else target_id
 
 
 #: Run statuses after which the same item may be handed again (a retry of a failed hand).
@@ -413,7 +394,8 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
                                  "child_run_id": existing["run_id"], "item_key": item_key,
                                  "child_status": existing["status"],
                                  "item_version": item_version,
-                                 "reuse_reason": existing.get("reuse_reason")})
+                                 "reuse_reason": existing.get("reuse_reason"),
+                                 **(existing.get("audit_extra") or {})})
             out = {"spawn_key": existing["spawn_key"], "run_id": existing["run_id"],
                    "workflow_id": target_id, "inputs": _inputs_of(existing["inputs_json"]),
                    "dispatched": existing["dispatched_at"] is not None, **derive_refs}

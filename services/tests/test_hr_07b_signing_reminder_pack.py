@@ -20,7 +20,7 @@ PACK_FILE = "hr-h5-labor-contract-review.json"
 WF = "wf_hr_07b"
 BU = json.loads((ROOT / "services/tests/fixtures/hr07b_bu_template_nhac_ky.json")
                 .read_text(encoding="utf-8"))
-DEFAULT_RECIPIENTS = "huynh56@fpt.com, nhilny@fpt.com, hoant195@fpt.com"  # B 2026-11-25
+DEFAULT_RECIPIENTS = "huynh56@fpt.com, hoant195@fpt.com"  # B 2026-11-25; nhilny bỏ B 2026-11-30
 RESULTS = ["s09a_da_nhac_lan1", "s09b_da_nhac_lan2", "s09c_qua_han", "s09e_loi_du_lieu",
            "s09f_loi_gui_lan1", "s09g_loi_gui_lan2", "s09h_cho_xu_ly"]
 TITLES = {"s09a_da_nhac_lan1": "Đã nhắc lần 1", "s09b_da_nhac_lan2": "Đã nhắc lần 2",

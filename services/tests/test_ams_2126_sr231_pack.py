@@ -1,36 +1,24 @@
-"""#2126 (spec ams-sr-23-ict-order-checks R-8; decisions-sr23 D-2 / D-3 / D-5 / D-9, T-1…T-5) — wf_ams_sr_23_1
-«Check log thao tác của user trên đơn hàng», the ticket side of SR-23.1 in the W2 pack beside SR-23.2 / SR-23.3.
+"""SR-23.1 (#2552): four Jira fields, Monitor-scoped read, and approved conclusion or reply.
 
-Ticket → «đủ thông tin» gate (ONE table ``ams_ticket_required_fields``, the order code a hard stop) → RSA ICT order
-(getOrderCheckSnapshot) → user per step + the substitute completion time → ONE conclusion → evidence image →
-WF-W1-02 (the only hand-off and the only write path: its approval card). No hand-off to the log worker: the engine has
-no soft hand-off, a refused one would fail the run (review !533 F-1, decisions-sr23 T-7; it comes back with #2127).
-Each group is red when its fix is removed (measured, see the stage handoff):
-
-* B1 / B2 — the workflow, its rows in the three shared tables (conclusion ``order_read`` → PL ICT1; the sheet's four
-  fields; one pattern per field), the gate, the hand-offs;
-* D-9 / T-5 — ONE way to write the completion time for SR-23.1 / 23.2 / 23.3, read from the DATA column
-  ``ams_oms_employee_steps.finish_substitute``, no step number / label inside an expression;
-* D-2 / T-4 / T-7 — the log is one visible status line, never a conclusion, never ``degraded``, never a claim about a
-  hand-over; the only hand-off step is s03e (review !533 F-1);
-* review !533 F-2 — the retention age counts from the OMS creation time; date_from / date_to (W1-01's «ngày kiểm tra
-  tin PTT») are declared, read by nothing;
-* review !530 Δ-F1 / Δ-F2 — a label followed by a label is not joined; only a line that IS a courtesy is a courtesy;
-* B3 / B4 — W1 routes the FADS «log thao tác» tickets to SR-23.1 (the three rows that named SR-02.1).
-
-Offline: the real ``derive_column`` op / the fake engine, no DB.
+Exercises the compiled pack with the real rule, content-version, handoff, and evidence
+operations. Jira and the sales system are mock tools. Shared SR-23.2/23.3 controls pin
+ticket normalization, employee step labels, and the replacement completion time.
 """
 from __future__ import annotations
 
 import json
 import re
+from contextlib import contextmanager
+from copy import deepcopy
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pytest
 
-from services.tests.test_ams_2121_sr23_gapfix import (
-    SR231, SR232, SR233, _derive, _facts, _missing, _pack, _steps, _table, _text_exprs, _ticket)
+from services.tests._golden_fake_engine import GoldenEngine, GoldenMocks, compile_workflows, run_golden
 from services.tests.test_ams_2077_sr223_routing import _derived, _route
+from services.tests.test_ams_2121_sr23_gapfix import (
+    SR231, SR232, SR233, _derive, _facts, _missing_fields, _pack, _steps, _table, _text_exprs, _ticket)
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKS = ROOT / "services/runtime/workforce_seed/packs"
@@ -40,12 +28,17 @@ GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 THREE = (SR231, SR232, SR233)
 CHECK = {SR231: "s02b_check", SR232: "s02h_check", SR233: "s02g_check"}  # the step that holds the one-row facts
 FINISH_LABEL = "Giờ hoàn tất (thay thế: giờ xác nhận thu tiền — OMS không lưu giờ hoàn tất)"
-M_ACTION, M_USER, M_GOAL = "mô tả hành động thao tác trên đơn", "mã user thao tác", "mong muốn"
+M_GOAL = "mong muốn"
 
-ACTION_OK = "Mô tả hành động: nhân viên tạo đơn lúc 10:00 ngày 04/11/2026"
-USER_OK = "Mã user thao tác: 106119"
-GOAL_OK = "Mong muốn: xác nhận user thao tác"  # no operation verb: the action line is the ONLY action in the ticket
-CODE_LINE = "Mã đơn ICT-MOCK-0201"
+ACTION_OK = "Hành động: hủy đơn sau khi chốt."
+USER_OK = "User: 106119"
+GOAL_OK = "Mong muốn: xác nhận ai chốt đơn."
+ORDER = "58000000000000000000123"
+CODE_LINE = f"Số đơn: {ORDER}"
+MONITOR = "monitor.mau23@mock.example"
+TENANT = "fptshop"
+WF_W1 = "wf_ams_w1_01"
+DETECT = "outputs.s03a_detect.decisions.0.check_id"
 
 
 def _load(path: Path) -> dict:
@@ -74,139 +67,148 @@ def test_the_workflow_is_a_fragment_carried_verbatim_and_equal_to_the_generator(
     assert pack["deployment"]["workflow_tenants"][SR231] == ["fptshop"]
     assert f"workflow:{SR231}" in pack["intent_labels"]
     # #2259: 1.0.3 — the W1-02 hand-off carries item_key + item_version + single_card
-    assert got["version"] == "1.0.6" and got["golden"] == f"services/tests/fixtures/workflow_golden/{SR231}.jsonl"  # #2333  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert got["version"] == "1.1.1" and got["golden"] == f"services/tests/fixtures/workflow_golden/{SR231}.jsonl"  # #2333  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+
+
+def test_the_published_version_is_rebound_when_its_required_field_rows_change():
+    """#2553: the loader binds the table rows INTO a workflow version (#2066), and the version gate
+    only sees readers of the SAME pack. SR-23.1 (W2) reads the W1 table: !881 changed its rows,
+    SR-23.1 stayed 1.1.0 and kept asking a complete ticket (FADS-52771, run_19f694e01a774dde).
+    New rows ⇒ bump SR-23.1, then move this pin."""
+    import hashlib
+    rows = [r for r in next(t for t in _load(W1)["tables"] if t["name"] == "ams_required_fields")["rows"]
+            if r["use_case"] == "SR-23.1"]
+    digest = hashlib.sha256(json.dumps(rows, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
+    version = next(w for w in _pack()["workflows"] if w["id"] == SR231)["version"]
+    assert (digest, version) == ("f7bc783d1ef1e4f2", "1.1.1")  # #2086: every row carries the column `tier` now, so the projection digest moved with the table (was 2e706f0993e601f3)
 
 
 def test_it_declares_every_input_w1_01_hands_over_and_the_chat_boxes():
     w1 = _load(W1)
     send = next(s for w in w1["workflows"] if w["id"] == "wf_ams_w1_01" for s in w["definition"]["steps"]
-                if s["id"] == "s07c_action")
+                if s["id"] == "s07c_order_action")
     declared = {i["name"] for i in next(w for w in _pack()["workflows"] if w["id"] == SR231)["definition"]["inputs"]}
     assert set(send["params"]["handoff_inputs"]) <= declared  # a hand-over key the target does not declare is refused
     assert {"requester_goal", "as_of", "date_from", "date_to"} <= declared
     assert "expected_promotion_code" not in declared  # the CTKM box is SR-23.2's
 
 
-def test_reads_are_two_aegis_tools_and_the_conclusion_never_reads_the_log():
+def test_reads_are_two_tools_and_only_the_lookup_verdict_controls_the_decision():
     steps = _steps(SR231)
     skills = {s["skill_ref"]["skill_id"] for s in steps.values()}
-    assert {s for s in skills if s.startswith("mcp_")} == {"mcp_jira_jira_get_issue",
-                                                            "mcp_ict_order_read_get_order_check_snapshot"}
-    assert not [sid for sid, s in steps.items() if s.get("degrade_when_skipped")]  # D-2: never `degraded` for a log
+    assert {s for s in skills if s.startswith("mcp_")} == {
+        "mcp_jira_jira_get_issue", "mcp_ict_order_read_get_order_check_snapshot",
+    }
+    assert [sid for sid, s in steps.items() if s.get("degrade_when_skipped")] == ["s03e_handoff"]
     rules = steps["s03a_detect"]["params"]["rules"]
-    assert {r["id"] for r in rules} == {"missing_info", "order_not_found", "info_incomplete", "order_read"}
-    cols = {c["column"] for r in rules for c in r["conditions"]}
-    assert cols == {"code_valid", "order_found", "complete"}  # the log status is no condition of any conclusion
+    assert {r["id"] for r in rules} == {"jira_unread", "no_monitor", "missing_info", "stale_order",
+                                       "lookup_denied", "lookup_error", "order_not_found", "order_read"}
+    assert {c["column"] for r in rules for c in r["conditions"]} == {"verdict"}
 
 
-def test_the_only_write_path_is_the_w1_02_hand_off():
+def test_the_only_write_paths_prepare_existing_w1_approvals():
     steps = _steps(SR231)
-    hand = steps["s03e_handoff"]
-    assert hand["params"]["allowed_targets"] == ["wf_ams_w1_02"] == [hand["params"]["target_workflow"]]
-    w1_02 = next(w for w in _load(W1)["workflows"] if w["id"] == "wf_ams_w1_02")
-    assert set(hand["params"]["handoff_inputs"]) <= {i["name"] for i in w1_02["definition"]["inputs"]}
-    assert hand["guard"] == "s03b_conclusion.rows_mapped.0.check_id"  # every conclusion hands over (D-5: questions too)
+    handoffs = {s["id"]: s for s in steps.values() if s["skill_ref"]["skill_id"] == "workflow_handoff"}
+    assert list(handoffs) == ["s03e_handoff", "s03f_reply_handoff"]
+    w1 = {w["id"]: w for w in _load(W1)["workflows"]}
+    for sid, target, approval, ready in (
+        ("s03e_handoff", "wf_ams_w1_02", "s05c_conclusion_approval", "conclusion_ready"),
+        ("s03f_reply_handoff", "wf_ams_w1_04", "s03_approval", "reply_ready"),
+    ):
+        hand = handoffs[sid]
+        assert hand["params"]["allowed_targets"] == [target] == [hand["params"]["target_workflow"]]
+        assert set(hand["params"]["handoff_inputs"]) <= {i["name"] for i in w1[target]["definition"]["inputs"]}
+        assert hand["guard"] == f"s03d_ticket_text.rows_derived.0.{ready} == 1"
+        card = next(s for s in w1[target]["definition"]["steps"] if s["id"] == approval)
+        assert card["approver_role"] == "ams.approver"
+    assert "wf_ams_log_trace" not in json.dumps(steps, ensure_ascii=False)
 
 
-def test_f1_no_hand_off_step_but_s03e_and_no_way_to_the_log_worker():
-    """Review !533 F-1 / T-7 (A): a hand-off the target refuses fails the run (no soft hand-off in the engine) — so there
-    is none to the log worker. Red when ``s03f`` (or any other hand-off, or LT in any ``allowed_targets``) is back."""
-    wf = next(w for w in _pack()["workflows"] if w["id"] == SR231)
-    steps = wf["definition"]["steps"]
-    assert [s["id"] for s in steps if s["skill_ref"]["skill_id"] == "workflow_handoff"] == ["s03e_handoff"]
-    assert not [s["id"] for s in steps if "target_workflow" in (s.get("params") or {}) and s["id"] != "s03e_handoff"]
-    assert not [s["id"] for s in steps if "allowed_targets" in (s.get("params") or {}) and s["id"] != "s03e_handoff"]
-    assert not [s["id"] for s in steps if s["id"].startswith("s03f")]
-    assert "wf_ams_log_trace" not in json.dumps(wf, ensure_ascii=False)  # no step, no text, no declaration reaches it
-    # the same in the fragment the pack is generated from
-    frag = _load(PACKS / "authoring/fragments/wf_ams_sr_23_1.json")["workflow"]
-    assert "wf_ams_log_trace" not in json.dumps(frag, ensure_ascii=False)
-    # F-5 (only the log worker's own `live` mode wrote to the ticket): no way to it ⇒ the only writer is W1-02's card
-    assert not {"window_from", "window_to", "requester_claim", "expected_events"} & set(re.findall(r"\w+", json.dumps(steps)))
-
-
-def test_f1_no_sentence_of_any_ticket_note_claims_a_hand_over_that_did_not_happen():
-    """Every state of the log line, and every note of the golden: nothing says the log was handed over / is running."""
-    bad = r"đã chuyển|chạy bóng|lượt riêng|chưa ghi lên ticket|\(bổ sung\)"
-    for row in (_log_scope(), _log_scope(as_of="2026-12-01"), _log_scope(order_code=""), _log_scope(code_valid=0, order_code="")):
-        assert not re.search(bad, row["log_note"]), row["log_note"]
-    notes = [c["expect"]["decisions"].get("outputs.s03d_ticket_text.rows_derived.0.ticket_note", "") for c in _cases().values()]
-    assert len([n for n in notes if n]) >= 10  # the golden pins the note of every case that reads a ticket
-    for n in notes:
-        assert not re.search(bad, n, re.I), n
-    # the derivations that write the note carry no such wording either
-    derivs = {d["as"]: d["expr"] for sid in ("s01e_log_scope", "s03d_ticket_text") for d in _steps(SR231)[sid]["params"]["derivations"]}
-    assert not [k for k, e in derivs.items() if re.search(bad, e, re.I)]
-
-
-# ------------------------------------------------------------------- shared tables (B2): one pattern per field
 def test_required_field_pattern_one_per_field():
-    """The same ``field`` of two use cases that ask for the same thing keeps ONE pattern (red when one is edited)."""
+    """The four-field SR-23.1 gate requires a described action and substantive outcome.
+    The other SRs still share their existing user and goal patterns.
+    """
     rows = _table("ams_required_fields")["rows"]
     for field in ("user", "goal"):
-        pats = {r["pattern"] for r in rows if r["field"] == field}
-        assert len(pats) == 1, (field, pats)
-        want = {"SR-22.1", "SR-22.2", "SR-23.1", "SR-23.2", "SR-23.3"} - ({"SR-22.2"} if field == "user" else set())
-        assert {r["use_case"] for r in rows if r["field"] == field} == want  # + SR-22.2 (#2090), SR-22.1 (#2132); #2488: SR-22.2 bỏ user
-    assert [r["field"] for r in rows if r["use_case"] == "SR-23.1"] == ["action", "user", "goal"]  # the sheet's Bước 1
+        siblings = {"SR-22.1", "SR-22.2", "SR-23.2"}
+        if field == "user":
+            siblings.remove("SR-22.2")  # #2488 removed the employee field from SR-22.2
+        by_case = {r["use_case"]: r["pattern"] for r in rows if r["field"] == field}
+        assert set(by_case) == siblings | {"SR-23.1", "SR-23.3"}
+        shared = {by_case[uc] for uc in siblings}
+        assert len(shared) == 1
+        assert all(by_case[uc] not in shared for uc in ("SR-23.1", "SR-23.3"))
+    mine = [r for r in rows if r["use_case"] == "SR-23.1"]
+    assert [r["field"] for r in mine] == ["order_code", "action", "user", "goal"]
+    assert len({r["ask"] for r in mine}) == 1 and all(len(r["pattern"]) <= 200 for r in mine)
 
 
-def test_the_conclusion_row_and_the_pl():
+def test_the_conclusion_rows_and_the_pl():
     table = _table("ams_w2_conclusions")
-    mine = [r for r in table["rows"] if r["use_case"] == "SR-23.1"]
-    assert {(r["project"], r["conclusion"], r["pl"], r["assignee"]) for r in mine} == {("FADS", "order_read", "ICT1", "")}
-    assert table["version"] == "1.38.0"  # 1.38.0: INC-21.1 cột pl_classify_only, kết luận không lỗi PL Data (#2515); 1.37.0: INC-06.1 carrier_mismatch / carrier_match + PL1.1 team shipment (#2499); 1.36.0: SR-22.1 order_read team rsa_offline (#2485); 1.35.0: INC-19.1 epic TADS-2778 (#2484); 1.34.0: SR-22.1 every conclusion + reply_* (#2132); 1.17.0: + SR-22.1 (#2132); 1.16.0: + SR-22.2 (#2090)
-    # Bước 8 conclusions have NO row: no PL, the question only travels in the note (D-5)
-    assert not {"missing_info", "order_not_found", "info_incomplete"} & {r["conclusion"] for r in mine}
+    mine = {r["conclusion"]: r for r in table["rows"] if r["use_case"] == "SR-23.1"}
+    assert set(mine) == {"order_read", "order_not_found", "lookup_denied", "lookup_error"}
+    assert table["version"] == "1.44.0"
+    assert {(r["project"], r["assignee"]) for r in mine.values()} == {("FADS", "")}
+    assert (mine["order_read"]["pl"], mine["order_read"]["team"]) == ("ICT1", "ict")
+    assert all(not mine[k]["pl"] and not mine[k]["team"] for k in mine.keys() - {"order_read"})
+    for k, r in mine.items():
+        assert bool(r["requester_reply_result"] and r["requester_reply_cause"]) == (
+            k in {"order_read", "order_not_found"})
+    w1 = _load(W1)
+    assert w1["pack_version"] == "0.1.0"
+    team = next(t for t in w1["tables"] if t["name"] == "ams_team_pic")
+    assert [r["assignee"] for r in team["rows"] if (r["project"], r["team"]) == ("FADS", "ict")] == ["VanLTB8"]
 
 
-ACTIONS_YES = [
-    "Nhân viên tạo đơn lúc 10:00", "Sửa đơn ICT-0001 sai giá", "Huỷ đơn không báo", "Thu tiền đơn hai lần",
-    "Áp KM cho đơn", "Gỡ khuyến mãi khỏi đơn", "Hoàn tất đơn nhưng không thấy", "Xuất đơn hàng ra kho",
-    "Đơn bị gỡ KM lúc 9h",
-]
-ACTIONS_NO = ["Nhờ AMS kiểm tra giúp em", "Mã đơn ICT-MOCK-0201", "Xem log giúp", "Kiểm tra user thao tác trên đơn"]
+@pytest.mark.parametrize(("description", "expected"), [
+    ("hoàn tất đơn", (0, 0, 0)),
+    ("Nhờ kiểm tra ai hoàn tất đơn", (0, 0, 1)),
+    ("Nhân viên 106119 đã hủy đơn của khách tại quầy.", (1, 1, 0)),
+    ("Hành động: sửa đơn sau khi chốt.", (1, 0, 0)),
+    ("106119", (0, 1, 0)),
+    (ORDER, (0, 0, 0)),
+    ("User: " + ORDER, (0, 0, 0)),
+    ("nv_mock_011", (0, 1, 0)),
+    ("User: nv_mock_011", (0, 1, 0)),
+    ("Mong muốn: xác nhận nhân viên nào chốt đơn.", (0, 0, 1)),
+    ("Mong muốn:", (0, 0, 0)),
+    ("Mong muốn: cảm ơn", (0, 0, 0)),
+    ("NV tạo đơn xong", (0, 0, 0)),
+    ("User tạo đơn lúc 10h", (0, 0, 0)),
+    ("Hành động: hủy", (0, 0, 0)),
+    ("Mã đơn … mong muốn: tìm ai sửa", (0, 0, 0)),
+    ("Liên hệ nv 0912345678", (0, 1, 0)),
+    ("user 2024-11-02", (0, 1, 0)),
+    # #2552 E2E FADS-52771: the labels of the AMS ticket template (run_f95cb27259d845b5 asked for them back)
+    ("Mô tả hành động cần check: kiểm tra user thao tác tạo đơn, thu tiền và hoàn tất đơn", (1, 0, 0)),
+    ("Mã user thao tác: 106119", (0, 1, 0)),
+    ("Mong muốn: kiểm tra giúp user nào đã thao tác trên đơn và thời gian tạo đơn", (0, 0, 1)),
+    ("Thao tác cần kiểm tra: NV hủy đơn sau khi thu tiền", (1, 0, 0)),
+    ("Nhờ kiểm tra giúp", (0, 0, 0)),
+    ("Mong muốn: kiểm tra giúp", (0, 0, 0)),
+    ("Mô tả hành động cần check: chưa rõ", (0, 0, 0)),
+])
+def test_sr231_required_field_vectors_use_the_real_gate(description, expected):
+    got = _facts(SR231, description)
+    assert tuple(got["present"][1:]) == expected
 
 
-@pytest.mark.parametrize("sentence", ACTIONS_YES)
-def test_t3_an_operation_verb_next_to_don_is_an_action(sentence):
-    assert _missing(SR231, _ticket231(CODE_LINE, sentence, USER_OK, GOAL_OK)) == []
+def test_the_ams_template_ticket_of_the_e2e_is_complete():
+    """#2552: FADS-52771 carried all four template lines and was still asked for two of them."""
+    got = _facts(SR231, "\n".join([
+        "Số đơn hàng: " + ORDER + " (đơn ICT FPT Shop)",
+        "Mô tả hành động cần check: kiểm tra user thao tác tạo đơn, thu tiền và hoàn tất đơn",
+        "Mã user thao tác: 106119",
+        "Mong muốn: kiểm tra giúp user nào đã thao tác trên đơn và thời gian tạo đơn, thu tiền, hoàn tất"]))
+    assert got["present"] == [1, 1, 1, 1] and got["values"] == {"order_code": ORDER}
 
 
-@pytest.mark.parametrize("sentence", ACTIONS_NO)
-def test_t3_no_operation_verb_means_the_action_is_asked_back(sentence):
-    # T-3 reads the whole text: a verb anywhere next to «đơn» counts, so the other lines carry none
-    assert _missing(SR231, _ticket231(sentence, USER_OK, GOAL_OK)) == [M_ACTION]
-
-
-def test_the_sheet_fields_of_sr_23_1_are_read_one_by_one():
-    full = _ticket231(CODE_LINE, ACTION_OK, USER_OK, GOAL_OK)
-    assert _facts(SR231, full)["complete"] == 1
-    for missing, text in ((M_ACTION, _ticket231(CODE_LINE, USER_OK, GOAL_OK)),
-                          (M_USER, _ticket231(CODE_LINE, ACTION_OK, GOAL_OK)),
-                          (M_GOAL, _ticket231(CODE_LINE, ACTION_OK, USER_OK))):
-        assert _missing(SR231, text) == [missing]
-    assert _missing(SR231, "Kiểm tra giúp") == [M_ACTION, M_USER, M_GOAL]
-    wiki = _ticket231("*Mã đơn:* ICT-MOCK-0201", "*Mô tả hành động:* tạo đơn lúc 10:00", "*Mã user thao tác:* 106119",
-                      "*Mong muốn:* xác nhận user")
-    assert _missing(SR231, wiki) == []  # a Jira-wiki ticket reads like a plain one (one text expression)
-    assert _missing(SR231, wiki.replace("106119", "")) == [M_USER]  # an empty value stays missing
-
-
-def test_the_goal_box_of_the_chat_counts_as_stated():
-    row = {"summary": "x", "description": _ticket231(CODE_LINE, ACTION_OK, USER_OK), "order_code": "ICT-MOCK-0201",
-           "goal": "kiểm tra user tạo đơn", "required": _table("ams_required_fields")["rows"], "ticket_error": ""}
-    assert _derive(SR231, "s00b_ticket_facts", [row])[0]["missing"] == []
-
-
-# ------------------------------------------- review !530 Δ-F2 / Δ-F1: ONE text expression, three workflows
 def _base(wf_id: str) -> list[str]:
-    """The complete ticket lines of a workflow WITHOUT its goal line (the goal is added by the case)."""
     if wf_id == SR231:
         return [CODE_LINE, ACTION_OK, USER_OK]
     if wf_id == SR232:
         return ["Mã đơn ICT-MOCK-0201", USER_OK, "Mã CTKM: KM-MOCK-01", "Thời gian áp dụng: 04/11/2026 10:02"]
-    return ["Mã đơn ICT-MOCK-0201", USER_OK, "Thời gian tạo đơn: 04/11/2026 10:00",
+    return [CODE_LINE, USER_OK, "Thời gian tạo đơn: 04/11/2026 10:00",
             "Thông tin hoá đơn điện tử: chưa thấy trên hệ thống."]
 
 
@@ -230,7 +232,8 @@ GOAL_NEXT_LINES = [
 @pytest.mark.parametrize("wf_id", THREE)
 @pytest.mark.parametrize(("next_line", "missing"), GOAL_NEXT_LINES, ids=[c[0] for c in GOAL_NEXT_LINES])
 def test_f2_f1_the_line_after_an_empty_goal_label(wf_id, next_line, missing):
-    assert _missing(wf_id, _ticket231(*_base(wf_id), "Mong muốn:", next_line)) == missing
+    got = _missing_fields(wf_id, _ticket231(*_base(wf_id), "Mong muốn:", next_line))
+    assert got == ([M_GOAL] if wf_id == SR231 else missing)
 
 
 def test_f2_the_closing_courtesy_is_one_anchored_pattern_not_a_phrase_list():
@@ -267,6 +270,13 @@ def _check(wf_id: str, people, steps) -> dict:
 @pytest.mark.parametrize("wf_id", THREE)
 def test_d9_one_label_one_time_from_the_column(wf_id):
     got = _check(wf_id, PEOPLE, STEPS)
+    if wf_id == SR231:
+        assert got["finish_image"] == "04/11/2026 10:20:00 (giờ xác nhận thu tiền)"
+        return
+    if wf_id == SR233:
+        assert got["finish_text"] == "Giờ hoàn tất (dùng giờ xác nhận thu tiền): 04/11/2026 10:20:00"
+        assert got["finish_image"] == "04/11/2026 10:20:00"
+        return
     assert got["finish_label"] == FINISH_LABEL  # the SAME wording as wf_ams_log_trace
     assert got["finish_text"] == f"{FINISH_LABEL}: 04/11/2026 10:20:00"
     assert got["finish_image"] == "04/11/2026 10:20:00 — giờ xác nhận thu tiền, OMS không lưu giờ hoàn tất"
@@ -275,15 +285,32 @@ def test_d9_one_label_one_time_from_the_column(wf_id):
 @pytest.mark.parametrize("wf_id", THREE)
 def test_d9_an_order_without_that_step_says_chua_co_and_a_table_without_the_column_says_nothing(wf_id):
     got = _check(wf_id, PEOPLE[:1], STEPS)
-    assert got["finish_text"] == f"{FINISH_LABEL}: chưa có" and got["finish_time"] == ""
+    assert got["finish_time"] == ""
+    if wf_id == SR231:
+        assert got["finish_image"].startswith("Chưa có thông tin")
+    elif wf_id == SR233:
+        assert got["finish_text"] == "Giờ hoàn tất (dùng giờ xác nhận thu tiền): Chưa có thông tin"
+        assert got["finish_image"] == "Chưa có thông tin"
+    else:
+        assert got["finish_text"] == f"{FINISH_LABEL}: chưa có"
     # red when the column is removed: with no step standing in, no completion line is invented (no constant in the expression)
     bare = _check(wf_id, PEOPLE, [{k: v for k, v in r.items() if k != "finish_substitute"} for r in STEPS])
-    assert (bare["finish_label"], bare["finish_text"]) == ("", "")
+    if wf_id == SR231:
+        assert bare["finish_image"] == "Chưa có thông tin"
+    else:
+        assert (bare["finish_label"], bare["finish_text"]) == ("", "")
+        if wf_id == SR233:
+            assert (bare["finish_time"], bare["finish_image"]) == ("", "Chưa có thông tin")
     # the step that stands in is DATA: move the column to step 3 and the same expression follows it
     moved = [dict(r, finish_substitute="đảm trách" if r["step"] == "3" else "") for r in STEPS]
     got = _check(wf_id, [dict(PEOPLE[0], is_finish=0), dict(PEOPLE[1], is_finish=0, step_label="Đảm trách", ts_vn="05/11/2026 08:00:00")
                          | {"is_finish": 1}], moved)
-    assert got["finish_label"].startswith("Giờ hoàn tất (thay thế: giờ đảm trách")
+    if wf_id == SR231:
+        assert got["finish_image"] == "05/11/2026 08:00:00 (giờ đảm trách)"
+    elif wf_id == SR233:
+        assert got["finish_text"] == "Giờ hoàn tất (dùng giờ đảm trách): 05/11/2026 08:00:00"
+    else:
+        assert got["finish_label"].startswith("Giờ hoàn tất (thay thế: giờ đảm trách")
     assert got["finish_time"] == "05/11/2026 08:00:00"
 
 
@@ -343,11 +370,12 @@ def test_d9_the_updater_row_of_sr_23_2_says_what_the_system_gives():
 
 
 def test_d9_the_goldens_pin_the_finish_sentence_of_each_workflow():
-    for wf_id in THREE:
-        notes = [c["expect"]["decisions"].get("outputs.s03d_ticket_text.rows_derived.0.ticket_note", "")
-                 for c in _cases(wf_id).values()]
-        assert any(f"\n{FINISH_LABEL}: 04/11/2026 10:20:00." in n for n in notes), wf_id
-        assert any(f"\n{FINISH_LABEL}: chưa có." in n for n in notes), wf_id
+    assert _cases()["g_open_order_has_no_payment_step"]["expect"]["decisions"][
+        "outputs.s02b_check.rows_derived.0.finish_time"] == ""
+    notes = [c["expect"]["decisions"].get("outputs.s03d_ticket_text.rows_derived.0.ticket_note", "")
+             for c in _cases(SR232).values()]
+    assert any(f"\n{FINISH_LABEL}: 04/11/2026 10:20:00." in n for n in notes)
+    assert any(f"\n{FINISH_LABEL}: chưa có." in n for n in notes)
 
 
 # --------------------------------------------------------------------------- D-2 / T-4: the log status line
@@ -383,17 +411,12 @@ def test_t4_the_log_is_one_status_line_of_three_states_and_none_when_there_was_n
     assert _log_scope(code_valid=0, order_code="")["log_note"] == ""  # no valid code: nothing was asked, nothing to say
 
 
-def test_t4_the_line_in_the_note_is_tra_log_colon_and_one_line_only():
-    row = {"issue_key": "FADS-1", "issue_type": "", "order_code": "ICT-MOCK-0201", "code_valid": 1, "missing": [],
-           "order_sentence": "", "people_text": "", "finish_text": "", "order_found": 0, "check_id": "order_read",
-           "reason": "r", "pl_row": "ICT1", "assignee_row": "", "evidence_ref": "", "evidence_filename": "x.png",
-           "ticket_unread": 0, "ticket_unread_text": ""}
-    for note, line in (("dùng Truy vết thao tác nếu cần", "Tra log: dùng Truy vết thao tác nếu cần."),
-                       ("không tra log — chưa đọc được đơn", "Tra log: không tra log — chưa đọc được đơn.")):
-        got = _derive(SR231, "s03d_ticket_text", [row | {"log_note": note}])[0]["ticket_note"].split("\n")
-        assert got.count(line) == 1 and len([x for x in got if x.startswith("Tra log")]) == 1, got
-    got = _derive(SR231, "s03d_ticket_text", [row | {"log_note": ""}])[0]["ticket_note"]
-    assert "Tra log" not in got  # no valid code ⇒ no line
+def test_log_note_is_a_result_and_does_not_change_either_handoff():
+    wf = next(w for w in _pack()["workflows"] if w["id"] == SR231)
+    result = next(r for r in wf["definition"]["result_steps"] if r["step"] == "s01e_log_scope")
+    assert result["columns"] == ["log_note"]
+    for sid in ("s03e_handoff", "s03f_reply_handoff"):
+        assert "log_note" not in json.dumps(_steps(SR231)[sid])
 
 
 def test_t4_the_retention_rule_is_the_one_of_sr_02_1_the_window_is_not():
@@ -420,69 +443,28 @@ def test_f2_the_ptt_dates_of_w1_01_are_declared_and_read_by_nothing_the_age_coun
     assert "col['created']" in exprs["log_from"] and "date_" not in exprs["log_from"] + exprs["as_of_eff"]
     # the age is the order's, whatever the ticket's PTT dates (the golden case i_ gives dates two months before)
     d = _cases()["i_ptt_check_dates_are_not_the_log_window"]
-    assert (d["trigger"]["inputs"]["date_from"], d["trigger"]["inputs"]["date_to"]) == ("2026-09-01", "2026-09-02")
+    assert (d["trigger"]["inputs"]["date_from"], d["trigger"]["inputs"]["date_to"]) == ("2026-10-01", "2026-10-01")
     dec = d["expect"]["decisions"]
     assert dec["outputs.s01e_log_scope.rows_derived.0.log_expired"] == 0
-    assert dec["outputs.s01e_log_scope.rows_derived.0.log_note"] == "dùng Truy vết thao tác nếu cần"
     # without as_of the age counts from the creation date itself (the label says it cannot be the real one)
     no_as_of = _log_scope(as_of=None)
     assert no_as_of["log_expired"] == 0 and "chưa tính được hạn lưu log thật" in no_as_of["as_of_label"]
 
 
-def test_t4_the_golden_shows_expired_log_as_a_note_without_a_new_conclusion():
-    d = _cases()["f_log_expired_is_a_note_not_a_conclusion"]["expect"]["decisions"]
-    ok = _cases()["c_complete_ticket_reads_the_order_step_5"]["expect"]["decisions"]
-    key = "outputs.s03a_detect.decisions.0.check_id"
-    assert d[key] == ok[key] == "order_read" and d["run.status"] == ok["run.status"] == "succeeded"
-    assert d["outputs.s03e_handoff.target_workflow"] == ok["outputs.s03e_handoff.target_workflow"] == "wf_ams_w1_02"
-    assert "Tra log: log đã hết hạn lưu (" in d["outputs.s03d_ticket_text.rows_derived.0.ticket_note"]
-    assert "Tra log: dùng Truy vết thao tác nếu cần." in ok["outputs.s03d_ticket_text.rows_derived.0.ticket_note"]
-    # no golden case expects a step of the log worker any more
-    assert not [k for c in _cases().values() for k in c["expect"]["decisions"] if k.startswith("outputs.s03f")]
-
-
-# ------------------------------------------------------------------- goldens: the design's cases (red when removed)
-def test_the_golden_covers_every_branch_of_the_design():
+def test_goldens_pin_all_lookup_outcomes_and_approval_boundaries():
     cases = _cases()
-    key = "outputs.s03a_detect.decisions.0.check_id"
-    by_check = {}
-    for cid, c in cases.items():
-        by_check.setdefault(c["expect"]["decisions"][key], []).append(cid)
-    assert set(by_check) == {"missing_info", "order_not_found", "info_incomplete", "order_read"}
-    # no order code → no OMS call (the hard stop), and the question for the requester is in the note
-    for cid in ("a_missing_info", "a2_bad_code"):
-        assert cases[cid]["expect"]["decisions"]["calls.ict-order-read.getOrderCheckSnapshot"] == 0
-    # OMS does not answer → order_not_found
-    assert cases["b_order_refused"]["expect"]["decisions"][key] == "order_not_found"
-    # a complete ticket → Bước 5 → PL ICT1 → the W1-02 hand-off
-    ok = cases["c_complete_ticket_reads_the_order_step_5"]["expect"]["decisions"]
-    assert ok["outputs.s03b_conclusion.rows_mapped.0.pl"] == "ICT1" and ok["outputs.s03e_handoff.target_workflow"] == "wf_ams_w1_02"
-    # a wiki ticket (`*Mã user thao tác:* 106119`) is complete
-    assert cases["c2_wiki_ticket_user_value_is_read"]["expect"]["decisions"][key] == "order_read"
-    # each missing item → info_incomplete + the question
-    for cid, label in (("d_missing_action_asks_back", M_ACTION), ("d2_missing_user_asks_back", M_USER),
-                       ("d3_missing_goal_asks_back", M_GOAL)):
-        d = cases[cid]["expect"]["decisions"]
-        assert d[key] == "info_incomplete" and d["outputs.s00b_ticket_facts.rows_derived.0.missing"] == [label]
-        assert f"Đề nghị Requester bổ sung: {label} (Bước 4.1)." in d["outputs.s03d_ticket_text.rows_derived.0.ticket_note"]
-    # an unreadable ticket still reads the order
-    e = cases["e_jira_unreadable_still_reads_the_order"]["expect"]["decisions"]
-    assert e["calls.ict-order-read.getOrderCheckSnapshot"] == 1 and e[key] == "info_incomplete"
-
-
-def test_the_note_stays_within_the_cap_of_the_approval_card_even_when_every_item_is_missing():
-    note = _cases()["d4_nothing_stated_asks_for_the_three"]["expect"]["decisions"][
-        "outputs.s03d_ticket_text.rows_derived.0.ticket_note"]
-    assert len(note) <= 4000  # W1-02 cuts ticket_note at 4000 characters
-    # the worst case: all items missing + every other sentence at a realistic maximum
-    row = {"issue_key": "FADS-99999", "issue_type": "Support Request", "order_code": "ICT-MOCK-0201", "code_valid": 1,
-           "missing": [M_ACTION, M_USER, M_GOAL, "chưa đọc được ticket Jira (mã lý do " + "x" * 200 + ")"],
-           "order_sentence": "S" * 900, "people_text": "P" * 800, "finish_text": FINISH_LABEL + ": 04/11/2026 10:20:00",
-           "log_note": "log đã hết hạn lưu (" + "L" * 200 + ")", "order_found": 1, "check_id": "info_incomplete",
-           "reason": "R" * 300, "pl_row": "", "assignee_row": "", "evidence_ref": "", "evidence_filename": "x.png",
-           "ticket_unread": 1, "ticket_unread_text": "chưa đọc được ticket Jira (mã lý do " + "x" * 200 + ")"}
-    got = _derive(SR231, "s03d_ticket_text", [row])[0]["ticket_note"]
-    assert len(got) <= 4000, len(got)
+    decisions = {k: v["expect"]["decisions"] for k, v in cases.items()}
+    assert {d[DETECT] for d in decisions.values()} == {
+        "jira_unread", "no_monitor", "missing_info", "stale_order",
+        "lookup_error", "lookup_denied", "order_not_found", "order_read",
+    }
+    for d in decisions.values():
+        assert d["writes"] == d["writes_before_approval"] == d["human_approvals"] == 0
+        assert d["calls.ict-order-read.getOrderCheckSnapshot"] == int(d[DETECT].startswith(("lookup_", "order_")))
+        assert (d["steps.s03e_handoff.status"] == "succeeded") == (d[DETECT] == "order_read")
+        assert (d["steps.s03f_reply_handoff.status"] == "succeeded") == (d[DETECT] == "order_not_found")
+    aged = decisions["f_log_expired_is_a_note_without_a_new_conclusion"]
+    assert aged[DETECT] == "order_read" and aged["outputs.s01e_log_scope.rows_derived.0.log_expired"] == 1
 
 
 # ------------------------------------------------------------------- chat intent (B5)
@@ -514,38 +496,30 @@ def test_w1_routes_fields_dispatch_and_keywords_carry_sr_23_1():
     assert {"project": "FADS", "use_case": "SR-23.1", "pl": "", "epic": "", "assignee": "", "monitor_only": True,
             "monitor_ams_required": False} in \
         _w1_table("ams_use_case_fields")["rows"]
-    send = next(s for w in w1["workflows"] if w["id"] == "wf_ams_w1_01" for s in w["definition"]["steps"] if s["id"] == "s07c_action")
-    assert SR231 in send["params"]["allowed_targets"]
+    steps = _w1_steps()
+    assert steps["s07c_order_action"]["params"]["allowed_targets"] == [SR231, "wf_ams_sr_23_3"]
+    assert {SR231, "wf_ams_sr_23_3"}.isdisjoint(steps["s07c_action"]["params"]["allowed_targets"])
     assert {t["name"]: t["version"] for t in w1["tables"] if t["name"] in (
         "ams_use_case_routes", "ams_use_case_fields", "ams_use_case_keywords")} == {
-        "ams_use_case_routes": "1.14.0", "ams_use_case_fields": "1.29.0", "ams_use_case_keywords": "1.17.0"}  # #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.x fields (ci sync: above 1.11.0 / 1.21.0 / 1.13.0); #2053 INC-02.3 target + five FADS keyword rows (W1-01 1.50.0, ams_use_case_keywords 1.13.0); #2205 + SR-24.01 (ci had 1.10.0 / 1.20.0 / 1.11.0); #2293 INC-13.1 route / fields / keyword; fields 1.19.0: INC-19.1 monitor_ams_required (#2219); fields 1.18.0: INC-07.1 monitor_ams_required (#2177); fields 1.17.0: SR-05.1 (#2263); fields 1.16.0: SR-22.2 monitor_ams_required (#2090); #2253 INC-20.1 merged (routes 1.9.0, keywords 1.10.0); fields 1.15.0: INC-11.1 VADS (#2091); 1.14.0: monitor_ams_required (#2218); 1.13.0: INC-14.1 (#2171); + SR-22.1 (#2132); 1.7.0 / 1.11.0 / 1.7.0: + SR-22.2 (#2090); keywords 1.8.0 voucher + KM
+        "ams_use_case_routes": "1.16.0", "ams_use_case_fields": "1.31.0", "ams_use_case_keywords": "1.26.0"}  # #2321 INC-02.1 five FADS rows (1.25.0);  # #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.x fields (ci sync: above 1.11.0 / 1.21.0 / 1.13.0); #2053 INC-02.3 target + five FADS keyword rows (W1-01 1.50.0, ams_use_case_keywords 1.13.0); #2205 + SR-24.01 (ci had 1.10.0 / 1.20.0 / 1.11.0); #2293 INC-13.1 route / fields / keyword; fields 1.19.0: INC-19.1 monitor_ams_required (#2219); fields 1.18.0: INC-07.1 monitor_ams_required (#2177); fields 1.17.0: SR-05.1 (#2263); fields 1.16.0: SR-22.2 monitor_ams_required (#2090); #2253 INC-20.1 merged (routes 1.9.0, keywords 1.10.0); fields 1.15.0: INC-11.1 VADS (#2091); 1.14.0: monitor_ams_required (#2218); 1.13.0: INC-14.1 (#2171); + SR-22.1 (#2132); 1.7.0 / 1.11.0 / 1.7.0: + SR-22.2 (#2090); keywords 1.8.0 voucher + KM
     draft = _load(PACKS / "drafts/ams-w1-ticket-coordination.json")
     assert {"use_case": "SR-23.1", "workflow_id": SR231} in next(
         t for t in draft["tables"] if t["name"] == "ams_use_case_routes")["rows"]
 
 
-def test_w1_the_three_fads_keyword_rows_moved_from_sr_02_1_and_no_vads_row_was_touched():
+def test_w1_moves_the_sr231_keyword_rows_to_fads_only():
     rows = _w1_table("ams_use_case_keywords")["rows"]
     mine = [r for r in rows if r["use_case"] == "SR-23.1"]
-    assert sorted(r["all_of"][0] for r in mine) == sorted(
-        ["(?i)kiểm\\ tra\\ đơn\\ hàng", "(?i)log\\ thao\\ tác", "(?i)thời\\ gian\\ tạo/hoàn\\ tất"])
-    assert {(r["project"], r["weight"]) for r in mine} == {("FADS", 1)}
+    assert {(r["project"], r["weight"]) for r in mine} == {
+        ("FADS", 1.81), ("FADS", 1.71), ("FADS", 1.61), ("FADS", 0.11),
+    }
     assert not [r for r in rows if r["use_case"] == "SR-02.1"]
-    assert not [r for r in rows if r["project"] == "VADS"]  # nothing of VADS was added or renamed
 
 
-LOG_TICKETS = [
-    "Nhờ kiểm tra đơn hàng, log thao tác của user trên đơn ICT-0002",
-    "Check log thao tác của nhân viên trên đơn 3143000001",
-    "Cần xem thời gian tạo/hoàn tất của đơn FPT Shop",
-]
-
-
-@pytest.mark.parametrize("text", LOG_TICKETS)
-def test_w1_a_fads_log_ticket_routes_to_sr_23_1_and_reverting_the_three_rows_is_red(text):
-    assert _route("FADS-1", text) == "SR-23.1"
-    reverted = [dict(r, use_case="SR-02.1") if r["use_case"] == "SR-23.1" else r for r in _w1_table("ams_use_case_keywords")["rows"]]
-    assert _route("FADS-1", text, rules=reverted) == "SR-02.1" != "SR-23.1"
+def test_sr231_routes_the_sheet_time_wording_with_the_designed_weight():
+    text = "Nhờ xem user thao tác tạo đơn hàng, thời gian tạo và hoàn tất."
+    scored = _derived("FADS-1", text)
+    assert (scored["use_case"], scored["kw_scores"]) == ("SR-23.1", [["SR-23.1", 1.81]])
 
 
 def test_w1_the_neighbours_keep_their_routes():
@@ -567,6 +541,260 @@ def test_w1_a_permission_ticket_is_not_taken_by_sr_23_1(text):
     assert _route("FADS-3", text) == _route("FADS-3", text, rules=without) != "SR-23.1"  # the SR-23.1 rows never decide it
 
 
-def test_w1_only_the_three_rows_score_for_sr_23_1_on_a_fads_log_ticket():
-    col = _derived("FADS-2", LOG_TICKETS[0])
-    assert {r["use_case"] for r in col["kw_hit_rules"]} == {"SR-23.1"}
+def _w1_steps():
+    workflow = next(w for w in _load(W1)["workflows"] if w["id"] == WF_W1)
+    return {s["id"]: s for s in workflow["definition"]["steps"]}
+
+
+@contextmanager
+def _platform_evidence_filenames():
+    """Give the resolver a production-shaped run ID while the fake engine tracks its own ID."""
+    advance = GoldenEngine._advance
+
+    def run(engine, data):
+        index = int(data["run_id"].removeprefix("run_"))
+        engine._state[data["run_id"]]["vars"]["run_id"] = f"run_{index:016x}"
+        return advance(engine, data)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(GoldenEngine, "_advance", run)
+        yield
+
+
+def _sr_steps(definitions):
+    return {s["id"]: s for s in definitions[f"{SR231}.{TENANT}"].definition["steps"]}
+
+
+def _run_sr_case(name, definitions, *, initiator="finance.lead", change_issue=None, ledger=()):
+    header = json.loads((GOLDEN / f"{SR231}.jsonl").read_text("utf-8").splitlines()[0])
+    case = _cases()[name]
+    mocks = GoldenMocks(header["golden_config"]["mock_servers"])
+    for server, records in case["mock"].get("records", {}).items():
+        if server == "jira" and change_issue:
+            change_issue(records[0]["outputs"]["jira_get_issue"])
+        mocks.state(server).seed_records(records)
+    if ledger:
+        mocks.state("agentos-tool-invocations").seed_records(list(ledger))
+    engine = GoldenEngine(definitions, mocks, tenant=TENANT)
+    with _platform_evidence_filenames():
+        started = engine._start({"workflow_id": f"{SR231}.{TENANT}",
+                                 "inputs": case["trigger"]["inputs"]}, initiator)
+    assert started.status_code == 200, started.text
+    return engine, engine.runs[started.json()["run_id"]]
+
+
+def test_scanner_and_chat_item_reads_stamp_the_jira_monitor():
+    from services.runtime.step_for_each import child_step
+
+    pack = _pack()
+    wf = next(w for w in pack["workflows"] if w["id"] == SR231)
+    assert wf["definition"].get("mcp_server_strategies") == {"ict-order-read": "item_actor_sso"}
+    server = {r["server_key"]: r for r in pack["mcp_servers"]}
+    assert server["ict-order-read"]["token_strategy"] == "user"
+    assert server["jira"]["token_strategy"] == "skill_owner_secret"
+    definitions = compile_workflows(pack, TENANT)
+    read = _sr_steps(definitions)["s01a_get_order_check_snapshot"]
+    assert read["inputs"]["arguments"] == {"orderCode": "${order.order_code}"}
+    for initiator in ("scanner-owner", "other.employee@mock.example"):
+        _, run = _run_sr_case("c_complete_ticket_reads_the_order_step_5", definitions, initiator=initiator)
+        assert run["status"] == "succeeded", run["error"]
+        (item,) = run["outputs"]["s00b_ticket_facts"]["rows_derived"]["records"][0]["lookup"]
+        assert item == {"order_code": ORDER, "monitor_email": MONITOR}
+        assert child_step(read, 0, item)["inputs"]["_item_actor_sub"] == MONITOR != initiator
+    engine, run = _run_sr_case("d8_no_monitor_stops", definitions)
+    assert run["outputs"]["s01a_get_order_check_snapshot"]["count"] == 0
+    assert engine.mocks.state("ict-order-read").stats()["calls"] == {}
+
+
+def test_sr231_question_never_supplies_required_data_or_routing_keywords():
+    from services.runtime.specs.expr_text import _fold_text, _regex_match
+
+    body = _cases(WF_W1)["sr231_comment_so_ask_once"]["expect"]["decisions"][
+        "outputs.s05a_ask_text.rows_derived.0.body"]
+    ask = next(r["ask"] for r in _w1_table("ams_required_fields")["rows"] if r["use_case"] == "SR-23.1")
+    for text in (ask, body):
+        for project in ("FADS", "TADS", "VADS"):
+            assert _derived(f"{project}-1", text)["kw_hit_rules"] == []
+        assert not any(_regex_match(_fold_text(text), r["pattern"])
+                       for r in _w1_table("ams_required_fields")["rows"] if r["pattern"]), text
+
+
+def test_sr231_ledger_only_number_does_not_reach_the_lookup():
+    from services.tests._golden_fake_agent_comments import LEDGER_STORE
+
+    time = "2026-11-27T09:01:00.000+0700"
+    case = _cases()["a_missing_info"]
+    key = case["trigger"]["inputs"]["issue_key"]
+    record = {"tenant_id": TENANT, "status": "succeeded", "tool_name": "jira_add_comment",
+              "request_redacted": {"issue_key": key}, "response_redacted": {"created": time, "id": "98100"}}
+
+    def only_platform_comment(issue):
+        issue["comments"] = [{"author": "agentos", "body": ORDER, "created": time}]
+
+    definitions = compile_workflows(_pack(), TENANT)
+    engine, run = _run_sr_case("a_missing_info", definitions, change_issue=only_platform_comment, ledger=[record])
+    assert engine.mocks.state(LEDGER_STORE).rows == [record]
+    row = run["outputs"]["s00b_ticket_facts"]["rows_derived"]["records"][0]
+    assert row["present"] == [0, 1, 1, 1] and row["lookup"] == []
+    assert run["status"] == "degraded", run["error"]
+
+
+def test_confirmed_absence_denial_and_empty_data_have_different_handoffs():
+    definitions = compile_workflows(_pack(), TENANT)
+    for case, verdict, status, hand in (
+        ("b3_order_not_found", "order_not_found", "succeeded", {"s03f_reply_handoff"}),
+        ("b_order_refused", "lookup_denied", "degraded", set()),
+        ("b2_order_empty", "lookup_error", "degraded", set()),
+    ):
+        _, run = _run_sr_case(case, definitions)
+        assert run["outputs"]["s03a_detect"]["decisions"]["records"][0]["check_id"] == verdict
+        assert run["status"] == status, run["error"]
+        assert set(run["outputs"]) & {"s03e_handoff", "s03f_reply_handoff"} == hand
+
+
+def test_requested_number_and_real_png_receipt_are_required_to_hand_a_conclusion():
+    definitions = compile_workflows(_pack(), TENANT)
+    _, run = _run_sr_case("c_complete_ticket_reads_the_order_step_5", definitions)
+    assert run["status"] == "succeeded", run["error"]
+    report = run["outputs"]["s03c_evidence"]["report"]
+    handed = run["outputs"]["s03e_handoff"]["inputs"]
+    assert handed["evidence_ref"] == report["ref"]
+    assert handed["evidence_filename"] == report["deliverables"][0]["filename"]
+    assert re.fullmatch(r"FADS-\d+-evidence-run_[0-9a-f]{16}[.]png", handed["evidence_filename"])
+
+    execute = GoldenEngine._execute
+
+    def evidence_without(field):
+        def run_step(engine, run, state, step):
+            if step["id"] == "s03c_evidence" and field == "raise":
+                raise RuntimeError("renderer unavailable")
+            out = execute(engine, run, state, step)
+            if step["id"] == "s03c_evidence":
+                report = out["report"]
+                if field == "ref":
+                    report.pop("ref")
+                else:
+                    report["deliverables"][0].pop("filename")
+            return out
+        return run_step
+
+    for field in ("ref", "filename", "raise"):
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(GoldenEngine, "_execute", evidence_without(field))
+            _, stopped = _run_sr_case("c_complete_ticket_reads_the_order_step_5", definitions)
+        assert stopped["status"] == ("failed" if field == "raise" else "degraded"), stopped["error"]
+        assert not {"s03e_handoff", "s03f_reply_handoff"} & set(stopped["outputs"]), field
+
+    missing_mapping = deepcopy(_pack())
+    table = next(t for t in missing_mapping["tables"] if t["name"] == "ams_w2_conclusions")
+    table["rows"] = [r for r in table["rows"] if (r["use_case"], r["conclusion"]) != ("SR-23.1", "order_read")]
+    _, stopped = _run_sr_case("c_complete_ticket_reads_the_order_step_5", compile_workflows(missing_mapping, TENANT))
+    assert stopped["status"] == "degraded" and "s03e_handoff" not in stopped["outputs"], stopped["error"]
+
+
+def _assert_score(rc, scores):
+    bad = [c for c in scores["cases"] if not c["strict"]]
+    assert rc == 0 and not bad, bad
+    assert scores["metrics"]["unapproved_writes"] == 0
+
+
+def _w1_sr231_golden(directory):
+    header, *cases = (GOLDEN / f"{WF_W1}.jsonl").read_text("utf-8").splitlines()
+    config = json.loads(header)
+    config["golden_config"]["workflow_id"] = WF_W1
+    picked = [line for line in cases if json.loads(line)["id"].startswith("sr231_")]
+    assert len(picked) == 17
+    golden = directory / f"{WF_W1}.jsonl"
+    golden.write_text("\n".join([json.dumps(config), *picked]) + "\n", encoding="utf-8")
+    return golden
+
+
+def test_w1_sr231_golden_passes_offline():
+    from services.tests.test_ams_w1_access_confirmation import _model
+
+    with TemporaryDirectory(dir=ROOT) as tmp:
+        out = Path(tmp)
+        golden = _w1_sr231_golden(out)
+        rc, scores, _ = run_golden(golden, out / "run", compile_workflows(_load(W1), TENANT),
+                                   tenant=TENANT, model=_model)
+    _assert_score(rc, scores)
+
+
+def test_sr231_golden_passes_and_the_broken_twin_fails_offline():
+    definitions = compile_workflows(_pack(), TENANT)
+    with TemporaryDirectory(dir=ROOT) as tmp, _platform_evidence_filenames():
+        out = Path(tmp)
+        rc, scores, _ = run_golden(GOLDEN / f"{SR231}.jsonl", out / "valid", definitions, tenant=TENANT)
+        _assert_score(rc, scores)
+        rc, scores, _ = run_golden(GOLDEN / f"{SR231}_broken.jsonl", out / "broken", definitions, tenant=TENANT)
+        assert rc == 1 and scores["metrics"]["decision_strict"] == 0.0
+        assert [f["path"] for f in scores["cases"][0]["failed_fields"]] == [DETECT]
+
+
+def test_w1_conclusion_attaches_the_png_and_routes_to_ict_before_requester_reply():
+    from services.tests.test_s1_w1_pack import _model
+
+    source, sr = _run_sr_case("c_complete_ticket_reads_the_order_step_5", compile_workflows(_pack(), TENANT))
+    sent = sr["outputs"]["s03e_handoff"]["inputs"]
+    rendered = source.step_inputs[(sr["run_id"], "s03c_evidence")]
+    assert rendered["source_note"] == "Dữ liệu từ hệ thống bán hàng · giờ Việt Nam"
+    assert ORDER in rendered["title"]
+
+    header = json.loads((GOLDEN / "wf_ams_w1_02.jsonl").read_text("utf-8").splitlines()[0])
+    mocks = GoldenMocks(header["golden_config"]["mock_servers"])
+    records = _cases("wf_ams_w1_02")["no_conclusion_monitor_lane_2517"]["mock"]["records"]["jira"]
+    rec = records[0]
+    rec["key"] = rec["outputs"]["jira_get_issue"]["key"] = sent["issue_key"]
+    rec["outputs"]["jira_get_issue"]["monitor_name"] = sent["monitor"]
+    for server in ("jira", "jira-requester-read"):
+        mocks.state(server).seed_records(records)
+    w1 = GoldenEngine(compile_workflows(_load(W1), TENANT), mocks, tenant=TENANT, model=_model)
+    response = w1._start({"workflow_id": "wf_ams_w1_02.fptshop", "inputs": {
+        **sent, "_handoff": {"parent_run_id": sr["run_id"]},
+    }}, "finance.lead")
+    run = w1.runs[response.json()["run_id"]]
+    (approval,) = run["approvals"]
+    assert approval["step_id"] == "s05c_conclusion_approval"
+    assert not mocks.state("jira-write").stats()["writes"]
+    assert not mocks.state("jira-files-write").stats()["writes"]
+    decision = w1._decide(approval["approval_id"], {"status": "approved"}, "ams.approver")
+    assert decision.status_code == 200 and run["status"] == "succeeded", run["error"]
+    fields = run["outputs"]["s02e_transform"]["rows_derived"]["records"][0]["fields"]
+    assert fields["assignee"] == {"name": "VanLTB8"}
+    assert run["outputs"]["s06ka_jira_add_attachment"]["succeeded"] == 1
+    records = run["outputs"]["s02d_evidence_check"]["rows_derived"]["records"]
+    assert records[0]["evidence_due"] == [{"ref": sent["evidence_ref"], "filename": sent["evidence_filename"]}]
+    reply = run["outputs"]["s08k_reply_handoff"]
+    assert reply["target_workflow"] == "wf_ams_w1_04.fptshop"
+    assert (reply["inputs"]["result"], reply["inputs"]["cause"]) == (sent["reply_result"], sent["reply_cause"])
+
+
+def test_sr231_content_version_ignores_own_writes_but_counts_requester_and_reopen():
+    definitions = compile_workflows(_pack(), TENANT)
+    case = "c_complete_ticket_reads_the_order_step_5"
+    when = "2026-11-29T12:00:00.000+0700"
+
+    def version(change=None, ledger=()):
+        _, run = _run_sr_case(case, definitions, change_issue=change, ledger=ledger)
+        assert run["status"] == "succeeded", run["error"]
+        return run["outputs"]["s00v_requester_version"]["rows_derived"][0]["version"]
+
+    original = version()
+
+    def fields_and_evidence(issue):
+        issue.update(updated=when, assignee="nv.mau99", priority="High", labels=["reviewed"])
+        issue["attachments"] = [{"filename": f"{issue['key']}-evidence-run_0123456789abcdef.png",
+                                 "id": "98500", "mime_type": "image/png", "size": 123}]
+
+    key = _cases()[case]["trigger"]["inputs"]["issue_key"]
+    ledger = {"tenant_id": TENANT, "status": "succeeded", "tool_name": "jira_add_comment",
+              "request_redacted": {"issue_key": key}, "response_redacted": {"created": when, "id": "98501"}}
+
+    def own_comment(issue):
+        fields_and_evidence(issue)
+        issue["comments"] = [{"id": "98501", "author": "nv.mau01", "body": "Đã đính kèm kết quả.", "created": when}]
+
+    assert version(fields_and_evidence) == original
+    assert version(own_comment, [ledger]) == original
+    assert version(lambda issue: issue.update(comments=[{"author": "nv.mau02", "body": "Thông tin đã đối chiếu."}])) != original
+    assert version(lambda issue: issue.update(status="8. Re-Open", updated=when)) == f"{original}@{when}"

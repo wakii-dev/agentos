@@ -33,7 +33,7 @@ W1 = PACKS / "ams-w1-ticket-coordination.json"
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 WF, SR223, SR231, UC = "wf_ams_sr_22_1", "wf_ams_sr_22_3", "wf_ams_sr_23_1", "SR-22.1"
 STEPS = ["s00a_jira_get_issue", "s00m_monitor_email", "s00r_required_agent_comments", "s00r_required", "s00b_ticket_facts", "s01a_get_order_history", "s01b_order_facts", "s01e_log_scope",
-         "s02a_people_table", "s02b_check", "s03a_detect", "s03b_conclusion", "s03c_evidence", "s03d_ticket_text",
+         "s02a_people_table", "s02b_check", "s03a_detect", "s03b_conclusion", "s03ba_team_pic", "s03c_evidence", "s03d_ticket_text",
          "s03e_handoff"]
 NOTE = "outputs.s03d_ticket_text.rows_derived.0.ticket_note"
 
@@ -91,7 +91,7 @@ def test_a_fragment_carried_verbatim_equal_to_the_generator_long_chau_only():
     assert json.dumps(_wf(), ensure_ascii=False, indent=2) == json.dumps(gen, ensure_ascii=False, indent=2)
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert (_wf()["version"], _wf()["status"]) == ("1.3.0", "published")  # 1.3.0: FB-0055 comment Bước 5 theo mẫu AMS; 1.2.2: «Tra log» không trỏ bảng; 1.2.1: rà độc lập (ảnh / phiếu «chỉ lần cuối mỗi bước»); 1.2.0: Monitor chọn khi chạy + comment #2474 (#2502); 1.1.1: assignee_team (#2485); 1.1.0: reply_* + evidence_ref (#2132)
+    assert (_wf()["version"], _wf()["status"]) == ("1.4.1", "published")  # 1.4.1: fallback lấy mã đơn 23 số duy nhất từ text/comment khi input order_code rỗng/chưa hợp lệ; 1.4.0: #2543 Dear @Assignee (ams_team_pic) + bỏ comment 2 (reply_result/reply_cause rỗng mọi nhánh); 1.3.0: FB-0055 comment Bước 5 theo mẫu AMS; 1.2.2: «Tra log» không trỏ bảng; 1.2.1: rà độc lập (ảnh / phiếu «chỉ lần cuối mỗi bước»); 1.2.0: Monitor chọn khi chạy + comment #2474 (#2502); 1.1.1: assignee_team (#2485); 1.1.0: reply_* + evidence_ref (#2132)
     assert _wf()["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert [s["id"] for s in _wf()["definition"]["steps"]] == STEPS
     assert not [s for s in _wf()["definition"]["steps"] if s["type"] == "approval"]
@@ -159,16 +159,28 @@ def test_step_5_hands_the_rsa_offline_team_so_w1_02_assigns_one_person():
 
 
 # ------------------------------------------------------------------------------- one source (R-2, R-3, R-4)
-def test_the_gate_rows_are_sr_23_1_s_and_the_ticket_is_read_with_its_expressions():
+def test_the_gate_keeps_shared_user_goal_patterns_and_reads_the_same_ticket_text():
+    """SR-23.1 has stricter action, employee and goal rules for its four ticket fields.
+    SR-22.1 retains the employee and goal patterns used by its other siblings.
+    """
     rows = _table("ams_required_fields")["rows"]
-    mine = [{k: v for k, v in r.items() if k != "use_case"} for r in rows if r["use_case"] == UC]
-    theirs = [{k: v for k, v in r.items() if k != "use_case"} for r in rows if r["use_case"] == "SR-23.1"]
-    assert mine == theirs and [r["field"] for r in mine] == ["action", "user", "goal"]
-    # #2333: no `computed`; the ticket text is the gate's (s00r_required), the same for both
-    for name in ("complete", "ticket_unread"):
-        assert _expr(WF, "s00b_ticket_facts", name) == _expr(SR231, "s00b_ticket_facts", name), name
-    assert _expr(WF, "s00b_ticket_facts", "missing") == _expr(SR231, "s00b_ticket_facts", "missing").replace(
-        "'SR-23.1'", "'SR-22.1'")
+
+    def patterns(use_case):
+        return {r["field"]: r["pattern"] for r in rows if r["use_case"] == use_case}
+
+    mine, fads = patterns(UC), patterns("SR-23.1")
+    assert list(mine) == ["action", "user", "goal"]
+    assert list(fads) == ["order_code", "action", "user", "goal"]
+    for field in ("user", "goal"):
+        assert mine[field] not in (fads[field], patterns("SR-23.3")[field])
+        for sibling in ("SR-22.2", "SR-23.2"):
+            if field == "user" and sibling == "SR-22.2":
+                assert field not in patterns(sibling)  # #2488
+            else:
+                assert patterns(sibling)[field] == mine[field]
+    from services.tests.test_ams_2121_sr23_gapfix import _text_exprs
+
+    assert _text_exprs(WF) == _text_exprs(SR231)
 
 
 def test_the_log_scope_is_sr_23_1_s_with_rsa_lc_times_and_the_lc_hint():
@@ -326,8 +338,8 @@ def test_w1_routes_fields_and_dispatch_carry_sr_22_1():
     act = next(s for s in w01["definition"]["steps"] if s["id"] == "s07c_action")
     # 1.38.0 / keywords 1.9.0: ci shipped 1.37.0 / 1.8.0 with the SR-22.2 voucher row (review F-1)
     # 1.38.0 / keywords 1.9.0: ci đã ship 1.37.0 / 1.8.0 có dòng voucher SR-22.2 (review F-1)
-    assert WF in act["params"]["allowed_targets"] and w01["version"] == "1.70.2"  #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2377: SR-24.01 image row (ghép ci); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414; #2375; #2394 rebind; #2321 INC-02.1 fields row; #2302 INC-12.3 route / keywords / INC-12.x fields (ci sync); #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5 (s06_chat_confirm); #2025 W1-01 1.47.1 (+ INC-06.1 target), then #2332 fields_plan@1.1.0, then #2333 s03r_required; #2205 (+ wf_ams_sr_24_1 target, above ci 1.46.1); #2293 route INC-13.1; #2275 library-ams-intake; #2219 monitor chosen (fields 1.19.0); #2177 monitor chosen (fields 1.18.0); #2263 SR-05.1 (fields 1.17.0); #2090 monitor chosen; #2259 (s07e/s07f single_card); #2253; #2091; #2218; #2171; #2190; #2192; #2160
-    assert _w1_table("ams_use_case_keywords")["version"] == "1.17.0"  # #2389: INC-02.2 three FADS rows (1.16.0); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2302 INC-12.3 rows (ci sync, above 1.13.0); #2205: + SR-24.01 keyword rows (ci 1.11.0); #2293 INC-13.1 «compare báo cáo quỹ»; #2253 INC-20.1 rows → INC-03.1
+    assert WF in act["params"]["allowed_targets"] and w01["version"] == "1.84.1"  # #2321: W1-01 1.82.0 (INC-02.1 published: five FADS keyword rows, keywords 1.25.0, allowed target); 2559: W1-01 1.81.0 (route readiness); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2377: SR-24.01 image row (ghép ci); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414; #2375; #2394 rebind; #2321 INC-02.1 fields row; #2302 INC-12.3 route / keywords / INC-12.x fields (ci sync); #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5 (s06_chat_confirm); #2025 W1-01 1.47.1 (+ INC-06.1 target), then #2332 fields_plan@1.1.0, then #2333 s03r_required; #2205 (+ wf_ams_sr_24_1 target, above ci 1.46.1); #2293 route INC-13.1; #2275 library-ams-intake; #2219 monitor chosen (fields 1.19.0); #2177 monitor chosen (fields 1.18.0); #2263 SR-05.1 (fields 1.17.0); #2090 monitor chosen; #2259 (s07e/s07f single_card); #2253; #2091; #2218; #2171; #2190; #2192; #2160
+    assert _w1_table("ams_use_case_keywords")["version"] == "1.26.0"  # #2321 INC-02.1 five FADS rows (1.25.0); #2389: INC-02.2 three FADS rows (1.16.0); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2302 INC-12.3 rows (ci sync, above 1.13.0); #2205: + SR-24.01 keyword rows (ci 1.11.0); #2293 INC-13.1 «compare báo cáo quỹ»; #2253 INC-20.1 rows → INC-03.1
     assert any(r["use_case"] == "SR-22.2" and r["all_of"][0] == "(?i)voucher" and r["project"] == "TADS"
                for r in _w1_table("ams_use_case_keywords")["rows"])  # the #2090 row survived the merge
     draft = _load(PACKS / "drafts/ams-w1-ticket-coordination.json")
@@ -348,7 +360,7 @@ def test_w1_keyword_rows_of_sr_22_1_are_tads_only():
     ("TADS-1", "[RSA] Nhờ kiểm tra log cấp phát hoá đơn điện tử cho đơn 99001000000000000000001", "SR-22.3"),
     ("TADS-1", "Nhờ kiểm tra đơn hàng, hoá đơn điện tử và log thao tác", ""),  # tie ⇒ AMS confirms
     ("FADS-1", "Check log thao tác của user trên đơn hàng ICT", "SR-23.1"),
-    ("VADS-1", "Check log thao tác của user trên đơn hàng", ""),
+    ("VADS-1", "Check log thao tác của user trên đơn hàng", "SR-02.1-VAC"),  # #2086: not SR-22.1 (TADS-only rows); the vaccine chain has its own use case now
 ])
 def test_w1_routes_each_project_to_its_own_use_case(key, text, owner):
     assert _route(key, text) == owner
@@ -393,11 +405,11 @@ def test_the_hand_off_carries_the_reply_and_the_image_like_inc_08_1():
 
 @pytest.mark.parametrize("case", ["a_missing_info", "b_order_refused_403", "c_complete_ticket_order_read",
                                   "d_missing_action_asks_back"])
-def test_each_conclusion_reaches_w1_02_with_a_non_empty_reply(case):
+def test_each_conclusion_reaches_w1_02_with_an_empty_reply_so_w1_04_is_skipped(case):
     assert _value(case, "outputs.s03e_handoff.target_workflow") == "wf_ams_w1_02"
     result = _value(case, "outputs.s03d_ticket_text.rows_derived.0.reply_result")
     cause = _value(case, "outputs.s03d_ticket_text.rows_derived.0.reply_cause")
-    assert result and cause
+    assert result == "" and cause == ""
     assert result == _pinned(case, "outputs.s03d_ticket_text.rows_derived.0.reply_result")
     assert cause == _pinned(case, "outputs.s03d_ticket_text.rows_derived.0.reply_cause")
 
@@ -481,7 +493,7 @@ def test_the_hand_off_pins_the_chosen_monitor_the_team_and_the_reply_on_every_br
     assert {"a_missing_info", "b_order_refused_403", "c_complete_ticket_order_read", "d_missing_action_asks_back"} <= set(pinned)
     for cid, dec in pinned.items():
         assert dec[hand + "monitor"] == _cases()[cid]["trigger"]["inputs"]["monitor"], cid
-        assert dec[hand + "reply_result"] and dec[hand + "reply_cause"], cid
+        assert dec[hand + "reply_result"] == "" and dec[hand + "reply_cause"] == "", cid
         read = dec.get("outputs.s03a_detect.decisions.0.reason", "").startswith("Đã đọc đơn")
         assert dec[hand + "assignee_team"] == ("rsa_offline" if read else None), cid
 
@@ -502,17 +514,20 @@ def _step5(**over) -> dict:
            "people_text": "tạo: NV-1", "asked_text": "", "modified_sentence": "", "log_note": "", "reason": "R",
            "pl_row": "PL1.1", "assignee_row": "", "evidence_ref": "", "evidence_filename": "x.png",
            "ticket_unread": 0, "ticket_unread_text": "", "reply_result_row": "r", "reply_cause_row": "c",
-           "team_row": "rsa_offline", "monitor": "90005", "goal_text": "xác nhận người thu tiền",
-           "time_text": "10/11/2026", "asked_raw": "NV-Mock-2103", **over}
+           "team_row": "rsa_offline", "monitor": "90005", "assignee_username": "TrungTM7",
+           "goal_text": "xác nhận người thu tiền", "time_text": "10/11/2026", "asked_raw": "NV-Mock-2103", **over}
     return _derive(WF, "s03d_ticket_text", [row])[0]
 
 
-def test_step_5_note_is_the_five_line_ams_template_with_the_chosen_monitor():
-    """R-15 / AD-19: exactly five lines, the chosen Monitor tagged ``[~username]``, no data / «Kết luận».
-    Red when reverted: the old data + result + reason note is back."""
-    assert _step5()["ticket_note"] == (
-        "Dear [~90005], Reporter cần kiểm tra thông tin như sau:\nUser cần kiểm tra: NV-Mock-2103\n"
+def test_step_5_note_is_the_five_line_ams_template_with_the_assignee_tag():
+    """#2543 / R-15 / AD-19: exactly five lines, the Assignee tagged ``[~username]`` (fallback Monitor),
+    no data / «Kết luận», and empty reply_result/reply_cause so W1-02 skips W1-04."""
+    out = _step5()
+    assert out["ticket_note"] == (
+        "Dear [~TrungTM7], Reporter cần kiểm tra thông tin như sau:\nUser cần kiểm tra: NV-Mock-2103\n"
         "Mã đơn hàng: 99001000000000000002101\nThời gian: 10/11/2026\nMong muốn: xác nhận người thu tiền")
+    assert out["reply_result"] == "" and out["reply_cause"] == ""
+    assert _step5(assignee_username="")["ticket_note"].startswith("Dear [~90005],")
     assert _step5(asked_raw="", time_text="")["ticket_note"].split("\n")[1::2] == [
         "User cần kiểm tra: ticket không nêu", "Thời gian: ticket không nêu"]
 
@@ -521,6 +536,7 @@ def test_step_5_other_branches_keep_the_data_result_reason_note():
     for check_id in ("missing_info", "order_not_found", "info_incomplete"):
         out = _step5(check_id=check_id)
         assert not out["ticket_note"].startswith("Dear [~") and "\nKết luận: " in out["ticket_note"], check_id
+        assert out["reply_result"] == "" and out["reply_cause"] == "", check_id
 
 
 @pytest.mark.parametrize("text,date", [
@@ -602,3 +618,34 @@ def test_step_5_hands_over_without_narrative_and_without_confirmed_false():
         assert dec[hin + "skip_narrative"] is True and dec[hin + "assignee_team"] == "rsa_offline", cid
         assert hin + "confirmed" not in dec
     assert _cases()["a_missing_info"]["expect"]["decisions"].get(hin + "skip_narrative") in (None, False)
+
+
+def test_order_code_falls_back_to_unique_23_digit_code_in_ticket_comments():
+    """When W1-01 hands over an empty or malformed order_code, SR-22.1 recovers a unique
+    23-digit code from ticket text (including requester comments)."""
+    desc = "Mô tả hành động: nhân viên tạo đơn.\nMã user thao tác: NV-MOCK-2103.\nMong muốn: xác nhận"
+    code = "99001000000000000002101"
+    other = "99001000000000000002102"
+
+    # Empty input + single 23-digit code in comment -> extracted & lookup ready
+    got = _facts(desc, order_code="", comments=[{"author": "nv.mau21", "body": f"Mã đơn: {code}"}])
+    assert (got["code"], got["code_valid"], got["complete"]) == (code, 1, 1)
+    assert [x["order_code"] for x in got["lookup"]] == [code]
+
+    # Explicit valid 23-digit input wins over comment code
+    explicit = _facts(desc, order_code=other, comments=[{"author": "nv.mau21", "body": f"Mã đơn: {code}"}])
+    assert explicit["code"] == other and explicit["code_valid"] == 1
+
+    # Malformed input recovers when comment supplies a unique 23-digit code, else keeps malformed for note
+    recovered = _facts(desc, order_code="9900121", comments=[{"author": "nv.mau21", "body": code}])
+    assert recovered["code"] == code and recovered["code_valid"] == 1
+    still_bad = _facts(desc, order_code="9900121", comments=[])
+    assert still_bad["code"] == "9900121" and still_bad["code_valid"] == 0 and still_bad["lookup"] == []
+
+    # Two distinct 23-digit codes in comments without an explicit input -> ambiguous, does not guess
+    ambiguous = _facts(desc, order_code="", comments=[{"author": "nv.mau21", "body": f"Đơn {code} hay {other}"}])
+    assert ambiguous["code"] == "" and ambiguous["code_valid"] == 0 and ambiguous["lookup"] == []
+
+    # Golden case m_order_code_from_comment exercises the full end-to-end offline run
+    assert _value("m_order_code_from_comment", "outputs.s03a_detect.decisions.0.check_id") == "order_read"
+    assert _value("m_order_code_from_comment", "calls.lc-rsa-order-read.getOrderHistory") == 1

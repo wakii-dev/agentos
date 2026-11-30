@@ -161,7 +161,7 @@ def test_the_pack_lints_with_no_finding():
 def test_only_author_data_differs_from_the_generator_draft():
     draft = json.loads(DRAFT.read_text(encoding="utf-8"))
     pack, authored = _pack(), json.loads(OVERLAY.read_text(encoding="utf-8"))["workflows"]
-    assert [w["id"] for w in pack["workflows"]] == [w["id"] for w in draft["workflows"] if w["id"] != SR131] + [SR231, SR232, SR233, SR222, "wf_ams_sr_22_1", "wf_ams_inc_19_1", "wf_ams_inc_13_1", SR131, "wf_ams_sr_24_1", "wf_ams_inc_06_1"]
+    assert [w["id"] for w in pack["workflows"]] == [w["id"] for w in draft["workflows"] if w["id"] != SR131] + [SR231, SR232, SR233, SR222, "wf_ams_sr_22_1", "wf_ams_inc_19_1", "wf_ams_inc_13_1", SR131, "wf_ams_sr_24_1", "wf_ams_inc_06_1", "wf_ams_sr_02_1_vac"]
     for wf in pack["workflows"][:-10]:  # the last ten are (+ INC-06.1 #2025) the SR-23.1 / SR-23.2 / SR-23.3 / SR-22.2 / SR-22.1 (#2132) / INC-19.1 (#2219) / INC-13.1 (#2293) / SR-24.01 (#2205) / SR-13.1 (#2172, replaces its draft: overlay `deploy: false`) fragments: no draft
         src = _wf(draft, wf["id"])
         # ``version`` is authored since S3i-gen; ``name`` may be (#2057: 'INC-15.1 - …')
@@ -235,7 +235,7 @@ def test_no_comment_carries_the_customer_phone():
 
 def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
     pack = _pack()
-    for wf in [w for w in pack["workflows"] if w["id"] not in (INC031, "wf_ams_inc_03_2", INC21, "wf_ams_sr_22_3", SR231, SR232, "wf_ams_inc_11_1", SR233, SR222, "wf_ams_sr_22_1", "wf_ams_inc_14_1", "wf_ams_inc_13_1", SR131, "wf_ams_sr_24_1", "wf_ams_inc_06_1")]:  # own files (SR-22.1: #2132; INC-14.1: #2171; INC-13.1: #2293; SR-13.1: #2172, PL from the table)
+    for wf in [w for w in pack["workflows"] if w["id"] not in (INC031, "wf_ams_inc_03_2", INC21, "wf_ams_sr_22_3", SR231, SR232, "wf_ams_inc_11_1", SR233, SR222, "wf_ams_sr_02_1_vac", "wf_ams_sr_22_1", "wf_ams_inc_14_1", "wf_ams_inc_13_1", SR131, "wf_ams_sr_24_1", "wf_ams_inc_06_1")]:  # own files (SR-22.1: #2132; INC-14.1: #2171; INC-13.1: #2293; SR-13.1: #2172, PL from the table)
         hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                     and s["id"][:3] != "ib_" and "wf_ams_w1_02" in s["params"]["allowed_targets"])
         pl = hand["params"]["handoff_inputs"]["pl"]
@@ -672,7 +672,7 @@ def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
     from services.runtime.workforce_seed import pack_v2
 
     pack, wf = _pack(), _wf(_pack(), INC15)
-    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.11.5"  # #2259: 1.8.1 (single_card); #2275: 1.9.0; #2287: 1.10.1; #2297: 1.11.0; #2332: 1.11.1 (fields_plan@1.1.0); #2333: 1.11.2 (required_check@1.1.0)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.11.6"  # #2259: 1.8.1 (single_card); #2275: 1.9.0; #2287: 1.10.1; #2297: 1.11.0; #2332: 1.11.1 (fields_plan@1.1.0); #2333: 1.11.2 (required_check@1.1.0)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     for key, tool in INC15_SERVERS.items():
         s = servers[key]

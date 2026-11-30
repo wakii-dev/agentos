@@ -924,6 +924,13 @@ export type WorkerPackTrigger =
  */
 export type WorkerPackStep = WorkerPackSkillUsageStep | WorkerPackOtherStep;
 /**
+ * A WorkerPackId, or (ho_shared pack only, hr-12-fptshop-tenant R-2) one with ${tenant.<name>} parts bound per tenant instance from deployment.tenant_params at install, so each tenant pins its own library definition (e.g. mcp_${tenant.hr_inside}_get_resigned_employees). The bound id is a WorkerPackId; the pack validation resolves every tenant's binding.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkerPackSkillRefId".
+ */
+export type WorkerPackSkillRefId = string;
+/**
  * The closed set of frame types. A new kind of work does NOT get a new frame type — the personal notebook, for instance, rides on file_read / file_write jobs with a purpose marker in the payload.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
@@ -3993,7 +4000,7 @@ export interface WorkerPackSkillUsageStep {
  * via the `definition` "WorkerPackSkillRef".
  */
 export interface WorkerPackSkillRef {
-  skill_id: WorkerPackId;
+  skill_id: WorkerPackSkillRefId;
   version: WorkerPackSemver;
 }
 /**

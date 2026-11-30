@@ -4,8 +4,11 @@ check = "bash scripts/dc/check.sh"
 accept = "bash scripts/dc/check.sh --accept"
 generate = "bash scripts/dc/generate.sh"
 target = "ci"
-backend = "claude"
-budget_usd = 10          # trần mềm mỗi lượt (OQ-4); trần cả pilot do người vận hành giữ
+backend = "kiro"         # như CronJob trên dev EKS (DC_BACKEND_LOCK=kiro) và .dc.toml của kit (#2568)
+budget_credits = 150     # trần mềm credit Kiro mỗi lượt cho agent viết code (bằng kit)
+budget_usd = 10          # trần mềm USD mỗi lượt cho reviewer/planner (OQ-4); trần cả pilot do người vận hành giữ
+# Chưa khai services = ["postgres"]: cluster.flowcron của kit (ci 72f91de9) chưa truyền image service xuống
+# Job pha 2, khai sớm thì mọi Job pha 2 dừng SidecarError. Bước pytest của check.sh chạy khi có DC_SERVICE_DIR.
 parallel = 2             # trần mềm nhân theo parallel
 publish = true           # dc mở MR; người merge (ADR-0101)
 watch_ci = false         # MR không có pipeline (CI opt-in)

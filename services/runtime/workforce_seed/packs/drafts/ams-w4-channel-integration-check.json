@@ -300,6 +300,7 @@
         {
           "assignee": "",
           "conclusion": "data_ok",
+          "confirmed": false,
           "epic": "",
           "in_masterdata": true,
           "labels": [],
@@ -309,12 +310,12 @@
           "requester_reply_cause": "Chưa thấy lỗi ở mức dữ liệu sản phẩm nên lỗi có thể nằm ở phần hiển thị của trang; AMS sẽ xem ảnh trong ticket để xử lý tiếp",
           "requester_reply_result": "Dữ liệu sản phẩm, ảnh trên trang web và cấu hình CMS đều có, không thấy lỗi ở mức dữ liệu (theo dữ liệu tại thời điểm kiểm tra)",
           "team": "",
-          "use_case": "INC-02.3",
-          "confirmed": false
+          "use_case": "INC-02.3"
         },
         {
           "assignee": "",
           "conclusion": "cms_not_published",
+          "confirmed": true,
           "epic": "",
           "in_masterdata": true,
           "labels": [],
@@ -324,12 +325,12 @@
           "requester_reply_cause": "Đội dự án sẽ kiểm tra và publish cấu hình ảnh của sản phẩm trên CMS",
           "requester_reply_result": "Sản phẩm và ảnh có trên web nhưng cấu hình ảnh trên CMS chưa có hoặc chưa publish",
           "team": "",
-          "use_case": "INC-02.3",
-          "confirmed": true
+          "use_case": "INC-02.3"
         },
         {
           "assignee": "",
           "conclusion": "web_image_missing",
+          "confirmed": true,
           "epic": "",
           "in_masterdata": true,
           "labels": [],
@@ -339,12 +340,12 @@
           "requester_reply_cause": "Đội dự án sẽ kiểm tra cấu hình ảnh của sản phẩm",
           "requester_reply_result": "Sản phẩm có trên web nhưng trang chưa có ảnh sản phẩm nào",
           "team": "",
-          "use_case": "INC-02.3",
-          "confirmed": true
+          "use_case": "INC-02.3"
         },
         {
           "assignee": "",
           "conclusion": "product_unresolved",
+          "confirmed": false,
           "epic": "",
           "in_masterdata": true,
           "labels": [],
@@ -354,8 +355,7 @@
           "requester_reply_cause": "Link hoặc mã sản phẩm trong ticket chưa đúng, hoặc sản phẩm không có trên web; AMS sẽ kiểm tra và xử lý tiếp",
           "requester_reply_result": "Chưa xác định được sản phẩm trên Web/App FPTShop theo thông tin trong ticket",
           "team": "",
-          "use_case": "INC-02.3",
-          "confirmed": false
+          "use_case": "INC-02.3"
         }
       ],
       "version": "1.2.1"
@@ -805,6 +805,13 @@
             "type": "string"
           }
         ],
+        "mcp_server_strategies": {
+          "ict-pim-portal-read": "item_actor_sso",
+          "ict-product-read": "item_actor_sso",
+          "ict-product-search": "item_actor_sso",
+          "jira-files": "skill_owner_secret",
+          "jira-requester-read": "skill_owner_secret"
+        },
         "name": "Web/App FPTShop lỗi giao diện/thao tác – - Detail sản phẩm (Thiếu thông tin sản phẩm)",
         "steps": [
           {
@@ -1322,6 +1329,11 @@
             "type": "string"
           }
         ],
+        "mcp_server_strategies": {
+          "ict-product-read": "item_actor_sso",
+          "ict-product-search": "item_actor_sso",
+          "jira-requester-read": "runner_pat"
+        },
         "name": "Web/App FPTShop lỗi giao diện/thao tác – - Lỗi UI thuần (padding, title, layout)",
         "steps": [
           {
@@ -1586,12 +1598,7 @@
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "workflow_id": "wf_ams_inc_02_3",
-        "mcp_server_strategies": {
-          "ict-product-read": "item_actor_sso",
-          "ict-product-search": "item_actor_sso",
-          "jira-requester-read": "runner_pat"
-        }
+        "workflow_id": "wf_ams_inc_02_3"
       },
       "description": "Lỗi UI thuần (padding, title, layout) – lỗi UI, padding, title, layout, hình ảnh sản phẩm. Đầu vào: Tên/mã sản phẩm; ảnh chụp lỗi UI. Kết quả: Bước 8: phản hồi Requester (CMS khớp UI); Bước 5: gán PL (khác) – PL chưa nêu.",
       "domain": "ams",

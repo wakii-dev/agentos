@@ -199,7 +199,7 @@ def test_conclusion_approval_is_auto_approvable_and_old_one_is_not():
 
 
 def test_conclusion_card_title():
-    assert _wf()["version"] == "1.50.0"  # #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0); #2474: W1-02 1.46.0 (lượt có ghi chú: chỉ s04_narrative); #2483: W1-02 1.44.2 (Start Date = ngày chuyển Confirm, chỉ lượt chuyển Confirm); #2477: W1-02 1.44.0 (kết luận không PL đi nhánh kết luận); #2454: W1-02 1.43.2 (reply_greeting); #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2361 follow-up: W1-02 1.34.0 (từ chối không comment); #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2360; #2335: W1-02 1.31.0 (K6 comment + card); #2334: reply → W1-04 (s08_reply_handoff / s08k_reply_handoff); #2317: narrative refs optional; #2284: Due date → Thursday after the Wednesday train; #2259: ticket re-read after each card + assign_only_run; #2241; #2310: W1-02 1.39.0
+    assert _wf()["version"] == "1.54.0"  # #2535: W1-02 1.51.0 (issue_type_to, INC-21.1 Support Request); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0); #2474: W1-02 1.46.0 (lượt có ghi chú: chỉ s04_narrative); #2483: W1-02 1.44.2 (Start Date = ngày chuyển Confirm, chỉ lượt chuyển Confirm); #2477: W1-02 1.44.0 (kết luận không PL đi nhánh kết luận); #2454: W1-02 1.43.2 (reply_greeting); #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2361 follow-up: W1-02 1.34.0 (từ chối không comment); #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2360; #2335: W1-02 1.31.0 (K6 comment + card); #2334: reply → W1-04 (s08_reply_handoff / s08k_reply_handoff); #2317: narrative refs optional; #2284: Due date → Thursday after the Wednesday train; #2259: ticket re-read after each card + assign_only_run; #2241; #2310: W1-02 1.39.0
     s00 = _run_vars()["s00_run_inputs"]["rows_derived"][0]
     assert s00["card_title_run"] == KEY + " · Gắn PL và chuyển team dự án"  # #2361
     for inputs in ({"handoff": False}, {"monitor_only": True, "fields_only": True}):
@@ -292,20 +292,46 @@ def test_conclusion_lane_writes_mirror_the_review_lane():
     for old, new in zip(OLD_BRANCH + OLD_REJECT, NEW_BRANCH + NEW_REJECT):
         a, b = steps[old], steps[new]
         assert a["skill_ref"] == b["skill_ref"], new
-        assert _renamed(a.get("params")) == b.get("params"), new
+        # #2587: s06kb/s06kc carry narrow post-approval override_* || / update_items || on the
+        # conclusion lane only (s06kb/s06kc fall back to s04e/s02e/s04c when drop_assignee is False)
+        want_params = _renamed(a.get("params"))
+        if new == "s06kb_jira_add_comment":
+            want_params["comment_body"] = (
+                "${s05cz_actor.rows_derived.0.override_comment || "
+                "s04e_comment_text.rows_derived.0.comment_body}")
+        elif new == "s06kc_jira_update_issue":
+            want_params["fields"] = (
+                "${s05cz_actor.rows_derived.0.override_fields || "
+                "s02e_transform.rows_derived.0.fields}")
+        assert want_params == b.get("params"), new
         assert _renamed(a.get("inputs")) == b.get("inputs"), new
-        # #2259: same for_each up to the actor chain of the lane's own card (s05z → s05cz)
-        assert _renamed(a.get("for_each")) == b.get("for_each"), new
+        # #2259 + #2587: same for_each up to the actor chain (s05z → s05cz) and s06kc update_items
+        want_fe = _renamed(a.get("for_each"))
+        if new == "s06kc_jira_update_issue":
+            want_fe["over"] = "${s05cz_actor.rows_derived.0.update_items || s04c_actor.rows_derived}"
+        assert want_fe == b.get("for_each"), new
     assert steps["s07kb_transition"]["inputs"]["name"] == "1. Confirm"
     for old, new in (("s06c_jira_update_issue", "s06kc_jira_update_issue"),
                      ("s07c_jira_transition", "s07kc_jira_transition")):
         a, b = steps[old]["degrade_when_skipped"], steps[new]["degrade_when_skipped"]
         assert a["reason"] == b["reason"], new
-        # #2477: on the lane the unassigned conclusion says who keeps the ticket (the AMS
-        # Monitor); off the lane nobody is assigned, so the review sentence stays
-        said = {"Kết luận này chưa giao PL/đội nên giữ nguyên trạng thái ticket.": "Kết luận không cần chuyển đội dự án: giao AMS (Monitor) theo dõi, giữ nguyên trạng thái ticket."}
-        mirrored = [{**c, "reason": said.get(c["reason"], c["reason"])}
-                    for c in _renamed(a.get("cases")) or []]
+        # #2477 + #2587: on the lane the unassigned conclusion splits into two mutually exclusive
+        # cases: assigning Monitor (empty Assignee) vs keeping the current Assignee
+        mirrored = []
+        for c in _renamed(a.get("cases")) or []:
+            if c["reason"] == "Kết luận này chưa giao PL/đội nên giữ nguyên trạng thái ticket.":
+                mirrored.append({
+                    "reason": "Kết luận không cần chuyển đội dự án: giao AMS (Monitor) theo dõi, giữ nguyên trạng thái ticket.",
+                    "when": (c["when"] + " and s02e_transform.rows_derived.0.assignee_from_uc_fallback "
+                             "and not s05cz_actor.rows_derived.0.drop_assignee"),
+                })
+                mirrored.append({
+                    "reason": "Kết luận không cần chuyển đội dự án: giữ nguyên Assignee hiện tại và trạng thái ticket.",
+                    "when": (c["when"] + " and (not s02e_transform.rows_derived.0.assignee_from_uc_fallback "
+                             "or s05cz_actor.rows_derived.0.drop_assignee)"),
+                })
+            else:
+                mirrored.append(c)
         assert mirrored == (b.get("cases") or []), new
         assert b["unless"] == "not s02h_ticket_state.rows_derived.0.conclusion_lane", new
 

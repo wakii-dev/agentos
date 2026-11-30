@@ -199,19 +199,13 @@ def test_w1_04_stop_reason_names_what_is_missing_not_a_template():
 GRANT = "wf_ams_access_grant"
 GRANT_ROWS = [
     ("jira", {"jira_group_added": "tads-users", "jira_role_added": "Developers",
-              "jira_project": "TADS", "space_key": "", "conf_done": None, "conf_ops": None,
-              "doc_group": "", "doc_audit": ""},
+              "jira_project": "TADS", "space_key": "", "conf_done": None, "conf_ops": None},
      "Đã cấp quyền cho User 39668 trên Jira. Jira: group tads-users, vai trò Developers — "
      "project TADS."),
     ("confluence", {"jira_group_added": "", "jira_role_added": "", "jira_project": "",
-                    "space_key": "SPMAU", "conf_done": True, "conf_ops": ["space.read"],
-                    "doc_group": "", "doc_audit": ""},
+                    "space_key": "SPMAU", "conf_done": True, "conf_ops": ["space.read"]},
      "Đã cấp quyền cho User 39668 trên Confluence. Confluence: quyền space space.read cho "
      "đúng tài khoản — space SPMAU."),
-    ("tailieu", {"jira_group_added": "", "jira_role_added": "", "jira_project": "",
-                 "space_key": "", "conf_done": None, "conf_ops": None, "doc_group": "tl-mau",
-                 "doc_audit": "AUD-1"},
-     "Đã cấp quyền cho User 39668 trên Tailieu. Tailieu: group tl-mau — mã audit AUD-1."),
 ]
 
 
@@ -237,7 +231,7 @@ def test_sr_10_1_hands_w1_04_a_result_and_cause_it_accepts(system, granted, resu
     item_key, so two systems' conclusions are never deduped into one."""
     from services.runtime.triggers.targets import check_declared_inputs
 
-    assert (_wf(W6, SR10)["version"], _wf(W6, GRANT)["version"]) == ("1.26.2", "1.0.0")
+    assert (_wf(W6, SR10)["version"], _wf(W6, GRANT)["version"]) == ("2.0.0", "2.0.0")  # #2551: no Tailieu
     assert not any("wf_ams_w1_04" in json.dumps(s.get("params") or {})
                    for s in _steps(W6, SR10).values())
     child = _steps(W6, GRANT)
@@ -316,7 +310,7 @@ def test_w1_02_transition_only_shows_only_the_confirm_card():
     from services.runtime import approval_auto_rules as rules
 
     wf = _wf(W1, W1_02)
-    assert wf["version"] == "1.50.0"  # #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0); #2474: W1-02 1.46.0 (lượt có ghi chú: chỉ s04_narrative); #2483: W1-02 1.44.2 (Start Date = ngày chuyển Confirm, chỉ lượt chuyển Confirm); #2477: W1-02 1.44.0 (kết luận không PL đi nhánh kết luận); #2454: W1-02 1.43.2 (reply_greeting); #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2310: W1-02 1.38.0 (card title without ticket summary; s02g_card_title removed); #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2360; #2335: W1-02 1.31.0 (K6 comment + card); #2334: reply → W1-04 (s08_reply_handoff / s08k_reply_handoff); #2317: narrative refs optional; #2284: Due date → Thursday after the Wednesday train; #2241; #2226 s05c conclusion card; #2192; #2160 status_open guards; #2157 (rebase on #2149/#2162 W1-02 1.21.0) (monitor_only: Assignee = Monitor, no PL / due date); 1.17.0 = #2135; #2310: W1-02 1.39.0
+    assert wf["version"] == "1.54.0"  # #2535: W1-02 1.51.0 (issue_type_to, INC-21.1 Support Request); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0); #2474: W1-02 1.46.0 (lượt có ghi chú: chỉ s04_narrative); #2483: W1-02 1.44.2 (Start Date = ngày chuyển Confirm, chỉ lượt chuyển Confirm); #2477: W1-02 1.44.0 (kết luận không PL đi nhánh kết luận); #2454: W1-02 1.43.2 (reply_greeting); #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2310: W1-02 1.38.0 (card title without ticket summary; s02g_card_title removed); #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2360; #2335: W1-02 1.31.0 (K6 comment + card); #2334: reply → W1-04 (s08_reply_handoff / s08k_reply_handoff); #2317: narrative refs optional; #2284: Due date → Thursday after the Wednesday train; #2241; #2226 s05c conclusion card; #2192; #2160 status_open guards; #2157 (rebase on #2149/#2162 W1-02 1.21.0) (monitor_only: Assignee = Monitor, no PL / due date); 1.17.0 = #2135; #2310: W1-02 1.39.0
     steps = _steps(W1, W1_02)
     card = steps["s05t_confirm_approval"]
     assert card["type"] == "approval" and "editable_inputs" not in card

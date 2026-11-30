@@ -3,7 +3,7 @@
  *
  * Thứ tự quan trọng: (1) cài cầu nối — `window.__kbChat` phải tồn tại TRƯỚC khi gửi `ready`, vì
  * host chỉ đưa token sau khi thấy `ready`; (2) cài transport bearer — từ đây mọi `call`/`streamSse`
- * đi tới relay bằng `Authorization: Bearer`, không cookie, không CSRF; (3) mới dựng React.
+ * đi tới API bằng `Authorization: Bearer` (token Keycloak đổi từ token SSO, `embedSession.ts`), không cookie, không CSRF; (3) mới dựng React.
  *
  * Gốc API chỉ lấy từ cấu hình triển khai và phải qua `resolveEmbedApiBase`: token sẽ được gửi tới
  * đúng địa chỉ đó. Không cấu hình ⇒ API cùng origin của portal (`/api`); cấu hình sai ⇒ KHÔNG cài
@@ -19,18 +19,22 @@ import { initTheme } from "@/lib/theme";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { EmbedApp } from "@/embed/EmbedApp";
 import { resolveEmbedApiBase } from "@/embed/embedApiBase";
+import { createEmbedSession } from "@/embed/embedSession";
 import { installWindowBridge } from "@/embed/hostBridge";
 import "../styles.css";
 
 const bridge = installWindowBridge();
 const apiBase = resolveEmbedApiBase(getEmbedApiBase(), getApiBase());
-if (apiBase) {
+// Token SSO của app host → token Keycloak qua `POST {apiBase}/embed/session` (spec §5); transport gắn
+// token Keycloak, KHÔNG gắn token SSO.
+const session = apiBase ? createEmbedSession({ base: apiBase, bridge }) : undefined;
+if (apiBase && session) {
   installTransport({
     kind: "bearer",
     base: apiBase,
-    getToken: bridge.getToken,
-    refreshToken: bridge.refreshToken,
-    onAuthFailed: bridge.reportAuthFailed,
+    getToken: session.getToken,
+    refreshToken: session.refreshToken,
+    onAuthFailed: session.onAuthFailed,
   });
 }
 
@@ -39,7 +43,7 @@ function LocaleRoot() {
   const locale = useLocale();
   return (
     <ErrorBoundary key={locale}>
-      <EmbedApp bridge={bridge} apiBaseOk={apiBase !== null} />
+      <EmbedApp bridge={bridge} apiBaseOk={apiBase !== null} session={session} />
     </ErrorBoundary>
   );
 }

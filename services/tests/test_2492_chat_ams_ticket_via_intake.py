@@ -244,3 +244,27 @@ def test_without_a_ticket_nothing_changes(routed, monkeypatch):
     monkeypatch.setattr(ticket_ref, "reroute", lambda conn, tenant_id, text, target: None)
     _route("INC 19.1 huỷ cọc không chi tiền")
     assert len(routed) == 1 and routed[0]["context"] is None
+
+
+@pytest.mark.parametrize(("target", "wording"), [
+    ("wf_ams_sr_23_1", "Kiểm tra thao tác"),
+    ("wf_ams_sr_23_3", "Kiểm tra việc phát hành hóa đơn điện tử"),
+])
+def test_a_pasted_fads_ticket_goes_through_intake_for_the_order_dispatch(target, wording):
+    definition = _stored_w1_01()
+    dispatch = next(s for s in definition["steps"] if s["id"] == "s07c_order_action")
+    assert dispatch["type"] == "handoff" and dispatch["inputs"]["allowed_targets"] == ["wf_ams_sr_23_1", "wf_ams_sr_23_3"]
+    assert {"wf_ams_sr_23_1", "wf_ams_sr_23_3"} <= set(ticket_ref._intake_targets(definition))
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(intent_config, "ticket_intake_workflow", lambda tenant: "wf_ams_w1_01.fptshop")
+        patch.setattr(intent_config, "derive_hosts", lambda tenant, name: HOSTS)
+        patch.setattr("services.runtime.intent.slot_derive.declared",
+                      lambda conn, label, tenant_id: {"ticket": D_TICKET})
+        patch.setattr("services.runtime.ai.surface_cowork.workflow_context",
+                      lambda conn, wid, tenant: {"definition": definition})
+        for ref in ("FADS-98001", f"https://{JIRA}/browse/FADS-98001"):
+            got = ticket_ref.reroute(object(), tenant_id="fptshop", text=f"{wording} {ref}",
+                                     target=f"workflow:{target}.fptshop")
+            assert got is not None and got.label == "workflow:wf_ams_w1_01.fptshop"
+            assert got.inputs == {"ticket": {"key": "FADS-98001"}}

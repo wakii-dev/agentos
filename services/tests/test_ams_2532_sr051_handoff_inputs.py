@@ -75,4 +75,4 @@ def test_shop_info_is_optional_text_like_the_intake_extracts_it():
     # SR-05.1 itself never reads it (the KSNH table is read from the ticket description)
     wf = next(w for w in _load(W6)["workflows"] if w["id"] == TARGET)
     assert "shop_info" not in json.dumps(wf["definition"]["steps"])
-    assert wf["version"] == "1.5.2"
+    assert wf["version"] == "1.5.6"  # 1.5.5: #2580, 1.5.6: #2585

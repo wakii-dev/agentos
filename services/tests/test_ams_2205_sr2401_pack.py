@@ -128,7 +128,7 @@ def test_both_book_conclusions_share_one_row_shape_pl5_2_and_nobody_is_in_the_da
     assert (a["pl"], a["assignee"]) == ("PL5.2", "")
     for cid in ("missing_info", "read_failed", "no_book"):  # ask back / tell the Monitor / answer the requester: nobody assigned
         assert (rows[cid]["pl"], rows[cid]["assignee"]) == ("", ""), cid
-    assert _table("ams_w2_conclusions")["version"] == "1.38.0"  # 1.38.0: INC-21.1 cột pl_classify_only, kết luận không lỗi PL Data (#2515); 1.37.0: INC-06.1 carrier_mismatch / carrier_match + PL1.1 team shipment (#2499); 1.36.0: SR-22.1 order_read team rsa_offline (#2485); 1.35.0: INC-19.1 epic TADS-2778 (#2484); 1.34.0: SR-22.1 every conclusion + reply_* (#2132); 1.33.0: SR-24.01 PL5.2 (#2377, after ci 1.32.0 SR-13.1 #2172)
+    assert _table("ams_w2_conclusions")["version"] == "1.44.0"  # 1.38.0: INC-21.1 cột pl_classify_only, kết luận không lỗi PL Data (#2515); 1.37.0: INC-06.1 carrier_mismatch / carrier_match + PL1.1 team shipment (#2499); 1.36.0: SR-22.1 order_read team rsa_offline (#2485); 1.35.0: INC-19.1 epic TADS-2778 (#2484); 1.34.0: SR-22.1 every conclusion + reply_* (#2132); 1.33.0: SR-24.01 PL5.2 (#2377, after ci 1.32.0 SR-13.1 #2172)
     assert _pack()["deployment"]["tenant_params"]["long_chau"]["sr2401_fallback_assignee"] == DEV_ASSIGNEE
     assert "105671" not in json.dumps(_wf(), ensure_ascii=False)  # the person is table data, never workflow code
 def test_the_workflow_has_no_attachment_gate_skill_and_writes_nothing():

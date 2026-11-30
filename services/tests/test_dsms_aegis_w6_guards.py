@@ -150,6 +150,7 @@ def _shop_value(**row) -> dict:
     step = next(s for s in _workflow("wf_ams_sr_05_1")["definition"]["steps"] if s["id"] == "s01g_shop_value")
     base = {"shop_code": "89903", "shop_type": None, "given": None, "fields": None, "ref_code": None, "ref": None,
             "has_monitor": 1, "ksnh": None, "ksnh_rows": 0, "areas": None, "types": None,
+            "legals": None,  # #2566: the LegalEntity list (s01f item 2)
             **{f"e_{k}": None for k in _EDITABLE}}
     frame = pd.DataFrame([{**base, **row}])
     return asyncio.run(derive_column.execute(step["params"], frame, OpContext(expr=ExprEngine()))).iloc[0].to_dict()

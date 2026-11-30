@@ -1,7 +1,9 @@
 {
+  "embed.app.account-conflict": "Your sign-in account conflicts with an existing account — contact an administrator.",
   "embed.app.close": "Close",
   "embed.app.expired": "Your sign-in session has expired. Try again or sign in to the app again.",
   "embed.app.no-session": "No sign-in session was received from the app. Try again, or close and reopen the chat.",
+  "embed.app.not-allowed": "This app is not yet allowed to use policy Q&A chat — contact an administrator.",
   "embed.app.not-configured": "The chat page has no server address configured — contact an administrator.",
   "embed.app.retry": "Try again",
   "embed.app.waiting": "Connecting…",

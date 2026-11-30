@@ -197,11 +197,12 @@ def test_w1_01_hands_the_route_column(route, want):
 FINGERPRINTS = {
     "wf_ams_w1_01": {
         "s04_approval": "50ebb979da10d5e1ed752e58e180e7c23d711ae1ec4e54e28b6570ef84fab4a4",
+        # #2569: PL field removed from both cards, PL line reworded ⇒ new fingerprints (same safe side);
         # #2521: title names the use case + «PL theo cấu hình» line ⇒ new fingerprints (a stored
         # auto-approval policy on these two steps turns needs_review — the safe side)
-        "s06_chat_confirm": "6f86c015ffb95f4c021314de5de067febfbfa9c545f717f1ce7e87f005e30e33",
+        "s06_chat_confirm": "5c8e808c18818a21889e526218404c98c493c83eadeacc501bdd73f6871f0ff5",
         "s06m_chat_confirm_monitor":
-            "6f5c79d9ebf148954708cec7c04f7cc779cc52e95daee8d9c7f2c883919a79d9",
+            "73a9cbc49a00e2a311cb31f50e2d66fbd47af32f066e517160ddb2a6b265c7e1",
     },
     "wf_ams_w1_02": {
         "s05_approval": "14bf68bcc7a4b3be0163463d17b92e761108904620c03e9a53c6fcdfe7163307",

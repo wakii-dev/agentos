@@ -60,7 +60,7 @@ def test_w1_01_check_blocks_on_never_logged_in():
 def _comment(**row) -> str:
     base = {"reporter": "110199", "username": "42113", "jira_project": "", "jira_group_added": "",
             "jira_role_added": "", "space_key": "", "conf_done": None, "conf_ops": None,
-            "doc_group": "", "doc_audit": "", "system": "jira"}
+            "system": "jira"}
     # #2167: the comment is composed by the per-system child; Confluence = user space rights
     step = _step("ams-w6-access-config-admin", "wf_ams_access_grant", "s05a0_comment_text")
     return _derive(step, {**base, **row})["body"]

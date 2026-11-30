@@ -32,7 +32,12 @@
       "#2474 (2026-11-26, chủ dự án chọn (a) 2026-11-25: «Cmt ngắn gọn đủ thông tin»): wf_ams_sr_05_1 1.4.0 — ghi chú ticket (s07d_ticket_text.ticket_note) cho team dự án = kết quả + lý do, không việc của AMS, không câu lặp: đã ghi ⇒ shop + kho + đọc lại + «Ticket yêu cầu tạo / cập nhật shop … và kho cửa hàng trên DSMS Long Châu.»; không ghi ⇒ «Chưa tạo / cập nhật shop … trên DSMS.» + lý do. s06c_result tách shop_reason / wh_reason (lý do không kèm việc của AMS); shop_text / wh_text = lý do + phần việc của AMS như cũ (chữ không đổi). W1-02 1.46.0 bỏ đoạn tóm tắt kết luận của mô hình khi lượt có ghi chú. reply_result / reply_cause không đổi.",
       "#2504 (2026-11-26, spec ams-sr-05-1-go-live bản 3, owner 75981 duyệt): wf_ams_sr_05_1 1.5.0 — ticket SR-05.1 thật (Epic TADS-5960) là một bảng KSNH, không có shop mẫu. s01c_lookup đọc bảng trong mô tả ticket theo tên cột (split_text / fold_text, không LLM; ô trống giữ đúng vị trí cột) ⇒ ksnh (mã shop, tên, tên viết tắt, địa chỉ, địa chỉ viết tắt, kho tổng quản lý / chia tồn, vùng BH, pháp nhân, tên khu vực, tên loại shop) + ksnh_rows. Bước mới s01f_get_dsms_master_data đọc danh mục DSMS Area và ShopType theo Monitor (for_each, dsms-master-data: item_actor_sso; ô chọn trên phiếu vẫn dùng phiên của người duyệt). s01f_shop_value đổi tên s01g_shop_value: ưu tiên ô sửa trên phiếu > shop_fields > bảng KSNH > shop mẫu (phần chung); khu vực khớp ĐÚNG tên một dòng ⇒ mã khu vực + vùng của nó, không khớp ⇒ để trống cho AMS chọn (không lấy của shop mẫu, không đoán theo KVnn); loại shop khớp đúng tên ⇒ gợi ý đầu danh sách (AMS vẫn bắt buộc chọn); bảng của shop khác ⇒ bỏ qua; bảng nhiều shop ⇒ không ghi (s06c multi_shop). Phiếu: ô khu vực / vùng chọn từ danh mục DSMS, ô shop mẫu sửa được (đọc lại các bước tra). Không thêm khoá chuyển giao W1-01. Gộp sẵn thay đổi #2474 (shop_reason / wh_reason, ticket_note). Golden 17 ca.",
       "#2525 (2026-11-27, owner 75981: «tuân theo luồng chuẩn trong playbook»): wf_ams_sr_05_1 1.5.1 — SR-05.1 không còn gọi server cũ jira-confluence (không có credential_system, kết nối nhóm jira của chủ worker không dùng được ⇒ trên CI publish 1.5.0 bị hook mcp_credential chặn vì kết nối jira-confluence cũ đã hết hạn). s01b đọc tệp đính kèm qua jira-files (nhóm jira, runner_pat như jira-requester-read; khuôn INC-03.1 / INC-02.2), tham số chỉ còn attachment_id; pack khai thêm server jira-files. Bước comment s08a (guard False từ bản 2) chuyển sang jira-write; comment duy nhất trên ticket vẫn do WF-W1-04 ghi qua WF-W1-02 (luồng chuẩn). s08b_handoff giữ pin 1.6.0.",
-      "#2532 (2026-11-27, ticket thử TADS-67750 «sao tôi vô phiếu duyệt nhưng không thấy ticket»): wf_ams_sr_05_1 1.5.2 — ô shop_info thành tuỳ chọn, kiểu chữ. W1-01 chuyển ${s02_detect.extraction.data.shop_info?} (intake khai chữ, «không có thì để trống»); ticket KSNH là bảng nên ô này trống, cửa hand-off chặn HandoffInputInvalid «thiếu đầu vào bắt buộc 'shop_info'» trước khi có phiếu duyệt. Workflow không đọc ô này (dữ liệu shop lấy từ bảng KSNH). Test chốt: không ô hand-off có thể trống nào là đầu vào bắt buộc của SR-05.1, trừ ô ams_required_fields bảo đảm (shop_code)."
+      "#2532 (2026-11-27, ticket thử TADS-67750 «sao tôi vô phiếu duyệt nhưng không thấy ticket»): wf_ams_sr_05_1 1.5.2 — ô shop_info thành tuỳ chọn, kiểu chữ. W1-01 chuyển ${s02_detect.extraction.data.shop_info?} (intake khai chữ, «không có thì để trống»); ticket KSNH là bảng nên ô này trống, cửa hand-off chặn HandoffInputInvalid «thiếu đầu vào bắt buộc 'shop_info'» trước khi có phiếu duyệt. Workflow không đọc ô này (dữ liệu shop lấy từ bảng KSNH). Test chốt: không ô hand-off có thể trống nào là đầu vào bắt buộc của SR-05.1, trừ ô ams_required_fields bảo đảm (shop_code).",
+      "#2534 (2026-11-27, ticket thử TADS-67760, owner 75981: «chỉ sửa cho UC này»): wf_ams_sr_05_1 1.5.3 — ô chọn Loại cửa hàng / Vùng / Khu vực trên phiếu duyệt báo «Không tải được danh sách: x-agentos-options-from.arguments.TenantName phải là đúng một ${…}»: pack khai tham số cố định, trong khi mcp_options.bound_arguments (#1831) chỉ nhận đúng một ${ref}. Giá trị cố định (flc, ShopType, Area, Region) thành cột tính sẵn opt_* của s01c_lookup, nguồn danh sách tham chiếu ${s01c_lookup.rows_derived.0.opt_*}.",
+      "#2551 (2026-11-28, chủ dự án: «gỡ hẳn tailieu khỏi SR-10.1», nhánh không dùng và đang lỗi): wf_ams_sr_10_1 2.0.0 + wf_ams_access_grant 2.0.0 — bỏ hệ thống Tailieu. SR-10.1: s00/s02 chỉ còn jira, confluence; bỏ bước s10_dispatch_tailieu, ô doc_group, giá trị 'tailieu' của requested_systems, phần Tailieu trong câu kết quả. access_grant: bỏ hai bước doc-library (s02i_get_user_access, s04d_grant_user_access; s02j nối s02h, s04e nối s04c — sửa ở bản nháp), system chỉ còn jira | confluence, bỏ ô doc_group và vế Tailieu trong guard / phiếu duyệt / comment. Server doc-library rời mcp_servers của pack (không còn bước nào gọi). Đổi I/O (bỏ input) ⇒ major (versioning.infer_bump). Jira và Confluence không đổi: guard mới = guard cũ khi system ∈ {jira, confluence} và doc_group rỗng (kiểm một lần khi làm MR bằng eval_guard_tristate trên mọi guard / unless / when của access_grant; test: services/tests/test_s3_w6_sr10_pack.py). Thư viện library-doc-library và fixture giả lập giữ nguyên.",
+      "#2566 (2026-11-27, spec ams-sr-05-1-go-live bản 4, R-13 / AD-20; owner 75981: «tỉnh, tỉnh nội bộ, tỉnh sau sáp nhập, quận huyện, phường xã, phường sau sáp nhập chưa có bảng đề cử»): wf_ams_sr_05_1 1.5.4 — phiếu duyệt có danh sách chọn DSMS (mã, tên) cho Pháp nhân (LegalEntity), Tỉnh (MapProvince), Quận / huyện (MapDistrict), Phường / xã (MapWard), Tỉnh (sau sáp nhập) (MapRegulatedProvince), Phường (sau sáp nhập) (MapRegulatedWard), Tỉnh nội bộ (ProvinceInside); cùng getDsmsMasterData, tham số ${s01c_lookup.rows_derived.0.opt_*} (AD-19). s01f đọc thêm LegalEntity: tên pháp nhân trên bảng KSNH («HCM») khớp đúng một dòng ⇒ ghi MÃ, không khớp ⇒ không ghi chữ (shop mẫu / AMS chọn). Tỉnh nội bộ điền sẵn khi khu vực đã khớp có đúng một tỉnh nội bộ ngoài Default (10000).",
+      "#2580 (2026-11-30, spec ams-sr-05-1-go-live AD-21 / OQ-23): wf_ams_sr_05_1 1.5.5 — ô Quận / huyện lấy danh sách từ dsms-master-data.findDsmsMasterDataByProvince (MapDistrict theo Tỉnh), Phường / xã từ findDsmsMasterDataByDistrict (MapWard theo Quận), Phường (sau sáp nhập) từ findDsmsMasterDataByRegulatedProvince (MapRegulatedWard theo Tỉnh (sau sáp nhập)); ba tool của aegis#465 (!447). Tham số lấy từ ô cha trên phiếu (${province} / ${district} / ${regulated_province}); ô cha trống ⇒ phiếu nhắc chọn trước (#1831). Không còn tải MapWard 10.711 dòng (cổng MCP 500).",
+      "#2585 (2026-11-30): wf_ams_sr_05_1 1.5.6 — ô Tỉnh, Quận / huyện, Phường / xã, Tỉnh (sau sáp nhập), Phường (sau sáp nhập), Tỉnh nội bộ hiện «tên (mã)» (label_fields [name, code]): tên địa chính lặp trên DSMS (hai «Huyện Vĩnh Thạnh» ở Cần Thơ / Bình Định, hai «Huyện Hòa Bình» ở tỉnh 6, ProvinceInside 762 mã / 78 tên lặp, đọc CI 30/11) làm phiếu báo «lựa chọn … bị trùng»; mã luôn duy nhất."
     ],
     "pack_version": "1.2.0",
     "requested_by": "khoipd",
@@ -344,8 +349,8 @@
             "server": "dsms-master-data",
             "tool": "getDsmsMasterData",
             "arguments": {
-              "TenantName": "flc",
-              "TemplateCode": "ShopType"
+              "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+              "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_shop_type}"
             },
             "items": "/items",
             "value": "code",
@@ -575,8 +580,8 @@
                 "server": "dsms-master-data",
                 "tool": "getDsmsMasterData",
                 "arguments": {
-                  "TenantName": "flc",
-                  "TemplateCode": "ShopType"
+                  "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_shop_type}"
                 },
                 "items": "/items",
                 "value": "code",
@@ -593,7 +598,18 @@
             },
             {
               "name": "legal_entity",
-              "suggested": "${s01g_shop_value.rows_derived.0.sug_legal_entity}"
+              "suggested": "${s01g_shop_value.rows_derived.0.sug_legal_entity}",
+              "x-agentos-options-from": {
+                "server": "dsms-master-data",
+                "tool": "getDsmsMasterData",
+                "arguments": {
+                  "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_legal_entity}"
+                },
+                "items": "/items",
+                "value": "code",
+                "label": "name"
+              }
             },
             {
               "name": "region",
@@ -602,8 +618,8 @@
                 "server": "dsms-master-data",
                 "tool": "getDsmsMasterData",
                 "arguments": {
-                  "TenantName": "flc",
-                  "TemplateCode": "Region"
+                  "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_region}"
                 },
                 "items": "/items",
                 "value": "code",
@@ -617,8 +633,8 @@
                 "server": "dsms-master-data",
                 "tool": "getDsmsMasterData",
                 "arguments": {
-                  "TenantName": "flc",
-                  "TemplateCode": "Area"
+                  "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_area}"
                 },
                 "items": "/items",
                 "value": "code",
@@ -627,15 +643,60 @@
             },
             {
               "name": "province",
-              "suggested": "${s01g_shop_value.rows_derived.0.sug_province}"
+              "suggested": "${s01g_shop_value.rows_derived.0.sug_province}",
+              "x-agentos-options-from": {
+                "server": "dsms-master-data",
+                "tool": "getDsmsMasterData",
+                "arguments": {
+                  "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_province}"
+                },
+                "items": "/items",
+                "value": "code",
+                "label": "name",
+                "label_fields": [
+                  "name",
+                  "code"
+                ]
+              }
             },
             {
               "name": "province_inside",
-              "suggested": "${s01g_shop_value.rows_derived.0.sug_province_inside}"
+              "suggested": "${s01g_shop_value.rows_derived.0.sug_province_inside}",
+              "x-agentos-options-from": {
+                "server": "dsms-master-data",
+                "tool": "getDsmsMasterData",
+                "arguments": {
+                  "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_province_inside}"
+                },
+                "items": "/items",
+                "value": "code",
+                "label": "name",
+                "label_fields": [
+                  "name",
+                  "code"
+                ]
+              }
             },
             {
               "name": "regulated_province",
-              "suggested": "${s01g_shop_value.rows_derived.0.sug_regulated_province}"
+              "suggested": "${s01g_shop_value.rows_derived.0.sug_regulated_province}",
+              "x-agentos-options-from": {
+                "server": "dsms-master-data",
+                "tool": "getDsmsMasterData",
+                "arguments": {
+                  "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_regulated_province}"
+                },
+                "items": "/items",
+                "value": "code",
+                "label": "name",
+                "label_fields": [
+                  "name",
+                  "code"
+                ]
+              }
             },
             {
               "name": "region_insurance",
@@ -671,15 +732,63 @@
             },
             {
               "name": "district",
-              "suggested": "${s01g_shop_value.rows_derived.0.sug_district}"
+              "suggested": "${s01g_shop_value.rows_derived.0.sug_district}",
+              "x-agentos-options-from": {
+                "server": "dsms-master-data",
+                "tool": "findDsmsMasterDataByProvince",
+                "arguments": {
+                  "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_district}",
+                  "province": "${province}"
+                },
+                "items": "/items",
+                "value": "code",
+                "label": "name",
+                "label_fields": [
+                  "name",
+                  "code"
+                ]
+              }
             },
             {
               "name": "ward",
-              "suggested": "${s01g_shop_value.rows_derived.0.sug_ward}"
+              "suggested": "${s01g_shop_value.rows_derived.0.sug_ward}",
+              "x-agentos-options-from": {
+                "server": "dsms-master-data",
+                "tool": "findDsmsMasterDataByDistrict",
+                "arguments": {
+                  "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_ward}",
+                  "district": "${district}"
+                },
+                "items": "/items",
+                "value": "code",
+                "label": "name",
+                "label_fields": [
+                  "name",
+                  "code"
+                ]
+              }
             },
             {
               "name": "regulated_ward",
-              "suggested": "${s01g_shop_value.rows_derived.0.sug_regulated_ward}"
+              "suggested": "${s01g_shop_value.rows_derived.0.sug_regulated_ward}",
+              "x-agentos-options-from": {
+                "server": "dsms-master-data",
+                "tool": "findDsmsMasterDataByRegulatedProvince",
+                "arguments": {
+                  "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_regulated_ward}",
+                  "regulatedProvince": "${regulated_province}"
+                },
+                "items": "/items",
+                "value": "code",
+                "label": "name",
+                "label_fields": [
+                  "name",
+                  "code"
+                ]
+              }
             },
             {
               "name": "regulated_address",
@@ -873,7 +982,7 @@
               },
               {
                 "as": "ksnh",
-                "expr": "dict([p for p in [[f, (col['ksnh_data'][0][map_value(h, col['ksnh_idx'], 0)] if h in list(col['ksnh_idx']) and len(col['ksnh_data'][0]) > map_value(h, col['ksnh_idx'], 0) else '')] for f, h in [['code', 'ma shop'], ['name', 'ten long chau'], ['shortName', 'ten viet tat'], ['address', 'dia chi'], ['shortAddress', 'dia chi viet tat'], ['wareHouseHO', 'kho tong quan ly'], ['wareHouseHOMRP', 'kho tong chia ton'], ['regionInsurance', 'vung bh'], ['legalEntity', 'phap nhan cong ty'], ['areaName', 'khu vuc'], ['typeName', 'loai shop']]] if p[1] != '']) if len(col['ksnh_data']) > 0 else {}"
+                "expr": "dict([p for p in [[f, (col['ksnh_data'][0][map_value(h, col['ksnh_idx'], 0)] if h in list(col['ksnh_idx']) and len(col['ksnh_data'][0]) > map_value(h, col['ksnh_idx'], 0) else '')] for f, h in [['code', 'ma shop'], ['name', 'ten long chau'], ['shortName', 'ten viet tat'], ['address', 'dia chi'], ['shortAddress', 'dia chi viet tat'], ['wareHouseHO', 'kho tong quan ly'], ['wareHouseHOMRP', 'kho tong chia ton'], ['regionInsurance', 'vung bh'], ['legalName', 'phap nhan cong ty'], ['areaName', 'khu vuc'], ['typeName', 'loai shop']]] if p[1] != '']) if len(col['ksnh_data']) > 0 else {}"
               },
               {
                 "as": "monitor",
@@ -905,7 +1014,51 @@
               },
               {
                 "as": "master_lookup",
-                "expr": "[{'template': 'Area', 'monitor_email': col['monitor']}, {'template': 'ShopType', 'monitor_email': col['monitor']}] if col['has_monitor'] == 1 else []"
+                "expr": "[{'template': 'Area', 'monitor_email': col['monitor']}, {'template': 'ShopType', 'monitor_email': col['monitor']}, {'template': 'LegalEntity', 'monitor_email': col['monitor']}] if col['has_monitor'] == 1 else []"
+              },
+              {
+                "as": "opt_tenant",
+                "expr": "'flc'"
+              },
+              {
+                "as": "opt_tpl_shop_type",
+                "expr": "'ShopType'"
+              },
+              {
+                "as": "opt_tpl_area",
+                "expr": "'Area'"
+              },
+              {
+                "as": "opt_tpl_region",
+                "expr": "'Region'"
+              },
+              {
+                "as": "opt_tpl_legal_entity",
+                "expr": "'LegalEntity'"
+              },
+              {
+                "as": "opt_tpl_province",
+                "expr": "'MapProvince'"
+              },
+              {
+                "as": "opt_tpl_district",
+                "expr": "'MapDistrict'"
+              },
+              {
+                "as": "opt_tpl_ward",
+                "expr": "'MapWard'"
+              },
+              {
+                "as": "opt_tpl_regulated_province",
+                "expr": "'MapRegulatedProvince'"
+              },
+              {
+                "as": "opt_tpl_regulated_ward",
+                "expr": "'MapRegulatedWard'"
+              },
+              {
+                "as": "opt_tpl_province_inside",
+                "expr": "'ProvinceInside'"
               }
             ]
           }
@@ -939,7 +1092,7 @@
             "over": "${s01c_lookup.rows_derived.0.master_lookup}",
             "as": "item",
             "actor_from": "${item.monitor_email}",
-            "max_items": 2
+            "max_items": 3
           },
           "params": {
             "tenant_name": "flc",
@@ -962,6 +1115,7 @@
                 "ksnh_rows": "${s01c_lookup.rows_derived.0.ksnh_rows?}",
                 "areas": "${s01f_get_dsms_master_data.items.0.items?}",
                 "types": "${s01f_get_dsms_master_data.items.1.items?}",
+                "legals": "${s01f_get_dsms_master_data.items.2.items?}",
                 "e_legalEntity": "${legal_entity?}",
                 "e_region": "${region?}",
                 "e_area": "${area?}",
@@ -1025,6 +1179,22 @@
                 "expr": "1 if col['area_name'] != '' and col['area_code'] == '' else 0"
               },
               {
+                "as": "legal_name",
+                "expr": "regex_extract(cell_text(map_value('legalName', col['k_use'], '')), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
+              },
+              {
+                "as": "legal_hits",
+                "expr": "[l for l in (col['legals'] or []) if col['legal_name'] != '' and (fold_text(regex_extract(cell_text(map_value('name', l, '')), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '') == fold_text(col['legal_name']) or fold_text(cell_text(map_value('code', l, ''))) == fold_text(col['legal_name']))]"
+              },
+              {
+                "as": "legal_code",
+                "expr": "cell_text(map_value('code', col['legal_hits'][0], '')) if len(col['legal_hits']) == 1 else ''"
+              },
+              {
+                "as": "pi_codes",
+                "expr": "[cell_text(map_value('code', p, '')) for p in (map_value('provinceInside', col['area_hits'][0], None) or []) if cell_text(map_value('code', p, '')) not in ['', '10000']] if len(col['area_hits']) == 1 else []"
+              },
+              {
                 "as": "type_name",
                 "expr": "regex_extract(cell_text(map_value('typeName', col['k_use'], '')), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
               },
@@ -1038,7 +1208,7 @@
               },
               {
                 "as": "k_vals",
-                "expr": "dict([[f, map_value(f, col['k_use'], '')] for f in ['name', 'shortName', 'address', 'shortAddress', 'wareHouseHO', 'wareHouseHOMRP', 'regionInsurance', 'legalEntity'] if cell_text(map_value(f, col['k_use'], '')) != '' and not (col['ref_ok'] == 1 and f in ['legalEntity', 'regionInsurance'])] + ([['area', col['area_code']], ['region', col['region_code']]] if col['area_code'] != '' else []))"
+                "expr": "dict([[f, map_value(f, col['k_use'], '')] for f in ['name', 'shortName', 'address', 'shortAddress', 'wareHouseHO', 'wareHouseHOMRP', 'regionInsurance'] if cell_text(map_value(f, col['k_use'], '')) != '' and not (col['ref_ok'] == 1 and f in ['legalEntity', 'regionInsurance'])] + ([['area', col['area_code']], ['region', col['region_code']]] if col['area_code'] != '' else []) + ([['legalEntity', col['legal_code']]] if col['legal_code'] != '' else []) + ([['provinceInside', col['pi_codes'][0]]] if len(col['pi_codes']) == 1 else []))"
               },
               {
                 "as": "edit_text",
@@ -1170,7 +1340,7 @@
               },
               {
                 "as": "ksnh_note",
-                "expr": "(('; khu vực «' + col['area_name'] + '» ' + ('tra ra mã ' + col['area_code'] if col['area_code'] != '' else 'không có đúng một dòng trong danh mục DSMS, AMS chọn khu vực và vùng trên phiếu')) if col['area_name'] != '' else '') + (('; loại shop «' + col['type_name'] + '» ' + ('gợi ý mã ' + join_text(col['sug_shop_type'], '') if len(col['sug_shop_type']) == 1 else 'không có trong danh mục DSMS')) if col['type_name'] != '' else '') + (('; ticket có ' + str(col['ksnh_rows']) + ' shop, AMS xử lý tay từng shop') if (col['ksnh_rows'] or 0) > 1 else '')"
+                "expr": "(('; khu vực «' + col['area_name'] + '» ' + ('tra ra mã ' + col['area_code'] if col['area_code'] != '' else 'không có đúng một dòng trong danh mục DSMS, AMS chọn khu vực và vùng trên phiếu')) if col['area_name'] != '' else '') + (('; pháp nhân «' + col['legal_name'] + '» ' + ('tra ra mã ' + col['legal_code'] if col['legal_code'] != '' else 'không có đúng một dòng trong danh mục DSMS, AMS chọn pháp nhân trên phiếu')) if col['legal_name'] != '' else '') + (('; loại shop «' + col['type_name'] + '» ' + ('gợi ý mã ' + join_text(col['sug_shop_type'], '') if len(col['sug_shop_type']) == 1 else 'không có trong danh mục DSMS')) if col['type_name'] != '' else '') + (('; ticket có ' + str(col['ksnh_rows']) + ' shop, AMS xử lý tay từng shop') if (col['ksnh_rows'] or 0) > 1 else '')"
               },
               {
                 "as": "source_text",
@@ -1400,7 +1570,7 @@
           }
         }
       },
-      "version": "1.5.2",
+      "version": "1.5.6",
       "tenants": [
         "long_chau"
       ]
@@ -1504,7 +1674,7 @@
         "user_account",
         "access_rights"
       ],
-      "data_purpose": "Nhận yêu cầu phân quyền (ticket, chat hoặc AMS chủ động) và tách thành một lượt cấp quyền riêng cho mỗi hệ thống được yêu cầu (Jira, Confluence, Tailieu); bản thân quy trình này không đọc tài khoản và không cấp quyền (tối thiểu hoá, Nghị định 13/2023).",
+      "data_purpose": "Nhận yêu cầu phân quyền (ticket, chat hoặc AMS chủ động) và tách thành một lượt cấp quyền riêng cho mỗi hệ thống được yêu cầu (Jira, Confluence); bản thân quy trình này không đọc tài khoản và không cấp quyền (tối thiểu hoá, Nghị định 13/2023).",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_10_1.jsonl",
       "inputs": [
         {
@@ -1664,15 +1834,6 @@
           "max_length": 128,
           "label": "Vai trò trong project Jira (vd: Users, Developers)",
           "note": "Tên vai trò đúng như trên Jira, đi cùng 'Project Jira cần cấp quyền'; hệ thống tra id vai trò theo tên. Không bắt buộc: để trống thì AMS chọn group (hoặc gõ vai trò) trên phiếu. Tên không có trong project ⇒ phần Jira không gửi, câu báo liệt kê vai trò có sẵn."
-        },
-        {
-          "name": "doc_group",
-          "type": "string",
-          "required": false,
-          "advanced": false,
-          "max_length": 128,
-          "label": "Group Tailieu cần add",
-          "note": "Chỉ khi ticket yêu cầu quyền Tailieu."
         },
         {
           "name": "monitor",
@@ -1997,11 +2158,10 @@
           "max_length": 64,
           "values": [
             "jira",
-            "confluence",
-            "tailieu"
+            "confluence"
           ],
           "label": "Hệ thống cần cấp (AMS chọn khi yêu cầu chưa nêu)",
-          "note": "Chỉ dùng khi yêu cầu không nêu project/group Jira, space/group Confluence hay group Tailieu: AMS chọn một hay nhiều hệ thống trên phiếu chọn; mỗi hệ thống thành một lượt cấp quyền riêng (wf_ams_access_grant). Phiếu này KHÔNG cấp quyền."
+          "note": "Chỉ dùng khi yêu cầu không nêu project/group Jira hay space/group Confluence: AMS chọn một hay nhiều hệ thống trên phiếu chọn; mỗi hệ thống thành một lượt cấp quyền riêng (wf_ams_access_grant). Phiếu này KHÔNG cấp quyền."
         }
       ],
       "intent": {
@@ -2009,11 +2169,8 @@
           "phân quyền Confluence space cho user mới",
           "add group cho user để xem space trên Confluence",
           "add user vào group của space Confluence",
-          "nhờ AMS mở quyền tailieu cho bạn mới",
           "user cần quyền vào space tài liệu của team trên Confluence",
           "xin quyền truy cập space tài liệu trên Confluence",
-          "phân quyền Confluence và tailieu cho thành viên mới của team",
-          "cấp quyền thư viện tailieu cho user",
           "cấp quyền Jira project cho mã nhân viên theo vai trò Developers",
           "AMS chủ động thêm nhân viên vào group Confluence",
           "em cần quyền xem link Jira này",
@@ -2032,7 +2189,7 @@
           "tạo shop mới trên DSMS theo thông tin KSNH"
         ]
       },
-      "version": "1.26.2",
+      "version": "2.0.0",
       "steps": {
         "s00_requested_systems": {
           "inputs": {
@@ -2041,8 +2198,7 @@
                 "jira_group": "${jira_group?}",
                 "jira_project": "${jira_project?}",
                 "space_key": "${space_key?}",
-                "group": "${group?}",
-                "doc_group": "${doc_group?}"
+                "group": "${group?}"
               }
             ]
           },
@@ -2051,7 +2207,7 @@
             "derivations": [
               {
                 "as": "systems",
-                "expr": "[s for s in [('jira' if cell_text(col['jira_group']) or cell_text(col['jira_project']) else ''), ('confluence' if cell_text(col['space_key']) or cell_text(col['group']) else ''), ('tailieu' if cell_text(col['doc_group']) else '')] if s]"
+                "expr": "[s for s in [('jira' if cell_text(col['jira_group']) or cell_text(col['jira_project']) else ''), ('confluence' if cell_text(col['space_key']) or cell_text(col['group']) else '')] if s]"
               }
             ]
           }
@@ -2068,7 +2224,7 @@
           ],
           "payload": {
             "title": "Chọn hệ thống cần cấp cho ${username} — ticket ${issue_key || 'xin qua chat'}",
-            "summary": "Yêu cầu chưa nêu hệ thống nào (project/group Jira, space/group Confluence, group Tailieu). Yêu cầu gốc: ${access_request}. Lý do / căn cứ: ${request_reason}. Tham chiếu: ${reference || 'không có'}.",
+            "summary": "Yêu cầu chưa nêu hệ thống nào (project/group Jira, space/group Confluence). Yêu cầu gốc: ${access_request}. Lý do / căn cứ: ${request_reason}. Tham chiếu: ${reference || 'không có'}.",
             "why": "Chọn một hay nhiều hệ thống ở ô «Hệ thống cần cấp». Phiếu này KHÔNG cấp quyền: mỗi hệ thống được chọn thành một lượt cấp quyền riêng, có phiếu duyệt riêng. Không chọn gì ⇒ không tách lượt nào, lượt chạy nêu lý do."
           }
         },
@@ -2086,7 +2242,7 @@
             "derivations": [
               {
                 "as": "systems",
-                "expr": "col['derived'] if col['derived'] else [s for s in ['jira', 'confluence', 'tailieu'] if s in split_text(cell_text(col['selected']), '\\n')]"
+                "expr": "col['derived'] if col['derived'] else [s for s in ['jira', 'confluence'] if s in split_text(cell_text(col['selected']), '\\n')]"
               }
             ]
           }
@@ -2126,22 +2282,6 @@
             "item_key": "${issue_key || run_id}:confluence"
           }
         },
-        "s10_dispatch_tailieu": {
-          "guard": "'tailieu' in s02_dispatch_systems.rows_derived.0.systems",
-          "params": {
-            "handoff_inputs": {
-              "issue_key": "${issue_key?}",
-              "username": "${username}",
-              "access_request": "${access_request}",
-              "request_reason": "${request_reason}",
-              "reference": "${reference?}",
-              "monitor": "${monitor?}",
-              "system": "tailieu",
-              "doc_group": "${doc_group?}"
-            },
-            "item_key": "${issue_key || run_id}:tailieu"
-          }
-        },
         "s11_split_result": {
           "guard": "s02_dispatch_systems.rows_derived.0.systems.0",
           "degrade_when_skipped": {
@@ -2152,8 +2292,7 @@
               {
                 "systems": "${s02_dispatch_systems.rows_derived.0.systems}",
                 "jira": "${s10_dispatch_jira.run_id?}",
-                "confluence": "${s10_dispatch_confluence.run_id?}",
-                "tailieu": "${s10_dispatch_tailieu.run_id?}"
+                "confluence": "${s10_dispatch_confluence.run_id?}"
               }
             ]
           },
@@ -2162,7 +2301,7 @@
             "derivations": [
               {
                 "as": "result_text",
-                "expr": "'Đã tách thành ' + cell_text(len(col['systems'])) + ' lượt cấp quyền: ' + join_text([('Jira → ' + cell_text(col['jira'])) if cell_text(col['jira']) else '', ('Confluence → ' + cell_text(col['confluence'])) if cell_text(col['confluence']) else '', ('Tailieu → ' + cell_text(col['tailieu'])) if cell_text(col['tailieu']) else ''], '; ') + '.'"
+                "expr": "'Đã tách thành ' + cell_text(len(col['systems'])) + ' lượt cấp quyền: ' + join_text([('Jira → ' + cell_text(col['jira'])) if cell_text(col['jira']) else '', ('Confluence → ' + cell_text(col['confluence'])) if cell_text(col['confluence']) else ''], '; ') + '.'"
               }
             ]
           }
@@ -2380,7 +2519,7 @@
         "user_account",
         "access_rights"
       ],
-      "data_purpose": "Cấp quyền cho MỘT hệ thống (Jira, Confluence hoặc Tailieu) theo yêu cầu đã tách từ SR-10.1, sau khi một AMS khác xác nhận; chỉ đọc trạng thái, group/quyền của đúng tài khoản được yêu cầu (tối thiểu hoá, Nghị định 13/2023). Confluence: quyền space cho đúng người, không đổi thành viên group.",
+      "data_purpose": "Cấp quyền cho MỘT hệ thống (Jira hoặc Confluence) theo yêu cầu đã tách từ SR-10.1, sau khi một AMS khác xác nhận; chỉ đọc trạng thái, group/quyền của đúng tài khoản được yêu cầu (tối thiểu hoá, Nghị định 13/2023). Confluence: quyền space cho đúng người, không đổi thành viên group.",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_access_grant.jsonl",
       "option_exclusions": {
         "system_groups": [
@@ -2400,12 +2539,12 @@
         "examples": [
           "cấp quyền Confluence space đã tách từ yêu cầu SR-10.1",
           "lượt cấp quyền Jira riêng của một ticket xin quyền",
-          "cấp quyền Tailieu sau khi tách yêu cầu phân quyền",
           "cấp quyền xem space Confluence cho đúng một tài khoản",
           "chép quyền của group trên space cho người được cấp",
           "cấp vai trò project Jira trong lượt cấp quyền riêng",
           "lượt cấp quyền một hệ thống sau khi AMS duyệt",
-          "cấp quyền space Confluence theo userKey rồi đọc lại"
+          "cấp quyền space Confluence theo userKey rồi đọc lại",
+          "cấp group Jira cho một tài khoản sau khi tách yêu cầu phân quyền"
         ],
         "negative_examples": [
           "phân quyền IAM cho user mới",
@@ -2413,7 +2552,7 @@
           "NCC chưa thấy được PO do chưa được phân quyền nhãn"
         ]
       },
-      "version": "1.0.0",
+      "version": "2.0.0",
       "inputs": [
         {
           "name": "system",
@@ -2421,8 +2560,7 @@
           "required": true,
           "values": [
             "jira",
-            "confluence",
-            "tailieu"
+            "confluence"
           ],
           "advanced": true,
           "label": "Hệ thống của lượt cấp quyền này",
@@ -2572,15 +2710,6 @@
           "note": "Tên vai trò đúng như trên Jira, đi cùng 'Project Jira cần cấp quyền'; hệ thống tra id vai trò theo tên. Không bắt buộc: để trống thì AMS chọn group (hoặc gõ vai trò) trên phiếu. Tên không có trong project ⇒ phần Jira không gửi, câu báo liệt kê vai trò có sẵn."
         },
         {
-          "name": "doc_group",
-          "type": "string",
-          "required": false,
-          "advanced": false,
-          "max_length": 128,
-          "label": "Group Tailieu cần add",
-          "note": "Chỉ khi ticket yêu cầu quyền Tailieu."
-        },
-        {
           "name": "monitor",
           "type": "string",
           "required": false,
@@ -2713,20 +2842,14 @@
             "cql": "type=user and user=\"${s00_jira_username.rows_derived.0.jira_username}\""
           }
         },
-        "s02i_get_user_access": {
-          "guard": "system == 'tailieu' and doc_group",
-          "params": {
-            "username": "${s00_jira_username.rows_derived.0.jira_username}"
-          }
-        },
         "s03_approval": {
           "approver_role": "ams.approver",
           "approver_from": "${monitor?}",
-          "guard": "((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))) or (system == 'tailieu' and doc_group))",
+          "guard": "((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))))",
           "payload": {
             "title": "Cấp quyền ${system} cho tài khoản ${username} — ticket ${issue_key || 'xin qua chat'}",
             "summary": "Ticket ${issue_key || 'không có (xin qua chat hoặc AMS chủ động cấp)'}: «${s01_jira_get_issue.summary || '—'}» — người tạo ${s01_jira_get_issue.reporter || '—'}. Nội dung ticket: ${s01_jira_get_issue.description || '—'}. Người xin (đăng nhập Portal): ${initiator} · Người được cấp (tài khoản đã gõ): ${username}, tên trên Jira: ${s02a_jira_get_user_access.display_name || '—'} — hai tên khác nhau là xin hộ. Yêu cầu gốc: ${access_request}. Lý do / căn cứ: ${request_reason}. Tham chiếu (người xin tự ghi, hệ thống không đọc): ${reference || 'không có'}.",
-            "why": "Lượt này chỉ cấp hệ thống «${system}» (các hệ thống khác của cùng yêu cầu là lượt riêng). Jira — project đích: ${jira_project || 'không yêu cầu'}; group gợi ý (đang đứng trong vai trò «${s02e_role_groups.candidates.*.role}» của project đó): «${s02e_role_groups.groups}»; group sẽ cấp: ${jira_group || 'chưa chọn'}; vai trò project: ${jira_role || '—'}; tài khoản Jira: ${s02a_jira_get_user_access.name || 'không có hoặc không yêu cầu'}. Confluence — space ${space_key || 'AMS chọn trên phiếu'}: cấp QUYỀN SPACE cho đúng người (không thêm vào group); mặc định quyền xem (space.read); «giống group» ${group || 'không'} = chép quyền của group đó trên space, chỉ phần trong danh sách cho phép. ${s02m_conf_plan.rows_derived.0.card_text || ''} Group đang có quyền xem space: «${s02m_conf_plan.rows_derived.0.holders}». Trang: ${s02m_conf_plan.rows_derived.0.page_warning || 'không nêu trang'}. Tailieu — group ${doc_group || 'không yêu cầu'}. Người chưa từng đăng nhập hệ thống đó thì không nằm trong phiếu; nhờ họ đăng nhập rồi bấm «Em đăng nhập rồi, kiểm lại»."
+            "why": "Lượt này chỉ cấp hệ thống «${system}» (các hệ thống khác của cùng yêu cầu là lượt riêng). Jira — project đích: ${jira_project || 'không yêu cầu'}; group gợi ý (đang đứng trong vai trò «${s02e_role_groups.candidates.*.role}» của project đó): «${s02e_role_groups.groups}»; group sẽ cấp: ${jira_group || 'chưa chọn'}; vai trò project: ${jira_role || '—'}; tài khoản Jira: ${s02a_jira_get_user_access.name || 'không có hoặc không yêu cầu'}. Confluence — space ${space_key || 'AMS chọn trên phiếu'}: cấp QUYỀN SPACE cho đúng người (không thêm vào group); mặc định quyền xem (space.read); «giống group» ${group || 'không'} = chép quyền của group đó trên space, chỉ phần trong danh sách cho phép. ${s02m_conf_plan.rows_derived.0.card_text || ''} Group đang có quyền xem space: «${s02m_conf_plan.rows_derived.0.holders}». Trang: ${s02m_conf_plan.rows_derived.0.page_warning || 'không nêu trang'}. Người chưa từng đăng nhập hệ thống đó thì không nằm trong phiếu; nhờ họ đăng nhập rồi bấm «Em đăng nhập rồi, kiểm lại»."
           },
           "editable_inputs": [
             {
@@ -2844,8 +2967,7 @@
             {
               "name": "conf_operations",
               "multiple": true
-            },
-            "doc_group"
+            }
           ]
         },
         "s04a0_role_before": {
@@ -2853,17 +2975,17 @@
             "project_key": "${jira_project}",
             "role_id": "${s02c_role_id.matched.0.id}"
           },
-          "guard": "system == 'jira' and jira_project and jira_role and s02c_role_id.matched.0.id and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))) or (system == 'tailieu' and doc_group))"
+          "guard": "system == 'jira' and jira_project and jira_role and s02c_role_id.matched.0.id and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))))"
         },
         "s04a1_role_member_before": {
-          "guard": "system == 'jira' and jira_project and jira_role and s02c_role_id.matched.0.id and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))) or (system == 'tailieu' and doc_group))",
+          "guard": "system == 'jira' and jira_project and jira_role and s02c_role_id.matched.0.id and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))))",
           "inputs": {
             "entries": "${s04a0_role_before.actors}",
             "name": "${s00_jira_username.rows_derived.0.jira_username}"
           }
         },
         "s04a_jira_add_user_to_project_role": {
-          "guard": "system == 'jira' and jira_project and jira_role and s02c_role_id.matched.0.id and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))) or (system == 'tailieu' and doc_group)) and not s04a1_role_member_before.matched.0.name",
+          "guard": "system == 'jira' and jira_project and jira_role and s02c_role_id.matched.0.id and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size)))) and not s04a1_role_member_before.matched.0.name",
           "params": {
             "project_key": "${jira_project}",
             "role_id": "${s02c_role_id.matched.0.id}",
@@ -2894,7 +3016,7 @@
           }
         },
         "s04b_jira_add_user_to_group": {
-          "guard": "system == 'jira' and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))) or (system == 'tailieu' and doc_group))",
+          "guard": "system == 'jira' and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))))",
           "params": {
             "group": "${jira_group || s02e_role_groups.groups.0 || '—'}",
             "username": "${s00_jira_username.rows_derived.0.jira_username}"
@@ -2907,28 +3029,21 @@
             }
           }
         },
-        "s04d_grant_user_access": {
-          "guard": "system == 'tailieu' and doc_group and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))) or (system == 'tailieu' and doc_group))",
-          "params": {
-            "username": "${s00_jira_username.rows_derived.0.jira_username}",
-            "group": "${doc_group}"
-          }
-        },
         "s04e_jira_get_project_role": {
-          "guard": "system == 'jira' and jira_project and jira_role and s02c_role_id.matched.0.id and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))) or (system == 'tailieu' and doc_group))",
+          "guard": "system == 'jira' and jira_project and jira_role and s02c_role_id.matched.0.id and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))))",
           "params": {
             "project_key": "${jira_project}",
             "role_id": "${s02c_role_id.matched.0.id}"
           }
         },
         "s04f_role_actor": {
-          "guard": "system == 'jira' and jira_project and jira_role and s02c_role_id.matched.0.id and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))) or (system == 'tailieu' and doc_group))",
+          "guard": "system == 'jira' and jira_project and jira_role and s02c_role_id.matched.0.id and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))))",
           "inputs": {
             "name": "${s00_jira_username.rows_derived.0.jira_username}"
           }
         },
         "s04g_jira_get_user_access": {
-          "guard": "system == 'jira' and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))) or (system == 'tailieu' and doc_group))",
+          "guard": "system == 'jira' and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))))",
           "params": {
             "username": "${s00_jira_username.rows_derived.0.jira_username}"
           }
@@ -2950,24 +3065,20 @@
                 "expr": "('Confluence: quyền space ' + join_text(col['conf_ops'], ', ') + ' cho đúng tài khoản — space ' + cell_text(col['space_key'])) if col['conf_done'] and cell_text(col['space_key']) else ''"
               },
               {
-                "as": "doc_line",
-                "expr": "('Tailieu: group ' + cell_text(col['doc_group']) + ((' — mã audit ' + cell_text(col['doc_audit'])) if cell_text(col['doc_audit']) else '')) if cell_text(col['doc_group']) and cell_text(col['doc_audit']) else ''"
-              },
-              {
                 "as": "systems",
-                "expr": "join_text(['Jira' if col['jira_line'] else '', 'Confluence' if col['conf_line'] else '', 'Tailieu' if col['doc_line'] else ''], '/')"
+                "expr": "join_text(['Jira' if col['jira_line'] else '', 'Confluence' if col['conf_line'] else ''], '/')"
               },
               {
                 "as": "body",
-                "expr": "join_text(['Dear Anh/chị ' + (('[~' + cell_text(col['reporter']) + ']') if cell_text(col['reporter']) else ''), 'Em đã hỗ trợ phân quyền cho User ' + cell_text(col['username']) + ' vào ' + (col['systems'] or 'hệ thống') + ' rồi nhé', col['jira_line'], col['conf_line'], col['doc_line']], '\\n')"
+                "expr": "join_text(['Dear Anh/chị ' + (('[~' + cell_text(col['reporter']) + ']') if cell_text(col['reporter']) else ''), 'Em đã hỗ trợ phân quyền cho User ' + cell_text(col['username']) + ' vào ' + (col['systems'] or 'hệ thống') + ' rồi nhé', col['jira_line'], col['conf_line']], '\\n')"
               },
               {
                 "as": "result_text",
-                "expr": "'Đã cấp quyền cho User ' + cell_text(col['username']) + ' trên ' + (col['systems'] or 'hệ thống') + (('. ' + join_text([col['jira_line'], col['conf_line'], col['doc_line']], '; ')) if col['systems'] else '') + '.'"
+                "expr": "'Đã cấp quyền cho User ' + cell_text(col['username']) + ' trên ' + (col['systems'] or 'hệ thống') + (('. ' + join_text([col['jira_line'], col['conf_line']], '; ')) if col['systems'] else '') + '.'"
               }
             ]
           },
-          "guard": "issue_key and (jira_group or jira_project or space_key or doc_group) and (not (system == 'jira' and (jira_group or jira_project)) or ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and not jira_role and s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)) and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size)) and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))) or (system == 'tailieu' and doc_group)) and (not ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((not jira_role or s04f_role_actor.matched.0.name) and (not (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) or (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) or (s04g_jira_get_user_access.found and (jira_group || s02e_role_groups.groups.0) in s04g_jira_get_user_access.groups)) and (jira_role or (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)))))) and (not (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size) or s04j_conf_verify.rows_derived.0.verified)",
+          "guard": "issue_key and (jira_group or jira_project or space_key) and (not (system == 'jira' and (jira_group or jira_project)) or ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and not jira_role and s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)) and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size)) and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size)))) and (not ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((not jira_role or s04f_role_actor.matched.0.name) and (not (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) or (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) or (s04g_jira_get_user_access.found and (jira_group || s02e_role_groups.groups.0) in s04g_jira_get_user_access.groups)) and (jira_role or (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)))))) and (not (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size) or s04j_conf_verify.rows_derived.0.verified)",
           "inputs": {
             "rows": [
               {
@@ -2977,8 +3088,6 @@
                 "jira_group_added": "${s04b_jira_add_user_to_group.name || ''}",
                 "jira_role_added": "${s04a_jira_add_user_to_project_role.name || ''}",
                 "space_key": "${space_key || ''}",
-                "doc_group": "${doc_group || ''}",
-                "doc_audit": "${s04d_grant_user_access.audit_ref || ''}",
                 "conf_done": "${s04j_conf_verify.rows_derived.0.verified?}",
                 "conf_ops": "${s02m_conf_plan.rows_derived.0.allowed?}",
                 "system": "${system}"
@@ -2987,13 +3096,13 @@
           }
         },
         "s05a_jira_add_comment": {
-          "guard": "issue_key and (jira_group or jira_project or space_key or doc_group) and (not (system == 'jira' and (jira_group or jira_project)) or ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and not jira_role and s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)) and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size)) and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))) or (system == 'tailieu' and doc_group)) and (not ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((not jira_role or s04f_role_actor.matched.0.name) and (not (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) or (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) or (s04g_jira_get_user_access.found and (jira_group || s02e_role_groups.groups.0) in s04g_jira_get_user_access.groups)) and (jira_role or (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)))))) and (not (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size) or s04j_conf_verify.rows_derived.0.verified)",
+          "guard": "issue_key and (jira_group or jira_project or space_key) and (not (system == 'jira' and (jira_group or jira_project)) or ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and not jira_role and s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)) and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size)) and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size)))) and (not ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((not jira_role or s04f_role_actor.matched.0.name) and (not (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) or (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) or (s04g_jira_get_user_access.found and (jira_group || s02e_role_groups.groups.0) in s04g_jira_get_user_access.groups)) and (jira_role or (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)))))) and (not (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size) or s04j_conf_verify.rows_derived.0.verified)",
           "degrade_when_skipped": {
             "reason": "Chưa cấp quyền: chưa có phần nào của lượt này đủ điều kiện để cấp.",
-            "unless": "((system == 'jira' and (jira_group or jira_project)) or space_key or doc_group) and (not ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))) or (system == 'tailieu' and doc_group)) or ((not issue_key or not ((not (system == 'jira' and (jira_group or jira_project)) or ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and not jira_role and s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)) and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size)))) and (not ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((not jira_role or s04f_role_actor.matched.0.name) and (not (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) or (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) or (s04g_jira_get_user_access.found and (jira_group || s02e_role_groups.groups.0) in s04g_jira_get_user_access.groups)) and (jira_role or (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)))))) and (not (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size) or s04j_conf_verify.rows_derived.0.verified)))",
+            "unless": "((system == 'jira' and (jira_group or jira_project)) or space_key) and (not ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size)))) or ((not issue_key or not ((not (system == 'jira' and (jira_group or jira_project)) or ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and not jira_role and s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)) and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size)))) and (not ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((not jira_role or s04f_role_actor.matched.0.name) and (not (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) or (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) or (s04g_jira_get_user_access.found and (jira_group || s02e_role_groups.groups.0) in s04g_jira_get_user_access.groups)) and (jira_role or (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)))))) and (not (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size) or s04j_conf_verify.rows_derived.0.verified)))",
             "cases": [
               {
-                "when": "((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))) or (system == 'tailieu' and doc_group)) and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and not jira_role and not (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)))",
+                "when": "((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size)))) and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and not jira_role and not (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)))",
                 "reason": "AMS đã duyệt nhưng chưa chọn group hay vai trò Jira cho project ${jira_project} — chưa cấp gì trên Jira."
               },
               {
@@ -3005,7 +3114,7 @@
                 "reason": "Đã gửi lệnh cấp quyền nhưng chưa thấy group '${jira_group || s02e_role_groups.groups.0 || '—'}' trên Jira; nhờ AMS kiểm trực tiếp."
               },
               {
-                "when": "system == 'confluence' and (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size) and s02m_conf_plan.rows_derived.0.valid and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))) or (system == 'tailieu' and doc_group)) and not s04j_conf_verify.rows_derived.0.verified",
+                "when": "system == 'confluence' and (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size) and s02m_conf_plan.rows_derived.0.valid and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size)))) and not s04j_conf_verify.rows_derived.0.verified",
                 "reason": "Đã gửi lệnh cấp quyền space nhưng đọc lại chưa thấy đủ quyền của tài khoản trên space ${space_key} (còn thiếu: ${s04j_conf_verify.rows_derived.0.missing_text}); nhờ AMS kiểm trực tiếp — chưa báo đã cấp."
               }
             ]
@@ -3032,14 +3141,14 @@
               "cause": "Theo yêu cầu cấp quyền ${system} của ticket ${issue_key}, đã có xác nhận của người có thẩm quyền."
             }
           },
-          "guard": "issue_key and (jira_group or jira_project or space_key or doc_group) and (not (system == 'jira' and (jira_group or jira_project)) or ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and not jira_role and s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)) and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size)) and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))) or (system == 'tailieu' and doc_group)) and (not ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((not jira_role or s04f_role_actor.matched.0.name) and (not (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) or (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) or (s04g_jira_get_user_access.found and (jira_group || s02e_role_groups.groups.0) in s04g_jira_get_user_access.groups)) and (jira_role or (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)))))) and (not (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size) or s04j_conf_verify.rows_derived.0.verified)"
+          "guard": "issue_key and (jira_group or jira_project or space_key) and (not (system == 'jira' and (jira_group or jira_project)) or ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and not jira_role and s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)) and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size)) and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size)))) and (not ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((not jira_role or s04f_role_actor.matched.0.name) and (not (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) or (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) or (s04g_jira_get_user_access.found and (jira_group || s02e_role_groups.groups.0) in s04g_jira_get_user_access.groups)) and (jira_role or (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)))))) and (not (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size) or s04j_conf_verify.rows_derived.0.verified)"
         },
         "s05d_jira_comment_not_granted": {
           "params": {
-            "comment_body": "AMS đã duyệt yêu cầu phân quyền cho ${s00_jira_username.rows_derived.0.jira_username} (${access_request}) nhưng chưa cấp được — lý do: ${_skip_reasons || 'hệ thống ghi khi chạy'}. Nhờ AMS kiểm tra lại thông tin cần cấp (project và vai trò, group Jira, space/group Confluence hoặc group Tailieu) rồi xử lý tiếp.",
+            "comment_body": "AMS đã duyệt yêu cầu phân quyền cho ${s00_jira_username.rows_derived.0.jira_username} (${access_request}) nhưng chưa cấp được — lý do: ${_skip_reasons || 'hệ thống ghi khi chạy'}. Nhờ AMS kiểm tra lại thông tin cần cấp (project và vai trò, group Jira hoặc space/group Confluence) rồi xử lý tiếp.",
             "issue_key": "${issue_key}"
           },
-          "guard": "issue_key and (((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))) or (system == 'tailieu' and doc_group))) and not (issue_key and (jira_group or jira_project or space_key or doc_group) and (not (system == 'jira' and (jira_group or jira_project)) or ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and not jira_role and s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)) and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size)) and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))) or (system == 'tailieu' and doc_group)) and (not ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((not jira_role or s04f_role_actor.matched.0.name) and (not (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) or (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) or (s04g_jira_get_user_access.found and (jira_group || s02e_role_groups.groups.0) in s04g_jira_get_user_access.groups)) and (jira_role or (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)))))) and (not (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size) or s04j_conf_verify.rows_derived.0.verified))"
+          "guard": "issue_key and (((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))))) and not (issue_key and (jira_group or jira_project or space_key) and (not (system == 'jira' and (jira_group or jira_project)) or ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and not jira_role and s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)) and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size)) and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size)))) and (not ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((not jira_role or s04f_role_actor.matched.0.name) and (not (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) or (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) or (s04g_jira_get_user_access.found and (jira_group || s02e_role_groups.groups.0) in s04g_jira_get_user_access.groups)) and (jira_role or (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)))))) and (not (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size) or s04j_conf_verify.rows_derived.0.verified))"
         },
         "s02f_confluence_get_user": {
           "guard": "system == 'confluence' and space_key",
@@ -3163,7 +3272,7 @@
           }
         },
         "s04c_confluence_grant_space": {
-          "guard": "system == 'confluence' and (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size) and s02m_conf_plan.rows_derived.0.valid and s02m_conf_plan.rows_derived.0.has_grant and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))) or (system == 'tailieu' and doc_group))",
+          "guard": "system == 'confluence' and (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size) and s02m_conf_plan.rows_derived.0.valid and s02m_conf_plan.rows_derived.0.has_grant and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))))",
           "params": {
             "space_key": "${space_key}",
             "user_key": "${s02f_confluence_get_user.userKey}",
@@ -3215,13 +3324,13 @@
           }
         },
         "s04i_conf_permissions_after": {
-          "guard": "system == 'confluence' and (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size) and s02m_conf_plan.rows_derived.0.valid and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))) or (system == 'tailieu' and doc_group))",
+          "guard": "system == 'confluence' and (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size) and s02m_conf_plan.rows_derived.0.valid and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))))",
           "params": {
             "space_key": "${space_key}"
           }
         },
         "s04j_conf_verify": {
-          "guard": "system == 'confluence' and (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size) and s02m_conf_plan.rows_derived.0.valid and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))) or (system == 'tailieu' and doc_group))",
+          "guard": "system == 'confluence' and (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size) and s02m_conf_plan.rows_derived.0.valid and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size))))",
           "inputs": {
             "rows": [
               {

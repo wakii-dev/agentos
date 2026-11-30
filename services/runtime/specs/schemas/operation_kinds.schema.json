@@ -767,7 +767,9 @@
         "max_tokens": { "type": "integer", "minimum": 1, "maximum": 8192, "default": 1024 },
         "output": { "type": "string", "enum": ["text"], "default": "text", "description": "Shape of the op output. `text` returns the generated string." },
         "output_field": { "$ref": "#/$defs/fieldName", "description": "When the input is a table, write the generated text into this column instead of returning a bare string." },
-        "cost_budget_usd": { "type": "number", "minimum": 0, "description": "Per-op USD ceiling; may only TIGHTEN the global `settings.llm_op_cost_budget_usd`, never loosen it." }
+        "cost_budget_usd": { "type": "number", "minimum": 0, "description": "Per-op USD ceiling; may only TIGHTEN the global `settings.llm_op_cost_budget_usd`, never loosen it." },
+        "ground_identifiers": { "type": "boolean", "default": false, "description": "#2570. When true, every long number (>= 5 digits, grouped forms included) and letter+digit code in the generated text must be found verbatim in the prompt data (leaf values of every `${ref}`) or the fixed prompt text; otherwise the text is replaced by `ungrounded_fallback`, a note goes to `summary.notes` and `agentos_llm_ungrounded_total{feature,kind}` is incremented. Off = the op behaves exactly as before. Not applied in a trial/mock. Accepted limits: operations/_llm_grounding.py." },
+        "ungrounded_fallback": { "type": "string", "default": "", "description": "#2570. Text returned instead of the generated text when `ground_identifiers` rejects it; `${ref}` placeholders are substituted like `prompt` (`${ref?}` = optional, empty when missing)." }
       },
       "additionalProperties": false
     },
@@ -845,6 +847,15 @@
       },
       "additionalProperties": false
     },
+    "params_target_readiness": {
+      "type": "object",
+      "description": "#2559 (target-readiness): mỗi dòng của bảng tra cứu → target_cause ('' | not_published | not_found) + target_unready_id theo ĐÚNG luật của cổng chuyển giao (tenant, rồi trạng thái published); dòng không chạy được thành dòng left-only (cột bên phải của phép nối = null). Tenant chỉ lấy từ lượt chạy — không có tham số tenant; đọc kho lỗi ⇒ OperationError (operations/target_readiness.py).",
+      "required": ["workflow_column"],
+      "properties": {
+        "workflow_column": { "$ref": "#/$defs/fieldName", "description": "Cột của bảng tra cứu chứa id quy trình đích." }
+      },
+      "additionalProperties": false
+    },
     "params_path_template_lookup": {
       "type": "object",
       "description": "ams-log-trace-worker T-2b: mỗi dòng → dòng bảng mẫu khớp (method, mẫu path có biến {name}); mẫu cụ thể nhất thắng, hoà ⇒ ambiguous (operations/path_template_lookup.py).",
@@ -904,7 +915,7 @@
       "required": ["id", "kind", "params"],
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
-        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness", "requester_version", "path_template_lookup", "plan_time_slices"] },
+        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness", "requester_version", "path_template_lookup", "plan_time_slices", "target_readiness"] },
         "description": { "type": "string", "description": "Human-readable, one-line summary of what this operation does (shown in the Đầu vào→Thao tác→Đầu ra view); traces to source_br." },
         "source_br": { "type": "array", "items": { "type": "string" }, "description": "Business-rule ids this operation implements." },
         "input_ref": {
@@ -951,7 +962,8 @@
         { "if": { "properties": { "kind": { "const": "comment_staleness" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_comment_staleness" } } } },
         { "if": { "properties": { "kind": { "const": "requester_version" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_requester_version" } } } },
         { "if": { "properties": { "kind": { "const": "path_template_lookup" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_path_template_lookup" } } } },
-        { "if": { "properties": { "kind": { "const": "plan_time_slices" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_plan_time_slices" } } } }
+        { "if": { "properties": { "kind": { "const": "plan_time_slices" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_plan_time_slices" } } } },
+        { "if": { "properties": { "kind": { "const": "target_readiness" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_target_readiness" } } } }
       ],
       "additionalProperties": false
     }

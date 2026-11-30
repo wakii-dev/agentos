@@ -38,7 +38,6 @@ PACK_ID = "ams-w4-channel-integration-check"
 WF = "wf_ams_inc_02_2"
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden" / f"{WF}.jsonl"
 MON = "monitor.mau01@mock.example"
-GREET = "Dear anh/chị [~reporter],"
 AS_MONITOR = ("ict-pim-portal-read", "ict-product-read", "ict-product-search")
 #: step → the list its one item comes from
 READS = {"s00d_get_upc_only": "${s00c_inputs.rows_derived.0.upc_items}",
@@ -228,20 +227,30 @@ def _ci_inputs(target: str) -> set[str]:
 
 
 def test_the_hand_off_cards_follow_the_standard():
-    steps = _steps()
+    pack = load_pack(PACK_ID)
+    steps = _steps(pack)
     w102, w104 = steps["s03f_handoff"]["params"], steps["s03e_reply_handoff"]["params"]
     assert w102["business_keys"] == ["assignee_team", "pl", "monitor", "ticket_note"]
     assert w104["business_keys"] == ["result", "cause", "requester_action", "greeting"]
     assert (w102["item_key"], w102["single_card"]) == ("${issue_key}:conclusion", True)
     assert (w104["item_key"], w104["single_card"]) == ("${issue_key}:reply", True)
     assert w102["item_version"] == w104["item_version"] == "${s00a_jira_get_issue.updated?}"
-    assert w102["handoff_inputs"]["pl"] == "${pl || ''}"                 # never the conclusion code (#2386)
+    assert w102["handoff_inputs"]["pl"] == "${pl || s03d_ticket_note.rows_derived.0.conclusion_pl}"
     assert w102["handoff_inputs"]["monitor"] == "${s00a_jira_get_issue.monitor_name?}"
     assert set(w102["handoff_inputs"]) <= _ci_inputs("wf_ams_w1_02")
     assert w104["handoff_inputs"]["keep_status"] is True
+    assert w104["handoff_inputs"]["evidence_files"] == "${s03d_ticket_note.rows_derived.0.evidence_files}"
     assert set(w104["handoff_inputs"]) <= _ci_inputs("wf_ams_w1_04")
     assert steps["s03c_evidence"]["skill_ref"] == {"skill_id": "table_evidence_image", "version": "1.1.0"}
     assert {steps[s]["skill_ref"]["version"] for s in ("s03e_reply_handoff", "s03f_handoff")} == {"1.3.0"}
+    # AD-28: FADS · INC-02.2 · spec_mismatch -> PL ICT2.1 in ams_w4_conclusions (Assignee DoanNT19 in W1)
+    concl = next(t for t in pack["tables"] if t["name"] == "ams_w4_conclusions")
+    assert concl["version"] == "1.1.0"
+    assert {"use_case": "INC-02.2", "project": "FADS", "conclusion": "spec_mismatch",
+            "pl": "ICT2.1", "in_masterdata": True, "labels": []} in concl["rows"]
+    w1 = load_pack("ams-w1-ticket-coordination")
+    by_pl = next(t for t in w1["tables"] if t["name"] == "ams_assignee_by_pl")["rows"]
+    assert any(r["project"] == "FADS" and r["pl"] == "ICT2.1" and r["assignee"] == "DoanNT19" for r in by_pl)
 
 
 def test_each_golden_run_sends_exactly_one_card_the_right_way(tmp_path, monkeypatch):
@@ -258,18 +267,53 @@ def test_each_golden_run_sends_exactly_one_card_the_right_way(tmp_path, monkeypa
         sent = _resolve_value(steps[sid]["inputs"], vars_)["inputs"]
         # .get, never [] : a missing key must FAIL the assertion (a KeyError would read as a skip)
         if sid == "s03f_handoff":
-            assert sent.get("pl") == (case["trigger"]["inputs"].get("pl") or ""), case["id"]
+            want_pl = case["trigger"]["inputs"].get("pl") or ("ICT2.1" if decision == "spec_mismatch" else "")
+            assert sent.get("pl") == want_pl, case["id"]
             assert sent.get("pl") != decision and sent.get("monitor") == "monitor.mau01", case["id"]
             assert sent.get("assignee_team") == "" and sent.get("evidence_ref"), case["id"]
+            assert sent.get("skip_narrative") is True, case["id"]
             assert str(sent.get("evidence_filename") or "").startswith("inc-02-2-evidence-"), case["id"]
+            note = str(sent.get("ticket_note") or "")
+            is_app = _records(vars_["s00c_inputs"]["rows_derived"])[0]["channel"] == "app"
+            want_hdr = "||Thông số||PIM||Web||Ảnh App||Kết quả||" if is_app else "||Thông số||PIM||Web||Kết quả||"
+            assert "Requester báo:" in note and "SKU:" in note and "Kết luận:" in note, case["id"]
+            if decision == "spec_mismatch":
+                assert want_hdr in note, case["id"]
+            else:
+                assert "Thông số chưa đối chiếu được:" in note and want_hdr not in note, case["id"]
+            if _records(vars_["s02e_spec_compare"]["rows_derived"])[0]["named_rows_n"] == 0:
+                assert "không xác định được thông số requester nêu" in note.lower(), case["id"]
             cards["wf_ams_w1_02"] += 1
         else:
             assert sent.get("keep_status") is True, case["id"]
-            assert sent.get("greeting") == (GREET if decision in TO_REQ else ""), case["id"]
+            issue = (case.get("mock", {}).get("records", {}).get("jira-requester-read") or [{}])[0].get(
+                "outputs", {}).get("jira_get_issue", {})
+            rname, rdisp = str(issue.get("reporter_name") or ""), str(issue.get("reporter") or "")
+            want_greet = (f"Dear anh/chị [~{rname}]," if rname else (f"Dear anh/chị {rdisp}," if rdisp else "Dear anh/chị,"))
+            assert sent.get("greeting") == (want_greet if decision in TO_REQ else ""), case["id"]
+            assert "[~reporter]" not in str(sent.get("greeting") or ""), case["id"]
+            ev_files = sent.get("evidence_files") or []
+            if decision == "spec_match":
+                cmp0 = _records(vars_["s02e_spec_compare"]["rows_derived"])[0]
+                cause = str(sent.get("cause") or "")
+                is_app = _records(vars_["s00c_inputs"]["rows_derived"])[0]["channel"] == "app"
+                want_hdr = "||Thông số||PIM||Web||Ảnh App||Kết quả||" if is_app else "||Thông số||PIM||Web||Kết quả||"
+                assert want_hdr not in cause, case["id"]
+                if cmp0["n_compared"] == 0 and cmp0.get("n_both_empty_named", 0) > 0:
+                    assert ev_files == [], case["id"]
+                    assert "chưa có dữ liệu" in cause and "ảnh đính kèm" not in cause, case["id"]
+                else:
+                    assert len(ev_files) == 1 and ev_files[0].get("ref") and str(
+                        ev_files[0].get("filename") or "").startswith("inc-02-2-evidence-"), case["id"]
+                    assert "Requester báo:" in cause and "Đã đối chiếu" in cause and "Chi tiết trong ảnh đính kèm." in cause, case["id"]
+                    if cmp0["named_rows_n"] == 0:
+                        assert "không xác định được thông số requester nêu" in cause.lower(), case["id"]
+            else:
+                assert ev_files == [], case["id"]
             cards["wf_ams_w1_04"] += 1
         # AD-21: the used-device long code never reaches a card
         assert "MDT-MOCK" not in json.dumps(sent, ensure_ascii=False), case["id"]
-    assert cards["wf_ams_w1_02"] >= 9 and cards["wf_ams_w1_04"] >= 18 and cards["none"] >= 4
+    assert cards["wf_ams_w1_02"] >= 11 and cards["wf_ams_w1_04"] >= 20 and cards["none"] >= 4
 
 
 def test_the_used_device_code_stays_out_of_the_result_and_the_evidence(tmp_path, monkeypatch):

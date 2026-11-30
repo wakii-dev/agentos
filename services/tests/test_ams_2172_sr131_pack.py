@@ -49,9 +49,10 @@ def test_the_fragment_replaces_the_draft_workflow_and_equals_the_generator():
     assert json.dumps(_wf(), ensure_ascii=False, sort_keys=True) == json.dumps(gen, ensure_ascii=False, sort_keys=True)
     assert [w["id"] for w in _pack()["workflows"]].count(WF) == 1
     assert f"workflow:{WF}" in _pack()["intent_labels"]
-    # 2.2.1: links / Jira images leave the date scan, need_info back to the reporter (live 26/11);
+    # 2.2.2 (#2562): result card for s00r_required's agent_comment_note; 2.2.1: links / Jira images
+    # leave the date scan, need_info back to the reporter (live 26/11);
     # #2474 2.2.0: system_sent note counts the messages; 2.1.0: INC-08.1 standard (ticket read, one W1-02 card)
-    assert _wf()["version"] == "2.2.1"
+    assert _wf()["version"] == "2.2.2"
 
 
 def test_the_window_comes_from_the_list_messages_1_1_0_contract_and_the_old_skill_stays():
@@ -388,7 +389,7 @@ def test_the_golden_covers_the_window_shapes_the_decisions_the_ticket_read_and_t
         "missing_date_need_info_no_jira_write", "missing_phone_and_date_need_info", "out_of_scope_project_stops",
         "ptt_error_fails_loud", "two_dates_in_ticket_need_info", "date_after_created_is_last_year",
         "day_inside_other_day_need_info", "bare_hour_and_time_whole_day", "impossible_date_need_info",
-        "chatbot_upload_image_date_in_link"}
+        "chatbot_upload_image_date_in_link", "own_comment_excluded_note_reaches_card"}
     got = {cid: c["expect"]["decisions"] for cid, c in cases.items()}
     win = "outputs.s00d_window.rows_derived.0."
     s00c = "outputs.s00c_ticket_fields.rows_derived.0."
@@ -502,3 +503,26 @@ def test_a_phone_is_never_joined_across_two_lines():
     gate = _gate13("ma don 0900\n000 131 khach nhan otp ngay 06/11")
     r = _s00c(gate["key"], raw=gate["ticket_raw"])
     assert (r["phone"], r["state"]) == ("", "need_info")
+
+
+def _note_cards(wf: dict) -> list[dict]:
+    return [c for c in wf["definition"].get("result_steps") or []
+            if c["step"] == "s00r_required" and "agent_comment_note" in c["columns"]]
+
+
+def test_the_agent_comment_note_reaches_a_result_card_and_the_golden_asserts_it():
+    """#2562 (2.2.2): the note of ``s00r_required`` (comments AgentOS wrote and the gate dropped, ledger rows with no
+    readable time) is shown on a result card, labelled, and the golden case where an AgentOS comment was excluded pins
+    the exact note the card shows. Red when the card is removed: the first assert fails (and so does
+    test_ams_2403_agent_comments::test_warnings_are_declared_on_result_cards[wf_ams_sr_13_1])."""
+    card, = _note_cards(_wf())
+    assert card["labels"]["agent_comment_note"] == "Ghi chú lịch sử bình luận"
+    case = next(c for c in map(json.loads, (GOLDEN / f"{WF}.jsonl").read_text("utf-8").splitlines()[1:])
+                if c["id"] == "own_comment_excluded_note_reaches_card")
+    dec = case["expect"]["decisions"]
+    assert dec["outputs.s00r_required.rows_derived.0._excluded_comments"] == 1
+    assert dec["outputs.s00r_required.rows_derived.0.agent_comment_note"].startswith("Đã bỏ 1 bình luận")
+    assert case["mock"]["records"]["agentos-tool-invocations"], "the ledger row that makes the exclusion"
+    gone = json.loads(json.dumps(_wf()))
+    gone["definition"]["result_steps"] = [c for c in gone["definition"]["result_steps"] if c["step"] != "s00r_required"]
+    assert _note_cards(gone) == []

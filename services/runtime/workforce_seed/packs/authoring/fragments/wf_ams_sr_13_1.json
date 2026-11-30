@@ -4,7 +4,8 @@
     "Rebase on ci 72f19c5d (#2259, spec ams-w1-02-single-card R-5): s06b_handoff_project pins workflow_handoff@1.3.0 with item_key ${issue_key}:conclusion, single_card true, business_keys [assignee, pl]; no item_version (this workflow reads no Jira issue) and no monitor (none is chosen here), as SR-02.1 / SR-03.1.",
     "2.1.0 (spec ams-sr-13-1, chuẩn INC-08.1, #2172 tiếp): bỏ s01_jira_add_comment + nhánh missing_info (thiếu dữ liệu: W1 hỏi; UC need_info — thiếu SĐT / ngày, hoặc ticket nêu nhiều ngày khác nhau (mọi ngày dd/mm; «-» / «.» chỉ khi có năm hoặc sau «ngày» / «hôm») — chuyển MỘT thẻ WF-W1-02 không PL nhờ Requester bổ sung, W1-02 giữ trạng thái); s00a/s00r/s00c đọc SĐT + ngày + giờ từ ticket theo bảng W1 (nhập khi chạy thắng), s00d khung giờ; MỘT workflow_handoff 1.3.0 → wf_ams_w1_02 cho system_sent / not_sent / need_info (item_version, monitor, reply_result / reply_cause, ảnh table_evidence_image 1.0.0); PTT giữ skill_owner_secret (phương án A).",
     "#2474 (2026-11-26): wf_ams_sr_13_1 2.2.0 — nhánh system_sent của s05_text.ticket_note nêu số tin theo trạng thái (s02b_count.status_counts, nhãn chung status_labels với lines); nhánh need_info bỏ câu «Nhờ Requester bổ sung trên ticket.»; W1-02 1.46.0 bỏ đoạn tóm tắt kết luận của mô hình khi lượt có ghi chú. reply_result / reply_cause không đổi.",
-    "#2172 (2026-11-26, test live TADS-67627 run_20480fe307314fdd + tester TADS-67664): wf_ams_sr_13_1 2.2.1 — s00c bỏ đường dẫn http(s) và ảnh Jira !…! khỏi chữ quét ngày / giờ / SĐT (ảnh upload «…/2026-11-07/6aee…» không còn thành ngày 7/6); ngày-tháng có biên phải (?![0-9A-Za-z]); need_info bàn giao W1-02 assignee = người tạo ticket (reporter_name), confirmed = false, không PL ⇒ W1-02 không chuyển trạng thái."
+    "#2172 (2026-11-26, test live TADS-67627 run_20480fe307314fdd + tester TADS-67664): wf_ams_sr_13_1 2.2.1 — s00c bỏ đường dẫn http(s) và ảnh Jira !…! khỏi chữ quét ngày / giờ / SĐT (ảnh upload «…/2026-11-07/6aee…» không còn thành ngày 7/6); ngày-tháng có biên phải (?![0-9A-Za-z]); need_info bàn giao W1-02 assignee = người tạo ticket (reporter_name), confirmed = false, không PL ⇒ W1-02 không chuyển trạng thái.",
+    "#2562 (2026-11-29): wf_ams_sr_13_1 2.2.2 — thẻ kết quả mới cho s00r_required (cột agent_comment_note, nhãn «Ghi chú lịch sử bình luận», như wf_ams_sr_23_3): cảnh báo của kỹ năng ticket_agent_comments (bản ghi lịch sử chưa đọc được thời gian; số bình luận của AgentOS đã bỏ khỏi chữ ticket) từ 2.1.0 không hiện trên thẻ nào nên Monitor không thấy. Chỉ thêm thẻ: bước, bàn giao và kết luận không đổi; pack_version giữ 0.7.13."
   ],
   "workflow": {
     "data_classes": [
@@ -472,6 +473,15 @@
               "not_sent": "Không có tin trong khung",
               "need_info": "Thiếu SĐT hoặc ngày nhận tin"
             }
+          }
+        },
+        {
+          "step": "s00r_required",
+          "columns": [
+            "agent_comment_note"
+          ],
+          "labels": {
+            "agent_comment_note": "Ghi chú lịch sử bình luận"
           }
         }
       ],
@@ -1216,7 +1226,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.2.1",
+    "version": "2.2.2",
     "approver_role": "ams.approver"
   },
   "external_tables": [
