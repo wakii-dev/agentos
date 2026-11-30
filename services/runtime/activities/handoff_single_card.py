@@ -167,7 +167,11 @@ def says_less(old: dict[str, Any], new: dict[str, Any], business_keys: list[str]
     """Whether ``new`` adds nothing to ``old``: every ``business_keys`` name that differs after
     :func:`normalise` is blank on ``new`` and set on ``old``. A name blank on both sides is not
     a difference; no difference at all is vacuously true. Empty ``business_keys`` ⇒ ``False``
-    (certain evidence only). Not a second sameness: :func:`same_business` stays the one."""
+    (certain evidence only). Not a second sameness: :func:`same_business` stays the one.
+
+    A card value of ``False`` / ``0`` against ``None`` / absent on the new hand counts as
+    "says less" on purpose: ``False`` / ``0`` are values (not blank) on the card, while the new
+    hand states nothing for that name, so it adds nothing and must not cancel the card."""
     if not business_keys:
         return False
     for name in business_keys:
@@ -293,8 +297,13 @@ def decide(store: Any, *, found: dict[str, Any] | None, old_inputs: dict[str, An
     reason = SUPERSEDE_REASON
     if says_less(old_inputs, new_inputs, business_keys):    # data gate first: no DB read
         root = _root_of(store, run_id, tenant_id)
+        # "Person" is ``run_owner.is_person_initiator``: a BLOCKLIST (``NON_PERSON_INITIATORS``).
+        # An automatic initiator not on it (e.g. a rerun that keeps the spawn origin as its
+        # initiator, a service principal) is read as a person, so its pending card is kept
+        # against blank hands; bounded by the card TTL, nothing is written on a yield.
         if root is not None and is_person_initiator(root):
-            return Verdict({**found, "reuse_reason": PERSON_CHAIN})
+            return Verdict({**found, "reuse_reason": PERSON_CHAIN, "audit_extra": {
+                "root_run_id": root.get("run_id"), "root_initiator_kind": "person"}})
         if root is None or not str(root.get("initiator") or "").strip():
             reason = ROOT_UNKNOWN
     closed = supersede(store, run_id, tenant_id=tenant_id)
@@ -335,8 +344,7 @@ async def cancel_durable(run_ids: list[str]) -> None:
             logger.exception("superseded run %s: durable workflow cancel failed", run_id)
 
 
-__all__ = ["BUMPED", "BUMPED_EVENT", "DONE", "OWN_RETRY", "PERSON_CHAIN", "RUNNING", "SUPERSEDED_DECIDER",
-           "SUPERSEDED_EVENT", "SUPERSEDED_RUN_ERROR", "Verdict", "bump", "cancel_durable",
-           "decide", "lock", "normalise", "options", "same_business", "says_less",
-           "supersede",
-           "superseded_by"]
+__all__ = ["BUMPED", "BUMPED_EVENT", "DONE", "OWN_RETRY", "PERSON_CHAIN", "RUNNING",
+           "SUPERSEDED_DECIDER", "SUPERSEDED_EVENT", "SUPERSEDED_RUN_ERROR", "Verdict", "bump",
+           "cancel_durable", "decide", "lock", "normalise", "options", "same_business",
+           "says_less", "supersede", "superseded_by"]

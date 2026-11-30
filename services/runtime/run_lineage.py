@@ -41,7 +41,8 @@ def _chain(store: Any, conn: Any, run_id: str | None, tenant_id: str | None = No
     tenant (``tenant_id`` given; an empty tenant never matches), a cycle, or the
     ``handoff.MAX_DEPTH`` bound (+1 for the run itself). The caller tells "reached the root"
     (the last row has no parent) from "cut short" (it has one)."""
-    from .activities.handoff import MAX_DEPTH  # the ONE chain-depth bound (lazy: imports temporalio)
+    # the ONE chain-depth bound (lazy: imports temporalio)
+    from .activities.handoff import MAX_DEPTH
 
     seen: set[str] = set()
     cursor = run_id

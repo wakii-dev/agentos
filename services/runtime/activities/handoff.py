@@ -394,7 +394,8 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
                                  "child_run_id": existing["run_id"], "item_key": item_key,
                                  "child_status": existing["status"],
                                  "item_version": item_version,
-                                 "reuse_reason": existing.get("reuse_reason")})
+                                 "reuse_reason": existing.get("reuse_reason"),
+                                 **(existing.get("audit_extra") or {})})
             out = {"spawn_key": existing["spawn_key"], "run_id": existing["run_id"],
                    "workflow_id": target_id, "inputs": _inputs_of(existing["inputs_json"]),
                    "dispatched": existing["dispatched_at"] is not None, **derive_refs}
