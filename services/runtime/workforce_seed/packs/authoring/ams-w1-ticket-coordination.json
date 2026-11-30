@@ -2006,6 +2006,10 @@
           },
           "params": {
             "instruction": "Tóm tắt vấn đề requester gặp trong ticket cho team dự án, ngắn gọn (1–3 câu), chỉ từ tiêu đề và mô tả ticket. Không nêu dữ liệu đã kiểm hay kết luận (lượt này chưa có kết luận của quy trình kiểm tra), không nêu PL, người phụ trách, hạn xử lý, Epic, việc cần team dự án làm, thông tin đọc từ ảnh."
+          },
+          "skill_ref": {
+            "skill_id": "text_draft",
+            "version": "1.1.0"
           }
         },
         "s05_approval": {
@@ -2071,7 +2075,7 @@
         }
       },
       "status": "published",
-      "version": "1.52.1"
+      "version": "1.53.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [

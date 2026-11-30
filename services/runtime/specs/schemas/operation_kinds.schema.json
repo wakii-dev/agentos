@@ -767,7 +767,9 @@
         "max_tokens": { "type": "integer", "minimum": 1, "maximum": 8192, "default": 1024 },
         "output": { "type": "string", "enum": ["text"], "default": "text", "description": "Shape of the op output. `text` returns the generated string." },
         "output_field": { "$ref": "#/$defs/fieldName", "description": "When the input is a table, write the generated text into this column instead of returning a bare string." },
-        "cost_budget_usd": { "type": "number", "minimum": 0, "description": "Per-op USD ceiling; may only TIGHTEN the global `settings.llm_op_cost_budget_usd`, never loosen it." }
+        "cost_budget_usd": { "type": "number", "minimum": 0, "description": "Per-op USD ceiling; may only TIGHTEN the global `settings.llm_op_cost_budget_usd`, never loosen it." },
+        "ground_identifiers": { "type": "boolean", "default": false, "description": "#2570. When true, every long number (>= 5 digits, grouped forms included) and letter+digit code in the generated text must be found verbatim in the prompt data (leaf values of every `${ref}`) or the fixed prompt text; otherwise the text is replaced by `ungrounded_fallback`, a note goes to `summary.notes` and `agentos_llm_ungrounded_total{feature,kind}` is incremented. Off = the op behaves exactly as before. Not applied in a trial/mock. Accepted limits: operations/_llm_grounding.py." },
+        "ungrounded_fallback": { "type": "string", "default": "", "description": "#2570. Text returned instead of the generated text when `ground_identifiers` rejects it; `${ref}` placeholders are substituted like `prompt` (`${ref?}` = optional, empty when missing)." }
       },
       "additionalProperties": false
     },

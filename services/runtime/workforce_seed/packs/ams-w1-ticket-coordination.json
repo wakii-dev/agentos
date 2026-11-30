@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2570 (2026-11-30): W1-02 1.53.0 — s04_narrative và s04k_conclusion_narrative dùng text_draft 1.1.0: số/mã trong câu tóm tắt do mô hình viết phải có nguyên văn trong mô tả phiếu, lệch ⇒ bỏ câu, comment có câu dự phòng cố định; s04k thêm input fallback_tail lấy từ cột dẫn xuất fallback_tail của s02e_transform (kết quả kiểm tra, lý do — ref có ? nên thiếu reply_* không làm hỏng lượt). Không đổi chỉ dẫn hai bước, tier, step duyệt.",
     "#2569 (2026-11-30, vận hành TADS-67787): W1-01 1.83.0 / 1.83.1 — phiếu chat «Chạy tiếp ticket …» (s06_chat_confirm, s06m_chat_confirm_monitor) bỏ ô PL: PL ghi ở bước kết luận (W1-02) theo cấu hình / kết luận của use case; s07g_chat_decided tự lấy plan_pl khi không có pl nhập tay. Dòng «PL: … (ghi lên Jira ở bước kết luận)» chỉ để xem. 1.83.1 (review): s07g pl_hand = plan_pl — không ô PL trên phiếu ⇒ PL người gọi truyền sẵn (chat / form) không bao giờ được chuyển.",
     "#2321 (2026-11-30, spec ams-inc-02-1-aegis T-9 / R-13 / AD-14): W1-01 1.82.0 (trên 1.81.0 của #2559), ams_use_case_keywords 1.25.0 — thêm năm dòng FADS · INC-02.1 của AD-14 (một cụm trọng số 1 + bốn cụm phụ 0,25); s07c_action.allowed_targets thêm wf_ams_inc_02_1 theo luật derive published_routes vì INC-02.1 đã published. handoff_inputs không đổi.",
     "#2559 (spec target-readiness): W1-01 1.81.0 — a ticket whose route workflow is not published (or not installed) in the ticket's tenant no longer ends in a FAILED run (TargetNotReady at the hand-off): s07b_route reads table_lookup@1.1.0 (library-table 1.30.0, workflow_column workflow_id) whose op target_readiness blanks the route row (the existing 'no route' state: 23 consumers unchanged) and writes target_cause ('' | not_published | not_found); s03_evaluator gets the fact route_cause, use_case_unknown only for a route with no cause, and the check use_case_unavailable (so the W1-02 ticket_note never says «chưa nhận diện được use case» for a recognised code); s07c_action.degrade_when_skipped: the no-route case needs cause == '' and two new cases (each ending `and not tracking skip`) give the not_published / not_found sentence — one ROUTE sentence per terminal case, AMS chọn quy trình và chạy tay, no card, no comment, no hand-off. wf_ams_w1_01 only; pack_version unchanged.",
@@ -7804,7 +7805,9 @@
                   "no_conclusion": "${s00_run_inputs.rows_derived.0.no_conclusion_run?}",
                   "nc_reason": "${s00_run_inputs.rows_derived.0.nc_reason_in?}",
                   "issue_type_to": "${issue_type_to || ''}",
-                  "issue_type_now": "${s02a_jira_get_issue.issuetype || issue_type || ''}"
+                  "issue_type_now": "${s02a_jira_get_issue.issuetype || issue_type || ''}",
+                  "reply_result": "${reply_result?}",
+                  "reply_cause": "${reply_cause?}"
                 }
               ]
             },
@@ -7963,6 +7966,10 @@
                   "expr": "bool(col['note_text'])"
                 },
                 {
+                  "as": "fallback_tail",
+                  "expr": "('\\nKết quả kiểm tra: ' + cell_text(map_value('reply_result', col, '')) + (('\\nLý do: ' + cell_text(map_value('reply_cause', col, ''))) if cell_text(map_value('reply_cause', col, '')) else '')) if cell_text(map_value('reply_result', col, '')) else ''"
+                },
+                {
                   "as": "monitor_only_block",
                   "expr": "'\\n\\nLượt này chỉ gắn Monitor; PL và người phụ trách sẽ được gắn sau khi có kết luận.' if cell_text(map_value('monitor_only', col, '')) in ['True', 'true', '1'] else ''"
                 },
@@ -8080,7 +8087,7 @@
             },
             "skill_ref": {
               "skill_id": "text_draft",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#4",
             "title": "Tóm tắt vấn đề requester gặp cho team dự án",
@@ -8101,14 +8108,15 @@
                   "result": "${reply_result?}",
                   "cause": "${reply_cause?}"
                 }
-              }
+              },
+              "fallback_tail": "${s02e_transform.rows_derived.0.fallback_tail?}"
             },
             "params": {
               "instruction": "Tóm tắt ticket cho team dự án, ngắn gọn, theo ba ý: vấn đề requester gặp (từ tiêu đề, mô tả); dữ liệu đã kiểm và kết luận (chỉ từ mục conclusion). Không nêu PL, người phụ trách, hạn xử lý, Epic, việc cần team dự án làm, thông tin đọc từ ảnh."
             },
             "skill_ref": {
               "skill_id": "text_draft",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#4k",
             "title": "Lượt có kết luận: tóm tắt vấn đề + dữ liệu đã kiểm + kết luận cho team dự án",
@@ -10119,7 +10127,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.52.1"
+      "version": "1.53.0"
     },
     {
       "data_classes": [
