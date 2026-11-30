@@ -583,7 +583,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.14",
+  "pack_version": "0.7.15",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
