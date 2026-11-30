@@ -289,14 +289,19 @@ def test_each_golden_run_sends_exactly_one_card_the_right_way(tmp_path, monkeypa
             assert "[~reporter]" not in str(sent.get("greeting") or ""), case["id"]
             ev_files = sent.get("evidence_files") or []
             if decision == "spec_match":
-                assert len(ev_files) == 1 and ev_files[0].get("ref") and str(
-                    ev_files[0].get("filename") or "").startswith("inc-02-2-evidence-"), case["id"]
+                cmp0 = _records(vars_["s02e_spec_compare"]["rows_derived"])[0]
                 cause = str(sent.get("cause") or "")
                 is_app = _records(vars_["s00c_inputs"]["rows_derived"])[0]["channel"] == "app"
                 want_hdr = "||Thông số||PIM||Web||Ảnh App||Kết quả||" if is_app else "||Thông số||PIM||Web||Kết quả||"
-                assert want_hdr in cause and "Requester báo:" in cause and "SKU:" in cause and "Kết luận:" in cause, case["id"]
-                if _records(vars_["s02e_spec_compare"]["rows_derived"])[0]["named_rows_n"] == 0:
-                    assert "không xác định được thông số requester nêu" in cause.lower(), case["id"]
+                if cmp0["n_compared"] == 0 and cmp0.get("n_both_empty_named", 0) > 0:
+                    assert ev_files == [], case["id"]
+                    assert want_hdr not in cause and "chưa có dữ liệu" in cause, case["id"]
+                else:
+                    assert len(ev_files) == 1 and ev_files[0].get("ref") and str(
+                        ev_files[0].get("filename") or "").startswith("inc-02-2-evidence-"), case["id"]
+                    assert want_hdr in cause and "Requester báo:" in cause and "SKU:" in cause and "Kết luận:" in cause, case["id"]
+                    if cmp0["named_rows_n"] == 0:
+                        assert "không xác định được thông số requester nêu" in cause.lower(), case["id"]
             else:
                 assert ev_files == [], case["id"]
             cards["wf_ams_w1_04"] += 1

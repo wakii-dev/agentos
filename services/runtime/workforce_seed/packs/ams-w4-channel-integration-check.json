@@ -14,7 +14,8 @@
     "#2474 (2026-11-26, chủ dự án chọn (a) 2026-11-25: «Cmt ngắn gọn đủ thông tin»): wf_ams_inc_02_3 1.9.0 — ghi chú ticket = «Sản phẩm …: <kết quả>. <lý do>.»: lý do là phần trước «;» của requester_reply_cause (note_reason; bảng ams_w4_inc_02_3_conclusions 1.2.1 ghi quy ước «lý do; việc tiếp theo»), không lấy việc tiếp theo của AMS / đội dự án. W1-02 1.46.0 bỏ đoạn tóm tắt kết luận của mô hình khi lượt có ghi chú. reply_result / reply_cause không đổi.",
     "#2389 (owner 2026-11-27, spec ams-inc-02-2-aegis AD-27): wf_ams_inc_02_2 1.2.4 — (1) s00c_inputs ignores 'web/app' / 'app/web' (with or without spaces) and URL text before channel detection, picking 'app' only when App/ứng dụng is stated without 'trên web'; (2) s03d_ticket_note builds reply_greeting from s00a reporter_name/reporter (fallback 'Dear anh/chị,') instead of hardcoded '[~reporter]'; (3) s02e_spec_compare reads attr.unit and compares webDisplay vs pimDisplay per estore HighlightSpecs rules (ok / missing_unit / duplicate_unit / value_mismatch), keeping AD-25 O(n) structure.",
     "#2321 (2026-11-27, spec ams-inc-02-1-aegis T-9 / AD-5): wf_ams_inc_02_1 1.2.2 tested → published (vào luồng W1 tự động cùng năm dòng từ khoá FADS của AD-14 và allowed target của W1-01). Định nghĩa bước không đổi; widen_contracts thêm các đầu vào chuyển giao chung của W1-01 dưới dạng handoff_only (advanced, không bắt buộc).",
-    "#2389 (owner 2026-11-30, item 69, spec ams-inc-02-2-aegis AD-29): wf_ams_inc_02_2 1.2.6 → 1.2.7 — status 'published' → 'tested' (tạm dừng trên CI tới khi sửa xong lỗi đọc giá trị PIM khiến 1.2.6 báo lệch nhầm và tự gắn PL ICT2.1 / DoanNT19). Steps, inputs, bảng PL và các workflow khác không đổi."
+    "#2389 (owner 2026-11-30, item 69, spec ams-inc-02-2-aegis AD-29): wf_ams_inc_02_2 1.2.6 → 1.2.7 — status 'published' → 'tested' (tạm dừng trên CI tới khi sửa xong lỗi đọc giá trị PIM khiến 1.2.6 báo lệch nhầm và tự gắn PL ICT2.1 / DoanNT19). Steps, inputs, bảng PL và các workflow khác không đổi.",
+    "#2389 (owner 2026-11-30, item 69, spec ams-inc-02-2-aegis AD-30): wf_ams_inc_02_2 1.2.7 (tested) → 1.2.8 (published) — sửa 5 luật so thông số tổng quát (Luật 1: PIM luôn lấy value, name chỉ làm đơn vị khi unit khác rỗng và name hợp lệ, không hiển thị mã unit, giữ chống lặp; Luật 2: Web chỉ so displayValue + unit, bỏ khớp value HOẶC displayValue, hỗ trợ 0 / true-false / mảng như FE estore gồm Bit 0/1 khi Web trả boolean; Luật 3: đơn vị trong ngoặc cuối nhãn PIM chỉ khớp khi số và đơn vị ngoặc hợp lệ bằng web; Luật 4: bỏ both_empty khỏi comment/ảnh/ok_summary/tổng, hỏi đúng thông số trống cả hai ghi 1 câu ngắn không bảng/ảnh rỗng; Luật 5: gỡ req_exp hết kéo Đồ họa, tách Requester báo khỏi Phạm vi đối chiếu mở rộng). Bỏ Luật 6 môi trường theo quyết định owner (giống INC-02.1/02.3; lưu ý vận hành ghi trong spec). Đã kiểm chứng dữ liệu thật chỉ-đọc CI trên 6 SKU thuộc 6 ngành hàng (0 FP, 0 FN)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -524,355 +525,355 @@
             "type": "date"
           },
           {
-            "name": "payment_method",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Hình thức thanh toán",
+            "name": "payment_method",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "attachment_id",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
+            "name": "attachment_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "return_order_code",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
+            "name": "return_order_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "export_purpose",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Mục đích xuất dữ liệu",
+            "name": "export_purpose",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "period",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Kỳ cần xuất (YYYY-MM)",
+            "name": "period",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "requester_email",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Thư công ty của người yêu cầu (nhận link)",
+            "name": "requester_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "username",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Tài khoản cần phân quyền",
+            "name": "username",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "role",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Vai trò IAM cần cấp",
+            "name": "role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "scope",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Phạm vi cấp quyền",
+            "name": "scope",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "monitor",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Monitor (AMS)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "customer_phone",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "SĐT khách hàng",
+            "name": "customer_phone",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "date_from",
-            "type": "date",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Từ ngày kiểm tra tin PTT",
+            "name": "date_from",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "date"
           },
           {
-            "name": "date_to",
-            "type": "date",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Đến ngày kiểm tra tin PTT",
+            "name": "date_to",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "date"
           },
           {
-            "name": "customer_code",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Mã KH đúng (nhận mã TCQG)",
+            "name": "customer_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "customer_code_other",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Mã KH còn lại",
+            "name": "customer_code_other",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "tcqg_code",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Mã TCQG",
+            "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "message_date",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Ngày nhận tin (YYYY-MM-DD)",
+            "name": "message_date",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "channel",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Kênh nhận tin",
+            "name": "channel",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "message_content",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Nội dung tin",
+            "name": "message_content",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "shop_code",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Mã shop",
+            "name": "shop_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "shop_address",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Địa chỉ (theo ticket)",
+            "name": "shop_address",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "shop_account",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Account shop (theo ticket)",
+            "name": "shop_account",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "dose_info",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "dose_id",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Mã mũi tiêm cần xoá",
+            "name": "dose_id",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "department",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Phòng ban",
+            "name": "department",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "user_email",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Email user",
+            "name": "user_email",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "approval_group_mail",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Group mail phân quyền phê duyệt (FLC@…)",
+            "name": "approval_group_mail",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "shop_value",
-            "type": "object",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "object"
           },
           {
-            "name": "access_request",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Link/space/project cần phân quyền",
+            "name": "access_request",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "request_reason",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
+            "name": "request_reason",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "group",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Group cần add (Confluence)",
+            "name": "group",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "supplier_code",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Account NCC",
+            "name": "supplier_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "po_no",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Mã PO",
+            "name": "po_no",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "new_region",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Khu vực mới",
+            "name": "new_region",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "connector_code",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "shop_info",
-            "type": "object",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "object"
           },
           {
-            "name": "voucher_code",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "jira_project",
-            "type": "string",
+            "advanced": true,
+            "handoff_only": true,
             "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "advanced": true,
-            "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "type": "string"
           },
           {
-            "name": "jira_role",
-            "type": "string",
-            "label": "Vai trò trong project Jira (vd: Users, Developers)",
-            "required": false,
             "advanced": true,
             "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
           }
         ],
         "mcp_server_strategies": {
@@ -3784,7 +3785,35 @@
                 },
                 {
                   "as": "num_unit_split_rx",
-                  "expr": "'^\\\\s*([0-9]{1,12}(?:[.,][0-9]{1,6})?)\\\\s*([a-z%\"/°·]{1,10})\\\\s*$'"
+                  "expr": "'(?i)^\\\\s*([0-9]{1,12}(?:[.,][0-9]{1,6})?)\\\\s*([a-z%\"°·][a-z0-9%\"/°·²³]{0,11})\\\\s*$'"
+                },
+                {
+                  "as": "pure_num_rx",
+                  "expr": "'^[0-9]{1,12}(?:[.,][0-9]{1,6})?$'"
+                },
+                {
+                  "as": "hex_color_rx",
+                  "expr": "'^#[0-9a-fA-F]{3,8}$'"
+                },
+                {
+                  "as": "paren_unit_rx",
+                  "expr": "'\\\\(([^()]{1,20})\\\\)\\\\s*$'"
+                },
+                {
+                  "as": "unit_words",
+                  "expr": "['thang', 'nam', 'ngay', 'gio', 'phut', 'giay', 'mm', 'cm', 'dm', 'm', 'km', 'inch', 'g', 'gr', 'kg', 'mg', 'ml', 'l', 'lit', 'w', 'kw', 'mw', 'v', 'kv', 'a', 'ma', 'mah', 'wh', 'kwh', 'hz', 'khz', 'mhz', 'ghz', 'kb', 'mb', 'gb', 'tb', 'pb', 'bps', 'kbps', 'mbps', 'gbps', 'mp', 'px', 'ppi', 'dpi', 'nit', 'nits', 'cd/m2', 'cd/m²', 'db', 'btu', 'rpm', 'gpd', 'bar', 'psi', 'pa', 'kpa', '°c', '°f', '%', 'm2', 'm3', 'm²', 'm³', 'l/h', 'lit/h', 'l/gio', 'l/phut', 'lit/gio', 'lit/phut', 'km/h', 'm/s']"
+                },
+                {
+                  "as": "bool_map",
+                  "expr": "{'True': 'Có', 'False': 'Không', 'true': 'Có', 'false': 'Không'}"
+                },
+                {
+                  "as": "bit_map",
+                  "expr": "{'1': 'co', '0': 'khong'}"
+                },
+                {
+                  "as": "bit_disp",
+                  "expr": "{'1': '1 (Có)', '0': '0 (Không)'}"
                 },
                 {
                   "as": "trim_rx",
@@ -3792,15 +3821,19 @@
                 },
                 {
                   "as": "fe_list",
-                  "expr": "[{'p': fold_text(cell_text(map_value('propertyName', a, ''))), 'display': cell_text(map_value('displayName', a, '')), 'group': cell_text(map_value('groupName', g, '')), 'u0': regex_extract(cell_text(map_value('unit', a, '')), col['trim_rx'], 1), 'raw_v': [regex_extract(map_value(cell_text(map_value('value', v, '')), {'True': 'Có', 'False': 'Không'}, cell_text(map_value('value', v, ''))) or map_value(cell_text(map_value('displayValue', v, '')), {'True': 'Có', 'False': 'Không'}, cell_text(map_value('displayValue', v, ''))), col['trim_rx'], 1) for v in (map_value('values', a, []) or []) if v], 'raw_d': [regex_extract(map_value(cell_text(map_value('displayValue', v, '')), {'True': 'Có', 'False': 'Không'}, cell_text(map_value('displayValue', v, ''))) or map_value(cell_text(map_value('value', v, '')), {'True': 'Có', 'False': 'Không'}, cell_text(map_value('value', v, ''))), col['trim_rx'], 1) for v in (map_value('values', a, []) or []) if v]} for g in (map_value('groups', col['fe_item'], []) or []) if g for a in (map_value('attributes', g, []) or []) if a and cell_text(map_value('propertyName', a, '')) != '']"
+                  "expr": "[{'p': fold_text(cell_text(map_value('propertyName', a, ''))), 'display': cell_text(map_value('displayName', a, '')), 'group': cell_text(map_value('groupName', g, '')), 'u0': regex_extract(cell_text(map_value('unit', a, '')), col['trim_rx'], 1), 'lu': (fold_text(regex_extract(regex_extract(cell_text(map_value('displayName', a, '')), col['paren_unit_rx'], 1), col['trim_rx'], 1)) if fold_text(regex_extract(regex_extract(cell_text(map_value('displayName', a, '')), col['paren_unit_rx'], 1), col['trim_rx'], 1)) in col['unit_words'] else ''), 'raw_t': [t for v in (map_value('values', a, []) or []) if v is not None for t in (split_text(map_value('displayValue', v, None), '\\x1f') or split_text(map_value('value', v, None), '\\x1f') or (split_text(v, '\\x1f') if (map_value('displayValue', v, '__A__') == '__A__' and map_value('value', v, '__A__') == '__A__' and not regex_match(cell_text(v), '^\\\\{')) else []))]} for g in (map_value('groups', col['fe_item'], []) or []) if g for a in (map_value('attributes', g, []) or []) if a and cell_text(map_value('propertyName', a, '')) != '']"
                 },
                 {
                   "as": "sku_raw",
                   "expr": "[{'p': fold_text(cell_text(map_value('propertyName', r, ''))), 'display': cell_text(map_value('propertyDisplayName', r, '')), 'pv': regex_extract(cell_text(map_value('value', r, '')), col['trim_rx'], 1), 'nm': regex_extract(cell_text(map_value('name', r, '')), col['trim_rx'], 1), 'un': regex_extract(cell_text(map_value('unit', r, '')), col['trim_rx'], 1)} for r in (map_value('attributeValues', col['sku_item'], []) or []) if r and cell_text(map_value('propertyName', r, '')) != '']"
                 },
                 {
+                  "as": "sku_pre",
+                  "expr": "[{'p': x['p'], 'display': x['display'], 'pv': x['pv'], 'pu': pu, 'bv': bv, 'pf': text_replace(text_replace(fold_text(x['pv']), '\\u00a0', ''), ' ', ''), 'puf': text_replace(text_replace(fold_text(pu), '\\u00a0', ''), ' ', ''), 'lu_txt': regex_extract(regex_extract(x['display'], col['paren_unit_rx'], 1), col['trim_rx'], 1)} for x in col['sku_raw'] for pu in [(x['nm'] if (fold_text(x['nm']) not in col['bad_units'] and not regex_match(x['nm'], col['pure_num_rx']) and not regex_match(x['nm'], col['hex_color_rx']) and ':' not in x['nm']) else '') if fold_text(x['un']) not in col['bad_units'] else ''] for bv in [x['pv'] if x['pv'] != '' else (x['nm'] if (fold_text(x['un']) in col['bad_units'] and fold_text(x['nm']) not in col['bad_units']) else '')]]"
+                },
+                {
                   "as": "sku_rows",
-                  "expr": "[{'p': x['p'], 'display': x['display'], 'v': ('' if x['pv'] == '' else (x['pv'] if ends else (x['pv'] + ' ' + pu))) if pu != '' else bv, 'vo': (regex_extract(text_replace(x['pv'], '\\u00a0', ' '), col['num_unit_split_rx'], 1) or x['pv']) if (pu != '' and ends) else (x['pv'] if pu != '' else (regex_extract(text_replace(bv, '\\u00a0', ' '), col['num_unit_split_rx'], 1) or bv)), 'u': pu if (pu != '' and x['pv'] != '') else regex_extract(text_replace(bv, '\\u00a0', ' '), col['num_unit_split_rx'], 2)} for x in col['sku_raw'] for pu in [(x['nm'] if fold_text(x['nm']) not in col['bad_units'] else x['un']) if fold_text(x['un']) not in col['bad_units'] else ''] for bv in [x['nm'] if fold_text(x['nm']) not in col['bad_units'] else x['pv']] for pf in [text_replace(text_replace(fold_text(x['pv']), '\\u00a0', ''), ' ', '')] for puf in [text_replace(text_replace(fold_text(pu), '\\u00a0', ''), ' ', '')] for ends in [puf != '' and len(pf) > len(puf) and pf[-len(puf):] == puf and not (len(puf) == 1 and regex_match(pf[-2:-1], '[a-z]'))]]"
+                  "expr": "[{'p': x['p'], 'display': x['display'], 'v': v_str, 'vo': (regex_extract(fold_text(text_replace(x['pv'], '\\u00a0', ' ')), col['num_unit_split_rx'], 1) or x['pv']) if (x['pu'] != '' and ends) else (x['pv'] if x['pu'] != '' else (regex_extract(fold_text(text_replace(x['bv'], '\\u00a0', ' ')), col['num_unit_split_rx'], 1) or x['bv'])), 'u': u_str, 'lu': (fold_text(x['lu_txt']) if (u_str == '' and v_str != '' and regex_match(v_str, col['pure_num_rx']) and fold_text(x['lu_txt']) in col['unit_words']) else ''), 'lu_raw': (x['lu_txt'] if (u_str == '' and v_str != '' and regex_match(v_str, col['pure_num_rx']) and fold_text(x['lu_txt']) in col['unit_words']) else '')} for x in col['sku_pre'] for ends in [x['puf'] != '' and len(x['pf']) > len(x['puf']) and x['pf'][-len(x['puf']):] == x['puf'] and not (len(x['puf']) == 1 and regex_match(x['pf'][-2:-1], '[a-z]'))] for v_str in [('' if x['pv'] == '' else (x['pv'] if ends else (x['pv'] + ' ' + x['pu']))) if x['pu'] != '' else x['bv']] for u_str in [x['pu'] if (x['pu'] != '' and x['pv'] != '') else regex_extract(fold_text(text_replace(x['bv'], '\\u00a0', ' ')), col['num_unit_split_rx'], 2)]]"
                 },
                 {
                   "as": "sku_props",
@@ -3811,8 +3844,12 @@
                   "expr": "[{'p': p, 'display': cell_text(map_value('propertyDisplayName', r, '')), 'pv': regex_extract(cell_text(map_value('value', r, '')), col['trim_rx'], 1), 'nm': regex_extract(cell_text(map_value('name', r, '')), col['trim_rx'], 1), 'un': regex_extract(cell_text(map_value('unit', r, '')), col['trim_rx'], 1)} for r in (map_value('attributeValues', col['upc_item'], []) or []) if r and cell_text(map_value('propertyName', r, '')) != '' and num(map_value('productUnitId', r, 0) or 0) == 0 for p in [fold_text(cell_text(map_value('propertyName', r, '')))] if p not in col['sku_props']]"
                 },
                 {
+                  "as": "upc_pre",
+                  "expr": "[{'p': x['p'], 'display': x['display'], 'pv': x['pv'], 'pu': pu, 'bv': bv, 'pf': text_replace(text_replace(fold_text(x['pv']), '\\u00a0', ''), ' ', ''), 'puf': text_replace(text_replace(fold_text(pu), '\\u00a0', ''), ' ', ''), 'lu_txt': regex_extract(regex_extract(x['display'], col['paren_unit_rx'], 1), col['trim_rx'], 1)} for x in col['upc_raw'] for pu in [(x['nm'] if (fold_text(x['nm']) not in col['bad_units'] and not regex_match(x['nm'], col['pure_num_rx']) and not regex_match(x['nm'], col['hex_color_rx']) and ':' not in x['nm']) else '') if fold_text(x['un']) not in col['bad_units'] else ''] for bv in [x['pv'] if x['pv'] != '' else (x['nm'] if (fold_text(x['un']) in col['bad_units'] and fold_text(x['nm']) not in col['bad_units']) else '')]]"
+                },
+                {
                   "as": "upc_rows",
-                  "expr": "[{'p': x['p'], 'display': x['display'], 'v': ('' if x['pv'] == '' else (x['pv'] if ends else (x['pv'] + ' ' + pu))) if pu != '' else bv, 'vo': (regex_extract(text_replace(x['pv'], '\\u00a0', ' '), col['num_unit_split_rx'], 1) or x['pv']) if (pu != '' and ends) else (x['pv'] if pu != '' else (regex_extract(text_replace(bv, '\\u00a0', ' '), col['num_unit_split_rx'], 1) or bv)), 'u': pu if (pu != '' and x['pv'] != '') else regex_extract(text_replace(bv, '\\u00a0', ' '), col['num_unit_split_rx'], 2)} for x in col['upc_raw'] for pu in [(x['nm'] if fold_text(x['nm']) not in col['bad_units'] else x['un']) if fold_text(x['un']) not in col['bad_units'] else ''] for bv in [x['nm'] if fold_text(x['nm']) not in col['bad_units'] else x['pv']] for pf in [text_replace(text_replace(fold_text(x['pv']), '\\u00a0', ''), ' ', '')] for puf in [text_replace(text_replace(fold_text(pu), '\\u00a0', ''), ' ', '')] for ends in [puf != '' and len(pf) > len(puf) and pf[-len(puf):] == puf and not (len(puf) == 1 and regex_match(pf[-2:-1], '[a-z]'))]]"
+                  "expr": "[{'p': x['p'], 'display': x['display'], 'v': v_str, 'vo': (regex_extract(fold_text(text_replace(x['pv'], '\\u00a0', ' ')), col['num_unit_split_rx'], 1) or x['pv']) if (x['pu'] != '' and ends) else (x['pv'] if x['pu'] != '' else (regex_extract(fold_text(text_replace(x['bv'], '\\u00a0', ' ')), col['num_unit_split_rx'], 1) or x['bv'])), 'u': u_str, 'lu': (fold_text(x['lu_txt']) if (u_str == '' and v_str != '' and regex_match(v_str, col['pure_num_rx']) and fold_text(x['lu_txt']) in col['unit_words']) else ''), 'lu_raw': (x['lu_txt'] if (u_str == '' and v_str != '' and regex_match(v_str, col['pure_num_rx']) and fold_text(x['lu_txt']) in col['unit_words']) else '')} for x in col['upc_pre'] for ends in [x['puf'] != '' and len(x['pf']) > len(x['puf']) and x['pf'][-len(x['puf']):] == x['puf'] and not (len(x['puf']) == 1 and regex_match(x['pf'][-2:-1], '[a-z]'))] for v_str in [('' if x['pv'] == '' else (x['pv'] if ends else (x['pv'] + ' ' + x['pu']))) if x['pu'] != '' else x['bv']] for u_str in [x['pu'] if (x['pu'] != '' and x['pv'] != '') else regex_extract(fold_text(text_replace(x['bv'], '\\u00a0', ' ')), col['num_unit_split_rx'], 2)]]"
                 },
                 {
                   "as": "pim_rows",
@@ -3836,7 +3873,7 @@
                 },
                 {
                   "as": "lab_rows",
-                  "expr": "[r for r in [{'p': x['p'], 'f': text_replace(text_replace(fold_text(x['n']), '\\n', ' '), '\\t', ' ')} for x in [{'p': x['p'], 'n': x['label']} for x in col['tpl_leaves']] + [{'p': x['p'], 'n': x['display']} for x in col['fe_list'] + col['pim_rows'] + col['sku_rows'] + col['upc_rows']] if x['n'] != ''] if r['f'] != '']"
+                  "expr": "[r for r in [{'p': x['p'], 'n': x['n'], 'f': text_replace(text_replace(fold_text(x['n']), '\\n', ' '), '\\t', ' ')} for x in [{'p': x['p'], 'n': x['label']} for x in col['tpl_leaves']] + [{'p': x['p'], 'n': x['display']} for x in col['fe_list'] + col['pim_rows'] + col['sku_rows'] + col['upc_rows']] if x['n'] != ''] if r['f'] != '']"
                 },
                 {
                   "as": "lab_idx",
@@ -3865,6 +3902,10 @@
                 {
                   "as": "syn_flat",
                   "expr": "[t for sg in col['syn_groups'] for t in sg]"
+                },
+                {
+                  "as": "syn_display",
+                  "expr": "{'ram': 'RAM', 'bo nho ram': 'bộ nhớ RAM', 'o cung': 'ổ cứng', 'ssd': 'SSD', 'hdd': 'HDD', 'luu tru': 'Lưu trữ', 'bo nho trong': 'bộ nhớ trong', 'rom': 'ROM', 'trong luong': 'trọng lượng', 'khoi luong': 'khối lượng', 'kich thuoc': 'kích thước', 'kich co': 'kích cỡ', 'xuat xu': 'xuất xứ', 'noi san xuat': 'nơi sản xuất', 'chat lieu': 'chất liệu', 'vat lieu': 'vật liệu', 'mang di dong': 'mạng di động', 'ho tro mang': 'hỗ trợ mạng'}"
                 },
                 {
                   "as": "prefix_rx",
@@ -3899,8 +3940,12 @@
                   "expr": "[t for sg in col['syn_groups'] if any([(' ' + a + ' ') in col['req_norm'] for a in sg]) for t in sg]"
                 },
                 {
-                  "as": "req_exp",
-                  "expr": "col['req_norm'] + ((' ; ' + join_text(col['syn_hits'], ' ; ') + ' ; ') if len(col['syn_hits']) > 0 else '')"
+                  "as": "syn_hit_set",
+                  "expr": "set(col['syn_hits'])"
+                },
+                {
+                  "as": "direct_syn_terms",
+                  "expr": "[map_value(a, col['syn_display'], a) for sg in col['syn_groups'] for a in sg if (' ' + a + ' ') in col['req_norm']]"
                 },
                 {
                   "as": "lab_uniq",
@@ -3908,11 +3953,27 @@
                 },
                 {
                   "as": "lab_norm",
-                  "expr": "[{'p': r['p'], 'f': join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(r['f'], '&', ' '), '/', ' '), '-', ' '), '(', ' '), ')', ' '), ',', ' '), '.', ' '), ':', ' '), ' '), ' ')} for r in col['lab_uniq']]"
+                  "expr": "[{'p': r['p'], 'n': r['n'], 'f': join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(r['f'], '&', ' '), '/', ' '), '-', ' '), '(', ' '), ')', ' '), ',', ' '), '.', ' '), ':', ' '), ' '), ' ')} for r in col['lab_uniq']]"
+                },
+                {
+                  "as": "lab_cores",
+                  "expr": "[{'p': r['p'], 'n': r['n'], 'f': r['f'], 'core': (c2 if (c2 != r['f'] and len(c2) >= 3 and c2 not in col['core_stop']) else (c3 if (c3 != '' and len(c3) >= 3 and c3 not in col['core_stop'] and (' ' not in c3 or c3 in col['syn_flat'])) else ''))} for r in col['lab_norm'] for c2 in [regex_extract(regex_extract(r['f'], col['prefix_rx'], 1) or r['f'], col['suffix_rx'], 1) or (regex_extract(r['f'], col['prefix_rx'], 1) or r['f'])] for c3 in [regex_extract(r['f'], col['loai_rx'], 1)]]"
                 },
                 {
                   "as": "lab_hits",
-                  "expr": "[r['p'] for r in col['lab_norm'] for c1 in [regex_extract(r['f'], col['prefix_rx'], 1) or r['f']] for c2 in [regex_extract(c1, col['suffix_rx'], 1) or c1] for c3 in [regex_extract(r['f'], col['loai_rx'], 1)] for core in [c2 if (c2 != r['f'] and len(c2) >= 3 and c2 not in col['core_stop']) else (c3 if (c3 != '' and len(c3) >= 3 and c3 not in col['core_stop'] and (' ' not in c3 or c3 in col['syn_flat'])) else '')] if (len(r['f']) >= 2 and (' ' + r['f'] + ' ') in col['req_exp']) or (core != '' and (' ' + core + ' ') in col['req_exp'])]"
+                  "expr": "[r['p'] for r in col['lab_cores'] if (len(r['f']) >= 2 and ((' ' + r['f'] + ' ') in col['req_norm'] or r['f'] in col['syn_hit_set'])) or (r['core'] != '' and ((' ' + r['core'] + ' ') in col['req_norm'] or r['core'] in col['syn_hit_set']))]"
+                },
+                {
+                  "as": "direct_lab_rows",
+                  "expr": "[r for r in col['lab_cores'] if len(r['f']) >= 2 and (' ' + r['f'] + ' ') in col['req_norm'] and (r['p'] in col['fe_by'] or r['p'] in col['pm_by'])]"
+                },
+                {
+                  "as": "direct_lab_set",
+                  "expr": "set([r['p'] for r in col['direct_lab_rows']])"
+                },
+                {
+                  "as": "direct_core_terms",
+                  "expr": "[r['core'] for r in col['lab_cores'] if (r['p'] in col['fe_by'] or r['p'] in col['pm_by']) and r['p'] not in col['direct_lab_set'] and r['core'] != '' and (' ' + r['core'] + ' ') in col['req_norm']]"
                 },
                 {
                   "as": "grp_rows",
@@ -3920,7 +3981,7 @@
                 },
                 {
                   "as": "grp_hits",
-                  "expr": "[r['p'] for r in col['grp_rows'] for g1 in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(r['g'], '&', ' '), '/', ' '), '-', ' '), '(', ' '), ')', ' '), ',', ' '), ' '), ' ')] for g2 in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(r['g'], '&', ' va '), '/', ' '), '-', ' '), '(', ' '), ')', ' '), ',', ' '), ' '), ' ')] if (len(g1) >= 2 and g1 not in col['group_stop'] and (' ' + g1 + ' ') in col['req_exp']) or (g2 != g1 and len(g2) >= 2 and g2 not in col['group_stop'] and (' ' + g2 + ' ') in col['req_exp'])]"
+                  "expr": "[r['p'] for r in col['grp_rows'] for g1 in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(r['g'], '&', ' '), '/', ' '), '-', ' '), '(', ' '), ')', ' '), ',', ' '), ' '), ' ')] for g2 in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(r['g'], '&', ' va '), '/', ' '), '-', ' '), '(', ' '), ')', ' '), ',', ' '), ' '), ' ')] if (len(g1) >= 2 and g1 not in col['group_stop'] and ((' ' + g1 + ' ') in col['req_norm'] or g1 in col['syn_hit_set'])) or (g2 != g1 and len(g2) >= 2 and g2 not in col['group_stop'] and ((' ' + g2 + ' ') in col['req_norm'] or g2 in col['syn_hit_set']))]"
                 },
                 {
                   "as": "grp_uniq",
@@ -3928,7 +3989,11 @@
                 },
                 {
                   "as": "matched_groups",
-                  "expr": "[r['group'] for r in col['grp_uniq'] for g1 in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(r['g'], '&', ' '), '/', ' '), '-', ' '), '(', ' '), ')', ' '), ',', ' '), ' '), ' ')] for g2 in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(r['g'], '&', ' va '), '/', ' '), '-', ' '), '(', ' '), ')', ' '), ',', ' '), ' '), ' ')] if (len(g1) >= 2 and g1 not in col['group_stop'] and (' ' + g1 + ' ') in col['req_exp']) or (g2 != g1 and len(g2) >= 2 and g2 not in col['group_stop'] and (' ' + g2 + ' ') in col['req_exp'])]"
+                  "expr": "[r['group'] for r in col['grp_uniq'] for g1 in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(r['g'], '&', ' '), '/', ' '), '-', ' '), '(', ' '), ')', ' '), ',', ' '), ' '), ' ')] for g2 in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(r['g'], '&', ' va '), '/', ' '), '-', ' '), '(', ' '), ')', ' '), ',', ' '), ' '), ' ')] if (len(g1) >= 2 and g1 not in col['group_stop'] and ((' ' + g1 + ' ') in col['req_norm'] or g1 in col['syn_hit_set'])) or (g2 != g1 and len(g2) >= 2 and g2 not in col['group_stop'] and ((' ' + g2 + ' ') in col['req_norm'] or g2 in col['syn_hit_set']))]"
+                },
+                {
+                  "as": "direct_grp_names",
+                  "expr": "[r['group'] for r in col['grp_uniq'] for g1 in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(r['g'], '&', ' '), '/', ' '), '-', ' '), '(', ' '), ')', ' '), ',', ' '), ' '), ' ')] for g2 in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(r['g'], '&', ' va '), '/', ' '), '-', ' '), '(', ' '), ')', ' '), ',', ' '), ' '), ' ')] if (len(g1) >= 2 and g1 not in col['group_stop'] and (' ' + g1 + ' ') in col['req_norm']) or (g2 != g1 and len(g2) >= 2 and g2 not in col['group_stop'] and (' ' + g2 + ' ') in col['req_norm'])]"
                 },
                 {
                   "as": "named_set",
@@ -4007,16 +4072,16 @@
                   "expr": "{p: (col['fe_u_by'][p][0] if len(col['fe_u_by'][p]) > 0 else '') for p in col['fe_idx']}"
                 },
                 {
+                  "as": "flu_by",
+                  "expr": "{p: (([col['fe_list'][k]['lu'] for k in col['fe_idx'][p] if col['fe_list'][k]['lu'] != ''] + [''])[0]) for p in col['fe_idx']}"
+                },
+                {
                   "as": "pv_by",
                   "expr": "{p: [col['pim_rows'][k]['v'] for k in col['pim_idx'][p]] for p in col['pim_idx']}"
                 },
                 {
-                  "as": "fv_by",
-                  "expr": "{p: [(t + ' ' + col['fu_by'][p]) if col['fu_by'][p] != '' else t for k in col['fe_idx'][p] for t in col['fe_list'][k]['raw_v'] if t != ''] for p in col['fe_idx']}"
-                },
-                {
                   "as": "fd_by",
-                  "expr": "{p: [(t + ' ' + col['fu_by'][p]) if col['fu_by'][p] != '' else t for k in col['fe_idx'][p] for t in col['fe_list'][k]['raw_d'] if t != ''] for p in col['fe_idx']}"
+                  "expr": "{p: [(map_value(t, col['bool_map'], t) + ' ' + col['fu_by'][p]) if col['fu_by'][p] != '' else map_value(t, col['bool_map'], t) for k in col['fe_idx'][p] for t in col['fe_list'][k]['raw_t'] if t != ''] for p in col['fe_idx']}"
                 },
                 {
                   "as": "ps_by",
@@ -4031,20 +4096,16 @@
                   "expr": "{p: any([col['pim_rows'][k]['u'] != '' for k in col['pim_idx'][p]]) for p in col['pim_idx']}"
                 },
                 {
-                  "as": "fs_by",
-                  "expr": "{p: [text_replace(text_replace(text_replace(fold_text(cell_text(v)), '\\u00a0', ''), ' ', ''), ',', '.') for v in col['fv_by'][p]] for p in col['fv_by']}"
+                  "as": "plu_by",
+                  "expr": "{p: {'lu': lu, 'raw': raw, 'ps': ([text_replace(text_replace(text_replace(fold_text(cell_text(v) + ' ' + raw), '\\u00a0', ''), ' ', ''), ',', '.') for v in col['pv_by'][p]] if lu != '' else [])} for p in col['pim_idx'] for lu in [(([col['pim_rows'][k]['lu'] for k in col['pim_idx'][p] if col['pim_rows'][k]['lu'] != ''] + [''])[0] if all([col['pim_rows'][k]['lu'] != '' for k in col['pim_idx'][p]]) else '')] for raw in [(([col['pim_rows'][k]['lu_raw'] for k in col['pim_idx'][p] if col['pim_rows'][k]['lu_raw'] != ''] + [''])[0] if lu != '' else '')]}"
                 },
                 {
                   "as": "ds_by",
                   "expr": "{p: [text_replace(text_replace(text_replace(fold_text(cell_text(v)), '\\u00a0', ''), ' ', ''), ',', '.') for v in col['fd_by'][p]] for p in col['fd_by']}"
                 },
                 {
-                  "as": "rfs_by",
-                  "expr": "{p: [text_replace(text_replace(text_replace(fold_text(cell_text(t)), '\\u00a0', ''), ' ', ''), ',', '.') for k in col['fe_idx'][p] for t in col['fe_list'][k]['raw_v'] if t != ''] for p in col['fe_idx']}"
-                },
-                {
                   "as": "rds_by",
-                  "expr": "{p: [text_replace(text_replace(text_replace(fold_text(cell_text(t)), '\\u00a0', ''), ' ', ''), ',', '.') for k in col['fe_idx'][p] for t in col['fe_list'][k]['raw_d'] if t != ''] for p in col['fe_idx']}"
+                  "expr": "{p: [text_replace(text_replace(text_replace(fold_text(cell_text(map_value(t, col['bool_map'], t))), '\\u00a0', ''), ' ', ''), ',', '.') for k in col['fe_idx'][p] for t in col['fe_list'][k]['raw_t'] if t != ''] for p in col['fe_idx']}"
                 },
                 {
                   "as": "fdup_by",
@@ -4056,27 +4117,47 @@
                 },
                 {
                   "as": "pim_cmp",
-                  "expr": "{p: {'pv': col['pv_by'][p], 'ps': set(col['ps_by'][p]), 'pvs': set(col['pvs_by'][p]), 'u': col['pu_by'][p]} for p in col['pim_idx']}"
+                  "expr": "{p: {'pv': col['pv_by'][p], 'ps': set(col['ps_by'][p]), 'pvs': set(col['pvs_by'][p]), 'u': col['pu_by'][p], 'lu': col['plu_by'][p]['lu'], 'lu_raw': col['plu_by'][p]['raw'], 'ps_lu': set(col['plu_by'][p]['ps'])} for p in col['pim_idx']}"
                 },
                 {
                   "as": "fe_cmp",
-                  "expr": "{p: {'fd': col['fd_by'][p], 'fs': set(col['fs_by'][p]), 'ds': set(col['ds_by'][p]), 'rfs': set(col['rfs_by'][p]), 'rds': set(col['rds_by'][p]), 'u': col['fu_by'][p] != '', 'dup': col['fdup_by'][p]} for p in col['fe_idx']}"
+                  "expr": "{p: {'fd': col['fd_by'][p], 'ds': set(col['ds_by'][p]), 'rds': set(col['rds_by'][p]), 'u': col['fu_by'][p] != '', 'dup': col['fdup_by'][p], 'lu': col['flu_by'][p], 'fb': any([t in col['bool_map'] for k in col['fe_idx'][p] for t in col['fe_list'][k]['raw_t']])} for p in col['fe_idx']}"
                 },
                 {
                   "as": "img_cmp",
                   "expr": "{m['p']: {'ip': m['pairs'], 'irs': [pr for pr in m['pairs'] if pr['readable']], 'iv': set([text_replace(text_replace(text_replace(fold_text(cell_text(v)), '\\u00a0', ''), ' ', ''), ',', '.') for pr in m['pairs'] if pr['readable'] for v in split_text(text_replace(pr['value'], ';', ', '), ', ')])} for m in col['img_matches']}"
                 },
                 {
+                  "as": "spec_ctx",
+                  "expr": "[{'p': p, 'name': nm['name'], 'group': nm['group'], 'pim': (join_text([map_value(v, col['bit_disp'], v) for v in pm['pv']], ', ') if (fe['fb'] and not pm['u'] and pm['lu'] == '' and len(pm['pv']) > 0 and all([v in col['bit_map'] for v in pm['pv']])) else ((join_text(pm['pv'], ', ') + ' (' + pm['lu_raw'] + ')') if (pm['lu_raw'] != '' and len(pm['pv']) > 0) else (join_text(pm['pv'], ', ') or '—'))), 'fe': (join_text(fe['fd'], ', ') or '—') if col['fe_read'] else 'chưa đọc', 'img': (join_text([pr['value'] if pr['readable'] else 'mờ, không đọc chắc' for pr in im['ip']], '; ') or '—') if col['app'] else '', 'named': p in col['named_props'], 'pm_n': len(pm['pv']), 'fe_n': len(fe['fd']), 'im_n': len(im['ip']), 'im_r': len(im['irs']), 'fe_dup': fe['dup'], 'fe_u': fe['u'], 'dup_ok': ((pm['ps_lu'] if (pm['lu'] != '' and pm['lu'] != fe['lu']) else pm['ps']) == fe['rds']) or (pm['lu'] != '' and pm['lu'] == fe['lu'] and pm['ps_lu'] == fe['rds']), 'fe_ok': (fe['ds'] == (set([map_value(v, col['bit_map'], v) for v in pm['pv']]) if (fe['fb'] and not pm['u'] and pm['lu'] == '' and len(pm['pv']) > 0 and all([v in col['bit_map'] for v in pm['pv']])) else (pm['ps_lu'] if (pm['lu'] != '' and pm['lu'] != fe['lu']) else pm['ps']))) or (pm['lu'] != '' and pm['lu'] == fe['lu'] and fe['ds'] == pm['ps_lu']), 'eff_u': (True if (pm['lu'] != '' and pm['lu'] != fe['lu']) else pm['u']), 'val_eq': (pm['ps'] if (pm['lu'] != '' and pm['lu'] != fe['lu']) else pm['pvs']) == fe['rds'], 'img_ok': (im['iv'] == (pm['ps_lu'] if (pm['lu'] != '' and pm['lu'] != fe['lu']) else pm['ps'])) or (pm['lu'] != '' and pm['lu'] == fe['lu'] and im['iv'] == pm['ps_lu'])} for p in col['compare_props'] for nm in [map_value(p, col['names_by'], {'name': p, 'group': ''})] for pm in [map_value(p, col['pim_cmp'], {'pv': [], 'ps': set(), 'pvs': set(), 'u': False, 'lu': '', 'lu_raw': '', 'ps_lu': set()})] for fe in [map_value(p, col['fe_cmp'], {'fd': [], 'ds': set(), 'rds': set(), 'u': False, 'dup': False, 'lu': '', 'fb': False})] for im in [map_value(p, col['img_cmp'], {'ip': [], 'irs': [], 'iv': set()})]]"
+                },
+                {
                   "as": "spec_rows",
-                  "expr": "[r for r in [{'p': p, 'name': nm['name'], 'group': nm['group'], 'pim': join_text(pm['pv'], ', ') or '—', 'fe': (join_text(fe['fd'], ', ') or '—') if col['fe_read'] else 'chưa đọc', 'img': (join_text([pr['value'] if pr['readable'] else 'mờ, không đọc chắc' for pr in im['ip']], '; ') or '—') if col['app'] else '', 'named': p in col['named_props'], 'state': ('unchecked' if not col['pim_found'] else ('skip' if len(pm['pv']) == 0 and len(fe['fd']) == 0 and len(im['ip']) == 0 and (p not in col['named_props'] or (p not in col['fe_by'] and p not in col['pm_by'])) else ('both_empty' if len(pm['pv']) == 0 and (col['fe_read'] or col['app']) and len(fe['fd']) == 0 and len(im['ip']) == 0 else ('be_missing' if len(pm['pv']) == 0 else ('fe_missing' if col['fe_read'] and len(fe['fd']) == 0 else ('duplicate_unit' if col['fe_read'] and fe['dup'] and (pm['ps'] == fe['rfs'] or pm['ps'] == fe['rds']) else ('missing_unit' if col['fe_read'] and pm['ps'] != fe['fs'] and pm['ps'] != fe['ds'] and pm['u'] and not fe['u'] and (pm['pvs'] == fe['rfs'] or pm['pvs'] == fe['rds']) else ('value_mismatch' if col['fe_read'] and pm['ps'] != fe['fs'] and pm['ps'] != fe['ds'] else ('image_mismatch' if col['app'] and len(im['irs']) > 0 and im['iv'] != pm['ps'] else ('image_missing' if col['app'] and len(im['ip']) == 0 and p in col['named_props'] else ('unchecked' if col['app'] and len(im['ip']) > 0 and len(im['irs']) == 0 else ('unchecked' if not col['fe_read'] and not col['app'] else 'ok'))))))))))))} for p in col['compare_props'] for nm in [map_value(p, col['names_by'], {'name': p, 'group': ''})] for pm in [map_value(p, col['pim_cmp'], {'pv': [], 'ps': set(), 'pvs': set(), 'u': False})] for fe in [map_value(p, col['fe_cmp'], {'fd': [], 'fs': set(), 'ds': set(), 'rfs': set(), 'rds': set(), 'u': False, 'dup': False})] for im in [map_value(p, col['img_cmp'], {'ip': [], 'irs': [], 'iv': set()})]] if r['state'] != 'skip']"
+                  "expr": "[r for r in [{'p': c['p'], 'name': c['name'], 'group': c['group'], 'pim': c['pim'], 'fe': c['fe'], 'img': c['img'], 'named': c['named'], 'state': ('unchecked' if not col['pim_found'] else ('skip' if c['pm_n'] == 0 and c['fe_n'] == 0 and c['im_n'] == 0 and (not c['named'] or (c['p'] not in col['fe_by'] and c['p'] not in col['pm_by'])) else ('both_empty' if c['pm_n'] == 0 and (col['fe_read'] or col['app']) and c['fe_n'] == 0 and c['im_n'] == 0 else ('be_missing' if c['pm_n'] == 0 else ('fe_missing' if col['fe_read'] and c['fe_n'] == 0 else ('duplicate_unit' if col['fe_read'] and c['fe_dup'] and c['dup_ok'] else ('missing_unit' if col['fe_read'] and not c['fe_ok'] and c['eff_u'] and not c['fe_u'] and c['val_eq'] else ('value_mismatch' if col['fe_read'] and not c['fe_ok'] else ('image_mismatch' if col['app'] and c['im_r'] > 0 and not c['img_ok'] else ('image_missing' if col['app'] and c['im_n'] == 0 and c['named'] else ('unchecked' if col['app'] and c['im_n'] > 0 and c['im_r'] == 0 else ('unchecked' if not col['fe_read'] and not col['app'] else 'ok'))))))))))))} for c in col['spec_ctx']] if r['state'] != 'skip']"
                 },
                 {
                   "as": "state_labels",
                   "expr": "{'ok': 'Khớp', 'both_empty': 'Cả hai chưa có (không lệch)', 'fe_missing': 'Web không hiển thị', 'missing_unit': 'Web thiếu đơn vị', 'duplicate_unit': 'Web lặp đơn vị', 'value_mismatch': 'Web khác PIM', 'be_missing': 'PIM chưa có giá trị', 'image_mismatch': 'Ảnh App khác PIM', 'image_missing': 'Ảnh App không có thông số này', 'unchecked': 'Chưa đối chiếu được'}"
                 },
                 {
+                  "as": "both_empty_rows",
+                  "expr": "[r for r in col['spec_rows'] if r['state'] == 'both_empty']"
+                },
+                {
+                  "as": "both_empty_named_names",
+                  "expr": "[r['name'] for r in col['both_empty_rows'] if r['named']]"
+                },
+                {
+                  "as": "n_both_empty_named",
+                  "expr": "len(col['both_empty_named_names'])"
+                },
+                {
+                  "as": "both_empty_named_text",
+                  "expr": "join_text(col['both_empty_named_names'], ', ')"
+                },
+                {
                   "as": "rows",
-                  "expr": "[{**r, 'state_text': map_value(r['state'], col['state_labels'], r['state'])} for r in col['spec_rows']]"
+                  "expr": "[{**r, 'state_text': map_value(r['state'], col['state_labels'], r['state'])} for r in col['spec_rows'] if r['state'] != 'both_empty']"
                 },
                 {
                   "as": "n_compared",
@@ -4096,7 +4177,15 @@
                 },
                 {
                   "as": "n_both_empty",
-                  "expr": "len([r for r in col['rows'] if r['state'] == 'both_empty'])"
+                  "expr": "0"
+                },
+                {
+                  "as": "n_both_empty_dropped",
+                  "expr": "len(col['both_empty_rows'])"
+                },
+                {
+                  "as": "has_checked_result",
+                  "expr": "col['n_compared'] > 0 or col['n_both_empty_named'] > 0"
                 },
                 {
                   "as": "spec_line",
@@ -4112,11 +4201,11 @@
                 },
                 {
                   "as": "ok_lines",
-                  "expr": "[l for r, l in zip(col['rows'], col['spec_line']) if r['state'] in ['ok', 'both_empty']]"
+                  "expr": "[l for r, l in zip(col['rows'], col['spec_line']) if r['state'] == 'ok']"
                 },
                 {
                   "as": "ok_names",
-                  "expr": "join_text([r['name'] for r in col['rows'] if r['state'] in ['ok', 'both_empty']], ', ')"
+                  "expr": "join_text([r['name'] for r in col['rows'] if r['state'] == 'ok'], ', ')"
                 },
                 {
                   "as": "pim_note",
@@ -4160,7 +4249,7 @@
                 },
                 {
                   "as": "named_empty_n",
-                  "expr": "len([r for r in col['rows'] if r['named'] and r['state'] == 'both_empty'])"
+                  "expr": "0"
                 },
                 {
                   "as": "named_mis_n",
@@ -4172,7 +4261,7 @@
                 },
                 {
                   "as": "other_ok_n",
-                  "expr": "len([r for r in col['rows'] if not r['named'] and r['state'] in ['ok', 'both_empty']])"
+                  "expr": "len([r for r in col['rows'] if not r['named'] and r['state'] == 'ok'])"
                 },
                 {
                   "as": "named_labels",
@@ -4183,8 +4272,24 @@
                   "expr": "set(col['grp_hits'])"
                 },
                 {
+                  "as": "ticket_mention_raw",
+                  "expr": "[{'t': x, 'f': fold_text(x)} for x in (col['direct_grp_names'] + [r['n'] for r in col['direct_lab_rows']] + col['direct_syn_terms'] + col['direct_core_terms']) if cell_text(x) != '']"
+                },
+                {
+                  "as": "ticket_mentions",
+                  "expr": "[x['t'] for x in dedupe_rows(col['ticket_mention_raw'], ['f'])]"
+                },
+                {
                   "as": "reported_summary",
-                  "expr": "(('nhóm ' + join_text(col['matched_groups'], ', ') + ' (' + join_text(col['named_labels'][:6], ', ') + ((', và ' + str(len(col['named_labels']) - 6) + ' thông số khác') if len(col['named_labels']) > 6 else '') + ')') if (len(col['matched_groups']) > 0 and all([r['p'] in col['grp_hit_set'] for r in col['rows'] if r['named']])) else ('thông số ' + join_text(col['named_labels'][:6], ', ') + ((' (và ' + str(len(col['named_labels']) - 6) + ' thông số khác)') if len(col['named_labels']) > 6 else ''))) if col['named_rows_n'] > 0 else 'không xác định được thông số requester nêu (đối chiếu toàn bộ thông số của SKU)'"
+                  "expr": "join_text(col['ticket_mentions'], ', ') if len(col['ticket_mentions']) > 0 else 'chưa nêu tên thông số cụ thể'"
+                },
+                {
+                  "as": "expanded_extra_labels",
+                  "expr": "[r['name'] for r in col['rows'] if r['named'] and r['p'] not in col['grp_hit_set'] and r['p'] not in col['direct_lab_set']]"
+                },
+                {
+                  "as": "expanded_scope",
+                  "expr": "('toàn bộ thông số của SKU' if (col['named_rows_n'] == 0 and col['n_both_empty_named'] == 0) else (('nhóm ' + join_text(col['matched_groups'], ', ') + ((' và thông số ' + join_text(col['expanded_extra_labels'][:6], ', ') + ((' (và ' + str(len(col['expanded_extra_labels']) - 6) + ' thông số khác)') if len(col['expanded_extra_labels']) > 6 else '')) if len(col['expanded_extra_labels']) > 0 else '')) if len(col['matched_groups']) > 0 else (('thông số ' + join_text(col['expanded_extra_labels'][:6], ', ') + ((' (và ' + str(len(col['expanded_extra_labels']) - 6) + ' thông số khác)') if len(col['expanded_extra_labels']) > 6 else '')) if len(col['expanded_extra_labels']) > 0 else '')))"
                 },
                 {
                   "as": "table_header",
@@ -4192,7 +4297,7 @@
                 },
                 {
                   "as": "table_all",
-                  "expr": "[r for r in col['rows'] if ((r['named'] or r['state'] not in ['ok', 'both_empty']) if col['named_rows_n'] > 0 else ((r['state'] not in ['ok', 'both_empty']) if (col['n_mismatch'] > 0 or col['n_unchecked'] > 0) else (r['state'] != 'both_empty')))]"
+                  "expr": "[r for r in col['rows'] if ((r['named'] or r['state'] != 'ok') if col['named_rows_n'] > 0 else ((r['state'] != 'ok') if (col['n_mismatch'] > 0 or col['n_unchecked'] > 0) else True))]"
                 },
                 {
                   "as": "table_pick",
@@ -4212,7 +4317,7 @@
                 },
                 {
                   "as": "summary_line",
-                  "expr": "('Tổng: ' + str(col['named_rows_n']) + ' thông số requester nêu: ' + str(col['named_ok_n']) + ' khớp' + ((', ' + str(col['named_empty_n']) + ' cả hai chưa có') if col['named_empty_n'] > 0 else '') + ', ' + str(col['named_mis_n']) + ' lệch.' + ((' (Các thông số khác đã so: ' + str(col['other_ok_n']) + '/' + str(col['other_rows_n']) + ' khớp — chỉ liệt kê dòng lệch.)') if col['other_rows_n'] > 0 else '')) if col['named_rows_n'] > 0 else ('Tổng: ' + str(col['n_compared']) + ' thông số đã so (không xác định được thông số requester nêu — so toàn bộ thông số của SKU): ' + str(col['n_ok']) + ' khớp' + ((', ' + str(col['n_both_empty']) + ' cả hai chưa có') if col['n_both_empty'] > 0 else '') + ', ' + str(col['n_mismatch']) + ' lệch' + ((', ' + str(col['n_unchecked']) + ' chưa đối chiếu được') if col['n_unchecked'] > 0 else '') + ('. (Bảng chỉ liệt kê dòng lệch.)' if col['n_mismatch'] > 0 else '.'))"
+                  "expr": "'' if col['n_compared'] == 0 else (('Tổng: ' + str(col['named_rows_n']) + ' thông số đã đối chiếu: ' + str(col['named_ok_n']) + ' khớp, ' + str(col['named_mis_n']) + ' lệch' + ((', ' + str(col['n_unchecked']) + ' chưa đối chiếu được') if col['n_unchecked'] > 0 else '') + '.' + ((' (Các thông số khác đã so: ' + str(col['other_ok_n']) + '/' + str(col['other_rows_n']) + ' khớp — chỉ liệt kê dòng lệch.)') if col['other_rows_n'] > 0 else '')) if col['named_rows_n'] > 0 else ('Tổng: ' + str(col['n_compared']) + ' thông số đã đối chiếu (toàn bộ thông số có dữ liệu của SKU): ' + str(col['n_ok']) + ' khớp, ' + str(col['n_mismatch']) + ' lệch' + ((', ' + str(col['n_unchecked']) + ' chưa đối chiếu được') if col['n_unchecked'] > 0 else '') + ('. (Bảng chỉ liệt kê dòng lệch.)' if col['n_mismatch'] > 0 else '.')))"
                 },
                 {
                   "as": "fe_item",
@@ -4328,6 +4433,7 @@
             "inputs": {
               "facts": [
                 {
+                  "has_checked_result": "${s02e_spec_compare.rows_derived.0.has_checked_result}",
                   "n_compared": "${s02e_spec_compare.rows_derived.0.n_compared}",
                   "n_mismatch": "${s02e_spec_compare.rows_derived.0.n_mismatch}",
                   "n_unchecked": "${s02e_spec_compare.rows_derived.0.n_unchecked}",
@@ -4444,9 +4550,9 @@
                       "value": 0
                     },
                     {
-                      "column": "n_compared",
-                      "op": ">",
-                      "value": 0
+                      "column": "has_checked_result",
+                      "op": "==",
+                      "value": true
                     }
                   ],
                   "id": "spec_match",
@@ -4483,9 +4589,9 @@
                       "value": "checked"
                     },
                     {
-                      "column": "n_compared",
+                      "column": "has_checked_result",
                       "op": "==",
-                      "value": 0
+                      "value": false
                     }
                   ],
                   "id": "manual_check",
@@ -4551,7 +4657,7 @@
             "depends_on": [
               "s03b_result"
             ],
-            "guard": "s03a_detect.decisions.0.check_id in ['spec_mismatch', 'spec_unchecked', 'spec_match']",
+            "guard": "s03a_detect.decisions.0.check_id in ['spec_mismatch', 'spec_unchecked', 'spec_match'] and s02e_spec_compare.rows_derived.0.n_compared > 0",
             "id": "s03c_evidence",
             "inputs": {
               "filename": "inc-02-2-evidence-${run_id}.png",
@@ -4606,6 +4712,7 @@
             "inputs": {
               "rows": [
                 {
+                  "both_empty_named_text": "${s02e_spec_compare.rows_derived.0.both_empty_named_text}",
                   "channel_label": "${s02e_spec_compare.rows_derived.0.channel_label}",
                   "check_id": "${s03a_detect.decisions.0.check_id}",
                   "conclusions_cfg": "${table.ams_w4_conclusions}",
@@ -4613,9 +4720,11 @@
                   "error_lines": "${s02e_spec_compare.rows_derived.0.error_lines}",
                   "evidence_filename": "inc-02-2-evidence-${run_id}.png",
                   "evidence_ref": "${s03c_evidence.report.ref?}",
+                  "expanded_scope": "${s02e_spec_compare.rows_derived.0.expanded_scope}",
                   "media_lines": "${s02e_spec_compare.rows_derived.0.media_lines}",
                   "mismatch_lines": "${s02e_spec_compare.rows_derived.0.mismatch_lines}",
                   "missing_lines": "${s02e_spec_compare.rows_derived.0.missing_lines}",
+                  "n_both_empty_named": "${s02e_spec_compare.rows_derived.0.n_both_empty_named}",
                   "n_compared": "${s02e_spec_compare.rows_derived.0.n_compared}",
                   "n_mismatch": "${s02e_spec_compare.rows_derived.0.n_mismatch}",
                   "named_rows_n": "${s02e_spec_compare.rows_derived.0.named_rows_n}",
@@ -4649,7 +4758,11 @@
                 },
                 {
                   "as": "evidence_files",
-                  "expr": "[{'ref': col['evidence_ref'], 'filename': cell_text(col['evidence_filename'])}] if col['check_id'] == 'spec_match' and cell_text(col['evidence_ref']) != '' and cell_text(col['evidence_filename']) != '' else []"
+                  "expr": "[{'ref': col['evidence_ref'], 'filename': cell_text(col['evidence_filename'])}] if col['check_id'] == 'spec_match' and num(col['n_compared'] or 0) > 0 and cell_text(col['evidence_ref']) != '' and cell_text(col['evidence_filename']) != '' else []"
+                },
+                {
+                  "as": "all_named_empty",
+                  "expr": "num(col['n_compared'] or 0) == 0 and num(col['n_both_empty_named'] or 0) > 0"
                 },
                 {
                   "as": "ok_summary",
@@ -4657,11 +4770,11 @@
                 },
                 {
                   "as": "table_block",
-                  "expr": "('Requester báo: ' + (cell_text(col['reported_summary']) or 'không xác định được thông số requester nêu (đối chiếu toàn bộ thông số của SKU)') + '\\nSKU: ' + cell_text(col['sku_label']) + cell_text(col['default_note']) + cell_text(col['typed_note']) + (('\\n\\n' + cell_text(col['wiki_table'])) if cell_text(col['wiki_table']) != '' else '') + (('\\n\\n' + cell_text(col['summary_line'])) if cell_text(col['summary_line']) != '' else ''))"
+                  "expr": "('Requester báo: ' + (cell_text(col['reported_summary']) or 'chưa nêu tên thông số cụ thể') + (('\\nPhạm vi đối chiếu (quy trình mở rộng): ' + cell_text(col['expanded_scope'])) if cell_text(col['expanded_scope']) != '' else '') + '\\nSKU: ' + cell_text(col['sku_label']) + cell_text(col['default_note']) + cell_text(col['typed_note']) + (('\\n\\n' + cell_text(col['wiki_table'])) if cell_text(col['wiki_table']) != '' else '') + (('\\n\\n' + cell_text(col['summary_line'])) if cell_text(col['summary_line']) != '' else ''))"
                 },
                 {
                   "as": "no_named_note",
-                  "expr": "'Không xác định được thông số requester nêu (đã so toàn bộ thông số của SKU) — ' if num(col['named_rows_n'] or 0) == 0 else ''"
+                  "expr": "'Không xác định được thông số requester nêu (đã so toàn bộ thông số của SKU) — ' if num(col['named_rows_n'] or 0) == 0 and not col['all_named_empty'] else ''"
                 },
                 {
                   "as": "ticket_note",
@@ -4669,15 +4782,15 @@
                 },
                 {
                   "as": "reply_result",
-                  "expr": "(('Đã kiểm tra thông số SKU ' + cell_text(col['sku_label']) + ' trên PIM portal và trang ' + cell_text(col['channel_label']) + ': khớp (' + str(col['n_compared']) + ' thông số).') if col['check_id'] == 'spec_match' else ('Chưa kiểm tra được thông số sản phẩm vì ticket còn thiếu thông tin.' if col['check_id'] == 'need_input' else ('Chưa kiểm tra được thông số sản phẩm vì chưa có ảnh chụp màn chi tiết sản phẩm đọc được.' if col['check_id'] == 'need_media' else ('Không tìm thấy sản phẩm theo link / mã trong ticket.' if col['check_id'] == 'product_unresolved' else ('Quy trình kiểm tra thông số sản phẩm chưa kết luận được do lỗi khi đọc dữ liệu hệ thống.' if col['check_id'] == 'lookup_error' else '')))))"
+                  "expr": "((('Đã kiểm tra thông số ' + cell_text(col['both_empty_named_text']) + ' của SKU ' + cell_text(col['sku_label']) + ': cả PIM portal và trang ' + cell_text(col['channel_label']) + ' đều chưa có dữ liệu.') if col['all_named_empty'] else ('Đã kiểm tra thông số SKU ' + cell_text(col['sku_label']) + ' trên PIM portal và trang ' + cell_text(col['channel_label']) + ': khớp (' + str(col['n_compared']) + ' thông số).')) if col['check_id'] == 'spec_match' else ('Chưa kiểm tra được thông số sản phẩm vì ticket còn thiếu thông tin.' if col['check_id'] == 'need_input' else ('Chưa kiểm tra được thông số sản phẩm vì chưa có ảnh chụp màn chi tiết sản phẩm đọc được.' if col['check_id'] == 'need_media' else ('Không tìm thấy sản phẩm theo link / mã trong ticket.' if col['check_id'] == 'product_unresolved' else ('Quy trình kiểm tra thông số sản phẩm chưa kết luận được do lỗi khi đọc dữ liệu hệ thống.' if col['check_id'] == 'lookup_error' else '')))))"
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "(('Các thông số đối chiếu giữa PIM portal và trang ' + cell_text(col['channel_label']) + ' đều khớp.\\n\\n' + col['table_block'] + '\\nKết luận: ' + col['no_named_note'] + 'Thông số trên trang sản phẩm khớp dữ liệu PIM portal.') if col['check_id'] == 'spec_match' else (join_text(col['missing_lines'] or [], ' ') if col['check_id'] == 'need_input' else (join_text(col['media_lines'] or [], ' ') if col['check_id'] == 'need_media' else (cell_text(col['product_line']) if col['check_id'] == 'product_unresolved' else (join_text(col['error_lines'] or [], ' ') if col['check_id'] == 'lookup_error' else '')))))"
+                  "expr": "((('Thông số ' + cell_text(col['both_empty_named_text']) + ' hiện chưa có dữ liệu trên cả PIM portal lẫn trang ' + cell_text(col['channel_label']) + ' (không hiển thị trên trang sản phẩm).') if col['all_named_empty'] else ('Các thông số đối chiếu giữa PIM portal và trang ' + cell_text(col['channel_label']) + ' đều khớp.\\n\\n' + col['table_block'] + '\\nKết luận: ' + col['no_named_note'] + 'Thông số trên trang sản phẩm khớp dữ liệu PIM portal.')) if col['check_id'] == 'spec_match' else (join_text(col['missing_lines'] or [], ' ') if col['check_id'] == 'need_input' else (join_text(col['media_lines'] or [], ' ') if col['check_id'] == 'need_media' else (cell_text(col['product_line']) if col['check_id'] == 'product_unresolved' else (join_text(col['error_lines'] or [], ' ') if col['check_id'] == 'lookup_error' else '')))))"
                 },
                 {
                   "as": "reply_action",
-                  "expr": "('Anh/chị làm mới trang sản phẩm rồi kiểm tra lại; nếu vẫn sai, chụp lại màn hình kèm link và mã SKU vào ticket.' if col['check_id'] == 'spec_match' else ('Anh/chị bổ sung vào ticket: link trang sản phẩm hoặc mã SKU, ảnh chụp màn chi tiết sản phẩm và tên thông số bị sai / thiếu (hoặc mô tả lỗi).' if col['check_id'] == 'need_input' else ('Anh/chị đính kèm ảnh chụp màn chi tiết sản phẩm rõ nét (JPG/PNG, dưới 3 MB) vào ticket.' if col['check_id'] == 'need_media' else ('Anh/chị kiểm tra và gửi lại link trang sản phẩm hoặc mã SKU đúng.' if col['check_id'] == 'product_unresolved' else ('Monitor kiểm tra quyền, phiên đăng nhập hoặc tình trạng hệ thống (PIM portal, trang FPTShop, tải / đọc ảnh), rồi chạy lại quy trình.' if col['check_id'] == 'lookup_error' else '')))))"
+                  "expr": "(('Nếu sản phẩm cần bổ sung thông số này trên trang, anh/chị cập nhật dữ liệu trên PIM portal hoặc gửi thông số chuẩn cần hiển thị vào ticket.' if col['all_named_empty'] else 'Anh/chị làm mới trang sản phẩm rồi kiểm tra lại; nếu vẫn sai, chụp lại màn hình kèm link và mã SKU vào ticket.') if col['check_id'] == 'spec_match' else ('Anh/chị bổ sung vào ticket: link trang sản phẩm hoặc mã SKU, ảnh chụp màn chi tiết sản phẩm và tên thông số bị sai / thiếu (hoặc mô tả lỗi).' if col['check_id'] == 'need_input' else ('Anh/chị đính kèm ảnh chụp màn chi tiết sản phẩm rõ nét (JPG/PNG, dưới 3 MB) vào ticket.' if col['check_id'] == 'need_media' else ('Anh/chị kiểm tra và gửi lại link trang sản phẩm hoặc mã SKU đúng.' if col['check_id'] == 'product_unresolved' else ('Monitor kiểm tra quyền, phiên đăng nhập hoặc tình trạng hệ thống (PIM portal, trang FPTShop, tải / đọc ảnh), rồi chạy lại quy trình.' if col['check_id'] == 'lookup_error' else '')))))"
                 },
                 {
                   "as": "reply_greeting",
@@ -4741,6 +4854,18 @@
                 },
                 {
                   "as": "named_rows_n",
+                  "expr": "None"
+                },
+                {
+                  "as": "expanded_scope",
+                  "expr": "None"
+                },
+                {
+                  "as": "both_empty_named_text",
+                  "expr": "None"
+                },
+                {
+                  "as": "n_both_empty_named",
                   "expr": "None"
                 }
               ]
@@ -4881,13 +5006,13 @@
       },
       "name": "INC-02.2 - Web/App FPTShop lỗi giao diện/thao tác – - Detail sản phẩm (Thiếu thông tin sản phẩm)",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2",
-      "status": "tested",
+      "status": "published",
       "triggers": [
         {
           "kind": "chat"
         }
       ],
-      "version": "1.2.7"
+      "version": "1.2.8"
     },
     {
       "data_classes": [
@@ -6010,9 +6135,9 @@
                 "pl": "${pl || s03b_conclusion.rows_mapped.0.pl}",
                 "project_key": "${project_key}",
                 "reply_cause": "${s03c_ticket_text.rows_derived.0.reply_cause_text}",
+                "reply_only": true,
                 "reply_result": "${s03c_ticket_text.rows_derived.0.reply_result_text}",
-                "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}",
-                "reply_only": true
+                "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",

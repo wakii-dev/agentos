@@ -314,7 +314,11 @@ CASES = {  # state → (row overrides, the spec)
 def test_each_state_is_reached_and_is_red_when_its_branch_is_removed(state):
     over, prop = CASES[state]
     got = _cmp(**over)
-    assert _state(got, prop) == state, got["rows"]
+    # Rule 4 (1.2.8): both_empty is classified in spec_rows / both_empty_rows and omitted from rows
+    pool = "spec_rows" if state == "both_empty" else "rows"
+    assert next(r["state"] for r in got[pool] if r["p"] == prop) == state, got[pool]
+    if state == "both_empty":
+        assert all(r["p"] != prop for r in got["rows"])
     if state == "ok":
         return
     params = {**STEPS["s02e_spec_compare"]["params"]}
@@ -326,7 +330,7 @@ def test_each_state_is_reached_and_is_red_when_its_branch_is_removed(state):
             d = {**d, "expr": expr}
         ders.append(d)
     mutated = _derive("s02e_spec_compare", _cmp_row(**over), {**params, "derivations": ders})
-    assert next((r["state"] for r in mutated["rows"] if r["p"] == prop), "gone") != state
+    assert next((r["state"] for r in mutated[pool] if r["p"] == prop), "gone") != state
 
 
 def test_unchecked_also_names_an_unreadable_app_value_and_a_web_page_not_read():
@@ -498,10 +502,10 @@ FACTS = {
     "ticket_unreadable": {"state": "ticket_unreadable"}, "need_input": {"state": "need_input"},
     "need_media": {"state": "need_media"}, "no_monitor": {"state": "no_monitor"},
     "lookup_error": {"state": "lookup_error"}, "product_unresolved": {"state": "product_unresolved"},
-    "spec_mismatch": {"state": "checked", "n_compared": 3, "n_mismatch": 1, "n_unchecked": 1},
-    "spec_match": {"state": "checked", "n_compared": 3, "n_mismatch": 0, "n_unchecked": 0},
-    "spec_unchecked": {"state": "checked", "n_compared": 3, "n_mismatch": 0, "n_unchecked": 1},
-    "manual_check": {"state": "checked", "n_compared": 0, "n_mismatch": 0, "n_unchecked": 0},
+    "spec_mismatch": {"state": "checked", "n_compared": 3, "n_mismatch": 1, "n_unchecked": 1, "has_checked_result": True},
+    "spec_match": {"state": "checked", "n_compared": 3, "n_mismatch": 0, "n_unchecked": 0, "has_checked_result": True},
+    "spec_unchecked": {"state": "checked", "n_compared": 3, "n_mismatch": 0, "n_unchecked": 1, "has_checked_result": True},
+    "manual_check": {"state": "checked", "n_compared": 0, "n_mismatch": 0, "n_unchecked": 0, "has_checked_result": False},
 }
 
 
@@ -509,7 +513,7 @@ def test_each_fact_fires_exactly_one_rule_and_each_rule_is_red_when_removed():
     rules = STEPS["s03a_detect"]["params"]["rules"]
     assert [r["id"] for r in rules] == list(FACTS)          # top-down, the catch-all last
     for want, fact in FACTS.items():
-        full = {"n_compared": 0, "n_mismatch": 0, "n_unchecked": 0, **fact}
+        full = {"n_compared": 0, "n_mismatch": 0, "n_unchecked": 0, "has_checked_result": False, **fact}
         assert _fires(rules, full) == [want], want
         assert _fires([r for r in rules if r["id"] != want], full) == [], want
 
@@ -647,8 +651,9 @@ def test_url_stripping_and_dynamic_laptop_ram_storage_matching():
     both = _cmp(**laptop, text_no_link=gate["text_no_link"])
     assert both["named_props"] == ["ramcapacity", "ramtype", "ramspeed", "harddrivecapacity", "harddrivetype"]
     ram_only = _cmp(**laptop, text_no_link="sai thong so ram va bo nho ram")
-    assert [r["p"] for r in ram_only["rows"]] == ["ramcapacity", "ramtype", "ramspeed"]
-    assert ram_only["n_mismatch"] == 0 and ram_only["n_both_empty"] == 1
+    # Rule 4 (1.2.8): ramspeed is both_empty -> dropped from rows, ok_summary, wiki_table, totals
+    assert [r["p"] for r in ram_only["rows"]] == ["ramcapacity", "ramtype"]
+    assert ram_only["n_mismatch"] == 0 and ram_only["n_both_empty"] == 0 and ram_only["n_both_empty_dropped"] == 1
     for term in ("o cung", "ssd", "hdd", "luu tru", "bo nho trong", "rom"):
         sto = _cmp(**laptop, text_no_link=f"thieu {term}")
         assert [r["p"] for r in sto["rows"]] == ["harddrivecapacity", "harddrivetype"], term
@@ -669,7 +674,8 @@ def test_dynamic_matching_on_water_purifier_specs_group_synonyms_and_vague_fallb
     vague = _cmp(**wp, text_no_link="may loc nuoc thieu thong so ky thuat")
     assert vague["named_props"] == [] and vague["n_compared"] == 7 and vague["n_mismatch"] == 2
     assert len(vague["table_lines"]) == 2 and "|Xuất xứ|" not in vague["wiki_table"]
-    assert "không xác định được thông số requester nêu" in vague["reported_summary"]
+    assert vague["reported_summary"] == "chưa nêu tên thông số cụ thể"
+    assert vague["expanded_scope"] == "toàn bộ thông số của SKU"
 
 
 def test_both_empty_is_never_be_missing_or_mismatch():
@@ -681,12 +687,15 @@ def test_both_empty_is_never_be_missing_or_mismatch():
             {"propertyName": "ramSpeed", "propertyDisplayName": "Tốc độ RAM", "value": "", "name": "", "unit": None}]},
         upc_item={"attributeValues": []}, tpl_items=None,
     )
-    assert [(r["p"], r["state"], r["state_text"]) for r in got["rows"]] == [
-        ("ramspeed", "both_empty", "Cả hai chưa có (không lệch)")]
-    assert got["n_mismatch"] == 0 and got["n_both_empty"] == 1 and got["n_compared"] == 1
+    # Rule 4 (1.2.8): both_empty is omitted from rows / wiki_table / ok_lines / totals,
+    # tracked in both_empty_named_names -> spec_match short sentence (no empty table / PNG).
+    assert got["rows"] == [] and got["wiki_table"] == "" and got["ok_lines"] == []
+    assert got["n_mismatch"] == 0 and got["n_both_empty"] == 0 and got["n_compared"] == 0
+    assert got["both_empty_named_names"] == ["Tốc độ RAM"] and got["has_checked_result"] is True
     rules = STEPS["s03a_detect"]["params"]["rules"]
     assert _fires(rules, {"state": got["state"], "n_compared": got["n_compared"],
-                          "n_mismatch": got["n_mismatch"], "n_unchecked": got["n_unchecked"]}) == ["spec_match"]
+                          "n_mismatch": got["n_mismatch"], "n_unchecked": got["n_unchecked"],
+                          "has_checked_result": got["has_checked_result"]}) == ["spec_match"]
 
 
 def test_conclusion_pl_and_per_spec_sentences_in_ticket_note_and_w1_04_reply():
