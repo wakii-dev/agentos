@@ -108,7 +108,8 @@ def test_every_workflow_installs_and_the_tested_ones_say_why():
     pack = _pack()
     assert [w["id"] for w in pack["workflows"]] == [w["id"] for w in _draft()["workflows"]]
     assert {w["id"] for w in pack["workflows"] if w["status"] == "published"} == {
-        WF, "wf_ams_inc_09_1", "wf_ams_inc_02_3",  # 02.3: #2053, AD-22; 02.2 paused to tested (AD-29, 2026-11-30)
+        WF, "wf_ams_inc_09_1", "wf_ams_inc_02_3",  # 02.3: #2053, AD-22
+        "wf_ams_inc_02_2",  # 02.2: #2389, AD-24 published, AD-29 paused 1.2.7, AD-30 republished 1.2.8
         "wf_ams_inc_02_1"}  # 02.1: #2321 T-9, spec ams-inc-02-1-aegis AD-5 (draft 6)
     overlay = json.loads(OVERLAY.read_text(encoding="utf-8"))["workflows"]
     assert not [w for w, v in overlay.items() if v.get("deploy") is False]
@@ -120,7 +121,7 @@ def test_every_workflow_installs_and_the_tested_ones_say_why():
         device = [s for s in compiled["steps"] if s.get("activity") == "edge_dispatch"
                   and not s["inputs"].get("recording_id")]
         assert wf["status"] == ("published" if wf_id in (
-            "wf_ams_inc_09_1", "wf_ams_inc_02_1", "wf_ams_inc_02_3") else "tested"), wf_id
+            "wf_ams_inc_09_1", "wf_ams_inc_02_1", "wf_ams_inc_02_2", "wf_ams_inc_02_3") else "tested"), wf_id
         if wf_id in ("wf_ams_inc_02_1", "wf_ams_inc_02_2", "wf_ams_inc_02_3"):
             # spec ams-inc-02-3-aegis: it reads the aegis servers only (no planned server, no device
             # step). AD-12 kept it 'tested' so that publishing from the pack would not widen the inputs of
@@ -128,8 +129,8 @@ def test_every_workflow_installs_and_the_tested_ones_say_why():
             # dispatcher does not pass product_ref, 02.3 reads it from the ticket (on_handoff).
             # spec ams-inc-02-1-aegis AD-5 (draft 6, #2321 T-9): 02.1 reads the aegis servers only and is published.
             # spec ams-inc-02-2-aegis (#2389): 02.2 likewise (aegis + jira-files); AD-24 published it
-            # (2026-11-25), then AD-29 (owner 2026-11-30, item 69) paused it back to 'tested' at 1.2.7
-            # until the PIM value read bug is fixed.
+            # (2026-11-25), AD-29 paused it at 1.2.7, and AD-30 (owner 2026-11-30, item 69) republishes
+            # 1.2.8 after fixing Rules 1–5 and verifying on 6 real CI SKUs across 6 categories.
             assert not planned and not device
             continue
         assert bool(planned or device) == (wf["status"] == "tested"), wf_id
