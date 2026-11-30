@@ -53,8 +53,8 @@ def _run_golden(tmp_path, mutate=None):
 
 def test_version_and_status():
     wf = _wf(load_pack(PACK_ID))
-    assert wf["version"] == "1.2.0"  # draft 4 (#2321): Monitor identity + one hand-off per conclusion
-    assert wf["status"] == "tested"  # AD-5: until aegis delivers getProductPromotions
+    assert wf["version"] == "1.2.2"  # T-9 (#2321): published; 1.2.1 AD-25; 1.2.0 draft 4 Monitor identity + one hand-off per conclusion
+    assert wf["status"] == "published"  # AD-5 (draft 6): published after the live read of getProductPromotions
 
 
 def test_the_golden_covers_every_ticket_conclusion_with_one_hand_off_and_zero_writes():

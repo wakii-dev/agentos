@@ -181,7 +181,7 @@
         "s08c_evidence",
         "s08d_ticket_note"
       ],
-      "status": "tested",
+      "status": "published",
       "steps": {
         "s00a_jira_get_issue": {
           "params": {
@@ -1191,7 +1191,7 @@
           }
         }
       },
-      "version": "1.2.1"
+      "version": "1.2.2"
     },
     "wf_ams_inc_02_2": {
       "data_classes": [
