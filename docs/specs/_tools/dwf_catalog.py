@@ -185,8 +185,8 @@ SERVERS += [
         ("upsert_shop", W, "L3", "shop_code, fields{legal_entity, region, name, address, main_warehouse, tm_account, sales_zone, business_type}", "shop_id, updated_fields[]"),
     ]),
     ("dsms-master-data", "DSMS — danh mục dùng chung", "long_chau", "user (token người dùng, aegis kiểm lc-sso tenant lc)", [
-        ("getDsmsMasterData", R, "L0", "TenantName (flc), TemplateCode (Region | Area | WarehouseSubType | WarehouseType | ShopType | CountryRegion)", "items[{code, name, status?, isSLMS?, region{code, name}?, province[{code, name}]?, regulatedProvince[{code, name}]?, provinceInside[{code, name}]?, warehouseType[{code, name}]?}] (mảng trần bọc thành items)"),
-    ]),  # ams-dsms-aegis R-1 (aegis MR !106, lc-master-data-api)
+        ("getDsmsMasterData", R, "L0", "TenantName (flc), TemplateCode (Region | Area | WarehouseSubType | WarehouseType | ShopType | CountryRegion)", "items[{code, name, status?, isSLMS?, region{code, name}?, province[{code, name}]?, regulatedProvince[{code, name}]?, provinceInside[{code, name}]?, warehouseType[{code, name}]?}] (mảng trần bọc thành items)"), *[(n, R, "L0", f"TenantName (flc), TemplateCode ({tc}), {a}", "items[{code, name, status?, district{code, name}?, province{code, name}?, regulatedProvince{code, name}?}] (mảng trần bọc thành items)") for n, tc, a in (("findDsmsMasterDataByProvince", "MapDistrict | MapWard", "province (mã tỉnh cũ)"), ("findDsmsMasterDataByDistrict", "MapWard", "district (mã quận)"), ("findDsmsMasterDataByRegulatedProvince", "MapRegulatedWard", "regulatedProvince (mã tỉnh sau sáp nhập)"))],  # #2580 aegis#465
+    ]),  # ams-dsms-aegis R-1 (aegis MR !106, lc-master-data-api); filters: aegis#465
     ("dsms-shop-read", "DSMS — tra shop và kho", "long_chau", "user (token người dùng, aegis kiểm lc-sso tenant lc)", [
         ("findDsmsShop", R, "L0", "SearchText (mã shop; khớp một phần mã hoặc tên)", "total, items[{id, code, name, status}] (items rỗng = chưa có shop)"),
         ("findDsmsWarehouse", R, "L0", "SearchText (mã shop; code bản ghi kho = mã shop)", "total, items[{id, code, name = mã kết nối, status}] (items rỗng = chưa có kho)"),

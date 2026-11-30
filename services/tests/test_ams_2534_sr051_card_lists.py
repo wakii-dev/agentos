@@ -22,6 +22,9 @@ WANT = {"shop_type": "ShopType", "area": "Area", "region": "Region",
         "legal_entity": "LegalEntity", "province": "MapProvince", "district": "MapDistrict",
         "ward": "MapWard", "regulated_province": "MapRegulatedProvince",
         "regulated_ward": "MapRegulatedWard", "province_inside": "ProvinceInside"}
+#: #2580 (aegis#465): card input → (filter tool argument, parent run input)
+PARENT = {"district": ("province", "province"), "ward": ("district", "district"),
+          "regulated_ward": ("regulatedProvince", "regulated_province")}
 
 
 def _workflow() -> dict:
@@ -60,10 +63,17 @@ def test_every_list_of_sr_05_1_binds_its_arguments_to_the_dsms_template():
     assert {k.split(".")[-1] for k in sources} == set(WANT)
     for where, source in sources.items():
         assert ARGUMENTS_KEY in source, where
-        bound, missing = bound_arguments(source, board)  # raises on a fixed value
+        name = where.split(".")[-1]
+        want = {"TenantName": "flc", "TemplateCode": WANT[name]}
+        values = dict(board)
+        if name in PARENT:  # the parent's code from the card (a synthetic value)
+            arg, parent = PARENT[name]
+            values[parent] = "P-1"
+            want[arg] = "P-1"
+        bound, missing = bound_arguments(source, values)  # raises on a fixed value
         assert missing == [], (where, missing)
-        assert bound == {"TenantName": "flc", "TemplateCode": WANT[where.split(".")[-1]]}, where
+        assert bound == want, where
 
 
 def test_sr_05_1_is_bumped_for_the_list_fix():
-    assert _workflow()["version"] == "1.5.4"  # 1.5.4: #2566
+    assert _workflow()["version"] == "1.5.5"  # 1.5.4: #2566, 1.5.5: #2580
