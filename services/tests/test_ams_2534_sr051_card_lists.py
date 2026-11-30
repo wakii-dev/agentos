@@ -17,7 +17,11 @@ from services.runtime.tools.mcp_options import ARGUMENTS_KEY, OPTIONS_FROM_KEY, 
 ROOT = Path(__file__).resolve().parents[2]
 PACK = ROOT / "services/runtime/workforce_seed/packs/ams-w6-access-config-admin.json"
 WF = "wf_ams_sr_05_1"
-WANT = {"shop_type": "ShopType", "area": "Area", "region": "Region"}
+WANT = {"shop_type": "ShopType", "area": "Area", "region": "Region",
+        # #2566 (bản 4, R-13)
+        "legal_entity": "LegalEntity", "province": "MapProvince", "district": "MapDistrict",
+        "ward": "MapWard", "regulated_province": "MapRegulatedProvince",
+        "regulated_ward": "MapRegulatedWard", "province_inside": "ProvinceInside"}
 
 
 def _workflow() -> dict:
@@ -62,4 +66,4 @@ def test_every_list_of_sr_05_1_binds_its_arguments_to_the_dsms_template():
 
 
 def test_sr_05_1_is_bumped_for_the_list_fix():
-    assert _workflow()["version"] == "1.5.3"
+    assert _workflow()["version"] == "1.5.4"  # 1.5.4: #2566

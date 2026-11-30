@@ -21,7 +21,8 @@
     "#2525 (2026-11-27, owner 75981: «tuân theo luồng chuẩn trong playbook»): wf_ams_sr_05_1 1.5.1 — SR-05.1 không còn gọi server cũ jira-confluence (không có credential_system, kết nối nhóm jira của chủ worker không dùng được ⇒ trên CI publish 1.5.0 bị hook mcp_credential chặn vì kết nối jira-confluence cũ đã hết hạn). s01b đọc tệp đính kèm qua jira-files (nhóm jira, runner_pat như jira-requester-read; khuôn INC-03.1 / INC-02.2), tham số chỉ còn attachment_id; pack khai thêm server jira-files. Bước comment s08a (guard False từ bản 2) chuyển sang jira-write; comment duy nhất trên ticket vẫn do WF-W1-04 ghi qua WF-W1-02 (luồng chuẩn). s08b_handoff giữ pin 1.6.0.",
     "#2532 (2026-11-27, ticket thử TADS-67750 «sao tôi vô phiếu duyệt nhưng không thấy ticket»): wf_ams_sr_05_1 1.5.2 — ô shop_info thành tuỳ chọn, kiểu chữ. W1-01 chuyển ${s02_detect.extraction.data.shop_info?} (intake khai chữ, «không có thì để trống»); ticket KSNH là bảng nên ô này trống, cửa hand-off chặn HandoffInputInvalid «thiếu đầu vào bắt buộc 'shop_info'» trước khi có phiếu duyệt. Workflow không đọc ô này (dữ liệu shop lấy từ bảng KSNH). Test chốt: không ô hand-off có thể trống nào là đầu vào bắt buộc của SR-05.1, trừ ô ams_required_fields bảo đảm (shop_code).",
     "#2534 (2026-11-27, ticket thử TADS-67760, owner 75981: «chỉ sửa cho UC này»): wf_ams_sr_05_1 1.5.3 — ô chọn Loại cửa hàng / Vùng / Khu vực trên phiếu duyệt báo «Không tải được danh sách: x-agentos-options-from.arguments.TenantName phải là đúng một ${…}»: pack khai tham số cố định, trong khi mcp_options.bound_arguments (#1831) chỉ nhận đúng một ${ref}. Giá trị cố định (flc, ShopType, Area, Region) thành cột tính sẵn opt_* của s01c_lookup, nguồn danh sách tham chiếu ${s01c_lookup.rows_derived.0.opt_*}.",
-    "#2551 (2026-11-28, chủ dự án: «gỡ hẳn tailieu khỏi SR-10.1», nhánh không dùng và đang lỗi): wf_ams_sr_10_1 2.0.0 + wf_ams_access_grant 2.0.0 — bỏ hệ thống Tailieu. SR-10.1: s00/s02 chỉ còn jira, confluence; bỏ bước s10_dispatch_tailieu, ô doc_group, giá trị 'tailieu' của requested_systems, phần Tailieu trong câu kết quả. access_grant: bỏ hai bước doc-library (s02i_get_user_access, s04d_grant_user_access; s02j nối s02h, s04e nối s04c — sửa ở bản nháp), system chỉ còn jira | confluence, bỏ ô doc_group và vế Tailieu trong guard / phiếu duyệt / comment. Server doc-library rời mcp_servers của pack (không còn bước nào gọi). Đổi I/O (bỏ input) ⇒ major (versioning.infer_bump). Jira và Confluence không đổi: guard mới = guard cũ khi system ∈ {jira, confluence} và doc_group rỗng (kiểm một lần khi làm MR bằng eval_guard_tristate trên mọi guard / unless / when của access_grant; test: services/tests/test_s3_w6_sr10_pack.py). Thư viện library-doc-library và fixture giả lập giữ nguyên."
+    "#2551 (2026-11-28, chủ dự án: «gỡ hẳn tailieu khỏi SR-10.1», nhánh không dùng và đang lỗi): wf_ams_sr_10_1 2.0.0 + wf_ams_access_grant 2.0.0 — bỏ hệ thống Tailieu. SR-10.1: s00/s02 chỉ còn jira, confluence; bỏ bước s10_dispatch_tailieu, ô doc_group, giá trị 'tailieu' của requested_systems, phần Tailieu trong câu kết quả. access_grant: bỏ hai bước doc-library (s02i_get_user_access, s04d_grant_user_access; s02j nối s02h, s04e nối s04c — sửa ở bản nháp), system chỉ còn jira | confluence, bỏ ô doc_group và vế Tailieu trong guard / phiếu duyệt / comment. Server doc-library rời mcp_servers của pack (không còn bước nào gọi). Đổi I/O (bỏ input) ⇒ major (versioning.infer_bump). Jira và Confluence không đổi: guard mới = guard cũ khi system ∈ {jira, confluence} và doc_group rỗng (kiểm một lần khi làm MR bằng eval_guard_tristate trên mọi guard / unless / when của access_grant; test: services/tests/test_s3_w6_sr10_pack.py). Thư viện library-doc-library và fixture giả lập giữ nguyên.",
+    "#2566 (2026-11-27, spec ams-sr-05-1-go-live bản 4, R-13 / AD-20; owner 75981: «tỉnh, tỉnh nội bộ, tỉnh sau sáp nhập, quận huyện, phường xã, phường sau sáp nhập chưa có bảng đề cử»): wf_ams_sr_05_1 1.5.4 — phiếu duyệt có danh sách chọn DSMS (mã, tên) cho Pháp nhân (LegalEntity), Tỉnh (MapProvince), Quận / huyện (MapDistrict), Phường / xã (MapWard), Tỉnh (sau sáp nhập) (MapRegulatedProvince), Phường (sau sáp nhập) (MapRegulatedWard), Tỉnh nội bộ (ProvinceInside); cùng getDsmsMasterData, tham số ${s01c_lookup.rows_derived.0.opt_*} (AD-19). s01f đọc thêm LegalEntity: tên pháp nhân trên bảng KSNH («HCM») khớp đúng một dòng ⇒ ghi MÃ, không khớp ⇒ không ghi chữ (shop mẫu / AMS chọn). Tỉnh nội bộ điền sẵn khi khu vực đã khớp có đúng một tỉnh nội bộ ngoài Default (10000)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -2122,7 +2123,7 @@
                 },
                 {
                   "as": "ksnh",
-                  "expr": "dict([p for p in [[f, (col['ksnh_data'][0][map_value(h, col['ksnh_idx'], 0)] if h in list(col['ksnh_idx']) and len(col['ksnh_data'][0]) > map_value(h, col['ksnh_idx'], 0) else '')] for f, h in [['code', 'ma shop'], ['name', 'ten long chau'], ['shortName', 'ten viet tat'], ['address', 'dia chi'], ['shortAddress', 'dia chi viet tat'], ['wareHouseHO', 'kho tong quan ly'], ['wareHouseHOMRP', 'kho tong chia ton'], ['regionInsurance', 'vung bh'], ['legalEntity', 'phap nhan cong ty'], ['areaName', 'khu vuc'], ['typeName', 'loai shop']]] if p[1] != '']) if len(col['ksnh_data']) > 0 else {}"
+                  "expr": "dict([p for p in [[f, (col['ksnh_data'][0][map_value(h, col['ksnh_idx'], 0)] if h in list(col['ksnh_idx']) and len(col['ksnh_data'][0]) > map_value(h, col['ksnh_idx'], 0) else '')] for f, h in [['code', 'ma shop'], ['name', 'ten long chau'], ['shortName', 'ten viet tat'], ['address', 'dia chi'], ['shortAddress', 'dia chi viet tat'], ['wareHouseHO', 'kho tong quan ly'], ['wareHouseHOMRP', 'kho tong chia ton'], ['regionInsurance', 'vung bh'], ['legalName', 'phap nhan cong ty'], ['areaName', 'khu vuc'], ['typeName', 'loai shop']]] if p[1] != '']) if len(col['ksnh_data']) > 0 else {}"
                 },
                 {
                   "as": "monitor",
@@ -2154,7 +2155,7 @@
                 },
                 {
                   "as": "master_lookup",
-                  "expr": "[{'template': 'Area', 'monitor_email': col['monitor']}, {'template': 'ShopType', 'monitor_email': col['monitor']}] if col['has_monitor'] == 1 else []"
+                  "expr": "[{'template': 'Area', 'monitor_email': col['monitor']}, {'template': 'ShopType', 'monitor_email': col['monitor']}, {'template': 'LegalEntity', 'monitor_email': col['monitor']}] if col['has_monitor'] == 1 else []"
                 },
                 {
                   "as": "opt_tenant",
@@ -2171,6 +2172,34 @@
                 {
                   "as": "opt_tpl_region",
                   "expr": "'Region'"
+                },
+                {
+                  "as": "opt_tpl_legal_entity",
+                  "expr": "'LegalEntity'"
+                },
+                {
+                  "as": "opt_tpl_province",
+                  "expr": "'MapProvince'"
+                },
+                {
+                  "as": "opt_tpl_district",
+                  "expr": "'MapDistrict'"
+                },
+                {
+                  "as": "opt_tpl_ward",
+                  "expr": "'MapWard'"
+                },
+                {
+                  "as": "opt_tpl_regulated_province",
+                  "expr": "'MapRegulatedProvince'"
+                },
+                {
+                  "as": "opt_tpl_regulated_ward",
+                  "expr": "'MapRegulatedWard'"
+                },
+                {
+                  "as": "opt_tpl_province_inside",
+                  "expr": "'ProvinceInside'"
                 }
               ]
             },
@@ -2235,7 +2264,7 @@
             "for_each": {
               "actor_from": "${item.monitor_email}",
               "as": "item",
-              "max_items": 2,
+              "max_items": 3,
               "over": "${s01c_lookup.rows_derived.0.master_lookup}"
             },
             "id": "s01f_get_dsms_master_data",
@@ -2286,6 +2315,7 @@
                   "has_monitor": "${s01c_lookup.rows_derived.0.has_monitor}",
                   "ksnh": "${s01c_lookup.rows_derived.0.ksnh?}",
                   "ksnh_rows": "${s01c_lookup.rows_derived.0.ksnh_rows?}",
+                  "legals": "${s01f_get_dsms_master_data.items.2.items?}",
                   "ref": "${s01e_get_dsms_shop.items.0?}",
                   "ref_code": "${reference_shop_code?}",
                   "shop_code": "${shop_code}",
@@ -2334,6 +2364,22 @@
                   "expr": "1 if col['area_name'] != '' and col['area_code'] == '' else 0"
                 },
                 {
+                  "as": "legal_name",
+                  "expr": "regex_extract(cell_text(map_value('legalName', col['k_use'], '')), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
+                },
+                {
+                  "as": "legal_hits",
+                  "expr": "[l for l in (col['legals'] or []) if col['legal_name'] != '' and (fold_text(regex_extract(cell_text(map_value('name', l, '')), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '') == fold_text(col['legal_name']) or fold_text(cell_text(map_value('code', l, ''))) == fold_text(col['legal_name']))]"
+                },
+                {
+                  "as": "legal_code",
+                  "expr": "cell_text(map_value('code', col['legal_hits'][0], '')) if len(col['legal_hits']) == 1 else ''"
+                },
+                {
+                  "as": "pi_codes",
+                  "expr": "[cell_text(map_value('code', p, '')) for p in (map_value('provinceInside', col['area_hits'][0], None) or []) if cell_text(map_value('code', p, '')) not in ['', '10000']] if len(col['area_hits']) == 1 else []"
+                },
+                {
                   "as": "type_name",
                   "expr": "regex_extract(cell_text(map_value('typeName', col['k_use'], '')), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
                 },
@@ -2347,7 +2393,7 @@
                 },
                 {
                   "as": "k_vals",
-                  "expr": "dict([[f, map_value(f, col['k_use'], '')] for f in ['name', 'shortName', 'address', 'shortAddress', 'wareHouseHO', 'wareHouseHOMRP', 'regionInsurance', 'legalEntity'] if cell_text(map_value(f, col['k_use'], '')) != '' and not (col['ref_ok'] == 1 and f in ['legalEntity', 'regionInsurance'])] + ([['area', col['area_code']], ['region', col['region_code']]] if col['area_code'] != '' else []))"
+                  "expr": "dict([[f, map_value(f, col['k_use'], '')] for f in ['name', 'shortName', 'address', 'shortAddress', 'wareHouseHO', 'wareHouseHOMRP', 'regionInsurance'] if cell_text(map_value(f, col['k_use'], '')) != '' and not (col['ref_ok'] == 1 and f in ['legalEntity', 'regionInsurance'])] + ([['area', col['area_code']], ['region', col['region_code']]] if col['area_code'] != '' else []) + ([['legalEntity', col['legal_code']]] if col['legal_code'] != '' else []) + ([['provinceInside', col['pi_codes'][0]]] if len(col['pi_codes']) == 1 else []))"
                 },
                 {
                   "as": "edit_text",
@@ -2479,7 +2525,7 @@
                 },
                 {
                   "as": "ksnh_note",
-                  "expr": "(('; khu vực «' + col['area_name'] + '» ' + ('tra ra mã ' + col['area_code'] if col['area_code'] != '' else 'không có đúng một dòng trong danh mục DSMS, AMS chọn khu vực và vùng trên phiếu')) if col['area_name'] != '' else '') + (('; loại shop «' + col['type_name'] + '» ' + ('gợi ý mã ' + join_text(col['sug_shop_type'], '') if len(col['sug_shop_type']) == 1 else 'không có trong danh mục DSMS')) if col['type_name'] != '' else '') + (('; ticket có ' + str(col['ksnh_rows']) + ' shop, AMS xử lý tay từng shop') if (col['ksnh_rows'] or 0) > 1 else '')"
+                  "expr": "(('; khu vực «' + col['area_name'] + '» ' + ('tra ra mã ' + col['area_code'] if col['area_code'] != '' else 'không có đúng một dòng trong danh mục DSMS, AMS chọn khu vực và vùng trên phiếu')) if col['area_name'] != '' else '') + (('; pháp nhân «' + col['legal_name'] + '» ' + ('tra ra mã ' + col['legal_code'] if col['legal_code'] != '' else 'không có đúng một dòng trong danh mục DSMS, AMS chọn pháp nhân trên phiếu')) if col['legal_name'] != '' else '') + (('; loại shop «' + col['type_name'] + '» ' + ('gợi ý mã ' + join_text(col['sug_shop_type'], '') if len(col['sug_shop_type']) == 1 else 'không có trong danh mục DSMS')) if col['type_name'] != '' else '') + (('; ticket có ' + str(col['ksnh_rows']) + ' shop, AMS xử lý tay từng shop') if (col['ksnh_rows'] or 0) > 1 else '')"
                 },
                 {
                   "as": "source_text",
@@ -2530,7 +2576,18 @@
               },
               {
                 "name": "legal_entity",
-                "suggested": "${s01g_shop_value.rows_derived.0.sug_legal_entity}"
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_legal_entity}",
+                "x-agentos-options-from": {
+                  "arguments": {
+                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_legal_entity}",
+                    "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}"
+                  },
+                  "items": "/items",
+                  "label": "name",
+                  "server": "dsms-master-data",
+                  "tool": "getDsmsMasterData",
+                  "value": "code"
+                }
               },
               {
                 "name": "region",
@@ -2564,15 +2621,48 @@
               },
               {
                 "name": "province",
-                "suggested": "${s01g_shop_value.rows_derived.0.sug_province}"
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_province}",
+                "x-agentos-options-from": {
+                  "arguments": {
+                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_province}",
+                    "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}"
+                  },
+                  "items": "/items",
+                  "label": "name",
+                  "server": "dsms-master-data",
+                  "tool": "getDsmsMasterData",
+                  "value": "code"
+                }
               },
               {
                 "name": "province_inside",
-                "suggested": "${s01g_shop_value.rows_derived.0.sug_province_inside}"
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_province_inside}",
+                "x-agentos-options-from": {
+                  "arguments": {
+                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_province_inside}",
+                    "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}"
+                  },
+                  "items": "/items",
+                  "label": "name",
+                  "server": "dsms-master-data",
+                  "tool": "getDsmsMasterData",
+                  "value": "code"
+                }
               },
               {
                 "name": "regulated_province",
-                "suggested": "${s01g_shop_value.rows_derived.0.sug_regulated_province}"
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_regulated_province}",
+                "x-agentos-options-from": {
+                  "arguments": {
+                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_regulated_province}",
+                    "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}"
+                  },
+                  "items": "/items",
+                  "label": "name",
+                  "server": "dsms-master-data",
+                  "tool": "getDsmsMasterData",
+                  "value": "code"
+                }
               },
               {
                 "name": "region_insurance",
@@ -2608,15 +2698,48 @@
               },
               {
                 "name": "district",
-                "suggested": "${s01g_shop_value.rows_derived.0.sug_district}"
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_district}",
+                "x-agentos-options-from": {
+                  "arguments": {
+                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_district}",
+                    "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}"
+                  },
+                  "items": "/items",
+                  "label": "name",
+                  "server": "dsms-master-data",
+                  "tool": "getDsmsMasterData",
+                  "value": "code"
+                }
               },
               {
                 "name": "ward",
-                "suggested": "${s01g_shop_value.rows_derived.0.sug_ward}"
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_ward}",
+                "x-agentos-options-from": {
+                  "arguments": {
+                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_ward}",
+                    "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}"
+                  },
+                  "items": "/items",
+                  "label": "name",
+                  "server": "dsms-master-data",
+                  "tool": "getDsmsMasterData",
+                  "value": "code"
+                }
               },
               {
                 "name": "regulated_ward",
-                "suggested": "${s01g_shop_value.rows_derived.0.sug_regulated_ward}"
+                "suggested": "${s01g_shop_value.rows_derived.0.sug_regulated_ward}",
+                "x-agentos-options-from": {
+                  "arguments": {
+                    "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_regulated_ward}",
+                    "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}"
+                  },
+                  "items": "/items",
+                  "label": "name",
+                  "server": "dsms-master-data",
+                  "tool": "getDsmsMasterData",
+                  "value": "code"
+                }
               },
               {
                 "name": "regulated_address",
@@ -3174,7 +3297,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.5.3"
+      "version": "1.5.4"
     },
     {
       "data_classes": [
