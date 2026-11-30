@@ -200,7 +200,7 @@ def _custom_fields(ctx, chain: str, monitor: str, pl: str = "PL1.2", epic: str =
 
     step = _step(_pack(), "wf_ams_w1_02", "s02e_transform")
     spec = bind_usage(_entry(ctx, step), step["params"])
-    row = {"created": "2026-10-20T09:15:00.000+0700", "priority": "High", "labels": [],
+    row = {"issue_key_in": "TADS-1", "s02a_issue": {"key": "TADS-1", "status": "0. OPEN", "summary": "s", "created": "2026-10-20T09:15:00.000+0700", "issuetype": "Incident", "assignee": None, "monitor_name": monitor}, "created": "2026-10-20T09:15:00.000+0700", "priority": "High", "labels": [],
            "assignee": "", "duedate_override": "", "pl": pl, "project_key": "TADS",
            "monitor": monitor, "edit_fields": edit_fields or EDIT_FIELDS, "ticket_note": "", "epic": epic,
            "assignee_team": "", "team_assignee": "",

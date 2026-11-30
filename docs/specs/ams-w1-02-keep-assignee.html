@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AMS W1-02: giữ Assignee hiện tại ở nhánh uc_unassigned — spec ams-w1-02-keep-assignee</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  h4 { font-size: 15px; margin: 18px 0 6px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; overflow-wrap: anywhere; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  .tw { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .warn { color: var(--warn); font-weight: 600; }
+  .err { color: var(--err); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .note { border-left: 3px solid var(--accent); padding: 8px 14px; margin: 12px 0; background: var(--code-bg); border-radius: 0 8px 8px 0; font-size: 14px; }
+  .warnbox { border-left: 3px solid var(--warn); padding: 8px 14px; margin: 12px 0; background: var(--code-bg); border-radius: 0 8px 8px 0; font-size: 14px; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; white-space: nowrap; }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 18px 0; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 10px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+  .legend .l-muted::before { background: var(--muted); }
+  svg.dg { width: 100%; height: auto; display: block; }
+  svg.dg .box { fill: var(--card); stroke: var(--line); stroke-width: 1.2; }
+  svg.dg .box-act { fill: var(--card); stroke: var(--accent); stroke-width: 1.6; }
+  svg.dg .box-ok { fill: var(--card); stroke: var(--ok); stroke-width: 1.6; }
+  svg.dg .box-warn { fill: var(--card); stroke: var(--warn); stroke-width: 1.6; }
+  svg.dg .box-err { fill: var(--card); stroke: var(--err); stroke-width: 1.6; }
+  svg.dg .lane { fill: var(--code-bg); stroke: var(--line); stroke-width: 1; }
+  svg.dg .t { fill: var(--ink); font-size: 12.5px; font-weight: 600; }
+  svg.dg .d { fill: var(--muted); font-size: 11px; }
+  svg.dg .lbl { fill: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .05em; }
+  svg.dg .ar { stroke: var(--muted); stroke-width: 1.4; fill: none; }
+  svg.dg .ar-dash { stroke: var(--warn); stroke-width: 1.3; fill: none; stroke-dasharray: 4 3; }
+  svg.dg .head { fill: var(--muted); }
+  svg.dg .head-warn { fill: var(--warn); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AMS W1-02: giữ Assignee đang có ở nhánh <code>uc_unassigned</code></h1>
+  <div class="sub">Spec slug <code>ams-w1-02-keep-assignee</code> · Owner <code>B (Builder)</code> · Issue <code>#2587</code> (liên quan <code>#2477</code>, <code>#2579</code>, <code>#2482</code>, <code>#2517</code>) · Baseline <code>origin/ci</code> <code>dfb16f42</code> (<code>wf_ams_w1_02</code> <code>1.53.0</code>) · Born 2026-11-30</div>
+
+  <!-- ═══════════════════════════ CHANGELOG ═══════════════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <div class="tw"><table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-30 (Pass 1)</td><td>Bản nháp đầu tiên (chưa sửa code/pack). Kiểm độc lập mã nguồn <code>origin/ci</code> <code>dfb16f42</code>, toàn bộ caller của <code>wf_ams_w1_02</code> trên 6 pack AMS và mẫu dữ liệu Jira chỉ-đọc (ẩn danh) trên 5 project AMS (<code>FADS</code>, <code>TADS</code>, <code>VADS</code>, <code>LADS</code>, <code>ADS247</code>). Mở issue <code>#2587</code>.</td></tr>
+      <tr><td>2026-11-30 (Pass 2)</td><td>Chỉnh sửa toàn bộ spec theo 9 điểm rà soát của bot: giữ nguyên <code>s05cx_jira_get_issue@1.0.3</code> đọc cứng (lỗi đọc ⇒ dừng, 0 ghi, bỏ <code>card_email</code>), kiểm chặt phản hồi HTTP 200 dị dạng, xử lý Monitor đổi lúc chờ duyệt (<code>M1 → M2</code> và <code>M1 → trống</code>), chứng minh theo code về zone/egress/hash/preview/audit/tự duyệt, thu hẹp đường ghi bằng <code>override_fields</code>/<code>override_comment</code> = <code>None</code> + <code>update_items</code> (giữ nguyên <code>s04c_actor</code> và <code>s06kc.guard</code>), phân tích OQ-1, siết E2E, chuẩn hóa số liệu mẫu Jira, đánh giá TOCTOU và cập nhật rollback.</td></tr>
+      <tr><td>2026-11-30 (Pass 3)</td><td>Chốt 3 quyết định nghiệp vụ của Owner ngày 2026-11-30 (item 86) vào bảng Open Questions (không còn OQ mở): (1) giữ Assignee đang có ở cả <code>0. OPEN</code> và <code>8. Re-Open</code> kể cả Dev cũ; (2) OQ-1 Lựa chọn 2 — dùng chung luật giữ Assignee cho cả <code>no_conclusion</code> (<code>#2517</code>), bảo toàn nguyên vẹn comment Jira <code>DEFAULT_LINE</code> và phần <code>nc_reason</code> trên thẻ AgentOS; (3) OQ-2 — giữ nguyên Assignee đã nghỉ việc, AMS tự đổi. Thống nhất toàn bộ biểu thức D-3 (bỏ phần delta, sửa trực tiếp <code>reread_asg_clear</code>/<code>s02a_asg_clear</code> để bắt cả <code>NaN</code>, đặt <code>assignee_from_uc_fallback</code> sau <code>fields</code>/<code>team_given</code>) và chạy kiểm chứng thực tế trong scratch trên <code>derive_column.execute</code> thật, <code>executor</code>/<code>workflow_resolve</code>, <code>step_fingerprint</code>, <code>pack_lint</code> và 72 golden <code>wf_ams_w1_02.jsonl</code>.</td></tr>
+    </table></div>
+  </section>
+
+  <!-- ═══════════════════════════ CONTEXT ═══════════════════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <h3>1. Vì sao tạo spec riêng <code>ams-w1-02-keep-assignee</code> (theo luật repo)</h3>
+    <p>Theo <code>.kiro/steering/rules.md</code> (G1.3, G10, P8.2) và <code>scripts/gitlab/issue_meta.py:70-89</code>: mỗi spec HTML là một cổng duyệt nguyên khối (<code>approve spec &lt;slug&gt;</code>) và commit sửa <code>docs/specs/&lt;slug&gt;.html</code> phải khớp milestone <code>&lt;slug&gt;</code> của issue. Hai spec cũ chạm W1-02 đều đang gánh lịch sử riêng (<code>docs/specs/ams-w1-02-aegis.html</code> và <code>docs/specs/ams-w1-monitor-label-uc-classify.html</code>), và repo đã có tiền lệ tách spec riêng cho từng hành vi W1-02 (<code>ams-w1-02-single-card</code>, <code>ams-w1-02-approval-ticket-view</code>, <code>ams-w1-monitor-gate-no-route</code>). Tách spec <code>ams-w1-02-keep-assignee</code> gắn với issue <code>#2587</code> tránh đụng milestone với <code>#2482</code> và giữ phạm vi duyệt rõ ràng.</p>
+
+    <h3>2. Hiện tượng và nguyên nhân gốc (đọc từ code <code>origin/ci</code> <code>dfb16f42</code>)</h3>
+    <p>Từ <code>#2477</code> (MR <code>!797</code>, <code>wf_ams_w1_02</code> 1.44.0, ADR-0112) và <code>#2517</code> (<code>no_conclusion</code>, <code>wf_ams_w1_02</code> 1.50.0), mọi lượt không giao PL/đội (<code>uc_unassigned</code>, bao gồm cả lượt use case kết thúc không ra kết luận <code>no_conclusion</code>) đều đi vào nhánh kết luận <code>s05c_conclusion_approval</code> (đủ điều kiện tự duyệt theo chính sách <code>auto</code> đang bật trên CI) và gán <code>Assignee = Monitor</code> khi ticket đang ở <code>ams_open_statuses</code> (<code>0. OPEN</code> hoặc <code>8. Re-Open</code>).</p>
+    <ul>
+      <li><b>Nguyên nhân trong dữ liệu W1-02 (<code>wf_ams_w1_02</code> <code>1.53.0</code>):</b>
+        <code>s02e_transform.assignee_final</code> = <code>col['monitor_user'] if col['monitor_only_on'] else (col['assignee'] or col['pl_assignee'] or (cell_text(map_value('ticket_monitor', col, '')) if bool(map_value('uc_unassigned', col, False)) and bool(map_value('conclusion_lane', col, False)) and bool(map_value('status_open', col, False)) else ''))</code>.
+        Biểu thức này <b>không đọc Assignee hiện có trên ticket</b> ở bước đầu (<code>s02a_jira_get_issue</code>) và <b>không kiểm lại Assignee / trạng thái / Monitor sau bước duyệt</b> (<code>s05cx_jira_get_issue</code>).</li>
+      <li><b>Đường chạy lại (đọc code <code>origin/ci</code> <code>dfb16f42</code>, đối chiếu <code>INC-12-2-dev-handoff.md §1</code>):</b>
+        <ul>
+          <li><code>wf_ams_w1_01</code> <code>1.84.0</code>: <code>s01t_tracking.skip = 0</code> (<code>#2450</code>, nhãn <code>Oshin</code> không chặn trạng thái nào); <code>s03v_requester_version</code> chạy <code>mode="content"</code> (<code>services/runtime/operations/requester_version.py:129-164</code>).</li>
+          <li><b>Tại <code>0. OPEN</code>:</b> sửa trường thuần (Assignee/PL/labels) không đổi SHA-256 nội dung ⇒ <code>handoff_version.py:101-102</code> trả <code>SAME_VERSION</code>. Nhưng <b>AMS viết comment tay</b> (không có trong sổ <code>_platform_writes</code>) làm đổi SHA-256 ⇒ sau khi chuỗi trước kết thúc, <code>handoff_version.py:110-111</code> cho chạy lại UC ⇒ UC chuyển giao W1-02 (hoặc kích <code>on_no_handback</code> với <code>no_conclusion=True</code> nếu UC bị lỗi tra cứu) với <code>item_version</code> mới hơn <code>chain_end</code> ⇒ <code>handoff_single_card.py:244-246</code> mở lượt W1-02 mới.</li>
+          <li><b>Tại <code>8. Re-Open</code>:</b> <code>requester_version.py:162-163</code> gắn <code>@&lt;updated&gt;</code>; <code>handoff_version.py:108-109, 135</code> so <code>updated &gt; chain_end</code> ⇒ <b>mọi thao tác sửa trường trên Jira</b> (kể cả vừa gán Assignee hay sửa PL/labels) sau khi chuỗi kết thúc đều kích chạy lại UC → lượt W1-02 mới.</li>
+          <li><b>Khi phiếu chờ duyệt lâu (duyệt tay hoặc chờ bổ sung PAT):</b> lúc <code>s02a</code> ticket trống Assignee, nhưng trong lúc chờ duyệt AMS đã gán người trên Jira (hoặc đổi Monitor / đổi trạng thái); khi duyệt xong, <code>s06kc_jira_update_issue</code> vẫn gửi <code>s02e_transform.fields</code> cũ ⇒ ghi đè về Monitor cũ.</li>
+          <li><b>Trên CI hiện tại:</b> chính sách tự duyệt <code>auto</code> đang bật cho <code>s05c_conclusion_approval</code> (theo thực đo QC <code>INC-02.2</code> Lượt 5 <code>run_692bfbf364e04f91</code> / <code>appr_5bea61ffe7c647cc</code> <code>auto_approved_by_rule</code> và ADR-0112), nên việc ghi đè xảy ra tự động ngay khi chạy lại. Trường <code>PL</code> không bị ghi vì <code>pl_options</code> rỗng.</li>
+        </ul>
+      </li>
+      <li><b>Ảnh hưởng rộng hơn <code>INC-12.2</code>:</b> Mọi use case có nhánh <code>uc_unassigned</code> (<code>INC-21.1</code> nhánh 8a/8b/8c/8d, <code>SR-05.1</code>, <code>INC-02.1</code>, <code>INC-02.2</code>, <code>INC-06.1</code>, <code>SR-13.1</code>, <code>SR-22.x</code>, <code>SR-23.x</code>, <code>SR-24.1</code>, <code>SR-02.x-VAC</code>, 3 hợp đồng <code>on_no_handback</code> của <code>W1-01</code>, và sắp tới <code>INC-12.2</code> <code>#2579</code> nhánh <code>ams_choose</code>) đều đi chung W1-02.</li>
+    </ul>
+
+    <h3>3. Mẫu khảo sát dữ liệu Jira thực tế — chỉ đọc, ẩn danh (mẫu tại thời điểm đo 2026-11-30)</h3>
+    <p>Số liệu dưới đây là <b>mẫu chụp tại một thời điểm (2026-11-30)</b> thu bằng lệnh GET chỉ-đọc REST API v2 của Jira (<code>GET /rest/api/2/project/{key}</code>, <code>GET /rest/api/2/component/{id}</code>, <code>GET /rest/api/2/search?expand=changelog</code>) cho cả 5 project trong <code>tenant_params.ams_projects</code> (<code>fptshop</code>: <code>FADS</code>; <code>long_chau</code>: <code>TADS, VADS, LADS, ADS247</code>). Không ghi Jira, không xuất định danh cá nhân. Cấu hình project/component và tỷ lệ thực tế có thể thay đổi theo thời gian.</p>
+    <div class="tw"><table>
+      <tr><th>Project</th><th><code>project.assigneeType</code></th><th>Components có default Assignee thật (tại 2026-11-30)</th><th>Mẫu 50 ticket mới nhất (mọi status): Assignee lúc tạo (đọc từ <code>changelog</code>)</th><th>Mẫu ticket đang <code>8. Re-Open</code> (tại 2026-11-30): phân nhóm Assignee hiện tại</th></tr>
+      <tr><td><code>FADS</code></td><td><code>UNASSIGNED</code></td><td><b>0 / 19</b> (16 <code>PROJECT_DEFAULT</code>, 2 <code>COMPONENT_LEAD</code> không có lead ⇒ <code>PROJECT_DEFAULT</code>, 1 <code>UNASSIGNED</code>)</td><td>46 trống (92%) · 2 reporter tự gán · 2 người khác · 0 project lead</td><td>Tổng 8: 6 ngoài danh sách AMS · 1 chính Monitor · 1 trống · 0 inactive</td></tr>
+      <tr><td><code>TADS</code></td><td><code>UNASSIGNED</code></td><td><b>0 / 48</b> (35 <code>PROJECT_DEFAULT</code>, 13 <code>UNASSIGNED</code>)</td><td>45 trống (90%) · 2 AMS Monitor · 3 người khác · 0 project lead</td><td>Tổng 18: 15 ngoài danh sách AMS · 2 AMS khác · 1 trống · 0 inactive</td></tr>
+      <tr><td><code>VADS</code></td><td><code>UNASSIGNED</code></td><td><b>2 / 14</b>: component <code>id=11522</code> (<code>PROJECT_LEAD</code>, 2 ticket lịch sử, mới nhất <code>2024-12-10</code>) &amp; <code>id=11854</code> (<code>COMPONENT_LEAD</code>, 23 ticket lịch sử, mới nhất <code>2026-07-20</code>)</td><td>49 trống (98%) · 1 người khác · 0 project lead</td><td>Tổng 4: 3 ngoài danh sách AMS · 1 trống · 0 inactive</td></tr>
+      <tr><td><code>LADS</code></td><td><code>UNASSIGNED</code></td><td><b>0 / 0</b></td><td>44 trống (88%) · 6 người khác (tài khoản nhân viên thật active, 0 bot/tài khoản chung) · 0 project lead</td><td>Tổng 4: 4 ngoài danh sách AMS · 0 inactive</td></tr>
+      <tr><td><code>ADS247</code></td><td><code>UNASSIGNED</code></td><td><b>0 / 0</b></td><td>43 trống (86%) · 2 AMS Monitor · 1 reporter · 4 người khác · 0 project lead</td><td>Tổng 0</td></tr>
+      <tr><td><b>Tổng mẫu 5 project</b></td><td><b>5/5 <code>UNASSIGNED</code></b></td><td><b>2 / 81</b> (đều ở VADS; không thấy ticket mới từ 07/2026)</td><td><b>227/250 (90.8%) trống lúc tạo</b>; <b>23/250 (9.2%) có Assignee lúc tạo</b> gồm: <b>3 reporter tự gán</b>, <b>4 AMS Monitor</b>, <b>16 người khác</b> (0 project lead)</td><td><b>Tổng 34:</b> <b>28</b> tài khoản ngoài danh sách <code>ams_monitors</code> &amp; khác Monitor · <b>2</b> AMS khác trong <code>ams_monitors</code> · <b>1</b> chính Monitor · <b>3</b> trống · 0 inactive</td></tr>
+    </table></div>
+    <div class="warnbox"><b>Diễn giải đúng mức mẫu đo 2026-11-30 &amp; quyết định nghiệp vụ Owner đã chọn (2026-11-30):</b>
+      <ul>
+        <li><b>Nhóm 23/250 (9.2%) có Assignee lúc tạo</b> KHÔNG đồng nhất là «requester tự điền»: mẫu gồm 3 trường hợp reporter tự gán, 4 trường hợp gắn AMS Monitor ngay lúc tạo, và 16 trường hợp gắn tài khoản nhân viên khác.</li>
+        <li><b>Nhóm 28/34 <code>8. Re-Open</code> có Assignee ngoài danh sách AMS</b> (và 2/34 có AMS khác; gộp 30/34 có Assignee khác Monitor) <b>KHÔNG chứng minh tất cả 28 ticket này đều do AMS gán tay</b>: trên ticket <code>8. Re-Open</code>, Assignee đó có thể là Dev cũ từ vòng xử lý trước, người tạo chọn sẵn, hoặc AMS vừa gán lại.</li>
+        <li><b>Mẫu 170 ticket đang mở tại thời điểm đo</b> (136 <code>0. OPEN</code> + 34 <code>8. Re-Open</code>) ghi nhận 0/170 tài khoản <code>active = false</code> — số liệu mẫu này không dùng để khẳng định Jira luôn trả HTTP 200.</li>
+        <li><b>Quyết định nghiệp vụ Owner đã chọn ngày 2026-11-30 (item 86):</b> Áp dụng PA A thống nhất — giữ nguyên Assignee đang có ở <b>cả <code>0. OPEN</code> và <code>8. Re-Open</code></b> (bao gồm cả Dev cũ, kể cả khi use case lỗi <code>no_conclusion</code>, và kể cả tài khoản đã nghỉ việc <code>active = false</code> để AMS tự đổi trên Jira). Hệ quả vận hành: trên ticket Re-Open có Dev cũ (kể cả khi use case lỗi tra cứu), AMS theo dõi ticket qua trường <b>Monitor</b> và <b>comment</b>, không chỉ lọc theo <b>Assignee</b>.</li>
+      </ul>
+    </div>
+    <div class="note"><b>Hợp đồng dữ liệu giữa Jira REST v2 và Aegis <code>jira_get_issue</code> (đọc code <code>aegis/kong-routes/apis/jira/tools.yaml:47</code> &amp; mẫu Jira thật):</b>
+      <ul>
+        <li>Trên Jira REST API v2 gốc, ticket chưa gán có <code>fields.assignee = null</code>; ticket đã gán có object gồm <code>name</code>, <code>displayName</code>, <code>active</code>, <code>emailAddress</code>.</li>
+        <li>Trên Aegis (<code>tools.yaml:47</code>), GJSON multipath trích <code>assignee: fields.assignee.displayName</code> và <code>assignee_name: fields.assignee.name</code> (<b>không trích <code>active</code>, không trích <code>changelog</code></b>). Khi <code>fields.assignee == null</code> trên Jira thật, GJSON multipath bỏ qua đường dẫn con nên JSON Aegis trả về <b>không có khóa <code>assignee</code> và <code>assignee_name</code></b>; trong khi 62/72 fixture golden <code>wf_ams_w1_02.jsonl</code> viết tường minh <code>"assignee": null</code> (và bỏ <code>assignee_name</code>). Biểu thức ở D-3 xử lý đúng cả hai dạng này và kiểm chặt envelope các trường bắt buộc của issue.</li>
+      </ul>
+    </div>
+
+    <h3>4. Phạm vi &amp; giới hạn rõ ràng</h3>
+    <ul>
+      <li><b>Trong phạm vi:</b> Việc tính, đọc lại, hiển thị trên phiếu/comment, ghi audit và ghi trường <code>assignee</code> ở toàn bộ nhánh <code>uc_unassigned</code> của <code>wf_ams_w1_02</code> — <b>bao gồm cả nhánh <code>no_conclusion</code> (<code>#2517</code>, theo quyết định OQ-1 Lựa chọn 2 của Owner ngày 2026-11-30)</b>.</li>
+      <li><b>Ngoài phạm vi (KHÔNG sửa):</b>
+        (1) Không chặn chạy lại UC hay comment/ảnh trùng khi AMS thao tác tay trên <code>0. OPEN</code> / <code>8. Re-Open</code> (thuộc engine <code>requester_version</code> / <code>handoff_version</code> — ghi rõ trong giới hạn còn lại).
+        (2) Không đổi nhánh có kết luận PL/đội (<code>conclusion_run</code>: ICT5, ICT2.1, Data… vẫn gán người theo PL/đội và chuyển <code>1. Confirm</code>).
+        (3) Không đổi <code>monitor_only</code>, <code>fields_only</code>, <code>assign_only</code>, <code>transition_only</code>, <code>chat_decided</code>, reject steps (<code>s05r_*</code>/<code>s05kr_*</code>), <code>W1-01</code>, <code>W1-04</code>, <code>aegis</code>.
+        (4) Không đổi cách chọn/ghi <code>customfield_11114</code> (Monitor) — chỉ ghi nhận quan sát cùng lớp ở D-6.</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════ REQUIREMENTS ═══════════════════════════ -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <div class="tw"><table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Luật giữ Assignee thống nhất ở nhánh <code>uc_unassigned</code> (bao gồm cả <code>no_conclusion</code>, theo PA A và quyết định Owner 2026-11-30).</b> Với mọi lượt <code>uc_unassigned</code> (cả lượt use case có kết luận không PL lẫn lượt <code>no_conclusion</code> của <code>#2517</code>) trên nhánh <code>conclusion_lane</code> khi ticket đang ở <code>ams_open_statuses</code> (<code>0. OPEN</code> hoặc <code>8. Re-Open</code>): chỉ gán <code>assignee = {"name": ticket_monitor}</code> khi Assignee hiện tại trên ticket <b>trống</b> (trên phản hồi <code>s02a</code> hợp lệ). Khi ticket đã có bất kỳ Assignee nào (Dev cũ trên Re-Open, người dự án, AMS khác, chính Monitor, người do requester chọn lúc tạo, hoặc tài khoản đã nghỉ việc <code>active = false</code>) ⇒ <b>giữ nguyên</b> (không đưa khóa <code>assignee</code> vào body <code>jira_update_issue</code>).</td><td>Test chạy qua engine kiểm trực tiếp body <code>jira_update_issue</code> cho cả <code>uc_unassigned</code> thường và <code>no_conclusion</code> ở cả <code>0. OPEN</code> và <code>8. Re-Open</code>: ticket trống ⇒ có <code>fields.assignee = {"name": monitor}</code>; ticket đã có Assignee (gồm Dev cũ hoặc chính Monitor) ⇒ <code>"assignee" not in fields</code> (với <code>no_conclusion</code> thì <code>fields == {}</code> ⇒ 0 lời gọi <code>jira_update_issue</code>); các trường khác trên nhánh thường (<code>duedate</code>, <code>labels</code>, <code>customfield_11114</code>…) vẫn ghi. Đỏ khi revert.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Giữ nguyên bước đọc lại cứng <code>s05cx_jira_get_issue@1.0.3</code>; chặn ghi đè khi Assignee, trạng thái hoặc Monitor đổi trong lúc chờ duyệt (cả <code>uc_unassigned</code> thường và <code>no_conclusion</code>); xử lý fail-closed phản hồi 200 dị dạng.</b>
+        <ul>
+          <li><b>Đọc cứng (KHÔNG đổi sang <code>1.1.0</code>, KHÔNG dùng <code>card_email</code>):</b> <code>s05cx_jira_get_issue</code> giữ nguyên <code>mcp_jira_jira_get_issue@1.0.3</code> dùng chung cho mọi lượt <code>conclusion_lane</code>. Khi đọc lại lỗi ⇒ lượt dừng, <b>0 lời gọi ghi Jira</b> (ở cả <code>uc_unassigned</code>, <code>no_conclusion</code> lẫn nhánh PL), bảo toàn danh tính Monitor mới nhất theo <code>#2259</code>.</li>
+          <li><b>Assignee / trạng thái đổi lúc chờ:</b> Nếu <code>s05cx</code> thấy đã có Assignee hoặc <code>status</code> không còn trong <code>ams_open_statuses</code> ⇒ <code>s05cz_actor</code> đặt <code>drop_assignee = True</code> (bỏ khóa <code>assignee</code>) và cập nhật câu đuôi comment tương ứng (riêng <code>no_conclusion</code> giữ nguyên từng byte comment cố định <code>DEFAULT_LINE</code> của <code>#2517</code>).</li>
+          <li><b>Monitor đổi lúc chờ (<code>M1 → M2</code> hoặc <code>M1 → trống</code>):</b> Dù Assignee vẫn trống, nếu <code>s05cx.monitor_name</code> trống hoặc khác <code>planned_assignee</code> (<code>M1</code>) ⇒ <code>drop_assignee = True</code>; <b>KHÔNG tự thay bằng <code>M2</code></b> vì <code>M2</code> không có trên bản đã duyệt; danh tính <code>monitor_email</code> của <code>s05cz_actor</code> giữ nguyên cơ chế <code>#2259</code>.</li>
+          <li><b>Phản hồi HTTP 200 dị dạng / không rõ:</b> Trong <code>s05cz_actor</code> (và <code>s02e_transform</code>), kiểm chặt trực tiếp trên map issue gốc: <code>key == issue_key</code>, <code>status</code> là chuỗi hợp lệ thuộc <code>ams_open_statuses</code>, <code>monitor_name</code> là chuỗi username hợp lệ <code>== planned_assignee</code>, các trường cốt lõi của issue (<code>summary</code>, <code>created</code>, <code>issuetype</code>) đều có kiểu chuỗi không rỗng, và <code>assignee</code>/<code>assignee_name</code> đọc trực tiếp từ map phải là <code>null</code> (trống thật) hoặc vắng khóa do GJSON multipath (không phải chuỗi khác rỗng, <code>""</code>, <code>NaN</code>, hay sai kiểu dict/list/int/bool). Mọi trường hợp không rõ ⇒ <b>không coi Assignee là trống</b> ⇒ <code>drop_assignee = True</code> ở nhánh đang sửa; <b>không đổi nhánh PL</b> (ghi rõ giới hạn có sẵn của nhánh PL).</li>
+        </ul>
+      </td><td>Test engine kiểm trực tiếp lời gọi MCP cho cả <code>uc_unassigned</code> thường và <code>no_conclusion</code>: (a) <code>s05cx</code> lỗi ⇒ <b>0 lời gọi ghi</b> (<code>jira_add_attachment</code>, <code>jira_add_comment</code>, <code>jira_update_issue</code>, <code>jira_transition</code> đều = 0) ở cả nhánh <code>uc_unassigned</code>/<code>no_conclusion</code> lẫn nhánh PL; (b) <code>s02a</code> trống, <code>s05cx</code> có <code>dev1</code> ⇒ <code>"assignee" not in fields</code>; (c) <code>s02a</code> Monitor <code>M1</code> trống Assignee, <code>s05cx</code> có Monitor <code>M2</code> (và ca <code>M1 → trống</code>) ⇒ <code>"assignee" not in fields</code> (không gán <code>M1</code> và không gán <code>M2</code>); (d) phản hồi 200 thiếu/sai <code>key</code>, thiếu <code>status</code>, <code>monitor_name</code> sai kiểu, hoặc <code>assignee</code> sai kiểu (<code>dict</code>/<code>list</code>/<code>""</code>/<code>NaN</code>) ⇒ <code>drop_assignee = True</code>; (e) <code>override_fields == {}</code> sau khi bỏ <code>assignee</code> ⇒ <code>s06kc</code> chạy 0 item (0 lần gọi <code>PUT</code> rỗng, không degrade giả).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Nhất quán phiếu duyệt, comment (gồm bảo toàn <code>DEFAULT_LINE</code> của <code>#2517</code>), lý do skip &amp; lưu vết audit phần đã bỏ.</b>
+        <ul>
+          <li><b>Nhánh <code>uc_unassigned</code> thường:</b> Khi giữ Assignee (từ đầu lượt hoặc sau đọc lại), phiếu duyệt (<code>s05c.payload.summary</code>), comment (<code>s06kb</code>) và lý do skip transition (<code>s07kc</code>) <b>không</b> ghi «giao AMS (Monitor) theo dõi», mà nêu đúng lý do giữ nguyên. Khi <code>drop_assignee == True</code>, chỉ đổi <b>câu đuôi cố định</b> (<code>uc_unassigned_note</code> → <code>post_uc_note</code>), <b>không bao giờ</b> sửa phần kết luận chính (<code>base_body</code>).</li>
+          <li><b>Nhánh <code>no_conclusion</code> (<code>#2517</code>):</b> Comment Jira cố định <code>DEFAULT_LINE</code> («Chưa kiểm được, AMS xử lý tay: lượt kiểm tra tự động chưa ra kết luận cho ticket này.») <b>không bao giờ bị mất hay bị <code>override_comment</code> thay thế</b> (kể cả khi <code>drop_assignee == True</code> sau duyệt); <code>uc_unassigned_note</code> trên thẻ AgentOS nêu chính xác «giữ nguyên Assignee hiện tại…» khi giữ Assignee và <b>giữ nguyên dòng <code>nc_reason</code></b> (chỉ hiện trên AgentOS, không bao giờ lên Jira).</li>
+          <li><b>Thu hẹp một chiều &amp; Audit bắt buộc:</b> Hậu-duyệt không bao giờ tự thêm Assignee ngoài bản duyệt; <code>s05cz_actor</code> xuất đủ các cột audit (<code>drop_assignee</code>, <code>drop_assignee_reason</code>, <code>planned_assignee</code>, <code>reread_assignee</code>, <code>reread_monitor</code>, <code>reread_status</code>, <code>reread_asg_key_present</code>, <code>dropped_keys</code>) lưu trong <code>run_steps.output_json</code>.</li>
+        </ul>
+      </td><td>Test: (a) <code>s02a</code> đã có Assignee ⇒ phiếu, <code>planned_actions</code>, comment, <code>fields</code>, <code>s07kc.degrade_reason</code> nhất quán; (b) <code>no_conclusion</code> có Assignee từ đầu hoặc drop sau duyệt (do <code>dev1</code>, Monitor đổi, status đổi, 200 dị dạng) ⇒ <code>fields</code> bỏ <code>assignee</code> (0 PUT), comment Jira khớp từng byte với <code>DEFAULT_LINE</code>, thẻ AgentOS ghi giữ Assignee + giữ nguyên <code>nc_reason</code>, đủ cột audit; (c) <code>s02a</code> có Assignee rồi <code>s05cx</code> bị xóa thành trống ⇒ không tự thêm <code>assignee</code>; (d) mọi câu mới trên Jira ≤ 110 ký tự, 1 câu, 0 PII, 0 từ kỹ thuật.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Cô lập đường ghi hẹp nhất &amp; bảo toàn mọi nhánh ngoài phạm vi.</b> Giữ nguyên <code>s04c_actor</code> và <code>s06kc.guard</code>; chỉ áp <code>override_fields</code> / <code>override_comment</code> khi <code>drop_assignee == True</code> (khi <code>False</code> trả <code>None</code> để fallback <code>||</code> lấy nguyên bản gốc từ <code>s02e_transform</code> / <code>s04e_comment_text</code>; riêng <code>no_conclusion</code> thì <code>override_comment</code> luôn là <code>None</code>). Các nhánh có kết luận PL/đội, <code>assignee</code> tường minh, <code>s05_approval</code> sửa <code>pl</code>, <code>chat_decided</code>, <code>monitor_only</code>, <code>assign_only</code>, <code>transition_only</code>, reject (<code>s05r_*</code>/<code>s05kr_*</code>) và preview trước duyệt của các ca này giữ nguyên body ghi, danh tính, điều kiện skip và thứ tự bước.</td><td>Test so sánh <b>byte-by-byte</b> toàn bộ dữ liệu ghi (<code>fields</code>, <code>comment_body</code>, <code>actor</code>, thứ tự lời gọi) và <code>planned_actions</code> trước duyệt trên toàn bộ 72 golden hiện có (bao gồm các ca có <code>null</code>, chuỗi rỗng <code>""</code>, <code>fields</code> rỗng <code>{}</code>, <code>reply_ready</code>), cộng các ca PL / <code>assignee</code> tường minh / <code>s05_approval</code> sửa <code>pl</code> / <code>chat</code> / reject.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Bất biến governance, minh bạch tác động tự duyệt &amp; toàn vẹn pack.</b> Không sửa dict bước <code>s05c_conclusion_approval</code> và không đổi danh sách <code>(usage_id, server_key, skill_id)</code> của <code>gated_writes</code> ⇒ <code>step_fingerprint</code> của cả 5 bước duyệt W1-02 giữ nguyên (lưu ý tường minh cho Owner: <code>step_fingerprint</code> chỉ đo cấu trúc — chính sách tự duyệt <code>auto</code> trên CI sẽ tiếp tục chạy ngay dưới luật thu hẹp mới khi triển khai). <code>mcp_server_strategies</code> giữ nguyên; <code>wf_ams_w1_01/03/04</code> không thay đổi; nâng version <code>wf_ams_w1_02</code> đồng bộ ở finished pack + authoring overlay (<code>1.53.0</code> → <code>1.54.0</code>).</td><td>Test: assert <code>step_fingerprint</code> của cả 5 bước duyệt W1-02 khớp bản <code>origin/ci</code> <code>1.53.0</code>; <code>mcp_gate._enforces(s05c, s06kb/s06kc, steps)</code> là <code>True</code>; so JSON cấu trúc <code>wf_ams_w1_01/03/04</code> không có diff với <code>origin/ci</code>; <code>mcp_server_strategies</code> đủ 2 khóa <code>item_actor_pat</code>; <code>pack_lint.py</code> 0 finding; <code>check_pack_versions.py</code> rc 0.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Phủ đầy đủ kiểm thử tự động và kế hoạch E2E an toàn trên CI.</b> Chạy trực tiếp <code>pytest</code> (trên EKS Job theo P2.2), đọc từng <code>SKIP</code>, tách lỗi có sẵn trên <code>origin/ci</code>. E2E trên CI chỉ dùng ticket <code>[AI TEST]</code> riêng + tài khoản test thật có sự đồng ý của chủ tài khoản (Owner cung cấp trước khi chạy E2E), không đổi chính sách tự duyệt dùng chung trên CI, kiểm audit/changelog và dọn đúng thứ tự an toàn.</td><td>Danh sách test đỏ của nhánh ⊆ baseline <code>origin/ci</code>; 0 lỗi <code>seeding failed</code> sau deploy; bằng chứng E2E đạt đủ các ca chạy được an toàn trên CI (<code>0. OPEN</code> &amp; <code>8. Re-Open</code>) và bằng chứng integration test cho các ca khoảng chờ duyệt không thể kích an toàn trên CI dùng chung.</td><td><span class="pill p1">Must</span></td></tr>
+    </table></div>
+  </section>
+
+  <!-- ═══════════════════════════ DESIGN ═══════════════════════════ -->
+  <h2>Design</h2>
+  <section class="card">
+    <h3>D-0 · Ánh xạ Harness (G0 / P1.1) &amp; vị trí sửa (G4.1)</h3>
+    <div class="tw"><table>
+      <tr><th>Component (G0)</th><th>Vai trò trong thay đổi này</th><th>Code / Data home</th></tr>
+      <tr><td><b>Context</b></td><td>Đọc dữ kiện thật của ticket (<code>assignee</code>, <code>assignee_name</code>, <code>status</code>, <code>monitor_name</code>, các trường envelope) ở cả <code>s02a</code> trước duyệt và <code>s05cx</code> sau duyệt; không đoán và không dùng LLM.</td><td><code>services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json</code> (<code>wf_ams_w1_02</code> <code>1.54.0</code>)</td></tr>
+      <tr><td><b>Validation</b></td><td>Giữ <code>s05cx_jira_get_issue@1.0.3</code> đọc cứng (lỗi đọc ⇒ dừng, 0 ghi); kiểm chặt phản hồi 200 dị dạng và đổi Assignee / trạng thái / Monitor trong <code>s05cz_actor</code> theo nguyên tắc fail-closed cho riêng khóa <code>assignee</code> ở toàn bộ nhánh <code>uc_unassigned</code> (gồm <code>no_conclusion</code>).</td><td><code>s02e_transform</code>, <code>s05cz_actor</code> (0 đổi <code>s05cx</code>)</td></tr>
+      <tr><td><b>Governance</b></td><td>Giữ nguyên <code>s05c_conclusion_approval</code>, <code>s04c_actor</code>, <code>s06kc.guard</code>, <code>step_fingerprint</code> và <code>item_actor_pat</code>; hậu-duyệt chỉ thu hẹp một chiều (chỉ được bỏ khóa <code>assignee</code> và đổi câu đuôi cố định khi không phải <code>no_conclusion</code>) và ghi audit tường minh trên <code>s05cz_actor</code>.</td><td><code>s04e_comment_text</code>, <code>s05cz_actor</code>, <code>s06kb</code>, <code>s06kc</code>, <code>s07kc</code> (0 sửa Python runtime)</td></tr>
+    </table></div>
+    <ul>
+      <li><b>Không sửa code Python production (P1.2 / G0 inv. 3):</b> toàn bộ sửa ở tầng dữ liệu tổng quát của workflow <code>wf_ams_w1_02</code> (không điều kiện theo mã use case; áp thống nhất cho mọi use case gọi W1-02 kể cả <code>no_conclusion</code>).</li>
+      <li><b>Danh sách file chính xác sẽ sửa (CHỈ sau khi có <code>approve spec ams-w1-02-keep-assignee</code>):</b>
+        (1) <code>services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json</code> (<code>wf_ams_w1_02</code> <code>1.54.0</code>);
+        (2) <code>services/runtime/workforce_seed/packs/authoring/ams-w1-ticket-coordination.json</code> (đồng bộ version <code>1.54.0</code> + <code>_comment</code>);
+        (3) <code>services/tests/fixtures/workflow_golden/wf_ams_w1_02.jsonl</code> (thêm ca golden mới và cập nhật đúng 1 trường <code>uc_unassigned_note</code> trên thẻ AgentOS của ca <code>no_conclusion_not_open_keeps_assignee_2517</code>);
+        (4) <code>services/tests/test_ams_2587_w1_02_keep_assignee.py</code> (bộ test mới, gồm kiểm byte-by-byte các golden cũ, ca <code>no_conclusion</code> đầy đủ, ca đọc lại lỗi 0 ghi ở cả hai nhánh, ca <code>M1 → M2</code> / <code>M1 → trống</code>, ca 200 dị dạng gồm <code>NaN</code>, ca <code>override_* is None</code>);
+        (5) cập nhật version pin <code>1.53.0</code> → <code>1.54.0</code> ở 22 file test ghim version W1-02, cập nhật 2 assertion cấu trúc mirror trên <code>s06kb</code>/<code>s06kc</code> ở <code>test_2259_w1_pack.py:311-316</code> &amp; <code>test_ams_w1_02_conclusion_approval.py:290-310</code>, và cập nhật helper <code>_assignee_final</code> trong <code>test_ams_2477_unassigned_conclusion_lane.py</code> để truyền đủ <code>uc_monitor_ok</code> / chạy đầy đủ derivations của <code>s02e_transform</code>.</li>
+    </ul>
+
+    <h3>D-1 · So sánh 4 phương án luật giữ Assignee &amp; chọn PA A</h3>
+    <div class="tw"><table>
+      <tr><th>Phương án</th><th>Luật gán Monitor</th><th>Dữ liệu đọc được &amp; quyền mới</th><th>Cái được</th><th>Cái mất / Rủi ro</th></tr>
+      <tr><td><b>PA A (Đã chọn): Chỉ gán khi trống</b></td><td>Gán <code>ticket_monitor</code> khi Assignee hiện tại trống (trên phản hồi <code>jira_get_issue</code> hợp lệ); có bất kỳ Assignee nào ⇒ giữ nguyên (không gửi khóa <code>assignee</code>), áp chung cho cả <code>uc_unassigned</code> thường và <code>no_conclusion</code>.</td><td><code>jira.jira_get_issue@1.0.3</code> (đang dùng sẵn). <b>0 tool mới, 0 quyền mới.</b></td><td>Đơn giản nhất, ít nhánh biểu thức, tất định, 0 bảng cấu hình dễ drift; khớp mẫu đo 2026-11-30 (5/5 project <code>UNASSIGNED</code>, 227/250 ticket mới trống); bảo vệ ticket OPEN AMS gán tay và nhóm 30/34 ticket <code>8. Re-Open</code> có Assignee khác Monitor (gồm cả đường <code>on_no_handback</code>); idempotent khi đã là Monitor.</td><td>Quyết định nghiệp vụ Owner đã chọn ngày 2026-11-30: (1) giữ nguyên mọi Assignee có sẵn ở cả OPEN và Re-Open (gồm Dev cũ, requester/người khác chọn lúc tạo, 2 component VADS cũ, kể cả khi UC lỗi <code>no_conclusion</code>); (2) giữ nguyên Assignee tài khoản đã nghỉ việc <code>active=false</code> để AMS tự đổi trên Jira.</td></tr>
+      <tr><td><b>PA B: Giữ khi không thuộc danh sách mặc định cấu hình</b></td><td>Gán Monitor khi trống <i>hoặc</i> <code>current_assignee in ams_default_assignees</code>.</td><td><code>jira_get_issue</code> + bảng pack mới <code>ams_default_assignees</code>. 0 quyền mới.</td><td>Hỗ trợ trường hợp project/component trong tương lai bật Default Assignee.</td><td>(1) Hiện 5/5 project <code>UNASSIGNED</code> ⇒ bảng gần như rỗng, thừa độ phức tạp (G4.1.6). (2) Nếu Component Lead đồng thời được AMS cố ý gán tay ⇒ bị ghi đè nhầm. (3) Jira đổi lead mà quên cập nhật bảng ⇒ drift âm thầm.</td></tr>
+      <tr><td><b>PA C: Dựa vào lịch sử thay đổi (<code>changelog</code>)</b></td><td>Đọc <code>changelog.histories</code> để biết ai gán Assignee sau lượt trước.</td><td><b>CHƯA CÓ:</b> aegis <code>tools.yaml:47</code> không trả <code>changelog</code>; cần sửa <code>aegis</code> + deploy Kong/Nacos + thêm skill + mở allowlist.</td><td>Lý thuyết phân biệt được mặc định lúc tạo vs thay đổi tay.</td><td>(1) Không giải quyết được ticket <code>8. Re-Open</code> (Assignee có từ trước) và ticket có sẵn Assignee lúc tạo. (2) Bot ghi bằng PAT của chính Monitor ⇒ <code>author.name == monitor_name</code> không phân biệt được bot vs Monitor thao tác tay. (3) Phạm vi &amp; rủi ro thay đổi lớn.</td></tr>
+      <tr><td><b>PA D: Giữ khi Assignee khác Monitor</b></td><td>Trống hoặc đang bằng Monitor ⇒ vẫn gửi <code>assignee = Monitor</code>; khác Monitor ⇒ giữ nguyên.</td><td>Giống PA A. 0 quyền mới.</td><td>Kết quả cuối trên Jira trùng PA A.</td><td>Khi Assignee đã là Monitor vẫn gửi <code>assignee: {name: monitor}</code> thừa trong PUT (làm nhảy <code>updated</code> vô ích, dễ kích hoạt chạy lại không cần thiết ở <code>8. Re-Open</code>). PA A bỏ khóa <code>assignee</code> sạch hơn.</td></tr>
+    </table></div>
+    <p><b>Chốt thiết kế: PA A thống nhất cho toàn bộ <code>uc_unassigned</code> (bao gồm <code>no_conclusion</code>).</b> Nếu về sau có project mới bật <code>PROJECT_LEAD</code>/<code>COMPONENT_LEAD</code> thật và tạo ticket thường xuyên, có thể nâng cấp sang PA B bằng dữ liệu mà không đổi kiến trúc đọc lại của spec này.</p>
+
+    <h3>D-2 · Luồng dữ liệu trước duyệt &amp; đọc lại sau duyệt (inline SVG)</h3>
+    <div class="diagram">
+      <svg class="dg" viewBox="0 0 880 356" role="img" aria-label="Luồng W1-02 nhánh conclusion_lane: s02a trước duyệt, s02e thống nhất PA A cho cả uc_unassigned và no_conclusion, s04c_actor không đổi, s05cx giữ đọc cứng 1.0.3, s05cz_actor tính override_fields/override_comment/update_items và audit, s06kb/s06kc fallback về dữ liệu gốc khi không drop">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0,0 L10,5 L0,10 z"/></marker>
+          <marker id="ahw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head-warn" d="M0,0 L10,5 L0,10 z"/></marker>
+        </defs>
+        <rect class="lane" x="10" y="10" width="860" height="122" rx="12"/>
+        <text class="lbl" x="22" y="29">TRƯỚC DUYỆT (LẬP KẾ HOẠCH &amp; PREVIEW — ÁP CHUNG uc_unassigned + no_conclusion · s04c_actor &amp; s05c KHÔNG ĐỔI)</text>
+
+        <rect class="box" x="24" y="42" width="150" height="74" rx="10"/>
+        <text class="t" x="34" y="64">s02a_jira_get_issue</text>
+        <text class="d" x="34" y="81">đọc cứng 1.0.3 (giữ nguyên)</text>
+        <text class="d" x="34" y="96">toàn bộ map issue</text>
+        <text class="d" x="34" y="110">assignee, status, monitor</text>
+
+        <rect class="box-act" x="198" y="42" width="210" height="74" rx="10"/>
+        <text class="t" x="208" y="64">s02e_transform</text>
+        <text class="d" x="208" y="81">uc_unassigned + no_conclusion:</text>
+        <text class="d" x="208" y="96">trống hợp lệ ⇒ ticket_monitor</text>
+        <text class="d" x="208" y="110">đã có/không rõ ⇒ giữ + note khớp</text>
+
+        <rect class="box-act" x="432" y="42" width="186" height="74" rx="10"/>
+        <text class="t" x="442" y="64">s04e (+ s04c giữ nguyên)</text>
+        <text class="d" x="442" y="81">s04e thêm cột base_body</text>
+        <text class="d" x="442" y="96">nc_text ⇒ DEFAULT_LINE</text>
+        <text class="d" x="442" y="110">s04c_actor: KHÔNG ĐỤNG</text>
+
+        <rect class="box" x="642" y="42" width="214" height="74" rx="10"/>
+        <text class="t" x="652" y="64">s05c_conclusion_approval</text>
+        <text class="d" x="652" y="81">KHÔNG ĐỔI STEP DICT</text>
+        <text class="d" x="652" y="96">step_fingerprint giữ nguyên</text>
+        <text class="d" x="652" y="110">(policy auto tiếp tục chạy)</text>
+
+        <path class="ar" d="M174 79 H194" marker-end="url(#ah)"/>
+        <path class="ar" d="M408 79 H428" marker-end="url(#ah)"/>
+        <path class="ar" d="M618 79 H638" marker-end="url(#ah)"/>
+
+        <rect class="lane" x="10" y="150" width="860" height="192" rx="12"/>
+        <text class="lbl" x="22" y="169">SAU DUYỆT (GIỮ ĐỌC CỨNG 1.0.3 → THU HẸP MỘT CHIỀU NẾU CẦN → GHI JIRA)</text>
+
+        <rect class="box" x="24" y="184" width="188" height="92" rx="10"/>
+        <text class="t" x="34" y="206">s05cx_jira_get_issue</text>
+        <text class="d" x="34" y="223">GIỮ NGUYÊN 1.0.3 (đọc cứng)</text>
+        <text class="d" x="34" y="238">Lỗi đọc ⇒ dừng, 0 ghi Jira</text>
+        <text class="d" x="34" y="253">(cả uc_unassigned/nc &amp; PL)</text>
+        <text class="d" x="34" y="268">Không dùng card_email</text>
+
+        <rect class="box-act" x="236" y="184" width="268" height="92" rx="10"/>
+        <text class="t" x="246" y="206">s05cz_actor (chốt &amp; lưu audit)</text>
+        <text class="d" x="246" y="223">monitor_email: GIỮ NGUYÊN (#2259)</text>
+        <text class="d" x="246" y="238">drop nếu from_uc ∧ (có Assignee | hết Open</text>
+        <text class="d" x="246" y="253">| Monitor ≠ planned | payload 200 dị dạng)</text>
+        <text class="d" x="246" y="268">no_conclusion ⇒ override_comment = None</text>
+
+        <rect class="box-act" x="528" y="184" width="154" height="92" rx="10"/>
+        <text class="t" x="538" y="206">s06ka → s06kb</text>
+        <text class="d" x="538" y="223">s06ka/guard/over: giữ</text>
+        <text class="d" x="538" y="238">s06kb comment_body:</text>
+        <text class="d" x="538" y="253">${override_comment ||</text>
+        <text class="d" x="538" y="268">s04e.comment_body}</text>
+
+        <rect class="box-act" x="704" y="184" width="152" height="92" rx="10"/>
+        <text class="t" x="714" y="206">s06kc_update_issue</text>
+        <text class="d" x="714" y="223">guard: GIỮ NGUYÊN</text>
+        <text class="d" x="714" y="238">over: update_items||s04c</text>
+        <text class="d" x="714" y="253">fields: override||s02e</text>
+        <text class="d" x="714" y="268">update_items=[] ⇒ 0 PUT</text>
+
+        <path class="ar" d="M749 116 V142 H118 V180" marker-end="url(#ah)"/>
+        <path class="ar" d="M212 230 H232" marker-end="url(#ah)"/>
+        <path class="ar" d="M504 230 H524" marker-end="url(#ah)"/>
+        <path class="ar" d="M682 230 H700" marker-end="url(#ah)"/>
+
+        <path class="ar-dash" d="M118 280 V316 H780 V280" marker-end="url(#ahw)"/>
+        <text class="d" x="152" y="308">Khoảng trống TOCTOU (s05cx → s05cy → s05cz → s06ka ảnh → s06kb comment → s06kc; có thể kéo dài hơn vài giây khi retry/chờ)</text>
+      </svg>
+      <div class="legend">
+        <span class="l-accent">Sửa biểu thức / tham chiếu hẹp</span>
+        <span class="l-warn">Giới hạn TOCTOU</span>
+        <span class="l-muted">Giữ nguyên hoàn toàn</span>
+      </div>
+    </div>
+
+    <h3>D-3 · Biểu thức cuối cùng cho từng bước trong <code>wf_ams_w1_02</code> (<code>1.53.0</code> → <code>1.54.0</code>)</h3>
+    <p><b>Kỹ thuật kiểm kiểu thuần trong <code>expr_engine</code> (đã kiểm ở <code>expr_engine.py:452-516</code>, <code>expr_text.py:89-105</code> và chạy kiểm trên <code>derive_column.execute</code> thật):</b> <code>SAFE_FUNCTIONS</code> không mở <code>isinstance</code>/<code>type</code>; phép <code>v == cell_text(v)</code> chỉ trả <code>True</code> khi <code>v</code> là chuỗi <code>str</code> thực thụ. Trong <code>s02a_asg_clear</code> và <code>reread_asg_clear</code>, đọc trực tiếp <code>map_value('assignee', col['...'], '__MISSING__')</code> từ map gốc thay vì đọc cột trung gian để tránh <code>derive_column._cell</code> đổi <code>NaN</code> thành <code>None</code> — nhờ đó cả <code>NaN</code>, <code>""</code>, <code>dict</code>, <code>list</code>, <code>int</code>, <code>bool</code> đều fail-closed.</p>
+    <ol>
+      <li><b><code>s02e_transform</code> (trước duyệt — áp thống nhất cho cả <code>uc_unassigned</code> thường và <code>no_conclusion</code>):</b>
+        <ul>
+          <li>Thêm 2 input từ <code>s02a_jira_get_issue</code>:
+            <code>"issue_key_in": "${issue_key}"</code> và <code>"s02a_issue": "${s02a_jira_get_issue}"</code>.</li>
+          <li>Chèn 9 derivation trước <code>assignee_final</code>, cập nhật <code>assignee_final</code>, chèn <code>assignee_from_uc_fallback</code> <b>ngay sau <code>fields</code></b> (sau khi <code>team_given</code> đã được tính), và cập nhật <code>uc_unassigned_note</code>:
+<pre data-spec-block="s02e_pre_assignee">s02a_key_raw        = map_value('key', col['s02a_issue'], '__MISSING__')
+s02a_status_raw     = map_value('status', col['s02a_issue'], '__MISSING__')
+s02a_asg_raw        = map_value('assignee', col['s02a_issue'], '__MISSING__')
+s02a_asg_name_raw   = map_value('assignee_name', col['s02a_issue'], '__MISSING__')
+s02a_core_ok        = (col['s02a_key_raw'] == cell_text(col['issue_key_in'])) and (cell_text(col['issue_key_in']) != '') and not_null(col['s02a_status_raw']) and (col['s02a_status_raw'] != '__MISSING__') and (col['s02a_status_raw'] == cell_text(col['s02a_status_raw'])) and (col['s02a_status_raw'] != '') and all([not_null(map_value(k, col['s02a_issue'], None)) and (map_value(k, col['s02a_issue'], None) == cell_text(map_value(k, col['s02a_issue'], None))) and (map_value(k, col['s02a_issue'], '') != '') for k in ['summary', 'created', 'issuetype']])
+s02a_asg_clear      = (is_null(map_value('assignee', col['s02a_issue'], '__MISSING__')) or map_value('assignee', col['s02a_issue'], '__MISSING__') == '__MISSING__') and (is_null(map_value('assignee_name', col['s02a_issue'], '__MISSING__')) or map_value('assignee_name', col['s02a_issue'], '__MISSING__') == '__MISSING__')
+ticket_assignee_now = col['s02a_asg_name_raw'] if (col['s02a_asg_name_raw'] != '__MISSING__' and not_null(col['s02a_asg_name_raw']) and col['s02a_asg_name_raw'] == cell_text(col['s02a_asg_name_raw']) and col['s02a_asg_name_raw'] != '') else (col['s02a_asg_raw'] if (col['s02a_asg_raw'] != '__MISSING__' and not_null(col['s02a_asg_raw']) and col['s02a_asg_raw'] == cell_text(col['s02a_asg_raw']) and col['s02a_asg_raw'] != '') else '')
+s02a_assignee_empty = col['s02a_core_ok'] and col['s02a_asg_clear']
+uc_monitor_ok       = bool(map_value('uc_unassigned', col, False)) and bool(map_value('conclusion_lane', col, False)) and bool(map_value('status_open', col, False)) and col['s02a_assignee_empty']</pre>
+<pre data-spec-block="s02e_assignee_final">assignee_final      = col['monitor_user'] if col['monitor_only_on'] else (col['assignee'] or col['pl_assignee'] or (cell_text(map_value('ticket_monitor', col, '')) if col['uc_monitor_ok'] else ''))</pre>
+<pre data-spec-block="s02e_post_fields">assignee_from_uc_fallback = not col['monitor_only_on'] and not col['team_given'] and not cell_text(col['assignee']) and not cell_text(col['pl_assignee']) and col['uc_monitor_ok'] and bool(col['assignee_final'])</pre>
+<pre data-spec-block="s02e_uc_note">uc_unassigned_note  = (('\n\nLượt kiểm tra của use case không ra kết luận: AMS (Monitor) xử lý tay, giữ nguyên trạng thái ticket.' if col['uc_monitor_ok'] else ('\n\nLượt kiểm tra của use case không ra kết luận: giữ nguyên Assignee hiện tại (AMS Monitor) và trạng thái ticket.' if (col['ticket_assignee_now'] == cell_text(map_value('ticket_monitor', col, '')) and col['ticket_assignee_now'] != '' and bool(map_value('status_open', col, False))) else '\n\nLượt kiểm tra của use case không ra kết luận: giữ nguyên Assignee hiện tại và trạng thái ticket.')) + (('\nLý do dừng (chỉ hiện trên AgentOS, không ghi lên Jira): ' + cell_text(map_value('nc_reason', col, ''))) if cell_text(map_value('nc_reason', col, '')) else '')) if cell_text(map_value('no_conclusion', col, '')) in ['True', 'true', '1'] else ((('\n\nKết luận không cần chuyển đội dự án: giao AMS (Monitor) theo dõi, giữ nguyên trạng thái ticket.' if col['uc_monitor_ok'] else ('\n\nKết luận không cần chuyển đội dự án: giữ nguyên Assignee hiện tại (AMS Monitor) và trạng thái ticket.' if (col['ticket_assignee_now'] == cell_text(map_value('ticket_monitor', col, '')) and col['ticket_assignee_now'] != '' and bool(map_value('status_open', col, False))) else '\n\nKết luận không cần chuyển đội dự án: giữ nguyên Assignee hiện tại và trạng thái ticket.')) if bool(map_value('conclusion_lane', col, False)) else '\n\nKết luận này chưa giao PL/đội nên giữ nguyên trạng thái ticket.') if bool(map_value('uc_unassigned', col, False)) else '')</pre>
+          </li>
+        </ul>
+      </li>
+      <li><b><code>s04e_comment_text</code>:</b> Tách <code>base_body</code> làm cột riêng ngay trước <code>comment_body</code>; <code>comment_body</code> giữ nguyên hoàn toàn (khi <code>no_conclusion = True</code>, <code>nc_text</code> bằng <code>DEFAULT_LINE</code> nên <code>comment_body == DEFAULT_LINE</code>):
+<pre data-spec-block="s04e">base_body           = col['team_text'] if col['has_team'] else regex_extract(col['old_body'], '^\\s*([\\s\\S]*)$', 1)
+comment_body        = cell_text(map_value('nc_text', col, '')) if cell_text(map_value('nc_text', col, '')) else (col['base_body'] + cell_text(map_value('uc_note', col, '')))</pre>
+      </li>
+      <li><b><code>s04c_actor</code>:</b> <b>KHÔNG SỬA (0 thay đổi).</b></li>
+      <li><b><code>s05cx_jira_get_issue</code>:</b> <b>KHÔNG SỬA (0 thay đổi)</b> — giữ nguyên <code>mcp_jira_jira_get_issue@1.0.3</code> (đọc cứng). Lỗi đọc ⇒ dừng lượt, 0 lời gọi ghi Jira ở cả nhánh <code>uc_unassigned</code>/<code>no_conclusion</code> lẫn nhánh PL.</li>
+      <li><b><code>s05cz_actor</code> (chốt hậu-duyệt + ghi audit cho cả <code>uc_unassigned</code> thường và <code>no_conclusion</code>; giữ nguyên <code>monitor_email</code> &amp; <code>evidence_items</code>):</b>
+        <ul>
+          <li>Giữ nguyên toàn bộ các input và 3 derivation có sẵn: <code>chosen_on_card</code>, <code>monitor_email</code>, <code>evidence_items</code> (<b>không thêm <code>card_email</code></b>).</li>
+          <li>Thêm inputs (0 lời gọi MCP mới):
+            <code>now_issue: "${s05cx_jira_get_issue}"</code>,
+            <code>open_cfg: "${table.ams_open_statuses}"</code>,
+            <code>from_uc_fallback: "${s02e_transform.rows_derived.0.assignee_from_uc_fallback?}"</code>,
+            <code>planned_assignee: "${s02e_transform.rows_derived.0.assignee_final || ''}"</code>,
+            <code>planned_fields: "${s02e_transform.rows_derived.0.fields?}"</code>,
+            <code>base_body: "${s04e_comment_text.rows_derived.0.base_body?}"</code>,
+            <code>no_conclusion: "${s00_run_inputs.rows_derived.0.no_conclusion_run?}"</code>.</li>
+          <li>Thêm 24 derivation hậu-duyệt &amp; audit (lưu đầy đủ trong <code>run_steps.output_json</code> của <code>s05cz_actor</code>):
+<pre data-spec-block="s05cz">now_key_raw        = map_value('key', col['now_issue'], '__MISSING__')
+now_status_raw     = map_value('status', col['now_issue'], '__MISSING__')
+now_mon_raw        = map_value('monitor_name', col['now_issue'], '__MISSING__')
+now_asg_raw        = map_value('assignee', col['now_issue'], '__MISSING__')
+now_asg_name_raw   = map_value('assignee_name', col['now_issue'], '__MISSING__')
+reread_core_ok     = (col['now_key_raw'] == cell_text(col['key'])) and (cell_text(col['key']) != '') and not_null(col['now_status_raw']) and (col['now_status_raw'] != '__MISSING__') and (col['now_status_raw'] == cell_text(col['now_status_raw'])) and (col['now_status_raw'] != '') and all([not_null(map_value(k, col['now_issue'], None)) and (map_value(k, col['now_issue'], None) == cell_text(map_value(k, col['now_issue'], None))) and (map_value(k, col['now_issue'], '') != '') for k in ['summary', 'created', 'issuetype']])
+reread_asg_clear   = (is_null(map_value('assignee', col['now_issue'], '__MISSING__')) or map_value('assignee', col['now_issue'], '__MISSING__') == '__MISSING__') and (is_null(map_value('assignee_name', col['now_issue'], '__MISSING__')) or map_value('assignee_name', col['now_issue'], '__MISSING__') == '__MISSING__')
+reread_asg_badtype = (not col['reread_asg_clear']) and not ((col['now_asg_name_raw'] != '__MISSING__' and not_null(col['now_asg_name_raw']) and col['now_asg_name_raw'] == cell_text(col['now_asg_name_raw']) and col['now_asg_name_raw'] != '') or (col['now_asg_raw'] != '__MISSING__' and not_null(col['now_asg_raw']) and col['now_asg_raw'] == cell_text(col['now_asg_raw']) and col['now_asg_raw'] != ''))
+reread_assignee    = col['now_asg_name_raw'] if (col['now_asg_name_raw'] != '__MISSING__' and not_null(col['now_asg_name_raw']) and col['now_asg_name_raw'] == cell_text(col['now_asg_name_raw']) and col['now_asg_name_raw'] != '') else (col['now_asg_raw'] if (col['now_asg_raw'] != '__MISSING__' and not_null(col['now_asg_raw']) and col['now_asg_raw'] == cell_text(col['now_asg_raw']) and col['now_asg_raw'] != '') else '')
+reread_asg_key_present = (col['now_asg_raw'] != '__MISSING__') or (col['now_asg_name_raw'] != '__MISSING__')
+reread_status      = col['now_status_raw'] if (not_null(col['now_status_raw']) and col['now_status_raw'] != '__MISSING__' and col['now_status_raw'] == cell_text(col['now_status_raw'])) else ''
+now_status_open    = col['reread_core_ok'] and (col['reread_status'] in [cell_text(map_value('status', r, '')) for r in (map_value('open_cfg', col, []) or []) if r])
+reread_mon_valid   = not_null(col['now_mon_raw']) and (col['now_mon_raw'] != '__MISSING__') and (col['now_mon_raw'] == cell_text(col['now_mon_raw'])) and bool(regex_match(col['now_mon_raw'], '^[A-Za-z0-9._-]{2,64}$'))
+reread_monitor     = col['now_mon_raw'] if col['reread_mon_valid'] else ''
+reread_mon_badtype = (col['now_mon_raw'] != '__MISSING__') and not_null(col['now_mon_raw']) and (col['now_mon_raw'] != cell_text(col['now_mon_raw']))
+monitor_unchanged  = col['reread_mon_valid'] and (col['reread_monitor'] == cell_text(col['planned_assignee'])) and (cell_text(col['planned_assignee']) != '')
+reread_payload_bad = (not col['reread_core_ok']) or col['reread_asg_badtype'] or col['reread_mon_badtype']
+drop_assignee      = bool(col['from_uc_fallback']) and (col['reread_payload_bad'] or (not col['reread_asg_clear']) or (not col['now_status_open']) or (not col['monitor_unchanged']))
+drop_assignee_reason = '' if not col['drop_assignee'] else ('reread_invalid_payload' if col['reread_payload_bad'] else (('assignee_present_monitor' if (col['reread_assignee'] == col['reread_monitor'] and col['reread_assignee'] != '') else 'assignee_present') if (not col['reread_asg_clear']) else ('status_changed' if (not col['now_status_open']) else 'monitor_changed')))
+dropped_keys       = ['assignee'] if col['drop_assignee'] else []
+override_fields    = ({k: col['planned_fields'][k] for k in (col['planned_fields'] or {}) if k != 'assignee'}) if col['drop_assignee'] else None
+post_uc_note       = '' if not col['drop_assignee'] else ('\n\nKết luận không cần chuyển đội dự án: dữ liệu đọc lại chưa rõ nên giữ nguyên Assignee và trạng thái.' if col['drop_assignee_reason'] == 'reread_invalid_payload' else ('\n\nKết luận không cần chuyển đội dự án: Monitor đã đổi lúc chờ duyệt nên giữ nguyên Assignee và trạng thái.' if col['drop_assignee_reason'] == 'monitor_changed' else ('\n\nKết luận không cần chuyển đội dự án: giữ nguyên Assignee hiện tại (AMS Monitor) và trạng thái ticket.' if col['drop_assignee_reason'] == 'assignee_present_monitor' else '\n\nKết luận không cần chuyển đội dự án: giữ nguyên Assignee hiện tại và trạng thái ticket.')))
+override_comment   = (cell_text(col['base_body']) + col['post_uc_note']) if (col['drop_assignee'] and not (cell_text(map_value('no_conclusion', col, '')) in ['True', 'true', '1'])) else None
+update_items       = [] if (col['drop_assignee'] and not col['override_fields']) else [{'key': cell_text(col['key']), 'monitor_email': cell_text(col['monitor_email'])}]</pre>
+            <i>Xác nhận <code>no_conclusion</code> khi drop sau duyệt:</i> <code>override_fields</code> thành <code>{}</code>, <code>update_items</code> thành <code>[]</code> (0 lời gọi <code>jira_update_issue</code>, không degrade giả), và <code>override_comment</code> là <code>None</code> ⇒ <code>s06kb</code> giữ nguyên từng byte <code>DEFAULT_LINE</code> của <code>#2517</code>.
+          </li>
+        </ul>
+      </li>
+      <li><b><code>s06kb_jira_add_comment</code> &amp; <code>s06kc_jira_update_issue</code> (thay đổi hẹp tối đa):</b>
+        <ul>
+          <li><code>s06kb_jira_add_comment</code>: giữ nguyên <code>guard</code>, <code>depends_on</code>, <code>for_each</code>. Chỉ đổi <code>params.comment_body</code> = <code>"${s05cz_actor.rows_derived.0.override_comment || s04e_comment_text.rows_derived.0.comment_body}"</code>.</li>
+          <li><code>s06kc_jira_update_issue</code>: giữ nguyên <b><code>guard</code></b> (<code>s02e_transform.rows_derived.0.fields and s02h_ticket_state.rows_derived.0.conclusion_lane</code>), <code>depends_on</code>, <code>degrade_when_skipped</code>, <code>actor_from</code>. Chỉ đổi:
+            <ul>
+              <li><code>params.fields</code> = <code>"${s05cz_actor.rows_derived.0.override_fields || s02e_transform.rows_derived.0.fields}"</code></li>
+              <li><code>for_each.over</code> = <code>"${s05cz_actor.rows_derived.0.update_items || s04c_actor.rows_derived}"</code> (cùng mẫu <code>s06ka_jira_add_attachment</code> đang dùng <code>evidence_items || s04d_evidence_items</code>).</li>
+            </ul>
+            <b>Lợi ích đã kiểm chứng qua code &amp; chạy thực tế trong scratch:</b>
+            (i) <code>s06kc.guard</code> không chứa bước sau duyệt ⇒ <code>mcp_egress_bindings.settled_false</code> giữ nguyên (khi <code>s02e.fields == {}</code>, <code>s06kc</code> vẫn ẩn khỏi <code>planned_actions</code>);
+            (ii) Khi <code>drop_assignee == True</code> và <code>override_fields == {}</code>, <code>update_items == []</code> (là <code>not None</code> trên cả <code>executor._lookup</code> và <code>workflow_resolve._lookup</code>) ⇒ <code>s06kc</code> chạy 0 item (0 PUT rỗng, không degrade giả);
+            (iii) Trước duyệt, <code>override_*</code> và <code>update_items</code> đều là <code>None</code> ⇒ fallback <code>||</code> lấy đúng <code>s04e</code>, <code>s02e</code>, <code>s04c</code>;
+            (iv) Sau duyệt trên mọi nhánh PL / không drop, <code>override_*</code> là Python <code>None</code> (không thành <code>NaN</code>) ⇒ trả nguyên bản gốc từ <code>s04e</code> và <code>s02e</code>.
+          </li>
+        </ul>
+      </li>
+      <li><b><code>s07kc_jira_transition.degrade_when_skipped</code>:</b> Tách case <code>uc_unassigned</code> thành 2 case loại trừ lẫn nhau theo <code>s02e_transform.rows_derived.0.assignee_from_uc_fallback and not s05cz_actor.rows_derived.0.drop_assignee</code> để lý do skip transition khớp việc gán Monitor hay giữ Assignee hiện tại.</li>
+    </ol>
+
+    <h3>D-4 · Chứng minh theo code: bản duyệt vs dữ liệu ghi thật, zone, audit &amp; tác động tự duyệt</h3>
+    <h4>1. Kiểm từng lớp governance / runtime giữa bản duyệt và lúc ghi (đã đọc trên <code>origin/ci</code> <code>dfb16f42</code> &amp; chạy kiểm trong scratch)</h4>
+    <div class="tw"><table>
+      <tr><th>Lớp kiểm tra</th><th>Tệp &amp; dòng đã đọc</th><th>Cơ chế thật trên code</th><th>Kết luận khi <code>s05cz_actor</code> bỏ <code>assignee</code> &amp; đổi câu đuôi comment sau duyệt</th></tr>
+      <tr><td><b>Zone của <code>jira-write</code> &amp; <code>jira-files-write</code></b></td><td><code>ams-w1-ticket-coordination.json</code> (<code>transport: "aegis"</code>), <code>aegis/kong-routes/apis/jira/tools.yaml:17-21</code> (<code>dataClass: [internal]</code>), <code>mcp_catalog_zone.py</code></td><td>Server <code>transport: "aegis"</code> mang zone mặc định <b><code>internal</code></b>.</td><td>Cả <code>jira-write</code> và <code>jira-files-write</code> ở zone <b><code>internal</code></b>.</td></tr>
+      <tr><td><b>Content-hash egress binding (<code>mcp_egress_guard</code> / <code>egress_bindings</code>)</b></td><td><code>mcp_client_hub.py:418</code>; <code>mcp_egress_bindings.py:34, 217</code></td><td><code>mcp_client_hub.py:418</code> chỉ kiểm hash khi <code>policy.zone == "external"</code>; <code>mcp_egress_bindings.py:217</code> loại cả <code>ITEM_FLAG</code> (<code>for_each</code>) lẫn server khác <code>EXTERNAL_ZONE</code>.</td><td>Không có ràng buộc hash tham số cho các bước Jira <code>for_each</code> zone <code>internal</code> ⇒ không bị chặn <code>content_changed</code>. <i>(Nếu tương lai chuyển server sang <code>external</code> và bỏ qua <code>ITEM_FLAG</code>, sẽ cần đổi sang đọc lại trước duyệt.)</i></td></tr>
+      <tr><td><b>Preview thẻ duyệt (<code>planned_actions</code>)</b></td><td><code>approval_preview.py:5</code>; <code>mcp_egress_bindings.py:54-74, 118-158</code></td><td><code>approval_preview.py:5</code>: <i>"Display only: the gate on what is sent stays <code>mcp_egress_guard</code>."</i> <code>settled_false</code> giữ nguyên vì <code>s06kc.guard</code> không chứa bước dưới thẻ.</td><td>Preview trước duyệt khớp <code>s02a</code>; không từ chối thu hẹp hậu-duyệt.</td></tr>
+      <tr><td><b>Cổng duyệt &amp; audit quyết định (<code>mcp_gate</code> / <code>mcp_approval_audit</code>)</b></td><td><code>mcp_gate.py</code>; <code>guard_algebra.py:71-76</code>; <code>mcp_approval_audit.py:22-26</code></td><td><code>mcp_gate._enforces</code> kiểm DAG + <code>implied_by</code> (đã chạy <code>pack_lint</code> trên bản tạm <code>1.54.0</code>: 0 finding); <code>mcp_approval_audit</code> xác nhận có quyết định <code>approved</code>, không hash tham số.</td><td>Không bỏ qua cổng duyệt và không từ chối thu hẹp hậu-duyệt.</td></tr>
+      <tr><td><b><code>actor_source</code> (kiểm PAT lúc quyết định duyệt)</b></td><td><code>services/api/_approval_actor_ready.py:17-34, 135</code></td><td>Đọc <code>s05c.actor_source</code> để kiểm PAT của Monitor hiện tại; không đọc <code>fields</code> hay <code>comment_body</code>.</td><td>Không bị ảnh hưởng (<code>s05c.actor_source</code> giữ nguyên).</td></tr>
+      <tr><td><b><code>for_each</code> &amp; <code>item_actor_pat</code></b></td><td><code>services/runtime/step_for_each.py:189-253, 269-300, 389-411</code></td><td><code>resolve_items</code> nhận <code>[]</code> ⇒ chạy 0 item (0 ghi, <code>succeeded</code>); <code>child_step</code> đóng dấu <code>_item_actor_sub</code> từ <code>item.monitor_email</code>.</td><td>Hỗ trợ cả 1 item (ghi) và 0 item (skip sạch khi <code>override_fields == {}</code>).</td></tr>
+      <tr><td><b>Tương đương dev executor &amp; Temporal</b></td><td><code>executor.py:88-102</code>; <code>workflow_resolve.py:29-45</code>; <code>specs/guard.py:109-125</code></td><td>Cùng ngữ nghĩa <code>_lookup</code> cho <code>a || b</code> (đã chạy kiểm trực tiếp trong scratch: 29/29 ca <code>s05cz_actor</code> cho kết quả trùng nhau giữa <code>_resolve_value</code>, <code>executor._lookup</code> và <code>workflow_resolve._lookup</code>).</td><td>Đã kiểm chứng khớp trên cả hai resolver.</td></tr>
+      <tr><td><b>Audit phần đã bỏ sau duyệt</b></td><td><code>s05cz_actor</code> → <code>run_steps.output_json</code></td><td>Mọi cột đầu ra của <code>column_derive</code> được lưu trong <code>run_steps.output_json</code> của <code>s05cz_actor</code>.</td><td>Lưu đủ <code>drop_assignee</code>, <code>drop_assignee_reason</code>, <code>planned_assignee</code>, <code>reread_assignee</code>, <code>reread_monitor</code>, <code>reread_status</code>, <code>reread_asg_key_present</code>, <code>dropped_keys</code>.</td></tr>
+    </table></div>
+
+    <div class="warnbox"><b>Minh bạch cho Owner về comment sau duyệt &amp; chính sách tự duyệt CI:</b>
+      <ol>
+        <li><b>Quy tắc sửa comment sau duyệt:</b> Ở nhánh <code>uc_unassigned</code> thường khi <code>drop_assignee == True</code>, <b>chỉ câu đuôi cố định</b> (<code>uc_unassigned_note</code> → <code>post_uc_note</code>) được đổi cho đúng thực tế trên Jira; <b>phần kết luận nghiệp vụ (<code>base_body</code>) không bao giờ đổi sau duyệt</b>. Ở nhánh <code>no_conclusion</code> (<code>#2517</code>), <code>override_comment = None</code> ⇒ comment Jira cố định <code>DEFAULT_LINE</code> không bao giờ bị đổi.</li>
+        <li><b><code>step_fingerprint</code> không đổi ≠ ngữ nghĩa phiếu không đổi:</b> Đã chạy kiểm trực tiếp trên bản tạm <code>1.54.0</code>: <code>step_fingerprint</code> của cả 5 thẻ duyệt W1-02 (gồm <code>s05c_conclusion_approval = bf27cd00429b1915…</code>) trùng khớp bản <code>1.53.0</code>. Vì <code>step_fingerprint</code> chỉ đo cấu trúc bước duyệt và danh sách <code>gated_writes</code>, chính sách tự duyệt <code>auto</code> trên CI sẽ <b>tiếp tục chạy ngay dưới luật thu hẹp mới mà không tự chuyển sang <code>needs_review</code></b>.</li>
+      </ol>
+    </div>
+
+    <h4>2. Bảng chứng minh cô lập phạm vi đường ghi (tất cả nhánh ngoài phạm vi trong <code>wf_ams_w1_02</code>)</h4>
+    <p>Đã kiểm chứng cả bằng đọc code và chạy so sánh <b>byte-by-byte</b> trên toàn bộ 72 golden hiện có của <code>wf_ams_w1_02.jsonl</code> trong scratch (72/72 ghi Jira khớp từng byte, 0 diff):</p>
+    <div class="tw"><table>
+      <tr><th>Nhánh / Tình huống</th><th>Bước duyệt &amp; bước ghi</th><th>Body ghi (<code>fields</code> / <code>comment</code>)</th><th>Danh tính (<code>actor</code>)</th><th>Điều kiện skip &amp; thứ tự</th><th>Preview trước duyệt (<code>planned_actions</code>)</th></tr>
+      <tr><td><b>Kết luận có PL / đội (<code>ICT5</code>, <code>ICT2.1</code>, <code>PL1.2</code>, <code>Data</code>…)</b></td><td><code>s05c</code> → <code>s06ka/kb/kc</code>, <code>s07k*</code></td><td><code>from_uc_fallback=False</code> ⇒ <code>drop_assignee=False</code> ⇒ <code>override_* = None</code> ⇒ <code>||</code> trả nguyên <code>s02e.fields</code> và <code>s04e.comment_body</code> (kể cả <code>null</code>, <code>""</code>, <code>{}</code>).</td><td><code>s05cz.monitor_email</code> và <code>s05cx@1.0.3</code> giữ nguyên.</td><td><code>update_items</code> có 1 dòng; guard và thứ tự giữ nguyên.</td><td><code>s04c_actor</code> và <code>s06kc.guard</code> không đổi ⇒ <code>settled_false</code> và <code>planned_actions</code> không đổi.</td></tr>
+      <tr><td><b>Truyền <code>assignee</code> tường minh</b> (có/không <code>pl_classify_only</code>)</td><td><code>s05c</code> hoặc <code>s05_approval</code></td><td><code>not cell_text(col['assignee'])</code> = <code>False</code> ⇒ <code>assignee_from_uc_fallback = False</code> ⇒ <code>drop_assignee = False</code>; <code>col['assignee']</code> luôn thắng.</td><td>Không đổi.</td><td>Không đổi.</td><td>Không đổi.</td></tr>
+      <tr><td><b><code>s05_approval</code> (Monitor rỗng/ngoài AMS) — gồm sửa <code>pl</code> / <code>monitor</code> trên thẻ</b></td><td><code>s05_approval</code> → <code>s05z</code> → <code>s06a/b/c</code>, <code>s07*</code></td><td>Không đi qua <code>s05cz</code>/<code>s06kb</code>/<code>s06kc</code>. Nhánh <code>conclusion_lane=False</code> giữ nguyên; sửa <code>pl</code> trên thẻ làm <code>uc_unassigned=False</code> và gán theo PL.</td><td><code>s04c_actor</code> và <code>s05z_actor</code> không sửa.</td><td>Không đổi.</td><td>Không đổi.</td></tr>
+      <tr><td><b>Phân loại chat (<code>chat_decided</code>)</b></td><td><code>s05h_chat_approval</code> → <code>s05hz</code> → <code>s06ha/hb/hc</code>, <code>s07h*</code></td><td>Không đi qua <code>s05cz</code>/<code>s06kb</code>/<code>s06kc</code>; <code>fields_only_run=True</code> ⇒ <code>uc_unassigned=False</code>.</td><td><code>s04c_actor</code> và <code>s05hz_actor</code> không sửa.</td><td>Không đổi.</td><td>Không đổi.</td></tr>
+      <tr><td><b><code>monitor_only</code> / <code>fields_only</code> / <code>assign_only</code> / <code>transition_only</code></b></td><td><code>s05_approval</code> / <code>s05a</code> / <code>s05t</code></td><td><code>uc_unassigned=False</code>, <code>from_uc_fallback=False</code>.</td><td>Không đổi.</td><td>Không đổi.</td><td>Không đổi.</td></tr>
+      <tr><td><b>Từ chối thẻ (<code>s05r_*</code>, <code>s05hr_*</code>, <code>s05kr_*</code>)</b></td><td><code>on_reject_steps</code></td><td>Không đi qua <code>s05cz</code>/<code>s06kb</code>/<code>s06kc</code>; giữ nguyên gán Assignee + Monitor = người bấm Từ chối (<code>#2149</code>).</td><td><code>s05rz</code>/<code>s05hrz</code>/<code>s05krz</code> không sửa.</td><td>Không đổi.</td><td><code>ON_REJECT_KEY</code> rows không đổi.</td></tr>
+      <tr><td><b><code>reply_only</code> &amp; <code>reply_ready</code></b></td><td><code>s06kb</code> (bị guard skip) → <code>s08k_reply_handoff</code></td><td><code>s06kb.guard</code> giữ nguyên; <code>s08k_reply_handoff</code> không sửa.</td><td>Không đổi.</td><td>Không đổi.</td><td><code>settled_false</code> không đổi.</td></tr>
+    </table></div>
+
+    <h4>3. Toàn bộ workflow gửi vào <code>wf_ams_w1_02</code> trong các pack <code>origin/ci</code> (45 điểm gọi: 42 trực tiếp + 3 <code>on_no_handback</code>)</h4>
+    <div class="tw"><table>
+      <tr><th>Nhóm caller (đọc từ <code>packs/*.json</code>)</th><th>Workflows &amp; bước gọi</th><th>Ảnh hưởng trong <code>1.54.0</code></th></tr>
+      <tr><td><b>Nhóm thường đi <code>uc_unassigned</code></b></td><td><code>wf_ams_inc_21_1</code> (<code>s05h_handoff</code>), <code>wf_ams_sr_05_1</code> (<code>s08b_handoff</code>), <code>wf_ams_inc_02_1</code>, <code>wf_ams_inc_02_2</code>, <code>wf_ams_inc_02_3</code>, <code>wf_ams_inc_06_1</code>, <code>wf_ams_sr_13_1</code>, <code>wf_ams_sr_22_1</code>, <code>wf_ams_sr_23_1</code>, <code>wf_ams_sr_23_3</code>, <code>wf_ams_sr_24_1</code>, <code>wf_ams_sr_02_1_vac</code>, <code>wf_ams_sr_02_2_vac</code>, <code>wf_ams_w1_01</code> (<code>s07r_refused_handoff</code> không PL), và sắp tới <code>wf_ams_inc_12_2</code> (<code>#2579</code>).</td><td><b>Được bảo vệ giữ Assignee</b> (ở cả <code>0. OPEN</code> và <code>8. Re-Open</code>, gồm Dev cũ và trường hợp đổi trong lúc chờ duyệt); ticket trống hợp lệ vẫn gán Monitor.</td></tr>
+      <tr><td><b><code>on_no_handback</code> (<code>no_conclusion = True</code>, <code>#2517</code>)</b></td><td><code>wf_ams_w1_01</code> (<code>s07c_action</code>, <code>s07c_exam_action</code>, <code>s07c_order_action</code>).</td><td><b>Áp chung luật giữ Assignee (OQ-1 Lựa chọn 2, Owner chốt 2026-11-30):</b> ticket trống hợp lệ ⇒ gán Monitor + đăng <code>DEFAULT_LINE</code>; ticket đã có Assignee (gồm Dev cũ ở Re-Open, hoặc đổi sau duyệt) ⇒ bỏ khóa <code>assignee</code> (0 PUT), vẫn đăng nguyên vẹn <code>DEFAULT_LINE</code> và giữ <code>nc_reason</code> trên thẻ AgentOS.</td></tr>
+      <tr><td><b>Có <code>pl</code>/<code>team</code> động</b></td><td><code>wf_ams_inc_07_1</code>, <code>08_1</code>, <code>13_1</code> (có label <code>PayNT</code>), <code>14_1</code>, <code>15_1</code>, <code>15_2</code>, <code>19_1</code>, <code>sr_22_2</code>, <code>22_3</code>, <code>23_2</code>, <code>inc_01_1</code>, <code>16_1</code>, <code>16_2</code>, <code>04_1</code>, <code>04_2</code>, <code>09_1</code>, <code>18_1</code>.</td><td>Nhánh có PL/đội/assignee/labels: không đổi đường ghi. Nhánh không giao ai rơi vào <code>uc_unassigned</code>: được bảo vệ giữ Assignee.</td></tr>
+      <tr><td><b>Luôn có PL/đội cố định</b></td><td><code>wf_ams_inc_03_1</code>, <code>03_2</code>, <code>10_1</code>, <code>11_1</code>, <code>20_1</code>, <code>sr_02_1</code>, <code>03_1</code>, <code>inc_05_1</code>, <code>12_1</code> (<code>s06g_handoff</code>), <code>sr_04_2</code>.</td><td>Không đổi đường ghi (<code>uc_unassigned = False</code>).</td></tr>
+      <tr><td><b><code>fields_only</code> / <code>transition_only</code></b></td><td><code>wf_ams_w1_01</code> (<code>s07e</code>, <code>s07f</code>), <code>wf_ams_inc_15_1</code> (<code>ib_fields_handoff</code>), <code>wf_ams_inc_12_1</code> (<code>ib_fields_handoff</code>).</td><td>Không đổi đường ghi (<code>fields_only_run = True</code>).</td></tr>
+    </table></div>
+
+    <h3>D-5 · Trường hợp người dùng không còn hoạt động (<code>active = false</code>)</h3>
+    <ul>
+      <li><code>jira_get_issue</code> trên Aegis (<code>tools.yaml:47</code>) không trả <code>fields.assignee.active</code>. Theo quyết định OQ-2 của Owner ngày 2026-11-30, khi ticket có Assignee là tài khoản <code>active = false</code>, W1-02 <b>giữ nguyên không gửi khóa <code>assignee</code></b> trong body <code>PUT /rest/api/2/issue/{key}</code> để AMS tự đổi trên Jira (0 thêm tool/binding mới, không đổi <code>step_fingerprint</code>).</li>
+      <li>Trong mẫu chụp 170 ticket đang mở tại 2026-11-30 (136 <code>0. OPEN</code> + 34 <code>8. Re-Open</code>) ghi nhận 0/170 tài khoản inactive. Không dùng con số mẫu này để khẳng định Jira luôn trả 200; việc <code>PUT</code> bỏ khóa <code>assignee</code> trên ticket có tài khoản inactive thật vẫn xếp vào mục CHƯA KIỂM trên Jira thật.</li>
+    </ul>
+
+    <h3>D-6 · Quan sát về <code>customfield_11114</code> (Monitor) — chỉ ghi nhận, không đổi</h3>
+    <div class="warnbox"><b>Quan sát cùng lớp (ngoài phạm vi, KHÔNG sửa trong spec này):</b> Trong <code>s02e_transform.fields</code>, <code>customfield_11114</code> lấy từ input <code>monitor</code> lúc đầu lượt. Nếu AMS đổi Monitor trên Jira từ <code>M1</code> → <code>M2</code> trong lúc thẻ <code>s05c</code> chờ duyệt: (a) với khóa <code>assignee</code> ở nhánh <code>uc_unassigned</code> (gồm <code>no_conclusion</code>), spec này <b>đã chặn</b> bằng <code>drop_assignee = True</code> (không gán <code>M1</code> và không tự thay bằng <code>M2</code>); (b) với khóa <code>customfield_11114</code>, trường này vẫn mang <code>M1</code> nếu input <code>monitor</code> được truyền. Chỉ ghi nhận lỗi có sẵn này, không mở rộng phạm vi sửa <code>customfield_11114</code> trong MR này.</div>
+
+    <h3>D-7 · Ảnh hưởng MR đang mở, thứ tự merge &amp; kế hoạch quay lại (Rollback)</h3>
+    <ul>
+      <li><b>Phiên bản mới:</b> <code>wf_ams_w1_02</code> <code>1.53.0</code> → <b><code>1.54.0</code></b> (đồng bộ ở finished pack + authoring overlay; bản đã publish là bất biến).</li>
+      <li><b>Rà MR / issue W1 đang mở trên GitLab (kiểm 2026-11-30):</b>
+        <ul>
+          <li><b>MR <code>!758</code> (Draft, <code>#2307</code> INC-18.1) &amp; Issue <code>#2578</code> (W1-01 keywords):</b> khác workflow trong cùng file <code>ams-w1-ticket-coordination.json</code> ⇒ nhánh merge sau rebase / ghép JSON 3 chiều.</li>
+          <li><b>Issue <code>#2482</code> (open, <code>status::doing</code>, chưa MR):</b> chạm cùng <code>wf_ams_w1_02</code> ⇒ cần báo người phụ trách rebase lên <code>1.54.0</code> và cập nhật mục 6 của <code>#2482</code>.</li>
+          <li><b>Issue <code>#2579</code> (<code>INC-12.2</code>/<code>12.4</code>):</b> nên merge <b><code>#2587</code> (W1-02 <code>1.54.0</code>) TRƯỚC <code>#2579</code></b> để nhánh <code>ams_choose</code> an toàn ngay khi lên CI.</li>
+        </ul>
+      </li>
+      <li><b>Kế hoạch quay lại (Rollback):</b>
+        <ol>
+          <li><b>Phanh khẩn cấp (0 deploy):</b> Vào <code>/admin/auto-approval</code> đổi policy <code>s05c_conclusion_approval</code> từ <code>auto</code> về <code>require</code> để mọi lượt chờ duyệt tay.</li>
+          <li><b>Lùi pack an toàn (do bản publish bất biến):</b> Mở MR đưa các biểu thức <code>s02e_transform</code> / <code>s04e</code> / <code>s05cz</code> / <code>s06kb</code> / <code>s06kc</code> / <code>s07kc</code> về giống <code>1.53.0</code> (đồng thời hoàn nguyên cập nhật <code>uc_unassigned_note</code> của <code>no_conclusion</code>) nhưng đặt version mới <b><code>1.54.1</code></b> (không ghi đè <code>1.53.0</code>) rồi merge vào <code>ci</code>.</li>
+          <li><b>Kiểm tra bắt buộc sau revert:</b> Xác nhận log <code>seeding failed = 0</code>, phiên bản active = <code>1.54.1</code>, <b>kiểm lại quyền / credential bindings của <code>wf_ams_w1_02</code></b> (<code>jira</code>, <code>jira-write</code>, <code>jira-files-write</code>) và <b>kiểm lại chính sách tự duyệt trên <code>/admin/auto-approval</code></b> (trạng thái <code>active</code>, <code>mode</code> đúng dự định, không bị <code>needs_review</code> bất thường).</li>
+        </ol>
+      </li>
+    </ul>
+
+    <h3>D-8 · Technology verification (G3)</h3>
+    <div class="tw"><table>
+      <tr><th>Component / Skill</th><th>Version used</th><th>Latest in repo</th><th>Status</th></tr>
+      <tr><td><code>mcp_jira_jira_get_issue</code> (<code>s02a</code>, <code>s05cx</code>)</td><td><code>1.0.3</code> (đọc cứng — giữ nguyên)</td><td><code>1.0.3</code> (đọc cứng) / <code>1.1.0</code> (đọc mềm — cố ý không dùng ở <code>s05cx</code>)</td><td><span class="ok">Verified in repo</span></td></tr>
+      <tr><td><code>column_derive</code> / <code>expr_engine</code> (<code>simpleeval</code>)</td><td><code>1.0.1</code> (hiện có)</td><td>Không đổi thư viện</td><td><span class="ok">Verified in scratch</span></td></tr>
+    </table></div>
+
+    <h3>D-9 · Giới hạn còn lại &amp; đánh giá khả năng đưa bước đọc lại sát <code>s06kc</code> hơn</h3>
+    <ul>
+      <li><b>Chạy lại &amp; comment/ảnh trùng (ngoài phạm vi):</b> Khi AMS comment tay ở <code>0. OPEN</code> hoặc sửa trường ở <code>8. Re-Open</code> sau khi chuỗi kết thúc, W1-01 vẫn chạy lại UC và W1-02 vẫn đính kèm ảnh / đăng comment mới (chỉ <b>không còn ghi đè Assignee</b>). Xử lý chạy lại thuộc engine <code>requester_version</code> / <code>handoff_version</code>.</li>
+      <li><b>Vận hành Re-Open có Dev cũ (kể cả khi UC lỗi <code>no_conclusion</code>):</b> Ticket giữ nguyên Assignee là Dev cũ ⇒ AMS cần theo dõi qua trường <b>Monitor</b> và <b>comment</b>, không chỉ lọc theo <b>Assignee</b>.</li>
+      <li><b>Khoảng trống TOCTOU giữa <code>s05cx_jira_get_issue</code> và <code>s06kc_jira_update_issue</code>:</b> Giữa hai bước này có <code>s05cy_monitor_email</code> → <code>s05cz_actor</code> → <code>s06ka_jira_add_attachment</code> (tối đa 20 ảnh) → <code>s06kb_jira_add_comment</code> → <code>s06kc_jira_update_issue</code>. Khi <code>s06ka</code>/<code>s06kb</code> phải đính nhiều ảnh, gặp retry mạng hoặc chờ hoạt động, khoảng trống này <b>có thể dài hơn vài giây (vài chục giây đến vài phút)</b>, và Jira Server REST v2 không có CAS/ETag trên <code>assignee</code> nên không nguyên tử.</li>
+      <li><b>Đánh giá kỹ thuật: có thể đưa bước đọc lại sát <code>s06kc</code> hơn mà không thêm duyệt hay đổi danh tính không?</b>
+        <div class="tw"><table>
+          <tr><th>Phương án thu hẹp TOCTOU</th><th>Cần thêm duyệt / đổi danh tính?</th><th>Hệ quả kỹ thuật (đã kiểm từ code)</th><th>Kết luận</th></tr>
+          <tr><td><b>Thêm bước đọc thứ 2 (<code>s06kbx</code>) ngay giữa <code>s06kb</code> và <code>s06kc</code></b></td><td>Không thêm thẻ duyệt; không đổi danh tính (vẫn PAT của <code>s05cz</code>).</td><td>(1) <b>Lệch comment ↔ trường:</b> <code>s06kb</code> đã đăng comment «giao Monitor» lên Jira rồi mới phát hiện có Assignee ở <code>s06kbx</code> ⇒ comment trên Jira nói sai thực tế. (2) <b>Đổi <code>step_fingerprint</code> &amp; cần bind credential mới:</b> <code>approval_step_policy.py:73-82</code> đưa mọi <code>definition_usages</code> nằm trong <code>gated_step_ids(definition, "s05c")</code> vào <code>gated_writes</code> ⇒ thêm <code>usage_id</code> mới làm đổi <code>step_fingerprint</code> (phá tự duyệt CI sang <code>needs_review</code>) và đòi bind credential cho <code>usage_id</code> mới. (3) Vẫn không nguyên tử.</td><td><span class="err">Không chọn</span></td></tr>
+          <tr><td><b>Đảo <code>s06kc_jira_update_issue</code> chạy TRƯỚC <code>s06ka</code> / <code>s06kb</code></b></td><td>Không thêm thẻ duyệt; không đổi danh tính; không đổi <code>step_fingerprint</code>.</td><td>(1) <b>Phá chuẩn thứ tự ghi bắt buộc</b> ảnh → comment → sửa trường → chuyển trạng thái (<code>#2226</code>, <code>ams-e2e-flow-standard.md</code>, <code>test_ams_w1_02_conclusion_approval.py</code>). (2) Nếu <code>s06ka</code>/<code>s06kb</code> lỗi sau khi <code>s06kc</code> đã ghi, ticket bị đổi trường/gán người mà không có comment/bằng chứng giải thích. (3) Ảnh hưởng <b>cả nhánh PL</b>.</td><td><span class="err">Không chọn</span></td></tr>
+        </table></div>
+        <b>Chốt:</b> Giữ nguyên vị trí <code>s05cx_jira_get_issue</code> và thứ tự <code>s06ka → s06kb → s06kc</code>; ghi minh bạch khoảng trống TOCTOU là giới hạn còn lại.
+      </li>
+      <li><b>Giới hạn phân biệt khóa <code>assignee</code> trên Aegis GJSON &amp; nhánh PL:</b> Do <code>aegis/kong-routes/apis/jira/tools.yaml:47</code> dùng GJSON multipath bỏ khóa <code>assignee</code>/<code>assignee_name</code> khi <code>fields.assignee == null</code>, W1-02 không thể phân biệt riêng việc «Aegis vô tình đổi schema bỏ khóa <code>assignee</code>» với «Jira trả <code>null</code>» nếu chỉ nhìn khóa đó (giảm thiểu bằng kiểm chặt envelope <code>key</code>, <code>status</code>, <code>summary</code>, <code>created</code>, <code>issuetype</code>, <code>monitor_name</code> và xác nhận trên E2E thật). Trên nhánh PL, hành vi hiện tại của <code>s05cx</code>/<code>s05cz</code> với phản hồi 200 dị dạng không bị thay đổi (giới hạn có sẵn ngoài phạm vi).</li>
+      <li><b>Assignee tài khoản <code>active = false</code>:</b> Giữ nguyên để AMS tự đổi trên Jira (OQ-2, Owner chốt 2026-11-30).</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════ TASKS ═══════════════════════════ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <div class="tw"><table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Claim issue <code>#2587</code> bằng <code>bash scripts/gitlab/claim.sh 2587 --spec ams-w1-02-keep-assignee</code> sau khi có lệnh <code>approve spec ams-w1-02-keep-assignee</code> của Owner.</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-2</td><td>Sửa <code>wf_ams_w1_02</code> trong <code>ams-w1-ticket-coordination.json</code> (<code>1.53.0</code> → <code>1.54.0</code>) và đồng bộ version + changelog ở <code>authoring/ams-w1-ticket-coordination.json</code> theo đúng biểu thức §Design D-3 (thống nhất cho cả <code>uc_unassigned</code> và <code>no_conclusion</code>). Giữ nguyên <code>s04c_actor</code>, <code>s05cx@1.0.3</code>, <code>s06kc.guard</code>, <code>s05c_conclusion_approval</code>, <code>mcp_server_strategies</code> và <code>wf_ams_w1_01/03/04</code>.</td><td>M</td><td>T-1</td><td>✅</td></tr>
+      <tr><td>T-3</td><td>Viết bộ test <code>services/tests/test_ams_2587_w1_02_keep_assignee.py</code> (đủ 15 nhóm ca §Verification, gồm đầy đủ ma trận <code>no_conclusion</code>, so sánh byte-by-byte 72 golden cũ, <code>s05cx</code> lỗi ⇒ 0 ghi cho cả hai nhánh, <code>M1 → M2</code> &amp; <code>M1 → trống</code>, phản hồi 200 dị dạng gồm <code>NaN</code>, kiểm <code>override_* is None</code>, đỏ khi revert) + bổ sung golden <code>wf_ams_w1_02.jsonl</code> (và cập nhật đúng 1 trường <code>uc_unassigned_note</code> của <code>no_conclusion_not_open_keeps_assignee_2517</code>) + cập nhật 22 version pin <code>1.54.0</code>, 2 assertion mirror ở <code>test_2259_w1_pack.py</code> / <code>test_ams_w1_02_conclusion_approval.py</code> và helper <code>_assignee_final</code> ở <code>test_ams_2477_unassigned_conclusion_lane.py</code>.</td><td>M</td><td>T-2</td><td>✅</td></tr>
+      <tr><td>T-4</td><td>Chạy trực tiếp <code>pytest</code> (trên EKS Job theo P2.2, đọc từng <code>SKIP</code>, tách lỗi có sẵn trên <code>origin/ci</code>), <code>pack_lint.py</code>, <code>check_pack_versions.py</code>, so cấu trúc JSON pack với <code>origin/ci</code>.</td><td>M</td><td>T-3</td><td>🔄</td></tr>
+      <tr><td>T-5</td><td>Senior review loop (G8) tới 0 finding P0–P3 + <code>scripts/secret-scan.sh --staged</code> (G9).</td><td>M</td><td>T-4</td><td>✅</td></tr>
+      <tr><td>T-6</td><td>Sau khi Owner xác nhận: commit, push, mở MR vào <code>ci</code> (<code>Closes #2587</code>), kiểm log <code>seeding failed = 0</code>, quyền/credential bindings và <code>/admin/auto-approval</code> policy <code>s05c</code>.</td><td>M / D</td><td>T-5</td><td>🔄</td></tr>
+      <tr><td>T-7</td><td>Nhận từ Owner tài khoản test thật (đã có đồng ý của chủ tài khoản) + xác nhận dữ liệu an toàn cho <code>INC-21.1</code> 8b; chạy E2E trên CI cho <code>0. OPEN</code> và <code>8. Re-Open</code> (không đổi chính sách tự duyệt dùng chung), kiểm audit/changelog, theo dõi ≥ 3 chu kỳ quét và dọn đúng thứ tự an toàn.</td><td>M / D</td><td>T-6</td><td>⬜</td></tr>
+    </table></div>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <!-- ═══════════════════════════ VERIFICATION ═══════════════════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <h3>1. Ma trận kiểm thử tự động (<code>pytest</code> trực tiếp + golden <code>wf_ams_w1_02.jsonl</code>)</h3>
+    <p>Mọi ca kiểm thử hành vi bắt buộc đi qua fake/real engine tới tận <b>payload gửi cho <code>jira_update_issue</code> (<code>fields</code>) và <code>jira_add_comment</code> (<code>comment_body</code>)</b>, kiểm tra cả <code>s05cz_actor</code> audit columns và <code>planned_actions</code> trước duyệt, và phải <b>đỏ khi gỡ bản sửa</b>.</p>
+    <div class="tw"><table>
+      <tr><th>#</th><th>Kịch bản test</th><th>Kỳ vọng trên lời gọi MCP, body ghi, preview &amp; audit</th></tr>
+      <tr><td>1</td><td>Ticket mới trống Assignee (<code>0. OPEN</code>, <code>uc_unassigned</code> và <code>no_conclusion</code>, Monitor thuộc AMS) — kiểm cả 2 dạng: <code>"assignee": null</code> và vắng cả <code>assignee</code> lẫn <code>assignee_name</code> (Aegis GJSON)</td><td><code>fields["assignee"] == {"name": monitor}</code>; nhánh thường kết thúc bằng «…giao AMS (Monitor) theo dõi, giữ nguyên trạng thái ticket.»; nhánh <code>no_conclusion</code> đăng nguyên vẹn <code>DEFAULT_LINE</code>; <code>s05cz.drop_assignee is False</code>, <code>override_fields is None</code>, <code>override_comment is None</code>; 0 transition.</td></tr>
+      <tr><td>2</td><td>Ticket đã có Assignee ở <code>0. OPEN</code> (AMS gán tay) &amp; <code>8. Re-Open</code> (gồm Dev cũ) — kiểm cả <code>uc_unassigned</code> thường và <code>no_conclusion</code></td><td><code>"assignee" not in fields</code>; nhánh thường vẫn ghi <code>duedate</code>/<code>labels</code> và comment nêu «giữ nguyên Assignee hiện tại»; nhánh <code>no_conclusion</code> có <code>fields == {}</code> (0 lời gọi <code>jira_update_issue</code>), comment Jira là <code>DEFAULT_LINE</code> từng byte, thẻ AgentOS nêu «giữ nguyên Assignee hiện tại» + giữ nguyên <code>nc_reason</code>.</td></tr>
+      <tr><td>3</td><td>Ticket có sẵn Assignee lúc tạo (PA A: requester/người khác/component default)</td><td><code>"assignee" not in fields</code>; comment (nhánh thường) / thẻ AgentOS (<code>no_conclusion</code>) nêu giữ nguyên Assignee hiện tại.</td></tr>
+      <tr><td>4</td><td><b>AMS gán Assignee trong lúc chờ duyệt</b> (<code>s02a</code> trống, <code>s05cx</code> trả <code>assignee_name = "dev1"</code>; và ca <code>s02a</code> có Assignee rồi <code>s05cx</code> bị xóa thành trống) — kiểm cả <code>uc_unassigned</code> thường và <code>no_conclusion</code></td><td>(a) <code>s02a</code> trống → <code>s05cx</code> có <code>dev1</code>: <code>"assignee" not in fields</code>; audit <code>drop_assignee=True</code>, <code>drop_assignee_reason="assignee_present"</code>, <code>dropped_keys=["assignee"]</code>; khi <code>override_fields == {}</code> (luôn xảy ra với <code>no_conclusion</code>) ⇒ <code>update_items == []</code> ⇒ <b>0 lời gọi <code>jira_update_issue</code></b> (không degrade); nhánh thường chỉ đổi câu đuôi (giữ <code>base_body</code>), nhánh <code>no_conclusion</code> giữ <code>override_comment is None</code> ⇒ comment Jira khớp từng byte <code>DEFAULT_LINE</code>. (b) <code>s02a</code> có người → <code>s05cx</code> trống: không tự thêm <code>assignee</code> (thu hẹp một chiều).</td></tr>
+      <tr><td>5</td><td><b>Đọc lại <code>s05cx_jira_get_issue@1.0.3</code> bị lỗi</b> (timeout / 5xx / 404) — kiểm <b>cả <code>uc_unassigned</code>, <code>no_conclusion</code> lẫn nhánh PL</b></td><td>Lượt dừng lỗi ở <code>s05cx</code>; <b>0 lời gọi ghi Jira</b> (<code>jira_add_attachment = 0</code>, <code>jira_add_comment = 0</code>, <code>jira_update_issue = 0</code>, <code>jira_transition = 0</code>) ở mọi nhánh.</td></tr>
+      <tr><td>6</td><td><b>Monitor đổi trong lúc chờ duyệt</b> (Assignee vẫn trống): cả 2 ca <b><code>M1 → M2</code></b> và <b><code>M1 → trống</code></b> — kiểm cả <code>uc_unassigned</code> thường và <code>no_conclusion</code></td><td>Cả hai ca: <code>drop_assignee = True</code>, <code>drop_assignee_reason = "monitor_changed"</code>, <code>"assignee" not in fields</code> (<b>không gán <code>M1</code> và không tự thay bằng <code>M2</code></b>); danh tính <code>monitor_email</code> theo <code>#2259</code> (<code>M2</code> khi đổi sang <code>M2</code>); nhánh thường đổi đuôi «Monitor đã đổi lúc chờ duyệt nên giữ nguyên Assignee và trạng thái.» (104 ký tự), nhánh <code>no_conclusion</code> giữ từng byte <code>DEFAULT_LINE</code>.</td></tr>
+      <tr><td>7</td><td><b>Phản hồi HTTP 200 dị dạng từ <code>s05cx</code> (và <code>s02a</code>):</b> thiếu/sai <code>key</code>, thiếu <code>status</code>, thiếu <code>summary</code>/<code>created</code>, <code>monitor_name</code> sai kiểu (int/dict/list), <code>assignee</code> sai kiểu (dict/list/<code>""</code>/<code>NaN</code>) — kiểm cả <code>uc_unassigned</code> thường và <code>no_conclusion</code></td><td>Ở nhánh <code>uc_unassigned</code>/<code>no_conclusion</code>: không coi Assignee là trống ⇒ <code>drop_assignee = True</code>, <code>drop_assignee_reason = "reread_invalid_payload"</code>, <code>"assignee" not in fields</code>; nhánh thường nêu «dữ liệu đọc lại chưa rõ nên giữ nguyên Assignee và trạng thái.» (99 ký tự), nhánh <code>no_conclusion</code> giữ từng byte <code>DEFAULT_LINE</code>. Nhánh PL không bị thay đổi hành vi.</td></tr>
+      <tr><td>8</td><td>Chuyển trạng thái ra khỏi <code>ams_open_statuses</code> (lúc đầu hoặc trong lúc chờ duyệt) — kiểm cả <code>uc_unassigned</code> thường và <code>no_conclusion</code></td><td>Rời <code>ams_open_statuses</code> (vd <code>1. Confirm</code>) lúc đầu hoặc lúc chờ ⇒ <code>drop_assignee = True</code> (<code>status_changed</code>), giữ nguyên Assignee; nhánh <code>no_conclusion</code> có 0 PUT và giữ <code>DEFAULT_LINE</code>.</td></tr>
+      <tr><td>9</td><td>Tự duyệt &amp; duyệt tay: <code>s05c</code> (<code>step_fingerprint</code>), <code>s05_approval</code> (Monitor ngoài AMS; sửa <code>pl</code> trên thẻ), truyền <code>assignee</code> tường minh</td><td><code>step_fingerprint</code> cả 5 thẻ khớp <code>1.53.0</code>; duyệt tay &amp; tự duyệt cho cùng kết quả; sửa <code>pl</code> hoặc truyền <code>assignee</code> tường minh luôn thắng.</td></tr>
+      <tr><td>10</td><td>Chạy lại hai lần liên tiếp</td><td>(a) Lượt 1 trống ⇒ gán Monitor; AMS gán <code>dev1</code> → Lượt 2 giữ <code>dev1</code>. (b) Lượt 1 trống ⇒ gán Monitor; Lượt 2 thấy Assignee == Monitor ⇒ không gửi lại khóa <code>assignee</code> (idempotent).</td></tr>
+      <tr><td>11</td><td>Assignee đang là chính Monitor (cả ở <code>s02a</code> lẫn đổi thành Monitor trong lúc chờ, cả nhánh thường và <code>no_conclusion</code>)</td><td><code>"assignee" not in fields</code>; nhánh thường nêu «giữ nguyên Assignee hiện tại (AMS Monitor) và trạng thái ticket.»; nhánh <code>no_conclusion</code> 0 PUT + giữ <code>DEFAULT_LINE</code> + thẻ AgentOS nêu đúng «(AMS Monitor)» + <code>nc_reason</code>.</td></tr>
+      <tr><td>12</td><td>Assignee hiện tại là tài khoản <code>active = false</code> (trong mock, theo OQ-2)</td><td><code>"assignee" not in fields</code>; các trường khác (nếu có) vẫn gửi cập nhật.</td></tr>
+      <tr><td>13</td><td><b>So sánh byte-by-byte toàn bộ 72 golden hiện có <code>wf_ams_w1_02.jsonl</code></b> (PL <code>ICT5</code>/<code>ICT2.1</code>/<code>PL1.2</code>, <code>no_conclusion</code>, <code>monitor_only</code>, <code>assign_only</code>, <code>chat_decided</code>, <code>reject</code>, và các ca có <code>null</code>, <code>""</code>, <code>{}</code>, <code>reply_ready</code>, preview <code>planned_actions</code>)</td><td>Toàn bộ 72/72 ca có dữ liệu ghi Jira (<code>tool</code>, <code>arguments</code>, <code>actor</code>, thứ tự) <b>khớp từng byte</b> (đã kiểm trên bản tạm scratch: 72/72 khớp, 0 diff ghi Jira; duy nhất 1 khác biệt mong muốn ở trường <code>uc_unassigned_note</code> trên thẻ AgentOS của <code>no_conclusion_not_open_keeps_assignee_2517</code>).</td></tr>
+      <tr><td>14</td><td>Tương đương dev executor &amp; Temporal resolver + <code>None</code> không thành <code>NaN</code></td><td>Kiểm <code>derive_column.execute</code> + <code>frame_to_inline</code> giữ Python <code>None</code> (không phải <code>NaN</code>) cho <code>override_fields</code>/<code>override_comment</code>, và <code>executor._resolve_value == executor._lookup == workflow_resolve._lookup</code> trên mọi tổ hợp <code>None</code> / <code>{}</code> / <code>[]</code> / <code>[{...}]</code>.</td></tr>
+      <tr><td>15</td><td>Toàn vẹn cấu trúc JSON pack &amp; kiểm tĩnh</td><td>So JSON cấu trúc với <code>origin/ci</code>: <code>wf_ams_w1_01/03/04</code> không đổi; <code>mcp_server_strategies</code> đủ 2 khóa <code>item_actor_pat</code>; <code>s04c_actor</code> và <code>s05cx</code> không đổi; <code>pack_lint.py</code> 0 finding; <code>check_pack_versions.py</code> rc 0; độ dài mọi biểu thức ≤ 4000; chạy <code>pytest</code> trên EKS đọc rõ từng <code>SKIP</code> và tách lỗi đỏ có sẵn của <code>origin/ci</code>.</td></tr>
+    </table></div>
+
+    <h3>2. Điều kiện chuẩn bị &amp; kế hoạch E2E trên CI (<code>ci-agentos.frt.vn</code> + Jira)</h3>
+    <div class="warnbox"><b>Việc cần chuẩn bị trước khi chạy E2E (không phải OQ mở của spec):</b>
+      <ol>
+        <li><b>Tài khoản Assignee test thật có đồng ý của chủ tài khoản:</b> Owner cung cấp trước E2E 1 tài khoản Jira thật làm <code>&lt;tài khoản test được duyệt&gt;</code> đã có xác nhận đồng ý của chính chủ tài khoản — <b>không dùng tài khoản của Dev/AMS khác</b>, và người chạy E2E <b>tuyệt đối không tự đăng nhập bằng tài khoản người khác</b>. Mọi thao tác đổi Assignee / viết comment tay trên Jira do tài khoản thao tác đã được cấp phép thực hiện và đối chiếu lại trong <code>changelog</code>/audit.</li>
+        <li><b>Dữ liệu ticket an toàn để ra đúng kết luận <code>INC-21.1</code> 8b:</b> Chuẩn bị trước dữ liệu đơn/SKU/mã shop an toàn (không chứa PII khách hàng) đã xác minh ở tầng chỉ-đọc đi đúng nhánh kết luận 8b (<code>pl = null</code>, <code>assignee_team = null</code>) theo <code>docs/specs/ams-inc-21-1-aegis.html</code>; kiểm ở bước <code>[QC-PREP]</code> trước khi đổi tiêu đề sang <code>[AI TEST]</code>.</li>
+        <li><b>Không đổi chính sách tự duyệt dùng chung trên CI:</b> Vì chính sách <code>auto</code> của <code>s05c_conclusion_approval</code> trên CI là cấu hình dùng chung của tenant, <b>không tắt/đổi chính sách này</b> để tạo khoảng chờ. Kịch bản <i>«AMS gán Assignee / đổi Monitor trong lúc phiếu chờ duyệt»</i> được chứng minh ở tầng kiểm thử tích hợp engine (<code>pytest</code> ca #4 và #6), không chạy E2E trên CI dùng chung (chỉ chạy E2E khoảng chờ nếu Owner chủ động bố trí một tenant/môi trường riêng biệt đang bật <code>require</code>).</li>
+      </ol>
+    </div>
+    <ol>
+      <li><b>Kiểm sau deploy:</b> Log <code>seeding failed = 0</code>; <code>wf_ams_w1_02.fptshop</code> = <code>1.54.0</code> <code>published</code>; kiểm <code>/admin/auto-approval</code> xác nhận policy <code>s05c_conclusion_approval</code> vẫn <code>active</code> và credential bindings nguyên vẹn.</li>
+      <li><b>Chạy 2 ticket <code>[AI TEST]</code> riêng (theo chuẩn chống quét sớm <code>INC-02-2-qc-e2e.md §5.3</code>):</b>
+        Tạo với tiêu đề tạm <code>[QC-PREP]</code>, đủ ảnh + dữ liệu an toàn cho <code>INC-21.1</code> 8b + Monitor thuộc <code>ams_monitors</code>, kiểm lại rồi đổi tiêu đề sang <code>[AI TEST] ...</code> đúng 1 lần:
+        <ul>
+          <li><b>Ticket A (<code>0. OPEN</code>):</b> Khởi tạo Assignee trống ⇒ chu kỳ quét 0 chạy chuỗi <code>W1-01 → INC-21.1 → W1-02</code> ⇒ kiểm Jira được gán <code>Assignee = Monitor</code> (xác nhận trong <code>changelog</code> do PAT của Monitor ghi) và comment có «giao AMS (Monitor) theo dõi». Sau đó, bằng tài khoản thao tác được cấp phép, gán tay <code>Assignee = &lt;tài khoản test được duyệt&gt;</code> và viết 1 comment tay (kích chạy lại ở <code>0. OPEN</code>) ⇒ lượt W1-02 thứ 2 tự duyệt chạy xong ⇒ kiểm <code>changelog</code> &amp; audit <code>s05cz_actor</code> xác nhận <b>Assignee vẫn là <code>&lt;tài khoản test được duyệt&gt;</code></b> và comment lượt 2 nêu «giữ nguyên Assignee hiện tại».</li>
+          <li><b>Ticket B (<code>8. Re-Open</code>):</b> Đưa ticket test sang <code>8. Re-Open</code> với <code>Assignee = &lt;tài khoản test được duyệt&gt;</code> ⇒ chu kỳ quét tự chạy lại ⇒ lượt W1-02 hoàn tất ⇒ kiểm <code>changelog</code> &amp; audit <code>s05cz_actor</code> xác nhận <b>Assignee vẫn là <code>&lt;tài khoản test được duyệt&gt;</code></b> và comment nêu «giữ nguyên Assignee hiện tại».</li>
+        </ul>
+      </li>
+      <li><b>Theo dõi ổn định:</b> Quan sát <b>≥ 3 chu kỳ quét</b> (≥ 9 phút, <code>interval_s = 180</code>) sau khi dừng thao tác tay; xác nhận không phát sinh lượt W1-02 mới hay thay đổi Assignee.</li>
+      <li><b>Dọn an toàn đúng thứ tự bắt buộc:</b>
+        (1) Chuyển cả 2 ticket ra khỏi <code>To Do</code> (vd <code>0. Pending</code>, <code>statusCategory = In Progress</code> — không huỷ/đóng) →
+        (2) <b>Đọc lại Jira</b> xác nhận <code>statusCategory != To Do</code> →
+        (3) Gỡ Assignee về <code>null</code> →
+        (4) Quan sát thêm ≥ 2 chu kỳ quét xác nhận <code>to_dispatch = 0</code>.</li>
+    </ol>
+  </section>
+
+  <!-- ═══════════════════════════ OPEN QUESTIONS ═══════════════════════════ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <p class="muted">Toàn bộ các câu hỏi mở của spec đã được Owner chốt quyết định ngày 2026-11-30 (item 86); không còn OQ mở. Điều kiện tài khoản test / dữ liệu an toàn là việc cần chuẩn bị trước E2E (xem §Verification §2).</p>
+    <div class="tw"><table>
+      <tr><th>ID</th><th>Question</th><th>Decision (Owner, item 86)</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Nhánh <code>no_conclusion</code> (<code>#2517</code>, 3 hợp đồng <code>on_no_handback</code> ở W1-01) dùng chung biểu thức <code>uc_unassigned</code> và chịu cùng rủi ro ghi đè Assignee khi UC lỗi tra cứu trên ticket OPEN/Re-Open đã có người phụ trách: giữ nguyên <code>#2517</code> (Lựa chọn 1) hay áp chung luật giữ Assignee (Lựa chọn 2)?</td><td><b>Lựa chọn 2 — Dùng chung cách giữ Assignee cả khi <code>no_conclusion</code></b> (giữ nguyên comment Jira <code>DEFAULT_LINE</code> của <code>#2517</code> và phần <code>nc_reason</code> trên thẻ AgentOS).</td><td>2026-11-30</td></tr>
+      <tr><td>OQ-2</td><td>Với ticket Re-Open cũ có Assignee là tài khoản đã nghỉ việc (<code>active = false</code>): giữ nguyên theo PA A hay thêm bước gọi <code>jira_get_user_access</code> kiểm <code>active</code>?</td><td><b>Vẫn giữ nguyên Assignee đã nghỉ việc theo PA A, AMS tự đổi trên Jira</b> (0 tool/binding mới, không đổi <code>step_fingerprint</code>).</td><td>2026-11-30</td></tr>
+      <tr><td>OQ-3</td><td>Phạm vi áp dụng giữ Assignee đang có trên ticket theo trạng thái (<code>0. OPEN</code> vs <code>8. Re-Open</code>, gồm trường hợp Dev cũ đang là Assignee từ vòng xử lý trước)?</td><td><b>Giữ Assignee đang có ở cả <code>0. OPEN</code> và <code>8. Re-Open</code>, bao gồm cả Dev cũ</b> (kể cả khi use case lỗi <code>no_conclusion</code>; AMS theo dõi qua trường Monitor và comment).</td><td>2026-11-30</td></tr>
+    </table></div>
+  </section>
+
+  <!-- ═══════════════════════════ REFERENCES ═══════════════════════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>GitLab issues: <code>#2587</code> (issue chính của spec này), <code>#2477</code> (MR <code>!797</code> — mở rộng <code>uc_unassigned</code> vào <code>s05c</code>), <code>#2517</code> (<code>on_no_handback</code> / <code>no_conclusion</code>), <code>#2259</code> (đọc lại Monitor sau duyệt), <code>#2482</code> (nợ kỹ thuật sau <code>#2477</code>), <code>#2579</code> (<code>INC-12.2</code>/<code>12.4</code>), <code>#2578</code> (từ khóa W1-01).</li>
+      <li>Specs &amp; ADRs: <code>docs/specs/ams-w1-02-aegis.html</code>, <code>docs/specs/ams-w1-monitor-label-uc-classify.html</code> (R-12, R-14, R-15), <code>docs/specs/ams-inc-21-1-aegis.html</code> (kết luận 8b), <code>docs/roadmap/decisions/0112-ams-w1-02-conclusion-lane-auto-approve.md</code>.</li>
+      <li>Code &amp; packs đã kiểm (<code>origin/ci</code> <code>dfb16f42</code>): <code>services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json</code> (<code>wf_ams_w1_02</code> <code>1.53.0</code>, <code>wf_ams_w1_01</code> <code>1.84.0</code>), <code>library-atlassian-aegis.json</code>, <code>aegis/kong-routes/apis/jira/tools.yaml</code>, <code>services/runtime/operations/requester_version.py</code>, <code>derive_column.py</code>, <code>services/runtime/activities/handoff_version.py</code>, <code>handoff_single_card.py</code>, <code>services/runtime/approval_step_policy.py</code>, <code>services/runtime/step_for_each.py</code>, <code>services/runtime/executor.py</code>, <code>services/runtime/workflow_resolve.py</code>, <code>services/runtime/specs/guard.py</code>, <code>guard_algebra.py</code>, <code>expr_engine.py</code>, <code>expr_text.py</code>, <code>services/runtime/perf/table_transport.py</code>, <code>services/runtime/refs.py</code>, <code>services/runtime/tools/mcp_client_hub.py</code>, <code>mcp_catalog_zone.py</code>, <code>mcp_egress_bindings.py</code>, <code>mcp_egress_guard.py</code>, <code>mcp_approval_audit.py</code>, <code>approval_preview.py</code>, <code>services/api/_approval_actor_ready.py</code>, <code>services/tests/_golden_fake_engine.py</code>, <code>scripts/pack_lint.py</code>, <code>services/tests/test_ams_2477_unassigned_conclusion_lane.py</code>, <code>test_ams_2517_no_handback.py</code>, <code>test_2259_w1_pack.py</code>, <code>test_ams_w1_02_conclusion_approval.py</code>, <code>test_ams_2570_text_draft_grounding.py</code>, <code>wf_ams_w1_02.jsonl</code>.</li>
+      <li>Tóm tắt trình Owner: <code>review/w1-02-keep-assignee-summary.md</code>.</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════ REVIEWER LOG ═══════════════════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-30</h3>
+    <p>Bản nháp spec đầu tiên kèm bằng chứng mã nguồn <code>origin/ci</code> <code>dfb16f42</code> và dữ liệu Jira chỉ-đọc (ẩn danh) trên 5 project AMS. Chưa chỉnh sửa code/pack.</p>
+
+    <h3>Pass 2 — 2026-11-30</h3>
+    <p>Chỉnh sửa hoàn chỉnh spec và bản tóm tắt theo 9 điểm rà soát của bot (chưa sửa code/pack, chưa trình Owner duyệt):</p>
+    <ol>
+      <li><b>Điểm 1 (CHẶN):</b> Giữ nguyên <code>s05cx_jira_get_issue@1.0.3</code> đọc cứng (lỗi đọc ⇒ dừng, 0 lời gọi ghi Jira ở cả <code>uc_unassigned</code> và PL); bỏ <code>card_email</code> và câu «không đọc lại được Assignee»; thêm kiểm chặt phản hồi HTTP 200 dị dạng phân biệt <code>null</code> / vắng khóa / sai kiểu trên <code>s05cz_actor</code> (và <code>s02e</code>) ở nhánh đang sửa, không sửa nhánh PL.</li>
+      <li><b>Điểm 2:</b> Bổ sung chặn gán <code>M1</code> khi Monitor đổi trong lúc chờ duyệt (<code>M1 → M2</code> và <code>M1 → trống</code> ⇒ <code>drop_assignee = True</code>, không tự thay bằng <code>M2</code>), đồng bộ câu đuôi comment và thêm đủ 2 ca test.</li>
+      <li><b>Điểm 3:</b> Bổ sung bảng chứng minh theo code (D-4.1) về zone <code>internal</code>, <code>mcp_egress_guard</code>/<code>egress_bindings</code>, <code>approval_preview</code>, <code>mcp_approval_audit</code>, <code>actor_source</code>, <code>for_each</code>, tương đương dev executor &amp; Temporal, cột audit trên <code>s05cz_actor</code>, giới hạn chỉ đổi câu đuôi cố định, và cảnh báo tường minh cho Owner về ý nghĩa <code>step_fingerprint</code> đối với chính sách tự duyệt <code>auto</code>.</li>
+      <li><b>Điểm 4:</b> Thu hẹp đường ghi: bỏ sửa <code>s04c_actor</code> và giữ nguyên <code>s06kc.guard</code> (bảo toàn <code>settled_false</code>), dùng <code>override_fields</code>/<code>override_comment</code> = <code>None</code> khi không drop + <code>update_items</code> trên <code>s06kc</code>; thêm bảng chứng minh cô lập cho mọi nhánh ngoài phạm vi; bổ sung ca so sánh byte-by-byte trên toàn bộ golden hiện có (gồm <code>null</code>, <code>""</code>, <code>{}</code>, <code>reply_ready</code>, preview); gỡ bỏ các cụm chưa chạy kiểm.</li>
+      <li><b>Điểm 5:</b> Đối chiếu có căn cứ hai lựa chọn của OQ-1 <code>no_conclusion</code> (ảnh hưởng <code>#2517</code>, comment <code>DEFAULT_LINE</code>, 3 caller W1-01, phạm vi test, độ phức tạp biểu thức).</li>
+      <li><b>Điểm 6:</b> Siết điều kiện E2E: tài khoản test thật có đồng ý của chủ tài khoản, không dùng tài khoản Dev/AMS khác, không tự đăng nhập người khác, kiểm audit/changelog, không đổi chính sách tự duyệt dùng chung trên CI, và yêu cầu dữ liệu an toàn đã xác minh cho <code>INC-21.1</code> 8b.</li>
+      <li><b>Điểm 7:</b> Chuẩn hóa số liệu Jira thành mẫu chụp tại thời điểm đo 2026-11-30; tách đúng thành phần 23/250 và 34 <code>8. Re-Open</code>; nêu rõ việc giữ mọi Assignee có sẵn là quyết định nghiệp vụ; bỏ suy luận từ 0/170 rằng Jira luôn trả 200.</li>
+      <li><b>Điểm 8:</b> Bổ sung đầy đủ giới hạn còn lại vào cả D-9 và bản tóm tắt; bổ sung đánh giá kỹ thuật lý do không thêm bước đọc sát <code>s06kc</code> và không đảo thứ tự <code>s06kc</code> lên trước <code>s06ka</code>/<code>s06kb</code>.</li>
+      <li><b>Điểm 9:</b> Đồng bộ toàn bộ D-3, sơ đồ SVG, R-1..R-6, bảng trước/sau, verification, tasks, rollback và xác nhận không lưu trạng thái đã duyệt trong HTML.</li>
+    </ol>
+
+    <h3>Pass 3 — 2026-11-30 (áp 3 quyết định của Owner + chạy kiểm chứng thực tế trong scratch)</h3>
+    <p>Đã ghi đủ 3 quyết định ngày 2026-11-30 của Owner (item 86) vào bảng Open Questions (0 OQ mở), thống nhất toàn bộ spec theo Lựa chọn 2 (áp chung cho <code>no_conclusion</code>, bảo toàn <code>DEFAULT_LINE</code> &amp; <code>nc_reason</code>), và chạy kiểm chứng thực tế bằng script scratch (không chạm file tracked trong repo, không gọi Jira/DB) trích biểu thức trực tiếp từ file spec này:</p>
+    <ul>
+      <li><b>Lệnh chạy:</b> <code>uv run --no-project --python 3.12 --with "pandas&gt;=2.2,&lt;3" --with simpleeval --with pytest --with pyyaml --with jsonschema --with pydantic --with pydantic-settings --with httpx --with fastapi --with starlette --with prometheus-client --with "psycopg[binary]" --with psycopg_pool --with "pyjwt[crypto]" --with cryptography --with temporalio==1.36.1 --with defusedxml --with openpyxl --with "python-docx&gt;=1.2,&lt;2" --with python-multipart --with redis==8.1.0 --with aiohttp --with "python-dateutil&gt;=2.9,&lt;3" --with tzdata --with croniter python -u &lt;scratch&gt;/verify_w1_02.py --from-html docs/specs/ams-w1-02-keep-assignee.html</code>.</li>
+      <li><b>Kiểm cú pháp &amp; độ dài biểu thức:</b> <b>86/86 biểu thức</b> (52 <code>s02e_transform</code> + 7 <code>s04e_comment_text</code> + 27 <code>s05cz_actor</code>) đạt <code>expr_engine.check_expr(strict_vocabulary=True)</code>; dài nhất <b>1473 ký tự</b> (<code>s02e_transform.uc_unassigned_note</code>) ≤ 4000 (<code>MAX_EXPRESSION_LENGTH</code>).</li>
+      <li><b><code>s05cz_actor</code> qua <code>derive_column.execute</code> thật + <code>frame_to_inline</code> + <code>executor._resolve_value</code> == <code>executor._lookup</code> == <code>workflow_resolve._lookup</code>:</b> <b>29/29 ca ĐẠT</b> (gồm 21 ca bao phủ <code>ka_run.py</code> kể cả <code>NaN</code>, <code>""</code>, <code>dict</code>, <code>list</code>, <code>int</code>, <code>M1→M2</code>, <code>M1→trống</code>, <code>only assignee → 0 items</code>, nhánh PL + 6 ca <code>no_conclusion</code> bảo toàn <code>DEFAULT_LINE</code> từng byte và 0 PUT + 2 ca Re-Open). Xác nhận <code>override_fields is None</code> và <code>override_comment is None</code> (Python <code>None</code>, không biến thành <code>NaN</code>). Phát hiện và xử lý triệt để lỗi <code>NaN</code> trong map bằng cách đọc trực tiếp <code>map_value(..., col['now_issue'], '__MISSING__')</code> trong <code>reread_asg_clear</code> (và <code>s02a_asg_clear</code>) thay vì đọc cột trung gian đã bị <code>_cell</code> đổi sang <code>None</code>.</li>
+      <li><b>Toàn bộ <code>s02e_transform</code> (đủ 52 derivations theo đúng thứ tự) qua <code>derive_column.execute</code> thật:</b> <b>19/19 ca ĐẠT</b> (trống <code>null</code>/vắng khóa Aegis, có Assignee OPEN &amp; Re-Open, chính Monitor, sai kiểu <code>dict</code>/<code>""</code>, sai <code>key</code>, thiếu <code>status</code>, PL ghi đè Dev cũ, <code>assignee</code> tường minh có/không <code>pl_classify</code>, <code>monitor_only</code>, 5 ca <code>no_conclusion</code> gồm trống/có Assignee/Monitor/Re-Open Dev cũ/không Open, và ngoài <code>conclusion_lane</code>). Đã sửa thứ tự đặt <code>assignee_from_uc_fallback</code> ngay sau <code>fields</code> (sau <code>team_given</code>).</li>
+      <li><b><code>s04e_comment_text</code> so <code>1.53.0</code> vs <code>1.54.0</code> qua <code>derive_column.execute</code> thật:</b> <b>7/7 ca khớp từng byte</b> (gồm <code>nc_text</code>, <code>team_comment</code> có/không placeholder, <code>old_body + uc_note</code>, chuỗi rỗng <code>""</code>, <code>reply_ready</code>, <code>nc_text=None</code>).</li>
+      <li><b><code>step_fingerprint</code> cả 5 thẻ duyệt &amp; <code>pack_lint</code> trên bản tạm <code>1.54.0</code>:</b> <b>5/5 <code>step_fingerprint</code> trùng khớp</b> bản <code>1.53.0</code>; <b><code>pack_lint.lint_pack</code> = 0 finding</b>.</li>
+      <li><b>Chạy 72 golden <code>wf_ams_w1_02.jsonl</code> trên fake engine của repo (<code>1.53.0</code> vs bản tạm <code>1.54.0</code>):</b> <b>72/72 ca có dữ liệu ghi Jira khớp từng byte (0 diff)</b>; <b>71/72 ca strict pass</b>. Duy nhất 1 ca khác expectation strict là <b><code>no_conclusion_not_open_keeps_assignee_2517</code></b> (<code>status = 1. Confirm</code>, <code>assignee = nv.dangxuly</code>): chỉ khác <code>outputs.s02e_transform.rows_derived.0.uc_unassigned_note</code> trên thẻ AgentOS vì bản <code>1.54.0</code> ghi đúng «giữ nguyên Assignee hiện tại và trạng thái ticket» thay cho câu cũ «AMS (Monitor) xử lý tay» (vẫn giữ nguyên <code>nc_reason</code>, 0 diff trên ghi Jira — sẽ cập nhật expectation của golden này ở bước T-3).</li>
+    </ul>
+
+    <h3>Pass 4 — 2026-11-30 (triển khai trên nhánh <code>fix/2587-ams-w1-02-keep-assignee</code> &amp; review G8)</h3>
+    <ul>
+      <li><b>Phạm vi sửa khớp 100% thiết kế:</b> Chỉ cập nhật <code>ams-w1-ticket-coordination.json</code> (11 đường dẫn cấu trúc JSON so với <code>origin/ci</code>; 38/38 biểu thức D-3 khớp nguyên văn bản spec đã chốt <code>3de94c95…</code>; tổng 86 derivations ở 3 bước; 5/5 <code>step_fingerprint</code> thẻ duyệt giữ nguyên; 0 thay đổi runtime Python và 0 thay đổi <code>wf_ams_w1_01/03/04</code>) và <code>authoring/ams-w1-ticket-coordination.json</code> (2 đường dẫn: <code>_comment[0]</code> + <code>wf_ams_w1_02.version = 1.54.0</code>). Không chỉnh sửa nội dung Requirements / Design / Open Questions của spec.</li>
+      <li><b>Ghi chú triển khai test (T-3):</b> Ngoài các tệp liệt kê ở T-3, thêm 4 fixture tổng hợp gọi thẳng <code>s02e_transform</code> / <code>s06kc</code> / preview cần bổ sung input <code>issue_key_in</code>, <code>s02a_issue</code>, <code>will_confirm</code> hoặc hỗ trợ cú pháp fallback <code>${post_step || pre_step}</code> trong helper test (<code>test_ams_2054_inc031_followups.py</code>, <code>test_ams_2162_monitor_only_card.py</code>, <code>test_ams_2378_w1_02_oshin_label.py</code>, <code>test_approval_planned_labels.py</code>, <code>test_s1_w1_pack.py</code>) — không nới lỏng bất kỳ assertion nào.</li>
+      <li><b>Kết quả kiểm tự động local (T-4) &amp; giới hạn môi trường:</b> <code>test_ams_2587_w1_02_keep_assignee.py</code> 33/33 PASSED (0 SKIP); toàn bộ 77 golden <code>wf_ams_w1_02.jsonl</code> strict PASS; so sánh byte-by-byte 72 golden cũ <code>1.53.0</code> vs <code>1.54.0</code> đạt 72/72 khớp từng byte (0 diff ghi Jira); <code>pack_lint.py</code> 0 finding; <code>check_pack_versions.py --base origin/ci</code> rc=0; <code>ruff check</code> 0 lỗi. Riêng EKS PG-only (<code>scripts/test-eks.sh</code>) <b>chưa chạy được</b> do shell hiện tại thiếu phiên xác thực AWS/kubeconfig (<code>the server has asked for the client to provide credentials</code>); để trạng thái T-4 là 🔄 để CI/EKS chạy tiếp.</li>
+      <li><b>G8 &amp; G9 (T-5/T-6):</b> Tự rà soát độc lập 0 finding P0–P3, <code>scripts/secret-scan.sh --staged</code> sạch, mở Draft MR vào <code>ci</code> (không merge, không chạy E2E/ghi Jira).</li>
+    </ul>
+  </section>
+
+</div>
+</body>
+</html>

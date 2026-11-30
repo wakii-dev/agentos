@@ -15,7 +15,8 @@
     "#2389 (owner 2026-11-27, spec ams-inc-02-2-aegis AD-27): wf_ams_inc_02_2 1.2.4 — (1) s00c_inputs ignores 'web/app' / 'app/web' (with or without spaces) and URL text before channel detection, picking 'app' only when App/ứng dụng is stated without 'trên web'; (2) s03d_ticket_note builds reply_greeting from s00a reporter_name/reporter (fallback 'Dear anh/chị,') instead of hardcoded '[~reporter]'; (3) s02e_spec_compare reads attr.unit and compares webDisplay vs pimDisplay per estore HighlightSpecs rules (ok / missing_unit / duplicate_unit / value_mismatch), keeping AD-25 O(n) structure.",
     "#2321 (2026-11-27, spec ams-inc-02-1-aegis T-9 / AD-5): wf_ams_inc_02_1 1.2.2 tested → published (vào luồng W1 tự động cùng năm dòng từ khoá FADS của AD-14 và allowed target của W1-01). Định nghĩa bước không đổi; widen_contracts thêm các đầu vào chuyển giao chung của W1-01 dưới dạng handoff_only (advanced, không bắt buộc).",
     "#2389 (owner 2026-11-30, item 69, spec ams-inc-02-2-aegis AD-29): wf_ams_inc_02_2 1.2.6 → 1.2.7 — status 'published' → 'tested' (tạm dừng trên CI tới khi sửa xong lỗi đọc giá trị PIM khiến 1.2.6 báo lệch nhầm và tự gắn PL ICT2.1 / DoanNT19). Steps, inputs, bảng PL và các workflow khác không đổi.",
-    "#2389 (owner 2026-11-30, item 69, spec ams-inc-02-2-aegis AD-30): wf_ams_inc_02_2 1.2.7 (tested) → 1.2.8 (published) — sửa 5 luật so thông số tổng quát (Luật 1: PIM luôn lấy value, name chỉ làm đơn vị khi unit khác rỗng và name hợp lệ, không hiển thị mã unit, giữ chống lặp; Luật 2: Web chỉ so displayValue + unit, bỏ khớp value HOẶC displayValue, hỗ trợ 0 / true-false / mảng như FE estore gồm Bit 0/1 khi Web trả boolean; Luật 3: đơn vị trong ngoặc cuối nhãn PIM chỉ khớp khi số và đơn vị ngoặc hợp lệ bằng web; Luật 4: bỏ both_empty khỏi comment/ảnh/ok_summary/tổng, hỏi đúng thông số trống cả hai ghi 1 câu ngắn không bảng/ảnh rỗng; Luật 5: gỡ req_exp hết kéo Đồ họa, tách Requester báo khỏi Phạm vi đối chiếu mở rộng). Bỏ Luật 6 môi trường theo quyết định owner (giống INC-02.1/02.3; lưu ý vận hành ghi trong spec). Đã kiểm chứng dữ liệu thật chỉ-đọc CI trên 6 SKU thuộc 6 ngành hàng (0 FP, 0 FN)."
+    "#2389 (owner 2026-11-30, item 69, spec ams-inc-02-2-aegis AD-30): wf_ams_inc_02_2 1.2.7 (tested) → 1.2.8 (published) — sửa 5 luật so thông số tổng quát (Luật 1: PIM luôn lấy value, name chỉ làm đơn vị khi unit khác rỗng và name hợp lệ, không hiển thị mã unit, giữ chống lặp; Luật 2: Web chỉ so displayValue + unit, bỏ khớp value HOẶC displayValue, hỗ trợ 0 / true-false / mảng như FE estore gồm Bit 0/1 khi Web trả boolean; Luật 3: đơn vị trong ngoặc cuối nhãn PIM chỉ khớp khi số và đơn vị ngoặc hợp lệ bằng web; Luật 4: bỏ both_empty khỏi comment/ảnh/ok_summary/tổng, hỏi đúng thông số trống cả hai ghi 1 câu ngắn không bảng/ảnh rỗng; Luật 5: gỡ req_exp hết kéo Đồ họa, tách Requester báo khỏi Phạm vi đối chiếu mở rộng). Bỏ Luật 6 môi trường theo quyết định owner (giống INC-02.1/02.3; lưu ý vận hành ghi trong spec). Đã kiểm chứng dữ liệu thật chỉ-đọc CI trên 6 SKU thuộc 6 ngành hàng (0 FP, 0 FN).",
+    "#2389 (owner 2026-11-30, spec ams-inc-02-2-aegis AD-31): wf_ams_inc_02_2 1.2.8 → 1.2.9 — s03f_handoff truyền skip_narrative: true sang WF-W1-02 (khuôn #2488); comment ngắn gọn chỉ liệt kê dòng lệch (spec_mismatch) / mục riêng dòng chưa đối chiếu được (spec_unchecked hoặc hỗn hợp, tách khỏi dòng lệch), không liệt kê dòng khớp (kể cả ok_lines/ok_summary), giữ tổng độ dài ticket_note <= 3.900 ký tự (dưới trần 4.000 của W1-02 s02e_transform, luôn đủ đầu/tổng/Kết luận, chỉ bỏ nguyên dòng, rút gọn ô dài với «…» giữ đoạn quanh chỗ khác nhau, đếm chính xác còn N/M dòng), spec_match (W1-04) bỏ bảng và không lặp ý result/cause/kết luận (giới hạn phần đầu khi nêu nhiều thông số), chỉ nhắc «trong ảnh đính kèm» khi thật sự có ảnh; ảnh bằng chứng s03c_evidence giữ đủ mọi dòng và giá trị đầy đủ, bỏ tên server nội bộ và «aegis», chỉ nêu OCR khi chạy kênh App, thay mũi tên thiếu glyph (↔/→/⇒) bằng chữ thường. Luật so sánh, PL, Assignee, 5 mcp_server_strategies và workflow khác không đổi."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -4201,11 +4202,11 @@
                 },
                 {
                   "as": "ok_lines",
-                  "expr": "[l for r, l in zip(col['rows'], col['spec_line']) if r['state'] == 'ok']"
+                  "expr": "[]"
                 },
                 {
                   "as": "ok_names",
-                  "expr": "join_text([r['name'] for r in col['rows'] if r['state'] == 'ok'], ', ')"
+                  "expr": "''"
                 },
                 {
                   "as": "pim_note",
@@ -4213,7 +4214,7 @@
                 },
                 {
                   "as": "default_note",
-                  "expr": "' (link không có ?sku= ⇒ đối chiếu SKU mặc định của trang)' if col['default_used'] else ''"
+                  "expr": "' (link không có ?sku=, đối chiếu SKU mặc định của trang)' if col['default_used'] else ''"
                 },
                 {
                   "as": "app_unusable",
@@ -4238,6 +4239,18 @@
                 {
                   "as": "channel_label",
                   "expr": "'App (ảnh requester)' if col['app'] else 'Web'"
+                },
+                {
+                  "as": "evidence_source_note",
+                  "expr": "'Đọc từ PIM portal, trang web FPTShop và ảnh đính kèm của ticket (qua OCR) lúc chạy — không phải ảnh chụp màn hình.' if col['app'] else 'Đọc từ PIM portal và trang web FPTShop lúc chạy — không phải ảnh chụp màn hình.'"
+                },
+                {
+                  "as": "mismatch_rows",
+                  "expr": "[r for r in col['rows'] if r['state'] in ['fe_missing', 'missing_unit', 'duplicate_unit', 'value_mismatch', 'be_missing', 'image_mismatch', 'image_missing']]"
+                },
+                {
+                  "as": "unchecked_rows",
+                  "expr": "[r for r in col['rows'] if r['state'] == 'unchecked']"
                 },
                 {
                   "as": "named_rows_n",
@@ -4280,16 +4293,36 @@
                   "expr": "[x['t'] for x in dedupe_rows(col['ticket_mention_raw'], ['f'])]"
                 },
                 {
-                  "as": "reported_summary",
+                  "as": "tm_raw",
                   "expr": "join_text(col['ticket_mentions'], ', ') if len(col['ticket_mentions']) > 0 else 'chưa nêu tên thông số cụ thể'"
+                },
+                {
+                  "as": "tm_clean",
+                  "expr": "[(t[:79] + '…') if len(t) > 80 else t for t in col['ticket_mentions'][:25]]"
+                },
+                {
+                  "as": "tm_fit",
+                  "expr": "([k for k in range(len(col['tm_clean']), 0, -1) if len(join_text(col['tm_clean'][:k], ', ')) <= 220] + [1])[0] if len(col['tm_clean']) > 0 else 0"
+                },
+                {
+                  "as": "reported_summary",
+                  "expr": "col['tm_raw'] if len(col['tm_raw']) <= 220 else ((join_text(col['tm_clean'][:col['tm_fit']], ', ') if len(join_text(col['tm_clean'][:col['tm_fit']], ', ')) <= 220 else (col['tm_clean'][0][:200] + '…')) + ((' (và ' + str(len(col['ticket_mentions']) - col['tm_fit']) + ' mục khác)') if len(col['ticket_mentions']) > col['tm_fit'] else ''))"
                 },
                 {
                   "as": "expanded_extra_labels",
                   "expr": "[r['name'] for r in col['rows'] if r['named'] and r['p'] not in col['grp_hit_set'] and r['p'] not in col['direct_lab_set']]"
                 },
                 {
+                  "as": "mg_txt",
+                  "expr": "join_text(col['matched_groups'][:6], ', ') + ((' (và ' + str(len(col['matched_groups']) - 6) + ' nhóm khác)') if len(col['matched_groups']) > 6 else '')"
+                },
+                {
+                  "as": "expanded_scope_raw",
+                  "expr": "('toàn bộ thông số của SKU' if (col['named_rows_n'] == 0 and col['n_both_empty_named'] == 0) else (('nhóm ' + col['mg_txt'] + ((' và thông số ' + join_text(col['expanded_extra_labels'][:6], ', ') + ((' (và ' + str(len(col['expanded_extra_labels']) - 6) + ' thông số khác)') if len(col['expanded_extra_labels']) > 6 else '')) if len(col['expanded_extra_labels']) > 0 else '')) if len(col['matched_groups']) > 0 else (('thông số ' + join_text(col['expanded_extra_labels'][:6], ', ') + ((' (và ' + str(len(col['expanded_extra_labels']) - 6) + ' thông số khác)') if len(col['expanded_extra_labels']) > 6 else '')) if len(col['expanded_extra_labels']) > 0 else '')))"
+                },
+                {
                   "as": "expanded_scope",
-                  "expr": "('toàn bộ thông số của SKU' if (col['named_rows_n'] == 0 and col['n_both_empty_named'] == 0) else (('nhóm ' + join_text(col['matched_groups'], ', ') + ((' và thông số ' + join_text(col['expanded_extra_labels'][:6], ', ') + ((' (và ' + str(len(col['expanded_extra_labels']) - 6) + ' thông số khác)') if len(col['expanded_extra_labels']) > 6 else '')) if len(col['expanded_extra_labels']) > 0 else '')) if len(col['matched_groups']) > 0 else (('thông số ' + join_text(col['expanded_extra_labels'][:6], ', ') + ((' (và ' + str(len(col['expanded_extra_labels']) - 6) + ' thông số khác)') if len(col['expanded_extra_labels']) > 6 else '')) if len(col['expanded_extra_labels']) > 0 else '')))"
+                  "expr": "(col['expanded_scope_raw'][:239] + '…') if len(col['expanded_scope_raw']) > 240 else col['expanded_scope_raw']"
                 },
                 {
                   "as": "table_header",
@@ -4297,27 +4330,79 @@
                 },
                 {
                   "as": "table_all",
-                  "expr": "[r for r in col['rows'] if ((r['named'] or r['state'] != 'ok') if col['named_rows_n'] > 0 else ((r['state'] != 'ok') if (col['n_mismatch'] > 0 or col['n_unchecked'] > 0) else True))]"
+                  "expr": "col['mismatch_rows']"
                 },
                 {
                   "as": "table_pick",
-                  "expr": "col['table_all'][:30] if col['named_rows_n'] > 0 else col['table_all'][:20]"
+                  "expr": "col['table_all'][:30]"
                 },
                 {
                   "as": "table_pick_extra",
                   "expr": "len(col['table_all']) - len(col['table_pick'])"
                 },
                 {
+                  "as": "mis_clean",
+                  "expr": "[{'name': text_replace(text_replace(text_replace(r['name'], '\\r', ' '), '\\n', ' '), '|', '/'), 'pim': text_replace(text_replace(text_replace(r['pim'], '\\r', ' '), '\\n', ' '), '|', '/'), 'fe': text_replace(text_replace(text_replace(r['fe'], '\\r', ' '), '\\n', ' '), '|', '/'), 'img': text_replace(text_replace(text_replace(r['img'], '\\r', ' '), '\\n', ' '), '|', '/'), 'st': text_replace(text_replace(text_replace(r['state_text'], '\\r', ' '), '\\n', ' '), '|', '/'), 'state': r['state']} for r in col['table_pick']]"
+                },
+                {
+                  "as": "mis_b0",
+                  "expr": "[([k for k in range(min(min(len(a), len(b)) // 128 + 1, 80)) if a[k*128:(k+1)*128] != b[k*128:(k+1)*128]] + [min(min(len(a), len(b)) // 128, 79)])[0] if ((len(a) > 120 or len(b) > 120) and a != b and a[:119] == b[:119]) else -1 for r in col['mis_clean'] for a in [r['pim']] for b in [r['img'] if (col['app'] and r['state'] in ['image_mismatch', 'image_missing']) else r['fe']]]"
+                },
+                {
+                  "as": "mis_d",
+                  "expr": "[([b0*128 + j for j in range(128) if a[b0*128+j:b0*128+j+1] != b[b0*128+j:b0*128+j+1]] + [min(len(a), len(b))])[0] if (b0 >= 0 and (b0 < 79 or a[b0*128:(b0+1)*128] != b[b0*128:(b0+1)*128])) else (10240 if b0 >= 0 else -1) for r, b0 in zip(col['mis_clean'], col['mis_b0']) for a in [r['pim']] for b in [r['img'] if (col['app'] and r['state'] in ['image_mismatch', 'image_missing']) else r['fe']]]"
+                },
+                {
+                  "as": "mis_nm",
+                  "expr": "[(r['name'][:79 + ((2 if ('\\u0300' <= r['name'][79+1:79+2] <= '\\u036f') else 1) if ('\\u0300' <= r['name'][79:79+1] <= '\\u036f') else 0)] + '…') if len(r['name']) > 80 else r['name'] for r in col['mis_clean']]"
+                },
+                {
+                  "as": "mis_pf",
+                  "expr": "[(((r['pim'][:(35 + ((2 if ('\\u0300' <= r['pim'][36:37] <= '\\u036f') else 1) if ('\\u0300' <= r['pim'][35:36] <= '\\u036f') else 0))] + '…' + r['pim'][(max(35, len(r['pim']) - 75) - ((2 if ('\\u0300' <= r['pim'][max(35, len(r['pim']) - 75)-1:max(35, len(r['pim']) - 75)] <= '\\u036f') else 1) if ('\\u0300' <= r['pim'][max(35, len(r['pim']) - 75):max(35, len(r['pim']) - 75)+1] <= '\\u036f') else 0)):]) if d >= 10240 else (r['pim'][:(35 + ((2 if ('\\u0300' <= r['pim'][36:37] <= '\\u036f') else 1) if ('\\u0300' <= r['pim'][35:36] <= '\\u036f') else 0))] + '…' + r['pim'][(max(35, d - 20) - ((2 if ('\\u0300' <= r['pim'][max(35, d - 20)-1:max(35, d - 20)] <= '\\u036f') else 1) if ('\\u0300' <= r['pim'][max(35, d - 20):max(35, d - 20)+1] <= '\\u036f') else 0)):(d + 55 + ((2 if ('\\u0300' <= r['pim'][d + 55+1:d + 55+2] <= '\\u036f') else 1) if ('\\u0300' <= r['pim'][d + 55:d + 55+1] <= '\\u036f') else 0))] + ('…' if (d + 55 + ((2 if ('\\u0300' <= r['pim'][d + 55+1:d + 55+2] <= '\\u036f') else 1) if ('\\u0300' <= r['pim'][d + 55:d + 55+1] <= '\\u036f') else 0)) < len(r['pim']) else '')))) if (d >= 0 and len(r['pim']) > 120) else ((r['pim'][:119 + ((2 if ('\\u0300' <= r['pim'][119+1:119+2] <= '\\u036f') else 1) if ('\\u0300' <= r['pim'][119:119+1] <= '\\u036f') else 0)] + '…') if len(r['pim']) > 120 else r['pim']) for r, d in zip(col['mis_clean'], col['mis_d'])]"
+                },
+                {
+                  "as": "mis_ff",
+                  "expr": "[(((r['fe'][:(35 + ((2 if ('\\u0300' <= r['fe'][36:37] <= '\\u036f') else 1) if ('\\u0300' <= r['fe'][35:36] <= '\\u036f') else 0))] + '…' + r['fe'][(max(35, len(r['fe']) - 75) - ((2 if ('\\u0300' <= r['fe'][max(35, len(r['fe']) - 75)-1:max(35, len(r['fe']) - 75)] <= '\\u036f') else 1) if ('\\u0300' <= r['fe'][max(35, len(r['fe']) - 75):max(35, len(r['fe']) - 75)+1] <= '\\u036f') else 0)):]) if d >= 10240 else (r['fe'][:(35 + ((2 if ('\\u0300' <= r['fe'][36:37] <= '\\u036f') else 1) if ('\\u0300' <= r['fe'][35:36] <= '\\u036f') else 0))] + '…' + r['fe'][(max(35, d - 20) - ((2 if ('\\u0300' <= r['fe'][max(35, d - 20)-1:max(35, d - 20)] <= '\\u036f') else 1) if ('\\u0300' <= r['fe'][max(35, d - 20):max(35, d - 20)+1] <= '\\u036f') else 0)):(d + 55 + ((2 if ('\\u0300' <= r['fe'][d + 55+1:d + 55+2] <= '\\u036f') else 1) if ('\\u0300' <= r['fe'][d + 55:d + 55+1] <= '\\u036f') else 0))] + ('…' if (d + 55 + ((2 if ('\\u0300' <= r['fe'][d + 55+1:d + 55+2] <= '\\u036f') else 1) if ('\\u0300' <= r['fe'][d + 55:d + 55+1] <= '\\u036f') else 0)) < len(r['fe']) else '')))) if (d >= 0 and not (col['app'] and r['state'] in ['image_mismatch', 'image_missing']) and len(r['fe']) > 120) else ((r['fe'][:119 + ((2 if ('\\u0300' <= r['fe'][119+1:119+2] <= '\\u036f') else 1) if ('\\u0300' <= r['fe'][119:119+1] <= '\\u036f') else 0)] + '…') if len(r['fe']) > 120 else r['fe']) for r, d in zip(col['mis_clean'], col['mis_d'])]"
+                },
+                {
+                  "as": "mis_imf",
+                  "expr": "[(((r['img'][:(35 + ((2 if ('\\u0300' <= r['img'][36:37] <= '\\u036f') else 1) if ('\\u0300' <= r['img'][35:36] <= '\\u036f') else 0))] + '…' + r['img'][(max(35, len(r['img']) - 75) - ((2 if ('\\u0300' <= r['img'][max(35, len(r['img']) - 75)-1:max(35, len(r['img']) - 75)] <= '\\u036f') else 1) if ('\\u0300' <= r['img'][max(35, len(r['img']) - 75):max(35, len(r['img']) - 75)+1] <= '\\u036f') else 0)):]) if d >= 10240 else (r['img'][:(35 + ((2 if ('\\u0300' <= r['img'][36:37] <= '\\u036f') else 1) if ('\\u0300' <= r['img'][35:36] <= '\\u036f') else 0))] + '…' + r['img'][(max(35, d - 20) - ((2 if ('\\u0300' <= r['img'][max(35, d - 20)-1:max(35, d - 20)] <= '\\u036f') else 1) if ('\\u0300' <= r['img'][max(35, d - 20):max(35, d - 20)+1] <= '\\u036f') else 0)):(d + 55 + ((2 if ('\\u0300' <= r['img'][d + 55+1:d + 55+2] <= '\\u036f') else 1) if ('\\u0300' <= r['img'][d + 55:d + 55+1] <= '\\u036f') else 0))] + ('…' if (d + 55 + ((2 if ('\\u0300' <= r['img'][d + 55+1:d + 55+2] <= '\\u036f') else 1) if ('\\u0300' <= r['img'][d + 55:d + 55+1] <= '\\u036f') else 0)) < len(r['img']) else '')))) if (d >= 0 and col['app'] and r['state'] in ['image_mismatch', 'image_missing'] and len(r['img']) > 120) else ((r['img'][:119 + ((2 if ('\\u0300' <= r['img'][119+1:119+2] <= '\\u036f') else 1) if ('\\u0300' <= r['img'][119:119+1] <= '\\u036f') else 0)] + '…') if len(r['img']) > 120 else r['img']) for r, d in zip(col['mis_clean'], col['mis_d'])]"
+                },
+                {
+                  "as": "mis_fmt",
+                  "expr": "[{'name': nm, 'pim': pf, 'fe': ff, 'img': imf, 'st': (r['st'] + ' (khác ở phần sau)') if ((not col['app'] and pf == ff) or (col['app'] and r['state'] == 'image_mismatch' and pf == imf) or (col['app'] and r['state'] not in ['image_mismatch', 'image_missing'] and pf == ff)) else r['st']} for r, nm, pf, ff, imf in zip(col['mis_clean'], col['mis_nm'], col['mis_pf'], col['mis_ff'], col['mis_imf'])]"
+                },
+                {
                   "as": "table_lines",
-                  "expr": "[('|' + text_replace(text_replace(r['name'], '|', '/'), '\\n', ' ') + '|' + text_replace(text_replace(r['pim'], '|', '/'), '\\n', ' ') + '|' + text_replace(text_replace(r['fe'], '|', '/'), '\\n', ' ') + (('|' + text_replace(text_replace(r['img'], '|', '/'), '\\n', ' ')) if col['app'] else '') + '|' + text_replace(text_replace(r['state_text'], '|', '/'), '\\n', ' ') + '|') for r in col['table_pick']]"
+                  "expr": "[('|' + r['name'] + '|' + r['pim'] + '|' + r['fe'] + (('|' + r['img']) if col['app'] else '') + '|' + r['st'] + '|') for r in col['mis_fmt']]"
                 },
                 {
                   "as": "wiki_table",
-                  "expr": "(col['table_header'] + '\\n' + join_text(col['table_lines'], '\\n') + (('\\n_(và ' + str(col['table_pick_extra']) + ' thông số khác — chi tiết trong bảng đối chiếu đính kèm)_') if col['table_pick_extra'] > 0 else '')) if len(col['table_lines']) > 0 else ''"
+                  "expr": "(col['table_header'] + '\\n' + join_text(col['table_lines'], '\\n')) if len(col['table_lines']) > 0 else ''"
+                },
+                {
+                  "as": "unchecked_pick",
+                  "expr": "col['unchecked_rows'][:30]"
+                },
+                {
+                  "as": "unchecked_extra",
+                  "expr": "len(col['unchecked_rows']) - len(col['unchecked_pick'])"
+                },
+                {
+                  "as": "unchecked_summary_reason",
+                  "expr": "'chưa tìm thấy mã máy đổi trả trên PIM portal' if (not col['pim_found'] and col['is_used']) else ('chưa tìm thấy SKU trên PIM portal' if not col['pim_found'] else ('ảnh App mờ, không đọc chắc' if col['app'] else ('chưa đọc được trang web' if not col['fe_read'] else 'thiếu nguồn đối chiếu')))"
+                },
+                {
+                  "as": "unchecked_item_lines",
+                  "expr": "['- ' + nm + ': PIM «' + pf + '», Web «' + ff + '»' + ((', Ảnh App «' + imf + '»') if col['app'] else '') + ' — Chưa đối chiếu được (' + ('chưa tìm thấy mã máy đổi trả trên PIM portal' if (not col['pim_found'] and col['is_used']) else ('chưa tìm thấy SKU trên PIM portal' if not col['pim_found'] else ('ảnh App mờ, không đọc chắc' if (col['app'] and r['img'] == 'mờ, không đọc chắc') else ('chưa đọc được trang web' if not col['fe_read'] else 'thiếu nguồn đối chiếu')))) + ').' for r in col['unchecked_pick'] for rn in [text_replace(text_replace(text_replace(r['name'], '\\r', ' '), '\\n', ' '), '|', '/')] for rp in [text_replace(text_replace(text_replace(r['pim'], '\\r', ' '), '\\n', ' '), '|', '/')] for rf in [text_replace(text_replace(text_replace(r['fe'], '\\r', ' '), '\\n', ' '), '|', '/')] for ri in [text_replace(text_replace(text_replace(r['img'], '\\r', ' '), '\\n', ' '), '|', '/')] for nm in [(rn[:79 + ((2 if ('\\u0300' <= rn[79+1:79+2] <= '\\u036f') else 1) if ('\\u0300' <= rn[79:79+1] <= '\\u036f') else 0)] + '…') if len(rn) > 80 else rn] for pf in [(rp[:99 + ((2 if ('\\u0300' <= rp[99+1:99+2] <= '\\u036f') else 1) if ('\\u0300' <= rp[99:99+1] <= '\\u036f') else 0)] + '…') if len(rp) > 100 else rp] for ff in [(rf[:99 + ((2 if ('\\u0300' <= rf[99+1:99+2] <= '\\u036f') else 1) if ('\\u0300' <= rf[99:99+1] <= '\\u036f') else 0)] + '…') if len(rf) > 100 else rf] for imf in [(ri[:99 + ((2 if ('\\u0300' <= ri[99+1:99+2] <= '\\u036f') else 1) if ('\\u0300' <= ri[99:99+1] <= '\\u036f') else 0)] + '…') if len(ri) > 100 else ri]]"
+                },
+                {
+                  "as": "unchecked_block",
+                  "expr": "('Thông số chưa đối chiếu được:\\n' + join_text(col['unchecked_item_lines'], '\\n')) if len(col['unchecked_item_lines']) > 0 else ''"
                 },
                 {
                   "as": "summary_line",
-                  "expr": "'' if col['n_compared'] == 0 else (('Tổng: ' + str(col['named_rows_n']) + ' thông số đã đối chiếu: ' + str(col['named_ok_n']) + ' khớp, ' + str(col['named_mis_n']) + ' lệch' + ((', ' + str(col['n_unchecked']) + ' chưa đối chiếu được') if col['n_unchecked'] > 0 else '') + '.' + ((' (Các thông số khác đã so: ' + str(col['other_ok_n']) + '/' + str(col['other_rows_n']) + ' khớp — chỉ liệt kê dòng lệch.)') if col['other_rows_n'] > 0 else '')) if col['named_rows_n'] > 0 else ('Tổng: ' + str(col['n_compared']) + ' thông số đã đối chiếu (toàn bộ thông số có dữ liệu của SKU): ' + str(col['n_ok']) + ' khớp, ' + str(col['n_mismatch']) + ' lệch' + ((', ' + str(col['n_unchecked']) + ' chưa đối chiếu được') if col['n_unchecked'] > 0 else '') + ('. (Bảng chỉ liệt kê dòng lệch.)' if col['n_mismatch'] > 0 else '.')))"
+                  "expr": "'' if col['n_compared'] == 0 else ('Đã đối chiếu ' + str(col['n_compared']) + ' thông số: ' + str(col['n_ok']) + ' khớp' + ((', ' + str(col['n_mismatch']) + ' lệch') if (col['n_mismatch'] > 0 or col['n_unchecked'] > 0) else '') + ((', ' + str(col['n_unchecked']) + ' chưa đối chiếu được') if col['n_unchecked'] > 0 else '') + '.')"
                 },
                 {
                   "as": "fe_item",
@@ -4512,7 +4597,7 @@
                     }
                   ],
                   "id": "product_unresolved",
-                  "reason": "Không tìm thấy sản phẩm theo link / mã trong ticket → Bước 8: chuyển WF-W1-04 xin Requester gửi lại link hoặc mã SKU đúng",
+                  "reason": "Không tìm thấy sản phẩm theo link / mã trong ticket — chuyển WF-W1-04 xin Requester gửi lại link hoặc mã SKU đúng",
                   "severity": "info"
                 },
                 {
@@ -4529,7 +4614,7 @@
                     }
                   ],
                   "id": "spec_mismatch",
-                  "reason": "Bước 4.2: thông số trên trang (web / ảnh App) lệch PIM portal hoặc PIM chưa có giá trị → Bước 5: chuyển WF-W1-02 gán PL ICT2.1 (WebFPTShop, CMS, OmniSupport)",
+                  "reason": "Thông số trên trang (web / ảnh App) lệch PIM portal hoặc PIM chưa có giá trị — gán PL ICT2.1 (WebFPTShop, CMS, OmniSupport)",
                   "severity": "info"
                 },
                 {
@@ -4556,7 +4641,7 @@
                     }
                   ],
                   "id": "spec_match",
-                  "reason": "Bước 4.2: thông số trên trang khớp PIM portal (PIM khớp UI) → Bước 8: chuyển WF-W1-04 phản hồi Requester",
+                  "reason": "Thông số trên trang khớp dữ liệu PIM portal — phản hồi Requester",
                   "severity": "info"
                 },
                 {
@@ -4578,7 +4663,7 @@
                     }
                   ],
                   "id": "spec_unchecked",
-                  "reason": "Bước 4.2: không thấy lệch nhưng còn thông số chưa đối chiếu được (thiếu nguồn) → chuyển WF-W1-02 để AMS kiểm tay và chọn PL",
+                  "reason": "Chưa đối chiếu được toàn bộ thông số giữa PIM portal và trang sản phẩm (thiếu nguồn, chưa ghi nhận lệch) — cần kiểm tay",
                   "severity": "info"
                 },
                 {
@@ -4669,8 +4754,8 @@
                 }
               ],
               "rows": "${s03b_result.rows_templated}",
-              "source_note": "Đọc qua aegis lúc chạy (ict-product-search, ict-product-read, ict-pim-portal-read; ảnh App: tệp đính kèm của ticket qua OCR) — không phải ảnh chụp màn hình.",
-              "title": "INC-02.2 — so thông số PIM portal ↔ trang sản phẩm — ${issue_key}"
+              "source_note": "${s02e_spec_compare.rows_derived.0.evidence_source_note}",
+              "title": "INC-02.2 — so thông số PIM portal và trang sản phẩm — ${issue_key}"
             },
             "params": {
               "columns": [
@@ -4727,6 +4812,8 @@
                   "n_both_empty_named": "${s02e_spec_compare.rows_derived.0.n_both_empty_named}",
                   "n_compared": "${s02e_spec_compare.rows_derived.0.n_compared}",
                   "n_mismatch": "${s02e_spec_compare.rows_derived.0.n_mismatch}",
+                  "n_ok": "${s02e_spec_compare.rows_derived.0.n_ok}",
+                  "n_unchecked": "${s02e_spec_compare.rows_derived.0.n_unchecked}",
                   "named_rows_n": "${s02e_spec_compare.rows_derived.0.named_rows_n}",
                   "ok_lines": "${s02e_spec_compare.rows_derived.0.ok_lines}",
                   "ok_names": "${s02e_spec_compare.rows_derived.0.ok_names}",
@@ -4739,8 +4826,15 @@
                   "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
                   "sku_label": "${s02e_spec_compare.rows_derived.0.sku_label}",
                   "summary_line": "${s02e_spec_compare.rows_derived.0.summary_line}",
+                  "table_header": "${s02e_spec_compare.rows_derived.0.table_header}",
+                  "table_lines": "${s02e_spec_compare.rows_derived.0.table_lines}",
+                  "table_pick_extra": "${s02e_spec_compare.rows_derived.0.table_pick_extra}",
                   "typed_note": "${s00c_inputs.rows_derived.0.typed_note}",
+                  "unchecked_block": "${s02e_spec_compare.rows_derived.0.unchecked_block}",
+                  "unchecked_extra": "${s02e_spec_compare.rows_derived.0.unchecked_extra}",
+                  "unchecked_item_lines": "${s02e_spec_compare.rows_derived.0.unchecked_item_lines}",
                   "unchecked_lines": "${s02e_spec_compare.rows_derived.0.unchecked_lines}",
+                  "unchecked_summary_reason": "${s02e_spec_compare.rows_derived.0.unchecked_summary_reason}",
                   "wiki_table": "${s02e_spec_compare.rows_derived.0.wiki_table}"
                 }
               ]
@@ -4766,27 +4860,151 @@
                 },
                 {
                   "as": "ok_summary",
-                  "expr": "(join_text((col['ok_lines'] or [])[:20], ' ') + ((' (và ' + str(len(col['ok_lines'] or []) - 20) + ' thông số khớp khác — chi tiết trong bảng đối chiếu đính kèm).') if len(col['ok_lines'] or []) > 20 else '')) if len(col['ok_lines'] or []) > 0 else ''"
+                  "expr": "''"
                 },
                 {
-                  "as": "table_block",
-                  "expr": "('Requester báo: ' + (cell_text(col['reported_summary']) or 'chưa nêu tên thông số cụ thể') + (('\\nPhạm vi đối chiếu (quy trình mở rộng): ' + cell_text(col['expanded_scope'])) if cell_text(col['expanded_scope']) != '' else '') + '\\nSKU: ' + cell_text(col['sku_label']) + cell_text(col['default_note']) + cell_text(col['typed_note']) + (('\\n\\n' + cell_text(col['wiki_table'])) if cell_text(col['wiki_table']) != '' else '') + (('\\n\\n' + cell_text(col['summary_line'])) if cell_text(col['summary_line']) != '' else ''))"
+                  "as": "has_evidence",
+                  "expr": "col['evidence_ref'] != ''"
+                },
+                {
+                  "as": "handoff_skip_narrative",
+                  "expr": "True"
                 },
                 {
                   "as": "no_named_note",
                   "expr": "'Không xác định được thông số requester nêu (đã so toàn bộ thông số của SKU) — ' if num(col['named_rows_n'] or 0) == 0 and not col['all_named_empty'] else ''"
                 },
                 {
+                  "as": "rep_c",
+                  "expr": "(cell_text(col['reported_summary'])[:259] + '…') if len(cell_text(col['reported_summary'])) > 260 else (cell_text(col['reported_summary']) or 'chưa nêu tên thông số cụ thể')"
+                },
+                {
+                  "as": "exp_c",
+                  "expr": "(cell_text(col['expanded_scope'])[:239] + '…') if len(cell_text(col['expanded_scope'])) > 240 else cell_text(col['expanded_scope'])"
+                },
+                {
+                  "as": "sku_c",
+                  "expr": "(cell_text(col['sku_label'])[:119] + '…') if len(cell_text(col['sku_label'])) > 120 else cell_text(col['sku_label'])"
+                },
+                {
+                  "as": "def_c",
+                  "expr": "(cell_text(col['default_note'])[:119] + '…') if len(cell_text(col['default_note'])) > 120 else cell_text(col['default_note'])"
+                },
+                {
+                  "as": "typ_c",
+                  "expr": "(cell_text(col['typed_note'])[:119] + '…') if len(cell_text(col['typed_note'])) > 120 else cell_text(col['typed_note'])"
+                },
+                {
+                  "as": "pim_c",
+                  "expr": "(cell_text(col['pim_note'])[:199] + '…') if len(cell_text(col['pim_note'])) > 200 else cell_text(col['pim_note'])"
+                },
+                {
+                  "as": "be_c",
+                  "expr": "(cell_text(col['both_empty_named_text'])[:199] + '…') if len(cell_text(col['both_empty_named_text'])) > 200 else cell_text(col['both_empty_named_text'])"
+                },
+                {
+                  "as": "header_block",
+                  "expr": "'Requester báo: ' + col['rep_c'] + (('\\nPhạm vi đối chiếu (quy trình mở rộng): ' + col['exp_c']) if col['exp_c'] != '' else '') + '\\nSKU: ' + col['sku_c'] + col['def_c'] + col['typ_c']"
+                },
+                {
+                  "as": "summary_with_ev",
+                  "expr": "(cell_text(col['summary_line']) + (' Chi tiết đầy đủ trong ảnh đính kèm.' if col['has_evidence'] else '')) if cell_text(col['summary_line']) != '' else ''"
+                },
+                {
+                  "as": "n_mis_tot",
+                  "expr": "int(num(col['n_mismatch'] or 0))"
+                },
+                {
+                  "as": "n_unc_tot",
+                  "expr": "int(num(col['n_unchecked'] or 0))"
+                },
+                {
+                  "as": "concl_line",
+                  "expr": "('\\nKết luận: ' + col['no_named_note'] + 'Lệch ' + str(col['n_mis_tot']) + '/' + str(int(num(col['n_compared'] or 0))) + ' thông số giữa PIM portal và trang ' + cell_text(col['channel_label']) + ((', còn ' + str(col['n_unc_tot']) + ' thông số chưa đối chiếu được') if col['n_unc_tot'] > 0 else '') + ((' (PL ' + col['conclusion_pl'] + ')') if col['conclusion_pl'] != '' else '') + '.') if col['check_id'] == 'spec_mismatch' else (('\\nKết luận: ' + col['no_named_note'] + 'Chưa đối chiếu được ' + str(col['n_unc_tot']) + '/' + str(int(num(col['n_compared'] or 0))) + ' thông số giữa PIM portal và trang ' + cell_text(col['channel_label']) + ' (chưa ghi nhận lệch).' + col['pim_c']) if col['check_id'] == 'spec_unchecked' else '')"
+                },
+                {
+                  "as": "footer_block",
+                  "expr": "col['summary_with_ev'] + col['concl_line']"
+                },
+                {
+                  "as": "body_budget",
+                  "expr": "max(0, 3900 - len(col['header_block']) - len(col['footer_block']) - 4)"
+                },
+                {
+                  "as": "mis_hdr",
+                  "expr": "cell_text(col['table_header']) or (split_text(cell_text(col['wiki_table']), '\\n')[0] if cell_text(col['wiki_table']) != '' else '')"
+                },
+                {
+                  "as": "mis_lines_in",
+                  "expr": "col['table_lines'] if col['table_lines'] is not None else ([ln for ln in split_text(cell_text(col['wiki_table']), '\\n')[1:] if ln != ''] if cell_text(col['wiki_table']) != '' else [])"
+                },
+                {
+                  "as": "unc_lines_in",
+                  "expr": "col['unchecked_item_lines'] if col['unchecked_item_lines'] is not None else ([ln for ln in split_text(cell_text(col['unchecked_block']), '\\n')[1:] if ln != ''] if cell_text(col['unchecked_block']) != '' else [])"
+                },
+                {
+                  "as": "mis_ov_sfx",
+                  "expr": "' dòng lệch trong ảnh đính kèm)_' if col['has_evidence'] else ' dòng lệch chưa liệt kê hết trong comment)_'"
+                },
+                {
+                  "as": "unc_ov_sfx",
+                  "expr": "' thông số chưa đối chiếu được trong ảnh đính kèm)_' if col['has_evidence'] else ' thông số chưa đối chiếu được chưa liệt kê hết trong comment)_'"
+                },
+                {
+                  "as": "unc_full_len",
+                  "expr": "(len('Thông số chưa đối chiếu được:') + sum([len(ln) + 1 for ln in col['unc_lines_in']]) + (0 if max(col['n_unc_tot'] - len(col['unc_lines_in']), int(num(col['unchecked_extra'] or 0))) <= 0 else len('\\n_(còn ' + str(max(col['n_unc_tot'] - len(col['unc_lines_in']), int(num(col['unchecked_extra'] or 0)))) + col['unc_ov_sfx']))) if len(col['unc_lines_in']) > 0 else 0"
+                },
+                {
+                  "as": "unc_reserve",
+                  "expr": "(min(col['unc_full_len'], max(450, col['body_budget'] // 3)) + 2) if (len(col['mis_lines_in']) > 0 and len(col['unc_lines_in']) > 0) else 0"
+                },
+                {
+                  "as": "mis_budget",
+                  "expr": "max(0, col['body_budget'] - col['unc_reserve'])"
+                },
+                {
+                  "as": "mis_fit_k",
+                  "expr": "([k for k in range(len(col['mis_lines_in']), 0, -1) for rem in [max(col['n_mis_tot'] - k, int(num(col['table_pick_extra'] or 0)) + (len(col['mis_lines_in']) - k))] if (len(col['mis_hdr']) + sum([len(ln) + 1 for ln in col['mis_lines_in'][:k]]) + (0 if rem <= 0 else len('\\n_(còn ' + str(rem) + col['mis_ov_sfx']))) <= col['mis_budget']] + [0])[0] if (len(col['mis_lines_in']) > 0 and col['mis_hdr'] != '') else 0"
+                },
+                {
+                  "as": "mis_rem",
+                  "expr": "max(0, max(col['n_mis_tot'] - col['mis_fit_k'], int(num(col['table_pick_extra'] or 0)) + (len(col['mis_lines_in']) - col['mis_fit_k'])))"
+                },
+                {
+                  "as": "mismatch_block",
+                  "expr": "(col['mis_hdr'] + '\\n' + join_text(col['mis_lines_in'][:col['mis_fit_k']], '\\n') + (('\\n_(còn ' + str(col['mis_rem']) + col['mis_ov_sfx']) if col['mis_rem'] > 0 else '')) if col['mis_fit_k'] > 0 else (('_(còn ' + str(col['mis_rem']) + col['mis_ov_sfx']) if (col['check_id'] == 'spec_mismatch' and col['mis_rem'] > 0) else '')"
+                },
+                {
+                  "as": "unc_budget",
+                  "expr": "max(0, col['body_budget'] - len(col['mismatch_block']) - (2 if col['mismatch_block'] != '' else 0))"
+                },
+                {
+                  "as": "unc_fit_k",
+                  "expr": "([k for k in range(len(col['unc_lines_in']), 0, -1) for rem in [max(col['n_unc_tot'] - k, int(num(col['unchecked_extra'] or 0)) + (len(col['unc_lines_in']) - k))] if (len('Thông số chưa đối chiếu được:') + sum([len(ln) + 1 for ln in col['unc_lines_in'][:k]]) + (0 if rem <= 0 else len('\\n_(còn ' + str(rem) + col['unc_ov_sfx']))) <= col['unc_budget']] + [0])[0] if len(col['unc_lines_in']) > 0 else 0"
+                },
+                {
+                  "as": "unc_rem",
+                  "expr": "max(0, max(col['n_unc_tot'] - col['unc_fit_k'], int(num(col['unchecked_extra'] or 0)) + (len(col['unc_lines_in']) - col['unc_fit_k'])))"
+                },
+                {
+                  "as": "unchecked_section",
+                  "expr": "('Thông số chưa đối chiếu được:\\n' + join_text(col['unc_lines_in'][:col['unc_fit_k']], '\\n') + (('\\n_(còn ' + str(col['unc_rem']) + col['unc_ov_sfx']) if col['unc_rem'] > 0 else '')) if col['unc_fit_k'] > 0 else (('Thông số chưa đối chiếu được: ' + str(col['unc_rem']) + ' thông số (' + (cell_text(col['unchecked_summary_reason']) or 'thiếu nguồn đối chiếu') + (', chi tiết trong ảnh đính kèm).' if col['has_evidence'] else ', chưa liệt kê hết trong comment).')) if col['unc_rem'] > 0 else '')"
+                },
+                {
+                  "as": "table_block",
+                  "expr": "col['header_block'] + (('\\n\\n' + col['mismatch_block']) if col['mismatch_block'] != '' else '') + (('\\n\\n' + col['unchecked_section']) if col['unchecked_section'] != '' else '') + (('\\n\\n' + col['summary_with_ev']) if col['summary_with_ev'] != '' else '')"
+                },
+                {
                   "as": "ticket_note",
-                  "expr": "((col['table_block'] + '\\nKết luận: ' + col['no_named_note'] + 'Lệch ' + str(col['n_mismatch']) + '/' + str(col['n_compared']) + ' thông số giữa PIM portal và trang ' + cell_text(col['channel_label']) + ((' (PL ' + col['conclusion_pl'] + ')') if col['conclusion_pl'] != '' else '') + '.') if col['check_id'] == 'spec_mismatch' else ((col['table_block'] + '\\nKết luận: ' + col['no_named_note'] + 'Chưa đối chiếu được thông số giữa PIM portal và trang ' + cell_text(col['channel_label']) + ' (không thấy lệch).' + cell_text(col['pim_note'])) if col['check_id'] == 'spec_unchecked' else ''))"
+                  "expr": "(col['table_block'] + col['concl_line']) if col['check_id'] in ['spec_mismatch', 'spec_unchecked'] else ''"
                 },
                 {
                   "as": "reply_result",
-                  "expr": "((('Đã kiểm tra thông số ' + cell_text(col['both_empty_named_text']) + ' của SKU ' + cell_text(col['sku_label']) + ': cả PIM portal và trang ' + cell_text(col['channel_label']) + ' đều chưa có dữ liệu.') if col['all_named_empty'] else ('Đã kiểm tra thông số SKU ' + cell_text(col['sku_label']) + ' trên PIM portal và trang ' + cell_text(col['channel_label']) + ': khớp (' + str(col['n_compared']) + ' thông số).')) if col['check_id'] == 'spec_match' else ('Chưa kiểm tra được thông số sản phẩm vì ticket còn thiếu thông tin.' if col['check_id'] == 'need_input' else ('Chưa kiểm tra được thông số sản phẩm vì chưa có ảnh chụp màn chi tiết sản phẩm đọc được.' if col['check_id'] == 'need_media' else ('Không tìm thấy sản phẩm theo link / mã trong ticket.' if col['check_id'] == 'product_unresolved' else ('Quy trình kiểm tra thông số sản phẩm chưa kết luận được do lỗi khi đọc dữ liệu hệ thống.' if col['check_id'] == 'lookup_error' else '')))))"
+                  "expr": "((('Thông số ' + col['be_c'] + ' của SKU ' + col['sku_c'] + ' hiện chưa có dữ liệu trên cả PIM portal và trang ' + cell_text(col['channel_label']) + '.') if col['all_named_empty'] else ('Thông số SKU ' + col['sku_c'] + col['def_c'] + col['typ_c'] + ' trên trang ' + cell_text(col['channel_label']) + ' khớp dữ liệu PIM portal.')) if col['check_id'] == 'spec_match' else ('Chưa kiểm tra được thông số sản phẩm vì ticket còn thiếu thông tin.' if col['check_id'] == 'need_input' else ('Chưa kiểm tra được thông số sản phẩm vì chưa có ảnh chụp màn chi tiết sản phẩm đọc được.' if col['check_id'] == 'need_media' else ('Không tìm thấy sản phẩm theo link / mã trong ticket.' if col['check_id'] == 'product_unresolved' else ('Quy trình kiểm tra thông số sản phẩm chưa kết luận được do lỗi khi đọc dữ liệu hệ thống.' if col['check_id'] == 'lookup_error' else '')))))"
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "((('Thông số ' + cell_text(col['both_empty_named_text']) + ' hiện chưa có dữ liệu trên cả PIM portal lẫn trang ' + cell_text(col['channel_label']) + ' (không hiển thị trên trang sản phẩm).') if col['all_named_empty'] else ('Các thông số đối chiếu giữa PIM portal và trang ' + cell_text(col['channel_label']) + ' đều khớp.\\n\\n' + col['table_block'] + '\\nKết luận: ' + col['no_named_note'] + 'Thông số trên trang sản phẩm khớp dữ liệu PIM portal.')) if col['check_id'] == 'spec_match' else (join_text(col['missing_lines'] or [], ' ') if col['check_id'] == 'need_input' else (join_text(col['media_lines'] or [], ' ') if col['check_id'] == 'need_media' else (cell_text(col['product_line']) if col['check_id'] == 'product_unresolved' else (join_text(col['error_lines'] or [], ' ') if col['check_id'] == 'lookup_error' else '')))))"
+                  "expr": "((('Requester báo: ' + (col['rep_c'] if cell_text(col['reported_summary']) != '' else col['be_c']) + '. Cả hai hệ thống đều chưa có dữ liệu cho thông số này nên trang sản phẩm không hiển thị.') if col['all_named_empty'] else ('Requester báo: ' + col['rep_c'] + (('\\nPhạm vi đối chiếu (quy trình mở rộng): ' + col['exp_c']) if col['exp_c'] != '' else '') + '\\n' + col['no_named_note'] + 'Đã đối chiếu ' + str(int(num(col['n_compared'] or 0))) + ' thông số: ' + str(int(num(col['n_ok'] or col['n_compared'] or 0))) + ' khớp.' + (' Chi tiết trong ảnh đính kèm.' if len(col['evidence_files']) > 0 else ''))) if col['check_id'] == 'spec_match' else (join_text(col['missing_lines'] or [], ' ') if col['check_id'] == 'need_input' else (join_text(col['media_lines'] or [], ' ') if col['check_id'] == 'need_media' else (cell_text(col['product_line']) if col['check_id'] == 'product_unresolved' else (join_text(col['error_lines'] or [], ' ') if col['check_id'] == 'lookup_error' else '')))))"
                 },
                 {
                   "as": "reply_action",
@@ -4866,6 +5084,42 @@
                 },
                 {
                   "as": "n_both_empty_named",
+                  "expr": "None"
+                },
+                {
+                  "as": "n_ok",
+                  "expr": "None"
+                },
+                {
+                  "as": "n_unchecked",
+                  "expr": "None"
+                },
+                {
+                  "as": "table_pick_extra",
+                  "expr": "None"
+                },
+                {
+                  "as": "unchecked_block",
+                  "expr": "None"
+                },
+                {
+                  "as": "unchecked_extra",
+                  "expr": "None"
+                },
+                {
+                  "as": "table_header",
+                  "expr": "None"
+                },
+                {
+                  "as": "table_lines",
+                  "expr": "None"
+                },
+                {
+                  "as": "unchecked_item_lines",
+                  "expr": "None"
+                },
+                {
+                  "as": "unchecked_summary_reason",
                   "expr": "None"
                 }
               ]
@@ -4963,6 +5217,7 @@
                 "monitor": "${s00a_jira_get_issue.monitor_name?}",
                 "pl": "${pl || s03d_ticket_note.rows_derived.0.conclusion_pl}",
                 "project_key": "${project_key}",
+                "skip_narrative": "${s03d_ticket_note.rows_derived.0.handoff_skip_narrative?}",
                 "ticket_note": "${s03d_ticket_note.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
@@ -5012,7 +5267,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.8"
+      "version": "1.2.9"
     },
     {
       "data_classes": [

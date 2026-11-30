@@ -275,10 +275,10 @@ def test_rule5_honest_requester_summary_and_no_graphics_memory_bleed():
     assert got["reported_summary"] == "RAM, ổ cứng"
     assert got["expanded_scope"] == "nhóm RAM, Lưu trữ"
     assert "requester nêu" not in got["summary_line"]
-    assert "Tổng: 3 thông số đã đối chiếu: 2 khớp, 1 lệch." == got["summary_line"]
+    assert "Đã đối chiếu 3 thông số: 2 khớp, 1 lệch." == got["summary_line"]
     note = _derive("s03d_ticket_note", {
         **NOTE, "check_id": "spec_mismatch", "sku_label": "00905860",
-        "n_compared": 3, "n_mismatch": 1, "named_rows_n": 3,
+        "n_compared": 3, "n_ok": 2, "n_mismatch": 1, "n_unchecked": 0, "named_rows_n": 3,
         "reported_summary": got["reported_summary"], "expanded_scope": got["expanded_scope"],
         "wiki_table": got["wiki_table"], "summary_line": got["summary_line"],
     })
