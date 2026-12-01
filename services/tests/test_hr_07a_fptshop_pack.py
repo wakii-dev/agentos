@@ -63,7 +63,7 @@ TEMPLATES = {tin: FILES / f"hr07a-fptshop-{b.replace('_', '-')}-marked-template.
 INTAKES = {"s01_contract_list": "contract_list", "s04a_entity_table": "hdld_mapping",
            "s04e_contract_table": "hdld_mapping", "s04i_rule_table": "hdld_mapping",
            "s04k_job_title_table": "hdld_mapping"}
-RUN_INPUTS = ["ma_inside_nguoi_tao"]
+RUN_INPUTS: list[str] = []  # AD-17/AD-18: no typed run input left
 STEPS = [  # (step id, skill_id, version) — the plan as built
     ("s00_run_inputs", "column_derive", "1.1.0"),
     ("s01_contract_list", "uploaded_table_intake", "1.2.0"),
@@ -151,7 +151,7 @@ def test_the_workflow_is_fptshop_only_in_the_h5_pack():
     pack, wf = _pack(), _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
     assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == (
-        "1.1.0", "published", WF)
+        "1.2.0", "published", WF)
     assert pack["pack_version"] == "1.6.0" and pack["worker"]["worker_id"] == "wk_hr_h5"
     assert pack["deployment"]["tenants"] == ["fptshop", "long_chau"]
     assert pack_v2.workflow_scope(pack, WF) == [TENANT]
@@ -199,7 +199,7 @@ def test_the_pack_lints_clean_but_for_the_rai_record_a_signs():
     assert {f.check for f in found} <= {"rai"}, [(f.check, f.message) for f in found]
 
 
-def test_the_run_form_is_one_upload_three_texts_and_seven_stored_files():
+def test_the_run_form_is_one_upload_and_seven_stored_files():
     inputs = {i["name"]: i for i in _wf()["definition"]["inputs"]}
     assert list(inputs) == ["contract_list", *RUN_INPUTS, "hdld_mapping",
                             *(tin for _, tin, _ in BRANCHES.values())]

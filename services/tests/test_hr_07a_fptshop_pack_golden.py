@@ -138,12 +138,12 @@ def test_each_legal_entity_gets_its_own_names_numbers_and_organisation(batch):
     fpt, vh = hdtv["NV-MOCK-0701"], hdtv["NV-MOCK-0725"]  # 'FPT SHOP' · 'VIETHAN'
     assert (fpt["so_tai_lieu"], fpt["mapx"], fpt["ten_tai_lieu"], fpt["ten_to_chuc"]) == (
         "PPX-MOCK-0701", "PPX-MOCK-0701/03112026/THV/FRT",
-        "INS-MOCK-01_PPX-MOCK-0701/03112026/THV/FRT", FPT)
+        "PPX-MOCK-0701/03112026/THV/FRT", FPT)
     assert (vh["mapx"], vh["ten_tai_lieu"], vh["ten_to_chuc"]) == (
         "PPX-MOCK-0725/01102026/THV/FRTVH",
-        "INS-MOCK-01_Nhân Viên Mock 25_PPX-MOCK-0725/01102026/THV/FRTVH", VH)
+        "Nhân Viên Mock 25_PPX-MOCK-0725/01102026/THV/FRTVH", VH)
     d12 = _filled(out, "hdld12t")["NV-MOCK-0721"]  # R-12's example shape
-    assert d12["ten_tai_lieu"] == "INS-MOCK-01_Nhân Viên Mock 21_PPX-MOCK-0721/15112026/PR4/FRTVH"
+    assert d12["ten_tai_lieu"] == "Nhân Viên Mock 21_PPX-MOCK-0721/15112026/PR4/FRTVH"
     spelled = _filled(out, "hdld36t")["NV-MOCK-0717"]  # 'FPTSHOP'
     assert (spelled["ten_to_chuc"], spelled["so_hdld"][-4:]) == (FPT, "/FRT")
     # the signer and the stamp come from sheet Chức danh BY ENTITY (same job code in both)
