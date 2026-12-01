@@ -63,7 +63,7 @@ TEMPLATES = {tin: FILES / f"hr07a-fptshop-{b.replace('_', '-')}-marked-template.
 INTAKES = {"s01_contract_list": "contract_list", "s04a_entity_table": "hdld_mapping",
            "s04e_contract_table": "hdld_mapping", "s04i_rule_table": "hdld_mapping",
            "s04k_job_title_table": "hdld_mapping"}
-RUN_INPUTS = ["ma_inside_nguoi_tao", "nguoi_day_hd", "email_nguoi_day_hd"]
+RUN_INPUTS = ["ma_inside_nguoi_tao"]
 STEPS = [  # (step id, skill_id, version) — the plan as built
     ("s00_run_inputs", "column_derive", "1.1.0"),
     ("s01_contract_list", "uploaded_table_intake", "1.2.0"),
@@ -151,7 +151,7 @@ def test_the_workflow_is_fptshop_only_in_the_h5_pack():
     pack, wf = _pack(), _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
     assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == (
-        "1.0.0", "published", WF)
+        "1.1.0", "published", WF)
     assert pack["pack_version"] == "1.6.0" and pack["worker"]["worker_id"] == "wk_hr_h5"
     assert pack["deployment"]["tenants"] == ["fptshop", "long_chau"]
     assert pack_v2.workflow_scope(pack, WF) == [TENANT]

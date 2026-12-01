@@ -5126,22 +5126,6 @@
             "type": "string"
           },
           {
-            "advanced": false,
-            "label": "Người đẩy HĐ (CC) — họ tên",
-            "name": "nguoi_day_hd",
-            "note": "Ghi vào cột 'Tổ chức. Tên người được CC 1' của mẫu HĐ chính thức và phụ lục.",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "advanced": false,
-            "label": "Email người đẩy HĐ (CC)",
-            "name": "email_nguoi_day_hd",
-            "note": "Ghi vào cột 'Tổ chức. Email người được CC 1'.",
-            "required": true,
-            "type": "string"
-          },
-          {
             "accept": ".xlsx",
             "advanced": false,
             "label": "File quy đổi FPT Shop (4 sheet)",
@@ -5268,10 +5252,8 @@
             "inputs": {
               "rows": [
                 {
-                  "email_nguoi_day_hd": "${email_nguoi_day_hd}",
                   "k": "1",
-                  "ma_inside_nguoi_tao": "${ma_inside_nguoi_tao}",
-                  "nguoi_day_hd": "${nguoi_day_hd}"
+                  "ma_inside_nguoi_tao": "${ma_inside_nguoi_tao}"
                 }
               ]
             },
@@ -5284,11 +5266,11 @@
                 },
                 {
                   "as": "cc_ten",
-                  "expr": "regex_extract(cell_text(nguoi_day_hd), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                  "expr": "''"
                 },
                 {
                   "as": "cc_email",
-                  "expr": "regex_extract(cell_text(email_nguoi_day_hd), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                  "expr": "''"
                 }
               ]
             },
@@ -5296,7 +5278,7 @@
               "skill_id": "column_derive",
               "version": "1.1.0"
             },
-            "title": "Mã Inside người tạo HĐ và người đẩy HĐ (CC) của lượt này",
+            "title": "Mã Inside người tạo HĐ của lượt này",
             "type": "ai_generated"
           },
           {
@@ -10157,7 +10139,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.1.0"
     }
   ]
 }

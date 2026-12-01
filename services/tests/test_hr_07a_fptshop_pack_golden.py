@@ -152,7 +152,9 @@ def test_each_legal_entity_gets_its_own_names_numbers_and_organisation(batch):
     # AD-16: no FPT Shop form carries the signer's birth date (the HDTV form has no signer
     # block); the signer of the contract forms comes from sheet Chức danh by entity too
     assert "ngay_sinh_ndd" not in fpt and d12["nguoi_dai_dien"] == "Người Ký Mock C"
-    assert d12["to_chuc_ten_nguoi_duoc_cc"] == "Người Đẩy HĐ Mock"  # run input (OQ-15)
+    # CC columns stay empty (B 2026-12-01: "bỏ qua 2 trường này", AD-17)
+    assert d12["to_chuc_ten_nguoi_duoc_cc"] in ("", None)
+    assert d12["to_chuc_email_nguoi_duoc_cc"] in ("", None)
 
 
 def test_dates_follow_k11(batch):
