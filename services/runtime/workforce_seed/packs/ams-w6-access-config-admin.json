@@ -28,7 +28,8 @@
     "#2593 (2026-11-30, spec ams-sr-17-1-go-live, owner 75981 duyệt): wf_ams_sr_17_1 1.3.0 — SR-17.1 theo luồng chuẩn UC → W1-02 → W1-04 (playbook, khuôn SR-05.1 #2525). Không còn gọi server cũ jira-confluence (không có credential_system ⇒ publish bị hook mcp_credential chặn). Bước comment s02a (dòng binding SR-17.1#2, nay jira-write) bị bỏ khỏi pack (omit): jira-write là L3, UC không có bước duyệt (UC chỉ đọc) — comment duy nhất do W1-04 ghi qua W1-02. Bước mới s00_jira_get_issue (hàng binding SR-17.1#0, jira-requester-read, L0) cho Monitor + thời điểm cập nhật ticket. s01d_region_check thêm reply_result / reply_cause / ticket_note (chữ reply và 5 kết luận không đổi). s02b_handoff sang wf_ams_w1_02 (single_card, business_keys monitor / reply_cause / reply_result, item_key ${issue_key}:conclusion, workflow_handoff 1.6.0). Golden 7 ca.",
     "#2593 review lượt 1 (2026-11-30): wf_ams_sr_17_1 1.3.1 — s02b_handoff bàn giao reply_only: true (khuôn INC-02.3 #2575 / SR-04.2 #2497) và không gửi ticket_note (trùng reply_result): với kết quả + nguyên nhân luôn có, W1-02 bỏ comment đề xuất + đoạn tóm tắt, chỉ W1-04 ghi một comment. s01d bỏ cột ticket_note; reply_cause không còn nói ai đổi khu vực (sheet: «Không có bước thay đổi, không nêu nhánh»).",
     "#2593 review lượt 2 (2026-11-30): wf_ams_sr_17_1 1.4.0 — (1) đọc DSMS bằng SSO của Monitor ticket (mcp_server_strategies dsms-shop-read / dsms-master-data = item_actor_sso, khuôn SR-05.1 R-2): bước mới s00b_lookup (hàng binding SR-17.1#0 after) dựng danh sách tra một dòng {mã shop, email Monitor}; s01a/s01b/s01c for_each actor_from email Monitor. Lượt từ máy quét W1-01 không có người chạy nên token user không dùng được. Ticket chưa có Monitor ⇒ không đọc, kết luận no_monitor. (2) Chữ kết luận (reply = reply_result, gửi requester qua W1-04) chỉ nêu sự việc, bỏ các câu dặn AMS. s00_jira_get_issue đổi tên s00a_jira_get_issue (generator: hàng có 2 phần).",
-    "#2607 (2026-12-01, spec ams-sr-17-1-go-live R-6, OQ-3; theo khuôn INC-21.1 / SR-23.2): wf_ams_sr_17_1 1.5.0 — mã shop và khu vực mới không còn là đầu vào bắt buộc: s00r_required (ams_ticket_required_check@1.2.0, bảng ams_required_fields 1.4.1 thêm hai dòng SR-17.1 shop_code / new_region, pack W1) đọc tiêu đề + mô tả + bình luận; s00b_lookup lấy giá trị nhập khi chạy nếu có, không thì giá trị đọc từ chữ ticket; thiếu ⇒ kết luận mới missing_info (không đọc DSMS, reply nêu trường còn thiếu); khu vực so khớp không phân biệt hoa thường và dấu."
+    "#2607 (2026-12-01, spec ams-sr-17-1-go-live R-6, OQ-3; theo khuôn INC-21.1 / SR-23.2): wf_ams_sr_17_1 1.5.0 — mã shop và khu vực mới không còn là đầu vào bắt buộc: s00r_required (ams_ticket_required_check@1.2.0, bảng ams_required_fields 1.4.1 thêm hai dòng SR-17.1 shop_code / new_region, pack W1) đọc tiêu đề + mô tả + bình luận; s00b_lookup lấy giá trị nhập khi chạy nếu có, không thì giá trị đọc từ chữ ticket; thiếu ⇒ kết luận mới missing_info (không đọc DSMS, reply nêu trường còn thiếu); khu vực so khớp không phân biệt hoa thường và dấu.",
+    "#2611 (2026-12-01, ticket thử TADS-67917, chủ dự án duyệt): wf_ams_sr_10_1 2.1.0 + wf_ams_access_grant 2.1.0. (1) SR-10.1: phiếu s01_select_systems cho AMS nhập luôn đích (editable_inputs thêm jira_project, jira_group, space_key, group — các ô sẵn có, không ô mới) và khai amend_recheck_guard=false: phiếu này chỉ HỎI dữ liệu còn thiếu, sau khi AMS nhập thì guard của chính nó (chưa có hệ thống nào) tất yếu sai, kiểm lại sẽ mở lại phiếu mãi; s00 vẫn chạy lại nên hệ thống được tính từ đích vừa nhập (engine: approval_amendments.own_guard, một nơi đọc khoá, workflow.patched approval-amend-recheck-opt-out-v1). (2) wf_ams_access_grant: s05a.degrade_when_skipped có thêm case: system=jira mà yêu cầu không nêu project/group thì lý do nói rõ thiếu đích (trước đây chỉ có câu chung). Confluence không đổi: s03_approval vẫn mở khi thiếu space (AMS chọn space trên phiếu; golden conf_group_only_needs_a_space). Comment hiện có giữ nguyên từng byte; s05d chưa đổi (comment lên ticket khi thiếu đích là ghi L3 không có phiếu duyệt trong lượt chạy: chờ chủ dự án quyết)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -4465,6 +4466,7 @@
             "type": "ai_generated"
           },
           {
+            "amend_recheck_guard": false,
             "approver_from": "${monitor?}",
             "approver_role": "ams.approver",
             "depends_on": [
@@ -4474,14 +4476,18 @@
               {
                 "multiple": true,
                 "name": "requested_systems"
-              }
+              },
+              "jira_project",
+              "jira_group",
+              "space_key",
+              "group"
             ],
             "guard": "not s00_requested_systems.rows_derived.0.systems.0",
             "id": "s01_select_systems",
             "payload": {
               "summary": "Yêu cầu chưa nêu hệ thống nào (project/group Jira, space/group Confluence). Yêu cầu gốc: ${access_request}. Lý do / căn cứ: ${request_reason}. Tham chiếu: ${reference || 'không có'}.",
               "title": "Chọn hệ thống cần cấp cho ${username} — ticket ${issue_key || 'xin qua chat'}",
-              "why": "Chọn một hay nhiều hệ thống ở ô «Hệ thống cần cấp». Phiếu này KHÔNG cấp quyền: mỗi hệ thống được chọn thành một lượt cấp quyền riêng, có phiếu duyệt riêng. Không chọn gì ⇒ không tách lượt nào, lượt chạy nêu lý do."
+              "why": "Chọn hệ thống ở ô «Hệ thống cần cấp» VÀ nhập project/group Jira hoặc space/group Confluence cần cấp. Phiếu này KHÔNG cấp quyền: mỗi hệ thống được chọn thành một lượt cấp quyền riêng, có phiếu duyệt riêng. Để trống đích ⇒ lượt cấp quyền dừng và comment lý do lên ticket. Đã nhập đích của hệ thống nào thì chỉ các hệ thống có đích được tách lượt (cần cả hai thì nhập đích cả hai). Không chọn gì và không nhập gì ⇒ không tách lượt nào, lượt chạy nêu lý do."
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#1",
             "title": "Chọn hệ thống khi yêu cầu chưa nêu",
@@ -4659,7 +4665,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.0"
+      "version": "2.1.0"
     },
     {
       "data_classes": [
@@ -7092,6 +7098,10 @@
                 {
                   "reason": "Đã gửi lệnh cấp quyền space nhưng đọc lại chưa thấy đủ quyền của tài khoản trên space ${space_key} (còn thiếu: ${s04j_conf_verify.rows_derived.0.missing_text}); nhờ AMS kiểm trực tiếp — chưa báo đã cấp.",
                   "when": "system == 'confluence' and (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size) and s02m_conf_plan.rows_derived.0.valid and ((system == 'jira' and ((system == 'jira' and (jira_group or jira_project)) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (system == 'jira' and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)))) or (system == 'confluence' and (not (system == 'confluence' and space_key) or (system == 'confluence' and space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user.found and s02h_confluence_find_user.size)))) and not s04j_conf_verify.rows_derived.0.verified"
+                },
+                {
+                  "reason": "Yêu cầu chưa nêu project hoặc group Jira cần cấp (link đã gửi không chỉ ra project) — nhờ anh/chị bổ sung project/group cần quyền.",
+                  "when": "system == 'jira' and not (jira_group or jira_project)"
                 }
               ],
               "reason": "Chưa cấp quyền: chưa có phần nào của lượt này đủ điều kiện để cấp.",
@@ -7209,7 +7219,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.0"
+      "version": "2.1.0"
     }
   ]
 }

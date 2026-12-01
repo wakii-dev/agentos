@@ -97,6 +97,7 @@
       <tr><td>2026-11-25</td><td>Thêm job <b>prod</b> (R-16, §Design 21, T-12…T-14): bản macOS prod phân phối qua App Center, cưỡng bức cập nhật, chạy job là lên (B 2026-11-25). Khoá updater prod do B tạo (key id <code>DE824E9D75194C51</code>), chỉ khoá công khai vào repo. B duyệt phần bổ sung 2026-11-25 (<code>approve spec cowork-release-pipeline</code>); code T-12, T-13 xong cùng ngày.</td></tr>
       <tr><td>2026-11-27</td><td>Feed S3 non-prod do IT cấp (ITBU-12996): bucket <code>agentos-cowork-releases-nonprod</code>, endpoint <code>https://s3-han02.fptcloud.com</code>, credential <code>cowork-s3-release-nonprod</code> (thay tên <code>cowork-s3-release</code> ở mọi chỗ trong spec này). B đồng ý sửa. Target <code>s3-feed</code> vẫn tùy chọn.</td></tr>
       <tr><td>2026-11-27</td><td><b>Thay khoá updater ci, không bridge</b> (B, R-17): key id mới <code>8D6ED6376F001D0D</code> thay <code>BBB484C143DB1610</code>.</td></tr>
+      <tr><td>2026-12-01</td><td>Đường đọc <code>ci-agentos.frt.vn/cowork/updates/</code> trỏ sang bucket non-prod (OQ-29a đóng); IT mở đọc ẩn danh. Bản 0.1.22 phát hành, smoke xanh (build #22). <code>install-all.sh</code> bước 10b đặt mặc định này.</td></tr>
     </table>
   </section>
 
@@ -952,7 +953,7 @@ pipeline {
       <tr><td>OQ-27</td><td><b>[cần B]</b> Job prod build từ nhánh nào?</td><td>Dự kiến <code>ci</code> (nhánh tích hợp duy nhất đang có job), ghi commit vào release notes.</td></tr>
       <tr><td>OQ-28</td><td>Host App Center nào, và có ghi vào repo không?</td><td>Chốt 2026-11-25 (B): cả job ci và prod dùng chung <code>http://uat-app-center-be.lc.frt.local</code>, đặt làm mặc định của tham số <code>COWORK_APPCENTER_URL</code> như job mobile. <b>Ngoại lệ có phạm vi của rule P7</b> (host nội bộ trong repo), chỉ cho giá trị này. Chưa kiểm bằng upload thật là AppId prod có trên host này.</td></tr>
       <tr><td>OQ-30</td><td><b>[cần kiểm]</b> App ci và prod dùng chung bundle identifier: cài đè và dùng chung keychain/dữ liệu có chấp nhận được không?</td><td>Chưa kiểm. Kiểm ở T-14.</td></tr>
-      <tr><td>OQ-29</td><td>Feed S3 non-prod nằm ở đâu?</td><td>Chốt (ITBU-12996), giá trị đặt ở stage publish của job ci. <b>Còn mở:</b> (a) đường đọc <code>ci-agentos.frt.vn/cowork/updates/</code> còn trỏ MinIO trong cụm, đổi xong stage smoke mới xanh; (b) credential khoá updater ci chưa được IT xác nhận; (c) CORS preflight đang trả <code>*</code> kèm PUT/DELETE; (d) quyền ghi của key và policy đọc ẩn danh chưa kiểm.</td></tr>
+      <tr><td>OQ-29</td><td>Feed S3 non-prod nằm ở đâu?</td><td>Chốt (ITBU-12996), giá trị đặt ở stage publish của job ci. <b>Đóng 2026-12-01: (a) đường đọc đã trỏ sang bucket non-prod, (b) khoá updater ci mới ký được (ITBU-13017), (d) quyền ghi và đọc ẩn danh đã chạy (build #22). Còn mở: (c) CORS preflight đang trả <code>*</code> kèm PUT/DELETE (chưa kiểm lại).</td></tr>
     </table>
   </section>
 

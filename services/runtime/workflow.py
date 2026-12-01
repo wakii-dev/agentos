@@ -55,8 +55,8 @@ with workflow.unsafe.imports_passed_through():
     from .map_items import terminal_status as map_terminal_status  # H6 partially_failed
     from .specs.guard import eval_guard_tristate as _guard_tristate  # R-10 re-check
     from .approval_amendments import (  # R-10: approver amendments (pure, stdlib + guard)
-        AMEND_PATCH, AMENDMENTS_KEY, EDITABLE_KEY, PROBLEM_KEY, dependent_steps,
-        recheck_problem)
+        AMEND_PATCH, AMENDMENTS_KEY, EDITABLE_KEY, PROBLEM_KEY, RECHECK_KEY, RECHECK_PATCH,
+        dependent_steps, own_guard, recheck_problem)
     # #2128: ``run_vars`` resolves a relative-date default in a zone (zoneinfo + dateutil, via
     # ``relative_date`` / ``run_param_check``): pure — no I/O, no clock, ``workflow.now()`` is
     # passed in. It MUST be the host module: copied into the sandbox it binds the sandbox's
@@ -1231,7 +1231,10 @@ class RunWorkflow(FrontierSchedulerMixin):
                 if ctl not in (None, "continue"):
                     return appr_id, decision, ctl
             await read_step_table_cells(step, vars_)  # #1886: a re-run step has a new table
-            problem = recheck_problem(step.get("guard"), vars_, _guard_tristate, changed)
+            # patched() is asked only by a step that opts out: every other history is unchanged
+            guard = own_guard(step, honour_opt_out=(
+                step.get(RECHECK_KEY) is not False or workflow.patched(RECHECK_PATCH)))
+            problem = recheck_problem(guard, vars_, _guard_tristate, changed)
             if problem is None:
                 break
             payload = strip_authored(card_text(step, vars_, getattr(self, "_wf", None), _resolve))

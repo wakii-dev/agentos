@@ -177,7 +177,8 @@ def main(argv: list[str] | None = None) -> int:
         found = lint_pack(doc, ctx)
         report.append({"pack": str(path),
                        "pack_id": doc.get("pack_id") if isinstance(doc, dict) else None,
-                       "ok": not found, "findings": [f.as_dict() for f in found]})
+                       "ok": not any(f.blocks for f in found),
+                       "findings": [f.as_dict() for f in found]})
     for path, values in gateways:
         found = check_internal_gateway(values, ctx.catalog)
         report.append({"pack": str(path), "pack_id": None, "ok": not found,
@@ -189,7 +190,8 @@ def main(argv: list[str] | None = None) -> int:
         for r in report:
             print(f"{'OK  ' if r['ok'] else 'FAIL'} {r['pack']} ({len(r['findings'])} finding(s))")
             for f in r["findings"]:
-                print(f"  [{f['check']}] {f['where']}: {f['message']}")
+                flag = "WARNING " if f.get("severity") == "warning" else ""
+                print(f"  {flag}[{f['check']}] {f['where']}: {f['message']}")
     return 0 if ok else 1
 
 
