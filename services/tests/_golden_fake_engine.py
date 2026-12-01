@@ -233,6 +233,10 @@ class GoldenMocks:
 
         entry = next(t for t in load_fixture(server)["tools"] if t["name"] == tool)
         schema = entry.get("output_schema")
+        from services.runtime.tools.mcp_args_check import drop_null_optionals
+
+        # as the hub (checked_arguments): an optional argument that is null leaves the call (#2597, AD-22)
+        arguments = drop_null_optionals(arguments, entry.get("input_schema") or {})
         arguments = render_arguments(arguments, entry.get("input_schema") or {})  # as the hub
         try:
             out = run_call(self.state(server), server, tool, arguments,

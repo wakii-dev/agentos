@@ -193,9 +193,9 @@ SERVERS += [
         ("getDsmsShop", R, "L0", "shopId (id từ findDsmsShop)", "code, name, status, shopType[], legalEntity, region, area, province, district, ward, address, shortAddress, nameOnBill, shortName, shopScope, wareHouseHO, wareHouseHOMRP, regionInsurance, provinceInside, regionInside, regulatedProvince, regulatedWard, regulatedAddress, regulatedShortAddress, openingDate, grandOpeningDate, closingDate, shopFeatures[], isGDP, isSameHubAddress (trường tham chiếu = MÃ; không có mật khẩu, tài khoản, liên lạc)"),
     ]),  # ams-dsms-aegis R-1 / R-5 (aegis MR !106, lc-master-data-be)
     ("dsms-shop-write", "DSMS — ghi shop và kho", "long_chau", "user (token người dùng, aegis kiểm lc-sso tenant lc)", [
-        ("createDsmsShop", W, "L3", "value{20 trường bắt buộc của template Shop: code, name, status, shopType[], nameOnBill, shopScope, legalEntity, address, province, district, ward, region, area, regionInsurance, provinceInside, regulatedProvince, regulatedWard, regulatedAddress, wareHouseHO, wareHouseHOMRP}", "id, code, name, templateCode"),
-        ("updateDsmsShop", W, "L3", "id (từ findDsmsShop), modifyDescription (mã ticket), value{như createDsmsShop}", "id, code, name, templateCode"),
-        ("createDsmsWarehouse", W, "L3", "value{code = mã shop, name = mã kết nối, status, warehouseSubtype[]}", "id, code, name, templateCode"),
+        ("createDsmsShop", W, "L3", "mỗi trường một tham số (20 bắt buộc: code, name, status, shopType[], nameOnBill, shopScope, legalEntity, address, province, district, ward, region, area, regionInsurance, provinceInside, regulatedProvince, regulatedWard, regulatedAddress, wareHouseHO, wareHouseHOMRP; 9 tuỳ chọn: shortName, shortAddress, regulatedShortAddress, regionInside, isGDP, isSameHubAddress, openingDate, grandOpeningDate, closingDate)", "id, code, name, templateCode"),
+        ("updateDsmsShop", W, "L3", "id (từ findDsmsShop), modifyDescription (mã ticket), các trường như createDsmsShop", "id, code, name, templateCode"),
+        ("createDsmsWarehouse", W, "L3", "code (mã shop), name (mã kết nối); trạng thái và 9 kho con aegis cố định", "id, code, name, templateCode"),
     ]),  # ams-dsms-aegis R-1 / R-4 (aegis MR !106, lc-master-data-be)
     ("iam", "IAM (phân quyền)", "cả hai", "user", [
         ("get_user_permissions", R, "L0", "username", "roles[], permissions[]"),
