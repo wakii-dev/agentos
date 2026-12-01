@@ -1,9 +1,15 @@
-# DW-AMS — SR-06.1 / SR-07.1 / SR-08.1: Hỗ trợ xuất data
+# AMS SR-06.1 / SR-07.1 / SR-08.1 — Hỗ trợ xuất data (điều phối)
 
-> Tài liệu phân tích yêu cầu (issue #2613). Nguồn: mô tả quy trình AMS (2026-12-01) đối chiếu
-> code nhánh `ci` @ `62c1d5a5` — pack `services/runtime/workforce_seed/packs/ams-w7-data-export.json`
-> (W7 "An Xuất Dữ Liệu") + bảng của W1 trong `ams-w1-ticket-coordination.json`.
-> Hộp thư bot **`<oshin-bot-mailbox>`** đang chờ IT cấp → **mock** ở mọi chỗ gửi/đọc mail, gắn thật sau.
+> Tài liệu phân tích yêu cầu — issue **#2613**. Rev 2 (2026-12-01): cập nhật theo 23 ý phản hồi của
+> người phụ trách + trace code nhánh `ci` (@`1413b9a5`).
+> Nguồn: mô tả quy trình AMS · pack hiện tại `services/runtime/workforce_seed/packs/ams-w7-data-export.json`
+> (W7) · bảng/luồng W1 trong `ams-w1-ticket-coordination.json`.
+>
+> **Phạm vi mới:** quy trình **điều phối** — kiểm thông tin → kiểm confirm → xin approve qua mail →
+> phân công. **Hệ thống KHÔNG tự xuất data nữa** (bỏ `data-warehouse.export_by_template` + signed link).
+>
+> **Tạm gác:** mọi thông tin mail (hộp thư bot, To, CC, tiêu đề) — sẽ cung cấp sau, là **cấu hình**
+> (không ghi vào repo); luồng mail chạy với **mock**. Làm các luồng khác trước.
 
 ---
 
@@ -11,156 +17,242 @@
 
 | | SR-06.1 | SR-07.1 | SR-08.1 |
 |---|---|---|---|
-| Chuỗi | ICT (FPTShop) | Vaccine (Long Châu) | Nhà thuốc (Long Châu) |
+| Chuỗi | ICT | Vaccine | Nhà thuốc |
 | Project Jira | **FADS** | **VADS** | **TADS** |
 | Workflow | `wf_ams_sr_06_1` | `wf_ams_sr_07_1` | `wf_ams_sr_08_1` |
-| Tenant | fptshop + long_chau | long_chau | long_chau |
-| Tiêu đề mail | `[Request - Data - ICT] Hỗ trợ xuất data <title>` | `[Request - Data - VAC] Hỗ trợ xuất data <title>` | `[Request - Data - Thuốc] Hỗ trợ xuất data <title>` |
-| CC riêng (ngoài nhóm chung) | `<cc-ict-1..3>` | `<cc-vac-1..3>` | `<cc-lc-1..3>` |
+| Tenant | **fptshop** (bỏ long_chau) | long_chau | long_chau |
 | PL | Data | Data | GORIC |
-| Label thêm | `Oshin` | `Oshin` | `Oshin` + **GORIC** |
+| Label | Oshin | Oshin | Oshin + GORIC |
 | Epic | `1.39.FADS. Hỗ trợ xuất data` | `3.1.4.VR. Hỗ trợ xuất data` | `3.13.AMS. Hỗ trợ xuất Data` |
-| API chức danh (Inside) | `<inside-ict-host>` · `get-info-employee-by-employee` | `<inside-lc-host>` · `get-employee-contact-by-employee` | host LC (như SR-07.1) |
+| Mail (To / CC / tiêu đề) | *cấu hình — chờ cung cấp* | *cấu hình* | *cấu hình* |
 
-**CC chung cả 3 chuỗi:** `<cc-common-1..5>`, `<ams-group-mailbox>` + `<monitor>`.
-**To chung:** `<data-approver>` (người duyệt xuất data cuối). **From:** `<oshin-bot-mailbox>` (mock).
+**Giống nhau cả 3 (không phụ thuộc chuỗi):** 4 thông tin bắt buộc · rule confirm (PII / chức danh /
+BOD) · tra chức danh **song song cả 2 Inside (ICT + LC)** · danh sách BOD · bảng chức danh · khuôn
+mail · phiếu duyệt chọn assignee · comment bằng PAT của Monitor.
 
-> Đề xuất: mọi dòng trong bảng trên là **dữ liệu** (một bảng cấu hình theo chuỗi, sửa được không cần
-> deploy) — workflow chỉ đọc `chain` → lấy dòng tương ứng. Không hardcode trong bước.
+> PL / Epic / Label / mail là **bảng cấu hình theo `project · use_case`** — workflow chỉ đọc dòng
+> tương ứng. Bảng sẵn có: `ams_use_case_fields` (PL, Epic — chưa có dòng SR-06/07/08.1),
+> `ams_ticket_tracking_labels` (label Oshin).
 
 ---
 
 ## 2. Sơ đồ luồng tổng thể (chung 3 UC)
 
-Ô có viền đậm/ghi chú `⟨theo chuỗi⟩` = bước chung nhưng giá trị lấy từ bảng §1.
+Ô **viền đậm** = bước chung nhưng giá trị lấy theo chuỗi (§1). Ô **vàng** = phụ thuộc mail (mock).
+Ô **đỏ** = đưa về tab **"Cần xử lý"** của trang Phiếu duyệt để AMS xử lý tay.
 
 ```mermaid
 flowchart TD
-    A([Ticket mới trên Jira]) --> B["W1-01 quét ticket<br/>xác định use case theo project<br/>⟨FADS→SR-06.1 · VADS→SR-07.1 · TADS→SR-08.1⟩"]
-    B --> C["Bước 2.1 — Kiểm đủ thông tin<br/>(kiểm SONG SONG 4 mục)<br/>① Mục đích ② Thời gian<br/>③ Rule lấy data ④ File template Excel"]
-    C -->|Thiếu ≥1 mục| C8["Bước 8 — 1 comment DUY NHẤT<br/>'Dear anh/chị &lt;reporter&gt;, nhờ anh/chị bổ sung …'<br/>liệt kê TẤT CẢ mục thiếu"]
-    C8 -.->|Requester bổ sung| C
-    C -->|Đủ| D["Bước 4.1 — Kiểm xác nhận TBP/BOD<br/>(xem sơ đồ §3)"]
-    D -->|Chưa hợp lệ| D8["Bước 8 — comment yêu cầu<br/>bổ sung confirm đúng người<br/>'Dear anh/chị &lt;reporter&gt;, …'"]
-    D8 -.->|Requester bổ sung| D
-    D -->|Hợp lệ / không cần| E["Bước 4.2 — Gửi mail xin approve<br/>From <oshin-bot-mailbox> (MOCK) · To &lt;data-approver&gt;<br/>CC ⟨theo chuỗi⟩ + monitor + &lt;ams-group-mailbox&gt;<br/>Tiêu đề ⟨theo chuỗi⟩ · đính kèm template"]
-    E --> W{"Chờ phản hồi<br/>của người duyệt (&lt;data-approver&gt;)"}
+    A([Ticket đã qua W1-01<br/>route theo project FADS / VADS / TADS<br/>Monitor đã có]) --> M0{"Có Monitor?"}
+    M0 -->|Không| NR0["Cần xử lý: thiếu Monitor"]
+    M0 -->|Có| C["Bước 2.1 — Kiểm đủ thông tin<br/>(kiểm SONG SONG 4 mục)<br/>① Mục đích ② Thời gian<br/>③ Rule lấy data ④ Template (file hoặc ảnh)"]
+    C -->|Thiếu ≥1 mục| C8["Comment 1 LẦN, tag reporter<br/>liệt kê TẤT CẢ mục thiếu<br/>→ kết thúc run"]
+    C -->|Đủ| D["Bước 4.1 — Kiểm confirm<br/>(sơ đồ §3)"]
+    D -->|Không lấy được chức danh<br/>ở cả 2 Inside| D7["Comment: không lấy được chức danh<br/>→ nhờ liên hệ đội Inside cập nhật<br/>→ kết thúc run"]
+    D -->|Thiếu / sai người confirm| D8["Comment yêu cầu bổ sung confirm<br/>→ kết thúc run"]
+    D -->|Hợp lệ / không cần| E["Bước 4.2 — Gửi mail xin approve<br/>đính kèm template (file/ảnh) + link ticket<br/>To / CC / tiêu đề ⟨cấu hình theo chuỗi⟩"]
+    E --> W{"Chờ phản hồi<br/>người duyệt"}
     W -->|Chưa có| W
-    W -->|Approve| F["Bước 4.3 — Phiếu duyệt cho AMS<br/>chọn Assignee (account + mã Inside)"]
-    F --> G["Cập nhật ticket<br/>• Assignee<br/>• Label Oshin ⟨+GORIC nếu TADS⟩<br/>• Status → Confirm<br/>• PL + Epic ⟨theo chuỗi⟩"]
-    G --> H["Comment bằng PAT Monitor, tag assignee<br/>'Dear anh/chị &lt;assignee&gt;, nhờ anh/chị hỗ trợ…<br/>Em đính kèm tiêu đề mail đã có confirm của &lt;data-approver&gt;: …'"]
-    H --> Z([Người AMS được giao xuất data — ngoài hệ thống])
-    W -->|Không approve| R["Comment bằng PAT Monitor, tag reporter<br/>'Dear anh/chị &lt;reporter&gt; yêu cầu xuất data<br/>không được người duyệt (&lt;data-approver&gt;) approve…<br/>Phản hồi của người duyệt (&lt;data-approver&gt;): …'"]
-    R --> R5([Bước 5 theo quy trình gốc])
+    W -->|Approve| F["Bước 4.3 — Phiếu duyệt<br/>người duyệt = Monitor của ticket<br/>BẮT BUỘC điền: account + mã Inside assignee"]
+    F --> G["Cập nhật ticket<br/>• Assignee<br/>• Label ⟨Oshin / +GORIC⟩<br/>• Status → 1. Confirm<br/>• PL + Epic ⟨theo chuỗi⟩"]
+    G -->|Gán assignee lỗi| NR1["Cần xử lý: không tìm được assignee"]
+    G -->|OK| H["Comment bằng PAT Monitor, tag assignee<br/>kèm tiêu đề + nội dung mail + phản hồi người duyệt"]
+    H --> Z([Kết thúc run])
+    W -->|Không approve| R["Cập nhật ticket + comment bằng PAT Monitor, tag reporter<br/>kèm tiêu đề + nội dung mail + phản hồi người duyệt<br/>(KHÔNG kéo status, KHÔNG gán assignee)"]
+    R --> Z
 
     classDef mock fill:#fff3cd,stroke:#b58105,color:#000;
+    classDef nr fill:#f8d7da,stroke:#a71d2a,color:#000;
     classDef chain stroke-width:3px;
     class E,W mock;
-    class B,E,G chain;
+    class NR0,NR1 nr;
+    class A,E,G chain;
 ```
-
-Chú giải: 🟨 vàng = phụ thuộc hộp thư `<oshin-bot-mailbox>` (đang mock) · viền đậm = có giá trị riêng theo chuỗi.
 
 ---
 
-## 3. Bước 4.1 — Logic xác định ai phải confirm (chung 3 UC)
+## 3. Bước 4.1 — Ai phải confirm (chung 3 UC)
 
 ```mermaid
 flowchart TD
-    S([Ticket đủ 4 thông tin]) --> P["Đọc header cột của template Excel<br/>(KHÔNG đưa dữ liệu qua LLM)"]
-    P --> Q{"Có cột thuộc 9 loại<br/>PII trực tiếp?"}
-    Q -->|Có| BOD{"Reporter là BOD?"}
-    BOD -->|Có| OK([Không cần confirm → 4.2])
-    BOD -->|Không| NB["Cần confirm của BOD<br/>thuộc line của reporter<br/>(kể cả reporter là trưởng/phó phòng)"]
-    Q -->|Không| T["Tra chức danh reporter<br/>(API Inside ⟨host theo chuỗi⟩)"]
-    T --> TL{"Reporter ≥ phó phòng<br/>(hoặc là BOD)?"}
-    TL -->|Có| OK
-    TL -->|Không| NT["Cần confirm của TBP<br/>người confirm ≥ phó phòng"]
-    NB --> V{"Tìm confirm hợp lệ trên ticket<br/>• comment trực tiếp của người đó, hoặc<br/>• ảnh đính kèm có đủ nội dung confirm"}
+    S([Đủ 4 thông tin]) --> T["Đọc template<br/>• file Excel/CSV → đọc header cột (deterministic)<br/>• ảnh → nhận diện tên cột (vision)<br/>dữ liệu KHÔNG qua LLM ngoài"]
+    T --> Q{"Template có ≥1 cột thuộc<br/>9 loại PII trực tiếp?"}
+    S --> API["Tra chức danh reporter<br/>gọi SONG SONG Inside ICT + Inside LC<br/>bên nào có thì lấy"]
+    API -->|Cả 2 không có| X([Comment: không lấy được chức danh<br/>→ liên hệ đội Inside])
+    Q -->|Có| B1{"Reporter thuộc<br/>danh sách BOD?"}
+    B1 -->|Có| OK([Không cần confirm<br/>ghi lý do vào mail])
+    B1 -->|Không| NB["Cần confirm của BOD<br/>(bất kỳ người nào trong danh sách BOD)<br/>kể cả reporter là trưởng/phó phòng"]
+    Q -->|Không| L{"Chức danh reporter ≥ Phó phòng<br/>(bảng §4) hoặc là BOD?"}
+    L -->|Có| OK
+    L -->|Không| NT["Cần confirm của 1 người<br/>có chức danh ≥ Phó phòng<br/>(không bắt buộc cùng phòng reporter)"]
+    NB --> V{"Tìm confirm trên ticket"}
     NT --> V
-    V -->|Có, đúng người, đủ cấp| OK
-    V -->|Không| B8([Bước 8 — comment yêu cầu bổ sung confirm])
+    V -->|Ảnh đính kèm confirm| OKI([Hợp lệ — KHÔNG kiểm người/chức danh<br/>vì không trích được từ ảnh])
+    V -->|Comment của người confirm| VC{"Người comment đúng điều kiện?<br/>• cần BOD: thuộc danh sách BOD<br/>• cần TBP: chức danh ≥ Phó phòng<br/>(tra song song 2 Inside)"}
+    VC -->|Đúng| OK2([Hợp lệ → 4.2])
+    VC -->|Sai / không có| B8([Comment yêu cầu bổ sung confirm])
 ```
 
-**9 loại PII trực tiếp (có ≥1 cột ⇒ cần BOD):** họ và tên · CCCD/CMND/hộ chiếu · ảnh chân dung/video ·
-số điện thoại · email cá nhân · vân tay · địa chỉ cư trú · tài khoản MXH · tài khoản ngân hàng.
+**9 loại PII trực tiếp** (có ≥1 cột ⇒ cần BOD; số điện thoại đã nằm trong 9 loại — một rule duy nhất):
+họ và tên · CCCD/CMND/hộ chiếu · ảnh chân dung/video · số điện thoại · email cá nhân · vân tay ·
+địa chỉ cư trú · tài khoản MXH · tài khoản ngân hàng.
 
-**Danh sách BOD:** 6 người — lưu thành **bảng dữ liệu** `<bod-list>` (không ghi tên trong repo, Q18).
+**Danh sách BOD:** một bảng cấu hình (`<bod-list>`, 6 người) — **bất kỳ** BOD nào trong list comment
+xác nhận đều hợp lệ. Reporter là BOD ⇒ không cần confirm.
 
 ---
 
-## 4. So với hệ thống hiện tại (code `ci`)
+## 4. Nhận diện chức danh
 
-| Khía cạnh | AMS mô tả (đích) | Hiện tại | Việc cần làm |
+### 4.1 Danh sách chức danh "từ Phó phòng trở lên" — **đề xuất, cần AMS/HR duyệt**
+
+Inside trả chức danh dạng **chữ tự do** (`jobName` / `jobTitleName`, vd "Bác sĩ trưởng") — không có
+cấp bậc chuẩn. Đề xuất bảng cấp (cao → thấp), so khớp sau khi chuẩn hoá (chữ thường, bỏ dấu, gộp khoảng trắng):
+
+| Cấp | Chức danh (và biến thể thường gặp) | ≥ Phó phòng? |
+|---|---|---|
+| 1 | Chủ tịch HĐQT · Thành viên HĐQT | ✅ |
+| 2 | Tổng giám đốc (CEO) · Phó tổng giám đốc | ✅ |
+| 3 | Giám đốc khối / Giám đốc điều hành (Director) · Phó giám đốc khối | ✅ |
+| 4 | Giám đốc (trung tâm / miền / vùng / chi nhánh / bộ phận) · Phó giám đốc (…) | ✅ |
+| 5 | Kế toán trưởng | ✅ *(cần AMS xác nhận)* |
+| 6 | Trưởng ban · Phó ban | ✅ *(cần xác nhận "ban" ngang "phòng")* |
+| 7 | Trưởng phòng (Head of / Manager) | ✅ |
+| 8 | **Phó phòng** (Deputy Manager) | ✅ — ngưỡng |
+| — | Trưởng bộ phận · Trưởng nhóm (Team Leader) · Trưởng ca · Trưởng cửa hàng / Quản lý shop · Chuyên viên · Nhân viên · Dược sĩ / Bác sĩ … | ❌ *(Trưởng bộ phận cần AMS chốt)* |
+
+> Cần AMS/HR: (a) xác nhận bảng trên; (b) **danh sách chức danh thật** đang có trên Inside ICT + LC
+> (xuất distinct `jobTitleName`) để đối chiếu, tránh sót biến thể.
+
+### 4.2 Có nên hardcode nhận diện chức danh? — **Không**, đề xuất:
+
+1. **Bảng cấu hình** `title_rank` (chức danh/regex → cấp), sửa trên nền tảng không cần deploy — như
+   các bảng `ams_*` hiện có. Không viết `if "trưởng phòng" in …` trong code/workflow.
+2. **So khớp deterministic** (chuẩn hoá + regex/từ khoá theo bảng) — **không dùng LLM** để phán chức
+   danh (quyết định quyền hạn phải lặp lại được, kiểm được).
+3. **Chức danh lạ** (không khớp dòng nào) ⇒ **không đoán**: đưa về **"Cần xử lý"** (mã
+   `title_unknown`) để AMS quyết + bổ sung vào bảng ⇒ bảng tự đầy dần.
+4. Ưu tiên dài hạn: nếu Inside có trường **cấp bậc chuẩn** (vd `fptLevel` / job grade) thì so theo cấp
+   thay vì tên — cần đội Inside xác nhận ý nghĩa trường đó.
+
+---
+
+## 5. Đọc template (file hoặc ảnh)
+
+| Dạng | Cách đọc | Ghi chú |
+|---|---|---|
+| Excel / CSV đính kèm | `jira-files.jira_get_attachment` → đọc **dòng header** qua reader chung `csv_io.read_csv_robust` | deterministic; chỉ cần tên cột |
+| Ảnh (chụp/screenshot template) | `jira_get_attachment` (đã hỗ trợ PNG/JPEG/WebP) → tier **vision** tự host nhận diện tên cột | output phải là danh sách tên cột; nhận diện không chắc ⇒ "Cần xử lý" (`template_unreadable`) |
+| Có cả file lẫn ảnh / nhiều file | lấy hợp các cột | |
+| Không có template | thiếu mục ④ → comment bổ sung (2.1) | |
+
+So khớp tên cột ↔ 9 loại PII bằng **bảng alias** (vd "SĐT", "Số ĐT", "Phone", "Điện thoại KH" → số
+điện thoại) — cấu hình, không hardcode; cần AMS cung cấp template mẫu thật (đã ẩn dữ liệu) để làm test.
+
+---
+
+## 6. Mail xin approve (bước 4.2) — khung, chờ thông tin
+
+- To / CC / tiêu đề / hộp thư gửi: **cấu hình theo chuỗi**, không vào repo. Hộp thư bot đang chờ IT ⇒ **mock**.
+- **Đính kèm:** file hoặc ảnh template. **Link ticket** trong nội dung.
+- **Thông tin người confirm:** account – tên – chức danh; nếu **không cần confirm** ⇒ ghi **lý do**:
+  "Reporter là BOD" / "Reporter có chức danh <X> (≥ Phó phòng), template không có dữ liệu cá nhân" /
+  "Confirm bằng ảnh đính kèm trên ticket".
+- **Phản hồi** của người duyệt (tiêu đề + nội dung mail + nội dung reply) được chép vào comment Jira ở
+  cả hai nhánh approve / không approve.
+
+---
+
+## 7. Phiếu duyệt & cập nhật ticket (bước 4.3)
+
+| Mục | Cách làm (dùng cơ chế sẵn có) | Bằng chứng |
+|---|---|---|
+| Người duyệt phiếu = **Monitor** | `approver_from: "${monitor}"` trên bước approval | `services/runtime/approval_assignee.py`; đang dùng ở W5, W6 |
+| Monitor thiếu | Bước kiểm đầu run ⇒ `degrade` + `review: monitor_missing` ⇒ tab **"Cần xử lý"** (không để rơi về hộp duyệt theo role như `${monitor?}`) | `services/runtime/specs/run_terminal.py` (`review`) |
+| 2 ô **bắt buộc** AMS điền: account + mã Inside của assignee | `editable_inputs` với `"required": true` (chưa điền ⇒ không duyệt được) | `services/runtime/approval_amendments.py`; ví dụ W1-02 `s05_approval` |
+| Gán assignee | `jira-write.jira_update_issue` `fields.assignee = {"name": <account>}` | connector `jira_handlers.py` (Jira Server/DC 10.3.5) |
+| Gán lỗi (user không tồn tại / không assign được) | `degrade` + `review: assignee_not_found` ⇒ "Cần xử lý" | như trên |
+| Label Oshin (+GORIC) | bảng `ams_ticket_tracking_labels` + cột label theo chuỗi | W1 `labels_final` |
+| PL (`customfield_10530`), Epic (`customfield_10101`) | thêm dòng SR-06/07/08.1 vào `ams_use_case_fields` | W1-02 `s02e_transform` |
+| Status → **"1. Confirm"** | `jira_get_transitions` → chọn theo **tên** → `jira_transition` (không cần bảng id) | W1-02 `s07a…s07c`; W1-04 |
+| Comment **dưới tên Monitor** | `token_strategy: item_actor_pat` (`mcp_server_strategies: {"jira-write": "item_actor_pat"}` + `actor_from`) — Monitor phải đã lưu PAT Jira trên AgentOS; thiếu PAT ⇒ run chờ đăng nhập, **không** dùng PAT người khác | `services/runtime/tools/mcp_schema_ddl.py`, `mcp_person_pat.py` |
+
+**Câu 18 — chỉ có account, không có mã Inside thì gán assignee được không?**
+**Được.** Jira reqs.frt.vn là Server/DC: assignee gán bằng **username** (`{"name": …}`); mã Inside không
+tham gia lệnh gán. Lưu ý: nhiều username Jira **chính là mã nhân viên dạng số** (vd bảng `ams_monitors`
+có `username: "110803"`), còn tên dạng chữ (vd "ThaoPTT32") có thể **không** phải user Jira
+(đã gặp ở `ams-inc-21-1-aegis` AD-11). ⇒ Đề xuất: ô "account" = **username Jira**; mã Inside vẫn bắt
+buộc theo yêu cầu (để đối chiếu/ghi nhận); nếu gán bằng account lỗi ⇒ thử lại bằng mã Inside (vì có thể
+chính là username) ⇒ vẫn lỗi ⇒ "Cần xử lý" `assignee_not_found`. *(cần AMS đồng ý cách thử lại này)*
+
+---
+
+## 8. So với code hiện tại (W7 trên `ci`)
+
+| Khía cạnh | Đích (mô tả AMS) | Hiện tại | Việc |
 |---|---|---|---|
-| Phạm vi | **Điều phối**: kiểm → xin duyệt → phân công; người AMS tự xuất | W7 **tự xuất** (`data-warehouse.export_by_template`) + gửi signed link cho requester | Viết lại 3 workflow, bỏ bước xuất (chờ B chốt — Q1) |
-| Route | Theo project FADS/VADS/TADS | Regex "chuỗi ICT/Vaccine/Nhà thuốc", `project` rỗng (`ams_use_case_keywords`) | Gắn `project` cho keyword row |
-| Thông tin bắt buộc | mục đích · thời gian · **rule lấy data** · **template** | `ams_required_fields`: mục đích · thời gian · xác nhận TBP/BOD · email requester | Sửa bảng: +rule, +template; bỏ email; confirm tách sang 4.1 |
-| Hỏi bổ sung | 1 comment gom mọi mục thiếu | Đường `missing_fields` của W1-01 — cần kiểm có gom 1 lần | Verify + test |
-| Kiểm confirm | Rule PII × chức danh × BOD, ảnh/comment | Chỉ kiểm có chữ "xác nhận TBP/BOD" | Skill mới (§5) |
-| Duyệt | Người duyệt (&lt;data-approver&gt;) trả lời **mail** | 2 thẻ duyệt trong AgentOS (`ams.approver` → `platform.admin`) | Q2 |
-| Mail | From Oshin, To/CC/tiêu đề theo chuỗi, khuôn 8 mục, đính kèm template | `send_mail` gửi link cho requester | Đổi bước + bảng chuỗi; mock sender |
-| Ticket | assignee, label, status Confirm, PL/Epic, comment PAT Monitor | Comment kết quả + handoff W1-04 | Dùng `jira-write` (`jira_update_issue`, `jira_transition`, `jira_add_comment`) |
+| Phạm vi | Điều phối, **không xuất data** | Tự xuất (`export_by_template`) + signed link | Viết lại 3 workflow; bỏ server `data-warehouse` |
+| Tenant SR-06.1 | fptshop | fptshop + long_chau | Sửa `deployment` |
+| Thông tin bắt buộc | mục đích · thời gian · rule · template | `ams_required_fields`: mục đích · thời gian · xác nhận TBP/BOD · email | Sửa bảng (rule, template; bỏ confirm + email) |
+| Kiểm confirm | PII × chức danh × BOD, ảnh/comment | Chỉ có chữ "xác nhận" | Skill mới (§3–§5) |
+| Duyệt | Mail người duyệt + phiếu Monitor chọn assignee | 2 thẻ duyệt (`ams.approver` → `platform.admin`) | Thay |
+| Jira server | `jira` / `jira-files` / `jira-write` (aegis) | `jira-confluence` (legacy, mock generic) | Đổi sang server aegis như W1 |
+| Ticket | assignee, label, status, PL/Epic, comment PAT Monitor | comment kết quả + handoff W1-04 | Bước mới |
 
 ---
 
-## 5. Hệ thống cần làm thêm
+## 9. Trace Aegis — đã có / chưa có
 
-### Làm ngay được (không chờ ai)
-1. **Bảng cấu hình theo chuỗi** (`chain` → project, tiêu đề mail, To, CC, PL, Epic, label, host Inside).
-2. **Bảng BOD** + **bảng 9 loại PII** (tên cột/alias để so khớp header template) + **bảng thứ bậc chức danh** ("≥ phó phòng").
-3. Sửa `ams_required_fields` cho 3 UC (4 mục) + route theo project.
-4. **Skill đọc header template Excel** (qua `jira_get_attachment` → `csv_io.read_csv_robust`), so khớp PII deterministic — dữ liệu không qua LLM.
-5. **Skill kiểm confirm**: tìm comment của người có thẩm quyền; ảnh đính kèm ⇒ đưa người duyệt xem (không tự tin OCR) — xem Q6.
-6. Soạn mail theo khuôn 8 mục + comment Jira (assign/tag) — dùng skill soạn văn bản có sẵn.
-7. Bước cập nhật ticket: assignee, label, transition Confirm, PL/Epic (`jira-write`).
-8. **Mock** `mail.send_mail` từ `<oshin-bot-mailbox>` + mock "đọc phản hồi mail" để chạy E2E trước.
+| Năng lực | Server · tool | Aegis | Ghi chú |
+|---|---|---|---|
+| Đọc ticket | `jira.jira_get_issue` | ✅ (probe 200, 2026-10-26) | dùng như W1 |
+| Lấy file/ảnh đính kèm | `jira-files.jira_get_attachment` | ✅ (contract 2026-10-28) | ảnh trả base64 có giới hạn size |
+| Transitions / edit fields | `jira.jira_get_transitions`, `jira_get_edit_fields` | ✅ | |
+| Comment / update / transition | `jira-write.*` | ✅ (probe 200) | PAT người thao tác |
+| Đính kèm lên ticket | `jira-files-write.jira_add_attachment` | ⚠️ khai aegis, **chưa có trong probe** | không bắt buộc cho luồng này |
+| Comment dưới tên Monitor | `item_actor_pat` | ✅ cơ chế có sẵn | cần Monitor lưu PAT |
+| **Tra chức danh** Inside ICT + LC | — | ❌ **chưa có** (không tool/mock nào) | **issue #2616** |
+| **Gửi mail kèm file** | `mail.send_mail` | ❌ mock generic | **issue #2617** |
+| **Đọc phản hồi mail trong thread** | (`mail.search_messages` chỉ ở fixture, không lọc thread) | ❌ | **issue #2617** |
+
+> Tool gần nhất cho chức danh: `lc-hr-profile` / `ict-hr-profile.getEmployeeProfilesByCodes` — chỉ trả
+> `jobCode` / `fptLevel` (mã, không phải tên chức danh) và kèm CCCD/SĐT/ngày sinh, cấp riêng cho HR-07a
+> ⇒ **không dùng lại**; cần tool riêng chỉ select trường cần (#2616).
+
+---
+
+## 10. Việc cần làm
+
+### Làm ngay (không chờ ai)
+1. Viết lại `wf_ams_sr_06_1/07_1/08_1` theo §2 (bỏ xuất data; SR-06.1 chỉ fptshop; đổi sang server Jira aegis).
+2. Sửa `ams_required_fields` (4 mục) cho 3 UC.
+3. Bảng cấu hình: BOD · `title_rank` (§4) · alias cột PII (§5) · dòng `ams_use_case_fields` (PL/Epic) · label GORIC.
+4. Skill đọc header template (file deterministic + ảnh vision, fail → "Cần xử lý").
+5. Skill kiểm confirm (§3) — comment của BOD / người ≥ Phó phòng; ảnh ⇒ hợp lệ không kiểm người.
+6. Phiếu duyệt Monitor + 2 ô bắt buộc + gán assignee + label/PL/Epic + transition "1. Confirm" + comment PAT Monitor.
+7. Mock: tra chức danh (2 Inside, song song), `send_mail` kèm file, đọc reply mail.
+8. Golden + E2E trên dev EKS cho mọi nhánh: thiếu thông tin · không có chức danh · cần TBP · cần BOD ·
+   reporter ≥ Phó phòng / BOD · confirm bằng ảnh · approve · không approve · thiếu Monitor · assign lỗi.
 
 ### Chờ bên ngoài
-| Việc | Chờ ai | Tạm thời |
+| Việc | Chờ | Theo dõi |
 |---|---|---|
-| Hộp thư `<oshin-bot-mailbox>` | IT (đang xin) | Mock |
-| Tool **đọc phản hồi mail** (thread reply của &lt;data-approver&gt;) | Chủ hệ thống mail đăng ký Aegis | Mock / hoặc Q2 |
-| API chức danh Inside (ICT + LC) lên Aegis | Chủ hệ thống Inside | Mock theo contract 2 URL |
-| PAT của Monitor để comment "dưới tên Monitor" | AMS / Aegis credential | Dùng PAT bot, ghi chú |
-| Field id Jira của PL / Epic / status Confirm trên FADS/VADS/TADS | AMS / Jira admin | Đọc bằng `jira_get_edit_fields` |
+| Tool chức danh Inside ICT + LC lên Aegis | Chủ hệ thống Inside | #2616 |
+| Mail gửi kèm file + đọc reply | Chủ hệ thống mail / IT (hộp thư bot) | #2617 |
+| Thông tin mail (To/CC/tiêu đề theo chuỗi) | Người phụ trách | cấu hình |
 
 ---
 
-## 6. Câu hỏi cần làm rõ
+## 11. Câu hỏi còn mở
 
-**Phạm vi & duyệt**
-1. **Bỏ hẳn bước tự xuất data** của W7 hiện tại (export + signed link), chuyển thành điều phối thuần? (đổi delegation level + RAI pack)
-2. **Duyệt bằng mail:** hệ thống đọc reply mail của người duyệt (&lt;data-approver&gt;) rồi tự phân loại approve/không? Hay mail chỉ thông báo, người duyệt (&lt;data-approver&gt;) bấm duyệt trên AgentOS? Nếu đọc mail: tiêu chí "approve" là gì (từ khoá? trả lời trong thread nào?), ai được coi là người trả lời hợp lệ (chỉ &lt;data-approver&gt;, hay cả người được uỷ quyền)?
-3. **Chờ phản hồi bao lâu** thì nhắc / leo thang? Có SLA không?
-4. **Bước 5 "theo quy trình gốc"** khi không approve là gì — đóng ticket, chuyển status nào, hay chỉ chờ requester sửa rồi chạy lại từ 2.1?
-
-**Kiểm thông tin & confirm**
-5. "**Rule lấy data**" nhận biết thế nào — một field Jira riêng hay đoạn text trong mô tả? Tương tự "thời gian": chấp nhận dạng nào (tháng, khoảng ngày…)?
-6. **Confirm bằng ảnh**: hệ thống có phải tự đọc ảnh không, hay chỉ cần thấy có ảnh rồi để AMS duyệt ở phiếu 4.3? (Khuyến nghị: không tự OCR quyết định — đưa người xem.)
-7. "**BOD thuộc line của reporter**": lấy line từ đâu — API Inside trả về, hay một bảng BOD ↔ khối/chuỗi?
-8. "**Từ phó phòng trở lên**": danh sách chức danh cụ thể (tên chức danh trả về từ API) để so — cần một bảng thứ bậc.
-9. TBP confirm có cần đúng **TBP của chính reporter** (cùng phòng) hay bất kỳ ai ≥ phó phòng?
-10. **9 loại PII** áp lên **tên cột** template — cần danh sách alias tên cột thực tế (vd "SĐT", "Phone", "Số ĐT KH"…). Có mẫu template thật (đã ẩn dữ liệu) để làm test không?
-11. Mô tả có 2 câu hơi khác nhau: "chứa **số điện thoại** KH ⇒ BOD" vs "có **1 trong 9 cột** PII ⇒ BOD". Chốt dùng 9 loại?
-
-**Mail & ticket**
-12. "Thông tin người confirm: account – tên – chức danh" khi **không cần confirm** (reporter ≥ phó phòng / BOD) thì ghi gì?
-13. Đính kèm template vào mail: đính kèm file thật hay link ticket? (template chỉ là mẫu cột, không phải data — xác nhận không có dữ liệu thật trong đó.)
-14. **Phiếu chọn assignee (4.3)**: danh sách người AMS để chọn lấy từ đâu (bảng `ams_monitors`? nhóm theo chuỗi?), ai có quyền duyệt phiếu này?
-15. Tên **status "Confirm"** và **transition** trên từng project FADS/VADS/TADS có giống nhau không?
-16. "Comment **dưới tên Monitor**" — Monitor là ai khi ticket chưa có Monitor? (W1-01 hiện chuyển W1-02 gán Monitor trước — giữ hành vi đó?)
-17. "Em đính kèm **tiêu đề mail** đã có confirm" — chỉ tiêu đề, hay cần cả nội dung/ảnh chụp reply?
-
-**Dữ liệu nhạy cảm**
-18. Danh sách email người thật (To/CC/BOD) được lưu thành **bảng seed trong repo** không, hay để admin nhập trên nền tảng? (luật P7: không đưa PII/host nội bộ vào repo nếu chưa được duyệt)
-
----
-
-## 7. Đề xuất thứ tự làm
-
-1. Chốt Q1, Q2 với B/AMS (quyết định khung luồng).
-2. Mở issue GitLab + spec (`docs/specs/ams-sr-data-export.html`), approve.
-3. Làm phần **không chờ ai** (§5 mục 1–8) với mock mail + mock Inside.
-4. E2E trên dev EKS với 3 ticket mẫu (FADS/VADS/TADS) × các nhánh: thiếu thông tin · cần TBP · cần BOD · reporter ≥ phó phòng · approve · không approve.
-5. Gắn `<oshin-bot-mailbox>` + API Inside + đọc mail thật khi có.
+1. **Bảng chức danh §4.1** — AMS/HR xác nhận; có thể xuất danh sách `jobTitleName` thật từ 2 Inside không?
+   Kế toán trưởng / Trưởng ban / Trưởng bộ phận tính ≥ Phó phòng không?
+2. **Chờ phản hồi mail**: tiêu chí "approve" trong reply là gì (từ khoá? ai được trả lời?), chờ tối đa bao lâu
+   thì nhắc / đưa về "Cần xử lý"?
+3. **Rule lấy data / thời gian** mô tả bằng lời (vd TADS-66719) ⇒ kiểm "có mặt" bằng LLM đánh giá
+   văn bản như các mục `source: text` hiện tại. Máy dev chưa có PAT Jira để đọc ticket mẫu — cần 2–3
+   ticket mẫu (có/thiếu) để làm golden.
+4. **Ô account assignee** = username Jira? Đồng ý cách thử lại bằng mã Inside khi gán lỗi (§7)?
+5. **Template dạng ảnh**: đồng ý dùng tier vision tự host để đọc tên cột; nhận diện không chắc ⇒ "Cần xử lý"?
+6. **Không lấy được chức danh** của **người confirm** (comment) — xử lý như reporter (comment nhờ liên hệ Inside) hay coi là confirm chưa hợp lệ?
+7. Comment khi **không approve** "cập nhật ticket" — ngoài comment thì cập nhật trường nào (label Oshin? PL/Epic?) — hay chỉ comment?
