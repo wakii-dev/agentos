@@ -1,0 +1,247 @@
+"""#1960: scripts/ci/cowork-appcenter.sh uploads the zip of the signed Cowork .app to the company App Center.
+
+A stub `curl` on PATH answers the four calls of the contract from canned JSON, understands `-K <config>` (where
+the script puts every URL) and logs argv, URL, headers and body of each call. Nothing real is touched. Each gate
+has a case that goes red when the gate is removed (comment on each test).
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[3]
+SCRIPT = "scripts/ci/cowork-appcenter.sh"
+LINK = "https://presigned.test/bucket/key.zip?X-Amz-Signature=SECRETSIG9f3a"
+BASE = "http://appcenter.test"
+ZIP = b"ZIPBYTES"
+
+STUB_CURL = r'''#!/usr/bin/env python3
+import json, os, sys
+a = sys.argv[1:]
+cfg_url = None
+if "-K" in a:
+    for ln in open(a[a.index("-K") + 1]).read().splitlines():
+        if ln.startswith("url ="):
+            cfg_url = ln.split('"')[1]
+def opt(name):
+    return a[a.index(name) + 1] if name in a else None
+headers = [a[i + 1] for i in range(len(a) - 1) if a[i] == "-H"]
+forms = [a[i + 1] for i in range(len(a) - 1) if a[i] == "--form-string"]
+call = {"argv": a, "url": cfg_url, "method": opt("--request") or "GET", "headers": headers, "forms": forms,
+        "data": opt("--data"), "data_binary": opt("--data-binary")}
+d = os.environ["STUB_DIR"]
+open(d + "/curl.log", "a").write(json.dumps(call) + "\n")
+env = os.environ.get
+def fail(code=22):
+    sys.exit(code)
+if cfg_url.startswith("https://presigned.test"):
+    if env("STUB_UPLOAD_NETFAIL"): fail(7)
+    sys.stdout.write(env("STUB_UPLOAD_CODE", "200"))
+elif "/api/v1/distribute/link" in cfg_url:
+    if env("STUB_LINK_FAIL"): fail()
+    sys.stdout.write(env("STUB_LINK_BODY") or json.dumps({"link": env("STUB_LINK", ""), "path": "apps/cowork/0.2.0.zip"}))
+elif cfg_url.endswith("/api/v2/version"):
+    if env("STUB_VERSION_FAIL"): fail()
+    sys.stdout.write(env("STUB_VERSION_BODY", '{"id": 77}'))
+elif "/api/v1/version/status/" in cfg_url:
+    if env("STUB_STATUS_FAIL"): fail()
+    sys.stdout.write("{}")
+else:
+    fail(99)
+'''
+
+
+class Env:
+    def __init__(self, tmp: Path):
+        self.repo = tmp / "repo"
+        self.stub = tmp / "stub"
+        (self.repo / "scripts/ci").mkdir(parents=True)
+        (self.stub / "bin").mkdir(parents=True)
+        shutil.copy2(ROOT / SCRIPT, self.repo / SCRIPT)
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "-c", "user.email=t@example.test", "-c", "user.name=T",
+                        "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+        p = self.stub / "bin" / "curl"
+        p.write_text(STUB_CURL)
+        p.chmod(0o755)
+        self.out = self.repo / "out"
+        self.out.mkdir()
+        (self.out / "rai-cowork-0.2.0-aarch64.zip").write_bytes(ZIP)
+
+    def run(self, *args: str, env: dict | None = None, base_env: bool = True) -> subprocess.CompletedProcess:
+        e = {"PATH": f"{self.stub / 'bin'}:{os.environ['PATH']}", "HOME": str(self.stub), "STUB_DIR": str(self.stub),
+             "STUB_LINK": LINK}
+        if base_env:
+            e.update({"COWORK_APPCENTER_URL": BASE, "COWORK_APPCENTER_APP_ID": "app-1", "COWORK_APPCENTER_OS_ID": "3",
+                      "BUILD_NUMBER": "42"})
+        e.update(env or {})
+        return subprocess.run(["bash", str(self.repo / SCRIPT), *args], cwd=self.repo, env=e,
+                              capture_output=True, text=True)
+
+    def calls(self) -> list[dict]:
+        p = self.stub / "curl.log"
+        return [json.loads(ln) for ln in p.read_text().splitlines()] if p.exists() else []
+
+
+@pytest.fixture()
+def env(tmp_path: Path) -> Env:
+    return Env(tmp_path)
+
+
+def out(r: subprocess.CompletedProcess) -> str:
+    return r.stdout + r.stderr
+
+
+def test_plan_makes_no_network_call_and_prints_the_four_calls(env: Env) -> None:
+    # Red if --plan reaches curl.
+    r = env.run("--plan")
+    assert r.returncode == 0, out(r)
+    assert env.calls() == []
+    text = out(r)
+    for needle in ("rai-cowork-0.2.0-aarch64.zip", "app-1", "version code 42", "0.2.0",
+                   "/api/v1/distribute/link", "/api/v2/version", "/api/v1/version/status/"):
+        assert needle in text
+    import hashlib
+    assert hashlib.sha256(ZIP).hexdigest() in text
+    assert BASE not in text and not (env.out / "appcenter-evidence.json").exists()
+
+
+def test_real_upload_follows_the_contract_in_order(env: Env) -> None:
+    r = env.run()
+    assert r.returncode == 0, out(r)
+    c = env.calls()
+    assert [(x["method"], x["url"].split("?")[0]) for x in c] == [
+        ("GET", BASE + "/api/v1/distribute/link"),
+        ("PUT", LINK.split("?")[0]),
+        ("POST", BASE + "/api/v2/version"),
+        ("PUT", BASE + "/api/v1/version/status/77"),
+    ]
+    q = c[0]["url"].split("?")[1]
+    assert q == "AppId=app-1&OsId=3&VersionName=0.2.0&VersionCode=42"
+    for x in (c[0], c[2], c[3]):
+        assert "accept: application/json" in x["headers"] and "X-Requested-With: XMLHttpRequest" in x["headers"]
+    assert "Content-Type: application/octet-stream" in c[1]["headers"]
+    assert c[1]["data_binary"].startswith("@") and c[1]["data_binary"].endswith("rai-cowork-0.2.0-aarch64.zip")
+    forms = dict(f.split("=", 1) for f in c[2]["forms"])
+    assert forms["PathFileS3"] == "apps/cowork/0.2.0.zip" and forms["VersionName"] == "0.2.0"
+    assert forms["VersionCode"] == "42" and forms["OsId"] == "3" and forms["AppId"] == "app-1"
+    assert forms["IsForce"] == "false" and forms["ReleaseNotes"].startswith("RAI Cowork 0.2.0 (")
+    assert "Content-Type: application/json" in c[3]["headers"]
+    assert json.loads(c[3]["data"]) == {"isForce": False, "isShowPopup": False, "isShowHeader": False}
+
+
+def test_presigned_link_never_in_argv_output_or_evidence(env: Env) -> None:
+    # Red when the link is passed as a curl argument or printed.
+    r = env.run()
+    assert r.returncode == 0, out(r)
+    for x in env.calls():
+        assert not any("presigned.test" in arg or "SECRETSIG" in arg for arg in x["argv"]), x["argv"]
+    assert "SECRETSIG" not in out(r) and "presigned.test" not in out(r)
+    ev = (env.out / "appcenter-evidence.json").read_text()
+    assert "SECRETSIG" not in ev and "presigned.test" not in ev and "appcenter.test" not in ev
+    data = json.loads(ev)
+    assert data["version"] == "0.2.0" and data["version_code"] == 42 and data["app_id"] == "app-1"
+    assert data["os_id"] == "3" and data["s3_path"] == "apps/cowork/0.2.0.zip" and data["version_id"] == "77"
+    assert len(data["zip_sha256"]) == 64 and data["status_set"] is True and data["at"]
+
+
+def test_non_200_upload_fails_and_registers_nothing(env: Env) -> None:
+    # Red when the status != 200 check is removed: a failed upload would still register a version.
+    for code in ("403", "204", "000"):
+        (env.stub / "curl.log").unlink(missing_ok=True)
+        r = env.run(env={"STUB_UPLOAD_CODE": code})
+        assert r.returncode == 1 and "appcenter_upload_failed" in out(r), code
+        assert [x["method"] for x in env.calls()] == ["GET", "PUT"], "no version POST after a failed upload"
+        assert "SECRETSIG" not in out(r)
+    r = env.run(env={"STUB_UPLOAD_NETFAIL": "1"})
+    assert r.returncode == 1 and "appcenter_upload_failed" in out(r) and "SECRETSIG" not in out(r)
+
+
+def test_retries_only_on_the_two_idempotent_calls(env: Env) -> None:
+    # Red if the version POST or the status PUT gets --retry (a duplicate version).
+    assert env.run().returncode == 0
+    get, put, post, status = env.calls()
+    assert "--retry" in get["argv"] and "--retry" in put["argv"]
+    assert "--retry" not in post["argv"] and "--retry" not in status["argv"]
+    for x in (get, put, post, status):
+        assert "--max-time" in x["argv"], "every call has a timeout"
+
+
+def test_version_post_is_not_repeated_when_it_fails(env: Env) -> None:
+    r = env.run(env={"STUB_VERSION_FAIL": "1"})
+    assert r.returncode == 1 and "appcenter_version_failed" in out(r)
+    assert [x["method"] for x in env.calls()].count("POST") == 1
+
+
+@pytest.mark.parametrize("flag,expect", [("0", False), ("1", True)])
+def test_status_booleans_follow_the_force_flag(env: Env, flag: str, expect: bool) -> None:
+    assert env.run(env={"COWORK_APPCENTER_FORCE": flag}).returncode == 0
+    c = env.calls()
+    assert json.loads(c[3]["data"]) == {"isForce": expect, "isShowPopup": expect, "isShowHeader": expect}
+    assert "IsForce=%s" % str(expect).lower() in c[2]["forms"]
+
+
+def test_custom_release_notes_are_sent_verbatim(env: Env) -> None:
+    assert env.run(env={"COWORK_RELEASE_NOTES": "@fix <b>1</b>"}).returncode == 0
+    assert "ReleaseNotes=@fix <b>1</b>" in env.calls()[2]["forms"]
+
+
+@pytest.mark.parametrize("var,code", [
+    ("COWORK_APPCENTER_URL", "appcenter_url_unset"),
+    ("COWORK_APPCENTER_APP_ID", "appcenter_app_id_unset"),
+    ("COWORK_APPCENTER_OS_ID", "appcenter_os_id_unset"),
+])
+def test_each_missing_input_has_its_named_error_and_no_call(env: Env, var: str, code: str) -> None:
+    for mode in ([], ["--plan"]):
+        r = env.run(*mode, env={var: ""})
+        assert r.returncode == 1 and code in out(r)
+    assert env.calls() == []
+
+
+@pytest.mark.parametrize("url", ["ftp://x.test", "appcenter.test", "http://a b"])
+def test_invalid_url(env: Env, url: str) -> None:
+    r = env.run(env={"COWORK_APPCENTER_URL": url})
+    assert r.returncode == 1 and "appcenter_url_invalid" in out(r) and env.calls() == []
+
+
+@pytest.mark.parametrize("extra", [{"BUILD_NUMBER": ""}, {"BUILD_NUMBER": "4x"}, {"COWORK_APPCENTER_FORCE": "2"}])
+def test_invalid_version_code_or_force(env: Env, extra: dict) -> None:
+    r = env.run(env=extra)
+    assert r.returncode == 1 and "appcenter_version_invalid" in out(r) and env.calls() == []
+
+
+def test_version_comes_from_the_zip_name_and_must_be_x_y_z(env: Env) -> None:
+    (env.out / "rai-cowork-0.2.0-aarch64.zip").rename(env.out / "rai-cowork-latest-aarch64.zip")
+    r = env.run()
+    assert r.returncode == 1 and "appcenter_version_invalid" in out(r) and env.calls() == []
+
+
+def test_missing_zip(env: Env) -> None:
+    (env.out / "rai-cowork-0.2.0-aarch64.zip").unlink()
+    r = env.run()
+    assert r.returncode == 1 and "appcenter_zip_missing" in out(r) and env.calls() == []
+
+
+@pytest.mark.parametrize("flag,body,code", [
+    ("STUB_LINK_FAIL", "1", "appcenter_link_failed"),
+    ("STUB_LINK_BODY", "{}", "appcenter_link_bad_response"),
+    ("STUB_LINK_BODY", '{"link": "https://presigned.test/x"}', "appcenter_link_bad_response"),
+    ("STUB_LINK_BODY", "not json", "appcenter_link_bad_response"),
+    ("STUB_VERSION_BODY", '{"ok": true}', "appcenter_version_bad_response"),
+    ("STUB_STATUS_FAIL", "1", "appcenter_status_failed"),
+])
+def test_named_errors_for_bad_answers(env: Env, flag: str, body: str, code: str) -> None:
+    r = env.run(env={flag: body})
+    assert r.returncode == 1 and code in out(r), out(r)
+    assert "SECRETSIG" not in out(r)
+
+
+def test_no_shell_tracing_in_the_script() -> None:
+    import re
+    text = "\n".join(ln for ln in (ROOT / SCRIPT).read_text().splitlines() if not ln.lstrip().startswith("#"))
+    assert not re.search(r"set\s+-[a-wyz]*x", text)
