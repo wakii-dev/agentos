@@ -238,7 +238,12 @@ def test_declared_degrade_branches():
     # is for THIS shop and carries all 20 required Shop-template fields; a partial match (total 1, another
     # code) or two rows writes nothing; the warehouse needs the same complete, matching value
     value_ok = _VALUE_OK
-    assert s05["s05_create_dsms_shop"]["params"]["value"] == "${s01g_shop_value.rows_derived.0.value}"
+    # 1.5.7 (#2597, aegis !452): one argument per template field, no ``value`` object; an optional
+    # field is a ``${…?}`` that the MCP gate leaves out of the call when empty
+    create = s05["s05_create_dsms_shop"]["params"]
+    assert "value" not in create and len(create) == 29
+    assert create["code"] == "${s01g_shop_value.rows_derived.0.value.code}"
+    assert create["shortName"] == "${s01g_shop_value.rows_derived.0.value.shortName?}"
     assert s05["s04c_update_value"]["inputs"]["rows"][0]["value"] == "${s01g_shop_value.rows_derived.0.value}"
     assert s05["s04d_update_dsms_shop"]["guard"] == f"{exact} and {value_ok}"
     assert s05["s05_create_dsms_shop"]["guard"] == f"s04a_find_dsms_shop.items.0.total == 0 and {value_ok}"
@@ -248,11 +253,14 @@ def test_declared_degrade_branches():
         f"s06a_find_dsms_warehouse.items.0.total == 0 and (({exact}) or s05_create_dsms_shop.id) and {value_ok}"
         " and s01c_lookup.rows_derived.0.connector")
     # owner 2026-11-25: the connector code is derived from the shop code (sheet 4.2.3) unless typed
-    assert s05["s06b_create_dsms_warehouse"]["params"]["value"]["name"] == "${s01c_lookup.rows_derived.0.connector}"
+    assert s05["s06b_create_dsms_warehouse"]["params"] == {
+        "code": "${shop_code}", "name": "${s01c_lookup.rows_derived.0.connector}"}
     # AD-14 of ams-dsms-aegis: the update sends the current record + the approved value
-    assert s05["s04d_update_dsms_shop"]["params"]["value"] == "${s04c_update_value.rows_derived.0.value}"
-    assert s05["s06b_create_dsms_warehouse"]["params"]["value"]["warehouseSubtype"] == [
-        "010", "020", "030", "040", "050", "060", "073", "077", "090"]  # template 4.2.3
+    update = s05["s04d_update_dsms_shop"]["params"]
+    assert "value" not in update and update["shop_id"] == "${s04a_find_dsms_shop.items.0.items.0.id}"
+    assert update["code"] == "${s04c_update_value.rows_derived.0.value.code}"
+    assert update["closingDate"] == "${s04c_update_value.rows_derived.0.value.closingDate?}"
+    # the status and the 9 sub-warehouses (template 4.2.3) are fixed by aegis, not arguments any more
 
 
 def test_guards_evaluate_on_the_shared_evaluator():

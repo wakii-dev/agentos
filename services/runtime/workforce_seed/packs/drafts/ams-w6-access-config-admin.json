@@ -1319,12 +1319,31 @@
             ],
             "id": "s04d_update_dsms_shop",
             "params": {
+              "address": "TODO_AUTHOR",
+              "area": "TODO_AUTHOR",
+              "code": "TODO_AUTHOR",
+              "district": "TODO_AUTHOR",
+              "legalEntity": "TODO_AUTHOR",
               "modify_description": "TODO_AUTHOR",
+              "name": "TODO_AUTHOR",
+              "nameOnBill": "TODO_AUTHOR",
+              "province": "TODO_AUTHOR",
+              "provinceInside": "TODO_AUTHOR",
+              "region": "TODO_AUTHOR",
+              "regionInsurance": "TODO_AUTHOR",
+              "regulatedAddress": "TODO_AUTHOR",
+              "regulatedProvince": "TODO_AUTHOR",
+              "regulatedWard": "TODO_AUTHOR",
+              "shopScope": "TODO_AUTHOR",
+              "shopType": "TODO_AUTHOR",
               "shop_id": "TODO_AUTHOR",
-              "value": "TODO_AUTHOR"
+              "status": "TODO_AUTHOR",
+              "ward": "TODO_AUTHOR",
+              "wareHouseHO": "TODO_AUTHOR",
+              "wareHouseHOMRP": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_dsms_shop_write_update_dsms_shop",
+              "skill_id": "mcp_dsms_shop_write_update_dsms_shop_by_field",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#4.4",
@@ -1337,10 +1356,29 @@
             ],
             "id": "s05_create_dsms_shop",
             "params": {
-              "value": "TODO_AUTHOR"
+              "address": "TODO_AUTHOR",
+              "area": "TODO_AUTHOR",
+              "code": "TODO_AUTHOR",
+              "district": "TODO_AUTHOR",
+              "legalEntity": "TODO_AUTHOR",
+              "name": "TODO_AUTHOR",
+              "nameOnBill": "TODO_AUTHOR",
+              "province": "TODO_AUTHOR",
+              "provinceInside": "TODO_AUTHOR",
+              "region": "TODO_AUTHOR",
+              "regionInsurance": "TODO_AUTHOR",
+              "regulatedAddress": "TODO_AUTHOR",
+              "regulatedProvince": "TODO_AUTHOR",
+              "regulatedWard": "TODO_AUTHOR",
+              "shopScope": "TODO_AUTHOR",
+              "shopType": "TODO_AUTHOR",
+              "status": "TODO_AUTHOR",
+              "ward": "TODO_AUTHOR",
+              "wareHouseHO": "TODO_AUTHOR",
+              "wareHouseHOMRP": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_dsms_shop_write_create_dsms_shop",
+              "skill_id": "mcp_dsms_shop_write_create_dsms_shop_by_field",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#5",
@@ -1369,10 +1407,11 @@
             ],
             "id": "s06b_create_dsms_warehouse",
             "params": {
-              "value": "TODO_AUTHOR"
+              "code": "TODO_AUTHOR",
+              "name": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_dsms_shop_write_create_dsms_warehouse",
+              "skill_id": "mcp_dsms_shop_write_create_dsms_warehouse_by_field",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#6.2",
@@ -2121,32 +2160,26 @@
             "type": "ai_generated"
           },
           {
-            "id": "s00r_required_agent_comments",
-            "type": "ai_generated",
             "depends_on": [
               "s00a_jira_get_issue"
             ],
-            "title": "Đọc lịch sử bình luận đã ghi trên ticket (#2403)",
+            "id": "s00r_required_agent_comments",
+            "inputs": {
+              "issue_key": "${issue_key}"
+            },
             "skill_ref": {
               "skill_id": "ticket_agent_comments",
               "version": "1.0.0"
             },
-            "inputs": {
-              "issue_key": "${issue_key}"
-            }
+            "title": "Đọc lịch sử bình luận đã ghi trên ticket (#2403)",
+            "type": "ai_generated"
           },
           {
-            "id": "s00r_required",
-            "type": "ai_generated",
             "depends_on": [
               "s00a_jira_get_issue",
               "s00r_required_agent_comments"
             ],
-            "title": "Kiểm mã shop và khu vực mới trong tiêu đề, mô tả và bình luận ticket theo cùng dữ liệu bắt buộc với W1 (#2607)",
-            "skill_ref": {
-              "skill_id": "ams_ticket_required_check",
-              "version": "1.2.0"
-            },
+            "id": "s00r_required",
             "inputs": {
               "rows": [
                 {
@@ -2160,7 +2193,13 @@
                   "use_case": "SR-17.1"
                 }
               ]
-            }
+            },
+            "skill_ref": {
+              "skill_id": "ams_ticket_required_check",
+              "version": "1.2.0"
+            },
+            "title": "Kiểm mã shop và khu vực mới trong tiêu đề, mô tả và bình luận ticket theo cùng dữ liệu bắt buộc với W1 (#2607)",
+            "type": "ai_generated"
           },
           {
             "depends_on": [

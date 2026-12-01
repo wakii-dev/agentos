@@ -2437,6 +2437,7 @@
   },
   "SR-05.1#4": {
    "skill": "Thực hiện: Mã shop; các trường cần cập nhật",
+   "definitions": {"dsms-shop-write.updateDsmsShop": "mcp_dsms_shop_write_update_dsms_shop_by_field"},
    "tools": {
     "dsms-shop-read": [
      "findDsmsShop",
@@ -2461,6 +2462,7 @@
   },
   "SR-05.1#5": {
    "skill": "Thực hiện: Các trường shop theo yêu cầu trên Jira",
+   "definitions": {"dsms-shop-write.createDsmsShop": "mcp_dsms_shop_write_create_dsms_shop_by_field"},
    "tools": {
     "dsms-shop-write": [
      "createDsmsShop"
@@ -2472,6 +2474,7 @@
   },
   "SR-05.1#6": {
    "skill": "Thực hiện: Mã shop; mã kết nối (8→L, 58→VX); 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090",
+   "definitions": {"dsms-shop-write.createDsmsWarehouse": "mcp_dsms_shop_write_create_dsms_warehouse_by_field"},
    "tools": {
     "dsms-shop-read": [
      "findDsmsWarehouse"
