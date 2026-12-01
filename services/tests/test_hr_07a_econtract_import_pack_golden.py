@@ -35,11 +35,13 @@ from services.tests.test_hr_07a_econtract_import_pack import (  # noqa: F401 - f
 BATCH = "h07a_batch_rules_and_rejections"
 VALID = ["NV-MOCK-0701", "NV-MOCK-0702", "NV-MOCK-0703", "NV-MOCK-0704", "NV-MOCK-0705",
          "NV-MOCK-0706", "NV-MOCK-0711", "NV-MOCK-0712", "NV-MOCK-0717", "NV-MOCK-0718",
-         "NV-MOCK-0719", "NV-MOCK-0720", "NV-MOCK-0721", "NV-MOCK-0722",
-         "NV-MOCK-0723"]  # r01–r06, r14, r15, r19–r25 (AD-34: any code + template)
+         "NV-MOCK-0719", "NV-MOCK-0721", "NV-MOCK-0722",
+         "NV-MOCK-0723"]  # r01–r06, r14, r15, r19, r21–r25 (AD-34: any code + template)
+#: 1.9.0 (AD-40): r20 0004 + HD12T is refused — the V3 form HD12T writes Loai_HD and sheet
+#: "Phân loại HĐ" gives a trial code no contract type name (named, never filled blank)
 REJECTED = ["NV-MOCK-0707", "NV-MOCK-0708", "NV-MOCK-0716", "NV-MOCK-0799", "NV-MOCK-0709",
-            "NV-MOCK-0710", "NV-MOCK-0714", "NV-MOCK-0713", "NV-MOCK-0715",
-            "NV-MOCK-0724", "NV-MOCK-0725"]  # r07–r13, r16, r17, r26, r27 (AD-35)
+            "NV-MOCK-0710", "NV-MOCK-0714", "NV-MOCK-0713", "NV-MOCK-0715", "NV-MOCK-0720",
+            "NV-MOCK-0724", "NV-MOCK-0725"]  # r07–r13, r16, r17, r20, r26, r27 (AD-35)
 WARNED = ["NV-MOCK-0703", "NV-MOCK-0706", "NV-MOCK-0711", "NV-MOCK-0712"]  # r4, r7, r14, r15
 #: the frame s06a reads (the last join); a per-row edit of a joined cell goes here
 JOINED = "s05c_join_contract_type"
@@ -110,7 +112,7 @@ def test_valid_plus_rejected_rows_equal_the_rows_hr_sent(batch):
     econtract = [code for b in BRANCHES if b != "ppx" for code in _by_contract(out, b)]
     assert sorted(econtract) == VALID  # each valid row in exactly one eContract file
     assert {b: len(_table(out, f"s10_{b}")) for b in BRANCHES} == {
-        "hdtv": 1, "hd12t": 6, "hd24t": 4, "hd24t_plbn": 4, "ppx": 14}
+        "hdtv": 1, "hd12t": 5, "hd24t": 4, "hd24t_plbn": 4, "ppx": 13}
     for branch, (_, _, filename) in BRANCHES.items():
         report = out[f"s11_{branch}"]["report"]
         assert [d["filename"] for d in report["deliverables"]] == [filename]
@@ -142,26 +144,31 @@ def test_dates_follow_r7(batch):
         "03-11-2026", "01-01-2027", "60 ngày")
     assert hdtv["so_tai_lieu"] == "NV-MOCK-0701/03112026/THV/FLC"
     hd12t = _by_contract(out, "hd12t")
-    assert hd12t["NV-MOCK-0702"]["tu_ngay_den_ngay"] == "14-11-2026 đến ngày 13-11-2027"
-    assert hd12t["NV-MOCK-0706"]["tu_ngay_den_ngay"] == "01-03-2027 đến ngày 29-02-2028"
+    assert hd12t["NV-MOCK-0702"]["hieu_luc_hd"] == "14-11-2026 đến ngày 13-11-2027"
+    assert hd12t["NV-MOCK-0706"]["hieu_luc_hd"] == "01-03-2027 đến ngày 29-02-2028"
+    # 1.9.0 (AD-41): 0024 "HĐLĐ xác định thời hạn" = 06 months on the V3 form
+    assert (hd12t["NV-MOCK-0721"]["hieu_luc_hd"], hd12t["NV-MOCK-0721"]["thoi_han_hd"]) == (
+        "15-11-2026 đến ngày 14-05-2027", "06 tháng")
+    assert hd12t["NV-MOCK-0702"]["thoi_han_hd"] == "."  # 12 months: "." (form V3)
     hd24t = _by_contract(out, "hd24t")
-    assert hd24t["NV-MOCK-0703"]["tungay_denngay"] == "15-11-2026 đến ngày 14-11-2028"
-    assert hd24t["NV-MOCK-0704"]["tungay_denngay"] == "15-11-2026"  # không thời hạn
+    assert hd24t["NV-MOCK-0703"]["hieu_luc_hd"] == "15-11-2026 đến ngày 14-11-2028"
+    assert hd24t["NV-MOCK-0704"]["hieu_luc_hd"] == "15-11-2026"  # không thời hạn
+    assert {r["thoi_han_hd"] for r in hd24t.values()} == {"."}  # "Mặc định" on the form
     plbn = _by_contract(out, "hd24t_plbn")["NV-MOCK-0705"]
-    assert (plbn["ngay_ky"], plbn["ngay_quyet_dinh"], plbn["ngay_ky_phu_luc"],
-            plbn["thoigian_damnhiem"]) == ("01-12-2026", "15-12-2026", "15-12-2026",
-                                           "từ ngày 15-12-2026 đến ngày 30-06-2027")
-    assert (plbn["level_hd"], plbn["level_pl"], plbn["muc_luong_2"]) == ("2.1N", "3.2M",
-                                                                        5812000.0)
+    assert (plbn["ngay_ky"], plbn["ngay_bat_dau_bn"], plbn["ngay_bat_dau_pl"],
+            plbn["hieu_luc_pl"]) == ("01-12-2026", "15-12-2026", "15-12-2026",
+                                     "từ ngày 15-12-2026 đến ngày 30-06-2027")
+    assert (plbn["level_hd"], plbn["level_pl"], plbn["muc_luong_pl"], plbn["thoi_han_hd"]) == (
+        "2.1N", "3.2M", 5812000.0, ".")
     ppx = _by_contract(out, "ppx")
     assert [(ppx[c]["startdate"], ppx[c]["expecteddateto"]) for c in (
         "NV-MOCK-0701", "NV-MOCK-0702", "NV-MOCK-0704", "NV-MOCK-0706")] == [
         ("03/11/2026", "01/01/2027"), ("14/11/2026", "13/11/2027"), ("15/11/2026", ""),
         ("01/03/2027", "29/02/2028")]
     # AD-10: number cell, "4.812.000" text — the same number in the file (float: blanks)
-    assert (hdtv["muc_luong_hd"], hd12t["NV-MOCK-0702"]["muc_luong"]) == (4812000.0,) * 2
-    assert all(isinstance(r[col], float) for b, col in (("hd12t", "muc_luong"),
-                                                         ("hd24t", "muc_luong"))
+    assert (hdtv["muc_luong_hd"], hd12t["NV-MOCK-0702"]["muc_luong_hd"]) == (4812000.0,) * 2
+    assert all(isinstance(r[col], float) for b, col in (("hd12t", "muc_luong_hd"),
+                                                         ("hd24t", "muc_luong_hd"))
                for r in _table(out, f"s10_{b}"))
 
 
@@ -177,8 +184,8 @@ def test_codes_and_salary_variants_fail_loud_with_the_value_quoted(batch):
     out = _outputs(batch)
     reasons = _reasons(out)
     assert reasons["NV-MOCK-0713"].split("; ") == [
-        "Sheet HĐ không có ký hiệu Hợp đồng của mã loại HĐ '5'",
-        "Chưa có tên loại HĐ ghi trên hợp đồng (Loai_HD) của mã loại HĐ '5' trong quy trình",
+        "Sheet Phân loại HĐ không có ký hiệu Hợp đồng của mã loại HĐ '5'",
+        "Sheet Phân loại HĐ không có Tên loại Hợp đồng (Loai_HD) của mã loại HĐ '5'",
         "Chưa có thời hạn của mã loại HĐ '5' trong quy trình",
         "Chưa có ký hiệu tên tài liệu của mã loại HĐ '5' trong quy trình"]
     assert reasons["NV-MOCK-0715"] == UNKNOWN_TEMPLATE.format("HD12T ")
