@@ -335,7 +335,7 @@ def test_modes_and_parameters(code):
 
 def test_publish_stage_targets_the_non_prod_bucket(stages):
     body = _stage(stages, "4 · ký updater + publish")
-    assert "COWORK_FEED_S3_ENDPOINT_CI = 'https://s3-han02.fptcloud.com'" in body
+    assert "COWORK_FEED_S3_ENDPOINT = 'https://s3-han02.fptcloud.com'" in body
     assert "COWORK_RELEASE_BUCKET = 'agentos-cowork-releases-nonprod'" in body
 
 

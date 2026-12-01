@@ -237,7 +237,7 @@ class Env:
         if secrets:
             e.update({"TAURI_SIGNING_PRIVATE_KEY": CANARY + "-key", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD": CANARY + "-pw",
                       "AWS_ACCESS_KEY_ID": CANARY + "-id", "AWS_SECRET_ACCESS_KEY": CANARY + "-secret",
-                      "COWORK_FEED_S3_ENDPOINT_CI": "https://s3.test"})
+                      "COWORK_FEED_S3_ENDPOINT": "https://s3.test", "COWORK_RELEASE_BUCKET": "test-bucket"})
         e.update(env or {})
         return subprocess.run(["bash", str(self.repo / script), *args], cwd=self.repo, env=e, capture_output=True, text=True)
 

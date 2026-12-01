@@ -34,7 +34,7 @@ def jenkins_value(name: str) -> str:
 
 def test_default_reads_the_bucket_the_ci_job_writes(tmp_path: Path) -> None:
     rc, manifest = apply_step(tmp_path, {})
-    endpoint, bucket = jenkins_value("COWORK_FEED_S3_ENDPOINT_CI"), jenkins_value("COWORK_RELEASE_BUCKET")
+    endpoint, bucket = jenkins_value("COWORK_FEED_S3_ENDPOINT"), jenkins_value("COWORK_RELEASE_BUCKET")
     assert rc == 0, manifest
     assert f"proxy_pass {endpoint}/{bucket}/updates/;" in manifest
     assert f'proxy_set_header Host "{endpoint.removeprefix("https://")}";' in manifest
