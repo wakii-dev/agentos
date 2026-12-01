@@ -104,7 +104,7 @@ xác nhận đều hợp lệ. Reporter là BOD ⇒ không cần confirm.
 
 ## 4. Nhận diện chức danh
 
-### 4.1 Danh sách chức danh "từ Phó phòng trở lên" — **đề xuất, cần AMS/HR duyệt**
+### 4.1 Danh sách chức danh "từ Phó phòng trở lên" — **dùng tạm (chốt 2026-12-01), AMS/HR xác nhận sau**
 
 Inside trả chức danh dạng **chữ tự do** (`jobTitleName`) kèm **mã** (`jobTitleCode`) — không có cấp bậc chuẩn.
 Nên so khớp theo `jobTitleCode` khi có bảng mã, fallback theo tên. Đề xuất bảng cấp (cao → thấp), so khớp sau khi chuẩn hoá (chữ thường, bỏ dấu, gộp khoảng trắng):
@@ -115,11 +115,12 @@ Nên so khớp theo `jobTitleCode` khi có bảng mã, fallback theo tên. Đề
 | 2 | Tổng giám đốc (CEO) · Phó tổng giám đốc | ✅ |
 | 3 | Giám đốc khối / Giám đốc điều hành (Director) · Phó giám đốc khối | ✅ |
 | 4 | Giám đốc (trung tâm / miền / vùng / chi nhánh / bộ phận) · Phó giám đốc (…) | ✅ |
-| 5 | Kế toán trưởng | ✅ *(cần AMS xác nhận)* |
-| 6 | Trưởng ban · Phó ban | ✅ *(cần xác nhận "ban" ngang "phòng")* |
+| 5 | Kế toán trưởng | ❓ **chưa rõ** ⇒ "Cần xử lý" (`title_unknown`) |
+| 6 | Trưởng ban · Phó ban | ❓ **chưa rõ** ⇒ "Cần xử lý" (`title_unknown`) |
 | 7 | Trưởng phòng (Head of / Manager) | ✅ |
 | 8 | **Phó phòng** (Deputy Manager) | ✅ — ngưỡng |
-| — | Trưởng bộ phận · Trưởng nhóm (Team Leader) · Trưởng ca · Trưởng cửa hàng / Quản lý shop · Chuyên viên · Nhân viên · Dược sĩ / Bác sĩ … | ❌ *(Trưởng bộ phận cần AMS chốt)* |
+| — | Trưởng bộ phận | ❓ **chưa rõ** ⇒ "Cần xử lý" (`title_unknown`) |
+| — | Trưởng nhóm (Team Leader) · Trưởng ca · Trưởng cửa hàng / Quản lý shop · Chuyên viên · Nhân viên · Dược sĩ / Bác sĩ … | ❌ |
 
 > Cần AMS/HR: (a) xác nhận bảng trên; (b) **danh sách chức danh thật** đang có trên Inside ICT + LC
 > (xuất distinct `jobTitleName`) để đối chiếu, tránh sót biến thể.
@@ -246,17 +247,28 @@ chính là username) ⇒ vẫn lỗi ⇒ "Cần xử lý" `assignee_not_found`. 
 
 ## 11. Câu hỏi còn mở
 
-1. **Bảng chức danh §4.1** — AMS/HR xác nhận; có thể xuất danh sách `jobTitleName` thật từ 2 Inside không?
-   Kế toán trưởng / Trưởng ban / Trưởng bộ phận tính ≥ Phó phòng không?
+1. ~~Bảng chức danh §4.1~~ — **chốt 2026-12-01:** dùng tạm bảng §4.1; Kế toán trưởng / Trưởng ban / Trưởng bộ phận
+   ⇒ "Cần xử lý" tới khi AMS xác nhận. Vẫn cần AMS/HR xác nhận bảng + danh sách `jobTitleName` thật.
 2. **Chờ phản hồi mail**: tiêu chí "approve" trong reply là gì (từ khoá? ai được trả lời?), chờ tối đa bao lâu
    thì nhắc / đưa về "Cần xử lý"?
 3. **Rule lấy data / thời gian** mô tả bằng lời — ví dụ TADS-66719: *"số lượng KH có giao dịch mua hàng
    tại TNT Long Châu theo **Tháng 10.2026**"*, rule: *"1 KH mua nhiều lần trong tháng tính là 1; có bao gồm
    KH vãng lai"*, mục đích: *"tính KPI ISC"* ⇒ kiểm "có mặt" bằng đánh giá văn bản như các mục
-   `source: text` hiện tại (không regex). Ticket mẫu này **không có template đính kèm** ⇒ theo luồng mới
-   sẽ bị hỏi bổ sung mục ④ — cần AMS xác nhận (template có luôn bắt buộc không?). Cần thêm 2–3 ticket mẫu
-   (đủ / thiếu) để làm golden.
+   `source: text` hiện tại (không regex). **Chốt 2026-12-01: template là điều kiện bắt buộc**;
+   ticket mẫu này có template dạng **ảnh** đính kèm. Cần thêm 2–3 ticket mẫu (đủ / thiếu) để làm golden.
 4. **Ô account assignee** = username Jira? Đồng ý cách thử lại bằng mã Inside khi gán lỗi (§7)?
 5. **Template dạng ảnh**: đồng ý dùng tier vision tự host để đọc tên cột; nhận diện không chắc ⇒ "Cần xử lý"?
 6. **Không lấy được chức danh** của **người confirm** (comment) — xử lý như reporter (comment nhờ liên hệ Inside) hay coi là confirm chưa hợp lệ?
 7. Comment khi **không approve** "cập nhật ticket" — ngoài comment thì cập nhật trường nào (label Oshin? PL/Epic?) — hay chỉ comment?
+
+---
+
+## 12. Quyết định của người phụ trách — 2026-12-01 (sau bản nháp spec)
+
+1. **W7 KHÔNG tự ghi Jira.** Mỗi flow làm đúng việc của nó: cập nhật ticket (assignee, label, PL, Epic, status,
+   comment) là việc của **W1-02 / W1-04** qua handoff; W7 chỉ làm phần riêng của xuất data (kiểm template, PII,
+   chức danh, confirm, chuẩn bị mail xin approve).
+2. **Đồng ý phiếu duyệt AMS trước khi gửi mail cho sếp** (phiếu thông báo do lệnh ghép pack chèn).
+3. **Mail (gửi + đọc phản hồi) defer:** chưa có thông tin mail ⇒ làm các phần khác trước, phần mail làm sau.
+4. **Gắn Monitor là việc của W1 / W2**, theo đúng rule + logic hiện có, **không custom** cho 3 UC này.
+5. **Epic:** Thuốc (TADS) = `TADS-6550` · ICT (FADS) = `FADS-2445` · VAC (VADS) = `VADS-597`.
