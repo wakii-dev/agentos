@@ -88,6 +88,8 @@ Script **không khoá lại** keychain (build mobile chạy cùng lúc có thể
 
 Biến **không bí mật** của job (D-7): `COWORK_FEED_S3_ENDPOINT_CI=https://s3-han02.fptcloud.com` và `COWORK_RELEASE_BUCKET=agentos-cowork-releases-nonprod` (Jenkinsfile đặt ở stage 4; mặc định của script là `cowork-releases`), `APPLE_TEAM_ID=44KB27KZ38`, `COWORK_BUILD_KEYCHAIN` (đường file keychain), `COWORK_TOOLS_DIR` (mặc định `~/cowork-tools`), `AWS_REQUEST_CHECKSUM_CALCULATION=when_required`, `AWS_RESPONSE_CHECKSUM_VALIDATION=when_required` (Jenkinsfile đặt ở stage 4). Thiếu khoá ⇒ `updater_key_missing` / `updater_prev_key_missing` trước khi ký; map nhầm credential ⇒ cổng key id bắt trước upload. Khoá chỉ đi qua biến môi trường, không argv; không `set -x`; `post { always }` của stage 3 và 4 xoá file bí mật rồi kiểm lại (`secret_file_left`, `keychain_not_cleaned`).
 
+Đường đọc công khai của feed ci (từ 2026-12-01): `ci-agentos.frt.vn/cowork/updates/` → nginx `cowork-updates` → `s3-han02.fptcloud.com/agentos-cowork-releases-nonprod/updates/` (đọc ẩn danh `s3:GetObject`). `install-all.sh` bước 10b đặt mặc định này; `COWORK_FEED_HOST=` (rỗng) trả về MinIO trong cụm. NetworkPolicy của `cowork-updates` chưa có luật egress 443 (cụm hiện không cưỡng chế policy).
+
 ## A6. Feed
 
 | Feed | URL máy nhận | Prefix bucket | Khoá ký | Trạng thái |
