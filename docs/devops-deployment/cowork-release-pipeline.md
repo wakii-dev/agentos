@@ -213,7 +213,7 @@ VersionName = version của app (`x.y.z`); VersionCode = số build Jenkins (`BU
 
 ## A13. Job prod (spec R-16, §Design 21)
 
-**IT cần làm:** tạo một job Pipeline from SCM, cùng repo như job ci nhưng nhánh **`main`** (B 2026-12-01), script `infra/jenkins/cowork-release-prod.Jenkinsfile`. Không webhook, không trigger. Giới hạn quyền Build cho người được phát hành prod: bấm job là phát hành, không có bước duyệt thứ hai (ADR 0109). Credential dùng chung: `cowork-build-keychain`, `cowork-apple-notary-api`; không cần credential S3 hay khoá updater.
+**IT cần làm:** tạo một job Pipeline from SCM, cùng repo và nhánh cấu hình (`ci`, nơi đọc Jenkinsfile) như job ci, script `infra/jenkins/cowork-release-prod.Jenkinsfile`. Không webhook, không trigger. Giới hạn quyền Build cho người được phát hành prod: bấm job là phát hành, không có bước duyệt thứ hai (ADR 0109). Credential dùng chung: `cowork-build-keychain`, `cowork-apple-notary-api`; không cần credential S3 hay khoá updater.
 
 | Tham số | Mặc định | Ghi chú |
 |---|---|---|
@@ -333,4 +333,16 @@ Code đã có (chart `agentos-cowork-updates`), **mặc định tắt**. Thứ t
 5. Nghiệm thu: `GET https://oshin.frt.vn/cowork/updates/darwin-aarch64/latest.json` trả JSON (sau bản phát hành đầu), `PUT` trả 403.
 
 Một lượt chạy có `agentos-public-route` nhưng không có `agentos-cowork-updates` sẽ **gỡ** route `/cowork/updates`.
+
+## Chọn nhánh phát hành (`COWORK_RELEASE_BRANCH`, B 2026-12-01)
+
+| Job | Mặc định | Ghi chú |
+|---|---|---|
+| ci | `ci` | sửa được khi Build with Parameters |
+| prod | `main` | sửa được khi Build with Parameters |
+
+- Các bước pipeline lấy từ nhánh cấu hình trong job; **mã nguồn và script** lấy từ nhánh của tham số (stage `0 · source`). Nhánh quá cũ so với pipeline có thể thiếu script.
+- Mô tả build ghi `<nhánh> @ <commit>`.
+- **Rủi ro:** script của nhánh được chọn chạy cùng bí mật của job (khoá ký bản cập nhật, key S3). Chỉ cấp quyền Build cho người được tin giữ các bí mật đó.
+- Jenkins chỉ hiện tham số mới sau lần chạy đầu tiên.
 
