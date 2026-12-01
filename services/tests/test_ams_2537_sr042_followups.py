@@ -34,13 +34,15 @@ def _tool(name: str) -> dict:
     return next(t for t in doc["tools"] if t["name"] == name)
 
 
-@pytest.mark.parametrize("name", ["getFamilyByCustomer", "findFamilyCustomer"])
-def test_404_and_for_now_500_are_the_absent_answer(name):
-    """TEMPORARY (#2539): be-helpdesk answers 500 for every error, «no family» included."""
+@pytest.mark.parametrize(("name", "absent"), [
+    ("getFamilyByCustomer", [404]),  # #2539: «no family» is 404 now, 500 is a fault again
+    ("findFamilyCustomer", [404, 500]),  # TEMPORARY: «no customer» not verified on CI yet
+])
+def test_the_absent_statuses_of_the_family_reads(name, absent):
     from services.runtime.tools import mcp_aegis_result as ar
 
     schema = _tool(name)["output_schema"]
-    assert schema[ar.ABSENT_KEY] == [404, 500]
+    assert schema[ar.ABSENT_KEY] == absent
     assert "getFamilyById" != name and ar.ABSENT_KEY not in _tool("getFamilyById")["output_schema"]
 
 
@@ -107,15 +109,17 @@ def test_a_bare_cf_of_a_listed_person_counts():
     assert (got["use_listed"], got["ok_allowed"]) == (1, 1)
 
 
-def test_the_real_helpdesk_500_text_becomes_an_empty_family_answer():
-    """TADS-67775: «call failed, status: 500, response: {...Internal server error}»."""
+def test_the_real_helpdesk_404_is_no_family_and_500_is_a_fault_again():
+    """#2539 (called on CI 2026-12-01): «no family» answers 404 FamilyCore:00404; the 500 of
+    TADS-67775 is a system fault again (no B4 comment, the run goes to «Cần xử lý»)."""
     from services.runtime.tools.mcp_aegis_result import absent_output, upstream_status
 
-    result = {"isError": True, "content": [{"type": "text", "text": (
-        'call failed, status: 500, response: {"statusCode":500,'
-        '"message":"Internal server error"}')}]}
-    status = upstream_status(result)
-    assert status == 500
-    got = absent_output(_tool("getFamilyByCustomer")["output_schema"], status)
+    schema = _tool("getFamilyByCustomer")["output_schema"]
+    for code, msg in ((404, "Không tìm thấy thành viên với CustomerId x"),
+                      (500, "Internal server error")):
+        result = {"isError": True, "content": [{"type": "text", "text": (
+            f'call failed, status: {code}, response: {{"statusCode":{code},"message":"{msg}"}}')}]}
+        assert upstream_status(result) == code
+    got = absent_output(schema, 404)
     assert got is not None and not got.get("familyId")
-    assert absent_output(_tool("getFamilyByCustomer")["output_schema"], 502) is None
+    assert absent_output(schema, 500) is None and absent_output(schema, 502) is None
