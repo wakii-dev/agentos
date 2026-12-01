@@ -189,8 +189,12 @@ export const api = {
   },
 
   // ── Lịch sử / kết quả chạy (runs) ───────────────────────────────────────────
-  listRuns(params: { page?: number; page_size?: number } = {}): Promise<Paginated<RunBrief>> {
-    return call(`/v2/runs${qs({ ...params })}`);
+  listRuns(params: {
+    page?: number; page_size?: number; since?: string; status?: string[];
+    workflow_id?: string; q?: string; mine?: boolean;
+  } = {}): Promise<Paginated<RunBrief>> {
+    // `mine` chỉ gửi khi true (qs sẽ gửi cả "false"); `status` lặp khoá: status=a&status=b.
+    return call(`/v2/runs${qs({ ...params, mine: params.mine ? true : undefined })}`);
   },
   getRun(id: string): Promise<RunDetail> {
     return call(`/v2/runs/${encodeURIComponent(id)}`);

@@ -4,6 +4,7 @@
  * hay in id thô. Nạp toàn bộ `GET /v2/workflows` (phân trang, có trần) vào một Map, cache chung theo
  * queryKey nên nhiều màn không gọi lặp. Lỗi tải ⇒ Map rỗng (màn hiện id nhỏ làm dự phòng, KHÔNG sập).
  */
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { workflowDisplayName } from "@/lib/workflowName";
@@ -27,6 +28,8 @@ export function useWorkflowNames(): {
   /** Tên quy trình theo id; `undefined` khi chưa tra được (đang tải, lỗi, hoặc id không còn); `""` khi quy trình KHÔNG có tên. */
   nameOf: (id: string) => string | undefined;
   loading: boolean;
+  /** Toàn bộ quy trình đã nạp (id + tên; tên có thể rỗng) — nguồn cho ô lọc theo quy trình. */
+  items: ReadonlyArray<{ workflow_id: string; workflow_name: string }>;
 } {
   const q = useQuery({
     queryKey: WORKFLOW_NAMES_KEY,
@@ -35,7 +38,11 @@ export function useWorkflowNames(): {
     retry: false,
   });
   const names = q.data;
-  return { nameOf: (id) => names?.get(id), loading: q.isLoading };
+  const items = useMemo(
+    () => [...(names ?? new Map<string, string>())].map(([workflow_id, workflow_name]) => ({ workflow_id, workflow_name })),
+    [names],
+  );
+  return { nameOf: (id) => names?.get(id), loading: q.isLoading, items };
 }
 
 export interface WorkflowOption {

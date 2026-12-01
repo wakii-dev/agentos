@@ -54,7 +54,7 @@ export function SessionsPage() {
       )}
 
       {page.isLoading && <Spinner label={t(MSG.loading)} />}
-      {page.error && <ErrorNote message={t(MSG.loadError)} />}
+      {page.error && <ErrorNote message={t(MSG.loadError)} onRetry={page.refetch} />}
       {/* Lỗi mở màn chụp (vd không mint được vé WS — TD-0148) khi modal chụp chưa mở. */}
       {page.captureError && !page.capture && <ErrorNote message={page.captureError} />}
       {!page.isLoading && !page.error && page.sessions.length === 0 && (

@@ -14,6 +14,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { RunsPage } from "@/pages/Runs";
 import { api } from "@/lib/api";
+import { WAITING_RUN_STATUSES } from "@/lib/labels";
 import type { Paginated, RunBrief } from "@/lib/types";
 
 const NOW = new Date().toISOString();
@@ -70,10 +71,12 @@ describe("RunsPage — tab Đang chờ", () => {
     expect(screen.getByRole("button", { name: "Đang chờ" })).toBeTruthy();
   });
 
-  it("ca làm đỗ chờ đăng nhập nằm trong tab, ca làm đã xong thì không", async () => {
+  // Sửa theo spec ui-ux-polish-wave-1 R-B4: lọc do MÁY CHỦ (status=…), không còn lọc client trên trang;
+  // test cũ chốt lọc client nên đổi sang chốt tham số gửi đi + bảng hiện đúng phần máy chủ trả.
+  it("tab Đang chờ gửi đủ tập WAITING_RUN_STATUSES (có chờ đăng nhập) và hiện đúng ca máy chủ trả", async () => {
+    const spy = vi.spyOn(api, "listRuns").mockImplementation(async (p) => page(p?.status ? RUNS.slice(0, 2) : RUNS));
     renderPage();
     await screen.findAllByText("Đối soát ví");
-    // Tên quy trình cũng nằm trong ô lọc ⇒ đối chiếu trong bảng.
     const rows = () => within(screen.getByRole("table"));
 
     fireEvent.click(screen.getByRole("button", { name: "Đang chờ" }));
@@ -81,6 +84,8 @@ describe("RunsPage — tab Đang chờ", () => {
     await waitFor(() => expect(rows().queryByText("Đối soát ví")).toBeNull());
     expect(rows().getByText("Xin nghỉ phép")).toBeTruthy();
     expect(rows().getByText("Tạm ứng công tác")).toBeTruthy();
+    expect(spy.mock.calls.at(-1)![0]!.status).toEqual([...WAITING_RUN_STATUSES]);
+    expect(WAITING_RUN_STATUSES).toContain("awaiting_login");
   });
 
   it("Badge hiện nhãn tiếng Việt, không lọt chuỗi máy `awaiting_login`", async () => {
@@ -90,8 +95,9 @@ describe("RunsPage — tab Đang chờ", () => {
     expect(screen.queryByText("awaiting_login")).toBeNull();
   });
 
-  it("tab Lỗi vẫn chỉ giữ ca làm lỗi (không kéo theo trạng thái đỗ)", async () => {
-    vi.spyOn(api, "listRuns").mockResolvedValue(page([...RUNS, run("run_bad", "failed", "Nộp thuế")]));
+  it("tab Lỗi chỉ gửi status=failed (không kéo theo trạng thái đỗ) và hiện ca máy chủ trả", async () => {
+    const bad = run("run_bad", "failed", "Nộp thuế");
+    const spy = vi.spyOn(api, "listRuns").mockImplementation(async (p) => page(p?.status ? [bad] : [...RUNS, bad]));
     renderPage();
     await screen.findAllByText("Xin nghỉ phép");
     const rows = () => within(screen.getByRole("table"));
@@ -100,6 +106,7 @@ describe("RunsPage — tab Đang chờ", () => {
 
     await waitFor(() => expect(rows().queryByText("Xin nghỉ phép")).toBeNull());
     expect(rows().getByText("Nộp thuế")).toBeTruthy();
+    expect(spy.mock.calls.at(-1)![0]!.status).toEqual(["failed"]);
   });
 });
 
