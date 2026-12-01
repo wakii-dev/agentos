@@ -231,7 +231,7 @@ def test_sr_10_1_hands_w1_04_a_result_and_cause_it_accepts(system, granted, resu
     item_key, so two systems' conclusions are never deduped into one."""
     from services.runtime.triggers.targets import check_declared_inputs
 
-    assert (_wf(W6, SR10)["version"], _wf(W6, GRANT)["version"]) == ("2.1.0", "2.1.0")  # #2611 (2.0.0: #2551 no Tailieu)
+    assert (_wf(W6, SR10)["version"], _wf(W6, GRANT)["version"]) == ("2.1.0", "2.2.0")  # #2611, #2615 (2.0.0: #2551 no Tailieu)
     assert not any("wf_ams_w1_04" in json.dumps(s.get("params") or {})
                    for s in _steps(W6, SR10).values())
     child = _steps(W6, GRANT)
