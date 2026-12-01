@@ -523,8 +523,8 @@ def test_the_two_hand_offs_are_disjoint_and_cover_every_conclusion_but_the_stops
     w102 = STEPS["s03f_handoff"]["guard"]
     to104 = set(re.findall(r"'([a-z_]+)'", w104))
     to102 = set(re.findall(r"'([a-z_]+)'", w102))
-    assert to102 == {"spec_mismatch", "spec_unchecked"}
-    assert to104 == {"need_input", "need_media", "product_unresolved", "spec_match", "lookup_error"}
+    assert to102 == {"spec_mismatch", "spec_unchecked", "spec_match"}
+    assert to104 == {"need_input", "need_media", "product_unresolved", "lookup_error"}
     assert not to104 & to102
     assert set(FACTS) - to104 - to102 == {"ticket_unreadable", "no_monitor", "manual_check"}
 
@@ -551,7 +551,8 @@ def test_the_w1_04_sentences_greet_only_the_requester(check_id):
     assert "[~reporter]" not in got["reply_greeting"]
     assert got["reporter"] is None and got["reporter_name"] is None
     assert got["reply_result"] and got["reply_cause"] and got["reply_action"]
-    assert ("Monitor" in got["reply_action"]) == (check_id == "lookup_error")
+    assert ("Monitor kiểm tra" in got["reply_action"]) == (check_id == "lookup_error")
+    assert ("nhờ Monitor/AMS hỗ trợ mở lại" in got["reply_action"]) == (check_id == "spec_match")
     assert "1. Confirm" not in " ".join(str(got[k]) for k in ("reply_result", "reply_cause", "reply_action"))
 
 
@@ -584,7 +585,9 @@ def test_the_ticket_note_lists_each_spec_and_never_tells_ams_what_to_do():
     assert "Thông số chưa đối chiếu được:" in unc["ticket_note"] and "Chưa tìm thấy SKU 1" in unc["ticket_note"]
     assert "||Thông số||" not in unc["ticket_note"]
     assert "AMS" not in unc["ticket_note"]
-    assert _derive("s03d_ticket_note", {**NOTE, "check_id": "spec_match"})["ticket_note"] == ""
+    ok_note = _derive("s03d_ticket_note", {**NOTE, "check_id": "spec_match", "n_compared": 2, "n_ok": 2, "n_mismatch": 0})["ticket_note"]
+    assert "Requester báo: thông số RAM, Trọng lượng\nSKU: 99022001\nKết luận: Khớp 2/2 thông số giữa PIM portal và trang Web." == ok_note
+    assert "AMS" not in ok_note and "||Thông số||" not in ok_note
 
 
 # ── s02e on a real-size product page (AD-25): no list is looped inside a loop over itself ──────
@@ -727,11 +730,14 @@ def test_conclusion_pl_and_per_spec_sentences_in_ticket_note_and_w1_04_reply():
     assert unc["conclusion_pl"] == "" and unc["evidence_files"] == []
     assert unc["handoff_skip_narrative"] is True
     ok = _derive("s03d_ticket_note", {**base, "check_id": "spec_match", "n_compared": 2, "n_ok": 2, "n_mismatch": 0})
-    assert ok["conclusion_pl"] == "" and ok["reply_greeting"] == GREET
-    assert "||Thông số||" not in ok["reply_cause"]
+    assert ok["conclusion_pl"] == "ICT2.1" and ok["handoff_pl_classify_only"] is True
+    assert ok["handoff_reply_only"] is True and ok["handoff_reply_to_testing"] is True
+    assert ok["reply_greeting"] == GREET
+    assert "||Thông số||" not in ok["reply_cause"] and "||Thông số||" not in ok["reply_text"]
     assert "Đã đối chiếu 2 thông số: 2 khớp." in ok["reply_cause"]
-    assert "Chi tiết trong ảnh đính kèm." in ok["reply_cause"]
-    assert ok["evidence_files"] == [{"ref": "minio://x", "filename": "inc-02-2-evidence-run_001.png"}]
+    assert "Chi tiết trong ảnh đính kèm." in ok["reply_cause"] and "Chi tiết trong ảnh đính kèm." in ok["reply_text"]
+    assert "Nguyên nhân:" not in ok["reply_text"] and "mở lại ticket" in ok["reply_text"]
+    assert ok["evidence_files"] == [] and ok["has_evidence"] is True
     err = _derive("s03d_ticket_note", {**base, "check_id": "lookup_error"})
     assert err["evidence_files"] == [] and err["reply_greeting"] == ""
 

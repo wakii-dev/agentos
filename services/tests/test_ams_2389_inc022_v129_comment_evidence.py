@@ -135,7 +135,7 @@ def _noto_cmaps() -> tuple[set[int], set[int]]:
 
 def test_v129_version_strategies_and_skip_narrative_contract_red_when_removed():
     wf = _wf()
-    assert (wf["version"], wf["status"]) == ("1.2.9", "published")
+    assert (wf["version"], wf["status"]) == ("1.3.0", "published")
     assert wf["definition"]["mcp_server_strategies"] == {
         "ict-pim-portal-read": "item_actor_sso",
         "ict-product-read": "item_actor_sso",
@@ -274,20 +274,41 @@ def test_fads_52837_spec_match_no_table_no_repetition_with_and_without_image():
     assert cmp_out["wiki_table"] == ""
 
     note = _note_from_cmp(cmp_out, "spec_match")
-    assert len(note["evidence_files"]) == 1
-    reply, ready, leaks = _render_w104(note)
+    assert note["evidence_files"] == [] and note["has_evidence"] is True
+    # 1.3.0 passes reply_body=reply_text via W1-02 -> W1-04 (no 'Nguyên nhân:' label)
+    s1b = W104_STEPS["s01b_reply_check"]
+    r_w4 = {k: None for k in s1b["inputs"]["rows"][0]}
+    r_w4.update({
+        "issue_key": "FADS-52837",
+        "result": note["reply_result"],
+        "cause": note["reply_cause"],
+        "requester_action": note["reply_action"],
+        "keep_status": False,
+        "greeting": note["reply_greeting"],
+        "reply_body": note["reply_text"],
+    })
+    out_w4 = asyncio.run(
+        derive_column.execute(s1b["params"], pd.DataFrame([r_w4]), OpContext(expr=ExprEngine()))
+    ).iloc[0]
+    reply, ready, leaks = str(out_w4["reply_text"]), int(out_w4["ready"]), list(out_w4["leaks"])
     assert (ready, leaks) == (1, [])
     assert "||Thông số||" not in reply and "|Kích thước|" not in reply and "290 x 400 x 1000 mm" not in reply
     assert reply.startswith("Dear anh/chị [~nv.mau02],\n")
     assert "Kết quả: Thông số SKU 00907960 trên trang Web khớp dữ liệu PIM portal." in reply
-    assert "Nguyên nhân: Requester báo: Kích thước, Công suất\nĐã đối chiếu 2 thông số: 2 khớp. Chi tiết trong ảnh đính kèm." in reply
-    assert "Anh/chị làm mới trang sản phẩm rồi kiểm tra lại" in reply
+    assert "Nguyên nhân:" not in reply
+    assert "Requester báo: Kích thước, Công suất\nĐã đối chiếu 2 thông số: 2 khớp. Chi tiết trong ảnh đính kèm." in reply
+    assert "Anh/chị làm mới trang sản phẩm rồi kiểm tra lại" in reply and "mở lại ticket" in reply
     assert "đều khớp" not in reply and "Kết luận:" not in reply  # no repetition across result/cause/conclusion
 
-    # Without image -> evidence_files empty, no mention of ảnh đính kèm
+    # Without image -> has_evidence=False, no mention of ảnh đính kèm
     note_no_ev = _note_from_cmp(cmp_out, "spec_match", evidence_ref="")
-    assert note_no_ev["evidence_files"] == []
-    reply_no_ev, ready2, leaks2 = _render_w104(note_no_ev)
+    assert note_no_ev["evidence_files"] == [] and note_no_ev["has_evidence"] is False
+    r_w4_no = {**r_w4, "result": note_no_ev["reply_result"], "cause": note_no_ev["reply_cause"],
+               "requester_action": note_no_ev["reply_action"], "reply_body": note_no_ev["reply_text"]}
+    out_w4_no = asyncio.run(
+        derive_column.execute(s1b["params"], pd.DataFrame([r_w4_no]), OpContext(expr=ExprEngine()))
+    ).iloc[0]
+    reply_no_ev, ready2, leaks2 = str(out_w4_no["reply_text"]), int(out_w4_no["ready"]), list(out_w4_no["leaks"])
     assert (ready2, leaks2) == (1, [])
     assert "ảnh đính kèm" not in reply_no_ev
     assert "Đã đối chiếu 2 thông số: 2 khớp." in reply_no_ev

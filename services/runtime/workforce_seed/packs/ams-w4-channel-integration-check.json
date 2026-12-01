@@ -16,7 +16,8 @@
     "#2321 (2026-11-27, spec ams-inc-02-1-aegis T-9 / AD-5): wf_ams_inc_02_1 1.2.2 tested → published (vào luồng W1 tự động cùng năm dòng từ khoá FADS của AD-14 và allowed target của W1-01). Định nghĩa bước không đổi; widen_contracts thêm các đầu vào chuyển giao chung của W1-01 dưới dạng handoff_only (advanced, không bắt buộc).",
     "#2389 (owner 2026-11-30, item 69, spec ams-inc-02-2-aegis AD-29): wf_ams_inc_02_2 1.2.6 → 1.2.7 — status 'published' → 'tested' (tạm dừng trên CI tới khi sửa xong lỗi đọc giá trị PIM khiến 1.2.6 báo lệch nhầm và tự gắn PL ICT2.1 / DoanNT19). Steps, inputs, bảng PL và các workflow khác không đổi.",
     "#2389 (owner 2026-11-30, item 69, spec ams-inc-02-2-aegis AD-30): wf_ams_inc_02_2 1.2.7 (tested) → 1.2.8 (published) — sửa 5 luật so thông số tổng quát (Luật 1: PIM luôn lấy value, name chỉ làm đơn vị khi unit khác rỗng và name hợp lệ, không hiển thị mã unit, giữ chống lặp; Luật 2: Web chỉ so displayValue + unit, bỏ khớp value HOẶC displayValue, hỗ trợ 0 / true-false / mảng như FE estore gồm Bit 0/1 khi Web trả boolean; Luật 3: đơn vị trong ngoặc cuối nhãn PIM chỉ khớp khi số và đơn vị ngoặc hợp lệ bằng web; Luật 4: bỏ both_empty khỏi comment/ảnh/ok_summary/tổng, hỏi đúng thông số trống cả hai ghi 1 câu ngắn không bảng/ảnh rỗng; Luật 5: gỡ req_exp hết kéo Đồ họa, tách Requester báo khỏi Phạm vi đối chiếu mở rộng). Bỏ Luật 6 môi trường theo quyết định owner (giống INC-02.1/02.3; lưu ý vận hành ghi trong spec). Đã kiểm chứng dữ liệu thật chỉ-đọc CI trên 6 SKU thuộc 6 ngành hàng (0 FP, 0 FN).",
-    "#2389 (owner 2026-11-30, spec ams-inc-02-2-aegis AD-31): wf_ams_inc_02_2 1.2.8 → 1.2.9 — s03f_handoff truyền skip_narrative: true sang WF-W1-02 (khuôn #2488); comment ngắn gọn chỉ liệt kê dòng lệch (spec_mismatch) / mục riêng dòng chưa đối chiếu được (spec_unchecked hoặc hỗn hợp, tách khỏi dòng lệch), không liệt kê dòng khớp (kể cả ok_lines/ok_summary), giữ tổng độ dài ticket_note <= 3.900 ký tự (dưới trần 4.000 của W1-02 s02e_transform, luôn đủ đầu/tổng/Kết luận, chỉ bỏ nguyên dòng, rút gọn ô dài với «…» giữ đoạn quanh chỗ khác nhau, đếm chính xác còn N/M dòng), spec_match (W1-04) bỏ bảng và không lặp ý result/cause/kết luận (giới hạn phần đầu khi nêu nhiều thông số), chỉ nhắc «trong ảnh đính kèm» khi thật sự có ảnh; ảnh bằng chứng s03c_evidence giữ đủ mọi dòng và giá trị đầy đủ, bỏ tên server nội bộ và «aegis», chỉ nêu OCR khi chạy kênh App, thay mũi tên thiếu glyph (↔/→/⇒) bằng chữ thường. Luật so sánh, PL, Assignee, 5 mcp_server_strategies và workflow khác không đổi."
+    "#2389 (owner 2026-11-30, spec ams-inc-02-2-aegis AD-31): wf_ams_inc_02_2 1.2.8 → 1.2.9 — s03f_handoff truyền skip_narrative: true sang WF-W1-02 (khuôn #2488); comment ngắn gọn chỉ liệt kê dòng lệch (spec_mismatch) / mục riêng dòng chưa đối chiếu được (spec_unchecked hoặc hỗn hợp, tách khỏi dòng lệch), không liệt kê dòng khớp (kể cả ok_lines/ok_summary), giữ tổng độ dài ticket_note <= 3.900 ký tự (dưới trần 4.000 của W1-02 s02e_transform, luôn đủ đầu/tổng/Kết luận, chỉ bỏ nguyên dòng, rút gọn ô dài với «…» giữ đoạn quanh chỗ khác nhau, đếm chính xác còn N/M dòng), spec_match (W1-04) bỏ bảng và không lặp ý result/cause/kết luận (giới hạn phần đầu khi nêu nhiều thông số), chỉ nhắc «trong ảnh đính kèm» khi thật sự có ảnh; ảnh bằng chứng s03c_evidence giữ đủ mọi dòng và giá trị đầy đủ, bỏ tên server nội bộ và «aegis», chỉ nêu OCR khi chạy kênh App, thay mũi tên thiếu glyph (↔/→/⇒) bằng chữ thường. Luật so sánh, PL, Assignee, 5 mcp_server_strategies và workflow khác không đổi.",
+    "#2602 (Refs #2389, #2506, #2515; owner approve spec ams-inc-02-2-aegis 2026-12-01, AD-32..AD-36): wf_ams_inc_02_2 1.2.9 → 1.3.0 + ams_w4_conclusions 1.1.0 → 1.2.0 — (1) Đưa ca khớp (spec_match, gồm cả all_named_empty) từ s03e_reply_handoff sang s03f_handoff → wf_ams_w1_02 → wf_ams_w1_04 với PL = ICT2.1 (ams_w4_conclusions 1.2.0), pl_classify_only = true, reply_only = true, reply_to_testing = true, skip_narrative = true (chuyển 3. Testing, giữ Assignee theo luật W1-02, đính 1 ảnh PNG từ W1-02, 0 ảnh ở all_named_empty); (2) Thêm match_note ngắn tất định vào ticket_note ca khớp (SKU, phạm vi, số thông số, kênh; không chứa run_id/ngẫu nhiên) để body_key/override_comment của W1-02 1.55.1 (#2589) không chỉ còn câu chung; (3) Bổ sung câu nhắc mở lại ticket (không lộ tên trạng thái Jira nội bộ, có dự phòng Monitor/AMS) cho cả ca khớp thường và all_named_empty, bỏ nhãn «Nguyên nhân:» qua reply_text → W1-04.reply_body; (4) Câu kết luận ảnh bằng chứng s02e.evidence_conclusion động theo đúng kênh & loại lệch (và s03a.spec_mismatch trung tính); lọc markup requester và kiểm chặt reporter_name. Giữ nguyên 39 ca ngoài spec_match, W1, engine, aegis, 5 mcp_server_strategies, 47 input và 6 workflow W4 khác."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -278,9 +279,17 @@
           "pl": "ICT2.1",
           "project": "FADS",
           "use_case": "INC-02.2"
+        },
+        {
+          "conclusion": "spec_match",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "ICT2.1",
+          "project": "FADS",
+          "use_case": "INC-02.2"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "columns": [
@@ -4342,7 +4351,7 @@
                 },
                 {
                   "as": "mis_clean",
-                  "expr": "[{'name': text_replace(text_replace(text_replace(r['name'], '\\r', ' '), '\\n', ' '), '|', '/'), 'pim': text_replace(text_replace(text_replace(r['pim'], '\\r', ' '), '\\n', ' '), '|', '/'), 'fe': text_replace(text_replace(text_replace(r['fe'], '\\r', ' '), '\\n', ' '), '|', '/'), 'img': text_replace(text_replace(text_replace(r['img'], '\\r', ' '), '\\n', ' '), '|', '/'), 'st': text_replace(text_replace(text_replace(r['state_text'], '\\r', ' '), '\\n', ' '), '|', '/'), 'state': r['state']} for r in col['table_pick']]"
+                  "expr": "[{'name': text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(r['name']), '\\r', ' '), '\\n', ' '), '|', '/'), '[~', '('), '{', '('), '}', ')') or '—', 'pim': text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(r['pim']), '\\r', ' '), '\\n', ' '), '|', '/'), '[~', '('), '{', '('), '}', ')') or '—', 'fe': text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(r['fe']), '\\r', ' '), '\\n', ' '), '|', '/'), '[~', '('), '{', '('), '}', ')') or '—', 'img': (text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(r['img']), '\\r', ' '), '\\n', ' '), '|', '/'), '[~', '('), '{', '('), '}', ')') or '—') if col['app'] else '', 'st': text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(r['state_text']), '\\r', ' '), '\\n', ' '), '|', '/'), '[~', '('), '{', '('), '}', ')') or '—', 'state': r['state']} for r in col['table_pick']]"
                 },
                 {
                   "as": "mis_b0",
@@ -4403,6 +4412,22 @@
                 {
                   "as": "summary_line",
                   "expr": "'' if col['n_compared'] == 0 else ('Đã đối chiếu ' + str(col['n_compared']) + ' thông số: ' + str(col['n_ok']) + ' khớp' + ((', ' + str(col['n_mismatch']) + ' lệch') if (col['n_mismatch'] > 0 or col['n_unchecked'] > 0) else '') + ((', ' + str(col['n_unchecked']) + ' chưa đối chiếu được') if col['n_unchecked'] > 0 else '') + '.')"
+                },
+                {
+                  "as": "mis_states",
+                  "expr": "set([r['state'] for r in col['mismatch_rows']])"
+                },
+                {
+                  "as": "mis_kinds",
+                  "expr": "[lbl for st, lbl in [['fe_missing', 'Web không hiển thị'], ['missing_unit', 'Web thiếu đơn vị'], ['duplicate_unit', 'Web lặp đơn vị'], ['value_mismatch', 'Web khác PIM'], ['image_mismatch', 'Ảnh App khác PIM'], ['image_missing', 'Ảnh App thiếu thông số'], ['be_missing', 'PIM chưa có giá trị']] if st in col['mis_states']]"
+                },
+                {
+                  "as": "mis_target",
+                  "expr": "'trang Web và ảnh App' if (any([s in col['mis_states'] for s in ['fe_missing', 'missing_unit', 'duplicate_unit', 'value_mismatch']]) and any([s in col['mis_states'] for s in ['image_mismatch', 'image_missing']])) else ('ảnh App' if any([s in col['mis_states'] for s in ['image_mismatch', 'image_missing']]) else ('trang Web' if (any([s in col['mis_states'] for s in ['fe_missing', 'missing_unit', 'duplicate_unit', 'value_mismatch']]) or not col['app']) else ('trang Web và ảnh App' if col['fe_read'] else 'ảnh App')))"
+                },
+                {
+                  "as": "evidence_conclusion",
+                  "expr": "('Lệch ' + str(col['n_mismatch']) + '/' + str(col['n_compared']) + ' thông số giữa PIM portal và ' + col['mis_target'] + ((' (' + join_text(col['mis_kinds'], '; ') + ')') if len(col['mis_kinds']) > 0 else '') + ((', còn ' + str(col['n_unchecked']) + ' thông số chưa đối chiếu được') if col['n_unchecked'] > 0 else '') + ' — gán PL ICT2.1 (WebFPTShop, CMS, OmniSupport)') if col['n_mismatch'] > 0 else (('Chưa đối chiếu được ' + str(col['n_unchecked']) + '/' + str(col['n_compared']) + ' thông số giữa PIM portal và ' + ('ảnh App' if col['app'] else 'trang Web') + ' (chưa ghi nhận lệch) — cần kiểm tay') if col['n_unchecked'] > 0 else ('Thông số trên ' + ('trang Web và ảnh App' if (col['app'] and col['fe_read']) else ('ảnh App' if col['app'] else 'trang Web')) + ' khớp dữ liệu PIM portal — phản hồi Requester'))"
                 },
                 {
                   "as": "fe_item",
@@ -4614,7 +4639,7 @@
                     }
                   ],
                   "id": "spec_mismatch",
-                  "reason": "Thông số trên trang (web / ảnh App) lệch PIM portal hoặc PIM chưa có giá trị — gán PL ICT2.1 (WebFPTShop, CMS, OmniSupport)",
+                  "reason": "Thông số đối chiếu có sai lệch với PIM portal — gán PL ICT2.1 (WebFPTShop, CMS, OmniSupport)",
                   "severity": "info"
                 },
                 {
@@ -4749,7 +4774,7 @@
               "header": [
                 {
                   "channel": "${s02e_spec_compare.rows_derived.0.channel_label}",
-                  "conclusion": "${s03a_detect.decisions.0.reason}",
+                  "conclusion": "${s02e_spec_compare.rows_derived.0.evidence_conclusion}",
                   "sku": "${s02e_spec_compare.rows_derived.0.sku_label}"
                 }
               ],
@@ -4818,6 +4843,7 @@
                   "ok_lines": "${s02e_spec_compare.rows_derived.0.ok_lines}",
                   "ok_names": "${s02e_spec_compare.rows_derived.0.ok_names}",
                   "pim_note": "${s02e_spec_compare.rows_derived.0.pim_note}",
+                  "pl_in": "${pl?}",
                   "product_line": "${s02e_spec_compare.rows_derived.0.product_line}",
                   "project_key": "${project_key}",
                   "reason": "${s03a_detect.decisions.0.reason?}",
@@ -4851,8 +4877,12 @@
                   "expr": "([cell_text(map_value('pl', r, '')) for r in (col['conclusions_cfg'] or []) if r and cell_text(map_value('use_case', r, '')) == 'INC-02.2' and cell_text(map_value('conclusion', r, '')) == cell_text(col['check_id']) and (cell_text(col['project_key']) == '' or cell_text(col['project_key']) in [regex_extract(p, '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) for p in split_text(cell_text(map_value('project', r, '')), ',')])] + [''])[0]"
                 },
                 {
+                  "as": "is_spec_match",
+                  "expr": "col['check_id'] == 'spec_match'"
+                },
+                {
                   "as": "evidence_files",
-                  "expr": "[{'ref': col['evidence_ref'], 'filename': cell_text(col['evidence_filename'])}] if col['check_id'] == 'spec_match' and num(col['n_compared'] or 0) > 0 and cell_text(col['evidence_ref']) != '' and cell_text(col['evidence_filename']) != '' else []"
+                  "expr": "[]"
                 },
                 {
                   "as": "all_named_empty",
@@ -4864,43 +4894,87 @@
                 },
                 {
                   "as": "has_evidence",
-                  "expr": "col['evidence_ref'] != ''"
+                  "expr": "col['evidence_ref'] != '' and num(col['n_compared'] or 0) > 0"
                 },
                 {
                   "as": "handoff_skip_narrative",
                   "expr": "True"
                 },
                 {
+                  "as": "handoff_pl_classify_only",
+                  "expr": "True if col['is_spec_match'] else False"
+                },
+                {
+                  "as": "handoff_pl",
+                  "expr": "col['conclusion_pl'] if col['is_spec_match'] else (cell_text(col['pl_in']) or col['conclusion_pl'])"
+                },
+                {
+                  "as": "handoff_reply_only",
+                  "expr": "True if col['is_spec_match'] else False"
+                },
+                {
+                  "as": "handoff_reply_to_testing",
+                  "expr": "True if col['is_spec_match'] else False"
+                },
+                {
                   "as": "no_named_note",
                   "expr": "'Không xác định được thông số requester nêu (đã so toàn bộ thông số của SKU) — ' if num(col['named_rows_n'] or 0) == 0 and not col['all_named_empty'] else ''"
                 },
                 {
+                  "as": "rep_s",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['reported_summary'])[:500], '\\r', ' '), '\\n', ' '), '|', '/'), '[~', '('), '{', '('), '}', ')')"
+                },
+                {
                   "as": "rep_c",
-                  "expr": "(cell_text(col['reported_summary'])[:259] + '…') if len(cell_text(col['reported_summary'])) > 260 else (cell_text(col['reported_summary']) or 'chưa nêu tên thông số cụ thể')"
+                  "expr": "(col['rep_s'][:259] + '…') if len(col['rep_s']) > 260 else (col['rep_s'] or 'chưa nêu tên thông số cụ thể')"
+                },
+                {
+                  "as": "exp_s",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['expanded_scope'])[:500], '\\r', ' '), '\\n', ' '), '|', '/'), '[~', '('), '{', '('), '}', ')')"
                 },
                 {
                   "as": "exp_c",
-                  "expr": "(cell_text(col['expanded_scope'])[:239] + '…') if len(cell_text(col['expanded_scope'])) > 240 else cell_text(col['expanded_scope'])"
+                  "expr": "(col['exp_s'][:239] + '…') if len(col['exp_s']) > 240 else col['exp_s']"
+                },
+                {
+                  "as": "sku_s",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['sku_label'])[:300], '\\r', ' '), '\\n', ' '), '|', '/'), '[~', '('), '{', '('), '}', ')')"
                 },
                 {
                   "as": "sku_c",
-                  "expr": "(cell_text(col['sku_label'])[:119] + '…') if len(cell_text(col['sku_label'])) > 120 else cell_text(col['sku_label'])"
+                  "expr": "((col['sku_s'][:119] + '…') if len(col['sku_s']) > 120 else col['sku_s']) or '—'"
+                },
+                {
+                  "as": "def_s",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['default_note'])[:300], '\\r', ' '), '\\n', ' '), '|', '/'), '[~', '('), '{', '('), '}', ')')"
                 },
                 {
                   "as": "def_c",
-                  "expr": "(cell_text(col['default_note'])[:119] + '…') if len(cell_text(col['default_note'])) > 120 else cell_text(col['default_note'])"
+                  "expr": "(col['def_s'][:119] + '…') if len(col['def_s']) > 120 else col['def_s']"
+                },
+                {
+                  "as": "typ_s",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['typed_note'])[:300], '\\r', ' '), '\\n', ' '), '|', '/'), '[~', '('), '{', '('), '}', ')')"
                 },
                 {
                   "as": "typ_c",
-                  "expr": "(cell_text(col['typed_note'])[:119] + '…') if len(cell_text(col['typed_note'])) > 120 else cell_text(col['typed_note'])"
+                  "expr": "(col['typ_s'][:119] + '…') if len(col['typ_s']) > 120 else col['typ_s']"
+                },
+                {
+                  "as": "pim_s",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['pim_note'])[:400], '\\r', ' '), '\\n', ' '), '|', '/'), '[~', '('), '{', '('), '}', ')')"
                 },
                 {
                   "as": "pim_c",
-                  "expr": "(cell_text(col['pim_note'])[:199] + '…') if len(cell_text(col['pim_note'])) > 200 else cell_text(col['pim_note'])"
+                  "expr": "(col['pim_s'][:199] + '…') if len(col['pim_s']) > 200 else col['pim_s']"
+                },
+                {
+                  "as": "be_s",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['both_empty_named_text'])[:400], '\\r', ' '), '\\n', ' '), '|', '/'), '[~', '('), '{', '('), '}', ')')"
                 },
                 {
                   "as": "be_c",
-                  "expr": "(cell_text(col['both_empty_named_text'])[:199] + '…') if len(cell_text(col['both_empty_named_text'])) > 200 else cell_text(col['both_empty_named_text'])"
+                  "expr": "((col['be_s'][:199] + '…') if len(col['be_s']) > 200 else col['be_s']) or '—'"
                 },
                 {
                   "as": "header_block",
@@ -4995,8 +5069,12 @@
                   "expr": "col['header_block'] + (('\\n\\n' + col['mismatch_block']) if col['mismatch_block'] != '' else '') + (('\\n\\n' + col['unchecked_section']) if col['unchecked_section'] != '' else '') + (('\\n\\n' + col['summary_with_ev']) if col['summary_with_ev'] != '' else '')"
                 },
                 {
+                  "as": "match_note",
+                  "expr": "(col['header_block'] + ('\\nKết luận: ' + str(int(num(col['n_both_empty_named'] or 0))) + ' thông số requester nêu (' + col['be_c'] + ') hiện chưa có dữ liệu trên cả PIM portal và ' + ('trang Web' if cell_text(col['channel_label']) == 'Web' else ('ứng dụng App' if 'App' in cell_text(col['channel_label']) else (cell_text(col['channel_label']) or 'kênh hiển thị'))) + '.' if col['all_named_empty'] else '\\nKết luận: ' + col['no_named_note'] + 'Khớp ' + str(int(num(col['n_ok'] or col['n_compared'] or 0))) + '/' + str(int(num(col['n_compared'] or 0))) + ' thông số giữa PIM portal và ' + ('trang Web' if cell_text(col['channel_label']) == 'Web' else ('ứng dụng App' if 'App' in cell_text(col['channel_label']) else (cell_text(col['channel_label']) or 'kênh hiển thị'))) + '.')) if col['is_spec_match'] else ''"
+                },
+                {
                   "as": "ticket_note",
-                  "expr": "(col['table_block'] + col['concl_line']) if col['check_id'] in ['spec_mismatch', 'spec_unchecked'] else ''"
+                  "expr": "(col['table_block'] + col['concl_line']) if col['check_id'] in ['spec_mismatch', 'spec_unchecked'] else (col['match_note'] if col['is_spec_match'] else '')"
                 },
                 {
                   "as": "reply_result",
@@ -5004,15 +5082,23 @@
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "((('Requester báo: ' + (col['rep_c'] if cell_text(col['reported_summary']) != '' else col['be_c']) + '. Cả hai hệ thống đều chưa có dữ liệu cho thông số này nên trang sản phẩm không hiển thị.') if col['all_named_empty'] else ('Requester báo: ' + col['rep_c'] + (('\\nPhạm vi đối chiếu (quy trình mở rộng): ' + col['exp_c']) if col['exp_c'] != '' else '') + '\\n' + col['no_named_note'] + 'Đã đối chiếu ' + str(int(num(col['n_compared'] or 0))) + ' thông số: ' + str(int(num(col['n_ok'] or col['n_compared'] or 0))) + ' khớp.' + (' Chi tiết trong ảnh đính kèm.' if len(col['evidence_files']) > 0 else ''))) if col['check_id'] == 'spec_match' else (join_text(col['missing_lines'] or [], ' ') if col['check_id'] == 'need_input' else (join_text(col['media_lines'] or [], ' ') if col['check_id'] == 'need_media' else (cell_text(col['product_line']) if col['check_id'] == 'product_unresolved' else (join_text(col['error_lines'] or [], ' ') if col['check_id'] == 'lookup_error' else '')))))"
+                  "expr": "((('Requester báo: ' + (col['rep_c'] if col['rep_s'] != '' else col['be_c']) + '. Cả hai hệ thống đều chưa có dữ liệu cho thông số này nên trang sản phẩm không hiển thị.') if col['all_named_empty'] else ('Requester báo: ' + col['rep_c'] + (('\\nPhạm vi đối chiếu (quy trình mở rộng): ' + col['exp_c']) if col['exp_c'] != '' else '') + '\\n' + col['no_named_note'] + 'Đã đối chiếu ' + str(int(num(col['n_compared'] or 0))) + ' thông số: ' + str(int(num(col['n_ok'] or col['n_compared'] or 0))) + ' khớp.' + (' Chi tiết trong ảnh đính kèm.' if col['has_evidence'] else ''))) if col['check_id'] == 'spec_match' else (join_text(col['missing_lines'] or [], ' ') if col['check_id'] == 'need_input' else (join_text(col['media_lines'] or [], ' ') if col['check_id'] == 'need_media' else (cell_text(col['product_line']) if col['check_id'] == 'product_unresolved' else (join_text(col['error_lines'] or [], ' ') if col['check_id'] == 'lookup_error' else '')))))"
                 },
                 {
                   "as": "reply_action",
-                  "expr": "(('Nếu sản phẩm cần bổ sung thông số này trên trang, anh/chị cập nhật dữ liệu trên PIM portal hoặc gửi thông số chuẩn cần hiển thị vào ticket.' if col['all_named_empty'] else 'Anh/chị làm mới trang sản phẩm rồi kiểm tra lại; nếu vẫn sai, chụp lại màn hình kèm link và mã SKU vào ticket.') if col['check_id'] == 'spec_match' else ('Anh/chị bổ sung vào ticket: link trang sản phẩm hoặc mã SKU, ảnh chụp màn chi tiết sản phẩm và tên thông số bị sai / thiếu (hoặc mô tả lỗi).' if col['check_id'] == 'need_input' else ('Anh/chị đính kèm ảnh chụp màn chi tiết sản phẩm rõ nét (JPG/PNG, dưới 3 MB) vào ticket.' if col['check_id'] == 'need_media' else ('Anh/chị kiểm tra và gửi lại link trang sản phẩm hoặc mã SKU đúng.' if col['check_id'] == 'product_unresolved' else ('Monitor kiểm tra quyền, phiên đăng nhập hoặc tình trạng hệ thống (PIM portal, trang FPTShop, tải / đọc ảnh), rồi chạy lại quy trình.' if col['check_id'] == 'lookup_error' else '')))))"
+                  "expr": "(('Nếu sản phẩm cần bổ sung thông số này, anh/chị cập nhật trên PIM portal hoặc gửi thông số chuẩn kèm mở lại ticket (hoặc nhờ Monitor/AMS hỗ trợ mở lại nếu không thao tác được) để hệ thống kiểm tra lại.' if col['all_named_empty'] else 'Anh/chị làm mới trang sản phẩm rồi kiểm tra lại; nếu vẫn sai, vui lòng mở lại ticket (hoặc nhờ Monitor/AMS hỗ trợ mở lại nếu không thao tác được) và gửi kèm ảnh chụp màn hình, link cùng mã SKU để hệ thống kiểm tra lại.') if col['check_id'] == 'spec_match' else ('Anh/chị bổ sung vào ticket: link trang sản phẩm hoặc mã SKU, ảnh chụp màn chi tiết sản phẩm và tên thông số bị sai / thiếu (hoặc mô tả lỗi).' if col['check_id'] == 'need_input' else ('Anh/chị đính kèm ảnh chụp màn chi tiết sản phẩm rõ nét (JPG/PNG, dưới 3 MB) vào ticket.' if col['check_id'] == 'need_media' else ('Anh/chị kiểm tra và gửi lại link trang sản phẩm hoặc mã SKU đúng.' if col['check_id'] == 'product_unresolved' else ('Monitor kiểm tra quyền, phiên đăng nhập hoặc tình trạng hệ thống (PIM portal, trang FPTShop, tải / đọc ảnh), rồi chạy lại quy trình.' if col['check_id'] == 'lookup_error' else '')))))"
+                },
+                {
+                  "as": "reporter_clean",
+                  "expr": "regex_extract(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['reporter']), '\\r', ' '), '\\n', ' '), '|', '/'), '[~', '('), '{', '('), '}', ')')[:80], '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
                 },
                 {
                   "as": "reply_greeting",
-                  "expr": "(('Dear anh/chị [~' + cell_text(col['reporter_name']) + '],') if cell_text(col['reporter_name']) != '' else (('Dear anh/chị ' + cell_text(col['reporter']) + ',') if cell_text(col['reporter']) != '' else 'Dear anh/chị,')) if col['check_id'] in ['need_input', 'need_media', 'product_unresolved', 'spec_match'] else ''"
+                  "expr": "(('Dear anh/chị [~' + cell_text(col['reporter_name']) + '],') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else (('Dear anh/chị ' + col['reporter_clean'] + ',') if col['reporter_clean'] != '' else 'Dear anh/chị,')) if col['check_id'] in ['need_input', 'need_media', 'product_unresolved', 'spec_match'] else ''"
+                },
+                {
+                  "as": "reply_text",
+                  "expr": "(join_text([x for x in [col['reply_greeting'], 'Kết quả: ' + col['reply_result'], 'Requester báo: ' + (col['rep_c'] if col['rep_s'] != '' else col['be_c']), 'Cả hai hệ thống đều chưa có dữ liệu cho thông số này nên trang sản phẩm không hiển thị.'] if x != ''], '\\n') + '\\n\\n' + col['reply_action']) if (col['is_spec_match'] and col['all_named_empty']) else ((join_text([x for x in [col['reply_greeting'], 'Kết quả: ' + col['reply_result'], 'Requester báo: ' + col['rep_c'], ('Phạm vi đối chiếu (quy trình mở rộng): ' + col['exp_c']) if col['exp_c'] != '' else '', col['no_named_note'] + 'Đã đối chiếu ' + str(int(num(col['n_compared'] or 0))) + ' thông số: ' + str(int(num(col['n_ok'] or col['n_compared'] or 0))) + ' khớp.' + (' Chi tiết trong ảnh đính kèm.' if col['has_evidence'] else '')] if x != ''], '\\n') + '\\n\\n' + col['reply_action']) if col['is_spec_match'] else '')"
                 },
                 {
                   "as": "mismatch_lines",
@@ -5121,6 +5207,10 @@
                 {
                   "as": "unchecked_summary_reason",
                   "expr": "None"
+                },
+                {
+                  "as": "pl_in",
+                  "expr": "None"
                 }
               ]
             },
@@ -5136,7 +5226,7 @@
             "depends_on": [
               "s03d_ticket_note"
             ],
-            "guard": "s03a_detect.decisions.0.check_id in ['need_input', 'need_media', 'product_unresolved', 'spec_match', 'lookup_error']",
+            "guard": "s03a_detect.decisions.0.check_id in ['need_input', 'need_media', 'product_unresolved', 'lookup_error']",
             "id": "s03e_reply_handoff",
             "params": {
               "allowed_targets": [
@@ -5167,7 +5257,7 @@
               "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#3.5",
-            "title": "Khớp / thiếu thông tin / lỗi tra → WF-W1-04 (phản hồi Requester hoặc Monitor, giữ trạng thái)",
+            "title": "Thiếu thông tin / ảnh / không tìm thấy SP / lỗi tra → WF-W1-04 (phản hồi Requester hoặc Monitor, giữ trạng thái)",
             "type": "ai_generated"
           },
           {
@@ -5191,12 +5281,12 @@
                 }
               ],
               "reason": "Chưa có kết luận cấp ticket — AMS kiểm tra ticket rồi chạy lại.",
-              "unless": "s03a_detect.decisions.0.check_id in ['need_input', 'need_media', 'product_unresolved', 'spec_match']"
+              "unless": "s03a_detect.decisions.0.check_id in ['need_input', 'need_media', 'product_unresolved']"
             },
             "depends_on": [
               "s03e_reply_handoff"
             ],
-            "guard": "s03a_detect.decisions.0.check_id in ['spec_mismatch', 'spec_unchecked']",
+            "guard": "s03a_detect.decisions.0.check_id in ['spec_mismatch', 'spec_unchecked', 'spec_match']",
             "id": "s03f_handoff",
             "params": {
               "allowed_targets": [
@@ -5205,8 +5295,12 @@
               "business_keys": [
                 "assignee_team",
                 "pl",
+                "pl_classify_only",
                 "monitor",
-                "ticket_note"
+                "ticket_note",
+                "reply_only",
+                "reply_to_testing",
+                "reply_text"
               ],
               "handoff_inputs": {
                 "assignee_team": "",
@@ -5215,8 +5309,16 @@
                 "issue_key": "${issue_key}",
                 "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
                 "monitor": "${s00a_jira_get_issue.monitor_name?}",
-                "pl": "${pl || s03d_ticket_note.rows_derived.0.conclusion_pl}",
+                "pl": "${s03d_ticket_note.rows_derived.0.handoff_pl}",
+                "pl_classify_only": "${s03d_ticket_note.rows_derived.0.handoff_pl_classify_only}",
                 "project_key": "${project_key}",
+                "reply_action": "${s03d_ticket_note.rows_derived.0.reply_action}",
+                "reply_cause": "${s03d_ticket_note.rows_derived.0.reply_cause}",
+                "reply_greeting": "${s03d_ticket_note.rows_derived.0.reply_greeting}",
+                "reply_only": "${s03d_ticket_note.rows_derived.0.handoff_reply_only}",
+                "reply_result": "${s03d_ticket_note.rows_derived.0.reply_result}",
+                "reply_text": "${s03d_ticket_note.rows_derived.0.reply_text}",
+                "reply_to_testing": "${s03d_ticket_note.rows_derived.0.handoff_reply_to_testing}",
                 "skip_narrative": "${s03d_ticket_note.rows_derived.0.handoff_skip_narrative?}",
                 "ticket_note": "${s03d_ticket_note.rows_derived.0.ticket_note}"
               },
@@ -5230,7 +5332,7 @@
               "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.2#3.6",
-            "title": "Lệch / chưa đối chiếu được → WF-W1-02 (Bước 5: gán PL, đính ảnh bằng chứng, ghi chú)",
+            "title": "Lệch / chưa đối chiếu được / khớp (không lỗi) → WF-W1-02 (PL, nhãn, Assignee, bằng chứng; ca khớp đi W1-04 → 3. Testing)",
             "type": "ai_generated"
           }
         ],
@@ -5267,7 +5369,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.9"
+      "version": "1.3.0"
     },
     {
       "data_classes": [
