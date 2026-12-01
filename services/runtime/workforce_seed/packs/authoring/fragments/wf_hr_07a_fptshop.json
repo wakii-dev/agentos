@@ -8,7 +8,7 @@
   ],
   "workflow": {
     "id": "wf_hr_07a_fptshop",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "status": "published",
     "domain": "hr",
     "name": "HR-07a FPT Shop - Chuẩn bị file import HĐLĐ lên eContract",
@@ -68,22 +68,6 @@
           "advanced": false,
           "label": "Mã Inside người tạo HĐ",
           "note": "Đứng đầu Tên tài liệu của mọi file (ví dụ <mã>_<số tài liệu>)."
-        },
-        {
-          "name": "nguoi_day_hd",
-          "type": "string",
-          "required": true,
-          "advanced": false,
-          "label": "Người đẩy HĐ (CC) — họ tên",
-          "note": "Ghi vào cột 'Tổ chức. Tên người được CC 1' của mẫu HĐ chính thức và phụ lục."
-        },
-        {
-          "name": "email_nguoi_day_hd",
-          "type": "string",
-          "required": true,
-          "advanced": false,
-          "label": "Email người đẩy HĐ (CC)",
-          "note": "Ghi vào cột 'Tổ chức. Email người được CC 1'."
         },
         {
           "name": "hdld_mapping",
@@ -173,7 +157,7 @@
       "steps": [
         {
           "id": "s00_run_inputs",
-          "title": "Mã Inside người tạo HĐ và người đẩy HĐ (CC) của lượt này",
+          "title": "Mã Inside người tạo HĐ của lượt này",
           "type": "ai_generated",
           "depends_on": [],
           "skill_ref": {
@@ -184,9 +168,7 @@
             "rows": [
               {
                 "k": "1",
-                "ma_inside_nguoi_tao": "${ma_inside_nguoi_tao}",
-                "nguoi_day_hd": "${nguoi_day_hd}",
-                "email_nguoi_day_hd": "${email_nguoi_day_hd}"
+                "ma_inside_nguoi_tao": "${ma_inside_nguoi_tao}"
               }
             ]
           },
@@ -199,11 +181,11 @@
               },
               {
                 "as": "cc_ten",
-                "expr": "regex_extract(cell_text(nguoi_day_hd), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                "expr": "''"
               },
               {
                 "as": "cc_email",
-                "expr": "regex_extract(cell_text(email_nguoi_day_hd), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                "expr": "''"
               }
             ]
           }
