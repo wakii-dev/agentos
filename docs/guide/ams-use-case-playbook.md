@@ -192,7 +192,7 @@ Nghiệp vụ nằm trong pack (dữ liệu), không trong code nền tảng (kh
 
 # PHA 2 — THIẾT KẾ (≤10 dòng mỗi issue)
 Nêu: gốc + bằng chứng; sửa ở tầng chung (không if theo UC, không cắm cờ cho từng UC); đường chuẩn dùng lại; file được/không được sửa; version cần bump; test đỏ khi gỡ; rủi ro. BẮT BUỘC liệt kê mọi cổng nền tảng thiết kế chạm tới:
-- SoD/người duyệt, initiator_may_decide, inherit_parent; chính sách tự duyệt (đổi bước ⇒ bị đánh dấu cũ/tạm dừng); editable_inputs chặn tự duyệt.
+- SoD/người duyệt, initiator_may_decide, inherit_parent; chính sách tự duyệt (đổi bước ⇒ bị đánh dấu cũ/tạm dừng); editable_inputs chặn tự duyệt; phiếu chỉ HỎI dữ liệu còn thiếu (guard = «thiếu thì hỏi») khai `amend_recheck_guard: false` để sau khi người duyệt điền, guard của chính nó không kiểm lại và mở lại phiếu mãi (các bước đọc giá trị vừa sửa vẫn chạy lại; #2611).
 - Chiến lược token + kết nối theo TỪNG bước (bước MCP mới cần gắn kết nối, không thì publish bị chặn); phiên đăng nhập của lượt con; bước cần SSO người dùng không chạy được trong chuỗi máy quét.
 - Bàn giao: handoff_inputs là ĐƯỜNG DẪN (không biểu thức — tính trong bước derive), dedupe item_key/item_version, single_card/business_keys, HandoffLoop + độ sâu (allow_reentry), rerun_on_target_upgrade; tham số mới của bước bàn giao phải vào OPTION_KEYS.
 - Chat: phiếu của chuỗi dùng lại có hiện không; một nguồn cho giá trị người dùng chọn (chỉ từ phiếu đã duyệt, không từ input tự điền).

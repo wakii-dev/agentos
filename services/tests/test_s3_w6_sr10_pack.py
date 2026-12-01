@@ -1,4 +1,4 @@
-"""W6 SR-10.1 2.0.0 (dispatcher) + wf_ams_access_grant 2.0.0 (one system per run), offline.
+"""W6 SR-10.1 2.1.0 (dispatcher) + wf_ams_access_grant 2.1.0 (one system per run), offline.
 
 #2551 (owner 2026-11-28): the Tailieu (doc-library) branch is gone from both workflows.
 
@@ -69,8 +69,8 @@ def test_sr10_is_the_dispatcher_and_the_grant_child_holds_the_grant_body():
     """R-6: SR-10.1 keeps its entry id and required inputs, now only splits the request;
     the 1.25.0 grant body (Jira unchanged, Confluence replaced) is the child's. #2551: no
     Tailieu step in either workflow."""
-    assert (_wf(_pack(), S10)["version"], _wf(_pack(), GRANT)["version"]) == ("2.0.0",
-                                                                               "2.0.0")
+    assert (_wf(_pack(), S10)["version"], _wf(_pack(), GRANT)["version"]) == ("2.1.0",
+                                                                               "2.1.0")  # #2611
     assert list(_steps(S10)) == [
         "s00_requested_systems", "s01_select_systems", "s02_dispatch_systems",
         "s10_dispatch_jira", "s10_dispatch_confluence", "s11_split_result"]
@@ -118,7 +118,11 @@ def test_the_requested_system_expression_is_one_and_marks_confluence_for_a_group
         {"systems": []}]}}) is True
     assert _tri(s01["guard"], {"s00_requested_systems": {"rows_derived": [
         {"systems": ["confluence"]}]}}) is False
-    assert s01["editable_inputs"] == [{"name": "requested_systems", "multiple": True}]
+    # #2611: the card also takes the target (the four existing inputs, plain text); it only asks,
+    # so after the answer it does not re-check its own guard (amend_recheck_guard)
+    assert s01["editable_inputs"] == [{"name": "requested_systems", "multiple": True},
+                                      "jira_project", "jira_group", "space_key", "group"]
+    assert s01["amend_recheck_guard"] is False
     # the set is not recomputed anywhere else: no other guard or derivation of the
     # dispatcher reads a raw system field (the hand-offs only carry them to the child)
     raw = re.compile(r"\b(jira_group|jira_project|space_key|group|doc_group)\b")

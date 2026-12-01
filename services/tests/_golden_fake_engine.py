@@ -474,7 +474,7 @@ class GoldenEngine:
             vars_.pop(dep["id"], None)
             self._run_one(run, state, dep)
         step = next(s for s in steps if s["id"] == sid)
-        problem = am.recheck_problem(step.get("guard"), vars_, eval_guard_tristate, new)
+        problem = am.recheck_problem(am.own_guard(step), vars_, eval_guard_tristate, new)
         if problem is None:
             return None
         approval["reopened"] = True

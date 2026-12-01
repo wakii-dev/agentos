@@ -39,7 +39,7 @@ TENANTS = {"wf_ams_inc_17_1": ("long_chau",), "wf_ams_inc_17_2": ("long_chau",),
 #: fix the Shop / Warehouse template ids of tenant FLC, so a FPT Shop ticket must not reach them.
 AUTHOR_KEYS = {"params", "approver_role", "approver_from", "guard", "degrade_when_skipped",
                "inputs", "for_each",
-               "payload", "editable_inputs", "config"}
+               "payload", "editable_inputs", "amend_recheck_guard", "config"}  # #2611
 L3_WRITES = {("uservices", "create_fim_ticket"), ("dsms-shop-write", "createDsmsShop"),
              ("dsms-shop-write", "updateDsmsShop"), ("dsms-shop-write", "createDsmsWarehouse"),
              ("jira-confluence", "grant_user_access"),
