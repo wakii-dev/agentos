@@ -194,3 +194,16 @@ def test_publish_without_a_bucket_writes_nothing(env: Env) -> None:
     r = env.run("scripts/ci/cowork-publish.sh", "macos", "prod", secrets=True, env={"COWORK_RELEASE_BUCKET": ""})
     assert r.returncode != 0 and "feed_bucket_unset" in out(r)
     assert env.puts() == []
+
+
+@pytest.mark.parametrize("channel", ["ci", "prod"])
+def test_each_pipeline_file_refuses_to_run_in_the_other_channels_job(channel: str) -> None:
+    code = (ROOT / f"infra/jenkins/cowork-release-{channel}.Jenkinsfile").read_text()
+    guard = code[code.index("def assertReleaseBranch()"):code.index("pipeline {")]
+    assert f"if (!(env.JOB_NAME ?: '').endsWith('cowork-release-{channel}'))" in guard
+    assert "release_job_mismatch" in guard
+    # Every stage that builds or binds a credential calls the guard first.
+    for stage in re.split(r"(?=stage\(')", code[code.index("pipeline {"):]):
+        if "withCredentials" in stage:
+            assert stage.index("assertReleaseBranch()") < stage.index("withCredentials"), stage[:60]
+
