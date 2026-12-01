@@ -137,7 +137,8 @@ env:
   #   _SSO_ISSUER      the ONE accepted `iss` of the SSO token
   #   _SSO_JWKS_URL    its JWKS
   #   _SSO_CLIENT_IDS  JSON list — allowlist of the app `client_id`s
-  #   _SSO_TENANTS     JSON list of {tenantid, idp_alias, group} — must match the IdP group mappers
+  #   _SSO_TENANTS     JSON list of {tenantid, idp_alias, group} — idp_alias = the embed IdP
+  #                    (no group mapper); the API sets `group` from the verified tenantid
   #   _KEYCLOAK_CLIENT_ID  the confidential exchange client (infra/keycloak/provision-embed-client.py)
   # Its secret AGENTOS_EMBED_KEYCLOAK_CLIENT_SECRET is a credential ⇒ `secrets:` below.
   AGENTOS_EMBED_SSO_ISSUER: ""

@@ -62,14 +62,15 @@ env:
   AGENTOS_DB_POOL_MAX_SIZE: "30"
   AGENTOS_PACK_SYNC_MAINTAINER: "khoipd"
   # KB chat embedded in the mobile app (spec kb-chat-mobile-embed §4.2, T-6). SSO = the company
-  # FRT Identity beta (public host, the issuer the CI realm's IdPs trust). tenantid → IdP alias
-  # → tenant group = the `chain-*` group mappers of frt-identity / frt-identity-lc. Exchange
-  # client: infra/keycloak/provision-embed-client.py --env dev-eks; its secret
+  # FRT Identity beta (public host, the issuer the CI realm's IdPs trust). Every tenant exchanges
+  # through the embed IdP frt-identity-embed (no group mapper — #2605); the API gives the user
+  # the tenant group of the verified tenantid. IdP + exchange client:
+  # infra/keycloak/provision-embed-client.py --env dev-eks; its secret
   # (AGENTOS_EMBED_KEYCLOAK_CLIENT_SECRET) comes from the chart Secret, never from here.
   AGENTOS_EMBED_SSO_ISSUER: "https://identity-beta.frt.vn"
   AGENTOS_EMBED_SSO_JWKS_URL: "https://identity-beta.frt.vn/.well-known/openid-configuration/jwks"
   AGENTOS_EMBED_SSO_CLIENT_IDS: '["rsa-web-lc"]'
-  AGENTOS_EMBED_SSO_TENANTS: '[{"tenantid":"d1b85f69-5565-4301-8602-0faa88db6f39","idp_alias":"frt-identity-lc","group":"/chains/long_chau"},{"tenantid":"e6770008-4aea-4ee6-aede-691fd22f5c14","idp_alias":"frt-identity","group":"/chains/fptshop"}]'
+  AGENTOS_EMBED_SSO_TENANTS: '[{"tenantid":"d1b85f69-5565-4301-8602-0faa88db6f39","idp_alias":"frt-identity-embed","group":"/chains/long_chau"},{"tenantid":"e6770008-4aea-4ee6-aede-691fd22f5c14","idp_alias":"frt-identity-embed","group":"/chains/fptshop"}]'
   AGENTOS_EMBED_KEYCLOAK_CLIENT_ID: "agentos-embed-dev-eks"
 networkPolicy:
   # Public entry = the Istio external gateway (spec prod-istio-routing T-6: Envoy → the app
