@@ -82,7 +82,7 @@ def test_moved_to_w2_as_the_fragment_long_chau_only_read_only_as_the_monitor():
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.4.1" and wf["status"] == "published"  # 2.4.0 (2.4.1 ảnh tiếng Việt): trạng thái RSA tiếng Việt, tag Assignee team, bỏ dòng Đính kèm (#2588); 2.3.0: comment gọn + tag người báo, ảnh ghi rõ bảng tóm tắt (#2569); 2.2.1: ảnh AR lỗi ghi «Chưa đọc được»; 2.2.0: ảnh RSA + AR, Epic, comment gọn (#2484); #2367 (code in name); 2.1.2: + voucher_code (handoff_only, #2414); 2.1.0: Monitor do người chạy chọn (#2218); 2.0.1: #2259 single_card  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert wf["version"] == "2.5.1" and wf["status"] == "published"  # 2.5.1: paid theo cờ isPayment (rà !957); 2.5.0: đơn huỷ chưa ghi nhận thanh toán ⇒ no_payment → Bước 8 (#2632, TADS-67959); 2.4.0 (2.4.1 ảnh tiếng Việt): trạng thái RSA tiếng Việt, tag Assignee team, bỏ dòng Đính kèm (#2588); 2.3.0: comment gọn + tag người báo, ảnh ghi rõ bảng tóm tắt (#2569); 2.2.1: ảnh AR lỗi ghi «Chưa đọc được»; 2.2.0: ảnh RSA + AR, Epic, comment gọn (#2484); #2367 (code in name); 2.1.2: + voucher_code (handoff_only, #2414); 2.1.0: Monitor do người chạy chọn (#2218); 2.0.1: #2259 single_card  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     assert json.loads(FRAGMENT.read_text("utf-8"))["workflow"] == wf  # the shipped one IS the fragment
     assert all(w["id"] != WF for w in _pack(W3)["workflows"])
     assert "workflow:" + WF in pack["intent_labels"] and pack_v2.workflow_scope(pack, WF) == ["long_chau"]
@@ -142,18 +142,24 @@ def test_a_slip_is_a_refund_code_and_its_status_name_is_the_step_s_data():
 def test_the_rules_conclude_exactly_once_on_every_reachable_order_fact():
     rules = _steps()["s03a_detect"]["params"]["rules"]
     seen = set()
-    for failed, found, cancelled, has_refund in itertools.product((0, 1), repeat=4):
-        if (not found and (cancelled or has_refund)) or (not cancelled and has_refund):
+    for failed, found, cancelled, has_refund, paid in itertools.product((0, 1), repeat=5):
+        if (not found and (cancelled or has_refund or paid)) or (not cancelled and has_refund):
             continue
-        fact = {"read_failed": failed, "order_found": found, "cancelled": cancelled, "has_refund": has_refund}
+        fact = {"read_failed": failed, "order_found": found, "cancelled": cancelled, "has_refund": has_refund,
+                "paid": paid}
         fired = _fires(rules, fact)
         assert len(fired) == 1, (fact, fired)
         seen.update(fired)
     assert seen == {r["id"] for r in rules} == {
-        "order_read_failed", "order_not_found", "not_cancelled", "refund_line", "no_refund_line"}
+        "order_read_failed", "order_not_found", "not_cancelled", "refund_line", "no_refund_line", "no_payment"}
+    # #2632 (TADS-67959): cancelled, no AR slip and no payment on the order ⇒ Bước 8 (ask for the payment proof),
+    # never Bước 5 Payment; an AR slip still wins whatever the payment says
+    assert _fires(rules, {"read_failed": 0, "order_found": 1, "cancelled": 1, "has_refund": 0, "paid": 0}) == ["no_payment"]
+    assert _fires(rules, {"read_failed": 0, "order_found": 1, "cancelled": 1, "has_refund": 0, "paid": 1}) == ["no_refund_line"]
+    assert _fires(rules, {"read_failed": 0, "order_found": 1, "cancelled": 1, "has_refund": 1, "paid": 0}) == ["refund_line"]
     reason = {r["id"]: r["reason"] for r in rules}
     assert reason["no_refund_line"].startswith("Bước 4.4 → Bước 5")
-    for rid in ("order_not_found", "not_cancelled", "refund_line"):
+    for rid in ("order_not_found", "not_cancelled", "refund_line", "no_payment"):
         assert "→ Bước 8" in reason[rid], rid
 
 
@@ -229,3 +235,39 @@ def test_ops_2484_epic_evidence_and_short_comment():
         note = (case.get("expect") or {}).get("decisions", {}).get("outputs.s03c_ticket_text.rows_derived.0.ticket_note")
         if note:
             assert "Bước 4" not in note and "Kết luận ticket" not in note, case["id"]
+
+
+def test_2632_no_payment_is_read_from_the_order_and_asks_the_reporter_for_the_proof():
+    """TADS-67959: «thanh toán: chưa có» on a cancelled order went to Bước 5 (Payment, KhiemHT); ops: ask the
+    reporter for the payment proof first (Bước 8). ``paid`` comes from the same RSA payment lines as ``pay_text``."""
+    def facts(payment):
+        hist = [{"orderCode": "B", "orderStatus": 2, "orderStatusName": "Cancelled", "payment": payment}]
+        s01 = _steps()["s01b_order_facts"]["inputs"]["rows"][0]
+        o = _derive("s01b_order_facts", {"codes": ["B"], "hist": hist, "report": [{"status": "ok"}],
+                                          "monitor_email": "m@example.com", "cancelled_status": s01["cancelled_status"]})
+        data = _steps()["s02b_refund_facts"]["inputs"]["rows"][0]
+        return _derive("s02b_refund_facts", {"orders": o["orders"], "cancelled_codes": o["cancelled_codes"],
+                                             "rf_items": [{}], "rf_report": [{"status": "ok"}], "project": "TADS",
+                                             "use_case": "INC-19.1",
+                                             "refund_status_names": data["refund_status_names"]})["facts"][0]
+    got = facts({"isPayment": False, "methods": []})
+    assert (got["paid"], got["pay_text"]) == (0, "chưa có")
+    got = facts({"isPayment": False, "methods": [{"details": [{"name": "Chuyển khoản", "amount": 136000}]}]})
+    assert got["paid"] == 1 and "136000" in got["pay_text"]
+    # review !957: a collected order without method lines is NOT asked for a proof
+    got = facts({"isPayment": True, "methods": []})
+    assert got["paid"] == 1 and got["pay_text"].startswith("đã thu")
+    assert "no_payment" not in _steps()["s03c_ticket_text"]["inputs"]["rows"][0]["pl_rank"]  # no PL ⇒ Bước 8
+    table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
+    assert not [r for r in table["rows"] if r["use_case"] == "INC-19.1" and r["conclusion"] == "no_payment"]
+    data = _steps()["s03c_ticket_text"]["inputs"]["rows"][0]
+    mapped = [{"order_code": "B", "check_id": "no_payment", "pl": "", "reason": "Bước 8"}]
+    facts = [{"order_code": "B", "order_found": 1, "read_failed": 0, "cancelled": 1, "has_refund": 0, "paid": 0,
+              "status_name": "Cancelled", "cancel_text": "", "pay_text": "chưa có", "refund_text": ""}]
+    row = {"issue_key": "TADS-1", "issue_type": "Incident", "mapped": mapped, "n_orders": 1, "n_dropped": 0,
+           "facts": facts, "pl_rank": data["pl_rank"], "pl_in": None, "evidence_ref": None, "reporter_name": "nv.mau01",
+           "evidence_filename": "e.png", **{k: data[k] for k in ("short_by_check", "team_names", "status_vi")}}
+    got = _derive("s03c_ticket_text", row)
+    assert got["handoff_pl"] is None
+    text = " ".join(got["order_lines"])
+    assert "chứng từ đã thanh toán" in text and "[~nv.mau01]" in text and "kiểm tra giúp" not in text
