@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>W1-04 chọn bước chuyển theo trạng thái đích — spec ams-w1-04-transition-target</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+  .warn { color: var(--warn); font-weight: 600; }
+  .err { color: var(--err); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>W1-04 chọn bước chuyển Jira theo trạng thái đích (<code>to</code>)</h1>
+  <div class="sub">Spec slug <code>ams-w1-04-transition-target</code> · Issue #2634 · Owner <code>Monitor/owner dự án AMS</code> · Born 2026-12-01 · Nhánh <code>fix/2634-ams-w1-04-transition-target</code> từ <code>ci 6512ea2b</code></div>
+
+  <h2>Changelog</h2>
+  <section class="card">    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-01</td><td>Sửa theo review của bot (lệnh 4 và lệnh bổ sung):
+        <ul>
+          <li>Lý do dừng báo sai nguyên nhân ở 3 ca A/B/C; đã sửa điều kiện trong <code>stop_reason</code> (AD-6). Cách chọn, cách chặn và kết quả chuyển không đổi.</li>
+          <li>Thêm ca A–E và lỗi cố ý M6; sim nay có 44 ca. Biểu thức vòng 3 ở Design ghi đầy đủ.</li>
+          <li>R-2 khớp AD-4. T-9 viết lại lý do không sửa trường, không bấm «Chạy lại», kèm file:dòng <code>handoff_version.py</code>.</li>
+          <li>Thêm quy tắc duyệt và quy tắc MR/issue.</li>
+        </ul>
+        Vẫn <span class="gate">CHƯA DUYỆT</span>.</td></tr>
+      <tr><td>2026-12-01</td><td>Bản nháp đầu, viết từ <code>tmp/w104-ctx/out/notes.md</code> và mô phỏng <code>tmp/w104-ctx/out/sim/sim_w104.py</code>. <span class="gate">CHƯA DUYỆT: chờ <code>approve spec ams-w1-04-transition-target</code></span>. Chưa code, chưa commit.</td></tr>
+    </table></section>
+
+  <h2>Context</h2>
+  <section class="card">    <p><b>Lỗi (#2634).</b> <code>wf_ams_w1_04</code> 1.13.0 chuyển ticket tới 3. Testing qua 3 vòng. Mỗi vòng đọc danh sách bước chuyển, chọn bước có <b>tên</b> (<code>name</code>) đúng bằng <code>1. Confirm</code>, <code>2. In Progress</code>, <code>3. Testing</code>, rồi chuyển. Ở 8. Re-Open, Jira có bước <code>281 name="In Progress" → to="2. In Progress"</code>. Tên không khớp nên 0 lần chuyển: comment đã ghi nhưng ticket vẫn ở 8. Re-Open, lượt dừng với câu «không có bước chuyển '3. Testing'». Gặp trên CI ngày 01/12: FADS-52910, W1-04 <code>run_4f86101b1dfe49a0</code>.</p>
+    <p><b>Bằng chứng code (ci 6512ea2b).</b></p>
+    <ul>
+      <li><code>packs/ams-w1-ticket-coordination.json</code>:
+        <ul>
+          <li><code>s05b_transition</code> 11082, <code>s06b</code> 11143, <code>s07b</code> 11204: skill <code>entry_by_name@1.0.0</code>, <code>name</code> là hằng (11085, 11146, 11207).</li>
+          <li><code>s05c/s06c/s07c</code> đọc <code>sXXb_transition.matched.0.id</code> (11100–11104, 11161–11165, 11232–11236).</li>
+          <li>Câu dừng nằm ở <code>s07c.degrade_when_skipped</code> (11219–11228).</li>
+        </ul></li>
+      <li><code>packs/library-table.json:1295–1364</code>: <code>entry_by_name</code> = <code>keep_rows name == ${name}</code>. So đúng chữ, phân biệt hoa thường. Giá trị khai được cắt khoảng trắng, ô dữ liệu thì không (<code>operations/_conditions_vectorised.py:95–166</code>).</li>
+    </ul>
+    <p><b>Dữ liệu Jira thật</b> (bot chỉ đọc qua tool MCP, khoảng 21:55 ngày 01/12, file <code>tmp/w104-ctx/jira-transitions-01-12.md</code>). Mọi mẫu đều có <code>81 8. Pending→0. Pending</code> và <code>301 Cancelled→10. Cancelled</code>.</p>
+    <table>
+      <tr><th>Trạng thái</th><th>Mẫu</th><th>Bước khác (id <code>name</code>→<code>to</code>)</th></tr>
+      <tr><td>0. OPEN</td><td>FADS Incident</td><td>161 <code>1. Confirm</code>→<code>1. Confirm</code></td></tr>
+      <tr><td>0. Pending</td><td>FADS Incident</td><td>311 <code>Reopen</code>→<code>8. Re-Open</code>; 161 <code>1. Confirm</code>→<code>1. Confirm</code></td></tr>
+      <tr><td>1. Confirm</td><td>FADS, TADS Incident</td><td>121 <code>2. In Progress</code>→<code>2. In Progress</code></td></tr>
+      <tr><td>2. In Progress</td><td>FADS, TADS Incident</td><td>131 <code>3. Testing</code>→<code>3. Testing</code></td></tr>
+      <tr><td>3. Testing</td><td>FADS, TADS Incident</td><td>261 <code>Re-Open</code>→<code>8. Re-Open</code>; 251 <code>Closed</code>→<code>9. CLOSED</code></td></tr>
+      <tr><td><b>8. Re-Open</b></td><td>FADS, TADS; Incident và Support Request</td><td><b>281 <code>In Progress</code>→<code>2. In Progress</code></b></td></tr>
+      <tr><td>9. CLOSED</td><td>FADS Incident</td><td>không có</td></tr>
+    </table>
+    <p class="muted">Giới hạn của mẫu:</p>
+    <ul class="muted">
+      <li>Mỗi trạng thái có 1–2 ticket. Danh sách được đọc bằng tài khoản của tool MCP, không phải Monitor, nên có thể khác theo quyền hoặc loại ticket.</li>
+      <li>Không có thông tin màn hình hay trường bắt buộc.</li>
+      <li>CHƯA ĐỌC: TADS ở 0. OPEN/0. Pending/9. CLOSED, Support Request ngoài Re-Open, và 10. Cancelled.</li>
+      <li>Trong mẫu không có hai bước cùng <code>to</code>, không có bước quay lùi về 1/2/3, không có bước quay lại chính trạng thái.</li>
+      <li>Mock dùng id 171/181, mẫu thật dùng 121/131, nên không được viết cứng id.</li>
+    </ul>
+    <p><b>Phạm vi lỗi đã thấy:</b> ticket ở 8. Re-Open của FADS và TADS, cả Incident lẫn Support Request (theo các mẫu đã đọc), đi W1-04 với <code>keep_status</code> = false. Chưa khái quát cho mọi ticket hay mọi project. JQL FADS Incident từ 01/10: 122 ticket rời 8. Re-Open, 115 sang 2. In Progress, 0 sang 1. Confirm hay 3. Testing (issue #2634).</p>
+    <p><b>Thành phần harness:</b> Tool (chọn đúng thao tác Jira) và Validation (không đoán khi dữ liệu mơ hồ, dừng có lý do). Không đổi engine, aegis, Jira, hay skill <code>entry_by_name</code> 1.0.0.</p></section>
+
+  <h2>Requirements</h2>
+  <section class="card">    <h3>Goals</h3>
+    <ul>
+      <li>W1-04 chọn bước chuyển theo trạng thái đích <code>to</code>, giữ 3 vòng 1. Confirm → 2. In Progress → 3. Testing, đọc lại sau mỗi vòng, giữ mọi guard, <code>keep_status</code>, phiếu duyệt, danh tính Monitor và câu dừng hiện có.</li>
+      <li>Ticket 8. Re-Open (danh sách thật 81/301/281) đi <code>8. Re-Open → 2. In Progress → 3. Testing</code>.</li>
+      <li>Không chọn đại, không chuyển lùi, không chuyển ticket đã đóng hoặc hủy.</li>
+    </ul>
+    <h3>Non-goals</h3>
+    <ul>
+      <li>Không sửa <code>entry_by_name</code> 1.0.0, library-table, library-atlassian-aegis, aegis, Jira hay engine.</li>
+      <li>Không đổi W1-02, kể cả luật «có lỗi → 1. Confirm» ở 8. Re-Open. Chỉ phân tích, xem AD-9 và OQ-4.</li>
+      <li>Không sửa spec đã duyệt của use case. Spec gốc <code>ams-w1-04-reply.html</code> được cập nhật ở bước code (T-8).</li>
+      <li>Không chống trùng comment W1-04 hay chạy lại sau Re-Open: đó là việc của <code>handoff_version</code>.</li>
+    </ul>
+    <table>
+      <tr><th>ID</th><th>Requirement (EARS)</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>KHI vòng k (đích D<sub>k</sub> ∈ 1. Confirm, 2. In Progress, 3. Testing) đọc danh sách bước chuyển, W1-04 SẼ chọn bước có <code>to</code> đã chuẩn hoá (AD-3) bằng D<sub>k</sub> đã chuẩn hoá, không xét <code>name</code>.</td><td>Danh sách Re-Open thật cho [281, 131], kết thúc ở 3. Testing. Ca <code>same_to_diff_name</code> chuyển. Lỗi cố ý M1 (so lại <code>name</code>) làm đỏ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>NẾU có hơn một id khác nhau cùng đích ở vòng k, THÌ W1-04 SẼ không chuyển ở vòng đó. Lượt chỉ dừng với lý do trùng đích KHI trùng đó là nguyên nhân không đi tiếp được (AD-4, AD-6). Nếu vòng sau vẫn có đường đi thì lượt đi tiếp.</td><td>Các ca <code>two_ids_same_to</code>, <code>amb_round2_after_round1</code>, <code>D_amb_round1_and_round2</code> (dừng, nêu đích và id); <code>amb_round1_later_path</code> (đi tiếp, thành công); <code>B_amb1_passed_then_no_testing</code>, <code>C_amb_behind_start</code> (không nêu trùng). Lỗi cố ý M2 (lấy id đầu) làm đỏ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>NẾU <code>to</code> rỗng, None, NaN hay thiếu khoá, hoặc <code>id</code> không phải số nguyên dương, THÌ dòng đó KHÔNG được chọn, kể cả khi <code>name</code> khớp.</td><td>Các ca <code>to_*</code>, <code>id_*</code> qua. Lỗi cố ý M3 (bỏ chặn id rỗng) làm đỏ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>NẾU trạng thái lúc đọc (<code>s01</code>) đã ở hoặc đã qua D<sub>k</sub>, gồm 9. CLOSED và 10. Cancelled, THÌ W1-04 SẼ không chuyển ở vòng k (AD-5).</td><td>Các ca lùi, tự quay lại và đã đóng/hủy (giả định): 0 lần chuyển lùi. Lỗi cố ý M5 (bỏ chặn) làm đỏ 9 ca.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>KHI <code>keep_status</code> = true hoặc đầu vào chưa sẵn sàng (<code>ready != 1</code>), W1-04 SẼ giữ đúng hành vi 1.13.0: không đọc, không chuyển.</td><td><code>keep_status_true</code>, <code>ready_0</code> giống cũ. Lỗi cố ý M4 làm đỏ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Với ticket thật ở 0. OPEN, 0. Pending, 1. Confirm, 2. In Progress, 3. Testing, 9. CLOSED và các ca mock hiện có, kết quả SẼ giống 1.13.0.</td><td>Bảng cũ/mới ở Verification: các ca này giống hệt.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Lượt không tới được 3. Testing (trừ ca <code>unless</code> cũ: 3. Testing, 9. Closed) SẼ dừng (degraded) với MỘT câu nói đúng vì sao không đi tiếp được từ vị trí cuối: trùng đích còn ở phía trước, hoặc bị chặn lùi khi bắt đầu từ 3. Testing / 9. CLOSED / 10. Cancelled, hoặc không có bước 3. Testing. Câu nêu chỗ dừng dở nếu đã chuyển một phần (AD-6).</td><td>Sim kiểm chuỗi lý do bắt buộc (<code>REASONS</code>) cho các ca chính, gồm A–E, và đỏ nếu có hai dấu cách liền nhau. Lỗi cố ý M6 làm đỏ A, B, C.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>Phát hành W1-04 1.14.0 đúng luật bất biến, có mock Re-Open, golden và E2E CI.</td><td>T-1…T-9 ✅ (xem Tasks, Verification).</td><td><span class="pill p1">Must</span></td></tr>
+    </table></section>
+
+  <h2>Design</h2>
+  <section class="card">    <h3>Luồng mỗi vòng (k = 1, 2, 3)</h3>
+    <div class="diagram"><div class="flow">
+      <div class="fnode"><span class="t">s0Xa get_transitions</span><span class="d">đọc lại theo trạng thái hiện tại (giữ nguyên)</span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">s0Xb entry_by_name</span><span class="d">giữ nguyên, để thoả lint follow-up; chỉ còn ghi nhật ký</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">s0Xt_target (mới)</span><span class="d"><code>column_derive@1.0.1</code>: chọn theo <code>to</code>, chặn trùng, chặn lùi</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">s0Xc jira_transition</span><span class="d">guard đọc <code>s0Xt.go</code>; id lấy từ <code>s0Xt</code></span></div>
+    </div><div class="legend"><span class="l-accent">Đổi</span><span class="l-ok">Mới</span></div></div>
+
+    <h3>Bước mới <code>s0Xt_target</code> (đúng như cấu hình đã chạy trong sim)</h3>
+    <p>Bước mới nằm sau <code>s0Xb</code>, có guard giống <code>s0Xa</code>/<code>s0Xb</code>: <code>s01b_reply_check.rows_derived.0.ready == 1 and not s01b_reply_check.rows_derived.0.keep_status_run</code>. Đầu vào là một dòng <code>{items: ${s0Xa_jira_get_transitions.items}, target: "&lt;đích&gt;", start_status: ${s01_jira_get_issue.status}}</code>. Ở vòng 3 có thêm <code>amb1, amb2, go1, go2, blk1, blk2</code> lấy từ <code>s05t/s06t</code>. Các cột tính ra (N(x) là biểu thức chuẩn hoá ở AD-3):</p>
+    <pre>target_key    = N(col['target'])
+rows_to       = [{'id': regex_extract(cell_text(map_value('id', t, '')), '^\\s*([1-9][0-9]{0,9})\\s*$', 1) or '',
+                  'to_key': N(map_value('to', t, None))} for t in (col['items'] or [])]
+hits          = [r['id'] for r in col['rows_to'] if col['target_key'] != '' and r['to_key'] == col['target_key']]
+ids           = sorted(set([i for i in col['hits'] if i != '']))
+transition_id = col['ids'][0] if len(col['ids']) == 1 else ''
+ambiguous_ids = join_text(col['ids'], ', ') if len(col['ids']) &gt; 1 else ''
+start_rank    = ([i for i, g in enumerate([['0. OPEN','0. PENDING','8. RE-OPEN'], ['1. CONFIRM'], ['2. IN PROGRESS'],
+                 ['3. TESTING'], ['9. CLOSED','10. CANCELLED']]) if N(col['start_status']) in g] or [-1])[0]
+go            = col['transition_id'] != '' and col['start_rank'] &lt; k
+blocked       = col['transition_id'] != '' and col['start_rank'] &gt;= k
+# chỉ vòng 3 (theo thứ tự tính; mỗi cột chỉ đọc cột đứng trước nó). Đầu vào thêm:
+#   amb1/amb2 = s05t/s06t.ambiguous_ids, go1/go2 = s05t/s06t.go, blk1/blk2 = s05t/s06t.blocked
+last          = 3 if col['go'] else (2 if col['go2'] in [True, 'True', 'true']
+                 else (1 if col['go1'] in [True, 'True', 'true'] else 0))
+amb_parts     = [p for p in [
+                  (('1. Confirm (id ' + cell_text(col['amb1']) + ')')
+                     if cell_text(col['amb1']) and col['last'] &lt; 1 and col['start_rank'] &lt; 1 else ''),
+                  (('2. In Progress (id ' + cell_text(col['amb2']) + ')')
+                     if cell_text(col['amb2']) and col['last'] &lt; 2 and col['start_rank'] &lt; 2 else ''),
+                  (('3. Testing (id ' + col['ambiguous_ids'] + ')')
+                     if col['ambiguous_ids'] and col['start_rank'] &lt; 3 else '')] if p != '']
+reached       = '2. In Progress' if col['last'] == 2 else ('1. Confirm' if col['last'] == 1 else '')
+progress      = (' (đã chuyển tới ' + col['reached'] + ')') if col['reached'] else ''
+any_blocked   = col['blocked'] or col['blk1'] in [True, 'True', 'true'] or col['blk2'] in [True, 'True', 'true']
+blocked_cause = col['any_blocked'] and col['start_rank'] &gt;= 3
+stop_reason   = '' if col['go'] else (
+                 ('Ticket có nhiều bước chuyển cùng trạng thái đích: ' + join_text(col['amb_parts'], '; ')
+                  + col['progress'] + ' — không tự chọn; AMS chuyển trạng thái trên Jira.') if col['amb_parts'] else (
+                 ('Ticket (trạng thái lúc đọc: ' + cell_text(col['start_status'])
+                  + ') đã ở hoặc đã qua trạng thái đích — W1-04 không chuyển lùi; AMS kiểm tra trạng thái trên Jira.')
+                  if col['blocked_cause'] else
+                 ('Ticket (trạng thái lúc đọc: ' + cell_text(col['start_status'])
+                  + ") không có bước chuyển '3. Testing' sau các vòng chuyển" + col['progress']
+                  + ' — AMS chuyển trạng thái trên Jira.')))</pre>
+    <p class="muted">Biểu thức trên chép từ cấu hình đã chạy, <code>tmp/w104-ctx/out/sim/d_chan_steps.json</code> (bản dễ đọc: <code>d_chan_steps.txt</code>). Chỉ ngắt dòng và đổi <code>&lt;</code>/<code>&gt;</code> theo HTML. Khi cài đặt, lấy nguyên văn từ JSON.</p>
+    <p><code>s0Xc</code>: guard = guard cũ (bỏ vế <code>sXXb_transition.matched.0.id</code>) <code>and s0Xt_target.rows_derived.0.go</code>; <code>transition_id = ${s0Xt_target.rows_derived.0.transition_id}</code>. <code>s07c.degrade_when_skipped</code> giữ <code>reason</code> và <code>unless</code> của 1.13.0; <code>cases</code> chỉ còn một case: <code>{when: "s07t_target.rows_derived.0.stop_reason", reason: "${s07t_target.rows_derived.0.stop_reason}"}</code>. Bước mới đã được đặt <code>source_ref</code> <code>…#4.3t/#4.6t/#4.9t</code>, <code>type</code>, <code>title</code> trong sim để qua schema lint.</p>
+
+    <h3>Quyết định thiết kế (AD)</h3>
+    <table>
+      <tr><th>ID</th><th>Quyết định</th><th>Lý do và bằng chứng</th></tr>
+      <tr><td>AD-1</td><td>Dùng skill có sẵn <code>column_derive@1.0.1</code> ngay trong W1-04 (phương án D). Không thêm hay sửa skill thư viện.</td><td>
+        So sánh các phương án:
+        <ul>
+          <li>(A) sửa <code>entry_by_name</code> 1.0.0: bị cấm, vì bản đã phát hành là bất biến (<code>skill_library.py:205–213</code>) và W1-02/W6 đang dùng.</li>
+          <li>(B) <code>entry_by_name</code> 1.1.0 thêm cột: generator luôn lấy bản mới nhất (<code>scripts/_pack_from_template_parts.py:38–43</code>), nên draft W1-02/W6 sẽ đổi pin và test <code>test_atlassian_aegis_library_defs.py:293</code> đỏ.</li>
+          <li>(C) skill mới ở library-table 1.31.0: phải nâng thư viện và 3 test ghim phiên bản, và vẫn phải giữ <code>entry_by_name</code> vì lint follow-up.</li>
+          <li>(D) có khuôn sẵn trong W1-04 là <code>s01b</code>/<code>s01d</code> (mỗi ô một danh sách, duyệt bằng biểu thức).</li>
+        </ul>
+        Engine có ràng buộc: <code>keep_rows ==</code> phân biệt hoa thường (<code>_conditions_vectorised.py:122–166</code>); <code>derive_column</code> ở chế độ strict cấm gọi thuộc tính (<code>derive_column.py:296</code>), nên dùng hàm <code>upper_text</code>, <code>split_text</code>, <code>join_text</code>, <code>text_replace</code> (<code>expr_engine.py:452–516</code>).</td></tr>
+      <tr><td>AD-2</td><td>Giữ <code>s0Xb</code> (<code>entry_by_name</code>) nguyên byte.</td><td><code>mcp_jira_jira_get_transitions</code> khai follow-up <code>entry_by_name</code> (<code>library-atlassian-aegis.json:303–319</code>), và lint <code>_pack_lint_follow_up.py</code> đòi có bước này. Bỏ bước thì lint báo lỗi. Đổi khai báo thì ảnh hưởng W1-02. Lint trên bản nháp D: không thêm finding nào (<code>out/sim/lint_d.log</code>).</td></tr>
+      <tr><td>AD-3</td><td>Chuẩn hoá tối thiểu: <code>N(x) = join_text(split_text(upper_text(text_replace(cell_text(x), '\u00a0', ' ')), ' '), ' ')</code>, tức NBSP thành dấu cách, viết hoa, cắt và gộp khoảng trắng. KHÔNG bỏ dấu.</td><td>Đủ cho ca khoảng trắng, NBSP, hoa thường. <code>fold_text</code> bỏ cả dấu tiếng Việt («Hoàn thành» = «Hoan thanh»), rộng hơn cần nên không dùng. <code>cell_text</code> đổi None/NaN thành <code>''</code> (<code>expr_text.py:72–101</code>).</td></tr>
+      <tr><td>AD-4</td><td>Trùng đích: nhiều id khác nhau thì không chuyển ở vòng đó. Nhiều dòng cùng id thì tính là một.</td><td>Không đoán (G0 inv. 4). Hệ quả: ticket giữ trạng thái, AMS chuyển tay. Nếu trùng ở vòng 1/2 mà vòng sau vẫn có đường đi (<code>amb_round1_later_path</code>), lượt đi tiếp và thành công, không có câu về trùng, vì đích cuối đạt mà không chọn đại. Đề xuất giữ như vậy.</td></tr>
+      <tr><td>AD-5</td><td>Chặn lùi theo hạng của trạng thái <code>s01</code>. Trạng thái lạ có hạng -1, chạy như cũ.</td><td>Hạn chế:
+        <ul>
+          <li>(a) <code>s01</code> đọc TRƯỚC phiếu duyệt, nên nếu ticket đổi trạng thái trong lúc chờ duyệt thì vẫn có thể lùi. Sim đã chứng minh: ticket ở 3. Testing có bước lùi về 1. Confirm thì vẫn đi [993, 121, 131].</li>
+          <li>(b) Trạng thái lạ không được chặn (<code>unknown_status_limit_back</code>).</li>
+          <li>(c) Danh sách nhóm trạng thái là hằng trong pack, phải khớp tên trạng thái thật.</li>
+        </ul>
+        Phương án khác: thêm một lần đọc <code>jira_get_issue</code> sau duyệt hoặc mỗi vòng. Tốn 1–3 lần gọi aegis cho mỗi lượt và thêm bước. CHƯA mô phỏng. Đề xuất: dùng <code>s01</code> trước, vì mẫu thật chưa có bước lùi (OQ-2).</td></tr>
+      <tr><td>AD-6</td><td>Một câu dừng duy nhất, dựng ở <code>s07t.stop_reason</code>. Câu phải nói đúng <b>vì sao ticket không đi tiếp được từ vị trí cuối</b> (<code>last</code> = vòng cuối đã chuyển). Thứ tự xét:
+        <ul>
+          <li>Trùng đích ở vòng k: chỉ nêu khi vòng đó chưa bị vượt qua (<code>last &lt; k</code>) và đích còn ở phía trước trạng thái bắt đầu (<code>start_rank &lt; k</code>). Nêu mọi đích như vậy, mỗi đích kèm id không lặp, nối bằng «; ».</li>
+          <li>«…đã ở hoặc đã qua trạng thái đích — W1-04 không chuyển lùi…»: chỉ dùng khi có bước bị chặn VÀ trạng thái bắt đầu là 3. Testing, 9. CLOSED hoặc 10. Cancelled (<code>start_rank &gt;= 3</code>). Khi đó việc chặn thật sự là nguyên nhân dừng.</li>
+          <li>Còn lại: câu cũ «không có bước chuyển '3. Testing' sau các vòng chuyển», kèm «(đã chuyển tới …)» nếu đã chuyển dở.</li>
+        </ul></td><td><code>unless</code> cũ giữ nguyên: ticket ở 3. Testing hoặc 9. Closed thì không degraded. Vì vậy 9. CLOSED bị chặn vẫn <b>succeeded</b>, còn 10. Cancelled bị chặn thì <b>degraded</b> với câu «không chuyển lùi».
+        <p>Review của bot (lệnh 4) chỉ ra 3 ca báo sai nguyên nhân: A (2. In Progress chỉ có bước tự quay lại), B (trùng ở vòng 1 đã bị vượt qua), C (trùng ở đích đã qua). Đã sửa; lỗi cố ý M6 (trả lại điều kiện cũ) làm đỏ đúng A, B, C. Chỉ đổi câu lý do; cách chọn, cách chặn và kết quả chuyển giữ nguyên. Câu chữ chỉ là đề xuất.</p></td></tr>
+      <tr><td>AD-7</td><td>Phát hành chỉ W1-04 <b>1.14.0</b>, sửa ở pack thành phẩm VÀ overlay <code>packs/authoring/ams-w1-ticket-coordination.json</code> (version ở 2310). Không đổi library hay aegis.</td><td>Pack thành phẩm được sửa tay. Overlay chỉ nâng version và đã lệch guard so với bản thành phẩm (overlay 2262 so với pack 11100). CẦN KIỂM cách đồng bộ ở bước code (<code>test_ams_2415…:545–546</code>).</td></tr>
+      <tr><td>AD-8</td><td>Mock: thêm <code>fixture_overrides</code> riêng cho một mã ticket Re-Open mới (81/301/281), không đổi fixture hiện có. Chuỗi sau 281 dựa vào <code>reflects</code> sẵn có (thêm 171/181), nên vòng 3 thấy 281/171/181 và chọn 181.</td><td>Đã chạy <code>apply_reflects</code> thật (<code>out/sim/mock_reflects_check.log</code>). <b>Chuỗi sau Re-Open trong mock là dữ liệu tự dựng, không phải Jira thật</b>; Jira thật dùng 131.</td></tr>
+      <tr><td>AD-9</td><td>W1-02 (4 bước <code>entry_by_name name="1. Confirm"</code>: 8950, 9390, 9670, 10380) giữ nguyên.</td><td>Ở 8. Re-Open, FADS/TADS không có bước nào tới 1. Confirm, nên đổi sang <code>to</code> cũng không giúp. Đây là luật nghiệp vụ, xem OQ-4.</td></tr>
+    </table>
+
+    <h3>Thay đổi so với 1.13.0 (đã chạy trong sim)</h3>
+    <table>
+      <tr><th>Tình huống</th><th>1.13.0</th><th>1.14.0 đề xuất</th></tr>
+      <tr><td>8. Re-Open thật (81/301/281)</td><td>0 chuyển, degraded</td><td>281 → 131, 3. Testing</td></tr>
+      <tr><td><code>to</code> khớp, <code>name</code> khác</td><td>không chuyển</td><td>chuyển</td></tr>
+      <tr><td><code>to</code> rỗng hoặc thiếu nhưng <code>name</code> khớp</td><td>chuyển</td><td><b>không chuyển</b>, câu dừng cũ</td></tr>
+      <tr><td>Khoảng trắng, NBSP, hoa thường ở <code>to</code></td><td>không chuyển</td><td>chuyển</td></tr>
+      <tr><td>Hai id cùng đích</td><td>lấy <code>matched.0</code> nếu <code>name</code> khớp, tức chọn đại (suy từ code <code>s0Xc</code> đọc <code>matched.0.id</code>; ca sim dùng <code>name</code> khác nên cũ cho 0 chuyển)</td><td>không chuyển, lý do riêng</td></tr>
+      <tr><td>Dòng <code>id</code> rỗng cạnh dòng hợp lệ</td><td>nếu <code>name</code> khớp và dòng rỗng đứng trước thì <code>matched.0.id</code> rỗng nên bỏ vòng (suy từ code, chưa chạy)</td><td>bỏ dòng rỗng, chuyển theo dòng hợp lệ</td></tr>
+      <tr><td>Bước giả định đi lùi hoặc tự quay lại (3. Testing → 2/1, 2. In Progress → 2)</td><td>không chuyển (chỉ vì <code>name</code> khác)</td><td>không chuyển (chặn theo hạng)</td></tr>
+      <tr><td>9. CLOSED hoặc 10. Cancelled có bước giả định tới đích</td><td>chuyển nếu <code>name</code> khớp</td><td>không chuyển. CLOSED: succeeded; Cancelled: degraded «không chuyển lùi»</td></tr>
+      <tr><td>Thật: 0. OPEN, 0. Pending, 1. Confirm, 2. In Progress, 3. Testing, 9. CLOSED; <code>keep_status</code>; <code>ready=0</code>; đổi trạng thái giữa vòng</td><td colspan="2">giống hệt</td></tr>
+    </table>
+
+    <h3>Đường đi của <code>to</code> (đã đọc code)</h3>
+    <ul>
+      <li>aegis: <code>select: transitions.#.{id:id,name:name,to:to.name}</code>. Bản chép ở <code>tmp/w104-ctx/aegis-jira_get_transitions.yaml:8</code>; repo không chứa câu này.</li>
+      <li>Hub:
+        <ul>
+          <li><code>mcp_wire.py:345–354</code> bọc mảng thành <code>{items:[…]}</code>; không có <code>_items</code>.</li>
+          <li><code>mcp_client_hub.py:445–448</code>: <code>contract_view</code> → <code>drop_undeclared</code> → <code>_validate</code>.</li>
+          <li><code>mcp_arg_validate.py:157–174</code> chỉ bỏ khoá khi object đóng. Item ở <code>tools/mcp_mock/fixtures/jira.json:644–665</code> không đóng và có khai <code>to</code>, nên <code>to</code> được giữ.</li>
+        </ul></li>
+      <li>Kết quả: <code>mcp_call.py:464–495</code> đưa khoá ra cấp đầu, <code>workflow.py:1888–1892</code> gán <code>vars_[step_id]</code>. Như vậy <code>${s0Xa_jira_get_transitions.items}</code> có đủ <code>{id, name, to}</code>.</li>
+      <li><code>items: []</code>: bảng vào của <code>s0Xt</code> luôn có một dòng (cột <code>items</code> là danh sách), nên không rơi vào <code>empty_passthrough</code> (<code>specs/empty_passthrough.py:76–95</code>). Ca <code>empty_list</code> cho 0 chuyển và câu dừng cũ.</li>
+    </ul>
+
+    <h3>Nơi gọi W1-04 có thể chuyển trạng thái (<code>keep_status</code> = false)</h3>
+    <table>
+      <tr><th>Nguồn</th><th>keep_status</th><th>Ảnh hưởng</th></tr>
+      <tr><td><code>wf_ams_w1_02@1.56.0</code> <code>s08_reply_handoff</code>, <code>s08k_reply_handoff</code></td><td><code>reply_keep_status</code> = false khi <code>reply_to_testing</code> (pack 7757–7759)</td><td>Đường chính của các use case «không lỗi». <code>reply_to_testing</code> được bật bởi: W1-01 <code>s07r_refused_handoff</code> (true), INC-21.1 1.13.0 <code>s05h</code>, INC-02.2 1.3.0 <code>s03f</code>, SR-04.2 2.4.1 <code>s07a</code>. Re-Open nay tới được 3. Testing.</td></tr>
+      <tr><td>Handoff không truyền <code>keep_status</code> (mặc định false): W2 <code>inc_20_1, sr_02_1, sr_03_1</code>; W4 <code>inc_04_1, inc_04_2, inc_18_1</code>; W5 <code>sr_01_1, sr_01_2, sr_04_1, sr_11_1, sr_14_1, sr_15_1, sr_16_1, sr_18_1, sr_18_2, sr_19_1</code>; W6 <code>inc_17_1, inc_17_2, sr_09_1, sr_12_1, access_grant@2.2.0</code>; W7 <code>sr_06_1, sr_07_1, sr_08_1</code></td><td>vắng</td><td>Cùng hành vi mới nếu ticket ở Re-Open. CẦN KIỂM thực tế có ticket nào đi đường này không.</td></tr>
+      <tr><td>Truyền <code>true</code> (cứng hoặc biểu thức "True"): <code>inc_03_1, inc_03_2, inc_15_1, sr_24_1, inc_12_1, inc_02_1, inc_02_2 s03e, sr_04_2 s07b, sr_23_1, sr_23_3, sr_02_1_vac, sr_02_2_vac</code></td><td>true</td><td>Không đổi.</td></tr>
+    </table>
+    <p class="muted">Danh sách lấy bằng script đọc JSON các pack <code>ams-w*.json</code> trong phiên (notes §5). Spec đã duyệt có câu trái với dữ liệu Re-Open thật (KHÔNG sửa spec đó): <code>ams-inc-02-2-aegis.html:522</code> ghi chuỗi «s05c → 1. Confirm → s06c → 2. In Progress → s07c → 3. Testing» cho cả 0. OPEN và 8. Re-Open; <code>ams-w1-04-reply.html:84, 99, 140</code> ghi «8. RE-OPEN → 1. CONFIRM / 2. IN PROGRESS» và «OPEN / RE-OPEN ⇒ 3 lần chuyển». Thực tế Re-Open chỉ đi 2 lần.</p>
+
+    <h3>Phiên bản, phát hành, rollback</h3>
+    <ul>
+      <li>Luật bất biến:
+        <ul>
+          <li>Workflow cùng version mà khác nội dung thì bị từ chối (<code>loader.py:244–256</code>).</li>
+          <li>Pack lỗi thì rollback cả pack.</li>
+          <li>#2623 (<code>a8f51bd5</code>): một pack đổi nội dung mà quên nâng version đã làm kẹt <code>pack_sync</code> trên ci. Vì vậy phải nâng 1.14.0 trong cùng MR và chạy <code>scripts/check_pack_versions.py</code> so với <code>origin/ci</code>.</li>
+        </ul></li>
+      <li>Không đổi library, nên không có vấn đề thứ tự seed. <code>column_derive@1.0.1</code> đã cài và đang được chính W1-04 dùng.</li>
+      <li>Lượt đang chạy giữ phiên bản đã ghim. Lượt mới và handoff mới dùng 1.14.0 sau khi publish. CẦN KIỂM <code>store.create_run</code> và <code>workflow_versions/runtime_load.py</code> ở bước code.</li>
+      <li>Rollback: không hạ phiên bản (<code>loader.py:263–266</code>), mà phát hành 1.14.1 mang nội dung 1.13.0.</li>
+      <li>Test ghim 1.13.0 cần nâng lên 1.14.0: <code>test_ams_2054_inc031_followups.py:331</code>, <code>test_ams_2158_inc03_unviewable_order_code.py:325</code>, <code>test_ams_2266_evidence_rule.py:347</code>, <code>test_ams_2415_inc03_near_code_other_image_reply.py:546</code>, <code>test_ams_sr10_status_flow.py:98</code>.</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <p class="muted">Không thêm thư viện hay phiên bản phụ thuộc nào. Chỉ dùng hàm biểu thức đã có trong engine (đã chạy). Context7: không áp dụng.</p></section>
+
+  <h2>Tasks</h2>
+  <section class="card">    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-0</td><td>Mô phỏng thiết kế trên engine thật (<code>tmp/w104-ctx/out/sim/sim_w104.py</code>, <code>lint_d.py</code>)</td><td>M</td><td>—</td><td>✅ (mô phỏng; không phải test repo)</td></tr>
+      <tr><td>T-1</td><td>W1-04 1.14.0 trong pack thành phẩm: thêm <code>s05t/s06t/s07t_target</code>; sửa guard và <code>transition_id</code> của <code>s0Xc</code>; sửa <code>s07c.degrade_when_skipped.cases</code> như Design. Giữ <code>s0Xa/s0Xb</code> nguyên byte. Nâng version ở overlay. Cập nhật <code>description</code> và <code>_comment</code> của pack.</td><td>M</td><td>duyệt</td><td>✅ đã cài; 6 bước = cấu hình sim, so cấu trúc JSON chỉ khác danh sách cho phép (<code>tmp/w104-ctx/code/check_code1.py</code> mã 0)</td></tr>
+      <tr><td>T-2</td><td>Mock <code>tools/mcp_mock/fixtures/jira.json</code>: thêm <code>fixture_overrides</code> cho một mã Re-Open mới (81/301/281), ghi rõ là dữ liệu tự dựng. <code>validate_fixture</code> và <code>check_reflect_targets</code> phải xanh.</td><td>M</td><td>duyệt</td><td>✅ đã cài: TADS-9416 (Re-Open), cộng TADS-9417/9418 (tự dựng cho golden T-3); <code>validate_server('jira')</code> OK</td></tr>
+      <tr><td>T-3</td><td>Golden <code>wf_ams_w1_04.jsonl</code>:
+        <ul>
+          <li>Thêm ca Re-Open: [281, 181], <code>s05c</code> skipped, succeeded.</li>
+          <li>Thêm ca trùng đích (record seed hoặc mode): degraded với câu trùng đích.</li>
+          <li>Thêm ca <code>to</code> rỗng.</li>
+          <li>Giữ nguyên 15 ca cũ.</li>
+          <li>Thêm vào <code>_broken</code>: ca kỳ vọng lùi hoặc chọn đại.</li>
+        </ul></td><td>M</td><td>T-1, T-2</td><td>✅ đã cài: golden 18/18 strict 1.0 (fake engine, không DB); <code>_broken</code> đỏ; 3 ca mới đỏ trên pack 1.13.0</td></tr>
+      <tr><td>T-4</td><td>Test biểu thức thật của <code>s0Xt</code> qua thư viện → interpreter (khuôn <code>test_ams_2252_amount_rule.py</code>): đủ các ca của sim, mỗi luật có test đỏ khi gỡ (M1–M6, gồm M6 = điều kiện lý do dừng cũ, phải làm đỏ ca A, B, C). Nâng 5 test đang ghim 1.13.0 lên 1.14.0.</td><td>M</td><td>T-1</td><td>✅ đã cài: <code>test_ams_2634_w104_transition_target.py</code> 44 passed; 5 file ghim 327 passed (không DB, <code>--noconftest</code>)</td></tr>
+      <tr><td>T-5</td><td>Chạy <code>scripts/pack_lint.py</code>, <code>scripts/check_pack_versions.py</code> (so HEAD và <code>origin/ci</code>), <code>test_s1_w1_pack.py</code> (golden, <code>_broken</code>, rogue write). CẦN KIỂM finding <code>handoff</code> có sẵn (W1-01 → <code>sr_24_1</code>) mà <code>lint_d.py</code> thấy cả trên ci.</td><td>M</td><td>T-1…T-4</td><td>🔄 chạy không DB: <code>pack_lint</code> không có finding mới; <code>check_pack_versions</code> mã 0; <code>test_s1_w1_pack.py</code> còn 3 lỗi W1-01 có sẵn trên ci (không do #2634); phần cần PG chưa chạy</td></tr>
+      <tr><td>T-6</td><td>Pytest PG trên EKS (Job <code>scripts/test-eks.sh</code>, danh tính được phép), so danh sách đỏ với <code>ci</code> sạch: <code>test_s1_w1_pack.py</code>, <code>test_mcp_mock_contract.py</code>, <code>test_mcp_mock_catalog.py</code>, test mới, 5 test ghim phiên bản.</td><td>M</td><td>T-5</td><td>⬜ CHƯA CHẠY</td></tr>
+      <tr><td>T-7</td><td>Senior review (G8) và secret scan; commit sau khi owner xác nhận; MR vào <code>ci</code> với <code>Closes #2634</code> trong mô tả trước khi merge. Merge chưa đồng nghĩa đã kiểm xong: còn T-9.</td><td>M</td><td>T-6</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>Cập nhật spec gốc <code>ams-w1-04-reply.html</code> trong cùng MR:
+        <ul>
+          <li>dòng 84: sơ đồ Re-Open đi tới 2. In Progress.</li>
+          <li>dòng 99, R-4: «RE-OPEN ⇒ 2 lần chuyển, chọn theo trạng thái đích».</li>
+          <li>dòng 140: AD 3 vòng chọn theo <code>to</code>.</li>
+        </ul>
+        Thêm dòng changelog trỏ về spec này. KHÔNG sửa bây giờ.</td><td>M</td><td>T-1</td><td>✅ đã sửa</td></tr>
+      <tr><td>T-9</td><td>E2E CI sau merge (cần quyền riêng của owner):
+        <ul>
+          <li>Một ticket FADS <code>[AI TEST]</code> được Re-Open một lần, sau khi chuỗi cũ đã kết thúc.</li>
+          <li>KHÔNG sửa trường sau Re-Open.
+            <ul>
+              <li>Sửa trường tạo mốc <code>updated</code> mới. Mốc đó có thể kích hoạt thêm một lần chạy, hoặc làm Assignee thay đổi, nên không còn chứng minh được rằng lượt tự chạy là nhờ riêng việc Re-Open, và cũng không kiểm được việc giữ Assignee (#2587).</li>
+              <li>Cơ chế (đã đọc code): ở trạng thái Re-Open, phiên bản của ticket là <code>sha256:&lt;nội dung&gt;@&lt;updated&gt;</code> (<code>operations/requester_version.py:162–163</code>).</li>
+              <li>Nếu nội dung giống lần trước, <code>handoff_version.py:107–109</code> chuyển sang luật mốc thời gian. <code>_moment_reason</code> (<code>handoff_version.py:123–135</code>) chỉ cho chạy lại khi <code>updated</code> mới hơn giờ kết thúc muộn nhất của CẢ chuỗi cũ, gồm các lượt con (<code>MAX(finished_at)</code> của chuỗi <code>parent_run_id</code>, <code>handoff_version.py:52–59, 82–91</code>). Chuỗi còn chạy thì trả <code>live</code>; không mới hơn thì trả <code>not_newer</code>.</li>
+              <li>Vì vậy chỉ Re-Open khi cả chuỗi cũ đã kết thúc.</li>
+            </ul></li>
+          <li>KHÔNG bấm «Chạy lại». Lượt chạy tay dùng danh tính và đường chạy khác với lượt quét tự động (sự cố 16:38 ngày 01/12 chạy theo danh tính cũ), nên không chứng minh được luồng tự động. Lượt đó còn kéo dài chuỗi cũ, làm mốc Re-Open thành <code>not_newer</code>.</li>
+          <li>Kiểm: comment đứng tên Monitor; chuỗi <code>8. Re-Open → 2. In Progress → 3. Testing</code>; Assignee giữ nguyên (#2587); không chạy lặp ở lần quét sau.</li>
+          <li>Cập nhật kế hoạch QC và chạy lại mô phỏng QC <code>--assert-e2e2-ready</code>; hiện nó thoát mã 1 vì lỗi này.</li>
+        </ul></td><td>owner + M</td><td>merge</td><td>⬜</td></tr>
+      <tr><td>T-10</td><td>Mở issue riêng cho W1-02 ở 8. Re-Open (OQ-4); không sửa trong #2634.</td><td>owner</td><td>—</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p></section>
+
+  <h2>Verification</h2>
+  <section class="card">    <h3>Đã chạy (engine thật, Jira/MCP là mô hình)</h3>
+    <p>Từ gốc worktree: <code>PYTHONDONTWRITEBYTECODE=1 ~/.cache/ams-usecase-aegis/venv/bin/python tmp/w104-ctx/out/sim/sim_w104.py --variant D+chan</code> cho mã thoát <b>0</b>.</p>
+    <ul>
+      <li>Phần thật: skill thật từ pack và library (<code>bind_usage</code> + <code>Interpreter</code>), guard thật (<code>eval_guard_strict</code>), trạng thái cuối thật (<code>run_terminal.terminal_run_status</code>).</li>
+      <li>Phần mô hình: vòng lặp gọi bước và câu trả lời của Jira. Câu trả lời có 3 nguồn: bảng thật 01/12, <code>apply_reflects</code> thật của mock, và các ca giả định.</li>
+    </ul>
+    <table>
+      <tr><th>Lệnh</th><th>Mã thoát</th><th>Kết quả</th></tr>
+      <tr><td><code>sim_w104.py --variant D+chan</code> trước khi sửa lý do (<code>run_before_fix.log</code>)</td><td>1</td><td>SAI 3: lý do của A, B, C (lỗi bot nêu)</td></tr>
+      <tr><td><code>sim_w104.py --variant D+chan</code> (sau khi sửa)</td><td>0</td><td>41 ca chính + 3 ca giả định = 44 ca, SAI 0, kể cả kiểm câu lý do</td></tr>
+      <tr><td><code>sim_w104.py --variant D</code> (không chặn lùi)</td><td>1</td><td>SAI 9: ca lùi, tự quay lại, đã đóng/hủy, và A</td></tr>
+      <tr><td><code>--mut M1_name</code> (so lại <code>name</code>)</td><td>1</td><td>14 ca đỏ</td></tr>
+      <tr><td><code>--mut M2_first</code> (lấy id đầu khi trùng)</td><td>1</td><td>5 ca đỏ</td></tr>
+      <tr><td><code>--mut M3_blank_id</code> (bỏ chặn id rỗng)</td><td>1</td><td>1 ca đỏ</td></tr>
+      <tr><td><code>--mut M4_keep</code> (bỏ guard <code>keep_status</code>)</td><td>1</td><td>1 ca đỏ</td></tr>
+      <tr><td><code>--mut M5_noblock</code> (bỏ chặn lùi)</td><td>1</td><td>9 ca đỏ</td></tr>
+      <tr><td><code>--mut M6_oldreason</code> (trả lại điều kiện lý do cũ)</td><td>1</td><td>3 ca đỏ: đúng A, B, C</td></tr>
+      <tr><td><code>lint_d.py</code> (<code>pack_lint</code> + <code>resolve_usages</code> + <code>assert_mcp_gate</code> trên pack nháp trong bộ nhớ)</td><td>1</td><td>Chỉ có 1 finding <code>handoff</code> đã có sẵn trên ci; nháp không thêm finding nào. <code>assert_mcp_gate</code> OK; W1-04 có 20 bước.</td></tr>
+    </table>
+    <h3>Bảng trạng thái × danh sách (trích, kỳ vọng viết tay)</h3>
+    <table>
+      <tr><th>Ca</th><th>1.13.0</th><th>1.14.0 (D+chặn)</th></tr>
+      <tr><td>8. Re-Open thật</td><td>degraded, [], 8. Re-Open</td><td>succeeded, [281, 131], 3. Testing</td></tr>
+      <tr><td>8. Re-Open, mock + reflects</td><td>degraded, []</td><td>succeeded, [281, 181]</td></tr>
+      <tr><td>0. OPEN / 0. Pending thật</td><td colspan="2">succeeded, [161, 121, 131] (giống)</td></tr>
+      <tr><td>1. Confirm / 2. In Progress thật</td><td colspan="2">[121, 131] / [131] (giống)</td></tr>
+      <tr><td>3. Testing / 9. CLOSED thật</td><td colspan="2">succeeded, 0 chuyển (giống)</td></tr>
+      <tr><td>Hai id cùng đích ở Re-Open</td><td>degraded, []</td><td>degraded, [], «…2. In Progress (id 281, 282) — không tự chọn…»</td></tr>
+      <tr><td>Trùng ở vòng 2 sau khi vòng 1 đã chuyển (giả định)</td><td>[161, 121, 131]</td><td>degraded, [161], «…(id 121, 122) (đã chuyển tới 1. Confirm)…»</td></tr>
+      <tr><td><code>to</code> None, <code>name</code> khớp</td><td>[281, 131]</td><td>degraded, [] (thay đổi chủ ý)</td></tr>
+      <tr><td>10. Cancelled có bước tới 1. Confirm (giả định)</td><td>[996, 121, 131]</td><td>degraded, [], «không chuyển lùi»</td></tr>
+      <tr><td>Trạng thái lạ có bước lùi (giả định)</td><td>degraded, []</td><td>[998, 131], <span class="warn">hạn chế AD-5(b)</span></td></tr>
+      <tr><td>A: 2. In Progress chỉ có bước tự quay lại 992, không có bước tới 3. Testing</td><td>degraded, []</td><td>degraded, [], «(trạng thái lúc đọc: 2. In Progress) không có bước chuyển '3. Testing'…»</td></tr>
+      <tr><td>B: Re-Open có 281 và hai id 283/284 tới 1. Confirm; ở 2. In Progress chỉ có 81/301</td><td>degraded, []</td><td>degraded, [281], «…không có bước chuyển '3. Testing' sau các vòng chuyển (đã chuyển tới 2. In Progress)…»</td></tr>
+      <tr><td>C: 2. In Progress có hai id 283/284 tới 1. Confirm, không có bước tới 3. Testing</td><td>degraded, []</td><td>degraded, [], «…không có bước chuyển '3. Testing'…» (không nêu trùng)</td></tr>
+      <tr><td>D: Re-Open trùng ở vòng 1 (283/284) và vòng 2 (285/286)</td><td>degraded, []</td><td>degraded, [], «…1. Confirm (id 283, 284); 2. In Progress (id 285, 286) — không tự chọn…»</td></tr>
+      <tr><td>E: 10. Cancelled có bước tới 2. In Progress; 9. CLOSED có bước tới 1. Confirm</td><td>chuyển [999, 131] / [990, 121, 131]</td><td>Cancelled: degraded, [], «không chuyển lùi»; CLOSED: succeeded, []</td></tr>
+    </table>
+    <p class="muted">Các ca A–E, 3 ca lùi và các ca có «giả định» dùng bước chuyển không có trong mẫu Jira thật 01/12.</p>
+    <p class="muted">Bảng đủ nằm ở <code>tmp/w104-ctx/out/sim/run_D_chan.log</code>.</p>
+    <h3>CHƯA CHẠY</h3>
+    <ul>
+      <li>Golden <code>wf_ams_w1_04.jsonl</code> qua fake engine với pack đã sửa, pytest PG trên EKS, <code>check_pack_versions</code>: chạy ở bước code (T-3…T-6).</li>
+      <li>Mock Re-Open thật trong <code>jira.json</code> (<code>validate_fixture</code>).</li>
+      <li>Quyền của Monitor với bước 281; màn hình hay trường bắt buộc của 281 (Jira tool không trả thông tin này).</li>
+      <li>Danh sách thật của TADS ở 0. OPEN/0. Pending/9. CLOSED, Support Request ngoài Re-Open, và 10. Cancelled.</li>
+      <li>Đọc lại trạng thái sau phiếu duyệt (phương án khác ở AD-5).</li>
+      <li>E2E CI (T-9).</li>
+    </ul></section>
+
+  <h2>Open Questions</h2>
+  <section class="card">    <table>
+      <tr><th>ID</th><th>Câu hỏi cho owner</th><th>Đề xuất và hệ quả</th><th>Decision</th></tr>
+      <tr><td>OQ-1</td><td>Nhiều bước chuyển khác id cùng tới một đích: xử lý thế nào?</td><td><b>Đề xuất:</b> không chuyển ở vòng đó. Nếu vòng sau vẫn có đường đi thì lượt đi tiếp. Nếu không, lượt dừng, nêu đích và id, và AMS chuyển tay (AD-4, AD-6). Hệ quả: ticket có thể dừng ở trạng thái dở (ví dụ 1. Confirm) kèm câu nêu rõ. Mẫu thật 01/12 chưa gặp ca này.</td><td>—</td></tr>
+      <tr><td>OQ-2</td><td>Có chặn chuyển lùi không, và chặn theo trạng thái nào?</td><td><b>Đề xuất:</b> chặn theo trạng thái đọc ở <code>s01</code> (D+chặn). Chi phí bằng 0, nhưng trạng thái có thể đã cũ nếu đổi trong lúc chờ duyệt. Lựa chọn khác: đọc lại trạng thái sau phiếu duyệt, tốn thêm 1–3 lần gọi aegis cho mỗi lượt và chưa mô phỏng. Không chặn: nếu Jira có bước đi lùi thì ticket sẽ bị đưa lùi.</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td>Ticket ở 9. CLOSED hoặc 10. Cancelled: W1-04 có bao giờ được mở lại ticket không?</td><td><b>Đề xuất:</b> không. CLOSED: comment xong là thành công, như cũ. Cancelled: dừng với câu «không chuyển lùi». Hệ quả: khác 1.13.0 chỉ khi Jira có bước tới đích với <code>name</code> trùng (chưa thấy trong mẫu).</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>W1-02 ở 8. Re-Open (ca có lỗi cần chuyển «1. Confirm») không có đường đi trên FADS/TADS.</td><td><b>Đề xuất:</b> mở issue riêng, không đổi trong #2634. Hệ quả: ca có lỗi sau Re-Open vẫn giữ 8. Re-Open kèm câu dừng hiện có.</td><td>—</td></tr>
+    </table>
+    <p><b>Quy tắc duyệt.</b></p>
+    <ul>
+      <li>Lệnh <code>approve spec ams-w1-04-transition-target</code> cho bản cuối nghĩa là chấp nhận MỌI đề xuất ở OQ-1…OQ-4, trừ khi owner trả lời khác TRƯỚC lệnh duyệt.</li>
+      <li>Nếu owner trả lời khác: spec phải được sửa theo câu trả lời và duyệt lại.</li>
+      <li>Duyệt spec chỉ cho phép code. Duyệt KHÔNG bao gồm E2E, merge hay đưa lên chạy thật.</li>
+    </ul>
+    <p><b>MR và issue.</b></p>
+    <ul>
+      <li>Theo quy tắc repo: MR vào <code>ci</code> ghi <code>Closes #2634</code> trong mô tả TRƯỚC khi merge. Job <code>close-merged-issues</code> sẽ đóng issue khi merge.</li>
+      <li>Merge vào <code>ci</code> KHÔNG có nghĩa #2634 đã được kiểm xong. E2E T-9 vẫn bắt buộc.</li>
+      <li>Nếu T-9 chưa đạt: mở lại #2634 hoặc ghi kết quả và việc còn lại vào issue, kèm bằng chứng.</li>
+    </ul></section>
+
+  <h2>Cần owner xem khi duyệt</h2>
+  <section class="card">    <ul>
+      <li>Spec <b>CHƯA được duyệt</b>. Lệnh <code>approve spec ams-w1-04-transition-target</code> cho bản cuối nghĩa là chấp nhận mọi đề xuất OQ-1…OQ-4 (trừ khi trả lời khác trước đó), chỉ cho phép code, không gồm E2E hay merge.</li>
+      <li>Cách làm: thêm 3 bước <code>column_derive</code> trong W1-04 1.14.0, không đổi thư viện, aegis, W1-02 hay W6 (AD-1, AD-2).</li>
+      <li>Thay đổi hành vi có chủ ý: <code>to</code> rỗng thì không chuyển dù <code>name</code> khớp; trùng đích thì không tự chọn (OQ-1).</li>
+      <li>Chặn lùi dựa vào trạng thái lúc đọc ở <code>s01</code>, đọc TRƯỚC phiếu duyệt, nên có thể cũ; trạng thái lạ không được chặn (AD-5, OQ-2).</li>
+      <li>9. CLOSED và 10. Cancelled không bao giờ bị W1-04 chuyển (OQ-3).</li>
+      <li>Dữ liệu thật chỉ có 1–2 mẫu cho mỗi trạng thái, đọc bằng tài khoản tool. Bước 281 gọi bằng Monitor chưa được chứng minh.</li>
+      <li>Golden, pytest EKS và E2E CI CHƯA CHẠY. E2E cần quyền riêng: Re-Open một lần, không bấm «Chạy lại», không sửa trường. Merge vào <code>ci</code> chưa phải là đã kiểm xong (T-9).</li>
+      <li>W1-02 ở Re-Open là việc riêng (OQ-4).</li>
+    </ul></section>
+
+  <h2>References</h2>
+  <section class="card">    <ul>
+      <li>Issue #2634; liên quan #2587 (giữ Assignee), #2602 (INC-02.2 1.3.0), #2494, #2623 (kẹt <code>pack_sync</code> khi quên nâng phiên bản).</li>
+      <li>Spec: <code>docs/specs/ams-w1-04-reply.html</code> (gốc W1-04), <code>ams-w1-02-aegis.html</code> (khuôn chuyển trạng thái), <code>ams-w1-02-keep-assignee.html</code>, <code>ams-inc-02-2-aegis.html</code>.</li>
+      <li>Bằng chứng phiên: <code>tmp/w104-ctx/out/notes.md</code>, <code>tmp/w104-ctx/out/sim/</code> (<code>sim_w104.py</code>, <code>lint_d.py</code>, <code>run_D_chan.log</code>, <code>run_D.log</code>, <code>run_before_fix.log</code>, <code>mut_*.log</code> (M1–M6), <code>lint_d.log</code>, <code>mock_reflects_check.log</code>, <code>d_chan_steps.json</code>), <code>tmp/w104-ctx/jira-transitions-01-12.md</code>, <code>tmp/w104-ctx/W1-04-reopen-transition-diagnosis-01-12.md</code>. Thư mục <code>tmp/</code> không được commit.</li>
+      <li>Code: <code>services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json</code>, <code>library-table.json</code>, <code>library-atlassian-aegis.json</code>, <code>scripts/_pack_lint_follow_up.py</code>, <code>tools/mcp_mock/reflects.py</code>, <code>services/runtime/activities/handoff_version.py</code>.</li>
+    </ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">    <h3>Pass 0 — 2026-12-01 (tác giả tự đọc lại)</h3>
+    <p>Đã đối chiếu biểu thức, guard và câu dừng với <code>out/sim/d_chan_steps.json</code>, là cấu hình đã chạy. CHƯA có review độc lập; lệnh 3/4 không cho dùng subagent. Review senior (G8) làm ở T-7.</p>
+    <h3>Pass 1 — 2026-12-01 (bot review, tác giả sửa)</h3>
+    <p>Bot đọc spec <code>b9a662cc…</code>, chạy lại sim D/D+chặn, 5 lỗi cố ý và <code>lint_d.py</code>: kết quả khớp. Bot tìm thấy:</p>
+    <ul>
+      <li>[P1] <code>stop_reason</code> báo sai nguyên nhân ở 3 ca (A, B, C).</li>
+      <li>[P2] Biểu thức vòng 3 ở Design chưa đầy đủ.</li>
+      <li>[P2] R-2 trái với AD-4.</li>
+      <li>[P2] Lý do T-9 chưa đúng cơ chế <code>handoff_version</code>.</li>
+      <li>[P3] Thiếu quy tắc duyệt và quy tắc MR/issue.</li>
+    </ul>
+    <p>Tác giả đã sửa từng điểm:</p>
+    <ul>
+      <li>Thêm ca có lý do viết tay, thấy đỏ trước khi sửa (<code>run_before_fix.log</code>), sửa biểu thức, chạy lại: D+chặn đạt 44/44 (mã 0), M1–M6 đều đỏ.</li>
+      <li>Cập nhật AD-6, R-2, R-4, R-7, Verification, T-4, T-9, OQ, changelog.</li>
+    </ul>
+    <p>Bot chỉ review và chạy lại. Đây KHÔNG phải review độc lập phía Dev; review đó vẫn CHƯA có (G8 ở T-7).</p></section>
+</div>
+</body>
+</html>

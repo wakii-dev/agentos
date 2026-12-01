@@ -698,7 +698,7 @@
           }
         ]
       },
-      "_comment": "SYNTHETIC. Per-status answers by issue_key (fixture_overrides, spec ams-w1-04-reply T-1, workflow 0. OPEN → 1. CONFIRM → 2. IN PROGRESS → 3. TESTING → 9. CLOSED / 8. RE-OPEN): default = an OPEN ticket (1. Confirm id 161, W1-02); TADS-9412 = CONFIRM; TADS-9413 = IN PROGRESS; TADS-9414 = TESTING. reflects: after a jira-write.jira_transition of the SAME run on the same issue the mock also offers the forward steps 2. In Progress (171) and 3. Testing (181) — an approximation (the mock cannot replace the list by the new status), enough for a workflow that re-reads after each forward step; it never removes a step.",
+      "_comment": "SYNTHETIC. Per-status answers by issue_key (fixture_overrides, spec ams-w1-04-reply T-1, workflow 0. OPEN → 1. CONFIRM → 2. IN PROGRESS → 3. TESTING → 9. CLOSED / 8. RE-OPEN): default = an OPEN ticket (1. Confirm id 161, W1-02); TADS-9412 = CONFIRM; TADS-9413 = IN PROGRESS; TADS-9414 = TESTING; TADS-9416 = 8. RE-OPEN (#2634, spec ams-w1-04-transition-target: the list read on a real FADS/TADS Re-Open ticket 01/12 — 81, 301, 281 name «In Progress» → to «2. In Progress»; what the mock answers AFTER 281 comes from the reflects below (171 / 181) and is SELF-MADE data, not Jira: real Jira answers 131 at 2. In Progress); TADS-9417 / TADS-9418 = 8. RE-OPEN, SELF-MADE edge lists for the W1-04 golden (#2634, not seen on Jira): two ids to one target (281 / 282 → 2. In Progress) and a target missing (281 name «2. In Progress», to null). reflects: after a jira-write.jira_transition of the SAME run on the same issue the mock also offers the forward steps 2. In Progress (171) and 3. Testing (181) — an approximation (the mock cannot replace the list by the new status), enough for a workflow that re-reads after each forward step; it never removes a step.",
       "fixture_by_argument": "issue_key",
       "fixture_overrides": {
         "TADS-9412": [
@@ -740,6 +740,62 @@
             "id": "201",
             "name": "8. Re-Open",
             "to": "8. Re-Open"
+          }
+        ],
+        "TADS-9416": [
+          {
+            "id": "81",
+            "name": "8. Pending",
+            "to": "0. Pending"
+          },
+          {
+            "id": "301",
+            "name": "Cancelled",
+            "to": "10. Cancelled"
+          },
+          {
+            "id": "281",
+            "name": "In Progress",
+            "to": "2. In Progress"
+          }
+        ],
+        "TADS-9417": [
+          {
+            "id": "81",
+            "name": "8. Pending",
+            "to": "0. Pending"
+          },
+          {
+            "id": "301",
+            "name": "Cancelled",
+            "to": "10. Cancelled"
+          },
+          {
+            "id": "281",
+            "name": "In Progress",
+            "to": "2. In Progress"
+          },
+          {
+            "id": "282",
+            "name": "Start",
+            "to": "2. In Progress"
+          }
+        ],
+        "TADS-9418": [
+          {
+            "id": "81",
+            "name": "8. Pending",
+            "to": "0. Pending"
+          },
+          {
+            "id": "301",
+            "name": "Cancelled",
+            "to": "10. Cancelled"
+          },
+          {
+            "id": "281",
+            "name": "2. In Progress",
+            "to": null
           }
         ]
       },

@@ -64,6 +64,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-01</td><td>#2634, W1-04 1.14.0: chọn bước chuyển theo trạng thái đích <code>to</code> (không theo tên), không tự chọn khi nhiều bước cùng đích, chặn chuyển lùi theo trạng thái lúc đọc ticket. 8. Re-Open đi 2 lần chuyển (2. In Progress → 3. Testing). Chi tiết: <code>docs/specs/ams-w1-04-transition-target.html</code>. Spec này chỉ sửa các câu trái (sơ đồ, R-4, Design chọn bước chuyển, Autonomous Decisions).</td></tr>
       <tr><td>2026-10-28</td><td>T-1…T-4 làm xong (kiểm không PG; pytest PG + review ở T-5). Mock: <code>jira_get_transitions</code> chọn theo <code>issue_key</code> + <code>reflects</code> sau chuyển; vòng 3. Testing không khớp ⇒ dừng có lý do (trừ ticket đã ở Testing/Closed). Handoff <code>docs/_handoff/ams-w1-04-reply-stage-1-done.md</code>.</td></tr>
       <tr><td>2026-10-28</td><td>Bản nháp đầu. <span class="gate">Chờ <code>approve spec ams-w1-04-reply</code></span></td></tr>
     </table>
@@ -81,7 +82,7 @@
     <p><b>Nghiệp vụ AMS</b> (<code>review/DW-AMS/AMS_W1_CauHoi_Bo_Sung.xlsx</code>, ThanhNTQ2 2026-10-27):</p>
     <ul>
       <li><b>Q10:</b> AMS đủ thông tin, không cần dự án ⇒ <code>Open → Confirm → In Progress → Testing</code>.</li>
-      <li><b>Sơ đồ workflow</b> (DiepPNN gửi 2026-10-28): <code>0. OPEN → 1. CONFIRM → 2. IN PROGRESS → 3. TESTING → 9. CLOSED</code>; <code>3. TESTING → 8. RE-OPEN → 1. CONFIRM / 2. IN PROGRESS</code>.</li>
+      <li><b>Sơ đồ workflow</b> (DiepPNN gửi 2026-10-28): <code>0. OPEN → 1. CONFIRM → 2. IN PROGRESS → 3. TESTING → 9. CLOSED</code>; <code>3. TESTING → 8. RE-OPEN → 1. CONFIRM / 2. IN PROGRESS</code>. Jira thật (FADS/TADS, đọc 2026-12-01, #2634): trong các mẫu đã đọc, ngoài bước sang 0. Pending và 10. Cancelled, từ 8. Re-Open chỉ thấy bước tới <code>2. In Progress</code> (id 281, tên «In Progress»), không thấy bước tới 1. Confirm.</li>
       <li><b>Q9:</b> ticket không ở trạng thái đầu thì đi tiếp từ trạng thái hiện tại.</li>
       <li><b>DiepPNN 2026-10-28:</b> mọi lần W1-04 trả lời (kể cả nhận handoff từ W2/W4/W5) đều chuyển tới <code>3. TESTING</code>.</li>
       <li>AM-01: chưa có role AMS ⇒ người duyệt giữ tạm <code>platform.admin</code>. Không có mẫu câu phản hồi chuẩn.</li>
@@ -96,7 +97,7 @@
       <tr><td>R-1</td><td>W1-04 đọc/ghi Jira qua aegis như W1-01/02/03.</td><td>Pack W1-04 <code>1.1.0</code> không còn <code>jira-confluence</code>; server <code>jira-confluence</code> bỏ khỏi pack W1 nếu không còn flow nào dùng.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-2</td><td>Phản hồi soạn từ tiêu đề, mô tả và comment của ticket.</td><td>Bước soạn nhận <code>summary</code>, <code>description</code>, <code>comments</code> (tác giả, ngày, nội dung); golden có ca kết quả nằm trong comment.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-3</td><td>1 bước duyệt trước mọi ghi (comment + chuyển trạng thái).</td><td>Golden <code>writes_before_approval = 0</code>; từ chối ⇒ 0 ghi.</td><td><span class="pill p1">Must</span></td></tr>
-      <tr><td>R-4</td><td>Sau khi comment, ticket được đẩy tới <code>3. TESTING</code> từ trạng thái hiện tại theo sơ đồ.</td><td>OPEN / RE-OPEN ⇒ 3 lần chuyển; CONFIRM ⇒ 2; IN PROGRESS ⇒ 1; TESTING / CLOSED ⇒ 0 (chỉ comment). Không có bước chuyển đúng tên ⇒ bỏ qua có lý do, không đoán.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Sau khi comment, ticket được đẩy tới <code>3. TESTING</code> từ trạng thái hiện tại theo sơ đồ.</td><td>OPEN ⇒ 3 lần chuyển; RE-OPEN ⇒ 2 (2. In Progress → 3. Testing; trong các mẫu Jira đã đọc không thấy bước Re-Open → 1. Confirm); CONFIRM ⇒ 2; IN PROGRESS ⇒ 1; TESTING / CLOSED ⇒ 0 (chỉ comment). Từ 1.14.0 (#2634): bước chuyển chọn theo trạng thái đích <code>to</code>. Nhiều bước cùng đích ⇒ không chuyển ở vòng đó; vòng sau còn đường đi thì đi tiếp. Chặn chuyển lùi theo trạng thái đọc ở <code>s01</code> (trạng thái lạ không được chặn). Chỉ dừng kèm lý do khi không đi tiếp được tới 3. Testing; không đoán.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-5</td><td>Golden W1-04 phủ các ca R-2…R-4 + handoff từ W2.</td><td><code>test_s1_w1_pack.py::test_golden_passes_offline[wf_ams_w1_04]</code> strict 1.0; <code>_broken</code> exit ≠ 0; <code>test_a_write_before_approval_fails_the_gate</code> trỏ đúng server mới.</td><td><span class="pill p1">Must</span></td></tr>
     </table>
   </section>
@@ -113,13 +114,14 @@
       <span class="farrow">→</span>
       <div class="fnode act"><span class="t">s04 comment</span><span class="d"><code>jira-write</code> L3</span></div>
       <span class="farrow">→</span>
-      <div class="fnode good"><span class="t">s05–s07 tới 3. TESTING</span><span class="d">3 vòng: đọc bước chuyển → chọn theo tên → chuyển</span></div>
+      <div class="fnode good"><span class="t">s05–s07 tới 3. TESTING</span><span class="d">3 vòng: đọc bước chuyển → chọn theo trạng thái đích (từ 1.14.0) → chuyển</span></div>
     </div>
     <div class="legend"><span class="l-accent">Đổi</span><span class="l-ok">Mới</span></div>
 
     <h3>Chuyển trạng thái: 3 vòng cố định, không bảng theo trạng thái</h3>
     <p>Mỗi vòng k ∈ {CONFIRM, IN PROGRESS, TESTING}: <code>mcp_jira_jira_get_transitions</code> (đọc lại sau lần chuyển trước) → <code>entry_by_name</code> tìm bước chuyển tên đích (so <strong>đúng bằng</strong> tên — <code>entry_by_name</code> 1.0.0 so <code>==</code>, như W1-02 <code>1. Confirm</code>; so không phân biệt hoa thường cần đổi skill thư viện, ghi nợ, kiểm tên thật ở T-6) → <code>mcp_jira_write_jira_transition</code> chỉ khi khớp (guard có id). Vì sơ đồ chỉ đi tới, vòng nào ticket đã qua thì không có bước chuyển đích ⇒ bỏ qua; từ TESTING/CLOSED cả 3 vòng bỏ qua. Ví dụ IN PROGRESS: vòng CONFIRM, IN PROGRESS không khớp, vòng TESTING khớp ⇒ 1 lần chuyển. Khớp R-4 mà không cần bảng ánh xạ trạng thái.</p>
     <p>Tên đích lấy theo sơ đồ (<code>1. Confirm</code>, <code>2. In Progress</code>, <code>3. Testing</code>); tên bước chuyển thật trên Jira kiểm ở T-6 (W1-02 đã chạy thật với <code>1. Confirm</code>). Lệch tên ⇒ vòng đó bỏ qua, lý do hiện trong nhật ký lượt chạy (không silent-wrong).</p>
+    <p><b>Từ 1.14.0 (#2634, spec <code>ams-w1-04-transition-target</code>):</b> đoạn trên là thiết kế 1.1.0 → 1.13.0. Ở 8. Re-Open, Jira có bước tên «In Progress» tới <code>2. In Progress</code> nên so tên cho 0 lần chuyển. Nay mỗi vòng giữ <code>entry_by_name</code> (follow-up bắt buộc) nhưng thêm bước <code>s0Xt_target</code> chọn theo <code>to</code> đã chuẩn hoá; nhiều id cùng đích ⇒ không tự chọn ở vòng đó; chặn chuyển lùi theo trạng thái đọc ở <code>s01</code> (trạng thái lạ không được chặn); câu dừng nêu đúng nguyên nhân.</p>
 
     <h3>Grounding bước soạn</h3>
     <ul>
@@ -136,8 +138,8 @@
 
     <h3>Autonomous Decisions</h3>
     <ul>
-      <li>3 vòng cố định thay vì bảng "trạng thái hiện tại → đường đi": ít dữ liệu cấu hình, tự đúng với RE-OPEN, không cần sửa khi thêm project cùng sơ đồ.</li>
-      <li>Vòng không khớp ⇒ bước chuyển bị bỏ qua (guard <code>sXXb_transition.matched.0.id</code>), không làm hỏng lượt. Chỉ vòng 3. Testing khai <code>degrade_when_skipped</code>: lượt kết thúc “dừng có lý do” khi ticket không tới được 3. Testing, <code>unless</code> trạng thái lúc đọc đã là 3. Testing / 9. Closed (so cả hai kiểu chữ hoa vì tên trạng thái thật chưa kiểm — T-6).</li>
+      <li>3 vòng cố định thay vì bảng "trạng thái hiện tại → đường đi": ít dữ liệu cấu hình, tự đúng với RE-OPEN (từ 1.14.0: khi chọn theo trạng thái đích), không cần sửa khi thêm project cùng sơ đồ.</li>
+      <li>Vòng không khớp ⇒ bước chuyển bị bỏ qua (guard <code>sXXb_transition.matched.0.id</code>; từ 1.14.0: <code>s0Xt_target.rows_derived.0.go</code>), không làm hỏng lượt. Chỉ vòng 3. Testing khai <code>degrade_when_skipped</code>: lượt kết thúc “dừng có lý do” khi ticket không tới được 3. Testing, <code>unless</code> trạng thái lúc đọc đã là 3. Testing / 9. Closed (so cả hai kiểu chữ hoa vì tên trạng thái thật chưa kiểm — T-6).</li>
       <li>Bước duyệt giữ <code>guard: "True"</code> ⇒ <code>mcp_gate._enforces</code> nhận cho mọi bước ghi phía sau (comment + 3 lần chuyển), không cần lặp guard.</li>
       <li>Comment trước, chuyển trạng thái sau: chuyển lỗi giữa chừng thì requester vẫn nhận được trả lời.</li>
     </ul>

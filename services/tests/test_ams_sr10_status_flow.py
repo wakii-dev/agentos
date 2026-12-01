@@ -95,7 +95,7 @@ def test_w1_04_every_jira_write_runs_as_the_tickets_monitor():
     )
 
     wf = _wf(W1, W1_04)
-    assert wf["version"] == "1.13.0"  # 1.12.0: #2415 blank line before requester_action; 1.11.0: #2302 evidence_files; 1.10.1: #2285 no parent flag; 1.10.0: #2266; 1.9.0: #2158 keep_status
+    assert wf["version"] == "1.14.0"  # 1.14.0: #2634 transition by target status; 1.12.0: #2415 blank line before requester_action; 1.11.0: #2302 evidence_files; 1.10.1: #2285 no parent flag; 1.10.0: #2266; 1.9.0: #2158 keep_status
     assert wf["definition"]["mcp_server_strategies"] == {  # #2302: + the evidence attach (W1-02 too)
         "jira-write": "item_actor_pat", "jira-files-write": "item_actor_pat"}
     steps = _steps(W1, W1_04)
@@ -249,8 +249,10 @@ def test_sr_10_1_hands_w1_04_a_result_and_cause_it_accepts(system, granted, resu
     assert not re.search(got["status_pattern"], sent["result"] + "\n" + sent["cause"])
     assert got["ready"] == 1 and got["reply_text"].startswith("Kết quả: " + result)
     matched = {"matched": [{"id": "181"}]}
+    picked = {"rows_derived": [{"go": True}]}  # #2634: the pick lives in s0Xt_target.go
     vars_ = {"s01b_reply_check": {"rows_derived": [got]}, "s05b_transition": matched,
-             "s06b_transition": matched, "s07b_transition": matched}
+             "s06b_transition": matched, "s07b_transition": matched, "s05t_target": picked,
+             "s06t_target": picked, "s07t_target": picked}
     for sid in ("s03_approval", *WRITES):
         assert _guard(w104[sid]["guard"], vars_) is True, sid
     assert w104["s07b_transition"]["inputs"]["name"] == "3. Testing"

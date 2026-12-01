@@ -543,7 +543,7 @@ def test_w1_04_version_is_bumped():
     finished = json.loads(W1.read_text("utf-8"))
     overlay = json.loads((W1.parent / "authoring" / W1.name).read_text("utf-8"))
     assert next(w for w in finished["workflows"] if w["id"] == "wf_ams_w1_04")["version"] == \
-        overlay["workflows"]["wf_ams_w1_04"]["version"] == "1.13.0"
+        overlay["workflows"]["wf_ams_w1_04"]["version"] == "1.14.0"  # #2634
 
 
 def test_r10_the_other_picture_is_one_more_line_and_no_more_ask(pack):
