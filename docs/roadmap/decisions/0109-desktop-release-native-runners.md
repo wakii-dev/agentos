@@ -88,6 +88,11 @@ Cho phép **một** ngoại lệ G13: build native macOS aarch64 của RAI Cowor
 - **Rủi ro còn lại, B chấp nhận khi duyệt R-18.** Khoá ký prod nằm trong kho credential Jenkins và vào môi trường một Mac dùng chung với nhóm mobile; ai bấm được job (với `DRY_RUN=0`) đẩy bản tự cập nhật tới mọi máy prod, không bước duyệt thứ hai; bản chưa notarize. Lộ khoá này cho phép ký bản cập nhật giả mà app prod chấp nhận, và đổi khoá đòi người dùng cài lại.
 - **Chặn.** Credential phạm vi riêng job prod (IT); kênh, bucket, credential cố định trong file; `DRY_RUN` mặc định `1`; không chế độ `bridge`.
 
+## Bổ sung 2026-12-01: nhánh phát hành là tham số
+
+- B quyết cả hai job có tham số `COWORK_RELEASE_BRANCH` (mặc định `ci` cho job ci, `main` cho job prod), sửa được khi chạy. Chốt "chỉ nhánh `ci`" ở giới hạn 2 và 6 không còn; thay bằng: checkout đúng nhánh đã chọn trước khi build, tên nhánh được kiểm, mô tả build ghi nhánh và commit.
+- **Rủi ro còn lại, B chấp nhận:** script của nhánh bất kỳ chạy cùng khoá ký và key S3 của job; hàng rào còn lại là quyền Build.
+
 ## Implementation Tasks
 
 ### Infra (CI)

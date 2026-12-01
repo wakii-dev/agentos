@@ -1,7 +1,7 @@
 // RAI Cowork desktop — release pipeline, channel prod, macOS (Apple Silicon).
 // Spec: docs/specs/cowork-release-pipeline.html (R-16, R-18, §Design 21-22) · GitLab #1960 · ADR 0109
 //
-// Pipeline from SCM, branch `ci` ONLY, "Build with Parameters" only; no trigger. Pressing Build with
+// Pipeline from SCM, release branch chosen per run (default `main`, B 2026-12-01), "Build with Parameters" only; no trigger. Pressing Build with
 // COWORK_RELEASE_DRY_RUN=0 IS the release: there is no second approval step (waiver by B, 2026-11-25, ADR 0109).
 //
 // COWORK_RELEASE_TARGET: `s3-feed` (default) publishes the prod update feed (the Portal download card and the app's
@@ -23,10 +23,30 @@ def firstReleaseFlag() {
   return (params.COWORK_FIRST_RELEASE == '1' || params.COWORK_RELEASE_DRY_RUN != '0') ? '1' : '0'
 }
 
+// The branch this run builds and ships (parameter COWORK_RELEASE_BRANCH, default `main`, B 2026-12-01). Any branch can
+// be chosen: its scripts run with this job's secrets, so only people trusted with those may have Build rights.
+def releaseBranch() {
+  def b = (params.COWORK_RELEASE_BRANCH ?: '').trim() ?: 'main'
+  if (!(b ==~ /[A-Za-z0-9][A-Za-z0-9._\/-]*/) || b.contains('..')) {
+    error("release_branch_invalid: COWORK_RELEASE_BRANCH=${b}")
+  }
+  return b
+}
+
+// Replace the workspace of "Checkout SCM" (the branch this Jenkinsfile was read from) with the chosen branch.
+def checkoutReleaseBranch() {
+  def b = releaseBranch()
+  def remotes = scm.userRemoteConfigs.collect { [url: it.url, credentialsId: it.credentialsId] }
+  checkout([$class: 'GitSCM', branches: [[name: "refs/heads/${b}"]], userRemoteConfigs: remotes])
+  env.COWORK_SOURCE_BRANCH = b
+  def commit = sh(script: 'git rev-parse --short=12 HEAD', returnStdout: true).trim()
+  currentBuild.description = "${b} @ ${commit}"
+  echo("release source: ${b} @ ${commit}" + (b == 'main' ? '' : ' (NOT the default branch main)'))
+}
+
 def assertReleaseBranch() {
-  def b = (env.GIT_BRANCH ?: '').replaceFirst(/^refs\/heads\//, '').replaceFirst(/^origin\//, '')
-  if (b != 'ci') {
-    error("release_branch_not_ci: GIT_BRANCH=${env.GIT_BRANCH ?: '<unset>'}")
+  if (env.COWORK_SOURCE_BRANCH != releaseBranch()) {
+    error("release_branch_not_checked_out: wanted ${releaseBranch()}, workspace holds ${env.COWORK_SOURCE_BRANCH ?: '<nothing>'}")
   }
   // The job must be the one made for THIS file: a job whose Script Path points at the other channel's file would
   // ship that channel under the wrong name (job MacOS-cowork-release-prod ran the ci file on 2026-12-01).
@@ -45,6 +65,8 @@ pipeline {
   }
 
   parameters {
+    string(name: 'COWORK_RELEASE_BRANCH', defaultValue: 'main',
+           description: 'Branch to build and ship (default `main`). The pipeline steps come from the branch set in the job; the sources and scripts come from this one.')
     string(name: 'COWORK_RELEASE_DRY_RUN', defaultValue: '1',
            description: '1 (default) = checks and build for real, the target only prints its plan, nothing uploaded. Set 0 on purpose to RELEASE TO PRODUCTION.')
     choice(name: 'COWORK_RELEASE_TARGET', choices: ['s3-feed', 'appcenter'],
@@ -74,6 +96,12 @@ pipeline {
   }
 
   stages {
+    stage('0 · source') {
+      steps {
+        script { checkoutReleaseBranch() }
+      }
+    }
+
     stage('1 · checks') {
       steps {
         script {

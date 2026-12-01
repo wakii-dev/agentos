@@ -78,7 +78,7 @@ def test_only_an_explicit_zero_publishes(code: str) -> None:
 
 def test_prod_secrets_are_bound_only_in_the_publish_stage(code: str) -> None:
     stages = _stages(code)
-    assert list(stages) == ["1 · checks", "2 · version gate", "3 · build macOS", "4 · App Center",
+    assert list(stages) == ["0 · source", "1 · checks", "2 · version gate", "3 · build macOS", "4 · App Center",
                             "4 · kiểm khô (dry-run)", "4 · ký updater + publish", "5 · smoke"]
     publish = stages["4 · ký updater + publish"]
     ids = ("cowork-s3-release-prod", "cowork-updater-key-prod", "cowork-updater-key-password-prod")
@@ -112,6 +112,18 @@ def test_no_trigger_branch_guard_on_stages_that_ship(code: str) -> None:
         assert "assertReleaseBranch()" in stages[name], name
     assert "agent { label MACOS_AGENT }" in code and "disableConcurrentBuilds()" in code
     assert "cowork-macos-build.sh --cleanup" in code
+
+
+@pytest.mark.parametrize("channel, branch", [("ci", "ci"), ("prod", "main")])
+def test_each_job_defaults_to_its_branch_and_builds_the_chosen_one(channel: str, branch: str) -> None:
+    code = _code(f"cowork-release-{channel}.Jenkinsfile")
+    assert f"string(name: 'COWORK_RELEASE_BRANCH', defaultValue: '{branch}'" in code
+    assert f"(params.COWORK_RELEASE_BRANCH ?: '').trim() ?: '{branch}'" in code
+    assert "release_branch_invalid" in code and "b.contains('..')" in code
+    assert 'branches: [[name: "refs/heads/${b}"]]' in code
+    assert "if (env.COWORK_SOURCE_BRANCH != releaseBranch())" in code
+    # the chosen sources are checked out before anything is built or signed
+    assert code.index("stage('0 · source')") < code.index("stage('1 · checks')")
 
 
 def test_ci_job_app_id_is_fixed_to_the_ci_app() -> None:

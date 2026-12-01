@@ -156,7 +156,7 @@ def test_trigger_globs_are_the_one_list(raw, stages):
 
 
 def test_release_branch_guard(code, stages):
-    assert "release_branch_not_ci" in code
+    assert "release_branch_not_checked_out" in code
     for prefix in ("1 · checks", "3 · build macOS", "4 · kiểm khô", "4 · ký updater"):
         assert "assertReleaseBranch()" in _stage(stages, prefix), "%s: guard missing" % prefix
 

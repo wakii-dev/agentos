@@ -2,7 +2,7 @@
 // Spec: docs/specs/cowork-release-pipeline.html (§Design 3, 4, 5, 9, 13, 18) · GitLab #1960
 // IT config (job, executors, credentials): ITBU-12603 · ADR 0109 (G13 exception: native macOS build).
 //
-// Job `cowork-release-ci`, Pipeline from SCM, branch `ci` ONLY, triggered by "Build with Parameters" like the
+// Job `cowork-release-ci`, Pipeline from SCM (branch `ci`), release branch chosen per run (default `ci`), triggered by "Build with Parameters" like the
 // company's other jobs (a person, the OneClick portal or the CI account `rai`); NO GitLab webhook, it does
 // not start by itself on merge. COWORK_TRIGGER_PATHS only matters if a trigger is added later. It PUBLISHES only when the version went up (a separate bump MR,
 // `scripts/cowork-release.sh --bump-only`). The pipeline never bumps, commits or pushes.
@@ -35,8 +35,6 @@
 // Executor (ITBU-12603): the one Mac Studio agent, shared with the mobile team.
 def MACOS_AGENT = 'MacStudio-iOS-Agent'
 
-// Pipeline from SCM sets GIT_BRANCH from the git plugin, e.g. `origin/ci`; a release build runs from
-// `ci` only (when { branch } works only in multibranch jobs, so the guard is explicit).
 // First release of an EMPTY feed (cowork-release.sh gate_normal): an explicit choice for a real publish. A rehearsal
 // (COWORK_RELEASE_DRY_RUN=1) writes nothing, so it only reports a missing feed instead of stopping on it.
 // Passed inline on each command, so no inherited variable can override it.
@@ -51,10 +49,30 @@ def assertAppCenterMode() {
   }
 }
 
+// The branch this run builds and ships (parameter COWORK_RELEASE_BRANCH, default `ci`, B 2026-12-01). Any branch can
+// be chosen: its scripts run with this job's secrets, so only people trusted with those may have Build rights.
+def releaseBranch() {
+  def b = (params.COWORK_RELEASE_BRANCH ?: '').trim() ?: 'ci'
+  if (!(b ==~ /[A-Za-z0-9][A-Za-z0-9._\/-]*/) || b.contains('..')) {
+    error("release_branch_invalid: COWORK_RELEASE_BRANCH=${b}")
+  }
+  return b
+}
+
+// Replace the workspace of "Checkout SCM" (the branch this Jenkinsfile was read from) with the chosen branch.
+def checkoutReleaseBranch() {
+  def b = releaseBranch()
+  def remotes = scm.userRemoteConfigs.collect { [url: it.url, credentialsId: it.credentialsId] }
+  checkout([$class: 'GitSCM', branches: [[name: "refs/heads/${b}"]], userRemoteConfigs: remotes])
+  env.COWORK_SOURCE_BRANCH = b
+  def commit = sh(script: 'git rev-parse --short=12 HEAD', returnStdout: true).trim()
+  currentBuild.description = "${b} @ ${commit}"
+  echo("release source: ${b} @ ${commit}" + (b == 'ci' ? '' : ' (NOT the default branch ci)'))
+}
+
 def assertReleaseBranch() {
-  def b = (env.GIT_BRANCH ?: '').replaceFirst(/^refs\/heads\//, '').replaceFirst(/^origin\//, '')
-  if (b != 'ci') {
-    error("release_branch_not_ci: GIT_BRANCH=${env.GIT_BRANCH ?: '<unset>'}")
+  if (env.COWORK_SOURCE_BRANCH != releaseBranch()) {
+    error("release_branch_not_checked_out: wanted ${releaseBranch()}, workspace holds ${env.COWORK_SOURCE_BRANCH ?: '<nothing>'}")
   }
   // The job must be the one made for THIS file: a job whose Script Path points at the other channel's file would
   // ship that channel under the wrong name (job MacOS-cowork-release-prod ran the ci file on 2026-12-01).
@@ -74,6 +92,8 @@ pipeline {
   }
 
   parameters {
+    string(name: 'COWORK_RELEASE_BRANCH', defaultValue: 'ci',
+           description: 'Branch to build and ship (default `ci`). The pipeline steps come from the branch set in the job; the sources and scripts come from this one.')
     string(name: 'COWORK_RELEASE_DRY_RUN', defaultValue: '1',
            description: '1 (default until the first verified release) = stages 1–3 for real; stage 4 is only a plan (appcenter: cowork-appcenter.sh --plan; s3-feed: --verify-only + feed-upload --plan); nothing uploaded, no credential. Set 0 on purpose to publish.')
     string(name: 'COWORK_FIRST_RELEASE', defaultValue: '0',
@@ -123,6 +143,12 @@ pipeline {
         }
       }
       stages {
+        stage('0 · source') {
+          steps {
+            script { checkoutReleaseBranch() }
+          }
+        }
+
         stage('1 · checks') {
           when {
             expression { return params.COWORK_RELEASE_MODE != 'rollback' }
