@@ -1618,7 +1618,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.85.0",
+      "version": "1.86.0",
       "status": "published"
     },
     "wf_ams_w1_02": {
@@ -2076,7 +2076,7 @@
         }
       },
       "status": "published",
-      "version": "1.55.1"
+      "version": "1.56.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [
