@@ -10,7 +10,8 @@
     "2026-11-05 (spec hr-12e-bhxh-salary-adjustment, B duyệt 2026-11-05; #1843): HR-12e wf_hr_12e (điều chỉnh lương BHXH, phương án DC, nguồn aegis lc-inside-hr.getSalaryChangeEmployees theo ngày chạy) joins as a fifth fragment, long_chau only, manual run (chat) only; its mapping and lookup steps are HR-12a's verbatim; the run date reaches the expressions through a one-row table input (no engine change); pack_version 1.4.0 (a new tool on lc-inside-hr: A signs again).",
     "2026-11-19 (spec hr-12f-bhxh-decrease-long-leave, B duyệt 2026-11-19; #2344): HR-12f wf_hr_12f (giảm BHXH nghỉ ốm dài ngày / nghỉ không lương trên 14 ngày, phương án OF / KL, nguồn aegis lc-inside-hr.getLongLeaveEmployees theo tháng và năm) joins as a sixth fragment, long_chau only, manual run (chat) only; its mapping and lookup steps are HR-12a's verbatim; the run month and year reach the expressions through a one-row table input (no engine change); pack_version 1.5.0 (a new tool on lc-inside-hr: A signs again).",
     "2026-11-22 (spec hr-12f-bhxh-decrease-long-leave, GitLab #2401; aegis MR !348): getLongLeaveEmployees moved from aegis server lc-inside-hr to its own server lc-hr-long-leave (health data, dataClass [pii, phi]; response.select keeps the 14 fields HR-12f reads). HR-12f 1.0.1 declares that server (its own mcp_servers block) and calls it through the library skill mcp_lc_hr_long_leave_get_long_leave_employees@1.0.0 (the old skill id left the pack, never used by another workflow); HR-12a..12e lose getLongLeaveEmployees from their allow_tools. Same tool, level L0, same data classes and same output columns, so pack_version stays 1.5.0 (the A signature of 2026-11-19 covers it).",
-    "2026-11-27 (spec hr-12-fptshop-tenant, B duyệt 2026-11-27; #2540): HR-12a..12f mở cho FPT Shop — cùng nhân viên số An BHXH, thao tác y hệt Long Châu (R-8). Mỗi tenant chọn nguồn Inside của mình qua tenant_params (hr_inside, hr_maternity, hr_long_leave = phần server của skill_id mcp_<server>_<tool>): long_chau lc_inside_hr / lc_inside_hr / lc_hr_long_leave, fptshop ict_inside_hr / ict_hr_maternity / ict_hr_long_leave (aegis MR !436; FPT Shop tách thai sản ra server riêng). Định nghĩa đã gắn của long_chau không đổi nên version các workflow giữ nguyên; pack_version 1.6.0 (ba server mới: A ký lại)."
+    "2026-11-27 (spec hr-12-fptshop-tenant, B duyệt 2026-11-27; #2540): HR-12a..12f mở cho FPT Shop — cùng nhân viên số An BHXH, thao tác y hệt Long Châu (R-8). Mỗi tenant chọn nguồn Inside của mình qua tenant_params (hr_inside, hr_maternity, hr_long_leave = phần server của skill_id mcp_<server>_<tool>): long_chau lc_inside_hr / lc_inside_hr / lc_hr_long_leave, fptshop ict_inside_hr / ict_hr_maternity / ict_hr_long_leave (aegis MR !436; FPT Shop tách thai sản ra server riêng). Định nghĩa đã gắn của long_chau không đổi nên version các workflow giữ nguyên; pack_version 1.6.0 (ba server mới: A ký lại).",
+    "2026-12-01 (spec hr-12c-bhxh-increase-new-contract v10, B duyệt 2026-12-01; #2633): tenant_params hr_12c_shop_code = the s05x expression of the 12c column ma_shop (BO 'Mã shop/ Mã bộ phận') — long_chau 'shopOrganCode', fptshop 'null' (B: chỉ Long Châu; the FPT Shop file keeps its 28 columns through template_report_fill@1.4.0 optional_columns)."
   ],
   "include_workflows": [
     "wf_hr_12a",
@@ -41,13 +42,15 @@
         "ssc_company": "FPTSHOP",
         "hr_inside": "ict_inside_hr",
         "hr_maternity": "ict_hr_maternity",
-        "hr_long_leave": "ict_hr_long_leave"
+        "hr_long_leave": "ict_hr_long_leave",
+        "hr_12c_shop_code": "null"
       },
       "long_chau": {
         "ssc_company": "LONGCHAU",
         "hr_inside": "lc_inside_hr",
         "hr_maternity": "lc_inside_hr",
-        "hr_long_leave": "lc_hr_long_leave"
+        "hr_long_leave": "lc_hr_long_leave",
+        "hr_12c_shop_code": "shopOrganCode"
       }
     },
     "tables": [

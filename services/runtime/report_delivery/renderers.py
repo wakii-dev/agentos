@@ -421,6 +421,7 @@ def _template_bytes(
         filled = fill_marker_template(
             frame, loader(template), sheet=template.get("sheet"),
             sheet_pattern=template.get("sheet_pattern"), label=label,
+            optional=tuple(template.get("optional_columns") or ()),
         )
     else:
         from .template_writer import fill_template_sheet

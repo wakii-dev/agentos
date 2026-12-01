@@ -518,6 +518,7 @@
                   "mode": { "type": "string", "enum": ["fill", "update_by_key", "marker"], "default": "fill" },
                   "sheet": { "type": "string", "minLength": 1 },
                   "sheet_pattern": { "type": "string", "minLength": 1 },
+                  "optional_columns": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "mode `marker` only (template_report_fill@1.4.0, spec hr-12c-bhxh-increase-new-contract R-13): table columns this template may have no `{{field}}` cell for — such a column leaves the table when every value is empty, and stops the fill when one is not (never a silent drop); a column that has its cell is filled as usual." },
                   "key": {
                     "type": "object",
                     "description": "Which row a frame record updates: `from` = the frame column holding the row key `r<excel_row>` (H4 `__row_key`); `kind` is `sheet_row` only.",

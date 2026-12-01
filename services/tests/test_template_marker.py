@@ -500,3 +500,64 @@ def test_a_date_value_under_a_text_marker_is_written_but_warned():
     frame = FRAME.assign(ma_so=[datetime(2026, 9, 1), "0098765", "0000001"])
     result = _fill(frame)
     assert len(result.warnings) == 1 and "ma_so" in result.warnings[0]
+
+
+# ── optional_columns (template_report_fill@1.4.0, spec hr-12c v10 R-13) ─────────────────
+
+
+@pytest.mark.parametrize("empty", [None, "", "  ", float("nan"), pd.NA])
+def test_an_optional_column_without_a_marker_leaves_the_table_when_all_empty(empty):
+    """One definition, two templates: the tenant whose form has no {{ma_shop}} cell gets the
+    file it always had — the empty column leaves the table, nothing else moves."""
+    result = fill_marker_template(FRAME.assign(ma_shop=[empty] * len(FRAME)), _form(),
+                                  sheet=FORM_SHEET, optional=("ma_shop",))
+    plain = _fill()
+    assert result.rows == plain.rows and result.warnings == ()
+    assert _parts(result.content) == _parts(plain.content)
+
+
+def test_an_optional_column_with_data_but_no_marker_stops_the_fill():
+    frame = FRAME.assign(ma_shop=[None, "80000", ""])
+    with pytest.raises(ValueError, match=r"cột ma_shop có dữ liệu.*\{\{ma_shop\}\}"):
+        fill_marker_template(frame, _form(), sheet=FORM_SHEET, optional=["ma_shop"])
+    with pytest.raises(ValueError, match="không có ô đánh dấu: ma_shop"):
+        _fill(frame)  # not declared optional: the 1.3.0 rule, unchanged
+
+
+def test_an_optional_column_with_a_marker_is_filled_like_any_other():
+    result = fill_marker_template(FRAME, _form(), sheet=FORM_SHEET, optional=("ghi_chu",))
+    assert _parts(result.content) == _parts(_fill().content)
+    with pytest.raises(ValueError, match="không có cột dữ liệu: ghi_chu"):  # a marker still
+        fill_marker_template(FRAME.drop(columns=["ghi_chu"]), _form(),  # needs its column
+                             sheet=FORM_SHEET, optional=("ghi_chu",))
+
+
+def test_optional_columns_pass_normalization_and_reach_the_marker_fill():
+    from services.runtime.report_delivery.capabilities import normalize_deliverables
+
+    def deliverable(**template):
+        return {"deliverables": [{"channel": "download", "format": "xlsx",
+                                  "filename": "out.xlsx", "template": template}]}
+
+    (request,) = normalize_deliverables(deliverable(
+        input="file", sheet=FORM_SHEET, mode="marker", optional_columns=["ma_shop", "ma_shop"]))
+    assert request.template["optional_columns"] == ["ma_shop"]
+    for absent in (None, "", []):  # an unset usage parameter ⇒ the 1.3.0 shape
+        (request,) = normalize_deliverables(deliverable(
+            input="file", sheet="S", mode="marker", optional_columns=absent))
+        assert request.template == {"input": "file", "sheet": "S", "mode": "marker"}
+    for bad in (deliverable(input="file", sheet="S", optional_columns=["x"]),  # fill mode
+                deliverable(input="file", sheet="S", mode="marker", optional_columns="x")):
+        with pytest.raises(ValueError, match="optional_columns"):
+            normalize_deliverables(bad)
+    report = CanonicalReport("table", (), {}, {}, FRAME.assign(ma_shop=None))
+    request = DeliveryRequest("download", "xlsx", "out.xlsx", template={
+        "input": "file", "sheet": FORM_SHEET, "mode": "marker", "optional_columns": ["ma_shop"]})
+    delivery = render_delivery(report, request, "vi", template_loader=lambda _t: _form())
+    assert "ma_shop" not in str(_parts(delivery.content)["xl/worksheets/sheet1.xml"])
+
+
+def test_duplicate_columns_are_named_before_the_optional_check():
+    frame = pd.concat([FRAME, FRAME[["ghi_chu"]]], axis=1)  # two "ghi_chu" columns
+    with pytest.raises(ValueError, match="cột trùng tên"):
+        fill_marker_template(frame, _form(), sheet=FORM_SHEET, optional=("ghi_chu",))

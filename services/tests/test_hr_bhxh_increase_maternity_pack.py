@@ -28,7 +28,7 @@ import pytest
 from services.tests._golden_fake_engine import MODEL_KINDS, PACKS, compiled_definition
 from services.tests.test_hr_bhxh_decrease_pack import AEGIS, GOLDEN, WF as WF_A, _pack, _records, _run
 from services.tests.test_hr_bhxh_increase_pack import (
-    FORBIDDEN_MESSAGE, ISO_DAY, PRIVATE_STEPS, SHEET, SHARED_STEPS, TEMPLATE,
+    FORBIDDEN_MESSAGE, ISO_DAY, PRIVATE_STEPS, SHEET, STEP_ORDER, TEMPLATE,
     VARIANT_COLUMNS, WF as WF_C, assert_shared_steps_equal,
 )
 
@@ -218,9 +218,10 @@ def test_the_shared_steps_are_12cs_byte_for_byte_and_the_two_private_ones_differ
     definition = _wf()["definition"]
     assert_shared_steps_equal(definition, S01)
     ids = [s["id"] for s in definition["steps"]]
-    assert ids == [S01, *SHARED_STEPS[:6], PRIVATE_STEPS[1], *SHARED_STEPS[6:]]
+    assert ids == [S01, *STEP_ORDER[1:]]
     assert _steps(WF_C)[PRIVATE_STEPS[0]] != _steps()[S01]
-    assert _steps(WF_C)[PRIVATE_STEPS[1]] != _steps()[PRIVATE_STEPS[1]]
+    for sid in PRIVATE_STEPS[1:]:  # s05x; s07 / s08 since 12c v10 (ma_shop, #2633)
+        assert _steps(WF_C)[sid] != _steps()[sid], sid
 
 
 def test_the_variant_step_makes_the_boundary_columns_from_maternity_end_date():
