@@ -302,6 +302,9 @@ def _sr13(check_id: str) -> dict:
         "pl_row": row["pl"], "reply_cause_row": row["requester_reply_cause"],
         "reply_result_row": row["requester_reply_result"], "sources": count["sources"],
         "status_counts": count.get("status_counts", ""),
+        # #2627 2.3.0: epic of the row + messages dropped outside the window / epic + số tin bị loại
+        "epic_row": row.get("epic", ""), "excluded_count": count.get("excluded_count", 0),
+        "unchecked_count": count.get("unchecked_count", 0),
         "window_label": count["window_label"]}])[0] | {"_count": count}
 
 
@@ -581,7 +584,7 @@ def test_inc_21_1_note_carries_each_skus_result_and_cause():
 
 @pytest.mark.parametrize(("stem", "wid", "version"), [
     (W4, "wf_ams_inc_02_3", "1.9.0"), (W2, "wf_ams_inc_08_1", "1.11.0"),
-    (W2, "wf_ams_sr_13_1", "2.2.2"), (W6, "wf_ams_sr_05_1", "1.6.0")])  # SR-05.1: #2504 … #2585, 1.6.0: #2610
+    (W2, "wf_ams_sr_13_1", "2.3.0"), (W6, "wf_ams_sr_05_1", "1.6.0")])  # SR-05.1: #2504 … #2585, 1.6.0: #2610
 def test_the_fixed_use_cases_are_republished_with_a_changelog(stem, wid, version):
     pack = _pack(stem)
     assert _uc(stem, wid, pack)["version"] == version
