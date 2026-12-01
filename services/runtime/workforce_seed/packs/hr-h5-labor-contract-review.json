@@ -103,9 +103,9 @@
           {
             "accept": ".xlsx",
             "advanced": false,
-            "label": "File quy đổi (sheet Chức danh, HĐ)",
+            "label": "File quy đổi (sheet Chức danh, Phân loại HĐ)",
             "name": "hdld_mapping",
-            "note": "File mapping của BU, gồm sheet 'Chức danh' và 'HĐ' (mã loại HĐ, ký hiệu HĐ).",
+            "note": "File mapping của BU, gồm sheet 'Chức danh' và 'Phân loại HĐ' (mã loại HĐ, ký hiệu HĐ, tên loại HĐ ghi trên hợp đồng).",
             "owner": "HR QHLĐ",
             "provenance": "synthetic",
             "required": true,
@@ -127,9 +127,9 @@
           {
             "accept": ".xlsx",
             "advanced": false,
-            "label": "Mẫu import eContract HĐ 12 tháng (HD12T)",
+            "label": "Mẫu eContract HĐLĐ kí mới (có thử việc) (HD12T)",
             "name": "tpl_hd12t",
-            "note": "File import eContract mẫu HD12T.",
+            "note": "File import eContract mẫu 'HĐLĐ kí mới (có thử việc)' (45 cột).",
             "owner": "HR QHLĐ",
             "provenance": "synthetic",
             "required": true,
@@ -139,9 +139,9 @@
           {
             "accept": ".xlsx",
             "advanced": false,
-            "label": "Mẫu import eContract HĐ 24/36 tháng, KXĐ (HD24T)",
+            "label": "Mẫu eContract HĐLĐ tái kí (ko PLBN) (HD24T)",
             "name": "tpl_hd24t",
-            "note": "File import eContract mẫu HD24T.",
+            "note": "File import eContract mẫu 'HĐLĐ tái kí (ko PLBN)' (33 cột).",
             "owner": "HR QHLĐ",
             "provenance": "synthetic",
             "required": true,
@@ -151,9 +151,9 @@
           {
             "accept": ".xlsx",
             "advanced": false,
-            "label": "Mẫu import eContract kèm PLBN (HD24T_PLBN)",
+            "label": "Mẫu eContract HĐLĐ tái kí (có PLBN) (HD24T_PLBN)",
             "name": "tpl_hd24t_plbn",
-            "note": "File import eContract mẫu HD24T_PLBN.",
+            "note": "File import eContract mẫu 'HĐLĐ tái kí (có PLBN)' (66 cột).",
             "owner": "HR QHLĐ",
             "provenance": "synthetic",
             "required": true,
@@ -399,19 +399,20 @@
             },
             "params": {
               "required_columns": [
-                "Mã loại Hợp đồng",
-                "Ký hiệu Hợp đồng"
+                "Mã loại Hợp đồng hiện tại",
+                "Ký hiệu Hợp đồng hiện tại",
+                "Tên loại Hợp đồng"
               ],
-              "sheet": "HĐ",
+              "sheet": "Phân loại HĐ",
               "text_columns": [
-                "Mã loại Hợp đồng"
+                "Mã loại Hợp đồng hiện tại"
               ]
             },
             "skill_ref": {
               "skill_id": "uploaded_table_intake",
               "version": "1.2.0"
             },
-            "title": "Đọc sheet HĐ của file quy đổi (mã loại HĐ, ký hiệu HĐ)",
+            "title": "Đọc sheet Phân loại HĐ của file quy đổi (mã loại HĐ, ký hiệu HĐ, tên loại HĐ)",
             "type": "ai_generated"
           },
           {
@@ -427,7 +428,7 @@
               "derivations": [
                 {
                   "as": "Mã loại Hợp đồng",
-                  "expr": "regex_extract(cell_text(col['Mã loại Hợp đồng']), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                  "expr": "regex_extract(cell_text(col['Mã loại Hợp đồng hiện tại']), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
                 }
               ]
             },
@@ -435,7 +436,7 @@
               "skill_id": "column_derive",
               "version": "1.1.0"
             },
-            "title": "Bỏ khoảng trắng đầu / cuối của mã loại HĐ trong sheet HĐ (khoá gom = khoá nối)",
+            "title": "Bỏ khoảng trắng đầu / cuối của mã loại HĐ trong sheet Phân loại HĐ (khoá gom = khoá nối)",
             "type": "ai_generated"
           },
           {
@@ -450,12 +451,22 @@
               "aggregations": [
                 {
                   "as": "ky_hieu_theo_ma",
-                  "field": "Ký hiệu Hợp đồng",
+                  "field": "Ký hiệu Hợp đồng hiện tại",
                   "func": "first"
                 },
                 {
                   "as": "so_ky_hieu_theo_ma",
-                  "field": "Ký hiệu Hợp đồng",
+                  "field": "Ký hiệu Hợp đồng hiện tại",
+                  "func": "nunique"
+                },
+                {
+                  "as": "ten_loai_theo_ma",
+                  "field": "Tên loại Hợp đồng",
+                  "func": "first"
+                },
+                {
+                  "as": "so_ten_loai_theo_ma",
+                  "field": "Tên loại Hợp đồng",
                   "func": "nunique"
                 }
               ],
@@ -467,7 +478,7 @@
               "skill_id": "table_group_summary",
               "version": "1.0.1"
             },
-            "title": "Gom sheet HĐ theo mã loại HĐ: ký hiệu HĐ (một dòng mỗi mã)",
+            "title": "Gom sheet Phân loại HĐ theo mã loại HĐ: ký hiệu HĐ, tên loại HĐ (một dòng mỗi mã)",
             "type": "ai_generated"
           },
           {
@@ -542,7 +553,7 @@
               "skill_id": "table_lookup",
               "version": "1.0.0"
             },
-            "title": "Nối ký hiệu HĐ của sheet HĐ theo mã loại HĐ HR ghi",
+            "title": "Nối ký hiệu HĐ và tên loại HĐ của sheet Phân loại HĐ theo mã loại HĐ HR ghi",
             "type": "ai_generated"
           },
           {
@@ -567,7 +578,7 @@
                 },
                 {
                   "as": "thoi_han",
-                  "expr": "map_value(ma_hd_ky, {'0018': 'Theo chức danh', '0004': 'Theo chức danh', '0024': '12', '0005': '12', '0006': '24', '0007': '36', '0008': 'Không thời hạn'}, '')"
+                  "expr": "map_value(ma_hd_ky, {'0018': 'Theo chức danh', '0004': 'Theo chức danh', '0024': '6', '0005': '12', '0006': '24', '0007': '36', '0008': 'Không thời hạn'}, '')"
                 },
                 {
                   "as": "chan_2hd",
@@ -583,7 +594,7 @@
                 },
                 {
                   "as": "ky_hieu_ten_tl",
-                  "expr": "map_value(ma_hd_ky, {'0018': 'HĐTV', '0004': 'HĐTV', '0024': 'HĐ12TH', '0005': 'HĐ12TH', '0006': 'HĐ24TH', '0007': 'HĐ36TH', '0008': 'HĐKXĐTH'}, '')"
+                  "expr": "map_value(ma_hd_ky, {'0018': 'HĐTV', '0004': 'HĐTV', '0024': 'HĐ06TH', '0005': 'HĐ12TH', '0006': 'HĐ24TH', '0007': 'HĐ36TH', '0008': 'HĐKXĐTH'}, '')"
                 },
                 {
                   "as": "mau_dung_duoc",
@@ -595,11 +606,15 @@
                 },
                 {
                   "as": "loai_hd_ten",
-                  "expr": "map_value(ma_hd_ky, {'0024': 'Hợp đồng lao động xác định thời hạn 12 tháng', '0005': 'Hợp đồng lao động xác định thời hạn 12 tháng', '0006': 'Hợp đồng lao động xác định thời hạn 24 tháng', '0007': 'Hợp đồng lao động xác định thời hạn 36 tháng', '0008': 'Hợp đồng lao động không xác định thời hạn'}, '')"
+                  "expr": "regex_extract(cell_text(ten_loai_theo_ma), '^[ ]*(.*[^ ])[ ]*$', 1)"
                 },
                 {
                   "as": "so_thang",
                   "expr": "int(thoi_han) if regex_match(thoi_han, '^[0-9]+$') else null"
+                },
+                {
+                  "as": "thoi_han_hd",
+                  "expr": "'.' if (cell_text(ma_mau) != 'HD12T' or thoi_han == '12') else (((('0' if so_thang < 10 else '') & cell_text(so_thang)) & ' tháng') if not_null(so_thang) else '')"
                 },
                 {
                   "as": "so_ngay_tv",
@@ -777,6 +792,10 @@
                 {
                   "as": "trung_ky_hieu",
                   "expr": "'1' if (cell_text(so_ky_hieu_theo_ma) not in ['', '0', '1']) else ''"
+                },
+                {
+                  "as": "trung_ten_loai",
+                  "expr": "'1' if (cell_text(so_ten_loai_theo_ma) not in ['', '0', '1']) else ''"
                 },
                 {
                   "as": "chua_co_nhanh",
@@ -994,7 +1013,19 @@
                     }
                   ],
                   "id": "e_file_trung_ky_hieu",
-                  "reason": "Sheet HĐ ghi nhiều Ký hiệu Hợp đồng khác nhau cho loại HĐ §ma_loai_hd§",
+                  "reason": "Sheet Phân loại HĐ ghi nhiều Ký hiệu Hợp đồng khác nhau cho loại HĐ §ma_loai_hd§",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "trung_ten_loai",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_file_trung_ten_loai",
+                  "reason": "Sheet Phân loại HĐ ghi nhiều Tên loại Hợp đồng khác nhau cho loại HĐ §ma_loai_hd§",
                   "severity": "error"
                 },
                 {
@@ -1023,7 +1054,7 @@
                     }
                   ],
                   "id": "e_template_ky_hieu",
-                  "reason": "Sheet HĐ không có ký hiệu Hợp đồng của mã loại HĐ '§ma_hd_ky§'",
+                  "reason": "Sheet Phân loại HĐ không có ký hiệu Hợp đồng của mã loại HĐ '§ma_hd_ky§'",
                   "severity": "error"
                 },
                 {
@@ -1037,6 +1068,7 @@
                       "column": "ma_mau",
                       "op": "in",
                       "value": [
+                        "HD12T",
                         "HD24T",
                         "HD24T_PLBN"
                       ]
@@ -1048,7 +1080,7 @@
                     }
                   ],
                   "id": "e_template_ten_loai",
-                  "reason": "Chưa có tên loại HĐ ghi trên hợp đồng (Loai_HD) của mã loại HĐ '§ma_hd_ky§' trong quy trình",
+                  "reason": "Sheet Phân loại HĐ không có Tên loại Hợp đồng (Loai_HD) của mã loại HĐ '§ma_hd_ky§'",
                   "severity": "error"
                 },
                 {
@@ -2839,7 +2871,7 @@
               "skill_id": "rule_partition",
               "version": "1.0.0"
             },
-            "title": "Dòng hợp lệ của HĐ 12 tháng (HD12T)",
+            "title": "Dòng hợp lệ của HĐLĐ kí mới (có thử việc) (HD12T)",
             "type": "ai_generated"
           },
           {
@@ -2865,7 +2897,7 @@
                   "field": "ngay_bat_dau_ec"
                 },
                 {
-                  "as": "so_tai_lieu_2",
+                  "as": "so_hd",
                   "field": "so_tai_lieu"
                 },
                 {
@@ -2873,11 +2905,11 @@
                   "field": "Người ký HĐ"
                 },
                 {
-                  "as": "chuc_vu",
+                  "as": "chuc_danh_ndd",
                   "field": "Chức danh người ký HĐ"
                 },
                 {
-                  "as": "so_uy_quyen",
+                  "as": "giay_uy_quyen",
                   "field": "Số ủy quyền"
                 },
                 {
@@ -2897,15 +2929,15 @@
                   "field": "idCardAddress"
                 },
                 {
-                  "as": "cccd",
+                  "as": "so_cccd",
                   "field": "idCardNumber"
                 },
                 {
-                  "as": "ngay_cap",
+                  "as": "ngay_cap_cccd",
                   "field": "ngay_cap_ec"
                 },
                 {
-                  "as": "noi_cap",
+                  "as": "noi_cap_cccd",
                   "field": "idCardIssuePlace"
                 },
                 {
@@ -2913,27 +2945,39 @@
                   "field": "phoneNumber1"
                 },
                 {
-                  "as": "tu_ngay_den_ngay",
+                  "as": "loai_hd",
+                  "field": "loai_hd_ten"
+                },
+                {
+                  "as": "thoi_han_hd",
+                  "field": "thoi_han_hd"
+                },
+                {
+                  "as": "hieu_luc_hd",
                   "field": "tu_ngay_den_ngay"
                 },
                 {
-                  "as": "chuc_danh",
+                  "as": "chuc_danh_hd",
                   "field": "Chức danh chạy HĐ chính thức"
                 },
                 {
-                  "as": "level",
+                  "as": "level_hd",
                   "field": "level_hd"
                 },
                 {
-                  "as": "muc_luong",
+                  "as": "muc_luong_hd",
                   "field": "so_muc_luong"
                 },
                 {
-                  "as": "ngay_ky_2",
+                  "as": "ngay_bat_dau_hd",
                   "field": "ngay_bat_dau_ec"
                 },
                 {
                   "as": "ho_ten_2",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ho_ten_3",
                   "field": "employeeName"
                 },
                 {
@@ -2945,23 +2989,23 @@
                   "field": "idCardAddress"
                 },
                 {
-                  "as": "cccd_2",
+                  "as": "so_cccd_2",
                   "field": "idCardNumber"
                 },
                 {
-                  "as": "ngay_cap_2",
+                  "as": "ngay_cap_cccd_2",
                   "field": "ngay_cap_ec"
                 },
                 {
-                  "as": "noi_cap_2",
+                  "as": "noi_cap_cccd_2",
                   "field": "idCardIssuePlace"
                 },
                 {
-                  "as": "ho_ten_3",
+                  "as": "ho_ten_4",
                   "field": "employeeName"
                 },
                 {
-                  "as": "ho_ten_4",
+                  "as": "ho_ten_5",
                   "field": "employeeName"
                 },
                 {
@@ -2969,16 +3013,12 @@
                   "field": "ngay_sinh_ec"
                 },
                 {
-                  "as": "chuc_danh_2",
+                  "as": "chuc_danh_hd_2",
                   "field": "Chức danh chạy HĐ chính thức"
                 },
                 {
-                  "as": "ngay_ky_3",
+                  "as": "ngay_bat_dau_hd_2",
                   "field": "ngay_bat_dau_ec"
-                },
-                {
-                  "as": "ho_ten_5",
-                  "field": "employeeName"
                 },
                 {
                   "as": "ho_ten_6",
@@ -3030,7 +3070,7 @@
               "skill_id": "template_columns_select",
               "version": "1.0.1"
             },
-            "title": "Chuyển sang cột của mẫu HĐ 12 tháng (HD12T)",
+            "title": "Chuyển sang cột của mẫu HĐLĐ kí mới (có thử việc) (HD12T)",
             "type": "ai_generated"
           },
           {
@@ -3052,7 +3092,7 @@
               "skill_id": "template_report_fill",
               "version": "1.2.0"
             },
-            "title": "Điền file import HĐ 12 tháng (HD12T)",
+            "title": "Điền file import HĐLĐ kí mới (có thử việc) (HD12T)",
             "type": "ai_generated"
           },
           {
@@ -3083,7 +3123,7 @@
               "skill_id": "rule_partition",
               "version": "1.0.0"
             },
-            "title": "Dòng hợp lệ của HĐ 24/36 tháng, KXĐ (HD24T)",
+            "title": "Dòng hợp lệ của HĐLĐ tái kí (ko PLBN) (HD24T)",
             "type": "ai_generated"
           },
           {
@@ -3109,8 +3149,20 @@
                   "field": "ngay_bat_dau_ec"
                 },
                 {
-                  "as": "so_tai_lieu_2",
+                  "as": "so_hd",
                   "field": "so_tai_lieu"
+                },
+                {
+                  "as": "nguoi_dai_dien",
+                  "field": "Người ký HĐ"
+                },
+                {
+                  "as": "chuc_danh_ndd",
+                  "field": "Chức danh người ký HĐ"
+                },
+                {
+                  "as": "giay_uy_quyen",
+                  "field": "Số ủy quyền"
                 },
                 {
                   "as": "ho_ten",
@@ -3129,15 +3181,15 @@
                   "field": "idCardAddress"
                 },
                 {
-                  "as": "cccd",
+                  "as": "so_cccd",
                   "field": "idCardNumber"
                 },
                 {
-                  "as": "ngay_cap",
+                  "as": "ngay_cap_cccd",
                   "field": "ngay_cap_ec"
                 },
                 {
-                  "as": "noi_cap",
+                  "as": "noi_cap_cccd",
                   "field": "idCardIssuePlace"
                 },
                 {
@@ -3149,23 +3201,27 @@
                   "field": "loai_hd_ten"
                 },
                 {
-                  "as": "tungay_denngay",
+                  "as": "thoi_han_hd",
+                  "field": "thoi_han_hd"
+                },
+                {
+                  "as": "hieu_luc_hd",
                   "field": "tu_ngay_den_ngay"
                 },
                 {
-                  "as": "chuc_vu",
+                  "as": "chuc_danh_hd",
                   "field": "Chức danh chạy HĐ chính thức"
                 },
                 {
-                  "as": "level",
+                  "as": "level_hd",
                   "field": "level_hd"
                 },
                 {
-                  "as": "muc_luong",
+                  "as": "muc_luong_hd",
                   "field": "so_muc_luong"
                 },
                 {
-                  "as": "ngay_ky_2",
+                  "as": "ngay_bat_dau_hd",
                   "field": "ngay_bat_dau_ec"
                 },
                 {
@@ -3218,7 +3274,7 @@
               "skill_id": "template_columns_select",
               "version": "1.0.1"
             },
-            "title": "Chuyển sang cột của mẫu HĐ 24/36 tháng, KXĐ (HD24T)",
+            "title": "Chuyển sang cột của mẫu HĐLĐ tái kí (ko PLBN) (HD24T)",
             "type": "ai_generated"
           },
           {
@@ -3240,7 +3296,7 @@
               "skill_id": "template_report_fill",
               "version": "1.2.0"
             },
-            "title": "Điền file import HĐ 24/36 tháng, KXĐ (HD24T)",
+            "title": "Điền file import HĐLĐ tái kí (ko PLBN) (HD24T)",
             "type": "ai_generated"
           },
           {
@@ -3271,7 +3327,7 @@
               "skill_id": "rule_partition",
               "version": "1.0.0"
             },
-            "title": "Dòng hợp lệ của HĐ kèm PL bổ nhiệm (HD24T_PLBN)",
+            "title": "Dòng hợp lệ của HĐLĐ tái kí (có PLBN) (HD24T_PLBN)",
             "type": "ai_generated"
           },
           {
@@ -3297,11 +3353,11 @@
                   "field": "ngay_bat_dau_ec"
                 },
                 {
-                  "as": "so_hop_dong",
+                  "as": "so_hd",
                   "field": "so_tai_lieu"
                 },
                 {
-                  "as": "nguoi_dd",
+                  "as": "nguoi_dai_dien",
                   "field": "Người ký HĐ"
                 },
                 {
@@ -3309,7 +3365,7 @@
                   "field": "Chức danh người ký HĐ"
                 },
                 {
-                  "as": "giay_uy_uyen",
+                  "as": "giay_uy_quyen",
                   "field": "Số ủy quyền"
                 },
                 {
@@ -3329,15 +3385,15 @@
                   "field": "idCardAddress"
                 },
                 {
-                  "as": "cccd",
+                  "as": "so_cccd",
                   "field": "idCardNumber"
                 },
                 {
-                  "as": "ngay_cap",
+                  "as": "ngay_cap_cccd",
                   "field": "ngay_cap_ec"
                 },
                 {
-                  "as": "noi_cap",
+                  "as": "noi_cap_cccd",
                   "field": "idCardIssuePlace"
                 },
                 {
@@ -3349,7 +3405,11 @@
                   "field": "loai_hd_ten"
                 },
                 {
-                  "as": "tungay_denngay",
+                  "as": "thoi_han_hd",
+                  "field": "thoi_han_hd"
+                },
+                {
+                  "as": "hieu_luc_hd",
                   "field": "tu_ngay_den_ngay"
                 },
                 {
@@ -3361,11 +3421,11 @@
                   "field": "level_hd"
                 },
                 {
-                  "as": "muc_luong",
+                  "as": "muc_luong_hd",
                   "field": "so_muc_luong"
                 },
                 {
-                  "as": "ngay_ky_hd",
+                  "as": "ngay_bat_dau_hd",
                   "field": "ngay_bat_dau_ec"
                 },
                 {
@@ -3373,11 +3433,11 @@
                   "field": "employeeName"
                 },
                 {
-                  "as": "so_phu_luc",
+                  "as": "so_hd_2",
                   "field": "so_tai_lieu"
                 },
                 {
-                  "as": "nguoi_dd_2",
+                  "as": "nguoi_dai_dien_2",
                   "field": "Người ký HĐ"
                 },
                 {
@@ -3385,7 +3445,7 @@
                   "field": "Chức danh người ký HĐ"
                 },
                 {
-                  "as": "giay_uy_quyen",
+                  "as": "giay_uy_quyen_2",
                   "field": "Số ủy quyền"
                 },
                 {
@@ -3405,15 +3465,15 @@
                   "field": "idCardAddress"
                 },
                 {
-                  "as": "cccd_2",
+                  "as": "so_cccd_2",
                   "field": "idCardNumber"
                 },
                 {
-                  "as": "ngay_cap_2",
+                  "as": "ngay_cap_cccd_2",
                   "field": "ngay_cap_ec"
                 },
                 {
-                  "as": "noi_cap_2",
+                  "as": "noi_cap_cccd_2",
                   "field": "idCardIssuePlace"
                 },
                 {
@@ -3421,11 +3481,11 @@
                   "field": "phoneNumber1"
                 },
                 {
-                  "as": "so_hop_dong_2",
+                  "as": "so_hd_3",
                   "field": "so_tai_lieu"
                 },
                 {
-                  "as": "ngay_ky_hd_2",
+                  "as": "ngay_bat_dau_hd_2",
                   "field": "ngay_bat_dau_ec"
                 },
                 {
@@ -3433,27 +3493,27 @@
                   "field": "employeeName"
                 },
                 {
-                  "as": "so_quyet_dinh",
+                  "as": "so_bn",
                   "field": "so_quyet_dinh"
                 },
                 {
-                  "as": "ngay_quyet_dinh",
+                  "as": "ngay_bat_dau_bn",
                   "field": "ngay_qd_ec"
                 },
                 {
-                  "as": "ngay_ky_phu_luc",
+                  "as": "ngay_bat_dau_pl",
                   "field": "pl_bat_dau_ec"
                 },
                 {
-                  "as": "so_hop_dong_3",
+                  "as": "so_hd_4",
                   "field": "so_tai_lieu"
                 },
                 {
-                  "as": "ngay_ky_hd_3",
+                  "as": "ngay_bat_dau_hd_3",
                   "field": "ngay_bat_dau_ec"
                 },
                 {
-                  "as": "ngay_bo_nhiem",
+                  "as": "ngay_bat_dau_pl_2",
                   "field": "pl_bat_dau_ec"
                 },
                 {
@@ -3461,28 +3521,28 @@
                   "field": "employeeName"
                 },
                 {
-                  "as": "chuc_danh_bo_nhiem",
+                  "as": "chuc_danh_bn",
                   "field": "Tên chức danh Inside"
                 },
                 {
-                  "as": "thoigian_damnhiem",
+                  "as": "hieu_luc_pl",
                   "field": "thoigian_damnhiem"
-                },
-                {
-                  "as": "muc_luong_2",
-                  "field": "so_muc_luong_pl"
-                },
-                {
-                  "as": "ngay_ky_phu_luc_2",
-                  "field": "pl_bat_dau_ec"
                 },
                 {
                   "as": "ho_ten_6",
                   "field": "employeeName"
                 },
                 {
+                  "as": "muc_luong_pl",
+                  "field": "so_muc_luong_pl"
+                },
+                {
                   "as": "level_pl",
                   "field": "level_pl"
+                },
+                {
+                  "as": "ngay_bat_dau_pl_3",
+                  "field": "pl_bat_dau_ec"
                 },
                 {
                   "as": "ho_ten_7",
@@ -3550,7 +3610,7 @@
               "skill_id": "template_columns_select",
               "version": "1.0.1"
             },
-            "title": "Chuyển sang cột của mẫu HĐ kèm PL bổ nhiệm (HD24T_PLBN)",
+            "title": "Chuyển sang cột của mẫu HĐLĐ tái kí (có PLBN) (HD24T_PLBN)",
             "type": "ai_generated"
           },
           {
@@ -3572,7 +3632,7 @@
               "skill_id": "template_report_fill",
               "version": "1.2.0"
             },
-            "title": "Điền file import HĐ kèm PL bổ nhiệm (HD24T_PLBN)",
+            "title": "Điền file import HĐLĐ tái kí (có PLBN) (HD24T_PLBN)",
             "type": "ai_generated"
           },
           {
@@ -3880,7 +3940,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_hr_07a"
       },
-      "description": "Chuẩn bị file import hợp đồng lao động cho một đợt ký: đọc danh sách ký của HR (9 cột), tra hồ sơ cả đợt trên Inside một lần (aegis lc-hr-profile), nối sheet Chức danh và sheet HĐ của file quy đổi đã lưu (mã loại HĐ HR ghi là HĐ sẽ ký; cặp mã loại HĐ – mẫu phải có trong sheet HĐ), tính ngày bắt đầu / kết thúc HĐ và phụ lục, kiểm từng dòng (dòng lỗi vào bảng Bị loại kèm lý do, cảnh báo vào bảng Cảnh báo), rồi điền 4 file import eContract (HDTV, HD12T, HD24T, HD24T_PLBN) và file import PPX từ mẫu đã lưu. Chỉ đọc, không bước duyệt: HR kiểm file rồi tự import. Kích hoạt: chạy tay (chat hoặc trang chạy).",
+      "description": "Chuẩn bị file import hợp đồng lao động cho một đợt ký: đọc danh sách ký của HR (9 cột), tra hồ sơ cả đợt trên Inside một lần (aegis lc-hr-profile), nối sheet Chức danh và sheet Phân loại HĐ của file quy đổi đã lưu (mã loại HĐ HR ghi là HĐ sẽ ký; cặp mã loại HĐ – mẫu phải có trong sheet Phân loại HĐ), tính ngày bắt đầu / kết thúc HĐ và phụ lục, kiểm từng dòng (dòng lỗi vào bảng Bị loại kèm lý do, cảnh báo vào bảng Cảnh báo), rồi điền 4 file import eContract (HDTV, HD12T, HD24T, HD24T_PLBN) và file import PPX từ mẫu đã lưu. Chỉ đọc, không bước duyệt: HR kiểm file rồi tự import. Kích hoạt: chạy tay (chat hoặc trang chạy).",
       "domain": "hr",
       "golden": "services/tests/fixtures/workflow_golden/wf_hr_07a.jsonl",
       "id": "wf_hr_07a",
@@ -3910,7 +3970,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.8.1"
+      "version": "1.9.0"
     },
     {
       "data_classes": [

@@ -2,14 +2,14 @@
 
 Spec ``docs/specs/hr-07-fptshop.html`` (B duyệt 2026-11-30, AD-7; GitLab #2530): a workflow of
 its own for FPT Shop, every rule DATA of the FPT Shop mapping file; Long Châu ``wf_hr_07a``
-1.8.1 untouched. A fragment of ``hr-h5-labor-contract-review`` 1.6.0. The fake-engine golden
+is a separate fragment (1.9.0 since 2026-12-01, HR LC form V3). A fragment of ``hr-h5-labor-contract-review`` 1.6.0. The fake-engine golden
 run is HR-12a's ``_run`` (as ``test_hr_07a_econtract_import_pack``) with this workflow's five
 intakes (contract list + 4 sheets of the stored mapping file) and six marked templates (one per
 eContract form layout of the BU's hidden FORM sheets).
 
 Pinned (red when the property breaks):
-  * R-1: fptshop only; wf_hr_07a still long_chau only and byte-equal to its fragment
-    (= origin/ci, R-6); wf_hr_07b opened to both tenants without change (B 2026-11-30);
+  * R-1: fptshop only; wf_hr_07a still long_chau only and byte-equal to its own fragment
+    (R-6); wf_hr_07b opened to both tenants without change (B 2026-11-30);
   * R-4: ONE read call of ``ict-hr-profile.getEmployeeProfilesByCodes`` (skill
     ``mcp_ict_hr_profile_get_employee_profiles_by_codes``), the server reached like hr-h6's;
   * R-11 / P1.2: the steps hold no contract code, legal-entity name, suffix or eContract
@@ -175,23 +175,20 @@ def _git_show(path: str) -> str | None:
     return out.stdout if out.returncode == 0 else None
 
 
-def test_long_chau_07a_and_07b_are_the_ci_versions():
-    """R-6 / AD-7: the Long Châu workflow is the fragment verbatim (1.8.1) and, where the
-    checkout knows ``origin/ci``, its fragment and its pack object are byte-equal to ci's;
-    wf_hr_07b only gained the tenant (B 2026-11-30: same bot, same test recipients)."""
+def test_long_chau_07a_is_its_own_fragment_and_07b_is_the_ci_version():
+    """R-6 / AD-7: the Long Châu workflow is its own fragment verbatim, Long Châu only — FPT
+    Shop never shares it (B 2026-12-01 moved it to 1.9.0 for HR LC's form V3, spec
+    hr-07a-econtract-import-prep AD-38); where the checkout knows ``origin/ci``, wf_hr_07b's
+    pack object is byte-equal to ci's (B 2026-11-30: same bot, same test recipients)."""
     pack = _pack()
     lc = json.loads((PACKS / "authoring" / "fragments" / f"{LC_WF}.json").read_text("utf-8"))
-    assert _wf(pack, LC_WF) == lc["workflow"] and lc["workflow"]["version"] == "1.8.1"
+    assert _wf(pack, LC_WF) == lc["workflow"] and lc["workflow"]["version"] == "1.9.0"
     assert lc["tenants"] == ["long_chau"]
-    ci_fragment = _git_show(f"services/runtime/workforce_seed/packs/authoring/fragments/{LC_WF}.json")
+    assert _wf(pack, LC_WF)["definition"]["steps"] != _wf(pack, WF)["definition"]["steps"]
     ci_pack = _git_show(f"services/runtime/workforce_seed/packs/{PACK_FILE}")
-    if ci_fragment is None or ci_pack is None:
+    if ci_pack is None:
         pytest.skip("origin/ci not available in this checkout")
-    path = PACKS / "authoring" / "fragments" / f"{LC_WF}.json"
-    assert path.read_text("utf-8") == ci_fragment
-    old = json.loads(ci_pack)
-    for wf_id in (LC_WF, "wf_hr_07b"):
-        assert _wf(pack, wf_id) == _wf(old, wf_id), wf_id
+    assert _wf(pack, "wf_hr_07b") == _wf(json.loads(ci_pack), "wf_hr_07b")
 
 
 def test_the_pack_lints_clean_but_for_the_rai_record_a_signs():
