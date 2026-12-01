@@ -4,11 +4,12 @@
     "Rules are DATA of the FPT Shop mapping file (stored input hdld_mapping, spec D-1…D-4): sheet 'Pháp nhân' (organisation name, document-number suffix, document-name style from the fixed vocabulary ins_sohd | ins_hoten_sohd, the Khối whose level is 2.1N), sheet 'Hợp đồng' (key (legal entity, contract code) — appendix rows: (legal entity, agent template) — → symbol, agent template, eContract form, months | TV | KXĐ, text written on the contract, block on 2 fixed-term contracts), sheet 'Rule warning HĐ' (current contract → allowed next codes; 'Loại nào cũng được' = any, 'Không được kí tiếp' = none; anything else not a code list ⇒ Bị loại) and sheet 'Chức danh' (key PHAPNHAN + Mã chức danh). The definition holds no contract code, legal-entity name or suffix (test scans it); the six agent templates (one per eContract form layout: HDTV, HDLD12T, HDLD36T, HDKXD, PL CHUC DANH, PL BO NHIEM) are the six branches (D-5); the eContract form of a row is DATA of sheet 'Hợp đồng' (column Template hợp đồng Econtract). Legal entity key = text_replace(fold_text(x), ' ', '') (T-12): 'FPT SHOP' = 'FPTSHOP'.",
     "Source: aegis ict-hr-profile.getEmployeeProfilesByCodes via skill mcp_ict_hr_profile_get_employee_profiles_by_codes@1.1.0 (library-inside, R-4), one call for the batch's non-blank codes; start date read as companyStartDate (R-3). Inside ICT has no legal entity, current-contract number / date or appointment decision ⇒ HR columns (OQ-9, OQ-14). placeOfBirth is read when Inside returns it (aegis select adds it in T-18) and never rejects a row while absent (AD-9). Inside ICT date formats of this endpoint are not measured yet (T-2): read as Long Châu's (dd/MM/yyyy; MM/dd/yyyy HH:mm:ss for currentContractEndDate, idCardIssueDate).",
     "Run inputs (OQ-15): creator Inside code (head of Tên tài liệu), CC name + email (HDLD12T, HDLD36T, HDKXD, appendices). Số tài liệu = ppxCode (missing ⇒ Bị loại, K-5); So_tai_lieu = <ppxCode>/<ddMMyyyy start | appendix date>/<symbol>/<suffix>. Appendix rows skip the next-contract, salary and 2-contract checks; Ngày hiệu lực PL is the appendix date (PL BO NHIEM: the appointment date, = Ngày ký = Tu_ngay); Thoi_gian_dam_nhiem = whole months from it to the end of appointment + 1 day (dt_year/dt_month/dt_day), remainder days appended.",
-    "Files: one per eContract form — split_by on the form column form_ec (AD-15: the xlsx marker filler drops a split / file-name column that is not a marker, as the Word filler does), file name hr07a-fptshop-<slot>-<form>.xlsx. Template columns follow the BU hidden FORM sheets (row 1 = eContract variable names; a repeated variable gets markers name, name_2, …). HDTV form: signer / stamp phone have no source ⇒ no marker, left blank; no form carries the signer's birth date ⇒ not required (AD-16). No PPX file (OQ-17). Rejected / warning lists as Excel like 07a 1.8.1. No LLM step, no approval."
+    "Files: one per eContract form — split_by on the form column form_ec (AD-15: the xlsx marker filler drops a split / file-name column that is not a marker, as the Word filler does), file name hr07a-fptshop-<slot>-<form>.xlsx. Template columns follow the BU hidden FORM sheets (row 1 = eContract variable names; a repeated variable gets markers name, name_2, …). HDTV form: signer / stamp phone have no source ⇒ no marker, left blank; no form carries the signer's birth date ⇒ not required (AD-16). No PPX file (OQ-17). Rejected / warning lists as Excel like 07a 1.8.1. No LLM step, no approval.",
+    "1.4.0 (2026-12-01, BU chat 01/12 'sửa giúp chị'): danh sách ký 11 cột (Pháp nhân đầu; Mã mẫu PL, Chức danh PL, Mức lương PL); Số HĐLĐ hiện tại / Ngày hiệu lực HĐLĐ lấy từ Inside ICT (contractNumber, currentContractStartDate); Ngày hiệu lực QĐ điền cả ô ngày hiệu lực PL (AD-19, AD-20)."
   ],
   "workflow": {
     "id": "wf_hr_07a_fptshop",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "status": "published",
     "domain": "hr",
     "name": "HR-07a FPT Shop - Chuẩn bị file import HĐLĐ lên eContract",
@@ -58,8 +59,8 @@
           "sample": true,
           "accept": ".xlsx",
           "advanced": false,
-          "label": "Danh sách ký HĐLĐ FPT Shop (file 14 cột)",
-          "note": "Bấm 'Tải file mẫu' để lấy file đúng mẫu. Mỗi dòng ghi Pháp nhân (đúng như sheet Pháp nhân của file quy đổi). Hợp đồng: ghi Mã loại HĐ mới (mã HĐ sẽ ký), để trống Mã mẫu — mẫu, ký hiệu, form eContract, thời hạn lấy từ sheet Hợp đồng; HĐ ký tiếp phải thuộc nhóm của sheet Rule warning HĐ theo HĐ hiện tại trên Inside. Phụ lục: ghi Mã mẫu PL CHUC DANH hoặc PL BO NHIEM, để trống Mã loại HĐ mới, điền các cột phụ lục (Ngày hiệu lực PL của phụ lục bổ nhiệm là ngày bổ nhiệm). Tối đa 500 dòng."
+          "label": "Danh sách ký HĐLĐ FPT Shop (file 11 cột)",
+          "note": "Bấm 'Tải file mẫu' để lấy file đúng mẫu. Mỗi dòng ghi Pháp nhân (đúng như sheet Pháp nhân của file quy đổi). Hợp đồng: ghi Mã loại HĐ mới (mã HĐ sẽ ký) và Mức lương HĐ, để trống Mã mẫu PL — mẫu, ký hiệu, form eContract, thời hạn lấy từ sheet Hợp đồng; HĐ ký tiếp phải thuộc nhóm của sheet Rule warning HĐ theo HĐ hiện tại trên Inside. Phụ lục: ghi Mã mẫu PL (PL CHUC DANH hoặc PL BO NHIEM), để trống Mã loại HĐ mới, ghi Chức danh PL và Ngày hiệu lực QĐ (là ngày hiệu lực của phụ lục); PL BO NHIEM ghi thêm Số QĐ bổ nhiệm, Ngày hết hạn bổ nhiệm, Mức lương PL. Số và ngày hiệu lực HĐLĐ hiện tại lấy từ Inside. Tối đa 500 dòng."
         },
         {
           "name": "hdld_mapping",
@@ -191,39 +192,33 @@
           },
           "params": {
             "required_columns": [
+              "Pháp nhân",
               "Mã NV",
               "Tên NV",
-              "Pháp nhân",
               "Mã loại HĐ mới",
-              "Mã mẫu",
               "Mức lương HĐ",
-              "Số HĐLĐ hiện tại",
-              "Ngày hiệu lực HĐLĐ",
-              "Chức danh phụ lục",
-              "Ngày hiệu lực PL",
+              "Mã mẫu PL",
+              "Chức danh PL",
+              "Mức lương PL",
               "Số QĐ bổ nhiệm",
               "Ngày hiệu lực QĐ",
-              "Ngày hết hạn bổ nhiệm",
-              "Mức lương chức danh"
+              "Ngày hết hạn bổ nhiệm"
             ],
             "text_columns": [
-              "Mã NV",
               "Pháp nhân",
+              "Mã NV",
               "Mã loại HĐ mới",
-              "Mã mẫu",
               "Mức lương HĐ",
-              "Số HĐLĐ hiện tại",
-              "Ngày hiệu lực HĐLĐ",
-              "Chức danh phụ lục",
-              "Ngày hiệu lực PL",
+              "Mã mẫu PL",
+              "Chức danh PL",
+              "Mức lương PL",
               "Số QĐ bổ nhiệm",
               "Ngày hiệu lực QĐ",
-              "Ngày hết hạn bổ nhiệm",
-              "Mức lương chức danh"
+              "Ngày hết hạn bổ nhiệm"
             ],
             "unique_key_columns": [
               "Mã NV",
-              "Mã mẫu"
+              "Mã mẫu PL"
             ],
             "max_rows": 500
           }
@@ -261,7 +256,7 @@
                 "as": "ma_loai_hd"
               },
               {
-                "field": "Mã mẫu",
+                "field": "Mã mẫu PL",
                 "as": "ma_mau"
               },
               {
@@ -269,20 +264,8 @@
                 "as": "muc_luong"
               },
               {
-                "field": "Số HĐLĐ hiện tại",
-                "as": "so_hdld_ht"
-              },
-              {
-                "field": "Ngày hiệu lực HĐLĐ",
-                "as": "ngay_hl_hdld"
-              },
-              {
-                "field": "Chức danh phụ lục",
+                "field": "Chức danh PL",
                 "as": "chuc_danh_moi"
-              },
-              {
-                "field": "Ngày hiệu lực PL",
-                "as": "ngay_hl_pl"
               },
               {
                 "field": "Số QĐ bổ nhiệm",
@@ -297,7 +280,7 @@
                 "as": "ngay_het_bn"
               },
               {
-                "field": "Mức lương chức danh",
+                "field": "Mức lương PL",
                 "as": "muc_luong_cd"
               },
               {
@@ -1180,8 +1163,20 @@
                 "expr": "dt_text(currentContractEndDate, 'dd/MM/yyyy')"
               },
               {
+                "as": "so_hdld_ht",
+                "expr": "regex_extract(cell_text(col['contractNumber']), '^\\s*(.*\\S)\\s*$', 1) if 'contractNumber' in col else ''"
+              },
+              {
+                "as": "ngay_hl_hdld",
+                "expr": "regex_extract(cell_text(col['currentContractStartDate']), '^\\s*(.*\\S)\\s*$', 1) if 'currentContractStartDate' in col else ''"
+              },
+              {
+                "as": "ngay_hl_pl",
+                "expr": "ngay_hl_qd"
+              },
+              {
                 "as": "ngay_hl_hdld_txt",
-                "expr": "(regex_extract(cell_text(ngay_hl_hdld), '^([0-9]{4})-([0-9]{2})-([0-9]{2})( 00:00:00)?$', 3) & '/' & regex_extract(cell_text(ngay_hl_hdld), '^([0-9]{4})-([0-9]{2})-([0-9]{2})( 00:00:00)?$', 2) & '/' & regex_extract(cell_text(ngay_hl_hdld), '^([0-9]{4})-([0-9]{2})-([0-9]{2})( 00:00:00)?$', 1)) if regex_match(cell_text(ngay_hl_hdld), '^([0-9]{4})-([0-9]{2})-([0-9]{2})( 00:00:00)?$') else regex_extract(cell_text(ngay_hl_hdld), '^[ ]*((0?[1-9]|[12][0-9]|3[01])/(0?[1-9]|1[0-2])/[0-9]{4})[ ]*$', 1)"
+                "expr": "(regex_extract(cell_text(ngay_hl_hdld), '^[ ]*([0-9]{1,2})/([0-9]{1,2})/([0-9]{4}) [0-9]{2}:[0-9]{2}:[0-9]{2}[ ]*$', 2) & '/' & regex_extract(cell_text(ngay_hl_hdld), '^[ ]*([0-9]{1,2})/([0-9]{1,2})/([0-9]{4}) [0-9]{2}:[0-9]{2}:[0-9]{2}[ ]*$', 1) & '/' & regex_extract(cell_text(ngay_hl_hdld), '^[ ]*([0-9]{1,2})/([0-9]{1,2})/([0-9]{4}) [0-9]{2}:[0-9]{2}:[0-9]{2}[ ]*$', 3)) if regex_match(cell_text(ngay_hl_hdld), '^[ ]*([0-9]{1,2})/([0-9]{1,2})/([0-9]{4}) [0-9]{2}:[0-9]{2}:[0-9]{2}[ ]*$') else ((regex_extract(cell_text(ngay_hl_hdld), '^([0-9]{4})-([0-9]{2})-([0-9]{2})([ T][0-9:.]+)?$', 3) & '/' & regex_extract(cell_text(ngay_hl_hdld), '^([0-9]{4})-([0-9]{2})-([0-9]{2})([ T][0-9:.]+)?$', 2) & '/' & regex_extract(cell_text(ngay_hl_hdld), '^([0-9]{4})-([0-9]{2})-([0-9]{2})([ T][0-9:.]+)?$', 1)) if regex_match(cell_text(ngay_hl_hdld), '^([0-9]{4})-([0-9]{2})-([0-9]{2})([ T][0-9:.]+)?$') else regex_extract(cell_text(ngay_hl_hdld), '^[ ]*((0?[1-9]|[12][0-9]|3[01])/(0?[1-9]|1[0-2])/[0-9]{4})[ ]*$', 1))"
               },
               {
                 "as": "ngay_hl_pl_txt",
@@ -1500,7 +1495,7 @@
                     "value": ""
                   }
                 ],
-                "reason": "Dòng file sai: thiếu Mã loại HĐ mới (hợp đồng) hoặc Mã mẫu (phụ lục)",
+                "reason": "Dòng file sai: thiếu Mã loại HĐ mới (hợp đồng) hoặc Mã mẫu PL (phụ lục)",
                 "severity": "error"
               },
               {
@@ -1517,7 +1512,7 @@
                     "value": ""
                   }
                 ],
-                "reason": "Dòng file sai: ghi cả Mã loại HĐ mới '§ma_loai_hd§' và Mã mẫu '§ma_mau§' — hợp đồng chỉ ghi Mã loại HĐ mới, phụ lục chỉ ghi Mã mẫu",
+                "reason": "Dòng file sai: ghi cả Mã loại HĐ mới '§ma_loai_hd§' và Mã mẫu PL '§ma_mau§' — hợp đồng chỉ ghi Mã loại HĐ mới, phụ lục chỉ ghi Mã mẫu PL",
                 "severity": "error"
               },
               {
@@ -1570,31 +1565,24 @@
                     "value": ""
                   }
                 ],
-                "reason": "Dòng file sai: Mức lương chức danh '§muc_luong_cd§' không phải số tiền dương",
+                "reason": "Dòng file sai: Mức lương PL '§muc_luong_cd§' không phải số tiền dương",
                 "severity": "error"
               },
               {
                 "id": "e_file_ngay_hl_hdld",
                 "conditions": [
                   {
+                    "column": "la_pl",
+                    "op": "!=",
+                    "value": ""
+                  },
+                  {
                     "column": "ngay_hl_hdld_sai",
                     "op": "!=",
                     "value": ""
                   }
                 ],
-                "reason": "Dòng file sai: Ngày hiệu lực HĐLĐ '§ngay_hl_hdld§' không đọc được (cần ngày dd/mm/yyyy)",
-                "severity": "error"
-              },
-              {
-                "id": "e_file_ngay_hl_pl",
-                "conditions": [
-                  {
-                    "column": "ngay_hl_pl_sai",
-                    "op": "!=",
-                    "value": ""
-                  }
-                ],
-                "reason": "Dòng file sai: Ngày hiệu lực PL '§ngay_hl_pl§' không đọc được (cần ngày dd/mm/yyyy)",
+                "reason": "Ngày hiệu lực HĐLĐ hiện tại trên Inside (currentContractStartDate) '§ngay_hl_hdld§' không đọc được",
                 "severity": "error"
               },
               {
@@ -1862,7 +1850,7 @@
                     "value": ""
                   }
                 ],
-                "reason": "Mã mẫu '§ma_mau§' là mẫu hợp đồng: dòng hợp đồng ghi Mã loại HĐ mới, không ghi Mã mẫu",
+                "reason": "Mã mẫu PL '§ma_mau§' là mẫu hợp đồng: dòng hợp đồng ghi Mã loại HĐ mới, không ghi Mã mẫu PL",
                 "severity": "error"
               },
               {
@@ -2040,7 +2028,7 @@
                     "value": ""
                   }
                 ],
-                "reason": "Thiếu Số HĐLĐ hiện tại của phụ lục '§ma_mau§'",
+                "reason": "Inside không có Số HĐLĐ hiện tại (contractNumber) cho phụ lục '§ma_mau§'",
                 "severity": "error"
               },
               {
@@ -2070,7 +2058,7 @@
                     "value": ""
                   }
                 ],
-                "reason": "Thiếu Ngày hiệu lực HĐLĐ của phụ lục '§ma_mau§'",
+                "reason": "Inside không có Ngày hiệu lực HĐLĐ hiện tại (currentContractStartDate) cho phụ lục '§ma_mau§'",
                 "severity": "error"
               },
               {
@@ -2100,37 +2088,7 @@
                     "value": ""
                   }
                 ],
-                "reason": "Thiếu Chức danh phụ lục của phụ lục '§ma_mau§'",
-                "severity": "error"
-              },
-              {
-                "id": "e_pl_ngay_hl_pl",
-                "conditions": [
-                  {
-                    "column": "_join_status_3",
-                    "op": "==",
-                    "value": "both"
-                  },
-                  {
-                    "column": "la_pl",
-                    "op": "!=",
-                    "value": ""
-                  },
-                  {
-                    "column": "mau_agent",
-                    "op": "in",
-                    "value": [
-                      "PL CHUC DANH",
-                      "PL BO NHIEM"
-                    ]
-                  },
-                  {
-                    "column": "ngay_hl_pl",
-                    "op": "==",
-                    "value": ""
-                  }
-                ],
-                "reason": "Thiếu Ngày hiệu lực PL của phụ lục '§ma_mau§'",
+                "reason": "Thiếu Chức danh PL của phụ lục '§ma_mau§'",
                 "severity": "error"
               },
               {
@@ -2179,6 +2137,7 @@
                     "column": "mau_agent",
                     "op": "in",
                     "value": [
+                      "PL CHUC DANH",
                       "PL BO NHIEM"
                     ]
                   },
@@ -2246,7 +2205,7 @@
                     "value": ""
                   }
                 ],
-                "reason": "Thiếu Mức lương chức danh của phụ lục '§ma_mau§'",
+                "reason": "Thiếu Mức lương PL của phụ lục '§ma_mau§'",
                 "severity": "error"
               },
               {
@@ -2268,7 +2227,7 @@
                     "value": ""
                   }
                 ],
-                "reason": "Ngày hết hạn bổ nhiệm '§ngay_het_bn_txt§' trước Ngày hiệu lực PL '§ngay_hl_pl_txt§'",
+                "reason": "Ngày hết hạn bổ nhiệm '§ngay_het_bn_txt§' trước Ngày hiệu lực QĐ '§ngay_hl_pl_txt§'",
                 "severity": "error"
               },
               {
@@ -4910,7 +4869,7 @@
               },
               {
                 "field": "ma_mau",
-                "as": "Mã mẫu"
+                "as": "Mã mẫu PL"
               },
               {
                 "field": "ly_do_loi",
@@ -4941,7 +4900,7 @@
               "Tên NV",
               "Pháp nhân",
               "Mã loại HĐ mới",
-              "Mã mẫu",
+              "Mã mẫu PL",
               "Lý do"
             ]
           }
@@ -5018,7 +4977,7 @@
             "ten_nv": "Tên NV",
             "phap_nhan": "Pháp nhân",
             "ma_loai_hd": "Mã loại HĐ mới",
-            "ma_mau": "Mã mẫu",
+            "ma_mau": "Mã mẫu PL",
             "ly_do_loi": "Lý do"
           }
         },

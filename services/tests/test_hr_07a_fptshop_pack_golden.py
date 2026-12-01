@@ -211,7 +211,8 @@ def test_0006_and_0024_have_no_agent_template(batch):
 
 def test_the_appointment_appendix_is_its_own_document(batch):
     """Row 4 (K-7, R-13): PL BO NHIEM is a document of its own: Ngày ký = Tu_ngay = the
-    appointment date (Ngày hiệu lực PL), symbol PLHD of sheet Hợp đồng, no next-contract rule
+    appointment date (Ngày hiệu lực QĐ — one date for the decision and the appendix, AD-20),
+    symbol PLHD of sheet Hợp đồng, no next-contract rule
     (0719's current 0005 is not checked), Thoi_gian_dam_nhiem 30/11/2026 → 29/05/2027 =
     '6 tháng'; PL CHUC DANH likewise with its own date."""
     out = _outputs(batch)
@@ -220,7 +221,7 @@ def test_the_appointment_appendix_is_its_own_document(batch):
             bn["ngayketthuc_qd"]) == ("30-11-2026", "30-11-2026", "30-11-2026", "29-05-2027")
     assert (bn["so_phuluc_bn"], bn["thoi_han"], bn["so_quyetdinhbn"],
             bn["ngayhieuluc_qd"], bn["luong_bhxh"], bn["level"]) == (
-        "PPX-MOCK-0719/30112026/PLHD/FRT", "6 tháng", "QĐ-MOCK-0719", "25-11-2026", 7000000.0,
+        "PPX-MOCK-0719/30112026/PLHD/FRT", "6 tháng", "QĐ-MOCK-0719", "30-11-2026", 7000000.0,
         "2.1N")
     cd = _filled(out, "pl_chuc_danh")["NV-MOCK-0718"]
     assert (cd["ngay_ky"], cd["ngayhieuluc_pl"], cd["ngayhieuluc_hd"], cd["so_phuluc_hdld"],
@@ -279,12 +280,11 @@ def test_appendix_rows_name_every_missing_field(batch):
     reasons = _reasons(_outputs(batch))
     assert reasons["NV-MOCK-0706"].split("; ") == [
         "Thiếu Số QĐ bổ nhiệm của phụ lục 'PL BO NHIEM'",
-        "Thiếu Ngày hiệu lực QĐ của phụ lục 'PL BO NHIEM'",
-        "Thiếu Mức lương chức danh của phụ lục 'PL BO NHIEM'"]
+        "Thiếu Mức lương PL của phụ lục 'PL BO NHIEM'"]
     assert reasons["NV-MOCK-0713"] == (
         "Sheet Hợp đồng không có phụ lục 'PL CHUC DANH' của pháp nhân 'VIỆT HÀN'")
     assert reasons["NV-MOCK-0724"].startswith(
-        "Dòng file sai: ghi cả Mã loại HĐ mới '0005' và Mã mẫu 'PL CHUC DANH'")
+        "Dòng file sai: ghi cả Mã loại HĐ mới '0005' và Mã mẫu PL 'PL CHUC DANH'")
 
 
 def test_the_appointment_length_counts_months_then_days(batch):
@@ -296,7 +296,7 @@ def test_the_appointment_length_counts_months_then_days(batch):
     assert row["thoi_han"] == "5 tháng 16 ngày"
     back = _rerun(out, "NV-MOCK-0719", ngay_het_bn="01/11/2026")
     assert _verdict(back, "NV-MOCK-0719") == (
-        "Ngày hết hạn bổ nhiệm '01/11/2026' trước Ngày hiệu lực PL '30/11/2026'")
+        "Ngày hết hạn bổ nhiệm '01/11/2026' trước Ngày hiệu lực QĐ '30/11/2026'")
 
 
 def test_place_of_birth_is_written_when_inside_returns_it(batch):
@@ -488,3 +488,49 @@ def test_a_contract_with_no_form_rejects_naming_it(tmp_path):
         "Template hợp đồng Econtract (Tên form trên Econtract)", None), "h07af_form_empty")
     assert _reasons(run["outputs"])["NV-MOCK-0721"] == (
         "Sheet Hợp đồng không có form eContract cho '0005' của pháp nhân 'VIỆT HÀN'")
+
+
+# ── AD-19 / AD-20: the contract list of 11 columns (BU chat 01/12) ───────────
+
+
+def test_one_decision_date_fills_the_appendix_and_decision_cells(batch):
+    """AD-20: 'Ngày hiệu lực QĐ' is the ONE date of an appendix — PL BO NHIEM writes it in the
+    decision cell and every appendix-date cell, PL CHUC DANH in its PL date (red if the PL date
+    still came from a column of its own)."""
+    out = _outputs(batch)
+    bn = _rerun(out, "NV-MOCK-0719", ngay_hl_qd="10/12/2026")
+    [row] = rows(bn["s10_pl_bo_nhiem"]["rows_templated"])
+    assert (row["ngayhieuluc_qd"], row["ngayhieuluc_qd_2"], row["ngay_ky"]) == (
+        "10-12-2026", "10-12-2026", "10-12-2026")
+    assert row["so_phuluc_bn"] == "PPX-MOCK-0719/10122026/PLHD/FRT"
+    cd = _rerun(out, "NV-MOCK-0718", ngay_hl_qd="05/12/2026")
+    [row] = [r for r in rows(cd["s10_pl_chuc_danh"]["rows_templated"])
+             if r["so_tai_lieu"] == "PPX-MOCK-0718"]
+    assert (row["ngayhieuluc_pl"], row["ngay_ky"]) == ("05-12-2026", "05-12-2026")
+    gone = _rerun(out, "NV-MOCK-0718", ngay_hl_qd=None)
+    assert _verdict(gone, "NV-MOCK-0718") == "Thiếu Ngày hiệu lực QĐ của phụ lục 'PL CHUC DANH'"
+
+
+def test_the_current_contract_of_an_appendix_comes_from_inside(batch):
+    """AD-19: Số HĐLĐ hiện tại / Ngày hiệu lực HĐLĐ are Inside's contractNumber /
+    currentContractStartDate; missing on an appendix row ⇒ Bị loại naming the Inside field;
+    an unreadable date rejects appendix rows only; ISO and dd/MM/yyyy are read too."""
+    out = _outputs(batch)
+    cd = _filled(out, "pl_chuc_danh")["NV-MOCK-0718"]
+    assert (cd["so_hdld"], cd["ngayhieuluc_hd"]) == ("HĐLĐ-MOCK-0718", "15-11-2025")
+    no_number = _rerun(out, "NV-MOCK-0718", contractNumber=None)
+    assert _verdict(no_number, "NV-MOCK-0718") == (
+        "Inside không có Số HĐLĐ hiện tại (contractNumber) cho phụ lục 'PL CHUC DANH'")
+    no_date = _rerun(out, "NV-MOCK-0719", currentContractStartDate=None)
+    assert _verdict(no_date, "NV-MOCK-0719") == ("Inside không có Ngày hiệu lực HĐLĐ hiện tại "
+                                                 "(currentContractStartDate) cho phụ lục 'PL BO NHIEM'")
+    bad = _rerun(out, "NV-MOCK-0718", currentContractStartDate="không rõ")
+    assert _verdict(bad, "NV-MOCK-0718") == ("Ngày hiệu lực HĐLĐ hiện tại trên Inside "
+                                             "(currentContractStartDate) 'không rõ' không đọc được")
+    assert _verdict(_rerun(out, "NV-MOCK-0701", currentContractStartDate="không rõ"),
+                    "NV-MOCK-0701") == ""
+    for raw in ("2025-11-15T00:00:00", "15/11/2025"):
+        got = _rerun(out, "NV-MOCK-0718", currentContractStartDate=raw)
+        [row] = [r for r in rows(got["s10_pl_chuc_danh"]["rows_templated"])
+                 if r["so_tai_lieu"] == "PPX-MOCK-0718"]
+        assert row["ngayhieuluc_hd"] == "15-11-2025", raw
