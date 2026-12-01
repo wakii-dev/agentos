@@ -265,7 +265,7 @@ pipeline {
             AWS_REQUEST_CHECKSUM_CALCULATION = 'when_required'
             AWS_RESPONSE_CHECKSUM_VALIDATION = 'when_required'
             // The non-prod feed bucket on FPT Cloud S3 (ITBU-12996, spec OQ-29). Not secrets; this stage only.
-            COWORK_FEED_S3_ENDPOINT_CI = 'https://s3-han02.fptcloud.com'
+            COWORK_FEED_S3_ENDPOINT = 'https://s3-han02.fptcloud.com'
             COWORK_RELEASE_BUCKET = 'agentos-cowork-releases-nonprod'
           }
           steps {

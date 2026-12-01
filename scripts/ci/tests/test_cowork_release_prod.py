@@ -54,23 +54,62 @@ def test_channel_and_app_id_are_fixed_not_parameters(code: str) -> None:
 
 
 def test_defaults(code: str) -> None:
+    assert re.search(r"choices:\s*\['s3-feed',\s*'appcenter'\]", code)
     for name, default in (("COWORK_RELEASE_DRY_RUN", "1"), ("COWORK_APPCENTER_FORCE", "1"),
-                          ("COWORK_APPCENTER_URL", "http://uat-app-center-be.lc.frt.local"), ("COWORK_APPLE_NOTARIZE", "0")):
+                          ("COWORK_APPCENTER_URL", "http://uat-app-center-be.lc.frt.local"), ("COWORK_APPLE_NOTARIZE", "0"), ("COWORK_FIRST_RELEASE", "0")):
         assert re.search(r"name:\s*'%s',\s*defaultValue:\s*'%s'" % (name, default), code), name
+
+
+def _stages(code: str) -> dict[str, str]:
+    marks = list(re.finditer(r"stage\('([^']+)'\)", code))
+    return {m.group(1): code[m.start():(marks[i + 1].start() if i + 1 < len(marks) else len(code))]
+            for i, m in enumerate(marks)}
 
 
 def test_only_an_explicit_zero_publishes(code: str) -> None:
     assert re.search(r"if \(params\.COWORK_RELEASE_DRY_RUN == '0'\) \{\s*"
                      r"sh 'bash scripts/ci/cowork-appcenter\.sh'\s*\} else \{\s*"
                      r"sh 'bash scripts/ci/cowork-appcenter\.sh --plan'", code)
+    stages = _stages(code)
+    for name in ("4 · ký updater + publish", "5 · smoke"):
+        assert "params.COWORK_RELEASE_DRY_RUN == '0'" in stages[name] and "DRY_RUN != '0'" not in stages[name]
+    assert "params.COWORK_RELEASE_DRY_RUN != '0'" in stages["4 · kiểm khô (dry-run)"]
 
 
-def test_no_channel_secret_no_trigger_branch_guard_on_every_stage(code: str) -> None:
+def test_prod_secrets_are_bound_only_in_the_publish_stage(code: str) -> None:
+    stages = _stages(code)
+    assert list(stages) == ["1 · checks", "2 · version gate", "3 · build macOS", "4 · App Center",
+                            "4 · kiểm khô (dry-run)", "4 · ký updater + publish", "5 · smoke"]
+    publish = stages["4 · ký updater + publish"]
+    ids = ("cowork-s3-release-prod", "cowork-updater-key-prod", "cowork-updater-key-password-prod")
+    for cred in ids:
+        assert publish.count(f"'{cred}'") == 1 and code.count(f"'{cred}'") == 1
     assert set(re.findall(r"credentialsId:\s*'([^']+)'", code)) == {
-        "cowork-build-keychain", "cowork-apple-notary-api"}
-    for word in ("TAURI_SIGNING_PRIVATE_KEY", "AWS_", "cowork-publish", "feed-upload", "triggers", "set -x"):
+        "cowork-build-keychain", "cowork-apple-notary-api", *ids}
+    for name, body in stages.items():
+        if name != "4 · ký updater + publish":
+            assert "TAURI_SIGNING_PRIVATE_KEY" not in body and "AWS_SECRET" not in body, name
+    assert "cowork-publish.sh --cleanup" in publish
+    assert publish.index("feed_s3_unset") < publish.index("withCredentials(")
+
+
+def test_ci_job_never_names_a_prod_credential() -> None:
+    ci = _code("cowork-release-ci.Jenkinsfile")
+    assert not re.search(r"cowork-[a-z0-9-]+-prod\b", ci) and "macos prod" not in ci
+
+
+def test_every_publish_call_is_for_the_prod_channel(code: str) -> None:
+    calls = re.findall(r"cowork-publish\.sh ([^\n\"']*)", code)
+    assert calls and all(c.strip() == "--cleanup" or c.strip().endswith("macos prod") for c in calls), calls
+    assert "--bridge" not in code and "'bridge'" not in code
+
+
+def test_no_trigger_branch_guard_on_stages_that_ship(code: str) -> None:
+    for word in ("triggers", "set -x"):
         assert word not in code
-    assert code.count("assertReleaseBranch()") == 4  # definition + three stages
+    stages = _stages(code)
+    for name in ("1 · checks", "3 · build macOS", "4 · App Center", "4 · kiểm khô (dry-run)", "4 · ký updater + publish"):
+        assert "assertReleaseBranch()" in stages[name], name
     assert "agent { label MACOS_AGENT }" in code and "disableConcurrentBuilds()" in code
     assert "cowork-macos-build.sh --cleanup" in code
 
@@ -82,8 +121,10 @@ def test_ci_job_app_id_is_fixed_to_the_ci_app() -> None:
 
 
 def test_bad_parameters_stop_before_the_build(code: str) -> None:
-    first = code[code.index("stage('1"):code.index("stage('2")]
-    assert "appcenter_url_unset" in first and "appcenter_version_invalid" in first
+    first = _stages(code)["1 · checks"]
+    for name in ("appcenter_url_unset", "appcenter_version_invalid", "appcenter_mode_unsupported",
+                 "release_target_unset", "feed_s3_unset", "rollback_target_missing"):
+        assert name in first
 
 
 def test_release_script_loads_the_real_prod_channel() -> None:
@@ -105,3 +146,51 @@ def test_build_script_refuses_other_channels_before_building(env: Env, args: tup
     r = mac(env, "--unnotarized", *args)
     assert r.returncode != 0 and "build_channel_invalid" in out(r)
     assert env.log("release.log") == []
+
+
+@pytest.mark.parametrize("args", [("--gate",), ("--dry-run",), ()])
+def test_publish_script_refuses_bridge_on_prod_and_unknown_channels(env: Env, args: tuple) -> None:
+    r = env.run("scripts/ci/cowork-publish.sh", *args, "macos", "prod", env={"COWORK_RELEASE_MODE": "bridge"})
+    assert r.returncode != 0 and "channel_unsupported" in out(r)
+    r = env.run("scripts/ci/cowork-publish.sh", *args, "macos", "uat")
+    assert r.returncode != 0 and "channel_unsupported" in out(r)
+    assert env.puts() == []
+
+
+def test_publish_script_runs_the_prod_gate(env: Env) -> None:
+    ch = env.repo / "apps/cowork/release-channels"
+    (ch / "prod.json").write_text((ch / "ci.json").read_text().replace('"ci"', '"prod"'))
+    r = env.run("scripts/ci/cowork-publish.sh", "--gate", "macos", "prod")
+    assert r.returncode == 0, out(r)
+    assert env.log("release.log")[-1].startswith("--channel prod --version-gate")
+
+
+def _prod_env(env: Env) -> Path:
+    ch = env.repo / "apps/cowork/release-channels"
+    (ch / "prod.json").write_text((ch / "ci.json").read_text().replace('"ci"', '"prod"'))
+    return env.build_out()
+
+
+def test_prod_publish_writes_artifacts_then_record_then_latest(env: Env) -> None:
+    _prod_env(env)
+    r = env.run("scripts/ci/cowork-publish.sh", "macos", "prod", secrets=True)
+    assert r.returncode == 0, out(r)
+    puts = env.puts()
+    assert puts[-2].endswith("/releases/0.2.0.json") and puts[-1].endswith("/latest.json")
+    assert any(p.endswith(".app.tar.gz") for p in puts[:-2])
+
+
+def test_first_release_flag_never_overwrites_an_existing_latest(env: Env) -> None:
+    _prod_env(env)
+    key = "feeds/ci-v2/updates/darwin-aarch64/latest.json"
+    env.seed_s3(key, b"{}")
+    r = env.run("scripts/ci/cowork-publish.sh", "macos", "prod", secrets=True, env={"COWORK_FIRST_RELEASE": "1"})
+    assert r.returncode != 0 and "feed_not_empty" in out(r)
+    assert env.puts() == []
+
+
+def test_publish_without_a_bucket_writes_nothing(env: Env) -> None:
+    _prod_env(env)
+    r = env.run("scripts/ci/cowork-publish.sh", "macos", "prod", secrets=True, env={"COWORK_RELEASE_BUCKET": ""})
+    assert r.returncode != 0 and "feed_bucket_unset" in out(r)
+    assert env.puts() == []

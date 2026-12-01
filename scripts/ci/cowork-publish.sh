@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/ci/cowork-publish.sh — stages 2, 4 and 5 of the Jenkins job cowork-release-ci (macOS agent).
+# scripts/ci/cowork-publish.sh — version gate, publish and smoke stages of the Jenkins jobs cowork-release-ci / -prod.
 # Spec cowork-release-pipeline T-3, Design 4 (stages + error codes), 5, 7, 9, 12, 18.
 #
 #   cowork-publish.sh --gate <platform> <channel>        stage 2: version gate. NO secret, never reads a credential.
@@ -12,7 +12,7 @@
 # <platform> is `macos` (darwin-aarch64). Mode comes from the job parameters, exported by Jenkins:
 #   COWORK_RELEASE_MODE=publish|bridge|rollback · COWORK_BRIDGE_FROM=<commit> · COWORK_ROLLBACK_TO=<version>
 # ENV read (names only): TAURI_SIGNING_PRIVATE_KEY[_PASSWORD] (stage 4, not rollback), COWORK_PREV_TAURI_SIGNING_
-# PRIVATE_KEY[_PASSWORD] (bridge), AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY, COWORK_FEED_S3_ENDPOINT_CI,
+# PRIVATE_KEY[_PASSWORD] (bridge), AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY, COWORK_FEED_S3_ENDPOINT,
 # COWORK_OUT_DIR (default ./out), BUILD_NUMBER / BUILD_URL / BUILD_USER_ID / COWORK_TRIGGERED_BY (evidence).
 # Secrets stay in the environment: nothing here writes one to a file, argv or log; never `set -x`.
 set -euo pipefail
@@ -114,7 +114,7 @@ do_publish() {
   cf="$(chan_file "$channel")"; [ -f "$cf" ] || die "release_channel_invalid: $cf"
   version="$(tree_version)"; commit="$(git -C "$REPO_ROOT" rev-parse HEAD)"
   NEED_CODE=s3_credential_missing need_env AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
-  NEED_CODE=feed_s3_endpoint_unset need_env COWORK_FEED_S3_ENDPOINT_CI
+  NEED_CODE=feed_s3_endpoint_unset need_env COWORK_FEED_S3_ENDPOINT
   NEED_CODE=updater_key_missing need_env TAURI_SIGNING_PRIVATE_KEY
   if [ "$MODE" = bridge ]; then NEED_CODE=updater_prev_key_missing need_env COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY; fi
 
@@ -178,7 +178,7 @@ do_rollback() {
   local channel="$1" cf ep kid="" commit
   [[ "$ROLLBACK_TO" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "rollback_target_missing: COWORK_ROLLBACK_TO must be a published MAJOR.MINOR.PATCH"
   NEED_CODE=s3_credential_missing need_env AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
-  NEED_CODE=feed_s3_endpoint_unset need_env COWORK_FEED_S3_ENDPOINT_CI
+  NEED_CODE=feed_s3_endpoint_unset need_env COWORK_FEED_S3_ENDPOINT
   cf="$(chan_file "$channel")"; ep="$(json_get "$cf" updater_endpoint)"
   mkdir -p "$WORK"; chmod 700 "$WORK"
   bash "$UPLOAD" --channel "$channel" --version "$ROLLBACK_TO" --endpoint "$ep" --rollback --save-record "$WORK/rollback-record.json"
@@ -273,7 +273,12 @@ done
 if [ "$ACTION" = cleanup ]; then do_cleanup; exit 0; fi
 PLATFORM="${1:-}"; CHANNEL="${2:-}"
 [ "$PLATFORM" = macos ] || die "platform_unsupported: '$PLATFORM' (this batch publishes macos only)"
-[ "$CHANNEL" = ci ] || die "channel_unsupported: '$CHANNEL' (Jenkins publishes the ci channel only; uat/prod are deferred)"
+case "$CHANNEL" in
+  ci) : ;;
+  # R-18: the prod key is new, there is no old prod feed to bridge from.
+  prod) [ "$MODE" != bridge ] || die "channel_unsupported: COWORK_RELEASE_MODE=bridge exists for ci only" ;;
+  *) die "channel_unsupported: '$CHANNEL' (Jenkins publishes ci or prod; uat is deferred)" ;;
+esac
 
 case "$ACTION" in
   gate) rc=0; do_gate "$CHANNEL" || rc=$?; exit "$rc" ;;

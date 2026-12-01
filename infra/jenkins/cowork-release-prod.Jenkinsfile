@@ -1,16 +1,27 @@
 // RAI Cowork desktop — release pipeline, channel prod, macOS (Apple Silicon).
-// Spec: docs/specs/cowork-release-pipeline.html (R-16, §Design 21) · GitLab #1960 · ADR 0109
+// Spec: docs/specs/cowork-release-pipeline.html (R-16, R-18, §Design 21-22) · GitLab #1960 · ADR 0109
 //
-// Pipeline from SCM, branch `ci` ONLY, "Build with Parameters" only; no trigger. Pressing Build IS the release:
-// there is no second approval step (waiver by B, 2026-11-25, recorded in ADR 0109). COWORK_RELEASE_DRY_RUN=1 is the
-// default, so publishing is a deliberate choice.
+// Pipeline from SCM, branch `ci` ONLY, "Build with Parameters" only; no trigger. Pressing Build with
+// COWORK_RELEASE_DRY_RUN=0 IS the release: there is no second approval step (waiver by B, 2026-11-25, ADR 0109).
 //
-// The channel and the App Center AppId are fixed HERE, not parameters: this job can only ship the prod build to the
-// prod app. Target is the App Center only; no updater key and no S3 credential is bound anywhere in this job.
-// Stage 2 builds with the same script as the ci job; the only secrets are the build keychain password and, when
-// notarizing, the notary key. Never `set -x` here; the scripts never echo a credential value.
+// COWORK_RELEASE_TARGET: `s3-feed` (default) publishes the prod update feed (the Portal download card and the app's
+// self-update read it); `appcenter` uploads the zip to the App Center instead. The channel, the AppId, the feed
+// bucket and the credential ids are fixed HERE, not parameters: this job can only ship the prod build to prod.
+// Secrets: the build stage sees only the keychain password (and the notary key when notarizing); the prod updater
+// key and the prod S3 key exist only inside withCredentials in the publish stage, after the version gate.
+// Never `set -x` here; the scripts never echo a credential value.
 
 def MACOS_AGENT = 'MacStudio-iOS-Agent'
+
+// The prod feed bucket on S3 (spec OQ-33, ITBU-13018). Not secrets. An empty value stops a real publish with
+// feed_s3_unset before any credential is bound.
+def PROD_FEED_S3_ENDPOINT = 'https://s3-han02.fptcloud.com'
+def PROD_FEED_BUCKET = 'agentos-cowork-releases-prod'
+
+// 1 = the prod feed is EMPTY: publish its first release. A rehearsal writes nothing, so it only reports it.
+def firstReleaseFlag() {
+  return (params.COWORK_FIRST_RELEASE == '1' || params.COWORK_RELEASE_DRY_RUN != '0') ? '1' : '0'
+}
 
 def assertReleaseBranch() {
   def b = (env.GIT_BRANCH ?: '').replaceFirst(/^refs\/heads\//, '').replaceFirst(/^origin\//, '')
@@ -30,7 +41,15 @@ pipeline {
 
   parameters {
     string(name: 'COWORK_RELEASE_DRY_RUN', defaultValue: '1',
-           description: '1 (default) = checks and build for real, App Center only prints its plan, nothing uploaded. Set 0 on purpose to RELEASE TO PRODUCTION.')
+           description: '1 (default) = checks and build for real, the target only prints its plan, nothing uploaded. Set 0 on purpose to RELEASE TO PRODUCTION.')
+    choice(name: 'COWORK_RELEASE_TARGET', choices: ['s3-feed', 'appcenter'],
+           description: 's3-feed (default) = prod update feed (Portal download card + self-update). appcenter = zip to the App Center.')
+    choice(name: 'COWORK_RELEASE_MODE', choices: ['publish', 'rollback'],
+           description: 's3-feed only. rollback = point latest.json back to COWORK_ROLLBACK_TO (by hand).')
+    string(name: 'COWORK_ROLLBACK_TO', defaultValue: '',
+           description: 'rollback: version already published on the prod feed.')
+    string(name: 'COWORK_FIRST_RELEASE', defaultValue: '0',
+           description: '1 = the prod feed is EMPTY (no latest.json yet). Check it really is empty before a real run.')
     string(name: 'COWORK_APPCENTER_URL', defaultValue: 'http://uat-app-center-be.lc.frt.local',
            description: 'Base URL of the App Center (http:// or https://). Default shared with the ci job (B 2026-11-25, exception to P7).')
     string(name: 'COWORK_APPCENTER_OS_ID', defaultValue: '3a2519ba-72a9-fc3e-a3b9-4afb5b4dc62f',
@@ -54,11 +73,24 @@ pipeline {
       steps {
         script {
           assertReleaseBranch()
-          // Bad parameters stop here, not after the long build (also the first run of a new job).
-          if (!((params.COWORK_APPCENTER_URL ?: '') ==~ /https?:\/\/\S+/)) {
+          // Bad parameters stop here, not after the long build. Jenkins registers new parameters only after a run.
+          if (!(params.COWORK_RELEASE_TARGET in ['s3-feed', 'appcenter'])) {
+            error('release_target_unset: the job parameters are not registered yet (first run after a change); build again')
+          }
+          if (params.COWORK_RELEASE_TARGET == 's3-feed' && params.COWORK_RELEASE_DRY_RUN == '0' &&
+              (!PROD_FEED_S3_ENDPOINT || !PROD_FEED_BUCKET)) {
+            error('feed_s3_unset: PROD_FEED_S3_ENDPOINT / PROD_FEED_BUCKET are empty in this Jenkinsfile (ITBU-13021)')
+          }
+          if (params.COWORK_RELEASE_MODE == 'rollback' && !((params.COWORK_ROLLBACK_TO ?: '') ==~ /\d+\.\d+\.\d+/)) {
+            error('rollback_target_missing: COWORK_ROLLBACK_TO must be a published MAJOR.MINOR.PATCH')
+          }
+          if (params.COWORK_RELEASE_TARGET == 'appcenter' && params.COWORK_RELEASE_MODE != 'publish') {
+            error('appcenter_mode_unsupported: rollback needs COWORK_RELEASE_TARGET=s3-feed')
+          }
+          if (params.COWORK_RELEASE_TARGET == 'appcenter' && !((params.COWORK_APPCENTER_URL ?: '') ==~ /https?:\/\/\S+/)) {
             error('appcenter_url_unset: COWORK_APPCENTER_URL must be the http(s) base URL of the App Center')
           }
-          if (!(params.COWORK_APPCENTER_FORCE in ['0', '1'])) {
+          if (params.COWORK_RELEASE_TARGET == 'appcenter' && !(params.COWORK_APPCENTER_FORCE in ['0', '1'])) {
             error('appcenter_version_invalid: COWORK_APPCENTER_FORCE must be 0 or 1')
           }
         }
@@ -66,7 +98,26 @@ pipeline {
       }
     }
 
-    stage('2 · build macOS') {
+    stage('2 · version gate') {
+      // No secret: public prod feed only. exit 0 = publish, 3 = version_already_published (publish and smoke skip).
+      when {
+        expression { return params.COWORK_RELEASE_TARGET == 's3-feed' && params.COWORK_RELEASE_MODE != 'rollback' }
+      }
+      steps {
+        script {
+          def rc = sh(script: "COWORK_FIRST_RELEASE=${firstReleaseFlag()} bash scripts/ci/cowork-publish.sh --gate macos prod", returnStatus: true)
+          if (rc != 0 && rc != 3) {
+            error("version gate exit ${rc} (see the named error above)")
+          }
+          env.COWORK_PUBLISH = (rc == 0) ? '1' : '0'
+        }
+      }
+    }
+
+    stage('3 · build macOS') {
+      when {
+        expression { return params.COWORK_RELEASE_MODE != 'rollback' }
+      }
       options {
         timeout(time: 60, unit: 'MINUTES')
       }
@@ -105,7 +156,10 @@ pipeline {
       }
     }
 
-    stage('3 · App Center') {
+    stage('4 · App Center') {
+      when {
+        expression { return params.COWORK_RELEASE_TARGET == 'appcenter' }
+      }
       steps {
         script {
           assertReleaseBranch()
@@ -126,6 +180,94 @@ pipeline {
           }
         }
         archiveArtifacts artifacts: 'out/appcenter-evidence.json', allowEmptyArchive: true
+      }
+    }
+
+    stage('4 · kiểm khô (dry-run)') {
+      // Anything but an explicit 0: --verify-only + feed-upload --plan. No credential, no upload.
+      when {
+        expression { return params.COWORK_RELEASE_TARGET == 's3-feed' && params.COWORK_RELEASE_DRY_RUN != '0' }
+      }
+      steps {
+        script { assertReleaseBranch() }
+        sh "COWORK_FIRST_RELEASE=${firstReleaseFlag()} bash scripts/ci/cowork-publish.sh --dry-run macos prod"
+      }
+      post {
+        always {
+          sh 'bash scripts/ci/cowork-publish.sh --cleanup'
+        }
+      }
+    }
+
+    stage('4 · ký updater + publish') {
+      when {
+        expression {
+          return params.COWORK_RELEASE_TARGET == 's3-feed' && params.COWORK_RELEASE_DRY_RUN == '0' &&
+                 (params.COWORK_RELEASE_MODE == 'rollback' || env.COWORK_PUBLISH == '1')
+        }
+      }
+      environment {
+        // S3 FPT Cloud rejects the new default checksums (XAmzContentSHA256Mismatch, guide §2.2).
+        AWS_REQUEST_CHECKSUM_CALCULATION = 'when_required'
+        AWS_RESPONSE_CHECKSUM_VALIDATION = 'when_required'
+      }
+      steps {
+        script {
+          assertReleaseBranch()
+          if (!PROD_FEED_S3_ENDPOINT || !PROD_FEED_BUCKET) {
+            error('feed_s3_unset: PROD_FEED_S3_ENDPOINT / PROD_FEED_BUCKET are empty in this Jenkinsfile (ITBU-13021)')
+          }
+        }
+        // Tools checked BEFORE any secret exists in the environment.
+        sh 'bash scripts/ci/cowork-tools.sh'
+        script {
+          if (params.COWORK_RELEASE_MODE != 'rollback') {
+            sh '. scripts/ci/cowork-env.sh && cd apps/cowork && npm ci --no-audit --no-fund --ignore-scripts'
+          }
+          def starters = currentBuild.getBuildCauses('hudson.model.Cause$UserIdCause')
+          if (starters) {
+            env.COWORK_TRIGGERED_BY = starters[0].userId ?: starters[0].userName
+          }
+          def creds = [
+            usernamePassword(credentialsId: 'cowork-s3-release-prod',
+                             usernameVariable: 'AWS_ACCESS_KEY_ID', passwordVariable: 'AWS_SECRET_ACCESS_KEY'),
+          ]
+          if (params.COWORK_RELEASE_MODE != 'rollback') {
+            // Rollback re-points latest.json to an already signed release: no updater key.
+            creds << string(credentialsId: 'cowork-updater-key-prod', variable: 'TAURI_SIGNING_PRIVATE_KEY')
+            creds << string(credentialsId: 'cowork-updater-key-password-prod', variable: 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD')
+          }
+          withEnv(["COWORK_FEED_S3_ENDPOINT=${PROD_FEED_S3_ENDPOINT}", "COWORK_RELEASE_BUCKET=${PROD_FEED_BUCKET}"]) {
+            withCredentials(creds) {
+              sh "COWORK_FIRST_RELEASE=${firstReleaseFlag()} bash scripts/ci/cowork-publish.sh macos prod"
+            }
+          }
+        }
+        archiveArtifacts artifacts: 'out/release-evidence.json', allowEmptyArchive: true
+      }
+      post {
+        always {
+          sh 'bash scripts/ci/cowork-publish.sh --cleanup'
+        }
+      }
+    }
+
+    stage('5 · smoke') {
+      when {
+        expression {
+          return params.COWORK_RELEASE_TARGET == 's3-feed' && params.COWORK_RELEASE_DRY_RUN == '0' &&
+                 (params.COWORK_RELEASE_MODE == 'rollback' || env.COWORK_PUBLISH == '1')
+        }
+      }
+      steps {
+        sh 'bash scripts/ci/cowork-tools.sh'
+        script {
+          try {
+            sh 'bash scripts/ci/cowork-publish.sh --smoke macos prod'
+          } finally {
+            archiveArtifacts artifacts: 'out/release-evidence.json', allowEmptyArchive: true
+          }
+        }
       }
     }
   }

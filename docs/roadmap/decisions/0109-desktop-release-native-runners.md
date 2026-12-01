@@ -82,6 +82,12 @@ Cho phép **một** ngoại lệ G13: build native macOS aarch64 của RAI Cowor
 - **Còn lại để chặn.** `COWORK_RELEASE_DRY_RUN` mặc định `1`; kênh và AppId cố định trong file; job không bind khoá updater hay credential S3; job ci từ chối AppId của kênh khác.
 - **Rủi ro còn lại.** Ai bấm được job thì phát hành được và ép mọi người dùng cập nhật. Bản chưa notarize (Apple đang trả 401) làm macOS cảnh báo. Không có rollback tự động: gỡ bản lỗi bằng cách xử lý version trên App Center.
 
+## Bổ sung 2026-11-27: job prod publish feed S3 (spec R-18, §Design 22)
+
+- **Thay đổi so với mục 2026-11-25.** Job prod nay bind khoá ký bản cập nhật prod và credential ghi feed prod (`cowork-s3-release-prod`, `cowork-updater-key-prod`, `cowork-updater-key-password-prod`), chỉ ở stage publish, sau version gate. Target mặc định là `s3-feed`.
+- **Rủi ro còn lại, B chấp nhận khi duyệt R-18.** Khoá ký prod nằm trong kho credential Jenkins và vào môi trường một Mac dùng chung với nhóm mobile; ai bấm được job (với `DRY_RUN=0`) đẩy bản tự cập nhật tới mọi máy prod, không bước duyệt thứ hai; bản chưa notarize. Lộ khoá này cho phép ký bản cập nhật giả mà app prod chấp nhận, và đổi khoá đòi người dùng cài lại.
+- **Chặn.** Credential phạm vi riêng job prod (IT); kênh, bucket, credential cố định trong file; `DRY_RUN` mặc định `1`; không chế độ `bridge`.
+
 ## Implementation Tasks
 
 ### Infra (CI)
