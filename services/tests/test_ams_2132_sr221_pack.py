@@ -91,7 +91,7 @@ def test_a_fragment_carried_verbatim_equal_to_the_generator_long_chau_only():
     assert json.dumps(_wf(), ensure_ascii=False, indent=2) == json.dumps(gen, ensure_ascii=False, indent=2)
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert (_wf()["version"], _wf()["status"]) == ("1.4.1", "published")  # 1.4.1: fallback lấy mã đơn 23 số duy nhất từ text/comment khi input order_code rỗng/chưa hợp lệ; 1.4.0: #2543 Dear @Assignee (ams_team_pic) + bỏ comment 2 (reply_result/reply_cause rỗng mọi nhánh); 1.3.0: FB-0055 comment Bước 5 theo mẫu AMS; 1.2.2: «Tra log» không trỏ bảng; 1.2.1: rà độc lập (ảnh / phiếu «chỉ lần cuối mỗi bước»); 1.2.0: Monitor chọn khi chạy + comment #2474 (#2502); 1.1.1: assignee_team (#2485); 1.1.0: reply_* + evidence_ref (#2132)
+    assert (_wf()["version"], _wf()["status"]) == ("1.4.2", "published")  # 1.4.2: missing_info / info_incomplete reply_only + reply_text «Dear [~reporter], nhờ anh/chị bổ sung thêm thông tin còn thiếu: ...»; 1.4.1: fallback lấy mã đơn 23 số duy nhất từ text/comment khi input order_code rỗng/chưa hợp lệ; 1.4.0: #2543 Dear @Assignee (ams_team_pic) + bỏ comment 2 (reply_result/reply_cause rỗng mọi nhánh); 1.3.0: FB-0055 comment Bước 5 theo mẫu AMS; 1.2.2: «Tra log» không trỏ bảng; 1.2.1: rà độc lập (ảnh / phiếu «chỉ lần cuối mỗi bước»); 1.2.0: Monitor chọn khi chạy + comment #2474 (#2502); 1.1.1: assignee_team (#2485); 1.1.0: reply_* + evidence_ref (#2132)
     assert _wf()["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert [s["id"] for s in _wf()["definition"]["steps"]] == STEPS
     assert not [s for s in _wf()["definition"]["steps"] if s["type"] == "approval"]
@@ -269,10 +269,11 @@ def test_an_order_code_after_a_user_label_leaves_the_user_field_missing():
 
 
 def test_the_ticket_s_user_field_is_never_read():
-    """AD-3: the «User» / reporter field of a TADS ticket is the shop user who SENT it — not an input of any step."""
+    """AD-3: the «User» / reporter field of a TADS ticket is the shop user who SENT it — never read as asked_user
+    (s03d_ticket_text reads reporter_name solely for the Dear [~reporter] greeting on missing_info / info_incomplete)."""
     s00b = _steps(WF)["s00b_ticket_facts"]
     assert not {"reporter", "user", "requester"} & set(s00b["inputs"]["rows"][0])
-    assert "reporter" not in json.dumps(_wf()["definition"]["steps"])
+    assert "reporter" not in json.dumps([s for s in _wf()["definition"]["steps"] if s["id"] != "s03d_ticket_text"])
 
 
 def test_the_match_names_steps_creator_and_last_editor_or_says_not_on_the_order():
@@ -390,10 +391,12 @@ def test_every_conclusion_the_rules_can_reach_has_a_row_with_a_requester_reply()
 def test_the_hand_off_carries_the_reply_and_the_image_like_inc_08_1():
     hand = _steps(WF)["s03e_handoff"]["params"]
     # #2485: + assignee_team (the team picks one person of PL1.1, as SR-22.2 #2433)
-    assert hand["business_keys"] == ["assignee", "assignee_team", "pl", "monitor", "reply_cause", "reply_result"]
+    assert hand["business_keys"] == ["assignee", "assignee_team", "pl", "monitor", "reply_cause", "reply_result", "reply_only", "reply_text"]
     inputs = hand["handoff_inputs"]
     assert inputs["reply_result"] == "${s03d_ticket_text.rows_derived.0.reply_result}"
     assert inputs["reply_cause"] == "${s03d_ticket_text.rows_derived.0.reply_cause}"
+    assert inputs["reply_only"] == "${s03d_ticket_text.rows_derived.0.handoff_reply_only}"
+    assert inputs["reply_text"] == "${s03d_ticket_text.rows_derived.0.handoff_reply_text}"
     assert inputs["evidence_ref"] == "${s03c_evidence.report.ref?}"
     assert inputs["evidence_filename"] == "order-log-evidence-${run_id}.png"
     assert "evidence_files" not in inputs
@@ -649,3 +652,36 @@ def test_order_code_falls_back_to_unique_23_digit_code_in_ticket_comments():
     # Golden case m_order_code_from_comment exercises the full end-to-end offline run
     assert _value("m_order_code_from_comment", "outputs.s03a_detect.decisions.0.check_id") == "order_read"
     assert _value("m_order_code_from_comment", "calls.lc-rsa-order-read.getOrderHistory") == 1
+
+
+def test_missing_info_and_info_incomplete_send_reply_only_tagging_reporter():
+    """missing_info & info_incomplete send reply_only + reply_text tagging [~reporter_name]
+    and listing only the actually missing fields; order_read & order_not_found leave them off."""
+    only_code = _step5(check_id="missing_info", code_valid=0, missing=[], reporter_name="baobtg")
+    assert only_code["handoff_reply_only"] is True
+    assert only_code["handoff_reply_text"] == (
+        "Dear [~baobtg], nhờ anh/chị bổ sung thêm thông tin còn thiếu: Mã đơn hàng.")
+
+    all_missing = _step5(
+        check_id="missing_info", code_valid=0, reporter_name="baobtg",
+        missing=["mô tả hành động thao tác trên đơn", "mã user thao tác", "mong muốn"])
+    assert all_missing["handoff_reply_only"] is True
+    assert all_missing["handoff_reply_text"] == (
+        "Dear [~baobtg], nhờ anh/chị bổ sung thêm thông tin còn thiếu: "
+        "Mã đơn hàng, Mô tả hành động thao tác trên đơn, User thao tác, Mong muốn.")
+
+    incomplete = _step5(
+        check_id="info_incomplete", code_valid=1, reporter_name="nv.mau21",
+        missing=["mã user thao tác"])
+    assert incomplete["handoff_reply_only"] is True
+    assert incomplete["handoff_reply_text"] == (
+        "Dear [~nv.mau21], nhờ anh/chị bổ sung thêm thông tin còn thiếu: User thao tác.")
+
+    no_reporter = _step5(check_id="missing_info", code_valid=0, missing=[], reporter_name="")
+    assert no_reporter["handoff_reply_text"] == (
+        "Dear anh/chị, nhờ anh/chị bổ sung thêm thông tin còn thiếu: Mã đơn hàng.")
+
+    for cid in ("order_read", "order_not_found"):
+        other = _step5(check_id=cid, code_valid=1, missing=[], reporter_name="baobtg")
+        assert other["handoff_reply_only"] is False and other["handoff_reply_text"] == "", cid
+
