@@ -11,8 +11,10 @@ Source of truth = the ``tool_invocations`` ledger (one row per MCP call). A WRIT
 retry re-claims its own row (same run/step key), so only the final outcome stays ``failed``. A
 READ (idempotency ``none``) is keyed ``once:<uuid>`` per attempt, so its re-run is a NEW row and
 the failed one is never overwritten: :func:`system_faults` therefore drops a failed row once the
-SAME tenant + run + step_id + server + tool has a LATER ``succeeded`` row (#2396: a read that
-failed ``session_expired``, then succeeded after the person logged in again).
+SAME tenant + run + step_id + server + tool has a LATER closed row that received an upstream
+answer — either ``succeeded`` (#2396) or a ``BUSINESS`` failure such as ``not_permitted`` /
+``not_found`` / ``upstream_forbidden`` (e.g. a read that failed ``session_expired``, parked
+``awaiting_login``, then after re-login reached RSA and got 403/404 for a missing order).
 A failed attempt Temporal will still repeat (:func:`retry_pending`) is closed WITHOUT
 ``finished_at``: the two doors skip it (``final_only``) until its last attempt writes the time,
 so a read that fails once and then succeeds never holds a write of a parallel branch (review
@@ -157,6 +159,68 @@ def retry_pending(exc: Any, external: bool) -> bool:
     return _attempt_left()
 
 
+def _answered(row: dict[str, Any]) -> bool:
+    """Did this closed ledger row receive a real answer from the upstream system?
+
+    Either ``succeeded``, or a ``failed`` call classified as ``BUSINESS`` (the session and
+    platform worked; the upstream system answered with a business refusal such as
+    ``not_permitted`` / ``not_found`` / ``upstream_forbidden``).
+    """
+    if row.get("finished_at") is None:
+        return False
+    status = str(row.get("status") or "")
+    if status == "succeeded":
+        return True
+    return (status == "failed"
+            and classify(row.get("error_reason"), row.get("error_code")) == BUSINESS)
+
+
+def _select_faults(rows: list[dict[str, Any]], *, exclude_step: str | None = None,
+                   final_only: bool = False) -> list[Fault]:
+    """Filter one run's ledger rows down to unresolved non-business faults (oldest first).
+
+    Uses :func:`classify` as the single source of truth so a later ``succeeded`` OR
+    ``BUSINESS`` row for the same non-NULL ``(step_id, server_key, tool_name)`` with
+    ``finished_at > COALESCE(row.finished_at, row.started_at)`` clears an earlier failure.
+    """
+    latest_answer: dict[tuple[str, str, str], Any] = {}
+    for row in rows or []:
+        step_id = row.get("step_id")
+        if step_id is None or not _answered(row):
+            continue
+        key = (str(step_id), str(row.get("server_key") or ""), str(row.get("tool_name") or ""))
+        done = row["finished_at"]
+        prev = latest_answer.get(key)
+        if prev is None or done > prev:
+            latest_answer[key] = done
+
+    out: list[Fault] = []
+    for row in rows or []:
+        if str(row.get("status") or "failed") != "failed" or row.get("degraded"):
+            continue
+        done = row.get("finished_at")
+        if final_only and done is None:
+            continue
+        step_id = row.get("step_id")
+        if step_id is not None:
+            key = (str(step_id), str(row.get("server_key") or ""),
+                   str(row.get("tool_name") or ""))
+            ref_time = done if done is not None else row.get("started_at")
+            cleared_at = latest_answer.get(key)
+            if cleared_at is not None and ref_time is not None and cleared_at > ref_time:
+                continue
+        reason, code = str(row.get("error_reason") or ""), str(row.get("error_code") or "")
+        kind = classify(reason, code)
+        if kind == BUSINESS or step_id == exclude_step:
+            continue
+        out.append(Fault(
+            step_id=str(step_id or ""), server=str(row.get("server_key") or ""),
+            tool=str(row.get("tool_name") or ""), reason=reason, code=code, kind=kind,
+            identity_sub=row.get("identity_sub") or None,
+            at=done.isoformat() if isinstance(done, datetime) else None))
+    return out
+
+
 def system_faults(store: Any, conn: Any, run_id: str | None, *, tenant_id: str,
                   exclude_step: str | None = None, final_only: bool = False) -> list[Fault]:
     """The run's failed, non-degraded, non-business MCP calls, oldest first (``[]`` for no run).
@@ -166,33 +230,16 @@ def system_faults(store: Any, conn: Any, run_id: str | None, *, tenant_id: str,
     ``exclude_step``: a step's OWN earlier attempt is not a fault for the step itself, so a
     transient write failure still gets its Temporal retry. ``final_only`` (the doors): skip an
     attempt Temporal will still repeat (no ``finished_at``, module docstring). A failed row with a
-    later ``succeeded`` row of the same run/step_id/server/tool is not a fault (#2396)."""
+    later ``succeeded`` or ``BUSINESS`` row of the same run/step_id/server/tool is not a fault."""
     if not run_id:
         return []
     rows = store._fetchall(
         conn,
-        "SELECT step_id, server_key, tool_name, error_reason, error_code, identity_sub, "
-        "finished_at FROM tool_invocations WHERE tenant_id = %s AND run_id = %s "
-        "AND status = 'failed' AND NOT degraded AND (finished_at IS NOT NULL OR NOT %s) "
-        "AND NOT EXISTS (SELECT 1 FROM tool_invocations s WHERE s.tenant_id = tool_invocations."
-        "tenant_id AND s.run_id = tool_invocations.run_id AND s.step_id = tool_invocations."
-        "step_id AND s.server_key = tool_invocations.server_key AND s.tool_name = "
-        "tool_invocations.tool_name AND s.status = 'succeeded' AND s.finished_at IS NOT NULL "
-        "AND s.finished_at > COALESCE(tool_invocations.finished_at, tool_invocations.started_at)) "
-        "ORDER BY finished_at NULLS LAST, step_id", (tenant_id, run_id, final_only))
-    out: list[Fault] = []
-    for row in rows or []:
-        reason, code = str(row["error_reason"] or ""), str(row["error_code"] or "")
-        kind = classify(reason, code)
-        if kind == BUSINESS or row["step_id"] == exclude_step:
-            continue
-        done = row["finished_at"]
-        out.append(Fault(
-            step_id=str(row["step_id"] or ""), server=str(row["server_key"] or ""),
-            tool=str(row["tool_name"] or ""), reason=reason, code=code, kind=kind,
-            identity_sub=row["identity_sub"] or None,
-            at=done.isoformat() if isinstance(done, datetime) else None))
-    return out
+        "SELECT step_id, server_key, tool_name, status, error_reason, error_code, "
+        "identity_sub, started_at, finished_at, degraded FROM tool_invocations "
+        "WHERE tenant_id = %s AND run_id = %s AND status IN ('failed', 'succeeded') "
+        "ORDER BY finished_at NULLS LAST, step_id", (tenant_id, run_id))
+    return _select_faults(rows, exclude_step=exclude_step, final_only=final_only)
 
 
 def assert_no_system_fault(store: Any, conn: Any, run_id: str | None, *, tenant_id: str,
