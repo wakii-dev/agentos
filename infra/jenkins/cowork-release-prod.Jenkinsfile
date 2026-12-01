@@ -28,6 +28,11 @@ def assertReleaseBranch() {
   if (b != 'ci') {
     error("release_branch_not_ci: GIT_BRANCH=${env.GIT_BRANCH ?: '<unset>'}")
   }
+  // The job must be the one made for THIS file: a job whose Script Path points at the other channel's file would
+  // ship that channel under the wrong name (job MacOS-cowork-release-prod ran the ci file on 2026-12-01).
+  if (!(env.JOB_NAME ?: '').endsWith('cowork-release-prod')) {
+    error("release_job_mismatch: JOB_NAME=${env.JOB_NAME ?: '<unset>'} but this file ships the prod channel; check the job's Script Path")
+  }
 }
 
 pipeline {
