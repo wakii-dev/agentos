@@ -8,7 +8,7 @@
   ],
   "workflow": {
     "id": "wf_hr_07a_fptshop",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "status": "published",
     "domain": "hr",
     "name": "HR-07a FPT Shop - Chuẩn bị file import HĐLĐ lên eContract",
@@ -60,14 +60,6 @@
           "advanced": false,
           "label": "Danh sách ký HĐLĐ FPT Shop (file 14 cột)",
           "note": "Bấm 'Tải file mẫu' để lấy file đúng mẫu. Mỗi dòng ghi Pháp nhân (đúng như sheet Pháp nhân của file quy đổi). Hợp đồng: ghi Mã loại HĐ mới (mã HĐ sẽ ký), để trống Mã mẫu — mẫu, ký hiệu, form eContract, thời hạn lấy từ sheet Hợp đồng; HĐ ký tiếp phải thuộc nhóm của sheet Rule warning HĐ theo HĐ hiện tại trên Inside. Phụ lục: ghi Mã mẫu PL CHUC DANH hoặc PL BO NHIEM, để trống Mã loại HĐ mới, điền các cột phụ lục (Ngày hiệu lực PL của phụ lục bổ nhiệm là ngày bổ nhiệm). Tối đa 500 dòng."
-        },
-        {
-          "name": "ma_inside_nguoi_tao",
-          "type": "string",
-          "required": true,
-          "advanced": false,
-          "label": "Mã Inside người tạo HĐ",
-          "note": "Đứng đầu Tên tài liệu của mọi file (ví dụ <mã>_<số tài liệu>)."
         },
         {
           "name": "hdld_mapping",
@@ -157,7 +149,7 @@
       "steps": [
         {
           "id": "s00_run_inputs",
-          "title": "Mã Inside người tạo HĐ của lượt này",
+          "title": "Cột người được CC (để trống) của lượt này",
           "type": "ai_generated",
           "depends_on": [],
           "skill_ref": {
@@ -167,18 +159,13 @@
           "inputs": {
             "rows": [
               {
-                "k": "1",
-                "ma_inside_nguoi_tao": "${ma_inside_nguoi_tao}"
+                "k": "1"
               }
             ]
           },
           "params": {
             "column_formats": {},
             "derivations": [
-              {
-                "as": "nguoi_tao",
-                "expr": "regex_extract(cell_text(ma_inside_nguoi_tao), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
-              },
               {
                 "as": "cc_ten",
                 "expr": "''"
@@ -1055,7 +1042,7 @@
         },
         {
           "id": "s05f_join_run_inputs",
-          "title": "Gắn người tạo và người đẩy HĐ (CC) vào từng dòng",
+          "title": "Gắn cột người được CC (để trống) vào từng dòng",
           "type": "ai_generated",
           "depends_on": [
             "s05e_join_job_title",
@@ -1345,7 +1332,7 @@
               },
               {
                 "as": "ten_tai_lieu",
-                "expr": "'' if so_tai_lieu == '' else (cell_text(nguoi_tao) & '_' & so_tai_lieu if kieu_ten == 'ins_sohd' else ((cell_text(nguoi_tao) & '_' & cell_text(employeeName) & '_' & so_tai_lieu) if kieu_ten == 'ins_hoten_sohd' else ''))"
+                "expr": "'' if so_tai_lieu == '' else (so_tai_lieu if kieu_ten == 'ins_sohd' else ((cell_text(employeeName) & '_' & so_tai_lieu) if kieu_ten == 'ins_hoten_sohd' else ''))"
               },
               {
                 "as": "ten_to_chuc",
