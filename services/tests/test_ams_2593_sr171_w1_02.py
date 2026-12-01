@@ -19,8 +19,9 @@ from services.tests.test_dsms_aegis_w6_guards import _workflow
 WF = "wf_ams_sr_17_1"
 CONCLUSIONS = ("shop_not_found", "region_not_found", "province_unknown",
                "region_contains_province", "region_mismatch")
-REPLY_CAUSE = ("'Ticket yêu cầu thay đổi khu vực của shop ' + shop_code + ' sang “' + new_region + "
-               "'”; hệ thống chỉ đọc DSMS để kiểm tra, không thay đổi khu vực.'")
+REPLY_CAUSE = ("'Ticket yêu cầu thay đổi khu vực của shop' + ((' ' + shop_code) if shop_code != '' else '') + "
+               "((' sang “' + new_region + '”') if new_region != '' else '') + "
+               "'; hệ thống chỉ đọc DSMS để kiểm tra, không thay đổi khu vực.'")  # #2607: shop / region may be missing
 
 
 def _steps() -> dict[str, dict]:
@@ -92,7 +93,8 @@ def test_dsms_is_read_with_the_ticket_monitors_sso_one_row_lookup():
     steps = _steps()
     lookup = {d["as"]: d["expr"] for d in steps["s00b_lookup"]["params"]["derivations"]}
     assert steps["s00b_lookup"]["inputs"]["rows"][0]["monitor_email"] == "${s00a_jira_get_issue.monitor_email?}"
-    assert "if col['has_monitor'] == 1 else []" in lookup["shop_lookup"]  # no Monitor ⇒ no read
+    assert "col['has_monitor'] == 1" in lookup["ready"]  # #2607: ready = nothing missing AND a Monitor
+    assert lookup["shop_lookup"].endswith("if col['ready'] == 1 else []")  # no Monitor / missing field ⇒ no read
     for sid in ("s01a_find_dsms_shop", "s01b_get_dsms_shop", "s01c_get_dsms_master_data"):
         fe = steps[sid]["for_each"]
         assert fe["over"] == "${s00b_lookup.rows_derived.0.shop_lookup}", sid
