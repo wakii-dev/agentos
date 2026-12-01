@@ -116,7 +116,8 @@
     "#2512 (2026-11-27, trace TADS-67682; B: «sau khi done cuối mới gắn (PL/Epic), chung đợt với label»; «giữ tên sau Dear thôi»): (1) ams_use_case_fields 1.28.0 — SR-04.2 monitor_only true: lượt quét đầu chỉ gắn Monitor + Assignee = Monitor (một lần, như quy trình chuẩn); PL FP / Epic TADS-59033 do wf_ams_sr_04_2 2.4.1 gửi W1-02 lúc kết luận. (2) W1-01 1.70.0 (trên 1.69.0 của ci) — kiểu hỏi lại 'dear' không truyền reporter_name cho ams_requester_ask_text (skill đó tự chèn [~reporter] khi câu không mở bằng [~ ⇒ tên bị lặp); tên chỉ còn sau «Dear anh/chị». Khuôn cũ giữ nguyên.",
     "#2537 (2026-11-27, trace TADS-67775 / TADS-67776): (1) W1-02 1.52.0 — s02e_transform.epic_ok thêm «not monitor_only_on»: lượt chỉ gắn Monitor không ghi Epic (PL đã không ghi), Epic chỉ ghi ở lượt kết luận. (3) W1-01 1.71.0 — s08c_confirm_facts.unlisted_users / unlisted_note: bình luận có từ đồng ý của username NGOÀI ams_confirmers (không phải reporter, không phải câu nhờ của bot), khi chưa có xác nhận hợp lệ ⇒ câu hỏi lại mở bằng «xác nhận của [~x] chưa được ghi nhận vì không thuộc danh sách người được duyệt; …». Câu mới chỉ gửi một lần (chống lặp của ams_requester_ask_text); use case không có ams_confirmers không đổi. Kèm: s08c.listed_hits dùng đúng regex của approval_word (bản #2497 escape sai «\bcf\b» ⇒ bình luận chỉ «cf» của người trong danh sách không được tính).",
     "#2389 (2026-11-27, owner duyệt gộp !785, spec ams-inc-02-2-aegis AD-26, đối chiếu sheet Use case/Bước): ams_use_case_keywords 1.18.0 (W1-01 1.72.0) tách rõ INC-02.2 (thông số / thông tin sản phẩm / chi tiết sản phẩm, dòng lỗi/sai/thiếu + thông số/thông tin sản phẩm trọng số 1.0) khỏi INC-02.3 (lỗi UI: giữ 5 dòng sheet lỗi UI / padding / layout / title / hình ảnh sản phẩm + bổ sung font / cỡ chữ / căn lề / vỡ-lệch giao diện / màu chữ-nền, tất cả có none_of loại trừ «thông số» và dòng «hình ảnh sản phẩm» loại trừ thêm «thông tin sản phẩm»). Hết hoà điểm 0.5 ở «Sai thông số hình ảnh sản phẩm» (⇒ INC-02.2).",
-    "#2576 (2026-11-30, B; trace TADS-67795 / TADS-67794): W1-01 1.84.0 — (4) s05r_reread_comments: đọc lại bình luận ngay trước s05a_ask_text ⇒ lượt chạy song song (quét + Hỏi đáp) không gửi trùng câu hỏi lại. (5) Lời từ chối của người trong ams_confirmers (mẫu cố định trên chữ bỏ dấu: không/ko/k + confirm/comfirm/cf/đồng ý/duyệt/xoá/huỷ, từ chối, reject; xét TRƯỚC đồng ý; ý kiến MỚI NHẤT của người trong danh sách thắng) + có dòng ở bảng mới ams_confirm_refusals ⇒ không hỏi lại; s07r_refused_handoff giao W1-02 kết luận (PL / Epic theo ams_use_case_fields, reply_text = «Dear anh/chị [~reporter], <reply>», reply_only, reply_to_testing ⇒ 3. Testing). Lời từ chối của người ngoài danh sách ⇒ câu hỏi lại nêu một lần «ý kiến không đồng ý của [~x] chưa được ghi nhận vì anh/chị ấy không thuộc danh sách người có quyền xác nhận». Lời đồng ý chứa chữ «confirm» trong câu từ chối («không confirm») không còn bị tính là đồng ý."
+    "#2576 (2026-11-30, B; trace TADS-67795 / TADS-67794): W1-01 1.84.0 — (4) s05r_reread_comments: đọc lại bình luận ngay trước s05a_ask_text ⇒ lượt chạy song song (quét + Hỏi đáp) không gửi trùng câu hỏi lại. (5) Lời từ chối của người trong ams_confirmers (mẫu cố định trên chữ bỏ dấu: không/ko/k + confirm/comfirm/cf/đồng ý/duyệt/xoá/huỷ, từ chối, reject; xét TRƯỚC đồng ý; ý kiến MỚI NHẤT của người trong danh sách thắng) + có dòng ở bảng mới ams_confirm_refusals ⇒ không hỏi lại; s07r_refused_handoff giao W1-02 kết luận (PL / Epic theo ams_use_case_fields, reply_text = «Dear anh/chị [~reporter], <reply>», reply_only, reply_to_testing ⇒ 3. Testing). Lời từ chối của người ngoài danh sách ⇒ câu hỏi lại nêu một lần «ý kiến không đồng ý của [~x] chưa được ghi nhận vì anh/chị ấy không thuộc danh sách người có quyền xác nhận». Lời đồng ý chứa chữ «confirm» trong câu từ chối («không confirm») không còn bị tính là đồng ý.",
+    "#2604 (2026-12-01, B; trace TADS-67883 / TADS-67895): W1-02 1.56.0 — s08_reply_handoff / s08k_reply_handoff đọc ${reply_result?} / ${reply_cause?} (reply_text đủ, #2497) ⇒ nhánh CSKH từ chối của SR-04.2 không còn failed UNRESOLVED_REFERENCE. W1-01 1.86.0 — từ đồng ý thêm: dong y, xac nhan, duyet, chap thuan (không dấu), comfirm/cofirm/confim, ok/oke/okie/okay, «xoá đi / xoá giúp»; từ chối thêm chữ phủ định chưa, đừng, không được, thôi, khỏi (+ oke/okie/okay) ⇒ «chưa đồng ý» là từ chối (xét trước đồng ý), không còn bị tính là đồng ý."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -5567,7 +5568,7 @@
                 },
                 {
                   "as": "approval_word",
-                  "expr": "1 if regex_match(cell_text(col['quote']), '(?i)(đồng ý|đồng ý|xác nhận|phê duyệt|duyệt|chấp thuận|approved?|confirm(ed)?|agreed?|\\\\bcf\\\\b)') else 0"
+                  "expr": "1 if (regex_match(cell_text(col['quote']), '(?i)(đồng ý|đồng ý|xác nhận|phê duyệt|duyệt|chấp thuận|approved?|confirm(ed)?|agreed?|\\\\bcf\\\\b)') or regex_match(fold_text(cell_text(col['quote'])), '(?i)(dong\\\\s*y|xac\\\\s*nhan|duyet|chap\\\\s*thuan|comfirm|cofirm|confim|\\\\bok(e|ie|ay)?\\\\b|\\\\bxoa\\\\s*(di|giup)\\\\b)')) else 0"
                 },
                 {
                   "as": "quote_in_confirmer_comment",
@@ -5591,7 +5592,7 @@
                 },
                 {
                   "as": "opinions",
-                  "expr": "[{'u': cell_text(map_value('author_name', x, '')), 'kind': ('refuse' if regex_match(fold_text(cell_text(map_value('body', x, ''))), '(^|[^a-z])(khong|ko|k|hong|hok|kg)\\\\s*(dong\\\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\\\s*nhan|ok)([^a-z]|$)|tu\\\\s*choi|reject|not\\\\s*approve') else 'approve')} for x in (col['comments'] or []) if x and cell_text(map_value('author_name', x, '')) != '' and cell_text(map_value('author_name', x, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author', x, '')) != cell_text(col['reporter']) and not regex_match(cell_text(map_value('body', x, '')), '(?i)(dear anh/chị|am[s] đã tiếp nhận ticket|nhờ trưởng bộ phận)') and (regex_match(fold_text(cell_text(map_value('body', x, ''))), '(^|[^a-z])(khong|ko|k|hong|hok|kg)\\\\s*(dong\\\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\\\s*nhan|ok)([^a-z]|$)|tu\\\\s*choi|reject|not\\\\s*approve') or regex_match(cell_text(map_value('body', x, '')), '(?i)(đồng ý|đồng ý|xác nhận|phê duyệt|duyệt|chấp thuận|approved?|confirm(ed)?|agreed?|\\\\bcf\\\\b)'))]"
+                  "expr": "[{'u': cell_text(map_value('author_name', x, '')), 'kind': ('refuse' if regex_match(fold_text(cell_text(map_value('body', x, ''))), '(^|[^a-z])(khong\\\\s*duoc|khong|ko|k|hong|hok|kg|chua|dung|thoi|khoi)\\\\s*(dong\\\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\\\s*nhan|okay|okie|oke|ok)([^a-z]|$)|tu\\\\s*choi|reject|not\\\\s*approve') else 'approve')} for x in (col['comments'] or []) if x and cell_text(map_value('author_name', x, '')) != '' and cell_text(map_value('author_name', x, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author', x, '')) != cell_text(col['reporter']) and not regex_match(cell_text(map_value('body', x, '')), '(?i)(dear anh/chị|am[s] đã tiếp nhận ticket|nhờ trưởng bộ phận)') and (regex_match(fold_text(cell_text(map_value('body', x, ''))), '(^|[^a-z])(khong\\\\s*duoc|khong|ko|k|hong|hok|kg|chua|dung|thoi|khoi)\\\\s*(dong\\\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\\\s*nhan|okay|okie|oke|ok)([^a-z]|$)|tu\\\\s*choi|reject|not\\\\s*approve') or (regex_match(cell_text(map_value('body', x, '')), '(?i)(đồng ý|đồng ý|xác nhận|phê duyệt|duyệt|chấp thuận|approved?|confirm(ed)?|agreed?|\\\\bcf\\\\b)') or regex_match(fold_text(cell_text(map_value('body', x, ''))), '(?i)(dong\\\\s*y|xac\\\\s*nhan|duyet|chap\\\\s*thuan|comfirm|cofirm|confim|\\\\bok(e|ie|ay)?\\\\b|\\\\bxoa\\\\s*(di|giup)\\\\b)')))]"
                 },
                 {
                   "as": "listed_ops",
@@ -5615,7 +5616,7 @@
                 },
                 {
                   "as": "listed_hits",
-                  "expr": "[x for x in (col['comments'] or []) if x and col['has_allowlist'] == 1 and cell_text(map_value('author_name', x, '')) in col['allow_list'] and cell_text(map_value('author_name', x, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author', x, '')) != cell_text(col['reporter']) and regex_match(cell_text(map_value('body', x, '')), '(?i)(đồng ý|đồng ý|xác nhận|phê duyệt|duyệt|chấp thuận|approved?|confirm(ed)?|agreed?|\\\\bcf\\\\b)') and not regex_match(fold_text(cell_text(map_value('body', x, ''))), '(^|[^a-z])(khong|ko|k|hong|hok|kg)\\\\s*(dong\\\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\\\s*nhan|ok)([^a-z]|$)|tu\\\\s*choi|reject|not\\\\s*approve')]"
+                  "expr": "[x for x in (col['comments'] or []) if x and col['has_allowlist'] == 1 and cell_text(map_value('author_name', x, '')) in col['allow_list'] and cell_text(map_value('author_name', x, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author', x, '')) != cell_text(col['reporter']) and (regex_match(cell_text(map_value('body', x, '')), '(?i)(đồng ý|đồng ý|xác nhận|phê duyệt|duyệt|chấp thuận|approved?|confirm(ed)?|agreed?|\\\\bcf\\\\b)') or regex_match(fold_text(cell_text(map_value('body', x, ''))), '(?i)(dong\\\\s*y|xac\\\\s*nhan|duyet|chap\\\\s*thuan|comfirm|cofirm|confim|\\\\bok(e|ie|ay)?\\\\b|\\\\bxoa\\\\s*(di|giup)\\\\b)')) and not regex_match(fold_text(cell_text(map_value('body', x, ''))), '(^|[^a-z])(khong\\\\s*duoc|khong|ko|k|hong|hok|kg|chua|dung|thoi|khoi)\\\\s*(dong\\\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\\\s*nhan|okay|okie|oke|ok)([^a-z]|$)|tu\\\\s*choi|reject|not\\\\s*approve')]"
                 },
                 {
                   "as": "use_listed",
@@ -5623,7 +5624,7 @@
                 },
                 {
                   "as": "unlisted_all",
-                  "expr": "[] if col['has_allowlist'] == 0 or col['listed_latest'] != '' else [cell_text(map_value('author_name', x, '')) for x in (col['comments'] or []) if x and cell_text(map_value('author_name', x, '')) != '' and cell_text(map_value('author_name', x, '')) not in col['allow_list'] and cell_text(map_value('author_name', x, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author', x, '')) != cell_text(col['reporter']) and not regex_match(cell_text(map_value('body', x, '')), '(?i)nhờ trưởng bộ phận') and regex_match(cell_text(map_value('body', x, '')), '(?i)(đồng ý|đồng ý|xác nhận|phê duyệt|duyệt|chấp thuận|approved?|confirm(ed)?|agreed?|\\\\bcf\\\\b)') and not regex_match(fold_text(cell_text(map_value('body', x, ''))), '(^|[^a-z])(khong|ko|k|hong|hok|kg)\\\\s*(dong\\\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\\\s*nhan|ok)([^a-z]|$)|tu\\\\s*choi|reject|not\\\\s*approve')]"
+                  "expr": "[] if col['has_allowlist'] == 0 or col['listed_latest'] != '' else [cell_text(map_value('author_name', x, '')) for x in (col['comments'] or []) if x and cell_text(map_value('author_name', x, '')) != '' and cell_text(map_value('author_name', x, '')) not in col['allow_list'] and cell_text(map_value('author_name', x, '')) != cell_text(col['reporter_name']) and cell_text(map_value('author', x, '')) != cell_text(col['reporter']) and not regex_match(cell_text(map_value('body', x, '')), '(?i)nhờ trưởng bộ phận') and (regex_match(cell_text(map_value('body', x, '')), '(?i)(đồng ý|đồng ý|xác nhận|phê duyệt|duyệt|chấp thuận|approved?|confirm(ed)?|agreed?|\\\\bcf\\\\b)') or regex_match(fold_text(cell_text(map_value('body', x, ''))), '(?i)(dong\\\\s*y|xac\\\\s*nhan|duyet|chap\\\\s*thuan|comfirm|cofirm|confim|\\\\bok(e|ie|ay)?\\\\b|\\\\bxoa\\\\s*(di|giup)\\\\b)')) and not regex_match(fold_text(cell_text(map_value('body', x, ''))), '(^|[^a-z])(khong\\\\s*duoc|khong|ko|k|hong|hok|kg|chua|dung|thoi|khoi)\\\\s*(dong\\\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\\\s*nhan|okay|okie|oke|ok)([^a-z]|$)|tu\\\\s*choi|reject|not\\\\s*approve')]"
                 },
                 {
                   "as": "unlisted_users",
@@ -5659,7 +5660,7 @@
                 },
                 {
                   "as": "ok_approval",
-                  "expr": "0 if col['listed_latest'] == 'refuse' or regex_match(fold_text(cell_text(col['quote_use'])), '(^|[^a-z])(khong|ko|k|hong|hok|kg)\\\\s*(dong\\\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\\\s*nhan|ok)([^a-z]|$)|tu\\\\s*choi|reject|not\\\\s*approve') else (1 if col['use_listed'] == 1 else col['approval_word'])"
+                  "expr": "0 if col['listed_latest'] == 'refuse' or regex_match(fold_text(cell_text(col['quote_use'])), '(^|[^a-z])(khong\\\\s*duoc|khong|ko|k|hong|hok|kg|chua|dung|thoi|khoi)\\\\s*(dong\\\\s*y|confirm|comfirm|cofirm|confim|cf|duyet|xoa|huy|chap\\\\s*nhan|okay|okie|oke|ok)([^a-z]|$)|tu\\\\s*choi|reject|not\\\\s*approve') else (1 if col['use_listed'] == 1 else col['approval_word'])"
                 },
                 {
                   "as": "ok_in_comment",
@@ -7281,7 +7282,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.85.0"
+      "version": "1.86.0"
     },
     {
       "data_classes": [
@@ -9453,8 +9454,8 @@
               ],
               "handoff_inputs": {
                 "issue_key": "${issue_key}",
-                "result": "${reply_result}",
-                "cause": "${reply_cause}",
+                "result": "${reply_result?}",
+                "cause": "${reply_cause?}",
                 "requester_action": "${reply_action?}",
                 "greeting": "${reply_greeting?}",
                 "keep_status": "${s00_run_inputs.rows_derived.0.reply_keep_status}",
@@ -10447,8 +10448,8 @@
               ],
               "handoff_inputs": {
                 "issue_key": "${issue_key}",
-                "result": "${reply_result}",
-                "cause": "${reply_cause}",
+                "result": "${reply_result?}",
+                "cause": "${reply_cause?}",
                 "requester_action": "${reply_action?}",
                 "greeting": "${reply_greeting?}",
                 "keep_status": "${s00_run_inputs.rows_derived.0.reply_keep_status}",
@@ -10505,7 +10506,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.55.1"
+      "version": "1.56.0"
     },
     {
       "data_classes": [
