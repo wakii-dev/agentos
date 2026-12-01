@@ -211,7 +211,7 @@ chính là username) ⇒ vẫn lỗi ⇒ "Cần xử lý" `assignee_not_found`. 
 | Comment / update / transition | `jira-write.*` | ✅ (probe 200) | PAT người thao tác |
 | Đính kèm lên ticket | `jira-files-write.jira_add_attachment` | ⚠️ khai aegis, **chưa có trong probe** | không bắt buộc cho luồng này |
 | Comment dưới tên Monitor | `item_actor_pat` | ✅ cơ chế có sẵn | cần Monitor lưu PAT |
-| **Tra chức danh** Inside ICT + LC | `ict-employee-title` / `lc-employee-title` · `getEmployeeTitle` | 🟡 **MR aegis!460** (aegis#482) chờ duyệt | #2616 — endpoint ẩn danh trên CI ⇒ chặn PROD tới khi Inside thêm kiểm token |
+| **Tra chức danh** Inside ICT + LC | `ict-employee-title` / `lc-employee-title` · `getEmployeeTitle` | 🟡 **MR aegis!460** (aegis#482) chờ duyệt | #2616 — endpoint Inside không tự kiểm token (thiết kế); qua aegis Kong AI kiểm token ⇒ lên PROD bằng `x-a0.prod` + `guardedBy: kong-ai` |
 | **Gửi mail kèm file** | `mail.send_mail` | ❌ mock generic | **issue #2617** |
 | **Đọc phản hồi mail trong thread** | (`mail.search_messages` chỉ ở fixture, không lọc thread) | ❌ | **issue #2617** |
 
