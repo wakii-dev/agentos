@@ -388,11 +388,27 @@ def check_approvals(definition: dict, ctx, where: str,
 
 
 def check_guards(definition: dict, ctx, where: str) -> list[Finding]:
-    """(5) every guard parses with the activate-time static check."""
+    """(5) every guard parses with the activate-time static check; an approval's
+    ``amend_recheck_guard`` (``approval_amendments.RECHECK_KEY``) is a bool and only on an
+    approval whose approver can amend inputs (``editable_inputs``) and no write below the
+    card may lose the card's guard by it (``_pack_lint_amend``)."""
+    from _pack_lint_amend import check_amend_recheck
     from services.runtime.ai.activate_flow import _invalid_guards
+    from services.runtime.approval_amendments import EDITABLE_KEY, RECHECK_KEY
 
-    return [Finding("guard", f"{where}.step[{sid}]", f"guard does not parse: {detail}")
-            for sid, detail in _invalid_guards(definition)]
+    out = [Finding("guard", f"{where}.step[{sid}]", f"guard does not parse: {detail}")
+           for sid, detail in _invalid_guards(definition)]
+    for step in definition.get("steps") or []:
+        if not isinstance(step, dict) or RECHECK_KEY not in step:
+            continue
+        if not isinstance(step[RECHECK_KEY], bool):
+            detail = f"{RECHECK_KEY} must be true or false, got {step[RECHECK_KEY]!r}"
+        elif step.get("type") != "approval" or not step.get(EDITABLE_KEY):
+            detail = f"{RECHECK_KEY} only means something on an approval with {EDITABLE_KEY}"
+        else:
+            continue
+        out.append(Finding("guard", f"{where}.step[{step.get('id')}]", detail))
+    return out + check_amend_recheck(definition, ctx, where)
 
 
 def check_intent(pack: dict, workflow: dict, ctx, where: str) -> list[Finding]:
