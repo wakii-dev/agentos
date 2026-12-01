@@ -99,6 +99,9 @@ export AWS_DEFAULT_REGION="${AWS_DEFAULT_REGION:-us-east-1}"
 export AWS_PAGER=""
 s3api() { aws --endpoint-url "$S3_ENDPOINT" s3api "$@"; }
 
+# The AWS CLI starts its error with a blank line: print the whole message on one line (bounded), not line 1.
+aws_err() { tr -s '\r\n' '  ' < "$TMP/err" | cut -c1-600; }
+
 HEAD_META_SHA=""
 # head_key <key>: 0 = exists (HEAD_META_SHA = sha256 metadata or ""), 1 = absent; anything else dies.
 head_key() {
@@ -106,19 +109,19 @@ head_key() {
   out="$(s3api head-object --bucket "$BUCKET" --key "$1" 2>"$TMP/err")" || rc=$?
   if [ "$rc" -ne 0 ]; then
     if grep -qiE 'not found|404|NoSuchKey' "$TMP/err"; then HEAD_META_SHA=""; return 1; fi
-    die "s3_head_failed: $1 (aws exit $rc: $(head -n1 "$TMP/err"))"
+    die "s3_head_failed: $1 (aws exit $rc: $(aws_err))"
   fi
   HEAD_META_SHA="$(printf '%s' "$out" | python3 -I -c 'import json,sys
 d=json.load(sys.stdin)
 print((d.get("Metadata") or {}).get("sha256",""))' 2>/dev/null || true)"
   return 0
 }
-get_key() { s3api get-object --bucket "$BUCKET" --key "$1" "$2" >/dev/null 2>"$TMP/err" || die "s3_get_failed: $1 ($(head -n1 "$TMP/err"))"; }
+get_key() { s3api get-object --bucket "$BUCKET" --key "$1" "$2" >/dev/null 2>"$TMP/err" || die "s3_get_failed: $1 ($(aws_err))"; }
 put_key() {  # put_key <key> <file> <content-type> [sha256]
   local meta=()
   [ -n "${4:-}" ] && meta=(--metadata "sha256=$4")
   s3api put-object --bucket "$BUCKET" --key "$1" --body "$2" --content-type "$3" ${meta[@]+"${meta[@]}"} >/dev/null 2>"$TMP/err" \
-    || die "s3_put_failed: $1 ($(head -n1 "$TMP/err"))"
+    || die "s3_put_failed: $1 ($(aws_err))"
   say "wrote $1"
 }
 
