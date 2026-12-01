@@ -116,7 +116,7 @@ def test_without_a_complete_value_nothing_is_written():
     assert "no_value" not in json.dumps(wf["definition"]["steps"], ensure_ascii=False)
 
 
-_VALUE = {"code": "89903", "name": "Nhà thuốc Mock", "status": True, "shopType": ["01"], "nameOnBill": "NT Mock",
+_VALUE = {"code": "89903", "name": "Nhà thuốc Mock", "status": True, "shopType": ["01"], "nameOnBill": "NHATHUOCLONGCHAU",
           "shopScope": "01", "legalEntity": "01", "address": "1 Đường Mock", "province": "01", "district": "001",
           "ward": "00001", "region": "00901", "area": "01901", "regionInsurance": "3", "provinceInside": "01911",
           "regulatedProvince": "911", "regulatedWard": "90101", "regulatedAddress": "1 Đường Mock",
@@ -152,6 +152,11 @@ def _shop_value(**row) -> dict:
             "has_monitor": 1, "ksnh": None, "ksnh_rows": 0, "areas": None, "types": None,
             "legals": None,  # #2566: the LegalEntity list (s01f item 2)
             **{f"e_{k}": None for k in _EDITABLE}}
+    # #2597 (R-14): the ${table.<name>} inputs carry the pack table rows (bound at install)
+    tables = {t["name"]: t["rows"] for t in _pack().get("tables") or []}
+    for key, ref in step["inputs"]["rows"][0].items():
+        if isinstance(ref, str) and ref.startswith("${table."):
+            base[key] = tables[ref[len("${table."):-1]]
     frame = pd.DataFrame([{**base, **row}])
     return asyncio.run(derive_column.execute(step["params"], frame, OpContext(expr=ExprEngine()))).iloc[0].to_dict()
 
@@ -173,7 +178,7 @@ def test_the_value_built_from_a_reference_shop_copies_only_the_common_fields():
     """R-6: the reference shop (found by EXACT code) gives the common fields; the shop's own fields
     (name, address, ward …) come only from shop_fields — never the reference's."""
     ref = {**_VALUE, "code": "89901", "name": "Shop tham chiếu", "address": "Địa chỉ tham chiếu", "ward": "77777"}
-    own = {"name": "Shop mới", "nameOnBill": "NT Mới", "address": "2 Đường Mock", "district": "002",
+    own = {"name": "Shop mới", "nameOnBill": "NHATHUOCHOPE", "address": "2 Đường Mock", "district": "002",
            "ward": "00002", "regulatedWard": "90102", "regulatedAddress": "2 Đường Mock"}
     got = _shop_value(ref_code="89901", ref=ref, fields=own, shop_type="01")
     assert got["source"] == "reference" and got["ready"] == 1
@@ -193,7 +198,7 @@ def test_shop_type_is_the_ams_pick_never_the_reference_shop_s():
     class (8xxxx F Longchau, 58xxx Vaccine or Xét nghiệm) and the AMS confirms it on the card; it is
     never copied from the reference shop, so without the pick nothing is written — 8xxxx too."""
     ref = {**_VALUE, "code": "89901", "shopType": ["LC"]}
-    own = {"name": "Shop", "nameOnBill": "NT", "address": "a", "district": "d", "ward": "w",
+    own = {"name": "Shop", "nameOnBill": "NHATHUOCLONGCHAU", "address": "a", "district": "d", "ward": "w",
            "regulatedWard": "rw", "regulatedAddress": "ra"}
     vaccine = _shop_value(shop_code="58903", ref_code="89901", ref=ref, fields=own)
     assert vaccine["value"]["shopType"] == [] and vaccine["missing"] == ["shopType"] and vaccine["ready"] == 0
@@ -217,7 +222,7 @@ def test_the_approver_can_change_every_copied_field_on_the_card():
         assert entries[name]["suggested"] == f"${{s01g_shop_value.rows_derived.0.sug_{name}}}", name
         assert inputs[name]["required"] is False and inputs[name]["type"] == "string", name
     ref = {**_VALUE, "code": "89901", "status": True}
-    own = {"name": "Shop", "nameOnBill": "NT", "address": "a", "district": "d", "ward": "w",
+    own = {"name": "Shop", "nameOnBill": "NHATHUOCLONGCHAU", "address": "a", "district": "d", "ward": "w",
            "regulatedWard": "rw", "regulatedAddress": "ra"}
     copied = _shop_value(ref_code="89901", ref=ref, fields=own, shop_type="01")
     assert copied["sug_legal_entity"] == [ref["legalEntity"]] and copied["sug_shop_status"] == ["true"]
@@ -237,7 +242,7 @@ def test_the_approver_can_type_the_shop_s_own_fields_on_the_card():
     without = _shop_value(ref_code="89901", ref=ref, shop_type="01")
     assert without["ready"] == 0 and without["missing"] == [
         "name", "nameOnBill", "address", "district", "ward", "regulatedWard", "regulatedAddress"]
-    typed = _shop_value(ref_code="89901", ref=ref, shop_type="01", e_name="Nhà thuốc mới", e_nameOnBill="NT MOI",
+    typed = _shop_value(ref_code="89901", ref=ref, shop_type="01", e_name="Nhà thuốc mới", e_nameOnBill=" nhathuochope ",
                         e_address="2 Đường Mock", e_district="002", e_ward="00002", e_regulatedWard="90102",
                         e_regulatedAddress="2 Đường Mock", e_shortName="LC MOI", e_shortAddress="2 Mock")
     assert typed["ready"] == 1 and typed["value"]["name"] == "Nhà thuốc mới"

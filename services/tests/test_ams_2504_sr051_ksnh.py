@@ -101,7 +101,7 @@ def test_the_ticket_values_land_in_the_value_and_names_become_codes():
     v = got["value"]
     assert got["source"] == "ksnh"
     assert (v["name"], v["shortName"], v["wareHouseHO"], v["wareHouseHOMRP"], v["regionInsurance"]) == (
-        "LC MOCK 1 Đường Mẫu, P. Mẫu", "LC9903-MOCK-1DM,M", "80001", "80001", "II")
+        "LC MOCK 1 Đường Mẫu, P. Mẫu", "LC9903-MOCK-1DM,M", "80001", "80001", "2")  # #2597: Vùng BH II ⇒ DSMS code 2
     assert (v["area"], v["region"]) == ("01901", "00901")  # exact name ⇒ code + its region
     assert got["sug_shop_type"] == ["LIFESTYLE"] and v["shopType"] == []  # a suggestion, AMS picks
     assert "tra ra mã 01901" in got["source_text"] and "gợi ý mã LIFESTYLE" in got["source_text"]
@@ -134,7 +134,7 @@ def test_a_card_edit_beats_the_ticket_and_the_reference_fills_only_the_gaps():
     # … without a reference shop the insurance region text is what the AMS sees (OQ-19); the
     # legal entity NAME is never written as the code (#2566: no LegalEntity match ⇒ missing)
     alone = _value(_ticket(_row()))
-    assert alone["value"]["regionInsurance"] == "II"
+    assert alone["value"]["regionInsurance"] == "2"  # #2597: II ⇒ code 2
     assert "legalEntity" not in alone["value"] and "legalEntity" in alone["missing"]
 
 
@@ -146,7 +146,7 @@ def test_a_table_for_another_shop_is_ignored():
 def test_a_ticket_with_two_shops_is_never_written():
     ref = {**_VALUE, "code": "89901"}
     got = _value(_ticket(_row("89903"), _row("89904")), ref_code="89901", ref=ref, shop_type="LC",
-                 e_district="d", e_ward="w", e_regulatedWard="rw", e_regulatedAddress="ra", e_nameOnBill="nb")
+                 e_district="d", e_ward="w", e_regulatedWard="rw", e_regulatedAddress="ra", e_nameOnBill="NHATHUOCLONGCHAU")
     assert got["ready"] == 0 and "multi" in got["missing"]
     assert "ticket có 2 shop, AMS xử lý tay từng shop" in got["source_text"]
 
@@ -173,4 +173,4 @@ def test_the_reference_lists_are_read_before_the_card_as_the_monitor():
     step = next(s for s in wf["definition"]["steps"] if s["id"] == "s01f_get_dsms_master_data")
     assert step["for_each"]["actor_from"] == "${item.monitor_email}"
     assert step["params"] == {"tenant_name": "flc", "template_code": "${item.template}"}
-    assert wf["version"] == "1.5.6"  # 1.5.4: #2566, 1.5.5: #2580, 1.5.6: #2585
+    assert wf["version"] == "1.5.7"  # 1.5.4: #2566, 1.5.5: #2580, 1.5.6: #2585, 1.5.7: #2597
