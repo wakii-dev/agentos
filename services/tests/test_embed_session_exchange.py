@@ -226,6 +226,10 @@ class _FakeAdmin:
         self._maybe_fail("add_group")
         self.writes.append(("group", uid, gid))
 
+    def remove_user_from_group(self, uid, gid):
+        self._maybe_fail("rm_group")
+        self.writes.append(("ungroup", uid, gid))
+
     def link_federated_identity(self, uid, alias, idp_user_id, idp_user_name):
         self._maybe_fail("link")
         if self.link_error is not None:
@@ -256,6 +260,37 @@ def test_auto_link_keeps_an_existing_group_membership(monkeypatch):
     admin = _with_admin(monkeypatch, _FakeAdmin(groups=[{"id": "g-lc"}]))
     embed_sso_link.auto_link(SSO)
     assert [w[0] for w in admin.writes] == ["link"]
+
+
+TENANT_GROUPS = frozenset({"/chains/long_chau", "/chains/fptshop"})
+
+
+def test_auto_link_removes_the_other_configured_tenant_group_only(monkeypatch):
+    """#2614: a portal sign-in as FPTShop left ``/chains/fptshop``; the Long Châu embed
+    session must end on exactly ``/chains/long_chau`` — other groups untouched."""
+    admin = _with_admin(monkeypatch, _FakeAdmin(groups=[
+        {"id": "g-shop", "path": "/chains/fptshop"},
+        {"id": "g-lab", "path": "/AIX/LAB/ba_leader"},
+        {"id": "g-x", "path": "/chains/not_configured"}]))
+    embed_sso_link.auto_link(SSO, TENANT_GROUPS)
+    assert ("group", "u-1", "g-lc") in admin.writes
+    assert [w for w in admin.writes if w[0] == "ungroup"] == [("ungroup", "u-1", "g-shop")]
+
+
+def test_ensure_tenant_group_returns_what_it_removed(monkeypatch):
+    admin = _with_admin(monkeypatch, _FakeAdmin(groups=[
+        {"id": "g-lc", "path": "/chains/long_chau"},
+        {"id": "g-shop", "path": "/chains/fptshop"}]))
+    assert embed_sso_link.ensure_tenant_group(SSO, "u-1", TENANT_GROUPS) == ["/chains/fptshop"]
+    assert admin.writes == [("ungroup", "u-1", "g-shop")]
+
+
+def test_ensure_tenant_group_remove_failure_is_503(monkeypatch):
+    _with_admin(monkeypatch, _FakeAdmin(groups=[{"id": "g-shop", "path": "/chains/fptshop"}],
+                                        fail_on="rm_group"))
+    with pytest.raises(EmbedSessionError) as exc:
+        embed_sso_link.ensure_tenant_group(SSO, "u-1", TENANT_GROUPS)
+    assert exc.value.status == 503
 
 
 @pytest.mark.parametrize("kwargs", [

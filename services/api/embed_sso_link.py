@@ -54,34 +54,55 @@ def _already_linked_to_this_sub(admin, uid: str, sso: VerifiedSso) -> bool:
                and link.get("userId") == sso.sub for link in links)
 
 
-def _ensure_group(admin, uid: str, sso: VerifiedSso) -> None:
-    """Add ``uid`` to the tenant group of ``sso`` (no-op when already a member)."""
+def _ensure_group(admin, uid: str, sso: VerifiedSso,
+                  tenant_groups: frozenset[str] = frozenset()) -> list[str]:
+    """Put ``uid`` in EXACTLY the tenant group of ``sso``: add it (no-op when a member) and
+    remove every OTHER configured tenant group (``tenant_groups`` = all groups of
+    ``AGENTOS_EMBED_SSO_TENANTS``; no other group is touched). Same rule as the portal
+    IdPs' ``chain-*`` mappers (FORCE): the latest sign-in decides the tenant — without it
+    a person who signs in to the portal as one tenant and opens the embed as another
+    holds two tenant groups and every API call is refused (#2614). Returns the removed
+    group paths."""
     group = admin.get_group_by_path(sso.tenant.group)
     if not group or not group.get("id"):
         logger.error("embed sso: tenant group %s missing on the realm (tenantid=%s)",
                      sso.tenant.group, sso.tenant.tenantid)
         raise misconfigured()
-    if not any(g.get("id") == group["id"] for g in admin.get_user_groups(uid)):
+    memberships = admin.get_user_groups(uid)
+    if not any(g.get("id") == group["id"] for g in memberships):
         admin.add_user_to_group(uid, group["id"])
+    removed: list[str] = []
+    for g in memberships:
+        path = g.get("path")
+        if path in tenant_groups and path != sso.tenant.group and g.get("id"):
+            admin.remove_user_from_group(uid, g["id"])
+            removed.append(path)
+    if removed:
+        logger.info("embed sso: other tenant group(s) removed %s (now %s) tenantid=%s sub=%s",
+                    removed, sso.tenant.group, sso.tenant.tenantid, sso.sub_digest)
+    return removed
 
 
-def ensure_tenant_group(sso: VerifiedSso, user_id: str) -> None:
+def ensure_tenant_group(sso: VerifiedSso, user_id: str,
+                        tenant_groups: frozenset[str] = frozenset()) -> list[str]:
     """Give the Keycloak user an exchange was just issued for (``user_id`` = the token's
     ``sub``) the tenant group of the VERIFIED SSO token (#2605). The embed IdP carries no
     group mapper — FRT Identity's userinfo has no ``tenantid`` for one to match — so the
     tenant comes from AgentOS's own signature-checked ``tenantid``, the same source that
-    picked the IdP. Admin-API failure ⇒ 503, missing group ⇒ 503 (never a tenant-less
-    session)."""
+    picked the IdP; the other configured tenant groups are removed (``_ensure_group``,
+    #2614). Admin-API failure ⇒ 503, missing group ⇒ 503 (never a tenant-less session).
+    Returns the removed group paths."""
     try:
         with directory_errors():
-            _ensure_group(get_keycloak_admin_client(), user_id, sso)
+            removed = _ensure_group(get_keycloak_admin_client(), user_id, sso, tenant_groups)
     except DirectoryUnavailableError as exc:
         raise _unavailable(exc, sso) from None
     logger.info("embed sso: tenant group ensured group=%s tenantid=%s sub=%s",
                 sso.tenant.group, sso.tenant.tenantid, sso.sub_digest)
+    return removed
 
 
-def auto_link(sso: VerifiedSso) -> str:
+def auto_link(sso: VerifiedSso, tenant_groups: frozenset[str] = frozenset()) -> str:
     """Link the user matching ``sso`` to ``sso.tenant.idp_alias`` and ensure its tenant
     group. Returns the linked Keycloak username.
 
@@ -116,7 +137,7 @@ def auto_link(sso: VerifiedSso) -> str:
             user_email = str(user.get("email") or "").strip().casefold()
             if not user_email or user_email != sso.email.casefold():
                 raise _conflict("email mismatch or missing", sso)
-            _ensure_group(admin, uid, sso)
+            _ensure_group(admin, uid, sso, tenant_groups)
             try:
                 admin.link_federated_identity(uid, sso.tenant.idp_alias, sso.sub, sso.sub)
             except KeycloakConflictError:
