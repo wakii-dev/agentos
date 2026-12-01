@@ -27,6 +27,7 @@ from fastapi import APIRouter, HTTPException, Request
 from prometheus_client import Counter, Histogram
 from pydantic import BaseModel, ConfigDict
 
+from .auth_claims import single_tenant, tenant_of_group_path
 from .auth_keycloak import KeycloakSubjectRejected, keycloak_token_exchange
 from .config_infra import get_trust_proxy_hops
 from .embed_sso import (
@@ -118,15 +119,23 @@ def _kwargs(cfg: EmbedConfig) -> dict:
     return {"client_id": cfg.keycloak_client_id, "client_secret": cfg.keycloak_client_secret}
 
 
+def _tenant_groups(cfg: EmbedConfig) -> frozenset[str]:
+    return frozenset(t.group for t in cfg.tenants.values())
+
+
 def _has_tenant_group(claims: dict, sso: VerifiedSso) -> bool:
-    return sso.tenant.group in (claims.get("groups") or [])
+    """The token resolves to EXACTLY the SSO token's tenant (``auth_claims.single_tenant``,
+    the rule the API applies): missing, or alongside another tenant group (#2614) ⇒ no."""
+    tenant = single_tenant(claims.get("groups") or [])
+    return bool(tenant) and tenant == tenant_of_group_path(sso.tenant.group)
 
 
 def _exchange(token: str, sso: VerifiedSso, cfg: EmbedConfig, client_ip: str) -> tuple:
     """Exchange (auto-linking once on refusal), then make sure the session carries the
-    tenant group of the verified SSO token: a token without it is refused by every API
-    call (403 NO_TENANT), so the group is ensured on the exchanged user and the exchange
-    run ONCE more (#2605). Returns ``(token_payload, claims, linked)``."""
+    tenant group of the verified SSO token — and no other tenant group: a token without it,
+    or with two, is refused by every API call (403 NO_TENANT), so the group is set on the
+    exchanged user (other tenant groups removed) and the exchange run ONCE more (#2605,
+    #2614). Returns ``(token_payload, claims, linked)``."""
     data, claims, linked = _exchange_linking(token, sso, cfg, client_ip)
     if _has_tenant_group(claims, sso):
         return data, claims, linked
@@ -135,9 +144,9 @@ def _exchange(token: str, sso: VerifiedSso, cfg: EmbedConfig, client_ip: str) ->
         logger.error("embed exchange: token without the tenant group and without sub "
                      "(tenantid=%s sub=%s)", sso.tenant.tenantid, sso.sub_digest)
         raise misconfigured()
-    ensure_tenant_group(sso, user_id)
+    removed = ensure_tenant_group(sso, user_id, _tenant_groups(cfg))
     _audit(EVENT_TENANT_GROUP, str(claims.get("preferred_username") or sso.username), sso,
-           client_ip, "added")
+           client_ip, "set" + ("; removed " + ",".join(removed) if removed else ""))
     try:
         data, claims = keycloak_token_exchange(token, sso.tenant.idp_alias, **_kwargs(cfg))
     except KeycloakSubjectRejected as exc:
@@ -148,8 +157,9 @@ def _exchange(token: str, sso: VerifiedSso, cfg: EmbedConfig, client_ip: str) ->
     if not _has_tenant_group(claims, sso):
         # A mapper strips the group on every exchange (an IdP group mapper in FORCE mode,
         # #2605): fail loud — a tenant-less session is never handed out.
-        logger.error("embed exchange: tenant group %s still missing after it was ensured — "
-                     "check the IdP %s has no group mapper (tenantid=%s sub=%s)",
+        logger.error("embed exchange: token still not on exactly tenant group %s after it "
+                     "was set — check the IdP %s has no group mapper and the user has no "
+                     "unconfigured /chains/ group (tenantid=%s sub=%s)",
                      sso.tenant.group, sso.tenant.idp_alias, sso.tenant.tenantid,
                      sso.sub_digest)
         raise misconfigured()
@@ -166,7 +176,7 @@ def _exchange_linking(token: str, sso: VerifiedSso, cfg: EmbedConfig,
         logger.info("embed exchange refused by keycloak: oauth_error=%s description=%s "
                     "client_id=%s tenantid=%s sub=%s", exc.code, exc.description,
                     sso.client_id, sso.tenant.tenantid, sso.sub_digest)
-    username = auto_link(sso)
+    username = auto_link(sso, _tenant_groups(cfg))
     _audit(EVENT_AUTOLINK, username, sso, client_ip, "linked")
     try:
         return (*keycloak_token_exchange(token, sso.tenant.idp_alias, **kwargs), True)

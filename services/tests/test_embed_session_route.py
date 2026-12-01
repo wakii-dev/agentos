@@ -36,6 +36,12 @@ OK = _Resp(200, {"access_token": KC_TOKEN, "token_type": "Bearer", "expires_in":
                  "refresh_token": "kc-refresh-token", "refresh_expires_in": 1800})
 OK_NO_GROUP = _Resp(200, {"access_token": KC_TOKEN_NO_GROUP, "token_type": "Bearer",
                           "expires_in": 300})
+#: Two tenant groups (#2614: portal sign-in as FPTShop, embed as Long Châu).
+KC_TOKEN_TWO_TENANTS = jwt.encode({"preferred_username": "test.user", "sub": "kc-user-1",
+                                   "groups": ["/chains/long_chau", "/chains/fptshop"]},
+                                  "k" * 32, algorithm="HS256")
+OK_TWO_TENANTS = _Resp(200, {"access_token": KC_TOKEN_TWO_TENANTS, "token_type": "Bearer",
+                             "expires_in": 300})
 REFUSED = _Resp(400, {"error": "invalid_token", "error_description": "User already exists"})
 
 
@@ -153,7 +159,7 @@ def test_refusal_runs_auto_link_and_retries_exactly_once(env, monkeypatch):
     env["responses"][:] = [REFUSED, OK]
     linked: list = []
     monkeypatch.setattr(routes_embed_session, "auto_link",
-                        lambda sso: linked.append(sso) or "test.user")
+                        lambda sso, groups: linked.append(sso) or "test.user")
     resp = _post(env, mint(account_name="Test.User"))
     assert resp.status_code == 200, resp.text
     assert len(env["calls"]) == 2 and len(linked) == 1
@@ -164,7 +170,7 @@ def test_refusal_runs_auto_link_and_retries_exactly_once(env, monkeypatch):
 
 def test_still_refused_after_link_is_503(env, monkeypatch):
     env["responses"][:] = [REFUSED, REFUSED]
-    monkeypatch.setattr(routes_embed_session, "auto_link", lambda sso: "test.user")
+    monkeypatch.setattr(routes_embed_session, "auto_link", lambda sso, groups: "test.user")
     resp = _post(env, mint())
     assert resp.status_code == 503 and _error(resp) == "embed_misconfigured"
     assert len(env["calls"]) == 2  # never a third exchange
@@ -195,11 +201,12 @@ def test_missing_tenant_group_is_ensured_on_the_token_sub_then_exchanged_once_mo
     env["responses"][:] = [OK_NO_GROUP, OK]
     ensured: list = []
     monkeypatch.setattr(routes_embed_session, "ensure_tenant_group",
-                        lambda sso, uid: ensured.append((sso.tenant.group, uid)))
+                        lambda sso, uid, groups: ensured.append((sso.tenant.group, uid, groups)) or [])
     resp = _post(env, mint(account_name="Test.User"))
     assert resp.status_code == 200, resp.text
     assert resp.json()["access_token"] == KC_TOKEN
-    assert ensured == [("/chains/long_chau", "kc-user-1")]
+    assert ensured == [("/chains/long_chau", "kc-user-1",
+                        frozenset({"/chains/long_chau", "/chains/fptshop"}))]
     assert len(env["calls"]) == 2
     events = [r["event_type"] for r in env["store"].rows]
     assert events == ["embed_sso_tenant_group", "embed_session"]
@@ -207,18 +214,33 @@ def test_missing_tenant_group_is_ensured_on_the_token_sub_then_exchanged_once_mo
 
 def test_token_with_tenant_group_never_touches_the_admin_api(env, monkeypatch):
     monkeypatch.setattr(routes_embed_session, "ensure_tenant_group",
-                        lambda sso, uid: pytest.fail("admin API must not be called"))
+                        lambda sso, uid, groups: pytest.fail("admin API must not be called"))
     assert _post(env, mint()).status_code == 200
     assert len(env["calls"]) == 1
 
 
 def test_group_still_missing_after_ensure_is_503_never_a_tenantless_session(env, monkeypatch):
     env["responses"][:] = [OK_NO_GROUP, OK_NO_GROUP]
-    monkeypatch.setattr(routes_embed_session, "ensure_tenant_group", lambda sso, uid: None)
+    monkeypatch.setattr(routes_embed_session, "ensure_tenant_group",
+                        lambda sso, uid, groups: [])
     resp = _post(env, mint())
     assert resp.status_code == 503 and _error(resp) == "embed_misconfigured"
     assert KC_TOKEN_NO_GROUP not in resp.text
     assert len(env["calls"]) == 2  # never a third exchange
+
+
+def test_token_with_a_second_tenant_group_is_reset_to_exactly_one(env, monkeypatch):
+    """#2614: two tenant groups ⇒ the API would 403 NO_TENANT, so the session sets the
+    group (removing the other) and exchanges once more."""
+    env["responses"][:] = [OK_TWO_TENANTS, OK]
+    calls: list = []
+    monkeypatch.setattr(routes_embed_session, "ensure_tenant_group",
+                        lambda sso, uid, groups: calls.append(uid) or ["/chains/fptshop"])
+    resp = _post(env, mint())
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["access_token"] == KC_TOKEN and calls == ["kc-user-1"]
+    row = [r for r in env["store"].rows if r["event_type"] == "embed_sso_tenant_group"][0]
+    assert row["payload"]["outcome"] == "set; removed /chains/fptshop"
 
 
 class _GroupAdmin:
