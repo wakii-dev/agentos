@@ -17263,6 +17263,10 @@
     "defaultMessage": "(bắt buộc)",
     "description": "Chữ chỉ cho trình đọc màn hình sau nhãn ô bắt buộc"
   },
+  "shell.ui.retry": {
+    "defaultMessage": "Thử lại",
+    "description": "Nút tải lại trong ErrorNote khi caller truyền onRetry"
+  },
   "shell.user-menu.account": {
     "defaultMessage": "Menu tài khoản",
     "description": "Tên truy cập của nút avatar và hộp thoại menu tài khoản"
@@ -23463,9 +23467,9 @@
     "defaultMessage": "Mã kiểm SHA-256 của file cài",
     "description": "Nhãn ô mã SHA-256 của bộ cài"
   },
-  "work.cowork.card.tech-detail": {
-    "defaultMessage": "Chi tiết kỹ thuật: {detail}",
-    "description": "Dòng chi tiết kỹ thuật lỗi feed; {detail} = mã + chi tiết"
+  "work.cowork.card.tech-summary": {
+    "defaultMessage": "Chi tiết kỹ thuật",
+    "description": "Tiêu đề phần thu gọn chứa mã lỗi feed Cowork (dành cho quản trị)"
   },
   "work.cowork.card.title": {
     "defaultMessage": "Tải RAI Cowork",
@@ -24187,10 +24191,6 @@
     "defaultMessage": "Đã xác nhận — máy đang gửi biểu mẫu. Các lần sau của bước này sẽ tự duyệt; bạn thu hồi được ở trang “Thiết bị”.",
     "description": "Thông báo sau khi xác nhận kèm tự duyệt các lần sau"
   },
-  "work.devices.write.empty-hint": {
-    "defaultMessage": "Khi một bước gửi biểu mẫu chạy trên máy của bạn, máy dừng trước nút gửi và hiện ở đây.",
-    "description": "Gợi ý trạng thái trống"
-  },
   "work.devices.write.empty-title": {
     "defaultMessage": "Không có biểu mẫu nào đang chờ bạn xác nhận.",
     "description": "Trạng thái trống"
@@ -24530,10 +24530,6 @@
   "work.runs.list.filter-workflow": {
     "defaultMessage": "Lọc theo quy trình",
     "description": "aria-label ô lọc theo quy trình"
-  },
-  "work.runs.list.filtered-note": {
-    "defaultMessage": "Bộ lọc chỉ áp dụng cho trang đang xem. Dùng Trước / Sau để xem các trang còn lại.",
-    "description": "Ghi chú khi lọc phía client trên một trang"
   },
   "work.runs.list.load-error": {
     "defaultMessage": "Không tải được lịch sử.",

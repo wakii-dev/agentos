@@ -25,7 +25,7 @@ const MSG = defineMessages({
 });
 
 export const SELECT_CLS =
-  "rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink transition " +
+  "rounded-xl border border-line-field bg-card px-3 py-2 text-sm text-ink transition " +
   "focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent";
 
 /** ASCII kebab-case — cùng CHECK của backend cho `department_slug`. */

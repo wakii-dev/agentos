@@ -15,7 +15,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Laptop } from "lucide-react";
-import { Badge, Button, Card, EmptyState, ErrorNote, Spinner } from "@/components/ui";
+import { Badge, Button, Card, ErrorNote, Spinner } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
 import { deviceErrorMessage } from "@/lib/devicesApi";
 import {
@@ -46,7 +46,6 @@ const MSG = defineMessages({
   loading: { id: "work.devices.write.loading", defaultMessage: "Đang tải biểu mẫu chờ xác nhận…", description: "Spinner khi tải biểu mẫu chờ xác nhận" },
   loadError: { id: "work.devices.write.load-error", defaultMessage: "Không tải được biểu mẫu chờ xác nhận.", description: "Lỗi tải biểu mẫu chờ xác nhận" },
   emptyTitle: { id: "work.devices.write.empty-title", defaultMessage: "Không có biểu mẫu nào đang chờ bạn xác nhận.", description: "Trạng thái trống" },
-  emptyHint: { id: "work.devices.write.empty-hint", defaultMessage: "Khi một bước gửi biểu mẫu chạy trên máy của bạn, máy dừng trước nút gửi và hiện ở đây.", description: "Gợi ý trạng thái trống" },
 });
 
 const QUERY_KEY = ["device-write-confirmations", "pending"] as const;
@@ -178,21 +177,20 @@ export function WriteConfirmationsSection() {
   return (
     <section aria-labelledby="dwc-heading" className="mb-8">
       <h2 id="dwc-heading" className="mb-1 text-base font-semibold text-ink">{t(MSG.heading)}</h2>
-      <p className="mb-4 text-sm text-muted">
-        {t(MSG.intro)}
-      </p>
+      {(items.length > 0 || list.isLoading || list.isError) && (
+        <p className="mb-4 text-sm text-muted">
+          {t(MSG.intro)}
+        </p>
+      )}
       {notice && (
         <p className="mb-4 rounded-xl bg-status-ok-bg px-4 py-3 text-sm text-status-ok" role="status">{notice}</p>
       )}
       {list.isLoading && <Spinner label={t(MSG.loading)} />}
       {list.isError && (
-        <ErrorNote message={deviceErrorMessage(list.error, t(MSG.loadError))} />
+        <ErrorNote message={deviceErrorMessage(list.error, t(MSG.loadError))} onRetry={() => { void list.refetch(); }} />
       )}
       {!list.isLoading && !list.isError && items.length === 0 && (
-        <EmptyState
-          title={t(MSG.emptyTitle)}
-          hint={t(MSG.emptyHint)}
-        />
+        <p className="text-sm text-muted">{t(MSG.emptyTitle)}</p>
       )}
       {items.length > 0 && (
         <ul className="flex flex-col gap-3">

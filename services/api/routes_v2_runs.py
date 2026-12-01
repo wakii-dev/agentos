@@ -12,6 +12,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Query, Request
 
 from .auth import Principal, current_principal, require_permission
+from ._runs_list_query import SinceQ, StatusQ, TextQ, WorkflowIdQ
 from .routes_runs_reconciliation import ReconciliationResponse, StatusFilter
 from .routes_runs_questions import QuestionKind, QuestionStatus
 from .unverified_resolution_models import (
@@ -29,12 +30,18 @@ async def v2_list_runs(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=200),
     p: Principal = Depends(current_principal),
+    since: SinceQ = None,
+    status: StatusQ = None,
+    workflow_id: WorkflowIdQ = None,
+    q: TextQ = None,
+    mine: bool = False,
 ) -> dict:
-    """Run history (outcome-first) — composes ``GET /runs`` (per-user, tenant-scoped).
-    Envelope mirrors the engine: {items, page, page_size, total}."""
+    """Run history (outcome-first) - composes ``GET /runs`` (per-user, tenant-scoped,
+    same optional filters). Envelope mirrors the engine: {items, page, page_size, total}."""
     from .routes_runs import list_runs
 
-    env = await list_runs(page=page, page_size=page_size, p=p)
+    env = await list_runs(page=page, page_size=page_size, p=p, since=since, status=status,
+                          workflow_id=workflow_id, q=q, mine=mine)
     return {
         "items": [shapes.run_brief(r) for r in env.get("items", [])],
         "page": env.get("page", page),

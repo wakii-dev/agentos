@@ -26,6 +26,9 @@ from pydantic import BaseModel, Field
 from .auth import Principal, bearer, current_principal, require_permission
 from .config import WORKSPACE_DIR
 from .errors import canonical_errors, workflow_problem
+from ._runs_list_query import (
+    SinceQ, StatusQ, TextQ, WorkflowIdQ, run_filter_kwargs,
+)
 from ._runs_helpers import _convert_timestamps_to_local, _lookup_skill_spec
 from . import _run_dispatch_service as dispatch_service
 from . import _run_lifecycle_service as lifecycle_service
@@ -251,29 +254,25 @@ async def list_runs(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=200),
     p: Principal = Depends(current_principal),
+    since: SinceQ = None,
+    status: StatusQ = None,
+    workflow_id: WorkflowIdQ = None,
+    q: TextQ = None,
+    mine: bool = False,
 ) -> dict:
-    # Tenant isolation: a non-admin only sees runs of their own tenant (plus
-    # legacy untenanted runs). Admins see all.
-    #
-    # Phase-1 pagination: the SQL tenant filter (``list_runs(tenant_id=...)``)
-    # IS the scoping — and it is the SAME predicate ``_run_visible_to`` enforces
-    # (admin → all; legacy NULL/'' chain → visible to all; else exact match). So
-    # LIMIT/OFFSET and ``total`` are EXACT post-filter (no over-count) WITHOUT a
-    # residual python filter: the SQL fully subsumes ``_run_visible_to`` because
-    # ``store.create_run`` stamps ``runs.tenant_id`` from ``inputs["chain"]`` (the
-    # authoritative chain) at write time, so the column never lags the chain.
-    # Envelope: {items, page, page_size, total} (the shared list-page contract).
-    # Isolation: admin (platform.admin) sees ALL runs (all tenants, all users) for
-    # test/debug. A non-admin sees ONLY their OWN runs — scoped by tenant AND by
-    # ``initiator`` (the user who started the run). Previously the list was
-    # tenant-only, so a co-tenant user saw everyone's run history + could open/download
-    # their result files (cross-user leak). Both filters are SQL (exact total/slice).
+    # Isolation (SQL, so ``total``/slice are exact post-filter; same predicate as
+    # ``_run_visible_to``): admin sees ALL runs; a non-admin only their tenant's (plus
+    # legacy untenanted) runs AND only runs they OWN (started by them, or unattended
+    # runs of their workflows) - never a co-tenant's (cross-user leak). Optional filters
+    # (R-B1) AND onto that scope, never widen it; ``mine`` applies the owner rule to
+    # admins too. Envelope: {items, page, page_size, total}.
     from .auth import tenant_of
 
-    tid = None if p.is_admin else tenant_of(p)
-    initiator = None if p.is_admin else p.username
+    flt = run_filter_kwargs(since=since, status=status, workflow_id=workflow_id, q=q,
+                            mine=mine, username=p.username)
     items, total = _get_store().list_runs(
-        page=page, page_size=page_size, tenant_id=tid, initiator=initiator
+        page=page, page_size=page_size, tenant_id=None if p.is_admin else tenant_of(p),
+        initiator=None if p.is_admin else p.username, **flt
     )
     return {"items": items, "page": page, "page_size": page_size, "total": total}
 

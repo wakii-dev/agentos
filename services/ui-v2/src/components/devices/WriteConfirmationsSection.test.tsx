@@ -140,6 +140,19 @@ describe("Xác nhận gửi biểu mẫu trên máy", () => {
   it("không có gì chờ ⇒ trạng thái trống", async () => {
     vi.mocked(deviceWriteApi.listConfirmations).mockResolvedValue({ items: [] });
     renderSection();
-    expect(await screen.findByText("Không có biểu mẫu nào đang chờ bạn xác nhận.")).toBeTruthy();
+    const empty = await screen.findByText("Không có biểu mẫu nào đang chờ bạn xác nhận.");
+    // U-6: một dòng chữ nhạt, không còn khung EmptyState + đoạn giới thiệu + gợi ý.
+    expect(empty.tagName).toBe("P");
+    expect(empty.className).toContain("text-muted");
+    expect(screen.queryByText(/Nhân viên số đã điền xong biểu mẫu/)).toBeNull();
+    expect(screen.queryByText(/Khi một bước/)).toBeNull();
+  });
+
+  it("lỗi tải ⇒ có nút Thử lại gọi tải lại danh sách", async () => {
+    vi.mocked(deviceWriteApi.listConfirmations).mockReset().mockRejectedValueOnce(new Error("boom"))
+      .mockResolvedValue({ items: [] });
+    renderSection();
+    await userEvent.click(await screen.findByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(deviceWriteApi.listConfirmations).toHaveBeenCalledTimes(2));
   });
 });
