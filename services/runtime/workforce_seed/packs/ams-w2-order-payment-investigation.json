@@ -37276,6 +37276,16 @@
                   "source": "Nguồn: hệ thống Long Châu (Lịch sử đơn hàng), đọc bằng phiên đăng nhập của Monitor đã chọn; giờ Việt Nam; không phải ảnh chụp màn hình",
                   "status": "${s01a_get_order_history.items.0.orderStatus?}",
                   "status_name": "${s01a_get_order_history.items.0.orderStatusName?}",
+                  "status_vi": {
+                    "Cancel": "Đơn hủy",
+                    "Cancelled": "Đơn hủy",
+                    "Completed": "Hoàn tất",
+                    "Confirmed": "Chưa hoàn tất",
+                    "FinishDeposit": "Hoàn tất cọc",
+                    "FullReturn": "Trả hàng toàn phần",
+                    "PartialReturn": "Trả hàng một phần",
+                    "VerifyFailed": "Xác thực thất bại"
+                  },
                   "steps": "${table.ams_order_employee_steps}",
                   "timeline": "${s01a_get_order_history.items.0.timeline?}"
                 }
@@ -37346,7 +37356,7 @@
                 },
                 {
                   "as": "status_text",
-                  "expr": "cell_text(col['status_name']) if cell_text(col['status_name']) != '' else ('chưa có tên trạng thái, mã ' + cell_text(col['status']))"
+                  "expr": "cell_text(map_value(cell_text(col['status_name']), col['status_vi'] or {}, col['status_name'])) if cell_text(col['status_name']) != '' else ('chưa có tên trạng thái, mã ' + cell_text(col['status']))"
                 },
                 {
                   "as": "modified_text",
@@ -37750,7 +37760,7 @@
               "filename": "order-log-evidence-${run_id}.png",
               "header": "${s02b_check.rows_derived}",
               "rows": "${s02a_people_table.rows_templated || s02b_check.rows_derived.0.no_people_rows}",
-              "source_note": "${s01b_order_facts.rows_derived.0.source}.",
+              "source_note": "",
               "title": "Thao tác của user trên đơn ${s00b_ticket_facts.rows_derived.0.code}"
             },
             "params": {
@@ -37803,10 +37813,6 @@
                   "label": "Giờ hoàn tất"
                 },
                 {
-                  "from": "commit_text",
-                  "label": "Giờ chốt đơn"
-                },
-                {
                   "from": "modified_image",
                   "label": "Sửa đơn lần cuối"
                 },
@@ -37814,14 +37820,15 @@
                   "from": "delivery_target_text",
                   "label": "Hẹn giao hiện tại"
                 }
-              ]
+              ],
+              "show_source_line": false
             },
             "skill_ref": {
               "skill_id": "table_evidence_image",
-              "version": "1.1.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.1#4.2",
-            "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt (không phải ảnh chụp màn hình): phần đầu (mã đơn, trạng thái, giờ tạo / thu tiền / hoàn tất / chốt, sửa lần cuối, hẹn giao), bảng user thao tác theo bước",
+            "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt (không phải ảnh chụp màn hình): phần đầu (mã đơn, trạng thái, giờ tạo / thu tiền / hoàn tất, sửa lần cuối, hẹn giao), bảng user thao tác theo bước",
             "type": "ai_generated"
           },
           {
@@ -38020,7 +38027,7 @@
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "version": "1.4.2",
+        "version": "1.4.3",
         "workflow_id": "wf_ams_sr_22_1"
       },
       "description": "Kiểm tra ticket «check log thao tác của user trên đơn hàng» của đơn Long Châu (RSA Thuốc): ticket đã đủ số đơn, mô tả hành động, mã user, mong muốn chưa; user thao tác theo bước, giờ tạo, giờ thu tiền, giờ hoàn tất, sửa đơn lần cuối; mã user ticket nêu có trên đơn không. Đầu vào: Mã đơn hàng (23 chữ số); mô tả hành động của user trên đơn, mã user thao tác, mong muốn. Tra RSA bằng phiên đăng nhập của Monitor đã chọn. Kết quả: Bước 5: gán PL1.1 kèm ảnh thông tin đơn; Bước 8: hỏi lại Requester (thiếu mã đơn / RSA không trả đơn / ticket chưa đủ thông tin). Workflow này không tra Log Center: ghi chú ticket chỉ nêu một dòng trạng thái tra log.",
@@ -38055,7 +38062,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.4.2"
+      "version": "1.4.3"
     },
     {
       "data_classes": [

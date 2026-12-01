@@ -38,6 +38,7 @@ class DeliveryRequest:
     #: Heading lines of an image deliverable, printed above the table.
     title: str | None = None
     source_note: str | None = None
+    show_source_line: bool = True
     #: One file per distinct value of this column (spec hr-16 G-2); ``filename`` then holds
     #: ``{column}`` placeholders filled per group (``operations/report.py``).
     split_by: str | None = None
@@ -58,25 +59,11 @@ _CAPABILITIES: tuple[Capability, ...] = (
     Capability("pdf", frozenset({"download"}), ".pdf", "application/pdf", "PDF", "PDF"),
     Capability("md", frozenset({"inline", "download"}), ".md", "text/markdown; charset=utf-8", "Markdown", "Markdown"),
     Capability("txt", frozenset({"download"}), ".txt", "text/plain; charset=utf-8", "Văn bản (.txt)", "Text (.txt)"),
-    Capability(
-        "xlsx", frozenset({"download"}), ".xlsx",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Excel (.xlsx)", "Excel (.xlsx)", aliases=frozenset({"excel"}),
-    ),
-    Capability(
-        "docx", frozenset({"download"}), ".docx",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "Word (.docx)", "Word (.docx)", aliases=frozenset({"word"}),
-    ),
+    Capability("xlsx", frozenset({"download"}), ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Excel (.xlsx)", "Excel (.xlsx)", aliases=frozenset({"excel"})),
+    Capability("docx", frozenset({"download"}), ".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "Word (.docx)", "Word (.docx)", aliases=frozenset({"word"})),
     Capability("csv", frozenset({"download"}), ".csv", "text/csv; charset=utf-8", "CSV (.csv)", "CSV (.csv)"),
-    Capability(
-        "png", frozenset({"download"}), ".png", "image/png", "Ảnh PNG (.png)", "PNG image (.png)",
-        hands_on_ref=True,
-    ),
-    Capability(
-        "attachment", frozenset({"download"}), None, "application/octet-stream",
-        "Tệp đính kèm", "Attachment", passthrough=True, extension_locked=True,
-    ),
+    Capability("png", frozenset({"download"}), ".png", "image/png", "Ảnh PNG (.png)", "PNG image (.png)", hands_on_ref=True),
+    Capability("attachment", frozenset({"download"}), None, "application/octet-stream", "Tệp đính kèm", "Attachment", passthrough=True, extension_locked=True),
 )
 CAPABILITIES = {item.format: item for item in _CAPABILITIES}
 OUTPUT_FORMATS = ("xlsx", "csv", "pdf", "docx", "md", "txt")
@@ -270,9 +257,9 @@ def _update_by_key_members(raw: dict[str, Any]) -> dict[str, Any]:
 _BLANK_ALLOWED_HEADINGS = frozenset({"source_note"})
 
 
-def _image_heading(item: dict[str, Any], fmt: str) -> dict[str, str]:
-    """``title`` / ``source_note`` of a deliverable: non-empty text, png only (fail loud)."""
-    out: dict[str, str] = {}
+def _image_heading(item: dict[str, Any], fmt: str) -> dict[str, Any]:
+    """``title`` / ``source_note`` / ``show_source_line`` of a deliverable: png only (fail loud)."""
+    out: dict[str, Any] = {}
     for name in ("title", "source_note"):
         value = item.get(name)
         if value is None:
@@ -284,6 +271,13 @@ def _image_heading(item: dict[str, Any], fmt: str) -> dict[str, str]:
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"report {name!r} must be non-empty text")
         out[name] = value.strip()
+    show = item.get("show_source_line")
+    if show is not None:
+        if fmt != "png":
+            raise ValueError("report 'show_source_line' requires a png deliverable")
+        if not isinstance(show, bool):
+            raise ValueError("report 'show_source_line' must be true or false")
+        out["show_source_line"] = show
     return out
 
 

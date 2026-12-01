@@ -91,7 +91,7 @@ def test_a_fragment_carried_verbatim_equal_to_the_generator_long_chau_only():
     assert json.dumps(_wf(), ensure_ascii=False, indent=2) == json.dumps(gen, ensure_ascii=False, indent=2)
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert (_wf()["version"], _wf()["status"]) == ("1.4.2", "published")  # 1.4.2: missing_info / info_incomplete reply_only + reply_text «Dear [~reporter], nhờ anh/chị bổ sung thêm thông tin còn thiếu: ...»; 1.4.1: fallback lấy mã đơn 23 số duy nhất từ text/comment khi input order_code rỗng/chưa hợp lệ; 1.4.0: #2543 Dear @Assignee (ams_team_pic) + bỏ comment 2 (reply_result/reply_cause rỗng mọi nhánh); 1.3.0: FB-0055 comment Bước 5 theo mẫu AMS; 1.2.2: «Tra log» không trỏ bảng; 1.2.1: rà độc lập (ảnh / phiếu «chỉ lần cuối mỗi bước»); 1.2.0: Monitor chọn khi chạy + comment #2474 (#2502); 1.1.1: assignee_team (#2485); 1.1.0: reply_* + evidence_ref (#2132)
+    assert (_wf()["version"], _wf()["status"]) == ("1.4.3", "published")  # 1.4.3: trạng thái tiếng Việt (Completed → Hoàn tất), bỏ «Giờ chốt đơn» và dòng Nguồn/Lấy lúc trên ảnh (table_evidence_image@1.3.0 show_source_line=false); 1.4.2: missing_info / info_incomplete reply_only + reply_text «Dear [~reporter], nhờ anh/chị bổ sung thêm thông tin còn thiếu: ...»; 1.4.1: fallback lấy mã đơn 23 số duy nhất từ text/comment khi input order_code rỗng/chưa hợp lệ; 1.4.0: #2543 Dear @Assignee (ams_team_pic) + bỏ comment 2 (reply_result/reply_cause rỗng mọi nhánh); 1.3.0: FB-0055 comment Bước 5 theo mẫu AMS; 1.2.2: «Tra log» không trỏ bảng; 1.2.1: rà độc lập (ảnh / phiếu «chỉ lần cuối mỗi bước»); 1.2.0: Monitor chọn khi chạy + comment #2474 (#2502); 1.1.1: assignee_team (#2485); 1.1.0: reply_* + evidence_ref (#2132)
     assert _wf()["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert [s["id"] for s in _wf()["definition"]["steps"]] == STEPS
     assert not [s for s in _wf()["definition"]["steps"] if s["type"] == "approval"]
@@ -467,15 +467,17 @@ def test_the_note_is_data_result_reason_only_on_every_branch():
 
 
 def test_the_evidence_image_names_no_system_tool_or_run():
-    """#2502 R-12 (rà senior P1-2): the image said «Đọc từ RSA (lc-rsa-ecom-api) qua aegis lúc chạy lượt ${run_id}»
-    and «Completed (mã 4)». The source is the Long Châu system, read as the chosen Monitor."""
-    source = _steps(WF)["s01b_order_facts"]["inputs"]["rows"][0]["source"]
-    assert source.startswith("Nguồn: hệ thống Long Châu") and "Monitor đã chọn" in source
-    assert not re.search(r"\brsa\b|aegis|\bapi\b|run_id|\$\{", source, re.IGNORECASE), source
-    assert _steps(WF)["s03c_evidence"]["inputs"]["source_note"] == "${s01b_order_facts.rows_derived.0.source}."
+    """#2502 R-12 + 1.4.3: the image omits the source/fetched-at footer (table_evidence_image@1.3.0
+    show_source_line=false) and «Giờ chốt đơn», and translates RSA order status to Vietnamese."""
+    ev = _steps(WF)["s03c_evidence"]
+    assert ev["skill_ref"] == {"skill_id": "table_evidence_image", "version": "1.3.0"}
+    assert ev["inputs"]["source_note"] == ""
+    assert ev["params"]["show_source_line"] is False
+    labels = [item["label"] for item in ev["params"]["info"]]
+    assert "Giờ chốt đơn" not in labels and "Trạng thái đơn" in labels
     # R-13 (rà độc lập P2-1): the image column and the approval-card table say «chỉ lần cuối mỗi bước», like SR-22.2
     last = "Bước (chỉ lần cuối mỗi bước)"
-    params = _steps(WF)["s03c_evidence"]["params"]
+    params = ev["params"]
     assert params["columns"][0] == last and params["column_map"][0] == {"as": last, "from": "step_label"}
     table = next(r for r in _wf()["definition"]["result_steps"] if r["step"] == "s02a_people_table")
     assert table["labels"]["step_label"] == last
@@ -684,4 +686,31 @@ def test_missing_info_and_info_incomplete_send_reply_only_tagging_reporter():
     for cid in ("order_read", "order_not_found"):
         other = _step5(check_id=cid, code_valid=1, missing=[], reporter_name="baobtg")
         assert other["handoff_reply_only"] is False and other["handoff_reply_text"] == "", cid
+
+
+@pytest.mark.parametrize("raw_status,expected", [
+    ("Completed", "Hoàn tất"),
+    ("Cancelled", "Đơn hủy"),
+    ("Cancel", "Đơn hủy"),
+    ("Confirmed", "Chưa hoàn tất"),
+    ("FullReturn", "Trả hàng toàn phần"),
+    ("PartialReturn", "Trả hàng một phần"),
+    ("FinishDeposit", "Hoàn tất cọc"),
+    ("VerifyFailed", "Xác thực thất bại"),
+    ("CustomUnknown", "CustomUnknown"),
+])
+def test_order_status_is_translated_to_rsa_vietnamese(raw_status, expected):
+    """1.4.3: RSA Long Châu orderStatusName is translated to Vietnamese as shown on the RSA UI."""
+    status_vi = _steps(WF)["s01b_order_facts"]["inputs"]["rows"][0]["status_vi"]
+    row = {
+        "lookup": [{"order_code": "99001000000000000002101"}], "order_code": "99001000000000000002101",
+        "found_code": "99001000000000000002101", "item_status": "succeeded", "item_reason": "", "item_code": "",
+        "status": 4, "status_name": raw_status, "status_vi": status_vi,
+        "created": "2026-11-13T14:37:00+07:00", "created_by": "00103", "commit": "", "modified": "", "modified_by": "",
+        "employees": [], "timeline": [], "payment": {}, "delivery_target": "", "steps": [], "monitor_email": "m@x",
+        "source": "",
+    }
+    got = _derive(WF, "s01b_order_facts", [row])[0]
+    assert got["status_text"] == expected
+
 
