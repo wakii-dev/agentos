@@ -321,3 +321,16 @@ Kênh `local`: `cowork-release.sh` tự chạy ba kiểm này qua ingress kind s
 - **D-2** job pipeline + runner Windows đọc được Vault (OQ-10: Jenkins hay GitLab CI — chờ B).
 - **D-3** B sinh khoá updater `ci`/`uat`/`prod` + khoá tiện ích vào Vault, rồi điền `updater_pubkey` vào `apps/cowork/release-channels/<kênh>.json` (bỏ `updater_pending`).
 - **D-4** chứng chỉ Authenticode (OQ-39, hoãn) ⇒ đặt `COWORK_WINDOWS_SIGN_COMMAND`; tới lúc đó `uat`/`prod` không phát hành được, `ci` chỉ build `-Unsigned`.
+
+## Prod: bật đường đọc `oshin.frt.vn/cowork/updates/` (spec R-18, T-15)
+
+Code đã có (chart `agentos-cowork-updates`), **mặc định tắt**. Thứ tự bật:
+
+1. DevOps: repo ECR prod `…/nginx-unprivileged` (IMMUTABLE) và quyền push cho runner `agentos-prod-deploy`.
+2. DevOps: thêm `PROD_EGRESS_COWORK_FEED=<CIDR>:443[,…]` của S3 FPT Cloud vào file env của operator/runner (không nhận `none`, không ghi giá trị vào repo).
+3. MR thêm `agentos-cowork-updates` vào `PROD_CD_CHARTS` (`.gitlab/ci/prod-cd.yml`), trước `agentos-public-route`.
+4. Merge vào `main`: `prod-build` mirror image theo digest (dừng đỏ nếu thiếu repo/quyền — **chặn cả lượt phát hành prod**, nên chỉ bật sau bước 1–2), rồi duyệt `prod-deploy`.
+5. Nghiệm thu: `GET https://oshin.frt.vn/cowork/updates/darwin-aarch64/latest.json` trả JSON (sau bản phát hành đầu), `PUT` trả 403.
+
+Một lượt chạy có `agentos-public-route` nhưng không có `agentos-cowork-updates` sẽ **gỡ** route `/cowork/updates`.
+

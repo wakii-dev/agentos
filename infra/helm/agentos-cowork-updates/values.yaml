@@ -1,0 +1,35 @@
+# agentos-cowork-updates — GET/HEAD-only front door to the Cowork releases bucket (spec
+# cowork-release-pipeline R-18). Dev EKS does NOT use this chart: it applies
+# infra/k8s/local/cowork-updates.yaml (install-all.sh step 10b); a test keeps the nginx directives equal.
+
+# The mirrored upstream image. scripts/ci/prod-build.sh copies repository@digest into
+# <PROD_ECR_PREFIX>/nginx-unprivileged:<tag>; on prod helm-args.sh overrides `repository` only.
+image:
+  repository: docker.io/nginxinc/nginx-unprivileged
+  tag: "1.29-alpine"
+  digest: sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+  pullPolicy: IfNotPresent
+
+# Path-style S3: https://<host>/<bucket>/updates/<key>, anonymous s3:GetObject on updates/* only.
+feed:
+  host: ""      # overlay
+  bucket: ""    # overlay
+
+replicaCount: 1
+nodeSelector: {}
+tolerations: []
+resources:
+  requests:
+    cpu: 10m
+    memory: 16Mi
+  limits:
+    memory: 64Mi
+pdb:
+  enabled: false
+
+networkPolicy:
+  ingressNamespace: istio-system
+  ingressPodLabels:
+    istio: external-gateway
+  # [{cidr, port}] of the object store — helm-args.sh from PROD_EGRESS_COWORK_FEED. DNS is always allowed.
+  egressCidrs: []

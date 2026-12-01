@@ -29,7 +29,7 @@ LIB = ROOT / "scripts" / "deploy" / "lib" / "helm-args.sh"
 HELM = ROOT / "infra" / "helm"
 CHARTS = (
     "agentos-api", "agentos-worker", "agentos-bff", "agentos-edge-gateway", "agentos-ui-v2",
-    "agentos-mcp-gateway", "agentos-mcp-external-gateway", "agentos-public-route",
+    "agentos-mcp-gateway", "agentos-mcp-external-gateway", "agentos-cowork-updates", "agentos-public-route",
 )
 ECR = "123456789012.dkr.ecr.ap-southeast-1.amazonaws.com/frt/agentos"
 
@@ -65,6 +65,7 @@ PROD_ENV = {
     "PROD_EGRESS_S3": "198.51.100.0/28:443",
     "PROD_EGRESS_HTTPS": "192.0.2.0/24:443,203.0.113.20/32:443",
     "PROD_EGRESS_MCP": "198.51.100.128/25:443",
+    "PROD_EGRESS_COWORK_FEED": "203.0.113.64/27:443",
 }
 _EXT_SERVERS = ("acme-social", "meta-instagram", "meta-pages", "meta-whatsapp", "tiktok-ads",
                 "tiktok-shop", "zalo-oa")
@@ -662,7 +663,7 @@ def test_pinned_images_render_by_digest(tmp_path: Path) -> None:
         for name, _, spec in _pod_specs(_docs(tmp_path, chart)):
             for c in spec.get("containers", []) + spec.get("initContainers", []):
                 img = c["image"]
-                if "/agentgateway" in img:
+                if "/agentgateway" in img or "/nginx-unprivileged" in img:
                     continue  # mirrored registry, not an app image
                 assert img.endswith(f":{PROD_ENV['IMAGE_TAG']}@{_DIGEST}"), (chart, name, img)
                 seen += 1
