@@ -69,8 +69,8 @@ def test_sr10_is_the_dispatcher_and_the_grant_child_holds_the_grant_body():
     """R-6: SR-10.1 keeps its entry id and required inputs, now only splits the request;
     the 1.25.0 grant body (Jira unchanged, Confluence replaced) is the child's. #2551: no
     Tailieu step in either workflow."""
-    assert (_wf(_pack(), S10)["version"], _wf(_pack(), GRANT)["version"]) == ("2.1.0",
-                                                                               "2.1.0")  # #2611
+    # #2611 (SR-10.1 2.1.0), #2615 (grant 2.2.0)
+    assert (_wf(_pack(), S10)["version"], _wf(_pack(), GRANT)["version"]) == ("2.1.0", "2.2.0")
     assert list(_steps(S10)) == [
         "s00_requested_systems", "s01_select_systems", "s02_dispatch_systems",
         "s10_dispatch_jira", "s10_dispatch_confluence", "s11_split_result"]

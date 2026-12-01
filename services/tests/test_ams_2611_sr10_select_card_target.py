@@ -296,7 +296,7 @@ def test_a_jira_request_without_project_or_group_says_which_target_is_missing():
         "jira_group": None, "jira_project": "", "jira_role": "", "system": "jira",
         "request_reason": REASON, "username": "90001"}, wf=GRANT)
     assert run["status"] == "degraded" and run["error"] == NO_TARGET_REASON
-    assert not [a for a in run["approvals"]]  # no card for a Jira request without a target
+    assert [a["status"] for a in run["approvals"]] == ["approved"]  # #2615: the card opens
 
 
 def test_the_two_pack_files_stay_in_step():
@@ -304,8 +304,9 @@ def test_the_two_pack_files_stay_in_step():
     authoring = json.loads((PACKS / "authoring" / PACK_FILE).read_text(encoding="utf-8"))
     pack = json.loads((PACKS / PACK_FILE).read_text(encoding="utf-8"))
     for wf in pack["workflows"]:
-        if wf["id"] in (S10, GRANT):  # ONLY these two were bumped (2.0.0 → 2.1.0)
-            assert wf["version"] == authoring["workflows"][wf["id"]]["version"] == "2.1.0"
+        if wf["id"] in (S10, GRANT):  # ONLY these two were bumped (2.0.0 → 2.1.0; #2615: grant 2.2.0)
+            assert wf["version"] == authoring["workflows"][wf["id"]]["version"] == (
+                "2.2.0" if wf["id"] == GRANT else "2.1.0")
     card, finished = authoring["workflows"][S10]["steps"][S01], _steps(S10)[S01]
     for key in (am.EDITABLE_KEY, am.RECHECK_KEY, "guard", "payload"):
         assert card.get(key) == finished.get(key), key
