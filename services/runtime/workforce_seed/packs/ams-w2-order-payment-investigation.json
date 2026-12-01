@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2630 (2026-12-01, vận hành FB-0059 TADS-67957): wf_ams_sr_22_2 1.1.9, wf_ams_sr_23_2 1.3.9 — s00b_ticket_facts.text_codes lấy thêm mọi mã CTKM trần KM-dddd-ddd trong ticket (regex_findall), luật mã có nhãn giữ nguyên; cặp với ams_required_fields 1.4.3 (W1).",
     "#2588 (2026-11-30, vận hành TADS-67870): wf_ams_inc_19_1 2.4.1 — ảnh tóm tắt đổi tên tom-tat-evidence-${run_id}.png, cột «Trạng thái đơn» của ảnh cũng ghi tiếng Việt như comment (khớp evidence_file_pattern của requester_version — ảnh AgentOS tự đính kèm không bị tính là thay đổi của người báo); comment: bỏ dòng «Đính kèm», trạng thái đơn tên RSA tiếng Việt, đơn huỷ chưa có phiếu chi tag Assignee của team (ams_team_pic). Pack 0.7.16, không workflow nào khác đổi.",
     "SR-22.1 1.4.1 (order_code từ comment): s00b_ticket_facts đọc mã đơn 23 chữ số duy nhất từ text (tiêu đề + mô tả + comment đã lọc comment AgentOS) khi input order_code rỗng/chưa hợp lệ.",
     "#2569 (2026-11-30, vận hành TADS-67787): wf_ams_inc_19_1 2.3.0 — comment gọn (bỏ dòng «Chuyển PLx — team …» khi chuyển PL), tag thẳng người báo [~reporter_name] thay «Requester», ảnh giữ nhưng ghi rõ «bảng tóm tắt do AgentOS tạo, không phải ảnh chụp màn hình» (tên tệp agentos-tom-tat-<run>.png). Pack 0.7.14, không workflow nào khác đổi.",
@@ -30996,7 +30997,7 @@
                 },
                 {
                   "as": "text_codes",
-                  "expr": "[c for c in [upper_text(x) for x in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(regex_extract(col['text'], '(?i)(?:m[ãa]\\\\s*(?:km|ctkm|khuy[ếe]n\\\\s*m[ãa]i)|ctkm|c[ơo]\\\\s*c[ấa]u(?:\\\\s*(?:km|khuy[ếe]n\\\\s*m[ãa]i))?)\\\\s*(?:l[àa]|s[ốo])?\\\\s*[:#]?\\\\s*((?=[\\\\w-]*\\\\d)[\\\\w-]{3,40}(?:\\\\s*(?:[,;/]|v[àa])\\\\s*[\\\\w-]{3,40})*)', 1)), ';', ','), '/', ','), ' và ', ','), ' VÀ ', ','), ' ', ','), ',')] if regex_match(c, '^[A-Z0-9_-]*[0-9][A-Z0-9_-]*$') and c != upper_text(col['code'])]"
+                  "expr": "[c for c in [upper_text(x) for x in regex_findall(col['text'][:10000], '(?i)\\\\bkm-\\\\d{4}-\\\\d{3}\\\\b')] + [upper_text(x) for x in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(regex_extract(col['text'], '(?i)(?:m[ãa]\\\\s*(?:km|ctkm|khuy[ếe]n\\\\s*m[ãa]i)|ctkm|c[ơo]\\\\s*c[ấa]u(?:\\\\s*(?:km|khuy[ếe]n\\\\s*m[ãa]i))?)\\\\s*(?:l[àa]|s[ốo])?\\\\s*[:#]?\\\\s*((?=[\\\\w-]*\\\\d)[\\\\w-]{3,40}(?:\\\\s*(?:[,;/]|v[àa])\\\\s*[\\\\w-]{3,40})*)', 1)), ';', ','), '/', ','), ' và ', ','), ' VÀ ', ','), ' ', ','), ',')] if regex_match(c, '^[A-Z0-9_-]*[0-9][A-Z0-9_-]*$') and c != upper_text(col['code'])]"
                 },
                 {
                   "as": "asked_codes",
@@ -32305,7 +32306,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.3.8"
+      "version": "1.3.9"
     },
     {
       "data_classes": [
@@ -35173,7 +35174,7 @@
                 },
                 {
                   "as": "text_codes",
-                  "expr": "[c for c in [upper_text(x) for x in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(regex_extract(col['text'], '(?i)(?:m[ãa]\\\\s*(?:km|ctkm|khuy[ếe]n\\\\s*m[ãa]i)|ctkm|c[ơo]\\\\s*c[ấa]u(?:\\\\s*(?:km|khuy[ếe]n\\\\s*m[ãa]i))?)\\\\s*(?:l[àa]|s[ốo])?\\\\s*[:#]?\\\\s*((?=[\\\\w-]*\\\\d)[\\\\w-]{3,40}(?:\\\\s*(?:[,;/]|v[àa])\\\\s*[\\\\w-]{3,40})*)', 1)), ';', ','), '/', ','), ' và ', ','), ' VÀ ', ','), ' ', ','), ',')] if regex_match(c, '^[A-Z0-9_-]*[0-9][A-Z0-9_-]*$') and c != upper_text(col['code'])]"
+                  "expr": "[c for c in [upper_text(x) for x in regex_findall(col['text'][:10000], '(?i)\\\\bkm-\\\\d{4}-\\\\d{3}\\\\b')] + [upper_text(x) for x in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(regex_extract(col['text'], '(?i)(?:m[ãa]\\\\s*(?:km|ctkm|khuy[ếe]n\\\\s*m[ãa]i)|ctkm|c[ơo]\\\\s*c[ấa]u(?:\\\\s*(?:km|khuy[ếe]n\\\\s*m[ãa]i))?)\\\\s*(?:l[àa]|s[ốo])?\\\\s*[:#]?\\\\s*((?=[\\\\w-]*\\\\d)[\\\\w-]{3,40}(?:\\\\s*(?:[,;/]|v[àa])\\\\s*[\\\\w-]{3,40})*)', 1)), ';', ','), '/', ','), ' và ', ','), ' VÀ ', ','), ' ', ','), ',')] if regex_match(c, '^[A-Z0-9_-]*[0-9][A-Z0-9_-]*$') and c != upper_text(col['code'])]"
                 },
                 {
                   "as": "asked_codes",
@@ -36491,7 +36492,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.8"
+      "version": "1.1.9"
     },
     {
       "data_classes": [
