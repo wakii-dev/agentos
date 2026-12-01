@@ -2,7 +2,8 @@
   "server_key": "ict-hr-profile",
   "display_name": "Inside FPT Shop — hồ sơ nhân viên soạn HĐLĐ (aegis ict-hr-profile)",
   "_comment": [
-    "aegis ict-hr-profile (aegis MR !441, kong-routes/apis/ict-inside-hr, Inside ICT = FPT Shop; spec hr-07-fptshop R-2). Twin of the lc-hr-profile contract: same tool name, argument, wire, errors and fixture rows; the start date leaves ONLY under the neutral name companyStartDate (aegis response.select from fptShopStartDate), so longChauStartDate is absent. Generated from lc-hr-profile.json on 2026-11-30; change the LC contract, regenerate. Date formats of Inside ICT for this endpoint not measured yet (other Inside ICT endpoints answer dd/MM/yyyy, measured 2026-11-28): copied from LC."
+    "aegis ict-hr-profile (aegis MR !441, kong-routes/apis/ict-inside-hr, Inside ICT = FPT Shop; spec hr-07-fptshop R-2). Twin of the lc-hr-profile contract: same tool name, argument, wire, errors and fixture rows; the start date leaves ONLY under the neutral name companyStartDate (aegis response.select from fptShopStartDate), so longChauStartDate is absent. Generated from lc-hr-profile.json on 2026-11-30; change the LC contract, regenerate. Date formats of Inside ICT for this endpoint not measured yet (other Inside ICT endpoints answer dd/MM/yyyy, measured 2026-11-28): copied from LC.",
+    "2026-12-01 (spec hr-07-fptshop AD-19): + contractNumber, currentContractStartDate (Inside ICT DTO EmployeeProfileByCodeDto, CI swagger 01/12; both string, nullable). Not in the LC twin: ICT-only from here on. currentContractStartDate format not measured — mock uses MM/dd/yyyy HH:mm:ss like currentContractEndDate."
   ],
   "wire": {
     "mcp_path": "/mcp/ict-hr-profile",
@@ -179,6 +180,21 @@
                     "null"
                   ],
                   "default": null
+                },
+                "contractNumber": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                },
+                "currentContractStartDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^([0-9]{2}/[0-9]{2}/[0-9]{4}( [0-9]{2}:[0-9]{2}:[0-9]{2})?)?$",
+                  "default": null
                 }
               }
             }
@@ -207,7 +223,9 @@
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": "PPX-MOCK-0701",
               "employeeRecordNumber": "0",
-              "positionSalary": 4812000
+              "positionSalary": 4812000,
+              "contractNumber": null,
+              "currentContractStartDate": null
             },
             {
               "employeeCode": "NV-MOCK-0702",
@@ -228,7 +246,9 @@
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": "PPX-MOCK-0702",
               "employeeRecordNumber": "1",
-              "positionSalary": 4812000
+              "positionSalary": 4812000,
+              "contractNumber": null,
+              "currentContractStartDate": null
             },
             {
               "employeeCode": "NV-MOCK-0703",
@@ -249,7 +269,9 @@
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": "PPX-MOCK-0703",
               "employeeRecordNumber": "1",
-              "positionSalary": null
+              "positionSalary": null,
+              "contractNumber": null,
+              "currentContractStartDate": null
             },
             {
               "employeeCode": "NV-MOCK-0704",
@@ -270,7 +292,9 @@
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": "PPX-MOCK-0704",
               "employeeRecordNumber": "1",
-              "positionSalary": 5560000
+              "positionSalary": 5560000,
+              "contractNumber": null,
+              "currentContractStartDate": null
             },
             {
               "employeeCode": "NV-MOCK-0705",
@@ -291,7 +315,9 @@
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": "PPX-MOCK-0705",
               "employeeRecordNumber": "1",
-              "positionSalary": 5560000
+              "positionSalary": 5560000,
+              "contractNumber": null,
+              "currentContractStartDate": null
             },
             {
               "employeeCode": "NV-MOCK-0706",
@@ -312,7 +338,9 @@
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": "PPX-MOCK-0706",
               "employeeRecordNumber": "1",
-              "positionSalary": 5200000
+              "positionSalary": 5200000,
+              "contractNumber": "HĐLĐ-MOCK-0706",
+              "currentContractStartDate": "11/15/2025 00:00:00"
             },
             {
               "employeeCode": "NV-MOCK-0707",
@@ -333,7 +361,9 @@
               "hasTwoConsecutiveFixedTermContracts": true,
               "ppxCode": "PPX-MOCK-0707",
               "employeeRecordNumber": "1",
-              "positionSalary": 5000000
+              "positionSalary": 5000000,
+              "contractNumber": null,
+              "currentContractStartDate": null
             },
             {
               "employeeCode": "NV-MOCK-0708",
@@ -354,7 +384,9 @@
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": "PPX-MOCK-0708",
               "employeeRecordNumber": "1",
-              "positionSalary": 5000000
+              "positionSalary": 5000000,
+              "contractNumber": null,
+              "currentContractStartDate": null
             },
             {
               "employeeCode": "NV-MOCK-0709",
@@ -375,7 +407,9 @@
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": "PPX-MOCK-0709",
               "employeeRecordNumber": "1",
-              "positionSalary": 5000000
+              "positionSalary": 5000000,
+              "contractNumber": null,
+              "currentContractStartDate": null
             },
             {
               "employeeCode": "NV-MOCK-0710",
@@ -396,7 +430,9 @@
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": "PPX-MOCK-0710",
               "employeeRecordNumber": "1",
-              "positionSalary": 5000000
+              "positionSalary": 5000000,
+              "contractNumber": null,
+              "currentContractStartDate": null
             },
             {
               "employeeCode": "NV-MOCK-0711",
@@ -417,7 +453,9 @@
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": "PPX-MOCK-0711",
               "employeeRecordNumber": "1",
-              "positionSalary": 5000000
+              "positionSalary": 5000000,
+              "contractNumber": null,
+              "currentContractStartDate": null
             },
             {
               "employeeCode": "NV-MOCK-0712",
@@ -438,7 +476,9 @@
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": null,
               "employeeRecordNumber": "1",
-              "positionSalary": 5000000
+              "positionSalary": 5000000,
+              "contractNumber": null,
+              "currentContractStartDate": null
             },
             {
               "employeeCode": "NV-MOCK-0713",
@@ -459,7 +499,9 @@
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": "PPX-MOCK-0713",
               "employeeRecordNumber": "1",
-              "positionSalary": 5000000
+              "positionSalary": 5000000,
+              "contractNumber": "HĐLĐ-MOCK-0713",
+              "currentContractStartDate": "11/15/2025 00:00:00"
             },
             {
               "employeeCode": "NV-MOCK-0714",
@@ -480,7 +522,9 @@
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": "PPX-MOCK-0714",
               "employeeRecordNumber": "1",
-              "positionSalary": 5000000
+              "positionSalary": 5000000,
+              "contractNumber": null,
+              "currentContractStartDate": null
             },
             {
               "employeeCode": "NV-MOCK-0715",
@@ -501,7 +545,9 @@
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": "PPX-MOCK-0715",
               "employeeRecordNumber": "1",
-              "positionSalary": 5000000
+              "positionSalary": 5000000,
+              "contractNumber": null,
+              "currentContractStartDate": null
             },
             {
               "employeeCode": "NV-MOCK-0716",
@@ -522,7 +568,9 @@
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": "PPX-MOCK-0716",
               "employeeRecordNumber": "1",
-              "positionSalary": 4812000
+              "positionSalary": 4812000,
+              "contractNumber": null,
+              "currentContractStartDate": null
             },
             {
               "employeeCode": "NV-MOCK-0717",
@@ -543,7 +591,9 @@
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": "PPX-MOCK-0717",
               "employeeRecordNumber": "1",
-              "positionSalary": 5560000
+              "positionSalary": 5560000,
+              "contractNumber": null,
+              "currentContractStartDate": null
             },
             {
               "employeeCode": "NV-MOCK-0718",
@@ -564,7 +614,9 @@
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": "PPX-MOCK-0718",
               "employeeRecordNumber": "1",
-              "positionSalary": 5560000
+              "positionSalary": 5560000,
+              "contractNumber": "HĐLĐ-MOCK-0718",
+              "currentContractStartDate": "11/15/2025 00:00:00"
             },
             {
               "employeeCode": "NV-MOCK-0719",
@@ -585,7 +637,9 @@
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": "PPX-MOCK-0719",
               "employeeRecordNumber": "1",
-              "positionSalary": 5000000
+              "positionSalary": 5000000,
+              "contractNumber": "HĐLĐ-MOCK-0719",
+              "currentContractStartDate": "11/15/2025 00:00:00"
             },
             {
               "employeeCode": "NV-MOCK-0720",
@@ -606,7 +660,9 @@
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": "PPX-MOCK-0720",
               "employeeRecordNumber": "1",
-              "positionSalary": 5560000
+              "positionSalary": 5560000,
+              "contractNumber": null,
+              "currentContractStartDate": null
             },
             {
               "employeeCode": "NV-MOCK-0721",
@@ -627,7 +683,9 @@
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": "PPX-MOCK-0721",
               "employeeRecordNumber": "1",
-              "positionSalary": 5000000
+              "positionSalary": 5000000,
+              "contractNumber": null,
+              "currentContractStartDate": null
             },
             {
               "employeeCode": "NV-MOCK-0722",
@@ -648,7 +706,9 @@
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": "PPX-MOCK-0722",
               "employeeRecordNumber": "1",
-              "positionSalary": 5560000
+              "positionSalary": 5560000,
+              "contractNumber": null,
+              "currentContractStartDate": null
             },
             {
               "employeeCode": "NV-MOCK-0723",
@@ -669,7 +729,9 @@
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": "PPX-MOCK-0723",
               "employeeRecordNumber": "1",
-              "positionSalary": 5560000
+              "positionSalary": 5560000,
+              "contractNumber": null,
+              "currentContractStartDate": null
             },
             {
               "employeeCode": "NV-MOCK-0724",
@@ -690,7 +752,9 @@
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": "PPX-MOCK-0724",
               "employeeRecordNumber": "1",
-              "positionSalary": 5000000
+              "positionSalary": 5000000,
+              "contractNumber": "HĐLĐ-MOCK-0724",
+              "currentContractStartDate": "11/15/2025 00:00:00"
             },
             {
               "employeeCode": "NV-MOCK-0725",
@@ -711,7 +775,9 @@
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": "PPX-MOCK-0725",
               "employeeRecordNumber": "1",
-              "positionSalary": 4812000
+              "positionSalary": 4812000,
+              "contractNumber": null,
+              "currentContractStartDate": null
             }
           ]
         },

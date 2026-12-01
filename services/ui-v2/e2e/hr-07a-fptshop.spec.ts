@@ -21,7 +21,7 @@
  * sẵn trên CI là file quy đổi của BU (form VH_36 / VH_KXĐ, không phải VH_36T&KXĐ của fixture). Khi
  * đó chạy chế độ dữ liệu thật:
  *   E2E_HR07A_FPTSHOP_SSO=<persona sso.* trong E2E_PASSWORD_FILE, vd sso.fptshop>;
- *   E2E_HR07A_FPTSHOP_CONTRACT_LIST=<xlsx 14 cột, mã thật, ngoài repo>;
+ *   E2E_HR07A_FPTSHOP_CONTRACT_LIST=<xlsx 11 cột (1.4.0), mã thật, ngoài repo>;
  *   E2E_HR07A_FPTSHOP_EXPECT='{"Bị loại":0,"Cảnh báo":0,"files":["hr07a-fptshop-hdld12t-HD-THOI-HAN-12-THANG.xlsx", …]}'.
  * E2E_HR07A_FPTSHOP_SAMPLE=<tên file mẫu đã lưu cho contract_list> ⇒ bấm "Tải file mẫu" và kiểm tải được.
  *
@@ -48,7 +48,7 @@ const RESULT_ROWS: Record<string, number> = EXPECT
   : { "Bị loại": 10, "Cảnh báo": 2 };
 /** Nhãn cột của từng bảng (`result_steps[].labels`, theo thứ tự `columns`). */
 const RESULT_HEADERS: Record<string, string[]> = {
-  "Bị loại": ["Mã NV", "Tên NV", "Pháp nhân", "Mã loại HĐ mới", "Mã mẫu", "Lý do"],
+  "Bị loại": ["Mã NV", "Tên NV", "Pháp nhân", "Mã loại HĐ mới", "Mã mẫu PL", "Lý do"],
   "Cảnh báo": ["Mã NV", "Tên NV", "Cảnh báo"],
 };
 /** Một file mỗi form eContract (tên đã chuẩn hoá như golden: "&" ⇒ "_"). */

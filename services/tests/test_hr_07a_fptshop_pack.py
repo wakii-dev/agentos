@@ -151,7 +151,7 @@ def test_the_workflow_is_fptshop_only_in_the_h5_pack():
     pack, wf = _pack(), _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
     assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == (
-        "1.3.0", "published", WF)
+        "1.4.0", "published", WF)
     assert pack["pack_version"] == "1.6.0" and pack["worker"]["worker_id"] == "wk_hr_h5"
     assert pack["deployment"]["tenants"] == ["fptshop", "long_chau"]
     assert pack_v2.workflow_scope(pack, WF) == [TENANT]
@@ -421,7 +421,7 @@ def test_the_deliberately_broken_case_exits_non_zero(tmp_path):
 
 @pytest.mark.parametrize(("case", "step", "named"), [
     ("h07af_missing_column_stops", "s01_contract_list",
-     ["thiếu cột bắt buộc: Mức lương chức danh"]),
+     ["thiếu cột bắt buộc: Mức lương PL"]),
     ("h07af_missing_entity_sheet_stops", "s04a_entity_table", ["sheet 'Pháp nhân' không tồn tại"]),
     ("h07af_inside_403_stops", "s03_inside",
      ["status: 403", "User không có quyền xem dữ liệu này."]),
