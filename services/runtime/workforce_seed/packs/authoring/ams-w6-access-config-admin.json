@@ -42,7 +42,8 @@
       "#2593 review lượt 1 (2026-11-30): wf_ams_sr_17_1 1.3.1 — s02b_handoff bàn giao reply_only: true (khuôn INC-02.3 #2575 / SR-04.2 #2497) và không gửi ticket_note (trùng reply_result): với kết quả + nguyên nhân luôn có, W1-02 bỏ comment đề xuất + đoạn tóm tắt, chỉ W1-04 ghi một comment. s01d bỏ cột ticket_note; reply_cause không còn nói ai đổi khu vực (sheet: «Không có bước thay đổi, không nêu nhánh»).",
       "#2593 review lượt 2 (2026-11-30): wf_ams_sr_17_1 1.4.0 — (1) đọc DSMS bằng SSO của Monitor ticket (mcp_server_strategies dsms-shop-read / dsms-master-data = item_actor_sso, khuôn SR-05.1 R-2): bước mới s00b_lookup (hàng binding SR-17.1#0 after) dựng danh sách tra một dòng {mã shop, email Monitor}; s01a/s01b/s01c for_each actor_from email Monitor. Lượt từ máy quét W1-01 không có người chạy nên token user không dùng được. Ticket chưa có Monitor ⇒ không đọc, kết luận no_monitor. (2) Chữ kết luận (reply = reply_result, gửi requester qua W1-04) chỉ nêu sự việc, bỏ các câu dặn AMS. s00_jira_get_issue đổi tên s00a_jira_get_issue (generator: hàng có 2 phần).",
       "#2607 (2026-12-01, spec ams-sr-17-1-go-live R-6, OQ-3; theo khuôn INC-21.1 / SR-23.2): wf_ams_sr_17_1 1.5.0 — mã shop và khu vực mới không còn là đầu vào bắt buộc: s00r_required (ams_ticket_required_check@1.2.0, bảng ams_required_fields 1.4.1 thêm hai dòng SR-17.1 shop_code / new_region, pack W1) đọc tiêu đề + mô tả + bình luận; s00b_lookup lấy giá trị nhập khi chạy nếu có, không thì giá trị đọc từ chữ ticket; thiếu ⇒ kết luận mới missing_info (không đọc DSMS, reply nêu trường còn thiếu); khu vực so khớp không phân biệt hoa thường và dấu.",
-      "#2611 (2026-12-01, ticket thử TADS-67917, chủ dự án duyệt): wf_ams_sr_10_1 2.1.0 + wf_ams_access_grant 2.1.0. (1) SR-10.1: phiếu s01_select_systems cho AMS nhập luôn đích (editable_inputs thêm jira_project, jira_group, space_key, group — các ô sẵn có, không ô mới) và khai amend_recheck_guard=false: phiếu này chỉ HỎI dữ liệu còn thiếu, sau khi AMS nhập thì guard của chính nó (chưa có hệ thống nào) tất yếu sai, kiểm lại sẽ mở lại phiếu mãi; s00 vẫn chạy lại nên hệ thống được tính từ đích vừa nhập (engine: approval_amendments.own_guard, một nơi đọc khoá, workflow.patched approval-amend-recheck-opt-out-v1). (2) wf_ams_access_grant: s05a.degrade_when_skipped có thêm case: system=jira mà yêu cầu không nêu project/group thì lý do nói rõ thiếu đích (trước đây chỉ có câu chung). Confluence không đổi: s03_approval vẫn mở khi thiếu space (AMS chọn space trên phiếu; golden conf_group_only_needs_a_space). Comment hiện có giữ nguyên từng byte; s05d chưa đổi (comment lên ticket khi thiếu đích là ghi L3 không có phiếu duyệt trong lượt chạy: chờ chủ dự án quyết)."
+      "#2611 (2026-12-01, ticket thử TADS-67917, chủ dự án duyệt): wf_ams_sr_10_1 2.1.0 + wf_ams_access_grant 2.1.0. (1) SR-10.1: phiếu s01_select_systems cho AMS nhập luôn đích (editable_inputs thêm jira_project, jira_group, space_key, group — các ô sẵn có, không ô mới) và khai amend_recheck_guard=false: phiếu này chỉ HỎI dữ liệu còn thiếu, sau khi AMS nhập thì guard của chính nó (chưa có hệ thống nào) tất yếu sai, kiểm lại sẽ mở lại phiếu mãi; s00 vẫn chạy lại nên hệ thống được tính từ đích vừa nhập (engine: approval_amendments.own_guard, một nơi đọc khoá, workflow.patched approval-amend-recheck-opt-out-v1). (2) wf_ams_access_grant: s05a.degrade_when_skipped có thêm case: system=jira mà yêu cầu không nêu project/group thì lý do nói rõ thiếu đích (trước đây chỉ có câu chung). Confluence không đổi: s03_approval vẫn mở khi thiếu space (AMS chọn space trên phiếu; golden conf_group_only_needs_a_space). Comment hiện có giữ nguyên từng byte; s05d chưa đổi (comment lên ticket khi thiếu đích là ghi L3 không có phiếu duyệt trong lượt chạy: chờ chủ dự án quyết).",
+      "#2607 (2026-12-01, sau khi ghép ci, spec ams-sr-17-1-go-live AD-15): wf_ams_sr_17_1 1.5.1 — shop_code / new_region gắn handoff_carried: true (đầu vào tuỳ chọn mà ticket có thể nêu, W1-01 bàn giao): giữ thứ tự hợp đồng chuyển giao chung của W1-01 như khi hai đầu vào còn bắt buộc; runtime không đọc cờ này."
     ],
     "pack_version": "1.2.0",
     "requested_by": "khoipd",
@@ -2406,14 +2407,16 @@
           "label": "Mã shop",
           "note": "Cụm 'Mã shop' của template (tên input do generator sinh, chờ cụm này vào config workflow_inputs.phrases).",
           "max_length": 64,
-          "required": false
+          "required": false,
+          "handoff_carried": true
         },
         {
           "name": "new_region",
           "label": "Khu vực mới",
           "note": "Cụm 'Khu vực mới' của template (tên input do generator sinh, chờ cụm này vào config workflow_inputs.phrases).",
           "max_length": 128,
-          "required": false
+          "required": false,
+          "handoff_carried": true
         }
       ],
       "intent": {
@@ -2650,7 +2653,7 @@
           }
         }
       },
-      "version": "1.5.0",
+      "version": "1.5.1",
       "tenants": [
         "long_chau"
       ]

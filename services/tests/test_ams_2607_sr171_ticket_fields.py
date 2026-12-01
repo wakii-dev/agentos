@@ -6,7 +6,7 @@ Same class as SR-23.2 (#2524, #2538) and INC-21.1: the use case had two REQUIRED
 
 * W1 ``ams_required_fields`` 1.4.1 / 1.4.2 (review MR !940): two SR-17.1 rows (``shop_code`` = the INC-21.1 shop pattern, ``new_region``
   = a labelled region name), read on summary + description + comments;
-* ``wf_ams_sr_17_1`` 1.5.0: ``shop_code`` / ``new_region`` are optional; ``s00r_required`` (the shared
+* ``wf_ams_sr_17_1`` 1.5.0 / 1.5.1: ``shop_code`` / ``new_region`` are optional; ``s00r_required`` (the shared
   ``ams_ticket_required_check``) + ``s00b_lookup`` take the typed value, else the value read from the ticket text;
   anything missing ⇒ verdict ``missing_info`` and no DSMS read.
 
@@ -185,7 +185,7 @@ def test_the_conclusion_for_a_missing_value_is_missing_info_without_naming_an_ac
 
 def test_versions():
     wf = _workflow(WF)
-    assert wf["version"] == "1.5.0"
+    assert wf["version"] == "1.5.1"  # 1.5.1: handoff_carried (AD-15)
     table = next(t for t in _load(W1)["tables"] if t["name"] == TABLE)
     assert table["version"] == "1.4.2" and "#2607" in table["description"]
     assert next(w for w in _load(W1)["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.86.2"
