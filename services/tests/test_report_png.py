@@ -354,7 +354,31 @@ def test_heading_lines_belong_to_png_only():
     blank = normalize_deliverables({"deliverables": [
         {"channel": "download", "format": "png", "filename": "a.png", "title": "T",
          "source_note": " "}]})[0]
-    assert (blank.title, blank.source_note) == ("T", None)
+    assert (blank.title, blank.source_note, blank.show_source_line) == ("T", None, True)
+    hidden = normalize_deliverables({"deliverables": [
+        {"channel": "download", "format": "png", "filename": "a.png", "title": "T",
+         "source_note": "", "show_source_line": False}]})[0]
+    assert hidden.show_source_line is False
+    with pytest.raises(ValueError, match="requires a png"):
+        normalize_deliverables({"deliverables": [
+            {"channel": "download", "format": "pdf", "filename": "a.pdf", "show_source_line": False}]})
+    with pytest.raises(ValueError, match="true or false"):
+        normalize_deliverables({"deliverables": [
+            {"channel": "download", "format": "png", "filename": "a.png", "title": "T",
+             "show_source_line": "no"}]})
+
+
+def test_show_source_line_false_omits_source_and_fetched_at(source_pdfs):
+    """When show_source_line is False, neither Nguồn nor Lấy lúc is drawn on the PNG."""
+    frame = pd.DataFrame([{"Bước": "tạo đơn", "Mã NV": "00103"}])
+    params = {"deliverables": [{
+        "channel": "download", "format": "png", "filename": "clean.png",
+        "title": "Thao tác của user", "source_note": "Nguồn: hệ thống X", "show_source_line": False,
+    }]}
+    asyncio.run(report.execute(params, frame, OpContext(expr=ExprEngine())))
+    text = _text(source_pdfs[0]).replace("\n", " ")
+    assert "Thao tác của user" in text and "00103" in text
+    assert "Nguồn:" not in text and "Lấy lúc" not in text and "Fetched at" not in text
 
 
 def test_filename_extension_is_png_and_inline_is_refused():
@@ -498,3 +522,13 @@ def test_the_bound_spec_is_valid_and_names_no_use_case():
     assert "column_map" not in spec["operations"][0]["params"]
     text = json.dumps(entry, ensure_ascii=False).casefold()
     assert not {"ams", "jira", "ispayment", "oms", "inc-08"} & set(text.replace('"', " ").split())
+
+
+def test_table_evidence_image_1_3_0_passes_contract_trial_and_hides_source_line():
+    pack = json.loads(PACK.read_text(encoding="utf-8"))
+    entry = next(s for s in pack["skills"] if s["skill_id"] == "table_evidence_image" and s["version"] == "1.3.0")
+    assert case_trial(entry, case_for(entry))
+    spec = bind_usage(entry, {"columns": ["Mã"], "show_source_line": False})
+    assert validate_skill_spec(spec).ok
+    assert spec["operations"][0]["params"]["deliverables"][0]["show_source_line"] is False
+

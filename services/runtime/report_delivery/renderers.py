@@ -314,7 +314,7 @@ def _pdf_bytes(
     if image and image.info:
         story.append(info_table(info_lines(image, header, language), styles, document.width))
         story.append(Spacer(1, 6))
-    if image:
+    if image and image.show_source_line:
         story.append(Paragraph(escape(source_line(image, _drawn_at(language))), styles["BodyText"]))
         story.append(Spacer(1, 6))
     if report.kind == "extraction":
