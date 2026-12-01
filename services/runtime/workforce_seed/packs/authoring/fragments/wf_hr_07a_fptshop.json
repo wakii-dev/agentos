@@ -8,7 +8,7 @@
   ],
   "workflow": {
     "id": "wf_hr_07a_fptshop",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "status": "published",
     "domain": "hr",
     "name": "HR-07a FPT Shop - Chuẩn bị file import HĐLĐ lên eContract",
@@ -199,7 +199,7 @@
               "Mức lương HĐ",
               "Số HĐLĐ hiện tại",
               "Ngày hiệu lực HĐLĐ",
-              "Chức danh mới",
+              "Chức danh phụ lục",
               "Ngày hiệu lực PL",
               "Số QĐ bổ nhiệm",
               "Ngày hiệu lực QĐ",
@@ -214,7 +214,7 @@
               "Mức lương HĐ",
               "Số HĐLĐ hiện tại",
               "Ngày hiệu lực HĐLĐ",
-              "Chức danh mới",
+              "Chức danh phụ lục",
               "Ngày hiệu lực PL",
               "Số QĐ bổ nhiệm",
               "Ngày hiệu lực QĐ",
@@ -277,7 +277,7 @@
                 "as": "ngay_hl_hdld"
               },
               {
-                "field": "Chức danh mới",
+                "field": "Chức danh phụ lục",
                 "as": "chuc_danh_moi"
               },
               {
@@ -2100,7 +2100,7 @@
                     "value": ""
                   }
                 ],
-                "reason": "Thiếu Chức danh mới của phụ lục '§ma_mau§'",
+                "reason": "Thiếu Chức danh phụ lục của phụ lục '§ma_mau§'",
                 "severity": "error"
               },
               {
