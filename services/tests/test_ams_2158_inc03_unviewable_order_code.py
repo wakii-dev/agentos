@@ -289,18 +289,21 @@ def test_a_code_problem_asks_the_requester_with_the_code_named(wf):
 
 # ── 3. W1-04 keeps the status when asked ──────────────────────────────────────
 
-TRANSITIONS = ("s05a_jira_get_transitions", "s05b_transition", "s05c_jira_transition",
-               "s06a_jira_get_transitions", "s06b_transition", "s06c_jira_transition",
-               "s07a_jira_get_transitions", "s07b_transition", "s07c_jira_transition")
+TRANSITIONS = ("s05a_jira_get_transitions", "s05b_transition", "s05t_target",
+               "s05c_jira_transition", "s06a_jira_get_transitions", "s06b_transition",
+               "s06t_target", "s06c_jira_transition", "s07a_jira_get_transitions",
+               "s07b_transition", "s07t_target", "s07c_jira_transition")  # #2634: + s0Xt_target
 
 
 def test_w1_04_keep_status_skips_every_transition_but_not_the_card_or_the_comment():
     steps = _steps(W1, "wf_ams_w1_04")
     matched = {"matched": [{"id": "161"}]}
+    picked = {"rows_derived": [{"go": True}]}  # #2634: the pick lives in s0Xt_target.go
     for keep, want in ((True, False), (False, True)):
         vars_ = {"s01b_reply_check": {"rows_derived": [{"ready": 1, "keep_status_run": keep}]},
                  "s05b_transition": matched, "s06b_transition": matched,
-                 "s07b_transition": matched, "s01_jira_get_issue": {"status": "0. OPEN"}}
+                 "s07b_transition": matched, "s05t_target": picked, "s06t_target": picked,
+                 "s07t_target": picked, "s01_jira_get_issue": {"status": "0. OPEN"}}
         assert {sid: _guard(steps[sid]["guard"], vars_) for sid in TRANSITIONS} == \
             {sid: want for sid in TRANSITIONS}, keep
         for sid in ("s03_approval", "s04_jira_add_comment"):
@@ -322,7 +325,7 @@ def test_w1_04_declares_keep_status_as_a_hand_off_flag():
     wf = next(w for w in _load(W1)["workflows"] if w["id"] == "wf_ams_w1_04")
     item = next(i for i in wf["definition"]["inputs"] if i["name"] == "keep_status")
     assert (item["type"], item["required"], item["handoff_only"]) == ("boolean", False, True)
-    assert wf["version"] == "1.13.0"   # #2415: blank line before requester_action; #2367 (code in name); #2302: + evidence_files; #2285: no auto_approve_from_parent; #2266: + greeting (1.9.0 = #2158 keep_status)
+    assert wf["version"] == "1.14.1"   # #2634: transition by target status; #2415: blank line before requester_action; #2367 (code in name); #2302: + evidence_files; #2285: no auto_approve_from_parent; #2266: + greeting (1.9.0 = #2158 keep_status)
 
 
 def test_the_finished_pack_matches_the_overlay_for_the_2158_steps():

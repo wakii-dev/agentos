@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2634 (2026-12-01, spec ams-w1-04-transition-target, owner duyệt): W1-04 1.14.1 — chọn bước chuyển Jira theo trạng thái đích `to` (không theo `name`): mỗi vòng thêm s05t/s06t/s07t_target (column_derive@1.0.1) đọc ${s0Xa_jira_get_transitions.items} — chuẩn hoá NBSP/hoa thường/khoảng trắng (không bỏ dấu), bỏ id không phải số nguyên dương, nhiều id khác nhau cùng đích ⇒ không tự chọn, không chuyển lùi theo hạng trạng thái lúc đọc s01 (9. CLOSED / 10. Cancelled không bao giờ bị chuyển; trạng thái lạ chạy như cũ); s0Xc guard đọc s0Xt_target.go + id từ s0Xt_target; s07c degrade một câu s07t_target.stop_reason (trùng đích còn phía trước / chặn lùi từ 3. Testing trở đi / không có bước 3. Testing, kèm chỗ đã chuyển tới). F-2: trạng thái lúc đọc từ 3. Testing trở đi mà dừng thì câu dừng luôn là «không chuyển lùi», bất kể Jira trả bước nào (blocked_cause = start_rank >= 3). s0Xa / s0Xb (entry_by_name, follow-up bắt buộc) giữ nguyên. FADS-52910 run_4f86101b1dfe49a0: 8. Re-Open (281 In Progress→2. In Progress) không chuyển được; nay 8. Re-Open → 2. In Progress → 3. Testing. Chỉ sửa ở finished pack; overlay chỉ nâng version.",
     "#2630 (2026-12-01, vận hành FB-0059 TADS-67957): W1-01 1.86.3, ams_required_fields 1.4.3 — promo_code của SR-22.2 / SR-23.2 nhận thêm mã CTKM trần km-dddd-ddd (BU ghi «KM-1026-057» không nhãn ở mô tả / comment, như TADS-65806); escape \\u201c / \\xab trong pattern đổi thành ký tự thật để pattern (198 ký tự) không vượt trần 200 của regex_match.",
     "#2607 review MR !940 lượt 2 (2026-12-01): W1-01 1.86.2, ams_required_fields 1.4.2 — mẫu new_region của SR-17.1: nhãn và dấu tách cùng dòng, tên bắt đầu bằng chữ cái, bỏ «về khu vực» / «vùng» đứng một mình, loại thêm mã shop / này / hiện / đang / bị (spec ams-sr-17-1-go-live AD-12, Reviewer Log Pass 4).",
     "#2607 (2026-12-01, spec ams-sr-17-1-go-live R-6, OQ-3): W1-01 1.86.1, ams_required_fields 1.4.1 — THÊM hai hàng SR-17.1 (shop_code, new_region; đọc trên tiêu đề + mô tả + bình luận) để ticket thiếu mã shop / khu vực được hỏi lại một lần ở vòng đầu, và câu trả lời trong bình luận được tính. Không đổi bước nào của W1-01.",
@@ -11097,11 +11098,71 @@
             "depends_on": [
               "s05b_transition"
             ],
-            "guard": "s01b_reply_check.rows_derived.0.ready == 1 and not s01b_reply_check.rows_derived.0.keep_status_run and s05b_transition.matched.0.id",
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1 and not s01b_reply_check.rows_derived.0.keep_status_run",
+            "id": "s05t_target",
+            "inputs": {
+              "rows": [
+                {
+                  "items": "${s05a_jira_get_transitions.items}",
+                  "target": "1. Confirm",
+                  "start_status": "${s01_jira_get_issue.status}"
+                }
+              ]
+            },
+            "params": {
+              "derivations": [
+                {
+                  "as": "target_key",
+                  "expr": "join_text(split_text(upper_text(text_replace(cell_text(col['target']), '\\u00a0', ' ')), ' '), ' ')"
+                },
+                {
+                  "as": "rows_to",
+                  "expr": "[{'id': regex_extract(cell_text(map_value('id', t, '')), '^\\\\s*([1-9][0-9]{0,9})\\\\s*$', 1) or '', 'to_key': join_text(split_text(upper_text(text_replace(cell_text(map_value('to', t, None)), '\\u00a0', ' ')), ' '), ' ')} for t in (col['items'] or [])]"
+                },
+                {
+                  "as": "hits",
+                  "expr": "[r['id'] for r in col['rows_to'] if col['target_key'] != '' and r['to_key'] == col['target_key']]"
+                },
+                {
+                  "as": "ids",
+                  "expr": "sorted(set([i for i in col['hits'] if i != '']))"
+                },
+                {
+                  "as": "transition_id",
+                  "expr": "col['ids'][0] if len(col['ids']) == 1 else ''"
+                },
+                {
+                  "as": "ambiguous_ids",
+                  "expr": "join_text(col['ids'], ', ') if len(col['ids']) > 1 else ''"
+                },
+                {
+                  "as": "start_rank",
+                  "expr": "([i for i, g in enumerate([['0. OPEN', '0. PENDING', '8. RE-OPEN'], ['1. CONFIRM'], ['2. IN PROGRESS'], ['3. TESTING'], ['9. CLOSED', '10. CANCELLED']]) if join_text(split_text(upper_text(text_replace(cell_text(col['start_status']), '\\u00a0', ' ')), ' '), ' ') in g] or [-1])[0]"
+                },
+                {
+                  "as": "go",
+                  "expr": "col['transition_id'] != '' and col['start_rank'] < 1"
+                }
+              ],
+              "column_formats": {}
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#4.3t",
+            "title": "Chọn bước chuyển tới 1. Confirm theo trạng thái đích (to), không theo tên",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05t_target"
+            ],
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1 and not s01b_reply_check.rows_derived.0.keep_status_run and s05t_target.rows_derived.0.go",
             "id": "s05c_jira_transition",
             "params": {
               "issue_key": "${item.key}",
-              "transition_id": "${s05b_transition.matched.0.id}"
+              "transition_id": "${s05t_target.rows_derived.0.transition_id}"
             },
             "for_each": {
               "as": "item",
@@ -11158,11 +11219,71 @@
             "depends_on": [
               "s06b_transition"
             ],
-            "guard": "s01b_reply_check.rows_derived.0.ready == 1 and not s01b_reply_check.rows_derived.0.keep_status_run and s06b_transition.matched.0.id",
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1 and not s01b_reply_check.rows_derived.0.keep_status_run",
+            "id": "s06t_target",
+            "inputs": {
+              "rows": [
+                {
+                  "items": "${s06a_jira_get_transitions.items}",
+                  "target": "2. In Progress",
+                  "start_status": "${s01_jira_get_issue.status}"
+                }
+              ]
+            },
+            "params": {
+              "derivations": [
+                {
+                  "as": "target_key",
+                  "expr": "join_text(split_text(upper_text(text_replace(cell_text(col['target']), '\\u00a0', ' ')), ' '), ' ')"
+                },
+                {
+                  "as": "rows_to",
+                  "expr": "[{'id': regex_extract(cell_text(map_value('id', t, '')), '^\\\\s*([1-9][0-9]{0,9})\\\\s*$', 1) or '', 'to_key': join_text(split_text(upper_text(text_replace(cell_text(map_value('to', t, None)), '\\u00a0', ' ')), ' '), ' ')} for t in (col['items'] or [])]"
+                },
+                {
+                  "as": "hits",
+                  "expr": "[r['id'] for r in col['rows_to'] if col['target_key'] != '' and r['to_key'] == col['target_key']]"
+                },
+                {
+                  "as": "ids",
+                  "expr": "sorted(set([i for i in col['hits'] if i != '']))"
+                },
+                {
+                  "as": "transition_id",
+                  "expr": "col['ids'][0] if len(col['ids']) == 1 else ''"
+                },
+                {
+                  "as": "ambiguous_ids",
+                  "expr": "join_text(col['ids'], ', ') if len(col['ids']) > 1 else ''"
+                },
+                {
+                  "as": "start_rank",
+                  "expr": "([i for i, g in enumerate([['0. OPEN', '0. PENDING', '8. RE-OPEN'], ['1. CONFIRM'], ['2. IN PROGRESS'], ['3. TESTING'], ['9. CLOSED', '10. CANCELLED']]) if join_text(split_text(upper_text(text_replace(cell_text(col['start_status']), '\\u00a0', ' ')), ' '), ' ') in g] or [-1])[0]"
+                },
+                {
+                  "as": "go",
+                  "expr": "col['transition_id'] != '' and col['start_rank'] < 2"
+                }
+              ],
+              "column_formats": {}
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#4.6t",
+            "title": "Chọn bước chuyển tới 2. In Progress theo trạng thái đích (to), không theo tên",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06t_target"
+            ],
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1 and not s01b_reply_check.rows_derived.0.keep_status_run and s06t_target.rows_derived.0.go",
             "id": "s06c_jira_transition",
             "params": {
               "issue_key": "${item.key}",
-              "transition_id": "${s06b_transition.matched.0.id}"
+              "transition_id": "${s06t_target.rows_derived.0.transition_id}"
             },
             "for_each": {
               "as": "item",
@@ -11216,24 +11337,112 @@
             "type": "ai_generated"
           },
           {
+            "depends_on": [
+              "s07b_transition"
+            ],
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1 and not s01b_reply_check.rows_derived.0.keep_status_run",
+            "id": "s07t_target",
+            "inputs": {
+              "rows": [
+                {
+                  "items": "${s07a_jira_get_transitions.items}",
+                  "target": "3. Testing",
+                  "start_status": "${s01_jira_get_issue.status}",
+                  "amb1": "${s05t_target.rows_derived.0.ambiguous_ids}",
+                  "amb2": "${s06t_target.rows_derived.0.ambiguous_ids}",
+                  "go1": "${s05t_target.rows_derived.0.go}",
+                  "go2": "${s06t_target.rows_derived.0.go}"
+                }
+              ]
+            },
+            "params": {
+              "derivations": [
+                {
+                  "as": "target_key",
+                  "expr": "join_text(split_text(upper_text(text_replace(cell_text(col['target']), '\\u00a0', ' ')), ' '), ' ')"
+                },
+                {
+                  "as": "rows_to",
+                  "expr": "[{'id': regex_extract(cell_text(map_value('id', t, '')), '^\\\\s*([1-9][0-9]{0,9})\\\\s*$', 1) or '', 'to_key': join_text(split_text(upper_text(text_replace(cell_text(map_value('to', t, None)), '\\u00a0', ' ')), ' '), ' ')} for t in (col['items'] or [])]"
+                },
+                {
+                  "as": "hits",
+                  "expr": "[r['id'] for r in col['rows_to'] if col['target_key'] != '' and r['to_key'] == col['target_key']]"
+                },
+                {
+                  "as": "ids",
+                  "expr": "sorted(set([i for i in col['hits'] if i != '']))"
+                },
+                {
+                  "as": "transition_id",
+                  "expr": "col['ids'][0] if len(col['ids']) == 1 else ''"
+                },
+                {
+                  "as": "ambiguous_ids",
+                  "expr": "join_text(col['ids'], ', ') if len(col['ids']) > 1 else ''"
+                },
+                {
+                  "as": "start_rank",
+                  "expr": "([i for i, g in enumerate([['0. OPEN', '0. PENDING', '8. RE-OPEN'], ['1. CONFIRM'], ['2. IN PROGRESS'], ['3. TESTING'], ['9. CLOSED', '10. CANCELLED']]) if join_text(split_text(upper_text(text_replace(cell_text(col['start_status']), '\\u00a0', ' ')), ' '), ' ') in g] or [-1])[0]"
+                },
+                {
+                  "as": "go",
+                  "expr": "col['transition_id'] != '' and col['start_rank'] < 3"
+                },
+                {
+                  "as": "last",
+                  "expr": "3 if col['go'] else (2 if col['go2'] in [True, 'True', 'true'] else (1 if col['go1'] in [True, 'True', 'true'] else 0))"
+                },
+                {
+                  "as": "amb_parts",
+                  "expr": "[p for p in [(('1. Confirm (id ' + cell_text(col['amb1']) + ')') if cell_text(col['amb1']) and col['last'] < 1 and col['start_rank'] < 1 else ''), (('2. In Progress (id ' + cell_text(col['amb2']) + ')') if cell_text(col['amb2']) and col['last'] < 2 and col['start_rank'] < 2 else ''), (('3. Testing (id ' + col['ambiguous_ids'] + ')') if col['ambiguous_ids'] and col['start_rank'] < 3 else '')] if p != '']"
+                },
+                {
+                  "as": "reached",
+                  "expr": "'2. In Progress' if col['last'] == 2 else ('1. Confirm' if col['last'] == 1 else '')"
+                },
+                {
+                  "as": "progress",
+                  "expr": "(' (đã chuyển tới ' + col['reached'] + ')') if col['reached'] else ''"
+                },
+                {
+                  "as": "blocked_cause",
+                  "expr": "col['start_rank'] >= 3"
+                },
+                {
+                  "as": "stop_reason",
+                  "expr": "'' if col['go'] else (('Ticket có nhiều bước chuyển cùng trạng thái đích: ' + join_text(col['amb_parts'], '; ') + col['progress'] + ' — không tự chọn; AMS chuyển trạng thái trên Jira.') if col['amb_parts'] else (('Ticket (trạng thái lúc đọc: ' + cell_text(col['start_status']) + ') đã ở hoặc đã qua trạng thái đích — W1-04 không chuyển lùi; AMS kiểm tra trạng thái trên Jira.') if col['blocked_cause'] else ('Ticket (trạng thái lúc đọc: ' + cell_text(col['start_status']) + \") không có bước chuyển '3. Testing' sau các vòng chuyển\" + col['progress'] + ' — AMS chuyển trạng thái trên Jira.')))"
+                }
+              ],
+              "column_formats": {}
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#4.9t",
+            "title": "Chọn bước chuyển tới 3. Testing theo trạng thái đích (to), không theo tên",
+            "type": "ai_generated"
+          },
+          {
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "reason": "Ticket (trạng thái lúc đọc: ${s01_jira_get_issue.status}) không có bước chuyển '3. Testing' sau các vòng chuyển — AMS chuyển trạng thái trên Jira.",
-                  "when": "s01_jira_get_issue.status not in ['3. TESTING', '3. Testing', '9. CLOSED', '9. Closed'] and not s07b_transition.matched.0.id"
+                  "reason": "${s07t_target.rows_derived.0.stop_reason}",
+                  "when": "s07t_target.rows_derived.0.stop_reason"
                 }
               ],
               "reason": "Chưa chuyển được ticket tới 3. Testing — AMS chuyển trạng thái trên Jira.",
               "unless": "s01_jira_get_issue.status in ['3. TESTING', '3. Testing', '9. CLOSED', '9. Closed'] or s01b_reply_check.rows_derived.0.ready != 1 or s01b_reply_check.rows_derived.0.keep_status_run"
             },
             "depends_on": [
-              "s07b_transition"
+              "s07t_target"
             ],
-            "guard": "s01b_reply_check.rows_derived.0.ready == 1 and not s01b_reply_check.rows_derived.0.keep_status_run and s07b_transition.matched.0.id",
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1 and not s01b_reply_check.rows_derived.0.keep_status_run and s07t_target.rows_derived.0.go",
             "id": "s07c_jira_transition",
             "params": {
               "issue_key": "${item.key}",
-              "transition_id": "${s07b_transition.matched.0.id}"
+              "transition_id": "${s07t_target.rows_derived.0.transition_id}"
             },
             "for_each": {
               "as": "item",
@@ -11258,7 +11467,7 @@
           "jira-files-write": "item_actor_pat"
         }
       },
-      "description": "Phản hồi kết quả cho requester (bước 8): Đọc ticket, kiểm đầu vào (kết quả + nguyên nhân do quy trình kiểm tra chuyển sang, không rỗng, không tên trạng thái Jira nội bộ — thiếu ⇒ không soạn, không gửi, báo AMS), dựng phản hồi chỉ từ các trường kết luận đó, AMS xác nhận phản hồi trước khi gửi requester, đính kèm ảnh bằng chứng do bên chuyển giao truyền (nếu có, bỏ ảnh ticket đã có cùng tên), Comment kết quả lên ticket (đứng tên Monitor); chuyển tới 3. Testing trừ khi bên chuyển giao đặt Giữ nguyên trạng thái ticket (hỏi lại requester / ghi chú cho Monitor).",
+      "description": "Phản hồi kết quả cho requester (bước 8): Đọc ticket, kiểm đầu vào (kết quả + nguyên nhân do quy trình kiểm tra chuyển sang, không rỗng, không tên trạng thái Jira nội bộ — thiếu ⇒ không soạn, không gửi, báo AMS), dựng phản hồi chỉ từ các trường kết luận đó, AMS xác nhận phản hồi trước khi gửi requester, đính kèm ảnh bằng chứng do bên chuyển giao truyền (nếu có, bỏ ảnh ticket đã có cùng tên), Comment kết quả lên ticket (đứng tên Monitor); chuyển tới 3. Testing trừ khi bên chuyển giao đặt Giữ nguyên trạng thái ticket (hỏi lại requester / ghi chú cho Monitor). Bước chuyển được chọn theo trạng thái đích, không chọn khi có nhiều bước cùng đích, chặn chuyển lùi theo trạng thái lúc đọc ticket.",
       "domain": "ams",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_w1_04.jsonl",
       "id": "wf_ams_w1_04",
@@ -11288,7 +11497,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.13.0"
+      "version": "1.14.1"
     }
   ]
 }
