@@ -79,6 +79,8 @@ if op == "get-object":
         sys.stderr.write("NoSuchKey\\n"); sys.exit(254)
     shutil.copy(obj, a[-1]); print("{}"); sys.exit(0)
 if op == "put-object":
+    if os.environ.get("STUB_PUT_ERR"):
+        sys.stderr.write("\\n" + os.environ["STUB_PUT_ERR"] + "\\n"); sys.exit(254)
     os.makedirs(os.path.dirname(obj), exist_ok=True)
     shutil.copy(opt["--body"], obj)
     meta = {}
@@ -330,6 +332,14 @@ def test_publish_uploads_artifact_then_record_then_latest(env: Env) -> None:
     ]
     assert CANARY not in out(r)
     assert all(CANARY not in ln for ln in env.log("aws.log") + env.log("release.log") + env.log("minisign.log"))
+
+
+def test_refused_upload_reports_the_aws_error_after_its_blank_first_line(env: Env) -> None:
+    env.build_out()
+    msg = "aws: [ERROR]: An error occurred (AccessDenied) when calling the PutObject operation: Access Denied"
+    r = publish(env, env={"STUB_PUT_ERR": msg})
+    assert r.returncode != 0 and "s3_put_failed" in out(r) and msg in out(r)
+    assert env.puts() == [] and CANARY not in out(r)
 
 
 def test_publish_without_updater_key_stops_before_anything(env: Env) -> None:
