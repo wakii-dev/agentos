@@ -160,7 +160,7 @@ def test_versions_and_changelog_agree():
     assert overlay["workflows"][fx.WF]["version"] == "1.13.0"  # #2535: 1.13.0 (không lỗi ⇒ Support Request); #2518: 1.12.0 (dòng đội quyết định giao đội); #2406
     ext = next(t for t in overlay["pack"]["tables"] if t["name"] == "ams_w2_conclusions")
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
-    assert ext["version"] == table["version"] == "1.47.0"
+    assert ext["version"] == table["version"] == "1.48.0"
     for comments in (pack["_comment"], overlay["pack"]["_comment"]):
         assert sum(c.startswith("#2515 (2026-11-26") for c in comments) == 1
     steps = fx.steps(pack)

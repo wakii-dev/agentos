@@ -122,7 +122,8 @@
     "#2537 (2026-11-27, trace TADS-67775 / TADS-67776): (1) W1-02 1.52.0 — s02e_transform.epic_ok thêm «not monitor_only_on»: lượt chỉ gắn Monitor không ghi Epic (PL đã không ghi), Epic chỉ ghi ở lượt kết luận. (3) W1-01 1.71.0 — s08c_confirm_facts.unlisted_users / unlisted_note: bình luận có từ đồng ý của username NGOÀI ams_confirmers (không phải reporter, không phải câu nhờ của bot), khi chưa có xác nhận hợp lệ ⇒ câu hỏi lại mở bằng «xác nhận của [~x] chưa được ghi nhận vì không thuộc danh sách người được duyệt; …». Câu mới chỉ gửi một lần (chống lặp của ams_requester_ask_text); use case không có ams_confirmers không đổi. Kèm: s08c.listed_hits dùng đúng regex của approval_word (bản #2497 escape sai «\bcf\b» ⇒ bình luận chỉ «cf» của người trong danh sách không được tính).",
     "#2389 (2026-11-27, owner duyệt gộp !785, spec ams-inc-02-2-aegis AD-26, đối chiếu sheet Use case/Bước): ams_use_case_keywords 1.18.0 (W1-01 1.72.0) tách rõ INC-02.2 (thông số / thông tin sản phẩm / chi tiết sản phẩm, dòng lỗi/sai/thiếu + thông số/thông tin sản phẩm trọng số 1.0) khỏi INC-02.3 (lỗi UI: giữ 5 dòng sheet lỗi UI / padding / layout / title / hình ảnh sản phẩm + bổ sung font / cỡ chữ / căn lề / vỡ-lệch giao diện / màu chữ-nền, tất cả có none_of loại trừ «thông số» và dòng «hình ảnh sản phẩm» loại trừ thêm «thông tin sản phẩm»). Hết hoà điểm 0.5 ở «Sai thông số hình ảnh sản phẩm» (⇒ INC-02.2).",
     "#2576 (2026-11-30, B; trace TADS-67795 / TADS-67794): W1-01 1.84.0 — (4) s05r_reread_comments: đọc lại bình luận ngay trước s05a_ask_text ⇒ lượt chạy song song (quét + Hỏi đáp) không gửi trùng câu hỏi lại. (5) Lời từ chối của người trong ams_confirmers (mẫu cố định trên chữ bỏ dấu: không/ko/k + confirm/comfirm/cf/đồng ý/duyệt/xoá/huỷ, từ chối, reject; xét TRƯỚC đồng ý; ý kiến MỚI NHẤT của người trong danh sách thắng) + có dòng ở bảng mới ams_confirm_refusals ⇒ không hỏi lại; s07r_refused_handoff giao W1-02 kết luận (PL / Epic theo ams_use_case_fields, reply_text = «Dear anh/chị [~reporter], <reply>», reply_only, reply_to_testing ⇒ 3. Testing). Lời từ chối của người ngoài danh sách ⇒ câu hỏi lại nêu một lần «ý kiến không đồng ý của [~x] chưa được ghi nhận vì anh/chị ấy không thuộc danh sách người có quyền xác nhận». Lời đồng ý chứa chữ «confirm» trong câu từ chối («không confirm») không còn bị tính là đồng ý.",
-    "#2604 (2026-12-01, B; trace TADS-67883 / TADS-67895): W1-02 1.56.0 — s08_reply_handoff / s08k_reply_handoff đọc ${reply_result?} / ${reply_cause?} (reply_text đủ, #2497) ⇒ nhánh CSKH từ chối của SR-04.2 không còn failed UNRESOLVED_REFERENCE. W1-01 1.86.0 — từ đồng ý thêm: dong y, xac nhan, duyet, chap thuan (không dấu), comfirm/cofirm/confim, ok/oke/okie/okay, «xoá đi / xoá giúp»; từ chối thêm chữ phủ định chưa, đừng, không được, thôi, khỏi (+ oke/okie/okay) ⇒ «chưa đồng ý» là từ chối (xét trước đồng ý), không còn bị tính là đồng ý."
+    "#2604 (2026-12-01, B; trace TADS-67883 / TADS-67895): W1-02 1.56.0 — s08_reply_handoff / s08k_reply_handoff đọc ${reply_result?} / ${reply_cause?} (reply_text đủ, #2497) ⇒ nhánh CSKH từ chối của SR-04.2 không còn failed UNRESOLVED_REFERENCE. W1-01 1.86.0 — từ đồng ý thêm: dong y, xac nhan, duyet, chap thuan (không dấu), comfirm/cofirm/confim, ok/oke/okie/okay, «xoá đi / xoá giúp»; từ chối thêm chữ phủ định chưa, đừng, không được, thôi, khỏi (+ oke/okie/okay) ⇒ «chưa đồng ý» là từ chối (xét trước đồng ý), không còn bị tính là đồng ý.",
+    "#2536 (INC-24.1 đơn ecom đã thanh toán / đẩy COD / hoàn tất mà vẫn phân công về sale ecom, LC / TADS; chủ chốt 30/11: dòng W1 đi cùng MR của use case; chủ chọn 01/12: làm luôn phần còn lại của T-5 trong MR này): W1-01 1.87.0 (trên 1.86.0 của #2604 của #2578) — (1) ams_required_fields 1.5.0: THÊM hai hàng INC-24.1 ngay sau INC-14.1: ảnh lỗi đính kèm (image_attachment) và mã đơn ecom 23 chữ số `(?<![0-9])[0-9]{23}(?![0-9])` (đơn ecom luôn 23 số, không nhận SO ngắn như INC-14.1). (2) ams_use_case_routes 1.17.0: INC-24.1 → wf_ams_inc_24_1 (needs_confirmation 0, concludes true); s07c_action.allowed_targets thêm wf_ams_inc_24_1 (published, luật derive published_routes). (3) ams_use_case_keywords 1.28.0: hai dòng TADS — «phân công» + «sale ecom» (trọng số 2) và «phân công» + «đã thanh toán / đẩy COD / hoàn tất» (trọng số 1); cả hai none_of «tư vấn» và «không / chưa (tự) (được) phân công» để không lấy ticket INC-24.02. (4) ams_use_case_fields 1.32.0: TADS · INC-24.1 monitor_only, PL / Epic để trống (OQ-8). Hàng cũ không đổi (spec ams-inc-24-1-aegis R-13, T-5)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -318,6 +319,12 @@
           "use_case": "INC-14.1",
           "needs_confirmation": 0,
           "workflow_id": "wf_ams_inc_14_1",
+          "concludes": true
+        },
+        {
+          "use_case": "INC-24.1",
+          "needs_confirmation": 0,
+          "workflow_id": "wf_ams_inc_24_1",
           "concludes": true
         },
         {
@@ -633,7 +640,7 @@
           "concludes": true
         }
       ],
-      "version": "1.16.0"
+      "version": "1.17.0"
     },
     {
       "name": "ams_ask_styles",
@@ -1673,6 +1680,32 @@
           "none_of": [],
           "weight": 1,
           "project": ""
+        },
+        {
+          "use_case": "INC-24.1",
+          "all_of": [
+            "(?i)phân\\s+công",
+            "(?i)sale\\s*-?\\s*ecom"
+          ],
+          "none_of": [
+            "(?i)tư\\s+vấn",
+            "(?i)(?<![^\\W_])(không|chưa|ko|k)\\s+((tự\\s+(động\\s+)?)|(được\\s+))*phân\\s+công"
+          ],
+          "weight": 2,
+          "project": "TADS"
+        },
+        {
+          "use_case": "INC-24.1",
+          "all_of": [
+            "(?i)phân\\s+công",
+            "(?i)đã\\s+thanh\\s+toán|đẩy\\s+COD|hoàn\\s+tất"
+          ],
+          "none_of": [
+            "(?i)tư\\s+vấn",
+            "(?i)(?<![^\\W_])(không|chưa|ko|k)\\s+((tự\\s+(động\\s+)?)|(được\\s+))*phân\\s+công"
+          ],
+          "weight": 1,
+          "project": "TADS"
         },
         {
           "use_case": "INC-15.1",
@@ -3667,7 +3700,7 @@
           "project": "FADS"
         }
       ],
-      "version": "1.27.0"
+      "version": "1.28.0"
     },
     {
       "columns": [
@@ -3940,6 +3973,15 @@
           "monitor_ams_required": false
         },
         {
+          "project": "TADS",
+          "use_case": "INC-24.1",
+          "pl": "",
+          "epic": "",
+          "assignee": "",
+          "monitor_only": true,
+          "monitor_ams_required": false
+        },
+        {
           "project": "FADS",
           "use_case": "INC-21.1",
           "pl": "",
@@ -4057,7 +4099,7 @@
           "monitor_ams_required": false
         }
       ],
-      "version": "1.31.0"
+      "version": "1.32.0"
     },
     {
       "columns": [
@@ -4719,6 +4761,24 @@
           "tier": ""
         },
         {
+          "use_case": "INC-24.1",
+          "field": "image",
+          "label": "ảnh lỗi đính kèm (đơn hàng, màn Quản lý phân công)",
+          "pattern": "",
+          "source": "image_attachment",
+          "ask": "thiếu ảnh lỗi đính kèm (đơn hàng, màn Quản lý phân công)",
+          "tier": ""
+        },
+        {
+          "use_case": "INC-24.1",
+          "field": "order_code",
+          "label": "mã đơn hàng ecom (23 chữ số)",
+          "pattern": "(?<![0-9])[0-9]{23}(?![0-9])",
+          "source": "text",
+          "ask": "thiếu mã đơn hàng ecom (23 chữ số)",
+          "tier": ""
+        },
+        {
           "use_case": "INC-15.2",
           "field": "order_code",
           "label": "mã đơn hàng",
@@ -4944,7 +5004,7 @@
           "tier": ""
         }
       ],
-      "version": "1.4.3"
+      "version": "1.5.0"
     },
     {
       "name": "ams_line_evidence",
@@ -6952,6 +7012,7 @@
                 "wf_ams_inc_08_1",
                 "wf_ams_inc_10_1",
                 "wf_ams_inc_14_1",
+                "wf_ams_inc_24_1",
                 "wf_ams_inc_15_1",
                 "wf_ams_inc_15_2",
                 "wf_ams_inc_21_1",
@@ -7306,7 +7367,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.86.4"
+      "version": "1.87.0"
     },
     {
       "data_classes": [

@@ -42,7 +42,7 @@ def _run(tmp_path: Path, golden: Path, tenant: str, **engine_kw) -> tuple[int, d
 
 
 def test_every_workflow_names_its_golden_and_the_files_load():
-    assert len(WORKFLOWS) == 26 and len(RUNS) == 27  # + SR-02.2 VAC (#2087, long_chau); + SR-02.1 VAC (#2086, long_chau); + INC-06.1 (#2025, moved from W4); + SR-24.01 (#2205); + INC-13.1 (#2293, moved from W3), INC-19.1 (#2219, moved from W3), SR-22.1 (#2132), INC-21.1, SR-22.3 (#2077), SR-23.2 (#2084), SR-23.3 (#2085), SR-23.1 (#2126), SR-22.2 (#2090)
+    assert len(WORKFLOWS) == 27 and len(RUNS) == 28  # + INC-24.1 (#2536, long_chau); + SR-02.2 VAC (#2087, long_chau); + SR-02.1 VAC (#2086, long_chau); + INC-06.1 (#2025, moved from W4); + SR-24.01 (#2205); + INC-13.1 (#2293, moved from W3), INC-19.1 (#2219, moved from W3), SR-22.1 (#2132), INC-21.1, SR-22.3 (#2077), SR-23.2 (#2084), SR-23.3 (#2085), SR-23.1 (#2126), SR-22.2 (#2090)
     for wf in _pack()["workflows"]:
         assert wf["golden"] == f"services/tests/fixtures/workflow_golden/{wf['id']}.jsonl"
         for name in (wf["id"], f"{wf['id']}_broken"):

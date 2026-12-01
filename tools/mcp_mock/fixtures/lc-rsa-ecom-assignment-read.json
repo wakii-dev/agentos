@@ -4,7 +4,8 @@
   "_comment": [
     "aegis lc-rsa-ecom-assignment-read (aegis MR !438 MERGED 27/11/2026; arg page aegis#468; agentos #2536 INC-24.1, spec ams-inc-24-1-aegis R-12 / T-0d): ONE tool on lc-rsa-ecom-processing, auth lc-sso-user tenant lc. getOrderTickets(orderCode, page?) = GET /api/v1/es/tickets?perPage=10&queryKey=<orderCode>[&page=<page>] (screen Phân công; page left out = page 1) → {total, tickets[]} (allowlist of the aegis response.select, keys in its order; every field optional and nullable).",
     "queryKey is a FREE-TEXT search: tickets of other orders / requests come back too; a caller keeps the rows whose refCode equals the order code. Picked by orderCode|page (page left out = the orderCode key; page 1 falls back to it).",
-    "SYNTHETIC: orders 99001…24xx of a non-existent mock shop. Default (any other code) = {total: 0, tickets: []}. 99001…2401: one ticket, assigned 2026-11-20T02:30Z. 99001…2402: total 12 — page 1 has 10 tickets of other refs, page 2 has the order's two tickets (one with assignedAt empty, one assigned 03:30Z), page 3 is empty. Cut at aegis: customerPhone, customerName, every employee *Name, detail.content / note, refLink, ids."
+    "SYNTHETIC: orders 99001…24xx of a non-existent mock shop. Default (any other code) = {total: 0, tickets: []}. 99001…2401: one ticket, assigned 2026-11-20T02:30Z. 99001…2402: total 12 — page 1 has 10 tickets of other refs, page 2 has the order's two tickets (one with assignedAt empty, one assigned 03:30Z), page 3 is empty. Cut at aegis: customerPhone, customerName, every employee *Name, detail.content / note, refLink, ids.",
+    "T-4 golden (ADD only): …2411 one ticket 03:15Z · …2412 one ticket 02:00Z · …2420 a ticket of another order …2492 at 05:00Z, a type-1 request with the order's own refCode at 06:00Z and the order's type-2 ticket at 02:00Z · …2421 two tickets 01:00Z / 04:00Z · …2423 = 503 · …2424 / 2427 / 2428 one ticket 02:00Z · …2425 one ticket with no assignedAt · …2417 / 2418 / 2419 / 2429 total 60, pages 1…5 (2418 page 1 has the order's ticket at 01:00Z, 2419 / 2429 at 05:00Z; every other ticket belongs to another ref)."
   ],
   "wire": {
     "mcp_path": "/mcp/lc-rsa-ecom-assignment-read",
@@ -775,6 +776,2054 @@
         "99001000000000000002402|3": {
           "total": 12,
           "tickets": []
+        },
+        "99001000000000000002411": {
+          "total": 1,
+          "tickets": [
+            {
+              "refCode": "99001000000000000002411",
+              "type": 2,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-11",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T03:15:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": "EMP-MOCK-11",
+              "processedAt": "2026-11-20T03:20:00.000Z",
+              "finishedByCode": "EMP-MOCK-11",
+              "finishedAt": "2026-11-20T03:40:00.000Z",
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T00:30:00.000Z",
+              "updatedAt": "2026-11-20T03:15:00.000Z",
+              "refCreatedAt": "2026-11-20T00:30:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T00:30:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-11",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T03:15:00.000Z"
+                }
+              ]
+            }
+          ]
+        },
+        "99001000000000000002412": {
+          "total": 1,
+          "tickets": [
+            {
+              "refCode": "99001000000000000002412",
+              "type": 2,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-12",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T02:00:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T00:30:00.000Z",
+              "updatedAt": "2026-11-20T02:00:00.000Z",
+              "refCreatedAt": "2026-11-20T00:30:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T00:30:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-12",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T02:00:00.000Z"
+                }
+              ]
+            }
+          ]
+        },
+        "99001000000000000002420": {
+          "total": 3,
+          "tickets": [
+            {
+              "refCode": "99001000000000000002492",
+              "type": 2,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-92",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T05:00:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T00:30:00.000Z",
+              "updatedAt": "2026-11-20T05:00:00.000Z",
+              "refCreatedAt": "2026-11-20T00:30:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T00:30:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-92",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T05:00:00.000Z"
+                }
+              ]
+            },
+            {
+              "refCode": "99001000000000000002420",
+              "type": 1,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-93",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T06:00:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T00:30:00.000Z",
+              "updatedAt": "2026-11-20T06:00:00.000Z",
+              "refCreatedAt": "2026-11-20T00:30:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T00:30:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-93",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T06:00:00.000Z"
+                }
+              ]
+            },
+            {
+              "refCode": "99001000000000000002420",
+              "type": 2,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-20",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T02:00:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T00:30:00.000Z",
+              "updatedAt": "2026-11-20T02:00:00.000Z",
+              "refCreatedAt": "2026-11-20T00:30:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T00:30:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-20",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T02:00:00.000Z"
+                }
+              ]
+            }
+          ]
+        },
+        "99001000000000000002421": {
+          "total": 2,
+          "tickets": [
+            {
+              "refCode": "99001000000000000002421",
+              "type": 2,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-21A",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T01:00:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T00:30:00.000Z",
+              "updatedAt": "2026-11-20T01:00:00.000Z",
+              "refCreatedAt": "2026-11-20T00:30:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T00:30:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-21A",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T01:00:00.000Z"
+                }
+              ]
+            },
+            {
+              "refCode": "99001000000000000002421",
+              "type": 2,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-21B",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T04:00:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T00:30:00.000Z",
+              "updatedAt": "2026-11-20T04:00:00.000Z",
+              "refCreatedAt": "2026-11-20T00:30:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T00:30:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-21B",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T04:00:00.000Z"
+                }
+              ]
+            }
+          ]
+        },
+        "99001000000000000002423": {
+          "$tool_error": "call failed, status: 503, response: Service Unavailable (mock)"
+        },
+        "99001000000000000002424": {
+          "total": 1,
+          "tickets": [
+            {
+              "refCode": "99001000000000000002424",
+              "type": 2,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-24",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T02:00:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T00:30:00.000Z",
+              "updatedAt": "2026-11-20T02:00:00.000Z",
+              "refCreatedAt": "2026-11-20T00:30:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T00:30:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-24",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T02:00:00.000Z"
+                }
+              ]
+            }
+          ]
+        },
+        "99001000000000000002425": {
+          "total": 1,
+          "tickets": [
+            {
+              "refCode": "99001000000000000002425",
+              "type": 2,
+              "subType": 0,
+              "status": 1,
+              "employeeCode": null,
+              "assignedByCode": null,
+              "assignedAt": null,
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T00:30:00.000Z",
+              "updatedAt": "2026-11-20T00:30:00.000Z",
+              "refCreatedAt": "2026-11-20T00:30:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.created",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T00:30:00.000Z"
+                }
+              ]
+            }
+          ]
+        },
+        "99001000000000000002427": {
+          "total": 1,
+          "tickets": [
+            {
+              "refCode": "99001000000000000002427",
+              "type": 2,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-27",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T02:00:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T00:30:00.000Z",
+              "updatedAt": "2026-11-20T02:00:00.000Z",
+              "refCreatedAt": "2026-11-20T00:30:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T00:30:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-27",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T02:00:00.000Z"
+                }
+              ]
+            }
+          ]
+        },
+        "99001000000000000002428": {
+          "total": 1,
+          "tickets": [
+            {
+              "refCode": "99001000000000000002428",
+              "type": 2,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-28",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T02:00:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T00:30:00.000Z",
+              "updatedAt": "2026-11-20T02:00:00.000Z",
+              "refCreatedAt": "2026-11-20T00:30:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T00:30:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-28",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T02:00:00.000Z"
+                }
+              ]
+            }
+          ]
+        },
+        "99001000000000000002417": {
+          "total": 60,
+          "tickets": [
+            {
+              "refCode": "99001000000000000009010",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O0",
+              "assignedAt": "2026-11-20T00:40:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241711",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O1",
+              "assignedAt": "2026-11-20T01:51:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009012",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O2",
+              "assignedAt": "2026-11-20T02:42:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241713",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O3",
+              "assignedAt": "2026-11-20T03:53:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009014",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O4",
+              "assignedAt": "2026-11-20T04:44:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241715",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O5",
+              "assignedAt": "2026-11-20T05:55:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009016",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O6",
+              "assignedAt": "2026-11-20T00:46:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241717",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O7",
+              "assignedAt": "2026-11-20T01:57:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009018",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O8",
+              "assignedAt": "2026-11-20T02:48:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241719",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O9",
+              "assignedAt": "2026-11-20T03:59:00.000Z"
+            }
+          ]
+        },
+        "99001000000000000002417|2": {
+          "total": 60,
+          "tickets": [
+            {
+              "refCode": "99001000000000000009020",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O0",
+              "assignedAt": "2026-11-20T00:40:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241721",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O1",
+              "assignedAt": "2026-11-20T01:51:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009022",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O2",
+              "assignedAt": "2026-11-20T02:42:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241723",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O3",
+              "assignedAt": "2026-11-20T03:53:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009024",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O4",
+              "assignedAt": "2026-11-20T04:44:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241725",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O5",
+              "assignedAt": "2026-11-20T05:55:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009026",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O6",
+              "assignedAt": "2026-11-20T00:46:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241727",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O7",
+              "assignedAt": "2026-11-20T01:57:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009028",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O8",
+              "assignedAt": "2026-11-20T02:48:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241729",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O9",
+              "assignedAt": "2026-11-20T03:59:00.000Z"
+            }
+          ]
+        },
+        "99001000000000000002417|3": {
+          "total": 60,
+          "tickets": [
+            {
+              "refCode": "99001000000000000009030",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O0",
+              "assignedAt": "2026-11-20T00:40:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241731",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O1",
+              "assignedAt": "2026-11-20T01:51:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009032",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O2",
+              "assignedAt": "2026-11-20T02:42:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241733",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O3",
+              "assignedAt": "2026-11-20T03:53:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009034",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O4",
+              "assignedAt": "2026-11-20T04:44:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241735",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O5",
+              "assignedAt": "2026-11-20T05:55:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009036",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O6",
+              "assignedAt": "2026-11-20T00:46:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241737",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O7",
+              "assignedAt": "2026-11-20T01:57:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009038",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O8",
+              "assignedAt": "2026-11-20T02:48:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241739",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O9",
+              "assignedAt": "2026-11-20T03:59:00.000Z"
+            }
+          ]
+        },
+        "99001000000000000002417|4": {
+          "total": 60,
+          "tickets": [
+            {
+              "refCode": "99001000000000000009040",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O0",
+              "assignedAt": "2026-11-20T00:40:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241741",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O1",
+              "assignedAt": "2026-11-20T01:51:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009042",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O2",
+              "assignedAt": "2026-11-20T02:42:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241743",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O3",
+              "assignedAt": "2026-11-20T03:53:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009044",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O4",
+              "assignedAt": "2026-11-20T04:44:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241745",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O5",
+              "assignedAt": "2026-11-20T05:55:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009046",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O6",
+              "assignedAt": "2026-11-20T00:46:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241747",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O7",
+              "assignedAt": "2026-11-20T01:57:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009048",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O8",
+              "assignedAt": "2026-11-20T02:48:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241749",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O9",
+              "assignedAt": "2026-11-20T03:59:00.000Z"
+            }
+          ]
+        },
+        "99001000000000000002417|5": {
+          "total": 60,
+          "tickets": [
+            {
+              "refCode": "99001000000000000009050",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O0",
+              "assignedAt": "2026-11-20T00:40:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241751",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O1",
+              "assignedAt": "2026-11-20T01:51:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009052",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O2",
+              "assignedAt": "2026-11-20T02:42:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241753",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O3",
+              "assignedAt": "2026-11-20T03:53:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009054",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O4",
+              "assignedAt": "2026-11-20T04:44:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241755",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O5",
+              "assignedAt": "2026-11-20T05:55:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009056",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O6",
+              "assignedAt": "2026-11-20T00:46:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241757",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O7",
+              "assignedAt": "2026-11-20T01:57:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009058",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O8",
+              "assignedAt": "2026-11-20T02:48:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241759",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O9",
+              "assignedAt": "2026-11-20T03:59:00.000Z"
+            }
+          ]
+        },
+        "99001000000000000002418": {
+          "total": 60,
+          "tickets": [
+            {
+              "refCode": "99001000000000000002418",
+              "type": 2,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-18",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T01:00:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T00:30:00.000Z",
+              "updatedAt": "2026-11-20T01:00:00.000Z",
+              "refCreatedAt": "2026-11-20T00:30:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T00:30:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-18",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T01:00:00.000Z"
+                }
+              ]
+            },
+            {
+              "refCode": "99001000000000000009010",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O0",
+              "assignedAt": "2026-11-20T00:40:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241811",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O1",
+              "assignedAt": "2026-11-20T01:51:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009012",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O2",
+              "assignedAt": "2026-11-20T02:42:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241813",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O3",
+              "assignedAt": "2026-11-20T03:53:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009014",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O4",
+              "assignedAt": "2026-11-20T04:44:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241815",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O5",
+              "assignedAt": "2026-11-20T05:55:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009016",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O6",
+              "assignedAt": "2026-11-20T00:46:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241817",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O7",
+              "assignedAt": "2026-11-20T01:57:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009018",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O8",
+              "assignedAt": "2026-11-20T02:48:00.000Z"
+            }
+          ]
+        },
+        "99001000000000000002418|2": {
+          "total": 60,
+          "tickets": [
+            {
+              "refCode": "99001000000000000009020",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O0",
+              "assignedAt": "2026-11-20T00:40:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241821",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O1",
+              "assignedAt": "2026-11-20T01:51:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009022",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O2",
+              "assignedAt": "2026-11-20T02:42:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241823",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O3",
+              "assignedAt": "2026-11-20T03:53:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009024",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O4",
+              "assignedAt": "2026-11-20T04:44:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241825",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O5",
+              "assignedAt": "2026-11-20T05:55:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009026",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O6",
+              "assignedAt": "2026-11-20T00:46:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241827",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O7",
+              "assignedAt": "2026-11-20T01:57:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009028",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O8",
+              "assignedAt": "2026-11-20T02:48:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241829",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O9",
+              "assignedAt": "2026-11-20T03:59:00.000Z"
+            }
+          ]
+        },
+        "99001000000000000002418|3": {
+          "total": 60,
+          "tickets": [
+            {
+              "refCode": "99001000000000000009030",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O0",
+              "assignedAt": "2026-11-20T00:40:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241831",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O1",
+              "assignedAt": "2026-11-20T01:51:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009032",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O2",
+              "assignedAt": "2026-11-20T02:42:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241833",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O3",
+              "assignedAt": "2026-11-20T03:53:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009034",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O4",
+              "assignedAt": "2026-11-20T04:44:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241835",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O5",
+              "assignedAt": "2026-11-20T05:55:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009036",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O6",
+              "assignedAt": "2026-11-20T00:46:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241837",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O7",
+              "assignedAt": "2026-11-20T01:57:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009038",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O8",
+              "assignedAt": "2026-11-20T02:48:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241839",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O9",
+              "assignedAt": "2026-11-20T03:59:00.000Z"
+            }
+          ]
+        },
+        "99001000000000000002418|4": {
+          "total": 60,
+          "tickets": [
+            {
+              "refCode": "99001000000000000009040",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O0",
+              "assignedAt": "2026-11-20T00:40:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241841",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O1",
+              "assignedAt": "2026-11-20T01:51:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009042",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O2",
+              "assignedAt": "2026-11-20T02:42:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241843",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O3",
+              "assignedAt": "2026-11-20T03:53:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009044",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O4",
+              "assignedAt": "2026-11-20T04:44:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241845",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O5",
+              "assignedAt": "2026-11-20T05:55:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009046",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O6",
+              "assignedAt": "2026-11-20T00:46:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241847",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O7",
+              "assignedAt": "2026-11-20T01:57:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009048",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O8",
+              "assignedAt": "2026-11-20T02:48:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241849",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O9",
+              "assignedAt": "2026-11-20T03:59:00.000Z"
+            }
+          ]
+        },
+        "99001000000000000002418|5": {
+          "total": 60,
+          "tickets": [
+            {
+              "refCode": "99001000000000000009050",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O0",
+              "assignedAt": "2026-11-20T00:40:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241851",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O1",
+              "assignedAt": "2026-11-20T01:51:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009052",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O2",
+              "assignedAt": "2026-11-20T02:42:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241853",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O3",
+              "assignedAt": "2026-11-20T03:53:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009054",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O4",
+              "assignedAt": "2026-11-20T04:44:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241855",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O5",
+              "assignedAt": "2026-11-20T05:55:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009056",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O6",
+              "assignedAt": "2026-11-20T00:46:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241857",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O7",
+              "assignedAt": "2026-11-20T01:57:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009058",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O8",
+              "assignedAt": "2026-11-20T02:48:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241859",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O9",
+              "assignedAt": "2026-11-20T03:59:00.000Z"
+            }
+          ]
+        },
+        "99001000000000000002419": {
+          "total": 60,
+          "tickets": [
+            {
+              "refCode": "99001000000000000002419",
+              "type": 2,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-19",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T05:00:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T00:30:00.000Z",
+              "updatedAt": "2026-11-20T05:00:00.000Z",
+              "refCreatedAt": "2026-11-20T00:30:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T00:30:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-19",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T05:00:00.000Z"
+                }
+              ]
+            },
+            {
+              "refCode": "99001000000000000009010",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O0",
+              "assignedAt": "2026-11-20T00:40:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241911",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O1",
+              "assignedAt": "2026-11-20T01:51:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009012",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O2",
+              "assignedAt": "2026-11-20T02:42:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241913",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O3",
+              "assignedAt": "2026-11-20T03:53:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009014",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O4",
+              "assignedAt": "2026-11-20T04:44:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241915",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O5",
+              "assignedAt": "2026-11-20T05:55:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009016",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O6",
+              "assignedAt": "2026-11-20T00:46:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241917",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O7",
+              "assignedAt": "2026-11-20T01:57:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009018",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O8",
+              "assignedAt": "2026-11-20T02:48:00.000Z"
+            }
+          ]
+        },
+        "99001000000000000002419|2": {
+          "total": 60,
+          "tickets": [
+            {
+              "refCode": "99001000000000000009020",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O0",
+              "assignedAt": "2026-11-20T00:40:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241921",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O1",
+              "assignedAt": "2026-11-20T01:51:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009022",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O2",
+              "assignedAt": "2026-11-20T02:42:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241923",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O3",
+              "assignedAt": "2026-11-20T03:53:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009024",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O4",
+              "assignedAt": "2026-11-20T04:44:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241925",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O5",
+              "assignedAt": "2026-11-20T05:55:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009026",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O6",
+              "assignedAt": "2026-11-20T00:46:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241927",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O7",
+              "assignedAt": "2026-11-20T01:57:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009028",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O8",
+              "assignedAt": "2026-11-20T02:48:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241929",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O9",
+              "assignedAt": "2026-11-20T03:59:00.000Z"
+            }
+          ]
+        },
+        "99001000000000000002419|3": {
+          "total": 60,
+          "tickets": [
+            {
+              "refCode": "99001000000000000009030",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O0",
+              "assignedAt": "2026-11-20T00:40:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241931",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O1",
+              "assignedAt": "2026-11-20T01:51:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009032",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O2",
+              "assignedAt": "2026-11-20T02:42:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241933",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O3",
+              "assignedAt": "2026-11-20T03:53:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009034",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O4",
+              "assignedAt": "2026-11-20T04:44:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241935",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O5",
+              "assignedAt": "2026-11-20T05:55:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009036",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O6",
+              "assignedAt": "2026-11-20T00:46:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241937",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O7",
+              "assignedAt": "2026-11-20T01:57:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009038",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O8",
+              "assignedAt": "2026-11-20T02:48:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241939",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O9",
+              "assignedAt": "2026-11-20T03:59:00.000Z"
+            }
+          ]
+        },
+        "99001000000000000002419|4": {
+          "total": 60,
+          "tickets": [
+            {
+              "refCode": "99001000000000000009040",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O0",
+              "assignedAt": "2026-11-20T00:40:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241941",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O1",
+              "assignedAt": "2026-11-20T01:51:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009042",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O2",
+              "assignedAt": "2026-11-20T02:42:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241943",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O3",
+              "assignedAt": "2026-11-20T03:53:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009044",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O4",
+              "assignedAt": "2026-11-20T04:44:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241945",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O5",
+              "assignedAt": "2026-11-20T05:55:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009046",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O6",
+              "assignedAt": "2026-11-20T00:46:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241947",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O7",
+              "assignedAt": "2026-11-20T01:57:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009048",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O8",
+              "assignedAt": "2026-11-20T02:48:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241949",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O9",
+              "assignedAt": "2026-11-20T03:59:00.000Z"
+            }
+          ]
+        },
+        "99001000000000000002419|5": {
+          "total": 60,
+          "tickets": [
+            {
+              "refCode": "99001000000000000009050",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O0",
+              "assignedAt": "2026-11-20T00:40:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241951",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O1",
+              "assignedAt": "2026-11-20T01:51:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009052",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O2",
+              "assignedAt": "2026-11-20T02:42:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241953",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O3",
+              "assignedAt": "2026-11-20T03:53:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009054",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O4",
+              "assignedAt": "2026-11-20T04:44:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241955",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O5",
+              "assignedAt": "2026-11-20T05:55:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009056",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O6",
+              "assignedAt": "2026-11-20T00:46:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241957",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O7",
+              "assignedAt": "2026-11-20T01:57:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009058",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O8",
+              "assignedAt": "2026-11-20T02:48:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-241959",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O9",
+              "assignedAt": "2026-11-20T03:59:00.000Z"
+            }
+          ]
+        },
+        "99001000000000000002429": {
+          "total": 60,
+          "tickets": [
+            {
+              "refCode": "99001000000000000002429",
+              "type": 2,
+              "subType": 0,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-29",
+              "assignedByCode": "EMP-MOCK-LEAD",
+              "assignedAt": "2026-11-20T05:00:00.000Z",
+              "assignedTargetAt": null,
+              "processedByCode": null,
+              "processedAt": null,
+              "finishedByCode": null,
+              "finishedAt": null,
+              "calledOutAt": null,
+              "createdByCode": "EMP-MOCK-SYS",
+              "createdAt": "2026-11-20T00:30:00.000Z",
+              "updatedAt": "2026-11-20T05:00:00.000Z",
+              "refCreatedAt": "2026-11-20T00:30:00.000Z",
+              "isLateAssigned": false,
+              "isLateProcessing": false,
+              "isLateCallOut": false,
+              "eventName": "lc.rsa.ecom.tickets.assigned",
+              "leaderCode": "",
+              "histories": [
+                {
+                  "status": 1,
+                  "employeeCode": null,
+                  "createdByCode": "EMP-MOCK-SYS",
+                  "createdAt": "2026-11-20T00:30:00.000Z"
+                },
+                {
+                  "status": 2,
+                  "employeeCode": "EMP-MOCK-29",
+                  "createdByCode": "EMP-MOCK-LEAD",
+                  "createdAt": "2026-11-20T05:00:00.000Z"
+                }
+              ]
+            },
+            {
+              "refCode": "99001000000000000009010",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O0",
+              "assignedAt": "2026-11-20T00:40:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-242911",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O1",
+              "assignedAt": "2026-11-20T01:51:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009012",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O2",
+              "assignedAt": "2026-11-20T02:42:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-242913",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O3",
+              "assignedAt": "2026-11-20T03:53:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009014",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O4",
+              "assignedAt": "2026-11-20T04:44:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-242915",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O5",
+              "assignedAt": "2026-11-20T05:55:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009016",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O6",
+              "assignedAt": "2026-11-20T00:46:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-242917",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O7",
+              "assignedAt": "2026-11-20T01:57:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009018",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O8",
+              "assignedAt": "2026-11-20T02:48:00.000Z"
+            }
+          ]
+        },
+        "99001000000000000002429|2": {
+          "total": 60,
+          "tickets": [
+            {
+              "refCode": "99001000000000000009020",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O0",
+              "assignedAt": "2026-11-20T00:40:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-242921",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O1",
+              "assignedAt": "2026-11-20T01:51:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009022",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O2",
+              "assignedAt": "2026-11-20T02:42:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-242923",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O3",
+              "assignedAt": "2026-11-20T03:53:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009024",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O4",
+              "assignedAt": "2026-11-20T04:44:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-242925",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O5",
+              "assignedAt": "2026-11-20T05:55:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009026",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O6",
+              "assignedAt": "2026-11-20T00:46:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-242927",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O7",
+              "assignedAt": "2026-11-20T01:57:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009028",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O8",
+              "assignedAt": "2026-11-20T02:48:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-242929",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O9",
+              "assignedAt": "2026-11-20T03:59:00.000Z"
+            }
+          ]
+        },
+        "99001000000000000002429|3": {
+          "total": 60,
+          "tickets": [
+            {
+              "refCode": "99001000000000000009030",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O0",
+              "assignedAt": "2026-11-20T00:40:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-242931",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O1",
+              "assignedAt": "2026-11-20T01:51:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009032",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O2",
+              "assignedAt": "2026-11-20T02:42:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-242933",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O3",
+              "assignedAt": "2026-11-20T03:53:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009034",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O4",
+              "assignedAt": "2026-11-20T04:44:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-242935",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O5",
+              "assignedAt": "2026-11-20T05:55:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009036",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O6",
+              "assignedAt": "2026-11-20T00:46:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-242937",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O7",
+              "assignedAt": "2026-11-20T01:57:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009038",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O8",
+              "assignedAt": "2026-11-20T02:48:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-242939",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O9",
+              "assignedAt": "2026-11-20T03:59:00.000Z"
+            }
+          ]
+        },
+        "99001000000000000002429|4": {
+          "total": 60,
+          "tickets": [
+            {
+              "refCode": "99001000000000000009040",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O0",
+              "assignedAt": "2026-11-20T00:40:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-242941",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O1",
+              "assignedAt": "2026-11-20T01:51:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009042",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O2",
+              "assignedAt": "2026-11-20T02:42:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-242943",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O3",
+              "assignedAt": "2026-11-20T03:53:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009044",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O4",
+              "assignedAt": "2026-11-20T04:44:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-242945",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O5",
+              "assignedAt": "2026-11-20T05:55:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009046",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O6",
+              "assignedAt": "2026-11-20T00:46:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-242947",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O7",
+              "assignedAt": "2026-11-20T01:57:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009048",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O8",
+              "assignedAt": "2026-11-20T02:48:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-242949",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O9",
+              "assignedAt": "2026-11-20T03:59:00.000Z"
+            }
+          ]
+        },
+        "99001000000000000002429|5": {
+          "total": 60,
+          "tickets": [
+            {
+              "refCode": "99001000000000000009050",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O0",
+              "assignedAt": "2026-11-20T00:40:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-242951",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O1",
+              "assignedAt": "2026-11-20T01:51:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009052",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O2",
+              "assignedAt": "2026-11-20T02:42:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-242953",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O3",
+              "assignedAt": "2026-11-20T03:53:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009054",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O4",
+              "assignedAt": "2026-11-20T04:44:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-242955",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O5",
+              "assignedAt": "2026-11-20T05:55:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009056",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O6",
+              "assignedAt": "2026-11-20T00:46:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-242957",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O7",
+              "assignedAt": "2026-11-20T01:57:00.000Z"
+            },
+            {
+              "refCode": "99001000000000000009058",
+              "type": 2,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O8",
+              "assignedAt": "2026-11-20T02:48:00.000Z"
+            },
+            {
+              "refCode": "REQ-MOCK-242959",
+              "type": 1,
+              "status": 2,
+              "employeeCode": "EMP-MOCK-O9",
+              "assignedAt": "2026-11-20T03:59:00.000Z"
+            }
+          ]
         }
       },
       "annotations": {
