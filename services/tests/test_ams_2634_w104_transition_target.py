@@ -1,9 +1,9 @@
-"""#2634 — WF-W1-04 1.14.0 picks the Jira transition by its TARGET status (spec
+"""#2634 — WF-W1-04 1.14.1 picks the Jira transition by its TARGET status (spec
 ams-w1-04-transition-target, approved 2026-12-01).
 
 W1-04 1.13.0 picked the transition whose NAME equals ``1. Confirm`` / ``2. In Progress`` /
 ``3. Testing`` (``entry_by_name``); at 8. Re-Open FADS/TADS offer ``281 name "In Progress" →
-to "2. In Progress"``, so nothing moved (FADS-52910 run_4f86101b1dfe49a0). 1.14.0 adds per round
+to "2. In Progress"``, so nothing moved (FADS-52910 run_4f86101b1dfe49a0). 1.14.1 adds per round
 ``s0Xt_target`` (``column_derive@1.0.1``): normalised ``to`` (NBSP / case / spaces, accents
 kept), ids that are positive integers only, several ids for one target ⇒ no pick, no move
 backwards by the rank of the status read at ``s01`` (9. CLOSED / 10. Cancelled never move; an
@@ -14,7 +14,7 @@ Offline, no DB. The REAL steps of the shipped pack: ``s0Xb`` / ``s0Xt`` through 
 (``bind_usage``) and the interpreter, every guard through ``specs.guard.eval_guard_strict`` (as
 the engine runs an effectful step), the run status through ``run_terminal``. Jira is a model:
 the transitions observed on real tickets on 01/12 (``REAL``) and hypothetical lists. Expected
-results are written by hand. Each rule has a mutation test (M1–M6) that edits a COPY of the
+results are written by hand. Each rule has a mutation test (M1–M7, N*) that edits a COPY of the
 pack's steps, asserts the edit happened, and asserts the outcome changes.
 """
 from __future__ import annotations
@@ -34,6 +34,8 @@ ROUNDS = (("s05", "1. Confirm"), ("s06", "2. In Progress"), ("s07", "3. Testing"
 OK, DEG, FAIL, T3 = "succeeded", "degraded", "failed", "3. Testing"
 NBSP = "\u00a0"
 NO_T3 = "không có bước chuyển '3. Testing' sau các vòng chuyển"
+NO_BACK = ("Ticket (trạng thái lúc đọc: 10. Cancelled) đã ở hoặc đã qua trạng thái đích — W1-04 "
+           "không chuyển lùi; AMS kiểm tra trạng thái trên Jira.")
 
 
 def _w104() -> dict:
@@ -236,13 +238,55 @@ CASES = [
     ("E_closed_offers_confirm", "9. CLOSED", jira(**{"9. CLOSED": [R("990", "1. Confirm",
                                                                     "1. Confirm")]}), {},
      (OK, [], "9. CLOSED"), None),
+    # independent review F-4 (N2, N1b, N3, N7)
+    *[(f"bad_id_{label}", RE, jira(**{RE: C + [R(bad, "In Progress", "2. In Progress")]}), {},
+       (DEG, [], RE), NO_T3)
+      for label, bad in (("zero", "0"), ("negative", "-5"), ("leading_zero", "0281"),
+                         ("letters", "abc"), ("eleven_digits", "12345678901"))],
+    *[(f"start_status_{label}_still_blocks_back", start,
+       jira(**{start: C + [R("991", "Back", "1. Confirm"), R("131", "3. Testing", T3)]}), {},
+       (OK, ["131"], T3), None)
+      for label, start in (("nbsp", "2.\u00a0In Progress"), ("spaces", "  2. In   Progress "))],
+    ("ambiguous_round_2_behind_start_no_testing", "2. In Progress",
+     jira(**{"2. In Progress": C + [R("285", "C", "2. In Progress"),
+                                    R("286", "D", "2. In Progress")]}), {},
+     (DEG, [], "2. In Progress"), f"Ticket (trạng thái lúc đọc: 2. In Progress) {NO_T3} — AMS"),
+    # F-2 (spec 2026-12-02): from 3. Testing on, the stop reason is "no move backwards",
+    # whatever Jira offers — an empty list, only Re-Open (real 10. Cancelled list 02/12) or
+    # two transitions to one target
+    ("ambiguous_round_3_from_cancelled_names_no_ambiguity", "10. Cancelled",
+     jira(**{"10. Cancelled": C + [R("287", "E", T3), R("288", "F", T3)]}), {},
+     (DEG, [], "10. Cancelled"), NO_BACK),
+    ("F2_cancelled_real_list", "10. Cancelled",
+     jira(**{"10. Cancelled": C + [R("291", "Re-Open", RE)]}), {}, (DEG, [], "10. Cancelled"),
+     NO_BACK),
+    ("F2_cancelled_empty", "10. Cancelled", jira(**{"10. Cancelled": []}), {},
+     (DEG, [], "10. Cancelled"), NO_BACK),
+    ("F2_cancelled_two_ids_to_confirm", "10. Cancelled",
+     jira(**{"10. Cancelled": C + [R("11", "M1", "1. Confirm"), R("12", "M2", "1. Confirm")]}),
+     {}, (DEG, [], "10. Cancelled"), NO_BACK),
+    ("testing_standard_name_empty_list", T3, jira(**{T3: []}), {}, (OK, [], T3), None),
+    ("closed_standard_name_empty_list", "9. CLOSED", jira(**{"9. CLOSED": []}), {},
+     (OK, [], "9. CLOSED"), None),
+    # accepted limit F-1: a non-standard spelling of 3. Testing / 9. CLOSED misses `unless` and
+    # degrades; since F-2 the sentence is "no move backwards"
+    ("F1_testing_lower_case_degrades", "3. testing", jira(**{"3. testing": []}), {},
+     (DEG, [], "3. testing"),
+     "Ticket (trạng thái lúc đọc: 3. testing) đã ở hoặc đã qua trạng thái đích — W1-04 không "
+     "chuyển lùi; AMS kiểm tra trạng thái trên Jira."),
+    ("F1_closed_spaces_degrades", "  9. CLOSED  ", jira(**{"  9. CLOSED  ": []}), {},
+     (DEG, [], "  9. CLOSED  "),
+     "Ticket (trạng thái lúc đọc:   9. CLOSED  ) đã ở hoặc đã qua trạng thái đích — W1-04 không "
+     "chuyển lùi; AMS kiểm tra trạng thái trên Jira."),
 ]
 BY_ID = {c[0]: c for c in CASES}
 
 
-def _check(got: dict, want: tuple, reason: str | None) -> None:
+def _check(got: dict, want: tuple, reason: str | None, start: str) -> None:
+    """``reason`` None = no reason, else a required part of it. No two spaces in a row, except
+    inside the status name the sentence copies as read (``start``)."""
     assert (got["status"], got["writes"], got["final"]) == want, got
-    assert "  " not in got["error"], got["error"]
+    assert "  " not in got["error"].replace(start, "<status>"), got["error"]
     if reason is None:
         assert got["error"] == "", got["error"]
     else:
@@ -252,7 +296,7 @@ def _check(got: dict, want: tuple, reason: str | None) -> None:
 @pytest.mark.parametrize("case", CASES, ids=[c[0] for c in CASES])
 def test_w1_04_moves_by_target_status(case):
     _cid, start, model, kw, want, reason = case
-    _check(run(model, start, **kw), want, reason)
+    _check(run(model, start, **kw), want, reason, start)
 
 
 def test_the_name_and_read_steps_are_unchanged_and_the_follow_up_stays():
@@ -272,7 +316,7 @@ def test_the_name_and_read_steps_are_unchanged_and_the_follow_up_stays():
         assert move["params"]["transition_id"] == f"${{{r}t_target.rows_derived.0.transition_id}}"
         assert steps[f"{r}t_target"]["skill_ref"] == {"skill_id": "column_derive",
                                                       "version": "1.0.1"}
-    assert _w104()["version"] == "1.14.0"
+    assert _w104()["version"] == "1.14.1"
 
 
 def test_the_pack_lints_the_follow_up_of_every_transition_read():
@@ -285,9 +329,11 @@ def test_the_pack_lints_the_follow_up_of_every_transition_read():
     assert check_follow_ups(_w104(), build_context(), "$") == []
 
 
-# ── M1–M6: each rule is red when reverted (a COPY of the pack's steps) ────────
+# ── M1–M7: each rule is red when reverted (a COPY of the pack's steps) ────────
 
 def _mutate(where: tuple[str, ...], old: str, new: str, *, field: str = "derivations") -> dict:
+    """``field`` "guard" edits the step guard, "derivations" every expression, a column name
+    (e.g. "blocked_cause") only the expression of that column, which must equal ``old``."""
     steps = copy.deepcopy(_steps())
     hits = 0
     for sid in where:
@@ -296,7 +342,10 @@ def _mutate(where: tuple[str, ...], old: str, new: str, *, field: str = "derivat
                 steps[sid]["guard"], hits = steps[sid]["guard"].replace(old, new), hits + 1
             continue
         for d in steps[sid]["params"]["derivations"]:
-            if old in d["expr"]:
+            if field != "derivations":
+                if d["as"] == field and d["expr"] == old:
+                    d["expr"], hits = new, hits + 1
+            elif old in d["expr"]:
                 d["expr"], hits = d["expr"].replace(old, new), hits + 1
     assert hits, f"mutation {old!r} matched nothing — the expression changed"
     return steps
@@ -319,8 +368,38 @@ MUTATIONS = {
     "M5_moves_backwards": (TARGETS, "!= '' and col['start_rank'] <", "!= '' and -1 <",
                            "derivations", ["back_testing_to_in_progress", "closed_offers_testing",
                                            "cancelled_offers_confirm"]),
-    "M6_old_reason_rule": (("s07t_target",), " and col['start_rank'] >= 3", "", "derivations",
-                           ["A_self_loop_no_testing"]),
+    # the reason rule before review lệnh 4: "no move backwards" also for a ticket that has not
+    # reached 3. Testing (start 2. In Progress). A (only a self-loop) and C (an ambiguity behind
+    # the start) must keep "no transition to 3. Testing"; B / C via amb_parts: test_m6_… below
+    "M6_old_reason_rule": (("s07t_target",), "col['start_rank'] >= 3",
+                           "col['start_rank'] >= 2", "blocked_cause",
+                           ["A_self_loop_no_testing", "C_ambiguity_behind_start"]),
+    # F-2 reverted: "no move backwards" only when a transition of round 3 was blocked
+    "M7_blocked_cause_needs_a_blocked_step": (
+        ("s07t_target",), "col['start_rank'] >= 3",
+        "col['transition_id'] != '' and col['start_rank'] >= 3", "blocked_cause",
+        ["F2_cancelled_real_list", "F2_cancelled_empty", "F2_cancelled_two_ids_to_confirm",
+         "ambiguous_round_3_from_cancelled_names_no_ambiguity",
+         "F1_testing_lower_case_degrades"]),
+    # independent review F-4: N2 / N1b / N3 / N7
+    "N2_any_id_shape": (TARGETS, r"'^\\s*([1-9][0-9]{0,9})\\s*$'", r"'^\\s*(\\S+)\\s*$'",
+                        "derivations", ["bad_id_zero", "bad_id_negative", "bad_id_leading_zero",
+                                        "bad_id_letters", "bad_id_eleven_digits"]),
+    # keep upper_text, drop the NBSP → space and the space collapsing of start_status
+    "N1b_start_status_spaces_kept": (TARGETS, "join_text(split_text(upper_text(text_replace("
+                                     "cell_text(col['start_status']), '\\u00a0', ' ')), ' '), "
+                                     "' ')", "upper_text(cell_text(col['start_status']))",
+                                     "derivations",
+                                     ["start_status_nbsp_still_blocks_back",
+                                      "start_status_spaces_still_blocks_back"]),
+    "N3_round_2_ambiguity_always_named": (("s07t_target",),
+                                          " and col['last'] < 2 and col['start_rank'] < 2", "",
+                                          "derivations",
+                                          ["ambiguous_round_2_behind_start_no_testing"]),
+    "N7_round_3_ambiguity_always_named": (("s07t_target",),
+                                          "col['ambiguous_ids'] and col['start_rank'] < 3",
+                                          "col['ambiguous_ids']", "derivations",
+                                          ["ambiguous_round_3_from_cancelled_names_no_ambiguity"]),
 }
 
 
@@ -331,7 +410,7 @@ def test_each_rule_is_red_when_reverted(name):
     for cid in reds:
         _cid, start, model, kw, want, reason = BY_ID[cid]
         with pytest.raises(AssertionError):
-            _check(run(model, start, steps=steps, **kw), want, reason)
+            _check(run(model, start, steps=steps, **kw), want, reason, start)
 
 
 def test_m6_the_reason_order_rule_is_red_on_b_and_c_too():
@@ -341,4 +420,4 @@ def test_m6_the_reason_order_rule_is_red_on_b_and_c_too():
     for cid in ("B_ambiguity_passed_then_no_testing", "C_ambiguity_behind_start"):
         _cid, start, model, kw, want, reason = BY_ID[cid]
         with pytest.raises(AssertionError):
-            _check(run(model, start, steps=steps, **kw), want, reason)
+            _check(run(model, start, steps=steps, **kw), want, reason, start)
