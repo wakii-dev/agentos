@@ -11,12 +11,14 @@
     "kind": "ho_shared",
     "tenant_params": {
       "fptshop": {
+        "hr_12c_shop_code": "null",
         "hr_inside": "ict_inside_hr",
         "hr_long_leave": "ict_hr_long_leave",
         "hr_maternity": "ict_hr_maternity",
         "ssc_company": "FPTSHOP"
       },
       "long_chau": {
+        "hr_12c_shop_code": "shopOrganCode",
         "hr_inside": "lc_inside_hr",
         "hr_long_leave": "lc_hr_long_leave",
         "hr_maternity": "lc_inside_hr",
@@ -2097,6 +2099,10 @@
                 {
                   "as": "bat_buoc_so_so_bhxh",
                   "expr": "false"
+                },
+                {
+                  "as": "ma_shop",
+                  "expr": "${tenant.hr_12c_shop_code}"
                 }
               ]
             },
@@ -2104,7 +2110,7 @@
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
-            "title": "Cột riêng của HR-12c: ngày hiệu lực (X), phương án (AB), ngày ký QĐ (AD); số QĐ (AC) và chưa có sổ (AG) để trống",
+            "title": "Cột riêng của HR-12c: ngày hiệu lực (X), phương án (AB), ngày ký QĐ (AD); số QĐ (AC) và chưa có sổ (AG) để trống; mã shop / bộ phận (BO, chỉ Long Châu)",
             "type": "ai_generated"
           },
           {
@@ -2542,6 +2548,10 @@
                 {
                   "as": "ghi_chu",
                   "field": "ghi_chu"
+                },
+                {
+                  "as": "ma_shop",
+                  "field": "ma_shop"
                 }
               ]
             },
@@ -2563,12 +2573,15 @@
             "params": {
               "filename": "d02-lt-increase-new-contract.xlsx",
               "mode": "marker",
+              "optional_columns": [
+                "ma_shop"
+              ],
               "sheet": "Tăng BHXH",
               "template_input": "bhxh_template"
             },
             "skill_ref": {
               "skill_id": "template_report_fill",
-              "version": "1.2.0"
+              "version": "1.4.0"
             },
             "title": "Điền D02-LT vào file mẫu của HR (ô đánh dấu)",
             "type": "ai_generated"
@@ -2623,7 +2636,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.2"
+      "version": "1.2.0"
     },
     {
       "data_classes": [

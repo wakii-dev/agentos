@@ -7,7 +7,8 @@
 * R-3: long_chau reads aegis lc-inside-hr / lc-hr-long-leave, fptshop reads ict-inside-hr /
   ict-hr-maternity / ict-hr-long-leave (aegis MR !436: maternity on its own server);
 * R-8 (B 2026-11-27): the FPT Shop instance is the Long Châu one — same steps, form, file,
-  approval — except the Inside server it reads.
+  approval — except the Inside server it reads (and, for 12c, the shop code column that is
+  Long Châu only — spec hr-12c v10 R-13, B 2026-12-01: ``OTHER_TENANT_VALUES``).
 R-4 (Long Châu publishes nothing new) is the version gate's rule: ``check_pack_versions``
 compares the definition each instance publishes (test_check_pack_versions).
 """
@@ -97,6 +98,14 @@ def test_the_fpt_shop_twin_skills_are_the_long_chau_ones_on_the_ict_server():
 # ── R-8: the FPT Shop instance is the Long Châu one but for the source ───────
 
 
+#: The ONE other per-tenant value B allowed (spec hr-12c v10 R-13, 2026-12-01: the shop code
+#: column is Long Châu only) — (Long Châu text, FPT Shop text) in the compiled definition.
+OTHER_TENANT_VALUES = {
+    "wf_hr_12c": ('{"as": "ma_shop", "expr": "shopOrganCode"}',
+                  '{"as": "ma_shop", "expr": "null"}'),
+}
+
+
 @pytest.mark.parametrize("wf_id", HR_12)
 def test_the_fpt_shop_instance_differs_from_long_chau_only_by_its_inside_server(wf_id):
     tool, lc, fsh = SOURCES[wf_id]
@@ -106,6 +115,10 @@ def test_the_fpt_shop_instance_differs_from_long_chau_only_by_its_inside_server(
     for server in (lc, fsh):  # the server key and its skill id (mcp_<server>_<tool>)
         fpt, lcd = (t.replace(server, "{server}").replace(server.replace("-", "_"), "{server}")
                     for t in (fpt, lcd))
+    if wf_id in OTHER_TENANT_VALUES:
+        lc_text, fpt_text = OTHER_TENANT_VALUES[wf_id]
+        assert lcd.count(lc_text) == 1 and fpt.count(fpt_text) == 1
+        lcd, fpt = lcd.replace(lc_text, "{tenant value}"), fpt.replace(fpt_text, "{tenant value}")
     assert fpt == lcd
 
 

@@ -1,8 +1,9 @@
 {
   "pack_id": "library-report",
-  "pack_version": "1.9.0",
+  "pack_version": "1.10.0",
   "schema": 2,
   "_comment": [
+    "1.10.0 (spec hr-12c-bhxh-increase-new-contract v10, GitLab #2633): template_report_fill@1.4.0 = 1.3.0 + the OPTIONAL usage parameter `optional_columns` (deliverables[0].template.optional_columns, xlsx mode marker only): a listed table column the template has no {{cell}} for leaves the table when every value is empty and stops the fill when one is not (template_marker._drop_optional) — one definition, two tenants, two templates (12c: the Long Châu form has {{ma_shop}}, the FPT Shop form does not). Same library key (minor bump: only an optional input added); unset ⇒ 1.3.0 behaviour; 1.0.0–1.3.0 unchanged byte-for-byte. Contract case: packs/trials/library-report.json.",
     "1.9.0: table_evidence_image@1.3.0 — 1.2.0 + the OPTIONAL usage parameter `show_source_line` (deliverables[0].show_source_line, boolean, default true; false omits the 'Nguồn: … · Lấy lúc …' line under the header). Same library key (minor bump: only optional input added); unset ⇒ 1.2.0 behaviour; 1.0.0 / 1.1.0 / 1.2.0 unchanged. Contract case: packs/trials/library-report.json.",
     "Shared skill-library definitions (factory S2a): result files for a PERSON — a download artifact of the run (MinIO, link with access check), never a mail attachment.",
     "template_report_fill prepares a file a person submits to an external system (e.g. BHXH software): the digital worker never submits (R-11).",
@@ -755,6 +756,176 @@
             "id": "one_file_per_group",
             "kind": "invariant",
             "expect": "Có split_by: mỗi giá trị của cột chia đúng một file, theo thứ tự xuất hiện đầu tiên, tên file thay {cột} bằng giá trị; không có split_by ⇒ một file như bản 1.2.0."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "report:điền mẫu theo ô"
+        }
+      }
+    },
+    {
+      "skill_id": "template_report_fill",
+      "version": "1.4.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "template_input",
+          "description": "Tên đầu vào của lượt chạy chứa file mẫu (người nghiệp vụ tải lên)",
+          "required": true
+        },
+        {
+          "name": "sheet",
+          "description": "Sheet của file mẫu cần điền",
+          "required": true
+        },
+        {
+          "name": "filename",
+          "description": "Tên file tải về (.xlsx; có ô {cột} khi dùng split_by)",
+          "required": true
+        },
+        {
+          "name": "mode",
+          "description": "Cách điền (tuỳ chọn): fill = thay khối dữ liệu dưới dòng tiêu đề (mặc định); marker = ghi vào dòng có ô {{tên_cột}} của mẫu, giữ nguyên mọi phần khác của file (tiêu đề nhiều tầng, chữ ký…)",
+          "required": false
+        },
+        {
+          "name": "column_map",
+          "description": "Cột dựng thêm ngay trước khi điền (tuỳ chọn): {as, row_number: 1} = số thứ tự 1, 2, 3… theo thứ tự các dòng được điền; {as, value} = hằng số; {as, from} = chép cột có sẵn. Bỏ trống ⇒ điền đúng như bản 1.1.0",
+          "required": false
+        },
+        {
+          "name": "split_by",
+          "description": "Tách file (tuỳ chọn): tên cột; mỗi giá trị của cột cho một file, theo thứ tự xuất hiện đầu tiên. filename phải có ô {cột} (ví dụ QDPC_{shopCode}.docx). Bỏ trống ⇒ một file như bản 1.2.0",
+          "required": false
+        },
+        {
+          "name": "optional_columns",
+          "description": "Cột có thể không có ô đánh dấu trong mẫu (tuỳ chọn, chỉ chế độ marker): mẫu có ô {{cột}} ⇒ điền như mọi cột; mẫu không có ô và cột trống hết ⇒ bỏ cột; mẫu không có ô mà cột có dữ liệu ⇒ dừng. Dùng khi một định nghĩa chạy cho nhiều tenant mà mẫu mỗi tenant khác nhau. Bỏ trống ⇒ điền đúng như bản 1.3.0",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "template_report_fill",
+        "name": "Điền file theo mẫu để người nộp",
+        "skill_type": "report",
+        "mission": "Điền bảng dữ liệu vào sheet của file mẫu (do nghiệp vụ cung cấp khi chạy) và trả file tải về để NGƯỜI nộp ở hệ thống ngoài — nhân viên số không nộp, không ghi hệ thống ngoài. Chế độ `marker`: điền tại dòng đánh dấu {{tên_cột}} của mẫu, không đổi bố cục mẫu. `column_map` (tuỳ chọn) dựng thêm cột ngay trước khi điền, ví dụ số thứ tự. `split_by` (tuỳ chọn) tách mỗi giá trị của một cột thành một file .xlsx riêng. `optional_columns` (tuỳ chọn) cho phép mẫu không có ô của vài cột khai trước: cột trống hết thì bỏ, có dữ liệu thì dừng.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng kết quả cần xuất"
+          },
+          {
+            "name": "template_input",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Đầu vào của lượt chạy chứa file mẫu"
+          },
+          {
+            "name": "sheet",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Sheet cần điền"
+          },
+          {
+            "name": "filename",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Tên file tải về (.xlsx; có ô {cột} khi dùng split_by)"
+          },
+          {
+            "name": "mode",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Cách điền: fill (mặc định) | marker"
+          },
+          {
+            "name": "column_map",
+            "type": "array",
+            "source": "const",
+            "required": false,
+            "description": "Cột dựng thêm trước khi điền: {as, row_number} | {as, value} | {as, from}"
+          },
+          {
+            "name": "split_by",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Cột chia file: mỗi giá trị một file (filename có ô {cột})"
+          },
+          {
+            "name": "optional_columns",
+            "type": "array",
+            "source": "const",
+            "required": false,
+            "description": "Cột mẫu có thể không có ô đánh dấu (trống hết ⇒ bỏ, có dữ liệu ⇒ dừng)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "report",
+            "type": "file"
+          }
+        ],
+        "operations": [
+          {
+            "id": "fill_template",
+            "kind": "report",
+            "input_ref": "rows",
+            "description": "Dựng các cột của column_map (nếu có) rồi ghi các dòng vào sheet của bản sao file mẫu: fill = dưới dòng tiêu đề (cột không có trong tiêu đề ⇒ dừng); marker = tại dòng ô {{tên_cột}} (tên trường và cột bảng phải trùng nhau, thiếu chỗ trống ⇒ dừng). Cột của optional_columns mà mẫu không có ô đánh dấu: trống hết ⇒ bỏ, có dữ liệu ⇒ dừng.",
+            "params": {
+              "column_map": "${column_map}",
+              "deliverables": [
+                {
+                  "channel": "download",
+                  "format": "xlsx",
+                  "filename": "${filename}",
+                  "template": {
+                    "input": "${template_input}",
+                    "sheet": "${sheet}",
+                    "mode": "${mode}",
+                    "optional_columns": "${optional_columns}"
+                  },
+                  "split_by": "${split_by}"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "template_columns_only",
+            "kind": "invariant",
+            "expect": "Mọi cột của bảng có trong dòng tiêu đề sheet mẫu; các sheet khác của file mẫu giữ nguyên."
+          },
+          {
+            "id": "marker_layout_kept",
+            "kind": "invariant",
+            "expect": "Chế độ marker: chỉ phần XML của sheet đích đổi; mọi ô {{trường}} khớp đúng một cột của bảng và ngược lại."
+          },
+          {
+            "id": "row_number_counts_delivered_rows",
+            "kind": "invariant",
+            "expect": "Cột row_number của column_map đánh số liên tục từ giá trị khai báo theo đúng thứ tự các dòng được điền vào file (n dòng ⇒ 1…n), không đếm dòng đã bị lọc trước bước này."
+          },
+          {
+            "id": "one_file_per_group",
+            "kind": "invariant",
+            "expect": "Có split_by: mỗi giá trị của cột chia đúng một file, theo thứ tự xuất hiện đầu tiên, tên file thay {cột} bằng giá trị; không có split_by ⇒ một file như bản 1.2.0."
+          },
+          {
+            "id": "optional_column_never_drops_data",
+            "kind": "invariant",
+            "expect": "Cột của optional_columns chỉ bị bỏ khi mẫu không có ô đánh dấu của nó VÀ mọi giá trị của cột trống; có một giá trị ⇒ dừng, không mất dữ liệu âm thầm. Không có optional_columns ⇒ như bản 1.3.0."
           }
         ],
         "version": 1,

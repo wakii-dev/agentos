@@ -229,6 +229,13 @@ def _template(item: dict[str, Any], fmt: str, channel: str) -> dict[str, Any] | 
         out.update(_update_by_key_members(raw))
     elif mode == "marker":
         out["mode"] = "marker"
+    optional = raw.get("optional_columns")  # template_report_fill@1.4.0; absent ⇒ 1.3.0 shape
+    if optional not in (None, "", []):
+        if fmt != "xlsx" or mode != "marker" or not isinstance(optional, list) or not all(
+                isinstance(n, str) and n.strip() for n in optional):
+            raise ValueError("report template optional_columns must be a list of column names "
+                             "on an xlsx template in mode 'marker'")
+        out["optional_columns"] = list(dict.fromkeys(n.strip() for n in optional))
     return out
 
 

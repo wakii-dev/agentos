@@ -5,7 +5,8 @@
     "hr-16 R-20 fix: template_docx_fill@1.0.0 runs on a synthetic Word form (templates.<input>.docx = body paragraphs with {{marker}} cells); template_report_fill@1.3.0 keeps the xlsx split_by case.",
     "recording-screenshot-evidence T-4: web_capture_by_recording@1.0.0 — the fetch op's snapshot (fetch_data.capture) is the table a screenshot-only replay yields (activities/recording_fetch.py → replay/screenshot.screenshot_table); a trial never replays a browser.",
     "ams-inc-15-1-aegis T-11: table_evidence_image@1.1.0 — info lines from a one-row `header` table + a literal one, highlight on a flag column ('Dòng chính' = x).",
-    "ams-inc-15-1-aegis #2297: table_evidence_image@1.2.0 — group_by = order_code gives one image per order, each with its own header row (header_key) and its group value in the file name."
+    "ams-inc-15-1-aegis #2297: table_evidence_image@1.2.0 — group_by = order_code gives one image per order, each with its own header row (header_key) and its group value in the file name.",
+    "hr-12c v10 (#2633): template_report_fill@1.4.0 — optional_columns ['ma_shop'] on a template with no {{ma_shop}} cell and an all-empty ma_shop column: the file is made (the column leaves the table); an empty column name in optional_columns is refused by the schema."
   ],
   "cases": [
     {
@@ -405,6 +406,71 @@
             "split_by": ""
           },
           "match": "operations/0/params/deliverables/0/split_by"
+        }
+      ]
+    },
+    {
+      "skill_id": "template_report_fill",
+      "version": "1.4.0",
+      "params": {
+        "template_input": "form_template",
+        "sheet": "Mau",
+        "filename": "bieu-mau.xlsx",
+        "mode": "marker",
+        "optional_columns": [
+          "ma_shop"
+        ]
+      },
+      "templates": {
+        "form_template": {
+          "sheet": "Mau",
+          "header": [
+            "{{ma_nv}}",
+            "{{ghi_chu}}"
+          ]
+        }
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ma_nv": "NV-MOCK-0001",
+            "ghi_chu": "",
+            "ma_shop": null
+          },
+          {
+            "ma_nv": "NV-MOCK-0002",
+            "ghi_chu": "Thiếu mã nhân viên",
+            "ma_shop": null
+          }
+        ]
+      },
+      "expect": {
+        "report": {
+          "row_count": 2,
+          "columns": [
+            "ma_nv",
+            "ghi_chu",
+            "ma_shop"
+          ],
+          "deliverables": [
+            {
+              "channel": "download",
+              "format": "xlsx",
+              "filename": "bieu-mau.xlsx"
+            }
+          ]
+        }
+      },
+      "refuse": [
+        {
+          "params": {
+            "template_input": "form_template",
+            "sheet": "Mau",
+            "filename": "x.xlsx",
+            "mode": "marker",
+            "optional_columns": [""]
+          },
+          "match": "operations/0/params/deliverables/0/template/optional_columns"
         }
       ]
     },

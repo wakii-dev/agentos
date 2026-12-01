@@ -43,6 +43,9 @@ HR_SOURCES = {"fptshop": {"hr_inside": "ict_inside_hr", "hr_maternity": "ict_hr_
                           "hr_long_leave": "ict_hr_long_leave"},
               "long_chau": {"hr_inside": "lc_inside_hr", "hr_maternity": "lc_inside_hr",
                             "hr_long_leave": "lc_hr_long_leave"}}
+#: spec hr-12c v10 R-13 (B 2026-12-01): the 12c shop code column (BO) is Long Châu only.
+HR_12C_SHOP_CODE = {"fptshop": {"hr_12c_shop_code": "null"},
+                    "long_chau": {"hr_12c_shop_code": "shopOrganCode"}}
 TENANTS = ("fptshop", "long_chau")
 RAI_FIXTURE = ROOT / "services" / "tests" / "fixtures" / "pack_lint" / "rai-checklist.json"
 AUTHOR_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs", "for_each"}
@@ -116,8 +119,8 @@ def test_hr_is_shared_by_both_tenants_and_approved_by_a_realm_hr_role():
     pack = _pack()
     assert pack["deployment"] == {  # hr-12-fptshop-tenant R-1: every workflow, both tenants
         "kind": "ho_shared", "tenants": list(TENANTS),
-        "tenant_params": {"fptshop": {"ssc_company": "FPTSHOP", **HR_SOURCES["fptshop"]},
-                          "long_chau": {"ssc_company": "LONGCHAU", **HR_SOURCES["long_chau"]}}}
+        "tenant_params": {t: {"ssc_company": c, **HR_SOURCES[t], **HR_12C_SHOP_CODE[t]}
+                          for t, c in (("fptshop", "FPTSHOP"), ("long_chau", "LONGCHAU"))}}
     assert {w["id"]: w["status"] for w in pack["workflows"]} == dict.fromkeys(
         (*WORKFLOWS, *FRAGMENTS), "published")
     roles = set().union(*realm_roles().values())

@@ -11,6 +11,9 @@ Rules (fail-loud — a wrong copy is never written):
 * exactly one marker row per target sheet (0 or ≥2 ⇒ ``ValueError``); the marker text may
   be a shared string or an inline string;
 * the marker names and the frame columns must be the SAME set (each mismatch is named);
+  the one exception is ``optional`` (``template_report_fill@1.4.0`` ``optional_columns``): a
+  listed column with no marker in this template leaves the table when every value is empty,
+  and stops the fill when one is not (data is never dropped silently);
 * the n−1 rows under the marker row, within the table's column span, must already exist as
   blank space: no value, no merged range, no drawing anchored there. Rows are NEVER inserted
   (that would shift a signature block, formulas and anchors) — not enough room ⇒ ``ValueError``
@@ -81,9 +84,10 @@ _Box = tuple[int, int, int, int]  # row1, col1, row2, col2 — 1-based, inclusiv
 
 def fill_marker_template(
     frame: Any, template: bytes, *, sheet: str | None, sheet_pattern: str | None = None,
-    label: str = "workbook mẫu",
+    label: str = "workbook mẫu", optional: tuple[str, ...] | list[str] = (),
 ) -> TemplateFill:
-    """Write ``frame`` at the marker row of ``sheet`` in a copy of ``template``."""
+    """Write ``frame`` at the marker row of ``sheet`` in a copy of ``template``; ``optional``
+    = the ``optional_columns`` of the deliverable (see the module rules)."""
     if len(template) > TEMPLATE_MAX_BYTES:
         raise ValueError(f"{label} vượt giới hạn {TEMPLATE_MAX_BYTES // (1024 * 1024)} MB")
     if MACRO_PART in _zip_parts(template, label):  # zip-bomb bound runs here first
@@ -100,6 +104,8 @@ def fill_marker_template(
     rows = _row_cells(root, target, label)
 
     marker_row, markers = _find_marker_row(rows, shared, target, label)
+    _check_fields(frame, markers, target, label, exact=False)  # duplicate names first
+    frame = _drop_optional(frame, markers, optional, target, label)
     columns = _check_fields(frame, markers, target, label)
     count = int(len(frame))
     first_col, last_col = min(markers.values()), max(markers.values())
@@ -217,10 +223,39 @@ def _find_marker_row(
     return row_no, names
 
 
-def _check_fields(frame: Any, markers: dict[str, int], sheet: str, label: str) -> list[str]:
+def _drop_optional(frame: Any, markers: dict[str, int], optional: Any, sheet: str,
+                   label: str) -> Any:
+    """The ``optional`` columns this template has no marker for leave the table — only when
+    every value is empty; a value with nowhere to go stops the fill (fail-loud)."""
+    absent = [name for name in dict.fromkeys(optional or ()) if name in frame.columns
+              and name not in markers]
+    holding = [name for name in absent if any(not _empty(v) for v in frame[name].tolist())]
+    if holding:
+        raise ValueError(
+            f"{label}: cột {', '.join(holding)} có dữ liệu nhưng sheet '{sheet}' không có ô "
+            f"đánh dấu {', '.join('{{' + n + '}}' for n in holding)} — hãy thêm ô vào mẫu"
+        )
+    return frame.drop(columns=absent) if absent else frame
+
+
+def _empty(value: Any) -> bool:
+    import pandas as pd
+
+    value = _cell_value(value)  # NaT → None, the same reading as a written cell
+    if value is None or value is pd.NA:
+        return True
+    if isinstance(value, float) and math.isnan(value):
+        return True
+    return isinstance(value, str) and not value.strip()
+
+
+def _check_fields(frame: Any, markers: dict[str, int], sheet: str, label: str,
+                 exact: bool = True) -> list[str]:
     columns = [str(column) for column in frame.columns]
     if len(set(columns)) != len(columns):
         raise ValueError(f"{label}: bảng dữ liệu có cột trùng tên — không ghi được theo đánh dấu")
+    if not exact:
+        return columns
     no_column = [name for name in markers if name not in columns]
     no_marker = [name for name in columns if name not in markers]
     if no_column or no_marker:

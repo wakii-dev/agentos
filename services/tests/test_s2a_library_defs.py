@@ -228,9 +228,10 @@ def test_template_report_fill_1_1_0_has_its_own_key_so_wf_hr_08_stays_on_1_0_0()
     pick, library = _generator_library()
     by_key = lambda k: pick([d for d in library if k in d.keys])  # noqa: E731
     # hr-12c OQ-5: 1.2.0 (= 1.1.0 + optional column_map, proved equal without it below)
-    # answers the marker key now; WF-HR-08's key still resolves to 1.0.0.
+    # answers the marker key now; WF-HR-08's key still resolves to 1.0.0. (Today the latest
+    # minor, 1.4.0 = + optional_columns, hr-12c v10.)
     assert (by_key("report:lập báo cáo theo").version,
-            by_key("report:điền mẫu theo ô").version) == ("1.0.0", "1.3.0")
+            by_key("report:điền mẫu theo ô").version) == ("1.0.0", "1.4.0")
     assert case_trial(new, case_for(new)) == gate_signature(new["spec"])
 
 
@@ -253,6 +254,21 @@ def test_template_report_fill_1_3_0_is_a_minor_of_1_2_0_and_word_is_its_own_skil
     by_key = lambda k: pick([d for d in library if k in d.keys])  # noqa: E731
     assert by_key("report:điền mẫu word theo ô").skill_id == "template_docx_fill"
     assert case_trial(word, case_for(word)) == gate_signature(word["spec"])
+
+
+def test_template_report_fill_1_4_0_is_a_minor_of_1_3_0_adding_optional_columns():
+    """hr-12c v10 / #2633 (R-13): 1.4.0 = 1.3.0 + the optional ``optional_columns`` (a column
+    the template may have no cell for); 1.3.0 and earlier are unchanged; its case passes."""
+    from services.runtime.skills.versioning import infer_bump
+
+    old, new = _version("template_report_fill", "1.3.0"), _version("template_report_fill", "1.4.0")
+    assert infer_bump(old["spec"], new["spec"]) == "minor"
+    contract = lambda e: {i["name"]: i["required"] for i in e["spec"]["inputs"]}  # noqa: E731
+    assert contract(new) == {**contract(old), "optional_columns": False}
+    template = new["spec"]["operations"][0]["params"]["deliverables"][0]["template"]
+    assert template == {**old["spec"]["operations"][0]["params"]["deliverables"][0]["template"],
+                        "optional_columns": "${optional_columns}"}
+    assert case_trial(new, case_for(new)) == gate_signature(new["spec"])
 
 
 def test_template_report_fill_1_1_0_without_mode_is_the_1_0_0_fill():
