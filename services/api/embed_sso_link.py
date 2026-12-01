@@ -15,9 +15,10 @@ conditions, so the exchange can be retried once:
 
 Writes go through the ONE realm-admin client (``KeycloakAdminClient``); any admin-API
 failure ⇒ 503 (``directory_errors``), no step skipped. The tenant group is ensured
-BEFORE the link: the IdP mapper only runs on import, and a link without the group would
-leave the user tenant-less (R-3); doing it first means a failed link leaves nothing
-that a retry trips over.
+BEFORE the link: the embed IdP has no group mapper (#2605), and a link without the group
+would leave the user tenant-less (R-3); doing it first means a failed link leaves nothing
+that a retry trips over. ``ensure_tenant_group`` does the same for a user Keycloak
+exchanged without the group (a new import, or a user whose group was removed).
 """
 from __future__ import annotations
 
@@ -51,6 +52,33 @@ def _already_linked_to_this_sub(admin, uid: str, sso: VerifiedSso) -> bool:
     links = admin.get_federated_identities(uid)
     return any(link.get("identityProvider") == sso.tenant.idp_alias
                and link.get("userId") == sso.sub for link in links)
+
+
+def _ensure_group(admin, uid: str, sso: VerifiedSso) -> None:
+    """Add ``uid`` to the tenant group of ``sso`` (no-op when already a member)."""
+    group = admin.get_group_by_path(sso.tenant.group)
+    if not group or not group.get("id"):
+        logger.error("embed sso: tenant group %s missing on the realm (tenantid=%s)",
+                     sso.tenant.group, sso.tenant.tenantid)
+        raise misconfigured()
+    if not any(g.get("id") == group["id"] for g in admin.get_user_groups(uid)):
+        admin.add_user_to_group(uid, group["id"])
+
+
+def ensure_tenant_group(sso: VerifiedSso, user_id: str) -> None:
+    """Give the Keycloak user an exchange was just issued for (``user_id`` = the token's
+    ``sub``) the tenant group of the VERIFIED SSO token (#2605). The embed IdP carries no
+    group mapper — FRT Identity's userinfo has no ``tenantid`` for one to match — so the
+    tenant comes from AgentOS's own signature-checked ``tenantid``, the same source that
+    picked the IdP. Admin-API failure ⇒ 503, missing group ⇒ 503 (never a tenant-less
+    session)."""
+    try:
+        with directory_errors():
+            _ensure_group(get_keycloak_admin_client(), user_id, sso)
+    except DirectoryUnavailableError as exc:
+        raise _unavailable(exc, sso) from None
+    logger.info("embed sso: tenant group ensured group=%s tenantid=%s sub=%s",
+                sso.tenant.group, sso.tenant.tenantid, sso.sub_digest)
 
 
 def auto_link(sso: VerifiedSso) -> str:
@@ -88,13 +116,7 @@ def auto_link(sso: VerifiedSso) -> str:
             user_email = str(user.get("email") or "").strip().casefold()
             if not user_email or user_email != sso.email.casefold():
                 raise _conflict("email mismatch or missing", sso)
-            group = admin.get_group_by_path(sso.tenant.group)
-            if not group or not group.get("id"):
-                logger.error("embed sso: tenant group %s missing on the realm (tenantid=%s)",
-                             sso.tenant.group, sso.tenant.tenantid)
-                raise misconfigured()
-            if not any(g.get("id") == group["id"] for g in admin.get_user_groups(uid)):
-                admin.add_user_to_group(uid, group["id"])
+            _ensure_group(admin, uid, sso)
             try:
                 admin.link_federated_identity(uid, sso.tenant.idp_alias, sso.sub, sso.sub)
             except KeycloakConflictError:

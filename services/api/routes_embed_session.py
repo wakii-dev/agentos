@@ -5,6 +5,7 @@ PUBLIC (pre-auth) like ``/auth/login``: the SSO token in the body IS the credent
 Flow: route-wide throttle → config (blank ⇒ feature off, 503) → ``embed_sso`` check
 (signature, issuer, expiry, app allowlist, tenant → IdP alias) → per-``sub`` throttle →
 Keycloak token exchange → on refusal, auto-link once (``embed_sso_link``) and retry →
+token without the tenant group ⇒ ensure it on that user and exchange once more (#2605) →
 ``{access_token, token_type, expires_in}``. No refresh token, no other claim, never
 Keycloak's error body.
 
@@ -36,7 +37,7 @@ from .embed_sso import (
     misconfigured,
     verify_sso_token,
 )
-from .embed_sso_link import auto_link
+from .embed_sso_link import auto_link, ensure_tenant_group
 from .rate_limit_redis import limiter
 from .routes_auth import PUBLIC_ROUTE, client_ip_from_forwarded
 
@@ -66,6 +67,7 @@ EMBED_SESSION_SECONDS = Histogram(
 EVENT_OK = "embed_session"
 EVENT_FAILED = "embed_session_failed"
 EVENT_AUTOLINK = "embed_sso_autolink"
+EVENT_TENANT_GROUP = "embed_sso_tenant_group"
 
 
 def validate_embed_config() -> None:
@@ -112,10 +114,52 @@ def _audit(event_type: str, actor: str, sso: VerifiedSso, client_ip: str,
         logger.exception("embed session audit insert failed (non-fatal): %s", event_type)
 
 
+def _kwargs(cfg: EmbedConfig) -> dict:
+    return {"client_id": cfg.keycloak_client_id, "client_secret": cfg.keycloak_client_secret}
+
+
+def _has_tenant_group(claims: dict, sso: VerifiedSso) -> bool:
+    return sso.tenant.group in (claims.get("groups") or [])
+
+
 def _exchange(token: str, sso: VerifiedSso, cfg: EmbedConfig, client_ip: str) -> tuple:
+    """Exchange (auto-linking once on refusal), then make sure the session carries the
+    tenant group of the verified SSO token: a token without it is refused by every API
+    call (403 NO_TENANT), so the group is ensured on the exchanged user and the exchange
+    run ONCE more (#2605). Returns ``(token_payload, claims, linked)``."""
+    data, claims, linked = _exchange_linking(token, sso, cfg, client_ip)
+    if _has_tenant_group(claims, sso):
+        return data, claims, linked
+    user_id = claims.get("sub")
+    if not isinstance(user_id, str) or not user_id:
+        logger.error("embed exchange: token without the tenant group and without sub "
+                     "(tenantid=%s sub=%s)", sso.tenant.tenantid, sso.sub_digest)
+        raise misconfigured()
+    ensure_tenant_group(sso, user_id)
+    _audit(EVENT_TENANT_GROUP, str(claims.get("preferred_username") or sso.username), sso,
+           client_ip, "added")
+    try:
+        data, claims = keycloak_token_exchange(token, sso.tenant.idp_alias, **_kwargs(cfg))
+    except KeycloakSubjectRejected as exc:
+        logger.error("embed exchange refused after the tenant group was ensured: "
+                     "oauth_error=%s tenantid=%s sub=%s", exc.code, sso.tenant.tenantid,
+                     sso.sub_digest)
+        raise misconfigured() from None
+    if not _has_tenant_group(claims, sso):
+        # A mapper strips the group on every exchange (an IdP group mapper in FORCE mode,
+        # #2605): fail loud — a tenant-less session is never handed out.
+        logger.error("embed exchange: tenant group %s still missing after it was ensured — "
+                     "check the IdP %s has no group mapper (tenantid=%s sub=%s)",
+                     sso.tenant.group, sso.tenant.idp_alias, sso.tenant.tenantid,
+                     sso.sub_digest)
+        raise misconfigured()
+    return data, claims, linked
+
+
+def _exchange_linking(token: str, sso: VerifiedSso, cfg: EmbedConfig,
+                      client_ip: str) -> tuple:
     """Exchange, auto-linking once on refusal. Returns ``(token_payload, claims, linked)``."""
-    kwargs = {"client_id": cfg.keycloak_client_id,
-              "client_secret": cfg.keycloak_client_secret}
+    kwargs = _kwargs(cfg)
     try:
         return (*keycloak_token_exchange(token, sso.tenant.idp_alias, **kwargs), False)
     except KeycloakSubjectRejected as exc:

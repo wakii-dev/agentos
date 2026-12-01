@@ -15,7 +15,11 @@ from services.api.rate_limit_redis import QuotaLimiter
 from ._embed_sso_keys import TENANT_LC, mint, serve_jwks, set_embed_env
 from ._isolated_app import isolated_app
 
-KC_TOKEN = jwt.encode({"preferred_username": "test.user"}, "k" * 32, algorithm="HS256")
+KC_TOKEN = jwt.encode({"preferred_username": "test.user", "sub": "kc-user-1",
+                       "groups": ["/chains/long_chau"]}, "k" * 32, algorithm="HS256")
+#: An exchanged token whose user lacks the tenant group (#2605: embed IdP, no group mapper).
+KC_TOKEN_NO_GROUP = jwt.encode({"preferred_username": "test.user", "sub": "kc-user-1",
+                                "groups": []}, "k" * 32, algorithm="HS256")
 
 
 class _Resp:
@@ -30,6 +34,8 @@ class _Resp:
 
 OK = _Resp(200, {"access_token": KC_TOKEN, "token_type": "Bearer", "expires_in": 300,
                  "refresh_token": "kc-refresh-token", "refresh_expires_in": 1800})
+OK_NO_GROUP = _Resp(200, {"access_token": KC_TOKEN_NO_GROUP, "token_type": "Bearer",
+                          "expires_in": 300})
 REFUSED = _Resp(400, {"error": "invalid_token", "error_description": "User already exists"})
 
 
@@ -180,6 +186,79 @@ def test_account_conflict_is_403_and_no_retry(env, monkeypatch):
     assert resp.status_code == 403 and _error(resp) == "account_conflict"
     assert len(env["calls"]) == 1
     assert env["store"].rows[-1]["payload"]["outcome"] == "account_conflict"
+
+
+# ── tenant group (#2605) ────────────────────────────────────────────────────
+
+def test_missing_tenant_group_is_ensured_on_the_token_sub_then_exchanged_once_more(
+        env, monkeypatch):
+    env["responses"][:] = [OK_NO_GROUP, OK]
+    ensured: list = []
+    monkeypatch.setattr(routes_embed_session, "ensure_tenant_group",
+                        lambda sso, uid: ensured.append((sso.tenant.group, uid)))
+    resp = _post(env, mint(account_name="Test.User"))
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["access_token"] == KC_TOKEN
+    assert ensured == [("/chains/long_chau", "kc-user-1")]
+    assert len(env["calls"]) == 2
+    events = [r["event_type"] for r in env["store"].rows]
+    assert events == ["embed_sso_tenant_group", "embed_session"]
+
+
+def test_token_with_tenant_group_never_touches_the_admin_api(env, monkeypatch):
+    monkeypatch.setattr(routes_embed_session, "ensure_tenant_group",
+                        lambda sso, uid: pytest.fail("admin API must not be called"))
+    assert _post(env, mint()).status_code == 200
+    assert len(env["calls"]) == 1
+
+
+def test_group_still_missing_after_ensure_is_503_never_a_tenantless_session(env, monkeypatch):
+    env["responses"][:] = [OK_NO_GROUP, OK_NO_GROUP]
+    monkeypatch.setattr(routes_embed_session, "ensure_tenant_group", lambda sso, uid: None)
+    resp = _post(env, mint())
+    assert resp.status_code == 503 and _error(resp) == "embed_misconfigured"
+    assert KC_TOKEN_NO_GROUP not in resp.text
+    assert len(env["calls"]) == 2  # never a third exchange
+
+
+class _GroupAdmin:
+    def __init__(self, member_of=(), group=True):
+        self.member_of = list(member_of)
+        self.group = {"id": "g-lc", "path": "/chains/long_chau"} if group else None
+        self.added: list = []
+
+    def get_group_by_path(self, path):
+        return self.group if path == "/chains/long_chau" else None
+
+    def get_user_groups(self, uid):
+        return [{"id": g} for g in self.member_of]
+
+    def add_user_to_group(self, uid, gid):
+        self.added.append((uid, gid))
+
+
+def _sso():
+    from services.api.embed_sso import load_embed_config, verify_sso_token
+    return verify_sso_token(mint(), load_embed_config())
+
+
+def test_ensure_tenant_group_adds_the_user_once(env, monkeypatch):
+    admin = _GroupAdmin()
+    monkeypatch.setattr(embed_sso_link, "get_keycloak_admin_client", lambda: admin)
+    embed_sso_link.ensure_tenant_group(_sso(), "kc-user-1")
+    assert admin.added == [("kc-user-1", "g-lc")]
+    member = _GroupAdmin(member_of=["g-lc"])
+    monkeypatch.setattr(embed_sso_link, "get_keycloak_admin_client", lambda: member)
+    embed_sso_link.ensure_tenant_group(_sso(), "kc-user-1")
+    assert member.added == []
+
+
+def test_ensure_tenant_group_fails_closed_when_the_group_is_missing(env, monkeypatch):
+    monkeypatch.setattr(embed_sso_link, "get_keycloak_admin_client",
+                        lambda: _GroupAdmin(group=False))
+    with pytest.raises(embed_sso_link.EmbedSessionError) as exc:
+        embed_sso_link.ensure_tenant_group(_sso(), "kc-user-1")
+    assert exc.value.status == 503 and exc.value.code == "embed_misconfigured"
 
 
 # ── throttle ────────────────────────────────────────────────────────────────
