@@ -2121,8 +2121,51 @@
             "type": "ai_generated"
           },
           {
+            "id": "s00r_required_agent_comments",
+            "type": "ai_generated",
             "depends_on": [
               "s00a_jira_get_issue"
+            ],
+            "title": "Đọc lịch sử bình luận đã ghi trên ticket (#2403)",
+            "skill_ref": {
+              "skill_id": "ticket_agent_comments",
+              "version": "1.0.0"
+            },
+            "inputs": {
+              "issue_key": "${issue_key}"
+            }
+          },
+          {
+            "id": "s00r_required",
+            "type": "ai_generated",
+            "depends_on": [
+              "s00a_jira_get_issue",
+              "s00r_required_agent_comments"
+            ],
+            "title": "Kiểm mã shop và khu vực mới trong tiêu đề, mô tả và bình luận ticket theo cùng dữ liệu bắt buộc với W1 (#2607)",
+            "skill_ref": {
+              "skill_id": "ams_ticket_required_check",
+              "version": "1.2.0"
+            },
+            "inputs": {
+              "rows": [
+                {
+                  "agent_comment_times": "${s00r_required_agent_comments.rows}",
+                  "attachments": "${s00a_jira_get_issue.attachments?}",
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "description": "${s00a_jira_get_issue.description?}",
+                  "provided": {},
+                  "required": "${table.ams_required_fields}",
+                  "summary": "${s00a_jira_get_issue.summary?}",
+                  "use_case": "SR-17.1"
+                }
+              ]
+            }
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue",
+              "s00r_required"
             ],
             "id": "s00b_lookup",
             "params": {
