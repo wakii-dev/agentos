@@ -4,7 +4,7 @@ Same class as SR-23.2 (#2524, #2538) and INC-21.1: the use case had two REQUIRED
 ``ams_required_fields`` row, so a ticket that lacked them was handed over with empty inputs and ended in
 ``shop_not_found`` / ``region_not_found`` (wrong cause, nobody asked). Data only:
 
-* W1 ``ams_required_fields`` 1.4.1: two SR-17.1 rows (``shop_code`` = the INC-21.1 shop pattern, ``new_region``
+* W1 ``ams_required_fields`` 1.4.1 / 1.4.2 (review MR !940): two SR-17.1 rows (``shop_code`` = the INC-21.1 shop pattern, ``new_region``
   = a labelled region name), read on summary + description + comments;
 * ``wf_ams_sr_17_1`` 1.5.0: ``shop_code`` / ``new_region`` are optional; ``s00r_required`` (the shared
   ``ams_ticket_required_check``) + ``s00b_lookup`` take the typed value, else the value read from the ticket text;
@@ -91,6 +91,32 @@ def test_an_empty_label_or_a_vague_mention_is_not_read_as_a_region_name():
     assert got["region"] == "mien mock a"
 
 
+
+def test_review_2_a_bulleted_template_or_a_shop_phrase_is_not_read_as_a_region_name():
+    """Review 2 (MR !940): the label's separator crossed the line break (``khu vuc moi\\n- ma shop: 89901``),
+    a leading «ma shop» was taken as the name, «về khu vực …» / plain «vùng» took any following words, and
+    a number was taken as a region name. Every case below wrongly read a region before the fix (wrong
+    direction: nobody is asked). Folded text, as the gate's ``key``."""
+    rx = re.compile(_row("new_region")["pattern"])
+    for text in ("khu vuc moi\n- ma shop: 89901", "chuyen sang khu vuc\n- ma shop: 89901",
+                 "khu vuc moi\t\n- ma shop: 89901", "khu vuc moi: ma shop 89901",
+                 "shop bi sai ve khu vuc hien tai", "hoi ve khu vuc nay", "kiem tra ve khu vuc dang bi sai",
+                 "sang khu vuc hien tai", "thanh vung mien", "vung mien: 89901", "doi khu vuc - 89901",
+                 "ve khu vuc mien nam", "vung: mien nam"):
+        assert not rx.search(text), (text, rx.search(text) and rx.search(text).groups())
+    for text, want in (("- khu vuc moi: mien mock a", "mien mock a"), ("chuyen thanh khu vuc mien bac", "mien bac"),
+                       ("khu vuc moi:\tmien nam", "mien nam"), ("vung mien moi = dong nam bo", "dong nam bo")):
+        m = rx.search(text)
+        assert m and m.group(1).strip() == want, (text, m and m.groups())
+
+
+def test_review_2_the_bulleted_ticket_is_asked_again_end_to_end():
+    """Same template through the real gate + s00b_lookup: the region stays empty and is reported missing."""
+    got = _lookup("Đổi khu vực shop", "- Khu vực mới\n- Mã shop: 89901")  # no separator, next bullet
+    assert (got["shop"], got["region"], got["missing_text"], int(got["ready"])) == ("89901", "", "khu vực mới", 0)
+    got = _lookup("Đổi khu vực shop", "- Khu vực mới: Đông Nam Bộ\n- Mã shop: 89901")
+    assert (got["shop"], got["region"], got["missing_text"]) == ("89901", "dong nam bo", "")
+
 def test_the_questions_do_not_answer_themselves():
     """W1-01 reads its own comments: the ``ask`` / ``label`` of each SR-17.1 row must match none of the two patterns."""
     from services.runtime.text_utils import strip_accents_vi
@@ -161,5 +187,5 @@ def test_versions():
     wf = _workflow(WF)
     assert wf["version"] == "1.5.0"
     table = next(t for t in _load(W1)["tables"] if t["name"] == TABLE)
-    assert table["version"] == "1.4.1" and "#2607" in table["description"]
-    assert next(w for w in _load(W1)["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.86.1"
+    assert table["version"] == "1.4.2" and "#2607" in table["description"]
+    assert next(w for w in _load(W1)["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.86.2"
