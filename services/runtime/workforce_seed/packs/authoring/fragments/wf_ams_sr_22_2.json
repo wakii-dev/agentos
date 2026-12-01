@@ -711,7 +711,7 @@
               },
               {
                 "as": "text_codes",
-                "expr": "[c for c in [upper_text(x) for x in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(regex_extract(col['text'], '(?i)(?:m[ãa]\\\\s*(?:km|ctkm|khuy[ếe]n\\\\s*m[ãa]i)|ctkm|c[ơo]\\\\s*c[ấa]u(?:\\\\s*(?:km|khuy[ếe]n\\\\s*m[ãa]i))?)\\\\s*(?:l[àa]|s[ốo])?\\\\s*[:#]?\\\\s*((?=[\\\\w-]*\\\\d)[\\\\w-]{3,40}(?:\\\\s*(?:[,;/]|v[àa])\\\\s*[\\\\w-]{3,40})*)', 1)), ';', ','), '/', ','), ' và ', ','), ' VÀ ', ','), ' ', ','), ',')] if regex_match(c, '^[A-Z0-9_-]*[0-9][A-Z0-9_-]*$') and c != upper_text(col['code'])]"
+                "expr": "[c for c in [upper_text(x) for x in regex_findall(col['text'][:10000], '(?i)\\\\bkm-\\\\d{4}-\\\\d{3}\\\\b')] + [upper_text(x) for x in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(regex_extract(col['text'], '(?i)(?:m[ãa]\\\\s*(?:km|ctkm|khuy[ếe]n\\\\s*m[ãa]i)|ctkm|c[ơo]\\\\s*c[ấa]u(?:\\\\s*(?:km|khuy[ếe]n\\\\s*m[ãa]i))?)\\\\s*(?:l[àa]|s[ốo])?\\\\s*[:#]?\\\\s*((?=[\\\\w-]*\\\\d)[\\\\w-]{3,40}(?:\\\\s*(?:[,;/]|v[àa])\\\\s*[\\\\w-]{3,40})*)', 1)), ';', ','), '/', ','), ' và ', ','), ' VÀ ', ','), ' ', ','), ',')] if regex_match(c, '^[A-Z0-9_-]*[0-9][A-Z0-9_-]*$') and c != upper_text(col['code'])]"
               },
               {
                 "as": "asked_codes",
@@ -2029,7 +2029,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.1.8"
+    "version": "1.1.9"
   },
   "external_tables": [
     "ams_required_fields"

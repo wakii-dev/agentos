@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2630 (2026-12-01, vận hành FB-0059 TADS-67957): W1-01 1.86.3, ams_required_fields 1.4.3 — promo_code của SR-22.2 / SR-23.2 nhận thêm mã CTKM trần km-dddd-ddd (BU ghi «KM-1026-057» không nhãn ở mô tả / comment, như TADS-65806); escape \\u201c / \\xab trong pattern đổi thành ký tự thật để pattern (198 ký tự) không vượt trần 200 của regex_match.",
     "#2607 review MR !940 lượt 2 (2026-12-01): W1-01 1.86.2, ams_required_fields 1.4.2 — mẫu new_region của SR-17.1: nhãn và dấu tách cùng dòng, tên bắt đầu bằng chữ cái, bỏ «về khu vực» / «vùng» đứng một mình, loại thêm mã shop / này / hiện / đang / bị (spec ams-sr-17-1-go-live AD-12, Reviewer Log Pass 4).",
     "#2607 (2026-12-01, spec ams-sr-17-1-go-live R-6, OQ-3): W1-01 1.86.1, ams_required_fields 1.4.1 — THÊM hai hàng SR-17.1 (shop_code, new_region; đọc trên tiêu đề + mô tả + bình luận) để ticket thiếu mã shop / khu vực được hỏi lại một lần ở vòng đầu, và câu trả lời trong bình luận được tính. Không đổi bước nào của W1-01.",
     "#2599 (2026-11-30, spec ams-sr-13-1, trace TADS-67886, chủ dự án chọn tự thêm, chủ W1 đồng ý): ams_use_case_keywords 1.27.0 + hai dòng SR-13.1 trọng số 1 — «nhận (được) (mã) OTP / SMS / ZNS» (không tính «xác nhận» / «tiếp nhận») và «nguồn gửi» + (OTP | SMS | ZNS | tin nhắn). Trước đó SR-13.1 chỉ có từ đơn SMS / ZNS / OTP 0,25 nên tiêu đề thật «KH có SĐT … nhận được OTP» hoà với SR-04.1 «SĐT» 0,25 (AMS chọn tay), và «cài app nhưng không nhận được SMS OTP» về SR-22.1 nhờ «user thao tác» 1. Replay bảng trên 632 ticket W1-01 đã quét trên CI: đổi đúng 4 ticket (3 hoà ⇒ SR-13.1, TADS-66767 SR-22.1 ⇒ SR-13.1 như AMS thật xử lý), không ticket khác. Không dùng «tin nhắn» một mình (ticket OmniSupport). W1-01 1.85.0 để workflow đã cài bind bảng mới (#2066). Dữ liệu, biểu thức không đổi.",
@@ -4259,7 +4260,7 @@
         {
           "field": "promo_code",
           "label": "mã / tên cơ cấu khuyến mãi",
-          "pattern": "(?:(?:ma|co\\s*cau)\\s*(?:km|khuyen\\s*mai)|ctkm)(?:[\\s:#]|la|so)*(?=[\\w-]*\\d)[\\w-]{3}|(?:ctkm|chuong\\s*trinh|co\\s*cau)(?:\\s*(?:km|khuyen\\s*mai))?[ \\t\\xa0]*(?:[:-]\\s*[\\u201c\\xab\"']?|[\\u201c\\xab\"'])\\w{3}",
+          "pattern": "(?:(?:ma|co\\s*cau)\\s*(?:km|khuyen\\s*mai)|ctkm)(?:[\\s:#]|la|so)*(?=[\\w-]*\\d)[\\w-]{3}|(?:ctkm|chuong\\s*trinh|co\\s*cau)(?:\\s*(?:km|khuyen\\s*mai))?[ \\t\\xa0]*(?:[:-]\\s*[“«\"']?|[“«\"'])\\w{3}|km-\\d{4}-\\d{3}",
           "source": "text",
           "use_case": "SR-23.2",
           "ask": "",
@@ -4331,7 +4332,7 @@
         {
           "field": "promo_code",
           "label": "mã / tên cơ cấu khuyến mãi",
-          "pattern": "(?:(?:ma|co\\s*cau)\\s*(?:km|khuyen\\s*mai)|ctkm)(?:[\\s:#]|la|so)*(?=[\\w-]*\\d)[\\w-]{3}|(?:ctkm|chuong\\s*trinh|co\\s*cau)(?:\\s*(?:km|khuyen\\s*mai))?[ \\t\\xa0]*(?:[:-]\\s*[\\u201c\\xab\"']?|[\\u201c\\xab\"'])\\w{3}",
+          "pattern": "(?:(?:ma|co\\s*cau)\\s*(?:km|khuyen\\s*mai)|ctkm)(?:[\\s:#]|la|so)*(?=[\\w-]*\\d)[\\w-]{3}|(?:ctkm|chuong\\s*trinh|co\\s*cau)(?:\\s*(?:km|khuyen\\s*mai))?[ \\t\\xa0]*(?:[:-]\\s*[“«\"']?|[“«\"'])\\w{3}|km-\\d{4}-\\d{3}",
           "source": "text",
           "use_case": "SR-22.2",
           "ask": "",
@@ -4941,7 +4942,7 @@
           "tier": ""
         }
       ],
-      "version": "1.4.2"
+      "version": "1.4.3"
     },
     {
       "name": "ams_line_evidence",
@@ -7302,7 +7303,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.86.2"
+      "version": "1.86.3"
     },
     {
       "data_classes": [
