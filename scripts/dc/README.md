@@ -2,6 +2,9 @@
 
 Spec `docs/specs/dc-pilot.html` · ADR-0101 · cấu hình `.dc.toml` ở gốc repo.
 
+Hướng dẫn cho cả team (viết ticket Jira, duyệt kế hoạch, review MR, máy vận hành Linux, demo AG-89):
+[`docs/guide/dc-kit-agentos.md`](../../docs/guide/dc-kit-agentos.md). File này là phần vận hành chi tiết.
+
 dc nhận một issue GitLab, tự lập kế hoạch, code, kiểm, review rồi mở MR vào `ci`. dc **không merge**.
 Merge bằng squash, tiêu đề conventional commit: phiên vận hành tự merge khi đủ 4 điều kiện của ADR-0101,
 thiếu một điều kiện thì người merge.
