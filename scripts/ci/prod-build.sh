@@ -54,6 +54,11 @@ source_of() {   # <image> → "<dockerfile> <context>" (repo-relative), như dep
   esac
 }
 
+# Image upstream phải nằm dưới ECR prod: mirror theo digest (cùng tên repo với relay_import.py).
+case " $HELM_ARGS_CHARTS " in
+  *" agentos-cowork-updates "*) bash "$ROOT/scripts/ci/prod-mirror-image.sh" "$ROOT/infra/helm/agentos-cowork-updates/values.yaml" ;;
+esac
+
 IMAGES="$(helm_args_images)"
 [ -n "$IMAGES" ] || die "PROD_CHARTS không chạy app image nào"
 say "commit $CI_COMMIT_SHA → tag $TAG · image: $(printf '%s ' "$IMAGES" | tr '\n' ' ')"

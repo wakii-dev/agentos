@@ -46,6 +46,8 @@
 #                          digest, the tag stays readable (#2327 H-12). Unset ⇒ pinned by tag
 #                          (render gate / --plan); deploy-prod.sh --apply always resolves it
 #                          (helm_args_resolve_digests, crane digest) before helm runs.
+#   PROD_EGRESS_COWORK_FEED  CIDR:PORT list of the Cowork releases object store (chart
+#                          agentos-cowork-updates; no `none`: without it the feed cannot read)
 #   PROD_CHARTS            optional — the charts of this run, space/comma separated, each one of
 #                          the full list below; deploy order is always the full list's. Unset ⇒
 #                          every chart. (Wave 1 leaves the two MCP gateways out.)
@@ -65,7 +67,7 @@
 #   helm_command <template|upgrade> <chart>   fill HELM_CMD = the full argv after `helm`
 
 HELM_ARGS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-HELM_ARGS_ALL_CHARTS="agentos-api agentos-worker agentos-bff agentos-edge-gateway agentos-ui-v2 agentos-mcp-gateway agentos-mcp-external-gateway agentos-public-route"
+HELM_ARGS_ALL_CHARTS="agentos-api agentos-worker agentos-bff agentos-edge-gateway agentos-ui-v2 agentos-mcp-gateway agentos-mcp-external-gateway agentos-cowork-updates agentos-public-route"
 HELM_ARGS_CHARTS="$HELM_ARGS_ALL_CHARTS"
 HELM_ARGS=()
 HELM_CMD=()
@@ -85,6 +87,7 @@ _ha_required_env() {
     agentos-edge-gateway|agentos-ui-v2) echo "$_HA_IMAGE_ENV" ;;
     agentos-mcp-gateway) echo "PROD_ECR_PREFIX AGENTOS_KEYCLOAK_ISSUER AGENTOS_KEYCLOAK_JWKS_URL PROD_MCP_GATEWAY_VALUES PROD_EGRESS_OIDC PROD_EGRESS_MCP" ;;
     agentos-mcp-external-gateway) echo "$_HA_IMAGE_ENV AGENTOS_KEYCLOAK_ISSUER PROD_OIDC_JWKS_FILE PROD_MCP_EXTERNAL_GATEWAY_VALUES" ;;
+    agentos-cowork-updates) echo "PROD_ECR_PREFIX PROD_EGRESS_COWORK_FEED" ;;
     agentos-public-route) echo "PROD_HOST PUBLIC_ROUTE_GATEWAY_REF" ;;
     *) return 1 ;;
   esac
@@ -401,7 +404,17 @@ helm_args() {
           --set-string "adapter.image.tag=$(_ha_image_tag agentos-mcp-vendor-rest)"
           --set-file "gatewayJwks=$PROD_OIDC_JWKS_FILE")
       fi ;;
+    agentos-cowork-updates)
+      # Mirrored upstream image (prod-build.sh); tag + digest stay the chart's pin.
+      egress="$(_ha_egress_json PROD_EGRESS_COWORK_FEED)" || return 1
+      HELM_ARGS+=(--set-string "image.repository=$PROD_ECR_PREFIX/nginx-unprivileged"
+        --set-json "networkPolicy.egressCidrs=$egress") ;;
     agentos-public-route)
+      # /cowork/updates is routed only in a run that also deploys the feed (one switch: PROD_CHARTS).
+      case " $HELM_ARGS_CHARTS " in *" agentos-cowork-updates "*)
+        HELM_ARGS+=(--set "backends.coworkUpdates.enabled=true" --set-string "backends.coworkUpdates.service=cowork-updates"
+          --set "backends.coworkUpdates.port=80") ;;
+      esac
       # gateway.create=false is the overlay's (values-prod-eks.yaml): DevOps owns the Gateway.
       HELM_ARGS+=(--set-string "host=$PROD_HOST" --set-string "gateway.ref=$PUBLIC_ROUTE_GATEWAY_REF") ;;
   esac
