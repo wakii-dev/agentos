@@ -188,16 +188,16 @@ _MISSING = object()
 
 
 def _reset_role(conn) -> None:
-    """Called by psycopg_pool after each connection is returned — ensures no role leaks.
-    SET LOCAL ROLE resets on transaction end, but if rollback fails silently, the role
-    could persist to the next borrower. This is the authoritative cleanup point."""
+    """Called by psycopg_pool after each connection is returned. No session state may leak to
+    the next borrower: the role (a failed rollback could keep it) and any session advisory
+    lock (rollback never frees one, #2625). The authoritative cleanup point."""
     try:
         with conn.cursor() as cur:
             cur.execute("RESET ROLE")
+            cur.execute("SELECT pg_advisory_unlock_all()")
         conn.commit()
     except Exception:
-        # Connection may not support roles (e.g., SQLite in tests) or may be broken.
-        # Swallow the error — the pool's own liveness check will discard a broken connection.
+        # Not a PG connection or already broken: the pool's liveness check discards it.
         pass
 
 
