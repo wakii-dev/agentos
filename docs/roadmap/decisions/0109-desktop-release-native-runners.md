@@ -3,6 +3,7 @@
 **Status:** Accepted — B ký 2026-11-20 ("Ký ADR 0109", chat với M)
 **Sửa đổi 2026-11-20:** B chọn chạy toàn bộ trên MacStudio-iOS-Agent (không agent Linux; lý do: đơn giản, không phải tìm, cài hay bảo trì agent Linux). Giới hạn 4, 5, 6 và các mục Consequences / Alternatives bên dưới đã sửa theo đó: khoá updater và credential S3 NAY đi qua Mac dùng chung, chỉ trong stage publish.
 **Sửa đổi 2026-11-20 (lần 2):** Jenkins không có plugin HashiCorp Vault (danh sách lệnh của Jenkins không có `withVault`). B chọn đơn giản: stage publish đọc khoá updater và credential S3 từ Jenkins credentials bằng `withCredentials`, không từ Vault. Giá trị hiện nằm ở Vault (`kv/agentos/cowork/updater-ci`, `kv/agentos/cowork/s3-release`) và được IT sao vào Jenkins credentials; bản ở Vault vẫn là nguồn gốc khi xoay khoá. Giới hạn 4, 6 và mục Negative đã sửa theo đó.
+**Sửa đổi 2026-11-23:** B chọn phân phối bản macOS ci qua App Center của công ty (như job mobile của mRSA) bằng `.zip` của `.app` đã ký: target mặc định `appcenter` của job `cowork-release-ci`. Đường phát hành mặc định này **không cần bí mật nào**: không khoá updater, không credential S3, không credential App Center (App Center chỉ đòi mạng nội bộ); chỉ còn credential notary (khi notarize) và credential keychain build ở stage build. Vì vậy đoạn rủi ro còn lại về khoá updater và credential S3 đi qua Mac dùng chung (giới hạn 6, mục Negative, A5, A8, A9) **chỉ áp dụng khi chọn target `s3-feed`** (feed S3 cho Tauri updater, tùy chọn, mặc định tắt). Ngoại lệ G13 (build native macOS trên agent này) không đổi. ci và prod là hai job riêng; chỉ ci ở đợt này. Spec: R-15, §Design 20.
 **Date:** 2026-11-20
 **Decider:** B (Builder). Spec `docs/specs/cowork-release-pipeline.html` (R-1, §Design 2, T-4) đã được B duyệt ngày 2026-11-20; ADR này ghi lại ngoại lệ G13 mà spec cần. B ký, không phải M.
 **Affected pillars / streams:** Security (khoá và chứng chỉ ký, nơi bí mật được phép tồn tại) · Governance (chỉ pipeline được phát hành, delegation L3) · Orchestration (DAG job Jenkins `cowork-release-ci`)
@@ -73,6 +74,24 @@ Cho phép **một** ngoại lệ G13: build native macOS aarch64 của RAI Cowor
 | A8 | Agent Linux riêng cho kiểm crate, version gate, ký updater, publish, smoke (bản gốc 2026-11-20) | Giữ khoá updater và credential S3 ngoài Mac dùng chung, nhưng cần tìm nhãn Linux, Docker, đường S3, rồi cài và bảo trì agent đó. B chọn đơn giản: một agent, chấp nhận rủi ro ở mục Negative. Xem lại nếu nhóm mobile/IT phản đối, hoặc khi có agent Linux sẵn và dễ dùng. |
 | A9 | Đọc khoá updater và credential S3 từ Vault bằng plugin Vault (bản gốc) | Jenkins không có plugin HashiCorp Vault (2026-11-20). B chọn Jenkins credentials, chấp nhận rủi ro ở mục Negative; Vault giữ giá trị gốc. |
 | A7 | Keychain riêng cho Cowork | Lối thoát nếu IT phản đối việc mở khoá keychain dùng chung (OQ-21); chưa chọn vì cần IT cài chứng chỉ lại. |
+
+## Bổ sung 2026-11-25: job prod và miễn bước duyệt thứ hai (spec R-16, §Design 21)
+
+- **Quyết định của B.** Job `infra/jenkins/cowork-release-prod.Jenkinsfile` phân phối bản macOS prod qua App Center; "chạy job là lên", không có bước duyệt thứ hai; `IsForce` mặc định bật.
+- **Phạm vi miễn (G11).** Chỉ thao tác phát hành của job này. MR vào `ci` vẫn review như thường.
+- **Còn lại để chặn.** `COWORK_RELEASE_DRY_RUN` mặc định `1`; kênh và AppId cố định trong file; job không bind khoá updater hay credential S3; job ci từ chối AppId của kênh khác.
+- **Rủi ro còn lại.** Ai bấm được job thì phát hành được và ép mọi người dùng cập nhật. Bản chưa notarize (Apple đang trả 401) làm macOS cảnh báo. Không có rollback tự động: gỡ bản lỗi bằng cách xử lý version trên App Center.
+
+## Bổ sung 2026-11-27: job prod publish feed S3 (spec R-18, §Design 22)
+
+- **Thay đổi so với mục 2026-11-25.** Job prod nay bind khoá ký bản cập nhật prod và credential ghi feed prod (`cowork-s3-release-prod`, `cowork-updater-key-prod`, `cowork-updater-key-password-prod`), chỉ ở stage publish, sau version gate. Target mặc định là `s3-feed`.
+- **Rủi ro còn lại, B chấp nhận khi duyệt R-18.** Khoá ký prod nằm trong kho credential Jenkins và vào môi trường một Mac dùng chung với nhóm mobile; ai bấm được job (với `DRY_RUN=0`) đẩy bản tự cập nhật tới mọi máy prod, không bước duyệt thứ hai; bản chưa notarize. Lộ khoá này cho phép ký bản cập nhật giả mà app prod chấp nhận, và đổi khoá đòi người dùng cài lại.
+- **Chặn.** Credential phạm vi riêng job prod (IT); kênh, bucket, credential cố định trong file; `DRY_RUN` mặc định `1`; không chế độ `bridge`.
+
+## Bổ sung 2026-12-01: nhánh phát hành là tham số
+
+- B quyết cả hai job có tham số `COWORK_RELEASE_BRANCH` (mặc định `ci` cho job ci, `main` cho job prod), sửa được khi chạy. Chốt "chỉ nhánh `ci`" ở giới hạn 2 và 6 không còn; thay bằng: checkout đúng nhánh đã chọn trước khi build, tên nhánh được kiểm, mô tả build ghi nhánh và commit.
+- **Rủi ro còn lại, B chấp nhận:** script của nhánh bất kỳ chạy cùng khoá ký và key S3 của job; hàng rào còn lại là quyền Build.
 
 ## Implementation Tasks
 

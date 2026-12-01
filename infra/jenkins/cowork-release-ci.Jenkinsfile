@@ -2,7 +2,7 @@
 // Spec: docs/specs/cowork-release-pipeline.html (§Design 3, 4, 5, 9, 13, 18) · GitLab #1960
 // IT config (job, executors, credentials): ITBU-12603 · ADR 0109 (G13 exception: native macOS build).
 //
-// Job `cowork-release-ci`, Pipeline from SCM, branch `ci` ONLY, triggered by "Build with Parameters" like the
+// Job `cowork-release-ci`, Pipeline from SCM (branch `ci`), release branch chosen per run (default `ci`), triggered by "Build with Parameters" like the
 // company's other jobs (a person, the OneClick portal or the CI account `rai`); NO GitLab webhook, it does
 // not start by itself on merge. COWORK_TRIGGER_PATHS only matters if a trigger is added later. It PUBLISHES only when the version went up (a separate bump MR,
 // `scripts/cowork-release.sh --bump-only`). The pipeline never bumps, commits or pushes.
@@ -13,6 +13,12 @@
 // Secrets: stage 3 (build) sees only the Apple notary key; the updater keys and the S3 credential
 // exist only inside withCredentials in stage 4 (publish), after the version gate. Stages 1-3 bind none.
 // Never `set -x` here; the scripts never echo a credential value.
+//
+// COWORK_RELEASE_TARGET (B 2026-11-23): `appcenter` (default) distributes the signed .app as a .zip through the
+// company App Center, like the mobile job oneclickv4-mobile-build: stages 1 and 3, then '4 · App Center'
+// (scripts/ci/cowork-appcenter.sh; no credential in that stage, the App Center URL and OsId are job parameters, the AppId is fixed).
+// `s3-feed` keeps the updater-feed path unchanged: stages 2, 4 (dry-run or sign + publish) and 5. This job is the
+// ci channel only; the other channel gets its own job.
 
 // The ONE list of files that make a commit a Cowork build (§Design 13). Each entry is read by the build
 // or its tests. Ant-style globs, as `changeset` expects.
@@ -29,8 +35,6 @@
 // Executor (ITBU-12603): the one Mac Studio agent, shared with the mobile team.
 def MACOS_AGENT = 'MacStudio-iOS-Agent'
 
-// Pipeline from SCM sets GIT_BRANCH from the git plugin, e.g. `origin/ci`; a release build runs from
-// `ci` only (when { branch } works only in multibranch jobs, so the guard is explicit).
 // First release of an EMPTY feed (cowork-release.sh gate_normal): an explicit choice for a real publish. A rehearsal
 // (COWORK_RELEASE_DRY_RUN=1) writes nothing, so it only reports a missing feed instead of stopping on it.
 // Passed inline on each command, so no inherited variable can override it.
@@ -38,10 +42,42 @@ def firstReleaseFlag() {
   return (params.COWORK_FIRST_RELEASE == '1' || params.COWORK_RELEASE_DRY_RUN == '1') ? '1' : '0'
 }
 
+// bridge / rollback re-point or re-sign the updater feed: they exist only for the s3-feed target.
+def assertAppCenterMode() {
+  if (params.COWORK_RELEASE_TARGET == 'appcenter' && params.COWORK_RELEASE_MODE != 'publish') {
+    error("appcenter_mode_unsupported: COWORK_RELEASE_MODE=${params.COWORK_RELEASE_MODE} needs COWORK_RELEASE_TARGET=s3-feed (App Center is publish only)")
+  }
+}
+
+// The branch this run builds and ships (parameter COWORK_RELEASE_BRANCH, default `ci`, B 2026-12-01). Any branch can
+// be chosen: its scripts run with this job's secrets, so only people trusted with those may have Build rights.
+def releaseBranch() {
+  def b = (params.COWORK_RELEASE_BRANCH ?: '').trim() ?: 'ci'
+  if (!(b ==~ /[A-Za-z0-9][A-Za-z0-9._\/-]*/) || b.contains('..')) {
+    error("release_branch_invalid: COWORK_RELEASE_BRANCH=${b}")
+  }
+  return b
+}
+
+// Replace the workspace of "Checkout SCM" (the branch this Jenkinsfile was read from) with the chosen branch.
+def checkoutReleaseBranch() {
+  def b = releaseBranch()
+  def remotes = scm.userRemoteConfigs.collect { [url: it.url, credentialsId: it.credentialsId] }
+  checkout([$class: 'GitSCM', branches: [[name: "refs/heads/${b}"]], userRemoteConfigs: remotes])
+  env.COWORK_SOURCE_BRANCH = b
+  def commit = sh(script: 'git rev-parse --short=12 HEAD', returnStdout: true).trim()
+  currentBuild.description = "${b} @ ${commit}"
+  echo("release source: ${b} @ ${commit}" + (b == 'ci' ? '' : ' (NOT the default branch ci)'))
+}
+
 def assertReleaseBranch() {
-  def b = (env.GIT_BRANCH ?: '').replaceFirst(/^refs\/heads\//, '').replaceFirst(/^origin\//, '')
-  if (b != 'ci') {
-    error("release_branch_not_ci: GIT_BRANCH=${env.GIT_BRANCH ?: '<unset>'}")
+  if (env.COWORK_SOURCE_BRANCH != releaseBranch()) {
+    error("release_branch_not_checked_out: wanted ${releaseBranch()}, workspace holds ${env.COWORK_SOURCE_BRANCH ?: '<nothing>'}")
+  }
+  // The job must be the one made for THIS file: a job whose Script Path points at the other channel's file would
+  // ship that channel under the wrong name (job MacOS-cowork-release-prod ran the ci file on 2026-12-01).
+  if (!(env.JOB_NAME ?: '').endsWith('cowork-release-ci')) {
+    error("release_job_mismatch: JOB_NAME=${env.JOB_NAME ?: '<unset>'} but this file ships the ci channel; check the job's Script Path")
   }
 }
 
@@ -56,10 +92,22 @@ pipeline {
   }
 
   parameters {
+    string(name: 'COWORK_RELEASE_BRANCH', defaultValue: 'ci',
+           description: 'Branch to build and ship (default `ci`). The pipeline steps come from the branch set in the job; the sources and scripts come from this one.')
     string(name: 'COWORK_RELEASE_DRY_RUN', defaultValue: '1',
-           description: '1 (default until the first verified release) = stages 1–3 for real, stage 4 only --verify-only + feed-upload --plan; nothing uploaded, no credential. Set 0 on purpose to publish.')
+           description: '1 (default until the first verified release) = stages 1–3 for real; stage 4 is only a plan (appcenter: cowork-appcenter.sh --plan; s3-feed: --verify-only + feed-upload --plan); nothing uploaded, no credential. Set 0 on purpose to publish.')
     string(name: 'COWORK_FIRST_RELEASE', defaultValue: '0',
            description: '1 = the feed is EMPTY (no latest.json yet): publish its first release. A rehearsal (COWORK_RELEASE_DRY_RUN=1) treats a missing feed this way by itself because it writes nothing. Check the feed really is empty before a real run.')
+    choice(name: 'COWORK_RELEASE_TARGET', choices: ['appcenter', 's3-feed'],
+           description: 'appcenter (default) = zip of the signed .app to the company App Center (stages 1, 3, 4 App Center). s3-feed = updater feed (stages 2, 4, 5), the old path.')
+    string(name: 'COWORK_APPCENTER_URL', defaultValue: 'http://uat-app-center-be.lc.frt.local',
+           description: 'appcenter: base URL of the App Center (http:// or https://), same as the mobile job. Default set here like the mobile job (B 2026-11-25, exception to P7).')
+    string(name: 'COWORK_APPCENTER_OS_ID', defaultValue: '3a2519ba-72a9-fc3e-a3b9-4afb5b4dc62f',
+           description: 'appcenter: OsId of macOS in the App Center (from the App Center admin).')
+    string(name: 'COWORK_RELEASE_NOTES', defaultValue: '',
+           description: 'appcenter: release notes. Empty = "RAI Cowork <version> (<commit>)".')
+    string(name: 'COWORK_APPCENTER_FORCE', defaultValue: '0',
+           description: 'appcenter: 1 = force update (IsForce, popup and header on); 0 = optional update.')
     choice(name: 'COWORK_RELEASE_MODE', choices: ['publish', 'bridge', 'rollback'],
            description: 'publish = normal build. bridge = one-off key rotation (§Design 18). rollback = point latest.json back (§Design 12). bridge/rollback: by hand only.')
     string(name: 'COWORK_BRIDGE_FROM', defaultValue: '',
@@ -95,12 +143,21 @@ pipeline {
         }
       }
       stages {
+        stage('0 · source') {
+          steps {
+            script { checkoutReleaseBranch() }
+          }
+        }
+
         stage('1 · checks') {
           when {
             expression { return params.COWORK_RELEASE_MODE != 'rollback' }
           }
           steps {
-            script { assertReleaseBranch() }
+            script {
+              assertReleaseBranch()
+              assertAppCenterMode()
+            }
             // Same script as the GitLab MR job `cowork-tauri-checks` (#423): fmt, clippy, test matrix
             // from apps/cowork/release-channels/*.json, then `cowork-release.sh --check-version`.
             sh 'bash scripts/ci/cowork-tauri-checks.sh'
@@ -111,7 +168,7 @@ pipeline {
           // No secret is bound here: GET latest.json + HEAD releases/<v>.json on the public feed.
           // exit 0 = publish, exit 3 = version_already_published (build stays green, stages 4–5 skip).
           when {
-            expression { return params.COWORK_RELEASE_MODE != 'rollback' }
+            expression { return params.COWORK_RELEASE_TARGET == 's3-feed' && params.COWORK_RELEASE_MODE != 'rollback' }
           }
           steps {
             script {
@@ -132,13 +189,18 @@ pipeline {
           options {
             // No lock(): the Lockable Resources plugin is not installed on this Jenkins, and the mobile jobs do not
             // take such a lock either, so it would protect nothing; disableConcurrentBuilds() above already keeps
-            // this job to one run at a time. Timeout so a stuck notarization cannot hold the executor forever.
+            // this job to one run at a time (per job: the prod job may run next to it, in its own workspace). Timeout so a stuck notarization cannot hold the executor forever.
             timeout(time: 60, unit: 'MINUTES')
           }
           environment {
             // Preferred path: the identity IT installed in the agent user's keychain (OQ-17). Missing ⇒
             // cowork-macos-build.sh stops with developer_id_identity_missing before `tauri build`.
             APPLE_SIGNING_IDENTITY = 'Developer ID Application: FPT DIGITAL RETAIL JOINT STOCK COMPANY (44KB27KZ38)'
+            // Notary Key ID and Issuer ID are identifiers, not secrets (B 2026-11-25): set here for this stage only, so
+            // no other job on the shared agent sees them. The key itself is the Secret file cowork-apple-notary-api.
+            // cowork-macos-build.sh --unnotarized removes both again.
+            APPLE_API_KEY = 'DOVRL3UZSEBW'
+            APPLE_API_ISSUER = 'e7575943-04c9-4aa7-9d5c-cfb419a76990'
           }
           steps {
             script {
@@ -166,7 +228,7 @@ pipeline {
                 runBuild()
               }
             }
-            archiveArtifacts artifacts: 'out/*.app.tar.gz, out/*.dmg, out/*.manifest.json', fingerprint: true
+            archiveArtifacts artifacts: 'out/*.app.tar.gz, out/*.dmg, out/*.zip, out/*.manifest.json', fingerprint: true
           }
           post {
             always {
@@ -175,10 +237,41 @@ pipeline {
           }
         }
 
+        stage('4 · App Center') {
+          // The zip of the signed .app (stage 3) goes to the company App Center. NO credential here: the base URL,
+          // OsId are job parameters (the AppId is fixed); the upload link is pre-signed by the App Center itself.
+          // Dry-run = the plan only (no network).
+          when {
+            expression { return params.COWORK_RELEASE_TARGET == 'appcenter' }
+          }
+          steps {
+            script {
+              assertReleaseBranch()
+              assertAppCenterMode()
+              def appCenterEnv = [
+                "COWORK_APPCENTER_URL=${params.COWORK_APPCENTER_URL}",
+                // Fixed, not a parameter (R-16b): the ci build can only go to the ci app.
+                'COWORK_APPCENTER_APP_ID=3a2519c9-0ff2-5a27-3e5d-5dcce22dd304',
+                "COWORK_APPCENTER_OS_ID=${params.COWORK_APPCENTER_OS_ID}",
+                "COWORK_RELEASE_NOTES=${params.COWORK_RELEASE_NOTES}",
+                "COWORK_APPCENTER_FORCE=${params.COWORK_APPCENTER_FORCE}",
+              ]
+              withEnv(appCenterEnv) {
+                if (params.COWORK_RELEASE_DRY_RUN == '1') {
+                  sh 'bash scripts/ci/cowork-appcenter.sh --plan'
+                } else {
+                  sh 'bash scripts/ci/cowork-appcenter.sh'
+                }
+              }
+            }
+            archiveArtifacts artifacts: 'out/appcenter-evidence.json', allowEmptyArchive: true
+          }
+        }
+
         stage('4 · kiểm khô (dry-run)') {
           // Dry-run: same checks as stage 4 with --verify-only + feed-upload.sh --plan. No credential, no upload.
           when {
-            expression { return params.COWORK_RELEASE_DRY_RUN == '1' }
+            expression { return params.COWORK_RELEASE_TARGET == 's3-feed' && params.COWORK_RELEASE_DRY_RUN == '1' }
           }
           steps {
             script { assertReleaseBranch() }
@@ -194,7 +287,7 @@ pipeline {
         stage('4 · ký updater + publish') {
           when {
             expression {
-              return params.COWORK_RELEASE_DRY_RUN != '1' &&
+              return params.COWORK_RELEASE_TARGET == 's3-feed' && params.COWORK_RELEASE_DRY_RUN != '1' &&
                      (params.COWORK_RELEASE_MODE == 'rollback' || env.COWORK_PUBLISH == '1')
             }
           }
@@ -202,6 +295,9 @@ pipeline {
             // S3 FPT Cloud rejects the new default checksums (XAmzContentSHA256Mismatch, guide §2.2).
             AWS_REQUEST_CHECKSUM_CALCULATION = 'when_required'
             AWS_RESPONSE_CHECKSUM_VALIDATION = 'when_required'
+            // The non-prod feed bucket on FPT Cloud S3 (ITBU-12996, spec OQ-29). Not secrets; this stage only.
+            COWORK_FEED_S3_ENDPOINT = 'https://s3-han02.fptcloud.com'
+            COWORK_RELEASE_BUCKET = 'agentos-cowork-releases-nonprod'
           }
           steps {
             script { assertReleaseBranch() }
@@ -211,7 +307,8 @@ pipeline {
             sh 'bash scripts/ci/cowork-tools.sh'
             script {
               if (params.COWORK_RELEASE_MODE != 'rollback') {
-                sh 'cd apps/cowork && npm ci --no-audit --no-fund --ignore-scripts'
+                // This stage starts a fresh shell; restore the job-owned toolchain PATH before npm ci.
+                sh '. scripts/ci/cowork-env.sh && cd apps/cowork && npm ci --no-audit --no-fund --ignore-scripts'
               }
               // Who started the build (R-13): the person or service account for a Build with Parameters run; a build with no
               // UserIdCause (a trigger added later) has none, and cowork-publish.sh then records the author of the commit.
@@ -220,12 +317,11 @@ pipeline {
                 env.COWORK_TRIGGERED_BY = starters[0].userId ?: starters[0].userName
               }
               // Jenkins credentials (B 2026-11-20, no Vault plugin on this Jenkins), bound only here:
-              //   cowork-s3-release (Username with password -> AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY),
+              //   cowork-s3-release-nonprod (Username with password -> AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY),
               //   cowork-updater-key-ci + cowork-updater-key-password-ci (Secret text, not rollback),
               //   cowork-updater-key-prev + cowork-updater-key-password-prev (Secret text, bridge only).
-              // COWORK_FEED_S3_ENDPOINT_CI stays a non-secret job environment variable.
               def creds = [
-                usernamePassword(credentialsId: 'cowork-s3-release',
+                usernamePassword(credentialsId: 'cowork-s3-release-nonprod',
                                  usernameVariable: 'AWS_ACCESS_KEY_ID', passwordVariable: 'AWS_SECRET_ACCESS_KEY'),
               ]
               if (params.COWORK_RELEASE_MODE != 'rollback') {
@@ -257,7 +353,7 @@ pipeline {
           // machines trust, PUT refused. Bridge smokes both feeds.
           when {
             expression {
-              return params.COWORK_RELEASE_DRY_RUN != '1' &&
+              return params.COWORK_RELEASE_TARGET == 's3-feed' && params.COWORK_RELEASE_DRY_RUN != '1' &&
                      (params.COWORK_RELEASE_MODE == 'rollback' || env.COWORK_PUBLISH == '1')
             }
           }

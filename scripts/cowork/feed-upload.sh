@@ -21,15 +21,15 @@
 # plus updates/ (old feed → updates/, new feed → feeds/ci-v2/updates/). --endpoint overrides the channel
 # file's endpoint (the bridge uploads the same bytes to the old feed).
 #
-# ENV (names only): COWORK_FEED_S3_ENDPOINT_CI (S3 endpoint URL), COWORK_RELEASE_BUCKET (default
-# cowork-releases), AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY (read by the aws CLI, never echoed).
+# ENV (names only): COWORK_FEED_S3_ENDPOINT (S3 endpoint URL), COWORK_RELEASE_BUCKET (required
+# except with --plan), AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY (read by the aws CLI, never echoed).
 # Never `set -x`: this script runs with the S3 write credential in its environment.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 . "$REPO_ROOT/scripts/ci/cowork-env.sh"
 HELPER="$REPO_ROOT/scripts/ci/cowork-release-evidence.py"
-BUCKET="${COWORK_RELEASE_BUCKET:-cowork-releases}"
+BUCKET="${COWORK_RELEASE_BUCKET:-}"
 CHANNEL="" VERSION="" PLATFORM="darwin-aarch64" ENDPOINT="" RECORD="" LATEST=""
 PLAN=0 ROLLBACK=0 SAVE_RECORD=""
 ARTIFACTS=()
@@ -88,8 +88,9 @@ print_plan() {
 if [ "$PLAN" = 1 ]; then print_plan; exit 0; fi
 
 # ── aws plumbing ─────────────────────────────────────────────────────────────
-S3_ENDPOINT="${COWORK_FEED_S3_ENDPOINT_CI:-}"
-[ -n "$S3_ENDPOINT" ] || die "feed_s3_endpoint_unset: job environment COWORK_FEED_S3_ENDPOINT_CI (D-7)"
+S3_ENDPOINT="${COWORK_FEED_S3_ENDPOINT:-}"
+[ -n "$S3_ENDPOINT" ] || die "feed_s3_endpoint_unset: job environment COWORK_FEED_S3_ENDPOINT (D-7)"
+[ -n "$BUCKET" ] || die "feed_bucket_unset: job environment COWORK_RELEASE_BUCKET (no default: a wrong bucket must not be guessed)"
 command -v aws >/dev/null || die "aws CLI missing (scripts/ci/cowork-tools.sh --install, once on the Mac)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/cowork-feed.XXXXXX")"; chmod 700 "$TMP"
 # Path-style addressing for the FPT Cloud S3, without touching ~/.aws.
@@ -99,6 +100,9 @@ export AWS_DEFAULT_REGION="${AWS_DEFAULT_REGION:-us-east-1}"
 export AWS_PAGER=""
 s3api() { aws --endpoint-url "$S3_ENDPOINT" s3api "$@"; }
 
+# The AWS CLI starts its error with a blank line: print the whole message on one line (bounded), not line 1.
+aws_err() { tr -s '\r\n' '  ' < "$TMP/err" | cut -c1-600; }
+
 HEAD_META_SHA=""
 # head_key <key>: 0 = exists (HEAD_META_SHA = sha256 metadata or ""), 1 = absent; anything else dies.
 head_key() {
@@ -106,19 +110,19 @@ head_key() {
   out="$(s3api head-object --bucket "$BUCKET" --key "$1" 2>"$TMP/err")" || rc=$?
   if [ "$rc" -ne 0 ]; then
     if grep -qiE 'not found|404|NoSuchKey' "$TMP/err"; then HEAD_META_SHA=""; return 1; fi
-    die "s3_head_failed: $1 (aws exit $rc: $(head -n1 "$TMP/err"))"
+    die "s3_head_failed: $1 (aws exit $rc: $(aws_err))"
   fi
   HEAD_META_SHA="$(printf '%s' "$out" | python3 -I -c 'import json,sys
 d=json.load(sys.stdin)
 print((d.get("Metadata") or {}).get("sha256",""))' 2>/dev/null || true)"
   return 0
 }
-get_key() { s3api get-object --bucket "$BUCKET" --key "$1" "$2" >/dev/null 2>"$TMP/err" || die "s3_get_failed: $1 ($(head -n1 "$TMP/err"))"; }
+get_key() { s3api get-object --bucket "$BUCKET" --key "$1" "$2" >/dev/null 2>"$TMP/err" || die "s3_get_failed: $1 ($(aws_err))"; }
 put_key() {  # put_key <key> <file> <content-type> [sha256]
   local meta=()
   [ -n "${4:-}" ] && meta=(--metadata "sha256=$4")
   s3api put-object --bucket "$BUCKET" --key "$1" --body "$2" --content-type "$3" ${meta[@]+"${meta[@]}"} >/dev/null 2>"$TMP/err" \
-    || die "s3_put_failed: $1 ($(head -n1 "$TMP/err"))"
+    || die "s3_put_failed: $1 ($(aws_err))"
   say "wrote $1"
 }
 
@@ -163,6 +167,14 @@ for f in "${ARTIFACTS[@]}"; do
   [ -f "$f" ] || die "artifact_missing: $f"
   [[ "$(basename "$f")" =~ ^[A-Za-z0-9._-]+$ ]] || die "artifact name not allowed: $(basename "$f")"
 done
+
+# "The feed is EMPTY" (COWORK_FIRST_RELEASE=1) was judged on the PUBLIC URL, where a broken read path looks the same
+# as an empty feed. The bucket itself is the authority: an existing latest.json is never overwritten on that flag.
+if [ "${COWORK_FIRST_RELEASE:-0}" = 1 ] && [ "${COWORK_RELEASE_MODE:-publish}" != bridge ]; then
+  if head_key "$PREFIX/$PLATFORM/latest.json"; then
+    die "feed_not_empty: $PREFIX/$PLATFORM/latest.json already exists in bucket $BUCKET but COWORK_FIRST_RELEASE=1; set it to 0 and fix the public read path"
+  fi
+fi
 
 # Preflight: nothing is written until every versioned key passed the immutability check.
 SKIP=()
