@@ -1,7 +1,7 @@
 {
   "_comment": [
-    "H5 'QHLĐ – Hợp đồng & đánh giá' — FINISHED pack = drafts/hr-h5-labor-contract-review.json + authoring/hr-h5-labor-contract-review.json + authoring/fragments/wf_hr_07a.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
-    "Long Châu only (B 2026-11-11, OQ-T5: Long Châu first, then all FRT). Only WF-HR-07a (fragment wf_hr_07a: chuẩn bị file import HĐLĐ lên eContract và PPX cho cả đợt ký) is deployed. It only reads (aegis lc-hr-profile.getEmployeeProfilesByCodes, L0, token of the person running it) and ends on 5 filled import files plus the Bị loại / Cảnh báo tables; no approval step (OQ-T12): HR checks the files and imports them on eContract / PeopleX itself. No LLM step.",
+    "H5 'QHLĐ – Hợp đồng & đánh giá' — FINISHED pack = drafts/hr-h5-labor-contract-review.json + authoring/hr-h5-labor-contract-review.json + authoring/fragments/wf_hr_07a.json + wf_hr_07b.json + wf_hr_07a_fptshop.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
+    "Long Châu + FPT Shop (spec hr-07-fptshop, AD-7). Deployed: wf_hr_07a (Long Châu only, chuẩn bị file import HĐLĐ lên eContract và PPX, aegis lc-hr-profile), wf_hr_07a_fptshop (FPT Shop only, file import eContract theo file quy đổi FPT Shop, aegis ict-hr-profile) and wf_hr_07b (nhắc ký, both tenants, bot FLC.BanNhanSu). The two 07a only read (L0, token of the person running it) and end on filled import files plus the Bị loại / Cảnh báo tables; no approval step: HR checks the files and imports them itself. No LLM step.",
     "WF-HR-07 (HĐTV / HĐLĐ / PLHĐ trên eContract, mock servers, one CBNV per run: run input employee_id, L3 writes after HR / QHLĐ approvals) is held (deploy:false, B 2026-11-11, spec hr-07a R-12); its draft stays (the workbook generates it); its authored values (overlay 1.0.0) are in git history for when eContract writes come back (giai đoạn 2).",
     "WF-HR-06 (đánh giá 360) is held (deploy:false): its step 8 'Thu kết quả survey' is 'cần skill mới' — chờ sub-system khảo sát của AgentOS (B 2026-10-25, OQ-WLhr-1); the survey is CORE to WF-HR-06 (the invitation of step 6 carries the survey link, step 9 scores the survey answers, the result IS the scored survey), so no useful part of the workflow can run without it; the template also marks HR-06 'Đã log CR (Đang làm)'."
   ],
@@ -9,12 +9,22 @@
   "deployment": {
     "kind": "ho_shared",
     "tenants": [
+      "fptshop",
       "long_chau"
-    ]
+    ],
+    "workflow_tenants": {
+      "wf_hr_07a": [
+        "long_chau"
+      ],
+      "wf_hr_07a_fptshop": [
+        "fptshop"
+      ]
+    }
   },
   "intent_labels": [
     "workflow:wf_hr_07a",
-    "workflow:wf_hr_07b"
+    "workflow:wf_hr_07b",
+    "workflow:wf_hr_07a_fptshop"
   ],
   "mcp_servers": [
     {
@@ -28,10 +38,22 @@
       "timeout_s": 30,
       "token_strategy": "user",
       "transport": "aegis"
+    },
+    {
+      "allow_tools": [
+        "getEmployeeProfilesByCodes"
+      ],
+      "base_url": "http://mcp-mock-ict-hr-profile.agentos.svc.cluster.local:8000/mcp/ict-hr-profile",
+      "delegation_level": "L0",
+      "display_name": "Inside FPT Shop — hồ sơ nhân viên soạn HĐLĐ",
+      "server_key": "ict-hr-profile",
+      "timeout_s": 30,
+      "token_strategy": "user",
+      "transport": "aegis"
     }
   ],
   "pack_id": "hr-h5-labor-contract-review",
-  "pack_version": "1.5.0",
+  "pack_version": "1.6.0",
   "portals": [
     {
       "display_name": "eContract FPT",
@@ -5010,6 +5032,5072 @@
         }
       ],
       "version": "1.3.2"
+    },
+    {
+      "data_classes": [
+        "employee_personal_data",
+        "labor_contract"
+      ],
+      "data_purpose": "Chuẩn bị file import hợp đồng lao động và phụ lục (eContract) cho các nhân viên FPT Shop / Việt Hàn trong danh sách ký của HR: đọc từ Inside FPT Shop mã nhân viên, họ tên, ngày vào công ty, mã loại và ngày hết hạn hợp đồng hiện tại, ngày sinh, nơi sinh (khi Inside trả), giới tính, địa chỉ, số, ngày và nơi cấp CCCD, số điện thoại, email FPT, mã chức danh, level FPT, cờ đã có 2 HĐ xác định thời hạn liên tiếp, mã PX, lương chức danh; điền vào file mẫu của HR để HR kiểm tra và tự import. Chỉ đọc, không gửi dữ liệu nhân viên vào mô hình (Nghị định 13/2023).",
+      "definition": {
+        "domain": "hr",
+        "form": {
+          "columns": 2
+        },
+        "inputs": [
+          {
+            "accept": ".xlsx",
+            "advanced": false,
+            "label": "Danh sách ký HĐLĐ FPT Shop (file 14 cột)",
+            "name": "contract_list",
+            "note": "Bấm 'Tải file mẫu' để lấy file đúng mẫu. Mỗi dòng ghi Pháp nhân (đúng như sheet Pháp nhân của file quy đổi). Hợp đồng: ghi Mã loại HĐ mới (mã HĐ sẽ ký), để trống Mã mẫu — mẫu, ký hiệu, form eContract, thời hạn lấy từ sheet Hợp đồng; HĐ ký tiếp phải thuộc nhóm của sheet Rule warning HĐ theo HĐ hiện tại trên Inside. Phụ lục: ghi Mã mẫu PL CHUC DANH hoặc PL BO NHIEM, để trống Mã loại HĐ mới, điền các cột phụ lục (Ngày hiệu lực PL của phụ lục bổ nhiệm là ngày bổ nhiệm). Tối đa 500 dòng.",
+            "owner": "HR QHLĐ",
+            "provenance": "real",
+            "required": true,
+            "sample": true,
+            "type": "file"
+          },
+          {
+            "advanced": false,
+            "label": "Mã Inside người tạo HĐ",
+            "name": "ma_inside_nguoi_tao",
+            "note": "Đứng đầu Tên tài liệu của mọi file (ví dụ <mã>_<số tài liệu>).",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": false,
+            "label": "Người đẩy HĐ (CC) — họ tên",
+            "name": "nguoi_day_hd",
+            "note": "Ghi vào cột 'Tổ chức. Tên người được CC 1' của mẫu HĐ chính thức và phụ lục.",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "advanced": false,
+            "label": "Email người đẩy HĐ (CC)",
+            "name": "email_nguoi_day_hd",
+            "note": "Ghi vào cột 'Tổ chức. Email người được CC 1'.",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "accept": ".xlsx",
+            "advanced": false,
+            "label": "File quy đổi FPT Shop (4 sheet)",
+            "name": "hdld_mapping",
+            "note": "File của BU gồm sheet 'Pháp nhân' (tên tổ chức, hậu tố, kiểu tên tài liệu, khối level mặc định), 'Hợp đồng' (pháp nhân, mã → ký hiệu, mẫu Agent, form eContract, thời hạn, chặn 2 HĐ), 'Rule warning HĐ' (HĐ hiện tại → nhóm được ký tiếp) và 'Chức danh' (pháp nhân + mã chức danh → người ký, người đóng dấu). Sửa luật = lưu bản mới của file này.",
+            "owner": "HR QHLĐ",
+            "provenance": "synthetic",
+            "required": true,
+            "stored": true,
+            "type": "file"
+          },
+          {
+            "accept": ".xlsx",
+            "advanced": false,
+            "label": "Mẫu import eContract HĐ thử việc (HDTV)",
+            "name": "tpl_hdtv",
+            "note": "File import eContract mẫu HDTV (sheet Import, dòng đánh dấu). Một mẫu dùng cho mọi form eContract sheet Hợp đồng gán mẫu HDTV; file ra tách theo form.",
+            "owner": "HR QHLĐ",
+            "provenance": "synthetic",
+            "required": true,
+            "stored": true,
+            "type": "file"
+          },
+          {
+            "accept": ".xlsx",
+            "advanced": false,
+            "label": "Mẫu import eContract HĐ 12 tháng (HDLD12T)",
+            "name": "tpl_hdld12t",
+            "note": "File import eContract mẫu HDLD12T (sheet Import, dòng đánh dấu). Một mẫu dùng cho mọi form eContract sheet Hợp đồng gán mẫu HDLD12T; file ra tách theo form.",
+            "owner": "HR QHLĐ",
+            "provenance": "synthetic",
+            "required": true,
+            "stored": true,
+            "type": "file"
+          },
+          {
+            "accept": ".xlsx",
+            "advanced": false,
+            "label": "Mẫu import eContract HĐ 36 tháng (HDLD36T)",
+            "name": "tpl_hdld36t",
+            "note": "File import eContract mẫu HDLD36T (sheet Import, dòng đánh dấu). Một mẫu dùng cho mọi form eContract sheet Hợp đồng gán mẫu HDLD36T; file ra tách theo form.",
+            "owner": "HR QHLĐ",
+            "provenance": "synthetic",
+            "required": true,
+            "stored": true,
+            "type": "file"
+          },
+          {
+            "accept": ".xlsx",
+            "advanced": false,
+            "label": "Mẫu eContract HĐ không xác định hạn (HDKXD)",
+            "name": "tpl_hdkxd",
+            "note": "File import eContract mẫu HDKXD (sheet Import, dòng đánh dấu). Một mẫu dùng cho mọi form eContract sheet Hợp đồng gán mẫu HDKXD; file ra tách theo form.",
+            "owner": "HR QHLĐ",
+            "provenance": "synthetic",
+            "required": true,
+            "stored": true,
+            "type": "file"
+          },
+          {
+            "accept": ".xlsx",
+            "advanced": false,
+            "label": "Mẫu import eContract PL chức danh (PL CHUC DANH)",
+            "name": "tpl_pl_chuc_danh",
+            "note": "File import eContract mẫu PL CHUC DANH (sheet Import, dòng đánh dấu). Một mẫu dùng cho mọi form eContract sheet Hợp đồng gán mẫu PL CHUC DANH; file ra tách theo form.",
+            "owner": "HR QHLĐ",
+            "provenance": "synthetic",
+            "required": true,
+            "stored": true,
+            "type": "file"
+          },
+          {
+            "accept": ".xlsx",
+            "advanced": false,
+            "label": "Mẫu import eContract PL bổ nhiệm (PL BO NHIEM)",
+            "name": "tpl_pl_bo_nhiem",
+            "note": "File import eContract mẫu PL BO NHIEM (sheet Import, dòng đánh dấu). Một mẫu dùng cho mọi form eContract sheet Hợp đồng gán mẫu PL BO NHIEM; file ra tách theo form.",
+            "owner": "HR QHLĐ",
+            "provenance": "synthetic",
+            "required": true,
+            "stored": true,
+            "type": "file"
+          }
+        ],
+        "name": "HR-07a FPT Shop - Chuẩn bị file import HĐLĐ lên eContract",
+        "result_steps": [
+          {
+            "columns": [
+              "ma_nv",
+              "ten_nv",
+              "phap_nhan",
+              "ma_loai_hd",
+              "ma_mau",
+              "ly_do_loi"
+            ],
+            "labels": {
+              "ly_do_loi": "Lý do",
+              "ma_loai_hd": "Mã loại HĐ mới",
+              "ma_mau": "Mã mẫu",
+              "ma_nv": "Mã NV",
+              "phap_nhan": "Pháp nhân",
+              "ten_nv": "Tên NV"
+            },
+            "step": "s08e_rejected"
+          },
+          {
+            "columns": [
+              "ma_nv",
+              "ten_nv",
+              "canh_bao"
+            ],
+            "labels": {
+              "canh_bao": "Cảnh báo",
+              "ma_nv": "Mã NV",
+              "ten_nv": "Tên NV"
+            },
+            "step": "s08w2_warnings"
+          }
+        ],
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s00_run_inputs",
+            "inputs": {
+              "rows": [
+                {
+                  "email_nguoi_day_hd": "${email_nguoi_day_hd}",
+                  "k": "1",
+                  "ma_inside_nguoi_tao": "${ma_inside_nguoi_tao}",
+                  "nguoi_day_hd": "${nguoi_day_hd}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "nguoi_tao",
+                  "expr": "regex_extract(cell_text(ma_inside_nguoi_tao), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                },
+                {
+                  "as": "cc_ten",
+                  "expr": "regex_extract(cell_text(nguoi_day_hd), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                },
+                {
+                  "as": "cc_email",
+                  "expr": "regex_extract(cell_text(email_nguoi_day_hd), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.1.0"
+            },
+            "title": "Mã Inside người tạo HĐ và người đẩy HĐ (CC) của lượt này",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [],
+            "id": "s01_contract_list",
+            "inputs": {
+              "file": "${contract_list}"
+            },
+            "params": {
+              "max_rows": 500,
+              "required_columns": [
+                "Mã NV",
+                "Tên NV",
+                "Pháp nhân",
+                "Mã loại HĐ mới",
+                "Mã mẫu",
+                "Mức lương HĐ",
+                "Số HĐLĐ hiện tại",
+                "Ngày hiệu lực HĐLĐ",
+                "Chức danh mới",
+                "Ngày hiệu lực PL",
+                "Số QĐ bổ nhiệm",
+                "Ngày hiệu lực QĐ",
+                "Ngày hết hạn bổ nhiệm",
+                "Mức lương chức danh"
+              ],
+              "text_columns": [
+                "Mã NV",
+                "Pháp nhân",
+                "Mã loại HĐ mới",
+                "Mã mẫu",
+                "Mức lương HĐ",
+                "Số HĐLĐ hiện tại",
+                "Ngày hiệu lực HĐLĐ",
+                "Chức danh mới",
+                "Ngày hiệu lực PL",
+                "Số QĐ bổ nhiệm",
+                "Ngày hiệu lực QĐ",
+                "Ngày hết hạn bổ nhiệm",
+                "Mức lương chức danh"
+              ],
+              "unique_key_columns": [
+                "Mã NV",
+                "Mã mẫu"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "uploaded_table_intake",
+              "version": "1.2.0"
+            },
+            "title": "Đọc danh sách ký HĐLĐ (14 cột, 1 … 500 dòng)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_contract_list"
+            ],
+            "id": "s02_rename",
+            "inputs": {
+              "rows": "${s01_contract_list.rows}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "ma_nv",
+                  "field": "Mã NV"
+                },
+                {
+                  "as": "ten_nv",
+                  "field": "Tên NV"
+                },
+                {
+                  "as": "phap_nhan",
+                  "field": "Pháp nhân"
+                },
+                {
+                  "as": "ma_loai_hd",
+                  "field": "Mã loại HĐ mới"
+                },
+                {
+                  "as": "ma_mau",
+                  "field": "Mã mẫu"
+                },
+                {
+                  "as": "muc_luong",
+                  "field": "Mức lương HĐ"
+                },
+                {
+                  "as": "so_hdld_ht",
+                  "field": "Số HĐLĐ hiện tại"
+                },
+                {
+                  "as": "ngay_hl_hdld",
+                  "field": "Ngày hiệu lực HĐLĐ"
+                },
+                {
+                  "as": "chuc_danh_moi",
+                  "field": "Chức danh mới"
+                },
+                {
+                  "as": "ngay_hl_pl",
+                  "field": "Ngày hiệu lực PL"
+                },
+                {
+                  "as": "so_qd",
+                  "field": "Số QĐ bổ nhiệm"
+                },
+                {
+                  "as": "ngay_hl_qd",
+                  "field": "Ngày hiệu lực QĐ"
+                },
+                {
+                  "as": "ngay_het_bn",
+                  "field": "Ngày hết hạn bổ nhiệm"
+                },
+                {
+                  "as": "muc_luong_cd",
+                  "field": "Mức lương chức danh"
+                },
+                {
+                  "as": "ma_nv_goc",
+                  "field": "Mã NV"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Đổi tên cột của danh sách ký sang tên làm việc",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02_rename"
+            ],
+            "id": "s02d_keys",
+            "inputs": {
+              "rows": "${s02_rename.rows_templated}"
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "k",
+                  "expr": "'1'"
+                },
+                {
+                  "as": "pn_khoa",
+                  "expr": "text_replace(fold_text(cell_text(phap_nhan)), ' ', '')"
+                },
+                {
+                  "as": "ma_hd_ky",
+                  "expr": "regex_extract(cell_text(ma_loai_hd), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                },
+                {
+                  "as": "ma_mau_t",
+                  "expr": "regex_extract(cell_text(ma_mau), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                },
+                {
+                  "as": "la_pl",
+                  "expr": "'1' if ma_mau_t != '' else ''"
+                },
+                {
+                  "as": "khoa_loai",
+                  "expr": "ma_mau_t if la_pl != '' else ma_hd_ky"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.1.0"
+            },
+            "title": "Khoá nối của từng dòng: pháp nhân, mã HĐ sẽ ký hoặc mẫu phụ lục",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02d_keys"
+            ],
+            "id": "s02f_with_code",
+            "inputs": {
+              "rows": "${s02d_keys.rows_derived}"
+            },
+            "params": {
+              "checks": [
+                {
+                  "conditions": [
+                    {
+                      "column": "ma_nv",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "thieu_ma_nv",
+                  "reason": "Thiếu Mã NV",
+                  "severity": "error"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_partition",
+              "version": "1.0.0"
+            },
+            "title": "Tách dòng thiếu Mã NV (chỉ mã khác rỗng được gửi Inside)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02f_with_code"
+            ],
+            "id": "s03_inside",
+            "params": {
+              "employee_codes": "${s02f_with_code.unmatched.*.ma_nv}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_hr_profile_get_employee_profiles_by_codes",
+              "version": "1.1.0"
+            },
+            "title": "Đọc hồ sơ nhân viên của cả đợt từ Inside (aegis ict-hr-profile, một lần)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [],
+            "id": "s04a_entity_table",
+            "inputs": {
+              "file": "${hdld_mapping?}"
+            },
+            "params": {
+              "required_columns": [
+                "Pháp nhân",
+                "Tên tổ chức",
+                "Hậu tố",
+                "Kiểu tên tài liệu",
+                "Khối level mặc định"
+              ],
+              "sheet": "Pháp nhân",
+              "text_columns": [
+                "Pháp nhân",
+                "Tên tổ chức",
+                "Hậu tố",
+                "Kiểu tên tài liệu",
+                "Khối level mặc định"
+              ],
+              "unique_key": "Pháp nhân"
+            },
+            "skill_ref": {
+              "skill_id": "uploaded_table_intake",
+              "version": "1.2.0"
+            },
+            "title": "Đọc sheet Pháp nhân của file quy đổi",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04a_entity_table"
+            ],
+            "id": "s04b_entity_cols",
+            "inputs": {
+              "rows": "${s04a_entity_table.rows}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "pn_goc",
+                  "field": "Pháp nhân"
+                },
+                {
+                  "as": "pn_ten_to_chuc",
+                  "field": "Tên tổ chức"
+                },
+                {
+                  "as": "pn_hau_to",
+                  "field": "Hậu tố"
+                },
+                {
+                  "as": "pn_kieu_ten",
+                  "field": "Kiểu tên tài liệu"
+                },
+                {
+                  "as": "pn_khoi_md",
+                  "field": "Khối level mặc định"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Sheet Pháp nhân: tên làm việc",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_entity_cols"
+            ],
+            "id": "s04c_entity_key",
+            "inputs": {
+              "rows": "${s04b_entity_cols.rows_templated}"
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "pn_khoa",
+                  "expr": "text_replace(fold_text(cell_text(pn_goc)), ' ', '')"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.1.0"
+            },
+            "title": "Sheet Pháp nhân: khoá so khớp (bỏ dấu, chữ thường, bỏ khoảng trắng)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04c_entity_key"
+            ],
+            "id": "s04d_entity_group",
+            "inputs": {
+              "rows": "${s04c_entity_key.rows_derived}"
+            },
+            "params": {
+              "aggregations": [
+                {
+                  "as": "pn_ten_to_chuc",
+                  "field": "pn_ten_to_chuc",
+                  "func": "first"
+                },
+                {
+                  "as": "pn_hau_to",
+                  "field": "pn_hau_to",
+                  "func": "first"
+                },
+                {
+                  "as": "pn_kieu_ten",
+                  "field": "pn_kieu_ten",
+                  "func": "first"
+                },
+                {
+                  "as": "pn_khoi_md",
+                  "field": "pn_khoi_md",
+                  "func": "first"
+                },
+                {
+                  "as": "pn_so_dong",
+                  "field": "pn_goc",
+                  "func": "count"
+                }
+              ],
+              "group_by": [
+                "pn_khoa"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_group_summary",
+              "version": "1.1.0"
+            },
+            "title": "Gom sheet Pháp nhân theo khoá: một dòng mỗi pháp nhân",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [],
+            "id": "s04e_contract_table",
+            "inputs": {
+              "file": "${hdld_mapping?}"
+            },
+            "params": {
+              "required_columns": [
+                "Pháp nhân",
+                "Mã loại Hợp đồng",
+                "Ký hiệu Hợp đồng",
+                "Template chuẩn sẽ tạo trên Agent (flow 0)",
+                "Template hợp đồng Econtract (Tên form trên Econtract)",
+                "Thời hạn tháng",
+                "Loại HĐ ghi trên HĐ",
+                "Thời hạn ghi trên HĐ",
+                "Chặn 2 HĐ"
+              ],
+              "sheet": "Hợp đồng",
+              "text_columns": [
+                "Mã loại Hợp đồng",
+                "Thời hạn tháng"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "uploaded_table_intake",
+              "version": "1.2.0"
+            },
+            "title": "Đọc sheet Hợp đồng (pháp nhân, mã → ký hiệu, mẫu, form, thời hạn)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04e_contract_table"
+            ],
+            "id": "s04f_contract_cols",
+            "inputs": {
+              "rows": "${s04e_contract_table.rows}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "hd_pn_goc",
+                  "field": "Pháp nhân"
+                },
+                {
+                  "as": "hd_ma",
+                  "field": "Mã loại Hợp đồng"
+                },
+                {
+                  "as": "hd_ky_hieu",
+                  "field": "Ký hiệu Hợp đồng"
+                },
+                {
+                  "as": "hd_mau_agent",
+                  "field": "Template chuẩn sẽ tạo trên Agent (flow 0)"
+                },
+                {
+                  "as": "hd_form",
+                  "field": "Template hợp đồng Econtract (Tên form trên Econtract)"
+                },
+                {
+                  "as": "hd_thoi_han_thang",
+                  "field": "Thời hạn tháng"
+                },
+                {
+                  "as": "hd_loai_ghi",
+                  "field": "Loại HĐ ghi trên HĐ"
+                },
+                {
+                  "as": "hd_thoi_han_ghi",
+                  "field": "Thời hạn ghi trên HĐ"
+                },
+                {
+                  "as": "hd_chan_2hd",
+                  "field": "Chặn 2 HĐ"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Sheet Hợp đồng: tên làm việc",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04f_contract_cols"
+            ],
+            "id": "s04g_contract_key",
+            "inputs": {
+              "rows": "${s04f_contract_cols.rows_templated}"
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "hd_pn_khoa",
+                  "expr": "text_replace(fold_text(cell_text(hd_pn_goc)), ' ', '')"
+                },
+                {
+                  "as": "hd_khoa_loai",
+                  "expr": "regex_extract(cell_text(hd_ma), '^\\\\s*(.*\\\\S)\\\\s*$', 1) if regex_extract(cell_text(hd_ma), '^\\\\s*(.*\\\\S)\\\\s*$', 1) != '' else regex_extract(cell_text(hd_mau_agent), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.1.0"
+            },
+            "title": "Sheet Hợp đồng: khoá (pháp nhân, mã loại HĐ — dòng phụ lục: mẫu Agent)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04g_contract_key"
+            ],
+            "id": "s04h_contract_group",
+            "inputs": {
+              "rows": "${s04g_contract_key.rows_derived}"
+            },
+            "params": {
+              "aggregations": [
+                {
+                  "as": "hd_ma",
+                  "field": "hd_ma",
+                  "func": "first"
+                },
+                {
+                  "as": "hd_ky_hieu",
+                  "field": "hd_ky_hieu",
+                  "func": "first"
+                },
+                {
+                  "as": "hd_mau_agent",
+                  "field": "hd_mau_agent",
+                  "func": "first"
+                },
+                {
+                  "as": "hd_form",
+                  "field": "hd_form",
+                  "func": "first"
+                },
+                {
+                  "as": "hd_thoi_han_thang",
+                  "field": "hd_thoi_han_thang",
+                  "func": "first"
+                },
+                {
+                  "as": "hd_loai_ghi",
+                  "field": "hd_loai_ghi",
+                  "func": "first"
+                },
+                {
+                  "as": "hd_thoi_han_ghi",
+                  "field": "hd_thoi_han_ghi",
+                  "func": "first"
+                },
+                {
+                  "as": "hd_chan_2hd",
+                  "field": "hd_chan_2hd",
+                  "func": "first"
+                },
+                {
+                  "as": "hd_so_dong",
+                  "field": "hd_pn_goc",
+                  "func": "count"
+                }
+              ],
+              "group_by": [
+                "hd_pn_khoa",
+                "hd_khoa_loai"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_group_summary",
+              "version": "1.1.0"
+            },
+            "title": "Gom sheet Hợp đồng theo (pháp nhân, mã): một dòng mỗi khoá",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [],
+            "id": "s04i_rule_table",
+            "inputs": {
+              "file": "${hdld_mapping?}"
+            },
+            "params": {
+              "required_columns": [
+                "Hợp đồng hiện tại",
+                "HĐ ký tiếp phải thuộc nhóm"
+              ],
+              "sheet": "Rule warning HĐ",
+              "text_columns": [
+                "Hợp đồng hiện tại"
+              ],
+              "unique_key": "Hợp đồng hiện tại"
+            },
+            "skill_ref": {
+              "skill_id": "uploaded_table_intake",
+              "version": "1.2.0"
+            },
+            "title": "Đọc sheet Rule warning HĐ (HĐ hiện tại → nhóm HĐ được ký tiếp)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04i_rule_table"
+            ],
+            "id": "s04j_rule_cols",
+            "inputs": {
+              "rows": "${s04i_rule_table.rows}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "rw_ma",
+                  "field": "Hợp đồng hiện tại"
+                },
+                {
+                  "as": "rw_nhom",
+                  "field": "HĐ ký tiếp phải thuộc nhóm"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Sheet Rule warning HĐ: tên làm việc",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [],
+            "id": "s04k_job_title_table",
+            "inputs": {
+              "file": "${hdld_mapping?}"
+            },
+            "params": {
+              "required_columns": [
+                "PHAPNHAN",
+                "Mã chức danh",
+                "Tên chức danh Inside",
+                "Khối",
+                "Chức danh chạy HĐ thử việc",
+                "Chức danh chạy HĐ chính thức",
+                "Thời hạn thử việc",
+                "Người ký HĐ",
+                "Ngày sinh người ký HĐ",
+                "Chức danh người ký HĐ",
+                "Số ủy quyền",
+                "Email người ký",
+                "Người đóng dấu 1",
+                "Email người đóng dấu 1"
+              ],
+              "sheet": "Chức danh",
+              "text_columns": [
+                "Mã chức danh",
+                "Ngày sinh người ký HĐ",
+                "Số ủy quyền"
+              ],
+              "unique_key_columns": [
+                "PHAPNHAN",
+                "Mã chức danh"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "uploaded_table_intake",
+              "version": "1.2.0"
+            },
+            "title": "Đọc sheet Chức danh (khoá pháp nhân + mã chức danh)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04k_job_title_table"
+            ],
+            "id": "s04l_job_title_cols",
+            "inputs": {
+              "rows": "${s04k_job_title_table.rows}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "cd_pn_goc",
+                  "field": "PHAPNHAN"
+                },
+                {
+                  "as": "cd_ma",
+                  "field": "Mã chức danh"
+                },
+                {
+                  "as": "cd_ten_inside",
+                  "field": "Tên chức danh Inside"
+                },
+                {
+                  "as": "cd_khoi",
+                  "field": "Khối"
+                },
+                {
+                  "as": "cd_chuc_danh_tv",
+                  "field": "Chức danh chạy HĐ thử việc"
+                },
+                {
+                  "as": "cd_chuc_danh_ct",
+                  "field": "Chức danh chạy HĐ chính thức"
+                },
+                {
+                  "as": "cd_thoi_han_tv",
+                  "field": "Thời hạn thử việc"
+                },
+                {
+                  "as": "cd_nguoi_ky",
+                  "field": "Người ký HĐ"
+                },
+                {
+                  "as": "cd_ngay_sinh_nguoi_ky",
+                  "field": "Ngày sinh người ký HĐ"
+                },
+                {
+                  "as": "cd_chuc_danh_nguoi_ky",
+                  "field": "Chức danh người ký HĐ"
+                },
+                {
+                  "as": "cd_so_uy_quyen",
+                  "field": "Số ủy quyền"
+                },
+                {
+                  "as": "cd_email_nguoi_ky",
+                  "field": "Email người ký"
+                },
+                {
+                  "as": "cd_nguoi_dong_dau_1",
+                  "field": "Người đóng dấu 1"
+                },
+                {
+                  "as": "cd_email_dong_dau_1",
+                  "field": "Email người đóng dấu 1"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Sheet Chức danh: tên làm việc",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04l_job_title_cols"
+            ],
+            "id": "s04m_job_title_key",
+            "inputs": {
+              "rows": "${s04l_job_title_cols.rows_templated}"
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "cd_pn_khoa",
+                  "expr": "text_replace(fold_text(cell_text(cd_pn_goc)), ' ', '')"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.1.0"
+            },
+            "title": "Sheet Chức danh: khoá pháp nhân, ngày sinh người ký (dd-MM-yyyy / dd/MM/yyyy)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02d_keys",
+              "s03_inside"
+            ],
+            "id": "s05a_join_inside",
+            "inputs": {
+              "reference": "${s03_inside.items}",
+              "rows": "${s02d_keys.rows_derived}"
+            },
+            "params": {
+              "left_on": [
+                "ma_nv"
+              ],
+              "right_on": [
+                "employeeCode"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "title": "Nối hồ sơ Inside vào từng dòng theo Mã NV",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05a_join_inside",
+              "s04d_entity_group"
+            ],
+            "id": "s05b_join_entity",
+            "inputs": {
+              "reference": "${s04d_entity_group.summary}",
+              "rows": "${s05a_join_inside.rows_mapped}"
+            },
+            "params": {
+              "left_on": [
+                "pn_khoa"
+              ],
+              "right_on": [
+                "pn_khoa"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "title": "Nối sheet Pháp nhân theo pháp nhân HR ghi",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05b_join_entity",
+              "s04h_contract_group"
+            ],
+            "id": "s05c_join_contract",
+            "inputs": {
+              "reference": "${s04h_contract_group.summary}",
+              "rows": "${s05b_join_entity.rows_mapped}"
+            },
+            "params": {
+              "left_on": [
+                "pn_khoa",
+                "khoa_loai"
+              ],
+              "right_on": [
+                "hd_pn_khoa",
+                "hd_khoa_loai"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "title": "Nối sheet Hợp đồng theo (pháp nhân, mã HĐ sẽ ký / mẫu phụ lục)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05c_join_contract",
+              "s04j_rule_cols"
+            ],
+            "id": "s05d_join_rule",
+            "inputs": {
+              "reference": "${s04j_rule_cols.rows_templated}",
+              "rows": "${s05c_join_contract.rows_mapped}"
+            },
+            "params": {
+              "left_on": [
+                "currentContract"
+              ],
+              "right_on": [
+                "rw_ma"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "title": "Nối sheet Rule warning HĐ theo mã HĐ hiện tại trên Inside",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05d_join_rule",
+              "s04m_job_title_key"
+            ],
+            "id": "s05e_join_job_title",
+            "inputs": {
+              "reference": "${s04m_job_title_key.rows_derived}",
+              "rows": "${s05d_join_rule.rows_mapped}"
+            },
+            "params": {
+              "left_on": [
+                "pn_khoa",
+                "jobCode"
+              ],
+              "right_on": [
+                "cd_pn_khoa",
+                "cd_ma"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "title": "Nối sheet Chức danh theo (pháp nhân, mã chức danh Inside)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05e_join_job_title",
+              "s00_run_inputs"
+            ],
+            "id": "s05f_join_run_inputs",
+            "inputs": {
+              "reference": "${s00_run_inputs.rows_derived}",
+              "rows": "${s05e_join_job_title.rows_mapped}"
+            },
+            "params": {
+              "left_on": [
+                "k"
+              ],
+              "right_on": [
+                "k"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "title": "Gắn người tạo và người đẩy HĐ (CC) vào từng dòng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05f_join_run_inputs"
+            ],
+            "id": "s06a_dates",
+            "inputs": {
+              "rows": "${s05f_join_run_inputs.rows_mapped}"
+            },
+            "params": {
+              "column_formats": {
+                "companyStartDate": "dd/MM/yyyy",
+                "currentContractEndDate": "MM/dd/yyyy HH:mm:ss",
+                "dateOfBirth": "dd/MM/yyyy",
+                "idCardIssueDate": "MM/dd/yyyy HH:mm:ss"
+              },
+              "derivations": [
+                {
+                  "as": "mau_agent",
+                  "expr": "regex_extract(cell_text(hd_mau_agent), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                },
+                {
+                  "as": "hop_le_mau",
+                  "expr": "'1' if mau_agent in ['HDTV', 'HDLD12T', 'HDLD36T', 'HDKXD', 'PL CHUC DANH', 'PL BO NHIEM'] else ''"
+                },
+                {
+                  "as": "mau_la_pl",
+                  "expr": "'1' if mau_agent in ['PL CHUC DANH', 'PL BO NHIEM'] else ''"
+                },
+                {
+                  "as": "ky_hieu_hd",
+                  "expr": "regex_extract(cell_text(hd_ky_hieu), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                },
+                {
+                  "as": "form_ec",
+                  "expr": "regex_extract(cell_text(hd_form), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                },
+                {
+                  "as": "han_raw",
+                  "expr": "regex_extract(cell_text(hd_thoi_han_thang), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                },
+                {
+                  "as": "kieu_han",
+                  "expr": "'' if la_pl != '' else ('TV' if fold_text(han_raw) == 'tv' else ('KXD' if fold_text(han_raw) == 'kxd' else ('THANG' if regex_match(han_raw, '^[0-9]+$') else ('?' if han_raw != '' else ''))))"
+                },
+                {
+                  "as": "so_thang",
+                  "expr": "int(han_raw) if kieu_han == 'THANG' else null"
+                },
+                {
+                  "as": "chan_raw",
+                  "expr": "regex_extract(cell_text(hd_chan_2hd), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                },
+                {
+                  "as": "chan_2hd",
+                  "expr": "'co' if fold_text(chan_raw) == 'co' else ('khong' if fold_text(chan_raw) == 'khong' else ('?' if chan_raw != '' else ''))"
+                },
+                {
+                  "as": "hd_loai_ghi_t",
+                  "expr": "regex_extract(cell_text(hd_loai_ghi), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                },
+                {
+                  "as": "hd_thoi_han_ghi_t",
+                  "expr": "regex_extract(cell_text(hd_thoi_han_ghi), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                },
+                {
+                  "as": "so_ngay_tv",
+                  "expr": "int(regex_extract(cell_text(cd_thoi_han_tv), '^[ ]*([0-9]+)[ ]*(ngày)?[ ]*$', 1)) if regex_match(cell_text(cd_thoi_han_tv), '^[ ]*[0-9]+[ ]*(ngày)?[ ]*$') else null"
+                },
+                {
+                  "as": "ma_hd_hien_tai",
+                  "expr": "regex_extract(cell_text(currentContract), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                },
+                {
+                  "as": "rw_nhom_t",
+                  "expr": "regex_extract(cell_text(rw_nhom), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                },
+                {
+                  "as": "kieu_nhom",
+                  "expr": "'' if rw_nhom_t == '' else ('MOI' if fold_text(rw_nhom_t) == 'loai nao cung duoc' else ('KHONG' if fold_text(rw_nhom_t) in ['khong duoc ki tiep', 'khong duoc ky tiep'] else ('DS' if regex_match(text_replace(rw_nhom_t, ' ', ''), '^[0-9A-Za-z]+(,[0-9A-Za-z]+)*$') else 'LOI')))"
+                },
+                {
+                  "as": "ky_tiep",
+                  "expr": "'' if (la_pl != '' or ma_hd_hien_tai == '' or col['_join_status'] != 'both') else ('KHONG_CO_LUAT' if col['_join_status_4'] != 'both' else ('KHONG_DOC_DUOC' if kieu_nhom in ['', 'LOI'] else ('CHAN' if (kieu_nhom == 'KHONG' or (kieu_nhom == 'DS' and not (ma_hd_ky in split_text(text_replace(rw_nhom_t, ' ', ''), ',')))) else '')))"
+                },
+                {
+                  "as": "ngay_bat_dau",
+                  "expr": "dt_text((companyStartDate if kieu_han == 'TV' else (dt_add_days(currentContractEndDate, 1) if kieu_han in ['THANG', 'KXD'] else null)), 'dd/MM/yyyy')"
+                },
+                {
+                  "as": "ngay_ket_thuc",
+                  "expr": "dt_text((dt_add_days((companyStartDate if kieu_han == 'TV' else (dt_add_days(currentContractEndDate, 1) if kieu_han in ['THANG', 'KXD'] else null)), so_ngay_tv - 1) if (kieu_han == 'TV' and not_null(so_ngay_tv)) else (dt_add_days(dt_add_months((companyStartDate if kieu_han == 'TV' else (dt_add_days(currentContractEndDate, 1) if kieu_han in ['THANG', 'KXD'] else null)), so_thang), -1) if (kieu_han == 'THANG' and not_null(so_thang)) else null)), 'dd/MM/yyyy')"
+                },
+                {
+                  "as": "ngay_sinh_ec",
+                  "expr": "dt_text(dateOfBirth, 'dd-MM-yyyy')"
+                },
+                {
+                  "as": "ngay_cap_ec",
+                  "expr": "dt_text(idCardIssueDate, 'dd-MM-yyyy')"
+                },
+                {
+                  "as": "ngay_vao_txt",
+                  "expr": "dt_text(companyStartDate, 'dd/MM/yyyy')"
+                },
+                {
+                  "as": "ngay_het_han_txt",
+                  "expr": "dt_text(currentContractEndDate, 'dd/MM/yyyy')"
+                },
+                {
+                  "as": "ngay_hl_hdld_txt",
+                  "expr": "(regex_extract(cell_text(ngay_hl_hdld), '^([0-9]{4})-([0-9]{2})-([0-9]{2})( 00:00:00)?$', 3) & '/' & regex_extract(cell_text(ngay_hl_hdld), '^([0-9]{4})-([0-9]{2})-([0-9]{2})( 00:00:00)?$', 2) & '/' & regex_extract(cell_text(ngay_hl_hdld), '^([0-9]{4})-([0-9]{2})-([0-9]{2})( 00:00:00)?$', 1)) if regex_match(cell_text(ngay_hl_hdld), '^([0-9]{4})-([0-9]{2})-([0-9]{2})( 00:00:00)?$') else regex_extract(cell_text(ngay_hl_hdld), '^[ ]*((0?[1-9]|[12][0-9]|3[01])/(0?[1-9]|1[0-2])/[0-9]{4})[ ]*$', 1)"
+                },
+                {
+                  "as": "ngay_hl_pl_txt",
+                  "expr": "(regex_extract(cell_text(ngay_hl_pl), '^([0-9]{4})-([0-9]{2})-([0-9]{2})( 00:00:00)?$', 3) & '/' & regex_extract(cell_text(ngay_hl_pl), '^([0-9]{4})-([0-9]{2})-([0-9]{2})( 00:00:00)?$', 2) & '/' & regex_extract(cell_text(ngay_hl_pl), '^([0-9]{4})-([0-9]{2})-([0-9]{2})( 00:00:00)?$', 1)) if regex_match(cell_text(ngay_hl_pl), '^([0-9]{4})-([0-9]{2})-([0-9]{2})( 00:00:00)?$') else regex_extract(cell_text(ngay_hl_pl), '^[ ]*((0?[1-9]|[12][0-9]|3[01])/(0?[1-9]|1[0-2])/[0-9]{4})[ ]*$', 1)"
+                },
+                {
+                  "as": "ngay_hl_qd_txt",
+                  "expr": "(regex_extract(cell_text(ngay_hl_qd), '^([0-9]{4})-([0-9]{2})-([0-9]{2})( 00:00:00)?$', 3) & '/' & regex_extract(cell_text(ngay_hl_qd), '^([0-9]{4})-([0-9]{2})-([0-9]{2})( 00:00:00)?$', 2) & '/' & regex_extract(cell_text(ngay_hl_qd), '^([0-9]{4})-([0-9]{2})-([0-9]{2})( 00:00:00)?$', 1)) if regex_match(cell_text(ngay_hl_qd), '^([0-9]{4})-([0-9]{2})-([0-9]{2})( 00:00:00)?$') else regex_extract(cell_text(ngay_hl_qd), '^[ ]*((0?[1-9]|[12][0-9]|3[01])/(0?[1-9]|1[0-2])/[0-9]{4})[ ]*$', 1)"
+                },
+                {
+                  "as": "ngay_het_bn_txt",
+                  "expr": "(regex_extract(cell_text(ngay_het_bn), '^([0-9]{4})-([0-9]{2})-([0-9]{2})( 00:00:00)?$', 3) & '/' & regex_extract(cell_text(ngay_het_bn), '^([0-9]{4})-([0-9]{2})-([0-9]{2})( 00:00:00)?$', 2) & '/' & regex_extract(cell_text(ngay_het_bn), '^([0-9]{4})-([0-9]{2})-([0-9]{2})( 00:00:00)?$', 1)) if regex_match(cell_text(ngay_het_bn), '^([0-9]{4})-([0-9]{2})-([0-9]{2})( 00:00:00)?$') else regex_extract(cell_text(ngay_het_bn), '^[ ]*((0?[1-9]|[12][0-9]|3[01])/(0?[1-9]|1[0-2])/[0-9]{4})[ ]*$', 1)"
+                },
+                {
+                  "as": "noi_sinh",
+                  "expr": "cell_text(col['placeOfBirth']) if 'placeOfBirth' in col else ''"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.1.0"
+            },
+            "title": "Dữ liệu HĐ của sheet Hợp đồng, luật ký tiếp, ngày bắt đầu / kết thúc HĐ",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06a_dates"
+            ],
+            "id": "s06b_texts",
+            "inputs": {
+              "rows": "${s06a_dates.rows_derived}"
+            },
+            "params": {
+              "column_formats": {
+                "ngay_bat_dau": "dd/MM/yyyy",
+                "ngay_het_bn_txt": "dd/MM/yyyy",
+                "ngay_hl_hdld_txt": "dd/MM/yyyy",
+                "ngay_hl_pl_txt": "dd/MM/yyyy",
+                "ngay_hl_qd_txt": "dd/MM/yyyy",
+                "ngay_ket_thuc": "dd/MM/yyyy"
+              },
+              "derivations": [
+                {
+                  "as": "pl_hdld",
+                  "expr": "dt_add_days(ngay_hl_hdld_txt, 0)"
+                },
+                {
+                  "as": "pl_hl",
+                  "expr": "dt_add_days(ngay_hl_pl_txt, 0)"
+                },
+                {
+                  "as": "pl_qd",
+                  "expr": "dt_add_days(ngay_hl_qd_txt, 0)"
+                },
+                {
+                  "as": "pl_het_bn",
+                  "expr": "dt_add_days(ngay_het_bn_txt, 0)"
+                },
+                {
+                  "as": "ngay_hl_hdld_sai",
+                  "expr": "'1' if (cell_text(ngay_hl_hdld) != '' and is_null(pl_hdld)) else ''"
+                },
+                {
+                  "as": "ngay_hl_pl_sai",
+                  "expr": "'1' if (cell_text(ngay_hl_pl) != '' and is_null(pl_hl)) else ''"
+                },
+                {
+                  "as": "ngay_hl_qd_sai",
+                  "expr": "'1' if (cell_text(ngay_hl_qd) != '' and is_null(pl_qd)) else ''"
+                },
+                {
+                  "as": "ngay_het_bn_sai",
+                  "expr": "'1' if (cell_text(ngay_het_bn) != '' and is_null(pl_het_bn)) else ''"
+                },
+                {
+                  "as": "ngay_hl_hdld_ec",
+                  "expr": "dt_text(pl_hdld, 'dd-MM-yyyy')"
+                },
+                {
+                  "as": "ngay_hl_pl_ec",
+                  "expr": "dt_text(pl_hl, 'dd-MM-yyyy')"
+                },
+                {
+                  "as": "ngay_hl_qd_ec",
+                  "expr": "dt_text(pl_qd, 'dd-MM-yyyy')"
+                },
+                {
+                  "as": "ngay_het_bn_ec",
+                  "expr": "dt_text(pl_het_bn, 'dd-MM-yyyy')"
+                },
+                {
+                  "as": "bn_nguoc",
+                  "expr": "'1' if (not_null(pl_hl) and not_null(pl_het_bn) and dt_gt(pl_hl, pl_het_bn)) else ''"
+                },
+                {
+                  "as": "so_thang_dn",
+                  "expr": "((dt_year(dt_add_days(pl_het_bn, 1)) - dt_year(pl_hl)) * 12 + dt_month(dt_add_days(pl_het_bn, 1)) - dt_month(pl_hl) - (1 if dt_day(dt_add_days(pl_het_bn, 1)) < dt_day(pl_hl) else 0)) if (not_null(pl_hl) and not_null(pl_het_bn) and bn_nguoc == '') else null"
+                },
+                {
+                  "as": "so_ngay_du",
+                  "expr": "int(dt_days_between(dt_add_months(pl_hl, so_thang_dn), dt_add_days(pl_het_bn, 1))) if not_null(so_thang_dn) else null"
+                },
+                {
+                  "as": "thoi_gian_dam_nhiem",
+                  "expr": "(cell_text(so_thang_dn) & ' tháng' & ('' if so_ngay_du == 0 else (' ' & cell_text(so_ngay_du) & ' ngày'))) if not_null(so_thang_dn) else ''"
+                },
+                {
+                  "as": "ngay_bat_dau_ec",
+                  "expr": "dt_text(ngay_bat_dau, 'dd-MM-yyyy')"
+                },
+                {
+                  "as": "ngay_ket_thuc_ec",
+                  "expr": "dt_text(ngay_ket_thuc, 'dd-MM-yyyy')"
+                },
+                {
+                  "as": "ngay_bat_dau_d",
+                  "expr": "dt_add_days(ngay_bat_dau, 0)"
+                },
+                {
+                  "as": "ngay_tai_lieu_d",
+                  "expr": "pl_hl if la_pl != '' else ngay_bat_dau_d"
+                },
+                {
+                  "as": "ngay_ky_ec",
+                  "expr": "dt_text(ngay_tai_lieu_d, 'dd-MM-yyyy')"
+                },
+                {
+                  "as": "so_tai_lieu",
+                  "expr": "(cell_text(ppxCode) & '/' & dt_text(ngay_tai_lieu_d, 'ddMMyyyy') & '/' & ky_hieu_hd & '/' & regex_extract(cell_text(pn_hau_to), '^\\\\s*(.*\\\\S)\\\\s*$', 1)) if (cell_text(ppxCode) != '' and not_null(ngay_tai_lieu_d)) else ''"
+                },
+                {
+                  "as": "pn_trung",
+                  "expr": "'1' if (cell_text(pn_so_dong) != '' and num(pn_so_dong) > 1) else ''"
+                },
+                {
+                  "as": "hd_trung",
+                  "expr": "'1' if (cell_text(hd_so_dong) != '' and num(hd_so_dong) > 1) else ''"
+                },
+                {
+                  "as": "kieu_ten",
+                  "expr": "fold_text(regex_extract(cell_text(pn_kieu_ten), '^\\\\s*(.*\\\\S)\\\\s*$', 1))"
+                },
+                {
+                  "as": "kieu_ten_sai",
+                  "expr": "'1' if not (kieu_ten in ['ins_sohd', 'ins_hoten_sohd']) else ''"
+                },
+                {
+                  "as": "ten_tai_lieu",
+                  "expr": "'' if so_tai_lieu == '' else (cell_text(nguoi_tao) & '_' & so_tai_lieu if kieu_ten == 'ins_sohd' else ((cell_text(nguoi_tao) & '_' & cell_text(employeeName) & '_' & so_tai_lieu) if kieu_ten == 'ins_hoten_sohd' else ''))"
+                },
+                {
+                  "as": "ten_to_chuc",
+                  "expr": "regex_extract(cell_text(pn_ten_to_chuc), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                },
+                {
+                  "as": "hau_to",
+                  "expr": "regex_extract(cell_text(pn_hau_to), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                },
+                {
+                  "as": "level_fpt_chuan",
+                  "expr": "cell_text(fptLevel) if regex_match(cell_text(fptLevel), '^[0-9][.][0-9][A-Z]$') else ((regex_extract(cell_text(fptLevel), '^([0-9])', 1) & '.' & regex_extract(cell_text(fptLevel), '^[0-9]([0-9])', 1) & regex_extract(cell_text(fptLevel), '([A-Z])$', 1)) if regex_match(cell_text(fptLevel), '^[0-9][0-9][A-Z]$') else '')"
+                },
+                {
+                  "as": "khoi_md",
+                  "expr": "'1' if (regex_extract(cell_text(cd_khoi), '^\\\\s*(.*\\\\S)\\\\s*$', 1) != '' and fold_text(regex_extract(cell_text(cd_khoi), '^\\\\s*(.*\\\\S)\\\\s*$', 1)) == fold_text(regex_extract(cell_text(pn_khoi_md), '^\\\\s*(.*\\\\S)\\\\s*$', 1))) else ''"
+                },
+                {
+                  "as": "level_hd",
+                  "expr": "'2.1N' if (khoi_md != '' or (regex_match(level_fpt_chuan, '^[0-9][.][0-9]M$') and num(regex_extract(level_fpt_chuan, '^([0-9][.][0-9])', 1)) >= 3.2)) else level_fpt_chuan"
+                },
+                {
+                  "as": "luong_txt_muc_luong",
+                  "expr": "regex_extract(cell_text(muc_luong), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                },
+                {
+                  "as": "so_muc_luong",
+                  "expr": "int(num(text_replace(text_replace(text_replace(luong_txt_muc_luong, '.', ''), ',', ''), ' ', ''))) if (regex_match(luong_txt_muc_luong, '^[0-9]+$') or regex_match(luong_txt_muc_luong, '^[0-9]{1,3}([., ][0-9]{3})+$')) else null"
+                },
+                {
+                  "as": "sai_muc_luong",
+                  "expr": "'1' if (luong_txt_muc_luong != '' and (is_null(so_muc_luong) or so_muc_luong <= 0)) else ''"
+                },
+                {
+                  "as": "luong_txt_muc_luong_cd",
+                  "expr": "regex_extract(cell_text(muc_luong_cd), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                },
+                {
+                  "as": "so_muc_luong_cd",
+                  "expr": "int(num(text_replace(text_replace(text_replace(luong_txt_muc_luong_cd, '.', ''), ',', ''), ' ', ''))) if (regex_match(luong_txt_muc_luong_cd, '^[0-9]+$') or regex_match(luong_txt_muc_luong_cd, '^[0-9]{1,3}([., ][0-9]{3})+$')) else null"
+                },
+                {
+                  "as": "sai_muc_luong_cd",
+                  "expr": "'1' if (luong_txt_muc_luong_cd != '' and (is_null(so_muc_luong_cd) or so_muc_luong_cd <= 0)) else ''"
+                },
+                {
+                  "as": "ma_nv_khac_goc",
+                  "expr": "'1' if (cell_text(ma_nv) != '' and cell_text(ma_nv_goc) != cell_text(ma_nv)) else ''"
+                },
+                {
+                  "as": "level_sai",
+                  "expr": "'1' if (cell_text(fptLevel) != '' and level_fpt_chuan == '') else ''"
+                },
+                {
+                  "as": "ngay_sinh_sai",
+                  "expr": "'1' if (cell_text(dateOfBirth) != '' and cell_text(ngay_sinh_ec) == '') else ''"
+                },
+                {
+                  "as": "ngay_cap_sai",
+                  "expr": "'1' if (cell_text(idCardIssueDate) != '' and cell_text(ngay_cap_ec) == '') else ''"
+                },
+                {
+                  "as": "ngay_vao_sai",
+                  "expr": "'1' if (cell_text(companyStartDate) != '' and cell_text(ngay_vao_txt) == '') else ''"
+                },
+                {
+                  "as": "ngay_het_han_sai",
+                  "expr": "'1' if (cell_text(currentContractEndDate) != '' and cell_text(ngay_het_han_txt) == '') else ''"
+                },
+                {
+                  "as": "can_ngay_het_han",
+                  "expr": "'1' if kieu_han in ['THANG', 'KXD'] else ''"
+                },
+                {
+                  "as": "ngay_bat_dau_thieu",
+                  "expr": "'1' if (kieu_han in ['TV', 'THANG', 'KXD'] and cell_text(ngay_bat_dau) == '' and not (kieu_han == 'TV' and (cell_text(companyStartDate) == '' or ngay_vao_sai != '')) and not (kieu_han != 'TV' and (cell_text(currentContractEndDate) == '' or ngay_het_han_sai != ''))) else ''"
+                },
+                {
+                  "as": "ten_lech",
+                  "expr": "'1' if (col['_join_status'] == 'both' and join_text(split_text(cell_text(ten_nv), ' '), ' ') != join_text(split_text(cell_text(employeeName), ' '), ' ')) else ''"
+                },
+                {
+                  "as": "luong_txt_inside",
+                  "expr": "regex_extract(cell_text(positionSalary), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                },
+                {
+                  "as": "luong_inside",
+                  "expr": "'' if luong_txt_inside == '' else (cell_text(int(num(luong_txt_inside))) if num(luong_txt_inside) == int(num(luong_txt_inside)) else luong_txt_inside)"
+                },
+                {
+                  "as": "thieu_luong_inside",
+                  "expr": "'1' if luong_txt_inside == '' else ''"
+                },
+                {
+                  "as": "lech_luong_inside",
+                  "expr": "'1' if (luong_txt_inside != '' and not is_null(so_muc_luong) and num(luong_txt_inside) != so_muc_luong) else ''"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.1.0"
+            },
+            "title": "Ngày phụ lục, số / tên tài liệu theo kiểu pháp nhân, level, lương, cờ kiểm",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06b_texts"
+            ],
+            "id": "s07_errors",
+            "inputs": {
+              "rows": "${s06b_texts.rows_derived}"
+            },
+            "params": {
+              "checks": [
+                {
+                  "conditions": [
+                    {
+                      "column": "ma_nv",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_file_thieu_ma_nv",
+                  "reason": "Dòng file sai: thiếu Mã NV",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "ten_nv",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_file_thieu_ten_nv",
+                  "reason": "Dòng file sai: thiếu Tên NV",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "phap_nhan",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_file_thieu_phap_nhan",
+                  "reason": "Dòng file sai: thiếu Pháp nhân",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "ma_hd_ky",
+                      "op": "==",
+                      "value": ""
+                    },
+                    {
+                      "column": "ma_mau_t",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_file_thieu_loai",
+                  "reason": "Dòng file sai: thiếu Mã loại HĐ mới (hợp đồng) hoặc Mã mẫu (phụ lục)",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "ma_hd_ky",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "ma_mau_t",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_file_ca_hai",
+                  "reason": "Dòng file sai: ghi cả Mã loại HĐ mới '§ma_loai_hd§' và Mã mẫu '§ma_mau§' — hợp đồng chỉ ghi Mã loại HĐ mới, phụ lục chỉ ghi Mã mẫu",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "la_pl",
+                      "op": "==",
+                      "value": ""
+                    },
+                    {
+                      "column": "muc_luong",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_file_thieu_luong",
+                  "reason": "Dòng file sai: thiếu Mức lương HĐ",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "ma_nv_khac_goc",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_file_ma_nv",
+                  "reason": "Dòng file sai: Mã NV '§ma_nv_goc§' có khoảng trắng thừa ở đầu hoặc cuối (cần đúng mã như trên Inside)",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "sai_muc_luong",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_file_luong",
+                  "reason": "Dòng file sai: Mức lương HĐ '§muc_luong§' không phải số tiền dương (ví dụ 4812000 hoặc 4.812.000)",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "sai_muc_luong_cd",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_file_luong_cd",
+                  "reason": "Dòng file sai: Mức lương chức danh '§muc_luong_cd§' không phải số tiền dương",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "ngay_hl_hdld_sai",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_file_ngay_hl_hdld",
+                  "reason": "Dòng file sai: Ngày hiệu lực HĐLĐ '§ngay_hl_hdld§' không đọc được (cần ngày dd/mm/yyyy)",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "ngay_hl_pl_sai",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_file_ngay_hl_pl",
+                  "reason": "Dòng file sai: Ngày hiệu lực PL '§ngay_hl_pl§' không đọc được (cần ngày dd/mm/yyyy)",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "ngay_hl_qd_sai",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_file_ngay_hl_qd",
+                  "reason": "Dòng file sai: Ngày hiệu lực QĐ '§ngay_hl_qd§' không đọc được (cần ngày dd/mm/yyyy)",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "ngay_het_bn_sai",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_file_ngay_het_bn",
+                  "reason": "Dòng file sai: Ngày hết hạn bổ nhiệm '§ngay_het_bn§' không đọc được (cần ngày dd/mm/yyyy)",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "phap_nhan",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "_join_status_2",
+                      "op": "==",
+                      "value": "left_only"
+                    }
+                  ],
+                  "id": "e_pn_khong_co",
+                  "reason": "Pháp nhân '§phap_nhan§' không có trong sheet Pháp nhân",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_2",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "pn_trung",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_pn_trung",
+                  "reason": "Sheet Pháp nhân ghi §pn_so_dong§ dòng cho pháp nhân '§phap_nhan§'",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_2",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "kieu_ten_sai",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_pn_kieu_ten",
+                  "reason": "Kiểu tên tài liệu '§pn_kieu_ten§' của pháp nhân '§phap_nhan§' (sheet Pháp nhân) không phải ins_sohd hoặc ins_hoten_sohd",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_2",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "ten_to_chuc",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_pn_ten_to_chuc",
+                  "reason": "Sheet Pháp nhân thiếu Tên tổ chức của pháp nhân '§phap_nhan§'",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_2",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "hau_to",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_pn_hau_to",
+                  "reason": "Sheet Pháp nhân thiếu Hậu tố của pháp nhân '§phap_nhan§'",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_2",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "la_pl",
+                      "op": "==",
+                      "value": ""
+                    },
+                    {
+                      "column": "ma_hd_ky",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "_join_status_3",
+                      "op": "==",
+                      "value": "left_only"
+                    }
+                  ],
+                  "id": "e_template_hd_khong_co",
+                  "reason": "Sheet Hợp đồng không có mã loại HĐ '§ma_hd_ky§' của pháp nhân '§phap_nhan§'",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_2",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "la_pl",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "ma_hd_ky",
+                      "op": "==",
+                      "value": ""
+                    },
+                    {
+                      "column": "_join_status_3",
+                      "op": "==",
+                      "value": "left_only"
+                    }
+                  ],
+                  "id": "e_template_pl_khong_co",
+                  "reason": "Sheet Hợp đồng không có phụ lục '§ma_mau§' của pháp nhân '§phap_nhan§'",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_3",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "hd_trung",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_template_trung",
+                  "reason": "Sheet Hợp đồng ghi §hd_so_dong§ dòng cho '§khoa_loai§' của pháp nhân '§phap_nhan§'",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_3",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "mau_agent",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_template_khong_mau",
+                  "reason": "Sheet Hợp đồng không có mẫu Agent cho '§khoa_loai§' của pháp nhân '§phap_nhan§'",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_3",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "mau_agent",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "hop_le_mau",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_template_mau_la",
+                  "reason": "Mẫu Agent '§mau_agent§' (sheet Hợp đồng) không có trong 6 mẫu của quy trình (HDTV, HDLD12T, HDLD36T, HDKXD, PL CHUC DANH, PL BO NHIEM)",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_3",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "la_pl",
+                      "op": "==",
+                      "value": ""
+                    },
+                    {
+                      "column": "mau_la_pl",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_template_hd_la_pl",
+                  "reason": "Mã loại HĐ '§ma_hd_ky§' có mẫu Agent '§mau_agent§' là phụ lục: hợp đồng cần mẫu HĐ",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_3",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "la_pl",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "hop_le_mau",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "mau_la_pl",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_template_pl_la_hd",
+                  "reason": "Mã mẫu '§ma_mau§' là mẫu hợp đồng: dòng hợp đồng ghi Mã loại HĐ mới, không ghi Mã mẫu",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_3",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "ky_hieu_hd",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_template_ky_hieu",
+                  "reason": "Sheet Hợp đồng không có Ký hiệu Hợp đồng cho '§khoa_loai§' của pháp nhân '§phap_nhan§'",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_3",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "form_ec",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_template_form",
+                  "reason": "Sheet Hợp đồng không có form eContract cho '§khoa_loai§' của pháp nhân '§phap_nhan§'",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_3",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "la_pl",
+                      "op": "==",
+                      "value": ""
+                    },
+                    {
+                      "column": "kieu_han",
+                      "op": "in",
+                      "value": [
+                        "",
+                        "?"
+                      ]
+                    }
+                  ],
+                  "id": "e_template_thoi_han",
+                  "reason": "Thời hạn tháng '§han_raw§' của mã loại HĐ '§ma_hd_ky§' (sheet Hợp đồng) không đọc được (cần số tháng, TV hoặc KXĐ)",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_3",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "la_pl",
+                      "op": "==",
+                      "value": ""
+                    },
+                    {
+                      "column": "chan_2hd",
+                      "op": "in",
+                      "value": [
+                        "",
+                        "?"
+                      ]
+                    }
+                  ],
+                  "id": "e_template_chan_2hd",
+                  "reason": "Chặn 2 HĐ '§chan_raw§' của mã loại HĐ '§ma_hd_ky§' (sheet Hợp đồng) không đọc được (Có / Không)",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_3",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "la_pl",
+                      "op": "==",
+                      "value": ""
+                    },
+                    {
+                      "column": "mau_agent",
+                      "op": "in",
+                      "value": [
+                        "HDLD36T",
+                        "HDKXD"
+                      ]
+                    },
+                    {
+                      "column": "hd_loai_ghi_t",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_template_loai_ghi",
+                  "reason": "Sheet Hợp đồng thiếu Loại HĐ ghi trên HĐ của mã loại HĐ '§ma_hd_ky§'",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_3",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "la_pl",
+                      "op": "==",
+                      "value": ""
+                    },
+                    {
+                      "column": "mau_agent",
+                      "op": "in",
+                      "value": [
+                        "HDLD36T"
+                      ]
+                    },
+                    {
+                      "column": "kieu_han",
+                      "op": "==",
+                      "value": "THANG"
+                    },
+                    {
+                      "column": "hd_thoi_han_ghi_t",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_template_thoi_han_ghi",
+                  "reason": "Sheet Hợp đồng thiếu Thời hạn ghi trên HĐ của mã loại HĐ '§ma_hd_ky§'",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_3",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "la_pl",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "mau_agent",
+                      "op": "in",
+                      "value": [
+                        "PL CHUC DANH",
+                        "PL BO NHIEM"
+                      ]
+                    },
+                    {
+                      "column": "so_hdld_ht",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_pl_so_hdld_ht",
+                  "reason": "Thiếu Số HĐLĐ hiện tại của phụ lục '§ma_mau§'",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_3",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "la_pl",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "mau_agent",
+                      "op": "in",
+                      "value": [
+                        "PL CHUC DANH",
+                        "PL BO NHIEM"
+                      ]
+                    },
+                    {
+                      "column": "ngay_hl_hdld",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_pl_ngay_hl_hdld",
+                  "reason": "Thiếu Ngày hiệu lực HĐLĐ của phụ lục '§ma_mau§'",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_3",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "la_pl",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "mau_agent",
+                      "op": "in",
+                      "value": [
+                        "PL CHUC DANH",
+                        "PL BO NHIEM"
+                      ]
+                    },
+                    {
+                      "column": "chuc_danh_moi",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_pl_chuc_danh_moi",
+                  "reason": "Thiếu Chức danh mới của phụ lục '§ma_mau§'",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_3",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "la_pl",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "mau_agent",
+                      "op": "in",
+                      "value": [
+                        "PL CHUC DANH",
+                        "PL BO NHIEM"
+                      ]
+                    },
+                    {
+                      "column": "ngay_hl_pl",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_pl_ngay_hl_pl",
+                  "reason": "Thiếu Ngày hiệu lực PL của phụ lục '§ma_mau§'",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_3",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "la_pl",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "mau_agent",
+                      "op": "in",
+                      "value": [
+                        "PL BO NHIEM"
+                      ]
+                    },
+                    {
+                      "column": "so_qd",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_pl_so_qd",
+                  "reason": "Thiếu Số QĐ bổ nhiệm của phụ lục '§ma_mau§'",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_3",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "la_pl",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "mau_agent",
+                      "op": "in",
+                      "value": [
+                        "PL BO NHIEM"
+                      ]
+                    },
+                    {
+                      "column": "ngay_hl_qd",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_pl_ngay_hl_qd",
+                  "reason": "Thiếu Ngày hiệu lực QĐ của phụ lục '§ma_mau§'",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_3",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "la_pl",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "mau_agent",
+                      "op": "in",
+                      "value": [
+                        "PL BO NHIEM"
+                      ]
+                    },
+                    {
+                      "column": "ngay_het_bn",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_pl_ngay_het_bn",
+                  "reason": "Thiếu Ngày hết hạn bổ nhiệm của phụ lục '§ma_mau§'",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_3",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "la_pl",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "mau_agent",
+                      "op": "in",
+                      "value": [
+                        "PL BO NHIEM"
+                      ]
+                    },
+                    {
+                      "column": "muc_luong_cd",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_pl_muc_luong_cd",
+                  "reason": "Thiếu Mức lương chức danh của phụ lục '§ma_mau§'",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status_3",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "la_pl",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "bn_nguoc",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_pl_bn_nguoc",
+                  "reason": "Ngày hết hạn bổ nhiệm '§ngay_het_bn_txt§' trước Ngày hiệu lực PL '§ngay_hl_pl_txt§'",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "ma_nv",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "left_only"
+                    }
+                  ],
+                  "id": "e_inside",
+                  "reason": "Không tìm thấy nhân viên trên Inside",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "hop_le_mau",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "employeeName",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v1_employeeName",
+                  "reason": "Thiếu họ tên (employeeName) trên Inside",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "hop_le_mau",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "dateOfBirth",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v1_dateOfBirth",
+                  "reason": "Thiếu ngày sinh (dateOfBirth) trên Inside",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "hop_le_mau",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "gender",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v1_gender",
+                  "reason": "Thiếu giới tính (gender) trên Inside",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "hop_le_mau",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "idCardAddress",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v1_idCardAddress",
+                  "reason": "Thiếu địa chỉ trên CCCD (idCardAddress) trên Inside",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "hop_le_mau",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "idCardNumber",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v1_idCardNumber",
+                  "reason": "Thiếu số CCCD (idCardNumber) trên Inside",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "hop_le_mau",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "idCardIssueDate",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v1_idCardIssueDate",
+                  "reason": "Thiếu ngày cấp CCCD (idCardIssueDate) trên Inside",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "hop_le_mau",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "idCardIssuePlace",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v1_idCardIssuePlace",
+                  "reason": "Thiếu nơi cấp CCCD (idCardIssuePlace) trên Inside",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "hop_le_mau",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "phoneNumber1",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v1_phoneNumber1",
+                  "reason": "Thiếu số điện thoại (phoneNumber1) trên Inside",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "hop_le_mau",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "fptEmail",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v1_fptEmail",
+                  "reason": "Thiếu email FPT (fptEmail) trên Inside",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "hop_le_mau",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "jobCode",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v1_jobCode",
+                  "reason": "Thiếu mã chức danh (jobCode) trên Inside",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "hop_le_mau",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "ppxCode",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v1_ppxCode",
+                  "reason": "Thiếu Mã PX (ppxCode) trên Inside: Số tài liệu là Mã PX",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "hop_le_mau",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "kieu_han",
+                      "op": "==",
+                      "value": "TV"
+                    },
+                    {
+                      "column": "companyStartDate",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v1_companyStartDate",
+                  "reason": "Thiếu ngày vào công ty (companyStartDate) trên Inside",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "hop_le_mau",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "mau_agent",
+                      "op": "in",
+                      "value": [
+                        "HDLD12T",
+                        "HDLD36T",
+                        "HDKXD",
+                        "PL BO NHIEM"
+                      ]
+                    },
+                    {
+                      "column": "fptLevel",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v1_fptLevel",
+                  "reason": "Thiếu level FPT (fptLevel) trên Inside",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "hop_le_mau",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "ngay_sinh_sai",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v1_ngay_sai_dateOfBirth",
+                  "reason": "Ngày sinh (dateOfBirth) trên Inside '§dateOfBirth§' không đọc được (cần ngày dd/MM/yyyy)",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "hop_le_mau",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "ngay_cap_sai",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v1_ngay_sai_idCardIssueDate",
+                  "reason": "Ngày cấp CCCD (idCardIssueDate) trên Inside '§idCardIssueDate§' không đọc được (cần ngày giờ MM/dd/yyyy HH:mm:ss)",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "hop_le_mau",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "kieu_han",
+                      "op": "==",
+                      "value": "TV"
+                    },
+                    {
+                      "column": "ngay_vao_sai",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v1_ngay_sai_companyStartDate",
+                  "reason": "Ngày vào công ty (companyStartDate) trên Inside '§companyStartDate§' không đọc được (cần ngày dd/MM/yyyy)",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "can_ngay_het_han",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "currentContractEndDate",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v1_currentContractEndDate",
+                  "reason": "Thiếu ngày hết hạn HĐ hiện tại (currentContractEndDate) trên Inside",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "can_ngay_het_han",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "ngay_het_han_sai",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v1_ngay_sai_currentContractEndDate",
+                  "reason": "Ngày hết hạn HĐ hiện tại (currentContractEndDate) trên Inside '§currentContractEndDate§' không đọc được (cần ngày giờ MM/dd/yyyy HH:mm:ss)",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "hop_le_mau",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "la_pl",
+                      "op": "==",
+                      "value": ""
+                    },
+                    {
+                      "column": "ngay_bat_dau_thieu",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v_ngay_bat_dau",
+                  "reason": "Không tính được ngày bắt đầu HĐ §ma_hd_ky§ (thời hạn '§han_raw§')",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "_join_status_5",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "hop_le_mau",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "kieu_han",
+                      "op": "==",
+                      "value": "TV"
+                    },
+                    {
+                      "column": "so_ngay_tv",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v_thoi_han_tv",
+                  "reason": "Thời hạn thử việc '§cd_thoi_han_tv§' ở sheet Chức danh không đọc được (cần dạng '60 ngày')",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "la_pl",
+                      "op": "==",
+                      "value": ""
+                    },
+                    {
+                      "column": "hasTwoConsecutiveFixedTermContracts",
+                      "op": "==",
+                      "value": true
+                    },
+                    {
+                      "column": "chan_2hd",
+                      "op": "==",
+                      "value": "co"
+                    }
+                  ],
+                  "id": "v2_hai_hd",
+                  "reason": "Đã có 2 HĐ có thời hạn liên tiếp, loại khỏi danh sách ký",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "la_pl",
+                      "op": "==",
+                      "value": ""
+                    },
+                    {
+                      "column": "hasTwoConsecutiveFixedTermContracts",
+                      "op": "==",
+                      "value": ""
+                    },
+                    {
+                      "column": "chan_2hd",
+                      "op": "==",
+                      "value": "co"
+                    }
+                  ],
+                  "id": "v2_co_thieu",
+                  "reason": "Thiếu cờ đã có 2 HĐ có thời hạn liên tiếp (hasTwoConsecutiveFixedTermContracts) trên Inside",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "ky_tiep",
+                      "op": "==",
+                      "value": "KHONG_CO_LUAT"
+                    }
+                  ],
+                  "id": "v6_khong_co_luat",
+                  "reason": "Mã HĐ hiện tại trên Inside '§ma_hd_hien_tai§' không có trong sheet Rule warning HĐ",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "ky_tiep",
+                      "op": "==",
+                      "value": "KHONG_DOC_DUOC"
+                    }
+                  ],
+                  "id": "v6_khong_doc_duoc",
+                  "reason": "Luật ký tiếp của mã §ma_hd_hien_tai§ (sheet Rule warning HĐ) không đọc được: '§rw_nhom§'",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "ky_tiep",
+                      "op": "==",
+                      "value": "CHAN"
+                    }
+                  ],
+                  "id": "v6_chan",
+                  "reason": "HĐ hiện tại trên Inside là §ma_hd_hien_tai§: HĐ ký tiếp phải thuộc nhóm '§rw_nhom§' (sheet Rule warning HĐ), file ghi §ma_hd_ky§",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "_join_status_2",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "jobCode",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "_join_status_5",
+                      "op": "==",
+                      "value": "left_only"
+                    }
+                  ],
+                  "id": "v4_chuc_danh",
+                  "reason": "Mã chức danh '§jobCode§' của pháp nhân '§phap_nhan§' không có trong sheet Chức danh",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "_join_status_5",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "mau_agent",
+                      "op": "in",
+                      "value": [
+                        "HDTV",
+                        "HDLD12T",
+                        "HDLD36T",
+                        "HDKXD",
+                        "PL CHUC DANH",
+                        "PL BO NHIEM"
+                      ]
+                    },
+                    {
+                      "column": "cd_nguoi_ky",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v4_nguoi_ky",
+                  "reason": "Thiếu Người ký HĐ ở sheet Chức danh",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "_join_status_5",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "mau_agent",
+                      "op": "in",
+                      "value": [
+                        "HDLD12T",
+                        "HDLD36T",
+                        "PL CHUC DANH",
+                        "PL BO NHIEM"
+                      ]
+                    },
+                    {
+                      "column": "cd_chuc_danh_nguoi_ky",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v4_chuc_danh_nguoi_ky",
+                  "reason": "Thiếu Chức danh người ký HĐ ở sheet Chức danh",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "_join_status_5",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "mau_agent",
+                      "op": "in",
+                      "value": [
+                        "HDTV",
+                        "HDLD12T",
+                        "HDLD36T",
+                        "HDKXD",
+                        "PL CHUC DANH",
+                        "PL BO NHIEM"
+                      ]
+                    },
+                    {
+                      "column": "cd_email_nguoi_ky",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v4_email_nguoi_ky",
+                  "reason": "Thiếu Email người ký ở sheet Chức danh",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "_join_status_5",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "mau_agent",
+                      "op": "in",
+                      "value": [
+                        "HDTV",
+                        "HDLD12T",
+                        "HDLD36T",
+                        "HDKXD",
+                        "PL CHUC DANH",
+                        "PL BO NHIEM"
+                      ]
+                    },
+                    {
+                      "column": "cd_nguoi_dong_dau_1",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v4_nguoi_dong_dau_1",
+                  "reason": "Thiếu Người đóng dấu 1 ở sheet Chức danh",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "_join_status_5",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "mau_agent",
+                      "op": "in",
+                      "value": [
+                        "HDTV",
+                        "HDLD12T",
+                        "HDLD36T",
+                        "HDKXD",
+                        "PL CHUC DANH",
+                        "PL BO NHIEM"
+                      ]
+                    },
+                    {
+                      "column": "cd_email_dong_dau_1",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v4_email_dong_dau_1",
+                  "reason": "Thiếu Email người đóng dấu 1 ở sheet Chức danh",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "_join_status_5",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "mau_agent",
+                      "op": "in",
+                      "value": [
+                        "HDTV"
+                      ]
+                    },
+                    {
+                      "column": "cd_chuc_danh_tv",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v4_chuc_danh_tv",
+                  "reason": "Thiếu Chức danh chạy HĐ thử việc ở sheet Chức danh",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "_join_status_5",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "mau_agent",
+                      "op": "in",
+                      "value": [
+                        "HDLD12T",
+                        "HDLD36T",
+                        "HDKXD"
+                      ]
+                    },
+                    {
+                      "column": "cd_chuc_danh_ct",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v4_chuc_danh_ct",
+                  "reason": "Thiếu Chức danh chạy HĐ chính thức ở sheet Chức danh",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "_join_status_5",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "mau_agent",
+                      "op": "in",
+                      "value": [
+                        "HDLD12T",
+                        "HDLD36T",
+                        "HDKXD",
+                        "PL BO NHIEM"
+                      ]
+                    },
+                    {
+                      "column": "cd_khoi",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v4_khoi",
+                  "reason": "Thiếu Khối ở sheet Chức danh",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "mau_agent",
+                      "op": "in",
+                      "value": [
+                        "HDLD12T",
+                        "HDLD36T",
+                        "HDKXD",
+                        "PL BO NHIEM"
+                      ]
+                    },
+                    {
+                      "column": "level_sai",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "v5_level",
+                  "reason": "Level FPT \"§fptLevel§\" không chuẩn hoá được",
+                  "severity": "error"
+                }
+              ],
+              "reason_column": "ly_do_loi"
+            },
+            "skill_ref": {
+              "skill_id": "row_rule_check",
+              "version": "1.2.0"
+            },
+            "title": "Kiểm lỗi từng dòng (file, pháp nhân, sheet Hợp đồng, phụ lục, Inside, luật ký tiếp, Chức danh)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07_errors"
+            ],
+            "id": "s07w_warnings",
+            "inputs": {
+              "rows": "${s07_errors.checked}"
+            },
+            "params": {
+              "checks": [
+                {
+                  "conditions": [
+                    {
+                      "column": "ten_lech",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "w_name",
+                  "reason": "HR nhập \"§ten_nv§\", Inside là \"§employeeName§\"",
+                  "severity": "warn"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "la_pl",
+                      "op": "==",
+                      "value": ""
+                    },
+                    {
+                      "column": "thieu_luong_inside",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "w_luong_thieu_inside",
+                  "reason": "Inside chưa có lương chức danh (positionSalary): chưa so được với Mức lương HĐ HR nhập §muc_luong§",
+                  "severity": "warn"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "la_pl",
+                      "op": "==",
+                      "value": ""
+                    },
+                    {
+                      "column": "lech_luong_inside",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "w_luong_lech_inside",
+                  "reason": "Mức lương HĐ HR nhập §muc_luong§ khác lương chức danh trên Inside (positionSalary) §luong_inside§",
+                  "severity": "warn"
+                }
+              ],
+              "reason_column": "canh_bao"
+            },
+            "skill_ref": {
+              "skill_id": "row_rule_check",
+              "version": "1.2.0"
+            },
+            "title": "Kiểm cảnh báo (tên lệch Inside, lương lệch lương chức danh Inside)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07w_warnings"
+            ],
+            "id": "s07r_reason_values",
+            "inputs": {
+              "rows": "${s07w_warnings.checked}"
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "ly_do_loi",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(ly_do_loi, '§cd_ngay_sinh_nguoi_ky§', cell_text(cd_ngay_sinh_nguoi_ky)), '§cd_thoi_han_tv§', cell_text(cd_thoi_han_tv)), '§chan_raw§', cell_text(chan_raw)), '§companyStartDate§', cell_text(companyStartDate)), '§currentContractEndDate§', cell_text(currentContractEndDate)), '§dateOfBirth§', cell_text(dateOfBirth)), '§employeeName§', cell_text(employeeName)), '§fptLevel§', cell_text(fptLevel)), '§han_raw§', cell_text(han_raw)), '§hd_so_dong§', cell_text(hd_so_dong)), '§idCardIssueDate§', cell_text(idCardIssueDate)), '§jobCode§', cell_text(jobCode)), '§khoa_loai§', cell_text(khoa_loai)), '§luong_inside§', cell_text(luong_inside)), '§ma_hd_hien_tai§', cell_text(ma_hd_hien_tai)), '§ma_hd_ky§', cell_text(ma_hd_ky)), '§ma_loai_hd§', cell_text(ma_loai_hd)), '§ma_mau§', cell_text(ma_mau)), '§ma_nv_goc§', cell_text(ma_nv_goc)), '§mau_agent§', cell_text(mau_agent)), '§muc_luong§', cell_text(muc_luong)), '§muc_luong_cd§', cell_text(muc_luong_cd)), '§ngay_het_bn§', cell_text(ngay_het_bn)), '§ngay_het_bn_txt§', cell_text(ngay_het_bn_txt)), '§ngay_hl_hdld§', cell_text(ngay_hl_hdld)), '§ngay_hl_pl§', cell_text(ngay_hl_pl)), '§ngay_hl_pl_txt§', cell_text(ngay_hl_pl_txt)), '§ngay_hl_qd§', cell_text(ngay_hl_qd)), '§phap_nhan§', cell_text(phap_nhan)), '§pn_kieu_ten§', cell_text(pn_kieu_ten)), '§pn_so_dong§', cell_text(pn_so_dong)), '§rw_nhom§', cell_text(rw_nhom)), '§ten_nv§', cell_text(ten_nv))"
+                },
+                {
+                  "as": "canh_bao",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(canh_bao, '§cd_ngay_sinh_nguoi_ky§', cell_text(cd_ngay_sinh_nguoi_ky)), '§cd_thoi_han_tv§', cell_text(cd_thoi_han_tv)), '§chan_raw§', cell_text(chan_raw)), '§companyStartDate§', cell_text(companyStartDate)), '§currentContractEndDate§', cell_text(currentContractEndDate)), '§dateOfBirth§', cell_text(dateOfBirth)), '§employeeName§', cell_text(employeeName)), '§fptLevel§', cell_text(fptLevel)), '§han_raw§', cell_text(han_raw)), '§hd_so_dong§', cell_text(hd_so_dong)), '§idCardIssueDate§', cell_text(idCardIssueDate)), '§jobCode§', cell_text(jobCode)), '§khoa_loai§', cell_text(khoa_loai)), '§luong_inside§', cell_text(luong_inside)), '§ma_hd_hien_tai§', cell_text(ma_hd_hien_tai)), '§ma_hd_ky§', cell_text(ma_hd_ky)), '§ma_loai_hd§', cell_text(ma_loai_hd)), '§ma_mau§', cell_text(ma_mau)), '§ma_nv_goc§', cell_text(ma_nv_goc)), '§mau_agent§', cell_text(mau_agent)), '§muc_luong§', cell_text(muc_luong)), '§muc_luong_cd§', cell_text(muc_luong_cd)), '§ngay_het_bn§', cell_text(ngay_het_bn)), '§ngay_het_bn_txt§', cell_text(ngay_het_bn_txt)), '§ngay_hl_hdld§', cell_text(ngay_hl_hdld)), '§ngay_hl_pl§', cell_text(ngay_hl_pl)), '§ngay_hl_pl_txt§', cell_text(ngay_hl_pl_txt)), '§ngay_hl_qd§', cell_text(ngay_hl_qd)), '§phap_nhan§', cell_text(phap_nhan)), '§pn_kieu_ten§', cell_text(pn_kieu_ten)), '§pn_so_dong§', cell_text(pn_so_dong)), '§rw_nhom§', cell_text(rw_nhom)), '§ten_nv§', cell_text(ten_nv))"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.1.0"
+            },
+            "title": "Ghi giá trị thật (mã, mẫu, pháp nhân, ngày, lương) vào lý do",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07r_reason_values"
+            ],
+            "id": "s08_split",
+            "inputs": {
+              "rows": "${s07r_reason_values.rows_derived}"
+            },
+            "params": {
+              "checks": [
+                {
+                  "conditions": [
+                    {
+                      "column": "ly_do_loi",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "bi_loai",
+                  "reason": "Bị loại",
+                  "severity": "error"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_partition",
+              "version": "1.0.0"
+            },
+            "title": "Tách dòng bị loại và dòng hợp lệ",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08_split"
+            ],
+            "id": "s08e_rejected",
+            "inputs": {
+              "rows": "${s08_split.matched}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "ma_nv",
+                  "field": "ma_nv"
+                },
+                {
+                  "as": "ten_nv",
+                  "field": "ten_nv"
+                },
+                {
+                  "as": "phap_nhan",
+                  "field": "phap_nhan"
+                },
+                {
+                  "as": "ma_loai_hd",
+                  "field": "ma_loai_hd"
+                },
+                {
+                  "as": "ma_mau",
+                  "field": "ma_mau"
+                },
+                {
+                  "as": "ly_do_loi",
+                  "field": "ly_do_loi"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Bị loại",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08_split"
+            ],
+            "id": "s08w1_warned",
+            "inputs": {
+              "rows": "${s08_split.unmatched}"
+            },
+            "params": {
+              "checks": [
+                {
+                  "conditions": [
+                    {
+                      "column": "canh_bao",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "co_canh_bao",
+                  "reason": "Có cảnh báo",
+                  "severity": "error"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_partition",
+              "version": "1.0.0"
+            },
+            "title": "Dòng hợp lệ có cảnh báo",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08w1_warned"
+            ],
+            "id": "s08w2_warnings",
+            "inputs": {
+              "rows": "${s08w1_warned.matched}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "ma_nv",
+                  "field": "ma_nv"
+                },
+                {
+                  "as": "ten_nv",
+                  "field": "ten_nv"
+                },
+                {
+                  "as": "canh_bao",
+                  "field": "canh_bao"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Cảnh báo",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08_split"
+            ],
+            "id": "s09_hdtv",
+            "inputs": {
+              "rows": "${s08_split.unmatched}"
+            },
+            "params": {
+              "checks": [
+                {
+                  "conditions": [
+                    {
+                      "column": "mau_agent",
+                      "op": "==",
+                      "value": "HDTV"
+                    }
+                  ],
+                  "id": "mau_hdtv",
+                  "reason": "Mẫu HDTV",
+                  "severity": "error"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_partition",
+              "version": "1.0.0"
+            },
+            "title": "Dòng hợp lệ của mẫu HDTV",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s09_hdtv"
+            ],
+            "id": "s10_hdtv",
+            "inputs": {
+              "rows": "${s09_hdtv.matched}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "ten_tai_lieu",
+                  "field": "ten_tai_lieu"
+                },
+                {
+                  "as": "so_tai_lieu",
+                  "field": "ppxCode"
+                },
+                {
+                  "as": "ngay_ky",
+                  "field": "ngay_ky_ec"
+                },
+                {
+                  "as": "mapx",
+                  "field": "so_tai_lieu"
+                },
+                {
+                  "as": "ngayob",
+                  "field": "ngay_bat_dau_ec"
+                },
+                {
+                  "as": "hoten1",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ngaysinh1",
+                  "field": "ngay_sinh_ec"
+                },
+                {
+                  "as": "noisinh1",
+                  "field": "noi_sinh"
+                },
+                {
+                  "as": "gioitinh1",
+                  "field": "gender"
+                },
+                {
+                  "as": "dc1",
+                  "field": "idCardAddress"
+                },
+                {
+                  "as": "cccd1",
+                  "field": "idCardNumber"
+                },
+                {
+                  "as": "ngaycap1",
+                  "field": "ngay_cap_ec"
+                },
+                {
+                  "as": "noicap1",
+                  "field": "idCardIssuePlace"
+                },
+                {
+                  "as": "sdt1",
+                  "field": "phoneNumber1"
+                },
+                {
+                  "as": "ngaybatdau",
+                  "field": "ngay_bat_dau_ec"
+                },
+                {
+                  "as": "ngayketthuc",
+                  "field": "ngay_ket_thuc_ec"
+                },
+                {
+                  "as": "chucdanh",
+                  "field": "cd_chuc_danh_tv"
+                },
+                {
+                  "as": "mucluong",
+                  "field": "so_muc_luong"
+                },
+                {
+                  "as": "ngayhieuluc2",
+                  "field": "ngay_ky_ec"
+                },
+                {
+                  "as": "hoten1_2",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "hoten2",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ngaysinh2",
+                  "field": "ngay_sinh_ec"
+                },
+                {
+                  "as": "cccd2",
+                  "field": "idCardNumber"
+                },
+                {
+                  "as": "ngaycap2",
+                  "field": "ngay_cap_ec"
+                },
+                {
+                  "as": "noicap2",
+                  "field": "idCardIssuePlace"
+                },
+                {
+                  "as": "dc2",
+                  "field": "idCardAddress"
+                },
+                {
+                  "as": "hoten2_2",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "hoten3",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ngaysinh3",
+                  "field": "ngay_sinh_ec"
+                },
+                {
+                  "as": "noisinh3",
+                  "field": "noi_sinh"
+                },
+                {
+                  "as": "dc3",
+                  "field": "idCardAddress"
+                },
+                {
+                  "as": "cccd3",
+                  "field": "idCardNumber"
+                },
+                {
+                  "as": "ngaycap3",
+                  "field": "ngay_cap_ec"
+                },
+                {
+                  "as": "noicap3",
+                  "field": "idCardIssuePlace"
+                },
+                {
+                  "as": "hoten3_2",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ten_to_chuc",
+                  "field": "ten_to_chuc"
+                },
+                {
+                  "as": "to_chuc_ten_nguoi_ky_1",
+                  "field": "cd_nguoi_ky"
+                },
+                {
+                  "as": "to_chuc_email_nguoi_ky_1",
+                  "field": "cd_email_nguoi_ky"
+                },
+                {
+                  "as": "to_chuc_ten_nguoi_dong_dau_1",
+                  "field": "cd_nguoi_dong_dau_1"
+                },
+                {
+                  "as": "to_chuc_email_nguoi_dong_dau_1",
+                  "field": "cd_email_dong_dau_1"
+                },
+                {
+                  "as": "ten_ca_nhan",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "email_cua_ca_nhan",
+                  "field": "fptEmail"
+                },
+                {
+                  "as": "sdt_cua_ca_nhan",
+                  "field": "phoneNumber1"
+                },
+                {
+                  "as": "form_ec",
+                  "field": "form_ec"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Chuyển sang cột của form eContract mẫu HDTV",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s10_hdtv"
+            ],
+            "guard": "s09_hdtv.matched.0.check_id == 'mau_hdtv'",
+            "id": "s11_hdtv",
+            "inputs": {
+              "rows": "${s10_hdtv.rows_templated}"
+            },
+            "params": {
+              "filename": "hr07a-fptshop-hdtv-{form_ec}.xlsx",
+              "mode": "marker",
+              "sheet": "Import",
+              "split_by": "form_ec",
+              "template_input": "tpl_hdtv"
+            },
+            "skill_ref": {
+              "skill_id": "template_report_fill",
+              "version": "1.3.0"
+            },
+            "title": "Điền file import mẫu HDTV, một file mỗi form eContract",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08_split"
+            ],
+            "id": "s09_hdld12t",
+            "inputs": {
+              "rows": "${s08_split.unmatched}"
+            },
+            "params": {
+              "checks": [
+                {
+                  "conditions": [
+                    {
+                      "column": "mau_agent",
+                      "op": "==",
+                      "value": "HDLD12T"
+                    }
+                  ],
+                  "id": "mau_hdld12t",
+                  "reason": "Mẫu HDLD12T",
+                  "severity": "error"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_partition",
+              "version": "1.0.0"
+            },
+            "title": "Dòng hợp lệ của mẫu HDLD12T",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s09_hdld12t"
+            ],
+            "id": "s10_hdld12t",
+            "inputs": {
+              "rows": "${s09_hdld12t.matched}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "ten_tai_lieu",
+                  "field": "ten_tai_lieu"
+                },
+                {
+                  "as": "so_tai_lieu",
+                  "field": "ppxCode"
+                },
+                {
+                  "as": "ngay_ky",
+                  "field": "ngay_ky_ec"
+                },
+                {
+                  "as": "so_hdld",
+                  "field": "so_tai_lieu"
+                },
+                {
+                  "as": "nguoi_dai_dien",
+                  "field": "cd_nguoi_ky"
+                },
+                {
+                  "as": "chuc_vu",
+                  "field": "cd_chuc_danh_nguoi_ky"
+                },
+                {
+                  "as": "giay_uq",
+                  "field": "cd_so_uy_quyen"
+                },
+                {
+                  "as": "ho_ten",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ho_ten_2",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ho_ten_3",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ho_ten_4",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ho_ten_5",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ho_ten_6",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ngay_sinh",
+                  "field": "ngay_sinh_ec"
+                },
+                {
+                  "as": "ngay_sinh_2",
+                  "field": "ngay_sinh_ec"
+                },
+                {
+                  "as": "ngay_sinh_3",
+                  "field": "ngay_sinh_ec"
+                },
+                {
+                  "as": "noi_sinh",
+                  "field": "noi_sinh"
+                },
+                {
+                  "as": "noi_sinh_2",
+                  "field": "noi_sinh"
+                },
+                {
+                  "as": "gtinh",
+                  "field": "gender"
+                },
+                {
+                  "as": "dia_chi",
+                  "field": "idCardAddress"
+                },
+                {
+                  "as": "dia_chi_2",
+                  "field": "idCardAddress"
+                },
+                {
+                  "as": "dia_chi_3",
+                  "field": "idCardAddress"
+                },
+                {
+                  "as": "cccd",
+                  "field": "idCardNumber"
+                },
+                {
+                  "as": "cccd_2",
+                  "field": "idCardNumber"
+                },
+                {
+                  "as": "cccd_3",
+                  "field": "idCardNumber"
+                },
+                {
+                  "as": "ngaycap_cccd",
+                  "field": "ngay_cap_ec"
+                },
+                {
+                  "as": "ngaycap_cccd_2",
+                  "field": "ngay_cap_ec"
+                },
+                {
+                  "as": "ngaycap_cccd_3",
+                  "field": "ngay_cap_ec"
+                },
+                {
+                  "as": "noicap_cccd",
+                  "field": "idCardIssuePlace"
+                },
+                {
+                  "as": "noicap_cccd_2",
+                  "field": "idCardIssuePlace"
+                },
+                {
+                  "as": "noicap_cccd_3",
+                  "field": "idCardIssuePlace"
+                },
+                {
+                  "as": "sdt",
+                  "field": "phoneNumber1"
+                },
+                {
+                  "as": "ngayhieuluc",
+                  "field": "ngay_bat_dau_ec"
+                },
+                {
+                  "as": "ngayhieuluc_2",
+                  "field": "ngay_bat_dau_ec"
+                },
+                {
+                  "as": "ngayhieuluc_3",
+                  "field": "ngay_bat_dau_ec"
+                },
+                {
+                  "as": "ngayketthuc",
+                  "field": "ngay_ket_thuc_ec"
+                },
+                {
+                  "as": "chucdanh",
+                  "field": "cd_chuc_danh_ct"
+                },
+                {
+                  "as": "chucdanh_2",
+                  "field": "cd_chuc_danh_ct"
+                },
+                {
+                  "as": "level",
+                  "field": "level_hd"
+                },
+                {
+                  "as": "luong_bhxh",
+                  "field": "so_muc_luong"
+                },
+                {
+                  "as": "ten_to_chuc",
+                  "field": "ten_to_chuc"
+                },
+                {
+                  "as": "to_chuc_ten_nguoi_ky",
+                  "field": "cd_nguoi_ky"
+                },
+                {
+                  "as": "to_chuc_email_nguoi_ky",
+                  "field": "cd_email_nguoi_ky"
+                },
+                {
+                  "as": "to_chuc_ten_nguoi_dong_dau",
+                  "field": "cd_nguoi_dong_dau_1"
+                },
+                {
+                  "as": "to_chuc_email_nguoi_dong_dau",
+                  "field": "cd_email_dong_dau_1"
+                },
+                {
+                  "as": "to_chuc_ten_nguoi_duoc_cc",
+                  "field": "cc_ten"
+                },
+                {
+                  "as": "to_chuc_email_nguoi_duoc_cc",
+                  "field": "cc_email"
+                },
+                {
+                  "as": "ten_ca_nhan",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "email_cua_ca_nhan",
+                  "field": "fptEmail"
+                },
+                {
+                  "as": "sdt_cua_ca_nhan",
+                  "field": "phoneNumber1"
+                },
+                {
+                  "as": "form_ec",
+                  "field": "form_ec"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Chuyển sang cột của form eContract mẫu HDLD12T",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s10_hdld12t"
+            ],
+            "guard": "s09_hdld12t.matched.0.check_id == 'mau_hdld12t'",
+            "id": "s11_hdld12t",
+            "inputs": {
+              "rows": "${s10_hdld12t.rows_templated}"
+            },
+            "params": {
+              "filename": "hr07a-fptshop-hdld12t-{form_ec}.xlsx",
+              "mode": "marker",
+              "sheet": "Import",
+              "split_by": "form_ec",
+              "template_input": "tpl_hdld12t"
+            },
+            "skill_ref": {
+              "skill_id": "template_report_fill",
+              "version": "1.3.0"
+            },
+            "title": "Điền file import mẫu HDLD12T, một file mỗi form eContract",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08_split"
+            ],
+            "id": "s09_hdld36t",
+            "inputs": {
+              "rows": "${s08_split.unmatched}"
+            },
+            "params": {
+              "checks": [
+                {
+                  "conditions": [
+                    {
+                      "column": "mau_agent",
+                      "op": "==",
+                      "value": "HDLD36T"
+                    }
+                  ],
+                  "id": "mau_hdld36t",
+                  "reason": "Mẫu HDLD36T",
+                  "severity": "error"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_partition",
+              "version": "1.0.0"
+            },
+            "title": "Dòng hợp lệ của mẫu HDLD36T",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s09_hdld36t"
+            ],
+            "id": "s10_hdld36t",
+            "inputs": {
+              "rows": "${s09_hdld36t.matched}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "ten_tai_lieu",
+                  "field": "ten_tai_lieu"
+                },
+                {
+                  "as": "so_tai_lieu",
+                  "field": "ppxCode"
+                },
+                {
+                  "as": "ngay_ky",
+                  "field": "ngay_ky_ec"
+                },
+                {
+                  "as": "so_hdld",
+                  "field": "so_tai_lieu"
+                },
+                {
+                  "as": "nguoi_dai_dien",
+                  "field": "cd_nguoi_ky"
+                },
+                {
+                  "as": "chuc_vu",
+                  "field": "cd_chuc_danh_nguoi_ky"
+                },
+                {
+                  "as": "giay_uq",
+                  "field": "cd_so_uy_quyen"
+                },
+                {
+                  "as": "ho_ten",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ho_ten_2",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ho_ten_3",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ho_ten_4",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ngay_sinh",
+                  "field": "ngay_sinh_ec"
+                },
+                {
+                  "as": "ngay_sinh_2",
+                  "field": "ngay_sinh_ec"
+                },
+                {
+                  "as": "noi_sinh",
+                  "field": "noi_sinh"
+                },
+                {
+                  "as": "noi_sinh_2",
+                  "field": "noi_sinh"
+                },
+                {
+                  "as": "gtinh",
+                  "field": "gender"
+                },
+                {
+                  "as": "dia_chi",
+                  "field": "idCardAddress"
+                },
+                {
+                  "as": "dia_chi_2",
+                  "field": "idCardAddress"
+                },
+                {
+                  "as": "cccd",
+                  "field": "idCardNumber"
+                },
+                {
+                  "as": "cccd_2",
+                  "field": "idCardNumber"
+                },
+                {
+                  "as": "ngaycap_cccd",
+                  "field": "ngay_cap_ec"
+                },
+                {
+                  "as": "ngaycap_cccd_2",
+                  "field": "ngay_cap_ec"
+                },
+                {
+                  "as": "noicap_cccd",
+                  "field": "idCardIssuePlace"
+                },
+                {
+                  "as": "noicap_cccd_2",
+                  "field": "idCardIssuePlace"
+                },
+                {
+                  "as": "sdt",
+                  "field": "phoneNumber1"
+                },
+                {
+                  "as": "loai_hdld",
+                  "field": "hd_loai_ghi_t"
+                },
+                {
+                  "as": "thoi_han",
+                  "field": "hd_thoi_han_ghi_t"
+                },
+                {
+                  "as": "ngayhieuluc",
+                  "field": "ngay_bat_dau_ec"
+                },
+                {
+                  "as": "ngayhieuluc_2",
+                  "field": "ngay_bat_dau_ec"
+                },
+                {
+                  "as": "ngayketthuc",
+                  "field": "ngay_ket_thuc_ec"
+                },
+                {
+                  "as": "chucdanh",
+                  "field": "cd_chuc_danh_ct"
+                },
+                {
+                  "as": "level",
+                  "field": "level_hd"
+                },
+                {
+                  "as": "luong_bhxh",
+                  "field": "so_muc_luong"
+                },
+                {
+                  "as": "ten_to_chuc",
+                  "field": "ten_to_chuc"
+                },
+                {
+                  "as": "to_chuc_ten_nguoi_ky",
+                  "field": "cd_nguoi_ky"
+                },
+                {
+                  "as": "to_chuc_email_nguoi_ky",
+                  "field": "cd_email_nguoi_ky"
+                },
+                {
+                  "as": "to_chuc_ten_nguoi_dong_dau",
+                  "field": "cd_nguoi_dong_dau_1"
+                },
+                {
+                  "as": "to_chuc_email_nguoi_dong_dau",
+                  "field": "cd_email_dong_dau_1"
+                },
+                {
+                  "as": "to_chuc_ten_nguoi_duoc_cc",
+                  "field": "cc_ten"
+                },
+                {
+                  "as": "to_chuc_email_nguoi_duoc_cc",
+                  "field": "cc_email"
+                },
+                {
+                  "as": "ten_ca_nhan",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "email_cua_ca_nhan",
+                  "field": "fptEmail"
+                },
+                {
+                  "as": "sdt_cua_ca_nhan",
+                  "field": "phoneNumber1"
+                },
+                {
+                  "as": "form_ec",
+                  "field": "form_ec"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Chuyển sang cột của form eContract mẫu HDLD36T",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s10_hdld36t"
+            ],
+            "guard": "s09_hdld36t.matched.0.check_id == 'mau_hdld36t'",
+            "id": "s11_hdld36t",
+            "inputs": {
+              "rows": "${s10_hdld36t.rows_templated}"
+            },
+            "params": {
+              "filename": "hr07a-fptshop-hdld36t-{form_ec}.xlsx",
+              "mode": "marker",
+              "sheet": "Import",
+              "split_by": "form_ec",
+              "template_input": "tpl_hdld36t"
+            },
+            "skill_ref": {
+              "skill_id": "template_report_fill",
+              "version": "1.3.0"
+            },
+            "title": "Điền file import mẫu HDLD36T, một file mỗi form eContract",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08_split"
+            ],
+            "id": "s09_hdkxd",
+            "inputs": {
+              "rows": "${s08_split.unmatched}"
+            },
+            "params": {
+              "checks": [
+                {
+                  "conditions": [
+                    {
+                      "column": "mau_agent",
+                      "op": "==",
+                      "value": "HDKXD"
+                    }
+                  ],
+                  "id": "mau_hdkxd",
+                  "reason": "Mẫu HDKXD",
+                  "severity": "error"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_partition",
+              "version": "1.0.0"
+            },
+            "title": "Dòng hợp lệ của mẫu HDKXD",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s09_hdkxd"
+            ],
+            "id": "s10_hdkxd",
+            "inputs": {
+              "rows": "${s09_hdkxd.matched}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "ten_tai_lieu",
+                  "field": "ten_tai_lieu"
+                },
+                {
+                  "as": "so_tai_lieu",
+                  "field": "ppxCode"
+                },
+                {
+                  "as": "ngay_ky",
+                  "field": "ngay_ky_ec"
+                },
+                {
+                  "as": "so_hdld",
+                  "field": "so_tai_lieu"
+                },
+                {
+                  "as": "ho_ten",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ho_ten_2",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ho_ten_3",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ho_ten_4",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ngay_sinh",
+                  "field": "ngay_sinh_ec"
+                },
+                {
+                  "as": "ngay_sinh_2",
+                  "field": "ngay_sinh_ec"
+                },
+                {
+                  "as": "noi_sinh",
+                  "field": "noi_sinh"
+                },
+                {
+                  "as": "noi_sinh_2",
+                  "field": "noi_sinh"
+                },
+                {
+                  "as": "gtinh",
+                  "field": "gender"
+                },
+                {
+                  "as": "dia_chi",
+                  "field": "idCardAddress"
+                },
+                {
+                  "as": "dia_chi_2",
+                  "field": "idCardAddress"
+                },
+                {
+                  "as": "cccd",
+                  "field": "idCardNumber"
+                },
+                {
+                  "as": "cccd_2",
+                  "field": "idCardNumber"
+                },
+                {
+                  "as": "ngaycap_cccd",
+                  "field": "ngay_cap_ec"
+                },
+                {
+                  "as": "ngaycap_cccd_2",
+                  "field": "ngay_cap_ec"
+                },
+                {
+                  "as": "noicap_cccd",
+                  "field": "idCardIssuePlace"
+                },
+                {
+                  "as": "noicap_cccd_2",
+                  "field": "idCardIssuePlace"
+                },
+                {
+                  "as": "sdt",
+                  "field": "phoneNumber1"
+                },
+                {
+                  "as": "loai_hdld",
+                  "field": "hd_loai_ghi_t"
+                },
+                {
+                  "as": "ngayhieuluc",
+                  "field": "ngay_bat_dau_ec"
+                },
+                {
+                  "as": "ngayhieuluc_2",
+                  "field": "ngay_bat_dau_ec"
+                },
+                {
+                  "as": "chuc_danh",
+                  "field": "cd_chuc_danh_ct"
+                },
+                {
+                  "as": "level",
+                  "field": "level_hd"
+                },
+                {
+                  "as": "luong_bhxh",
+                  "field": "so_muc_luong"
+                },
+                {
+                  "as": "ten_to_chuc",
+                  "field": "ten_to_chuc"
+                },
+                {
+                  "as": "to_chuc_ten_nguoi_ky",
+                  "field": "cd_nguoi_ky"
+                },
+                {
+                  "as": "to_chuc_email_nguoi_ky",
+                  "field": "cd_email_nguoi_ky"
+                },
+                {
+                  "as": "to_chuc_ten_nguoi_dong_dau",
+                  "field": "cd_nguoi_dong_dau_1"
+                },
+                {
+                  "as": "to_chuc_email_nguoi_dong_dau",
+                  "field": "cd_email_dong_dau_1"
+                },
+                {
+                  "as": "to_chuc_ten_nguoi_duoc_cc",
+                  "field": "cc_ten"
+                },
+                {
+                  "as": "to_chuc_email_nguoi_duoc_cc",
+                  "field": "cc_email"
+                },
+                {
+                  "as": "ten_ca_nhan",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "email_cua_ca_nhan",
+                  "field": "fptEmail"
+                },
+                {
+                  "as": "sdt_cua_ca_nhan",
+                  "field": "phoneNumber1"
+                },
+                {
+                  "as": "form_ec",
+                  "field": "form_ec"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Chuyển sang cột của form eContract mẫu HDKXD",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s10_hdkxd"
+            ],
+            "guard": "s09_hdkxd.matched.0.check_id == 'mau_hdkxd'",
+            "id": "s11_hdkxd",
+            "inputs": {
+              "rows": "${s10_hdkxd.rows_templated}"
+            },
+            "params": {
+              "filename": "hr07a-fptshop-hdkxd-{form_ec}.xlsx",
+              "mode": "marker",
+              "sheet": "Import",
+              "split_by": "form_ec",
+              "template_input": "tpl_hdkxd"
+            },
+            "skill_ref": {
+              "skill_id": "template_report_fill",
+              "version": "1.3.0"
+            },
+            "title": "Điền file import mẫu HDKXD, một file mỗi form eContract",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08_split"
+            ],
+            "id": "s09_pl_chuc_danh",
+            "inputs": {
+              "rows": "${s08_split.unmatched}"
+            },
+            "params": {
+              "checks": [
+                {
+                  "conditions": [
+                    {
+                      "column": "mau_agent",
+                      "op": "==",
+                      "value": "PL CHUC DANH"
+                    }
+                  ],
+                  "id": "mau_pl_chuc_danh",
+                  "reason": "Mẫu PL CHUC DANH",
+                  "severity": "error"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_partition",
+              "version": "1.0.0"
+            },
+            "title": "Dòng hợp lệ của mẫu PL CHUC DANH",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s09_pl_chuc_danh"
+            ],
+            "id": "s10_pl_chuc_danh",
+            "inputs": {
+              "rows": "${s09_pl_chuc_danh.matched}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "ten_tai_lieu",
+                  "field": "ten_tai_lieu"
+                },
+                {
+                  "as": "so_tai_lieu",
+                  "field": "ppxCode"
+                },
+                {
+                  "as": "ngay_ky",
+                  "field": "ngay_ky_ec"
+                },
+                {
+                  "as": "so_phuluc_hdld",
+                  "field": "so_tai_lieu"
+                },
+                {
+                  "as": "nguoi_dai_dien",
+                  "field": "cd_nguoi_ky"
+                },
+                {
+                  "as": "chuc_vu",
+                  "field": "cd_chuc_danh_nguoi_ky"
+                },
+                {
+                  "as": "giay_uq",
+                  "field": "cd_so_uy_quyen"
+                },
+                {
+                  "as": "ho_ten",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ho_ten_2",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ngay_sinh",
+                  "field": "ngay_sinh_ec"
+                },
+                {
+                  "as": "noi_sinh",
+                  "field": "noi_sinh"
+                },
+                {
+                  "as": "gtinh",
+                  "field": "gender"
+                },
+                {
+                  "as": "dia_chi",
+                  "field": "idCardAddress"
+                },
+                {
+                  "as": "cccd",
+                  "field": "idCardNumber"
+                },
+                {
+                  "as": "ngaycap_cccd",
+                  "field": "ngay_cap_ec"
+                },
+                {
+                  "as": "noicap_cccd",
+                  "field": "idCardIssuePlace"
+                },
+                {
+                  "as": "sdt",
+                  "field": "phoneNumber1"
+                },
+                {
+                  "as": "so_hdld",
+                  "field": "so_hdld_ht"
+                },
+                {
+                  "as": "so_hdld_2",
+                  "field": "so_hdld_ht"
+                },
+                {
+                  "as": "ngayhieuluc_hd",
+                  "field": "ngay_hl_hdld_ec"
+                },
+                {
+                  "as": "chuc_danh",
+                  "field": "chuc_danh_moi"
+                },
+                {
+                  "as": "ngayhieuluc_pl",
+                  "field": "ngay_hl_pl_ec"
+                },
+                {
+                  "as": "ten_to_chuc",
+                  "field": "ten_to_chuc"
+                },
+                {
+                  "as": "to_chuc_ten_nguoi_ky",
+                  "field": "cd_nguoi_ky"
+                },
+                {
+                  "as": "to_chuc_email_nguoi_ky",
+                  "field": "cd_email_nguoi_ky"
+                },
+                {
+                  "as": "to_chuc_ten_nguoi_dong_dau",
+                  "field": "cd_nguoi_dong_dau_1"
+                },
+                {
+                  "as": "to_chuc_email_nguoi_dong_dau",
+                  "field": "cd_email_dong_dau_1"
+                },
+                {
+                  "as": "to_chuc_ten_nguoi_duoc_cc",
+                  "field": "cc_ten"
+                },
+                {
+                  "as": "to_chuc_email_nguoi_duoc_cc",
+                  "field": "cc_email"
+                },
+                {
+                  "as": "ten_ca_nhan",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "email_cua_ca_nhan",
+                  "field": "fptEmail"
+                },
+                {
+                  "as": "sdt_cua_ca_nhan",
+                  "field": "phoneNumber1"
+                },
+                {
+                  "as": "form_ec",
+                  "field": "form_ec"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Chuyển sang cột của form eContract mẫu PL CHUC DANH",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s10_pl_chuc_danh"
+            ],
+            "guard": "s09_pl_chuc_danh.matched.0.check_id == 'mau_pl_chuc_danh'",
+            "id": "s11_pl_chuc_danh",
+            "inputs": {
+              "rows": "${s10_pl_chuc_danh.rows_templated}"
+            },
+            "params": {
+              "filename": "hr07a-fptshop-pl-chuc-danh-{form_ec}.xlsx",
+              "mode": "marker",
+              "sheet": "Import",
+              "split_by": "form_ec",
+              "template_input": "tpl_pl_chuc_danh"
+            },
+            "skill_ref": {
+              "skill_id": "template_report_fill",
+              "version": "1.3.0"
+            },
+            "title": "Điền file import mẫu PL CHUC DANH, một file mỗi form eContract",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08_split"
+            ],
+            "id": "s09_pl_bo_nhiem",
+            "inputs": {
+              "rows": "${s08_split.unmatched}"
+            },
+            "params": {
+              "checks": [
+                {
+                  "conditions": [
+                    {
+                      "column": "mau_agent",
+                      "op": "==",
+                      "value": "PL BO NHIEM"
+                    }
+                  ],
+                  "id": "mau_pl_bo_nhiem",
+                  "reason": "Mẫu PL BO NHIEM",
+                  "severity": "error"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_partition",
+              "version": "1.0.0"
+            },
+            "title": "Dòng hợp lệ của mẫu PL BO NHIEM",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s09_pl_bo_nhiem"
+            ],
+            "id": "s10_pl_bo_nhiem",
+            "inputs": {
+              "rows": "${s09_pl_bo_nhiem.matched}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "ten_tai_lieu",
+                  "field": "ten_tai_lieu"
+                },
+                {
+                  "as": "so_tai_lieu",
+                  "field": "ppxCode"
+                },
+                {
+                  "as": "ngay_ky",
+                  "field": "ngay_ky_ec"
+                },
+                {
+                  "as": "so_phuluc_bn",
+                  "field": "so_tai_lieu"
+                },
+                {
+                  "as": "nguoi_dai_dien",
+                  "field": "cd_nguoi_ky"
+                },
+                {
+                  "as": "chuc_vu",
+                  "field": "cd_chuc_danh_nguoi_ky"
+                },
+                {
+                  "as": "giay_uq",
+                  "field": "cd_so_uy_quyen"
+                },
+                {
+                  "as": "ho_ten",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ho_ten_2",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ho_ten_3",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ho_ten_4",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ho_ten_5",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "ngay_sinh",
+                  "field": "ngay_sinh_ec"
+                },
+                {
+                  "as": "noi_sinh",
+                  "field": "noi_sinh"
+                },
+                {
+                  "as": "gtinh",
+                  "field": "gender"
+                },
+                {
+                  "as": "dia_chi",
+                  "field": "idCardAddress"
+                },
+                {
+                  "as": "cccd",
+                  "field": "idCardNumber"
+                },
+                {
+                  "as": "ngaycap_cccd",
+                  "field": "ngay_cap_ec"
+                },
+                {
+                  "as": "noicap_cccd",
+                  "field": "idCardIssuePlace"
+                },
+                {
+                  "as": "sdt",
+                  "field": "phoneNumber1"
+                },
+                {
+                  "as": "so_hdld",
+                  "field": "so_hdld_ht"
+                },
+                {
+                  "as": "ngayhieuluc_hd",
+                  "field": "ngay_hl_hdld_ec"
+                },
+                {
+                  "as": "so_hdld_2",
+                  "field": "so_hdld_ht"
+                },
+                {
+                  "as": "ngayhieuluc_hd_2",
+                  "field": "ngay_hl_hdld_ec"
+                },
+                {
+                  "as": "so_quyetdinhbn",
+                  "field": "so_qd"
+                },
+                {
+                  "as": "ngayhieuluc_qd",
+                  "field": "ngay_hl_qd_ec"
+                },
+                {
+                  "as": "ngayhieuluc_qd_2",
+                  "field": "ngay_hl_pl_ec"
+                },
+                {
+                  "as": "ngayhieuluc_qd_3",
+                  "field": "ngay_hl_pl_ec"
+                },
+                {
+                  "as": "chuc_danh",
+                  "field": "chuc_danh_moi"
+                },
+                {
+                  "as": "thoi_han",
+                  "field": "thoi_gian_dam_nhiem"
+                },
+                {
+                  "as": "ngayhieuluc_qd_4",
+                  "field": "ngay_hl_pl_ec"
+                },
+                {
+                  "as": "ngayketthuc_qd",
+                  "field": "ngay_het_bn_ec"
+                },
+                {
+                  "as": "luong_bhxh",
+                  "field": "so_muc_luong_cd"
+                },
+                {
+                  "as": "level",
+                  "field": "level_hd"
+                },
+                {
+                  "as": "ngayhieuluc_qd_5",
+                  "field": "ngay_hl_pl_ec"
+                },
+                {
+                  "as": "ten_to_chuc",
+                  "field": "ten_to_chuc"
+                },
+                {
+                  "as": "to_chuc_ten_nguoi_ky",
+                  "field": "cd_nguoi_ky"
+                },
+                {
+                  "as": "to_chuc_email_nguoi_ky",
+                  "field": "cd_email_nguoi_ky"
+                },
+                {
+                  "as": "to_chuc_ten_nguoi_dong_dau",
+                  "field": "cd_nguoi_dong_dau_1"
+                },
+                {
+                  "as": "to_chuc_email_nguoi_dong_dau",
+                  "field": "cd_email_dong_dau_1"
+                },
+                {
+                  "as": "to_chuc_ten_nguoi_duoc_cc",
+                  "field": "cc_ten"
+                },
+                {
+                  "as": "to_chuc_email_nguoi_duoc_cc",
+                  "field": "cc_email"
+                },
+                {
+                  "as": "ten_ca_nhan",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "email_cua_ca_nhan",
+                  "field": "fptEmail"
+                },
+                {
+                  "as": "sdt_cua_ca_nhan",
+                  "field": "phoneNumber1"
+                },
+                {
+                  "as": "form_ec",
+                  "field": "form_ec"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Chuyển sang cột của form eContract mẫu PL BO NHIEM",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s10_pl_bo_nhiem"
+            ],
+            "guard": "s09_pl_bo_nhiem.matched.0.check_id == 'mau_pl_bo_nhiem'",
+            "id": "s11_pl_bo_nhiem",
+            "inputs": {
+              "rows": "${s10_pl_bo_nhiem.rows_templated}"
+            },
+            "params": {
+              "filename": "hr07a-fptshop-pl-bo-nhiem-{form_ec}.xlsx",
+              "mode": "marker",
+              "sheet": "Import",
+              "split_by": "form_ec",
+              "template_input": "tpl_pl_bo_nhiem"
+            },
+            "skill_ref": {
+              "skill_id": "template_report_fill",
+              "version": "1.3.0"
+            },
+            "title": "Điền file import mẫu PL BO NHIEM, một file mỗi form eContract",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08e_rejected"
+            ],
+            "id": "s12a_rejected_sheet",
+            "inputs": {
+              "rows": "${s08e_rejected.rows_templated}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "Mã NV",
+                  "field": "ma_nv"
+                },
+                {
+                  "as": "Tên NV",
+                  "field": "ten_nv"
+                },
+                {
+                  "as": "Pháp nhân",
+                  "field": "phap_nhan"
+                },
+                {
+                  "as": "Mã loại HĐ mới",
+                  "field": "ma_loai_hd"
+                },
+                {
+                  "as": "Mã mẫu",
+                  "field": "ma_mau"
+                },
+                {
+                  "as": "Lý do",
+                  "field": "ly_do_loi"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Cột tiếng Việt của danh sách Bị loại",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s12a_rejected_sheet"
+            ],
+            "guard": "s08_split.matched.0.check_id == 'bi_loai'",
+            "id": "s12b_rejected_file",
+            "inputs": {
+              "rows": "${s12a_rejected_sheet.rows_templated}"
+            },
+            "params": {
+              "columns": [
+                "Mã NV",
+                "Tên NV",
+                "Pháp nhân",
+                "Mã loại HĐ mới",
+                "Mã mẫu",
+                "Lý do"
+              ],
+              "filename": "hr07a-fptshop-rejected-list.xlsx"
+            },
+            "skill_ref": {
+              "skill_id": "table_report_file",
+              "version": "1.1.0"
+            },
+            "title": "Xuất Excel danh sách Bị loại",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s08w2_warnings"
+            ],
+            "id": "s13a_warning_sheet",
+            "inputs": {
+              "rows": "${s08w2_warnings.rows_templated}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "Mã NV",
+                  "field": "ma_nv"
+                },
+                {
+                  "as": "Tên NV",
+                  "field": "ten_nv"
+                },
+                {
+                  "as": "Cảnh báo",
+                  "field": "canh_bao"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Cột tiếng Việt của danh sách Cảnh báo",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s13a_warning_sheet"
+            ],
+            "guard": "s08w1_warned.matched.0.check_id == 'co_canh_bao'",
+            "id": "s13b_warning_file",
+            "inputs": {
+              "rows": "${s13a_warning_sheet.rows_templated}"
+            },
+            "params": {
+              "columns": [
+                "Mã NV",
+                "Tên NV",
+                "Cảnh báo"
+              ],
+              "filename": "hr07a-fptshop-warning-list.xlsx"
+            },
+            "skill_ref": {
+              "skill_id": "table_report_file",
+              "version": "1.1.0"
+            },
+            "title": "Xuất Excel danh sách Cảnh báo",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_hr_07a_fptshop"
+      },
+      "description": "FPT Shop: chuẩn bị file import hợp đồng lao động và phụ lục lên eContract cho một đợt ký: đọc danh sách ký của HR (có cột Pháp nhân: FPT SHOP, VIỆT HÀN), tra hồ sơ cả đợt trên Inside FPT Shop một lần (aegis ict-hr-profile), nối file quy đổi FPT Shop đã lưu (sheet Pháp nhân, Hợp đồng, Rule warning HĐ, Chức danh) — mọi luật mã HĐ, luật ký tiếp, mẫu, tên tổ chức, hậu tố và kiểu tên tài liệu là dữ liệu của file này —, tính ngày HĐ, số / tên tài liệu, level, thời gian đảm nhiệm, kiểm từng dòng (Bị loại kèm lý do, Cảnh báo), rồi điền 6 mẫu import eContract (HDTV, HDLD12T, HDLD36T, HDKXD, PL CHUC DANH, PL BO NHIEM), một file mỗi form eContract (form là dữ liệu của sheet Hợp đồng theo pháp nhân và mã HĐ). Chỉ đọc, không bước duyệt: HR kiểm file rồi tự import. Kích hoạt: chạy tay (chat hoặc trang chạy).",
+      "domain": "hr",
+      "golden": "services/tests/fixtures/workflow_golden/wf_hr_07a_fptshop.jsonl",
+      "id": "wf_hr_07a_fptshop",
+      "intent": {
+        "examples": [
+          "chuẩn bị file import eContract cho đợt ký FPT Shop và Việt Hàn",
+          "làm file import hợp đồng lao động FPT Shop lên eContract",
+          "tạo file eContract HĐ thử việc, HĐ 12 tháng, 36 tháng cho nhân viên FPT Shop",
+          "điền mẫu eContract phụ lục bổ nhiệm và phụ lục chức danh cho FPT Shop",
+          "soạn file import HĐLĐ eContract theo pháp nhân FPT SHOP, VIỆT HÀN",
+          "chạy hợp đồng ký eContract cho danh sách ký của chuỗi FPT Shop",
+          "lập file import phụ lục hợp đồng lên eContract cho shop FPT",
+          "chuẩn bị hồ sơ HĐLĐ eContract đợt này cho công ty Việt Hàn"
+        ],
+        "negative_examples": [
+          "báo tăng BHXH cho nhân viên mới ký hợp đồng",
+          "báo giảm BHXH cho nhân viên nghỉ việc",
+          "nhắc nhân viên ký hợp đồng trên eContract",
+          "làm file PPX import hợp đồng cho đợt này"
+        ]
+      },
+      "name": "HR-07a FPT Shop - Chuẩn bị file import HĐLĐ lên eContract",
+      "source_ref": "docs/specs/hr-07-fptshop.html",
+      "status": "published",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
     }
   ]
 }

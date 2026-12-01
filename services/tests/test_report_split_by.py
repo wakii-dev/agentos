@@ -90,6 +90,27 @@ def test_xlsx_marker_template_split():
     assert [d.filename for d in art.deliveries] == ["f-1.xlsx", "f-2.xlsx", "f-3.xlsx"]
 
 
+def test_xlsx_marker_template_split_column_need_not_be_a_cell():
+    from openpyxl import load_workbook
+
+    frame = pd.DataFrame({"form": ["F1", "F2", "F1"], "ma_nv": ["1", "2", "3"],
+                          "ghi_chu": ["a", "b", "c"]})
+    params = _params(format="xlsx", filename="f-{form}.xlsx", split_by="form",
+                     template={"input": "tpl", "sheet": "Mau", "mode": "marker"})
+    art = _run(params, frame, {"template_files": {"tpl": _xlsx_template()}})
+    assert [d.filename for d in art.deliveries] == ["f-F1.xlsx", "f-F2.xlsx"]
+    rows = list(load_workbook(io.BytesIO(art.deliveries[0].content))["Mau"].values)
+    assert rows == [("1", "a"), ("3", "c")]
+
+
+def test_xlsx_marker_template_split_still_rejects_an_unmarked_data_column():
+    frame = pd.DataFrame({"form": ["F1"], "ma_nv": ["1"], "ghi_chu": ["a"], "la": ["x"]})
+    params = _params(format="xlsx", filename="f-{form}.xlsx", split_by="form",
+                     template={"input": "tpl", "sheet": "Mau", "mode": "marker"})
+    with pytest.raises(OperationError, match="la"):
+        _run(params, frame, {"template_files": {"tpl": _xlsx_template()}})
+
+
 def test_missing_split_column_fails_loud_naming_it():
     with pytest.raises(OperationError, match="nope"):
         _run(_params(filename="a-{nope}.csv", split_by="nope"), FRAME)

@@ -27,10 +27,11 @@ import pytest
 
 SERVER, TOOL = "lc-hr-profile", "getEmployeeProfilesByCodes"
 SKILL = ("mcp_lc_hr_profile_get_employee_profiles_by_codes", "1.1.0")
-#: The 18 fields of one row: the UC-03 fields WF-HR-07a reads (spec §Design "Hợp đồng
-#: nguồn", AD-27, OQ-T23) — the aegis select allowlist, in Inside's order.
+#: The 19 fields of one row: the UC-03 fields WF-HR-07a reads (spec §Design "Hợp đồng
+#: nguồn", AD-27, OQ-T23) — the aegis select allowlist, in Inside's order; companyStartDate
+#: = longChauStartDate under the name both chains give (spec hr-07-fptshop R-3, aegis MR !441).
 UC03_FIELDS = (
-    "employeeCode", "employeeName", "longChauStartDate", "currentContract",
+    "employeeCode", "employeeName", "longChauStartDate", "companyStartDate", "currentContract",
     "currentContractEndDate",
     "dateOfBirth", "gender", "idCardAddress", "idCardNumber", "idCardIssueDate",
     "idCardIssuePlace", "phoneNumber1", "fptEmail", "jobCode", "fptLevel",
@@ -46,7 +47,7 @@ SALARY = {1: 4812000, 2: 4812000, 3: None, 4: 5560000, 5: 5560000, 6: 5200000, 1
 DROPPED = ("placeOfBirth",)
 #: The batch bound on the tool (AD-30).
 MAX_CODES = 500
-DATE_FIELDS = ("longChauStartDate", "dateOfBirth")
+DATE_FIELDS = ("longChauStartDate", "companyStartDate", "dateOfBirth")
 #: Inside sends these two as MM/dd/yyyy HH:mm:ss (AD-31, CI 2026-11-13).
 DATE_TIME_FIELDS = ("currentContractEndDate", "idCardIssueDate")
 DATE = "^([0-9]{2}/[0-9]{2}/[0-9]{4})?$"
@@ -112,7 +113,17 @@ def _expected_row(n: int) -> dict:
         "fptEmail": f"nv.mock07{nn}@example.com", "jobCode": "JD-MOCK-01", "fptLevel": "2.1N",
         "hasTwoConsecutiveFixedTermContracts": False, "ppxCode": f"PPX-MOCK-07{nn}",
         "employeeRecordNumber": "1"}
-    return {**row, **CHANGES[n], "positionSalary": SALARY.get(n, 5000000)}
+    return {**_with_company({**row, **CHANGES[n]}), "positionSalary": SALARY.get(n, 5000000)}
+
+
+def _with_company(row: dict) -> dict:
+    """``row`` with companyStartDate (= longChauStartDate) right after it, Inside's order."""
+    out: dict = {}
+    for k, v in row.items():
+        out[k] = v
+        if k == "longChauStartDate":
+            out["companyStartDate"] = v
+    return out
 
 
 @pytest.fixture(scope="module")
@@ -167,7 +178,7 @@ def test_the_answer_is_items_of_the_18_fields_and_declares_no_absent_status(tool
     assert "totalEmployee" not in json.dumps(out)
     row = out["properties"]["items"]["items"]
     assert (row["required"], row["additionalProperties"]) == (list(UC03_FIELDS), False)
-    assert set(row["properties"]) == set(UC03_FIELDS + OPTIONAL) and len(UC03_FIELDS) == 18
+    assert set(row["properties"]) == set(UC03_FIELDS + OPTIONAL) and len(UC03_FIELDS) == 19
     assert list(row["properties"]) == list(UC03_FIELDS + OPTIONAL)  # Inside's order
     assert row["properties"]["positionSalary"] == {"type": ["number", "null"], "default": None}
     assert not set(DROPPED) & set(row["properties"])  # AD-27: outside aegis's select
@@ -394,3 +405,25 @@ def test_an_answer_without_the_position_salary_reads_it_as_null(mock, tool):
     view = _hub_view(tool, {"items": rows})
     assert [r["positionSalary"] for r in view["items"]] == [None] * len(rows)
     assert _hub_view(tool, answer) == answer  # a value Inside sends is kept as it is
+
+
+def test_the_fpt_shop_twin_is_the_same_contract_without_the_long_chau_name(mock, tool):
+    """Spec hr-07-fptshop R-2/R-3 (aegis MR !441): ict-hr-profile answers the same tool, the
+    same argument, wire, errors and rows as lc-hr-profile, the start date under companyStartDate
+    only (aegis selects it from fptShopStartDate). Red when the twin drifts from the LC contract."""
+    twin_doc = mock.load_fixture("ict-hr-profile")
+    lc_doc = mock.load_fixture(SERVER)
+    [twin] = [t for t in twin_doc["tools"] if t["name"] == TOOL]
+    assert twin_doc["wire"] == {**lc_doc["wire"], "mcp_path": "/mcp/ict-hr-profile"}
+    assert (twin["input_schema"], twin["effects"], twin["delegation_level"]) == (
+        tool["input_schema"], tool["effects"], tool["delegation_level"])
+    row = twin["output_schema"]["properties"]["items"]["items"]
+    lc_row = tool["output_schema"]["properties"]["items"]["items"]
+    assert row["required"] == [f for f in lc_row["required"] if f != "longChauStartDate"]
+    assert "longChauStartDate" not in row["properties"]
+    assert row["properties"]["companyStartDate"] == lc_row["properties"]["longChauStartDate"]
+    drop = [{k: v for k, v in r.items() if k != "longChauStartDate"}
+            for r in tool["fixtures"]["default"]["items"]]
+    assert twin["fixtures"]["default"]["items"] == drop
+    assert {k: twin["fixtures"][k] for k in ("__forbidden__", "__none_found__")} == {
+        k: tool["fixtures"][k] for k in ("__forbidden__", "__none_found__")}

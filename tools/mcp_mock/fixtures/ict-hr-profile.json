@@ -1,0 +1,733 @@
+{
+  "server_key": "ict-hr-profile",
+  "display_name": "Inside FPT Shop — hồ sơ nhân viên soạn HĐLĐ (aegis ict-hr-profile)",
+  "_comment": [
+    "aegis ict-hr-profile (aegis MR !441, kong-routes/apis/ict-inside-hr, Inside ICT = FPT Shop; spec hr-07-fptshop R-2). Twin of the lc-hr-profile contract: same tool name, argument, wire, errors and fixture rows; the start date leaves ONLY under the neutral name companyStartDate (aegis response.select from fptShopStartDate), so longChauStartDate is absent. Generated from lc-hr-profile.json on 2026-11-30; change the LC contract, regenerate. Date formats of Inside ICT for this endpoint not measured yet (other Inside ICT endpoints answer dd/MM/yyyy, measured 2026-11-28): copied from LC."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/ict-hr-profile",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getEmployeeProfilesByCodes",
+      "description": "Xem hồ sơ nhân viên FPT Shop theo mã nhân viên: mã, tên, ngày vào công ty (companyStartDate), mã loại hợp đồng hiện tại (currentContract, 4 chữ số, ví dụ 0006), ngày hết hạn hợp đồng hiện tại (currentContractEndDate, MM/dd/yyyy HH:mm:ss — tháng trước ngày), hasTwoConsecutiveFixedTermContracts (đã ký hai hợp đồng xác định thời hạn liên tiếp hay chưa), ngày sinh, giới tính, số CCCD, ngày cấp (idCardIssueDate, MM/dd/yyyy HH:mm:ss — tháng trước ngày), nơi cấp và địa chỉ trên CCCD, số điện thoại, email FPT, mã chức danh, cấp bậc FPT, mã PPX, số hồ sơ nhân viên, lương chức danh (positionSalary, số tiền; có thể chưa có). Các ngày khác dạng dd/MM/yyyy. Truyền một hoặc nhiều mã cách nhau bằng dấu phẩy (tối đa 500): trả items gồm mọi hồ sơ tìm thấy; mã không tìm thấy bị bỏ qua, mã trùng chỉ một hồ sơ. Không mã nào tìm thấy: lỗi 404 {\"error\":\"EMPLOYEE_NOT_FOUND\",\"message\":\"Không tìm thấy nhân viên.\"}, khi đó báo là không tìm thấy nhân viên. Dữ liệu cá nhân nhạy cảm: chỉ đưa vào câu trả lời đúng trường người dùng hỏi, không liệt kê CCCD, ngày sinh, số điện thoại hay email khi không được yêu cầu. Lỗi 403 {\"error\":\"FORBIDDEN\",\"message\":\"User không có quyền xem dữ liệu này.\"}: người đang hỏi không có quyền HR trên Inside. Báo lại đúng như vậy cho người dùng; không gọi lại với mã khác.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "employeeCodes"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "employeeCodes": {
+            "type": "string",
+            "description": "Mã nhân viên Long Châu, nhiều mã cách nhau bằng dấu phẩy, không khoảng trắng, ví dụ 53xxx,54xxx (tối đa 500)",
+            "minLength": 1,
+            "pattern": "^[^,]+(,[^,]+){0,499}$",
+            "x-agentos-list-separator": ","
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "employeeCode",
+                "employeeName",
+                "companyStartDate",
+                "currentContract",
+                "currentContractEndDate",
+                "dateOfBirth",
+                "gender",
+                "idCardAddress",
+                "idCardNumber",
+                "idCardIssueDate",
+                "idCardIssuePlace",
+                "phoneNumber1",
+                "fptEmail",
+                "jobCode",
+                "fptLevel",
+                "hasTwoConsecutiveFixedTermContracts",
+                "ppxCode",
+                "employeeRecordNumber"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "employeeCode": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "employeeName": {
+                  "type": "string"
+                },
+                "companyStartDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^([0-9]{2}/[0-9]{2}/[0-9]{4})?$"
+                },
+                "currentContract": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "currentContractEndDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^([0-9]{2}/[0-9]{2}/[0-9]{4}( [0-9]{2}:[0-9]{2}:[0-9]{2})?)?$"
+                },
+                "dateOfBirth": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^([0-9]{2}/[0-9]{2}/[0-9]{4})?$"
+                },
+                "gender": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "idCardAddress": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "idCardNumber": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "idCardIssueDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^([0-9]{2}/[0-9]{2}/[0-9]{4}( [0-9]{2}:[0-9]{2}:[0-9]{2})?)?$"
+                },
+                "idCardIssuePlace": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "phoneNumber1": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "fptEmail": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "jobCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "fptLevel": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "hasTwoConsecutiveFixedTermContracts": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "ppxCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "employeeRecordNumber": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "positionSalary": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "default": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "items": [
+            {
+              "employeeCode": "NV-MOCK-0701",
+              "employeeName": "Nhân Viên Mock 01",
+              "companyStartDate": "03/11/2026",
+              "currentContract": null,
+              "currentContractEndDate": null,
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 01 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0701",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****701",
+              "fptEmail": "nv.mock0701@example.com",
+              "jobCode": "JD-MOCK-01",
+              "fptLevel": "2.1N",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0701",
+              "employeeRecordNumber": "0",
+              "positionSalary": 4812000
+            },
+            {
+              "employeeCode": "NV-MOCK-0702",
+              "employeeName": "Nhân Viên Mock 02",
+              "companyStartDate": "01/06/2026",
+              "currentContract": "0018",
+              "currentContractEndDate": "11/13/2026 00:00:00",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 02 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0702",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****702",
+              "fptEmail": "nv.mock0702@example.com",
+              "jobCode": "JD-MOCK-01",
+              "fptLevel": "2.1N",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0702",
+              "employeeRecordNumber": "1",
+              "positionSalary": 4812000
+            },
+            {
+              "employeeCode": "NV-MOCK-0703",
+              "employeeName": "Nhân Viên Mock 03",
+              "companyStartDate": "01/06/2026",
+              "currentContract": "0005",
+              "currentContractEndDate": "11/14/2026 00:00:00",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 03 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0703",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****703",
+              "fptEmail": "nv.mock0703@example.com",
+              "jobCode": "JD-MOCK-01",
+              "fptLevel": "21N",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0703",
+              "employeeRecordNumber": "1",
+              "positionSalary": null
+            },
+            {
+              "employeeCode": "NV-MOCK-0704",
+              "employeeName": "Nhân Viên Mock 04",
+              "companyStartDate": "01/06/2026",
+              "currentContract": "0006",
+              "currentContractEndDate": "11/14/2026 00:00:00",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 04 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0704",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****704",
+              "fptEmail": "nv.mock0704@example.com",
+              "jobCode": "JD-MOCK-01",
+              "fptLevel": "2.1N",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0704",
+              "employeeRecordNumber": "1",
+              "positionSalary": 5560000
+            },
+            {
+              "employeeCode": "NV-MOCK-0705",
+              "employeeName": "Nhân Viên Mock 05",
+              "companyStartDate": "01/06/2026",
+              "currentContract": "0007",
+              "currentContractEndDate": "11/30/2026 00:00:00",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 05 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0705",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****705",
+              "fptEmail": "nv.mock0705@example.com",
+              "jobCode": "JD-MOCK-02",
+              "fptLevel": "3.2M",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0705",
+              "employeeRecordNumber": "1",
+              "positionSalary": 5560000
+            },
+            {
+              "employeeCode": "NV-MOCK-0706",
+              "employeeName": "Nhân Viên Mock 06",
+              "companyStartDate": "01/06/2026",
+              "currentContract": "0018",
+              "currentContractEndDate": "02/28/2027 00:00:00",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 06 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0706",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****706",
+              "fptEmail": "nv.mock0706@example.com",
+              "jobCode": "JD-MOCK-01",
+              "fptLevel": "2.1N",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0706",
+              "employeeRecordNumber": "1",
+              "positionSalary": 5200000
+            },
+            {
+              "employeeCode": "NV-MOCK-0707",
+              "employeeName": "Nhân Viên Mock 07",
+              "companyStartDate": "01/06/2026",
+              "currentContract": "0018",
+              "currentContractEndDate": "07/31/2026 00:00:00",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 07 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0707",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****707",
+              "fptEmail": "nv.mock0707@example.com",
+              "jobCode": "JD-MOCK-01",
+              "fptLevel": "2.1N",
+              "hasTwoConsecutiveFixedTermContracts": true,
+              "ppxCode": "PPX-MOCK-0707",
+              "employeeRecordNumber": "1",
+              "positionSalary": 5000000
+            },
+            {
+              "employeeCode": "NV-MOCK-0708",
+              "employeeName": "Nhân Viên Mock 08",
+              "companyStartDate": "01/06/2026",
+              "currentContract": "0018",
+              "currentContractEndDate": "07/31/2026 00:00:00",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 08 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****708",
+              "fptEmail": "nv.mock0708@example.com",
+              "jobCode": "JD-MOCK-01",
+              "fptLevel": "2.1N",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0708",
+              "employeeRecordNumber": "1",
+              "positionSalary": 5000000
+            },
+            {
+              "employeeCode": "NV-MOCK-0709",
+              "employeeName": "Nhân Viên Mock 09",
+              "companyStartDate": "01/06/2026",
+              "currentContract": "0018",
+              "currentContractEndDate": "07/31/2026 00:00:00",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 09 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0709",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****709",
+              "fptEmail": "nv.mock0709@example.com",
+              "jobCode": "JD-MOCK-99",
+              "fptLevel": "2.1N",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0709",
+              "employeeRecordNumber": "1",
+              "positionSalary": 5000000
+            },
+            {
+              "employeeCode": "NV-MOCK-0710",
+              "employeeName": "Nhân Viên Mock 10",
+              "companyStartDate": "01/06/2026",
+              "currentContract": "0018",
+              "currentContractEndDate": "07/31/2026 00:00:00",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 10 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0710",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****710",
+              "fptEmail": "nv.mock0710@example.com",
+              "jobCode": "JD-MOCK-01",
+              "fptLevel": "ABC",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0710",
+              "employeeRecordNumber": "1",
+              "positionSalary": 5000000
+            },
+            {
+              "employeeCode": "NV-MOCK-0711",
+              "employeeName": "Nhân Viên Mock Khác Tên",
+              "companyStartDate": "01/06/2026",
+              "currentContract": "0018",
+              "currentContractEndDate": "07/31/2026 00:00:00",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 11 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0711",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****711",
+              "fptEmail": "nv.mock0711@example.com",
+              "jobCode": "JD-MOCK-01",
+              "fptLevel": "2.1N",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0711",
+              "employeeRecordNumber": "1",
+              "positionSalary": 5000000
+            },
+            {
+              "employeeCode": "NV-MOCK-0712",
+              "employeeName": "Nhân Viên Mock 12",
+              "companyStartDate": "01/06/2026",
+              "currentContract": "0018",
+              "currentContractEndDate": "07/31/2026 00:00:00",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 12 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0712",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****712",
+              "fptEmail": "nv.mock0712@example.com",
+              "jobCode": "JD-MOCK-01",
+              "fptLevel": "2.1N",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": null,
+              "employeeRecordNumber": "1",
+              "positionSalary": 5000000
+            },
+            {
+              "employeeCode": "NV-MOCK-0713",
+              "employeeName": "Nhân Viên Mock 13",
+              "companyStartDate": "01/06/2026",
+              "currentContract": "0018",
+              "currentContractEndDate": "11/14/2026 00:00:00",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 13 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0713",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****713",
+              "fptEmail": "nv.mock0713@example.com",
+              "jobCode": "JD-MOCK-01",
+              "fptLevel": "2.1N",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0713",
+              "employeeRecordNumber": "1",
+              "positionSalary": 5000000
+            },
+            {
+              "employeeCode": "NV-MOCK-0714",
+              "employeeName": "Nhân Viên Mock 14",
+              "companyStartDate": "",
+              "currentContract": "0006",
+              "currentContractEndDate": "",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 14 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****714",
+              "fptEmail": "nv.mock0714@example.com",
+              "jobCode": "JD-MOCK-01",
+              "fptLevel": "x",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0714",
+              "employeeRecordNumber": "1",
+              "positionSalary": 5000000
+            },
+            {
+              "employeeCode": "NV-MOCK-0715",
+              "employeeName": "Nhân Viên Mock 15",
+              "companyStartDate": "01/06/2026",
+              "currentContract": "0005",
+              "currentContractEndDate": "11/14/2026 00:00:00",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 15 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0715",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****715",
+              "fptEmail": "nv.mock0715@example.com",
+              "jobCode": "JD-MOCK-01",
+              "fptLevel": "2.1N",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0715",
+              "employeeRecordNumber": "1",
+              "positionSalary": 5000000
+            },
+            {
+              "employeeCode": "NV-MOCK-0716",
+              "employeeName": "Nhân Viên Mock 16",
+              "companyStartDate": "01/06/2026",
+              "currentContract": "0005",
+              "currentContractEndDate": "11/14/2026 00:00:00",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 16 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0716",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****716",
+              "fptEmail": "nv.mock0716@example.com",
+              "jobCode": "JD-MOCK-01",
+              "fptLevel": "2.1N",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0716",
+              "employeeRecordNumber": "1",
+              "positionSalary": 4812000
+            },
+            {
+              "employeeCode": "NV-MOCK-0717",
+              "employeeName": "Nhân Viên Mock 17",
+              "companyStartDate": "01/06/2026",
+              "currentContract": "0005",
+              "currentContractEndDate": "11/14/2026 00:00:00",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 17 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0717",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****717",
+              "fptEmail": "nv.mock0717@example.com",
+              "jobCode": "JD-MOCK-02",
+              "fptLevel": "32M",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0717",
+              "employeeRecordNumber": "1",
+              "positionSalary": 5560000
+            },
+            {
+              "employeeCode": "NV-MOCK-0718",
+              "employeeName": "Nhân Viên Mock 18",
+              "companyStartDate": "01/06/2026",
+              "currentContract": "0005",
+              "currentContractEndDate": "11/14/2026 00:00:00",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 18 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0718",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****718",
+              "fptEmail": "nv.mock0718@example.com",
+              "jobCode": "JD-MOCK-01",
+              "fptLevel": "2.1N",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0718",
+              "employeeRecordNumber": "1",
+              "positionSalary": 5560000
+            },
+            {
+              "employeeCode": "NV-MOCK-0719",
+              "employeeName": "Nhân Viên Mock 19",
+              "companyStartDate": "01/06/2026",
+              "currentContract": "0005",
+              "currentContractEndDate": "11/14/2026 00:00:00",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 19 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0719",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****719",
+              "fptEmail": "nv.mock0719@example.com",
+              "jobCode": "JD-MOCK-01",
+              "fptLevel": "2.1N",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0719",
+              "employeeRecordNumber": "1",
+              "positionSalary": 5000000
+            },
+            {
+              "employeeCode": "NV-MOCK-0720",
+              "employeeName": "Nhân Viên Mock 20",
+              "companyStartDate": "01/06/2026",
+              "currentContract": "0012",
+              "currentContractEndDate": "11/14/2026 00:00:00",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 20 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0720",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****720",
+              "fptEmail": "nv.mock0720@example.com",
+              "jobCode": "JD-MOCK-01",
+              "fptLevel": "2.1N",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0720",
+              "employeeRecordNumber": "1",
+              "positionSalary": 5560000
+            },
+            {
+              "employeeCode": "NV-MOCK-0721",
+              "employeeName": "Nhân Viên Mock 21",
+              "companyStartDate": "01/06/2026",
+              "currentContract": null,
+              "currentContractEndDate": "11/14/2026 00:00:00",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 21 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0721",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****721",
+              "fptEmail": "nv.mock0721@example.com",
+              "jobCode": "JD-MOCK-01",
+              "fptLevel": "2.1N",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0721",
+              "employeeRecordNumber": "1",
+              "positionSalary": 5000000
+            },
+            {
+              "employeeCode": "NV-MOCK-0722",
+              "employeeName": "Nhân Viên Mock 22",
+              "companyStartDate": "01/06/2026",
+              "currentContract": "0006",
+              "currentContractEndDate": "11/14/2026 00:00:00",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 22 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0722",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****722",
+              "fptEmail": "nv.mock0722@example.com",
+              "jobCode": "JD-MOCK-02",
+              "fptLevel": "3.2M",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0722",
+              "employeeRecordNumber": "1",
+              "positionSalary": 5560000
+            },
+            {
+              "employeeCode": "NV-MOCK-0723",
+              "employeeName": "Nhân Viên Mock 23",
+              "companyStartDate": "01/06/2026",
+              "currentContract": "0006",
+              "currentContractEndDate": "11/14/2026 00:00:00",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 23 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0723",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****723",
+              "fptEmail": "nv.mock0723@example.com",
+              "jobCode": "JD-MOCK-02",
+              "fptLevel": "3.2M",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0723",
+              "employeeRecordNumber": "1",
+              "positionSalary": 5560000
+            },
+            {
+              "employeeCode": "NV-MOCK-0724",
+              "employeeName": "Nhân Viên Mock 24",
+              "companyStartDate": "01/06/2026",
+              "currentContract": "0018",
+              "currentContractEndDate": "11/14/2026 00:00:00",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 24 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0724",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****724",
+              "fptEmail": "nv.mock0724@example.com",
+              "jobCode": "JD-MOCK-01",
+              "fptLevel": "2.1N",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0724",
+              "employeeRecordNumber": "1",
+              "positionSalary": 5000000
+            },
+            {
+              "employeeCode": "NV-MOCK-0725",
+              "employeeName": "Nhân Viên Mock 25",
+              "companyStartDate": "01/10/2026",
+              "currentContract": null,
+              "currentContractEndDate": null,
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 25 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0725",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****725",
+              "fptEmail": "nv.mock0725@example.com",
+              "jobCode": "JD-MOCK-01",
+              "fptLevel": "2.1N",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0725",
+              "employeeRecordNumber": "1",
+              "positionSalary": 4812000
+            }
+          ]
+        },
+        "__forbidden__": {
+          "$tool_error": "call failed, status: 403, response: {\"error\":\"FORBIDDEN\",\"message\":\"User không có quyền xem dữ liệu này.\"}"
+        },
+        "__none_found__": {
+          "$tool_error": "call failed, status: 404, response: {\"error\":\"EMPLOYEE_NOT_FOUND\",\"message\":\"Không tìm thấy nhân viên.\"}"
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

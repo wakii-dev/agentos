@@ -19,7 +19,7 @@
 #                     ict-einvoice-read, ict-promotion-read, lc-promotion-read, lc-refund-read, lc-shipment-read, lc-carrier-read,
 #                     lc-payment-read, dsms-master-data, dsms-shop-read, dsms-shop-write.
 #                     lc-hr-profile, lc-hr-long-leave and the FPT Shop twins ict-inside-hr,
-#                     ict-hr-maternity, ict-hr-long-leave are co-hosted by the lc-inside-hr pod
+#                     ict-hr-maternity, ict-hr-long-leave, ict-hr-profile are co-hosted by the lc-inside-hr pod
 #                     (`--server lc-inside-hr,lc-hr-profile,lc-hr-long-leave,ict-inside-hr,…`),
 #                     each behind its own Service.
 #   mcp-mock-atlassian  ONE pod, `--server jira,jira-write,jira-files,jira-files-write,jira-requester-read,jira-admin,confluence,confluence-admin`
@@ -391,7 +391,8 @@ spec:
   # lc-hr-long-leave rides the same way (spec hr-12f, GitLab #2401: aegis MR !348 moved
   # getLongLeaveEmployees to its own server because the data is health data [pii, phi]).
   # ict-inside-hr, ict-hr-maternity, ict-hr-long-leave (aegis MR !436, Inside ICT) are the FPT
-  # Shop twins the same HR-12a..12f call per tenant (spec hr-12-fptshop-tenant R-5).
+  # Shop twins the same HR-12a..12f call per tenant (spec hr-12-fptshop-tenant R-5); ict-hr-profile
+  # (aegis MR !441) is the FPT Shop twin of lc-hr-profile WF-HR-07a calls (spec hr-07-fptshop R-2).
   replicas: 1
   selector:
     matchLabels: { app: mcp-mock, server: lc-inside-hr }
@@ -408,7 +409,7 @@ spec:
         - name: mcp-mock
           image: mcp-mock:dev
           imagePullPolicy: Never
-          args: ["--server", "lc-inside-hr,lc-hr-profile,lc-hr-long-leave,ict-inside-hr,ict-hr-maternity,ict-hr-long-leave", "--host", "0.0.0.0", "--port", "8000"]
+          args: ["--server", "lc-inside-hr,lc-hr-profile,lc-hr-long-leave,ict-inside-hr,ict-hr-maternity,ict-hr-long-leave,ict-hr-profile", "--host", "0.0.0.0", "--port", "8000"]
           ports:
             - { name: http, containerPort: 8000 }
           readinessProbe:
@@ -498,6 +499,18 @@ metadata:
   name: mcp-mock-ict-hr-long-leave
   namespace: agentos
   labels: { app: mcp-mock, server: ict-hr-long-leave, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: lc-inside-hr }  # the co-hosting lc-inside-hr pod above
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-ict-hr-profile
+  namespace: agentos
+  labels: { app: mcp-mock, server: ict-hr-profile, role: mock-only }
 spec:
   type: ClusterIP
   selector: { app: mcp-mock, server: lc-inside-hr }  # the co-hosting lc-inside-hr pod above

@@ -62,11 +62,14 @@ def test_triggers_chat_only_and_inputs_hidden():
     assert inputs["test_recipient"]["default"] == DEFAULT_RECIPIENTS
 
 
-def test_only_long_chau_and_worker_h5():
+def test_both_tenants_and_worker_h5():
+    """B 2026-11-30 (spec hr-07-fptshop R-9): FPT Shop runs the same wf_hr_07b — same bot
+    FLC.BanNhanSu, same test recipients — so the workflow is scoped to both tenants."""
     from services.runtime.workforce_seed import pack_v2
 
     pack = _pack()
-    assert pack_v2.deployment_tenants(pack, None) == ["long_chau"]
+    assert pack_v2.deployment_tenants(pack, None) == ["fptshop", "long_chau"]
+    assert pack_v2.workflow_scope(pack, WF) == ["fptshop", "long_chau"]
     assert WF in {w["id"] for w in pack_v2.pack_workflows(pack)}
 
 

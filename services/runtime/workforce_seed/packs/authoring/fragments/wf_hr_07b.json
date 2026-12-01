@@ -1125,6 +1125,7 @@
     }
   },
   "tenants": [
+    "fptshop",
     "long_chau"
   ],
   "intent_labels": [

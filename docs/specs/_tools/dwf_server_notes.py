@@ -22,6 +22,7 @@ SERVER_NOTES: dict[str, str] = {
     "ict-inside-hr": "qua aegis (server ict-inside-hr, Inside ICT = FPT Shop: nghỉ việc, HĐLĐ lần đầu, đổi lương — dataClass pii, select allowlist theo trường HR-12a/c/e đọc), chỉ đọc",
     "ict-hr-maternity": "qua aegis (server ict-hr-maternity, Inside ICT = FPT Shop: thai sản — dữ liệu sức khoẻ, dataClass pii + phi, chỉ cấp cho HR-12b/d), chỉ đọc",
     "ict-hr-long-leave": "qua aegis (server ict-hr-long-leave, Inside ICT = FPT Shop: nghỉ ốm / không lương trên 14 ngày — dữ liệu sức khoẻ, dataClass pii + phi, chỉ cấp cho HR-12f), chỉ đọc",
+    "ict-hr-profile": "qua aegis (server ict-hr-profile, Inside ICT = FPT Shop: hồ sơ nhân viên soạn HĐLĐ — dataClass pii, chỉ cấp cho HR-07a FPT Shop, select allowlist như lc-hr-profile), chỉ đọc",
     "lc-hr-profile": "qua aegis (server lc-hr-profile, hồ sơ định danh nhân viên — chỉ cấp cho HR soạn hợp đồng, select allowlist 18 trường), chỉ đọc",
     "ict-order-read": "qua aegis (server ict-order-read, ict-be-rsa-v2-service: đơn, snapshot đối chiếu, HĐĐT), chỉ đọc",
     "lc-rsa-order-read": "qua aegis (server lc-rsa-order-read, lc-rsa-ecom-api: màn chi tiết đơn RSA, không có khách), chỉ đọc",
