@@ -114,6 +114,12 @@ def test_no_trigger_branch_guard_on_stages_that_ship(code: str) -> None:
     assert "cowork-macos-build.sh --cleanup" in code
 
 
+@pytest.mark.parametrize("channel, branch", [("ci", "ci"), ("prod", "main")])
+def test_each_job_ships_from_its_own_branch_only(channel: str, branch: str) -> None:
+    code = _code(f"cowork-release-{channel}.Jenkinsfile")
+    assert f"if (b != '{branch}')" in code and f"release_branch_not_{branch}" in code
+
+
 def test_ci_job_app_id_is_fixed_to_the_ci_app() -> None:
     ci = _code("cowork-release-ci.Jenkinsfile")
     assert f"'COWORK_APPCENTER_APP_ID={CI_APP_ID}'" in ci

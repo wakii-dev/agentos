@@ -1,7 +1,7 @@
 // RAI Cowork desktop — release pipeline, channel prod, macOS (Apple Silicon).
 // Spec: docs/specs/cowork-release-pipeline.html (R-16, R-18, §Design 21-22) · GitLab #1960 · ADR 0109
 //
-// Pipeline from SCM, branch `ci` ONLY, "Build with Parameters" only; no trigger. Pressing Build with
+// Pipeline from SCM, branch `main` ONLY (B 2026-12-01), "Build with Parameters" only; no trigger. Pressing Build with
 // COWORK_RELEASE_DRY_RUN=0 IS the release: there is no second approval step (waiver by B, 2026-11-25, ADR 0109).
 //
 // COWORK_RELEASE_TARGET: `s3-feed` (default) publishes the prod update feed (the Portal download card and the app's
@@ -25,8 +25,8 @@ def firstReleaseFlag() {
 
 def assertReleaseBranch() {
   def b = (env.GIT_BRANCH ?: '').replaceFirst(/^refs\/heads\//, '').replaceFirst(/^origin\//, '')
-  if (b != 'ci') {
-    error("release_branch_not_ci: GIT_BRANCH=${env.GIT_BRANCH ?: '<unset>'}")
+  if (b != 'main') {
+    error("release_branch_not_main: GIT_BRANCH=${env.GIT_BRANCH ?: '<unset>'}")
   }
   // The job must be the one made for THIS file: a job whose Script Path points at the other channel's file would
   // ship that channel under the wrong name (job MacOS-cowork-release-prod ran the ci file on 2026-12-01).

@@ -88,6 +88,10 @@ Cho phép **một** ngoại lệ G13: build native macOS aarch64 của RAI Cowor
 - **Rủi ro còn lại, B chấp nhận khi duyệt R-18.** Khoá ký prod nằm trong kho credential Jenkins và vào môi trường một Mac dùng chung với nhóm mobile; ai bấm được job (với `DRY_RUN=0`) đẩy bản tự cập nhật tới mọi máy prod, không bước duyệt thứ hai; bản chưa notarize. Lộ khoá này cho phép ký bản cập nhật giả mà app prod chấp nhận, và đổi khoá đòi người dùng cài lại.
 - **Chặn.** Credential phạm vi riêng job prod (IT); kênh, bucket, credential cố định trong file; `DRY_RUN` mặc định `1`; không chế độ `bridge`.
 
+## Bổ sung 2026-12-01: job prod build từ `main`
+
+- B quyết job `MacOS-cowork-release-prod` lấy Jenkinsfile và mã nguồn từ nhánh `main`; Jenkinsfile prod từ chối nhánh khác (`release_branch_not_main`). Job ci không đổi (nhánh `ci`). Các giới hạn khác giữ nguyên.
+
 ## Implementation Tasks
 
 ### Infra (CI)

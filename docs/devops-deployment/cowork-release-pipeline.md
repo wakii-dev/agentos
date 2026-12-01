@@ -213,7 +213,7 @@ VersionName = version của app (`x.y.z`); VersionCode = số build Jenkins (`BU
 
 ## A13. Job prod (spec R-16, §Design 21)
 
-**IT cần làm:** tạo một job Pipeline from SCM, cùng repo và nhánh `ci` như job ci, script `infra/jenkins/cowork-release-prod.Jenkinsfile`. Không webhook, không trigger. Giới hạn quyền Build cho người được phát hành prod: bấm job là phát hành, không có bước duyệt thứ hai (ADR 0109). Credential dùng chung: `cowork-build-keychain`, `cowork-apple-notary-api`; không cần credential S3 hay khoá updater.
+**IT cần làm:** tạo một job Pipeline from SCM, cùng repo như job ci nhưng nhánh **`main`** (B 2026-12-01), script `infra/jenkins/cowork-release-prod.Jenkinsfile`. Không webhook, không trigger. Giới hạn quyền Build cho người được phát hành prod: bấm job là phát hành, không có bước duyệt thứ hai (ADR 0109). Credential dùng chung: `cowork-build-keychain`, `cowork-apple-notary-api`; không cần credential S3 hay khoá updater.
 
 | Tham số | Mặc định | Ghi chú |
 |---|---|---|
