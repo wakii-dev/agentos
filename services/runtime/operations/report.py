@@ -199,6 +199,17 @@ def _render_requested(report: CanonicalReport, request: DeliveryRequest, languag
         markers = set(docx_marker_names(loader(request.template),
                                         str(request.template.get("input") or "tệp Word mẫu")))
         drop = [n for n in names if n not in markers]
+    elif (request.format == "xlsx" and request.template and loader is not None
+          and request.template.get("mode") == "marker"):
+        # Same rule for an Excel marker template: the split / name columns that are not a
+        # {{marker}} of the target sheet leave the table (spec hr-07-fptshop AD-15).
+        from services.runtime.report_delivery.template_marker import xlsx_marker_names
+
+        markers = set(xlsx_marker_names(
+            loader(request.template), sheet=request.template.get("sheet"),
+            sheet_pattern=request.template.get("sheet_pattern"),
+            label=str(request.template.get("input") or "workbook mẫu")))
+        drop = [n for n in names if n not in markers]
     out: list[RenderedDelivery] = []
     seen: set[str] = set()
     for group in groups:

@@ -1,5 +1,6 @@
 """The FPT Shop (Inside ICT) HR reads of ``dwf_catalog.SERVERS``: the aegis twins of lc-inside-hr /
-lc-hr-long-leave that HR-12a..12f call at FPT Shop (spec hr-12-fptshop-tenant, #2540; aegis MR !436). Same
+lc-hr-long-leave that HR-12a..12f call at FPT Shop (spec hr-12-fptshop-tenant, #2540; aegis MR !436), and
+ict-hr-profile, the twin of lc-hr-profile that HR-07a calls at FPT Shop (spec hr-07-fptshop R-2, #2530; aegis MR !441). Same
 tools, arguments and levels as the Long Châu rows; the outputs are the fields the aegis response.select
 returns. Split off so the catalog keeps its size budget. Same tuple shape as ``dwf_catalog.SERVERS``.
 """
@@ -19,5 +20,8 @@ ICT_HR_READS: list[tuple] = [
     ]),
     ('ict-hr-long-leave', 'Inside FPT Shop — nghỉ ốm / không lương >14 ngày', "fptshop", 'user (token người dùng, aegis kiểm lc-sso-user tenant fsh; chỉ cấp cho use case HR khai pii và phi)', [
         ('getLongLeaveEmployees', R, 'L0 (PII, sức khoẻ)', 'month (số nguyên 1-12, bắt buộc), year (số nguyên, bắt buộc); Inside chọn NV nghỉ ốm dài ngày / không lương trong tháng đó', 'totalEmployee, data[{employeeCode, employeeName, leaveTypeCode, leaveFrom, socialInsuranceCode, dateOfBirth, gender, idCardNumber, jobCode, jobName, shopOrganAddress, wardCode, positionSalary, socialInsuranceRate}] (response.select của aegis; mọi trường nullable, "" và null đều là thiếu)'),
+    ]),
+    ('ict-hr-profile', 'Inside FPT Shop — hồ sơ nhân viên soạn HĐLĐ', "fptshop", 'user (token người dùng, aegis kiểm lc-sso-user tenant fsh; chỉ cấp cho use case HR soạn HĐLĐ khai pii)', [
+        ('getEmployeeProfilesByCodes', R, 'L0 (PII)', 'employeeCodes (chuỗi 1–500 mã nối bằng ",", không khoảng trắng — AgentOS nối danh sách, x-agentos-list-separator)', 'items[{18 trường như lc-hr-profile, ngày vào công ty ở companyStartDate (aegis select từ fptShopStartDate), không có longChauStartDate}] (mã không có bị bỏ qua; không mã nào có ⇒ lỗi 404, lượt dừng; định dạng ngày của endpoint này chưa đo trên Inside ICT)'),
     ]),
 ]

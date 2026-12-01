@@ -122,7 +122,7 @@ def test_every_co_hosted_key_keeps_its_service_and_it_selects_the_one_pod():
     assert multi.parse_servers(_server_arg(lists["mcp-mock-atlassian"])) == ATLASSIAN
     assert multi.parse_servers(_server_arg(lists["mcp-mock-lc-inside-hr"])) == (
         "lc-inside-hr", "lc-hr-profile", "lc-hr-long-leave", "ict-inside-hr",
-        "ict-hr-maternity", "ict-hr-long-leave")
+        "ict-hr-maternity", "ict-hr-long-leave", "ict-hr-profile")
     for name, deploy in lists.items():
         assert deploy["spec"]["replicas"] == 1  # the ledger is per process
         for key in multi.parse_servers(_server_arg(deploy)):

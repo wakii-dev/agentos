@@ -144,13 +144,15 @@ def test_the_workflow_is_hr_07a_of_the_h5_worker_long_chau_only():
     assert wf["name"] == wf["definition"]["name"] == NAME
     assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == (
         "1.8.1", "published", WF)
-    assert pack["pack_version"] == "1.5.0" and pack["worker"]["worker_id"] == "wk_hr_h5"
-    assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]
+    assert pack["pack_version"] == "1.6.0" and pack["worker"]["worker_id"] == "wk_hr_h5"
+    assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]  # FPT Shop has its own (AD-7)
     assert wf["triggers"] == [{"kind": "chat"}]
     assert wf["definition"]["form"] == {"columns": 2}
-    assert [w["id"] for w in pack["workflows"]] == [WF, "wf_hr_07b"]  # + HR-07b (T-9)
-    assert pack["intent_labels"] == [f"workflow:{WF}", "workflow:wf_hr_07b"]
-    assert pack["deployment"]["tenants"] == ["long_chau"]
+    # + HR-07b (T-9), + HR-07a FPT Shop (spec hr-07-fptshop)
+    deployed = [WF, "wf_hr_07b", "wf_hr_07a_fptshop"]
+    assert [w["id"] for w in pack["workflows"]] == deployed
+    assert pack["intent_labels"] == [f"workflow:{w}" for w in deployed]
+    assert pack["deployment"]["tenants"] == ["fptshop", "long_chau"]
     assert wf["source_ref"] == "docs/specs/hr-07a-econtract-import-prep.html"
     assert wf == json.loads(FRAGMENT.read_text("utf-8"))["workflow"]  # verbatim
 
@@ -224,12 +226,13 @@ def test_every_call_is_a_read_of_the_one_inside_tool():
 
 def test_the_inside_server_block_is_its_own_aegis_server_reached_like_hr_h6():
     """AD-27 (aegis MR !165 review, K5): ``getEmployeeProfilesByCodes`` is served by its own
-    aegis server ``lc-hr-profile`` — the pack's ONLY server, no other pack declares it — and
+    aegis server ``lc-hr-profile`` — no other pack declares it — and
     is reached exactly like hr-h6's ``lc-inside-hr`` (aegis, the requester's token, L0,
     timeout, the mock at ``/mcp/<server_key>``); ``lc-inside-hr`` no longer serves it."""
     from tools.mcp_mock import load_fixture
 
-    [mine] = _pack()["mcp_servers"]
+    # the FPT Shop workflow brings its own server ict-hr-profile (spec hr-07-fptshop R-4)
+    [mine] = [s for s in _pack()["mcp_servers"] if s["server_key"] == AEGIS]
     h6 = next(s for s in load_pack_file("hr-h6-social-insurance.json")["mcp_servers"]
               if s["server_key"] == "lc-inside-hr")
     assert (mine["server_key"], mine["allow_tools"]) == (AEGIS, [TOOL])

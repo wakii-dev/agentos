@@ -11,20 +11,22 @@
     "2026-11-15 (spec hr-07a-econtract-import-prep AD-35, B: \"loại\"; GitLab #1997, Jira AIN-1513): wf_hr_07a 1.6.0 — HĐ cần ngày hết hạn HĐ hiện tại mà Inside không có ⇒ loại (thay cảnh báo của AD-33), khoá theo mã HĐ sẽ ký; HĐ thử việc không bị loại. pack_version giữ 1.4.0 (chặt hơn bản đã ký): A xem lại RAI.",
     "2026-11-15 (A: \"ký và build lại kí rai\"; GitLab #1997, Jira AIN-1513): pack_version 1.5.0 — gom wf_hr_07a 1.6.0 (AD-35 thiếu ngày hết hạn HĐ hiện tại ⇒ loại, HĐ thử việc không áp); A ký RAI 1.5.0.",
     "2026-11-20 (spec hr-07b-econtract-signing-reminder R-21 / AD-16, B duyệt 2026-11-20; GitLab #2319): the pack declares the eContract portal (pack.portals: econtract_fpt_com, login_url /app/ — /app/login never reads as signed in); the installer writes it into each tenant's portal_catalog. No workflow, step or delegation change ⇒ pack_version stays 1.5.0 (RAI 1.5.0 still applies).",
-    "2026-11-23 (spec hr-07a-econtract-import-prep AD-36, B: file \"Rule chặn loại HĐLD hr07a.xlsx\" — \"làm theo như bảng\"; GitLab #1997, Jira AIN-1513): wf_hr_07a 1.7.0 — HĐ ký tiếp phải hợp với HĐ hiện tại trên Inside (currentContract): 0018 / 0004 ⇒ 0024, 0005, 0006, 0007; 0024 / 0005 / 0006 / 0007 ⇒ thêm 0008; 0008 ⇒ không được ký tiếp; 0012 / 0014 / 0017 ⇒ loại nào cũng được; mã hiện tại ngoài bảng ⇒ loại; nhân viên chưa có HĐ ⇒ không áp. pack_version giữ 1.5.0 (chặt hơn bản đã ký, như AD-35 trước khi ký): A xem lại RAI."
+    "2026-11-23 (spec hr-07a-econtract-import-prep AD-36, B: file \"Rule chặn loại HĐLD hr07a.xlsx\" — \"làm theo như bảng\"; GitLab #1997, Jira AIN-1513): wf_hr_07a 1.7.0 — HĐ ký tiếp phải hợp với HĐ hiện tại trên Inside (currentContract): 0018 / 0004 ⇒ 0024, 0005, 0006, 0007; 0024 / 0005 / 0006 / 0007 ⇒ thêm 0008; 0008 ⇒ không được ký tiếp; 0012 / 0014 / 0017 ⇒ loại nào cũng được; mã hiện tại ngoài bảng ⇒ loại; nhân viên chưa có HĐ ⇒ không áp. pack_version giữ 1.5.0 (chặt hơn bản đã ký, như AD-35 trước khi ký): A xem lại RAI.",
+    "2026-11-30 (spec hr-07-fptshop, B duyệt 2026-11-30, AD-7; GitLab #2530): pack_version 1.6.0 — thêm wf_hr_07a_fptshop 1.0.0 (fragment riêng, chỉ tenant fptshop: luật mã HĐ, luật ký tiếp, mẫu, tên tổ chức, hậu tố, kiểu tên tài liệu là dữ liệu file quy đổi FPT Shop; nguồn aegis ict-hr-profile) và mở wf_hr_07b cho fptshop (B 2026-11-30: cùng bot FLC.BanNhanSu và người nhận thử của Long Châu, quy trình không đổi). wf_hr_07a 1.8.1 Long Châu giữ nguyên. Pack có server mới ict-hr-profile và quy trình mới: A ký lại RAI (T-7). 2026-12-01 (B: \"ok\", OQ-16 theo sheet FORM ẩn của file BU): wf_hr_07a_fptshop 1.0.0 điền 6 mẫu (HDLD36T&KXD tách HDLD36T + HDKXD), một file mỗi form eContract (split_by form, AD-15 ở generic tier), chưa phát hành nên pack_version giữ 1.6.0."
   ],
   "include_workflows": [
     "wf_hr_07a",
-    "wf_hr_07b"
+    "wf_hr_07b",
+    "wf_hr_07a_fptshop"
   ],
   "pack": {
     "_comment": [
-      "H5 'QHLĐ – Hợp đồng & đánh giá' — FINISHED pack = drafts/hr-h5-labor-contract-review.json + authoring/hr-h5-labor-contract-review.json + authoring/fragments/wf_hr_07a.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
-      "Long Châu only (B 2026-11-11, OQ-T5: Long Châu first, then all FRT). Only WF-HR-07a (fragment wf_hr_07a: chuẩn bị file import HĐLĐ lên eContract và PPX cho cả đợt ký) is deployed. It only reads (aegis lc-hr-profile.getEmployeeProfilesByCodes, L0, token of the person running it) and ends on 5 filled import files plus the Bị loại / Cảnh báo tables; no approval step (OQ-T12): HR checks the files and imports them on eContract / PeopleX itself. No LLM step.",
+      "H5 'QHLĐ – Hợp đồng & đánh giá' — FINISHED pack = drafts/hr-h5-labor-contract-review.json + authoring/hr-h5-labor-contract-review.json + authoring/fragments/wf_hr_07a.json + wf_hr_07b.json + wf_hr_07a_fptshop.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
+      "Long Châu + FPT Shop (spec hr-07-fptshop, AD-7). Deployed: wf_hr_07a (Long Châu only, chuẩn bị file import HĐLĐ lên eContract và PPX, aegis lc-hr-profile), wf_hr_07a_fptshop (FPT Shop only, file import eContract theo file quy đổi FPT Shop, aegis ict-hr-profile) and wf_hr_07b (nhắc ký, both tenants, bot FLC.BanNhanSu). The two 07a only read (L0, token of the person running it) and end on filled import files plus the Bị loại / Cảnh báo tables; no approval step: HR checks the files and imports them itself. No LLM step.",
       "WF-HR-07 (HĐTV / HĐLĐ / PLHĐ trên eContract, mock servers, one CBNV per run: run input employee_id, L3 writes after HR / QHLĐ approvals) is held (deploy:false, B 2026-11-11, spec hr-07a R-12); its draft stays (the workbook generates it); its authored values (overlay 1.0.0) are in git history for when eContract writes come back (giai đoạn 2).",
       "WF-HR-06 (đánh giá 360) is held (deploy:false): its step 8 'Thu kết quả survey' is 'cần skill mới' — chờ sub-system khảo sát của AgentOS (B 2026-10-25, OQ-WLhr-1); the survey is CORE to WF-HR-06 (the invitation of step 6 carries the survey link, step 9 scores the survey answers, the result IS the scored survey), so no useful part of the workflow can run without it; the template also marks HR-06 'Đã log CR (Đang làm)'."
     ],
-    "pack_version": "1.5.0",
+    "pack_version": "1.6.0",
     "portals": [
       {
         "source_system": "econtract_fpt_com",

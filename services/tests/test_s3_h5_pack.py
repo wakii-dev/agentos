@@ -71,14 +71,15 @@ def test_the_finished_pack_is_this_stem_s_draft_plus_its_overlay():
     assert finished_text(PACK_ID) == (PACKS / PACK_FILE).read_text(encoding="utf-8")
 
 
-def test_the_pack_lints_clean():
-    """A signed the RAI record for 1.5.0 (2026-11-15, HR-07a 1.6.0: AD-35 missing end date
-    rejected, AD-34 no rule on column C) — the pack lints clean, the [rai] check included."""
+def test_the_pack_lints_clean_but_for_the_rai_record_a_signs():
+    """A signed the RAI record for 1.5.0 (2026-11-15); pack 1.6.0 (spec hr-07-fptshop: + the FPT
+    Shop workflow and server ict-hr-profile) waits for A's signature (T-7) — only [rai] may be
+    found."""
     import pack_lint
     from _pack_lint_context import build_context
 
     found = pack_lint.lint_pack(_pack(), build_context(library_paths=[PACKS / PACK_FILE]))
-    assert found == [], [(f.check, f.message) for f in found]
+    assert {f.check for f in found} <= {"rai"}, [(f.check, f.message) for f in found]
 
 
 def test_the_generated_workflows_are_held_and_the_fragment_is_deployed_verbatim():
@@ -86,15 +87,20 @@ def test_the_generated_workflows_are_held_and_the_fragment_is_deployed_verbatim(
     overlay = json.loads(OVERLAY.read_text(encoding="utf-8"))
     assert [w["id"] for w in draft["workflows"]] == list(HELD)
     assert overlay["workflows"] == {wf_id: {"deploy": False} for wf_id in HELD}
-    assert overlay["include_workflows"] == [WF, "wf_hr_07b"]  # + HR-07b (T-9)
+    # + HR-07b (T-9), + HR-07a FPT Shop (spec hr-07-fptshop)
+    deployed = [WF, "wf_hr_07b", "wf_hr_07a_fptshop"]
+    assert overlay["include_workflows"] == deployed
     pack = _pack()
-    assert [w["id"] for w in pack["workflows"]] == [WF, "wf_hr_07b"]  # + HR-07b (T-9)
-    assert pack["intent_labels"] == [f"workflow:{WF}", "workflow:wf_hr_07b"]
+    assert [w["id"] for w in pack["workflows"]] == deployed
+    assert pack["intent_labels"] == [f"workflow:{w}" for w in deployed]
     fragment = json.loads(FRAGMENT.read_text(encoding="utf-8"))
     assert _wf(pack, WF) == fragment["workflow"]  # the finish adds nothing
     assert fragment["tenants"] == ["long_chau"]
-    assert pack["deployment"] == {"kind": "ho_shared", "tenants": ["long_chau"]}
-    assert {s["server_key"] for s in pack["mcp_servers"]} == {"lc-hr-profile"}
+    # Long Châu 07a stays long_chau only; the FPT Shop 07a fptshop only; 07b both (B 2026-11-30)
+    assert pack["deployment"] == {"kind": "ho_shared", "tenants": ["fptshop", "long_chau"],
+                                  "workflow_tenants": {WF: ["long_chau"],
+                                                       "wf_hr_07a_fptshop": ["fptshop"]}}
+    assert {s["server_key"] for s in pack["mcp_servers"]} == {"lc-hr-profile", "ict-hr-profile"}
     assert "TODO_" not in json.dumps(pack, ensure_ascii=False)
 
 

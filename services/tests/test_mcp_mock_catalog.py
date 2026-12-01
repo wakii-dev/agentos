@@ -319,6 +319,7 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
                        "lc-hr-long-leave",  # hr-12f #2401: aegis server of the long-leave tool
                        # hr-12-fptshop-tenant R-5: FPT Shop twins (aegis MR !436)
                        "ict-inside-hr", "ict-hr-maternity", "ict-hr-long-leave",
+                       "ict-hr-profile",  # hr-07-fptshop R-2: FPT Shop twin of lc-hr-profile (aegis MR !441)
                        "ict-order-read", "ict-product-read", "ict-product-search",
                        "ict-pim-portal-read",  # ams-inc-02-2-aegis AD-15: PIM portal SKU / UPC / template
                        "ict-pis-read",  # ams-inc-12-1-aegis AD-3: PIS transaction status

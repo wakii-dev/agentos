@@ -145,6 +145,25 @@ def fill_marker_template(
     return TemplateFill(content, target, count, warnings)
 
 
+def xlsx_marker_names(
+    template: bytes, *, sheet: str | None, sheet_pattern: str | None = None,
+    label: str = "workbook mẫu",
+) -> list[str]:
+    """Sorted marker names of the target sheet's marker row (same checks as the fill)."""
+    if len(template) > TEMPLATE_MAX_BYTES:
+        raise ValueError(f"{label} vượt giới hạn {TEMPLATE_MAX_BYTES // (1024 * 1024)} MB")
+    if MACRO_PART in _zip_parts(template, label):
+        raise ValueError(f"{label} có macro (.xlsm) — chỉ hỗ trợ workbook mẫu .xlsx")
+    _, parts = _read_parts(template, label)
+    target = resolve_configured_sheet(list_sheets(template), sheet=sheet, pattern=sheet_pattern)
+    if target is None:
+        raise ValueError(f"{label}: chưa chỉ định sheet đích để ghi kết quả")
+    part = workbook_sheet_part(parts, target, label)
+    root = parse_xml(parts[part], part)
+    rows = _row_cells(root, target, label)
+    return sorted(_find_marker_row(rows, shared_strings(parts), target, label)[1])
+
+
 # ── scan ─────────────────────────────────────────────────────────────────────────
 
 
@@ -408,4 +427,4 @@ def _assert_fidelity(template: bytes, content: bytes, target: str, label: str) -
         parse_xml(after.read(target), target)
 
 
-__all__ = ["MARKER", "fill_marker_template"]
+__all__ = ["MARKER", "fill_marker_template", "xlsx_marker_names"]
