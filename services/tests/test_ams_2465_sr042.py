@@ -149,14 +149,16 @@ def test_the_only_write_runs_after_the_card_as_the_monitor_with_the_ticket_reaso
     assert [s["id"] for s in writes] == ["s03_inactivate"]
 
 
-def test_facts_take_the_typed_phone_first_and_never_put_it_in_the_reason():
+def test_facts_take_the_typed_phone_when_the_ticket_has_none_and_never_put_it_in_the_reason():
+    # #2653: a phone on the ticket wins over the typed one (title / description rule,
+    # test_ams_2653_sr042_phone_place); the typed phone is used when the ticket text has none.
     got = _derive(W5, WF, "s00b_ticket_facts", {
         "issue_key": "TADS-9427", "phone_input": "0100 000 421",
-        "summary": "Xóa TKGĐ - SĐT 0100000424", "description": "", "monitor_email": "m@mock.example",
+        "summary": "Xóa TKGĐ", "description": "", "monitor_email": "m@mock.example",
         "monitor_name": "monitor.mau42", "monitor": "Monitor Mẫu 42", "reporter_name": "nv.mau42",
         "ticket_error": ""})
     assert (got["phone"], got["phone_ok"], got["actor"]) == ("0100000421", 1, "monitor.mau42")
-    assert got["note_text"] == "TADS-9427: Xóa TKGĐ - SĐT 0100000424"
+    assert got["note_text"] == "TADS-9427: Xóa TKGĐ"
     assert got["actor_name"] == "monitor.mau42 - Monitor Mẫu 42"  # «<mã NV> - <tên>» like Helpdesk
     assert got["lookup"] == [{"phone": "0100000421", "monitor_email": "m@mock.example"}]
 

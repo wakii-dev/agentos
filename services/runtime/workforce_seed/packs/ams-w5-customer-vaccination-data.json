@@ -6355,12 +6355,24 @@
                   "expr": "text_replace(text_replace(text_replace(cell_text(col['phone_input']), ' ', ''), '.', ''), '-', '')"
                 },
                 {
+                  "as": "title_phones",
+                  "expr": "regex_findall(cell_text(col['summary']), '(?<![0-9])0[0-9]{9}(?![0-9])')"
+                },
+                {
+                  "as": "desc_phones",
+                  "expr": "regex_findall(cell_text(col['description']), '(?<![0-9])0[0-9]{9}(?![0-9])')"
+                },
+                {
+                  "as": "phone_issue",
+                  "expr": "('mismatch' if len(col['desc_phones']) > 0 and col['title_phones'][0] not in col['desc_phones'] else ('title_only' if len(col['desc_phones']) == 0 else '')) if len(col['title_phones']) > 0 else ''"
+                },
+                {
                   "as": "phone_found",
-                  "expr": "regex_extract(cell_text(col['summary']) + '\\n' + cell_text(col['description']), '(?<![0-9])0[0-9]{9}(?![0-9])')"
+                  "expr": "col['desc_phones'][0] if len(col['desc_phones']) > 0 else ''"
                 },
                 {
                   "as": "phone",
-                  "expr": "col['phone_given'] if regex_match(col['phone_given'], '^0[0-9]{9}$') else col['phone_found']"
+                  "expr": "'' if col['phone_issue'] != '' else (col['phone_found'] if col['phone_found'] != '' else (col['phone_given'] if regex_match(col['phone_given'], '^0[0-9]{9}$') else ''))"
                 },
                 {
                   "as": "phone_ok",
@@ -6776,6 +6788,7 @@
                   "monitor_name": "${s00b_ticket_facts.rows_derived.0.monitor_name?}",
                   "note_text": "${s00b_ticket_facts.rows_derived.0.note_text}",
                   "outcome": "${s04b_result.rows_derived.0.outcome}",
+                  "phone_issue": "${s00b_ticket_facts.rows_derived.0.phone_issue}",
                   "phone_ok": "${s00b_ticket_facts.rows_derived.0.phone_ok}",
                   "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
                   "who": "${s00b_ticket_facts.rows_derived.0.who}"
@@ -6803,11 +6816,11 @@
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "'Lỗi kết nối khi đọc ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin).' if num(col['ticket_unread']) == 1 else (join_text([x for x in ['Ticket chưa có số điện thoại khách hàng (10 chữ số).' if num(col['phone_ok']) == 0 else '', 'Ticket chưa có Monitor để tra hệ thống.' if num(col['has_monitor']) == 0 else ''] if x != ''], ' ') if col['outcome'] == 'missing_info' else (cell_text(col['family_line']) if col['outcome'] in ['already_inactive', 'write_failed', 'not_inactive'] else ''))"
+                  "expr": "'Lỗi kết nối khi đọc ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin).' if num(col['ticket_unread']) == 1 else (join_text([x for x in [(map_value(cell_text(map_value('phone_issue', col, '')), {'mismatch': 'Số điện thoại khách hàng trên tiêu đề và mô tả ticket khác nhau.', 'title_only': 'Số điện thoại khách hàng chỉ có trên tiêu đề, chưa có trong mô tả ticket.'}, 'Ticket chưa có số điện thoại khách hàng (10 chữ số).') if num(col['phone_ok']) == 0 else ''), 'Ticket chưa có Monitor để tra hệ thống.' if num(col['has_monitor']) == 0 else ''] if x != ''], ' ') if col['outcome'] == 'missing_info' else (cell_text(col['family_line']) if col['outcome'] in ['already_inactive', 'write_failed', 'not_inactive'] else ''))"
                 },
                 {
                   "as": "reply_action",
-                  "expr": "('Nhờ anh/chị bổ sung số điện thoại khách hàng vào ticket.' if col['reply_to'] == 'requester' and col['outcome'] == 'missing_info' else ('Nhờ anh/chị kiểm tra lại số điện thoại khách hàng trên ticket.' if col['outcome'] in ['no_customer', 'no_family'] else ('' if col['to_w102'] == 1 else 'Monitor kiểm tra và xử lý trên Tool 87333, rồi cập nhật ticket.')))"
+                  "expr": "(map_value(cell_text(map_value('phone_issue', col, '')), {'mismatch': 'Nhờ anh/chị sửa số điện thoại trên tiêu đề và mô tả ticket cho giống nhau.', 'title_only': 'Nhờ anh/chị cập nhật thêm số điện thoại khách hàng vào mô tả ticket.'}, 'Nhờ anh/chị bổ sung số điện thoại khách hàng vào ticket.') if col['reply_to'] == 'requester' and col['outcome'] == 'missing_info' else ('Nhờ anh/chị kiểm tra lại số điện thoại khách hàng trên ticket.' if col['outcome'] in ['no_customer', 'no_family'] else ('' if col['to_w102'] == 1 else 'Monitor kiểm tra và xử lý trên Tool 87333, rồi cập nhật ticket.')))"
                 },
                 {
                   "as": "evidence_files",
@@ -6831,7 +6844,7 @@
                 },
                 {
                   "as": "reply_text",
-                  "expr": "map_value(col['outcome'], {'done': col['dear'] + 'AMS đã huỷ tài khoản gia đình của khách' + col['member_part'] + ', trạng thái hiện tại: Inactive.' + (' Ảnh trước / sau khi huỷ đính kèm ticket.' if len(col['evidence_files']) > 0 else ''), 'already_inactive': col['dear'] + 'tài khoản gia đình của khách' + col['member_part'] + ' đã ở trạng thái Inactive từ trước, không cần huỷ thêm.' + (' Ảnh trạng thái hiện tại đính kèm ticket.' if len(col['evidence_files']) > 0 else ''), 'no_customer': col['dear'] + 'không tìm thấy khách hàng theo số điện thoại trên ticket nên chưa huỷ tài khoản gia đình. Nhờ anh/chị kiểm tra lại số điện thoại và update mô tả ticket giúp em.', 'no_family': col['dear'] + 'số điện thoại khách hàng trên ticket hiện không thuộc tài khoản gia đình nào nên không có gì để huỷ. Nhờ anh/chị kiểm tra lại số điện thoại và cập nhật số điện thoại trên mô tả ticket giúp em.', 'missing_info': (col['dear'] + 'ticket chưa có số điện thoại khách hàng (10 chữ số), nhờ anh/chị bổ sung.') if col['requester_ask'] == 1 else ''}, '')"
+                  "expr": "map_value(col['outcome'], {'done': col['dear'] + 'AMS đã huỷ tài khoản gia đình của khách' + col['member_part'] + ', trạng thái hiện tại: Inactive.' + (' Ảnh trước / sau khi huỷ đính kèm ticket.' if len(col['evidence_files']) > 0 else ''), 'already_inactive': col['dear'] + 'tài khoản gia đình của khách' + col['member_part'] + ' đã ở trạng thái Inactive từ trước, không cần huỷ thêm.' + (' Ảnh trạng thái hiện tại đính kèm ticket.' if len(col['evidence_files']) > 0 else ''), 'no_customer': col['dear'] + 'không tìm thấy khách hàng theo số điện thoại trên ticket nên chưa huỷ tài khoản gia đình. Nhờ anh/chị kiểm tra lại số điện thoại và update mô tả ticket giúp em.', 'no_family': col['dear'] + 'số điện thoại khách hàng trên ticket hiện không thuộc tài khoản gia đình nào nên không có gì để huỷ. Nhờ anh/chị kiểm tra lại số điện thoại và cập nhật số điện thoại trên mô tả ticket giúp em.', 'missing_info': (col['dear'] + map_value(cell_text(map_value('phone_issue', col, '')), {'mismatch': 'số điện thoại khách hàng trên tiêu đề và mô tả ticket đang khác nhau. Nhờ anh/chị kiểm tra và sửa số điện thoại trên tiêu đề và mô tả cho giống nhau giúp em.', 'title_only': 'số điện thoại khách hàng mới có trên tiêu đề ticket. Nhờ anh/chị cập nhật thêm số điện thoại khách hàng vào mô tả ticket giúp em.'}, 'ticket chưa có số điện thoại khách hàng (10 chữ số), nhờ anh/chị bổ sung.')) if col['requester_ask'] == 1 else ''}, '')"
                 },
                 {
                   "as": "to_testing",
@@ -6984,7 +6997,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.4.3"
+      "version": "2.5.0"
     }
   ]
 }
