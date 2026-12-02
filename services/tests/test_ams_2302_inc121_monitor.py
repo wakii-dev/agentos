@@ -62,7 +62,7 @@ def test_every_system_read_acts_as_the_tickets_monitor():
     assert "ict-log-read" not in servers  # AD-65: the provider-call log read is off for now
     others = [w["id"] for w in pack["workflows"]
               if w["id"] != INC121 and (w["definition"].get("mcp_server_strategies") or {})]
-    assert others == []
+    assert others == ["wf_ams_inc_12_2"]  # #2579: INC-12.2 reads the PIM list as the Monitor too
     steps = _steps(pack)
     facts = steps[G]
     assert facts["inputs"]["rows"][0]["monitor_email"] == "${s00a_jira_get_issue.monitor_email?}"

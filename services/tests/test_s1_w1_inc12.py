@@ -46,7 +46,8 @@ def test_inc12_3_routes_by_30298_to_the_inc_12_1_workflow():
     rules = _table(pack, "ams_use_case_keywords")
     routes = {r["use_case"]: r["workflow_id"] for r in _table(pack, "ams_use_case_routes")}
     assert routes["INC-12.1"] == routes["INC-12.3"] == "wf_ams_inc_12_1"
-    assert "INC-12.2" not in routes and "INC-12.4" not in routes
+    # #2579: INC-12.2 → wf_ams_inc_12_2; INC-12.4 still unrouted (spec ams-inc-12-2-aegis OW-2)
+    assert routes["INC-12.2"] == "wf_ams_inc_12_2" and "INC-12.4" not in routes
     r121 = [r for r in rules if r["use_case"] == "INC-12.1"]
     r123 = [r for r in rules if r["use_case"] == "INC-12.3"]
     r122 = [r for r in rules if r["use_case"] == "INC-12.2"]
@@ -86,10 +87,10 @@ def test_inc12_3_routes_by_30298_to_the_inc_12_1_workflow():
         assert fields[uc] == {"project": "FADS", "use_case": uc, "pl": "", "epic": "",
                               "assignee": "monitor", "monitor_only": False,
                               "monitor_ams_required": False}, uc
-    assert "INC-12.2" not in fields and "INC-12.4" not in fields
+    assert fields["INC-12.2"]["monitor_only"] is True and "INC-12.4" not in fields  # #2579
     dispatch = _step(pack, "wf_ams_w1_01", "s07c_action")["params"]
     assert "wf_ams_inc_12_1" in dispatch["allowed_targets"]
-    assert "wf_ams_inc_12_2" not in dispatch["allowed_targets"]
+    assert "wf_ams_inc_12_2" in dispatch["allowed_targets"]  # #2579
     assert {"shop_code", "order_code", "monitor"} <= set(dispatch["handoff_inputs"])
     # no «thiếu …» rule for INC-12.x in W1-01: the workflow's own gate asks (spec R-3, R-12)
     checks = json.dumps(_step(pack, "wf_ams_w1_01", "s03_evaluator")["params"], ensure_ascii=False)
@@ -149,4 +150,5 @@ def test_only_inc_12_hands_evidence_files_to_w1_04():
                 if "wf_ams_w1_04" in (params.get("allowed_targets") or []) and \
                         "evidence_files" in (params.get("handoff_inputs") or {}):
                     passing.append(wf["id"])
-    assert set(passing) <= {"wf_ams_inc_12_1"}, passing
+    # #2579: INC-12.2 (spec ams-inc-12-2-aegis R-9) hands it too
+    assert set(passing) <= {"wf_ams_inc_12_1", "wf_ams_inc_12_2"}, passing

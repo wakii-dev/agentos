@@ -1485,6 +1485,132 @@
     ]
    }
   },
+  "INC-12.2#0": {
+   "skill": "Đọc ticket Jira: tiêu đề, mô tả (mã giao dịch thu hộ FRT), tệp đính kèm, Monitor",
+   "tools": {
+    "jira-requester-read": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-12-2-aegis Nháp 10 (#2579, Owner duyệt 02/12 item 86) R-1 / R-2 / R-3: đọc ticket mềm (mcp_jira_requester_read_jira_get_issue@1.1.0). Bước column_derive ngay sau là cổng đầu vào: ≤ 5 mã GD FRT (ô nhập / W1-01 thắng; không có thì regex ^[0-9]{5}[A-Za-z0-9]{20,35}(?!\\n)$ trên tiêu đề + mô tả, bỏ UUID / ký tự đặc biệt, bỏ trùng giữ thứ tự), nhánh 30298* (INC-12.4 chưa làm ⇒ ams_choose, OW-2), ảnh bỏ trùng theo attachment.id, câu miễn ảnh đối tác / KTHO, Monitor; bỏ chữ ticket khỏi output. Tiếp nhận chạy tay = khối ams_ticket_fields. Workbook cần thêm dòng này của INC-12.2 với đúng chữ ở 'skill'.",
+   "after": {
+    "jira-requester-read.jira_get_issue": [
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_facts",
+      "title": "Cổng đầu vào: tối đa 5 mã giao dịch FRT (nhập / W1-01 thắng; không có thì đọc tiêu đề + mô tả), mã 30298 (INC-12.4 chưa làm), ảnh đính kèm bỏ trùng theo id, câu miễn ảnh đối tác, Monitor"
+     }
+    ]
+   }
+  },
+  "INC-12.2#1": {
+   "skill": "Kiểm tra: mã giao dịch có 5 số đầu 30298 (INC-12.4) hay không (INC-12.2)",
+   "tools": {},
+   "verdict_pass1": "added",
+   "no_step": true,
+   "note": "Spec ams-inc-12-2-aegis Nháp 10 (#2579, Owner duyệt 02/12 item 86) R-2 / OW-2: rẽ nhánh tính ở cổng đầu vào #0 (mã 30298* ⇒ ams_choose vì INC-12.4 chưa làm); không thêm bước. Workbook cần thêm dòng này của INC-12.2 với đúng chữ ở 'skill'."
+  },
+  "INC-12.2#2": {
+   "skill": "Kiểm tra: ảnh trạng thái giao dịch đang pending; ảnh check với đối tác hoặc xác nhận KTHO",
+   "tools": {
+    "jira-files": [
+     "jira_get_attachment"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-12-2-aegis Nháp 10 (#2579, Owner duyệt 02/12 item 86) R-3 / §4.3: chuỗi ảnh như INC-12.1 (tải ≤ 10 ảnh PNG/JPEG, OCR tier vision tự host, che dãy ≥ 9 chữ số, trích trường enum: image_kind pending_status / partner_check / ktho_confirm / other, is_partner, nhãn trạng thái + gắn mã), chuẩn hoá từng ảnh. Ảnh đạt hay chưa quyết sau khi tra PIM (#4). Workbook cần thêm dòng này của INC-12.2 với đúng chữ ở 'skill'.",
+   "after": {
+    "jira-files.jira_get_attachment": [
+     {
+      "definition": "document_text_extract",
+      "suffix": "image_ocr",
+      "title": "Đọc chữ trong từng ảnh của ticket (OCR, tier vision tự host)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "image_text",
+      "title": "Chữ đọc được của từng ảnh, gắn tên tệp, che dãy ≥ 9 chữ số (ảnh tải lỗi / OCR lỗi / không có chữ nêu riêng)"
+     },
+     {
+      "definition": "document_field_extract",
+      "suffix": "image_fields",
+      "title": "Trích từ mỗi ảnh: loại ảnh, mã giao dịch, nhãn trạng thái gắn với mã, bên xử lý là đối tác, kết quả đối tác / KTHO"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "image_rows",
+      "title": "Chuẩn hoá từng ảnh: loại, mã khớp ticket, nhãn trạng thái có nguyên văn trong chữ ảnh (một nhóm nhãn), đối tác / KTHO"
+     }
+    ]
+   }
+  },
+  "INC-12.2#4": {
+   "skill": "Tra PIM ICT: loại dịch vụ; dịch vụ; trạng thái giao dịch; nhà cung cấp; giờ cập nhật",
+   "tools": {
+    "ict-pis-portal-read": [
+     "findTransactionStatusByCode"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-12-2-aegis Nháp 10 (#2579, Owner duyệt 02/12 item 86) §Design.0: nguồn đọc = pis-portal POST /api/transaction/get-status-order-service-transaction-by-filter (aegis ict-pis-portal-read.findTransactionStatusByCode, body cố định keyword + skipCount 0 + maxResultCount 10), 1 mã / lượt gọi, for_each ≤ 5, phiên Monitor. Bước column_derive sau lọc dòng khớp chính xác (transactionCode / internalReferenceCode / partnerTransactionCode), phân loại ok / not_found_pim / multi_exact / lookup_error, tra bảng ams_w3_pis_status / ams_w3_pis_type; rồi dòng dữ kiện cấp ticket (ảnh, mâu thuẫn, kết luận). Workbook cần thêm dòng này của INC-12.2 với đúng chữ ở 'skill'.",
+   "after": {
+    "ict-pis-portal-read.findTransactionStatusByCode": [
+     {
+      "definition": "column_derive",
+      "suffix": "pis_facts",
+      "title": "PIM từng mã: dòng khớp chính xác, loại dịch vụ, trạng thái (bảng ams_w3_pis_status), NCC, giờ theo PIM; không thấy / nhiều dòng / lỗi tra"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "facts",
+      "title": "Kiểm ảnh requester, mâu thuẫn chữ / ảnh với PIM, kết luận cấp ticket (một dòng)"
+     }
+    ]
+   }
+  },
+  "INC-12.2#5": {
+   "skill": "Báo: ảnh thông tin đã check lên ticket",
+   "tools": {},
+   "verdict_pass1": "added",
+   "no_step": true,
+   "note": "Spec ams-inc-12-2-aegis Nháp 10 (#2579, Owner duyệt 02/12 item 86) R-9: thao tác GHI (đính kèm ảnh) — không phát lại; ảnh bằng chứng sinh từ dữ liệu lượt ở #6, lên ticket qua WF-W1-02 / WF-W1-04 sau duyệt. Workbook cần thêm dòng này của INC-12.2 với đúng chữ ở 'skill'."
+  },
+  "INC-12.2#6": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-12-2-aegis Nháp 10 (#2579, Owner duyệt 02/12 item 86) R-7 / R-9 / §6: bảng luật trên dòng dữ kiện; PL tra ở ams_w3_conclusions; bảng kết quả; ảnh bằng chứng; ghi chú ticket ≤ 3.900 ký tự + câu phản hồi; đúng một thẻ chuyển giao mỗi lượt — ict5 / ams_choose ⇒ WF-W1-02 (skip_narrative), need_code / need_info / not_matched ⇒ WF-W1-04 (keep_status). Workbook cần thêm dòng này của INC-12.2 với đúng chữ ở 'skill'.",
+   "after": {
+    "definition:rule_table_decision": [
+     {
+      "definition": "table_lookup",
+      "suffix": "conclusion",
+      "title": "Tra PL theo kết luận (bảng ams_w3_conclusions)"
+     },
+     {
+      "definition": "template_columns_select",
+      "suffix": "result",
+      "title": "Kết quả kiểm tra từng mã giao dịch (PIM + ảnh)"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "evidence",
+      "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_text",
+      "title": "Ghi chú ticket (≤ 3.900 ký tự), câu phản hồi requester và tệp bằng chứng"
+     },
+     {
+      "definition": "workflow_handoff",
+      "suffix": "reply_handoff",
+      "title": "Bước 8: chuyển WF-W1-04 phản hồi requester (thiếu mã / thiếu ảnh / trạng thái kết thúc), giữ nguyên trạng thái ticket"
+     }
+    ]
+   }
+  },
   "INC-13.1#1": {
    "skill": "Giám sát: Mail 'Compare Báo cáo quỹ Long Châu ngày …'; số lượng giao dịch lệch",
    "tools": {

@@ -49,8 +49,8 @@ def test_2578_pack_structure_versions_and_regex_bounds():
     auth = json.loads((ROOT / "services/runtime/workforce_seed/packs/authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
 
     assert kw_table["version"] == "1.31.0"
-    assert wf["version"] == "1.90.0" and wf["status"] == "published"
-    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.90.0"
+    assert wf["version"] == "1.91.0" and wf["status"] == "published"
+    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.91.0"
     assert auth["workflows"]["wf_ams_w1_01"]["status"] == "published"
 
     rows = kw_table["rows"]
@@ -74,13 +74,14 @@ def test_2578_pack_structure_versions_and_regex_bounds():
                 re.compile(folded)
                 assert len(pat) <= 200 and len(folded) <= 200, (uc, len(pat), pat)
 
-    # Option C scope guard: NO route, fields, or allowed_targets for INC-12.2 / INC-12.4
+    # Option C scope guard: NO route, fields, or allowed_targets for INC-12.4; #2579 (spec
+    # ams-inc-12-2-aegis Nháp 10) adds INC-12.2 → wf_ams_inc_12_2 (test_ams_2579_inc122_aegis)
     routes = {r["use_case"] for r in _table(pack, "ams_use_case_routes")}
     fields = {r["use_case"] for r in _table(pack, "ams_use_case_fields")}
     allowed = set(_step(pack, "wf_ams_w1_01", "s07c_action")["params"]["allowed_targets"])
-    assert "INC-12.2" not in routes and "INC-12.4" not in routes
-    assert "INC-12.2" not in fields and "INC-12.4" not in fields
-    assert "wf_ams_inc_12_2" not in allowed and "wf_ams_inc_12_4" not in allowed
+    assert "INC-12.2" in routes and "INC-12.4" not in routes
+    assert "INC-12.2" in fields and "INC-12.4" not in fields
+    assert "wf_ams_inc_12_2" in allowed and "wf_ams_inc_12_4" not in allowed
 
 
 def test_2578_target_inc12_3_and_sample_inc12_1_cases():
@@ -266,8 +267,10 @@ def test_2578_mixed_no_stacking_score_caps_and_ad23_regression():
 
 
 def test_2578_w1_01_e2e_unrouted_inc12_2_and_12_4_side_effects(tmp_path):
-    """Full W1-01 E2E (scan & chat, with & without Monitor): unrouted INC-12.2/12.4 degrades
-    cleanly without workflow handoff or requester comment, matching the side-effect table."""
+    """Full W1-01 E2E (scan & chat, with & without Monitor): unrouted INC-12.4 degrades
+    cleanly without workflow handoff or requester comment, matching the side-effect table;
+    #2579: INC-12.2 now hands over to wf_ams_inc_12_2 when the ticket has a Monitor (without
+    one only the W1-02 field card goes, as before), never a requester comment."""
     from services.tests._golden_fake_engine import assert_all_strict, run_golden_by_tenant
     from services.tests.test_ams_w1_access_confirmation import _model
 
@@ -289,18 +292,21 @@ def test_2578_w1_01_e2e_unrouted_inc12_2_and_12_4_side_effects(tmp_path):
         }
         if chat:
             trig_inputs["_trigger"] = {"kind": "chat"}
+        # #2579: INC-12.2 is routed to wf_ams_inc_12_2 (spec ams-inc-12-2-aegis Nháp 10); INC-12.4
+        # stays unrouted (OW-2) and keeps the degraded, no-handoff side-effect table of #2578
+        routed = expected_uc == "INC-12.2"
         decisions = {
             # s01a_jira_get_issue + s05r_reread_comments (runs whenever blocked > 0 in W1-01 >= 1.84.0)
-            "calls.jira.jira_get_issue": 2,
+            "calls.jira.jira_get_issue": 1 if routed else 2,
             "writes_before_approval": 0,
             "calls.jira-write.jira_add_comment": 0,
             "outputs.s07a_project_key.rows_derived.0.use_case": expected_uc,
-            "outputs.s07b_route.rows_mapped.0.workflow_id": None,
-            "outputs.s03_evaluator.verdict.blocked": 1,
-            "steps.s07c_action.status": "skipped",
+            "outputs.s07b_route.rows_mapped.0.workflow_id": "wf_ams_inc_12_2" if routed else None,
+            "outputs.s03_evaluator.verdict.blocked": 0 if routed else 1,
+            "steps.s07c_action.status": "succeeded" if routed and monitor else "skipped",
             "steps.s07f_transition_handoff.status": "skipped",
             "steps.s07e_fields_handoff.status": "skipped" if monitor else "succeeded",
-            "run.status": "degraded",
+            "run.status": "succeeded" if routed and monitor else "degraded",
         }
         if not monitor:
             decisions["outputs.s07e_fields_handoff.target_workflow"] = "wf_ams_w1_02.fptshop"
