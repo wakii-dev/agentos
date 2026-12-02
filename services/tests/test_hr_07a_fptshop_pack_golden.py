@@ -6,7 +6,7 @@ Shape, templates and the gate run are in ``test_hr_07a_fptshop_pack.py``. Here:
     0006 / 0007, 0006 / 0024 without an agent template, the appointment appendix as its own
     document, no reviewer, a missing Mã PX rejects);
   * both legal entities (document number / name style, suffix, organisation, any spelling of
-    the entity), both appendices, the level rule (R-14), the 2-contract block as data;
+    the entity), both appendices, the level from Inside (AD-21), the 2-contract block as data;
   * the rules are DATA: an edited mapping file changes the result with no workflow change,
     and a value the workflow cannot read rejects the row naming it (unknown entity, unknown
     document-name style, unreadable next-contract rule, a key written twice).
@@ -138,12 +138,12 @@ def test_each_legal_entity_gets_its_own_names_numbers_and_organisation(batch):
     fpt, vh = hdtv["NV-MOCK-0701"], hdtv["NV-MOCK-0725"]  # 'FPT SHOP' · 'VIETHAN'
     assert (fpt["so_tai_lieu"], fpt["mapx"], fpt["ten_tai_lieu"], fpt["ten_to_chuc"]) == (
         "PPX-MOCK-0701", "PPX-MOCK-0701/03112026/THV/FRT",
-        "PPX-MOCK-0701/03112026/THV/FRT", FPT)
+        "INS-MOCK-01_PPX-MOCK-0701/03112026/THV/FRT", FPT)
     assert (vh["mapx"], vh["ten_tai_lieu"], vh["ten_to_chuc"]) == (
         "PPX-MOCK-0725/01102026/THV/FRTVH",
-        "Nhân Viên Mock 25_PPX-MOCK-0725/01102026/THV/FRTVH", VH)
+        "INS-MOCK-01_Nhân Viên Mock 25_PPX-MOCK-0725/01102026/THV/FRTVH", VH)
     d12 = _filled(out, "hdld12t")["NV-MOCK-0721"]  # R-12's example shape
-    assert d12["ten_tai_lieu"] == "Nhân Viên Mock 21_PPX-MOCK-0721/15112026/PR4/FRTVH"
+    assert d12["ten_tai_lieu"] == "INS-MOCK-01_Nhân Viên Mock 21_PPX-MOCK-0721/15112026/PR4/FRTVH"
     spelled = _filled(out, "hdld36t")["NV-MOCK-0717"]  # 'FPTSHOP'
     assert (spelled["ten_to_chuc"], spelled["so_hdld"][-4:]) == (FPT, "/FRT")
     # the signer and the stamp come from sheet Chức danh BY ENTITY (same job code in both)
@@ -249,20 +249,38 @@ def test_a_missing_ppx_code_rejects_the_row(batch):
     assert _verdict(got, "NV-MOCK-0701") == "Thiếu Mã PX (ppxCode) trên Inside: Số tài liệu là Mã PX"
 
 
-# ── R-14 level, the 2-contract block, appendices, Inside fields ──────────────
+# ── level from Inside (AD-21), the 2-contract block, appendices, Inside fields ──────────────
 
 
-def test_level_follows_the_default_block_of_sheet_phap_nhan(batch):
-    """R-14: Khối = 'Khối level mặc định' (FO) ⇒ 2.1N; BO ≥ 3.2M ⇒ 2.1N ('32M' normalised);
-    BO 3.1M keeps 3.1M (the BU sample); BO 3.3M ⇒ 2.1N."""
+def test_level_is_the_fpt_level_on_inside(batch):
+    """AD-21 (wf 1.5.0, replaces R-14): the contract level is Inside's fptLevel as it is,
+    whatever the Khối — no 2.1N for FO, none for BO ≥ 3.2M; '32M' is only normalised to '3.2M'.
+    The BU cases of 02/12 (FO 4.1M, FO 2.4N, BO 4.1M) keep their own level."""
     out = _outputs(batch)
     f36 = _filled(out, "hdld36t")
-    assert (f36["NV-MOCK-0715"]["level"], f36["NV-MOCK-0717"]["level"]) == ("2.1N", "2.1N")
-    for level, expected in (("3.1M", "3.1M"), ("3.3M", "2.1N"), ("3.1N", "3.1N")):
-        got = _rerun(out, "NV-MOCK-0717", fptLevel=level)
-        [row] = [r for r in rows(got["s10_hdld36t"]["rows_templated"])
-                 if r["so_tai_lieu"] == "PPX-MOCK-0717"]
-        assert row["level"] == expected, level
+    assert (f36["NV-MOCK-0715"]["level"], f36["NV-MOCK-0717"]["level"]) == ("2.1N", "3.2M")
+    for level, expected in (("4.1M", "4.1M"), ("2.4N", "2.4N"), ("3.3M", "3.3M"),
+                            ("3.1M", "3.1M"), ("41M", "4.1M")):
+        for code in ("NV-MOCK-0715", "NV-MOCK-0717"):  # 0715 Khối FO, 0717 Khối BO
+            got = _rerun(out, code, fptLevel=level)
+            [row] = [r for r in rows(got["s10_hdld36t"]["rows_templated"])
+                     if r["so_tai_lieu"] == code.replace("NV-", "PPX-")]
+            assert row["level"] == expected, (code, level)
+
+
+def test_document_name_starts_with_the_runner_employee_code(batch):
+    """AD-22 (replaces AD-18): Tên tài liệu = <creator code>_… where the code is the run's
+    server-owned ``_initiator_employee_code`` (the SSO login's employee_code); a run with no
+    code (not an SSO login) rejects every row naming the fix — never a name without it."""
+    out = _outputs(batch)
+    assert _filled(out, "hdld36t")["NV-MOCK-0717"]["ten_tai_lieu"] == (
+        "INS-MOCK-01_PPX-MOCK-0717/15112026/PR5/FRT")
+    got = _rerun(out, "NV-MOCK-0717", nguoi_tao="")
+    assert _verdict(got, "NV-MOCK-0717").startswith(
+        "Không có mã nhân viên của người chạy lượt này")
+    steps = {s["id"]: s for s in compiled_definition(_pack(), WF)["steps"]}
+    assert steps["s00_run_inputs"]["inputs"]["rows"][0]["ma_nguoi_tao"] == (
+        "${_initiator_employee_code?}")
 
 
 def test_the_two_contract_block_is_data_of_sheet_hop_dong(batch):

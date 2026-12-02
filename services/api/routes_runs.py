@@ -191,7 +191,7 @@ async def start_run(
     run_inputs, record_inputs = start_service.build_run_inputs(
         req.inputs,
         _tid,
-        _skill_map,
+        _skill_map, principal=p,
         execution_options=req.execution_options.model_dump(mode="json"), param_clock=_clock,
     )
 

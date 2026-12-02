@@ -458,7 +458,7 @@ def build_run_inputs(
     worker_map: dict[str, str],
     *,
     execution_options: dict[str, bool],
-    param_clock: dict | None = None,
+    param_clock: dict | None = None, principal: Any = None,
 ) -> tuple[dict, dict]:
     """Return ``(run_inputs, record_inputs)``.
 
@@ -483,8 +483,9 @@ def build_run_inputs(
     retry or a re-run of this shift resolves "last month" exactly as it first did."""
     from ..runtime.run_param_check import PARAM_CLOCK_KEY
     from ..runtime.session_runner_gate import SERVER_OWNED_RUN_INPUT_KEYS as owned
-
+    from ..runtime.session_runner_gate import initiator_identity_inputs
     run_inputs = {k: v for k, v in inputs.items() if k not in owned and k != PARAM_CLOCK_KEY}
+    run_inputs.update(initiator_identity_inputs(principal))  # employee code, AD-22 hr-07-fptshop
     if param_clock:
         run_inputs[PARAM_CLOCK_KEY] = dict(param_clock)
     run_inputs["chain"] = tenant_id
