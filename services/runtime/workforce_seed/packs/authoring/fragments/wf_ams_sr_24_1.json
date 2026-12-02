@@ -4,7 +4,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_24_1",
-    "version": "1.4.1",
+    "version": "1.4.2",
     "status": "published",
     "domain": "ams",
     "name": "SR-24.01 - Hỗ trợ kiểm tra MSP hiển thị bị book nhưng không tìm được phiếu book",
@@ -132,6 +132,24 @@
           "handoff_only": true,
           "label": "Mã voucher",
           "name": "voucher_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thông tin shop từ KSNH",
+          "name": "shop_info",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã kết nối kho",
+          "name": "connector_code",
           "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
           "required": false,
           "type": "string"
