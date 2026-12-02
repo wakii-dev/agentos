@@ -117,6 +117,36 @@ def _merge_by(existing: list, extra, key: str, where: str) -> list:
     return out
 
 
+def _merge_servers(existing: list, extra, where: str) -> list:
+    """``existing`` + the servers of ``extra`` (a fragment's ``mcp_servers``). A server already
+    in the pack is WIDENED, never replaced: the fragment may add tools to ``allow_tools`` (a tool
+    only the fragment calls — the draft workflow it replaces was its only caller, #2655) and a
+    higher ``delegation_level``; any other difference still fails (as :func:`_merge_by`)."""
+    if not isinstance(extra, list):
+        raise FinishError(f"{where} must be an array")
+    out = [copy.deepcopy(s) for s in existing]
+    by_key = {s["server_key"]: s for s in out}
+    for item in extra:
+        if not isinstance(item, dict) or not item.get("server_key"):
+            raise FinishError(f"{where}: every entry needs 'server_key'")
+        have = by_key.get(item["server_key"])
+        if have is None:
+            by_key[item["server_key"]] = copy.deepcopy(item)
+            out.append(by_key[item["server_key"]])
+            continue
+        widen = ("allow_tools", "delegation_level")
+        if {k: v for k, v in have.items() if k not in widen} != \
+                {k: v for k, v in item.items() if k not in widen}:
+            raise FinishError(f"{where}: {item['server_key']!r} differs from the one already "
+                              "in the pack")
+        have["allow_tools"] = sorted(set(have.get("allow_tools") or []) |
+                                     set(item.get("allow_tools") or []))
+        if "delegation_level" in item:
+            have["delegation_level"] = max(have.get("delegation_level") or "L0",
+                                           item["delegation_level"])  # "L0" < … < "L5"
+    return out
+
+
 def tenant_bound(workflows: list, deployment: dict | None, library: list, where: str,
                  scopes: dict | None = None) -> list:
     """``workflows`` with each one that carries ``${tenant.<name>}`` repeated once per tenant
@@ -200,8 +230,8 @@ def include(pack: dict, fragments: list[tuple[str, dict]], library: list, catalo
         if "tables" in frag:
             pack["tables"] = _merge_by(pack.get("tables") or [], frag["tables"], "name",
                                        f"{where}.tables")
-        pack["mcp_servers"] = _merge_by(pack["mcp_servers"], frag.get("mcp_servers", []),
-                                        "server_key", f"{where}.mcp_servers")
+        pack["mcp_servers"] = _merge_servers(pack["mcp_servers"], frag.get("mcp_servers", []),
+                                             f"{where}.mcp_servers")
         if "include_blocks" in frag:  # #2303: shared steps of a hand-written workflow
             import _pack_from_template_blocks as BLOCKS  # imports this module: call-time
 

@@ -40,7 +40,7 @@ def test_fb_0022_sr232_asks_no_user_code():
     table = next(t for t in load_pack(W1)["tables"] if t["name"] == "ams_required_fields")
     mine = [r for r in table["rows"] if r["use_case"] == "SR-23.2"]
     assert [r["field"] for r in mine] == ["order_code", "promo_code", "time", "goal"]
-    assert table["version"] == "1.6.2" and "#2646" in table["description"]
+    assert table["version"] == "1.7.0" and "#2646" in table["description"]
     for line in GOLDEN.read_text("utf-8").splitlines()[1:]:
         if line.strip():
             missing = json.loads(line)["expect"]["decisions"].get("outputs.s00b_ticket_facts.rows_derived.0.missing", [])
