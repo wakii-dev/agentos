@@ -47,7 +47,8 @@
       "#2615 (2026-12-01, SR-10.1 ticket thử TADS-67917 vòng 2, chủ dự án duyệt): wf_ams_access_grant 2.2.0 — lượt Jira không có đích (không project, không group) mở phiếu s03_approval như nhánh Confluence không có space, để lý do «chưa nêu project hoặc group» được comment lên ticket SAU khi AMS duyệt (một bước ghi L3 luôn đứng sau người duyệt). Guard của s03_approval: nhánh Jira thêm «not có đích hoặc E_j» (E_j giữ nguyên); s04a/s04b/s04c/s05a thêm đúng guard phiếu mới làm hạng tử (mcp_gate._enforces), s05d đổi hạng tử đầu sang guard phiếu mới; không đổi engine, không thêm bước, không thêm cờ; chữ chỉ ở payload.why. wf_ams_sr_10_1 giữ 2.1.0, pack_version giữ 1.2.0.",
       "#2597 (2026-11-30): wf_ams_sr_05_1 1.5.7 — ba bước ghi DSMS theo hợp đồng aegis !452 (mỗi trường template một tham số; DSMS từ chối khoá propertyName: HTTP 500 Guid, TADS-67869), định nghĩa thư viện *_by_field; Vùng BH / Tên in bill / Kho tổng chỉ nhận giá trị của ba bảng pack dsms_region_insurance, dsms_name_on_bill, dsms_warehouse_ho (ô chọn trên phiếu + kiểm ở s01g; Vùng BH I–IV ⇒ 1–4); cập nhật shop chỉ gửi 29 trường tool nhận. Spec ams-sr-05-1-go-live R-14, AD-22, AD-23, AD-24.",
       "#2641 (2026-12-01, spec ams-sr-17-1-go-live R-7, chủ UC: «cứ sửa để done UC này»): wf_ams_sr_17_1 1.6.0 — «khu vực mới» của ticket thật là tên Area (KV) của DSMS («Miền Bắc 2 - KV2»), không phải Region. s01c đọc danh mục Region VÀ Area (for_each hai mục, SSO Monitor); s01d khớp tên với Area trước (bỏ dấu, bỏ khoảng trắng) rồi kiểm tỉnh của shop (tên tỉnh theo mã tỉnh của shop trong danh mục Region) có trong tỉnh nội bộ (provinceInside, bỏ Default 10000) của KV ⇒ area_contains_province / area_mismatch; không khớp Area thì giữ cách kiểm theo Region như 1.5.x.",
-      "#2641 review MR !966 (2026-12-01): wf_ams_sr_17_1 1.6.1 — câu trả lời in tên tỉnh không kèm tiền tố «Tỉnh / Thành phố / TP.» (shop_province_label): trước đó requester đọc «ĐÃ CÓ tỉnh Tỉnh Ninh Bình»."
+      "#2641 review MR !966 (2026-12-01): wf_ams_sr_17_1 1.6.1 — câu trả lời in tên tỉnh không kèm tiền tố «Tỉnh / Thành phố / TP.» (shop_province_label): trước đó requester đọc «ĐÃ CÓ tỉnh Tỉnh Ninh Bình».",
+      "#2641 (2026-12-01, ảnh màn hình DSMS của AMS trên TADS-64076 / TADS-63255): wf_ams_sr_17_1 1.6.2 — «tỉnh thành của shop» ở Bước 4 là «Tỉnh/thành phân cấp» (provinceInside), không phải tỉnh địa chính: shop 82833 ở Hòa Bình có tỉnh phân cấp Phú Thọ (cột «Tỉnh thành» của ticket ghi Phú Thọ), shop 82811 ở Bình Dương có tỉnh phân cấp Hồ Chí Minh sau khi chuyển sang Hồ Chí Minh 2 - KV8. s01d so tên tỉnh phân cấp của shop (mã → tên trên toàn danh mục Area; 560 mã, mỗi mã một tên) với tỉnh phân cấp của KV mới."
     ],
     "pack_version": "1.2.0",
     "requested_by": "khoipd",
@@ -2767,7 +2768,8 @@
                 "regions": "${s01c_get_dsms_master_data.items.0.items?}",
                 "has_monitor": "${s00b_lookup.rows_derived.0.has_monitor}",
                 "missing_text": "${s00b_lookup.rows_derived.0.missing_text}",
-                "areas": "${s01c_get_dsms_master_data.items.1.items?}"
+                "areas": "${s01c_get_dsms_master_data.items.1.items?}",
+                "shop_province_inside": "${s01b_get_dsms_shop.items.0.provinceInside?}"
               }
             ]
           },
@@ -2815,16 +2817,16 @@
                 "expr": "first_text([cell_text(map_value('name', a['region'])) for a in (areas or []) if a['name'] == area_name and 'region' in a])"
               },
               {
-                "as": "shop_province_name",
-                "expr": "first_text([p['name'] for r in (regions or []) if 'province' in r for p in (r['province'] or []) if cell_text(p['code']) == cell_text(shop_province) and cell_text(shop_province) != ''])"
+                "as": "shop_inside_name",
+                "expr": "first_text([p['name'] for a in (areas or []) if 'provinceInside' in a for p in (a['provinceInside'] or []) if cell_text(shop_province_inside) not in ['', '10000'] and cell_text(p['code']) == cell_text(shop_province_inside)])"
               },
               {
                 "as": "shop_province_label",
-                "expr": "regex_extract(cell_text(shop_province_name), '(?i)^(?:tỉnh |thành phố |tp\\\\.? ?)?(.*)$', 1)"
+                "expr": "regex_extract(cell_text(shop_inside_name), '(?i)^(?:tỉnh |thành phố |tp\\\\.? ?)?(.*)$', 1)"
               },
               {
                 "as": "province_key",
-                "expr": "text_replace(text_replace(regex_extract(fold_text(cell_text(shop_province_name)), '^(?:tinh |thanh pho |tp\\\\.? ?)?(.*)$', 1), ' ', ''), '-', '')"
+                "expr": "text_replace(text_replace(regex_extract(fold_text(cell_text(shop_inside_name)), '^(?:tinh |thanh pho |tp\\\\.? ?)?(.*)$', 1), ' ', ''), '-', '')"
               },
               {
                 "as": "area_provinces",
@@ -2844,7 +2846,7 @@
               },
               {
                 "as": "reply",
-                "expr": "('Ticket chưa nêu ' + missing_text + ' nên chưa kiểm được khu vực của shop.') if verdict == 'missing_info' else (('Ticket chưa có Monitor nên chưa tra được DSMS (DSMS đọc bằng phiên đăng nhập của Monitor).') if verdict == 'no_monitor' else (('Không tìm thấy shop ' + shop_code + ' trên DSMS (tra theo mã, khớp đúng mã) nên chưa kiểm được khu vực.') if verdict == 'shop_not_found' else (('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') có mã tỉnh ' + cell_text(shop_province) + '. DSMS không có khu vực (KV) hay vùng miền nào có tên hoặc mã “' + new_region + '”.') if verdict == 'region_not_found' else (('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') chưa xác định được tỉnh trên DSMS (mã tỉnh ' + cell_text(shop_province) + ') nên chưa kiểm được khu vực “' + area_name + '”.') if verdict == 'province_unknown' and area_found == 1 else (('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') chưa có mã tỉnh trên DSMS nên chưa kiểm được khu vực “' + region_name + '”.') if verdict == 'province_unknown' else (('Khu vực “' + area_name + '” (vùng ' + area_region + ')' + (' ĐÃ CÓ' if verdict == 'area_contains_province' else ' CHƯA CÓ') + ' tỉnh ' + shop_province_label + ' của shop ' + shop_code + ' (' + cell_text(shop_name) + ') trong danh sách tỉnh nội bộ. Tỉnh nội bộ của khu vực: ' + (area_provinces_text if area_provinces_text != '' else 'chưa có tỉnh nào') + '.') if verdict in ['area_contains_province', 'area_mismatch'] else (('Khu vực “' + region_name + '”' + (' CÓ chứa' if verdict == 'region_contains_province' else ' KHÔNG chứa') + ' tỉnh của shop ' + shop_code + ' (mã tỉnh ' + cell_text(shop_province) + '). Các tỉnh của khu vực: ' + region_provinces + '. Theo đơn vị hành chính mới (regulatedProvince): ' + ('khớp' if match_new > 0 else 'không khớp') + '.'))))))))"
+                "expr": "('Ticket chưa nêu ' + missing_text + ' nên chưa kiểm được khu vực của shop.') if verdict == 'missing_info' else (('Ticket chưa có Monitor nên chưa tra được DSMS (DSMS đọc bằng phiên đăng nhập của Monitor).') if verdict == 'no_monitor' else (('Không tìm thấy shop ' + shop_code + ' trên DSMS (tra theo mã, khớp đúng mã) nên chưa kiểm được khu vực.') if verdict == 'shop_not_found' else (('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') có mã tỉnh ' + cell_text(shop_province) + '. DSMS không có khu vực (KV) hay vùng miền nào có tên hoặc mã “' + new_region + '”.') if verdict == 'region_not_found' else (('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') chưa xác định được tỉnh/thành phân cấp trên DSMS (mã ' + cell_text(shop_province_inside) + ') nên chưa kiểm được khu vực “' + area_name + '”.') if verdict == 'province_unknown' and area_found == 1 else (('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') chưa có mã tỉnh trên DSMS nên chưa kiểm được khu vực “' + region_name + '”.') if verdict == 'province_unknown' else (('Khu vực “' + area_name + '” (vùng ' + area_region + ')' + (' ĐÃ CÓ' if verdict == 'area_contains_province' else ' CHƯA CÓ') + ' tỉnh/thành phân cấp ' + shop_province_label + ' của shop ' + shop_code + ' (' + cell_text(shop_name) + '). Tỉnh/thành phân cấp của khu vực: ' + (area_provinces_text if area_provinces_text != '' else 'chưa có tỉnh nào') + '.') if verdict in ['area_contains_province', 'area_mismatch'] else (('Khu vực “' + region_name + '”' + (' CÓ chứa' if verdict == 'region_contains_province' else ' KHÔNG chứa') + ' tỉnh của shop ' + shop_code + ' (mã tỉnh ' + cell_text(shop_province) + '). Các tỉnh của khu vực: ' + region_provinces + '. Theo đơn vị hành chính mới (regulatedProvince): ' + ('khớp' if match_new > 0 else 'không khớp') + '.'))))))))"
               },
               {
                 "as": "reply_result",
@@ -2886,7 +2888,7 @@
           }
         }
       },
-      "version": "1.6.1",
+      "version": "1.6.2",
       "tenants": [
         "long_chau"
       ]
