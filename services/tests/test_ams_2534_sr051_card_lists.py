@@ -50,7 +50,9 @@ def _sources(wf: dict) -> dict[str, dict]:
     for step in _steps(wf):
         for entry in step.get("editable_inputs") or []:
             if OPTIONS_FROM_KEY in entry and "table" not in entry[OPTIONS_FROM_KEY]:
-                out[f"{step['id']}.{entry['name']}"] = entry[OPTIONS_FROM_KEY]
+                # bản 7 (#2610): shop 1 of the repeat reads the plain names (`{s}` is empty there)
+                out[f"{step['id']}.{entry['name']}"] = json.loads(
+                    json.dumps(entry[OPTIONS_FROM_KEY]).replace("{s}", ""))
     for spec in wf["definition"]["inputs"]:
         if OPTIONS_FROM_KEY in spec and "table" not in spec[OPTIONS_FROM_KEY]:
             out[f"input.{spec['name']}"] = spec[OPTIONS_FROM_KEY]
@@ -77,4 +79,4 @@ def test_every_list_of_sr_05_1_binds_its_arguments_to_the_dsms_template():
 
 
 def test_sr_05_1_is_bumped_for_the_list_fix():
-    assert _workflow()["version"] == "1.5.7"  # 1.5.5: #2580, 1.5.6: #2585, 1.5.7: #2597
+    assert _workflow()["version"] == "1.7.0"  # 1.5.5: #2580, 1.5.6: #2585, 1.5.7: #2597, 1.7.0: #2610

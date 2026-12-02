@@ -63,9 +63,9 @@ def test_province_inside_is_filled_only_from_one_area_province():
 
 def test_the_legal_entity_list_is_read_before_the_card_as_the_monitor():
     wf = _workflow("wf_ams_sr_05_1")
-    step = next(s for s in wf["definition"]["steps"] if s["id"] == "s01f_get_dsms_master_data")
+    step = next(s for s in wf["definition"]["steps"] if s["id"] == "s01g_get_dsms_master_data")
     assert step["for_each"]["max_items"] == 3
-    shop_value = next(s for s in wf["definition"]["steps"] if s["id"] == "s01g_shop_value")
-    assert shop_value["inputs"]["rows"][0]["legals"] == "${s01f_get_dsms_master_data.items.2.items?}"
+    shop_value = next(s for s in wf["definition"]["steps"] if s["id"] == "s01h_shops_in")  # bản 7: the lists feed the shop list
+    assert shop_value["inputs"]["rows"][0]["legals"] == "${s01g_get_dsms_master_data.items.2.items?}"
     got = _lookup(description=_ticket(_row()))
     assert [i["template"] for i in got["master_lookup"]] == ["Area", "ShopType", "LegalEntity"]

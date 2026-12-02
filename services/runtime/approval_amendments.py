@@ -56,6 +56,9 @@ RECHECK_KEY = "amend_recheck_guard"
 RECHECK_PATCH = "approval-amend-recheck-opt-out-v1"
 #: Bounds of one decision (a card is a handful of fields, never a bulk channel).
 MAX_AMENDMENTS = 32
+#: model-level bound of one decision (abuse stop); a card's own bound is ``MAX_AMENDMENTS``,
+#: or more when it repeats a field per list row (``approval_repeat.amendment_cap``)
+MAX_AMENDMENTS_ABSOLUTE = 8000
 MAX_VALUE_LEN = 512
 #: ``editable_inputs`` entry key: a ``${ref}`` to the run's own suggestions (R-11).
 SUGGESTED_KEY = "suggested"
@@ -438,11 +441,13 @@ async def settle_in_process(executor: Any, wf: Any, step: Any, ctx: Any,
         amended = amended_values(rows_for(executor.store, approval_id=approval_id))
         if not amended and not changed:
             return approval_id, decision
-        ctx.vars.update(amended)
-        ctx.inputs.update(amended)
+        from .approval_repeat import fold_repeats  # #2610: opened fields -> a tree a for_each reads
+        applied = {**amended, **fold_repeats(amended, step.model_dump(exclude_none=True))}
+        ctx.vars.update(applied)
+        ctx.inputs.update(applied)
         changed |= set(amended)
         steps = [s.model_dump(exclude_none=True) for s in wf.steps]
-        for dep in dependent_steps(steps, step.id, amended):
+        for dep in dependent_steps(steps, step.id, applied):
             ctx.vars.pop(dep["id"], None)
             await executor._run_step(wf, by_id[dep["id"]], ctx)  # noqa: SLF001
         problem = recheck_problem(own_guard(step), ctx.vars, executor._guard_verdict, changed)

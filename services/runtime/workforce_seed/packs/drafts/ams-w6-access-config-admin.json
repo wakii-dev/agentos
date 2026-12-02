@@ -1203,40 +1203,7 @@
             "depends_on": [
               "s01d_find_dsms_shop"
             ],
-            "id": "s01e_get_dsms_shop",
-            "params": {
-              "shop_id": "TODO_AUTHOR"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_dsms_shop_read_get_dsms_shop",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.5",
-            "title": "Tra DSMS: Pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, TK TM FPT, Vùng BH, đặc điểm kinh doanh; Typeshop theo mã (1.5)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s01e_get_dsms_shop"
-            ],
-            "id": "s01f_get_dsms_master_data",
-            "params": {
-              "template_code": "TODO_AUTHOR",
-              "tenant_name": "TODO_AUTHOR"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_dsms_master_data_get_dsms_master_data",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.6",
-            "title": "Tra DSMS: Pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, TK TM FPT, Vùng BH, đặc điểm kinh doanh; Typeshop theo mã (1.6)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s01f_get_dsms_master_data"
-            ],
-            "id": "s01g_shop_value",
+            "id": "s01e_ref_ids",
             "params": {
               "column_formats": "TODO_AUTHOR",
               "derivations": "TODO_AUTHOR"
@@ -1245,14 +1212,81 @@
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.5",
+            "title": "Ghép kết quả tra shop mẫu về đúng shop của nó",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01e_ref_ids"
+            ],
+            "id": "s01f_get_dsms_shop",
+            "params": {
+              "shop_id": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_dsms_shop_read_get_dsms_shop",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.6",
+            "title": "Tra DSMS: Pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, TK TM FPT, Vùng BH, đặc điểm kinh doanh; Typeshop theo mã (1.6)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01f_get_dsms_shop"
+            ],
+            "id": "s01g_get_dsms_master_data",
+            "params": {
+              "template_code": "TODO_AUTHOR",
+              "tenant_name": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_dsms_master_data_get_dsms_master_data",
+              "version": "1.0.0"
+            },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.7",
+            "title": "Tra DSMS: Pháp nhân, khu vực, mã shop, tên, địa chỉ, kho tổng, TK TM FPT, Vùng BH, đặc điểm kinh doanh; Typeshop theo mã (1.7)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01g_get_dsms_master_data"
+            ],
+            "id": "s01h_shops_in",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.8",
+            "title": "Gom dữ liệu từng shop để dựng giá trị (một dòng mỗi shop)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01h_shops_in"
+            ],
+            "id": "s01i_shop_value",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.9",
             "title": "Dựng giá trị shop đã mã hoá: bảng KSNH trên ticket, khu vực và loại shop tra ra mã, phần chung chép từ shop mẫu nếu có, Typeshop theo lựa chọn của AMS",
             "type": "ai_generated"
           },
           {
             "approver_role": "TODO_AUTHOR",
             "depends_on": [
-              "s01g_shop_value"
+              "s01i_shop_value"
             ],
             "guard": "True",
             "id": "s02_approval",
@@ -1284,23 +1318,7 @@
             "depends_on": [
               "s04a_find_dsms_shop"
             ],
-            "id": "s04b_get_dsms_shop",
-            "params": {
-              "shop_id": "TODO_AUTHOR"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_dsms_shop_read_get_dsms_shop",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#4.2",
-            "title": "Thực hiện: Mã shop; các trường cần cập nhật (4.2)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s04b_get_dsms_shop"
-            ],
-            "id": "s04c_update_value",
+            "id": "s04b_plan",
             "params": {
               "column_formats": "TODO_AUTHOR",
               "derivations": "TODO_AUTHOR"
@@ -1309,15 +1327,48 @@
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#4.2",
+            "title": "Quyết định từng shop: cập nhật, tạo mới hay không ghi",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_plan"
+            ],
+            "id": "s04c_get_dsms_shop",
+            "params": {
+              "shop_id": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_dsms_shop_read_get_dsms_shop",
+              "version": "1.0.0"
+            },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#4.3",
+            "title": "Thực hiện: Mã shop; các trường cần cập nhật (4.3)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04c_get_dsms_shop"
+            ],
+            "id": "s04d_update_value",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#4.4",
             "title": "Giá trị cập nhật: giữ mọi trường hiện có của shop, thay bằng giá trị đã duyệt",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s04c_update_value"
+              "s04d_update_value"
             ],
-            "id": "s04d_update_dsms_shop",
+            "id": "s04e_update_dsms_shop",
             "params": {
               "address": "TODO_AUTHOR",
               "area": "TODO_AUTHOR",
@@ -1346,13 +1397,13 @@
               "skill_id": "mcp_dsms_shop_write_update_dsms_shop_by_field",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#4.4",
-            "title": "Thực hiện: Mã shop; các trường cần cập nhật (4.4)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#4.5",
+            "title": "Thực hiện: Mã shop; các trường cần cập nhật (4.5)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s04d_update_dsms_shop"
+              "s04e_update_dsms_shop"
             ],
             "id": "s05_create_dsms_shop",
             "params": {
@@ -1405,24 +1456,7 @@
             "depends_on": [
               "s06a_find_dsms_warehouse"
             ],
-            "id": "s06b_create_dsms_warehouse",
-            "params": {
-              "code": "TODO_AUTHOR",
-              "name": "TODO_AUTHOR"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_dsms_shop_write_create_dsms_warehouse_by_field",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#6.2",
-            "title": "Thực hiện: Mã shop; mã kết nối (8→L, 58→VX); 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090 (6.2)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s06b_create_dsms_warehouse"
-            ],
-            "id": "s06c_result",
+            "id": "s06b_wh_plan",
             "params": {
               "column_formats": "TODO_AUTHOR",
               "derivations": "TODO_AUTHOR"
@@ -1431,13 +1465,64 @@
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#6.2",
+            "title": "Shop nào cần tạo bản ghi kho",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06b_wh_plan"
+            ],
+            "id": "s06c_create_dsms_warehouse",
+            "params": {
+              "code": "TODO_AUTHOR",
+              "name": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_dsms_shop_write_create_dsms_warehouse_by_field",
+              "version": "1.0.0"
+            },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#6.3",
+            "title": "Thực hiện: Mã shop; mã kết nối (8→L, 58→VX); 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090 (6.3)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06c_create_dsms_warehouse"
+            ],
+            "id": "s06d_rows_in",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#6.4",
+            "title": "Gom kết quả từng shop để dựng kết luận",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06d_rows_in"
+            ],
+            "id": "s06e_result",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#6.5",
             "title": "Kết luận: shop và kho đã tạo, cập nhật, đã có hoặc không ghi (khớp ĐÚNG mã)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s06c_result"
+              "s06e_result"
             ],
             "id": "s07a_get_dsms_shop",
             "params": {
