@@ -37,7 +37,8 @@
     "#2641 review MR !966 (2026-12-01): wf_ams_sr_17_1 1.6.1 — câu trả lời in tên tỉnh không kèm tiền tố «Tỉnh / Thành phố / TP.» (shop_province_label): trước đó requester đọc «ĐÃ CÓ tỉnh Tỉnh Ninh Bình».",
     "#2641 (2026-12-01, ảnh màn hình DSMS của AMS trên TADS-64076 / TADS-63255): wf_ams_sr_17_1 1.6.2 — «tỉnh thành của shop» ở Bước 4 là «Tỉnh/thành phân cấp» (provinceInside), không phải tỉnh địa chính: shop 82833 ở Hòa Bình có tỉnh phân cấp Phú Thọ (cột «Tỉnh thành» của ticket ghi Phú Thọ), shop 82811 ở Bình Dương có tỉnh phân cấp Hồ Chí Minh sau khi chuyển sang Hồ Chí Minh 2 - KV8. s01d so tên tỉnh phân cấp của shop (mã → tên trên toàn danh mục Area; 560 mã, mỗi mã một tên) với tỉnh phân cấp của KV mới.",
     "#2610 (2026-12-01): wf_ams_sr_05_1 1.7.0 — bao nhiêu shop cũng được trong một lượt (một shop mỗi dòng bảng KSNH, tối đa 200): phiếu duyệt mở ô riêng cho shop 2…N (repeat), ô «Bỏ qua shop» (skip_shops), mỗi giai đoạn đọc và ghi chạy for_each trên danh sách shop, một kết luận một ảnh bằng chứng. Spec ams-sr-05-1-go-live R-17…R-19, AD-31…AD-38.",
-    "#2641 (2026-12-02, chủ UC xem TADS-68009): wf_ams_sr_17_1 1.6.3 — câu trả lời ghi rõ danh sách thuộc KV nào: «Tỉnh/thành phân cấp của khu vực “<KV>”: …» (trước: «… của khu vực: …»)."
+    "#2641 (2026-12-02, chủ UC xem TADS-68009): wf_ams_sr_17_1 1.6.3 — câu trả lời ghi rõ danh sách thuộc KV nào: «Tỉnh/thành phân cấp của khu vực “<KV>”: …» (trước: «… của khu vực: …»).",
+    "#2644 (2026-12-02, ticket thử TADS-68012): wf_ams_sr_05_1 1.7.1 — ticket nhiều mã shop thì W1-01 không chuyển shop_code (HandoffInputInvalid). shop_code thành không bắt buộc; s01c_lookup.code0 = mã chuyển sang, không có thì mã dòng đầu bảng KSNH (bảng nhiều dòng ⇒ ghi mọi dòng); không có mã nào ⇒ no_shop_code, không ghi."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -1487,9 +1488,9 @@
             "label": "Mã shop",
             "max_length": 64,
             "name": "shop_code",
-            "note": "Mã shop trong thông tin KSNH (nhà thuốc 8xxxx, vaccine/xét nghiệm 58xxx).",
+            "note": "Mã shop trong thông tin KSNH (nhà thuốc 8xxxx, vaccine/xét nghiệm 58xxx). Trống thì lấy mã của dòng đầu bảng KSNH; bảng nhiều dòng thì ghi mọi dòng.",
             "pattern": "^(8[0-9]{4}|58[0-9]{3})$",
-            "required": true,
+            "required": false,
             "type": "string"
           },
           {
@@ -2124,7 +2125,7 @@
                   "edits": "${shop_edits?}",
                   "monitor_email": "${s01a_jira_get_issue.monitor_email?}",
                   "ref_code": "${reference_shop_code?}",
-                  "shop_code": "${shop_code}"
+                  "shop_code": "${shop_code?}"
                 }
               ]
             },
@@ -2164,6 +2165,10 @@
                   "expr": "dict([p for p in [[f, (col['ksnh_data'][0][map_value(h, col['ksnh_idx'], 0)] if h in list(col['ksnh_idx']) and len(col['ksnh_data'][0]) > map_value(h, col['ksnh_idx'], 0) else '')] for f, h in [['code', 'ma shop'], ['name', 'ten long chau'], ['shortName', 'ten viet tat'], ['address', 'dia chi'], ['shortAddress', 'dia chi viet tat'], ['wareHouseHO', 'kho tong quan ly'], ['wareHouseHOMRP', 'kho tong chia ton'], ['regionInsurance', 'vung bh'], ['legalName', 'phap nhan cong ty'], ['areaName', 'khu vuc'], ['typeName', 'loai shop']]] if p[1] != '']) if len(col['ksnh_data']) > 0 else {}"
                 },
                 {
+                  "as": "code0",
+                  "expr": "cell_text(col['shop_code']) if cell_text(col['shop_code']) != '' else cell_text(map_value('code', col['ksnh'], ''))"
+                },
+                {
                   "as": "monitor",
                   "expr": "cell_text(col['monitor_email'])"
                 },
@@ -2173,7 +2178,7 @@
                 },
                 {
                   "as": "connector",
-                  "expr": "(regex_extract(cell_text(col['connector_given']), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '') if (regex_extract(cell_text(col['connector_given']), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '') != '' else ('L' + cell_text(col['shop_code'])[1:] if regex_match(cell_text(col['shop_code']), '^8[0-9]{4}$') else ('VX' + cell_text(col['shop_code'])[2:] if regex_match(cell_text(col['shop_code']), '^58[0-9]{3}$') else ''))"
+                  "expr": "(regex_extract(cell_text(col['connector_given']), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '') if (regex_extract(cell_text(col['connector_given']), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '') != '' else ('L' + cell_text(col['code0'])[1:] if regex_match(cell_text(col['code0']), '^8[0-9]{4}$') else ('VX' + cell_text(col['code0'])[2:] if regex_match(cell_text(col['code0']), '^58[0-9]{3}$') else ''))"
                 },
                 {
                   "as": "sug_connector",
@@ -2181,11 +2186,11 @@
                 },
                 {
                   "as": "connector_note",
-                  "expr": "(' (chưa có, AMS nhập mã kết nối trên phiếu)' if col['connector'] == '' else (' (tự suy theo quy trình bước 4.2.3, chỉ đúng cho shop Vaccine; shop Xét nghiệm thì AMS sửa mã kết nối trên phiếu)' if regex_match(cell_text(col['shop_code']), '^58[0-9]{3}$') and (regex_extract(cell_text(col['connector_given']), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '') == '' else ''))"
+                  "expr": "(' (chưa có, AMS nhập mã kết nối trên phiếu)' if col['connector'] == '' else (' (tự suy theo quy trình bước 4.2.3, chỉ đúng cho shop Vaccine; shop Xét nghiệm thì AMS sửa mã kết nối trên phiếu)' if regex_match(cell_text(col['code0']), '^58[0-9]{3}$') and (regex_extract(cell_text(col['connector_given']), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '') == '' else ''))"
                 },
                 {
                   "as": "shop_lookup",
-                  "expr": "[{'code': col['shop_code'], 'monitorEmail': col['monitor']}] if col['has_monitor'] == 1 else []"
+                  "expr": "[{'code': col['code0'], 'monitorEmail': col['monitor']}] if col['has_monitor'] == 1 else []"
                 },
                 {
                   "as": "ref_lookup",
@@ -2245,7 +2250,7 @@
                 },
                 {
                   "as": "codes",
-                  "expr": "[] if len(col['ksnh_list']) > 200 else ([cell_text(map_value('code', k, '')) for k in col['ksnh_list']] if len(col['ksnh_list']) >= 2 and cell_text(map_value('code', col['ksnh_list'][0], '')) == cell_text(col['shop_code']) else ([] if len(col['ksnh_list']) >= 2 else ([cell_text(col['shop_code'])] if cell_text(col['shop_code']) != '' else [])))"
+                  "expr": "[] if len(col['ksnh_list']) > 200 else ([cell_text(map_value('code', k, '')) for k in col['ksnh_list']] if len(col['ksnh_list']) >= 2 and cell_text(map_value('code', col['ksnh_list'][0], '')) == cell_text(col['code0']) else ([] if len(col['ksnh_list']) >= 2 else ([cell_text(col['code0'])] if cell_text(col['code0']) != '' else [])))"
                 },
                 {
                   "as": "shops",
@@ -3102,7 +3107,7 @@
             "id": "s02_approval",
             "payload": {
               "approver_hint": "AMS xác nhận trên AgentOS",
-              "summary": "Mã shop ${shop_code}, mã kết nối kho ${s01c_lookup.rows_derived.0.connector}${s01c_lookup.rows_derived.0.connector_note}. Giá trị shop sẽ ghi (${s01i_shop_value.rows_derived.0.source_text}): ${s01i_shop_value.rows_derived.0.card_text}",
+              "summary": "Mã shop ${s01c_lookup.rows_derived.0.code0}, mã kết nối kho ${s01c_lookup.rows_derived.0.connector}${s01c_lookup.rows_derived.0.connector_note}. Giá trị shop sẽ ghi (${s01i_shop_value.rows_derived.0.source_text}): ${s01i_shop_value.rows_derived.0.card_text}",
               "why": "Loại cửa hàng: ${s01i_shop_value.rows_derived.0.type_text}. Sau khi duyệt, nhân viên số ghi DSMS bằng tài khoản của người duyệt: shop đã có (khớp đúng mã) thì cập nhật, chưa có thì tạo mới; shop chưa có kho thì tạo bản ghi kho 9 kho con; đọc lại shop vừa ghi để làm ảnh bằng chứng. Shop đã có: DSMS nhận cả bản ghi gửi lên, workflow giữ các trường đọc được mà công cụ ghi được, nhưng thông tin liên lạc, tài khoản, giấy phép và các trường khác công cụ không ghi có thể bị xoá, AMS kiểm trên DSMS sau khi ghi. Công cụ không ghi TK TM FPT, Tên TK FPT (tài khoản tiền) và kho tổng vaccine: ticket có các mục này thì AMS cập nhật trên DSMS."
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#2",
@@ -3430,7 +3435,7 @@
                   "gets": "${s04c_get_dsms_shop.items?}",
                   "ksnh_rows": "${s01c_lookup.rows_derived.0.ksnh_rows?}",
                   "plan": "${s04b_plan.rows_derived.0.plan}",
-                  "shop_code": "${shop_code}",
+                  "shop_code": "${s01c_lookup.rows_derived.0.code0}",
                   "shops": "${s01c_lookup.rows_derived.0.shops}",
                   "updates": "${s04e_update_dsms_shop.items?}",
                   "vals": "${s01i_shop_value.rows_derived.records?}",
@@ -3444,7 +3449,7 @@
               "derivations": [
                 {
                   "as": "list",
-                  "expr": "[{'shop_code': s['code'], 'connector_code': s['connector'], 'value_code': cell_text(map_value('code', map_value('value', v, {}), '')), 'shop_name': (cell_text(map_value('name', gt, '')) if gt is not None else ''), 'find_total': (map_value('total', f, None) if f is not None else None), 'find_code': (cell_text(f['items'][0]['code']) if f is not None and len(f['items']) > 0 else ''), 'find_id': map_value('exists_id', p, None), 'upd_id': (cell_text(map_value('id', u, '')) if u is not None else ''), 'new_id': (cell_text(map_value('id', cr, '')) if cr is not None else ''), 'wh_total': (map_value('total', wf, None) if wf is not None else None), 'wh_code': (cell_text(wf['items'][0]['code']) if wf is not None and len(wf['items']) > 0 else ''), 'wh_name': (cell_text(wf['items'][0]['name']) if wf is not None and len(wf['items']) > 0 else ''), 'wh_new_id': (cell_text(map_value('id', wc, '')) if wc is not None else ''), 'wh_new_code': (cell_text(map_value('code', wc, '')) if wc is not None else ''), 'wh_new_name': (cell_text(map_value('name', wc, '')) if wc is not None else ''), 'value_source': map_value('source', v, None), 'value_missing': map_value('missing', v, None), 'missing_text': map_value('missing_text', v, None), 'ref_code': s['refCode'], 'has_monitor': 1 if s['monitorEmail'] != '' else 0, 'ksnh_rows': col['ksnh_rows'], 'monitor_email': s['monitorEmail'], 'skipped': p['skipped'], 'forced': ''} for i, s in enumerate(col['shops']) for p in [(col['plan'][i] if i < len(col['plan'] or []) else None)] for v in [(col['vals'][i] if i < len(col['vals'] or []) else {})] for f in [(col['finds'][i] if i < len(col['finds'] or []) else None)] for gt in [(col['gets'][i] if i < len(col['gets'] or []) else None)] for u in [(col['updates'][i] if i < len(col['updates'] or []) else None)] for cr in [(col['creates'][i] if i < len(col['creates'] or []) else None)] for wf in [(col['whfinds'][i] if i < len(col['whfinds'] or []) else None)] for wc in [(col['whcreates'][i] if i < len(col['whcreates'] or []) else None)]] if len(col['shops']) > 0 else [{'shop_code': cell_text(col['shop_code']), 'connector_code': '', 'value_code': '', 'shop_name': '', 'find_total': None, 'find_code': '', 'find_id': '', 'upd_id': '', 'new_id': '', 'wh_total': None, 'wh_code': '', 'wh_name': '', 'wh_new_id': '', 'wh_new_code': '', 'wh_new_name': '', 'value_source': None, 'value_missing': None, 'missing_text': None, 'ref_code': '', 'has_monitor': 1, 'ksnh_rows': col['ksnh_rows'], 'monitor_email': '', 'skipped': 0, 'forced': ('too_many_shops' if (col['ksnh_rows'] or 0) > 200 else 'not_in_table')}]"
+                  "expr": "[{'shop_code': s['code'], 'connector_code': s['connector'], 'value_code': cell_text(map_value('code', map_value('value', v, {}), '')), 'shop_name': (cell_text(map_value('name', gt, '')) if gt is not None else ''), 'find_total': (map_value('total', f, None) if f is not None else None), 'find_code': (cell_text(f['items'][0]['code']) if f is not None and len(f['items']) > 0 else ''), 'find_id': map_value('exists_id', p, None), 'upd_id': (cell_text(map_value('id', u, '')) if u is not None else ''), 'new_id': (cell_text(map_value('id', cr, '')) if cr is not None else ''), 'wh_total': (map_value('total', wf, None) if wf is not None else None), 'wh_code': (cell_text(wf['items'][0]['code']) if wf is not None and len(wf['items']) > 0 else ''), 'wh_name': (cell_text(wf['items'][0]['name']) if wf is not None and len(wf['items']) > 0 else ''), 'wh_new_id': (cell_text(map_value('id', wc, '')) if wc is not None else ''), 'wh_new_code': (cell_text(map_value('code', wc, '')) if wc is not None else ''), 'wh_new_name': (cell_text(map_value('name', wc, '')) if wc is not None else ''), 'value_source': map_value('source', v, None), 'value_missing': map_value('missing', v, None), 'missing_text': map_value('missing_text', v, None), 'ref_code': s['refCode'], 'has_monitor': 1 if s['monitorEmail'] != '' else 0, 'ksnh_rows': col['ksnh_rows'], 'monitor_email': s['monitorEmail'], 'skipped': p['skipped'], 'forced': ''} for i, s in enumerate(col['shops']) for p in [(col['plan'][i] if i < len(col['plan'] or []) else None)] for v in [(col['vals'][i] if i < len(col['vals'] or []) else {})] for f in [(col['finds'][i] if i < len(col['finds'] or []) else None)] for gt in [(col['gets'][i] if i < len(col['gets'] or []) else None)] for u in [(col['updates'][i] if i < len(col['updates'] or []) else None)] for cr in [(col['creates'][i] if i < len(col['creates'] or []) else None)] for wf in [(col['whfinds'][i] if i < len(col['whfinds'] or []) else None)] for wc in [(col['whcreates'][i] if i < len(col['whcreates'] or []) else None)]] if len(col['shops']) > 0 else [{'shop_code': cell_text(col['shop_code']), 'connector_code': '', 'value_code': '', 'shop_name': '', 'find_total': None, 'find_code': '', 'find_id': '', 'upd_id': '', 'new_id': '', 'wh_total': None, 'wh_code': '', 'wh_name': '', 'wh_new_id': '', 'wh_new_code': '', 'wh_new_name': '', 'value_source': None, 'value_missing': None, 'missing_text': None, 'ref_code': '', 'has_monitor': 1, 'ksnh_rows': col['ksnh_rows'], 'monitor_email': '', 'skipped': 0, 'forced': ('no_shop_code' if cell_text(col['shop_code']) == '' else ('too_many_shops' if (col['ksnh_rows'] or 0) > 200 else 'not_in_table'))}]"
                 }
               ]
             },
@@ -3485,11 +3490,11 @@
                 },
                 {
                   "as": "shop_reason",
-                  "expr": "'Đã cập nhật shop ' + shop_code if shop_state == 'updated' else ('Đã tạo shop mới ' + shop_code if shop_state == 'created' else ('Không ghi shop: ticket chưa có Monitor nên chưa tra được DSMS' if shop_state == 'no_monitor' else ('Không ghi shop: bảng KSNH trên ticket có ' + str(ksnh_rows) + ' shop, nhiều hơn 200 shop mỗi lượt' if shop_state == 'too_many_shops' else ('Không ghi shop: mã shop ' + shop_code + ' không có trong bảng KSNH của ticket' if shop_state == 'not_in_table' else ('Không ghi shop ' + shop_code + ' theo lựa chọn của AMS trên phiếu duyệt' if shop_state == 'skipped' else ('Không ghi shop: kết quả tra mã ' + shop_code + ' không rõ ràng (có shop khác khớp một phần hoặc nhiều dòng)' if shop_state == 'unclear' else ('Không ghi shop: giá trị shop nhập vào có mã ' + cell_text(value_code) + ', khác mã shop ' + shop_code if shop_state == 'value_mismatch' else ('Không ghi shop: không tìm thấy đúng shop mẫu ' + cell_text(ref_code) + ' trên DSMS để chép phần chung' if shop_state == 'notfound' else ('Không ghi shop: chưa có loại cửa hàng của shop ' + shop_code if shop_state == 'no_shop_type' else ('Không ghi shop: giá trị shop còn thiếu ' + cell_text(missing_text) if shop_state == 'not_written' else 'Không ghi shop'))))))))))"
+                  "expr": "'Đã cập nhật shop ' + shop_code if shop_state == 'updated' else ('Đã tạo shop mới ' + shop_code if shop_state == 'created' else ('Không ghi shop: ticket chưa có Monitor nên chưa tra được DSMS' if shop_state == 'no_monitor' else ('Không ghi shop: bảng KSNH trên ticket có ' + str(ksnh_rows) + ' shop, nhiều hơn 200 shop mỗi lượt' if shop_state == 'too_many_shops' else ('Không ghi shop: chưa đọc được mã shop trên ticket (không có mã shop và không có bảng KSNH)' if shop_state == 'no_shop_code' else ('Không ghi shop: mã shop ' + shop_code + ' không có trong bảng KSNH của ticket' if shop_state == 'not_in_table' else ('Không ghi shop ' + shop_code + ' theo lựa chọn của AMS trên phiếu duyệt' if shop_state == 'skipped' else ('Không ghi shop: kết quả tra mã ' + shop_code + ' không rõ ràng (có shop khác khớp một phần hoặc nhiều dòng)' if shop_state == 'unclear' else ('Không ghi shop: giá trị shop nhập vào có mã ' + cell_text(value_code) + ', khác mã shop ' + shop_code if shop_state == 'value_mismatch' else ('Không ghi shop: không tìm thấy đúng shop mẫu ' + cell_text(ref_code) + ' trên DSMS để chép phần chung' if shop_state == 'notfound' else ('Không ghi shop: chưa có loại cửa hàng của shop ' + shop_code if shop_state == 'no_shop_type' else ('Không ghi shop: giá trị shop còn thiếu ' + cell_text(missing_text) if shop_state == 'not_written' else 'Không ghi shop')))))))))))"
                 },
                 {
                   "as": "shop_text",
-                  "expr": "shop_reason + map_value(shop_state, {'unclear': ', AMS kiểm tay trên DSMS', 'no_shop_type': ' (AMS chọn trên phiếu duyệt)', 'not_written': ', AMS kiểm lại', 'too_many_shops': ', AMS xử lý tay từng shop', 'not_in_table': ', AMS kiểm lại bảng KSNH'}, '')"
+                  "expr": "shop_reason + map_value(shop_state, {'unclear': ', AMS kiểm tay trên DSMS', 'no_shop_type': ' (AMS chọn trên phiếu duyệt)', 'not_written': ', AMS kiểm lại', 'too_many_shops': ', AMS xử lý tay từng shop', 'not_in_table': ', AMS kiểm lại bảng KSNH', 'no_shop_code': ', AMS kiểm lại ticket'}, '')"
                 },
                 {
                   "as": "wh_reason",
@@ -3866,7 +3871,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.7.0"
+      "version": "1.7.1"
     },
     {
       "data_classes": [
