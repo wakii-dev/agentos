@@ -116,7 +116,7 @@ def test_every_row_of_the_table_has_the_tier_column_and_every_pattern_fits_the_e
     assert all(set(r) == {c["name"] for c in t["columns"]} for r in t["rows"])
     assert {r["tier"] for r in t["rows"] if r["use_case"] not in (VAC, "SR-02.2-VAC")} == {""}  # #2087: SR-02.2-VAC carries the same tiers
     assert all(len(r["pattern"]) <= 200 for r in t["rows"] if r["use_case"] == VAC)
-    assert {r["source"] for r in t["rows"]} <= {"text", "image_attachment", "media_attachment"}  # the skill's own vocabulary
+    assert {r["source"] for r in t["rows"]} <= {"text", "image_attachment", "media_attachment", "template_attachment"}  # the skill's own vocabulary (#2613: + template_attachment, check 1.3.0)
 
 
 def _corpus():

@@ -1,0 +1,227 @@
+{
+  "server_key": "ict-employee-title",
+  "display_name": "Inside FPT Shop — tra chức danh nhân viên (aegis ict-employee-title)",
+  "_comment": [
+    "aegis ict-employee-title (aegis!460, aegis#482; spec ams-sr-data-export R-6, #2613): ONE read tool getEmployeeTitle(employeeCode), Inside ICT EmployeeInfo4Dto; aegis select keeps only code / name / job title / warehouse. Contract measured on CI 2026-12-01 (requirements docs/requirements/ams-sr-data-export.md §9): an OBJECT {items: [...]}; a code Inside does not know answers {items: []} (200, not an error) — W7 calls ICT and LC in parallel and takes whichever has a row. Grant (aegis#484): only to use cases that declare dataClass pii on a self-hosted model.",
+    "Every field but employeeCode may be absent or null (aegis GJSON drops a missing field). jobTitleName is free text with no standard rank: W7 ranks it with its ams_title_rank table, never here.",
+    "Keyed on employeeCode (fixture_by_argument), synthetic golden rows: NV-MOCK-2601 = Trưởng phòng Kế toán, NV-MOCK-2602 = Phó phòng Tài chính, NV-MOCK-2603 = Nhân viên Kế toán, NV-MOCK-2604 = Kế toán trưởng, NV-MOCK-2605 = Trưởng nhóm Dữ liệu, NV-MOCK-2606 = Trưởng bộ phận Vận hành, NV-MOCK-2607 = Chuyên viên Phân tích, NV-MOCK-2608 = không có chức danh (jobTitleName null), NV-MOCK-2650 = Phó phòng Kinh doanh. NV-MOCK-2650 also has an LC row (AD-11: both chains answer). Any other code answers the default {items: []} (no title at either Inside when LC has none either)."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/ict-employee-title",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getEmployeeTitle",
+      "description": "Tra chức danh của một nhân viên FPT Shop trên Inside theo mã nhân viên: mã, họ tên, mã và tên chức danh (jobTitleCode, jobTitleName), mã và tên kho / phòng ban. Mã không có trên Inside FPT Shop ⇒ items rỗng (không phải lỗi; nhân viên có thể thuộc Long Châu). Dữ liệu cá nhân: chỉ dùng để kiểm thẩm quyền, không liệt kê khi không được hỏi. Lỗi 403 FORBIDDEN: người đang hỏi không được cấp quyền đọc; báo lại đúng như vậy, không gọi lại với mã khác. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": "2026-12-01",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "employeeCode"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "employeeCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Mã nhân viên FPT Shop cần tra chức danh (một mã)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "Nhân viên tìm thấy (0 hoặc 1 dòng); không có ⇒ mảng rỗng",
+            "items": {
+              "type": "object",
+              "required": [
+                "employeeCode"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "employeeCode": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Mã nhân viên"
+                },
+                "employeeName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Họ tên nhân viên"
+                },
+                "jobTitleCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã chức danh trên Inside"
+                },
+                "jobTitleName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên chức danh trên Inside (chữ tự do, không có cấp bậc chuẩn)"
+                },
+                "warehouseCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã kho / phòng ban làm việc"
+                },
+                "warehouseName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên kho / phòng ban làm việc"
+                }
+              }
+            }
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "fixtures": {
+        "default": {
+          "items": []
+        },
+        "__forbidden__": {
+          "$tool_error": "call failed, status: 403, response: {\"error\":\"FORBIDDEN\",\"message\":\"User không có quyền xem dữ liệu này.\"}"
+        }
+      },
+      "fixture_by_argument": "employeeCode",
+      "fixture_overrides": {
+        "NV-MOCK-2601": {
+          "items": [
+            {
+              "employeeCode": "NV-MOCK-2601",
+              "employeeName": "Nhân Viên Mock 2601",
+              "jobTitleCode": "TP-KT",
+              "jobTitleName": "Trưởng phòng Kế toán",
+              "warehouseCode": "KHO-MOCK-01",
+              "warehouseName": "Phòng Kế toán Mock"
+            }
+          ]
+        },
+        "NV-MOCK-2602": {
+          "items": [
+            {
+              "employeeCode": "NV-MOCK-2602",
+              "employeeName": "Nhân Viên Mock 2602",
+              "jobTitleCode": "PP-TC",
+              "jobTitleName": "Phó phòng Tài chính",
+              "warehouseCode": "KHO-MOCK-02",
+              "warehouseName": "Phòng Tài chính Mock"
+            }
+          ]
+        },
+        "NV-MOCK-2603": {
+          "items": [
+            {
+              "employeeCode": "NV-MOCK-2603",
+              "employeeName": "Nhân Viên Mock 2603",
+              "jobTitleCode": "NV-KT",
+              "jobTitleName": "Nhân viên Kế toán",
+              "warehouseCode": "KHO-MOCK-01",
+              "warehouseName": "Phòng Kế toán Mock"
+            }
+          ]
+        },
+        "NV-MOCK-2604": {
+          "items": [
+            {
+              "employeeCode": "NV-MOCK-2604",
+              "employeeName": "Nhân Viên Mock 2604",
+              "jobTitleCode": "KTT",
+              "jobTitleName": "Kế toán trưởng",
+              "warehouseCode": "KHO-MOCK-01",
+              "warehouseName": "Phòng Kế toán Mock"
+            }
+          ]
+        },
+        "NV-MOCK-2605": {
+          "items": [
+            {
+              "employeeCode": "NV-MOCK-2605",
+              "employeeName": "Nhân Viên Mock 2605",
+              "jobTitleCode": "TN-DL",
+              "jobTitleName": "Trưởng nhóm Dữ liệu",
+              "warehouseCode": "KHO-MOCK-03",
+              "warehouseName": "Phòng Dữ liệu Mock"
+            }
+          ]
+        },
+        "NV-MOCK-2606": {
+          "items": [
+            {
+              "employeeCode": "NV-MOCK-2606",
+              "employeeName": "Nhân Viên Mock 2606",
+              "jobTitleCode": "TBP-VH",
+              "jobTitleName": "Trưởng bộ phận Vận hành",
+              "warehouseCode": "KHO-MOCK-04",
+              "warehouseName": "Phòng Vận hành Mock"
+            }
+          ]
+        },
+        "NV-MOCK-2607": {
+          "items": [
+            {
+              "employeeCode": "NV-MOCK-2607",
+              "employeeName": "Nhân Viên Mock 2607",
+              "jobTitleCode": "CV-PT",
+              "jobTitleName": "Chuyên viên Phân tích",
+              "warehouseCode": "KHO-MOCK-03",
+              "warehouseName": "Phòng Dữ liệu Mock"
+            }
+          ]
+        },
+        "NV-MOCK-2608": {
+          "items": [
+            {
+              "employeeCode": "NV-MOCK-2608",
+              "employeeName": "Nhân Viên Mock 2608",
+              "jobTitleCode": null,
+              "jobTitleName": null,
+              "warehouseCode": "KHO-MOCK-04",
+              "warehouseName": "Phòng Vận hành Mock"
+            }
+          ]
+        },
+        "NV-MOCK-2650": {
+          "items": [
+            {
+              "employeeCode": "NV-MOCK-2650",
+              "employeeName": "Nhân Viên Mock 2650",
+              "jobTitleCode": "PP-KD",
+              "jobTitleName": "Phó phòng Kinh doanh",
+              "warehouseCode": "KHO-MOCK-05",
+              "warehouseName": "Phòng Kinh doanh Mock"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

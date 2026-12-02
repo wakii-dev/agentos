@@ -1,6 +1,6 @@
 {
   "pack_id": "library-table",
-  "pack_version": "1.30.0",
+  "pack_version": "1.31.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory Stage 1): deterministic table work (no model).",
@@ -32,7 +32,8 @@
     "1.27.0 (spec ams-inc-15-1-aegis, #2297): table_row_window@1.1.0 — 1.0.0 + the OPTIONAL usage parameter `group_by` (rule group_by of operations/_window_rows.py): the window is computed per value of that column (match, before/after, fill_other_side, on_no_match / nearest all inside the group), groups in first-appearance order, group column kept, row_number_column still whole-table; unset ⇒ one window, same output as 1.0.0. Same library key (minor bump: only an optional input added); 1.0.0 unchanged. Contract case: packs/trials/library-table.json.",
     "1.28.0 (spec hr-16-work-assignment-decision R-22, #2343): table_group_summary@1.1.0 — 1.0.1 + aggregation func join_unique (distinct non-blank values of the group, first-seen order, joined by a newline) + the OPTIONAL usage parameter `sort_groups` (false keeps groups in first-seen order instead of sorting by key; unset ⇒ same output as 1.0.1). Same library key (minor bump: only an optional input and a func added); 1.0.0 / 1.0.1 unchanged. Contract case: packs/trials/library-table.json.",
     "1.29.0 (spec hr-07b-econtract-signing-reminder T-9, #2319): portal_session_read@1.0.0 — new: read a portal's JSON API with the RUNNER's saved login session through the live capability portal_session_api (GET only, same origin, server Set-Cookie renewal saved back, 401 ⇒ one browser refresh then awaiting_login; optional per-row mode each_input = rows with {column} slots in path, max_items). Contract case: packs/trials/library-table.json.",
-    "1.30.0 (#2559, spec target-readiness): table_lookup@1.1.0 — the 1.0.0 merge op byte-identical + the generic op target_readiness (operations/target_readiness.py) on its result: per row target_cause ('' | not_published | not_found) + target_unready_id, by THE runnable rule of the hand-off gate (triggers/targets.py), tenant = the run's; a row whose target cannot run in the run's tenant becomes an exact left-only row (right-side columns null, _join_status left_only) — the existing 'no route' state. NEW OPTIONAL const workflow_column (default workflow_id: the lookup column holding the workflow id — optional so 1.0.0 → 1.1.0 is a compatible minor, R-20 / the 1.22.0 precedent); every other usage stays on 1.0.0 (declares NO library key, so the generator keeps resolving 1.0.0 — the path_template_lookup 1.0.0 → 1.1.0 precedent, 1.15.0); 1.0.0 unchanged (immutable). The merge op of 1.1.0 equals 1.0.0's (test_ams_2559_route_not_runnable.py). Contract case: packs/trials/library-table.json (declares `workflows` + `tenant`, the table the op reads; contract_trial_cases._WorkflowRows) + test_target_readiness_op.py + the PG test."
+    "1.30.0 (#2559, spec target-readiness): table_lookup@1.1.0 — the 1.0.0 merge op byte-identical + the generic op target_readiness (operations/target_readiness.py) on its result: per row target_cause ('' | not_published | not_found) + target_unready_id, by THE runnable rule of the hand-off gate (triggers/targets.py), tenant = the run's; a row whose target cannot run in the run's tenant becomes an exact left-only row (right-side columns null, _join_status left_only) — the existing 'no route' state. NEW OPTIONAL const workflow_column (default workflow_id: the lookup column holding the workflow id — optional so 1.0.0 → 1.1.0 is a compatible minor, R-20 / the 1.22.0 precedent); every other usage stays on 1.0.0 (declares NO library key, so the generator keeps resolving 1.0.0 — the path_template_lookup 1.0.0 → 1.1.0 precedent, 1.15.0); 1.0.0 unchanged (immutable). The merge op of 1.1.0 equals 1.0.0's (test_ams_2559_route_not_runnable.py). Contract case: packs/trials/library-table.json (declares `workflows` + `tenant`, the table the op reads; contract_trial_cases._WorkflowRows) + test_target_readiness_op.py + the PG test.",
+    "1.31.0 (#2613, spec ams-sr-data-export T-2): ref_table_header@1.0.0 — new: the header row (column names) of the spreadsheet files a tool returns as an object-store ref or as text, through the read_ref op content_kind \"header\" (csv_io reader): {columns: merged names, files: [{name, columns}]}, never a data row; a file that is not a table, cannot be read or has no header fails loud with [table_unreadable], never a guess; no model call. Contract case: packs/trials/library-table.json."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -1084,6 +1085,74 @@
         "version": 1,
         "provenance": {
           "library_key": "fetch:đọc bảng từ tệp tham chiếu"
+        }
+      }
+    },
+    {
+      "skill_id": "ref_table_header",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "max_files",
+          "description": "Số tệp tối đa",
+          "required": false,
+          "default": 10
+        }
+      ],
+      "spec": {
+        "skill_id": "ref_table_header",
+        "name": "Đọc tên cột của tệp bảng tính đính kèm",
+        "skill_type": "fetch",
+        "mission": "Đọc dòng tiêu đề (tên cột) của các tệp bảng tính (CSV, Excel) mà hệ thống trả về dưới dạng tham chiếu tệp hoặc nội dung chữ, qua bộ đọc chung (csv_io); trả tên cột gộp của mọi tệp và tên cột của từng tệp, không trả dòng dữ liệu nào. Tệp không phải bảng tính, không đọc được hoặc không có tên cột ⇒ dừng với mã table_unreadable, không đoán.",
+        "inputs": [
+          {
+            "name": "files",
+            "type": "array",
+            "source": "skill",
+            "required": true,
+            "description": "Tệp bảng tính: [{ref, mime}] / [{text, filename}] hoặc danh sách tham chiếu tệp"
+          },
+          {
+            "name": "max_files",
+            "type": "integer",
+            "source": "const",
+            "required": false,
+            "description": "Số tệp tối đa",
+            "default": 10
+          }
+        ],
+        "outputs": [
+          {
+            "name": "header",
+            "type": "object"
+          }
+        ],
+        "operations": [
+          {
+            "id": "read_header",
+            "kind": "read_ref",
+            "input_ref": "files",
+            "description": "Chỉ đọc dòng tiêu đề qua bộ đọc chung (csv_io: dò dấu phân cách CSV, bỏ dòng tiêu đề phụ phía trên bảng Excel) từ kho đối tượng của nền tảng; {columns, files[{name, columns}]}; tệp lỗi ⇒ [table_unreadable].",
+            "params": {
+              "content_kind": "header",
+              "format": "auto",
+              "max_files": "${max_files}"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "header_only",
+            "kind": "invariant",
+            "expect": "Kết quả chỉ có tên cột (gộp theo thứ tự xuất hiện + theo từng tệp), không có dòng dữ liệu; tệp không đọc được ⇒ lỗi mã table_unreadable."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "fetch:đọc tên cột từ tệp tham chiếu"
         }
       }
     },

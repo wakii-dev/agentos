@@ -22,7 +22,7 @@ from services.runtime.approval_ticket import TICKET_KEY_INPUTS, default_title
 
 PACKS = Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs"
 W1_PACK = PACKS / "ams-w1-ticket-coordination.json"
-MIN_AMS_APPROVAL_STEPS = 45  # #2465: SR-04.2 3 → 1 card (notice + person step dropped, one card before the write); measured 46 on 85118346, 49 on 8df5e280 (+ s05h, s06, s06m); >= so a new pack does not break the test
+MIN_AMS_APPROVAL_STEPS = 42  # #2613: W7 SR-06.1 / 07.1 / 08.1 2 cards → 1 (one AMS card before the mail, no export), 45 → 42; #2465: SR-04.2 3 → 1 card (notice + person step dropped, one card before the write); measured 46 on 85118346, 49 on 8df5e280 (+ s05h, s06, s06m); >= so a new pack does not break the test
 
 #: AMS workflows with an approval step but NO ticket-key run input, by design.
 #: wf_ams_w1_03 is the scheduled stale-ticket scan (W1-03): it has no inputs; its card carries
