@@ -53,7 +53,8 @@
       "#2641 (2026-12-02, chủ UC xem TADS-68009): wf_ams_sr_17_1 1.6.3 — câu trả lời ghi rõ danh sách thuộc KV nào: «Tỉnh/thành phân cấp của khu vực “<KV>”: …» (trước: «… của khu vực: …»).",
       "#2644 (2026-12-02, ticket thử TADS-68012): wf_ams_sr_05_1 1.7.1 — ticket nhiều mã shop thì W1-01 không chuyển shop_code (HandoffInputInvalid). shop_code thành không bắt buộc; s01c_lookup.code0 = mã chuyển sang, không có thì mã dòng đầu bảng KSNH (bảng nhiều dòng ⇒ ghi mọi dòng); không có mã nào ⇒ no_shop_code, không ghi.",
       "#2648 (2026-12-02, ticket thử TADS-68012): wf_ams_sr_05_1 1.7.2 — ô Phạm vi shop / Trạng thái chọn trong bảng pack dsms_shop_scope / dsms_shop_status (theo hợp đồng ghi aegis, DSMS không có danh mục; đóng OQ-22); ô Bỏ qua shop chọn nhiều trong danh sách mã shop của bảng KSNH. Sửa hai lỗi lượt thử: gợi ý mã kết nối kho theo từng shop (trước đây mọi shop gợi ý mã của shop 1, kho 89998 / 58998 bị đặt tên L9997); bước đọc lại s07a đọc người đứng tên ở khoá monitor_email của s06e (đọc monitorEmail ⇒ không có Monitor, auth, chuyển giao bị giữ).",
-      "#2651 (2026-12-02, owner 75981): wf_ams_sr_05_1 1.8.0 — bỏ shop mẫu: ticket KSNH không có shop mẫu. Bỏ đầu vào reference_shop_code, ô Mã shop mẫu trên phiếu, ba bước tra / đọc shop mẫu và trạng thái notfound; phần chung lấy từ bảng KSNH hoặc AMS điền trên phiếu. Id bước đổi theo bộ sinh: s01g→s01d_get_dsms_master_data, s01h→s01e_shops_in, s01i→s01f_shop_value."
+      "#2651 (2026-12-02, owner 75981): wf_ams_sr_05_1 1.8.0 — bỏ shop mẫu: ticket KSNH không có shop mẫu. Bỏ đầu vào reference_shop_code, ô Mã shop mẫu trên phiếu, ba bước tra / đọc shop mẫu và trạng thái notfound; phần chung lấy từ bảng KSNH hoặc AMS điền trên phiếu. Id bước đổi theo bộ sinh: s01g→s01d_get_dsms_master_data, s01h→s01e_shops_in, s01i→s01f_shop_value.",
+      "#2654 (2026-12-02, owner 75981, ticket thử TADS-68066): wf_ams_sr_05_1 1.8.1 — ô Bỏ qua shop lên đầu phiếu duyệt (trước đây nằm giữa ô của shop 1 và các shop còn lại); chỉ đổi thứ tự khai."
     ],
     "pack_version": "1.2.0",
     "requested_by": "khoipd",
@@ -742,6 +743,12 @@
           "approver_role": "ams.approver",
           "editable_inputs": [
             {
+              "name": "skip_shops",
+              "show_when": "s01c_lookup.rows_derived.0.ksnh_rows >= 2",
+              "multiple": true,
+              "suggested": "${s01c_lookup.rows_derived.0.codes}"
+            },
+            {
               "name": "shop_type",
               "required": true,
               "x-agentos-options-from": {
@@ -1150,12 +1157,6 @@
                 "max": 200,
                 "into": "shop_edits"
               }
-            },
-            {
-              "name": "skip_shops",
-              "show_when": "s01c_lookup.rows_derived.0.ksnh_rows >= 2",
-              "multiple": true,
-              "suggested": "${s01c_lookup.rows_derived.0.codes}"
             }
           ],
           "payload": {
@@ -2135,7 +2136,7 @@
           }
         }
       },
-      "version": "1.8.0",
+      "version": "1.8.1",
       "tenants": [
         "long_chau"
       ]
