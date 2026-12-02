@@ -325,8 +325,7 @@ def test_each_template_has_its_markers_on_one_row_and_matches_the_select(branch)
 
 def test_the_select_reads_only_columns_the_workflow_makes():
     """Every s10 field exists upstream: a renamed HR column, an Inside field of the tool
-    contract, a working column of a mapping sheet, a run input or a derivation — except
-    ``placeOfBirth``, which is read only when Inside returns it (AD-9)."""
+    contract, a working column of a mapping sheet, a run input or a derivation."""
     from tools.mcp_mock import load_fixture
 
     steps = _steps()
@@ -341,7 +340,19 @@ def test_the_select_reads_only_columns_the_workflow_makes():
     for branch in BRANCHES:
         fields = {c["field"] for c in steps[f"s10_{branch}"]["params"]["columns"]}
         assert fields <= made, (branch, sorted(fields - made))
-    assert "placeOfBirth" not in made  # T-18: read through col only when present
+
+
+def test_every_inside_field_read_by_name_is_declared_by_the_tool_contract():
+    """T-18: ``col['x']`` reads an Inside field that may be absent. mcp_call drops every
+    field the tool's output_schema does not declare (drop_undeclared), so an undeclared
+    one is ALWAYS absent and its form column silently blank (Nơi Sinh, CI 02/12/2026)."""
+    from tools.mcp_mock import load_fixture
+
+    tool = next(t for t in load_fixture(AEGIS)["tools"] if t["name"] == TOOL)
+    declared = set(tool["output_schema"]["properties"]["items"]["items"]["properties"])
+    read = set(re.findall(r"col\['([^'_][^']*)'\]", FRAGMENT.read_text(encoding="utf-8")))
+    assert {"placeOfBirth", "contractNumber", "currentContractStartDate"} <= read
+    assert read <= declared, sorted(read - declared)
 
 
 def test_the_intents_are_apart_from_long_chau_and_hr_12():
