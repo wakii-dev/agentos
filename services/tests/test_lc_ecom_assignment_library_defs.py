@@ -124,12 +124,15 @@ def test_every_field_is_optional_nullable_and_no_personal_field():
 
 
 def test_the_fixture_passes_the_mock_contract(mock):
-    from tools.mcp_mock.contract import validate_fixture
+    from tools.mcp_mock.contract import tool_error_text, validate_fixture
 
     validate_fixture(_doc(), expected_key=SERVER)
     assert SERVER in mock.server_keys() and mock.wire_config(SERVER)["mcp_path"] == f"/mcp/{SERVER}"
     schema = _tool()["output_schema"]
     for answer in [*_tool()["fixtures"].values(), *_tool()["fixture_overrides"].values()]:
+        # A canned tool-error answer is checked by validate_fixture, not by the data schema / Câu trả lời lỗi tool đã được validate_fixture kiểm, không validate theo schema dữ liệu
+        if tool_error_text(answer) is not None:
+            continue
         jsonschema.validate(contract_view(hub_view(answer), schema), schema)
         assert len(answer["tickets"]) <= 10  # perPage is fixed at 10 by aegis
 
