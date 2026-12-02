@@ -43,12 +43,12 @@ def _entries(definition: dict | None = None) -> dict[str, dict]:
 
 
 def _shops_in(shops: list[dict]) -> list[dict]:
-    """s01h_shops_in's own ``list`` derivation on the lookup's shops (real column_derive op)."""
+    """s01e_shops_in's own ``list`` derivation on the lookup's shops (real column_derive op)."""
     from services.runtime.operations import derive_column
     from services.runtime.operations.base import OpContext
     from services.runtime.specs.expr_engine import ExprEngine
 
-    step = _steps()["s01h_shops_in"]
+    step = _steps()["s01e_shops_in"]
     row = {k: None for k in step["inputs"]["rows"][0]}
     row.update(shops=shops, edits={}, refs=[], ksnh_rows=len(shops))
     out = asyncio.run(derive_column.execute(step["params"], pd.DataFrame([row]), OpContext(expr=ExprEngine())))
@@ -61,7 +61,7 @@ def test_each_shop_suggests_its_own_connector_code():
     items = _shops_in(got["shops"])
     assert [i["sugConnector"] for i in items] == [["L9997"], ["L9998"], ["VX998"]]
     # the card, opened by the platform for this run: shop k's field reads shop k's suggestion
-    board = {"s01c_lookup": {"rows_derived": [got]}, "s01i_shop_value": {"rows_derived": items}}
+    board = {"s01c_lookup": {"rows_derived": [got]}, "s01f_shop_value": {"rows_derived": items}}
     opened = _entries(expand_definition(_definition(), "s02_approval", board))
     assert suggested_values(opened["connector_code"], board) == ["L9997"]
     assert suggested_values(opened["connector_code_2"], board) == ["L9998"]
@@ -127,4 +127,4 @@ def test_skip_shops_is_a_multi_pick_of_the_table_codes():
 
 
 def test_sr_05_1_is_bumped():
-    assert _workflow("wf_ams_sr_05_1")["version"] == "1.7.2"
+    assert _workflow("wf_ams_sr_05_1")["version"] == "1.8.0"  # 1.8.0: #2651

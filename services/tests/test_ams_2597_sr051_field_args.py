@@ -142,7 +142,7 @@ def test_the_card_lists_come_from_the_pack_tables_and_the_checks_read_the_same_t
         "warehouse_ho_mrp": {"table": "dsms_warehouse_ho", "value": "code", "label": "name"},
         "shop_scope": {"table": "dsms_shop_scope", "value": "code", "label": "name"},  # #2648
         "shop_status": {"table": "dsms_shop_status", "value": "code", "label": "name"}}
-    row = steps["s01h_shops_in"]["inputs"]["rows"][0]  # bản 7: the tables are bound where the list is built
+    row = steps["s01e_shops_in"]["inputs"]["rows"][0]  # bản 7: the tables are bound where the list is built
     assert {row[k] for k in ("t_rins", "t_bill", "t_ho")} == {
         "${table.dsms_region_insurance}", "${table.dsms_name_on_bill}", "${table.dsms_warehouse_ho}"}
 
@@ -183,7 +183,7 @@ def test_the_new_write_definitions_are_pinned_and_the_old_ones_are_not():
 
 
 def test_sr_05_1_is_bumped_for_the_write_contract():
-    assert _workflow("wf_ams_sr_05_1")["version"] == "1.7.2"  # 1.5.6: #2585, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648
+    assert _workflow("wf_ams_sr_05_1")["version"] == "1.8.0"  # 1.5.6: #2585, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651
 
 
 def test_shop_scope_is_the_string_1_or_0_the_tool_takes():

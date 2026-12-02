@@ -112,7 +112,7 @@ def test_the_conclusion_goes_to_w1_02_once_per_ticket_and_no_comment_of_its_own(
 def test_without_a_complete_value_nothing_is_written():
     """OQ-12 / AD-14, re-cut by spec ams-sr-05-1-go-live R-6: shop_value is optional now (the value may be
     built from a reference shop), so the input gate no longer refuses a run without it. The fail-loud
-    property moves to s01i_shop_value: every DSMS write needs its ``ready`` (all 20 fields) and a value for
+    property moves to s01f_shop_value: every DSMS write needs its ``ready`` (all 20 fields) and a value for
     THIS shop; there is still no soft 'read only' write path. W1-01 keeps handing shop_value on."""
     wf = _workflow("wf_ams_sr_05_1")
     inputs = {i["name"]: i for i in wf["definition"]["inputs"]}
@@ -155,7 +155,7 @@ def _item_key(name: str) -> str:
 
 
 def _shop_value(**row) -> dict:
-    """s01i_shop_value's own derivations on one row, through the real column_derive op."""
+    """s01f_shop_value's own derivations on one row, through the real column_derive op."""
     import asyncio
 
     import pandas as pd
@@ -165,7 +165,7 @@ def _shop_value(**row) -> dict:
     from services.runtime.specs.expr_engine import ExprEngine
 
     steps = _workflow("wf_ams_sr_05_1")["definition"]["steps"]
-    step = next(s for s in steps if s["id"] == "s01i_shop_value")
+    step = next(s for s in steps if s["id"] == "s01f_shop_value")
     # bản 7 (#2610): s01i runs once per row of the shop list s01h builds; an item key has no underscore
     # (R-12), so the test rows keep the old column names and are renamed here.
     base = {"shop_code": "89903", "shop_type": None, "given": None, "fields": None, "ref_code": None, "ref": None,
@@ -174,7 +174,7 @@ def _shop_value(**row) -> dict:
             **{f"e_{k}": None for k in _EDITABLE}}
     # #2597 (R-14): the ${table.<name>} inputs carry the pack table rows (bound at install)
     tables = {t["name"]: t["rows"] for t in _pack().get("tables") or []}
-    shops_in = next(s for s in steps if s["id"] == "s01h_shops_in")
+    shops_in = next(s for s in steps if s["id"] == "s01e_shops_in")
     for key, ref in shops_in["inputs"]["rows"][0].items():
         if isinstance(ref, str) and ref.startswith("${table."):
             base[key] = tables[ref[len("${table."):-1]]
@@ -195,82 +195,78 @@ def test_a_write_needs_all_20_shop_fields_not_only_the_matching_code():
     assert _shop_value(given={**_VALUE, "status": False})["ready"] == 1  # a closed shop is a valid value
 
 
-def test_the_value_built_from_a_reference_shop_copies_only_the_common_fields():
-    """R-6: the reference shop (found by EXACT code) gives the common fields; the shop's own fields
-    (name, address, ward …) come only from shop_fields — never the reference's."""
-    ref = {**_VALUE, "code": "89901", "name": "Shop tham chiếu", "address": "Địa chỉ tham chiếu", "ward": "77777"}
-    own = {"name": "Shop mới", "nameOnBill": "NHATHUOCHOPE", "address": "2 Đường Mock", "district": "002",
-           "ward": "00002", "regulatedWard": "90102", "regulatedAddress": "2 Đường Mock"}
-    got = _shop_value(ref_code="89901", ref=ref, fields=own, shop_type="01")
-    assert got["source"] == "reference" and got["ready"] == 1
+#: #2651 (1.8.0): no reference shop — the 11 common fields are typed on the card (or read from the KSNH
+#: table). The card value of each, as an ``e_<field>`` column of the shop's row.
+_CARD_COMMON = {f"e_{k}": ("true" if k == "status" else v) for k, v in _VALUE.items() if k in _COMMON}
+_OWN = {"name": "Shop mới", "nameOnBill": "NHATHUOCHOPE", "address": "2 Đường Mock", "district": "002",
+        "ward": "00002", "regulatedWard": "90102", "regulatedAddress": "2 Đường Mock"}
+
+
+def test_the_common_fields_come_from_the_card_never_from_a_reference_shop():
+    """#2651 (owner 02/12: tickets never carry a reference shop): the value is built from the card, the
+    shop's own fields and the KSNH table only. A reference record next to the shop changes nothing."""
+    got = _shop_value(fields=_OWN, shop_type="01", **_CARD_COMMON)
+    assert got["source"] == "card" and got["ready"] == 1
     assert got["value"]["code"] == "89903" and got["value"]["shopType"] == ["01"]
-    assert all(got["value"][k] == ref[k] for k in _COMMON)
-    assert all(got["value"][k] == v for k, v in own.items())
-    # the shop's own fields are never taken from the reference
-    assert _shop_value(ref_code="89901", ref=ref, fields={}, shop_type="01")["missing"] == [
-        "name", "nameOnBill", "address", "district", "ward", "regulatedWard", "regulatedAddress"]
-    # a reference that is not EXACTLY the named code gives nothing
-    partial = _shop_value(ref_code="89904", ref={**ref, "code": "189904"}, fields=own)
-    assert partial["source"] == "notfound" and partial["ready"] == 0
+    assert all(got["value"][k] == (_VALUE[k] if k != "status" else True) for k in _COMMON)
+    assert all(got["value"][k] == v for k, v in _OWN.items())
+    # without the card's common fields nothing is copied from anywhere: all 11 are missing
+    ref = {**_VALUE, "code": "89901"}
+    bare = _shop_value(ref_code="89901", ref=ref, fields=_OWN, shop_type="01")
+    assert bare["ready"] == 0 and set(_COMMON) <= set(bare["missing"])
+    assert "shop mẫu" not in bare["source_text"]
 
 
-def test_shop_type_is_the_ams_pick_never_the_reference_shop_s():
+def test_shop_type_is_the_ams_pick():
     """R-5 + sheet Bước 4.1 (owner 2026-11-25 "tuân theo sheet"): the Typeshop follows the shop code
-    class (8xxxx F Longchau, 58xxx Vaccine or Xét nghiệm) and the AMS confirms it on the card; it is
-    never copied from the reference shop, so without the pick nothing is written — 8xxxx too."""
-    ref = {**_VALUE, "code": "89901", "shopType": ["LC"]}
+    class (8xxxx F Longchau, 58xxx Vaccine or Xét nghiệm) and the AMS confirms it on the card; without the
+    pick nothing is written — 8xxxx too."""
     own = {"name": "Shop", "nameOnBill": "NHATHUOCLONGCHAU", "address": "a", "district": "d", "ward": "w",
            "regulatedWard": "rw", "regulatedAddress": "ra"}
-    vaccine = _shop_value(shop_code="58903", ref_code="89901", ref=ref, fields=own)
+    vaccine = _shop_value(shop_code="58903", fields=own, **_CARD_COMMON)
     assert vaccine["value"]["shopType"] == [] and vaccine["missing"] == ["shopType"] and vaccine["ready"] == 0
-    pharmacy = _shop_value(shop_code="89903", ref_code="89901", ref=ref, fields=own)
+    pharmacy = _shop_value(shop_code="89903", fields=own, **_CARD_COMMON)
     assert pharmacy["value"]["shopType"] == [] and pharmacy["missing"] == ["shopType"]
     assert "F Longchau" in pharmacy["type_text"] and "Xét nghiệm" in pharmacy["type_text"]
-    picked = _shop_value(shop_code="58903", shop_type="LAB", ref_code="89901", ref=ref, fields=own)
+    picked = _shop_value(shop_code="58903", shop_type="LAB", fields=own, **_CARD_COMMON)
     assert picked["value"]["shopType"] == ["LAB"] and picked["ready"] == 1
     assert _shop_value(given=dict(_VALUE), shop_type="LAB")["value"]["shopType"] == ["LAB"]
 
 
-def test_the_approver_can_change_every_copied_field_on_the_card():
-    """Owner 2026-11-25: the common fields are copied from the reference shop, but the AMS approver sees
-    each one on the card (suggested = the value that will be written) and may change it; the card value
-    wins over shop_fields and the reference (also over a given shop_value). Status is true / false."""
+def test_the_approver_can_change_every_common_field_on_the_card():
+    """Owner 2026-11-25: the AMS approver sees each common field on the card (suggested = the value that
+    will be written) and may change it; the card value wins over shop_fields and the KSNH table (also over
+    a given shop_value). Status is true / false."""
     wf = _workflow("wf_ams_sr_05_1")
     card = next(s for s in wf["definition"]["steps"] if s["id"] == "s02_approval")
     entries = {e["name"]: e for e in card["editable_inputs"] if isinstance(e, dict)}
     inputs = {i["name"]: i for i in wf["definition"]["inputs"]}
     for field, name in _EDITABLE.items():
-        assert entries[name]["suggested"] == f"${{s01i_shop_value.rows_derived.{{i}}.sug_{name}}}", name  # {i}: the repeat's shop position
+        assert entries[name]["suggested"] == f"${{s01f_shop_value.rows_derived.{{i}}.sug_{name}}}", name  # {i}: the repeat's shop position
         assert inputs[name]["required"] is False and inputs[name]["type"] == "string", name
-    ref = {**_VALUE, "code": "89901", "status": True}
-    own = {"name": "Shop", "nameOnBill": "NHATHUOCLONGCHAU", "address": "a", "district": "d", "ward": "w",
-           "regulatedWard": "rw", "regulatedAddress": "ra"}
-    copied = _shop_value(ref_code="89901", ref=ref, fields=own, shop_type="01")
-    assert copied["sug_legal_entity"] == [ref["legalEntity"]] and copied["sug_shop_status"] == ["true"]
-    edited = _shop_value(ref_code="89901", ref=ref, fields=own, shop_type="01", e_legalEntity="099999",
-                         e_status="false")
+    given = _shop_value(given=dict(_VALUE))
+    assert given["sug_legal_entity"] == [_VALUE["legalEntity"]] and given["sug_shop_status"] == ["true"]
+    edited = _shop_value(given=dict(_VALUE), e_legalEntity="099999", e_status="false", e_wareHouseHO="80002")
     assert edited["value"]["legalEntity"] == "099999" and edited["value"]["status"] is False
-    assert edited["value"]["region"] == ref["region"] and edited["ready"] == 1
-    given = _shop_value(given=dict(_VALUE), e_wareHouseHO="80002")
-    assert given["value"]["wareHouseHO"] == "80002" and given["ready"] == 1
+    assert edited["value"]["wareHouseHO"] == "80002" and edited["value"]["region"] == _VALUE["region"]
+    assert edited["ready"] == 1
 
 
 def test_the_approver_can_type_the_shop_s_own_fields_on_the_card():
     """Owner 2026-11-25 ("cho sửa 7 trường riêng"): a ticket handed by W1-01 brings only the shop code
-    (and maybe the address); the approver types the rest on the card and the shop becomes writable. The
-    own fields are never taken from the reference shop."""
-    ref = {**_VALUE, "code": "89901", "name": "Shop tham chiếu"}
-    without = _shop_value(ref_code="89901", ref=ref, shop_type="01")
+    (and maybe the address); the approver types the rest on the card and the shop becomes writable."""
+    without = _shop_value(shop_type="01", **_CARD_COMMON)
     assert without["ready"] == 0 and without["missing"] == [
         "name", "nameOnBill", "address", "district", "ward", "regulatedWard", "regulatedAddress"]
-    typed = _shop_value(ref_code="89901", ref=ref, shop_type="01", e_name="Nhà thuốc mới", e_nameOnBill=" nhathuochope ",
+    typed = _shop_value(shop_type="01", e_name="Nhà thuốc mới", e_nameOnBill=" nhathuochope ",
                         e_address="2 Đường Mock", e_district="002", e_ward="00002", e_regulatedWard="90102",
-                        e_regulatedAddress="2 Đường Mock", e_shortName="LC MOI", e_shortAddress="2 Mock")
+                        e_regulatedAddress="2 Đường Mock", e_shortName="LC MOI", e_shortAddress="2 Mock",
+                        **_CARD_COMMON)
     assert typed["ready"] == 1 and typed["value"]["name"] == "Nhà thuốc mới"
     # sheet 4.1: tên viết tắt / địa chỉ viết tắt are typed on the card too, and shown on it
     assert typed["value"]["shortName"] == "LC MOI" and typed["value"]["shortAddress"] == "2 Mock"
     assert "Tên viết tắt: LC MOI" in typed["card_text"]
-    assert typed["value"]["legalEntity"] == ref["legalEntity"]  # the common part still comes from the reference
+    assert typed["value"]["legalEntity"] == _VALUE["legalEntity"]  # the common part typed on the card
     inputs = {i["name"]: i for i in _workflow("wf_ams_sr_05_1")["definition"]["inputs"]}
     assert not inputs["shop_address"].get("handoff_only")  # W1-01's shop_address lands on the card field
 
@@ -297,9 +293,8 @@ def test_a_given_value_writes_only_the_shop_template_fields_the_card_shows():
 
 def test_a_blank_typed_value_is_not_a_value():
     """Review P2-3: spaces only count as empty — the field stays missing."""
-    ref = {**_VALUE, "code": "89901"}
-    got = _shop_value(ref_code="89901", ref=ref, e_name="   ", e_region="  ")
-    assert "name" in got["missing"] and got["value"]["region"] == ref["region"]
+    got = _shop_value(e_name="   ", e_region="  ")
+    assert "name" in got["missing"] and "region" in got["missing"] and "region" not in got["value"]
 
 
 def test_a_given_shop_type_as_one_text_becomes_a_list():
@@ -343,7 +338,7 @@ def test_the_card_follows_the_sheet_type_and_connector_rules():
     assert entries["shop_type"].get("required") is True
     # #2648: per shop (shop k's own derived code, s01h sugConnector); shop 1 reads the same value as
     # s01c sug_connector (connector_given or derived)
-    assert entries["connector_code"]["suggested"] == "${s01i_shop_value.rows_derived.{i}.sugConnector}"
+    assert entries["connector_code"]["suggested"] == "${s01f_shop_value.rows_derived.{i}.sugConnector}"
     assert "${s01c_lookup.rows_derived.0.connector_note}" in card["payload"]["summary"]
     assert "TK TM FPT" in card["payload"]["why"] and "thông tin liên lạc" in card["payload"]["why"]
     vaccine = _lookup(shop_code="58187")
@@ -361,15 +356,13 @@ def test_card_edits_rerun_the_right_steps_and_an_empty_shop_type_refuses_approva
 
     definition = _workflow("wf_ams_sr_05_1")["definition"]
     ids = lambda names: [s["id"] for s in dependent_steps(definition["steps"], "s02_approval", names)]  # noqa: E731
-    reads = ["s01c_lookup", "s01d_find_dsms_shop", "s01e_ref_ids", "s01f_get_dsms_shop",
-             "s01g_get_dsms_master_data", "s01h_shops_in", "s01i_shop_value"]  # bản 7: + ref ids, shop list
+    reads = ["s01c_lookup", "s01d_get_dsms_master_data", "s01e_shops_in", "s01f_shop_value"]  # 1.8.0: no ref reads
     assert ids(["connector_code"]) == reads
-    # bản 3: a reference shop typed on the card re-reads it (and everything after it)
-    assert ids(["reference_shop_code"]) == reads
-    shop_value = ["s01h_shops_in", "s01i_shop_value"]
+    assert ids(["reference_shop_code"]) == []  # #2651: no reference shop any more
+    shop_value = ["s01e_shops_in", "s01f_shop_value"]
     assert ids(["shop_type"]) == shop_value and ids(["short_name"]) == shop_value
-    # shop 2..N: `<name>_<k>` is folded into shop_edits (R-17); the lookup reads it (their connector /
-    # reference shop), so it re-runs every read
+    # shop 2..N: `<name>_<k>` is folded into shop_edits (R-17); the lookup reads it (their connector),
+    # so it re-runs every read
     assert ids(["shop_edits"]) == reads
     assert set(required_missing(definition, "s02_approval", {})) == {"shop_type"}
     assert required_missing(definition, "s02_approval", {"shop_type": "FLCMOCK"}) == {}
