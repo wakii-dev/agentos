@@ -297,7 +297,9 @@ def _gateway_targets() -> dict[str, str]:
 
     values = Path(__file__).resolve().parents[2] / "infra/helm/agentos-mcp-gateway/values-local.yaml"
     doc = yaml.safe_load(values.read_text(encoding="utf-8"))
-    return {t["name"]: t["mcp"]["host"].rstrip("/").removesuffix("/mcp")
+    # The pod a target dials = its host minus the MCP path: "/mcp" (shared / Golden-2 mocks) or
+    # "/mcp/<target>" (an aegis-shaped single-server mock, e.g. lc-employee-title, #2613).
+    return {t["name"]: t["mcp"]["host"].rstrip("/").removesuffix(f"/mcp/{t['name']}").removesuffix("/mcp")
             for t in doc["agentgateway-standalone"]["config"]["mcp"]["targets"]}
 
 

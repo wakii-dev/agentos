@@ -179,9 +179,9 @@ So khớp tên cột ↔ 9 loại PII bằng **bảng alias** (vd "SĐT", "Số 
 | Comment **dưới tên Monitor** | `token_strategy: item_actor_pat` (`mcp_server_strategies: {"jira-write": "item_actor_pat"}` + `actor_from`) — Monitor phải đã lưu PAT Jira trên AgentOS; thiếu PAT ⇒ run chờ đăng nhập, **không** dùng PAT người khác | `services/runtime/tools/mcp_schema_ddl.py`, `mcp_person_pat.py` |
 
 **Câu 18 — chỉ có account, không có mã Inside thì gán assignee được không?**
-**Được.** Jira reqs.frt.vn là Server/DC: assignee gán bằng **username** (`{"name": …}`); mã Inside không
+**Được.** Jira `<jira-host>` là Server/DC: assignee gán bằng **username** (`{"name": …}`); mã Inside không
 tham gia lệnh gán. Lưu ý: nhiều username Jira **chính là mã nhân viên dạng số** (vd bảng `ams_monitors`
-có `username: "110803"`), còn tên dạng chữ (vd "ThaoPTT32") có thể **không** phải user Jira
+có `username: "<username>"` dạng số), còn tên dạng chữ (vd `<username>`) có thể **không** phải user Jira
 (đã gặp ở `ams-inc-21-1-aegis` AD-11). ⇒ Đề xuất: ô "account" = **username Jira**; mã Inside vẫn bắt
 buộc theo yêu cầu (để đối chiếu/ghi nhận); nếu gán bằng account lỗi ⇒ thử lại bằng mã Inside (vì có thể
 chính là username) ⇒ vẫn lỗi ⇒ "Cần xử lý" `assignee_not_found`. *(cần AMS đồng ý cách thử lại này)*

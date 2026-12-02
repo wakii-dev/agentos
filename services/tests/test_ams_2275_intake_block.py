@@ -384,7 +384,7 @@ def test_the_inc151_rows_answer_exactly_like_the_replaced_s00c():
 def test_the_table_carries_source_and_the_inc151_rows():
     table = _table(_w1(), TABLE)
     # #2333: 1.7.0 — + column ask (W1-01 s03b_ask_reasons; the skill does not read it)
-    assert table["version"] == "1.5.0" and "#2275" in table["description"]  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); #2377: 1.1.0 = + 2 rows SR-24.01  # #2333: = W2 1.7.0
+    assert table["version"] == "1.6.0" and "#2275" in table["description"]  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); #2377: 1.1.0 = + 2 rows SR-24.01  # #2333: = W2 1.7.0
     assert [c["name"] for c in table["columns"]] == ["use_case", "field", "label", "pattern",
                                                      "source", "ask", "tier"]  # #2086: tier = '' (labelled rule) | 'fallback'
     mine = [r for r in table["rows"] if r["use_case"] == USE_CASE]
@@ -393,7 +393,8 @@ def test_the_table_carries_source_and_the_inc151_rows():
         ("points", "điểm cần hoàn", "text"), ("image", "ảnh đính kèm", "image_attachment")]
     # #2333: the image rows of other use cases (INC-03.x, INC-07.1 …) use the same source; the
     # «ảnh/clip» rows of INC-08.1 / 11.1 / 21.1 use media_attachment (skill 1.1.0, D-B)
-    assert all(r["source"] in ("text", "image_attachment", "media_attachment")
+    # #2613: + template_attachment (the «xuất data» template file or image, check 1.3.0)
+    assert all(r["source"] in ("text", "image_attachment", "media_attachment", "template_attachment")
                for r in table["rows"])
     for r in mine:
         assert r["pattern"] == r["pattern"].lower() and not re.search(r"[^\x00-\x7f]",

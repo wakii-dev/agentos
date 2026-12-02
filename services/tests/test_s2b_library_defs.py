@@ -61,7 +61,8 @@ def test_pack_versions_moved_forward_and_stay_ho_shared():
     # 1.28.0: table_group_summary@1.1.0 one row per person (HR-16, #2343)
     # 1.29.0: portal_session_read@1.0.0 (HR-07b T-9)
     # 1.30.0: table_lookup@1.1.0 + target_readiness (#2559)
-    assert load_pack("library-table")["pack_version"] == "1.30.0"
+    # 1.31.0: ref_table_header@1.0.0 + read_ref content_kind header (#2613)
+    assert load_pack("library-table")["pack_version"] == "1.31.0"
     assert load_pack("library-text")["pack_version"] == "1.4.0"  # #2570: text_draft@1.1.0
     for pack_id in S2B_DEFS:
         assert load_pack(pack_id)["deployment"] == {"kind": "ho_shared", "tenants": list(TENANTS)}

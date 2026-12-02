@@ -777,10 +777,10 @@
     },
     "params_read_ref": {
       "type": "object",
-      "description": "Factory S2b: read an object-store REF an MCP tool returned (minio://|s3://<platform bucket>/<key>) as a table (csv_io) or a document (text layer + KB OCR path, page/region anchors). operations/read_ref.py; size-capped, fail loud.",
+      "description": "Factory S2b: read an object-store REF an MCP tool returned (minio://|s3://<platform bucket>/<key>) as a table (csv_io), a document (text layer + KB OCR path, page/region anchors) or only the column names of spreadsheet files (header: {columns, files[{name, columns}]}, no data row; spec ams-sr-data-export R-4). operations/read_ref.py; size-capped, fail loud.",
       "required": ["content_kind"],
       "properties": {
-        "content_kind": { "type": "string", "enum": ["table", "document"] },
+        "content_kind": { "type": "string", "enum": ["table", "document", "header"] },
         "format": { "type": "string", "enum": ["auto", "csv", "xlsx"], "default": "auto" },
         "columns": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/fieldName" }, "description": "table: schema check — every listed column must be present." },
         "max_rows": { "type": "integer", "minimum": 1, "maximum": 200000, "default": 50000 },

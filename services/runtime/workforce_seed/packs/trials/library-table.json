@@ -790,6 +790,63 @@
       ]
     },
     {
+      "skill_id": "ref_table_header",
+      "version": "1.0.0",
+      "params": {},
+      "objects": {
+        "minio://mock/tenants/trial/mcp/jira-files/ingest/run/abc/mau-xuat.csv": {
+          "text": "Mã cửa hàng;Tháng;Doanh thu\nCH-MOCK-01;2026-10;1000\n"
+        }
+      },
+      "inputs": {
+        "files": [
+          {
+            "ref": "minio://mock/tenants/trial/mcp/jira-files/ingest/run/abc/mau-xuat.csv",
+            "mime": "text/csv"
+          },
+          {
+            "text": "Mã cửa hàng,Ngành hàng\n",
+            "filename": "bo-sung.csv"
+          }
+        ]
+      },
+      "expect": {
+        "header": {
+          "columns": [
+            "Mã cửa hàng",
+            "Tháng",
+            "Doanh thu",
+            "Ngành hàng"
+          ],
+          "files": [
+            {
+              "name": "mau-xuat.csv",
+              "columns": [
+                "Mã cửa hàng",
+                "Tháng",
+                "Doanh thu"
+              ]
+            },
+            {
+              "name": "bo-sung.csv",
+              "columns": [
+                "Mã cửa hàng",
+                "Ngành hàng"
+              ]
+            }
+          ]
+        }
+      },
+      "refuse": [
+        {
+          "params": {
+            "max_files": 500
+          },
+          "match": "operations/0/params/max_files"
+        }
+      ]
+    },
+    {
       "skill_id": "interval_continuity",
       "version": "1.0.0",
       "params": {

@@ -82,6 +82,14 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-01</td><td><b>Review pass 2 — sửa</b>: lời từ chối = một danh sách phủ định × mọi từ confirm (AD-31, N1); ảnh vừa xác nhận vừa có
+        dữ liệu cá nhân ⇒ review <code>image_role_unclear</code> (AD-32, N2); vế câu khẳng định thắng dấu hỏi (AD-33, N4); luật cổng MCP của
+        <code>lc-employee-title</code> chỉ nhận token người dùng (AD-34, N3); bảng chức danh bỏ <code>\bdirector$</code>, <code>data_classes</code> thêm
+        <code>customer_personal_data</code>, <code>template_unreadable</code> không tệp ⇒ «không có tệp đính kèm» (AD-35, P3); dòng catalog chức danh
+        tách ra <code>docs/specs/_tools/dwf_catalog_employee_title.py</code>. OQ-14 đóng.</td></tr>
+      <tr><td>2026-12-01</td><td><b>Phase 1 implemented</b> — T-1…T-7 xong (bằng chứng ở §Tasks): library-inside 1.6.0, library-table 1.31.0,
+        library-ams-intake 1.7.0, W7 1.1.0 (wf_ams_sr_06_1 / 07_1 / 08_1 2.0.0), W1-01 1.87.0, golden Phase 1, tài liệu MCP sinh lại.
+        Quyết định tự chọn khi làm: AD-15…AD-22 (§Design). Còn T-8 (deploy + E2E + review + scan) và T-9 (A ký RAI).</td></tr>
       <tr><td>2026-12-01</td><td><b>Rev 2 — quyết định B</b> (<code>docs/requirements/ams-sr-data-export.md</code> §12):
         (1) W7 <b>không</b> ghi Jira; mọi ghi ticket (assignee, label Oshin/GORIC, PL, Epic, «1. Confirm», comment) đi qua hand-off
         W1-02 / W1-04 với đầu vào và lane có sẵn; phần W1-02 còn thiếu (phiếu bắt buộc account + mã Inside, thử lại bằng mã Inside,
@@ -90,7 +98,7 @@
         (3) Mail (gửi + đọc phản hồi) dời sang <b>Phase 2</b>; Phase 1 dừng sau phiếu AMS với review <code>mail_deferred</code> (AD-12, OQ-14).
         (4) Gắn Monitor theo đúng quy ước W1 hiện có (dòng <code>ams_use_case_fields</code> như SR-04.2), không custom; W7 chỉ giữ kiểm
         an toàn <code>monitor_missing</code>. (5) Epic: TADS-6550 · FADS-2445 · VADS-597. Sơ đồ 1, R-6…R-23, hợp đồng biên, §Tasks,
-        §Verification viết lại theo các điểm trên. <span class="gate">CHỜ <code>approve spec ams-sr-data-export</code></span></td></tr>
+        §Verification viết lại theo các điểm trên. <span class="gate">B duyệt 2026-12-01 (<code>approve spec ams-sr-data-export</code>)</span></td></tr>
       <tr><td>2026-12-01</td><td>Bản nháp đầu từ <code>docs/requirements/ams-sr-data-export.md</code> Rev 2 (template bắt buộc, có thể là ảnh;
         bảng chức danh §4.1 dùng tạm, Kế toán trưởng / Trưởng ban / Trưởng bộ phận ⇒ «Cần xử lý» <code>title_unknown</code>; thông tin
         mail là cấu hình và chạy mock). Mọi khẳng định về code đã đọc trên nhánh <code>feat/2613-ams-sr-data-export</code> (cắt từ <code>ci</code>).</td></tr>
@@ -545,7 +553,9 @@
         <b>sau</b> W7. W1-01 có thể giao <code>monitor</code> dạng email (<code>s07c_action</code>); <code>approver_from</code> nhận cả hai, nhưng W7 lấy
         username Monitor từ <code>jira_get_issue.monitor_name</code> khi giao tiếp (như SR-04.2).</td><td>1</td></tr>
       <tr><td>W7 → W1-04</td><td><code>issue_key</code>, <code>keep_status: true</code>, <code>greeting</code>, <code>reply_body</code>, <code>result</code>,
-        <code>cause</code>, <code>requester_action</code>; <code>item_key</code> <code>${issue_key}:conclusion</code>. W1-04 tự đọc Monitor, có phiếu
+        <code>cause</code>, <code>requester_action</code>; <code>item_key</code> <code>${issue_key}:reply</code>,
+        <code>item_version</code> <code>${ib_ticket.updated?}</code>, <code>single_card: true</code> (khuôn <code>wf_ams_inc_15_1</code>
+        <code>s04f_handoff</code>: ticket đổi ⇒ hỏi lại được, AD-23). W1-04 tự đọc Monitor, có phiếu
         <code>s03_approval</code>, ghi bằng PAT Monitor.</td><td>1</td></tr>
       <tr><td>Bước soạn mail ↔ phiếu R-21</td><td>Cột <code>mail_subject</code>, <code>mail_body</code>, <code>mail_attachments</code> (ref platform + tên tệp),
         <code>confirm_line</code> ↔ <code>payload.summary</code> của phiếu; Phase 2 dùng cùng cột làm đối số <code>send_mail</code>.</td><td>1</td></tr>
@@ -576,7 +586,7 @@
       <tr><td><code>ams_bod_members</code></td><td>mới</td><td>W7</td><td><code>username</code>, <code>employee_code</code>, <code>label</code> (vai trò) — từ &lt;bod-list&gt;; repo chỉ có dòng giả tới khi có.</td><td>1.0.0</td></tr>
       <tr><td><code>ams_title_rank</code></td><td>mới</td><td>W7</td><td><code>pattern</code>, <code>rank</code>, <code>verdict</code> = yes / no / unknown (bảng §4.1).</td><td>1.0.0</td></tr>
       <tr><td><code>ams_pii_column_aliases</code></td><td>mới</td><td>W7</td><td><code>pii_class</code> (9), <code>pattern</code>.</td><td>1.0.0</td></tr>
-      <tr><td><code>ams_data_export_words</code></td><td>mới</td><td>W7</td><td><code>kind</code> = confirm (Phase 1) / approve / reject (Phase 2), <code>pattern</code>.</td><td>1.0.0</td></tr>
+      <tr><td><code>ams_data_export_words</code></td><td>mới</td><td>W7</td><td><code>kind</code> = confirm / question / negation / negated / refuse (Phase 1, AD-31, AD-33); approve / reject của mail (Phase 2), <code>pattern</code>.</td><td>1.0.0</td></tr>
     </table>
     <p class="muted">Bảng pack không được chứa email, SĐT, CCCD hay họ tên dạng người (<code>pack_tables.person_like</code>) ⇒ địa chỉ mail không nằm trong bảng (OQ-1).
       W7 đọc bảng W1 qua <code>external_tables</code>.</p>
@@ -601,8 +611,8 @@
       <tr><td><code>lc-employee-title</code></td><td>Chưa có trên aegis (aegis#483)</td><td>Fixture <code>tools/mcp_mock/fixtures/lc-employee-title.json</code> <span class="new">(mới)</span>
         + Deployment/Service trong <code>infra/eks/mcp-mocks.yaml</code>; server không <code>transport: aegis</code> tới khi aegis#483 xong.</td></tr>
       <tr><td><code>ict-employee-title</code></td><td>Có trên aegis CI; mock cho golden</td><td>Fixture <code>tools/mcp_mock/fixtures/ict-employee-title.json</code> <span class="new">(mới)</span>; <code>transport: aegis</code>.</td></tr>
-      <tr><td><code>jira</code>, <code>jira-files</code></td><td>Golden offline</td><td>Bản ghi ticket giả FADS/VADS/TADS trong <code>tools/mcp_mock/fixtures/jira.json</code>,
-        <code>jira-files.json</code>.</td></tr>
+      <tr><td><code>jira</code>, <code>jira-files</code></td><td>Golden offline</td><td>Bản ghi ticket giả FADS/VADS/TADS trong <code>golden_config.mock_servers</code>
+        của chính tệp golden (<code>services/tests/fixtures/workflow_golden/wf_ams_sr_0{6,7,8}_1.jsonl</code>).</td></tr>
     </table>
 
     <h3>Dữ liệu và LLM</h3>
@@ -645,6 +655,107 @@
       <li><b>AD-13 — Người duyệt phiếu R-21 = Monitor</b> (<code>approver_from: "${monitor}"</code>, không dạng tuỳ chọn vì R-16 đã chặn Monitor trống), vai trò
         <code>ams.approver</code> — như SR-04.2. Monitor không có vai trò ⇒ <code>approver_missing</code>, run <code>failed</code> (luật của <code>approval_assignee.py</code>).</li>
       <li><b>AD-14 — AMS từ chối phiếu R-21</b> ⇒ kết thúc, không hand-off, không review (AMS đã quyết) — cùng tinh thần quyết định #2361 «từ chối thì không comment».</li>
+      <li><b>AD-15 — Thêm hai mã review <code>ticket_unread</code> và <code>title_read_failed</code></b> (khi làm T-4): lỗi đọc ticket hay lỗi gọi tool chức danh
+        là lỗi hệ thống, không bao giờ được hiểu là «không có chức danh» (fail-loud, G0 inv. 4).</li>
+      <li><b>AD-16 — Chữ từ chối làm mất hiệu lực confirm:</b> confirm có kèm chữ khớp bảng từ từ chối (<code>ams_data_export_words</code>) thì không tính là confirm hợp lệ.</li>
+      <li><b>AD-17 — Tra chức danh tối đa 10 người</b> mỗi lượt chạy (reporter + người confirm), để số lần gọi tool có trần.</li>
+      <li><b>AD-18 — Mail nêu mã ticket</b>, chưa có link ticket; link là cấu hình mail của Phase 2.</li>
+      <li><b>AD-19 — W7 tự trích <code>export_rule</code> (orchestrator chọn phương án b):</b> W1-01 không giao <code>export_rule</code> cho W7, vì như thế phải nới
+        hợp đồng hand-off của mọi đích. Đầu vào <code>export_rule</code> (tuỳ chọn) có thì dùng; trống thì bước <code>ib_rule_extract</code> chạy
+        <code>ams_use_case_detect@1.1.0</code> (cùng bước nhận diện với W1-01 <code>s02_detect</code>) trên tiêu đề + mô tả ticket.</li>
+      <li><b>AD-20 — Review <code>mail_deferred</code> chỉ khi người thật duyệt một phiếu đã mở:</b> điều kiện là
+        <code>outcome == 'card'</code> và <code>ib_card.status == 'approved'</code> và <code>decided_by</code> không phải <code>system</code> / <code>system:policy</code>;
+        phiếu không mở hoặc hệ thống tự duyệt không sinh <code>mail_deferred</code>.</li>
+      <li><b>AD-21 — Giới hạn ảnh qua đầu vào của fragment:</b> <code>image_max_bytes</code> / <code>image_max_px</code> là đầu vào của từng fragment, mặc định
+        <code>${tenant.*}</code> + <code>tenant_params</code>, không hằng số trong block.</li>
+      <li><b>AD-22 — Giữ đầu vào cũ</b> <code>export_purpose</code> / <code>period</code> / <code>attachment_id</code> / <code>requester_email</code> ở dạng không bắt buộc,
+        để pack hoàn chỉnh của các luồng khác không đổi.</li>
+      <li><b>AD-23 — Hỏi lại reporter theo phiên bản ticket (review P1-4):</b> hand-off W1-04 dùng <code>item_key</code>
+        <code>${issue_key}:reply</code> + <code>item_version</code> <code>${ib_ticket.updated?}</code> + <code>single_card: true</code>
+        như <code>wf_ams_inc_15_1</code> <code>s04f_handoff</code>; <code>:conclusion</code> (một lần, kiểu SR-04.2) làm mất lần hỏi lại thứ hai.</li>
+      <li><b>AD-24 — Ai được tính là confirm (review P1-1, thay AD-16):</b> chỉ ý kiến MỚI NHẤT của từng người; không tính reporter,
+        Monitor của ticket (đầu vào <code>monitor</code> và <code>jira_get_issue.monitor_name</code>) và tài khoản AMS (bảng W1
+        <code>ams_monitors</code> qua <code>external_tables</code>). Phần «từ chối» và «câu hỏi» của mục này được thay bởi AD-31 và AD-33
+        (review pass 2).</li>
+      <li><b>AD-25 — Dữ liệu cá nhân trên mọi ảnh (review P1-2, sửa AD-8):</b> alias dò trên chữ của mọi ảnh; ảnh có cột dữ liệu cá nhân
+        không bao giờ là ảnh confirm (vẫn là template). Ảnh vừa có chữ xác nhận vừa có dữ liệu cá nhân: xem AD-32.</li>
+      <li><b>AD-26 — lc-employee-title không qua aegis (review P1-5):</b> server không <code>transport: aegis</code> và không
+        <code>base_url</code> (pack v2 chỉ nêu <code>server_key</code>) tới khi aegis#483 xong; pod mock bỏ nhãn <code>mcp-transport: aegis</code>.
+        Lượt gọi đi qua cổng MCP của nền tảng ⇒ cổng cần target <code>lc-employee-title</code> trỏ pod mock (cấu hình cổng, ngoài pack) — unverified trên dev EKS.</li>
+      <li><b>AD-27 — Không chép dòng OCR ra mail / phiếu (review P2-1):</b> mỗi cột dữ liệu cá nhân ghi tên cột bảng tính (tối đa 40 ký tự)
+        hoặc đoạn chữ khớp alias của ảnh (đã fold_text, tối đa 40 ký tự) kèm loại dữ liệu.</li>
+      <li><b>AD-28 — Một định nghĩa tệp template (review P2-2):</b> W7 chọn tệp bằng đúng biểu thức <code>has_template</code> của
+        <code>ams_ticket_required_check@1.3.0</code> (test so chuỗi), bỏ ngưỡng 3 MB riêng (aegis thu nhỏ theo giới hạn tenant). Ticket chỉ có ảnh
+        xác nhận (không bảng tính, không ảnh template) ⇒ hand-off W1-04 xin template (<code>template-missing</code>), không phải
+        <code>template_unreadable</code>.</li>
+      <li><b>AD-29 — Lỗi hệ thống khi đọc template (review P2-3):</b> tải tệp / ảnh lỗi, đọc tên cột lỗi không mang mã
+        <code>[table_unreadable]</code>, OCR lỗi không mang <code>[image_no_text]</code> / <code>[image_bad]</code> ⇒ review
+        <code>template_read_failed</code> (dừng cả khi tệp khác đọc được: không kết luận PII trên phần đọc dở).</li>
+      <li><b>AD-30 — Mã review bổ sung (review P3):</b> <code>reporter_missing</code> (ticket không có reporter, dừng trước mọi lần đọc);
+        <code>mail_card_auto_approved</code> (phiếu đã mở nhưng hệ thống tự duyệt: <code>decided_by</code> system / system:policy hoặc
+        <code>auto_approved</code>).</li>
+      <li><b>AD-31 — Lời từ chối dựng từ một danh sách phủ định (review pass 2, N1; thay phần từ chối của AD-24):</b> bảng
+        <code>ams_data_export_words</code> có <code>kind = negation</code> (khong, chua, ko, k, hong, hok, kg, dung, thoi, khoi, khong duoc, chua duoc,
+        not, never, don't…), <code>kind = negated</code> (từ vựng từ chối của W1-01 <code>s08c_confirm_facts</code>, nguyên văn: đồng ý, confirm, cf, duyệt,
+        xoá, huỷ, chấp nhận, ok…) và <code>kind = refuse</code> (từ chối, reject). <code>ib_facts.refusal_patterns</code> = mọi cặp phủ định ×
+        (mọi từ <code>confirm</code> của bảng + <code>negated</code>) + <code>refuse</code>, dựng MỘT lần; bình luận và ảnh (<code>ib_template</code>) dùng chung.
+        Mỗi từ confirm vì thế luôn có dạng phủ định («không xác nhận», «chưa phê duyệt», «không approve», «I do not agree»), từ vựng W1-01 là tập con
+        (test chạy mọi ví dụ từ chối của W1-01 qua W7). Bỏ ràng buộc chép nguyên biểu thức W1-01 (nó chặn chính cách sửa này). Mỗi mẫu ghép ≤ 200 ký tự
+        vì <code>regex_match</code> trả False với mẫu dài hơn (test chốt).</li>
+      <li><b>AD-32 — Ảnh không rõ vai trò (review pass 2, N2):</b> ảnh vừa có chữ khớp từ confirm (kể cả câu từ chối) vừa có chữ khớp alias dữ liệu cá nhân
+        (vd email xác nhận có chữ ký số điện thoại / email) ⇒ outcome <code>image-role-unclear</code>, review <code>image_role_unclear</code>
+        (ngay sau <code>template_read_failed</code>): không kết luận ai phải confirm, không hand-off W1-04, không phiếu. Ảnh chỉ có dữ liệu cá nhân là
+        template; ảnh chỉ có chữ xác nhận (không từ chối) là ảnh confirm.</li>
+      <li><b>AD-33 — Vế câu khẳng định thắng dấu hỏi (review pass 2, N4):</b> bình luận được tách thành vế ở <code>. , ; ! ?</code>; có một vế khớp
+        từ confirm mà không khớp <code>kind = question</code> ⇒ xác nhận («Đồng ý, nhờ AMS xuất sớm giúp?»); chỉ có vế hỏi ⇒ «hỏi» («Ok chưa anh?»,
+        «Em cần xác nhận lại mục đích?»). Từ chối vẫn xét trước tiên trên cả bình luận.</li>
+      <li><b>AD-34 — Luật cổng MCP của lc-employee-title chỉ nhận token người dùng (review pass 2, N3):</b> thêm
+        <code>jwt.azp == "agentos-bff"</code> — client cấp và làm mới phiên SSO của người dùng (<code>AGENTOS_ITEM_ACTOR_OIDC_CLIENT_ID</code>), nên danh tính
+        dịch vụ <code>agentos-runtime-*</code> bị từ chối. Dev EKS thay bằng client BFF của realm CI trong <code>scripts/lib/dev-eks.sh</code>, cùng chỗ đổi
+        đường claim vai trò.</li>
+      <li><b>AD-35 — Dọn P3 (review pass 2):</b> bảng chức danh bỏ <code>\bdirector$</code>, thêm một dòng «… director» tường minh (Sales / Finance /
+        Managing …); Art / Creative Director không có dòng ⇒ <code>unknown</code>. Chữ OCR đầy đủ của ảnh template nằm trong đầu ra
+        <code>ib_image_ocr</code> (đầu ra tool, không cắt được) ⇒ chọn khai <code>customer_personal_data</code> trong <code>data_classes</code> của 3 workflow
+        (cùng mức «personal» với các lớp đã khai). <code>template_unreadable</code> khi ticket không có tệp nào ⇒ lý do ghi «không có tệp đính kèm».</li>
+      <li><b>AD-36 — Phủ định có từ chèn và phủ định tiếng Anh (review pass 3, R1; sửa AD-31):</b> bảng <code>ams_data_export_words</code> thêm
+        <code>kind = negation-gap</code> (thể, được, có, cần, phải, muốn, hoàn toàn — chữ đã fold) và phủ định tiếng Anh <code>can't</code>, <code>cannot</code>,
+        <code>won't</code>, <code>wouldn't</code>, <code>unable to</code>, <code>not able to</code>. Mẫu từ chối = phủ định + tối đa 2 từ chèn + từ đích
+        («Em không thể xác nhận», «Không có xác nhận của em», «I cannot approve»). Dấu <code>’</code> đổi thành <code>'</code> trước khi khớp, ở bình luận và chữ ảnh.
+        Để một biểu thức không vượt trần 5.000 phần tử của bộ tính biểu thức (ticket nhiều bình luận), mọi từ confirm gộp thành MỘT nhóm
+        <code>confirm_any</code>: mẫu = mỗi phủ định × (nhóm confirm, rồi từng dòng <code>negated</code>); từ chối chỉ dò trên vế có từ đích; test chốt
+        mọi mẫu ≤ 200 ký tự và một ticket 41 bình luận vẫn đọc được. Các kind mà review gọi <code>negation_gap</code> / <code>negation_raw</code> mang tên có gạch nối
+        (<code>negation-gap</code>…) vì luật chữ hiển thị (<code>pack_lint user_text</code>) coi chữ có gạch dưới là tên trường.</li>
+      <li><b>AD-37 — Từ confirm trên ảnh chỉ tính ở dòng văn xuôi (review pass 3, R2; sửa AD-8):</b> dòng chữ OCR có <code>|</code>, tab, hoặc ≥ 3 ô cách nhau
+        ≥ 2 dấu cách (<code>kind = header-line</code>) là dòng tiêu đề bảng. Ảnh có dòng tiêu đề là template; từ confirm trong dòng tiêu đề («Ngày duyệt»,
+        «Người xác nhận») không làm ảnh thành ảnh confirm. Ảnh có dòng tiêu đề và từ confirm ở dòng văn xuôi ⇒ <code>image-role-unclear</code> (như AD-32).
+        Còn lại: một dòng văn xuôi ngắn như «Trạng thái OK» vẫn là chữ xác nhận.</li>
+      <li><b>AD-38 — Bình luận quá dài (review pass 3, R3):</b> bình luận (không tính reporter / Monitor / AMS) dài hơn giới hạn chữ của
+        <code>regex_match</code> (<code>max_comment_chars</code> = <code>expr_text._MAX_REGEX_TEXT</code> = 10.000, test so hằng) không được đọc ⇒ outcome
+        <code>comment-too-long</code>, review <code>comment_too_long</code> (nêu tài khoản), không phiếu, không hand-off. Lời từ chối xét trên cả bình luận và
+        từng vế.</li>
+      <li><b>AD-39 — Câu điều kiện không phải xác nhận (review pass 3, R4):</b> <code>kind = conditional</code> (nếu, if — chữ đã fold) và
+        <code>kind = conditional-after</code> (thì đứng SAU một từ confirm, khớp chữ gốc để «Thị» không thành «thì»). Vế có từ confirm kèm điều kiện được
+        tính như vế hỏi: «Nếu sếp đồng ý thì em xuất», «Anh đồng ý thì confirm giúp em» ⇒ «hỏi». Một vế khẳng định khác vẫn thắng («Đồng ý, nếu cần thì báo em»).</li>
+      <li><b>AD-40 — Ảnh từ chối (review pass 3, R5):</b> ảnh có từ confirm và lời từ chối (<code>refused_images</code>) không là template, không là ảnh
+        confirm, không đính kèm mail. Ticket chỉ có ảnh từ chối ⇒ <code>template-missing</code> (W1-04 xin template), không phải «không đọc được». Ảnh từ chối
+        không huỷ confirm hợp lệ bằng bình luận (không biết ai là người viết trong ảnh), như AD-24 với lời từ chối của người khác.</li>
+      <li><b>AD-41 — Phủ định trùng chữ khi bỏ dấu (review pass 3, R6):</b> khỏi / hông / hổng / đừng chuyển sang <code>kind = negation-raw</code>, khớp chữ
+        gốc không phân biệt hoa thường (cả dạng gõ không dấu khoi / hong / dung): đuôi sau từ phủ định được fold rồi so với từ đích. «Giám đốc khối đồng ý»,
+        «Chị Hồng duyệt», «Số liệu đúng ok» là xác nhận; mọi ví dụ từ chối của W1-01 vẫn là từ chối. Còn lại: chữ dạng Unicode tổ hợp (NFD) của các từ này
+        không khớp; dạng gõ không dấu «hong» / «dung» vẫn tính là phủ định (an toàn).</li>
+      <li><b>AD-42 — Ảnh nhận đúng các cờ vế câu của bình luận (#2639, F3; sửa AD-33, AD-37, AD-39):</b> chữ văn xuôi của ảnh (sau khi bỏ dòng
+        tiêu đề) được tách vế ở <code>. , ; ! ?</code> và xuống dòng như bình luận; ảnh là ảnh confirm chỉ khi có một vế có từ confirm, không khớp
+        <code>ask_any</code>, không điều kiện (<code>conditional</code> / <code>conditional-after</code>), không khớp <code>status_any</code>, và cả ảnh không có lời
+        từ chối. Bảng <code>ams_data_export_words</code> thêm <code>kind = request</code> (nhờ anh / chị / sếp, xin anh / chị, anh … giúp em, vui lòng, please —
+        chữ đã fold); <code>ask_any</code> = một nhóm gồm <code>question</code> + <code>request</code>, nên lời nhờ được tính như câu hỏi ở cả bình luận và ảnh
+        («Nhờ anh xác nhận giúp em» ⇒ «hỏi»). Chữ trạng thái một dòng: chọn cách theo bảng — <code>kind = status-line</code>
+        (<code>^\s*(trang\s*thai|tinh\s*trang|status)\b</code>), vế khớp không là xác nhận, ở cả bình luận và ảnh; không dùng ngưỡng số từ. Câu «Còn lại»
+        của AD-37 («Trạng thái OK» vẫn là chữ xác nhận) bị thay. Ảnh có từ confirm mà không có vế khẳng định: có dòng tiêu đề ⇒ template; không ⇒ không vai
+        trò nào (không là template, không là ảnh confirm, không đính kèm mail; không mã review mới); ticket chỉ có ảnh như thế ⇒ <code>template-missing</code>
+        như trước. Trần 5.000 phần tử: vế ảnh chỉ dựng cho ảnh có từ confirm và không từ chối, mỗi cờ là một <code>regex_match</code> trên nhóm gộp; test
+        41 bình luận + 5 ảnh × 60 dòng đo 1.505 phần tử ở biểu thức ảnh nặng nhất (biểu thức nặng nhất vẫn là <code>part_flags</code> của bình luận, 4.073).
+        Còn lại: dấu hỏi chỉ gắn vào vế cuối, nên «Anh đồng ý chưa, em cần gấp?» có vế «Anh đồng ý chưa» không dấu hỏi và vẫn tính là xác nhận, ở bình luận
+        và ảnh như nhau (có từ trước F3).</li>
     </ol>
   </section>
 
@@ -660,14 +771,14 @@
         <td><code>services/runtime/workforce_seed/packs/library-inside.json</code>, <code>tools/mcp_mock/fixtures/ict-employee-title.json</code> <span class="new">(mới)</span>,
           <code>tools/mcp_mock/fixtures/lc-employee-title.json</code> <span class="new">(mới)</span>, <code>infra/eks/mcp-mocks.yaml</code>,
           <code>docs/specs/_tools/dwf_catalog.py</code>, <code>services/tests/test_ams_2613_tool_contracts.py</code> <span class="new">(mới)</span></td>
-        <td><code>bash scripts/test-eks.sh services/tests/test_ams_2613_tool_contracts.py services/tests/test_mcp_mock_reflects.py</code></td><td>R-6</td><td>⬜</td></tr>
+        <td><code>bash scripts/test-eks.sh services/tests/test_ams_2613_tool_contracts.py services/tests/test_mcp_mock_reflects.py</code></td><td>R-6</td><td>✅ EKS <code>tmp/test-eks/20261201-080710-2894843</code> (cổng stage 1: 1234 passed, đỏ duy nhất chờ T-5 — đã xanh)</td></tr>
       <tr><td>T-2</td><td>1</td><td>Op <code>read_ref</code> <code>content_kind: "header"</code> + skill <code>ref_table_header@1.0.0</code>.</td>
         <td><code>services/runtime/operations/read_ref.py</code>, <code>services/runtime/workforce_seed/packs/library-table.json</code>,
           <code>services/tests/test_ams_2613_ref_table_header.py</code> <span class="new">(mới)</span></td>
-        <td><code>bash scripts/test-eks.sh services/tests/test_ams_2613_ref_table_header.py services/tests/test_s2b_refs.py</code></td><td>R-4</td><td>⬜</td></tr>
+        <td><code>bash scripts/test-eks.sh services/tests/test_ams_2613_ref_table_header.py services/tests/test_s2b_refs.py</code></td><td>R-4</td><td>✅ EKS <code>tmp/test-eks/20261201-080710-2894843</code> (cổng stage 1, gồm <code>test_ams_2613_ref_table_header.py</code>)</td></tr>
       <tr><td>T-3</td><td>1</td><td><code>ams_ticket_required_check@1.3.0</code> + <code>ams_use_case_detect@1.1.0</code>.</td>
         <td><code>services/runtime/workforce_seed/packs/library-ams-intake.json</code>, <code>services/tests/test_ams_2613_required_template.py</code> <span class="new">(mới)</span></td>
-        <td><code>bash scripts/test-eks.sh services/tests/test_ams_2613_required_template.py services/tests/test_ams_2333_required_data.py</code></td><td>R-3</td><td>⬜</td></tr>
+        <td><code>bash scripts/test-eks.sh services/tests/test_ams_2613_required_template.py services/tests/test_ams_2333_required_data.py</code></td><td>R-3</td><td>✅ EKS <code>tmp/test-eks/20261201-080710-2894843</code> (cổng stage 1, gồm <code>test_ams_2613_required_template.py</code>)</td></tr>
       <tr><td>T-4</td><td>2</td><td>Viết lại W7 Phase 1: overlay (<code>deploy: false</code>, <code>include_workflows</code>, bảng W7, server Jira đọc + 2 server chức danh, tenant,
         data_classes; bỏ <code>data-warehouse</code>, <code>jira-confluence</code>, <code>mail</code>), block chung (kiểm Monitor → đọc → chức danh ∥ PII → confirm →
         hand-off W1-04 → soạn mail → phiếu AMS → <code>mail_deferred</code>), 3 fragment, pack W7 hoàn chỉnh từ hàm <code>--finish</code>, test pack.</td>
@@ -680,7 +791,7 @@
         <td><code>bash scripts/test-eks.sh services/tests/test_s1_w7_pack.py services/tests/test_ams_2613_w7_flow.py services/tests/test_pack_name_code_prefix.py</code>;
           <code>python3 scripts/pack_lint.py services/runtime/workforce_seed/packs/ams-w7-data-export.json</code> (chỉ còn finding RAI chờ T-9);
           <code>grep -c '"jira-write"\|"jira-files-write"' services/runtime/workforce_seed/packs/ams-w7-data-export.json</code> = 0</td>
-        <td>R-2, R-4…R-8, R-16, R-17, R-21…R-23</td><td>⬜</td></tr>
+        <td>R-2, R-4…R-8, R-16, R-17, R-21…R-23</td><td>✅ EKS <code>tmp/test-eks/20261201-114337-3009392</code> (w7_pack + w7_flow + golden: 123 passed); <code>tmp/test-eks/20261201-115215-3013052</code> (test_s1_w7_pack 6 passed); check_pack_versions 0; grep jira-write 0</td></tr>
       <tr><td>T-5</td><td>3</td><td>W1 (dữ liệu, không logic mới): từ khoá theo project, <code>ams_required_fields</code> 4 mục, 3 dòng <code>ams_use_case_fields</code> (khuôn SR-04.2, epic
         FADS-2445 / VADS-597 / TADS-6550), bỏ 2 luật <code>s03_evaluator</code>, pin skill mới, W1-01 1.87.0, sinh lại <code>allowed_targets</code> /
         <code>handoff_inputs</code>; cập nhật các test ghim version W1-01.</td>
@@ -690,26 +801,26 @@
           (danh sách theo <code>grep -l</code>, như commit <code>7a31b8b2</code>)</td>
         <td><code>bash scripts/test-eks.sh services/tests/test_ams_2613_w1_routing.py services/tests/test_ams_2333_required_data.py services/tests/test_ams_2332_monitor_gate_by_route.py services/tests/test_ams_2515_pl_classification.py</code>;
           sau đó <code>bash scripts/test-eks.sh services/tests -k "ams or w1 or w7" -n 8</code>, danh sách đỏ so với baseline <code>origin/ci</code></td>
-        <td>R-1, R-3, R-18</td><td>⬜</td></tr>
+        <td>R-1, R-3, R-18</td><td>✅ EKS <code>tmp/test-eks/20261201-105854-2963963</code> (459 passed, 4 đỏ cũng đỏ trên origin/ci); rộng <code>tmp/test-eks/20261201-111600-3000753</code> (không đỏ mới do T-5)</td></tr>
       <tr><td>T-6</td><td>3</td><td>Golden Phase 1 cho 3 workflow + <code>_broken</code>, bản ghi ticket mock, dòng <code>pack_goldens.json</code>.</td>
         <td><code>services/tests/fixtures/workflow_golden/wf_ams_sr_06_1.jsonl</code>, <code>…/wf_ams_sr_07_1.jsonl</code>, <code>…/wf_ams_sr_08_1.jsonl</code>,
-          ba tệp <code>…_broken.jsonl</code>, <code>tools/mcp_mock/fixtures/jira.json</code>, <code>tools/mcp_mock/fixtures/jira-files.json</code>,
+          ba tệp <code>…_broken.jsonl</code> (bản ghi ticket mock nằm trong <code>golden_config.mock_servers</code> của từng golden),
           <code>scripts/e2e/fixtures/pack_goldens.json</code>, <code>services/tests/test_ams_2613_golden.py</code> <span class="new">(mới)</span></td>
         <td><code>bash scripts/test-eks.sh services/tests/test_ams_2613_golden.py</code> (strict 1.0, broken exit ≠ 0 qua <code>services/tests/_golden_fake_engine.py</code>)</td>
-        <td>R-20</td><td>⬜</td></tr>
+        <td>R-20</td><td>✅ EKS <code>tmp/test-eks/20261201-114337-3009392</code> (<code>test_ams_2613_golden.py</code> 28 passed, broken exit ≠ 0)</td></tr>
       <tr><td>T-7</td><td>4</td><td>Tài liệu sinh ra + kiểm version; spec §Tasks; issue.</td>
         <td><code>docs/integrations/mcp-requirements.html</code>, <code>docs/integrations/mcp-requirements.xlsx</code>, <code>docs/integrations/mcp-tool-contracts.html</code>,
           <code>docs/specs/ams-sr-data-export.html</code></td>
         <td><code>python3 docs/integrations/_tools/build_mcp_requirements.py</code>; <code>python3 docs/integrations/_tools/build_mcp_tool_contracts.py</code>;
           <code>bash scripts/test-eks.sh services/tests/test_mcp_tool_contracts_doc.py</code>;
-          <code>python3 scripts/check_pack_versions.py --base origin/ci services/runtime/workforce_seed/packs/*.json</code></td><td>R-19</td><td>⬜</td></tr>
+          <code>python3 scripts/check_pack_versions.py --base origin/ci services/runtime/workforce_seed/packs/*.json</code></td><td>R-19</td><td>✅ EKS <code>tmp/test-eks/20261201-115606-3018339</code> (4 file, 68 passed); <code>check_pack_versions --base origin/ci</code> exit 0</td></tr>
       <tr><td>T-8</td><td>5</td><td>Deploy dev EKS + E2E qua lối vào thật, senior review (G8), secret scan (G9).</td>
         <td><code>docs/_handoff/ams-sr-data-export-stage-5-done.md</code> <span class="new">(mới)</span></td>
         <td><code>./scripts/deploy-fast.sh api worker</code>; <code>python -m services.runtime.ai.eval.workflow_golden_run --golden … --out tmp/workflow-golden/&lt;ts&gt;/</code>
-          qua ingress; <code>bash scripts/secret-scan.sh --staged</code>; <code>bash scripts/dc/check.sh</code></td><td>R-20</td><td>⬜</td></tr>
+          qua ingress; <code>bash scripts/secret-scan.sh --staged</code>; <code>bash scripts/dc/check.sh</code></td><td>R-20</td><td>🔄</td></tr>
       <tr><td>T-9</td><td>5 (song song)</td><td><b>A</b> ký bản RAI mới cho pack W7 1.1.0.</td>
         <td><code>docs/governance/rai/ams-w7-data-export.json</code> (A ký)</td>
-        <td><code>python3 scripts/pack_lint.py services/runtime/workforce_seed/packs/ams-w7-data-export.json</code> 0 finding</td><td>R-19</td><td>⬜</td></tr>
+        <td><code>python3 scripts/pack_lint.py services/runtime/workforce_seed/packs/ams-w7-data-export.json</code> 0 finding</td><td>R-19</td><td>⬜ (A ký)</td></tr>
     </table>
     <p class="muted">DAG Phase 1: stage 1 (T-1 ∥ T-2 ∥ T-3) → stage 2 (T-4) → stage 3 (T-5 ∥ T-6) → stage 4 (T-7) → stage 5 (T-8; T-9 do A).</p>
 
@@ -799,7 +910,7 @@
       <tr><td>OQ-6</td><td>Không lấy được chức danh của <b>người confirm</b>: như reporter hay confirm chưa hợp lệ?</td><td>Tạm AD-5</td><td>—</td></tr>
       <tr><td>OQ-7</td><td>Không approve: ngoài comment có cập nhật trường nào?</td><td>Tạm chỉ comment (R-15, Phase 2)</td><td>—</td></tr>
       <tr><td>OQ-8</td><td>W7 tự ghi Jira ở nhánh approve?</td><td><b>Đóng — B bác:</b> mọi ghi qua W1-02 / W1-04</td><td>2026-12-01</td></tr>
-      <tr><td>OQ-9</td><td>Mã nhân viên để tra Inside lấy từ đâu khi username Jira không phải mã số?</td><td>Tạm dùng username</td><td>—</td></tr>
+      <tr><td>OQ-9</td><td>Mã nhân viên để tra Inside lấy từ đâu khi username Jira không phải mã số?</td><td>Tạm dùng username; theo dõi ở issue #2636 (thông báo «Inside không có chức danh» khi chỉ là username, review pass 1 P2-4)</td><td>—</td></tr>
       <tr><td>OQ-10</td><td>Epic: <b>đã chốt</b> TADS-6550 · FADS-2445 · VADS-597. Còn mở: tên PL chính xác («Data», «GORIC») phải khớp <code>allowed_values</code> của
         <code>customfield_10530</code> trên từng project.</td><td>Epic: B 2026-12-01 · PL: —</td><td>2026-12-01</td></tr>
       <tr><td>OQ-11</td><td>Nội dung <code>&lt;bod-list&gt;</code> (username Jira + mã nhân viên) và xác nhận bảng chức danh + danh sách <code>jobTitleName</code> thật.</td><td>—</td><td>—</td></tr>
@@ -807,7 +918,7 @@
       <tr><td>OQ-13</td><td><b>B xác nhận mở rộng chung W1-02</b> (đầu vào <code>assignee_pick</code>, <code>assignee_code</code>; phiếu kết luận có 2 ô bắt buộc; kiểm account → mã
         Inside; <code>assignee_not_found</code>; comment mở đầu <code>[~assignee]</code>) — W1-02 1.57.0, dùng được cho mọi UC.</td><td>—</td><td>—</td></tr>
       <tr><td>OQ-14</td><td><b>B xác nhận cách dừng Phase 1:</b> AMS duyệt phiếu mail ⇒ run vào «Cần xử lý» <code>mail_deferred</code>, AMS gửi mail và làm tiếp bằng tay
-        (AD-12). Hay muốn dừng run ở trạng thái khác?</td><td>—</td><td>—</td></tr>
+        (AD-12). Hay muốn dừng run ở trạng thái khác?</td><td>B duyệt 2026-12-01 (approve spec) — dừng <code>mail_deferred</code></td><td>2026-12-01</td></tr>
     </table>
   </section>
 
@@ -836,7 +947,33 @@
   <h2>Reviewer Log</h2>
   <section class="card">
     <h3>Pass 1 — 2026-12-01</h3>
-    <p class="muted">Chưa review.</p>
+    <p>Senior review (strongest model) trên diff nhánh so với <code>origin/ci</code>: <b>không duyệt</b>. P1: P1-1 ai được tính là confirm (reporter /
+      Monitor / tài khoản AMS, ý kiến mới nhất, câu hỏi); P1-2 dữ liệu cá nhân chỉ dò trên ảnh template; P1-3 bảng chức danh khớp «Trợ lý Giám đốc»,
+      «manager» chung; P1-4 hỏi lại reporter một lần (<code>:conclusion</code>); P1-5 <code>lc-employee-title</code> khai aegis khi aegis chưa có;
+      P1-6 kiểm version so với <code>origin/ci</code>. P2: P2-1 mail chép dòng OCR; P2-2 định nghĩa tệp template lệch W1; P2-3 lỗi hệ thống bị coi là tệp hỏng;
+      P2-4 thông báo «Inside không có chức danh» khi chỉ là username (chưa sửa, mở issue); P2-5 dòng catalog dồn một dòng; P2-6 OQ / changelog / log chưa
+      cập nhật. P3: overlay W1, phiếu tự duyệt, reporter trống, câu cũ, danh sách tệp T-6, host nội bộ trong tài liệu yêu cầu. Sửa: AD-23…AD-30.</p>
+    <h3>Pass 2 — 2026-12-01</h3>
+    <p>P1-1…P1-6, P2-1…P2-3 và phần lớn P3 của pass 1 đã đóng (chạy lại bằng harness của nhánh). Mới: <b>N1 (P1)</b> câu phủ định của một số từ confirm
+      («không xác nhận», «chưa phê duyệt», «không approve», «I do not agree») vẫn tính là confirm, ở bình luận và ảnh; <b>N2 (P1)</b> ảnh email xác nhận có
+      chữ ký SĐT / email bị coi là template có dữ liệu cá nhân ⇒ đòi BOD sai; <b>N3 (P2)</b> luật cổng MCP của <code>lc-employee-title</code> nhận cả danh
+      tính dịch vụ; <b>N4 (P2)</b> dấu hỏi lấn lời đồng ý trong cùng bình luận. Còn mở từ pass 1: P2-4, P2-5, P2-6, P3 (catalog mô tả LC là aegis,
+      lý do «()», <code>\bdirector$</code>, <code>data_classes</code>). Sửa: AD-31…AD-35, catalog tách
+      <code>dwf_catalog_employee_title.py</code>, tài liệu MCP sinh lại, OQ-14 đóng, tài liệu yêu cầu bỏ host / username; P2-4 orchestrator mở issue
+      (không sửa trong code).</p>
+    <h3>Pass 3 — 2026-12-01</h3>
+    <p>N1–N4 và các mục mở của pass 2 đã đóng. Mới: <b>R1 (P1)</b> phủ định có từ chèn («không thể xác nhận», «không có xác nhận»), phủ định tiếng Anh
+      (can't / cannot / won't) và dấu <code>’</code> vẫn tính là confirm, ở bình luận và ảnh; <b>R2 (P1)</b> ảnh template có từ confirm trong dòng tiêu đề
+      («Ngày duyệt», «Người xác nhận») thành ảnh confirm, bỏ qua kiểm người; <b>R3 (P1)</b> bình luận dài hơn 10.000 ký tự bỏ qua kiểm từ chối (giới hạn của
+      <code>regex_match</code>) nên lời từ chối dán kèm email thành confirm; <b>R4 (P2)</b> câu điều kiện («Nếu sếp đồng ý thì…») tính là confirm;
+      <b>R5 (P2)</b> ảnh từ chối không có dữ liệu cá nhân bị coi là template và đính kèm mail; <b>R6 (P2)</b> khối / Hồng / đúng bị đọc là phủ định sau khi
+      bỏ dấu. P3: issue #2636 chưa gán người, OQ-9 chưa nối issue. Sửa: AD-36…AD-41 (dòng bảng + khối chung, không nhánh theo UC), review mới
+      <code>comment_too_long</code>, OQ-9 nối #2636; mỗi sửa có test đỏ khi gỡ (kiểm bằng cách gỡ từng dòng bảng / biểu thức). Thêm khi sửa: mẫu từ chối
+      gộp nhóm confirm và chỉ dò trên vế có từ đích, vì danh sách mẫu × từng vế vượt trần 5.000 phần tử của một biểu thức.</p>
+    <h3>F3 fixed 2026-12-02</h3>
+    <p>#2639 F3 (pass 4): ảnh «Anh đồng ý chưa?», «Nhờ anh xác nhận giúp em», «Nếu anh đồng ý thì em xuất», «Trạng thái OK» không còn là ảnh confirm
+      (trước đó ra <code>card</code>, nay <code>confirm-missing</code>); «Anh đồng ý cho xuất dữ liệu» vẫn ra <code>card</code>. Sửa: AD-42 (dòng bảng
+      <code>request</code> / <code>status-line</code> + khối chung), test đỏ khi gỡ trong <code>test_ams_2613_w7_review_fixes.py</code>.</p>
   </section>
 
 </div>
