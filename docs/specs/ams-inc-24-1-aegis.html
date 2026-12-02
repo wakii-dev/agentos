@@ -91,6 +91,7 @@
       <tr><td>2026-11-30</td><td>T-4: golden <code>wf_ams_inc_24_1</code> 21 ca + <code>_broken</code> + test. §Verification: ca g / g2 / g3 dùng <code>total</code> 60 (đọc 5 trang theo AD-7, <code>total</code> 25 không còn là «chưa xem hết»); thêm g4 (dòng luật 6 không ca nào chạm) và q2 (mốc 1900 tách khỏi q); s là test của bước <code>s01b</code>.</td></tr>
       <tr><td>2026-11-30</td><td>Chủ chốt OQ-11: dòng W1 <code>ams_required_fields</code> của INC-24.1 đi cùng MR này (1.5.0, W1-01 1.85.0) thay vì MR riêng; golden INC-24.1 chạy trên pack đã ship, không cần gắn dòng tạm.</td></tr>
       <tr><td>2026-12-02</td><td>E2E CI lượt 3 (khaidd3, Monitor 39668): <code>wf_ams_inc_24_1</code> 1.0.0 lỗi ở <code>s00b_ticket_facts</code> (<code>KeyError</code> «cần đúng một dòng mã đơn hàng», <code>run_2fa4650676344c86</code>). Gốc: 1.0.0 được publish trên CI lúc 04:49Z khi bảng đã cài là <code>ams_required_fields</code> 1.5.0 «lạ» (hash 9c96471c: 86 dòng, 0 dòng INC-24.1, từ nhánh #2613 commit 58c7e4fe, trùng số 1.5.0 với bản của #2536); phiên bản workflow đã publish giữ nguyên version bảng đã bind (<code>skill_library._bind_step_tables</code>). Sửa: <code>wf_ams_inc_24_1</code> 1.0.1, không đổi định nghĩa, để publish bind bảng mới nhất (1.6.0, 88 dòng). W1-01 vẫn hỏi đúng vì 1.88.0 bind 1.6.0.</td></tr>
+      <tr><td>2026-12-02</td><td>Chủ dừng test CI (Monitor chưa có PAT Jira hợp lệ, tester test CI). Đi lại toàn luồng offline trên <code>origin/ci</code> 246061b5 (có !983): test mới <code>services/tests/test_ams_2536_inc241_flow.py</code> (5 test, không đổi logic) — bảng <code>ams_required_fields</code> bind đủ 2 dòng INC-24.1 vào <code>s00r_required</code> của 1.0.1; ca D (thiếu mã đơn + ảnh) W1-01 hỏi Requester đúng 1 lần, lượt quét sau không hỏi lại, bổ sung xong thì chuyển <code>wf_ams_inc_24_1</code>; ca A / B / C chạy handoff thật của golden INC-24.1 qua W1-02 (0 ghi trước duyệt; A: comment + PL1.2 + TrungTM7 + 1. Confirm + 2 ảnh; B: Support Request + 2 ảnh + W1-04; C: giao lại người tạo ticket + W1-04).</td></tr>
     </table>
   </section>
 
@@ -347,6 +348,7 @@
       <tr><td><code>s_payment_phrases</code> (test <code>derive_column</code> của <code>s01b</code>, không phải ca golden)</td><td>4 tổ hợp <code>isPayment</code> / <code>isCOD</code> (gồm trống) + <code>isCOD</code> dạng chuỗi</td><td>đúng câu thanh toán từng dòng</td></tr>
     </table></div>
     <ul>
+      <li>Chuỗi W1-01 → INC-24.1 → W1-02 → W1-04 (offline, handoff thật): <code>test_ams_2536_inc241_flow.py</code>.</li>
       <li>R-1, R-11, R-12: test pack + catalog + so khoá fixture với select.</li>
       <li>R-3: test tham số hoá cổng W1 ⇔ <code>s00b</code>.</li>
       <li>R-6, R-7: mỗi ca đỏ khi gỡ đúng luật / bỏ gắn <code>+07:00</code>.</li>
