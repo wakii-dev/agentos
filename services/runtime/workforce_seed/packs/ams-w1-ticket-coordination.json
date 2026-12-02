@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2662 (2026-12-02, spec ams-sr-05-1-go-live, vận hành TADS-68071): ams_use_case_keywords 1.30.0, W1-01 1.88.2 — THÊM hai dòng SR-05.1: «Tạo, Cập nhật code shop mới» trọng số 2 (tiêu đề mẫu KSNH) và «tạo trên inside kéo data» trọng số 1 (câu mở đầu mẫu KSNH). Trước đó ticket KSNH thật không ghi «SR-05.1» chỉ có «Mã shop» 1 (cột bảng), hoà với INC-05.1 «Vaccine» 1 (cột Kho tổng Vaccine / Loại shop) và SR-12.1 «MRP» 1 (câu «kéo data MRP») nên không chọn được use case. Không đổi dòng của use case khác, không đổi bước nào của W1-01.",
     "#2641 (2026-12-01, spec ams-sr-17-1-go-live R-7): W1-01 1.86.4 — s03r_required.provided.new_region = khu vực mới W1-01 đã trích (s02_detect): ticket dạng bảng Jira (cột «Khu vực mới») không còn bị hỏi lại khu vực. Chỉ dòng SR-17.1 có trường new_region, các use case khác không đổi.",
     "#2634 (2026-12-01, spec ams-w1-04-transition-target, owner duyệt): W1-04 1.14.1 — chọn bước chuyển Jira theo trạng thái đích `to` (không theo `name`): mỗi vòng thêm s05t/s06t/s07t_target (column_derive@1.0.1) đọc ${s0Xa_jira_get_transitions.items} — chuẩn hoá NBSP/hoa thường/khoảng trắng (không bỏ dấu), bỏ id không phải số nguyên dương, nhiều id khác nhau cùng đích ⇒ không tự chọn, không chuyển lùi theo hạng trạng thái lúc đọc s01 (9. CLOSED / 10. Cancelled không bao giờ bị chuyển; trạng thái lạ chạy như cũ); s0Xc guard đọc s0Xt_target.go + id từ s0Xt_target; s07c degrade một câu s07t_target.stop_reason (trùng đích còn phía trước / chặn lùi từ 3. Testing trở đi / không có bước 3. Testing, kèm chỗ đã chuyển tới). F-2: trạng thái lúc đọc từ 3. Testing trở đi mà dừng thì câu dừng luôn là «không chuyển lùi», bất kể Jira trả bước nào (blocked_cause = start_rank >= 3). s0Xa / s0Xb (entry_by_name, follow-up bắt buộc) giữ nguyên. FADS-52910 run_4f86101b1dfe49a0: 8. Re-Open (281 In Progress→2. In Progress) không chuyển được; nay 8. Re-Open → 2. In Progress → 3. Testing. Chỉ sửa ở finished pack; overlay chỉ nâng version.",
     "#2630 (2026-12-01, vận hành FB-0059 TADS-67957): W1-01 1.86.3, ams_required_fields 1.4.3 — promo_code của SR-22.2 / SR-23.2 nhận thêm mã CTKM trần km-dddd-ddd (BU ghi «KM-1026-057» không nhãn ở mô tả / comment, như TADS-65806); escape \\u201c / \\xab trong pattern đổi thành ký tự thật để pattern (198 ký tự) không vượt trần 200 của regex_match.",
@@ -3125,6 +3126,24 @@
           "project": ""
         },
         {
+          "use_case": "SR-05.1",
+          "all_of": [
+            "(?i)tạo,?\\s+(cập\\s+nhật\\s+)?code\\s+shop\\s+mới"
+          ],
+          "none_of": [],
+          "weight": 2,
+          "project": ""
+        },
+        {
+          "use_case": "SR-05.1",
+          "all_of": [
+            "(?i)tạo\\s+trên\\s+inside\\s+kéo\\s+data"
+          ],
+          "none_of": [],
+          "weight": 1,
+          "project": ""
+        },
+        {
           "use_case": "SR-09.1",
           "all_of": [
             "(?i)phân\\ quyền\\ IAM"
@@ -3702,7 +3721,7 @@
           "project": "TADS"
         }
       ],
-      "version": "1.29.0"
+      "version": "1.30.0"
     },
     {
       "columns": [
@@ -7388,7 +7407,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.88.1"
+      "version": "1.88.2"
     },
     {
       "data_classes": [
