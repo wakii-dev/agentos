@@ -58,7 +58,7 @@ def compiled() -> dict:
 
 def test_w1_ships_the_image_and_the_23_digit_order_code_rows():
     table = next(t for t in _json(W1)["tables"] if t["name"] == "ams_required_fields")
-    assert table["version"] == "1.6.1"
+    assert table["version"] == "1.6.2"
     assert [r for r in table["rows"] if r["use_case"] == UC] == W1_ROWS
 
 
