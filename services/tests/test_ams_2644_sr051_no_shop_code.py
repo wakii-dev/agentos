@@ -80,4 +80,4 @@ def test_no_code_at_all_is_a_said_reason_never_a_silent_skip():
 
 
 def test_sr_05_1_is_bumped():
-    assert _workflow("wf_ams_sr_05_1")["version"] == "1.7.2"  # 1.7.2: #2648
+    assert _workflow("wf_ams_sr_05_1")["version"] == "1.8.0"  # 1.7.2: #2648, 1.8.0: #2651

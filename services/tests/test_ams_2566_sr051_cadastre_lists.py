@@ -44,9 +44,8 @@ def test_a_legal_entity_not_exactly_in_the_list_is_never_written_as_text():
         got = _value(legals=legals)
         assert "legalEntity" not in got["value"] and "legalEntity" in got["missing"]
         assert "AMS chọn pháp nhân trên phiếu" in got["source_text"]
-    # the reference shop's code fills the gap; the AMS's pick on the card beats everything
-    ref = {**_VALUE, "code": "89901"}
-    assert _value(legals=[], ref_code="89901", ref=ref)["value"]["legalEntity"] == ref["legalEntity"]
+    # the AMS's pick on the card fills the gap and beats everything (#2651: no reference shop)
+    assert _value(legals=[], e_legalEntity="090902")["value"]["legalEntity"] == "090902"
     assert _value(e_legalEntity="090902")["value"]["legalEntity"] == "090902"
 
 
@@ -63,9 +62,9 @@ def test_province_inside_is_filled_only_from_one_area_province():
 
 def test_the_legal_entity_list_is_read_before_the_card_as_the_monitor():
     wf = _workflow("wf_ams_sr_05_1")
-    step = next(s for s in wf["definition"]["steps"] if s["id"] == "s01g_get_dsms_master_data")
+    step = next(s for s in wf["definition"]["steps"] if s["id"] == "s01d_get_dsms_master_data")
     assert step["for_each"]["max_items"] == 3
-    shop_value = next(s for s in wf["definition"]["steps"] if s["id"] == "s01h_shops_in")  # bản 7: the lists feed the shop list
-    assert shop_value["inputs"]["rows"][0]["legals"] == "${s01g_get_dsms_master_data.items.2.items?}"
+    shop_value = next(s for s in wf["definition"]["steps"] if s["id"] == "s01e_shops_in")  # bản 7: the lists feed the shop list
+    assert shop_value["inputs"]["rows"][0]["legals"] == "${s01d_get_dsms_master_data.items.2.items?}"
     got = _lookup(description=_ticket(_row()))
     assert [i["template"] for i in got["master_lookup"]] == ["Area", "ShopType", "LegalEntity"]
