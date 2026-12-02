@@ -1,6 +1,6 @@
 {
   "pack_id": "library-lc",
-  "pack_version": "1.13.0",
+  "pack_version": "1.14.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for the Long Châu (RSA Thuốc) order / payment reads served by aegis (spec ams-inc-03-1-aegis R-1 / R-2, T-1; aegis MR !149): lc-order-read (getOrderByOrderCode — the order and its paymentRequestCode) and lc-payment-read (getPaymentRequest — the payment request and its paymentCode; getPaymentHistory — isPayment, amounts and the bank-transfer transactions).",
@@ -24,7 +24,8 @@
     "1.10.0 (agentos #2499 INC-06.1, aegis MR !388 merged 26/11/2026): one NEW definition mcp_lc_carrier_read_get_carrier_delivery (server lc-carrier-read, tool getCarrierDelivery: the status the CARRIER holds for one delivery, read live through shipment-integration-api POST /api/integration/v1/delivery/detail {providerId, deliveryId}; status is the carrier's RAW code, one code set per carrier; timeline is an object of milestone times). Outputs = output_schema keys = aegis select (partner, deliveryId, merchantOrderId, status, subStatus, service, timeline). Read L0, credential required. Carriers without a detail-order handler (Viettel Post, NhatTin, LCD, 247, VanLoi…) fail the call. Every earlier entry is unchanged. Contract test: services/tests/test_lc_carrier_library_defs.py.",
     "1.11.0 (agentos #2536 INC-24.1, spec ams-inc-24-1-aegis T-0c; aegis lc-rsa-ecom-api getOrderHistory select + 5 keys): mcp_lc_rsa_order_read_get_order_history@1.1.0 — 1.0.0 (kept byte-identical, every workflow that pins it unchanged) + the optional outputs ecomDisplay, fulfilment, pushedShopAt, ecomSource, pushSourceType (after orderChanel, the aegis select order; a compatible minor). Contract test: services/tests/test_lc_order_voucher_points_library_defs.py.",
     "1.12.0 (agentos #2536 INC-24.1, spec ams-inc-24-1-aegis R-12 / T-0d; aegis MR !438 merged 27/11/2026 + arg page aegis#468): one NEW definition mcp_lc_rsa_ecom_assignment_read_get_order_tickets (server lc-rsa-ecom-assignment-read, tool getOrderTickets: the tickets of the RSA Ecom Phân công screen for one order code, GET es/tickets?perPage=10&queryKey=<orderCode>[&page=]; order_code → orderCode, optional page → page, left out of the call when absent = page 1). The search is free text: a caller keeps the rows whose refCode equals the order code. Outputs = output_schema keys = aegis select (total, tickets). Read L0, credential required. Every earlier entry is unchanged. Contract test: services/tests/test_lc_ecom_assignment_library_defs.py.",
-    "#2645 (INC-19.1 Bước 4.2, aegis MR !465 lc-be-myself-service, chỉ CI): + mcp_lc_fund_report_read_get_fund_report@1.0.0 on the new server lc-fund-report-read (BE MySelf POST /api/v1/fund-report, the RSA Web «Báo cáo quỹ»; window ≤ 3 days; allowlist without employee / free text, checked on a real CI answer 02/12/2026). Mock fixture tools/mcp_mock/fixtures/lc-fund-report-read.json. library-lc 1.13.0."
+    "#2645 (INC-19.1 Bước 4.2, aegis MR !465 lc-be-myself-service, chỉ CI): + mcp_lc_fund_report_read_get_fund_report@1.0.0 on the new server lc-fund-report-read (BE MySelf POST /api/v1/fund-report, the RSA Web «Báo cáo quỹ»; window ≤ 3 days; allowlist without employee / free text, checked on a real CI answer 02/12/2026). Mock fixture tools/mcp_mock/fixtures/lc-fund-report-read.json. library-lc 1.13.0.",
+    "#INC-06.1 carrier-status (NTSALES-7089, aegis MR !464 lc-be-helpdesk-service): + mcp_lc_carrier_status_read_get_carrier_delivery_status@1.0.0 on the new server lc-carrier-status-read (BE Helpdesk GET /api/v1/shipments/carrier-delivery-status?orderCode=: newest booking of the order, read live at Grab / Ahamove / GHN / Xanh SM; same keys as lc-carrier-read + statusNote). Mock fixture tools/mcp_mock/fixtures/lc-carrier-status-read.json. library-lc 1.14.0.11.0 is held by the INC-19.1 Báo cáo quỹ branch #2645). lc-carrier-read stays until the new tool runs on PROD."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -2209,6 +2210,93 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:lc-fund-report-read.getFundReport"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_carrier_status_read_get_carrier_delivery_status",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-carrier-status-read",
+      "tools": [
+        "getCarrierDeliveryStatus"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "order_code",
+          "description": "Mã đơn hàng Long Châu (23 chữ số, không dấu cách)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_carrier_status_read_get_carrier_delivery_status",
+        "name": "Trạng thái vận đơn tại nhà vận chuyển theo mã đơn (aegis, BE Helpdesk)",
+        "skill_type": "fetch",
+        "mission": "Đọc trạng thái vận đơn MỚI NHẤT của một đơn Long Châu ngay tại nhà vận chuyển, theo mã đơn, qua aegis (lc-carrier-status-read, BE Helpdesk GET /api/v1/shipments/carrier-delivery-status, NTSALES-7089): partner, deliveryId, merchantOrderId, status (mã THÔ của hãng), statusNote (ý nghĩa tiếng Việt, có thể null), subStatus, service, timeline (create, allocate, pickup, dropoff, completed, cancel, return, fail) — chỉ đọc; chỉ Grab, Ahamove, GHN, Xanh SM; 404 NO_SHIPMENT (chưa có vận đơn) / 422 CARRIER_UNSUPPORTED (hãng chưa hỗ trợ) / 502-504 ⇒ chưa đọc được trạng thái hãng. Người gọi cần role Support_87333 hoặc AMS (app 87333).",
+        "inputs": [
+          {
+            "name": "order_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã đơn hàng Long Châu (23 chữ số, không dấu cách)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "partner",
+            "type": "string"
+          },
+          {
+            "name": "deliveryId",
+            "type": "string"
+          },
+          {
+            "name": "merchantOrderId",
+            "type": "string"
+          },
+          {
+            "name": "status",
+            "type": "string"
+          },
+          {
+            "name": "statusNote",
+            "type": "string"
+          },
+          {
+            "name": "subStatus",
+            "type": "string"
+          },
+          {
+            "name": "service",
+            "type": "string"
+          },
+          {
+            "name": "timeline",
+            "type": "object"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_carrier_delivery_status",
+            "kind": "fetch",
+            "description": "Đọc trạng thái vận đơn MỚI NHẤT của một đơn Long Châu ngay tại nhà vận chuyển, theo mã đơn, qua aegis (lc-carrier-status-read, BE Helpdesk GET /api/v1/shipments/carrier-delivery-status, NTSALES-7089): partner, deliveryId, merchantOrderId, status (mã THÔ của hãng), statusNote (ý nghĩa tiếng Việt, có thể null), subStatus, service, timeline (create, allocate, pickup, dropoff, completed, cancel, return, fail) — chỉ đọc; chỉ Grab, Ahamove, GHN, Xanh SM; 404 NO_SHIPMENT (chưa có vận đơn) / 422 CARRIER_UNSUPPORTED (hãng chưa hỗ trợ) / 502-504 ⇒ chưa đọc được trạng thái hãng. Người gọi cần role Support_87333 hoặc AMS (app 87333).",
+            "params": {
+              "source": "mcp",
+              "server": "lc-carrier-status-read",
+              "tool": "getCarrierDeliveryStatus",
+              "idempotency": "none",
+              "arguments": {
+                "orderCode": "${order_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-carrier-status-read.getCarrierDeliveryStatus"
         }
       }
     }

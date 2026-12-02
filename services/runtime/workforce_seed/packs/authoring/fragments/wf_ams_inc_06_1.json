@@ -471,7 +471,7 @@
       "mcp_server_strategies": {
         "lc-rsa-order-read": "item_actor_sso",
         "lc-shipment-read": "item_actor_sso",
-        "lc-carrier-read": "item_actor_sso"
+        "lc-carrier-status-read": "item_actor_sso"
       },
       "name": "INC-06.1 - Lệch trạng thái giao hàng ĐH ↔ NVC",
       "result_steps": [
@@ -721,11 +721,11 @@
             "derivations": [
               {
                 "as": "carriers",
-                "expr": "[{'order_code': o['order_code'], 'delivery_id': o['delivery_id'], 'provider': cell_text(map_value('provider', p)), 'provider_name': cell_text(map_value('provider_name', p)) or o['carrier'], 'provider_id': cell_text(map_value('provider_id', p)), 'readable': 1 if not_null(p) and (num(map_value('detail_read', p)) or 0) == 1 and cell_text(map_value('provider_id', p)) != '' else 0} for o in (col['orders'] or []) if o['found'] == 1 and o['delivery_id'] != '' for p in [([x for x in (col['providers'] or []) if cell_text(map_value('carrier_code', x)) != '' and cell_text(map_value('carrier_code', x)) == o['carrier_code']] or [x for x in (col['providers'] or []) if cell_text(map_value('name_key', x)) != '' and cell_text(map_value('name_key', x)) == fold_text(text_replace(o['carrier'], ' ', ''))] or [None])[0]]]"
+                "expr": "[{'order_code': o['order_code'], 'delivery_id': o['delivery_id'], 'provider': cell_text(map_value('provider', p)), 'provider_name': cell_text(map_value('provider_name', p)) or o['carrier'], 'provider_id': cell_text(map_value('provider_id', p)), 'readable': 1 if not_null(p) and (num(map_value('detail_read', p)) or 0) == 1 else 0} for o in (col['orders'] or []) if o['found'] == 1 and o['delivery_id'] != '' for p in [([x for x in (col['providers'] or []) if cell_text(map_value('carrier_code', x)) != '' and cell_text(map_value('carrier_code', x)) == o['carrier_code']] or [x for x in (col['providers'] or []) if cell_text(map_value('name_key', x)) != '' and cell_text(map_value('name_key', x)) == fold_text(text_replace(o['carrier'], ' ', ''))] or [None])[0]]]"
               },
               {
                 "as": "carrier_lookup",
-                "expr": "[{'provider_id': c['provider_id'], 'delivery_id': c['delivery_id'], 'monitor_email': cell_text(col['monitor_email'])} for c in col['carriers'] if c['readable'] == 1]"
+                "expr": "[{'order_code': c['order_code'], 'monitor_email': cell_text(col['monitor_email'])} for c in col['carriers'] if c['readable'] == 1]"
               },
               {
                 "as": "carrier_codes",
@@ -742,7 +742,7 @@
             "version": "1.0.1"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#4.3",
-          "title": "Nhà vận chuyển của từng vận đơn (4.3): mã hãng / tên hãng RSA → mã nhà cung cấp tích hợp (bảng ams_carrier_providers); hãng chưa hỗ trợ đọc chi tiết thì không gọi",
+          "title": "Nhà vận chuyển của từng vận đơn (4.3): mã hãng / tên hãng RSA → hãng trong bảng ams_carrier_providers (để so theo bảng pha trạng thái); hãng chưa hỗ trợ đọc chi tiết thì không gọi",
           "type": "ai_generated"
         },
         {
@@ -759,15 +759,14 @@
           "guard": "s02c_carrier_lookup.rows_derived.0.n_carrier",
           "id": "s02d_get_carrier_delivery",
           "params": {
-            "provider_id": "${lookup.provider_id}",
-            "delivery_id": "${lookup.delivery_id}"
+            "order_code": "${lookup.order_code}"
           },
           "skill_ref": {
-            "skill_id": "mcp_lc_carrier_read_get_carrier_delivery",
+            "skill_id": "mcp_lc_carrier_status_read_get_carrier_delivery_status",
             "version": "1.0.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#4.3",
-          "title": "Đọc trạng thái thật của vận đơn ở nhà vận chuyển — aegis lc-carrier-read, bằng phiên đăng nhập của Monitor (4.3)",
+          "title": "Đọc trạng thái vận đơn mới nhất của đơn ngay tại nhà vận chuyển — aegis lc-carrier-status-read (BE Helpdesk, NTSALES-7089), theo mã đơn, bằng phiên đăng nhập của Monitor (4.3)",
           "type": "ai_generated"
         },
         {
@@ -807,11 +806,11 @@
               },
               {
                 "as": "cfacts",
-                "expr": "[{'order_code': o['order_code'], 'provider_name': cell_text(map_value('provider_name', k)) or o['carrier'], 'readable': 1 if not_null(k) and k['readable'] == 1 and not_null(m) and m['c_failed'] == 0 and not_null(m['cr']) else 0, 'car_status': cell_text(map_value('status', m['cr'])) if not_null(m) and not_null(m['cr']) else '', 'car_sub': cell_text(map_value('subStatus', m['cr'])) if not_null(m) and not_null(m['cr']) else '', 'car_at': ((text_replace(sorted(ts)[-1][:16], 'T', ' ') + (' UTC' if sorted(ts)[-1][-1:] == 'Z' else '')) if len(ts) > 0 else ''), 'rsa_phase': ([cell_text(map_value('phase', r)) for r in (col['phases'] or []) if cell_text(map_value('source', r)) == 'rsa' and cell_text(map_value('status', r)) == upper_text(o['rsa_code'])] or [''])[0], 'car_phase': ([cell_text(map_value('phase', r)) for r in (col['phases'] or []) if cell_text(map_value('source', r)) == cell_text(map_value('provider', k)) and cell_text(map_value('status', r)) == upper_text(cs) and cell_text(map_value('sub_status', r)) == upper_text(cb)] or [cell_text(map_value('phase', r)) for r in (col['phases'] or []) if cell_text(map_value('source', r)) == cell_text(map_value('provider', k)) and cell_text(map_value('status', r)) == upper_text(cs) and cell_text(map_value('sub_status', r)) == ''] or [''])[0] if cs != '' else ''} for o in (col['orders'] or []) for k in [([x for x in (col['carriers'] or []) if x['order_code'] == o['order_code']] or [None])[0]] for m in [([x for x in col['cmap'] if x['order_code'] == o['order_code']] or [None])[0]] for cs in [cell_text(map_value('status', m['cr'])) if not_null(m) and not_null(m['cr']) else ''] for cb in [cell_text(map_value('subStatus', m['cr'])) if not_null(m) and not_null(m['cr']) else ''] for ts in [[cell_text(v) for v in [map_value(t, map_value('timeline', m['cr'])) for t in ['create', 'allocate', 'pickup', 'dropoff', 'completed', 'cancel', 'return', 'fail']] if cell_text(v) != ''] if not_null(m) and not_null(m['cr']) and not_null(map_value('timeline', m['cr'])) else []]]"
+                "expr": "[{'order_code': o['order_code'], 'provider_name': cell_text(map_value('provider_name', k)) or o['carrier'], 'readable': 1 if not_null(k) and k['readable'] == 1 and not_null(m) and m['c_failed'] == 0 and not_null(m['cr']) and (cell_text(map_value('deliveryId', m['cr'])) == '' or cell_text(map_value('delivery_id', k)) == '' or cell_text(map_value('deliveryId', m['cr'])) == cell_text(map_value('delivery_id', k))) else 0, 'car_status': cell_text(map_value('status', m['cr'])) if not_null(m) and not_null(m['cr']) else '', 'car_sub': cell_text(map_value('subStatus', m['cr'])) if not_null(m) and not_null(m['cr']) else '', 'car_note': cell_text(map_value('statusNote', m['cr'])) if not_null(m) and not_null(m['cr']) else '', 'car_at': ((text_replace(sorted(ts)[-1][:16], 'T', ' ') + (' UTC' if sorted(ts)[-1][-1:] == 'Z' else '')) if len(ts) > 0 else ''), 'rsa_phase': ([cell_text(map_value('phase', r)) for r in (col['phases'] or []) if cell_text(map_value('source', r)) == 'rsa' and cell_text(map_value('status', r)) == upper_text(o['rsa_code'])] or [''])[0], 'car_phase': ([cell_text(map_value('phase', r)) for r in (col['phases'] or []) if cell_text(map_value('source', r)) == cell_text(map_value('provider', k)) and cell_text(map_value('status', r)) == upper_text(cs) and cell_text(map_value('sub_status', r)) == upper_text(cb)] or [cell_text(map_value('phase', r)) for r in (col['phases'] or []) if cell_text(map_value('source', r)) == cell_text(map_value('provider', k)) and cell_text(map_value('status', r)) == upper_text(cs) and cell_text(map_value('sub_status', r)) == ''] or [''])[0] if cs != '' else ''} for o in (col['orders'] or []) for k in [([x for x in (col['carriers'] or []) if x['order_code'] == o['order_code']] or [None])[0]] for m in [([x for x in col['cmap'] if x['order_code'] == o['order_code']] or [None])[0]] for cs in [cell_text(map_value('status', m['cr'])) if not_null(m) and not_null(m['cr']) else ''] for cb in [cell_text(map_value('subStatus', m['cr'])) if not_null(m) and not_null(m['cr']) else ''] for ts in [[cell_text(v) for v in [map_value(t, map_value('timeline', m['cr'])) for t in ['create', 'allocate', 'pickup', 'dropoff', 'completed', 'cancel', 'return', 'fail']] if cell_text(v) != ''] if not_null(m) and not_null(m['cr']) and not_null(map_value('timeline', m['cr'])) else []]]"
               },
               {
                 "as": "facts",
-                "expr": "[{'use_case': col['use_case'], 'project': col['project'], 'order_code': o['order_code'], 'state': ('read_failed' if (o['failed'] == 1 and o['refused'] == 0) or (not_null(r) and r['b_failed'] == 1) else 'order_not_found' if o['found'] == 0 else 'no_shipment' if o['planning_id'] == '' else 'shipment_missing' if (num(map_value('count', r['bk'] if not_null(r) else None)) or 0) == 0 else 'rsa_shipment_mismatch' if cell_text(map_value('statusCode', r['bk'] if not_null(r) else None)) != o['rsa_code'] else 'carrier_unreadable' if not not_null(q) or q['readable'] == 0 or q['car_phase'] == '' or q['rsa_phase'] == '' else 'carrier_mismatch' if q['car_phase'] != q['rsa_phase'] else 'carrier_match'), 'status_name': o['status_name'], 'rsa_code': o['rsa_code'], 'ship_code': cell_text(map_value('statusCode', r['bk'])) if not_null(r) and not_null(r['bk']) else '', 'ship_at': (text_replace(cell_text(map_value('statusLasttime', r['bk']))[:16], 'T', ' ') + (' UTC' if cell_text(map_value('statusLasttime', r['bk']))[-1:] == 'Z' else '')) if not_null(r) and not_null(r['bk']) else '', 'carrier': o['carrier'], 'tracking': o['tracking'], 'rsa_name': o['rsa_name'], 'rsa_at': o['rsa_at'], 'provider_name': cell_text(map_value('provider_name', q)) or o['carrier'], 'car_status': cell_text(map_value('car_status', q)), 'car_sub': cell_text(map_value('car_sub', q)), 'car_at': cell_text(map_value('car_at', q)), 'car_phase': cell_text(map_value('car_phase', q))} for o in (col['orders'] or []) for r in [([x for x in col['bmap'] if x['order_code'] == o['order_code']] or [None])[0]] for q in [([x for x in col['cfacts'] if x['order_code'] == o['order_code']] or [None])[0]]]"
+                "expr": "[{'use_case': col['use_case'], 'project': col['project'], 'order_code': o['order_code'], 'state': ('read_failed' if (o['failed'] == 1 and o['refused'] == 0) or (not_null(r) and r['b_failed'] == 1) else 'order_not_found' if o['found'] == 0 else 'no_shipment' if o['planning_id'] == '' else 'shipment_missing' if (num(map_value('count', r['bk'] if not_null(r) else None)) or 0) == 0 else 'rsa_shipment_mismatch' if cell_text(map_value('statusCode', r['bk'] if not_null(r) else None)) != o['rsa_code'] else 'carrier_unreadable' if not not_null(q) or q['readable'] == 0 or q['car_phase'] == '' or q['rsa_phase'] == '' else 'carrier_mismatch' if q['car_phase'] != q['rsa_phase'] else 'carrier_match'), 'status_name': o['status_name'], 'rsa_code': o['rsa_code'], 'ship_code': cell_text(map_value('statusCode', r['bk'])) if not_null(r) and not_null(r['bk']) else '', 'ship_at': (text_replace(cell_text(map_value('statusLasttime', r['bk']))[:16], 'T', ' ') + (' UTC' if cell_text(map_value('statusLasttime', r['bk']))[-1:] == 'Z' else '')) if not_null(r) and not_null(r['bk']) else '', 'carrier': o['carrier'], 'tracking': o['tracking'], 'rsa_name': o['rsa_name'], 'rsa_at': o['rsa_at'], 'provider_name': cell_text(map_value('provider_name', q)) or o['carrier'], 'car_status': cell_text(map_value('car_status', q)), 'car_sub': cell_text(map_value('car_sub', q)), 'car_note': cell_text(map_value('car_note', q)), 'car_at': cell_text(map_value('car_at', q)), 'car_phase': cell_text(map_value('car_phase', q))} for o in (col['orders'] or []) for r in [([x for x in col['bmap'] if x['order_code'] == o['order_code']] or [None])[0]] for q in [([x for x in col['cfacts'] if x['order_code'] == o['order_code']] or [None])[0]]]"
               },
               {
                 "as": "n_orders",
@@ -1048,7 +1047,7 @@
               },
               {
                 "as": "order_lines",
-                "expr": "[('- Đơn ' + cell_text(map_value('order_code', m)) + ': ' + (('RSA giao hàng «' + (cell_text(map_value('rsa_name', f)) or cell_text(map_value('rsa_code', f)) or 'chưa có vận đơn') + '»' + ((' (' + cell_text(map_value('rsa_code', f)) + ((', lúc ' + cell_text(map_value('rsa_at', f))) if cell_text(map_value('rsa_at', f)) != '' else '') + ')') if cell_text(map_value('rsa_code', f)) != '' else '') + ((', shipment ' + cell_text(map_value('ship_code', f)) + ((' (lúc ' + cell_text(map_value('ship_at', f)) + ')') if cell_text(map_value('ship_at', f)) != '' else '')) if cell_text(map_value('ship_code', f)) != '' else '') + ((', nhà vận chuyển ' + cell_text(map_value('provider_name', f)) + ' «' + cell_text(map_value('car_status', f)) + ((' / ' + cell_text(map_value('car_sub', f))) if cell_text(map_value('car_sub', f)) != '' else '') + '»' + ((' (lúc ' + cell_text(map_value('car_at', f)) + ')') if cell_text(map_value('car_at', f)) != '' else '')) if cell_text(map_value('car_status', f)) != '' else ((', hãng ' + cell_text(map_value('provider_name', f))) if cell_text(map_value('provider_name', f)) != '' else '')) + ((', mã vận đơn ' + cell_text(map_value('tracking', f))) if cell_text(map_value('tracking', f)) != '' else '')) if cell_text(map_value('check_id', m)) not in ('order_not_found', 'read_failed') else ('chưa đọc được' if cell_text(map_value('check_id', m)) == 'read_failed' else 'RSA không trả đơn')) + ' ⇒ ' + cell_text(map_value('reason', m)) + '.') for m in col['rows'] for f in [([x for x in (col['facts'] or []) if cell_text(map_value('order_code', x)) == cell_text(map_value('order_code', m))] or [None])[0]]]"
+                "expr": "[('- Đơn ' + cell_text(map_value('order_code', m)) + ': ' + (('RSA giao hàng «' + (cell_text(map_value('rsa_name', f)) or cell_text(map_value('rsa_code', f)) or 'chưa có vận đơn') + '»' + ((' (' + cell_text(map_value('rsa_code', f)) + ((', lúc ' + cell_text(map_value('rsa_at', f))) if cell_text(map_value('rsa_at', f)) != '' else '') + ')') if cell_text(map_value('rsa_code', f)) != '' else '') + ((', shipment ' + cell_text(map_value('ship_code', f)) + ((' (lúc ' + cell_text(map_value('ship_at', f)) + ')') if cell_text(map_value('ship_at', f)) != '' else '')) if cell_text(map_value('ship_code', f)) != '' else '') + ((', nhà vận chuyển ' + cell_text(map_value('provider_name', f)) + ' «' + cell_text(map_value('car_status', f)) + ((' / ' + cell_text(map_value('car_sub', f))) if cell_text(map_value('car_sub', f)) != '' else '') + '»' + ((' — ' + cell_text(map_value('car_note', f))) if cell_text(map_value('car_note', f)) != '' else '') + ((' (lúc ' + cell_text(map_value('car_at', f)) + ')') if cell_text(map_value('car_at', f)) != '' else '')) if cell_text(map_value('car_status', f)) != '' else ((', hãng ' + cell_text(map_value('provider_name', f))) if cell_text(map_value('provider_name', f)) != '' else '')) + ((', mã vận đơn ' + cell_text(map_value('tracking', f))) if cell_text(map_value('tracking', f)) != '' else '')) if cell_text(map_value('check_id', m)) not in ('order_not_found', 'read_failed') else ('chưa đọc được' if cell_text(map_value('check_id', m)) == 'read_failed' else 'RSA không trả đơn')) + ' ⇒ ' + cell_text(map_value('reason', m)) + '.') for m in col['rows'] for f in [([x for x in (col['facts'] or []) if cell_text(map_value('order_code', x)) == cell_text(map_value('order_code', m))] or [None])[0]]]"
               },
               {
                 "as": "conclusion_sentence",
@@ -1159,7 +1158,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.3.0"
+    "version": "2.4.1"
   },
   "include_blocks": [
     {
@@ -1190,6 +1189,17 @@
       "delegation_level": "L0",
       "display_name": "Long Châu — trạng thái vận đơn ở nhà vận chuyển",
       "server_key": "lc-carrier-read",
+      "token_strategy": "user",
+      "transport": "aegis"
+    },
+    {
+      "allow_tools": [
+        "getCarrierDeliveryStatus"
+      ],
+      "base_url": "http://mcp-mock-lc-carrier-status-read.agentos.svc.cluster.local:8000/mcp/lc-carrier-status-read",
+      "delegation_level": "L0",
+      "display_name": "Long Châu — trạng thái vận đơn tại hãng (BE Helpdesk)",
+      "server_key": "lc-carrier-status-read",
       "token_strategy": "user",
       "transport": "aegis"
     }
