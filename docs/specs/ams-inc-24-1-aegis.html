@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>INC-24.1 đơn ecom đã thanh toán / đẩy COD / hoàn tất vẫn phân công về sale ecom — RSA Ecom Long Châu qua aegis</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 920px; margin: 0 auto; }
+  h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  .tw { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .fnode.bad { border-color: var(--err); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-accent::before { background: var(--accent); }
+  .legend .l-err::before { background: var(--err); }
+  .ladder { display: grid; grid-template-columns: 34px 1fr 1fr; gap: 0; margin: 14px 0; font-size: 13px; }
+  .ladder > div { padding: 9px 12px; border-bottom: 1px solid var(--line); }
+  .ladder .n { color: var(--muted); font-weight: 600; text-align: center; }
+  .ladder .hd { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
+  .ladder .stop { border-left: 3px solid var(--warn); }
+  .ladder .pl { border-left: 3px solid var(--err); }
+  .ladder .reply { border-left: 3px solid var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>INC-24.1 đơn ecom đã thanh toán / đẩy COD / hoàn tất vẫn phân công về sale ecom — RSA Ecom Long Châu qua aegis</h1>
+  <div class="sub">Spec slug <code>ams-inc-24-1-aegis</code> · Issue GitLab #2536 · Born 2026-11-27 · Tenant <code>long_chau</code>, project TADS · Workflow mới <code>wf_ams_inc_24_1</code> (pack W2 <code>ams-w2-order-payment-investigation</code>)</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-27</td><td>Bản nháp đầu từ issue #2536, đặc tả <code>AMS-Top20-usecase-v02</code> (sheet «Use case» dòng 33, sheet «Bước» dòng 131–134), AMS_OQ inc-24.1-Q-2..Q-4 (AMS trả lời 27/11), aegis MR !438 (<code>lc-rsa-ecom-assignment-read.getOrderTickets</code>, chưa merge) và thăm dò chỉ đọc trên CI (§Context «T-0»). Khuôn INC-14.1 / INC-21.1.</td></tr>
+      <tr><td>2026-11-27</td><td>Senior review lượt 1 (G8, Reviewer Log Pass 1): sửa 2 P1 (so giờ chuyển sang bước <code>column_derive</code> <code>s02c_compare</code> vì <code>rule_table_decision</code> chỉ so cột với hằng; phiếu khớp không có giờ phân công ⇒ dừng cho AMS thay vì «không lỗi») và các P2/P3: thứ tự bảng luật mới (trường đơn trống ⇒ dừng; ngoài tập trạng thái / nguồn ⇒ không lỗi trước khi gọi màn Phân công), <code>total</code> &gt; 10, biểu thức gắn <code>+07:00</code>, từ khoá W1, bảng câu thanh toán, <code>data_classes</code>, lọc <code>type</code>, OQ chặn.</td></tr>
+      <tr><td>2026-11-27</td><td>Chủ <b>đã duyệt</b> (<code>approve spec ams-inc-24-1-aegis</code>). Trả lời OQ-1, OQ-2, OQ-3 và một phần OQ-4 từ mã web RSA Ecom CI (bundle công khai của <code>ci-rsa-ecom.frt.vn</code>) và 24 lời gọi <code>getOrderHistory</code> thật đã lưu trên CI (§Context «T-0»). Hệ quả: tool aegis <code>getOrderHistory</code> chưa trả «Thời gian đẩy đơn» và cờ «đã đẩy đơn» ⇒ cần sửa <code>response.select</code> bên aegis (OQ-13, T-0c, <b>ngoài phạm vi đã duyệt — chờ chủ ký</b>). Sheet Google / file SharePoint AMS-Top20 không thêm câu trả lời nào.</td></tr>
+      <tr><td>2026-12-01</td><td>Rebase lần 2 lên <code>origin/ci</code> 29b491b (#2604 W1-01 1.86.0 / W1-02 1.56.0, SR-13.1 từ khoá 1.27.0, SR-24.01 1.4.0 ⇒ pack W2 0.7.17 / <code>ams_w2_conclusions</code> 1.45.0): nâng lên W1-01 <b>1.87.0</b>, <code>ams_use_case_keywords</code> <b>1.28.0</b>, pack W2 <b>0.7.18</b>, <code>ams_w2_conclusions</code> <b>1.46.0</b>; routes 1.17.0 / fields 1.32.0 / <code>ams_required_fields</code> 1.5.0 giữ nguyên. EKS 172 file test chạm: 87 đỏ, đúng 87 đỏ sẵn trên ci 29b491b (không đỏ mới).</td></tr>
+      <tr><td>2026-12-01</td><td>Rebase lần 3 lên <code>origin/ci</code> 71f21b01 (#2623 SR-24.1 1.4.1 + #2619 SR-22.1 1.4.2 đã chiếm pack W2 0.7.18; #2607 SR-17.1 đưa W1-01 lên 1.86.2, <code>ams_required_fields</code> 1.4.2): pack W2 nâng <b>0.7.19</b> (pack + authoring + 8 test ghim); W1-01 1.87.0, từ khoá 1.28.0, <code>ams_required_fields</code> 1.5.0, <code>ams_w2_conclusions</code> 1.46.0 vẫn trên ci. Chưa chạy lại EKS (chờ chủ quyết F2).</td></tr>
+      <tr><td>2026-12-01</td><td>Chủ duyệt F2: <code>none_of</code> INC-24.02 của hai dòng từ khoá INC-24.1 mở rộng thành <code>(?i)(?&lt;![^\W_])(không|chưa|ko|k)\s+((tự\s+(động\s+)?)|(được\s+))*phân\s+công</code> (§Design cập nhật); test định tuyến +4 câu «không được tự / chưa tự động / ko / k phân công», golden W1-01 +2 ca <code>route_inc2402_no_self_assign_…</code> / <code>route_inc2402_short_ko_…</code>. Bảng từ khoá vẫn 1.28.0 (chưa phát hành trên ci).</td></tr>
+<tr><td>2026-12-01</td><td>T-5 xong trong MR này (chủ chọn hướng 1): route / từ khoá / fields / dispatcher của INC-24.1 theo §Design, golden W1-01 +6 ca, rebase lên <code>origin/ci</code> (pack W2 0.7.17 trên 0.7.16 của #2588; W1-01 1.85.0 trên 1.84.1, từ khoá 1.27.0 trên 1.26.0 của #2578).</td></tr>
+      <tr><td>2026-11-30</td><td>T-3 xong: <code>wf_ams_inc_24_1</code> 1.0.0 (fragment W2, 18 bước). Bỏ luật <code>assignment_time_unknown</code> (theo AD-5 hướng i — golden <code>o_unassigned_ticket</code> → <code>not_an_error</code>); <code>s01a</code> dùng <code>getOrderHistory@1.1.0</code>; <code>more_pages</code> = total &gt; 50 (AD-7); AD-13 (bảng luật loại trừ nhau), AD-14 (đọc nhiều trang), AD-15 (giờ hiển thị của phiếu), AD-16 (câu chữ ảnh / ghi chú qua lint).</td></tr>
+      <tr><td>2026-11-30</td><td>Chủ chốt OQ-7: không lỗi ⇒ đổi ticket sang Support Request như INC-21.1 (T-3). T-0d: aegis#468 / MR !449 (arg <code>page</code> không bắt buộc của <code>getOrderTickets</code>, <code>perPage</code> giữ 10; đo CI: không <code>page</code> = trang 1, trang 1–3 không chồng). AgentOS (T-2 phần thư viện): <code>library-lc</code> 1.12.0 + <code>mcp_lc_rsa_ecom_assignment_read_get_order_tickets@1.0.0</code> (nhận <code>page</code>), fixture + pod mock <code>lc-rsa-ecom-assignment-read</code> (chọn theo <code>orderCode|page</code>), dòng catalog DWF; AD-12.</td></tr>
+      <tr><td>2026-11-30</td><td>Chủ chốt: phiếu có giờ phân công để trống thì bỏ qua, không phiếu nào có giờ ⇒ không lỗi (AD-5, OQ-4, hướng i); đọc tới 5 trang phiếu bằng tham số <code>page</code> của aegis (AD-7, OQ-12, cách B, việc T-0d). aegis !448 (5 khoá ecom của <code>getOrderHistory</code>) đã merge; AgentOS: <code>library-lc</code> 1.11.0, <code>mcp_lc_rsa_order_read_get_order_history@1.1.0</code> (T-0c).</td></tr>
+      <tr><td>2026-11-30</td><td>Chủ chốt: <code>pushedShopAt</code> là giờ VN (OQ-1). Đã kiểm: aegis MR !438 merge vào <code>main</code> 27/11 (4383fe2), pipeline 64317 <code>kong-routes:deliver-ci</code> success. Mã web RSA Ecom CI: màn chi tiết đơn đọc đúng <code>GET /oms/order/history/{orderCode}?shopCode=</code> (cùng upstream tool aegis); enum <code>ecomDisplay</code> 0 SALE_ECOM/NOPUSH, 1 SALE_SHOP/PUSHED; <code>fulfilment</code> 1 SALE_ECOM/PENDING, 2 CANCELED, 4 SALE_SHOP/CONFIRMED; tên «Nguồn đơn hàng» lấy từ <code>GET {pathUrlPim}/order-channels</code>. Câu hỏi AMS rút còn các câu không tự tìm được (OQ-2, OQ-4, OQ-7, OQ-8, OQ-9).</td></tr>
+      <tr><td>2026-11-30</td><td>T-4: golden <code>wf_ams_inc_24_1</code> 21 ca + <code>_broken</code> + test. §Verification: ca g / g2 / g3 dùng <code>total</code> 60 (đọc 5 trang theo AD-7, <code>total</code> 25 không còn là «chưa xem hết»); thêm g4 (dòng luật 6 không ca nào chạm) và q2 (mốc 1900 tách khỏi q); s là test của bước <code>s01b</code>.</td></tr>
+      <tr><td>2026-11-30</td><td>Chủ chốt OQ-11: dòng W1 <code>ams_required_fields</code> của INC-24.1 đi cùng MR này (1.5.0, W1-01 1.85.0) thay vì MR riêng; golden INC-24.1 chạy trên pack đã ship, không cần gắn dòng tạm.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Use case.</b> Shop / sale ecom Long Châu báo: đơn ecom <b>đã thanh toán online</b>, <b>đã đẩy COD về shop</b> hoặc <b>đã hoàn tất</b> mà màn «Quản lý phân công» của web RSA Ecom vẫn giao đơn cho sale ecom xử lý. Ticket vào Jira <code>TADS</code>. Hiện chưa có workflow, chưa có dòng W1 nào cho INC-24.1 trên <code>ci</code> (grep <code>INC-24</code> trong các pack: 0 dòng, 2026-11-27). Ngoài phạm vi: INC-24.02 (yêu cầu tư vấn không tự phân công).</p>
+
+    <h3>Quy trình AMS v02 (sheet «Bước» dòng 131–134) + câu trả lời AMS 27/11</h3>
+    <div class="tw"><table>
+      <tr><th>Bước</th><th>AMS làm tay</th><th>Điều kiện</th><th>Rẽ nhánh</th></tr>
+      <tr><td>2.1 Jira</td><td>Ticket có mã đơn + ảnh lỗi (đơn hàng, màn Quản lý phân công) chưa</td><td>Q-4: <b>mã đơn + ảnh lỗi là đủ</b> (bỏ «mã inside/accname» của sheet)</td><td>Thiếu ⇒ Bước 8 xin bổ sung</td></tr>
+      <tr><td>4.1 RSAEcom LC · Lịch sử đơn</td><td>Chi tiết đơn: giờ đẩy đơn, nhân viên, trạng thái, nguồn đơn</td><td>Trạng thái ∈ {Đang xử lý (đã đẩy đơn), Hoàn tất cọc, Hoàn tất}; nguồn ∈ {App KH Long Châu, Web NT Long Châu}; NV sale ecom, giờ đẩy đơn, giờ phân công có giá trị</td><td>→ 4.2</td></tr>
+      <tr><td>4.2 RSAEcom LC · Quản lý phân công</td><td>Tìm theo mã đơn: giờ phân công, nhân viên đảm trách</td><td>—</td><td>→ 4.3</td></tr>
+      <tr><td>4.3 Jira</td><td>Chụp thông tin 4.1 + 4.2 lên ticket (2 ảnh)</td><td>Q-2: <b>lỗi chỉ khi giờ phân công SAU giờ đẩy đơn</b></td><td>Lỗi ⇒ Bước 5 PL1.2, SM TrungTM7 · Không lỗi ⇒ Bước 8</td></tr>
+      <tr><td>8</td><td>Q-3: phản hồi Requester <b>tình trạng thanh toán đã kiểm được</b> của đơn</td><td>—</td><td>—</td></tr>
+    </table></div>
+    <p>Sheet «Use case» dòng 33: hệ thống «RSA Ecom LC», mức rủi ro «Chỉ đọc», phê duyệt «Không cần», mức tự động «Người làm, agent hỗ trợ», kết quả cuối «Bước 5: PL = PL1.2 / Bước 8: Phản hồi Requester». Masterdata Assignee: TADS · PL1.2 · TrungTM7 («RSA ecom, CTV»).</p>
+
+    <h3>Đã có để dùng lại (đã đọc 2026-11-27)</h3>
+    <ul>
+      <li><b>Bước 4.1:</b> <code>packs/library-lc.json</code> 1.10.0 — <code>mcp_lc_rsa_order_read_get_order_history@1.0.0</code> (aegis <code>lc-rsa-order-read.getOrderHistory</code>, upstream <code>lc-rsa-ecom-api</code> <code>GET /api/v1/oms/order/history/{orderCode}</code>). Trả <code>orderStatus</code>, <code>orderStatusName</code>, <code>orderType</code>, <code>orderChanel</code>, <code>createdDate</code>, <code>modifiedDate</code>, <code>commitTime</code>, <code>isCOD</code>, <code>amountCOD</code>, <code>timeline[]{status,statusName,displayName,originTime,enable}</code>, <code>employees[]{employeeCode,step,createdDate}</code>, <code>payment{isPayment,isPaymentCompleted,total,remainingAmount,…}</code>. Đã chạy thật trên CI cho INC-15.1, SR-22.x, INC-14.1 (phiên SSO của Monitor, <code>item_actor_sso</code>).</li>
+      <li><b>Bước 4.2:</b> tool mới aegis <code>lc-rsa-ecom-assignment-read.getOrderTickets</code> (aegis #449, MR !438, <b>đã merge</b> <code>main</code> 27/11, <code>deliver-ci</code> success; upstream <code>lc-rsa-ecom-processing</code> <code>GET /api/v1/es/tickets?queryKey=&lt;mã đơn&gt;&amp;page=1&amp;perPage=10</code>). Khoá trả về (đúng <code>response.select</code> của <code>tools.yaml</code>): <code>total</code>, <code>tickets[]{refCode,type,subType,status,employeeCode,assignedByCode,assignedAt,assignedTargetAt,processedByCode,processedAt,finishedByCode,finishedAt,calledOutAt,createdByCode,createdAt,updatedAt,refCreatedAt,isLateAssigned,isLateProcessing,isLateCallOut,eventName,leaderCode,histories[]{status,employeeCode,createdByCode,createdAt}}</code>. Không có SĐT / tên khách / tên nhân viên (select đã cắt). Enum (bundle FE của web, khảo sát 27/11): <code>type</code> 1 Yêu cầu · 2 Đơn hàng · -1 Yêu cầu GrabMart (<code>type</code> 1 + <code>subType</code> 8 = Đơn hàng GrabMart); <code>status</code> phiếu 1 Mới tạo · 2 Đã phân công · 3 Đang xử lý · 4 Hoàn thành; <code>histories[].status</code> thêm -1 Chờ tạo · 5 Đóng · 6 Gọi ra. Ô tìm <code>queryKey</code> là tìm tự do trên chỉ mục ES (khớp cả SĐT, mã yêu cầu).</li>
+      <li><b>Khung W1 → W2 → W1-02 / W1-04</b> của INC-14.1 2.2.1: <code>s00r_required</code> (bảng W1 <code>ams_required_fields</code>, AD-18 của INC-14.1), bàn giao một phiếu <code>workflow_handoff</code> → <code>wf_ams_w1_02</code> (<code>single_card</code>), hỏi lại Requester = Assignee người tạo ticket + <code>confirmed</code> false (AD-21 INC-14.1), bảng <code>ams_w2_conclusions</code> 1.38.0 (đã có dòng TADS · PL1.2 · team <code>rsa_ecom_be</code> của INC-03.1), <code>ams_team_pic</code> 1.5.0 (TADS · <code>rsa_ecom_be</code> = TrungTM7).</li>
+      <li><b>Luật giờ:</b> giờ RSA (<code>createdDate</code>, <code>commitTime</code>, <code>timeline[].originTime</code>, <code>employees[].createdDate</code>) <b>không có offset và là giờ VN</b> (SR-22.3 AD-16, đo Log Center CI 140 lời gọi). Cột khai <code>ISO8601</code> đọc giờ không offset như UTC (<code>services/runtime/datetime_util.py::parse_iso8601_utc</code>).</li>
+    </ul>
+
+    <h3>T-0 — thăm dò chỉ đọc trên CI (2026-11-27, không in PII)</h3>
+    <p>Script đọc ở scratchpad, chỉ in trường không phải PII (không SĐT, không tên); mã đơn rút gọn.</p>
+    <div class="tw"><table>
+      <tr><th>Đo</th><th>Kết quả</th><th>Hệ quả</th></tr>
+      <tr><td>Giờ của phiếu phân công</td><td>Phiếu mới nhất <code>refCreatedAt</code> 09:11:47<b>Z</b> lúc đồng hồ máy 09:19 UTC (16:19 VN)</td><td>Giờ phiếu là <b>UTC thật</b>; giờ đơn RSA là giờ VN không offset ⇒ phải quy về cùng mốc trước khi so (R-7, AD-4)</td></tr>
+      <tr><td>Phiếu loại «Đơn hàng» (<code>type</code> 2), 500 phiếu mới nhất</td><td><code>subType</code> 3: 379 · 6: 119 · 4: 2; <b>493/500 không có <code>assignedAt</code></b> (lịch sử chỉ <code>[3]</code> / <code>[3,4]</code>), dù có trạng thái và người xử lý</td><td>Chưa biết cột «giờ phân công» trên màn lấy trường nào cho các phiếu này ⇒ dừng cho AMS, không kết luận (AD-5, OQ-4)</td></tr>
+      <tr><td>Phiếu lọc <code>status</code> 2 (đã phân công), 300 phiếu</td><td>Có <code>assignedAt</code> + <code>assignedByCode</code>; <code>type</code> 2 gặp <code>subType</code> 3, 4, 5, 6, 7</td><td>Nghĩa <code>subType</code> chưa có bảng (OQ-4)</td></tr>
+      <tr><td><code>assignedAt</code> so với lịch sử</td><td>7/7 phiếu đơn hàng có giờ: <code>assignedAt</code> = lần <code>histories[].status == 2</code> muộn nhất; phiếu yêu cầu (<code>type</code> 1) có ca phân công lại (2 dòng status 2)</td><td>Dùng <code>assignedAt</code> = lần phân công cuối (AD-6)</td></tr>
+      <tr><td><code>refCode</code></td><td>Phiếu đơn hàng: 23 chữ số; phiếu yêu cầu: chuỗi 36 ký tự</td><td>Lọc <code>refCode == mã đơn</code> loại được phiếu yêu cầu và phiếu khớp SĐT</td></tr>
+      <tr><td><code>getOrderHistory</code> không token qua Kong LC CI</td><td><b>401</b> (8/8 đơn)</td><td>Không gọi trực tiếp được; dùng hai nguồn dưới thay thế</td></tr>
+      <tr><td>Mã web RSA Ecom CI (bundle JS công khai, màn chi tiết đơn + «Quản lý phân công»)</td><td>«Thời gian đẩy đơn» = <code>orderData.ecomExtraData.pushedShopAt</code> · «Nguồn đẩy đơn» = <code>orderData.pushSource.type</code> · «Kênh bán» = <code>orderData.orderChanel</code> theo bảng: 1 Web NT Long Châu, 2 Mobile app RSA, 5 Web bán hàng RSA, 6 App KH Long Châu, 7 Web RSA Ecom, 17 Web RSA CTV · «Nguồn đơn hàng» = <code>orderData.ecomExtraData.source</code> (tên lấy từ danh sách kênh qua API, chưa có bảng) · nhãn «(Đã đẩy đơn)» hiện khi <code>ecomDisplay</code> = 1 (PUSHED) <b>và</b> <code>orderStatus</code> = 1; nhãn «Đang xử lý» thay tên trạng thái khi <code>ecomDisplay</code> = 1, <code>fulfilment</code> = 4 và <code>orderStatus</code> ∈ {1, 6} · enum <code>orderStatus</code>: 1 CONFIRM, 2 CANCEL, 3 FULL_RETURN, 4 DONE «Hoàn tất», 5 PARTIAL_RETURN, 6 DEPOSIT_SHIPMENT «Hoàn tất cọc» · màn Phân công: cột «Thời gian phân công» = <code>assignedAt</code>, trống thì hiện «---»; «Loại công việc»: <code>type</code> 1 + <code>subType</code> 8 «Đơn hàng GrabMart», <code>type</code> 1 «Yêu cầu», còn lại «Đơn hàng» (không phân biệt <code>subType</code>); có cờ <code>isLateAssigned</code> «Trễ SLA».</td><td>OQ-1, OQ-2, OQ-3 có câu trả lời; OQ-4 trả lời một phần. Tool aegis <code>getOrderHistory</code> đọc cùng đối tượng <code>datas.orderData</code> nhưng <code>select</code> <b>không lấy</b> <code>ecomExtraData</code>, <code>ecomDisplay</code>, <code>fulfilment</code>, <code>pushSource</code> ⇒ OQ-13</td></tr>
+      <tr><td>Mã web RSA Ecom CI, đọc lại 30/11 (chunk màn chi tiết đơn + reducer + bảng enum)</td><td>Màn chi tiết đơn lấy dữ liệu từ action <code>GET_ORDER_HISTORY_BY_ID</code> = <code>GET /oms/order/history/{orderId}?shopCode=</code>; reducer lưu nguyên payload, màn đọc <code>orderData.ecomExtraData.pushedShopAt</code> từ đó · enum <code>ecomDisplay</code>: 0 SALE_ECOM (NOPUSH), 1 SALE_SHOP (PUSHED) · enum <code>fulfilment</code>: 1 SALE_ECOM (PENDING), 2 CANCELED, 4 SALE_SHOP (CONFIRMED) · danh sách tên kênh cho «Nguồn đơn hàng»: <code>GET {pathUrlPim}/order-channels</code></td><td>Tool aegis <code>getOrderHistory</code> đọc cùng endpoint với màn ⇒ thêm khoá ở OQ-13 là đủ, không cần tool mới. OQ-3 có hai enum độc lập cùng nghĩa «đã đẩy về shop»</td></tr>
+      <tr><td>24 đơn thật đã gọi <code>getOrderHistory</code> trên CI (bảng <code>run_steps</code>, chỉ đọc trường không PII)</td><td>Trạng thái gặp: 4 Completed (9), 2 Cancelled (8), 1 Confirmed (5), 6 FinishDeposit (2) · <code>orderChanel</code> gặp: 5, 7, 2, 1, 17 (chưa gặp 6) · không khoá nào trong 36 khoá trả về là giờ đẩy đơn; <code>commitTime</code> vắng ở 13/24 đơn và với đơn kênh 7 luôn ≈ <code>createdDate</code> + 1 giờ (là «Thời gian shop dự kiến có hàng» trên màn, không phải giờ đẩy) · mốc <code>timeline</code> «Đang vận chuyển» / «Đã giao hàng» có giờ sớm hơn mốc «Đang xử lý» 6 giờ ở 2 đơn (mốc giao hàng là UTC, các mốc khác giờ VN)</td><td>Xác nhận không dùng <code>commitTime</code> hay <code>timeline</code> làm giờ đẩy đơn (OQ-1). Múi giờ của <code>pushedShopAt</code>: chủ chốt 30/11 là giờ VN (như các giờ RSA khác); T-0b chỉ đối chiếu với <code>createdDate</code></td></tr>
+      <tr><td><code>es/tickets</code> không token / token sai qua Kong LC CI</td><td>200 kèm dữ liệu (khảo sát 27/11)</td><td>Lỗi A0 của service — không chặn CI, chặn uat/prod của aegis; báo chủ service (OQ-10)</td></tr>
+    </table></div>
+
+    <p><b>Harness (G0).</b> Tool (registry: thêm 1 skill thư viện cho tool aegis đã có hợp đồng) · Context (ticket + RSA + màn Phân công là nguồn sự thật, phiên SSO của Monitor) · Validation (kết luận bằng bảng luật tất định trên trường API, so giờ cùng mốc) · Governance (chỉ đọc L0; mọi ghi Jira sau thẻ duyệt Monitor ở W1-02; PL / đội là dữ liệu bảng) · Orchestration (W1-01 → INC-24.1 → W1-02 → W1-04). Không dùng LLM để quyết định. Use case là test case của nền tảng (P1.2): không file production mang tên use case.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <div class="tw"><table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Chỉ đọc.</b> Không gọi tool ghi nào trên RSA / màn Phân công (không phân công lại, không đóng phiếu). Server trong pack: <code>lc-rsa-order-read</code> <code>allow_tools</code> = {<code>getOrderHistory</code>}, <code>lc-rsa-ecom-assignment-read</code> <code>allow_tools</code> = {<code>getOrderTickets</code>}, cả hai L0, <code>transport: aegis</code>, <code>token_strategy: user</code>.</td><td>Test pack chặn thêm tool; <code>pack_lint</code> 0 finding; golden <code>writes</code> = 0 trước duyệt.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Phiên SSO của Monitor.</b> Hai lời gọi aegis bằng <code>item_actor_sso</code> (<code>actor_from</code> = email Monitor của ticket), không bao giờ bằng người khác. Chưa có Monitor ⇒ dừng có lý do, 0 lời gọi; chưa có phiên ⇒ <code>awaiting_login</code> đúng Monitor (nền tảng).</td><td>Golden <code>k_no_monitor</code>: degraded, 0 lời gọi aegis.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Bước 2.1 — dữ liệu bắt buộc ở một nơi.</b> Mã đơn (23 chữ số) + ảnh lỗi là dòng bảng W1 <code>ams_required_fields</code> (cổng W1-01 hỏi Requester một lần). UC đọc mã đơn bằng <b>chính mẫu của dòng bảng</b> qua <code>s00r_required</code> (khuôn INC-14.1 AD-18), ô nhập tay thắng nếu khớp dòng đó và khác mã ticket (INC-14.1 AD-19). Không có mã đơn ⇒ dừng có lý do cho AMS, không comment.</td><td>Test tham số hoá: cổng W1 «có» ⇔ UC đọc được giá trị; golden <code>n_typed_ticket_key_stops</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Bước 4.1 — dữ kiện đơn.</b> <code>getOrderHistory(orderCode)</code> → một dòng: <code>status</code>, <code>status_name</code>, <code>channel</code>, <code>push_at</code> (giờ đẩy đơn), <code>sale_employee</code> (mã NV, nếu có), <code>is_payment</code>, <code>remaining</code>, <code>is_cod</code>, <code>amount_cod</code>. Trường nguồn của <code>push_at</code>, <code>channel</code>, <code>sale_employee</code> chốt ở T-0b (OQ-1, OQ-2, OQ-5) và ghi vào §Design trước khi code; không đoán.</td><td>Golden kiểm từng cột; trường vắng hiện «chưa có», không thành 0 / false.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Bước 4.2 — dữ kiện phân công.</b> <code>getOrderTickets(orderCode)</code>, chỉ gọi khi đơn đọc được và thuộc tập trạng thái S + nguồn C (AD-10). Chỉ giữ phiếu có <code>refCode</code> <b>đúng bằng</b> mã đơn (ô tìm là tìm tự do) <b>và</b> <code>type</code> thuộc tập dữ liệu (mặc định {2}, OQ-4). Lấy <code>assigned_at</code> = <code>assignedAt</code> muộn nhất, <code>assignee</code> = <code>employeeCode</code> của phiếu đó, <code>ticket_count</code> = số phiếu khớp, <code>unassigned_count</code> = số phiếu khớp không có <code>assignedAt</code>, <code>more_pages</code> = <code>total</code> &gt; 50 (đã đọc tới 5 trang, AD-7).</td><td>Golden <code>h_refcode_filter</code> (phiếu khớp SĐT bị bỏ), <code>m_reassigned_after_push</code>, <code>g_many_tickets_no_match</code>, <code>g2_many_tickets_match_before_push</code>, <code>o_unassigned_ticket</code> (không lỗi, AD-5).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Kết luận bằng bảng luật tất định</b> (<code>rule_table_decision</code>, dữ liệu bước; §Design «Bảng luật»), dòng đầu khớp thắng (hiện thực bằng các dòng loại trừ nhau, AD-13): <code>order_not_found</code> → <code>order_fields_missing</code> → <code>not_an_error</code> (ngoài S / C) → <code>assignment_unresolved</code> → <code>push_time_missing</code> → <code>assigned_after_push</code> → <code>not_an_error</code>. Mỗi điều kiện là cột so với hằng (<code>{column, op, value}</code>); phép so hai giờ nằm ở <code>s02c_compare</code> (R-7). Tập trạng thái, tập nguồn, tập <code>type</code> là dữ liệu bước (AMS sửa, phát hành lại, không đổi code).</td><td><code>decision_strict</code> 1.0 trên golden; mỗi luật đỏ khi gỡ; <code>_broken</code> exit 1.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>So giờ cùng mốc, đến giây.</b> <code>s01b</code> gắn <code>+07:00</code> cho <code>push_at</code> chỉ khi giá trị đúng dạng ngày-giờ không offset (biểu thức ở AD-4); <code>assigned_at</code> giữ <code>Z</code>. Bước <code>column_derive</code> <code>s02c_compare</code> khai cả hai cột <code>ISO8601</code> (<code>column_formats</code>) và tính <code>after_push</code> = <code>dt_gt(assigned_at, push_at_iso)</code>. Giờ đẩy đơn sai dạng, có offset lạ, không đọc được, hoặc sớm hơn giờ tạo đơn (<code>createdDate</code>, cùng cách gắn) ⇒ <code>push_time_missing</code> (dừng), không so âm thầm. Hiển thị: <code>push_at</code> giữ nguyên giờ VN; <code>assigned_at</code> qua <code>dt_text(dt_in_zone(…, run_zone), 'dd/MM/yyyy HH:mm')</code>. Màn hiện đến phút, hệ thống so đến giây: hai giờ cùng phút ghi vào bảng điểm lệch.</td><td>Golden <code>c_tz_trap</code>: phân công 02:30Z, đẩy đơn 09:00 VN (= 02:00Z) ⇒ <code>assigned_after_push</code>; đọc nhầm múi giờ thì ra <code>not_an_error</code> (test đỏ).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>Định tuyến.</b> <code>assigned_after_push</code> ⇒ Bước 5: W1-02 PL1.2 · team <code>rsa_ecom_be</code> (TrungTM7 qua <code>ams_team_pic</code>) — dòng <code>ams_w2_conclusions</code> TADS · INC-24.1, không ghi tên người trong bảng W2. <code>not_an_error</code> ⇒ Bước 8: W1-02 (không PL) → W1-04 phản hồi tình trạng thanh toán. <code>order_not_found</code> ⇒ hỏi lại Requester (Assignee = người tạo ticket, <code>confirmed</code> false). <code>order_fields_missing</code>, <code>assignment_unresolved</code>, <code>push_time_missing</code>, lỗi tra cứu ⇒ dừng có lý do cho AMS, không comment, không chuyển giao.</td><td>Golden: đúng 1 handoff mỗi lượt có kết luận, 0 handoff khi dừng; đúng PL / đội.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>Bằng chứng Bước 4.3.</b> Hai ảnh PNG dựng từ dữ liệu lượt (<code>table_evidence_image</code>): (1) đơn: mã, trạng thái, nguồn, giờ đẩy đơn, NV, thanh toán; (2) phân công: từng phiếu khớp (loại, trạng thái, NV đảm trách, giờ phân công, giờ xử lý / hoàn thành). Ghi lên ticket sau thẻ duyệt Monitor (W1-02).</td><td>Golden: <code>evidence_files</code> 2 tệp; ghi sau duyệt.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>Câu chữ ngắn.</b> Phản hồi Requester ≤ 3 câu, không từ nội bộ (không «assignedAt», «refCode», «isPayment», «Monitor», «aegis»); ghi chú ticket cho dev nêu số liệu so sánh. Câu là dữ liệu pack, AMS duyệt (T-1).</td><td><code>_pack_lint_user_text</code> xanh; bảng câu chữ ở §Design được AMS / chủ duyệt.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td><b>PII.</b> AgentOS chỉ nhận khoá của <code>response.select</code> aegis; không SĐT, tên khách, tên nhân viên trong output, ảnh, comment, log. <code>data_classes</code> = [<code>order</code>, <code>payment</code>, <code>employee_identifier</code>, <code>ticket_attachment</code>] (giá trị đã dùng trong pack W2; server mới là <code>dataClass: [pii]</code> ở aegis vì trả mã nhân viên). Mã nhân viên chỉ ở ghi chú ticket cho dev và ảnh bằng chứng, không bao giờ trong câu gửi Requester.</td><td>Test so khoá fixture với select; redactor giữ nguyên.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td><b>Tool vào registry.</b> <code>library-lc.json</code> thêm <code>mcp_lc_rsa_ecom_assignment_read_get_order_tickets@1.0.0</code> (server <code>lc-rsa-ecom-assignment-read</code>, tool <code>getOrderTickets</code>, tham số <code>order_code</code> → <code>orderCode</code>); fixture mock + pod mock đúng select; dòng catalog <code>docs/specs/_tools/dwf-tool-bindings.json</code>.</td><td><code>test_mcp_mock_catalog.py</code>, <code>test_mcp_catalog_aegis.py</code>, <code>test_mcp_conformance_checker.py</code> xanh; khoá <code>output_schema</code> = khoá select.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-13</td><td><b>W1 điều phối được.</b> Dòng INC-24.1 trong <code>ams_use_case_routes</code>, <code>ams_use_case_keywords</code>, <code>ams_use_case_fields</code>, <code>ams_required_fields</code> (đề xuất ở §Design; file W1 do chủ khác sở hữu — áp qua chủ file).</td><td>Golden W1-01: ticket mẫu ⇒ route <code>wf_ams_inc_24_1</code>; ticket INC-24.02 / INC-01.1 COD không route nhầm.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-14</td><td><b>E2E thật</b> sau khi aegis !438 deliver CI và Console cấp server cho UC: qua ingress dev EKS, Jira thật, phiên SSO Monitor, <b>chỉ ticket <code>[AI TEST]</code></b>: ≥ 1 ca <code>assigned_after_push</code>, ≥ 1 ca <code>not_an_error</code>; chat + auto.</td><td>Bảng run id + kết luận + AMS đối chiếu tay ở §Verification.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-15</td><td><b>Outcome đo được.</b> Chạy lại offline (chỉ đọc, không ghi Jira) dữ kiện đã ghi của ticket INC-24.01 đã đóng, hoặc bản sao <code>[AI TEST]</code> — không chạy workflow trên ticket thật; so kết luận với AMS; sau UAT đo MTTR và tỷ lệ tự kết luận.</td><td>Khớp ≥ 90% trên tập dry-run.</td><td><span class="pill p2">Should</span></td></tr>
+    </table></div>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="flabel">Tiếp nhận</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">ticket_poll</span><span class="d">quét TADS</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">W1-01</span><span class="d">nhận diện INC-24.1, gắn Monitor, cổng mã đơn + ảnh</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">INC-24.1</span><span class="d">issue_key + Monitor</span></div>
+      </div>
+      <div class="flabel">INC-24.1 — chỉ đọc, phiên SSO của Monitor</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">Đọc ticket</span><span class="d">mã đơn qua dòng bảng W1</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">getOrderHistory</span><span class="d">trạng thái · nguồn · giờ đẩy đơn · thanh toán</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">getOrderTickets</span><span class="d">phiếu refCode = mã đơn · giờ phân công</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Bảng luật</span><span class="d">so giờ cùng mốc</span></div>
+      </div>
+      <div class="flabel">Ghi — sau thẻ duyệt Monitor</div>
+      <div class="flow">
+        <div class="fnode bad"><span class="t">W1-02 · Bước 5</span><span class="d">phân công sau giờ đẩy đơn ⇒ PL1.2 · rsa_ecom_be (TrungTM7) + 2 ảnh</span></div>
+        <span class="farrow">|</span>
+        <div class="fnode"><span class="t">W1-02 → W1-04 · Bước 8</span><span class="d">không lỗi ⇒ báo tình trạng thanh toán</span></div>
+        <span class="farrow">|</span>
+        <div class="fnode"><span class="t">Dừng cho AMS</span><span class="d">không xác định được ⇒ lý do, 0 ghi</span></div>
+      </div>
+      <div class="legend"><span class="l-ok">Mới</span><span class="l-accent">Sửa (dữ liệu W1)</span><span class="l-err">Chuyển dự án</span></div>
+    </div>
+
+    <h3>Các bước của flow (khuôn INC-14.1 2.2.1)</h3>
+    <div class="tw"><table>
+      <tr><th>Bước</th><th>Kỹ năng</th><th>Việc</th></tr>
+      <tr><td><code>s00a_jira_get_issue</code></td><td><code>mcp_jira_jira_get_issue@1.1.0</code></td><td>Đọc ticket, Monitor, tệp (Bước 2.1)</td></tr>
+      <tr><td><code>s00r_required_agent_comments</code>, <code>s00r_required</code></td><td><code>ticket_agent_comments@1.0.0</code>, <code>ams_ticket_required_check@1.2.0</code></td><td>Cùng chữ + cùng bảng cổng W1-01 dùng (use_case INC-24.1)</td></tr>
+      <tr><td><code>s00b_ticket_facts</code></td><td><code>column_derive@1.0.1</code></td><td>Mã đơn từ pattern dòng <code>order_code</code>; ô nhập thắng nếu khớp và ≠ mã ticket; <code>monitor_email</code>; <code>go</code></td></tr>
+      <tr><td><code>s01a_get_order_history</code></td><td><code>mcp_lc_rsa_order_read_get_order_history@1.1.0</code> (có <code>pushedShopAt</code> / <code>ecomDisplay</code>)</td><td><code>for_each</code> 1 phần tử, <code>actor_from</code> Monitor, <code>on_item_error: continue</code> (Bước 4.1)</td></tr>
+      <tr><td><code>s01b_order_facts</code></td><td><code>column_derive</code></td><td>Dữ kiện đơn (R-4); <code>push_at_iso</code> = giờ đẩy đơn + <code>+07:00</code> khi không offset; <code>read_kind</code> (ok / 403 / lỗi khác)</td></tr>
+      <tr><td><code>s02a_get_order_tickets</code></td><td><code>mcp_lc_rsa_ecom_assignment_read_get_order_tickets@1.0.0</code> <span class="muted">(mới)</span></td><td>Guard: đơn đọc được, trạng thái ∈ S, nguồn ∈ C (AD-10); Monitor SSO (Bước 4.2)</td></tr>
+      <tr><td><code>s02b_assignment_facts</code></td><td><code>column_derive</code></td><td>Lọc <code>refCode</code>, <code>assigned_at</code> muộn nhất, <code>assignee</code>, <code>ticket_count</code>, <code>unassigned_count</code>, <code>more_pages</code> (R-5)</td></tr>
+      <tr><td><code>s02c_compare</code></td><td><code>column_derive</code></td><td><code>column_formats</code> {<code>assigned_at</code>, <code>push_at_iso</code>, <code>created_at_iso</code>: <code>ISO8601</code>}; <code>push_ok</code> (đọc được và ≥ giờ tạo đơn), <code>after_push</code> = <code>dt_gt(assigned_at, push_at_iso)</code>, giờ hiển thị (R-7)</td></tr>
+      <tr><td><code>s03a_detect</code></td><td><code>rule_table_decision@1.1.0</code></td><td>Bảng luật (dưới); mỗi điều kiện là cột so với hằng (<code>{column, op, value}</code>), không so hai cột</td></tr>
+      <tr><td><code>s03b_conclusion</code></td><td><code>table_lookup@1.0.0</code></td><td><code>ams_w2_conclusions</code> (project · use case · kết luận → PL / đội)</td></tr>
+      <tr><td><code>s03c_evidence_order</code>, <code>s03c_evidence_assignment</code></td><td><code>table_evidence_image@1.1.0</code></td><td>2 ảnh Bước 4.3 (R-9)</td></tr>
+      <tr><td><code>s03d_ticket_text</code></td><td><code>column_derive</code></td><td>Ghi chú ticket, <code>reply_*</code>, <code>handoff_assignee</code> / <code>handoff_confirmed</code>, lý do dừng</td></tr>
+      <tr><td><code>s03e_handoff</code></td><td><code>workflow_handoff@1.3.0</code></td><td>MỘT phiếu → <code>wf_ams_w1_02</code> (<code>single_card</code>, <code>item_key</code> <code>${issue_key}:conclusion</code>)</td></tr>
+    </table></div>
+
+    <h3>Bảng luật (<code>s03a_detect</code>, dữ liệu bước)</h3>
+    <div class="ladder">
+      <div class="n hd">#</div><div class="hd">Khi</div><div class="hd">Kết luận → đi đâu</div>
+      <div class="n">1</div><div class="reply"><code>getOrderHistory</code> 403 / không trả đơn</div><div class="reply"><code>order_not_found</code> → hỏi lại Requester kiểm số đơn (Assignee người tạo ticket, không PL)</div>
+      <div class="n">2</div><div class="stop">Đơn đọc được nhưng <code>status</code> hoặc <code>channel</code> trống</div><div class="stop"><code>order_fields_missing</code> → dừng cho AMS (không suy «không lỗi» từ trường trống)</div>
+      <div class="n">3</div><div class="reply">trạng thái ∉ S <b>hoặc</b> nguồn ∉ C (không gọi màn Phân công)</div><div class="reply"><code>not_an_error</code> → Bước 8 (lý do: chưa đẩy đơn / nguồn khác)</div>
+      <div class="n">4</div><div class="stop"><code>more_pages</code> = 1 <b>và</b> (0 phiếu khớp <b>hoặc</b> <code>after_push</code> ≠ 1)</div><div class="stop"><code>assignment_unresolved</code> → dừng cho AMS: «màn Phân công có hơn 50 phiếu cho từ khoá này, chưa xem hết — AMS xem tay». Phiếu trong 5 trang đã đọc đã phân công sau giờ đẩy đơn thì vẫn kết luận được (dòng 7).</div>
+      <div class="n">5</div><div class="reply"><i>(đã gỡ 30/11, AD-5 hướng i)</i> phiếu khớp không có giờ phân công không đem so; chỉ ghi số phiếu vào bằng chứng</div><div class="reply">— (không phải kết luận riêng; 0 phiếu có giờ rơi vào dòng 8)</div>
+      <div class="n">6</div><div class="stop">có phiếu đã phân công nhưng <code>push_ok</code> ≠ 1</div><div class="stop"><code>push_time_missing</code> → dừng cho AMS (không so được)</div>
+      <div class="n">7</div><div class="pl"><code>after_push</code> = 1</div><div class="pl"><code>assigned_after_push</code> → Bước 5: PL1.2 · <code>rsa_ecom_be</code> + 2 ảnh</div>
+      <div class="n">8</div><div class="reply">còn lại (<code>total</code> 0 / không phiếu khớp / không phiếu nào có giờ phân công, hoặc phân công trước hay đúng giờ đẩy đơn)</div><div class="reply"><code>not_an_error</code> → Bước 8: phản hồi tình trạng thanh toán</div>
+    </div>
+    <p><b>Trước bảng luật (không phải kết luận):</b> lỗi tra cứu (gateway từ chối, 5xx, timeout) ở <code>getOrderHistory</code> hoặc <code>getOrderTickets</code> ⇒ lượt dừng ở <code>s01b</code> / <code>s02b</code>, lý do theo loại lỗi (khuôn INC-21.1 #2406), 0 ghi. Các cờ <code>more_pages</code>, <code>unassigned_count</code>, <code>after_push</code>, <code>push_ok</code> tính ở <code>s02b</code> / <code>s02c</code>; dòng 2–8 loại trừ nhau theo thứ tự.</p>
+    <p><b>S</b> (trạng thái, dữ liệu): <code>4</code> Completed «Hoàn tất» · <code>6</code> FinishDeposit «Hoàn tất cọc» (mã đo ở SR-22.3 AD-8) · «Đang xử lý (Đã đẩy đơn)» = <code>orderStatus</code> 1 <b>và</b> <code>ecomDisplay</code> 1 (OQ-3, mã web; cần OQ-13). <b>C</b> (nguồn, dữ liệu): <code>orderChanel</code> ∈ {6 «App KH Long Châu», 1 «Web NT Long Châu»} (OQ-2, mã web; AMS xác nhận «nguồn» ở luồng là «Kênh bán» chứ không phải «Nguồn đơn hàng»). Test của workflow chặn tập S / C rỗng (không phát hành bảng luật mù).</p>
+
+    <h3>Câu chữ (dữ liệu pack, chờ AMS duyệt — T-1)</h3>
+    <div class="tw"><table>
+      <tr><th>Kết luận</th><th>Đi đâu</th><th>Câu (nháp)</th></tr>
+      <tr><td><code>assigned_after_push</code></td><td>Ghi chú ticket (W1-02, cho dev PL1.2)</td><td>«Đơn {mã} ({trạng thái}, nguồn {nguồn}) đẩy đơn lúc {giờ đẩy}; màn Phân công giao cho NV {mã NV} lúc {giờ phân công} — sau giờ đẩy đơn. Bằng chứng: 2 ảnh đính kèm.» Requester: chưa có câu (OQ-6).</td></tr>
+      <tr><td><code>not_an_error</code></td><td>W1-04 (Kết quả / Nguyên nhân / Việc Requester)</td><td>Kết quả «Đơn {mã}: {trạng thái}, {câu thanh toán — bảng dưới}.» · Nguyên nhân theo lý do: «Đơn được phân công lúc {giờ}, trước khi đẩy đơn lúc {giờ}.» / «Đơn chưa ở trạng thái đã đẩy đơn hoặc hoàn tất.» / «Màn Phân công không có phiếu phân công cho đơn này.» / «Đơn không đến từ App KH hoặc Web NT Long Châu.» · Việc «Nếu vẫn thấy đơn bị phân công sai, anh chị gửi ảnh màn Phân công có giờ phân công lên ticket.»</td></tr>
+      <tr><td><code>order_not_found</code></td><td>W1-04 hỏi lại</td><td>«AMS chưa xem được đơn {mã} trên RSA Ecom.» · «Số đơn trên ticket có thể chưa đúng.» · «Nhờ anh chị kiểm tra lại số đơn; nếu đúng, anh chị phản hồi để AMS kiểm tiếp.» (khuôn INC-14.1 AD-20)</td></tr>
+      <tr><td>Dừng cho AMS</td><td>Lý do lượt (không comment)</td><td>«Chưa kết luận: {lý do} — AMS kiểm tay rồi chạy lại.»</td></tr>
+    </table></div>
+    <p><b>Câu thanh toán</b> (dữ liệu bước <code>s03d</code>, xét từ trên xuống, dòng đầu khớp thắng; trường của <code>payment</code> / đơn):</p>
+    <div class="tw"><table>
+      <tr><th>Khi</th><th>Câu</th></tr>
+      <tr><td><code>isPayment</code> hoặc <code>isCOD</code> trống (không phải boolean thật)</td><td>«AMS chưa kiểm được tình trạng thanh toán»</td></tr>
+      <tr><td><code>isPayment</code> = true</td><td>«đã thanh toán đủ»</td></tr>
+      <tr><td><code>isCOD</code> = true và <code>isPayment</code> = false</td><td>«thu tiền khi giao (COD) {amountCOD}đ, chưa thu»; <code>amountCOD</code> trống ⇒ bỏ số tiền</td></tr>
+      <tr><td><code>isPayment</code> = false</td><td>«chưa thanh toán đủ, còn thiếu {remainingAmount}đ»; <code>remainingAmount</code> trống ⇒ «chưa thanh toán đủ»</td></tr>
+    </table></div>
+
+    <h3>Dòng W1 (áp trong MR này theo OQ-11 và lựa chọn của chủ 01/12; chủ file W1 review MR)</h3>
+    <div class="tw"><table>
+      <tr><th>Bảng</th><th>Dòng đề xuất</th></tr>
+      <tr><td><code>ams_use_case_routes</code></td><td><code>{use_case: "INC-24.1", workflow_id: "wf_ams_inc_24_1", needs_confirmation: 0, concludes: true}</code></td></tr>
+      <tr><td><code>ams_use_case_keywords</code></td><td>(a) <code>all_of</code> [<code>(?i)phân\s+công</code>, <code>(?i)sale\s*-?\s*ecom</code>], weight 2; (b) <code>all_of</code> [<code>(?i)phân\s+công</code>, <code>(?i)đã\s+thanh\s+toán|đẩy\s+COD|hoàn\s+tất</code>], weight 1; cả hai <code>none_of</code> [<code>(?i)tư\s+vấn</code>, <code>(?i)(?&lt;![^\W_])(không|chưa|ko|k)\s+((tự\s+(động\s+)?)|(được\s+))*phân\s+công</code>] (tách INC-24.02: «chưa được / không (được) tự (động) / ko / k phân công»; chặn đầu từ để «check phân công» không khớp; chủ duyệt F2 01/12), project <code>TADS</code>. Golden W1-01 kèm: ticket «đơn TTOL đã thanh toán online vẫn phân công sale ecom» (không hoà điểm với INC-03.1), ticket INC-24.02 không có «tư vấn», ticket INC-14.1 «hoàn tất đơn», ticket INC-01.1 «COD».</td></tr>
+      <tr><td><code>ams_use_case_fields</code></td><td><code>{project: "TADS", use_case: "INC-24.1", pl: "", epic: "", assignee: "", monitor_only: true, monitor_ams_required: false}</code> (epic chờ OQ-8)</td></tr>
+      <tr><td><code>ams_required_fields</code></td><td><code>image</code> «ảnh lỗi đính kèm (đơn hàng, màn Quản lý phân công)», source <code>image_attachment</code>, ask «thiếu ảnh lỗi đính kèm (đơn hàng, màn Quản lý phân công)»; <code>order_code</code> «mã đơn hàng ecom (23 chữ số)», pattern <code>(?&lt;![0-9])[0-9]{23}(?![0-9])</code>, source <code>text</code>, ask «thiếu mã đơn hàng ecom (23 chữ số)» (đơn ecom luôn 23 số — phiếu đơn hàng CI 23 số; không nhận SO ngắn như INC-14.1)</td></tr>
+    </table></div>
+
+    <h3>Thành phần và vị trí code (G4.1)</h3>
+    <div class="tw"><table>
+      <tr><th>Thành phần</th><th>File</th><th>Thay đổi</th></tr>
+      <tr><td>Tool registry</td><td><code>services/runtime/workforce_seed/packs/library-lc.json</code>, <code>docs/specs/_tools/dwf-tool-bindings.json</code></td><td>+1 skill, bump version thư viện</td></tr>
+      <tr><td>Mock</td><td><code>tools/mcp_mock/fixtures/lc-rsa-ecom-assignment-read.json</code> <span class="muted">(mới)</span>, <code>infra/eks/mcp-mocks.yaml</code></td><td>Fixture theo select + pod mock; 5–8 đơn mock (mã giả 23 số, không dữ liệu thật)</td></tr>
+      <tr><td>Pack W2</td><td><code>packs/authoring/ams-w2-order-payment-investigation.json</code> → <code>packs/ams-w2-order-payment-investigation.json</code> qua <code>scripts/pack_from_template.py --finish</code></td><td><code>wf_ams_inc_24_1</code> 1.0.0, server <code>lc-rsa-ecom-assignment-read</code>, dòng <code>ams_w2_conclusions</code>, bump pack</td></tr>
+      <tr><td>Golden</td><td><code>services/tests/fixtures/workflow_golden/wf_ams_inc_24_1(.jsonl|_broken.jsonl)</code></td><td>Mới</td></tr>
+      <tr><td>Test</td><td><code>services/tests/test_ams_2536_inc241_aegis.py</code> <span class="muted">(mới)</span></td><td>Luật, giờ, lọc refCode, PII, một handoff</td></tr>
+      <tr><td>E2E lane</td><td><code>scripts/e2e/fixtures/pack_goldens.json</code></td><td>Hàng INC-24.1</td></tr>
+      <tr><td>Tài liệu</td><td><code>docs/guide/user-guide.html</code>, <code>docs/guide/agentops-user-guide.html</code></td><td>Mục INC-24.1</td></tr>
+    </table></div>
+    <p><b>Boundary contracts:</b> aegis <code>response.select</code> ↔ <code>output_schema</code> fixture (từng khoá); <code>s00r_required</code> ↔ bảng W1 <code>ams_required_fields</code>; <code>s03e_handoff</code> ↔ <code>check_declared_inputs</code> của W1-02; <code>ams_w2_conclusions</code> ↔ <code>s03b</code>.</p>
+
+    <h3>Autonomous decisions</h3>
+    <div class="tw"><table>
+      <tr><th>ID</th><th>Quyết định</th><th>Lý do</th></tr>
+      <tr><td>AD-1</td><td>Bước 2.1 chỉ đòi mã đơn + ảnh lỗi; bỏ «mã inside/accname» của sheet.</td><td>AMS trả lời Q-4 (27/11).</td></tr>
+      <tr><td>AD-2</td><td>Mọi phiếu trên màn Phân công coi là việc của nhóm sale ecom; không map bước «sale ecom» trong <code>employees[]</code>.</td><td>Màn «Quản lý phân công» của web RSA Ecom chỉ chứa việc ecom (issue #2536). Giả định, AMS xác nhận ở OQ-4.</td></tr>
+      <tr><td>AD-3</td><td>Đọc tình trạng thanh toán cho Bước 8 từ <code>payment</code> của <code>getOrderHistory</code> (<code>isPayment</code>, <code>remainingAmount</code>, <code>isCOD</code>, <code>amountCOD</code>); không gọi thêm <code>lc-payment-read</code>.</td><td>Một nguồn, đủ cho câu «tình trạng thanh toán» (Q-3); thêm tool là gold-plating (G4.1.6). Nếu AMS cần số đã thu chi tiết như INC-14.1 ⇒ OQ.</td></tr>
+      <tr><td>AD-4</td><td>So giờ: <code>s01b</code> gắn offset bằng chữ — <code>push_at_iso</code> = <code>push_at + '+07:00' if regex_match(push_at, '^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(:[0-9]{2})?([.][0-9]+)?$') else ''</code> (tương tự cho <code>createdDate</code> → <code>created_at_iso</code>); giá trị khác dạng (chỉ có ngày, đã có offset, rỗng) ⇒ rỗng ⇒ <code>push_ok</code> = 0 ⇒ <code>push_time_missing</code>. <code>s02c_compare</code> khai <code>ISO8601</code> cho <code>assigned_at</code> / <code>push_at_iso</code> / <code>created_at_iso</code>, <code>push_ok</code> = đọc được và <code>not dt_lt(push_at_iso, created_at_iso)</code> (chặn giờ mốc như <code>1900-01-01</code>), <code>after_push</code> = <code>dt_gt(assigned_at, push_at_iso)</code>. Không dùng <code>dt_in_zone</code> để so.</td><td>Giờ RSA là giờ VN không offset (SR-22.3 AD-16), giờ phiếu là UTC (đo T-0). <code>parse_iso8601_utc</code> đọc không offset như UTC ⇒ không gắn thì lệch 7 giờ, kết luận sai âm thầm. Nối <code>+ '+07:00'</code> trong biểu thức đã có tiền lệ trong pack W2 (<code>wf_ams_sr_23_1</code>). Chỉ gắn khi đúng dạng ngày-giờ để giá trị chỉ có ngày không bị đọc lệch.</td></tr>
+      <tr><td>AD-5</td><td>Phiếu khớp mà <code>assignedAt</code> để trống (màn hiện «---») không đem so; số phiếu đó vẫn ghi vào bằng chứng (<code>unassigned_count</code>). Có ≥ 1 phiếu có giờ: so giờ phân công muộn nhất với giờ đẩy đơn (AD-6, R-7). <b>Không phiếu nào có giờ ⇒ «không lỗi»</b> (<code>not_an_error</code>, Bước 8), không dừng.</td><td>Chủ chốt 30/11 (hướng i): AMS chỉ báo lỗi khi giờ phân công SAU giờ đẩy đơn (Q-2); không có giờ thì không có bằng chứng lỗi. Dừng cho AMS ở trường hợp này làm gần như mọi lượt dừng (T-0: 493/500 phiếu đơn hàng để trống). Hỏi AMS xác nhận (OQ-4); AMS khác ý thì chỉ đổi dòng bảng luật, không đổi code.</td></tr>
+      <tr><td>AD-6</td><td><code>assigned_at</code> = <code>assignedAt</code> muộn nhất trên các phiếu khớp; không đọc <code>histories</code> cho kết luận.</td><td>T-0: 7/7 phiếu có giờ thì <code>assignedAt</code> = lần phân công cuối; phân công lại sau giờ đẩy đơn vẫn là lỗi. <code>histories</code> chỉ vào ảnh bằng chứng.</td></tr>
+      <tr><td>AD-7</td><td>Đọc tối đa 5 trang × 10 phiếu: <code>getOrderTickets</code> nhận thêm tham số <code>page</code> (1–5, aegis); workflow đọc trang 1, đọc tiếp khi <code>total</code> &gt; số phiếu đã đọc, dừng ở trang 5. <code>total</code> &gt; 50 ⇒ chỉ kết luận được khi đã thấy phiếu phân công sau giờ đẩy đơn (<code>assigned_after_push</code>); ngược lại dừng cho AMS (<code>assignment_unresolved</code>), không hỏi Requester. Người dùng không thấy việc lật trang: bằng chứng chỉ có phiếu khớp mã đơn.</td><td>Chủ chốt 30/11 (cách B, thay cho cố định perPage 50): giữ kích thước trang của màn, đọc được tới 50 phiếu. Degrade-to-resolvable: phiếu khớp có thể nằm ở trang sau nên «không lỗi» khi chưa đọc hết có thể sai (rà Pass 1 F3). Việc aegis: T-0d.</td></tr>
+      <tr><td>AD-8</td><td>Người nhận Bước 5 = team <code>rsa_ecom_be</code> qua <code>ams_team_pic</code> (TADS · <code>rsa_ecom_be</code> = TrungTM7), PL1.2; không ghi tên người ở bảng W2.</td><td>Khuôn INC-03.1 (cùng PL1.2 · <code>rsa_ecom_be</code>); #2068 cấm tên người cứng trong <code>ams_w2_conclusions</code>.</td></tr>
+      <tr><td>AD-9</td><td>Mã đơn W1 chỉ nhận 23 chữ số.</td><td>Đơn ecom LC và <code>refCode</code> phiếu đơn hàng đều 23 số (T-0); nhận nhãn SO ngắn như INC-14.1 dễ tra nhầm (INC-14.1 AD-18).</td></tr>
+      <tr><td>AD-10</td><td>Đơn đọc được mà trạng thái ∉ S hoặc nguồn ∉ C ⇒ <code>not_an_error</code> ngay, không gọi màn Phân công; trạng thái / nguồn trống ⇒ dừng (<code>order_fields_missing</code>).</td><td>Q-3: không thoả điều kiện ⇒ Bước 8, không phụ thuộc phân công; bớt một lời gọi. Trường trống không được suy thành «không thoả» (R-4).</td></tr>
+      <tr><td>AD-11</td><td>Chỉ xét phiếu <code>type</code> thuộc tập dữ liệu (mặc định {2} «Đơn hàng»).</td><td>Phiếu yêu cầu có <code>refCode</code> 36 ký tự nên không khớp mã đơn; màn Phân công gọi <code>type</code> 1 + <code>subType</code> 8 là «Đơn hàng GrabMart» — có tính hay không do AMS xác nhận (OQ-4).</td></tr>
+      <tr><td>AD-12</td><td>Giới hạn <code>page</code> 1–5 không chặn ở aegis: <code>build.py</code> chỉ cho <code>enum</code> / <code>default</code> ở arg body / header, và không đưa <code>minimum</code> / <code>maximum</code> của arg query vào inputSchema. Aegis ghi giới hạn trong mô tả tool; arg bỏ trống không gửi (upstream trả trang 1, đo 30/11). Phía AgentOS, workflow (T-3) chỉ truyền 1…5, dừng ở trang 5 (AD-7). Skill thư viện khai <code>page</code> integer không bắt buộc, hub bỏ arg vắng khỏi lời gọi.</td><td>Mở rộng build aegis cho enum ở query là việc ngoài phạm vi; một <code>page</code> lớn hơn chỉ đọc thêm phiếu cùng allowlist, không mở dữ liệu mới. Chặn tất định đặt ở workflow (harness), không dựa vào mô hình.</td></tr>
+      <tr><td>AD-13</td><td><code>rule_table_decision</code> nối <b>mọi</b> luật khớp vào <code>check_id</code> (không phải «dòng đầu thắng», <code>operations/_detect_partition.py</code>), nên bảng luật viết các dòng <b>loại trừ nhau</b>: mỗi dòng sau mang thêm điều kiện phủ định của các dòng trước (một id có thể xuất hiện hai lần cho một điều kiện «hoặc» — <code>push_time_missing</code>, <code>not_an_error</code>). Cờ so là 0 / 1 (<code>has_timed</code> = có ít nhất 1 phiếu có giờ).</td><td>Điều kiện chỉ là AND của cột so hằng; giữ thứ tự ưu tiên của §Design mà không đổi kỹ năng thư viện. Test T-4 kiểm mỗi ca ra đúng một <code>check_id</code>.</td></tr>
+      <tr><td>AD-14</td><td>Đọc nhiều trang: <code>s02a_get_order_tickets</code> (trang 1, <code>page: 1</code>) → <code>s02p_page_plan</code> (<code>pages</code> = min(5, trần(total / 10)), danh sách trang 2…pages) → <code>s02a_more_tickets</code> (<code>for_each</code> tối đa 4) → <code>s02b</code> gộp phiếu mọi trang; thiếu báo cáo của trang nào hoặc trang nào khác succeeded ⇒ lỗi tra cứu (dừng, lý do theo loại lỗi). <code>${t.page}</code> khớp trọn giữ kiểu integer (<code>workflow_resolve._resolve</code>).</td><td>AD-7 / AD-12; chặn trang ở workflow (harness).</td></tr>
+      <tr><td>AD-15</td><td>Giờ của từng phiếu trong ảnh phân công tính ở bước riêng <code>s02d_ticket_rows</code> (<code>column_derive</code> trên bảng phiếu khớp, <code>column_formats</code> ISO8601 + <code>dt_in_zone(…, run_zone)</code>); <code>s02b</code> chỉ giữ giờ đúng dạng ISO có offset, giờ sai dạng coi như phiếu chưa có giờ.</td><td>Hàm <code>dt_*</code> chỉ đọc cột đã khai định dạng (chuỗi trong danh sách trả <code>None</code> — <code>datetime_util.coerce_scalar</code>); không tự cộng 7 giờ bằng chuỗi.</td></tr>
+      <tr><td>AD-16</td><td>Câu thanh toán tách: <code>pay_phrase</code> (Requester, «AMS chưa kiểm được…» khi trống) và <code>pay_note</code> (ghi chú ticket, «chưa đọc được tình trạng thanh toán»); ghi chú ticket / ảnh không ghi «RSA», tên tool, mã lượt; nguồn ảnh ghi «hệ thống bán hàng ecom Long Châu».</td><td><code>pack_lint</code> ticket_note (#2335) và user_text (#2361) chặn «AMS + việc», «RSA», tên tool / trường, <code>run_id</code> trong chữ người đọc.</td></tr>
+    </table></div>
+
+    <h3>Đo lường (G0 inv. 5)</h3>
+    <ul>
+      <li>Độ chính xác kết luận so với AMS làm tay (dry-run trên ticket đã đóng, R-15).</li>
+      <li>Tỷ lệ tự kết luận = lượt có kết luận / tổng lượt; tỷ lệ dừng theo lý do (<code>assignment_unresolved</code>, <code>push_time_missing</code>, lỗi tra cứu).</li>
+      <li>MTTR ticket INC-24.01 trước / sau (sheet: số ticket/tháng và phút xử lý TB chưa điền — lấy từ Jira).</li>
+    </ul>
+
+    <h3>Technology verification (G3)</h3>
+    <div class="tw"><table>
+      <tr><th>Thành phần</th><th>Phiên bản</th><th>Status</th></tr>
+      <tr><td>Không thêm thư viện</td><td>—</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>aegis <code>lc-rsa-order-read.getOrderHistory</code></td><td>skill 1.0.0 trên <code>ci</code></td><td>Đã chạy thật trên CI bằng phiên Monitor (INC-14.1 2.2.1 live 27/11, ca <code>paid</code> đo được); trường giờ đẩy đơn / nguồn <code>unverified</code> tới T-0b</td></tr>
+      <tr><td>aegis <code>lc-rsa-ecom-assignment-read.getOrderTickets</code></td><td>MR !438 merge <code>main</code> 27/11 (4383fe2), pipeline 64317 <code>deliver-ci</code> success</td><td>Chưa gọi thử qua gateway aegis (cần Console cấp server, OQ-9); upstream đo trực tiếp ở T-0</td></tr>
+    </table></div>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <div class="tw"><table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-0a</td><td>Thăm dò màn Phân công (upstream, chỉ đọc). <i>Xong 27/11: giờ UTC, phiếu không giờ phân công, <code>assignedAt</code> = lần cuối, refCode 23 / 36 ký tự.</i></td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-0b</td><td>Đo <code>getOrderHistory</code> bằng phiên SSO (Monitor / tài khoản test CI) trên ≥ 5 đơn ecom CI có phiếu phân công: trường «giờ đẩy đơn», giá trị <code>orderChanel</code>, mã trạng thái «Đang xử lý (đã đẩy đơn)», NV sale ecom (<code>employees[].step</code>); và trên màn «Quản lý phân công» (mã web): cột «giờ phân công» hiện trường nào cho phiếu không có <code>assignedAt</code>. Ghi vào §Context, đóng OQ-1/2/3/4/5. Không chắc ⇒ chủ / AMS chốt.</td><td>M + B (phiên SSO)</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-1</td><td>AMS / chủ duyệt câu chữ §Design và OQ-6/7/8.</td><td>M + AMS</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-0c</td><td>aegis: thêm 5 khoá ở OQ-13 vào <code>getOrderHistory</code> (issue + MR aegis riêng); bên AgentOS cập nhật fixture mock <code>lc-rsa-order-read.json</code> + skill thư viện.</td><td>M + chủ aegis</td><td>OQ-13 (B ký)</td><td>✅ aegis !448 merge 30/11 (#466); AgentOS library-lc 1.11.0 chưa commit</td></tr>
+      <tr><td>T-0d</td><td>aegis: <code>lc-rsa-ecom-assignment-read.getOrderTickets</code> nhận thêm tham số <code>page</code> không bắt buộc (1–5, mặc định 1; <code>perPage</code> giữ 10), issue + MR aegis riêng; đo trên CI trang 2 trả đúng. Bên AgentOS: skill thư viện nhận <code>page</code> (bump minor), workflow đọc tiếp tới khi đủ <code>total</code> hoặc hết 5 trang (AD-7).</td><td>M + chủ aegis</td><td>AD-7 (chủ chốt 30/11)</td><td>◐ aegis: #468, MR !449 (mở 30/11, chờ duyệt + deliver CI). AgentOS: skill 1.0.0 có <code>page</code>; phần workflow đọc nhiều trang làm ở T-3.</td></tr>
+      <tr><td>T-2</td><td>Skill thư viện + fixture + pod mock + dòng catalog (R-12).</td><td>M</td><td>aegis !438 (đã merge 27/11)</td><td>◐ skill <code>library-lc</code> 1.12.0, fixture, pod mock, dòng catalog DWF + test <code>test_lc_ecom_assignment_library_defs.py</code>; dòng <code>dwf-tool-bindings.json</code>: không áp — khoá của file là dòng xlsx (<code>&lt;Workflow ID&gt;#&lt;TT&gt;</code>), INC-24.1 là fragment viết tay không có dòng xlsx (như INC-06.1); bảng bước ở §Design là nguồn.</td></tr>
+      <tr><td>T-3</td><td><code>wf_ams_inc_24_1</code> 1.0.0 (overlay + <code>pack_from_template --finish</code>), dòng <code>ams_w2_conclusions</code> (nhánh không lỗi kèm <code>issue_type_to</code> Support Request, OQ-7), bump pack.</td><td>M</td><td>T-0b, T-0c, T-2</td><td>✅ 30/11: fragment <code>packs/authoring/fragments/wf_ams_inc_24_1.json</code> (18 bước) + <code>include_workflows</code> của overlay W2; pack <b>0.7.19</b>, <code>ams_w2_conclusions</code> <b>1.46.0</b> (+ INC-24.1 · TADS · <code>assigned_after_push</code> → PL1.2 · <code>rsa_ecom_be</code>), server <code>lc-rsa-ecom-assignment-read</code>. Sinh bằng <code>--finish</code> rồi chỉ ghép phần #2536 vào pack đã ship (bộ sinh lệch sẵn trên ci, #2591). <code>pack_lint</code>: còn golden (T-4) + 1 lỗi có sẵn trên ci (<code>wf_ams_sr_23_2</code> «OMS» baseline); <code>check_pack_versions --base origin/ci</code> xanh.</td></tr>
+      <tr><td>T-4</td><td>Golden + <code>_broken</code> + <code>test_ams_2536_inc241_aegis.py</code>; <code>pack_lint</code>, <code>check_pack_versions</code>; <code>scripts/test-eks.sh</code> các test chạm.</td><td>M</td><td>T-3, T-1</td><td>✅ 30/11: golden 21 ca (mã đơn giả 99001…2401, 2411–2429; fixture mock <code>lc-rsa-order-read</code> + <code>lc-rsa-ecom-assignment-read</code> chỉ thêm khoá), <code>_broken</code> (scorer exit 1), 28 test offline xanh: mỗi ca đúng một dòng luật và mọi dòng có ca chạm (AD-13), bỏ <code>+07:00</code> ⇒ <code>c_tz_trap</code> đỏ, payload handoff qua <code>check_declared_inputs</code> W1-02, cổng W1 ⇔ <code>s00b</code>, khoá đọc ⊆ select. Golden chạy trên pack đã ship, có dòng W1 <code>ams_required_fields</code> 1.5.0 (OQ-11 đổi); cổng golden chung <code>test_s3_w2_golden</code> xanh cho INC-24.1. <code>pack_lint</code>: chỉ còn lỗi có sẵn trên ci (<code>wf_ams_sr_23_2</code> «OMS»).</td></tr>
+      <tr><td>T-5</td><td>Đưa đề xuất dòng W1 cho chủ file W1, kiểm golden W1-01 sau khi áp.</td><td>M + chủ W1</td><td>T-3</td><td>✅ 01/12 (chủ chọn làm luôn trong MR này): rebase lên <code>origin/ci</code> 8248ca2; <code>ams_use_case_routes</code> 1.17.0 (INC-24.1 → <code>wf_ams_inc_24_1</code>), <code>ams_use_case_keywords</code> <b>1.28.0</b> (hai dòng TADS đúng §Design), <code>ams_use_case_fields</code> 1.32.0, <code>s07c_action.allowed_targets</code> + <code>wf_ams_inc_24_1</code>, <code>ams_required_fields</code> 1.5.0, W1-01 <b>1.87.0</b> (trên 1.86.0 của #2604). Golden W1-01 +6 ca (<code>route_inc241_*</code>, INC-24.02, INC-14.1, INC-01.1) strict 1.0; test <code>test_ams_2536_inc241_w1_routing.py</code> (đúng dòng §Design, đỏ khi bỏ dòng / bỏ <code>none_of</code>, không lấy ticket của INC-03.1 / 14.1 / 01.1).</td></tr>
+      <tr><td>T-6</td><td>E2E live CI (R-14) trên ticket <code>[AI TEST]</code> sau deliver aegis + cấp server cho UC; AMS đối chiếu.</td><td>M + AMS</td><td>T-4, T-5, OQ-9</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>Cập nhật user guide VN + EN.</td><td>M</td><td>T-3</td><td>⬜</td></tr>
+    </table></div>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <h3>Golden <code>wf_ams_inc_24_1</code> (mock, mã giả)</h3>
+    <div class="tw"><table>
+      <tr><th>Ca</th><th>Dữ kiện</th><th>Kỳ vọng</th></tr>
+      <tr><td><code>a_assigned_after_push</code></td><td>Hoàn tất, nguồn App, phân công sau giờ đẩy</td><td><code>assigned_after_push</code>, PL1.2 · <code>rsa_ecom_be</code>, 2 ảnh</td></tr>
+      <tr><td><code>b_assigned_before_push</code></td><td>Phân công trước giờ đẩy</td><td><code>not_an_error</code>, câu thanh toán</td></tr>
+      <tr><td><code>c_tz_trap</code></td><td>Phân công 02:30Z, đẩy 09:00 VN</td><td><code>assigned_after_push</code></td></tr>
+      <tr><td><code>d_not_pushed</code></td><td>Trạng thái ngoài S</td><td><code>not_an_error</code>, 0 lời gọi màn Phân công</td></tr>
+      <tr><td><code>e_other_channel</code></td><td>Nguồn ngoài C</td><td><code>not_an_error</code>, 0 lời gọi màn Phân công</td></tr>
+      <tr><td><code>f_no_ticket</code></td><td><code>total</code> 0</td><td><code>not_an_error</code> («không có phiếu phân công»)</td></tr>
+      <tr><td><code>g_many_tickets_no_match</code></td><td><code>total</code> 60 (&gt; 50), 5 trang, không phiếu nào đúng mã</td><td>dừng <code>assignment_unresolved</code>, 0 handoff</td></tr>
+      <tr><td><code>h_refcode_filter</code></td><td>Phiếu khớp tự do khác mã + 1 phiếu đúng</td><td>chỉ phiếu đúng được xét</td></tr>
+      <tr><td><code>i_rsa_403</code></td><td><code>getOrderHistory</code> 403</td><td><code>order_not_found</code>, 0 lời gọi màn Phân công</td></tr>
+      <tr><td><code>j_assignment_tool_error</code></td><td><code>getOrderTickets</code> 503</td><td>dừng, lý do «hệ thống tra cứu tạm lỗi»</td></tr>
+      <tr><td><code>k_no_monitor</code></td><td>Ticket chưa Monitor</td><td>dừng, 0 lời gọi aegis</td></tr>
+      <tr><td><code>l_push_time_missing</code></td><td>Trạng thái ∈ S, không có giờ đẩy</td><td>dừng <code>push_time_missing</code></td></tr>
+      <tr><td><code>m_reassigned_after_push</code></td><td>2 phiếu, phiếu muộn sau giờ đẩy</td><td><code>assigned_after_push</code></td></tr>
+      <tr><td><code>n_typed_ticket_key_stops</code></td><td>Ô nhập = mã ticket, ticket không có mã đơn</td><td>dừng, 0 lời gọi</td></tr>
+      <tr><td><code>o_unassigned_ticket</code></td><td>Phiếu khớp không có <code>assignedAt</code></td><td><code>not_an_error</code> («màn Phân công chưa ghi giờ phân công»), 1 handoff, ảnh phân công ghi «---» (AD-5)</td></tr>
+      <tr><td><code>g2_many_tickets_match_before_push</code></td><td><code>total</code> 60, phiếu khớp ở trang đầu phân công trước giờ đẩy</td><td>dừng <code>assignment_unresolved</code></td></tr>
+      <tr><td><code>g3_many_tickets_match_after_push</code></td><td><code>total</code> 60, phiếu khớp ở trang đầu phân công sau giờ đẩy (trạng thái 1 + ecomDisplay 1, Web NT)</td><td><code>assigned_after_push</code></td></tr>
+      <tr><td><code>g4_many_tickets_push_time_1900</code></td><td><code>total</code> 60, phiếu khớp sau giờ đẩy nhưng giờ đẩy là mốc 1900</td><td>dừng <code>push_time_missing</code> (dòng luật 6)</td></tr>
+      <tr><td><code>p_order_fields_missing</code></td><td>Đơn đọc được, <code>orderChanel</code> trống</td><td>dừng <code>order_fields_missing</code>, 0 lời gọi màn Phân công</td></tr>
+      <tr><td><code>q_push_date_only</code> · <code>q2_push_time_1900</code></td><td>Giờ đẩy đơn chỉ có ngày · giờ mốc 1900</td><td>dừng <code>push_time_missing</code></td></tr>
+      <tr><td><code>s_payment_phrases</code> (test <code>derive_column</code> của <code>s01b</code>, không phải ca golden)</td><td>4 tổ hợp <code>isPayment</code> / <code>isCOD</code> (gồm trống) + <code>isCOD</code> dạng chuỗi</td><td>đúng câu thanh toán từng dòng</td></tr>
+    </table></div>
+    <ul>
+      <li>R-1, R-11, R-12: test pack + catalog + so khoá fixture với select.</li>
+      <li>R-3: test tham số hoá cổng W1 ⇔ <code>s00b</code>.</li>
+      <li>R-6, R-7: mỗi ca đỏ khi gỡ đúng luật / bỏ gắn <code>+07:00</code>.</li>
+      <li>R-8, R-9: payload handoff của từng ca qua <code>check_declared_inputs</code> của W1-02.</li>
+      <li>R-14: E2E qua ingress dev EKS, chuỗi W1-01 → INC-24.1 → W1-02 / W1-04.</li>
+      <li>Pre-commit đủ bước; <code>bash scripts/test-eks.sh</code> các test chạm.</li>
+    </ul>
+    <h3>So với cách AMS làm tay</h3>
+    <p>Ticket INC-24.01 đã đóng chỉ được <b>đọc</b> để lấy kết luận AMS đã làm. Workflow chỉ chạy trên ticket <code>[AI TEST]</code>. Kết luận + người nhận phải khớp ticket AMS đã chuyển (PL1.2 · TrungTM7) hoặc câu đã phản hồi Requester. Mọi điểm lệch vào bảng (hành vi · gốc · mới · căn cứ).</p>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <div class="tw"><table>
+      <tr><th>ID</th><th>Câu hỏi</th><th>Người trả lời</th><th>Đề xuất</th></tr>
+      <tr><td>OQ-1</td><td>«Giờ đẩy đơn» trên màn chi tiết đơn RSA Ecom là trường nào?</td><td>Mã web (27/11)</td><td><b>Đã trả lời:</b> «Thời gian đẩy đơn» = <code>orderData.ecomExtraData.pushedShopAt</code> (không phải <code>commitTime</code>, không phải mốc <code>timeline</code>). Tool aegis chưa trả trường này ⇒ OQ-13. Múi giờ của trường đo ở T-0b. Vẫn <b>chặn T-3</b> qua OQ-13.</td></tr>
+      <tr><td>OQ-2</td><td>Giá trị <code>orderChanel</code> thật của «App KH Long Châu» và «Web NT Long Châu».</td><td>Mã web (27/11); AMS xác nhận nghĩa</td><td><b>Đã trả lời:</b> 6 = App KH Long Châu, 1 = Web NT Long Châu (nhãn «Kênh bán» của màn). Còn hỏi AMS một câu: «nguồn» ở luồng là «Kênh bán» (<code>orderChanel</code>) hay «Nguồn đơn hàng» (<code>ecomExtraData.source</code>)? Đề xuất: «Kênh bán», vì đúng hai nhãn đó nằm trong bảng kênh bán. Không chặn T-3.</td></tr>
+      <tr><td>OQ-3</td><td>«Đang xử lý (Đã đẩy đơn)» là <code>orderStatus</code> nào?</td><td>Mã web (27/11)</td><td><b>Đã trả lời:</b> <code>orderStatus</code> 1 (Confirmed) <b>và</b> <code>ecomDisplay</code> 1 (PUSHED; enum thứ hai cùng giá trị: 1 = SALE_SHOP, 0 = SALE_ECOM). Tập S = {4, 6} ∪ {1 có <code>ecomDisplay</code> 1}. Cần <code>ecomDisplay</code> trong tool ⇒ OQ-13.</td></tr>
+      <tr><td>OQ-4</td><td>Phiếu có giờ phân công để trống: kết luận thế nào? (Đã bỏ: «mọi phiếu là việc sale ecom», «GrabMart» — màn Phân công là của sale ecom; đơn GrabMart không thuộc nguồn C nên bị loại ở Bước 4.1.)</td><td>Chủ (30/11) + AMS xác nhận</td><td><b>Chủ chốt hướng i (AD-5):</b> bỏ qua phiếu để trống; không phiếu nào có giờ ⇒ không lỗi. Gửi AMS xác nhận (sheet câu hỏi AMS). Tính mọi <code>subType</code> của <code>type</code> 2. Không còn chặn T-3.</td></tr>
+      <tr><td>OQ-5</td><td>«Nhân viên sale ecom: có giá trị» ở Bước 4.1 — cần cho kết luận hay chỉ ghi vào bằng chứng? Đọc từ <code>employees[]</code> bước nào (bảng <code>ams_order_employee_steps</code>: 3 = đảm trách)?</td><td>AMS</td><td>Chỉ ghi bằng chứng; kết luận theo giờ (Q-2).</td></tr>
+      <tr><td>OQ-6</td><td>Nhánh lỗi (PL1.2) có gửi câu cho Requester không? Câu nào?</td><td>AMS</td><td>Không gửi tới khi AMS duyệt câu (như INC-14.1 AD-16).</td></tr>
+      <tr><td>OQ-7</td><td>Nhánh không lỗi có đổi loại ticket sang «Support Request» như INC-21.1 (#2535, <code>issue_type_to</code> của W1-02) không?</td><td>Chủ / AMS</td><td>Có (chủ chốt 30/11): nhánh <code>not_an_error</code> đổi loại ticket sang Support Request qua <code>issue_type_to</code> của W1-02, như INC-21.1 (#2535). Làm ở T-3.</td></tr>
+      <tr><td>OQ-8</td><td>Epic của dòng <code>ams_w2_conclusions</code> / <code>ams_use_case_fields</code> (INC-03.1 dùng <code>TADS-18205</code>)?</td><td>AMS</td><td>Để trống tới khi AMS cho mã.</td></tr>
+      <tr><td>OQ-9</td><td>Ticket <code>[AI TEST]</code> + đơn CI (một đơn phân công sau giờ đẩy, một đơn không lỗi) + Monitor có quyền RSA Ecom LC và được cấp server <code>lc-rsa-ecom-assignment-read</code> trên Console.</td><td>AMS + B</td><td>Chặn T-6. «Cấp server trên Console» = chủ use case <code>UC-AO-001</code> trên Console aegis thêm server <code>lc-rsa-ecom-assignment-read</code> vào quyền của use case (gửi phiếu, người khác duyệt, phát hành); chưa cấp thì gateway trả 403. INC-19.1 làm y vậy cho <code>lc-refund-read</code> ngày 18/11.</td></tr>
+      <tr><td>OQ-10</td><td>Service <code>lc-rsa-ecom-processing</code> trả dữ liệu khi không token trên CI (lỗi A0) — ai báo chủ service?</td><td>B</td><td>Không chặn CI; chặn uat/prod của aegis.</td></tr>
+      <tr><td>OQ-11</td><td>Dòng W1 đề xuất (§Design) do ai áp, vào version nào của bảng?</td><td>B + chủ W1</td><td><b>Đổi (chủ chốt 30/11):</b> hai dòng <code>ams_required_fields</code> (ảnh + mã đơn 23 số) đi cùng MR #2536 — <code>ams_required_fields</code> 1.5.0, W1-01 1.85.0 — vì thiếu chúng thì workflow dừng ngay ở <code>s00b</code> và cổng golden chung đỏ; chủ file W1 review MR. Dòng route / từ khoá / <code>ams_use_case_fields</code>: chủ chọn 01/12 làm luôn trong MR này (T-5 ✅) vì bất biến W1: dòng <code>ams_required_fields</code> chỉ được đọc khi use case có route.</td></tr>
+      <tr><td>OQ-12</td><td><code>total</code> &gt; 50 (đã đọc 5 trang) không phiếu khớp: dừng cho AMS (AD-7) hay hỏi Requester?</td><td>B + AMS xác nhận</td><td>Dừng cho AMS. Đọc tới 5 trang theo cách B (chủ chốt 30/11, AD-7, T-0d).</td></tr>
+      <tr><td>OQ-13</td><td>Sửa <code>response.select</code> của aegis <code>lc-rsa-order-read.getOrderHistory</code>, thêm <code>ecomDisplay</code>, <code>fulfilment</code>, <code>ecomExtraData.pushedShopAt</code>, <code>ecomExtraData.source</code>, <code>pushSource.type</code> (không PII). Đây là việc ở repo aegis, ngoài phạm vi đã duyệt.</td><td>B (ký) + chủ aegis</td><td>Người cần hỏi trước: tác giả server <code>lc-rsa-order-read</code> (aegis da6aea2f, 12/11) và người sửa <code>select</code> gần nhất (aegis 49122771, 19/11). Bên gọi đang dùng tool: fragment INC-06.1, INC-19.1, SR-22.1, SR-22.2 (chỉ thêm khoá, không đổi khoá cũ ⇒ không vỡ). Đề xuất: issue + MR aegis riêng (T-0c), bump skill thư viện <code>mcp_lc_rsa_order_read_get_order_history</code> nếu khoá trả về đổi. <b>Chặn T-3.</b></td></tr>
+    </table></div>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Issue GitLab #2536; aegis #449, MR !438 (<code>kong-routes/apis/lc-rsa-ecom-processing/tools.yaml</code>)</li>
+      <li><code>docs/specs/ams-inc-14-1-aegis.html</code> (khuôn W2 LC, AD-18…AD-21), <code>docs/specs/ams-inc-21-1-aegis.html</code> (#2406 lỗi tra cứu, #2535 Support Request), <code>docs/specs/ams-sr-22-3-aegis.html</code> (AD-8 trạng thái, AD-16 giờ VN, R-13 bước NV)</li>
+      <li><code>services/runtime/workforce_seed/packs/ams-w2-order-payment-investigation.json</code> (pack 0.7.5, <code>wf_ams_inc_14_1</code> 2.2.1), <code>library-lc.json</code> 1.10.0, <code>ams-w1-ticket-coordination.json</code></li>
+      <li><code>AMS-Top20-usecase-v02</code> sheet «Use case» dòng 33, «Bước» dòng 131–134, «Masterdata Assignee» dòng 3; AMS_OQ inc-24.1-Q-2..Q-4</li>
+      <li>Khảo sát API màn Phân công 27/11 (ghi chú phối hợp ngoài repo; các dữ kiện cần đã chép vào §Context)</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-27</h3>
+    <p>Senior review (G8, sub-agent kiến trúc sư, model mạnh nhất) trên bản nháp đầu: đọc spec, đối chiếu từng tên với repo (packs, bảng, skill@version, file, hàm ngày giờ) và hai <code>tools.yaml</code> aegis. Kết luận <b>DUYỆT CÓ SỬA</b>; tác giả đã sửa hết 16 mục, không còn mục mở.</p>
+    <div class="tw"><table>
+      <tr><th>ID</th><th>Sev</th><th>Phát hiện</th><th>Xử lý</th></tr>
+      <tr><td>F1</td><td>P1</td><td><code>rule_table_decision</code> chỉ nhận điều kiện <code>{column, op, value}</code> một hằng (<code>operations/_conditions.py::condition_problem</code>), không so hai cột, không khai định dạng cột ⇒ «<code>assigned_at</code> &gt; <code>push_at</code>» không viết được ở <code>s03a</code>.</td><td>Thêm <code>s02c_compare</code> (<code>column_derive</code>, <code>column_formats</code> ISO8601, <code>dt_gt</code>); bảng luật đọc cờ <code>after_push</code> (R-6, R-7, bảng bước).</td></tr>
+      <tr><td>F2</td><td>P1</td><td>AD-5 cũ: phiếu khớp không có <code>assignedAt</code> (493/500 ở CI) ⇒ «không lỗi», câu «không có phiếu phân công» sai.</td><td>Dừng <code>assignment_time_unknown</code> tới khi OQ-4 đóng; T-0b đo cột «giờ phân công» của màn; OQ-4 chặn T-3.</td></tr>
+      <tr><td>F3</td><td>P2</td><td><code>total</code> &gt; 10 có phiếu khớp ở trang 1 vẫn có thể có phiếu muộn hơn ở trang 2.</td><td>AD-7, dòng 4: chỉ <code>assigned_after_push</code> là chắc; còn lại dừng. Golden g2, g3.</td></tr>
+      <tr><td>F4</td><td>P2</td><td>Thứ tự luật: ngoài S / C bị dừng trước khi trả «không lỗi»; trạng thái / nguồn trống bị suy «không lỗi».</td><td>Thứ tự mới, <code>order_fields_missing</code>, AD-10 (không gọi màn Phân công khi ngoài S / C). Golden p.</td></tr>
+      <tr><td>F5</td><td>P2</td><td>Gắn <code>+07:00</code> cần đúng dạng; giờ mốc 1900; câu rào «nếu không nối chữ được» thừa.</td><td>AD-4 ghi biểu thức, chặn giờ sớm hơn giờ tạo đơn, dẫn tiền lệ <code>wf_ams_sr_23_1</code>; hiển thị <code>assigned_at</code> qua <code>dt_in_zone</code>. Golden q.</td></tr>
+      <tr><td>F6</td><td>P2</td><td>Từ khoá W1 (a) rút về «ecom», hoà điểm INC-03.1; INC-24.02 không luôn có «tư vấn».</td><td>Mẫu mới weight 2 + <code>none_of</code> «không / chưa (tự) phân công»; golden W1-01 4 ca.</td></tr>
+      <tr><td>F7</td><td>P2</td><td>R-15 chạy trên ticket thật mâu thuẫn §Verification.</td><td>R-15: chạy lại offline / bản sao <code>[AI TEST]</code>.</td></tr>
+      <tr><td>F8</td><td>P2</td><td><code>data_classes</code> «khai đúng» mơ hồ.</td><td>R-11 ghi đủ 4 giá trị có sẵn; mã NV không vào câu Requester.</td></tr>
+      <tr><td>F9</td><td>P2</td><td>Chưa có ánh xạ <code>isPayment</code> / <code>isCOD</code> → câu; trường trống không xác định.</td><td>Bảng «Câu thanh toán»; golden s.</td></tr>
+      <tr><td>F10</td><td>P2</td><td>OQ-3 không ghi chặn.</td><td>OQ-3, OQ-4 «Chặn T-3».</td></tr>
+      <tr><td>F11</td><td>P3</td><td>R-5 không lọc <code>type</code>.</td><td>R-5 + AD-11.</td></tr>
+      <tr><td>F12</td><td>P3</td><td>Lỗi tra cứu không phải dòng bảng luật.</td><td>Chuyển thành ghi chú «Trước bảng luật».</td></tr>
+      <tr><td>F13</td><td>P3</td><td>Đề xuất <code>ams_required_fields</code> thiếu cột <code>ask</code>; <code>\d</code> khớp cả chữ số Unicode.</td><td>Thêm <code>ask</code>, dùng <code>[0-9]</code>.</td></tr>
+      <tr><td>F14</td><td>P3</td><td>T-4 thiếu phụ thuộc T-1; T-6 thiếu OQ-9.</td><td>Đã thêm.</td></tr>
+      <tr><td>F15</td><td>P3</td><td>Dẫn đường dẫn cá nhân ngoài repo; «live 27/11» thiếu căn cứ.</td><td>Chép dữ kiện (enum) vào §Context; References không còn đường dẫn cá nhân.</td></tr>
+      <tr><td>F16</td><td>P3</td><td>Màn hiện đến phút, hệ thống so đến giây.</td><td>R-7 ghi «so đến giây», cùng phút vào bảng điểm lệch.</td></tr>
+    </table></div>
+    <p><b>Đã kiểm có thật:</b> pack W2 0.7.5, <code>wf_ams_inc_14_1</code> 2.2.1 và skill@version các bước, <code>library-lc.json</code> 1.10.0, <code>ams_w2_conclusions</code> 1.38.0 (dòng INC-03.1 PL1.2 · <code>rsa_ecom_be</code>), <code>ams_team_pic</code> 1.5.0, <code>ams_order_employee_steps</code>, 4 bảng W1, <code>parse_iso8601_utc</code>, <code>dt_gt</code>, <code>dt_in_zone</code>, <code>issue_type_to</code>, <code>check_declared_inputs</code>, các script / test được nêu; khoá aegis của cả hai tool khớp từng chữ. Tên mới đều đánh dấu mới.</p>
+    <h3>Pass 2 — 2026-12-01</h3>
+    <p>Senior review (G8) toàn diff nhánh <code>git diff origin/ci...HEAD</code> (merge-base 29b491b; hai commit 84dc6ca4 + ef042849, 71 file) trước push / MR. Đã đọc: bàn giao, spec, diff pack W1 / W2 + authoring, bảng W1 trong pack đã ship, test định tuyến, golden, fixture mock, commit message. Kết luận <b>CHƯA ĐẠT</b> cho tới khi F1 được xử lý (rebase + nâng version, chạy lại EKS).</p>
+    <div class="tw"><table>
+      <tr><th>ID</th><th>Sev</th><th>Phát hiện</th><th>Xử lý</th></tr>
+      <tr><td>F1</td><td>P1</td><td><code>origin/ci</code> đã đi tiếp tới 8248ca2 sau merge-base 29b491b: a8f51bd5 (#2623, SR-24.1 1.4.1) + fd5e87d0 (#2619, SR-22.1 1.4.2) đã nâng pack W2 lên <b>0.7.18</b>. Nhánh cũng ghi pack W2 0.7.18 ⇒ trùng version với nội dung khác. <code>git merge-tree origin/ci HEAD</code>: hai file pack W2 tự gộp (không báo xung đột, version vẫn 0.7.18 ⇒ pack_sync coi như không đổi), xung đột ở 5 test ghim version (2054, 2085, 2190, 2252, 2377). <code>ams_w2_conclusions</code> (1.45.0 trên ci), W1-01, các bảng W1 không bị ci đụng.</td><td>Đã sửa 01/12 (lượt rebase 3): rebase lên <code>origin/ci</code> mới, pack W2 → <b>0.7.19</b> trên pack + authoring + mọi test ghim, dòng changelog spec, <code>check_pack_versions --base origin/ci</code>, chạy lại EKS các test chạm so với baseline mới.</td></tr>
+      <tr><td>F2</td><td>P2</td><td><code>none_of</code> «(không|chưa) (tự) (được) phân công» không bắt «không được tự phân công», «chưa tự động phân công», «ko / k phân công» (đã thử bằng <code>re</code>). Ticket INC-24.02 viết kiểu đó vẫn có thể vào INC-24.1. Hệ quả có giới hạn: INC-24.1 đọc dữ liệu thật, đơn chưa có phiếu phân công ⇒ «không lỗi» (AD-5), không ghi sai.</td><td>Đã sửa 01/12 (chủ duyệt): xem dòng changelog «Chủ duyệt F2»; đề xuất regex ở trên được áp nguyên. Regex đã áp: <code>(?&lt;![^\W_])(không|chưa|ko|k)\s+((tự\s+(động\s+)?)|(được\s+))*phân\s+công</code> (chặn đầu từ để «check phân công» không khớp) + câu vào <code>INC_24_02</code> của test + golden W1-01; chủ quyết.</td></tr>
+      <tr><td>F3</td><td>P3</td><td>Tiêu đề §Design «Đề xuất dòng W1 … không sửa trên nhánh này» trái với OQ-11 / T-5 (đã áp trong MR).</td><td>Đã sửa tiêu đề.</td></tr>
+      <tr><td>F4</td><td>P3</td><td>Ô bằng chứng §Tasks T-3 / T-5 còn ghi version của lần rebase đầu (pack 0.7.16, conclusions 1.45.0, từ khoá 1.27.0, W1-01 1.85.0); version thật nằm ở dòng changelog «Rebase lần 2».</td><td>Đã sửa cùng F1: ô T-3 / T-5 ghi pack 0.7.19, conclusions 1.46.0, từ khoá 1.28.0, W1-01 1.87.0.</td></tr>
+    </table></div>
+    <p><b>Đã kiểm, đạt:</b> dòng routes / keywords / fields / <code>ams_required_fields</code> / <code>allowed_targets</code> trong pack đã ship khớp §Design từng chữ; version nhất quán giữa pack, authoring và test ghim trên merge-base (W1-01 1.87.0, keywords 1.28.0, routes 1.17.0, fields 1.32.0, required 1.5.0, W2 0.7.18, conclusions 1.46.0 — trừ F1); dòng <code>ams_w2_conclusions</code> INC-24.1 · TADS · <code>assigned_after_push</code> → PL1.2 · <code>rsa_ecom_be</code> đúng spec; <code>wf_ams_inc_24_1</code> 1.0.0 published, 18 bước như §Design, chỉ đọc; từ khoá mới chỉ dùng cho TADS và test có ca láng giềng (INC-03.1, INC-14.1 «hoàn tất đơn», INC-01.1 «COD») + ca đỏ khi gỡ dòng / gỡ <code>none_of</code>; fixture / golden chỉ có mã giả (<code>EMP-MOCK-*</code>, <code>NV-MOCK-*</code>, <code>*.mock.example</code>), không SĐT, không email cá nhân, không khoá bí mật; commit message conventional, có <code>#2536</code>, author là dev, không trailer AI.</p>
+  </section>
+</div>
+</body>
+</html>

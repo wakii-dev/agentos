@@ -125,7 +125,7 @@ def _field_names(node):
 
 def test_the_pack_appends_the_two_reads_last_and_keeps_every_earlier_entry():
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.10.0"  # 1.10.0 = INC-06.1 carrier read (#2499); 1.9.0 = SR-04.2 family reads + write (#2465); 1.8.0 = INC-06.1 shipment booking read (#2025)
+    assert pack["pack_version"] == "1.12.0"  # 1.12.0 = INC-24.1 assignment tickets read (#2536); 1.11.0 = INC-24.1 order-history ecom keys (#2536); 1.10.0 = INC-06.1 carrier read (#2499); 1.9.0 = SR-04.2 family reads + write (#2465); 1.8.0 = INC-06.1 shipment booking read (#2025)
     keys = [(e["skill_id"], e["version"]) for e in pack["skills"]]
     i = keys.index(PREVIOUS_LAST)  # #2025 (INC-06.1) appends its shipment read after these two
     assert keys[i:i + 3] == [PREVIOUS_LAST, (INV_SID, "1.0.0"), (BK_SID, "1.0.0")]
