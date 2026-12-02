@@ -155,7 +155,7 @@
       "#2627 (2026-12-01, tester TADS-67953, chủ dự án chốt Q1–Q3): ams_w2_conclusions 1.47.0 + pack 0.7.20 — SR-13.1 TADS system_sent ⇒ PL2.2 + epic TADS-2424 (Assignee mặc định W1-02 = Monitor; W1-04 phản hồi Requester rồi chuyển 3. Testing); VADS system_sent giữ không PL. wf_ams_sr_13_1 2.3.0 lọc tin ngoài khung giờ ở s02b. Số 1.47.0 / 0.7.20 bỏ qua 1.46.0 / 0.7.19 mà nhánh INC-24.1 (#2536) đang giữ."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.21",
+    "pack_version": "0.7.22",
     "worker": {
       "owner_sub": "khoipd"
     },
