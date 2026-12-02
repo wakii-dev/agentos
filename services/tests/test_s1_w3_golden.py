@@ -255,7 +255,8 @@ def test_inc121_the_log_note_on_the_evidence_says_what_was_read(tmp_path, monkey
         assert not [e for e in facts[0]["evidence_rows"] if e["item"] == "Log NCC"], result["id"]
         note = _records((out.get("s06e_ticket_text") or {}).get("rows_derived"))[0].get("ticket_note")
         if note and "Đã kiểm" in note:
-            assert "chưa tra log lời gọi nhà cung cấp" in note, result["id"]
+            # 2.1.7 AD-70: «Đã kiểm: …; chưa tra log nhà cung cấp.» (comment dạng bảng)
+            assert "chưa tra log nhà cung cấp" in note, result["id"]
         seen += 1
     assert seen >= 20
 
