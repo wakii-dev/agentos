@@ -95,10 +95,15 @@ def test_dsms_is_read_with_the_ticket_monitors_sso_one_row_lookup():
     assert steps["s00b_lookup"]["inputs"]["rows"][0]["monitor_email"] == "${s00a_jira_get_issue.monitor_email?}"
     assert "col['has_monitor'] == 1" in lookup["ready"]  # #2607: ready = nothing missing AND a Monitor
     assert lookup["shop_lookup"].endswith("if col['ready'] == 1 else []")  # no Monitor / missing field ⇒ no read
-    for sid in ("s01a_find_dsms_shop", "s01b_get_dsms_shop", "s01c_get_dsms_master_data"):
+    for sid in ("s01a_find_dsms_shop", "s01b_get_dsms_shop"):
         fe = steps[sid]["for_each"]
         assert fe["over"] == "${s00b_lookup.rows_derived.0.shop_lookup}", sid
         assert fe["actor_from"] == "${item.monitor_email}" and fe["max_items"] == 1, sid
+    # #2641: the master lists (Region + Area) are two items of the same Monitor-SSO, ready-only lookup
+    fe = steps["s01c_get_dsms_master_data"]["for_each"]
+    assert fe["over"] == "${s00b_lookup.rows_derived.0.master_lookup}"
+    assert fe["actor_from"] == "${item.monitor_email}" and fe["max_items"] == 2
+    assert lookup["master_lookup"].endswith("if col['ready'] == 1 else []")
 
 
 def test_with_reply_only_w1_02_writes_no_comment_and_w1_04_gets_the_reply():
