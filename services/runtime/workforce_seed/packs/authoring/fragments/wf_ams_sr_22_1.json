@@ -16,7 +16,8 @@
     "1.4.0 (fix Dear tag + bo comment 2): s03ba_team_pic tra ams_team_pic theo project + doi; step5_note tag Assignee that thay Monitor; reply_result va reply_cause luon rong => W1-02 bo qua W1-04 khong degrade => chi 1 comment moi nhanh.",
     "1.4.1 (order_code tu comment): s00b_ticket_facts fallback doc ma don 23 chu so duy nhat tu text (tieu de + mo ta + comment da loc comment cua AgentOS) khi input order_code khong hop le / rong.",
     "1.4.2 (comment thieu thong tin tag Reporter): s03d_ticket_text + s03e_handoff truyen reply_only=true va reply_text='Dear [~reporter_name], nhờ anh/chị bổ sung thêm thông tin còn thiếu: <danh sách mục thiếu>.' cho nhanh missing_info va info_incomplete => W1-02 bo qua narrative + comment noi bo, chuyen W1-04 dang dung 1 comment ngan gon tag Reporter.",
-    "1.4.3 (anh bang chung gon + trang thai tieng Viet): s01b_order_facts dich status_name sang tieng Viet theo giao dien RSA Long Chau (Completed -> Hoàn tất, Cancelled -> Đơn hủy, Confirmed -> Chưa hoàn tất, ...); s03c_evidence dung table_evidence_image@1.3.0 (show_source_line=false, bo dong Nguon + Lay luc) va bo dong Gio chot don."
+    "1.4.3 (anh bang chung gon + trang thai tieng Viet): s01b_order_facts dich status_name sang tieng Viet theo giao dien RSA Long Chau (Completed -> Hoàn tất, Cancelled -> Đơn hủy, Confirmed -> Chưa hoàn tất, ...); s03c_evidence dung table_evidence_image@1.3.0 (show_source_line=false, bo dong Nguon + Lay luc) va bo dong Gio chot don.",
+    "1.4.4 (bo dong Gio xac nhan thu tien tren anh): s03c_evidence bo dong 'Giờ xác nhận thu tiền', chi giu 'Từng lần thu tiền' va 'Giờ hoàn tất'."
   ],
   "workflow": {
     "data_classes": [
@@ -1333,10 +1334,6 @@
                 "label": "Mã NV tạo đơn"
               },
               {
-                "from": "pay_step_text",
-                "label": "Giờ xác nhận thu tiền"
-              },
-              {
                 "from": "pay_details_text",
                 "label": "Từng lần thu tiền"
               },
@@ -1553,7 +1550,7 @@
       ],
       "tenant_timezone": "Asia/Ho_Chi_Minh",
       "workflow_id": "wf_ams_sr_22_1",
-      "version": "1.4.3"
+      "version": "1.4.4"
     },
     "description": "Kiểm tra ticket «check log thao tác của user trên đơn hàng» của đơn Long Châu (RSA Thuốc): ticket đã đủ số đơn, mô tả hành động, mã user, mong muốn chưa; user thao tác theo bước, giờ tạo, giờ thu tiền, giờ hoàn tất, sửa đơn lần cuối; mã user ticket nêu có trên đơn không. Đầu vào: Mã đơn hàng (23 chữ số); mô tả hành động của user trên đơn, mã user thao tác, mong muốn. Tra RSA bằng phiên đăng nhập của Monitor đã chọn. Kết quả: Bước 5: gán PL1.1 kèm ảnh thông tin đơn; Bước 8: hỏi lại Requester (thiếu mã đơn / RSA không trả đơn / ticket chưa đủ thông tin). Workflow này không tra Log Center: ghi chú ticket chỉ nêu một dòng trạng thái tra log.",
     "domain": "ams",
@@ -1587,7 +1584,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.4.3"
+    "version": "1.4.4"
   },
   "external_tables": [
     "ams_required_fields",

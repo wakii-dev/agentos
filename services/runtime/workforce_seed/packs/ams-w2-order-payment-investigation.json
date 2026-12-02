@@ -37836,10 +37836,6 @@
                   "label": "Mã NV tạo đơn"
                 },
                 {
-                  "from": "pay_step_text",
-                  "label": "Giờ xác nhận thu tiền"
-                },
-                {
                   "from": "pay_details_text",
                   "label": "Từng lần thu tiền"
                 },
@@ -38062,7 +38058,7 @@
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "version": "1.4.3",
+        "version": "1.4.4",
         "workflow_id": "wf_ams_sr_22_1"
       },
       "description": "Kiểm tra ticket «check log thao tác của user trên đơn hàng» của đơn Long Châu (RSA Thuốc): ticket đã đủ số đơn, mô tả hành động, mã user, mong muốn chưa; user thao tác theo bước, giờ tạo, giờ thu tiền, giờ hoàn tất, sửa đơn lần cuối; mã user ticket nêu có trên đơn không. Đầu vào: Mã đơn hàng (23 chữ số); mô tả hành động của user trên đơn, mã user thao tác, mong muốn. Tra RSA bằng phiên đăng nhập của Monitor đã chọn. Kết quả: Bước 5: gán PL1.1 kèm ảnh thông tin đơn; Bước 8: hỏi lại Requester (thiếu mã đơn / RSA không trả đơn / ticket chưa đủ thông tin). Workflow này không tra Log Center: ghi chú ticket chỉ nêu một dòng trạng thái tra log.",
@@ -38097,7 +38093,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.4.3"
+      "version": "1.4.4"
     },
     {
       "data_classes": [

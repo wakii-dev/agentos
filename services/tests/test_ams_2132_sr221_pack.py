@@ -91,7 +91,7 @@ def test_a_fragment_carried_verbatim_equal_to_the_generator_long_chau_only():
     assert json.dumps(_wf(), ensure_ascii=False, indent=2) == json.dumps(gen, ensure_ascii=False, indent=2)
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert (_wf()["version"], _wf()["status"]) == ("1.4.3", "published")  # 1.4.3: trạng thái tiếng Việt (Completed → Hoàn tất), bỏ «Giờ chốt đơn» và dòng Nguồn/Lấy lúc trên ảnh (table_evidence_image@1.3.0 show_source_line=false); 1.4.2: missing_info / info_incomplete reply_only + reply_text «Dear [~reporter], nhờ anh/chị bổ sung thêm thông tin còn thiếu: ...»; 1.4.1: fallback lấy mã đơn 23 số duy nhất từ text/comment khi input order_code rỗng/chưa hợp lệ; 1.4.0: #2543 Dear @Assignee (ams_team_pic) + bỏ comment 2 (reply_result/reply_cause rỗng mọi nhánh); 1.3.0: FB-0055 comment Bước 5 theo mẫu AMS; 1.2.2: «Tra log» không trỏ bảng; 1.2.1: rà độc lập (ảnh / phiếu «chỉ lần cuối mỗi bước»); 1.2.0: Monitor chọn khi chạy + comment #2474 (#2502); 1.1.1: assignee_team (#2485); 1.1.0: reply_* + evidence_ref (#2132)
+    assert (_wf()["version"], _wf()["status"]) == ("1.4.4", "published")  # 1.4.4: bỏ dòng «Giờ xác nhận thu tiền» trên ảnh bằng chứng (giữ «Giờ hoàn tất»); 1.4.3: trạng thái tiếng Việt (Completed → Hoàn tất), bỏ «Giờ chốt đơn» và dòng Nguồn/Lấy lúc trên ảnh (table_evidence_image@1.3.0 show_source_line=false); 1.4.2: missing_info / info_incomplete reply_only + reply_text «Dear [~reporter], nhờ anh/chị bổ sung thêm thông tin còn thiếu: ...»; 1.4.1: fallback lấy mã đơn 23 số duy nhất từ text/comment khi input order_code rỗng/chưa hợp lệ; 1.4.0: #2543 Dear @Assignee (ams_team_pic) + bỏ comment 2 (reply_result/reply_cause rỗng mọi nhánh); 1.3.0: FB-0055 comment Bước 5 theo mẫu AMS; 1.2.2: «Tra log» không trỏ bảng; 1.2.1: rà độc lập (ảnh / phiếu «chỉ lần cuối mỗi bước»); 1.2.0: Monitor chọn khi chạy + comment #2474 (#2502); 1.1.1: assignee_team (#2485); 1.1.0: reply_* + evidence_ref (#2132)
     assert _wf()["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert [s["id"] for s in _wf()["definition"]["steps"]] == STEPS
     assert not [s for s in _wf()["definition"]["steps"] if s["type"] == "approval"]
@@ -474,7 +474,8 @@ def test_the_evidence_image_names_no_system_tool_or_run():
     assert ev["inputs"]["source_note"] == ""
     assert ev["params"]["show_source_line"] is False
     labels = [item["label"] for item in ev["params"]["info"]]
-    assert "Giờ chốt đơn" not in labels and "Trạng thái đơn" in labels
+    assert "Giờ chốt đơn" not in labels and "Giờ xác nhận thu tiền" not in labels
+    assert "Trạng thái đơn" in labels and "Giờ hoàn tất" in labels
     # R-13 (rà độc lập P2-1): the image column and the approval-card table say «chỉ lần cuối mỗi bước», like SR-22.2
     last = "Bước (chỉ lần cuối mỗi bước)"
     params = ev["params"]
