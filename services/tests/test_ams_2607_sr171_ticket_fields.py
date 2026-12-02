@@ -185,7 +185,7 @@ def test_the_conclusion_for_a_missing_value_is_missing_info_without_naming_an_ac
 
 def test_versions():
     wf = _workflow(WF)
-    assert wf["version"] == "1.6.2"  # 1.5.1: handoff_carried (AD-15); 1.6.x: Area check (#2641)
+    assert wf["version"] == "1.6.3"  # 1.5.1: handoff_carried (AD-15); 1.6.x: Area check (#2641)
     table = next(t for t in _load(W1)["tables"] if t["name"] == TABLE)
     assert table["version"] == "1.4.3" and "#2607" in table["description"]
     assert next(w for w in _load(W1)["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.86.4"

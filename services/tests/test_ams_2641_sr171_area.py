@@ -96,7 +96,7 @@ def test_the_shops_province_is_its_tinh_thanh_phan_cap_not_its_cadastral_provinc
     got = _check("Miền Bắc 1 - KV20")
     assert (got["shop_inside_name"], got["shop_province_label"], int(got["match_area"])) == ("Phú Thọ", "Phú Thọ", 1)
     assert got["reply"] == ("Khu vực “Miền Bắc 1 - KV20” (vùng Miền Bắc 1) ĐÃ CÓ tỉnh/thành phân cấp Phú Thọ của shop 99001 "
-                            "(LC mẫu). Tỉnh/thành phân cấp của khu vực: Phú Thọ.")
+                            "(LC mẫu). Tỉnh/thành phân cấp của khu vực “Miền Bắc 1 - KV20”: Phú Thọ.")
     assert "Hòa Bình" not in got["reply"]
     # TADS-63255: a shop in Bình Dương, phân cấp Hồ Chí Minh ⇒ «Hồ Chí Minh 2 - KV8» has Hồ Chí Minh ⇒ ĐÃ CÓ
     assert _check("Hồ Chí Minh 2 - KV8", BINH_DUONG_SHOP)["verdict"] == "area_contains_province"
@@ -105,9 +105,9 @@ def test_the_shops_province_is_its_tinh_thanh_phan_cap_not_its_cadastral_provinc
 def test_an_area_without_the_shops_tinh_phan_cap_is_a_mismatch_and_names_its_list():
     got = _check("Hồ Chí Minh 2 - KV 9", BINH_DUONG_SHOP)
     assert got["verdict"] == "area_mismatch" and " CHƯA CÓ tỉnh/thành phân cấp Hồ Chí Minh của shop " in got["reply"]
-    assert got["reply"].endswith("Tỉnh/thành phân cấp của khu vực: Bà Rịa-Vũng Tàu.")
+    assert got["reply"].endswith("Tỉnh/thành phân cấp của khu vực “Hồ Chí Minh 2 - KV 9”: Bà Rịa-Vũng Tàu.")
     empty = _check("Miền Bắc 1 - KV21")  # only Default ⇒ no internal province at all
-    assert empty["verdict"] == "area_mismatch" and empty["reply"].endswith("Tỉnh/thành phân cấp của khu vực: chưa có tỉnh nào.")
+    assert empty["verdict"] == "area_mismatch" and empty["reply"].endswith("Tỉnh/thành phân cấp của khu vực “Miền Bắc 1 - KV21”: chưa có tỉnh nào.")
     for reply in (got["reply"], empty["reply"]):
         assert "AMS" not in reply and "Tỉnh Tỉnh" not in reply and "tỉnh Tỉnh" not in reply  # AD-11; review MR !966
 
@@ -143,4 +143,4 @@ def test_w1_01_counts_the_extracted_new_area_of_a_jira_table_ticket(lib):
 
 
 def test_versions():
-    assert _workflow(WF)["version"] == "1.6.2"
+    assert _workflow(WF)["version"] == "1.6.3"
