@@ -1,19 +1,20 @@
 {
   "_comment": [
     "FRAGMENT of the factory pack hr-h5-labor-contract-review (authoring/hr-h5-labor-contract-review.json include_workflows): workflow wf_hr_07a_fptshop 'HR-07a FPT Shop - Chuẩn bị file import HĐLĐ lên eContract' (spec docs/specs/hr-07-fptshop.html, B approved 2026-11-30; GitLab #2530). FPT Shop only (tenants fptshop). Long Châu wf_hr_07a 1.8.1 is untouched (AD-7).",
-    "Rules are DATA of the FPT Shop mapping file (stored input hdld_mapping, spec D-1…D-4): sheet 'Pháp nhân' (organisation name, document-number suffix, document-name style from the fixed vocabulary ins_sohd | ins_hoten_sohd, the Khối whose level is 2.1N), sheet 'Hợp đồng' (key (legal entity, contract code) — appendix rows: (legal entity, agent template) — → symbol, agent template, eContract form, months | TV | KXĐ, text written on the contract, block on 2 fixed-term contracts), sheet 'Rule warning HĐ' (current contract → allowed next codes; 'Loại nào cũng được' = any, 'Không được kí tiếp' = none; anything else not a code list ⇒ Bị loại) and sheet 'Chức danh' (key PHAPNHAN + Mã chức danh). The definition holds no contract code, legal-entity name or suffix (test scans it); the six agent templates (one per eContract form layout: HDTV, HDLD12T, HDLD36T, HDKXD, PL CHUC DANH, PL BO NHIEM) are the six branches (D-5); the eContract form of a row is DATA of sheet 'Hợp đồng' (column Template hợp đồng Econtract). Legal entity key = text_replace(fold_text(x), ' ', '') (T-12): 'FPT SHOP' = 'FPTSHOP'.",
+    "Rules are DATA of the FPT Shop mapping file (stored input hdld_mapping, spec D-1…D-4): sheet 'Pháp nhân' (organisation name, document-number suffix, document-name style from the fixed vocabulary ins_sohd | ins_hoten_sohd), sheet 'Hợp đồng' (key (legal entity, contract code) — appendix rows: (legal entity, agent template) — → symbol, agent template, eContract form, months | TV | KXĐ, text written on the contract, block on 2 fixed-term contracts), sheet 'Rule warning HĐ' (current contract → allowed next codes; 'Loại nào cũng được' = any, 'Không được kí tiếp' = none; anything else not a code list ⇒ Bị loại) and sheet 'Chức danh' (key PHAPNHAN + Mã chức danh). The definition holds no contract code, legal-entity name or suffix (test scans it); the six agent templates (one per eContract form layout: HDTV, HDLD12T, HDLD36T, HDKXD, PL CHUC DANH, PL BO NHIEM) are the six branches (D-5); the eContract form of a row is DATA of sheet 'Hợp đồng' (column Template hợp đồng Econtract). Legal entity key = text_replace(fold_text(x), ' ', '') (T-12): 'FPT SHOP' = 'FPTSHOP'.",
     "Source: aegis ict-hr-profile.getEmployeeProfilesByCodes via skill mcp_ict_hr_profile_get_employee_profiles_by_codes@1.1.0 (library-inside, R-4), one call for the batch's non-blank codes; start date read as companyStartDate (R-3). Inside ICT has no legal entity, current-contract number / date or appointment decision ⇒ HR columns (OQ-9, OQ-14). placeOfBirth is read when Inside returns it (aegis select adds it in T-18) and never rejects a row while absent (AD-9). Inside ICT date formats of this endpoint are not measured yet (T-2): read as Long Châu's (dd/MM/yyyy; MM/dd/yyyy HH:mm:ss for currentContractEndDate, idCardIssueDate).",
     "Run inputs (OQ-15): creator Inside code (head of Tên tài liệu), CC name + email (HDLD12T, HDLD36T, HDKXD, appendices). Số tài liệu = ppxCode (missing ⇒ Bị loại, K-5); So_tai_lieu = <ppxCode>/<ddMMyyyy start | appendix date>/<symbol>/<suffix>. Appendix rows skip the next-contract, salary and 2-contract checks; Ngày hiệu lực PL is the appendix date (PL BO NHIEM: the appointment date, = Ngày ký = Tu_ngay); Thoi_gian_dam_nhiem = whole months from it to the end of appointment + 1 day (dt_year/dt_month/dt_day), remainder days appended.",
     "Files: one per eContract form — split_by on the form column form_ec (AD-15: the xlsx marker filler drops a split / file-name column that is not a marker, as the Word filler does), file name hr07a-fptshop-<slot>-<form>.xlsx. Template columns follow the BU hidden FORM sheets (row 1 = eContract variable names; a repeated variable gets markers name, name_2, …). HDTV form: signer / stamp phone have no source ⇒ no marker, left blank; no form carries the signer's birth date ⇒ not required (AD-16). No PPX file (OQ-17). Rejected / warning lists as Excel like 07a 1.8.1. No LLM step, no approval.",
-    "1.4.0 (2026-12-01, BU chat 01/12 'sửa giúp chị'): danh sách ký 11 cột (Pháp nhân đầu; Mã mẫu PL, Chức danh PL, Mức lương PL); Số HĐLĐ hiện tại / Ngày hiệu lực HĐLĐ lấy từ Inside ICT (contractNumber, currentContractStartDate); Ngày hiệu lực QĐ điền cả ô ngày hiệu lực PL (AD-19, AD-20)."
+    "1.4.0 (2026-12-01, BU chat 01/12 'sửa giúp chị'): danh sách ký 11 cột (Pháp nhân đầu; Mã mẫu PL, Chức danh PL, Mức lương PL); Số HĐLĐ hiện tại / Ngày hiệu lực HĐLĐ lấy từ Inside ICT (contractNumber, currentContractStartDate); Ngày hiệu lực QĐ điền cả ô ngày hiệu lực PL (AD-19, AD-20).",
+    "1.5.0 (2026-12-02, BU qua B: 'bậc lương không lấy theo rule nữa mà lấy từ inside qua'): level trên HĐ (HDLD12T, HDLD36T, HDKXD) và PL BO NHIEM = level FPT của Inside ICT (fptLevel, chuẩn hoá '21N' ⇒ '2.1N'; không chuẩn hoá được ⇒ Bị loại V5 như cũ). Bỏ luật R-14 (Khối level mặc định ⇒ 2.1N; BO ≥ 3.2M ⇒ 2.1N) và mọi thứ chỉ phục vụ nó: cột 'Khối level mặc định' của sheet Pháp nhân, cột 'Khối' của sheet Chức danh (không còn bắt buộc, không đọc), luật loại 'Thiếu Khối ở sheet Chức danh' (spec hr-07-fptshop AD-21). Cùng 1.5.0 (BU 02/12: 'tên tài liệu thiếu mã INS người tạo'; spec hr-07-fptshop AD-22, thay AD-18): Tên tài liệu lại bắt đầu bằng mã người tạo HĐ — FPT SHOP <mã>_<số tài liệu>, VIỆT HÀN <mã>_<họ tên>_<số tài liệu> — mã là mã nhân viên (employee_code) của người chạy lượt, đóng dấu bởi server từ token SSO (khoá chạy _initiator_employee_code, session_runner_gate.initiator_identity_inputs), không phải ô nhập. Không có mã (đăng nhập không qua SSO công ty) ⇒ mọi dòng Bị loại nêu cách sửa (e_nguoi_tao), không ra Tên tài liệu thiếu mã."
   ],
   "workflow": {
     "id": "wf_hr_07a_fptshop",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "status": "published",
     "domain": "hr",
     "name": "HR-07a FPT Shop - Chuẩn bị file import HĐLĐ lên eContract",
-    "description": "FPT Shop: chuẩn bị file import hợp đồng lao động và phụ lục lên eContract cho một đợt ký: đọc danh sách ký của HR (có cột Pháp nhân: FPT SHOP, VIỆT HÀN), tra hồ sơ cả đợt trên Inside FPT Shop một lần (aegis ict-hr-profile), nối file quy đổi FPT Shop đã lưu (sheet Pháp nhân, Hợp đồng, Rule warning HĐ, Chức danh) — mọi luật mã HĐ, luật ký tiếp, mẫu, tên tổ chức, hậu tố và kiểu tên tài liệu là dữ liệu của file này —, tính ngày HĐ, số / tên tài liệu, level, thời gian đảm nhiệm, kiểm từng dòng (Bị loại kèm lý do, Cảnh báo), rồi điền 6 mẫu import eContract (HDTV, HDLD12T, HDLD36T, HDKXD, PL CHUC DANH, PL BO NHIEM), một file mỗi form eContract (form là dữ liệu của sheet Hợp đồng theo pháp nhân và mã HĐ). Chỉ đọc, không bước duyệt: HR kiểm file rồi tự import. Kích hoạt: chạy tay (chat hoặc trang chạy).",
+    "description": "FPT Shop: chuẩn bị file import hợp đồng lao động và phụ lục lên eContract cho một đợt ký: đọc danh sách ký của HR (có cột Pháp nhân: FPT SHOP, VIỆT HÀN), tra hồ sơ cả đợt trên Inside FPT Shop một lần (aegis ict-hr-profile), nối file quy đổi FPT Shop đã lưu (sheet Pháp nhân, Hợp đồng, Rule warning HĐ, Chức danh) — mọi luật mã HĐ, luật ký tiếp, mẫu, tên tổ chức, hậu tố và kiểu tên tài liệu là dữ liệu của file này —, tính ngày HĐ, số / tên tài liệu, level (lấy level FPT trên Inside), thời gian đảm nhiệm, kiểm từng dòng (Bị loại kèm lý do, Cảnh báo), rồi điền 6 mẫu import eContract (HDTV, HDLD12T, HDLD36T, HDKXD, PL CHUC DANH, PL BO NHIEM), một file mỗi form eContract (form là dữ liệu của sheet Hợp đồng theo pháp nhân và mã HĐ). Chỉ đọc, không bước duyệt: HR kiểm file rồi tự import. Kích hoạt: chạy tay (chat hoặc trang chạy).",
     "source_ref": "docs/specs/hr-07-fptshop.html",
     "golden": "services/tests/fixtures/workflow_golden/wf_hr_07a_fptshop.jsonl",
     "data_classes": [
@@ -72,7 +73,7 @@
           "accept": ".xlsx",
           "advanced": false,
           "label": "File quy đổi FPT Shop (4 sheet)",
-          "note": "File của BU gồm sheet 'Pháp nhân' (tên tổ chức, hậu tố, kiểu tên tài liệu, khối level mặc định), 'Hợp đồng' (pháp nhân, mã → ký hiệu, mẫu Agent, form eContract, thời hạn, chặn 2 HĐ), 'Rule warning HĐ' (HĐ hiện tại → nhóm được ký tiếp) và 'Chức danh' (pháp nhân + mã chức danh → người ký, người đóng dấu). Sửa luật = lưu bản mới của file này."
+          "note": "File của BU gồm sheet 'Pháp nhân' (tên tổ chức, hậu tố, kiểu tên tài liệu), 'Hợp đồng' (pháp nhân, mã → ký hiệu, mẫu Agent, form eContract, thời hạn, chặn 2 HĐ), 'Rule warning HĐ' (HĐ hiện tại → nhóm được ký tiếp) và 'Chức danh' (pháp nhân + mã chức danh → người ký, người đóng dấu). Sửa luật = lưu bản mới của file này."
         },
         {
           "name": "tpl_hdtv",
@@ -150,7 +151,7 @@
       "steps": [
         {
           "id": "s00_run_inputs",
-          "title": "Cột người được CC (để trống) của lượt này",
+          "title": "Mã nhân viên người tạo HĐ (người chạy lượt này) và cột người được CC (để trống)",
           "type": "ai_generated",
           "depends_on": [],
           "skill_ref": {
@@ -160,13 +161,18 @@
           "inputs": {
             "rows": [
               {
-                "k": "1"
+                "k": "1",
+                "ma_nguoi_tao": "${_initiator_employee_code?}"
               }
             ]
           },
           "params": {
             "column_formats": {},
             "derivations": [
+              {
+                "as": "nguoi_tao",
+                "expr": "regex_extract(cell_text(ma_nguoi_tao), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+              },
               {
                 "as": "cc_ten",
                 "expr": "''"
@@ -398,15 +404,13 @@
               "Pháp nhân",
               "Tên tổ chức",
               "Hậu tố",
-              "Kiểu tên tài liệu",
-              "Khối level mặc định"
+              "Kiểu tên tài liệu"
             ],
             "text_columns": [
               "Pháp nhân",
               "Tên tổ chức",
               "Hậu tố",
-              "Kiểu tên tài liệu",
-              "Khối level mặc định"
+              "Kiểu tên tài liệu"
             ],
             "unique_key": "Pháp nhân"
           }
@@ -442,10 +446,6 @@
               {
                 "field": "Kiểu tên tài liệu",
                 "as": "pn_kieu_ten"
-              },
-              {
-                "field": "Khối level mặc định",
-                "as": "pn_khoi_md"
               }
             ]
           }
@@ -507,11 +507,6 @@
                 "field": "pn_kieu_ten",
                 "func": "first",
                 "as": "pn_kieu_ten"
-              },
-              {
-                "field": "pn_khoi_md",
-                "func": "first",
-                "as": "pn_khoi_md"
               },
               {
                 "field": "pn_goc",
@@ -772,7 +767,6 @@
               "PHAPNHAN",
               "Mã chức danh",
               "Tên chức danh Inside",
-              "Khối",
               "Chức danh chạy HĐ thử việc",
               "Chức danh chạy HĐ chính thức",
               "Thời hạn thử việc",
@@ -822,10 +816,6 @@
               {
                 "field": "Tên chức danh Inside",
                 "as": "cd_ten_inside"
-              },
-              {
-                "field": "Khối",
-                "as": "cd_khoi"
               },
               {
                 "field": "Chức danh chạy HĐ thử việc",
@@ -1025,7 +1015,7 @@
         },
         {
           "id": "s05f_join_run_inputs",
-          "title": "Gắn cột người được CC (để trống) vào từng dòng",
+          "title": "Gắn mã người tạo HĐ và cột người được CC (để trống) vào từng dòng",
           "type": "ai_generated",
           "depends_on": [
             "s05e_join_job_title",
@@ -1327,7 +1317,7 @@
               },
               {
                 "as": "ten_tai_lieu",
-                "expr": "'' if so_tai_lieu == '' else (so_tai_lieu if kieu_ten == 'ins_sohd' else ((cell_text(employeeName) & '_' & so_tai_lieu) if kieu_ten == 'ins_hoten_sohd' else ''))"
+                "expr": "'' if so_tai_lieu == '' else (cell_text(nguoi_tao) & '_' & so_tai_lieu if kieu_ten == 'ins_sohd' else ((cell_text(nguoi_tao) & '_' & cell_text(employeeName) & '_' & so_tai_lieu) if kieu_ten == 'ins_hoten_sohd' else ''))"
               },
               {
                 "as": "ten_to_chuc",
@@ -1342,12 +1332,8 @@
                 "expr": "cell_text(fptLevel) if regex_match(cell_text(fptLevel), '^[0-9][.][0-9][A-Z]$') else ((regex_extract(cell_text(fptLevel), '^([0-9])', 1) & '.' & regex_extract(cell_text(fptLevel), '^[0-9]([0-9])', 1) & regex_extract(cell_text(fptLevel), '([A-Z])$', 1)) if regex_match(cell_text(fptLevel), '^[0-9][0-9][A-Z]$') else '')"
               },
               {
-                "as": "khoi_md",
-                "expr": "'1' if (regex_extract(cell_text(cd_khoi), '^\\\\s*(.*\\\\S)\\\\s*$', 1) != '' and fold_text(regex_extract(cell_text(cd_khoi), '^\\\\s*(.*\\\\S)\\\\s*$', 1)) == fold_text(regex_extract(cell_text(pn_khoi_md), '^\\\\s*(.*\\\\S)\\\\s*$', 1))) else ''"
-              },
-              {
                 "as": "level_hd",
-                "expr": "'2.1N' if (khoi_md != '' or (regex_match(level_fpt_chuan, '^[0-9][.][0-9]M$') and num(regex_extract(level_fpt_chuan, '^([0-9][.][0-9])', 1)) >= 3.2)) else level_fpt_chuan"
+                "expr": "level_fpt_chuan"
               },
               {
                 "as": "luong_txt_muc_luong",
@@ -1445,6 +1431,18 @@
           "params": {
             "reason_column": "ly_do_loi",
             "checks": [
+              {
+                "id": "e_nguoi_tao",
+                "conditions": [
+                  {
+                    "column": "nguoi_tao",
+                    "op": "==",
+                    "value": ""
+                  }
+                ],
+                "reason": "Không có mã nhân viên của người chạy lượt này (Tên tài liệu bắt đầu bằng mã người tạo HĐ): đăng nhập AgentOS bằng SSO công ty rồi chạy lại",
+                "severity": "error"
+              },
               {
                 "id": "e_file_thieu_ma_nv",
                 "conditions": [
@@ -3065,38 +3063,6 @@
                   }
                 ],
                 "reason": "Thiếu Chức danh chạy HĐ chính thức ở sheet Chức danh",
-                "severity": "error"
-              },
-              {
-                "id": "v4_khoi",
-                "conditions": [
-                  {
-                    "column": "_join_status",
-                    "op": "==",
-                    "value": "both"
-                  },
-                  {
-                    "column": "_join_status_5",
-                    "op": "==",
-                    "value": "both"
-                  },
-                  {
-                    "column": "mau_agent",
-                    "op": "in",
-                    "value": [
-                      "HDLD12T",
-                      "HDLD36T",
-                      "HDKXD",
-                      "PL BO NHIEM"
-                    ]
-                  },
-                  {
-                    "column": "cd_khoi",
-                    "op": "==",
-                    "value": ""
-                  }
-                ],
-                "reason": "Thiếu Khối ở sheet Chức danh",
                 "severity": "error"
               },
               {

@@ -52,9 +52,24 @@ TRIGGER_INPUT_KEY = "_trigger"
 #: the trigger stamp. ``POST /runs`` drops a caller's value (``build_run_inputs``) — a
 #: caller naming ``_on_behalf_of`` would otherwise read THAT person's login (O-5), one
 #: naming ``_trigger`` would pass for a chat / scanned run.
+#: Run-input key holding the company employee code (``employee_code`` claim, brokered from
+#: the company SSO by the realm's IdP mapper) of the PERSON who started the run — e.g. the
+#: creator's code a document name starts with (spec hr-07-fptshop AD-22). Stamped by the two
+#: human doors (``POST /runs``, chat ``intent/dispatch.start_run``) through
+#: :func:`initiator_identity_inputs`; absent when the login carries no code (local account,
+#: scheduler, hand-off child), so a workflow reading it must fail loud on an empty value.
+INITIATOR_EMPLOYEE_CODE_INPUT_KEY = "_initiator_employee_code"
+
 SERVER_OWNED_RUN_INPUT_KEYS = frozenset({
     RUN_ACTOR_INPUT_KEY, "_inputs", "_run_chain", "_session_worker_map", "_handoff",
-    TRIGGER_INPUT_KEY})
+    TRIGGER_INPUT_KEY, INITIATOR_EMPLOYEE_CODE_INPUT_KEY})
+
+
+def initiator_identity_inputs(principal: Any) -> dict[str, str]:
+    """The server-owned identity keys of the person starting a run: ``{}`` when the
+    principal carries no employee code (never a guessed or empty value)."""
+    code = str(getattr(principal, "employee_code", "") or "").strip()
+    return {INITIATOR_EMPLOYEE_CODE_INPUT_KEY: code} if code else {}
 
 #: ``ScheduledRunWorkflow`` stamps this literal as ``initiator`` — it is a machine
 #: marker, not a person, so it must never be used as the BYOT identity (that would
@@ -287,6 +302,7 @@ def is_awaiting_login(exc: BaseException) -> bool:
 __all__ = [
     "AWAITING_LOGIN_CODE",
     "AWAITING_LOGIN_TYPE",
+    "INITIATOR_EMPLOYEE_CODE_INPUT_KEY",
     "NOT_OWNED_ERROR",
     "RUN_ACTOR_INPUT_KEY",
     "SCHEDULER_INITIATOR",
@@ -294,6 +310,7 @@ __all__ = [
     "TRIGGER_INPUT_KEY",
     "awaiting_login_detail",
     "awaiting_login_message",
+    "initiator_identity_inputs",
     "is_awaiting_login",
     "awaiting_login_log_message",
     "raise_awaiting_login",
