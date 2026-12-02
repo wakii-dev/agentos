@@ -120,9 +120,9 @@ def _text(outcome: str, **over) -> dict:
      f"Dear anh/chị {R}, không tìm thấy khách hàng theo số điện thoại trên ticket nên chưa huỷ "
      "tài khoản gia đình. Nhờ anh/chị kiểm tra lại số điện thoại và update mô tả ticket giúp em."),
     ("no_family", {},
-     f"Dear anh/chị {R}, khách hàng theo số điện thoại trên ticket hiện không thuộc tài khoản gia "
-     "đình nào nên không có gì để huỷ. Nhờ anh/chị kiểm tra lại số điện thoại và update ticket "
-     "giúp em."),
+     f"Dear anh/chị {R}, số điện thoại khách hàng trên ticket hiện không thuộc tài khoản gia "
+     "đình nào nên không có gì để huỷ. Nhờ anh/chị kiểm tra lại số điện thoại và cập nhật số "
+     "điện thoại trên mô tả ticket giúp em."),  # #2653
 ])
 def test_b1_to_b4_are_the_chosen_sentences_through_w1_02(outcome, over, want):
     got = _text(outcome, **over)
