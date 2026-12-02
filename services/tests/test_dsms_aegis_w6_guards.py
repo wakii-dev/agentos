@@ -61,8 +61,12 @@ def test_the_region_check_has_a_verdict_for_a_shop_without_province():
     """province_unknown sits after region_not_found and BEFORE the contains/mismatch pair (chain order = precedence)."""
     steps = _workflow("wf_ams_sr_17_1")["definition"]["steps"]
     step = next(s for s in steps if s.get("id") == "s01d_region_check")
-    text = json.dumps(step, ensure_ascii=False)
-    order = [text.index(v) for v in ("shop_not_found", "region_not_found", "province_unknown", "region_contains_province")]
+    verdict = next(d["expr"] for d in step["params"]["derivations"] if d["as"] == "verdict")
+    # #2641: an Area match (KV) has its own chain before the Region one; the Region chain keeps this order
+    text = verdict[verdict.index("'shop_not_found'"):]
+    region = text[text.index("'region_not_found'"):]
+    assert text.index("'shop_not_found'") < text.index("'region_not_found'")
+    order = [region.index(v) for v in ("'region_not_found'", "'province_unknown'", "'region_contains_province'")]
     assert order == sorted(order)
 
 
