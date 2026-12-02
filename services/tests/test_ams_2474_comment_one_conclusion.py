@@ -339,7 +339,8 @@ def _sr05_one_shop(state: str, pack: dict) -> dict:
 
 
 def _sr05(state: str, pack: dict | None = None) -> dict:
-    if pack is not None:
+    # the pack compared against may still be the one-shop shape (s06c_result, SR-05.1 < 1.7.0)
+    if pack is not None and any(s["id"] == "s06c_result" for s in _uc(W6, "wf_ams_sr_05_1", pack)["definition"]["steps"]):
         return _sr05_one_shop(state, pack)
     shop_state = state.replace("_rb", "")
     wh_state, rb_ok = SR05_STATES[state]
@@ -616,7 +617,7 @@ def test_inc_21_1_note_carries_each_skus_result_and_cause():
 
 @pytest.mark.parametrize(("stem", "wid", "version"), [
     (W4, "wf_ams_inc_02_3", "1.9.0"), (W2, "wf_ams_inc_08_1", "1.11.0"),
-    (W2, "wf_ams_sr_13_1", "2.3.0"), (W6, "wf_ams_sr_05_1", "1.7.0")])  # SR-05.1: #2504 … #2585, 1.7.0: #2610
+    (W2, "wf_ams_sr_13_1", "2.3.0"), (W6, "wf_ams_sr_05_1", "1.7.1")])  # SR-05.1: #2504 … #2585, 1.7.0: #2610, 1.7.1: #2644
 def test_the_fixed_use_cases_are_republished_with_a_changelog(stem, wid, version):
     pack = _pack(stem)
     assert _uc(stem, wid, pack)["version"] == version

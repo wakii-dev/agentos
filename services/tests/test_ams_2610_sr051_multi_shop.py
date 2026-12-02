@@ -30,7 +30,7 @@ def _steps() -> dict[str, dict]:
 
 
 def test_the_version_and_the_step_order():
-    assert _wf()["version"] == "1.7.0"
+    assert _wf()["version"] == "1.7.1"  # 1.7.1: #2644
     order = [s["id"] for s in _wf()["definition"]["steps"]]
     assert order == [
         "s01a_jira_get_issue", "s01b_jira_get_attachment", "s01c_lookup", "s01d_find_dsms_shop", "s01e_ref_ids",
