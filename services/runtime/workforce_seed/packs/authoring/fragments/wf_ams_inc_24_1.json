@@ -1,6 +1,7 @@
 {
   "_comment": [
-    "#2536 (2026-11-30, spec ams-inc-24-1-aegis T-3): wf_ams_inc_24_1 1.0.0 «Đơn ecom đã thanh toán / đẩy COD / hoàn tất vẫn phân công về sale ecom» (TADS, tenant long_chau) — hand-written on the INC-14.1 2.2.1 frame (s00r_required = the W1 gate's own order_code row, Monitor SSO, one hand-off to WF-W1-02). Bước 4.1 getOrderHistory@1.1.0 (pushedShopAt / ecomDisplay, aegis !448); Bước 4.2 getOrderTickets page 1, then pages 2…5 when total > 10 (AD-7 / AD-12, aegis !449); s02c compares the latest assignedAt (UTC) with pushedShopAt + '+07:00' (AD-4). The rule table rows are mutually exclusive (rule_table_decision fires every matching row). 0 timed ticket ⇒ not_an_error (AD-5, owner 30/11) — no assignment_time_unknown rule. not_an_error ⇒ Support Request (OQ-7)."
+    "#2536 (2026-11-30, spec ams-inc-24-1-aegis T-3): wf_ams_inc_24_1 1.0.0 «Đơn ecom đã thanh toán / đẩy COD / hoàn tất vẫn phân công về sale ecom» (TADS, tenant long_chau) — hand-written on the INC-14.1 2.2.1 frame (s00r_required = the W1 gate's own order_code row, Monitor SSO, one hand-off to WF-W1-02). Bước 4.1 getOrderHistory@1.1.0 (pushedShopAt / ecomDisplay, aegis !448); Bước 4.2 getOrderTickets page 1, then pages 2…5 when total > 10 (AD-7 / AD-12, aegis !449); s02c compares the latest assignedAt (UTC) with pushedShopAt + '+07:00' (AD-4). The rule table rows are mutually exclusive (rule_table_decision fires every matching row). 0 timed ticket ⇒ not_an_error (AD-5, owner 30/11) — no assignment_time_unknown rule. not_an_error ⇒ Support Request (OQ-7).",
+    "#2536 (2026-12-02): wf_ams_inc_24_1 1.0.1 — NO definition change; a version bump only so the publish rebinds ${table.ams_required_fields} to the NEWEST installed table. 1.0.0 was published on dev-ci at 2026-12-02 04:49Z while the table installed there was a foreign 1.5.0 (content_hash 9c96471c: 86 rows, 0 rows of INC-24.1, from the #2613 branch commit 58c7e4fe) instead of the repo 1.5.0 of c992c760 (88 rows). A published workflow version keeps the table version it was bound to (immutable, skill_library._bind_step_tables), so s00b_ticket_facts raised KeyError (order_rules empty) on every run (run_2fa4650676344c86). The W1 pack on ci already ships the table as 1.6.0 (88 rows, both INC-24.1 rows); this version binds it."
   ],
   "workflow": {
     "data_classes": [
@@ -1887,7 +1888,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   "mcp_servers": [
     {
