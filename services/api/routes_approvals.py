@@ -88,10 +88,10 @@ class ApprovalDecision(BaseModel):
     @field_validator("amendments")
     @classmethod
     def _bounded(cls, value: dict[str, str] | None) -> dict[str, str] | None:
-        from ..runtime.approval_amendments import MAX_AMENDMENTS
+        from ..runtime.approval_amendments import MAX_AMENDMENTS_ABSOLUTE
 
-        if value is not None and len(value) > MAX_AMENDMENTS:
-            raise ValueError(f"at most {MAX_AMENDMENTS} amendments")
+        if value is not None and len(value) > MAX_AMENDMENTS_ABSOLUTE:
+            raise ValueError(f"at most {MAX_AMENDMENTS_ABSOLUTE} amendments")
         return value
 
 

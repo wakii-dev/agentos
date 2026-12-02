@@ -19,8 +19,8 @@ import pytest
 
 from services.tests.test_dsms_aegis_w6_guards import _VALUE, _pack, _shop_value, _workflow
 
-WRITE_STEPS = {"s05_create_dsms_shop": "createDsmsShop", "s04d_update_dsms_shop": "updateDsmsShop",
-               "s06b_create_dsms_warehouse": "createDsmsWarehouse"}
+WRITE_STEPS = {"s05_create_dsms_shop": "createDsmsShop", "s04e_update_dsms_shop": "updateDsmsShop",
+               "s06c_create_dsms_warehouse": "createDsmsWarehouse"}
 #: library input name of the update's two head parameters ↔ the tool argument
 HEAD = {"shop_id": "id", "modify_description": "modifyDescription"}
 
@@ -43,7 +43,7 @@ def test_the_write_step_arguments_are_exactly_the_tool_arguments(sid, tool):
     assert {HEAD.get(k, k) for k in params} == set(schema["properties"])
     for name, ref in params.items():
         arg = HEAD.get(name, name)
-        if arg in ("id", "modifyDescription") or sid == "s06b_create_dsms_warehouse":
+        if arg in ("id", "modifyDescription") or sid == "s06c_create_dsms_warehouse":
             continue
         # a required argument is a plain ref (a missing one fails loud); an optional one is ``${…?}``
         assert ref.endswith("?}") is (arg not in schema["required"]), (sid, arg, ref)
@@ -51,15 +51,15 @@ def test_the_write_step_arguments_are_exactly_the_tool_arguments(sid, tool):
 
 def test_the_update_and_create_send_the_same_fields_from_their_own_value():
     steps = _steps()
-    create, update = steps["s05_create_dsms_shop"]["params"], steps["s04d_update_dsms_shop"]["params"]
-    assert {k: v.replace("s01g_shop_value.rows_derived.0.value.", "") for k, v in create.items()} == {
-        k: v.replace("s04c_update_value.rows_derived.0.value.", "")
-        for k, v in update.items() if k not in HEAD}
+    create, update = steps["s05_create_dsms_shop"]["params"], steps["s04e_update_dsms_shop"]["params"]
+    # bản 7 (#2610): both run once per shop (for_each), each from its own `item.value`
+    assert {k: v.replace("item.value.", "") for k, v in create.items()} == {
+        k: v.replace("item.value.", "") for k, v in update.items() if k not in HEAD}
 
 
 def test_the_warehouse_is_code_and_connector_only():
-    assert _steps()["s06b_create_dsms_warehouse"]["params"] == {
-        "code": "${shop_code}", "name": "${s01c_lookup.rows_derived.0.connector}"}
+    assert _steps()["s06c_create_dsms_warehouse"]["params"] == {
+        "code": "${item.code}", "name": "${item.connector}"}
 
 
 def test_no_shopfeatures_is_written_and_the_three_new_optional_fields_are():
@@ -139,13 +139,13 @@ def test_the_card_lists_come_from_the_pack_tables_and_the_checks_read_the_same_t
         "name_on_bill": {"table": "dsms_name_on_bill", "value": "code", "label": "name"},
         "warehouse_ho": {"table": "dsms_warehouse_ho", "value": "code", "label": "name"},
         "warehouse_ho_mrp": {"table": "dsms_warehouse_ho", "value": "code", "label": "name"}}
-    row = steps["s01g_shop_value"]["inputs"]["rows"][0]
+    row = steps["s01h_shops_in"]["inputs"]["rows"][0]  # bản 7: the tables are bound where the list is built
     assert {row[k] for k in ("t_rins", "t_bill", "t_ho")} == {
         "${table.dsms_region_insurance}", "${table.dsms_name_on_bill}", "${table.dsms_warehouse_ho}"}
 
 
 def _update_value(current: dict, value: dict) -> dict:
-    """s04c_update_value's own derivation on one row (real column_derive op)."""
+    """s04d_update_value's own derivation on one row (real column_derive op)."""
     import asyncio
 
     import pandas as pd
@@ -154,10 +154,12 @@ def _update_value(current: dict, value: dict) -> dict:
     from services.runtime.operations.base import OpContext
     from services.runtime.specs.expr_engine import ExprEngine
 
-    step = _steps()["s04c_update_value"]
-    frame = pd.DataFrame([{"current": current, "value": value}])
+    step = _steps()["s04d_update_value"]
+    plan = [{"i": 0, "code": value["code"], "update": 1, "create": 0, "exists_id": "id-1",
+             "monitorEmail": "m@example.com"}]
+    frame = pd.DataFrame([{"plan": plan, "gets": [current], "vals": [{"value": value}], "issue_key": "TADS-1"}])
     return asyncio.run(derive_column.execute(step["params"], frame, OpContext(expr=ExprEngine()))
-                       ).iloc[0].to_dict()["value"]
+                       ).iloc[0].to_dict()["upd"][0]["value"]
 
 
 def test_the_update_keeps_only_the_fields_the_tool_can_write():
@@ -178,7 +180,7 @@ def test_the_new_write_definitions_are_pinned_and_the_old_ones_are_not():
 
 
 def test_sr_05_1_is_bumped_for_the_write_contract():
-    assert _workflow("wf_ams_sr_05_1")["version"] == "1.5.7"  # 1.5.6: #2585
+    assert _workflow("wf_ams_sr_05_1")["version"] == "1.7.0"  # 1.5.6: #2585, 1.7.0: #2610
 
 
 def test_shop_scope_is_the_string_1_or_0_the_tool_takes():

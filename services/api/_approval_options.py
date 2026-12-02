@@ -52,7 +52,14 @@ def _context(store: Any, appr: Mapping[str, Any]) -> tuple[dict, dict]:
     run = store.get_run(str(appr.get("run_id") or "")) or {}
     if not run:
         raise HTTPException(404, "run not found")
-    return run, _definition(store, run)
+    definition = _definition(store, run)
+    step_id = str(appr.get("step_id") or "")
+    from services.runtime.approval_repeat import expand_definition, step_has_repeat
+    if step_has_repeat(definition, step_id):  # #2610 R-17: a card that repeats a field per list row
+        from services.runtime.approval_amendments import effective_inputs
+        board = _card_board(store, definition, run, effective_inputs(store, run))
+        definition = expand_definition(definition, step_id, board)
+    return run, definition
 
 
 def _source_of(entry: Mapping[str, Any], spec: Mapping[str, Any]) -> Any:
@@ -74,6 +81,15 @@ def refused(fields: dict[str, str]) -> Exception:
         extensions={"fields": fields, "reason": "amendment_refused"})
 
 
+def _card_board(store: Any, definition: Any, run: Mapping[str, Any],
+                current: Mapping[str, Any]) -> dict[str, Any]:
+    """The run's blackboard as the card sees it now (step results + effective inputs)."""
+    from services.runtime.ai.chat_run_followup import blackboard
+
+    return {**blackboard(definition, run, store.list_steps(
+        str(run.get("run_id") or "")))[0], **current}
+
+
 def editable_fields(store: Any, appr: Mapping[str, Any]) -> list[dict[str, Any]]:
     """The card's editable fields (chat form field shape + ``has_options``), prefilled
     with the values the run uses NOW (the request + earlier amendments)."""
@@ -87,8 +103,14 @@ def editable_fields(store: Any, appr: Mapping[str, Any]) -> list[dict[str, Any]]
     allowed = editable_inputs(definition, str(appr["step_id"]))
     current = effective_inputs(store, run) if allowed else {}
     board = None  # the run's blackboard, read only when an entry declares suggestions
+    from services.runtime.approval_show_when import entry_shown, has_show_when
+
+    if has_show_when(e for e, _s in allowed.values()):  # opt-in: only such a card reads it
+        board = _card_board(store, definition, run, current)
     fields = []
     for _name, (entry, spec) in allowed.items():
+        if not entry_shown(entry, board):  # show_when cleanly false: not on this card
+            continue
         # R-20: an entry ``"required": true`` makes the field required even when the
         # workflow input is optional (the entry wins over the input spec).
         require = True if (isinstance(entry, Mapping) and entry.get("required") is True
@@ -102,15 +124,14 @@ def editable_fields(store: Any, appr: Mapping[str, Any]) -> list[dict[str, Any]]
             entry.get(k) is not None for k in (SUGGESTED_KEY, SUGGESTED_FROM_KEY))
         if entry.get(SUGGESTED_KEY) is not None:  # R-11: the run's own candidates
             if board is None:
-                from services.runtime.ai.chat_run_followup import blackboard
-
-                board = {**blackboard(definition, run, store.list_steps(
-                    str(run.get("run_id") or "")))[0], **current}
+                board = _card_board(store, definition, run, current)
             from services.runtime.tools.option_exclusions import shown_suggestions
 
             suggested = shown_suggestions(entry, suggested_values(entry, board), definition)
             if suggested is not None:
                 field["suggested"] = suggested
+        if entry.get("group"):  # a field the card opened for one list row (R-17): its shop
+            field["group"] = str(entry["group"])
         fields.append(field)
     return fields
 
@@ -383,11 +404,24 @@ async def take_amendments(store: Any, appr: Mapping[str, Any], amendments: Mappi
 
     run, definition = _context(store, appr)
     step_id = str(appr["step_id"])
-    changes, problems = amendment_problems(
-        definition, step_id, amendments, current=effective_inputs(store, run))
+    from services.runtime.approval_amendments import MAX_AMENDMENTS
+    from services.runtime.approval_repeat import amendment_cap
+    cap = amendment_cap(definition, step_id, MAX_AMENDMENTS)
+    if len(amendments) > cap:
+        raise refused({"amendments": f"Tối đa {cap} ô sửa trong một lần duyệt."})
+    current = effective_inputs(store, run)
+    changes, problems = amendment_problems(definition, step_id, amendments, current=current)
     if problems:
         raise refused(problems)
     allowed = editable_inputs(definition, step_id)
+    from services.runtime.approval_show_when import entry_shown, has_show_when
+
+    if has_show_when(e for e, _s in allowed.values()):  # a hidden field is not on this card
+        board = _card_board(store, definition, run, current)
+        hidden = {n: "Ô này không có trên phiếu duyệt." for n in changes
+                  if n in allowed and not entry_shown(allowed[n][0], board)}
+        if hidden:
+            raise refused(hidden)
     banned = excluded_problems(allowed, changes, definition)  # before any list is fetched
     if banned:
         raise refused(banned)

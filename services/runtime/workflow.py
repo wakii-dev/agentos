@@ -57,6 +57,7 @@ with workflow.unsafe.imports_passed_through():
     from .approval_amendments import (  # R-10: approver amendments (pure, stdlib + guard)
         AMEND_PATCH, AMENDMENTS_KEY, EDITABLE_KEY, PROBLEM_KEY, RECHECK_KEY, RECHECK_PATCH,
         dependent_steps, own_guard, recheck_problem)
+    from .approval_repeat import fold_repeats  # #2610: pure (stdlib only), empty unless a card repeats
     # #2128: ``run_vars`` resolves a relative-date default in a zone (zoneinfo + dateutil, via
     # ``relative_date`` / ``run_param_check``): pure — no I/O, no clock, ``workflow.now()`` is
     # passed in. It MUST be the host module: copied into the sandbox it binds the sandbox's
@@ -1221,10 +1222,11 @@ class RunWorkflow(FrontierSchedulerMixin):
             amended = self._amendments.get(appr_id) or {}
             if not amended and not changed:
                 break
-            vars_.update(amended)
-            kw["inputs"].update(amended)
+            applied = {**amended, **fold_repeats(amended, step)}
+            vars_.update(applied)
+            kw["inputs"].update(applied)
             changed |= set(amended)
-            for dep in dependent_steps(steps, step["id"], amended):
+            for dep in dependent_steps(steps, step["id"], applied):
                 vars_.pop(dep["id"], None)
                 outputs.pop(dep["id"], None)
                 ctl = await self._execute_step(dep, vars_, outputs, **kw)

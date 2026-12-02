@@ -2,7 +2,7 @@
 
 Real SR-05.1 tickets (Epic TADS-5960: TADS-67628, TADS-66948, TADS-67020, TADS-7540) carry ONE fixed
 KSNH table — no reference shop. The table SHAPE below is theirs; every person / shop value is
-synthetic. Offline, no DB: the REAL s01c_lookup / s01g_shop_value derivations of the shipped pack
+synthetic. Offline, no DB: the REAL s01c_lookup / s01i_shop_value derivations of the shipped pack
 through the real column_derive op, and the real approval-step definition.
 """
 from __future__ import annotations
@@ -91,7 +91,7 @@ def test_two_shops_are_counted():
 def test_the_reference_lists_are_read_as_the_monitor_in_order():
     got = _lookup(description=_ticket(_row()))
     assert [i["template"] for i in got["master_lookup"]] == ["Area", "ShopType", "LegalEntity"]  # + #2566
-    assert {i["monitor_email"] for i in got["master_lookup"]} == {"m@example.com"}
+    assert {i["monitorEmail"] for i in got["master_lookup"]} == {"m@example.com"}
     assert _lookup(monitor_email="")["master_lookup"] == []  # no Monitor ⇒ nothing read
 
 
@@ -143,12 +143,17 @@ def test_a_table_for_another_shop_is_ignored():
     assert got["source"] != "ksnh" and "name" not in got["value"]
 
 
-def test_a_ticket_with_two_shops_is_never_written():
+def test_a_ticket_with_two_shops_is_written_shop_by_shop():
+    """Bản 7 (#2610): the table's rows are shops, each one is written (shop 1 here; the others are the
+    next items of s01h). Only a table over the cap (200) is refused, whole."""
     ref = {**_VALUE, "code": "89901"}
     got = _value(_ticket(_row("89903"), _row("89904")), ref_code="89901", ref=ref, shop_type="LC",
                  e_district="d", e_ward="w", e_regulatedWard="rw", e_regulatedAddress="ra", e_nameOnBill="NHATHUOCLONGCHAU")
-    assert got["ready"] == 0 and "multi" in got["missing"]
-    assert "ticket có 2 shop, AMS xử lý tay từng shop" in got["source_text"]
+    assert got["ready"] == 1 and "multi" not in got["missing"]
+    assert "AMS xử lý tay" not in got["source_text"]
+    big = _shop_value(ksnh_rows=201)
+    assert big["ready"] == 0 and "multi" in big["missing"]
+    assert "nhiều hơn 200 shop mỗi lượt" in big["source_text"] or "nhiều hơn 200 shop" in big["ksnh_note"]
 
 
 # ----------------------------------------------------------------------------- the card
@@ -156,7 +161,7 @@ def test_the_card_suggests_the_ticket_type_and_picks_area_region_from_dsms():
     wf = _workflow("wf_ams_sr_05_1")
     card = next(s for s in wf["definition"]["steps"] if s["id"] == "s02_approval")
     entries = {e["name"]: e for e in card["editable_inputs"]}
-    assert entries["shop_type"]["suggested"] == "${s01g_shop_value.rows_derived.0.sug_shop_type}"
+    assert entries["shop_type"]["suggested"] == "${s01i_shop_value.rows_derived.{i}.sug_shop_type}"
     assert entries["shop_type"]["required"] is True
     # #2534: each argument is ONE ${ref} (bound_arguments); the values are pinned in test_ams_2534
     for name, col in (("area", "opt_tpl_area"), ("region", "opt_tpl_region")):
@@ -170,7 +175,7 @@ def test_the_card_suggests_the_ticket_type_and_picks_area_region_from_dsms():
 def test_the_reference_lists_are_read_before_the_card_as_the_monitor():
     wf = _workflow("wf_ams_sr_05_1")
     assert wf["definition"]["mcp_server_strategies"]["dsms-master-data"] == "item_actor_sso"
-    step = next(s for s in wf["definition"]["steps"] if s["id"] == "s01f_get_dsms_master_data")
-    assert step["for_each"]["actor_from"] == "${item.monitor_email}"
+    step = next(s for s in wf["definition"]["steps"] if s["id"] == "s01g_get_dsms_master_data")
+    assert step["for_each"]["actor_from"] == "${item.monitorEmail}"
     assert step["params"] == {"tenant_name": "flc", "template_code": "${item.template}"}
-    assert wf["version"] == "1.5.7"  # 1.5.4: #2566, 1.5.5: #2580, 1.5.6: #2585, 1.5.7: #2597
+    assert wf["version"] == "1.7.0"  # 1.5.4: #2566, 1.5.5: #2580, 1.5.6: #2585, 1.5.7: #2597, 1.7.0: #2610

@@ -31,7 +31,9 @@ CHILDREN = {
 
 def _card_sources() -> dict[str, dict]:
     card = next(s for s in _workflow()["definition"]["steps"] if s["id"] == "s02_approval")
-    return {e["name"]: e[OPTIONS_FROM_KEY] for e in card["editable_inputs"] if OPTIONS_FROM_KEY in e}
+    # shop 1 of the repeat (bản 7, #2610): the `{s}` placeholder is empty there
+    return {e["name"]: json.loads(json.dumps(e[OPTIONS_FROM_KEY]).replace("{s}", ""))
+            for e in card["editable_inputs"] if OPTIONS_FROM_KEY in e}
 
 
 @pytest.mark.parametrize("name", sorted(CHILDREN))
@@ -67,4 +69,4 @@ def test_the_pack_installs_the_filter_tools_on_dsms_master_data():
     pack = json.loads(PACK.read_text(encoding="utf-8"))
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == "dsms-master-data")
     assert {t for t, *_ in CHILDREN.values()} | {"getDsmsMasterData"} == set(server["allow_tools"])
-    assert _workflow()["version"] == "1.5.7"  # 1.5.6: #2585, 1.5.7: #2597
+    assert _workflow()["version"] == "1.7.0"  # 1.5.6: #2585, 1.5.7: #2597, 1.7.0: #2610

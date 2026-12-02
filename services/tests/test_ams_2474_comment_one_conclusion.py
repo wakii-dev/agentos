@@ -60,7 +60,7 @@ REPLY_NOTE_HANDOFFS = {
 }
 #: Words a project-team note must not carry: a request to the requester / shop.
 #: The step each note fix edits (finished pack == its authoring overlay / fragment copy).
-EDITED_STEPS = {"s03c_ticket_text", "s03d_order_lines", "s03e_ticket_text", "s06c_result",
+EDITED_STEPS = {"s03c_ticket_text", "s03d_order_lines", "s03e_ticket_text", "s06e_result",
                 "s07d_ticket_text"}
 REQUESTS = re.compile(r"\bnhờ\b", re.IGNORECASE)
 
@@ -315,7 +315,9 @@ SR05_STATES = {  # shop_state → (wh_state, read back ok)
     "notfound": ("waiting", False), "value_mismatch": ("waiting", False)}
 
 
-def _sr05(state: str, pack: dict | None = None) -> dict:
+def _sr05_one_shop(state: str, pack: dict) -> dict:
+    """The one-shop shape of ``origin/ci`` (1.5.x: s06c_result, one row per run), kept to prove the
+    reply of a one-shop run did not change in 1.7.0 (#2610)."""
     shop_state = state.replace("_rb", "")
     wh_state, rb_ok = SR05_STATES[state]
     res = _uc_step(W6, "wf_ams_sr_05_1", "s06c_result", pack)
@@ -333,6 +335,35 @@ def _sr05(state: str, pack: dict | None = None) -> dict:
         "readback_code": "12345" if rb_ok else "", "shop_code": "12345", "shop_state": shop_state,
         "shop_text": facts["shop_text"], "wh_text": facts["wh_text"],
         "shop_reason": facts.get("shop_reason", ""), "wh_reason": facts.get("wh_reason", "")}])[0]
+
+
+def _sr05(state: str, pack: dict | None = None) -> dict:
+    if pack is not None:
+        return _sr05_one_shop(state, pack)
+    shop_state = state.replace("_rb", "")
+    wh_state, rb_ok = SR05_STATES[state]
+    res = _uc_step(W6, "wf_ams_sr_05_1", "s06e_result", pack)
+    params = {"derivations": [d for d in res["params"]["derivations"]
+                              if d["as"] not in ("found_exact", "absent", "shop_state", "wh_state")]}
+    facts = _derive({"params": params}, [{
+        # bản 7 (#2610): s06e reads the columns of one shop's row from s06d
+        "find_id": "", "new_id": "", "upd_id": "", "find_code": "", "find_total": None, "wh_total": None,
+        "wh_code": "", "wh_name": "", "wh_new_id": "", "wh_new_code": "", "wh_new_name": "", "shop_name": "",
+        "value_source": None, "value_missing": None, "has_monitor": 1, "ksnh_rows": 1, "skipped": 0,
+        "forced": "", "monitor_email": "m@example.com",
+        "shop_state": shop_state, "wh_state": wh_state, "shop_code": "12345",
+        "connector_code": "C-1", "value_code": "12346", "ref_code": "11111",
+        "missing_text": "loại cửa hàng"}])[0]
+    txt = _uc_step(W6, "wf_ams_sr_05_1", "s07d_ticket_text", pack)
+    written = shop_state in ("updated", "created")
+    # bản 7 (#2610): s07d reads the conclusion of every shop (s06e records) and the read-backs (s07a items)
+    rec = {"shop_code": "12345", "shop_state": shop_state, "shop_text": facts["shop_text"],
+           "wh_text": facts["wh_text"], "shop_reason": facts.get("shop_reason", ""),
+           "wh_reason": facts.get("wh_reason", "")}
+    return facts | _derive(txt, [{
+        "evidence_filename_raw": "sr-05-1-shop-12345-run_x.png",
+        "evidence_ref_raw": "ev-1" if written and rb_ok else "",
+        "recs": [rec], "rbs": [{"code": "12345"}] if rb_ok else [{}]}])[0]
 
 
 def _sr04_notes() -> list[tuple[str, dict]]:
@@ -584,7 +615,7 @@ def test_inc_21_1_note_carries_each_skus_result_and_cause():
 
 @pytest.mark.parametrize(("stem", "wid", "version"), [
     (W4, "wf_ams_inc_02_3", "1.9.0"), (W2, "wf_ams_inc_08_1", "1.11.0"),
-    (W2, "wf_ams_sr_13_1", "2.3.0"), (W6, "wf_ams_sr_05_1", "1.6.0")])  # SR-05.1: #2504 … #2585, 1.6.0: #2610
+    (W2, "wf_ams_sr_13_1", "2.3.0"), (W6, "wf_ams_sr_05_1", "1.7.0")])  # SR-05.1: #2504 … #2585, 1.7.0: #2610
 def test_the_fixed_use_cases_are_republished_with_a_changelog(stem, wid, version):
     pack = _pack(stem)
     assert _uc(stem, wid, pack)["version"] == version

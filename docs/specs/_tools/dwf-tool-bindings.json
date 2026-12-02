@@ -2412,7 +2412,19 @@
       "title": "Danh sách tra DSMS: mã shop, mã shop mẫu và Monitor của ticket (người đứng tên mọi lệnh đọc)"
      }
     ],
+    "dsms-shop-read.findDsmsShop": [
+     {
+      "definition": "column_derive",
+      "suffix": "ref_ids",
+      "title": "Ghép kết quả tra shop mẫu về đúng shop của nó"
+     }
+    ],
     "dsms-master-data.getDsmsMasterData": [
+     {
+      "definition": "column_derive",
+      "suffix": "shops_in",
+      "title": "Gom dữ liệu từng shop để dựng giá trị (một dòng mỗi shop)"
+     },
      {
       "definition": "column_derive",
       "suffix": "shop_value",
@@ -2451,6 +2463,13 @@
    "note": "Điều kiện 'shop đã có (tạo tạm để nhập hàng)?': tra shop theo mã (khớp ĐÚNG mã), xem hiện trạng, rồi cập nhật khi đã có. spec ams-dsms-aegis R-4, AD-1…AD-3 (aegis MR !106: dsms-shop-read, dsms-shop-write). Thay get_shop / upsert_shop của mock cũ. spec ams-sr-05-1-go-live (AD-14 của ams-dsms-aegis): giá trị cập nhật = bản đọc hiện tại của shop + giá trị mới, để PUT gửi cả bản ghi không xoá trường đọc được mà không sửa.",
    "verdict_pass2": "fixed",
    "after": {
+    "dsms-shop-read.findDsmsShop": [
+     {
+      "definition": "column_derive",
+      "suffix": "plan",
+      "title": "Quyết định từng shop: cập nhật, tạo mới hay không ghi"
+     }
+    ],
     "dsms-shop-read.getDsmsShop": [
      {
       "definition": "column_derive",
@@ -2487,7 +2506,19 @@
    "note": "Tạo bản ghi kho của shop (code = mã shop, name = mã kết nối, 9 kho con): tra kho trước, chỉ tạo khi chưa có (mỗi shop một bản ghi kho). spec ams-dsms-aegis R-4, AD-4.",
    "verdict_pass2": "fixed",
    "after": {
+    "dsms-shop-read.findDsmsWarehouse": [
+     {
+      "definition": "column_derive",
+      "suffix": "wh_plan",
+      "title": "Shop nào cần tạo bản ghi kho"
+     }
+    ],
     "dsms-shop-write.createDsmsWarehouse": [
+     {
+      "definition": "column_derive",
+      "suffix": "rows_in",
+      "title": "Gom kết quả từng shop để dựng kết luận"
+     },
      {
       "definition": "column_derive",
       "suffix": "result",

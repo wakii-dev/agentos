@@ -461,8 +461,11 @@ class GoldenEngine:
         from services.runtime import approval_amendments as am
         from services.runtime.specs.guard import eval_guard_tristate
 
+        from services.runtime.approval_repeat import expand_definition, fold_repeats
         definition = state["compiled"].definition
         vars_, sid = state["vars"], approval["step_id"]
+        step_def = next(s for s in definition["steps"] if s["id"] == sid)
+        definition = expand_definition(definition, sid, vars_)  # #2610: the fields repeat opens
         current = {k: v for k, v in vars_.items() if k in am.input_specs(definition)}
         changes, problems = am.amendment_problems(definition, sid, amendments,
                                                   current=current)
@@ -470,6 +473,7 @@ class GoldenEngine:
             approval.update(status="pending", decided_by=None)
             return httpx.Response(422, json={"fields": problems})
         new = {name: value for name, (_old, value) in changes.items()}
+        new = {**new, **fold_repeats(new, step_def)}  # a tree a for_each reads (#2610)
         vars_.update(new)
         run.setdefault("amendments", []).append({"approval_id": approval["approval_id"],
                                                  "by": user, "changes": changes})

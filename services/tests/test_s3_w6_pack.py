@@ -214,12 +214,10 @@ def test_every_l3_write_follows_an_approval_that_never_auto_skips(wf_id):
         assert enforced_approval_upstream(list(steps.values()), steps[sid]), sid
 
 
-#: SR-05.1 1.3.0 (spec ams-sr-05-1-go-live R-6): every DSMS write reads the ONE value s01g_shop_value
-#: built (given shop_value, or reference shop + shop_fields) and runs only when that value is complete
-#: (``ready``: all 20 required Shop fields, checked by the step itself — test_dsms_aegis_w6_guards) and
-#: is for THIS shop.
-_VALUE_OK = ("s01g_shop_value.rows_derived.0.ready == 1 and "
-             "s01g_shop_value.rows_derived.0.value.code == shop_code")
+#: SR-05.1 1.7.0 (spec ams-sr-05-1-go-live R-17..R-19, #2610): the DSMS writes run once per shop (a for_each
+#: over the plan s04b / s04d / s06b build); an item is written only when its ``go`` is 1, and the plan sets
+#: it only for a complete value (``ready``: all 20 required Shop fields, checked by s01i —
+#: test_dsms_aegis_w6_guards) that is for THIS shop.
 
 
 def test_declared_degrade_branches():
@@ -230,36 +228,29 @@ def test_declared_degrade_branches():
         "approval_group_mail in s01_list_user_groups.group_mails")
     assert "HR" in s172["s03_create_fim_ticket"]["degrade_when_skipped"]["reason"]
     s05 = _steps(_pack(), "wf_ams_sr_05_1")
-    # 1.3.0 (spec ams-sr-05-1-go-live R-2): the reads are for_each steps (one item, as the Monitor), so
-    # their answer sits at <step>.items.0
-    exact = ("s04a_find_dsms_shop.items.0.total == 1 and "
-             "s04a_find_dsms_shop.items.0.items.0.code == shop_code")
-    # update XOR create (spec ams-dsms-aegis AD-2/AD-3/AD-14): the row's code EQUALS the shop code, the value
-    # is for THIS shop and carries all 20 required Shop-template fields; a partial match (total 1, another
-    # code) or two rows writes nothing; the warehouse needs the same complete, matching value
-    value_ok = _VALUE_OK
+    # 1.7.0: every DSMS read is a for_each (one item per shop, as the Monitor), every write a for_each
+    # of the approver; the plan steps decide, per shop, update XOR create (the code EQUALS the shop code,
+    # a partial match or two rows writes nothing)
+    for sid in ("s01d_find_dsms_shop", "s04a_find_dsms_shop", "s04c_get_dsms_shop", "s06a_find_dsms_warehouse"):
+        assert s05[sid]["for_each"]["max_items"] == 200, sid
+    assert s05["s04a_find_dsms_shop"]["guard"] == "item.monitorEmail"
+    assert s05["s04c_get_dsms_shop"]["guard"] == "item.update == 1"
+    for sid in ("s04e_update_dsms_shop", "s05_create_dsms_shop", "s06a_find_dsms_warehouse",
+                "s06c_create_dsms_warehouse"):
+        assert s05[sid]["guard"] == "item.go == 1", sid
+    create = s05["s05_create_dsms_shop"]["params"]
     # 1.5.7 (#2597, aegis !452): one argument per template field, no ``value`` object; an optional
     # field is a ``${…?}`` that the MCP gate leaves out of the call when empty
-    create = s05["s05_create_dsms_shop"]["params"]
     assert "value" not in create and len(create) == 29
-    assert create["code"] == "${s01g_shop_value.rows_derived.0.value.code}"
-    assert create["shortName"] == "${s01g_shop_value.rows_derived.0.value.shortName?}"
-    assert s05["s04c_update_value"]["inputs"]["rows"][0]["value"] == "${s01g_shop_value.rows_derived.0.value}"
-    assert s05["s04d_update_dsms_shop"]["guard"] == f"{exact} and {value_ok}"
-    assert s05["s05_create_dsms_shop"]["guard"] == f"s04a_find_dsms_shop.items.0.total == 0 and {value_ok}"
-    assert s05["s06a_find_dsms_warehouse"]["guard"] == (
-        f"({exact}) or s05_create_dsms_shop.id")
-    assert s05["s06b_create_dsms_warehouse"]["guard"] == (
-        f"s06a_find_dsms_warehouse.items.0.total == 0 and (({exact}) or s05_create_dsms_shop.id) and {value_ok}"
-        " and s01c_lookup.rows_derived.0.connector")
+    assert create["code"] == "${item.value.code}"
+    assert create["shortName"] == "${item.value.shortName?}"
     # owner 2026-11-25: the connector code is derived from the shop code (sheet 4.2.3) unless typed
-    assert s05["s06b_create_dsms_warehouse"]["params"] == {
-        "code": "${shop_code}", "name": "${s01c_lookup.rows_derived.0.connector}"}
+    assert s05["s06c_create_dsms_warehouse"]["params"] == {"code": "${item.code}", "name": "${item.connector}"}
     # AD-14 of ams-dsms-aegis: the update sends the current record + the approved value
-    update = s05["s04d_update_dsms_shop"]["params"]
-    assert "value" not in update and update["shop_id"] == "${s04a_find_dsms_shop.items.0.items.0.id}"
-    assert update["code"] == "${s04c_update_value.rows_derived.0.value.code}"
-    assert update["closingDate"] == "${s04c_update_value.rows_derived.0.value.closingDate?}"
+    update = s05["s04e_update_dsms_shop"]["params"]
+    assert "value" not in update and update["shop_id"] == "${item.shop_id}"
+    assert update["code"] == "${item.value.code}"
+    assert update["closingDate"] == "${item.value.closingDate?}"
     # the status and the 9 sub-warehouses (template 4.2.3) are fixed by aegis, not arguments any more
 
 
