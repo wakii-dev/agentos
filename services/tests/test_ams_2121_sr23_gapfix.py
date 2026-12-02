@@ -183,12 +183,14 @@ def _missing_fields(wf_id: str, text: str) -> list[str]:
 # every wrong example of the gap report §2.2, plus the real positives, per use case
 CASES_232 = [
     # (id, ticket text, missing)
-    ("user_label_without_a_code", f"{PROMO_OK} {TIME_OK} {GOAL_OK}\nMã user thao tác:\nXin cảm ơn.", [M_USER]),
+    # #2646 (AMS FB-0022): SR-23.2 no longer asks for «mã user thao tác» — RSA ICT gives the people of each step
+    ("user_label_without_a_code", f"{PROMO_OK} {TIME_OK} {GOAL_OK}\nMã user thao tác:\nXin cảm ơn.", []),
+    ("no_user_at_all_is_complete", f"{PROMO_OK} {TIME_OK} {GOAL_OK}", []),
     ("user_other_wording", f"Nhân viên 106119 thao tác. {PROMO_OK} {TIME_OK} {GOAL_OK}", []),
     ("user_nv_wording", f"NV 106119 thao tác. {PROMO_OK} {TIME_OK} {GOAL_OK}", []),
-    ("user_without_digit_is_not_a_code", f"Mã user thao tác: khuyentb. {PROMO_OK} {TIME_OK} {GOAL_OK}", [M_USER]),
+    ("user_without_digit_is_not_a_code", f"Mã user thao tác: khuyentb. {PROMO_OK} {TIME_OK} {GOAL_OK}", []),
     # #2505: a 23-digit order code after «user tạo đơn» is the order, not the user (#2132 F-2)
-    ("order_code_after_user_tao_don_is_not_a_user", f"Nhờ check user tạo đơn {ORDER_23} lúc 08:05. {PROMO_OK} {TIME_OK} {GOAL_OK}", [M_USER]),
+    ("order_code_after_user_tao_don_is_not_a_user", f"Nhờ check user tạo đơn {ORDER_23} lúc 08:05. {PROMO_OK} {TIME_OK} {GOAL_OK}", []),  # #2646: user not asked
     ("goal_without_colon", f"{USER_OK} {PROMO_OK} {TIME_OK} Mong muốn kiểm tra lại điều kiện KM.", []),
     ("goal_label_without_text", f"{USER_OK} {PROMO_OK} {TIME_OK}\nMong muốn:\nXin cảm ơn.", [M_GOAL]),
     ("goal_asked_with_de_nghi", f"{USER_OK} {PROMO_OK} {TIME_OK} Đề nghị kiểm tra điều kiện áp dụng.", []),
@@ -241,7 +243,7 @@ def test_b1_one_table_feeds_both_workflows_and_every_pattern_fits_the_expression
     from services.runtime.specs.expr_text import _MAX_REGEX_PATTERN
 
     table = _table("ams_required_fields")
-    assert table["version"] == "1.6.0"  # #2536: 1.5.0 = + INC-24.1 image, order_code; #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); #2394 fix: ask; #2394: + INC-21.1 shop, print_type; #2333: W1 ams_required_fields 1.0.0 = W2 ams_ticket_required_fields 1.7.0; 1.7.0 (#2333): + column ask, + the W1-01 presence rules and the sheet rows of the Done + Testing use cases; 1.6.0 (#2275): + column source, + the INC-15.1 set; 1.5.0 (#2132): + the SR-22.1 set; 1.4.0 (#2090): + the SR-22.2 set; 1.3.0 (#2126): + the SR-23.1 set
+    assert table["version"] == "1.6.1"  # #2536: 1.5.0 = + INC-24.1 image, order_code; #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); #2394 fix: ask; #2394: + INC-21.1 shop, print_type; #2333: W1 ams_required_fields 1.0.0 = W2 ams_ticket_required_fields 1.7.0; 1.7.0 (#2333): + column ask, + the W1-01 presence rules and the sheet rows of the Done + Testing use cases; 1.6.0 (#2275): + column source, + the INC-15.1 set; 1.5.0 (#2132): + the SR-22.1 set; 1.4.0 (#2090): + the SR-22.2 set; 1.3.0 (#2126): + the SR-23.1 set
     assert {r["use_case"] for r in table["rows"]} == {"SR-22.1", "SR-22.2", "SR-23.1", "SR-23.2", "SR-23.3", "INC-15.1", "SR-02.1-VAC", "SR-02.2-VAC"} | {  # + SR-22.1 (#2132), INC-15.1 (#2275), SR-02.1 VAC (#2086), SR-02.2 VAC (#2087)
         "INC-01.1", "INC-05.1", "INC-16.1", "INC-16.2", "SR-06.1", "SR-07.1", "SR-08.1", "SR-09.1", "SR-10.1",  # #2333: W1-01 presence rules
         "INC-03.1", "INC-03.2", "INC-07.1", "INC-08.1", "INC-11.1", "INC-14.1", "INC-15.2", "INC-19.1", "INC-21.1", "SR-13.1",  # #2333: sheet rows
@@ -325,12 +327,12 @@ def test_b1_f1_time_and_promotion_name_in_wiki_marks():
 
 def test_b1_f1_marks_do_not_invent_content_an_empty_value_stays_missing():
     # the label is wrapped in marks and nothing follows: still missing — the marks are only removed, never filled in
-    assert _missing(SR232, _t232("*Mã user thao tác:*", "*Mong muốn:*")) == [M_USER, M_GOAL]
+    assert _missing(SR232, _t232("*Mã user thao tác:*", "*Mong muốn:*")) == [M_GOAL]  # #2646: user not asked
     assert _missing(SR233, _t233("|Mã user thao tác||", "|Mong muốn||")) == [M_USER3, "mong muốn"]
-    assert _missing(SR232, _t232("**Mã user thao tác**: khuyentb")) == [M_USER]  # no digit: still no code
+    assert _missing(SR233, _t233("**Mã user thao tác**: khuyentb")) == [M_USER3]  # no digit: still no code (#2646: on SR-23.3)
     # a parenthesis that OPENS the value is a placeholder, not a value (the golden «Mã CTKM: (chưa rõ)»)
     assert _missing(SR232, _ticket(U232, "Mã CTKM: (chưa rõ) áp lúc 10:02 ngày 04/11/2026", G232)) == [M_PROMO + M_PROMO_SEEN]
-    assert _missing(SR232, _t232("Mã user thao tác: (chưa rõ)")) == [M_USER]
+    assert _missing(SR233, _t233("Mã user thao tác: (chưa rõ)")) == [M_USER3]
 
 
 # F-2: the value on the line after the label
@@ -348,7 +350,7 @@ NEXT_LINE = [
     ("bullet_labels_with_the_values_below", _ticket("- Mã user thao tác:", "106119", "- Mã CTKM: KM-MOCK-01",
                                                      "- Thời gian áp dụng: 04/11/2026 10:02", "- Mong muốn:", "kiểm tra"), []),
     # an EMPTY label followed by another label is still missing — the next line is a label, not its value
-    ("empty_user_then_another_label", _ticket("Mã user thao tác:", *P232, G232), [M_USER]),
+    ("empty_user_then_another_label", _ticket("Mã user thao tác:", *P232, G232), []),  # #2646: SR-23.2 asks no user
     ("empty_goal_then_another_label", _ticket(U232, *P232, "Mong muốn:", "Mã đơn: ICT-MOCK-0201"), [M_GOAL]),
     ("empty_goal_then_a_bullet_label", _ticket(U232, *P232, "Mong muốn:", "- Mã đơn: ICT-MOCK-0201"), [M_GOAL]),
     ("empty_time_then_another_label", _ticket(U232, "Mã CTKM: KM-MOCK-01", "Thời gian áp dụng:", "Mong muốn: kiểm tra"), [M_TIME]),
@@ -411,7 +413,7 @@ def test_b1_f1_f2_a_ticket_of_thousands_of_lines_still_gets_an_answer():
     # the text is cut at 10 000 characters, so at most 5 000 non-blank lines reach the line comprehension (cap 5 000)
     text = _ticket(U232, *P232, G232, *["a"] * 4000)
     assert len(text) < 10_000 and _missing(SR232, text) == []
-    assert _missing(SR232, "a\n" * 6000) == [M_USER, M_PROMO, M_TIME, M_GOAL]
+    assert _missing(SR232, "a\n" * 6000) == [M_PROMO, M_TIME, M_GOAL]  # #2646: − user
     assert _missing(SR233, "a\n" * 6000) == [
         ORDER_MISSING, M_TIME3, "thông tin hóa đơn điện tử", M_USER3, M_GOAL,
     ]
@@ -432,7 +434,7 @@ def test_b1_f1_f2_the_other_readers_of_the_ticket_text_see_the_same_normalised_t
 
 
 def test_b1_f1_f2_versions_and_the_provenance_line_numbers():
-    assert _table("ams_required_fields")["version"] == "1.6.0"  # #2536: 1.5.0 = + INC-24.1 image, order_code; #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); + INC-21.1 shop, print_type (#2394); + SR-22.2 (#2090), SR-22.1 (#2132), INC-15.1 + source (#2275), + ask + every use case (#2333)
+    assert _table("ams_required_fields")["version"] == "1.6.1"  # #2536: 1.5.0 = + INC-24.1 image, order_code; #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); + INC-21.1 shop, print_type (#2394); + SR-22.2 (#2090), SR-22.1 (#2132), INC-15.1 + source (#2275), + ask + every use case (#2333)
     status = _table("ams_oms_order_status")
     assert status["version"] == "1.0.1"
     # review F-7: OrderStatus is at :2-9 of order-status.enum.ts (:159 is EmployeeStep), still «Chưa xác minh»
@@ -441,7 +443,7 @@ def test_b1_f1_f2_versions_and_the_provenance_line_numbers():
     assert "Chưa xác minh" in status["description"]
     versions = {w["id"]: w["version"] for w in _pack()["workflows"] if w["id"] in (SR231, SR232, SR233)}
     # #2259: each +0.0.1 — the W1-02 hand-off carries item_key + item_version + single_card
-    assert versions == {SR231: "1.1.1", SR232: "1.3.9", SR233: "1.3.0"}  # #2630: SR-23.2 bare KM-dddd-ddd; #2523: SR-23.2 reads as the Monitor (+0.0.1); #2333: +0.0.1 each (table ams_required_fields of W1); #2126: D-9 / T-5 + review !530 Δ-F2; + columns_only on s03a_detect  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)  # #2086: +0.0.1 each (ams_required_fields 1.2.0, ams_w2_conclusions 1.42.0); SR-23.3 also its s00l_line_values
+    assert versions == {SR231: "1.1.1", SR232: "1.3.11", SR233: "1.3.0"}  # #2630: SR-23.2 bare KM-dddd-ddd; #2523: SR-23.2 reads as the Monitor (+0.0.1); #2333: +0.0.1 each (table ams_required_fields of W1); #2126: D-9 / T-5 + review !530 Δ-F2; + columns_only on s03a_detect  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)  # #2086: +0.0.1 each (ams_required_fields 1.2.0, ams_w2_conclusions 1.42.0); SR-23.3 also its s00l_line_values
 
 
 def test_b1_f9_the_two_workflows_and_the_tables_are_byte_equal_to_the_generator():

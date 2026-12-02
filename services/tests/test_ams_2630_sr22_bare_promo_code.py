@@ -100,9 +100,9 @@ def test_text_codes_take_every_bare_code_and_keep_the_labelled_rule():
 
 def test_the_fragments_and_the_pack_carry_the_same_expression_and_versions():
     pack = {w["id"]: w for w in _load(W2)["workflows"]}
-    for wf_id, version in (("wf_ams_sr_22_2", "1.1.9"), ("wf_ams_sr_23_2", "1.3.9")):
+    for wf_id, version in (("wf_ams_sr_22_2", "1.1.9"), ("wf_ams_sr_23_2", "1.3.11")):
         frag = _load(PACKS / f"authoring/fragments/{wf_id}.json")
         assert _find(frag, "text_codes") == _find(pack[wf_id], "text_codes")
         assert pack[wf_id]["version"] == version
     table = next(t for t in _load(W1)["tables"] if t["name"] == "ams_required_fields")
-    assert table["version"] == "1.6.0"
+    assert table["version"] == "1.6.1"

@@ -31096,7 +31096,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.2#0.2",
-            "title": "Dữ kiện ticket: mã đơn (bắt buộc), mã CTKM + mong muốn đọc tất định từ ticket (và ô chat), mục sheet còn thiếu (mã user, mã / tên CTKM, thời gian áp dụng, mong muốn)",
+            "title": "Dữ kiện ticket: mã đơn (bắt buộc), mã CTKM + mong muốn đọc tất định từ ticket (và ô chat), mục sheet còn thiếu (mã / tên CTKM, thời gian áp dụng, mong muốn)",
             "type": "ai_generated"
           },
           {
@@ -31277,7 +31277,7 @@
                 },
                 {
                   "as": "order_sentence",
-                  "expr": "('Đơn ' + col['order_code'] + ': chưa tra RSA ICT — ticket chưa có Monitor hoặc chưa đọc được ticket, mà RSA ICT chỉ tra bằng tài khoản Monitor — chưa kiểm được khuyến mãi.' if col['code_valid'] == 1 and col['has_monitor'] == 0 else '') if col['looked'] == 0 else (('Đơn ' + col['order_code'] + ': chưa đọc được trên RSA ICT (' + col['read_reason'] + ') — chưa kiểm được khuyến mãi.') if col['read_error'] != '' else (('Đơn ' + col['order_code'] + ': RSA ICT trả về đơn rỗng — chưa kiểm được khuyến mãi.') if col['order_found'] == 0 else ('Đơn ' + col['order_code'] + ' trên RSA ICT: trạng thái ' + col['status_text'] + ', tạo lúc ' + col['created_vn'] + ' (mã NV tạo ' + col['created_by_text'] + '), giờ chốt đơn ' + col['commit_vn'] + ', sửa cuối ' + col['modified_vn'] + '; hoàn tất: ' + col['completion_text'] + '; KM trên đơn: ' + (join_text(col['order_codes'], ', ') if len(col['order_codes']) > 0 else 'không có') + '.' + ((' Mã requester nêu — ' + col['asked_text'] + '.') if col['asked_text'] != '' else ''))))"
+                  "expr": "('Đơn ' + col['order_code'] + ': chưa tra RSA ICT — ticket chưa có Monitor hoặc chưa đọc được ticket, mà RSA ICT chỉ tra bằng tài khoản Monitor — chưa kiểm được khuyến mãi.' if col['code_valid'] == 1 and col['has_monitor'] == 0 else '') if col['looked'] == 0 else (('Đơn ' + col['order_code'] + ': chưa đọc được trên RSA ICT (' + col['read_reason'] + ') — chưa kiểm được khuyến mãi.') if col['read_error'] != '' else (('Đơn ' + col['order_code'] + ': RSA ICT trả về đơn rỗng — chưa kiểm được khuyến mãi.') if col['order_found'] == 0 else ('Đơn ' + col['order_code'] + ' trên RSA ICT: trạng thái ' + col['status_text'] + ', tạo lúc ' + col['created_vn'] + ' (mã NV tạo ' + col['created_by_text'] + '), sửa cuối ' + col['modified_vn'] + '; hoàn tất: ' + col['completion_text'] + '; KM trên đơn: ' + (join_text(col['order_codes'], ', ') if len(col['order_codes']) > 0 else 'không có') + '.' + ((' Mã requester nêu — ' + col['asked_text'] + '.') if col['asked_text'] != '' else ''))))"
                 }
               ]
             },
@@ -32154,10 +32154,6 @@
                   "label": "Giờ tạo đơn"
                 },
                 {
-                  "from": "commit_vn",
-                  "label": "Giờ chốt đơn"
-                },
-                {
                   "from": "finish_image",
                   "label": "Giờ hoàn tất (thay thế)"
                 },
@@ -32184,7 +32180,7 @@
               "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.2#3.3",
-            "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt: phần đầu (mã đơn, trạng thái, giờ, mã NV, người theo bước, KM trên đơn, tên + giờ áp từng CTKM), bảng điều kiện CTKM (dòng không đạt tô vàng)",
+            "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt: phần đầu (mã đơn, trạng thái, giờ tạo, mã NV, người theo bước, KM trên đơn, tên + giờ áp từng CTKM), bảng điều kiện CTKM (dòng không đạt tô vàng)",
             "type": "ai_generated"
           },
           {
@@ -32332,7 +32328,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_23_2"
       },
-      "description": "Kiểm tra thông tin khuyến mãi của đơn FPT Shop (RSA ICT + Promotion ICT) – khuyến mãi, CTKM, cơ cấu KM, điều kiện CTKM, user thao tác. Đầu vào: Mã đơn hàng; mã / tên CTKM, thời gian áp dụng, mã user, mong muốn. Kết quả: Bước 5: gán PL ICT1 kèm ảnh điều kiện đã kiểm; Bước 8: hỏi lại Requester (thiếu mã đơn / không tra được đơn).",
+      "description": "Kiểm tra thông tin khuyến mãi của đơn FPT Shop (RSA ICT + Promotion ICT) – khuyến mãi, CTKM, cơ cấu KM, điều kiện CTKM, user thao tác. Đầu vào: Mã đơn hàng; mã / tên CTKM, thời gian áp dụng, mong muốn. Kết quả: Bước 5: gán PL ICT1 kèm ảnh điều kiện đã kiểm; Bước 8: hỏi lại Requester (thiếu mã đơn / không tra được đơn).",
       "domain": "ams",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_23_2.jsonl",
       "id": "wf_ams_sr_23_2",
@@ -32364,7 +32360,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.3.9"
+      "version": "1.3.11"
     },
     {
       "data_classes": [

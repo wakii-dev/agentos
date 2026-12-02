@@ -132,7 +132,7 @@ def test_required_field_pattern_one_per_field():
     for field in ("user", "goal"):
         siblings = {"SR-22.1", "SR-22.2", "SR-23.2"}
         if field == "user":
-            siblings.remove("SR-22.2")  # #2488 removed the employee field from SR-22.2
+            siblings -= {"SR-22.2", "SR-23.2"}  # #2488 / #2646 removed the employee field from SR-22.2 / SR-23.2
         by_case = {r["use_case"]: r["pattern"] for r in rows if r["field"] == field}
         assert set(by_case) == siblings | {"SR-23.1", "SR-23.3"}
         shared = {by_case[uc] for uc in siblings}
