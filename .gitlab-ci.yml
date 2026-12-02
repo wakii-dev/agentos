@@ -20,8 +20,9 @@
 # ─────────────────────────────────────────────────────────────────────────────
 #
 # ONE exception (rules P8.1/P8.2): a push to `ci` (= a merged MR) creates a pipeline that holds
-# only the post-merge jobs below — `close-merged-issues` (#1572) and `deploy-eks` (#1570). Every
-# other job's rules need RUN_CI, an MR event, the default branch, a schedule or a tag.
+# only the post-merge jobs below — `close-merged-issues` (#1572, runs by itself) and `deploy-eks`
+# (#1570, MANUAL since #2669: the pipeline carries its Play button). Every other job's rules need
+# RUN_CI, an MR event, the default branch, a schedule or a tag.
 #
 # Prod CD (.gitlab/ci/prod-cd.yml): while the protected project variable
 # PROD_CD_ENABLED is "true", a push to protected `main` (= a merged MR ci → main) creates a
@@ -687,7 +688,10 @@ close-merged-issues:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "ci"'
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Merge into `ci` → deploy to the dev EKS cluster (spec ci-deploy-eks, #1570; rules G13).
+# Merge into `ci` → MANUAL deploy to the dev EKS cluster (spec ci-deploy-eks, #1570; rules G13).
+# Since #2669 the job is `when: manual` (a merge only creates the Play button; auto-deploy on every
+# merge restarted the api in bursts and took CI down, #2660/#2666) and targets the protected
+# environment `dev-eks` (the deployer list lives on GitLab, not in this repo).
 # Build runs IN the cluster (BuildKit, #1568); push auth + rollout rights come from the
 # cluster (infra/eks/ci-deployer.yaml) — GitLab holds only the deployer SA token:
 #   EKS_API_SERVER · EKS_CA_B64 · EKS_DEPLOY_TOKEN (masked, protected; `ci` is protected).
@@ -708,5 +712,10 @@ deploy-eks:
     - bash scripts/ci/deploy-eks.sh
   after_script:
     - rm -rf "$CI_PROJECT_DIR/.ci-tools"
+  environment:
+    name: dev-eks            # protected environment on GitLab: only its allowed deployers can press Play
+    url: https://ci-agentos.frt.vn   # = DEV_EKS_HOST (scripts/lib/dev-eks.sh)
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "ci"'
+      when: manual           # #2669: a merge no longer deploys by itself — someone presses Play
+      allow_failure: true    # explicit: GitLab's default for `when: manual` inside rules is false (blocked pipeline)

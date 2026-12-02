@@ -209,7 +209,7 @@ R = làm, A = chịu trách nhiệm cuối, C = được hỏi ý kiến, I = đ
 
 ### 3.3 Nguyên tắc
 
-- **DC không merge vào `ci`.** Merge vào `ci` là deploy lên dev EKS (`deploy-eks`), nên người merge.
+- **DC không merge vào `ci`.** Merge vào `ci` là đưa code vào nhánh được deploy lên dev EKS (job `deploy-eks` chạy tay từ #2669), nên người merge.
 - **Điều kiện merge** (ADR-0101): reviewer của kit không báo P0/P1 và không có P2 là regression do chính MR; MR đổi
   Python không có test đỏ mới so với merge-base khi chạy trên cụm (`scripts/test-eks.sh`, so danh sách test đỏ);
   không xung đột, quét secret sạch, lệnh kiểm xanh; merge squash, tiêu đề conventional commit có số issue. Thiếu một
