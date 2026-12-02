@@ -163,7 +163,10 @@ def test_exam_handoff_waits_for_both_codes_and_asks_once():
 
     first = _run(library, "INC-11.1", project="VADS", attachments=IMG)
     question = first["s05a_ask_text"]["rows_derived"][0]["body"]
-    assert question.count("Mã phiếu khám") == 1
+    # One ask per missing field (VADS-34959): both codes are named once, the media already
+    # attached is not asked for.
+    assert question.count("thiếu Mã đơn hàng") == 1 and question.count("thiếu Mã phiếu khám") == 1
+    assert "ảnh hoặc đoạn phim" not in question
     assert _guard(exam["guard"], first) is False
     assert _guard(steps["s05_jira_add_comment"]["guard"], first) is True
     folded = _fold_text(question)
@@ -180,10 +183,18 @@ def test_exam_handoff_waits_for_both_codes_and_asks_once():
         if not text:
             comments.append({"body": "Mã đơn hàng: VAc__One-01"})
         partial = _run(library, "INC-11.1", project="VADS", text=text, comments=comments, attachments=IMG)
-        assert partial["s05a_ask_text"]["rows_derived"][0]["body"] == question
-        assert partial["s05a_ask_text"]["rows_derived"][0]["posted_before"] == 1
+        rest = partial["s05a_ask_text"]["rows_derived"][0]["body"]
+        # A partial answer gets a follow-up naming only what is still missing (once per missing-set) …
+        assert "thiếu Mã phiếu khám" in rest and "Mã đơn hàng" not in rest
+        assert partial["s05a_ask_text"]["rows_derived"][0]["posted_before"] == 0
         assert _guard(exam["guard"], partial) is False
-        assert _guard(steps["s05_jira_add_comment"]["guard"], partial) is False
+        assert _guard(steps["s05_jira_add_comment"]["guard"], partial) is True
+        # … and that follow-up is not posted again on the next scan.
+        comments.append({"body": rest})
+        again = _run(library, "INC-11.1", project="VADS", text=text, comments=comments, attachments=IMG)
+        assert again["s05a_ask_text"]["rows_derived"][0]["body"] == rest
+        assert again["s05a_ask_text"]["rows_derived"][0]["posted_before"] == 1
+        assert _guard(steps["s05_jira_add_comment"]["guard"], again) is False
 
         comments.append({"body": "Mã phiếu khám | KhAm_09"})
         complete = _run(library, "INC-11.1", project="VADS", text=text, comments=comments, attachments=IMG)

@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2663 (2026-12-02, vận hành VADS-34959; chủ dự án chọn tách từng mục): ams_required_fields 1.6.2 — ba dòng INC-11.1 (order_code, media, ticket_code) thôi dùng chung một câu `ask` (#2091) mà mỗi dòng một câu riêng: «thiếu Mã đơn hàng (ghi dạng «Mã đơn hàng: …»)», «thiếu ảnh hoặc đoạn phim ghi lại sự cố», «thiếu Mã phiếu khám (ghi dạng «Mã phiếu khám: …»)» — ticket có SO + ảnh chỉ thiếu mã phiếu khám thì chỉ bị hỏi mã phiếu khám. Hệ quả đã chốt: requester trả lời thiếu một phần ⇒ W1-01 hỏi tiếp phần còn thiếu, mỗi tập mục còn thiếu một lần (posted_before so nguyên văn; ticket đã bị hỏi bằng câu cũ nhận thêm một câu mới lúc deploy), như INC-08.1 / INC-14.1. W1-01 1.88.3.",
     "#2662 (2026-12-02, spec ams-sr-05-1-go-live, vận hành TADS-68071): ams_use_case_keywords 1.30.0, W1-01 1.88.2 — THÊM hai dòng SR-05.1: «Tạo, Cập nhật code shop mới» trọng số 2 (tiêu đề mẫu KSNH) và «tạo trên inside kéo data» trọng số 1 (câu mở đầu mẫu KSNH). Trước đó ticket KSNH thật không ghi «SR-05.1» chỉ có «Mã shop» 1 (cột bảng), hoà với INC-05.1 «Vaccine» 1 (cột Kho tổng Vaccine / Loại shop) và SR-12.1 «MRP» 1 (câu «kéo data MRP») nên không chọn được use case. Không đổi dòng của use case khác, không đổi bước nào của W1-01.",
     "#2641 (2026-12-01, spec ams-sr-17-1-go-live R-7): W1-01 1.86.4 — s03r_required.provided.new_region = khu vực mới W1-01 đã trích (s02_detect): ticket dạng bảng Jira (cột «Khu vực mới») không còn bị hỏi lại khu vực. Chỉ dòng SR-17.1 có trường new_region, các use case khác không đổi.",
     "#2634 (2026-12-01, spec ams-w1-04-transition-target, owner duyệt): W1-04 1.14.1 — chọn bước chuyển Jira theo trạng thái đích `to` (không theo `name`): mỗi vòng thêm s05t/s06t/s07t_target (column_derive@1.0.1) đọc ${s0Xa_jira_get_transitions.items} — chuẩn hoá NBSP/hoa thường/khoảng trắng (không bỏ dấu), bỏ id không phải số nguyên dương, nhiều id khác nhau cùng đích ⇒ không tự chọn, không chuyển lùi theo hạng trạng thái lúc đọc s01 (9. CLOSED / 10. Cancelled không bao giờ bị chuyển; trạng thái lạ chạy như cũ); s0Xc guard đọc s0Xt_target.go + id từ s0Xt_target; s07c degrade một câu s07t_target.stop_reason (trùng đích còn phía trước / chặn lùi từ 3. Testing trở đi / không có bước 3. Testing, kèm chỗ đã chuyển tới). F-2: trạng thái lúc đọc từ 3. Testing trở đi mà dừng thì câu dừng luôn là «không chuyển lùi», bất kể Jira trả bước nào (blocked_cause = start_rank >= 3). s0Xa / s0Xb (entry_by_name, follow-up bắt buộc) giữ nguyên. FADS-52910 run_4f86101b1dfe49a0: 8. Re-Open (281 In Progress→2. In Progress) không chuyển được; nay 8. Re-Open → 2. In Progress → 3. Testing. Chỉ sửa ở finished pack; overlay chỉ nâng version.",
@@ -4697,7 +4698,7 @@
           "label": "mã đơn hàng",
           "pattern": "(?i)(?<!\\w)(?:m[ãa]\\s*(?:đ[ơo]n(?:\\s*h[àa]ng)?|don(?:\\s*hang)?)|SO|order_code)[*_ \\t]*[:：=|][*_\\s]*(?P<value>(?-i:(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}))(?![\\w-])",
           "source": "text",
-          "ask": "ghi tên mục và dấu hai chấm trước từng mã (Mã đơn hàng, Mã phiếu khám), đính kèm ảnh hoặc đoạn phim ghi lại sự cố nếu chưa có",
+          "ask": "thiếu Mã đơn hàng (ghi dạng «Mã đơn hàng: …»)",
           "tier": ""
         },
         {
@@ -4706,7 +4707,7 @@
           "label": "ảnh/clip lỗi đính kèm",
           "pattern": "",
           "source": "media_attachment",
-          "ask": "ghi tên mục và dấu hai chấm trước từng mã (Mã đơn hàng, Mã phiếu khám), đính kèm ảnh hoặc đoạn phim ghi lại sự cố nếu chưa có",
+          "ask": "thiếu ảnh hoặc đoạn phim ghi lại sự cố",
           "tier": ""
         },
         {
@@ -4715,7 +4716,7 @@
           "label": "mã phiếu khám",
           "pattern": "(?i)(?<!\\w)(?:m[ãa]\\s*phi[ếe]u\\s*kh[áa]m|ticket_code)[*_ \\t]*[:：=|][*_\\s]*(?P<value>(?-i:(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}))(?![\\w-])",
           "source": "text",
-          "ask": "ghi tên mục và dấu hai chấm trước từng mã (Mã đơn hàng, Mã phiếu khám), đính kèm ảnh hoặc đoạn phim ghi lại sự cố nếu chưa có",
+          "ask": "thiếu Mã phiếu khám (ghi dạng «Mã phiếu khám: …»)",
           "tier": ""
         },
         {
@@ -5043,7 +5044,7 @@
           "tier": ""
         }
       ],
-      "version": "1.6.1"
+      "version": "1.6.2"
     },
     {
       "name": "ams_line_evidence",
@@ -7407,7 +7408,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.88.2"
+      "version": "1.88.3"
     },
     {
       "data_classes": [
