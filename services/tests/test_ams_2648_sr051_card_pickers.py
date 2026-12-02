@@ -127,4 +127,4 @@ def test_skip_shops_is_a_multi_pick_of_the_table_codes():
 
 
 def test_sr_05_1_is_bumped():
-    assert _workflow("wf_ams_sr_05_1")["version"] == "1.8.0"  # 1.8.0: #2651
+    assert _workflow("wf_ams_sr_05_1")["version"] == "1.8.1"  # 1.8.0: #2651, 1.8.1: #2654

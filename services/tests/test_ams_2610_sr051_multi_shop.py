@@ -30,7 +30,7 @@ def _steps() -> dict[str, dict]:
 
 
 def test_the_version_and_the_step_order():
-    assert _wf()["version"] == "1.8.0"  # 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651
+    assert _wf()["version"] == "1.8.1"  # 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654
     order = [s["id"] for s in _wf()["definition"]["steps"]]
     assert order == [
         # 1.8.0 (#2651): no reference shop ⇒ no s01d find / s01e ids / s01f read of it
