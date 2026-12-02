@@ -35,7 +35,7 @@ STEPS = {
     "s01b_order_facts": ("column_derive", "1.0.1"),
     "s02a_get_shipment_booking": ("mcp_lc_shipment_read_get_shipment_booking", "1.0.0"),
     "s02c_carrier_lookup": ("column_derive", "1.0.1"),
-    "s02d_get_carrier_delivery": ("mcp_lc_carrier_read_get_carrier_delivery", "1.0.0"),
+    "s02d_get_carrier_delivery": ("mcp_lc_carrier_status_read_get_carrier_delivery_status", "1.0.0"),
     "s02b_compare_facts": ("column_derive", "1.0.1"),
     "s03a_detect": ("rule_table_decision", "1.1.0"),
     "s03b_conclusion": ("table_lookup", "1.0.0"),
@@ -63,15 +63,17 @@ def test_moved_to_w2_as_the_fragment_on_the_monitor_block_long_chau_only_read_on
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.3.0" and wf["status"] == "published"  # 2.3.0: carrier compare (#2499); 2.2.0: order_shipment_mismatch removed (#2417); #2367 (code in name); #2414: + order_shipment_mismatch; 2.0.1: #2334/#2335
+    assert wf["version"] == "2.4.1" and wf["status"] == "published"  # 2.4.1: deliveryId khác RSA ⇒ chưa đọc được; 2.4.0: carrier read qua BE Helpdesk lc-carrier-status-read theo mã đơn (NTSALES-7089); 2.3.0: carrier compare (#2499); 2.2.0: order_shipment_mismatch removed (#2417); #2367 (code in name); #2414: + order_shipment_mismatch; 2.0.1: #2334/#2335
     frag = json.loads(FRAGMENT.read_text("utf-8"))
     assert frag["include_blocks"][0]["block"] == "ams_monitor_chosen"
     assert "ib_monitor_email" not in [s["id"] for s in frag["workflow"]["definition"]["steps"]]  # the block, not a copy
     assert all(w["id"] != WF for w in _pack(W4)["workflows"])
     assert "workflow:" + WF in pack["intent_labels"] and pack_v2.workflow_scope(pack, WF) == ["long_chau"]
     assert wf["definition"]["mcp_server_strategies"] == {
-        "lc-carrier-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso", "lc-shipment-read": "item_actor_sso"}
-    for key, tool in (("lc-shipment-read", "getShipmentBooking"), ("lc-carrier-read", "getCarrierDelivery")):
+        "lc-carrier-status-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso",
+        "lc-shipment-read": "item_actor_sso"}
+    for key, tool in (("lc-shipment-read", "getShipmentBooking"), ("lc-carrier-status-read", "getCarrierDeliveryStatus"),
+                      ("lc-carrier-read", "getCarrierDelivery")):  # lc-carrier-read stays in the pack until PROD
         server = next(s for s in pack["mcp_servers"] if s["server_key"] == key)
         assert (server["allow_tools"], server["delegation_level"], server["token_strategy"]) == ([tool], "L0", "user")
     steps = _steps()

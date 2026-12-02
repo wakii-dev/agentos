@@ -140,7 +140,7 @@ def test_the_pack_ships_exactly_the_three_reads_shared_like_every_library():
     the 1.5.0 one (SR-22.3 bản sửa 2 — pinned in ``test_lc_order_invoice_buyer_library_defs.py``),
     then the 1.7.0 ones (spec ams-sr-24-01 — pinned in ``test_lc_inventory_booking_library_defs.py``)."""
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.13.0"  # 1.12.0 = INC-24.1 assignment tickets read (#2536); 1.11.0 = INC-24.1 order-history ecom keys (#2536); 1.10.0 = INC-06.1 carrier read (#2499); 1.9.0 = SR-04.2 family reads + write (#2465); 1.8.0 = INC-06.1 shipment booking read (#2025); 1.6.0 = SR-22.2 promotion reads; 1.7.0 = SR-24.01 stock + booking reads
+    assert pack["pack_version"] == "1.14.0"  # 1.12.0 = INC-24.1 assignment tickets read (#2536); 1.11.0 = INC-24.1 order-history ecom keys (#2536); 1.10.0 = INC-06.1 carrier read (#2499); 1.9.0 = SR-04.2 family reads + write (#2465); 1.8.0 = INC-06.1 shipment booking read (#2025); 1.6.0 = SR-22.2 promotion reads; 1.7.0 = SR-24.01 stock + booking reads
     assert pack["deployment"] == {"kind": "ho_shared", "tenants": ["fptshop", "long_chau"]}
     assert [(e["skill_id"], e["version"])
             for e in pack["skills"]][:len(ENTRY_KEYS)] == ENTRY_KEYS
