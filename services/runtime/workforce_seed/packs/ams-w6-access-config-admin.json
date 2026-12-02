@@ -38,7 +38,8 @@
     "#2641 (2026-12-01, ảnh màn hình DSMS của AMS trên TADS-64076 / TADS-63255): wf_ams_sr_17_1 1.6.2 — «tỉnh thành của shop» ở Bước 4 là «Tỉnh/thành phân cấp» (provinceInside), không phải tỉnh địa chính: shop 82833 ở Hòa Bình có tỉnh phân cấp Phú Thọ (cột «Tỉnh thành» của ticket ghi Phú Thọ), shop 82811 ở Bình Dương có tỉnh phân cấp Hồ Chí Minh sau khi chuyển sang Hồ Chí Minh 2 - KV8. s01d so tên tỉnh phân cấp của shop (mã → tên trên toàn danh mục Area; 560 mã, mỗi mã một tên) với tỉnh phân cấp của KV mới.",
     "#2610 (2026-12-01): wf_ams_sr_05_1 1.7.0 — bao nhiêu shop cũng được trong một lượt (một shop mỗi dòng bảng KSNH, tối đa 200): phiếu duyệt mở ô riêng cho shop 2…N (repeat), ô «Bỏ qua shop» (skip_shops), mỗi giai đoạn đọc và ghi chạy for_each trên danh sách shop, một kết luận một ảnh bằng chứng. Spec ams-sr-05-1-go-live R-17…R-19, AD-31…AD-38.",
     "#2641 (2026-12-02, chủ UC xem TADS-68009): wf_ams_sr_17_1 1.6.3 — câu trả lời ghi rõ danh sách thuộc KV nào: «Tỉnh/thành phân cấp của khu vực “<KV>”: …» (trước: «… của khu vực: …»).",
-    "#2644 (2026-12-02, ticket thử TADS-68012): wf_ams_sr_05_1 1.7.1 — ticket nhiều mã shop thì W1-01 không chuyển shop_code (HandoffInputInvalid). shop_code thành không bắt buộc; s01c_lookup.code0 = mã chuyển sang, không có thì mã dòng đầu bảng KSNH (bảng nhiều dòng ⇒ ghi mọi dòng); không có mã nào ⇒ no_shop_code, không ghi."
+    "#2644 (2026-12-02, ticket thử TADS-68012): wf_ams_sr_05_1 1.7.1 — ticket nhiều mã shop thì W1-01 không chuyển shop_code (HandoffInputInvalid). shop_code thành không bắt buộc; s01c_lookup.code0 = mã chuyển sang, không có thì mã dòng đầu bảng KSNH (bảng nhiều dòng ⇒ ghi mọi dòng); không có mã nào ⇒ no_shop_code, không ghi.",
+    "#2648 (2026-12-02, ticket thử TADS-68012): wf_ams_sr_05_1 1.7.2 — ô Phạm vi shop / Trạng thái chọn trong bảng pack dsms_shop_scope / dsms_shop_status (theo hợp đồng ghi aegis, DSMS không có danh mục; đóng OQ-22); ô Bỏ qua shop chọn nhiều trong danh sách mã shop của bảng KSNH. Sửa hai lỗi lượt thử: gợi ý mã kết nối kho theo từng shop (trước đây mọi shop gợi ý mã của shop 1, kho 89998 / 58998 bị đặt tên L9997); bước đọc lại s07a đọc người đứng tên ở khoá monitor_email của s06e (đọc monitorEmail ⇒ không có Monitor, auth, chuyển giao bị giữ)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -1736,7 +1737,7 @@
             "label": "Bỏ qua shop",
             "max_length": 4000,
             "name": "skip_shops",
-            "note": "#2610: mã các shop AMS KHÔNG muốn ghi (cách nhau dấu phẩy hoặc xuống dòng). Chỉ hiện khi bảng KSNH có từ 2 shop. Từ chối phiếu là từ chối cả các shop.",
+            "note": "#2610, #2648: các shop AMS KHÔNG muốn ghi, chọn trong danh sách mã shop của bảng KSNH (mỗi mã một dòng). Chỉ hiện khi bảng KSNH có từ 2 shop. Từ chối phiếu là từ chối cả các shop.",
             "required": false,
             "type": "string"
           },
@@ -2416,7 +2417,7 @@
               "derivations": [
                 {
                   "as": "list",
-                  "expr": "[{'shopCode': s['code'], 'shopType': (col['shop_type'] if i == 0 else map_value('shop_type', ed, None)), 'given': (col['given'] if i == 0 else None), 'fields': (col['fields'] if i == 0 else None), 'refCode': s['refCode'], 'ref': (col['refs'][i] if i < len(col['refs'] or []) else None), 'hasMonitor': 1 if s['monitorEmail'] != '' else 0, 'ksnh': s['ksnh'], 'ksnhRows': col['ksnh_rows'], 'areas': col['areas'], 'types': col['types'], 'legals': col['legals'], 'tBill': col['t_bill'], 'tHo': col['t_ho'], 'tRins': col['t_rins'], 'elegalEntity': (col['e_legalEntity'] if i == 0 else map_value('legal_entity', ed, None)), 'eregion': (col['e_region'] if i == 0 else map_value('region', ed, None)), 'earea': (col['e_area'] if i == 0 else map_value('area', ed, None)), 'eprovince': (col['e_province'] if i == 0 else map_value('province', ed, None)), 'eprovinceInside': (col['e_provinceInside'] if i == 0 else map_value('province_inside', ed, None)), 'eregulatedProvince': (col['e_regulatedProvince'] if i == 0 else map_value('regulated_province', ed, None)), 'eregionInsurance': (col['e_regionInsurance'] if i == 0 else map_value('region_insurance', ed, None)), 'ewareHouseHO': (col['e_wareHouseHO'] if i == 0 else map_value('warehouse_ho', ed, None)), 'ewareHouseHOMRP': (col['e_wareHouseHOMRP'] if i == 0 else map_value('warehouse_ho_mrp', ed, None)), 'eshopScope': (col['e_shopScope'] if i == 0 else map_value('shop_scope', ed, None)), 'estatus': (col['e_status'] if i == 0 else map_value('shop_status', ed, None)), 'ename': (col['e_name'] if i == 0 else map_value('shop_name', ed, None)), 'enameOnBill': (col['e_nameOnBill'] if i == 0 else map_value('name_on_bill', ed, None)), 'eaddress': (col['e_address'] if i == 0 else map_value('shop_address', ed, None)), 'edistrict': (col['e_district'] if i == 0 else map_value('district', ed, None)), 'eward': (col['e_ward'] if i == 0 else map_value('ward', ed, None)), 'eregulatedWard': (col['e_regulatedWard'] if i == 0 else map_value('regulated_ward', ed, None)), 'eregulatedAddress': (col['e_regulatedAddress'] if i == 0 else map_value('regulated_address', ed, None)), 'eshortName': (col['e_shortName'] if i == 0 else map_value('short_name', ed, None)), 'eshortAddress': (col['e_shortAddress'] if i == 0 else map_value('short_address', ed, None))} for i, s in enumerate(col['shops']) for ed in [map_value(str(i + 1), map_value('edits', col, {}) or {}, {})]]"
+                  "expr": "[{'shopCode': s['code'], 'sugConnector': ([s['connector']] if cell_text(s['connector']) != '' else []), 'shopType': (col['shop_type'] if i == 0 else map_value('shop_type', ed, None)), 'given': (col['given'] if i == 0 else None), 'fields': (col['fields'] if i == 0 else None), 'refCode': s['refCode'], 'ref': (col['refs'][i] if i < len(col['refs'] or []) else None), 'hasMonitor': 1 if s['monitorEmail'] != '' else 0, 'ksnh': s['ksnh'], 'ksnhRows': col['ksnh_rows'], 'areas': col['areas'], 'types': col['types'], 'legals': col['legals'], 'tBill': col['t_bill'], 'tHo': col['t_ho'], 'tRins': col['t_rins'], 'elegalEntity': (col['e_legalEntity'] if i == 0 else map_value('legal_entity', ed, None)), 'eregion': (col['e_region'] if i == 0 else map_value('region', ed, None)), 'earea': (col['e_area'] if i == 0 else map_value('area', ed, None)), 'eprovince': (col['e_province'] if i == 0 else map_value('province', ed, None)), 'eprovinceInside': (col['e_provinceInside'] if i == 0 else map_value('province_inside', ed, None)), 'eregulatedProvince': (col['e_regulatedProvince'] if i == 0 else map_value('regulated_province', ed, None)), 'eregionInsurance': (col['e_regionInsurance'] if i == 0 else map_value('region_insurance', ed, None)), 'ewareHouseHO': (col['e_wareHouseHO'] if i == 0 else map_value('warehouse_ho', ed, None)), 'ewareHouseHOMRP': (col['e_wareHouseHOMRP'] if i == 0 else map_value('warehouse_ho_mrp', ed, None)), 'eshopScope': (col['e_shopScope'] if i == 0 else map_value('shop_scope', ed, None)), 'estatus': (col['e_status'] if i == 0 else map_value('shop_status', ed, None)), 'ename': (col['e_name'] if i == 0 else map_value('shop_name', ed, None)), 'enameOnBill': (col['e_nameOnBill'] if i == 0 else map_value('name_on_bill', ed, None)), 'eaddress': (col['e_address'] if i == 0 else map_value('shop_address', ed, None)), 'edistrict': (col['e_district'] if i == 0 else map_value('district', ed, None)), 'eward': (col['e_ward'] if i == 0 else map_value('ward', ed, None)), 'eregulatedWard': (col['e_regulatedWard'] if i == 0 else map_value('regulated_ward', ed, None)), 'eregulatedAddress': (col['e_regulatedAddress'] if i == 0 else map_value('regulated_address', ed, None)), 'eshortName': (col['e_shortName'] if i == 0 else map_value('short_name', ed, None)), 'eshortAddress': (col['e_shortAddress'] if i == 0 else map_value('short_address', ed, None))} for i, s in enumerate(col['shops']) for ed in [map_value(str(i + 1), map_value('edits', col, {}) or {}, {})]]"
                 }
               ]
             },
@@ -2720,7 +2721,7 @@
                   "over": "${s01c_lookup.rows_derived.0.shops}",
                   "start": 1
                 },
-                "suggested": "${s01c_lookup.rows_derived.0.sug_connector}"
+                "suggested": "${s01i_shop_value.rows_derived.{i}.sugConnector}"
               },
               {
                 "name": "reference_shop_code",
@@ -2933,7 +2934,12 @@
                   "over": "${s01c_lookup.rows_derived.0.shops}",
                   "start": 1
                 },
-                "suggested": "${s01i_shop_value.rows_derived.{i}.sug_shop_scope}"
+                "suggested": "${s01i_shop_value.rows_derived.{i}.sug_shop_scope}",
+                "x-agentos-options-from": {
+                  "label": "name",
+                  "table": "dsms_shop_scope",
+                  "value": "code"
+                }
               },
               {
                 "name": "shop_status",
@@ -2944,7 +2950,12 @@
                   "over": "${s01c_lookup.rows_derived.0.shops}",
                   "start": 1
                 },
-                "suggested": "${s01i_shop_value.rows_derived.{i}.sug_shop_status}"
+                "suggested": "${s01i_shop_value.rows_derived.{i}.sug_shop_status}",
+                "x-agentos-options-from": {
+                  "label": "name",
+                  "table": "dsms_shop_status",
+                  "value": "code"
+                }
               },
               {
                 "name": "shop_name",
@@ -3099,8 +3110,10 @@
                 "suggested": "${s01i_shop_value.rows_derived.{i}.sug_short_address}"
               },
               {
+                "multiple": true,
                 "name": "skip_shops",
-                "show_when": "s01c_lookup.rows_derived.0.ksnh_rows >= 2"
+                "show_when": "s01c_lookup.rows_derived.0.ksnh_rows >= 2",
+                "suggested": "${s01c_lookup.rows_derived.0.codes}"
               }
             ],
             "guard": "True",
@@ -3531,7 +3544,7 @@
               "s06e_result"
             ],
             "for_each": {
-              "actor_from": "${item.monitorEmail}",
+              "actor_from": "${item.monitor_email}",
               "as": "item",
               "max_items": 200,
               "on_item_error": "continue",
@@ -3871,7 +3884,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.7.1"
+      "version": "1.7.2"
     },
     {
       "data_classes": [
@@ -7895,6 +7908,56 @@
         {
           "code": "80002",
           "name": "Kho tổng Hà Nội"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "columns": [
+        {
+          "name": "code",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        }
+      ],
+      "description": "Phạm vi shop (shopScope) DSMS nhận. Nguồn: hợp đồng ghi createDsmsShop / updateDsmsShop của aegis (dsms-shop-write, !452); DSMS không có danh mục cho trường này (getDsmsMasterData, OQ-22); spec ams-sr-05-1-go-live AD-40, #2648",
+      "name": "dsms_shop_scope",
+      "rows": [
+        {
+          "code": "1",
+          "name": "Nội thành"
+        },
+        {
+          "code": "0",
+          "name": "Ngoại thành"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "columns": [
+        {
+          "name": "code",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        }
+      ],
+      "description": "Trạng thái shop (status) DSMS nhận. Nguồn: hợp đồng ghi createDsmsShop / updateDsmsShop của aegis (dsms-shop-write, !452); DSMS không có danh mục cho trường này (getDsmsMasterData, OQ-22); spec ams-sr-05-1-go-live AD-40, #2648",
+      "name": "dsms_shop_status",
+      "rows": [
+        {
+          "code": "true",
+          "name": "Đang hoạt động"
+        },
+        {
+          "code": "false",
+          "name": "Ngừng hoạt động"
         }
       ],
       "version": "1.0.0"

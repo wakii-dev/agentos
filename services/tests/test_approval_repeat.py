@@ -208,6 +208,23 @@ def test_the_lint_refuses_a_bad_declaration():
     assert repeat_problems(_definition(extra_inputs=[{"name": "district_2", "type": "string"}]))
 
 
+def _with_suggestion(ref: str) -> dict:
+    definition = _definition()
+    for step in definition["steps"]:
+        for entry in step.get("editable_inputs") or []:
+            if isinstance(entry, dict) and "repeat" in entry:
+                entry["suggested"] = ref
+    return definition
+
+
+def test_the_lint_refuses_a_suggestion_that_is_the_first_element_s_for_every_field():
+    """#2648 (TADS-68012): a repeat entry suggesting one fixed ref prefills element 1's value in
+    every opened field, and an approval sends it as that element's value."""
+    assert any("same for every element" in p for p in repeat_problems(_with_suggestion("${shops.rows_derived.0.sug}")))
+    for ref in ("${shops.rows_derived.{i}.sug}", "${list_{k}}", "${sug{s}}"):
+        assert repeat_problems(_with_suggestion(ref)) == [], ref
+
+
 def test_the_card_json_is_serialisable(monkeypatch):
     fields, _ = _fields(monkeypatch, _definition())
     json.dumps(fields)
