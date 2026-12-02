@@ -16,7 +16,7 @@
 #                     vac-order-read, vac-order-check-read, vac-promotion-read, ict-log-read, ict-log-errors,
 #                     lc-log-read, lc-log-errors, vac-log-read, vac-log-errors,
 #                     ict-payment-read, ict-boom-read, ict-pim-category-read,
-#                     ict-einvoice-read, ict-promotion-read, lc-promotion-read, lc-refund-read, lc-shipment-read, lc-carrier-read,
+#                     ict-einvoice-read, ict-promotion-read, lc-promotion-read, lc-refund-read, lc-fund-report-read, lc-shipment-read, lc-carrier-read,
 #                     lc-rsa-ecom-assignment-read,
 #                     lc-payment-read, dsms-master-data, dsms-shop-read, dsms-shop-write,
 #                     ict-employee-title, lc-employee-title (not aegis until aegis#483: no
@@ -1434,6 +1434,67 @@ metadata:
 spec:
   type: ClusterIP
   selector: { app: mcp-mock, server: lc-refund-read }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-mock-lc-fund-report-read
+  namespace: agentos
+  labels: { app: mcp-mock, server: lc-fund-report-read, role: mock-only }
+spec:
+  # Its own pod (not the --server all one): its wire path is /mcp/<server_key>, the
+  # aegis URL shape the INC-19.1 pack points at (Báo cáo quỹ, #2645).
+  replicas: 1
+  selector:
+    matchLabels: { app: mcp-mock, server: lc-fund-report-read }
+  template:
+    metadata:
+      # mcp-transport: the api's kind egress rule for aegis servers selects it.
+      labels: { app: mcp-mock, server: lc-fund-report-read, role: mock-only, mcp-transport: aegis }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp-mock
+          image: mcp-mock:dev
+          imagePullPolicy: Never
+          args: ["--server", "lc-fund-report-read", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "25m", memory: "64Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-lc-fund-report-read
+  namespace: agentos
+  labels: { app: mcp-mock, server: lc-fund-report-read, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: lc-fund-report-read }
   ports:
     - { name: http, port: 8000, targetPort: 8000 }
 ---

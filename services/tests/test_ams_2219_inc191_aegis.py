@@ -36,6 +36,8 @@ STEPS = {
     "s01a_get_order_history": ("mcp_lc_rsa_order_read_get_order_history", "1.0.0"),
     "s01b_order_facts": ("column_derive", "1.0.1"),
     "s02a_get_refund_by_order_code": ("mcp_lc_refund_read_get_refund_by_order_code", "1.0.0"),
+    "s02e_fund_plan": ("column_derive", "1.0.1"),  # #2645 Bước 4.2 Báo cáo quỹ
+    "s02f_get_fund_report": ("mcp_lc_fund_report_read_get_fund_report", "1.0.0"),
     "s02b_refund_facts": ("column_derive", "1.0.1"),
     "s02c_evidence_rows": ("column_derive", "1.0.1"),  # #2484: ảnh bằng chứng RSA + AR
     "s02d_refund_evidence": ("table_evidence_image", "1.1.0"),
@@ -82,12 +84,13 @@ def test_moved_to_w2_as_the_fragment_long_chau_only_read_only_as_the_monitor():
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.6.0" and wf["status"] == "published"  # 2.6.0: ticket có cả no_payment lẫn no_refund_line ⇒ Bước 8 thắng, chưa chuyển Payment (#2642); 2.5.1: paid theo cờ isPayment (rà !957); 2.5.0: đơn huỷ chưa ghi nhận thanh toán ⇒ no_payment → Bước 8 (#2632, TADS-67959); 2.4.0 (2.4.1 ảnh tiếng Việt): trạng thái RSA tiếng Việt, tag Assignee team, bỏ dòng Đính kèm (#2588); 2.3.0: comment gọn + tag người báo, ảnh ghi rõ bảng tóm tắt (#2569); 2.2.1: ảnh AR lỗi ghi «Chưa đọc được»; 2.2.0: ảnh RSA + AR, Epic, comment gọn (#2484); #2367 (code in name); 2.1.2: + voucher_code (handoff_only, #2414); 2.1.0: Monitor do người chạy chọn (#2218); 2.0.1: #2259 single_card  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert wf["version"] == "2.8.2" and wf["status"] == "published"  # 2.8.2: BCQ chưa đọc ⇒ read_failed; 2.8.1: ảnh bằng chứng thêm cột Báo cáo quỹ; 2.8.0: Báo cáo quỹ «Chi tiền hủy cọc» ⇒ bcq_refunded Bước 8 (#2645); 2.7.0: Bước 4.2 đọc Báo cáo quỹ lc-fund-report-read (#2645); 2.6.0: ticket có cả no_payment lẫn no_refund_line ⇒ Bước 8 thắng, chưa chuyển Payment (#2642); 2.5.1: paid theo cờ isPayment (rà !957); 2.5.0: đơn huỷ chưa ghi nhận thanh toán ⇒ no_payment → Bước 8 (#2632, TADS-67959); 2.4.0 (2.4.1 ảnh tiếng Việt): trạng thái RSA tiếng Việt, tag Assignee team, bỏ dòng Đính kèm (#2588); 2.3.0: comment gọn + tag người báo, ảnh ghi rõ bảng tóm tắt (#2569); 2.2.1: ảnh AR lỗi ghi «Chưa đọc được»; 2.2.0: ảnh RSA + AR, Epic, comment gọn (#2484); #2367 (code in name); 2.1.2: + voucher_code (handoff_only, #2414); 2.1.0: Monitor do người chạy chọn (#2218); 2.0.1: #2259 single_card  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     assert json.loads(FRAGMENT.read_text("utf-8"))["workflow"] == wf  # the shipped one IS the fragment
     assert all(w["id"] != WF for w in _pack(W3)["workflows"])
     assert "workflow:" + WF in pack["intent_labels"] and pack_v2.workflow_scope(pack, WF) == ["long_chau"]
     assert wf["definition"]["mcp_server_strategies"] == {
-        "lc-refund-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso"}
+        "lc-refund-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso",
+        "lc-fund-report-read": "item_actor_sso"}  # #2645 Bước 4.2 Báo cáo quỹ
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == "lc-refund-read")
     assert (server["allow_tools"], server["delegation_level"], server["token_strategy"]) == (
         ["getRefundByOrderCode"], "L0", "user")
@@ -98,7 +101,9 @@ def test_moved_to_w2_as_the_fragment_long_chau_only_read_only_as_the_monitor():
         assert fe["actor_from"] == "${lookup.monitor_email}", sid
         assert fe["max_items"] == 10 and fe["on_item_error"] == "continue", sid
     body = json.dumps(wf, ensure_ascii=False)
-    for old in ("mcp_rsa_get_order", "fund_report", "get_deposit_refund", "getPaymentHistory",
+    fe = steps["s02f_get_fund_report"]["for_each"]  # #2645: Báo cáo quỹ thật qua aegis (không phải mock fund_report v1)
+    assert (fe["actor_from"], fe["max_items"], fe["on_item_error"]) == ("${lookup.monitor_email}", 30, "continue")
+    for old in ("mcp_rsa_get_order", "mcp_fund_report", "get_deposit_refund", "getPaymentHistory",
                 "wf_ams_w1_04"):  # #2484: table_evidence_image quay lại (ảnh RSA + AR theo vận hành)
         assert old not in body, old
 
@@ -122,7 +127,7 @@ def test_only_cancelled_orders_get_a_slip_read_and_cancelled_is_the_step_s_data(
 
 
 def test_a_slip_is_a_refund_code_and_its_status_name_is_the_step_s_data():
-    row = _steps()["s02b_refund_facts"]["inputs"]["rows"][0]
+    row = {**_steps()["s02b_refund_facts"]["inputs"]["rows"][0], "fr_plan": [], "fr_items": [], "fr_report": []}
     assert row["refund_status_names"] == {"0": "Chờ duyệt", "1": "Đã duyệt", "2": "Từ chối duyệt"}
     orders = [{"order_code": c, "found": 1, "failed": 0, "refused": 0, "cancelled": 1, "status_name": "Cancelled",
                "modified": "", "modified_by": "", "reason_cancel": "", "pay": []} for c in ("A", "B")]
@@ -142,21 +147,25 @@ def test_a_slip_is_a_refund_code_and_its_status_name_is_the_step_s_data():
 def test_the_rules_conclude_exactly_once_on_every_reachable_order_fact():
     rules = _steps()["s03a_detect"]["params"]["rules"]
     seen = set()
-    for failed, found, cancelled, has_refund, paid in itertools.product((0, 1), repeat=5):
-        if (not found and (cancelled or has_refund or paid)) or (not cancelled and has_refund):
+    for failed, found, cancelled, has_refund, paid, refunded in itertools.product((0, 1), repeat=6):
+        if (not found and (cancelled or has_refund or paid or refunded)) or (not cancelled and (has_refund or refunded)):
             continue
         fact = {"read_failed": failed, "order_found": found, "cancelled": cancelled, "has_refund": has_refund,
-                "paid": paid}
+                "paid": paid, "bcq_refunded": refunded}
         fired = _fires(rules, fact)
         assert len(fired) == 1, (fact, fired)
         seen.update(fired)
     assert seen == {r["id"] for r in rules} == {
-        "order_read_failed", "order_not_found", "not_cancelled", "refund_line", "no_refund_line", "no_payment"}
+        "order_read_failed", "order_not_found", "not_cancelled", "refund_line", "no_refund_line", "no_payment",
+        "bcq_refunded"}
     # #2632 (TADS-67959): cancelled, no AR slip and no payment on the order ⇒ Bước 8 (ask for the payment proof),
     # never Bước 5 Payment; an AR slip still wins whatever the payment says
-    assert _fires(rules, {"read_failed": 0, "order_found": 1, "cancelled": 1, "has_refund": 0, "paid": 0}) == ["no_payment"]
-    assert _fires(rules, {"read_failed": 0, "order_found": 1, "cancelled": 1, "has_refund": 0, "paid": 1}) == ["no_refund_line"]
-    assert _fires(rules, {"read_failed": 0, "order_found": 1, "cancelled": 1, "has_refund": 1, "paid": 0}) == ["refund_line"]
+    assert _fires(rules, {"read_failed": 0, "order_found": 1, "cancelled": 1, "has_refund": 0, "paid": 0, "bcq_refunded": 0}) == ["no_payment"]
+    assert _fires(rules, {"read_failed": 0, "order_found": 1, "cancelled": 1, "has_refund": 0, "paid": 1, "bcq_refunded": 0}) == ["no_refund_line"]
+    assert _fires(rules, {"read_failed": 0, "order_found": 1, "cancelled": 1, "has_refund": 1, "paid": 0, "bcq_refunded": 0}) == ["refund_line"]
+    # #2645 2.8.0: Báo cáo quỹ «Chi tiền hủy cọc» while AR has no slip ⇒ Bước 8, never Payment
+    assert _fires(rules, {"read_failed": 0, "order_found": 1, "cancelled": 1, "has_refund": 0, "paid": 1,
+                          "bcq_refunded": 1}) == ["bcq_refunded"]
     reason = {r["id"]: r["reason"] for r in rules}
     assert reason["no_refund_line"].startswith("Bước 4.4 → Bước 5")
     for rid in ("order_not_found", "not_cancelled", "refund_line", "no_payment"):

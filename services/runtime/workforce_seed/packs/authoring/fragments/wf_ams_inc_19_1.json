@@ -471,7 +471,8 @@
       ],
       "mcp_server_strategies": {
         "lc-refund-read": "item_actor_sso",
-        "lc-rsa-order-read": "item_actor_sso"
+        "lc-rsa-order-read": "item_actor_sso",
+        "lc-fund-report-read": "item_actor_sso"
       },
       "name": "INC-19.1 - Đơn hàng huỷ cọc không chi tiền",
       "result_steps": [
@@ -504,7 +505,8 @@
               "order_not_found": "Không tìm thấy đơn",
               "order_read_failed": "Chưa đọc được",
               "refund_line": "Đã có phiếu chi",
-              "no_payment": "Chưa ghi nhận thanh toán"
+              "no_payment": "Chưa ghi nhận thanh toán",
+              "bcq_refunded": "Báo cáo quỹ đã chi huỷ cọc"
             }
           }
         }
@@ -716,7 +718,71 @@
         },
         {
           "depends_on": [
-            "s02a_get_refund_by_order_code"
+            "s01b_order_facts"
+          ],
+          "guard": "s01b_order_facts.rows_derived.0.n_cancelled",
+          "id": "s02e_fund_plan",
+          "inputs": {
+            "rows": [
+              {
+                "codes": "${s01b_order_facts.rows_derived.0.cancelled_codes}",
+                "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
+                "n_windows": 3
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "plan",
+                "expr": "[{'order_code': c, 'shop_code': c[:5], 'window': k, 'from_date': ds[0], 'to_date': ds[1], 'monitor_email': col['monitor_email']} for c in (col['codes'] or []) if regex_match(cell_text(c), '^\\\\d{23}$') for k in range(int(col['n_windows'])) for d0 in [(int(c[-13:]) + 25200000) // 86400000 + 3 * k] for ds in [[str(yy) + '-' + ('0' + str(mm))[-2:] + '-' + ('0' + str(dd))[-2:] for d in [d0, d0 + 2] for z in [d + 719468] for era in [z // 146097] for doe in [z - era * 146097] for yoe in [(doe - doe // 1460 + doe // 36524 - doe // 146096) // 365] for doy in [doe - (365 * yoe + yoe // 4 - yoe // 100)] for mp in [(5 * doy + 2) // 153] for dd in [doy - (153 * mp + 2) // 5 + 1] for mm in [mp + 3 if mp < 10 else mp - 9] for yy in [yoe + era * 400 + (1 if mm <= 2 else 0)]]]]"
+              },
+              {
+                "as": "n_calls",
+                "expr": "len(col['plan'])"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#4.2",
+          "title": "Kế hoạch tra Báo cáo quỹ (4.2): mỗi đơn đã huỷ 3 khoảng 3 ngày từ ngày tạo đơn (13 số cuối mã đơn, giờ VN), shop = 5 số đầu mã đơn — số khoảng là dữ liệu của bước",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s02e_fund_plan"
+          ],
+          "for_each": {
+            "actor_from": "${lookup.monitor_email}",
+            "as": "lookup",
+            "max_items": 30,
+            "on_item_error": "continue",
+            "over": "${s02e_fund_plan.rows_derived.0.plan}"
+          },
+          "guard": "s02e_fund_plan.rows_derived.0.n_calls",
+          "id": "s02f_get_fund_report",
+          "params": {
+            "shop_code": "${lookup.shop_code}",
+            "order_code": "${lookup.order_code}",
+            "from_date": "${lookup.from_date}",
+            "to_date": "${lookup.to_date}"
+          },
+          "skill_ref": {
+            "skill_id": "mcp_lc_fund_report_read_get_fund_report",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#4.2",
+          "title": "Tra Báo cáo quỹ của từng đơn đã huỷ theo từng khoảng 3 ngày — aegis lc-fund-report-read (BE MySelf, màn Báo cáo quỹ RSA Web), bằng phiên đăng nhập của Monitor (4.2)",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s02a_get_refund_by_order_code",
+            "s02f_get_fund_report"
           ],
           "guard": "s00b_ticket_facts.rows_derived.0.has_monitor == 1",
           "id": "s02b_refund_facts",
@@ -733,7 +799,14 @@
                 },
                 "rf_items": "${s02a_get_refund_by_order_code.items?}",
                 "rf_report": "${s02a_get_refund_by_order_code.report?}",
-                "use_case": "INC-19.1"
+                "use_case": "INC-19.1",
+                "fr_plan": "${s02e_fund_plan.rows_derived.0.plan?}",
+                "fr_items": "${s02f_get_fund_report.items?}",
+                "fr_report": "${s02f_get_fund_report.report?}",
+                "bcq_receipt_prefix": "1_",
+                "bcq_cancel_refund_types": [
+                  "2_7"
+                ]
               }
             ]
           },
@@ -745,8 +818,20 @@
                 "expr": "[{'order_code': c, 'r_failed': 1 if cell_text(map_value('status', rep)) == 'failed' else 0, 'slip': a} for j, c in enumerate(col['cancelled_codes'] or []) for a in [(col['rf_items'] or [])[j] if j < len(col['rf_items'] or []) else None] for rep in [(col['rf_report'] or [])[j] if j < len(col['rf_report'] or []) else None]]"
               },
               {
+                "as": "fmap",
+                "expr": "[{'order_code': c, 'from': ([p['from_date'] for p in (map_value('fr_plan', col, []) or []) if p['order_code'] == c] or [''])[0], 'to': ([p['to_date'] for p in (map_value('fr_plan', col, []) or []) if p['order_code'] == c] or [''])[-1], 'n_win': len([p for p in (map_value('fr_plan', col, []) or []) if p['order_code'] == c]), 'failed': len([j for j, p in enumerate(map_value('fr_plan', col, []) or []) if p['order_code'] == c and cell_text(map_value('status', (map_value('fr_report', col, []) or [])[j] if j < len(map_value('fr_report', col, []) or []) else None)) != 'succeeded']), 'thu': [r for j, p in enumerate(map_value('fr_plan', col, []) or []) if p['order_code'] == c for it in [(map_value('fr_items', col, []) or [])[j] if j < len(map_value('fr_items', col, []) or []) else None] for r in ((map_value('items', it, []) or []) if not_null(it) else []) if r and cell_text(map_value('orderCode', r)) == c and cell_text(map_value('documentTypeId', r))[:len(cell_text(map_value('bcq_receipt_prefix', col, '1_')))] == cell_text(map_value('bcq_receipt_prefix', col, '1_'))], 'chi': [r for j, p in enumerate(map_value('fr_plan', col, []) or []) if p['order_code'] == c for it in [(map_value('fr_items', col, []) or [])[j] if j < len(map_value('fr_items', col, []) or []) else None] for r in ((map_value('items', it, []) or []) if not_null(it) else []) if r and cell_text(map_value('orderCode', r)) == c and cell_text(map_value('documentTypeId', r)) in (map_value('bcq_cancel_refund_types', col, ['2_7']) or [])]} for c in (col['cancelled_codes'] or [])]"
+              },
+              {
+                "as": "fmap_u",
+                "expr": "[{**m, 'thu': [r for k, r in enumerate(m['thu']) if [cell_text(map_value('paymentCode', r)), cell_text(map_value('documentTypeId', r)), cell_text(map_value('transactionType', r)), cell_text(map_value('transactionAmount', r)), cell_text(map_value('transactionCreatedDate', r))] not in [[cell_text(map_value('paymentCode', x)), cell_text(map_value('documentTypeId', x)), cell_text(map_value('transactionType', x)), cell_text(map_value('transactionAmount', x)), cell_text(map_value('transactionCreatedDate', x))] for x in m['thu'][:k]]], 'chi': [r for k, r in enumerate(m['chi']) if [cell_text(map_value('paymentCode', r)), cell_text(map_value('documentTypeId', r)), cell_text(map_value('transactionType', r)), cell_text(map_value('transactionAmount', r)), cell_text(map_value('transactionCreatedDate', r))] not in [[cell_text(map_value('paymentCode', x)), cell_text(map_value('documentTypeId', x)), cell_text(map_value('transactionType', x)), cell_text(map_value('transactionAmount', x)), cell_text(map_value('transactionCreatedDate', x))] for x in m['chi'][:k]]]} for m in col['fmap']]"
+              },
+              {
+                "as": "bcq",
+                "expr": "[{'order_code': m['order_code'], 'read': 1 if m['n_win'] > 0 and m['failed'] == 0 else 0, 'paid': 1 if len(m['thu']) > 0 else 0, 'refunded': 1 if len(m['chi']) > 0 else 0, 'text': ('Báo cáo quỹ: ' + join_text([cell_text(map_value('documentTypeName', r)) + ' ' + cell_text(int(num(map_value('transactionAmount', r)))) + 'đ (' + cell_text(map_value('transactionType', r)) + ((', ' + cell_text(map_value('transactionCreatedDate', r))[8:10] + '/' + cell_text(map_value('transactionCreatedDate', r))[5:7]) if len(cell_text(map_value('transactionCreatedDate', r))) >= 10 else '') + ')' for r in m['thu'] + m['chi']], ', ')) if len(m['thu']) + len(m['chi']) > 0 else (('Báo cáo quỹ: chưa đọc được' if m['failed'] > 0 else ('Báo cáo quỹ: không có chứng từ thu từ ' + m['from'][8:10] + '/' + m['from'][5:7] + ' đến ' + m['to'][8:10] + '/' + m['to'][5:7])) if m['n_win'] > 0 else '')} for m in col['fmap_u']]"
+              },
+              {
                 "as": "facts",
-                "expr": "[{'use_case': col['use_case'], 'project': col['project'], 'order_code': o['order_code'], 'order_found': o['found'], 'read_failed': 1 if (o['failed'] == 1 and o['refused'] == 0) or len([r for r in col['rmap'] if r['order_code'] == o['order_code'] and r['r_failed'] == 1]) > 0 else 0, 'cancelled': o['cancelled'], 'status_name': (o['status_name'] if o['status_name'] != '' else 'chưa có tên trạng thái') if o['found'] == 1 else '', 'cancel_text': ('huỷ / sửa lần cuối ' + o['modified'] + ((' bởi ' + o['modified_by']) if o['modified_by'] != '' else '') + ((', lý do huỷ: ' + o['reason_cancel']) if o['reason_cancel'] != '' else '')) if o['cancelled'] == 1 else '', 'paid': 1 if len(o['pay'] or []) > 0 or num(map_value('pay_flag', o, 0)) == 1 else 0, 'pay_text': join_text([p['name'] + ((' ' + cell_text(int(num(p['amount']))) + 'đ') if not_null(p['amount']) else '') for p in (o['pay'] or [])], ', ') or ('đã thu (hệ thống không trả chi tiết phương thức)' if num(map_value('pay_flag', o, 0)) == 1 else 'chưa có'), 'has_refund': 1 if (s is not None and cell_text(map_value('refundCode', s)) != '') else 0, 'refund_code': cell_text(map_value('refundCode', s)) if (s is not None and cell_text(map_value('refundCode', s)) != '') else '', 'refund_status': map_value('status', s) if (s is not None and cell_text(map_value('refundCode', s)) != '') else None, 'refund_text': (cell_text(map_value('refundCode', s)) + ' — ' + (cell_text(map_value(cell_text(map_value('status', s)), col['refund_status_names'])) or ('trạng thái ' + cell_text(map_value('status', s)))) + ((', hoàn ' + cell_text(int(num(map_value('refundAmount', s)))) + 'đ') if not_null(map_value('refundAmount', s)) else '') + ((', chi qua ' + cell_text(map_value('paymentMethodName', s))) if cell_text(map_value('paymentMethodName', s)) != '' else ', chưa nhập phương thức chi') + ((', đối tác ' + cell_text(map_value('partnerName', s))) if cell_text(map_value('partnerName', s)) != '' else '') + ((', duyệt / từ chối lúc ' + text_replace(cell_text(map_value('approvalOrRejectDate', s))[:16], 'T', ' ') + ((' bởi ' + cell_text(map_value('approvalOrRejectBy', s))) if cell_text(map_value('approvalOrRejectBy', s)) != '' else '')) if cell_text(map_value('approvalOrRejectDate', s)) != '' else '') + ((', lý do từ chối: ' + cell_text(map_value('reasonReject', s))) if cell_text(map_value('reasonReject', s)) != '' else '')) if (s is not None and cell_text(map_value('refundCode', s)) != '') else ''} for o in (col['orders'] or []) for s in [([r['slip'] for r in col['rmap'] if r['order_code'] == o['order_code'] and r['r_failed'] == 0] or [None])[0]]]"
+                "expr": "[{'use_case': col['use_case'], 'project': col['project'], 'order_code': o['order_code'], 'order_found': o['found'], 'read_failed': 1 if (o['failed'] == 1 and o['refused'] == 0) or len([r for r in col['rmap'] if r['order_code'] == o['order_code'] and r['r_failed'] == 1]) > 0 or (o['cancelled'] == 1 and not_null(b) and len(map_value('fr_plan', col, []) or []) > 0 and int(num(map_value('read', b, 1))) == 0 and (s is None or cell_text(map_value('refundCode', s)) == '')) else 0, 'cancelled': o['cancelled'], 'status_name': (o['status_name'] if o['status_name'] != '' else 'chưa có tên trạng thái') if o['found'] == 1 else '', 'cancel_text': ('huỷ / sửa lần cuối ' + o['modified'] + ((' bởi ' + o['modified_by']) if o['modified_by'] != '' else '') + ((', lý do huỷ: ' + o['reason_cancel']) if o['reason_cancel'] != '' else '')) if o['cancelled'] == 1 else '', 'paid': 1 if len(o['pay'] or []) > 0 or num(map_value('pay_flag', o, 0)) == 1 or num(map_value('paid', b, 0)) == 1 else 0, 'bcq_read': int(num(map_value('read', b, 0))), 'bcq_paid': int(num(map_value('paid', b, 0))), 'bcq_refunded': int(num(map_value('refunded', b, 0))), 'bcq_text': cell_text(map_value('text', b, '')), 'rsa_pay_text': join_text([p['name'] + ((' ' + cell_text(int(num(p['amount']))) + 'đ') if not_null(p['amount']) else '') for p in (o['pay'] or [])], ', ') or ('đã thu (hệ thống không trả chi tiết phương thức)' if num(map_value('pay_flag', o, 0)) == 1 else 'chưa có'), 'pay_text': ((cell_text(map_value('text', b, '')) + '; lịch sử đơn RSA: ') if cell_text(map_value('text', b, '')) != '' else '') + (join_text([p['name'] + ((' ' + cell_text(int(num(p['amount']))) + 'đ') if not_null(p['amount']) else '') for p in (o['pay'] or [])], ', ') or ('đã thu (hệ thống không trả chi tiết phương thức)' if num(map_value('pay_flag', o, 0)) == 1 else 'chưa có')), 'has_refund': 1 if (s is not None and cell_text(map_value('refundCode', s)) != '') else 0, 'refund_code': cell_text(map_value('refundCode', s)) if (s is not None and cell_text(map_value('refundCode', s)) != '') else '', 'refund_status': map_value('status', s) if (s is not None and cell_text(map_value('refundCode', s)) != '') else None, 'refund_text': (cell_text(map_value('refundCode', s)) + ' — ' + (cell_text(map_value(cell_text(map_value('status', s)), col['refund_status_names'])) or ('trạng thái ' + cell_text(map_value('status', s)))) + ((', hoàn ' + cell_text(int(num(map_value('refundAmount', s)))) + 'đ') if not_null(map_value('refundAmount', s)) else '') + ((', chi qua ' + cell_text(map_value('paymentMethodName', s))) if cell_text(map_value('paymentMethodName', s)) != '' else ', chưa nhập phương thức chi') + ((', đối tác ' + cell_text(map_value('partnerName', s))) if cell_text(map_value('partnerName', s)) != '' else '') + ((', duyệt / từ chối lúc ' + text_replace(cell_text(map_value('approvalOrRejectDate', s))[:16], 'T', ' ') + ((' bởi ' + cell_text(map_value('approvalOrRejectBy', s))) if cell_text(map_value('approvalOrRejectBy', s)) != '' else '')) if cell_text(map_value('approvalOrRejectDate', s)) != '' else '') + ((', lý do từ chối: ' + cell_text(map_value('reasonReject', s))) if cell_text(map_value('reasonReject', s)) != '' else '')) if (s is not None and cell_text(map_value('refundCode', s)) != '') else ''} for o in (col['orders'] or []) for s in [([r['slip'] for r in col['rmap'] if r['order_code'] == o['order_code'] and r['r_failed'] == 0] or [None])[0]] for b in [([x for x in col['bcq'] if x['order_code'] == o['order_code']] or [None])[0]]]"
               },
               {
                 "as": "n_orders",
@@ -763,13 +848,13 @@
             "version": "1.0.1"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#4.4",
-          "title": "Dữ kiện phiếu chi từng đơn (4.4): có phiếu chi trên AR chưa, trạng thái phiếu (chờ duyệt / đã duyệt / từ chối — tên trạng thái là dữ liệu của bước), số tiền hoàn, phương thức chi, lý do từ chối; một dòng dữ kiện cho mỗi đơn",
+          "title": "Dữ kiện Báo cáo quỹ (4.2) + phiếu chi (4.4) từng đơn: đã thu tiền chưa theo chứng từ thu trên Báo cáo quỹ (hoặc lịch sử đơn RSA); có phiếu chi trên AR chưa, trạng thái phiếu (chờ duyệt / đã duyệt / từ chối — tên trạng thái là dữ liệu của bước), số tiền hoàn, phương thức chi, lý do từ chối; một dòng dữ kiện cho mỗi đơn",
           "type": "ai_generated"
         },
         {
           "id": "s02c_evidence_rows",
           "type": "ai_generated",
-          "title": "Dòng ảnh bằng chứng: trạng thái RSA và phiếu chi AR của từng đơn",
+          "title": "Dòng ảnh bằng chứng: trạng thái RSA, thanh toán trên đơn, Báo cáo quỹ và phiếu chi AR của từng đơn",
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#4.4",
           "skill_ref": {
             "skill_id": "column_derive",
@@ -795,7 +880,11 @@
               },
               {
                 "as": "pay_info",
-                "expr": "cell_text(col['pay_text']) or '–'"
+                "expr": "cell_text(col['rsa_pay_text']) or '–'"
+              },
+              {
+                "as": "bcq_info",
+                "expr": "(text_replace(cell_text(col['bcq_text']), 'Báo cáo quỹ: ', '') or '–') if (num(col['cancelled']) or 0) == 1 else '–'"
               },
               {
                 "as": "ar_text",
@@ -807,7 +896,7 @@
         {
           "id": "s02d_refund_evidence",
           "type": "ai_generated",
-          "title": "Tạo ảnh bằng chứng RSA + AR của các đơn từ dữ liệu của lượt",
+          "title": "Tạo ảnh bằng chứng RSA + Báo cáo quỹ + AR của các đơn từ dữ liệu của lượt",
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-19.1#4.4",
           "skill_ref": {
             "skill_id": "table_evidence_image",
@@ -821,15 +910,16 @@
             "filename": "tom-tat-evidence-${run_id}.png",
             "header": "${s02b_refund_facts.rows_derived}",
             "rows": "${s02c_evidence_rows.rows_derived}",
-            "source_note": "Bảng do AgentOS tạo từ dữ liệu đọc lúc chạy (hệ thống bán hàng Nhà thuốc: lịch sử đơn; AR: phiếu chi hoàn tiền) bằng phiên đăng nhập của Monitor. KHÔNG phải ảnh chụp màn hình — muốn đối chiếu, mở đơn trên hệ thống bán hàng / AR theo mã đơn.",
-            "title": "Bảng tóm tắt do AgentOS tạo — đơn huỷ cọc và phiếu chi AR (${issue_key})"
+            "source_note": "Bảng do AgentOS tạo từ dữ liệu đọc lúc chạy qua API của chính các hệ thống (hệ thống bán hàng Nhà thuốc: lịch sử đơn; Báo cáo quỹ RSA: chứng từ thu / chi theo mã đơn; AR: phiếu chi hoàn tiền) bằng phiên đăng nhập của Monitor. Không phải ảnh chụp màn hình (vận hành đồng ý 02/12) — muốn đối chiếu, mở đơn / Báo cáo quỹ / AR theo mã đơn.",
+            "title": "Bảng tóm tắt do AgentOS tạo — đơn huỷ cọc, Báo cáo quỹ và phiếu chi AR (${issue_key})"
           },
           "params": {
             "columns": [
               "Mã đơn",
               "Trạng thái đơn",
               "Huỷ",
-              "Thanh toán",
+              "Thanh toán (lịch sử đơn RSA)",
+              "Báo cáo quỹ",
               "Phiếu chi (AR)"
             ],
             "column_map": [
@@ -846,8 +936,12 @@
                 "from": "cancel_info"
               },
               {
-                "as": "Thanh toán",
+                "as": "Thanh toán (lịch sử đơn RSA)",
                 "from": "pay_info"
+              },
+              {
+                "as": "Báo cáo quỹ",
+                "from": "bcq_info"
               },
               {
                 "as": "Phiếu chi (AR)",
@@ -982,13 +1076,50 @@
                     "value": 0
                   },
                   {
+                    "column": "bcq_refunded",
+                    "op": "==",
+                    "value": 1
+                  }
+                ],
+                "id": "bcq_refunded",
+                "reason": "Bước 4.2 → Bước 8: AR chưa có phiếu chi nhưng Báo cáo quỹ đã có chứng từ «Chi tiền hủy cọc» của đơn — phản hồi Requester tiền cọc đã được chi trả",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "read_failed",
+                    "op": "==",
+                    "value": 0
+                  },
+                  {
+                    "column": "order_found",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "cancelled",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "has_refund",
+                    "op": "==",
+                    "value": 0
+                  },
+                  {
                     "column": "paid",
+                    "op": "==",
+                    "value": 0
+                  },
+                  {
+                    "column": "bcq_refunded",
                     "op": "==",
                     "value": 0
                   }
                 ],
                 "id": "no_payment",
-                "reason": "Bước 4.2 → Bước 8: đơn đã huỷ, AR chưa có phiếu chi và trên đơn chưa ghi nhận thanh toán — nhờ Requester cung cấp chứng từ đã thanh toán",
+                "reason": "Bước 4.2 → Bước 8: đơn đã huỷ, AR chưa có phiếu chi, Báo cáo quỹ và lịch sử đơn RSA chưa ghi nhận thu tiền — nhờ Requester cung cấp chứng từ đã thanh toán",
                 "severity": "info"
               },
               {
@@ -1017,6 +1148,11 @@
                     "column": "paid",
                     "op": "==",
                     "value": 1
+                  },
+                  {
+                    "column": "bcq_refunded",
+                    "op": "==",
+                    "value": 0
                   }
                 ],
                 "id": "no_refund_line",
@@ -1091,7 +1227,8 @@
                   "not_cancelled": "đơn chưa huỷ — nhờ {reporter} kiểm tra lại trạng thái đơn",
                   "refund_line": "AR đã có phiếu chi — phản hồi {reporter} trạng thái phiếu",
                   "no_refund_line": "đơn đã huỷ nhưng AR chưa có phiếu chi",
-                  "no_payment": "đơn đã huỷ nhưng trên đơn chưa ghi nhận thanh toán — nhờ {reporter} cung cấp chứng từ đã thanh toán (giao dịch / sao kê) để AMS kiểm tiếp"
+                  "no_payment": "Báo cáo quỹ và lịch sử đơn chưa ghi nhận thu tiền — nhờ {reporter} cung cấp chứng từ đã thanh toán (giao dịch / sao kê) để AMS kiểm tiếp",
+                  "bcq_refunded": "AR chưa có phiếu chi nhưng Báo cáo quỹ đã ghi nhận «Chi tiền hủy cọc» — phản hồi {reporter} tiền cọc đã được chi trả (kiểm lại giao dịch hoàn qua cổng thanh toán / ví)"
                 },
                 "team_names": {
                   "payment": "Payment"
@@ -1272,7 +1409,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.6.0"
+    "version": "2.8.2"
   },
   "external_tables": [
     "ams_team_pic"
@@ -1286,6 +1423,17 @@
       "delegation_level": "L0",
       "display_name": "Long Châu — phiếu chi tiền của đơn (AR)",
       "server_key": "lc-refund-read",
+      "token_strategy": "user",
+      "transport": "aegis"
+    },
+    {
+      "allow_tools": [
+        "getFundReport"
+      ],
+      "base_url": "http://mcp-mock-lc-fund-report-read.agentos.svc.cluster.local:8000/mcp/lc-fund-report-read",
+      "delegation_level": "L0",
+      "display_name": "Long Châu — Báo cáo quỹ của đơn",
+      "server_key": "lc-fund-report-read",
       "token_strategy": "user",
       "transport": "aegis"
     }
