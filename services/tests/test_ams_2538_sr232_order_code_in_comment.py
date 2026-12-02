@@ -66,5 +66,5 @@ def test_no_order_code_anywhere_still_asks():
 
 
 def test_versions():
-    assert next(w for w in _w2()["workflows"] if w["id"] == WF)["version"] == "1.3.9"  # #2567 on top of #2538
+    assert next(w for w in _w2()["workflows"] if w["id"] == WF)["version"] == "1.3.10"  # #2567 on top of #2538
     assert _steps(WF)["s00b_ticket_facts"]["params"]["derivations"][0]["as"] == "code"

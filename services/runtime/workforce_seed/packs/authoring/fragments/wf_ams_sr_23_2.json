@@ -14,7 +14,8 @@
     "#2523 (spec ams-use-case-contract R-10, E2E FADS-52699 auto run as Monitor khaidd3): wf_ams_sr_23_2 1.3.6 - ict-order-read and ict-promotion-read are item_actor_sso in this workflow only (server level stays user for SR-02.1 / chat): the automatic run has no SSO session of its own, so every read is a for_each item {order_code | promo_code, monitor_email} whose actor_from is the ticket's Monitor (s00a_jira_get_issue.monitor_email, as SR-22.1 / SR-24.1 / INC-08.1 #2349). No Monitor on the ticket => empty lookup (0 aegis calls), the existing order_not_found conclusion.",
     "#2524 (spec ams-use-case-contract R-2, E2E FADS-52684 asked twice): ams_required_fields 1.1.12 (W1) + SR-23.2 order_code; s00r_required passes the hand-over order code as provided.order_code, so the first round already asks for it.",
     "#2538 (E2E FADS-52748: mã đơn requester trả lời trong comment không được tính, luồng đứng): wf_ams_sr_23_2 1.3.7 - s00b_ticket_facts: code = mã đơn bàn giao nếu hợp lệ, nếu không thì mã đơn ICT 20–25 chữ số đọc trên chữ ticket (tiêu đề + mô tả + comment, chữ của cổng s00r_required) - cùng pattern với dòng order_code của ams_required_fields 1.1.13.",
-    "#2567 (chủ use case chốt mẫu 30/11/2026 sau FADS-52746/52747/52793): wf_ams_sr_23_2 1.3.8 - bỏ số bước sheet (Bước 5/8, Bước 4.1) khỏi lý do kết luận + tiêu đề bảng; ghi chú ticket theo mẫu mới (đơn gọn, khuyến mãi mỗi mã một dòng, «chưa tự kiểm được», trỏ ảnh); skip_narrative (khuôn SR-22.1/22.2 #2488) - W1-02 không viết thêm đoạn tóm tắt."
+    "#2567 (chủ use case chốt mẫu 30/11/2026 sau FADS-52746/52747/52793): wf_ams_sr_23_2 1.3.8 - bỏ số bước sheet (Bước 5/8, Bước 4.1) khỏi lý do kết luận + tiêu đề bảng; ghi chú ticket theo mẫu mới (đơn gọn, khuyến mãi mỗi mã một dòng, «chưa tự kiểm được», trỏ ảnh); skip_narrative (khuôn SR-22.1/22.2 #2488) - W1-02 không viết thêm đoạn tóm tắt.",
+    "#2646 (AMS test sheet 17/11, FADS-52184): wf_ams_sr_23_2 1.3.10 + W1 ams_required_fields 1.5.1 / W1-01 1.87.1 — FB-0022: bỏ hàng SR-23.2 «mã user thao tác» khỏi ams_required_fields (requester không phải nêu user; người thao tác theo bước đọc từ RSA ICT, như SR-22.2 #2488); FB-0025.3: bỏ «giờ chốt đơn» khỏi câu đơn hàng (s01b order_sentence) và khỏi phần đầu ảnh bằng chứng (s03c info). FB-0023 (Assignee trống + chuyển Confirm khi thiếu thông tin) không đổi: đã đúng từ W1-02 1.47.1 (FADS-52681 run_1b12ca66770140ca: uc_unassigned, Assignee = Monitor, giữ trạng thái)."
   ],
   "workflow": {
     "data_classes": [
@@ -922,7 +923,7 @@
               },
               {
                 "as": "order_sentence",
-                "expr": "('Đơn ' + col['order_code'] + ': chưa tra RSA ICT — ticket chưa có Monitor hoặc chưa đọc được ticket, mà RSA ICT chỉ tra bằng tài khoản Monitor — chưa kiểm được khuyến mãi.' if col['code_valid'] == 1 and col['has_monitor'] == 0 else '') if col['looked'] == 0 else (('Đơn ' + col['order_code'] + ': chưa đọc được trên RSA ICT (' + col['read_reason'] + ') — chưa kiểm được khuyến mãi.') if col['read_error'] != '' else (('Đơn ' + col['order_code'] + ': RSA ICT trả về đơn rỗng — chưa kiểm được khuyến mãi.') if col['order_found'] == 0 else ('Đơn ' + col['order_code'] + ' trên RSA ICT: trạng thái ' + col['status_text'] + ', tạo lúc ' + col['created_vn'] + ' (mã NV tạo ' + col['created_by_text'] + '), giờ chốt đơn ' + col['commit_vn'] + ', sửa cuối ' + col['modified_vn'] + '; hoàn tất: ' + col['completion_text'] + '; KM trên đơn: ' + (join_text(col['order_codes'], ', ') if len(col['order_codes']) > 0 else 'không có') + '.' + ((' Mã requester nêu — ' + col['asked_text'] + '.') if col['asked_text'] != '' else ''))))"
+                "expr": "('Đơn ' + col['order_code'] + ': chưa tra RSA ICT — ticket chưa có Monitor hoặc chưa đọc được ticket, mà RSA ICT chỉ tra bằng tài khoản Monitor — chưa kiểm được khuyến mãi.' if col['code_valid'] == 1 and col['has_monitor'] == 0 else '') if col['looked'] == 0 else (('Đơn ' + col['order_code'] + ': chưa đọc được trên RSA ICT (' + col['read_reason'] + ') — chưa kiểm được khuyến mãi.') if col['read_error'] != '' else (('Đơn ' + col['order_code'] + ': RSA ICT trả về đơn rỗng — chưa kiểm được khuyến mãi.') if col['order_found'] == 0 else ('Đơn ' + col['order_code'] + ' trên RSA ICT: trạng thái ' + col['status_text'] + ', tạo lúc ' + col['created_vn'] + ' (mã NV tạo ' + col['created_by_text'] + '), sửa cuối ' + col['modified_vn'] + '; hoàn tất: ' + col['completion_text'] + '; KM trên đơn: ' + (join_text(col['order_codes'], ', ') if len(col['order_codes']) > 0 else 'không có') + '.' + ((' Mã requester nêu — ' + col['asked_text'] + '.') if col['asked_text'] != '' else ''))))"
               }
             ]
           }
@@ -1741,7 +1742,7 @@
             "version": "1.1.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.2#3.3",
-          "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt: phần đầu (mã đơn, trạng thái, giờ, mã NV, người theo bước, KM trên đơn, tên + giờ áp từng CTKM), bảng điều kiện CTKM (dòng không đạt tô vàng)",
+          "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt: phần đầu (mã đơn, trạng thái, giờ tạo, mã NV, người theo bước, KM trên đơn, tên + giờ áp từng CTKM), bảng điều kiện CTKM (dòng không đạt tô vàng)",
           "type": "ai_generated",
           "guard": "s02h_check.rows_derived.0.order_found == 1",
           "inputs": {
@@ -1797,10 +1798,6 @@
               {
                 "from": "created_vn",
                 "label": "Giờ tạo đơn"
-              },
-              {
-                "from": "commit_vn",
-                "label": "Giờ chốt đơn"
               },
               {
                 "from": "finish_image",
@@ -2002,7 +1999,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.3.9"
+    "version": "1.3.10"
   },
   "external_tables": [
     "ams_required_fields"
