@@ -1,6 +1,6 @@
 {
   "pack_id": "library-lc",
-  "pack_version": "1.12.0",
+  "pack_version": "1.13.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for the Long Châu (RSA Thuốc) order / payment reads served by aegis (spec ams-inc-03-1-aegis R-1 / R-2, T-1; aegis MR !149): lc-order-read (getOrderByOrderCode — the order and its paymentRequestCode) and lc-payment-read (getPaymentRequest — the payment request and its paymentCode; getPaymentHistory — isPayment, amounts and the bank-transfer transactions).",
@@ -23,7 +23,8 @@
     "1.9.0 (agentos #2465 SR-04.2, spec ams-sr-04-2 R-5 / T-3; aegis lc-be-helpdesk-service servers lc-family-read + lc-family-write): four NEW definitions — mcp_lc_family_read_find_family_customer (findFamilyCustomer: SĐT → customerId), mcp_lc_family_read_get_family_by_customer (getFamilyByCustomer: familyId, tên gói, trạng thái, số thành viên; read L0), mcp_lc_family_read_get_family_by_id (getFamilyById: đọc lại theo mã sau khi huỷ; read L0) and mcp_lc_family_write_inactivate_family (inactivateFamily: huỷ tài khoản gia đình; WRITE L3, idempotency run_step, chỉ sau thẻ duyệt). Outputs = output_schema keys of tools/mcp_mock/fixtures/lc-family-{read,write}.json (= the aegis response.select).",
     "1.10.0 (agentos #2499 INC-06.1, aegis MR !388 merged 26/11/2026): one NEW definition mcp_lc_carrier_read_get_carrier_delivery (server lc-carrier-read, tool getCarrierDelivery: the status the CARRIER holds for one delivery, read live through shipment-integration-api POST /api/integration/v1/delivery/detail {providerId, deliveryId}; status is the carrier's RAW code, one code set per carrier; timeline is an object of milestone times). Outputs = output_schema keys = aegis select (partner, deliveryId, merchantOrderId, status, subStatus, service, timeline). Read L0, credential required. Carriers without a detail-order handler (Viettel Post, NhatTin, LCD, 247, VanLoi…) fail the call. Every earlier entry is unchanged. Contract test: services/tests/test_lc_carrier_library_defs.py.",
     "1.11.0 (agentos #2536 INC-24.1, spec ams-inc-24-1-aegis T-0c; aegis lc-rsa-ecom-api getOrderHistory select + 5 keys): mcp_lc_rsa_order_read_get_order_history@1.1.0 — 1.0.0 (kept byte-identical, every workflow that pins it unchanged) + the optional outputs ecomDisplay, fulfilment, pushedShopAt, ecomSource, pushSourceType (after orderChanel, the aegis select order; a compatible minor). Contract test: services/tests/test_lc_order_voucher_points_library_defs.py.",
-    "1.12.0 (agentos #2536 INC-24.1, spec ams-inc-24-1-aegis R-12 / T-0d; aegis MR !438 merged 27/11/2026 + arg page aegis#468): one NEW definition mcp_lc_rsa_ecom_assignment_read_get_order_tickets (server lc-rsa-ecom-assignment-read, tool getOrderTickets: the tickets of the RSA Ecom Phân công screen for one order code, GET es/tickets?perPage=10&queryKey=<orderCode>[&page=]; order_code → orderCode, optional page → page, left out of the call when absent = page 1). The search is free text: a caller keeps the rows whose refCode equals the order code. Outputs = output_schema keys = aegis select (total, tickets). Read L0, credential required. Every earlier entry is unchanged. Contract test: services/tests/test_lc_ecom_assignment_library_defs.py."
+    "1.12.0 (agentos #2536 INC-24.1, spec ams-inc-24-1-aegis R-12 / T-0d; aegis MR !438 merged 27/11/2026 + arg page aegis#468): one NEW definition mcp_lc_rsa_ecom_assignment_read_get_order_tickets (server lc-rsa-ecom-assignment-read, tool getOrderTickets: the tickets of the RSA Ecom Phân công screen for one order code, GET es/tickets?perPage=10&queryKey=<orderCode>[&page=]; order_code → orderCode, optional page → page, left out of the call when absent = page 1). The search is free text: a caller keeps the rows whose refCode equals the order code. Outputs = output_schema keys = aegis select (total, tickets). Read L0, credential required. Every earlier entry is unchanged. Contract test: services/tests/test_lc_ecom_assignment_library_defs.py.",
+    "#2645 (INC-19.1 Bước 4.2, aegis MR !465 lc-be-myself-service, chỉ CI): + mcp_lc_fund_report_read_get_fund_report@1.0.0 on the new server lc-fund-report-read (BE MySelf POST /api/v1/fund-report, the RSA Web «Báo cáo quỹ»; window ≤ 3 days; allowlist without employee / free text, checked on a real CI answer 02/12/2026). Mock fixture tools/mcp_mock/fixtures/lc-fund-report-read.json. library-lc 1.13.0."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -2105,6 +2106,109 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:lc-rsa-ecom-assignment-read.getOrderTickets"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_fund_report_read_get_fund_report",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-fund-report-read",
+      "tools": [
+        "getFundReport"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "shop_code",
+          "description": "Mã shop 5 số (= 5 số đầu của mã đơn Long Châu)",
+          "required": true
+        },
+        {
+          "name": "order_code",
+          "description": "Mã đơn hàng Long Châu (23 chữ số, không dấu cách)",
+          "required": true
+        },
+        {
+          "name": "from_date",
+          "description": "Từ ngày YYYY-MM-DD",
+          "required": true
+        },
+        {
+          "name": "to_date",
+          "description": "Đến ngày YYYY-MM-DD, cách from_date tối đa 3 ngày",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_fund_report_read_get_fund_report",
+        "name": "Báo cáo quỹ của đơn Long Châu theo mã đơn (aegis)",
+        "skill_type": "fetch",
+        "mission": "Tra Báo cáo quỹ của một nhà thuốc Long Châu theo mã đơn qua aegis (lc-fund-report-read, như màn Báo cáo quỹ của RSA Web, BE MySelf POST /api/v1/fund-report): shop_code = 5 số đầu mã đơn, from_date / to_date YYYY-MM-DD cách nhau tối đa 3 ngày (dài hơn ⇒ lỗi 403). Trả totalCount, items (orderCode, documentTypeId / documentTypeName: 1_1 Thu tiền bán hàng, 1_6 Thu tiền đặt cọc, 1_2 Thu tiền giao hàng LCD, 2_3 Chi tiền trả hàng, 2_7 Chi tiền hủy cọc…; transactionType / shortPaymentType; transactionAmount; paymentCode; shopCode; transactionTime; transactionCreatedDate) và total (tổng thu, tổng chi, theo phương thức) — chỉ đọc; danh sách rỗng ⇒ không có chứng từ trong khoảng ngày; lỗi 4xx/5xx ⇒ chưa đọc được Báo cáo quỹ.",
+        "inputs": [
+          {
+            "name": "shop_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã shop 5 số (= 5 số đầu của mã đơn Long Châu)"
+          },
+          {
+            "name": "order_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã đơn hàng Long Châu (23 chữ số, không dấu cách)"
+          },
+          {
+            "name": "from_date",
+            "type": "string",
+            "required": true,
+            "description": "Từ ngày YYYY-MM-DD"
+          },
+          {
+            "name": "to_date",
+            "type": "string",
+            "required": true,
+            "description": "Đến ngày YYYY-MM-DD, cách from_date tối đa 3 ngày"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "totalCount",
+            "type": "integer"
+          },
+          {
+            "name": "items",
+            "type": "array"
+          },
+          {
+            "name": "total",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_fund_report",
+            "kind": "fetch",
+            "description": "Tra Báo cáo quỹ của một nhà thuốc Long Châu theo mã đơn qua aegis (lc-fund-report-read, như màn Báo cáo quỹ của RSA Web, BE MySelf POST /api/v1/fund-report): shop_code = 5 số đầu mã đơn, from_date / to_date YYYY-MM-DD cách nhau tối đa 3 ngày (dài hơn ⇒ lỗi 403). Trả totalCount, items (orderCode, documentTypeId / documentTypeName: 1_1 Thu tiền bán hàng, 1_6 Thu tiền đặt cọc, 1_2 Thu tiền giao hàng LCD, 2_3 Chi tiền trả hàng, 2_7 Chi tiền hủy cọc…; transactionType / shortPaymentType; transactionAmount; paymentCode; shopCode; transactionTime; transactionCreatedDate) và total (tổng thu, tổng chi, theo phương thức) — chỉ đọc; danh sách rỗng ⇒ không có chứng từ trong khoảng ngày; lỗi 4xx/5xx ⇒ chưa đọc được Báo cáo quỹ.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-fund-report-read",
+              "tool": "getFundReport",
+              "idempotency": "none",
+              "arguments": {
+                "shopCode": "${shop_code}",
+                "orderCode": "${order_code}",
+                "fromDate": "${from_date}",
+                "toDate": "${to_date}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-fund-report-read.getFundReport"
         }
       }
     }

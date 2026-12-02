@@ -231,7 +231,7 @@ def test_declared_degrade_branches():
     # 1.7.0: every DSMS read is a for_each (one item per shop, as the Monitor), every write a for_each
     # of the approver; the plan steps decide, per shop, update XOR create (the code EQUALS the shop code,
     # a partial match or two rows writes nothing)
-    for sid in ("s01d_find_dsms_shop", "s04a_find_dsms_shop", "s04c_get_dsms_shop", "s06a_find_dsms_warehouse"):
+    for sid in ("s04a_find_dsms_shop", "s04c_get_dsms_shop", "s06a_find_dsms_warehouse"):  # 1.8.0: no ref read
         assert s05[sid]["for_each"]["max_items"] == 200, sid
     assert s05["s04a_find_dsms_shop"]["guard"] == "item.monitorEmail"
     assert s05["s04c_get_dsms_shop"]["guard"] == "item.update == 1"

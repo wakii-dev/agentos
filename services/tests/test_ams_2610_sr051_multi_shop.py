@@ -30,11 +30,12 @@ def _steps() -> dict[str, dict]:
 
 
 def test_the_version_and_the_step_order():
-    assert _wf()["version"] == "1.7.0"
+    assert _wf()["version"] == "1.8.0"  # 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651
     order = [s["id"] for s in _wf()["definition"]["steps"]]
     assert order == [
-        "s01a_jira_get_issue", "s01b_jira_get_attachment", "s01c_lookup", "s01d_find_dsms_shop", "s01e_ref_ids",
-        "s01f_get_dsms_shop", "s01g_get_dsms_master_data", "s01h_shops_in", "s01i_shop_value", "s02_approval",
+        # 1.8.0 (#2651): no reference shop ⇒ no s01d find / s01e ids / s01f read of it
+        "s01a_jira_get_issue", "s01b_jira_get_attachment", "s01c_lookup", "s01d_get_dsms_master_data",
+        "s01e_shops_in", "s01f_shop_value", "s02_approval",
         "s04a_find_dsms_shop", "s04b_plan", "s04c_get_dsms_shop", "s04d_update_value", "s04e_update_dsms_shop",
         "s05_create_dsms_shop", "s06a_find_dsms_warehouse", "s06b_wh_plan", "s06c_create_dsms_warehouse",
         "s06d_rows_in", "s06e_result", "s07a_get_dsms_shop", "s07b_evidence_rows", "s07c_evidence",
@@ -44,7 +45,6 @@ def test_the_version_and_the_step_order():
 def test_every_dsms_stage_runs_once_per_shop_up_to_the_cap():
     steps = _steps()
     over = {
-        "s01d_find_dsms_shop": SHOPS, "s01f_get_dsms_shop": "${s01e_ref_ids.rows_derived.0.ids}",
         "s04a_find_dsms_shop": SHOPS, "s04c_get_dsms_shop": "${s04b_plan.rows_derived.0.plan}",
         "s04e_update_dsms_shop": "${s04d_update_value.rows_derived.0.upd}",
         "s05_create_dsms_shop": "${s04d_update_value.rows_derived.0.cre}",
@@ -58,7 +58,7 @@ def test_every_dsms_stage_runs_once_per_shop_up_to_the_cap():
     for sid in ("s04e_update_dsms_shop", "s05_create_dsms_shop", "s06c_create_dsms_warehouse"):
         assert "actor_from" not in steps[sid]["for_each"], sid
         assert steps[sid]["guard"] == "item.go == 1", sid
-    for sid in ("s01d_find_dsms_shop", "s01f_get_dsms_shop", "s04a_find_dsms_shop", "s04c_get_dsms_shop",
+    for sid in ("s01d_get_dsms_master_data", "s04a_find_dsms_shop", "s04c_get_dsms_shop",
                 "s06a_find_dsms_warehouse"):
         assert steps[sid]["for_each"]["actor_from"] == "${item.monitorEmail}", sid
 
@@ -69,11 +69,12 @@ def test_the_card_opens_the_shop_fields_for_every_shop_and_asks_which_to_skip():
     repeated = {n: e["repeat"] for n, e in entries.items() if "repeat" in e}
     assert "skip_shops" in entries and "repeat" not in entries["skip_shops"]
     assert entries["skip_shops"]["show_when"] == "s01c_lookup.rows_derived.0.ksnh_rows >= 2"
-    assert {"shop_type", "district", "ward", "name_on_bill", "reference_shop_code"} <= set(repeated)
+    assert {"shop_type", "district", "ward", "name_on_bill", "connector_code"} <= set(repeated)
+    assert "reference_shop_code" not in entries  # #2651
     for name, cfg in repeated.items():
         assert cfg == {"over": SHOPS, "key": "code", "start": 1, "max": MAX_SHOPS, "into": "shop_edits"}, name
     # shop 1 keeps the plain names; the suggestion of shop k is the k-th item of the shop value list
-    assert entries["shop_type"]["suggested"] == "${s01i_shop_value.rows_derived.{i}.sug_shop_type}"
+    assert entries["shop_type"]["suggested"] == "${s01f_shop_value.rows_derived.{i}.sug_shop_type}"
     # a child list of shop k reads the parent field of shop k
     assert entries["district"]["x-agentos-options-from"]["arguments"]["province"] == "${province{s}}"
 

@@ -43,19 +43,19 @@
     {
       "id": "wf_ams_sr_06_1",
       "name": "SR-06.1 - Hỗ trợ xuất data của chuỗi ICT",
-      "description": "xuất data, export, chuỗi ICT, template excel. Đầu vào: Mục đích; thời gian cần xuất; file template excel; confirm TBP/BOD. Kết quả: Có phê duyệt → xuất data (bước xuất dữ liệu chưa nêu).",
+      "description": "Hỗ trợ xuất data chuỗi ICT (điều phối, không tự xuất): kiểm Monitor, đọc template (tệp bảng tính hoặc ảnh), tìm cột dữ liệu cá nhân, tra chức danh reporter trên Inside ICT và LC, kiểm confirm (BOD / từ Phó phòng trở lên), soạn mail xin approve và mở phiếu cho Monitor duyệt; thiếu chức danh / thiếu confirm ⇒ WF-W1-04 hỏi lại reporter.",
       "pack": "ams-w7-data-export"
     },
     {
       "id": "wf_ams_sr_07_1",
       "name": "SR-07.1 - Hỗ trợ xuất data của chuỗi VACCINE",
-      "description": "xuất data, export, chuỗi Vaccine, template excel. Đầu vào: Mục đích; thời gian cần xuất; file template excel; confirm TBP/BOD. Kết quả: Có phê duyệt → xuất data (bước xuất dữ liệu chưa nêu).",
+      "description": "Hỗ trợ xuất data chuỗi Vaccine (điều phối, không tự xuất): kiểm Monitor, đọc template (tệp bảng tính hoặc ảnh), tìm cột dữ liệu cá nhân, tra chức danh reporter trên Inside ICT và LC, kiểm confirm (BOD / từ Phó phòng trở lên), soạn mail xin approve và mở phiếu cho Monitor duyệt; thiếu chức danh / thiếu confirm ⇒ WF-W1-04 hỏi lại reporter.",
       "pack": "ams-w7-data-export"
     },
     {
       "id": "wf_ams_sr_08_1",
       "name": "SR-08.1 - Hỗ trợ xuất data liên quan chuỗi Nhà thuốc",
-      "description": "xuất data, export, chuỗi Nhà thuốc, template excel. Đầu vào: Mục đích; thời gian cần xuất; file template excel; confirm TBP/BOD. Kết quả: Có phê duyệt → xuất data (bước xuất dữ liệu chưa nêu).",
+      "description": "Hỗ trợ xuất data chuỗi Nhà thuốc (điều phối, không tự xuất): kiểm Monitor, đọc template (tệp bảng tính hoặc ảnh), tìm cột dữ liệu cá nhân, tra chức danh reporter trên Inside ICT và LC, kiểm confirm (BOD / từ Phó phòng trở lên), soạn mail xin approve và mở phiếu cho Monitor duyệt; thiếu chức danh / thiếu confirm ⇒ WF-W1-04 hỏi lại reporter.",
       "pack": "ams-w7-data-export"
     },
     {
@@ -85,7 +85,7 @@
     {
       "id": "wf_hr_07a",
       "name": "HR-07a - Chuẩn bị file import HĐLĐ lên eContract và PPX",
-      "description": "Chuẩn bị file import hợp đồng lao động cho một đợt ký: đọc danh sách ký của HR (9 cột), tra hồ sơ cả đợt trên Inside một lần (aegis lc-hr-profile), nối sheet Chức danh và sheet HĐ của file quy đổi đã lưu (mã loại HĐ HR ghi là HĐ sẽ ký; cặp mã loại HĐ – mẫu phải có trong sheet HĐ), tính ngày bắt đầu / kết thúc HĐ và phụ lục, kiểm từng dòng (dòng lỗi vào bảng Bị loại kèm lý do, cảnh báo vào bảng Cảnh báo), rồi điền 4 file import eContract (HDTV, HD12T, HD24T, HD24T_PLBN) và file import PPX từ mẫu đã lưu. Chỉ đọc, không bước duyệt: HR kiểm file rồi tự import. Kích hoạt: chạy tay (chat hoặc trang chạy).",
+      "description": "Chuẩn bị file import hợp đồng lao động cho một đợt ký: đọc danh sách ký của HR (9 cột), tra hồ sơ cả đợt trên Inside một lần (aegis lc-hr-profile), nối sheet Chức danh và sheet Phân loại HĐ của file quy đổi đã lưu (mã loại HĐ HR ghi là HĐ sẽ ký; cặp mã loại HĐ – mẫu phải có trong sheet Phân loại HĐ), tính ngày bắt đầu / kết thúc HĐ và phụ lục, kiểm từng dòng (dòng lỗi vào bảng Bị loại kèm lý do, cảnh báo vào bảng Cảnh báo), rồi điền 4 file import eContract (HDTV, HD12T, HD24T, HD24T_PLBN) và file import PPX từ mẫu đã lưu. Chỉ đọc, không bước duyệt: HR kiểm file rồi tự import. Kích hoạt: chạy tay (chat hoặc trang chạy).",
       "pack": "hr-h5-labor-contract-review"
     },
     {

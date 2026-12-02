@@ -1,6 +1,6 @@
 {
   "pack_id": "library-inside",
-  "pack_version": "1.5.0",
+  "pack_version": "1.6.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory S2a — HR quick wins): Inside (HR).",
@@ -12,7 +12,8 @@
     "WF-HR-12 v2.1 (spec hr-12-bhxh-decrease-resigned R-14): mcp_inside_list_resigned_employees is replaced by mcp_lc_inside_hr_get_resigned_employees — the same answer served by aegis server lc-inside-hr (tool getResignedEmployees, arguments fromDate/toDate; the definition keeps the inputs from_date/to_date and maps them). skill_id = mcp_<server>_<tool> in snake case (SKILL_ID_RE is lowercase). The old definition left this pack with its only user (as e3d2f0c9 dropped lc-inside-service); rows already installed are left as they are — retire them with skills.lifecycle.deprecate_skill.",
     "WF-HR-07a (spec hr-07a-econtract-import-prep AD-27, aegis MR !165 review 2026-11-12; pack 1.3.0): mcp_lc_inside_hr_get_employee_profiles_by_codes@1.0.0 is replaced by mcp_lc_hr_profile_get_employee_profiles_by_codes (1.0.0, then 1.1.0) — the tool getEmployeeProfilesByCodes moved to its own aegis server lc-hr-profile (one server per sensitivity level) and answers 18 fields (placeOfBirth dropped; currentContract kept back by OQ-T23) for at most 500 codes a call (AD-30); same inputs/outputs. 1.1.0 = 1.0.0 + currentContract in the output contract and the 500-code bound (OQ-T23 / AD-30, spec v11.2): 1.0.0 was committed on the MR branch, so the pack-version gate needs a new version; 1.0.0 was never on ci and is dropped from the pack. skill_id = mcp_<server>_<tool>, as the WF-HR-12 v2.1 move above. The old definition left this pack (its only user, wf_hr_07a, moves with it; lc-inside-hr no longer serves the tool, so it could not trial); rows already installed are left as they are — retire them with skills.lifecycle.deprecate_skill.",
     "2026-11-27 (spec hr-12-fptshop-tenant R-3, #2540; aegis MR !436): FPT Shop twins of the six HR-12 source skills — mcp_ict_inside_hr_get_{resigned,first_contract,salary_change}_employees on aegis ict-inside-hr [pii], mcp_ict_hr_maternity_get_maternity_{leave,end}_employees on ict-hr-maternity [pii, phi], mcp_ict_hr_long_leave_get_long_leave_employees on ict-hr-long-leave [pii, phi]. Same tools, parameters and arguments as the lc-* skills (Inside ICT has the same DTOs); HR-12a..12f pick lc-* or ict-* per tenant through ${tenant.*} in skill_ref.skill_id. pack_version 1.4.0.",
-    "2026-11-30 (spec hr-07-fptshop R-4, #2530; aegis MR !441): FPT Shop twin of the WF-HR-07a profile skill — mcp_ict_hr_profile_get_employee_profiles_by_codes on aegis ict-hr-profile [pii], at 1.1.0 like the lc-hr-profile skill it copies (wf_hr_07a s03 pins ONE version and picks lc-* or ict-* per tenant through ${tenant.hr_profile} in skill_ref.skill_id). Same tool, parameter and argument. pack_version 1.5.0."
+    "2026-11-30 (spec hr-07-fptshop R-4, #2530; aegis MR !441): FPT Shop twin of the WF-HR-07a profile skill — mcp_ict_hr_profile_get_employee_profiles_by_codes on aegis ict-hr-profile [pii], at 1.1.0 like the lc-hr-profile skill it copies (wf_hr_07a s03 pins ONE version and picks lc-* or ict-* per tenant through ${tenant.hr_profile} in skill_ref.skill_id). Same tool, parameter and argument. pack_version 1.5.0.",
+    "2026-12-01 (spec ams-sr-data-export R-6, #2613; aegis!460 / aegis#483): the title lookups W7 «Xuất dữ liệu» runs in parallel on both Inside — mcp_ict_employee_title_get_employee_title on aegis ict-employee-title and mcp_lc_employee_title_get_employee_title on lc-employee-title (not on aegis yet, mock only), both 1.0.0, tool getEmployeeTitle, input employee_code → argument employeeCode, output items (0 or 1 row; an unknown code = items [], not an error). pack_version 1.6.0."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -504,6 +505,124 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:ict-hr-profile.getEmployeeProfilesByCodes"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_employee_title_get_employee_title",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-employee-title",
+      "tools": [
+        "getEmployeeTitle"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "employee_code",
+          "description": "Mã nhân viên FPT Shop cần tra chức danh",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_employee_title_get_employee_title",
+        "name": "Tra chức danh nhân viên FPT Shop (aegis)",
+        "skill_type": "fetch",
+        "mission": "Tra chức danh của một nhân viên FPT Shop theo mã nhân viên trên Inside qua aegis (ict-employee-title): họ tên, mã và tên chức danh, kho / phòng ban — chỉ đọc. Mã không có ⇒ items rỗng.",
+        "inputs": [
+          {
+            "name": "employee_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã nhân viên FPT Shop cần tra chức danh"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_employee_title",
+            "kind": "fetch",
+            "description": "Tra chức danh của một nhân viên FPT Shop theo mã nhân viên trên Inside qua aegis (ict-employee-title): họ tên, mã và tên chức danh, kho / phòng ban — chỉ đọc. Mã không có ⇒ items rỗng.",
+            "params": {
+              "source": "mcp",
+              "server": "ict-employee-title",
+              "tool": "getEmployeeTitle",
+              "idempotency": "none",
+              "arguments": {
+                "employeeCode": "${employee_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-employee-title.getEmployeeTitle"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_employee_title_get_employee_title",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-employee-title",
+      "tools": [
+        "getEmployeeTitle"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "employee_code",
+          "description": "Mã nhân viên Long Châu cần tra chức danh",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_employee_title_get_employee_title",
+        "name": "Tra chức danh nhân viên Long Châu (aegis)",
+        "skill_type": "fetch",
+        "mission": "Tra chức danh của một nhân viên Long Châu theo mã nhân viên trên Inside qua aegis (lc-employee-title): họ tên, mã và tên chức danh, kho / phòng ban — chỉ đọc. Mã không có ⇒ items rỗng.",
+        "inputs": [
+          {
+            "name": "employee_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã nhân viên Long Châu cần tra chức danh"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_employee_title",
+            "kind": "fetch",
+            "description": "Tra chức danh của một nhân viên Long Châu theo mã nhân viên trên Inside qua aegis (lc-employee-title): họ tên, mã và tên chức danh, kho / phòng ban — chỉ đọc. Mã không có ⇒ items rỗng.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-employee-title",
+              "tool": "getEmployeeTitle",
+              "idempotency": "none",
+              "arguments": {
+                "employeeCode": "${employee_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-employee-title.getEmployeeTitle"
         }
       }
     },

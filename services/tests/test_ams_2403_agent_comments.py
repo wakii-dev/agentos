@@ -232,14 +232,19 @@ def _downstream(by, rid):
     return out
 
 
+#: Versions of ams_ticket_required_check that drop the AgentOS ledger comments (#2403: 1.2.0;
+#: #2613: 1.3.0 = 1.2.0 + source template_attachment, same ledger filter).
+LEDGER_VERSIONS = ('1.2.0', '1.3.0')
+
+
 def _binding_violations(rel, scope, by):
     bad = []
     for sid, s in _callers(by).items():
         def fail(msg, sid=sid):
             bad.append(f'{rel}::{scope}::{sid}: {msg}')
 
-        if (s.get('skill_ref') or {}).get('version') != '1.2.0':
-            fail(f"skill version {(s.get('skill_ref') or {}).get('version')!r} != '1.2.0'")
+        if (s.get('skill_ref') or {}).get('version') not in LEDGER_VERSIONS:
+            fail(f"skill version {(s.get('skill_ref') or {}).get('version')!r} not in {LEDGER_VERSIONS}")
         rows = _step_rows(s)
         if not rows:
             fail('no rows to bind agent_comment_times on')

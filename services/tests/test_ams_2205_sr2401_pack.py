@@ -56,7 +56,7 @@ def test_a_fragment_carried_verbatim_equal_to_the_generator_long_chau_only():
     gen = next(w for w in json.loads(finished_text("ams-w2-order-payment-investigation"))["workflows"] if w["id"] == WF)
     assert json.dumps(_wf(), ensure_ascii=False, indent=2) == json.dumps(gen, ensure_ascii=False, indent=2)
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert (_wf()["version"], _wf()["status"]) == ("1.4.1", "published")  # 1.4.1: bump tránh trùng 1.4.0 đã publish trên ci; 1.4.0: Phương án 1 tách book_qty_mismatch (PL5.2) / book_has_transactions (match → reply requester), no_book reply_only, PL5.2 PIC từ ams_assignee_by_pl, dọn comment #2474; #2469: ô monitor; #2466: ảnh tối đa 20 giao dịch; #2377: W1-04 for missing_info / read_failed
+    assert (_wf()["version"], _wf()["status"]) == ("1.4.2", "published")  # 1.4.2: khai báo đủ handoff_only connector_code & shop_info từ W1-01 (fix HandoffInputInvalid); 1.4.1: bump tránh trùng 1.4.0 đã publish trên ci; 1.4.0: Phương án 1 tách book_qty_mismatch (PL5.2) / book_has_transactions (match → reply requester), no_book reply_only, PL5.2 PIC từ ams_assignee_by_pl, dọn comment #2474; #2469: ô monitor; #2466: ảnh tối đa 20 giao dịch; #2377: W1-04 for missing_info / read_failed
     assert _wf()["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert [s["id"] for s in _wf()["definition"]["steps"]] == STEPS
 def test_the_runner_chooses_the_monitor_like_2218_and_it_both_reads_rsa_and_goes_to_w1_02():
@@ -109,7 +109,12 @@ def test_two_hand_offs_each_with_its_own_conclusions_and_only_declared_inputs():
     assert w104["keep_status"] is True and w104["issue_key"] == "${issue_key}"  # never moves the ticket (standard §5.2)
     assert set(w104) == {"issue_key", "result", "cause", "requester_action", "greeting", "keep_status"}
     w1_01 = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert WF in next(s for s in w1_01["definition"]["steps"] if s["id"] == "s07c_action")["params"]["allowed_targets"]
+    s07c = next(s for s in w1_01["definition"]["steps"] if s["id"] == "s07c_action")
+    assert WF in s07c["params"]["allowed_targets"]
+    sr24_declared = {i["name"] for i in _wf()["definition"]["inputs"]}
+    w1_sent = set(s07c["params"]["handoff_inputs"])
+    assert w1_sent <= sr24_declared, f"W1-01 s07c_action passes undeclared inputs to {WF}: {sorted(w1_sent - sr24_declared)}"
+    assert {"connector_code", "shop_info"} <= sr24_declared
 # ------------------------------------------------------------------------------- conclusions (R-10, R-13)
 def test_five_closed_conclusions_and_a_read_failure_can_never_be_an_orphan_book():
     rules = _steps(WF)["s03a_detect"]["params"]["rules"]

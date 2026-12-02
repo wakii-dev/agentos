@@ -573,14 +573,19 @@ class GoldenEngine:
         from services.runtime.workflow_step_policy import item_error_fields
 
         results, fields = [], {}
+        cfg = step["for_each"]
         for i, item in enumerate(fe.resolve_items(step, state["vars"], _resolve_value)):
-            child = fe.child_step(step, i)
+            child = fe.child_step(step, i, item)  # as run_items: the item names its actor
             scope = {**state["vars"], fe.item_var(step): item}
             try:
                 if child.get("guard") and not eval_guard_strict(child["guard"], scope,
                                                                 raise_with=_raise):
                     results.append(("skipped", {"skipped": True}, None))
                     continue
+                if (cfg.get("actor_from") and not cfg.get("actor_fallback")
+                        and child.get("activity") == "mcp_call"
+                        and fe.actor_sub_of(step, item) is None):
+                    self._no_actor(run, child)  # #2648: the per-person call fails closed
                 results.append(("succeeded", self._execute(run, {**state, "vars": scope},
                                                            child), None))
             except Exception as exc:  # noqa: BLE001 — reported per item, as the engine does
@@ -591,6 +596,17 @@ class GoldenEngine:
         if out["failed"] and step["for_each"].get("on_item_error", "fail") == "fail":
             raise fe.ForEachError(f"step {step['id']!r}: {out['failed']} item(s) failed")
         return out
+
+    def _no_actor(self, run: dict, child: dict) -> None:
+        """An item naming nobody: the per-person identity refuses (``reason=auth``), ledgered so a
+        later write / hand-off is held as on the platform (#2648, TADS-68012 s07a)."""
+        from services.runtime.tools.mcp_client_hub import McpCallError
+
+        def refuse() -> Any:
+            raise McpCallError(f"Không xác định được người đứng tên (Monitor) cho lượt gọi "
+                               f"{child['inputs'].get('server')}.{child['inputs'].get('tool')}.",
+                               reason="auth")
+        self.faults.call(run["run_id"], child["id"], child["inputs"], refuse, arguments={})
 
     def _notify(self, run: dict, step: dict) -> Any:
         return notify_double(self, run, step)

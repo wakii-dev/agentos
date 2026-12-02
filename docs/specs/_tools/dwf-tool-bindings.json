@@ -2393,30 +2393,19 @@
     "jira-files": [
      "jira_get_attachment"
     ],
-    "dsms-shop-read": [
-     "findDsmsShop",
-     "getDsmsShop"
-    ],
     "dsms-master-data": [
      "getDsmsMasterData"
     ]
    },
    "verdict_pass1": "wrong_tool",
-   "note": "Thông tin tạo shop lấy từ ticket KSNH (MCP Jira); shop chưa tồn tại. spec ams-sr-05-1-go-live R-2 / R-6: đọc ticket bằng jira-requester-read (có email Monitor, như INC-08.1), dựng danh sách tra một dòng {mã, email Monitor} để mọi lệnh đọc DSMS mang SSO của Monitor (item_actor_sso); tra shop tham chiếu (cùng khu vực) theo mã, khớp ĐÚNG mã, rồi dựng giá trị shop đã mã hoá (trường chung chép từ shop tham chiếu, trường riêng từ thông tin KSNH; Typeshop theo R-5). Bản 3 (#2504): đọc bảng KSNH trong mô tả ticket theo tên cột; đọc danh mục DSMS Area và ShopType theo Monitor (getDsmsMasterData, một lệnh mỗi danh mục) để đổi tên khu vực và loại shop ra mã; giá trị shop dựng sau lệnh đọc danh mục. #2525: tệp đính kèm đọc qua jira-files (nhóm kết nối jira, khuôn INC-03.1 / INC-02.2), không qua server cũ jira-confluence.",
+   "note": "Thông tin tạo shop lấy từ ticket KSNH (MCP Jira); shop chưa tồn tại. spec ams-sr-05-1-go-live R-2 / R-6: đọc ticket bằng jira-requester-read (có email Monitor, như INC-08.1), dựng danh sách tra một dòng {mã, email Monitor} để mọi lệnh đọc DSMS mang SSO của Monitor (item_actor_sso); tra shop tham chiếu (cùng khu vực) theo mã, khớp ĐÚNG mã, rồi dựng giá trị shop đã mã hoá (trường chung chép từ shop tham chiếu, trường riêng từ thông tin KSNH; Typeshop theo R-5). Bản 3 (#2504): đọc bảng KSNH trong mô tả ticket theo tên cột; đọc danh mục DSMS Area và ShopType theo Monitor (getDsmsMasterData, một lệnh mỗi danh mục) để đổi tên khu vực và loại shop ra mã; giá trị shop dựng sau lệnh đọc danh mục. #2525: tệp đính kèm đọc qua jira-files (nhóm kết nối jira, khuôn INC-03.1 / INC-02.2), không qua server cũ jira-confluence. #2651 (1.8.0, owner 02/12): bỏ shop mẫu — ticket KSNH không có shop mẫu; không còn tra / đọc shop mẫu, phần chung lấy từ bảng KSNH hoặc AMS điền trên phiếu.",
    "verdict_pass2": "fixed",
    "after": {
     "jira-files.jira_get_attachment": [
      {
       "definition": "column_derive",
       "suffix": "lookup",
-      "title": "Danh sách tra DSMS: mã shop, mã shop mẫu và Monitor của ticket (người đứng tên mọi lệnh đọc)"
-     }
-    ],
-    "dsms-shop-read.findDsmsShop": [
-     {
-      "definition": "column_derive",
-      "suffix": "ref_ids",
-      "title": "Ghép kết quả tra shop mẫu về đúng shop của nó"
+      "title": "Danh sách tra DSMS: mã shop và Monitor của ticket (người đứng tên mọi lệnh đọc)"
      }
     ],
     "dsms-master-data.getDsmsMasterData": [
@@ -2428,7 +2417,7 @@
      {
       "definition": "column_derive",
       "suffix": "shop_value",
-      "title": "Dựng giá trị shop đã mã hoá: bảng KSNH trên ticket, khu vực và loại shop tra ra mã, phần chung chép từ shop mẫu nếu có, Typeshop theo lựa chọn của AMS"
+      "title": "Dựng giá trị shop đã mã hoá: bảng KSNH trên ticket, khu vực và loại shop tra ra mã, Typeshop theo lựa chọn của AMS"
      }
     ]
    }

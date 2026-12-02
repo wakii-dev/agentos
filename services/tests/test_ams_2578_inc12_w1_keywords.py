@@ -48,9 +48,9 @@ def test_2578_pack_structure_versions_and_regex_bounds():
     wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")
     auth = json.loads((ROOT / "services/runtime/workforce_seed/packs/authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
 
-    assert kw_table["version"] == "1.28.0"
-    assert wf["version"] == "1.87.1" and wf["status"] == "published"
-    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.87.1"
+    assert kw_table["version"] == "1.29.0"
+    assert wf["version"] == "1.88.1" and wf["status"] == "published"
+    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.88.1"
     assert auth["workflows"]["wf_ams_w1_01"]["status"] == "published"
 
     rows = kw_table["rows"]

@@ -123,7 +123,9 @@
     "#2389 (2026-11-27, owner duyệt gộp !785, spec ams-inc-02-2-aegis AD-26, đối chiếu sheet Use case/Bước): ams_use_case_keywords 1.18.0 (W1-01 1.72.0) tách rõ INC-02.2 (thông số / thông tin sản phẩm / chi tiết sản phẩm, dòng lỗi/sai/thiếu + thông số/thông tin sản phẩm trọng số 1.0) khỏi INC-02.3 (lỗi UI: giữ 5 dòng sheet lỗi UI / padding / layout / title / hình ảnh sản phẩm + bổ sung font / cỡ chữ / căn lề / vỡ-lệch giao diện / màu chữ-nền, tất cả có none_of loại trừ «thông số» và dòng «hình ảnh sản phẩm» loại trừ thêm «thông tin sản phẩm»). Hết hoà điểm 0.5 ở «Sai thông số hình ảnh sản phẩm» (⇒ INC-02.2).",
     "#2576 (2026-11-30, B; trace TADS-67795 / TADS-67794): W1-01 1.84.0 — (4) s05r_reread_comments: đọc lại bình luận ngay trước s05a_ask_text ⇒ lượt chạy song song (quét + Hỏi đáp) không gửi trùng câu hỏi lại. (5) Lời từ chối của người trong ams_confirmers (mẫu cố định trên chữ bỏ dấu: không/ko/k + confirm/comfirm/cf/đồng ý/duyệt/xoá/huỷ, từ chối, reject; xét TRƯỚC đồng ý; ý kiến MỚI NHẤT của người trong danh sách thắng) + có dòng ở bảng mới ams_confirm_refusals ⇒ không hỏi lại; s07r_refused_handoff giao W1-02 kết luận (PL / Epic theo ams_use_case_fields, reply_text = «Dear anh/chị [~reporter], <reply>», reply_only, reply_to_testing ⇒ 3. Testing). Lời từ chối của người ngoài danh sách ⇒ câu hỏi lại nêu một lần «ý kiến không đồng ý của [~x] chưa được ghi nhận vì anh/chị ấy không thuộc danh sách người có quyền xác nhận». Lời đồng ý chứa chữ «confirm» trong câu từ chối («không confirm») không còn bị tính là đồng ý.",
     "#2604 (2026-12-01, B; trace TADS-67883 / TADS-67895): W1-02 1.56.0 — s08_reply_handoff / s08k_reply_handoff đọc ${reply_result?} / ${reply_cause?} (reply_text đủ, #2497) ⇒ nhánh CSKH từ chối của SR-04.2 không còn failed UNRESOLVED_REFERENCE. W1-01 1.86.0 — từ đồng ý thêm: dong y, xac nhan, duyet, chap thuan (không dấu), comfirm/cofirm/confim, ok/oke/okie/okay, «xoá đi / xoá giúp»; từ chối thêm chữ phủ định chưa, đừng, không được, thôi, khỏi (+ oke/okie/okay) ⇒ «chưa đồng ý» là từ chối (xét trước đồng ý), không còn bị tính là đồng ý.",
-    "#2536 (INC-24.1 đơn ecom đã thanh toán / đẩy COD / hoàn tất mà vẫn phân công về sale ecom, LC / TADS; chủ chốt 30/11: dòng W1 đi cùng MR của use case; chủ chọn 01/12: làm luôn phần còn lại của T-5 trong MR này): W1-01 1.87.0 (trên 1.86.0 của #2604 của #2578) — (1) ams_required_fields 1.5.0: THÊM hai hàng INC-24.1 ngay sau INC-14.1: ảnh lỗi đính kèm (image_attachment) và mã đơn ecom 23 chữ số `(?<![0-9])[0-9]{23}(?![0-9])` (đơn ecom luôn 23 số, không nhận SO ngắn như INC-14.1). (2) ams_use_case_routes 1.17.0: INC-24.1 → wf_ams_inc_24_1 (needs_confirmation 0, concludes true); s07c_action.allowed_targets thêm wf_ams_inc_24_1 (published, luật derive published_routes). (3) ams_use_case_keywords 1.28.0: hai dòng TADS — «phân công» + «sale ecom» (trọng số 2) và «phân công» + «đã thanh toán / đẩy COD / hoàn tất» (trọng số 1); cả hai none_of «tư vấn» và «không / chưa (tự) (được) phân công» để không lấy ticket INC-24.02. (4) ams_use_case_fields 1.32.0: TADS · INC-24.1 monitor_only, PL / Epic để trống (OQ-8). Hàng cũ không đổi (spec ams-inc-24-1-aegis R-13, T-5)."
+    "#2536 (INC-24.1 đơn ecom đã thanh toán / đẩy COD / hoàn tất mà vẫn phân công về sale ecom, LC / TADS; chủ chốt 30/11: dòng W1 đi cùng MR của use case; chủ chọn 01/12: làm luôn phần còn lại của T-5 trong MR này): W1-01 1.87.0 (trên 1.86.0 của #2604 của #2578) — (1) ams_required_fields 1.5.0: THÊM hai hàng INC-24.1 ngay sau INC-14.1: ảnh lỗi đính kèm (image_attachment) và mã đơn ecom 23 chữ số `(?<![0-9])[0-9]{23}(?![0-9])` (đơn ecom luôn 23 số, không nhận SO ngắn như INC-14.1). (2) ams_use_case_routes 1.17.0: INC-24.1 → wf_ams_inc_24_1 (needs_confirmation 0, concludes true); s07c_action.allowed_targets thêm wf_ams_inc_24_1 (published, luật derive published_routes). (3) ams_use_case_keywords 1.28.0: hai dòng TADS — «phân công» + «sale ecom» (trọng số 2) và «phân công» + «đã thanh toán / đẩy COD / hoàn tất» (trọng số 1); cả hai none_of «tư vấn» và «không / chưa (tự) (được) phân công» để không lấy ticket INC-24.02. (4) ams_use_case_fields 1.32.0: TADS · INC-24.1 monitor_only, PL / Epic để trống (OQ-8). Hàng cũ không đổi (spec ams-inc-24-1-aegis R-13, T-5).",
+    "#2613 (2026-12-01, spec ams-sr-data-export T-5, Phase 1): SR-06.1 / 07.1 / 08.1 thành quy trình điều phối — chỉ đổi DỮ LIỆU bảng + ghim kỹ năng, không biểu thức nào nhắc tới 3 UC. ams_use_case_keywords 1.28.0: 12 dòng của 3 UC theo project (SR-06.1 FADS, SR-07.1 VADS, SR-08.1 TADS; trước đó project rỗng ⇒ «xuất data» hoà cả ba): «xuất data | trích xuất dữ liệu» 1, «export data» 1 (thay từ đơn «export» 0,25 — một mình nó nay không còn hoà nên sẽ tự route), «chuỗi …» 1, «template excel» 1. ams_required_fields 1.4.3 → 1.5.0: mỗi UC đúng 4 dòng — mục đích, thời gian, export_rule (rule lấy data, text, có khi s02_detect trích được), export_template (template file hoặc ảnh, source template_attachment của ams_ticket_required_check@1.3.0); bỏ approval_confirmation / requester_email (W7 tự kiểm confirm, mail ở Phase 2). ams_use_case_fields 1.32.0: + (FADS, SR-06.1, Data, FADS-2445) · (VADS, SR-07.1, Data, VADS-597) · (TADS, SR-08.1, GORIC, TADS-6550), assignee rỗng, monitor_only true, monitor_ams_required false — khuôn SR-04.2 (W1 gắn Monitor bằng logic có sẵn, PL/Assignee do W7 → W1-02 ở Phase 2). W1-01 1.86.3 → 1.87.0: s02_detect → ams_use_case_detect@1.1.0 (+ export_rule), s03l_comment_history / s03r_required → ams_ticket_required_check@1.3.0, s03r_required.provided + export_rule. allowed_targets / handoff_inputs của s07c_action tính lại bằng derive_dispatch sau W7 2.0.0: không đổi (W7 chỉ còn bắt buộc issue_key / project_key / issue_type, đều đã truyền). Overlay: bỏ hai luật cũ missing_export_approval / missing_requester_email của s03_evaluator (finished pack đã chỉ còn missing_fields từ #2333), nâng version W1-01.",
+    "#2613 rebase (2026-12-02): gộp với INC-24.1 (#2536) — cả hai nhánh cùng nâng ams_required_fields 1.5.0 / ams_use_case_fields 1.32.0 / ams_use_case_keywords 1.28.0 / W1-01 1.87.0; bản gộp (dòng của cả hai) ⇒ 1.6.0 / 1.33.0 / 1.29.0 / W1-01 1.88.0."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -3285,114 +3287,6 @@
           "project": ""
         },
         {
-          "use_case": "SR-06.1",
-          "all_of": [
-            "(?i)xuất\\ data"
-          ],
-          "none_of": [],
-          "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "SR-06.1",
-          "all_of": [
-            "(?i)export"
-          ],
-          "none_of": [],
-          "weight": 0.25,
-          "project": ""
-        },
-        {
-          "use_case": "SR-06.1",
-          "all_of": [
-            "(?i)chuỗi\\ ICT"
-          ],
-          "none_of": [],
-          "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "SR-06.1",
-          "all_of": [
-            "(?i)template\\ excel"
-          ],
-          "none_of": [],
-          "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "SR-07.1",
-          "all_of": [
-            "(?i)xuất\\ data"
-          ],
-          "none_of": [],
-          "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "SR-07.1",
-          "all_of": [
-            "(?i)export"
-          ],
-          "none_of": [],
-          "weight": 0.25,
-          "project": ""
-        },
-        {
-          "use_case": "SR-07.1",
-          "all_of": [
-            "(?i)chuỗi\\ Vaccine"
-          ],
-          "none_of": [],
-          "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "SR-07.1",
-          "all_of": [
-            "(?i)template\\ excel"
-          ],
-          "none_of": [],
-          "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "SR-08.1",
-          "all_of": [
-            "(?i)xuất\\ data"
-          ],
-          "none_of": [],
-          "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "SR-08.1",
-          "all_of": [
-            "(?i)export"
-          ],
-          "none_of": [],
-          "weight": 0.25,
-          "project": ""
-        },
-        {
-          "use_case": "SR-08.1",
-          "all_of": [
-            "(?i)chuỗi\\ Nhà\\ thuốc"
-          ],
-          "none_of": [],
-          "weight": 1,
-          "project": ""
-        },
-        {
-          "use_case": "SR-08.1",
-          "all_of": [
-            "(?i)template\\ excel"
-          ],
-          "none_of": [],
-          "weight": 1,
-          "project": ""
-        },
-        {
           "use_case": "SR-10.1",
           "all_of": [
             "(?i)phân\\s*quyền|cấp\\s*quyền|quyền\\s+truy\\s*cập",
@@ -3698,9 +3592,117 @@
           "none_of": [],
           "weight": 0.25,
           "project": "FADS"
+        },
+        {
+          "use_case": "SR-06.1",
+          "all_of": [
+            "(?i)xuất\\ data|trích\\ xuất\\ dữ\\ liệu"
+          ],
+          "none_of": [],
+          "weight": 1,
+          "project": "FADS"
+        },
+        {
+          "use_case": "SR-06.1",
+          "all_of": [
+            "(?i)export\\ data"
+          ],
+          "none_of": [],
+          "weight": 1,
+          "project": "FADS"
+        },
+        {
+          "use_case": "SR-06.1",
+          "all_of": [
+            "(?i)chuỗi\\ ICT"
+          ],
+          "none_of": [],
+          "weight": 1,
+          "project": "FADS"
+        },
+        {
+          "use_case": "SR-06.1",
+          "all_of": [
+            "(?i)template\\ excel"
+          ],
+          "none_of": [],
+          "weight": 1,
+          "project": "FADS"
+        },
+        {
+          "use_case": "SR-07.1",
+          "all_of": [
+            "(?i)xuất\\ data|trích\\ xuất\\ dữ\\ liệu"
+          ],
+          "none_of": [],
+          "weight": 1,
+          "project": "VADS"
+        },
+        {
+          "use_case": "SR-07.1",
+          "all_of": [
+            "(?i)export\\ data"
+          ],
+          "none_of": [],
+          "weight": 1,
+          "project": "VADS"
+        },
+        {
+          "use_case": "SR-07.1",
+          "all_of": [
+            "(?i)chuỗi\\ Vaccine"
+          ],
+          "none_of": [],
+          "weight": 1,
+          "project": "VADS"
+        },
+        {
+          "use_case": "SR-07.1",
+          "all_of": [
+            "(?i)template\\ excel"
+          ],
+          "none_of": [],
+          "weight": 1,
+          "project": "VADS"
+        },
+        {
+          "use_case": "SR-08.1",
+          "all_of": [
+            "(?i)xuất\\ data|trích\\ xuất\\ dữ\\ liệu"
+          ],
+          "none_of": [],
+          "weight": 1,
+          "project": "TADS"
+        },
+        {
+          "use_case": "SR-08.1",
+          "all_of": [
+            "(?i)export\\ data"
+          ],
+          "none_of": [],
+          "weight": 1,
+          "project": "TADS"
+        },
+        {
+          "use_case": "SR-08.1",
+          "all_of": [
+            "(?i)chuỗi\\ Nhà\\ thuốc"
+          ],
+          "none_of": [],
+          "weight": 1,
+          "project": "TADS"
+        },
+        {
+          "use_case": "SR-08.1",
+          "all_of": [
+            "(?i)template\\ excel"
+          ],
+          "none_of": [],
+          "weight": 1,
+          "project": "TADS"
         }
       ],
-      "version": "1.28.0"
+      "version": "1.29.0"
     },
     {
       "columns": [
@@ -4097,9 +4099,36 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false
+        },
+        {
+          "project": "FADS",
+          "use_case": "SR-06.1",
+          "pl": "Data",
+          "epic": "FADS-2445",
+          "assignee": "",
+          "monitor_only": true,
+          "monitor_ams_required": false
+        },
+        {
+          "project": "VADS",
+          "use_case": "SR-07.1",
+          "pl": "Data",
+          "epic": "VADS-597",
+          "assignee": "",
+          "monitor_only": true,
+          "monitor_ams_required": false
+        },
+        {
+          "project": "TADS",
+          "use_case": "SR-08.1",
+          "pl": "GORIC",
+          "epic": "TADS-6550",
+          "assignee": "",
+          "monitor_only": true,
+          "monitor_ams_required": false
         }
       ],
-      "version": "1.32.0"
+      "version": "1.33.0"
     },
     {
       "columns": [
@@ -4208,7 +4237,7 @@
           "type": "string"
         }
       ],
-      "description": "Thông tin ticket phải có theo use case — MỘT nguồn dữ liệu bắt buộc cho mọi use case AMS (spec ams-use-case-contract R-2 / K3, #2333). Pack W1 sở hữu (W1-01 s03r_required kiểm mọi ticket); W2 (INC-15.1 qua khối ams_ticket_intake, SR-22.x / SR-23.x s00b_ticket_facts) đọc theo tên như đọc ams_use_case_routes. 1.0.0 = nội dung ams_ticket_required_fields 1.7.0 của pack W2 (lịch sử bên dưới), đổi tên vì một tên bảng thuộc một pack (pack_tables) và W1 được cài trước W2. Cột: use_case, field, label, pattern (đọc trên chữ đã fold_text — viết không dấu, chữ thường; rỗng ⇒ chỉ tính là có khi lượt chạy đã điền/trích được trường), source = text | image_attachment | media_attachment (ảnh HOẶC clip, đuôi tệp theo bước kiểm ảnh/clip của WF use case), ask (câu hỏi lại requester; rỗng ⇒ label). Đọc bằng kỹ năng ams_ticket_required_check@1.1.0. — Lịch sử (bảng cũ): Thông tin ticket phải có theo sheet AMS Bước 4.1, mỗi use case một bộ (spec ams-sr-23-ict-order-checks, một nguồn cho SR-23.2 và SR-23.3). `pattern` đọc trên chữ ticket đã chuẩn hoá `fold_text` (bỏ dấu + viết thường, một nguồn `text_utils`: Hóa / Hoá / hoa / NFD như nhau — rà độc lập P1-2), nên viết không dấu, chữ thường; `pattern` rỗng ⇒ bước tự tính (mã CTKM đã tách); ô chat đã điền (mong muốn, số / ngày HĐ) tính là có. Mã đơn hàng thiếu là điểm dừng cứng, không nằm ở đây. Thiếu ⇒ vẫn đọc dữ liệu, kết luận «chưa đủ thông tin» và soạn câu hỏi lại người yêu cầu (OQ-3). Bản 1.2.0 (#2121): mỗi `pattern` đòi NỘI DUNG chứ không chỉ nhãn — mã user = token có chữ số đứng ngay sau user / nhân viên / NV (nhãn để trống ⇒ thiếu); mong muốn = từ khoá (mong muốn / mong đợi / đề nghị / nhờ / cần kiểm tra) theo sau là chữ trên cùng dòng; thời gian = ngày / giờ đứng trong 30 ký tự cạnh từ khoá (áp dụng / thời gian / ngày / lúc, SR-23.3 thêm tạo đơn / hoàn tất), một mốc ngày giờ trơn («mã đơn 31/12») không tính; mã / tên cơ cấu KM = mã CTKM (bước tự tính) HOẶC từ khoá CTKM / chương trình / cơ cấu + dấu : hoặc - hoặc ngoặc kép + tên. Mọi pattern ≤ 200 ký tự (giới hạn regex_match). Mẫu thiếu ⇒ vẫn đọc dữ liệu rồi hỏi lại (OQ-3), không chặn. Bản 1.2.1 (review !530 F-1 / F-2): `pattern` không đổi; chữ ticket mà bước `s00b_ticket_facts` đưa vào so mẫu (`text` → `key`) đã được chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.2 và SR-23.3: ký tự đánh dấu wiki / markdown / bảng `* | { } [ ] ~ ^ #` và gạch dài thành khoảng trắng, dấu `)` ngay trước dấu hai chấm (ghi chú của nhãn, «Mã user thao tác (NV): …») bị bỏ, còn dấu `(` mở đầu một giá trị («Mã CTKM: (chưa rõ)») giữ nguyên nên vẫn là «không có giá trị» (dấu gạch dưới chỉ khi đứng cạnh khoảng trắng, dấu hai chấm hoặc xuống dòng, nên mã `nv_mock_011` còn nguyên); dòng ngay sau một dòng kết thúc bằng dấu hai chấm được nối vào dòng đó khi nó không phải một nhãn khác (dạng «chữ…:» ở đầu dòng) và không phải lời kết thư (xin cảm ơn / cảm ơn / trân trọng / thanks / best regards); dòng trống bị bỏ qua. Nhãn trống rồi tới nhãn khác vẫn là thiếu. Bản 1.3.0 (#2126): thêm bộ SR-23.1 (sheet AMS Bước 1: số đơn — điểm dừng cứng ngoài bảng —, mô tả hành động của user trên đơn, mã user thao tác, mong muốn). `user` và `goal` của SR-23.1 CÙNG `pattern` với SR-23.2 / SR-23.3 (một mẫu cho một trường — test ép); `action` (T-3, quyết định 2026-11-15): một động từ thao tác (tạo / sửa / huỷ / thu tiền / áp / gỡ / hoàn tất / xuất) đứng trong 25 ký tự cạnh chữ «đơn» — nhận nhầm một cụm gần giống thì AMS chặn ở thẻ duyệt trước khi ghi (D-5), nhận thiếu thì hỏi lại Requester. Chữ ticket đưa vào so mẫu cũng chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.1 / 23.2 / 23.3; lời kết thư chỉ tính khi CẢ dòng kế là lời kết (review !530 Δ-F2): «Cảm ơn AMS kiểm tra giúp KM» là yêu cầu thật, «Xin cảm ơn.» không phải giá trị của nhãn. Bản 1.5.0 (#2132, spec ams-sr-22-1-aegis R-2): thêm bộ SR-22.1 (Long Châu / TADS, sheet AMS Bước 2.1: số đơn — điểm dừng cứng ngoài bảng —, mô tả hành động, mã user thao tác, mong muốn) với CÙNG nhãn và `pattern` như SR-23.1 (một mẫu cho một trường). 1.5.0 (#2132 review F-2): mọi dòng 'user' thêm chặn token toàn số ≥ 15 chữ số (mã đơn 23 số đứng sau «user tạo đơn» không phải mã user); bản đã publish của SR-23.1/23.2/23.3/22.2 giữ dòng cũ tới khi bind lại (#2133). Bản 1.6.0 (#2275, spec ams-w1-intake-skills AD-3): thêm cột `source` — `text` (so `pattern` trên chữ ticket đã chuẩn hoá, như trước; mọi dòng cũ là `text`, `pattern` không đổi) | `image_attachment` (có khi ticket có tệp ảnh: mime image/* hoặc đuôi .png/.jpg/.jpeg/.gif/.webp/.heic/.bmp; `pattern` bỏ trống) — và bộ INC-15.1 (template Bước 2.1, thay regex viết cứng của s00c_requester_info): mã đơn hàng (`pattern` rỗng ⇒ chỉ ô nhập của lượt), SĐT khách hàng, điểm cần hoàn (mẫu không dấu tương đương mẫu cũ của s00c, đọc trên fold_text), ảnh đính kèm. Đọc bằng kỹ năng dùng chung ams_ticket_required_check@1.0.0 (khối ams_ticket_intake); SR-22.x / SR-23.x lọc theo use_case và không đọc cột `source`. Ô nhập đã điền của lượt (`provided`: order_code, customer_phone) tính là có. Bản 1.7.0 (#2333, spec ams-use-case-contract R-2 / K3): MỘT nguồn dữ liệu bắt buộc cho mọi use case — W1-01 (1.49.0) kiểm mọi ticket bằng cùng kỹ năng ams_ticket_required_check@1.0.0 (bước s03r_required), s03_evaluator chỉ còn một check tổng missing_fields. Thêm cột `ask` — câu hỏi lại requester cho trường đó (rỗng ⇒ dùng `label`). Dòng mới: (a) các luật «thiếu trường» viết cứng trong s03_evaluator của W1-01 1.48.0 (INC-01.1, INC-05.1, INC-16.1, INC-16.2, SR-06.1/07.1/08.1, SR-09.1, SR-10.1 tài khoản, ảnh INC-03.1) — `pattern` rỗng ⇒ chỉ tính là có khi W1-01 đã trích được giá trị (`provided` = trường s02_detect đã trích, SR-10.1 = tài khoản s07a đọc được), như luật cũ; `ask` = nguyên văn lý do cũ. (b) cột «Thông tin đầu vào cần có trên ticket» của sheet cho UC Done + Testing, chỉ trường nhận biết tất định: mã đơn theo đúng mẫu của WF use case (23 chữ số cho INC-03.x / 07.1 / 19.1, 20–25 chữ số cho INC-08.1), ảnh đính kèm (`image_attachment`), mã sản phẩm 8 chữ số INC-21.1, SĐT khách hàng (mẫu của INC-15.1); mã đơn của INC-11.1 / INC-15.2 chỉ tính theo ô đã trích (WF use case bắt buộc ô đó). `source` media_attachment (#2333 D-B, kỹ năng 1.1.0): có khi ticket đính kèm ảnh HOẶC clip — đuôi tệp theo đúng bước kiểm ảnh/clip của WF use case (s00b_media_check: jpg/jpeg/png/heic/webp/mp4/mov); dùng cho INC-08.1, INC-11.1, INC-21.1 (sheet «ảnh lỗi», WF nhận cả clip); INC-03.x / INC-07.1 / INC-14.1 giữ image_attachment. Review #2333 (P1, one evaluation): SR-22.x / SR-23.x now run the SAME kỹ năng ams_ticket_required_check@1.1.0 as W1-01 (bước s00r_required; chữ ticket gồm tiêu đề + mô tả + comment), so their own text derivations became the row patterns: promo_code also takes «mã KM / mã CTKM / mã khuyến mãi / cơ cấu … (là|số)? [:#]? <mã có chữ số>» (the SR text_codes rule: «Mã KM: KM230045» was missing for W1-01, complete for the SR); invoice_info also takes «số HĐĐT …» / «ngày HĐĐT …» (the SR text_no / text_day rule). Chat inputs (expected_promotion_code, expected_invoice_number/date, requester_goal) go through `provided`. Delta review #2333: promo_code nhận mã KHÔNG cần dấu tách chỉ sau đúng các tiền tố của luật text_codes của SR (mã KM / mã khuyến mãi / CTKM / cơ cấu KM | cơ cấu khuyến mãi) và mã phải có chữ số; «chương trình» / «cơ cấu» đứng một mình vẫn cần «:» / «-» / ngoặc kép như trước. SR-22.x / SR-23.x đọc chữ ticket đã chuẩn hoá (cột text / key) do chính kỹ năng ams_ticket_required_check xuất ra — không bước nào tự dựng chữ ticket thứ hai. Bản 1.1.0 (#2394, spec ams-inc-21-1 D-L1, chủ dự án chốt Q1 2026-11-21): INC-21.1 thêm «mã shop» (shop: nhãn mã shop / shop / cửa hàng + 5 số, hoặc 5 số đứng đầu tiêu đề) và «Loại in bom» (print_type: boom giá / hotsale / cấu hình) — dòng text, pattern viết không dấu cho chữ đã fold_text; s00c của INC-21.1 trích cùng hai giá trị (test tương đồng). — #2524 (1.1.12): + SR-23.2 order_code (pattern rỗng: chỉ tính là có khi lượt chạy đã trích được mã đơn, cùng cách INC-01.1 / INC-15.1) — vòng hỏi bổ sung đầu tiên nêu cả mã đơn, không để tới bước kết luận mới hỏi lần hai. — #2538 (1.1.13): SR-23.2 order_code có pattern mã đơn ICT 20–25 chữ số (như INC-08.1), đọc trên tiêu đề + mô tả + comment: requester trả lời mã đơn trong comment thì được tính (sheet v01 Bước 4.1 «thông tin Requester đã cung cấp trên ticket»; spec ams-use-case-contract R-2). Nhóm (?P<line_value>…): lấy đúng một giá trị từ cùng dòng trên phiếu hoặc bình luận của người yêu cầu, trước khi kiểm các trường đã điền. Bản 1.4.1 (#2607, spec ams-sr-17-1-go-live R-6, OQ-3; theo khuôn INC-21.1 / SR-23.2): thêm bộ SR-17.1 — mã shop (CÙNG pattern với dòng shop của INC-21.1: nhãn mã shop / shop / cửa hàng + 5 số, hoặc 5 số đứng đầu tiêu đề) và khu vực mới (nhãn «khu vực» / «vùng miền» + dấu : = - CÙNG DÒNG rồi tên khu vực, hoặc «sang / thành khu vực <tên>»; tên bắt đầu bằng chữ cái (một số không phải tên khu vực); «khu vực mới» không kèm tên, «mã shop», «shop», «khác», «nào», «của», «cho», «này», «hiện», «đang», «bị» không tính; «vùng» đứng một mình và «về khu vực …» không tính — thà hỏi lại còn hơn đọc nhầm; review MR !940). Đọc trên tiêu đề + mô tả + bình luận, nên requester trả lời trong bình luận vẫn được tính; wf_ams_sr_17_1 1.5.0 đọc cùng hai dòng này (s00r_required). Bản 1.4.2 (#2607, review MR !940 lượt 2): mẫu new_region của SR-17.1 không vượt xuống dòng ở nhãn / dấu tách («khu vực mới» rồi gạch đầu dòng «- Mã shop: …» đọc nhầm khu vực «ma shop: 89901»); các luật ở câu SR-17.1 phía trên là của bản này. Bản 1.5.1 (#2646, AMS FB-0022 SR-23.2): bỏ hàng SR-23.2 «mã user thao tác» — requester không cần nêu user, SR-23.2 tự đọc người thao tác theo bước trên RSA ICT (giống SR-22.2 ở #2488).",
+      "description": "Thông tin ticket phải có theo use case — MỘT nguồn dữ liệu bắt buộc cho mọi use case AMS (spec ams-use-case-contract R-2 / K3, #2333). Pack W1 sở hữu (W1-01 s03r_required kiểm mọi ticket); W2 (INC-15.1 qua khối ams_ticket_intake, SR-22.x / SR-23.x s00b_ticket_facts) đọc theo tên như đọc ams_use_case_routes. 1.0.0 = nội dung ams_ticket_required_fields 1.7.0 của pack W2 (lịch sử bên dưới), đổi tên vì một tên bảng thuộc một pack (pack_tables) và W1 được cài trước W2. Cột: use_case, field, label, pattern (đọc trên chữ đã fold_text — viết không dấu, chữ thường; rỗng ⇒ chỉ tính là có khi lượt chạy đã điền/trích được trường), source = text | image_attachment | media_attachment (ảnh HOẶC clip, đuôi tệp theo bước kiểm ảnh/clip của WF use case), ask (câu hỏi lại requester; rỗng ⇒ label). Đọc bằng kỹ năng ams_ticket_required_check@1.1.0. — Lịch sử (bảng cũ): Thông tin ticket phải có theo sheet AMS Bước 4.1, mỗi use case một bộ (spec ams-sr-23-ict-order-checks, một nguồn cho SR-23.2 và SR-23.3). `pattern` đọc trên chữ ticket đã chuẩn hoá `fold_text` (bỏ dấu + viết thường, một nguồn `text_utils`: Hóa / Hoá / hoa / NFD như nhau — rà độc lập P1-2), nên viết không dấu, chữ thường; `pattern` rỗng ⇒ bước tự tính (mã CTKM đã tách); ô chat đã điền (mong muốn, số / ngày HĐ) tính là có. Mã đơn hàng thiếu là điểm dừng cứng, không nằm ở đây. Thiếu ⇒ vẫn đọc dữ liệu, kết luận «chưa đủ thông tin» và soạn câu hỏi lại người yêu cầu (OQ-3). Bản 1.2.0 (#2121): mỗi `pattern` đòi NỘI DUNG chứ không chỉ nhãn — mã user = token có chữ số đứng ngay sau user / nhân viên / NV (nhãn để trống ⇒ thiếu); mong muốn = từ khoá (mong muốn / mong đợi / đề nghị / nhờ / cần kiểm tra) theo sau là chữ trên cùng dòng; thời gian = ngày / giờ đứng trong 30 ký tự cạnh từ khoá (áp dụng / thời gian / ngày / lúc, SR-23.3 thêm tạo đơn / hoàn tất), một mốc ngày giờ trơn («mã đơn 31/12») không tính; mã / tên cơ cấu KM = mã CTKM (bước tự tính) HOẶC từ khoá CTKM / chương trình / cơ cấu + dấu : hoặc - hoặc ngoặc kép + tên. Mọi pattern ≤ 200 ký tự (giới hạn regex_match). Mẫu thiếu ⇒ vẫn đọc dữ liệu rồi hỏi lại (OQ-3), không chặn. Bản 1.2.1 (review !530 F-1 / F-2): `pattern` không đổi; chữ ticket mà bước `s00b_ticket_facts` đưa vào so mẫu (`text` → `key`) đã được chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.2 và SR-23.3: ký tự đánh dấu wiki / markdown / bảng `* | { } [ ] ~ ^ #` và gạch dài thành khoảng trắng, dấu `)` ngay trước dấu hai chấm (ghi chú của nhãn, «Mã user thao tác (NV): …») bị bỏ, còn dấu `(` mở đầu một giá trị («Mã CTKM: (chưa rõ)») giữ nguyên nên vẫn là «không có giá trị» (dấu gạch dưới chỉ khi đứng cạnh khoảng trắng, dấu hai chấm hoặc xuống dòng, nên mã `nv_mock_011` còn nguyên); dòng ngay sau một dòng kết thúc bằng dấu hai chấm được nối vào dòng đó khi nó không phải một nhãn khác (dạng «chữ…:» ở đầu dòng) và không phải lời kết thư (xin cảm ơn / cảm ơn / trân trọng / thanks / best regards); dòng trống bị bỏ qua. Nhãn trống rồi tới nhãn khác vẫn là thiếu. Bản 1.3.0 (#2126): thêm bộ SR-23.1 (sheet AMS Bước 1: số đơn — điểm dừng cứng ngoài bảng —, mô tả hành động của user trên đơn, mã user thao tác, mong muốn). `user` và `goal` của SR-23.1 CÙNG `pattern` với SR-23.2 / SR-23.3 (một mẫu cho một trường — test ép); `action` (T-3, quyết định 2026-11-15): một động từ thao tác (tạo / sửa / huỷ / thu tiền / áp / gỡ / hoàn tất / xuất) đứng trong 25 ký tự cạnh chữ «đơn» — nhận nhầm một cụm gần giống thì AMS chặn ở thẻ duyệt trước khi ghi (D-5), nhận thiếu thì hỏi lại Requester. Chữ ticket đưa vào so mẫu cũng chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.1 / 23.2 / 23.3; lời kết thư chỉ tính khi CẢ dòng kế là lời kết (review !530 Δ-F2): «Cảm ơn AMS kiểm tra giúp KM» là yêu cầu thật, «Xin cảm ơn.» không phải giá trị của nhãn. Bản 1.5.0 (#2132, spec ams-sr-22-1-aegis R-2): thêm bộ SR-22.1 (Long Châu / TADS, sheet AMS Bước 2.1: số đơn — điểm dừng cứng ngoài bảng —, mô tả hành động, mã user thao tác, mong muốn) với CÙNG nhãn và `pattern` như SR-23.1 (một mẫu cho một trường). 1.5.0 (#2132 review F-2): mọi dòng 'user' thêm chặn token toàn số ≥ 15 chữ số (mã đơn 23 số đứng sau «user tạo đơn» không phải mã user); bản đã publish của SR-23.1/23.2/23.3/22.2 giữ dòng cũ tới khi bind lại (#2133). Bản 1.6.0 (#2275, spec ams-w1-intake-skills AD-3): thêm cột `source` — `text` (so `pattern` trên chữ ticket đã chuẩn hoá, như trước; mọi dòng cũ là `text`, `pattern` không đổi) | `image_attachment` (có khi ticket có tệp ảnh: mime image/* hoặc đuôi .png/.jpg/.jpeg/.gif/.webp/.heic/.bmp; `pattern` bỏ trống) — và bộ INC-15.1 (template Bước 2.1, thay regex viết cứng của s00c_requester_info): mã đơn hàng (`pattern` rỗng ⇒ chỉ ô nhập của lượt), SĐT khách hàng, điểm cần hoàn (mẫu không dấu tương đương mẫu cũ của s00c, đọc trên fold_text), ảnh đính kèm. Đọc bằng kỹ năng dùng chung ams_ticket_required_check@1.0.0 (khối ams_ticket_intake); SR-22.x / SR-23.x lọc theo use_case và không đọc cột `source`. Ô nhập đã điền của lượt (`provided`: order_code, customer_phone) tính là có. Bản 1.7.0 (#2333, spec ams-use-case-contract R-2 / K3): MỘT nguồn dữ liệu bắt buộc cho mọi use case — W1-01 (1.49.0) kiểm mọi ticket bằng cùng kỹ năng ams_ticket_required_check@1.0.0 (bước s03r_required), s03_evaluator chỉ còn một check tổng missing_fields. Thêm cột `ask` — câu hỏi lại requester cho trường đó (rỗng ⇒ dùng `label`). Dòng mới: (a) các luật «thiếu trường» viết cứng trong s03_evaluator của W1-01 1.48.0 (INC-01.1, INC-05.1, INC-16.1, INC-16.2, SR-06.1/07.1/08.1, SR-09.1, SR-10.1 tài khoản, ảnh INC-03.1) — `pattern` rỗng ⇒ chỉ tính là có khi W1-01 đã trích được giá trị (`provided` = trường s02_detect đã trích, SR-10.1 = tài khoản s07a đọc được), như luật cũ; `ask` = nguyên văn lý do cũ. (b) cột «Thông tin đầu vào cần có trên ticket» của sheet cho UC Done + Testing, chỉ trường nhận biết tất định: mã đơn theo đúng mẫu của WF use case (23 chữ số cho INC-03.x / 07.1 / 19.1, 20–25 chữ số cho INC-08.1), ảnh đính kèm (`image_attachment`), mã sản phẩm 8 chữ số INC-21.1, SĐT khách hàng (mẫu của INC-15.1); mã đơn của INC-11.1 / INC-15.2 chỉ tính theo ô đã trích (WF use case bắt buộc ô đó). `source` media_attachment (#2333 D-B, kỹ năng 1.1.0): có khi ticket đính kèm ảnh HOẶC clip — đuôi tệp theo đúng bước kiểm ảnh/clip của WF use case (s00b_media_check: jpg/jpeg/png/heic/webp/mp4/mov); dùng cho INC-08.1, INC-11.1, INC-21.1 (sheet «ảnh lỗi», WF nhận cả clip); INC-03.x / INC-07.1 / INC-14.1 giữ image_attachment. Review #2333 (P1, one evaluation): SR-22.x / SR-23.x now run the SAME kỹ năng ams_ticket_required_check@1.1.0 as W1-01 (bước s00r_required; chữ ticket gồm tiêu đề + mô tả + comment), so their own text derivations became the row patterns: promo_code also takes «mã KM / mã CTKM / mã khuyến mãi / cơ cấu … (là|số)? [:#]? <mã có chữ số>» (the SR text_codes rule: «Mã KM: KM230045» was missing for W1-01, complete for the SR); invoice_info also takes «số HĐĐT …» / «ngày HĐĐT …» (the SR text_no / text_day rule). Chat inputs (expected_promotion_code, expected_invoice_number/date, requester_goal) go through `provided`. Delta review #2333: promo_code nhận mã KHÔNG cần dấu tách chỉ sau đúng các tiền tố của luật text_codes của SR (mã KM / mã khuyến mãi / CTKM / cơ cấu KM | cơ cấu khuyến mãi) và mã phải có chữ số; «chương trình» / «cơ cấu» đứng một mình vẫn cần «:» / «-» / ngoặc kép như trước. SR-22.x / SR-23.x đọc chữ ticket đã chuẩn hoá (cột text / key) do chính kỹ năng ams_ticket_required_check xuất ra — không bước nào tự dựng chữ ticket thứ hai. Bản 1.1.0 (#2394, spec ams-inc-21-1 D-L1, chủ dự án chốt Q1 2026-11-21): INC-21.1 thêm «mã shop» (shop: nhãn mã shop / shop / cửa hàng + 5 số, hoặc 5 số đứng đầu tiêu đề) và «Loại in bom» (print_type: boom giá / hotsale / cấu hình) — dòng text, pattern viết không dấu cho chữ đã fold_text; s00c của INC-21.1 trích cùng hai giá trị (test tương đồng). — #2524 (1.1.12): + SR-23.2 order_code (pattern rỗng: chỉ tính là có khi lượt chạy đã trích được mã đơn, cùng cách INC-01.1 / INC-15.1) — vòng hỏi bổ sung đầu tiên nêu cả mã đơn, không để tới bước kết luận mới hỏi lần hai. — #2538 (1.1.13): SR-23.2 order_code có pattern mã đơn ICT 20–25 chữ số (như INC-08.1), đọc trên tiêu đề + mô tả + comment: requester trả lời mã đơn trong comment thì được tính (sheet v01 Bước 4.1 «thông tin Requester đã cung cấp trên ticket»; spec ams-use-case-contract R-2). Nhóm (?P<line_value>…): lấy đúng một giá trị từ cùng dòng trên phiếu hoặc bình luận của người yêu cầu, trước khi kiểm các trường đã điền. Bản 1.4.1 (#2607, spec ams-sr-17-1-go-live R-6, OQ-3; theo khuôn INC-21.1 / SR-23.2): thêm bộ SR-17.1 — mã shop (CÙNG pattern với dòng shop của INC-21.1: nhãn mã shop / shop / cửa hàng + 5 số, hoặc 5 số đứng đầu tiêu đề) và khu vực mới (nhãn «khu vực» / «vùng miền» + dấu : = - CÙNG DÒNG rồi tên khu vực, hoặc «sang / thành khu vực <tên>»; tên bắt đầu bằng chữ cái (một số không phải tên khu vực); «khu vực mới» không kèm tên, «mã shop», «shop», «khác», «nào», «của», «cho», «này», «hiện», «đang», «bị» không tính; «vùng» đứng một mình và «về khu vực …» không tính — thà hỏi lại còn hơn đọc nhầm; review MR !940). Đọc trên tiêu đề + mô tả + bình luận, nên requester trả lời trong bình luận vẫn được tính; wf_ams_sr_17_1 1.5.0 đọc cùng hai dòng này (s00r_required). Bản 1.4.2 (#2607, review MR !940 lượt 2): mẫu new_region của SR-17.1 không vượt xuống dòng ở nhãn / dấu tách («khu vực mới» rồi gạch đầu dòng «- Mã shop: …» đọc nhầm khu vực «ma shop: 89901»); các luật ở câu SR-17.1 phía trên là của bản này. Bản 1.6.1 (#2646, AMS FB-0022 SR-23.2): bỏ hàng SR-23.2 «mã user thao tác» — requester không cần nêu user, SR-23.2 tự đọc người thao tác theo bước trên RSA ICT (giống SR-22.2 ở #2488).",
       "name": "ams_required_fields",
       "rows": [
         {
@@ -4491,24 +4520,6 @@
           "tier": ""
         },
         {
-          "use_case": "SR-06.1",
-          "field": "approval_confirmation",
-          "label": "xác nhận TBP/BOD",
-          "pattern": "",
-          "source": "text",
-          "ask": "thiếu xác nhận TBP/BOD",
-          "tier": ""
-        },
-        {
-          "use_case": "SR-06.1",
-          "field": "requester_email",
-          "label": "thư công ty của người nhận dữ liệu",
-          "pattern": "",
-          "source": "text",
-          "ask": "thiếu thư công ty của người nhận dữ liệu",
-          "tier": ""
-        },
-        {
           "use_case": "SR-07.1",
           "field": "export_purpose",
           "label": "mục đích xuất dữ liệu",
@@ -4527,24 +4538,6 @@
           "tier": ""
         },
         {
-          "use_case": "SR-07.1",
-          "field": "approval_confirmation",
-          "label": "xác nhận TBP/BOD",
-          "pattern": "",
-          "source": "text",
-          "ask": "thiếu xác nhận TBP/BOD",
-          "tier": ""
-        },
-        {
-          "use_case": "SR-07.1",
-          "field": "requester_email",
-          "label": "thư công ty của người nhận dữ liệu",
-          "pattern": "",
-          "source": "text",
-          "ask": "thiếu thư công ty của người nhận dữ liệu",
-          "tier": ""
-        },
-        {
           "use_case": "SR-08.1",
           "field": "export_purpose",
           "label": "mục đích xuất dữ liệu",
@@ -4560,24 +4553,6 @@
           "pattern": "",
           "source": "text",
           "ask": "thiếu thời gian cần xuất",
-          "tier": ""
-        },
-        {
-          "use_case": "SR-08.1",
-          "field": "approval_confirmation",
-          "label": "xác nhận TBP/BOD",
-          "pattern": "",
-          "source": "text",
-          "ask": "thiếu xác nhận TBP/BOD",
-          "tier": ""
-        },
-        {
-          "use_case": "SR-08.1",
-          "field": "requester_email",
-          "label": "thư công ty của người nhận dữ liệu",
-          "pattern": "",
-          "source": "text",
-          "ask": "thiếu thư công ty của người nhận dữ liệu",
           "tier": ""
         },
         {
@@ -4993,9 +4968,63 @@
           "source": "text",
           "ask": "Anh/chị ghi rõ giúp em tên khu vực mới của shop (đúng tên trong danh mục Vùng miền của DSMS)",
           "tier": ""
+        },
+        {
+          "use_case": "SR-06.1",
+          "field": "export_rule",
+          "label": "rule lấy data",
+          "pattern": "",
+          "source": "text",
+          "ask": "thiếu rule lấy data",
+          "tier": ""
+        },
+        {
+          "use_case": "SR-06.1",
+          "field": "export_template",
+          "label": "template file hoặc ảnh",
+          "pattern": "",
+          "source": "template_attachment",
+          "ask": "thiếu template file hoặc ảnh",
+          "tier": ""
+        },
+        {
+          "use_case": "SR-07.1",
+          "field": "export_rule",
+          "label": "rule lấy data",
+          "pattern": "",
+          "source": "text",
+          "ask": "thiếu rule lấy data",
+          "tier": ""
+        },
+        {
+          "use_case": "SR-07.1",
+          "field": "export_template",
+          "label": "template file hoặc ảnh",
+          "pattern": "",
+          "source": "template_attachment",
+          "ask": "thiếu template file hoặc ảnh",
+          "tier": ""
+        },
+        {
+          "use_case": "SR-08.1",
+          "field": "export_rule",
+          "label": "rule lấy data",
+          "pattern": "",
+          "source": "text",
+          "ask": "thiếu rule lấy data",
+          "tier": ""
+        },
+        {
+          "use_case": "SR-08.1",
+          "field": "export_template",
+          "label": "template file hoặc ảnh",
+          "pattern": "",
+          "source": "template_attachment",
+          "ask": "thiếu template file hoặc ảnh",
+          "tier": ""
         }
       ],
-      "version": "1.5.1"
+      "version": "1.6.1"
     },
     {
       "name": "ams_line_evidence",
@@ -5309,7 +5338,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_use_case_detect",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#2",
             "title": "Nhận diện use case + từ khoá",
@@ -5964,7 +5993,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_ticket_required_check",
-              "version": "1.2.0"
+              "version": "1.3.0"
             },
             "title": "Đối chiếu thời điểm bình luận đã ghi để lọc nội dung người yêu cầu",
             "type": "ai_generated",
@@ -6127,7 +6156,8 @@
                     "sku": "${s02_detect.extraction.data.sku?}",
                     "access_user": "${s07a_project_key.rows_derived.0.access_username || ''}",
                     "confirmation_approved": "${s08k_confirm_gate.rows_derived.0.confirmation_approved || ''}",
-                    "new_region": "${s02_detect.extraction.data.new_region?}"
+                    "new_region": "${s02_detect.extraction.data.new_region?}",
+                    "export_rule": "${s02_detect.extraction.data.export_rule?}"
                   },
                   "agent_comment_times": "${s03r_required_agent_comments.rows}"
                 }
@@ -6135,7 +6165,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_ticket_required_check",
-              "version": "1.2.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#3",
             "title": "Kiểm ticket đã đủ thông tin bắt buộc của use case (bảng ams_required_fields — một nguồn cho mọi use case)",
@@ -7358,7 +7388,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.87.1"
+      "version": "1.88.1"
     },
     {
       "data_classes": [

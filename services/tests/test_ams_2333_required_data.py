@@ -85,10 +85,16 @@ def _derive(step: dict, vars_: dict) -> dict:
 
     inputs = bind_tables(step["inputs"], {TABLE: _rows(), "ams_line_evidence": _w1_tables()["ams_line_evidence"]})
     row = _resolve_value(inputs["rows"][0], vars_)
-    if step.get("id") == "s03r_required":
-        from services.tests._ams_required_check import required_check
+    if step.get("id") == "s03r_required":  # #2613: the skill version the step PINS
+        from services.runtime.skills.contract_trial import bind_usage
+        from services.runtime.specs.interpreter import Interpreter
 
-        return required_check([row])[0]
+        ref = step["skill_ref"]
+        entry = next(e for e in _load(PACKS / "library-ams-intake.json")["skills"]
+                     if (e["skill_id"], e["version"]) == (ref["skill_id"], ref["version"]))
+        out = asyncio.run(Interpreter().run_skill_spec(bind_usage(entry, {}),
+                                                       {"rows": pd.DataFrame([row])}))
+        return out.outputs["rows_derived"].to_dict("records")[0]
     out = asyncio.run(derive_column.execute(step["params"], pd.DataFrame([row]),
                                             OpContext(expr=ExprEngine())))
     return out.iloc[0].to_dict()
@@ -160,11 +166,12 @@ OLD_RULES = [
     ("INC-16.1", "order_code", "thiếu mã đơn hàng"),
     ("INC-01.1", "payment_method", "thiếu hình thức thanh toán"),
     ("INC-16.2", "return_order_code", "thiếu mã đơn trả hàng"),
+    # #2613 (spec ams-sr-data-export R-3): the «xuất data» set is purpose · period · rule · template
+    # (the template row is an attachment, given below); approval / requester mail rows are gone
     *[(uc, f, r) for uc in ("SR-06.1", "SR-07.1", "SR-08.1") for f, r in (
         ("export_purpose", "thiếu mục đích xuất dữ liệu"),
         ("export_period", "thiếu thời gian cần xuất"),
-        ("approval_confirmation", "thiếu xác nhận TBP/BOD"),
-        ("requester_email", "thiếu thư công ty của người nhận dữ liệu"))],
+        ("export_rule", "thiếu rule lấy data"))],
     ("SR-09.1", "target_user", "thiếu user cần phân quyền"),
     ("SR-09.1", "requested_role", "thiếu quyền/role yêu cầu"),
     ("SR-09.1", "approval_confirmation", "thiếu xác nhận trưởng bộ phận/owner hệ thống"),
@@ -176,19 +183,26 @@ def _all_extracted(use_case: str) -> dict:
     return {f: "giá trị mẫu" for uc, f, _ in OLD_RULES if uc == use_case}
 
 
+#: #2613: a use case whose row needs a template file (``source = template_attachment``) gets one.
+TEMPLATE = {"SR-06.1", "SR-07.1", "SR-08.1"}
+XLSX = [{"id": "2", "filename": "mau.xlsx",
+         "mime_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}]
+
+
 @pytest.mark.parametrize(("use_case", "field", "reason"), OLD_RULES)
 def test_every_old_presence_rule_gives_the_same_verdict_from_the_table(lib, use_case, field,
                                                                       reason):
     """One field missing ⇒ blocked, the ask-back text is exactly the old reason; filled ⇒ the
     use case goes on (s07c) — as the per-use-case rule did."""
     missing = {k: v for k, v in _all_extracted(use_case).items() if k != field}
-    got = _run(lib, use_case, extracted=missing)
+    files = XLSX if use_case in TEMPLATE else None
+    got = _run(lib, use_case, extracted=missing, attachments=files)
     verdict = got["s03_evaluator"]["verdict"]
     assert (verdict["blocked"], verdict["by_check"]["missing_fields"]) == (1, 1)
     assert got["s03b_ask_reasons"]["rows_derived"][0]["ask_text"] == reason
     assert [_guard(s, got) for s in ASK_STEPS] == [True, True]
     assert _guard("s07c_action", got) is False
-    full = _run(lib, use_case, extracted=_all_extracted(use_case))
+    full = _run(lib, use_case, extracted=_all_extracted(use_case), attachments=files)
     assert full["s03_evaluator"]["verdict"]["blocked"] == 0
     assert _guard("s07c_action", full) is True and _guard("s05_jira_add_comment", full) is False
 
@@ -278,14 +292,14 @@ def test_the_evaluator_has_no_per_use_case_presence_rule_and_one_table_source():
     assert steps["s03l_line_values"]["inputs"]["rows"][0]["required"] == f"${{table.{TABLE}}}"
     assert steps["s03r_required"]["inputs"]["rows"][0]["required"] == "${s03l_line_values.rows_derived.0.required?}"
     assert steps["s03r_required"]["skill_ref"] == {"skill_id": "ams_ticket_required_check",
-                                                   "version": "1.2.0"}  # #2403 ledger filter
+                                                   "version": "1.3.0"}  # #2403 ledger filter; #2613 template_attachment
     # one owner: pack W1 (a table name belongs to one pack and W1 installs first); W2 reads it
     assert TABLE in _w1_tables() and TABLE not in {t["name"] for t in _load(W2)["tables"]}
     assert "s03r_required_values" in steps["s03_evaluator"]["depends_on"]
     assert steps["s03r_required_values"]["depends_on"] == ["s03r_required"]
-    assert _wf()["version"] == "1.87.1"  # #2536: W1-01 1.87.0 (INC-24.1 route 1.17.0, keywords 1.28.0, fields 1.32.0, ams_required_fields 1.5.0, allowed target); #2321: W1-01 1.82.0 (INC-02.1 published: five FADS keyword rows, keywords 1.25.0, allowed target); 2559: W1-01 1.81.0 (route readiness); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414: W1-01 1.57.2; #2375: W1-01 1.57.0; #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: 1.50.0 (s06_chat_confirm)
+    assert _wf()["version"] == "1.88.1"  # #2536: W1-01 1.87.0 (INC-24.1 route 1.17.0, keywords 1.28.0, fields 1.32.0, ams_required_fields 1.5.0, allowed target); #2321: W1-01 1.82.0 (INC-02.1 published: five FADS keyword rows, keywords 1.25.0, allowed target); 2559: W1-01 1.81.0 (route readiness); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414: W1-01 1.57.2; #2375: W1-01 1.57.0; #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: 1.50.0 (s06_chat_confirm)
     table = next(t for t in _load(W1)["tables"] if t["name"] == TABLE)
-    assert table["version"] == "1.5.1" and "ask" in [c["name"] for c in table["columns"]]  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user
+    assert table["version"] == "1.6.1" and "ask" in [c["name"] for c in table["columns"]]  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user
 
 
 def test_every_done_and_testing_use_case_of_the_sheet_has_rows():

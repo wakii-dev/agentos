@@ -2,7 +2,7 @@
 
 Real SR-05.1 tickets (Epic TADS-5960: TADS-67628, TADS-66948, TADS-67020, TADS-7540) carry ONE fixed
 KSNH table — no reference shop. The table SHAPE below is theirs; every person / shop value is
-synthetic. Offline, no DB: the REAL s01c_lookup / s01i_shop_value derivations of the shipped pack
+synthetic. Offline, no DB: the REAL s01c_lookup / s01f_shop_value derivations of the shipped pack
 through the real column_derive op, and the real approval-step definition.
 """
 from __future__ import annotations
@@ -109,30 +109,26 @@ def test_the_ticket_values_land_in_the_value_and_names_become_codes():
 
 def test_an_area_not_exactly_in_the_list_is_left_for_the_ams_never_the_reference_s():
     """KV numbers repeat across regions (KV22: TADS-67628 Miền Tây Nam Bộ, TADS-66948 Miền Trung)."""
-    ref = {**_VALUE, "code": "89901"}
-    got = _value(_ticket(_row(area="Mock C - KV1")), ref_code="89901", ref=ref, shop_type="LC")
+    got = _value(_ticket(_row(area="Mock C - KV1")), shop_type="LC")
     assert "area" not in got["value"] and "region" not in got["value"]
     assert "area" in got["missing"] and "region" in got["missing"] and got["ready"] == 0
     assert "AMS chọn khu vực và vùng trên phiếu" in got["source_text"]
     # the AMS picks it on the card ⇒ written
-    picked = _value(_ticket(_row(area="Mock C - KV1")), ref_code="89901", ref=ref, shop_type="LC",
-                    e_area="01902", e_region="00902")
+    picked = _value(_ticket(_row(area="Mock C - KV1")), shop_type="LC", e_area="01902", e_region="00902")
     assert (picked["value"]["area"], picked["value"]["region"]) == ("01902", "00902")
 
 
-def test_a_card_edit_beats_the_ticket_and_the_reference_fills_only_the_gaps():
-    ref = {**_VALUE, "code": "89901", "name": "Shop tham chiếu", "wareHouseHO": "80009"}
-    got = _value(_ticket(_row()), ref_code="89901", ref=ref, shop_type="LC", e_shortName="LC SUA")
+def test_a_card_edit_beats_the_ticket_and_the_card_fills_the_gaps():
+    """#2651 (1.8.0): no reference shop — what the KSNH table lacks, the AMS types on the card."""
+    got = _value(_ticket(_row()), shop_type="LC", e_shortName="LC SUA", e_wareHouseHO="80002",
+                 e_province="01", e_shopScope="1")
     v = got["value"]
-    assert v["shortName"] == "LC SUA"  # card edit
-    assert v["wareHouseHO"] == "80001"  # ticket beats the reference shop
-    assert v["province"] == ref["province"] and v["shopScope"] == ref["shopScope"]  # gaps from the reference
-    assert v["name"] == "LC MOCK 1 Đường Mẫu, P. Mẫu"  # own field never from the reference
-    assert "phần chung còn trống chép từ shop mẫu 89901" in got["source_text"]
-    # review P2-2: the ticket's TEXT "HCM" / "II" never overrides the reference shop's codes
-    assert v["legalEntity"] == ref["legalEntity"] and v["regionInsurance"] == ref["regionInsurance"]
-    # … without a reference shop the insurance region text is what the AMS sees (OQ-19); the
-    # legal entity NAME is never written as the code (#2566: no LegalEntity match ⇒ missing)
+    assert v["shortName"] == "LC SUA" and v["wareHouseHO"] == "80002"  # the card beats the ticket
+    assert v["province"] == "01" and v["shopScope"] == "1"  # the gaps typed on the card
+    assert v["name"] == "LC MOCK 1 Đường Mẫu, P. Mẫu"  # the ticket's own field
+    assert "shop mẫu" not in got["source_text"]
+    # the insurance region text is what the AMS sees (OQ-19); the legal entity NAME is never written as
+    # the code (#2566: no LegalEntity match ⇒ missing)
     alone = _value(_ticket(_row()))
     assert alone["value"]["regionInsurance"] == "2"  # #2597: II ⇒ code 2
     assert "legalEntity" not in alone["value"] and "legalEntity" in alone["missing"]
@@ -146,9 +142,9 @@ def test_a_table_for_another_shop_is_ignored():
 def test_a_ticket_with_two_shops_is_written_shop_by_shop():
     """Bản 7 (#2610): the table's rows are shops, each one is written (shop 1 here; the others are the
     next items of s01h). Only a table over the cap (200) is refused, whole."""
-    ref = {**_VALUE, "code": "89901"}
-    got = _value(_ticket(_row("89903"), _row("89904")), ref_code="89901", ref=ref, shop_type="LC",
-                 e_district="d", e_ward="w", e_regulatedWard="rw", e_regulatedAddress="ra", e_nameOnBill="NHATHUOCLONGCHAU")
+    got = _value(_ticket(_row("89903"), _row("89904")), shop_type="LC", e_district="d", e_ward="w",
+                 e_regulatedWard="rw", e_regulatedAddress="ra", e_nameOnBill="NHATHUOCLONGCHAU",
+                 e_legalEntity="090901", e_province="01", e_regulatedProvince="911", e_provinceInside="01911", e_shopScope="1", e_status="true")
     assert got["ready"] == 1 and "multi" not in got["missing"]
     assert "AMS xử lý tay" not in got["source_text"]
     big = _shop_value(ksnh_rows=201)
@@ -161,7 +157,7 @@ def test_the_card_suggests_the_ticket_type_and_picks_area_region_from_dsms():
     wf = _workflow("wf_ams_sr_05_1")
     card = next(s for s in wf["definition"]["steps"] if s["id"] == "s02_approval")
     entries = {e["name"]: e for e in card["editable_inputs"]}
-    assert entries["shop_type"]["suggested"] == "${s01i_shop_value.rows_derived.{i}.sug_shop_type}"
+    assert entries["shop_type"]["suggested"] == "${s01f_shop_value.rows_derived.{i}.sug_shop_type}"
     assert entries["shop_type"]["required"] is True
     # #2534: each argument is ONE ${ref} (bound_arguments); the values are pinned in test_ams_2534
     for name, col in (("area", "opt_tpl_area"), ("region", "opt_tpl_region")):
@@ -169,13 +165,13 @@ def test_the_card_suggests_the_ticket_type_and_picks_area_region_from_dsms():
         assert (src["server"], src["tool"], src["arguments"]["TemplateCode"], src["value"], src["label"]) == (
             "dsms-master-data", "getDsmsMasterData", "${s01c_lookup.rows_derived.0." + col + "}",
             "code", "name"), name
-    assert "reference_shop_code" in entries
+    assert "reference_shop_code" not in entries  # #2651: no reference shop on the card
 
 
 def test_the_reference_lists_are_read_before_the_card_as_the_monitor():
     wf = _workflow("wf_ams_sr_05_1")
     assert wf["definition"]["mcp_server_strategies"]["dsms-master-data"] == "item_actor_sso"
-    step = next(s for s in wf["definition"]["steps"] if s["id"] == "s01g_get_dsms_master_data")
+    step = next(s for s in wf["definition"]["steps"] if s["id"] == "s01d_get_dsms_master_data")
     assert step["for_each"]["actor_from"] == "${item.monitorEmail}"
     assert step["params"] == {"tenant_name": "flc", "template_code": "${item.template}"}
-    assert wf["version"] == "1.7.0"  # 1.5.4: #2566, 1.5.5: #2580, 1.5.6: #2585, 1.5.7: #2597, 1.7.0: #2610
+    assert wf["version"] == "1.8.0"  # 1.5.4: #2566, 1.5.5: #2580, 1.5.6: #2585, 1.5.7: #2597, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651

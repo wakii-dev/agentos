@@ -40,7 +40,7 @@ def test_fb_0022_sr232_asks_no_user_code():
     table = next(t for t in load_pack(W1)["tables"] if t["name"] == "ams_required_fields")
     mine = [r for r in table["rows"] if r["use_case"] == "SR-23.2"]
     assert [r["field"] for r in mine] == ["order_code", "promo_code", "time", "goal"]
-    assert table["version"] == "1.5.1" and "#2646" in table["description"]
+    assert table["version"] == "1.6.1" and "#2646" in table["description"]
     for line in GOLDEN.read_text("utf-8").splitlines()[1:]:
         if line.strip():
             missing = json.loads(line)["expect"]["decisions"].get("outputs.s00b_ticket_facts.rows_derived.0.missing", [])
@@ -55,10 +55,15 @@ def test_fb_0025_3_no_commit_time_in_the_note_or_the_image():
         assert "sửa cuối" in sentence  # the rest of the sentence stays
         info = steps["s03c_evidence"]["params"]["info"]
         assert "commit_vn" not in [i["from"] for i in info] and "Giờ tạo đơn" in [i["label"] for i in info]
-        assert wf["version"] == "1.3.10"
+        assert wf["version"] == "1.3.11"
+        assert "mã user" not in wf["description"] and "mã user" not in steps["s00b_ticket_facts"]["title"]
 
 
 def test_fb_0023_missing_info_hands_w1_02_the_monitor_lane():
+    # CONTRACT TEST, read before editing W1-02: it pins sub-strings of the W1-02 expressions that give a
+    # missing-info SR-23.2 hand-off «Assignee = AMS Monitor, no 1. Confirm» (AMS FB-0023, #2646). If W1-02 is
+    # rewritten with the same behaviour, update these sub-strings; do not delete the test. If the behaviour
+    # changes, AMS signs it first (sheet «Happy Case» of SR-23.2).
     steps = _steps(_wf(W2, WF))
     rules = {r["id"]: r for r in steps["s03a_detect"]["params"]["rules"]}
     assert MISSING_INFO <= set(rules)

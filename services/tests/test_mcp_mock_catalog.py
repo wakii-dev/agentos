@@ -320,6 +320,8 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
                        # hr-12-fptshop-tenant R-5: FPT Shop twins (aegis MR !436)
                        "ict-inside-hr", "ict-hr-maternity", "ict-hr-long-leave",
                        "ict-hr-profile",  # hr-07-fptshop R-2: FPT Shop twin of lc-hr-profile (aegis MR !441)
+                       # ams-sr-data-export T-1: job title by employee code (aegis!460; LC twin aegis#483)
+                       "ict-employee-title", "lc-employee-title",
                        "ict-order-read", "ict-product-read", "ict-product-search",
                        "ict-pim-portal-read",  # ams-inc-02-2-aegis AD-15: PIM portal SKU / UPC / template
                        "ict-pis-read",  # ams-inc-12-1-aegis AD-3: PIS transaction status
@@ -332,7 +334,7 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
                        "vac-log-errors",
                        "lc-rsa-order-read", "lc-rsa-order-customer-read", "lc-voucher-read",
                        "lc-loyalty-point-read", "lc-rsa-order-invoice-read",
-                       "lc-rsa-order-invoice-buyer-read", "lc-promotion-read", "lc-refund-read", "lc-shipment-read", "lc-carrier-read",
+                       "lc-rsa-order-invoice-buyer-read", "lc-promotion-read", "lc-refund-read", "lc-fund-report-read", "lc-shipment-read", "lc-carrier-read",
                        "lc-rsa-ecom-assignment-read",
                        "lc-inventory-read", "lc-booking-read",
                        "vac-order-read", "vac-order-check-read", "vac-promotion-read", "lc-loyalty-exchange-read",

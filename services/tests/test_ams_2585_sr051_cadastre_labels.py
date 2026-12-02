@@ -42,4 +42,4 @@ def test_the_plain_lists_keep_the_name_and_a_repeated_name_still_fails_loud_ther
 
 
 def test_sr_05_1_is_bumped():
-    assert _workflow()["version"] == "1.7.0"  # 1.5.7: #2597, 1.7.0: #2610
+    assert _workflow()["version"] == "1.8.0"  # 1.5.7: #2597, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651
