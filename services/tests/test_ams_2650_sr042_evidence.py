@@ -7,8 +7,8 @@ from services.tests.test_ams_2465_sr042 import W5, WF, _derive, _steps
 
 ROW = {"state": "active", "family_id": "F1", "family_name": "Gia đình mẫu", "before": "ACTIVE",
        "members": "3", "write_status": "succeeded", "write_after": "", "after": "INACTIVE",
-       "issue_key": "TADS-1", "note_text": "TADS-1: Huỷ TKGĐ", "actor": "Người Mẫu",
-       "actor_id": "nguoimau1", "cancelled_at": "2026-12-02T04:18:03+00:00",
+       "issue_key": "TADS-1", "note_text": "TADS-1: Huỷ TKGĐ", "actor": "nguoimau1",
+       "actor_display": "Người Mẫu", "cancelled_at": "2026-12-02T04:18:03+00:00",
        "approval": "approved"}
 
 
@@ -25,7 +25,7 @@ def test_the_cancel_image_names_the_monitor_and_the_cancel_time():
 
 
 def test_no_username_keeps_the_name_and_no_name_says_monitor_ticket():
-    got = _derive(W5, WF, "s04b_result", dict(ROW, actor_id="", actor=""))
+    got = _derive(W5, WF, "s04b_result", dict(ROW, actor_display="", actor=""))
     job = got["evidence_job"][0]
     assert job["who"] == "Monitor ticket" and job["header"][0]["actor"] == ""
 

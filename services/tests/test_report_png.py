@@ -97,10 +97,10 @@ def test_renders_vietnamese_table_to_a_real_png(source_pdfs):
 
 def test_the_image_says_when_it_was_fetched_to_the_minute_and_names_no_zone(source_pdfs):
     """AD-33 / #2361: an image on a ticket outlives the run; its footer carries the moment, as
-    ``Lấy lúc dd/mm/yyyy hh:mm`` — no seconds, no zone name (the tenant's own clock)."""
+    ``Thời gian kiểm tra hệ thống dd/mm/yyyy hh:mm`` — no seconds, no zone name (the tenant's own clock)."""
     _render(pd.DataFrame([{"Mã": "MOCK-0001"}]))
     text = _text(source_pdfs[0]).replace("\n", " ")
-    assert re.search(r"Lấy lúc \d{2}/\d{2}/\d{4} \d{2}:\d{2}(?!:)", text)
+    assert re.search(r"Thời gian kiểm tra hệ thống \d{2}/\d{2}/\d{4} \d{2}:\d{2}(?!:)", text)
     assert "Asia/" not in text and "Ảnh tạo lúc" not in text
 
 
@@ -119,7 +119,7 @@ def test_a_text_shaped_like_iso_but_not_a_time_is_drawn_as_sent(source_pdfs):
 
 
 def test_the_footer_is_one_line_the_source_then_the_moment():
-    """``Nguồn: … · Lấy lúc …`` (#2361): the source note and the moment share one paragraph."""
+    """``Nguồn: … · Thời gian kiểm tra hệ thống …`` (#2361): the source note and the moment share one paragraph."""
     from services.runtime.report_delivery.capabilities import DeliveryRequest
     from services.runtime.report_delivery.image_info import source_line
 
@@ -127,11 +127,11 @@ def test_the_footer_is_one_line_the_source_then_the_moment():
         return source_line(DeliveryRequest(channel="download", format="png", source_note=note),
                            renderers._drawn_at(language))
 
-    assert re.fullmatch(r"Nguồn: hệ thống X · Lấy lúc \d{2}/\d{2}/\d{4} \d{2}:\d{2}",
+    assert re.fullmatch(r"Nguồn: hệ thống X · Thời gian kiểm tra hệ thống \d{2}/\d{2}/\d{4} \d{2}:\d{2}",
                         line("vi", "Nguồn: hệ thống X"))
-    assert re.fullmatch(r"Source: X · Fetched at \d{2}/\d{2}/\d{4} \d{2}:\d{2}",
+    assert re.fullmatch(r"Source: X · System checked at \d{2}/\d{2}/\d{4} \d{2}:\d{2}",
                         line("en", "Source: X"))
-    assert line("vi", None).startswith("Lấy lúc ")  # no source note: the moment alone
+    assert line("vi", None).startswith("Thời gian kiểm tra hệ thống ")  # no source note: the moment alone
 
 
 def test_png_crops_the_blank_rest_of_the_page():
@@ -369,7 +369,7 @@ def test_heading_lines_belong_to_png_only():
 
 
 def test_show_source_line_false_omits_source_and_fetched_at(source_pdfs):
-    """When show_source_line is False, neither Nguồn nor Lấy lúc is drawn on the PNG."""
+    """When show_source_line is False, neither Nguồn nor Thời gian kiểm tra hệ thống is drawn on the PNG."""
     frame = pd.DataFrame([{"Bước": "tạo đơn", "Mã NV": "00103"}])
     params = {"deliverables": [{
         "channel": "download", "format": "png", "filename": "clean.png",
@@ -378,7 +378,7 @@ def test_show_source_line_false_omits_source_and_fetched_at(source_pdfs):
     asyncio.run(report.execute(params, frame, OpContext(expr=ExprEngine())))
     text = _text(source_pdfs[0]).replace("\n", " ")
     assert "Thao tác của user" in text and "00103" in text
-    assert "Nguồn:" not in text and "Lấy lúc" not in text and "Fetched at" not in text
+    assert "Nguồn:" not in text and "Thời gian kiểm tra hệ thống" not in text and "System checked at" not in text
 
 
 def test_filename_extension_is_png_and_inline_is_refused():

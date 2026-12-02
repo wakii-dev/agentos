@@ -10,11 +10,12 @@
     "2.4.0 (#2512, trace TADS-67682): lúc kết luận gửi W1-02 pl FP + epic TADS-59033 (= dòng TADS · SR-04.2 của ams_use_case_fields, như INC-13.1 / INC-19.1 tự gửi pl/epic) — lượt quét đầu chỉ gắn Monitor (monitor_only), nên PL/Epic/Assignee/hạn/label ghi một lần ở lượt kết luận. Assignee KHÔNG gửi lại: lượt quét đầu (monitor_only) đã gắn Assignee = Monitor một lần theo quy trình chuẩn W1-02.",
     "2.4.2 (#2650, 2026-12-02): ảnh bằng chứng — «Người thực hiện» = «mã inside - tên inside» của Monitor; câu nguồn ghi tên Monitor thay «Monitor ticket»; ảnh huỷ thêm dòng «Thời gian hủy TKGĐ» = lastUpdateStatusTime đọc lại sau huỷ (ô ảnh tự đổi sang giờ của tenant; câu nguồn không đổi giờ được nên giờ đặt ở dòng thông tin). Ảnh B2 thêm «Người thực hiện». «Lúc lấy» của bộ vẽ chung giữ nguyên.",
     "2.4.3 (#2653, 2026-12-02): câu B4 (khách không có gia đình) nhờ requester cập nhật SĐT trên MÔ TẢ ticket (không comment): «…số điện thoại khách hàng trên ticket hiện không thuộc tài khoản gia đình nào nên không có gì để huỷ. Nhờ anh/chị kiểm tra lại số điện thoại và cập nhật số điện thoại trên mô tả ticket giúp em.»",
-    "2.5.0 (#2653, B 2026-12-02): SĐT khách lấy theo tiêu đề / mô tả — SĐT trên tiêu đề khác SĐT trong mô tả ⇒ không tra, không huỷ, hỏi requester sửa cho giống (missing_info, phone_issue=mismatch); SĐT chỉ có trên tiêu đề ⇒ hỏi requester cập nhật thêm vào mô tả (phone_issue=title_only); SĐT chỉ có trong mô tả hoặc hai nơi khớp ⇒ dùng SĐT trong mô tả như cũ. Ô SĐT người gọi truyền vào (W1-01 tự trích, chat) chỉ dùng khi tiêu đề và mô tả đều không có SĐT — không còn đi vòng qua phép so. Logic khác giữ nguyên."
+    "2.5.0 (#2653, B 2026-12-02): SĐT khách lấy theo tiêu đề / mô tả — SĐT trên tiêu đề khác SĐT trong mô tả ⇒ không tra, không huỷ, hỏi requester sửa cho giống (missing_info, phone_issue=mismatch); SĐT chỉ có trên tiêu đề ⇒ hỏi requester cập nhật thêm vào mô tả (phone_issue=title_only); SĐT chỉ có trong mô tả hoặc hai nơi khớp ⇒ dùng SĐT trong mô tả như cũ. Ô SĐT người gọi truyền vào (W1-01 tự trích, chat) chỉ dùng khi tiêu đề và mô tả đều không có SĐT — không còn đi vòng qua phép so. Logic khác giữ nguyên.",
+    "2.5.1 (#2661, ảnh TADS-68062): sửa #2650 — monitor_name của ticket là MÃ inside, monitor là TÊN: «Người thực hiện» = «mã - tên» (39668 - Đỗ Duy Khải), câu nguồn ghi TÊN Monitor; trước đó bị đảo. Chân ảnh «Lấy lúc» đổi thành «Thời gian kiểm tra hệ thống» ở bộ vẽ chung (mọi ảnh bằng chứng)."
   ],
   "workflow": {
     "id": "wf_ams_sr_04_2",
-    "version": "2.5.0",
+    "version": "2.5.1",
     "status": "published",
     "domain": "ams",
     "name": "SR-04.2 - Hỗ trợ xoá tài khoản gia đình theo khiếu nại khách hàng",
@@ -412,8 +413,8 @@
                 "note_text": "${s00b_ticket_facts.rows_derived.0.note_text}",
                 "actor": "${s00b_ticket_facts.rows_derived.0.actor}",
                 "approval": "${s02_approval.status?}",
-                "actor_id": "${s00b_ticket_facts.rows_derived.0.monitor?}",
-                "cancelled_at": "${s04a_reread_family.items.0.lastUpdateStatusTime?}"
+                "cancelled_at": "${s04a_reread_family.items.0.lastUpdateStatusTime?}",
+                "actor_display": "${s00b_ticket_facts.rows_derived.0.monitor?}"
               }
             ]
           },
@@ -434,11 +435,11 @@
               },
               {
                 "as": "actor_who",
-                "expr": "(cell_text(col['actor']) if cell_text(col['actor']) != '' else 'Monitor ticket')"
+                "expr": "cell_text(map_value('actor_display', col, '')) if cell_text(map_value('actor_display', col, '')) != '' else (cell_text(col['actor']) if cell_text(col['actor']) != '' else 'Monitor ticket')"
               },
               {
                 "as": "actor_line",
-                "expr": "((cell_text(map_value('actor_id', col, '')) + ' - ' + cell_text(col['actor'])) if cell_text(map_value('actor_id', col, '')) != '' and cell_text(map_value('actor_id', col, '')) != cell_text(col['actor']) else cell_text(col['actor']))"
+                "expr": "(cell_text(col['actor']) + ' - ' + cell_text(map_value('actor_display', col, ''))) if cell_text(col['actor']) != '' and cell_text(map_value('actor_display', col, '')) != '' and cell_text(col['actor']) != cell_text(map_value('actor_display', col, '')) else (cell_text(col['actor']) if cell_text(col['actor']) != '' else cell_text(map_value('actor_display', col, '')))"
               },
               {
                 "as": "evidence_job",
