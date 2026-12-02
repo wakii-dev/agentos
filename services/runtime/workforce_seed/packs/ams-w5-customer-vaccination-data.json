@@ -6575,9 +6575,11 @@
               "rows": [
                 {
                   "actor": "${s00b_ticket_facts.rows_derived.0.actor}",
+                  "actor_id": "${s00b_ticket_facts.rows_derived.0.monitor?}",
                   "after": "${s04a_reread_family.items.0.status?}",
                   "approval": "${s02_approval.status?}",
                   "before": "${s01b_get_family.items.0.status?}",
+                  "cancelled_at": "${s04a_reread_family.items.0.lastUpdateStatusTime?}",
                   "family_id": "${s01b_get_family.items.0.familyId?}",
                   "family_name": "${s01b_get_family.items.0.familyName?}",
                   "issue_key": "${issue_key}",
@@ -6605,12 +6607,20 @@
                   "expr": "col['state'] if col['state'] != 'active' else ('rejected' if fold_text(cell_text(map_value('approval', col, ''))) == 'rejected' else ('done' if col['done'] == 1 else ('write_failed' if col['write_failed'] == 1 else 'not_inactive')))"
                 },
                 {
+                  "as": "actor_who",
+                  "expr": "(cell_text(col['actor']) if cell_text(col['actor']) != '' else 'Monitor ticket')"
+                },
+                {
+                  "as": "actor_line",
+                  "expr": "((cell_text(map_value('actor_id', col, '')) + ' - ' + cell_text(col['actor'])) if cell_text(map_value('actor_id', col, '')) != '' and cell_text(map_value('actor_id', col, '')) != cell_text(col['actor']) else cell_text(col['actor']))"
+                },
+                {
                   "as": "evidence_job",
-                  "expr": "[{'rows': [{'k': 'Mã tài khoản gia đình', 'b': cell_text(col['family_id']), 'a': cell_text(col['family_id'])}, {'k': 'Tên gia đình', 'b': cell_text(col['family_name']), 'a': cell_text(col['family_name'])}, {'k': 'Trạng thái', 'b': cell_text(col['before']), 'a': cell_text(col['after'])}, {'k': 'Số thành viên', 'b': cell_text(col['members']), 'a': cell_text(col['members'])}], 'key': cell_text(col['issue_key']), 'header': [{'key': cell_text(col['issue_key']), 'note': cell_text(col['note_text']), 'actor': cell_text(col['actor'])}]}] if col['done'] == 1 else []"
+                  "expr": "[{'rows': [{'k': 'Mã tài khoản gia đình', 'b': cell_text(col['family_id']), 'a': cell_text(col['family_id'])}, {'k': 'Tên gia đình', 'b': cell_text(col['family_name']), 'a': cell_text(col['family_name'])}, {'k': 'Trạng thái', 'b': cell_text(col['before']), 'a': cell_text(col['after'])}, {'k': 'Số thành viên', 'b': cell_text(col['members']), 'a': cell_text(col['members'])}], 'key': cell_text(col['issue_key']), 'header': [{'key': cell_text(col['issue_key']), 'note': cell_text(col['note_text']), 'actor': col['actor_line'], 'cancelled_at': cell_text(map_value('cancelled_at', col, ''))}], 'who': col['actor_who']}] if col['done'] == 1 else []"
                 },
                 {
                   "as": "evidence_now",
-                  "expr": "[{'rows': [{'k': 'Mã tài khoản gia đình', 'v': cell_text(col['family_id'])}, {'k': 'Tên gia đình', 'v': cell_text(col['family_name'])}, {'k': 'Trạng thái', 'v': cell_text(col['before'])}, {'k': 'Số thành viên', 'v': cell_text(col['members'])}], 'key': cell_text(col['issue_key']), 'header': [{'key': cell_text(col['issue_key']), 'note': 'Không thực hiện huỷ — tài khoản gia đình đã Inactive từ trước'}]}] if col['outcome'] == 'already_inactive' else []"
+                  "expr": "[{'rows': [{'k': 'Mã tài khoản gia đình', 'v': cell_text(col['family_id'])}, {'k': 'Tên gia đình', 'v': cell_text(col['family_name'])}, {'k': 'Trạng thái', 'v': cell_text(col['before'])}, {'k': 'Số thành viên', 'v': cell_text(col['members'])}], 'key': cell_text(col['issue_key']), 'header': [{'key': cell_text(col['issue_key']), 'note': 'Không thực hiện huỷ — tài khoản gia đình đã Inactive từ trước', 'actor': col['actor_line']}], 'who': col['actor_who']}] if col['outcome'] == 'already_inactive' else []"
                 }
               ]
             },
@@ -6638,7 +6648,7 @@
               "filename": "family-inactivate-${run_id}.png",
               "header": "${job.header}",
               "rows": "${job.rows}",
-              "source_note": "Đọc từ hệ thống Long Châu (Tool 87333) bằng phiên đăng nhập của Monitor ticket trước và sau khi huỷ; không phải ảnh chụp màn hình.",
+              "source_note": "Đọc từ hệ thống Long Châu (Tool 87333) bằng phiên đăng nhập của ${job.who} trước và sau khi hủy; không phải chụp ảnh màn hình.",
               "title": "Huỷ tài khoản gia đình theo ticket ${job.key}"
             },
             "params": {
@@ -6673,6 +6683,10 @@
                 {
                   "from": "actor",
                   "label": "Người thực hiện"
+                },
+                {
+                  "from": "cancelled_at",
+                  "label": "Thời gian hủy TKGĐ"
                 }
               ]
             },
@@ -6700,7 +6714,7 @@
               "filename": "family-current-${run_id}.png",
               "header": "${job.header}",
               "rows": "${job.rows}",
-              "source_note": "Đọc từ hệ thống Long Châu (Tool 87333) bằng phiên đăng nhập của Monitor ticket; không phải ảnh chụp màn hình.",
+              "source_note": "Đọc từ hệ thống Long Châu (Tool 87333) bằng phiên đăng nhập của ${job.who}; không phải chụp ảnh màn hình.",
               "title": "Trạng thái tài khoản gia đình theo ticket ${job.key}"
             },
             "params": {
@@ -6726,6 +6740,10 @@
                 {
                   "from": "note",
                   "label": "Ghi chú"
+                },
+                {
+                  "from": "actor",
+                  "label": "Người thực hiện"
                 }
               ]
             },
@@ -6966,7 +6984,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.4.1"
+      "version": "2.4.2"
     }
   ]
 }

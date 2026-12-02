@@ -7,11 +7,12 @@
     "2.2.0 (#2491, trace TADS-67642 run_4b7483e1095f45f9): lệnh huỷ bị chặn vì item_actor_sso chỉ cho đọc L0 (ADR-0103). lc-family-write = approver_sso (ADR-0111, như SR-05.1 dsms-shop-write): ghi bằng phiên SSO của người bấm duyệt, chỉ khi có phiếu người thật đã duyệt. Phiếu s02_approval giao đúng Monitor của ticket (approver_from = monitor, như SR-10.1) ⇒ người duyệt là Monitor, modifiedBy vẫn là mã NV của Monitor. Đọc lc-family-read giữ item_actor_sso.",
     "2.3.0 (#2497, B chốt câu 2026-11-26): MỘT comment cho requester — W1-02 nhận reply_only + reply_text (không comment đề xuất), W1-04 ghi đúng câu soạn sẵn: B1 đã huỷ (+ ảnh trước/sau), B2 đã Inactive từ trước (+ ảnh trạng thái hiện tại, s05b_evidence_now), B3 không tìm thấy KH, B4 không thuộc gia đình nào, thiếu SĐT. B5 phiếu bị từ chối ⇒ outcome rejected, không comment. B6–B9 (ghi lỗi / đọc lại chưa Inactive / không đọc được / thiếu Monitor) ⇒ không comment, lượt degraded với mã review (write_failed, not_inactive, read_failed, no_monitor) ⇒ tab «Cần xử lý». B1/B2 ⇒ reply_to_testing: W1-04 chuyển ticket tới 3. Testing sau comment; B3/B4 giữ trạng thái.",
     "2.3.1 (#2508, trace TADS-67682 run_8076d79de65741b1): to_testing trả True/False — W1-02 khai reply_to_testing là boolean, 1/0 ⇒ HandoffInputInvalid.",
-    "2.4.0 (#2512, trace TADS-67682): lúc kết luận gửi W1-02 pl FP + epic TADS-59033 (= dòng TADS · SR-04.2 của ams_use_case_fields, như INC-13.1 / INC-19.1 tự gửi pl/epic) — lượt quét đầu chỉ gắn Monitor (monitor_only), nên PL/Epic/Assignee/hạn/label ghi một lần ở lượt kết luận. Assignee KHÔNG gửi lại: lượt quét đầu (monitor_only) đã gắn Assignee = Monitor một lần theo quy trình chuẩn W1-02."
+    "2.4.0 (#2512, trace TADS-67682): lúc kết luận gửi W1-02 pl FP + epic TADS-59033 (= dòng TADS · SR-04.2 của ams_use_case_fields, như INC-13.1 / INC-19.1 tự gửi pl/epic) — lượt quét đầu chỉ gắn Monitor (monitor_only), nên PL/Epic/Assignee/hạn/label ghi một lần ở lượt kết luận. Assignee KHÔNG gửi lại: lượt quét đầu (monitor_only) đã gắn Assignee = Monitor một lần theo quy trình chuẩn W1-02.",
+    "2.4.2 (#2650, 2026-12-02): ảnh bằng chứng — «Người thực hiện» = «mã inside - tên inside» của Monitor; câu nguồn ghi tên Monitor thay «Monitor ticket»; ảnh huỷ thêm dòng «Thời gian hủy TKGĐ» = lastUpdateStatusTime đọc lại sau huỷ (ô ảnh tự đổi sang giờ của tenant; câu nguồn không đổi giờ được nên giờ đặt ở dòng thông tin). Ảnh B2 thêm «Người thực hiện». «Lúc lấy» của bộ vẽ chung giữ nguyên."
   ],
   "workflow": {
     "id": "wf_ams_sr_04_2",
-    "version": "2.4.1",
+    "version": "2.4.2",
     "status": "published",
     "domain": "ams",
     "name": "SR-04.2 - Hỗ trợ xoá tài khoản gia đình theo khiếu nại khách hàng",
@@ -396,7 +397,9 @@
                 "issue_key": "${issue_key}",
                 "note_text": "${s00b_ticket_facts.rows_derived.0.note_text}",
                 "actor": "${s00b_ticket_facts.rows_derived.0.actor}",
-                "approval": "${s02_approval.status?}"
+                "approval": "${s02_approval.status?}",
+                "actor_id": "${s00b_ticket_facts.rows_derived.0.monitor?}",
+                "cancelled_at": "${s04a_reread_family.items.0.lastUpdateStatusTime?}"
               }
             ]
           },
@@ -416,12 +419,20 @@
                 "expr": "col['state'] if col['state'] != 'active' else ('rejected' if fold_text(cell_text(map_value('approval', col, ''))) == 'rejected' else ('done' if col['done'] == 1 else ('write_failed' if col['write_failed'] == 1 else 'not_inactive')))"
               },
               {
+                "as": "actor_who",
+                "expr": "(cell_text(col['actor']) if cell_text(col['actor']) != '' else 'Monitor ticket')"
+              },
+              {
+                "as": "actor_line",
+                "expr": "((cell_text(map_value('actor_id', col, '')) + ' - ' + cell_text(col['actor'])) if cell_text(map_value('actor_id', col, '')) != '' and cell_text(map_value('actor_id', col, '')) != cell_text(col['actor']) else cell_text(col['actor']))"
+              },
+              {
                 "as": "evidence_job",
-                "expr": "[{'rows': [{'k': 'Mã tài khoản gia đình', 'b': cell_text(col['family_id']), 'a': cell_text(col['family_id'])}, {'k': 'Tên gia đình', 'b': cell_text(col['family_name']), 'a': cell_text(col['family_name'])}, {'k': 'Trạng thái', 'b': cell_text(col['before']), 'a': cell_text(col['after'])}, {'k': 'Số thành viên', 'b': cell_text(col['members']), 'a': cell_text(col['members'])}], 'key': cell_text(col['issue_key']), 'header': [{'key': cell_text(col['issue_key']), 'note': cell_text(col['note_text']), 'actor': cell_text(col['actor'])}]}] if col['done'] == 1 else []"
+                "expr": "[{'rows': [{'k': 'Mã tài khoản gia đình', 'b': cell_text(col['family_id']), 'a': cell_text(col['family_id'])}, {'k': 'Tên gia đình', 'b': cell_text(col['family_name']), 'a': cell_text(col['family_name'])}, {'k': 'Trạng thái', 'b': cell_text(col['before']), 'a': cell_text(col['after'])}, {'k': 'Số thành viên', 'b': cell_text(col['members']), 'a': cell_text(col['members'])}], 'key': cell_text(col['issue_key']), 'header': [{'key': cell_text(col['issue_key']), 'note': cell_text(col['note_text']), 'actor': col['actor_line'], 'cancelled_at': cell_text(map_value('cancelled_at', col, ''))}], 'who': col['actor_who']}] if col['done'] == 1 else []"
               },
               {
                 "as": "evidence_now",
-                "expr": "[{'rows': [{'k': 'Mã tài khoản gia đình', 'v': cell_text(col['family_id'])}, {'k': 'Tên gia đình', 'v': cell_text(col['family_name'])}, {'k': 'Trạng thái', 'v': cell_text(col['before'])}, {'k': 'Số thành viên', 'v': cell_text(col['members'])}], 'key': cell_text(col['issue_key']), 'header': [{'key': cell_text(col['issue_key']), 'note': 'Không thực hiện huỷ — tài khoản gia đình đã Inactive từ trước'}]}] if col['outcome'] == 'already_inactive' else []"
+                "expr": "[{'rows': [{'k': 'Mã tài khoản gia đình', 'v': cell_text(col['family_id'])}, {'k': 'Tên gia đình', 'v': cell_text(col['family_name'])}, {'k': 'Trạng thái', 'v': cell_text(col['before'])}, {'k': 'Số thành viên', 'v': cell_text(col['members'])}], 'key': cell_text(col['issue_key']), 'header': [{'key': cell_text(col['issue_key']), 'note': 'Không thực hiện huỷ — tài khoản gia đình đã Inactive từ trước', 'actor': col['actor_line']}], 'who': col['actor_who']}] if col['outcome'] == 'already_inactive' else []"
               }
             ]
           }
@@ -449,7 +460,7 @@
             "rows": "${job.rows}",
             "header": "${job.header}",
             "title": "Huỷ tài khoản gia đình theo ticket ${job.key}",
-            "source_note": "Đọc từ hệ thống Long Châu (Tool 87333) bằng phiên đăng nhập của Monitor ticket trước và sau khi huỷ; không phải ảnh chụp màn hình.",
+            "source_note": "Đọc từ hệ thống Long Châu (Tool 87333) bằng phiên đăng nhập của ${job.who} trước và sau khi hủy; không phải chụp ảnh màn hình.",
             "filename": "family-inactivate-${run_id}.png"
           },
           "params": {
@@ -484,6 +495,10 @@
               {
                 "label": "Người thực hiện",
                 "from": "actor"
+              },
+              {
+                "label": "Thời gian hủy TKGĐ",
+                "from": "cancelled_at"
               }
             ]
           }
@@ -511,7 +526,7 @@
             "rows": "${job.rows}",
             "header": "${job.header}",
             "title": "Trạng thái tài khoản gia đình theo ticket ${job.key}",
-            "source_note": "Đọc từ hệ thống Long Châu (Tool 87333) bằng phiên đăng nhập của Monitor ticket; không phải ảnh chụp màn hình.",
+            "source_note": "Đọc từ hệ thống Long Châu (Tool 87333) bằng phiên đăng nhập của ${job.who}; không phải chụp ảnh màn hình.",
             "filename": "family-current-${run_id}.png"
           },
           "params": {
@@ -537,6 +552,10 @@
               {
                 "label": "Ghi chú",
                 "from": "note"
+              },
+              {
+                "label": "Người thực hiện",
+                "from": "actor"
               }
             ]
           }
