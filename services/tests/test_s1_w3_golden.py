@@ -20,6 +20,7 @@ from services.runtime.ai.eval.workflow_golden_data import load_golden
 from services.runtime.workforce_seed import load_pack, pack_v2
 from services.tests._golden_fake_engine import GoldenEngine, compile_workflows, run_golden
 from services.tests._w3_inc121_doubles import INC121, PIS_DIGIT_CODES, doubles as inc121_doubles
+from services.tests._w3_inc122_doubles import INC122, doubles as inc122_doubles
 
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 PACK_ID = "ams-w3-finance-reconciliation"
@@ -28,6 +29,7 @@ TENANT = "long_chau"  # the W3 pilot use cases are TADS/VADS (template Project)
 #: in the workflow's own tenant (workflow_tenants). #2219: INC-19.1 moved to W2 (its golden is
 #: run by test_ams_2219_inc191_aegis). #2293: INC-13.1 moved to W2 too (test_ams_2293_inc131_lech_quy).
 WORKFLOWS = ("wf_ams_inc_01_1", "wf_ams_inc_05_1", "wf_ams_inc_12_1",
+             "wf_ams_inc_12_2",  # #2579 (spec ams-inc-12-2-aegis): INC-12.2 1.0.0
              "wf_ams_inc_16_1", "wf_ams_inc_16_2")
 
 
@@ -43,7 +45,8 @@ def _run(tmp_path: Path, golden: Path, pack: dict | None = None,
          tenant: str = TENANT, monkeypatch=None) -> tuple[int, dict, GoldenEngine]:
     workflows = compile_workflows(pack or load_w3_pack(), tenant)
     # #2302: INC-12.1 2.0.0 reads the requester's images (OCR + extractor doubles, as INC-03.1)
-    kw = inc121_doubles(monkeypatch) if golden.name.startswith(INC121) else {}
+    kw = (inc121_doubles(monkeypatch) if golden.name.startswith(INC121)
+          else inc122_doubles(monkeypatch) if golden.name.startswith(INC122) else {})
     return run_golden(golden, tmp_path, workflows, tenant=tenant, **kw)
 
 
@@ -96,7 +99,7 @@ def test_every_conclusion_hands_back_to_w1_02(tmp_path):
         handoffs = [s for s in wf["definition"]["steps"]
                     if s.get("skill_ref", {}).get("skill_id") == "workflow_handoff"]
         targets = [h["params"]["target_workflow"] for h in handoffs]
-        if wf["id"] == INC121:
+        if wf["id"] in (INC121, INC122):  # #2579: INC-12.2 has the same three hand-offs
             assert targets == ["wf_ams_w1_02", "wf_ams_w1_04", "wf_ams_w1_02"]
             handoffs = handoffs[2:]
         else:

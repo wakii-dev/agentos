@@ -23,6 +23,9 @@
       "wf_ams_inc_12_1": [
         "fptshop"
       ],
+      "wf_ams_inc_12_2": [
+        "fptshop"
+      ],
       "wf_ams_inc_16_1": [
         "long_chau"
       ],
@@ -35,6 +38,7 @@
     "workflow:wf_ams_inc_01_1",
     "workflow:wf_ams_inc_05_1",
     "workflow:wf_ams_inc_12_1",
+    "workflow:wf_ams_inc_12_2",
     "workflow:wf_ams_inc_16_1",
     "workflow:wf_ams_inc_16_2"
   ],
@@ -65,6 +69,15 @@
       "delegation_level": "L0",
       "display_name": "FPTShop — đọc đơn hàng và thanh toán",
       "server_key": "ict-order-read",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "findTransactionStatusByCode"
+      ],
+      "delegation_level": "L0",
+      "display_name": "FPTShop — tình trạng giao dịch trên PIM",
+      "server_key": "ict-pis-portal-read",
       "token_strategy": "skill_owner_secret"
     },
     {
@@ -1212,6 +1225,364 @@
       "id": "wf_ams_inc_12_1",
       "name": "Lỗi giao dịch thu hộ/ thẻ nạp đã thanh toán nhưng chưa trả kết quả cuối cùng",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
+            "required": true,
+            "type": "string",
+            "x-agentos-derive": {
+              "from_url": {
+                "hosts_config": "jira",
+                "path": [
+                  "/browse/{value}"
+                ]
+              }
+            },
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string",
+            "x-agentos-derive": {
+              "from_slot": {
+                "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
+                "slot": "issue_key"
+              }
+            }
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string",
+            "x-agentos-derive": {
+              "from_tool": [
+                {
+                  "args": {
+                    "issue_key": "{slot.issue_key}"
+                  },
+                  "server": "jira-requester-read",
+                  "take": "/issuetype",
+                  "tool": "jira_get_issue"
+                }
+              ]
+            }
+          }
+        ],
+        "name": "Giao dịch thu hộ đã thu tiền nhưng Pending, chưa có kết quả cuối",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s00a_jira_get_issue",
+            "params": {
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_requester_read_jira_get_issue",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2#0.1",
+            "title": "Đọc ticket Jira: tiêu đề, mô tả (mã giao dịch thu hộ FRT), tệp đính kèm, Monitor (0.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue"
+            ],
+            "id": "s00b_ticket_facts",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2#0.2",
+            "title": "Cổng đầu vào: tối đa 5 mã giao dịch FRT (nhập / W1-01 thắng; không có thì đọc tiêu đề + mô tả), mã 30298 (INC-12.4 chưa làm), ảnh đính kèm bỏ trùng theo id, câu miễn ảnh đối tác, Monitor",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_ticket_facts"
+            ],
+            "id": "s02a_jira_get_attachment",
+            "params": {
+              "attachment_id": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_files_jira_get_attachment",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2#2.1",
+            "title": "Kiểm tra: ảnh trạng thái giao dịch đang pending; ảnh check với đối tác hoặc xác nhận KTHO (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_jira_get_attachment"
+            ],
+            "id": "s02b_image_ocr",
+            "params": {},
+            "skill_ref": {
+              "skill_id": "document_text_extract",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2#2.2",
+            "title": "Đọc chữ trong từng ảnh của ticket (OCR, tier vision tự host)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b_image_ocr"
+            ],
+            "id": "s02c_image_text",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2#2.3",
+            "title": "Chữ đọc được của từng ảnh, gắn tên tệp, che dãy ≥ 9 chữ số (ảnh tải lỗi / OCR lỗi / không có chữ nêu riêng)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02c_image_text"
+            ],
+            "id": "s02d_image_fields",
+            "params": {
+              "fields": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "document_field_extract",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2#2.4",
+            "title": "Trích từ mỗi ảnh: loại ảnh, mã giao dịch, nhãn trạng thái gắn với mã, bên xử lý là đối tác, kết quả đối tác / KTHO",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02d_image_fields"
+            ],
+            "id": "s02e_image_rows",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2#2.5",
+            "title": "Chuẩn hoá từng ảnh: loại, mã khớp ticket, nhãn trạng thái có nguyên văn trong chữ ảnh (một nhóm nhãn), đối tác / KTHO",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02e_image_rows"
+            ],
+            "id": "s04a_find_transaction_status_by_code",
+            "params": {
+              "keyword": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_pis_portal_read_find_transaction_status_by_code",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2#4.1",
+            "title": "Tra PIM ICT: loại dịch vụ; dịch vụ; trạng thái giao dịch; nhà cung cấp; giờ cập nhật (4.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04a_find_transaction_status_by_code"
+            ],
+            "id": "s04b_pis_facts",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2#4.2",
+            "title": "PIM từng mã: dòng khớp chính xác, loại dịch vụ, trạng thái (bảng ams_w3_pis_status), NCC, giờ theo PIM; không thấy / nhiều dòng / lỗi tra",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_pis_facts"
+            ],
+            "id": "s04c_facts",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2#4.3",
+            "title": "Kiểm ảnh requester, mâu thuẫn chữ / ảnh với PIM, kết luận cấp ticket (một dòng)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04c_facts"
+            ],
+            "id": "s06a_detect",
+            "params": {
+              "rules": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2#6.1",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06a_detect"
+            ],
+            "id": "s06b_conclusion",
+            "params": {
+              "left_on": "TODO_AUTHOR",
+              "right_on": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2#6.2",
+            "title": "Tra PL theo kết luận (bảng ams_w3_conclusions)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06b_conclusion"
+            ],
+            "id": "s06c_result",
+            "params": {
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2#6.3",
+            "title": "Kết quả kiểm tra từng mã giao dịch (PIM + ảnh)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06c_result"
+            ],
+            "id": "s06d_evidence",
+            "params": {
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2#6.4",
+            "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06d_evidence"
+            ],
+            "id": "s06e_ticket_text",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2#6.5",
+            "title": "Ghi chú ticket (≤ 3.900 ký tự), câu phản hồi requester và tệp bằng chứng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06e_ticket_text"
+            ],
+            "id": "s06f_reply_handoff",
+            "params": {
+              "allowed_targets": "TODO_AUTHOR",
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.7.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2#6.6",
+            "title": "Bước 8: chuyển WF-W1-04 phản hồi requester (thiếu mã / thiếu ảnh / trạng thái kết thúc), giữ nguyên trạng thái ticket",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06f_reply_handoff"
+            ],
+            "id": "s06g_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "business_keys": [
+                "pl"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "item_key": "${issue_key}:conclusion",
+              "single_card": true,
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.7.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2#6.7",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.7)",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_inc_12_2"
+      },
+      "description": "Giao dịch thu hộ đã thu tiền nhưng Pending, chưa có kết quả cuối: giao dịch thu hộ (Payoo, nộp tiền ngân hàng, …) đã thu tiền nhưng PIM vẫn Đang xử lý / Pending. Đầu vào: mã giao dịch FRT; ảnh trạng thái pending; ảnh check đối tác hoặc xác nhận KTHO. Kết quả: PL ICT5 khi PIM Đang xử lý, còn lại AMS chọn hoặc phản hồi requester.",
+      "domain": "ams",
+      "id": "wf_ams_inc_12_2",
+      "name": "Giao dịch thu hộ đã thu tiền nhưng Pending, chưa có kết quả cuối",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2",
       "status": "tested",
       "triggers": [
         {
