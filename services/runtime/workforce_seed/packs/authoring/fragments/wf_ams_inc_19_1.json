@@ -1126,8 +1126,12 @@
                 "expr": "[m for r in (col['pl_rank'] or []) for m in col['rows'] if cell_text(map_value('check_id', m)) == r and cell_text(map_value('pl', m)) != '']"
               },
               {
+                "as": "hold_step8",
+                "expr": "1 if len([m for m in col['rows'] if cell_text(map_value('check_id', m)) == 'no_payment']) > 0 else 0"
+              },
+              {
                 "as": "has_pl",
-                "expr": "1 if len(col['ranked']) > 0 else 0"
+                "expr": "1 if len(col['ranked']) > 0 and col['hold_step8'] == 0 else 0"
               },
               {
                 "as": "handoff_pl",
@@ -1163,11 +1167,11 @@
               },
               {
                 "as": "order_lines",
-                "expr": "[('- Đơn ' + cell_text(map_value('order_code', m)) + ': ' + (('trạng thái ' + cell_text(map_value(cell_text(map_value('status_name', f)), col['status_vi'] or {}, map_value('status_name', f))) + (('; ' + cell_text(map_value('cancel_text', f))) if cell_text(map_value('cancel_text', f)) != '' else '') + '; thanh toán: ' + cell_text(map_value('pay_text', f)) + (('; phiếu chi AR: ' + cell_text(map_value('refund_text', f))) if (num(map_value('has_refund', f)) or 0) == 1 else ('; AR chưa có phiếu chi' if (num(map_value('cancelled', f)) or 0) == 1 and (num(map_value('read_failed', f)) or 0) == 0 else ''))) if (num(map_value('order_found', f)) or 0) == 1 else ('chưa đọc được' if (num(map_value('read_failed', f)) or 0) == 1 else 'RSA không trả đơn')) + ' ⇒ ' + text_replace(cell_text(map_value(cell_text(map_value('check_id', m)), col['short_by_check'] or {}, map_value('reason', m))), '{reporter}', col['mention']) + (col['ask_pic'] if cell_text(map_value('check_id', m)) == 'no_refund_line' else '') + '.') for m in col['rows'] for f in [([x for x in (col['facts'] or []) if cell_text(map_value('order_code', x)) == cell_text(map_value('order_code', m))] or [None])[0]]]"
+                "expr": "[('- Đơn ' + cell_text(map_value('order_code', m)) + ': ' + (('trạng thái ' + cell_text(map_value(cell_text(map_value('status_name', f)), col['status_vi'] or {}, map_value('status_name', f))) + (('; ' + cell_text(map_value('cancel_text', f))) if cell_text(map_value('cancel_text', f)) != '' else '') + '; thanh toán: ' + cell_text(map_value('pay_text', f)) + (('; phiếu chi AR: ' + cell_text(map_value('refund_text', f))) if (num(map_value('has_refund', f)) or 0) == 1 else ('; AR chưa có phiếu chi' if (num(map_value('cancelled', f)) or 0) == 1 and (num(map_value('read_failed', f)) or 0) == 0 else ''))) if (num(map_value('order_found', f)) or 0) == 1 else ('chưa đọc được' if (num(map_value('read_failed', f)) or 0) == 1 else 'RSA không trả đơn')) + ' ⇒ ' + text_replace(cell_text(map_value(cell_text(map_value('check_id', m)), col['short_by_check'] or {}, map_value('reason', m))), '{reporter}', col['mention']) + ((' — đủ điều kiện chuyển Payment (Bước 4.4), AMS chuyển khi có chứng từ của đơn chưa ghi nhận thanh toán' if col['hold_step8'] == 1 else col['ask_pic']) if cell_text(map_value('check_id', m)) == 'no_refund_line' else '') + '.') for m in col['rows'] for f in [([x for x in (col['facts'] or []) if cell_text(map_value('order_code', x)) == cell_text(map_value('order_code', m))] or [None])[0]]]"
               },
               {
                 "as": "conclusion_sentence",
-                "expr": "None if col['has_pl'] == 1 else ('Nhờ ' + col['mention'] + ' bổ sung mã đơn Long Châu (23 chữ số) bị huỷ cọc không chi tiền.' if (num(col['n_orders']) or 0) == 0 else ('Còn đơn chưa đọc được — AMS kiểm quyền xem của Monitor rồi chạy lại trước khi phản hồi.' if len([m for m in col['rows'] if cell_text(map_value('check_id', m)) == 'order_read_failed']) > 0 else 'Không đơn nào cần chuyển PL — phản hồi ' + col['mention'] + ' theo từng đơn ở trên.'))"
+                "expr": "None if col['has_pl'] == 1 else ('Nhờ ' + col['mention'] + ' bổ sung mã đơn Long Châu (23 chữ số) bị huỷ cọc không chi tiền.' if (num(col['n_orders']) or 0) == 0 else ('Còn đơn chưa đọc được — AMS kiểm quyền xem của Monitor rồi chạy lại trước khi phản hồi.' if len([m for m in col['rows'] if cell_text(map_value('check_id', m)) == 'order_read_failed']) > 0 else ('Chưa chuyển Payment: nhờ ' + col['mention'] + ' bổ sung chứng từ đã thanh toán của đơn chưa ghi nhận thanh toán; có chứng từ, AMS chạy lại và chuyển Payment các đơn đủ điều kiện cùng lúc.' if col['hold_step8'] == 1 and len([m for m in col['rows'] if cell_text(map_value('check_id', m)) == 'no_refund_line']) > 0 else 'Không đơn nào cần chuyển PL — phản hồi ' + col['mention'] + ' theo từng đơn ở trên.')))"
               },
               {
                 "as": "evidence_files",
@@ -1268,7 +1272,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.5.1"
+    "version": "2.6.0"
   },
   "external_tables": [
     "ams_team_pic"

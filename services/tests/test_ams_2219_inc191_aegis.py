@@ -82,7 +82,7 @@ def test_moved_to_w2_as_the_fragment_long_chau_only_read_only_as_the_monitor():
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.5.1" and wf["status"] == "published"  # 2.5.1: paid theo cờ isPayment (rà !957); 2.5.0: đơn huỷ chưa ghi nhận thanh toán ⇒ no_payment → Bước 8 (#2632, TADS-67959); 2.4.0 (2.4.1 ảnh tiếng Việt): trạng thái RSA tiếng Việt, tag Assignee team, bỏ dòng Đính kèm (#2588); 2.3.0: comment gọn + tag người báo, ảnh ghi rõ bảng tóm tắt (#2569); 2.2.1: ảnh AR lỗi ghi «Chưa đọc được»; 2.2.0: ảnh RSA + AR, Epic, comment gọn (#2484); #2367 (code in name); 2.1.2: + voucher_code (handoff_only, #2414); 2.1.0: Monitor do người chạy chọn (#2218); 2.0.1: #2259 single_card  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert wf["version"] == "2.6.0" and wf["status"] == "published"  # 2.6.0: ticket có cả no_payment lẫn no_refund_line ⇒ Bước 8 thắng, chưa chuyển Payment (#2642); 2.5.1: paid theo cờ isPayment (rà !957); 2.5.0: đơn huỷ chưa ghi nhận thanh toán ⇒ no_payment → Bước 8 (#2632, TADS-67959); 2.4.0 (2.4.1 ảnh tiếng Việt): trạng thái RSA tiếng Việt, tag Assignee team, bỏ dòng Đính kèm (#2588); 2.3.0: comment gọn + tag người báo, ảnh ghi rõ bảng tóm tắt (#2569); 2.2.1: ảnh AR lỗi ghi «Chưa đọc được»; 2.2.0: ảnh RSA + AR, Epic, comment gọn (#2484); #2367 (code in name); 2.1.2: + voucher_code (handoff_only, #2414); 2.1.0: Monitor do người chạy chọn (#2218); 2.0.1: #2259 single_card  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     assert json.loads(FRAGMENT.read_text("utf-8"))["workflow"] == wf  # the shipped one IS the fragment
     assert all(w["id"] != WF for w in _pack(W3)["workflows"])
     assert "workflow:" + WF in pack["intent_labels"] and pack_v2.workflow_scope(pack, WF) == ["long_chau"]
@@ -271,3 +271,45 @@ def test_2632_no_payment_is_read_from_the_order_and_asks_the_reporter_for_the_pr
     assert got["handoff_pl"] is None
     text = " ".join(got["order_lines"])
     assert "chứng từ đã thanh toán" in text and "[~nv.mau01]" in text and "kiểm tra giúp" not in text
+
+
+def test_2642_mixed_ticket_no_payment_wins_and_payment_waits_for_the_proof():
+    """Ops 02/12 (TADS-67959 follow-up): one ticket = one status/assignee. An order without payment (no_payment,
+    Bước 8) and an order waiting for Payment (no_refund_line, Bước 5) on the same ticket ⇒ Bước 8 wins: no PL /
+    no assignee, the Payment order is named as ready for 4.4, both move together once the proof arrives."""
+    data = _steps()["s03c_ticket_text"]["inputs"]["rows"][0]
+
+    def run(checks):
+        mapped, facts = [], []
+        for code, check, pl in checks:
+            mapped.append({"order_code": code, "check_id": check, "pl": pl, "team": "payment" if pl else "",
+                           "assignee": "khiemht" if pl else "", "reason": check})
+            facts.append({"order_code": code, "order_found": 1, "read_failed": 1 if check == "order_read_failed" else 0, "cancelled": 1, "has_refund": 0,
+                          "paid": 0 if check == "no_payment" else 1, "status_name": "Cancelled", "cancel_text": "",
+                          "pay_text": "chưa có" if check == "no_payment" else "Chuyển khoản 1000", "refund_text": ""})
+        row = {"issue_key": "TADS-1", "issue_type": "Incident", "mapped": mapped, "n_orders": len(checks),
+               "n_dropped": 0, "facts": facts, "pl_rank": data["pl_rank"], "pl_in": None, "evidence_ref": "ref-1",
+               "reporter_name": "nv.mau01", "evidence_filename": "e.png",
+               "team_pic": [{"project": "TADS", "team": "payment", "assignee": "pic.payment"}],
+               **{k: data[k] for k in ("short_by_check", "team_names", "status_vi")}}
+        return _derive("s03c_ticket_text", row)
+
+    got = run([("A", "no_payment", ""), ("B", "no_refund_line", "PL5")])
+    assert (got["hold_step8"], got["has_pl"]) == (1, 0)
+    assert got["handoff_pl"] is None and got["handoff_assignee"] is None and got["evidence_files"] == []
+    a, b = got["order_lines"]
+    assert "chứng từ đã thanh toán" in a
+    assert "đủ điều kiện chuyển Payment (Bước 4.4)" in b and "pic.payment" not in b
+    assert got["conclusion_sentence"].startswith("Chưa chuyển Payment: nhờ [~nv.mau01] bổ sung chứng từ")
+    # only the Payment order ⇒ unchanged: PL + assignee
+    got = run([("B", "no_refund_line", "PL5")])
+    assert (got["hold_step8"], got["has_pl"], got["handoff_pl"], got["handoff_assignee"]) == (0, 1, "PL5", "khiemht")
+    assert "đủ điều kiện" not in got["order_lines"][0] and got["conclusion_sentence"] is None
+    assert "[~pic.payment] kiểm tra giúp" in got["order_lines"][0]  # the PIC is tagged only when it moves
+    # only no_payment ⇒ unchanged wording of the closing sentence
+    got = run([("A", "no_payment", "")])
+    assert got["has_pl"] == 0 and got["conclusion_sentence"].startswith("Không đơn nào cần chuyển PL")
+    # an unread order still wins the closing sentence (rerun first), and nothing moves to Payment
+    got = run([("A", "no_payment", ""), ("B", "no_refund_line", "PL5"), ("C", "order_read_failed", "")])
+    assert (got["has_pl"], got["handoff_pl"]) == (0, None)
+    assert got["conclusion_sentence"].startswith("Còn đơn chưa đọc được")
