@@ -6831,7 +6831,7 @@
                 },
                 {
                   "as": "reply_text",
-                  "expr": "map_value(col['outcome'], {'done': col['dear'] + 'AMS đã huỷ tài khoản gia đình của khách' + col['member_part'] + ', trạng thái hiện tại: Inactive.' + (' Ảnh trước / sau khi huỷ đính kèm ticket.' if len(col['evidence_files']) > 0 else ''), 'already_inactive': col['dear'] + 'tài khoản gia đình của khách' + col['member_part'] + ' đã ở trạng thái Inactive từ trước, không cần huỷ thêm.' + (' Ảnh trạng thái hiện tại đính kèm ticket.' if len(col['evidence_files']) > 0 else ''), 'no_customer': col['dear'] + 'không tìm thấy khách hàng theo số điện thoại trên ticket nên chưa huỷ tài khoản gia đình. Nhờ anh/chị kiểm tra lại số điện thoại và update mô tả ticket giúp em.', 'no_family': col['dear'] + 'khách hàng theo số điện thoại trên ticket hiện không thuộc tài khoản gia đình nào nên không có gì để huỷ. Nhờ anh/chị kiểm tra lại số điện thoại và update ticket giúp em.', 'missing_info': (col['dear'] + 'ticket chưa có số điện thoại khách hàng (10 chữ số), nhờ anh/chị bổ sung.') if col['requester_ask'] == 1 else ''}, '')"
+                  "expr": "map_value(col['outcome'], {'done': col['dear'] + 'AMS đã huỷ tài khoản gia đình của khách' + col['member_part'] + ', trạng thái hiện tại: Inactive.' + (' Ảnh trước / sau khi huỷ đính kèm ticket.' if len(col['evidence_files']) > 0 else ''), 'already_inactive': col['dear'] + 'tài khoản gia đình của khách' + col['member_part'] + ' đã ở trạng thái Inactive từ trước, không cần huỷ thêm.' + (' Ảnh trạng thái hiện tại đính kèm ticket.' if len(col['evidence_files']) > 0 else ''), 'no_customer': col['dear'] + 'không tìm thấy khách hàng theo số điện thoại trên ticket nên chưa huỷ tài khoản gia đình. Nhờ anh/chị kiểm tra lại số điện thoại và update mô tả ticket giúp em.', 'no_family': col['dear'] + 'số điện thoại khách hàng trên ticket hiện không thuộc tài khoản gia đình nào nên không có gì để huỷ. Nhờ anh/chị kiểm tra lại số điện thoại và cập nhật số điện thoại trên mô tả ticket giúp em.', 'missing_info': (col['dear'] + 'ticket chưa có số điện thoại khách hàng (10 chữ số), nhờ anh/chị bổ sung.') if col['requester_ask'] == 1 else ''}, '')"
                 },
                 {
                   "as": "to_testing",
@@ -6984,7 +6984,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.4.2"
+      "version": "2.4.3"
     }
   ]
 }
