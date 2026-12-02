@@ -274,7 +274,8 @@ def _drawn_at(language: str) -> str:
     from services.api.config_tunables import tenant_timezone
 
     moment = datetime.now(ZoneInfo(tenant_timezone())).strftime("%d/%m/%Y %H:%M")
-    return f"Fetched at {moment}" if language == "en" else f"Lấy lúc {moment}"
+    return (f"System checked at {moment}" if language == "en"
+            else f"Thời gian kiểm tra hệ thống {moment}")  # #2661
 
 
 def _pdf_bytes(

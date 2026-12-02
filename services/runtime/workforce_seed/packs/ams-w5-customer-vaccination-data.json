@@ -6587,7 +6587,7 @@
               "rows": [
                 {
                   "actor": "${s00b_ticket_facts.rows_derived.0.actor}",
-                  "actor_id": "${s00b_ticket_facts.rows_derived.0.monitor?}",
+                  "actor_display": "${s00b_ticket_facts.rows_derived.0.monitor?}",
                   "after": "${s04a_reread_family.items.0.status?}",
                   "approval": "${s02_approval.status?}",
                   "before": "${s01b_get_family.items.0.status?}",
@@ -6620,11 +6620,11 @@
                 },
                 {
                   "as": "actor_who",
-                  "expr": "(cell_text(col['actor']) if cell_text(col['actor']) != '' else 'Monitor ticket')"
+                  "expr": "cell_text(map_value('actor_display', col, '')) if cell_text(map_value('actor_display', col, '')) != '' else (cell_text(col['actor']) if cell_text(col['actor']) != '' else 'Monitor ticket')"
                 },
                 {
                   "as": "actor_line",
-                  "expr": "((cell_text(map_value('actor_id', col, '')) + ' - ' + cell_text(col['actor'])) if cell_text(map_value('actor_id', col, '')) != '' and cell_text(map_value('actor_id', col, '')) != cell_text(col['actor']) else cell_text(col['actor']))"
+                  "expr": "(cell_text(col['actor']) + ' - ' + cell_text(map_value('actor_display', col, ''))) if cell_text(col['actor']) != '' and cell_text(map_value('actor_display', col, '')) != '' and cell_text(col['actor']) != cell_text(map_value('actor_display', col, '')) else (cell_text(col['actor']) if cell_text(col['actor']) != '' else cell_text(map_value('actor_display', col, '')))"
                 },
                 {
                   "as": "evidence_job",
@@ -6997,7 +6997,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.5.0"
+      "version": "2.5.1"
     }
   ]
 }

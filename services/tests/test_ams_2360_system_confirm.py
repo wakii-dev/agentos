@@ -352,7 +352,7 @@ def test_5_the_evidence_step_carries_no_source_line(pack):
 def test_5_the_image_prints_the_title_the_drawn_at_line_and_the_table(monkeypatch):
     text = " ".join(_drawn_text(monkeypatch, "").split())
     assert f"Kết quả kiểm tra thanh toán đơn {CODE}" in text
-    assert "Lấy lúc" in text and "Mã đơn" in text and "Kết luận" in text
+    assert "Thời gian kiểm tra hệ thống" in text and "Mã đơn" in text and "Kết luận" in text
     assert "Dữ liệu đọc từ" not in text
 
 
