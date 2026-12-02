@@ -79,7 +79,7 @@ def test_the_pack_appends_the_booking_read_last_at_1_8_0():
     keys = [(e["skill_id"], e["version"]) for e in pack["skills"]]
     # 1.9.0 (#2465) appends the four SR-04.2 family definitions after this one; 1.10.0 (#2499) the carrier read; 1.11.0 (#2536) the order-history 1.1.0;
     # 1.12.0 (#2536) the assignment tickets read
-    assert pack["pack_version"] == "1.12.0" and keys[-8] == (SID, "1.0.0") and len(set(keys)) == len(keys)
+    assert pack["pack_version"] == "1.13.0" and keys[-9] == (SID, "1.0.0") and len(set(keys)) == len(keys)
 
 
 def test_the_definition_is_one_aegis_read_with_the_platform_labels():
