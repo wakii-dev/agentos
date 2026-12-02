@@ -93,7 +93,10 @@ def test_only_author_data_differs_from_the_generator_draft():
     draft = _draft()
     fragments = {"wf_ams_sr_04_2"}  # #2465: a hand-written fragment, not in the generator draft
     assert [i for i in _ids() if i not in fragments] == [w["id"] for w in draft["workflows"]]
-    for wf_id in (i for i in _ids() if i not in fragments):
+    # #2655: SR-15.1 2.0.0 is a hand-written fragment that REPLACES the draft workflow of the same
+    # id (overlay `deploy: false`), as SR-13.1 in W2 — pinned by test_ams_2655_sr151_pack.py
+    replaced = {"wf_ams_sr_15_1"}
+    for wf_id in (i for i in _ids() if i not in fragments | replaced):
         src = _wf(draft, wf_id)["definition"]["steps"]
         got = without_notice_gates(_wf(_pack(), wf_id)["definition"]["steps"])
         assert [s["id"] for s in got] == [s["id"] for s in src]
@@ -205,7 +208,9 @@ def test_installs_and_publishes_only_once_bound(db, pg_conn, vault):
     install_libraries(("library-rsa", "library-jira-confluence", "library-ptt-notify",
                        "library-reconcile", "library-workflow",
                        # #2465 SR-04.2: jira read, family reads/write (aegis), evidence image
-                       "library-atlassian-aegis", "library-lc", "library-table", "library-report"))
+                       "library-atlassian-aegis", "library-lc", "library-table", "library-report",
+                       # #2655 SR-15.1: ticket intake check, rule decision
+                       "library-ams-intake", "library-rules"))
     owner = _pack()["worker"]["owner_sub"]
     assert seed_cli(["--pack", PACK_ID]) == 0
     set_header_names(pg_conn, TENANT, [s["server_key"] for s in _pack()["mcp_servers"]])

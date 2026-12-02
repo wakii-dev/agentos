@@ -4828,6 +4828,15 @@
           "tier": ""
         },
         {
+          "use_case": "SR-15.1",
+          "field": "customer_phone",
+          "label": "SĐT khách hàng",
+          "pattern": "(?<!\\d)(0|\\+?84)[ .\\-]?[35789](?:[ .\\-]?\\d){8}(?!\\d)",
+          "source": "text",
+          "ask": "thiếu SĐT khách hàng",
+          "tier": ""
+        },
+        {
           "use_case": "SR-24.01",
           "field": "sku",
           "label": "mã sản phẩm (MSP)",
@@ -5044,7 +5053,7 @@
           "tier": ""
         }
       ],
-      "version": "1.6.2"
+      "version": "1.7.0"
     },
     {
       "name": "ams_line_evidence",
@@ -7408,7 +7417,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.88.3"
+      "version": "1.88.4"
     },
     {
       "data_classes": [

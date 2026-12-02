@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SR-15.1 — Hỗ trợ kiểm tra thông tin ZNS/SMS (lịch nhắc hẹn của khách)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SR-15.1 — Hỗ trợ kiểm tra thông tin ZNS/SMS</h1>
+  <div class="sub">Spec slug <code>ams-sr-15-1</code> · Workflow <code>wf_ams_sr_15_1</code> · Issue #2655 · Mẫu: <code>ams-sr-13-1</code> (#2172) · Born 2026-12-02</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-02</td><td>Draft 1. Đối chiếu template v02 (dòng SR-15.1) với workflow hiện có (1.2.7, bản nháp sinh từ template), mẫu SR-13.1 2.1.0 và bảng PL / assignee do AMS gửi. Chưa sửa code. <span class="gate">Gate: CHỜ <code>approve spec ams-sr-15-1</code></span></td></tr>
+      <tr><td>2026-12-02</td><td><b>Approved</b> (<code>approve spec ams-sr-15-1</code>, B). Tự quyết khi làm, ghi ở §Design «Quyết định tự chọn»: bảng kết luận riêng của W5 thay vì thêm dòng vào <code>ams_w2_conclusions</code>; PL <code>Vaccine</code> + <code>DungDV18</code> (dòng «PTT/BApp – VADS» của bảng AMS B gửi) thay vì PL2.3 + VietHQ3; bộ sinh pack cho phép fragment mở rộng <code>allow_tools</code> của server đã có. Đọc ba ticket mẫu (VADS-33443 / 33276 / 33091): cả ba là «Update account tiêm chủng quốc gia», không phải ca SMS / ZNS (OQ-2). Code + golden + test offline xanh; test PG (cài / publish) chưa chạy được vì tài khoản AWS của máy này thiếu <code>ecr:GetAuthorizationToken</code> (build trong cluster cần).</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Use case.</b> Template AMS-Top20 v02, dòng SR-15.1 (Support Request, VADS): khách hỏi về lịch nhắc hẹn qua SMS / ZNS / cuộc gọi. Step 2.1 thu thập thời gian nhận tin, kênh, nội dung. Step 4 kiểm log hệ thống có gửi SMS (PTT) hay cuộc gọi (RSA Vaccine) cho khách không. Step 6 (Step 4 NOT OK): dự án check log hệ thống. Step 8: phản hồi Requester (có log gửi). Khoảng 13,5 ticket/tháng, thời gian xử lý trung bình khoảng 8.576 phút (số trong template). Ticket mẫu: VADS-33443, VADS-33276, VADS-33091. PL theo template: PL2.3 (TADS và VADS); bảng AMS B gửi không có PL2.3 cho VADS (xem OQ-1).</p>
+    <p><b>Hiện trạng code (đã đọc, nhánh <code>ci</code> 146722dd).</b> <code>wf_ams_sr_15_1</code> 1.2.7 nằm trong pack W5 <code>ams-w5-customer-vaccination-data</code> (chỉ Long Châu), sinh từ template: comment Jira hỏi thông tin, <code>ptt-notify.list_messages</code> (1.0.0, theo ngày), <code>rsa-vaccine.list_calls</code>, một bước người duyệt khi cả hai trống, comment Jira, bàn giao W1-04. Không đọc SĐT / ngày từ ticket, không tính khung giờ, không có PL / assignee, không có thẻ W1-02. Hợp đồng <code>list_messages</code> (1.1.0, có <code>from_sys</code>, khung ngày-giờ) và <code>list_calls</code> đã có trên mock và đã khai trong <code>mcp_servers</code> của W5; không cần API mới.</p>
+    <p><b>Mẫu SR-13.1.</b> An đã nối PTT cho SR-13.1 bằng fragment viết tay thay workflow nháp cùng id (<code>deploy: false</code> + <code>include_workflows</code>): đọc ticket bằng tài khoản người chạy, SĐT / ngày / giờ lấy từ ticket (nhập lúc chạy thắng), khung giờ ±2 tiếng, kết luận theo số tin, một thẻ WF-W1-02, không tự ghi Jira. SR-15.1 làm cùng cách (theo yêu cầu: «giống mô tả UC», B 2026-12-02).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Phạm vi: ticket VADS (template). Project khác ngoài phạm vi.</td><td>Ticket project không có dòng SR-15.1 trong bảng kết luận ⇒ dừng <code>out_of_scope</code>, không tra PTT / RSA.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Step 2.1: SĐT, ngày (giờ nếu có), kênh, nội dung tin đọc từ ticket; giá trị nhập lúc chạy thắng. Thiếu SĐT hoặc ngày ⇒ <code>need_info</code>.</td><td>Không tra hệ thống, không tự comment Jira; MỘT thẻ WF-W1-02 không PL nhờ Requester bổ sung (sau khi AMS duyệt). Kênh / nội dung là tuỳ chọn, không chặn.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Khung tra: có giờ ⇒ giờ ± 2 tiếng; chỉ có ngày ⇒ cả ngày (00:00–23:59 giờ VN) — cùng luật SR-13.1.</td><td>Golden: 09:33 ⇒ 07:33–11:33; chỉ ngày ⇒ cả ngày; khung tràn sang ngày khác vẫn đúng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Step 4: tra log SMS / ZNS / OTP trên PTT (<code>list_messages</code> 1.1.0) và log cuộc gọi trên RSA Vaccine (<code>list_calls</code>), chỉ đọc, bằng quyền của người chạy / Monitor.</td><td>Cả hai lời gọi chạy khi <code>ready</code>; cuộc gọi lọc theo khung giờ; kênh Requester nêu (sms / zns / otp) chỉ lọc tin PTT. Lỗi một hệ thống ⇒ dừng, báo rõ (fail-loud), không coi là «không có».</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Kết luận theo mọi bản ghi trong khung: có ≥ 1 tin hoặc ≥ 1 cuộc gọi ⇒ <code>system_sent</code> (Step 8); không có ⇒ <code>not_sent</code> (Step 6).</td><td>Golden đủ ca: chỉ tin, chỉ cuộc gọi, cả hai, không có, lỗi PTT, lỗi RSA.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Step 8 (<code>system_sent</code>): phản hồi Requester liệt kê tin (giờ, kênh, nguồn gửi, trạng thái) và cuộc gọi (giờ, chiều, trạng thái), không ghi SĐT.</td><td><code>reply_result</code> / <code>reply_cause</code> + ảnh bằng chứng đi qua MỘT thẻ WF-W1-02 (như SR-13.1); workflow không ghi Jira trực tiếp.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Step 6 (<code>not_sent</code>): chuyển dự án, PL + assignee lấy từ bảng (xem Quyết định tự chọn).</td><td>Bảng riêng của W5 <code>ams_w5_conclusions</code> 1.0.0 (VADS: <code>system_sent</code>, <code>not_sent</code>, <code>need_info</code>); <code>not_sent</code> ⇒ PL <code>Vaccine</code> + <code>DungDV18</code> = dòng «PTT/BApp – VADS» của bảng <code>ams_assignee_by_pl</code> (W1). Không hard-code PL / assignee trong bước.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>Dữ liệu cá nhân tối thiểu: SĐT không vào LLM, comment, ghi chú; không có bước LLM.</td><td>Test pack giữ: không <code>extract</code> / <code>llm_generate</code>; ghi chú, <code>reply_*</code> không chứa SĐT; golden dùng SĐT che (<code>090****131</code>).</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng (chuẩn SR-13.1 2.1.0)</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">s00a đọc ticket</span><span class="d">tài khoản người chạy</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">s00r / s00c</span><span class="d">bắt buộc, SĐT, ngày, giờ, kênh</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">s00d khung</span><span class="d">R-3</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">PTT + RSA</span><span class="d">list_messages, list_calls</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Quyết định</span><span class="d">system_sent / not_sent</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode bad"><span class="t">need_info</span><span class="d">thẻ W1-02, không PL</span></div>
+        <span class="farrow"> </span>
+        <div class="fnode good"><span class="t">system_sent</span><span class="d">Step 8: thẻ W1-02, reply + ảnh</span></div>
+        <span class="farrow"> </span>
+        <div class="fnode act"><span class="t">not_sent</span><span class="d">Step 6: thẻ W1-02, PL2.3 + assignee</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Giống SR-13.1</span><span class="l-ok">Khác SR-13.1 (thêm cuộc gọi RSA)</span><span class="l-err">Dừng, nhờ Requester</span></div>
+    </div>
+
+    <h3>Thay đổi</h3>
+    <ul>
+      <li>Fragment <code>authoring/fragments/wf_ams_sr_15_1.json</code> (2.0.0) thay bản nháp; overlay W5 đặt <code>workflows.wf_ams_sr_15_1 = {"deploy": false}</code> và thêm <code>include_workflows</code>; pack hoàn chỉnh sinh lại bằng <code>--finish</code>, không sửa tay.</li>
+      <li>Bảng <code>ams_w2_conclusions</code> thêm dòng SR-15.1 (VADS: <code>system_sent</code>, <code>not_sent</code>, <code>need_info</code>). Fragment khai <code>external_tables</code>.</li>
+      <li>Không đổi hợp đồng <code>list_messages</code> / <code>list_calls</code>. <code>list_calls</code> chỉ nhận ngày: lấy cuộc gọi của ngày trong khung rồi lọc theo giờ ở bước <code>column_derive</code>.</li>
+      <li>Test: <code>test_ams_2655_sr151_pack.py</code> (mẫu <code>test_ams_2172_sr131_pack.py</code>); <code>test_s3_w5_pack.py</code> loại SR-15.1 khỏi phép so «chỉ khác draft ở khoá tác giả» (như <code>test_s3_w2_pack.py</code> với SR-13.1); golden <code>wf_ams_sr_15_1.jsonl</code> + <code>_broken</code> viết lại; <code>.user-text-baseline.tsv</code> bỏ dòng SR-15.1 nếu hết vi phạm; tài liệu hợp đồng sinh lại.</li>
+    </ul>
+
+    <h3>Bảng điểm lệch so với template v01</h3>
+    <table>
+      <tr><th>Hành vi</th><th>v01</th><th>Mới</th><th>Căn cứ</th></tr>
+      <tr><td>Step 2.1</td><td>Hỏi user trực tiếp (comment Jira)</td><td>Đọc từ ticket; thiếu ⇒ thẻ W1-02 nhờ bổ sung</td><td>Chuẩn INC-08.1 / SR-13.1; B chốt «giống mô tả UC».</td></tr>
+      <tr><td>Step 6</td><td>«Dự án check log» (không PL)</td><td>Thẻ W1-02 PL2.3 + assignee</td><td>Cột PL của template (PL2.3) + bảng AMS.</td></tr>
+      <tr><td>Step 4 cuộc gọi</td><td>Xem tay trên RSA Vaccine</td><td><code>list_calls</code> tự động</td><td>Tool đã có trong W5.</td></tr>
+    </table>
+
+    <h3>Quyết định tự chọn (G1: «Autonomous Decisions»)</h3>
+    <table>
+      <tr><th>#</th><th>Quyết định</th><th>Lý do</th></tr>
+      <tr><td>AD-1</td><td>Bảng kết luận riêng <code>ams_w5_conclusions</code> trong fragment, không thêm dòng vào <code>ams_w2_conclusions</code>.</td><td>W5 là pack tenant (Long Châu), W2 là <code>ho_shared</code>; tránh đổi bảng W2 (nhiều test ghim version, 1.48.0) và đọc bảng chéo tenant. Chỉ <code>ams_required_fields</code> (W1, một nguồn cho mọi use case) đọc qua <code>external_tables</code>.</td></tr>
+      <tr><td>AD-2</td><td>PL <code>Vaccine</code> + assignee <code>DungDV18</code> cho <code>not_sent</code> (VADS).</td><td>Bảng AMS B gửi: VADS chỉ có PL «Vaccine», «PTT/BApp ⇒ Dungdv»; <code>ams_assignee_by_pl</code> (W1) đã có đúng dòng đó, PL hợp lệ với <code>ams_pl_tenant</code> / <code>ams_pl_chain</code>. PL2.3 của template không có ở VADS trong bảng này. Đổi lại là sửa một dòng bảng.</td></tr>
+      <tr><td>AD-3</td><td>Bảng W1 <code>ams_required_fields</code> 1.7.0: thêm dòng SR-15.1 <code>customer_phone</code> (bằng dòng SR-13.1, test ép bằng nhau). Bảng chỉ có ở pack hoàn chỉnh W1 nên sửa ở đó.</td><td>Một luật SĐT cho cả hai use case (#2333); <code>s00r_required</code> đòi đúng một dòng.</td></tr>
+      <tr><td>AD-4</td><td><code>_merge_servers</code> (bộ sinh, <code>_pack_from_template_include.py</code>): fragment được mở rộng <code>allow_tools</code> / <code>delegation_level</code> của server đã có trong pack; khác biệt khác vẫn lỗi.</td><td><code>list_calls</code> chỉ workflow nháp SR-15.1 gọi; khi nháp bị <code>deploy: false</code> tool rơi khỏi <code>allow_tools</code> của <code>rsa-vaccine</code>, fragment không khai lại được (trước đây «differs»). Sửa ở tầng bộ sinh, test <code>test_ams_2655_sr151_pack.py</code>.</td></tr>
+      <tr><td>AD-5</td><td>SR-15.1 giữ ba đầu vào chung của template (<code>message_date</code>, <code>channel</code>, <code>message_content</code>) đúng khai báo cũ (kiểu chữ, nhãn) nhưng tuỳ chọn và có cờ <code>handoff_carried</code>; bỏ <code>message_text</code> của mẫu SR-13.1.</td><td>Nếu SR-15.1 thôi đòi các đầu vào này, bộ sinh (<code>widen_contracts</code>) bỏ chúng khỏi hợp đồng của mọi workflow đích khác ở W1…W6 (~50 workflow đổi nội dung, hook pre-commit đòi bump version từng cái). Giữ cờ ⇒ chỉ pack W5 và W1 đổi. Đã kiểm: bản sinh-lại của W2, W3, W4, W6 không đổi so với nền.</td></tr><tr><td>AD-6</td><td>W1: <code>ams_required_fields</code> 1.6.2 → 1.7.0 (dòng SR-15.1) và <code>wf_ams_w1_01</code> 1.88.3 → 1.88.4 (overlay + pack).</td><td>Hook pre-commit (#2066): workflow đọc bảng đã đổi phải tăng version, bản đã publish giữ dòng bảng cũ. Các test ghim version W1-01 / bảng cập nhật theo.</td></tr>
+    </table>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Dùng</th><th>Ghi chú</th><th>Status</th></tr>
+      <tr><td><code>mcp_ptt_notify_list_messages</code></td><td>1.1.0</td><td>Đã có trong <code>library-ptt-notify.json</code>; không phụ thuộc thư viện ngoài mới.</td><td><span class="ok">OK</span> (nội bộ)</td></tr>
+      <tr><td><code>mcp_rsa_list_calls</code></td><td>1.0.0</td><td><code>library-rsa.json</code>.</td><td><span class="ok">OK</span> (nội bộ)</td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Fragment <code>wf_ams_sr_15_1</code> 2.0.0 (R-1…R-8) + overlay W5 + dòng bảng <code>ams_w2_conclusions</code></td><td>M</td><td>—</td><td>✅ fragment, overlay W5, bảng W5 + dòng W1</td></tr>
+      <tr><td>T-2</td><td>Sinh lại pack W5 / W2 (<code>--finish</code>), tài liệu hợp đồng</td><td>M</td><td>T-1</td><td>✅ pack W1…W6 (delta), tài liệu hợp đồng sinh lại (kèm phần lệch sẵn của lc-carrier / dsms / fund-report / INC-19.1)</td></tr>
+      <tr><td>T-3</td><td>Golden <code>wf_ams_sr_15_1.jsonl</code> + <code>_broken</code></td><td>M</td><td>T-1</td><td>✅ 11 ca + broken, chạy offline trên engine giả</td></tr>
+      <tr><td>T-4</td><td>Test pack riêng + sửa <code>test_s3_w5_pack.py</code>, các test ghim version bảng; baseline</td><td>M</td><td>T-2, T-3</td><td>✅ <code>test_ams_2655_sr151_pack.py</code>; sửa <code>test_s3_w5_pack</code> / <code>test_s3_w5_golden</code> / <code>test_ams_2333</code> / <code>2394</code> / <code>2403</code> / <code>2463</code>; bỏ dòng baseline user-text</td></tr>
+      <tr><td>T-5</td><td>Chạy test trên EKS (<code>scripts/test-eks.sh</code>), so danh sách đỏ với nền sạch</td><td>M</td><td>T-4</td><td>❌ chặn: <code>scripts/test-eks.sh</code> không build được image (AWS <code>datnm11</code> thiếu <code>ecr:GetAuthorizationToken</code>). Test offline xanh; test PG (<code>test_installs_and_publishes_only_once_bound</code>, <code>test_ams_2333_table_owner_pg</code>) chưa chạy.</td></tr>
+      <tr><td>T-6</td><td>Review (G8), scan bí mật (G9), tài liệu (<code>digital-worker-team-test-guide.html</code>, <code>factory-onboarding-plan.html</code>), handoff</td><td>M</td><td>T-5</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1…R-5, R-8: golden <code>wf_ams_sr_15_1.jsonl</code> qua <code>test_s3_w5_golden.py</code>; ca <code>_broken</code> cố ý đỏ.</li>
+      <li>R-6, R-7: <code>test_ams_2655_sr151_pack.py</code> (hình dạng pack, handoff W1-02, bảng, <code>external_tables</code>).</li>
+      <li>Pack = draft + overlay + fragment; lint 0 finding (<code>pack_lint</code>); <code>test_mcp_tool_contracts_doc.py</code>.</li>
+      <li>Chưa kiểm được trên máy này: test «pack = draft + overlay» (cần workbook ngoài repo; pack W1…W6 đã commit lệch bộ sinh sẵn nên không so được từng byte) và test PG (cài, publish, <code>table_owner_pg</code>) — chạy trên EKS / CI khi có quyền ECR.</li>
+      <li>Đã chạy offline (<code>pytest --noconftest</code>): <code>test_ams_2655_sr151_pack</code> 8, <code>test_s3_w5_golden</code> + <code>test_s3_w5_pack</code> (golden 11 ca + broken đúng; lint 0 finding), <code>test_ams_2333_required_data</code>, <code>2394</code>, <code>2463</code>, <code>test_ams_2172_sr131_pack</code>, <code>test_pack_include_blocks</code>, <code>test_s3_w6_pack::sr10_scoped</code> xanh. Còn đỏ ở cả nền sạch 146722dd (không do thay đổi này): <code>test_s1d_finish</code>, <code>test_s3_w2_pack</code> (5), <code>test_s3_w6_pack</code> (lint, sr_09_1), <code>test_ams_2403::caller_inventory</code> (thiếu SR-17.1), <code>test_mcp_tool_contracts_doc</code> (lệch sẵn).</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Assignee VADS khi <code>not_sent</code>. Bảng AMS: TADS PL2.3 = VietHQ3 (Loyalty, Notification…). VADS không có dòng PL2.3; nhóm Vaccine ghi «PTT/BApp ⇒ DungDV8». Mặc định theo SR-13.1 (đã chạy): PL2.3, VietHQ3 cho cả hai. AMS xác nhận?</td><td>Đã chốt theo bảng AMS B gửi: PL <code>Vaccine</code>, DungDV18 («PTT/BApp – VADS»). Đổi lại nếu AMS muốn PL2.3 / VietHQ3 như SR-13.1.</td><td>2026-12-02</td></tr>
+      <tr><td>OQ-2</td><td>Ticket mẫu VADS-33443 / 33276 / 33091 chưa đọc (cần tài khoản Jira). Kênh khách hay hỏi (SMS / ZNS / cuộc gọi) chưa rõ ⇒ golden dùng ca tổng hợp theo mock.</td><td>B đọc được; đọc lại: cả ba là «Update account tiêm chủng quốc gia» (VADS-33443 / 33276 / 33091), không phải ca SMS / ZNS. Golden vẫn tổng hợp theo mock; cần ticket SMS / ZNS thật từ AMS.</td><td>2026-12-02</td></tr>
+      <tr><td>OQ-3</td><td>W5 chỉ cài tenant Long Châu; <code>ams_w2_conclusions</code> thuộc pack W2 (ho_shared). Đọc qua <code>external_tables</code> cần W2 cài trước W5 — kiểm khi sinh pack.</td><td>Không còn: W5 tự giữ bảng kết luận (AD-1); chỉ <code>ams_required_fields</code> đọc chéo, đã khai <code>external_tables</code>, bộ sinh chấp nhận.</td><td>2026-12-02</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/ams-sr-13-1.html</code>, <code>services/runtime/workforce_seed/packs/authoring/fragments/wf_ams_sr_13_1.json</code>, <code>services/tests/test_ams_2172_sr131_pack.py</code></li>
+      <li>Pack W5 <code>ams-w5-customer-vaccination-data</code> (draft, overlay, finished); <code>tools/mcp_mock/fixtures/ptt-notify.json</code>, <code>rsa-vaccine.json</code></li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p class="muted">Chưa có pass nào. Review G8 (reviewer độc lập) và scan bí mật (G9) làm trước commit, sau khi B test xong.</p>
+  </section>
+</div>
+</body>
+</html>
