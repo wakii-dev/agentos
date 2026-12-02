@@ -190,8 +190,9 @@ def amendment_cap(definition: Mapping[str, Any] | None, step_id: str, plain_cap:
 
 def repeat_problems(definition: Mapping[str, Any] | None) -> list[str]:
     """Why a ``repeat`` declaration is wrong (for ``pack_lint``): not one ``${ref}``, ``start`` below 1,
-    ``max`` outside 1 to 200, a bad ``into``, a ``required`` flag in ``repeat``, or a declared
-    input already named like an opened field."""
+    ``max`` outside 1 to 200, a bad ``into``, a ``required`` flag in ``repeat``, a ``suggested``
+    that does not read its own element (no ``{i}`` / ``{k}`` / ``{s}``), or a declared input
+    already named like an opened field."""
     out: list[str] = []
     declared = {str(i.get("name")) for i in (definition or {}).get("inputs") or ()
                 if isinstance(i, Mapping) and i.get("name")}
@@ -209,6 +210,12 @@ def repeat_problems(definition: Mapping[str, Any] | None) -> list[str]:
                            f"{MAX_ITEMS}, into (an identifier, optional)")
             if isinstance(entry.get(REPEAT_KEY), Mapping) and entry[REPEAT_KEY].get("required"):
                 out.append(f"{where}: the fields repeat opens are never required")
+            # #2648 (TADS-68012): a suggestion that names no position is the FIRST element's for every
+            # opened field; the card prefills it and an approval sends it as that shop's value
+            sug = entry.get("suggested")
+            if isinstance(sug, str) and not any(p in sug for p in ("{i}", "{k}", "{s}")):
+                out.append(f"{where}: the suggestion {sug!r} is the same for every element — read it "
+                           "per element with {i} / {k} / {s}")
             clash = sorted(n for n in declared if re.fullmatch(rf"{re.escape(name)}_\d+", n))
             if clash:
                 out.append(f"{where}: the declared input {clash[0]!r} has the name of an opened field")

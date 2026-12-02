@@ -368,7 +368,10 @@ def check_approvals(definition: dict, ctx, where: str,
         elif ctx.catalog.gated_writes({server: [tool]}, personal=personal) \
                 and step not in notices:
             notices.append(step)
-    out = unknown
+    from services.runtime.approval_repeat import repeat_problems
+
+    # #2648: a card field that repeats per list element (approval_repeat) is declared right
+    out = unknown + [Finding("approval", where, problem) for problem in repeat_problems(definition)]
     for step_id, level in levels.items():
         try:
             assert_approval_ancestor(definition, levels={step_id: level})

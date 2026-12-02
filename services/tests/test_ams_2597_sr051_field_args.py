@@ -129,7 +129,8 @@ def test_the_card_lists_come_from_the_pack_tables_and_the_checks_read_the_same_t
     assert {n: [r["code"] for r in t["rows"]] for n, t in tables.items()} == {
         "dsms_region_insurance": ["1", "2", "3", "4"],
         "dsms_name_on_bill": ["NHATHUOCLONGCHAU", "NHATHUOCHOPE"],
-        "dsms_warehouse_ho": ["80001", "80002"]}
+        "dsms_warehouse_ho": ["80001", "80002"],
+        "dsms_shop_scope": ["1", "0"], "dsms_shop_status": ["true", "false"]}  # #2648
     assert [r["ksnh"] for r in tables["dsms_region_insurance"]["rows"]] == ["I", "II", "III", "IV"]
     steps = _steps()
     entries = {e["name"]: e["x-agentos-options-from"] for e in steps["s02_approval"]["editable_inputs"]
@@ -138,7 +139,9 @@ def test_the_card_lists_come_from_the_pack_tables_and_the_checks_read_the_same_t
         "region_insurance": {"table": "dsms_region_insurance", "value": "code", "label": "name"},
         "name_on_bill": {"table": "dsms_name_on_bill", "value": "code", "label": "name"},
         "warehouse_ho": {"table": "dsms_warehouse_ho", "value": "code", "label": "name"},
-        "warehouse_ho_mrp": {"table": "dsms_warehouse_ho", "value": "code", "label": "name"}}
+        "warehouse_ho_mrp": {"table": "dsms_warehouse_ho", "value": "code", "label": "name"},
+        "shop_scope": {"table": "dsms_shop_scope", "value": "code", "label": "name"},  # #2648
+        "shop_status": {"table": "dsms_shop_status", "value": "code", "label": "name"}}
     row = steps["s01h_shops_in"]["inputs"]["rows"][0]  # bản 7: the tables are bound where the list is built
     assert {row[k] for k in ("t_rins", "t_bill", "t_ho")} == {
         "${table.dsms_region_insurance}", "${table.dsms_name_on_bill}", "${table.dsms_warehouse_ho}"}
@@ -180,7 +183,7 @@ def test_the_new_write_definitions_are_pinned_and_the_old_ones_are_not():
 
 
 def test_sr_05_1_is_bumped_for_the_write_contract():
-    assert _workflow("wf_ams_sr_05_1")["version"] == "1.7.1"  # 1.5.6: #2585, 1.7.0: #2610, 1.7.1: #2644
+    assert _workflow("wf_ams_sr_05_1")["version"] == "1.7.2"  # 1.5.6: #2585, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648
 
 
 def test_shop_scope_is_the_string_1_or_0_the_tool_takes():

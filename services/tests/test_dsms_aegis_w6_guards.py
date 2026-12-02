@@ -84,7 +84,9 @@ def test_reads_stand_in_the_monitor_and_writes_in_the_approver():
         sid = (s.get("skill_ref") or {}).get("skill_id", "")
         if sid.startswith("mcp_dsms_shop_read_"):
             fe = s.get("for_each") or {}
-            assert fe.get("actor_from") == "${item.monitorEmail}", s["id"]
+            # the Monitor key of the list the step walks (#2648: s07a walks s06e, key monitor_email;
+            # that the key exists in the list is test_ams_2648)
+            assert fe.get("actor_from") in ("${item.monitorEmail}", "${item.monitor_email}"), s["id"]
             assert fe["over"].startswith("${s0") and fe.get("max_items") == 200, s["id"]  # bản 7: N shops
         if sid.startswith("mcp_dsms_shop_write_"):
             # bản 7: a write runs once per shop (for_each) but never as a per-item actor
@@ -339,7 +341,9 @@ def test_the_card_follows_the_sheet_type_and_connector_rules():
     card = next(s for s in _workflow("wf_ams_sr_05_1")["definition"]["steps"] if s["id"] == "s02_approval")
     entries = {e["name"]: e for e in card["editable_inputs"] if isinstance(e, dict)}
     assert entries["shop_type"].get("required") is True
-    assert entries["connector_code"]["suggested"] == "${s01c_lookup.rows_derived.0.sug_connector}"
+    # #2648: per shop (shop k's own derived code, s01h sugConnector); shop 1 reads the same value as
+    # s01c sug_connector (connector_given or derived)
+    assert entries["connector_code"]["suggested"] == "${s01i_shop_value.rows_derived.{i}.sugConnector}"
     assert "${s01c_lookup.rows_derived.0.connector_note}" in card["payload"]["summary"]
     assert "TK TM FPT" in card["payload"]["why"] and "thông tin liên lạc" in card["payload"]["why"]
     vaccine = _lookup(shop_code="58187")
