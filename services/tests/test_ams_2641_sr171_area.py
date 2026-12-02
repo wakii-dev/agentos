@@ -82,15 +82,18 @@ def test_a_real_shaped_area_name_is_matched_ignoring_accents_case_and_spaces():
 def test_the_area_has_the_shop_province_in_its_internal_provinces():
     got = _check("Miền Bắc 2 - KV2")
     assert (got["shop_province_name"], int(got["match_area"])) == ("Tỉnh Ninh Bình", 1)
-    assert got["reply"] == ("Khu vực “Miền Bắc 2 - KV2” (vùng Miền Bắc 2) ĐÃ CÓ tỉnh Tỉnh Ninh Bình của shop 99001 (LC mẫu) "
+    assert got["reply"] == ("Khu vực “Miền Bắc 2 - KV2” (vùng Miền Bắc 2) ĐÃ CÓ tỉnh Ninh Bình của shop 99001 (LC mẫu) "
                             "trong danh sách tỉnh nội bộ. Tỉnh nội bộ của khu vực: Thanh Hóa, Ninh Bình.")
     # «Tỉnh Bà Rịa - Vũng Tàu» (Region master) == «Bà Rịa-Vũng Tàu» (provinceInside)
-    assert _check("Miền Đông - KV 20", province="8")["verdict"] == "area_contains_province"
+    kv20 = _check("Miền Đông - KV 20", province="8")
+    assert kv20["verdict"] == "area_contains_province" and kv20["shop_province_label"] == "Bà Rịa - Vũng Tàu"
+    assert " ĐÃ CÓ tỉnh Bà Rịa - Vũng Tàu của shop " in kv20["reply"]
 
 
 def test_an_area_without_the_shop_province_is_a_mismatch_and_names_its_provinces():
     got = _check("Miền Bắc 2 - KV16")
-    assert got["verdict"] == "area_mismatch" and " CHƯA CÓ tỉnh Tỉnh Ninh Bình " in got["reply"]
+    assert got["verdict"] == "area_mismatch" and " CHƯA CÓ tỉnh Ninh Bình " in got["reply"]
+    assert "Tỉnh Tỉnh" not in got["reply"] and "tỉnh Tỉnh" not in got["reply"]  # review MR !966: no doubled prefix
     assert got["reply"].endswith("Tỉnh nội bộ của khu vực: Thanh Hóa, Nghệ An.")
     empty = _check("Miền Đông - KV21", province="8")  # only Default ⇒ no internal province at all
     assert empty["verdict"] == "area_mismatch" and empty["reply"].endswith("Tỉnh nội bộ của khu vực: chưa có tỉnh nào.")
@@ -128,4 +131,4 @@ def test_w1_01_counts_the_extracted_new_area_of_a_jira_table_ticket(lib):
 
 
 def test_versions():
-    assert _workflow(WF)["version"] == "1.6.0"
+    assert _workflow(WF)["version"] == "1.6.1"
