@@ -41,29 +41,53 @@ SKILLS = {
     (SR, "findDsmsWarehouse"): ("mcp_dsms_shop_read_find_dsms_warehouse", "L0",
                                 [("search_text", "SearchText", "string")]),
     (SR, "getDsmsShop"): ("mcp_dsms_shop_read_get_dsms_shop", "L0", [("shop_id", "shopId", "string")]),
-    (SW, "createDsmsShop"): ("mcp_dsms_shop_write_create_dsms_shop", "L3", [("value", "value", "object")]),
-    (SW, "updateDsmsShop"): ("mcp_dsms_shop_write_update_dsms_shop", "L3",
-                             [("shop_id", "id", "string"), ("modify_description", "modifyDescription", "string"),
-                              ("value", "value", "object")]),
-    (SW, "createDsmsWarehouse"): ("mcp_dsms_shop_write_create_dsms_warehouse", "L3",
-                                  [("value", "value", "object")]),
 }
+#: #2597 (spec ams-sr-05-1-go-live R-14, aegis #470 / MR !452): one argument per template field,
+#: named exactly its propertyName (aegis writes it at value.<field GUID>) — (name, type, required)
+SHOP_FIELDS = [(k, "boolean" if k == "status" else "array" if k == "shopType" else "string", True)
+               for k in ("code name status shopType nameOnBill shopScope legalEntity address province district "
+                         "ward regulatedProvince regulatedWard regulatedAddress region area provinceInside "
+                         "regionInsurance wareHouseHO wareHouseHOMRP").split()] + [
+    ("shortName", "string", False), ("shortAddress", "string", False),
+    ("regulatedShortAddress", "string", False), ("regionInside", "string", False), ("isGDP", "boolean", False),
+    ("isSameHubAddress", "boolean", False), ("openingDate", "string", False),
+    ("grandOpeningDate", "string", False), ("closingDate", "string", False),
+    ("wareHouseHOVaccine", "string", False),  # #2672 (aegis#488): Kho tổng Vaccine, vaccine shops only
+    # #2672 (aegis#492, #489): đặc điểm kinh doanh, tài khoản tiền mặt
+    ("shopFeatures", "array", False), ("cashAccount", "string", False), ("cashAccountName", "string", False)]
+#: R-20: a changed input contract is a NEW skill_id (AD-24) — the 1.0.0 ``value`` ones left the pack
+SKILLS.update({
+    (SW, "createDsmsShop"): ("mcp_dsms_shop_write_create_dsms_shop_by_field", "L3",
+                             [(n, n, t, r) for n, t, r in SHOP_FIELDS]),
+    (SW, "updateDsmsShop"): ("mcp_dsms_shop_write_update_dsms_shop_by_field", "L3",
+                             [("shop_id", "id", "string", True),
+                              ("modify_description", "modifyDescription", "string", True)]
+                             + [(n, n, t, r) for n, t, r in SHOP_FIELDS]),
+    (SW, "createDsmsWarehouse"): ("mcp_dsms_shop_write_create_dsms_warehouse_by_field", "L3",
+                                  [("code", "code", "string", True), ("name", "name", "string", True)]),
+})
+SKILLS = {k: (sid, lvl, [i if len(i) == 4 else (*i, True) for i in ins]) for k, (sid, lvl, ins) in SKILLS.items()}
 OLD_FOUR = ["mcp_dsms_get_shop", "mcp_dsms_get_region", "mcp_dsms_create_warehouses", "mcp_dsms_upsert_shop"]
+#: #2672 (aegis#488, #489, #492): wareHouseHOVaccine, shopFeatures, cashAccount, cashAccountName added
+#: (optional inputs / nullable outputs = minor, R-20) ⇒
+#: library-dsms 1.3.0 APPENDS 1.1.0 of these three; their 1.0.0 stay published (installed workflows pin them)
+V110 = ("mcp_dsms_shop_read_get_dsms_shop", "mcp_dsms_shop_write_create_dsms_shop_by_field",
+        "mcp_dsms_shop_write_update_dsms_shop_by_field")
 #: The aegis response.select allowlists, in order (tools.yaml).
 MASTER = ["code", "name", "status", "isSLMS", "region", "province", "regulatedProvince", "provinceInside",
           "warehouseType"]
 LISTED = ["id", "code", "name", "status"]
 SHOP = ("code name status shopType legalEntity region area province district ward address shortAddress nameOnBill "
-        "shortName shopScope wareHouseHO wareHouseHOMRP regionInsurance provinceInside regionInside "
+        "shortName shopScope wareHouseHO wareHouseHOMRP wareHouseHOVaccine regionInsurance provinceInside regionInside "
         "regulatedProvince regulatedWard regulatedAddress regulatedShortAddress openingDate grandOpeningDate "
-        "closingDate shopFeatures isGDP isSameHubAddress").split()
+        "closingDate shopFeatures isGDP isSameHubAddress cashAccount cashAccountName").split()
 WRITTEN = ["id", "code", "name", "templateCode"]
 SHOP_REQUIRED = ["code", "name", "status", "shopType", "nameOnBill", "shopScope", "legalEntity", "address",
                  "province", "district", "ward", "region", "area", "regionInsurance", "provinceInside",
                  "regulatedProvince", "regulatedWard", "regulatedAddress", "wareHouseHO", "wareHouseHOMRP"]
-#: Never in a DSMS answer (R-5): the national pharmacy portal password / account, the shop cash
-#: account, contact fields, free text.
-FORBIDDEN = ("pwdqg", "accdqg", "codedqg", "cashaccount", "phone", "ipphone", "fax", "police", "remark",
+#: Never in a DSMS answer (R-5): the national pharmacy portal password / account, contact fields,
+#: free text. The shop cash account is named since aegis#489 (1111001 + shop code, derived, #2672).
+FORBIDDEN = ("pwdqg", "accdqg", "codedqg", "phone", "ipphone", "fax", "police", "remark",
              "password", "secret", "token")
 WH_VALUE = {"code": "89902", "name": "L9902", "status": True,
             "warehouseSubtype": ["010", "020", "030", "040", "050", "060", "073", "077", "090"]}
@@ -82,8 +106,10 @@ def _tool(server: str, name: str) -> dict:
     return tool
 
 
-def _entry(skill_id: str) -> dict:
-    (entry,) = [e for e in load_pack(PACK_ID)["skills"] if e["skill_id"] == skill_id]
+def _entry(skill_id: str, version: str | None = None) -> dict:
+    """The newest definition of ``skill_id`` (or the given version)."""
+    want = version or ("1.1.0" if skill_id in V110 else "1.0.0")
+    (entry,) = [e for e in load_pack(PACK_ID)["skills"] if e["skill_id"] == skill_id and e["version"] == want]
     return entry
 
 
@@ -96,10 +122,32 @@ def _call(mock, server: str, name: str, args: dict):
 
 def test_the_pack_appends_the_seven_definitions_and_keeps_the_published_ones():
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.1.0"
+    assert pack["pack_version"] == "1.3.0"  # #2597: the write definitions are *_by_field; #2672: 1.1.0
     ids = [(e["skill_id"], e["version"]) for e in pack["skills"]]
     assert ids[:4] == [(i, "1.0.0") for i in OLD_FOUR]
-    assert ids[4:] == [(sid, "1.0.0") for sid, _l, _i in SKILLS.values()]
+    assert ids[4:11] == [(sid, "1.0.0") for sid, _l, _i in SKILLS.values()]
+    assert ids[11:] == [(sid, "1.1.0") for sid in V110]
+
+
+@pytest.mark.parametrize("skill_id", V110)
+def test_the_1_1_0_definitions_only_add_the_optional_fields(skill_id):
+    """#2672: 1.1.0 = 1.0.0 + the optional fields of aegis#488 / #489 / #492, nothing else changes."""
+    old, new = _entry(skill_id, "1.0.0"), _entry(skill_id)
+    names = [x["name"] for x in (old["spec"].get("inputs") or []) + (old["spec"].get("outputs") or [])]
+    want = {"wareHouseHOVaccine", "shopFeatures", "cashAccount", "cashAccountName"} - set(names)
+    n = json.loads(json.dumps(new))
+    for d in (n, n["spec"]):
+        for key in ("parameters", "inputs", "outputs"):
+            if key in d:
+                d[key] = [x for x in d[key] if x.get("name") not in want]
+    for op in n["spec"]["operations"]:
+        args = op["params"].get("arguments")
+        if isinstance(args, dict):
+            op["params"]["arguments"] = {k: v for k, v in args.items() if k not in want}
+    assert {**n, "version": "1.0.0"} == old
+    added = [x for x in (new["spec"].get("inputs") or []) + (new["spec"].get("outputs") or [])
+             if x["name"] in want]
+    assert {x["name"] for x in added} == want and all(x.get("required", False) is False for x in added)
 
 
 @pytest.mark.parametrize("server,tools", [(MD, ["getDsmsMasterData"]),
@@ -123,7 +171,7 @@ def test_the_definition_is_one_aegis_tool_with_the_platform_labels(key):
     e, t = _entry(skill_id), _tool(server, name)
     assert (e["mcp_server"], e["tools"]) == (server, [name])
     assert (e["status"], e["version"], e["credential"], e["delegation_level"]) == (
-        "published", "1.0.0", "required", level)
+        "published", "1.1.0" if skill_id in V110 else "1.0.0", "required", level)
     assert (t["effects"], t["delegation_level"], t["idempotency"]) == (
         ("write", "L3", "run_step") if write else ("read", "L0", "none"))
     assert t["verified_against"] is None  # no aegis probe yet (MR !106 not delivered)
@@ -131,17 +179,18 @@ def test_the_definition_is_one_aegis_tool_with_the_platform_labels(key):
     assert spec["skill_id"] == skill_id and spec["skill_type"] == ("action" if write else "fetch")
     assert spec["provenance"]["library_key"] == f"mcp:{server}.{name}"
     assert [(i["name"], i["type"], i["required"]) for i in spec["inputs"]] == [
-        (n, ty, True) for n, _a, ty in inputs]
-    assert [p["name"] for p in e["parameters"]] == [n for n, _a, _t in inputs]
+        (n, ty, req) for n, _a, ty, req in inputs]
+    assert [p["name"] for p in e["parameters"]] == [n for n, _a, _t, _r in inputs]
     (op,) = spec["operations"]
     assert op["kind"] == ("tool_call" if write else "fetch")
     assert (op["params"]["server"], op["params"]["tool"]) == (server, name)
     assert op["params"]["idempotency"] == ("run_step" if write else "none")
     assert (op["params"].get("source") == "mcp") is (not write)
-    assert op["params"]["arguments"] == {a: "${" + n + "}" for n, a, _t in inputs}
+    assert op["params"]["arguments"] == {a: "${" + n + "}" for n, a, _t, _r in inputs}
     schema = t["input_schema"]
     assert schema["additionalProperties"] is False
-    assert list(schema["properties"]) == schema["required"] == [a for _n, a, _t in inputs]
+    assert list(schema["properties"]) == [a for _n, a, _t, _r in inputs]
+    assert schema["required"] == [a for _n, a, _t, req in inputs if req]
     props = t["output_schema"]["properties"]
     assert [(o["name"], o["type"]) for o in spec["outputs"]] == [
         (k, next(x for x in p["type"] if x != "null") if isinstance(p["type"], list) else p["type"])
@@ -151,13 +200,15 @@ def test_the_definition_is_one_aegis_tool_with_the_platform_labels(key):
 @pytest.mark.parametrize("key", list(SKILLS), ids=lambda k: k[1])
 def test_definition_contract_on_the_mock(mock, key):
     assert trial(mock, _entry(SKILLS[key][0]))
+    if SKILLS[key][0] in V110:  # the published 1.0.0 still installs against the same tool (#2672)
+        assert trial(mock, _entry(SKILLS[key][0], "1.0.0"))
 
 
 def test_an_output_outside_the_aegis_select_fails_the_trial(mock):
-    """A definition promising a field aegis cuts (the shop's cash account) is refused."""
+    """A definition promising a field aegis cuts (the national pharmacy portal account) is refused."""
     broken = json.loads(json.dumps(_entry(SKILLS[(SR, "getDsmsShop")][0])))
-    broken["spec"]["outputs"].append({"name": "cashAccount", "type": "string"})
-    with pytest.raises(ContractTrialError, match="cashAccount"):
+    broken["spec"]["outputs"].append({"name": "accDQG", "type": "string"})
+    with pytest.raises(ContractTrialError, match="accDQG"):
         trial(mock, broken)
 
 
@@ -227,26 +278,39 @@ def test_the_shop_detail_golden_records(mock):
     assert _call(mock, SR, "getDsmsShop", {"shopId": "NO-SUCH-SHOP"}) == {}
 
 
-def _shop_value() -> dict:
-    return {**{k: "x" for k in SHOP_REQUIRED if k not in ("status", "shopType")},
-            "status": True, "shopType": ["LC"]}
+def _shop_args() -> dict:
+    """All 29 arguments of createDsmsShop (the optional ones too), typed as aegis !452 publishes them."""
+    required = {k: "x" for k in SHOP_REQUIRED if k not in ("status", "shopType")}
+    optional = {k: (True if t == "boolean" else ["VAC2"] if t == "array" else "x") for k, t, r in SHOP_FIELDS if not r}
+    return {**required, "status": True, "shopType": ["LC"], **optional}
 
 
-def test_the_write_tools_refuse_an_incomplete_value_before_the_call(mock):
-    mock.validate_arguments(SW, "createDsmsShop", {"value": _shop_value()})
-    mock.validate_arguments(SW, "updateDsmsShop", {"id": "i", "modifyDescription": "TADS-1", "value": _shop_value()})
-    mock.validate_arguments(SW, "createDsmsWarehouse", {"value": WH_VALUE})
-    for key in SHOP_REQUIRED:  # every required Shop key is enforced
+def test_the_write_tools_refuse_an_incomplete_call_before_the_call(mock):
+    """#2597 (R-14): one argument per template field; a missing required one, an unknown one (the old
+    ``value`` object included) and a wrong type fail at the boundary, before the call."""
+    mock.validate_arguments(SW, "createDsmsShop", _shop_args())
+    mock.validate_arguments(SW, "createDsmsShop", {k: v for k, v in _shop_args().items()
+                                                   if k in SHOP_REQUIRED})  # the optional ones may be absent
+    mock.validate_arguments(SW, "updateDsmsShop", {"id": "i", "modifyDescription": "TADS-1", **_shop_args()})
+    mock.validate_arguments(SW, "createDsmsWarehouse", {"code": "89902", "name": "L9902"})
+    for key in SHOP_REQUIRED:  # every required Shop argument is enforced
         with pytest.raises(jsonschema.ValidationError):
-            mock.validate_arguments(SW, "createDsmsShop", {"value": {k: v for k, v in _shop_value().items() if k != key}})
-    with pytest.raises(jsonschema.ValidationError):  # a shop is not written without its template keys at all
-        mock.validate_arguments(SW, "createDsmsShop", {"value": {}})
-    for bad in ({**WH_VALUE, "warehouseSubtype": []}, {**WH_VALUE, "extra": 1},
-                {k: v for k, v in WH_VALUE.items() if k != "name"}):
+            mock.validate_arguments(SW, "createDsmsShop", {k: v for k, v in _shop_args().items() if k != key})
+    for bad in ({**_shop_args(), "value": {"code": "x"}},          # the old shape is gone
+                {**_shop_args(), "shopType": []},                  # at least one shop type
+                {**_shop_args(), "shopType": "F"},                 # an array, not a text
+                {**_shop_args(), "status": "true"},                # a boolean, not a text
+                {**_shop_args(), "shortName": None},               # no argument admits null (AD-22 drops it first)
+                {**_shop_args(), "pwDQG": "x"}):                   # a field the tool does not name
         with pytest.raises(jsonschema.ValidationError):
-            mock.validate_arguments(SW, "createDsmsWarehouse", {"value": bad})
+            mock.validate_arguments(SW, "createDsmsShop", bad)
+    for bad in ({"code": "89902"}, {"name": "L9902"},
+                {"code": "89902", "name": "L9902", "status": True},
+                {"code": "89902", "name": "L9902", "warehouseSubtype": ["010"]}):
+        with pytest.raises(jsonschema.ValidationError):  # status / sub-warehouses are fixed by aegis
+            mock.validate_arguments(SW, "createDsmsWarehouse", bad)
     with pytest.raises(jsonschema.ValidationError):  # update needs the id and the reason
-        mock.validate_arguments(SW, "updateDsmsShop", {"value": _shop_value()})
+        mock.validate_arguments(SW, "updateDsmsShop", _shop_args())
 
 
 @pytest.mark.parametrize("key", list(SKILLS), ids=lambda k: k[1])
@@ -255,7 +319,7 @@ def test_the_mock_serves_the_aegis_wire_and_refuses_a_wrong_argument(mock, key):
     _sid, _lvl, inputs = SKILLS[key]
     served = {t["name"]: t for t in mock.wire_tools(server)}[name]
     assert "annotations" not in served and "outputSchema" not in served
-    assert served["inputSchema"]["required"] == [a for _n, a, _t in inputs]
+    assert served["inputSchema"]["required"] == [a for _n, a, _t, req in inputs if req]
     with pytest.raises(jsonschema.ValidationError):
         mock.validate_arguments(server, name, {})
     with pytest.raises(jsonschema.ValidationError):
@@ -281,7 +345,7 @@ def test_the_contract_matches_the_aegis_tools_yaml():
     for (server, name), (_sid, _lvl, inputs) in SKILLS.items():
         a_server, a_args, tool = aegis[name]
         assert a_server == server, name
-        assert a_args == [arg for _n, arg, _t in inputs], name
+        assert a_args == [arg for _n, arg, _t, _r in inputs], name
         select = (tool.get("response") or {}).get("select", "")
         if name == "getDsmsShop":  # allowlist, key by key
             assert [p.split(":")[0] for p in select.strip("{}").split(",")] == SHOP

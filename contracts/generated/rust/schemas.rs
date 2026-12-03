@@ -210,6 +210,8 @@ pub enum ChatCard {
     },
     #[serde(rename = "confirm")]
     Confirm {
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        auto_confirm: ::std::option::Option<bool>,
         cancel_label: ::std::string::String,
         confirm_label: ::std::string::String,
         delegation_level: ChatCardDelegationLevel,
@@ -19113,6 +19115,9 @@ pub struct WorkerPackDegrade {
     #[doc = "The person can remove the cause of this skip themselves (a first sign-in, a connection, a permission) and the SAME request run again may get further: a degraded run whose sentence carries it offers the chat chip «Em đăng nhập rồi, kiểm lại» (GitLab #1828, spec access-request-chat-self-service R-8). Absent/false = a business stop: the run reached its conclusion and a person takes it from here, no chip (specs/run_terminal.py RECHECK_KEY)."]
     #[serde(default)]
     pub recheck: bool,
+    #[doc = "The stop is a case the AI was not sure about: a run degraded by it opens a «AI chưa chắc» row (kind needs_review) in the «Cần xử lý» tab of the approvals page instead of a ticket comment; the code names the case (GitLab #2489, spec ams-needs-review-queue; specs/run_terminal.py REVIEW_KEY)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub review: ::std::option::Option<WorkerPackDegradeReview>,
     #[doc = "Expected skip (spec mcp-aegis-jira-confluence R-18): a guard that, true on the run's blackboard, means the step had no job on this run, so its skip does not degrade the run (specs/run_terminal.py)."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub unless: ::std::option::Option<WorkerPackDegradeUnless>,
@@ -19125,6 +19130,9 @@ pub struct WorkerPackDegradeCasesItem {
     #[doc = "Same as the top-level `recheck`, for this case's sentence."]
     #[serde(default)]
     pub recheck: bool,
+    #[doc = "Same as the top-level `review`, for this case."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub review: ::std::option::Option<WorkerPackDegradeCasesItemReview>,
     pub when: WorkerPackDegradeCasesItemWhen,
 }
 #[doc = "`WorkerPackDegradeCasesItemReason`"]
@@ -19166,6 +19174,58 @@ impl ::std::convert::TryFrom<::std::string::String> for WorkerPackDegradeCasesIt
     }
 }
 impl<'de> ::serde::Deserialize<'de> for WorkerPackDegradeCasesItemReason {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Same as the top-level `review`, for this case."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackDegradeCasesItemReview(::std::string::String);
+impl ::std::ops::Deref for WorkerPackDegradeCasesItemReview {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackDegradeCasesItemReview> for ::std::string::String {
+    fn from(value: WorkerPackDegradeCasesItemReview) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackDegradeCasesItemReview {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^[a-z0-9_]+$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z0-9_]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackDegradeCasesItemReview {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackDegradeCasesItemReview {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackDegradeCasesItemReview {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -19266,6 +19326,58 @@ impl ::std::convert::TryFrom<::std::string::String> for WorkerPackDegradeReason 
     }
 }
 impl<'de> ::serde::Deserialize<'de> for WorkerPackDegradeReason {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "The stop is a case the AI was not sure about: a run degraded by it opens a «AI chưa chắc» row (kind needs_review) in the «Cần xử lý» tab of the approvals page instead of a ticket comment; the code names the case (GitLab #2489, spec ams-needs-review-queue; specs/run_terminal.py REVIEW_KEY)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackDegradeReview(::std::string::String);
+impl ::std::ops::Deref for WorkerPackDegradeReview {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackDegradeReview> for ::std::string::String {
+    fn from(value: WorkerPackDegradeReview) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackDegradeReview {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^[a-z0-9_]+$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z0-9_]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackDegradeReview {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackDegradeReview {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackDegradeReview {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -21834,8 +21946,65 @@ pub struct WorkerPackSkillParameter {
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct WorkerPackSkillRef {
-    pub skill_id: WorkerPackId,
+    pub skill_id: WorkerPackSkillRefId,
     pub version: WorkerPackSemver,
+}
+#[doc = "A WorkerPackId, or (ho_shared pack only, hr-12-fptshop-tenant R-2) one with ${tenant.<name>} parts bound per tenant instance from deployment.tenant_params at install, so each tenant pins its own library definition (e.g. mcp_${tenant.hr_inside}_get_resigned_employees). The bound id is a WorkerPackId; the pack validation resolves every tenant's binding."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackSkillRefId(::std::string::String);
+impl ::std::ops::Deref for WorkerPackSkillRefId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackSkillRefId> for ::std::string::String {
+    fn from(value: WorkerPackSkillRefId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackSkillRefId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| {
+                ::regress::Regex::new(
+                    "^[a-z][a-z0-9_]*(\\$\\{tenant\\.[a-z][a-z0-9_]{0,63}\\}[a-z0-9_]*)*$",
+                )
+                .unwrap()
+            });
+        if PATTERN.find(value).is_none() {
+            return Err ("doesn't match pattern \"^[a-z][a-z0-9_]*(\\$\\{tenant\\.[a-z][a-z0-9_]{0,63}\\}[a-z0-9_]*)*$\"" . into ()) ;
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackSkillRefId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackSkillRefId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackSkillRefId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
 }
 #[doc = "One USAGE of a library skill in a v2 workflow. Closed: `config` admits only `input_constraints`, so a v2 step cannot embed a `skill_spec` (R-19). `params` may only fill parameters the definition declares — enforced by the loader."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]

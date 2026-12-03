@@ -43,6 +43,9 @@ def _run(tmp_path: Path) -> subprocess.CompletedProcess[str]:
     _tool(bin_dir, "kubectl", FAKE_KUBECTL)
     _tool(bin_dir, "docker", OK)                # the CI job only needs the CLI to exist
     _tool(bin_dir, "git", SILENT_FAIL)
+    plugins = tmp_path / "cli-plugins"         # the CI job ships the buildx plugin; a runner
+    plugins.mkdir()                            # without it must not decide this test
+    _tool(plugins, "docker-buildx", OK)
     auth = tmp_path / "registry-auth.json"     # CI reads ECR auth from a file, not the AWS CLI
     auth.write_text('{"auths": {"%s": {"auth": "eDp4"}}}' % REGISTRY)
     kubeconfig = tmp_path / "kubeconfig"
@@ -54,6 +57,7 @@ def _run(tmp_path: Path) -> subprocess.CompletedProcess[str]:
         "DEV_EKS_KUBECONFIG": str(kubeconfig),
         "DEV_EKS_REGISTRY_AUTH_FILE": str(auth),
         "DEV_EKS_REGISTRY": REGISTRY,
+        "DOCKER_CLI_PLUGIN_DIR": str(plugins),
         "FAST_NO_BUILD": "1",                  # skip the in-cluster builder; reach the tag step
     }
     return subprocess.run(["bash", str(SCRIPT), "--target", "eks", "api"], env=env,
@@ -62,8 +66,10 @@ def _run(tmp_path: Path) -> subprocess.CompletedProcess[str]:
 
 def test_silent_failure_in_a_sourced_lib_names_file_and_line(tmp_path: Path) -> None:
     proc = _run(tmp_path)
-    assert re.search(r"✗\x1b\[0m dev-eks\.sh:\d+ exited \d+: .*git", proc.stderr), \
-        proc.stderr[-2000:]
+    # ecr_git_tag (dev-eks.sh) now says why itself; the trap still names file:line of the
+    # failing command, at whichever frame bash reports it (dev-eks.sh or its caller).
+    assert re.search(r"✗\x1b\[0m (dev-eks|deploy-fast)\.sh:\d+ exited \d+: .*git",
+                     proc.stderr), proc.stderr[-2000:]
 
 
 def test_a_failing_git_stops_the_deploy_instead_of_tagging_dev_dash(tmp_path: Path) -> None:

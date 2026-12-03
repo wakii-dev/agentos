@@ -36,6 +36,9 @@ WF = "wf_hr_12e"
 NAME = "HR-12e - Điều chỉnh lương BHXH"
 TOOL = "getSalaryChangeEmployees"
 SKILL = ("mcp_lc_inside_hr_get_salary_change_employees", "1.0.0")
+#: s01 as written: the tenant picks its Inside server (hr-12-fptshop-tenant R-3); SKILL
+#: is what long_chau binds it to.
+SOURCE = "mcp_${tenant.hr_inside}_get_salary_change_employees"
 S01 = "s01_list_salary_change"
 TEMPLATE = GOLDEN / "files" / "d02lt-salary-adjust-marked-template.xlsx"
 TEMPLATE_INPUT = "bhxh_salary_template"
@@ -82,7 +85,7 @@ def golden_records(tmp_path_factory):
 
 # ── shape ────────────────────────────────────────────────────────────────────
 
-def test_the_workflow_is_hr_12e_of_the_bhxh_worker_long_chau_only_chat_only():
+def test_the_workflow_is_hr_12e_of_the_bhxh_worker_in_both_tenants_chat_only():
     from services.runtime.workforce_seed import pack_v2
 
     pack, wf = _pack(), _wf()
@@ -94,8 +97,8 @@ def test_the_workflow_is_hr_12e_of_the_bhxh_worker_long_chau_only_chat_only():
     assert wf["source_ref"] == "docs/specs/hr-12e-bhxh-salary-adjustment.html"
     assert wf["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert wf["data_classes"] == ["employee_personal_data", "social_insurance"]
-    assert pack["worker"]["worker_id"] == "wk_hr_h6" and pack["pack_version"] == "1.5.0"
-    assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]
+    assert pack["worker"]["worker_id"] == "wk_hr_h6" and pack["pack_version"] == "1.6.0"
+    assert pack_v2.workflow_scope(pack, WF) == ["fptshop", "long_chau"]  # #2540 R-1
     assert f"workflow:{WF}" in pack["intent_labels"]
     assert wf["description"].startswith("Điều chỉnh lương BHXH")
     assert _steps()["s09_approval"]["payload"]["summary"].startswith("Điều chỉnh lương BHXH")
@@ -117,7 +120,7 @@ def test_the_run_form_is_one_iso_run_date_and_two_stored_files():
 
 
 def test_no_step_is_a_model_one_read_call_and_approval_last():
-    compiled = compiled_definition(_pack(), WF)
+    compiled = compiled_definition(_pack(), WF, "long_chau")
     kinds = {op.get("kind") for s in compiled["steps"]
              for op in ((s.get("config") or {}).get("skill_spec") or {}).get("operations") or []}
     assert kinds and not kinds & MODEL_KINDS
@@ -150,9 +153,9 @@ def test_s01_sends_the_run_date_untouched_as_current_date():
     from services.runtime.workforce_seed import load_pack
 
     step = _steps()[S01]
-    assert (step["skill_ref"]["skill_id"], step["skill_ref"]["version"]) == SKILL
+    assert step["skill_ref"] == {"skill_id": SOURCE, "version": SKILL[1]}  # bound per tenant
     assert step["params"] == {"run_date": "${run_date}"}
-    [call] = [s for s in compiled_definition(_pack(), WF)["steps"]
+    [call] = [s for s in compiled_definition(_pack(), WF, "long_chau")["steps"]
               if s.get("activity") == "mcp_call"]
     assert (call["inputs"]["server"], call["inputs"]["tool"]) == (AEGIS, TOOL)
     assert call["inputs"]["arguments"] == {"currentDate": "${run_date}"}

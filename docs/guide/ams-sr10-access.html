@@ -64,7 +64,7 @@ th{background:var(--band); font-weight:600;}
 <body>
 <header class="hero">
   <p class="eyebrow">AMS · Quản trị truy cập · SR-10.1</p>
-  <h1>Cấp quyền Jira / Confluence / Tailieu — cách mới (SR-10.1 1.26.1)</h1>
+  <h1>Cấp quyền Jira / Confluence — cách mới (SR-10.1 2.0.0)</h1>
   <p>Một yêu cầu xin quyền giờ được tách thành một lượt cấp quyền riêng cho từng hệ thống.
      Confluence được cấp bằng <b>quyền space cho đúng người</b>, không còn thêm người vào group.</p>
   <div class="badges">
@@ -94,7 +94,7 @@ th{background:var(--band); font-weight:600;}
   <div class="tbl"><table>
     <tr><th>Trước (SR-10.1 1.25.0)</th><th>Bây giờ (1.26.1)</th></tr>
     <tr><td>Một lượt chạy, một phiếu duyệt cho mọi hệ thống; một phần lỗi làm cả lượt dừng.</td>
-        <td>SR-10.1 chỉ <b>tách yêu cầu</b>; mỗi hệ thống (Jira, Confluence, Tailieu) là một lượt
+        <td>SR-10.1 chỉ <b>tách yêu cầu</b>; mỗi hệ thống (Jira, Confluence) là một lượt
             <code>wf_ams_access_grant</code> riêng, có phiếu duyệt riêng, kết quả riêng.</td></tr>
     <tr><td>Confluence: thêm người vào một group AD. Nhiều lần "thêm" không có tác dụng thật.</td>
         <td>Confluence: cấp <b>quyền space</b> trực tiếp cho tài khoản (theo userKey), rồi đọc lại
@@ -108,7 +108,7 @@ th{background:var(--band); font-weight:600;}
 
 <section id="split">
   <h2>2. Một yêu cầu → mỗi hệ thống một lượt</h2>
-  <div class="flow" role="img" aria-label="Luồng: ticket hoặc chat vào SR-10.1, tách thành lượt Jira, Confluence, Tailieu, mỗi lượt gửi kết quả về WF-W1-04">
+  <div class="flow" role="img" aria-label="Luồng: ticket hoặc chat vào SR-10.1, tách thành lượt Jira, Confluence, mỗi lượt gửi kết quả về WF-W1-04">
     <div class="box"><b>Ticket / chat / AMS chủ động</b>WF-W1-01, chat hoặc form chạy SR-10.1 với cùng đầu vào như trước.</div>
     <div class="arrow" aria-hidden="true">→</div>
     <div class="box"><b>SR-10.1 (tách)</b>Xác định hệ thống được xin; nếu yêu cầu không nêu hệ thống nào thì hỏi AMS trên phiếu chọn.</div>
@@ -116,18 +116,18 @@ th{background:var(--band); font-weight:600;}
     <div class="kids">
       <div class="box"><b>Lượt Jira</b>Phiếu duyệt → cấp group/vai trò → đọc lại → bình luận → WF-W1-04.</div>
       <div class="box"><b>Lượt Confluence</b>Phiếu duyệt → cấp quyền space → đọc lại theo userKey → bình luận → WF-W1-04.</div>
-      <div class="box"><b>Lượt Tailieu</b>Phiếu duyệt → cấp group Tailieu → bình luận → WF-W1-04.</div>
     </div>
   </div>
   <ul>
     <li><b>Hệ thống được xin:</b> Jira khi có group Jira hoặc project Jira; Confluence khi có space
-        <i>hoặc</i> group Confluence; Tailieu khi có group Tailieu.</li>
+        <i>hoặc</i> group Confluence. Từ bản 2.0.0 (#2551) SR-10.1 không còn cấp quyền Tailieu:
+        yêu cầu Tailieu do AMS xử lý tay.</li>
     <li><b>Phiếu chọn hệ thống</b> chỉ hiện khi yêu cầu không nêu hệ thống nào. Phiếu này
-        <b>không cấp quyền</b>: AMS chọn Jira / Confluence / Tailieu ở ô «Hệ thống cần cấp».
+        <b>không cấp quyền</b>: AMS chọn Jira / Confluence ở ô «Hệ thống cần cấp».
         Duyệt mà không chọn gì ⇒ không tách lượt nào, lượt chạy ghi lý do.</li>
     <li>Lượt SR-10.1 kết thúc «Hoàn thành» với ghi chú nội bộ «Đã tách thành N lượt cấp quyền»
         (không bình luận lên Jira). Mỗi lượt con có mã riêng
-        <code>&lt;mã ticket&gt;:jira</code>, <code>:confluence</code>, <code>:tailieu</code>
+        <code>&lt;mã ticket&gt;:jira</code>, <code>:confluence</code>
         (không có ticket thì dùng mã lượt chạy), nên chạy lại không tạo lượt trùng.</li>
     <li>Một lượt lỗi <b>không chặn</b> lượt khác: Jira lỗi thì Confluence vẫn cấp bình thường.</li>
     <li>Trên phiếu của một lượt, AMS chỉ sửa được ô của hệ thống đó. Không đổi được tài khoản

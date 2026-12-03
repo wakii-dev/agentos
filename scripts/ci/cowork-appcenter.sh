@@ -1,0 +1,175 @@
+#!/usr/bin/env bash
+# scripts/ci/cowork-appcenter.sh — stage '4 · App Center' of the Jenkins job cowork-release-ci (agent MacStudio-iOS-Agent).
+# B 2026-11-23: the ci channel is distributed through the company App Center, like the mobile job
+# oneclickv4-mobile-build does for mRSA, with a .zip of the signed .app (made by cowork-macos-build.sh).
+#
+#   cowork-appcenter.sh --plan   validate the inputs and print the four planned calls. NO network, no secret.
+#   cowork-appcenter.sh          the real upload
+#
+# ENV (all by name only, nothing is echoed):
+#   COWORK_APPCENTER_URL      base URL of the App Center (http:// or https://). Held outside the repo (P7).
+#   COWORK_APPCENTER_APP_ID   AppId   COWORK_APPCENTER_OS_ID   OsId   (job parameters, no default)
+#   BUILD_NUMBER              Jenkins build number = VersionCode (integer)
+#   COWORK_RELEASE_NOTES      optional, default "RAI Cowork <version> (<7-char commit>)"
+#   COWORK_APPCENTER_FORCE    0 (default) | 1  -> IsForce / isForce / isShowPopup / isShowHeader
+#   COWORK_OUT_DIR            default ./out (reads rai-cowork-<version>-aarch64.zip, writes appcenter-evidence.json)
+#
+# Calls (same two headers on each: accept: application/json, X-Requested-With: XMLHttpRequest):
+#   1 GET  <base>/api/v1/distribute/link?AppId&OsId&VersionName&VersionCode  -> {link, path}   (retried)
+#   2 PUT  <link> octet-stream, success = HTTP 200 exactly                                     (retried)
+#   3 POST <base>/api/v2/version  multipart PathFileS3 ReleaseNotes VersionName VersionCode OsId AppId IsForce -> {id}
+#   4 PUT  <base>/api/v1/version/status/<id>  {"isForce","isShowPopup","isShowHeader"}
+# Calls 3 and 4 are never retried (a retried POST would register a duplicate version).
+# The pre-signed `link` is a secret: it is only ever handed to curl through a process-substitution config
+# (-K <(...)), never in argv, never in a log, never in the evidence. Never `set -x`.
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+OUT_DIR="${COWORK_OUT_DIR:-$REPO_ROOT/out}"
+PLAN=0
+
+die() { printf ' ✗ %s\n' "$*" >&2; exit 1; }
+say() { printf ' · %s\n' "$*"; }
+
+for arg in "$@"; do
+  case "$arg" in
+    --plan) PLAN=1 ;;
+    *) die "unknown argument: $arg" ;;
+  esac
+done
+
+# ── inputs ───────────────────────────────────────────────────────────────────
+BASE="${COWORK_APPCENTER_URL:-}"
+APP_ID="${COWORK_APPCENTER_APP_ID:-}"
+OS_ID="${COWORK_APPCENTER_OS_ID:-}"
+FORCE="${COWORK_APPCENTER_FORCE:-0}"
+CODE="${BUILD_NUMBER:-}"
+
+[ -n "$BASE" ] || die "appcenter_url_unset: COWORK_APPCENTER_URL is empty (job parameter)"
+case "$BASE" in
+  http://*|https://*) ;;
+  *) die "appcenter_url_invalid: COWORK_APPCENTER_URL must start with http:// or https://" ;;
+esac
+case "$BASE" in
+  *[[:space:]\"\\]*) die "appcenter_url_invalid: COWORK_APPCENTER_URL has a space, quote or backslash" ;;
+esac
+BASE="${BASE%/}"
+[ -n "$APP_ID" ] || die "appcenter_app_id_unset: COWORK_APPCENTER_APP_ID is empty (job parameter)"
+[ -n "$OS_ID" ] || die "appcenter_os_id_unset: COWORK_APPCENTER_OS_ID is empty (job parameter)"
+case "$APP_ID" in *[!A-Za-z0-9_-]*) die "appcenter_app_id_unset: COWORK_APPCENTER_APP_ID must match [A-Za-z0-9_-]+" ;; esac
+case "$OS_ID" in *[!A-Za-z0-9_-]*) die "appcenter_os_id_unset: COWORK_APPCENTER_OS_ID must match [A-Za-z0-9_-]+" ;; esac
+case "$CODE" in
+  ''|*[!0-9]*) die "appcenter_version_invalid: BUILD_NUMBER (VersionCode) must be an integer" ;;
+esac
+case "$FORCE" in
+  0) FORCE_JSON=false ;;
+  1) FORCE_JSON=true ;;
+  *) die "appcenter_version_invalid: COWORK_APPCENTER_FORCE must be 0 or 1" ;;
+esac
+
+ZIP=""
+for f in "$OUT_DIR"/rai-cowork-*-aarch64.zip; do
+  if [ -f "$f" ]; then
+    [ -z "$ZIP" ] || die "appcenter_zip_missing: more than one rai-cowork-*-aarch64.zip in $OUT_DIR"
+    ZIP="$f"
+  fi
+done
+[ -n "$ZIP" ] || die "appcenter_zip_missing: no $OUT_DIR/rai-cowork-<version>-aarch64.zip (stage 3 builds it)"
+ZIP_NAME="$(basename "$ZIP")"
+VERSION="${ZIP_NAME#rai-cowork-}"
+VERSION="${VERSION%-aarch64.zip}"
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+  || die "appcenter_version_invalid: version '$VERSION' taken from $ZIP_NAME is not x.y.z"
+
+COMMIT="$(git -C "$REPO_ROOT" rev-parse --short=7 HEAD 2>/dev/null || true)"
+NOTES="${COWORK_RELEASE_NOTES:-RAI Cowork $VERSION (${COMMIT:-unknown})}"
+ZIP_SHA="$(shasum -a 256 "$ZIP" | cut -d' ' -f1)"
+
+# ── --plan: nothing leaves this machine ──────────────────────────────────────
+if [ "$PLAN" = 1 ]; then
+  say "plan (no network): App Center upload of $ZIP_NAME"
+  say "version $VERSION, version code $CODE, app id $APP_ID, os id $OS_ID, force $FORCE_JSON"
+  say "zip sha256 $ZIP_SHA"
+  say "1 GET  <COWORK_APPCENTER_URL>/api/v1/distribute/link?AppId=$APP_ID&OsId=$OS_ID&VersionName=$VERSION&VersionCode=$CODE"
+  say "2 PUT  <pre-signed link> $ZIP_NAME (application/octet-stream, expect HTTP 200)"
+  say "3 POST <COWORK_APPCENTER_URL>/api/v2/version (PathFileS3, ReleaseNotes, VersionName, VersionCode, OsId, AppId, IsForce=$FORCE_JSON)"
+  say "4 PUT  <COWORK_APPCENTER_URL>/api/v1/version/status/<id> (isForce, isShowPopup, isShowHeader = $FORCE_JSON)"
+  exit 0
+fi
+
+command -v curl >/dev/null || die "appcenter_link_failed: curl is not on PATH"
+command -v python3 >/dev/null || die "appcenter_link_failed: python3 is not on PATH"
+
+H1='accept: application/json'
+H2='X-Requested-With: XMLHttpRequest'
+
+json_field() {  # json_field <key> (body on stdin) -> value or empty; never fails
+  python3 -I -c 'import json,sys
+try:
+    d = json.load(sys.stdin)
+    v = d.get(sys.argv[1]) if isinstance(d, dict) else None
+except Exception:
+    v = None
+print("" if v is None else v)' "$1" 2>/dev/null || true
+}
+
+write_evidence() {  # write_evidence <s3 path> <version id> <status_set true|false>
+  mkdir -p "$OUT_DIR"
+  python3 -I -c 'import json,sys,datetime
+a = sys.argv
+json.dump({"version": a[2], "version_code": int(a[3]), "app_id": a[4], "os_id": a[5], "s3_path": a[6],
+           "zip": a[7], "zip_sha256": a[8], "version_id": a[9], "status_set": a[10] == "true",
+           "force": a[11] == "true", "at": datetime.datetime.now(datetime.timezone.utc).isoformat()},
+          open(a[1], "w"), indent=2)' "$OUT_DIR/appcenter-evidence.json" "$VERSION" "$CODE" "$APP_ID" "$OS_ID" \
+    "$1" "$ZIP_NAME" "$ZIP_SHA" "$2" "$3" "$FORCE_JSON"
+}
+
+# ── 1 GET link (retried) ─────────────────────────────────────────────────────
+say "1/4 requesting an upload link for $VERSION ($CODE)"
+URL1="$BASE/api/v1/distribute/link?AppId=$APP_ID&OsId=$OS_ID&VersionName=$VERSION&VersionCode=$CODE"
+body1="$(curl -sS -f --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 60 \
+  -H "$H1" -H "$H2" -K <(printf 'url = "%s"\n' "$URL1") 2>/dev/null)" \
+  || die "appcenter_link_failed: GET distribute/link failed"
+LINK="$(printf '%s' "$body1" | json_field link)"
+S3PATH="$(printf '%s' "$body1" | json_field path)"
+[ -n "$LINK" ] && [ -n "$S3PATH" ] || die "appcenter_link_bad_response: the response has no link and path"
+case "$LINK" in
+  http://*|https://*) ;;
+  *) die "appcenter_link_bad_response: link is not an http(s) URL" ;;
+esac
+case "$LINK" in
+  *[[:space:]\"\\]*) die "appcenter_link_bad_response: link has a space, quote or backslash" ;;
+esac
+say "link received, s3 path: $S3PATH"
+
+# ── 2 PUT the zip to the pre-signed link (retried) ───────────────────────────
+say "2/4 uploading $ZIP_NAME"
+status="$(curl -sS --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 1800 \
+  --request PUT -H 'Content-Type: application/octet-stream' --data-binary "@$ZIP" \
+  -o /dev/null -w '%{http_code}' -K <(printf 'url = "%s"\n' "$LINK") 2>/dev/null)" || status=000
+unset LINK body1
+[ "$status" = 200 ] || die "appcenter_upload_failed: the upload answered HTTP $status (expected 200)"
+say "upload done (HTTP 200)"
+
+# ── 3 POST the version (never retried) ───────────────────────────────────────
+say "3/4 registering the version"
+body3="$(curl -sS -f --connect-timeout 15 --max-time 120 --request POST -H "$H1" -H "$H2" \
+  --form-string "PathFileS3=$S3PATH" --form-string "ReleaseNotes=$NOTES" \
+  --form-string "VersionName=$VERSION" --form-string "VersionCode=$CODE" \
+  --form-string "OsId=$OS_ID" --form-string "AppId=$APP_ID" --form-string "IsForce=$FORCE_JSON" \
+  -K <(printf 'url = "%s"\n' "$BASE/api/v2/version") 2>/dev/null)" \
+  || die "appcenter_version_failed: POST api/v2/version failed (not retried: check the App Center before running again)"
+VID="$(printf '%s' "$body3" | json_field id)"
+[ -n "$VID" ] || die "appcenter_version_bad_response: the response has no id (not retried: check the App Center)"
+case "$VID" in *[!A-Za-z0-9_-]*) die "appcenter_version_bad_response: the version id has unexpected characters" ;; esac
+write_evidence "$S3PATH" "$VID" false
+
+# ── 4 PUT the status (never retried) ─────────────────────────────────────────
+say "4/4 setting the version status (force=$FORCE_JSON)"
+STATUS_BODY="{\"isForce\":$FORCE_JSON,\"isShowPopup\":$FORCE_JSON,\"isShowHeader\":$FORCE_JSON}"
+curl -sS -f --connect-timeout 15 --max-time 60 --request PUT -H "$H1" -H "$H2" \
+  -H 'Content-Type: application/json' --data "$STATUS_BODY" \
+  -K <(printf 'url = "%s"\n' "$BASE/api/v1/version/status/$VID") >/dev/null 2>&1 \
+  || die "appcenter_status_failed: PUT version/status/$VID failed (the version $VID is registered)"
+write_evidence "$S3PATH" "$VID" true
+say "App Center: version $VERSION ($CODE) registered as id $VID"

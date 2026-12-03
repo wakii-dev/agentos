@@ -11,36 +11,24 @@
     "kind": "ho_shared",
     "tenant_params": {
       "fptshop": {
+        "hr_12c_shop_code": "null",
+        "hr_inside": "ict_inside_hr",
+        "hr_long_leave": "ict_hr_long_leave",
+        "hr_maternity": "ict_hr_maternity",
         "ssc_company": "FPTSHOP"
       },
       "long_chau": {
+        "hr_12c_shop_code": "shopOrganCode",
+        "hr_inside": "lc_inside_hr",
+        "hr_long_leave": "lc_hr_long_leave",
+        "hr_maternity": "lc_inside_hr",
         "ssc_company": "LONGCHAU"
       }
     },
     "tenants": [
       "fptshop",
       "long_chau"
-    ],
-    "workflow_tenants": {
-      "wf_hr_12a": [
-        "long_chau"
-      ],
-      "wf_hr_12b": [
-        "long_chau"
-      ],
-      "wf_hr_12c": [
-        "long_chau"
-      ],
-      "wf_hr_12d": [
-        "long_chau"
-      ],
-      "wf_hr_12e": [
-        "long_chau"
-      ],
-      "wf_hr_12f": [
-        "long_chau"
-      ]
-    }
+    ]
   },
   "intent_labels": [
     "workflow:wf_hr_08",
@@ -98,6 +86,33 @@
     },
     {
       "allow_tools": [
+        "getFirstContractEmployees",
+        "getResignedEmployees",
+        "getSalaryChangeEmployees"
+      ],
+      "base_url": "http://mcp-mock-ict-inside-hr.agentos.svc.cluster.local:8000/mcp/ict-inside-hr",
+      "delegation_level": "L0",
+      "display_name": "Inside FPT Shop — nghỉ việc, HĐLĐ đầu, đổi lương",
+      "server_key": "ict-inside-hr",
+      "timeout_s": 30,
+      "token_strategy": "user",
+      "transport": "aegis"
+    },
+    {
+      "allow_tools": [
+        "getMaternityEndEmployees",
+        "getMaternityLeaveEmployees"
+      ],
+      "base_url": "http://mcp-mock-ict-hr-maternity.agentos.svc.cluster.local:8000/mcp/ict-hr-maternity",
+      "delegation_level": "L0",
+      "display_name": "Inside FPT Shop — nghỉ thai sản, hết thai sản",
+      "server_key": "ict-hr-maternity",
+      "timeout_s": 30,
+      "token_strategy": "user",
+      "transport": "aegis"
+    },
+    {
+      "allow_tools": [
         "getLongLeaveEmployees"
       ],
       "base_url": "http://mcp-mock-lc-hr-long-leave.agentos.svc.cluster.local:8000/mcp/lc-hr-long-leave",
@@ -107,10 +122,22 @@
       "timeout_s": 30,
       "token_strategy": "user",
       "transport": "aegis"
+    },
+    {
+      "allow_tools": [
+        "getLongLeaveEmployees"
+      ],
+      "base_url": "http://mcp-mock-ict-hr-long-leave.agentos.svc.cluster.local:8000/mcp/ict-hr-long-leave",
+      "delegation_level": "L0",
+      "display_name": "Inside FPT Shop — nghỉ ốm / không lương >14 ngày",
+      "server_key": "ict-hr-long-leave",
+      "timeout_s": 30,
+      "token_strategy": "user",
+      "transport": "aegis"
     }
   ],
   "pack_id": "hr-h6-social-insurance",
-  "pack_version": "1.5.0",
+  "pack_version": "1.6.0",
   "requested_by": "khoipd",
   "schema": 2,
   "tables": [
@@ -659,7 +686,7 @@
               "to_date": "${to_date}"
             },
             "skill_ref": {
-              "skill_id": "mcp_lc_inside_hr_get_resigned_employees",
+              "skill_id": "mcp_${tenant.hr_inside}_get_resigned_employees",
               "version": "1.0.0"
             },
             "title": "Lấy người nghỉ việc trong kỳ từ Inside",
@@ -1149,6 +1176,7 @@
             "depends_on": [
               "s08_fill"
             ],
+            "guard": "s08_fill.report.row_count > 0",
             "id": "s09_approval",
             "payload": {
               "approver_hint": "HR QHLĐ-BHXH xem file D02-LT và các dòng có Ghi chú lỗi trước khi duyệt; nhân viên số không nộp BHXH.",
@@ -1161,7 +1189,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_hr_12a"
       },
-      "description": "Giảm BHXH do nghỉ việc (mẫu D02-LT): lấy danh sách nhân viên nghỉ việc trong kỳ từ Inside (aegis lc-inside-hr), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tra chức danh khai BHXH, giải mã tỷ lệ đóng, tra Mã Vùng BHXH và vùng BHXH theo mã phường wardCode, chuẩn hoá địa chỉ nơi làm việc, tính các cột vàng của mẫu D02-LT, kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày (tạm chưa chạy theo lịch).",
+      "description": "Giảm BHXH do nghỉ việc (mẫu D02-LT): lấy danh sách nhân viên nghỉ việc trong kỳ từ Inside (aegis lc-inside-hr ở Long Châu, ict-inside-hr ở FPT Shop), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tra chức danh khai BHXH, giải mã tỷ lệ đóng, tra Mã Vùng BHXH và vùng BHXH theo mã phường wardCode, chuẩn hoá địa chỉ nơi làm việc, tính các cột vàng của mẫu D02-LT, kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày (tạm chưa chạy theo lịch).",
       "domain": "hr",
       "golden": "services/tests/fixtures/workflow_golden/wf_hr_12a.jsonl",
       "id": "wf_hr_12a",
@@ -1194,7 +1222,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.5.0"
+      "version": "2.5.1"
     },
     {
       "data_classes": [
@@ -1262,7 +1290,7 @@
               "to_date": "${to_date}"
             },
             "skill_ref": {
-              "skill_id": "mcp_lc_inside_hr_get_maternity_leave_employees",
+              "skill_id": "mcp_${tenant.hr_maternity}_get_maternity_leave_employees",
               "version": "1.0.0"
             },
             "title": "Lấy người nghỉ thai sản trong kỳ từ Inside",
@@ -1752,6 +1780,7 @@
             "depends_on": [
               "s08_fill"
             ],
+            "guard": "s08_fill.report.row_count > 0",
             "id": "s09_approval",
             "payload": {
               "approver_hint": "HR QHLĐ-BHXH xem file D02-LT và các dòng có Ghi chú lỗi trước khi duyệt; nhân viên số không nộp BHXH.",
@@ -1764,7 +1793,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_hr_12b"
       },
-      "description": "Giảm BHXH do nghỉ thai sản (mẫu D02-LT): lấy danh sách nhân viên nghỉ thai sản trong kỳ từ Inside (aegis lc-inside-hr, getMaternityLeaveEmployees), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tra chức danh khai BHXH, giải mã tỷ lệ đóng, tra Mã Vùng BHXH và vùng BHXH theo mã phường wardCode, chuẩn hoá địa chỉ nơi làm việc, tính các cột vàng của mẫu D02-LT (Kết thúc đóng = đúng ngày nghỉ thai sản, không cộng 1; Lý do = 2), kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày nghỉ thai sản (tạm chưa chạy theo lịch).",
+      "description": "Giảm BHXH do nghỉ thai sản (mẫu D02-LT): lấy danh sách nhân viên nghỉ thai sản trong kỳ từ Inside (aegis lc-inside-hr ở Long Châu, ict-hr-maternity ở FPT Shop, getMaternityLeaveEmployees), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tra chức danh khai BHXH, giải mã tỷ lệ đóng, tra Mã Vùng BHXH và vùng BHXH theo mã phường wardCode, chuẩn hoá địa chỉ nơi làm việc, tính các cột vàng của mẫu D02-LT (Kết thúc đóng = đúng ngày nghỉ thai sản, không cộng 1; Lý do = 2), kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày nghỉ thai sản (tạm chưa chạy theo lịch).",
       "domain": "hr",
       "golden": "services/tests/fixtures/workflow_golden/wf_hr_12b.jsonl",
       "id": "wf_hr_12b",
@@ -1797,7 +1826,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.3.0"
+      "version": "1.3.1"
     },
     {
       "data_classes": [
@@ -1864,7 +1893,7 @@
               "to_date": "${to_date}"
             },
             "skill_ref": {
-              "skill_id": "mcp_lc_inside_hr_get_first_contract_employees",
+              "skill_id": "mcp_${tenant.hr_inside}_get_first_contract_employees",
               "version": "1.0.0"
             },
             "title": "Lấy nhân viên ký HĐLĐ lần đầu trong kỳ từ Inside",
@@ -2070,6 +2099,10 @@
                 {
                   "as": "bat_buoc_so_so_bhxh",
                   "expr": "false"
+                },
+                {
+                  "as": "ma_shop",
+                  "expr": "${tenant.hr_12c_shop_code}"
                 }
               ]
             },
@@ -2077,7 +2110,7 @@
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
-            "title": "Cột riêng của HR-12c: ngày hiệu lực (X), phương án (AB), ngày ký QĐ (AD); số QĐ (AC) và chưa có sổ (AG) để trống",
+            "title": "Cột riêng của HR-12c: ngày hiệu lực (X), phương án (AB), ngày ký QĐ (AD); số QĐ (AC) và chưa có sổ (AG) để trống; mã shop / bộ phận (BO, chỉ Long Châu)",
             "type": "ai_generated"
           },
           {
@@ -2515,6 +2548,10 @@
                 {
                   "as": "ghi_chu",
                   "field": "ghi_chu"
+                },
+                {
+                  "as": "ma_shop",
+                  "field": "ma_shop"
                 }
               ]
             },
@@ -2536,12 +2573,15 @@
             "params": {
               "filename": "d02-lt-increase-new-contract.xlsx",
               "mode": "marker",
+              "optional_columns": [
+                "ma_shop"
+              ],
               "sheet": "Tăng BHXH",
               "template_input": "bhxh_template"
             },
             "skill_ref": {
               "skill_id": "template_report_fill",
-              "version": "1.2.0"
+              "version": "1.4.0"
             },
             "title": "Điền D02-LT vào file mẫu của HR (ô đánh dấu)",
             "type": "ai_generated"
@@ -2551,6 +2591,7 @@
             "depends_on": [
               "s08_fill"
             ],
+            "guard": "s08_fill.report.row_count > 0",
             "id": "s09_approval",
             "payload": {
               "approver_hint": "HR QHLĐ-BHXH xem file D02-LT chiều tăng và các dòng có Ghi chú lỗi (cột BN) trước khi duyệt; nhân viên số không nộp BHXH.",
@@ -2563,7 +2604,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_hr_12c"
       },
-      "description": "Tăng BHXH do ký HĐLĐ lần đầu (mẫu D02-LT): lấy danh sách nhân viên ký hợp đồng lao động lần đầu trong kỳ từ Inside (aegis lc-inside-hr), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm và nơi KCB theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tính các cột vàng của mẫu D02-LT chiều tăng (ngày hiệu lực, phương án TM/TL theo cờ đóng BHXH 2 nơi, tỷ lệ, đối tượng, địa chỉ và phường thường trú, số điện thoại), kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú lỗi), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày.",
+      "description": "Tăng BHXH do ký HĐLĐ lần đầu (mẫu D02-LT): lấy danh sách nhân viên ký hợp đồng lao động lần đầu trong kỳ từ Inside (aegis lc-inside-hr ở Long Châu, ict-inside-hr ở FPT Shop), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm và nơi KCB theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tính các cột vàng của mẫu D02-LT chiều tăng (ngày hiệu lực, phương án TM/TL theo cờ đóng BHXH 2 nơi, tỷ lệ, đối tượng, địa chỉ và phường thường trú, số điện thoại), kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú lỗi), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày.",
       "domain": "hr",
       "golden": "services/tests/fixtures/workflow_golden/wf_hr_12c.jsonl",
       "id": "wf_hr_12c",
@@ -2595,7 +2636,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.1"
+      "version": "1.2.0"
     },
     {
       "data_classes": [
@@ -2663,7 +2704,7 @@
               "to_date": "${to_date}"
             },
             "skill_ref": {
-              "skill_id": "mcp_lc_inside_hr_get_maternity_end_employees",
+              "skill_id": "mcp_${tenant.hr_maternity}_get_maternity_end_employees",
               "version": "1.0.0"
             },
             "title": "Lấy nhân viên hết nghỉ thai sản trong kỳ từ Inside",
@@ -3350,6 +3391,7 @@
             "depends_on": [
               "s08_fill"
             ],
+            "guard": "s08_fill.report.row_count > 0",
             "id": "s09_approval",
             "payload": {
               "approver_hint": "HR QHLĐ-BHXH xem file D02-LT chiều tăng và các dòng có Ghi chú lỗi (cột BN) trước khi duyệt; nhân viên số không nộp BHXH.",
@@ -3362,7 +3404,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_hr_12d"
       },
-      "description": "Tăng BHXH do nghỉ thai sản đi làm lại (mẫu D02-LT): lấy danh sách nhân viên hết nghỉ thai sản trong kỳ từ Inside (aegis lc-inside-hr), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm và nơi KCB theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tính các cột vàng của mẫu D02-LT chiều tăng (ngày hiệu lực và ngày ký QĐ = ngày hết thai sản + 1, phương án TM/TL theo cờ đóng BHXH 2 nơi, tỷ lệ, đối tượng, địa chỉ và phường thường trú, số điện thoại), kiểm từng dòng (thiếu số sổ BHXH và các lỗi khác ghi vào cột Ghi chú lỗi), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày (theo ngày hết thai sản).",
+      "description": "Tăng BHXH do nghỉ thai sản đi làm lại (mẫu D02-LT): lấy danh sách nhân viên hết nghỉ thai sản trong kỳ từ Inside (aegis lc-inside-hr ở Long Châu, ict-hr-maternity ở FPT Shop), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm và nơi KCB theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tính các cột vàng của mẫu D02-LT chiều tăng (ngày hiệu lực và ngày ký QĐ = ngày hết thai sản + 1, phương án TM/TL theo cờ đóng BHXH 2 nơi, tỷ lệ, đối tượng, địa chỉ và phường thường trú, số điện thoại), kiểm từng dòng (thiếu số sổ BHXH và các lỗi khác ghi vào cột Ghi chú lỗi), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày (theo ngày hết thai sản).",
       "domain": "hr",
       "golden": "services/tests/fixtures/workflow_golden/wf_hr_12d.jsonl",
       "id": "wf_hr_12d",
@@ -3395,7 +3437,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.1.1"
     },
     {
       "data_classes": [
@@ -3455,7 +3497,7 @@
               "run_date": "${run_date}"
             },
             "skill_ref": {
-              "skill_id": "mcp_lc_inside_hr_get_salary_change_employees",
+              "skill_id": "mcp_${tenant.hr_inside}_get_salary_change_employees",
               "version": "1.0.0"
             },
             "title": "Lấy nhân viên đổi lương chức danh từ Inside theo ngày chạy",
@@ -4085,6 +4127,7 @@
             "depends_on": [
               "s08_fill"
             ],
+            "guard": "s08_fill.report.row_count > 0",
             "id": "s09_approval",
             "payload": {
               "approver_hint": "HR QHLĐ-BHXH xem file điều chỉnh lương BHXH và các dòng có Ghi chú lỗi (cột BO) trước khi duyệt; nhân viên số không nộp BHXH.",
@@ -4097,7 +4140,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_hr_12e"
       },
-      "description": "Điều chỉnh lương BHXH (mẫu D02-LT, phương án DC): lấy danh sách nhân viên có lương chức danh tháng N khác tháng N-1 từ Inside (aegis lc-inside-hr, theo ngày chạy), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tra chức danh khai BHXH, giải mã tỷ lệ đóng, tra Mã Vùng BHXH theo mã phường wardCode, chuẩn hoá địa chỉ nơi làm việc, tính các cột vàng của mẫu điều chỉnh lương (ngày hiệu lực và ngày ký = ngày 01 tháng N, tháng N là tháng trước tháng chạy; lương tháng N và N-1; đối tượng theo tỷ lệ đóng; địa chỉ và phường thường trú), kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú lỗi BO), điền vào file mẫu điều chỉnh lương đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với ngày chạy (ngày 16 hằng tháng).",
+      "description": "Điều chỉnh lương BHXH (mẫu D02-LT, phương án DC): lấy danh sách nhân viên có lương chức danh tháng N khác tháng N-1 từ Inside (aegis lc-inside-hr ở Long Châu, ict-inside-hr ở FPT Shop, theo ngày chạy), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tra chức danh khai BHXH, giải mã tỷ lệ đóng, tra Mã Vùng BHXH theo mã phường wardCode, chuẩn hoá địa chỉ nơi làm việc, tính các cột vàng của mẫu điều chỉnh lương (ngày hiệu lực và ngày ký = ngày 01 tháng N, tháng N là tháng trước tháng chạy; lương tháng N và N-1; đối tượng theo tỷ lệ đóng; địa chỉ và phường thường trú), kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú lỗi BO), điền vào file mẫu điều chỉnh lương đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với ngày chạy (ngày 16 hằng tháng).",
       "domain": "hr",
       "golden": "services/tests/fixtures/workflow_golden/wf_hr_12e.jsonl",
       "id": "wf_hr_12e",
@@ -4130,7 +4173,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.1"
+      "version": "1.0.2"
     },
     {
       "data_classes": [
@@ -4198,7 +4241,7 @@
               "run_year": "${run_year}"
             },
             "skill_ref": {
-              "skill_id": "mcp_lc_hr_long_leave_get_long_leave_employees",
+              "skill_id": "mcp_${tenant.hr_long_leave}_get_long_leave_employees",
               "version": "1.0.0"
             },
             "title": "Lấy nhân viên nghỉ ốm / không lương trong tháng từ Inside",
@@ -4793,6 +4836,7 @@
             "depends_on": [
               "s08_fill"
             ],
+            "guard": "s08_fill.report.row_count > 0",
             "id": "s09_approval",
             "payload": {
               "approver_hint": "HR QHLĐ-BHXH xem file D02-LT và các dòng có Ghi chú lỗi (cột AJ) trước khi duyệt; nhân viên số không nộp BHXH.",
@@ -4805,7 +4849,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_hr_12f"
       },
-      "description": "Giảm BHXH do nghỉ ốm dài ngày hoặc nghỉ không lương trên 14 ngày (mẫu D02-LT, phương án OF / KL): lấy danh sách nhân viên nghỉ ốm (ODS) hoặc nghỉ không lương (OKL) của tháng chạy từ Inside (aegis lc-inside-hr, theo tháng và năm), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tra chức danh khai BHXH, giải mã tỷ lệ đóng, tra Mã Vùng BHXH theo mã phường wardCode, chuẩn hoá địa chỉ nơi làm việc, tính các cột vàng (ngày bắt đầu nghỉ, tháng kỳ chạy, phương án OF / KL theo loại nghỉ), kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú AJ, gồm kiểm CCCD đủ 12 số), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay, chọn tháng và năm.",
+      "description": "Giảm BHXH do nghỉ ốm dài ngày hoặc nghỉ không lương trên 14 ngày (mẫu D02-LT, phương án OF / KL): lấy danh sách nhân viên nghỉ ốm (ODS) hoặc nghỉ không lương (OKL) của tháng chạy từ Inside (aegis lc-hr-long-leave ở Long Châu, ict-hr-long-leave ở FPT Shop, theo tháng và năm), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tra chức danh khai BHXH, giải mã tỷ lệ đóng, tra Mã Vùng BHXH theo mã phường wardCode, chuẩn hoá địa chỉ nơi làm việc, tính các cột vàng (ngày bắt đầu nghỉ, tháng kỳ chạy, phương án OF / KL theo loại nghỉ), kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú AJ, gồm kiểm CCCD đủ 12 số), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay, chọn tháng và năm.",
       "domain": "hr",
       "golden": "services/tests/fixtures/workflow_golden/wf_hr_12f.jsonl",
       "id": "wf_hr_12f",
@@ -4839,7 +4883,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.1"
+      "version": "1.0.2"
     }
   ]
 }

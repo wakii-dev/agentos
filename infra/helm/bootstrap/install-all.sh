@@ -39,8 +39,8 @@
 #       values-dev-eks.yaml and re-deploy them (scripts/deploy-fast.sh --target eks --helm …).
 #   DEV_EKS_TRUST_PROXY_HOPS: trusted proxy hops in front of api + BFF (AGENTOS_TRUST_PROXY_HOPS
 #     / AGENTOS_BFF_TRUST_PROXY_HOPS, measured per env; unset ⇒ not rendered, old behaviour).
-#   COWORK_FEED_SCHEME / COWORK_FEED_HOST: upstream of the Cowork update feed (step 10b;
-#     unset ⇒ the in-cluster MinIO as today). See infra/k8s/local/cowork-updates.yaml header.
+#   COWORK_FEED_HOST / _SCHEME / _BUCKET: upstream of the Cowork update feed (step 10b; all unset
+#     ⇒ the non-prod S3 bucket; COWORK_FEED_HOST= (empty) ⇒ in-cluster MinIO).
 set -euo pipefail
 
 TARGET="eks"
@@ -217,6 +217,12 @@ open(sys.argv[1],"w").write(Fernet.generate_key().decode())' "$raw/vault_key" )
       --dry-run=client -o yaml | kc apply -f - >/dev/null
   fi
   pw() { cat "$raw/$1"; }
+  # Optional key, NOT in EKS_SECRET_KEYS: a Keycloak-issued client secret must never be generated
+  # here. Empty ⇒ the embed SSO exchange stays off (503 embed_misconfigured). Spec
+  # kb-chat-mobile-embed T-6; set it with `kubectl patch secret … kc_embed_client` after
+  # infra/keycloak/provision-embed-client.py --apply.
+  local embed_secret=""
+  embed_secret="$(kc get secret "$EKS_SECRET_NAME" -n "$INFRA_NS" -o 'jsonpath={.data.kc_embed_client}' 2>/dev/null | base64 -d 2>/dev/null || true)"
   ( umask 077
     printf 'auth:\n  postgresPassword: "%s"\n  password: "%s"\n' "$(pw pg_postgres)" "$(pw pg_app)" \
       > "$SECRETS_DIR/postgres.values.yaml"
@@ -233,8 +239,8 @@ open(sys.argv[1],"w").write(Fernet.generate_key().decode())' "$raw/vault_key" )
     db="postgresql://${cred}@postgres-postgresql.${INFRA_NS}.svc.cluster.local:5432/agentos"
     # The api PRESIGNS S3 URLs (edge uploads, downloads): it needs the SAME MinIO pair as
     # the worker — without it it signs with the code default and MinIO answers 403.
-    printf 'secrets:\n  AGENTOS_DB_URL: "%s"\n  AGENTOS_S3_ACCESS_KEY: "minioadmin"\n  AGENTOS_S3_SECRET_KEY: "%s"\n  AGENTOS_FPTCHAT_BOT_TOKEN: "%s"\n  AGENTOPS_VAULT_KEY: "%s"\n  BROWSER_WORKER_INTERNAL_TOKEN: "%s"\n  AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET: "%s"\n  AGENTOS_EDGE_SIGNING_KEY: "%s"\n' \
-      "$db" "$(pw minio_root)" "$(pw fptchat_bot_token)" "$(pw vault_key)" "$(pw browser_internal_token)" "$(pw kc_admin_client)" "$(pw edge_signing_seed)" \
+    printf 'secrets:\n  AGENTOS_DB_URL: "%s"\n  AGENTOS_S3_ACCESS_KEY: "minioadmin"\n  AGENTOS_S3_SECRET_KEY: "%s"\n  AGENTOS_FPTCHAT_BOT_TOKEN: "%s"\n  AGENTOPS_VAULT_KEY: "%s"\n  BROWSER_WORKER_INTERNAL_TOKEN: "%s"\n  AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET: "%s"\n  AGENTOS_EDGE_SIGNING_KEY: "%s"\n  AGENTOS_EMBED_KEYCLOAK_CLIENT_SECRET: "%s"\n' \
+      "$db" "$(pw minio_root)" "$(pw fptchat_bot_token)" "$(pw vault_key)" "$(pw browser_internal_token)" "$(pw kc_admin_client)" "$(pw edge_signing_seed)" "$embed_secret" \
       > "$SECRETS_DIR/agentos-api.secret.yaml"
     printf 'secrets:\n  AGENTOS_DB_URL: "%s"\n  AGENTOS_S3_ACCESS_KEY: "minioadmin"\n  AGENTOS_S3_SECRET_KEY: "%s"\n  AGENTOPS_VAULT_KEY: "%s"\n  AGENTOS_KEYCLOAK_CLIENT_SECRET_FPTSHOP: "%s"\n  AGENTOS_KEYCLOAK_CLIENT_SECRET_LONG_CHAU: "%s"\n  AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET: "%s"\n  BROWSER_WORKER_INTERNAL_TOKEN: "%s"\n  ANTHROPIC_API_KEY: ""\n  AGENTOS_EDGE_SIGNING_KEY: "%s"\n' \
       "$db" "$(pw minio_root)" "$(pw vault_key)" "$(pw kc_runtime_fptshop)" "$(pw kc_runtime_longchau)" \
@@ -456,26 +462,29 @@ if ! kc exec -n "$APP_NS" deploy/agentos-api -c api -- \
   kc rollout status deploy/agentos-api -n "$APP_NS" --timeout=6m
 fi
 
-# 10b. RAI Cowork update feed — read-only front door to MinIO bucket
-# cowork-releases/updates (infra/k8s/local/cowork-updates.yaml). The bucket itself is
-# created by scripts/cowork-release.sh on the first release (mc runs inside the MinIO
-# pod, so root credentials never leave it).
-# Upstream swap (spec prod-istio-routing T-7): COWORK_FEED_HOST (host[:port]) and
-# COWORK_FEED_SCHEME (http|https, default http) replace the documented anchors of the manifest
-# (its header); unset ⇒ the manifest as committed (in-cluster MinIO). An https/external upstream
-# also needs a NetworkPolicy egress rule for it (the manifest's egress allows MinIO :9000 only) —
-# a prod concern, not created here; this cluster does not enforce policies today.
+# 10b. RAI Cowork update feed — read-only front door (infra/k8s/local/cowork-updates.yaml) to the
+# bucket the release job writes. Default = the non-prod S3 bucket of job cowork-release-ci (ITBU-12996;
+# anonymous s3:GetObject on updates/*). COWORK_FEED_HOST= (empty) keeps the manifest's in-cluster MinIO.
+# The three values replace the documented anchors of the manifest (its header; spec prod-istio-routing
+# T-7). An external upstream also needs a NetworkPolicy egress rule (the manifest allows MinIO :9000
+# only) — not created here; this cluster does not enforce policies today.
+if [ -z "${COWORK_FEED_HOST+set}${COWORK_FEED_SCHEME:-}${COWORK_FEED_BUCKET:-}" ]; then
+  COWORK_FEED_HOST=s3-han02.fptcloud.com COWORK_FEED_SCHEME=https COWORK_FEED_BUCKET=agentos-cowork-releases-nonprod
+fi
 COWORK_SED=(-e "s#host: agentos.test#host: $DEV_EKS_HOST#")
 if [ -n "${COWORK_FEED_HOST:-}" ]; then
-  COWORK_FEED_SCHEME="${COWORK_FEED_SCHEME:-http}"
+  COWORK_FEED_SCHEME="${COWORK_FEED_SCHEME:-http}" COWORK_FEED_BUCKET="${COWORK_FEED_BUCKET:-cowork-releases}"
   case "$COWORK_FEED_SCHEME" in http|https) ;; *) die "COWORK_FEED_SCHEME must be http or https" ;; esac
   printf '%s' "$COWORK_FEED_HOST" | grep -E >/dev/null '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$' \
     || die "COWORK_FEED_HOST='$COWORK_FEED_HOST' is not host[:port]"
+  printf '%s' "$COWORK_FEED_BUCKET" | grep -E >/dev/null '^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$' \
+    || die "COWORK_FEED_BUCKET='$COWORK_FEED_BUCKET' is not a bucket name"
   COWORK_SED+=(-e "s#proxy_pass http://minio.agentos-infra.svc.cluster.local:9000/#proxy_pass $COWORK_FEED_SCHEME://$COWORK_FEED_HOST/#"
-               -e "s#\"minio.agentos-infra.svc.cluster.local:9000\";#\"$COWORK_FEED_HOST\";#")
-  say "Cowork update feed upstream: $COWORK_FEED_SCHEME://$COWORK_FEED_HOST"
-elif [ -n "${COWORK_FEED_SCHEME:-}" ]; then
-  die "COWORK_FEED_SCHEME is set but COWORK_FEED_HOST is empty"
+               -e "s#\"minio.agentos-infra.svc.cluster.local:9000\";#\"$COWORK_FEED_HOST\";#"
+               -e "s#/cowork-releases/updates/;#/$COWORK_FEED_BUCKET/updates/;#")
+  say "Cowork update feed upstream: $COWORK_FEED_SCHEME://$COWORK_FEED_HOST/$COWORK_FEED_BUCKET"
+elif [ -n "${COWORK_FEED_SCHEME:-}${COWORK_FEED_BUCKET:-}" ]; then
+  die "COWORK_FEED_SCHEME / COWORK_FEED_BUCKET is set but COWORK_FEED_HOST is empty"
 fi
 say "Apply Cowork update feed (/cowork/updates — GET/HEAD only)"
 sed "${COWORK_SED[@]}" "$REPO_ROOT/infra/k8s/local/cowork-updates.yaml" | kc apply -n "$APP_NS" -f -

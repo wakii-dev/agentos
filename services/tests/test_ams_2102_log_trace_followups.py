@@ -341,6 +341,8 @@ def test_only_log_trace_references_a_soft_read_definition():
                  for w in ("wf_ams_inc_14_1", "wf_ams_sr_24_1")}
     reviewed |= {"ams-w3-finance-reconciliation.json:wf_ams_inc_12_1",
                  "authoring/blocks/ams_ticket_fields.json"}
+    # #2465 SR-04.2: s00a → s00b ticket_unread → s01c state missing_info → W1-04 says why
+    reviewed |= {"ams-w5-customer-vaccination-data.json:wf_ams_sr_04_2"}
     reviewed |= {f"ams-w4-channel-integration-check.json:{w}"
                  for w in ("wf_ams_inc_02_1", "wf_ams_inc_02_2", "wf_ams_inc_02_3")}
     reviewed |= {"drafts/ams-w2-order-payment-investigation.json:wf_ams_inc_14_1",

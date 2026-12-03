@@ -620,7 +620,7 @@ const FAILED: FailedRunItem = {
   workflow_id: "wf_ams_inc_03_1", workflow_name: "Đơn hàng TTOL thành công không đẩy thẳng shop (INC-03.1)",
   run_id: "run_f1", summary_code: "schema", summary_step: "s03a_get_order_history",
   summary_tool: "lc-rsa-order-read.getOrderHistory", hint_code: null, hint_system: null, hint_person: null,
-  can_act: true, created_at: "2026-11-20T09:12:00Z",
+  can_act: true, created_at: "2026-11-20T09:12:00Z", kind: "system",
 };
 
 describe("ApprovalsPage — tab Chạy lỗi (spec approvals-rejected-block-failed-runs R-4)", () => {
@@ -628,7 +628,7 @@ describe("ApprovalsPage — tab Chạy lỗi (spec approvals-rejected-block-fail
     vi.mocked(failedRunsApi.list).mockResolvedValue([FAILED, { ...FAILED, id: 8, item_key: "TADS-2" }]);
     renderPage();
     const tabs = (await screen.findAllByRole("tab")).map((el) => el.textContent ?? "");
-    expect(tabs.findIndex((x) => x.startsWith("Chạy lỗi"))).toBe(tabs.findIndex((x) => x === "Tất cả") + 1);
+    expect(tabs.findIndex((x) => x.startsWith("Cần xử lý"))).toBe(tabs.findIndex((x) => x === "Tất cả") + 1);
     expect((await screen.findByTestId("approvals-failed-count")).textContent).toBe("2");
   });
 
@@ -643,7 +643,7 @@ describe("ApprovalsPage — tab Chạy lỗi (spec approvals-rejected-block-fail
     vi.mocked(failedRunsApi.list).mockResolvedValue([FAILED]);
     renderPage("/approvals?tab=failed");
     expect(await screen.findByText("TADS-67321")).toBeTruthy();
-    expect(screen.getByRole("tab", { name: /Chạy lỗi/ }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: /Cần xử lý/ }).getAttribute("aria-selected")).toBe("true");
     expect(screen.queryByRole("button", { name: "Priority" })).toBeNull();
     expect(approvalsApi.list).not.toHaveBeenCalledWith("failed", expect.anything());
     expect(approvalsApi.facets).not.toHaveBeenCalledWith("failed");
@@ -653,8 +653,8 @@ describe("ApprovalsPage — tab Chạy lỗi (spec approvals-rejected-block-fail
   it("bấm tab Chạy lỗi rồi quay lại Chờ duyệt: thanh lọc và danh sách phiếu trở lại", async () => {
     renderPage();
     await screen.findByText("Duyệt bảng đối soát tháng 9");
-    fireEvent.click(screen.getByRole("tab", { name: /Chạy lỗi/ }));
-    expect(await screen.findByText("Không có lượt chạy lỗi nào cần xử lý.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: /Cần xử lý/ }));
+    expect(await screen.findByText("Không có lượt chạy nào cần xử lý.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Priority" })).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: /Chờ duyệt/ }));
     expect(await screen.findByText("Duyệt bảng đối soát tháng 9")).toBeTruthy();

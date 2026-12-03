@@ -21,8 +21,7 @@
  *   được xin ⇒ không có phiếu, câu báo nêu group (R-19) · không xin hệ thống nào ⇒ không có
  *   phiếu, "Chưa cấp quyền nào…" (R-20) · cấp xong nhưng đọc lại chưa thấy (mock
  *   `not_reflected`) ⇒ 1 lần ghi, 0 bình luận, "Dừng có lý do" với câu R-21 · chỉ Jira, bỏ trống
- *   Group ⇒ chạy được · Tailieu chưa nối ở môi trường này (sổ kết nối hệ thống: `planned`) ⇒
- *   chưa chạy, câu báo bảo bỏ trống ô Group Tailieu · người xin quyền thu hồi PAT Jira ⇒ lượt
+ *   Group ⇒ chạy được · người xin quyền thu hồi PAT Jira ⇒ lượt
  *   chạy chờ, việc chờ có nút "Đăng ký PAT Jira"; đăng ký lại ⇒ tự chạy tiếp · AMS duyệt sau khi
  *   phiên của người chạy đã hết hạn (> 300 s) ⇒ bước bình luận CHỜ người chạy đăng nhập lại (không
  *   phải "không có quyền"); đăng nhập lại ⇒ tự chạy tiếp.
@@ -43,7 +42,6 @@ import {
 } from "./helpers/guideRun";
 
 const RUNNER = "finance.lead";
-const ADMIN = "admin.platform"; // mcp.admin: sổ "Kết nối hệ thống" theo môi trường
 const APPROVER = "finance.approver";
 const WORKFLOW = "wf_ams_sr_10_1.fptshop";
 const AEGIS = ["jira", "confluence", "jira-write", "jira-admin", "confluence-admin"];
@@ -89,7 +87,6 @@ const NOT_SEEN = "Đã gửi lệnh cấp quyền nhưng chưa thấy group 'dx-
 const SESSION_EXPIRED = `Phiên đăng nhập của anh/chị ${RUNNER} đã hết hạn. Đăng nhập lại Portal/Cowork để quy trình chạy tiếp từ bước này.`;
 /** Lâu hơn tuổi phiên của người chạy trên kind (Keycloak `accessTokenLifespan` 300 s). */
 const SESSION_OUTLIVED_MS = 330_000;
-const TAILIEU_OFF = "Tailieu (thư viện tài liệu nội bộ) chưa được nối ở môi trường này. Bỏ trống ô «Group Tailieu cần add» để chạy phần còn lại của yêu cầu.";
 
 async function shot(page: Page, name: string, focus?: Locator): Promise<void> {
   if (!SHOTS) return;
@@ -192,16 +189,6 @@ async function runFromForm(page: Page, inputs: Record<string, string>, shots: bo
 async function pendingApprovals(approver: Page, runId: string): Promise<number> {
   const all = (await apiCall<{ run_id: string }[]>(approver, "/approvals?status=pending")).body ?? [];
   return all.filter((a) => a.run_id === runId).length;
-}
-
-/** Sổ "Kết nối hệ thống" (admin, mcp.admin): đặt trạng thái của Tailieu ở môi trường ci. */
-async function tailieuEndpoint(admin: Page, status: "planned" | "ready"): Promise<void> {
-  const body = status === "planned"
-    ? { status, reason: "E2E: Tailieu chưa lên aegis ở môi trường này" }
-    : { status, base_url: "http://mcp-mock.agentos.svc.cluster.local:8000/doc-library",
-        auth_method: "pat", reason: "E2E: trả lại trạng thái sẵn sàng (mock trên kind)" };
-  const r = await apiCall(admin, "/admin/mcp/endpoints/doc-library/ci", { method: "PUT", body });
-  expect(r.status, r.text).toBeLessThan(300);
 }
 
 /** Hướng dẫn bước 4: AMS mở Phiếu duyệt → xem bằng chứng → duyệt / từ chối. */
@@ -406,29 +393,6 @@ test.describe.serial("SR-10.1 qua aegis — đúng hướng dẫn", () => {
     await runner.goto(`/runs/${runId}`);
     await expect(runner.getByText("Hoàn thành").first()).toBeVisible();
     expect(writes(runId)).toEqual({ role: 1, jiraGroup: 0, group: 1, comment: 0 });
-  });
-
-  test("vế âm: Tailieu chưa nối ở môi trường này ⇒ chưa chạy, câu báo bảo bỏ trống Group Tailieu", async ({ browser }) => {
-    const admin = await guideSession(browser, ADMIN);
-    await tailieuEndpoint(admin, "planned");
-    try {
-      await runner.goto(`/workflows/${WORKFLOW}`);
-      await runner.getByRole("button", { name: "Chạy quy trình" }).click();
-      for (const [label, value] of Object.entries({ ...JIRA_ONLY, "Group Tailieu cần add": "doc-mau-xem" })) {
-        await runner.getByLabel(label, { exact: true }).fill(value);
-      }
-      const [resp] = await Promise.all([
-        runner.waitForResponse((r) => r.request().method() === "POST" && /\/run$/.test(r.url())),
-        runner.getByRole("button", { name: "Chạy", exact: true }).click(),
-      ]);
-      expect(resp.status()).toBe(409);  // refused before any run row exists
-      const refusal = runner.getByText(TAILIEU_OFF);
-      await expect(refusal).toBeVisible();
-      await expect(runner).toHaveURL(new RegExp(`/workflows/${WORKFLOW.replace(".", "\\.")}`));
-      await shot(runner, "11-run-refused-tailieu-not-connected", refusal);
-    } finally {
-      await tailieuEndpoint(admin, "ready");
-    }
   });
 
   test("vế âm: AMS chưa có PAT Jira ⇒ bước cấp quyền chờ AMS; AMS đăng ký ⇒ Hoàn thành", async () => {

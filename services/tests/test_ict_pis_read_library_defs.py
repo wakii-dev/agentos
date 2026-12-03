@@ -76,14 +76,17 @@ def test_the_pis_read_is_one_aegis_get_with_the_platform_labels():
     (op,) = e["spec"]["operations"]
     assert (op["kind"], op["params"]["tool"], op["params"]["arguments"]) == (
         "fetch", PIS_TOOL, {"orderCode": "${order_code}"})
-    # AD-5: no degrade — the workflow reads the 403 text from its for_each item report
+    # AD-5: no degrade — the workflow reads the 403 text from its for_each item report (the
+    # real "no transaction" answer, a 404, is read by the tool contract — AD-69)
     assert "on_tool_error" not in op["params"]
     assert [o["name"] for o in e["spec"]["outputs"]] == PIS_TOP
 
 
 def test_the_pis_output_is_the_ad4_allowlist_and_nothing_personal():
     schema = _tool("ict-pis-read", PIS_TOOL)["output_schema"]
-    assert list(schema["properties"]) == PIS_TOP and schema["required"] == []
+    # AD-69 (2.1.6): + the presence field of the 404 "no transaction" answer (absent-on)
+    assert list(schema["properties"]) == [*PIS_TOP, "found"] and schema["required"] == []
+    assert (schema["x-agentos-absent-on"], schema["x-agentos-presence"]) == ([404], "found")
     txn = schema["properties"]["transactions"]["items"]
     assert list(txn["properties"]) == PIS_TXN and txn["additionalProperties"] is False
     names = [n.casefold() for n in [*schema["properties"], *txn["properties"]]]

@@ -18,6 +18,7 @@ import { enumLabel } from "@/lib/enumLabel";
 import { t } from "@/lib/i18n";
 import { roleLabel } from "@/lib/roleLabels";
 import { KEY_LABELS, PAYLOAD_MSG, STATUS_LABELS, STEP_TYPE_LABELS } from "@/lib/auditPayloadLabels";
+import { amendedSentence } from "@/lib/auditPayloadAmended";
 
 /** Khoá chỉ phục vụ truy vết / trạng thái nội bộ, không hiện cho người đọc (kể cả ở phần kỹ thuật). */
 const PAYLOAD_NOISE_KEYS = new Set(["__type", "request_id", "client_ip", "user_agent", "trace_id", "narrative_status"]);
@@ -105,9 +106,12 @@ function readableValue(key: string, v: unknown): string {
 export function describePayload(
   payload: Record<string, unknown> | null | undefined,
   maxFacts = 4,
+  eventType?: string,
 ): PayloadView {
   const view: PayloadView = { sentence: "", sentenceRaw: "", facts: [], technical: [] };
   if (!payload || typeof payload !== "object") return view;
+  // spec approval-card-prefill R-9: «Sửa dữ liệu khi duyệt» đọc được (ô sửa, số ô điền sẵn)
+  if (eventType === "approval.amended") view.sentence = amendedSentence(payload) ?? "";
 
   const entries = Object.entries(payload).sort(([a], [b]) => keyRank(a) - keyRank(b)); // sort ổn định
   for (const [key, v] of entries) {

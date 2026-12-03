@@ -113,7 +113,8 @@ describe("trang Thiết bị — danh sách", () => {
     // Scope vào THẺ MÁY: ô lọc trạng thái cũng chứa đúng những nhãn này, nên
     // assert ở phạm vi màn sẽ "đúng" cả khi thẻ chưa render (false-pass).
     const card = await screen.findByRole("region", { name: "Laptop công ty" });
-    expect(within(card).getByText("Đang dùng")).toBeTruthy();
+    // U-7 (ui-ux-polish-wave-1): máy active chỉ hiện chip kết nối, không lặp chip "Đang dùng" cạnh nó.
+    expect(within(card).queryByText("Đang dùng")).toBeNull();
     expect(within(card).getByText("Đang kết nối")).toBeTruthy();
     // `ver: "unknown"` bị bỏ (host khai thật thay vì bịa số bản) — không hiện "unknown".
     expect(within(card).getByText(/macos · aarch64/)).toBeTruthy();
@@ -156,6 +157,9 @@ describe("trang Thiết bị — danh sách", () => {
     renderPage();
     const card = await screen.findByRole("region", { name: "Máy mất" });
     expect(within(card).getByText("Đã thu hồi")).toBeTruthy();
+    // U-7: máy đã thu hồi chỉ hiện chip trạng thái, không kèm chip "Không kết nối".
+    expect(within(card).queryByText("Không kết nối")).toBeNull();
+    expect(within(card).queryByText("Đang kết nối")).toBeNull();
     expect(within(card).getByText(/Máy bị mất/)).toBeTruthy();
     expect(within(card).queryByRole("button", { name: /Thu hồi máy Máy mất/ })).toBeNull();
     expect(within(card).queryByRole("button", { name: /Cấp quyền thư mục cho máy Máy mất/ })).toBeNull();

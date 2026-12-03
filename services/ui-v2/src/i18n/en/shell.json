@@ -182,6 +182,7 @@
   "shell.user-menu.account": "Account menu",
   "shell.ui.loading": "Loading…",
   "shell.ui.required": "(required)",
+  "shell.ui.retry": "Try again",
   "shell.http.noPermission": "Your account does not have permission to use this feature — contact your administrator",
   "shell.format.version": "v{n}",
   "shell.role.system": "System roles",

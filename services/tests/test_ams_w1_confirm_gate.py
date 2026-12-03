@@ -80,7 +80,8 @@ def _resolve(value, vars_: dict):
 def _confirm_facts(quote: str, confirmer: str) -> dict:
     """``s08c_confirm_facts`` on the extraction ``(quote, confirmer)`` — its own derivations."""
     row = {"reporter": REPORTER, "reporter_name": "", "comments": COMMENTS,
-           "confirmer": confirmer, "quote": quote, "evidence_image": "", "images": None}
+           "confirmer": confirmer, "quote": quote, "evidence_image": "", "images": None,
+           "use_case": "SR-10.1", "confirmers": []}  # #2465 inputs of s08c
     return {"rows_derived": [_derive(_steps(W1_01)["s08c_confirm_facts"], row)]}
 
 
@@ -123,15 +124,15 @@ def _gate(vars_: dict) -> dict:
     return vars_["s08k_confirm_gate"]["rows_derived"][0]
 
 
-def test_only_sr_10_1_needs_a_confirmation_in_the_route_table():
+def test_only_sr_10_1_and_sr_04_2_need_a_confirmation_in_the_route_table():
     from services.runtime.workforce_seed.pack_tables import table_problems
 
     assert table_problems(_pack()) == []
     table = _table("ams_use_case_routes")
     assert {"name": "needs_confirmation", "type": "integer"} in table["columns"]
     assert all(r["needs_confirmation"] in (0, 1) for r in table["rows"])
-    assert [r["workflow_id"] for r in table["rows"] if r["needs_confirmation"] == 1] == [
-        "wf_ams_sr_10_1"]
+    assert sorted(r["workflow_id"] for r in table["rows"] if r["needs_confirmation"] == 1) == [
+        "wf_ams_sr_04_2", "wf_ams_sr_10_1"]  # #2465: SR-04.2 opts in on its own row
     assert tuple(int(x) for x in table["version"].split(".")) >= (1, 2, 0)
 
 

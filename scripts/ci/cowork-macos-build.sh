@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# scripts/ci/cowork-macos-build.sh — stage 3 of the Jenkins job cowork-release-ci (agent MacStudio-iOS-Agent).
+# scripts/ci/cowork-macos-build.sh — the build stage of the Jenkins jobs cowork-release-ci / -prod (agent MacStudio-iOS-Agent).
 # Spec cowork-release-pipeline T-3, Design 5 (build side), 9 (what may sit on this Mac).
 #
-#   cowork-macos-build.sh [--unnotarized]   build + Developer ID sign (+ notarize unless --unnotarized)
+#   cowork-macos-build.sh [--channel ci|prod] [--unnotarized]   (default channel ci)
+#                                           build + Developer ID sign (+ notarize unless --unnotarized)
 #   cowork-macos-build.sh --cleanup         post { always }: remove temp files, check nothing secret is left
 #
 # What this stage may hold: the Developer ID identity already in the agent user's keychain (IT, OQ-17)
 # and, when notarizing, the notary API key (Jenkins "Secret file" → APPLE_API_KEY_PATH; key id and issuer
 # id are identifiers: APPLE_API_KEY / APPLE_API_ISSUER). It never holds the updater key or the S3
 # credential: if one is in the environment the build stops with `channel_key_in_build_job`.
-# The build itself is `scripts/cowork-release.sh --channel ci --build-only` (throw-away build key,
+# The build itself is `scripts/cowork-release.sh --channel <ci|prod> --build-only` (throw-away build key,
 # temp .sig dropped, <artifact>.manifest.json written); this script only gates, hands the credential
 # over by environment, and cleans up. --unnotarized is this script's flag only: it removes the
 # APPLE_API_* variables so Tauri signs with Developer ID and does not notarize (apple_signature.status
@@ -23,17 +24,24 @@ SECRET_TMP="$REPO_ROOT/.cowork-build-tmp"
 RELEASE="$REPO_ROOT/scripts/cowork-release.sh"
 MODE=build
 NOTARIZE=1
+CHANNEL=ci
 
 die() { printf ' ✗ %s\n' "$*" >&2; exit 1; }
 say() { printf ' · %s\n' "$*"; }
 
-for arg in "$@"; do
-  case "$arg" in
+while [ $# -gt 0 ]; do
+  case "$1" in
     --cleanup) MODE=cleanup ;;
     --unnotarized) NOTARIZE=0 ;;
-    *) die "unknown argument: $arg" ;;
+    --channel) CHANNEL="${2:-}"; [ $# -lt 2 ] || shift ;;
+    *) die "unknown argument: $1" ;;
   esac
+  shift
 done
+case "$CHANNEL" in
+  ci|prod) : ;;
+  *) die "build_channel_invalid: --channel must be ci or prod, got '$CHANNEL'" ;;
+esac
 
 # ── --cleanup ────────────────────────────────────────────────────────────────
 if [ "$MODE" = cleanup ]; then
@@ -50,7 +58,7 @@ if [ "$MODE" = cleanup ]; then
   [ -z "$left" ] || die "secret_file_left: $left"
   # The .p12 fallback path lets Tauri add a temp keychain to the user's list; it must be gone.
   if command -v security >/dev/null; then
-    if security list-keychains -d user 2>/dev/null | grep -qiE 'tauri|cowork-build'; then
+    if security list-keychains -d user 2>/dev/null | grep -iE 'tauri|cowork-build' >/dev/null; then
       die "keychain_not_cleaned: a temporary build keychain is still in the user's keychain list"
     fi
   fi
@@ -71,7 +79,7 @@ case "$IDENTITY" in
   *) die "developer_id_identity_missing: APPLE_SIGNING_IDENTITY must name a 'Developer ID Application: …' identity (no ad-hoc path)" ;;
 esac
 command -v security >/dev/null || die "developer_id_identity_missing: the 'security' tool is not on this agent"
-if ! security find-identity -v -p codesigning 2>/dev/null | grep -qF "\"$IDENTITY\""; then
+if ! security find-identity -v -p codesigning 2>/dev/null | grep -F "\"$IDENTITY\"" >/dev/null; then
   die "developer_id_identity_missing: '$IDENTITY' is not a valid codesigning identity in the agent user's keychain (IT, OQ-17)"
 fi
 say "signing identity present in the agent keychain"
@@ -103,7 +111,7 @@ done
 mkdir -p "$OUT_DIR" "$SECRET_TMP"
 # One workspace for the whole job (no stash): drop the previous build's outputs so the publish stage can
 # never pick up a stale artifact, manifest or evidence file.
-rm -f "$OUT_DIR"/*.app.tar.gz "$OUT_DIR"/*.app.tar.gz.manifest.json "$OUT_DIR"/*.dmg "$OUT_DIR"/release-evidence.json
+rm -f "$OUT_DIR"/*.app.tar.gz "$OUT_DIR"/*.app.tar.gz.manifest.json "$OUT_DIR"/*.dmg "$OUT_DIR"/*.zip "$OUT_DIR"/release-evidence.json "$OUT_DIR"/appcenter-evidence.json
 chmod 700 "$SECRET_TMP"
 
 # ── signing keychain (spec decision A, OQ-17) ────────────────────────────────────────
@@ -139,7 +147,7 @@ say "codesign probe OK"
 # the bundler stalls ("AppleEvent timed out -1712") and `tauri build` fails after the .app is already signed.
 # With CI set, tauri-bundler passes --skip-jenkins (dmg/mod.rs) and skips only that cosmetic step.
 export CI=true
-TMPDIR="$SECRET_TMP" bash "$RELEASE" --channel ci --build-only ${FLAGS[@]+"${FLAGS[@]}"} --out-dir "$OUT_DIR"
+TMPDIR="$SECRET_TMP" bash "$RELEASE" --channel "$CHANNEL" --build-only ${FLAGS[@]+"${FLAGS[@]}"} --out-dir "$OUT_DIR"
 # A notarizing run must end notarized: if Tauri signed but did not staple, the app would ship as plain
 # Developer ID with the credential bound, i.e. a silent downgrade. Stop here, named, before the stash.
 if [ "$NOTARIZE" = 1 ]; then
@@ -149,4 +157,33 @@ if [ "$NOTARIZE" = 1 ]; then
     [ "$st" = notarized ] || die "notarize_not_confirmed: the build ran with the notary credential but apple_signature.status is '$st' ($(basename "$m"))"
   done
 fi
+
+# ── .zip of the signed .app for the App Center (B 2026-11-23) ───────────────────────────────────────
+# After the notarize check, so the .app is already stapled when notarized. `ditto -c -k --sequesterRsrc
+# --keepParent` keeps the signature (plain `zip` breaks it); the zip is then extracted into a private temp dir
+# and checked with codesign, so a zip that would not open signed on a user's Mac fails here, named.
+APP_BUNDLE=""
+for a in "$REPO_ROOT"/apps/cowork/src-tauri/target/release/bundle/macos/*.app; do
+  if [ -d "$a" ]; then APP_BUNDLE="$a"; break; fi
+done
+[ -n "$APP_BUNDLE" ] || die "zip_source_missing: no *.app under apps/cowork/src-tauri/target/release/bundle/macos after the build"
+ART=""
+for m in "$OUT_DIR"/rai-cowork-*-aarch64.app.tar.gz; do
+  if [ -f "$m" ]; then ART="$m"; fi
+done
+[ -n "$ART" ] || die "artifact_missing: no $OUT_DIR/rai-cowork-<version>-aarch64.app.tar.gz to take the version from"
+ZIP_VER="$(basename "$ART")"
+ZIP_VER="${ZIP_VER#rai-cowork-}"
+ZIP_VER="${ZIP_VER%-aarch64.app.tar.gz}"
+ZIP_OUT="$OUT_DIR/rai-cowork-$ZIP_VER-aarch64.zip"
+rm -f "$ZIP_OUT"
+ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "$ZIP_OUT" \
+  || die "zip_source_missing: ditto could not zip $(basename "$APP_BUNDLE")"
+ZIP_CHECK="$(mktemp -d "$SECRET_TMP/zipcheck.XXXXXX")"
+chmod 700 "$ZIP_CHECK"
+ditto -x -k "$ZIP_OUT" "$ZIP_CHECK" || die "zip_signature_invalid: $(basename "$ZIP_OUT") does not extract"
+codesign --verify --deep --strict "$ZIP_CHECK/$(basename "$APP_BUNDLE")" >/dev/null 2>&1 \
+  || die "zip_signature_invalid: the .app inside $(basename "$ZIP_OUT") fails codesign --verify --deep --strict"
+rm -rf "$ZIP_CHECK"
+say "zip: $(basename "$ZIP_OUT") (signature verified after extraction)"
 say "build done → $OUT_DIR"

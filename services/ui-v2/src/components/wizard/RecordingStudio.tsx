@@ -119,8 +119,10 @@ export function RecordingStudio({ skillId, teamSessionId, onStopped, onExit }: R
         // Dùng phiên đã lưu → truyền session_ref để engine tái dùng cookie/vault, bỏ qua đăng nhập.
         session_ref: loginMode === "reuse" && sessionRef ? sessionRef : null,
         // Luồng provisional (teach trước propose): skillId chính là source_key; BE (C3)
-        // đọc source_key trong body → phải gửi kèm, nếu không sẽ 400.
-        source_key: skillId,
+        // đọc source_key trong body → phải gửi kèm, nếu không sẽ 400. Trang Recording
+        // Studio đứng riêng (không có phiên dạy việc) KHÔNG được gửi: BE từ chối
+        // source_key thiếu team_session_id ("requires the v2 provisional recording flow").
+        source_key: teamSessionId ? skillId : null,
       });
       setRecordingId(res.recording_id);
       recordingIdRef.current = res.recording_id;

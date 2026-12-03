@@ -297,9 +297,11 @@ def test_manual_start_run_arity_unchanged():
     a future edit that regresses the manual arity (the bug class this MR fixes for
     the scheduled path) is caught here too."""
     import inspect
-    from services.api import routes_runs
+    from services.api import _run_start_flow, routes_runs
 
-    src = inspect.getsource(routes_runs.start_run)
+    # spec run-rerun D-4: the route delegates its body to ``_run_start_flow.start_run_flow``.
+    src = inspect.getsource(routes_runs.start_run) + inspect.getsource(
+        _run_start_flow.start_run_flow)
     # The manual dispatch still passes the 3 positional args in one start_workflow.
     assert 'args=[run_id, req.workflow_id, workflow_inputs]' in src, (
         "manual start_run RunWorkflow dispatch arity changed unexpectedly")

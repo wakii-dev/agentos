@@ -19,9 +19,9 @@ ROOT = Path(__file__).resolve().parents[2]
 PACKS = ROOT / "services/runtime/workforce_seed/packs"
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 WF, UC = "wf_ams_sr_24_1", "SR-24.01"
-STEPS = ["s00a_jira_get_issue", "s00b_ticket_facts", "s01a_get_inventory", "s02a_get_booking", "s02b_check",
+STEPS = ["s00a_jira_get_issue", "s00m_monitor_email", "s00b_ticket_facts", "s01a_get_inventory", "s02a_get_booking", "s02b_check",
          "s02c_evidence", "s03a_detect", "s03b_conclusion", "s03c_ticket_text", "s03d_handoff", "s03e_handoff_w104"]
-CONCLUSIONS = ["missing_info", "read_failed", "no_book", "orphan_book", "book_has_transactions"]
+CONCLUSIONS = ["missing_info", "read_failed", "no_book", "orphan_book", "book_qty_mismatch", "book_has_transactions"]
 DEV_ASSIGNEE = "105671"  # Jira username of the RSA developer (checked on TADS-67005: «assignee = 105671» matches)
 D = "outputs.s03a_detect.decisions.0.check_id"
 def _load(path: Path) -> dict:
@@ -56,15 +56,30 @@ def test_a_fragment_carried_verbatim_equal_to_the_generator_long_chau_only():
     gen = next(w for w in json.loads(finished_text("ams-w2-order-payment-investigation"))["workflows"] if w["id"] == WF)
     assert json.dumps(_wf(), ensure_ascii=False, indent=2) == json.dumps(gen, ensure_ascii=False, indent=2)
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert (_wf()["version"], _wf()["status"]) == ("1.2.0", "published")  # #2377: W1-04 for missing_info / read_failed (ci had 1.0.1: #2334/#2335)
+    assert (_wf()["version"], _wf()["status"]) == ("1.4.2", "published")  # 1.4.2: khai báo đủ handoff_only connector_code & shop_info từ W1-01 (fix HandoffInputInvalid); 1.4.1: bump tránh trùng 1.4.0 đã publish trên ci; 1.4.0: Phương án 1 tách book_qty_mismatch (PL5.2) / book_has_transactions (match → reply requester), no_book reply_only, PL5.2 PIC từ ams_assignee_by_pl, dọn comment #2474; #2469: ô monitor; #2466: ảnh tối đa 20 giao dịch; #2377: W1-04 for missing_info / read_failed
     assert _wf()["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert [s["id"] for s in _wf()["definition"]["steps"]] == STEPS
+def test_the_runner_chooses_the_monitor_like_2218_and_it_both_reads_rsa_and_goes_to_w1_02():
+    """#2469 (run_fefbf7eb71e4425e, TADS-67602): the chat card had no Monitor field, so a ticket with no Monitor stopped
+    before reading RSA. Khuôn #2218 (SR-22.2 / INC-13.1): a required ``monitor`` from ``ams_monitors``; its Jira e-mail
+    (s00m) is the SSO of every RSA read, and the same username goes to W1-02. W1-01 passes it (monitor_ams_required)."""
+    mon = next(i for i in _wf()["definition"]["inputs"] if i["name"] == "monitor")
+    assert mon["required"] is True and mon["x-agentos-options-from"] == {"label": "label", "table": "ams_monitors", "value": "username"}
+    steps = _steps(WF)
+    assert steps["s00m_monitor_email"]["params"] == {"username": "${monitor}"}
+    assert steps["s00m_monitor_email"]["skill_ref"]["skill_id"] == "mcp_jira_jira_get_user_access"
+    assert steps["s00b_ticket_facts"]["inputs"]["rows"][0]["monitor_email"] == "${s00m_monitor_email.email?}"
+    assert "s00m_monitor_email" in steps["s00b_ticket_facts"]["depends_on"]
+    assert steps["s03d_handoff"]["params"]["handoff_inputs"]["monitor"] == "${monitor}"
+    w1 = _load(PACKS / "ams-w1-ticket-coordination.json")
+    row = next(r for t in w1["tables"] if t["name"] == "ams_use_case_fields" for r in t["rows"] if r["use_case"] == UC)
+    assert row["monitor_ams_required"] is True
 def test_read_only_no_approval_no_write_and_only_the_monitor_reads_rsa():
     steps = _steps(WF)
     assert not [s for s in steps.values() if s["type"] == "approval"]
     skills = {s["skill_ref"]["skill_id"] for s in steps.values()}
     assert {s for s in skills if s.startswith("mcp_")} == {
-        "mcp_jira_jira_get_issue", "mcp_lc_inventory_read_get_inventory_items_shops",
+        "mcp_jira_jira_get_issue", "mcp_jira_jira_get_user_access", "mcp_lc_inventory_read_get_inventory_items_shops",
         "mcp_lc_booking_read_get_booking_transaction_by_sku_whs_code"}  # no mcp_jira_write_*, no RSA write
     assert _wf()["definition"]["mcp_server_strategies"] == {"lc-inventory-read": "item_actor_sso",
                                                             "lc-booking-read": "item_actor_sso"}
@@ -84,7 +99,7 @@ def test_two_hand_offs_each_with_its_own_conclusions_and_only_declared_inputs():
     declared = {w["id"]: {i["name"] for i in w["definition"].get("inputs", [])} for w in w1["workflows"]
                 if w["id"] in ("wf_ams_w1_02", "wf_ams_w1_04")}
     assert declared["wf_ams_w1_04"], "W1-04 must declare its inputs"
-    for sid, target, kinds in (("s03d_handoff", "wf_ams_w1_02", ["no_book", "orphan_book", "book_has_transactions"]),
+    for sid, target, kinds in (("s03d_handoff", "wf_ams_w1_02", ["no_book", "orphan_book", "book_qty_mismatch", "book_has_transactions"]),
                                ("s03e_handoff_w104", "wf_ams_w1_04", ["missing_info", "read_failed"])):
         hand = steps[sid]
         assert hand["params"]["allowed_targets"] == [target] == [hand["params"]["target_workflow"]]
@@ -94,27 +109,34 @@ def test_two_hand_offs_each_with_its_own_conclusions_and_only_declared_inputs():
     assert w104["keep_status"] is True and w104["issue_key"] == "${issue_key}"  # never moves the ticket (standard §5.2)
     assert set(w104) == {"issue_key", "result", "cause", "requester_action", "greeting", "keep_status"}
     w1_01 = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert WF in next(s for s in w1_01["definition"]["steps"] if s["id"] == "s07c_action")["params"]["allowed_targets"]
+    s07c = next(s for s in w1_01["definition"]["steps"] if s["id"] == "s07c_action")
+    assert WF in s07c["params"]["allowed_targets"]
+    sr24_declared = {i["name"] for i in _wf()["definition"]["inputs"]}
+    w1_sent = set(s07c["params"]["handoff_inputs"])
+    assert w1_sent <= sr24_declared, f"W1-01 s07c_action passes undeclared inputs to {WF}: {sorted(w1_sent - sr24_declared)}"
+    assert {"connector_code", "shop_info"} <= sr24_declared
 # ------------------------------------------------------------------------------- conclusions (R-10, R-13)
 def test_five_closed_conclusions_and_a_read_failure_can_never_be_an_orphan_book():
     rules = _steps(WF)["s03a_detect"]["params"]["rules"]
-    assert [r["id"] for r in rules] == ["missing_info", "read_failed", "no_book", "orphan_book", "book_has_transactions"]
-    for rid in ("no_book", "orphan_book", "book_has_transactions"):  # the three that read a book figure need a clean read
+    assert [r["id"] for r in rules] == ["missing_info", "read_failed", "no_book", "orphan_book", "book_qty_mismatch", "book_has_transactions"]
+    for rid in ("no_book", "orphan_book", "book_qty_mismatch", "book_has_transactions"):  # the four that read a book figure need a clean read
         assert {"column": "read_failed", "op": "==", "value": 0} in _rule(rid)["conditions"]
     assert {"column": "txn_count", "op": "==", "value": 0} in _rule("orphan_book")["conditions"]
+    assert {"column": "txn_count", "op": ">", "value": 0} in _rule("book_qty_mismatch")["conditions"]
+    assert {"column": "qty_status", "op": "!=", "value": "match"} in _rule("book_qty_mismatch")["conditions"]
     assert {"column": "txn_count", "op": ">", "value": 0} in _rule("book_has_transactions")["conditions"]
+    assert {"column": "qty_status", "op": "==", "value": "match"} in _rule("book_has_transactions")["conditions"]
     assert {"column": "has_book", "op": "==", "value": 1} in _rule("orphan_book")["conditions"]
 def test_both_book_conclusions_share_one_row_shape_pl5_2_and_nobody_is_in_the_data():
-    """#2377 (task 4.1): the two book rows differ only in ``conclusion``; the assignee is the ticket's or tenant data. Finished pack: red until 5.1."""
+    """Phương án 1: orphan_book + book_qty_mismatch → PL5.2 (in_masterdata=True, W1-02 resolves PIC from ams_assignee_by_pl); book_has_transactions (match) + no_book → no PL (reply requester)."""
     rows = {r["conclusion"]: r for r in _table("ams_w2_conclusions")["rows"] if r["use_case"] == UC}
     assert list(rows) == CONCLUSIONS and {r["project"] for r in rows.values()} == {"TADS"}
-    a, b = dict(rows["orphan_book"]), dict(rows["book_has_transactions"])
-    assert (a.pop("conclusion"), b.pop("conclusion")) == ("orphan_book", "book_has_transactions") and a == b
-    assert (a["pl"], a["assignee"]) == ("PL5.2", "")
-    for cid in ("missing_info", "read_failed", "no_book"):  # ask back / tell the Monitor / answer the requester: nobody assigned
-        assert (rows[cid]["pl"], rows[cid]["assignee"]) == ("", ""), cid
-    assert _table("ams_w2_conclusions")["version"] == "1.33.0"  # 1.33.0: SR-24.01 PL5.2 (#2377, after ci 1.32.0 SR-13.1 #2172)
-    assert _pack()["deployment"]["tenant_params"]["long_chau"]["sr2401_fallback_assignee"] == DEV_ASSIGNEE
+    a, b = dict(rows["orphan_book"]), dict(rows["book_qty_mismatch"])
+    assert (a.pop("conclusion"), b.pop("conclusion")) == ("orphan_book", "book_qty_mismatch") and a == b
+    assert (a["pl"], a["assignee"], a["in_masterdata"]) == ("PL5.2", "", True)
+    for cid in ("missing_info", "read_failed", "no_book", "book_has_transactions"):  # ask back / tell Monitor / reply requester: nobody assigned
+        assert (rows[cid]["pl"], rows[cid]["assignee"], rows[cid]["in_masterdata"]) == ("", "", True), cid
+    assert _table("ams_w2_conclusions")["version"] == "1.49.0"  # 1.48.0: INC-24.1 assigned_after_push (#2536); 1.45.0: SR-24.01 Phương án 1 (+ book_qty_mismatch PL5.2, book_has_transactions no PL, in_masterdata=True)
     assert "105671" not in json.dumps(_wf(), ensure_ascii=False)  # the person is table data, never workflow code
 def test_the_workflow_has_no_attachment_gate_skill_and_writes_nothing():
     text = json.dumps(_wf(), ensure_ascii=False)
@@ -140,7 +162,8 @@ def test_orphan_book_is_concluded_only_from_a_clean_read_of_stock_with_book_and_
     assert _value("b_orphan_book_real_ticket_shape", "outputs.s02b_check.rows_derived.0.txn_count") == 0
     assert _value("e_read_failed_504_is_not_orphan", D) == "read_failed"  # same shape of request, aegis 504
     assert _value("e_read_failed_504_is_not_orphan", "outputs.s02b_check.rows_derived.0.has_book") == 0
-    assert _value("d_book_has_transactions", D) == "book_has_transactions"
+    assert _value("d_book_has_transactions", D) == "book_qty_mismatch"
+    assert _value("f_default_shop_has_transaction", D) == "book_has_transactions"
     assert _value("c_no_book_typed_inputs_win", D) == "no_book"
 def test_msp_and_shop_come_from_the_typed_input_first_then_the_ticket_in_its_real_shape():
     facts = "outputs.s00b_ticket_facts.rows_derived.0."
@@ -156,18 +179,21 @@ def test_the_booking_window_is_the_sheets_90_days_back_from_the_ticket_creation_
     assert _value("b_orphan_book_real_ticket_shape", facts + "to_date") == "2026-12-31T23:59:59.000Z"
     assert _value("i_jira_unreadable_degrades", facts + "from_date") == ""
 def test_no_monitor_and_an_unreadable_ticket_degrade_with_their_reason_and_hand_nothing_over():
-    for cid, text in (("h_no_monitor_degrades", "Ticket chưa có Monitor"), ("i_jira_unreadable_degrades", "Chưa đọc được ticket Jira")):
+    for cid, text in (("h_no_monitor_degrades", "Chưa đọc được email tài khoản Jira của Monitor đã chọn"), ("i_jira_unreadable_degrades", "Chưa đọc được ticket Jira")):
         assert _value(cid, "run.status") == "degraded" and text in _value(cid, "run.error")
         assert _value(cid, "outputs.s03d_handoff.target_workflow") is None
         assert _value(cid, "outputs.s03e_handoff_w104.target_workflow") is None
         assert _value(cid, "calls.lc-inventory-read.getInventoryItemsShops") == 0
 def test_the_handoff_note_names_the_stock_the_transactions_and_the_person():
     note = _value("b_orphan_book_real_ticket_shape", "outputs.s03c_ticket_text.rows_derived.0.ticket_note")
-    for part in ("00006938", "99241", "kho 99241010", "đã đặt (book) 40", "không có giao dịch nào", "người phụ trách " + DEV_ASSIGNEE):
+    for part in ("00006938", "99241", "kho 99241010", "đã đặt (book) 40", "không có giao dịch nào", "90 ngày"):
         assert part in note
     d_note = _value("d_book_has_transactions", "outputs.s03c_ticket_text.rows_derived.0.ticket_note")
     assert ", người tạo " in d_note  # R-17 (sheet Bước 6.2: người giao dịch): the creator's code, never a name (aegis cut it)
-    assert _value("b_orphan_book_real_ticket_shape", "outputs.s03c_ticket_text.rows_derived.0.handoff_assignee") == DEV_ASSIGNEE
+    assert _value("b_orphan_book_real_ticket_shape", "outputs.s03c_ticket_text.rows_derived.0.handoff_pl") == "PL5.2"
+    assert _value("b_orphan_book_real_ticket_shape", "outputs.s03c_ticket_text.rows_derived.0.handoff_assignee") is None
+    assert _value("f_default_shop_has_transaction", "outputs.s03c_ticket_text.rows_derived.0.handoff_pl") is None
+    assert _value("f_default_shop_has_transaction", "outputs.s03c_ticket_text.rows_derived.0.handoff_reply_only") is True
     assert _value("a_missing_msp_and_shop_asks_back", "outputs.s03c_ticket_text.rows_derived.0.handoff_assignee") is None
 def test_the_broken_golden_exits_non_zero():
     from services.tests._golden_fake_engine import compile_workflows, load_pack_file, run_golden

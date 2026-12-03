@@ -27,7 +27,7 @@ Tài liệu này mô tả toàn bộ CI/CD pipeline của HO AgentOps platform:
 
 > **Supersession notice (2026-07-25):** Mục này mô tả pipeline đang được cấu hình trong `.gitlab-ci.yml` và **thay thế mọi mô tả mâu thuẫn ở các mục sau**. Các sơ đồ, branch matrix, Pages automation và stage build/scan/sign/push/promote/deploy bên dưới là target state hoặc lịch sử trừ khi chúng lặp lại chính xác contract `RUN_CI=true`; chúng không phải bằng chứng rằng job/pipeline tự động hiện tồn tại.
 
-- Pipeline chỉ được tạo khi operator đặt chính xác `RUN_CI=true` và local project runner đang chạy. Không đặt biến này chỉ vì có MR/push; việc thiếu pipeline không được ghi nhận như một lần chạy xanh.
+- Bộ pipeline assurance đầy đủ chỉ được tạo khi operator đặt chính xác `RUN_CI=true` và local project runner đang chạy. Không đặt biến này chỉ vì có MR/push; việc thiếu pipeline không được ghi nhận như một lần chạy xanh. Hai ngoại lệ (#2671 R-3, rules P8.1): một MR vào `ci` (`merge_request_event`, target `ci`; MR vào `main`, kể cả MR release `ci → main`, không tạo pipeline) tự tạo pipeline chỉ gồm job `be-tests-mr` (test của chính MR trên Postgres; chặn khi có test đỏ MỚI so với merge-base; artifact `be-tests-mr-selection.json`), và push vào `ci` tạo pipeline hậu-merge (`close-merged-issues`, `deploy-eks` thủ công). Push vào nhánh đã có MR mở không tạo pipeline nhánh (pipeline MR thay thế). `be-tests-mr` không thay `RUN_CI=true`: các job assurance vẫn chỉ có khi opt-in.
 - `assurance-bootstrap` là stage đầu tiên. Job dùng `GIT_DEPTH=0`, không dump environment, không fetch/push, và nhận range theo nguồn:
   - MR: base = `CI_MERGE_REQUEST_DIFF_BASE_SHA`, head = `CI_COMMIT_SHA`.
   - Push: base = `CI_COMMIT_BEFORE_SHA`, head = `CI_COMMIT_SHA`.
@@ -62,8 +62,9 @@ Trước merge, copy `required_jobs` từ artifact vào MR checklist, xác nhậ
 ## 2. Pipeline Architecture Overview
 
 > **TARGET STATE (§1.1 supersedes).** Cột `Trigger` và sơ đồ dưới đây mô tả kiến trúc
-> mong muốn. Hiện hành: GitLab CI **không** tự tạo pipeline cho MR hay push; pipeline
-> chỉ tồn tại khi operator đặt chính xác `RUN_CI=true` với local runner đang chạy.
+> mong muốn. Hiện hành: GitLab CI **không** tự tạo bộ pipeline đầy đủ cho MR hay push (MR vào `ci` chỉ tự có job
+> `be-tests-mr`, MR vào `main` không có pipeline, push vào `ci` chỉ có job hậu-merge); bộ đầy đủ chỉ tồn tại khi operator đặt
+> chính xác `RUN_CI=true` với local runner đang chạy.
 > Vai trò `doc lint` của GitHub Actions cũng chưa tồn tại — `.github/workflows/` hiện chỉ
 > có `ci.yml` + `nightly-portal.yml`; `doc-lint.yml` ở §4.3 là workflow **đề xuất**.
 

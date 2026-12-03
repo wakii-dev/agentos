@@ -20,6 +20,7 @@ import pathlib
 import sys
 from typing import Any
 
+from services.runtime.migrations._lock_retry import run_with_lock_retry
 from services.runtime.workers.db import connect
 
 SQL_DIR = pathlib.Path(__file__).parent / "migrations" / "phase4"
@@ -38,11 +39,17 @@ def _read_sql(name: str) -> str:
 
 
 def _apply_postgres(conn: Any) -> None:
-    """Apply the Phase 4B extension SQL against a live Postgres connection."""
+    """Apply the Phase 4B extension SQL against a live Postgres connection.
+
+    The ONE chokepoint of ``apply_up`` / ``ensure_phase4b`` / the CLI, so every path runs under
+    the shared short ``lock_timeout`` + retry (#2666) instead of waiting on a lock forever."""
     sql = _read_sql(_POSTGRES_FILE)
-    with conn.cursor() as cur:
-        cur.execute(sql)
-    conn.commit()
+
+    def _run() -> None:
+        with conn.cursor() as cur:
+            cur.execute(sql)
+
+    run_with_lock_retry(conn, _run)   # commits on success, RESETs lock_timeout always
 
 
 def _apply_postgres_down(conn: Any) -> None:

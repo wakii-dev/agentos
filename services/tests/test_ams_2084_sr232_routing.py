@@ -140,7 +140,7 @@ def test_sr_02_1_no_longer_owns_the_promotion_keyword():
 def test_route_fields_and_dispatch_carry_sr_23_2():
     pack = _pack()
     routes = _table("ams_use_case_routes", pack)
-    assert {"use_case": "SR-23.2", "workflow_id": SR232, "needs_confirmation": 0} in routes["rows"]
+    assert {"use_case": "SR-23.2", "workflow_id": SR232, "needs_confirmation": 0, "concludes": True} in routes["rows"]
     fields = _table("ams_use_case_fields", pack)
     assert {"project": "FADS", "use_case": "SR-23.2", "pl": "", "epic": "", "assignee": "",
             "monitor_only": True, "monitor_ams_required": False} in fields["rows"]

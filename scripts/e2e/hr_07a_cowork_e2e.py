@@ -59,7 +59,7 @@ UPLOAD_INPUT = "contract_list"
 #: result table title → (``result_steps`` columns in display order, data rows expected).
 RESULTS: dict[str, tuple[list[str], int]] = {
     "Bị loại": (["ma_nv", "ten_nv", "ma_mau", "ly_do_loi"], 11),
-    "Cảnh báo": (["ma_nv", "ten_nv", "canh_bao"], 2),
+    "Cảnh báo": (["ma_nv", "ten_nv", "canh_bao"], 4),  # 1.8.0: + 0703 no salary, 0706 differs
 }
 #: output file → (step whose ``rows_templated`` fills it, marked template fixture, marker row).
 OUTPUTS: dict[str, tuple[str, str, int]] = {

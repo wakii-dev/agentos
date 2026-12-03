@@ -12,6 +12,7 @@ import math
 import sys
 import uuid
 from contextlib import contextmanager
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any, Iterator
 from zoneinfo import ZoneInfo
@@ -21,6 +22,7 @@ from psycopg.types.json import Json
 from .workflow_versions import pin_for_run as _pin   # R-21: the ONE pin/version path
 from .tenant_stamp import inherited_tenant_params as _tparams, inherited_tenant_sql as _tsql
 from .tools.approval_preview import strip_server_only as _server_only
+from ._runs_list_filter import filter_clauses as _filter_clauses, owner_clause as _owner_clause
 from .run_waits import after_run_finished, close_open_approvals  # #1616 / #2111
 from .triggers.ticket_scan_block import block_on_rejection, emit_scan_block  # #2352
 from .migrations._status_vocab import RUN_PARKED_STATUSES as _RUN_PARKED_STATUSES  # #2111
@@ -401,42 +403,39 @@ class PgStore:
         return tid or None
 
     def list_runs(self, page: int = 1, page_size: int = 20,
-                  tenant_id: str | None = None,
-                  initiator: str | None = None) -> tuple[list[dict], int]:
-        """Paginated list of runs newest-first → ``(items, total)``.
+                  tenant_id: str | None = None, initiator: str | None = None, *,
+                  since: datetime | None = None, statuses: Sequence[str] | None = None,
+                  workflow_id: str | None = None, q: str | None = None,
+                  mine_username: str | None = None) -> tuple[list[dict], int]:
+        """Paginated list of runs newest-first -> ``(items, total)``.
 
-        Scope (hard isolation): ``tenant_id`` (non-admin reader) scopes to that
-        tenant's runs PLUS legacy un-stamped runs (``tenant_id`` NULL/'' — pre-tenant
-        runs, visible to all). ``initiator`` (security fix: per-user run history)
-        further scopes to runs STARTED BY that user — so a non-admin's history list
-        shows only their OWN runs, never a co-tenant user's (cross-user leak). Both
-        are baked into ``from_where`` so they scope the COUNT and the page query;
-        page slice + ``total`` stay EXACT post-filter. ``tenant_id=None`` AND
-        ``initiator=None`` (admin) → all runs, all tenants, all users. Bound as TEXT."""
+        Scope (hard isolation): ``tenant_id`` (non-admin reader) scopes to that tenant's
+        runs PLUS legacy un-stamped ones (NULL/''); ``initiator`` to runs OWNED by that
+        user (started by them, or unattended runs of their workflows) — never a
+        co-tenant's. Optional filters (``since``/``statuses``/``workflow_id``/``q``/
+        ``mine_username``, see ``_runs_list_filter``) AND onto the scope. All are baked
+        into ``from_where``, so COUNT and page stay EXACT post-filter. No scope and no
+        filter (admin) -> all runs."""
         from ._store_base import paginate_query
+        # Every predicate column MUST be ``r.``/``w.``-qualified: the LEFT JOIN brings in
+        # ``workflows`` which also has ``tenant_id`` (else AMBIGUOUS column in Postgres).
         clauses: list[str] = []
         params: list[Any] = []
-        # NOTE: every predicate column MUST be table-qualified with ``r.`` — the
-        # LEFT JOIN below brings in ``workflows`` which ALSO has ``tenant_id`` (and
-        # other overlapping names), so an unqualified ``tenant_id``/``initiator``
-        # would be an AMBIGUOUS column reference and Postgres would error out.
         if tenant_id is not None:
             clauses.append("(r.tenant_id = ? OR r.tenant_id IS NULL OR r.tenant_id = '')")
             params.append(tenant_id)
-        if initiator is not None:  # + unattended runs of their workflows (``run_owner``)
-            from .run_owner import NON_PERSON_INITIATORS as idle
-            clauses.append("(r.initiator = ? OR (COALESCE(TRIM(r.initiator), '') = ANY(?) AND "
-                           "COALESCE(NULLIF(w.owner_sub, ''), w.created_by) = ?))")
-            params += [initiator, sorted(idle), initiator]
+        if initiator is not None:
+            sql, p = _owner_clause(initiator)
+            clauses.append(sql)
+            params += p
+        fc, fp = _filter_clauses(since=since, statuses=statuses, workflow_id=workflow_id,
+                                 q=q, mine_username=mine_username)
+        clauses += fc
+        params += fp
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
-        # LEFT JOIN workflows so the list carries the human-readable workflow NAME
-        # (single source of truth — the same name shown on the Workflows catalog +
-        # Teams). LEFT (not INNER) keeps orphan runs visible when their workflow was
-        # deleted: ``workflow_name`` is then NULL and the UI falls back to the id.
-        # ``r.*`` keeps every existing run column; ``w.name AS workflow_name`` and
-        # ``w.created_by AS workflow_created_by`` are the only added projections — the
-        # workflow author/owner, distinct from ``r.initiator`` (who actually ran it).
-        # No collision: runs has neither ``workflow_name`` nor ``workflow_created_by``.
+        # LEFT JOIN workflows: rows carry the workflow NAME (single source of truth) and
+        # ``workflow_created_by`` (the author, distinct from ``r.initiator``); LEFT keeps
+        # orphan runs of a deleted workflow visible (``workflow_name`` NULL).
         rows, total = paginate_query(
             self, select_cols="r.*, w.name AS workflow_name, w.created_by AS workflow_created_by",
             from_where=f"FROM runs r LEFT JOIN workflows w ON r.workflow_id = w.id{where}",

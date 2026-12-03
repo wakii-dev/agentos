@@ -10,15 +10,17 @@
     "The worker NEVER submits to the BHXH software (R-8): the run ends on the filled file + the HR approval. The pack has no write tool. The only pack table left is hr_bhxh_insurance_rate_codes (REAL since v2.3, HR confirmed: 32PT → 32, 05PT and 5PT → 0,5). The three mapping tables of v2.1 are gone: their data is the HR workbook saved per workflow (enterprise data, never committed; the golden uses files/hr12-bhxh-mapping-synthetic.xlsx).",
     "Chỉ chạy tay (B 2026-10-31: tạm chưa chạy theo lịch; OQ-14 hoãn) — triggers chỉ còn chat / chạy tay với từ ngày / đến ngày. File mẫu (bhxh_template) và file quy đổi (bhxh_mapping) đều là input 'stored' (R-11, R-20): chủ quy trình lưu một lần trên trang cấu hình; lượt chạy không chọn file dùng bản mới nhất, chọn file thì chỉ lượt đó dùng file mới; chưa lưu thì dừng báo thiếu đầu vào.",
     "2026-11-02 v2.3 (B, R-21..R-23): file quy đổi mới 'Mapping HR-12' — vùng + Mã Vùng BHXH tra theo mã phường wardCode của Inside (cả FO lẫn BO, bỏ tra theo mã kho; sheet 'Mã Vùng BHXH'); sheet 'Chức danh'; sheet 'Mapping tỉnh' có HAI bảng đặt cạnh nhau (tỉnh A→B, phường D→E) ⇒ hai phép replace_by_table cùng bảng, dòng trống cả hai phía của bảng ngắn được bỏ qua; bảng tỷ lệ thành dữ liệu thật; lý do AB 'Tỷ lệ đóng chưa xác định được'; tên 'HR-12a - Giảm BHXH do nghỉ việc' (id kỹ thuật giữ nguyên).",
-    "v2.4 (spec hr-12b-bhxh-decrease-maternity, B 2026-11-02): second workflow wf_hr_12b 'HR-12b - Giảm BHXH do nghỉ thai sản' in the SAME pack (one pack owns the lc-inside-hr server row: two packs would overwrite each other's allow_tools on sync). It is wf_hr_12a with exactly: s01 = aegis getMaternityLeaveEmployees (maternityLeaveDate instead of lastDay); Z/AA/AD = the maternity date itself (no +1); AG (ly_do) = 2; the unreadable-date reason; labels, names, intent, data_classes + health_data, output filename. Every other step is identical — services/tests/test_hr_bhxh_decrease_maternity_pack.py fails when the two drift. R-8: from_date / to_date of both workflows are type date (the run form draws the DatePicker; the value stays YYYY-MM-DD), so wf_hr_12a is 2.3.1."
+    "v2.4 (spec hr-12b-bhxh-decrease-maternity, B 2026-11-02): second workflow wf_hr_12b 'HR-12b - Giảm BHXH do nghỉ thai sản' in the SAME pack (one pack owns the lc-inside-hr server row: two packs would overwrite each other's allow_tools on sync). It is wf_hr_12a with exactly: s01 = aegis getMaternityLeaveEmployees (maternityLeaveDate instead of lastDay); Z/AA/AD = the maternity date itself (no +1); AG (ly_do) = 2; the unreadable-date reason; labels, names, intent, data_classes + health_data, output filename. Every other step is identical — services/tests/test_hr_bhxh_decrease_maternity_pack.py fails when the two drift. R-8: from_date / to_date of both workflows are type date (the run form draws the DatePicker; the value stays YYYY-MM-DD), so wf_hr_12a is 2.3.1.",
+    "2026-11-27 (spec hr-12-fptshop-tenant, B duyệt 2026-11-27; #2540): mở cho FPT Shop (tenants fptshop + long_chau, cùng nhân viên số An BHXH, thao tác y hệt Long Châu — R-8). Bước nguồn gọi skill_ref mcp_${tenant.hr_inside}_get_… (tenant_params của authoring: lc_inside_hr ở Long Châu, ict_inside_hr ở FPT Shop) và fragment khai thêm server aegis ict-inside-hr (MR !436). Định nghĩa đã gắn của long_chau giữ nguyên byte (R-4) nên version không đổi; check_pack_versions so bản đã gắn của từng tenant.",
+    "2026-11-28 (#2542): kỳ không có nhân viên (nguồn trả 0 dòng) không còn là lỗi mẫu — bước điền không tạo file và ghi 'Không có dữ liệu trong kỳ này nên không tạo file.' (operations/report.py), bước duyệt s09_approval có guard s08_fill.report.row_count > 0 nên không hỏi HR khi không có dòng; version 2.5.0 → 2.5.1."
   ],
   "workflow": {
     "id": "wf_hr_12a",
-    "version": "2.5.0",
+    "version": "2.5.1",
     "status": "published",
     "domain": "hr",
     "name": "HR-12a - Giảm BHXH do nghỉ việc",
-    "description": "Giảm BHXH do nghỉ việc (mẫu D02-LT): lấy danh sách nhân viên nghỉ việc trong kỳ từ Inside (aegis lc-inside-hr), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tra chức danh khai BHXH, giải mã tỷ lệ đóng, tra Mã Vùng BHXH và vùng BHXH theo mã phường wardCode, chuẩn hoá địa chỉ nơi làm việc, tính các cột vàng của mẫu D02-LT, kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày (tạm chưa chạy theo lịch).",
+    "description": "Giảm BHXH do nghỉ việc (mẫu D02-LT): lấy danh sách nhân viên nghỉ việc trong kỳ từ Inside (aegis lc-inside-hr ở Long Châu, ict-inside-hr ở FPT Shop), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tra chức danh khai BHXH, giải mã tỷ lệ đóng, tra Mã Vùng BHXH và vùng BHXH theo mã phường wardCode, chuẩn hoá địa chỉ nơi làm việc, tính các cột vàng của mẫu D02-LT, kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày (tạm chưa chạy theo lịch).",
     "source_ref": "docs/specs/hr-12-bhxh-decrease-resigned.html",
     "golden": "services/tests/fixtures/workflow_golden/wf_hr_12a.jsonl",
     "data_classes": [
@@ -108,7 +110,7 @@
           "type": "ai_generated",
           "depends_on": [],
           "skill_ref": {
-            "skill_id": "mcp_lc_inside_hr_get_resigned_employees",
+            "skill_id": "mcp_${tenant.hr_inside}_get_resigned_employees",
             "version": "1.0.0"
           },
           "params": {
@@ -597,6 +599,7 @@
         },
         {
           "id": "s09_approval",
+          "guard": "s08_fill.report.row_count > 0",
           "title": "HR duyệt file D02-LT (HR tự nộp phần mềm BHXH)",
           "type": "approval",
           "depends_on": [
@@ -663,12 +666,40 @@
         "getResignedEmployees",
         "getSalaryChangeEmployees"
       ]
+    },
+    {
+      "server_key": "ict-inside-hr",
+      "display_name": "Inside FPT Shop — nghỉ việc, HĐLĐ đầu, đổi lương",
+      "base_url": "http://mcp-mock-ict-inside-hr.agentos.svc.cluster.local:8000/mcp/ict-inside-hr",
+      "transport": "aegis",
+      "token_strategy": "user",
+      "delegation_level": "L0",
+      "timeout_s": 30,
+      "allow_tools": [
+        "getFirstContractEmployees",
+        "getResignedEmployees",
+        "getSalaryChangeEmployees"
+      ]
+    },
+    {
+      "server_key": "ict-hr-maternity",
+      "display_name": "Inside FPT Shop — nghỉ thai sản, hết thai sản",
+      "base_url": "http://mcp-mock-ict-hr-maternity.agentos.svc.cluster.local:8000/mcp/ict-hr-maternity",
+      "transport": "aegis",
+      "token_strategy": "user",
+      "delegation_level": "L0",
+      "timeout_s": 30,
+      "allow_tools": [
+        "getMaternityEndEmployees",
+        "getMaternityLeaveEmployees"
+      ]
     }
   ],
   "intent_labels": [
     "workflow:wf_hr_12a"
   ],
   "tenants": [
+    "fptshop",
     "long_chau"
   ]
 }

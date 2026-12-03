@@ -13,7 +13,7 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.security import HTTPAuthorizationCredentials
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from .auth import Principal, bearer, current_principal, require_permission, tenant_of
 from ._approval_run_ended import refuse_if_run_ended
@@ -84,14 +84,15 @@ class ApprovalDecision(BaseModel):
     # access-request-chat-self-service R-10: {input: new value}, only inputs the approval
     # step declares in ``editable_inputs``; refused with ``rejected`` (422).
     amendments: dict[str, str] | None = None
+    prefilled: list[str] | None = Field(default=None, max_length=8000)  # approval-card-prefill R-8
 
     @field_validator("amendments")
     @classmethod
     def _bounded(cls, value: dict[str, str] | None) -> dict[str, str] | None:
-        from ..runtime.approval_amendments import MAX_AMENDMENTS
+        from ..runtime.approval_amendments import MAX_AMENDMENTS_ABSOLUTE
 
-        if value is not None and len(value) > MAX_AMENDMENTS:
-            raise ValueError(f"at most {MAX_AMENDMENTS} amendments")
+        if value is not None and len(value) > MAX_AMENDMENTS_ABSOLUTE:
+            raise ValueError(f"at most {MAX_AMENDMENTS_ABSOLUTE} amendments")
         return value
 
 
@@ -379,7 +380,7 @@ async def _take_amendments(store, appr: dict, body: ApprovalDecision, p: Princip
     if body.status != "approved" or not appr.get("run_id"):
         raise refused({k: "Chỉ sửa được khi duyệt." for k in body.amendments or {}})
     await take_amendments(store, appr, body.amendments or {}, actor=str(p.username),
-                          token=getattr(creds, "credentials", None))
+                          token=getattr(creds, "credentials", None), prefilled=body.prefilled or ())
 
 
 def _vault_approver_bearer(store, run_id: str, approval_id: str, creds, actor: str) -> None:

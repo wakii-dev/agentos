@@ -38,12 +38,21 @@ FIXTURES = ROOT / "tools" / "mcp_mock" / "fixtures"
 PACK_ID = "library-lc"
 
 #: aegis ``response.select`` keys, in order (the boundary contract, restated on purpose).
-ORDER_SELECT = ["orderCode", "orderStatus", "orderStatusName", "orderType", "orderChanel",
-                "shopCode", "shopName", "createdDate", "modifiedDate", "commitTime",
-                "reasonCancel", "createdBy", "modifiedBy", "total", "totalDiscount",
-                "totalVoucher", "totalTax", "totalBill", "remain", "isCOD", "amountCOD",
-                "voucherSerials", "timeline", "lines", "promotions", "employees", "payment",
-                "shipment"]
+ORDER_SELECT_V1 = ["orderCode", "orderStatus", "orderStatusName", "orderType", "orderChanel",
+                   "shopCode", "shopName", "createdDate", "modifiedDate", "commitTime",
+                   "reasonCancel", "createdBy", "modifiedBy", "total", "totalDiscount",
+                   "totalVoucher", "totalTax", "totalBill", "remain", "isCOD", "amountCOD",
+                   "voucherSerials", "timeline", "lines", "promotions", "employees", "payment",
+                   "shipment"]
+#: library-lc 1.11.0 (#2536 INC-24.1, spec ams-inc-24-1-aegis T-0c): the aegis select adds five
+#: ecom keys right after orderChanel; @1.1.0 declares them, @1.0.0 stays the 28-key select.
+ORDER_ECOM_KEYS = [("ecomDisplay", "integer"), ("fulfilment", "integer"),
+                   ("pushedShopAt", "string"), ("ecomSource", "string"),
+                   ("pushSourceType", "string")]
+ORDER_SELECT = [*ORDER_SELECT_V1[:5], *(k for k, _ in ORDER_ECOM_KEYS), *ORDER_SELECT_V1[5:]]
+ORDER_ID = "mcp_lc_rsa_order_read_get_order_history"
+#: skill_id → its latest published version (default 1.0.0)
+LATEST = {ORDER_ID: "1.1.0"}
 TIMELINE = ["status", "statusName", "displayName", "originTime", "enable"]
 PAYMENT = ["paymentCode", "isPayment", "isPaymentCompleted", "total", "remainingAmount",
            "totalCash", "totalVoucher", "methods"]
@@ -102,8 +111,11 @@ def mock():
     return pkg
 
 
-def _entry(skill_id: str) -> dict:
-    (entry,) = [e for e in load_pack(PACK_ID)["skills"] if e["skill_id"] == skill_id]
+def _entry(skill_id: str, version: str | None = None) -> dict:
+    """The pack entry of ``skill_id`` at ``version`` (default: its latest published one)."""
+    version = version or LATEST.get(skill_id, "1.0.0")
+    (entry,) = [e for e in load_pack(PACK_ID)["skills"]
+                if (e["skill_id"], e["version"]) == (skill_id, version)]
     return entry
 
 
@@ -155,7 +167,7 @@ def test_the_definition_is_one_aegis_read_with_the_platform_labels(skill_id):
         f"_{c.lower()}" if c.isupper() else c for c in tool)
     assert (e["mcp_server"], e["tools"]) == (server, [tool])
     assert (e["status"], e["version"], e["credential"], e["delegation_level"]) == (
-        "published", "1.0.0", "required", "L0")
+        "published", LATEST.get(skill_id, "1.0.0"), "required", "L0")
     assert (t["effects"], t["delegation_level"], t["idempotency"]) == ("read", "L0", "none")
     spec = e["spec"]
     assert spec["skill_id"] == skill_id and spec["skill_type"] == "fetch"
@@ -181,6 +193,30 @@ def test_skill_outputs_equal_fixture_keys_equal_the_aegis_select(skill_id):
     outputs = _entry(skill_id)["spec"]["outputs"]
     assert [o["name"] for o in outputs] == list(props) == select
     assert [(o["name"], o["type"]) for o in outputs] == [(k, _non_null(props[k])) for k in select]
+
+
+def test_the_order_history_1_1_0_only_adds_the_five_ecom_outputs_to_1_0_0():
+    """#2536: @1.0.0 stays byte-identical (seven workflows pin it); @1.1.0 = the same
+    definition + five optional outputs after orderChanel — a compatible minor, appended last."""
+    from services.runtime.skills.versioning import infer_bump
+
+    old, new = _entry(ORDER_ID, "1.0.0"), _entry(ORDER_ID, "1.1.0")
+    assert [o["name"] for o in old["spec"]["outputs"]] == ORDER_SELECT_V1
+    assert [(o["name"], o["type"]) for o in new["spec"]["outputs"][5:10]] == ORDER_ECOM_KEYS
+    assert infer_bump(old["spec"], new["spec"]) == "minor"
+    strip = ("outputs", "mission", "operations")
+    assert {k: v for k, v in old["spec"].items() if k not in strip} == {
+        k: v for k, v in new["spec"].items() if k not in strip}
+    assert old["spec"]["operations"] == [
+        {**new["spec"]["operations"][0], "description": old["spec"]["operations"][0]["description"]}]
+    assert {k: v for k, v in old.items() if k not in ("version", "spec")} == {
+        k: v for k, v in new.items() if k not in ("version", "spec")}
+    keys = [(e["skill_id"], e["version"]) for e in load_pack(PACK_ID)["skills"]]
+    assert keys[-5] == (ORDER_ID, "1.1.0")  # 1.12.0 (#2536) appends the assignment tickets read after it
+    props = _tool("lc-rsa-order-read", "getOrderHistory")["output_schema"]["properties"]
+    assert all("null" in props[k]["type"] for k, _ in ORDER_ECOM_KEYS)
+    assert {k: props[k]["type"] for k in ("ecomDisplay", "fulfilment")} == {
+        "ecomDisplay": ["integer", "null"], "fulfilment": ["integer", "null"]}
 
 
 def test_nested_objects_carry_exactly_the_selected_fields():

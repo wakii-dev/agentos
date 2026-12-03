@@ -116,6 +116,8 @@ describe("TeachLessonPanel", () => {
     expect(await screen.findByText(/vừa được cập nhật ở nơi khác/)).toBeTruthy();
     await waitFor(() => expect(apiMock.get).toHaveBeenCalledTimes(2));
     await waitFor(() => expect((screen.getByTestId("route-chip")).getAttribute("data-cursor-letter")).toBe("A"));
+    // The reload has landed: the notice that explains it is still there (the reload must not erase it).
+    expect(screen.getByText(/vừa được cập nhật ở nơi khác/)).toBeTruthy();
   });
 
   it("pha plan ⇒ “Bắt đầu dạy từng bước” gọi next với expect_version", async () => {

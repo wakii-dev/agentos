@@ -17,7 +17,7 @@
       "workflow_id": "wf_ams_sr_23_1",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_23_1.jsonl",
       "tenant": "fptshop",
-      "ref": "spec ams-sr-23-ict-order-checks R-8 (#2126): SR-23.1 (FADS, FPTShop) on the aegis jira + ict-order-read mocks (OMS main source; the log worker only an addition)"
+      "ref": "#2552 SR-23.1 (FADS): jira owner read and ict-order-read as the ticket Monitor. Evidence-backed conclusion to wf_ams_w1_02 or confirmed absence reply to wf_ams_w1_04."
     },
     {
       "workflow_id": "wf_ams_sr_23_2",
@@ -29,7 +29,19 @@
       "workflow_id": "wf_ams_sr_23_3",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_23_3.jsonl",
       "tenant": "fptshop",
-      "ref": "spec ams-sr-23-ict-order-checks R-5..R-8 (#2085): SR-23.3 (FADS, FPTShop) on the aegis jira + ict-order-read + ict-einvoice-read mocks (official, then temporary invoice)"
+      "ref": "#2554 SR-23.3 (FADS): Jira owner read, order and both invoice reads as the ticket Monitor. Evidence-backed conclusion to wf_ams_w1_02 or confirmed absence reply to wf_ams_w1_04."
+    },
+    {
+      "workflow_id": "wf_ams_sr_02_1_vac",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_02_1_vac.jsonl",
+      "tenant": "long_chau",
+      "ref": "#2086 SR-02.1 VAC (VADS, Long Châu): Jira owner read and vac-order-check-read as the ticket Monitor. Evidence-backed conclusion to wf_ams_w1_02 or confirmed absence reply to wf_ams_w1_04; any other failure is a neutral stop."
+    },
+    {
+      "workflow_id": "wf_ams_sr_02_2_vac",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_02_2_vac.jsonl",
+      "tenant": "long_chau",
+      "ref": "#2087 SR-02.2 VAC (VADS, Long Châu): Jira owner read, vac-order-check-read and vac-promotion-read as the ticket Monitor. Suggestion with an evidence image to wf_ams_w1_02; order or promotion code not found straight to wf_ams_w1_04; any other failure is a neutral stop."
     },
     {
       "workflow_id": "wf_ams_sr_05_1",
@@ -71,13 +83,31 @@
       "workflow_id": "wf_ams_inc_11_1",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_11_1.jsonl",
       "tenant": "long_chau",
-      "ref": "spec ams-inc-11-1-aegis R-8 (#2091): INC-11.1 (TADS, Long Châu) 2.0.1 (#2097: paymentStatus 1 open / 2 canceled / 4 paid, VAC-MOCK-1112) on the aegis jira-requester-read + vac-order-read + lc-payment-read mocks, the order and the payment read as the ticket's Monitor"
+      "ref": "INC-11.1 (VADS, Long Châu) 2.1.0 — RSA Vaccine, trạng thái thanh toán, ảnh bằng chứng và chuyển đội Vaccine"
     },
     {
       "workflow_id": "wf_ams_sr_24_1",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_24_1.jsonl",
       "tenant": "long_chau",
       "ref": "spec ams-sr-24-01 R-13 (#2205): SR-24.01 (TADS, Long Châu) on the aegis jira + lc-inventory-read + lc-booking-read mocks, stock and booking read as the ticket's Monitor"
+    },
+    {
+      "workflow_id": "wf_ams_sr_06_1",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_06_1.jsonl",
+      "tenant": "fptshop",
+      "ref": "spec ams-sr-data-export R-20 (#2613): SR-06.1 Phase 1 (FADS, FPTShop) — xuất data là quy trình điều phối: jira + jira-files read, Inside ict/lc-employee-title as the ticket Monitor, hand-off to wf_ams_w1_04 or the AMS mail card (mail_deferred); 0 Jira write, 0 export"
+    },
+    {
+      "workflow_id": "wf_ams_sr_07_1",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_07_1.jsonl",
+      "tenant": "long_chau",
+      "ref": "spec ams-sr-data-export R-20 (#2613): SR-07.1 Phase 1 (VADS, Long Châu) — xuất data là quy trình điều phối: jira + jira-files read, Inside ict/lc-employee-title as the ticket Monitor, hand-off to wf_ams_w1_04 or the AMS mail card (mail_deferred); 0 Jira write, 0 export"
+    },
+    {
+      "workflow_id": "wf_ams_sr_08_1",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_08_1.jsonl",
+      "tenant": "long_chau",
+      "ref": "spec ams-sr-data-export R-20 (#2613): SR-08.1 Phase 1 (TADS, Long Châu) — xuất data là quy trình điều phối: jira + jira-files read, Inside ict/lc-employee-title as the ticket Monitor, hand-off to wf_ams_w1_04 or the AMS mail card (mail_deferred); 0 Jira write, 0 export"
     }
   ]
 }

@@ -20,7 +20,7 @@ from services.runtime.data_classes import PERSONAL_CATEGORIES, category_of, pers
 from services.runtime.tools.mcp_gate import MCP_ACTIVITY, enforced_approval_upstream
 from services.runtime.tools.mcp_policy import assert_approval_ancestor
 from services.runtime.tools.mcp_targets import call_targets
-from services.runtime.workforce_seed.pack_checks import tenant_scope_problem
+from services.runtime.workforce_seed.pack_checks import scope_arguments, tenant_scope_problem
 from services.runtime.workforce_seed.pack_v2 import is_shared
 
 #: Authored intent minimum per workflow (factory R-7; M proposed, B may raise it).
@@ -65,10 +65,13 @@ def pack_tool_index(pack: dict) -> tuple[dict[tuple[str, str], dict], list[Findi
 
 
 def check_tools(pack: dict, workflow: dict, definition: dict, tools: dict, ctx,
-                where: str) -> list[Finding]:
+                where: str, scope_values: dict | None = None) -> list[Finding]:
     """(4, R-4) every tool a step calls resolves through ``pack_tools`` with the effect the
     op compiled to; arguments fit its ``input_schema``; person-only tools (R-11) are
-    never called; a ticket trigger polls a read tool of its server's contract."""
+    never called; a ticket trigger polls a read tool of its server's contract.
+    ``scope_values`` (ONE tenant's bound definition, hr-12-fptshop-tenant R-2): the shared
+    tool's tenant-scope values are collected there for :func:`tenant_scope_findings`
+    instead of being judged here (bound, they are literals by construction)."""
     import jsonschema
 
     out = []
@@ -103,10 +106,35 @@ def check_tools(pack: dict, workflow: dict, definition: dict, tools: dict, ctx,
                     jsonschema.validate(value, props[name])
                 except jsonschema.ValidationError as exc:
                     out.append(Finding("mcp_tools", at, f"argument {name!r}: {exc.message}"))
+        if is_shared(pack) and scope_values is not None:
+            for name in scope_arguments(decl):
+                scope_values[(at, f"{server}.{tool}", name)] = args.get(name)
+            continue
         problem = is_shared(pack) and tenant_scope_problem(at, server, tool, decl, args)
         if problem:  # S2c: a shared tool's tenant scope, bound per tenant
             out.append(Finding("tenants", at, problem))
     out += _ticket_triggers(workflow, where)
+    return out
+
+
+def tenant_scope_findings(by_tenant: dict[str, dict], params: dict) -> list[Finding]:
+    """S2c on the tenant-bound definitions: each instance of a shared pack scopes a shared
+    tool to ITS OWN value — one of its ``deployment.tenant_params`` (so it came from a
+    ``${tenant.<name>}``) and different per tenant, the rule ``pack_v2.check_tenant_scoping``
+    applies to ticket queries. A literal or a missing value is refused."""
+    pairs: dict[tuple, list] = {}
+    for tenant, found in by_tenant.items():
+        for key, value in found.items():
+            pairs.setdefault(key, []).append((tenant, value))
+    out = []
+    for (at, call, name), got in pairs.items():
+        values = [v for _, v in got]
+        if any(v not in (params.get(t) or {}).values() for t, v in got) or \
+                len(set(map(str, values))) != len(values):
+            out.append(Finding("tenants", at, f"{at}: {call} input {name!r} is the tool's "
+                               "tenant scope — an ho_shared pack binds it per tenant "
+                               "(${tenant.<name>} + deployment.tenant_params), got "
+                               f"{values} across its tenants"))
     return out
 
 
@@ -340,7 +368,12 @@ def check_approvals(definition: dict, ctx, where: str,
         elif ctx.catalog.gated_writes({server: [tool]}, personal=personal) \
                 and step not in notices:
             notices.append(step)
-    out = unknown
+    from services.runtime.approval_prefill import prefill_problems
+    from services.runtime.approval_repeat import repeat_problems
+
+    # #2648: a card field that repeats per list element (approval_repeat) is declared right
+    out = unknown + [Finding("approval", where, problem)
+                     for problem in repeat_problems(definition) + prefill_problems(definition)]
     for step_id, level in levels.items():
         try:
             assert_approval_ancestor(definition, levels={step_id: level})
@@ -360,11 +393,27 @@ def check_approvals(definition: dict, ctx, where: str,
 
 
 def check_guards(definition: dict, ctx, where: str) -> list[Finding]:
-    """(5) every guard parses with the activate-time static check."""
+    """(5) every guard parses with the activate-time static check; an approval's
+    ``amend_recheck_guard`` (``approval_amendments.RECHECK_KEY``) is a bool and only on an
+    approval whose approver can amend inputs (``editable_inputs``) and no write below the
+    card may lose the card's guard by it (``_pack_lint_amend``)."""
+    from _pack_lint_amend import check_amend_recheck
     from services.runtime.ai.activate_flow import _invalid_guards
+    from services.runtime.approval_amendments import EDITABLE_KEY, RECHECK_KEY
 
-    return [Finding("guard", f"{where}.step[{sid}]", f"guard does not parse: {detail}")
-            for sid, detail in _invalid_guards(definition)]
+    out = [Finding("guard", f"{where}.step[{sid}]", f"guard does not parse: {detail}")
+           for sid, detail in _invalid_guards(definition)]
+    for step in definition.get("steps") or []:
+        if not isinstance(step, dict) or RECHECK_KEY not in step:
+            continue
+        if not isinstance(step[RECHECK_KEY], bool):
+            detail = f"{RECHECK_KEY} must be true or false, got {step[RECHECK_KEY]!r}"
+        elif step.get("type") != "approval" or not step.get(EDITABLE_KEY):
+            detail = f"{RECHECK_KEY} only means something on an approval with {EDITABLE_KEY}"
+        else:
+            continue
+        out.append(Finding("guard", f"{where}.step[{step.get('id')}]", detail))
+    return out + check_amend_recheck(definition, ctx, where)
 
 
 def check_intent(pack: dict, workflow: dict, ctx, where: str) -> list[Finding]:

@@ -79,19 +79,20 @@ def test_g_a_no_attachment_part_without_an_evidence_producer(library):
 
 
 def test_g_a_a_new_upstream_part_keeps_the_attachment(library):
-    rows = [_row("SR-17.1", 1, "SR-17.1#1", "fetch", "DSMS"),
-            _row("SR-17.1", 2, "SR-17.1#2", "action", "Jira")]
-    # the rule's subject is a NEW upstream part: take the DSMS reads out of the library
-    # (aegis shipped them, spec ams-dsms-aegis), so the pin does not depend on what the library holds today
-    new_reads = {"mcp:dsms-shop-read.findDsmsShop", "mcp:dsms-shop-read.getDsmsShop",
-                 "mcp:dsms-master-data.getDsmsMasterData"}
+    # sample row: SR-12.1 still binds the old jira-confluence comment + add_attachment part
+    # (SR-17.1, the sample until #2593, now hands its conclusion to W1-02 and calls no Jira tool)
+    rows = [_row("SR-12.1", 1, "SR-12.1#1", "fetch", "Outside"),
+            _row("SR-12.1", 3, "SR-12.1#3", "action", "Jira")]
+    # the rule's subject is a NEW upstream part: take the Outside read out of the library,
+    # so the pin does not depend on what the library holds today
+    new_reads = {"mcp:outside.get_supplier_account"}
     without_read = [d for d in library if not new_reads & set(d.keys)]
     pack, _ = _build(rows, without_read, _flow())
-    assert "s02b_add_attachment" in _ids(pack, "wf_ams_sr_17_1")
+    assert "s03b_add_attachment" in _ids(pack, "wf_ams_sr_12_1")
     # mapped, the read outputs no evidence file ⇒ G-a drops the attachment part
     mapped, _ = _build(rows, library, _flow())
-    assert "s01c_get_dsms_master_data" in _ids(mapped, "wf_ams_sr_17_1")
-    assert "s02b_add_attachment" not in _ids(mapped, "wf_ams_sr_17_1")
+    assert "s01_get_supplier_account" in _ids(mapped, "wf_ams_sr_12_1")
+    assert "s03b_add_attachment" not in _ids(mapped, "wf_ams_sr_12_1")
 
 
 # ── G-b ──────────────────────────────────────────────────────────────────────

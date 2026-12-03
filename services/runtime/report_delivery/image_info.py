@@ -61,7 +61,7 @@ def local_times(text: str) -> str:
 
 def source_line(request: DeliveryRequest, drawn_at: str) -> str:
     """The image's footer, one line: its source note, then the moment it was fetched
-    (``Nguồn: … · Lấy lúc …``, #2361); the moment alone when the request names no source."""
+    (``Nguồn: … · Thời gian kiểm tra hệ thống …``, #2361); the moment alone when the request names no source."""
     return " · ".join(part for part in (request.source_note, drawn_at) if part)
 
 

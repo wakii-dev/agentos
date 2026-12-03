@@ -8,7 +8,8 @@
     "#2437 #2438 (2026-11-24, spec ams-inc-02-3-aegis AD-24, sheet INC-02.3 4.1-4.4): wf_ams_inc_02_3 1.7.0 — (1) the product reads are back on the pack default `user` (the runner's SSO) with no Monitor lookup / for_each / item_actor_sso: the sheet asks for no person's session and the product data is public (AD-9); item_actor_sso was copied from INC-08.1, where it is needed for RSA. A scanner (system) run has no SSO session and stops with the sign-in reason until aegis issues a service credential for the two product servers. (2) two evidence images as the sheet says: s03d_evidence_web (4.2: what the web page shows for the product) and s03d_evidence_cms (4.4: the CMS image config; only when the product was found), handed to WF-W1-02 as evidence_files.",
     "#2447 (2026-11-24, FADS-52532 run_93ea13ba9a03455a): wf_ams_inc_02_3 1.7.1 — s02b_facts.lookup_blocked is now `variant_error != ''`: the hub reports a 404, a 5xx AND an expired session of the runner alike as tool_error `http` (gateway_reason empty), so excluding `http` made an unreadable page a conclusion `product_unresolved` that was commented to the requester. A read error now ends the run `degraded` with the reason; product_unresolved only when the read SUCCEEDED and found nothing (a SKU the search does not know, a name only, a foreign host, an empty answer).",
     "#2053 (2026-11-25, FADS-52554 / FADS-52555, spec ams-inc-02-3-aegis AD-28/AD-29): wf_ams_inc_02_3 1.8.0 — (1) aligned with INC-02.1 / INC-02.2 of this pack: ict-product-read / ict-product-search = item_actor_sso (every aegis read runs as the ticket's Monitor, a one-item lookup + for_each, on_item_error fail) and jira-requester-read = skill_owner_secret (the automatic hand-over runs as the system account whose Jira session expired: run_38d1ce75f5cf42dc parked awaiting_login at s00a, FADS-52555). 1.7.x had dropped the Monitor reads and left the Jira read on runner_pat. (2) the conclusions table 1.1.0 sets PL = ICT2.1 on every conclusion (spec AD-29); the ticket status is kept for every conclusion (playbook: W1-04 keeps the status).",
-    "#2053 (2026-11-25, spec ams-inc-02-3-aegis AD-30): wf_ams_inc_02_3 1.8.1 — jira-requester-read back to runner_pat, like INC-08.1 (wf_ams_inc_08_1 on ci). 1.8.0 set skill_owner_secret (as INC-02.1/02.2, which are themselves still `tested`): publish was refused by hook mcp_credential because no owner PAT is registered for the workflow, so the workflow dropped to `tested` and every hand-over failed TargetNotReady (FADS-52577 run_781cca2d812f48fa). The ICT reads keep item_actor_sso."
+    "#2053 (2026-11-25, spec ams-inc-02-3-aegis AD-30): wf_ams_inc_02_3 1.8.1 — jira-requester-read back to runner_pat, like INC-08.1 (wf_ams_inc_08_1 on ci). 1.8.0 set skill_owner_secret (as INC-02.1/02.2, which are themselves still `tested`): publish was refused by hook mcp_credential because no owner PAT is registered for the workflow, so the workflow dropped to `tested` and every hand-over failed TargetNotReady (FADS-52577 run_781cca2d812f48fa). The ICT reads keep item_actor_sso.",
+    "#2053 (2026-11-25, spec ams-inc-02-3-aegis AD-31): wf_ams_inc_02_3 1.8.2 — the conclusions table 1.2.0 gains `confirmed`; s03e_handoff passes it to WF-W1-02 (its existing handoff-only input `confirmed`): data_ok and product_unresolved send false (the ticket stays Open), cms_not_published and web_image_missing send true («1. Confirm»)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -287,14 +288,19 @@
         {
           "name": "requester_reply_cause",
           "type": "string"
+        },
+        {
+          "name": "confirmed",
+          "type": "boolean"
         }
       ],
-      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL = ICT2.1 (FADS: WebFPTShop, CMS; assignee W1-02 tra từ Masterdata, spec AD-29); đội, Epic để trống, AMS chọn ở phiếu WF-W1-02. Mọi kết luận giữ trạng thái ticket (chuẩn AMS: W1-04 giữ trạng thái).",
+      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL = ICT2.1 (FADS: WebFPTShop, CMS; assignee W1-02 tra từ Masterdata, spec AD-29); đội, Epic để trống, AMS chọn ở phiếu WF-W1-02. Mọi kết luận giữ trạng thái ticket (chuẩn AMS: W1-04 giữ trạng thái). confirmed: false (data_ok, product_unresolved) ⇒ WF-W1-02 không chuyển «1. Confirm», ticket ở lại Open; true (cms_not_published, web_image_missing) ⇒ chuyển «1. Confirm» (B 2026-11-25). #2474: câu nguyên nhân viết theo «lý do; việc tiếp theo» — ghi chú cho team dự án chỉ lấy phần trước dấu «;» đầu tiên; câu không có «;» chỉ là việc tiếp theo (kết quả đã nêu lý do) nên ghi chú không lấy.",
       "name": "ams_w4_inc_02_3_conclusions",
       "rows": [
         {
           "assignee": "",
           "conclusion": "data_ok",
+          "confirmed": false,
           "epic": "",
           "in_masterdata": true,
           "labels": [],
@@ -309,6 +315,7 @@
         {
           "assignee": "",
           "conclusion": "cms_not_published",
+          "confirmed": true,
           "epic": "",
           "in_masterdata": true,
           "labels": [],
@@ -323,6 +330,7 @@
         {
           "assignee": "",
           "conclusion": "web_image_missing",
+          "confirmed": true,
           "epic": "",
           "in_masterdata": true,
           "labels": [],
@@ -337,6 +345,7 @@
         {
           "assignee": "",
           "conclusion": "product_unresolved",
+          "confirmed": false,
           "epic": "",
           "in_masterdata": true,
           "labels": [],
@@ -349,7 +358,7 @@
           "use_case": "INC-02.3"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.1"
     }
   ],
   "worker": {
@@ -678,7 +687,16 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "assignee_team",
+                "pl",
+                "monitor",
+                "ticket_note"
+              ],
               "handoff_inputs": "TODO_AUTHOR",
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
@@ -787,6 +805,13 @@
             "type": "string"
           }
         ],
+        "mcp_server_strategies": {
+          "ict-pim-portal-read": "item_actor_sso",
+          "ict-product-read": "item_actor_sso",
+          "ict-product-search": "item_actor_sso",
+          "jira-files": "skill_owner_secret",
+          "jira-requester-read": "skill_owner_secret"
+        },
         "name": "Web/App FPTShop lỗi giao diện/thao tác – - Detail sản phẩm (Thiếu thông tin sản phẩm)",
         "steps": [
           {
@@ -1208,7 +1233,16 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
+              "business_keys": [
+                "assignee_team",
+                "pl",
+                "monitor",
+                "ticket_note"
+              ],
               "handoff_inputs": "TODO_AUTHOR",
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
@@ -1295,6 +1329,11 @@
             "type": "string"
           }
         ],
+        "mcp_server_strategies": {
+          "ict-product-read": "item_actor_sso",
+          "ict-product-search": "item_actor_sso",
+          "jira-requester-read": "runner_pat"
+        },
         "name": "Web/App FPTShop lỗi giao diện/thao tác – - Lỗi UI thuần (padding, title, layout)",
         "steps": [
           {
@@ -1559,12 +1598,7 @@
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "workflow_id": "wf_ams_inc_02_3",
-        "mcp_server_strategies": {
-          "ict-product-read": "item_actor_sso",
-          "ict-product-search": "item_actor_sso",
-          "jira-requester-read": "runner_pat"
-        }
+        "workflow_id": "wf_ams_inc_02_3"
       },
       "description": "Lỗi UI thuần (padding, title, layout) – lỗi UI, padding, title, layout, hình ảnh sản phẩm. Đầu vào: Tên/mã sản phẩm; ảnh chụp lỗi UI. Kết quả: Bước 8: phản hồi Requester (CMS khớp UI); Bước 5: gán PL (khác) – PL chưa nêu.",
       "domain": "ams",

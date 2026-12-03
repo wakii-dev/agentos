@@ -18,7 +18,7 @@ const SYSTEM_ROW: FailedRunItem = {
   workflow_id: "wf_ams_inc_03_1", workflow_name: "Đơn hàng TTOL thành công không đẩy thẳng shop (INC-03.1)",
   run_id: "run_f1", summary_code: "schema", summary_step: "s03a_get_order_history",
   summary_tool: "lc-rsa-order-read.getOrderHistory", hint_code: null, hint_system: null, hint_person: null,
-  can_act: true, created_at: "2026-11-20T09:12:00Z",
+  can_act: true, created_at: "2026-11-20T09:12:00Z", kind: "system",
 };
 const PAT_ROW: FailedRunItem = {
   ...SYSTEM_ROW, id: 8, item_key: "TADS-67160", workflow_name: "Điều phối ticket (W1-04)",
@@ -80,7 +80,7 @@ describe("FailedRunsPanel — dòng lỗi (R-4)", () => {
   it("danh sách rỗng ⇒ empty state", async () => {
     vi.mocked(failedRunsApi.list).mockResolvedValue([]);
     renderPanel();
-    expect(await screen.findByText("Không có lượt chạy lỗi nào cần xử lý.")).toBeTruthy();
+    expect(await screen.findByText("Không có lượt chạy nào cần xử lý.")).toBeTruthy();
   });
 
   it("lỗi tải ⇒ ErrorNote", async () => {
@@ -206,5 +206,35 @@ describe("FailedRunsPanel — hộp con", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect((await screen.findByRole("status")).textContent).toContain("Đã đánh dấu ticket TADS-67321 là đã xử lý tay.");
     await waitFor(() => expect(screen.queryByText("TADS-67321")).toBeNull());
+  });
+});
+
+describe("FailedRunsPanel — dòng AI chưa chắc (#2489, spec ams-needs-review-queue R-1)", () => {
+  const REVIEW_ROW: FailedRunItem = {
+    ...SYSTEM_ROW, id: 10, item_key: "TADS-67626", summary_code: "read_unconfirmed",
+    summary_step: null, summary_tool: null, kind: "needs_review",
+  };
+
+  it("badge AI chưa chắc + câu lý do theo mã ca dừng, vẫn có Chạy lại / Đã xử lý tay", async () => {
+    vi.mocked(failedRunsApi.list).mockResolvedValue([SYSTEM_ROW, REVIEW_ROW]);
+    renderPanel();
+    await screen.findAllByTestId("failed-run-row");
+    const row = rowOf("TADS-67626");
+    expect(within(row).getByText("AI chưa chắc")).toBeTruthy();
+    expect(row.textContent).toContain(
+      "Quy trình dừng chờ người xem: chưa đọc chắc mã đơn hoặc số tiền trên ảnh.");
+    expect(within(row).getByRole("button", { name: "Chạy lại ticket TADS-67626" })).toBeTruthy();
+    expect(within(row).getByRole("button", { name: "Đánh dấu ticket TADS-67626 đã xử lý tay" })).toBeTruthy();
+  });
+
+  it("bộ lọc loại chỉ giữ dòng đúng loại", async () => {
+    vi.mocked(failedRunsApi.list).mockResolvedValue([SYSTEM_ROW, REVIEW_ROW]);
+    renderPanel();
+    await screen.findAllByTestId("failed-run-row");
+    fireEvent.click(screen.getByTestId("failed-kind-needs_review"));
+    await waitFor(() => expect(screen.getAllByTestId("failed-run-row")).toHaveLength(1));
+    expect(rowOf("TADS-67626")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("failed-kind-system"));
+    await waitFor(() => expect(screen.getAllByTestId("failed-run-row")[0].textContent).toContain("TADS-67321"));
   });
 });

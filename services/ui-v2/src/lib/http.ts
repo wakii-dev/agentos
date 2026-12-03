@@ -15,6 +15,7 @@
  * host khác không mất phiên một cách khó hiểu.
  */
 import { clearSessionHint, CSRF_HEADER, csrfToken, locale } from "@/lib/authToken";
+import { getTransport, isBearerTransport, transportFetch, usesCsrf } from "@/lib/authTransport";
 import { queryClient } from "@/lib/queryClient";
 import { defineMessages, t } from "@/lib/i18n";
 
@@ -59,6 +60,21 @@ export const BASE = `${BFF_ROOT}/api`;
  *     cowork-windows R-13). `path` khi đó là đường dẫn tuyệt đối từ gốc origin.
  */
 export type CallScope = "core" | "session" | "origin";
+
+/**
+ * Gốc URL cho một request theo scope VÀ theo chế độ xác thực (`authTransport.ts`).
+ * Chế độ cookie: như trước (`BASE` / `BFF_ROOT` / không base). Chế độ bearer (trang chat nhúng
+ * trong app di động): mọi request dữ liệu đi tới gốc relay của host; hai scope kia không tồn tại
+ * ở đó (không có BFF, không có origin tĩnh) nên gọi vào là lỗi lập trình — ném, không đoán.
+ */
+export function dataBase(scope: CallScope = "core"): string {
+  const transport = getTransport();
+  if (transport.kind === "bearer") {
+    if (scope !== "core") throw new Error(`scope "${scope}" is not available with the bearer transport`);
+    return transport.base;
+  }
+  return scope === "session" ? BFF_ROOT : scope === "origin" ? "" : BASE;
+}
 
 /**
  * Câu DUY NHẤT cho "có đơn vị nhưng thiếu quyền" (spec v3-identity-access-layer
@@ -174,7 +190,8 @@ export async function call<T = unknown>(path: string, opts: CallOptions = {}): P
 
   // Double-submit: giá trị lấy từ cookie CSRF (JS đọc được), BFF so với token
   // của phiên ở server. Không có phiên ⇒ không có header ⇒ BFF trả 401/403.
-  if (needsCsrf(method)) {
+  // Chế độ bearer (trang nhúng) không có phiên cookie ⇒ không có gì để chống giả mạo.
+  if (usesCsrf() && needsCsrf(method)) {
     const token = csrfToken();
     if (token) headers[CSRF_HEADER] = token;
   }
@@ -187,11 +204,13 @@ export async function call<T = unknown>(path: string, opts: CallOptions = {}): P
     body = rest.body as BodyInit | undefined;
   }
 
-  const base = scope === "session" ? BFF_ROOT : scope === "origin" ? "" : BASE;
-  const res = await fetch(`${base}${path}`, { ...rest, headers, body, credentials: "include" });
+  const base = dataBase(scope);
+  const res = await transportFetch(`${base}${path}`, { ...rest, headers, body });
 
   if (res.status === 401) {
-    if (noAuthRedirect) {
+    // Bearer: trang nhúng không có `/login` để quay về — `transportFetch` đã báo host
+    // (`onAuthFailed`), ở đây chỉ trả lỗi 401 như mọi lỗi HTTP khác.
+    if (noAuthRedirect || isBearerTransport()) {
       const raw = await res.text().catch(() => "");
       throw new ApiError(401, res.statusText, raw);
     }

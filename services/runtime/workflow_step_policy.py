@@ -12,7 +12,7 @@ from datetime import timedelta
 from typing import Any
 
 from temporalio.common import RetryPolicy
-from temporalio.exceptions import ApplicationError
+from temporalio.exceptions import ActivityError, ApplicationError, CancelledError, ChildWorkflowError
 
 
 def _describe_failure(exc: BaseException) -> str:
@@ -244,6 +244,21 @@ def _retry_policy_for(activity_name: str, worker_retry: dict | None = None) -> R
     )
 
 
+def is_cancellation(exc: BaseException | None) -> bool:
+    """A Temporal cancellation, raw or wrapped: ``CancelledError`` itself, or an activity /
+    child workflow whose cause chain is one (a cancel delivered while an activity is in flight
+    surfaces as ``ActivityError(cause=CancelledError)``). The ONE test (#2517): the on_reject
+    dispatcher re-raises on it, the run body skips the ``on_no_handback`` tail on it."""
+    seen = 0
+    while exc is not None and seen < 16:
+        if isinstance(exc, CancelledError):
+            return True
+        if not isinstance(exc, (ActivityError, ChildWorkflowError)):
+            return False
+        exc, seen = exc.cause, seen + 1
+    return False
+
+
 def step_error_text(exc: BaseException) -> str:
     """The text a failed step's row shows: the exception's ``user_message`` when it carries
     one, else ``str(exc)``.
@@ -256,6 +271,6 @@ def step_error_text(exc: BaseException) -> str:
     return text if isinstance(text, str) and text else str(exc)
 
 
-__all__ = ["MCP_CALL_CODES", "MCP_CALL_REASONS", "_BI_FETCH_ACTIVITIES", "_CQT_FETCH_ACTIVITIES",
+__all__ = ["is_cancellation", "MCP_CALL_CODES", "MCP_CALL_REASONS", "_BI_FETCH_ACTIVITIES", "_CQT_FETCH_ACTIVITIES",
            "_FETCH_ACTIVITIES", "_PRICE_CRAWLER_ACTIVITIES", "_describe_failure",
            "_is_fetch_step", "_retry_policy_for", "item_error_fields", "step_error_text"]

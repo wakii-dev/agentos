@@ -257,13 +257,43 @@ def _route(
     # (code, no model); the gateway still checks RBAC and verifies the key as the person.
     ticket = None if form is not None or chosen_label else ticket_ref.propose(
         conn, tenant_id=tenant_id, text=text)
-    outcome = gateway_turn(
-        conn, principal=principal, surface="kb_chat", text=text,
-        tenant_id=tenant_id, turn_id=turn_id, chosen_label=chosen_label,
-        inputs={k: v for k, v in submitted.items() if k not in problems} or None,
-        allowed=allowed, principal_token=principal_token,
-        context=None if ticket is None else TurnContext(lambda: ticket, request=text))
+    picked_reroute, picked = False, chosen_label
+    if ticket is None and form is None and chosen_label:
+        # #2492: a use case picked on a clarify card for a ticket goes through intake
+        ticket = ticket_ref.reroute(conn, tenant_id=tenant_id, text=text, target=chosen_label)
+        picked_reroute = ticket is not None
+        chosen_label = None if picked_reroute else chosen_label
+
+    def ask(context: Any, pinned: str | None, request: str) -> Any:
+        return gateway_turn(
+            conn, principal=principal, surface="kb_chat", text=text,
+            tenant_id=tenant_id, turn_id=turn_id, chosen_label=pinned,
+            inputs={k: v for k, v in submitted.items() if k not in problems} or None,
+            allowed=allowed, principal_token=principal_token,
+            context=None if context is None else TurnContext(lambda: context, request=request))
+
+    # a rerouted ticket (#2492) is the work the person already chose: request "" so a
+    # question-shaped turn does not drop it; a ticket-only turn (#2201) keeps its words
+    outcome = ask(ticket, chosen_label, "" if picked_reroute else text)
+    if picked_reroute and outcome.outcome == OUTCOME_BLOCKED and outcome.plan is None:
+        outcome, ticket = ask(None, picked, text), None  # intake refused ⇒ the pick itself
     plan = outcome.plan
+    if ticket is None and form is None and plan is not None and plan.kind == "run_workflow":
+        # #2492: Stage A chose a use case the intake workflow routes; the turn names a ticket
+        again = ticket_ref.reroute(conn, tenant_id=tenant_id, text=text, target=plan.target)
+        if again is not None:
+            second = ask(again, None, "")
+            if not (second.outcome == OUTCOME_BLOCKED and second.plan is None):
+                outcome, plan, ticket = second, second.plan, again  # refused ⇒ keep the first
+    if (ticket is None and form is None and not picked and outcome.outcome == OUTCOME_CLARIFY
+            and outcome.reason != "missing_params"):
+        # #2507: Stage A could not settle the work, but the turn names ONE ticket ⇒ the intake
+        # workflow reads it and routes it (a pasted ticket + its summary, TADS-67681)
+        again = ticket_ref.intake(conn, tenant_id=tenant_id, text=text)
+        if again is not None:
+            second = ask(again, None, text)  # a question about the ticket stays a question
+            if not (second.outcome == OUTCOME_BLOCKED and second.plan is None):
+                outcome, plan, ticket = second, second.plan, again  # refused ⇒ the question
     if outcome.outcome == OUTCOME_BLOCKED and plan is None and form is not None:
         # a submitted form is no question for the KB: refuse on the card's own turn
         copy = (REFUSAL_INPUT if outcome.reason != "target_not_allowed"
@@ -308,8 +338,19 @@ def _route(
         return frame(card["text"], [card], "abstained")
     logger.info("kb chat %s: run plan %s parked for confirmation", turn_id,
                 plan.target)
+    if ticket is not None and _base_id(plan.target) == _base_id(ticket.label):
+        # #2521 (playbook «dán ticket ⇒ W1-01 ⇒ MỘT phiếu»): the intake workflow only READS before
+        # its own Monitor / PL card, so this confirm is sent by the client at once (the same
+        # /kb/chat/confirm gates: runs.trigger, is_startable, idempotency) instead of a 2nd card
+        return frame("Em tiếp nhận ticket và chạy tiếp ngay — phiếu chọn Monitor / xác nhận "
+                     "(nếu cần) sẽ hiện ngay bên dưới.", [{**card, "auto_confirm": True}])
     return frame(f"{card['title']}? Anh chị xem lại rồi bấm Đồng ý để em chạy.",
                  [card])
+
+
+def _base_id(label: Any) -> str:
+    """``workflow:wf_ams_w1_01.long_chau`` → ``wf_ams_w1_01``."""
+    return str(label or "").split(":", 1)[-1].split(".", 1)[0]
 
 
 __all__ = [

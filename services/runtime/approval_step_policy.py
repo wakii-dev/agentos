@@ -326,6 +326,16 @@ def _decide(store: Any, conn, *, run: dict, definition: dict, policy: dict, step
                         reason=reason)
         return None, "needs_review", [("approval.step_policy.needs_review",
                                        {**base, "reason": reason})]
+    from .tools.mcp_approver_sso import APPROVER_SSO
+
+    # ADR-0111: an ``approver_sso`` write runs ONLY as the human who decided THIS card (an
+    # automatic decision has no sign-in to act with) ⇒ never decided unattended; a person
+    # decides, instead of a card consumed by a write that is then refused.
+    if shared.gated_strategy_servers(conn, tenant_id=tenant_id, workflow_id=workflow_id,
+                                     definition=definition, step_id=step_id,
+                                     strategy=APPROVER_SSO):
+        return None, "human_required", [("approval.step_policy.skipped",
+                                         {**base, "reason": APPROVER_SSO})]
     source = AUTO
     if mode == INHERIT_PARENT:
         inherited, refusal = shared._parent_rule(store, conn, run=run, definition=definition,

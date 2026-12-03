@@ -60,6 +60,10 @@ from services.tests._golden_fake_faults import (  # noqa: F401 - the PG helpers 
     publish, seed_cli, set_header_names, workflow_row)
 from services.tests._golden_fake_notify import notify_double
 from services.tests._golden_fake_portal import PORTAL_STORE, PortalStore, live_portal_ops
+from services.tests._golden_fake_tenants import (  # noqa: F401 - the one door for a case's tenant
+    assert_all_strict, assert_cases_run_in, golden_case_tenant, golden_tenant_groups,
+    run_golden_by_tenant)
+from services.tests._golden_fake_workflows import WORKFLOWS_STORE, WorkflowStore
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKS = ROOT / "services" / "runtime" / "workforce_seed" / "packs"
@@ -150,12 +154,16 @@ def compile_workflows(pack: dict, tenant: str | None = None, *,
     return out
 
 
-def compiled_definition(pack: dict, workflow_id: str) -> dict:
-    """The canonical (tenant-free) compiled definition of one workflow."""
+def compiled_definition(pack: dict, workflow_id: str, tenant: str | None = None) -> dict:
+    """The canonical (tenant-free) compiled definition of one workflow; with ``tenant``, the
+    one that tenant's instance publishes (``${tenant.<name>}`` bound — a shared pack may pick
+    its library definition per tenant, hr-12-fptshop-tenant R-2), still under its canonical id."""
     from services.runtime.workforce_seed import loader, pack_v2
 
     resolve_usages, ctx = _resolve_usages()
     workflow = next(w for w in pack_v2.pack_workflows(pack) if w["id"] == workflow_id)
+    if tenant is not None:
+        workflow = dict(pack_v2.tenant_bound_workflows(pack, [workflow]))[tenant]
     steps, findings = resolve_usages(workflow, ctx, "$")
     assert not findings, findings
     return loader.published_definition(pack, workflow, steps)
@@ -185,7 +193,8 @@ class GoldenMocks:
             return self.states.setdefault(server, Ledger())
         # the platform dataset store, machine steps (edge_dispatch replays) and a portal API
         # read with a session (hr-07b) are no MCP mocks
-        store = {DATASET_STORE: DatasetStore, DEVICE_STORE: DeviceStore, PORTAL_STORE: PortalStore}
+        store = {DATASET_STORE: DatasetStore, DEVICE_STORE: DeviceStore, PORTAL_STORE: PortalStore,
+                 WORKFLOWS_STORE: WorkflowStore}
         if server in store:
             return self.states.setdefault(server, store[server](server))
         return self.states.setdefault(server, self._cls(server))
@@ -224,6 +233,10 @@ class GoldenMocks:
 
         entry = next(t for t in load_fixture(server)["tools"] if t["name"] == tool)
         schema = entry.get("output_schema")
+        from services.runtime.tools.mcp_args_check import drop_null_optionals
+
+        # as the hub (checked_arguments): an optional argument that is null leaves the call (#2597, AD-22)
+        arguments = drop_null_optionals(arguments, entry.get("input_schema") or {})
         arguments = render_arguments(arguments, entry.get("input_schema") or {})  # as the hub
         try:
             out = run_call(self.state(server), server, tool, arguments,
@@ -271,6 +284,8 @@ class GoldenEngine:
         self.extra = {"tenant_id": tenant, **(extra or {})} if tenant else dict(extra or {})
         self.bindings, self.model, self.notify = bindings or {}, model, notify
         self.write_before_approval = write_before_approval
+        #: ``{ticket key: [{id, status|None}]}`` — a case's ``workflows`` table overrides (#2559)
+        self.workflow_overrides: dict[str, list[dict]] = {}
         self.roles = realm_roles()
         self.runs: dict[str, dict[str, Any]] = {}
         self.uploads: dict[str, bytes] = {}  # D-5: what the upload door stored
@@ -357,6 +372,11 @@ class GoldenEngine:
         # #2128: a relative-date default is its date text, the day the case runs
         seed_declared_inputs(vars_, definition.get("inputs"), now=datetime.now(timezone.utc))
         vars_.update(run_id=run_id, initiator=user)
+        if self.workflow_overrides:  # a golden whose cases carry ``workflows``: seeded per run
+            key = str(((body.get("inputs") or {}).get("ticket") or {}).get("key") or "")
+            workflows = self.mocks.state(WORKFLOWS_STORE)
+            workflows.reset()
+            workflows.seed_records(self.workflow_overrides.get(key, []))
         if self.tenant:  # the server-authoritative chain (_run_start_service: inputs["chain"])
             vars_["chain"] = self.tenant
         run = {"run_id": run_id, "workflow_id": body["workflow_id"], "initiator": user,
@@ -441,8 +461,11 @@ class GoldenEngine:
         from services.runtime import approval_amendments as am
         from services.runtime.specs.guard import eval_guard_tristate
 
+        from services.runtime.approval_repeat import expand_definition, fold_repeats
         definition = state["compiled"].definition
         vars_, sid = state["vars"], approval["step_id"]
+        step_def = next(s for s in definition["steps"] if s["id"] == sid)
+        definition = expand_definition(definition, sid, vars_)  # #2610: the fields repeat opens
         current = {k: v for k, v in vars_.items() if k in am.input_specs(definition)}
         changes, problems = am.amendment_problems(definition, sid, amendments,
                                                   current=current)
@@ -450,6 +473,7 @@ class GoldenEngine:
             approval.update(status="pending", decided_by=None)
             return httpx.Response(422, json={"fields": problems})
         new = {name: value for name, (_old, value) in changes.items()}
+        new = {**new, **fold_repeats(new, step_def)}  # a tree a for_each reads (#2610)
         vars_.update(new)
         run.setdefault("amendments", []).append({"approval_id": approval["approval_id"],
                                                  "by": user, "changes": changes})
@@ -458,7 +482,7 @@ class GoldenEngine:
             vars_.pop(dep["id"], None)
             self._run_one(run, state, dep)
         step = next(s for s in steps if s["id"] == sid)
-        problem = am.recheck_problem(step.get("guard"), vars_, eval_guard_tristate, new)
+        problem = am.recheck_problem(am.own_guard(step), vars_, eval_guard_tristate, new)
         if problem is None:
             return None
         approval["reopened"] = True
@@ -549,14 +573,19 @@ class GoldenEngine:
         from services.runtime.workflow_step_policy import item_error_fields
 
         results, fields = [], {}
+        cfg = step["for_each"]
         for i, item in enumerate(fe.resolve_items(step, state["vars"], _resolve_value)):
-            child = fe.child_step(step, i)
+            child = fe.child_step(step, i, item)  # as run_items: the item names its actor
             scope = {**state["vars"], fe.item_var(step): item}
             try:
                 if child.get("guard") and not eval_guard_strict(child["guard"], scope,
                                                                 raise_with=_raise):
                     results.append(("skipped", {"skipped": True}, None))
                     continue
+                if (cfg.get("actor_from") and not cfg.get("actor_fallback")
+                        and child.get("activity") == "mcp_call"
+                        and fe.actor_sub_of(step, item) is None):
+                    self._no_actor(run, child)  # #2648: the per-person call fails closed
                 results.append(("succeeded", self._execute(run, {**state, "vars": scope},
                                                            child), None))
             except Exception as exc:  # noqa: BLE001 — reported per item, as the engine does
@@ -567,6 +596,17 @@ class GoldenEngine:
         if out["failed"] and step["for_each"].get("on_item_error", "fail") == "fail":
             raise fe.ForEachError(f"step {step['id']!r}: {out['failed']} item(s) failed")
         return out
+
+    def _no_actor(self, run: dict, child: dict) -> None:
+        """An item naming nobody: the per-person identity refuses (``reason=auth``), ledgered so a
+        later write / hand-off is held as on the platform (#2648, TADS-68012 s07a)."""
+        from services.runtime.tools.mcp_client_hub import McpCallError
+
+        def refuse() -> Any:
+            raise McpCallError(f"Không xác định được người đứng tên (Monitor) cho lượt gọi "
+                               f"{child['inputs'].get('server')}.{child['inputs'].get('tool')}.",
+                               reason="auth")
+        self.faults.call(run["run_id"], child["id"], child["inputs"], refuse, arguments={})
 
     def _notify(self, run: dict, step: dict) -> Any:
         return notify_double(self, run, step)
@@ -647,6 +687,9 @@ class GoldenEngine:
                 from services.tests._golden_fake_agent_comments import LEDGER_STORE
 
                 extra = {**extra, "store": self.mocks.state(LEDGER_STORE)}
+            if "target_readiness" in kinds:   # #2559: the op reads the RUN's tenant, nothing else
+                assert extra["tenant_id"] == self.tenant, (extra.get("tenant_id"), self.tenant)
+                extra = {**extra, "store": self.mocks.state(WORKFLOWS_STORE)}
             return _interpret(spec, data, run["run_id"], step["id"], extra)
         if self.model is None:
             raise AssertionError(f"step {step['id']!r}: no offline double "
@@ -720,15 +763,21 @@ def _no_nan(value: Any) -> Any:
 def run_golden(golden: Path, out: Path, workflows: dict[str, Compiled], *,
                tenant: str | None = None, **engine_kw: Any) -> tuple[int, dict, GoldenEngine]:
     """``(scorer exit code, scores.json, engine)`` for ``golden`` on the fake engine.
-    ``tenant`` is passed to the runner as ``--tenant`` (shared pack → instance id)."""
+    ``tenant`` is passed to the runner as ``--tenant`` (shared pack → instance id). A case that
+    names its own ``tenant`` must run in it: a replay whose tenant differs fails (one source)."""
     from services.runtime.ai.eval import workflow_golden_run as runner
     from services.runtime.ai.eval import workflow_golden_score as scorer
     from services.runtime.ai.eval.workflow_golden_data import load_golden
 
-    config = load_golden(golden).config
+    golden_set = load_golden(golden)
+    config = golden_set.config
+    assert_cases_run_in(golden_set.cases, tenant)
+    overrides = {c["trigger"]["inputs"]["ticket"]["key"]: c["workflows"]
+                 for c in golden_set.cases if c.get("workflows")}
     mocks = GoldenMocks(config["mock_servers"])
     engine = GoldenEngine(workflows, mocks, tenant=tenant,
                           **{"clock": config.get("clock"), **engine_kw})
+    engine.workflow_overrides = overrides
     http = engine.client()
     argv = ["--golden", str(golden), "--out", str(out), "--poll-s", "0", "--password", "demo"]
     try:

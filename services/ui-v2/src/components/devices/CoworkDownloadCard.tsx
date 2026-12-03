@@ -29,7 +29,7 @@ const MSG = defineMessages({
   title: { id: "work.cowork.card.title", defaultMessage: "Tải RAI Cowork", description: "Tiêu đề thẻ tải Cowork trên trang Thiết bị" },
   intro: { id: "work.cowork.card.intro", defaultMessage: "Cài app RAI Cowork trên máy cần liên kết trước, rồi bấm “Liên kết máy mới”.", description: "Mô tả thẻ tải Cowork; “Liên kết máy mới” là tên nút trên trang" },
   checking: { id: "work.cowork.card.checking", defaultMessage: "Đang kiểm bản RAI Cowork mới nhất…", description: "Spinner khi đọc feed cập nhật" },
-  techDetail: { id: "work.cowork.card.tech-detail", defaultMessage: "Chi tiết kỹ thuật: {detail}", description: "Dòng chi tiết kỹ thuật lỗi feed; {detail} = mã + chi tiết" },
+  techSummary: { id: "work.cowork.card.tech-summary", defaultMessage: "Chi tiết kỹ thuật", description: "Tiêu đề phần thu gọn chứa mã lỗi feed Cowork (dành cho quản trị)" },
 });
 
 const LINK_CLASS =
@@ -108,9 +108,12 @@ export function CoworkDownloadCard() {
         {target !== null && release.isError && (
           <div className="mt-3 rounded-xl bg-status-warn-bg px-4 py-3 text-sm text-status-warn" role="alert">
             <p className="font-semibold">{t(COWORK_FEED_MISSING)}</p>
-            <p className="mt-1 break-words font-mono text-xs [overflow-wrap:anywhere]">
-              {t(MSG.techDetail, { detail: coworkFeedErrorDetail(release.error) })}
-            </p>
+            <details className="mt-1">
+              <summary className="cursor-pointer rounded text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t(MSG.techSummary)}</summary>
+              <p className="mt-1 break-words font-mono text-xs [overflow-wrap:anywhere]">
+                {coworkFeedErrorDetail(release.error)}
+              </p>
+            </details>
           </div>
         )}
 

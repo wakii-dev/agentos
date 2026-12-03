@@ -40,14 +40,27 @@ SECRET_VALUE_RES = (
 )
 
 
+#: ``Finding.severity``: ``"block"`` fails the lint; ``"warning"`` is printed and does not
+#: (ROOT: block only when certain, otherwise a visible note).
+BLOCK, WARNING = "block", "warning"
+
+
 @dataclass(frozen=True)
 class Finding:
     check: str
     where: str
     message: str
+    severity: str = BLOCK
+
+    @property
+    def blocks(self) -> bool:
+        return self.severity != WARNING
 
     def as_dict(self) -> dict[str, str]:
-        return asdict(self)
+        found = asdict(self)
+        if self.blocks:  # the JSON of a blocking finding is unchanged
+            del found["severity"]
+        return found
 
 
 def is_v2(pack: dict) -> bool:

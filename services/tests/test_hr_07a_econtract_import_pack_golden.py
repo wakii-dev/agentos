@@ -35,12 +35,14 @@ from services.tests.test_hr_07a_econtract_import_pack import (  # noqa: F401 - f
 BATCH = "h07a_batch_rules_and_rejections"
 VALID = ["NV-MOCK-0701", "NV-MOCK-0702", "NV-MOCK-0703", "NV-MOCK-0704", "NV-MOCK-0705",
          "NV-MOCK-0706", "NV-MOCK-0711", "NV-MOCK-0712", "NV-MOCK-0717", "NV-MOCK-0718",
-         "NV-MOCK-0719", "NV-MOCK-0720", "NV-MOCK-0721", "NV-MOCK-0722",
-         "NV-MOCK-0723"]  # r01–r06, r14, r15, r19–r25 (AD-34: any code + template)
+         "NV-MOCK-0719", "NV-MOCK-0721", "NV-MOCK-0722",
+         "NV-MOCK-0723"]  # r01–r06, r14, r15, r19, r21–r25 (AD-34: any code + template)
+#: 1.9.0 (AD-40): r20 0004 + HD12T is refused — the V3 form HD12T writes Loai_HD and sheet
+#: "Phân loại HĐ" gives a trial code no contract type name (named, never filled blank)
 REJECTED = ["NV-MOCK-0707", "NV-MOCK-0708", "NV-MOCK-0716", "NV-MOCK-0799", "NV-MOCK-0709",
-            "NV-MOCK-0710", "NV-MOCK-0714", "NV-MOCK-0713", "NV-MOCK-0715",
-            "NV-MOCK-0724", "NV-MOCK-0725"]  # r07–r13, r16, r17, r26, r27 (AD-35)
-WARNED = ["NV-MOCK-0711", "NV-MOCK-0712"]  # r14, r15
+            "NV-MOCK-0710", "NV-MOCK-0714", "NV-MOCK-0713", "NV-MOCK-0715", "NV-MOCK-0720",
+            "NV-MOCK-0724", "NV-MOCK-0725"]  # r07–r13, r16, r17, r20, r26, r27 (AD-35)
+WARNED = ["NV-MOCK-0703", "NV-MOCK-0706", "NV-MOCK-0711", "NV-MOCK-0712"]  # r4, r7, r14, r15
 #: the frame s06a reads (the last join); a per-row edit of a joined cell goes here
 JOINED = "s05c_join_contract_type"
 #: the reason of a Mã mẫu that is none of the 4 templates (e_template_nhanh, quoting it as typed)
@@ -91,7 +93,9 @@ def _chain(outputs: dict, start: str, stop: str, pack: dict | None = None) -> di
 def test_valid_plus_rejected_rows_equal_the_rows_hr_sent(batch):
     """26 data rows = 15 hợp lệ + 11 Bị loại; the fully blank r18 (mid-sheet) is neither
     counted nor listed (1.4.0 put the new-hire row r28 where the trailing blank row was);
-    each valid row is in exactly ONE eContract file; 5 files are filled; 2 Cảnh báo."""
+    each valid row is in exactly ONE eContract file; 5 files are filled; 4 Cảnh báo (1.8.0
+    AD-37: 0703 Inside has no position salary, 0706 differs from Mức lương HĐ); the 11 Bị loại
+    and 4 Cảnh báo rows are also in their two Excel list files (1.8.0)."""
     from openpyxl import load_workbook
 
     ws = load_workbook(FILES / "hr07a-contract-list-synthetic.xlsx").active
@@ -108,11 +112,24 @@ def test_valid_plus_rejected_rows_equal_the_rows_hr_sent(batch):
     econtract = [code for b in BRANCHES if b != "ppx" for code in _by_contract(out, b)]
     assert sorted(econtract) == VALID  # each valid row in exactly one eContract file
     assert {b: len(_table(out, f"s10_{b}")) for b in BRANCHES} == {
-        "hdtv": 1, "hd12t": 6, "hd24t": 4, "hd24t_plbn": 4, "ppx": 14}
+        "hdtv": 1, "hd12t": 5, "hd24t": 4, "hd24t_plbn": 4, "ppx": 13}
     for branch, (_, _, filename) in BRANCHES.items():
         report = out[f"s11_{branch}"]["report"]
         assert [d["filename"] for d in report["deliverables"]] == [filename]
         assert report["row_count"] == len(_table(out, f"s10_{branch}"))
+    # 1.8.0: the two lists as Excel files, every listed row, the run page's headers
+    lists = {"s12": ("hr07a-rejected-list.xlsx", "s08e_rejected",
+                     {"Mã NV": "ma_nv", "Tên NV": "ten_nv", "Mã mẫu": "ma_mau", "Lý do": "ly_do_loi"}),
+             "s13": ("hr07a-warning-list.xlsx", "s08w2_warnings",
+                     {"Mã NV": "ma_nv", "Tên NV": "ten_nv", "Cảnh báo": "canh_bao"})}
+    for (prefix, (filename, source, headers)), sheet in zip(
+            lists.items(), ("rejected_sheet", "warning_sheet")):
+        report = out[f"{prefix}b_{sheet.split('_')[0]}_file"]["report"]
+        assert [d["filename"] for d in report["deliverables"]] == [filename]
+        assert report["row_count"] == len(_table(out, source))
+        assert report["columns"] == list(headers)  # 1.8.1: declared order, not the key order
+        assert _table(out, f"{prefix}a_{sheet}") == [
+            {vi: r[col] for vi, col in headers.items()} for r in _table(out, source)]
 
 
 # ── R-7 dates, salary as a number ────────────────────────────────────────────
@@ -127,26 +144,31 @@ def test_dates_follow_r7(batch):
         "03-11-2026", "01-01-2027", "60 ngày")
     assert hdtv["so_tai_lieu"] == "NV-MOCK-0701/03112026/THV/FLC"
     hd12t = _by_contract(out, "hd12t")
-    assert hd12t["NV-MOCK-0702"]["tu_ngay_den_ngay"] == "14-11-2026 đến ngày 13-11-2027"
-    assert hd12t["NV-MOCK-0706"]["tu_ngay_den_ngay"] == "01-03-2027 đến ngày 29-02-2028"
+    assert hd12t["NV-MOCK-0702"]["hieu_luc_hd"] == "14-11-2026 đến ngày 13-11-2027"
+    assert hd12t["NV-MOCK-0706"]["hieu_luc_hd"] == "01-03-2027 đến ngày 29-02-2028"
+    # 1.9.0 (AD-41): 0024 "HĐLĐ xác định thời hạn" = 06 months on the V3 form
+    assert (hd12t["NV-MOCK-0721"]["hieu_luc_hd"], hd12t["NV-MOCK-0721"]["thoi_han_hd"]) == (
+        "15-11-2026 đến ngày 14-05-2027", "06 tháng")
+    assert hd12t["NV-MOCK-0702"]["thoi_han_hd"] == "."  # 12 months: "." (form V3)
     hd24t = _by_contract(out, "hd24t")
-    assert hd24t["NV-MOCK-0703"]["tungay_denngay"] == "15-11-2026 đến ngày 14-11-2028"
-    assert hd24t["NV-MOCK-0704"]["tungay_denngay"] == "15-11-2026"  # không thời hạn
+    assert hd24t["NV-MOCK-0703"]["hieu_luc_hd"] == "15-11-2026 đến ngày 14-11-2028"
+    assert hd24t["NV-MOCK-0704"]["hieu_luc_hd"] == "15-11-2026"  # không thời hạn
+    assert {r["thoi_han_hd"] for r in hd24t.values()} == {"."}  # "Mặc định" on the form
     plbn = _by_contract(out, "hd24t_plbn")["NV-MOCK-0705"]
-    assert (plbn["ngay_ky"], plbn["ngay_quyet_dinh"], plbn["ngay_ky_phu_luc"],
-            plbn["thoigian_damnhiem"]) == ("01-12-2026", "15-12-2026", "15-12-2026",
-                                           "từ ngày 15-12-2026 đến ngày 30-06-2027")
-    assert (plbn["level_hd"], plbn["level_pl"], plbn["muc_luong_2"]) == ("2.1N", "3.2M",
-                                                                        5812000.0)
+    assert (plbn["ngay_ky"], plbn["ngay_bat_dau_bn"], plbn["ngay_bat_dau_pl"],
+            plbn["hieu_luc_pl"]) == ("01-12-2026", "15-12-2026", "15-12-2026",
+                                     "từ ngày 15-12-2026 đến ngày 30-06-2027")
+    assert (plbn["level_hd"], plbn["level_pl"], plbn["muc_luong_pl"], plbn["thoi_han_hd"]) == (
+        "2.1N", "3.2M", 5812000.0, ".")
     ppx = _by_contract(out, "ppx")
     assert [(ppx[c]["startdate"], ppx[c]["expecteddateto"]) for c in (
         "NV-MOCK-0701", "NV-MOCK-0702", "NV-MOCK-0704", "NV-MOCK-0706")] == [
         ("03/11/2026", "01/01/2027"), ("14/11/2026", "13/11/2027"), ("15/11/2026", ""),
         ("01/03/2027", "29/02/2028")]
     # AD-10: number cell, "4.812.000" text — the same number in the file (float: blanks)
-    assert (hdtv["muc_luong_hd"], hd12t["NV-MOCK-0702"]["muc_luong"]) == (4812000.0,) * 2
-    assert all(isinstance(r[col], float) for b, col in (("hd12t", "muc_luong"),
-                                                         ("hd24t", "muc_luong"))
+    assert (hdtv["muc_luong_hd"], hd12t["NV-MOCK-0702"]["muc_luong_hd"]) == (4812000.0,) * 2
+    assert all(isinstance(r[col], float) for b, col in (("hd12t", "muc_luong_hd"),
+                                                         ("hd24t", "muc_luong_hd"))
                for r in _table(out, f"s10_{b}"))
 
 
@@ -162,8 +184,8 @@ def test_codes_and_salary_variants_fail_loud_with_the_value_quoted(batch):
     out = _outputs(batch)
     reasons = _reasons(out)
     assert reasons["NV-MOCK-0713"].split("; ") == [
-        "Sheet HĐ không có ký hiệu Hợp đồng của mã loại HĐ '5'",
-        "Chưa có tên loại HĐ ghi trên hợp đồng (Loai_HD) của mã loại HĐ '5' trong quy trình",
+        "Sheet Phân loại HĐ không có ký hiệu Hợp đồng của mã loại HĐ '5'",
+        "Sheet Phân loại HĐ không có Tên loại Hợp đồng (Loai_HD) của mã loại HĐ '5'",
         "Chưa có thời hạn của mã loại HĐ '5' trong quy trình",
         "Chưa có ký hiệu tên tài liệu của mã loại HĐ '5' trong quy trình"]
     assert reasons["NV-MOCK-0715"] == UNKNOWN_TEMPLATE.format("HD12T ")
@@ -683,3 +705,45 @@ def test_inside_returning_a_code_twice_fails_loud(batch):
     with pytest.raises(Exception) as err:  # noqa: PT011 - the error type is B's call
         _chain(out, "s05a_join_inside", "s05a_join_inside")
     assert "NV-MOCK-0702" in str(err.value)
+
+
+# ── 1.8.0 (AD-37): Mức lương HĐ HR nhập vs lương chức danh Inside (positionSalary) ──
+SALARY_ROW = "NV-MOCK-0702"  # HR typed "4.812.000"; Inside 4812000 in the golden ⇒ no warning
+NO_SALARY = ("Inside chưa có lương chức danh (positionSalary): chưa so được với Mức lương HĐ "
+             "HR nhập 4.812.000")
+
+
+def _warnings(got: dict) -> dict[str, str]:
+    return {r["ma_nv"]: r["canh_bao"] for r in rows(got["s07r_reason_values"]["rows_derived"])}
+
+
+@pytest.mark.parametrize(("value", "warning"), [
+    (4812000, ""), (4812000.0, ""),
+    (4812001, "Mức lương HĐ HR nhập 4.812.000 khác lương chức danh trên Inside "
+              "(positionSalary) 4812001"),
+    (4812000.5, "Mức lương HĐ HR nhập 4.812.000 khác lương chức danh trên Inside "
+                "(positionSalary) 4812000.5"),
+    (None, NO_SALARY), (float("nan"), NO_SALARY), ("", NO_SALARY),
+], ids=["equal", "equal-float", "differs", "differs-by-half", "null", "nan", "blank"])
+def test_the_salary_is_compared_exactly_and_a_missing_one_is_warned(batch, value, warning):
+    """B 25/11: exact comparison of Inside's positionSalary with the HR salary (read as the
+    e_file_luong check reads it, dots allowed); differs or missing ⇒ a Cảnh báo quoting both
+    values, the row stays valid (a warning never rejects). Red when w_luong_* goes."""
+    got = _chain(_with_inside(_outputs(batch), SALARY_ROW, "positionSalary", value),
+                 "s06a_dates", "s08_split")
+    assert _warnings(got)[SALARY_ROW] == warning
+    assert _is_valid(got, SALARY_ROW)
+
+
+def test_until_aegis_passes_the_salary_every_valid_row_is_warned_and_the_run_goes_on(batch):
+    """aegis's select does not pass positionSalary yet: the hub reads it as null (the
+    contract's default, mcp_output_defaults), so every valid row gets the 'chưa có' warning
+    and the same rows stay valid — degrade-to-resolvable, never a failed run."""
+    out = copy.deepcopy(_outputs(batch))
+    for row in rows(out[JOINED]["rows_mapped"]):
+        row["positionSalary"] = None
+    got = _chain(out, "s06a_dates", "s08_split")
+    valid = [r["ma_nv"] for r in rows(got["s08_split"]["unmatched"])]
+    assert valid == VALID
+    warned = _warnings(got)
+    assert all("Inside chưa có lương chức danh (positionSalary)" in warned[c] for c in valid)

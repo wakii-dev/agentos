@@ -31,6 +31,8 @@ def _get_store():
 class V2RunBody(BaseModel):
     """Run form values keyed by input name — forwarded verbatim to the engine."""
     inputs: dict = Field(default_factory=dict)
+    # spec run-rerun D-1: the finished run this one re-runs (forwarded to ``POST /runs``).
+    rerun_of: str | None = None
 
 
 @router.get("/workflows")
@@ -154,7 +156,13 @@ async def v2_run_workflow(
     from ._run_form_derive import derive_run_inputs
 
     workflow = await get_workflow(wf_id, p)
-    require_owned_uploads(body.inputs or {}, workflow.get("inputs") or [], p)
+    owned = body.inputs or {}
+    if body.rerun_of:  # the source run's own files were authorized when it started (D-2)
+        from . import _run_rerun_service as rerun
+
+        source = rerun.load_rerun_source(_get_store(), body.rerun_of, p, workflow_id=wf_id)
+        owned = rerun.without_source_files(owned, source)
+    require_owned_uploads(owned, workflow.get("inputs") or [], p)
     # R-3 (spec run-form-inputs-image-preview): blank `x-agentos-derive` inputs are read
     # as the caller by the chat path's deriver; a required one still blank ⇒ 422 on it.
     inputs = await derive_run_inputs(_get_store, workflow, body.inputs or {}, wf_id=wf_id,
@@ -168,6 +176,7 @@ async def v2_run_workflow(
                 reconciliation_projection=True,
                 unverified_resolution=True,
             ),
+            rerun_of=body.rerun_of,
         ),
         p,
         creds=creds,

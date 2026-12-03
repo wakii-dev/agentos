@@ -79,13 +79,15 @@ def api(pg_store):
     the ``_v2_bootstrap`` order (export first — ``/{feedback_id}`` would capture it)."""
     from services.api import routes_feedback, routes_feedback_export
     from services.api.auth import make_dev_token
-    from services.api.error_handlers import app_exception_handler
+    from services.api.error_handlers import app_exception_handler, unexpected_exception_handler
     from services.api.errors import AppException
 
     app = FastAPI()
     app.include_router(routes_feedback_export.router)
     app.include_router(routes_feedback.router)
     app.add_exception_handler(AppException, app_exception_handler)
+    # The app's catch-all (register_error_handlers): an unexpected error is a JSON 500.
+    app.add_exception_handler(Exception, unexpected_exception_handler)
     s3 = FakeS3()
 
     def headers(user: str = REPORTER) -> dict:

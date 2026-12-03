@@ -172,6 +172,7 @@ export interface ApprovalDecisionBody {
   reason_note?: string;
   /** Ô người duyệt đã sửa (R-10) — chỉ khi Đồng ý; hợp đồng ở `lib/approvalAmendments.ts`. */
   amendments?: Record<string, string>;
+  /** Ô điền sẵn để nguyên (approval-card-prefill R-8). */ prefilled?: string[];
 }
 
 /**

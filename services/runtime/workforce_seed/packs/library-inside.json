@@ -1,6 +1,6 @@
 {
   "pack_id": "library-inside",
-  "pack_version": "1.3.0",
+  "pack_version": "1.6.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory S2a — HR quick wins): Inside (HR).",
@@ -10,7 +10,10 @@
     "Factory Wave L (HR H1/H5/H7/H8): + mcp_inside_get_headcount, mcp_inside_get_employee_relations, mcp_inside_get_dependents, mcp_inside_fetch_report, mcp_inside_attach_contract, mcp_inside_import_dependents — contract test services/tests/test_wl_hr_library_defs.py.",
     "WF-HR-12 v2 (spec hr-12-bhxh-decrease-resigned R-1): + mcp_inside_list_resigned_employees (Inside v2 get-list-resigned-employees; answer {totalEmployee, data[]} camelCase).",
     "WF-HR-12 v2.1 (spec hr-12-bhxh-decrease-resigned R-14): mcp_inside_list_resigned_employees is replaced by mcp_lc_inside_hr_get_resigned_employees — the same answer served by aegis server lc-inside-hr (tool getResignedEmployees, arguments fromDate/toDate; the definition keeps the inputs from_date/to_date and maps them). skill_id = mcp_<server>_<tool> in snake case (SKILL_ID_RE is lowercase). The old definition left this pack with its only user (as e3d2f0c9 dropped lc-inside-service); rows already installed are left as they are — retire them with skills.lifecycle.deprecate_skill.",
-    "WF-HR-07a (spec hr-07a-econtract-import-prep AD-27, aegis MR !165 review 2026-11-12; pack 1.3.0): mcp_lc_inside_hr_get_employee_profiles_by_codes@1.0.0 is replaced by mcp_lc_hr_profile_get_employee_profiles_by_codes (1.0.0, then 1.1.0) — the tool getEmployeeProfilesByCodes moved to its own aegis server lc-hr-profile (one server per sensitivity level) and answers 18 fields (placeOfBirth dropped; currentContract kept back by OQ-T23) for at most 500 codes a call (AD-30); same inputs/outputs. 1.1.0 = 1.0.0 + currentContract in the output contract and the 500-code bound (OQ-T23 / AD-30, spec v11.2): 1.0.0 was committed on the MR branch, so the pack-version gate needs a new version; 1.0.0 was never on ci and is dropped from the pack. skill_id = mcp_<server>_<tool>, as the WF-HR-12 v2.1 move above. The old definition left this pack (its only user, wf_hr_07a, moves with it; lc-inside-hr no longer serves the tool, so it could not trial); rows already installed are left as they are — retire them with skills.lifecycle.deprecate_skill."
+    "WF-HR-07a (spec hr-07a-econtract-import-prep AD-27, aegis MR !165 review 2026-11-12; pack 1.3.0): mcp_lc_inside_hr_get_employee_profiles_by_codes@1.0.0 is replaced by mcp_lc_hr_profile_get_employee_profiles_by_codes (1.0.0, then 1.1.0) — the tool getEmployeeProfilesByCodes moved to its own aegis server lc-hr-profile (one server per sensitivity level) and answers 18 fields (placeOfBirth dropped; currentContract kept back by OQ-T23) for at most 500 codes a call (AD-30); same inputs/outputs. 1.1.0 = 1.0.0 + currentContract in the output contract and the 500-code bound (OQ-T23 / AD-30, spec v11.2): 1.0.0 was committed on the MR branch, so the pack-version gate needs a new version; 1.0.0 was never on ci and is dropped from the pack. skill_id = mcp_<server>_<tool>, as the WF-HR-12 v2.1 move above. The old definition left this pack (its only user, wf_hr_07a, moves with it; lc-inside-hr no longer serves the tool, so it could not trial); rows already installed are left as they are — retire them with skills.lifecycle.deprecate_skill.",
+    "2026-11-27 (spec hr-12-fptshop-tenant R-3, #2540; aegis MR !436): FPT Shop twins of the six HR-12 source skills — mcp_ict_inside_hr_get_{resigned,first_contract,salary_change}_employees on aegis ict-inside-hr [pii], mcp_ict_hr_maternity_get_maternity_{leave,end}_employees on ict-hr-maternity [pii, phi], mcp_ict_hr_long_leave_get_long_leave_employees on ict-hr-long-leave [pii, phi]. Same tools, parameters and arguments as the lc-* skills (Inside ICT has the same DTOs); HR-12a..12f pick lc-* or ict-* per tenant through ${tenant.*} in skill_ref.skill_id. pack_version 1.4.0.",
+    "2026-11-30 (spec hr-07-fptshop R-4, #2530; aegis MR !441): FPT Shop twin of the WF-HR-07a profile skill — mcp_ict_hr_profile_get_employee_profiles_by_codes on aegis ict-hr-profile [pii], at 1.1.0 like the lc-hr-profile skill it copies (wf_hr_07a s03 pins ONE version and picks lc-* or ict-* per tenant through ${tenant.hr_profile} in skill_ref.skill_id). Same tool, parameter and argument. pack_version 1.5.0.",
+    "2026-12-01 (spec ams-sr-data-export R-6, #2613; aegis!460 / aegis#483): the title lookups W7 «Xuất dữ liệu» runs in parallel on both Inside — mcp_ict_employee_title_get_employee_title on aegis ict-employee-title and mcp_lc_employee_title_get_employee_title on lc-employee-title (not on aegis yet, mock only), both 1.0.0, tool getEmployeeTitle, input employee_code → argument employeeCode, output items (0 or 1 row; an unknown code = items [], not an error). pack_version 1.6.0."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -447,6 +450,183 @@
       }
     },
     {
+      "skill_id": "mcp_ict_hr_profile_get_employee_profiles_by_codes",
+      "version": "1.1.0",
+      "status": "published",
+      "mcp_server": "ict-hr-profile",
+      "tools": [
+        "getEmployeeProfilesByCodes"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "employee_codes",
+          "description": "Danh sách mã nhân viên của đợt (tối đa 500)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_hr_profile_get_employee_profiles_by_codes",
+        "name": "Đọc hồ sơ nhân viên theo danh sách mã (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc hồ sơ của các nhân viên theo danh sách mã (tối đa 500 mã một lần): ngày vào công ty, mã loại hợp đồng hiện tại, ngày hết hạn hợp đồng hiện tại, ngày sinh, giới tính, CCCD, số điện thoại, email FPT, mã chức danh, level FPT, cờ đã có 2 HĐ xác định thời hạn liên tiếp, mã PeopleX và số hồ sơ nhân sự trên Inside qua aegis (ict-hr-profile, FPT Shop) — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "employee_codes",
+            "type": "array",
+            "required": true,
+            "description": "Danh sách mã nhân viên của đợt (tối đa 500)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_employee_profiles_by_codes",
+            "kind": "fetch",
+            "description": "Đọc hồ sơ của các nhân viên theo danh sách mã (tối đa 500 mã một lần): ngày vào công ty, mã loại hợp đồng hiện tại, ngày hết hạn hợp đồng hiện tại, ngày sinh, giới tính, CCCD, số điện thoại, email FPT, mã chức danh, level FPT, cờ đã có 2 HĐ xác định thời hạn liên tiếp, mã PeopleX và số hồ sơ nhân sự trên Inside qua aegis (ict-hr-profile, FPT Shop) — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "ict-hr-profile",
+              "tool": "getEmployeeProfilesByCodes",
+              "idempotency": "none",
+              "arguments": {
+                "employeeCodes": "${employee_codes}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-hr-profile.getEmployeeProfilesByCodes"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_employee_title_get_employee_title",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-employee-title",
+      "tools": [
+        "getEmployeeTitle"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "employee_code",
+          "description": "Mã nhân viên FPT Shop cần tra chức danh",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_employee_title_get_employee_title",
+        "name": "Tra chức danh nhân viên FPT Shop (aegis)",
+        "skill_type": "fetch",
+        "mission": "Tra chức danh của một nhân viên FPT Shop theo mã nhân viên trên Inside qua aegis (ict-employee-title): họ tên, mã và tên chức danh, kho / phòng ban — chỉ đọc. Mã không có ⇒ items rỗng.",
+        "inputs": [
+          {
+            "name": "employee_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã nhân viên FPT Shop cần tra chức danh"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_employee_title",
+            "kind": "fetch",
+            "description": "Tra chức danh của một nhân viên FPT Shop theo mã nhân viên trên Inside qua aegis (ict-employee-title): họ tên, mã và tên chức danh, kho / phòng ban — chỉ đọc. Mã không có ⇒ items rỗng.",
+            "params": {
+              "source": "mcp",
+              "server": "ict-employee-title",
+              "tool": "getEmployeeTitle",
+              "idempotency": "none",
+              "arguments": {
+                "employeeCode": "${employee_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-employee-title.getEmployeeTitle"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_employee_title_get_employee_title",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-employee-title",
+      "tools": [
+        "getEmployeeTitle"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "employee_code",
+          "description": "Mã nhân viên Long Châu cần tra chức danh",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_employee_title_get_employee_title",
+        "name": "Tra chức danh nhân viên Long Châu (aegis)",
+        "skill_type": "fetch",
+        "mission": "Tra chức danh của một nhân viên Long Châu theo mã nhân viên trên Inside qua aegis (lc-employee-title): họ tên, mã và tên chức danh, kho / phòng ban — chỉ đọc. Mã không có ⇒ items rỗng.",
+        "inputs": [
+          {
+            "name": "employee_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã nhân viên Long Châu cần tra chức danh"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_employee_title",
+            "kind": "fetch",
+            "description": "Tra chức danh của một nhân viên Long Châu theo mã nhân viên trên Inside qua aegis (lc-employee-title): họ tên, mã và tên chức danh, kho / phòng ban — chỉ đọc. Mã không có ⇒ items rỗng.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-employee-title",
+              "tool": "getEmployeeTitle",
+              "idempotency": "none",
+              "arguments": {
+                "employeeCode": "${employee_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-employee-title.getEmployeeTitle"
+        }
+      }
+    },
+    {
       "skill_id": "mcp_lc_inside_hr_get_maternity_end_employees",
       "version": "1.0.0",
       "status": "published",
@@ -656,6 +836,444 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:lc-hr-long-leave.getLongLeaveEmployees"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_inside_hr_get_resigned_employees",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-inside-hr",
+      "tools": [
+        "getResignedEmployees"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "from_date",
+          "description": "Từ ngày làm việc cuối (YYYY-MM-DD)",
+          "required": true
+        },
+        {
+          "name": "to_date",
+          "description": "Đến ngày làm việc cuối (YYYY-MM-DD)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_inside_hr_get_resigned_employees",
+        "name": "Đọc danh sách nhân viên nghỉ việc trong khoảng ngày (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc danh sách nhân viên nghỉ việc có ngày làm việc cuối (lastDay) trong khoảng ngày, kèm dữ liệu BHXH (số sổ, tỷ lệ đóng, lương chức danh) trên Inside qua aegis (ict-inside-hr, FPT Shop) — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "from_date",
+            "type": "string",
+            "required": true,
+            "description": "Từ ngày làm việc cuối (YYYY-MM-DD)"
+          },
+          {
+            "name": "to_date",
+            "type": "string",
+            "required": true,
+            "description": "Đến ngày làm việc cuối (YYYY-MM-DD)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "totalEmployee",
+            "type": "integer"
+          },
+          {
+            "name": "data",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_resigned_employees",
+            "kind": "fetch",
+            "description": "Đọc danh sách nhân viên nghỉ việc có ngày làm việc cuối (lastDay) trong khoảng ngày, kèm dữ liệu BHXH (số sổ, tỷ lệ đóng, lương chức danh) trên Inside qua aegis (ict-inside-hr, FPT Shop) — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "ict-inside-hr",
+              "tool": "getResignedEmployees",
+              "idempotency": "none",
+              "arguments": {
+                "fromDate": "${from_date}",
+                "toDate": "${to_date}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-inside-hr.getResignedEmployees"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_inside_hr_get_first_contract_employees",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-inside-hr",
+      "tools": [
+        "getFirstContractEmployees"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "from_date",
+          "description": "Từ ngày ký hợp đồng lao động lần đầu (YYYY-MM-DD)",
+          "required": true
+        },
+        {
+          "name": "to_date",
+          "description": "Đến ngày ký hợp đồng lao động lần đầu (YYYY-MM-DD)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_inside_hr_get_first_contract_employees",
+        "name": "Đọc danh sách nhân viên ký hợp đồng lao động lần đầu trong khoảng ngày (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc danh sách nhân viên có ngày ký hợp đồng lao động lần đầu (contractSignDate) trong khoảng ngày, kèm dữ liệu BHXH (số sổ, tỷ lệ đóng, cờ đóng 2 nơi, lương chức danh), địa chỉ và phường thường trú, số điện thoại trên Inside qua aegis (ict-inside-hr, FPT Shop) — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "from_date",
+            "type": "string",
+            "required": true,
+            "description": "Từ ngày ký hợp đồng lao động lần đầu (YYYY-MM-DD)"
+          },
+          {
+            "name": "to_date",
+            "type": "string",
+            "required": true,
+            "description": "Đến ngày ký hợp đồng lao động lần đầu (YYYY-MM-DD)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "totalEmployee",
+            "type": "integer"
+          },
+          {
+            "name": "data",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_first_contract_employees",
+            "kind": "fetch",
+            "description": "Đọc danh sách nhân viên có ngày ký hợp đồng lao động lần đầu (contractSignDate) trong khoảng ngày, kèm dữ liệu BHXH (số sổ, tỷ lệ đóng, cờ đóng 2 nơi, lương chức danh), địa chỉ và phường thường trú, số điện thoại trên Inside qua aegis (ict-inside-hr, FPT Shop) — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "ict-inside-hr",
+              "tool": "getFirstContractEmployees",
+              "idempotency": "none",
+              "arguments": {
+                "fromDate": "${from_date}",
+                "toDate": "${to_date}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-inside-hr.getFirstContractEmployees"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_inside_hr_get_salary_change_employees",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-inside-hr",
+      "tools": [
+        "getSalaryChangeEmployees"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "run_date",
+          "description": "Ngày chạy (YYYY-MM-DD)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_inside_hr_get_salary_change_employees",
+        "name": "Đọc danh sách nhân viên thay đổi lương vị trí tại ngày chạy (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc danh sách nhân viên thay đổi lương vị trí tính tại ngày chạy (currentDate), kèm dữ liệu BHXH (số sổ, tỷ lệ đóng), hai mức lương vị trí positionSalaryN1 và positionSalaryN2, địa chỉ và phường thường trú, số điện thoại trên Inside qua aegis (ict-inside-hr, FPT Shop) — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "run_date",
+            "type": "string",
+            "required": true,
+            "description": "Ngày chạy (YYYY-MM-DD)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "totalEmployee",
+            "type": "integer"
+          },
+          {
+            "name": "data",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_salary_change_employees",
+            "kind": "fetch",
+            "description": "Đọc danh sách nhân viên thay đổi lương vị trí tính tại ngày chạy (currentDate), kèm dữ liệu BHXH (số sổ, tỷ lệ đóng), hai mức lương vị trí positionSalaryN1 và positionSalaryN2, địa chỉ và phường thường trú, số điện thoại trên Inside qua aegis (ict-inside-hr, FPT Shop) — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "ict-inside-hr",
+              "tool": "getSalaryChangeEmployees",
+              "idempotency": "none",
+              "arguments": {
+                "currentDate": "${run_date}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-inside-hr.getSalaryChangeEmployees"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_hr_maternity_get_maternity_leave_employees",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-hr-maternity",
+      "tools": [
+        "getMaternityLeaveEmployees"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "from_date",
+          "description": "Từ ngày nghỉ thai sản (YYYY-MM-DD)",
+          "required": true
+        },
+        {
+          "name": "to_date",
+          "description": "Đến ngày nghỉ thai sản (YYYY-MM-DD)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_hr_maternity_get_maternity_leave_employees",
+        "name": "Đọc danh sách nhân viên nghỉ thai sản trong khoảng ngày (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc danh sách nhân viên có ngày nghỉ thai sản (maternityLeaveDate) trong khoảng ngày, kèm dữ liệu BHXH (số sổ, tỷ lệ đóng, lương chức danh) trên Inside qua aegis (ict-hr-maternity, FPT Shop) — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "from_date",
+            "type": "string",
+            "required": true,
+            "description": "Từ ngày nghỉ thai sản (YYYY-MM-DD)"
+          },
+          {
+            "name": "to_date",
+            "type": "string",
+            "required": true,
+            "description": "Đến ngày nghỉ thai sản (YYYY-MM-DD)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "totalEmployee",
+            "type": "integer"
+          },
+          {
+            "name": "data",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_maternity_leave_employees",
+            "kind": "fetch",
+            "description": "Đọc danh sách nhân viên có ngày nghỉ thai sản (maternityLeaveDate) trong khoảng ngày, kèm dữ liệu BHXH (số sổ, tỷ lệ đóng, lương chức danh) trên Inside qua aegis (ict-hr-maternity, FPT Shop) — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "ict-hr-maternity",
+              "tool": "getMaternityLeaveEmployees",
+              "idempotency": "none",
+              "arguments": {
+                "fromDate": "${from_date}",
+                "toDate": "${to_date}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-hr-maternity.getMaternityLeaveEmployees"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_hr_maternity_get_maternity_end_employees",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-hr-maternity",
+      "tools": [
+        "getMaternityEndEmployees"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "from_date",
+          "description": "Từ ngày hết nghỉ thai sản (YYYY-MM-DD)",
+          "required": true
+        },
+        {
+          "name": "to_date",
+          "description": "Đến ngày hết nghỉ thai sản (YYYY-MM-DD)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_hr_maternity_get_maternity_end_employees",
+        "name": "Đọc danh sách nhân viên hết nghỉ thai sản trong khoảng ngày (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc danh sách nhân viên có ngày hết nghỉ thai sản (maternityEndDate) trong khoảng ngày, kèm dữ liệu BHXH (số sổ, tỷ lệ đóng, cờ đóng 2 nơi, lương chức danh), địa chỉ và phường thường trú, số điện thoại trên Inside qua aegis (ict-hr-maternity, FPT Shop) — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "from_date",
+            "type": "string",
+            "required": true,
+            "description": "Từ ngày hết nghỉ thai sản (YYYY-MM-DD)"
+          },
+          {
+            "name": "to_date",
+            "type": "string",
+            "required": true,
+            "description": "Đến ngày hết nghỉ thai sản (YYYY-MM-DD)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "totalEmployee",
+            "type": "integer"
+          },
+          {
+            "name": "data",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_maternity_end_employees",
+            "kind": "fetch",
+            "description": "Đọc danh sách nhân viên có ngày hết nghỉ thai sản (maternityEndDate) trong khoảng ngày, kèm dữ liệu BHXH (số sổ, tỷ lệ đóng, cờ đóng 2 nơi, lương chức danh), địa chỉ và phường thường trú, số điện thoại trên Inside qua aegis (ict-hr-maternity, FPT Shop) — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "ict-hr-maternity",
+              "tool": "getMaternityEndEmployees",
+              "idempotency": "none",
+              "arguments": {
+                "fromDate": "${from_date}",
+                "toDate": "${to_date}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-hr-maternity.getMaternityEndEmployees"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_hr_long_leave_get_long_leave_employees",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-hr-long-leave",
+      "tools": [
+        "getLongLeaveEmployees"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "run_month",
+          "description": "Tháng chạy (1-12)",
+          "required": true
+        },
+        {
+          "name": "run_year",
+          "description": "Năm chạy",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_hr_long_leave_get_long_leave_employees",
+        "name": "Đọc danh sách nhân viên nghỉ ốm dài ngày / không lương theo tháng (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc danh sách nhân viên nghỉ ốm dài ngày (ODS) hoặc nghỉ không lương (OKL) trong tháng và năm chạy trên Inside qua aegis (ict-hr-long-leave, FPT Shop), kèm loại nghỉ, tổng số ngày nghỉ, ngày bắt đầu nghỉ, dữ liệu BHXH (số sổ, tỷ lệ đóng), mức lương vị trí positionSalary, chức danh, cửa hàng, mã phường — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "run_month",
+            "type": "integer",
+            "required": true,
+            "description": "Tháng chạy (1-12)"
+          },
+          {
+            "name": "run_year",
+            "type": "integer",
+            "required": true,
+            "description": "Năm chạy"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "totalEmployee",
+            "type": "integer"
+          },
+          {
+            "name": "data",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_long_leave_employees",
+            "kind": "fetch",
+            "description": "Đọc danh sách nhân viên nghỉ ốm dài ngày (ODS) hoặc nghỉ không lương (OKL) trong tháng và năm chạy trên Inside qua aegis (ict-hr-long-leave, FPT Shop), kèm loại nghỉ, tổng số ngày nghỉ, ngày bắt đầu nghỉ, dữ liệu BHXH (số sổ, tỷ lệ đóng), mức lương vị trí positionSalary, chức danh, cửa hàng, mã phường — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "ict-hr-long-leave",
+              "tool": "getLongLeaveEmployees",
+              "idempotency": "none",
+              "arguments": {
+                "month": "${run_month}",
+                "year": "${run_year}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-hr-long-leave.getLongLeaveEmployees"
         }
       }
     },

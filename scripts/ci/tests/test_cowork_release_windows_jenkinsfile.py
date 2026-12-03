@@ -22,7 +22,7 @@ JENKINSFILE = ROOT / "infra/jenkins/cowork-release-ci-windows.Jenkinsfile"
 MACOS = "MacStudio-iOS-Agent"
 PIN_CRED = "cowork-windows-token-pin"
 PUBLISH_CREDENTIALS = (
-    "cowork-s3-release",
+    "cowork-s3-release-nonprod",
     "cowork-updater-key-ci",
     "cowork-updater-key-password-ci",
 )

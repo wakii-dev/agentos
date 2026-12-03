@@ -537,12 +537,18 @@
       "additionalProperties": false,
       "properties": {
         "skill_id": {
-          "$ref": "#/$defs/WorkerPackId"
+          "$ref": "#/$defs/WorkerPackSkillRefId"
         },
         "version": {
           "$ref": "#/$defs/WorkerPackSemver"
         }
       }
+    },
+    "WorkerPackSkillRefId": {
+      "title": "WorkerPackSkillRefId",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\$\\{tenant\\.[a-z][a-z0-9_]{0,63}\\}[a-z0-9_]*)*$",
+      "description": "A WorkerPackId, or (ho_shared pack only, hr-12-fptshop-tenant R-2) one with ${tenant.<name>} parts bound per tenant instance from deployment.tenant_params at install, so each tenant pins its own library definition (e.g. mcp_${tenant.hr_inside}_get_resigned_employees). The bound id is a WorkerPackId; the pack validation resolves every tenant's binding."
     },
     "WorkerPackDegrade": {
       "title": "WorkerPackDegrade",
@@ -565,6 +571,11 @@
           "type": "boolean",
           "default": false,
           "description": "The person can remove the cause of this skip themselves (a first sign-in, a connection, a permission) and the SAME request run again may get further: a degraded run whose sentence carries it offers the chat chip «Em đăng nhập rồi, kiểm lại» (GitLab #1828, spec access-request-chat-self-service R-8). Absent/false = a business stop: the run reached its conclusion and a person takes it from here, no chip (specs/run_terminal.py RECHECK_KEY)."
+        },
+        "review": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$",
+          "description": "The stop is a case the AI was not sure about: a run degraded by it opens a «AI chưa chắc» row (kind needs_review) in the «Cần xử lý» tab of the approvals page instead of a ticket comment; the code names the case (GitLab #2489, spec ams-needs-review-queue; specs/run_terminal.py REVIEW_KEY)."
         },
         "cases": {
           "type": "array",
@@ -590,6 +601,11 @@
                 "type": "boolean",
                 "default": false,
                 "description": "Same as the top-level `recheck`, for this case's sentence."
+              },
+              "review": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]+$",
+                "description": "Same as the top-level `review`, for this case."
               }
             }
           }

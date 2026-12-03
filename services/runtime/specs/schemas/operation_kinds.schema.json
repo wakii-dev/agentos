@@ -480,6 +480,7 @@
               "header_key": { "type": "string", "minLength": 1, "description": "png with split_by (#2297): the `header_table` column that holds the group value — each file reads the ONE header row of its group (none / several ⇒ fail loud)." },
               "title": { "type": "string", "minLength": 1, "description": "png only: the heading printed above the table; with split_by a `{column}` is filled with the group's value (title and source_note)." },
               "source_note": { "type": "string", "minLength": 1, "description": "png only: one line under the heading saying where the data comes from." },
+              "show_source_line": { "type": "boolean", "description": "png only: set false to omit the 'Nguồn: … · Thời gian kiểm tra hệ thống …' line under the heading (default true)." },
               "info": {
                 "type": "array",
                 "minItems": 1,
@@ -517,6 +518,7 @@
                   "mode": { "type": "string", "enum": ["fill", "update_by_key", "marker"], "default": "fill" },
                   "sheet": { "type": "string", "minLength": 1 },
                   "sheet_pattern": { "type": "string", "minLength": 1 },
+                  "optional_columns": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "mode `marker` only (template_report_fill@1.4.0, spec hr-12c-bhxh-increase-new-contract R-13): table columns this template may have no `{{field}}` cell for — such a column leaves the table when every value is empty, and stops the fill when one is not (never a silent drop); a column that has its cell is filled as usual." },
                   "key": {
                     "type": "object",
                     "description": "Which row a frame record updates: `from` = the frame column holding the row key `r<excel_row>` (H4 `__row_key`); `kind` is `sheet_row` only.",
@@ -748,7 +750,8 @@
         "rerun_on_target_upgrade": { "type": "boolean", "description": "#2379: start a fresh run when the hand that would be reused (chain ended) ran an OLDER version of the target than the one published now; live hands, rejected proposals and open single_card cards are still reused. Absent / false ⇒ the #2345 ticket lock as before." },
         "allow_reentry": { "type": "boolean", "description": "#2373: this step is a continuation boundary — the run it mints roots a new hand-off segment (loop / depth checks count back only to the nearest boundary). At most one boundary per chain (a second is HandoffLoop). Absent/false ⇒ any target already in the chain is a HandoffLoop." },
         "business_keys": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "pattern": "\\S" }, "description": "#2259: names of the target inputs compared by `single_card` (absent ⇒ every business input; when present, at least one non-blank name — the same rule as `handoff_compile.business_keys_problem`)." },
-        "rerun_limit_per_day": { "type": "integer", "minimum": 1, "description": "#2375 (ams-ticket-content-version R-5): at most this many automatic hands of one item_key to the target per day (Asia/Ho_Chi_Minh) when item_version is a content fingerprint (`sha256:`); more ⇒ refused `rerun_limit`. Absent ⇒ 10 for a fingerprint version, no limit otherwise; a parent run started by a person is never limited; a `single_card` step and a `rerun_on_target_upgrade` re-run are not limited (`activities/handoff_rerun_limit.py`)." }
+        "rerun_limit_per_day": { "type": "integer", "minimum": 1, "description": "#2375 (ams-ticket-content-version R-5): at most this many automatic hands of one item_key to the target per day (Asia/Ho_Chi_Minh) when item_version is a content fingerprint (`sha256:`); more ⇒ refused `rerun_limit`. Absent ⇒ 10 for a fingerprint version, no limit otherwise; a parent run started by a person is never limited; a `single_card` step and a `rerun_on_target_upgrade` re-run are not limited (`activities/handoff_rerun_limit.py`)." },
+        "on_no_handback": { "type": "object", "required": ["targets", "target_workflow", "handoff_inputs", "reason_input"], "properties": { "when": { "description": "Resolved in the parent; not true ⇒ no contract." }, "targets": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$" } }, "target_workflow": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$" }, "item_key": { "type": "string" }, "handoff_inputs": { "type": "object" }, "reason_input": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$" } }, "description": "#2517: when the child this step starts ends (succeeded / degraded / failed) without handing to any of `targets`, the engine hands ONCE to `target_workflow` with `handoff_inputs` + the first sentence of its degrade reason at `reason_input` Optional `single_card` / `business_keys` follow the step's own rule (`handoff_compile.business_keys_problem`); `specs/no_handback.contract_problem` is the one shape check. Absent ⇒ as before." }
       },
       "if": { "properties": { "target_workflow": { "pattern": "^\\$\\{" } }, "required": ["target_workflow"] },
       "then": { "required": ["allowed_targets"] },
@@ -766,16 +769,18 @@
         "max_tokens": { "type": "integer", "minimum": 1, "maximum": 8192, "default": 1024 },
         "output": { "type": "string", "enum": ["text"], "default": "text", "description": "Shape of the op output. `text` returns the generated string." },
         "output_field": { "$ref": "#/$defs/fieldName", "description": "When the input is a table, write the generated text into this column instead of returning a bare string." },
-        "cost_budget_usd": { "type": "number", "minimum": 0, "description": "Per-op USD ceiling; may only TIGHTEN the global `settings.llm_op_cost_budget_usd`, never loosen it." }
+        "cost_budget_usd": { "type": "number", "minimum": 0, "description": "Per-op USD ceiling; may only TIGHTEN the global `settings.llm_op_cost_budget_usd`, never loosen it." },
+        "ground_identifiers": { "type": "boolean", "default": false, "description": "#2570. When true, every long number (>= 5 digits, grouped forms included) and letter+digit code in the generated text must be found verbatim in the prompt data (leaf values of every `${ref}`) or the fixed prompt text; otherwise the text is replaced by `ungrounded_fallback`, a note goes to `summary.notes` and `agentos_llm_ungrounded_total{feature,kind}` is incremented. Off = the op behaves exactly as before. Not applied in a trial/mock. Accepted limits: operations/_llm_grounding.py." },
+        "ungrounded_fallback": { "type": "string", "default": "", "description": "#2570. Text returned instead of the generated text when `ground_identifiers` rejects it; `${ref}` placeholders are substituted like `prompt` (`${ref?}` = optional, empty when missing)." }
       },
       "additionalProperties": false
     },
     "params_read_ref": {
       "type": "object",
-      "description": "Factory S2b: read an object-store REF an MCP tool returned (minio://|s3://<platform bucket>/<key>) as a table (csv_io) or a document (text layer + KB OCR path, page/region anchors). operations/read_ref.py; size-capped, fail loud.",
+      "description": "Factory S2b: read an object-store REF an MCP tool returned (minio://|s3://<platform bucket>/<key>) as a table (csv_io), a document (text layer + KB OCR path, page/region anchors) or only the column names of spreadsheet files (header: {columns, files[{name, columns}]}, no data row; spec ams-sr-data-export R-4). operations/read_ref.py; size-capped, fail loud.",
       "required": ["content_kind"],
       "properties": {
-        "content_kind": { "type": "string", "enum": ["table", "document"] },
+        "content_kind": { "type": "string", "enum": ["table", "document", "header"] },
         "format": { "type": "string", "enum": ["auto", "csv", "xlsx"], "default": "auto" },
         "columns": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/fieldName" }, "description": "table: schema check — every listed column must be present." },
         "max_rows": { "type": "integer", "minimum": 1, "maximum": 200000, "default": 50000 },
@@ -844,6 +849,15 @@
       },
       "additionalProperties": false
     },
+    "params_target_readiness": {
+      "type": "object",
+      "description": "#2559 (target-readiness): mỗi dòng của bảng tra cứu → target_cause ('' | not_published | not_found) + target_unready_id theo ĐÚNG luật của cổng chuyển giao (tenant, rồi trạng thái published); dòng không chạy được thành dòng left-only (cột bên phải của phép nối = null). Tenant chỉ lấy từ lượt chạy — không có tham số tenant; đọc kho lỗi ⇒ OperationError (operations/target_readiness.py).",
+      "required": ["workflow_column"],
+      "properties": {
+        "workflow_column": { "$ref": "#/$defs/fieldName", "description": "Cột của bảng tra cứu chứa id quy trình đích." }
+      },
+      "additionalProperties": false
+    },
     "params_path_template_lookup": {
       "type": "object",
       "description": "ams-log-trace-worker T-2b: mỗi dòng → dòng bảng mẫu khớp (method, mẫu path có biến {name}); mẫu cụ thể nhất thắng, hoà ⇒ ambiguous (operations/path_template_lookup.py).",
@@ -903,7 +917,7 @@
       "required": ["id", "kind", "params"],
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
-        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness", "requester_version", "path_template_lookup", "plan_time_slices"] },
+        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness", "requester_version", "path_template_lookup", "plan_time_slices", "target_readiness"] },
         "description": { "type": "string", "description": "Human-readable, one-line summary of what this operation does (shown in the Đầu vào→Thao tác→Đầu ra view); traces to source_br." },
         "source_br": { "type": "array", "items": { "type": "string" }, "description": "Business-rule ids this operation implements." },
         "input_ref": {
@@ -950,7 +964,8 @@
         { "if": { "properties": { "kind": { "const": "comment_staleness" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_comment_staleness" } } } },
         { "if": { "properties": { "kind": { "const": "requester_version" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_requester_version" } } } },
         { "if": { "properties": { "kind": { "const": "path_template_lookup" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_path_template_lookup" } } } },
-        { "if": { "properties": { "kind": { "const": "plan_time_slices" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_plan_time_slices" } } } }
+        { "if": { "properties": { "kind": { "const": "plan_time_slices" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_plan_time_slices" } } } },
+        { "if": { "properties": { "kind": { "const": "target_readiness" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_target_readiness" } } } }
       ],
       "additionalProperties": false
     }

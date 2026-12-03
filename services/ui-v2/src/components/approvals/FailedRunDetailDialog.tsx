@@ -14,6 +14,7 @@ import { Modal } from "@/components/sessions/Modal";
 import { Badge, Button, ErrorNote, Spinner } from "@/components/ui";
 import { FAILED_MSG, failedRunSummary } from "@/components/approvals/FailedRunsPanel.messages";
 import { HeldWrites, ReadResults } from "@/components/approvals/FailedRunEvidence";
+import { ResultTable } from "@/components/runs/RunResultTables";
 import { listLoadErrorMessage } from "@/lib/approvalsApi";
 import { fmtDateTime } from "@/lib/format";
 import { t, type MessageDescriptor } from "@/lib/i18n";
@@ -34,8 +35,12 @@ const statusText = (status: string): string => {
   return msg ? t(msg) : status;
 };
 
-function FaultsTable({ detail }: { detail: FailedRunDetail }) {
-  const heading = <h3 className="mb-2 text-sm font-semibold text-ink">{t(FAILED_MSG.errorsHeading)}</h3>;
+function FaultsTable({ detail, review }: { detail: FailedRunDetail; review: boolean }) {
+  const heading = (
+    <h3 className="mb-2 text-sm font-semibold text-ink">
+      {t(review ? FAILED_MSG.reviewHeading : FAILED_MSG.errorsHeading)}
+    </h3>
+  );
   if (detail.faults.length === 0) {
     return (
       <section>
@@ -43,7 +48,7 @@ function FaultsTable({ detail }: { detail: FailedRunDetail }) {
         {detail.run_error ? (
           <>
             <h4 className="mb-1 text-xs font-semibold text-muted">{t(FAILED_MSG.runErrorHeading)}</h4>
-            <p className="break-words text-sm leading-6 text-muted [overflow-wrap:anywhere]" data-i18n="user-content">
+            <p className="whitespace-pre-line break-words text-sm leading-6 text-muted [overflow-wrap:anywhere]" data-i18n="user-content">
               {detail.run_error}
             </p>
           </>
@@ -55,7 +60,7 @@ function FaultsTable({ detail }: { detail: FailedRunDetail }) {
   return (
     <section>
       {heading}
-      <div className="overflow-x-auto rounded-xl border border-line">
+      <div className="scrollbar-ui overflow-x-auto rounded-xl border border-line">
         <table className="w-full text-sm">
           <caption className="sr-only">{t(FAILED_MSG.faultsHeading)}</caption>
           <thead className="bg-card-2 text-xs text-muted">
@@ -134,7 +139,11 @@ export function FailedRunDetailDialog({ item, onClose }: { item: FailedRunItem; 
         {detail && (
           <>
             <ReadResults detail={detail} />
-            <FaultsTable detail={detail} />
+            <FaultsTable detail={detail} review={item.kind === "needs_review"} />
+            {/* #2533 R-3: tình hình từng đơn (bảng kết quả quy trình khai) — AMS thấy đủ đơn đã kiểm / đơn cần xử lý tay */}
+            {(detail.results ?? []).map((table) => (
+              <ResultTable key={table.step_id} table={table} runId={item.run_id} />
+            ))}
             <HeldWrites detail={detail} />
             <Link
               to={`/runs/${encodeURIComponent(detail.run_id)}`}

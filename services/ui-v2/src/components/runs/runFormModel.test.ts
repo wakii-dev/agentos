@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { WorkflowInput } from "@/lib/types";
-import { fieldHint, initialValues, typedRunPayload, type FieldChoices } from "@/components/runs/runFormModel";
+import {
+  fieldErrorsFromCoded, fieldHint, initialValues, prefillFromRun, rerunPayload, typedRunPayload, type FieldChoices,
+} from "@/components/runs/runFormModel";
 import { todayIso } from "@/components/datePickerModel";
 
 const SOURCED: WorkflowInput = {
@@ -73,5 +75,41 @@ describe("initialValues — ô ngày có mốc tương đối (#1847)", () => {
     const fixed: WorkflowInput = { name: "d", type: "date", default: "2026-01-02" };
     expect(initialValues([fixed])).toEqual({ d: "2026-01-02" });
     expect(initialValues([date("D")]).run_date).toBe(todayIso());
+  });
+});
+
+describe("prefillFromRun / rerunPayload / fieldErrorsFromCoded (spec run-rerun)", () => {
+  const isFile = (i: WorkflowInput) => (i.type ?? "").startsWith("file");
+  const isMulti = (i: WorkflowInput) => (i.type ?? "").endsWith("[]");
+  const DEFS: WorkflowInput[] = [
+    { name: "f", type: "file" }, { name: "fs", type: "file[]" }, { name: "on", type: "boolean" },
+    { name: "n", type: "number" }, { name: "tags", type: "array" }, { name: "obj", type: "object" },
+    { name: "keep", type: "text", default: "mặc định" },
+  ];
+  const SOURCE = {
+    workflow_id: "wf", has_clock: true, dropped_inputs: [],
+    inputs: { on: true, n: 3, tags: ["A", "B"], obj: { a: 1 }, stray: "x" },
+    files: { f: [{ key: "k1", filename: "a.xlsx" }, { key: "k2", filename: "b.xlsx" }], fs: [{ key: "k3", filename: "c.csv" }] },
+  };
+
+  it("chỉ ô đang hiện; kiểu ô form; ô không có giá trị cũ giữ mặc định; ô tệp một/nhiều", () => {
+    const out = prefillFromRun(DEFS, SOURCE, isFile, isMulti);
+    expect(out.values).toEqual({ on: true, n: "3", tags: "A, B", obj: '{"a":1}', keep: "mặc định" });
+    expect(out.uploads).toEqual({ f: "k1", fs: ["k3"] });
+    expect(out.fileNames).toEqual({ f: ["a.xlsx"], fs: ["c.csv"] });
+  });
+
+  it("rerunPayload: giá trị đã lưu + khoá tệp theo định nghĩa (một tệp = chuỗi, nhiều = mảng)", () => {
+    expect(rerunPayload(SOURCE, DEFS, isMulti)).toEqual({
+      on: true, n: 3, tags: ["A", "B"], obj: { a: 1 }, stray: "x", f: "k1", fs: ["k3"],
+    });
+  });
+
+  it("file_missing ⇒ câu riêng dưới ô; ô lạ bị bỏ", () => {
+    const errors = fieldErrorsFromCoded([
+      { loc: ["body", "inputs", "f"], msg: "raw", type: "param_invalid", key: "f", reason: "file_missing" },
+      { loc: ["body", "inputs", "ghost"], msg: "raw", type: "param_invalid", reason: "required" },
+    ], DEFS);
+    expect(errors).toEqual({ f: "Tệp của ca trước không còn — chọn lại tệp." });
   });
 });

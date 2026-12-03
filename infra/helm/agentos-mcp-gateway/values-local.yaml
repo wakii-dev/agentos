@@ -6,7 +6,7 @@
 #
 # AgentOS reaches it at http://agentos-mcp-gateway.agentos.svc.cluster.local/mcp
 # (AGENTOS_MCP_GATEWAY_URL). Targets are the in-cluster mocks (infra/eks/mcp-mocks.yaml):
-# inside/ssc → their Golden-2 Deployments; every other system → the shared `mcp-mock`
+# inside/ssc → their Golden-2 Deployments; lc-employee-title → its own pod (#2613); every other system → the shared `mcp-mock`
 # (`--server all`) at /<server_key>/mcp (spec mcp-enabler T-2). Target list pinned by
 # services/tests/test_mcp_mock_catalog.py (one target per tools/mcp_mock/fixtures/*.json).
 # RBAC: only platform.admin sees the shared-mock targets until per-system role rules
@@ -57,47 +57,45 @@ agentgateway-standalone:
             # Every tool is gated again in AgentOS (mcp_gate approval + catalog level).
             - 'mcp.tool.target == "jira-confluence" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             # One rule per target a shipped worker pack declares skill_owner_secret (E2E-3:
-            # the AMS pilot packs) — pinned by test_dwf_gate_identity.
+            # the AMS pilot packs) — pinned by test_dwf_gate_identity. data-warehouse / mail
+            # rules removed with W7 1.1.0 (#2613: no export, mail deferred to Phase 2).
             - 'mcp.tool.target == "bravo" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
-            - 'mcp.tool.target == "data-warehouse" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "fund-report" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "iam" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
-            - 'mcp.tool.target == "mail" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "rsa-by-project" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             # HR pilot (H4/H6): whole-target rules for owner-only systems …
             - 'mcp.tool.target == "long-chill" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "payroll" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             # Wave L + Stage 3 worker packs (AMS W2/W4/W5/W6, HR H1/H2/H5/H7/H8):
             - 'mcp.tool.target == "doc-library" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
-            - 'mcp.tool.target == "dsms" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
-            - 'mcp.tool.target == "econtract" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "eho" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "epayment" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "mrp" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
-            - 'mcp.tool.target == "outbound-fsell" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "outside" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "pos" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "promotion" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "ptt-notify" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
-            - 'mcp.tool.target == "rsa-ecom" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
-            - 'mcp.tool.target == "rsa-pharmacy" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "rsa-vaccine" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "uservices" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             # S3i-gen (W4 re-finished: Web/App FPTShop planned + CMS, Omni, RSA ICT). Facebook is an
             # EXTERNAL-zone server (spec mcp-external-gateway): never a rule on this gateway.
-            - 'mcp.tool.target == "cms" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
-            - 'mcp.tool.target == "fptshop-web" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "omni" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "rsa-ict" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
-            # S4-close (W3 INC-12.1 / INC-19.1 finished): PIM and AR reads.
-            - 'mcp.tool.target == "ar" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
-            - 'mcp.tool.target == "pim" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             # MKT-03 (mkt-m1-store-profile): Hệ thống quản trị Marketing, mock until it is on aegis.
             - 'mcp.tool.target == "mkt-admin" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             # … and PER-TOOL rules on inside/ssc, which also serve user-token (BYOT) calls:
             # the service identity reaches only the tools an owner pack declares.
-            - 'mcp.tool.target == "inside" && mcp.tool.name in ["attach_contract", "download_file", "fetch_report", "get_dependents", "get_headcount", "import_dependents", "list_employee_changes", "list_leave_records", "list_resigned_employees"] && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
+            - 'mcp.tool.target == "inside" && mcp.tool.name in ["download_file", "fetch_report", "get_dependents", "get_headcount", "import_dependents", "list_leave_records"] && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "ssc" && mcp.tool.name in ["download_file", "get_ticket", "search_tickets"] && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
+            # lc-employee-title (spec ams-sr-data-export R-6, #2613): W7 calls it with the
+            # ticket actor's own SSO bearer (item_actor_sso, ADR-0103) until aegis#483 serves
+            # it. ONE read tool (an allow-list: a new tool on this target stays denied) and
+            # ONLY a user token: azp = the BFF client, the client that issues and refreshes the
+            # person's SSO session (AGENTOS_ITEM_ACTOR_OIDC_CLIENT_ID) — the platform service
+            # identity (azp agentos-runtime-*) is refused. dev EKS swaps the BFF client id of
+            # the CI realm in (scripts/lib/dev-eks.sh, like the role claim path). AgentOS gates
+            # the call again (L0 read only, mcp_gate).
+            - 'mcp.tool.target == "lc-employee-title" && mcp.tool.name == "getEmployeeTitle" && jwt.azp == "agentos-bff"'
       targets:
         # Target names may not contain "_" (the gateway's prefix separator).
         - name: inside
@@ -110,6 +108,14 @@ agentgateway-standalone:
         - name: ssc
           mcp:
             host: http://mcp-mock-ssc.agentos.svc.cluster.local:8000/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
+        # Long Châu job title (#2613): its own single-server pod, aegis-shaped wire at the
+        # fixture's wire.mcp_path /mcp/lc-employee-title; BYOT like inside/ssc.
+        - name: lc-employee-title
+          mcp:
+            host: http://mcp-mock-lc-employee-title.agentos.svc.cluster.local:8000/mcp/lc-employee-title
           policies:
             backendAuth:
               passthrough: {}

@@ -138,7 +138,7 @@ def get_delegation_level(type_id: str) -> DelegationLevel:
 #: ADR-0073) and ``workflow_call`` (handoff, ADR-0093).
 SKILL_TYPE_OP_FAMILY: dict[str, frozenset[str]] = {
     "transform": frozenset({"merge", "aggregate", "transform", "derive_column", "pivot", "unpivot",
-                            "interval_continuity", "comment_staleness", "requester_version", "actor_readiness", "path_template_lookup", "plan_time_slices"}),  # + read_ref in fetch: factory S2b
+                            "interval_continuity", "comment_staleness", "requester_version", "actor_readiness", "path_template_lookup", "plan_time_slices", "target_readiness"}),  # + read_ref in fetch: factory S2b
     "reconcile": frozenset({"reconcile"}),
     "fetch": frozenset({"fetch", "read_ref"}),
     "report": frozenset({"report"}),
@@ -521,10 +521,8 @@ register_skill_type(
             "recipients": {"type": "array", "items": {"type": "string"}},
             "template": {"type": "string"},
             "trigger_on": {"type": "string", "enum": ["success", "failure", "always"], "default": "always"},
-            # a definite send failure: ``fail`` the step (default) | ``report`` it, run goes on
-            "on_failure": {"type": "string", "enum": ["fail", "report"], "default": "fail"},
-            # the tenant's named FPT Chat bot that speaks (notifications.bots); absent = default
-            "bot": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,39}$"},
+            "on_failure": {"type": "string", "enum": ["fail", "report"], "default": "fail"},  # definite send failure: fail the step | report it, run goes on
+            "bot": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,39}$"},  # tenant FPT Chat bot (notifications.bots); absent = default
         },
     },
 )

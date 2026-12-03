@@ -257,9 +257,16 @@ def _run_workflow(conn, *, tenant_id: str, run_id: str) -> str | None:
 def resolve_owner_credential(
     conn, *, tenant_id: str, server_key: str, usage_id: str | None,
     workflow_id: str | None = None, run_id: str | None = None,
-    worker_id: str | None = None,
+    worker_id: str | None = None, binding_server: str | None = None,
 ) -> OwnerCredential:
     """The credential bound to THIS usage, or :class:`CredentialUnavailable`.
+
+    ``binding_server`` (#2511): the server the usage's binding is keyed by when the call
+    reads a SIBLING server of the same connection system (an approval-card choices source
+    reads ``jira`` with the owner credential of a gated ``jira-write`` step —
+    ``mcp_options.owner_usage``). The binding of THIS usage is still the only one read (R-7),
+    and its credential must serve ``server_key`` (R-12) — else ``server_mismatch``. Absent ⇒
+    the binding is keyed by ``server_key`` (every other caller, unchanged).
 
     ``workflow_id`` may be omitted when ``run_id`` is given (the activity knows the run,
     the run row knows its workflow). A run worker that differs from the binding's worker
@@ -271,8 +278,13 @@ def resolve_owner_credential(
         raise CredentialUnavailable(
             f"Không xác định được lượt dùng kỹ năng gọi {server_key} (thiếu quy trình "
             "hoặc bước) — không thể chọn kết nối của chủ sở hữu.", reason="missing")
+    keyed = binding_server or server_key
     reason, row = _usage_state(conn, tenant_id=tenant_id, workflow_id=workflow_id,
-                               usage_id=usage_id, server_key=server_key)
+                               usage_id=usage_id, server_key=keyed)
+    if reason is None and keyed != server_key and not credential_serves(
+            conn, tenant_id=tenant_id, credential_server=str(row["c_server"]),
+            server_key=server_key):
+        reason = "server_mismatch"
     if reason is None and worker_id and row["worker_id"] != worker_id:
         reason = "owner_changed"
     if reason is not None:

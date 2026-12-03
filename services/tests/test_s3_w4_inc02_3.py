@@ -624,8 +624,13 @@ def test_the_ticket_text_routes_to_this_use_case_and_only_for_the_fads_project()
     assert _route("Lỗi UI ở trang chi tiết") == "INC-02.3"
     # `layout` and `title` are generic words: alone they route nowhere (no use case is chosen)
     assert _route("tiêu đề title") == ""
-    assert _route("lỗi layout giỏ hàng") == ""
+    assert _route("lỗi layout trang chủ") == ""  # #2321: was «lỗi layout giỏ hàng»; «giỏ hàng» now scores INC-02.1 (AD-14, 0.25)
     assert _route("layout và padding bị lệch") == "INC-02.3"
+    # AD-26 (#2389): pure UI keywords (font, cỡ chữ, căn lề, vỡ giao diện, màu nền) route to INC-02.3
+    assert _route("Lỗi font chữ và cỡ chữ trên trang sản phẩm") == "INC-02.3"
+    assert _route("Vỡ giao diện trang chi tiết sản phẩm") == "INC-02.3"
+    assert _route("Căn lề bị lệch, sai màu nền nút trên web") == "INC-02.3"
+    assert _route("hình ảnh sản phẩm bị lỗi trên web") == "INC-02.3"
 
 
 def test_neighbour_use_case_texts_do_not_route_here():
@@ -637,10 +642,13 @@ def test_neighbour_use_case_texts_do_not_route_here():
     # INC-02.1 / 02.2 style tickets that merely mention a generic word (no rows of their own yet)
     assert _route("Web/App FPTShop lỗi giao diện/thao tác – Giỏ hàng, layout bị vỡ") != "INC-02.3"
     assert _route("Web/App FPTShop lỗi giao diện/thao tác – Detail sản phẩm, title sai") != "INC-02.3"
+    # AD-26 (#2389): «thông số» never scores on INC-02.3 even alongside «hình ảnh sản phẩm» or UI words
+    assert _route("Sai thông số hình ảnh sản phẩm") == "INC-02.2"
     rows = [r for r in _w1_pack()["tables"] if r["name"] == "ams_use_case_keywords"][0]["rows"]
     mine = [r for r in rows if r["use_case"] == "INC-02.3"]
-    assert len(mine) == 5 and {r["project"] for r in mine} == {"FADS"}
-    assert sum(r["weight"] for r in mine) == 3.75  # a full template title scores far above any neighbour
+    assert len(mine) == 6 and {r["project"] for r in mine} == {"FADS"}
+    assert sum(r["weight"] for r in mine) == 4.75  # a full template title scores far above any neighbour
+    assert all("(?i)th[ôo]ng\\ s[ốo]" in (r.get("none_of") or []) for r in mine)
 
 def _s00c(ref: str, desc: str) -> dict:
     """Run the workflow's own ``s00c_product_ref`` derivations on one row (the pack's real expressions)."""
@@ -673,3 +681,18 @@ def test_the_workflow_reads_the_ref_from_its_own_ticket_read_when_the_hand_over_
     blank = _s00c("", "||*Mô tả*|lệch padding")  # the ticket names no product: still unresolved, loudly
     assert blank["ref_text"] == "" and blank["resolvable"] is False
 
+
+
+def test_the_ticket_stays_open_for_data_ok_and_product_unresolved_and_moves_on_for_the_two_data_faults():
+    """B 2026-11-25: the table column `confirmed` is handed to WF-W1-02's own handoff-only input `confirmed`
+    (a PATH in handoff_inputs, never an expression): false => WF-W1-02 does not move the ticket to «1. Confirm»
+    (data_ok, product_unresolved), true => it does (cms_not_published, web_image_missing). WF-W1-02 is untouched."""
+    pack = load_pack(PACK_ID)
+    table = next(t for t in pack["tables"] if t["name"] == "ams_w4_inc_02_3_conclusions")
+    assert {r["conclusion"]: r["confirmed"] for r in table["rows"]} == {
+        "data_ok": False, "product_unresolved": False, "cms_not_published": True, "web_image_missing": True}
+    sent = _steps(pack)["s03e_handoff"]["params"]["handoff_inputs"]
+    assert sent["confirmed"] == "${s03b_conclusion.rows_mapped.0.confirmed}"
+    w1_02 = next(w for w in load_pack("ams-w1-ticket-coordination")["workflows"] if w["id"] == "wf_ams_w1_02")
+    confirmed = next(i for i in w1_02["definition"]["inputs"] if i["name"] == "confirmed")
+    assert confirmed["handoff_only"] is True and confirmed["type"] == "boolean"

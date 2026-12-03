@@ -71,7 +71,8 @@ SALARY_WF = "wf_hr_12e"  # HR-12e, fifth fragment (spec hr-12e)
 SALARY_TOOL = "getSalaryChangeEmployees"  # HR-12e, same server (aegis working tree 2026-11-05)
 LONG_LEAVE_WF = "wf_hr_12f"  # HR-12f, sixth fragment (spec hr-12f)
 TENANTS = ("fptshop", "long_chau")  # the H6 pack's deployment
-WF_TENANTS = ("long_chau",)  # HR-12a / HR-12b / the old WF-HR-12 (consolidation R-3)
+WF_TENANTS = TENANTS  # HR-12a..f: both tenants since hr-12-fptshop-tenant R-1 (was long_chau, consolidation R-3)
+GOLDEN_TENANTS = ("long_chau",)  # the synthetic goldens mock the LC servers; FPT Shop: R-8 test
 GOLDEN = ROOT / "services" / "tests" / "fixtures" / "workflow_golden"
 TEMPLATE = GOLDEN / "files" / "d02lt-decrease-marked-template.xlsx"
 SHEET = "Giảm BHXH"  # the real HR sheet name (v2.1)
@@ -92,8 +93,10 @@ INTAKES = {  # step id → (sheet, required columns, text columns, unique key)
 }
 MARKER = re.compile(r"^\s*\{\{([a-z0-9_]+)\}\}\s*$")
 
+#: The source skill each tenant binds s01 to (hr-12-fptshop-tenant R-3); the golden runs LC.
+SOURCE_LC = "mcp_lc_inside_hr_get_resigned_employees"
 STEPS = [  # (step id, skill_id, version) — approval last, after the file (OQ-8)
-    ("s01_list_resigned", "mcp_lc_inside_hr_get_resigned_employees", "1.0.0"),
+    ("s01_list_resigned", "mcp_${tenant.hr_inside}_get_resigned_employees", "1.0.0"),  # #2540
     ("s02m_ward_region_table", "uploaded_table_intake", "1.1.0"),  # the HR sheets (R-19)
     ("s02j_job_title_table", "uploaded_table_intake", "1.1.0"),
     ("s02t_address_table", "uploaded_table_intake", "1.1.0"),
@@ -143,12 +146,12 @@ def _template_markers() -> list[str]:
 # ── offline: shape ───────────────────────────────────────────────────────────
 
 
-def test_the_h6_pack_carries_the_fragment_long_chau_only():
+def test_the_h6_pack_carries_the_fragment_in_both_tenants():
     """Consolidation R-1/R-3/R-4/R-9: HR-12a is the authoring fragment the H6 finish
     includes VERBATIM (2.4.0 = 2.3.1 + the two-column run form — a changed definition needs
     a new version, the loader keeps a published one immutable); the H6 worker is the one
-    BHXH worker, in ``hr-operations``; HR-12a / 12b / 12c / 12d install into long_chau only,
-    WF-HR-08 into both tenants; the old pack file is gone and the generic WF-HR-12 is not
+    BHXH worker, in ``hr-operations``; HR-12a..12f and WF-HR-08 install into both tenants
+    (hr-12-fptshop-tenant R-1, R-8); the old pack file is gone and the generic WF-HR-12 is not
     deployed (R-13)."""
     from services.runtime.workforce_seed import pack_v2
     from services.runtime.workforce_seed.loader import available_packs, load_pack
@@ -156,7 +159,7 @@ def test_the_h6_pack_carries_the_fragment_long_chau_only():
     pack = load_pack(PACK_ID)  # every offline check of the loader (one entry point)
     assert PACK_ID in available_packs() and "hr-bhxh-decrease" not in available_packs()
     assert not (PACKS / "hr-bhxh-decrease.json").exists()
-    assert pack["schema"] == 2 and pack["pack_version"] == "1.5.0"  # + HR-12f (new tool)
+    assert pack["schema"] == 2 and pack["pack_version"] == "1.6.0"  # + FPT Shop servers (#2540)
     overlay = json.loads((PACKS / "authoring" / PACK_FILE).read_text(encoding="utf-8"))
     assert overlay["include_workflows"] == [WF, "wf_hr_12b", INCREASE_WF, RETURN_WF, SALARY_WF,
                                            LONG_LEAVE_WF]
@@ -170,10 +173,7 @@ def test_the_h6_pack_carries_the_fragment_long_chau_only():
     assert _wf(pack)["version"] == "2.5.0"  # 2.4.0 (form.columns, R-9) + AA day-15 rule (#1981)
     assert _wf(pack)["definition"]["form"] == {"columns": 2}
     assert pack["deployment"]["tenants"] == list(TENANTS)
-    assert pack["deployment"]["workflow_tenants"] == {
-        WF: list(WF_TENANTS), "wf_hr_12b": list(WF_TENANTS),
-        INCREASE_WF: list(WF_TENANTS), RETURN_WF: list(WF_TENANTS), SALARY_WF: list(WF_TENANTS),
-        LONG_LEAVE_WF: list(WF_TENANTS)}
+    assert "workflow_tenants" not in pack["deployment"]  # every workflow, every tenant
     assert [w["id"] for w in pack["workflows"]] == [
         "wf_hr_08", WF, "wf_hr_12b", INCREASE_WF, RETURN_WF, SALARY_WF, LONG_LEAVE_WF]
     assert "workflow:wf_hr_12" not in pack["intent_labels"]
@@ -222,7 +222,7 @@ def test_the_steps_and_skill_versions_are_pinned_and_no_step_is_a_model():
     assert approval["type"] == "approval" and approval["approver_role"] == "hr.approver"
     assert approval["depends_on"] == ["s08_fill"]
     assert "hr.approver" in set().union(*realm_roles().values())
-    compiled = compiled_definition(_pack(), WF)
+    compiled = compiled_definition(_pack(), WF, "long_chau")
     kinds = {op.get("kind") for s in compiled["steps"]
              for op in ((s.get("config") or {}).get("skill_spec") or {}).get("operations") or []}
     assert kinds and not kinds & MODEL_KINDS
@@ -248,7 +248,7 @@ def test_one_read_tool_and_nothing_is_submitted():
     assert effects == dict.fromkeys(
         (AEGIS_TOOL, MATERNITY_TOOL, INCREASE_TOOL, RETURN_TOOL, SALARY_TOOL,
          "getCoreEmployeesByShopChange"), "read")
-    calls = [s for s in compiled_definition(_pack(), WF)["steps"]
+    calls = [s for s in compiled_definition(_pack(), WF, "long_chau")["steps"]
              if s.get("activity") == "mcp_call"]
     assert [(s["inputs"]["server"], s["inputs"]["tool"], s["inputs"]["compiled_effects"])
             for s in calls] == [(AEGIS, AEGIS_TOOL, "read")]
@@ -265,14 +265,14 @@ def test_s01_maps_the_run_window_onto_the_aegis_argument_names():
 
     step = _steps()["s01_list_resigned"]
     assert step["params"] == {"from_date": "${from_date}", "to_date": "${to_date}"}
-    [call] = [s for s in compiled_definition(_pack(), WF)["steps"]
+    [call] = [s for s in compiled_definition(_pack(), WF, "long_chau")["steps"]
               if s.get("activity") == "mcp_call"]
     assert call["inputs"]["arguments"] == {"fromDate": "${from_date}", "toDate": "${to_date}"}
     tool = next(t for t in mock.load_fixture(AEGIS)["tools"] if t["name"] == AEGIS_TOOL)
     assert set(call["inputs"]["arguments"]) == set(tool["input_schema"]["properties"]) \
         == set(tool["input_schema"]["required"])
     entry = next(e for e in load_pack("library-inside")["skills"]
-                 if e["skill_id"] == STEPS[0][1] and e["version"] == STEPS[0][2])
+                 if e["skill_id"] == SOURCE_LC and e["version"] == STEPS[0][2])
     assert (entry["mcp_server"], entry["tools"]) == (AEGIS, [AEGIS_TOOL])
     assert trial(mock, entry) == gate_signature(entry["spec"])
 
@@ -538,7 +538,7 @@ def test_the_golden_names_synthetic_pii_clean_files():
     assert len(load_golden(GOLDEN / f"{WF}_broken.jsonl").cases) == 1
 
 
-@pytest.mark.parametrize("tenant", WF_TENANTS)
+@pytest.mark.parametrize("tenant", GOLDEN_TENANTS)
 def test_the_golden_passes_every_r8_gate_in_its_tenant(tmp_path, tenant):
     code, scores, _ = _run(tmp_path, GOLDEN / f"{WF}.jsonl", tenant)
     assert code == 0, [c for c in scores["cases"] if not c["strict"]]
@@ -700,7 +700,7 @@ def _intake(sid: str, content: bytes, tmp_path: Path):
     from services.runtime.specs.upload_data import materialize_upload_inputs
     from services.tests._golden_fake_engine import _interpret
 
-    spec = next(s for s in compiled_definition(_pack(), WF)["steps"]
+    spec = next(s for s in compiled_definition(_pack(), WF, "long_chau")["steps"]
                 if s["id"] == sid)["config"]["skill_spec"]
     local = tmp_path / f"{sid}.xlsx"
     local.write_bytes(content)

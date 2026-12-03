@@ -18,7 +18,7 @@ import pytest
 from services.runtime.ai.eval.workflow_golden_data import load_golden
 from services.runtime.workforce_seed import pack_v2
 from services.tests._golden_fake_engine import compile_workflows, load_pack_file, run_golden
-from services.tests._w2_inc032_doubles import INC031, doubles as _doubles
+from services.tests._w2_inc032_doubles import INC031, doubles as _doubles, platform_run_ids
 
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 PACK_FILE = "ams-w2-order-payment-investigation.json"
@@ -42,7 +42,7 @@ def _run(tmp_path: Path, golden: Path, tenant: str, **engine_kw) -> tuple[int, d
 
 
 def test_every_workflow_names_its_golden_and_the_files_load():
-    assert len(WORKFLOWS) == 24 and len(RUNS) == 25  # + INC-06.1 (#2025, moved from W4); + SR-24.01 (#2205); + INC-13.1 (#2293, moved from W3), INC-19.1 (#2219, moved from W3), SR-22.1 (#2132), INC-21.1, SR-22.3 (#2077), SR-23.2 (#2084), SR-23.3 (#2085), SR-23.1 (#2126), SR-22.2 (#2090)
+    assert len(WORKFLOWS) == 27 and len(RUNS) == 28  # + INC-24.1 (#2536, long_chau); + SR-02.2 VAC (#2087, long_chau); + SR-02.1 VAC (#2086, long_chau); + INC-06.1 (#2025, moved from W4); + SR-24.01 (#2205); + INC-13.1 (#2293, moved from W3), INC-19.1 (#2219, moved from W3), SR-22.1 (#2132), INC-21.1, SR-22.3 (#2077), SR-23.2 (#2084), SR-23.3 (#2085), SR-23.1 (#2126), SR-22.2 (#2090)
     for wf in _pack()["workflows"]:
         assert wf["golden"] == f"services/tests/fixtures/workflow_golden/{wf['id']}.jsonl"
         for name in (wf["id"], f"{wf['id']}_broken"):
@@ -55,8 +55,8 @@ def test_every_workflow_names_its_golden_and_the_files_load():
 
 @pytest.mark.parametrize(("workflow", "tenant"), RUNS)
 def test_the_golden_passes_every_r8_gate(tmp_path, monkeypatch, workflow, tenant):
-    code, scores = _run(tmp_path, GOLDEN / f"{workflow}.jsonl", tenant,
-                        **_doubles(monkeypatch, workflow))
+    with platform_run_ids(workflow):
+        code, scores = _run(tmp_path, GOLDEN / f"{workflow}.jsonl", tenant, **_doubles(monkeypatch, workflow))
     assert code == 0, [c for c in scores["cases"] if not c["strict"]]
     assert scores["metrics"]["decision_strict"] == 1.0
     assert scores["metrics"]["evidence_rate"] == 1.0
@@ -96,7 +96,7 @@ def test_a_mismatched_paid_order_never_hands_back_even_with_a_pl():
 def test_inc14_reads_only_and_concludes_on_ispayment():  # #2171: no 'bấm Thanh toán', no approval
     cases = _cases("wf_ams_inc_14_1").values()
     got = [c["expect"]["decisions"].get("outputs.s03a_detect.decisions.0.check_id") for c in cases]
-    assert {"missing_info", "order_not_found", "paid", "not_paid"} <= {g for g in got if isinstance(g, str)}
+    assert {"order_not_found", "paid", "not_paid"} == {g for g in got if isinstance(g, str)}  # 2.1.0: W1 gate (#2171)
     assert all(c["approvals"] == [] and c["expect"]["decisions"]["writes"] == 0 for c in cases)
 
 

@@ -11181,10 +11181,12 @@ export interface components {
             /**
              * @description Every value `mcp_servers.token_strategy` admits (`mcp_schema_ddl.TOKEN_STRATEGIES`).
              *     `runner_pat` / `approver_pat` are set by seed packs only (the acting person's
-             *     PAT, mcp-aegis-jira-confluence R-11); create/update accept the first three.
+             *     PAT, mcp-aegis-jira-confluence R-11); `item_actor_pat` / `item_actor_sso` (seed
+             *     packs only) act as the person named on each item, by PAT or SSO session.
+             *     create/update accept the first three.
              * @enum {string}
              */
-            token_strategy: "user" | "client_credentials" | "skill_owner_secret" | "runner_pat" | "approver_pat";
+            token_strategy: "user" | "client_credentials" | "skill_owner_secret" | "runner_pat" | "approver_pat" | "item_actor_pat" | "item_actor_sso";
             tools: components["schemas"]["McpTool"][];
             /**
              * @description Per-server transport override (null = use AGENTOS_MCP_TRANSPORT)
@@ -11581,6 +11583,14 @@ export interface components {
             inputs?: {
                 [key: string]: unknown;
             };
+            /**
+             * @description Re-run this FINISHED shift (spec run-rerun D-1). The server loads it under
+             *     the same access gate as reading it (404 unknown / 403 not visible / 422
+             *     another workflow / 409 not finished), checks and freezes the new shift's
+             *     relative values against that shift's parameter clock, and stamps the link
+             *     server-side. Inputs are still checked against the current workflow.
+             */
+            rerun_of?: string | null;
             workflow_id: string;
             /**
              * @description Pin this shift to an EXACT workflow version. Optional (pin handoff

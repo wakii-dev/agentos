@@ -33,9 +33,11 @@ MAINTAINER = "maint.sub-w3"
 #: AR reader) moved to W2, so W3 no longer carries the server ar.
 #: #2293: INC-13.1 (the only mail reader, the only schedule) moved to W2.
 FINISHED = ("wf_ams_inc_01_1", "wf_ams_inc_05_1", "wf_ams_inc_12_1",
+            "wf_ams_inc_12_2",  # #2579 (spec ams-inc-12-2-aegis Nháp 10): INC-12.2 1.0.0, fptshop
             "wf_ams_inc_16_1", "wf_ams_inc_16_2")
 #: Workflows of the long_chau instance (INC-12.1 is fptshop's, template Project FADS).
-LONG_CHAU = tuple(w for w in FINISHED if w != "wf_ams_inc_12_1")
+FPTSHOP = ("wf_ams_inc_12_1", "wf_ams_inc_12_2")
+LONG_CHAU = tuple(w for w in FINISHED if w not in FPTSHOP)
 LIBRARIES = ("library-rsa", "library-fund-report", "library-bravo", "library-jira-confluence",
              "library-mail", "library-rules", "library-table", "library-reconcile",
              "library-workflow", "library-ar", "library-pim",
@@ -48,7 +50,9 @@ PAT = "pat-w3-test-EEEE5555FFFF6666"
 AUTHOR_STEP_KEYS = {"params", "guard", "inputs", "degrade_when_skipped"}
 #: #2302: INC-12.1 2.0.0 ALSO authors for_each, its own titles and pins skill versions, like the
 #: W2 overlays — only that workflow (G8 pass 1 F-7: every other W3 workflow stays strict).
-AUTHOR_STEP_KEYS_BY_WF = {"wf_ams_inc_12_1": AUTHOR_STEP_KEYS | {"for_each", "title", "skill_ref"}}
+AUTHOR_STEP_KEYS_BY_WF = {"wf_ams_inc_12_1": AUTHOR_STEP_KEYS | {"for_each", "title", "skill_ref"},
+                          # #2579: INC-12.2 authors the same keys as INC-12.1 (image chain + Monitor reads)
+                          "wf_ams_inc_12_2": AUTHOR_STEP_KEYS | {"for_each", "title", "skill_ref"}}
 
 
 def _strip_authored(steps: list, wf_id: str) -> list:
@@ -88,12 +92,13 @@ def test_the_pack_only_fills_the_generated_draft():
         assert wf["name"] == f"{code} - {drafted[wf['id']]['name']}"
         assert wf["status"] == "published"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
-    # #2302: INC-12.1 2.0.0 reads through aegis (ticket, images, order, PIS, provider-call log);
+    # #2302: INC-12.1 2.0.0 reads through aegis (ticket, images, order, PIS); the provider-call
+    # log (ict-log-read) is off since 2.1.1 until its tool is on aegis (spec AD-65);
     # pim / rsa-ecom (mocks only INC-12.1 1.0.x used) are gone; ar left with INC-19.1 (#2219),
     # mail with INC-13.1 (#2293)
     assert set(servers) == {"rsa-by-project", "fund-report", "bravo", "jira-confluence",
                             "jira-requester-read", "jira-files", "ict-order-read", "ict-pis-read",
-                            "ict-log-read"}
+                            "ict-pis-portal-read"}  # #2579: INC-12.2 reads the PIM list
     drafted_servers = {s["server_key"]: s for s in draft["mcp_servers"]}
     for key, server in servers.items():  # only pruned to the tools the pilots call
         assert set(server["allow_tools"]) <= set(drafted_servers[key]["allow_tools"])
@@ -104,7 +109,7 @@ def test_the_pack_only_fills_the_generated_draft():
         "kind": "ho_shared", "tenants": ["fptshop", TENANT],
         "tenant_params": {"fptshop": limits, TENANT: limits},
         "workflow_tenants": {**{w: [TENANT] for w in LONG_CHAU},
-                             "wf_ams_inc_12_1": ["fptshop"]}}
+                             **{w: ["fptshop"] for w in FPTSHOP}}}
     assert pack["worker"] == {**draft["worker"], "owner_sub": OWNER}
 
 
@@ -114,9 +119,9 @@ def test_only_inc_12_1_may_author_for_each_titles_and_skill_versions():
     pack = load_pack(PACK_ID)
     draft = json.loads((PACKS / "drafts" / f"{PACK_ID}.json").read_text(encoding="utf-8"))
     drafted = {w["id"]: w for w in draft["workflows"]}
-    assert set(AUTHOR_STEP_KEYS_BY_WF) == {"wf_ams_inc_12_1"}
+    assert set(AUTHOR_STEP_KEYS_BY_WF) == set(FPTSHOP)  # #2579: + INC-12.2
     for wf in pack["workflows"]:
-        if wf["id"] == "wf_ams_inc_12_1":
+        if wf["id"] in FPTSHOP:
             continue
         mine = copy.deepcopy(without_block_steps(without_notice_gates(wf["definition"]["steps"])))
         gen = drafted[wf["id"]]["definition"]["steps"]

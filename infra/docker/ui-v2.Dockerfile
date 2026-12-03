@@ -25,7 +25,7 @@ RUN npm ci --no-audit --no-fund
 COPY apps/living-enterprise/ ./
 RUN npm run build -- --mode portal
 
-FROM ${BASE_REGISTRY}/nginx:1.28-alpine
+FROM ${BASE_REGISTRY}/nginx:1.30-alpine
 # OS packages of the base tag lag behind Alpine's security fixes (curl, openssl, zlib, brotli …);
 # take the patched ones at build time (spec prod-devops-alignment R-7, #2267).
 RUN apk upgrade --no-cache

@@ -10,7 +10,9 @@ Reuse, never a second path (rules §13.1):
   ``LLMService`` vision tier, image-deliverability guard, page cap, metrics). The page images
   land under ``tenants/<t>/workflow-ocr/<run_id>/`` (``workflow_ocr.page_key``, never the KB
   prefix), expire after the tenant's retention, and each OCR is audited ``workflow.ocr``.
-  An image attachment is wrapped into a one-page PDF (PyMuPDF) and goes the same way;
+  An image attachment is wrapped into a one-page PDF (PyMuPDF) and goes the same way. Its type
+  is read from its BYTES (png / jpeg / webp), never from the mime or extension a person typed
+  (#2697); WEBP, which PyMuPDF cannot open, is first re-saved as PNG with Pillow in memory;
 * DOCX / HTML / Markdown — ``document_content.materialize_document``.
 
 Rules that differ from KB ingest, on purpose: a chứng từ is read for FIELDS, so EVERY page
@@ -39,6 +41,7 @@ reviewer can highlight; ``extract`` derives per-field offsets against the same t
 from __future__ import annotations
 
 import hashlib
+import io
 import logging
 from typing import Any
 
@@ -67,14 +70,16 @@ _MEDIA = {  # mime → (family, materialize format id)
     "image/png": ("image", "png"),
     "image/jpeg": ("image", "jpeg"),
     "image/jpg": ("image", "jpeg"),
+    "image/webp": ("image", "webp"),
     "text/markdown": ("office", "markdown"),
     "text/html": ("office", "html"),
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ("office", "docx"),
 }
 _EXT = {".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg",
-        ".jpeg": "image/jpeg", ".md": "text/markdown", ".html": "text/html",
+        ".jpeg": "image/jpeg", ".webp": "image/webp", ".md": "text/markdown",
+        ".html": "text/html",
         ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
-_MAGIC = {"pdf": (b"%PDF",), "png": (b"\x89PNG",), "jpeg": (b"\xff\xd8\xff",)}
+_MAGIC = {"pdf": (b"%PDF",)}
 
 
 def _attachments(data: Any) -> list[tuple[str, str]]:
@@ -112,16 +117,69 @@ def _media(ref: str, mime: str) -> tuple[str, str, str]:
         media = _EXT.get(ext, "")
     if media not in _MEDIA:
         raise OperationError(f"read_ref (document): [{IMAGE_BAD}] loại tệp không hỗ trợ "
-                             "(pdf, png, jpeg, docx, html, md)", kind=KIND)
+                             "(pdf, png, jpeg, webp, docx, html, md)", kind=KIND)
     family, fmt = _MEDIA[media]
     return name, media, (family if family != "image" else f"image:{fmt}")
 
 
 def _check_magic(body: bytes, fmt: str) -> None:
+    """Byte check of a DECLARED pdf. Images do not trust the declaration: they go through
+    :func:`normalize_image` (#2697)."""
     signatures = _MAGIC.get(fmt)
     if signatures and not body.startswith(signatures):
         raise OperationError(f"read_ref (document): [{IMAGE_BAD}] nội dung tệp không phải "
                              f"{fmt}", kind=KIND)
+
+
+def _sniff_image(body: bytes) -> str | None:
+    """The REAL image format from the leading bytes — ``png`` / ``jpeg`` / ``webp`` — or
+    ``None``. The extension / mime of an attachment is typed by a person and cannot be
+    trusted (#2697: a WEBP named ``.png``)."""
+    if body.startswith(b"\x89PNG"):
+        return "png"
+    if body.startswith(b"\xff\xd8\xff"):
+        return "jpeg"
+    if body[0:4] == b"RIFF" and body[8:12] == b"WEBP":
+        return "webp"
+    return None
+
+
+def _webp_to_png(body: bytes) -> bytes:
+    """PNG bytes of a WEBP (first frame if animated): ``pymupdf`` cannot open WEBP, Pillow
+    can (#2697). Done in memory; a broken file is OUR loud ``[image_bad]``."""
+    try:
+        from PIL import Image
+
+        with Image.open(io.BytesIO(body)) as image:
+            image.seek(0)
+            alpha = image.mode in ("RGBA", "LA", "PA") or "transparency" in image.info
+            out = io.BytesIO()
+            image.convert("RGBA" if alpha else "RGB").save(out, format="PNG")
+            return out.getvalue()
+    except Exception as exc:  # noqa: BLE001 — a broken image is OUR loud error
+        raise OperationError(f"read_ref (document): [{IMAGE_BAD}] không mở được ảnh "
+                             f"({type(exc).__name__})", kind=KIND) from exc
+
+
+def normalize_image(body: bytes, declared: str) -> tuple[bytes, str]:
+    """``(png or jpeg bytes, real media type)`` of an image attachment declared as
+    ``declared`` — the ONE image-type rule of ``read_ref`` and ``extract`` (#2697).
+
+    The type comes from the BYTES, never from the mime / extension. The media type is the
+    real one (``image/png`` | ``image/jpeg`` | ``image/webp``); a WEBP comes back as PNG
+    bytes (Pillow, in memory) but keeps ``image/webp`` for metadata. Bytes that are none of
+    the three ⇒ loud ``[image_bad]`` naming the declared type."""
+    real = _sniff_image(body)
+    if real is None:
+        raise OperationError(f"read_ref (document): [{IMAGE_BAD}] nội dung tệp không phải "
+                             f"{declared} (theo byte: không phải ảnh png/jpeg/webp)", kind=KIND)
+    return (_webp_to_png(body) if real == "webp" else body), f"image/{real}"
+
+
+def _image_pdf(body: bytes, declared: str) -> tuple[bytes, str]:
+    """``(one-page PDF, real media type)`` of an image attachment declared as ``declared``."""
+    image, media = normalize_image(body, declared)
+    return _image_to_pdf(image, "jpeg" if media == "image/jpeg" else "png"), media
 
 
 def _image_to_pdf(body: bytes, fmt: str) -> bytes:
@@ -247,9 +305,8 @@ def read_document(data: Any, params: dict, ctx: OpContext) -> dict:
             _check_magic(body, "pdf")
             pages = _pdf_pages(body, name, ctx, tenant)
         elif family.startswith("image:"):
-            fmt = family.split(":", 1)[1]
-            _check_magic(body, fmt)
-            pages = _pdf_pages(_image_to_pdf(body, fmt), name, ctx, tenant)
+            pdf, media = _image_pdf(body, family.split(":", 1)[1])  # real type, not the claim
+            pages = _pdf_pages(pdf, name, ctx, tenant)
         else:
             pages = _office_pages(body, name, _MEDIA[media][1], ctx)
         emit(f"<!-- attachment: {index} -->")
@@ -278,4 +335,4 @@ def read_document(data: Any, params: dict, ctx: OpContext) -> dict:
 
 
 __all__ = ["IMAGE_BAD", "IMAGE_NO_TEXT", "MAX_FILES_CEILING", "MAX_FILES_DEFAULT",
-           "OCR_SERVICE_FAILED", "read_document"]
+           "OCR_SERVICE_FAILED", "normalize_image", "read_document"]

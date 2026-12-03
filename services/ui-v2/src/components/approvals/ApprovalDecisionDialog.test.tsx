@@ -324,3 +324,11 @@ describe("Hộp duyệt — phiếu đã huỷ vì ca làm kết thúc (#2111)",
     expect(screen.getByRole("status").textContent).toContain("đã huỷ");
   });
 });
+describe("Hộp duyệt — tóm tắt nhiều dòng (#2672)", () => {
+  it("giữ xuống dòng của tóm tắt (mỗi shop một dòng)", () => {
+    const summary = "3 shop: 2 tạo mới, 1 cập nhật.\n• Shop 89981: tạo mới.\n• Shop 89993: cập nhật, đủ trường.";
+    renderDialog({ ...BASE, payload: { ...BASE.payload, summary } } as Approval);
+    const box = screen.getByText((_c, el) => el?.tagName === "P" && (el.textContent ?? "") === summary);
+    expect(box.className).toContain("whitespace-pre-line");
+  });
+});

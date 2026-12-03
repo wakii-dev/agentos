@@ -168,6 +168,9 @@ pipeline {
             // S3 FPT Cloud rejects the new default checksums (XAmzContentSHA256Mismatch, guide §2.2).
             AWS_REQUEST_CHECKSUM_CALCULATION = 'when_required'
             AWS_RESPONSE_CHECKSUM_VALIDATION = 'when_required'
+            // Same non-prod feed bucket as the macOS job (ITBU-12996). Not secrets; this stage only.
+            COWORK_FEED_S3_ENDPOINT = 'https://s3-han02.fptcloud.com'
+            COWORK_RELEASE_BUCKET = 'agentos-cowork-releases-nonprod'
           }
           steps {
             script { assertReleaseBranch() }
@@ -175,17 +178,18 @@ pipeline {
             sh 'bash scripts/ci/cowork-tools.sh'
             script {
               if (params.COWORK_RELEASE_MODE != 'rollback') {
-                sh 'cd apps/cowork && npm ci --no-audit --no-fund --ignore-scripts'
+                // This stage starts a fresh shell; restore the job-owned toolchain PATH before npm ci.
+                sh '. scripts/ci/cowork-env.sh && cd apps/cowork && npm ci --no-audit --no-fund --ignore-scripts'
               }
               def starters = currentBuild.getBuildCauses('hudson.model.Cause$UserIdCause')
               if (starters) {
                 env.COWORK_TRIGGERED_BY = starters[0].userId ?: starters[0].userName
               }
               // Same credentials as the macOS job (one ci updater key for every platform), bound only here:
-              //   cowork-s3-release (Username with password -> AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY),
+              //   cowork-s3-release-nonprod (Username with password -> AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY),
               //   cowork-updater-key-ci + cowork-updater-key-password-ci (Secret text, not rollback).
               def creds = [
-                usernamePassword(credentialsId: 'cowork-s3-release',
+                usernamePassword(credentialsId: 'cowork-s3-release-nonprod',
                                  usernameVariable: 'AWS_ACCESS_KEY_ID', passwordVariable: 'AWS_SECRET_ACCESS_KEY'),
               ]
               if (params.COWORK_RELEASE_MODE != 'rollback') {

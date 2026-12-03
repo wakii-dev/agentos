@@ -324,7 +324,7 @@ def owner_usage(conn: Any, *, tenant_id: str, workflow_id: str, run_id: str,
                 definition: Mapping[str, Any], approval_step: str,
                 server: str) -> dict[str, str] | None:
     """The skill usage whose OWNER credential reads ``server`` for an approval card
-    (spec approver-executor-split D-3 / R-3) — ``{run_id, workflow_id, usage_id}`` — or
+    (spec approver-executor-split D-3 / R-3) — ``{run_id, workflow_id, usage_id, usage_server}`` — or
     ``None`` when the source's strategy (as this workflow's usages see it) is not
     :data:`OWNER_STRATEGY` (the caller keeps the approver's own identity).
 
@@ -353,8 +353,8 @@ def owner_usage(conn: Any, *, tenant_id: str, workflow_id: str, run_id: str,
         raise OptionsSourceError(
             f"không tìm được kết nối của chủ sở hữu quy trình cho {server} (phiếu duyệt "
             "không gác bước nào dùng hệ thống này).")
-    return {"run_id": run_id, "workflow_id": workflow_id,
-            "usage_id": str(serving[0]["usage_id"])}
+    return {"run_id": run_id, "workflow_id": workflow_id, "usage_id": str(serving[0]["usage_id"]),
+            "usage_server": str(serving[0]["server_key"])}  # #2511: server its binding is keyed by
 
 
 _TOOL_SERVER_SQL = (
@@ -421,7 +421,8 @@ async def call_read(
         conn, tenant_id=tenant_id, server_key=server, tool_name=tool,
         arguments=arguments, principal_token=principal_token, principal_sub=principal_sub,
         worker_id=worker_id, vault=vault, compiled_effects="read",
-        **({k: usage[k] for k in ("run_id", "usage_id", "workflow_id")} if usage else {}))
+        **({k: usage[k] for k in ("run_id", "usage_id", "workflow_id", "usage_server")
+            if k in usage} if usage else {}))
 
 
 async def load_options(

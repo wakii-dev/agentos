@@ -66,6 +66,8 @@ CLASS_CATEGORY: dict[str, str] = {
     "order": PERSONAL,
     "return_order": PERSONAL,
     "payment": PERSONAL,
+    "loyalty_exchange": PERSONAL,        # a customer's point exchange (W1/W2 INC-07.1, #2177)
+    "shipment": PERSONAL,                # delivery to a customer's address (Long Châu orders)
     "group_membership": PERSONAL,        # who is in which access group (W6)
     "supplier_account": PERSONAL,        # may be a sole trader — kept personal (W6)
     # no personal data

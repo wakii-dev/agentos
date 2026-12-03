@@ -441,19 +441,20 @@ def test_the_hand_off_cards_follow_the_standard(tmp_path):
 
 # ── W1 data (R-13 / AD-14, owner chọn (a) 2026-11-21) ──────────────────────────────────
 
-def test_w1_carries_the_fields_row_and_waits_for_publish_to_route():
-    """FADS · INC-02.1 in ams_use_case_fields (monitor_only: PL chosen later on the W1-02 card);
-    NO keyword row and NO allowed target yet: a hand-off reaches only a PUBLISHED workflow and
-    INC-02.1 stays 'tested' (AD-5) — both land with its publish (T-9)."""
+def test_w1_carries_the_fields_row_the_keywords_and_the_allowed_target_with_the_publish():
+    """FADS · INC-02.1 in ams_use_case_fields (monitor_only: PL chosen later on the W1-02 card), the five
+    FADS keyword rows of AD-14 and the allowed target land WITH the publish (T-9): a hand-off reaches only a
+    PUBLISHED workflow, and INC-02.1 is published now (AD-5). The routing itself is pinned in
+    test_ams_2321_inc021_w1_routing.py."""
     w1 = load_pack("ams-w1-ticket-coordination")
     tables = {t["name"]: t for t in w1["tables"]}
     rows = [r for r in tables["ams_use_case_fields"]["rows"] if r["use_case"] == "INC-02.1"]
     assert rows == [{"project": "FADS", "use_case": "INC-02.1", "pl": "", "epic": "",
                      "assignee": "", "monitor_only": True, "monitor_ams_required": False}]
     assert tuple(map(int, tables["ams_use_case_fields"]["version"].split("."))) >= (1, 23, 0)
-    assert {"use_case": "INC-02.1", "workflow_id": WF, "needs_confirmation": 0} in \
+    assert {"use_case": "INC-02.1", "workflow_id": WF, "needs_confirmation": 0, "concludes": False} in \
         tables["ams_use_case_routes"]["rows"]
-    assert not [r for r in tables["ams_use_case_keywords"]["rows"] if r["use_case"] == "INC-02.1"]
+    assert len([r for r in tables["ams_use_case_keywords"]["rows"] if r["use_case"] == "INC-02.1"]) == 5
     w101 = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")
     action = next(s for s in w101["definition"]["steps"] if s["id"] == "s07c_action")
-    assert WF not in action["params"]["allowed_targets"] and _wf()["status"] == "tested"
+    assert WF in action["params"]["allowed_targets"] and _wf()["status"] == "published"

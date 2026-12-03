@@ -9,7 +9,7 @@ Pinned (red when the property is broken):
     call) and no tenant flag guards the e-invoice any more;
   * the official invoice is read first; the temporary one ONLY when the official read failed or
     has no number — decided on the read's own result (``failed``), never on the gateway's error
-    text (#1916: the text only picks the shown reason label); both failing ⇒ "chưa đọc được
+    text; both failing ⇒ "chưa đọc được
     HĐĐT", never "chưa cấp" stated as a fact;
   * a company invoice shows the buyer's MST + company name, a personal one shows neither; no
     customer field reaches any output of the run;
@@ -40,7 +40,7 @@ EGOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden" / f"{EWF}.jsonl
 FACTS = "s01i_check_facts"  # SR-02.1 2.1.0 reply
 # SR-23.3 (the moved HĐĐT read)
 INV, TMP = "s02a_get_einvoice_by_trans_code", "s02b_get_temp_einvoice_by_trans_code"
-EFACTS, ENOTE = "s02e_einvoice_facts", "s03d_ticket_text"
+EFACTS = "s02e_einvoice_facts"
 # SR-23.2 (the moved promotion check)
 KEYS, PRO, DATES, VN = ("s01b_order_facts", "s02a_get_promotion_by_code", "s02c_date_rows",
                         "s02d_dates_vn")
@@ -120,9 +120,12 @@ def pruns(tmp_path_factory) -> dict[str, dict]:
 @pytest.fixture(scope="module")
 def eruns(tmp_path_factory) -> dict[str, dict]:
     """Every SR-23.3 golden case run once; a carried-over case answers to its SR-02.1 name."""
+    from services.tests.test_ams_2126_sr231_pack import _platform_evidence_filenames
+
     out = tmp_path_factory.mktemp("sr233")
-    _, _, engine = run_golden(EGOLDEN, out / "o", compile_workflows(_pack(), TENANT),
-                              tenant=TENANT)
+    with _platform_evidence_filenames():
+        _, _, engine = run_golden(EGOLDEN, out / "o", compile_workflows(_pack(), TENANT),
+                                   tenant=TENANT)
     ids = [c["id"].removeprefix("p_") for c in load_golden(EGOLDEN).cases]
     return dict(zip(ids, engine.runs.values(), strict=True))
 
@@ -154,46 +157,51 @@ def test_the_temporary_invoice_follows_the_official_reads_own_result_not_its_tex
                                    f"({INV}.failed or not {INV}.items.0.numBill)")
     for sid in (INV, TMP):  # one order code, an upstream error is a resolvable item
         assert steps[sid]["for_each"]["on_item_error"] == "continue"
-    # #1916: the error text only picks a shown label (ams_tool_error_labels); no decision reads it
+    # Order classification and invoice selection use structured outcomes.
     readers = {(sid, d["as"]) for sid, s in steps.items()
                for d in (s.get("params") or {}).get("derivations") or [] if "status:" in d.get("expr", "")}
-    assert readers == {("s01b_order_facts", "read_reason"), (EFACTS, "einv_err_off"),
-                       (EFACTS, "einv_err_tmp")}
+    assert not readers
     state = next(d for d in steps[EFACTS]["params"]["derivations"] if d["as"] == "einvoice_state")
     assert "err" not in state["expr"]
 
 
 @pytest.mark.parametrize(("case", "official", "temporary", "said"), [
     ("all_match_sku_promotion_amount", 1, 0,  # a Z invoice date ⇒ VN time
-     "đã phát hành: số 0000201, ký hiệu C26TMK, mẫu 1, loại 01GTKT, ngày 04/11/2026 10:26,"),
+     "Đã phát hành: số 0000201, ký hiệu C26TMK, mẫu 1, loại 01GTKT, ngày 04/11/2026 10:26,"),
     # owner 2026-11-14 (AD-S3-15): an invoice date WITHOUT an offset is UTC ⇒ VN time
     ("einvoice_company_tax_number", 1, 0, "ngày 01/10/2026 09:31, tạo mới, "
-                                          "cấp sau, trạng thái 1 / "
-                                          "CQT 1 (mã của hệ thống HĐĐT), shop SHOP-MOCK-02, tổng "
+                                          "cấp sau, Cửa hàng SHOP-MOCK-02, tổng "
                                           "2490000 đ, người mua là doanh nghiệp: MST MST-MOCK-0205, "
                                           "Công ty Mock 0205"),
     # +00:00 offset ⇒ 15:05 VN; the official read FAILED here (FIS 403), so the text says so (#2085 F-5)
     ("einvoice_temporary_only_no_promotion", 1, 1,
-     "có bản tạm: ký hiệu C26TTM, mẫu 1, loại 01GTKT, ngày 05/11/2026 15:05"),
-    # #2085: the FIS 403 reads as its label (ams_tool_error_labels, server row), raw text on the run page
+     "Đã đọc bản tạm: ký hiệu C26TTM, mẫu 1, loại 01GTKT, ngày 05/11/2026 15:05"),
+    # Refused invoice reads leave the issuance state unconfirmed.
     ("cancelled_order_nothing_to_compare", 1, 1,
-     "chưa đọc được HĐĐT (bản chính thức và bản tạm đều báo lỗi khi đọc: hệ thống HĐĐT trả 403 — "
-     "chưa có hoá đơn hoặc lỗi hệ thống HĐĐT (FIS trả cùng một mã cho cả hai)); không kết luận HĐ"),
+     "Chưa đọc được thông tin hóa đơn điện tử."),
     # review P3: an official answer without a number, the temporary read fails
     ("einvoice_official_without_number_temp_error", 1, 1,
-     "chưa đọc được HĐĐT (bản chính thức chưa có số hoá đơn, không đọc được bản tạm: hệ thống HĐĐT "
-     "trả 403"),
+     "Chưa đọc được thông tin hóa đơn điện tử."),
 ])
 def test_each_einvoice_outcome(eruns, case, official, temporary, said):
     run = eruns[case]
     calls = [sum(1 for r in run["outputs"][sid]["report"] if r["status"] != "skipped")
              for sid in (INV, TMP)]
     assert calls == [official, temporary]
-    reply = _records(run["outputs"][ENOTE]["rows_derived"])[0]["ticket_note"]
-    assert said in reply and said in _einvoice_text(run)
-    if case != "einvoice_company_tax_number":
-        assert "người mua là doanh nghiệp" not in reply  # a personal / unread invoice
-    assert "chưa cấp" not in reply.replace("không kết luận HĐ chưa cấp", "")
+    shown = _einvoice_text(run)
+    evidence = json.dumps(run["outputs"]["s03c_evidence"]["report"]["frame"], ensure_ascii=False)
+    handoff = json.dumps(run["outputs"]["s03e_handoff"]["inputs"], ensure_ascii=False)
+    assert said in shown and said in evidence
+    assert "chưa cấp" not in shown
+    for text in (shown, evidence, handoff):
+        if case != "einvoice_company_tax_number":
+            for company_detail in ("người mua là doanh nghiệp", "MST-MOCK-0205", "Công ty Mock 0205"):
+                assert company_detail not in text
+        assert "chưa cấp" not in text.replace("không kết luận HĐ chưa cấp", "")
+        assert "chưa thấy trên hệ thống" not in text  # requester narrative
+        assert "monitor.mau23@mock.example" not in text
+        assert "MST-MOCK-SELLER" not in text
+        assert "status: 403" not in text
 
 
 def test_no_customer_field_reaches_any_output(eruns, pruns):
@@ -211,7 +219,8 @@ def test_no_customer_field_reaches_any_output(eruns, pruns):
             pruns.items()):
         outputs = {k: v for k, v in run["outputs"].items()  # the ticket's staff Monitor: no
                    if k != "s00a_jira_get_issue"}                 # customer field
-        found = [k for k in keys(outputs) if k not in AMOUNT_KEYS
+        staff_identity = {"monitor_email", "monitor_email_raw"}
+        found = [k for k in keys(outputs) if k not in AMOUNT_KEYS | staff_identity
                  and any(p in k.casefold() for p in PII_KEYS)]
         assert found == [], (case, found)
 
@@ -471,10 +480,16 @@ def test_every_reply_that_read_a_promotion_says_it_is_todays_configuration(pruns
     read = 0
     for case_id, case in _cases(PGOLDEN).items():
         d = case["expect"]["decisions"]
-        if d[CALL("ict-promotion-read", "getPromotionByCode")] > 0:
+        run = pruns[case_id.removeprefix("p_")]
+        actual = run["outputs"].get(PRO, {}).get("count", 0)
+        key = CALL("ict-promotion-read", "getPromotionByCode")
+        if key in d:
+            assert actual == d[key], case_id
+        if actual > 0:
             read += 1
-            assert DISCLAIMER in d[NOTE_KEY], case_id
-            assert DISCLAIMER in _note(pruns[case_id.removeprefix("p_")]), case_id
+            if key in d or NOTE_KEY in d:
+                assert DISCLAIMER in d[NOTE_KEY], case_id
+            assert DISCLAIMER in _note(run), case_id
     assert read >= len(NOT_MET) + 2
 
 

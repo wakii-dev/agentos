@@ -247,3 +247,42 @@ def test_the_op_excludes_the_bot_comment_through_the_ledger(pg_store):
     other = asyncio.run(rv.execute(params, pd.DataFrame([_ticket()]),
                                    _ctx(pg_store, OTHER_TENANT)))
     assert list(other["version"]) != list(before["version"])
+
+
+# ── #2560: the ledger row written THROUGH the real redactor ──────────────────────────────
+
+MASKED_KEY = "VADS-34802"   # the NER layer masks this whole-value key as a person name
+
+
+def _ledger_via_redact(store, n: int, key: str, response: dict) -> None:
+    """Insert the ledger row with the request copy produced by ``mcp_call._redact``."""
+    from services.runtime.activities import mcp_call as mcp_call_mod
+    request = mcp_call_mod._redact({"issue_key": key, "comment_body": "Nguyen Van An"}, TENANT)
+    with store._conn() as conn:
+        store._exec(
+            conn, "INSERT INTO tool_invocations (idempotency_key, tenant_id, run_id, step_id, "
+                  "server_key, tool_name, status, request_redacted, response_redacted, "
+                  "started_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb, NOW())",
+            (f"sha256:r{n}", TENANT, f"run_{n}", f"s{n}", "jira-write", "jira_add_comment",
+             "succeeded", json.dumps(request), json.dumps(response)))
+
+
+def test_a_bot_comment_of_a_ticket_whose_key_the_ner_masks_is_excluded(pg_store):
+    """The frame carries no comment id (CI), so only the ledger moment excludes the bot
+    comment, and the ledger is found by ``issue_key``. Red when the key is stored masked."""
+    params = {"mode": "content", "evidence_file_pattern": EVIDENCE}
+    req = {"author_name": "req", "body": "ảnh đây", "created": "2026-11-20T09:00:00.000+0700"}
+    bot_c = {"author_name": MONITOR, "body": "AgentOS: đã xử lý",
+             "created": "2026-11-20T09:10:00.000+0700"}
+
+    def run(comments):
+        t = _ticket(key=MASKED_KEY, comments=comments)
+        out = asyncio.run(rv.execute(params, pd.DataFrame([t]), _ctx(pg_store)))
+        return list(out["version"])
+
+    before = run([req])
+    _ledger_via_redact(pg_store, 1, MASKED_KEY,
+                       {"id": "300002", "created": "2026-11-20T09:10:00.000+0700"})
+    assert run([req, bot_c]) == before          # bot comment excluded (same_version shape)
+    reply = {"author_name": "req", "body": "còn lỗi", "created": UPDATED}
+    assert run([req, bot_c, reply]) != before   # a requester comment still moves it

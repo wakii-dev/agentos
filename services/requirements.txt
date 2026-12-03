@@ -143,6 +143,9 @@ pypdf>=6.4.1,<7
 # Kept on the v2-tested 1.28.2 line (smoke-tested: open(stream=…) → get_pixmap(dpi=…)
 # → tobytes("jpeg", jpg_quality=…)); the 2.0 move is a ledger item, not a silent bump.
 pymupdf>=1.28.2,<2
+# document-image-read R-19 (#2697): WEBP attachment -> PNG before pymupdf (pymupdf 1.28.2 cannot
+# open WEBP). Was only a transitive dep; `pip index versions pillow` 2026-12-03 -> 13.0.0 latest.
+pillow>=13,<14
 trafilatura>=2.2,<3
 # Agent-fidelity (agent-fidelity-capture-execute-verify spec, R-04):
 # hardened sandboxed expression engine for operation/guard/derive expressions.

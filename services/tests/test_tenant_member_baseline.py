@@ -34,7 +34,9 @@ from services.api.permissions import PERMISSIONS, default_roles
 from services.runtime import rbac_permissions_store as rbac_store
 
 MEMBER = "tenant.member"
-BASELINE = {"kb.read", "intent.route", "intent.confirm"}
+# OQ-1 (kb.read + intent.route + intent.confirm) + feedback.submit: spec platform-feedback
+# R-13 gives every signed-in person incl. tenant.member the report channel (ecc3d137, #1809).
+BASELINE = {"kb.read", "intent.route", "intent.confirm", "feedback.submit"}
 _ONE = ["/chains/fptshop"]
 _TWO = ["/chains/fptshop", "/chains/long_chau"]
 

@@ -33,6 +33,34 @@ describe("ams-w1 R-26: ô nhiều giá trị trên phiếu duyệt", () => {
     expect(onChange).toHaveBeenCalledWith("pl", "PL8. Hệ thống khác\nPL3. Bán hàng");
   });
 
+  it("#2529: ô nhiều giá trị có danh sách cố định (values) ⇒ mỗi giá trị một ô tick, không có ô gõ", () => {
+    // đúng hình dạng server dựng cho SR-10.1 s01_select_systems.requested_systems
+    const systems: ApprovalEditableField = {
+      name: "requested_systems", type: "text", label: "Hệ thống cần cấp", required: false, value: "",
+      multiple: true, has_options: false, values: ["jira", "confluence", "tailieu"],
+    };
+    const onChange = vi.fn();
+    const { rerender } = render(<ApprovalAmendFields approvalId="a1" fields={[systems]} edits={{}} onChange={onChange} />);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByRole("group", { name: "Hệ thống cần cấp" })).toBeTruthy();
+    const boxes = screen.getAllByRole("checkbox");
+    expect(boxes.map((b) => b.getAttribute("value"))).toEqual(["jira", "confluence", "tailieu"]);
+    fireEvent.click(screen.getByRole("checkbox", { name: "jira" }));
+    expect(onChange).toHaveBeenLastCalledWith("requested_systems", "jira");
+    rerender(<ApprovalAmendFields approvalId="a1" fields={[systems]} edits={{ requested_systems: "jira" }} onChange={onChange} />);
+    expect((screen.getByRole("checkbox", { name: "jira" }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: "confluence" }));
+    expect(onChange).toHaveBeenLastCalledWith("requested_systems", "jira\nconfluence");
+    rerender(<ApprovalAmendFields approvalId="a1" fields={[systems]} edits={{ requested_systems: "jira\nconfluence" }} onChange={onChange} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "jira" }));
+    expect(onChange).toHaveBeenLastCalledWith("requested_systems", "confluence");
+    // giá trị theo thứ tự danh sách, không theo thứ tự bấm; giá trị ngoài danh sách vẫn giữ (chip)
+    rerender(<ApprovalAmendFields approvalId="a1" fields={[systems]} edits={{ requested_systems: "khac\ntailieu" }} onChange={onChange} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "jira" }));
+    expect(onChange).toHaveBeenLastCalledWith("requested_systems", "khac\njira\ntailieu");
+    expect(screen.getByRole("button", { name: "Bỏ khac" })).toBeTruthy();
+  });
+
   it("multiItems bỏ rỗng + trùng, giữ thứ tự", () => {
     expect(multiItems(" a \n\nb\na ")).toEqual(["a", "b"]);
   });

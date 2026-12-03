@@ -39,11 +39,10 @@ TENANTS = {"wf_ams_inc_17_1": ("long_chau",), "wf_ams_inc_17_2": ("long_chau",),
 #: fix the Shop / Warehouse template ids of tenant FLC, so a FPT Shop ticket must not reach them.
 AUTHOR_KEYS = {"params", "approver_role", "approver_from", "guard", "degrade_when_skipped",
                "inputs", "for_each",
-               "payload", "editable_inputs", "config"}
+               "payload", "editable_inputs", "amend_recheck_guard", "config"}  # #2611
 L3_WRITES = {("uservices", "create_fim_ticket"), ("dsms-shop-write", "createDsmsShop"),
              ("dsms-shop-write", "updateDsmsShop"), ("dsms-shop-write", "createDsmsWarehouse"),
              ("jira-confluence", "grant_user_access"),
-             ("doc-library", "grant_user_access"),
              # aegis (spec mcp-aegis-jira-confluence): grants + the ticket comment are L3
              ("jira-admin", "jira_add_user_to_project_role"),
              ("jira-admin", "jira_add_user_to_group"),  # R-19: Jira by group
@@ -215,15 +214,10 @@ def test_every_l3_write_follows_an_approval_that_never_auto_skips(wf_id):
         assert enforced_approval_upstream(list(steps.values()), steps[sid]), sid
 
 
-#: The 19 required Shop-template fields besides ``code`` (DSMS template Shop; spec ams-dsms-aegis AD-14),
-#: written out here independently of the generator: ``shopType`` is an array, ``status`` a boolean.
-_SHOP_STRING_FIELDS = ("name", "nameOnBill", "shopScope", "legalEntity", "address", "province", "district",
-                       "ward", "region", "area", "regionInsurance", "provinceInside", "regulatedProvince",
-                       "regulatedWard", "regulatedAddress", "wareHouseHO", "wareHouseHOMRP")
-_SHOP_VALUE_TERMS = (
-    ["shop_value.name != None and shop_value.name != ''", "shop_value.status != None",
-     "shop_value.shopType.0 != None"]
-    + [f"shop_value.{k} != None and shop_value.{k} != ''" for k in _SHOP_STRING_FIELDS[1:]])
+#: SR-05.1 1.7.0 (spec ams-sr-05-1-go-live R-17..R-19, #2610): the DSMS writes run once per shop (a for_each
+#: over the plan s04b / s04d / s06b build); an item is written only when its ``go`` is 1, and the plan sets
+#: it only for a complete value (``ready``: all 20 required Shop fields, checked by s01i —
+#: test_dsms_aegis_w6_guards) that is for THIS shop.
 
 
 def test_declared_degrade_branches():
@@ -234,19 +228,30 @@ def test_declared_degrade_branches():
         "approval_group_mail in s01_list_user_groups.group_mails")
     assert "HR" in s172["s03_create_fim_ticket"]["degrade_when_skipped"]["reason"]
     s05 = _steps(_pack(), "wf_ams_sr_05_1")
-    exact = ("s04a_find_dsms_shop.total == 1 and s04a_find_dsms_shop.items.0.code == shop_code")
-    # update XOR create (spec ams-dsms-aegis AD-2/AD-3/AD-14): the row's code EQUALS the shop code, shop_value
-    # is for THIS shop and carries all 20 required Shop-template fields; a partial match (total 1, another
-    # code) or two rows writes nothing; the warehouse needs the same complete, matching shop_value
-    value_ok = " and ".join(["shop_value.code == shop_code", *_SHOP_VALUE_TERMS])
-    assert s05["s04c_update_dsms_shop"]["guard"] == f"{exact} and {value_ok}"
-    assert s05["s05_create_dsms_shop"]["guard"] == f"s04a_find_dsms_shop.total == 0 and {value_ok}"
-    assert s05["s06a_find_dsms_warehouse"]["guard"] == (
-        f"({exact}) or s05_create_dsms_shop.id")
-    assert s05["s06b_create_dsms_warehouse"]["guard"] == (
-        f"s06a_find_dsms_warehouse.total == 0 and (({exact}) or s05_create_dsms_shop.id) and {value_ok}")
-    assert s05["s06b_create_dsms_warehouse"]["params"]["value"]["warehouseSubtype"] == [
-        "010", "020", "030", "040", "050", "060", "073", "077", "090"]  # template 4.2.3
+    # 1.7.0: every DSMS read is a for_each (one item per shop, as the Monitor), every write a for_each
+    # of the approver; the plan steps decide, per shop, update XOR create (the code EQUALS the shop code,
+    # a partial match or two rows writes nothing)
+    for sid in ("s04a_find_dsms_shop", "s04c_get_dsms_shop", "s06a_find_dsms_warehouse"):  # 1.8.0: no ref read
+        assert s05[sid]["for_each"]["max_items"] == 200, sid
+    assert s05["s04a_find_dsms_shop"]["guard"] == "item.monitorEmail"
+    assert s05["s04c_get_dsms_shop"]["guard"] == "item.update == 1"
+    for sid in ("s04e_update_dsms_shop", "s05_create_dsms_shop", "s06a_find_dsms_warehouse",
+                "s06c_create_dsms_warehouse"):
+        assert s05[sid]["guard"] == "item.go == 1", sid
+    create = s05["s05_create_dsms_shop"]["params"]
+    # 1.5.7 (#2597, aegis !452): one argument per template field, no ``value`` object; an optional
+    # field is a ``${…?}`` that the MCP gate leaves out of the call when empty
+    assert "value" not in create and len(create) == 33  # #2672: + wareHouseHOVaccine, shopFeatures, cashAccount(Name)
+    assert create["code"] == "${item.value.code}"
+    assert create["shortName"] == "${item.value.shortName?}"
+    # owner 2026-11-25: the connector code is derived from the shop code (sheet 4.2.3) unless typed
+    assert s05["s06c_create_dsms_warehouse"]["params"] == {"code": "${item.code}", "name": "${item.connector}"}
+    # AD-14 of ams-dsms-aegis: the update sends the current record + the approved value
+    update = s05["s04e_update_dsms_shop"]["params"]
+    assert "value" not in update and update["shop_id"] == "${item.shop_id}"
+    assert update["code"] == "${item.value.code}"
+    assert update["closingDate"] == "${item.value.closingDate?}"
+    # the status and the 9 sub-warehouses (template 4.2.3) are fixed by aegis, not arguments any more
 
 
 def test_guards_evaluate_on_the_shared_evaluator():
@@ -327,7 +332,7 @@ def vault():
     return TestSessionVault()
 
 
-SERVERS = ["iam", "jira-confluence", "epayment", "uservices", "doc-library",
+SERVERS = ["iam", "jira-confluence", "epayment", "uservices",
            "outside", "mrp"]  # the aegis servers carry their own PAT header names (pack)
 
 
@@ -336,7 +341,7 @@ def test_installs_per_tenant_and_publishes_only_once_bound(db, pg_conn, vault):
 
     install_libraries(("library-iam", "library-jira-confluence", "library-workflow",
                        "library-epayment", "library-uservices", "library-dsms",
-                       "library-doc-library", "library-outside", "library-mrp",
+                       "library-outside", "library-mrp",
                        "library-atlassian-aegis", "library-table"))
     owner = _pack()["worker"]["owner_sub"]
     assert seed_cli(["--pack", PACK_ID]) == 0

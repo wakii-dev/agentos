@@ -85,6 +85,7 @@
       <tr><td>2026-11-09</td><td><b>v1.6: schema nguồn thêm <code>hasChange</code>, <code>regionName</code> (GitLab #1949).</b> Đã gọi thật API CI và đọc swagger InsideLCAPI 6.0.1. Cập nhật hợp đồng tool ở aegis + AgentOS (catalog, mock, tài liệu MCP); hành vi <code>wf_hr_16</code> không đổi. Thiết kế file báo cáo GPP chưa làm.</td></tr>
       <tr><td>2026-11-09</td><td><b>v1.7: báo cáo tổng hợp cho đội GPP (GitLab #1949, B duyệt 2026-11-09).</b> Mỗi lượt có thêm một file <code>Report_QDPC.xlsx</code> theo mẫu HR, cùng tập dòng với QĐPC. R-21, AD-14, T-14. <code>wf_hr_16</code> và pack lên 1.1.0.</td></tr>
       <tr><td>2026-11-19</td><td><b>v1.8: một nhân sự nhiều mã chức danh thành một dòng (GitLab #2343, B duyệt 2026-11-19).</b> Ca thật: shop 58204, nhân viên 67451 có hai dòng API (mã 00992 và 01025, cùng map về một chức vụ và công việc) nên QĐPC ra hai dòng giống nhau. R-22, AD-15, T-15. <code>wf_hr_16</code> và pack lên 1.2.0.</td></tr>
+      <tr><td>2026-11-27</td><td><b>v1.9: <code>wf_hr_16</code> 1.2.1, nội dung giữ nguyên 1.2.0 (GitLab #2514).</b> Trên prod, số 1.2.0 đã bị một lần publish tay chiếm với nội dung 1.1.0 (hash khác pack), nên pack sync prod báo <code>hr-h9</code> failed và HR-16 chạy thiếu fix #2343. Version đã publish là bất biến nên tăng <code>wf_hr_16</code> và <code>pack_version</code> lên 1.2.1, định nghĩa không đổi.</td></tr>
     </table>
   </section>
 

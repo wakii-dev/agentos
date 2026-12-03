@@ -126,7 +126,7 @@ def db(pg_conn):
             "INSERT INTO mcp_servers (id, tenant_id, server_key, display_name, base_url, "
             " token_strategy, delegation_level, timeout_s, credential_headers) VALUES "
             "('mcps_adm', %s, %s, 'Tracker admin', 'http://tracker.svc.cluster.local:8000', "
-            " 'approver_pat', 'L0', 30, '{}'::jsonb)", (TENANT, ADMIN_SERVER))
+            " 'approver_pat', 'L0', 30, '{\"X-Upstream-Token\": \"secret\"}'::jsonb)", (TENANT, ADMIN_SERVER))
     pg_conn.commit()
     return pg_conn
 

@@ -99,6 +99,8 @@ class _Cursor:
             assert params == (migrations._MIGRATION_ADVISORY_LOCK,)
             self._rows = [{"pid": 4242, "application_name": "agentos-runtime",
                            "addr": "10.0.0.9", "state": "idle"}]
+        elif "pg_advisory_unlock" in sql:  # apply() checks the unlock result (#2625)
+            self._rows = [{"released": True}]
         else:
             self._rows = []
         return self
@@ -119,6 +121,12 @@ class _Conn:
         return _Cursor(self)
 
     def commit(self):
+        pass
+
+    def rollback(self):
+        pass
+
+    def close(self):
         pass
 
 

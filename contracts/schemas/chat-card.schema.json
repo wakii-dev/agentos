@@ -769,6 +769,9 @@
             "fields",
             "advanced"
           ]
+        },
+        "auto_confirm": {
+          "type": "boolean"
         }
       },
       "required": [

@@ -37,6 +37,8 @@ export interface ApprovalDecisionVars {
   /** Ghi chú (đã trim); rỗng ⇒ không gửi `reason_note` (Đồng ý không cần ghi chú — ADR-0104). */
   note: string;
   amendments?: ApprovalAmendments;
+  /** Tên ô điền sẵn người duyệt để nguyên (spec approval-card-prefill R-8). */
+  prefilled?: string[];
 }
 
 /** Câu báo sau một quyết định đã ghi. */
@@ -70,6 +72,7 @@ export function useApprovalDecision({ onDecided, onFailed }: {
         ...(vars.note ? { reason_note: vars.note } : {}),
         // R-10: chỉ khi người duyệt đã sửa ô — không sửa ⇒ thân y như cũ.
         ...(vars.amendments ? { amendments: vars.amendments } : {}),
+        ...(vars.prefilled ? { prefilled: vars.prefilled } : {}),
       }),
     onSuccess: (result, vars) => {
       // Làm mới cả danh sách phiếu lẫn ca làm liên quan (trạng thái ca làm đổi

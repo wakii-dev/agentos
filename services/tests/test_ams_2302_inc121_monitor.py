@@ -59,10 +59,10 @@ def test_every_system_read_acts_as_the_tickets_monitor():
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     # the pack defaults stay: only INC-12.1 overrides them (no other W3 workflow inherits it)
     assert [servers[k]["token_strategy"] for k in AS_MONITOR] == ["user", "user"]
-    assert servers["ict-log-read"]["token_strategy"] == "skill_owner_secret"  # API key, no person
+    assert "ict-log-read" not in servers  # AD-65: the provider-call log read is off for now
     others = [w["id"] for w in pack["workflows"]
               if w["id"] != INC121 and (w["definition"].get("mcp_server_strategies") or {})]
-    assert others == []
+    assert others == ["wf_ams_inc_12_2"]  # #2579: INC-12.2 reads the PIM list as the Monitor too
     steps = _steps(pack)
     facts = steps[G]
     assert facts["inputs"]["rows"][0]["monitor_email"] == "${s00a_jira_get_issue.monitor_email?}"
@@ -76,7 +76,7 @@ def test_every_system_read_acts_as_the_tickets_monitor():
         assert each["on_item_error"] == "continue", sid  # AD-34 kept
     # the snapshot is the hard read: a soft read would degrade the gateway's 401 (no wait)
     assert steps["s03a_get_order_check_snapshot"]["skill_ref"]["version"] == "1.0.0"
-    assert "actor_from" not in steps["s04c_search_pis_partner_call_logs"]["for_each"]
+    assert "s04c_search_pis_partner_call_logs" not in steps  # AD-65 (was: API key, no actor_from)
 
 
 def _records(value):

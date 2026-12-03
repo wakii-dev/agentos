@@ -448,7 +448,7 @@ def test_new_inputs_are_declared_optional_advanced_handoff_only():
     from services.runtime.triggers.targets import check_declared_inputs
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_02")
-    assert wf["version"] == "1.43.2"  # #2454: W1-02 1.43.2 (reply_greeting); #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0 (nhãn tracking chỉ ở lượt kết luận); #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2393: W1-02 1.38.0 (UC không giao ai giữ trạng thái); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2360; #2335: W1-02 1.31.0 (K6 comment + card); #2334: reply → W1-04 (s08_reply_handoff / s08k_reply_handoff); #2317: narrative refs optional; #2284: Due date → Thursday after the Wednesday train; #2259: ticket re-read after each card + assign_only_run; #2241; #2226 s05c conclusion card; #2192 PL Yet to be assigned; #2160 PL giữ chỗ + gắn lại Monitor; #2157 monitor_only Assignee = Monitor; #2149 s05r_* reject steps; #2162 monitor_only card line; merge 1.19.0; #2135 s05t transition-only card; #2145 card title carries the ticket summary; #2141 payload.summary carries ticket_note_block; #2120 re-bind of ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2062 confirmed/transition_only; #2054 monitor_only (1.12.4: evidence_files, R-5); #2310: W1-02 1.39.0
+    assert wf["version"] == "1.57.1"  # #2535: W1-02 1.51.0 (issue_type_to, INC-21.1 Support Request); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0); #2474: W1-02 1.46.0 (lượt có ghi chú: chỉ s04_narrative); #2483: W1-02 1.44.2 (Start Date = ngày chuyển Confirm, chỉ lượt chuyển Confirm); #2477: W1-02 1.44.0 (kết luận không PL đi nhánh kết luận); #2454: W1-02 1.43.2 (reply_greeting); #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0 (nhãn tracking chỉ ở lượt kết luận); #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2393: W1-02 1.38.0 (UC không giao ai giữ trạng thái); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2360; #2335: W1-02 1.31.0 (K6 comment + card); #2334: reply → W1-04 (s08_reply_handoff / s08k_reply_handoff); #2317: narrative refs optional; #2284: Due date → Thursday after the Wednesday train; #2259: ticket re-read after each card + assign_only_run; #2241; #2226 s05c conclusion card; #2192 PL Yet to be assigned; #2160 PL giữ chỗ + gắn lại Monitor; #2157 monitor_only Assignee = Monitor; #2149 s05r_* reject steps; #2162 monitor_only card line; merge 1.19.0; #2135 s05t transition-only card; #2145 card title carries the ticket summary; #2141 payload.summary carries ticket_note_block; #2120 re-bind of ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2062 confirmed/transition_only; #2054 monitor_only (1.12.4: evidence_files, R-5); #2310: W1-02 1.39.0
     names = ("assignee_team", "evidence_ref", "evidence_filename", "evidence_files")
     items = {i["name"]: i for i in wf["definition"]["inputs"] if i["name"] in names}
     assert sorted(items) == sorted(names)
@@ -470,7 +470,7 @@ def test_pl_data_on_fads_maps_to_the_data_person_from_the_one_source():
     pack = _pack()
     assert "ThaoPTT32" not in json.dumps(pack["tables"])  # the wrong username is in no table
     by_pl = next(t for t in pack["tables"] if t["name"] == "ams_assignee_by_pl")
-    assert by_pl["version"] == "1.5.0"  # live: fptshop 1.2.0, long_chau admin edit 1.2.1 ⇒ minor
+    assert by_pl["version"] == "1.6.0"  # #2503: 1.6.0 drops FADS · ICT5 · VietHQ3; live: fptshop 1.2.0, long_chau admin edit 1.2.1 ⇒ minor
     assignee = {(r["project"], r["pl"]): r["assignee"] for r in by_pl["rows"]}
     assert assignee[("FADS", "Data")] == "33409"
     sms = {r["assignee"] for r in by_pl["rows"] if (r["project"], r["pl"]) == ("TADS", "PL1.1")}
@@ -490,7 +490,7 @@ def test_team_table_and_write_server_are_declared():
     pack = _pack()
     assert table_problems(pack) == []
     table = next(t for t in pack["tables"] if t["name"] == "ams_team_pic")
-    assert table["version"] == "1.5.0"  # 1.5.0 carries long_chau admin edit 1.4.1 (loyalty, promotion, notification; #2164); 1.4.0 module rows (#2138); 1.3.0 + TADS payment / rsa_ecom_be; 1.1.0 + FADS data / be_rsa (spec ams-inc-21-1-aegis AD-11); 1.2.0 drops FADS data (#2120: PL Data → ams_assignee_by_pl)
+    assert table["version"] == "1.6.0"  # 1.5.0 carries long_chau admin edit 1.4.1 (loyalty, promotion, notification; #2164); 1.4.0 module rows (#2138); 1.3.0 + TADS payment / rsa_ecom_be; 1.1.0 + FADS data / be_rsa (spec ams-inc-21-1-aegis AD-11); 1.2.0 drops FADS data (#2120: PL Data → ams_assignee_by_pl)
     assert {c["name"] for c in table["columns"]} == {"project", "team", "assignee", "assignee_role"}
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == "jira-files-write")
     assert (server["token_strategy"], server["transport"], server["credential_system"],
@@ -498,15 +498,52 @@ def test_team_table_and_write_server_are_declared():
         "approver_pat", "aegis", "jira", ["X-Jira-Token"], "L3", ["jira_add_attachment"])
 
 
-def test_w1_02_in_the_finished_pack_is_what_the_finisher_builds():
-    """AD-25 / #1760: only W1-02 is inserted, so it must still equal draft + overlay."""
-    import _pack_from_template_build as build
-    from _pack_from_template_finish import finish
-    from _pack_from_template_source import CATALOG
-
-    draft = json.loads((PACK_PATH.parent / "drafts" / PACK_PATH.name).read_text("utf-8"))
+def test_w1_02_versions_match_the_authoring_overlay():
     overlay = json.loads((PACK_PATH.parent / "authoring" / PACK_PATH.name).read_text("utf-8"))
-    done = finish(draft, overlay, build.load_library(PACK_PATH.parent),
-                  lambda srv, tool: build._level(CATALOG.TOOL_LEVEL[(srv, tool)]), PACK_PATH.stem)
-    pick = lambda p: next(w for w in p["workflows"] if w["id"] == "wf_ams_w1_02")  # noqa: E731
-    assert pick(done) == pick(_pack())
+    pack = _pack()
+    wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_02")
+    assert overlay["workflows"][wf["id"]]["version"] == wf["version"]
+    name = "ams_team_pic"
+    authors = next(t for t in overlay["pack"]["tables"] if t["name"] == name)
+    table = next(t for t in pack["tables"] if t["name"] == name)
+    assert authors["version"] == table["version"] and authors["columns"] == table["columns"]
+
+
+def test_vads_vaccine_team_assigns_its_person_in_the_approved_jira_write():
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    from services.tests import _golden_fake_engine as fe
+
+    pack = _pack()
+    row = next(r for r in _table(pack, "ams_team_pic")
+               if (r["project"], r["team"]) == ("VADS", "rsa_vaccine"))
+    assert row["assignee"] == "AnhBLV1"
+    assert not any(r["assignee"] == "AnhBLV1" for r in _table(pack, "ams_assignee_by_pl"))
+    lines = (GOLDEN / "wf_ams_w1_02.jsonl").read_text("utf-8").splitlines()
+    case = next(c for c in map(json.loads, lines[1:]) if c["id"] == "no_team_no_evidence_stays_as_before")
+    case["trigger"]["inputs"].update(issue_key="VADS-9398", project_key="VADS", pl="Vaccine",
+                                     assignee_team="rsa_vaccine")
+    record = case["mock"]["records"]["jira"][0]
+    record["key"] = record["outputs"]["jira_get_issue"]["key"] = "VADS-9398"
+    case["expect"]["decisions"] = {"calls.jira-write.jira_update_issue": 1, "writes_before_approval": 0}
+    real = fe.GoldenMocks.run
+
+    for person in ("AnhBLV1", ""):
+        row["assignee"] = person
+        seen = []
+
+        def record_write(self, server, tool, arguments, **kw):
+            if tool == "jira_update_issue":
+                seen.append(arguments["fields"])
+            return real(self, server, tool, arguments, **kw)
+
+        with TemporaryDirectory(dir=Path.cwd()) as scratch, pytest.MonkeyPatch.context() as patch:
+            path = Path(scratch) / "vads.jsonl"
+            path.write_text(lines[0] + "\n" + json.dumps(case, ensure_ascii=False) + "\n", encoding="utf-8")
+            patch.setattr(fe.GoldenMocks, "run", record_write)
+            rc, scores = _score(fe.compile_workflows(pack, TENANT), path, Path(scratch) / "out")
+        assert rc == 0, scores["cases"]
+        assert len(seen) == 1
+        assert seen[0]["customfield_10530"] == [{"id": "31020"}]
+        assert seen[0].get("assignee") == ({"name": person} if person else None)

@@ -235,7 +235,7 @@ def assert_input_date_ranges(inputs: dict | None, workflow_id: str) -> None:
 
 
 def assert_recording_params(store: Any, definition: dict, inputs: dict | None,
-                            tenant_id: str, *, workflow_id: str) -> dict:
+                            tenant_id: str, *, workflow_id: str, at=None) -> dict:
     """R-5: typed recording parameters are checked HERE, before any run row, by the one
     validator (``run_param_check``) ⇒ 422 ``CodedError`` (``param_invalid`` /
     ``param_missing``, ``loc = ["body", "inputs", key]``). Returns the run's parameter
@@ -248,7 +248,7 @@ def assert_recording_params(store: Any, definition: dict, inputs: dict | None,
 
     try:
         return run_start_clock(store, definition, inputs, tenant_id=tenant_id,
-                               workflow_id=workflow_id)
+                               workflow_id=workflow_id, at=at)  # at: re-run clock (D-3)
     except ScheduleZoneError as exc:
         raise HTTPException(422, [{"loc": ["body", "workflow_id"], "msg": str(exc),
                                    "type": "param_invalid", "key": None,
@@ -458,7 +458,7 @@ def build_run_inputs(
     worker_map: dict[str, str],
     *,
     execution_options: dict[str, bool],
-    param_clock: dict | None = None,
+    param_clock: dict | None = None, principal: Any = None,
 ) -> tuple[dict, dict]:
     """Return ``(run_inputs, record_inputs)``.
 
@@ -483,8 +483,9 @@ def build_run_inputs(
     retry or a re-run of this shift resolves "last month" exactly as it first did."""
     from ..runtime.run_param_check import PARAM_CLOCK_KEY
     from ..runtime.session_runner_gate import SERVER_OWNED_RUN_INPUT_KEYS as owned
-
+    from ..runtime.session_runner_gate import initiator_identity_inputs
     run_inputs = {k: v for k, v in inputs.items() if k not in owned and k != PARAM_CLOCK_KEY}
+    run_inputs.update(initiator_identity_inputs(principal))  # employee code, AD-22 hr-07-fptshop
     if param_clock:
         run_inputs[PARAM_CLOCK_KEY] = dict(param_clock)
     run_inputs["chain"] = tenant_id

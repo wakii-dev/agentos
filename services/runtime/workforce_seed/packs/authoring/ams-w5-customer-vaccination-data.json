@@ -1,15 +1,21 @@
 {
   "_comment": [
-    "AUTHORING overlay of drafts/ams-w5-customer-vaccination-data.json (factory Stage 3): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, inputs, status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w5-customer-vaccination-data.json; never edit the finished pack."
+    "AUTHORING overlay of drafts/ams-w5-customer-vaccination-data.json (factory Stage 3): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, inputs, status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w5-customer-vaccination-data.json; never edit the finished pack.",
+    "#2465 (spec ams-sr-04-2 T-4): wf_ams_sr_04_2 2.0.0 is a hand-written fragment (include_workflows); its generated draft workflow and the 1.2.7 authored values are removed."
+  ],
+  "include_workflows": [
+    "wf_ams_sr_04_2",
+    "wf_ams_sr_15_1"
   ],
   "pack": {
     "_comment": [
       "W5 'Hỗ trợ dữ liệu khách hàng & tiêm chủng' — FINISHED pack = draft + this overlay (scripts/pack_from_template.py --finish). Long Châu only (template Worker-Workflow-Skill: tenant long_chau for all 11 workflows).",
-      "Personal + health data: minimal fields (masked profile, codes, doses), no free LLM step; the only L3 write (rsa-vaccine.update_customer) runs after an AMS approval guarded on the same condition. Deletions (SR-04.x) and the TCQG push (SR-19.1) are done by a person (approval-type human step), never by the worker.",
+      "Personal + health data: minimal fields (masked profile, codes, doses), no free LLM step; the only L3 write (rsa-vaccine.update_customer) runs after an AMS approval guarded on the same condition. SR-04.1 deletion and the TCQG push (SR-19.1) are done by a person (approval-type human step); SR-04.2 (fragment wf_ams_sr_04_2, #2465) inactivates a family through aegis lc-family-write (L3) only after an AMS approval.",
       "wf_ams_sr_01_1 published (S3i-gen): the generator emits TWO update steps for its two-change row (split_writes) — s04a sets the TCQG code on the right customer, s04b removes it from the other one, both after AMS approval.",
       "Approver roles (approver-executor-split R-9): ams.approver = AMS, who also records the Trưởng bộ phận CSKH confirmation on the card (was the finance.approver stand-in, R-18); platform.admin = người thực hiện / dự án (the human tasks, unchanged).",
       "R-21 (2026-11-04, spec access-request-chat-self-service R-21 (#1832), OQ-14/OQ-15): the ticket envelope fills itself from the chat — issue_key from a pasted Jira link (x-agentos-derive from_url /browse/{value}, hosts intent.derive_hosts.jira) or the typed key (pattern), project_key = the key prefix (from_slot), issue_type = jira_get_issue /issuetype read with the ASKER's own Jira PAT on the read-only server jira-requester-read (runner_pat, L0, generator workflow_inputs.read_servers); not derivable ⇒ asked with the reason. Every envelope workflow +1 patch (R-16).",
-      "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16)."
+      "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
+      "#2655 (spec ams-sr-15-1 R-1…R-8): wf_ams_sr_15_1 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (this overlay un-deploys the draft with `deploy: false`, include_workflows carries the body, as SR-13.1 / #2172): ticket read with the runner's account, phone / date / time from the ticket (W1 ams_required_fields SR-15.1 row), window ± 2 h or the whole day, PTT list_messages 1.1.0 + call log list_calls 1.0.0, decision by record count, W5 table ams_w5_conclusions (not_sent ⇒ PL Vaccine / DungDV18), ONE WF-W1-02 card. pack_version stays 1.0.0."
     ],
     "pack_version": "1.0.0",
     "requested_by": "khoipd",
@@ -372,81 +378,6 @@
       },
       "version": "1.2.7"
     },
-    "wf_ams_sr_04_2": {
-      "data_classes": [
-        "customer_personal_data",
-        "order",
-        "ticket"
-      ],
-      "data_purpose": "Huỷ tài khoản gia đình theo yêu cầu khiếu nại, chỉ sau khi Trưởng bộ phận CSKH duyệt trên AgentOS và người thực hiện xác nhận đã làm trên Tool 87333; worker không xoá dữ liệu và không chép SĐT vào ticket (Nghị định 13/2023).",
-      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_04_2.jsonl",
-      "inputs": [
-        {
-          "advanced": false,
-          "name": "issue_key"
-        },
-        {
-          "advanced": false,
-          "label": "SĐT KH",
-          "max_length": 20,
-          "name": "customer_phone",
-          "note": "SĐT khách hàng — chỉ người thực hiện trên Tool 87333 dùng; worker không chép SĐT vào bình luận.",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "intent": {
-        "examples": [
-          "xoá tài khoản gia đình của khách",
-          "huỷ tài khoản family theo yêu cầu khách hàng",
-          "khách muốn huỷ tài khoản gia đình, đã đồng ý mất quyền lợi",
-          "nhờ huỷ family account trên tool 87333",
-          "hỗ trợ xoá tài khoản gia đình theo khiếu nại",
-          "yêu cầu huỷ tài khoản gia đình gắn với SĐT khách",
-          "KH yêu cầu bỏ tài khoản gia đình, CSKH đã confirm",
-          "ticket huỷ tài khoản gia đình lý do theo mã ticket"
-        ],
-        "negative_examples": [
-          "xoá lịch sử mua hàng của SĐT khách hàng",
-          "inactive mã khách hàng trùng",
-          "xoá lịch sử mũi tiêm của KH",
-          "phân quyền IAM cho user mới"
-        ]
-      },
-      "status": "published",
-      "steps": {
-        "s01_jira_add_comment": {
-          "params": {
-            "comment_body": "AMS đã nhận yêu cầu huỷ tài khoản gia đình. Lưu ý trước khi thực hiện: khách hàng sẽ mất hết quyền lợi của tài khoản gia đình — dữ liệu không thể khôi phục. Cần xác nhận đồng ý của khách hàng trên ticket và confirm của Trưởng bộ phận CSKH (duyệt trên AgentOS). (Bình luận do nhân viên số AgentOS soạn.)",
-            "issue_key": "${issue_key}"
-          }
-        },
-        "s02_approval": {
-          "approver_role": "ams.approver"
-        },
-        "s03_human_task": {
-          "approver_role": "platform.admin",
-          "degrade_when_skipped": {
-            "reason": "Người thực hiện chưa xác nhận đã huỷ tài khoản gia đình trên Tool 87333 nên em chưa báo kết quả."
-          },
-          "guard": "True"
-        },
-        "s04a_jira_add_comment": {
-          "params": {
-            "comment_body": "Đã huỷ tài khoản gia đình cho SĐT trên ticket sau khi Trưởng bộ phận CSKH duyệt (${s02_approval.status}) và người thực hiện xác nhận trên Tool 87333 (${s03_human_task.status}). (Bình luận do nhân viên số AgentOS soạn.)",
-            "issue_key": "${issue_key}"
-          }
-        },
-        "s04b_handoff": {
-          "params": {
-            "handoff_inputs": {
-              "issue_key": "${issue_key}"
-            }
-          }
-        }
-      },
-      "version": "1.2.7"
-    },
     "wf_ams_sr_11_1": {
       "data_classes": [
         "customer_personal_data",
@@ -598,119 +529,7 @@
       "version": "1.1.6"
     },
     "wf_ams_sr_15_1": {
-      "data_classes": [
-        "customer_personal_data",
-        "health_data",
-        "ticket"
-      ],
-      "data_purpose": "Kiểm log SMS/ZNS (PTT) và cuộc gọi (RSA Vaccine) gửi tới SĐT khách trong ngày khách báo, để trả lời khiếu nại lịch nhắc hẹn; không chép SĐT hay nội dung tin vào LLM (Nghị định 13/2023, tối thiểu hoá).",
-      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_15_1.jsonl",
-      "inputs": [
-        {
-          "advanced": false,
-          "name": "issue_key"
-        },
-        {
-          "advanced": false,
-          "label": "SĐT KH",
-          "max_length": 20,
-          "name": "customer_phone",
-          "note": "SĐT nhận tin/cuộc gọi — chỉ dùng để tra log, không chép vào bình luận.",
-          "required": true,
-          "type": "string"
-        },
-        {
-          "advanced": false,
-          "label": "Ngày nhận tin (YYYY-MM-DD)",
-          "max_length": 10,
-          "name": "message_date",
-          "note": "Ngày khách báo đáng lẽ nhận tin.",
-          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
-          "required": true,
-          "type": "string"
-        },
-        {
-          "advanced": false,
-          "label": "Kênh nhận tin",
-          "max_length": 32,
-          "name": "channel",
-          "note": "SMS, ZNS hoặc cuộc gọi (theo ticket).",
-          "required": true,
-          "type": "string"
-        },
-        {
-          "advanced": false,
-          "label": "Nội dung tin",
-          "max_length": 256,
-          "name": "message_content",
-          "note": "Nội dung tin khách báo (tóm tắt).",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "intent": {
-        "examples": [
-          "khách không nhận được tin nhắc lịch hẹn tiêm",
-          "kiểm tra log SMS nhắc hẹn tiêm của khách",
-          "ZNS nhắc lịch tiêm không tới khách hàng",
-          "khách báo không có cuộc gọi nhắc lịch hẹn",
-          "kiểm tra hệ thống có gửi SMS nhắc hẹn cho KH không",
-          "lịch nhắc hẹn của KH qua SMS và cuộc gọi bị sót",
-          "nhờ AMS check log gửi ZNS nhắc tiêm",
-          "khách phản ánh nhận tin nhắc hẹn sai ngày"
-        ],
-        "negative_examples": [
-          "lỗi đẩy tiêm TCQG",
-          "kiểm tra lịch sử tiêm của KH",
-          "xoá lịch sử mua hàng của SĐT khách hàng",
-          "giao dịch thẻ nạp đã trừ tiền nhưng chưa trả kết quả"
-        ]
-      },
-      "status": "published",
-      "steps": {
-        "s01_jira_add_comment": {
-          "params": {
-            "comment_body": "AMS đã nhận thông tin: kênh ${channel}, ngày ${message_date}, nội dung \"${message_content}\". Em kiểm log gửi tin và cuộc gọi trên hệ thống. (Bình luận do nhân viên số AgentOS soạn.)",
-            "issue_key": "${issue_key}"
-          }
-        },
-        "s02a_list_messages": {
-          "params": {
-            "date_from": "${message_date}",
-            "date_to": "${message_date}",
-            "phone": "${customer_phone}"
-          }
-        },
-        "s02b_list_calls": {
-          "params": {
-            "from": "${message_date}",
-            "phone": "${customer_phone}",
-            "to": "${message_date}"
-          }
-        },
-        "s03_human_task": {
-          "approver_role": "platform.admin",
-          "degrade_when_skipped": {
-            "reason": "Hệ thống đã có tin/cuộc gọi trong ngày khách báo nên dự án không cần kiểm log hệ thống."
-          },
-          "guard": "not s02a_list_messages.messages and not s02b_list_calls.calls"
-        },
-        "s04a_jira_add_comment": {
-          "params": {
-            "comment_body": "Log ngày ${message_date}: tin SMS/ZNS (PTT) = ${s02a_list_messages.messages}; cuộc gọi (RSA Vaccine) = ${s02b_list_calls.calls}. Không có tin/cuộc gọi nào thì dự án đã kiểm log hệ thống (${s03_human_task.status}). (Bình luận do nhân viên số AgentOS soạn.)",
-            "issue_key": "${issue_key}"
-          }
-        },
-        "s04b_handoff": {
-          "params": {
-            "handoff_inputs": {
-              "issue_key": "${issue_key}"
-            }
-          }
-        }
-      },
-      "version": "1.2.7",
-      "approver_role": "ams.approver"
+      "deploy": false
     },
     "wf_ams_sr_16_1": {
       "data_classes": [

@@ -106,25 +106,28 @@ def _image_input(data: Any) -> tuple[str, str] | None:
 
 
 def _read_image(ref: str, mime: str, ctx: OpContext) -> tuple[bytes, str]:
-    """``(bytes, media type)`` of one PNG/JPEG ref through the ONE object-store door, with
-    the same type + magic-byte checks (and ``[image_bad]`` code) as ``read_ref``."""
+    """``(bytes, media type)`` of one image ref through the ONE object-store door, ready to
+    send to the model. The type comes from the bytes, by the same rule as ``read_ref``
+    (``_ref_document.normalize_image``, #2697): png / jpeg as they are, WEBP re-saved as PNG
+    (so the media type sent is ``image/png`` and the size read is the real one); anything
+    else ⇒ ``[image_bad]``."""
     from services.runtime.object_refs import read_ref_bytes
 
-    from ._ref_document import IMAGE_BAD, _check_magic, _media
+    from ._ref_document import IMAGE_BAD, _media, normalize_image
     from .read_ref import MAX_REF_BYTES
 
     try:
-        _name, media, family = _media(ref, mime)
+        _name, _media_type, family = _media(ref, mime)
         if not family.startswith("image:"):
-            raise OperationError(f"[{IMAGE_BAD}] đọc trên ảnh chỉ nhận png/jpeg; PDF/Word "
+            raise OperationError(f"[{IMAGE_BAD}] đọc trên ảnh chỉ nhận png/jpeg/webp; PDF/Word "
                                  "đi qua bước đọc chữ (read_ref document)", kind="extract")
         body = read_ref_bytes(ref, max_bytes=MAX_REF_BYTES, extra=ctx.extra, kind="extract")
-        _check_magic(body, family.split(":", 1)[1])
+        body, media = normalize_image(body, family.split(":", 1)[1])
     except OperationError as exc:
         if exc.kind == "extract":
             raise
         raise OperationError(str(exc), kind="extract") from exc
-    return body, media
+    return body, "image/png" if media == "image/webp" else media
 
 
 def _require_vision() -> None:

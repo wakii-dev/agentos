@@ -47,14 +47,23 @@ def _rai(findings) -> list:
     return [f for f in findings if f.check == "rai"]
 
 
+#: Pilot records A re-signed for a later pack_version (the first signature stays quoted).
+RESIGNED = {"hr-h6-social-insurance": ("hungnt49", "2026-11-28"),   # 1.6.0, #2540
+            "ams-w6-access-config-admin": ("hungnt49", "2026-11-25")}  # 1.2.0, #2167
+
+
 def test_every_pilot_worker_has_one_signed_record(records):
     assert set(SIGNED) <= set(records)
     for pack_id in SIGNED:
         r = records[pack_id]
         assert validate_checklist(r["items"]) == (True, [])
-        assert r["signed_by"]["sub"] == "khoipd"
-        assert r["signed_by"]["email"] == "KhoiPD@fpt.com"
-        assert r["signed_at"] == "2026-10-25"
+        if pack_id in RESIGNED:
+            assert (r["signed_by"]["sub"], r["signed_at"]) == RESIGNED[pack_id]
+            assert "A (Approver)" in r["signed_by"]["capacity"]
+        else:
+            assert r["signed_by"]["sub"] == "khoipd"
+            assert r["signed_by"]["email"] == "KhoiPD@fpt.com"
+            assert r["signed_at"] == "2026-10-25"
         assert "đại diện BOD ký hết các yêu cầu" in r["authority"]
         assert set(r["evidence"]) == set(REQUIRED_ITEMS)
 
