@@ -10,12 +10,16 @@ Read as text, like test_cowork_release_jenkinsfile.py (same helpers). Each test 
 
 from __future__ import annotations
 
+import sys
 import re
 from pathlib import Path
 
 import pytest
 
-from test_cowork_release_jenkinsfile import _block_after, _stage, _strip_comments
+# --import-mode=importlib (pyproject addopts) does not put this directory on sys.path; the shared
+# harness lives in the sibling test module (same pattern as test_assurance_ci.py).
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_cowork_release_jenkinsfile import _block_after, _stage, _strip_comments  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 JENKINSFILE = ROOT / "infra/jenkins/cowork-release-ci-windows.Jenkinsfile"

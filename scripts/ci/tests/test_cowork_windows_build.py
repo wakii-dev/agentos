@@ -13,6 +13,7 @@ jsign and the Tauri CLI; no token, no real build. Pins:
 from __future__ import annotations
 
 import json
+import sys
 import re
 import shutil
 import subprocess
@@ -20,7 +21,10 @@ from pathlib import Path
 
 import pytest
 
-from test_cowork_release import OLD_ID, Ctx, fails
+# --import-mode=importlib (pyproject addopts) does not put this directory on sys.path; the shared
+# harness lives in the sibling test module (same pattern as test_assurance_ci.py).
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_cowork_release import OLD_ID, Ctx, fails  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 PIN = "CANARY-PIN-4711"

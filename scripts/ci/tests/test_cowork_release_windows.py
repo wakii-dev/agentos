@@ -11,12 +11,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
 import struct
 from pathlib import Path
 
 import pytest
 
-from test_cowork_release import HOST, OLD_BASE, OLD_ID, WRONG_ID, Ctx, fails, sig_content
+# --import-mode=importlib (pyproject addopts) does not put this directory on sys.path; the shared
+# harness lives in the sibling test module (same pattern as test_assurance_ci.py).
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_cowork_release import HOST, OLD_BASE, OLD_ID, WRONG_ID, Ctx, fails, sig_content  # noqa: E402
 
 WIN = "windows-x86_64"
 

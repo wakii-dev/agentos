@@ -10,9 +10,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import sys
 import pytest
 
-from test_cowork_publish import CANARY, NEW_PREFIX, STUB_RELEASE, Env, out
+# --import-mode=importlib (pyproject addopts) does not put this directory on sys.path; the shared
+# harness lives in the sibling test module (same pattern as test_assurance_ci.py).
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_cowork_publish import CANARY, NEW_PREFIX, STUB_RELEASE, Env, out  # noqa: E402
 
 WIN = "windows-x86_64"
 
