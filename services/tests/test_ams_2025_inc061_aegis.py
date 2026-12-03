@@ -38,6 +38,8 @@ STEPS = {
     "s02d_get_carrier_delivery": ("mcp_lc_carrier_status_read_get_carrier_delivery_status", "1.0.0"),
     "s02g_get_lcd_delivery": ("mcp_lc_delivery_read_get_lcd_delivery", "1.0.0"),  # #2656
     "s02b_compare_facts": ("column_derive", "1.0.1"),
+    "s02e_evidence_rows": ("column_derive", "1.0.1"),  # #2683: ảnh so sánh RSA ↔ vận đơn ↔ hãng
+    "s02f_delivery_evidence": ("table_evidence_image", "1.1.0"),  # #2683
     "s03a_detect": ("rule_table_decision", "1.1.0"),
     "s03b_conclusion": ("table_lookup", "1.0.0"),
     "s03c_ticket_text": ("column_derive", "1.0.1"),
@@ -64,7 +66,7 @@ def test_moved_to_w2_as_the_fragment_on_the_monitor_block_long_chau_only_read_on
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.5.0" and wf["status"] == "published"  # 2.5.0: LCD đọc trực tiếp lcd-service lc-delivery-read (#2656); 2.4.1: deliveryId khác RSA ⇒ chưa đọc được; 2.4.0: carrier read qua BE Helpdesk lc-carrier-status-read theo mã đơn (NTSALES-7089); 2.3.0: carrier compare (#2499); 2.2.0: order_shipment_mismatch removed (#2417); #2367 (code in name); #2414: + order_shipment_mismatch; 2.0.1: #2334/#2335
+    assert wf["version"] == "2.6.0" and wf["status"] == "published"  # 2.6.0: ảnh so sánh đính kèm Jira (#2683); 2.5.0: LCD đọc trực tiếp lcd-service lc-delivery-read (#2656); 2.4.1: deliveryId khác RSA ⇒ chưa đọc được; 2.4.0: carrier read qua BE Helpdesk lc-carrier-status-read theo mã đơn (NTSALES-7089); 2.3.0: carrier compare (#2499); 2.2.0: order_shipment_mismatch removed (#2417); #2367 (code in name); #2414: + order_shipment_mismatch; 2.0.1: #2334/#2335
     frag = json.loads(FRAGMENT.read_text("utf-8"))
     assert frag["include_blocks"][0]["block"] == "ams_monitor_chosen"
     assert "ib_monitor_email" not in [s["id"] for s in frag["workflow"]["definition"]["steps"]]  # the block, not a copy
@@ -194,3 +196,74 @@ def test_the_golden_is_red_when_the_carrier_compare_is_dropped(tmp_path):
     code, scores, _ = run_golden(GOLDEN / f"{WF}.jsonl", tmp_path, compile_workflows(pack, "long_chau"), tenant="long_chau")
     assert code == 1
     assert {"l_carrier_mismatch", "p_carrier_failed_delivery"} <= {c["id"] for c in scores["cases"] if not c["strict"]}
+
+
+# ── #2683: ảnh so sánh RSA ↔ vận đơn ↔ hãng đính kèm Jira (AMS 03/12/2026) ──────────────────
+
+def _derive_rows(step: str, row: dict) -> dict:
+    import asyncio
+
+    import pandas as pd
+
+    from services.runtime.operations import derive_column
+    from services.runtime.operations.base import OpContext
+    from services.runtime.specs.expr_engine import ExprEngine
+
+    out = asyncio.run(derive_column.execute(_steps()[step]["params"], pd.DataFrame([row]),
+                                            OpContext(expr=ExprEngine())))
+    return out.to_dict("records")[0]
+
+
+def test_the_evidence_rows_map_every_state_and_count_the_mismatches():
+    facts = [
+        {"order_code": "A", "state": "carrier_mismatch", "provider_name": "Ahamove", "tracking": "T-1",
+         "rsa_code": "delivered", "rsa_name": "Giao hàng thành công", "rsa_at": "2026-12-02 15:36",
+         "ship_code": "delivered", "ship_at": "2026-12-02 15:36", "car_status": "CANCELLED", "car_sub": "",
+         "car_note": "Đơn hàng bị hủy", "car_at": "2026-12-02 16:00"},
+        {"order_code": "B", "state": "carrier_match", "provider_name": "Long Châu Delivery", "tracking": "T-2",
+         "rsa_code": "confirmed", "rsa_name": "Tạo vận đơn nhà vận chuyển thành công", "rsa_at": "",
+         "ship_code": "confirmed", "ship_at": "", "car_status": "processing", "car_sub": "", "car_note": "Đang xử lý",
+         "car_at": ""},
+        {"order_code": "C", "state": "carrier_unreadable", "provider_name": "Grab", "tracking": "",
+         "rsa_code": "confirmed", "rsa_name": "", "rsa_at": "", "ship_code": "", "ship_at": "", "car_status": "",
+         "car_sub": "", "car_note": "", "car_at": ""},
+        {"order_code": "D", "state": "order_not_found", "provider_name": "", "tracking": "", "rsa_code": "",
+         "rsa_name": "", "rsa_at": "", "ship_code": "", "ship_at": "", "car_status": "", "car_sub": "",
+         "car_note": "", "car_at": ""},
+    ]
+    got = _derive_rows("s02e_evidence_rows", {"facts": facts})
+    rows = {r["order_code"]: r for r in got["rows"]}
+    assert (got["n_orders"], got["n_mismatch"]) == (4, 1)
+    assert rows["A"] == {"order_code": "A", "carrier_name": "Ahamove", "tracking": "T-1",
+                         "rsa_text": "Giao hàng thành công (2026-12-02 15:36)",
+                         "ship_text": "delivered (2026-12-02 15:36)",
+                         "car_text": "CANCELLED — Đơn hàng bị hủy (2026-12-02 16:00)", "result": "Lệch",
+                         "next": "RSA khác hãng → PL1.1, team Shipment"}
+    assert (rows["B"]["result"], rows["B"]["car_text"]) == ("Khớp", "processing — Đang xử lý")
+    assert (rows["C"]["result"], rows["C"]["car_text"], rows["C"]["ship_text"]) == ("Chưa đọc được hãng",
+                                                                                 "Chưa đọc được", "–")
+    assert (rows["D"]["result"], rows["D"]["rsa_text"], rows["D"]["carrier_name"]) == ("Không tìm thấy đơn", "–", "–")
+    assert {r["result"] for r in got["rows"]} <= {"Lệch", "Khớp", "Chưa có vận đơn", "Chưa đọc được hãng",
+                                                  "Chưa đọc được", "Không tìm thấy đơn"}
+
+
+def test_every_state_of_the_detector_has_a_result_and_a_next_step():
+    for state in STATES:
+        got = _derive_rows("s02e_evidence_rows", {"facts": [{"order_code": "X", "state": state}]})
+        assert got["rows"][0]["result"] != state and got["rows"][0]["next"] != "", state
+
+
+def test_the_image_is_built_from_the_facts_and_attached_on_every_branch():
+    steps = _steps()
+    img = steps["s02f_delivery_evidence"]
+    assert img["depends_on"] == ["s02e_evidence_rows"] and img["inputs"]["filename"] == "so-sanh-giao-hang-${run_id}.png"
+    assert img["params"]["columns"] == ["Mã đơn", "Hãng", "Mã vận đơn", "Trạng thái RSA", "Vận đơn (shipment)",
+                                        "Trạng thái ở hãng", "Kết quả", "Hướng xử lý"]
+    assert img["params"]["highlight"] == {"column": "Kết quả", "equals": "Lệch"}
+    assert "s02b_compare_facts.rows_derived.0.facts" in json.dumps(steps["s02e_evidence_rows"]["inputs"])
+    text = steps["s03c_ticket_text"]
+    assert "s02f_delivery_evidence" in text["depends_on"]
+    files = next(d["expr"] for d in text["params"]["derivations"] if d["as"] == "evidence_files")
+    assert "has_pl" not in files  # attached whether the ticket goes to a PL, back to the reporter or to the Monitor
+    assert steps["s03d_handoff"]["params"]["handoff_inputs"]["evidence_files"] == \
+        "${s03c_ticket_text.rows_derived.0.evidence_files}"
