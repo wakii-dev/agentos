@@ -1,4 +1,4 @@
-"""#2579 — wf_ams_inc_12_2 1.0.0 (spec ams-inc-12-2-aegis Nháp 10 §Design.0 + AD-79).
+"""#2579 — wf_ams_inc_12_2 1.0.1 (spec ams-inc-12-2-aegis Nháp 10 §Design.0 + AD-79).
 
 INC-12.2 reads the PIM «Quản lý tình trạng đơn hàng» list through aegis ``ict-pis-portal-read``
 ``findTransactionStatusByCode`` (body keyword + skipCount 0 + maxResultCount 10, fixed at aegis).
@@ -12,6 +12,9 @@ INC-12.2 reads the PIM «Quản lý tình trạng đơn hàng» list through aeg
   internalReferenceCode / partnerTransactionCode equals the code (upper + trim) are used.
 * §0.4: empty / 0 exact / several exact ⇒ ams_choose; a 404 (route) ⇒ lookup_error (no
   ``x-agentos-absent-on``); an answer the hub accepts but the rule cannot read ⇒ lookup_error.
+* R-3.3 (1.0.1): a pending image matches a ticket code on the WHOLE code, or on exactly the 7
+  last characters (shortTransactionCode, the PIM / mRSA list) of EXACTLY ONE ticket code with a
+  pending label read on the image; s02c still masks every other run of 9+ digits.
 * R-9: the W1-02 ``ticket_note`` stays ≤ 3 900 characters through W1-02's REAL ``s02e_transform``
   (cut at 4 000) and always keeps its conclusion line and the reminder.
 
@@ -29,6 +32,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from services.runtime.ai.eval.workflow_golden_data import build_view, resolve_view
 from services.runtime.specs.expr_engine import evaluate
 from services.runtime.tools.mcp_aegis_result import ABSENT_KEY, tool_error_hook
 from services.runtime.tools.mcp_arg_validate import drop_undeclared, validate_schema
@@ -319,6 +323,107 @@ def test_dropping_the_evidence_files_turns_the_golden_red(tmp_path, monkeypatch)
     assert code_ == 1
 
 
+# ── R-3.3 (1.0.1): a pending image may show only the 7 last characters of the code ────────────
+# Each case runs s02a → s02b (OCR double) → s02c (masking) → s02d (extractor double + Phase-C) →
+# s02e → s04c on the shared fake engine; the golden cases are c122_*short_code*.
+
+SHORT_CASES = {"c122_ict5_short_code_pim_list": "ict5", "c122_ict5_short_code_waiver": "ict5",
+               "c122_need_info_short_code_other_tail": "need_info",
+               "c122_need_info_short_code_mid_digits": "need_info",
+               "c122_need_info_short_code_no_label": "need_info",
+               "c122_need_info_short_code_two_codes": "need_info"}
+
+def _short_golden(tmp_path) -> Path:
+    lines = GOLDEN.read_text("utf-8").splitlines()
+    keep = [lines[0]] + [ln for ln in lines[1:] if json.loads(ln)["id"] in SHORT_CASES]
+    assert len(keep) == 1 + len(SHORT_CASES)
+    out = tmp_path / "short.jsonl"
+    out.write_text("\n".join(keep) + "\n", encoding="utf-8")
+    return out
+
+def _short_states(tmp_path, monkeypatch, pack: dict | None = None) -> dict[str, str]:
+    _run(tmp_path, monkeypatch, _short_golden(tmp_path), pack)
+    got = {}
+    for line in (tmp_path / "out" / "results.jsonl").read_text("utf-8").splitlines():
+        res = json.loads(line)
+        view = build_view(res)
+        assert resolve_view(view, "steps.s04c_facts.status") == (True, "succeeded"), res["id"]
+        found, state = resolve_view(view, "outputs.s04c_facts.rows_derived.0.state")
+        assert found, res["id"]
+        got[res["id"]] = state
+    return got
+
+def test_a_pim_list_image_with_the_short_code_concludes_ict5(tmp_path, monkeypatch):
+    assert _short_states(tmp_path, monkeypatch) == SHORT_CASES
+
+def _mutate_images(old: str, new: str) -> dict:
+    pack = copy.deepcopy(_pack())
+    d = next(x for x in _step(pack, "s02e_image_rows")["params"]["derivations"] if x["as"] == "images")
+    assert d["expr"].count(old) == 1, old
+    d["expr"] = d["expr"].replace(old, new)
+    return pack
+
+@pytest.mark.parametrize("old, new, flipped", [
+    # 1.0.0: only the whole code ⇒ the PIM list image never counts
+    ("else sk[0] if len(sk) == 1 and fold_text(lv) in col['pending_labels'] else ''", "else ''",
+     "c122_ict5_short_code_pim_list"),
+    # a tail shared by two ticket codes would count
+    ("len(sk) == 1 and", "len(sk) >= 1 and", "c122_need_info_short_code_two_codes"),
+    # without the pending label any 7-character tail would count
+    (" and fold_text(lv) in col['pending_labels'] else ''", " else ''",
+     "c122_need_info_short_code_no_label"),
+    # any 7 characters of the code instead of its tail
+    ("k[-7:] == cn", "cn in k", "c122_need_info_short_code_mid_digits"),
+])
+def test_each_short_code_guard_is_load_bearing(tmp_path, monkeypatch, old, new, flipped):
+    got = _short_states(tmp_path, monkeypatch, _mutate_images(old, new))
+    assert got[flipped] != SHORT_CASES[flipped], got
+
+def test_the_short_code_mutation_turns_the_full_golden_red(tmp_path, monkeypatch):
+    pack = _mutate_images("else sk[0] if len(sk) == 1 and fold_text(lv) in col['pending_labels'] else ''",
+                          "else ''")
+    code_, _, _ = _run(tmp_path, monkeypatch, pack=pack)
+    assert code_ == 1
+
+def test_s02c_still_masks_the_cut_search_box_and_keeps_the_short_code():
+    """The real PIM list (anonymised digits): a 32-digit code, the search box cut to 23 digits and
+    the list's 7 last digits. Only the whole ticket code survives a 9+ digit run."""
+    full = "11201" + "0" * 20 + "1234567"
+    text = (f"Quản lý tình trạng đơn hàng\nTìm kiếm: {full[:23]}\n"
+            f"Thu hộ | Mẫu | Đang xử lý | 7654321 | | {full[-7:]} | 18/11/2026\nMã đủ: {full}")
+    step = _step(_pack(), "s02c_image_text")
+    row = {"images": [{"filename": "pim.png", "mime": "image/png", "size": 1}],
+           "ocr": [{"document": {"text": text}}], "codes": [full],
+           "fetch": [{"status": "succeeded"}], "ocr_report": [{"status": "succeeded"}]}
+    out = _derive(step, row)["read_items"][0]["text"]
+    assert full[:23] not in out.replace(full, "") and "***" in out
+    assert full[-7:] in out and "Đang xử lý" in out and full in out
+
+def _s02e(txn: str, label: str, text: str, codes: list[str]) -> dict:
+    step = _step(_pack(), "s02e_image_rows")
+    ex = {"extraction": {"data": {"image_kind": "pending_status", "txn_code": txn,
+                                  "ui_status_label": label, "is_partner": None,
+                                  "partner_result": None}}}
+    row = {"read": [{"file": "a.png", "text": text}], "ex": [ex], "not_read": [],
+           "ocr_unread": [], "fetch_failed": [], "codes": codes}
+    return _derive(step, row)["images"][0]
+
+@pytest.mark.parametrize("label, ok", [("Đang xử lý", True), ("Chưa hoàn tất", True),
+                                       ("Đã tạo", True), ("Pending", True), ("Hoàn tất", False),
+                                       ("Thất bại", False), ("", False)])
+def test_the_short_code_needs_a_pending_label_on_the_image(label, ok):
+    full = code("1220001")
+    got = _s02e(full[-7:], label, f"Danh sách | {label} | {full[-7:]}", [full])
+    assert got["code_ok"] is ok and got["code"] == (full if ok else ""), got
+    whole = _s02e(full, label, f"Mã {full} | {label}", [full])        # the whole code: any label
+    assert whole["code_ok"] is True and whole["code_match"] == "full"
+
+def test_the_short_code_is_case_and_space_tolerant_but_exact_in_length():
+    full = code("1220001")
+    assert _s02e(" " + full[-7:].lower() + " ", "Đang xử lý", f"Đang xử lý {full[-7:]}", [full])["code_ok"]
+    assert not _s02e(full[-8:], "Đang xử lý", f"Đang xử lý {full[-8:]}", [full])["code_ok"]
+    assert not _s02e(full[-6:], "Đang xử lý", f"Đang xử lý {full[-6:]}", [full])["code_ok"]
+
 # ── R-9: ticket_note ≤ 3 900 through W1-02's real s02e_transform ────────────────────────────
 
 def _note(rows: list[dict], why: list[str], unqueried: list[str], cid: str = "ams_choose",
@@ -395,7 +500,7 @@ def test_w1_routes_inc122_to_the_new_workflow_and_not_inc124():
 
 def test_every_pim_read_acts_as_the_tickets_monitor_and_reads_only():
     wf = _wf()
-    assert wf["version"] == "1.0.0" and wf["status"] == "published"
+    assert wf["version"] == "1.0.1" and wf["status"] == "published"
     assert wf["definition"]["mcp_server_strategies"] == {
         "ict-pis-portal-read": "item_actor_sso", "jira-files": "skill_owner_secret",
         "jira-requester-read": "skill_owner_secret"}
