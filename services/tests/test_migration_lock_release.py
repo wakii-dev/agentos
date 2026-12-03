@@ -18,8 +18,11 @@ import pytest
 
 from services.runtime import migrations as mig
 from services.runtime.migrations._advisory_lock import release_session_lock
+from services.runtime.migrations._lock_retry import LOCK_TIMEOUT_SECONDS
 
 KEY = mig._MIGRATION_ADVISORY_LOCK
+SET_LOCK_TIMEOUT = f"SET lock_timeout = '{LOCK_TIMEOUT_SECONDS}s'"   # #2666: short, from the module
+RESET_LOCK_TIMEOUT = "RESET lock_timeout"    # session setting must not leak to the pool borrower
 
 
 class InFailedTxn(Exception):
@@ -38,6 +41,11 @@ class FakePgConn:
         self.events: list[str] = []        # statements + commit/rollback, in call order
         self.pending: list[str] = []       # written, not yet committed
         self.durable: list[str] = []       # committed: survives the connection
+        # ``SET``/``RESET lock_timeout`` are TRANSACTIONAL: the live value, and the value a
+        # rollback returns to / the pool borrower sees (``setting_committed``). #2666 P2.
+        self.setting: str | None = None
+        self.setting_committed: str | None = None
+        self.exec_settings: list[tuple[str, str | None]] = []   # (stmt, live setting) per execute
 
     def write(self, stmt: str) -> None:    # an uncommitted DML, like _apply_all's UPDATEs
         assert not self.aborted and not self.closed
@@ -54,6 +62,7 @@ class FakePgConn:
         self.aborted = False
         self.durable += self.pending
         self.pending.clear()
+        self.setting_committed = self.setting
 
     def rollback(self) -> None:
         self.events.append("rollback")
@@ -61,6 +70,7 @@ class FakePgConn:
             raise OSError("connection reset")
         self.aborted = False               # NB: locks are SESSION state, untouched
         self.pending.clear()
+        self.setting = self.setting_committed   # a rollback undoes an uncommitted SET/RESET
 
     def close(self) -> None:
         self.closed = True
@@ -85,6 +95,11 @@ class _Cursor:
         c.events.append(c.sql[-1])
         if c.aborted:
             raise InFailedTxn("current transaction is aborted")
+        c.exec_settings.append((sql, c.setting))
+        if sql.startswith("SET lock_timeout"):
+            c.setting = sql.split("=")[1].strip().strip("'")
+        elif sql.startswith("RESET lock_timeout"):
+            c.setting = None
         if "pg_try_advisory_lock" in sql:
             c.locks.add(params[0])
             val = True
@@ -161,15 +176,27 @@ def test_broken_connection_never_raises_out_of_the_release():
     assert conn.closed
 
 
-def test_successful_apply_runs_the_old_sql_sequence_without_rollback(monkeypatch, caplog):
+def test_successful_apply_runs_the_expected_sql_sequence_without_rollback(monkeypatch, caplog):
     conn = FakePgConn()
     _stub(monkeypatch, fail=False)
     with caplog.at_level(logging.WARNING):
         mig.apply(conn)
     assert not conn.locks and not conn.closed
-    assert conn.events == ["SELECT pg_try_advisory_lock", "commit", "SET lock_timeout = '60s'",
-                           "commit", "SELECT pg_advisory_unlock", "commit"]
+    assert conn.events == ["SELECT pg_try_advisory_lock", "commit", SET_LOCK_TIMEOUT,
+                           "commit", RESET_LOCK_TIMEOUT, "commit", "SELECT pg_advisory_unlock",
+                           "commit"]
     assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+
+def test_failed_apply_still_resets_lock_timeout_before_releasing_the_lock(monkeypatch):
+    conn = FakePgConn()
+    _stub(monkeypatch, fail=True)
+    with pytest.raises(RuntimeError, match="DDL lock_timeout"):
+        mig.apply(conn)
+    ev = conn.events
+    assert ev.index(SET_LOCK_TIMEOUT) < ev.index(RESET_LOCK_TIMEOUT) < ev.index(
+        "SELECT pg_advisory_unlock"), "lock_timeout must be reset on failure too, before the unlock"
+    assert not conn.locks
 
 
 def test_successful_apply_makes_the_pending_writes_durable(monkeypatch):
@@ -190,3 +217,72 @@ def test_failed_apply_keeps_nothing_pending_and_still_releases_the_lock(monkeypa
     assert not conn.pending and not conn.durable, "a failed apply must persist nothing"
     assert not conn.locks and not conn.closed
     assert "rollback" in conn.events
+
+
+def test_schema_assert_failure_cannot_roll_back_the_lock_timeout_reset(monkeypatch):
+    """#2666 P2: the RESET is committed on its own. Were it left in the open transaction, the
+    release's rollback after a failed ``assert_required_schema`` would undo it and the pooled
+    connection would keep the 3s timeout (row-lock waits of ordinary requests would then fail)."""
+    conn = FakePgConn()
+    monkeypatch.setattr(mig, "_apply_all", lambda c: None)
+
+    def boom(c):
+        raise RuntimeError("missing table")
+    monkeypatch.setattr(mig, "assert_required_schema", boom)
+    with pytest.raises(RuntimeError, match="missing table"):
+        mig.apply(conn)
+    ev = conn.events
+    i = ev.index(RESET_LOCK_TIMEOUT)
+    assert ev[i + 1] == "commit", "RESET must be committed right away"
+    assert "rollback" in ev[i + 2:], "the failed canary is still rolled back (after the RESET)"
+    assert conn.setting_committed is None and conn.setting is None, \
+        "connection returned to the pool still carrying the migration's lock_timeout"
+
+
+def test_sweep_failure_rolls_back_then_resets_and_commits_lock_timeout(monkeypatch):
+    conn = FakePgConn()
+    _stub(monkeypatch, fail=True)
+    with pytest.raises(RuntimeError, match="DDL lock_timeout"):
+        mig.apply(conn)
+    ev = conn.events
+    i = ev.index(RESET_LOCK_TIMEOUT)
+    assert ev[i - 1] == "rollback" and ev[i + 1] == "commit"
+    assert conn.setting_committed is None
+
+
+class _Ctx:
+    """``with psycopg.connect(dsn) as conn`` -> the fake."""
+    def __init__(self, conn):
+        self.conn = conn
+
+    def __enter__(self):
+        return self.conn
+
+    def __exit__(self, *exc):
+        return False
+
+
+def test_migrate_main_runs_phase4b_and_4c_under_the_short_lock_timeout(monkeypatch):
+    """#2666 P1: ``migrate.main`` runs apply -> phase4b -> phase4c -> apply on ONE connection;
+    the phase-4 DDL must not inherit "no lock_timeout" (infinite queue wait) from the reset."""
+    import psycopg
+
+    from services.api import config as api_config, config_infra
+    from services.runtime import migrate, migrations_phase4b, migrations_phase4c
+
+    conn = FakePgConn()
+    monkeypatch.setattr(config_infra, "get_db_migrate_url", lambda: "postgresql://x/y")
+    monkeypatch.setattr(api_config, "get_migrate_version", lambda: "t")
+    monkeypatch.setattr(api_config, "get_pod_hostname", lambda: "h")
+    monkeypatch.setattr(psycopg, "connect", lambda dsn: _Ctx(conn))
+    _stub(monkeypatch, fail=False)
+    monkeypatch.setattr(migrations_phase4b, "_read_sql", lambda n: "PHASE4B-SQL")
+    monkeypatch.setattr(migrations_phase4c, "_read_sql", lambda n: "PHASE4C-SQL")
+
+    assert migrate.main() == 0
+    seen = dict(conn.exec_settings)
+    short = f"{LOCK_TIMEOUT_SECONDS}s"
+    assert seen["PHASE4B-SQL"] == short, f"phase4b ran with lock_timeout={seen['PHASE4B-SQL']!r}"
+    assert seen["PHASE4C-SQL"] == short, f"phase4c ran with lock_timeout={seen['PHASE4C-SQL']!r}"
+    assert conn.setting is None and conn.setting_committed is None, "must end RESET"
+    assert not conn.locks
