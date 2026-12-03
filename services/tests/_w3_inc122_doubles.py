@@ -1,4 +1,4 @@
-"""Offline doubles for the INC-12.2 golden (spec ams-inc-12-2-aegis Nháp 10, wf 1.0.0): the OCR
+"""Offline doubles for the INC-12.2 golden (spec ams-inc-12-2-aegis Nháp 10, wf 1.0.1): the OCR
 (``read_ref`` document mode) and the grounded extractor (op ``extract`` of ``s02d_image_fields``)
 have no stand-in in the fake engine, so the test supplies both, keyed by the golden's image FILE
 NAME (synthetic, same shape as ``_w3_inc121_doubles``). An unlisted file is unreadable (no text).
@@ -32,6 +32,13 @@ def _partner(tail: str, kind: str = "partner_check", result: str = "Đối tác 
 
 
 TAILS = [f"12200{n:02d}" for n in range(1, 20)]
+SHORT = code("1220001")[-7:]                                # «BCDEFGH»: the tail of EVERY mock code
+
+def _list(short: str, label: str = "Đang xử lý") -> dict:
+    """A PIM «Quản lý tình trạng đơn hàng» list row: the search box cut, the code's 7 last chars."""
+    return {"image_kind": "pending_status", "txn_code": short, "ui_status_label": label,
+            "ocr": (f"Quản lý tình trạng đơn hàng\nTìm kiếm: {SHOP}MOCKTX\n"
+                    f"Thu hộ | Thu hộ hóa đơn điện mẫu | {label} | {short} | 18/11/2026 (mẫu)")}
 
 IMAGES: dict[str, dict] = {
     **{f"pending-{t}.png": _pending(t) for t in TAILS},
@@ -48,6 +55,14 @@ IMAGES: dict[str, dict] = {
     # a pending screen of ANOTHER code (not on the ticket) ⇒ does not count
     "pending-ma-khac.png": _pending("1229999"),
     "anh-khac.png": {"image_kind": "other", "ocr": "Ảnh chụp màn hình khác (mẫu)"},
+    # R-3.3 (1.0.1): the PIM / mRSA LIST shows only the 7 last characters (shortTransactionCode) of
+    # a code; every mock code ends in «BCDEFGH», so a ticket with two codes shares that tail
+    "pim-list-short.png": _list(SHORT),
+    "pim-list-short-no-label.png": {**_list(SHORT), "ui_status_label": None, "ocr": (
+        f"Quản lý tình trạng đơn hàng\nThu hộ | Thu hộ hóa đơn điện mẫu | {SHORT} | 18/11/2026 (mẫu)")},
+    "pim-list-other-tail.png": _list("BCDEFGX"),
+    # 7 characters from the MIDDLE of the ticket code (not its tail) ⇒ no match
+    "pim-list-mid7.png": _list("1220001"),
 }
 
 
