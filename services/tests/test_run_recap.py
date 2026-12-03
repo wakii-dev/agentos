@@ -225,6 +225,33 @@ def test_a_code_from_an_error_is_not_an_output():
     assert rr.verify("Phiếu SR-42 không tồn tại.", _facts(run, [])) == "unknown_code"
 
 
+RUN_DEGRADED = {"run_id": "run_rc_3", "status": "degraded", "tenant_id": TENANT,
+                "error": "Kết luận không cần chuyển đội dự án: giữ nguyên Assignee hiện tại và trạng thái ticket."}
+
+
+@pytest.mark.parametrize("text", [
+    "Lượt chạy không thành công vì kết luận không cần chuyển đội dự án.",
+    "Quy trình thất bại ở bước chuyển đội.",
+    "Lượt chạy bị lỗi, em giữ nguyên người phụ trách.",
+])
+def test_a_degraded_run_is_never_called_failed(text):
+    """#2680 (TADS-68112, W1-02 degraded by rule #2477): the run ended with a result and a
+    reason; a recap calling it failed is held."""
+    assert rr.verify(text, _facts(RUN_DEGRADED, STEPS_OK)) == "degraded_as_failed"
+
+
+def test_a_degraded_run_said_plainly_is_shown_and_failed_runs_keep_their_words():
+    ok = "Em đã kiểm xong, kết luận không cần chuyển đội dự án nên giữ nguyên người phụ trách và trạng thái ticket."
+    assert rr.verify(ok, _facts(RUN_DEGRADED, STEPS_OK)) is None
+    assert rr.verify("Lượt chạy không thành công: hệ thống không phản hồi sau 30 giây.",
+                     _facts(RUN_FAILED, [])) is None
+
+
+def test_the_prompt_tells_the_model_how_to_speak_of_a_degraded_run():
+    assert "run_status = degraded" in rr._SYSTEM_PROMPT
+    assert "KHÔNG viết 'không thành công'" in rr._SYSTEM_PROMPT
+
+
 # ── compose (R-3, R-4, R-2 redaction) ────────────────────────────────────────
 
 @pytest.fixture()
