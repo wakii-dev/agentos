@@ -61,7 +61,7 @@ def _rules() -> list:
 
 def test_the_keyword_rows_are_exactly_the_five_ad14_rows_and_fads_only():
     table = next(t for t in _w1()["tables"] if t["name"] == "ams_use_case_keywords")
-    assert table["version"] == "1.31.0"
+    assert table["version"] == "1.32.0"
     assert [r for r in table["rows"] if r["use_case"] == UC] == AD14
     assert {r["project"] for r in table["rows"] if r["use_case"] == UC} == {"FADS"}
 
@@ -103,7 +103,7 @@ def test_the_rows_are_red_when_removed():
 def test_the_dispatcher_may_hand_over_to_inc021_and_its_contract_holds():
     w1 = _w1()
     w101 = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert w101["version"] == "1.93.0"
+    assert w101["version"] == "1.94.0"
     dispatch = next(s for s in w101["definition"]["steps"] if s["id"] == "s07c_action")["params"]
     assert WF in dispatch["allowed_targets"]
     assert len(dispatch["allowed_targets"]) == len(set(dispatch["allowed_targets"]))

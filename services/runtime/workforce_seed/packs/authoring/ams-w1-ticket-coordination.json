@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2652 (SR-18.1 cập nhật thông tin khách tiêm / gỡ mã TCQG trên profile, VADS; spec ams-sr-18-1 bản 6, theo sheet AMS «Use case» dòng 63 và «Bước» 4/4.1/4.2): W1-01 1.94.0 (trên ci 1.93.0) — ba bảng đổi: ams_required_fields 1.9.0 thêm bốn dòng SR-18.1 riêng, đòi đủ cả bốn (image = ảnh đính kèm; lcv_code = LP + đúng 18 số; tcqg_code = đúng 15 số không nằm trong dãy số dài hơn; shop_code = mã shop 58xxx); ams_use_case_keywords 1.32.0 thêm năm dòng SR-18.1 (VADS, trọng số 3): hai từ khoá của sheet «gỡ mã TCQG trên profile KH» và «cập nhật thông tin khách tiêm», cộng ba dòng ngoài sheet để bắt đủ 5 ticket mẫu — «thông tin giám hộ» (VADS-34844), «đẩy … LSTC lên» (VADS-34855), «active lại mã KH» có none_of inactive khách hàng / vô hiệu hoá / ngừng hoạt động / khoá profile để yêu cầu inactive vẫn về SR-01.2 (VADS-34808); ams_use_case_fields 1.37.0 thêm dòng VADS · SR-18.1 monitor_only. Không đổi bước nào của W1-01: thiếu dữ liệu ⇒ W1-01 hỏi người yêu cầu một lần qua đường chung (Bước 8).",
     "#2705 (2026-12-03, AMS; trace TADS-68139): W1-02 1.57.1 sửa biểu thức s02e_transform.train_days ở cả finished pack lẫn overlay này (overlay mang bước s02e): ngày gốc (ngày tạo + SLA) rơi đúng Thứ 5 thì dời sang Thứ 5 tuần sau — train_days = ((4 - dt_weekday(base_date)) % 7) or 7 cho High/Medium/Low, Critical giữ nguyên = ngày tạo. Version ở đây nâng theo để khớp finished pack.",
     "#2587 (2026-11-30, spec ams-w1-02-keep-assignee): W1-02 1.54.0 — nhánh uc_unassigned (gồm no_conclusion #2517) giữ Assignee đang có trên ticket ở cả OPEN và Re-Open (chỉ sửa ở finished pack như #2517/#2570; overlay nâng version W1-02).",
     "#2559 (spec target-readiness): W1-01 1.81.0 — route readiness: s07b_route = table_lookup@1.1.0 (library-table 1.30.0) + the evaluator fact route_cause / check use_case_unavailable + two s07c_action degrade cases (not_published, not_found). The finished pack carries the steps; only the version is authored here.",
@@ -1554,7 +1555,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.93.0",
+      "version": "1.94.0",
       "status": "published"
     },
     "wf_ams_w1_02": {

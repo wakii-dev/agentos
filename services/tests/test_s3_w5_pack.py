@@ -95,7 +95,8 @@ def test_only_author_data_differs_from_the_generator_draft():
     assert [i for i in _ids() if i not in fragments] == [w["id"] for w in draft["workflows"]]
     # #2655: SR-15.1 2.0.0 is a hand-written fragment that REPLACES the draft workflow of the same
     # id (overlay `deploy: false`), as SR-13.1 in W2 — pinned by test_ams_2655_sr151_pack.py
-    replaced = {"wf_ams_sr_15_1"}
+    # #2652: so is SR-18.1 2.0.0 (test_ams_2652_sr181_pack.py)
+    replaced = {"wf_ams_sr_15_1", "wf_ams_sr_18_1"}
     for wf_id in (i for i in _ids() if i not in fragments | replaced):
         src = _wf(draft, wf_id)["definition"]["steps"]
         got = without_notice_gates(_wf(_pack(), wf_id)["definition"]["steps"])
@@ -147,7 +148,8 @@ def test_the_only_write_tools_are_the_approved_update_and_ticket_comments():
     # jira-requester-read reads with the runner's PAT
     assert {s["server_key"]: s["token_strategy"] for s in _pack()["mcp_servers"]
             if s["token_strategy"] != "skill_owner_secret"} == {
-        "jira-requester-read": "runner_pat", "lc-family-read": "user", "lc-family-write": "user"}
+        "jira-requester-read": "runner_pat", "lc-family-read": "user", "lc-family-write": "user",
+        "vac-person-lookup": "user"}  # #2652 SR-18.1: the ticket Monitor's own SSO (item_actor_sso)
 
 
 @pytest.mark.parametrize("wf_id", ("wf_ams_sr_01_1", "wf_ams_sr_01_2"))
