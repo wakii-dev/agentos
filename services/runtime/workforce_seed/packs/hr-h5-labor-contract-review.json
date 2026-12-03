@@ -5154,7 +5154,7 @@
             "advanced": false,
             "label": "File quy đổi FPT Shop (4 sheet)",
             "name": "hdld_mapping",
-            "note": "File của BU gồm sheet 'Pháp nhân' (tên tổ chức, hậu tố, kiểu tên tài liệu), 'Hợp đồng' (pháp nhân, mã → ký hiệu, mẫu Agent, form eContract, thời hạn, chặn 2 HĐ), 'Rule warning HĐ' (HĐ hiện tại → nhóm được ký tiếp) và 'Chức danh' (pháp nhân + mã chức danh → người ký, người đóng dấu, người được CC 1). Sửa luật = lưu bản mới của file này.",
+            "note": "File của BU gồm sheet 'Pháp nhân' (tên tổ chức, hậu tố, kiểu tên tài liệu), 'Hợp đồng' (pháp nhân, mã → ký hiệu, Template chuẩn, form eContract, thời hạn, chặn 2 HĐ), 'Rule warning HĐ' (HĐ hiện tại → nhóm được ký tiếp) và 'Chức danh' (pháp nhân + mã chức danh → người ký, người đóng dấu, người được CC 1). Sửa luật = lưu bản mới của file này.",
             "owner": "HR QHLĐ",
             "provenance": "synthetic",
             "required": true,
@@ -5786,7 +5786,7 @@
                   "field": "Ký hiệu Hợp đồng"
                 },
                 {
-                  "as": "hd_mau_agent",
+                  "as": "hd_mau_chuan",
                   "field": "Template chuẩn sẽ tạo trên Agent (flow 0)"
                 },
                 {
@@ -5835,7 +5835,7 @@
                 },
                 {
                   "as": "hd_khoa_loai",
-                  "expr": "regex_extract(cell_text(hd_ma), '^\\\\s*(.*\\\\S)\\\\s*$', 1) if regex_extract(cell_text(hd_ma), '^\\\\s*(.*\\\\S)\\\\s*$', 1) != '' else regex_extract(cell_text(hd_mau_agent), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                  "expr": "regex_extract(cell_text(hd_ma), '^\\\\s*(.*\\\\S)\\\\s*$', 1) if regex_extract(cell_text(hd_ma), '^\\\\s*(.*\\\\S)\\\\s*$', 1) != '' else regex_extract(cell_text(hd_mau_chuan), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
                 }
               ]
             },
@@ -5843,7 +5843,7 @@
               "skill_id": "column_derive",
               "version": "1.1.0"
             },
-            "title": "Sheet Hợp đồng: khoá (pháp nhân, mã loại HĐ — dòng phụ lục: mẫu Agent)",
+            "title": "Sheet Hợp đồng: khoá (pháp nhân, mã loại HĐ — dòng phụ lục: Template chuẩn)",
             "type": "ai_generated"
           },
           {
@@ -5867,8 +5867,8 @@
                   "func": "first"
                 },
                 {
-                  "as": "hd_mau_agent",
-                  "field": "hd_mau_agent",
+                  "as": "hd_mau_chuan",
+                  "field": "hd_mau_chuan",
                   "func": "first"
                 },
                 {
@@ -6281,16 +6281,16 @@
               },
               "derivations": [
                 {
-                  "as": "mau_agent",
-                  "expr": "regex_extract(cell_text(hd_mau_agent), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                  "as": "mau_chuan",
+                  "expr": "regex_extract(cell_text(hd_mau_chuan), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
                 },
                 {
                   "as": "hop_le_mau",
-                  "expr": "'1' if mau_agent in ['HDTV', 'HDLD12T', 'HDLD36T', 'HDKXD', 'PL CHUC DANH', 'PL BO NHIEM'] else ''"
+                  "expr": "'1' if mau_chuan in ['HDTV', 'HDLD12T', 'HDLD36T', 'HDKXD', 'PL CHUC DANH', 'PL BO NHIEM'] else ''"
                 },
                 {
                   "as": "mau_la_pl",
-                  "expr": "'1' if mau_agent in ['PL CHUC DANH', 'PL BO NHIEM'] else ''"
+                  "expr": "'1' if mau_chuan in ['PL CHUC DANH', 'PL BO NHIEM'] else ''"
                 },
                 {
                   "as": "ky_hieu_hd",
@@ -6682,7 +6682,7 @@
                       "value": ""
                     },
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "in",
                       "value": [
                         "HDLD12T",
@@ -7030,13 +7030,13 @@
                       "value": "both"
                     },
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "==",
                       "value": ""
                     }
                   ],
                   "id": "e_template_khong_mau",
-                  "reason": "Sheet Hợp đồng không có mẫu Agent cho '§khoa_loai§' của pháp nhân '§phap_nhan§'",
+                  "reason": "Sheet Hợp đồng không có Template chuẩn cho '§khoa_loai§' của pháp nhân '§phap_nhan§'",
                   "severity": "error"
                 },
                 {
@@ -7047,7 +7047,7 @@
                       "value": "both"
                     },
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "!=",
                       "value": ""
                     },
@@ -7058,7 +7058,7 @@
                     }
                   ],
                   "id": "e_template_mau_la",
-                  "reason": "Mẫu Agent '§mau_agent§' (sheet Hợp đồng) không có trong 6 mẫu của quy trình (HDTV, HDLD12T, HDLD36T, HDKXD, PL CHUC DANH, PL BO NHIEM)",
+                  "reason": "Template chuẩn '§mau_chuan§' (sheet Hợp đồng) không có trong 6 mẫu của quy trình (HDTV, HDLD12T, HDLD36T, HDKXD, PL CHUC DANH, PL BO NHIEM)",
                   "severity": "error"
                 },
                 {
@@ -7080,7 +7080,7 @@
                     }
                   ],
                   "id": "e_template_hd_la_pl",
-                  "reason": "Mã loại HĐ '§ma_hd_ky§' có mẫu Agent '§mau_agent§' là phụ lục: hợp đồng cần mẫu HĐ",
+                  "reason": "Mã loại HĐ '§ma_hd_ky§' có Template chuẩn '§mau_chuan§' là phụ lục: hợp đồng cần mẫu HĐ",
                   "severity": "error"
                 },
                 {
@@ -7207,7 +7207,7 @@
                       "value": ""
                     },
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "in",
                       "value": [
                         "HDLD36T",
@@ -7237,7 +7237,7 @@
                       "value": ""
                     },
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "in",
                       "value": [
                         "HDLD36T"
@@ -7271,7 +7271,7 @@
                       "value": ""
                     },
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "in",
                       "value": [
                         "PL CHUC DANH",
@@ -7301,7 +7301,7 @@
                       "value": ""
                     },
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "in",
                       "value": [
                         "PL CHUC DANH",
@@ -7331,7 +7331,7 @@
                       "value": ""
                     },
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "in",
                       "value": [
                         "PL CHUC DANH",
@@ -7361,7 +7361,7 @@
                       "value": ""
                     },
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "in",
                       "value": [
                         "PL BO NHIEM"
@@ -7390,7 +7390,7 @@
                       "value": ""
                     },
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "in",
                       "value": [
                         "PL CHUC DANH",
@@ -7420,7 +7420,7 @@
                       "value": ""
                     },
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "in",
                       "value": [
                         "PL BO NHIEM"
@@ -7449,7 +7449,7 @@
                       "value": ""
                     },
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "in",
                       "value": [
                         "PL BO NHIEM"
@@ -7786,7 +7786,7 @@
                       "value": ""
                     },
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "in",
                       "value": [
                         "HDLD12T",
@@ -8109,7 +8109,7 @@
                       "value": "both"
                     },
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "in",
                       "value": [
                         "HDTV",
@@ -8143,7 +8143,7 @@
                       "value": "both"
                     },
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "in",
                       "value": [
                         "HDLD12T",
@@ -8175,7 +8175,7 @@
                       "value": "both"
                     },
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "in",
                       "value": [
                         "HDTV",
@@ -8209,7 +8209,7 @@
                       "value": "both"
                     },
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "in",
                       "value": [
                         "HDTV",
@@ -8243,7 +8243,7 @@
                       "value": "both"
                     },
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "in",
                       "value": [
                         "HDTV",
@@ -8277,7 +8277,7 @@
                       "value": "both"
                     },
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "in",
                       "value": [
                         "HDTV"
@@ -8306,7 +8306,7 @@
                       "value": "both"
                     },
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "in",
                       "value": [
                         "HDLD12T",
@@ -8332,7 +8332,7 @@
                       "value": "both"
                     },
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "in",
                       "value": [
                         "HDLD12T",
@@ -8450,11 +8450,11 @@
               "derivations": [
                 {
                   "as": "ly_do_loi",
-                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(ly_do_loi, '§cd_ngay_sinh_nguoi_ky§', cell_text(cd_ngay_sinh_nguoi_ky)), '§cd_thoi_han_tv§', cell_text(cd_thoi_han_tv)), '§chan_raw§', cell_text(chan_raw)), '§companyStartDate§', cell_text(companyStartDate)), '§currentContractEndDate§', cell_text(currentContractEndDate)), '§dateOfBirth§', cell_text(dateOfBirth)), '§employeeName§', cell_text(employeeName)), '§fptLevel§', cell_text(fptLevel)), '§han_raw§', cell_text(han_raw)), '§hd_so_dong§', cell_text(hd_so_dong)), '§idCardIssueDate§', cell_text(idCardIssueDate)), '§jobCode§', cell_text(jobCode)), '§khoa_loai§', cell_text(khoa_loai)), '§luong_inside§', cell_text(luong_inside_ec)), '§ma_hd_hien_tai§', cell_text(ma_hd_hien_tai)), '§ma_hd_ky§', cell_text(ma_hd_ky)), '§ma_loai_hd§', cell_text(ma_loai_hd)), '§ma_mau§', cell_text(ma_mau)), '§ma_nv_goc§', cell_text(ma_nv_goc)), '§mau_agent§', cell_text(mau_agent)), '§muc_luong§', (luong_hd_ec if luong_hd_ec != '' else cell_text(muc_luong))), '§muc_luong_cd§', (luong_cd_ec if luong_cd_ec != '' else cell_text(muc_luong_cd))), '§ngay_het_bn§', cell_text(ngay_het_bn)), '§ngay_het_bn_txt§', cell_text(ngay_het_bn_txt)), '§ngay_hl_hdld§', cell_text(ngay_hl_hdld)), '§ngay_hl_pl§', cell_text(ngay_hl_pl)), '§ngay_hl_pl_txt§', cell_text(ngay_hl_pl_txt)), '§ngay_hl_qd§', cell_text(ngay_hl_qd)), '§phap_nhan§', cell_text(phap_nhan)), '§pn_kieu_ten§', cell_text(pn_kieu_ten)), '§pn_so_dong§', cell_text(pn_so_dong)), '§rw_nhom§', cell_text(rw_nhom)), '§ten_nv§', cell_text(ten_nv))"
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(ly_do_loi, '§cd_ngay_sinh_nguoi_ky§', cell_text(cd_ngay_sinh_nguoi_ky)), '§cd_thoi_han_tv§', cell_text(cd_thoi_han_tv)), '§chan_raw§', cell_text(chan_raw)), '§companyStartDate§', cell_text(companyStartDate)), '§currentContractEndDate§', cell_text(currentContractEndDate)), '§dateOfBirth§', cell_text(dateOfBirth)), '§employeeName§', cell_text(employeeName)), '§fptLevel§', cell_text(fptLevel)), '§han_raw§', cell_text(han_raw)), '§hd_so_dong§', cell_text(hd_so_dong)), '§idCardIssueDate§', cell_text(idCardIssueDate)), '§jobCode§', cell_text(jobCode)), '§khoa_loai§', cell_text(khoa_loai)), '§luong_inside§', cell_text(luong_inside_ec)), '§ma_hd_hien_tai§', cell_text(ma_hd_hien_tai)), '§ma_hd_ky§', cell_text(ma_hd_ky)), '§ma_loai_hd§', cell_text(ma_loai_hd)), '§ma_mau§', cell_text(ma_mau)), '§ma_nv_goc§', cell_text(ma_nv_goc)), '§mau_chuan§', cell_text(mau_chuan)), '§muc_luong§', (luong_hd_ec if luong_hd_ec != '' else cell_text(muc_luong))), '§muc_luong_cd§', (luong_cd_ec if luong_cd_ec != '' else cell_text(muc_luong_cd))), '§ngay_het_bn§', cell_text(ngay_het_bn)), '§ngay_het_bn_txt§', cell_text(ngay_het_bn_txt)), '§ngay_hl_hdld§', cell_text(ngay_hl_hdld)), '§ngay_hl_pl§', cell_text(ngay_hl_pl)), '§ngay_hl_pl_txt§', cell_text(ngay_hl_pl_txt)), '§ngay_hl_qd§', cell_text(ngay_hl_qd)), '§phap_nhan§', cell_text(phap_nhan)), '§pn_kieu_ten§', cell_text(pn_kieu_ten)), '§pn_so_dong§', cell_text(pn_so_dong)), '§rw_nhom§', cell_text(rw_nhom)), '§ten_nv§', cell_text(ten_nv))"
                 },
                 {
                   "as": "canh_bao",
-                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(canh_bao, '§cd_ngay_sinh_nguoi_ky§', cell_text(cd_ngay_sinh_nguoi_ky)), '§cd_thoi_han_tv§', cell_text(cd_thoi_han_tv)), '§chan_raw§', cell_text(chan_raw)), '§companyStartDate§', cell_text(companyStartDate)), '§currentContractEndDate§', cell_text(currentContractEndDate)), '§dateOfBirth§', cell_text(dateOfBirth)), '§employeeName§', cell_text(employeeName)), '§fptLevel§', cell_text(fptLevel)), '§han_raw§', cell_text(han_raw)), '§hd_so_dong§', cell_text(hd_so_dong)), '§idCardIssueDate§', cell_text(idCardIssueDate)), '§jobCode§', cell_text(jobCode)), '§khoa_loai§', cell_text(khoa_loai)), '§luong_inside§', cell_text(luong_inside_ec)), '§ma_hd_hien_tai§', cell_text(ma_hd_hien_tai)), '§ma_hd_ky§', cell_text(ma_hd_ky)), '§ma_loai_hd§', cell_text(ma_loai_hd)), '§ma_mau§', cell_text(ma_mau)), '§ma_nv_goc§', cell_text(ma_nv_goc)), '§mau_agent§', cell_text(mau_agent)), '§muc_luong§', (luong_hd_ec if luong_hd_ec != '' else cell_text(muc_luong))), '§muc_luong_cd§', (luong_cd_ec if luong_cd_ec != '' else cell_text(muc_luong_cd))), '§ngay_het_bn§', cell_text(ngay_het_bn)), '§ngay_het_bn_txt§', cell_text(ngay_het_bn_txt)), '§ngay_hl_hdld§', cell_text(ngay_hl_hdld)), '§ngay_hl_pl§', cell_text(ngay_hl_pl)), '§ngay_hl_pl_txt§', cell_text(ngay_hl_pl_txt)), '§ngay_hl_qd§', cell_text(ngay_hl_qd)), '§phap_nhan§', cell_text(phap_nhan)), '§pn_kieu_ten§', cell_text(pn_kieu_ten)), '§pn_so_dong§', cell_text(pn_so_dong)), '§rw_nhom§', cell_text(rw_nhom)), '§ten_nv§', cell_text(ten_nv))"
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(canh_bao, '§cd_ngay_sinh_nguoi_ky§', cell_text(cd_ngay_sinh_nguoi_ky)), '§cd_thoi_han_tv§', cell_text(cd_thoi_han_tv)), '§chan_raw§', cell_text(chan_raw)), '§companyStartDate§', cell_text(companyStartDate)), '§currentContractEndDate§', cell_text(currentContractEndDate)), '§dateOfBirth§', cell_text(dateOfBirth)), '§employeeName§', cell_text(employeeName)), '§fptLevel§', cell_text(fptLevel)), '§han_raw§', cell_text(han_raw)), '§hd_so_dong§', cell_text(hd_so_dong)), '§idCardIssueDate§', cell_text(idCardIssueDate)), '§jobCode§', cell_text(jobCode)), '§khoa_loai§', cell_text(khoa_loai)), '§luong_inside§', cell_text(luong_inside_ec)), '§ma_hd_hien_tai§', cell_text(ma_hd_hien_tai)), '§ma_hd_ky§', cell_text(ma_hd_ky)), '§ma_loai_hd§', cell_text(ma_loai_hd)), '§ma_mau§', cell_text(ma_mau)), '§ma_nv_goc§', cell_text(ma_nv_goc)), '§mau_chuan§', cell_text(mau_chuan)), '§muc_luong§', (luong_hd_ec if luong_hd_ec != '' else cell_text(muc_luong))), '§muc_luong_cd§', (luong_cd_ec if luong_cd_ec != '' else cell_text(muc_luong_cd))), '§ngay_het_bn§', cell_text(ngay_het_bn)), '§ngay_het_bn_txt§', cell_text(ngay_het_bn_txt)), '§ngay_hl_hdld§', cell_text(ngay_hl_hdld)), '§ngay_hl_pl§', cell_text(ngay_hl_pl)), '§ngay_hl_pl_txt§', cell_text(ngay_hl_pl_txt)), '§ngay_hl_qd§', cell_text(ngay_hl_qd)), '§phap_nhan§', cell_text(phap_nhan)), '§pn_kieu_ten§', cell_text(pn_kieu_ten)), '§pn_so_dong§', cell_text(pn_so_dong)), '§rw_nhom§', cell_text(rw_nhom)), '§ten_nv§', cell_text(ten_nv))"
                 }
               ]
             },
@@ -8614,7 +8614,7 @@
                 {
                   "conditions": [
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "==",
                       "value": "HDTV"
                     }
@@ -8863,7 +8863,7 @@
                 {
                   "conditions": [
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "==",
                       "value": "HDLD12T"
                     }
@@ -9148,7 +9148,7 @@
                 {
                   "conditions": [
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "==",
                       "value": "HDLD36T"
                     }
@@ -9405,7 +9405,7 @@
                 {
                   "conditions": [
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "==",
                       "value": "HDKXD"
                     }
@@ -9642,7 +9642,7 @@
                 {
                   "conditions": [
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "==",
                       "value": "PL CHUC DANH"
                     }
@@ -9855,7 +9855,7 @@
                 {
                   "conditions": [
                     {
-                      "column": "mau_agent",
+                      "column": "mau_chuan",
                       "op": "==",
                       "value": "PL BO NHIEM"
                     }
@@ -10266,7 +10266,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.7.0"
+      "version": "1.7.1"
     }
   ]
 }
