@@ -7775,6 +7775,33 @@
             "required": false,
             "type": "string",
             "note": "#2517: câu đầu của lý do lượt use case dừng (≤ 200 ký tự, chỉ khi lượt kết thúc degraded; lượt lỗi ⇒ trống). CHỈ hiện trên phiếu AgentOS cho AMS (s02e.uc_unassigned_note), KHÔNG bao giờ ghi lên Jira: comment là một câu cố định «Chưa kiểm được, AMS xử lý tay: lượt kiểm tra tự động chưa ra kết luận cho ticket này.» (chủ dự án 2026-11-26)."
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Ghi Start Date khi kết luận",
+            "name": "start_on_conclusion",
+            "required": false,
+            "type": "string",
+            "note": "#2704: use case truyền 'today' hoặc ngày yyyy-MM-dd (INC-19.1: ngày comment kết luận đầu tiên của AgentOS) ⇒ W1-02 ghi Start Date = ngày đó cả khi ticket giữ nguyên trạng thái / chỉ Monitor; trống ⇒ luật cũ."
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Từ chối ⇒ hỏi lại Reporter",
+            "name": "reject_asks_reporter",
+            "required": false,
+            "type": "boolean",
+            "note": "#2704: AMS từ chối phiếu kết luận ⇒ comment hỏi lại Reporter theo lý do từ chối (INC-19.1 chứng từ)."
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Ghi chú chứng từ trên phiếu",
+            "name": "proof_note",
+            "required": false,
+            "type": "string",
+            "note": "#2704: dòng ghi tên tệp + giờ Reporter đính kèm, hiện trên phiếu duyệt kết luận để AMS mở xem."
           }
         ],
         "name": "WF-W1-02 - Gắn trường monitor & chuyển team dự án (bước 5)",
@@ -8196,7 +8223,8 @@
                   "reply_result": "${reply_result?}",
                   "reply_cause": "${reply_cause?}",
                   "issue_key_in": "${issue_key}",
-                  "s02a_issue": "${s02a_jira_get_issue}"
+                  "s02a_issue": "${s02a_jira_get_issue}",
+                  "start_on_conclusion": "${start_on_conclusion?}"
                 }
               ]
             },
@@ -8292,7 +8320,7 @@
                 },
                 {
                   "as": "start_write",
-                  "expr": "'' if col['monitor_only_on'] or not (cell_text(col['will_confirm']) in ['True', 'true', '1'] and cell_text(col['confirmed_run']) in ['True', 'true', '1']) or cell_text(map_value('schema_type', map_value('customfield_10403', col['ef'], {}) or {}, '')) != 'date' else (dt_text(dt_in_zone(col['run_started'], run_zone), 'yyyy-MM-dd') if not_null(col['run_started']) else dt_text(col['created'], 'yyyy-MM-dd'))"
+                  "expr": "((cell_text(map_value('start_on_conclusion', col, '')) if regex_match(cell_text(map_value('start_on_conclusion', col, '')), '^\\\\d{4}-\\\\d{2}-\\\\d{2}$') else (dt_text(dt_in_zone(col['run_started'], run_zone), 'yyyy-MM-dd') if not_null(col['run_started']) else dt_text(col['created'], 'yyyy-MM-dd'))) if cell_text(map_value('schema_type', map_value('customfield_10403', col['ef'], {}) or {}, '')) == 'date' else '') if cell_text(map_value('start_on_conclusion', col, '')) != '' else ('' if col['monitor_only_on'] or not (cell_text(col['will_confirm']) in ['True', 'true', '1'] and cell_text(col['confirmed_run']) in ['True', 'true', '1']) or cell_text(map_value('schema_type', map_value('customfield_10403', col['ef'], {}) or {}, '')) != 'date' else (dt_text(dt_in_zone(col['run_started'], run_zone), 'yyyy-MM-dd') if not_null(col['run_started']) else dt_text(col['created'], 'yyyy-MM-dd')))"
                 },
                 {
                   "as": "pl_list",
@@ -10072,7 +10100,7 @@
             "payload": {
               "title": "${s00_run_inputs.rows_derived.0.card_title_run}",
               "approver_hint": "AMS xác nhận trên AgentOS — PL, người phụ trách, hạn xử lý theo kết luận của quy trình kiểm tra; muốn sửa thì Từ chối rồi chạy lại tay; ghi bằng tài khoản Monitor của ticket",
-              "summary": "AMS xác nhận gắn PL theo kết luận của quy trình kiểm tra${s02h_ticket_state.rows_derived.0.monitor_note || ''}${s02e_transform.rows_derived.0.card_plan_note || ''}${s02e_transform.rows_derived.0.epic_card_note || ''}${s02e_transform.rows_derived.0.uc_unassigned_note || ''}\n\nDuyệt để ghi lên Jira; Từ chối nếu kết luận chưa đúng.",
+              "summary": "AMS xác nhận gắn PL theo kết luận của quy trình kiểm tra${s02h_ticket_state.rows_derived.0.monitor_note || ''}${s02e_transform.rows_derived.0.card_plan_note || ''}${s02e_transform.rows_derived.0.epic_card_note || ''}${s02e_transform.rows_derived.0.uc_unassigned_note || ''}${proof_note || ''}\n\nDuyệt để ghi lên Jira; Từ chối nếu kết luận chưa đúng.",
               "ticket_view": {
                 "issue_key": "${issue_key}",
                 "title": "${s02a_jira_get_issue.summary}",
@@ -10097,7 +10125,9 @@
               "s05kry_monitor_email",
               "s05krz_actor",
               "s05kr_rejecter",
-              "s05kr_jira_update_issue"
+              "s05kr_jira_update_issue",
+              "s05ks_reject_ask",
+              "s05kt_jira_add_comment"
             ]
           },
           {
@@ -10436,6 +10466,69 @@
           },
           {
             "depends_on": [
+              "s05krz_actor",
+              "s05krx_jira_get_issue"
+            ],
+            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and reject_asks_reporter",
+            "id": "s05ks_reject_ask",
+            "inputs": {
+              "rows": [
+                {
+                  "key": "${issue_key}",
+                  "reason": "${s05c_conclusion_approval.reason_note || ''}",
+                  "reporter_name": "${s05krx_jira_get_issue.reporter_name || s02a_jira_get_issue.reporter_name || ''}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "mention",
+                  "expr": "('[~' + cell_text(col['reporter_name']) + ']') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị'"
+                },
+                {
+                  "as": "comment_body",
+                  "expr": "col['mention'] + ' AMS chưa xác nhận được chứng từ thanh toán đã gửi' + ((': ' + cell_text(col['reason'])) if cell_text(col['reason']) != '' else '') + '. Nhờ anh/chị bổ sung hoặc gửi lại chứng từ (giao dịch / sao kê / xác nhận của kế toán) để AMS kiểm tra tiếp.'"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5ks",
+            "title": "AMS từ chối phiếu kết luận có chứng từ của Reporter: soạn comment hỏi lại Reporter theo lý do",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05ks_reject_ask",
+              "s05kr_jira_update_issue"
+            ],
+            "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and reject_asks_reporter",
+            "id": "s05kt_jira_add_comment",
+            "params": {
+              "comment_body": "${s05ks_reject_ask.rows_derived.0.comment_body}",
+              "issue_key": "${item.key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5kt",
+            "title": "AMS từ chối phiếu kết luận có chứng từ: comment hỏi lại Reporter (đứng tên Monitor)",
+            "type": "ai_generated",
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s05krz_actor.rows_derived || s04c_actor.rows_derived}"
+            }
+          },
+          {
+            "depends_on": [
               "s05cz_actor"
             ],
             "guard": "((evidence_ref or evidence_files) and s02h_ticket_state.rows_derived.0.conclusion_lane) and not s05cz_actor.rows_derived.0.posted_dup",
@@ -10687,7 +10780,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.56.0"
+      "version": "1.57.0"
     },
     {
       "data_classes": [

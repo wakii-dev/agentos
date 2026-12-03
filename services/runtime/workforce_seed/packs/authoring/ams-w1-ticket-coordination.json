@@ -33,7 +33,8 @@
     "#2536 (INC-24.1 đơn ecom đã thanh toán / đẩy COD / hoàn tất mà vẫn phân công về sale ecom, LC / TADS; chủ chốt 30/11: dòng W1 đi cùng MR của use case; chủ chọn 01/12: làm luôn phần còn lại của T-5 trong MR này): W1-01 1.87.0 (trên 1.86.0 của #2604 của #2578) — (1) ams_required_fields 1.5.0: THÊM hai hàng INC-24.1 ngay sau INC-14.1: ảnh lỗi đính kèm (image_attachment) và mã đơn ecom 23 chữ số `(?<![0-9])[0-9]{23}(?![0-9])` (đơn ecom luôn 23 số, không nhận SO ngắn như INC-14.1). (2) ams_use_case_routes 1.17.0: INC-24.1 → wf_ams_inc_24_1 (needs_confirmation 0, concludes true); s07c_action.allowed_targets thêm wf_ams_inc_24_1 (published, luật derive published_routes). (3) ams_use_case_keywords 1.28.0: hai dòng TADS — «phân công» + «sale ecom» (trọng số 2) và «phân công» + «đã thanh toán / đẩy COD / hoàn tất» (trọng số 1); cả hai none_of «tư vấn» và «không / chưa (tự) (được) phân công» để không lấy ticket INC-24.02. (4) ams_use_case_fields 1.32.0: TADS · INC-24.1 monitor_only, PL / Epic để trống (OQ-8). Hàng cũ không đổi (spec ams-inc-24-1-aegis R-13, T-5).",
     "#2613 (2026-12-01, spec ams-sr-data-export T-5): W1-01 1.87.0 — bảng W1 + ghim kỹ năng sửa ở finished pack (như #2599); ở đây bỏ bốn luật cũ theo mã UC của s03_evaluator (missing_export_approval / missing_requester_email / missing_export_purpose / missing_export_period, đều nêu SR-06.1, SR-07.1, SR-08.1 — finished pack đã chỉ còn missing_fields từ #2333) và nâng version W1-01.",
     "#2579 (spec ams-inc-12-2-aegis Nháp 10 + AD-79, B duyệt 02/12 item 86): W1-01 1.91.0 (trên 1.90.0 của #2670) — ams_use_case_routes 1.18.0: THÊM INC-12.2 → wf_ams_inc_12_2 (concludes true; INC-12.4 KHÔNG có route — chưa làm, OW-2); ams_use_case_fields 1.34.0: THÊM FADS · INC-12.2 (assignee monitor, monitor_only true: PL theo kết luận); s07c_action.allowed_targets + wf_ams_inc_12_2. Từ khoá INC-12.2 có sẵn (#2578, ams_use_case_keywords 1.31.0), không đổi.",
-    "#2683 (2026-12-03, AMS chị Ngân, sheet INC-06.1 Bước 2.1): W1-01 1.92.2 (trên 1.91.3 của #2688; 1.92.0 / 1.92.1 chưa từng lên ci) — ams_required_fields 1.8.2 thêm bộ INC-06.1: mã đơn 23 chữ số + ảnh trạng thái giao hàng trên portal nhà vận chuyển (image_attachment); thiếu ⇒ hỏi lại người báo, không chuyển wf_ams_inc_06_1. Định nghĩa W1-01 không đổi, chỉ nâng version để bản publish đọc bảng mới (#2066)."
+    "#2683 (2026-12-03, AMS chị Ngân, sheet INC-06.1 Bước 2.1): W1-01 1.92.2 (trên 1.91.3 của #2688; 1.92.0 / 1.92.1 chưa từng lên ci) — ams_required_fields 1.8.2 thêm bộ INC-06.1: mã đơn 23 chữ số + ảnh trạng thái giao hàng trên portal nhà vận chuyển (image_attachment); thiếu ⇒ hỏi lại người báo, không chuyển wf_ams_inc_06_1. Định nghĩa W1-01 không đổi, chỉ nâng version để bản publish đọc bảng mới (#2066).",
+    "#2704 (2026-12-03, AMS chị Ngân, INC-19.1): W1-02 1.57.0 — 3 input handoff_only: start_on_conclusion ('today' hoặc yyyy-MM-dd ⇒ Start Date = ngày đó / ngày chạy cả khi ticket giữ nguyên trạng thái / use case chỉ Monitor; chỉ INC-19.1 bật), reject_asks_reporter (AMS từ chối phiếu kết luận ⇒ s05ks_reject_ask + s05kt_jira_add_comment hỏi lại Reporter theo lý do từ chối, đứng tên Monitor), proof_note (dòng tên tệp + giờ chứng từ của Reporter trên phiếu s05c). Use case khác không truyền ba input này ⇒ hành vi cũ."
   ],
   "pack": {
     "_comment": [
@@ -2008,7 +2009,7 @@
         }
       },
       "status": "published",
-      "version": "1.56.0"
+      "version": "1.57.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [

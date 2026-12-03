@@ -157,10 +157,11 @@
       "#2518 (2026-11-27, luật (a) chủ dự án 2026-11-26): wf_ams_inc_21_1 1.12.0 — ticket vừa thiếu thông tin vừa có lỗi cần đội: need_info (ưu tiên 1, chỉ phân loại) đứng đầu s05c nên s05f (đọc PL / đội / pl_classify_only từ dòng 0) chỉ phân loại, không giao đội, và reply_text mang dòng nội bộ của SKU lỗi («…nghi cấu hình in PRINT_BOOM_TEMPLATE_CONFIG…», «…pipeline update-boom-list-ict…», «Giá bán … 0 đ») vì comment_line của s05d lấy team_line khi dòng không có câu cho requester. Sửa (một nguồn = cột pl / team / pl_classify_only của ams_w2_conclusions trên MỌI dòng s05c đã xếp theo priority): s05d ghi cho mỗi dòng handover = «PL|đội» khi dòng có PL mà không pl_classify_only (rỗng nếu không); s05f đọc ${s05d_sku_lines.rows_derived.*.handover} (theo thứ tự priority của s05c) — dòng đội đầu tiên quyết định: team_handover = có dòng đó; handoff_pl = pl nhập tay hoặc PL của nó, handoff_team = đội của nó; pl_classify_only = dòng đầu có PL và không có dòng đội (ticket chỉ phân loại không đổi). comment_line của s05d không bao giờ là team_line (ticket thiếu trường: câu từ missing_reason; dòng đội: rỗng). Giao đội ⇒ W1-02 ghi chú đội + PL / đội + «1. Confirm»; W1-04 chỉ nhận các dòng requester_reply_* (vd câu nhờ bổ sung của need_info), không dòng nội bộ. Golden mixed_need_info_and_be_rsa_hands_to_team (mới, FADS-2518).",
       "#2627 (2026-12-01, tester TADS-67953, chủ dự án chốt Q1–Q3): ams_w2_conclusions 1.47.0 + pack 0.7.20 — SR-13.1 TADS system_sent ⇒ PL2.2 + epic TADS-2424 (Assignee mặc định W1-02 = Monitor; W1-04 phản hồi Requester rồi chuyển 3. Testing); VADS system_sent giữ không PL. wf_ams_sr_13_1 2.3.0 lọc tin ngoài khung giờ ở s02b. Số 1.47.0 / 0.7.20 bỏ qua 1.46.0 / 0.7.19 mà nhánh INC-24.1 (#2536) đang giữ.",
       "#2683 (2026-12-03, AMS chị Ngân: so sánh bằng ảnh sau khi đọc API realtime): wf_ams_inc_06_1 2.6.0 + pack 0.7.26 — s02e_evidence_rows + s02f_delivery_evidence (table_evidence_image 1.1.0) dựng ảnh bảng Mã đơn | Hãng | Mã vận đơn | Trạng thái RSA | Vận đơn (shipment) | Trạng thái ở hãng | Kết quả | Hướng xử lý từ s02b_compare_facts.facts (không đọc thêm API), tô dòng «Lệch»; s03c_ticket_text.evidence_files ⇒ handoff W1-02 đính kèm ảnh vào comment Jira ở mọi nhánh (khớp / lệch / chưa đọc được), như INC-19.1. Kết luận và chữ comment không đổi.",
-      "#2699 (2026-12-03, AMS chị Ngân, TADS-68149): wf_ams_inc_19_1 2.9.0 + pack 0.7.27 — comment gọn mỗi đơn một dòng theo mẫu AMS: «Đơn X, ngày mua dd/MM/yyyy, trạng thái Đơn hủy lúc … bởi user … do … ⇒ AR có phiếu chi đã duyệt: RF… hoàn …đ qua đối tác …, nhờ [~reporter] kiểm tra lại» / «⇒ BCQ, chi tiết đơn hàng RSA chưa ghi nhận line thu, nhờ … cung cấp thêm chứng từ…»; chi tiết từng chứng từ BCQ / RSA / AR chỉ còn trong ảnh. s02b_refund_facts thêm (derivation facts trên facts0, giới hạn 4000 ký tự) order_date (13 số cuối mã đơn, giờ VN), cancel_at / cancel_by / cancel_reason, refund_amount, refund_partner. Ảnh bằng chứng đính kèm ở mọi nhánh (trước chỉ khi chuyển PL). Kết luận / PL không đổi."
+      "#2699 (2026-12-03, AMS chị Ngân, TADS-68149): wf_ams_inc_19_1 2.9.0 + pack 0.7.27 — comment gọn mỗi đơn một dòng theo mẫu AMS: «Đơn X, ngày mua dd/MM/yyyy, trạng thái Đơn hủy lúc … bởi user … do … ⇒ AR có phiếu chi đã duyệt: RF… hoàn …đ qua đối tác …, nhờ [~reporter] kiểm tra lại» / «⇒ BCQ, chi tiết đơn hàng RSA chưa ghi nhận line thu, nhờ … cung cấp thêm chứng từ…»; chi tiết từng chứng từ BCQ / RSA / AR chỉ còn trong ảnh. s02b_refund_facts thêm (derivation facts trên facts0, giới hạn 4000 ký tự) order_date (13 số cuối mã đơn, giờ VN), cancel_at / cancel_by / cancel_reason, refund_amount, refund_partner. Ảnh bằng chứng đính kèm ở mọi nhánh (trước chỉ khi chuyển PL). Kết luận / PL không đổi.",
+      "#2704 (2026-12-03, AMS chị Ngân): wf_ams_inc_19_1 2.10.0 + pack 0.7.28 + ams_w2_conclusions 1.49.0 — s00b_ticket_facts: ask_at = comment hỏi chứng từ gần nhất của AgentOS (đứng tên Monitor), proof_files = tệp Reporter đính SAU ask_at (AgentOS không đọc nội dung), proof / proof_text, first_check_date (ngày comment «Kiểm N đơn» đầu tiên của Monitor). s03a: no_payment thêm proof == 0; luật mới proof_received (proof == 1) → PL1.1 team Payment, Epic TADS-2778 (dòng bảng giống no_refund_line). s03c: dòng đơn «Reporter đã gửi chứng từ thanh toán (ảnh <tệp lúc giờ>). Nhờ team Payment đối soát giao dịch và tạo phiếu chi hoàn cọc cho đơn <mã> — nhờ [~PIC]»; handoff W1-02 1.57.0: start_on_conclusion = first_check_date hoặc 'today' ⇒ Start Date = ngày AgentOS kiểm lần đầu (ghi lại mỗi lượt vẫn cùng ngày); reject_asks_reporter + proof_note khi có proof_received ⇒ phiếu kết luận hiện tệp + giờ, AMS từ chối ⇒ comment hỏi lại Reporter theo lý do."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.27",
+    "pack_version": "0.7.28",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -263,7 +264,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.48.0",
+        "version": "1.49.0",
         "columns": [
           {
             "name": "team",
@@ -1073,6 +1074,23 @@
             "use_case": "INC-19.1",
             "project": "TADS",
             "conclusion": "no_refund_line",
+            "pl": "PL1.1",
+            "in_masterdata": true,
+            "labels": [
+              "PayNT"
+            ],
+            "team": "payment",
+            "priority": null,
+            "assignee": null,
+            "epic": "TADS-2778",
+            "requester_reply_result": "",
+            "requester_reply_cause": "",
+            "pl_classify_only": false
+          },
+          {
+            "use_case": "INC-19.1",
+            "project": "TADS",
+            "conclusion": "proof_received",
             "pl": "PL1.1",
             "in_masterdata": true,
             "labels": [
