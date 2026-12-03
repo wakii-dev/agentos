@@ -386,7 +386,7 @@ def test_w1_routes_inc122_to_the_new_workflow_and_not_inc124():
     assert (tables["ams_use_case_routes"]["version"], tables["ams_use_case_fields"]["version"]) == (
         "1.18.0", "1.34.0")
     w101 = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert w101["version"] == "1.91.0"
+    assert w101["version"] == "1.91.1"
     act = next(s for s in w101["definition"]["steps"] if s["id"] == "s07c_action")["params"]
     assert INC122 in act["allowed_targets"]
     declared = {i["name"] for i in _wf()["definition"]["inputs"]}

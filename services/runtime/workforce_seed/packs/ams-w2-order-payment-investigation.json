@@ -37208,7 +37208,7 @@
                 },
                 {
                   "as": "asked_user",
-                  "expr": "regex_extract(col['key'], '\\\\b(?:user|nv|nhan\\\\s*vien)\\\\b(?:\\\\s+(?:thao\\\\s*tac|tao\\\\s*don|hoan\\\\s*tat|tao|sua))*[ \\\\t\\\\xa0]*[:#=-]?[ \\\\t\\\\xa0]*((?![0-9]{15,}(?![0-9a-z_-]))(?=[a-z0-9._-]*\\\\d)[a-z0-9._-]{2,}[a-z0-9])', 1)"
+                  "expr": "regex_extract(col['key'], '\\\\b(?:inside|user|nv|nhan\\\\s*vien)\\\\b(?:\\\\s+(?:thao\\\\s*tac|tao\\\\s*don|hoan\\\\s*tat|tao|sua))*[ \\\\t\\\\xa0:#=-]+((?!\\\\d{15,}\\\\b)(?=[a-z0-9._-]*\\\\d)[a-z0-9][a-z0-9._-]{1,}[a-z0-9])', 1) or regex_extract(col['key'], '\\\\bacc(?:ount)?(?:\\\\s+name)?\\\\b(?:[ \\\\t\\\\xa0]*[:#=-][ \\\\t\\\\xa0]*|[ \\\\t\\\\xa0]+(?=[a-z0-9._-]*\\\\d))((?!\\\\d{15,}\\\\b)[a-z0-9][a-z0-9._-]{1,}[a-z0-9])', 1)"
                 },
                 {
                   "as": "goal_rx",
@@ -37996,7 +37996,7 @@
                 },
                 {
                   "as": "missing_items",
-                  "expr": "[x for x in (['Mã đơn hàng' if col['code_valid'] == 0 else ''] + [('Mô tả hành động thao tác trên đơn' if cell_text(m) == 'mô tả hành động thao tác trên đơn' else ('User thao tác' if cell_text(m) == 'mã user thao tác' else ('Mong muốn' if cell_text(m) == 'mong muốn' else cell_text(m)))) for m in (col['missing'] or [])]) if x != '']"
+                  "expr": "[x for x in (['Mã đơn hàng' if col['code_valid'] == 0 else ''] + [('Mô tả hành động thao tác trên đơn' if cell_text(m) == 'mô tả hành động thao tác trên đơn' else ('Mã inside / Acc name' if cell_text(m) == 'mã user thao tác' else ('Mong muốn' if cell_text(m) == 'mong muốn' else cell_text(m)))) for m in (col['missing'] or [])]) if x != '']"
                 },
                 {
                   "as": "handoff_reply_only",
@@ -38078,7 +38078,7 @@
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "version": "1.4.4",
+        "version": "1.4.5",
         "workflow_id": "wf_ams_sr_22_1"
       },
       "description": "Kiểm tra ticket «check log thao tác của user trên đơn hàng» của đơn Long Châu (RSA Thuốc): ticket đã đủ số đơn, mô tả hành động, mã user, mong muốn chưa; user thao tác theo bước, giờ tạo, giờ thu tiền, giờ hoàn tất, sửa đơn lần cuối; mã user ticket nêu có trên đơn không. Đầu vào: Mã đơn hàng (23 chữ số); mô tả hành động của user trên đơn, mã user thao tác, mong muốn. Tra RSA bằng phiên đăng nhập của Monitor đã chọn. Kết quả: Bước 5: gán PL1.1 kèm ảnh thông tin đơn; Bước 8: hỏi lại Requester (thiếu mã đơn / RSA không trả đơn / ticket chưa đủ thông tin). Workflow này không tra Log Center: ghi chú ticket chỉ nêu một dòng trạng thái tra log.",
@@ -38113,7 +38113,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.4.4"
+      "version": "1.4.5"
     },
     {
       "data_classes": [
