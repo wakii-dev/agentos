@@ -47,7 +47,8 @@ def test_the_table_is_read_by_column_name():
     assert got["ksnh_rows"] == 1
     assert got["ksnh"] == {
         "code": "89903", "name": "LC MOCK 1 Đường Mẫu, P. Mẫu", "shortName": "LC9903-MOCK-1DM,M",
-        "address": "1 Đường Mẫu, P. Mẫu, Tỉnh Mẫu", "shortAddress": "1 Đường Mẫu, Tỉnh Mẫu",
+        # 1.9.2 (AMS 2026-12-03): the ticket gives the 2-level address ⇒ regulated*; the 3-level one AMS types
+        "regulatedAddress": "1 Đường Mẫu, P. Mẫu, Tỉnh Mẫu", "regulatedShortAddress": "1 Đường Mẫu, Tỉnh Mẫu",
         "wareHouseHO": "80001", "wareHouseHOMRP": "80001", "regionInsurance": "II",
         "legalName": "HCM", "areaName": "Mock A - KV1", "typeName": "LifeStyle",  # #2566: a name
         # #2672 (aegis#489): the cash account columns are read; s01f checks them against the rule
@@ -143,7 +144,7 @@ def test_a_ticket_with_two_shops_is_written_shop_by_shop():
     """Bản 7 (#2610): the table's rows are shops, each one is written (shop 1 here; the others are the
     next items of s01h). Only a table over the cap (200) is refused, whole."""
     got = _value(_ticket(_row("89903"), _row("89904")), shop_type="LC", e_district="d", e_ward="w",
-                 e_regulatedWard="rw", e_regulatedAddress="ra", e_nameOnBill="NHATHUOCLONGCHAU",
+                 e_regulatedWard="rw", e_address="a3", e_nameOnBill="NHATHUOCLONGCHAU",  # 1.9.2: AMS types the 3-level address
                  e_legalEntity="090901", e_province="01", e_regulatedProvince="911", e_provinceInside="01911", e_shopScope="1", e_status="true")
     assert got["ready"] == 1 and "multi" not in got["missing"]
     assert "AMS xử lý tay" not in got["source_text"]
@@ -174,4 +175,4 @@ def test_the_reference_lists_are_read_before_the_card_as_the_monitor():
     step = next(s for s in wf["definition"]["steps"] if s["id"] == "s01d_get_dsms_master_data")
     assert step["for_each"]["actor_from"] == "${item.monitorEmail}"
     assert step["params"] == {"tenant_name": "flc", "template_code": "${item.template}"}
-    assert wf["version"] == "1.9.1"  # 1.5.4: #2566, 1.5.5: #2580, 1.5.6: #2585, 1.5.7: #2597, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng
+    assert wf["version"] == "1.9.2"  # 1.5.4: #2566, 1.5.5: #2580, 1.5.6: #2585, 1.5.7: #2597, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng
