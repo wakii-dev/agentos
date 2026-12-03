@@ -12,7 +12,9 @@
 #   BUILD_NUMBER              Jenkins build number = VersionCode (integer)
 #   COWORK_RELEASE_NOTES      optional, default "RAI Cowork <version> (<7-char commit>)"
 #   COWORK_APPCENTER_FORCE    0 (default) | 1  -> IsForce / isForce / isShowPopup / isShowHeader
-#   COWORK_OUT_DIR            default ./out (reads rai-cowork-<version>-aarch64.zip, writes appcenter-evidence.json)
+#   COWORK_APPCENTER_ARTIFACT macos (default) = rai-cowork-<version>-aarch64.zip (job cowork-release-ci)
+#                             ios = rai-cowork-<version>-ios.ipa (jobs cowork-release-{ci,prod}-ios, #2710)
+#   COWORK_OUT_DIR            default ./out (reads that artifact, writes appcenter-evidence.json)
 #
 # Calls (same two headers on each: accept: application/json, X-Requested-With: XMLHttpRequest):
 #   1 GET  <base>/api/v1/distribute/link?AppId&OsId&VersionName&VersionCode  -> {link, path}   (retried)
@@ -67,19 +69,34 @@ case "$FORCE" in
   *) die "appcenter_version_invalid: COWORK_APPCENTER_FORCE must be 0 or 1" ;;
 esac
 
+# The one file this run uploads: the macOS .zip of the signed .app, or the iOS .ipa (signed In-House).
+case "${COWORK_APPCENTER_ARTIFACT:-macos}" in
+  macos) ART_SUFFIX="-aarch64.zip" ;;
+  ios) ART_SUFFIX="-ios.ipa" ;;
+  *) die "appcenter_artifact_invalid: COWORK_APPCENTER_ARTIFACT must be macos or ios" ;;
+esac
 ZIP=""
-for f in "$OUT_DIR"/rai-cowork-*-aarch64.zip; do
+for f in "$OUT_DIR"/rai-cowork-*"$ART_SUFFIX"; do
   if [ -f "$f" ]; then
-    [ -z "$ZIP" ] || die "appcenter_zip_missing: more than one rai-cowork-*-aarch64.zip in $OUT_DIR"
+    [ -z "$ZIP" ] || die "appcenter_zip_missing: more than one rai-cowork-*$ART_SUFFIX in $OUT_DIR"
     ZIP="$f"
   fi
 done
-[ -n "$ZIP" ] || die "appcenter_zip_missing: no $OUT_DIR/rai-cowork-<version>-aarch64.zip (stage 3 builds it)"
+[ -n "$ZIP" ] || die "appcenter_zip_missing: no $OUT_DIR/rai-cowork-<version>$ART_SUFFIX (the build stage makes it)"
 ZIP_NAME="$(basename "$ZIP")"
 VERSION="${ZIP_NAME#rai-cowork-}"
-VERSION="${VERSION%-aarch64.zip}"
+VERSION="${VERSION%"$ART_SUFFIX"}"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
   || die "appcenter_version_invalid: version '$VERSION' taken from $ZIP_NAME is not x.y.z"
+# iOS: VersionCode must be the CFBundleVersion inside the .ipa (the build wrote it in its evidence). A stage restart
+# runs with a new BUILD_NUMBER over the old .ipa; that pair must not reach App Center.
+if [ "${COWORK_APPCENTER_ARTIFACT:-macos}" = ios ]; then
+  BUILT="$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["build_number"])' \
+    "$OUT_DIR/ios-build-evidence.json" 2>/dev/null)" \
+    || die "appcenter_build_mismatch: no readable $OUT_DIR/ios-build-evidence.json next to the .ipa"
+  [ "$BUILT" = "$CODE" ] \
+    || die "appcenter_build_mismatch: the .ipa was built as $BUILT, this run's BUILD_NUMBER is $CODE (rebuild, do not restart stage 3 alone)"
+fi
 
 COMMIT="$(git -C "$REPO_ROOT" rev-parse --short=7 HEAD 2>/dev/null || true)"
 NOTES="${COWORK_RELEASE_NOTES:-RAI Cowork $VERSION (${COMMIT:-unknown})}"
