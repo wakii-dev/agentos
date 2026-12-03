@@ -48,7 +48,7 @@ AEGIS, TOOL = "ict-hr-profile", "getEmployeeProfilesByCodes"
 QUALIFIED = f"{AEGIS}.{TOOL}"
 TENANT = "fptshop"
 FILES = GOLDEN / "files"
-#: branch → (agent template of sheet Hợp đồng, template run input, marker count)
+#: branch → (standard template of sheet Hợp đồng, template run input, marker count)
 BRANCHES = {"hdtv": ("HDTV", "tpl_hdtv", 43),
             "hdld12t": ("HDLD12T", "tpl_hdld12t", 52),
             "hdld36t": ("HDLD36T", "tpl_hdld36t", 45),
@@ -155,7 +155,7 @@ def test_the_workflow_is_fptshop_only_in_the_h5_pack():
     pack, wf = _pack(), _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
     assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == (
-        "1.7.0", "published", WF)
+        "1.7.1", "published", WF)
     assert pack["pack_version"] == "1.6.0" and pack["worker"]["worker_id"] == "wk_hr_h5"
     assert pack["deployment"]["tenants"] == ["fptshop", "long_chau"]
     assert pack_v2.workflow_scope(pack, WF) == [TENANT]
@@ -329,7 +329,7 @@ def test_each_template_has_its_markers_on_one_row_and_matches_the_select(branch)
         "filename": f"hr07a-fptshop-{branch.replace('_', '-')}-{{{SPLIT}}}.xlsx",
         "split_by": SPLIT}
     [part] = steps[f"s09_{branch}"]["params"]["checks"]
-    assert part["conditions"] == [{"column": "mau_agent", "op": "==", "value": tpl}]
+    assert part["conditions"] == [{"column": "mau_chuan", "op": "==", "value": tpl}]
     assert steps[f"s11_{branch}"]["guard"] == f"s09_{branch}.matched.0.check_id == '{part['id']}'"
 
 
