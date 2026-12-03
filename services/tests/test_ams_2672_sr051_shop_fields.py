@@ -128,3 +128,29 @@ def test_the_card_summary_is_one_line_per_shop():
         "• Shop 89993: cập nhật, đủ trường. Ô ticket không nêu giữ giá trị DSMS đang có.",
         "Còn thiếu trường nào thì shop đó không ghi."]
     assert _steps()["s02_approval"]["payload"]["summary"] == "${s01j_card_text.rows_derived.0.shops_text}"
+
+
+def test_the_ticket_address_is_the_new_two_level_one_and_the_old_one_is_typed_by_ams():
+    """1.9.2 (AMS anh Khải): requesters write the 2-level address; AMS converts it to the 3-level one."""
+    # s01c reads the «Địa chỉ» / «Địa chỉ viết tắt» columns as regulated* (test_ams_2504 pins the column map)
+    ksnh = {**{k: v for k, v in KSNH.items() if k not in ("address", "shortAddress")},
+            "regulatedAddress": KSNH["address"], "regulatedShortAddress": KSNH["shortAddress"]}
+    got = _shop_value(shop_code="89931", ksnh=ksnh, ksnh_rows=1)
+    assert got["value"]["regulatedAddress"] == KSNH["address"]
+    assert got["value"]["regulatedShortAddress"] == KSNH["shortAddress"]
+    assert "address" not in got["value"] and "address" in got["missing"]
+    assert "Địa chỉ cũ (3 cấp)" in got["missing_text"]
+    typed = _shop_value(shop_code="89931", ksnh=ksnh, ksnh_rows=1, e_address="31 Đường Mẫu, P. Cũ, Q. Cũ, Tỉnh Mẫu",
+                        e_regulatedShortAddress="31 ĐM, Mẫu")
+    assert typed["value"]["address"].startswith("31 Đường Mẫu, P. Cũ")
+    assert typed["value"]["regulatedShortAddress"] == "31 ĐM, Mẫu"  # the card beats the ticket
+
+
+def test_the_card_groups_the_old_then_the_new_address():
+    names = [e["name"] for e in _steps()["s02_approval"]["editable_inputs"] if isinstance(e, dict)]
+    old = ["shop_address", "short_address", "province", "district", "ward", "region", "area"]
+    new = ["province_inside", "regulated_address", "regulated_short_address", "regulated_province", "regulated_ward"]
+    at = names.index("shop_address")
+    assert names[at:at + len(old) + len(new)] == old + new
+    labels = {i["name"]: i["label"] for i in _workflow("wf_ams_sr_05_1")["definition"]["inputs"]}
+    assert labels["shop_address"] == "Địa chỉ cũ (3 cấp)" and labels["regulated_address"] == "Địa chỉ hành chính mới (2 cấp)"

@@ -175,7 +175,8 @@ def _shop_value(**row) -> dict:
             "legals": None,  # #2566: the LegalEntity list (s01g item 2)
             **{f"e_{k}": None for k in _EDITABLE},
             # #2672: the card edits of the three new fields + the DSMS record read before the card
-            "e_shopFeatures": None, "e_cashAccount": None, "e_cashAccountName": None, "cur": None}
+            "e_shopFeatures": None, "e_cashAccount": None, "e_cashAccountName": None, "cur": None,
+            "e_regulatedShortAddress": None}  # 1.9.2: Địa chỉ hành chính mới viết tắt
     # #2597 (R-14): the ${table.<name>} inputs carry the pack table rows (bound at install)
     tables = {t["name"]: t["rows"] for t in _pack().get("tables") or []}
     shops_in = next(s for s in steps if s["id"] == "s01e_shops_in")

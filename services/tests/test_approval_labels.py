@@ -322,3 +322,15 @@ def test_route_skips_lookup_without_decide_permission(route, monkeypatch) -> Non
     route.allow["v"] = False
     out = route.call()
     assert out and calls == [] and "labels" not in out[0]["editable_inputs"][0]
+
+
+def test_a_prefilled_suggestion_is_named_by_the_suggestions_read_only(monkeypatch) -> None:
+    """#2672: a card that prefills its single suggestion (approval-card-prefill) on every picker
+    must not spend two reads per field — the second one ran the call out of its time budget and
+    left the names as codes (SR-05.1, TADS-68161)."""
+    calls: list = []
+    _fake_choices(monkeypatch, {("province", ""): _items(("26", "Hà Nam", True), ("10", "Bến Tre", False))},
+                  calls)
+    out = _run([_row(_input(name="province", value="26", suggested=["26"]))])
+    assert calls == [("province", "")]
+    assert out[0]["editable_inputs"][0]["labels"] == {"26": "Hà Nam"}

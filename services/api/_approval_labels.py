@@ -147,7 +147,11 @@ def _plan(rows: Iterable[dict], sub: str, now: float
             if not isinstance(field, dict) or not field.get("has_options"):
                 continue
             prefilled, suggested = _values_of(field)
-            wanted = ([("", suggested)] if suggested else []) + [(v, [v]) for v in prefilled]
+            # a prefilled value that is also suggested gets its name from the suggestions' read:
+            # a second read for it would only spend the call's budget (#2672: a card prefilling
+            # its single suggestion on every picker ran out of TOTAL_TIMEOUT_S, names left codes)
+            wanted = ([("", suggested)] if suggested else []) + [
+                (v, [v]) for v in prefilled if v not in suggested]
             for query, keys in wanted:
                 if _fresh(row, field, sub, keys, now):
                     LABEL_LOOKUP_TOTAL.labels("cache").inc()
