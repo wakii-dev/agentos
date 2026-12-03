@@ -64,7 +64,8 @@
       "#2335 rà K6 (P1/P2): ticket_note_block bỏ tiêu đề «Tóm tắt kết quả kiểm tra (do quy trình kiểm tra chuyển sang):» (ghi chú UC nối thẳng sau đoạn tóm tắt). Đoạn tóm tắt tách hai bước: s04_narrative (lượt chưa có kết luận — reply_ready sai: chỉ vấn đề, ngữ cảnh issue_key / summary / description) và s04k_conclusion_narrative (có kết luận: thêm conclusion {result, cause}); comment đọc ${s04k_conclusion_narrative.text || s04_narrative.text}. Overlay này chưa có s00 / s04k / s05c (như #2226) — chỉ mang s04_narrative + tiêu đề ghi chú.",
       "#2302 (2026-11-19, spec ams-inc-12-1-aegis AD-18): W1-04 1.11.0 — input evidence_files (array, advanced, handoff_only, không bắt buộc). Ở overlay này: version + input evidence_files (overlay W1-04 chưa có các bước từ 1.7.0, như #2158 / #2266). Finished pack (sửa tay như #2266): s01d_evidence_check, s03a_evidence_items, s03b_jira_add_attachment chép cơ chế W1-02 1.29.0 (s02d / s04d / s06a), s04_jira_add_comment chờ s03b, mcp_server_strategies jira-files-write = item_actor_pat. W1-01 1.55.1 (bảng routes / keywords / fields INC-12.3, INC-12.1) chỉ ở finished pack như #2293.",
       "#2398 (2026-11-22): ams_required_fields 1.1.2 — capture-only INC-21.1 shop pattern; W1-01 1.56.2 rebinds the one required-fields table shared with W2. Presence is unchanged.",
-      "#2375 (2026-11-22, spec ams-ticket-content-version): W1-01 1.57.0 — s03v_requester_version → ams_requester_version@1.1.0 mode content (+ summary / description, evidence_file_pattern), bước mới s01t_tracking (nhãn ams_ticket_tracking_labels, trừ Re-Open / chat) gác s04 / s05 / s07c / s07e / s07f, s07c_action → workflow_handoff@1.6.0 + rerun_limit_per_day 10. Sửa ở finished pack như #2190 / #2345 (overlay này chưa có s03v / s07e / s07f / s00_run_mode); version W1-01 ở đây không theo finished pack từ #2154 nên không nâng. Đưa về template trước khi --finish lại."
+      "#2375 (2026-11-22, spec ams-ticket-content-version): W1-01 1.57.0 — s03v_requester_version → ams_requester_version@1.1.0 mode content (+ summary / description, evidence_file_pattern), bước mới s01t_tracking (nhãn ams_ticket_tracking_labels, trừ Re-Open / chat) gác s04 / s05 / s07c / s07e / s07f, s07c_action → workflow_handoff@1.6.0 + rerun_limit_per_day 10. Sửa ở finished pack như #2190 / #2345 (overlay này chưa có s03v / s07e / s07f / s00_run_mode); version W1-01 ở đây không theo finished pack từ #2154 nên không nâng. Đưa về template trước khi --finish lại.",
+      "#2706 (2026-12-03, AMS anh Khải, ticket thử TADS-68161): W1-01 1.92.4 · ams_use_case_fields 1.35.0 + TADS · SR-05.1 — epic TADS-5960 (3.16.AMS. Tạo kho và shop, AMS vẫn sửa được trên phiếu W1-02), assignee = monitor (Assignee = Monitor của ticket), monitor_only false, pl trống (AMS tự xử lý, không gắn PL BO2 — quyết định owner 2026-12-02). Khuôn như TADS · SR-10.1 và FADS · INC-12.1. VADS · SR-05.1 giữ nguyên."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "tables": [
@@ -1552,7 +1553,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.92.3",
+      "version": "1.92.4",
       "status": "published"
     },
     "wf_ams_w1_02": {
