@@ -879,6 +879,125 @@
           "depends_on": [
             "s02b_compare_facts"
           ],
+          "guard": "s00b_ticket_facts.rows_derived.0.has_monitor == 1 and s02b_compare_facts.rows_derived.0.n_orders > 0",
+          "id": "s02e_evidence_rows",
+          "inputs": {
+            "rows": [
+              {
+                "facts": "${s02b_compare_facts.rows_derived.0.facts}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "rows",
+                "expr": "[{'order_code': cell_text(map_value('order_code', f)), 'carrier_name': cell_text(map_value('provider_name', f)) or '–', 'tracking': cell_text(map_value('tracking', f)) or '–', 'rsa_text': ((cell_text(map_value('rsa_name', f)) or cell_text(map_value('rsa_code', f))) + ((' (' + cell_text(map_value('rsa_at', f)) + ')') if cell_text(map_value('rsa_at', f)) != '' else '')) if cell_text(map_value('rsa_code', f)) != '' else '–', 'ship_text': (cell_text(map_value('ship_code', f)) + ((' (' + cell_text(map_value('ship_at', f)) + ')') if cell_text(map_value('ship_at', f)) != '' else '')) if cell_text(map_value('ship_code', f)) != '' else '–', 'car_text': (cell_text(map_value('car_status', f)) + ((' / ' + cell_text(map_value('car_sub', f))) if cell_text(map_value('car_sub', f)) != '' else '') + ((' — ' + cell_text(map_value('car_note', f))) if cell_text(map_value('car_note', f)) != '' else '') + ((' (' + cell_text(map_value('car_at', f)) + ')') if cell_text(map_value('car_at', f)) != '' else '')) if cell_text(map_value('car_status', f)) != '' else ('Chưa đọc được' if cell_text(map_value('state', f)) == 'carrier_unreadable' else '–'), 'result': map_value(cell_text(map_value('state', f)), {'carrier_match': 'Khớp', 'carrier_mismatch': 'Lệch', 'rsa_shipment_mismatch': 'Lệch', 'shipment_missing': 'Lệch', 'no_shipment': 'Chưa có vận đơn', 'carrier_unreadable': 'Chưa đọc được hãng', 'read_failed': 'Chưa đọc được', 'order_not_found': 'Không tìm thấy đơn'}, cell_text(map_value('state', f))), 'next': map_value(cell_text(map_value('state', f)), {'carrier_match': 'RSA khớp hãng → phản hồi người báo', 'carrier_mismatch': 'RSA khác hãng → PL1.1, team Shipment', 'rsa_shipment_mismatch': 'RSA khác vận đơn → PL1.1, team Shipment', 'shipment_missing': 'Có kế hoạch giao nhưng thiếu vận đơn → PL1.1, team Shipment', 'no_shipment': 'Đơn không giao hàng → phản hồi người báo', 'carrier_unreadable': 'Monitor kiểm tay trên portal hãng', 'read_failed': 'AMS kiểm quyền xem của Monitor rồi chạy lại', 'order_not_found': 'Nhờ người báo kiểm lại mã đơn'}, '')} for f in (col['facts'] or []) if not_null(f)]"
+              },
+              {
+                "as": "n_orders",
+                "expr": "len(col['rows'])"
+              },
+              {
+                "as": "n_mismatch",
+                "expr": "len([r for r in col['rows'] if r['result'] == 'Lệch'])"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#4.5",
+          "title": "Dòng ảnh so sánh: trạng thái RSA, vận đơn shipment và trạng thái thật ở hãng của từng đơn",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s02e_evidence_rows"
+          ],
+          "guard": "s00b_ticket_facts.rows_derived.0.has_monitor == 1 and s02b_compare_facts.rows_derived.0.n_orders > 0",
+          "id": "s02f_delivery_evidence",
+          "inputs": {
+            "filename": "so-sanh-giao-hang-${run_id}.png",
+            "header": "${s02e_evidence_rows.rows_derived}",
+            "rows": "${s02e_evidence_rows.rows_derived.0.rows}",
+            "source_note": "Bảng do AgentOS tạo từ dữ liệu đọc lúc chạy qua API của chính các hệ thống (RSA Nhà thuốc: lịch sử đơn; shipment: vận đơn; nhà vận chuyển: Ahamove / Grab / Xanh SM / GHN qua BE Helpdesk, Long Châu Delivery qua lcd-service) bằng phiên đăng nhập của Monitor. Không phải ảnh chụp màn hình — muốn đối chiếu, mở đơn trên RSA / portal hãng theo mã đơn, mã vận đơn.",
+            "title": "Bảng so sánh do AgentOS tạo — trạng thái giao hàng RSA ↔ vận đơn ↔ nhà vận chuyển (${issue_key})"
+          },
+          "params": {
+            "column_map": [
+              {
+                "as": "Mã đơn",
+                "from": "order_code"
+              },
+              {
+                "as": "Hãng",
+                "from": "carrier_name"
+              },
+              {
+                "as": "Mã vận đơn",
+                "from": "tracking"
+              },
+              {
+                "as": "Trạng thái RSA",
+                "from": "rsa_text"
+              },
+              {
+                "as": "Vận đơn (shipment)",
+                "from": "ship_text"
+              },
+              {
+                "as": "Trạng thái ở hãng",
+                "from": "car_text"
+              },
+              {
+                "as": "Kết quả",
+                "from": "result"
+              },
+              {
+                "as": "Hướng xử lý",
+                "from": "next"
+              }
+            ],
+            "columns": [
+              "Mã đơn",
+              "Hãng",
+              "Mã vận đơn",
+              "Trạng thái RSA",
+              "Vận đơn (shipment)",
+              "Trạng thái ở hãng",
+              "Kết quả",
+              "Hướng xử lý"
+            ],
+            "highlight": {
+              "column": "Kết quả",
+              "equals": "Lệch"
+            },
+            "info": [
+              {
+                "from": "n_orders",
+                "label": "Số đơn đã kiểm"
+              },
+              {
+                "from": "n_mismatch",
+                "label": "Đơn lệch trạng thái"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "table_evidence_image",
+            "version": "1.1.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#4.5",
+          "title": "Tạo ảnh so sánh RSA ↔ vận đơn ↔ hãng của các đơn từ dữ liệu của lượt",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s02b_compare_facts"
+          ],
           "guard": "s00b_ticket_facts.rows_derived.0.has_monitor == 1",
           "id": "s03a_detect",
           "inputs": {
@@ -1024,7 +1143,8 @@
         },
         {
           "depends_on": [
-            "s03b_conclusion"
+            "s03b_conclusion",
+            "s02f_delivery_evidence"
           ],
           "guard": "s00b_ticket_facts.rows_derived.0.has_monitor == 1",
           "id": "s03c_ticket_text",
@@ -1043,7 +1163,9 @@
                   "rsa_shipment_mismatch",
                   "shipment_missing"
                 ],
-                "monitor": "${monitor}"
+                "monitor": "${monitor}",
+                "evidence_ref": "${s02f_delivery_evidence.report.ref?}",
+                "evidence_filename": "so-sanh-giao-hang-${run_id}.png"
               }
             ]
           },
@@ -1117,6 +1239,10 @@
               {
                 "as": "ticket_note",
                 "expr": "join_text([x for x in [col['ticket_sentence']] + col['order_lines'] + [col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
+              },
+              {
+                "as": "evidence_files",
+                "expr": "[f for f in [{'ref': map_value('evidence_ref', col), 'filename': map_value('evidence_filename', col)}] if cell_text(f['ref']) != '']"
               }
             ]
           },
@@ -1150,7 +1276,8 @@
               "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}",
               "confirmed": "${s03c_ticket_text.rows_derived.0.handoff_confirmed?}",
               "reply_result": "${s03c_ticket_text.rows_derived.0.reply_result?}",
-              "reply_cause": "${s03c_ticket_text.rows_derived.0.reply_cause?}"
+              "reply_cause": "${s03c_ticket_text.rows_derived.0.reply_cause?}",
+              "evidence_files": "${s03c_ticket_text.rows_derived.0.evidence_files}"
             },
             "item_key": "${issue_key}:conclusion",
             "item_version": "${s00a_jira_get_issue.updated?}",
@@ -1207,7 +1334,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.5.0"
+    "version": "2.6.0"
   },
   "include_blocks": [
     {
