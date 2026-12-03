@@ -641,7 +641,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.28",
+  "pack_version": "0.7.29",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -15610,7 +15610,7 @@
         "health_data",
         "ticket_attachment"
       ],
-      "data_purpose": "Đọc ticket Jira bằng thông tin xác thực Jira của chủ quy trình (chỉ tên các tệp đính kèm để biết ticket đã có ảnh/clip lỗi chưa, và Monitor của ticket), rồi đọc đơn tiêm chủng trên RSA VAC (trạng thái, tổng tiền, số tiền của đợt, số còn lại, mã thanh toán, dòng mũi tiêm của đơn — không có thông tin khách hàng hay nhân viên) và thanh toán của mã đợt trên cổng thanh toán Long Châu (isPayment, phải thu, đã thu, còn lại), bằng phiên đăng nhập của Monitor ticket, để đối soát số tiền của đợt với số còn lại phía cổng thanh toán cho lỗi hoàn tất Pay_Core.0090x; chỉ đọc, không ghi Jira. Kết luận chỉ nói về dữ liệu tại thời điểm chạy lượt. Dòng mũi tiêm (lines[]) gắn với mã đơn nên tạm khai health_data (AD-9).",
+      "data_purpose": "Đọc ticket Jira bằng thông tin xác thực Jira của chủ quy trình (chỉ tên các tệp đính kèm để biết ticket đã có ảnh/clip lỗi chưa, và Monitor của ticket), rồi đọc đơn tiêm chủng trên RSA VAC (trạng thái, tổng tiền, số còn lại, mã thanh toán, dòng mũi tiêm của đơn — không có thông tin khách hàng hay nhân viên) và thanh toán của mã đợt trên cổng thanh toán Long Châu (isPayment, phải thu, đã thu, còn lại), bằng phiên đăng nhập của Monitor ticket, để kiểm tra ghi nhận thanh toán cho lỗi hoàn tất Pay_Core.0090x. Đối chiếu bổ sung với số còn lại phía cổng thanh toán chưa đủ số vì chưa xác nhận được nguồn số tiền của đợt. Chỉ đọc, không ghi Jira. Kết luận chỉ nói về dữ liệu tại thời điểm chạy lượt. Dòng mũi tiêm (lines[]) gắn với mã đơn nên tạm khai health_data (AD-9).",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -16215,8 +16215,8 @@
               "actor_from": "${lookup.monitor_email}",
               "as": "lookup",
               "max_items": 1,
-              "over": "${s00b_ticket_facts.rows_derived.0.lookup}",
-              "on_item_error": "continue"
+              "on_item_error": "continue",
+              "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
             },
             "id": "s01a_get_vaccine_order_by_ticket",
             "params": {
@@ -16228,7 +16228,7 @@
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-11.1#1.1",
-            "title": "Tra RSA VAC: Trạng thái đơn; PTTT; số tiền thanh toán; tổng tiền đơn (1.1)",
+            "title": "Tra RSA VAC — Trạng thái đơn, phương thức thanh toán và tổng tiền đơn (1.1)",
             "type": "ai_generated"
           },
           {
@@ -16260,14 +16260,13 @@
                   "deposited": "${s01a_get_vaccine_order_by_ticket.items.0.depositedAmount?}",
                   "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
                   "order_code": "${order_code}",
-                  "payment": "${s01a_get_vaccine_order_by_ticket.items.0.payment?}",
+                  "payment_methods": "${s01a_get_vaccine_order_by_ticket.items.0.paymentMethods?}",
                   "payments": "${s01a_get_vaccine_order_by_ticket.items.0.orderPayments?}",
                   "remaining": "${s01a_get_vaccine_order_by_ticket.items.0.remainingAmount?}",
                   "status_name": "${s01a_get_vaccine_order_by_ticket.items.0.orderStatusName?}",
                   "ticket_code": "${s00b_ticket_facts.rows_derived.0.ticket_code}",
                   "total_bill": "${s01a_get_vaccine_order_by_ticket.items.0.totalBill?}",
-                  "typed": "${payment_code?}",
-                  "payment_methods": "${s01a_get_vaccine_order_by_ticket.items.0.paymentMethods?}"
+                  "typed": "${payment_code?}"
                 }
               ]
             },
@@ -16340,7 +16339,7 @@
                 },
                 {
                   "as": "amount_rsa",
-                  "expr": "col['payment']"
+                  "expr": "None"
                 },
                 {
                   "as": "remaining_rsa",
@@ -16890,7 +16889,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.0"
+      "version": "2.1.1"
     },
     {
       "data_classes": [

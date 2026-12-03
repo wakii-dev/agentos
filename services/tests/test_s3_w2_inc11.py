@@ -1,11 +1,11 @@
-"""INC-11.1 2.1.0 in the W2 pack (spec ams-inc-11-1-aegis T-4, R-4…R-8, R-12, R-13): the
+"""INC-11.1 2.1.1 in the W2 pack (spec ams-inc-11-1-aegis T-4, R-4…R-8, R-12, R-13): the
 Pay_Core.0090x check of one partial-payment round of a vaccination order, read-only, no model.
 
 * R-13 / ADR-0103 — the order (vac-order-read) and the payment (lc-payment-read) are read as the
   ticket's MONITOR (``item_actor_sso``, a one-item ``for_each`` whose ``actor_from`` names the
   item's ``monitor_email``), the ticket on the OWNER's credential; both tools are L0 reads.
-* R-4 / R-7 — five supplementary monetary verdicts decided on two comparisons; equal is NOT an
-  error (the condition is ``amount > remaining``); the numbers are exact to the đồng.
+* R-4 / R-7 — the round amount is unknown until VAC confirms its source. The rules still
+  compare known amounts using ``amount > remaining`` and keep differences exact to the đồng.
 * R-5 — every stop is ONE reason and no later call.
 * #2097 — ``orderPayments[].paymentStatus`` is the RSA VAC ``PaymentStatus``: 1 = open, 2 = canceled,
   4 = paid. ONE source (the s01b ``status_roles`` derivation): a canceled code is never the round, a
@@ -24,7 +24,8 @@ import pytest
 from services.runtime.step_for_each import actor_sub_of
 from services.runtime.tools.mcp_gate import mcp_step_levels
 from services.tests._golden_fake_engine import compile_workflows, compiled_definition, run_golden
-from services.tests.test_s3_w2_golden import GOLDEN, _cases, _pack
+from services.tests._w2_inc032_doubles import doubles as _doubles
+from services.tests.test_s3_w2_golden import GOLDEN, _cases, _pack, _run
 
 INC11, TENANT = "wf_ams_inc_11_1", "long_chau"
 MONITOR_SERVERS = {"vac-order-read", "lc-payment-read"}
@@ -128,31 +129,31 @@ def test_r13_red_when_a_monitor_read_loses_its_actor(tmp_path, sid):
 
 D = "outputs.s03a_detect.decisions.0."
 F = "outputs.s02b_payment_facts.rows_derived.0."
+PAID_STATUS_CASE = "rsa_payment_status_keeps_amount_unknown"
+AMOUNT_CLAUSE = "Số tiền của đợt (hệ thống bán hàng): chưa có"
 
 
 def _decisions(cid: str) -> dict:
     return _cases(INC11)[cid]["expect"]["decisions"]
 
 
-def test_the_five_conclusions_and_amount_unknown_are_each_pinned_and_the_boundary_is_not_an_error():
+def test_unknown_amount_preserves_balance_details():
     got = {cid: _decisions(cid)[D + "check_id"] for cid in _cases(INC11)
            if D + "check_id" in _decisions(cid)}
-    assert set(got.values()) == {"exceeds_remaining", "within_remaining", "remaining_mismatch",
-                                 "remaining_unknown", "amount_unknown"}
-    # amount == remaining (500000 = 500000) is NOT the Pay_Core condition (amount > remaining)
-    boundary = _decisions("equal_boundary_is_within_not_an_error")
-    assert (boundary[F + "amount_rsa"], boundary[F + "remaining_payment"]) == (500000, 500000)
-    assert boundary[D + "check_id"] == "within_remaining" and boundary[F + "over"] == "no"
-    # the money is exact to the đồng: 500000 − 300000, and the two sides of the remaining
-    over = _decisions("exceeds_remaining_by_200000")
-    assert over[F + "over_by"] == over[F + "amount_rsa"] - over[F + "remaining_payment"] == 200000
-    assert over[F + "remaining_gap"] == 500000 - 300000
+    assert set(got.values()) == {"amount_unknown"}
+    for cid in got:
+        decision = _decisions(cid)
+        assert (decision[F + "amount_rsa"], decision[F + "over"], decision[F + "over_by"]) == (
+            None, "unknown", None)
+    assert _decisions("exceeds_remaining_by_200000")[F + "remaining_gap"] == 500000 - 300000
     assert _decisions("remaining_differs_between_rsa_and_payment")[F + "remaining_gap"] == -200000
     # the "remaining" the rule uses is remainingAmount; total − real is shown beside it (OQ-4)
     calc = _decisions("within_and_calc_differs_from_remaining")
     assert (calc[F + "remaining_payment"], calc[F + "remaining_payment_calc"]) == (1000000, 1300000)
     # a missing number is unknown, never 0
-    assert _decisions("payment_remaining_absent_cannot_compare")[F + "over"] == "unknown"
+    for cid in ("payment_remaining_absent_cannot_compare", "inconclusive_money_check_still_hands_off"):
+        assert _decisions(cid)[F + "missing_text"] == (
+            "số tiền của đợt phía hệ thống bán hàng và số còn lại phía cổng thanh toán")
     assert _decisions("rsa_remaining_absent_is_unknown_not_zero")[F + "rem_match"] == "unknown"
     no_amount = _decisions("payment_amount_absent_names_the_rsa_amount")
     assert no_amount[F + "over"] == "unknown"
@@ -203,7 +204,7 @@ def test_a_canceled_code_is_never_the_round_and_the_status_meaning_has_one_sourc
     canceled = _decisions("canceled_code_is_never_the_round")
     boundary = _decisions("equal_boundary_is_within_not_an_error")
     assert (canceled[s01b + "pick"], canceled[s01b + "payment_code"]) == (1, "PC-MOCK-1122")
-    assert canceled[D + "check_id"] == boundary[D + "check_id"] == "within_remaining"
+    assert canceled[D + "check_id"] == boundary[D + "check_id"] == "amount_unknown"
     assert canceled[F + "check_id"] == boundary[F + "check_id"] == "payment_not_recorded"
     derivations = [d["as"] for d in _steps()[FOLD]["params"]["derivations"]]
     assert derivations.count("status_roles") == 1 and "paid_status" not in derivations
@@ -273,6 +274,57 @@ def _greater_or_equal(steps: dict) -> None:
                                           "col['amount_rsa'] >= col['remaining_payment']")
 
 
+def _compare_amount(pack, amount, gateway_remaining, rsa_remaining):
+    """Supply a known amount directly to the shipped derive and decision skills."""
+    from services.tests._golden_fake_engine import _interpret
+
+    steps = {s["id"]: s for s in compiled_definition(pack, INC11)["steps"]}
+    row = {
+        "payment_code": "PC-MOCK-1101", "pay_found": "PC-MOCK-1101", "is_payment": False,
+        "amount_rsa": amount, "amount_rsa_text": f"{amount} đ", "remaining_payment": gateway_remaining,
+        "remaining_rsa": rsa_remaining,
+        "remaining_rsa_text": "chưa có" if rsa_remaining is None else f"{rsa_remaining} đ",
+        "pay_total": 1500000, "pay_real": 200000,
+    }
+    facts, = _interpret(steps[FACTS]["config"]["skill_spec"], {"rows": [row]}, "rule-test", FACTS)[
+        "rows_derived"]["records"]
+    decision, = _interpret(steps[DETECT]["config"]["skill_spec"], {"facts": [facts]}, "rule-test", DETECT)[
+        "decisions"]
+    return decision["check_id"], facts["over_by"], facts["remaining_gap"]
+
+
+EQUALITY_AMOUNTS = (500000, 1000000)
+
+
+@pytest.mark.parametrize(("amount", "gateway_remaining", "rsa_remaining", "expected"), [
+    (500000, 300000, 500000, ("exceeds_remaining", 200000, 200000)),
+    (400000, 500000, 500000, ("within_remaining", None, 0)),
+    (500000, 700000, 500000, ("remaining_mismatch", None, -200000)),
+    (500000, 500000, None, ("remaining_unknown", None, None)),
+    (500000, None, 500000, ("amount_unknown", None, None)),
+])
+def test_known_amount_runs_through_shipped_derive_and_rules(amount, gateway_remaining, rsa_remaining, expected):
+    assert _compare_amount(_pack(), amount, gateway_remaining, rsa_remaining) == expected
+
+
+@pytest.mark.parametrize("amount", EQUALITY_AMOUNTS)
+def test_equal_amount_is_within_remaining(amount):
+    assert _compare_amount(_pack(), amount, amount, amount) == ("within_remaining", None, 0)
+
+
+@pytest.mark.parametrize("amount", EQUALITY_AMOUNTS)
+def test_equal_amount_turns_red_when_comparison_is_inclusive(amount):
+    pack = _pack()
+    _greater_or_equal(_steps(pack))
+    assert _compare_amount(pack, amount, amount, amount) == ("exceeds_remaining", 0, 0)
+
+
+def _payment_status_used_as_amount(steps: dict) -> None:
+    step = steps[FOLD]
+    step["inputs"]["rows"][0]["payment"] = "${s01a_get_vaccine_order_by_ticket.items.0.payment?}"
+    next(d for d in step["params"]["derivations"] if d["as"] == "amount_rsa")["expr"] = "col['payment']"
+
+
 def _typed_code_unchecked(steps: dict) -> None:
     """Reverted: a typed payment_code is taken whatever the order says."""
     for d in steps[FOLD]["params"]["derivations"]:
@@ -321,7 +373,7 @@ _paid_unknown = _status_roles("{'1': 'open', '2': 'canceled'}")
 @pytest.mark.parametrize(("mutate", "red"), [
     (_no_go_guard, {"media_no_attachment_stops", "no_monitor_makes_no_aegis_call",
                     "no_ticket_code_makes_no_aegis_call"}),
-    (_greater_or_equal, {"equal_boundary_is_within_not_an_error", "within_and_calc_differs_from_remaining"}),
+    (_payment_status_used_as_amount, {PAID_STATUS_CASE}),
     (_typed_code_unchecked, {"typed_code_of_another_order_degrades"}),
     (_no_pick_check, {"two_codes_without_payment_code_lists_both", "all_codes_canceled_stops"}),
     (_was_two_is_paid, {"canceled_code_is_never_the_round", "single_paid_code_is_checked"}),
@@ -335,7 +387,7 @@ _paid_unknown = _status_roles("{'1': 'open', '2': 'canceled'}")
     (_no_unknown_stop, {"code_without_a_status_is_never_picked",
                         "status_outside_the_enum_blocks_the_pick_of_its_sibling"}),
 ])
-def test_the_golden_is_red_when_a_guard_or_the_comparison_is_reverted(tmp_path, mutate, red):
+def test_the_golden_is_red_when_a_guard_or_amount_binding_is_reverted(tmp_path, mutate, red):
     code, failed = _golden_failures(tmp_path, mutate)
     assert code == 1
     assert red <= failed, failed
@@ -355,7 +407,7 @@ def test_vaccine_conclusions_are_keyed_by_the_payment_flag():
     }
     overlay = json.loads((W2.parent / "authoring" / W2.name).read_text())
     authored = overlay["workflows"][INC11]
-    assert authored["version"] == _workflow()["version"] == "2.1.0"
+    assert authored["version"] == _workflow()["version"] == "2.1.1"
     assert authored["result_steps"] == _workflow()["definition"]["result_steps"]
     steps = _steps()
     assert all(value == steps[sid][key] for sid, step in authored["steps"].items()
@@ -394,6 +446,44 @@ def _run_vaccine_case(case_id):
     run_id = engine._start({"workflow_id": f"{INC11}.{TENANT}", "inputs": case["trigger"]["inputs"]},
                            "finance.lead").json()["run_id"]
     return engine.runs[run_id]
+
+
+@pytest.mark.parametrize(("case_id", "payment_status", "selected_code", "is_paid", "payment_check"), [
+    (PAID_STATUS_CASE, 4, "PC-MOCK-1102", True, "payment_recorded"),
+    ("equal_boundary_is_within_not_an_error", 1, "PC-MOCK-1101", False, "payment_not_recorded"),
+], ids=["paid", "pending"])
+def test_rsa_payment_status_keeps_amount_unknown(monkeypatch, case_id, payment_status, selected_code,
+                                                 is_paid, payment_check):
+    from services.tests._golden_fake_engine import GoldenMocks
+
+    if payment_status == 1:
+        read = GoldenMocks.run
+
+        def pending_order(self, server, tool, arguments, **kw):
+            result = read(self, server, tool, arguments, **kw)
+            return {**result, "payment": 1} if tool == "getVaccineOrderByTicket" else result
+
+        monkeypatch.setattr(GoldenMocks, "run", pending_order)
+
+    run = _run_vaccine_case(case_id)
+    assert run["status"] == "succeeded", run["error"]
+    outputs = run["outputs"]
+    order, = outputs[ORDER]["items"]
+    assert order["payment"] == order["orderPayments"][0]["paymentStatus"] == payment_status
+    fold, = outputs[FOLD]["rows_derived"]["records"]
+    assert fold["payment_code"] == selected_code
+    facts, = outputs[FACTS]["rows_derived"]["records"]
+    assert facts["is_payment"] is is_paid and facts["check_id"] == payment_check
+    assert facts["amount_rsa"] is None and facts["over_by"] is None and facts["over"] == "unknown"
+    decision, = outputs[DETECT]["decisions"]
+    assert decision["check_id"] == "amount_unknown"
+    assert outputs["s03f_evidence"]["report"]["ref"]
+    handoff = outputs["s03c_handoff"]
+    assert handoff["target_workflow"] == "wf_ams_w1_02"
+    note = handoff["inputs"]["ticket_note"]
+    amount_clause = note.split("Số tiền của đợt", 1)[1].split(";", 1)[0]
+    assert f"{payment_status} đ" not in amount_clause
+    assert "vượt" not in note and AMOUNT_CLAUSE in note
 
 
 def test_vaccine_handles_an_order_read_error_and_an_inconclusive_gateway():
@@ -465,14 +555,14 @@ def test_vaccine_evidence_and_reply_reach_the_existing_jira_workflows():
     from services.tests import test_s1_w1_pack as w1
     from services.tests._golden_fake_engine import GoldenEngine, GoldenMocks
 
-    uc = _run_vaccine_case("inconclusive_money_check_still_hands_off")
+    uc = _run_vaccine_case(PAID_STATUS_CASE)
     assert uc["status"] == "succeeded", uc["error"]
     handoff = uc["outputs"]["s03c_handoff"]
     sent = handoff["inputs"]
     report = uc["outputs"]["s03f_evidence"]["report"]
     assert sent["evidence_ref"] == report["ref"]
     assert sent["evidence_filename"] == report["deliverables"][0]["filename"]
-    assert "Chưa đủ số để đối chiếu" in sent["ticket_note"]
+    assert sent["ticket_note"] == _decisions(PAID_STATUS_CASE)["outputs.s03c_handoff.inputs.ticket_note"]
     w1_02, w1_04 = f"wf_ams_w1_02.{TENANT}", f"wf_ams_w1_04.{TENANT}"
     definitions = compile_workflows(w1._pack(), TENANT)
     check_declared_inputs(definitions[w1_02].definition, sent)
@@ -496,6 +586,10 @@ def test_vaccine_evidence_and_reply_reach_the_existing_jira_workflows():
     response = engine._decide(approval["approval_id"], {"status": "approved"}, "ams.approver")
     assert response.status_code == 200, response.text
     assert run["status"] == "succeeded", run["error"]
+    comment, = [write["arguments"]["comment_body"] for write in mocks.state("jira-write").stats()["writes"]
+                if write["tool"] == "jira-write.jira_add_comment"]
+    assert AMOUNT_CLAUSE in comment
+    assert "4 đ" not in comment and "vượt" not in comment
     fields = run["outputs"]["s02e_transform"]["rows_derived"]["records"][0]["fields"]
     assert fields["customfield_10530"] == [{"id": "31020"}] and fields["assignee"] == {"name": "AnhBLV1"}
     assert run["outputs"]["s06ka_jira_add_attachment"]["succeeded"] == 1
@@ -521,3 +615,14 @@ def test_vaccine_evidence_and_reply_reach_the_existing_jira_workflows():
                if sid.endswith("_jira_transition"))
     body = reply_run["outputs"]["s01b_reply_check"]["rows_derived"]["records"][0]["reply_text"]
     assert sent["reply_result"] in body and sent["reply_cause"] in body
+
+
+def test_the_broken_golden_fails_only_on_the_verdict(tmp_path, monkeypatch):
+    """#2701: the deliberately broken case is red for ONE reason, the verdict, never another field."""
+    code, scores = _run(tmp_path, GOLDEN / f"{INC11}_broken.jsonl", TENANT,
+                        **_doubles(monkeypatch, INC11))
+    assert code == 1
+    case, = scores["cases"]
+    assert case["error"] is None
+    assert [field["path"] for field in case["failed_fields"]] == [
+        "outputs.s03a_detect.decisions.0.check_id"]
