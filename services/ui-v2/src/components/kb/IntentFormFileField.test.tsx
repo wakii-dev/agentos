@@ -14,6 +14,7 @@ import { IntentFormCard } from "@/components/kb/IntentFormCard";
 import { formSubmission } from "@/components/kb/intentFormModel";
 import { call } from "@/lib/http";
 import type { KbFormCard, KbFormField } from "@/lib/kbTypes";
+import { spyDownloads } from "@/test/downloadKit";
 
 vi.mock("@/lib/http", async (orig) => ({ ...(await orig<typeof import("@/lib/http")>()), call: vi.fn() }));
 
@@ -42,17 +43,17 @@ beforeEach(() => {
 
 describe("Ô tệp thẻ form chat — file mẫu (R-5)", () => {
   it("có sample ⇒ nút \"Tải file mẫu\" + tên tệp; bấm ⇒ xin link ở route sample, không điền ô", async () => {
-    const tab = { location: { href: "" }, opener: {}, close: vi.fn() } as unknown as Window;
-    const open = vi.spyOn(window, "open").mockReturnValue(tab);
+    const dl = spyDownloads();
     const user = userEvent.setup();
     const onUploaded = renderField(FIELD);
     expect(screen.getByText(SAMPLE.filename)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: `Tải file mẫu ${SAMPLE.filename}` }));
-    await waitFor(() => expect(tab.location.href).toBe("https://files.test/sample?sig=1"));
+    await waitFor(() => expect(dl.hrefs).toEqual(["https://files.test/sample?sig=1"]));
+    expect(dl.open).not.toHaveBeenCalled();
     expect(call).toHaveBeenCalledWith(LINK);
     expect(onUploaded).not.toHaveBeenCalled();
     expect(screen.queryByText(/Đã tải lên|Đã có tệp/)).toBeNull();
-    open.mockRestore();
+    dl.restore();
   });
 
   it("không có sample ⇒ không có nút tải file mẫu", () => {

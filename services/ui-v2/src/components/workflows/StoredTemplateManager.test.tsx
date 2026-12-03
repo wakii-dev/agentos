@@ -11,6 +11,7 @@ import * as load from "@/lib/artifactPreview/load";
 import type { PreviewSource } from "@/lib/artifactPreview/source";
 import { workflowTemplatesApi, type StoredTemplateVersion, type StoredTemplatesView } from "@/lib/workflowTemplatesApi";
 import type { WorkflowInput } from "@/lib/types";
+import { spyDownloads } from "@/test/downloadKit";
 
 vi.mock("@/lib/workflowTemplatesApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/workflowTemplatesApi")>();
@@ -137,14 +138,14 @@ describe("StoredTemplateManager — file mẫu (spec run-input-sample-file R-2)"
   it("xem/tải một phiên bản file mẫu đi qua route sample", async () => {
     vi.mocked(workflowTemplatesApi.list).mockResolvedValue(view([version(1)]));
     vi.mocked(call).mockResolvedValue({ url: "https://files.test/s" });
-    const tab = { location: { href: "" }, opener: {}, close: vi.fn() } as unknown as Window;
-    const open = vi.spyOn(window, "open").mockReturnValue(tab);
+    const dl = spyDownloads();
     const user = userEvent.setup();
     renderSample();
     await screen.findByText(/File mẫu: phiên bản 1/);
     await user.click(screen.getAllByRole("button", { name: "Tải về mau-v1.xlsx" })[0]);
-    await waitFor(() => expect(tab.location.href).toBe("https://files.test/s"));
+    await waitFor(() => expect(dl.hrefs).toEqual(["https://files.test/s"]));
+    expect(dl.open).not.toHaveBeenCalled();
     expect(call).toHaveBeenCalledWith("/workflows/wf_1/stored-templates/mau/versions/1/download-url?role=sample");
-    open.mockRestore();
+    dl.restore();
   });
 });

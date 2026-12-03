@@ -44,21 +44,16 @@ export async function settle(page: Page, runId: string, settleMs: number): Promi
 }
 
 /**
- * Bấm nút tải: nút mở một tab rồi trỏ tab tới link ký sẵn (`useFileDownload`) ⇒ trình duyệt tải
- * file. Trả số byte của file đã tải. Nghe "download" ngay khi tab mới xuất hiện (trước khi link
- * được gán — link chỉ có sau một lượt gọi API), nên không lỡ sự kiện.
+ * Bấm nút tải: nút xin link ký sẵn rồi tải ngay trên trang (`useFileDownload`, không mở tab) ⇒
+ * trình duyệt tải file. Trả số byte của file đã tải; nút không được mở thêm tab nào.
  */
 export async function downloadedBytes(page: Page, button: Locator): Promise<number> {
-  const started = page.context().waitForEvent("page").then(async (tab) => ({
-    tab, download: await tab.waitForEvent("download", { timeout: 60_000 }),
-  }));
+  const tabsBefore = page.context().pages().length;
+  const started = page.waitForEvent("download", { timeout: 60_000 });
   await button.click();
-  const { tab, download } = await started;
-  try {
-    return statSync(await download.path()).size;
-  } finally {
-    await tab.close().catch(() => undefined);
-  }
+  const download = await started;
+  expect(page.context().pages().length, "nút tải không mở tab mới").toBe(tabsBefore);
+  return statSync(await download.path()).size;
 }
 
 /** Form chạy: chọn tệp danh sách ký, kiểm nút «Báo lỗi» không đè «Chạy», chạy ⇒ id lượt chạy. */
