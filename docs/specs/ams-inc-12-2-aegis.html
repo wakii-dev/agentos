@@ -91,7 +91,7 @@
   <h1>INC-12.2 qua aegis: giao dịch thu hộ đã thu tiền nhưng Pending, chưa có kết quả cuối</h1>
   <div class="sub">
     Spec slug <code>ams-inc-12-2-aegis</code> · GitLab Issue <code>#2579</code> · Workflow mới <code>wf_ams_inc_12_2</code> (pack <code>ams-w3-finance-reconciliation</code>) · Born 2026-11-30 ·
-    <span class="gate">Bản nháp 10 (nguồn đọc: API danh sách PIM <code>pis-portal</code>) — 02/12/2026</span>
+    <span class="gate">Bản nháp 11 (nguồn đọc: API danh sách PIM <code>pis-portal</code>; cập nhật theo E2E CI) — 03/12/2026</span>
   </div>
 
   <div class="callout warn-box">
@@ -100,7 +100,7 @@
       <li>Nguồn đọc PIS của <b>INC-12.2</b> đổi sang <code>pis-portal</code> <code>POST /api/transaction/get-status-order-service-transaction-by-filter</code> (màn PIM «Quản lý tình trạng đơn hàng»). Thiết kế mới ở <b>§Design.0</b>; chỗ nào trong spec còn ghi V3 / <code>getTransactionByCode</code> / <code>not_found_v3</code> thì đọc theo bảng ánh xạ §Design.0.8. <b>Khi §Design.0 khác phần còn lại, §Design.0 thắng.</b></li>
       <li><b>INC-12.4: chưa làm</b> (Owner thấy luật hiện tại chưa đúng). Các dòng luật 12.4 trong spec giữ nguyên chữ Nháp 9 chỉ để tham chiếu, <b>không triển khai, không thiết kế lại</b> trong Nháp 10 (xem mục «INC-12.4 — chưa làm»).</li>
       <li>Tool PIS v3 cũ <code>ict-pis-read getTransactionByCode</code> <b>giữ nguyên</b> tới khi đường mới chạy được trên CI.</li>
-      <li>Đường mới <b>chưa dùng được hôm nay</b>: chờ ICT cho route Kong nội bộ CI, tên service Catalyst và quyền PIM cho Monitor (tin gửi ICT ở <code>tmp/inc122-ctx/out/tin-gui-ICT-pis-portal.md</code>).</li>
+      <li><b>Nháp 11 (03/12):</b> đường mới <b>đã chạy trên CI</b>. Aegis <code>main</code> đã bật upstream CI <code>http://ci-kong.ict.frt.local/ict-pis-portal</code> (commit <code>d8b4031b</code>, trong <code>!469</code> merge <code>fda30915</code>, deliver CI 02/12; MCP server <code>ict-pis-portal-read@1.0.0</code>). E2E CI 03/12 lượt 6 (<code>FADS-53067</code>, <code>run_6bd464b370e64741</code>) gọi thật qua route này và đạt. PROD chưa kiểm.</li>
     </ul>
   </div>
 
@@ -190,7 +190,7 @@
           (3) Bảng mã trạng thái → tên (nguồn <code>PISTransactionStatus.cs</code> + <code>ams_w3_pis_status</code>; mã 5, 7, 8, 10–13 CHƯA KIỂM với enum core); giờ <code>dd/MM/yyyy HH:mm:ss</code> hiển thị «(giờ theo PIM)».
           (4) 200 rỗng / 0 dòng khớp chính xác ⇒ <code>not_found_pim → ams_choose</code>; nhiều dòng khớp chính xác ⇒ <code>ams_choose</code> (đổi từ <code>lookup_error</code>); 404 ⇒ <code>lookup_error</code> (bỏ <code>x-agentos-absent-on</code> cho nguồn mới).
           (5) Đối chiếu luật Nháp 9: thiếu <code>transactionStatusName</code>, <code>version</code>, <code>isPayment</code>/<code>remaining</code> — xử lý ở §Design.0.8; luật nghiệp vụ 12.2 giữ nguyên.
-          (6) Aegis: thư mục API mới cho <code>pis-portal</code>, <code>lc-sso-user</code>/<code>fsh</code>, chỉ <code>ci-kong.ict.frt.local/&lt;route chờ ICT&gt;</code> (không <code>ci-gateway.ict.frt.vn</code>), 1 tool <code>POST</code> <code>readOnly</code> (tiền lệ <code>findIamUserAccess</code>), <code>upstreamsPaused</code> tới khi có route; tool v3 cũ giữ nguyên.
+          (6) Aegis: thư mục API mới cho <code>pis-portal</code>, <code>lc-sso-user</code>/<code>fsh</code>, chỉ <code>ci-kong.ict.frt.local/&lt;route chờ ICT&gt;</code> (không <code>ci-gateway.ict.frt.vn</code>), 1 tool <code>POST</code> <code>readOnly</code> (tiền lệ <code>findIamUserAccess</code>); tool v3 cũ giữ nguyên. <i>(Nháp 11: route đã có, <code>ci-kong.ict.frt.local/ict-pis-portal</code>; câu «<code>upstreamsPaused</code> tới khi có route» của Nháp 10 đã bỏ.)</i>
           (7) Quyền PIM cho Monitor (nghĩa <code>;</code> CHƯA KIỂM). (8) INC-12.4 ghi «chưa làm»; thêm mục «Cần owner xem khi duyệt».
           <span class="gate">Chưa duyệt</span>
         </td>
@@ -199,6 +199,16 @@
         <td>2026-12-02</td>
         <td>
           <b>Bản nháp 10 + AD-79 (phương án B, lệch §Design.0.1)</b> khi code (#2579): <code>input_schema</code> của tool <code>findTransactionStatusByCode</code> bỏ <code>pattern</code> / <code>minLength: 24</code> (chỉ <code>type</code> + <code>minLength: 1</code> + <code>maxLength: 40</code>) vì kiểm thử hợp đồng của nền tảng không sinh được mẫu khớp pattern; <code>s00b</code> chặn đúng pattern + độ dài 24–40 + cấm <code>\r\n</code> trước mọi lời gọi. Không đổi luật nghiệp vụ, không đổi hợp đồng aegis. Xem §7 AD-79.
+          <span class="gate">Chưa duyệt</span>
+        </td>
+      </tr>
+      <tr>
+        <td>2026-12-03</td>
+        <td>
+          <b>Bản nháp 11</b> (nền: Nháp 10 + AD-79 đã duyệt, SHA-256 <code>a226814e5574…</code>), theo kết quả E2E CI 03/12. Không đổi luật kết luận, câu chữ comment, bảng, ảnh bằng chứng.
+          <br>(1) Route aegis: bỏ các câu «route Kong ICT nội bộ CI chờ ICT / <code>upstreamsPaused</code> tới khi có route»; aegis <code>main</code> đã bật upstream CI <code>http://ci-kong.ict.frt.local/ict-pis-portal</code> (commit <code>d8b4031b</code>, <code>!469</code> merge <code>fda30915</code>, deliver CI 02/12; <code>ict-pis-portal-read@1.0.0</code>); E2E CI 03/12 lượt 6 (<code>FADS-53067</code>, <code>run_6bd464b370e64741</code>) gọi thật và đạt; scope <code>PISPortalAPI</code> đã thông trên CI, PROD chưa kiểm.
+          <br>(2) Checklist triển khai (CI và go-live PROD): thêm 3 bước bắt buộc trước khi chạy ở Verification §3.1 (gắn kết nối Jira cho <code>s00a_jira_get_issue</code>, <code>ib_get_issue</code>, <code>s02a_jira_get_attachment</code>; phát hành bằng <code>POST /api/workflows/&lt;id&gt;/publish</code> khi <code>pack_sync</code> giữ «Đã chạy thử»; cấp <code>ict-pis-portal-read</code> cho <code>UC-AO-001</code> trên Console aegis), dẫn từ §Design.8.3.
+          <br>(3) Số phiên bản: publish bằng API 03/12 đặt <code>1.1.0</code> (<code>wfv_6724a0de46524f92</code>) trong khi pack là <code>1.0.1</code>; đọc code <code>loader.py</code> nhánh «keeps newer version» xác định pack <code>1.0.2</code> sẽ bị bỏ qua; đề xuất lần phát hành kế tiếp <code>1.2.0</code> (&gt; <code>1.1.0</code>), ghi ở «Cần owner xem khi duyệt» OW-10. Không sửa số phiên bản trong pack.
           <span class="gate">Chưa duyệt</span>
         </td>
       </tr>
@@ -484,9 +494,9 @@
 
     <h4>0.6. Aegis: thư mục API mới cho <code>pis-portal</code></h4>
     <ul>
-      <li><b>Thư mục mới</b> <code>kong-routes/apis/&lt;tên service pis-portal trên Catalyst&gt;/</code> (<code>api.yaml</code>, <code>openapi.yaml</code>, <code>tools.yaml</code>) theo luật «Một thư mục = một API backend» <b>[aegis]</b> (<code>expose-api-as-tool.md:16-20</code>, <code>kong-routes/README.md:49</code>). Không thêm vào <code>ict-pis-app-service</code> (service <code>pis-app</code> khác) hay <code>ict-pim-portal</code> (PIM sản phẩm). Tên thư mục và <code>catalyst:</code> ref chờ ICT; <code>ict-pis-portal</code> chỉ là phỏng đoán, CHƯA KIỂM.</li>
+      <li><b>Thư mục mới</b> <code>kong-routes/apis/&lt;tên service pis-portal trên Catalyst&gt;/</code> (<code>api.yaml</code>, <code>openapi.yaml</code>, <code>tools.yaml</code>) theo luật «Một thư mục = một API backend» <b>[aegis]</b> (<code>expose-api-as-tool.md:16-20</code>, <code>kong-routes/README.md:49</code>). Không thêm vào <code>ict-pis-app-service</code> (service <code>pis-app</code> khác) hay <code>ict-pim-portal</code> (PIM sản phẩm). Nháp 11: route Kong ICT nội bộ CI là <code>ict-pis-portal</code>, MCP server <code>ict-pis-portal-read@1.0.0</code> (aegis <code>main</code>, commit <code>d8b4031b</code>, <code>!469</code>).</li>
       <li><code>auth: lc-sso-user</code>, <code>tenants: [fsh]</code>, <code>ratePerMinute: 60</code> (như <code>ict-pis-app-service</code>).</li>
-      <li><b>Upstream chỉ CI qua Kong ICT nội bộ:</b> <code>ci: http://ci-kong.ict.frt.local/&lt;route chờ ICT&gt;</code>. <b>Không</b> dùng <code>ci-gateway.ict.frt.vn</code> (Cloudflare; mọi lượt gọi từ Kong AI CI nhận «failure to get a peer from the ring-balancer», loại theo aegis <code>!82</code> / <code>#69</code>, tiền lệ <code>apis/ict-be-rsa-v2-service/api.yaml:15</code> <b>[aegis]</b>). Không PROD. Khi chưa có route: tắt bằng <code>upstreamsPaused: &lt;lý do&gt;</code> như tiền lệ <code>ict-pim-portal</code> (<code>README.md:74,101</code> <b>[aegis]</b>), không đoán route.</li>
+      <li><b>Upstream chỉ CI qua Kong ICT nội bộ:</b> <code>ci: http://ci-kong.ict.frt.local/ict-pis-portal</code> (đã bật trên aegis <code>main</code>: commit <code>d8b4031b</code>, trong <code>!469</code> merge <code>fda30915</code>, deliver CI 02/12; E2E CI 03/12 lượt 6 <code>FADS-53067</code> / <code>run_6bd464b370e64741</code> gọi thật qua route này và đạt). <b>Không</b> dùng <code>ci-gateway.ict.frt.vn</code> (Cloudflare; mọi lượt gọi từ Kong AI CI nhận «failure to get a peer from the ring-balancer», loại theo aegis <code>!82</code> / <code>#69</code>, tiền lệ <code>apis/ict-be-rsa-v2-service/api.yaml:15</code> <b>[aegis]</b>). Không PROD.</li>
       <li><b>Tầng:</b> <code>pis-portal</code> là tầng portal gọi xuống <code>pis-core</code>, hợp luật «chỉ gọi tầng ứng dụng» (<code>expose-api-as-tool.md:62</code>); namespace Catalyst CHƯA KIỂM.</li>
       <li><b>Một MCP server đọc</b> <code>ict-pis-portal-read</code> (<code>dataClass: [pii]</code>, mục 0.3), <b>một tool</b>:
         <pre>tools:
@@ -507,7 +517,7 @@
       select: "&lt;như mục 0.3&gt;"</pre></li>
       <li><b>POST làm tool đọc:</b> luật aegis cho phép khi khai <code>readOnly: &lt;lý do&gt;</code>; operation khác GET phải khai đúng một trong <code>readOnly</code>/<code>writes</code> <b>[aegis]</b> (<code>expose-api-as-tool.md:326,348-350</code>). Tiền lệ đã merge: <code>findIamUserAccess</code> (<code>POST</code>, <code>readOnly</code>, <code>pageSize</code> khóa bằng <code>fixed</code>, <code>expose-api-as-tool.md:415-433</code>) và <code>apis/ict-fulltext-search-service/tools.yaml:13</code>. Đã kiểm trong worktree aegis local, không qua RAI.</li>
       <li><b>Test ghim</b> kiểu <code>tests/ict_pim_portal_read_test.py</code>: đúng 1 operation trong <code>openapi.yaml</code>/allowlist route; không có route ghi của cùng controller (<code>PUT tool-update-status-transaction</code>, <code>PUT update-information-customer</code> <b>[code]</b>); <code>args</code> chỉ <code>keyword</code>; <code>fixed</code> đúng 2 khóa; không có <code>transactionStatus</code>; <code>select</code> đúng 12 khóa + <code>totalCount</code>, 0 trường cắt. Chạy <code>build.py lint</code> + <code>build.py build ci</code> + test đó; MR theo đường review/merge thường của aegis (không xin ngoại lệ).</li>
-      <li><b>Token:</b> khác <code>pis-app</code> (không guard), portal có <code>[Authorize]</code> + quyền PIM ⇒ token lc-sso của người gọi (Monitor, <code>item_actor_sso</code>) phải tới được portal. Kong AI có chuyển <code>Authorization</code> của người gọi tới upstream với <code>lc-sso-user</code> hay không và portal có nhận token frt-identity FPT Shop không: CHƯA KIỂM (tiền lệ <code>ict-pim-portal</code> từng trả 403 cho phiên SSO Monitor, ghi nhận 25/11, chưa kiểm lại).</li>
+      <li><b>Token:</b> khác <code>pis-app</code> (không guard), portal có <code>[Authorize]</code> + quyền PIM ⇒ token lc-sso của người gọi (Monitor, <code>item_actor_sso</code>) phải tới được portal. Kong AI có chuyển <code>Authorization</code> của người gọi tới upstream với <code>lc-sso-user</code> hay không và portal có nhận token frt-identity FPT Shop không: CHƯA KIỂM (tiền lệ <code>ict-pim-portal</code> từng trả 403 cho phiên SSO Monitor, ghi nhận 25/11, chưa kiểm lại). <b>Nháp 11:</b> scope <code>PISPortalAPI</code> đã thông trên CI qua E2E 03/12 lượt 6 (<code>FADS-53067</code>, <code>run_6bd464b370e64741</code>); PROD chưa kiểm.</li>
       <li><b>Tool PIS v3 cũ</b> <code>ict-pis-read getTransactionByCode</code> (<code>ict-pis-app-service</code>) <b>giữ nguyên</b>, không sửa, không xóa tới khi đường mới qua cổng QC trên CI; Nháp 10 không đề xuất gỡ.</li>
     </ul>
 
@@ -540,7 +550,7 @@
 
     <h4>0.9. Thay đổi Tasks</h4>
     <ul>
-      <li><b>T-2 (aegis):</b> thay bằng thư mục mới mục 0.6 (1 tool <code>POST</code> <code>readOnly</code>, <code>upstreamsPaused</code> tới khi ICT cho route), không đụng <code>ict-pis-app-service</code>. Chặn bởi câu trả lời ICT (route, tên Catalyst, quyền).</li>
+      <li><b>T-2 (aegis):</b> thay bằng thư mục mới mục 0.6 (1 tool <code>POST</code> <code>readOnly</code>), không đụng <code>ict-pis-app-service</code>. Nháp 11: đã xong trên CI (upstream <code>ci-kong.ict.frt.local/ict-pis-portal</code>, commit <code>d8b4031b</code>, <code>!469</code>).</li>
       <li><b>T-4 (AgentOS library):</b> thêm <code>mcp_ict_pis_portal_read_find_transaction_status_by_code@1.0.0</code> (<code>input_schema</code>/<code>output_schema</code> mục 0.1, 0.4) + fixture mock phủ đủ 7 hàng mục 0.4 (gồm dòng khớp đuôi không chính xác, nhiều dòng khớp chính xác, <code>totalCount &gt; len(items)</code>). Giữ entry v3 cũ.</li>
       <li><b>T-5/T-6:</b> <code>s04b</code> lọc khớp chính xác, đổi tên trường, bảng tên trạng thái, luật giờ mới; chỉ route <code>INC-12.2</code>; golden 12.4 chuyển sang ca «<code>30298*</code> ⇒ <code>ams_choose</code>».</li>
       <li><b>T-8 (QC):</b> cổng QC 1 mã <code>type=5</code> thật bằng phiên Monitor phải ra đúng trạng thái và giờ như màn PIM trước khi bật route.</li>
@@ -1097,6 +1107,7 @@
 
     <h4>8.3. Phạm vi PROD (Out of Scope — Owner quyết định sau)</h4>
     <p>MR triển khai spec này <b>KHÔNG</b> thêm route hay upstream PROD cho <code>ict-pis-app-service</code>. Nếu Owner quyết định đưa lên PROD sau, cần mở MR riêng và đáp ứng gọn 5 điều kiện tiên quyết: (1) Quyết định chính thức của Owner về việc dùng V3 trên PROD sau kết quả QC E2E CI; (2) Catalyst ref (<code>aegis#379</code>); (3) Cấu hình upstream PROD trên Aegis (<code>prod-hosts.txt</code>, <code>x-a0.prod</code>, <code>timeoutsSource</code>); (4) Xác minh scope <code>onehub-identity-api</code> trên Keycloak <code>ain-prod</code>; (5) Smoke test chỉ-đọc trên PROD trước khi bật quét tự động.</p>
+    <p><b>Nháp 11:</b> go-live PROD (và mỗi lần cài trên CI) phải làm đủ 3 bước bắt buộc ở Verification §3.1 trước khi chạy: gắn kết nối Jira từng bước, phát hành quy trình, cấp <code>ict-pis-portal-read</code> cho use case trên Console aegis.</p>
 
     <h3>9. Ngân sách trần 5.000 phần tử, Ngân sách <code>ticket_note ≤ 3.900</code>, Rủi ro tồn dư &amp; Mẫu Comment Jira chuẩn V3 (B.5)</h3>
     <ul>
@@ -1271,6 +1282,12 @@
       <li><b>Ca chưa có mã sống trên CI (ghi rõ <code>CHƯA KIỂM ĐƯỢC</code> trên báo cáo E2E CI và khóa chặt bằng golden/unit test ở T-6):</b> <code>12.4</code> (<code>30298*</code>) ở <code>status=1</code> (chưa có mã sống trên CI tại 30/11); <code>type=5</code> ở <code>status ∈ {5, 6, 7, 8, 9, 10, 11, 12, 13}</code>; lỗi thật <code>400</code>/<code>5xx</code>/timeout; bản ghi có <code>lastModificationTime</code> naive.</li>
       <li><b>PROD:</b> Ngoài phạm vi spec này (Owner quyết định sau; xem §Design.8.3).</li>
     </ul>
+    <h4>3.1. Checklist triển khai (CI và go-live PROD) — 3 bước bắt buộc trước khi chạy (Nháp 11)</h4>
+    <ol>
+      <li><b>Gắn kết nối Jira cho từng bước.</b> Chủ sở hữu quy trình gắn kết nối Jira cho mọi bước dùng <code>skill_owner_secret</code> của <code>wf_ams_inc_12_2.&lt;tenant&gt;</code> (<code>s00a_jira_get_issue</code>, <code>ib_get_issue</code>, <code>s02a_jira_get_attachment</code>) ở trang chi tiết quy trình, mục «Kết nối hệ thống của từng bước». Quy trình mới không kế thừa kết nối của quy trình khác. Trên CI đã gắn «jira AMS» (giống INC-12.1).</li>
+      <li><b>Quy trình ở trạng thái «Đã phát hành».</b> Nếu lúc cài thiếu kết nối, <code>pack_sync</code> giữ quy trình ở «Đã chạy thử»; gắn kết nối sau không tự phát hành. Khi đó W1-01 dừng «chưa được áp dụng cho dự án …» (<code>target_cause=not_published</code>). Quy trình cài từ pack không có nút phát hành trên giao diện: phát hành bằng <code>POST /api/workflows/&lt;id&gt;/publish</code> (người có quyền <code>workflow.publish</code>). Lưu ý số phiên bản do lời gọi này đặt: xem «Cần owner xem khi duyệt» OW-10.</li>
+      <li><b>Cấp server MCP cho use case trên Console aegis.</b> Ở Ma trận quyền, cấp server <code>ict-pis-portal-read</code> cho use case của AgentOS (CI: <code>UC-AO-001</code>). Thiếu thì authz-svc trả 403 và AgentOS ghi câu «Monitor … không có quyền xem đơn …» dù Monitor có quyền trên PIM.</li>
+    </ol>
   </section>
 
   <!-- ═══════════════════════════════════════════════════════════════════
@@ -1285,7 +1302,7 @@
   <section class="card">
     <table>
       <tr><th>ID</th><th>Điểm</th><th>Đề xuất trong Nháp 10</th></tr>
-      <tr><td><b>OW-1</b></td><td>Đường mới phụ thuộc ICT (route Kong nội bộ CI, tên Catalyst, quyền PIM, token lc-sso). Tới khi có, INC-12.2 không chạy được.</td><td>Giữ tool v3 cũ; Owner gửi tin ICT; không bật route 12.2 trước cổng QC đường mới. Có muốn chạy tạm 12.2 trên v3 (Nháp 9) trong lúc chờ không: Owner chọn.</td></tr>
+      <tr><td><b>OW-1</b></td><td>Đường mới phụ thuộc ICT (route Kong nội bộ CI, tên Catalyst, quyền PIM, token lc-sso). Nháp 11: trên CI đã có route <code>ict-pis-portal</code> và đã chạy đạt (E2E 03/12 lượt 6, <code>FADS-53067</code>); PROD chưa kiểm.</td><td>Giữ tool v3 cũ; Owner gửi tin ICT; không bật route 12.2 trước cổng QC đường mới. Có muốn chạy tạm 12.2 trên v3 (Nháp 9) trong lúc chờ không: Owner chọn.</td></tr>
       <tr><td><b>OW-2</b></td><td>Ticket có mã <code>30298*</code> khi 12.4 chưa làm.</td><td>Chỉ route <code>INC-12.2</code>; mã <code>30298*</code> lọt vào ⇒ <code>ams_choose</code>.</td></tr>
       <tr><td><b>OW-3</b></td><td>Tra theo mã đơn 24 số (keyword nhận được).</td><td>Tool nhận cả hai dạng; <code>s00b</code> vẫn chỉ trích mã GD FRT như R-1. Mở trích mã đơn từ ticket: Owner chọn.</td></tr>
       <tr><td><b>OW-4</b></td><td>Giữ <code>internalReferenceCode</code>, <code>partnerTransactionCode</code> (báo cáo khảo sát xếp nhạy cảm).</td><td>Giữ theo brief (cần cho khớp chính xác); <code>dataClass: [pii]</code>; ra Jira chỉ mã GD FRT như Nháp 9.</td></tr>
@@ -1294,6 +1311,13 @@
       <tr><td><b>OW-7</b></td><td><code>maxResultCount</code>.</td><td><code>10</code> (bằng màn PIM; §Design.0.1).</td></tr>
       <tr><td><b>OW-8</b></td><td>Giao dịch <code>SOM</code> / <code>isShow=false</code> bị ẩn ⇒ rỗng.</td><td>Rỗng ⇒ <code>ams_choose</code>, không kết luận lỗi; chờ ICT trả lời type 5 có rơi vào không.</td></tr>
       <tr><td><b>OW-9</b></td><td>Giờ hiển thị «(giờ theo PIM)» thay cho «(UTC+7)».</td><td>Như §Design.0.5; QC đối chiếu màn PIM.</td></tr>
+      <tr><td><b>OW-10</b> <i>(Nháp 11, rủi ro)</i></td><td><b>Số phiên bản lệch giữa server và pack.</b> Phát hành bằng API ngày 03/12 trên CI: server đặt <code>1.1.0</code> cho <code>wf_ams_inc_12_2.fptshop</code> (<code>wfv_6724a0de46524f92</code>), pack trên <code>ci</code> là <code>1.0.1</code> (nội dung giống <code>1.0.1</code>).
+        <br><b>Đã kiểm (đọc code):</b>
+        (a) Route publish gọi <code>publish_version</code> không truyền <code>version</code> (<code>services/api/_workflows_publish.py:119-121</code>) ⇒ <code>ver = version or next_version_for(...)</code> (<code>services/runtime/workflow_versions/publish.py:173</code>) = tăng MINOR của bản lớn nhất (<code>publish.py:59-61</code>, <code>semver.py:93-103</code>, <code>semver.py:67-79</code>): <code>1.0.1 → 1.1.0</code>. <code>set_published</code> dời <code>current_version_id</code>/<code>version</code> sang bản đó (<code>services/api/_workflows_publish.py:122-125</code>, <code>services/runtime/workflow_versions/published.py:182-187</code>).
+        (b) Lần cài pack sau, <code>_newer_current</code> so semver (bỏ build metadata) bản đang là current với bản pack: <code>semver.parse(current) &gt; semver.parse(version)</code> (<code>services/runtime/workforce_seed/loader.py:222-231</code>, <code>semver.py:54-59</code>). Pack <code>1.0.2</code> &lt; <code>1.1.0</code> ⇒ <code>newer = "1.1.0"</code> (<code>loader.py:266</code>): hàng <code>workflows</code> giữ <code>status</code>, <code>version</code>, <code>definition_json</code> cũ (<code>loader.py:282-289</code>, tham số <code>loader.py:306</code>); bản <code>1.0.2</code> chỉ được ghi vào <code>workflow_versions</code> (<code>loader.py:308-320</code>); <code>current_version_id</code> không dời và usage strategy không ghi (<code>loader.py:323-332</code>, log «keeps newer version»). <b>Kết luận: pack <code>1.0.2</code> bị bỏ qua</b> — quy trình vẫn chạy định nghĩa của <code>1.1.0</code> (= <code>1.0.1</code>).
+        (c) Pack đặt đúng <code>1.1.0</code>: đã có hàng <code>1.1.0</code> với hash khác ⇒ <code>PackValidationError</code> «already published with a DIFFERENT definition», cả pack rollback (<code>loader.py:244-256</code>).
+        <br><b>Suy luận (chưa kiểm trên CI):</b> ở ca (b) trạng thái hàng là «published» nên kết quả cài báo <code>published=True</code> (<code>loader.py:334-339</code>, nhánh <code>kept != "tested"</code>), không báo «kept: newer version» (dòng 336-337 chỉ chạy khi chưa published) ⇒ báo cáo pack_sync trông như đã áp dụng dù định nghĩa không đổi. Hash của bản <code>1.1.0</code> có khớp pack <code>1.0.1</code> hay không: chưa đối chiếu DB.</td>
+        <td>Lần phát hành INC-12.2 kế tiếp đặt <code>workflow.version</code> <b>&gt; 1.1.0</b>, đề xuất <b><code>1.2.0</code></b> (không dùng <code>1.0.2</code>, không dùng <code>1.1.0</code>). Trước khi cài, đọc bản lớn nhất của <code>wf_ams_inc_12_2.&lt;tenant&gt;</code> trong <code>workflow_versions</code> trên môi trường đích (mỗi lần bấm publish bằng API lại tăng MINOR); sau khi cài, kiểm <code>current_version_id</code> trỏ đúng bản pack. Spec này không sửa số phiên bản trong pack.</td></tr>
     </table>
   </section>
 
