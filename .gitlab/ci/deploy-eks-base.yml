@@ -1,0 +1,24 @@
+# Dev EKS deploy job body for the SCHEDULED path (spec auto-deploy-eks, #2679): the child pipeline
+# written by scripts/ci/auto-deploy-plan.sh includes this file. It must stay field-for-field equal
+# to the manual `deploy-eks` job in .gitlab-ci.yml (minus `rules`) — enforced by
+# scripts/ci/tests/test_auto_deploy_gate.py::test_child_deploy_job_matches_manual_deploy_eks.
+# Not included by .gitlab-ci.yml: the assurance contract (scripts/ci/assurance_ci.py) admits one
+# include only (prod-cd.yml).
+.deploy-eks-base:
+  stage: deploy
+  tags: [agentos]          # AgentOS's own runner (#1593); works on a shell OR docker executor:
+  image: python:3.12-bookworm   # used by a docker executor (bash, curl, git, tar, python3); a shell one ignores it
+  resource_group: eks-dev  # serialises every dev EKS deploy, manual or scheduled
+  interruptible: false
+  variables:
+    GIT_DEPTH: "1"
+  before_script:
+    - bash scripts/ci/ci-tools.sh "$CI_PROJECT_DIR/.ci-tools"   # pinned + sha256-checked clients
+    - export PATH="$CI_PROJECT_DIR/.ci-tools/bin:$PATH" DOCKER_CLI_PLUGIN_DIR="$CI_PROJECT_DIR/.ci-tools/cli-plugins"
+  script:
+    - bash scripts/ci/deploy-eks.sh
+  after_script:
+    - rm -rf "$CI_PROJECT_DIR/.ci-tools"
+  environment:
+    name: dev-eks            # protected environment on GitLab: only its allowed deployers can run it
+    url: https://ci-agentos.frt.vn   # = DEV_EKS_HOST (scripts/lib/dev-eks.sh)
