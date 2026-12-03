@@ -428,7 +428,11 @@ def test_the_fpt_shop_twin_is_the_same_contract_without_the_long_chau_name(mock,
     ict_only = ("contractNumber", "currentContractStartDate")
     assert all(f in row["properties"] and f not in row["required"] for f in ict_only)
     assert not any(f in lc_row["properties"] for f in ict_only)
+    # ICT-only (spec hr-07-fptshop AD-26): the run's creator INS-MOCK-01, the CC 2 of wf_hr_07a_fptshop
+    twin_rows = twin["fixtures"]["default"]["items"]
+    assert [r["employeeCode"] for r in twin_rows if r["employeeCode"].startswith("INS-")] == [
+        "INS-MOCK-01"]
     assert [{k: v for k, v in r.items() if k not in ict_only}
-            for r in twin["fixtures"]["default"]["items"]] == drop
+            for r in twin_rows if not r["employeeCode"].startswith("INS-")] == drop
     assert {k: twin["fixtures"][k] for k in ("__forbidden__", "__none_found__")} == {
         k: tool["fixtures"][k] for k in ("__forbidden__", "__none_found__")}

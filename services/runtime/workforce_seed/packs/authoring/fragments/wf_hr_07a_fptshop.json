@@ -3,16 +3,17 @@
     "FRAGMENT of the factory pack hr-h5-labor-contract-review (authoring/hr-h5-labor-contract-review.json include_workflows): workflow wf_hr_07a_fptshop 'HR-07a FPT Shop - Chuẩn bị file import HĐLĐ lên eContract' (spec docs/specs/hr-07-fptshop.html, B approved 2026-11-30; GitLab #2530). FPT Shop only (tenants fptshop). Long Châu wf_hr_07a 1.8.1 is untouched (AD-7).",
     "Rules are DATA of the FPT Shop mapping file (stored input hdld_mapping, spec D-1…D-4): sheet 'Pháp nhân' (organisation name, document-number suffix, document-name style from the fixed vocabulary ins_sohd | ins_hoten_sohd), sheet 'Hợp đồng' (key (legal entity, contract code) — appendix rows: (legal entity, agent template) — → symbol, agent template, eContract form, months | TV | KXĐ, text written on the contract, block on 2 fixed-term contracts), sheet 'Rule warning HĐ' (current contract → allowed next codes; 'Loại nào cũng được' = any, 'Không được kí tiếp' = none; anything else not a code list ⇒ Bị loại) and sheet 'Chức danh' (key PHAPNHAN + Mã chức danh). The definition holds no contract code, legal-entity name or suffix (test scans it); the six agent templates (one per eContract form layout: HDTV, HDLD12T, HDLD36T, HDKXD, PL CHUC DANH, PL BO NHIEM) are the six branches (D-5); the eContract form of a row is DATA of sheet 'Hợp đồng' (column Template hợp đồng Econtract). Legal entity key = text_replace(fold_text(x), ' ', '') (T-12): 'FPT SHOP' = 'FPTSHOP'.",
     "Source: aegis ict-hr-profile.getEmployeeProfilesByCodes via skill mcp_ict_hr_profile_get_employee_profiles_by_codes@1.1.0 (library-inside, R-4), one call for the batch's non-blank codes; start date read as companyStartDate (R-3). Inside ICT has no legal entity, current-contract number / date or appointment decision ⇒ HR columns (OQ-9, OQ-14). placeOfBirth is read when Inside returns it (aegis select adds it in T-18) and never rejects a row while absent (AD-9). Inside ICT date formats of this endpoint are not measured yet (T-2): read as Long Châu's (dd/MM/yyyy; MM/dd/yyyy HH:mm:ss for currentContractEndDate, idCardIssueDate).",
-    "Run inputs (OQ-15): creator Inside code (head of Tên tài liệu), CC name + email (HDLD12T, HDLD36T, HDKXD, appendices). Số tài liệu = ppxCode (missing ⇒ Bị loại, K-5); So_tai_lieu = <ppxCode>/<ddMMyyyy start | appendix date>/<symbol>/<suffix>. Appendix rows skip the next-contract, salary and 2-contract checks; Ngày hiệu lực PL is the appendix date (PL BO NHIEM: the appointment date, = Ngày ký = Tu_ngay); Thoi_gian_dam_nhiem = whole months from it to the end of appointment + 1 day (dt_year/dt_month/dt_day), remainder days appended.",
+    "Run inputs (OQ-15): creator Inside code (head of Tên tài liệu); CC 1 name + email from sheet 'Chức danh', CC 2 = the run's creator read from Inside by the SSO employee code (1.7.0; HDLD12T, HDLD36T, HDKXD, appendices). Số tài liệu = ppxCode (missing ⇒ Bị loại, K-5); So_tai_lieu = <ppxCode>/<ddMMyyyy start | appendix date>/<symbol>/<suffix>. Appendix rows skip the next-contract, salary and 2-contract checks; Ngày hiệu lực PL is the appendix date (PL BO NHIEM: the appointment date, = Ngày ký = Tu_ngay); Thoi_gian_dam_nhiem = whole months from it to the end of appointment + 1 day (dt_year/dt_month/dt_day), remainder days appended.",
     "Files: one per eContract form — split_by on the form column form_ec (AD-15: the xlsx marker filler drops a split / file-name column that is not a marker, as the Word filler does), file name hr07a-fptshop-<slot>-<form>.xlsx. Template columns follow the BU hidden FORM sheets (row 1 = eContract variable names; a repeated variable gets markers name, name_2, …). HDTV form: signer / stamp phone have no source ⇒ no marker, left blank; no form carries the signer's birth date ⇒ not required (AD-16). No PPX file (OQ-17). Rejected / warning lists as Excel like 07a 1.8.1. No LLM step, no approval.",
     "1.4.0 (2026-12-01, BU chat 01/12 'sửa giúp chị'): danh sách ký 11 cột (Pháp nhân đầu; Mã mẫu PL, Chức danh PL, Mức lương PL); Số HĐLĐ hiện tại / Ngày hiệu lực HĐLĐ lấy từ Inside ICT (contractNumber, currentContractStartDate); Ngày hiệu lực QĐ điền cả ô ngày hiệu lực PL (AD-19, AD-20).",
     "1.5.0 (2026-12-02, BU qua B: 'bậc lương không lấy theo rule nữa mà lấy từ inside qua'): level trên HĐ (HDLD12T, HDLD36T, HDKXD) và PL BO NHIEM = level FPT của Inside ICT (fptLevel, chuẩn hoá '21N' ⇒ '2.1N'; không chuẩn hoá được ⇒ Bị loại V5 như cũ). Bỏ luật R-14 (Khối level mặc định ⇒ 2.1N; BO ≥ 3.2M ⇒ 2.1N) và mọi thứ chỉ phục vụ nó: cột 'Khối level mặc định' của sheet Pháp nhân, cột 'Khối' của sheet Chức danh (không còn bắt buộc, không đọc), luật loại 'Thiếu Khối ở sheet Chức danh' (spec hr-07-fptshop AD-21). Cùng 1.5.0 (BU 02/12: 'tên tài liệu thiếu mã INS người tạo'; spec hr-07-fptshop AD-22, thay AD-18): Tên tài liệu lại bắt đầu bằng mã người tạo HĐ — FPT SHOP <mã>_<số tài liệu>, VIỆT HÀN <mã>_<họ tên>_<số tài liệu> — mã là mã nhân viên (employee_code) của người chạy lượt, đóng dấu bởi server từ token SSO (khoá chạy _initiator_employee_code, session_runner_gate.initiator_identity_inputs), không phải ô nhập. Không có mã (đăng nhập không qua SSO công ty) ⇒ mọi dòng Bị loại nêu cách sửa (e_nguoi_tao), không ra Tên tài liệu thiếu mã.",
     "1.6.0 (BU FPT Shop 2026-12-03, spec hr-07-fptshop AD-23): mọi ngày trong file import eContract ra dd/MM/yyyy (trước là dd-MM-yyyy theo mẫu Long Châu); mức lương HĐ / PL ra chữ có dấu chấm hàng nghìn (luong_hd_ec, luong_cd_ec — vd 5.560.000), số gốc so_muc_luong / so_muc_luong_cd vẫn dùng cho kiểm và so với Inside.",
-    "1.6.1 (BU 03/12): lương trong câu Bị loại / Cảnh báo cũng có dấu chấm hàng nghìn (§muc_luong§ → luong_hd_ec, §muc_luong_cd§ → luong_cd_ec, §luong_inside§ → luong_inside_ec); lương HR nhập sai dạng vẫn hiện nguyên chữ."
+    "1.6.1 (BU 03/12): lương trong câu Bị loại / Cảnh báo cũng có dấu chấm hàng nghìn (§muc_luong§ → luong_hd_ec, §muc_luong_cd§ → luong_cd_ec, §luong_inside§ → luong_inside_ec); lương HR nhập sai dạng vẫn hiện nguyên chữ.",
+    "1.7.0 (BU FPT Shop 2026-12-03, spec hr-07-fptshop AD-26): người được CC. CC 1 lấy từ sheet 'Chức danh' của file quy đổi (cột 'Người CC 1' / 'Email người CC 1', thay 2 cột Người đóng dấu 2 không dùng; BU: FRTBanNhanSu cho cả FPT SHOP và VIỆT HÀN). CC 2 = người chạy lượt (người tạo HĐ): s03b đọc Inside ict-hr-profile theo mã nhân viên SSO của người chạy (_initiator_employee_code), họ tên bỏ dấu viết hoa chữ đầu (vd 'Nguyen Van A'), email fptEmail; Inside không có ⇒ Bị loại e_cc2. Mẫu import HDLD12T, HDLD36T, HDKXD, PL CHUC DANH, PL BO NHIEM có 2 cặp cột 'Tổ chức. Tên / Email người được CC' (marker to_chuc_*_nguoi_duoc_cc và *_2); HDTV không có cột CC. AD-17 hết hiệu lực."
   ],
   "workflow": {
     "id": "wf_hr_07a_fptshop",
-    "version": "1.6.1",
+    "version": "1.7.0",
     "status": "published",
     "domain": "hr",
     "name": "HR-07a FPT Shop - Chuẩn bị file import HĐLĐ lên eContract",
@@ -75,7 +76,7 @@
           "accept": ".xlsx",
           "advanced": false,
           "label": "File quy đổi FPT Shop (4 sheet)",
-          "note": "File của BU gồm sheet 'Pháp nhân' (tên tổ chức, hậu tố, kiểu tên tài liệu), 'Hợp đồng' (pháp nhân, mã → ký hiệu, mẫu Agent, form eContract, thời hạn, chặn 2 HĐ), 'Rule warning HĐ' (HĐ hiện tại → nhóm được ký tiếp) và 'Chức danh' (pháp nhân + mã chức danh → người ký, người đóng dấu). Sửa luật = lưu bản mới của file này."
+          "note": "File của BU gồm sheet 'Pháp nhân' (tên tổ chức, hậu tố, kiểu tên tài liệu), 'Hợp đồng' (pháp nhân, mã → ký hiệu, mẫu Agent, form eContract, thời hạn, chặn 2 HĐ), 'Rule warning HĐ' (HĐ hiện tại → nhóm được ký tiếp) và 'Chức danh' (pháp nhân + mã chức danh → người ký, người đóng dấu, người được CC 1). Sửa luật = lưu bản mới của file này."
         },
         {
           "name": "tpl_hdtv",
@@ -153,7 +154,7 @@
       "steps": [
         {
           "id": "s00_run_inputs",
-          "title": "Mã nhân viên người tạo HĐ (người chạy lượt này) và cột người được CC (để trống)",
+          "title": "Mã nhân viên người tạo HĐ (người chạy lượt này)",
           "type": "ai_generated",
           "depends_on": [],
           "skill_ref": {
@@ -174,14 +175,6 @@
               {
                 "as": "nguoi_tao",
                 "expr": "regex_extract(cell_text(ma_nguoi_tao), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
-              },
-              {
-                "as": "cc_ten",
-                "expr": "''"
-              },
-              {
-                "as": "cc_email",
-                "expr": "''"
               }
             ]
           }
@@ -386,6 +379,109 @@
           },
           "params": {
             "employee_codes": "${s02f_with_code.unmatched.*.ma_nv}"
+          }
+        },
+        {
+          "id": "s03b_creator_inside",
+          "title": "Đọc hồ sơ Inside của người chạy lượt này (người tạo HĐ = người được CC 2)",
+          "type": "ai_generated",
+          "depends_on": [
+            "s00_run_inputs"
+          ],
+          "skill_ref": {
+            "skill_id": "mcp_ict_hr_profile_get_employee_profiles_by_codes",
+            "version": "1.1.0"
+          },
+          "params": {
+            "employee_codes": "${s00_run_inputs.rows_derived.*.nguoi_tao}"
+          }
+        },
+        {
+          "id": "s03c_creator_join",
+          "title": "Gắn hồ sơ Inside vào mã người tạo HĐ",
+          "type": "ai_generated",
+          "depends_on": [
+            "s00_run_inputs",
+            "s03b_creator_inside"
+          ],
+          "skill_ref": {
+            "skill_id": "table_lookup",
+            "version": "1.0.0"
+          },
+          "inputs": {
+            "rows": "${s00_run_inputs.rows_derived}",
+            "reference": "${s03b_creator_inside.items}"
+          },
+          "params": {
+            "left_on": [
+              "nguoi_tao"
+            ],
+            "right_on": [
+              "employeeCode"
+            ]
+          }
+        },
+        {
+          "id": "s03d_creator_cc",
+          "title": "Người được CC 2 = người tạo HĐ: họ tên Inside không dấu, email FPT",
+          "type": "ai_generated",
+          "depends_on": [
+            "s03c_creator_join"
+          ],
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.1.0"
+          },
+          "inputs": {
+            "rows": "${s03c_creator_join.rows_mapped}"
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "cc2_ten",
+                "expr": "join_text([upper_text(w[0:1]) & w[1:] for w in split_text(fold_text(cell_text(employeeName)), ' ')], ' ')"
+              },
+              {
+                "as": "cc2_email",
+                "expr": "regex_extract(cell_text(fptEmail), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s03e_creator_cols",
+          "title": "Mã người tạo HĐ và người được CC 2 (một dòng)",
+          "type": "ai_generated",
+          "depends_on": [
+            "s03d_creator_cc"
+          ],
+          "skill_ref": {
+            "skill_id": "template_columns_select",
+            "version": "1.0.1"
+          },
+          "inputs": {
+            "rows": "${s03d_creator_cc.rows_derived}"
+          },
+          "params": {
+            "columns": [
+              {
+                "field": "k",
+                "as": "k"
+              },
+              {
+                "field": "nguoi_tao",
+                "as": "nguoi_tao"
+              },
+              {
+                "field": "cc2_ten",
+                "as": "cc2_ten"
+              },
+              {
+                "field": "cc2_email",
+                "as": "cc2_email"
+              }
+            ]
           }
         },
         {
@@ -778,7 +874,9 @@
               "Số ủy quyền",
               "Email người ký",
               "Người đóng dấu 1",
-              "Email người đóng dấu 1"
+              "Email người đóng dấu 1",
+              "Người CC 1",
+              "Email người CC 1"
             ],
             "text_columns": [
               "Mã chức danh",
@@ -793,7 +891,7 @@
         },
         {
           "id": "s04l_job_title_cols",
-          "title": "Sheet Chức danh: tên làm việc",
+          "title": "Sheet Chức danh: tên làm việc (người ký, người đóng dấu, người được CC 1)",
           "type": "ai_generated",
           "depends_on": [
             "s04k_job_title_table"
@@ -858,6 +956,14 @@
               {
                 "field": "Email người đóng dấu 1",
                 "as": "cd_email_dong_dau_1"
+              },
+              {
+                "field": "Người CC 1",
+                "as": "cd_cc1_ten"
+              },
+              {
+                "field": "Email người CC 1",
+                "as": "cd_cc1_email"
               }
             ]
           }
@@ -1017,11 +1123,11 @@
         },
         {
           "id": "s05f_join_run_inputs",
-          "title": "Gắn mã người tạo HĐ và cột người được CC (để trống) vào từng dòng",
+          "title": "Gắn mã người tạo HĐ và người được CC 2 (người tạo) vào từng dòng",
           "type": "ai_generated",
           "depends_on": [
             "s05e_join_job_title",
-            "s00_run_inputs"
+            "s03e_creator_cols"
           ],
           "skill_ref": {
             "skill_id": "table_lookup",
@@ -1029,7 +1135,7 @@
           },
           "inputs": {
             "rows": "${s05e_join_job_title.rows_mapped}",
-            "reference": "${s00_run_inputs.rows_derived}"
+            "reference": "${s03e_creator_cols.rows_templated}"
           },
           "params": {
             "left_on": [
@@ -1455,6 +1561,34 @@
                   }
                 ],
                 "reason": "Không có mã nhân viên của người chạy lượt này (Tên tài liệu bắt đầu bằng mã người tạo HĐ): đăng nhập AgentOS bằng SSO công ty rồi chạy lại",
+                "severity": "error"
+              },
+              {
+                "id": "e_cc2",
+                "conditions": [
+                  {
+                    "column": "nguoi_tao",
+                    "op": "!=",
+                    "value": ""
+                  },
+                  {
+                    "column": "mau_agent",
+                    "op": "in",
+                    "value": [
+                      "HDLD12T",
+                      "HDLD36T",
+                      "HDKXD",
+                      "PL CHUC DANH",
+                      "PL BO NHIEM"
+                    ]
+                  },
+                  {
+                    "column": "cc2_email",
+                    "op": "==",
+                    "value": ""
+                  }
+                ],
+                "reason": "Không đọc được họ tên / email FPT của người chạy lượt này trên Inside — người được CC 2 là người tạo HĐ: kiểm hồ sơ Inside của người chạy rồi chạy lại",
                 "severity": "error"
               },
               {
@@ -3826,12 +3960,20 @@
                 "as": "to_chuc_email_nguoi_dong_dau"
               },
               {
-                "field": "cc_ten",
+                "field": "cd_cc1_ten",
                 "as": "to_chuc_ten_nguoi_duoc_cc"
               },
               {
-                "field": "cc_email",
+                "field": "cd_cc1_email",
                 "as": "to_chuc_email_nguoi_duoc_cc"
+              },
+              {
+                "field": "cc2_ten",
+                "as": "to_chuc_ten_nguoi_duoc_cc_2"
+              },
+              {
+                "field": "cc2_email",
+                "as": "to_chuc_email_nguoi_duoc_cc_2"
               },
               {
                 "field": "employeeName",
@@ -4075,12 +4217,20 @@
                 "as": "to_chuc_email_nguoi_dong_dau"
               },
               {
-                "field": "cc_ten",
+                "field": "cd_cc1_ten",
                 "as": "to_chuc_ten_nguoi_duoc_cc"
               },
               {
-                "field": "cc_email",
+                "field": "cd_cc1_email",
                 "as": "to_chuc_email_nguoi_duoc_cc"
+              },
+              {
+                "field": "cc2_ten",
+                "as": "to_chuc_ten_nguoi_duoc_cc_2"
+              },
+              {
+                "field": "cc2_email",
+                "as": "to_chuc_email_nguoi_duoc_cc_2"
               },
               {
                 "field": "employeeName",
@@ -4304,12 +4454,20 @@
                 "as": "to_chuc_email_nguoi_dong_dau"
               },
               {
-                "field": "cc_ten",
+                "field": "cd_cc1_ten",
                 "as": "to_chuc_ten_nguoi_duoc_cc"
               },
               {
-                "field": "cc_email",
+                "field": "cd_cc1_email",
                 "as": "to_chuc_email_nguoi_duoc_cc"
+              },
+              {
+                "field": "cc2_ten",
+                "as": "to_chuc_ten_nguoi_duoc_cc_2"
+              },
+              {
+                "field": "cc2_email",
+                "as": "to_chuc_email_nguoi_duoc_cc_2"
               },
               {
                 "field": "employeeName",
@@ -4509,12 +4667,20 @@
                 "as": "to_chuc_email_nguoi_dong_dau"
               },
               {
-                "field": "cc_ten",
+                "field": "cd_cc1_ten",
                 "as": "to_chuc_ten_nguoi_duoc_cc"
               },
               {
-                "field": "cc_email",
+                "field": "cd_cc1_email",
                 "as": "to_chuc_email_nguoi_duoc_cc"
+              },
+              {
+                "field": "cc2_ten",
+                "as": "to_chuc_ten_nguoi_duoc_cc_2"
+              },
+              {
+                "field": "cc2_email",
+                "as": "to_chuc_email_nguoi_duoc_cc_2"
               },
               {
                 "field": "employeeName",
@@ -4766,12 +4932,20 @@
                 "as": "to_chuc_email_nguoi_dong_dau"
               },
               {
-                "field": "cc_ten",
+                "field": "cd_cc1_ten",
                 "as": "to_chuc_ten_nguoi_duoc_cc"
               },
               {
-                "field": "cc_email",
+                "field": "cd_cc1_email",
                 "as": "to_chuc_email_nguoi_duoc_cc"
+              },
+              {
+                "field": "cc2_ten",
+                "as": "to_chuc_ten_nguoi_duoc_cc_2"
+              },
+              {
+                "field": "cc2_email",
+                "as": "to_chuc_email_nguoi_duoc_cc_2"
               },
               {
                 "field": "employeeName",

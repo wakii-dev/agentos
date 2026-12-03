@@ -26,7 +26,7 @@ import pytest
 
 from services.tests._golden_fake_engine import _interpret, compiled_definition
 from services.tests.test_hr_07a_fptshop_pack import (  # noqa: F401 - fixture
-    BRANCHES, FILES, INTAKES, TEMPLATES, TENANT, WF, _pack, batch, rows,
+    BRANCHES, FILES, INTAKES, TEMPLATES, TENANT, WF, _pack, _steps, batch, rows,
 )
 from services.tests.test_hr_bhxh_decrease_pack import GOLDEN, _records, _run
 
@@ -153,9 +153,12 @@ def test_each_legal_entity_gets_its_own_names_numbers_and_organisation(batch):
     # AD-16: no FPT Shop form carries the signer's birth date (the HDTV form has no signer
     # block); the signer of the contract forms comes from sheet Chức danh by entity too
     assert "ngay_sinh_ndd" not in fpt and d12["nguoi_dai_dien"] == "Người Ký Mock C"
-    # CC columns stay empty (B 2026-12-01: "bỏ qua 2 trường này", AD-17)
-    assert d12["to_chuc_ten_nguoi_duoc_cc"] in ("", None)
-    assert d12["to_chuc_email_nguoi_duoc_cc"] in ("", None)
+    # 1.7.0 (AD-26): CC 1 from sheet Chức danh; CC 2 = the run's creator, read from Inside by the
+    # SSO employee code — name without diacritics, capitalised (BU: 'Nguyen Van A'), FPT email
+    assert (d12["to_chuc_ten_nguoi_duoc_cc"], d12["to_chuc_email_nguoi_duoc_cc"],
+            d12["to_chuc_ten_nguoi_duoc_cc_2"], d12["to_chuc_email_nguoi_duoc_cc_2"]) == (
+        "Người CC Mẫu 1", "cc1.mau@example.com", "Nguoi Tao Mau", "nguoi.tao.mau@example.com")
+    assert "to_chuc_ten_nguoi_duoc_cc" not in fpt  # the HDTV form has no CC column
 
 
 def test_dates_follow_k11(batch):
@@ -282,6 +285,27 @@ def test_document_name_starts_with_the_runner_employee_code(batch):
     steps = {s["id"]: s for s in compiled_definition(_pack(), WF)["steps"]}
     assert steps["s00_run_inputs"]["inputs"]["rows"][0]["ma_nguoi_tao"] == (
         "${_initiator_employee_code?}")
+
+
+def test_cc2_is_the_runner_read_from_inside_and_a_miss_rejects_the_contract_rows(batch):
+    """AD-26 (BU 03/12): the second CC of every contract / appendix form is the person who ran
+    the batch — Inside name without diacritics, capitalised ('Nguyen Van A'), FPT email —
+    read by the SSO employee code; Inside without that person rejects the forms that carry a CC
+    naming the fix, the HDTV form (no CC column) is not touched."""
+    from services.runtime.specs.expr_engine import evaluate
+
+    out = _outputs(batch)
+    [creator] = rows(out["s03e_creator_cols"]["rows_templated"])
+    assert (creator["nguoi_tao"], creator["cc2_ten"], creator["cc2_email"]) == (
+        "INS-MOCK-01", "Nguoi Tao Mau", "nguoi.tao.mau@example.com")
+    expr = next(d["expr"] for d in _steps()["s03d_creator_cc"]["params"]["derivations"]
+                if d["as"] == "cc2_ten")
+    assert evaluate(expr, {"employeeName": "  Đỗ  thị KIM  "}) == "Do Thi Kim"
+    got = _rerun(out, "NV-MOCK-0717", cc2_ten=None, cc2_email=None)
+    assert _verdict(got, "NV-MOCK-0717").startswith(
+        "Không đọc được họ tên / email FPT của người chạy lượt này trên Inside")
+    got = _rerun(out, "NV-MOCK-0701", cc2_ten=None, cc2_email=None)  # HDTV: no CC column
+    assert _verdict(got, "NV-MOCK-0701") == ""
 
 
 def test_the_two_contract_block_is_data_of_sheet_hop_dong(batch):

@@ -50,11 +50,11 @@ TENANT = "fptshop"
 FILES = GOLDEN / "files"
 #: branch → (agent template of sheet Hợp đồng, template run input, marker count)
 BRANCHES = {"hdtv": ("HDTV", "tpl_hdtv", 43),
-            "hdld12t": ("HDLD12T", "tpl_hdld12t", 50),
-            "hdld36t": ("HDLD36T", "tpl_hdld36t", 43),
-            "hdkxd": ("HDKXD", "tpl_hdkxd", 38),
-            "pl_chuc_danh": ("PL CHUC DANH", "tpl_pl_chuc_danh", 32),
-            "pl_bo_nhiem": ("PL BO NHIEM", "tpl_pl_bo_nhiem", 45)}
+            "hdld12t": ("HDLD12T", "tpl_hdld12t", 52),
+            "hdld36t": ("HDLD36T", "tpl_hdld36t", 45),
+            "hdkxd": ("HDKXD", "tpl_hdkxd", 40),
+            "pl_chuc_danh": ("PL CHUC DANH", "tpl_pl_chuc_danh", 34),
+            "pl_bo_nhiem": ("PL BO NHIEM", "tpl_pl_bo_nhiem", 47)}
 #: the split column: the eContract form of the row (sheet Hợp đồng), not a template marker
 SPLIT = "form_ec"
 TEMPLATES = {tin: FILES / f"hr07a-fptshop-{b.replace('_', '-')}-marked-template.xlsx"
@@ -71,6 +71,10 @@ STEPS = [  # (step id, skill_id, version) — the plan as built
     ("s02d_keys", "column_derive", "1.1.0"),
     ("s02f_with_code", "rule_partition", "1.0.0"),
     ("s03_inside", "mcp_ict_hr_profile_get_employee_profiles_by_codes", "1.1.0"),
+    ("s03b_creator_inside", "mcp_ict_hr_profile_get_employee_profiles_by_codes", "1.1.0"),
+    ("s03c_creator_join", "table_lookup", "1.0.0"),
+    ("s03d_creator_cc", "column_derive", "1.1.0"),
+    ("s03e_creator_cols", "template_columns_select", "1.0.1"),
     ("s04a_entity_table", "uploaded_table_intake", "1.2.0"),
     ("s04b_entity_cols", "template_columns_select", "1.0.1"),
     ("s04c_entity_key", "column_derive", "1.1.0"),
@@ -151,7 +155,7 @@ def test_the_workflow_is_fptshop_only_in_the_h5_pack():
     pack, wf = _pack(), _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
     assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == (
-        "1.6.1", "published", WF)
+        "1.7.0", "published", WF)
     assert pack["pack_version"] == "1.6.0" and pack["worker"]["worker_id"] == "wk_hr_h5"
     assert pack["deployment"]["tenants"] == ["fptshop", "long_chau"]
     assert pack_v2.workflow_scope(pack, WF) == [TENANT]
@@ -231,12 +235,15 @@ def test_the_steps_are_the_plan_with_their_library_skills():
 
 
 def test_every_call_is_one_read_of_the_fpt_shop_inside_tool():
-    """R-4: one call for the batch, the non-blank codes only; server ict-hr-profile reached like
-    hr-h6's lc-inside-hr (aegis, the requester's token, L0, the mock at /mcp/<server_key>)."""
+    """R-4: one call for the batch, the non-blank codes only, plus (1.7.0, AD-26) one for the
+    run's creator — the CC 2 of the contract forms; server ict-hr-profile reached like hr-h6's
+    lc-inside-hr (aegis, the requester's token, L0, the mock at /mcp/<server_key>)."""
     calls = [s for s in compiled_definition(_pack(), WF)["steps"] if s.get("activity") == "mcp_call"]
     assert [(s["inputs"]["server"], s["inputs"]["tool"], s["inputs"]["compiled_effects"])
-            for s in calls] == [(AEGIS, TOOL, "read")]
-    assert calls[0]["inputs"]["arguments"] == {"employeeCodes": "${s02f_with_code.unmatched.*.ma_nv}"}
+            for s in calls] == [(AEGIS, TOOL, "read")] * 2
+    assert [c["inputs"]["arguments"] for c in calls] == [
+        {"employeeCodes": "${s02f_with_code.unmatched.*.ma_nv}"},
+        {"employeeCodes": "${s00_run_inputs.rows_derived.*.nguoi_tao}"}]
     servers = {s["server_key"]: s for s in _pack()["mcp_servers"]}
     assert set(servers) == {"lc-hr-profile", AEGIS}
     h6 = next(s for s in load_pack_file("hr-h6-social-insurance.json")["mcp_servers"]
@@ -415,7 +422,7 @@ def test_the_fixtures_name_no_real_person():
                         continue
                     if "Email" in col or "email" in col:
                         assert str(value).endswith("@example.com"), (path.name, col, value)
-                    if col.startswith(("Người ký", "Người đóng dấu", "Tên NV")):
+                    if col.startswith(("Người ký", "Người đóng dấu", "Người CC", "Tên NV")):
                         assert "Mock" in str(value) or "Mẫu" in str(value), (path.name, col, value)
 
 
@@ -449,7 +456,8 @@ def test_every_stop_names_what_hr_must_fix_and_fills_no_file(batch, case, step, 
         assert text in run["error"], (text, run["error"])
     assert not {f"s11_{b}" for b in BRANCHES} & set(steps)
     calls = batch[2][case]["mock"]["final"][AEGIS]["calls"].get(QUALIFIED, 0)
-    assert calls == (0 if step == "s01_contract_list" else 1)
+    # s01 stops before Inside; s03 is the batch read; s04a runs after the creator read (AD-26)
+    assert calls == {"s01_contract_list": 0, "s03_inside": 1}.get(step, 2)
 
 
 def test_each_list_file_and_fill_is_guarded_on_its_partition():
