@@ -1,4 +1,4 @@
-"""Offline doubles for the INC-12.2 golden (spec ams-inc-12-2-aegis Nháp 10, wf 1.0.1): the OCR
+"""Offline doubles for the INC-12.2 / INC-12.4 golden (spec ams-inc-12-2-aegis Nháp 10 + 12, wf 1.3.0): the OCR
 (``read_ref`` document mode) and the grounded extractor (op ``extract`` of ``s02d_image_fields``)
 have no stand-in in the fake engine, so the test supplies both, keyed by the golden's image FILE
 NAME (synthetic, same shape as ``_w3_inc121_doubles``). An unlisted file is unreadable (no text).
@@ -32,6 +32,18 @@ def _partner(tail: str, kind: str = "partner_check", result: str = "Đối tác 
 
 
 TAILS = [f"12200{n:02d}" for n in range(1, 20)]
+ONLINE = "30298"                                            # INC-12.4 (spec Nháp 12 §Design.11)
+
+def code124(tail: str) -> str:
+    """The mock INC-12.4 (online shop 30298) transaction code of ``tail`` (``1240001`` …)."""
+    return f"{ONLINE}MOCKTXN{tail}ABCDEFGH"
+
+def _pending124(tail: str, label: str = "Đang xử lý") -> dict:
+    c = code124(tail)
+    return {"image_kind": "pending_status", "txn_code": c, "ui_status_label": label,
+            "ocr": f"Chi tiết giao dịch thu hộ online\nMã giao dịch: {c}\nTrạng thái: {label}"}
+
+TAILS124 = [f"12400{n:02d}" for n in range(1, 9)]
 SHORT = code("1220001")[-7:]                                # «BCDEFGH»: the tail of EVERY mock code
 
 def _list(short: str, label: str = "Đang xử lý") -> dict:
@@ -63,6 +75,10 @@ IMAGES: dict[str, dict] = {
     "pim-list-other-tail.png": _list("BCDEFGX"),
     # 7 characters from the MIDDLE of the ticket code (not its tail) ⇒ no match
     "pim-list-mid7.png": _list("1220001"),
+    # INC-12.4: one pending screen per online code; «Đã tạo» for a PIM status 1, «Đang xử lý» on a
+    # status-1 code ⇒ contradiction (R-15)
+    **{f"pending-124-{t}.png": _pending124(t) for t in TAILS124},
+    "pending-124-da-tao-1240002.png": _pending124("1240002", label="Đã tạo"),
 }
 
 
