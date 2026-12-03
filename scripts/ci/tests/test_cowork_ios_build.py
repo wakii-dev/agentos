@@ -14,6 +14,7 @@ import os
 import plistlib
 import shutil
 import subprocess
+import sys
 import zipfile
 from pathlib import Path
 
@@ -182,7 +183,10 @@ class Env:
         (self.stub / "info.json").write_text(json.dumps(info))
 
     def run(self, *args: str, env: dict | None = None, creds: bool = True) -> subprocess.CompletedProcess:
-        e = {"PATH": f"{self.stub / 'bin'}:/usr/bin:/bin", "HOME": str(self.stub), "STUB_DIR": str(self.stub),
+        # The interpreter's own dir (python3 is /usr/local/bin on the CI image), not the whole PATH: a real
+        # fastlane/xcodegen on a dev Mac must not hide the tool_missing cases.
+        path = f"{self.stub / 'bin'}:{Path(sys.executable).parent}:/usr/bin:/bin"
+        e = {"PATH": path, "HOME": str(self.stub), "STUB_DIR": str(self.stub),
              "TAURI_DIR": str(self.repo / "apps/cowork/src-tauri"), "BUILD_NUMBER": "57",
              "COWORK_TOOLS_DIR": str(self.stub / "no-tools")}
         if creds:
