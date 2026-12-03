@@ -4303,7 +4303,7 @@
         {
           "field": "user",
           "label": "mã user thao tác",
-          "pattern": "\\b(?:(?:inside|user|nv|nhan ?vien)(?: (?:thao tac|tao(?: don)?|hoan tat|sua))*[ \\t:#=-]+(?=[\\w.-]*\\d)|acc(?:ount)?(?: name)?(?:[ \\t]*[:#=-][ \\t]*|[ \\t]+(?=[\\w.-]*\\d)))(?!\\d{15,}\\b)[a-z0-9][\\w.-]{2,}",
+          "pattern": "\\b(?:inside|user|nvbh|nv|nhan vien|ql|quan ly|duoc si|ds|truong ca|ctv|ecom|acc|account)(?: ban (?:hang|thuoc)| shop| name| thao tac)*(?:[ :=-]+(?=\\S*\\d)| *[:=-] *(?!\\w+ [a-z]))(?!\\d{15})\\w[\\w.-]{2,}",
           "source": "text",
           "use_case": "SR-22.1",
           "ask": "Mã inside / Acc name",
@@ -5075,7 +5075,7 @@
           "tier": ""
         }
       ],
-      "version": "1.7.1"
+      "version": "1.7.2"
     },
     {
       "name": "ams_line_evidence",
@@ -7440,7 +7440,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.91.1"
+      "version": "1.91.2"
     },
     {
       "data_classes": [
