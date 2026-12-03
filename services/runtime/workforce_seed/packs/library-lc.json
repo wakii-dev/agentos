@@ -1,6 +1,6 @@
 {
   "pack_id": "library-lc",
-  "pack_version": "1.14.0",
+  "pack_version": "1.15.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for the Long Châu (RSA Thuốc) order / payment reads served by aegis (spec ams-inc-03-1-aegis R-1 / R-2, T-1; aegis MR !149): lc-order-read (getOrderByOrderCode — the order and its paymentRequestCode) and lc-payment-read (getPaymentRequest — the payment request and its paymentCode; getPaymentHistory — isPayment, amounts and the bank-transfer transactions).",
@@ -25,7 +25,8 @@
     "1.11.0 (agentos #2536 INC-24.1, spec ams-inc-24-1-aegis T-0c; aegis lc-rsa-ecom-api getOrderHistory select + 5 keys): mcp_lc_rsa_order_read_get_order_history@1.1.0 — 1.0.0 (kept byte-identical, every workflow that pins it unchanged) + the optional outputs ecomDisplay, fulfilment, pushedShopAt, ecomSource, pushSourceType (after orderChanel, the aegis select order; a compatible minor). Contract test: services/tests/test_lc_order_voucher_points_library_defs.py.",
     "1.12.0 (agentos #2536 INC-24.1, spec ams-inc-24-1-aegis R-12 / T-0d; aegis MR !438 merged 27/11/2026 + arg page aegis#468): one NEW definition mcp_lc_rsa_ecom_assignment_read_get_order_tickets (server lc-rsa-ecom-assignment-read, tool getOrderTickets: the tickets of the RSA Ecom Phân công screen for one order code, GET es/tickets?perPage=10&queryKey=<orderCode>[&page=]; order_code → orderCode, optional page → page, left out of the call when absent = page 1). The search is free text: a caller keeps the rows whose refCode equals the order code. Outputs = output_schema keys = aegis select (total, tickets). Read L0, credential required. Every earlier entry is unchanged. Contract test: services/tests/test_lc_ecom_assignment_library_defs.py.",
     "#2645 (INC-19.1 Bước 4.2, aegis MR !465 lc-be-myself-service, chỉ CI): + mcp_lc_fund_report_read_get_fund_report@1.0.0 on the new server lc-fund-report-read (BE MySelf POST /api/v1/fund-report, the RSA Web «Báo cáo quỹ»; window ≤ 3 days; allowlist without employee / free text, checked on a real CI answer 02/12/2026). Mock fixture tools/mcp_mock/fixtures/lc-fund-report-read.json. library-lc 1.13.0.",
-    "#INC-06.1 carrier-status (NTSALES-7089, aegis MR !464 lc-be-helpdesk-service): + mcp_lc_carrier_status_read_get_carrier_delivery_status@1.0.0 on the new server lc-carrier-status-read (BE Helpdesk GET /api/v1/shipments/carrier-delivery-status?orderCode=: newest booking of the order, read live at Grab / Ahamove / GHN / Xanh SM; same keys as lc-carrier-read + statusNote). Mock fixture tools/mcp_mock/fixtures/lc-carrier-status-read.json. library-lc 1.14.0.11.0 is held by the INC-19.1 Báo cáo quỹ branch #2645). lc-carrier-read stays until the new tool runs on PROD."
+    "#INC-06.1 carrier-status (NTSALES-7089, aegis MR !464 lc-be-helpdesk-service): + mcp_lc_carrier_status_read_get_carrier_delivery_status@1.0.0 on the new server lc-carrier-status-read (BE Helpdesk GET /api/v1/shipments/carrier-delivery-status?orderCode=: newest booking of the order, read live at Grab / Ahamove / GHN / Xanh SM; same keys as lc-carrier-read + statusNote). Mock fixture tools/mcp_mock/fixtures/lc-carrier-status-read.json. library-lc 1.14.0.11.0 is held by the INC-19.1 Báo cáo quỹ branch #2645). lc-carrier-read stays until the new tool runs on PROD.",
+    "#2656 (INC-06.1 2.5.0, leader 02/12: LCD đọc trực tiếp lcd-service; aegis MR !467): + mcp_lc_delivery_read_get_lcd_delivery@1.0.0 on lc-delivery-read (lcd-service integration/{deliveryOrderId}, Kong AI guardedBy, CI only; bare DTO cut to 11 keys). Mock tools/mcp_mock/fixtures/lc-delivery-read.json. library-lc 1.15.0."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -2297,6 +2298,105 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:lc-carrier-status-read.getCarrierDeliveryStatus"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_delivery_read_get_lcd_delivery",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-delivery-read",
+      "tools": [
+        "getLcdDelivery"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "delivery_order_id",
+          "description": "Mã đơn giao LCD (GUID) = shipment.deliveryId của lịch sử đơn RSA",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_delivery_read_get_lcd_delivery",
+        "name": "Trạng thái đơn giao Long Châu Delivery (aegis, lcd-service)",
+        "skill_type": "fetch",
+        "mission": "Đọc trạng thái một đơn giao của Long Châu Delivery (nhà vận chuyển nội bộ) qua aegis (lc-delivery-read, lcd-service GET /api/long-chau-delivery-detail/integration/{deliveryOrderId}; Kong AI kiểm token nhân viên; chỉ CI) theo deliveryOrderId = shipment.deliveryId của lịch sử đơn RSA: statusCode (processing, picking, inDelivery, atHome, reDelivery, delivered, completed, failed, return, cancelled, atReceiverShop), statusName (tiếng Việt), groupStatusCode / groupStatusName, lastStatusDate, assignTime, doDeliveredDate, cancelNote, deliveryOrderCode / merchantOrderCode (mã đơn RSA) — chỉ đọc; không người gửi / nhận, tài xế, ảnh, tiền.",
+        "inputs": [
+          {
+            "name": "delivery_order_id",
+            "type": "string",
+            "required": true,
+            "description": "Mã đơn giao LCD (GUID)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "deliveryOrderId",
+            "type": "string"
+          },
+          {
+            "name": "deliveryOrderCode",
+            "type": "string"
+          },
+          {
+            "name": "merchantOrderCode",
+            "type": "string"
+          },
+          {
+            "name": "statusCode",
+            "type": "string"
+          },
+          {
+            "name": "statusName",
+            "type": "string"
+          },
+          {
+            "name": "groupStatusCode",
+            "type": "string"
+          },
+          {
+            "name": "groupStatusName",
+            "type": "string"
+          },
+          {
+            "name": "lastStatusDate",
+            "type": "string"
+          },
+          {
+            "name": "assignTime",
+            "type": "string"
+          },
+          {
+            "name": "doDeliveredDate",
+            "type": "string"
+          },
+          {
+            "name": "cancelNote",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_lcd_delivery",
+            "kind": "fetch",
+            "description": "Đọc trạng thái một đơn giao của Long Châu Delivery (nhà vận chuyển nội bộ) qua aegis (lc-delivery-read, lcd-service GET /api/long-chau-delivery-detail/integration/{deliveryOrderId}; Kong AI kiểm token nhân viên; chỉ CI) theo deliveryOrderId = shipment.deliveryId của lịch sử đơn RSA: statusCode (processing, picking, inDelivery, atHome, reDelivery, delivered, completed, failed, return, cancelled, atReceiverShop), statusName (tiếng Việt), groupStatusCode / groupStatusName, lastStatusDate, assignTime, doDeliveredDate, cancelNote, deliveryOrderCode / merchantOrderCode (mã đơn RSA) — chỉ đọc; không người gửi / nhận, tài xế, ảnh, tiền.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-delivery-read",
+              "tool": "getLcdDelivery",
+              "idempotency": "none",
+              "arguments": {
+                "deliveryOrderId": "${delivery_order_id}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-delivery-read.getLcdDelivery"
         }
       }
     }
