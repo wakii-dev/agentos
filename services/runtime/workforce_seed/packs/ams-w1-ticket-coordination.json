@@ -132,7 +132,8 @@
     "#2613 (2026-12-01, spec ams-sr-data-export T-5, Phase 1): SR-06.1 / 07.1 / 08.1 thành quy trình điều phối — chỉ đổi DỮ LIỆU bảng + ghim kỹ năng, không biểu thức nào nhắc tới 3 UC. ams_use_case_keywords 1.28.0: 12 dòng của 3 UC theo project (SR-06.1 FADS, SR-07.1 VADS, SR-08.1 TADS; trước đó project rỗng ⇒ «xuất data» hoà cả ba): «xuất data | trích xuất dữ liệu» 1, «export data» 1 (thay từ đơn «export» 0,25 — một mình nó nay không còn hoà nên sẽ tự route), «chuỗi …» 1, «template excel» 1. ams_required_fields 1.4.3 → 1.5.0: mỗi UC đúng 4 dòng — mục đích, thời gian, export_rule (rule lấy data, text, có khi s02_detect trích được), export_template (template file hoặc ảnh, source template_attachment của ams_ticket_required_check@1.3.0); bỏ approval_confirmation / requester_email (W7 tự kiểm confirm, mail ở Phase 2). ams_use_case_fields 1.32.0: + (FADS, SR-06.1, Data, FADS-2445) · (VADS, SR-07.1, Data, VADS-597) · (TADS, SR-08.1, GORIC, TADS-6550), assignee rỗng, monitor_only true, monitor_ams_required false — khuôn SR-04.2 (W1 gắn Monitor bằng logic có sẵn, PL/Assignee do W7 → W1-02 ở Phase 2). W1-01 1.86.3 → 1.87.0: s02_detect → ams_use_case_detect@1.1.0 (+ export_rule), s03l_comment_history / s03r_required → ams_ticket_required_check@1.3.0, s03r_required.provided + export_rule. allowed_targets / handoff_inputs của s07c_action tính lại bằng derive_dispatch sau W7 2.0.0: không đổi (W7 chỉ còn bắt buộc issue_key / project_key / issue_type, đều đã truyền). Overlay: bỏ hai luật cũ missing_export_approval / missing_requester_email của s03_evaluator (finished pack đã chỉ còn missing_fields từ #2333), nâng version W1-01.",
     "#2613 rebase (2026-12-02): gộp với INC-24.1 (#2536) — cả hai nhánh cùng nâng ams_required_fields 1.5.0 / ams_use_case_fields 1.32.0 / ams_use_case_keywords 1.28.0 / W1-01 1.87.0; bản gộp (dòng của cả hai) ⇒ 1.6.0 / 1.33.0 / 1.29.0 / W1-01 1.88.0.",
     "#2579 (spec ams-inc-12-2-aegis Nháp 10 + AD-79, B duyệt 02/12 item 86): W1-01 1.91.0 (trên 1.90.0 của #2670) — ams_use_case_routes 1.18.0: THÊM INC-12.2 → wf_ams_inc_12_2 (concludes true; INC-12.4 KHÔNG có route — chưa làm, OW-2); ams_use_case_fields 1.34.0: THÊM FADS · INC-12.2 (assignee monitor, monitor_only true: PL theo kết luận); s07c_action.allowed_targets + wf_ams_inc_12_2. Từ khoá INC-12.2 có sẵn (#2578, ams_use_case_keywords 1.31.0), không đổi.",
-    "#2706 (2026-12-03, AMS anh Khải, ticket thử TADS-68161): W1-01 1.92.4 · ams_use_case_fields 1.35.0 + TADS · SR-05.1 — epic TADS-5960 (3.16.AMS. Tạo kho và shop, AMS vẫn sửa được trên phiếu W1-02), assignee = monitor (Assignee = Monitor của ticket), monitor_only false, pl trống (AMS tự xử lý, không gắn PL BO2 — quyết định owner 2026-12-02). Khuôn như TADS · SR-10.1 và FADS · INC-12.1. VADS · SR-05.1 giữ nguyên."
+    "#2706 (2026-12-03, AMS anh Khải, ticket thử TADS-68161): W1-01 1.92.4 · ams_use_case_fields 1.35.0 + TADS · SR-05.1 — epic TADS-5960 (3.16.AMS. Tạo kho và shop, AMS vẫn sửa được trên phiếu W1-02), assignee = monitor (Assignee = Monitor của ticket), monitor_only false, pl trống (AMS tự xử lý, không gắn PL BO2 — quyết định owner 2026-12-02). Khuôn như TADS · SR-10.1 và FADS · INC-12.1. VADS · SR-05.1 giữ nguyên.",
+    "INC-12.4 (#2715, spec ams-inc-12-2-aegis Nháp 12 R-18, B duyệt 03/12 item 122): W1-01 1.93.0 (trên 1.92.4) — ams_use_case_routes 1.19.0: THÊM INC-12.4 → wf_ams_inc_12_2 (concludes true, bằng dòng INC-12.2); ams_use_case_fields 1.36.0: THÊM FADS · INC-12.4 (assignee monitor, monitor_only true). Từ khoá INC-12.4 có sẵn (#2578, ams_use_case_keywords 1.31.0), s07c_action.allowed_targets đã có wf_ams_inc_12_2: không đổi."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -439,6 +440,12 @@
           "concludes": true
         },
         {
+          "use_case": "INC-12.4",
+          "needs_confirmation": 0,
+          "workflow_id": "wf_ams_inc_12_2",
+          "concludes": true
+        },
+        {
           "use_case": "INC-16.1",
           "needs_confirmation": 0,
           "workflow_id": "wf_ams_inc_16_1",
@@ -655,7 +662,7 @@
           "concludes": true
         }
       ],
-      "version": "1.18.0"
+      "version": "1.19.0"
     },
     {
       "name": "ams_ask_styles",
@@ -4082,6 +4089,15 @@
           "monitor_ams_required": false
         },
         {
+          "project": "FADS",
+          "use_case": "INC-12.4",
+          "pl": "",
+          "epic": "",
+          "assignee": "monitor",
+          "monitor_only": true,
+          "monitor_ams_required": false
+        },
+        {
           "project": "VADS",
           "use_case": "SR-05.1",
           "pl": "",
@@ -4181,7 +4197,7 @@
           "monitor_ams_required": false
         }
       ],
-      "version": "1.35.0"
+      "version": "1.36.0"
     },
     {
       "columns": [
@@ -7490,7 +7506,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.92.4"
+      "version": "1.93.0"
     },
     {
       "data_classes": [

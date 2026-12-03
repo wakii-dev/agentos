@@ -1,4 +1,5 @@
-"""#2579 — wf_ams_inc_12_2 1.0.1 (spec ams-inc-12-2-aegis Nháp 10 §Design.0 + AD-79).
+"""#2579 — wf_ams_inc_12_2 1.3.0 (spec ams-inc-12-2-aegis Nháp 10 §Design.0 + AD-79; INC-12.4 Nháp 12:
+services/tests/test_ams_2579_inc124_branch.py).
 
 INC-12.2 reads the PIM «Quản lý tình trạng đơn hàng» list through aegis ``ict-pis-portal-read``
 ``findTransactionStatusByCode`` (body keyword + skipCount 0 + maxResultCount 10, fixed at aegis).
@@ -128,7 +129,8 @@ def test_a_404_is_a_lookup_error_never_an_absent_answer():
 def _gate(typed=None, text: str = "") -> dict:
     step = _step(_pack(), "s00b_ticket_facts")
     row = {"summary": "", "description": text, "attachments": [], "error": "", "typed_code": typed,
-           "handoff_parent": "", "monitor_email": "m@mock.example", "monitor_reassign": None}
+           "handoff_parent": "", "monitor_email": "m@mock.example", "monitor_reassign": None,
+           "shop_code": None}
     return _derive(step, row)
 
 
@@ -185,19 +187,21 @@ def test_without_the_newline_guard_a_trailing_newline_would_pass():
         if d["as"] == "typed_ok":
             d["expr"] = d["expr"].replace("not regex_match(c, '[\\r\\n]') and ", "")
     row = {"summary": "", "description": "", "attachments": [], "error": "", "typed_code": GOOD + "\n",
-           "handoff_parent": "", "monitor_email": "m@mock.example", "monitor_reassign": None}
+           "handoff_parent": "", "monitor_email": "m@mock.example", "monitor_reassign": None,
+           "shop_code": None}
     assert _derive(step, row)["codes"] == [GOOD + "\n"]
 
 
 # ── s04b: exact rows through the hub (§0.2 / §0.4) ───────────────────────────────────────────
 
-def _pim(answers: list[dict | None], codes: list[str], failed: tuple[int, ...] = ()) -> list[dict]:
+def _pim(answers: list[dict | None], codes: list[str], failed: tuple[int, ...] = (),
+         branch: str = "INC-12.2") -> list[dict]:
     pack = _pack()
     tables = {t["name"]: t["rows"] for t in pack["tables"]}
     step = _step(pack, "s04b_pis_facts")
     row = {"items": [None if a is None else _hub(a) for a in answers],
            "report": [{"status": "failed" if k in failed else "succeeded"} for k in range(len(codes))],
-           "codes": codes, "online_shop": "30298",
+           "codes": codes, "online_shop": "30298", "branches": [branch] * len(codes),
            "statuses": tables["ams_w3_pis_status"], "types": tables["ams_w3_pis_type"]}
     return _derive(step, row)["code_results"]
 
@@ -242,7 +246,7 @@ def test_a_failed_call_is_a_lookup_error_and_a_bool_never_counts_as_a_status():
     pack = _pack()
     tables = {t["name"]: t["rows"] for t in pack["tables"]}
     row = {"items": [{"totalCount": 1, "items": [_item(GOOD, status=True)]}],
-           "report": [{"status": "succeeded"}], "codes": [GOOD], "online_shop": "30298",
+           "report": [{"status": "succeeded"}], "codes": [GOOD], "online_shop": "30298", "branches": ["INC-12.2"],
            "statuses": tables["ams_w3_pis_status"], "types": tables["ams_w3_pis_type"]}
     assert _derive(_step(pack, "s04b_pis_facts"), row)["code_results"][0]["result"] == "lookup_error"
 
@@ -432,7 +436,8 @@ def _note(rows: list[dict], why: list[str], unqueried: list[str], cid: str = "am
     row = {"check_id": cid, "rows": rows, "choose": why, "asks": [], "updated_text": "18/11/2026 10:10 (giờ theo PIM)",
            "total_codes": len(rows) + len(unqueried), "unqueried": unqueried, "waiver_quote": quote,
            "missing_text": "", "typed_note": "", "reporter_name": "nv.mau02",
-           "evidence_ref": "minio://agentos/x.png", "evidence_filename": "inc122-check-run_x.png"}
+           "evidence_ref": "minio://agentos/x.png", "evidence_filename": "inc122-check-run_x.png",
+           "is124": 0, "ticket_branch": "INC-12.2", "paid_quote": ""}
     return _derive(step, row)
 
 
@@ -479,19 +484,21 @@ def test_ticket_note_is_empty_outside_the_w1_02_conclusions():
 
 # ── W1: route, fields, dispatcher ────────────────────────────────────────────────────────────
 
-def test_w1_routes_inc122_to_the_new_workflow_and_not_inc124():
+def test_w1_routes_inc122_and_inc124_to_the_same_workflow():
     w1 = load_pack("ams-w1-ticket-coordination")
     tables = {t["name"]: t for t in w1["tables"]}
     routes = {r["use_case"]: r for r in tables["ams_use_case_routes"]["rows"]}
     assert routes["INC-12.2"] == {"use_case": "INC-12.2", "needs_confirmation": 0,
                                   "workflow_id": INC122, "concludes": True}
-    assert "INC-12.4" not in routes                                         # OW-2: 12.4 not done
+    # Nháp 12 R-18 / AD-83: INC-12.4 routes to the same workflow, its row equal to INC-12.2's
+    assert routes["INC-12.4"] == {**routes["INC-12.2"], "use_case": "INC-12.4"}
     fields = {r["use_case"]: r for r in tables["ams_use_case_fields"]["rows"]}
-    assert fields["INC-12.2"]["monitor_only"] is True and "INC-12.4" not in fields
+    assert fields["INC-12.2"]["monitor_only"] is True
+    assert fields["INC-12.4"] == {**fields["INC-12.2"], "use_case": "INC-12.4"}
     assert (tables["ams_use_case_routes"]["version"], tables["ams_use_case_fields"]["version"]) == (
-        "1.18.0", "1.35.0")
+        "1.19.0", "1.36.0")
     w101 = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert w101["version"] == "1.92.4"
+    assert w101["version"] == "1.93.0"
     act = next(s for s in w101["definition"]["steps"] if s["id"] == "s07c_action")["params"]
     assert INC122 in act["allowed_targets"]
     declared = {i["name"] for i in _wf()["definition"]["inputs"]}
@@ -500,7 +507,7 @@ def test_w1_routes_inc122_to_the_new_workflow_and_not_inc124():
 
 def test_every_pim_read_acts_as_the_tickets_monitor_and_reads_only():
     wf = _wf()
-    assert wf["version"] == "1.0.1" and wf["status"] == "published"
+    assert wf["version"] == "1.3.0" and wf["status"] == "published"
     assert wf["definition"]["mcp_server_strategies"] == {
         "ict-pis-portal-read": "item_actor_sso", "jira-files": "skill_owner_secret",
         "jira-requester-read": "skill_owner_secret"}

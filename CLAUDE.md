@@ -29,6 +29,9 @@ host ports 80/443). Never point tests, port-forwards or kubectl/helm writes at a
   The RAI Cowork desktop app is released by the Jenkins job `cowork-release-ci`
   (`infra/jenkins/cowork-release-ci.Jenkinsfile`, rules P8.1): triggered by Build with Parameters like the other jobs (person, OneClick or CI account `rai`), no GitLab webhook, never runs by itself on merge; all stages run on
   `MacStudio-iOS-Agent` (no Linux agent; B 2026-11-20). parameter `COWORK_RELEASE_BRANCH` picks the released branch (default `ci` / `main`, B 2026-12-01); prod has its own job file (`infra/jenkins/cowork-release-prod.Jenkinsfile`: prod S3 feed by default, App Center optional). On the ci job the installer is distributed through App Center (like mRSA) as a `.zip` of the signed `.app`, job parameters (B 2026-11-23); there the S3 feed is an optional target, off by default, and publishes only when a bump MR raised the version. iOS has two jobs, no uat (#2710): `cowork-release-ci-ios` (`vn.frt.raicowork.ci`, branch `ci`) and `cowork-release-prod-ios` (`vn.frt.raicowork`, branch `main`), files `infra/jenkins/cowork-release-{ci,prod}-ios.Jenkinsfile`: Enterprise In-House `.ipa` to App Center only, signed with `fastlane match enterprise --readonly` like the mobile jobs (only `MATCH_PASSWORD`, bound only in the build stage).
+  The Windows installer has its own job `Windows-cowork-release-ci` (`infra/jenkins/cowork-release-ci-windows.Jenkinsfile`,
+  spec `cowork-app-builds` §Design 7): cross-built on the same Mac (cargo-xwin), Authenticode-signed with the SafeNet
+  USB token (PIN = credential `cowork-windows-token-pin`, build stage only); only a signed installer is published.
 - **Commit ONLY after the user has tested and confirmed success.** One scoped unit per commit;
   conventional-commit message, 3–5 lines. **Author = the developer's own git identity; NEVER add
   `Co-Authored-By` / any AI-attribution line.** Security-scan the diff before every commit/push.

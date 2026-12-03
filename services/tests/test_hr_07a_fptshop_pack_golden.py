@@ -3,7 +3,7 @@
 
 Shape, templates and the gate run are in ``test_hr_07a_fptshop_pack.py``. Here:
   * one case per row of the spec table "Bảng điểm lệch FPT Shop" (next contract after 0005 /
-    0006 / 0007, 0006 / 0024 without an agent template, the appointment appendix as its own
+    0006 / 0007, 0006 / 0024 without a standard template, the appointment appendix as its own
     document, no reviewer, a missing Mã PX rejects);
   * both legal entities (document number / name style, suffix, organisation, any spelling of
     the entity), both appendices, the level from Inside (AD-21), the 2-contract block as data;
@@ -205,7 +205,7 @@ def test_after_0006_and_0007_follow_the_sheet(batch):
            "(sheet Rule warning HĐ), file ghi 0005" in _verdict(got, "NV-MOCK-0705")
 
 
-def test_0006_and_0024_have_no_agent_template(batch):
+def test_0006_and_0024_have_no_standard_template(batch):
     """Row 3 (OQ-11): sheet Hợp đồng has no 0006 / 0024 for FPT SHOP ⇒ Bị loại naming code and
     entity; 0720 (current 0012 = any next code) is refused for that only (R-11)."""
     reasons = _reasons(_outputs(batch))
@@ -517,7 +517,7 @@ def test_a_slot_that_is_no_form_layout_rejects_naming_it(tmp_path):
         b, "Hợp đồng", ("FPT SHOP", "0008"), "Template chuẩn sẽ tạo trên Agent (flow 0)",
         "HDLD36T&KXD"), "h07af_slot_combined")
     assert _reasons(run["outputs"])["NV-MOCK-0716"] == (
-        "Mẫu Agent 'HDLD36T&KXD' (sheet Hợp đồng) không có trong 6 mẫu của quy trình "
+        "Template chuẩn 'HDLD36T&KXD' (sheet Hợp đồng) không có trong 6 mẫu của quy trình "
         "(HDTV, HDLD12T, HDLD36T, HDKXD, PL CHUC DANH, PL BO NHIEM)")
     assert "s11_hdkxd" not in run["outputs"] or not rows(
         run["outputs"]["s10_hdkxd"]["rows_templated"])

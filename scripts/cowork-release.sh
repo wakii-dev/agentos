@@ -45,7 +45,15 @@
 #                               --verify-only stops after the manifest check: no key, no signing.
 #                               --bridge-from (key rotation, spec §18): sign the same bytes twice,
 #                               old key for the old feed, new key for the new feed
+#   --windows-release-artifact <rai-cowork-<v>-x64-setup.exe> --out-dir D [--verify-only] [--bridge-from <c>]
+#                               the same chain as --macos-artifact for the windows-x86_64 feed (Jenkins job
+#                               Windows-cowork-release-ci, spec cowork-app-builds §Design 7): gate -> manifest
+#                               vs bytes (scripts/ci/cowork-windows-build.sh wrote it; commit must be HEAD) ->
+#                               Authenticode must be Valid on every channel -> sign -> stage. The installer is
+#                               staged at the feed prefix root, like the macOS bundle (feed-upload.sh layout).
 #   --verify-feed <version>     smoke the feed that was written (add --bridge-from for both feeds)
+#   --target <darwin-aarch64|windows-x86_64>   with --version-gate / --verify-feed: which platform's
+#                               latest.json to read (default darwin-aarch64)
 #   --print-feed-prefix         the bucket prefix derived from the channel's updater_endpoint
 # Keys come from the environment only: TAURI_SIGNING_PRIVATE_KEY[_PASSWORD] (current key) and
 # COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY[_PASSWORD] (old key, bridge only).
@@ -154,8 +162,9 @@ OUT_DIR=""
 INSTALLER_PATH=""               # what download_url serves ("" = no installer field)
 INSTALLER_KEY=""
 MODE=""                         # release-pipeline mode (see USAGE)
-BUMP_ONLY=""; MAC_ARTIFACT=""; VERIFY_FEED_V=""
+BUMP_ONLY=""; MAC_ARTIFACT=""; VERIFY_FEED_V=""; WIN_REL_ARTIFACT=""
 VERIFY_ONLY=0; BRIDGE_SET=0; BRIDGE_FROM=""
+TARGET_SET=0                    # --target given (version-gate / verify-feed only)
 BUILD_ONLY=0                    # 1 = build_app uses a throwaway updater key (stage 3)
 WORK_DIR=""                     # 0700 scratch dir for keys/copies; removed on exit
 MANIFEST_COMMIT=""              # when set, build_manifest adds `commit` (macOS pipeline only)
@@ -1132,7 +1141,7 @@ PY
 }
 
 macos_artifact() {
-  local art="$MAC_ARTIFACT" inst key_old sig_new sig_old="" mf_new mf_old newid
+  local art="$MAC_ARTIFACT" inst
   [ "$CHANNEL" != "local" ] || die "release_channel_invalid: --macos-artifact publishes ci/uat/prod feeds, not the local one"
   [ -f "$art" ] || die "artifact_missing: $art"
   art="$(cd "$(dirname "$art")" && pwd)/$(basename "$art")"
@@ -1152,12 +1161,18 @@ macos_artifact() {
     say "--verify-only: no key read, nothing signed"
     return 0
   fi
+  sign_and_stage_release
+}
 
+# The signing half shared by --macos-artifact and --windows-release-artifact: ARTIFACT_PATH/KEY and
+# INSTALLER_PATH/KEY are set, the gate and the manifest check have passed, no key has been read yet.
+sign_and_stage_release() {
+  local key_old sig_new sig_old="" mf_new mf_old newid
   assert_windows_tools
   command -v minisign >/dev/null 2>&1 || die "missing required tool: minisign"
   load_signing_key
   make_work_dir
-  cp "$art" "$WORK_DIR/$ARTIFACT_KEY"
+  cp "$ARTIFACT_PATH" "$WORK_DIR/$ARTIFACT_KEY"
   newid="$(ms_info pub "$CHANNEL_PUBKEY" | sed -n 1p)"
   if [ "$BRIDGE_SET" = 1 ]; then
     # Old key first: a forged bridge (signed with the new key) must stop here.
@@ -1188,6 +1203,45 @@ macos_artifact() {
   fi
   stage_feed "$mf_new" "$PREFIX"
   [ "$BRIDGE_SET" = 0 ] || say "bridge: upload the NEW feed ($PREFIX/) first, then the old one ($OLD_PREFIX/)"
+}
+
+# ── --windows-release-artifact (Jenkins job Windows-cowork-release-ci, stage 4) ──
+# The manifest is cowork-windows-build.sh's statement about THESE bytes. load_windows_artifact checks
+# name, target, channel, version, sha256 and the PE certificate table; here the commit must be this
+# checkout and Authenticode must be Valid on every channel (the pipeline never ships an unsigned installer).
+windows_release_artifact() {
+  local art="$WIN_REL_ARTIFACT"
+  [ "$CHANNEL" != "local" ] || die "release_channel_invalid: --windows-release-artifact publishes ci/uat/prod feeds, not the local one"
+  [ -n "$OUT_DIR" ] || die "--windows-release-artifact needs --out-dir"
+  [ -f "$art" ] || die "windows_artifact_missing: $art"
+  WIN_ARTIFACT="$(cd "$(dirname "$art")" && pwd)/$(basename "$art")"
+  PLATFORM_KEY="windows-x86_64"
+  load_channel
+  check_updater_prereqs
+  TREE_VERSION="$(read_conf_version)"
+  check_version >/dev/null || exit 1
+  [ "$(basename "$WIN_ARTIFACT")" = "rai-cowork-${TREE_VERSION}-x64-setup.exe" ] \
+    || die "windows_artifact_invalid: expected rai-cowork-${TREE_VERSION}-x64-setup.exe (written by cowork-windows-build.sh), got $(basename "$WIN_ARTIFACT")"
+  run_gate "$TREE_VERSION"                       # no secret has been read yet
+  load_windows_artifact
+  python3 - "$WIN_ARTIFACT.manifest.json" "$(git -C "$REPO_ROOT" rev-parse HEAD)" <<'PY' || die "Windows artifact refused (see above)"
+import json, sys
+m = json.load(open(sys.argv[1], encoding="utf-8-sig"))
+if m.get("commit") != sys.argv[2]:
+    sys.exit(f"artifact_commit_mismatch: artifact was built at {m.get('commit')!r}, this checkout is {sys.argv[2]}")
+status = (m.get("authenticode") or {}).get("status")
+if status != "Valid":
+    sys.exit(f"authenticode_required: the release pipeline ships only Authenticode-signed installers; the artifact is {status!r}")
+PY
+  ARTIFACT_PATH="$WIN_ARTIFACT"; ARTIFACT_KEY="$(basename "$WIN_ARTIFACT")"
+  INSTALLER_PATH="$WIN_ARTIFACT"; INSTALLER_KEY="$ARTIFACT_KEY"   # the setup.exe is both (see INSTALLER FIELDS)
+  ok "manifest matches the bytes: $ARTIFACT_KEY v$TREE_VERSION, channel $CHANNEL, Authenticode Valid, commit $(git -C "$REPO_ROOT" rev-parse --short HEAD)"
+  if [ "$VERIFY_ONLY" = 1 ]; then
+    stage_feed "" "$PREFIX"
+    say "--verify-only: no key read, nothing signed"
+    return 0
+  fi
+  sign_and_stage_release
 }
 
 # ── --verify-feed (stage 5 smoke, and the drill) ──
@@ -1247,6 +1301,7 @@ run_mode() {
     version-gate) load_channel; TREE_VERSION="$(read_conf_version)"; check_version >/dev/null || exit 1; run_gate "$TREE_VERSION" ;;
     build-only) assert_repo; build_only ;;
     macos-artifact) assert_repo; macos_artifact ;;
+    windows-release-artifact) assert_repo; windows_release_artifact ;;
     verify-feed) verify_feed_mode ;;
   esac
 }
@@ -1272,6 +1327,13 @@ while [ $# -gt 0 ]; do
     --bump-only) MODE_REQ="$MODE_REQ bump-only"; BUMP_ONLY="${2:-}"; shift 2 ;;
     --macos-artifact) MODE_REQ="$MODE_REQ macos-artifact"; MAC_ARTIFACT="${2:-}"; shift 2 ;;
     --verify-feed) MODE_REQ="$MODE_REQ verify-feed"; VERIFY_FEED_V="${2:-}"; shift 2 ;;
+    --windows-release-artifact) MODE_REQ="$MODE_REQ windows-release-artifact"; WIN_REL_ARTIFACT="${2:-}"; shift 2 ;;
+    --target)
+      case "${2:-}" in
+        darwin-aarch64|windows-x86_64) PLATFORM_KEY="$2"; TARGET_SET=1 ;;
+        *) die "--target must be darwin-aarch64 or windows-x86_64, got '${2:-}'" ;;
+      esac
+      shift 2 ;;
     --verify-only) VERIFY_ONLY=1; shift ;;
     --bridge-from) [ $# -ge 2 ] || die "--bridge-from needs a value"; BRIDGE_SET=1; BRIDGE_FROM="$2"; shift 2 ;;
     -h|--help) sed -n '2,/^set -euo pipefail/p' "${BASH_SOURCE[0]}" | sed -e '$d' -e 's/^# \{0,1\}//'; exit 0 ;;
@@ -1291,15 +1353,20 @@ set -- $MODE_REQ
 [ $# -le 1 ] || die "use one mode at a time (got:$MODE_REQ)"
 if [ $# -eq 1 ] && [ "$1" != "windows-artifact" ]; then
   MODE="$1"
-  { [ "$VERIFY_ONLY" = 0 ] || [ "$MODE" = "macos-artifact" ]; } || die "--verify-only belongs to --macos-artifact"
-  { [ "$BRIDGE_SET" = 0 ] || [ "$MODE" = "macos-artifact" ] || [ "$MODE" = "version-gate" ] || [ "$MODE" = "verify-feed" ]; } \
-    || die "--bridge-from belongs to --macos-artifact, --version-gate or --verify-feed"
+  { [ "$VERIFY_ONLY" = 0 ] || [ "$MODE" = "macos-artifact" ] || [ "$MODE" = "windows-release-artifact" ]; } \
+    || die "--verify-only belongs to --macos-artifact or --windows-release-artifact"
+  { [ "$BRIDGE_SET" = 0 ] || [ "$MODE" = "macos-artifact" ] || [ "$MODE" = "windows-release-artifact" ] \
+      || [ "$MODE" = "version-gate" ] || [ "$MODE" = "verify-feed" ]; } \
+    || die "--bridge-from belongs to --macos-artifact, --windows-release-artifact, --version-gate or --verify-feed"
+  { [ "$TARGET_SET" = 0 ] || [ "$MODE" = "version-gate" ] || [ "$MODE" = "verify-feed" ]; } \
+    || die "--target belongs to --version-gate or --verify-feed"
   [ -z "$NEW_VERSION$BUMP_PART" ] || die "--version/--bump do not combine with --$MODE (use --bump-only)"
   run_mode
   exit 0
 fi
-[ "$VERIFY_ONLY" = 0 ] || die "--verify-only belongs to --macos-artifact"
-[ "$BRIDGE_SET" = 0 ] || die "--bridge-from belongs to --macos-artifact, --version-gate or --verify-feed"
+[ "$VERIFY_ONLY" = 0 ] || die "--verify-only belongs to --macos-artifact or --windows-release-artifact"
+[ "$BRIDGE_SET" = 0 ] || die "--bridge-from belongs to --macos-artifact, --windows-release-artifact, --version-gate or --verify-feed"
+[ "$TARGET_SET" = 0 ] || die "--target belongs to --version-gate or --verify-feed"
 
 if [ -n "$WIN_ARTIFACT" ]; then
   # The installer is already built (on Windows); anything that would rebuild,

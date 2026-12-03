@@ -11,7 +11,8 @@
     "#2519 (2026-11-27, follow-up #2515; chủ dự án 2026-11-26 option a): wf_ams_inc_12_1 2.1.5 — khối ams_ticket_fields thêm ib_own_route (table_lookup dòng INC-12.1 của ams_use_case_routes, cùng bảng + cột concludes W1-01 s07b_route đọc) và ib_fields_handoff chuyển pl_classify_only = ${ib_own_route.rows_mapped.0.concludes || false}: lượt MANUAL INC-12.1 / INC-12.3 trên ticket Open chưa có Monitor AMS vẫn có phiếu gắn Monitor ghi PL hiện có của ticket, nhưng PL đó chỉ là phân loại — W1-02 không tra người PL (s01_mapping, ams_assignee_by_pl) và không giao ticket cho đội PL trước kết luận (kết luận ICT5 của chính quy trình quyết; thẻ gửi confirmed = false nên vốn không sang «1. Confirm»). Không có dòng route ⇒ false (như cũ). Test services/tests/test_ams_2519_intake_pl_classify.py.",
     "#2302 AD-69 (owner, 2026-11-27 item 66; run_2e9a10d52294451b on FADS-52701, an order code that does not exist): wf_ams_inc_12_1 2.1.6 — 'not found' is the source system's ANSWER, not a lookup error. (1) ict-pis-read getTransactionStatusByOrderCode: PIS app answers an order it has no transaction for with HTTP 404 PIS_ERROR:00404 (not the 403 PISCoreAPI:00404 of pis-core that AD-5 assumed); the tool contract (tools/mcp_mock/fixtures/ict-pis-read.json) now declares x-agentos-absent-on [404] + x-agentos-presence 'found', so the read answers {found: false} instead of failing as reason http (a system fault that held the hand-off). s04b_pis_facts.not_found reads found == false first (the 403 PISCoreAPI:00404 rule stays as the compatibility path); found does not count the presence field. (2) ict-order-read: OMS answers an unknown order code with HTTP 403 OMSAPI:00602, passed through by BE RSA and kept by the platform as report[].upstream_code; s03c_order_facts.not_found reads it ⇒ found = 0, lookup_failed = 0 ('không tìm thấy đơn', not 'không có quyền đọc'). Any other 403 code is still a lookup error, and its label names that code (error_label reads upstream_code first, as s04b does — R-6 / AD-62). Both absent ⇒ need_info «kiểm tra lại mã đơn» (AD-31); only PIS absent ⇒ pis_not_found.",
     "#2302 AD-70 / T-12 (owner chat 02/12 item 111, spec ams-inc-12-1-aegis): wf_ams_inc_12_1 2.1.7 — the conclusion comment is a TABLE (Jira wiki ||Mục||Kết quả||), only the comment text changes: s06e_ticket_text reads txns / pis_found / pis_not_found (s04b), order_found / order_failed / images_ok (s04c), ticket_read (s00b), fetch_failed_count (s02e) instead of note_facts; one row «Trạng thái đơn», one row per provider transaction keyed «…<last 7 of transactionCode>» (cells: '|' ⇒ '/', newline ⇒ space, 80 chars), ICT5 marks Đang xử lý (2) «← cần cập nhật»; at most 10 rows (Đang xử lý first) + «… và M giao dịch khác»; «Đối tác phản hồi» / «Ghi chú» capped 300. Greeting + «Kết quả:» + «Đã kiểm:» + table + «Kết luận:» (always present; worst case 2.461 / 3.372 chars < 4.000); no internal «luật PL …» sentence (not_matched keeps the business condition); the status-mismatch and channel notes leave the comment (still in detail and the evidence image). ICT5 ⇒ W1-02 ticket_note + skip_narrative true (s06g); W1-04 ⇒ reply_body (s06f, W1-04 1.14.1 #2497). Rules, outcomes, PL / team, targets, keep_status, evidence_files and reply_result / reply_cause / reply_action unchanged.",
-    "#2579 (spec ams-inc-12-2-aegis Nháp 10 + AD-79, B duyệt 02/12 item 86): wf_ams_inc_12_2 1.0.1 — INC-12.2 (giao dịch thu hộ đã thu tiền nhưng Pending, cửa hàng mRSA) đọc dữ liệu tra cứu PIS qua aegis ict-pis-portal-read findTransactionStatusByCode (màn PIM «Quản lý tình trạng đơn hàng», body cố định keyword + skipCount 0 + maxResultCount 10) bằng phiên Monitor (item_actor_sso), tối đa 5 mã / lượt, 1 mã / lời gọi. AD-79: input_schema chỉ khai type + maxLength 40; mã được s00b chặn (pattern 5 số + 20–35 chữ/số hoặc 24 số, 24–40 ký tự, không \\r\\n) trước khi gọi. Chỉ dùng dòng khớp chính xác mã (transactionCode / internalReferenceCode / partnerTransactionCode, upper + trim); rỗng / 0 khớp / nhiều khớp / không phải thu hộ / trạng thái chưa có luật / 30298 / > 5 mã / mâu thuẫn ⇒ AMS chọn (W1-02 không PL); 2 ⇒ ICT5; {3,4,6,9} ⇒ W1-04; lỗi tra ⇒ 0 chuyển giao. ams_w3_conclusions 1.2.0 (+ INC-12.2 · FADS · ict5 → ICT5). 1.0.1 (sửa lệch R-3.3, spec không đổi): s02e_image_rows nhận ảnh pending khớp mã khi thấy đủ mã HOẶC đúng 7 ký tự cuối (shortTransactionCode, như danh sách PIM / mRSA) của ĐÚNG MỘT mã trên ticket kèm nhãn pending của R-3 (Chưa hoàn tất / Đang xử lý / Đã tạo / Pending) đọc được trên ảnh; 7 số cuối trùng ≥ 2 mã ⇒ không khớp. Luật che dãy ≥ 9 chữ số của s02c giữ nguyên."
+    "#2579 (spec ams-inc-12-2-aegis Nháp 10 + AD-79, B duyệt 02/12 item 86): wf_ams_inc_12_2 1.0.1 — INC-12.2 (giao dịch thu hộ đã thu tiền nhưng Pending, cửa hàng mRSA) đọc dữ liệu tra cứu PIS qua aegis ict-pis-portal-read findTransactionStatusByCode (màn PIM «Quản lý tình trạng đơn hàng», body cố định keyword + skipCount 0 + maxResultCount 10) bằng phiên Monitor (item_actor_sso), tối đa 5 mã / lượt, 1 mã / lời gọi. AD-79: input_schema chỉ khai type + maxLength 40; mã được s00b chặn (pattern 5 số + 20–35 chữ/số hoặc 24 số, 24–40 ký tự, không \\r\\n) trước khi gọi. Chỉ dùng dòng khớp chính xác mã (transactionCode / internalReferenceCode / partnerTransactionCode, upper + trim); rỗng / 0 khớp / nhiều khớp / không phải thu hộ / trạng thái chưa có luật / 30298 / > 5 mã / mâu thuẫn ⇒ AMS chọn (W1-02 không PL); 2 ⇒ ICT5; {3,4,6,9} ⇒ W1-04; lỗi tra ⇒ 0 chuyển giao. ams_w3_conclusions 1.2.0 (+ INC-12.2 · FADS · ict5 → ICT5). 1.0.1 (sửa lệch R-3.3, spec không đổi): s02e_image_rows nhận ảnh pending khớp mã khi thấy đủ mã HOẶC đúng 7 ký tự cuối (shortTransactionCode, như danh sách PIM / mRSA) của ĐÚNG MỘT mã trên ticket kèm nhãn pending của R-3 (Chưa hoàn tất / Đang xử lý / Đã tạo / Pending) đọc được trên ảnh; 7 số cuối trùng ≥ 2 mã ⇒ không khớp. Luật che dãy ≥ 9 chữ số của s02c giữ nguyên.",
+    "INC-12.4 (spec ams-inc-12-2-aegis Nháp 12 §Design.11, R-11…R-18, B duyệt 03/12 item 110/122): wf_ams_inc_12_2 1.3.0 — nhánh online shop 30298 trên cùng workflow, cùng tool ict-pis-portal-read (không tool / route aegis mới). s00b tính nhánh từng mã (mã shop trên ticket / đầu vào shop_code hoặc 5 số đầu mã = 30298), mixed_branch (thay has_online: mã của cả hai nhánh, hoặc ghi cả shop 30298 và shop khác kèm mã shop khác ⇒ AMS chọn), ticket_branch, paid_quote (câu «đã thu tiền» của requester, chỉ trích vào ghi chú, che dãy ≥ 9 số, 160 ký tự — OQ-6). s04b bỏ ép 30298 ⇒ AMS chọn; 12.4 trạng thái 1 hoặc 2 ⇒ ict5 (không còn ICT2.1); 12.2 không đổi. s04c: 12.4 chỉ cần ảnh pending, mâu thuẫn theo ảnh của chính mã (kết thúc; «Đã tạo» khi 2; «Đang xử lý» khi 1); use_case = nhánh. s06a câu reason, s06d tiêu đề theo nhánh, s06e câu kết luận + dòng requester + dòng nguồn PIM của 12.4. ams_w3_conclusions 1.3.0 (+ INC-12.4 · FADS · ict5 → ICT5)."
   ],
   "pack": {
     "_comment": [
@@ -324,7 +325,7 @@
       {
         "name": "ams_w3_conclusions",
         "extends": true,
-        "version": "1.2.0",
+        "version": "1.3.0",
         "columns": [
           {
             "name": "requester_action",
@@ -389,6 +390,15 @@
           },
           {
             "use_case": "INC-12.2",
+            "project": "FADS",
+            "conclusion": "ict5",
+            "pl": "ICT5",
+            "in_masterdata": true,
+            "labels": [],
+            "requester_action": ""
+          },
+          {
+            "use_case": "INC-12.4",
             "project": "FADS",
             "conclusion": "ict5",
             "pl": "ICT5",
@@ -2376,7 +2386,7 @@
       ]
     },
     "wf_ams_inc_12_2": {
-      "version": "1.0.1",
+      "version": "1.3.0",
       "status": "published",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_12_2.jsonl",
       "approver_role": "ams.approver",
@@ -2406,7 +2416,7 @@
           "required": false,
           "advanced": true,
           "handoff_only": true,
-          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+          "note": "Mã shop (W1-01 chuyển giao hoặc AMS nhập, 5 chữ số). 30298 ⇒ nhánh INC-12.4 (online); cộng với mã shop ghi trên tiêu đề / mô tả ticket."
         },
         {
           "name": "customer_phone",
@@ -2499,7 +2509,8 @@
                 "typed_code": "${order_code?}",
                 "handoff_parent": "${_handoff.parent_run_id?}",
                 "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
-                "monitor_reassign": "${ib_fields_plan.rows_derived.0.monitor_reassign?}"
+                "monitor_reassign": "${ib_fields_plan.rows_derived.0.monitor_reassign?}",
+                "shop_code": "${shop_code?}"
               }
             ]
           },
@@ -2623,12 +2634,36 @@
                 "expr": "'typed' if len(col['typed_ok']) > 0 else 'ticket'"
               },
               {
-                "as": "online_codes",
-                "expr": "[c for c in col['codes'] if c[:5] == col['online_shop']]"
+                "as": "shop_pattern",
+                "expr": "'(?im)(?:(?<![^\\\\W_])(?:m[ãa] ?shop|shop|c[ửu]a h[àa]ng)[ \\\\t|*_:#.-]*[0-9]{5}(?![0-9])|^\\\\s*\\\\[[0-9]{5}\\\\])'"
               },
               {
-                "as": "has_online",
-                "expr": "1 if len(col['online_codes']) > 0 else 0"
+                "as": "shop_found",
+                "expr": "[regex_extract(m, '[0-9]{5}') for m in ([] if col['ticket_read'] == 0 or col['text_too_long'] == 1 else regex_findall(cell_text(col['summary']) + '\\n' + cell_text(col['description']), col['shop_pattern']))] + ([cell_text(col['shop_code'])] if regex_match(cell_text(col['shop_code']), '^[0-9]{5}(?!\\\\n)$') else [])"
+              },
+              {
+                "as": "shop_labels",
+                "expr": "[s for i, s in enumerate(col['shop_found']) if s != '' and s not in col['shop_found'][:i]]"
+              },
+              {
+                "as": "online_ticket",
+                "expr": "1 if col['online_shop'] in col['shop_labels'] else 0"
+              },
+              {
+                "as": "other_shop",
+                "expr": "1 if len([s for s in col['shop_labels'] if s != col['online_shop']]) > 0 else 0"
+              },
+              {
+                "as": "branches",
+                "expr": "['INC-12.4' if c[:5] == col['online_shop'] or (col['online_ticket'] == 1 and col['other_shop'] == 0) else 'INC-12.2' for c in col['codes']]"
+              },
+              {
+                "as": "mixed_branch",
+                "expr": "1 if len(set(col['branches'])) > 1 or (col['online_ticket'] == 1 and col['other_shop'] == 1 and len([c for c in col['codes'] if c[:5] != col['online_shop']]) > 0) else 0"
+              },
+              {
+                "as": "ticket_branch",
+                "expr": "'INC-12.4' if (col['count'] > 0 and col['mixed_branch'] == 0 and set(col['branches']) == {'INC-12.4'}) or (col['count'] == 0 and col['online_ticket'] == 1 and col['other_shop'] == 0) else 'INC-12.2'"
               },
               {
                 "as": "typed_note",
@@ -2652,7 +2687,7 @@
               },
               {
                 "as": "lookup_items",
-                "expr": "[{'code': c, 'monitor_email': col['monitor']} for c in col['codes']] if col['lookup'] == 1 else []"
+                "expr": "[{'code': c, 'branch': b, 'monitor_email': col['monitor']} for c, b in zip(col['codes'], col['branches'])] if col['lookup'] == 1 else []"
               },
               {
                 "as": "bot_image_pattern",
@@ -2703,6 +2738,10 @@
                 "expr": "'created' if col['ticket_read'] == 1 and col['text_too_long'] == 0 and regex_match(fold_text(cell_text(col['summary']) + '\\n' + cell_text(col['description'])), '(?:trang thai|tinh trang)(?:[ \\\\t]+(?:giao dich|gd|phieu))?(?:[ \\\\t]+la|[ \\\\t]*:)?[ \\\\t]+da tao(?![a-z0-9])') and not regex_match(fold_text(cell_text(col['summary']) + '\\n' + cell_text(col['description'])), '(?:khong|chang|tu)[ \\\\t]+(?:con[ \\\\t]+)?(?:o[ \\\\t]+)?(?:trang thai|tinh trang)[^\\\\n.]{0,30}da tao|da tao[ \\\\t]*(?:/|hoac|sang)') else ''"
               },
               {
+                "as": "paid_quote",
+                "expr": "[('(đã ẩn: quá nhiều dãy số)' if len(mr) > 5 else text_replace(text_replace(text_replace(text_replace(text_replace(mv, (mr[0] if len(mr) > 0 else '§§§§'), '***'), (mr[1] if len(mr) > 1 else '§§§§'), '***'), (mr[2] if len(mr) > 2 else '§§§§'), '***'), (mr[3] if len(mr) > 3 else '§§§§'), '***'), (mr[4] if len(mr) > 4 else '§§§§'), '***')) for mv in [cell_text(regex_extract(cell_text(col['description']) if col['ticket_read'] == 1 and col['text_too_long'] == 0 and col['ticket_branch'] == 'INC-12.4' and col['mixed_branch'] == 0 else '', '(?i)([^\\\\n.]{0,80}(?<!chưa )(?<!không )đã (?:thu tiền|thanh toán|trừ tiền|chuyển khoản|trả tiền)[^\\\\n.]{0,60})', 1))] for mr in [[q[1] for q in sorted([[len(x), x] for x in regex_findall(mv, '[(]?(?=(?:[0-9](?:[)]? ?[.-] ?|[)]? |[)/,])?){9})[0-9]+(?:(?:[)]? ?[.-] ?|[)]? |[)/,])[0-9]+)*(?!:[0-9])') if len(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(x, ' ', ''), '.', ''), '-', ''), '/', ''), ',', ''), '(', ''), ')', '')) >= 9], reverse=True)]]][0][:160]"
+              },
+              {
                 "as": "manual",
                 "expr": "0 if cell_text(col['handoff_parent']) != '' else 1"
               },
@@ -2728,6 +2767,10 @@
               },
               {
                 "as": "typed_code",
+                "expr": "None"
+              },
+              {
+                "as": "shop_code",
                 "expr": "None"
               }
             ]
@@ -2972,7 +3015,8 @@
                 "codes": "${s00b_ticket_facts.rows_derived.0.codes}",
                 "online_shop": "${s00b_ticket_facts.rows_derived.0.online_shop}",
                 "statuses": "${table.ams_w3_pis_status}",
-                "types": "${table.ams_w3_pis_type}"
+                "types": "${table.ams_w3_pis_type}",
+                "branches": "${s00b_ticket_facts.rows_derived.0.branches}"
               }
             ]
           },
@@ -2997,7 +3041,7 @@
               },
               {
                 "as": "code_results",
-                "expr": "[{**t, 'result': 'lookup_error' if t['pim_state'] == 'lookup_error' else 'ams_choose' if t['pim_state'] != 'ok' or t['code'][:5] == col['online_shop'] or t['type'] != 5 else 'ict5' if t['status'] == 2 else 'not_matched' if t['status'] in [3, 4, 6, 9] else 'ams_choose', 'why': 'lỗi khi tra' if t['pim_state'] == 'lookup_error' else 'chưa lấy được thông tin giao dịch từ dữ liệu tra cứu PIS' if t['pim_state'] == 'not_found_pim' else ('có ' + cell_text(t['exact_count']) + ' giao dịch cùng mã') if t['pim_state'] == 'multi_exact' else 'mã shop 30298 (INC-12.4, chưa xử lý tự động)' if t['code'][:5] == col['online_shop'] else ('không phải giao dịch thu hộ (' + t['type_text'] + ')') if t['type'] != 5 else ''} for t in col['txns']]"
+                "expr": "[{**t, 'branch': br, 'result': 'lookup_error' if t['pim_state'] == 'lookup_error' else 'ams_choose' if t['pim_state'] != 'ok' or t['type'] != 5 else 'ict5' if t['status'] == 2 or (t['status'] == 1 and br == 'INC-12.4') else 'not_matched' if t['status'] in [3, 4, 6, 9] else 'ams_choose', 'why': 'lỗi khi tra' if t['pim_state'] == 'lookup_error' else 'chưa lấy được thông tin giao dịch từ dữ liệu tra cứu PIS' if t['pim_state'] == 'not_found_pim' else ('có ' + cell_text(t['exact_count']) + ' giao dịch cùng mã') if t['pim_state'] == 'multi_exact' else ('không phải giao dịch thu hộ (' + t['type_text'] + ')') if t['type'] != 5 else ''} for t, br in zip(col['txns'], (col['branches'] or []) + ['INC-12.2'] * len(col['txns']))]"
               },
               {
                 "as": "error_count",
@@ -3026,6 +3070,10 @@
               {
                 "as": "types",
                 "expr": "None"
+              },
+              {
+                "as": "branches",
+                "expr": "None"
               }
             ]
           }
@@ -3043,7 +3091,6 @@
                 "codes": "${s00b_ticket_facts.rows_derived.0.codes}",
                 "total_codes": "${s00b_ticket_facts.rows_derived.0.total_codes}",
                 "unqueried": "${s00b_ticket_facts.rows_derived.0.unqueried}",
-                "has_online": "${s00b_ticket_facts.rows_derived.0.has_online}",
                 "missing_text": "${s00b_ticket_facts.rows_derived.0.missing_text}",
                 "typed_note": "${s00b_ticket_facts.rows_derived.0.typed_note}",
                 "waiver_quote": "${s00b_ticket_facts.rows_derived.0.waiver_quote}",
@@ -3056,8 +3103,10 @@
                 "results": "${s04b_pis_facts.rows_derived.0.code_results?}",
                 "error_count": "${s04b_pis_facts.rows_derived.0.error_count?}",
                 "error_text": "${s04b_pis_facts.rows_derived.0.error_text?}",
-                "use_case": "INC-12.2",
-                "project": "${project_key}"
+                "use_case": "${s00b_ticket_facts.rows_derived.0.ticket_branch}",
+                "project": "${project_key}",
+                "mixed_branch": "${s00b_ticket_facts.rows_derived.0.mixed_branch}",
+                "ticket_branch": "${s00b_ticket_facts.rows_derived.0.ticket_branch}"
               }
             ]
           },
@@ -3067,6 +3116,10 @@
               {
                 "as": "res",
                 "expr": "col['results'] or []"
+              },
+              {
+                "as": "is124",
+                "expr": "1 if col['ticket_branch'] == 'INC-12.4' and col['mixed_branch'] == 0 else 0"
               },
               {
                 "as": "res_set",
@@ -3098,7 +3151,7 @@
               },
               {
                 "as": "images_ok",
-                "expr": "1 if col['ticket_read'] == 1 and col['images_over'] == 0 and len(col['pend_ok']) >= 1 and (len(col['part_ok']) >= 1 or col['waived'] == 1) else 0"
+                "expr": "1 if col['ticket_read'] == 1 and col['images_over'] == 0 and len(col['pend_ok']) >= 1 and (col['is124'] == 1 or len(col['part_ok']) >= 1 or col['waived'] == 1) else 0"
               },
               {
                 "as": "img_claims",
@@ -3106,7 +3159,7 @@
               },
               {
                 "as": "contradiction",
-                "expr": "1 if col['all_ict5'] == 1 and (cell_text(col['text_claim']) == 'created' or len([c for c in col['img_claims'] if c == 'da tao' or (c in ['hoan tat', 'that bai', 'da huy', 'huy toan phan'])]) > 0) else 0"
+                "expr": "1 if col['all_ict5'] == 1 and ((cell_text(col['text_claim']) == 'created' and (col['is124'] == 0 or len([r for r in col['res'] if r['status'] != 2]) == 0)) or len([c for c in col['img_claims'] if c in ['hoan tat', 'that bai', 'da huy', 'huy toan phan'] or (c == 'da tao' and col['is124'] == 0)]) > 0 or (col['is124'] == 1 and len([1 for i in col['pend_ok'] for st in [[r['status'] for r in col['res'] if upper_text(text_replace(cell_text(r['code']), ' ', '')) == i['code']]] if (fold_text(i['label']) == 'da tao' and 2 in st) or (fold_text(i['label']) == 'dang xu ly' and 1 in st)]) > 0)) else 0"
               },
               {
                 "as": "image_failed",
@@ -3114,15 +3167,15 @@
               },
               {
                 "as": "state",
-                "expr": "'no_ticket_no_code' if col['ticket_read'] == 0 and col['ready'] == 0 else 'no_monitor' if col['has_monitor'] == 0 else 'need_code' if col['ready'] == 0 else 'lookup_error' if (col['error_count'] or 0) > 0 or len(col['res']) != len(col['codes'] or []) else 'ams_choose' if col['total_codes'] > 5 or col['has_online'] == 1 or 'ams_choose' in col['res_set'] or len(col['res_set']) > 1 or col['contradiction'] == 1 else 'not_matched' if col['all_terminal'] == 1 else 'lookup_error' if col['all_ict5'] == 1 and col['images_ok'] == 0 and col['image_failed'] == 1 else 'need_info' if col['all_ict5'] == 1 and col['images_ok'] == 0 else 'ict5' if col['all_ict5'] == 1 else 'lookup_error'"
+                "expr": "'no_ticket_no_code' if col['ticket_read'] == 0 and col['ready'] == 0 else 'no_monitor' if col['has_monitor'] == 0 else 'need_code' if col['ready'] == 0 else 'lookup_error' if (col['error_count'] or 0) > 0 or len(col['res']) != len(col['codes'] or []) else 'ams_choose' if col['total_codes'] > 5 or col['mixed_branch'] == 1 or 'ams_choose' in col['res_set'] or len(col['res_set']) > 1 or col['contradiction'] == 1 else 'not_matched' if col['all_terminal'] == 1 else 'lookup_error' if col['all_ict5'] == 1 and col['images_ok'] == 0 and col['image_failed'] == 1 else 'need_info' if col['all_ict5'] == 1 and col['images_ok'] == 0 else 'ict5' if col['all_ict5'] == 1 else 'lookup_error'"
               },
               {
                 "as": "choose_reasons",
-                "expr": "[x for x in [('ticket có ' + cell_text(col['total_codes']) + ' mã giao dịch (> 5)') if col['total_codes'] > 5 else '', 'có mã shop 30298 (INC-12.4 chưa xử lý tự động)' if col['has_online'] == 1 else '', 'các mã cho kết quả khác nhau' if len(col['res_set']) > 1 else '', 'thông tin trên ticket khác dữ liệu tra cứu PIS' if col['contradiction'] == 1 else ''] if x != ''] + [r['code'] + ': ' + r['why'] for r in col['res'] if r['result'] == 'ams_choose' and r['why'] != ''] + [r['code'] + ': trạng thái ' + r['status_text'] + ' chưa có luật tự động' for r in col['res'] if r['result'] == 'ams_choose' and r['why'] == '']"
+                "expr": "[x for x in [('ticket có ' + cell_text(col['total_codes']) + ' mã giao dịch (> 5)') if col['total_codes'] > 5 else '', 'ticket có mã giao dịch của cả nhánh cửa hàng (INC-12.2) và nhánh online shop 30298 (INC-12.4)' if col['mixed_branch'] == 1 else '', 'các mã cho kết quả khác nhau' if len(col['res_set']) > 1 else '', 'thông tin trên ticket khác dữ liệu tra cứu PIS' if col['contradiction'] == 1 else ''] if x != ''] + [r['code'] + ': ' + r['why'] for r in col['res'] if r['result'] == 'ams_choose' and r['why'] != ''] + [r['code'] + ': trạng thái ' + r['status_text'] + ' chưa có luật tự động' for r in col['res'] if r['result'] == 'ams_choose' and r['why'] == '']"
               },
               {
                 "as": "asks",
-                "expr": "(['thiếu ảnh trạng thái giao dịch đang pending (màn mRSA / PIM, thấy mã giao dịch)'] if len(col['pend_ok']) == 0 else []) + (['thiếu ảnh check với đối tác (bên xử lý là đối tác + kết quả phản hồi) hoặc xác nhận KTHO đã trừ tiền'] if len(col['part_ok']) == 0 and col['waived'] == 0 else []) + [cell_text(u['why']) for u in (col['unusable'] or [])]"
+                "expr": "(['thiếu ảnh trạng thái giao dịch đang pending (màn mRSA / PIM, thấy mã giao dịch)'] if len(col['pend_ok']) == 0 and col['is124'] == 0 else []) + (['thiếu ảnh trạng thái giao dịch đang pending (màn RSA Ecom / PIM, thấy mã giao dịch)'] if len(col['pend_ok']) == 0 and col['is124'] == 1 else []) + (['thiếu ảnh check với đối tác (bên xử lý là đối tác + kết quả phản hồi) hoặc xác nhận KTHO đã trừ tiền'] if len(col['part_ok']) == 0 and col['waived'] == 0 and col['is124'] == 0 else []) + [cell_text(u['why']) for u in (col['unusable'] or [])]"
               },
               {
                 "as": "updated_text",
@@ -3130,15 +3183,23 @@
               },
               {
                 "as": "evidence_rows",
-                "expr": "[{'code': r['code'], 'branch': 'INC-12.2' if r['code'][:5] != '30298' else 'INC-12.4', 'type': r['type_text'] or '—', 'service': r['service'][:80] or '—', 'status': r['status_text'] or r['why'] or '—', 'provider': r['provider'] or '—', 'updated': r['updated'], 'result': map_value(r['result'], {'ict5': 'Khớp luật ICT5', 'not_matched': 'Trạng thái kết thúc', 'ams_choose': 'Cần chọn hướng xử lý', 'lookup_error': 'Chưa tra được'}, r['result'])} for r in col['res']]"
+                "expr": "[{'code': r['code'], 'branch': r['branch'] if r['branch'] in ['INC-12.2', 'INC-12.4'] else 'INC-12.2', 'type': r['type_text'] or '—', 'service': r['service'][:80] or '—', 'status': r['status_text'] or r['why'] or '—', 'provider': r['provider'] or '—', 'updated': r['updated'], 'result': map_value(r['result'], {'ict5': 'Khớp luật ICT5', 'not_matched': 'Trạng thái kết thúc', 'ams_choose': 'Cần chọn hướng xử lý', 'lookup_error': 'Chưa tra được'}, r['result'])} for r in col['res']]"
               },
               {
                 "as": "image_check",
-                "expr": "('đạt: ' + cell_text(len(col['pend_ok'])) + ' ảnh pending, ' + (cell_text(len(col['part_ok'])) + ' ảnh đối tác / KTHO' if len(col['part_ok']) > 0 else 'miễn ảnh đối tác theo câu trên ticket')) if col['images_ok'] == 1 else 'chưa kiểm được (tải / đọc ảnh lỗi)' if col['image_failed'] == 1 else ('chưa đạt: ' + join_text(col['asks'], '; '))"
+                "expr": "('đạt: ' + cell_text(len(col['pend_ok'])) + ' ảnh pending, ' + ('nhánh online chỉ cần ảnh pending' if col['is124'] == 1 else cell_text(len(col['part_ok'])) + ' ảnh đối tác / KTHO' if len(col['part_ok']) > 0 else 'miễn ảnh đối tác theo câu trên ticket')) if col['images_ok'] == 1 else 'chưa kiểm được (tải / đọc ảnh lỗi)' if col['image_failed'] == 1 else ('chưa đạt: ' + join_text(col['asks'], '; '))"
               },
               {
                 "as": "detail",
                 "expr": "join_text([r['code'] + ' — ' + (r['status_text'] or r['why']) for r in col['res']], '; ') if len(col['res']) > 0 else ('Chưa đọc được ticket (' + cell_text(col['ticket_error']) + ').' if col['ticket_read'] == 0 else 'Ticket chưa có ' + cell_text(col['missing_text']) + '.' if col['ready'] == 0 else 'Ticket chưa gắn Monitor AMS; chưa tra PIM, chưa tải ảnh.')"
+              },
+              {
+                "as": "image_title",
+                "expr": "('INC-12.2 / INC-12.4' if col['mixed_branch'] == 1 else cell_text(col['ticket_branch'])) + ' — giao dịch thu hộ theo dữ liệu tra cứu PIS'"
+              },
+              {
+                "as": "source_text",
+                "expr": "'PIM «Quản lý tình trạng đơn hàng», đọc qua aegis lúc chạy; trạng thái màn giao dịch thu hộ online không được đọc riêng' if col['is124'] == 1 else 'PIM «Quản lý tình trạng đơn hàng», đọc qua aegis lúc chạy'"
               },
               {
                 "as": "images",
@@ -3223,7 +3284,7 @@
                     "value": "ams_choose"
                   }
                 ],
-                "reason": "AMS chọn hướng xử lý — dữ liệu tra cứu PIS không đủ để tự kết luận (không thấy / nhiều giao dịch cùng mã / không phải thu hộ / trạng thái chưa có luật / các mã khác nhau / mã shop 30298 / quá 5 mã / thông tin ticket khác PIS); chuyển WF-W1-02 không gắn PL"
+                "reason": "AMS chọn hướng xử lý — dữ liệu tra cứu PIS không đủ để tự kết luận (không thấy / nhiều giao dịch cùng mã / không phải thu hộ / trạng thái chưa có luật / các mã khác nhau / mã của cả hai nhánh cửa hàng và online / quá 5 mã / thông tin ticket khác PIS); chuyển WF-W1-02 không gắn PL"
               },
               {
                 "id": "not_matched",
@@ -3247,7 +3308,7 @@
                     "value": "need_info"
                   }
                 ],
-                "reason": "Thiếu thông tin — giao dịch Đang xử lý nhưng ảnh requester chưa đạt (pending + đối tác / KTHO); chuyển WF-W1-04 xin Requester bổ sung"
+                "reason": "Thiếu thông tin — giao dịch đang chờ xử lý nhưng ảnh requester chưa đạt (cửa hàng: pending + đối tác / KTHO; online shop 30298: ảnh pending); chuyển WF-W1-04 xin Requester bổ sung"
               },
               {
                 "id": "ict5",
@@ -3259,7 +3320,7 @@
                     "value": "ict5"
                   }
                 ],
-                "reason": "Khớp luật — giao dịch thu hộ Đang xử lý (2) theo dữ liệu tra cứu PIS, ảnh requester đạt ⇒ PL = ICT5, chuyển WF-W1-02"
+                "reason": "Khớp luật — giao dịch thu hộ đang chờ xử lý theo dữ liệu tra cứu PIS (cửa hàng: Đang xử lý (2); online shop 30298: Đã tạo (1) hoặc Đang xử lý (2)), ảnh requester đạt ⇒ PL = ICT5, chuyển WF-W1-02"
               }
             ]
           }
@@ -3305,10 +3366,11 @@
               {
                 "reason": "${s06a_detect.decisions.0.reason}",
                 "images": "${s04c_facts.rows_derived.0.image_check}",
-                "pl": "${s06b_conclusion.rows_mapped.0.pl || 'không chuyển PL'}"
+                "pl": "${s06b_conclusion.rows_mapped.0.pl || 'không chuyển PL'}",
+                "source": "${s04c_facts.rows_derived.0.source_text}"
               }
             ],
-            "title": "INC-12.2 — giao dịch thu hộ theo dữ liệu tra cứu PIS",
+            "title": "${s04c_facts.rows_derived.0.image_title}",
             "source_note": "Nguồn: dữ liệu tra cứu PIS (màn PIM «Quản lý tình trạng đơn hàng»), đọc lúc kiểm tra bằng phiên Monitor — không phải ảnh chụp màn hình; không có thông tin khách, số hợp đồng, số tiền.",
             "filename": "inc122-check-${run_id}.png"
           },
@@ -3369,6 +3431,10 @@
               {
                 "from": "pl",
                 "label": "PL chuyển"
+              },
+              {
+                "from": "source",
+                "label": "Nguồn"
               }
             ]
           }
@@ -3389,7 +3455,10 @@
                 "typed_note": "${s00b_ticket_facts.rows_derived.0.typed_note}",
                 "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
                 "evidence_ref": "${s06d_evidence.report.ref?}",
-                "evidence_filename": "inc122-check-${run_id}.png"
+                "evidence_filename": "inc122-check-${run_id}.png",
+                "is124": "${s04c_facts.rows_derived.0.is124?}",
+                "ticket_branch": "${s00b_ticket_facts.rows_derived.0.ticket_branch}",
+                "paid_quote": "${s00b_ticket_facts.rows_derived.0.paid_quote}"
               }
             ]
           },
@@ -3410,7 +3479,7 @@
               },
               {
                 "as": "headline",
-                "expr": "('Kết luận: giao dịch thu hộ Đang xử lý (2) theo dữ liệu tra cứu PIS, ảnh requester đạt điều kiện cập nhật giao dịch treo.' if col['cid'] == 'ict5' else ('Kết luận: cần chọn hướng xử lý. ' + ('Chưa lấy được thông tin giao dịch từ dữ liệu tra cứu PIS; nhờ kiểm tra thêm.' if len([r for r in (col['rows'] or []) if r['result'] == 'Cần chọn hướng xử lý' and 'chưa lấy được' in r['status']]) > 0 else 'Dữ liệu tra cứu PIS chưa đủ để quy trình tự kết luận.')) if col['cid'] == 'ams_choose' else '') + cell_text(col['typed_note'])"
+                "expr": "(('Kết luận: giao dịch thu hộ đang chờ xử lý (' + join_text([cell_text(r['status']) for r in (col['rows'] or [])], '; ') + ') theo dữ liệu PIM, ảnh trạng thái pending của requester đạt.') if col['cid'] == 'ict5' and col['is124'] == 1 else 'Kết luận: giao dịch thu hộ Đang xử lý (2) theo dữ liệu tra cứu PIS, ảnh requester đạt điều kiện cập nhật giao dịch treo.' if col['cid'] == 'ict5' else ('Kết luận: cần chọn hướng xử lý. ' + ('Chưa lấy được thông tin giao dịch từ dữ liệu tra cứu PIS; nhờ kiểm tra thêm.' if len([r for r in (col['rows'] or []) if r['result'] == 'Cần chọn hướng xử lý' and 'chưa lấy được' in r['status']]) > 0 else 'Dữ liệu tra cứu PIS chưa đủ để quy trình tự kết luận.')) if col['cid'] == 'ams_choose' else '') + cell_text(col['typed_note'])"
               },
               {
                 "as": "cells",
@@ -3429,6 +3498,10 @@
                 "expr": "('Trích ticket: ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['waiver_quote']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '[~', '(@'), '[', '('), ']', ')'), '{', '('), '}', ')'), '|', '/'), '!', ''), '*', '∗'), '_', ' '), '~', ' ')) if cell_text(col['waiver_quote']) != '' else ''"
               },
               {
+                "as": "paid_line",
+                "expr": "('Theo thông tin requester: \"' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['paid_quote']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '[~', '(@'), '[', '('), ']', ')'), '{', '('), '}', ')'), '|', '/'), '!', ''), '*', '∗'), '_', ' '), '~', ' ') + '\"') if cell_text(col['paid_quote']) != '' else ''"
+              },
+              {
                 "as": "warn_line",
                 "expr": "('Cảnh báo: ticket có ' + cell_text(col['total_codes']) + ' mã giao dịch, mới tra 5 mã đầu; chưa tra: ' + join_text([text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(u), '\\r', ' '), '\\n', ' '), '\\t', ' '), '[~', '(@'), '[', '('), ']', ')'), '{', '('), '}', ')'), '|', '/'), '!', ''), '*', '∗'), '_', ' '), '~', ' ') for u in (col['unqueried'] or [])[:10]], ', ') + ((' (… còn ' + cell_text(len(col['unqueried'] or []) - 10) + ' mã khác)') if len(col['unqueried'] or []) > 10 else '') + '.') if len(col['unqueried'] or []) > 0 else ''"
               },
@@ -3437,24 +3510,28 @@
                 "expr": "'Thông tin trạng thái trên được lấy từ dữ liệu tra cứu PIS (cập nhật gần nhất: ' + cell_text(col['updated_text']) + '). Nhờ anh/chị kiểm tra lại trạng thái mới nhất trên hệ thống trước khi xử lý.'"
               },
               {
+                "as": "src_line",
+                "expr": "'Nguồn: PIM «Quản lý tình trạng đơn hàng», đọc lúc kiểm tra bằng phiên Monitor; không phải ảnh chụp màn hình, không đọc riêng màn giao dịch thu hộ online.' if col['is124'] == 1 else ''"
+              },
+              {
                 "as": "evid_line",
                 "expr": "'Ảnh bằng chứng đính kèm ticket.' if len(col['evidence_files']) > 0 else ''"
               },
               {
                 "as": "note_1",
-                "expr": "join_text([x for x in [col['head_san'], '||Mã giao dịch||Nhánh||Trạng thái (dữ liệu tra cứu PIS)||Cập nhật gần nhất||Ghi chú||'] + ['|' + r['code'] + '|' + r['branch'] + '|' + r['status'] + '|' + r['updated'] + '|' + ((r['svc'][:80] + ' · ') if 80 > 0 and r['svc'] != '—' else '') + r['result'] + '|' for r in col['cells']] + [('Lý do: ' + join_text([w[:200] for w in col['why_san'][:10]], '; ') + ((' (… còn ' + cell_text(len(col['why_san']) - 10) + ' lý do khác)') if len(col['why_san']) > 10 else '')) if len(col['why_san']) > 0 else ''] + [col['quote_line'], col['warn_line'], col['remind_line'], col['evid_line']] if x != ''], '\\n')"
+                "expr": "join_text([x for x in [col['head_san'], '||Mã giao dịch||Nhánh||Trạng thái (dữ liệu tra cứu PIS)||Cập nhật gần nhất||Ghi chú||'] + ['|' + r['code'] + '|' + r['branch'] + '|' + r['status'] + '|' + r['updated'] + '|' + ((r['svc'][:80] + ' · ') if 80 > 0 and r['svc'] != '—' else '') + r['result'] + '|' for r in col['cells']] + [('Lý do: ' + join_text([w[:200] for w in col['why_san'][:10]], '; ') + ((' (… còn ' + cell_text(len(col['why_san']) - 10) + ' lý do khác)') if len(col['why_san']) > 10 else '')) if len(col['why_san']) > 0 else ''] + [col['quote_line'], col['paid_line'], col['warn_line'], col['remind_line'], col['src_line'], col['evid_line']] if x != ''], '\\n')"
               },
               {
                 "as": "note_2",
-                "expr": "join_text([x for x in [col['head_san'], '||Mã giao dịch||Nhánh||Trạng thái (dữ liệu tra cứu PIS)||Cập nhật gần nhất||Ghi chú||'] + ['|' + r['code'] + '|' + r['branch'] + '|' + r['status'] + '|' + r['updated'] + '|' + ((r['svc'][:40] + ' · ') if 40 > 0 and r['svc'] != '—' else '') + r['result'] + '|' for r in col['cells']] + [('Lý do: ' + join_text([w[:110] for w in col['why_san'][:6]], '; ') + ((' (… còn ' + cell_text(len(col['why_san']) - 6) + ' lý do khác)') if len(col['why_san']) > 6 else '')) if len(col['why_san']) > 0 else ''] + [col['quote_line'], col['warn_line'], col['remind_line'], col['evid_line']] if x != ''], '\\n')"
+                "expr": "join_text([x for x in [col['head_san'], '||Mã giao dịch||Nhánh||Trạng thái (dữ liệu tra cứu PIS)||Cập nhật gần nhất||Ghi chú||'] + ['|' + r['code'] + '|' + r['branch'] + '|' + r['status'] + '|' + r['updated'] + '|' + ((r['svc'][:40] + ' · ') if 40 > 0 and r['svc'] != '—' else '') + r['result'] + '|' for r in col['cells']] + [('Lý do: ' + join_text([w[:110] for w in col['why_san'][:6]], '; ') + ((' (… còn ' + cell_text(len(col['why_san']) - 6) + ' lý do khác)') if len(col['why_san']) > 6 else '')) if len(col['why_san']) > 0 else ''] + [col['quote_line'], col['paid_line'], col['warn_line'], col['remind_line'], col['src_line'], col['evid_line']] if x != ''], '\\n')"
               },
               {
                 "as": "note_3",
-                "expr": "join_text([x for x in [col['head_san'], '||Mã giao dịch||Nhánh||Trạng thái (dữ liệu tra cứu PIS)||Cập nhật gần nhất||Ghi chú||'] + ['|' + r['code'] + '|' + r['branch'] + '|' + r['status'] + '|' + r['updated'] + '|' + ((r['svc'][:20] + ' · ') if 20 > 0 and r['svc'] != '—' else '') + r['result'] + '|' for r in col['cells']] + [('Lý do: ' + join_text([w[:65] for w in col['why_san'][:6]], '; ') + ((' (… còn ' + cell_text(len(col['why_san']) - 6) + ' lý do khác)') if len(col['why_san']) > 6 else '')) if len(col['why_san']) > 0 else ''] + [col['quote_line'], col['warn_line'], col['remind_line'], col['evid_line']] if x != ''], '\\n')"
+                "expr": "join_text([x for x in [col['head_san'], '||Mã giao dịch||Nhánh||Trạng thái (dữ liệu tra cứu PIS)||Cập nhật gần nhất||Ghi chú||'] + ['|' + r['code'] + '|' + r['branch'] + '|' + r['status'] + '|' + r['updated'] + '|' + ((r['svc'][:20] + ' · ') if 20 > 0 and r['svc'] != '—' else '') + r['result'] + '|' for r in col['cells']] + [('Lý do: ' + join_text([w[:65] for w in col['why_san'][:6]], '; ') + ((' (… còn ' + cell_text(len(col['why_san']) - 6) + ' lý do khác)') if len(col['why_san']) > 6 else '')) if len(col['why_san']) > 0 else ''] + [col['quote_line'], col['paid_line'], col['warn_line'], col['remind_line'], col['src_line'], col['evid_line']] if x != ''], '\\n')"
               },
               {
                 "as": "note_4",
-                "expr": "join_text([x for x in [col['head_san'], '||Mã giao dịch||Nhánh||Trạng thái (dữ liệu tra cứu PIS)||Cập nhật gần nhất||Ghi chú||'] + ['|' + r['code'] + '|' + r['branch'] + '|' + r['status'] + '|' + r['updated'] + '|' + ((r['svc'][:0] + ' · ') if 0 > 0 and r['svc'] != '—' else '') + r['result'] + '|' for r in col['cells']] + [('Lý do: ' + join_text([w[:40] for w in col['why_san'][:3]], '; ') + ((' (… còn ' + cell_text(len(col['why_san']) - 3) + ' lý do khác)') if len(col['why_san']) > 3 else '')) if len(col['why_san']) > 0 else ''] + [col['quote_line'], col['warn_line'], col['remind_line'], col['evid_line']] if x != ''], '\\n')"
+                "expr": "join_text([x for x in [col['head_san'], '||Mã giao dịch||Nhánh||Trạng thái (dữ liệu tra cứu PIS)||Cập nhật gần nhất||Ghi chú||'] + ['|' + r['code'] + '|' + r['branch'] + '|' + r['status'] + '|' + r['updated'] + '|' + ((r['svc'][:0] + ' · ') if 0 > 0 and r['svc'] != '—' else '') + r['result'] + '|' for r in col['cells']] + [('Lý do: ' + join_text([w[:40] for w in col['why_san'][:3]], '; ') + ((' (… còn ' + cell_text(len(col['why_san']) - 3) + ' lý do khác)') if len(col['why_san']) > 3 else '')) if len(col['why_san']) > 0 else ''] + [col['quote_line'], col['paid_line'], col['warn_line'], col['remind_line'], col['src_line'], col['evid_line']] if x != ''], '\\n')"
               },
               {
                 "as": "ticket_note",
@@ -3474,7 +3551,7 @@
               },
               {
                 "as": "reply_cause",
-                "expr": "('Để kiểm tra giao dịch thu hộ treo cần mã giao dịch FRT, ảnh trạng thái giao dịch đang pending và ảnh check với đối tác (hoặc xác nhận KTHO).') if col['cid'] == 'need_code' else ('Còn thiếu hoặc chưa đúng:\\n' + join_text(['- ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(a), '\\r', ' '), '\\n', ' '), '\\t', ' '), '[~', '(@'), '[', '('), ']', ')'), '{', '('), '}', ')'), '|', '/'), '!', ''), '*', '∗'), '_', ' '), '~', ' ') for a in (col['asks'] or [])[:10]], '\\n'))[:9500] if col['cid'] == 'need_info' else ('Thông tin trạng thái trên được ghi nhận từ dữ liệu tra cứu PIS (cập nhật gần nhất: ' + cell_text(col['updated_text']) + '); giao dịch đã ở trạng thái kết thúc nên không thuộc diện cập nhật giao dịch treo.') if col['cid'] == 'not_matched' else ''"
+                "expr": "('Để kiểm tra giao dịch thu hộ treo cần mã giao dịch FRT và ảnh trạng thái giao dịch đang pending.') if col['cid'] == 'need_code' and col['ticket_branch'] == 'INC-12.4' else ('Để kiểm tra giao dịch thu hộ treo cần mã giao dịch FRT, ảnh trạng thái giao dịch đang pending và ảnh check với đối tác (hoặc xác nhận KTHO).') if col['cid'] == 'need_code' else ('Còn thiếu hoặc chưa đúng:\\n' + join_text(['- ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(a), '\\r', ' '), '\\n', ' '), '\\t', ' '), '[~', '(@'), '[', '('), ']', ')'), '{', '('), '}', ')'), '|', '/'), '!', ''), '*', '∗'), '_', ' '), '~', ' ') for a in (col['asks'] or [])[:10]], '\\n'))[:9500] if col['cid'] == 'need_info' else ('Thông tin trạng thái trên được ghi nhận từ dữ liệu tra cứu PIS (cập nhật gần nhất: ' + cell_text(col['updated_text']) + '); giao dịch đã ở trạng thái kết thúc nên không thuộc diện cập nhật giao dịch treo.') if col['cid'] == 'not_matched' else ''"
               },
               {
                 "as": "reply_action",
@@ -3486,6 +3563,10 @@
               },
               {
                 "as": "choose",
+                "expr": "None"
+              },
+              {
+                "as": "paid_quote",
                 "expr": "None"
               }
             ]
@@ -3530,7 +3611,7 @@
         "s06g_handoff": {
           "guard": "(s06a_detect.decisions.0.check_id == 'ict5' and s06b_conclusion.rows_mapped.0.pl) or s06a_detect.decisions.0.check_id == 'ams_choose'",
           "degrade_when_skipped": {
-            "reason": "Khớp luật ICT5 nhưng không tra được PL của INC-12.2 / project ${project_key} trong bảng ams_w3_conclusions — chưa chuyển WF-W1-02; AMS bổ sung bảng rồi chạy lại.",
+            "reason": "Khớp luật ICT5 nhưng không tra được PL của ${s04c_facts.rows_derived.0.use_case} / project ${project_key} trong bảng ams_w3_conclusions — chưa chuyển WF-W1-02; AMS bổ sung bảng rồi chạy lại.",
             "unless": "s06a_detect.decisions.0.check_id != 'ict5'"
           },
           "params": {

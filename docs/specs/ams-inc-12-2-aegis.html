@@ -91,7 +91,17 @@
   <h1>INC-12.2 qua aegis: giao dịch thu hộ đã thu tiền nhưng Pending, chưa có kết quả cuối</h1>
   <div class="sub">
     Spec slug <code>ams-inc-12-2-aegis</code> · GitLab Issue <code>#2579</code> · Workflow mới <code>wf_ams_inc_12_2</code> (pack <code>ams-w3-finance-reconciliation</code>) · Born 2026-11-30 ·
-    <span class="gate">Bản nháp 11 (nguồn đọc: API danh sách PIM <code>pis-portal</code>; cập nhật theo E2E CI) — 03/12/2026</span>
+    <span class="gate">Bản nháp 12 (thêm nhánh INC-12.4 trên cùng workflow, cùng nguồn PIM <code>pis-portal</code>) — 03/12/2026 · chưa duyệt</span>
+  </div>
+
+  <div class="callout ok-box">
+    <b>Nháp 12 (03/12/2026) — INC-12.4:</b> theo 6 quyết định Owner item 110 (03/12). Nền: Nháp 11 trên <code>origin/ci</code> <code>dd57c86d</code>
+    (SHA-256 <code>fcc1cb81ecedfa62…</code>, trùng bản lưu «approved-nhap11-03-12»). Nháp 12 <b>chỉ thêm</b> nhánh INC-12.4; luật, câu chữ, bảng của INC-12.2 không đổi.
+    <ul>
+      <li>Phần mới: Requirements <b>R-11…R-18</b>, <b>§Design.11</b>, Tasks <b>T-9…T-14</b>, <b>§Verification.4</b>, <b>OQ-6</b>, <b>OW-11…OW-16</b>.</li>
+      <li><b>Khi §Design.11 khác chữ cũ về 12.4, §Design.11 thắng.</b> Chữ Nháp 9 về 12.4 (R-2, R-3, R-6 mục 5, R-9 <code>ict2_1</code>, quyết định (d), OQ-2, DD-2, OW-2) đọc theo bảng §Design.11.9.</li>
+      <li>Không mở tool, route hay API aegis mới: dùng lại <code>ict-pis-portal-read</code> <code>findTransactionStatusByCode</code> như INC-12.2.</li>
+    </ul>
   </div>
 
   <div class="callout warn-box">
@@ -210,6 +220,19 @@
           <br>(2) Checklist triển khai (CI và go-live PROD): thêm 3 bước bắt buộc trước khi chạy ở Verification §3.1 (gắn kết nối Jira cho <code>s00a_jira_get_issue</code>, <code>ib_get_issue</code>, <code>s02a_jira_get_attachment</code>; phát hành bằng <code>POST /api/workflows/&lt;id&gt;/publish</code> khi <code>pack_sync</code> giữ «Đã chạy thử»; cấp <code>ict-pis-portal-read</code> cho <code>UC-AO-001</code> trên Console aegis), dẫn từ §Design.8.3.
           <br>(3) Số phiên bản: publish bằng API 03/12 đặt <code>1.1.0</code> (<code>wfv_6724a0de46524f92</code>) trong khi pack là <code>1.0.1</code>; đọc code <code>loader.py</code> nhánh «keeps newer version» xác định pack <code>1.0.2</code> sẽ bị bỏ qua; đề xuất lần phát hành kế tiếp <code>1.2.0</code> (&gt; <code>1.1.0</code>), ghi ở «Cần owner xem khi duyệt» OW-10. Không sửa số phiên bản trong pack.
           <span class="gate">Chưa duyệt</span>
+        </td>
+      </tr>
+      <tr>
+        <td>2026-12-03</td>
+        <td>
+          <b>Bản nháp 12</b> (nền: Nháp 11 trên <code>origin/ci</code> <code>dd57c86d</code>) — thêm nhánh <b>INC-12.4</b> theo quyết định Owner item 110 (03/12). Không đổi luật INC-12.2.
+          <br>(1) Nguồn: dùng lại <code>ict-pis-portal-read</code> (API danh sách PIM), đọc một lần cho cả bước 4.1 và 4.2 của sheet; bằng chứng ghi rõ nguồn PIM.
+          <br>(2) Nhận diện nhánh: mã shop trên ticket <b>hoặc</b> 5 số đầu mã GD là <code>30298</code>; trộn nhánh giữ <code>ams_choose</code>.
+          <br>(3) Đầu vào 12.4: mã GD + ảnh pending; không cần ảnh đối tác / KTHO.
+          <br>(4) Thu hộ (type 5) ở Đang xử lý (2) <b>hoặc Đã tạo (1)</b>, không mâu thuẫn ảnh ⇒ PL <code>ICT5</code>. <b>Bỏ</b> ngoại lệ Nháp 9 «trạng thái 1 + câu đã thu tiền ⇒ ICT2.1».
+          <br>(5) Câu «đã thu tiền» của requester: không bắt buộc, chỉ trích vào ghi chú (OQ-6). (6) Không lấy SĐT / số hợp đồng.
+          <br>(7) Khai W1: thêm dòng <code>INC-12.4</code> ở <code>ams_use_case_routes</code>, <code>ams_use_case_fields</code>, <code>ams_w3_conclusions</code>. (8) Phiên bản đề xuất <code>wf_ams_inc_12_2</code> <code>1.3.0</code> (OW-15). (9) Checklist E2E gồm 5 bài học của 12.2.
+          <br><span class="oqbadge">Chưa duyệt</span>
         </td>
       </tr>
     </table>
@@ -408,6 +431,45 @@
         <td>Test trực tiếp bằng <code>pytest</code> đo số phần tử comprehension ≤ 3.500 trên 5 mã + ảnh chat dài; test W1 định tuyến cả <code>Incident</code> &amp; <code>Support Request</code>; tuân thủ đủ 3 cổng tiên quyết trước khi bỏ <code>Draft</code>/bật route.</td>
         <td><span class="pill p1">Must</span></td>
       </tr>
+    </table>
+
+    <h3>Nháp 12 — Yêu cầu của nhánh INC-12.4 (R-11…R-18)</h3>
+    <p class="muted">Mục tiêu: ticket thu hộ online (shop <code>30298</code>, tạo trên RSA Ecom) báo giao dịch đã thu tiền nhưng còn pending được quy trình <code>wf_ams_inc_12_2</code> tự kiểm trên PIM và chuyển <code>ICT5</code> khi khớp, thay cho việc AMS chọn tay như hiện nay.
+    Phạm vi: nhánh 12.4 trong workflow sẵn có + 3 dòng bảng. Ngoài phạm vi: tool / route / API aegis mới, API RSA Ecom, PROD, từ khoá W1 (đã có 3 dòng <code>INC-12.4</code>), luật INC-12.2.</p>
+    <table>
+      <tr><th>ID</th><th>Yêu cầu</th><th>Kiểm bằng</th><th>Mức</th></tr>
+      <tr><td><b>R-11</b></td>
+        <td><b>Nguồn đọc.</b> Nhánh 12.4 đọc trạng thái bằng đúng tool đã có <code>ict-pis-portal-read</code> <code>findTransactionStatusByCode</code>, một lời gọi mỗi mã, bằng phiên SSO của Monitor (<code>for_each.actor_from</code>). Không thêm server, tool, route aegis; không gọi API RSA Ecom. Bước 4.1 (RSA Ecom) và 4.2 (PIM) của sheet được đáp bằng <b>một lần đọc PIM</b>.</td>
+        <td>Test pack: <code>mcp_servers</code>, <code>mcp_server_strategies</code> và danh sách bước gọi tool của <code>wf_ams_inc_12_2</code> không đổi so với <code>1.0.1</code>. Golden: mỗi mã đúng 1 lời gọi PIM, <code>writes: 0</code>.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td><b>R-12</b></td>
+        <td><b>Nhận diện nhánh.</b> Một mã thuộc nhánh 12.4 khi <b>mã shop ghi trên ticket là <code>30298</code></b> (tiêu đề, mô tả, hoặc đầu vào <code>shop_code</code>) <b>hoặc</b> 5 số đầu của mã GD là <code>30298</code>; còn lại là 12.2. Ticket có mã của cả hai nhánh, hoặc ghi cả shop <code>30298</code> lẫn shop khác kèm mã không bắt đầu bằng <code>30298</code> ⇒ <code>ams_choose</code> (giữ DD-2).</td>
+        <td>Test biểu thức thật của <code>s00b</code>: 8 tổ hợp (mã 30298 / mã khác × có / không nhãn shop 30298 × có shop khác). Golden <code>c124_ict5_shop_on_ticket</code>, <code>c124_choose_mixed_branch</code>. Đột biến bỏ vế «mã shop» ⇒ đỏ.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td><b>R-13</b></td>
+        <td><b>Đầu vào bắt buộc của 12.4:</b> (a) ≥ 1 mã GD thu hộ đúng dạng (giữ R-1); (b) ≥ 1 ảnh trạng thái pending đọc được và khớp mã (đủ mã hoặc 7 ký tự cuối, giữ luật 1.0.1). <b>Không</b> đòi ảnh đối tác / KTHO. Thiếu (a) ⇒ <code>need_code</code>; thiếu (b) khi PIM khớp ⇒ <code>need_info</code>; cả hai đi W1-04 hỏi requester, câu hỏi không nhắc ảnh đối tác.</td>
+        <td>Golden <code>c124_need_code_shop_only</code> (0 lời gọi PIM), <code>c124_need_info_no_pending</code>, <code>c124_ict5_status_2</code> (không có ảnh đối tác vẫn đạt). Khẳng định chuỗi «đối tác» và «KTHO» vắng trong câu hỏi của 12.4.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td><b>R-14</b></td>
+        <td><b>Luật khớp 12.4.</b> Đúng 1 dòng khớp chính xác, <code>transactionType == 5</code>, <code>transactionStatus ∈ {1, 2}</code>, không mâu thuẫn ảnh (R-15), ảnh đạt (R-13) ⇒ <code>ict5</code>: W1-02 với <code>pl = ICT5</code> (người phụ trách theo <code>ams_assignee_by_pl</code>, hiện <code>VanLTB8</code>). Không còn kết luận <code>ict2_1</code>; không luật nào phụ thuộc câu «đã thu tiền».</td>
+        <td>Golden <code>c124_ict5_status_2</code>, <code>c124_ict5_status_1</code>. Test pack: chuỗi <code>ICT2.1</code> và <code>ict2_1</code> vắng trong workflow và bảng. Hồi quy: <code>c122_choose_status_1</code> (12.2 trạng thái 1) vẫn <code>ams_choose</code>.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td><b>R-15</b></td>
+        <td><b>Các kết quả khác của 12.4</b> giữ đúng hướng của 12.2: <code>{3, 4, 6, 9}</code> ⇒ <code>not_matched</code> (W1-04); trạng thái khác / lạ, type ≠ 5, 0 dòng khớp, nhiều dòng khớp ⇒ <code>ams_choose</code>; lỗi tra ⇒ <code>lookup_error</code> (0 handoff). Mâu thuẫn ảnh (chỉ xét khi PIM ∈ {1, 2}): nhãn trên ảnh pending của chính mã đó là trạng thái kết thúc, hoặc «Đã tạo» khi PIM = 2, hoặc «Đang xử lý» khi PIM = 1 ⇒ <code>ams_choose</code>. Thứ tự ưu tiên cấp ticket không đổi.</td>
+        <td>Golden <code>c124_not_matched_status_3</code>, <code>c124_choose_status_5</code>, <code>c124_choose_type_not_thu_ho</code>, <code>c124_choose_empty</code>, <code>c124_choose_contradiction_image</code>, <code>c124_lookup_error_403</code>.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td><b>R-16</b></td>
+        <td><b>Bằng chứng và ghi chú.</b> Ảnh bằng chứng và <code>ticket_note</code> ghi rõ <b>nguồn là PIM «Quản lý tình trạng đơn hàng»</b>, đọc qua aegis lúc chạy, không phải ảnh chụp màn hình và không phải dữ liệu đọc từ RSA Ecom. Cột «Nhánh» ghi <code>INC-12.4</code>. Câu kết luận nêu đúng trạng thái đọc được (1 hoặc 2). Nếu requester ghi rõ đã thu tiền thì thêm một dòng «Theo thông tin requester: …» (OQ-6).</td>
+        <td>Golden: đúng 1 tệp bằng chứng khi chuyển giao; khẳng định chuỗi «PIM» có, chuỗi «RSA Ecom» không xuất hiện như nguồn đọc; <code>c124_ict5_paid_quote</code>.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td><b>R-17</b></td>
+        <td><b>Dữ liệu cá nhân.</b> Giữ quyết định (h) và R-8: không SĐT, số hợp đồng, tên khách ở allowlist, đầu ra bước, bằng chứng, handoff. Câu trích của requester (R-16) che mọi dãy ≥ 9 chữ số và cắt 160 ký tự.</td>
+        <td><code>pii: 0</code> trên toàn bộ golden; ca <code>c124_ict5_paid_quote</code> có SĐT trong câu ⇒ bị che; bản <code>_broken</code> đỏ.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td><b>R-18</b></td>
+        <td><b>Nối W1 và phát hành.</b> Thêm dòng <code>INC-12.4</code> ở <code>ams_use_case_routes</code> (→ <code>wf_ams_inc_12_2</code>, <code>concludes: true</code>), <code>ams_use_case_fields</code> (<code>FADS</code>, <code>monitor_only: true</code>), <code>ams_w3_conclusions</code> (<code>ict5 → ICT5</code>). Nâng phiên bản mọi đơn vị đã sửa; số phiên bản workflow lớn hơn bản lớn nhất trên CI (OW-15). Workflow không ghi Jira, mỗi lượt đúng 1 handoff.</td>
+        <td>Test W1 định tuyến ticket 12.4 (đủ biến thể mã và nhãn shop) tới <code>wf_ams_inc_12_2</code>; <code>check_pack_versions.py</code> với HEAD và <code>--base origin/ci</code> = 0; checklist §Verification.4.4.</td>
+        <td><span class="pill p1">Must</span></td></tr>
     </table>
   </section>
 
@@ -1158,6 +1220,164 @@
       <tr><td><code>pis-app</code> + <code>pis-core</code> + mRSA + <code>ict-rsa-web</code></td><td>RAI <code>gitlab:2980</code>, <code>2978</code>, <code>3600</code>, <code>695</code></td><td>Xác minh thêm về múi giờ: <code>pis-core</code> <code>PISCoreAPIHttpApiHostModule.cs:1-379</code> không cấu hình <code>AbpClockOptions</code>, <code>Startup.cs:22</code> bật <code>Npgsql.EnableLegacyTimestampBehavior=true</code>; <code>pis-app</code> <code>mapper.service.ts:88-118</code> truyền nguyên <code>lastModificationTime</code>; 6 mẫu CI live (<code>review/inc-12-2-12-4-readonly-check.md:262-266</code>) trả <code>…Z</code>. Xác minh 15 ticket thật trên Jira (chỉ đọc) với luật text cũ vs mới.</td><td><span class="ok">Verified</span></td></tr>
       <tr><td>Bộ kiểm chứng lưu sẵn <code>review/inc-12-2-spec-probe/</code></td><td><code>review/inc-12-2-spec-probe/{expressions.py,test_probe.py,README.md,results.txt}</code> (Bản nháp 9)</td><td><b>ĐÃ CHẠY thật cho phần biểu thức tất định &amp; hợp đồng</b> (<code>python3 -B -W error</code>, 100% dữ liệu tổng hợp): <b>6/6 suite + 28 red mutation test + 419 tổ hợp fuzz đối kháng PASS, 0 warning</b> trên 144 biểu thức <code>derive_column</code> đóng (<code>max_expr=2.224/4.000</code>, <code>max_regex=197/200</code>), đóng an toàn (0 fail-open), lỗi ảnh không lấn <code>ams_choose</code>, bảng Jira 0 <code>||</code>, làm sạch 11 mẫu Jira markup, 0 cắt im lặng lý do/trích dẫn/mã chưa tra, khớp 10 trường phẳng <code>response.select</code> từ spec, và bước thật <code>W1-02 1.54.0</code> + <code>W1-04 1.13.0</code> (0 từ cấm). Chạy lại <code>review/bot-probe-nhap8.py</code>: <b>0 <code>&lt;&lt;&lt;</code>, 0 lỗi trên 400 ca ngẫu nhiên (dài nhất 3.213/3.900)</b>. <b>CHƯA KIỂM:</b> bước LLM vision/OCR <code>s02b</code> (dùng fixture tổng hợp), live Aegis/PIS/Jira và pack JSON thật.</td><td><span class="ok">Verified (Partial — Deterministic)</span></td></tr>
     </table>
+
+    <h3>11. Nháp 12 — Nhánh INC-12.4 trên <code>wf_ams_inc_12_2</code></h3>
+    <p class="muted">Nhãn: <b>[pack]</b> = đọc pack trên <code>origin/ci</code> <code>dd57c86d</code> (03/12) trong phiên này; <b>[sheet]</b> = <code>AMS-Top20-usecase-v02-template</code> (Use case, Bước); <b>[khảo sát]</b> = hai báo cáo 02/12 và 03/12, chưa đọc lại code ICT; <b>[owner]</b> = quyết định item 110; <b>CHƯA KIỂM</b> = chưa có bằng chứng. Khi viết Nháp 12 không gọi API thật nào.</p>
+
+    <h4>11.1. Hiện trạng trên <code>origin/ci</code> [pack]</h4>
+    <table>
+      <tr><th>Điểm</th><th>Hiện trạng</th><th>Hệ quả cho 12.4</th></tr>
+      <tr><td><code>wf_ams_inc_12_2</code></td><td><code>1.0.1</code>, <code>published</code>, 22 bước; <code>s04a</code> gọi <code>findTransactionStatusByCode</code> với <code>actor_from: ${txn.monitor_email}</code>.</td><td>Đường đọc Monitor đã đủ; không thêm bước tool.</td></tr>
+      <tr><td>Mã <code>30298*</code></td><td><code>s04b</code>: mã có 5 số đầu <code>30298</code> ⇒ <code>ams_choose</code>, lý do «mã shop 30298 (INC-12.4, chưa xử lý tự động)»; <code>s04c</code>: <code>has_online == 1</code> ⇒ <code>ams_choose</code>.</td><td>Thay bằng luật 12.4 (11.4).</td></tr>
+      <tr><td>Mã shop trên ticket</td><td>Workflow không đọc; đầu vào <code>shop_code</code> ghi «quy trình này không dùng».</td><td>Thêm nhận diện theo nhãn shop (11.3).</td></tr>
+      <tr><td>Cổng ảnh</td><td><code>images_ok</code> đòi ≥ 1 ảnh pending <b>và</b> (ảnh đối tác / KTHO hoặc câu miễn).</td><td>12.4 chỉ đòi ảnh pending.</td></tr>
+      <tr><td>W1-01 <code>1.92.2</code></td><td><code>ams_use_case_keywords</code> <code>1.31.0</code> đã có 3 dòng <code>INC-12.4</code> (cùng mẫu shop / mã <code>30298</code>). <code>ams_use_case_routes</code> <code>1.18.0</code> và <code>ams_use_case_fields</code> <code>1.34.0</code> <b>chưa có</b> dòng <code>INC-12.4</code>. <code>s07c_action.allowed_targets</code> đã có <code>wf_ams_inc_12_2</code>.</td><td>Ticket 12.4 hiện được nhận diện nhưng không có quy trình ⇒ lượt W1-01 <code>degraded</code>. Thêm 2 dòng bảng.</td></tr>
+      <tr><td><code>ams_w3_conclusions</code> <code>1.2.0</code></td><td>Có dòng <code>INC-12.2 · FADS · ict5 → ICT5</code>; chưa có <code>INC-12.4</code>.</td><td>Thêm 1 dòng.</td></tr>
+    </table>
+
+    <h4>11.2. Bước người dùng → nguồn của workflow</h4>
+    <table>
+      <tr><th>Bước [sheet]</th><th>Người dùng làm</th><th>Workflow làm</th><th>Lệch sheet</th></tr>
+      <tr><td>INC-12.2 bước 1.1</td><td>Xem tiêu đề, mô tả: mã shop hoặc mã đơn có 5 số đầu <code>30298</code> ⇒ 12.4</td><td><code>s00b</code> tính nhánh từng mã (11.3)</td><td>Không</td></tr>
+      <tr><td>2.1</td><td>Kiểm mã GD thu hộ + ảnh trạng thái pending</td><td>Cổng <code>s00b</code> (mã) và <code>s02a–s02e</code> (ảnh)</td><td>Ảnh chỉ kiểm sau khi PIM khớp (giữ thứ tự ưu tiên của 12.2: không hỏi ảnh khi đằng nào cũng không chuyển ICT5)</td></tr>
+      <tr><td>4.1</td><td>RSA Ecom → Giao dịch thu hộ → chi tiết → Trạng thái giao dịch</td><td rowspan="2">Một lời gọi PIM <code>findTransactionStatusByCode</code> cho mỗi mã</td><td><b>Có, theo [owner] 1:</b> không đọc RSA Ecom. Lý do: API chi tiết RSA Ecom gọi <code>es-history</code> (có nhánh ghi phụ) và service ghi token + response vào log [khảo sát]; bot đã kiểm trên màn PIM: giao dịch thu hộ tạo trên RSA Ecom tra bằng mã đầy đủ ra đúng 1 dòng, trạng thái trùng RSA Ecom [owner]</td></tr>
+      <tr><td>4.2</td><td>PIM → Quản lý tình trạng đơn hàng → Loại dịch vụ, Dịch vụ, Trạng thái, Mã GD FRT, Nhà cung cấp</td><td>Không</td></tr>
+      <tr><td>4.3</td><td>Chụp ảnh thông tin bước 4.1 và 4.2 lên ticket</td><td>Một ảnh bảng dựng từ dữ liệu PIM (<code>s06d</code>), W1-02 đính kèm</td><td><b>Có:</b> một ảnh thay vì hai; ảnh ghi rõ nguồn PIM, không phải ảnh chụp màn hình</td></tr>
+      <tr><td>5</td><td>PL = ICT5</td><td>W1-02 lượt có kết luận</td><td>Không (workflow không ghi Jira)</td></tr>
+      <tr><td>8</td><td>Phản hồi requester</td><td>W1-04, <code>keep_status: true</code></td><td>Không</td></tr>
+    </table>
+
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode"><span class="t">1. s00a–s00b · Cổng</span><span class="d">Đọc ticket, trích ≤ 5 mã, <b>tính nhánh từng mã</b> (mã shop trên ticket hoặc 5 số đầu = 30298), trích câu «đã thu tiền».</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">2. s04a–s04b · Đọc PIM</span><span class="d">Phiên Monitor, 1 mã / lượt gọi, lọc dòng khớp chính xác. <b>Không đổi.</b> Luật từng mã theo nhánh.</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">3. s02a–s02e · Ảnh</span><span class="d">12.2: pending + đối tác / KTHO. <b>12.4: chỉ pending.</b> Mâu thuẫn xét theo ảnh của chính mã đó.</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">4. s06a–s06e · Kết luận</span><span class="d">Thứ tự không đổi. 12.4 trạng thái 1 hoặc 2 ⇒ <code>ict5</code>. Bằng chứng ghi nguồn PIM.</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">5. Đúng 1 handoff</span><span class="d">W1-02 (<code>ict5</code>, <code>ams_choose</code>) hoặc W1-04 (<code>need_code</code>, <code>need_info</code>, <code>not_matched</code>).</span></div>
+      </div>
+    </div>
+
+    <h4>11.3. Nhận diện nhánh (<code>s00b_ticket_facts</code>)</h4>
+    <table>
+      <tr><th>Cột mới / đổi</th><th>Cách tính</th></tr>
+      <tr><td><code>shop_labels</code></td><td>Mọi dãy đúng 5 chữ số đứng sau nhãn shop trong tiêu đề + mô tả, cùng họ mẫu đã dùng ở <code>ams_use_case_keywords</code> [pack]: nhãn <code>mã shop</code> / <code>shop</code> / <code>cửa hàng</code> rồi ký tự ngăn <code>[ \t|*_:#.-]*</code>, hoặc <code>[30298]</code> ở đầu dòng; cộng đầu vào <code>shop_code</code> nếu khớp <code>^[0-9]{5}$</code>. Bỏ trùng. Mô tả dài hơn 10.000 ký tự ⇒ chỉ dùng <code>shop_code</code>.</td></tr>
+      <tr><td><code>online_ticket</code></td><td>1 khi <code>30298 ∈ shop_labels</code>.</td></tr>
+      <tr><td><code>other_shop</code></td><td>1 khi <code>shop_labels</code> có mã khác <code>30298</code>.</td></tr>
+      <tr><td>nhánh từng mã</td><td><code>INC-12.4</code> khi 5 số đầu mã = <code>30298</code>, hoặc <code>online_ticket == 1 và other_shop == 0</code>; còn lại <code>INC-12.2</code>. Đi kèm từng phần tử <code>lookup_items</code>.</td></tr>
+      <tr><td><code>mixed_branch</code> (thay <code>has_online</code>)</td><td>1 khi các mã thuộc cả hai nhánh, hoặc <code>online_ticket == 1 và other_shop == 1</code> và có mã không bắt đầu bằng <code>30298</code>.</td></tr>
+      <tr><td><code>ticket_branch</code></td><td><code>INC-12.4</code> khi có mã và mọi mã thuộc 12.4; khi 0 mã: <code>INC-12.4</code> nếu <code>online_ticket == 1 và other_shop == 0</code>; còn lại <code>INC-12.2</code>. Dùng cho câu hỏi <code>need_code</code>, cột <code>use_case</code> tra bảng kết luận.</td></tr>
+      <tr><td><code>paid_quote</code></td><td>Câu của requester nêu đã thu tiền (11.6); rỗng khi không có.</td></tr>
+    </table>
+    <p>Ví dụ: ticket ghi «Mã shop: 30298», mã GD bắt đầu bằng mã shop khác (giao dịch test trên CI có thể mang mã shop của nhân viên) ⇒ nhánh 12.4. Ticket không ghi shop, 1 mã <code>30298…</code> + 1 mã shop khác ⇒ <code>mixed_branch</code> ⇒ <code>ams_choose</code>.</p>
+    <p>Ghi nhận [pack]: mẫu mã ở từ khoá W1 là <code>30298[A-Za-z0-9_-]{17,27}</code> (22–32 ký tự), mẫu của workflow là 25–40 ký tự. Mã <code>30298…</code> dài 33–40 ký tự sẽ được W1 xếp <code>INC-12.2</code>; vì hai use case cùng tới một workflow và workflow tự tính nhánh, kết quả vẫn đúng. Nháp 12 không sửa từ khoá.</p>
+
+    <h4>11.4. Luật từng mã và cấp ticket</h4>
+    <table>
+      <tr><th>#</th><th>Kết quả PIM của mã (sau lọc khớp chính xác, §Design.0.4)</th><th>12.2 (không đổi)</th><th>12.4 (mới)</th></tr>
+      <tr><td>1</td><td>Lỗi tra / sai hình dạng</td><td colspan="2"><code>lookup_error</code></td></tr>
+      <tr><td>2</td><td>0 dòng khớp, hoặc ≥ 2 dòng khớp</td><td colspan="2"><code>ams_choose</code></td></tr>
+      <tr><td>3</td><td><code>transactionType ≠ 5</code></td><td colspan="2"><code>ams_choose</code> («không phải giao dịch thu hộ»)</td></tr>
+      <tr><td>4</td><td>type 5, trạng thái <b>2</b> Đang xử lý</td><td><code>ict5</code></td><td><code>ict5</code></td></tr>
+      <tr><td>5</td><td>type 5, trạng thái <b>1</b> Đã tạo</td><td><code>ams_choose</code></td><td><b><code>ict5</code></b> [owner] 4</td></tr>
+      <tr><td>6</td><td>type 5, trạng thái {3, 4, 6, 9}</td><td colspan="2"><code>not_matched</code></td></tr>
+      <tr><td>7</td><td>type 5, trạng thái khác / không có trong bảng</td><td colspan="2"><code>ams_choose</code></td></tr>
+    </table>
+    <p><b>Cấp ticket</b> giữ nguyên thứ tự [pack]: <code>no_ticket_no_code</code> → <code>no_monitor</code> → <code>need_code</code> → <code>lookup_error</code> → <code>ams_choose</code> (quá 5 mã, <code>mixed_branch</code>, có mã <code>ams_choose</code>, các mã khác kết luận, mâu thuẫn) → <code>not_matched</code> → lỗi tải / đọc ảnh ⇒ <code>lookup_error</code> → <code>need_info</code> → <code>ict5</code>. Mã luật và số luật của <code>s06a_detect</code> không đổi; chỉ sửa câu <code>reason</code> của <code>ams_choose</code>, <code>need_info</code>, <code>ict5</code> cho đúng cả hai nhánh (bỏ «mã shop 30298», «Đang xử lý (2)» viết cứng, «pending + đối tác / KTHO» viết cứng).</p>
+    <table>
+      <tr><th>Điểm đổi ở <code>s04c_facts</code></th><th>12.2</th><th>12.4</th></tr>
+      <tr><td><code>images_ok</code></td><td>≥ 1 ảnh pending hợp lệ và (≥ 1 ảnh đối tác / KTHO hoặc câu miễn)</td><td>≥ 1 ảnh pending hợp lệ</td></tr>
+      <tr><td><code>asks</code> (câu hỏi <code>need_info</code>)</td><td>như 1.0.1</td><td>chỉ «thiếu ảnh trạng thái giao dịch đang pending (màn RSA Ecom / PIM, thấy mã giao dịch)» + ảnh không đọc được</td></tr>
+      <tr><td><code>contradiction</code></td><td>như 1.0.1 (chữ «trạng thái … đã tạo», nhãn ảnh «Đã tạo» hoặc kết thúc)</td><td>Theo từng ảnh pending hợp lệ, so với trạng thái PIM của <b>chính mã trên ảnh</b>: nhãn kết thúc (Hoàn tất, Thất bại, Đã hủy, Hủy toàn phần); hoặc «Đã tạo» khi PIM = 2; hoặc «Đang xử lý» khi PIM = 1. Chữ «trạng thái … đã tạo» trên ticket chỉ mâu thuẫn khi mọi mã có PIM = 2. «Chưa hoàn tất», «Pending» không mâu thuẫn với 1 hay 2.</td></tr>
+      <tr><td><code>use_case</code></td><td><code>INC-12.2</code></td><td><code>INC-12.4</code> (theo <code>ticket_branch</code>) để <code>s06b_conclusion</code> tra đúng dòng</td></tr>
+    </table>
+    <p>Ticket nhiều mã cùng nhánh 12.4 mà mã ở trạng thái 1, mã ở trạng thái 2: cả hai đều <code>ict5</code> ⇒ ticket <code>ict5</code>.</p>
+
+    <h4>11.5. Câu chữ và bằng chứng (<code>s06d</code>, <code>s06e</code>)</h4>
+    <table>
+      <tr><th>Chỗ</th><th>Nội dung cho 12.4</th></tr>
+      <tr><td>Câu kết luận <code>ict5</code></td><td>«Kết luận: giao dịch thu hộ đang chờ xử lý (<i>tên trạng thái từng mã, ví dụ Đã tạo (1)</i>) theo dữ liệu PIM, ảnh trạng thái pending của requester đạt.» Câu của 12.2 giữ nguyên chữ 1.0.1.</td></tr>
+      <tr><td>Dòng nguồn (ảnh bằng chứng + ghi chú)</td><td>«Nguồn: PIM «Quản lý tình trạng đơn hàng», đọc qua aegis lúc chạy; không phải ảnh chụp màn hình. Trạng thái trên RSA Ecom không được đọc riêng.» Thêm bằng một dòng <code>info</code> của <code>table_evidence_image</code> lấy từ cột dựng sẵn ở <code>s04c</code> (tham số <code>info</code> có <code>from</code> / <code>label</code> [pack]).</td></tr>
+      <tr><td>Bảng trong ghi chú</td><td>Giữ 5 cột của 1.0.1; cột «Nhánh» lấy nhánh đã tính ở 11.3 (thay biểu thức so 5 số đầu).</td></tr>
+      <tr><td>Dòng requester</td><td>Chỉ khi <code>paid_quote</code> khác rỗng: «Theo thông tin requester: "<i>câu trích</i>"». Nằm sau bảng, trước dòng nhắc kiểm lại trạng thái. Thuộc 5 khối được giữ khi rút gọn <code>ticket_note ≤ 3.900</code>.</td></tr>
+      <tr><td>W1-04 <code>need_code</code></td><td>Nguyên nhân: «Để kiểm tra giao dịch thu hộ treo cần mã giao dịch FRT và ảnh trạng thái giao dịch đang pending.» (không nhắc ảnh đối tác). Việc cần làm giữ chữ 1.0.1.</td></tr>
+      <tr><td>W1-04 <code>need_info</code>, <code>not_matched</code></td><td>Giữ khuôn 1.0.1 (<code>greeting</code>, <code>keep_status: true</code>, kèm <code>evidence_files</code>); danh sách thiếu lấy từ <code>asks</code> của 12.4.</td></tr>
+      <tr><td>Tên trạng thái Jira nội bộ</td><td>Không xuất hiện trong mọi câu (luật W1-04).</td></tr>
+    </table>
+
+    <h4>11.6. Câu «đã thu tiền» của requester</h4>
+    <p>Không nguồn chỉ đọc nào đang dùng có <code>isPayment</code> [khảo sát]; API danh sách PIM chỉ có <code>totalBillAmount</code> / <code>totalPaid</code> và đang bị cắt ở allowlist (§Design.0.3). Sheet 12.4 bước 2.1 không đòi câu này [sheet]. Đề xuất (OQ-6): <b>không bắt buộc, không vào luật</b>; chỉ trích làm căn cứ trong ghi chú.</p>
+    <ul>
+      <li>Trích từ mô tả (khi đọc được và ≤ 10.000 ký tự) câu đầu tiên chứa cụm khẳng định: «đã thu tiền», «đã thanh toán», «đã trừ tiền», «khách đã chuyển khoản / đã trả tiền»; bỏ câu phủ định («chưa», «không») đứng ngay trước cụm.</li>
+      <li>Cắt 160 ký tự, che mọi dãy ≥ 9 chữ số bằng <code>***</code>, qua cùng bộ lọc ký tự markup Jira của <code>quote_line</code> [pack].</li>
+      <li>Không có câu ⇒ không thêm dòng, không hỏi requester, kết luận không đổi.</li>
+    </ul>
+
+    <h4>11.7. Khai W1 và bảng</h4>
+    <table>
+      <tr><th>Chỗ khai (quy chuẩn §2.4)</th><th>Hiện có [pack]</th><th>Nháp 12</th></tr>
+      <tr><td><code>ams_use_case_keywords</code></td><td>3 dòng <code>INC-12.4</code></td><td>Không đổi</td></tr>
+      <tr><td><code>ams_use_case_routes</code> <code>1.18.0</code></td><td>chưa có</td><td>Thêm <code>INC-12.4 → wf_ams_inc_12_2</code>, <code>needs_confirmation: 0</code>, <code>concludes: true</code>; nâng phiên bản bảng</td></tr>
+      <tr><td><code>ams_use_case_fields</code> <code>1.34.0</code></td><td>chưa có</td><td>Thêm <code>FADS · INC-12.4</code>, <code>pl</code> rỗng, <code>assignee: monitor</code>, <code>monitor_only: true</code>; nâng phiên bản bảng</td></tr>
+      <tr><td><code>ams_required_fields</code></td><td>không có dòng cho 12.2</td><td>Không thêm (lệch có chủ ý, như 12.2: cổng đầu vào nằm trong workflow và hỏi qua W1-04, AD-81)</td></tr>
+      <tr><td><code>s07c_action.allowed_targets</code></td><td>đã có <code>wf_ams_inc_12_2</code></td><td>Không đổi</td></tr>
+      <tr><td>Đầu vào use case</td><td><code>shop_code</code> là đầu vào chuyển giao «không dùng»</td><td>Dùng <code>shop_code</code> (11.3); sửa ghi chú đầu vào</td></tr>
+      <tr><td><code>ams_w3_conclusions</code> <code>1.2.0</code></td><td>có <code>INC-12.2 · ict5</code></td><td>Thêm <code>INC-12.4 · FADS · ict5 → ICT5</code>, <code>in_masterdata: true</code>; nâng phiên bản bảng</td></tr>
+    </table>
+    <p>Số phiên bản bảng lấy lại trên <code>origin/ci</code> lúc code (các bảng W1 đổi thường xuyên). Bảng đổi thì chỉ cần nâng phiên bản bảng; có phải nâng <code>wf_ams_w1_01</code> hay không: kiểm bằng <code>check_pack_versions.py</code> lúc code, CHƯA KIỂM.</p>
+
+    <h4>11.8. Đối chiếu quy chuẩn luồng E2E (<code>ams-e2e-flow-standard.md</code> §8) — rà lần 1, lúc thiết kế</h4>
+    <table>
+      <tr><th>Mục</th><th>Kết quả</th><th>Ghi chú</th></tr>
+      <tr><td>Khai 5 chỗ ở W1</td><td>✅ 4 / lệch có chủ ý 1</td><td><code>ams_required_fields</code> không khai (AD-81)</td></tr>
+      <tr><td>Đọc bằng danh tính Monitor, không tự ghi Jira</td><td>✅</td><td><code>s04a</code> <code>actor_from</code> sẵn có; không thêm bước ghi</td></tr>
+      <tr><td>Bảng kết luận là dữ liệu, mỗi kết luận một hướng</td><td>✅</td><td>8 luật của <code>s06a</code> giữ nguyên mã</td></tr>
+      <tr><td>W1-02 có kết luận</td><td>✅</td><td><code>item_key ${issue_key}:conclusion</code>, <code>single_card</code>, <code>item_version</code>, <code>business_keys</code> có <code>assignee_team, pl, monitor</code>, truyền <code>monitor</code>, <code>ticket_note</code>, <code>evidence_files</code> [pack]</td></tr>
+      <tr><td>W1-04</td><td>✅</td><td><code>keep_status: true</code>; <code>greeting</code> chỉ ở 3 kết luận hỏi requester</td></tr>
+      <tr><td>Lỗi hệ thống gửi Monitor, lượt <code>degraded</code></td><td>lệch có chủ ý (kế thừa 12.2)</td><td><code>lookup_error</code> của 12.2 là 0 handoff, lượt <code>degraded</code> kèm lý do cho Monitor; Nháp 12 không đổi hành vi này</td></tr>
+      <tr><td>Nâng phiên bản, test pack + golden + luật + ranh giới</td><td>kế hoạch ở §Verification.4</td><td></td></tr>
+      <tr><td>Test EKS so danh sách đỏ với <code>ci</code>; sau merge kiểm <code>seeding failed</code>; bộ ticket E2E</td><td>kế hoạch ở §Verification.4</td><td>Rà lần 2 trên pack thật trước G8</td></tr>
+    </table>
+
+    <h4>11.9. Chữ cũ về 12.4 được thay</h4>
+    <table>
+      <tr><th>Chữ cũ (Nháp 9–11)</th><th>Nháp 12</th></tr>
+      <tr><td>R-2: nhánh theo 5 số đầu mã, <code>shop_code</code> chỉ dùng khi 0 mã</td><td>R-12: mã shop trên ticket <b>hoặc</b> 5 số đầu mã</td></tr>
+      <tr><td>R-3 (12.4): nhãn ảnh chấp nhận gồm «Đã tạo»</td><td>Giữ; thêm R-15 về mâu thuẫn theo từng mã</td></tr>
+      <tr><td>R-6 mục 5, R-9 <code>ict2_1</code>, quyết định (d), OQ-2: 12.4 trạng thái 1 + câu đã thu tiền ⇒ <code>ICT2.1</code>; thiếu câu ⇒ hỏi requester</td><td><b>Bỏ.</b> Trạng thái 1 ⇒ <code>ict5</code> (R-14); câu đã thu tiền chỉ để trích (OQ-6)</td></tr>
+      <tr><td>§Design.0.8, OW-2: mã <code>30298*</code> ⇒ <code>ams_choose</code> «chưa xử lý tự động»; không khai route <code>INC-12.4</code></td><td>Thay bằng luật 11.4; khai route (11.7)</td></tr>
+      <tr><td>Mục «INC-12.4 — chưa làm»</td><td>Đổi thành mục dẫn tới §Design.11</td></tr>
+      <tr><td>DD-2: trộn nhánh ⇒ <code>ams_choose</code></td><td>Giữ</td></tr>
+      <tr><td>Nguồn <code>get-history</code> / chi tiết thu hộ của RSA Ecom</td><td>Không dùng [owner] 1</td></tr>
+    </table>
+
+    <h4>11.10. Quyết định thiết kế của Nháp 12</h4>
+    <table>
+      <tr><th>ID</th><th>Quyết định</th><th>Lý do</th></tr>
+      <tr><td><b>AD-80</b></td><td>Slug: sửa <code>ams-inc-12-2-aegis</code> thành Nháp 12, không mở spec <code>ams-inc-12-4-…</code>.</td><td>Cùng workflow <code>wf_ams_inc_12_2</code>, cùng pack, cùng tool; spec này đã chứa R-2, R-3, R-6, R-9, R-10 về 12.4, tách file sẽ có hai nguồn nói khác nhau về một workflow. Tiền lệ: INC-12.3 nằm trong <code>ams-inc-12-1-aegis</code>. Hook commit đòi milestone của issue trùng slug spec được sửa, nên issue của 12.4 dùng milestone <code>ams-inc-12-2-aegis</code>.</td></tr>
+      <tr><td><b>AD-81</b></td><td>Không khai <code>ams_required_fields</code> cho 12.4.</td><td>Như 12.2: W1-01 không biết kết quả PIM nên không biết có cần ảnh; hỏi một nơi (workflow → W1-04) tránh hỏi hai lần.</td></tr>
+      <tr><td><b>AD-82</b></td><td>Ticket ghi cả shop <code>30298</code> và shop khác, có mã không bắt đầu bằng <code>30298</code> ⇒ <code>ams_choose</code>.</td><td>Không đoán mã thuộc shop nào; xếp nhầm 12.2 thành 12.4 sẽ bỏ qua ảnh đối tác và đổi luật trạng thái 1.</td></tr>
+      <tr><td><b>AD-83</b></td><td>Các bước tiếp nhận khi chạy tay (<code>ib_own_route</code>, <code>ib_fields_plan</code>) giữ <code>use_case: INC-12.2</code>.</td><td>Lúc đó chưa tính nhánh; hai dòng 12.2 và 12.4 trong <code>ams_use_case_routes</code> / <code>ams_use_case_fields</code> giống nhau. Test ghim hai dòng bằng nhau ở các cột dùng.</td></tr>
+      <tr><td><b>AD-84</b></td><td>Không đổi <code>s02d_image_fields</code> (hướng dẫn trích ảnh).</td><td>Hướng dẫn hiện có đã kể màn RSA Ecom trong <code>pending_status</code> [pack]; luật nằm ở <code>derive_column</code> (G0: không sửa prompt để đóng một ca).</td></tr>
+      <tr><td><b>AD-85</b></td><td>Không thêm kết luận, không thêm bước; chỉ sửa <code>s00b</code>, <code>s04b</code>, <code>s04c</code>, <code>s06a</code> (câu), <code>s06d</code>, <code>s06e</code> qua overlay + finish.</td><td>Sửa ở tầng luật chung của workflow; 12.4 là một nhánh dữ liệu, không phải đường song song.</td></tr>
+    </table>
+
+    <h4>11.11. Giới hạn và rollback</h4>
+    <ul>
+      <li>Dữ liệu là ES qua PIM: có thể trễ so với DB; rỗng không có nghĩa mã không tồn tại (đã đi <code>ams_choose</code>). Giao dịch <code>SOM</code> / <code>isShow=false</code> bị ẩn (OW-8) — thu hộ online có rơi vào không: CHƯA KIỂM, chờ ICT.</li>
+      <li>«Trạng thái PIM trùng RSA Ecom» dựa trên kiểm tra của bot trên màn PIM [owner], chưa có phép so tự động. Cổng QC: ticket E2E đầu tiên của 12.4 đối chiếu tay trạng thái trên RSA Ecom với ảnh bằng chứng.</li>
+      <li>Giới hạn 5.000 phần tử của biểu thức và <code>ticket_note ≤ 3.900</code> (§Design.9) đo lại sau khi thêm cột.</li>
+      <li><b>Rollback</b> (bản đã phát hành là bất biến, không sửa lùi số):
+        <ol>
+          <li>Nhanh, chỉ dữ liệu: gỡ dòng <code>INC-12.4</code> khỏi <code>ams_use_case_routes</code> (nâng phiên bản bảng) ⇒ W1-01 trở lại «AMS chọn quy trình và chạy tay» cho ticket 12.4. Chưa chặn mã <code>30298…</code> đi vào qua route 12.2 hay chạy tay.</li>
+          <li>Đầy đủ: phát hành <code>wf_ams_inc_12_2</code> số mới lớn hơn, nội dung luật quay về 1.0.1 (mã / shop <code>30298</code> ⇒ <code>ams_choose</code>), bằng cách revert commit overlay rồi finish và nâng số.</li>
+          <li>Sau mỗi bước: kiểm <code>current_version_id</code> trỏ đúng bản, log không có <code>seeding failed</code>, chạy lại 1 ticket <code>[AI TEST]</code>.</li>
+        </ol>
+        Không rollback aegis vì Nháp 12 không đổi aegis.</li>
+    </ul>
   </section>
 
   <!-- ═══════════════════════════════════════════════════════════════════
@@ -1226,6 +1446,18 @@
       </tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked · <i>PROD Readiness nằm ngoài phạm vi MR này (Owner quyết định sau; xem điều kiện tiên quyết tại §Design.8.3).</i></p>
+
+    <h3>Nháp 12 — Task của INC-12.4 (chưa thực hiện, chờ <code>approve spec ams-inc-12-2-aegis</code>)</h3>
+    <table>
+      <tr><th>ID</th><th>Stage</th><th>Task (deliverable và file)</th><th>Depends</th><th>Status</th></tr>
+      <tr><td><b>T-9</b></td><td>0 · Chuẩn bị</td><td>Issue GitLab cho 12.4 (milestone <code>ams-inc-12-2-aegis</code>), nhận bằng <code>scripts/gitlab/claim.sh &lt;n&gt; --spec ams-inc-12-2-aegis</code>; nhánh cắt từ <code>origin/ci</code>. Đọc lại số phiên bản workflow và 3 bảng trên <code>origin/ci</code> và bản lớn nhất trên CI.</td><td>duyệt spec</td><td>⬜</td></tr>
+      <tr><td><b>T-10</b></td><td>1 · Pack W3</td><td>Overlay <code>packs/authoring/ams-w3-finance-reconciliation.json</code> → <code>wf_ams_inc_12_2</code>: <code>s00b</code>, <code>s04b</code>, <code>s04c</code>, <code>s06a</code>, <code>s06d</code>, <code>s06e</code>, ghi chú đầu vào <code>shop_code</code>, số phiên bản; bảng <code>ams_w3_conclusions</code> thêm dòng. Finish, <code>pack_lint</code> = 0. Không sửa tay pack thành phẩm.</td><td>T-9</td><td>⬜</td></tr>
+      <tr><td><b>T-11</b></td><td>1 · Pack W1 (song song T-10, khác file)</td><td><code>ams-w1-ticket-coordination</code>: thêm dòng <code>INC-12.4</code> ở <code>ams_use_case_routes</code>, <code>ams_use_case_fields</code>; nâng phiên bản bảng.</td><td>T-9</td><td>⬜</td></tr>
+      <tr><td><b>T-12</b></td><td>2 · Test</td><td>Golden <code>wf_ams_inc_12_2.jsonl</code> + <code>_broken</code> (§Verification.4.1), <code>services/tests/test_ams_2579_inc122_aegis.py</code> và <code>_w3_inc122_doubles.py</code> (luật, đột biến, ranh giới), test định tuyến W1. Docs sinh lại nếu generator báo lệch.</td><td>T-10, T-11</td><td>⬜</td></tr>
+      <tr><td><b>T-13</b></td><td>3 · Kiểm</td><td>Rà lần 2 theo quy chuẩn trên pack thật; <code>scripts/test-eks.sh</code> so danh sách đỏ với <code>ci</code>; senior review (G8); quét bí mật / PII (G9).</td><td>T-12</td><td>⬜</td></tr>
+      <tr><td><b>T-14</b></td><td>4 · E2E CI</td><td>Sau merge và deploy: checklist §Verification.4.4, bộ ticket <code>[AI TEST]</code> §Verification.4.5, hướng dẫn test <code>review/ams-inc-12-4-test-guide.md</code>, ghi kết quả vào issue.</td><td>T-13, merge</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">T-10 và T-11 sửa hai file pack khác nhau nên chạy song song được; T-12 đọc kết quả của cả hai. Không có task aegis.</p>
   </section>
 
   <!-- ═══════════════════════════════════════════════════════════════════
@@ -1288,20 +1520,85 @@
       <li><b>Quy trình ở trạng thái «Đã phát hành».</b> Nếu lúc cài thiếu kết nối, <code>pack_sync</code> giữ quy trình ở «Đã chạy thử»; gắn kết nối sau không tự phát hành. Khi đó W1-01 dừng «chưa được áp dụng cho dự án …» (<code>target_cause=not_published</code>). Quy trình cài từ pack không có nút phát hành trên giao diện: phát hành bằng <code>POST /api/workflows/&lt;id&gt;/publish</code> (người có quyền <code>workflow.publish</code>). Lưu ý số phiên bản do lời gọi này đặt: xem «Cần owner xem khi duyệt» OW-10.</li>
       <li><b>Cấp server MCP cho use case trên Console aegis.</b> Ở Ma trận quyền, cấp server <code>ict-pis-portal-read</code> cho use case của AgentOS (CI: <code>UC-AO-001</code>). Thiếu thì authz-svc trả 403 và AgentOS ghi câu «Monitor … không có quyền xem đơn …» dù Monitor có quyền trên PIM.</li>
     </ol>
+
+    <h3>4. Nháp 12 — Kiểm nhánh INC-12.4</h3>
+
+    <h4>4.1. Golden nhánh 12.4 (thêm vào <code>wf_ams_inc_12_2.jsonl</code>, dữ liệu tổng hợp, Monitor đọc)</h4>
+    <table>
+      <tr><th>Ca</th><th>Ticket (tóm tắt)</th><th>PIM trả</th><th>Kỳ vọng</th></tr>
+      <tr><td><code>c124_ict5_status_2</code></td><td>1 mã <code>30298…</code>, 1 ảnh pending khớp đủ mã, không ảnh đối tác</td><td>1 dòng, type 5, trạng thái 2</td><td><code>ict5</code>; đúng 1 handoff W1-02, <code>pl = ICT5</code>; 1 tệp bằng chứng; nhánh <code>INC-12.4</code></td></tr>
+      <tr><td><code>c124_ict5_status_1</code></td><td>1 mã <code>30298…</code>, ảnh pending nhãn «Đã tạo»</td><td>type 5, trạng thái 1</td><td><code>ict5</code>, <code>pl = ICT5</code>; câu kết luận có «Đã tạo (1)»; không có <code>ICT2.1</code></td></tr>
+      <tr><td><code>c124_ict5_shop_on_ticket</code></td><td>Mô tả «Mã shop: 30298», mã GD bắt đầu bằng mã shop khác, ảnh pending khớp 7 ký tự cuối</td><td>type 5, trạng thái 2</td><td><code>ict5</code> không cần ảnh đối tác; nhánh <code>INC-12.4</code></td></tr>
+      <tr><td><code>c124_ict5_paid_quote</code></td><td>Như ca đầu + câu «khách đã thanh toán, SĐT 09…»</td><td>trạng thái 2</td><td><code>ict5</code>; ghi chú có «Theo thông tin requester:», dãy số bị che</td></tr>
+      <tr><td><code>c124_ict5_two_codes_1_and_2</code></td><td>2 mã <code>30298…</code>, mỗi mã 1 ảnh</td><td>trạng thái 1 và 2</td><td><code>ict5</code>, bảng 2 dòng</td></tr>
+      <tr><td><code>c124_need_code_shop_only</code></td><td>«Shop 30298», không có mã hợp lệ</td><td>không gọi</td><td><code>need_code</code>; W1-04 có <code>greeting</code>; 0 lời gọi PIM; câu không có «đối tác», «KTHO»</td></tr>
+      <tr><td><code>c124_need_info_no_pending</code></td><td>1 mã <code>30298…</code>, chỉ có ảnh khác loại</td><td>trạng thái 2</td><td><code>need_info</code>; chỉ hỏi ảnh pending</td></tr>
+      <tr><td><code>c124_not_matched_status_3</code></td><td>1 mã <code>30298…</code></td><td>trạng thái 3</td><td><code>not_matched</code>, W1-04, <code>keep_status: true</code></td></tr>
+      <tr><td><code>c124_choose_status_5</code></td><td>1 mã <code>30298…</code></td><td>trạng thái 5</td><td><code>ams_choose</code>, W1-02 không PL</td></tr>
+      <tr><td><code>c124_choose_type_not_thu_ho</code></td><td>1 mã <code>30298…</code></td><td>type 3, trạng thái 2</td><td><code>ams_choose</code></td></tr>
+      <tr><td><code>c124_choose_empty</code></td><td>1 mã <code>30298…</code></td><td><code>totalCount: 0</code></td><td><code>ams_choose</code>, câu trung tính, không W1-04</td></tr>
+      <tr><td><code>c124_choose_contradiction_image</code></td><td>Ảnh pending của mã có nhãn «Đang xử lý»</td><td>trạng thái 1</td><td><code>ams_choose</code>, lý do «thông tin trên ticket khác dữ liệu tra cứu PIS»</td></tr>
+      <tr><td><code>c124_choose_mixed_branch</code> (thay <code>c122_choose_online_30298</code>)</td><td>Không ghi shop; 1 mã <code>30298…</code> + 1 mã shop khác</td><td>cả hai trạng thái 2</td><td><code>ams_choose</code>; bảng ghi nhánh từng mã</td></tr>
+      <tr><td><code>c124_choose_two_shops</code></td><td>Ghi shop <code>30298</code> và một shop khác; 1 mã shop khác</td><td>trạng thái 2</td><td><code>ams_choose</code> (AD-82)</td></tr>
+      <tr><td><code>c124_lookup_error_403</code></td><td>1 mã <code>30298…</code></td><td>403</td><td><code>lookup_error</code>, 0 handoff, lượt <code>degraded</code></td></tr>
+    </table>
+    <p>Giữ nguyên toàn bộ ca <code>c122_*</code> (trừ ca đổi tên ở trên): đặc biệt <code>c122_choose_status_1</code> và <code>c122_need_info_no_partner</code> phải còn đúng để chứng minh luật 12.2 không đổi. Mọi ca: <code>writes: 0</code>, <code>pii: 0</code>, chữ ticket không có trong đầu ra bước. Chấm: strict 1.0, evidence 1.0; <code>_broken</code> thoát mã 1.</p>
+
+    <h4>4.2. Test luật, đột biến, ranh giới</h4>
+    <ul>
+      <li>Chạy <b>biểu thức thật</b> của bước (qua thư viện skill → interpreter → op), không gọi thẳng op.</li>
+      <li>Mỗi luật có đột biến phải đỏ: bỏ vế «mã shop» của R-12; đòi ảnh đối tác cho 12.4; trả trạng thái 1 của 12.4 về <code>ams_choose</code>; cho trạng thái 1 của 12.2 thành <code>ict5</code>; bỏ dòng nguồn PIM; bỏ che số trong câu trích; bỏ <code>mixed_branch</code>; bỏ dòng <code>INC-12.4</code> ở bảng kết luận (PL rỗng ⇒ không handoff ⇒ đỏ).</li>
+      <li>Mẫu nhãn shop: so trên bộ câu có seed cố định với mẫu của <code>ams_use_case_keywords</code> để hai nơi không lệch nhau.</li>
+      <li>Test pack: <code>mcp_servers</code> và các bước gọi tool không đổi; không còn chuỗi «chưa xử lý tự động»; không có <code>ICT2.1</code>; hai dòng 12.2 / 12.4 ở bảng W1 bằng nhau (AD-83).</li>
+      <li>Định tuyến W1-01: ticket 12.4 (mã <code>30298…</code>; nhãn shop <code>30298</code> + mã shop khác; Incident và Support Request) ⇒ <code>workflow_id = wf_ams_inc_12_2</code>, chỉ gắn Monitor lúc quét.</li>
+      <li>Đo số phần tử biểu thức và độ dài <code>ticket_note</code> ở ca 5 mã + câu trích dài.</li>
+    </ul>
+
+    <h4>4.3. Lệnh</h4>
+    <pre><code>PY=~/.cache/ams-usecase-aegis/venv/bin/python
+$PY scripts/pack_lint.py services/runtime/workforce_seed/packs/ams-w3-finance-reconciliation.json
+$PY scripts/check_pack_versions.py                  # so với HEAD
+$PY scripts/check_pack_versions.py --base origin/ci # so với ci (sau git fetch origin ci)
+DEV_EKS_TEST_IMAGE_REPO=frt/agentos/agentos-worker bash scripts/test-eks.sh \
+  services/tests/test_ams_2579_inc122_aegis.py services/tests/test_s3_w2_golden.py -o addopts= -n 6 -q -ra</code></pre>
+    <p class="muted">Kết quả pytest PG chỉ tính khi chạy trên EKS; so <b>danh sách</b> test đỏ với <code>ci</code> sạch. Tên file test golden lấy theo file đang chạy golden của pack W3 trên <code>ci</code> lúc code. Nháp 12 chưa chạy lệnh nào ở trên.</p>
+
+    <h4>4.4. Checklist triển khai CI (bài học E2E của INC-12.2, bắt buộc trước ticket đầu tiên)</h4>
+    <table>
+      <tr><th>#</th><th>Việc</th><th>Cách kiểm</th></tr>
+      <tr><td>1</td><td><b>Kết nối Jira cho từng bước</b> dùng <code>skill_owner_secret</code> của <code>wf_ams_inc_12_2.&lt;tenant&gt;</code>: <code>s00a_jira_get_issue</code>, <code>ib_get_issue</code>, <code>s02a_jira_get_attachment</code>. Bản mới có giữ kết nối đã gắn cho bản cũ hay không: CHƯA KIỂM ⇒ kiểm lại sau khi cài.</td><td>Trang chi tiết quy trình, mục «Kết nối hệ thống của từng bước»: không bước nào trống</td></tr>
+      <tr><td>2</td><td><b>Quy trình ở «Đã phát hành».</b> Thiếu kết nối lúc cài thì <code>pack_sync</code> giữ «Đã chạy thử» và W1-01 dừng <code>not_published</code>. Nếu phải phát hành bằng <code>POST /api/workflows/&lt;id&gt;/publish</code> thì server tự tăng MINOR ⇒ ghi lại số mới (mục 4).</td><td>Trạng thái quy trình; <code>current_version_id</code> trỏ bản vừa cài</td></tr>
+      <tr><td>3</td><td><b>Server aegis đã cấp cho use case</b> <code>UC-AO-001</code>: <code>ict-pis-portal-read</code> (đã cấp cho 12.2; 12.4 không cần server mới).</td><td>Ma trận quyền trên Console aegis; thiếu ⇒ 403 «Monitor … không có quyền xem đơn …»</td></tr>
+      <tr><td>4</td><td><b>Số phiên bản pack lớn hơn bản lớn nhất trên CI</b> (OW-15). Đọc bản lớn nhất của <code>wf_ams_inc_12_2.&lt;tenant&gt;</code> trong <code>workflow_versions</code> trước khi merge; nhỏ hơn hoặc bằng ⇒ pack bị bỏ qua hoặc cả pack rollback (OW-10).</td><td>Sau deploy: log không có <code>seeding failed</code> / «keeps newer version»; phiên bản đang chạy = số trong pack</td></tr>
+      <tr><td>5</td><td><b>Hook pack-versions</b> chạy cả hai phép so: với HEAD và với <code>origin/ci</code> (<code>scripts/check-pack-versions-gate.sh</code>, gọi từ pre-commit và pre-merge-commit). Cần <code>git fetch origin ci</code> trước; thiếu <code>origin/ci</code> hook chỉ cảnh báo.</td><td>Hai lệnh ở 4.3 = 0; sau khi merge <code>ci</code> vào nhánh chạy lại</td></tr>
+      <tr><td>6</td><td>Monitor của ticket thuộc <code>ams_monitors</code>, đã đăng nhập SSO (lượt không có phiên chờ <code>awaiting_login</code>) và có quyền PIM (§Design.0.7).</td><td>Menu tài khoản; lượt E2E đầu</td></tr>
+    </table>
+
+    <h4>4.5. Bộ ticket E2E trên CI (chỉ đọc, không tạo / sửa giao dịch)</h4>
+    <table>
+      <tr><th>#</th><th>Ticket <code>[AI TEST]</code> (FADS, đã gắn Monitor AMS)</th><th>Kỳ vọng</th></tr>
+      <tr><td>E1</td><td><b>Ghi «Mã shop: 30298»</b> + mã GD thu hộ type 5 đang ở trạng thái 1 hoặc 2 trên CI + ảnh pending. Giao dịch test trên CI có thể mang mã shop của nhân viên, nên ticket <b>phải ghi mã shop 30298</b> để vào nhánh 12.4.</td><td>W1-01 → <code>wf_ams_inc_12_2</code> → W1-02 phiếu kết luận <code>ICT5</code>; ảnh bằng chứng ghi nguồn PIM; đối chiếu tay với RSA Ecom (cổng QC, §Design.11.11)</td></tr>
+      <tr><td>E2</td><td>Như E1 nhưng không có ảnh</td><td>W1-04 hỏi ảnh pending, giữ trạng thái ticket</td></tr>
+      <tr><td>E3</td><td>Ghi shop <code>30298</code>, không có mã GD</td><td>W1-04 hỏi mã GD</td></tr>
+      <tr><td>E4</td><td>Mã thu hộ đã Hoàn tất</td><td>W1-04 <code>not_matched</code></td></tr>
+      <tr><td>E5</td><td>Mã không có trên PIM, hoặc mã <code>30298…</code> + mã shop khác</td><td>W1-02 không PL (AMS chọn)</td></tr>
+      <tr><td>E6</td><td>Một ticket 12.2 đã chạy đạt trước đây (hồi quy)</td><td>Kết quả như lượt 03/12</td></tr>
+    </table>
+    <p class="muted">Mỗi lượt một ticket; tiêu đề không ghi phiên bản hay mã ca test. Có mã type 5 ở trạng thái 1 trên CI hay không: CHƯA KIỂM (không có thì E1 chỉ kiểm trạng thái 2, trạng thái 1 dựa vào golden).</p>
   </section>
 
   <!-- ═══════════════════════════════════════════════════════════════════
        OPEN QUESTIONS (Gọn tối thiểu — mỗi câu đúng 1 đề xuất; OQ-1 cũ đã được thay thế)
        ═══════════════════════════════════════════════════════════════════ -->
-  <h2>INC-12.4 — chưa làm</h2>
+  <h2>INC-12.4 — thiết kế ở Nháp 12</h2>
   <section class="card">
-    <p><b>Chưa làm, Owner thấy chưa đúng</b> (item 86, <code>e2825</code>, 02/12). Nháp 10 không thiết kế lại 12.4. Các luật 12.4 của Nháp 9 (quyết định (d) <code>status=1 ⇒ ICT2.1</code>, <code>OQ-2</code>, luật ảnh 12.4, ca <code>FADS-49054</code>, <code>SIM-12.4-FREE</code>) giữ chữ để tham chiếu, <b>không triển khai</b>. Không khai route <code>INC-12.4</code> trong <code>ams_use_case_routes</code>. Khi làm lại cần xem: nguồn mới không có <code>isPayment</code>/<code>remaining</code>, chỉ có <code>totalBillAmount</code>/<code>totalPaid</code> (đang bị cắt ở allowlist).</p>
+    <p><b>Nháp 12 (03/12) thiết kế nhánh INC-12.4</b> theo quyết định Owner item 110: yêu cầu R-11…R-18, thiết kế §Design.11, task T-9…T-14, kiểm §Verification.4. Câu «chưa làm» của Nháp 10 và các luật 12.4 của Nháp 9 (quyết định (d) <code>status=1 ⇒ ICT2.1</code>, <code>OQ-2</code>) <b>hết hiệu lực</b>; bảng thay thế ở §Design.11.9. Chưa có dòng code nào của 12.4 cho tới khi spec được duyệt.</p>
   </section>
 
   <h2>Cần owner xem khi duyệt</h2>
   <section class="card">
     <table>
-      <tr><th>ID</th><th>Điểm</th><th>Đề xuất trong Nháp 10</th></tr>
+      <tr><th>ID</th><th>Điểm</th><th>Đề xuất (Nháp 10–12)</th></tr>
       <tr><td><b>OW-1</b></td><td>Đường mới phụ thuộc ICT (route Kong nội bộ CI, tên Catalyst, quyền PIM, token lc-sso). Nháp 11: trên CI đã có route <code>ict-pis-portal</code> và đã chạy đạt (E2E 03/12 lượt 6, <code>FADS-53067</code>); PROD chưa kiểm.</td><td>Giữ tool v3 cũ; Owner gửi tin ICT; không bật route 12.2 trước cổng QC đường mới. Có muốn chạy tạm 12.2 trên v3 (Nháp 9) trong lúc chờ không: Owner chọn.</td></tr>
       <tr><td><b>OW-2</b></td><td>Ticket có mã <code>30298*</code> khi 12.4 chưa làm.</td><td>Chỉ route <code>INC-12.2</code>; mã <code>30298*</code> lọt vào ⇒ <code>ams_choose</code>.</td></tr>
       <tr><td><b>OW-3</b></td><td>Tra theo mã đơn 24 số (keyword nhận được).</td><td>Tool nhận cả hai dạng; <code>s00b</code> vẫn chỉ trích mã GD FRT như R-1. Mở trích mã đơn từ ticket: Owner chọn.</td></tr>
@@ -1318,12 +1615,19 @@
         (c) Pack đặt đúng <code>1.1.0</code>: đã có hàng <code>1.1.0</code> với hash khác ⇒ <code>PackValidationError</code> «already published with a DIFFERENT definition», cả pack rollback (<code>loader.py:244-256</code>).
         <br><b>Suy luận (chưa kiểm trên CI):</b> ở ca (b) trạng thái hàng là «published» nên kết quả cài báo <code>published=True</code> (<code>loader.py:334-339</code>, nhánh <code>kept != "tested"</code>), không báo «kept: newer version» (dòng 336-337 chỉ chạy khi chưa published) ⇒ báo cáo pack_sync trông như đã áp dụng dù định nghĩa không đổi. Hash của bản <code>1.1.0</code> có khớp pack <code>1.0.1</code> hay không: chưa đối chiếu DB.</td>
         <td>Lần phát hành INC-12.2 kế tiếp đặt <code>workflow.version</code> <b>&gt; 1.1.0</b>, đề xuất <b><code>1.2.0</code></b> (không dùng <code>1.0.2</code>, không dùng <code>1.1.0</code>). Trước khi cài, đọc bản lớn nhất của <code>wf_ams_inc_12_2.&lt;tenant&gt;</code> trong <code>workflow_versions</code> trên môi trường đích (mỗi lần bấm publish bằng API lại tăng MINOR); sau khi cài, kiểm <code>current_version_id</code> trỏ đúng bản pack. Spec này không sửa số phiên bản trong pack.</td></tr>
+      <tr><td><b>OW-11</b> <i>(Nháp 12)</i></td><td><b>Lệch sheet:</b> bước 4.1 (RSA Ecom) không đọc riêng; một lần đọc PIM đáp cả 4.1 và 4.2; một ảnh bằng chứng thay vì hai.</td><td>Theo quyết định item 110 mục 1. Ảnh và ghi chú ghi rõ nguồn PIM. Ticket E2E đầu tiên đối chiếu tay với RSA Ecom.</td></tr>
+      <tr><td><b>OW-12</b> <i>(Nháp 12)</i></td><td><b>Nghĩa «không mâu thuẫn ảnh» ở 12.4.</b></td><td>Mâu thuẫn = nhãn trên ảnh pending của chính mã đó là trạng thái kết thúc, hoặc «Đã tạo» khi PIM = 2, hoặc «Đang xử lý» khi PIM = 1 ⇒ AMS chọn. «Chưa hoàn tất», «Pending» hợp với cả 1 và 2. Owner muốn nới (chỉ nhãn kết thúc mới là mâu thuẫn) thì báo khi duyệt.</td></tr>
+      <tr><td><b>OW-13</b> <i>(Nháp 12)</i></td><td><b>Ticket ghi shop 30298 nhưng mã GD mang mã shop khác</b> (có trên CI).</td><td>Vào nhánh 12.4 (luật «hoặc» của sheet). Riêng ticket ghi <b>cả</b> shop 30298 và shop khác kèm mã shop khác ⇒ AMS chọn (AD-82).</td></tr>
+      <tr><td><b>OW-14</b> <i>(Nháp 12)</i></td><td><b>Thứ tự kiểm ảnh.</b> Sheet kiểm ảnh ở bước 2.1, trước khi tra.</td><td>Giữ thứ tự của 12.2: tra PIM trước, chỉ hỏi ảnh khi PIM khớp (không hỏi ảnh cho ca đằng nào cũng trả «đã kết thúc» hay AMS chọn). Thiếu mã thì hỏi ngay, không tra.</td></tr>
+      <tr><td><b>OW-15</b> <i>(Nháp 12)</i></td><td><b>Số phiên bản.</b> Đã kiểm 03/12: <code>origin/ci</code> <code>dd57c86d</code> có <code>wf_ams_inc_12_2</code> = <code>1.0.1</code>. Theo OW-10, server CI đang ở <code>1.1.0</code> do phát hành bằng API (không đọc lại trong phiên này), và <code>1.2.0</code> đã dành cho lần phát hành INC-12.2 kế tiếp (chưa có trên <code>origin/ci</code>).</td><td>Đề xuất <b><code>1.3.0</code></b> cho bản có 12.4: hợp lệ dù bản <code>1.2.0</code> của 12.2 lên trước hay không (bỏ trống một số không sao, trùng số thì cả pack rollback). Điều kiện: trước khi merge đọc bản lớn nhất trong <code>workflow_versions</code> trên CI; nếu ≥ <code>1.3.0</code> (mỗi lần bấm publish bằng API tăng MINOR) thì lấy MINOR kế tiếp. Ba bảng (<code>ams_use_case_routes</code>, <code>ams_use_case_fields</code>, <code>ams_w3_conclusions</code>) nâng MINOR từ số trên <code>origin/ci</code> lúc code.</td></tr>
+      <tr><td><b>OW-16</b> <i>(Nháp 12)</i></td><td><b>Slug và issue.</b></td><td>Sửa spec này thành Nháp 12 (AD-80), không mở slug mới. Cần một issue cho 12.4 với milestone <code>ams-inc-12-2-aegis</code>; trạng thái <code>#2579</code> (mở hay đã đóng) chưa kiểm trong phiên này. File spec trong worktree viết từ bản <code>origin/ci</code>; khi code, cắt nhánh từ <code>origin/ci</code> rồi mang file sang.</td></tr>
     </table>
   </section>
 
   <h2>Open Questions</h2>
   <section class="card">
     <p class="muted"><code>OQ-1</code> cũ (chọn <code>v1</code> vs <code>v3</code>) đã được thay thế bởi quyết định Owner 30/11 chọn <b><code>pis-app</code> V3 trên CI (PROD quyết định sau)</b>. <code>OQ-6</code> (Kong Lua 404) đã <b>loại bỏ ở Bản nháp 7</b> để theo pattern <code>INC-12.1</code> <code>2.1.6</code> (<code>AD-69</code>). <b><code>OQ-5</code> đã có câu trả lời của Owner ngày 30/11 (item 86, <code>e1735</code>)</b> — <i>chỉ là quyết định cho câu hỏi này, KHÔNG phải lệnh duyệt spec</i>. <b>Không còn OQ mới nào chờ chốt cho V3</b> (<code>OQ-2</code>–<code>OQ-4</code> giữ từ Bản nháp 5):</p>
+    <p><b>Nháp 12:</b> <code>OQ-2</code> đóng theo quyết định Owner item 110 mục 4 (bỏ ngoại lệ <code>ICT2.1</code>; 12.4 trạng thái 1 ⇒ <code>ICT5</code>). Còn đúng <b>một</b> câu hỏi mở: <code>OQ-6</code>.</p>
     <table>
       <tr><th>ID</th><th>Câu hỏi</th><th>Phương án áp dụng trong spec</th><th>Trạng thái</th></tr>
       <tr>
@@ -1356,6 +1660,12 @@
         <td><b>Owner trả lời 30/11 (item 86, <code>e1735</code>): <i>"Trả lời requester như nháp 5"</i></b> ⇒ đi <b><code>W1-04 not_matched</code></b> (không hỏi thêm ảnh, <code>keep_status = true</code>, <code>greeting</code>, gộp nhiều mã như Nháp 5; <b>tắt luật mâu thuẫn cho <code>{3, 4, 6, 9}</code></b>; câu chữ chỉ nêu trạng thái trong dữ liệu tra cứu PIS + giờ cập nhật + nhờ kiểm lại trạng thái mới nhất; ghi rõ rủi ro V3 cũ và giới hạn lặp ở §9). <i>(Chỉ là chốt <code>OQ-5</code>, không phải lệnh duyệt spec.)</i></td>
         <td><span class="lock">Owner đã trả lời (30/11)</span></td>
       </tr>
+      <tr>
+        <td><b>OQ-6</b> <i>(Nháp 12)</i></td>
+        <td><b>Câu «đã thu tiền» của requester ở 12.4 dùng làm gì</b>, khi đã bỏ ngoại lệ <code>ICT2.1</code> và không nguồn chỉ đọc nào có <code>isPayment</code>?</td>
+        <td><b>Đề xuất:</b> không bắt buộc và không vào luật (sheet bước 2.1 không đòi). Có câu thì trích vào ghi chú cho đội dự án dưới dạng «Theo thông tin requester: "…"» (160 ký tự, che dãy số); không có thì không hỏi, kết luận không đổi (§Design.11.6). Phương án khác: bắt buộc có câu, thiếu thì hỏi qua W1-04 — không đề xuất vì thêm một vòng hỏi mà không đổi nơi nhận.</td>
+        <td><span class="oqbadge">Chờ Owner (Nháp 12)</span></td>
+      </tr>
     </table>
   </section>
 
@@ -1376,7 +1686,8 @@
       <li>Mã nguồn ICT (RAI): <code>pis-app</code> (<code>gitlab:2980</code>: <code>nest-pis-core.service.ts</code>, <code>nest-http-client.service.ts</code>, <code>src/modules/transaction-v2/services/{transaction-v3.service.ts,mapper.service.ts}</code>, <code>transform.interceptor.ts</code>, <code>app.module.ts</code>, <code>internal-exception.filter.ts</code>, <code>http-exception.filter.ts</code>, <code>error-code.ts</code>), <code>pis-core</code> (<code>gitlab:2978</code>: <code>PISCoreAPIHttpApiHostModule.cs</code>, <code>Startup.cs</code>, <code>TransactionDoc.cs</code>, <code>TransactionV3Service.cs</code>, <code>ElasticsearchCommonService.cs</code>, <code>PISTransactionStatus.cs</code>), mRSA <code>ict-collection-services</code> (<code>gitlab:3600</code>: <code>lib/core/enum.dart:119-210</code>), <code>ict-rsa-web</code> (<code>gitlab:695</code>: <code>libs/rsaecom/common/src/config/libs.ts:294-392</code>)</li>
       <li><b>Nháp 10:</b> spec nền Nháp 9 đã duyệt <code>tmp/inc122-ctx/ams-inc-12-2-aegis-approved-nhap9-30-11.html</code>; khảo sát <code>tmp/inc122-ctx/pis-portal-report.md</code> (02/12, RAI <code>pis-portal</code> <code>gitlab:4026</code> @ <code>6be7b8d3</code>: <code>TransactionController.cs:21,45-50</code>, <code>PermissionConsts.cs:13-16</code>, <code>SearchTransactionDto.cs:46-91</code>, <code>PageRequest.cs:15-20</code>, <code>TransactionSupportService.cs:59-68</code>; <code>pis-core</code> <code>TransactionService.cs:2989-3166</code>); aegis <code>cookiecutter</code> @ <code>057028ea</code>: <code>docs/guide/api/expose-api-as-tool.md:16-20,62,66,314,326,344,348-350,415-433</code>, <code>kong-routes/README.md:49,74,101</code>, <code>apis/ict-be-rsa-v2-service/api.yaml:15</code>, <code>tests/ict_pim_portal_read_test.py</code>; tin gửi ICT <code>tmp/inc122-ctx/out/tin-gui-ICT-pis-portal.md</code></li>
       <li>Luật repo: <code>.kiro/steering/rules.md</code> (G0–G13, P1–P8) · GitLab issue <code>#2579</code></li>
-    </ul>
+  <li><b>Nháp 12:</b> nền <code>origin/ci</code> <code>dd57c86d</code> <code>docs/specs/ams-inc-12-2-aegis.html</code> (SHA-256 <code>fcc1cb81ecedfa62…</code>); quyết định Owner item 110 (03/12); sheet <code>AMS-Top20-usecase-v02-template</code> (Use case: dòng INC-12.4; Bước: INC-12.2 bước 1.1, INC-12.4 bước 2.1–4.3; Masterdata Assignee: <code>ICT5</code>); khảo sát <code>INC-12-4-get-history-report-03-12.md</code>, <code>INC-12-4-rsa-ecom-withhold-report-02-12.md</code>; quy chuẩn <code>ams-e2e-flow-standard.md</code>; pack <code>origin/ci</code> <code>dd57c86d</code>: <code>ams-w3-finance-reconciliation.json</code> (<code>wf_ams_inc_12_2</code> <code>1.0.1</code>, <code>ams_w3_conclusions</code> <code>1.2.0</code>), <code>ams-w1-ticket-coordination.json</code> (W1-01 <code>1.92.2</code>, W1-02 <code>1.57.1</code>, W1-04 <code>1.14.1</code>, <code>ams_use_case_routes</code> <code>1.18.0</code>, <code>ams_use_case_fields</code> <code>1.34.0</code>, <code>ams_use_case_keywords</code> <code>1.31.0</code>); <code>scripts/check-pack-versions-gate.sh</code>; golden <code>services/tests/fixtures/workflow_golden/wf_ams_inc_12_2.jsonl</code> (42 ca <code>c122_*</code>).</li>
+        </ul>
   </section>
 
   <!-- ═══════════════════════════════════════════════════════════════════

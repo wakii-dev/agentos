@@ -33,6 +33,11 @@ from .chat_card_form import (  # noqa: F401
     MAX_FIELDS, form_from_definition, missing_form, value_problems,
 )
 from .chat_card_values import _coerce, _default_of, _field_type, derive_date  # noqa: F401
+# Confirm-row value text (auto-filled suffix, object ``into`` field) lives in ``chat_card_values``.
+from .chat_card_values import (  # noqa: F401
+    AUTO_FILLED_SOURCES, AUTO_FILLED_SUFFIX, AUTO_FILLED_SUFFIXES, FROM_SLOT_SUFFIX,
+    auto_filled_suffix, into_field, row_value_text,
+)
 
 #: Hard caps so one odd definition cannot produce an unrenderable card.
 MAX_NEXT_STEPS = 4
@@ -241,59 +246,6 @@ def _labels_of(definition: Mapping[str, Any] | None) -> dict[str, str]:
             if name:
                 out[name] = str(spec.get("label") or spec.get("title") or name)
     return out
-
-
-#: ``plan.context_refs["slot_sources"]`` values that were read from the turn, not typed
-#: into a form (spec capability-registry R-9 / T-11).
-#: ``"link"`` = derived from a pasted link (``intent/slot_derive.SOURCE_LINK``, spec
-#: access-request-chat-self-service R-4/R-5) — said as such, so the person checks it.
-#: ``"slot"`` = derived from another input's value (``intent/slot_derive.SOURCE_SLOT``,
-#: R-21) — the row names that input (``context_refs["slot_derived_from"]``).
-AUTO_FILLED_SOURCES = ("text", "model", "link", "slot")
-AUTO_FILLED_SUFFIX = " (em hiểu từ câu chat — anh chị kiểm lại)"
-#: The suffix per source; a source without its own wording uses :data:`AUTO_FILLED_SUFFIX`.
-AUTO_FILLED_SUFFIXES: dict[str, str] = {
-    "link": " (em suy ra từ link — anh chị kiểm lại)",
-    "slot": " (em suy ra từ ô khác — anh chị kiểm lại)",
-}
-#: ``"slot"`` suffix when the source input's label is known.
-FROM_SLOT_SUFFIX = " (em suy ra từ «{label}» — anh chị kiểm lại)"
-
-
-def auto_filled_suffix(source: str | None, from_label: str | None = None) -> str:
-    """The confirm-row suffix of a value the platform filled itself, else ``""``.
-    ``from_label`` = the label of the input a ``"slot"`` value was read from."""
-    if source not in AUTO_FILLED_SOURCES:
-        return ""
-    if source == "slot" and from_label:
-        return FROM_SLOT_SUFFIX.format(label=from_label)
-    return AUTO_FILLED_SUFFIXES.get(str(source), AUTO_FILLED_SUFFIX)
-
-
-def into_field(definition: Mapping[str, Any] | None, name: str) -> str:
-    """The field an OBJECT input shows (``x-agentos-derive.into``, #2201), else ``""``."""
-    for spec in ((definition or {}).get("inputs") or ()):
-        if isinstance(spec, Mapping) and str(spec.get("name") or spec.get("key") or "") == name:
-            raw = spec.get("x-agentos-derive")
-            return str(raw.get("into") or "") if isinstance(raw, Mapping) else ""
-    return ""
-
-
-def row_value_text(value: Any, into: str = "") -> str:
-    """A confirm-row value as a person reads it: a list (an ``array`` input, e.g. several order
-    codes read from one sentence — intent/slots ``KIND_PATTERN_LIST``) is its items joined by
-    ", ", never Python's ``['A', 'B']``. An object shows its ``into`` field (a derive ``into``
-    input, ``{key: FADS-1}`` → ``FADS-1``, #2407); any other object reads ``a: 1, b: 2``;
-    never a Python or JSON repr. Anything else is ``str(value)``."""
-    if isinstance(value, (list, tuple)):
-        parts = (row_value_text(v, into) for v in value if v is not None)
-        return ", ".join(t for t in parts if t)
-    if isinstance(value, Mapping):
-        if into and value.get(into) not in (None, ""):
-            return row_value_text(value[into])
-        parts = ((str(k), row_value_text(v)) for k, v in value.items() if v is not None)
-        return ", ".join(f"{k}: {t}" for k, t in parts if t)
-    return str(value)
 
 
 def confirm_from_plan(
