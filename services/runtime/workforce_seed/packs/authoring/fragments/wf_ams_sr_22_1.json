@@ -20,7 +20,8 @@
     "1.4.4 (bo dong Gio xac nhan thu tien tren anh): s03c_evidence bo dong 'Giờ xác nhận thu tiền', chi giu 'Từng lần thu tiền' va 'Giờ hoàn tất'.",
     "1.4.5 (nhan Ma inside / Acc name): s00b_ticket_facts.asked_user nhan them 'Ma inside: <ma>' va 'Acc name: <ten>' (tuong dong ams_required_fields 1.7.1); s03d_ticket_text.missing_items doi nhan 'User thao tác' thanh 'Mã inside / Acc name'.",
     "1.4.6 (mo rong 17 tu khoa nhan dien Ma inside / Acc name): NVBH, Inside, Nhan vien ban hang, user, NV, Nhan vien, QL, quan ly, Duoc si, DS, Truong ca, nhan vien ban thuoc, NV shop, nhan vien shop, CTV, NV ecom, ecom (tuong dong ams_required_fields 1.7.2).",
-    "1.4.7 (chan lech ma don giua Tieu de va Description): s00b_ticket_facts phat hien ma don 23 so o Summary khac Description (order_mismatch=1) => khong tra RSA, s03d_ticket_text tra reply 'Dear [~reporter] Thông tin mã đơn hàng chưa khớp ở Tiêu đề và Description , nhờ anh/ chị kiểm tra lại'."
+    "1.4.7 (chan lech ma don giua Tieu de va Description): s00b_ticket_facts phat hien ma don 23 so o Summary khac Description (order_mismatch=1) => khong tra RSA, s03d_ticket_text tra reply 'Dear [~reporter] Thông tin mã đơn hàng chưa khớp ở Tiêu đề và Description , nhờ anh/ chị kiểm tra lại'.",
+    "1.4.8 (chi dinh kem anh check log o Buoc 5): s03c_evidence them guard check_id == 'order_read' => cac nhanh chua chuyen Buoc 5 (missing_info / order_not_found / info_incomplete) khong tao va khong dinh kem anh bang chung."
   ],
   "workflow": {
     "data_classes": [
@@ -1305,7 +1306,7 @@
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.1#4.2",
           "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt (không phải ảnh chụp màn hình): phần đầu (mã đơn, trạng thái, giờ tạo / thu tiền / hoàn tất, sửa lần cuối, hẹn giao), bảng user thao tác theo bước",
           "type": "ai_generated",
-          "guard": "s02b_check.rows_derived.0.order_found == 1 and s02b_check.rows_derived.0.ready == 1",
+          "guard": "s03b_conclusion.rows_mapped.0.check_id == 'order_read' and s02b_check.rows_derived.0.order_found == 1 and s02b_check.rows_derived.0.ready == 1",
           "inputs": {
             "filename": "order-log-evidence-${run_id}.png",
             "header": "${s02b_check.rows_derived}",
@@ -1568,7 +1569,7 @@
       ],
       "tenant_timezone": "Asia/Ho_Chi_Minh",
       "workflow_id": "wf_ams_sr_22_1",
-      "version": "1.4.7"
+      "version": "1.4.8"
     },
     "description": "Kiểm tra ticket «check log thao tác của user trên đơn hàng» của đơn Long Châu (RSA Thuốc): ticket đã đủ số đơn, mô tả hành động, mã user, mong muốn chưa; user thao tác theo bước, giờ tạo, giờ thu tiền, giờ hoàn tất, sửa đơn lần cuối; mã user ticket nêu có trên đơn không. Đầu vào: Mã đơn hàng (23 chữ số); mô tả hành động của user trên đơn, mã user thao tác, mong muốn. Tra RSA bằng phiên đăng nhập của Monitor đã chọn. Kết quả: Bước 5: gán PL1.1 kèm ảnh thông tin đơn; Bước 8: hỏi lại Requester (thiếu mã đơn / RSA không trả đơn / ticket chưa đủ thông tin). Workflow này không tra Log Center: ghi chú ticket chỉ nêu một dòng trạng thái tra log.",
     "domain": "ams",
@@ -1602,7 +1603,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.4.7"
+    "version": "1.4.8"
   },
   "external_tables": [
     "ams_required_fields",
