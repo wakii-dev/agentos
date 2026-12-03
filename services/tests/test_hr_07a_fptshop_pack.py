@@ -179,7 +179,7 @@ def test_long_chau_07a_is_its_own_fragment_and_07b_is_the_ci_version():
     """R-6 / AD-7: the Long Châu workflow is its own fragment verbatim, Long Châu only — FPT
     Shop never shares it (B 2026-12-01 moved it to 1.9.0 for HR LC's form V3, spec
     hr-07a-econtract-import-prep AD-38); where the checkout knows ``origin/ci``, wf_hr_07b's
-    pack object is byte-equal to ci's (B 2026-11-30: same bot, same test recipients)."""
+    steps equal ci's (B 2026-11-30: same bot; test recipients per tenant since AD-24)."""
     pack = _pack()
     lc = json.loads((PACKS / "authoring" / "fragments" / f"{LC_WF}.json").read_text("utf-8"))
     assert _wf(pack, LC_WF) == lc["workflow"] and lc["workflow"]["version"] == "1.9.0"
@@ -188,7 +188,10 @@ def test_long_chau_07a_is_its_own_fragment_and_07b_is_the_ci_version():
     ci_pack = _git_show(f"services/runtime/workforce_seed/packs/{PACK_FILE}")
     if ci_pack is None:
         pytest.skip("origin/ci not available in this checkout")
-    assert _wf(pack, "wf_hr_07b") == _wf(json.loads(ci_pack), "wf_hr_07b")
+    ours, ci = _wf(pack, "wf_hr_07b"), _wf(json.loads(ci_pack), "wf_hr_07b")
+    # AD-24 (B 2026-12-03): only the test-recipient default became per tenant — every step
+    # (bot, message, milestones) stays what ci runs.
+    assert ours["definition"]["steps"] == ci["definition"]["steps"]
 
 
 def test_the_pack_lints_clean_but_for_the_rai_record_a_signs():

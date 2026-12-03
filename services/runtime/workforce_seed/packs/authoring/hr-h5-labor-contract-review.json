@@ -27,6 +27,14 @@
       "WF-HR-06 (đánh giá 360) is held (deploy:false): its step 8 'Thu kết quả survey' is 'cần skill mới' — chờ sub-system khảo sát của AgentOS (B 2026-10-25, OQ-WLhr-1); the survey is CORE to WF-HR-06 (the invitation of step 6 carries the survey link, step 9 scores the survey answers, the result IS the scored survey), so no useful part of the workflow can run without it; the template also marks HR-06 'Đã log CR (Đang làm)'."
     ],
     "pack_version": "1.6.0",
+    "tenant_params": {
+      "fptshop": {
+        "hr07b_test_recipient": "thaodt70@fpt.com, duyenltk5@fpt.com"
+      },
+      "long_chau": {
+        "hr07b_test_recipient": "huynh56@fpt.com, hoant195@fpt.com"
+      }
+    },
     "portals": [
       {
         "source_system": "econtract_fpt_com",

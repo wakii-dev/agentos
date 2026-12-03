@@ -97,9 +97,15 @@ def test_the_generated_workflows_are_held_and_the_fragment_is_deployed_verbatim(
     assert _wf(pack, WF) == fragment["workflow"]  # the finish adds nothing
     assert fragment["tenants"] == ["long_chau"]
     # Long Châu 07a stays long_chau only; the FPT Shop 07a fptshop only; 07b both (B 2026-11-30)
+    # AD-24 (B 2026-12-03): 07b test recipients are per tenant (deployment.tenant_params)
     assert pack["deployment"] == {"kind": "ho_shared", "tenants": ["fptshop", "long_chau"],
                                   "workflow_tenants": {WF: ["long_chau"],
-                                                       "wf_hr_07a_fptshop": ["fptshop"]}}
+                                                       "wf_hr_07a_fptshop": ["fptshop"]},
+                                  "tenant_params": {
+                                      "fptshop": {"hr07b_test_recipient":
+                                                  "thaodt70@fpt.com, duyenltk5@fpt.com"},
+                                      "long_chau": {"hr07b_test_recipient":
+                                                    "huynh56@fpt.com, hoant195@fpt.com"}}}
     assert {s["server_key"] for s in pack["mcp_servers"]} == {"lc-hr-profile", "ict-hr-profile"}
     assert "TODO_" not in json.dumps(pack, ensure_ascii=False)
 
