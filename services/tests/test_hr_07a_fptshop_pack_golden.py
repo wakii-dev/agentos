@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -165,19 +166,19 @@ def test_dates_follow_k11(batch):
     out = _outputs(batch)
     hdtv = _filled(out, "hdtv")["NV-MOCK-0701"]
     assert (hdtv["ngayob"], hdtv["ngaybatdau"], hdtv["ngayketthuc"]) == (
-        "03-11-2026", "03-11-2026", "01-01-2027")
-    assert _filled(out, "hdld12t")["NV-MOCK-0721"]["ngayketthuc"] == "14-11-2027"
+        "03/11/2026", "03/11/2026", "01/01/2027")
+    assert _filled(out, "hdld12t")["NV-MOCK-0721"]["ngayketthuc"] == "14/11/2027"
     fixed, vh_open = (_filled(out, "hdld36t")[c] for c in ("NV-MOCK-0715", "NV-MOCK-0722"))
     assert (fixed["ngayhieuluc"], fixed["ngayketthuc"], fixed["loai_hdld"], fixed["thoi_han"]) == (
-        "15-11-2026", "14-11-2029", "Hợp đồng xác định thời hạn", "36 Tháng")
+        "15/11/2026", "14/11/2029", "Hợp đồng xác định thời hạn", "36 Tháng")
     assert (vh_open["ngayhieuluc"], vh_open["ngayketthuc"], vh_open["loai_hdld"],
-            vh_open["thoi_han"]) == ("15-11-2026", "", "Hợp đồng không xác định thời hạn", "")
+            vh_open["thoi_han"]) == ("15/11/2026", "", "Hợp đồng không xác định thời hạn", "")
     open_ended = _filled(out, "hdkxd")["NV-MOCK-0716"]
     assert (open_ended["ngayhieuluc"], open_ended["loai_hdld"]) == (
-        "15-11-2026", "Hợp đồng không xác định thời hạn")
+        "15/11/2026", "Hợp đồng không xác định thời hạn")
     assert not {"ngayketthuc", "thoi_han"} & set(open_ended)
-    assert fixed["luong_bhxh"] == 5000000.0 and _filled(out, "hdld36t")[
-        "NV-MOCK-0717"]["luong_bhxh"] == 5560000.0  # '5.560.000' read as a number
+    assert fixed["luong_bhxh"] == "5.000.000" and _filled(out, "hdld36t")[
+        "NV-MOCK-0717"]["luong_bhxh"] == "5.560.000"  # '5.560.000' read, compared, re-dotted
 
 
 # ── the spec table "Bảng điểm lệch FPT Shop" — one case per row ──────────────
@@ -218,14 +219,14 @@ def test_the_appointment_appendix_is_its_own_document(batch):
     out = _outputs(batch)
     bn = _filled(out, "pl_bo_nhiem")["NV-MOCK-0719"]
     assert (bn["ngay_ky"], bn["ngayhieuluc_qd_2"], bn["ngayhieuluc_qd_4"],
-            bn["ngayketthuc_qd"]) == ("30-11-2026", "30-11-2026", "30-11-2026", "29-05-2027")
+            bn["ngayketthuc_qd"]) == ("30/11/2026", "30/11/2026", "30/11/2026", "29/05/2027")
     assert (bn["so_phuluc_bn"], bn["thoi_han"], bn["so_quyetdinhbn"],
             bn["ngayhieuluc_qd"], bn["luong_bhxh"], bn["level"]) == (
-        "PPX-MOCK-0719/30112026/PLHD/FRT", "6 tháng", "QĐ-MOCK-0719", "30-11-2026", 7000000.0,
+        "PPX-MOCK-0719/30112026/PLHD/FRT", "6 tháng", "QĐ-MOCK-0719", "30/11/2026", "7.000.000",
         "2.1N")
     cd = _filled(out, "pl_chuc_danh")["NV-MOCK-0718"]
     assert (cd["ngay_ky"], cd["ngayhieuluc_pl"], cd["ngayhieuluc_hd"], cd["so_phuluc_hdld"],
-            cd["chuc_danh"]) == ("01-12-2026", "01-12-2026", "15-11-2025",
+            cd["chuc_danh"]) == ("01/12/2026", "01/12/2026", "15/11/2025",
                                             "PPX-MOCK-0718/01122026/PLHD/FRT", "Chức Danh Mock Mới")
 
 
@@ -441,7 +442,7 @@ def test_unknown_contract_codes_in_the_steps_need_no_change(tmp_path):
     [row] = [r for r in rows(run["outputs"]["s10_hdld36t"]["rows_templated"])
              if r["so_tai_lieu"] == "PPX-MOCK-0720"]
     assert (row["ngayhieuluc"], row["ngayketthuc"], row["thoi_han"], row["form_ec"]) == (
-        "15-11-2026", "14-11-2028", "24 Tháng", "HD-MOCK-24")
+        "15/11/2026", "14/11/2028", "24 Tháng", "HD-MOCK-24")
     assert "hr07a-fptshop-hdld36t-HD-MOCK-24.xlsx" in [
         d["filename"] for d in run["outputs"]["s11_hdld36t"]["report"]["deliverables"]]
 
@@ -519,12 +520,12 @@ def test_one_decision_date_fills_the_appendix_and_decision_cells(batch):
     bn = _rerun(out, "NV-MOCK-0719", ngay_hl_qd="10/12/2026")
     [row] = rows(bn["s10_pl_bo_nhiem"]["rows_templated"])
     assert (row["ngayhieuluc_qd"], row["ngayhieuluc_qd_2"], row["ngay_ky"]) == (
-        "10-12-2026", "10-12-2026", "10-12-2026")
+        "10/12/2026", "10/12/2026", "10/12/2026")
     assert row["so_phuluc_bn"] == "PPX-MOCK-0719/10122026/PLHD/FRT"
     cd = _rerun(out, "NV-MOCK-0718", ngay_hl_qd="05/12/2026")
     [row] = [r for r in rows(cd["s10_pl_chuc_danh"]["rows_templated"])
              if r["so_tai_lieu"] == "PPX-MOCK-0718"]
-    assert (row["ngayhieuluc_pl"], row["ngay_ky"]) == ("05-12-2026", "05-12-2026")
+    assert (row["ngayhieuluc_pl"], row["ngay_ky"]) == ("05/12/2026", "05/12/2026")
     gone = _rerun(out, "NV-MOCK-0718", ngay_hl_qd=None)
     assert _verdict(gone, "NV-MOCK-0718") == "Thiếu Ngày hiệu lực QĐ của phụ lục 'PL CHUC DANH'"
 
@@ -535,7 +536,7 @@ def test_the_current_contract_of_an_appendix_comes_from_inside(batch):
     an unreadable date rejects appendix rows only; ISO and dd/MM/yyyy are read too."""
     out = _outputs(batch)
     cd = _filled(out, "pl_chuc_danh")["NV-MOCK-0718"]
-    assert (cd["so_hdld"], cd["ngayhieuluc_hd"]) == ("HĐLĐ-MOCK-0718", "15-11-2025")
+    assert (cd["so_hdld"], cd["ngayhieuluc_hd"]) == ("HĐLĐ-MOCK-0718", "15/11/2025")
     no_number = _rerun(out, "NV-MOCK-0718", contractNumber=None)
     assert _verdict(no_number, "NV-MOCK-0718") == (
         "Inside không có Số HĐLĐ hiện tại (contractNumber) cho phụ lục 'PL CHUC DANH'")
@@ -551,4 +552,23 @@ def test_the_current_contract_of_an_appendix_comes_from_inside(batch):
         got = _rerun(out, "NV-MOCK-0718", currentContractStartDate=raw)
         [row] = [r for r in rows(got["s10_pl_chuc_danh"]["rows_templated"])
                  if r["so_tai_lieu"] == "PPX-MOCK-0718"]
-        assert row["ngayhieuluc_hd"] == "15-11-2025", raw
+        assert row["ngayhieuluc_hd"] == "15/11/2025", raw
+
+
+def test_import_cells_use_slash_dates_and_dotted_salaries(batch):
+    """BU FPT Shop 2026-12-03 (spec hr-07-fptshop AD-23): every date cell of the eContract
+    import files is dd/MM/yyyy and every salary cell is text with '.' thousands (5.560.000);
+    red when a form goes back to dd-MM-yyyy or to a bare number."""
+    out = _outputs(batch)
+    seen_dates = seen_money = 0
+    for branch in ("hdtv", "hdld12t", "hdld36t", "hdkxd", "pl_chuc_danh", "pl_bo_nhiem"):
+        for row in _filled(out, branch).values():
+            for key, value in row.items():
+                if isinstance(value, str) and re.fullmatch(r"\d\d[-/]\d\d[-/]\d{4}", value):
+                    assert re.fullmatch(r"\d\d/\d\d/\d{4}", value), (branch, key, value)
+                    seen_dates += 1
+                if key in ("luong_bhxh", "mucluong"):
+                    assert isinstance(value, str) and re.fullmatch(r"\d{1,3}(\.\d{3})+", value), (
+                        branch, key, value)
+                    seen_money += 1
+    assert seen_dates > 20 and seen_money >= 5

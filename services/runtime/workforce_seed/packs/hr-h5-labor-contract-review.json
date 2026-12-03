@@ -6221,11 +6221,11 @@
                 },
                 {
                   "as": "ngay_sinh_ec",
-                  "expr": "dt_text(dateOfBirth, 'dd-MM-yyyy')"
+                  "expr": "dt_text(dateOfBirth, 'dd/MM/yyyy')"
                 },
                 {
                   "as": "ngay_cap_ec",
-                  "expr": "dt_text(idCardIssueDate, 'dd-MM-yyyy')"
+                  "expr": "dt_text(idCardIssueDate, 'dd/MM/yyyy')"
                 },
                 {
                   "as": "ngay_vao_txt",
@@ -6328,19 +6328,19 @@
                 },
                 {
                   "as": "ngay_hl_hdld_ec",
-                  "expr": "dt_text(pl_hdld, 'dd-MM-yyyy')"
+                  "expr": "dt_text(pl_hdld, 'dd/MM/yyyy')"
                 },
                 {
                   "as": "ngay_hl_pl_ec",
-                  "expr": "dt_text(pl_hl, 'dd-MM-yyyy')"
+                  "expr": "dt_text(pl_hl, 'dd/MM/yyyy')"
                 },
                 {
                   "as": "ngay_hl_qd_ec",
-                  "expr": "dt_text(pl_qd, 'dd-MM-yyyy')"
+                  "expr": "dt_text(pl_qd, 'dd/MM/yyyy')"
                 },
                 {
                   "as": "ngay_het_bn_ec",
-                  "expr": "dt_text(pl_het_bn, 'dd-MM-yyyy')"
+                  "expr": "dt_text(pl_het_bn, 'dd/MM/yyyy')"
                 },
                 {
                   "as": "bn_nguoc",
@@ -6360,11 +6360,11 @@
                 },
                 {
                   "as": "ngay_bat_dau_ec",
-                  "expr": "dt_text(ngay_bat_dau, 'dd-MM-yyyy')"
+                  "expr": "dt_text(ngay_bat_dau, 'dd/MM/yyyy')"
                 },
                 {
                   "as": "ngay_ket_thuc_ec",
-                  "expr": "dt_text(ngay_ket_thuc, 'dd-MM-yyyy')"
+                  "expr": "dt_text(ngay_ket_thuc, 'dd/MM/yyyy')"
                 },
                 {
                   "as": "ngay_bat_dau_d",
@@ -6376,7 +6376,7 @@
                 },
                 {
                   "as": "ngay_ky_ec",
-                  "expr": "dt_text(ngay_tai_lieu_d, 'dd-MM-yyyy')"
+                  "expr": "dt_text(ngay_tai_lieu_d, 'dd/MM/yyyy')"
                 },
                 {
                   "as": "so_tai_lieu",
@@ -6441,6 +6441,14 @@
                 {
                   "as": "sai_muc_luong_cd",
                   "expr": "'1' if (luong_txt_muc_luong_cd != '' and (is_null(so_muc_luong_cd) or so_muc_luong_cd <= 0)) else ''"
+                },
+                {
+                  "as": "luong_hd_ec",
+                  "expr": "'' if is_null(so_muc_luong) else join_text([t[max(0, len(t) - 3 * (k + 1)):len(t) - 3 * k] for t in [cell_text(so_muc_luong)] for k in range((len(t) + 2) // 3 - 1, -1, -1)], '.')"
+                },
+                {
+                  "as": "luong_cd_ec",
+                  "expr": "'' if is_null(so_muc_luong_cd) else join_text([t[max(0, len(t) - 3 * (k + 1)):len(t) - 3 * k] for t in [cell_text(so_muc_luong_cd)] for k in range((len(t) + 2) // 3 - 1, -1, -1)], '.')"
                 },
                 {
                   "as": "ma_nv_khac_goc",
@@ -8535,7 +8543,7 @@
                 },
                 {
                   "as": "mucluong",
-                  "field": "so_muc_luong"
+                  "field": "luong_hd_ec"
                 },
                 {
                   "as": "ngayhieuluc2",
@@ -8872,7 +8880,7 @@
                 },
                 {
                   "as": "luong_bhxh",
-                  "field": "so_muc_luong"
+                  "field": "luong_hd_ec"
                 },
                 {
                   "as": "ten_to_chuc",
@@ -9121,7 +9129,7 @@
                 },
                 {
                   "as": "luong_bhxh",
-                  "field": "so_muc_luong"
+                  "field": "luong_hd_ec"
                 },
                 {
                   "as": "ten_to_chuc",
@@ -9350,7 +9358,7 @@
                 },
                 {
                   "as": "luong_bhxh",
-                  "field": "so_muc_luong"
+                  "field": "luong_hd_ec"
                 },
                 {
                   "as": "ten_to_chuc",
@@ -9804,7 +9812,7 @@
                 },
                 {
                   "as": "luong_bhxh",
-                  "field": "so_muc_luong_cd"
+                  "field": "luong_cd_ec"
                 },
                 {
                   "as": "level",
@@ -10049,7 +10057,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.5.0"
+      "version": "1.6.0"
     }
   ]
 }
