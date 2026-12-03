@@ -39,13 +39,14 @@ def test_sr_04_2_asks_start_with_dear_and_other_use_cases_keep_the_old_body():
                                   "comment trực tiếp trên ticket.")
     sr221_user = next(r for r in _table("ams_required_fields")["rows"]
                       if r["use_case"] == "SR-22.1" and r["field"] == "user")
-    assert sr221_user["ask"] == "Mã inside / Acc name"
+    assert sr221_user["ask"] == "User thao tác, ví dụ User: baobtg"
     sr221 = _derive(W1, "wf_ams_w1_01", "s03b_ask_reasons", {
         "rules": [sr221_user], "present": [0], "reasons": ["r"],
         "missing_hit": 1, "styles": _table("ams_ask_styles")["rows"], "use_case": "SR-22.1",
         "reporter_name": "31184", "mention": R + " ", "key": "TADS-68078", "route_note": ""})
     assert sr221["ask_body"] == (
-        f"Dear {R}, AMS đã tiếp nhận ticket TADS-68078. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: Mã inside / Acc name.")
+        f"Dear {R}, AMS đã tiếp nhận ticket TADS-68078.\n"
+        "Để xử lý tiếp, nhờ anh/chị bổ sung thêm thông tin User thao tác, ví dụ User: baobtg")
     assert sr221["ask_reporter"] == ""
     assert sr221["reask_after_reply"] == 1
     assert _ask("", ["thiếu X"]) == (f"{R} AMS đã tiếp nhận ticket TADS-1. Để xử lý tiếp, nhờ "
@@ -112,6 +113,31 @@ def test_sr_22_1_reasks_after_invalid_user_comment_but_never_loops_without_reply
         ],
         "body": ask_body, "ticket_monitor_email": "m@x", "reporter_name": "", "reask_after_reply": 0})
     assert other["posted_before"] == 1
+
+
+def test_w1_01_sr_22_1_order_mismatch_between_summary_and_description():
+    """TADS-68143: W1-01 blocks SR-22.1 when Summary and Description carry different 23-digit order codes
+    and emits the exact mismatch message tagging the reporter."""
+    rv = _derive(W1, "wf_ams_w1_01", "s03r_required_values", {
+        "rules": [], "initial_present": [], "provided": {}, "text": "", "ticket_raw": "",
+        "summary": "[AI TEST] SR-22.1 Check log thao tác của user trên đơn 80006523641796138406526",
+        "description": "Mã đơn 80006523641796138406525.\nMô tả hành động: tạo đơn.",
+        "use_case": "SR-22.1"})
+    assert rv["order_mismatch"] == 1 and rv["missing_text"] != ""
+    ask = _derive(W1, "wf_ams_w1_01", "s03b_ask_reasons", {
+        "rules": [], "present": [], "reasons": ["r"], "missing_hit": 1,
+        "styles": _table("ams_ask_styles")["rows"], "use_case": "SR-22.1",
+        "reporter_name": "baobtg", "mention": "[~baobtg] ", "key": "TADS-68143",
+        "route_note": "", "order_mismatch": rv["order_mismatch"]})
+    assert ask["ask_body"] == (
+        "Dear [~baobtg] Thông tin mã đơn hàng chưa khớp ở Tiêu đề và Description , nhờ anh/ chị kiểm tra lại")
+    # Matching codes -> no mismatch
+    ok = _derive(W1, "wf_ams_w1_01", "s03r_required_values", {
+        "rules": [], "initial_present": [], "provided": {}, "text": "", "ticket_raw": "",
+        "summary": "[AI TEST] SR-22.1 Check log đơn 80006523641796138406525",
+        "description": "Mã đơn 80006523641796138406525.",
+        "use_case": "SR-22.1"})
+    assert ok["order_mismatch"] == 0 and ok["missing_text"] == ""
 
 
 def test_the_sr_04_2_consent_ask_does_not_satisfy_its_own_pattern():
