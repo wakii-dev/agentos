@@ -45,6 +45,9 @@ _WORKFLOW_GATES = (
     ["rules:", f"- if: '{PROD_CD_CONDITION}'", "variables:", 'RUN_CI: "true"',
      f"- if: '{RUN_CONDITION}'", f"- if: '{POST_MERGE_CONDITION}'", "- when: never"],
 )
+AUTO_DEPLOY_RULE = "- if: '$CI_PIPELINE_SOURCE == \"schedule\" && $AUTO_DEPLOY_EKS == \"true\" && $CI_COMMIT_BRANCH == \"ci\"'"  # noqa: E501
+_WORKFLOW_GATES += tuple(g[:-1] + [AUTO_DEPLOY_RULE, g[-1]] for g in _WORKFLOW_GATES[1:])
+_SHAPE_OF_GATE = (0, 1, 2, 1, 2)  # #2679: gates 3, 4 = shapes 1, 2 + the auto-deploy rule after post-merge
 _PROD_RULE_ITEM = re.compile(r"- if: '([^']+)'")
 # Top-level keys that are pipeline configuration, not jobs.
 _RESERVED_SECTIONS = frozenset(
@@ -191,7 +194,7 @@ def _validate_workflow(sections: dict[str, list[str]]) -> int:
             "workflow must remain an exact RUN_CI=true opt-in gate "
             "(plus at most the post-merge push-to-ci exception and the prod CD rule)"
         )
-    return _WORKFLOW_GATES.index(meaningful)
+    return _SHAPE_OF_GATE[_WORKFLOW_GATES.index(meaningful)]
 
 
 def _validate_include(sections: dict[str, list[str]]) -> bool:

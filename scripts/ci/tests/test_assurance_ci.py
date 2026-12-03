@@ -99,17 +99,46 @@ class CiRealizationTests(unittest.TestCase):
     POST_MERGE_RULE = (
         "    - if: '$CI_PIPELINE_SOURCE == \"push\" && $CI_COMMIT_BRANCH == \"ci\"'\n"
     )
+    # #2679: the auto-deploy schedule rule rides on the post-merge exception (directly after it).
+    AUTO_DEPLOY_RULE = (
+        "    - if: '$CI_PIPELINE_SOURCE == \"schedule\" && $AUTO_DEPLOY_EKS == \"true\""
+        " && $CI_COMMIT_BRANCH == \"ci\"'\n"
+    )
+
+    def without_auto_deploy(self, text: str) -> str:
+        """The workflow without the #2679 schedule rule (job rules keep their copies)."""
+        i = text.index("\nworkflow:\n")
+        j = text.index(self.AUTO_DEPLOY_RULE, i)
+        return text[:j] + text[j + len(self.AUTO_DEPLOY_RULE):]
 
     def test_workflow_admits_only_the_exact_post_merge_exception(self) -> None:
         # The post-merge push-to-ci rule (#1570/#1572) is the ONE allowed widening.
         self.assertEqual(self.ci_text.count(self.POST_MERGE_RULE), 3)  # workflow + 2 jobs
-        widened = self.ci_text.replace(
+        widened = self.without_auto_deploy(self.ci_text).replace(
             self.POST_MERGE_RULE,
             "    - if: '$CI_PIPELINE_SOURCE == \"push\"'\n",
             1,
         )
         with self.assertRaisesRegex(assurance_ci.CiRealizationError, "exact RUN_CI"):
             self.validate(widened)
+
+    def test_auto_deploy_rule_only_directly_after_post_merge(self) -> None:
+        # #2679: present once, right after the post-merge rule — anywhere else fails closed.
+        self.assertEqual(self.validate()["ok"], True)
+        self.assertIn(self.POST_MERGE_RULE + self.AUTO_DEPLOY_RULE, self.ci_text)
+        self.assertTrue(self.validate()["ok"])
+        self.assertTrue(self.validate(self.without_auto_deploy(self.ci_text))["ok"])
+        moved = self.without_auto_deploy(self.ci_text).replace(
+            "\nworkflow:\n  rules:\n", "\nworkflow:\n  rules:\n" + self.AUTO_DEPLOY_RULE, 1)
+        with self.assertRaisesRegex(assurance_ci.CiRealizationError, "exact RUN_CI"):
+            self.validate(moved)
+        twice = self.ci_text.replace(self.AUTO_DEPLOY_RULE, self.AUTO_DEPLOY_RULE * 2, 1)
+        with self.assertRaisesRegex(assurance_ci.CiRealizationError, "exact RUN_CI"):
+            self.validate(twice)
+        no_post = self.without_auto_deploy(self.legacy_text()).replace(
+            self.POST_MERGE_RULE, self.AUTO_DEPLOY_RULE, 1)
+        with self.assertRaisesRegex(assurance_ci.CiRealizationError, "exact RUN_CI"):
+            self.validate(no_post)
 
     def legacy_text(self) -> str:
         """The file without the prod CD include + workflow rule (the shapes before prod CD)."""
@@ -119,7 +148,7 @@ class CiRealizationTests(unittest.TestCase):
         return legacy
 
     def test_workflow_without_post_merge_exception_stays_valid(self) -> None:
-        narrowed = self.legacy_text().replace(self.POST_MERGE_RULE, "", 1)
+        narrowed = self.without_auto_deploy(self.legacy_text()).replace(self.POST_MERGE_RULE, "", 1)
         self.assertNotEqual(narrowed, self.ci_text)
         self.assertTrue(self.validate(narrowed)["ok"])
 
@@ -128,9 +157,9 @@ class CiRealizationTests(unittest.TestCase):
         mutated = self.ci_text + "\nstray-job:\n  stage: test\n  script:\n    - echo hi\n"
         with self.assertRaisesRegex(assurance_ci.CiRealizationError, r"without rules: \['stray-job'\]"):
             self.validate(mutated)
-        narrowed = (self.legacy_text() + "\nstray-job:\n  stage: test\n  script:\n    - echo hi\n").replace(
-            self.POST_MERGE_RULE, "", 1
-        )
+        narrowed = self.without_auto_deploy(
+            self.legacy_text() + "\nstray-job:\n  stage: test\n  script:\n    - echo hi\n"
+        ).replace(self.POST_MERGE_RULE, "", 1)
         self.assertTrue(self.validate(narrowed)["ok"])  # RUN_CI alone still gates it
 
     def test_inherited_allow_failure_cannot_create_false_green(self) -> None:
@@ -294,7 +323,8 @@ class ProdCdIncludeTests(unittest.TestCase):
     def test_both_legacy_workflow_shapes_still_pass(self) -> None:
         legacy = self.ci_text.replace(PROD_INCLUDE_BLOCK, "", 1).replace(PROD_WORKFLOW_RULE, "", 1)
         post_merge = "    - if: '$CI_PIPELINE_SOURCE == \"push\" && $CI_COMMIT_BRANCH == \"ci\"'\n"
-        opt_in_only = legacy.replace(post_merge, "", 1)
+        auto_deploy = CiRealizationTests.AUTO_DEPLOY_RULE  # #2679: rides on post_merge, goes with it
+        opt_in_only = legacy.replace(post_merge + auto_deploy, "", 1)
         self.assertNotEqual(opt_in_only, legacy)
         for label, text in (("opt-in + post-merge", legacy), ("opt-in only", opt_in_only)):
             with self.subTest(label=label):

@@ -21,7 +21,8 @@ host ports 80/443). Never point tests, port-forwards or kubectl/helm writes at a
   off `ci`, open an MR into `ci` with `Closes #<issue>`. `origin` is the only remote. CI is
   **opt-in** (`RUN_CI=true`) — except post-merge jobs: a merge into `ci` closes its `Closes #n`
   issues, and the pipeline holds a MANUAL `deploy-eks` job (Play button; only people allowed on the
-  protected GitLab environment `dev-eks` can run it; spec `ci-deploy-eks`, #2669). Work items live in GitLab Issues (rules P8.2).
+  protected GitLab environment `dev-eks` can run it; spec `ci-deploy-eks`, #2669). A pipeline schedule on `ci` every 10 min (`AUTO_DEPLOY_EKS=true`)
+  deploys HEAD when it is not yet on `dev-eks` (`auto-deploy-plan` → child `auto-deploy-eks`; spec `auto-deploy-eks`, #2679). Work items live in GitLab Issues (rules P8.2).
   The RAI Cowork desktop app is released by the Jenkins job `cowork-release-ci`
   (`infra/jenkins/cowork-release-ci.Jenkinsfile`, rules P8.1): triggered by Build with Parameters like the other jobs (person, OneClick or CI account `rai`), no GitLab webhook, never runs by itself on merge; all stages run on
   `MacStudio-iOS-Agent` (no Linux agent; B 2026-11-20). parameter `COWORK_RELEASE_BRANCH` picks the released branch (default `ci` / `main`, B 2026-12-01); prod has its own job file (`infra/jenkins/cowork-release-prod.Jenkinsfile`: prod S3 feed by default, App Center optional). On the ci job the installer is distributed through App Center (like mRSA) as a `.zip` of the signed `.app`, job parameters (B 2026-11-23); there the S3 feed is an optional target, off by default, and publishes only when a bump MR raised the version.

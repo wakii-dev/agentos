@@ -32,6 +32,8 @@
 include:
   - local: .gitlab/ci/prod-cd.yml
 
+# Last workflow rule (#2679): the 10-minute auto-deploy-eks schedule on `ci` sets
+# AUTO_DEPLOY_EKS=true and NOT RUN_CI — its pipeline holds only auto-deploy-plan + auto-deploy-run.
 workflow:
   rules:
     - if: '$PROD_CD_ENABLED == "true" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true"'
@@ -39,6 +41,7 @@ workflow:
         RUN_CI: "true"
     - if: '$RUN_CI == "true"'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "ci"'
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $AUTO_DEPLOY_EKS == "true" && $CI_COMMIT_BRANCH == "ci"'
     - when: never
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -574,6 +577,8 @@ perf-gate:
   artifacts:
     paths: [perf-results.json]
   rules:
+    - if: '$AUTO_DEPLOY_EKS == "true"'   # not in the auto-deploy schedule (#2679)
+      when: never
     - if: $CI_PIPELINE_SOURCE == "schedule"
     - if: $CI_COMMIT_TAG =~ /-rc\./          # explicit RC gate: v<X>.<Y>.<Z>-rc.<n>
     - if: $CI_COMMIT_TAG                      # fallback: all other release tags (e.g. v1.5.0)
@@ -591,6 +596,8 @@ chaos-weekly:
   script:
     - python scripts/chaos/weekly-runner.py
   rules:
+    - if: '$AUTO_DEPLOY_EKS == "true"'   # not in the auto-deploy schedule (#2679)
+      when: never
     - if: $CI_PIPELINE_SOURCE == "schedule"
       when: always
 
@@ -635,6 +642,8 @@ redteam-24x7:
     - pytest -m "security and ci_fast" --tb=short -q
     - python scripts/aggregate-redteam-results.py || true
   rules:
+    - if: '$AUTO_DEPLOY_EKS == "true"'   # not in the auto-deploy schedule (#2679)
+      when: never
     - if: $CI_PIPELINE_SOURCE == "schedule"
       when: always
   artifacts:
@@ -719,3 +728,37 @@ deploy-eks:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "ci"'
       when: manual           # #2669: a merge no longer deploys by itself — someone presses Play
       allow_failure: true    # explicit: GitLab's default for `when: manual` inside rules is false (blocked pipeline)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# auto-deploy-eks (spec auto-deploy-eks, #2679). A pipeline schedule on `ci` every 10 minutes
+# (variable AUTO_DEPLOY_EKS=true, no RUN_CI) runs ONLY these two jobs. `ci` is linear, so
+# deploying HEAD carries every MR merged since the last deploy. The plan job has NO environment
+# (else it would count as an in-flight dev-eks deploy and record one on a skip); it asks the
+# gate and writes the child pipeline: the real deploy job (.gitlab/ci/deploy-eks-base.yml —
+# kept field-for-field equal to deploy-eks above by scripts/ci/tests/test_auto_deploy_gate.py)
+# or a no-op. Manual deploy-eks above is unchanged.
+# ─────────────────────────────────────────────────────────────────────────────
+auto-deploy-plan:
+  stage: deploy
+  tags: [agentos]
+  image: python:3.12-bookworm
+  variables:
+    GIT_DEPTH: "1"
+  script:
+    - bash scripts/ci/auto-deploy-plan.sh auto-deploy-child.yml
+  artifacts:
+    paths: [auto-deploy-child.yml]
+    expire_in: 1 day
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $AUTO_DEPLOY_EKS == "true" && $CI_COMMIT_BRANCH == "ci"'
+
+auto-deploy-run:
+  stage: deploy
+  needs: [auto-deploy-plan]
+  trigger:
+    include:
+      - artifact: auto-deploy-child.yml
+        job: auto-deploy-plan
+    strategy: depend
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $AUTO_DEPLOY_EKS == "true" && $CI_COMMIT_BRANCH == "ci"'
