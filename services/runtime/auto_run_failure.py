@@ -103,28 +103,44 @@ def _field(data: Any, name: str) -> str | None:
     return None
 
 
-def monitor_of(store: Any, conn: Any, root: TicketRoot) -> tuple[str | None, str | None]:
-    """``(monitor_email, monitor_name)`` the ROOT run read from the ticket, from the record of a
-    step that already ran — the tool is never called again (it may be what is broken).
+#: How many ticket reads of one chain are looked at (newest first); a chain re-reads its ticket a
+#: handful of times, so the bound only guards a pathological loop.
+_MONITOR_READS_LIMIT = 20
+
+
+def monitor_of(store: Any, conn: Any, root: TicketRoot,
+               run_id: str | None = None) -> tuple[str | None, str | None]:
+    """``(monitor_email, monitor_name)`` of the ticket, from the record of a step that already
+    ran — the tool is never called again (it may be what is broken).
+
+    A ticket can be read more than once and the Monitor is attached after the first read (the
+    root run reads the ticket as it was created, a later run of the chain reads it with its
+    Monitor). So every succeeded read of this ticket in ``run_id`` (the run that failed) and in
+    the root run is a candidate: the failed run's reads come first, then the newest
+    (``finished_at``); the first candidate whose output has a non-blank email wins, a read made
+    before the Monitor existed is skipped.
 
     ``run_steps.skill_id`` / ``inputs_json`` of that step are NULL on the dev DB, so the step is
     found through the ledger (``tool_invocations``: the ticket-read skill, succeeded, argument =
     this ticket) and its output read from ``run_steps (run_id, step_id)``. Not found / blank ⇒
     ``(None, None)``: the row is then seen by admin and domain lead/auditor only (fail-closed)."""
     src = TICKET_MONITOR_SOURCE
-    hit = store._fetchone(
+    failed_run = run_id or root.root_run_id
+    reads = store._fetchall(
         conn,
-        "SELECT step_id FROM tool_invocations WHERE tenant_id = %s AND run_id = %s "
-        "AND skill_id = %s AND status = 'succeeded' AND request_redacted ->> %s = %s "
-        "ORDER BY finished_at LIMIT 1", (root.tenant_id, root.root_run_id, src.skill_id,
-                                         src.key_param, root.item_key))
-    if not hit:
-        return None, None
-    step = store._fetchone(
-        conn, "SELECT outputs_json FROM run_steps WHERE run_id = %s AND step_id = %s",
-        (root.root_run_id, hit["step_id"]))
-    data = (step or {}).get("outputs_json")
-    return _field(data, src.email_field), _field(data, src.name_field)
+        "SELECT s.outputs_json FROM tool_invocations t "
+        "JOIN run_steps s ON s.run_id = t.run_id AND s.step_id = t.step_id "
+        "WHERE t.tenant_id = %s AND t.run_id IN (%s, %s) "
+        "AND t.skill_id = %s AND t.status = 'succeeded' AND t.request_redacted ->> %s = %s "
+        "ORDER BY (t.run_id = %s) DESC, t.finished_at DESC NULLS LAST LIMIT %s",
+        (root.tenant_id, failed_run, root.root_run_id, src.skill_id, src.key_param,
+         root.item_key, failed_run, _MONITOR_READS_LIMIT))
+    for read in reads:
+        data = read["outputs_json"]
+        email = _field(data, src.email_field)
+        if email:
+            return email, _field(data, src.name_field)
+    return None, None
 
 
 def run_domain(store: Any, run_id: str, workflow_domain: Any = "") -> str:
@@ -179,7 +195,7 @@ def _open(store: Any, conn: Any, root: TicketRoot, run_id: str, run_status: str,
             conn, _DESCENDANT_OPEN_SQL, (*key, run_id)):
         return []
     hint = first.hint_code if first else None
-    email, name = monitor_of(store, conn, root)
+    email, name = monitor_of(store, conn, root, run_id)
     now = store._now()
     old = store._fetchall(
         conn, "UPDATE auto_run_failures SET status = 'superseded', closed_at = %s, "
