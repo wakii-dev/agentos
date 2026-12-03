@@ -132,8 +132,28 @@ impl OsKeychain {
         }
     }
 
+    #[cfg(not(target_os = "ios"))]
     fn entry(&self) -> Result<keyring::Entry, KeychainError> {
         keyring::Entry::new(&self.service, &self.account)
+            .map_err(|e| KeychainError::Unavailable(describe(&e)))
+    }
+
+    /// iOS: `keyring` v1 sets no default store there, so the Apple "protected
+    /// data" keychain is installed once here and entries come from
+    /// `keyring_core` directly. Same `keyring::Error` type (a re-export), so the
+    /// read/write/remove code below is shared.
+    #[cfg(target_os = "ios")]
+    fn entry(&self) -> Result<keyring_core::Entry, KeychainError> {
+        static STORE: std::sync::OnceLock<Result<(), String>> = std::sync::OnceLock::new();
+        STORE
+            .get_or_init(|| {
+                apple_native_keyring_store::protected::Store::new()
+                    .map(|store| keyring_core::set_default_store(store))
+                    .map_err(|e| describe(&e))
+            })
+            .clone()
+            .map_err(KeychainError::Unavailable)?;
+        keyring_core::Entry::new(&self.service, &self.account)
             .map_err(|e| KeychainError::Unavailable(describe(&e)))
     }
 

@@ -3,8 +3,11 @@
 //! Kept out of `lib.rs::run` so the registration order — single-instance
 //! FIRST — is one readable list (spec `cowork-windows` R-6, T-9).
 
-use tauri::{Manager as _, Runtime};
+#[cfg(desktop)]
+use tauri::Manager as _;
+use tauri::Runtime;
 
+#[cfg(desktop)]
 use crate::MAIN_WINDOW;
 
 /// Registers every plugin on `builder`.

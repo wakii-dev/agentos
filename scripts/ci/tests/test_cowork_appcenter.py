@@ -245,3 +245,51 @@ def test_no_shell_tracing_in_the_script() -> None:
     import re
     text = "\n".join(ln for ln in (ROOT / SCRIPT).read_text().splitlines() if not ln.lstrip().startswith("#"))
     assert not re.search(r"set\s+-[a-wyz]*x", text)
+
+
+# ── #2710: the iOS job uploads the .ipa through the same four calls ─────────────────────────────────
+
+
+def test_ios_artifact_uploads_the_ipa_not_the_zip(env: Env) -> None:
+    # Red if COWORK_APPCENTER_ARTIFACT=ios still picks the macOS zip (or ignores the .ipa).
+    (env.out / "rai-cowork-0.2.1-ios.ipa").write_bytes(b"IPABYTES")
+    (env.out / "ios-build-evidence.json").write_text(json.dumps({"build_number": 42}))
+    r = env.run(env={"COWORK_APPCENTER_ARTIFACT": "ios"})
+    assert r.returncode == 0, out(r)
+    c = env.calls()
+    assert c[0]["url"].split("?")[1] == "AppId=app-1&OsId=3&VersionName=0.2.1&VersionCode=42"
+    assert c[1]["data_binary"].endswith("rai-cowork-0.2.1-ios.ipa")
+    ev = json.loads((env.out / "appcenter-evidence.json").read_text())
+    assert ev["zip"] == "rai-cowork-0.2.1-ios.ipa" and ev["version"] == "0.2.1"
+
+
+def test_default_artifact_is_still_the_macos_zip(env: Env) -> None:
+    # Red if the default changed: the macOS job sets no COWORK_APPCENTER_ARTIFACT.
+    (env.out / "rai-cowork-0.2.1-ios.ipa").write_bytes(b"IPABYTES")
+    r = env.run("--plan")
+    assert r.returncode == 0, out(r)
+    assert "rai-cowork-0.2.0-aarch64.zip" in out(r) and "ios.ipa" not in out(r)
+
+
+def test_ios_artifact_missing_fails_named(env: Env) -> None:
+    # Red if an iOS run without an .ipa falls back to the macOS zip.
+    r = env.run("--plan", env={"COWORK_APPCENTER_ARTIFACT": "ios"})
+    assert r.returncode != 0 and "appcenter_zip_missing" in out(r) and "-ios.ipa" in out(r)
+    assert env.calls() == []
+
+
+def test_unknown_artifact_kind_is_refused(env: Env) -> None:
+    r = env.run("--plan", env={"COWORK_APPCENTER_ARTIFACT": "android"})
+    assert r.returncode != 0 and "appcenter_artifact_invalid" in out(r)
+    assert env.calls() == []
+
+
+@pytest.mark.parametrize("evidence", [{"build_number": 41}, None])
+def test_ios_version_code_must_be_the_build_number_inside_the_ipa(env: Env, evidence: dict | None) -> None:
+    # Red if stage 3 trusts BUILD_NUMBER alone: a stage restart would register the old .ipa under a new VersionCode.
+    (env.out / "rai-cowork-0.2.1-ios.ipa").write_bytes(b"IPABYTES")
+    if evidence is not None:
+        (env.out / "ios-build-evidence.json").write_text(json.dumps(evidence))
+    r = env.run(env={"COWORK_APPCENTER_ARTIFACT": "ios"})
+    assert r.returncode != 0 and "appcenter_build_mismatch" in out(r)
+    assert env.calls() == []
