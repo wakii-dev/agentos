@@ -46,6 +46,22 @@ describe("reduceLesson", () => {
     expect(reduceLesson(fresh, { type: "LESSON_HYDRATE", view: view(4) })).toBe(fresh);
   });
 
+  it("409 stale ⇒ câu báo còn sau khi bản đọc lại về (chỉ thao tác kế tiếp mới xoá)", () => {
+    // Đỏ khi LESSON_HYDRATE xoá error: câu "em đã nạp lại" mất đúng lúc bản nạp lại về (#1960).
+    const shown = reduceLesson(initialTeachLessonState, { type: "LESSON_HYDRATE", view: view(3) });
+    const stale = reduceLesson(shown, { type: "LESSON_STALE" });
+    const reloaded = reduceLesson(stale, { type: "LESSON_HYDRATE", view: view(5) });
+    expect(reloaded.view?.draft_version).toBe(5);
+    expect(reloaded.error).toBe(t(LESSON_STALE_MESSAGE));
+    expect(reduceLesson(reloaded, { type: "LESSON_ERROR_CLEARED" }).error).toBeNull();
+  });
+
+  it("lỗi của thao tác còn khi bảng tự đọc lại (SKILL_TEST_STALE)", () => {
+    const shown = reduceLesson(initialTeachLessonState, { type: "LESSON_HYDRATE", view: view(3) });
+    const failed = reduceLesson(shown, { type: "LESSON_FAILED", message: "vừa đổi sau lần kiểm tra" });
+    expect(reduceLesson(failed, { type: "LESSON_HYDRATE", view: view(4) }).error).toBe("vừa đổi sau lần kiểm tra");
+  });
+
   it("409 stale ⇒ xin đọc lại + nói rõ", () => {
     const stale = reduceLesson(initialTeachLessonState, { type: "LESSON_STALE" });
     expect(stale.reloadNonce).toBe(1);
