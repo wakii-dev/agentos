@@ -241,7 +241,7 @@ def test_declared_degrade_branches():
     create = s05["s05_create_dsms_shop"]["params"]
     # 1.5.7 (#2597, aegis !452): one argument per template field, no ``value`` object; an optional
     # field is a ``${…?}`` that the MCP gate leaves out of the call when empty
-    assert "value" not in create and len(create) == 29
+    assert "value" not in create and len(create) == 33  # #2672: + wareHouseHOVaccine, shopFeatures, cashAccount(Name)
     assert create["code"] == "${item.value.code}"
     assert create["shortName"] == "${item.value.shortName?}"
     # owner 2026-11-25: the connector code is derived from the shop code (sheet 4.2.3) unless typed

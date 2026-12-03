@@ -17,8 +17,8 @@ HEAD = ("|Pháp nhân công ty|ASM|Khu Vực|Mã shop|Tên Long Châu|Tên viế
 
 def _row(code: str = "89903", area: str = "Mock A - KV1", kind: str = "") -> str:
     return (f"| HCM|Nguyễn Văn Mẫu|{area}|{code}|LC MOCK 1 Đường Mẫu, P. Mẫu|LC{code[1:]}-MOCK-1DM,M|"
-            f"1 Đường Mẫu, P. Mẫu, Tỉnh Mẫu|1 Đường Mẫu, Tỉnh Mẫu|80001|80001|111100100000|"
-            f"Tiền Việt Nam_LC{code[1:]}-MOCK|II|{kind}|")
+            f"1 Đường Mẫu, P. Mẫu, Tỉnh Mẫu|1 Đường Mẫu, Tỉnh Mẫu|80001|80001|1111001{code}|"
+            f"Tiền Việt Nam_LC{code[1:]}-MOCK-1DM,M|II|{kind}|")
 
 
 def _ticket(*rows: str) -> str:
@@ -49,9 +49,9 @@ def test_the_table_is_read_by_column_name():
         "code": "89903", "name": "LC MOCK 1 Đường Mẫu, P. Mẫu", "shortName": "LC9903-MOCK-1DM,M",
         "address": "1 Đường Mẫu, P. Mẫu, Tỉnh Mẫu", "shortAddress": "1 Đường Mẫu, Tỉnh Mẫu",
         "wareHouseHO": "80001", "wareHouseHOMRP": "80001", "regionInsurance": "II",
-        "legalName": "HCM", "areaName": "Mock A - KV1", "typeName": "LifeStyle"}  # #2566: a name
-    # the bank account columns are never taken (the DSMS tool cannot write them)
-    assert not {"cashAccount", "TK TM FPT"} & set(got["ksnh"])
+        "legalName": "HCM", "areaName": "Mock A - KV1", "typeName": "LifeStyle",  # #2566: a name
+        # #2672 (aegis#489): the cash account columns are read; s01f checks them against the rule
+        "cashAccount": "111100189903", "cashAccountName": "Tiền Việt Nam_LC9903-MOCK-1DM,M"}
 
 
 def test_an_empty_cell_keeps_the_columns_in_place():
@@ -174,4 +174,4 @@ def test_the_reference_lists_are_read_before_the_card_as_the_monitor():
     step = next(s for s in wf["definition"]["steps"] if s["id"] == "s01d_get_dsms_master_data")
     assert step["for_each"]["actor_from"] == "${item.monitorEmail}"
     assert step["params"] == {"tenant_name": "flc", "template_code": "${item.template}"}
-    assert wf["version"] == "1.8.1"  # 1.5.4: #2566, 1.5.5: #2580, 1.5.6: #2585, 1.5.7: #2597, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654
+    assert wf["version"] == "1.9.0"  # 1.5.4: #2566, 1.5.5: #2580, 1.5.6: #2585, 1.5.7: #2597, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672

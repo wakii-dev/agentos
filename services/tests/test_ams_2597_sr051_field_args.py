@@ -62,10 +62,12 @@ def test_the_warehouse_is_code_and_connector_only():
         "code": "${item.code}", "name": "${item.connector}"}
 
 
-def test_no_shopfeatures_is_written_and_the_three_new_optional_fields_are():
+def test_the_optional_fields_are_written_when_they_have_a_value():
     value_keys = set(_steps()["s05_create_dsms_shop"]["params"])
-    assert "shopFeatures" not in value_keys
-    assert {"isSameHubAddress", "grandOpeningDate", "closingDate"} <= value_keys
+    # #2672 (aegis#492, #489): shopFeatures and the cash account are written too
+    assert {"isSameHubAddress", "grandOpeningDate", "closingDate", "shopFeatures", "cashAccount",
+            "cashAccountName"} <= value_keys
+    assert _steps()["s05_create_dsms_shop"]["params"]["shopFeatures"] == "${item.value.shopFeatures?}"
 
 
 @pytest.mark.parametrize("ksnh,code", [("I", "1"), ("II", "2"), (" iii ", "3"), ("IV", "4"), ("3", "3")])
@@ -130,7 +132,9 @@ def test_the_card_lists_come_from_the_pack_tables_and_the_checks_read_the_same_t
         "dsms_region_insurance": ["1", "2", "3", "4"],
         "dsms_name_on_bill": ["NHATHUOCLONGCHAU", "NHATHUOCHOPE"],
         "dsms_warehouse_ho": ["80001", "80002"],
-        "dsms_shop_scope": ["1", "0"], "dsms_shop_status": ["true", "false"]}  # #2648
+        "dsms_shop_scope": ["1", "0"], "dsms_shop_status": ["true", "false"],  # #2648
+        "dsms_warehouse_ho_vaccine": ["57000", "57002"],  # #2672
+        "dsms_shop_features": ["VAC2", "DTLD", "CSDD", "TTXN"]}  # #2672 (aegis#492)
     assert [r["ksnh"] for r in tables["dsms_region_insurance"]["rows"]] == ["I", "II", "III", "IV"]
     steps = _steps()
     entries = {e["name"]: e["x-agentos-options-from"] for e in steps["s02_approval"]["editable_inputs"]
@@ -141,10 +145,13 @@ def test_the_card_lists_come_from_the_pack_tables_and_the_checks_read_the_same_t
         "warehouse_ho": {"table": "dsms_warehouse_ho", "value": "code", "label": "name"},
         "warehouse_ho_mrp": {"table": "dsms_warehouse_ho", "value": "code", "label": "name"},
         "shop_scope": {"table": "dsms_shop_scope", "value": "code", "label": "name"},  # #2648
-        "shop_status": {"table": "dsms_shop_status", "value": "code", "label": "name"}}
+        "shop_status": {"table": "dsms_shop_status", "value": "code", "label": "name"},
+        "warehouse_ho_vaccine": {"table": "dsms_warehouse_ho_vaccine", "value": "code", "label": "name"},  # #2672
+        "shop_features": {"table": "dsms_shop_features", "value": "code", "label": "name"}}
     row = steps["s01e_shops_in"]["inputs"]["rows"][0]  # bản 7: the tables are bound where the list is built
-    assert {row[k] for k in ("t_rins", "t_bill", "t_ho")} == {
-        "${table.dsms_region_insurance}", "${table.dsms_name_on_bill}", "${table.dsms_warehouse_ho}"}
+    assert {row[k] for k in ("t_rins", "t_bill", "t_ho", "t_hov")} == {
+        "${table.dsms_region_insurance}", "${table.dsms_name_on_bill}", "${table.dsms_warehouse_ho}",
+        "${table.dsms_warehouse_ho_vaccine}"}  # #2672
 
 
 def _update_value(current: dict, value: dict) -> dict:
@@ -170,20 +177,22 @@ def test_the_update_keeps_only_the_fields_the_tool_can_write():
     current = {"code": "89903", "name": "Tên cũ", "shortName": "TN", "closingDate": "2027-07-24T00:00:00",
                "shopFeatures": ["x"], "cashAccount": "111", "pwDQG": "SECRET", "remark": "r", "isGDP": None}
     got = _update_value(current, {"code": "89903", "name": "Tên mới"})
-    assert got == {"code": "89903", "name": "Tên mới", "shortName": "TN", "closingDate": "2027-07-24T00:00:00"}
+    # #2672: the tool writes shopFeatures / cashAccount now, so the update keeps them (a PUT erased them)
+    assert got == {"code": "89903", "name": "Tên mới", "shortName": "TN", "closingDate": "2027-07-24T00:00:00",
+                   "shopFeatures": ["x"], "cashAccount": "111"}
 
 
 def test_the_new_write_definitions_are_pinned_and_the_old_ones_are_not():
     pins = {s["skill_ref"]["skill_id"]: s["skill_ref"]["version"] for s in _steps().values()
             if "skill_ref" in s and "dsms_shop_write" in s["skill_ref"]["skill_id"]}
-    assert pins == {"mcp_dsms_shop_write_create_dsms_shop_by_field": "1.0.0",
-                    "mcp_dsms_shop_write_update_dsms_shop_by_field": "1.0.0",
+    assert pins == {"mcp_dsms_shop_write_create_dsms_shop_by_field": "1.1.0",  # #2672: + wareHouseHOVaccine
+                    "mcp_dsms_shop_write_update_dsms_shop_by_field": "1.1.0",
                     "mcp_dsms_shop_write_create_dsms_warehouse_by_field": "1.0.0"}
     assert "mcp_dsms_shop_write_create_dsms_shop\"" not in json.dumps(_pack())
 
 
 def test_sr_05_1_is_bumped_for_the_write_contract():
-    assert _workflow("wf_ams_sr_05_1")["version"] == "1.8.1"  # 1.5.6: #2585, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654
+    assert _workflow("wf_ams_sr_05_1")["version"] == "1.9.0"  # 1.5.6: #2585, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672
 
 
 def test_shop_scope_is_the_string_1_or_0_the_tool_takes():

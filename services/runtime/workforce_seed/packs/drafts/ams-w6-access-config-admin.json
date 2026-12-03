@@ -1204,6 +1204,55 @@
             "depends_on": [
               "s01d_get_dsms_master_data"
             ],
+            "id": "s01g_find_dsms_shop",
+            "params": {
+              "search_text": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_dsms_shop_read_find_dsms_shop",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.4.1",
+            "title": "Đọc trước phiếu: shop đã có trên DSMS chưa (sheet bước 4.2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01g_find_dsms_shop"
+            ],
+            "id": "s01h_cur_plan",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.4.2",
+            "title": "Từng shop: đã có (cập nhật) hay chưa có (tạo mới)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01h_cur_plan"
+            ],
+            "id": "s01i_get_dsms_shop",
+            "params": {
+              "shop_id": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_dsms_shop_read_get_dsms_shop",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.4.3",
+            "title": "Đọc trước phiếu: giá trị DSMS đang có của shop đã có (sheet bước 4.2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01i_get_dsms_shop"
+            ],
             "id": "s01e_shops_in",
             "params": {
               "column_formats": "TODO_AUTHOR",
@@ -1235,9 +1284,26 @@
             "type": "ai_generated"
           },
           {
-            "approver_role": "TODO_AUTHOR",
             "depends_on": [
               "s01f_shop_value"
+            ],
+            "id": "s01j_card_text",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#1.6.1",
+            "title": "Tóm tắt từng shop cho phiếu duyệt: tạo mới hay cập nhật, còn thiếu trường nào",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "TODO_AUTHOR",
+            "depends_on": [
+              "s01j_card_text"
             ],
             "guard": "True",
             "id": "s02_approval",
@@ -1292,7 +1358,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_dsms_shop_read_get_dsms_shop",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#4.3",
             "title": "Thực hiện: Mã shop; các trường cần cập nhật (4.3)",
@@ -1346,7 +1412,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_dsms_shop_write_update_dsms_shop_by_field",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#4.5",
             "title": "Thực hiện: Mã shop; các trường cần cập nhật (4.5)",
@@ -1381,7 +1447,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_dsms_shop_write_create_dsms_shop_by_field",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#5",
             "title": "Thực hiện: Các trường shop theo yêu cầu trên Jira",
@@ -1481,7 +1547,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_dsms_shop_read_get_dsms_shop",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-05.1#7.1",
             "title": "Thực hiện: Ảnh shop đã tạo (7.1)",

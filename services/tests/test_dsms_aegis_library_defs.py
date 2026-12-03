@@ -51,7 +51,10 @@ SHOP_FIELDS = [(k, "boolean" if k == "status" else "array" if k == "shopType" el
     ("shortName", "string", False), ("shortAddress", "string", False),
     ("regulatedShortAddress", "string", False), ("regionInside", "string", False), ("isGDP", "boolean", False),
     ("isSameHubAddress", "boolean", False), ("openingDate", "string", False),
-    ("grandOpeningDate", "string", False), ("closingDate", "string", False)]
+    ("grandOpeningDate", "string", False), ("closingDate", "string", False),
+    ("wareHouseHOVaccine", "string", False),  # #2672 (aegis#488): Kho tổng Vaccine, vaccine shops only
+    # #2672 (aegis#492, #489): đặc điểm kinh doanh, tài khoản tiền mặt
+    ("shopFeatures", "array", False), ("cashAccount", "string", False), ("cashAccountName", "string", False)]
 #: R-20: a changed input contract is a NEW skill_id (AD-24) — the 1.0.0 ``value`` ones left the pack
 SKILLS.update({
     (SW, "createDsmsShop"): ("mcp_dsms_shop_write_create_dsms_shop_by_field", "L3",
@@ -65,21 +68,26 @@ SKILLS.update({
 })
 SKILLS = {k: (sid, lvl, [i if len(i) == 4 else (*i, True) for i in ins]) for k, (sid, lvl, ins) in SKILLS.items()}
 OLD_FOUR = ["mcp_dsms_get_shop", "mcp_dsms_get_region", "mcp_dsms_create_warehouses", "mcp_dsms_upsert_shop"]
+#: #2672 (aegis#488, #489, #492): wareHouseHOVaccine, shopFeatures, cashAccount, cashAccountName added
+#: (optional inputs / nullable outputs = minor, R-20) ⇒
+#: library-dsms 1.3.0 APPENDS 1.1.0 of these three; their 1.0.0 stay published (installed workflows pin them)
+V110 = ("mcp_dsms_shop_read_get_dsms_shop", "mcp_dsms_shop_write_create_dsms_shop_by_field",
+        "mcp_dsms_shop_write_update_dsms_shop_by_field")
 #: The aegis response.select allowlists, in order (tools.yaml).
 MASTER = ["code", "name", "status", "isSLMS", "region", "province", "regulatedProvince", "provinceInside",
           "warehouseType"]
 LISTED = ["id", "code", "name", "status"]
 SHOP = ("code name status shopType legalEntity region area province district ward address shortAddress nameOnBill "
-        "shortName shopScope wareHouseHO wareHouseHOMRP regionInsurance provinceInside regionInside "
+        "shortName shopScope wareHouseHO wareHouseHOMRP wareHouseHOVaccine regionInsurance provinceInside regionInside "
         "regulatedProvince regulatedWard regulatedAddress regulatedShortAddress openingDate grandOpeningDate "
-        "closingDate shopFeatures isGDP isSameHubAddress").split()
+        "closingDate shopFeatures isGDP isSameHubAddress cashAccount cashAccountName").split()
 WRITTEN = ["id", "code", "name", "templateCode"]
 SHOP_REQUIRED = ["code", "name", "status", "shopType", "nameOnBill", "shopScope", "legalEntity", "address",
                  "province", "district", "ward", "region", "area", "regionInsurance", "provinceInside",
                  "regulatedProvince", "regulatedWard", "regulatedAddress", "wareHouseHO", "wareHouseHOMRP"]
-#: Never in a DSMS answer (R-5): the national pharmacy portal password / account, the shop cash
-#: account, contact fields, free text.
-FORBIDDEN = ("pwdqg", "accdqg", "codedqg", "cashaccount", "phone", "ipphone", "fax", "police", "remark",
+#: Never in a DSMS answer (R-5): the national pharmacy portal password / account, contact fields,
+#: free text. The shop cash account is named since aegis#489 (1111001 + shop code, derived, #2672).
+FORBIDDEN = ("pwdqg", "accdqg", "codedqg", "phone", "ipphone", "fax", "police", "remark",
              "password", "secret", "token")
 WH_VALUE = {"code": "89902", "name": "L9902", "status": True,
             "warehouseSubtype": ["010", "020", "030", "040", "050", "060", "073", "077", "090"]}
@@ -98,8 +106,10 @@ def _tool(server: str, name: str) -> dict:
     return tool
 
 
-def _entry(skill_id: str) -> dict:
-    (entry,) = [e for e in load_pack(PACK_ID)["skills"] if e["skill_id"] == skill_id]
+def _entry(skill_id: str, version: str | None = None) -> dict:
+    """The newest definition of ``skill_id`` (or the given version)."""
+    want = version or ("1.1.0" if skill_id in V110 else "1.0.0")
+    (entry,) = [e for e in load_pack(PACK_ID)["skills"] if e["skill_id"] == skill_id and e["version"] == want]
     return entry
 
 
@@ -112,10 +122,32 @@ def _call(mock, server: str, name: str, args: dict):
 
 def test_the_pack_appends_the_seven_definitions_and_keeps_the_published_ones():
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.2.0"  # #2597: the write definitions are *_by_field
+    assert pack["pack_version"] == "1.3.0"  # #2597: the write definitions are *_by_field; #2672: 1.1.0
     ids = [(e["skill_id"], e["version"]) for e in pack["skills"]]
     assert ids[:4] == [(i, "1.0.0") for i in OLD_FOUR]
-    assert ids[4:] == [(sid, "1.0.0") for sid, _l, _i in SKILLS.values()]
+    assert ids[4:11] == [(sid, "1.0.0") for sid, _l, _i in SKILLS.values()]
+    assert ids[11:] == [(sid, "1.1.0") for sid in V110]
+
+
+@pytest.mark.parametrize("skill_id", V110)
+def test_the_1_1_0_definitions_only_add_the_optional_fields(skill_id):
+    """#2672: 1.1.0 = 1.0.0 + the optional fields of aegis#488 / #489 / #492, nothing else changes."""
+    old, new = _entry(skill_id, "1.0.0"), _entry(skill_id)
+    names = [x["name"] for x in (old["spec"].get("inputs") or []) + (old["spec"].get("outputs") or [])]
+    want = {"wareHouseHOVaccine", "shopFeatures", "cashAccount", "cashAccountName"} - set(names)
+    n = json.loads(json.dumps(new))
+    for d in (n, n["spec"]):
+        for key in ("parameters", "inputs", "outputs"):
+            if key in d:
+                d[key] = [x for x in d[key] if x.get("name") not in want]
+    for op in n["spec"]["operations"]:
+        args = op["params"].get("arguments")
+        if isinstance(args, dict):
+            op["params"]["arguments"] = {k: v for k, v in args.items() if k not in want}
+    assert {**n, "version": "1.0.0"} == old
+    added = [x for x in (new["spec"].get("inputs") or []) + (new["spec"].get("outputs") or [])
+             if x["name"] in want]
+    assert {x["name"] for x in added} == want and all(x.get("required", False) is False for x in added)
 
 
 @pytest.mark.parametrize("server,tools", [(MD, ["getDsmsMasterData"]),
@@ -139,7 +171,7 @@ def test_the_definition_is_one_aegis_tool_with_the_platform_labels(key):
     e, t = _entry(skill_id), _tool(server, name)
     assert (e["mcp_server"], e["tools"]) == (server, [name])
     assert (e["status"], e["version"], e["credential"], e["delegation_level"]) == (
-        "published", "1.0.0", "required", level)
+        "published", "1.1.0" if skill_id in V110 else "1.0.0", "required", level)
     assert (t["effects"], t["delegation_level"], t["idempotency"]) == (
         ("write", "L3", "run_step") if write else ("read", "L0", "none"))
     assert t["verified_against"] is None  # no aegis probe yet (MR !106 not delivered)
@@ -168,13 +200,15 @@ def test_the_definition_is_one_aegis_tool_with_the_platform_labels(key):
 @pytest.mark.parametrize("key", list(SKILLS), ids=lambda k: k[1])
 def test_definition_contract_on_the_mock(mock, key):
     assert trial(mock, _entry(SKILLS[key][0]))
+    if SKILLS[key][0] in V110:  # the published 1.0.0 still installs against the same tool (#2672)
+        assert trial(mock, _entry(SKILLS[key][0], "1.0.0"))
 
 
 def test_an_output_outside_the_aegis_select_fails_the_trial(mock):
-    """A definition promising a field aegis cuts (the shop's cash account) is refused."""
+    """A definition promising a field aegis cuts (the national pharmacy portal account) is refused."""
     broken = json.loads(json.dumps(_entry(SKILLS[(SR, "getDsmsShop")][0])))
-    broken["spec"]["outputs"].append({"name": "cashAccount", "type": "string"})
-    with pytest.raises(ContractTrialError, match="cashAccount"):
+    broken["spec"]["outputs"].append({"name": "accDQG", "type": "string"})
+    with pytest.raises(ContractTrialError, match="accDQG"):
         trial(mock, broken)
 
 
@@ -247,7 +281,7 @@ def test_the_shop_detail_golden_records(mock):
 def _shop_args() -> dict:
     """All 29 arguments of createDsmsShop (the optional ones too), typed as aegis !452 publishes them."""
     required = {k: "x" for k in SHOP_REQUIRED if k not in ("status", "shopType")}
-    optional = {k: (True if k in ("isGDP", "isSameHubAddress") else "x") for k, _t, r in SHOP_FIELDS if not r}
+    optional = {k: (True if t == "boolean" else ["VAC2"] if t == "array" else "x") for k, t, r in SHOP_FIELDS if not r}
     return {**required, "status": True, "shopType": ["LC"], **optional}
 
 
