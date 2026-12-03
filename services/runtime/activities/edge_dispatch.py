@@ -274,7 +274,8 @@ async def edge_dispatch(ctx: Any, **inputs: Any) -> dict:
                     outcome = record_outcome(ctx, store, job, run_id=run_id,
                                              tenant_id=tenant_id, user_sub=user_sub,
                                              expected_key=expected_key,
-                                             result_fields=payload.get("result_fields"))
+                                             result_fields=payload.get("result_fields"),
+                                             origin=origin)
                     map_item_progress(inputs, **where, status="ok")
                     return outcome
                 if (end is None and job["status"] == "degraded"
