@@ -212,7 +212,7 @@ def test_the_order_history_1_1_0_only_adds_the_five_ecom_outputs_to_1_0_0():
     assert {k: v for k, v in old.items() if k not in ("version", "spec")} == {
         k: v for k, v in new.items() if k not in ("version", "spec")}
     keys = [(e["skill_id"], e["version"]) for e in load_pack(PACK_ID)["skills"]]
-    assert keys[-4] == (ORDER_ID, "1.1.0")  # 1.12.0 (#2536) appends the assignment tickets read after it
+    assert keys[-5] == (ORDER_ID, "1.1.0")  # 1.12.0 (#2536) appends the assignment tickets read after it
     props = _tool("lc-rsa-order-read", "getOrderHistory")["output_schema"]["properties"]
     assert all("null" in props[k]["type"] for k, _ in ORDER_ECOM_KEYS)
     assert {k: props[k]["type"] for k in ("ecomDisplay", "fulfilment")} == {

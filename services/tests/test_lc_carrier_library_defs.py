@@ -77,8 +77,8 @@ def test_the_pack_appends_the_carrier_read_last_at_1_10_0():
     pack = load_pack(PACK_ID)
     keys = [(e["skill_id"], e["version"]) for e in pack["skills"]]
     # 1.11.0 (#2536) appends the order-history 1.1.0 after this one, 1.12.0 (#2536) the assignment tickets read
-    assert pack["pack_version"] == "1.14.0" and keys[-5] == (SID, "1.0.0") and len(set(keys)) == len(keys)
-    assert keys[-1] == ("mcp_lc_carrier_status_read_get_carrier_delivery_status", "1.0.0")  # 1.14.0 INC-06.1 (#2647)
+    assert pack["pack_version"] == "1.15.0" and keys[-6] == (SID, "1.0.0") and len(set(keys)) == len(keys)
+    assert keys[-2] == ("mcp_lc_carrier_status_read_get_carrier_delivery_status", "1.0.0")  # 1.14.0 INC-06.1 (#2647)
 
 
 def test_the_definition_is_one_aegis_read_with_the_platform_labels():

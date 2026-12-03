@@ -36,6 +36,7 @@ STEPS = {
     "s02a_get_shipment_booking": ("mcp_lc_shipment_read_get_shipment_booking", "1.0.0"),
     "s02c_carrier_lookup": ("column_derive", "1.0.1"),
     "s02d_get_carrier_delivery": ("mcp_lc_carrier_status_read_get_carrier_delivery_status", "1.0.0"),
+    "s02g_get_lcd_delivery": ("mcp_lc_delivery_read_get_lcd_delivery", "1.0.0"),  # #2656
     "s02b_compare_facts": ("column_derive", "1.0.1"),
     "s03a_detect": ("rule_table_decision", "1.1.0"),
     "s03b_conclusion": ("table_lookup", "1.0.0"),
@@ -63,7 +64,7 @@ def test_moved_to_w2_as_the_fragment_on_the_monitor_block_long_chau_only_read_on
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.4.1" and wf["status"] == "published"  # 2.4.1: deliveryId khác RSA ⇒ chưa đọc được; 2.4.0: carrier read qua BE Helpdesk lc-carrier-status-read theo mã đơn (NTSALES-7089); 2.3.0: carrier compare (#2499); 2.2.0: order_shipment_mismatch removed (#2417); #2367 (code in name); #2414: + order_shipment_mismatch; 2.0.1: #2334/#2335
+    assert wf["version"] == "2.5.0" and wf["status"] == "published"  # 2.5.0: LCD đọc trực tiếp lcd-service lc-delivery-read (#2656); 2.4.1: deliveryId khác RSA ⇒ chưa đọc được; 2.4.0: carrier read qua BE Helpdesk lc-carrier-status-read theo mã đơn (NTSALES-7089); 2.3.0: carrier compare (#2499); 2.2.0: order_shipment_mismatch removed (#2417); #2367 (code in name); #2414: + order_shipment_mismatch; 2.0.1: #2334/#2335
     frag = json.loads(FRAGMENT.read_text("utf-8"))
     assert frag["include_blocks"][0]["block"] == "ams_monitor_chosen"
     assert "ib_monitor_email" not in [s["id"] for s in frag["workflow"]["definition"]["steps"]]  # the block, not a copy
@@ -71,6 +72,7 @@ def test_moved_to_w2_as_the_fragment_on_the_monitor_block_long_chau_only_read_on
     assert "workflow:" + WF in pack["intent_labels"] and pack_v2.workflow_scope(pack, WF) == ["long_chau"]
     assert wf["definition"]["mcp_server_strategies"] == {
         "lc-carrier-status-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso",
+        "lc-delivery-read": "item_actor_sso",  # #2656 LCD
         "lc-shipment-read": "item_actor_sso"}
     for key, tool in (("lc-shipment-read", "getShipmentBooking"), ("lc-carrier-status-read", "getCarrierDeliveryStatus"),
                       ("lc-carrier-read", "getCarrierDelivery")):  # lc-carrier-read stays in the pack until PROD
@@ -79,11 +81,11 @@ def test_moved_to_w2_as_the_fragment_on_the_monitor_block_long_chau_only_read_on
     steps = _steps()
     assert {sid: (s["skill_ref"]["skill_id"], s["skill_ref"]["version"]) for sid, s in steps.items()} == STEPS
     assert "ib_monitor_email" in steps["s00b_ticket_facts"]["depends_on"]
-    for sid in ("s01a_get_order_history", "s02a_get_shipment_booking", "s02d_get_carrier_delivery"):
+    for sid in ("s01a_get_order_history", "s02a_get_shipment_booking", "s02d_get_carrier_delivery", "s02g_get_lcd_delivery"):
         fe = steps[sid]["for_each"]
         assert (fe["actor_from"], fe["max_items"], fe["on_item_error"]) == ("${lookup.monitor_email}", 10, "continue"), sid
     body = json.dumps(wf, ensure_ascii=False)
-    for old in ("rsa-by-project", "replay_web", "getOrderShipment", "lc-delivery-read", "wf_ams_w1_04"):
+    for old in ("rsa-by-project", "replay_web", "getOrderShipment", "wf_ams_w1_04"):  # lc-delivery-read is back (#2656)
         assert old not in body, old
 
 
@@ -152,8 +154,9 @@ def test_an_lcd_order_still_on_the_road_is_not_a_mismatch():
     assert "order_shipment_mismatch" not in body and "order_ship_ok" not in body
     case = next(json.loads(line) for line in (GOLDEN / f"{WF}.jsonl").read_text("utf-8").splitlines()
                 if json.loads(line).get("id") == "k_completed_in_delivery")
-    # #2499: LCD has no detail-order handler at shipment-integration ⇒ not called, back to the Monitor
-    assert case["expect"]["decisions"]["outputs.s03a_detect.decisions.0.check_id"] == "carrier_unreadable"
+    # #2656: LCD is read directly at lcd-service (atHome = still on the road) ⇒ «khớp» with RSA inDelivered (Bước 8);
+    # before (#2499) LCD was not read at all and went back to the Monitor
+    assert case["expect"]["decisions"]["outputs.s03a_detect.decisions.0.check_id"] == "carrier_match"
 
 
 def test_the_carrier_tables_come_from_the_shipment_sources():
@@ -175,7 +178,9 @@ def test_the_carrier_tables_come_from_the_shipment_sources():
     assert car[("ahamove", "COMPLETED", "FAILED")] == car[("ahamove", "COMPLETED", "RETURNED")] == "return"
     assert car[("ghn", "DELIVERY_FAIL", "")] == "progress"
     assert {r["phase"] for r in phases} == {"progress", "delivered", "canceled", "return"}
-    assert {r["source"] for r in phases} == {"rsa", "ghn", "ahamove", "grab", "xanhsm"}  # VNPost answers names ⇒ Monitor
+    assert {r["source"] for r in phases} == {"rsa", "ghn", "ahamove", "grab", "xanhsm", "lcd"}  # VNPost answers names ⇒ Monitor; lcd #2656
+    lcd = {r["status"]: r["phase"] for r in phases if r["source"] == "lcd"}
+    assert (lcd["ATHOME"], lcd["COMPLETED"], lcd["CANCELLED"], lcd["FAILED"]) == ("progress", "delivered", "canceled", "return")
     assert not [r for r in phases if r["status"] != r["status"].upper() or r["sub_status"] != r["sub_status"].upper()]
 
 
