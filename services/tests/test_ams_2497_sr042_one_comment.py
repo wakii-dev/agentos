@@ -47,11 +47,71 @@ def test_sr_04_2_asks_start_with_dear_and_other_use_cases_keep_the_old_body():
     assert sr221["ask_body"] == (
         f"Dear {R}, AMS đã tiếp nhận ticket TADS-68078. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: Mã inside / Acc name.")
     assert sr221["ask_reporter"] == ""
+    assert sr221["reask_after_reply"] == 1
     assert _ask("", ["thiếu X"]) == (f"{R} AMS đã tiếp nhận ticket TADS-1. Để xử lý tiếp, nhờ "
                                      "anh/chị bổ sung/làm rõ: thiếu X.")
     steps = _steps(W1, "wf_ams_w1_01")
     assert steps["s05a_ask_text"]["inputs"]["rows"][0]["body"] == \
         "${s03b_ask_reasons.rows_derived.0.ask_body}"
+    assert steps["s05a_ask_text"]["inputs"]["rows"][0]["reask_after_reply"] == \
+        "${s03b_ask_reasons.rows_derived.0.reask_after_reply || 0}"
+
+
+def test_sr_22_1_reasks_after_invalid_user_comment_but_never_loops_without_reply():
+    import asyncio
+    import pandas as pd
+
+    from services.runtime.operations import derive_column
+    from services.runtime.operations.base import OpContext
+    from services.runtime.specs.expr_engine import ExprEngine
+    from services.tests._pack_step_params import effective_steps
+
+    s05a = next(s for s in effective_steps(list(_steps(W1, "wf_ams_w1_01").values())) if s["id"] == "s05a_ask_text")
+
+    def run_s05a(row: dict) -> dict:
+        out = asyncio.run(derive_column.execute(s05a["params"], pd.DataFrame([row]), OpContext(expr=ExprEngine())))
+        return out.iloc[0].to_dict()
+
+    ask_body = f"Dear {R}, AMS đã tiếp nhận ticket TADS-68133. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: Mã inside / Acc name; mong muốn."
+    # First ask: no comments yet -> posted_before=0
+    c0 = run_s05a({
+        "key": "TADS-68133", "comments": [], "body": ask_body,
+        "ticket_monitor_email": "m@x", "reporter_name": "", "reask_after_reply": 1})
+    assert c0["posted_before"] == 0
+    # Next scan with no user reply: latest comment is bot's own ask -> posted_before=1 (no spam)
+    c1 = run_s05a({
+        "key": "TADS-68133",
+        "comments": [{"body": ask_body, "created": "2026-12-03T10:00:00+0700"}],
+        "body": ask_body, "ticket_monitor_email": "m@x", "reporter_name": "", "reask_after_reply": 1})
+    assert c1["posted_before"] == 1
+    # User replies with invalid format ("66096") after bot's ask -> posted_before=0 -> re-asks!
+    c2 = run_s05a({
+        "key": "TADS-68133",
+        "comments": [
+            {"body": ask_body, "created": "2026-12-03T10:00:00+0700"},
+            {"body": "66096", "created": "2026-12-03T10:05:00+0700"},
+        ],
+        "body": ask_body, "ticket_monitor_email": "m@x", "reporter_name": "", "reask_after_reply": 1})
+    assert c2["posted_before"] == 0
+    # After bot re-asks, latest comment is bot's ask again -> posted_before=1 (stops cleanly)
+    c3 = run_s05a({
+        "key": "TADS-68133",
+        "comments": [
+            {"body": ask_body, "created": "2026-12-03T10:00:00+0700"},
+            {"body": "66096", "created": "2026-12-03T10:05:00+0700"},
+            {"body": ask_body, "created": "2026-12-03T10:08:00+0700"},
+        ],
+        "body": ask_body, "ticket_monitor_email": "m@x", "reporter_name": "", "reask_after_reply": 1})
+    assert c3["posted_before"] == 1
+    # Other use cases (reask_after_reply=0) keep R-8: same text never posted twice even after reply
+    other = run_s05a({
+        "key": "TADS-68133",
+        "comments": [
+            {"body": ask_body, "created": "2026-12-03T10:00:00+0700"},
+            {"body": "66096", "created": "2026-12-03T10:05:00+0700"},
+        ],
+        "body": ask_body, "ticket_monitor_email": "m@x", "reporter_name": "", "reask_after_reply": 0})
+    assert other["posted_before"] == 1
 
 
 def test_the_sr_04_2_consent_ask_does_not_satisfy_its_own_pattern():

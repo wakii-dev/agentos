@@ -640,6 +640,79 @@
       }
     },
     {
+      "skill_id": "ams_requester_ask_text",
+      "version": "1.1.0",
+      "params": {},
+      "inputs": {
+        "rows": [
+          {
+            "key": "MOCK-101",
+            "body": "Dear [~nv.r], AMS đã tiếp nhận ticket MOCK-101.",
+            "comments": [
+              {
+                "body": "Dear [~nv.r], AMS đã tiếp nhận ticket MOCK-101.",
+                "created": "2026-12-03T10:00:00+0700"
+              },
+              {
+                "body": "66096",
+                "created": "2026-12-03T10:05:00+0700"
+              }
+            ],
+            "ticket_monitor_email": "nv.ams@mock.example",
+            "reporter_name": "",
+            "reask_after_reply": 1
+          },
+          {
+            "key": "MOCK-102",
+            "body": "Dear [~nv.r], AMS đã tiếp nhận ticket MOCK-102.",
+            "comments": [
+              {
+                "body": "Dear [~nv.r], AMS đã tiếp nhận ticket MOCK-102.",
+                "created": "2026-12-03T10:00:00+0700"
+              }
+            ],
+            "ticket_monitor_email": "",
+            "reporter_name": "",
+            "reask_after_reply": 1
+          },
+          {
+            "key": "MOCK-103",
+            "body": "Nhờ bổ sung SĐT.",
+            "comments": [
+              {
+                "body": "[~nv.r] Nhờ bổ sung SĐT."
+              },
+              {
+                "body": "đã bổ sung"
+              }
+            ],
+            "ticket_monitor_email": "",
+            "reporter_name": "",
+            "reask_after_reply": 0
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "posted_before": 0,
+            "monitor_email": "nv.ams@mock.example",
+            "body": "Dear [~nv.r], AMS đã tiếp nhận ticket MOCK-101."
+          },
+          {
+            "posted_before": 1,
+            "monitor_email": "",
+            "body": "Dear [~nv.r], AMS đã tiếp nhận ticket MOCK-102."
+          },
+          {
+            "posted_before": 1,
+            "monitor_email": "",
+            "body": "Nhờ bổ sung SĐT."
+          }
+        ]
+      }
+    },
+    {
       "skill_id": "ams_ticket_required_check",
       "version": "1.2.0",
       "params": {},
