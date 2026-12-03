@@ -84,7 +84,7 @@ def test_moved_to_w2_as_the_fragment_long_chau_only_read_only_as_the_monitor():
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.8.2" and wf["status"] == "published"  # 2.8.2: BCQ chưa đọc ⇒ read_failed; 2.8.1: ảnh bằng chứng thêm cột Báo cáo quỹ; 2.8.0: Báo cáo quỹ «Chi tiền hủy cọc» ⇒ bcq_refunded Bước 8 (#2645); 2.7.0: Bước 4.2 đọc Báo cáo quỹ lc-fund-report-read (#2645); 2.6.0: ticket có cả no_payment lẫn no_refund_line ⇒ Bước 8 thắng, chưa chuyển Payment (#2642); 2.5.1: paid theo cờ isPayment (rà !957); 2.5.0: đơn huỷ chưa ghi nhận thanh toán ⇒ no_payment → Bước 8 (#2632, TADS-67959); 2.4.0 (2.4.1 ảnh tiếng Việt): trạng thái RSA tiếng Việt, tag Assignee team, bỏ dòng Đính kèm (#2588); 2.3.0: comment gọn + tag người báo, ảnh ghi rõ bảng tóm tắt (#2569); 2.2.1: ảnh AR lỗi ghi «Chưa đọc được»; 2.2.0: ảnh RSA + AR, Epic, comment gọn (#2484); #2367 (code in name); 2.1.2: + voucher_code (handoff_only, #2414); 2.1.0: Monitor do người chạy chọn (#2218); 2.0.1: #2259 single_card  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert wf["version"] == "2.9.0" and wf["status"] == "published"  # 2.9.0: comment mỗi đơn một dòng theo mẫu AMS + ảnh mọi nhánh (#2699); 2.8.2: BCQ chưa đọc ⇒ read_failed; 2.8.1: ảnh bằng chứng thêm cột Báo cáo quỹ; 2.8.0: Báo cáo quỹ «Chi tiền hủy cọc» ⇒ bcq_refunded Bước 8 (#2645); 2.7.0: Bước 4.2 đọc Báo cáo quỹ lc-fund-report-read (#2645); 2.6.0: ticket có cả no_payment lẫn no_refund_line ⇒ Bước 8 thắng, chưa chuyển Payment (#2642); 2.5.1: paid theo cờ isPayment (rà !957); 2.5.0: đơn huỷ chưa ghi nhận thanh toán ⇒ no_payment → Bước 8 (#2632, TADS-67959); 2.4.0 (2.4.1 ảnh tiếng Việt): trạng thái RSA tiếng Việt, tag Assignee team, bỏ dòng Đính kèm (#2588); 2.3.0: comment gọn + tag người báo, ảnh ghi rõ bảng tóm tắt (#2569); 2.2.1: ảnh AR lỗi ghi «Chưa đọc được»; 2.2.0: ảnh RSA + AR, Epic, comment gọn (#2484); #2367 (code in name); 2.1.2: + voucher_code (handoff_only, #2414); 2.1.0: Monitor do người chạy chọn (#2218); 2.0.1: #2259 single_card  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     assert json.loads(FRAGMENT.read_text("utf-8"))["workflow"] == wf  # the shipped one IS the fragment
     assert all(w["id"] != WF for w in _pack(W3)["workflows"])
     assert "workflow:" + WF in pack["intent_labels"] and pack_v2.workflow_scope(pack, WF) == ["long_chau"]
@@ -305,7 +305,9 @@ def test_2642_mixed_ticket_no_payment_wins_and_payment_waits_for_the_proof():
 
     got = run([("A", "no_payment", ""), ("B", "no_refund_line", "PL5")])
     assert (got["hold_step8"], got["has_pl"]) == (1, 0)
-    assert got["handoff_pl"] is None and got["handoff_assignee"] is None and got["evidence_files"] == []
+    assert got["handoff_pl"] is None and got["handoff_assignee"] is None
+    # #2699: the evidence image goes to the ticket on every branch, Bước 8 included
+    assert got["evidence_files"] == [{"ref": "ref-1", "filename": "e.png"}]
     a, b = got["order_lines"]
     assert "chứng từ đã thanh toán" in a
     assert "đủ điều kiện chuyển Payment (Bước 4.4)" in b and "pic.payment" not in b
@@ -322,3 +324,40 @@ def test_2642_mixed_ticket_no_payment_wins_and_payment_waits_for_the_proof():
     got = run([("A", "no_payment", ""), ("B", "no_refund_line", "PL5"), ("C", "order_read_failed", "")])
     assert (got["has_pl"], got["handoff_pl"]) == (0, None)
     assert got["conclusion_sentence"].startswith("Còn đơn chưa đọc được")
+
+
+def test_2699_one_line_per_order_in_the_ams_template_and_the_image_on_every_branch():
+    """#2699 (AMS chị Ngân, TADS-68149): «Đơn X, ngày mua …, trạng thái Đơn hủy lúc … bởi user … do … ⇒ AR có phiếu chi
+    đã duyệt: RF… hoàn …đ qua đối tác …, nhờ [~reporter] kiểm tra lại» / «⇒ BCQ, chi tiết đơn hàng RSA chưa ghi nhận
+    line thu, nhờ … cung cấp thêm chứng từ…»; no per-voucher list in the comment (it is in the image)."""
+    a, b = "80006221161795768722919", "80202858161794997035707"
+    orders = [{"order_code": a, "failed": 0, "refused": 0, "found": 1, "status": 5, "status_name": "Cancelled", "cancelled": 1,
+               "modified": "2026-11-27 15:40", "modified_by": "42109", "reason_cancel": "Khách có nhu cầu huỷ cọc chi tiền",
+               "pay_flag": 1, "pay": [{"name": "PMH 20k", "amount": 20000}, {"name": "PMH 20k", "amount": 20000}]},
+              {"order_code": b, "failed": 0, "refused": 0, "found": 1, "status": 5, "status_name": "Cancelled", "cancelled": 1,
+               "modified": "2026-11-18 17:23", "modified_by": "42109", "reason_cancel": "Bị hủy do yêu cầu của khách hàng",
+               "pay_flag": 0, "pay": []}]
+    slip = {"refundCode": "RF4709FCA07-1795768818479", "status": 1, "refundAmount": 950000, "paymentMethodName": "Zalopay",
+            "partnerName": "ZaloPay", "approvalOrRejectDate": "2026-11-27T15:56:00", "approvalOrRejectBy": "42980"}
+    data = _steps()["s02b_refund_facts"]["inputs"]["rows"][0]
+    facts = _derive("s02b_refund_facts", {**{k: data[k] for k in ("refund_status_names", "bcq_receipt_prefix",
+                                                                     "bcq_cancel_refund_types")},
+                                          "cancelled_codes": [a, b], "orders": orders, "project": "TADS", "use_case": "INC-19.1",
+                                          "rf_items": [slip, None], "rf_report": [{"status": "succeeded"}] * 2,
+                                          "fr_plan": [], "fr_items": [], "fr_report": []})["facts"]
+    assert [(f["order_date"], f["refund_amount"], f["refund_partner"]) for f in facts] == [
+        ("27/11/2026", 950000, "ZaloPay"), ("18/11/2026", None, "")]
+    text = _steps()["s03c_ticket_text"]["inputs"]["rows"][0]
+    got = _derive("s03c_ticket_text", {**text, "facts": facts, "issue_key": "TADS-68149", "n_orders": 2, "n_dropped": 0,
+                                       "pl_in": None, "reporter_name": "70480", "team_pic": [], "evidence_ref": "ref-1",
+                                       "mapped": [{"order_code": a, "check_id": "refund_line", "reason": "", "pl": ""},
+                                                  {"order_code": b, "check_id": "no_payment", "reason": "", "pl": ""}]})
+    assert got["order_lines"] == [
+        f"- Đơn {a}, ngày mua 27/11/2026, trạng thái Đơn hủy lúc 2026-11-27 15:40 bởi user 42109 do Khách có nhu cầu huỷ cọc "
+        "chi tiền ⇒ AR có phiếu chi đã duyệt: RF4709FCA07-1795768818479 hoàn 950000đ qua đối tác ZaloPay, nhờ [~70480] "
+        "kiểm tra lại.",
+        f"- Đơn {b}, ngày mua 18/11/2026, trạng thái Đơn hủy lúc 2026-11-18 17:23 bởi user 42109 do Bị hủy do yêu cầu của "
+        "khách hàng ⇒ BCQ, chi tiết đơn hàng RSA chưa ghi nhận line thu, nhờ [~70480] cung cấp thêm chứng từ đã thanh toán "
+        "(giao dịch / sao kê) để AMS kiểm tra tiếp."]
+    assert "PMH 20k" not in got["ticket_note"] and "Báo cáo quỹ:" not in got["ticket_note"]
+    assert got["evidence_files"] == [{"ref": "ref-1", "filename": text["evidence_filename"]}]
