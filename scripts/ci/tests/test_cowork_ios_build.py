@@ -56,6 +56,12 @@ esac
 STUB_NPM = r'''#!/usr/bin/env bash
 echo "npm $* secrets=${MATCH_PASSWORD:+match}" >> "$STUB_DIR/npm.log"
 '''
+# unzip -q <zip> -d <dir> (the CI image has no unzip; macOS has /usr/bin/unzip).
+STUB_UNZIP = r'''#!/usr/bin/env python3
+import sys, zipfile
+a = sys.argv[1:]
+zipfile.ZipFile(next(x for x in a if not x.startswith("-") and x != a[a.index("-d") + 1])).extractall(a[a.index("-d") + 1])
+'''
 STUB_OK = '#!/usr/bin/env bash\necho "$(basename "$0") $*" >> "$STUB_DIR/calls.log"\nexit 0\n'
 STUB_CODESIGN = '#!/usr/bin/env bash\necho "codesign $*" >> "$STUB_DIR/calls.log"\nexit "${STUB_CODESIGN_RC:-0}"\n'
 
@@ -149,7 +155,8 @@ class Env:
         shutil.copy2(ROOT / "scripts/ci/cowork-env.sh", self.repo / "scripts/ci/cowork-env.sh")
         (self.repo / "apps/cowork/src-tauri/tauri.conf.json").write_text(json.dumps({"version": "0.1.23"}))
         stubs = {"security": STUB_SECURITY, "plutil": STUB_PLUTIL, "rustup": STUB_RUSTUP, "npx": STUB_NPX,
-                 "codesign": STUB_CODESIGN, "npm": STUB_NPM, "fastlane": STUB_FASTLANE, "xcodegen": STUB_XCODEGEN}
+                 "codesign": STUB_CODESIGN, "npm": STUB_NPM, "fastlane": STUB_FASTLANE, "xcodegen": STUB_XCODEGEN,
+                 "unzip": STUB_UNZIP}
         for t in ("cargo", "node", "xcodebuild", "pod", "idevicesyslog"):
             stubs[t] = STUB_OK
         for name, body in stubs.items():
