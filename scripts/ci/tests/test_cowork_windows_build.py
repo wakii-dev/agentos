@@ -72,6 +72,9 @@ class Win:
         for t in TOOLS:
             self.exe(t, "#!/bin/sh\nexit 0\n")
         self.exe("rustup", "#!/bin/sh\necho x86_64-pc-windows-msvc\n")
+        # PATH below is stubs + /usr/bin:/bin; python3 lives elsewhere on some images (CI: /usr/local/bin),
+        # so the name points at the interpreter running this test.
+        self.exe("python3", f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
         self.exe("npx", NPX_BUILD)
         self.exe("jsign", JSIGN)
         self.secret = self.repo / ".cowork-build-tmp"
