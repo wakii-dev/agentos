@@ -389,6 +389,42 @@ def test_the_monitor_is_taken_from_the_root_run_even_when_a_child_failed(store, 
     assert [r["monitor_email"] for r in _rows(store)] == ["nv.monitor@frt.vn"]
 
 
+_NO_MONITOR = {"monitor_email": "", "monitor_name": ""}      # the ticket as it was just created
+
+
+def test_a_monitor_attached_after_the_root_read_is_taken_from_the_later_run(store, tmp_path):
+    """GitLab #2682: W1-01 read the new ticket before W1-02 attached the Monitor; the child run
+    read it again with the Monitor and failed — the row carries the Monitor, not NULL."""
+    root = _root(store, tmp_path)
+    _read_ticket(store, root, output=_NO_MONITOR)
+    child = _child(store, tmp_path, root)
+    _read_ticket(store, child, output={"monitor_email": "late.monitor@frt.vn",
+                                       "monitor_name": "220901"})
+    _fault(store, child, "s03a_get_order_history[0]", reason="schema")
+    _end(store, child, "failed")
+    [row] = _rows(store)
+    assert (row["run_id"], row["monitor_email"], row["monitor_name"]) == (
+        child, "late.monitor@frt.vn", "220901")
+
+
+def test_the_failed_runs_own_read_wins_over_an_older_one_of_the_root(store, tmp_path):
+    root = _root(store, tmp_path)
+    _read_ticket(store, root)                                # nv.monitor@frt.vn, older
+    child = _child(store, tmp_path, root)
+    _read_ticket(store, child, output={"monitor_email": "new.monitor@frt.vn"})
+    _end(store, child, "failed")
+    assert [r["monitor_email"] for r in _rows(store)] == ["new.monitor@frt.vn"]
+
+
+def test_a_newest_read_without_a_monitor_falls_back_to_the_one_before(store, tmp_path):
+    run = _root(store, tmp_path)
+    _read_ticket(store, run, step="s01a_jira_get_issue")     # has the Monitor
+    _read_ticket(store, run, step="s01b_jira_get_issue", output=_NO_MONITOR)    # newer, blank
+    _end(store, run, "failed")
+    [row] = _rows(store)
+    assert (row["monitor_email"], row["monitor_name"]) == ("nv.monitor@frt.vn", "110803")
+
+
 def test_the_activity_result_shape_with_a_nested_output_is_read_too(store, tmp_path):
     run = _root(store, tmp_path)
     _read_ticket(store, run, output={"ok": True, "output": {"monitor_email": " a@frt.vn ",
