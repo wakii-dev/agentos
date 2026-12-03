@@ -78,7 +78,7 @@ done
 ZIP_NAME="$(basename "$ZIP")"
 VERSION="${ZIP_NAME#rai-cowork-}"
 VERSION="${VERSION%-aarch64.zip}"
-printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
   || die "appcenter_version_invalid: version '$VERSION' taken from $ZIP_NAME is not x.y.z"
 
 COMMIT="$(git -C "$REPO_ROOT" rev-parse --short=7 HEAD 2>/dev/null || true)"
