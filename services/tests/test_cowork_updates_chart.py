@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from test_deploy_render_helm import ECR, PROD_ENV, ROOT, _digests, _docs, _run, _DIGEST
+from services.tests.test_deploy_render_helm import ECR, PROD_ENV, ROOT, _digests, _docs, _run, _DIGEST
 
 CHART = ROOT / "infra/helm/agentos-cowork-updates"
 needs_helm = pytest.mark.skipif(shutil.which("helm") is None, reason="helm is not installed")
