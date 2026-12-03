@@ -16,7 +16,9 @@
     "#2302 AD-69 (owner, 2026-11-27 item 66; run_2e9a10d52294451b on FADS-52701, an order code that does not exist): wf_ams_inc_12_1 2.1.6 — 'not found' is the source system's ANSWER, not a lookup error. (1) ict-pis-read getTransactionStatusByOrderCode: PIS app answers an order it has no transaction for with HTTP 404 PIS_ERROR:00404 (not the 403 PISCoreAPI:00404 of pis-core that AD-5 assumed); the tool contract (tools/mcp_mock/fixtures/ict-pis-read.json) now declares x-agentos-absent-on [404] + x-agentos-presence 'found', so the read answers {found: false} instead of failing as reason http (a system fault that held the hand-off). s04b_pis_facts.not_found reads found == false first (the 403 PISCoreAPI:00404 rule stays as the compatibility path); found does not count the presence field. (2) ict-order-read: OMS answers an unknown order code with HTTP 403 OMSAPI:00602, passed through by BE RSA and kept by the platform as report[].upstream_code; s03c_order_facts.not_found reads it ⇒ found = 0, lookup_failed = 0 ('không tìm thấy đơn', not 'không có quyền đọc'). Any other 403 code is still a lookup error, and its label names that code (error_label reads upstream_code first, as s04b does — R-6 / AD-62). Both absent ⇒ need_info «kiểm tra lại mã đơn» (AD-31); only PIS absent ⇒ pis_not_found.",
     "#2302 AD-70 / T-12 (owner chat 02/12 item 111, spec ams-inc-12-1-aegis): wf_ams_inc_12_1 2.1.7 — the conclusion comment is a TABLE (Jira wiki ||Mục||Kết quả||), only the comment text changes: s06e_ticket_text reads txns / pis_found / pis_not_found (s04b), order_found / order_failed / images_ok (s04c), ticket_read (s00b), fetch_failed_count (s02e) instead of note_facts; one row «Trạng thái đơn», one row per provider transaction keyed «…<last 7 of transactionCode>» (cells: '|' ⇒ '/', newline ⇒ space, 80 chars), ICT5 marks Đang xử lý (2) «← cần cập nhật»; at most 10 rows (Đang xử lý first) + «… và M giao dịch khác»; «Đối tác phản hồi» / «Ghi chú» capped 300. Greeting + «Kết quả:» + «Đã kiểm:» + table + «Kết luận:» (always present; worst case 2.461 / 3.372 chars < 4.000); no internal «luật PL …» sentence (not_matched keeps the business condition); the status-mismatch and channel notes leave the comment (still in detail and the evidence image). ICT5 ⇒ W1-02 ticket_note + skip_narrative true (s06g); W1-04 ⇒ reply_body (s06f, W1-04 1.14.1 #2497). Rules, outcomes, PL / team, targets, keep_status, evidence_files and reply_result / reply_cause / reply_action unchanged.",
     "#2579 (spec ams-inc-12-2-aegis Nháp 10 + AD-79, B duyệt 02/12 item 86): wf_ams_inc_12_2 1.0.1 — INC-12.2 (giao dịch thu hộ đã thu tiền nhưng Pending, cửa hàng mRSA) đọc dữ liệu tra cứu PIS qua aegis ict-pis-portal-read findTransactionStatusByCode (màn PIM «Quản lý tình trạng đơn hàng», body cố định keyword + skipCount 0 + maxResultCount 10) bằng phiên Monitor (item_actor_sso), tối đa 5 mã / lượt, 1 mã / lời gọi. AD-79: input_schema chỉ khai type + maxLength 40; mã được s00b chặn (pattern 5 số + 20–35 chữ/số hoặc 24 số, 24–40 ký tự, không \\r\\n) trước khi gọi. Chỉ dùng dòng khớp chính xác mã (transactionCode / internalReferenceCode / partnerTransactionCode, upper + trim); rỗng / 0 khớp / nhiều khớp / không phải thu hộ / trạng thái chưa có luật / 30298 / > 5 mã / mâu thuẫn ⇒ AMS chọn (W1-02 không PL); 2 ⇒ ICT5; {3,4,6,9} ⇒ W1-04; lỗi tra ⇒ 0 chuyển giao. ams_w3_conclusions 1.2.0 (+ INC-12.2 · FADS · ict5 → ICT5). 1.0.1 (sửa lệch R-3.3, spec không đổi): s02e_image_rows nhận ảnh pending khớp mã khi thấy đủ mã HOẶC đúng 7 ký tự cuối (shortTransactionCode, như danh sách PIM / mRSA) của ĐÚNG MỘT mã trên ticket kèm nhãn pending của R-3 (Chưa hoàn tất / Đang xử lý / Đã tạo / Pending) đọc được trên ảnh; 7 số cuối trùng ≥ 2 mã ⇒ không khớp. Luật che dãy ≥ 9 chữ số của s02c giữ nguyên.",
-    "INC-12.4 (spec ams-inc-12-2-aegis Nháp 12 §Design.11, R-11…R-18, B duyệt 03/12 item 110/122): wf_ams_inc_12_2 1.3.0 — nhánh online shop 30298 trên cùng workflow, cùng tool ict-pis-portal-read (không tool / route aegis mới). s00b tính nhánh từng mã (mã shop trên ticket / đầu vào shop_code hoặc 5 số đầu mã = 30298), mixed_branch (thay has_online: mã của cả hai nhánh, hoặc ghi cả shop 30298 và shop khác kèm mã shop khác ⇒ AMS chọn), ticket_branch, paid_quote (câu «đã thu tiền» của requester, chỉ trích vào ghi chú, che dãy ≥ 9 số, 160 ký tự — OQ-6). s04b bỏ ép 30298 ⇒ AMS chọn; 12.4 trạng thái 1 hoặc 2 ⇒ ict5 (không còn ICT2.1); 12.2 không đổi. s04c: 12.4 chỉ cần ảnh pending, mâu thuẫn theo ảnh của chính mã (kết thúc; «Đã tạo» khi 2; «Đang xử lý» khi 1); use_case = nhánh. s06a câu reason, s06d tiêu đề theo nhánh, s06e câu kết luận + dòng requester + dòng nguồn PIM của 12.4. ams_w3_conclusions 1.3.0 (+ INC-12.4 · FADS · ict5 → ICT5)."
+    "INC-12.4 (spec ams-inc-12-2-aegis Nháp 12 §Design.11, R-11…R-18, B duyệt 03/12 item 110/122): wf_ams_inc_12_2 1.3.0 — nhánh online shop 30298 trên cùng workflow, cùng tool ict-pis-portal-read (không tool / route aegis mới). s00b tính nhánh từng mã (mã shop trên ticket / đầu vào shop_code hoặc 5 số đầu mã = 30298), mixed_branch (thay has_online: mã của cả hai nhánh, hoặc ghi cả shop 30298 và shop khác kèm mã shop khác ⇒ AMS chọn), ticket_branch, paid_quote (câu «đã thu tiền» của requester, chỉ trích vào ghi chú, che dãy ≥ 9 số, 160 ký tự — OQ-6). s04b bỏ ép 30298 ⇒ AMS chọn; 12.4 trạng thái 1 hoặc 2 ⇒ ict5 (không còn ICT2.1); 12.2 không đổi. s04c: 12.4 chỉ cần ảnh pending, mâu thuẫn theo ảnh của chính mã (kết thúc; «Đã tạo» khi 2; «Đang xử lý» khi 1); use_case = nhánh. s06a câu reason, s06d tiêu đề theo nhánh, s06e câu kết luận + dòng requester + dòng nguồn PIM của 12.4. ams_w3_conclusions 1.3.0 (+ INC-12.4 · FADS · ict5 → ICT5).",
+    "INC-12.4 wf_ams_inc_12_2 1.3.1 (#2715, review G8 của !1048): paid_quote che dãy ≥ 9 số (ngăn bằng khoảng trắng / . - / ( )) trên cả dòng trước khi cắt cửa sổ; ảnh bằng chứng 12.4 mang câu nguồn PIM qua aegis, «không phải ảnh chụp màn hình» (ảnh 12.2 giữ câu 1.0.1); dòng nguồn của ghi chú «đọc lúc chạy» (pack_lint ticket_note cấm chữ aegis, R-6 #2335); lý do AMS chọn của ca hai shop (AD-82) nói đúng ca.",
+    "INC-12.4 wf_ams_inc_12_2 1.3.2 (#2715, QC CI): tiêu đề bước s00b_ticket_facts («Cách quy trình hoạt động» bước 7) bỏ chữ cũ «INC-12.4 chưa làm», nêu nhánh từng mã (shop 30298 trên ticket hoặc 5 số đầu mã ⇒ INC-12.4; trộn hai nhánh ⇒ AMS chọn) và câu «đã thu tiền» của requester. Chỉ đổi chữ tiêu đề."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -5377,7 +5379,7 @@
                 },
                 {
                   "as": "paid_quote",
-                  "expr": "[('(đã ẩn: quá nhiều dãy số)' if len(mr) > 5 else text_replace(text_replace(text_replace(text_replace(text_replace(mv, (mr[0] if len(mr) > 0 else '§§§§'), '***'), (mr[1] if len(mr) > 1 else '§§§§'), '***'), (mr[2] if len(mr) > 2 else '§§§§'), '***'), (mr[3] if len(mr) > 3 else '§§§§'), '***'), (mr[4] if len(mr) > 4 else '§§§§'), '***')) for mv in [cell_text(regex_extract(cell_text(col['description']) if col['ticket_read'] == 1 and col['text_too_long'] == 0 and col['ticket_branch'] == 'INC-12.4' and col['mixed_branch'] == 0 else '', '(?i)([^\\\\n.]{0,80}(?<!chưa )(?<!không )đã (?:thu tiền|thanh toán|trừ tiền|chuyển khoản|trả tiền)[^\\\\n.]{0,60})', 1))] for mr in [[q[1] for q in sorted([[len(x), x] for x in regex_findall(mv, '[(]?(?=(?:[0-9](?:[)]? ?[.-] ?|[)]? |[)/,])?){9})[0-9]+(?:(?:[)]? ?[.-] ?|[)]? |[)/,])[0-9]+)*(?!:[0-9])') if len(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(x, ' ', ''), '.', ''), '-', ''), '/', ''), ',', ''), '(', ''), ')', '')) >= 9], reverse=True)]]][0][:160]"
+                  "expr": "[('(đã ẩn: quá nhiều dãy số)' if len(rs) > 5 else regex_extract(mk, '(?i)([^\\n.]{0,80}(?<!chưa )(?<!không )đã (?:thu tiền|thanh toán|trừ tiền|chuyển khoản|trả tiền)[^\\n.]{0,60}(?:(?<=[*])[*]*)?)', 1)[:160]) for ln in [regex_extract(cell_text(col['description']) if col['ticket_read'] == 1 and col['text_too_long'] == 0 and col['ticket_branch'] == 'INC-12.4' and col['mixed_branch'] == 0 else '', '(?i)[^\\n]*(?<!chưa )(?<!không )đã (?:thu tiền|thanh toán|trừ tiền|chuyển khoản|trả tiền)[^\\n]*', 0)] for rs in [[q[1] for q in sorted([[len(x), x] for x in regex_findall(ln, '(?<![0-9])[0-9](?:[ \\t./()-]*[0-9]){8,}') if len(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(x, ' ', ''), '\\t', ''), '.', ''), '-', ''), '/', ''), '(', ''), ')', '')) >= 9], reverse=True)]] for mk in [ln if len(rs) == 0 else text_replace(text_replace(text_replace(text_replace(text_replace(ln, (rs[0] if len(rs) > 0 else '§§§§'), '***'), (rs[1] if len(rs) > 1 else '§§§§'), '***'), (rs[2] if len(rs) > 2 else '§§§§'), '***'), (rs[3] if len(rs) > 3 else '§§§§'), '***'), (rs[4] if len(rs) > 4 else '§§§§'), '***')]][0]"
                 },
                 {
                   "as": "manual",
@@ -5418,7 +5420,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2#0.2",
-            "title": "Cổng đầu vào: tối đa 5 mã giao dịch FRT (nhập / W1-01 thắng; không có thì đọc tiêu đề + mô tả), mã 30298 (INC-12.4 chưa làm), ảnh đính kèm bỏ trùng theo id, câu miễn ảnh đối tác, Monitor",
+            "title": "Cổng đầu vào: tối đa 5 mã giao dịch FRT (nhập / W1-01 thắng; không có thì đọc tiêu đề + mô tả), nhánh từng mã (shop 30298 trên ticket hoặc 5 số đầu mã = 30298 ⇒ INC-12.4 online, còn lại INC-12.2; trộn hai nhánh ⇒ AMS chọn), ảnh đính kèm bỏ trùng theo id, câu miễn ảnh đối tác, câu «đã thu tiền» của requester (che số), Monitor",
             "type": "ai_generated"
           },
           {
@@ -5894,7 +5896,7 @@
                 },
                 {
                   "as": "choose_reasons",
-                  "expr": "[x for x in [('ticket có ' + cell_text(col['total_codes']) + ' mã giao dịch (> 5)') if col['total_codes'] > 5 else '', 'ticket có mã giao dịch của cả nhánh cửa hàng (INC-12.2) và nhánh online shop 30298 (INC-12.4)' if col['mixed_branch'] == 1 else '', 'các mã cho kết quả khác nhau' if len(col['res_set']) > 1 else '', 'thông tin trên ticket khác dữ liệu tra cứu PIS' if col['contradiction'] == 1 else ''] if x != ''] + [r['code'] + ': ' + r['why'] for r in col['res'] if r['result'] == 'ams_choose' and r['why'] != ''] + [r['code'] + ': trạng thái ' + r['status_text'] + ' chưa có luật tự động' for r in col['res'] if r['result'] == 'ams_choose' and r['why'] == '']"
+                  "expr": "[x for x in [('ticket có ' + cell_text(col['total_codes']) + ' mã giao dịch (> 5)') if col['total_codes'] > 5 else '', ('ticket có mã giao dịch của cả nhánh cửa hàng (INC-12.2) và nhánh online shop 30298 (INC-12.4)' if len(set([r['branch'] for r in col['res']])) > 1 else 'ticket ghi cả shop 30298 và shop khác, có mã giao dịch không thuộc shop 30298') if col['mixed_branch'] == 1 else '', 'các mã cho kết quả khác nhau' if len(col['res_set']) > 1 else '', 'thông tin trên ticket khác dữ liệu tra cứu PIS' if col['contradiction'] == 1 else ''] if x != ''] + [r['code'] + ': ' + r['why'] for r in col['res'] if r['result'] == 'ams_choose' and r['why'] != ''] + [r['code'] + ': trạng thái ' + r['status_text'] + ' chưa có luật tự động' for r in col['res'] if r['result'] == 'ams_choose' and r['why'] == '']"
                 },
                 {
                   "as": "asks",
@@ -5921,8 +5923,8 @@
                   "expr": "('INC-12.2 / INC-12.4' if col['mixed_branch'] == 1 else cell_text(col['ticket_branch'])) + ' — giao dịch thu hộ theo dữ liệu tra cứu PIS'"
                 },
                 {
-                  "as": "source_text",
-                  "expr": "'PIM «Quản lý tình trạng đơn hàng», đọc qua aegis lúc chạy; trạng thái màn giao dịch thu hộ online không được đọc riêng' if col['is124'] == 1 else 'PIM «Quản lý tình trạng đơn hàng», đọc qua aegis lúc chạy'"
+                  "as": "source_note",
+                  "expr": "'Nguồn: PIM «Quản lý tình trạng đơn hàng», đọc qua aegis lúc chạy bằng phiên Monitor — không phải ảnh chụp màn hình; trạng thái màn giao dịch thu hộ online không được đọc riêng; không có thông tin khách, số hợp đồng, số tiền.' if col['is124'] == 1 else 'Nguồn: dữ liệu tra cứu PIS (màn PIM «Quản lý tình trạng đơn hàng»), đọc lúc kiểm tra bằng phiên Monitor — không phải ảnh chụp màn hình; không có thông tin khách, số hợp đồng, số tiền.'"
                 },
                 {
                   "as": "images",
@@ -6017,7 +6019,7 @@
                     }
                   ],
                   "id": "ams_choose",
-                  "reason": "AMS chọn hướng xử lý — dữ liệu tra cứu PIS không đủ để tự kết luận (không thấy / nhiều giao dịch cùng mã / không phải thu hộ / trạng thái chưa có luật / các mã khác nhau / mã của cả hai nhánh cửa hàng và online / quá 5 mã / thông tin ticket khác PIS); chuyển WF-W1-02 không gắn PL",
+                  "reason": "AMS chọn hướng xử lý — dữ liệu tra cứu PIS không đủ để tự kết luận (không thấy / nhiều giao dịch cùng mã / không phải thu hộ / trạng thái chưa có luật / các mã khác nhau / mã của cả hai nhánh cửa hàng và online / ticket ghi cả shop 30298 và shop khác / quá 5 mã / thông tin ticket khác PIS); chuyển WF-W1-02 không gắn PL",
                   "severity": "info"
                 },
                 {
@@ -6133,12 +6135,11 @@
                 {
                   "images": "${s04c_facts.rows_derived.0.image_check}",
                   "pl": "${s06b_conclusion.rows_mapped.0.pl || 'không chuyển PL'}",
-                  "reason": "${s06a_detect.decisions.0.reason}",
-                  "source": "${s04c_facts.rows_derived.0.source_text}"
+                  "reason": "${s06a_detect.decisions.0.reason}"
                 }
               ],
               "rows": "${s04c_facts.rows_derived.0.evidence_rows}",
-              "source_note": "Nguồn: dữ liệu tra cứu PIS (màn PIM «Quản lý tình trạng đơn hàng»), đọc lúc kiểm tra bằng phiên Monitor — không phải ảnh chụp màn hình; không có thông tin khách, số hợp đồng, số tiền.",
+              "source_note": "${s04c_facts.rows_derived.0.source_note}",
               "title": "${s04c_facts.rows_derived.0.image_title}"
             },
             "params": {
@@ -6198,10 +6199,6 @@
                 {
                   "from": "pl",
                   "label": "PL chuyển"
-                },
-                {
-                  "from": "source",
-                  "label": "Nguồn"
                 }
               ]
             },
@@ -6289,7 +6286,7 @@
                 },
                 {
                   "as": "src_line",
-                  "expr": "'Nguồn: PIM «Quản lý tình trạng đơn hàng», đọc lúc kiểm tra bằng phiên Monitor; không phải ảnh chụp màn hình, không đọc riêng màn giao dịch thu hộ online.' if col['is124'] == 1 else ''"
+                  "expr": "'Nguồn: PIM «Quản lý tình trạng đơn hàng», đọc lúc chạy bằng phiên Monitor; không phải ảnh chụp màn hình, không đọc riêng màn giao dịch thu hộ online.' if col['is124'] == 1 else ''"
                 },
                 {
                   "as": "evid_line",
@@ -6484,7 +6481,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.3.0"
+      "version": "1.3.2"
     },
     {
       "data_classes": [
