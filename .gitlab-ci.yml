@@ -13,16 +13,26 @@
 # runner (registered to this project) — start it with `gitlab-runner run`. To avoid
 # auto-creating pipelines that just queue/flake with no reliable result, pipeline
 # creation is gated to an EXPLICIT opt-in: set `RUN_CI=true` (pipeline variable /
-# scheduled run) when the local runner is up. A MERGE REQUEST or a push to the
-# DEFAULT branch does NOT auto-create a pipeline anymore.
-# (Merges are NOT blocked on a pipeline — only_allow_merge_if_pipeline_succeeds is
-# off — so a missing/offline runner can never wedge an MR.)
+# scheduled run) when the local runner is up. A push to the DEFAULT branch does NOT
+# auto-create a pipeline anymore. A merge request INTO `ci` does, but only for the one job
+# `be-tests-mr` (below, #2671 R-3): every other job needs RUN_CI, the default branch,
+# a schedule or a tag — an MR event alone never starts them. A merge request into any other
+# branch (the release MR `ci` -> `main` included) creates no pipeline, as before R-3.
+# (only_allow_merge_if_pipeline_succeeds is a project setting, not part of this file; while it is
+# off a missing/offline runner cannot wedge an MR, once it is on an MR waits for `be-tests-mr`.)
 # ─────────────────────────────────────────────────────────────────────────────
 #
-# ONE exception (rules P8.1/P8.2): a push to `ci` (= a merged MR) creates a pipeline that holds
+# Exceptions (rules P8.1/P8.2): a push to `ci` (= a merged MR) creates a pipeline that holds
 # only the post-merge jobs below — `close-merged-issues` (#1572, runs by itself) and `deploy-eks`
-# (#1570, MANUAL since #2669: the pipeline carries its Play button). Every other job's rules need
-# RUN_CI, an MR event, the default branch, a schedule or a tag.
+# (#1570, MANUAL since #2669: the pipeline carries its Play button). A merge request event creates
+# a pipeline that holds only `be-tests-mr`, and only when the MR TARGETS `ci` (B 2026-12-03:
+# the `main` flow is not touched). The workflow rule that admits it comes with a rule
+# against the duplicate branch pipeline (GitLab docs, "Switch between branch pipelines and merge
+# request pipelines"): a push to a branch with an open MR creates no branch pipeline, the MR
+# pipeline replaces it. The rule sits AFTER the push-to-`ci` rule: `ci` is the source branch of
+# the open release MR `ci` -> `main`, and a merged MR must still start the post-merge pipeline.
+# The workflow shape is checked by scripts/ci/assurance_ci.py (like the prod CD rule); that no other job
+# can start on an MR event is checked on the evaluated rules by scripts/ci/tests/test_ci_pipeline_matrix.py.
 #
 # Prod CD (.gitlab/ci/prod-cd.yml): while the protected project variable
 # PROD_CD_ENABLED is "true", a push to protected `main` (= a merged MR ci → main) creates a
@@ -32,21 +42,29 @@
 include:
   - local: .gitlab/ci/prod-cd.yml
 
-# Last workflow rule (#2679): the 10-minute auto-deploy-eks schedule on `ci` sets
-# AUTO_DEPLOY_EKS=true and NOT RUN_CI — its pipeline holds only auto-deploy-plan + auto-deploy-run.
+# The 10-minute auto-deploy-eks schedule on `ci` (#2679) sets AUTO_DEPLOY_EKS=true and NOT RUN_CI — its
+# pipeline holds only auto-deploy-plan + auto-deploy-run. Its rule sits right after push-to-`ci`, BEFORE the
+# duplicate-pipeline rule (which only matches pushes, so a schedule is never swallowed by it).
 workflow:
   rules:
     - if: '$PROD_CD_ENABLED == "true" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true"'
       variables:
         RUN_CI: "true"
-    - if: '$RUN_CI == "true"'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "ci"'
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $AUTO_DEPLOY_EKS == "true" && $CI_COMMIT_BRANCH == "ci"'
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"'
+      when: never
+    - if: '$RUN_CI == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "ci"'
     - when: never
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Job reachability under the opt-in gate (read this before claiming a job green).
 #
+# A plain merge request pipeline (no RUN_CI, target `ci`) creates ONLY `be-tests-mr`. An opted-in pipeline
+# (RUN_CI=true via web, API, trigger, schedule) creates the jobs below, and `be-tests-mr` only when it
+# is itself a merge request pipeline. A push to a branch with an open MR creates no branch pipeline at
+# all, RUN_CI or not (the duplicate rule above): run a `web` pipeline with RUN_CI=true to get the suite there.
 # Every job below still needs its OWN rules to match inside an opted-in pipeline:
 #   • `assurance-bootstrap` + the 12 manifest jobs extend `.assurance-required`,
 #     so they are created in EVERY `RUN_CI=true` pipeline regardless of source.
@@ -300,12 +318,6 @@ bff-checks:
     # Explicit opt-in: without this rule the gate would silently not exist on a
     # non-default branch, i.e. an absent job could be mistaken for a passed gate.
     - if: '$RUN_CI == "true"'
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-      changes:
-        - services/bff/**/*
-        - contracts/generated/ts/**/*
-        - infra/docker/bff.Dockerfile
-        - .gitlab-ci.yml
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
 # Rust conformance (services/edge-gateway — device WSS fan-out, ADR-0066).
@@ -332,12 +344,6 @@ rust-checks:
     - cargo test --locked
   rules:
     - if: '$RUN_CI == "true"'
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-      changes:
-        - services/edge-gateway/**/*
-        - contracts/generated/rust/**/*
-        - infra/docker/edge-gateway.Dockerfile
-        - .gitlab-ci.yml
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
 # Cowork Tauri crate on Linux (TD-0423 / #423, spec cowork-release-pipeline R-2, AD-15). fmt + clippy
@@ -376,11 +382,6 @@ contracts-check:
     - make contracts-check
   rules:
     - if: '$RUN_CI == "true"'
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-      changes:
-        - contracts/**/*
-        - scripts/contracts/**/*
-        - .gitlab-ci.yml
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -409,21 +410,19 @@ be-checks:
     - node scripts/check-be-auth.mjs                                # mandatory: NEW unauth endpoints fail; allowlist + ADR required
     - node scripts/check-be-pagination.mjs                          # mandatory: forbidden ?page/?offset/?per_page fail; cursor-based only
 
-# Backend pytest (#2445): ~38k tests in six file-shards (CI_NODE_INDEX/TOTAL). TEMPORARILY
-# non-blocking (owner, MR !800) — a red shard warns, it never fails the pipeline or a
-# deploy; make it blocking again (drop allow_failure) once a full run is green (#2495).
-be-tests:
-  stage: test
-  extends:
-    - .pg-test
-    - .assurance-required
-  image: python:3.12-slim
-  parallel: 6
-  timeout: 2h
-  allow_failure: true
-  # pip wheels cached across runs/shards (keyed on the dependency files)
+# Shared backend-pytest environment (#2671 R-3): ONE source of the pip cache, the install steps and
+# the pytest flags for `be-tests` (the whole suite) and `be-tests-mr` (the tests of an MR's diff).
+# A job that runs pytest from BE_PYTEST_FLAGS does `eval "set -- $BE_PYTEST_FLAGS"` (shell quoting
+# kept: -k "not integration", --only-rerun "timed out") or hands the string to be_tests_mr.py.
+# No --maxfail here: `be-tests` adds it, `be-tests-mr` must see every red test.
+.be-pytest:
   variables:
+    # pip wheels cached across runs/shards (keyed on the dependency files)
     PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+    # --reruns is scoped to timeout errors only; a real AssertionError/ImportError still fails
+    BE_PYTEST_FLAGS: >-
+      -k "not integration" -q -rfEs --timeout=600 -o timeout_method=thread -n 2
+      --reruns 2 --reruns-delay 1 --only-rerun "timed out" --only-rerun "TimeoutError"
   cache:
     key:
       files: [services/requirements.txt, pyproject.toml]
@@ -439,11 +438,80 @@ be-tests:
     # pulls several GB of nvidia-* per shard that no test uses (#2445)
     - pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1
     - pip install -e . 2>/dev/null || pip install -r services/requirements.txt 2>/dev/null || true
+
+# Backend pytest (#2445): ~38k tests in six file-shards (CI_NODE_INDEX/TOTAL). TEMPORARILY
+# non-blocking (owner, MR !800) — a red shard warns, it never fails the pipeline or a
+# deploy; make it blocking again (drop allow_failure) once a full run is green (#2495).
+be-tests:
+  stage: test
+  extends:
+    - .pg-test
+    - .assurance-required
+    - .be-pytest
+  image: python:3.12-slim
+  parallel: 6
+  timeout: 2h
+  allow_failure: true
   script:
     - python3 -c "import glob, os; f = sorted(glob.glob('services/tests/**/test_*.py', recursive=True)); i, n = int(os.environ.get('CI_NODE_INDEX', '1')) - 1, int(os.environ.get('CI_NODE_TOTAL', '1')); open('be-shard.txt', 'w').write(chr(10).join(f[i::n]) + chr(10))"
     # the default soft fd limit (1024) ran out in a shard of golden runs (EMFILE, #2445)
     - ulimit -n "$(ulimit -Hn)" || true
-    - pytest $(cat be-shard.txt) -k "not integration" --maxfail=5 -q -rfEs --timeout=600 -o timeout_method=thread -n 2 --reruns 2 --reruns-delay 1 --only-rerun "timed out" --only-rerun "TimeoutError"   # --reruns scoped to timeout errors only; a real AssertionError/ImportError still fails
+    - eval "set -- $BE_PYTEST_FLAGS"
+    - pytest $(cat be-shard.txt) "$@" --maxfail=5
+
+# ─────────────────────────────────────────────────────────────────────────────
+# be-tests-mr (#2671 R-3, spec deploy-boot-hardening): the tests of the MR's OWN diff, on real
+# Postgres, BLOCKING (allow_failure false, the opposite of `be-tests`). It is the only job a plain
+# merge request pipeline creates, and only for an MR whose target branch is `ci` (the workflow rule, this
+# job's rule and scripts/ci/tests/test_ci_pipeline_matrix.py keep it so); an MR into `main` has no pipeline.
+#   • tests: scripts/dc/checklib.py::related_tests — changed test files + tests that name a changed
+#     module. Not an import graph: a dynamic import is missed. A floor for the MR, not the suite.
+#   • base: assurance_git.resolve_range, the same single source as `assurance-bootstrap`
+#     (CI_MERGE_REQUEST_DIFF_BASE_SHA, fail-closed) — hence GIT_DEPTH "0"; no `needs`.
+#   • verdict: red here and NOT red on the merge-base blocks; red on both is only listed.
+#   • BE_MR_MAX_FILES: beyond it ALL related test files still run; the cap only raises a WARNING in
+#     the log and in the artifact (`parallel:` cannot size itself on the selection, so a big set
+#     runs in this one job, within its timeout).
+#   • no test for code: only a changed .py file that related_tests can map to a test (a test file, or a
+#     non-test module under services/) must show a test; any other .py/.sql file is listed as a NOTE
+#     (log + artifact `unmapped_code_paths`), never red. Exit 5 (no test collected) is `no_related_tests`
+#     only when pytest itself proves `-k "not integration"` deselected every selected test.
+# Artifact be-tests-mr-selection.json = the evidence (range, selection, red lists, verdict).
+# ─────────────────────────────────────────────────────────────────────────────
+be-tests-mr:
+  stage: test
+  extends:
+    - .pg-test
+    - .be-pytest
+  image: python:3.12-slim
+  timeout: 1h
+  interruptible: true
+  allow_failure: false
+  variables:
+    GIT_DEPTH: "0"
+    BE_MR_MAX_FILES: "150"
+  script:
+    - ulimit -n "$(ulimit -Hn)" || true
+    - >-
+      python3 scripts/ci/be_tests_mr.py
+      --pipeline-source "${CI_PIPELINE_SOURCE:-}"
+      --mr-base "${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}"
+      --push-base "${CI_COMMIT_BEFORE_SHA:-}"
+      --manual-base "${ASSURANCE_BASE_SHA:-}"
+      --default-branch "${CI_DEFAULT_BRANCH:-}"
+      --head "${CI_COMMIT_SHA:-}"
+      --mr-event-type "${CI_MERGE_REQUEST_EVENT_TYPE:-}"
+      --pytest-flags="$BE_PYTEST_FLAGS"
+      --max-files "$BE_MR_MAX_FILES"
+  artifacts:
+    when: always
+    paths:
+      - be-tests-mr-selection.json
+    reports:
+      junit: be-tests-mr-junit.xml
+    expire_in: 14 days
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "ci"'
 
 # Conformance gate (Roadmap Reset W2.2 — Stream D) — MANDATORY whenever a pipeline
 # is opted in. It is NOT one of the 12 manifest jobs, and merges are not blocked on a
@@ -458,14 +526,8 @@ error-contract-check:
     # Explicit opt-in: without this rule the gate would silently not exist on a
     # non-default branch, i.e. an absent job could be mistaken for a passed gate.
     - if: '$RUN_CI == "true"'
-    # Retained target-state triggers for when auto MR/default-branch pipelines exist.
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-      changes:
-        - services/api/**/*
-        - services/ui-v2/src/**/*
-        - scripts/error_contract_inventory.py
-        - docs/reports/error-contract-inventory.json
-        - .gitlab-ci.yml
+    # No merge_request_event rule on purpose (#2671 R-3): a plain MR pipeline holds only `be-tests-mr`;
+    # test_ci_pipeline_matrix.py goes red when a job other than `be-tests-mr` starts on an MR event.
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
 # The SoT / convention / RBAC-drift guards run as a focused hard gate here so a

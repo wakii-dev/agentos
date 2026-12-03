@@ -41,7 +41,7 @@ None
 - [ ] `ci_realization` records bootstrap-first execution, the exact shared `.assurance-required` policy, selected-job count/list, and all 10 manifest jobs validated.
 - [ ] Every one of the 10 assurance-superset jobs is present, non-skipped, non-empty, not `allow_failure`, and passed at the same head; the selected `required_jobs` are the minimum required subset, not permission to ignore another failed job.
 - [ ] Every selected non-job evidence item is attached. For `gitlab-ci-lint`, read-only lint passed against the exact YAML/head: `glab ci lint .gitlab-ci.yml --include-jobs` (or attach the exact GitLab CI-lint API result).
-- [ ] `RUN_CI=true` was explicitly authorized with a live runner; no missing/automatic MR or push pipeline was represented as green.
+- [ ] `RUN_CI=true` was explicitly authorized with a live runner; no missing/automatic MR or push pipeline was represented as green (the automatic pipeline of an MR into `ci` holds only `be-tests-mr`, not the assurance superset; an MR into `main` has none).
 
 ## Risks
 <!-- What could break? Rollback plan? -->
@@ -59,7 +59,8 @@ None
 > `security-test` — plus the rest of the 10-job assurance superset above.
 > Informational only (and only when the opted-in pipeline's source matches its own
 > rules): `e2e-smoke`, `e2e-visual-regression`.
-> Pipelines are **not** created automatically by an MR or a push, and GitLab is
+> The full pipeline is **not** created automatically by an MR or a push (an MR automatically
+> gets only the job `be-tests-mr` when it targets `ci`, #2671 R-3 (an MR into `main` gets no pipeline); a push to `ci` only the post-merge jobs), and GitLab is
 > **not** configured to block merge on a pipeline
 > (`only_allow_merge_if_pipeline_succeeds` is off) — so these gates are real
 > evidence only when they actually ran at this MR head under `RUN_CI=true`.
@@ -68,7 +69,8 @@ None
 
 ### Repository CI status (final checklist)
 
-- [ ] App repository: no pipeline was auto-created; either an explicit `RUN_CI=true`
+- [ ] App repository: no full pipeline was auto-created (an MR into `ci` only gets `be-tests-mr`: record its verdict and
+      `be-tests-mr-selection.json`); either an explicit `RUN_CI=true`
       pipeline ran at this exact head (evidence above), or this MR records **no**
       pipeline at all — never a missing/skipped/absent job represented as green.
 - [ ] GitOps repositories (`ho-agentops-api`, `-worker`, `-browser-worker`, `-ui`):
