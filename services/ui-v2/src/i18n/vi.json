@@ -135,6 +135,26 @@
     "defaultMessage": "Đã tắt",
     "description": "Trạng thái pháp nhân/lĩnh vực: inactive"
   },
+  "admin.audit.amended.change": {
+    "defaultMessage": "{label} ({before} → {after})",
+    "description": "Một ô sửa: {label} = nhãn ô, {before} = giá trị cũ, {after} = giá trị mới"
+  },
+  "admin.audit.amended.edited": {
+    "defaultMessage": "Người duyệt sửa {count} ô: {list}",
+    "description": "Dòng đọc sự kiện Sửa dữ liệu khi duyệt; {count} = số ô người duyệt sửa, {list} = các ô (nhãn: cũ → mới)"
+  },
+  "admin.audit.amended.empty": {
+    "defaultMessage": "trống",
+    "description": "Giá trị rỗng trong dòng cũ → mới"
+  },
+  "admin.audit.amended.kept": {
+    "defaultMessage": "Điền sẵn theo đề xuất: {count} ô",
+    "description": "Số ô phiếu điền sẵn đề xuất duy nhất mà người duyệt để nguyên (spec approval-card-prefill R-9)"
+  },
+  "admin.audit.amended.more": {
+    "defaultMessage": "và {count} ô khác",
+    "description": "Phần đuôi danh sách ô sửa khi quá dài; {count} = số ô còn lại"
+  },
   "admin.audit.error.forbidden": {
     "defaultMessage": "Bạn chưa được cấp quyền đọc nhật ký (audit.read). Liên hệ quản trị nền tảng.",
     "description": "403 thiếu quyền audit.read"
@@ -21794,6 +21814,10 @@
   "work.approvals.amend.off-suggested": {
     "defaultMessage": "Ngoài danh sách đề xuất",
     "description": "Huy hiệu: giá trị ô sửa nằm ngoài danh sách quy trình đề xuất"
+  },
+  "work.approvals.amend.prefilled": {
+    "defaultMessage": "· Điền sẵn theo đề xuất",
+    "description": "Ô được điền sẵn đề xuất duy nhất của quy trình, người duyệt chưa đổi (spec approval-card-prefill R-5)"
   },
   "work.approvals.amend.remove": {
     "defaultMessage": "Bỏ {value}",

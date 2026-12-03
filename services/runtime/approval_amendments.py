@@ -367,10 +367,11 @@ def recheck_problem(guard_expr: str | None, vars_: Mapping[str, Any],
 
 def record(store: Any, *, approval: Mapping[str, Any], run: Mapping[str, Any],
            changes: Mapping[str, tuple[str | None, str]], actor: str,
-           flags: Mapping[str, Mapping[str, bool]] | None = None) -> None:
+           flags: Mapping[str, Mapping[str, Any]] | None = None) -> None:
     """One row per changed input, one ``approval.amended`` audit event. ``flags``
     ``{input: {"outside_choices": True, "choices_unavailable": True}}`` mark a value set
-    outside the loaded choices (or while they could not be loaded) on that change."""
+    outside the loaded choices (or while they could not be loaded) on that change; ``label`` /
+    ``prefilled`` = the card label and a kept single suggestion (spec approval-card-prefill)."""
     from .migrations.approval_amendments import TABLE
 
     if not changes:

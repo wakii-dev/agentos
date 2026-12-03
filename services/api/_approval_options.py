@@ -28,7 +28,7 @@ Generic for every workflow; knows no use case (rules §3.2).
 from __future__ import annotations
 
 from datetime import date
-from typing import Any, Mapping
+from typing import Any, Iterable, Mapping
 
 from fastapi import HTTPException
 
@@ -130,6 +130,11 @@ def editable_fields(store: Any, appr: Mapping[str, Any]) -> list[dict[str, Any]]
             suggested = shown_suggestions(entry, suggested_values(entry, board), definition)
             if suggested is not None:
                 field["suggested"] = suggested
+            from services.runtime.approval_prefill import prefill_value
+
+            shown = prefill_value(entry, field.get("value"), suggested)  # approval-card-prefill R-1
+            if shown is not None:
+                field["value"], field["prefilled"] = shown, True
         if entry.get("group"):  # a field the card opened for one list row (R-17): its shop
             field["group"] = str(entry["group"])
         fields.append(field)
@@ -395,10 +400,14 @@ def excluded_problems(allowed: Mapping[str, Any],
 
 
 async def take_amendments(store: Any, appr: Mapping[str, Any], amendments: Mapping[str, Any],
-                          *, actor: str, token: str | None) -> list[str]:
+                          *, actor: str, token: str | None,
+                          prefilled: Iterable[str] = ()) -> list[str]:
     """Validate the approver's changes and record them (append-only) BEFORE the
     decision is written. Raises the 422 problem (``fields``) — nothing recorded — when
-    any value is refused. Returns the changed input names."""
+    any value is refused. Returns the changed input names. ``prefilled`` = the names the
+    card showed prefilled and the approver left as shown (approval-card-prefill R-8): those the
+    server confirms are flagged ``prefilled`` in the audit event; every change carries the
+    card ``label`` (OQ-4)."""
     from services.runtime.approval_amendments import (
         amendment_problems, editable_inputs, effective_inputs, record)
 
@@ -425,8 +434,16 @@ async def take_amendments(store: Any, appr: Mapping[str, Any], amendments: Mappi
     banned = excluded_problems(allowed, changes, definition)  # before any list is fetched
     if banned:
         raise refused(banned)
-    flags: dict[str, dict[str, bool]] = {}
+    from services.runtime.approval_prefill import verified_prefilled
+
+    card = editable_fields(store, appr)  # the card as the approver saw it: labels + prefilled
+    flags: dict[str, dict[str, Any]] = {
+        str(f["name"]): {"label": str(f["label"])} for f in card if f.get("name") in changes}
+    kept = verified_prefilled(card, prefilled, amendments)
     for name, (_old, new) in changes.items():
+        if name in kept:  # the run's own single suggestion: never outside the choices
+            flags.setdefault(name, {})["prefilled"] = True
+            continue
         if not new or name not in allowed:
             continue
         entry, spec = allowed[name]
@@ -440,9 +457,9 @@ async def take_amendments(store: Any, appr: Mapping[str, Any], amendments: Mappi
         found = await choices(store, appr, name, query=new, token=token, sub=actor,
                               limit=MAX_OPTIONS)
         if found["reason"]:
-            flags[name] = {"outside_choices": True, "choices_unavailable": True}
+            flags.setdefault(name, {}).update(outside_choices=True, choices_unavailable=True)
         elif new not in {o["value"] for o in found["items"]}:
-            flags[name] = {"outside_choices": True}
+            flags.setdefault(name, {})["outside_choices"] = True
     record(store, approval=appr, run=run, changes=changes, actor=actor, flags=flags)
     return list(changes)
 
