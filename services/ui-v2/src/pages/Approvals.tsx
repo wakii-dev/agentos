@@ -270,9 +270,9 @@ export function ApprovalsPage() {
         deciding={decision.deciding}
         errorMessage={decision.errorMessage}
         fieldErrors={decision.fieldErrors}
-        onDecide={(status, note, amendments) => {
+        onDecide={(status, note, amendments, prefilled) => {
           if (!selected) return;
-          decision.decide({ id: selected.approval_id, status, note, amendments });
+          decision.decide({ id: selected.approval_id, status, note, amendments, prefilled });
         }}
       />
     </>

@@ -292,7 +292,7 @@ def test_a_value_outside_the_loaded_choices_is_accepted_and_flagged(client, stor
     assert r.status_code not in (403, 422), r.text
     assert am.amended_values(am.rows_for(store, run_id=run_id)) == {"role": "bo-typed"}
     assert _amended_changes(store, run_id) == [
-        {"input": "role", "old": None, "new": "bo-typed", "outside_choices": True}]
+        {"input": "role", "label": "role", "old": None, "new": "bo-typed", "outside_choices": True}]
 
 
 def test_a_listed_choice_carries_no_flag(client, store, tools):
@@ -300,7 +300,7 @@ def test_a_listed_choice_carries_no_flag(client, store, tools):
     r = _decide(client, appr, {"status": "approved", "amendments": {"role": "bo-fptshop"}})
     assert r.status_code not in (403, 422), r.text
     assert _amended_changes(store, run_id) == [
-        {"input": "role", "old": None, "new": "bo-fptshop"}]
+        {"input": "role", "label": "role", "old": None, "new": "bo-fptshop"}]
 
 
 def test_a_value_set_while_the_choices_cannot_load_is_accepted_and_flagged(
@@ -310,7 +310,7 @@ def test_a_value_set_while_the_choices_cannot_load_is_accepted_and_flagged(
     r = _decide(client, appr, {"status": "approved", "amendments": {"role": "bo-typed"}})
     assert r.status_code not in (403, 422), r.text
     assert _amended_changes(store, run_id) == [
-        {"input": "role", "old": None, "new": "bo-typed", "outside_choices": True,
+        {"input": "role", "label": "role", "old": None, "new": "bo-typed", "outside_choices": True,
          "choices_unavailable": True}]
 
 

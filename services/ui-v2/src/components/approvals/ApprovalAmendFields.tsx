@@ -23,6 +23,7 @@ const MSG = defineMessages({
   changed: { id: "work.approvals.amend.changed", defaultMessage: "· Đã sửa (trước: {before})", description: "Ô đã đổi so với giá trị của ca làm; {before} = giá trị cũ" },
   empty: { id: "work.approvals.amend.empty", defaultMessage: "trống", description: "Giá trị cũ rỗng (chèn vào câu Đã sửa)" },
   suggested: { id: "work.approvals.amend.suggested", defaultMessage: "Đề xuất: {list}", description: "Danh sách giá trị quy trình đề xuất; {list} = các giá trị cách nhau dấu phẩy" },
+  prefilled: { id: "work.approvals.amend.prefilled", defaultMessage: "· Điền sẵn theo đề xuất", description: "Ô được điền sẵn đề xuất duy nhất của quy trình, người duyệt chưa đổi (spec approval-card-prefill R-5)" },
   section: { id: "work.approvals.amend.section", defaultMessage: "Sửa trước khi duyệt", description: "Tiêu đề / aria-label khối sửa ô trước khi duyệt" },
   remove: { id: "work.approvals.amend.remove", defaultMessage: "Bỏ {value}", description: "aria-label nút bỏ một giá trị của ô nhiều giá trị; {value} = giá trị" },
   multiHint: { id: "work.approvals.amend.multi-hint", defaultMessage: "Chọn được nhiều giá trị — chọn thêm ở ô tìm, bấm × để bỏ.", description: "Gợi ý ô nhiều giá trị trên phiếu duyệt" },
@@ -162,6 +163,7 @@ function AmendField({ approvalId, field, value, edits, error, disabled, onChange
               })
             : t(MSG.noValue)}
         </span>
+        {field.prefilled && !changed && <span>{t(MSG.prefilled)}</span>}
         {changed && <span>{t(MSG.changed, { before: (field.multiple ? multiItems(before).map((v) => displayValue(field.labels, v)).join(", ") : displayValue(field.labels, before)) || t(MSG.empty) })}</span>}
         {field.multiple && <span>{t(fixedList ? MSG.multiTickHint : MSG.multiHint)}</span>}
         {off && !singlePicker && <Badge className="bg-status-warn-bg text-status-warn">{t(OFF_SUGGESTED_LABEL)}</Badge>}

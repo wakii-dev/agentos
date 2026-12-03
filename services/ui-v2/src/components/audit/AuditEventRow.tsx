@@ -13,7 +13,7 @@ export function AuditEventRow({ event }: { event: AuditEvent }) {
   const severity = auditEventSeverity(event.event_type);
   const label = auditEventLabel(event.event_type);
   const who = event.actor || t(MSG.system);
-  const view = describePayload(event.payload);
+  const view = describePayload(event.payload, undefined, event.event_type);
 
   return (
     <li className="relative">

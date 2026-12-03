@@ -1308,5 +1308,6 @@
   "work.approvals.page.count-more": "Showing {count} approvals — click Show more to see more",
   "work.approvals.page.more": "Show more",
   "work.approvals.page.more-loading": "Loading more…",
-  "work.approvals.state-filter.group": "Filter by status"
+  "work.approvals.state-filter.group": "Filter by status",
+  "work.approvals.amend.prefilled": "· Prefilled from the suggestion"
 }

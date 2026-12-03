@@ -37,7 +37,7 @@ import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
 import { Linkify } from "@/components/kb/Linkify";
 import { ApprovalAmendFields } from "@/components/approvals/ApprovalAmendFields";
 import {
-  amendmentProblemOf, changedAmendments, currentValue, editableInputsOf, unpickedTermError,
+  amendmentProblemOf, changedAmendments, currentValue, editableInputsOf, keptPrefilled, unpickedTermError,
   type ApprovalAmendments,
 } from "@/lib/approvalAmendments";
 import { REASON_NOTE_MIN, approvalStatusLabel, riskLabel, shownAtOf, type Approval } from "@/lib/approvalsApi";
@@ -64,6 +64,7 @@ export function ApprovalDecisionDialog({
   onClose: () => void;
   onDecide: (
     status: "approved" | "rejected", note: string, amendments?: ApprovalAmendments,
+    prefilled?: string[],
   ) => void;
   deciding?: boolean;
   errorMessage?: string;
@@ -133,8 +134,13 @@ export function ApprovalDecisionDialog({
       focusPicker(missingRequired[0].name);
       return;
     }
-    const amendments = status === "approved" ? changedAmendments(editable, edits) : {};
-    onDecide(status, note.trim(), Object.keys(amendments).length > 0 ? amendments : undefined);
+    // approval-card-prefill R-4/R-8: ô điền sẵn để nguyên cũng được gửi (phiếu duyệt đúng cái đang hiện)
+    const kept = status === "approved" ? keptPrefilled(editable, edits) : {};
+    const amendments = status === "approved" ? { ...kept, ...changedAmendments(editable, edits) } : {};
+    const prefilled = Object.keys(kept);
+    const sent = Object.keys(amendments).length > 0 ? amendments : undefined;
+    if (prefilled.length > 0) onDecide(status, note.trim(), sent, prefilled);
+    else onDecide(status, note.trim(), sent);
   }
 
   return (
