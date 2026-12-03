@@ -161,7 +161,7 @@
       "#2704 (2026-12-03, AMS chị Ngân): wf_ams_inc_19_1 2.10.0 + pack 0.7.28 + ams_w2_conclusions 1.49.0 — s00b_ticket_facts: ask_at = comment hỏi chứng từ gần nhất của AgentOS (đứng tên Monitor), proof_files = tệp Reporter đính SAU ask_at (AgentOS không đọc nội dung), proof / proof_text, first_check_date (ngày comment «Kiểm N đơn» đầu tiên của Monitor). s03a: no_payment thêm proof == 0; luật mới proof_received (proof == 1) → PL1.1 team Payment, Epic TADS-2778 (dòng bảng giống no_refund_line). s03c: dòng đơn «Reporter đã gửi chứng từ thanh toán (ảnh <tệp lúc giờ>). Nhờ team Payment đối soát giao dịch và tạo phiếu chi hoàn cọc cho đơn <mã> — nhờ [~PIC]»; handoff W1-02 1.57.0: start_on_conclusion = first_check_date hoặc 'today' ⇒ Start Date = ngày AgentOS kiểm lần đầu (ghi lại mỗi lượt vẫn cùng ngày); reject_asks_reporter + proof_note khi có proof_received ⇒ phiếu kết luận hiện tệp + giờ, AMS từ chối ⇒ comment hỏi lại Reporter theo lý do."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.28",
+    "pack_version": "0.7.29",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -11842,7 +11842,7 @@
         "health_data",
         "ticket_attachment"
       ],
-      "data_purpose": "Đọc ticket Jira bằng thông tin xác thực Jira của chủ quy trình (chỉ tên các tệp đính kèm để biết ticket đã có ảnh/clip lỗi chưa, và Monitor của ticket), rồi đọc đơn tiêm chủng trên RSA VAC (trạng thái, tổng tiền, số tiền của đợt, số còn lại, mã thanh toán, dòng mũi tiêm của đơn — không có thông tin khách hàng hay nhân viên) và thanh toán của mã đợt trên cổng thanh toán Long Châu (isPayment, phải thu, đã thu, còn lại), bằng phiên đăng nhập của Monitor ticket, để đối soát số tiền của đợt với số còn lại phía cổng thanh toán cho lỗi hoàn tất Pay_Core.0090x; chỉ đọc, không ghi Jira. Kết luận chỉ nói về dữ liệu tại thời điểm chạy lượt. Dòng mũi tiêm (lines[]) gắn với mã đơn nên tạm khai health_data (AD-9).",
+      "data_purpose": "Đọc ticket Jira bằng thông tin xác thực Jira của chủ quy trình (chỉ tên các tệp đính kèm để biết ticket đã có ảnh/clip lỗi chưa, và Monitor của ticket), rồi đọc đơn tiêm chủng trên RSA VAC (trạng thái, tổng tiền, số còn lại, mã thanh toán, dòng mũi tiêm của đơn — không có thông tin khách hàng hay nhân viên) và thanh toán của mã đợt trên cổng thanh toán Long Châu (isPayment, phải thu, đã thu, còn lại), bằng phiên đăng nhập của Monitor ticket, để kiểm tra ghi nhận thanh toán cho lỗi hoàn tất Pay_Core.0090x. Đối chiếu bổ sung với số còn lại phía cổng thanh toán chưa đủ số vì chưa xác nhận được nguồn số tiền của đợt. Chỉ đọc, không ghi Jira. Kết luận chỉ nói về dữ liệu tại thời điểm chạy lượt. Dòng mũi tiêm (lines[]) gắn với mã đơn nên tạm khai health_data (AD-9).",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_11_1.jsonl",
       "inputs": [
         {
@@ -12017,6 +12017,7 @@
           }
         },
         "s01a_get_vaccine_order_by_ticket": {
+          "title": "Tra RSA VAC — Trạng thái đơn, phương thức thanh toán và tổng tiền đơn (1.1)",
           "params": {
             "order_code": "${lookup.order_code}",
             "ticket_code": "${lookup.ticket_code}"
@@ -12057,7 +12058,6 @@
                 "typed": "${payment_code?}",
                 "status_name": "${s01a_get_vaccine_order_by_ticket.items.0.orderStatusName?}",
                 "total_bill": "${s01a_get_vaccine_order_by_ticket.items.0.totalBill?}",
-                "payment": "${s01a_get_vaccine_order_by_ticket.items.0.payment?}",
                 "deposited": "${s01a_get_vaccine_order_by_ticket.items.0.depositedAmount?}",
                 "remaining": "${s01a_get_vaccine_order_by_ticket.items.0.remainingAmount?}",
                 "payments": "${s01a_get_vaccine_order_by_ticket.items.0.orderPayments?}",
@@ -12134,7 +12134,7 @@
               },
               {
                 "as": "amount_rsa",
-                "expr": "col['payment']"
+                "expr": "None"
               },
               {
                 "as": "remaining_rsa",
@@ -12580,7 +12580,7 @@
           }
         }
       },
-      "version": "2.1.0"
+      "version": "2.1.1"
     },
     "wf_ams_inc_14_1": {
       "data_classes": [
