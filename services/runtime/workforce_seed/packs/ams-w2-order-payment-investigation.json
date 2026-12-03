@@ -641,7 +641,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.27",
+  "pack_version": "0.7.28",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -1518,6 +1518,23 @@
           "use_case": "INC-19.1"
         },
         {
+          "use_case": "INC-19.1",
+          "project": "TADS",
+          "conclusion": "proof_received",
+          "pl": "PL1.1",
+          "in_masterdata": true,
+          "labels": [
+            "PayNT"
+          ],
+          "team": "payment",
+          "priority": null,
+          "assignee": null,
+          "epic": "TADS-2778",
+          "requester_reply_result": "",
+          "requester_reply_cause": "",
+          "pl_classify_only": false
+        },
+        {
           "assignee": null,
           "conclusion": "ready",
           "epic": "TADS-1079",
@@ -1974,7 +1991,7 @@
           "use_case": "SR-02.2-VAC"
         }
       ],
-      "version": "1.48.0"
+      "version": "1.49.0"
     },
     {
       "columns": [
@@ -38741,7 +38758,11 @@
                   "monitor_email": "${s00m_monitor_email.email?}",
                   "order_code": "${order_code?}",
                   "order_codes_in": "${order_codes?}",
-                  "summary": "${s00a_jira_get_issue.summary?}"
+                  "summary": "${s00a_jira_get_issue.summary?}",
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "attachments": "${s00a_jira_get_issue.attachments?}",
+                  "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
+                  "monitor_name": "${s00a_jira_get_issue.monitor_name?}"
                 }
               ]
             },
@@ -38787,6 +38808,26 @@
                 {
                   "as": "lookup",
                   "expr": "[{'order_code': c, 'monitor_email': col['monitor_email']} for c in col['order_codes']] if col['has_monitor'] == 1 else []"
+                },
+                {
+                  "as": "ask_at",
+                  "expr": "(sorted([cell_text(map_value('created', c)) for c in (map_value('comments', col, []) or []) if c and cell_text(map_value('author_name', c)) != '' and cell_text(map_value('author_name', c)) == cell_text(map_value('monitor_name', col, '')) and regex_match(fold_text(cell_text(map_value('body', c))), 'chung tu')]) or [''])[-1]"
+                },
+                {
+                  "as": "proof_files",
+                  "expr": "[a for a in (map_value('attachments', col, []) or []) if a and cell_text(col['ask_at']) != '' and cell_text(map_value('author_name', a)) != '' and cell_text(map_value('author_name', a)) == cell_text(map_value('reporter_name', col, '')) and cell_text(map_value('created', a)) > cell_text(col['ask_at'])]"
+                },
+                {
+                  "as": "proof",
+                  "expr": "1 if len(col['proof_files']) > 0 else 0"
+                },
+                {
+                  "as": "proof_text",
+                  "expr": "join_text([cell_text(map_value('filename', a)) + ' lúc ' + text_replace(cell_text(map_value('created', a))[:16], 'T', ' ') for a in col['proof_files']], ', ')"
+                },
+                {
+                  "as": "first_check_date",
+                  "expr": "(sorted([cell_text(map_value('created', c))[:10] for c in (map_value('comments', col, []) or []) if c and cell_text(map_value('author_name', c)) != '' and cell_text(map_value('author_name', c)) == cell_text(map_value('monitor_name', col, '')) and regex_match(cell_text(map_value('body', c)), '^\\\\s*Kiểm \\\\d+ đơn')]) or [''])[0]"
                 }
               ]
             },
@@ -38992,7 +39033,8 @@
                   },
                   "rf_items": "${s02a_get_refund_by_order_code.items?}",
                   "rf_report": "${s02a_get_refund_by_order_code.report?}",
-                  "use_case": "INC-19.1"
+                  "use_case": "INC-19.1",
+                  "proof": "${s00b_ticket_facts.rows_derived.0.proof?}"
                 }
               ]
             },
@@ -39021,7 +39063,7 @@
                 },
                 {
                   "as": "facts",
-                  "expr": "[{**x, 'order_date': (([('0' + str(dd))[-2:] + '/' + ('0' + str(mm))[-2:] + '/' + str(yy) for d in [(int(x['order_code'][-13:]) + 25200000) // 86400000] for z in [d + 719468] for era in [z // 146097] for doe in [z - era * 146097] for yoe in [(doe - doe // 1460 + doe // 36524 - doe // 146096) // 365] for doy in [doe - (365 * yoe + yoe // 4 - yoe // 100)] for mp in [(5 * doy + 2) // 153] for dd in [doy - (153 * mp + 2) // 5 + 1] for mm in [mp + 3 if mp < 10 else mp - 9] for yy in [yoe + era * 400 + (1 if mm <= 2 else 0)]] or [''])[0] if regex_match(cell_text(x['order_code']), '^\\\\d{23}$') and int(x['order_code'][-13:]) >= 1000000000000 else ''), 'cancel_at': cell_text(map_value('modified', o)) if x['cancelled'] == 1 else '', 'cancel_by': cell_text(map_value('modified_by', o)) if x['cancelled'] == 1 else '', 'cancel_reason': cell_text(map_value('reason_cancel', o)) if x['cancelled'] == 1 else '', 'refund_amount': int(num(map_value('refundAmount', s))) if not_null(map_value('refundAmount', s)) else None, 'refund_partner': cell_text(map_value('partnerName', s)) or cell_text(map_value('paymentMethodName', s))} for x in (col['facts0'] or []) for o in [([y for y in (col['orders'] or []) if y['order_code'] == x['order_code']] or [None])[0]] for s in [([r['slip'] for r in col['rmap'] if r['order_code'] == x['order_code'] and r['r_failed'] == 0 and not_null(r['slip'])] or [None])[0]]]"
+                  "expr": "[{**x, 'proof': int(num(map_value('proof', col, 0)) or 0), 'order_date': (([('0' + str(dd))[-2:] + '/' + ('0' + str(mm))[-2:] + '/' + str(yy) for d in [(int(x['order_code'][-13:]) + 25200000) // 86400000] for z in [d + 719468] for era in [z // 146097] for doe in [z - era * 146097] for yoe in [(doe - doe // 1460 + doe // 36524 - doe // 146096) // 365] for doy in [doe - (365 * yoe + yoe // 4 - yoe // 100)] for mp in [(5 * doy + 2) // 153] for dd in [doy - (153 * mp + 2) // 5 + 1] for mm in [mp + 3 if mp < 10 else mp - 9] for yy in [yoe + era * 400 + (1 if mm <= 2 else 0)]] or [''])[0] if regex_match(cell_text(x['order_code']), '^\\\\d{23}$') and int(x['order_code'][-13:]) >= 1000000000000 else ''), 'cancel_at': cell_text(map_value('modified', o)) if x['cancelled'] == 1 else '', 'cancel_by': cell_text(map_value('modified_by', o)) if x['cancelled'] == 1 else '', 'cancel_reason': cell_text(map_value('reason_cancel', o)) if x['cancelled'] == 1 else '', 'refund_amount': int(num(map_value('refundAmount', s))) if not_null(map_value('refundAmount', s)) else None, 'refund_partner': cell_text(map_value('partnerName', s)) or cell_text(map_value('paymentMethodName', s))} for x in (col['facts0'] or []) for o in [([y for y in (col['orders'] or []) if y['order_code'] == x['order_code']] or [None])[0]] for s in [([r['slip'] for r in col['rmap'] if r['order_code'] == x['order_code'] and r['r_failed'] == 0 and not_null(r['slip'])] or [None])[0]]]"
                 },
                 {
                   "as": "n_orders",
@@ -39306,6 +39348,53 @@
                       "column": "bcq_refunded",
                       "op": "==",
                       "value": 0
+                    },
+                    {
+                      "column": "proof",
+                      "op": "==",
+                      "value": 1
+                    }
+                  ],
+                  "id": "proof_received",
+                  "reason": "Bước 4.2 → Bước 5: BCQ / RSA chưa ghi nhận thu tiền nhưng Reporter đã gửi chứng từ thanh toán sau khi AMS hỏi — AMS xem chứng từ rồi chuyển PL1.1 team Payment đối soát và tạo phiếu chi",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "read_failed",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "order_found",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "cancelled",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "has_refund",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "paid",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "bcq_refunded",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "proof",
+                      "op": "==",
+                      "value": 0
                     }
                   ],
                   "id": "no_payment",
@@ -39409,6 +39498,7 @@
                   "n_orders": "${s00b_ticket_facts.rows_derived.0.n_orders}",
                   "pl_in": "${pl?}",
                   "pl_rank": [
+                    "proof_received",
                     "no_refund_line"
                   ],
                   "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
@@ -39419,7 +39509,8 @@
                     "not_cancelled": "đơn chưa huỷ, nhờ {reporter} kiểm tra lại trạng thái đơn",
                     "order_not_found": "nhờ {reporter} kiểm tra lại mã đơn",
                     "order_read_failed": "chưa đọc được — AMS kiểm quyền xem của Monitor rồi chạy lại",
-                    "refund_line": "AR đã có phiếu chi — phản hồi {reporter} trạng thái phiếu"
+                    "refund_line": "AR đã có phiếu chi — phản hồi {reporter} trạng thái phiếu",
+                    "proof_received": "Reporter đã gửi chứng từ thanh toán (ảnh {proof}). Nhờ team Payment đối soát giao dịch và tạo phiếu chi hoàn cọc cho đơn"
                   },
                   "status_vi": {
                     "Cancelled": "Đơn hủy",
@@ -39438,7 +39529,9 @@
                     "0": "chờ duyệt",
                     "1": "đã duyệt",
                     "2": "bị từ chối duyệt"
-                  }
+                  },
+                  "proof_text": "${s00b_ticket_facts.rows_derived.0.proof_text?}",
+                  "first_check_date": "${s00b_ticket_facts.rows_derived.0.first_check_date?}"
                 }
               ]
             },
@@ -39499,7 +39592,7 @@
                 },
                 {
                   "as": "order_lines",
-                  "expr": "[('- Đơn ' + oc + ((', ngày mua ' + od) if od != '' else '') + ', ' + head + ' ⇒ ' + tail + ((' — đủ điều kiện chuyển Payment (Bước 4.4), AMS chuyển khi có chứng từ của đơn chưa ghi nhận thanh toán' if col['hold_step8'] == 1 else col['ask_pic']) if cid == 'no_refund_line' else '') + '.') for m in col['rows'] for f in [([x for x in (col['facts'] or []) if cell_text(map_value('order_code', x)) == cell_text(map_value('order_code', m))] or [None])[0]] for oc in [cell_text(map_value('order_code', m))] for od in [cell_text(map_value('order_date', f))] for cid in [cell_text(map_value('check_id', m))] for head in [(('trạng thái ' + cell_text(map_value(cell_text(map_value('status_name', f)), col['status_vi'] or {}, map_value('status_name', f))) + ((' lúc ' + cell_text(map_value('cancel_at', f))) if cell_text(map_value('cancel_at', f)) != '' else '') + ((' bởi user ' + cell_text(map_value('cancel_by', f))) if cell_text(map_value('cancel_by', f)) != '' else '') + ((' do ' + cell_text(map_value('cancel_reason', f))) if cell_text(map_value('cancel_reason', f)) != '' else '')) if (num(map_value('order_found', f)) or 0) == 1 else ('chưa đọc được' if (num(map_value('read_failed', f)) or 0) == 1 else 'RSA không trả đơn'))] for tail in [('AR có phiếu chi ' + cell_text(map_value(cell_text(map_value('refund_status', f)), map_value('refund_status_lc', col, {}) or {}, 'trạng thái ' + cell_text(map_value('refund_status', f)))) + ': ' + cell_text(map_value('refund_code', f)) + ((' hoàn ' + cell_text(map_value('refund_amount', f)) + 'đ') if not_null(map_value('refund_amount', f)) else '') + ((' qua đối tác ' + cell_text(map_value('refund_partner', f))) if cell_text(map_value('refund_partner', f)) != '' else '') + ', nhờ ' + col['mention'] + ' kiểm tra lại') if cid == 'refund_line' else text_replace(cell_text(map_value(cid, col['short_by_check'] or {}, map_value('reason', m))), '{reporter}', col['mention'])]]"
+                  "expr": "[('- Đơn ' + oc + ((', ngày mua ' + od) if od != '' else '') + ', ' + head + ' ⇒ ' + tail + ((' — đủ điều kiện chuyển Payment (Bước 4.4), AMS chuyển khi có chứng từ của đơn chưa ghi nhận thanh toán' if col['hold_step8'] == 1 else ((' ' + cell_text(map_value('order_code', m))) if cid == 'proof_received' else '') + col['ask_pic']) if cid in ('no_refund_line', 'proof_received') else '') + '.') for m in col['rows'] for f in [([x for x in (col['facts'] or []) if cell_text(map_value('order_code', x)) == cell_text(map_value('order_code', m))] or [None])[0]] for oc in [cell_text(map_value('order_code', m))] for od in [cell_text(map_value('order_date', f))] for cid in [cell_text(map_value('check_id', m))] for head in [(('trạng thái ' + cell_text(map_value(cell_text(map_value('status_name', f)), col['status_vi'] or {}, map_value('status_name', f))) + ((' lúc ' + cell_text(map_value('cancel_at', f))) if cell_text(map_value('cancel_at', f)) != '' else '') + ((' bởi user ' + cell_text(map_value('cancel_by', f))) if cell_text(map_value('cancel_by', f)) != '' else '') + ((' do ' + cell_text(map_value('cancel_reason', f))) if cell_text(map_value('cancel_reason', f)) != '' else '')) if (num(map_value('order_found', f)) or 0) == 1 else ('chưa đọc được' if (num(map_value('read_failed', f)) or 0) == 1 else 'RSA không trả đơn'))] for tail in [('AR có phiếu chi ' + cell_text(map_value(cell_text(map_value('refund_status', f)), map_value('refund_status_lc', col, {}) or {}, 'trạng thái ' + cell_text(map_value('refund_status', f)))) + ': ' + cell_text(map_value('refund_code', f)) + ((' hoàn ' + cell_text(map_value('refund_amount', f)) + 'đ') if not_null(map_value('refund_amount', f)) else '') + ((' qua đối tác ' + cell_text(map_value('refund_partner', f))) if cell_text(map_value('refund_partner', f)) != '' else '') + ', nhờ ' + col['mention'] + ' kiểm tra lại') if cid == 'refund_line' else text_replace(text_replace(cell_text(map_value(cid, col['short_by_check'] or {}, map_value('reason', m))), '{reporter}', col['mention']), '{proof}', cell_text(map_value('proof_text', col, '')))]]"
                 },
                 {
                   "as": "conclusion_sentence",
@@ -39516,6 +39609,18 @@
                 {
                   "as": "handoff_skip_narrative",
                   "expr": "True"
+                },
+                {
+                  "as": "handoff_start",
+                  "expr": "cell_text(map_value('first_check_date', col, '')) or 'today'"
+                },
+                {
+                  "as": "handoff_reject_ask",
+                  "expr": "True if col['has_pl'] == 1 and len([m for m in col['rows'] if cell_text(map_value('check_id', m)) == 'proof_received']) > 0 else None"
+                },
+                {
+                  "as": "handoff_proof_note",
+                  "expr": "('\\n\\nReporter đã gửi chứng từ thanh toán: ' + cell_text(map_value('proof_text', col, '')) + ' — AMS mở ảnh trên ticket để xác nhận trước khi duyệt.') if col['has_pl'] == 1 and len([m for m in col['rows'] if cell_text(map_value('check_id', m)) == 'proof_received']) > 0 else None"
                 }
               ]
             },
@@ -39555,7 +39660,10 @@
                 "pl": "${s03c_ticket_text.rows_derived.0.handoff_pl?}",
                 "project_key": "${project_key}",
                 "skip_narrative": "${s03c_ticket_text.rows_derived.0.handoff_skip_narrative?}",
-                "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}"
+                "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}",
+                "start_on_conclusion": "${s03c_ticket_text.rows_derived.0.handoff_start?}",
+                "reject_asks_reporter": "${s03c_ticket_text.rows_derived.0.handoff_reject_ask?}",
+                "proof_note": "${s03c_ticket_text.rows_derived.0.handoff_proof_note?}"
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
@@ -39604,7 +39712,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.9.0"
+      "version": "2.10.0"
     },
     {
       "data_classes": [

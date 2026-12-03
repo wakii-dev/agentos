@@ -33,7 +33,7 @@ APPROVAL_FINGERPRINTS = {
     "s05h_chat_approval": "6abab7cbcbe8ead17b199e82ab6fcecfb5ab2c23feeee7b668288517943fcd06",
     "s05t_confirm_approval": "402b620b90fce4339500256509b5a04082470cde77d66358541d369961caeea0",
     "s05a_assign_approval": "a2464fbd0f6477bf99256e262a04816d6ab58cfa9fce4f5b27b725c98c72d46e",
-    "s05c_conclusion_approval": "bf27cd00429b1915e6bd5cd9cd121f0f98886bcbcd02092f8827ce673ebed995",
+    "s05c_conclusion_approval": "6ba90f7cb6b4c6c3e752a627c4ef4f6087381cebfa70241b81c66e1411c35bd3",  # #2704: summary + proof_note, on_reject + ask
 }
 
 
@@ -108,7 +108,7 @@ def test_both_drafting_steps_use_1_1_0_and_nothing_else_does():
             if s.get("skill_ref", {}).get("skill_id") == "text_draft"}
     assert refs == {"s04_narrative": "1.1.0", "s04k_conclusion_narrative": "1.1.0"}
     assert _w1_02()["steps"] and next(w for w in base._pack()["workflows"]
-                                      if w["id"] == "wf_ams_w1_02")["version"] == "1.56.0"
+                                      if w["id"] == "wf_ams_w1_02")["version"] == "1.57.0"
 
 
 def test_overlay_and_draft_pin_the_same_text_draft_as_the_finished_pack():

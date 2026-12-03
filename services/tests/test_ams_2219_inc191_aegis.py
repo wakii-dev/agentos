@@ -84,7 +84,7 @@ def test_moved_to_w2_as_the_fragment_long_chau_only_read_only_as_the_monitor():
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.9.0" and wf["status"] == "published"  # 2.9.0: comment mỗi đơn một dòng theo mẫu AMS + ảnh mọi nhánh (#2699); 2.8.2: BCQ chưa đọc ⇒ read_failed; 2.8.1: ảnh bằng chứng thêm cột Báo cáo quỹ; 2.8.0: Báo cáo quỹ «Chi tiền hủy cọc» ⇒ bcq_refunded Bước 8 (#2645); 2.7.0: Bước 4.2 đọc Báo cáo quỹ lc-fund-report-read (#2645); 2.6.0: ticket có cả no_payment lẫn no_refund_line ⇒ Bước 8 thắng, chưa chuyển Payment (#2642); 2.5.1: paid theo cờ isPayment (rà !957); 2.5.0: đơn huỷ chưa ghi nhận thanh toán ⇒ no_payment → Bước 8 (#2632, TADS-67959); 2.4.0 (2.4.1 ảnh tiếng Việt): trạng thái RSA tiếng Việt, tag Assignee team, bỏ dòng Đính kèm (#2588); 2.3.0: comment gọn + tag người báo, ảnh ghi rõ bảng tóm tắt (#2569); 2.2.1: ảnh AR lỗi ghi «Chưa đọc được»; 2.2.0: ảnh RSA + AR, Epic, comment gọn (#2484); #2367 (code in name); 2.1.2: + voucher_code (handoff_only, #2414); 2.1.0: Monitor do người chạy chọn (#2218); 2.0.1: #2259 single_card  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert wf["version"] == "2.10.0" and wf["status"] == "published"  # 2.9.0: comment mỗi đơn một dòng theo mẫu AMS + ảnh mọi nhánh (#2699); 2.8.2: BCQ chưa đọc ⇒ read_failed; 2.8.1: ảnh bằng chứng thêm cột Báo cáo quỹ; 2.8.0: Báo cáo quỹ «Chi tiền hủy cọc» ⇒ bcq_refunded Bước 8 (#2645); 2.7.0: Bước 4.2 đọc Báo cáo quỹ lc-fund-report-read (#2645); 2.6.0: ticket có cả no_payment lẫn no_refund_line ⇒ Bước 8 thắng, chưa chuyển Payment (#2642); 2.5.1: paid theo cờ isPayment (rà !957); 2.5.0: đơn huỷ chưa ghi nhận thanh toán ⇒ no_payment → Bước 8 (#2632, TADS-67959); 2.4.0 (2.4.1 ảnh tiếng Việt): trạng thái RSA tiếng Việt, tag Assignee team, bỏ dòng Đính kèm (#2588); 2.3.0: comment gọn + tag người báo, ảnh ghi rõ bảng tóm tắt (#2569); 2.2.1: ảnh AR lỗi ghi «Chưa đọc được»; 2.2.0: ảnh RSA + AR, Epic, comment gọn (#2484); #2367 (code in name); 2.1.2: + voucher_code (handoff_only, #2414); 2.1.0: Monitor do người chạy chọn (#2218); 2.0.1: #2259 single_card  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     assert json.loads(FRAGMENT.read_text("utf-8"))["workflow"] == wf  # the shipped one IS the fragment
     assert all(w["id"] != WF for w in _pack(W3)["workflows"])
     assert "workflow:" + WF in pack["intent_labels"] and pack_v2.workflow_scope(pack, WF) == ["long_chau"]
@@ -147,25 +147,30 @@ def test_a_slip_is_a_refund_code_and_its_status_name_is_the_step_s_data():
 def test_the_rules_conclude_exactly_once_on_every_reachable_order_fact():
     rules = _steps()["s03a_detect"]["params"]["rules"]
     seen = set()
-    for failed, found, cancelled, has_refund, paid, refunded in itertools.product((0, 1), repeat=6):
+    for failed, found, cancelled, has_refund, paid, refunded, proof in itertools.product((0, 1), repeat=7):
         if (not found and (cancelled or has_refund or paid or refunded)) or (not cancelled and (has_refund or refunded)):
             continue
         fact = {"read_failed": failed, "order_found": found, "cancelled": cancelled, "has_refund": has_refund,
-                "paid": paid, "bcq_refunded": refunded}
+                "paid": paid, "bcq_refunded": refunded, "proof": proof}
         fired = _fires(rules, fact)
         assert len(fired) == 1, (fact, fired)
         seen.update(fired)
     assert seen == {r["id"] for r in rules} == {
         "order_read_failed", "order_not_found", "not_cancelled", "refund_line", "no_refund_line", "no_payment",
-        "bcq_refunded"}
+        "bcq_refunded", "proof_received"}  # #2704: Reporter sent a payment proof after the ask
     # #2632 (TADS-67959): cancelled, no AR slip and no payment on the order ⇒ Bước 8 (ask for the payment proof),
     # never Bước 5 Payment; an AR slip still wins whatever the payment says
-    assert _fires(rules, {"read_failed": 0, "order_found": 1, "cancelled": 1, "has_refund": 0, "paid": 0, "bcq_refunded": 0}) == ["no_payment"]
-    assert _fires(rules, {"read_failed": 0, "order_found": 1, "cancelled": 1, "has_refund": 0, "paid": 1, "bcq_refunded": 0}) == ["no_refund_line"]
-    assert _fires(rules, {"read_failed": 0, "order_found": 1, "cancelled": 1, "has_refund": 1, "paid": 0, "bcq_refunded": 0}) == ["refund_line"]
+    assert _fires(rules, {"read_failed": 0, "order_found": 1, "cancelled": 1, "has_refund": 0, "paid": 0, "bcq_refunded": 0, "proof": 0}) == ["no_payment"]
+    assert _fires(rules, {"read_failed": 0, "order_found": 1, "cancelled": 1, "has_refund": 0, "paid": 1, "bcq_refunded": 0, "proof": 0}) == ["no_refund_line"]
+    assert _fires(rules, {"read_failed": 0, "order_found": 1, "cancelled": 1, "has_refund": 1, "paid": 0, "bcq_refunded": 0, "proof": 0}) == ["refund_line"]
     # #2645 2.8.0: Báo cáo quỹ «Chi tiền hủy cọc» while AR has no slip ⇒ Bước 8, never Payment
     assert _fires(rules, {"read_failed": 0, "order_found": 1, "cancelled": 1, "has_refund": 0, "paid": 1,
-                          "bcq_refunded": 1}) == ["bcq_refunded"]
+                          "bcq_refunded": 1, "proof": 1}) == ["bcq_refunded"]
+    # #2704: no payment on record but the Reporter attached a proof after the ask ⇒ AMS checks it, then Payment
+    assert _fires(rules, {"read_failed": 0, "order_found": 1, "cancelled": 1, "has_refund": 0, "paid": 0, "bcq_refunded": 0,
+                          "proof": 1}) == ["proof_received"]
+    assert _fires(rules, {"read_failed": 0, "order_found": 1, "cancelled": 1, "has_refund": 1, "paid": 0, "bcq_refunded": 0,
+                          "proof": 1}) == ["refund_line"]
     reason = {r["id"]: r["reason"] for r in rules}
     assert reason["no_refund_line"].startswith("Bước 4.4 → Bước 5")
     for rid in ("order_not_found", "not_cancelled", "refund_line", "no_payment"):
@@ -174,10 +179,11 @@ def test_the_rules_conclude_exactly_once_on_every_reachable_order_fact():
 
 def test_no_slip_routes_to_pl1_1_team_payment_and_a_typed_pl_wins():
     table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.48.0"  # 1.48.0: INC-24.1 assigned_after_push (#2536); 1.38.0: INC-21.1 cột pl_classify_only, kết luận không lỗi PL Data (#2515); 1.37.0: INC-06.1 carrier_mismatch / carrier_match + PL1.1 team shipment (#2499); 1.36.0: SR-22.1 order_read team rsa_offline (#2485); 1.35.0: INC-19.1 epic TADS-2778 (#2484); 1.34.0: SR-22.1 every conclusion + reply_* (#2132); 1.33.0: SR-24.01 orphan_book / book_has_transactions PL5.2 (#2377); 1.32.0: + SR-13.1 system_sent / need_info TADS / VADS (#2172); 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395); 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); #2205 SR-24.01 rows (above ci 1.22.0 = SR-13.1 #2172)
+    assert table["version"] == "1.49.0"  # 1.48.0: INC-24.1 assigned_after_push (#2536); 1.38.0: INC-21.1 cột pl_classify_only, kết luận không lỗi PL Data (#2515); 1.37.0: INC-06.1 carrier_mismatch / carrier_match + PL1.1 team shipment (#2499); 1.36.0: SR-22.1 order_read team rsa_offline (#2485); 1.35.0: INC-19.1 epic TADS-2778 (#2484); 1.34.0: SR-22.1 every conclusion + reply_* (#2132); 1.33.0: SR-24.01 orphan_book / book_has_transactions PL5.2 (#2377); 1.32.0: + SR-13.1 system_sent / need_info TADS / VADS (#2172); 1.31.0: SR-22.2 team rsa_offline (#2433); 1.30.0: INC-06.1 order_shipment_mismatch row removed (#2417); 1.29.0: INC-13.1 PL1.1 + epic TADS-1079 (#2416); 1.28.0: + INC-06.1 order_shipment_mismatch (#2414); 1.27.0: INC-03.x epic TADS-18205 (#2383); 1.26.0: ci (#2395); 1.25.0: + column epic (#2334); 1.24.0: + INC-06.1 rsa_shipment_mismatch / shipment_missing (#2025); #2205 SR-24.01 rows (above ci 1.22.0 = SR-13.1 #2172)
     assert [(r["conclusion"], r["pl"], r["team"], r["labels"], r["epic"]) for r in table["rows"] if r["use_case"] == "INC-19.1"] == [
-        ("no_refund_line", "PL1.1", "payment", ["PayNT"], "TADS-2778")]  # #2484: Epic 1.6.4.AMS
-    assert _steps()["s03c_ticket_text"]["inputs"]["rows"][0]["pl_rank"] == ["no_refund_line"]
+        ("no_refund_line", "PL1.1", "payment", ["PayNT"], "TADS-2778"),  # #2484: Epic 1.6.4.AMS
+        ("proof_received", "PL1.1", "payment", ["PayNT"], "TADS-2778")]  # #2704: same Payment row, AMS confirmed in chat
+    assert _steps()["s03c_ticket_text"]["inputs"]["rows"][0]["pl_rank"] == ["proof_received", "no_refund_line"]
     mapped = [{"order_code": "A", "check_id": "refund_line", "pl": "", "reason": "Bước 8"},
               {"order_code": "B", "check_id": "no_refund_line", "pl": "PL1.1", "team": "payment", "labels": ["PayNT"],
                "reason": "Bước 5"}]
@@ -361,3 +367,42 @@ def test_2699_one_line_per_order_in_the_ams_template_and_the_image_on_every_bran
         "(giao dịch / sao kê) để AMS kiểm tra tiếp."]
     assert "PMH 20k" not in got["ticket_note"] and "Báo cáo quỹ:" not in got["ticket_note"]
     assert got["evidence_files"] == [{"ref": "ref-1", "filename": text["evidence_filename"]}]
+
+
+def test_2704_a_proof_attached_after_the_ask_goes_to_payment_through_the_ams_card():
+    """#2704 (AMS chị Ngân, TADS-68149): the Reporter attaches a file AFTER AgentOS's comment asking for a payment
+    proof ⇒ proof_received → PL1.1 team Payment; the card shows the files; a rejection asks the Reporter again (W1-02);
+    Start Date = the day of AgentOS's first «Kiểm N đơn» comment. AgentOS never reads the file."""
+    ask = {"author_name": "106123", "created": "2026-12-03T13:49:42.208+0700",
+           "body": "Kiểm 2 đơn:\n- Đơn … ⇒ BCQ, chi tiết đơn hàng RSA chưa ghi nhận line thu, nhờ [~70480] cung cấp thêm chứng từ đã thanh toán"}
+    before = {"filename": "cu.png", "author_name": "70480", "created": "2026-12-03T10:00:00.000+0700"}
+    after = {"filename": "screenshot-1.png", "author_name": "70480", "created": "2026-12-03T13:58:30.000+0700"}
+    other = {"filename": "ams.png", "author_name": "106123", "created": "2026-12-03T14:00:00.000+0700"}
+    base = {"description": "Đơn 80202858161794997035707", "summary": "x", "max_orders": 10, "monitor_email": "m@x",
+            "order_code": None, "order_codes_in": None, "reporter_name": "70480", "monitor_name": "106123"}
+    got = _derive("s00b_ticket_facts", {**base, "comments": [ask], "attachments": [before, after, other]})
+    assert (got["proof"], got["proof_text"], got["first_check_date"]) == (1, "screenshot-1.png lúc 2026-12-03 13:58", "2026-12-03")
+    # no ask yet ⇒ an attachment is not a proof; a file sent before the ask is not one either
+    assert _derive("s00b_ticket_facts", {**base, "comments": [], "attachments": [after]})["proof"] == 0
+    assert _derive("s00b_ticket_facts", {**base, "comments": [ask], "attachments": [before, other]})["proof"] == 0
+    text = _steps()["s03c_ticket_text"]["inputs"]["rows"][0]
+    fact = {"order_code": "80202858161794997035707", "order_found": 1, "read_failed": 0, "cancelled": 1, "status_name": "Cancelled",
+            "order_date": "18/11/2026", "cancel_at": "2026-11-18 17:23", "cancel_by": "42109", "cancel_reason": "Khách huỷ"}
+    out = _derive("s03c_ticket_text", {**text, "facts": [fact], "issue_key": "TADS-68149", "n_orders": 1, "n_dropped": 0,
+                                       "pl_in": None, "reporter_name": "70480", "evidence_ref": "ref-1",
+                                       "team_pic": [{"project": "TADS", "team": "payment", "assignee": "KhiemHT"}],
+                                       "proof_text": got["proof_text"], "first_check_date": got["first_check_date"],
+                                       "mapped": [{"order_code": fact["order_code"], "check_id": "proof_received", "pl": "PL1.1",
+                                                   "team": "payment", "labels": ["PayNT"], "epic": "TADS-2778", "reason": ""}]})
+    assert out["order_lines"] == [
+        "- Đơn 80202858161794997035707, ngày mua 18/11/2026, trạng thái Đơn hủy lúc 2026-11-18 17:23 bởi user 42109 do Khách "
+        "huỷ ⇒ Reporter đã gửi chứng từ thanh toán (ảnh screenshot-1.png lúc 2026-12-03 13:58). Nhờ team Payment đối soát "
+        "giao dịch và tạo phiếu chi hoàn cọc cho đơn 80202858161794997035707 — nhờ anh/chị [~KhiemHT] kiểm tra giúp."]
+    assert (out["handoff_pl"], out["handoff_team"], out["handoff_epic"]) == ("PL1.1", "payment", "TADS-2778")
+    assert (out["handoff_start"], out["handoff_reject_ask"]) == ("2026-12-03", True)
+    assert "screenshot-1.png lúc 2026-12-03 13:58" in out["handoff_proof_note"]
+    hand = _steps()["s03d_handoff"]["params"]["handoff_inputs"]
+    assert {k: hand[k] for k in ("start_on_conclusion", "reject_asks_reporter", "proof_note")} == {
+        "start_on_conclusion": "${s03c_ticket_text.rows_derived.0.handoff_start?}",
+        "reject_asks_reporter": "${s03c_ticket_text.rows_derived.0.handoff_reject_ask?}",
+        "proof_note": "${s03c_ticket_text.rows_derived.0.handoff_proof_note?}"}
