@@ -1,4 +1,4 @@
-# Pipeline phát hành RAI Cowork (macOS qua Jenkins · Windows tay)
+# Pipeline phát hành RAI Cowork (macOS và iOS qua Jenkins · Windows tay)
 
 > **Đối tượng:** DevOps · **Nguồn:** spec `docs/specs/cowork-release-pipeline.html` (R-1…R-14, §Design 3, 4, 5, 9, 12, 13, 18; #1960), ADR `docs/roadmap/decisions/0109-desktop-release-native-runners.md`, `infra/jenkins/cowork-release-ci.Jenkinsfile`, `scripts/cowork-release.sh`, `scripts/ci/cowork-*.sh`, `scripts/cowork/feed-upload.sh`
 > Phần **A** là đường macOS kênh `ci` (Jenkins). Phần **B** (từ mục "Windows" trở xuống) là đường Windows tay, giữ nguyên.
@@ -229,9 +229,69 @@ VersionName = version của app (`x.y.z`); VersionCode = số build Jenkins (`BU
 
 Kênh `prod` và AppId prod cố định trong file, không phải tham số; job ci cũng cố định AppId ci. `COWORK_APPCENTER_URL` đã có mặc định; xoá trống ⇒ đỏ ngay stage 1. Tham số chỉ hiện sau lần chạy đầu của job. Prod chưa có feed updater: người dùng lấy bản mới từ App Center.
 
+## A14. Job iOS kênh ci và prod (spec R-19, R-20, §Design 23, 24; #2710)
+
+Hai job riêng, không có uat:
+
+| Job | File | Nhánh mặc định | Bundle | App Center AppId |
+|---|---|---|---|---|
+| **`cowork-release-ci-ios`** | `infra/jenkins/cowork-release-ci-ios.Jenkinsfile` | `ci` | `vn.frt.raicowork.ci` | ci, cố định trong file |
+| **`cowork-release-prod-ios`** | `infra/jenkins/cowork-release-prod-ios.Jenkinsfile` | `main` | `vn.frt.raicowork` | prod, cố định trong file |
+
+Tên job phải kết thúc đúng như cột Job: bốn file `cowork-release-{ci,prod}` và `cowork-release-{ci,prod}-ios` từ chối job không phải của mình (`release_job_mismatch`). Pipeline from SCM, cùng repo, Build with Parameters như job macOS, không webhook. Agent `MacStudio-iOS-Agent`. Chỉ App Center: không feed S3, không khoá updater, không notary.
+
+Stage: `0 · source` → `1 · checks` (`cowork-tauri-checks.sh`) → `2 · build iOS` (`scripts/ci/cowork-ios-build.sh --channel ci|prod`, bind `MATCH_PASSWORD`, `post { always }` chạy `--cleanup`) → `3 · App Center` (`cowork-appcenter.sh` với `COWORK_APPCENTER_ARTIFACT=ios`, không credential; dry-run chỉ `--plan`). Artifact: `out/rai-cowork-<version>-ios.ipa`, `out/ios-build-evidence.json`, `out/appcenter-evidence.json`.
+
+| Tham số | Mặc định | Ghi chú |
+|---|---|---|
+| `COWORK_RELEASE_BRANCH` | `ci` (job ci) / `main` (job prod) | |
+| `COWORK_RELEASE_DRY_RUN` | `1` | chỉ `0` mới đăng bản lên App Center; stage build vẫn chạy thật và archive `.ipa` |
+| `COWORK_APPCENTER_URL` | `http://uat-app-center-be.lc.frt.local` | như job macOS (OQ-28) |
+| `COWORK_APPCENTER_OS_ID` | OsId iOS (giá trị job mobile dùng) | |
+| `COWORK_RELEASE_NOTES` | rỗng | |
+| `COWORK_APPCENTER_FORCE` | `0` | |
+
+VersionCode = `BUILD_NUMBER` của job = `CFBundleVersion` trong `.ipa` (đặt qua `bundle.iOS.bundleVersion`; `CFBundleShortVersionString` = version của app). Stage 3 đọc `build_number` trong `ios-build-evidence.json`, khác `BUILD_NUMBER` của lần chạy ⇒ `appcenter_build_mismatch` (đừng chạy lại riêng stage 3, build lại).
+
+**Ký bằng fastlane match (R-20, như job mobile trên agent này).** Script chạy `fastlane match enterprise --readonly` trên repo certificates của nhóm mobile (`mobile-team/devops/fastlane/certificates`, nhánh `enterprise`, team `44KB27KZ38`, đúng một app identifier của kênh). Readonly: không tạo, không thu hồi cert hay profile. Match nhập cert In-House vào keychain login của user agent và đặt profile `match InHouse <bundle>` vào thư mục profile của Xcode (`~/Library/Developer/Xcode/UserData/Provisioning Profiles` với Xcode 16+, `~/Library/MobileDevice/Provisioning Profiles` với Xcode cũ hơn; script đọc cả hai) (như job mobile). Script sửa `gen/apple/project.yml` sang ký tay bằng profile đó và identity `iPhone Distribution`, chạy lại `xcodegen`, ghi `ExportOptions.plist` (`enterprise`, `manual`, `provisioningProfiles`, `signingCertificate`), không dùng keychain tạm của tauri.
+
+**Credential (IT, phạm vi hai job này):**
+
+| ID | Loại | Biến | Nội dung |
+|---|---|---|---|
+| `cowork-ios-match-password` | Secret text | `MATCH_PASSWORD` | mật khẩu giải mã repo match — **chính secret job mobile đang dùng** (B 2026-12-03). IT bind secret đó dưới id này, hoặc báo id có sẵn để sửa hằng `MATCH_CREDENTIAL_ID` ở đầu hai Jenkinsfile (OQ-37) |
+
+Quyền đọc git repo certificates: job mobile clone repo này bằng quyền git có sẵn trên agent (không qua credential Jenkins); job Cowork chạy cùng user nên dùng chung (OQ-37 xác nhận). Không còn 3 credential `cowork-ios-dist-p12`, `cowork-ios-dist-p12-password`, `cowork-ios-profile-ci` của bản trước.
+
+**Nhóm mobile (một lần, OQ-36):** bật iOS cho App ID `vn.frt.raicowork.ci` và `vn.frt.raicowork` (team `44KB27KZ38`), chạy `fastlane match enterprise` (không readonly) cho hai bundle đó để repo có profile `match InHouse vn.frt.raicowork.ci` và `match InHouse vn.frt.raicowork`.
+
+**Rủi ro còn lại (spec §Design 24):** (1) cert In-House nằm lâu dài trong keychain login của agent (đã như vậy cho các app mobile); (2) ai có quyền Build hai job này gián tiếp dùng được cert của các app mobile, cùng mức với job mobile; (3) hai job chạy match cùng lúc trên một keychain: chưa kiểm; (4) keychain login bị khoá khi Jenkins vào agent qua SSH thì Xcode không ký được (`ios_build_failed`) — job mobile mở khoá thế nào thì job Cowork cần giống vậy (OQ-37).
+
+**Công cụ trên Mac (một lần, người làm):** `bash scripts/ci/cowork-tools.sh --install` cài thêm xcodegen 2.48.0 vào `~/cowork-tools` (sha256 ghim). `fastlane`, `pod` (CocoaPods) và `idevicesyslog` (libimobiledevice) là của nhóm mobile, phải có sẵn trên PATH của agent; job **không** chạy `brew`/`gem`, thiếu thì dừng `tool_missing`. Rust target `aarch64-apple-ios` cũng do `--install` thêm vào rustup của `~/cowork-tools`; job không tải gì, thiếu thì `tool_missing`. Bước Xcode "Build Rust Code" không nhận `RUSTUP_HOME`, nên script đặt thư mục `bin` của toolchain lên đầu `PATH`.
+
+**Mã lỗi của `cowork-ios-build.sh`:**
+
+| Mã | Nghĩa | Làm gì |
+|---|---|---|
+| `match_password_missing` | `MATCH_PASSWORD` chưa bind hoặc rỗng | kiểm credential trên |
+| `match_failed` | `fastlane match --readonly` lỗi | thường do repo chưa có profile của bundle (OQ-36) hoặc agent không đọc được repo; đọc log match |
+| `match_profile_missing` | sau match không có profile `match InHouse <bundle>` hợp lệ (đúng team, bundle, In-House, còn hạn) | nhóm mobile chạy lại match cho bundle đó |
+| `tauri_signing_env_set` | job có `IOS_CERTIFICATE` / `IOS_MOBILE_PROVISION` / `IOS_CERTIFICATE_PASSWORD` | gỡ biến đó: iOS chỉ ký bằng match |
+| `signing_config_missing` | dự án Xcode sinh ra không ký tay bằng profile match | template tauri đổi; xem `gen/apple/project.yml` |
+| `channel_key_in_build_job` | job có biến khoá updater/S3/notary | gỡ credential đó khỏi job |
+| `tool_missing` | thiếu công cụ | xem đoạn công cụ ở trên |
+| `build_number_invalid` / `build_channel_invalid` | đầu vào sai | — |
+| `frontend_build_failed` | `npm run build` của app hoặc extension lỗi | đọc log phía trên |
+| `ios_init_failed` / `ios_build_failed` | `tauri ios init`, `xcodegen` hoặc `tauri ios build` lỗi | đọc log Xcode phía trên |
+| `secret_file_left` | `--cleanup` thấy file bí mật trong `out/` | xoá tay, báo người giữ chứng chỉ |
+| `appcenter_build_mismatch` (stage 3) | `.ipa` build ở lần chạy khác | chạy lại cả job |
+| `ipa_missing` / `ipa_ambiguous` / `ipa_invalid` / `ipa_signature_invalid` / `ipa_profile_missing` / `ipa_mismatch` | `.ipa` không đúng sau khi giải nén | không đăng; đọc lý do |
+
+**Chưa có:** đăng nhập trên iOS (redirect loopback không chạy trên iOS; spec OQ-35, #2713). Bản đầu cài và mở được, chưa đăng nhập được (B 2026-12-03).
+
 ## A11. Chưa chốt (không đoán)
 
-OQ-15 đã chốt (không dùng agent Linux, B 2026-11-20; đường Vault không còn áp dụng) · OQ-16 đóng gói credential notary · OQ-17 đã chốt (keychain `build`) · OQ-18 một phần (cùng user với job mobile; lock không còn cần; còn mở: cùng user macOS với job mobile) · OQ-21 ai cấp credential `cowork-build-keychain` · OQ-22 mật khẩu keychain mobile lộ trong log của họ · OQ-19 Jenkinsfile trong repo hay shared library · OQ-11 route feed mới, OQ-12 tên credential khoá mới · OQ-13 bằng chứng gỡ khoá cũ · OQ-23 AppId App Center · OQ-24 OsId macOS và `.zip` có được nhận không · OQ-25 App Center không-prod hay prod cho ci · OQ-26 tự cập nhật trong app. Cấu hình phía IT: ITBU-12603.
+OQ-15 đã chốt (không dùng agent Linux, B 2026-11-20; đường Vault không còn áp dụng) · OQ-16 đóng gói credential notary · OQ-17 đã chốt (keychain `build`) · OQ-18 một phần (cùng user với job mobile; lock không còn cần; còn mở: cùng user macOS với job mobile) · OQ-21 ai cấp credential `cowork-build-keychain` · OQ-22 mật khẩu keychain mobile lộ trong log của họ · OQ-19 Jenkinsfile trong repo hay shared library · OQ-11 route feed mới, OQ-12 tên credential khoá mới · OQ-13 bằng chứng gỡ khoá cũ · OQ-23 AppId App Center · OQ-24 OsId macOS và `.zip` có được nhận không · OQ-25 App Center không-prod hay prod cho ci · OQ-26 tự cập nhật trong app · OQ-34 iOS trên App Center · OQ-35 đăng nhập iOS · OQ-36 profile match của hai bundle Cowork · OQ-37 credential id `MATCH_PASSWORD` và quyền đọc repo certificates · OQ-38 tên job prod iOS. Cấu hình phía IT: ITBU-12603.
 
 ---
 

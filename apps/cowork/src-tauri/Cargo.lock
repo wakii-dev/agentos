@@ -721,12 +721,14 @@ dependencies = [
 name = "cowork"
 version = "0.1.22"
 dependencies = [
+ "apple-native-keyring-store",
  "base64 0.23.1",
  "chrono",
  "ed25519-dalek",
  "futures-util",
  "hyper-util",
  "keyring",
+ "keyring-core",
  "libc",
  "minisign-verify",
  "rand 0.10.3",

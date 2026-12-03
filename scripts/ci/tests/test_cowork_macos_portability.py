@@ -15,6 +15,7 @@ SCRIPTS = [
     "scripts/ci/cowork-env.sh",
     "scripts/ci/cowork-tools.sh",
     "scripts/ci/cowork-macos-build.sh",
+    "scripts/ci/cowork-ios-build.sh",
     "scripts/ci/cowork-publish.sh",
     "scripts/ci/cowork-appcenter.sh",
     "scripts/ci/cowork-tauri-checks.sh",
