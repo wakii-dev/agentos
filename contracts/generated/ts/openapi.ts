@@ -11583,6 +11583,14 @@ export interface components {
             inputs?: {
                 [key: string]: unknown;
             };
+            /**
+             * @description Re-run this FINISHED shift (spec run-rerun D-1). The server loads it under
+             *     the same access gate as reading it (404 unknown / 403 not visible / 422
+             *     another workflow / 409 not finished), checks and freezes the new shift's
+             *     relative values against that shift's parameter clock, and stamps the link
+             *     server-side. Inputs are still checked against the current workflow.
+             */
+            rerun_of?: string | null;
             workflow_id: string;
             /**
              * @description Pin this shift to an EXACT workflow version. Optional (pin handoff

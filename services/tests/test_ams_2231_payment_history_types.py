@@ -177,11 +177,11 @@ def test_every_workflow_reading_the_history_pins_1_1_1_in_the_overlay_and_the_pa
 def test_the_versions_and_the_changelog_follow_the_change():
     w2 = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
     overlay = _load(W2_OVERLAY)
-    want = {"wf_ams_inc_03_1": "2.14.0", "wf_ams_inc_03_2": "2.13.0",  # #2426 (detail re-read, partial); #2420; #2415; #2367 (code in name); #2383; #2368; #2360; #2354; #2323; #2305; #2304; #2266; #2259
-            "wf_ams_inc_11_1": "2.0.6", "wf_ams_inc_14_1": "2.0.7"}  # #2367 (code in name); 14.1 2.0.5: voucher_code (#2414); #2259; 14.1: #2239
+    want = {"wf_ams_inc_03_1": "2.16.0", "wf_ams_inc_03_2": "2.15.0",  # #2500; #2489; #2426 (detail re-read, partial); #2420; #2415; #2367 (code in name); #2383; #2368; #2360; #2354; #2323; #2305; #2304; #2266; #2259
+            "wf_ams_inc_11_1": "2.1.1", "wf_ams_inc_14_1": "2.2.0"}  # 14.1 2.2.0: ghi chú cho team (#2496); 14.1 2.1.0: one W1-02 hand-off + W1 data gate (#2171 Pha 3); #2367 (code in name); 14.1 2.0.5: voucher_code (#2414); #2259; 14.1: #2239
     assert {wf: w2[wf] for wf in want} == want
     assert {wf: overlay["workflows"][wf]["version"] for wf in want} == want
-    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.7.1"  # 0.7.0: + INC-06.1 (#2025); 0.4.1: #2253; 0.5.0: #2219; 0.6.0: #2293
+    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.7.10"  # 0.7.5: SR-23.2 Monitor SSO (#2523); 0.7.4: INC-06.1 carrier (#2499); 0.7.2: #2489; 0.7.0: + INC-06.1 (#2025); 0.4.1: #2253; 0.5.0: #2219; 0.6.0: #2293
     for path in (W2, W2_OVERLAY):
         assert "#2231 (specs ams-inc-03-1-aegis R-22 + ams-inc-03-2-aegis R-18" in path.read_text(
             encoding="utf-8"), path.name
@@ -359,8 +359,10 @@ def test_the_golden_has_the_two_new_cases(wf):
     # #2352 (approvals-rejected-block-failed-runs R-3): the history read failed on a system fault
     # (504) ⇒ the hand-off of the Monitor's note to W1-04 is held, the run fails (no comment)
     assert failed["outputs.s06j_handoff.target_workflow"] == {"$present": False}
-    assert failed["steps.s06j_handoff.status"] == "failed"
-    assert failed["run.status"] == "failed"
+    # #2489: no W1-04 hand-off for a stop any more ⇒ nothing to hold; the run degrades and its
+    # system fault still opens a «Lỗi hệ thống» row (auto_run_failure: faults win over review)
+    assert failed["steps.s06j_handoff.status"] == "skipped"
+    assert failed["run.status"] == "degraded"
 
 
 def _run(tmp_path, monkeypatch, wf: str, pack: dict) -> set[str]:

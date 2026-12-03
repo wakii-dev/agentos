@@ -54,7 +54,7 @@ def test_notes_are_bounded():
     assert len(long) == NOTE_MAX_CHARS and long.endswith("…")
 
 
-def _serve(monkeypatch, steps):
+def _serve(monkeypatch, steps, titles=None):
     class _Store:
         def get_run(self, run_id):
             return {"run_id": run_id, "status": "succeeded"}
@@ -67,6 +67,7 @@ def _serve(monkeypatch, steps):
     monkeypatch.setattr(run_summary, "load", lambda run_id, store=None: {
         "run_id": run_id, "numbers": {"counts": {"result_rows": 0}}, "narrative_status": "none"})
     monkeypatch.setattr(run_result_tables, "load_results", lambda *a, **k: None)
+    monkeypatch.setattr(routes_run_summary, "_step_titles", lambda *a: titles or {})
     assert run_step_notes  # the route imports the same module
     return asyncio.run(routes_run_summary.get_run_summary("run-1", p=None))
 
@@ -79,3 +80,27 @@ def test_route_serves_notes_when_a_step_left_some(monkeypatch):
 
 def test_route_has_no_notes_key_when_no_step_left_one(monkeypatch):
     assert "notes" not in _serve(monkeypatch, [_step("s1"), _step("s2", [])])
+
+
+# ── hr-07b AD-27: a note names the steps that left it ────────────────────────
+
+
+def test_a_note_names_its_steps_once_with_the_rest_counted():
+    titles = {f"s{i}": f"Bước {i}" for i in range(1, 6)}
+    steps = [_step(f"s{i}", [EMPTY_INPUT_WARNING]) for i in range(1, 6)]
+    assert collect_notes(steps, titles) == [
+        f"{EMPTY_INPUT_WARNING} («Bước 1», «Bước 2», «Bước 3» và 2 bước khác)"]
+
+
+def test_without_titles_a_note_is_its_bare_text():
+    assert collect_notes([_step("s1", [EMPTY_INPUT_WARNING])], {}) == [EMPTY_INPUT_WARNING]
+
+
+def test_step_titles_skips_steps_without_one():
+    assert run_step_notes.step_titles({"steps": [{"id": "a", "title": "A"}, {"id": "b"}]}) \
+        == {"a": "A"}
+
+
+def test_route_names_the_step_of_a_note(monkeypatch):
+    served = _serve(monkeypatch, [_step("s1", [EMPTY_INPUT_WARNING])], {"s1": "Gửi tin"})
+    assert served["notes"] == [f"{EMPTY_INPUT_WARNING} («Gửi tin»)"]

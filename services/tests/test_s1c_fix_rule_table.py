@@ -50,40 +50,30 @@ def test_null_blank_and_missing_are_the_same_empty_cell():
 
 
 def test_the_w1_checks_flag_every_null_field_without_crashing():
-    """Since c883edb5 (#2333) W1-01 s03 no longer writes one check per UC field: an upstream
-    skill reads the ``ams_required_fields`` table into ``missing_fields`` and s03 only flags
-    it, the route and the SR-10.1 access facts. A null, ``''`` or absent cell is the same
-    empty cell for every one of them — none crashes, none fires on a null."""
     entry = _entry("1.1.0")
     from services.tests.test_s1c_data_support import EXTRACTED
 
     rows = [{"use_case": "SR-09.1", "use_case_keyword": "phân quyền", "target_user": None,
-             "requested_role": "", "approval_confirmation": None,
-             "route_workflow": "wf_ams_sr_09_1",
-             "missing_fields": "target_user, requested_role, approval_confirmation"},
-            {"use_case": "INC-01.1", "order_code": None, "payment_method": "Ví",
-             "route_workflow": "wf_ams_inc_01_1", "missing_fields": "order_code"},
-            {"use_case": None, "use_case_keyword": None,  # nothing recognised
-             "route_workflow": None, "missing_fields": None},
-            {"use_case": "SR-10.1", "route_workflow": "wf_ams_sr_10_1",  # no confirmation
-             "missing_fields": ""}]
+             "requested_role": "", "approval_confirmation": None},  # 3 gaps, null and ''
+            {"use_case": "INC-01.1", "order_code": None,
+             "payment_method": "Ví"},  # order_code null; the other keys absent
+            {"use_case": None, "use_case_keyword": None}]  # nothing recognised
     # every extracted field is a column (the W1 binding names all of them); a key a row
     # lacks is NaN in the frame — the same empty cell as null and ''
     facts = [dict(r) for r in rows]
     facts[0].update({f: facts[0].get(f) for f in EXTRACTED})
-    # the access-confirmation / target-user facts W1-01 binds into s03 (#1774), null on
-    # one row and '' on the others
-    access = ("confirm_quote", "confirmer", "confirmer_is_reporter", "approval_word",
-              "quote_in_confirmer_comment", "target_username", "jira_state",
-              "confluence_state", "any_system_ready")
-    for i, row in enumerate(facts):
-        row.update({f: (None if i == 3 else "") for f in access})
-    checks = _w1_checks()
-    fired = {"missing_fields": 2, "use_case_unknown": 1, "missing_access_confirmation": 1}
-    case = {"params": {"checks": checks}, "inputs": {"facts": facts}, "expect": {
-        "verdict": {"total": 4, "valid": 0, "exceptions": 4, "blocked": 4, "by_check": {
-            c["id"]: fired.get(c["id"], 0) for c in checks}}}}
-    assert set(fired) <= {c["id"] for c in checks}
+    # the access-confirmation facts W1-01 binds into s03 (#1774) — empty off the SR-10.1 route
+    for row in facts:
+        row.update({f: "" for f in ("route_workflow", "route_cause", "confirm_quote", "confirmer",
+                                    "confirmer_is_reporter", "approval_word",
+                                    "quote_in_confirmer_comment")})
+    case = {"params": {"checks": _w1_checks()}, "inputs": {"facts": facts}, "expect": {
+        "verdict": {"total": 3, "valid": 0, "exceptions": 3, "blocked": 3, "by_check": {
+            "use_case_unknown": 1, "missing_order_code": 1, "missing_payment_method": 0,
+            "missing_return_order_code": 0, "missing_export_purpose": 0,
+            "missing_export_period": 0, "missing_export_approval": 0,
+            "missing_target_user": 1, "missing_requested_role": 1,
+            "missing_access_approval": 1}}}}
     assert case_trial(entry, case)
 
 

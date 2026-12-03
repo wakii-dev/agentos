@@ -63,6 +63,7 @@ def build_reader(store: Any, run: Mapping[str, Any], run_id: str, step_id: str |
     workflow_id = str(run.get("workflow_id") or "")
 
     async def read(key: str) -> Mapping[str, Any] | None:
+        from services.runtime.db_async import options_connection
         from services.runtime.tools.mcp_client_hub import McpCallError
         from services.runtime.tools.mcp_options import (
             OptionsSourceError, call_read, owner_usage, server_serving_read)
@@ -74,7 +75,8 @@ def build_reader(store: Any, run: Mapping[str, Any], run_id: str, step_id: str |
         if not candidates:
             raise TicketReadFailed("no_usage")
         failure = "no_server"
-        with store._conn() as conn:  # noqa: SLF001 - runtime store boundary, read-only
+        # off-loop acquire/release + the shared choices limit (#2711)
+        async with options_connection(store) as conn:  # read-only
             for write_server in candidates:
                 try:
                     server = server_serving_read(conn, tenant_id=tenant_id,
@@ -96,7 +98,7 @@ def build_reader(store: Any, run: Mapping[str, Any], run_id: str, step_id: str |
                     outcome = await call_read(
                         conn, tenant_id=tenant_id, server=server, tool=TOOL,
                         arguments={KEY_ARG: key}, principal_token=None, principal_sub=None,
-                        worker_id=worker_of_run(store, run_id) or None, usage=usage,
+                        worker_id=worker_of_run(conn, run_id) or None, usage=usage,
                         call=call, resolve=resolve)
                 except (OptionsSourceError, McpCallError) as exc:
                     raise TicketReadFailed(_reason_of(exc)) from None

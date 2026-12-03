@@ -34,12 +34,12 @@ export function artifactSource(artifact: ArtifactRef, contentType?: string | nul
   };
 }
 
-/** Thời gian giữ blob URL của nút "Tải về" trước khi thu hồi (tab mới đã kịp mở). */
+/** Thời gian giữ blob URL của nút "Tải về" trước khi thu hồi (trình duyệt đã kịp tải). */
 const BLOB_URL_TTL_MS = 60_000;
 
 /**
  * Nguồn trả thẳng nội dung qua typed client (R-6) → `PreviewSource`: xem trước đọc `getBlob`;
- * "Tải về" mở blob URL tạo từ cùng nội dung, thu hồi sau `BLOB_URL_TTL_MS`.
+ * "Tải về" tải blob URL tạo từ cùng nội dung, thu hồi sau `BLOB_URL_TTL_MS`.
  */
 export function blobSource(
   key: string, name: string, contentType: string | null | undefined,

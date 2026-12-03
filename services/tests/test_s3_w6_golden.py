@@ -69,7 +69,6 @@ def test_the_deliberately_broken_set_exits_non_zero(tmp_path, wf):
 @pytest.mark.parametrize(("wf", "write"), [
     ("wf_ams_inc_17_1", "uservices.create_fim_ticket"),
     ("wf_ams_sr_05_1", "dsms-shop-write.createDsmsWarehouse"),
-    ("wf_ams_access_grant", "doc-library.grant_user_access"),
     ("wf_ams_access_grant", "confluence-admin.confluence_grant_user_space_permissions"),
 ])
 def test_a_write_before_the_approval_fails_the_gate(tmp_path, wf, write):
@@ -189,7 +188,7 @@ def test_sr10_a_failed_precondition_stops_before_the_approval_and_says_why(
     assert record["run"]["status"] == "degraded"
     assert says in record["run"]["error"]
     assert record.get("decided") in (None, [])  # nobody was asked to approve
-    for server in ("jira-admin", "confluence-admin", "doc-library", "jira-write"):
+    for server in ("jira-admin", "confluence-admin", "jira-write"):
         assert _writes(record, server) == [], server  # no grant, no comment
 
 
@@ -289,7 +288,7 @@ def _chat_run(inputs: dict, *, amend: dict | None = None, initiator: str = "fina
 
     # every fresh engine numbers its first run run_001 and the mock remembers reflected
     # writes per run id for the whole process ⇒ start from no remembered grant
-    forget_servers({"jira-admin", "confluence-admin", "doc-library", "jira-write"})
+    forget_servers({"jira-admin", "confluence-admin", "jira-write"})
     workflows = compile_workflows(load_pack_file(PACK_FILE), "long_chau")
     mocks = GoldenMocks({})
     engine = GoldenEngine(workflows, mocks, tenant="long_chau")

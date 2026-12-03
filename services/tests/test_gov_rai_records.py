@@ -48,7 +48,7 @@ def _rai(findings) -> list:
 
 
 #: Pilot records A re-signed for a later pack_version (the first signature stays quoted).
-RESIGNED = {"hr-h6-social-insurance": ("hungnt49", "2026-11-19"),   # 1.5.0, #2344
+RESIGNED = {"hr-h6-social-insurance": ("hungnt49", "2026-11-28"),   # 1.6.0, #2540
             "ams-w6-access-config-admin": ("hungnt49", "2026-11-25")}  # 1.2.0, #2167
 
 

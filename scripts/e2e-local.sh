@@ -92,12 +92,15 @@
 #   hr_07a      scripts/e2e/hr_07a_cowork_e2e.py          HR-07a file import eContract + PPX: Cowork
 #               + playwright --project=hr-07a             chat → form → confirm → run → summary, 5 files
 #                                                         == golden cell by cell; Portal: 6 stored files
-#                                                         + upload → Bị loại 10 / Cảnh báo 2 → 5 downloads
+#                                                         + upload → Bị loại 12 / Cảnh báo 4 → 5 downloads
+#   hr_07a_fptshop  playwright --project=hr-07a-fptshop    HR-07a FPT Shop (wf_hr_07a_fptshop): Portal 7
+#                                                         stored files + upload → Bị loại 10 / Cảnh báo 2
+#                                                         → 8 downloads, one per eContract form (no Cowork half)
 #
 # `--quick` drops `teach`, `kb`, `kb_admin`, `kb_uat`, `intent_chat` (the real-model lanes) and the two
 # `teach_recorded*` lanes (each waits for a scheduled firing) and `sheet_row_enrich` (opens
-# real public pages on the internet) and `hr_07a` (a 33-step run on the Long Châu pack, up to
-# 10 min per half); everything else runs.
+# real public pages on the internet), `hr_07a` (a 33-step run on the Long Châu pack, up to
+# 10 min per half) and `hr_07a_fptshop` (the FPT Shop run); everything else runs.
 #
 # What this script adds over running the lanes by hand:
 #   1. Pre-flight that FAILS LOUD instead of letting a lane report an environment
@@ -218,7 +221,7 @@ if [ "$_ic" -eq 1 ]; then
 fi
 
 # ─── lanes ───────────────────────────────────────────────────────────────────
-LANES_ALL="golden2 teach_byot device1 device2 device_recon parity i18n_en sso teach kb kb_admin kb_uat kb_lifecycle intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic factory pack_goldens mcp_credentials capability_review intent_settings reference_tables factory_admin sheet_row_enrich hr_07a cross_tenant_staff"
+LANES_ALL="golden2 teach_byot device1 device2 device_recon parity i18n_en sso teach kb kb_admin kb_uat kb_lifecycle intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic factory pack_goldens mcp_credentials capability_review intent_settings reference_tables factory_admin sheet_row_enrich hr_07a hr_07a_fptshop cross_tenant_staff"
 # cross_tenant_staff is full-run only: every run sends two real FPT Chat messages to its
 # grantee and runs the backfill --apply on the shared env (idempotent, but a write).
 # mcp_admin / mcp_onboarding are deterministic (no model turn: the onboarding analysis is
@@ -344,6 +347,8 @@ lane_hr_07a() {
   [ "$rc" -ne 0 ] || rc="$pw"
   return "$rc"
 }
+# HR-07a FPT Shop: Portal half only (no Cowork driver for wf_hr_07a_fptshop yet).
+lane_hr_07a_fptshop() { pw_run hr-07a-fptshop; }
 
 has_pw_project() { # has_pw_project <name> → 0 when playwright.config.ts declares it
   grep -qE "name:[[:space:]]*\"$1\"" "$PW_CONFIG" 2>/dev/null
@@ -372,6 +377,7 @@ lane_desc() {
     sheet_row_enrich) echo "Cowork: file link → kế hoạch → cho phép trang → đọc từng dòng (Chromium thật) → bản sao" ;;
     cross_tenant_staff) echo "Nhân sự của phòng: cấp/gỡ quyền làm việc ở đơn vị khác, R-7, backfill (E2E-1/4/5/7, API + in-pod)" ;;
     hr_07a)     echo "HR-07a file import eContract + PPX: Cowork chat → 5 file == golden; Portal 6 tệp lưu sẵn + tải (API + Playwright)" ;;
+    hr_07a_fptshop) echo "HR-07a FPT Shop: Portal 7 tệp lưu sẵn + danh sách ký → 8 file theo form eContract (API + Playwright)" ;;
     parity)     echo "Playwright · v2 parity screens" ;;
     i18n_en)    echo "Playwright · Portal in English, no Vietnamese outside user-content" ;;
     teach)      echo "Playwright · Dạy việc (REAL MODEL, ~8 min)" ;;
@@ -526,7 +532,7 @@ need_playwright() {
     || in_list mcp_admin "$SELECTED" \
     || in_list mcp_onboarding "$SELECTED" \
     || in_list teach_recorded "$SELECTED" || in_list teach_recorded_generic "$SELECTED" \
-    || in_list hr_07a "$SELECTED"
+    || in_list hr_07a "$SELECTED" || in_list hr_07a_fptshop "$SELECTED"
 }
 
 preflight() {

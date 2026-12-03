@@ -29,16 +29,20 @@ def _w7() -> dict:
 
 
 def test_a_scoped_workflow_is_left_out_of_the_other_tenants_instance():
+    # #2613 (spec ams-sr-data-export R-2): SR-06.1 (ICT) is FPT Shop only, SR-07.1 / 08.1 Long Châu
     pack = _w7()
-    assert pack["deployment"]["workflow_tenants"] == {"wf_ams_sr_07_1": ["long_chau"],
+    assert pack["deployment"]["workflow_tenants"] == {"wf_ams_sr_06_1": ["fptshop"],
+                                                      "wf_ams_sr_07_1": ["long_chau"],
                                                       "wf_ams_sr_08_1": ["long_chau"]}
     fpt = pack_v2.instance_view(pack, "fptshop")
     assert [w["id"] for w in fpt["workflows"]] == ["wf_ams_sr_06_1.fptshop"]
     assert fpt["intent_labels"] == ["workflow:wf_ams_sr_06_1.fptshop"]
     lc = pack_v2.instance_view(pack, "long_chau")
-    assert [w["id"] for w in lc["workflows"]] == [
-        "wf_ams_sr_06_1.long_chau", "wf_ams_sr_07_1.long_chau", "wf_ams_sr_08_1.long_chau"]
-    assert pack_v2.workflow_scope(pack, "wf_ams_sr_06_1") == ["fptshop", "long_chau"]
+    assert [w["id"] for w in lc["workflows"]] == ["wf_ams_sr_07_1.long_chau",
+                                                  "wf_ams_sr_08_1.long_chau"]
+    assert lc["intent_labels"] == ["workflow:wf_ams_sr_07_1.long_chau",
+                                   "workflow:wf_ams_sr_08_1.long_chau"]
+    assert pack_v2.workflow_scope(pack, "wf_ams_sr_06_1") == ["fptshop"]
 
 
 @pytest.mark.parametrize(("scope", "match"), [

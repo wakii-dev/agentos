@@ -76,12 +76,13 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Merge vào <code>ci</code> → tự deploy lên dev EKS</h1>
+  <h1>Merge vào <code>ci</code> → deploy lên dev EKS (bấm tay từ #2669)</h1>
   <div class="sub">Spec slug <code>ci-deploy-eks</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-30 · Issue #1570 · Blocked by #1568</div>
 
   <h2>Changelog</h2>
   <section class="card"><table>
     <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-12-02</td><td>#2669 (B 02/12): <code>deploy-eks</code> thôi tự chạy khi merge vào <code>ci</code>. Job thành <code>when: manual</code> (nút Play trên pipeline push-vào-<code>ci</code>) + <code>environment: dev-eks</code> (<code>url</code> = <code>DEV_EKS_HOST</code>). <code>dev-eks</code> là protected environment trên GitLab: chỉ người được phép trên đó bấm được; danh sách nằm ở GitLab, repo không chứa. Lý do: mỗi merge tự deploy ⇒ api restart dồn dập ⇒ CI sập (#2660, #2666). Workflow rule giữ nguyên (pipeline vẫn được tạo để <code>close-merged-issues</code> tự chạy và có nút Play). Chọn <code>allow_failure: true</code> tường minh: theo tài liệu GitLab, mặc định của <code>when: manual</code> trong <code>rules</code> là <code>false</code> (manual-job-ngoài-rules mới là <code>true</code>) ⇒ không đặt thì pipeline kẹt "blocked" tới khi ai đó bấm. R-1/R-4 và T-7 sửa theo; <code>resource_group</code>, tag, script không đổi.</td></tr>
     <tr><td>2026-10-30</td><td>Bản nháp: pipeline + RBAC + token ECR từ External Secrets. B duyệt spec cùng ngày.</td></tr>
     <tr><td>2026-10-30 (Rev 3)</td><td>B: chuyển job hậu-merge sang runner riêng <b>KhoiPD Gitlab Runner</b> (tag <code>agentos</code>, #1593) thay runner dùng chung <code>goric</code>. Job chạy được cả shell lẫn docker executor (khai <code>image: python:3.12-bookworm</code>, công cụ tải vào thư mục job). OQ-1 đóng.</td></tr>
     <tr><td>2026-10-30 (Rev 2)</td><td>Sau #1568: thêm 2 chế độ chung vào đường build — <code>DEV_EKS_REGISTRY_AUTH_FILE</code> (quyền ECR từ file, không AWS CLI) và <code>EKS_BUILDER_USE_EXISTING=1</code> (chỉ dùng builder có sẵn). Workflow dùng chung rule push-vào-<code>ci</code> của #1572.</td></tr>
@@ -89,7 +90,7 @@
 
   <h2>Context</h2>
   <section class="card">
-    <p>EKS dev là môi trường dev/E2E duy nhất (G13). Hiện deploy chạy tay từ máy dev bằng <code>deploy-fast.sh --target eks</code>. B muốn merge MR vào <code>ci</code> là GitLab tự deploy lên EKS.</p>
+    <p>EKS dev là môi trường dev/E2E duy nhất (G13). Hiện deploy chạy tay từ máy dev bằng <code>deploy-fast.sh --target eks</code>. B muốn merge MR vào <code>ci</code> là GitLab tự deploy lên EKS. <b>Đã đổi ở #2669 (2026-12-02):</b> merge chỉ tạo pipeline có nút Play, người có quyền trên environment <code>dev-eks</code> bấm để deploy (xem Changelog).</p>
     <p>Đã kiểm 2026-10-30:</p>
     <ul>
       <li>GitLab 18.11 EE có 2 instance runner online (tag <code>goric</code>, <code>catalyst</code>; không chạy job không tag).</li>
@@ -102,7 +103,7 @@
   <h2>Requirements</h2>
   <section class="card"><table>
     <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
-    <tr><td>R-1</td><td>Push lên <code>ci</code> (merge MR) tạo pipeline chỉ gồm job <code>deploy-eks</code>.</td><td>Pipeline sau merge có đúng 1 job; job khác vẫn chỉ chạy khi <code>RUN_CI=true</code>/MR/schedule như cũ.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-1</td><td>Push lên <code>ci</code> (merge MR) tạo pipeline chỉ gồm job hậu-merge: <code>close-merged-issues</code> (tự chạy) và <code>deploy-eks</code> (<code>when: manual</code>, <code>environment: dev-eks</code>, từ #2669; merge không tự deploy).</td><td>Pipeline sau merge có đúng 2 job, <code>deploy-eks</code> ở trạng thái manual (pipeline không "blocked": <code>allow_failure: true</code>); job khác vẫn chỉ chạy khi <code>RUN_CI=true</code>/MR/schedule như cũ.</td><td><span class="pill p1">Must</span></td></tr>
     <tr><td>R-2</td><td>Build image trong cluster (BuildKit #1568), đẩy ECR <code>frt/agentos/agentos-&lt;svc&gt;:dev-&lt;sha12&gt;</code>, rollout ns <code>agentos</code> qua <code>deploy-fast.sh --target eks</code>.</td><td>Sau job: mọi deployment chạy image <code>dev-&lt;sha12&gt;</code> của commit merge; <code>/healthz</code> ok.</td><td><span class="pill p1">Must</span></td></tr>
     <tr><td>R-3</td><td>GitLab không giữ key AWS; chỉ giữ token SA quyền tối thiểu.</td><td>Biến CI: <code>EKS_API_SERVER</code>, <code>EKS_CA_B64</code>, <code>EKS_DEPLOY_TOKEN</code> (masked + protected). SA không tạo/xoá được workload, không đọc secret nào ngoài <code>ecr-push</code>.</td><td><span class="pill p1">Must</span></td></tr>
     <tr><td>R-4</td><td>Deploy tuần tự, không chen nhau; lỗi thì đỏ rõ.</td><td><code>resource_group: eks-dev</code>; build/rollout/healthz lỗi ⇒ job fail kèm lý do.</td><td><span class="pill p1">Must</span></td></tr>
@@ -111,7 +112,7 @@
   <h2>Design</h2>
   <section class="card">
     <div class="diagram"><div class="flow">
-      <div class="fnode act"><span class="t">Merge MR → ci</span><span class="d">GitLab push pipeline</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">Merge MR → ci</span><span class="d">GitLab push pipeline · người có quyền <code>dev-eks</code> bấm Play</span></div><span class="farrow">→</span>
       <div class="fnode good"><span class="t">deploy-eks</span><span class="d">runner riêng tag <code>agentos</code>, docker CLI + kubectl, token SA</span></div><span class="farrow">→</span>
       <div class="fnode good"><span class="t">BuildKit trong EKS</span><span class="d">ns agentos-build · auth ECR từ Secret <code>ecr-push</code></span></div><span class="farrow">→</span>
       <div class="fnode"><span class="t">ECR frt/agentos</span><span class="d">dev-&lt;sha12&gt;</span></div><span class="farrow">→</span>
@@ -121,12 +122,12 @@
     <h3>Thành phần (file)</h3>
     <table>
       <tr><th>File</th><th>Vai trò</th></tr>
-      <tr><td><code>.gitlab-ci.yml</code></td><td>Thêm 1 nhánh <code>workflow:rules</code> (push lên <code>ci</code>) + job <code>deploy-eks</code> (stage deploy, tag <code>agentos</code> — runner riêng của AgentOS, #1593; <code>resource_group: eks-dev</code>).</td></tr>
+      <tr><td><code>.gitlab-ci.yml</code></td><td>Thêm 1 nhánh <code>workflow:rules</code> (push lên <code>ci</code>) + job <code>deploy-eks</code> (stage deploy, tag <code>agentos</code> — runner riêng của AgentOS, #1593; <code>resource_group: eks-dev</code>; <code>when: manual</code> + <code>environment: dev-eks</code> từ #2669).</td></tr>
       <tr><td><code>scripts/ci/deploy-eks.sh</code></td><td>Dựng kubeconfig 1 context <code>eks-agentos-dev</code> từ biến CI (token qua file, không argv); lấy <code>DOCKER_CONFIG</code> từ Secret <code>ecr-push</code>; gọi đường chuẩn <code>deploy-fast.sh --target eks</code>; smoke <code>/healthz</code>.</td></tr>
       <tr><td><code>infra/eks/ci-deployer.yaml</code></td><td><code>ECRAuthorizationToken</code> + <code>ExternalSecret</code> → Secret <code>ecr-push</code> (dockerconfigjson, refresh 6h); SA <code>gitlab-deployer</code> + token; Role build (dùng builder có sẵn, đọc <code>ecr-push</code>), Role rollout (patch deployments, xem pods, proxy <code>agentos-api:http</code>), ClusterRole get 2 namespace.</td></tr>
       <tr><td><code>scripts/lib/dev-eks.sh</code> (+ <code>eks-builder.sh</code> của #1568)</td><td><b>Mới:</b> chế độ CI khi có <code>DEV_EKS_REGISTRY</code>: <code>ecr_login</code> không gọi AWS CLI; giữ <code>DOCKER_CONFIG</code> có sẵn; <code>ecr_tag_exists</code> qua <code>docker buildx imagetools inspect</code>; preflight không đòi <code>aws</code>. Làm sau khi #1568 merge (cùng file).</td></tr>
       <tr><td><code>install-all.sh --target eks</code></td><td><b>Mới:</b> <code>dev_eks_ci_deployer</code> apply <code>ci-deployer.yaml</code> (idempotent).</td></tr>
-      <tr><td><code>.kiro/steering/rules.md</code> P8.1</td><td>Ghi ngoại lệ: CI vẫn opt-in, trừ <code>deploy-eks</code> trên push <code>ci</code>.</td></tr>
+      <tr><td><code>.kiro/steering/rules.md</code> P8.1</td><td>Ghi ngoại lệ: CI vẫn opt-in, trừ pipeline hậu-merge trên push <code>ci</code> (từ #2669 <code>deploy-eks</code> trong đó chạy tay).</td></tr>
     </table>
 
     <h3>Quyết định</h3>
@@ -161,10 +162,10 @@
 
   <h2>Verification</h2>
   <section class="card"><ul>
-    <li>R-1: <code>glab ci lint</code> hợp lệ; sau merge, pipeline có đúng 1 job <code>deploy-eks</code>.</li>
+    <li>R-1: <code>glab ci lint</code> hợp lệ; sau merge, pipeline có đúng 2 job: <code>close-merged-issues</code> tự chạy xanh, <code>deploy-eks</code> manual (không tự chạy, pipeline không "blocked"); người không có quyền trên <code>dev-eks</code> bấm Play bị từ chối (chưa kiểm — cần lượt chạy thật sau merge #2669).</li>
     <li>R-2: <code>kubectl --context eks-agentos-dev -n agentos get deploy -o jsonpath='{..image}'</code> = <code>dev-&lt;sha12 merge&gt;</code>; healthz ok; quick E2E in-cluster không thêm red so với #1567.</li>
     <li>R-3: <code>kubectl auth can-i --as=system:serviceaccount:agentos-build:gitlab-deployer</code>: <code>create deployments</code> = no, <code>get secret ecr-push</code> = yes, <code>get secret minio -n agentos-infra</code> = no.</li>
-    <li>R-4: hai merge liên tiếp ⇒ job thứ hai chờ (<code>resource_group</code>).</li>
+    <li>R-4: hai lần bấm Play liên tiếp ⇒ job thứ hai chờ (<code>resource_group</code>).</li>
   </ul></section>
 
   <h2>Open Questions</h2>

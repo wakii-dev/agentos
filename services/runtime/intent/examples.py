@@ -11,9 +11,11 @@ Two sources, both DATA, never prompt text:
 * **generated** (``origin='generated'``) — when a workflow becomes ``published``
   (teach activation, publish, restore), :func:`refresh_workflow_examples` writes
   ``workflow:<id>`` examples from its NAME + DESCRIPTION and ``status:<id>``
-  examples from its name, through deterministic templates. Re-running it
-  replaces that workflow's generated rows (an edited name must not leave the old
-  wording routing to it); a workflow that is no longer runnable loses them.
+  examples from its name, through deterministic templates. Re-running it syncs
+  that workflow's generated rows INCREMENTALLY (only missing sentences are embedded,
+  only no-longer-wanted ones deleted; an unchanged workflow costs 0 embeddings), so
+  an edited name leaves no old wording routing to it; a workflow that is no longer
+  runnable loses them.
 * **platform packs** (``origin='seed'``, ``source_ref=pack:platform-chat``) —
   the bare ``teach``, ``status`` and ``out_of_scope`` labels, which no workflow can
   produce.
@@ -257,36 +259,87 @@ def refresh_tenant_examples(conn: Any, *, tenant_id: str, embed: Embed | None = 
             "kb": sync_kb_examples(conn, tenant_id=tenant_id)}
 
 
-def write_workflow_examples(
-    conn: Any, *, tenant_id: str, workflow_id: str, embed: Embed | None = None,
-) -> dict[str, int]:
-    """The WORKFLOW-level half: regenerate ``workflow:<id>`` + ``status:<id>`` rows.
+def _delete_generated_ids(conn: Any, *, ids: Sequence[int]) -> int:
+    """DELETE the given ``intent_example`` ids (already scoped by the caller's SELECT)."""
+    if not ids:
+        return 0
+    with conn.cursor() as cur:
+        cur.execute(f"DELETE FROM {TABLE_EXAMPLE} WHERE id = ANY(%s)", (list(ids),))
+        removed = cur.rowcount or 0
+    conn.commit()
+    return int(removed)
 
-    Reads the row itself (tenant-scoped) rather than trusting a caller's copy of
-    the name, so the corpus describes what is actually stored. A row that is not
-    runnable from chat (not ``published``, ephemeral, missing) keeps NO generated
-    examples. Returns ``{"removed", "workflow", "status"}``.
+
+def _existing_generated(conn: Any, *, tenant_id: str, workflow_id: str
+                        ) -> list[tuple[int, str, str, bool]]:
+    """``(id, label, text, has_embedding)`` of EXACTLY the rows :func:`_delete_generated`
+    targets (same scope: tenant-wide generated rows of ``workflow:<id>``)."""
+    with conn.cursor() as cur:
+        cur.execute(
+            f"SELECT id, label, text, embedding IS NOT NULL AS has_embedding "
+            f"FROM {TABLE_EXAMPLE} WHERE tenant_id = %s AND origin = %s "
+            "AND owner_sub IS NULL AND source_ref = %s",
+            (tenant_id, ORIGIN_GENERATED, f"workflow:{workflow_id}"))
+        return [(int(r["id"]), str(r["label"]), str(r["text"]), bool(r["has_embedding"]))
+                for r in cur.fetchall()]
+
+
+def _sync_workflow_examples(
+    conn: Any, *, tenant_id: str, workflow_id: str, embed: Embed | None = None,
+) -> tuple[dict[str, int], bool]:
+    """Incremental sync of one workflow's generated rows → ``(counts, runnable_wanted)``.
+
+    The wanted set is :func:`workflow_example_texts` (label, text). Only the pairs that
+    are missing (or stored without an embedding) are embedded; only rows no longer
+    wanted are deleted — an unchanged workflow costs ONE SELECT and zero embeddings
+    (a re-install of every pack at boot used to re-embed ~27 sentences per workflow).
+    ``runnable_wanted`` = the workflow is runnable and has a non-empty wanted set.
     """
     from . import router
 
-    embed_fn = embed or router.embed
     with conn.cursor() as cur:
         cur.execute(
             "SELECT id, name, description, status, ephemeral FROM workflows "
             "WHERE id = %s AND tenant_id = %s", (workflow_id, tenant_id))
         row = cur.fetchone()
-    removed = _delete_generated(conn, tenant_id=tenant_id, workflow_id=workflow_id)
     if row is None or str(row["status"]) != "published" or row["ephemeral"]:
-        return {"removed": removed, "workflow": 0, "status": 0}
+        removed = _delete_generated(conn, tenant_id=tenant_id, workflow_id=workflow_id)
+        return {"removed": removed, "workflow": 0, "status": 0}, False
     texts = workflow_example_texts(str(row["name"] or ""), str(row["description"] or ""))
+    wanted = {family: [(f"{family}:{workflow_id}", text) for text in texts[family]]
+              for family in ("workflow", "status")}
+    wanted_pairs = {pair for pairs in wanted.values() for pair in pairs}
+    existing = _existing_generated(conn, tenant_id=tenant_id, workflow_id=workflow_id)
+    embedded = {(label, text) for _id, label, text, has in existing if has}
+    stale = [rid for rid, label, text, _has in existing if (label, text) not in wanted_pairs]
+    embed_fn = embed or router.embed
     ref = f"workflow:{workflow_id}"
-    counts = {"removed": removed}
+    counts = {"removed": 0}
     for family in ("workflow", "status"):
         counts[family] = _write(
             conn, tenant_id=tenant_id,
-            rows=[(f"{family}:{workflow_id}", text) for text in texts[family]],
+            rows=[pair for pair in wanted[family] if pair not in embedded],
             origin=ORIGIN_GENERATED, source_ref=ref, embed=embed_fn)
         INTENT_EXAMPLES_WRITTEN.labels(source="workflow").inc(counts[family])
+    counts["removed"] = _delete_generated_ids(conn, ids=stale)
+    return counts, bool(wanted_pairs)
+
+
+def write_workflow_examples(
+    conn: Any, *, tenant_id: str, workflow_id: str, embed: Embed | None = None,
+) -> dict[str, int]:
+    """The WORKFLOW-level half: sync ``workflow:<id>`` + ``status:<id>`` rows (INCREMENTAL).
+
+    Reads the row itself (tenant-scoped) rather than trusting a caller's copy of
+    the name, so the corpus describes what is actually stored. Only missing
+    (label, text) rows are embedded and only rows no longer wanted are deleted, so an
+    unchanged workflow writes nothing. A row that is not runnable from chat (not
+    ``published``, ephemeral, missing) keeps NO generated examples. Returns
+    ``{"removed", "workflow", "status"}`` — ``removed`` rows deleted by this call,
+    ``workflow``/``status`` rows newly written (embedded) per family.
+    """
+    counts, _runnable = _sync_workflow_examples(
+        conn, tenant_id=tenant_id, workflow_id=workflow_id, embed=embed)
     return counts
 
 
@@ -300,9 +353,12 @@ def refresh_workflow_examples(
     (``pack``/``kb`` = 0). Caller decides how to treat an exception; see
     :func:`refresh_workflow_examples_safely` for the activation path.
     """
-    counts = write_workflow_examples(conn, tenant_id=tenant_id, workflow_id=workflow_id,
-                                     embed=embed)
-    if counts["workflow"] or counts["status"]:
+    counts, runnable_wanted = _sync_workflow_examples(
+        conn, tenant_id=tenant_id, workflow_id=workflow_id, embed=embed)
+    # Tenant half whenever the workflow is runnable with a wanted set — NOT only when
+    # this call wrote rows (an unchanged workflow writes 0; the tenant half is itself
+    # "missing rows only").
+    if runnable_wanted:
         counts.update(refresh_tenant_examples(conn, tenant_id=tenant_id, embed=embed))
     else:
         counts.update({"pack": 0, "kb": 0})

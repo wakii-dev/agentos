@@ -8,13 +8,16 @@
  * (kèm tên tệp) tải bản mới nhất qua link ký sẵn (`useFileDownload`, route `?role=sample`). File
  * mẫu KHÔNG thay cho tệp của lượt chạy (R-3): ô vẫn bắt buộc như thường. Mọi ô tệp hiện `note`
  * của ô (R-6) — nối với ô chọn tệp bằng `aria-describedby`.
+ *
+ * Form mở từ ca cũ (spec run-rerun R-2): `reusedNames` ⇒ "Dùng lại tệp của ca trước: …" cho tới khi
+ * người dùng chọn tệp mới. `error` (vd `file_missing`, R-7) hiện ngay dưới ô.
  */
 import { SampleDownloadButton } from "@/components/runs/SampleDownloadButton";
 import { StoredTemplateActions } from "@/components/runs/StoredTemplateActions";
 import { Field } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
 import { inputTypeLabel } from "@/lib/labels";
-import { defineMessages, t } from "@/lib/i18n";
+import { defineMessages, t, tNode } from "@/lib/i18n";
 import type { WorkflowInput } from "@/lib/types";
 import type { StoredTemplateVersion } from "@/lib/workflowTemplatesApi";
 import { acceptedFileTypes, isMultiFileInput } from "@/pages/workflowRunInputs";
@@ -26,6 +29,7 @@ const MSG = defineMessages({
   overrideHint: { id: "work.workflows.run.override-hint", defaultMessage: "Không cần chọn tệp. Chỉ chọn khi muốn dùng tệp khác cho riêng lượt chạy này; tiêu đề tệp phải giống mẫu đã lưu.", description: "Gợi ý dưới ô tệp có mẫu cố định" },
   overrideUsed: { id: "work.workflows.run.override-used", defaultMessage: "Lượt này dùng tệp vừa tải lên thay cho mẫu đã lưu.", description: "Đã chọn tệp khác cho riêng lượt chạy, thay cho mẫu đã lưu" },
   sampleDownload: { id: "work.workflows.run.sample-download", defaultMessage: "Tải file mẫu", description: "Nút tải file mẫu của ô tệp ở form chạy (file mẫu chỉ để tham khảo, không phải dữ liệu lượt chạy)" },
+  reused: { id: "work.workflows.run.reused-file", defaultMessage: "Dùng lại tệp của ca trước: {names}", description: "Ô tệp của form mở từ ca cũ: lượt chạy dùng lại tệp đã tải của ca đó (spec run-rerun R-2); {names} = tên tệp" },
   sampleDownloadLabel: { id: "work.workflows.run.sample-download-label", defaultMessage: "Tải file mẫu {name}", description: "Nhãn a11y nút tải file mẫu; {name} = tên tệp mẫu" },
 });
 
@@ -36,15 +40,23 @@ export interface RunFileFieldProps {
   /** File mẫu mới nhất cho người chạy tải về (chỉ ô `sample`); `null`/vắng ⇒ không có nút. KHÔNG bỏ `required`. */
   sample?: StoredTemplateVersion | null;
   uploaded?: string | string[];
+  /** Tên tệp của ca cũ đang được dùng lại (khoá trong `uploaded` vẫn là của ca cũ). */
+  reusedNames?: string[];
+  /** Lỗi của ô (server `422`, vd tệp của ca trước không còn). */
+  error?: string | null;
   uploading: boolean;
   disabled: boolean;
   onFiles: (files: FileList | null) => void;
 }
 
-export function RunFileField({ input, stored, sample, uploaded, uploading, disabled, onFiles }: RunFileFieldProps) {
+export function RunFileField({
+  input, stored, sample, uploaded, reusedNames, error, uploading, disabled, onFiles,
+}: RunFileFieldProps) {
   const id = `run-${input.name}`;
   const noteId = `${id}-note`;
+  const errorId = `${id}-error`;
   const note = typeof input.note === "string" ? input.note.trim() : "";
+  const describedBy = [note ? noteId : null, error ? errorId : null].filter(Boolean).join(" ") || undefined;
   const count = uploaded === undefined ? 0 : Array.isArray(uploaded) ? uploaded.length : 1;
   return (
     <Field id={id} label={input.label || input.name} hint={stored ? t(MSG.overrideHint) : inputTypeLabel(input.type)}>
@@ -66,7 +78,8 @@ export function RunFileField({ input, stored, sample, uploaded, uploading, disab
           multiple={isMultiFileInput(input)}
           accept={acceptedFileTypes(input) ?? (stored ? ".xlsx" : undefined)}
           required={!!input.required && !stored && count === 0}
-          aria-describedby={note ? noteId : undefined}
+          aria-describedby={describedBy}
+          aria-invalid={error ? true : undefined}
           disabled={disabled}
           onChange={(event) => {
             onFiles(event.target.files);
@@ -75,7 +88,10 @@ export function RunFileField({ input, stored, sample, uploaded, uploading, disab
           className="block w-full rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-status-info-bg file:px-3 file:py-1 file:text-accent"
         />
         {uploading && <p className="text-xs text-muted">{t(MSG.uploading)}</p>}
-        {count > 0 && <p className="text-xs text-status-ok">{t(MSG.uploaded, { n: count })}</p>}
+        {count > 0 && (reusedNames && reusedNames.length > 0
+          ? <p className="text-xs text-status-ok">{tNode(MSG.reused, { names: <span data-i18n="user-content">{reusedNames.join(", ")}</span> })}</p>
+          : <p className="text-xs text-status-ok">{t(MSG.uploaded, { n: count })}</p>)}
+        {error && <p id={errorId} className="text-xs text-status-err" role="alert">{error}</p>}
       </div>
     </Field>
   );

@@ -135,6 +135,26 @@
     "defaultMessage": "Đã tắt",
     "description": "Trạng thái pháp nhân/lĩnh vực: inactive"
   },
+  "admin.audit.amended.change": {
+    "defaultMessage": "{label} ({before} → {after})",
+    "description": "Một ô sửa: {label} = nhãn ô, {before} = giá trị cũ, {after} = giá trị mới"
+  },
+  "admin.audit.amended.edited": {
+    "defaultMessage": "Người duyệt sửa {count} ô: {list}",
+    "description": "Dòng đọc sự kiện Sửa dữ liệu khi duyệt; {count} = số ô người duyệt sửa, {list} = các ô (nhãn: cũ → mới)"
+  },
+  "admin.audit.amended.empty": {
+    "defaultMessage": "trống",
+    "description": "Giá trị rỗng trong dòng cũ → mới"
+  },
+  "admin.audit.amended.kept": {
+    "defaultMessage": "Điền sẵn theo đề xuất: {count} ô",
+    "description": "Số ô phiếu điền sẵn đề xuất duy nhất mà người duyệt để nguyên (spec approval-card-prefill R-9)"
+  },
+  "admin.audit.amended.more": {
+    "defaultMessage": "và {count} ô khác",
+    "description": "Phần đuôi danh sách ô sửa khi quá dài; {count} = số ô còn lại"
+  },
   "admin.audit.error.forbidden": {
     "defaultMessage": "Bạn chưa được cấp quyền đọc nhật ký (audit.read). Liên hệ quản trị nền tảng.",
     "description": "403 thiếu quyền audit.read"
@@ -1138,6 +1158,10 @@
   "admin.audit.event.run-pending": {
     "defaultMessage": "Ca làm chờ chạy",
     "description": "Nhãn loại sự kiện nhật ký `run.pending`"
+  },
+  "admin.audit.event.run-rerun-requested": {
+    "defaultMessage": "Chạy lại ca làm",
+    "description": "Nhãn loại sự kiện nhật ký `run.rerun_requested` (spec run-rerun R-8): người dùng chạy lại một ca đã kết thúc"
   },
   "admin.audit.event.run-result": {
     "defaultMessage": "Tổng kết ca làm",
@@ -6106,6 +6130,94 @@
   "admin.users.username": {
     "defaultMessage": "Tên đăng nhập",
     "description": "Nhãn ô tên đăng nhập"
+  },
+  "embed.app.account-conflict": {
+    "defaultMessage": "Tài khoản đăng nhập đang xung đột với một tài khoản có sẵn — liên hệ quản trị.",
+    "description": "Lỗi khi máy chủ không tự liên kết được tài khoản (account_conflict)"
+  },
+  "embed.app.close": {
+    "defaultMessage": "Đóng",
+    "description": "Nút đóng chat, báo app đóng màn hình"
+  },
+  "embed.app.expired": {
+    "defaultMessage": "Phiên đăng nhập đã hết hạn. Vui lòng thử lại hoặc đăng nhập lại ứng dụng.",
+    "description": "Lỗi khi token bị từ chối và không lấy được token mới"
+  },
+  "embed.app.no-session": {
+    "defaultMessage": "Không nhận được phiên đăng nhập từ ứng dụng. Vui lòng thử lại hoặc đóng rồi mở lại chat.",
+    "description": "Lỗi khi app không đưa token cho trang chat"
+  },
+  "embed.app.not-allowed": {
+    "defaultMessage": "Ứng dụng này chưa được phép dùng chat hỏi đáp — liên hệ quản trị.",
+    "description": "Lỗi khi máy chủ từ chối app hoặc công ty của token (client_not_allowed / tenant_not_allowed)"
+  },
+  "embed.app.not-configured": {
+    "defaultMessage": "Trang chat chưa được cấu hình địa chỉ máy chủ — liên hệ quản trị.",
+    "description": "Lỗi cấu hình: thiếu hoặc sai embedApiBase"
+  },
+  "embed.app.retry": {
+    "defaultMessage": "Thử lại",
+    "description": "Nút thử kết nối lại"
+  },
+  "embed.app.waiting": {
+    "defaultMessage": "Đang kết nối…",
+    "description": "Spinner khi chờ app đưa phiên đăng nhập vào trang chat"
+  },
+  "embed.kb-chat.close": {
+    "defaultMessage": "Đóng",
+    "description": "aria-label nút đóng chat — báo app di động đóng màn hình"
+  },
+  "embed.kb-chat.forbidden": {
+    "defaultMessage": "Bạn chưa được cấp quyền hỏi đáp quy định.",
+    "description": "Lỗi 403 thiếu quyền kb.read"
+  },
+  "embed.kb-chat.history": {
+    "defaultMessage": "Lịch sử hội thoại",
+    "description": "aria-label nút mở lịch sử hội thoại và của màn lịch sử"
+  },
+  "embed.kb-chat.load-error": {
+    "defaultMessage": "Không tải được hội thoại — vui lòng thử lại.",
+    "description": "Lỗi tải hội thoại chung"
+  },
+  "embed.kb-chat.loading": {
+    "defaultMessage": "Đang tải hội thoại…",
+    "description": "Spinner khi tải hội thoại"
+  },
+  "embed.kb-chat.loading-older": {
+    "defaultMessage": "Đang tải tin cũ hơn…",
+    "description": "Spinner khi tải tin cũ hơn"
+  },
+  "embed.kb-chat.new-chat": {
+    "defaultMessage": "Câu hỏi mới",
+    "description": "aria-label nút bắt đầu hội thoại mới"
+  },
+  "embed.kb-chat.not-found": {
+    "defaultMessage": "Không tìm thấy hội thoại này (hoặc hội thoại không thuộc về bạn).",
+    "description": "Lỗi 404 hội thoại"
+  },
+  "embed.kb-chat.older": {
+    "defaultMessage": "Xem tin cũ hơn",
+    "description": "Nút tải tin cũ hơn"
+  },
+  "embed.kb-chat.older-error": {
+    "defaultMessage": "Không tải được tin cũ hơn.",
+    "description": "Lỗi tải tin cũ hơn"
+  },
+  "embed.kb-chat.retry": {
+    "defaultMessage": "Thử lại",
+    "description": "Nút thử lại tải tin cũ hơn"
+  },
+  "embed.kb-chat.scopes-error": {
+    "defaultMessage": "Không tải được danh mục phạm vi — bạn vẫn hỏi được, Tím sẽ hỏi lại nếu cần.",
+    "description": "Lỗi tải danh mục phạm vi"
+  },
+  "embed.kb-chat.title": {
+    "defaultMessage": "Hỏi đáp quy định",
+    "description": "Tiêu đề thanh trên của trang chat nhúng trong app di động"
+  },
+  "embed.kb-chat.transcript": {
+    "defaultMessage": "Nội dung hội thoại",
+    "description": "aria-label vùng hội thoại"
   },
   "feedback.actor.lead": {
     "defaultMessage": "Lead mảng",
@@ -11887,6 +11999,14 @@
     "defaultMessage": "Chỉ lưu liên kết theo yêu cầu — chưa có nội dung để trả lời.",
     "description": "Vì sao văn bản bị giữ `link_only_requested`"
   },
+  "kb.labels.intent-auto-confirm": {
+    "defaultMessage": "Đang tiếp nhận ticket — phiếu chọn Monitor / xác nhận sẽ hiện ở tin tiếp theo.",
+    "description": "#2521: dòng thay thẻ xác nhận tự gửi (dán ticket ⇒ một phiếu)"
+  },
+  "kb.labels.intent-auto-confirm-retry": {
+    "defaultMessage": "Chưa thấy phiếu? Chạy tiếp",
+    "description": "#2521: nút dự phòng khi tự gửi xác nhận chưa chạy được"
+  },
   "kb.labels.intent-clarify-group": {
     "defaultMessage": "Chọn việc anh chị muốn làm",
     "description": "aria-label nhóm lựa chọn việc"
@@ -16448,7 +16568,7 @@
     "description": "Liên kết sang khu vực"
   },
   "overview.guide.heading": {
-    "defaultMessage": "Bốn khu vực chính",
+    "defaultMessage": "Bốn khu vực chính:",
     "description": "Tiêu đề phần khu vực chính"
   },
   "overview.guide.how": {
@@ -17162,6 +17282,10 @@
   "shell.ui.required": {
     "defaultMessage": "(bắt buộc)",
     "description": "Chữ chỉ cho trình đọc màn hình sau nhãn ô bắt buộc"
+  },
+  "shell.ui.retry": {
+    "defaultMessage": "Thử lại",
+    "description": "Nút tải lại trong ErrorNote khi caller truyền onRetry"
   },
   "shell.user-menu.account": {
     "defaultMessage": "Menu tài khoản",
@@ -21679,6 +21803,10 @@
     "defaultMessage": "Chọn được nhiều giá trị — chọn thêm ở ô tìm, bấm × để bỏ.",
     "description": "Gợi ý ô nhiều giá trị trên phiếu duyệt"
   },
+  "work.approvals.amend.multi-tick-hint": {
+    "defaultMessage": "Chọn được nhiều giá trị — tick để chọn, bỏ tick để bỏ.",
+    "description": "Gợi ý ô nhiều giá trị có danh sách cố định (ô tick) trên phiếu duyệt"
+  },
   "work.approvals.amend.no-value": {
     "defaultMessage": "Chưa có giá trị",
     "description": "Ô sửa chưa có giá trị"
@@ -21686,6 +21814,10 @@
   "work.approvals.amend.off-suggested": {
     "defaultMessage": "Ngoài danh sách đề xuất",
     "description": "Huy hiệu: giá trị ô sửa nằm ngoài danh sách quy trình đề xuất"
+  },
+  "work.approvals.amend.prefilled": {
+    "defaultMessage": "· Điền sẵn theo đề xuất",
+    "description": "Ô được điền sẵn đề xuất duy nhất của quy trình, người duyệt chưa đổi (spec approval-card-prefill R-5)"
   },
   "work.approvals.amend.remove": {
     "defaultMessage": "Bỏ {value}",
@@ -21851,6 +21983,10 @@
     "defaultMessage": "Chờ người xử lý",
     "description": "Huy hiệu dòng lỗi cần một người làm việc trước (thêm PAT hoặc đăng nhập lại)"
   },
+  "work.approvals.failed.chip-review": {
+    "defaultMessage": "AI chưa chắc",
+    "description": "Huy hiệu dòng mà quy trình tự dừng vì AI chưa chắc kết quả, cần người xem"
+  },
   "work.approvals.failed.chip-system": {
     "defaultMessage": "Lỗi hệ thống",
     "description": "Huy hiệu dòng lỗi do công cụ hoặc hệ thống hỏng"
@@ -21896,12 +22032,16 @@
     "description": "Tiêu đề hộp chi tiết lỗi; {key} = mã ticket"
   },
   "work.approvals.failed.empty": {
-    "defaultMessage": "Không có lượt chạy lỗi nào cần xử lý.",
-    "description": "Trống: tab Chạy lỗi không có dòng nào"
+    "defaultMessage": "Không có lượt chạy nào cần xử lý.",
+    "description": "Trống: tab Cần xử lý không có dòng nào"
+  },
+  "work.approvals.failed.empty-filtered": {
+    "defaultMessage": "Không có dòng nào thuộc loại này.",
+    "description": "Trống: bộ lọc loại ở tab Cần xử lý không còn dòng nào"
   },
   "work.approvals.failed.empty-hint": {
-    "defaultMessage": "Khi một ticket tự động bị lỗi hệ thống, dòng lỗi hiện ở đây để anh chị xem và chạy lại.",
-    "description": "Gợi ý dưới thông báo trống của tab Chạy lỗi"
+    "defaultMessage": "Khi một ticket tự động bị lỗi hệ thống hoặc AI chưa chắc kết quả, dòng đó hiện ở đây để anh chị xem và chạy lại.",
+    "description": "Gợi ý dưới thông báo trống của tab Cần xử lý"
   },
   "work.approvals.failed.err-conflict": {
     "defaultMessage": "Mục này đã được xử lý hoặc đã có lần mới thay thế — danh sách đã được tải lại.",
@@ -21938,6 +22078,14 @@
   "work.approvals.failed.faults-heading": {
     "defaultMessage": "Lỗi từng bước",
     "description": "Tiêu đề bảng lỗi theo từng bước trong hộp chi tiết"
+  },
+  "work.approvals.failed.filter-all": {
+    "defaultMessage": "Tất cả",
+    "description": "Nút lọc: hiện mọi dòng ở tab Cần xử lý"
+  },
+  "work.approvals.failed.filter-aria": {
+    "defaultMessage": "Lọc theo loại",
+    "description": "aria-label nhóm nút lọc loại dòng ở tab Cần xử lý"
   },
   "work.approvals.failed.held-at": {
     "defaultMessage": "Giữ lúc {time}",
@@ -22123,9 +22271,53 @@
     "defaultMessage": "Đã xử lý tay — {key}",
     "description": "Tiêu đề hộp Đã xử lý tay; {key} = mã ticket"
   },
+  "work.approvals.failed.review-heading": {
+    "defaultMessage": "Lý do AI chưa chắc",
+    "description": "Tiêu đề khối lý do trong hộp chi tiết của dòng AI chưa chắc"
+  },
   "work.approvals.failed.run-error-heading": {
     "defaultMessage": "Thông báo của hệ thống",
     "description": "Tiêu đề khối thông báo lỗi của ca làm khi không có lỗi bước nào"
+  },
+  "work.approvals.failed.rv-fetch-failed": {
+    "defaultMessage": "chưa tải hoặc đọc được ảnh đính kèm",
+    "description": "Lý do của mã ca dừng fetch_failed"
+  },
+  "work.approvals.failed.rv-lookup-error": {
+    "defaultMessage": "chưa tra được đơn trên hệ thống",
+    "description": "Lý do của mã ca dừng lookup_error"
+  },
+  "work.approvals.failed.rv-no-image": {
+    "defaultMessage": "ticket chưa có ảnh đính kèm",
+    "description": "Lý do của mã ca dừng no_image"
+  },
+  "work.approvals.failed.rv-no-result": {
+    "defaultMessage": "chưa có kết quả kiểm tra",
+    "description": "Lý do của mã ca dừng no_result"
+  },
+  "work.approvals.failed.rv-no-voucher": {
+    "defaultMessage": "chưa xác định được voucher của đơn",
+    "description": "Lý do của mã ca dừng no_voucher"
+  },
+  "work.approvals.failed.rv-read-unconfirmed": {
+    "defaultMessage": "chưa đọc chắc mã đơn hoặc số tiền trên ảnh",
+    "description": "Lý do của mã ca dừng read_unconfirmed"
+  },
+  "work.approvals.failed.rv-text-too-long": {
+    "defaultMessage": "mô tả ticket quá dài",
+    "description": "Lý do của mã ca dừng text_too_long"
+  },
+  "work.approvals.failed.rv-too-many-codes": {
+    "defaultMessage": "ticket có quá nhiều mã đơn",
+    "description": "Lý do của mã ca dừng too_many_codes"
+  },
+  "work.approvals.failed.rv-too-many-images": {
+    "defaultMessage": "ticket có quá nhiều ảnh",
+    "description": "Lý do của mã ca dừng too_many_images"
+  },
+  "work.approvals.failed.rv-unknown": {
+    "defaultMessage": "AI chưa chắc kết quả (mã {code})",
+    "description": "Lý do khi mã ca dừng chưa có câu riêng; {code} = mã"
   },
   "work.approvals.failed.saving": {
     "defaultMessage": "Đang lưu…",
@@ -22155,6 +22347,10 @@
     "defaultMessage": "Lỗi: {phrase}.",
     "description": "Câu tóm tắt lỗi khi không biết bước; {phrase} = nguyên nhân viết sẵn theo mã lỗi"
   },
+  "work.approvals.failed.summary-review": {
+    "defaultMessage": "Quy trình dừng chờ người xem: {phrase}.",
+    "description": "Câu tóm tắt dòng AI chưa chắc; {phrase} = lý do viết sẵn theo mã ca dừng"
+  },
   "work.approvals.failed.summary-run-failed": {
     "defaultMessage": "Ca làm dừng vì lỗi hệ thống, chưa có kết quả tin cậy.",
     "description": "Câu tóm tắt khi ca làm thất bại mà không có lỗi công cụ nào"
@@ -22168,8 +22364,8 @@
     "description": "Câu tóm tắt lỗi; {step} = mã bước, {tool} = server.tool, {phrase} = nguyên nhân viết sẵn theo mã lỗi"
   },
   "work.approvals.failed.tab": {
-    "defaultMessage": "Chạy lỗi",
-    "description": "Tên tab trên trang Phiếu duyệt: các lần chạy tự động của ticket bị lỗi hệ thống cần người xem và chạy lại"
+    "defaultMessage": "Cần xử lý",
+    "description": "Tên tab trên trang Phiếu duyệt: các lần chạy tự động của ticket cần người xem — bị lỗi hệ thống hoặc AI chưa chắc kết quả"
   },
   "work.approvals.failed.ticket-link": {
     "defaultMessage": "Mở ticket {key} trong tab mới",
@@ -23295,9 +23491,9 @@
     "defaultMessage": "Mã kiểm SHA-256 của file cài",
     "description": "Nhãn ô mã SHA-256 của bộ cài"
   },
-  "work.cowork.card.tech-detail": {
-    "defaultMessage": "Chi tiết kỹ thuật: {detail}",
-    "description": "Dòng chi tiết kỹ thuật lỗi feed; {detail} = mã + chi tiết"
+  "work.cowork.card.tech-summary": {
+    "defaultMessage": "Chi tiết kỹ thuật",
+    "description": "Tiêu đề phần thu gọn chứa mã lỗi feed Cowork (dành cho quản trị)"
   },
   "work.cowork.card.title": {
     "defaultMessage": "Tải RAI Cowork",
@@ -24019,10 +24215,6 @@
     "defaultMessage": "Đã xác nhận — máy đang gửi biểu mẫu. Các lần sau của bước này sẽ tự duyệt; bạn thu hồi được ở trang “Thiết bị”.",
     "description": "Thông báo sau khi xác nhận kèm tự duyệt các lần sau"
   },
-  "work.devices.write.empty-hint": {
-    "defaultMessage": "Khi một bước gửi biểu mẫu chạy trên máy của bạn, máy dừng trước nút gửi và hiện ở đây.",
-    "description": "Gợi ý trạng thái trống"
-  },
   "work.devices.write.empty-title": {
     "defaultMessage": "Không có biểu mẫu nào đang chờ bạn xác nhận.",
     "description": "Trạng thái trống"
@@ -24187,6 +24379,54 @@
     "defaultMessage": "Báo cáo",
     "description": "Tiêu đề thẻ báo cáo (artifact)"
   },
+  "work.run-result.rerun": {
+    "defaultMessage": "Chạy lại",
+    "description": "Nút chạy lại ca làm với dữ liệu cũ (spec run-rerun R-1)"
+  },
+  "work.run-result.rerun-body": {
+    "defaultMessage": "Ca mới chạy theo bản mới nhất của quy trình, dùng lại dữ liệu và tệp của ca này.",
+    "description": "Hộp xác nhận chạy lại: phiên bản quy trình và dữ liệu dùng lại (spec run-rerun R-1, R-3)"
+  },
+  "work.run-result.rerun-cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Nút huỷ trong hộp chạy lại ca làm"
+  },
+  "work.run-result.rerun-clock-kept": {
+    "defaultMessage": "Mốc thời gian giữ như ca này: giá trị như «tháng trước» tính theo lúc ca này chạy.",
+    "description": "Hộp xác nhận chạy lại: ca cũ có mốc thời gian (spec run-rerun R-4)"
+  },
+  "work.run-result.rerun-clock-now": {
+    "defaultMessage": "Ca này không lưu mốc thời gian: giá trị như «tháng trước» tính theo lúc chạy lại.",
+    "description": "Hộp xác nhận chạy lại: ca cũ không có mốc thời gian (spec run-rerun R-4)"
+  },
+  "work.run-result.rerun-confirm": {
+    "defaultMessage": "Chạy lại",
+    "description": "Nút xác nhận trong hộp chạy lại ca làm"
+  },
+  "work.run-result.rerun-dropped": {
+    "defaultMessage": "Bản mới không còn các ô: {names}. Dữ liệu của các ô này không được dùng.",
+    "description": "Hộp xác nhận chạy lại: ô của ca cũ không còn trong bản mới (spec run-rerun R-3); {names} = danh sách mã ô"
+  },
+  "work.run-result.rerun-edit": {
+    "defaultMessage": "Sửa dữ liệu rồi chạy",
+    "description": "Nút mở form chạy đã điền sẵn dữ liệu của ca này (spec run-rerun R-2)"
+  },
+  "work.run-result.rerun-load-error": {
+    "defaultMessage": "Không lấy được dữ liệu của ca này để chạy lại.",
+    "description": "Lỗi đọc dữ liệu ca cũ trong hộp chạy lại"
+  },
+  "work.run-result.rerun-start-error": {
+    "defaultMessage": "Không chạy lại được. Thử lại hoặc chọn «Sửa dữ liệu rồi chạy».",
+    "description": "Lỗi chung khi tạo ca chạy lại"
+  },
+  "work.run-result.rerun-starting": {
+    "defaultMessage": "Đang khởi chạy…",
+    "description": "Nút xác nhận chạy lại khi đang tạo ca mới"
+  },
+  "work.run-result.rerun-title": {
+    "defaultMessage": "Chạy lại ca làm này?",
+    "description": "Tiêu đề hộp xác nhận chạy lại ca làm"
+  },
   "work.run-result.sources": {
     "defaultMessage": "Dữ liệu nguồn",
     "description": "Tiêu đề thẻ dữ liệu nguồn"
@@ -24238,6 +24478,10 @@
   "work.runs.form.bad-json-list": {
     "defaultMessage": "Danh sách JSON không hợp lệ.",
     "description": "Lỗi ô kiểu danh sách: JSON sai"
+  },
+  "work.runs.form.file-missing": {
+    "defaultMessage": "Tệp của ca trước không còn — chọn lại tệp.",
+    "description": "Lỗi dưới ô tệp (reason file_missing, spec run-rerun R-7): tệp đã lưu của ca cũ không còn trong kho"
   },
   "work.runs.form.hint-array": {
     "defaultMessage": "Nhiều giá trị cách nhau dấu phẩy",
@@ -24362,10 +24606,6 @@
   "work.runs.list.filter-workflow": {
     "defaultMessage": "Lọc theo quy trình",
     "description": "aria-label ô lọc theo quy trình"
-  },
-  "work.runs.list.filtered-note": {
-    "defaultMessage": "Bộ lọc chỉ áp dụng cho trang đang xem. Dùng Trước / Sau để xem các trang còn lại.",
-    "description": "Ghi chú khi lọc phía client trên một trang"
   },
   "work.runs.list.load-error": {
     "defaultMessage": "Không tải được lịch sử.",
@@ -25883,6 +26123,10 @@
     "defaultMessage": "Cung cấp dữ liệu cho ca làm này rồi xác nhận bắt đầu.",
     "description": "Mô tả trang chạy quy trình"
   },
+  "work.workflows.run.dropped": {
+    "defaultMessage": "Bản mới của quy trình không còn các ô: {names}. Dữ liệu cũ của các ô này không được dùng.",
+    "description": "Ô của ca cũ không còn trong bản mới nhất (dropped_inputs, spec run-rerun R-3); {names} = danh sách mã ô"
+  },
   "work.workflows.run.file-not-stored": {
     "defaultMessage": "Tệp chưa được lưu vào kho dùng cho ca làm.",
     "description": "Lỗi khi server không trả khoá kho cho tệp tải lên"
@@ -25906,6 +26150,22 @@
   "work.workflows.run.override-used": {
     "defaultMessage": "Lượt này dùng tệp vừa tải lên thay cho mẫu đã lưu.",
     "description": "Đã chọn tệp khác cho riêng lượt chạy, thay cho mẫu đã lưu"
+  },
+  "work.workflows.run.prefill-error": {
+    "defaultMessage": "Không lấy được dữ liệu của ca trước — nhập dữ liệu như một ca mới.",
+    "description": "Lỗi khi mở form từ ca cũ (?from=) mà không đọc được dữ liệu của ca đó (spec run-rerun R-2)"
+  },
+  "work.workflows.run.prefilled": {
+    "defaultMessage": "Form đã điền sẵn dữ liệu của ca trước. Mốc thời gian giữ như ca trước.",
+    "description": "Ghi chú khi form chạy được điền sẵn từ ca cũ có mốc thời gian (spec run-rerun R-2, R-4)"
+  },
+  "work.workflows.run.prefilled-no-clock": {
+    "defaultMessage": "Form đã điền sẵn dữ liệu của ca trước. Mốc thời gian tính theo lúc chạy lại.",
+    "description": "Ghi chú khi form chạy được điền sẵn từ ca cũ không lưu mốc thời gian (spec run-rerun R-4)"
+  },
+  "work.workflows.run.reused-file": {
+    "defaultMessage": "Dùng lại tệp của ca trước: {names}",
+    "description": "Ô tệp của form mở từ ca cũ: lượt chạy dùng lại tệp đã tải của ca đó (spec run-rerun R-2); {names} = tên tệp"
   },
   "work.workflows.run.sample-download": {
     "defaultMessage": "Tải file mẫu",

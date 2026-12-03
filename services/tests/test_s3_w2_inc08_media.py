@@ -73,13 +73,13 @@ ENTRIES = {
                   "order_code": "ICT-T-1", "pl": "ICT1"}, {}),
     INC11: Entry(INC11, "long_chau", INC11_CHECK, INC11_FOLD, INC11_ORDER, INC11_REASON,
                  INC11_NO_MEDIA, ("s01b_order_facts", "s02b_payment_facts", "s03a_detect",
-                                  "s03b_conclusion", "s03c_handoff"),
+                                  "s03b_conclusion", "s03e_ticket_text", "s03f_evidence", "s03c_handoff"),
                  frozenset({"jira-requester-read", "vac-order-read", "lc-payment-read"}),
                  {"jira-requester-read": "skill_owner_secret", "vac-order-read": "item_actor_sso",
                   "lc-payment-read": "item_actor_sso"},
                  ((1, 0), (0, 0)),   # an empty lookup list is a success with 0 items, not a skip
-                 {"issue_key": "TADS-9301", "issue_type": "Incident", "project_key": "TADS",
-                  "order_code": "VAC-T-1", "ticket_code": "TK-T-1", "pl": "PL1.1"},
+                 {"issue_key": "VADS-9301", "issue_type": "Incident", "project_key": "VADS",
+                  "order_code": "VAC-T-1", "ticket_code": "TK-T-1"},
                  {"monitor_email": "monitor.mau11@mock.example"}),
 }
 BOTH = pytest.mark.parametrize("entry", list(ENTRIES.values()), ids=list(ENTRIES))
@@ -205,7 +205,11 @@ def test_inc11_entry_check_is_one_go_flag_and_one_reason_in_the_fold():
     assert steps[INC11_FOLD]["guard"] == f"{facts}.go == 1 and {INC11_ORDER}.items.0.orderCode"
     cases = steps[INC11_FOLD]["degrade_when_skipped"]["cases"]
     assert cases[0] == {"when": f"{facts}.go != 1", "reason": "${" + facts + ".stop_reason}"}
-    assert [c["when"] for c in cases[1:]] == [f"{facts}.go == 1 and not {INC11_ORDER}.items.0.orderCode"]
+    assert steps[INC11_ORDER]["for_each"]["on_item_error"] == "continue"
+    assert [c["when"] for c in cases[1:]] == [
+        f"{facts}.go == 1 and {INC11_ORDER}.failed > 0",
+        f"{facts}.go == 1 and not {INC11_ORDER}.items.0.orderCode and not {INC11_ORDER}.failed",
+    ]
     assert "degrade_when_skipped" not in steps[INC11_ORDER]  # an empty for_each is a success
 
 

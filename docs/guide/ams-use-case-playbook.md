@@ -70,7 +70,7 @@ Quy ước làm việc: mỗi dev dùng cùng master prompt; MR của UC chỉ �
 8. **Rà độc lập** code (người rà không nhận kết luận của người làm); mọi phần chênh sau đó rà riêng (trừ phần <20 dòng).
 9. **Deploy nhánh lên dev EKS + E2E thật** theo kịch bản chuẩn, ghi run\_id.
 10. **Merge** (ghim đúng sha đã kiểm) → issue tự đóng → bật lại chính sách tự duyệt nếu bước đổi nội dung → AMS nghiệm thu.
-11. **Kiểm sau deploy** (mỗi lần merge): pipeline `deploy-eks` xanh; image api/worker = sha merge; mọi workflow của pack `published` trên cả hai tenant; kết nối từng bước đủ (`/mcp/credentials/workflows/<id>` → `ready=true`); chính sách duyệt không `stale`. Thiếu một mục ⇒ sửa ngay trước khi báo AMS test.
+11. **Kiểm sau deploy** (mỗi lần merge): pipeline `deploy-eks` (job chạy TAY từ #2669 — người có quyền trên environment `dev-eks` bấm Play sau merge) xanh; image api/worker = sha merge; mọi workflow của pack `published` trên cả hai tenant; kết nối từng bước đủ (`/mcp/credentials/workflows/<id>` → `ready=true`); chính sách duyệt không `stale`. Thiếu một mục ⇒ sửa ngay trước khi báo AMS test.
 
 ## 4 cổng bắt buộc trước merge
 
@@ -102,7 +102,7 @@ Sau mỗi kịch bản ghi: run\_id từng bước, id comment, id ảnh; đọc
 | Lỗi | Gốc | Bài học (thành luật) |
 | --- | --- | --- |
 | UC tra hệ thống bằng tài khoản chủ W1-01 ⇒ bị từ chối | Thiếu chiến lược đọc bằng SSO của Monitor | Mọi UC đọc hệ thống công ty dùng SSO Monitor (khún #2065) |
-| `ci` tự deploy ghi đè chiến lược tra cứu (#2359) | Pack cũ giữ bản workflow mới nhưng vẫn ghi bảng chiến lược | Merge sớm; E2E lâu thì kiểm image trước khi kết luận lỗi |
+| Deploy từ `ci` ghi đè chiến lược tra cứu (#2359) | Pack cũ giữ bản workflow mới nhưng vẫn ghi bảng chiến lược | Merge sớm; E2E lâu thì kiểm image trước khi kết luận lỗi |
 | Người dán ticket vào chat không tự duyệt được | Luật tách quyền chung nền tảng | Chính sách "người khởi được tự quyết" theo quy trình AMS (#2364, ADR-0109) |
 | Sửa tay ticket sau kết luận ⇒ phiếu trùng | Phiên bản handoff = Jira `updated` | Phiên bản = hoạt động của requester (#2345) |
 | Thẻ/ảnh còn chữ kỹ thuật (run\_id, API, UTC…) | Không có luật kiểm chữ người dùng thấy | Lint `user_text` + ratchet; đọc ảnh/thẻ thật trong E2E |
@@ -123,6 +123,8 @@ Sau mỗi kịch bản ghi: run\_id từng bước, id comment, id ảnh; đọc
 | Câu hỏi bổ sung tự khớp mẫu của chính nó (#2394, giống #2331) | Câu hỏi «loại in bom» chứa đúng từ mà mẫu tìm | Câu hỏi bổ sung không được chứa từ khoá của mẫu; test #2333 kiểm cho mọi dòng bảng |
 | Dữ liệu bắt buộc khai ở hai nơi lệch nhau (#2398) | W1 kiểm “có mã shop/loại in” bằng mẫu riêng, UC trích giá trị bằng mẫu khác và không đọc comment | Có/thiếu phải suy ra từ đúng mẫu và đúng văn bản mà UC dùng để lấy giá trị (một nguồn) |
 | Đăng nhập lại xong bàn giao vẫn bị giữ “lỗi hệ thống” (#2396) | Bước đọc ghi sổ mỗi lần chạy một dòng mới; dòng lỗi trước đăng nhập vẫn bị đếm | Lỗi của một bước được xoá khi cùng bước, cùng công cụ chạy lại thành công sau đó; lỗi chưa khỏi vẫn giữ |
+| Số đơn bị nhận từ nhãn không phải đơn, hoặc hai số trên một dòng (#2556, SR-23.3) | Mẫu số đơn chỉ nhìn một nhãn; «mã số giao dịch», «không phải là số đơn», «N, X», «mã đơn đúng là X» đều cho ra một số | Bằng chứng ngoài nhãn chuẩn nằm trong một bảng (`ams_line_evidence`, vai `deny` / `also`) và một bước chặn đọc nó; mọi chỗ dùng số đơn đọc đầu ra của bước đó. Thêm câu mới = thêm một dòng bảng, không thêm `if` |
+| Phiếu ghi đúng mã use case nhưng quy trình đích chưa phát hành ở dự án (#2559, «SR-02.1» trên VADS) làm lượt chạy lỗi `TargetNotReady` | Tuyến chỉ tra bảng; trạng thái phát hành của quy trình đích chỉ được kiểm ở bước bàn giao cuối, sau khi 23 bước đã coi tuyến là hợp lệ | Đọc trạng thái đích ngay sau bước tra tuyến bằng thao tác chung `target_readiness` (đúng luật của cổng bàn giao, tenant lấy từ lượt chạy): đích không chạy được ⇒ dòng tuyến trống = trạng thái «AMS chọn tay» có sẵn + một câu lý do. Không thêm `if` theo mã, không chọn quy trình khác thay người |
 
 ## Cách chạy nhanh mà vẫn đúng
 
@@ -132,7 +134,7 @@ Hai cổng không bao giờ bỏ: rà độc lập trước merge và E2E thật
 - **Trong lúc code chỉ chạy test của file mình sửa**; bộ lớn chạy một lần trước merge.
 - **Phần chênh <20 dòng không rà riêng**; phần lớn gộp rà một lần.
 - **Song song tối đa** theo file: việc không chung file chạy cùng lúc; cùng file thì xếp chồng nhánh đã duyệt thay vì chờ merge.
-- **Gộp một lần deploy + một lượt E2E** cho cả gói, rồi **merge ngay** để `ci` tự deploy không ghi đè.
+- **Gộp một lần deploy + một lượt E2E** cho cả gói, rồi **merge ngay** và bấm deploy (nút Play `deploy-eks`) để bản deploy không ghi đè.
 - **E2E không chờ người**: bật chính sách tự duyệt, dùng tài khoản test có sẵn SSO; cần lượt mới thì cho requester comment.
 - **Worker dùng model nhanh (Sonnet)**, điều phối dùng model mạnh nhất.
 
@@ -146,6 +148,7 @@ INC-08.1 đã xong về kỹ thuật cả hai luồng; còn chờ AMS nghiệm t
 | !674 | Deploy không ghi đè chiến lược tra cứu | #2359 |
 | !677 | Thẻ duyệt + ảnh bằng chứng dễ hiểu; từ chối không comment; khoá theo ticket | #2361 #2345 |
 | !683 | Người khởi được tự quyết theo quy trình (chat tự xác nhận) | #2364 |
+| Thẻ W1-02 của lượt chat bị bộ quét thay, chat không nhận kết quả (#2571) | Lượt bộ quét gửi Monitor trống và thay thẻ có Monitor người đã chọn | Lượt gửi “nói ít hơn” thẻ đang chờ (mọi khoá khác biệt đều trống) không bao giờ huỷ thẻ do người khởi chuỗi; khác biệt có giá trị vẫn thay thẻ. Sau triển khai đếm `run.handoff.superseded` có gốc chuỗi là người |
 
 Cấu hình đã bật trên fptshop: tự duyệt W1-02 phiếu kết luận + W1-01 hỏi lại; "người khởi được tự quyết" cho W1-01 xác nhận chat + hỏi lại; luồng chat bật cho tenant fptshop.
 
@@ -189,7 +192,7 @@ Nghiệp vụ nằm trong pack (dữ liệu), không trong code nền tảng (kh
 
 # PHA 2 — THIẾT KẾ (≤10 dòng mỗi issue)
 Nêu: gốc + bằng chứng; sửa ở tầng chung (không if theo UC, không cắm cờ cho từng UC); đường chuẩn dùng lại; file được/không được sửa; version cần bump; test đỏ khi gỡ; rủi ro. BẮT BUỘC liệt kê mọi cổng nền tảng thiết kế chạm tới:
-- SoD/người duyệt, initiator_may_decide, inherit_parent; chính sách tự duyệt (đổi bước ⇒ bị đánh dấu cũ/tạm dừng); editable_inputs chặn tự duyệt.
+- SoD/người duyệt, initiator_may_decide, inherit_parent; chính sách tự duyệt (đổi bước ⇒ bị đánh dấu cũ/tạm dừng); editable_inputs chặn tự duyệt; phiếu chỉ HỎI dữ liệu còn thiếu (guard = «thiếu thì hỏi») khai `amend_recheck_guard: false` để sau khi người duyệt điền, guard của chính nó không kiểm lại và mở lại phiếu mãi (các bước đọc giá trị vừa sửa vẫn chạy lại; #2611).
 - Chiến lược token + kết nối theo TỪNG bước (bước MCP mới cần gắn kết nối, không thì publish bị chặn); phiên đăng nhập của lượt con; bước cần SSO người dùng không chạy được trong chuỗi máy quét.
 - Bàn giao: handoff_inputs là ĐƯỜNG DẪN (không biểu thức — tính trong bước derive), dedupe item_key/item_version, single_card/business_keys, HandoffLoop + độ sâu (allow_reentry), rerun_on_target_upgrade; tham số mới của bước bàn giao phải vào OPTION_KEYS.
 - Chat: phiếu của chuỗi dùng lại có hiện không; một nguồn cho giá trị người dùng chọn (chỉ từ phiếu đã duyệt, không từ input tự điền).
@@ -205,10 +208,10 @@ Rà độc lập code (không đưa kết luận của bạn); chạm bảo mậ
 Cổng: DUYỆT, 0 P0/P1.
 
 # PHA 5 — MERGE
-Secret scan sạch; MR có "Closes #n"; merge ghim đúng sha đã kiểm. ci tự deploy sau mỗi merge.
+Secret scan sạch; MR có "Closes #n"; merge ghim đúng sha đã kiểm. `deploy-eks` chạy tay sau merge (#2669).
 
 # PHA 6 — KIỂM SAU DEPLOY (mỗi lần merge, trước khi báo AMS)
-1. Pipeline deploy-eks xanh; image api + worker = sha merge (kubectl get deploy). Đỏ ⇒ đọc log job: máy build mất ⇒ chạy lại job; api kẹt init migrate-db ⇒ tìm pod giữ khoá migrate (log "advisory lock … held by" + IP → pod), xin phép xoá pod đó.
+1. Pipeline deploy-eks (chạy tay, bấm Play) xanh; image api + worker = sha merge (kubectl get deploy). Đỏ ⇒ đọc log job: máy build mất ⇒ chạy lại job; api kẹt init migrate-db ⇒ tìm pod giữ khoá migrate (log "advisory lock … held by" + IP → pod), xin phép xoá pod đó.
 2. Log api: "refused by hook" ⇒ publish bị chặn; mọi workflow của pack phải published trên cả hai tenant.
 3. /mcp/credentials/workflows/<id> ready=true; bước mới thiếu kết nối ⇒ gắn đúng kết nối bước gốc đang dùng, restart api để publish lại.
 4. /admin/auto-approval/steps: không chính sách stale; bước duyệt mới có chính sách trên cả hai tenant.

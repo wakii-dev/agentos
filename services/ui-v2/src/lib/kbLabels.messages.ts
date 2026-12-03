@@ -26,6 +26,8 @@ export const KBL = defineMessages({
   intentClarifyGroup: { id: "kb.labels.intent-clarify-group", defaultMessage: "Chọn việc anh chị muốn làm", description: "aria-label nhóm lựa chọn việc" },
   intentEdit: { id: "kb.labels.intent-edit", defaultMessage: "Sửa", description: "Nút sửa thông tin trên thẻ xác nhận chạy" },
   intentEditBack: { id: "kb.labels.intent-edit-back", defaultMessage: "Quay lại thẻ xác nhận", description: "Nút bỏ sửa, về thẻ xác nhận chạy" },
+  intentAutoConfirm: { id: "kb.labels.intent-auto-confirm", defaultMessage: "Đang tiếp nhận ticket — phiếu chọn Monitor / xác nhận sẽ hiện ở tin tiếp theo.", description: "#2521: dòng thay thẻ xác nhận tự gửi (dán ticket ⇒ một phiếu)" },
+  intentAutoConfirmRetry: { id: "kb.labels.intent-auto-confirm-retry", defaultMessage: "Chưa thấy phiếu? Chạy tiếp", description: "#2521: nút dự phòng khi tự gửi xác nhận chưa chạy được" },
   intentSteps: { id: "kb.labels.intent-steps", defaultMessage: "Bước {done}/{total}", description: "Tiến độ bước của thẻ" },
   verdictAbstained: { id: "kb.labels.verdict-abstained", defaultMessage: "Không đủ căn cứ", description: "Nhãn verdict lượt hỏi `abstained`" },
   verdictVerifyFailed: { id: "kb.labels.verdict-verify-failed", defaultMessage: "Không xác minh được", description: "Nhãn verdict lượt hỏi `verify_failed`" },

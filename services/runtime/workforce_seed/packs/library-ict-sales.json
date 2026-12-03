@@ -1,6 +1,6 @@
 {
   "pack_id": "library-ict-sales",
-  "pack_version": "1.8.0",
+  "pack_version": "1.9.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for the FPTShop (RSA ICT) sales reads served by aegis (spec ams-inc-08-1-aegis draft 3, R-2 / T-2): ict-order-read (ict-be-rsa-v2-service — order + payment history by order code, one call); ict-order-read also serves the SR-02.1 order snapshot + e-invoice reads, and ict-payment-read (payment-gateway) the transaction → order lookup.",
@@ -15,6 +15,7 @@
     "1.6.0 (#2083, spec ams-log-trace-worker SR-23.1; option C of #2094 / MR !504): mcp_ict_order_read_get_order_check_snapshot@1.1.0 APPENDED = 1.0.0 + op params on_tool_error = 'degrade' (tools/mcp_soft_read): wf_ams_log_trace only ADDS the order's employees per step, so a refused or failed read must not cost the log trace; the requester gate (!504) does not refuse the run for a degrading usage. 1.0.0 unchanged (W2 SR-02.1 keeps it: there the order read is mandatory).",
     "1.7.0 (#2129, spec ams-inc-21-1-aegis, B 2026-11-16): ONE new definition @1.0.0 APPENDED, every published one untouched — mcp_ict_boom_read_get_product_by_sku (ict-boom-read.getProductBySku, aegis: be-rsa-v2 GET /api/v1/sales-consultant/product-redis/{sku}, path-only, no shop): the industry / product type of one SKU as ONE flat object {skuCode, skuName, industryCode, industryName, productTypeCode, productTypeName}; unknown SKU ⇒ {}; never rootIndustry / rootProductType. wf_ams_inc_21_1 1.5.0 reads it instead of mcp_ict_pim_category_read_get_product_categories@1.0.0, which stays published (immutable) with its mock fixture but no workflow step calls it.",
     "1.8.0 (spec ams-inc-12-1-aegis T-4, AD-3 / AD-4 / AD-5, #2302): ONE new definition @1.0.0 APPENDED, every published one untouched — mcp_ict_pis_read_get_transaction_status_by_order_code (server ict-pis-read, tool getTransactionStatusByOrderCode, aegis: PIS app GET /api/v3/transaction/{orderCode}/status): the AD-4 allowlist as one flat object {internalReferenceSystem, internalReferenceCode, internalReferenceStatus(+Name), shopCode, transactions[{type, transactionClassification, transactionCode, transactionStatus(+Name), lastModificationTime, sku, skuName, providerCode, totalPaid, quantity}]}; no customer, contract, IMEI, card, SIM, software key, creator. No transaction ⇒ HTTP 403 PISCoreAPI:00404 (a tool error the workflow reads as «không có giao dịch PIS», AD-5) — no on_tool_error: wf_ams_inc_12_1 calls it through for_each on_item_error continue so the item report keeps the error text.",
+    "1.9.0 (spec ams-inc-12-2-aegis Nháp 10 §Design.0.9 T-4, #2579): ONE new definition @1.0.0 APPENDED, every published one untouched — mcp_ict_pis_portal_read_find_transaction_status_by_code (server ict-pis-portal-read, tool findTransactionStatusByCode, aegis: pis-portal POST /api/transaction/get-status-order-service-transaction-by-filter, readOnly; body fixed at aegis: keyword + skipCount 0 + maxResultCount 10). Output totalCount + items[] of 12 keys (§Design.0.3); no customer / contract / amount / employee / SIM field. No on_tool_error: every refusal (401 / 403 / 404 / 5xx) is a lookup error of the workflow (§Design.0.4 rows 6–7, no x-agentos-absent-on). The INC-12.1 definition mcp_ict_pis_read_get_transaction_status_by_order_code is unchanged.",
     "Deployment ho_shared fptshop + long_chau like every library pack: a definition is inert in a tenant without the server row; the tenant scope of a workflow is its pack's deployment.workflow_tenants (INC-08.1 = fptshop).",
     "Contract test: services/tests/test_ict_sales_library_defs.py."
   ],
@@ -1465,6 +1466,69 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:ict-pis-read.getTransactionStatusByOrderCode"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_pis_portal_read_find_transaction_status_by_code",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-pis-portal-read",
+      "tools": [
+        "findTransactionStatusByCode"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "keyword",
+          "required": true,
+          "description": "Một mã giao dịch FRT hoặc mã đơn 24 số (chỉ chữ và số)"
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_pis_portal_read_find_transaction_status_by_code",
+        "name": "Tra tình trạng giao dịch PIS trên màn PIM theo mã giao dịch (aegis)",
+        "skill_type": "fetch",
+        "mission": "Tra trạng thái giao dịch PIS FPT Shop trên dữ liệu màn PIM «Quản lý tình trạng đơn hàng» theo MỘT mã giao dịch FRT hoặc mã đơn 24 số (aegis ict-pis-portal-read, pis-portal POST /api/transaction/get-status-order-service-transaction-by-filter, body cố định keyword + skipCount 0 + maxResultCount 10, POST chỉ để gửi điều kiện tìm): totalCount và tối đa 10 giao dịch, mỗi giao dịch 12 trường (transactionCode, internalReferenceCode, partnerTransactionCode, transactionType, transactionStatus, sku, skuName, providerCode, shopCode, creationTime, lastModificationTime, internalReferenceSystem). keyword khớp đuôi mã và cả trường khác nên danh sách có thể gồm giao dịch khác: quy trình chỉ dùng dòng có mã trùng khớp chính xác; danh sách rỗng KHÔNG có nghĩa là mã không tồn tại. Không có thông tin khách, SĐT, số hợp đồng, số tiền, nhân viên, SIM / serial (allowlist ở aegis). Đọc bằng phiên SSO của Monitor (portal kiểm quyền PIM). Chỉ đọc.",
+        "inputs": [
+          {
+            "name": "keyword",
+            "type": "string",
+            "required": true,
+            "description": "Một mã giao dịch FRT hoặc mã đơn 24 số (chỉ chữ và số)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "totalCount",
+            "type": "integer"
+          },
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_find_transaction_status_by_code",
+            "kind": "fetch",
+            "description": "Tra trạng thái giao dịch PIS FPT Shop trên dữ liệu màn PIM «Quản lý tình trạng đơn hàng» theo MỘT mã giao dịch FRT hoặc mã đơn 24 số (aegis ict-pis-portal-read, pis-portal POST /api/transaction/get-status-order-service-transaction-by-filter, body cố định keyword + skipCount 0 + maxResultCount 10, POST chỉ để gửi điều kiện tìm): totalCount và tối đa 10 giao dịch, mỗi giao dịch 12 trường (transactionCode, internalReferenceCode, partnerTransactionCode, transactionType, transactionStatus, sku, skuName, providerCode, shopCode, creationTime, lastModificationTime, internalReferenceSystem). keyword khớp đuôi mã và cả trường khác nên danh sách có thể gồm giao dịch khác: quy trình chỉ dùng dòng có mã trùng khớp chính xác; danh sách rỗng KHÔNG có nghĩa là mã không tồn tại. Không có thông tin khách, SĐT, số hợp đồng, số tiền, nhân viên, SIM / serial (allowlist ở aegis). Đọc bằng phiên SSO của Monitor (portal kiểm quyền PIM). Chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "ict-pis-portal-read",
+              "tool": "findTransactionStatusByCode",
+              "idempotency": "none",
+              "arguments": {
+                "keyword": "${keyword}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-pis-portal-read.findTransactionStatusByCode"
         }
       }
     }

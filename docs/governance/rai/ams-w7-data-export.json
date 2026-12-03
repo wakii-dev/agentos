@@ -1,41 +1,24 @@
 {
-  "_comment": "Signed Responsible AI record (AIMS-RAI-001 v1.0) — canonical store docs/governance/rai/<pack_id>.json, read by scripts/pack_lint.py (_pack_lint_rai). Item = true means A accepts it; status 'conditional' = accepted on the stated condition, NOT on evidence.",
+  "_comment": "Signed Responsible AI record (AIMS-RAI-001 v1.0) — canonical store docs/governance/rai/<pack_id>.json, read by scripts/pack_lint.py (_pack_lint_rai). Item = true means A accepts it; status 'conditional' = accepted on the stated condition, NOT on evidence. Rev 2.0 for pack 1.1.0 (#2613, spec ams-sr-data-export Phase 1) replaces the 1.0.0 record (export + signed link): the pack no longer exports data.",
   "checklist": "AIMS-RAI-001 v1.0",
   "pack_id": "ams-w7-data-export",
-  "pack_version": "1.0.0",
+  "pack_version": "1.1.0",
   "worker_id": "wk_ams_w7",
   "effective_level": "L3",
   "decision": "approved_with_conditions",
   "signed_by": {
-    "sub": "khoipd",
-    "email": "KhoiPD@fpt.com",
+    "sub": "dieppnn",
     "capacity": [
-      "A (Approver)",
-      "B (Builder)",
-      "CTO",
-      "đại diện BOD",
-      "domain owner",
-      "skill-library maintainer"
+      "A (Approver) — ủy quyền của khoipd cho lần ký này"
     ]
   },
-  "signed_at": "2026-10-25",
-  "authority": "B, chat 2026-10-25 (nguyên văn): \"khoipd full quyền cả tổ chức, CTO incharge, đại diện BOD ký hết các yêu cầu\"",
+  "signed_at": "2026-12-02",
+  "authority": "Người phụ trách #2613, chat 2026-12-02 (nguyên văn): \"sếp khoipd cho phép t được làm và sếp sẽ review sau mà\". Bản 1.0.0 do khoipd ký 2026-10-25 (authority B 2026-10-25). Bản này chờ khoipd review lại (pending_review_by).",
+  "pending_review_by": "khoipd",
   "data_classes": {
-    "wf_ams_sr_06_1": [
-      "customer_personal_data",
-      "sales_data",
-      "ticket"
-    ],
-    "wf_ams_sr_07_1": [
-      "customer_personal_data",
-      "sales_data",
-      "ticket"
-    ],
-    "wf_ams_sr_08_1": [
-      "customer_personal_data",
-      "sales_data",
-      "ticket"
-    ]
+    "wf_ams_sr_06_1": ["customer_personal_data", "employee_identifier", "employee_personal_data", "ticket", "ticket_attachment"],
+    "wf_ams_sr_07_1": ["customer_personal_data", "employee_identifier", "employee_personal_data", "ticket", "ticket_attachment"],
+    "wf_ams_sr_08_1": ["customer_personal_data", "employee_identifier", "employee_personal_data", "ticket", "ticket_attachment"]
   },
   "items": {
     "data_privacy_verified": true,
@@ -53,120 +36,143 @@
     "data_privacy_verified": {
       "status": "conditional",
       "evidence": [
-        "Dữ liệu xuất không đi qua LLM (data_purpose); giao bằng link có kiểm quyền + có hạn trong thân mail, KHÔNG đính kèm file vào mail/Jira (red-on-revert: 6 test đỏ khi đổi body_ref → file_ref).",
-        "Bước add_attachment bằng chứng để inert (guard False) — test bật lên ⇒ golden exit 1."
+        "Pack 1.1.0 không xuất dữ liệu: bỏ server data-warehouse, bước export_by_template và link có hạn (R-17; golden đếm 0 lời gọi export).",
+        "Template chỉ đọc TÊN CỘT (read_ref content_kind header: không trả, không log dòng dữ liệu nào); mail / phiếu chỉ ghi loại PII + tên cột ≤ 40 ký tự, không chép dòng OCR thô (review P2-1).",
+        "Mọi lời gọi mô hình (OCR ảnh template, trích rule lấy data) qua tier tự host; workflow khai dữ liệu cá nhân ⇒ llm_data_class_guard chặn publish/gọi trên tier không tự host (fail-closed).",
+        "data_classes khai cả customer_personal_data vì chữ OCR đầy đủ của ảnh template nằm trong đầu ra bước OCR (không cắt được ở đầu ra tool)."
       ],
       "conditions": [
-        "Trước dữ liệu thật: D xác nhận trên CI rằng mọi tier LLM workflow dùng (standard, vision) trỏ endpoint tự host của công ty (ADR-0057); TD-0306/TD-0307 còn mở — CI có thể rơi về default code (nhà cung cấp ngoài) nếu env.ci không đặt tier. Không đạt ⇒ không bật dữ liệu thật. [Sửa đổi 1.1, 2026-10-25, GOV2: phần RÒ RỈ đã chặn bằng code — workflow khai báo dữ liệu cá nhân chỉ publish/gọi LLM trên tier tự host (llm_data_class_guard, fail-closed, metric + audit); điều kiện còn lại = tier trên CI phải tự host để workflow publish được. Một phần đạt.]"
+        "Trước dữ liệu thật: xác nhận trên CI tier vision và tier chữ (light/standard) trỏ endpoint tự host của công ty (ADR-0057); thiếu ⇒ publish bị từ chối (đã chặn bằng code).",
+        "Thời hạn lưu kết quả chạy chứa chữ OCR theo nhóm 'personal' (mặc định 90 ngày, theo tenant) — giữ như bản 1.0.0."
       ]
     },
     "security_threats_assessed": {
       "status": "conditional",
       "evidence": [
-        "MAESTRO (ADR-0009); 2 duyệt trước mọi lời gọi xuất; không duyệt ⇒ 0 lời gọi xuất (golden).",
-        "Tool cắt còn jira-confluence, mail, data-warehouse tool cần dùng."
+        "W7 không có server ghi nào (không jira-write / jira-files-write / mail / data-warehouse) — R-23, test pack + golden 0 lời gọi ghi.",
+        "Mọi phản hồi ticket qua hand-off WF-W1-04 (phiếu + PAT Monitor ở W1-04), khoá item ${issue_key}:reply + version theo ticket.",
+        "Tra chức danh: ICT qua aegis (Kong AI kiểm token lc-sso, aegis!460, điều kiện aegis#484: chỉ cấp cho use case pii, model tự host); LC qua gateway nền tảng tới mock, rule chỉ nhận token người dùng (jwt.azp = client BFF) và chỉ tool getEmployeeTitle.",
+        "Nội dung ticket / ảnh / tool là dữ liệu, không phải lệnh: mọi quyết định (PII, cấp chức danh, BOD, confirm, từ chối) là biểu thức bảng tất định, không LLM."
       ],
       "conditions": [
-        "Xác nhận trên kind/CI agentgateway chuyển tiếp header X-AgentOS-Tenant (S2b P2; thiếu ⇒ server từ chối dựng ref — fail-closed)."
+        "Tool chức danh LC chưa có trên aegis (aegis#483, chờ đo A0 PROD): tới khi có, LC chỉ chạy trên mock của dev EKS — không bật tenant long_chau với dữ liệu thật cho phần tra LC."
       ]
     },
     "human_oversight_defined": {
       "status": "pass",
       "evidence": [
-        "s02_approval = mức BOD CỐ ĐỊNH cho mọi template (OQ-W67-3 chấp nhận 2026-10-25: template chứa dữ liệu cá nhân KH ⇒ luôn BOD; không có duyệt động TBP/BOD) + s03_approval owner dữ liệu.",
-        "Guard approval = \"True\"; người duyệt ≠ người khởi tạo (test_s1_w7_pack 20 passed)."
+        "Phiếu AMS (ib_card, vai trò ams.approver, người duyệt = Monitor của ticket) xem trước nội dung mail, người confirm / lý do không cần confirm, cột PII đã đọc — trước bất kỳ việc gì gửi ra ngoài (R-21).",
+        "Phase 1 dừng sau phiếu ở «Cần xử lý» mail_deferred: AMS tự gửi mail cho người duyệt dữ liệu; hệ thống không tự gửi.",
+        "Ca không chắc (chức danh lạ, ảnh vừa xác nhận vừa có PII, template không đọc được, bình luận quá dài, thiếu Monitor / reporter) ⇒ «Cần xử lý» kèm mã review, không đoán.",
+        "Phiếu do hệ thống tự duyệt (policy) không tính là duyệt người ⇒ mail_card_auto_approved."
       ]
     },
     "bias_fairness_evaluated": {
       "status": "conditional",
       "evidence": [
-        "Không quyết định về con người; xuất theo mẫu đã duyệt."
+        "Quyết định quyền xác nhận dựa trên chức danh Inside + danh sách BOD (bảng), không dựa trên đặc điểm cá nhân; mô hình không tham gia quyết định."
       ],
       "conditions": [
-        "Golden trên dữ liệu thật đã ẩn danh (chưa có — mọi golden hiện là synthetic)."
+        "Bảng chức danh (ams_title_rank) là bản tạm — AMS/HR xác nhận và đối chiếu danh sách jobTitleName thật của Inside ICT + LC (OQ-11)."
       ]
     },
     "transparency_documented": {
       "status": "conditional",
       "evidence": [
-        "Pack + audit skill_id/acting_as (T-7)."
+        "Spec docs/specs/ams-sr-data-export.html (R-1…R-23, AD-1…AD-41, sơ đồ luồng + cây quyết định confirm), lý do «không cần confirm» ghi rõ trên phiếu / mail."
       ],
       "conditions": [
-        "Thông báo cho người dùng cuối rằng có AI tham gia (dòng ghi chú trong comment/chat do worker viết) chưa được kiểm trong golden — bổ sung trước khi bật cho người ngoài nhóm pilot."
+        "Câu ghi chú «có AI tham gia» trên comment do WF-W1-04 viết (kế thừa W1-04) — kiểm lại khi bật cho người ngoài nhóm pilot."
       ]
     },
     "error_handling_tested": {
       "status": "conditional",
       "evidence": [
-        "Golden mỗi workflow decision_strict 1.0, unapproved_writes 0, pii_hits 0; _broken exit 1."
+        "Golden offline 18 ca × 3 workflow strict 1.0, bộ _broken exit ≠ 0; test flow + review-fixes đỏ khi gỡ từng bản sửa (senior review 4 lượt, lượt 4 APPROVED).",
+        "Lỗi đọc (Jira, tệp, OCR, Inside) tách khỏi kết luận dữ liệu: ticket_unread / template_read_failed / title_read_failed — lỗi hệ thống không bao giờ thành «không có chức danh»."
       ],
       "conditions": [
-        "Circuit breaker / retry trên server MCP THẬT chưa thử (chỉ mock); thử khi nối connector thật."
+        "E2E thật qua lối vào dev EKS (T-8) chưa chạy: lane pack_goldens bỏ qua vì persona E2E không có SSO công ty (#1596) — chạy 3 ticket [AI TEST] bằng SSO thật trước dữ liệu thật.",
+        "Giới hạn còn lại theo dõi ở #2639 (chữ NFD, giới hạn 5000 vòng biểu thức — lỗi rõ ràng, không sai âm thầm)."
       ]
     },
     "performance_baselined": {
       "status": "conditional",
       "evidence": [
-        "Metric factory sẵn có."
+        "Tool chức danh đo trên CI: ICT 0,11–0,12 s, LC 0,085–0,093 s mỗi lời gọi; tra tối đa 10 người mỗi lượt."
       ],
       "conditions": [
-        "Đo baseline latency p95, token/lượt, chi phí từ lane E2E kind + soak CI; đặt ngưỡng cảnh báo trên agentos_factory_runs_total và ai_invocations. Chưa đo."
+        "Đo p95 cả lượt chạy + token (OCR, trích rule) trên dev EKS sau T-8; đặt ngưỡng cảnh báo trên ai_invocations."
       ]
     },
     "data_quality_validated": {
       "status": "conditional",
       "evidence": [
-        "Chain ict/vaccine/pharmacy map vào enum data-warehouse; kỳ YYYY-MM theo contract."
+        "Bốn mục bắt buộc (mục đích, thời gian, rule, template) kiểm ở W1-01 bằng cùng định nghĩa template với W7 (has_template)."
       ],
       "conditions": [
-        "6 chuẩn dữ liệu (Đúng/Đủ/Sạch/Sống/Thống nhất/Dùng chung) mới kiểm trên mock/synthetic; kiểm lại trên nguồn thật khi có thông tin hệ thống thật (OQ-4 / mcp-enabler OQ-1)."
+        "Bộ alias cột PII và mẫu template / ảnh confirm mới kiểm trên dữ liệu synthetic — kiểm lại với 2–3 ticket mẫu thật đã ẩn danh."
       ]
     },
     "rollback_plan_ready": {
       "status": "conditional",
       "evidence": [
-        "workflow_versions bất biến; SR-08.1 giữ tested (không publish)."
+        "workflow_versions bất biến: bản 1.1.7 (pack 1.0.0) vẫn trong lịch sử; W7 không ghi gì ra ngoài nên tắt workflow không để lại dữ liệu dở."
       ],
       "conditions": [
-        "Runbook D: đường tắt workflow trên CI (đưa về tested/archived hoặc gỡ binding credential để readiness gate chặn run) phải được chạy thử 1 lần và ghi lại."
+        "Runbook D: đưa wf_ams_sr_0{6,7,8}_1 về tested / gỡ route ở ams_use_case_routes — chạy thử 1 lần trên CI và ghi lại."
       ]
     },
     "stakeholder_approval_obtained": {
-      "status": "pass",
+      "status": "conditional",
       "evidence": [
-        "khoipd ký với tư cách đại diện BOD (authority) — chấp nhận mức BOD cố định."
+        "Quy trình do AMS mô tả, người phụ trách duyệt spec 2026-12-01 (approve spec ams-sr-data-export) với 5 quyết định ghi ở docs/requirements/ams-sr-data-export.md §12."
+      ],
+      "conditions": [
+        "khoipd review lại bản ký này (pending_review_by)."
       ]
     }
   },
   "conditions_before_real_data": [
-    "Trước dữ liệu thật: D xác nhận trên CI rằng mọi tier LLM workflow dùng (standard, vision) trỏ endpoint tự host của công ty (ADR-0057); TD-0306/TD-0307 còn mở — CI có thể rơi về default code (nhà cung cấp ngoài) nếu env.ci không đặt tier. Không đạt ⇒ không bật dữ liệu thật. [Sửa đổi 1.1, 2026-10-25, GOV2: phần RÒ RỈ đã chặn bằng code — workflow khai báo dữ liệu cá nhân chỉ publish/gọi LLM trên tier tự host (llm_data_class_guard, fail-closed, metric + audit); điều kiện còn lại = tier trên CI phải tự host để workflow publish được. Một phần đạt.]",
-    "Golden trên dữ liệu thật đã ẩn danh (chưa có — mọi golden hiện là synthetic).",
-    "Xác nhận trên kind/CI agentgateway chuyển tiếp header X-AgentOS-Tenant (S2b P2; thiếu ⇒ server từ chối dựng ref — fail-closed).",
-    "Role stand-in finance.approver/platform.admin cho mức BOD và owner dữ liệu; tạo ams.bod / ams.data_owner (OQ-W67-2) trước khi người ngoài B duyệt."
+    "Tier vision + chữ trên CI trỏ endpoint tự host (ADR-0057).",
+    "E2E thật T-8 với 3 ticket [AI TEST] FADS / VADS / TADS bằng SSO công ty (#1596).",
+    "Use case AMS trên Console aegis được cấp ict-employee-title, khai dataClasses có pii, model tự host (aegis#484).",
+    "LC: aegis#483 xong trước khi tra LC trên dữ liệu thật.",
+    "Danh sách BOD thật (6 người) + bảng chức danh được AMS/HR xác nhận (OQ-11).",
+    "khoipd review bản ký 1.1.0."
   ],
   "residual_risks_accepted": [
-    "Mất kiểm soát link sau khi giao — giảm thiểu: link có kiểm quyền + hết hạn, không đính kèm."
+    "Nhận diện confirm bằng từ khoá có thể sót cách viết lạ (#2639) — giảm thiểu: Monitor duyệt phiếu thấy người confirm / ảnh confirm trước khi AMS gửi mail.",
+    "OCR ảnh template có thể sót cột PII ⇒ «không PII» sai — giảm thiểu: mail đính kèm chính ảnh template và liệt kê cột đã đọc cho người duyệt dữ liệu (người kiểm cuối)."
   ],
   "sources": [
-    "docs/specs/digital-worker-factory.html",
+    "docs/specs/ams-sr-data-export.html",
+    "docs/requirements/ams-sr-data-export.md",
+    "docs/_handoff/ams-sr-data-export-stage-5-done.md",
     "docs/governance/responsible-ai-checklist.md",
-    "docs/roadmap/decisions/0009-maestro-threat-model.md",
-    "docs/roadmap/decisions/0093-handoff-step-type-and-workflow-call-op.md",
-    "docs/_handoff/digital-worker-factory-stage-1-w6w7.md",
-    "services/tests/test_s1_w7_pack.py"
+    "services/tests/test_s1_w7_pack.py",
+    "services/tests/test_ams_2613_w7_flow.py",
+    "services/tests/test_ams_2613_w7_review_fixes.py",
+    "services/tests/test_ams_2613_golden.py"
   ],
   "notes": [
-    "SR-08.1 ở trạng thái tested, không publish trong pilot; record phủ cả 3 workflow của pack 1.0.0."
+    "Phase 1: không gửi mail, không ghi Jira từ W7. Phase 2 (mail + chọn assignee ở W1-02) cần bản ký mới khi pack đổi version."
   ],
   "revisions": [
     {
-      "revision": "1.1",
+      "revision": "1.0",
       "date": "2026-10-25",
-      "source": "factory GOV2 — docs/_handoff/digital-worker-factory-gov2.md",
-      "signature": "không đổi — chữ ký signed_by/signed_at của bản 1.0 giữ nguyên; sửa đổi chỉ thêm kiểm soát, không đổi quyết định",
+      "source": "pack 1.0.0 (export + link có hạn), ký bởi khoipd",
+      "signature": "thay bằng bản 2.0 cho pack 1.1.0"
+    },
+    {
+      "revision": "2.0",
+      "date": "2026-12-02",
+      "source": "#2613 spec ams-sr-data-export Phase 1",
       "changes": [
-        "Guard data-class cho LLM (C-1 phần rò rỉ): đạt trong code, xem điều kiện đã chú thích.",
-        "Hạn lưu tệp tải lên + kết quả chạy theo nhóm dữ liệu, job xoá hằng ngày, giữ khi còn phiếu duyệt pending: wf_ams_sr_06_1 = personal, wf_ams_sr_07_1 = personal, wf_ams_sr_08_1 = personal (mặc định nhạy cảm 30 / cá nhân 90 / không cá nhân 365 ngày, theo tenant trên Portal)."
+        "Bỏ xuất dữ liệu và link có hạn; W7 chỉ đọc + hand-off WF-W1-04 + phiếu AMS.",
+        "data_classes: bỏ sales_data, thêm employee_identifier, employee_personal_data, ticket_attachment.",
+        "Duyệt người: 2 phiếu cố định (BOD + owner dữ liệu) ⇒ luật confirm theo bảng + 1 phiếu AMS do Monitor duyệt."
       ]
     }
   ]

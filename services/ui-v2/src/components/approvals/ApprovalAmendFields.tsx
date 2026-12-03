@@ -23,9 +23,11 @@ const MSG = defineMessages({
   changed: { id: "work.approvals.amend.changed", defaultMessage: "· Đã sửa (trước: {before})", description: "Ô đã đổi so với giá trị của ca làm; {before} = giá trị cũ" },
   empty: { id: "work.approvals.amend.empty", defaultMessage: "trống", description: "Giá trị cũ rỗng (chèn vào câu Đã sửa)" },
   suggested: { id: "work.approvals.amend.suggested", defaultMessage: "Đề xuất: {list}", description: "Danh sách giá trị quy trình đề xuất; {list} = các giá trị cách nhau dấu phẩy" },
+  prefilled: { id: "work.approvals.amend.prefilled", defaultMessage: "· Điền sẵn theo đề xuất", description: "Ô được điền sẵn đề xuất duy nhất của quy trình, người duyệt chưa đổi (spec approval-card-prefill R-5)" },
   section: { id: "work.approvals.amend.section", defaultMessage: "Sửa trước khi duyệt", description: "Tiêu đề / aria-label khối sửa ô trước khi duyệt" },
   remove: { id: "work.approvals.amend.remove", defaultMessage: "Bỏ {value}", description: "aria-label nút bỏ một giá trị của ô nhiều giá trị; {value} = giá trị" },
   multiHint: { id: "work.approvals.amend.multi-hint", defaultMessage: "Chọn được nhiều giá trị — chọn thêm ở ô tìm, bấm × để bỏ.", description: "Gợi ý ô nhiều giá trị trên phiếu duyệt" },
+  multiTickHint: { id: "work.approvals.amend.multi-tick-hint", defaultMessage: "Chọn được nhiều giá trị — tick để chọn, bỏ tick để bỏ.", description: "Gợi ý ô nhiều giá trị có danh sách cố định (ô tick) trên phiếu duyệt" },
   sectionHint: {
     id: "work.approvals.amend.section-hint",
     defaultMessage: "Chỉ các ô quy trình cho phép sửa. Giá trị mới được kiểm lại trước khi chạy tiếp và ghi vết (ai, lúc nào, cũ → mới).",
@@ -65,13 +67,18 @@ function AmendField({ approvalId, field, value, edits, error, disabled, onChange
 
   let control;
   const items = field.multiple ? multiItems(value) : [];
+  // #2529: ô nhiều giá trị có danh sách cố định (`values`) và không có nguồn tra cứu ⇒ mỗi giá trị một ô tick
+  const fixedList = Boolean(field.multiple && !field.has_options && field.values?.length);
+  const fixedValues = fixedList ? (field.values ?? []) : [];
+  // chip chỉ còn cho giá trị nằm ngoài danh sách cố định (để vẫn bỏ được)
+  const chips = fixedList ? items.filter((item) => !fixedValues.includes(item)) : items;
   if (field.multiple) {
     // R-26: mỗi giá trị một chip; ô chọn có tìm THÊM giá trị, × bỏ từng giá trị.
     control = (
       <div className="flex flex-col gap-2">
-        {items.length > 0 && (
+        {chips.length > 0 && (
           <ul className="flex flex-wrap gap-2" aria-label={field.label}>
-            {items.map((item) => (
+            {chips.map((item) => (
               <li key={item} className="flex items-center gap-1 rounded-full border border-line bg-card-2 px-3 py-1 text-sm text-ink">
                 <span data-i18n="user-content">
                   {labelOf(names, item) ? <b>{labelOf(names, item)}</b> : item}
@@ -93,6 +100,17 @@ function AmendField({ approvalId, field, value, edits, error, disabled, onChange
               onChange(multiItems([...items, option.value].join("\n")).join("\n"));
             }}
             onTermChange={onTermChange} />
+        ) : fixedList ? (
+          <div id={id} role="group" aria-labelledby={`${id}-label`} aria-describedby={hintId} className="flex flex-wrap gap-x-4 gap-y-2">
+            {fixedValues.map((v) => (
+              <label key={v} className="flex items-center gap-2 text-sm text-ink">
+                <input type="checkbox" value={v} checked={items.includes(v)} disabled={disabled}
+                  className="accent-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  onChange={(e) => onChange([...chips, ...fixedValues.filter((x) => (x === v ? e.target.checked : items.includes(x)))].join("\n"))} />
+                <span data-i18n="user-content">{v}</span>
+              </label>
+            ))}
+          </div>
         ) : (
           <TextInput id={id} defaultValue="" disabled={disabled} aria-describedby={hintId} placeholder={t(MSG.multiHint)}
             onKeyDown={(e) => {
@@ -131,7 +149,7 @@ function AmendField({ approvalId, field, value, edits, error, disabled, onChange
 
   return (
     <div className="flex flex-col gap-1.5" data-amend-field={field.name}>
-      <label htmlFor={id} className="text-sm font-medium text-ink" data-i18n="user-content">
+      <label id={`${id}-label`} htmlFor={fixedList ? undefined : id} className="text-sm font-medium text-ink" data-i18n="user-content">
         {field.label}
         {field.required && <RequiredMark />}
       </label>
@@ -145,8 +163,9 @@ function AmendField({ approvalId, field, value, edits, error, disabled, onChange
               })
             : t(MSG.noValue)}
         </span>
+        {field.prefilled && !changed && <span>{t(MSG.prefilled)}</span>}
         {changed && <span>{t(MSG.changed, { before: (field.multiple ? multiItems(before).map((v) => displayValue(field.labels, v)).join(", ") : displayValue(field.labels, before)) || t(MSG.empty) })}</span>}
-        {field.multiple && <span>{t(MSG.multiHint)}</span>}
+        {field.multiple && <span>{t(fixedList ? MSG.multiTickHint : MSG.multiHint)}</span>}
         {off && !singlePicker && <Badge className="bg-status-warn-bg text-status-warn">{t(OFF_SUGGESTED_LABEL)}</Badge>}
       </div>
       {field.suggested && field.suggested.length > 0 && (

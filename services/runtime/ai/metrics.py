@@ -63,6 +63,16 @@ STRUCTURED_OUTPUT = Counter(
     ["feature", "mode", "outcome"],
 )
 
+# ── Identifier grounding of generated text (#2570) ──────────────────────────
+# ``llm_generate`` with ``ground_identifiers`` replaced the model's text by the fixed
+# fallback because it carried a number/code the model was not given. ``kind`` ∈
+# digits | code — bounded by construction. Rate = this / ``llm_requests_total``.
+LLM_UNGROUNDED = Counter(
+    "agentos_llm_ungrounded_total",
+    "llm_generate outputs replaced by the fallback: identifier not in the input data (#2570)",
+    ["feature", "kind"],
+)
+
 # ── Reasoning-channel leak (AD-6, spec v3-teach-byot) ───────────────────────
 # A self-hosted reasoning model can emit its channel control tokens into the
 # visible ``message.content`` (observed: ``<|channel>thought … <channel|>`` in a

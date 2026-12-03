@@ -107,7 +107,10 @@ _APPROVALS_DECIDE = ("finance.approver", "platform.admin")
 # approver/admin default while remaining independently configurable in RBAC.
 _RUNS_RESOLVE_UNVERIFIED = _APPROVALS_DECIDE
 # Run trigger (tax lead + operator + admin) — routes_runs POST /runs.
-_RUNS_TRIGGER = ("finance.tax_lead", "finance.operator", "platform.admin")
+# hr.operator / hr.lead start HR processes (HR-16, HR-12…) themselves (#2708); the
+# worker roster (`workers.membership.may_run`) still narrows WHICH workflows they run.
+_RUNS_TRIGGER = ("finance.tax_lead", "finance.operator", "hr.operator", "hr.lead",
+                 "platform.admin")
 # Run audit export (auditor + admin) — routes_runs_views GET /runs/{id}/audit.
 _RUNS_AUDIT_EXPORT = ("finance.auditor", "platform.admin")
 # Raw accounting datasets are intentionally NOT an admin-class capability. Platform

@@ -64,11 +64,14 @@ function DeviceRow({
                 <h2 id={headingId} className="truncate text-base font-semibold text-ink" data-i18n="user-content">
                   {device.display_name}
                 </h2>
-                <Badge className={chip.cls}>{chip.text}</Badge>
+                {/* Máy đang dùng (active) chỉ cần chip online/offline; máy đã thu hồi chỉ cần chip trạng thái (U-7). */}
+                {device.status !== "active" && <Badge className={chip.cls}>{chip.text}</Badge>}
                 {/* `online` do server tính theo cửa sổ 60s — không tự suy ở FE. */}
-                <Badge className={device.online ? "bg-status-ok-bg text-status-ok" : "bg-line-soft text-muted"}>
-                  {device.online ? t(MSG.online) : t(MSG.offline)}
-                </Badge>
+                {device.status !== "revoked" && (
+                  <Badge className={device.online ? "bg-status-ok-bg text-status-ok" : "bg-line-soft text-muted"}>
+                    {device.online ? t(MSG.online) : t(MSG.offline)}
+                  </Badge>
+                )}
               </div>
               <p className="mt-1 text-sm text-muted">
                 {t(MSG.osOwner, { os: osLabel(device.os_info), owner: device.user_sub ?? "—" })}

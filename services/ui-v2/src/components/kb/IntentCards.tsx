@@ -57,7 +57,6 @@ export function confirmIdempotencyKey(card: KbConfirmCard): string {
 }
 
 export function RunStatusView({ card }: { card: KbRunStatusCard }) {
-  const steps = INTENT_CARD.steps(card.step_index, card.steps_total);
   // #2374: phiên đăng nhập hết hạn (không phải thiếu kết nối) ⇒ chữ riêng, không thẻ đăng ký PAT.
   const sessionWait = card.phase === "awaiting_login" && card.wait_kind === "session";
   // #2418: chờ phiên của NGƯỜI KHÁC (Monitor đứng tên tra cứu) ⇒ chữ server nêu đúng người phải đăng nhập.
@@ -67,7 +66,6 @@ export function RunStatusView({ card }: { card: KbRunStatusCard }) {
       <Badge wrap className={runPhaseCls(card.phase)}>
         {sessionWait && !card.wait_for ? INTENT_CARD.sessionWait : card.status_text}
       </Badge>
-      {steps && <span className="text-xs text-muted">{steps}</span>}
       {card.degraded_reason && <span className="text-xs text-muted" data-i18n="user-content">{card.degraded_reason}</span>}
       <Link to={`/runs/${encodeURIComponent(card.run_id)}`}
         className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline">
@@ -78,6 +76,26 @@ export function RunStatusView({ card }: { card: KbRunStatusCard }) {
   // R-17: lượt chạy chờ người xin đăng ký kết nối cá nhân ⇒ nói rõ phải làm gì.
   if (card.phase !== "awaiting_login" || sessionWait) return status;
   return <div className="flex flex-col gap-2">{status}<IntentConnectionGuide /></div>;
+}
+
+/**
+ * #2521 (dán ticket ⇒ MỘT phiếu): thẻ xác nhận của quy trình tiếp nhận đã được tự gửi — chỉ một dòng.
+ * Nút dự phòng gửi lại ĐÚNG thẻ (cùng khoá chống trùng ⇒ không thành hai lượt) khi tự gửi lỗi / bị ngắt.
+ */
+function AutoConfirmLine({ card, onConfirm, disabled }: {
+  card: KbConfirmCard; onConfirm?: IntentCardsProps["onConfirm"]; disabled?: boolean;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm text-muted" data-card="confirm-auto">
+      <span>{INTENT_CARD.autoConfirm}</span>
+      {onConfirm && (
+        <button type="button" disabled={disabled} onClick={() => void onConfirm(card, "approve")}
+          className="text-xs font-semibold text-accent hover:underline disabled:opacity-50">
+          {INTENT_CARD.autoConfirmRetry}
+        </button>
+      )}
+    </div>
+  );
 }
 
 function ConfirmView({ card, onConfirm, onSubmitForm, disabled }: {
@@ -213,6 +231,7 @@ export function IntentCards({
         const key = `${card.card}-${index}`;
         switch (card.card) {
           case "confirm":
+            if (card.auto_confirm) return <AutoConfirmLine key={key} card={card} onConfirm={onConfirm} disabled={disabled} />;
             return <ConfirmView key={key} card={card} onConfirm={onConfirm} onSubmitForm={onSubmitForm}
                 disabled={disabled} />;
           case "run_status":

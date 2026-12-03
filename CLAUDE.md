@@ -19,11 +19,19 @@ host ports 80/443). Never point tests, port-forwards or kubectl/helm writes at a
 - **`ci` is the integration branch**; it is what deploys. **Local `ci` is PULL-ONLY** — never
   commit to / push / modify `ci` (or `main`). Branch `feat/<issue>-<slug>` / `fix/<issue>-<slug>`
   off `ci`, open an MR into `ci` with `Closes #<issue>`. `origin` is the only remote. CI is
-  **opt-in** (`RUN_CI=true`) — except post-merge jobs: a merge into `ci` closes its `Closes #n`
-  issues and auto-deploys to dev EKS (spec `ci-deploy-eks`). Work items live in GitLab Issues (rules P8.2).
+  **opt-in** (`RUN_CI=true`) — except (1) a merge request pipeline for an MR **into `ci`** (an MR into `main`, the `ci` → `main` release
+  included, creates no pipeline), which holds only the blocking job `be-tests-mr` (the tests related to
+  the MR's diff on Postgres; only a test red on the MR and not on the merge-base blocks; over
+  `BE_MR_MAX_FILES` all related tests still run and only a warning is raised; #2671) and (2) post-merge jobs: a merge into `ci` closes its `Closes #n`
+  issues, and the pipeline holds a MANUAL `deploy-eks` job (Play button; only people allowed on the
+  protected GitLab environment `dev-eks` can run it; spec `ci-deploy-eks`, #2669). A pipeline schedule on `ci` every 10 min (`AUTO_DEPLOY_EKS=true`)
+  deploys HEAD when it is not yet on `dev-eks` (`auto-deploy-plan` → child `auto-deploy-eks`; spec `auto-deploy-eks`, #2679). Work items live in GitLab Issues (rules P8.2).
   The RAI Cowork desktop app is released by the Jenkins job `cowork-release-ci`
   (`infra/jenkins/cowork-release-ci.Jenkinsfile`, rules P8.1): triggered by Build with Parameters like the other jobs (person, OneClick or CI account `rai`), no GitLab webhook, never runs by itself on merge; all stages run on
   `MacStudio-iOS-Agent` (no Linux agent; B 2026-11-20). parameter `COWORK_RELEASE_BRANCH` picks the released branch (default `ci` / `main`, B 2026-12-01); prod has its own job file (`infra/jenkins/cowork-release-prod.Jenkinsfile`: prod S3 feed by default, App Center optional). On the ci job the installer is distributed through App Center (like mRSA) as a `.zip` of the signed `.app`, job parameters (B 2026-11-23); there the S3 feed is an optional target, off by default, and publishes only when a bump MR raised the version.
+  The Windows installer has its own job `Windows-cowork-release-ci` (`infra/jenkins/cowork-release-ci-windows.Jenkinsfile`,
+  spec `cowork-app-builds` §Design 7): cross-built on the same Mac (cargo-xwin), Authenticode-signed with the SafeNet
+  USB token (PIN = credential `cowork-windows-token-pin`, build stage only); only a signed installer is published.
 - **Commit ONLY after the user has tested and confirmed success.** One scoped unit per commit;
   conventional-commit message, 3–5 lines. **Author = the developer's own git identity; NEVER add
   `Co-Authored-By` / any AI-attribution line.** Security-scan the diff before every commit/push.

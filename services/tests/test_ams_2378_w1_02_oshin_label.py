@@ -140,5 +140,7 @@ def test_a_rejected_card_writes_no_tracking_label(rejecter, write):
 
 def test_the_approved_writes_send_the_fields_of_s02e():
     steps = _steps()
-    for sid in ("s06c_jira_update_issue", "s06kc_jira_update_issue"):
-        assert steps[sid]["params"]["fields"] == "${s02e_transform.rows_derived.0.fields}", sid
+    assert steps["s06c_jira_update_issue"]["params"]["fields"] == "${s02e_transform.rows_derived.0.fields}"
+    # #2587: s06kc narrows assignee post-approval via override_fields || s02e_transform.fields
+    assert steps["s06kc_jira_update_issue"]["params"]["fields"] == (
+        "${s05cz_actor.rows_derived.0.override_fields || s02e_transform.rows_derived.0.fields}")

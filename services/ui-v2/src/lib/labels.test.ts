@@ -83,7 +83,8 @@ describe("tập trạng thái ĐỖ chờ người", () => {
       expect(WAITING_RUN_STATUSES, status).toContain(status);
     }
     expect(isWaitingRunStatus("pending")).toBe(true);
-    expect(isWaitingRunStatus("queued")).toBe(true);
+    // `queued` không phải trạng thái hợp lệ của runs.status (server 422 nếu gửi làm bộ lọc).
+    expect(WAITING_RUN_STATUSES).not.toContain("queued");
   });
 
   it("trạng thái đã kết thúc KHÔNG phải đang chờ", () => {

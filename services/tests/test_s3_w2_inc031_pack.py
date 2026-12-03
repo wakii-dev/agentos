@@ -17,7 +17,7 @@ def _workflow() -> dict:
 
 def test_the_w1_02_hand_off_takes_the_tables_pl_by_the_ticket_conclusion():
     wf = _workflow()
-    assert wf["version"] == "2.14.0"  # #2426; 2.13.0: (detail re-read, partial); #2420 (aegis image shrink: s02a max_bytes / max_px, a 422 asks the requester again); 2.12.0: #2415 (near code ⇒ Monitor, other picture named, reply template); 2.11.0: #2383 (code by its 23-digit shape, epic TADS-18205, team comment template); 2.10.0: #2368 (code from the picture's OCR text); 2.9.0: #2360; 2.8.0: #2354 (picture usable by its read, size = hint only); 2.7.1: #2323 (cross_text bound to the extract op); 2.7.0: #2305 (pictures read on the image, double read with the OCR, Monitor for a disagreeing read); 2.6.0: #2304 (image kind by a rule on the OCR text, suffix = end of the code, cause sentences); 2.5.0: #2266 (evidence per order: description codes, transfer + detail image, confirmations); 2.4.2: #2259 (s06i/s06j single_card); 2.2.0: #2158 (order_unviewable, image order code); 2.2.1: #2175 (wallet codes); 2.2.2: #2190 (RSA 403 ⇒ order_not_found); 2.2.3: #2212 (handoff monitor = username); 2.3.0: #2217 (wallet rule); 2.3.1: #2231 (history read failed ⇒ lookup_error); 2.4.0: #2252 (amount rule); 2.4.1: #2253 (intent: INC-20.1 merged)
+    assert wf["version"] == "2.16.0"  # #2500; 2.15.0: #2489; 2.14.0: #2426; 2.13.0: (detail re-read, partial); #2420 (aegis image shrink: s02a max_bytes / max_px, a 422 asks the requester again); 2.12.0: #2415 (near code ⇒ Monitor, other picture named, reply template); 2.11.0: #2383 (code by its 23-digit shape, epic TADS-18205, team comment template); 2.10.0: #2368 (code from the picture's OCR text); 2.9.0: #2360; 2.8.0: #2354 (picture usable by its read, size = hint only); 2.7.1: #2323 (cross_text bound to the extract op); 2.7.0: #2305 (pictures read on the image, double read with the OCR, Monitor for a disagreeing read); 2.6.0: #2304 (image kind by a rule on the OCR text, suffix = end of the code, cause sentences); 2.5.0: #2266 (evidence per order: description codes, transfer + detail image, confirmations); 2.4.2: #2259 (s06i/s06j single_card); 2.2.0: #2158 (order_unviewable, image order code); 2.2.1: #2175 (wallet codes); 2.2.2: #2190 (RSA 403 ⇒ order_not_found); 2.2.3: #2212 (handoff monitor = username); 2.3.0: #2217 (wallet rule); 2.3.1: #2231 (history read failed ⇒ lookup_error); 2.4.0: #2252 (amount rule); 2.4.1: #2253 (intent: INC-20.1 merged)
     hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                 and "wf_ams_w1_02" in s["params"]["allowed_targets"])
     assert hand["id"] == "s06i_handoff"
@@ -71,7 +71,6 @@ def test_the_inc_20_1_chat_examples_now_propose_inc_03_1():
     assert len(intent["examples"]) == len(set(intent["examples"]))
     overlay = json.loads(OVERLAY.read_text(encoding="utf-8"))["workflows"]
     assert overlay[INC031]["intent"] == intent
-    # 1.2.9: #2367 (ba177e15) code-prefixed name; 1.2.8: #2259 s06b_handoff single_card
-    assert old["version"] == "1.2.9"
+    assert old["version"] == "1.2.8"  # #2259: s06b_handoff single_card (ci 1.2.7 = #2253)
     assert old["status"] == overlay["wf_ams_inc_20_1"]["status"] == "tested"
     assert "tested" in DECLARED_STATUSES

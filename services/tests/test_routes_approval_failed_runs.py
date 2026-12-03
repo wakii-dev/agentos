@@ -37,7 +37,7 @@ OTHER_TENANT = "long_chau"
 BROWSE = "https://jira.example.test/browse/{key}"
 LIST_KEYS = {"id", "item_key", "ticket_url", "workflow_id", "workflow_name", "run_id",
              "summary_code", "summary_step", "summary_tool", "hint_code", "hint_system",
-             "hint_person", "can_act", "created_at"}
+             "hint_person", "can_act", "created_at", "kind"}
 DETAIL_KEYS = LIST_KEYS | {"status", "run_status", "faults", "run_error", "history",
                            "read_results", "read_results_cut", "held_writes", "held_writes_cut"}
 MONITOR_EMAIL = "monitor.fr@example.test"
@@ -191,6 +191,22 @@ def test_detail_has_faults_error_and_history(client, store, monkeypatch, tmp_pat
     assert again["history"][0]["status"] == "superseded"
     old = client.get(f"/approvals/failed-runs/{row['id']}", headers=_h("fr.lead")).json()
     assert (old["status"], old["can_act"]) == ("superseded", False)  # history is never actionable
+
+
+def test_detail_carries_the_runs_result_tables_when_declared(client, store, monkeypatch, tmp_path):
+    """#2533 R-3: the row's detail carries the run's ``result_steps`` tables (INC-03: one row per
+    order) read by the canonical ``run_result_tables.load_results``, under the ROW's visibility."""
+    from services.runtime import run_result_tables
+
+    _run_id, row = _failed_ticket(store, monkeypatch, tmp_path)
+    table = {"step_id": "s06h_result", "title": "Từng đơn", "status": "succeeded",
+             "columns": ["orderCode"], "rows": [["80006239781794888242925"]], "row_count": 1,
+             "truncated": False}
+    seen = []
+    monkeypatch.setattr(run_result_tables, "load_results",
+                        lambda run_id, *, run, store: seen.append(run_id) or [table])
+    body = client.get(f"/approvals/failed-runs/{row['id']}", headers=_h("fr.lead")).json()
+    assert body["results"] == [table] and seen == [row["run_id"]]
 
 
 @pytest.mark.parametrize("user", ["fr.stranger", "fr.lead.other"])

@@ -331,6 +331,37 @@ def result_tables(steps: list[dict], definition: dict | None, *,
     return out
 
 
+#: Definition key (opt-in, hr-07b AD-27): ``true`` ⇒ the run summary counts the rows of each
+#: declared result table and a step note names its steps. Absent ⇒ every other workflow keeps
+#: its summary exactly as before.
+SUMMARY_FROM_RESULTS_KEY = "summary_from_results"
+
+
+def summary_from_results(definition: dict | None) -> bool:
+    return (definition or {}).get(SUMMARY_FROM_RESULTS_KEY) is True
+
+
+#: Result-table statuses whose ``row_count`` is a fact: a skipped step (its guard said there
+#: was nothing to do) truly has 0 rows; a failed / unread / not-run one is left out, never 0.
+_COUNTED_STATUSES = frozenset({SUCCEEDED, "skipped"})
+
+
+def result_counts(steps: list[dict], definition: dict | None) -> dict[str, int]:
+    """``{table title: row count}`` of the declared result tables (spec hr-07b AD-27) — the
+    run summary's numbers for a workflow with no reconcile / report output, so the person
+    sees how many rows each table holds. Reads no spilled rows (the TableRef carries its
+    count). A duplicate title gets its step id appended."""
+    out: dict[str, int] = {}
+    for table in result_tables(steps, definition, max_rows=0,
+                               read_spilled=lambda _ref, _limit: []):
+        if table["status"] not in _COUNTED_STATUSES:
+            continue
+        name = table["title"] if table["title"] not in out \
+            else f"{table['title']} ({table['step_id']})"
+        out[name] = int(table["row_count"])
+    return out
+
+
 def load_results(run_id: str, *, run: dict, store: Any) -> list[dict[str, Any]] | None:
     """The result tables of a stored run, or ``None`` when its pinned definition declares
     no ``result_steps`` (the client then shows no "Kết quả" card)."""
@@ -349,4 +380,5 @@ __all__ = ["RESULT_COLUMNS_KEY", "RESULT_COLUMNS_ONLY_KEY", "RESULT_HEADLINE_KEY
            "RESULT_LABEL_MAX_CHARS", "RESULT_MAX_ROWS", "RESULT_METADATA_KEYS",
            "RESULT_STEPS_KEY", "RESULT_STEP_ID_KEY", "RESULT_VALUE_LABELS_KEY",
            "ResultEntry", "declared_result_entries", "declared_result_steps",
-           "load_results", "metadata_problems", "result_tables"]
+           "SUMMARY_FROM_RESULTS_KEY", "load_results", "metadata_problems", "result_counts",
+           "result_tables", "summary_from_results"]

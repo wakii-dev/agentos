@@ -1525,5 +1525,11 @@
   "admin.auto-approval-log.source-auto": "Auto-approval rule",
   "admin.auto-approval-log.source-inherit": "Parent workflow's approver",
   "admin.auto-approval-log.source-fallback": "Auto-approve fallback",
-  "admin.auto-approval-log.source-legacy": "Old rule"
+  "admin.auto-approval-log.source-legacy": "Old rule",
+  "admin.audit.amended.edited": "Approver changed {count} fields: {list}",
+  "admin.audit.amended.more": "and {count} more",
+  "admin.audit.amended.kept": "Prefilled from the suggestion: {count} fields",
+  "admin.audit.amended.empty": "empty",
+  "admin.audit.amended.change": "{label} ({before} → {after})",
+  "admin.audit.event.run-rerun-requested": "Shift rerun"
 }

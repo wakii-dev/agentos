@@ -223,13 +223,20 @@ def clock_of(run_inputs: Any) -> tuple[datetime | None, str]:
 
 
 def run_start_clock(store, definition: dict, inputs: dict | None, *, tenant_id: str,
-                    workflow_id: str) -> dict:
+                    workflow_id: str, at: datetime | None = None) -> dict:
     """The run-start step a person's door shares (``POST /runs`` and the chat / MCP
     confirm, ``intent/dispatch.start_run``): now in the workflow's schedule zone, the
     typed check of ``inputs`` against that instant, and the frozen clock to stamp
     (:data:`PARAM_CLOCK_KEY`). Raises :class:`ScheduleZoneError` / ``ParamInvalid``;
-    each door maps them to its own refusal."""
-    now = schedule_now(store, workflow_id, tenant_id)
+    each door maps them to its own refusal.
+
+    ``at`` (spec run-rerun D-3): an already-frozen instant to check against and stamp
+    instead of now — a re-run of a shift keeps that shift's clock, so "last month"
+    resolves as it first did. It must carry an IANA zone (:func:`param_clock`);
+    None (default) = now, unchanged."""
+    now = at if at is not None else schedule_now(store, workflow_id, tenant_id)
+    if getattr(now.tzinfo, "key", None) is None:
+        raise ParamClockInvalid("a frozen run-start instant needs an IANA zone")
     check_run_params(definition, inputs, recording_steps_loader(store, tenant_id),
                      now=now, tz=now.tzinfo.key)
     return param_clock(now)

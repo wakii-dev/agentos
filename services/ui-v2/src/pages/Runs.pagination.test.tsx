@@ -1,7 +1,6 @@
 /**
- * Ca làm — bộ lọc client trên từng trang KHÔNG được giấu phân trang (#1654).
- * Fixture theo issue: trang 1 = 20 ca failed, trang 2 = 1 ca awaiting_approval, total 21.
- * Đỏ khi gỡ bản sửa: khối phân trang quay lại điều kiện `!filterActive` ⇒ test đầu đỏ.
+ * Ca làm — phân trang theo `total` SAU lọc do máy chủ trả (spec ui-ux-polish-wave-1 R-B4; thay cho #1654
+ * khi bộ lọc còn chạy phía client trên từng trang và ghi chú "chỉ áp dụng cho trang đang xem").
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -22,11 +21,7 @@ const PAGE2 = [run("run_wait", "awaiting_approval", "Ca chờ trang hai")];
 beforeEach(() => {
   vi.restoreAllMocks();
   vi.spyOn(api, "currentUser").mockReturnValue(null);
-  vi.spyOn(api, "listRuns").mockImplementation(async (params) => (
-    params?.page === 2
-      ? { items: PAGE2, page: 2, page_size: 20, total: 21 }
-      : { items: PAGE1, page: 1, page_size: 20, total: 21 }
-  ));
+  vi.spyOn(api, "listWorkflows").mockResolvedValue({ items: [], page: 1, page_size: 100, total: 0 });
 });
 
 function renderPage() {
@@ -34,27 +29,40 @@ function renderPage() {
   render(<QueryClientProvider client={client}><MemoryRouter><RunsPage /></MemoryRouter></QueryClientProvider>);
 }
 
-describe("RunsPage — lọc Đang chờ + phân trang (#1654)", () => {
-  it("lọc Đang chờ ở trang 1 (không có ca chờ) vẫn còn nút Sau; sang trang 2 thấy ca chờ", async () => {
+describe("RunsPage — phân trang theo total sau lọc", () => {
+  it("total=45 ⇒ 'Trang 1 / 3'; bấm Sau gọi page=2", async () => {
+    const spy = vi.spyOn(api, "listRuns").mockImplementation(async (p) => (
+      p?.page === 2
+        ? { items: PAGE2, page: 2, page_size: 20, total: 45 }
+        : { items: PAGE1, page: 1, page_size: 20, total: 45 }
+    ));
     renderPage();
     await screen.findByText("Ca lỗi 0");
-    fireEvent.click(screen.getByRole("button", { name: "Đang chờ" }));
+    expect(screen.getByText("Trang 1 / 3")).toBeTruthy();
+    expect(screen.queryByText(/Bộ lọc chỉ áp dụng cho trang đang xem/)).toBeNull();
 
-    await screen.findByText("Không có ca làm nào khớp");
-    const next = screen.getByRole("button", { name: "Sau" }) as HTMLButtonElement;
-    expect(screen.getByText("Trang 1 / 2")).toBeTruthy();
-    expect(screen.getByText(/Bộ lọc chỉ áp dụng cho trang đang xem/)).toBeTruthy();
-
-    fireEvent.click(next);
-    // Tên quy trình cũng nằm trong ô lọc ⇒ đối chiếu trong bảng (#1702).
+    fireEvent.click(screen.getByRole("button", { name: "Sau" }));
     await waitFor(() => expect(within(screen.getByRole("table")).getByText("Ca chờ trang hai")).toBeTruthy());
-    expect(screen.getByText("Trang 2 / 2")).toBeTruthy();
+    expect(screen.getByText("Trang 2 / 3")).toBeTruthy();
+    expect(spy.mock.calls.at(-1)![0]!.page).toBe(2);
   });
 
-  it("một trang duy nhất ⇒ không hiện phân trang", async () => {
+  it("total=1 ⇒ không hiện phân trang", async () => {
     vi.spyOn(api, "listRuns").mockResolvedValue({ items: PAGE2, page: 1, page_size: 20, total: 1 });
     renderPage();
     await screen.findAllByText("Ca chờ trang hai");
     expect(screen.queryByRole("button", { name: "Sau" })).toBeNull();
+    expect(screen.queryByText(/Trang \d+ \/ \d+/)).toBeNull();
+  });
+
+  it("đang ở trang 2 rồi đổi tab ⇒ về page=1", async () => {
+    const spy = vi.spyOn(api, "listRuns").mockResolvedValue({ items: PAGE1, page: 1, page_size: 20, total: 45 });
+    renderPage();
+    await screen.findByText("Ca lỗi 0");
+    fireEvent.click(screen.getByRole("button", { name: "Sau" }));
+    await waitFor(() => expect(spy.mock.calls.at(-1)![0]!.page).toBe(2));
+    fireEvent.click(screen.getByRole("button", { name: "Lỗi" }));
+    await waitFor(() => expect(spy.mock.calls.at(-1)![0]!.status).toEqual(["failed"]));
+    expect(spy.mock.calls.at(-1)![0]!.page).toBe(1);
   });
 });

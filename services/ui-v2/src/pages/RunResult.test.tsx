@@ -22,6 +22,7 @@ import { RunResultPage } from "@/pages/RunResult";
 import { api } from "@/lib/api";
 import { teachRunResultApi } from "@/lib/teachRunResultApi";
 import type { RunDetail } from "@/lib/types";
+import { spyDownloads } from "@/test/downloadKit";
 
 function detail(over: Partial<RunDetail>): RunDetail {
   return {
@@ -99,29 +100,29 @@ describe("RunResultPage — report files (#1633)", () => {
   const withFile = () => detail({ artifacts: [{ id: "43", name: "d02-lt-bao-giam-bhxh.xlsx",
     content_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }] });
 
-  it("downloads a report file through its signed link, opened in a new tab", async () => {
+  it("downloads a report file through its signed link, in place (no new tab)", async () => {
     vi.spyOn(api, "getRun").mockResolvedValue(withFile());
     const url = vi.spyOn(teachRunResultApi, "downloadUrl").mockResolvedValue("https://minio.example/signed");
-    const tab = { opener: {}, location: { href: "" }, close: vi.fn() } as unknown as Window;
-    const open = vi.spyOn(window, "open").mockReturnValue(tab);
+    const dl = spyDownloads();
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Tải d02-lt-bao-giam-bhxh.xlsx" }));
-    await waitFor(() => expect(tab.location.href).toBe("https://minio.example/signed"));
+    await waitFor(() => expect(dl.hrefs).toEqual(["https://minio.example/signed"]));
     expect(url).toHaveBeenCalledWith({ artifact_id: "43" });
-    expect(open).toHaveBeenCalledWith("about:blank", "_blank");
-    expect(tab.opener).toBeNull();
+    expect(dl.open).not.toHaveBeenCalled();
+    dl.restore();
     expect(screen.queryByText(/link ký sẵn qua API/)).toBeNull();
   });
 
-  it("closes the tab and says so when the link cannot be fetched", async () => {
+  it("says so when the link cannot be fetched, without downloading or opening a tab", async () => {
     vi.spyOn(api, "getRun").mockResolvedValue(withFile());
     vi.spyOn(teachRunResultApi, "downloadUrl").mockRejectedValue(new Error("artifact_not_found"));
-    const tab = { opener: {}, location: { href: "" }, close: vi.fn() } as unknown as Window;
-    vi.spyOn(window, "open").mockReturnValue(tab);
+    const dl = spyDownloads();
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Tải d02-lt-bao-giam-bhxh.xlsx" }));
     expect(await screen.findByText("Không lấy được link tải file — thử lại.")).toBeTruthy();
-    expect(tab.close).toHaveBeenCalled();
+    expect(dl.hrefs).toEqual([]);
+    expect(dl.open).not.toHaveBeenCalled();
+    dl.restore();
   });
 });
 
@@ -163,3 +164,22 @@ describe("RunResultPage — quy trình tên rỗng (#1781)", () => {
   });
 });
 
+
+describe("RunResultPage — chạy lại (spec run-rerun R-1, R-5)", () => {
+  beforeEach(() => vi.restoreAllMocks());
+
+  it("can_rerun false/vắng ⇒ không có nút Chạy lại / Sửa dữ liệu rồi chạy", async () => {
+    vi.spyOn(api, "getRun").mockResolvedValue(detail({ status: "failed", can_rerun: false }));
+    renderPage();
+    await screen.findByText("Tăng/giảm BHXH");
+    expect(screen.queryByRole("button", { name: "Chạy lại" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sửa dữ liệu rồi chạy" })).toBeNull();
+  });
+
+  it("can_rerun true ⇒ hiện cả hai nút cạnh trạng thái", async () => {
+    vi.spyOn(api, "getRun").mockResolvedValue(detail({ status: "failed", can_rerun: true }));
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Chạy lại" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sửa dữ liệu rồi chạy" })).toBeTruthy();
+  });
+});

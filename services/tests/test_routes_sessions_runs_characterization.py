@@ -217,9 +217,11 @@ def test_manual_start_run_keeps_durable_dispatch_inline():
     split cannot move dispatch behind an indirection that loses the arity pin."""
     import inspect
 
-    from services.api import routes_runs
+    from services.api import _run_start_flow, routes_runs
 
-    src = inspect.getsource(routes_runs.start_run)
+    # spec run-rerun D-4: the route delegates its body to ``_run_start_flow.start_run_flow``.
+    src = inspect.getsource(routes_runs.start_run) + inspect.getsource(
+        _run_start_flow.start_run_flow)
     assert 'args=[run_id, req.workflow_id, workflow_inputs]' in src
 
 

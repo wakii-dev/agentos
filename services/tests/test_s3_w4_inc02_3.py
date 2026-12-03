@@ -364,11 +364,7 @@ def test_the_shipped_conclusions_table_is_the_draft_table_and_data_ok_claims_no_
                         / f"{PACK_ID}.json").read_text(encoding="utf-8"))
     want = next(t for t in draft["tables"] if t["name"] == "ams_w4_inc_02_3_conclusions")
     got = next(t for t in load_pack(PACK_ID)["tables"] if t["name"] == "ams_w4_inc_02_3_conclusions")
-    # #2480: the table is edited in the finished pack only (1.2.0, PL ICT2.1 — 53a48d20,
-    # 03fda363, 653f40b4); the draft stays 1.0.0. The shipped wording is what is checked.
-    from services.tests._pack_hand_edits import assert_still_hand_edited
-
-    assert_still_hand_edited(PACK_ID, want, got)
+    assert got == want
     cause = next(r for r in got["rows"] if r["conclusion"] == "data_ok")["requester_reply_cause"]
     assert "có thể nằm" in cause and "không phải dữ liệu sản phẩm" not in cause
 
@@ -628,8 +624,13 @@ def test_the_ticket_text_routes_to_this_use_case_and_only_for_the_fads_project()
     assert _route("Lỗi UI ở trang chi tiết") == "INC-02.3"
     # `layout` and `title` are generic words: alone they route nowhere (no use case is chosen)
     assert _route("tiêu đề title") == ""
-    assert _route("lỗi layout giỏ hàng") == ""
+    assert _route("lỗi layout trang chủ") == ""  # #2321: was «lỗi layout giỏ hàng»; «giỏ hàng» now scores INC-02.1 (AD-14, 0.25)
     assert _route("layout và padding bị lệch") == "INC-02.3"
+    # AD-26 (#2389): pure UI keywords (font, cỡ chữ, căn lề, vỡ giao diện, màu nền) route to INC-02.3
+    assert _route("Lỗi font chữ và cỡ chữ trên trang sản phẩm") == "INC-02.3"
+    assert _route("Vỡ giao diện trang chi tiết sản phẩm") == "INC-02.3"
+    assert _route("Căn lề bị lệch, sai màu nền nút trên web") == "INC-02.3"
+    assert _route("hình ảnh sản phẩm bị lỗi trên web") == "INC-02.3"
 
 
 def test_neighbour_use_case_texts_do_not_route_here():
@@ -641,10 +642,13 @@ def test_neighbour_use_case_texts_do_not_route_here():
     # INC-02.1 / 02.2 style tickets that merely mention a generic word (no rows of their own yet)
     assert _route("Web/App FPTShop lỗi giao diện/thao tác – Giỏ hàng, layout bị vỡ") != "INC-02.3"
     assert _route("Web/App FPTShop lỗi giao diện/thao tác – Detail sản phẩm, title sai") != "INC-02.3"
+    # AD-26 (#2389): «thông số» never scores on INC-02.3 even alongside «hình ảnh sản phẩm» or UI words
+    assert _route("Sai thông số hình ảnh sản phẩm") == "INC-02.2"
     rows = [r for r in _w1_pack()["tables"] if r["name"] == "ams_use_case_keywords"][0]["rows"]
     mine = [r for r in rows if r["use_case"] == "INC-02.3"]
-    assert len(mine) == 5 and {r["project"] for r in mine} == {"FADS"}
-    assert sum(r["weight"] for r in mine) == 3.75  # a full template title scores far above any neighbour
+    assert len(mine) == 6 and {r["project"] for r in mine} == {"FADS"}
+    assert sum(r["weight"] for r in mine) == 4.75  # a full template title scores far above any neighbour
+    assert all("(?i)th[ôo]ng\\ s[ốo]" in (r.get("none_of") or []) for r in mine)
 
 def _s00c(ref: str, desc: str) -> dict:
     """Run the workflow's own ``s00c_product_ref`` derivations on one row (the pack's real expressions)."""

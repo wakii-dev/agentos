@@ -55,6 +55,29 @@ def requires_company_identity(*, token_strategy: str | None, transport: str | No
             and (zone or "internal") != "external")
 
 
+def requester_identity(policy: Any, *, principal_token: str | None, principal_sub: str | None,
+                       conn: Any) -> Any:
+    """The ``user`` identity: the requesting person's own bearer, refused up front when it
+    has no company sign-in behind it and the server is a company system (one rule for the
+    ``user`` strategy and ``approver_sso``'s read before any approval, ADR-0111)."""
+    from .mcp_client_hub import CallIdentity, McpCallError
+
+    if not principal_token:
+        raise McpCallError(
+            "Thiếu thông tin đăng nhập của người dùng để gọi công cụ "
+            f"{policy.server_key}.{policy.tool_name}. Anh chị đăng nhập lại bằng tài "
+            "khoản công ty rồi thử lại.", reason="auth")
+    if (requires_company_identity(token_strategy=policy.token_strategy,
+                                  transport=policy.transport, zone=policy.zone)
+            and not token_signed_in_via_sso(principal_token)):
+        # A password sign-in has no company identity: the company system can only
+        # refuse it — say so, and which button to sign in with (one rule, both doors).
+        names = server_display_names(conn, tenant_id=policy.tenant_id,
+                                     server_keys=[policy.server_key])
+        raise McpCallError(sso_required_message(conn, names), reason=REASON_SSO_REQUIRED)
+    return CallIdentity(kind="user", sub=principal_sub, token=principal_token)
+
+
 def token_signed_in_via_sso(token: str | None) -> bool:
     """Whether a forwarded bearer carries a brokered IdP (``identity_provider`` claim).
 

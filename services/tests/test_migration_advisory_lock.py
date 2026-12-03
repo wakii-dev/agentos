@@ -176,3 +176,30 @@ def test_apply_holds_lock_during_ddl_and_releases_after(pg_factory, monkeypatch)
         "advisory lock was NOT released after apply() returned — would wedge later boots"
     with probe_conn.cursor() as cur:
         cur.execute("SELECT pg_advisory_unlock(%s)", (_MIGRATION_ADVISORY_LOCK,))
+
+
+# ───────── 3. a FAILED apply() must not leave the lock on its session (#2625) ─────────
+
+def test_failed_apply_releases_the_lock_for_other_sessions(pg_factory, monkeypatch):
+    """``_apply_all`` fails mid-DDL (aborted transaction, like a DDL ``lock_timeout``).
+    The session lock survives ``rollback()`` and a pool return, so ``apply()`` itself must
+    free it: afterwards a SECOND session CAN take the key, even though the failing
+    connection is still open and was only rolled back (what a pool does on return)."""
+    from services.runtime import migrations as mig
+
+    def _failing_apply_all(conn):
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1/0")   # aborts the transaction
+
+    monkeypatch.setattr(mig, "_apply_all", _failing_apply_all)
+    monkeypatch.setattr(mig, "assert_required_schema", lambda conn: None)
+
+    failing = pg_factory()
+    probe = pg_factory(autocommit=True)
+    with pytest.raises(psycopg.errors.DivisionByZero):
+        mig.apply(failing)
+    failing.rollback()                  # the pool's own return path
+    assert _try_lock(probe) is True, \
+        "failed apply() left the session advisory lock held — the #2625 deploy-eks leak"
+    with probe.cursor() as cur:
+        cur.execute("SELECT pg_advisory_unlock(%s)", (_MIGRATION_ADVISORY_LOCK,))

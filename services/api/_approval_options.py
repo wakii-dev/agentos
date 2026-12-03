@@ -27,11 +27,13 @@ Generic for every workflow; knows no use case (rules §3.2).
 """
 from __future__ import annotations
 
+import asyncio
 from datetime import date
-from typing import Any, Mapping
+from typing import Any, Iterable, Mapping
 
 from fastapi import HTTPException
 
+from services.runtime.db_async import options_connection
 from services.runtime.tools.mcp_options import MAX_OPTIONS, Choice
 
 SEARCH_KEY = "search"
@@ -52,7 +54,14 @@ def _context(store: Any, appr: Mapping[str, Any]) -> tuple[dict, dict]:
     run = store.get_run(str(appr.get("run_id") or "")) or {}
     if not run:
         raise HTTPException(404, "run not found")
-    return run, _definition(store, run)
+    definition = _definition(store, run)
+    step_id = str(appr.get("step_id") or "")
+    from services.runtime.approval_repeat import expand_definition, step_has_repeat
+    if step_has_repeat(definition, step_id):  # #2610 R-17: a card that repeats a field per list row
+        from services.runtime.approval_amendments import effective_inputs
+        board = _card_board(store, definition, run, effective_inputs(store, run))
+        definition = expand_definition(definition, step_id, board)
+    return run, definition
 
 
 def _source_of(entry: Mapping[str, Any], spec: Mapping[str, Any]) -> Any:
@@ -74,9 +83,19 @@ def refused(fields: dict[str, str]) -> Exception:
         extensions={"fields": fields, "reason": "amendment_refused"})
 
 
+def _card_board(store: Any, definition: Any, run: Mapping[str, Any],
+                current: Mapping[str, Any]) -> dict[str, Any]:
+    """The run's blackboard as the card sees it now (step results + effective inputs)."""
+    from services.runtime.ai.chat_run_followup import blackboard
+
+    return {**blackboard(definition, run, store.list_steps(
+        str(run.get("run_id") or "")))[0], **current}
+
+
 def editable_fields(store: Any, appr: Mapping[str, Any]) -> list[dict[str, Any]]:
     """The card's editable fields (chat form field shape + ``has_options``), prefilled
-    with the values the run uses NOW (the request + earlier amendments)."""
+    with the values the run uses NOW (the request + earlier amendments). Sync DB reads:
+    an ``async def`` caller runs it through ``asyncio.to_thread`` (#2711)."""
     from services.runtime.ai.chat_card_form import _build_field
     from services.runtime.approval_amendments import editable_inputs, effective_inputs
 
@@ -87,8 +106,14 @@ def editable_fields(store: Any, appr: Mapping[str, Any]) -> list[dict[str, Any]]
     allowed = editable_inputs(definition, str(appr["step_id"]))
     current = effective_inputs(store, run) if allowed else {}
     board = None  # the run's blackboard, read only when an entry declares suggestions
+    from services.runtime.approval_show_when import entry_shown, has_show_when
+
+    if has_show_when(e for e, _s in allowed.values()):  # opt-in: only such a card reads it
+        board = _card_board(store, definition, run, current)
     fields = []
     for _name, (entry, spec) in allowed.items():
+        if not entry_shown(entry, board):  # show_when cleanly false: not on this card
+            continue
         # R-20: an entry ``"required": true`` makes the field required even when the
         # workflow input is optional (the entry wins over the input spec).
         require = True if (isinstance(entry, Mapping) and entry.get("required") is True
@@ -102,15 +127,19 @@ def editable_fields(store: Any, appr: Mapping[str, Any]) -> list[dict[str, Any]]
             entry.get(k) is not None for k in (SUGGESTED_KEY, SUGGESTED_FROM_KEY))
         if entry.get(SUGGESTED_KEY) is not None:  # R-11: the run's own candidates
             if board is None:
-                from services.runtime.ai.chat_run_followup import blackboard
-
-                board = {**blackboard(definition, run, store.list_steps(
-                    str(run.get("run_id") or "")))[0], **current}
+                board = _card_board(store, definition, run, current)
             from services.runtime.tools.option_exclusions import shown_suggestions
 
             suggested = shown_suggestions(entry, suggested_values(entry, board), definition)
             if suggested is not None:
                 field["suggested"] = suggested
+            from services.runtime.approval_prefill import prefill_value
+
+            shown = prefill_value(entry, field.get("value"), suggested)  # approval-card-prefill R-1
+            if shown is not None:
+                field["value"], field["prefilled"] = shown, True
+        if entry.get("group"):  # a field the card opened for one list row (R-17): its shop
+            field["group"] = str(entry["group"])
         fields.append(field)
     return fields
 
@@ -150,7 +179,8 @@ async def _tool_choices(store: Any, raw: Any, *, tenant_id: str, query: str,
         return await call_tool(conn, **{**kw, "arguments": kw["arguments"] if source.paging else arguments,
                                         **({"keep_items": keep} if keep is not None else {})})
 
-    with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
+    # the acquire/release run off the loop and the load shares one limit (#2711)
+    async with options_connection(store) as conn:
         usage = None
         if owner_of is not None:
             run = owner_of["run"]
@@ -233,7 +263,7 @@ async def _suggested(store: Any, entry: Mapping[str, Any], run: Mapping[str, Any
         from ._approval_suggest_fanout import EACH_KEY, fan_out
 
         try:
-            board = _board(store, run, definition, edits)
+            board = await asyncio.to_thread(_board, store, run, definition, edits)
             bound, missing = bound_arguments(raw, board)
             if not missing:  # R-17: ``each`` = one call per listed entry, unioned
                 pairs = await (fan_out(raw, bound, board, load) if isinstance(
@@ -241,8 +271,8 @@ async def _suggested(store: Any, entry: Mapping[str, Any], run: Mapping[str, Any
         except (OptionsSourceError, McpCallError) as exc:
             reason = f"Không tải được danh sách đề xuất: {exc}"
     if not pairs and entry.get(SUGGESTED_KEY) is not None:
-        pairs = [Choice(v, v) for v in suggested_values(
-            entry, _board(store, run, definition, edits)) or []]
+        board = await asyncio.to_thread(_board, store, run, definition, edits)
+        pairs = [Choice(v, v) for v in suggested_values(entry, board) or []]
     if query:
         needle = fold(query)
         pairs = [c for c in pairs if needle in fold(c.value) or needle in fold(c.label)]
@@ -267,7 +297,7 @@ async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
     from services.runtime.tools.mcp_options import OptionsSourceError
     from ._approval_table_options import is_table_source, table_choices
 
-    run, definition = _context(store, appr)
+    run, definition = await asyncio.to_thread(_context, store, appr)  # sync DB: off the loop
     allowed = editable_inputs(definition, str(appr["step_id"]))
     if name not in allowed:
         raise refused({name: "Ô này không sửa được trên phiếu duyệt."})
@@ -282,10 +312,10 @@ async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
     async def _load(source: Any, bound: dict[str, str]) -> list[Choice]:
         from services.runtime.workers.membership import worker_of_run
 
+        worker = await asyncio.to_thread(worker_of_run, store, str(run.get("run_id") or ""))
         return await _tool_choices(
             store, source, tenant_id=tenant, query="", token=token, sub=sub,
-            worker_id=worker_of_run(store, str(run.get("run_id") or "")) or None,
-            bound=bound, owner_of=owner_of)
+            worker_id=worker or None, bound=bound, owner_of=owner_of)
 
     suggested, suggest_reason = await _suggested(
         store, entry, run, definition, edited, query=query, load=_load)
@@ -294,15 +324,17 @@ async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
         values = [str(v) for v in (spec.get("values") or spec.get("enum") or [])]
         pairs = [Choice(v, v) for v in values if not query or fold(query) in fold(v)]
     elif is_table_source(raw):  # R-20: rows of a pack table (run tenant, newest active)
-        pairs, reason = table_choices(store, raw, tenant_id=tenant, query=query)
+        pairs, reason = await asyncio.to_thread(
+            table_choices, store, raw, tenant_id=tenant, query=query)
     else:
         from services.runtime.workers.membership import worker_of_run
 
         # read as the approver — or, for a skill_owner_secret source, with the owner's
         # bound credential (R-3) — for the run's own worker (the vault binds it)
-        worker = worker_of_run(store, str(run.get("run_id") or "")) or None
+        run_id = str(run.get("run_id") or "")
+        worker = await asyncio.to_thread(worker_of_run, store, run_id) or None
         try:
-            bound, missing = _bound(store, raw, run, definition, edited)
+            bound, missing = await asyncio.to_thread(_bound, store, raw, run, definition, edited)
             if missing:  # a list that depends on another value: ask for it first, by label
                 labels = [str(allowed[m][1].get("label") or m) if m in allowed else m
                           for m in missing]
@@ -374,25 +406,51 @@ def excluded_problems(allowed: Mapping[str, Any],
 
 
 async def take_amendments(store: Any, appr: Mapping[str, Any], amendments: Mapping[str, Any],
-                          *, actor: str, token: str | None) -> list[str]:
+                          *, actor: str, token: str | None,
+                          prefilled: Iterable[str] = ()) -> list[str]:
     """Validate the approver's changes and record them (append-only) BEFORE the
     decision is written. Raises the 422 problem (``fields``) — nothing recorded — when
-    any value is refused. Returns the changed input names."""
+    any value is refused. Returns the changed input names. ``prefilled`` = the names the
+    card showed prefilled and the approver left as shown (approval-card-prefill R-8): those the
+    server confirms are flagged ``prefilled`` in the audit event; every change carries the
+    card ``label`` (OQ-4)."""
     from services.runtime.approval_amendments import (
         amendment_problems, editable_inputs, effective_inputs, record)
 
-    run, definition = _context(store, appr)
+    run, definition = await asyncio.to_thread(_context, store, appr)  # sync DB: off the loop
     step_id = str(appr["step_id"])
-    changes, problems = amendment_problems(
-        definition, step_id, amendments, current=effective_inputs(store, run))
+    from services.runtime.approval_amendments import MAX_AMENDMENTS
+    from services.runtime.approval_repeat import amendment_cap
+    cap = amendment_cap(definition, step_id, MAX_AMENDMENTS)
+    if len(amendments) > cap:
+        raise refused({"amendments": f"Tối đa {cap} ô sửa trong một lần duyệt."})
+    current = await asyncio.to_thread(effective_inputs, store, run)
+    changes, problems = amendment_problems(definition, step_id, amendments, current=current)
     if problems:
         raise refused(problems)
     allowed = editable_inputs(definition, step_id)
+    from services.runtime.approval_show_when import entry_shown, has_show_when
+
+    if has_show_when(e for e, _s in allowed.values()):  # a hidden field is not on this card
+        board = await asyncio.to_thread(_card_board, store, definition, run, current)
+        hidden = {n: "Ô này không có trên phiếu duyệt." for n in changes
+                  if n in allowed and not entry_shown(allowed[n][0], board)}
+        if hidden:
+            raise refused(hidden)
     banned = excluded_problems(allowed, changes, definition)  # before any list is fetched
     if banned:
         raise refused(banned)
-    flags: dict[str, dict[str, bool]] = {}
+    from services.runtime.approval_prefill import verified_prefilled
+
+    # the card as the approver saw it: labels + prefilled
+    card = await asyncio.to_thread(editable_fields, store, appr)
+    flags: dict[str, dict[str, Any]] = {
+        str(f["name"]): {"label": str(f["label"])} for f in card if f.get("name") in changes}
+    kept = verified_prefilled(card, prefilled, amendments)
     for name, (_old, new) in changes.items():
+        if name in kept:  # the run's own single suggestion: never outside the choices
+            flags.setdefault(name, {})["prefilled"] = True
+            continue
         if not new or name not in allowed:
             continue
         entry, spec = allowed[name]
@@ -406,10 +464,11 @@ async def take_amendments(store: Any, appr: Mapping[str, Any], amendments: Mappi
         found = await choices(store, appr, name, query=new, token=token, sub=actor,
                               limit=MAX_OPTIONS)
         if found["reason"]:
-            flags[name] = {"outside_choices": True, "choices_unavailable": True}
+            flags.setdefault(name, {}).update(outside_choices=True, choices_unavailable=True)
         elif new not in {o["value"] for o in found["items"]}:
-            flags[name] = {"outside_choices": True}
-    record(store, approval=appr, run=run, changes=changes, actor=actor, flags=flags)
+            flags.setdefault(name, {})["outside_choices"] = True
+    await asyncio.to_thread(record, store, approval=appr, run=run, changes=changes,
+                            actor=actor, flags=flags)
     return list(changes)
 
 

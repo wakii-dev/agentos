@@ -338,6 +338,27 @@ def _workflow_scope(wf: dict) -> dict:
     return {"triggers": wf.get("triggers"), "definition": wf.get("definition")}
 
 
+def tenant_bound_workflows(pack: dict, workflows: list[dict]) -> list[tuple[str | None, dict]]:
+    """``(tenant, workflow)`` per definition an install will publish, for the validation
+    gates (hr-12-fptshop-tenant R-2): on an ``ho_shared`` pack one copy per tenant in the
+    workflow's scope, with ``${tenant.<name>}`` bound in ``triggers`` + ``definition``
+    (the id stays canonical, so id-keyed checks still apply); otherwise the workflow as is
+    with tenant ``None``. A step may then name its server per tenant (``server_key:
+    ${tenant.<name>}``) and the MCP gate checks the server each instance really calls."""
+    if not is_shared(pack):
+        return [(None, wf) for wf in workflows]
+    params = tenant_params(pack)
+    out: list[tuple[str | None, dict]] = []
+    for wf in workflows:
+        wf_id = str(wf.get("id"))
+        for tenant in workflow_scope(pack, wf_id):
+            where = f"workflow {wf_id!r} (tenant {tenant!r})"
+            scope = {k: v for k, v in _workflow_scope(wf).items() if k in wf}
+            out.append((tenant, {**wf, **bind_tenant_params(scope, params.get(tenant, {}),
+                                                            where)}))
+    return out
+
+
 def check_tenant_scoping(pack: dict, workflows: list[dict]) -> None:
     """R-14 trigger tenancy (fail loud at load):
 
@@ -465,6 +486,7 @@ __all__ = [
     "DECLARED_STATUSES", "DEPLOY_HO_SHARED", "DEPLOY_TENANT", "KIND_LIBRARY",
     "KIND_WORKER", "PackShapeError", "SCHEMA_V2", "TENANT_REF", "TRIGGER_KINDS",
     "bind_tenant_params", "check_intent_labels", "check_tenant_scoping",
+    "tenant_bound_workflows",
     "deployment_tenants", "instance_id", "instance_view",
     "intent_examples", "is_shared", "pack_kind",
     "pack_workflows", "required_keys", "tenant_params", "workflow_scope",

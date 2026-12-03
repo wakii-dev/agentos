@@ -325,3 +325,74 @@ def test_vitest_red_list_names_each_failed_test_and_a_file_that_did_not_load(tmp
     p = subprocess.run([sys.executable, str(ROOT / "scripts/dc/checklib.py"), "vitest-red", str(path), str(tmp_path)],
                        capture_output=True, text=True)
     assert p.returncode == 0 and p.stdout.splitlines() == checklib.red_tests(report, str(tmp_path))
+
+
+# ── 4. pytest (#2568) ─────────────────────────────────────────────────────────────────────────────────────
+NEW_TEST = "services/tests/test_zz_dc_lab_pytest_step.py"
+
+
+def test_pytest_step_is_skipped_when_the_run_has_no_postgres(tree: Path):
+    (tree / NEW_TEST).write_text("def test_ok():\n    assert True\n", encoding="utf-8")
+    env = {k: v for k, v in GENV.items() if k != "DC_SERVICE_DIR"}
+    p = subprocess.run(["bash", "scripts/dc/check.sh"], cwd=tree, capture_output=True, text=True, env=env, timeout=600)
+    out = p.stdout + p.stderr
+    assert "4/4 pytest — no Postgres in this run (DC_SERVICE_DIR unset): skipped" in out, out[-3000:]
+    assert "dc_check_" not in out
+
+
+def test_pytest_step_without_a_socket_is_an_infra_error_not_a_red_diff(tree: Path, tmp_path: Path):
+    (tree / NEW_TEST).write_text("def test_ok():\n    assert True\n", encoding="utf-8")
+    p = subprocess.run(["bash", "scripts/dc/check.sh"], cwd=tree, capture_output=True, text=True,
+                       env={**GENV, "DC_SERVICE_DIR": str(tmp_path)}, timeout=600)
+    out = p.stdout + p.stderr
+    assert p.returncode == 2, out[-3000:]
+    assert f"no Postgres socket {tmp_path}/postgres/.s.PGSQL.5432" in out
+
+
+def _write(root: Path, rel: str, text: str) -> None:
+    (root / rel).parent.mkdir(parents=True, exist_ok=True)
+    (root / rel).write_text(text, encoding="utf-8")
+
+
+def test_related_tests_are_the_changed_tests_plus_the_tests_naming_a_changed_module(tmp_path: Path):
+    _write(tmp_path, "services/runtime/foo.py", "X = 1\n")
+    _write(tmp_path, "services/runtime/pkg/__init__.py", "")
+    _write(tmp_path, "services/tests/test_dotted.py", "import services.runtime.foo as f\n")
+    _write(tmp_path, "services/tests/test_from.py", "from services.runtime import (\n    bar,\n    foo,\n)\n")
+    _write(tmp_path, "services/tests/sub/test_pkg.py", "from services.runtime.pkg import thing\n")
+    _write(tmp_path, "services/tests/test_prefix_only.py", "import services.runtime.foobar\n")
+    _write(tmp_path, "services/tests/test_unrelated.py", "def test_x():\n    pass\n")
+    _write(tmp_path, "scripts/ci/tests/test_tool.py", "")
+    changed = ["services/runtime/foo.py", "services/runtime/pkg/__init__.py", "scripts/ci/tests/test_tool.py",
+               "services/tests/test_deleted.py", "docs/readme.md"]
+    files, note = checklib.related_tests(changed, str(tmp_path), 50)
+    assert note == ""
+    assert files == ["scripts/ci/tests/test_tool.py", "services/tests/sub/test_pkg.py",
+                     "services/tests/test_dotted.py", "services/tests/test_from.py"]
+
+
+def test_related_tests_over_the_cap_run_only_the_changed_tests(tmp_path: Path):
+    _write(tmp_path, "services/runtime/store.py", "X = 1\n")
+    for i in range(4):
+        _write(tmp_path, f"services/tests/test_s{i}.py", "from services.runtime import store\n")
+    _write(tmp_path, "services/tests/test_changed.py", "from services.runtime import store\n")
+    changed = ["services/runtime/store.py", "services/tests/test_changed.py"]
+    files, note = checklib.related_tests(changed, str(tmp_path), 3)
+    assert files == ["services/tests/test_changed.py"]
+    assert "4 test file(s) name the changed module(s), more than 3" in note
+    files, note = checklib.related_tests(changed, str(tmp_path), 4)
+    assert len(files) == 5 and note == ""
+
+
+def test_pytest_red_lists_failures_and_errors_not_passes_or_skips(tmp_path: Path):
+    junit = tmp_path / "j.xml"
+    junit.write_text(
+        '<testsuites><testsuite name="pytest">'
+        '<testcase classname="services.tests.test_a" name="test_ok"/>'
+        '<testcase classname="services.tests.test_a" name="test_bad[1]"><failure message="x"/></testcase>'
+        '<testcase classname="services.tests.test_b.TestK" name="test_err"><error message="y"/></testcase>'
+        '<testcase classname="services.tests.test_c" name="test_skip"><skipped message="z"/></testcase>'
+        '<testcase classname="" name="services.tests.test_d"><error message="collection failure"/></testcase>'
+        '</testsuite></testsuites>', encoding="utf-8")
+    assert checklib.pytest_red(str(junit)) == [
+        "::services.tests.test_d", "services.tests.test_a::test_bad[1]", "services.tests.test_b.TestK::test_err"]

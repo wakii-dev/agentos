@@ -18,7 +18,9 @@
  *      label, suggested?}], has_more?, reason?}` — giá trị quy trình đề xuất
  *      (`suggested: true`, gồm cả `suggested_from` tính lại theo ô đang sửa) đứng đầu — server đọc tool bằng PAT của NGƯỜI DUYỆT, tìm theo `q`.
  *  A3. `POST /approvals/{id}/decide` thêm `amendments: {tên ô: giá trị chuỗi}` — chỉ gửi
- *      khi Đồng ý và có ô đổi; không đổi ⇒ thân y như cũ (byte-identical).
+ *      khi Đồng ý và có ô đổi; không đổi ⇒ thân y như cũ (byte-identical). Ô điền sẵn
+ *      (`prefilled`, spec approval-card-prefill) để nguyên cũng vào `amendments`, tên ở
+ *      `prefilled: string[]`; không có ô điền sẵn ⇒ không gửi khoá đó.
  *  A4. Giá trị sai ⇒ `422` kèm `fields: {tên ô: câu tiếng Việt}` (ở gốc thân lỗi hoặc
  *      trong `detail`), hiện ngay dưới ô.
  *  A5. Sau khi sửa, lượt chạy kiểm lại điều kiện của phiếu; không đạt ⇒ KHÔNG bước ghi
@@ -51,6 +53,9 @@ export interface ApprovalEditableField {
   /** Tên của mã: `{giá trị: tên}` cho giá trị điền sẵn và `suggested[]` (A1; spec
    *  approval-picker-dropdown R-7). Chỉ có khi nguồn đã xác nhận tên — vắng ⇒ hiện mã. */
   labels?: Record<string, string>;
+  /** `true` ⇒ ô điền sẵn đề xuất duy nhất của lượt chạy (spec approval-card-prefill R-1):
+   *  `value` là đề xuất đó; Đồng ý vẫn gửi nó (R-4) và báo tên ô ở `prefilled` (R-8). */
+  prefilled?: boolean;
 }
 
 /** Tên của một giá trị theo `labels`, `null` khi không có tên khác mã (không bao giờ đoán). */
@@ -140,6 +145,7 @@ export function editableInputsOf(approval: Approval | null | undefined): Approva
     values: Array.isArray(f.values) ? f.values.filter((v): v is string => typeof v === "string") : undefined,
     suggested: Array.isArray(f.suggested) ? f.suggested.filter((v): v is string => typeof v === "string") : undefined,
     labels: labelsOf(f.labels),
+    prefilled: f.prefilled === true,
   }));
 }
 
@@ -165,6 +171,20 @@ export function changedAmendments(
   for (const field of fields) {
     const next = edits[field.name];
     if (next !== undefined && next.trim() !== currentValue(field).trim()) out[field.name] = next.trim();
+  }
+  return out;
+}
+
+/** Ô điền sẵn người duyệt để nguyên (approval-card-prefill R-4/R-8): `{tên ô: giá trị điền sẵn}`
+ *  — Đồng ý gửi kèm các ô này (phiếu duyệt đúng cái đang hiện) và báo tên ở `prefilled`. */
+export function keptPrefilled(
+  fields: ApprovalEditableField[], edits: ApprovalAmendments,
+): ApprovalAmendments {
+  const out: ApprovalAmendments = {};
+  for (const field of fields) {
+    const shown = currentValue(field).trim();
+    const next = edits[field.name];
+    if (field.prefilled && shown !== "" && (next === undefined || next.trim() === shown)) out[field.name] = shown;
   }
   return out;
 }

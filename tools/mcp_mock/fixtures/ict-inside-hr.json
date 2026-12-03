@@ -1,0 +1,1276 @@
+{
+  "server_key": "ict-inside-hr",
+  "display_name": "Inside FPT Shop — nghỉ việc, ký HĐLĐ lần đầu, đổi lương (aegis ict-inside-hr)",
+  "_comment": [
+    "aegis ict-inside-hr (aegis MR !436, kong-routes/apis/ict-inside-hr, Inside ICT = FPT Shop; spec hr-12-fptshop-tenant R-5). Twin of the lc-inside-hr / lc-hr-long-leave contracts: same tool names and input schemas; description = the aegis tools.yaml description; output_schema and the SYNTHETIC fixture rows are the LC ones cut to the fields the aegis response.select returns (aegis K6), so the mock answers what aegis answers. Generated from the LC contracts on 2026-11-27; change the LC data, regenerate."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/ict-inside-hr",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getResignedEmployees",
+      "description": "Liệt kê nhân viên FPT Shop có ngày làm việc cuối cùng trong khoảng fromDate..toDate. Mỗi dòng: mã nhân viên, tên, ngày làm việc cuối (dd/MM/yyyy), ngày sinh, giới tính, số CCCD, mã BHXH, mã và tên chức danh, địa chỉ cửa hàng, mã phường, lương vị trí, tỷ lệ đóng BHXH. Không có mã, tên cửa hàng và vùng. Trả totalEmployee và data. Hai ngày là bắt buộc (thiếu thì dịch vụ trả 400); dùng khoảng ngắn (một vài tháng). Dữ liệu cá nhân nhạy cảm: chỉ đưa vào câu trả lời đúng trường người dùng hỏi, không liệt kê CCCD hay lương khi không được yêu cầu. Lỗi 403: người đang hỏi không có quyền HR trên Inside FPT Shop. Báo lại đúng như vậy cho người dùng; không gọi lại với khoảng ngày khác.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "fromDate",
+          "toDate"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "fromDate": {
+            "type": "string",
+            "description": "Ngày đầu khoảng, YYYY-MM-DD, ví dụ 2026-09-01"
+          },
+          "toDate": {
+            "type": "string",
+            "description": "Ngày cuối khoảng, YYYY-MM-DD, ví dụ 2026-10-31"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "totalEmployee",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "totalEmployee": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "employeeCode",
+                "employeeName",
+                "lastDay",
+                "socialInsuranceCode",
+                "dateOfBirth",
+                "gender",
+                "idCardNumber",
+                "jobCode",
+                "jobName",
+                "shopOrganAddress",
+                "wardCode",
+                "positionSalary",
+                "socialInsuranceRate"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "employeeCode": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "employeeName": {
+                  "type": "string"
+                },
+                "lastDay": {
+                  "type": "string",
+                  "pattern": "^[0-9]{2}/[0-9]{2}/[0-9]{4}$"
+                },
+                "socialInsuranceCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "dateOfBirth": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^([0-9]{2}/[0-9]{2}/[0-9]{4})?$"
+                },
+                "gender": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "idCardNumber": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "jobCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "jobName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "shopOrganAddress": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "wardCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "positionSalary": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "socialInsuranceRate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "totalEmployee": 1,
+          "data": [
+            {
+              "employeeCode": "NV-MOCK-0221",
+              "employeeName": "Nguyễn Thị Mock Mặc Định",
+              "lastDay": "15/10/2026",
+              "socialInsuranceCode": "BHXH-MOCK-0221",
+              "dateOfBirth": "15/03/1990",
+              "gender": "Nữ",
+              "idCardNumber": "CCCD-MOCK-0221",
+              "jobCode": "JOB-MOCK-01",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 21 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99901",
+              "positionSalary": 9000000,
+              "socialInsuranceRate": "32PT"
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": "fromDate",
+      "fixture_overrides": {
+        "2026-08-31": {
+          "totalEmployee": 10,
+          "data": [
+            {
+              "employeeCode": "NV-MOCK-0211",
+              "employeeName": "Nguyễn Văn Mock 01",
+              "lastDay": "31/08/2026",
+              "socialInsuranceCode": "BHXH-MOCK-0211",
+              "dateOfBirth": "15/03/1990",
+              "gender": "Nam",
+              "idCardNumber": "CCCD-MOCK-0211",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 11 Đường Mock, Phường Hoà Bình, Cần Thơ",
+              "wardCode": "99901",
+              "positionSalary": 9000000,
+              "socialInsuranceRate": "32PT"
+            },
+            {
+              "employeeCode": "NV-MOCK-0212",
+              "employeeName": "Trần Thị Mock 02",
+              "lastDay": "29/09/2026",
+              "socialInsuranceCode": "BHXH-MOCK-0212",
+              "dateOfBirth": "15/03/1990",
+              "gender": "Nữ",
+              "idCardNumber": "CCCD-MOCK-0212",
+              "jobCode": "JOB-MOCK-99",
+              "jobName": "Chức Danh Mock Ngoài Bảng",
+              "shopOrganAddress": "Số 12 Đường Mock, Phường Mock, Thành phố Đà Nẵng",
+              "wardCode": "99902",
+              "positionSalary": 7500000,
+              "socialInsuranceRate": "32PT"
+            },
+            {
+              "employeeCode": "NV-MOCK-0213",
+              "employeeName": "Lê Thị Mock 03",
+              "lastDay": "14/09/2026",
+              "socialInsuranceCode": "BHXH-MOCK-0213",
+              "dateOfBirth": "15/03/1990",
+              "gender": "Nữ",
+              "idCardNumber": "CCCD-MOCK-0213",
+              "jobCode": "00991",
+              "jobName": "Điều dưỡng Mock Tên Khác",
+              "shopOrganAddress": "Số 13 Đường Mock, Phường Mock, Hải Phòng",
+              "wardCode": "99901",
+              "positionSalary": 6000000,
+              "socialInsuranceRate": "05PT"
+            },
+            {
+              "employeeCode": "NV-MOCK-0214",
+              "employeeName": "Phạm Văn Mock 04",
+              "lastDay": "10/09/2026",
+              "socialInsuranceCode": "",
+              "dateOfBirth": "15/03/1990",
+              "gender": "Nam",
+              "idCardNumber": "CCCD-MOCK-0214",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 14 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99901",
+              "positionSalary": 9000000,
+              "socialInsuranceRate": "32PT"
+            },
+            {
+              "employeeCode": "NV-MOCK-0215",
+              "employeeName": "Hoàng Thị Mock 05",
+              "lastDay": "20/09/2026",
+              "socialInsuranceCode": "BHXH-MOCK-0215",
+              "dateOfBirth": "15/03/1990",
+              "gender": "Nữ",
+              "idCardNumber": "CCCD-MOCK-0215",
+              "jobCode": "JOB-MOCK-98",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 15 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99901",
+              "positionSalary": null,
+              "socialInsuranceRate": "32PT"
+            },
+            {
+              "employeeCode": "NV-MOCK-0216",
+              "employeeName": "Vũ Văn Mock 06",
+              "lastDay": "05/09/2026",
+              "socialInsuranceCode": "BHXH-MOCK-0216",
+              "dateOfBirth": "15/03/1990",
+              "gender": "Nam",
+              "idCardNumber": "CCCD-MOCK-0216",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Tầng 3 Toà Mock Một, Phường Mock, Hà Nội",
+              "wardCode": "",
+              "positionSalary": 15000000,
+              "socialInsuranceRate": "32PT"
+            },
+            {
+              "employeeCode": "NV-MOCK-0217",
+              "employeeName": "Đặng Thị Mock 07",
+              "lastDay": "25/09/2026",
+              "socialInsuranceCode": "BHXH-MOCK-0217",
+              "dateOfBirth": "15/03/1990",
+              "gender": "Nữ",
+              "idCardNumber": "CCCD-MOCK-0217",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Tầng 3 Toà Mock Một, Phường Mock, Hà Nội",
+              "wardCode": "99903",
+              "positionSalary": 14000000,
+              "socialInsuranceRate": "32PT"
+            },
+            {
+              "employeeCode": "NV-MOCK-0218",
+              "employeeName": "Bùi Văn Mock 08",
+              "lastDay": "13/09/2026",
+              "socialInsuranceCode": "BHXH-MOCK-0218",
+              "dateOfBirth": "15/03/1990",
+              "gender": "Nam",
+              "idCardNumber": "CCCD-MOCK-0218",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 18 Đường Mock, Xã Chiêm Hoá, Tỉnh Mock",
+              "wardCode": "99901",
+              "positionSalary": 9000000,
+              "socialInsuranceRate": "99PT"
+            },
+            {
+              "employeeCode": "NV-MOCK-0219",
+              "employeeName": "Đỗ Văn Mock 09",
+              "lastDay": "18/09/2026",
+              "socialInsuranceCode": "BHXH-MOCK-0219",
+              "dateOfBirth": "15/03/1990",
+              "gender": "Nam",
+              "idCardNumber": "CCCD-MOCK-0219",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 19 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99999",
+              "positionSalary": 9000000,
+              "socialInsuranceRate": "32PT"
+            },
+            {
+              "employeeCode": "NV-MOCK-0220",
+              "employeeName": "Ngô Thị Mock 10",
+              "lastDay": "22/09/2026",
+              "socialInsuranceCode": "BHXH-MOCK-0220",
+              "dateOfBirth": "",
+              "gender": "Nữ",
+              "idCardNumber": null,
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 20 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99901",
+              "positionSalary": 9000000,
+              "socialInsuranceRate": "32PT"
+            }
+          ]
+        },
+        "2026-09-30": {
+          "totalEmployee": 1,
+          "data": [
+            {
+              "employeeCode": "NV-MOCK-0231",
+              "employeeName": "Trịnh Văn Mock 11",
+              "lastDay": "30/09/2026",
+              "socialInsuranceCode": "BHXH-MOCK-0231",
+              "dateOfBirth": "15/03/1990",
+              "gender": "Nam",
+              "idCardNumber": "CCCD-MOCK-0231",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 31 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99901",
+              "positionSalary": 9000000,
+              "socialInsuranceRate": "32PT"
+            }
+          ]
+        },
+        "2026-12-31": {
+          "totalEmployee": 1,
+          "data": [
+            {
+              "employeeCode": "NV-MOCK-0232",
+              "employeeName": "Lý Thị Mock 12",
+              "lastDay": "31/12/2026",
+              "socialInsuranceCode": "BHXH-MOCK-0232",
+              "dateOfBirth": "15/03/1990",
+              "gender": "Nữ",
+              "idCardNumber": "CCCD-MOCK-0232",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Tầng 3 Toà Mock Một, Phường Mock, Hà Nội",
+              "wardCode": "99903",
+              "positionSalary": 9000000,
+              "socialInsuranceRate": "32PT"
+            }
+          ]
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "getFirstContractEmployees",
+      "description": "Liệt kê nhân viên FPT Shop ký hợp đồng lao động lần đầu (contractSignDate, dd/MM/yyyy) trong khoảng fromDate..toDate. Mỗi dòng: mã nhân viên, tên, ngày ký hợp đồng, ngày sinh, giới tính, số CCCD, mã BHXH, dualInsuranceFlag, mã và tên chức danh, địa chỉ cửa hàng, mã phường, lương vị trí, địa chỉ và phường thường trú, số điện thoại. Không có mã, tên cửa hàng, vùng và tỷ lệ đóng BHXH. Trả totalEmployee và data. Truyền cả hai ngày; dùng khoảng ngắn (một vài tháng). Dữ liệu cá nhân nhạy cảm: chỉ đưa vào câu trả lời đúng trường người dùng hỏi, không liệt kê CCCD, số điện thoại hay lương khi không được yêu cầu. Lỗi 403: người đang hỏi không có quyền HR trên Inside FPT Shop. Báo lại đúng như vậy cho người dùng; không gọi lại với khoảng ngày khác.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "fromDate",
+          "toDate"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "fromDate": {
+            "type": "string",
+            "description": "Ngày đầu khoảng, YYYY-MM-DD, ví dụ 2026-10-01"
+          },
+          "toDate": {
+            "type": "string",
+            "description": "Ngày cuối khoảng, YYYY-MM-DD, ví dụ 2026-11-30"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "totalEmployee",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "totalEmployee": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "employeeCode",
+                "employeeName",
+                "contractSignDate",
+                "socialInsuranceCode",
+                "dateOfBirth",
+                "gender",
+                "idCardNumber",
+                "jobCode",
+                "jobName",
+                "shopOrganAddress",
+                "wardCode",
+                "positionSalary",
+                "dualInsuranceFlag",
+                "permanentAddress",
+                "permanentWard",
+                "phoneNumber1"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "employeeCode": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "employeeName": {
+                  "type": "string"
+                },
+                "contractSignDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^[0-9]{2}/[0-9]{2}/[0-9]{4}$"
+                },
+                "socialInsuranceCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "dateOfBirth": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^([0-9]{2}/[0-9]{2}/[0-9]{4})?$"
+                },
+                "gender": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "idCardNumber": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "jobCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "jobName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "shopOrganAddress": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "wardCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "positionSalary": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "dualInsuranceFlag": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "permanentAddress": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "permanentWard": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "phoneNumber1": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "totalEmployee": 1,
+          "data": [
+            {
+              "employeeCode": "NV-MOCK-0401",
+              "employeeName": "Nguyễn Thị Mock HĐ Mặc Định",
+              "contractSignDate": "15/10/2026",
+              "socialInsuranceCode": "BHXH-MOCK-0401",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990401",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 01 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "positionSalary": 9000000,
+              "dualInsuranceFlag": false,
+              "permanentAddress": "Số 01 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101",
+              "phoneNumber1": "090****401"
+            }
+          ]
+        },
+        "__forbidden__": {
+          "$tool_error": "call failed, status: 403, response: {\"error\":\"FORBIDDEN\",\"message\":\"User không có quyền xem dữ liệu này.\"}"
+        }
+      },
+      "fixture_by_argument": "fromDate",
+      "fixture_overrides": {
+        "2026-10-01": {
+          "totalEmployee": 10,
+          "data": [
+            {
+              "employeeCode": "NV-MOCK-0411",
+              "employeeName": "Nguyễn Văn Mock HĐ 01",
+              "contractSignDate": "01/10/2026",
+              "socialInsuranceCode": "BHXH-MOCK-0411",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nam",
+              "idCardNumber": "00990411",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 11 Đường Mock, Phường Hoà Bình, Cần Thơ",
+              "wardCode": "99902",
+              "positionSalary": 9000000,
+              "dualInsuranceFlag": false,
+              "permanentAddress": "Số 11 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101",
+              "phoneNumber1": "090****411"
+            },
+            {
+              "employeeCode": "NV-MOCK-0412",
+              "employeeName": "Trần Thị Mock HĐ 02",
+              "contractSignDate": "31/10/2026",
+              "socialInsuranceCode": "BHXH-MOCK-0412",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990412",
+              "jobCode": "00991",
+              "jobName": "Điều Dưỡng",
+              "shopOrganAddress": "Số 12 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "positionSalary": 9000000,
+              "dualInsuranceFlag": true,
+              "permanentAddress": "Số 12 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "09102",
+              "phoneNumber1": "090****412"
+            },
+            {
+              "employeeCode": "NV-MOCK-0413",
+              "employeeName": "Lê Thị Mock HĐ 03",
+              "contractSignDate": "05/10/2026",
+              "socialInsuranceCode": "BHXH-MOCK-0413",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990413",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Tầng 3 Toà Mock, Đường Mock, Quận Mock, TP Mock",
+              "wardCode": "99902",
+              "positionSalary": 9000000,
+              "dualInsuranceFlag": false,
+              "permanentAddress": "Số 13 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101",
+              "phoneNumber1": "090****413"
+            },
+            {
+              "employeeCode": "NV-MOCK-0414",
+              "employeeName": "Phạm Văn Mock HĐ 04",
+              "contractSignDate": "10/10/2026",
+              "socialInsuranceCode": "",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nam",
+              "idCardNumber": "00990414",
+              "jobCode": "JOB-MOCK-99",
+              "jobName": "Chức Danh Mock Ngoài Bảng",
+              "shopOrganAddress": "Số 14 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99901",
+              "positionSalary": 9000000,
+              "dualInsuranceFlag": null,
+              "permanentAddress": "Số 14 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101",
+              "phoneNumber1": "090****414"
+            },
+            {
+              "employeeCode": "NV-MOCK-0415",
+              "employeeName": "Hoàng Thị Mock HĐ 05",
+              "contractSignDate": "15/10/2026",
+              "socialInsuranceCode": null,
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990415",
+              "jobCode": "00991",
+              "jobName": "Điều Dưỡng",
+              "shopOrganAddress": "Số 15 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99903",
+              "positionSalary": null,
+              "dualInsuranceFlag": false,
+              "permanentAddress": "Số 15 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101",
+              "phoneNumber1": "090****415"
+            },
+            {
+              "employeeCode": "NV-MOCK-0416",
+              "employeeName": "Vũ Văn Mock HĐ 06",
+              "contractSignDate": "20/10/2026",
+              "socialInsuranceCode": "BHXH-MOCK-0416",
+              "dateOfBirth": "",
+              "gender": "Nam",
+              "idCardNumber": null,
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 16 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "positionSalary": 9000000,
+              "dualInsuranceFlag": true,
+              "permanentAddress": "Số 16 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101",
+              "phoneNumber1": "090****416"
+            },
+            {
+              "employeeCode": "NV-MOCK-0417",
+              "employeeName": "Đặng Thị Mock HĐ 07",
+              "contractSignDate": "12/10/2026",
+              "socialInsuranceCode": "BHXH-MOCK-0417",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990417",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 17 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99999",
+              "positionSalary": 9000000,
+              "dualInsuranceFlag": false,
+              "permanentAddress": "",
+              "permanentWard": "99101",
+              "phoneNumber1": "090****417"
+            },
+            {
+              "employeeCode": "NV-MOCK-0418",
+              "employeeName": "Bùi Văn Mock HĐ 08",
+              "contractSignDate": "25/10/2026",
+              "socialInsuranceCode": "BHXH-MOCK-0418",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nam",
+              "idCardNumber": "00990418",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Tầng 3 Toà Mock, Đường Mock, Quận Mock, TP Mock",
+              "wardCode": "",
+              "positionSalary": 9000000,
+              "dualInsuranceFlag": false,
+              "permanentAddress": "Số 18 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": null,
+              "phoneNumber1": "090****418"
+            },
+            {
+              "employeeCode": "NV-MOCK-0419",
+              "employeeName": "Đỗ Thị Mock HĐ 09",
+              "contractSignDate": "28/10/2026",
+              "socialInsuranceCode": "BHXH-MOCK-0419",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990419",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 19 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "positionSalary": 9000000,
+              "dualInsuranceFlag": false,
+              "permanentAddress": "Số 19 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101",
+              "phoneNumber1": ""
+            },
+            {
+              "employeeCode": "NV-MOCK-0420",
+              "employeeName": "Ngô Văn Mock HĐ 10",
+              "contractSignDate": null,
+              "socialInsuranceCode": "BHXH-MOCK-0420",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nam",
+              "idCardNumber": "00990420",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 20 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "positionSalary": 9000000,
+              "dualInsuranceFlag": false,
+              "permanentAddress": "Số 20 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101",
+              "phoneNumber1": "090****420"
+            }
+          ]
+        },
+        "2026-11-01": {
+          "totalEmployee": 1,
+          "data": [
+            {
+              "employeeCode": "NV-MOCK-0431",
+              "employeeName": "Trịnh Văn Mock HĐ 11",
+              "contractSignDate": "01/11/2026",
+              "socialInsuranceCode": "BHXH-MOCK-0431",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nam",
+              "idCardNumber": "00990431",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 31 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "positionSalary": 9000000,
+              "dualInsuranceFlag": false,
+              "permanentAddress": "Số 31 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101",
+              "phoneNumber1": "090****431"
+            }
+          ]
+        },
+        "2026-12-01": {
+          "totalEmployee": 1,
+          "data": [
+            {
+              "employeeCode": "NV-MOCK-0441",
+              "employeeName": "Lý Thị Mock HĐ 12",
+              "contractSignDate": "31/12/2026",
+              "socialInsuranceCode": "BHXH-MOCK-0441",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990441",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Tầng 3 Toà Mock, Đường Mock, Quận Mock, TP Mock",
+              "wardCode": "99903",
+              "positionSalary": 9000000,
+              "dualInsuranceFlag": true,
+              "permanentAddress": "Số 41 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101",
+              "phoneNumber1": "090****441"
+            }
+          ]
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "getSalaryChangeEmployees",
+      "description": "Liệt kê nhân viên FPT Shop thay đổi lương vị trí tính tại ngày currentDate. Mỗi dòng: mã nhân viên, tên, ngày sinh, giới tính, số CCCD, mã BHXH, tỷ lệ đóng BHXH, mã và tên chức danh, địa chỉ cửa hàng, mã phường, hai mức lương vị trí positionSalaryN1 và positionSalaryN2, địa chỉ và phường thường trú. Không có ngày thay đổi trong từng dòng, không có số điện thoại, mã, tên cửa hàng và vùng. Trả totalEmployee và data. Dữ liệu cá nhân nhạy cảm: chỉ đưa vào câu trả lời đúng trường người dùng hỏi, không liệt kê CCCD hay lương khi không được yêu cầu. Lỗi 403: người đang hỏi không có quyền HR trên Inside FPT Shop. Báo lại đúng như vậy cho người dùng; không gọi lại với ngày khác.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "currentDate"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "currentDate": {
+            "type": "string",
+            "description": "Ngày tham chiếu, YYYY-MM-DD, ví dụ 2026-11-16"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "totalEmployee",
+          "data"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "totalEmployee": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "employeeCode",
+                "employeeName",
+                "socialInsuranceCode",
+                "dateOfBirth",
+                "gender",
+                "idCardNumber",
+                "jobCode",
+                "jobName",
+                "shopOrganAddress",
+                "wardCode",
+                "positionSalaryN1",
+                "positionSalaryN2",
+                "socialInsuranceRate",
+                "permanentAddress",
+                "permanentWard"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "employeeCode": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "employeeName": {
+                  "type": "string"
+                },
+                "socialInsuranceCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "dateOfBirth": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^([0-9]{2}/[0-9]{2}/[0-9]{4})?$"
+                },
+                "gender": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "idCardNumber": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "jobCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "jobName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "shopOrganAddress": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "wardCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "positionSalaryN1": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "positionSalaryN2": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "socialInsuranceRate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "permanentAddress": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "permanentWard": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "totalEmployee": 1,
+          "data": [
+            {
+              "employeeCode": "NV-MOCK-0601",
+              "employeeName": "Nguyễn Thị Mock DCL Mặc Định",
+              "socialInsuranceCode": "BHXH-MOCK-0601",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990601",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 01 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "positionSalaryN1": 5330000,
+              "positionSalaryN2": 4330000,
+              "socialInsuranceRate": "32PT",
+              "permanentAddress": "Số 01 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101"
+            }
+          ]
+        },
+        "__forbidden__": {
+          "$tool_error": "call failed, status: 403, response: {\"error\":\"FORBIDDEN\",\"message\":\"User không có quyền xem dữ liệu này.\"}"
+        }
+      },
+      "fixture_by_argument": "currentDate",
+      "fixture_overrides": {
+        "2026-11-16": {
+          "totalEmployee": 14,
+          "data": [
+            {
+              "employeeCode": "NV-MOCK-0611",
+              "employeeName": "Nguyễn Thị Mock DCL 11",
+              "socialInsuranceCode": "BHXH-MOCK-0611",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990611",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 11 Đường Mock, Phường Hoà Bình, Cần Thơ",
+              "wardCode": "99902",
+              "positionSalaryN1": 5330000,
+              "positionSalaryN2": 4330000,
+              "socialInsuranceRate": "32PT",
+              "permanentAddress": "Số 11 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101"
+            },
+            {
+              "employeeCode": "NV-MOCK-0612",
+              "employeeName": "Trần Văn Mock DCL 12",
+              "socialInsuranceCode": "BHXH-MOCK-0612",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nam",
+              "idCardNumber": "00990612",
+              "jobCode": "00991",
+              "jobName": "Điều Dưỡng",
+              "shopOrganAddress": "Số 12 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99901",
+              "positionSalaryN1": 6000000,
+              "positionSalaryN2": 5500000,
+              "socialInsuranceRate": "05PT",
+              "permanentAddress": "Số 12 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101"
+            },
+            {
+              "employeeCode": "NV-MOCK-0613",
+              "employeeName": "Nguyễn Thị Mock DCL 13",
+              "socialInsuranceCode": "BHXH-MOCK-0613",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990613",
+              "jobCode": "09901",
+              "jobName": "Chức danh Mock A",
+              "shopOrganAddress": "Tầng 3 Toà Mock, Đường Mock, Quận Mock, TP Mock",
+              "wardCode": "99903",
+              "positionSalaryN1": 7000000,
+              "positionSalaryN2": 7000000,
+              "socialInsuranceRate": "32PT",
+              "permanentAddress": "Số 13 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101"
+            },
+            {
+              "employeeCode": "NV-MOCK-0614",
+              "employeeName": "Nguyễn Thị Mock DCL 14",
+              "socialInsuranceCode": "",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990614",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 14 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "positionSalaryN1": 5330000,
+              "positionSalaryN2": 4330000,
+              "socialInsuranceRate": "32PT",
+              "permanentAddress": "Số 14 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101"
+            },
+            {
+              "employeeCode": "NV-MOCK-0615",
+              "employeeName": "Nguyễn Thị Mock DCL 15",
+              "socialInsuranceCode": null,
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990615",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 15 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "positionSalaryN1": 5330000,
+              "positionSalaryN2": 4330000,
+              "socialInsuranceRate": "32PT",
+              "permanentAddress": "Số 15 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101"
+            },
+            {
+              "employeeCode": "NV-MOCK-0616",
+              "employeeName": "Nguyễn Thị Mock DCL 16",
+              "socialInsuranceCode": "BHXH-MOCK-0616",
+              "dateOfBirth": "",
+              "gender": "Nữ",
+              "idCardNumber": "00990616",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 16 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "positionSalaryN1": 5330000,
+              "positionSalaryN2": 4330000,
+              "socialInsuranceRate": "32PT",
+              "permanentAddress": "Số 16 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101"
+            },
+            {
+              "employeeCode": "NV-MOCK-0617",
+              "employeeName": "Nguyễn Thị Mock DCL 17",
+              "socialInsuranceCode": "BHXH-MOCK-0617",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": null,
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 17 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "positionSalaryN1": 5330000,
+              "positionSalaryN2": 4330000,
+              "socialInsuranceRate": "32PT",
+              "permanentAddress": "Số 17 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101"
+            },
+            {
+              "employeeCode": "NV-MOCK-0618",
+              "employeeName": "Nguyễn Thị Mock DCL 18",
+              "socialInsuranceCode": "BHXH-MOCK-0618",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990618",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 18 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "positionSalaryN1": null,
+              "positionSalaryN2": 4330000,
+              "socialInsuranceRate": "32PT",
+              "permanentAddress": "Số 18 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101"
+            },
+            {
+              "employeeCode": "NV-MOCK-0619",
+              "employeeName": "Nguyễn Thị Mock DCL 19",
+              "socialInsuranceCode": "BHXH-MOCK-0619",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990619",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 19 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "positionSalaryN1": 5330000,
+              "positionSalaryN2": null,
+              "socialInsuranceRate": "5PT",
+              "permanentAddress": "Số 19 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101"
+            },
+            {
+              "employeeCode": "NV-MOCK-0620",
+              "employeeName": "Nguyễn Thị Mock DCL 20",
+              "socialInsuranceCode": "BHXH-MOCK-0620",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990620",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 20 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "positionSalaryN1": 5330000,
+              "positionSalaryN2": 4330000,
+              "socialInsuranceRate": "0PT",
+              "permanentAddress": "Số 20 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101"
+            },
+            {
+              "employeeCode": "NV-MOCK-0621",
+              "employeeName": "Nguyễn Thị Mock DCL 21",
+              "socialInsuranceCode": "BHXH-MOCK-0621",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990621",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 21 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "positionSalaryN1": 5330000,
+              "positionSalaryN2": 4330000,
+              "socialInsuranceRate": null,
+              "permanentAddress": "Số 21 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101"
+            },
+            {
+              "employeeCode": "NV-MOCK-0622",
+              "employeeName": "Nguyễn Thị Mock DCL 22",
+              "socialInsuranceCode": "BHXH-MOCK-0622",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990622",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 22 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99999",
+              "positionSalaryN1": 5330000,
+              "positionSalaryN2": 4330000,
+              "socialInsuranceRate": "32PT",
+              "permanentAddress": "Số 22 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101"
+            },
+            {
+              "employeeCode": "NV-MOCK-0623",
+              "employeeName": "Nguyễn Thị Mock DCL 23",
+              "socialInsuranceCode": "BHXH-MOCK-0623",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990623",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 23 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "",
+              "positionSalaryN1": 5330000,
+              "positionSalaryN2": 4330000,
+              "socialInsuranceRate": "32PT",
+              "permanentAddress": "Số 23 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101"
+            },
+            {
+              "employeeCode": "NV-MOCK-0624",
+              "employeeName": "Lê Văn Mock DCL 24",
+              "socialInsuranceCode": "",
+              "dateOfBirth": "",
+              "gender": "Nam",
+              "idCardNumber": null,
+              "jobCode": "JOB-MOCK-99",
+              "jobName": "Dược Sĩ Mock",
+              "shopOrganAddress": "Số 24 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99999",
+              "positionSalaryN1": null,
+              "positionSalaryN2": 4330000,
+              "socialInsuranceRate": "0PT",
+              "permanentAddress": "Số 24 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101"
+            }
+          ]
+        },
+        "2027-01-16": {
+          "totalEmployee": 1,
+          "data": [
+            {
+              "employeeCode": "NV-MOCK-0631",
+              "employeeName": "Nguyễn Thị Mock DCL 31",
+              "socialInsuranceCode": "BHXH-MOCK-0631",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990631",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 31 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "positionSalaryN1": 5330000,
+              "positionSalaryN2": 4330000,
+              "socialInsuranceRate": "32PT",
+              "permanentAddress": "Số 31 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101"
+            }
+          ]
+        },
+        "2026-03-01": {
+          "totalEmployee": 1,
+          "data": [
+            {
+              "employeeCode": "NV-MOCK-0641",
+              "employeeName": "Nguyễn Thị Mock DCL 41",
+              "socialInsuranceCode": "BHXH-MOCK-0641",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardNumber": "00990641",
+              "jobCode": "00992",
+              "jobName": "Bác Sĩ",
+              "shopOrganAddress": "Số 41 Đường Mock, Phường Mock, TP Mock",
+              "wardCode": "99902",
+              "positionSalaryN1": 5330000,
+              "positionSalaryN2": 4330000,
+              "socialInsuranceRate": "32PT",
+              "permanentAddress": "Số 41 Đường Mock, Phường Mock Hai, Tỉnh Mock",
+              "permanentWard": "99101"
+            }
+          ]
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

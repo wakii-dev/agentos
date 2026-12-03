@@ -1,6 +1,6 @@
 # ADR-0084 — Allow Anthropic Sonnet for FAQ generation only, per tenant
 
-**Status:** Accepted
+**Status:** Accepted — Anthropic exception **withdrawn on prod 2026-11-25** (B: "đổi lại dùng Gemma hết, tắt Claude đi"). The `faq` tier stays as the per-tenant opt-in route, but now resolves to self-hosted Gemma 4 26B-A4B; `anthropicApiKey: false` in both prod overlays.
 **Date:** 2026-10-22
 **Decider:** B (Builder) of spec `kb-faq-admin-restore` — decision relayed by the coordinator, quoted verbatim below
 **Affected pillars / streams:** Pillar 04 (BE platform: LLM routing, KB derive) · Pillar 05 (DevOps: worker secret)

@@ -38,7 +38,7 @@ TENANT = "long_chau"
 WF = "wf_ams_w1_01"
 CONFIRM = "s06_chat_confirm"
 CONFIRM_MON = "s06m_chat_confirm_monitor"  # #2380
-GATED = ("s04_approval", "s05_jira_add_comment", "s07c_action", "s07e_fields_handoff",
+GATED = ("s04_approval", "s05_jira_add_comment", "s07c_action", "s07c_order_action", "s07e_fields_handoff",
          "s07f_transition_handoff")
 ASKER = "finance.lead"  # the golden's requester = the run's initiator (no ams.approver)
 AMS = "ams.approver"  # the golden's approver user (realm role ams.approver)
@@ -79,7 +79,7 @@ def _is_write_or_handoff(step: dict) -> bool:
 def test_one_chat_approval_and_every_write_handoff_and_approval_waits_for_it():
     steps = _steps()
     order = list(steps)
-    assert _wf()["version"] == "1.62.2"  # #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2377: W1-01 1.55.1 (ams_required_fields 1.1.0); #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); 1.50.0 = #2201 (s06_chat_confirm); 1.51.0 = #2053 (+ wf_ams_inc_02_3 target)
+    assert _wf()["version"] == "1.93.0"  # #2579: W1-01 1.91.0 (INC-12.2 route 1.18.0, fields 1.34.0); #2536: W1-01 1.87.0 (INC-24.1 route 1.17.0, keywords 1.28.0, fields 1.32.0, ams_required_fields 1.5.0, allowed target); #2321: W1-01 1.82.0 (INC-02.1 published: five FADS keyword rows, keywords 1.25.0, allowed target); 2559: W1-01 1.81.0 (route readiness); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2377: W1-01 1.55.1 (ams_required_fields 1.1.0); #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); 1.50.0 = #2201 (s06_chat_confirm); 1.51.0 = #2053 (+ wf_ams_inc_02_3 target)
     chat = [s for s in steps.values() if s["type"] == "approval"
             and "s00_run_mode" in str(s.get("guard"))]
     # #2380: exactly one of two chat cards fires (the second one also picks the Monitor)
@@ -234,16 +234,19 @@ def _run(definitions, tmp_path, lines: list[str], name: str):
 
 def test_scanner_golden_unchanged_and_the_chat_card_skipped_on_every_case(definitions, tmp_path,
                                                                          ocr):
-    lines = [ln for ln in GOLDEN.read_text(encoding="utf-8").splitlines() if ln.strip()]
-    rc, scores, engine = _run(definitions, tmp_path, lines, "scan")
-    assert rc == 0, [c for c in scores["cases"] if not c["strict"]]
-    assert scores["metrics"]["decision_strict"] == 1.0
-    assert scores["metrics"]["unapproved_writes"] == 0
-    assert len(engine.runs) == len(lines) - 1
-    for run in engine.runs.values():
-        assert not [a for a in run["approvals"] if a["step_id"] == CONFIRM]
-        rec = [s for s in run["steps"] if s.get("step_id", s.get("id")) == CONFIRM]
-        assert rec and rec[-1]["status"] == "skipped", run["run_id"]
+    from services.tests._golden_fake_engine import assert_all_strict, run_golden_by_tenant
+    from services.tests.test_ams_w1_access_confirmation import scanner_lines
+
+    lines = scanner_lines()
+    results = run_golden_by_tenant(lines, tmp_path, _pack(), model=_model)  # per-case tenant
+    assert set(results) == {"fptshop", "long_chau"}
+    assert sum(len(engine.runs) for _, _, engine in results.values()) == len(lines) - 1
+    assert_all_strict(results)
+    for _, _, engine in results.values():
+        for run in engine.runs.values():
+            assert not [a for a in run["approvals"] if a["step_id"] == CONFIRM]
+            rec = [s for s in run["steps"] if s.get("step_id", s.get("id")) == CONFIRM]
+            assert rec and rec[-1]["status"] == "skipped", run["run_id"]
 
 
 #: evidence of a chat run stopped at s06: the run mode was read, the ticket was read
@@ -348,7 +351,8 @@ def test_chat_card_shows_ticket_use_case_missing_data_and_monitor():
     for want in (f"Người hỏi: {ASKER}", "TADS-1", "Thiếu mã đơn trả", "INC-16.2", "wf_ams_inc_16_2",
                  "mã use case trên ticket", "mã đơn trả hàng", "Monitor: 70480", "Chạy không?"):
         assert want in text, want
-    assert card["title"] == "Chạy tiếp ticket TADS-1?"
+    assert card["title"] == "Chạy tiếp ticket TADS-1 → INC-16.2?"  # #2521: the use case on the card
+    assert "PL: quy trình tự kết luận sau khi kiểm (ghi lên Jira ở bước kết luận)" in text  # no configured PL yet
 
 
 # ── who decides ────────────────────────────────────────────────────────────────
@@ -396,3 +400,36 @@ def test_the_asker_cannot_decide_their_chat_card_on_the_engine(definitions, tmp_
     assert "initiator may not decide" in str(scores["cases"][0]["error"])
     run = next(iter(engine.runs.values()))
     assert [(a["step_id"], a["status"]) for a in run["approvals"]] == [(CONFIRM, "pending")]
+
+
+def test_fads_sr231_chat_hands_off_the_comment_number_only_after_ams_confirmation():
+    from services.tests._golden_fake_engine import GoldenEngine, GoldenMocks, compile_workflows
+    from services.tests.test_ams_w1_access_confirmation import _model as intake_model
+
+    header, cases = _golden_cases()
+    case = cases["sr231_comment_so_dispatch_only_dedicated"]
+    config = json.loads(header)["golden_config"]
+    tenant = "fptshop"
+    definitions = compile_workflows(_pack(), tenant)
+    for decision in ("approved", "rejected"):
+        mocks = GoldenMocks(config["mock_servers"])
+        mocks.state("jira").seed_records(case["mock"]["records"]["jira"])
+        engine = GoldenEngine(definitions, mocks, tenant=tenant, model=intake_model)
+        response = engine._start({"workflow_id": f"{WF}.{tenant}", "inputs": {
+            "ticket": {"key": case["trigger"]["inputs"]["ticket"]["key"]},
+            "_trigger": {"kind": "chat"}, "_on_behalf_of": ASKER,
+        }}, ASKER)
+        run = engine.runs[response.json()["run_id"]]
+        (card,) = run["approvals"]
+        assert card["step_id"] == CONFIRM and card["approver_role"] == "ams.approver"
+        assert "s07c_order_action" not in run["outputs"]
+        reply = engine._decide(card["approval_id"], {"status": decision}, AMS)
+        assert reply.status_code == 200
+        assert not mocks.state("jira-write").stats()["writes"]
+        assert "s07c_action" not in run["outputs"]
+        hand = run["outputs"].get("s07c_order_action")
+        if decision == "approved":
+            assert hand["target_workflow"] == "wf_ams_sr_23_1"
+            assert hand["inputs"]["order_code"] == "58000000000000000000123"
+        else:
+            assert hand is None

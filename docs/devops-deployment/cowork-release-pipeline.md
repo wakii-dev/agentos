@@ -1,7 +1,7 @@
-# Pipeline phát hành RAI Cowork (macOS qua Jenkins · Windows tay)
+# Pipeline phát hành RAI Cowork (macOS và Windows qua Jenkins · Windows tay)
 
 > **Đối tượng:** DevOps · **Nguồn:** spec `docs/specs/cowork-release-pipeline.html` (R-1…R-14, §Design 3, 4, 5, 9, 12, 13, 18; #1960), ADR `docs/roadmap/decisions/0109-desktop-release-native-runners.md`, `infra/jenkins/cowork-release-ci.Jenkinsfile`, `scripts/cowork-release.sh`, `scripts/ci/cowork-*.sh`, `scripts/cowork/feed-upload.sh`
-> Phần **A** là đường macOS kênh `ci` (Jenkins). Phần **B** (từ mục "Windows" trở xuống) là đường Windows tay, giữ nguyên.
+> Phần **A** là đường macOS kênh `ci` (Jenkins). Phần **C** là đường Windows kênh `ci` qua Jenkins (build chéo trên Mac, spec `docs/specs/cowork-app-builds.html` §Design 7, #2462). Phần **B** là đường Windows tay, giữ nguyên.
 > Tài liệu chỉ ghi **tên** biến và credential, không bao giờ ghi giá trị. B 2026-11-20: Jenkins không có plugin HashiCorp Vault, nên stage publish đọc khoá updater và credential S3 từ **Jenkins credentials** (`withCredentials`). Giá trị hiện nằm ở Vault (`kv/agentos/cowork/updater-ci`, `kv/agentos/cowork/s3-release`) và IT sao vào Jenkins credentials; bản ở Vault vẫn là nguồn gốc khi xoay khoá.
 
 # A. macOS, kênh `ci`: job Jenkins `cowork-release-ci`
@@ -232,6 +232,51 @@ Kênh `prod` và AppId prod cố định trong file, không phải tham số; jo
 ## A11. Chưa chốt (không đoán)
 
 OQ-15 đã chốt (không dùng agent Linux, B 2026-11-20; đường Vault không còn áp dụng) · OQ-16 đóng gói credential notary · OQ-17 đã chốt (keychain `build`) · OQ-18 một phần (cùng user với job mobile; lock không còn cần; còn mở: cùng user macOS với job mobile) · OQ-21 ai cấp credential `cowork-build-keychain` · OQ-22 mật khẩu keychain mobile lộ trong log của họ · OQ-19 Jenkinsfile trong repo hay shared library · OQ-11 route feed mới, OQ-12 tên credential khoá mới · OQ-13 bằng chứng gỡ khoá cũ · OQ-23 AppId App Center · OQ-24 OsId macOS và `.zip` có được nhận không · OQ-25 App Center không-prod hay prod cho ci · OQ-26 tự cập nhật trong app. Cấu hình phía IT: ITBU-12603.
+
+---
+
+# C. Windows, kênh `ci`: job Jenkins `Windows-cowork-release-ci` (build chéo trên Mac)
+
+Spec `docs/specs/cowork-app-builds.html` R-6, T-5, §Design 7 · #2462 · `infra/jenkins/cowork-release-ci-windows.Jenkinsfile` · `scripts/ci/cowork-windows-build.sh`.
+Job riêng, cùng khuôn với job macOS (phần A) và **không sửa** job macOS. Không có agent Windows: mọi stage chạy trên `MacStudio-iOS-Agent`.
+
+## C1. Stage
+
+| # | Stage | Gọi | Credential |
+|---|---|---|---|
+| 1 | checks | `scripts/ci/cowork-tauri-checks.sh` (như job macOS) | — |
+| 2 | version gate | `cowork-publish.sh --gate windows ci` → `cowork-release.sh --version-gate --target windows-x86_64` | — |
+| 3 | build Windows | `cowork-windows-build.sh`: `tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis`; Tauri gọi `--sign-file` cho 8 file PE (`cowork.exe`, 5 DLL plugin NSIS, uninstaller, setup) → jsign qua PKCS#11 của token; kiểm bằng `osslsigncode verify` bộ cài + `cowork.exe`/`uninstall.exe` giải nén từ bộ cài bằng `7zz` (Tauri ký một bản sao rồi đóng gói; `target/…/cowork.exe` vẫn chưa ký) — chuỗi GlobalSign tải lúc chạy từ URL AIA và ghim SHA-256 trong script (repo chặn mọi file chứng thư), phải có timestamp RFC 3161; ghi `out/rai-cowork-<v>-x64-setup.exe` + manifest | `cowork-windows-token-pin` (Secret text) — **chỉ stage này** |
+| 4 | dry-run / publish | `cowork-publish.sh [--dry-run] windows ci` → `cowork-release.sh --windows-release-artifact` (gate lại, manifest = bytes, commit = HEAD, **Authenticode Valid trên mọi kênh**, ký minisign) → `feed-upload.sh --platform windows-x86_64`: setup.exe → `windows-x86_64/releases/<v>.json` → `windows-x86_64/latest.json` | `cowork-s3-release-nonprod`, `cowork-updater-key-ci`, `cowork-updater-key-password-ci` (dùng chung với job macOS) |
+| 5 | smoke | `cowork-publish.sh --smoke windows ci` → `--verify-feed <v> --target windows-x86_64` | — |
+
+Tham số: `COWORK_RELEASE_DRY_RUN` (mặc định `1`), `COWORK_FIRST_RELEASE` (feed `windows-x86_64` đang rỗng ⇒ `1` cho lần thật đầu tiên), `COWORK_RELEASE_MODE` = `publish` | `rollback` (không có bridge: feed Windows chưa từng ký bằng khoá cũ), `COWORK_ROLLBACK_TO`, `COWORK_WINDOWS_SIGN` (mặc định `1`; `0` = chỉ build kiểm, không ký, **không bao giờ** publish hay dry-run). Biến môi trường job: `COWORK_WINDOWS_CERT_LABEL` (nhãn PKCS#11 của chứng thư trên token, công khai; đổi khi gia hạn).
+
+## C2. Cài một lần trên Mac Studio (IT)
+
+1. Cắm cố định USB token SafeNet (nhãn `FRT`) vào Mac Studio; cài **SafeNet Authentication Client for macOS** (có `/usr/local/lib/libeTPkcs11.dylib`, bản universal arm64).
+2. Cho user chạy Jenkins: `brew install nsis llvm lld jsign osslsigncode opensc sevenzip`, `rustup target add x86_64-pc-windows-msvc`, `cargo install --locked cargo-xwin` (Rust/cargo của `~/cowork-tools`). Lần build đầu `cargo-xwin` tải bộ CRT + Windows SDK của Microsoft về cache (cần internet).
+3. Tạo credential `cowork-windows-token-pin` (Secret text); cho job mới dùng 3 credential publish của job macOS.
+4. Kiểm: `pkcs11-tool --module /usr/local/lib/libeTPkcs11.dylib -L` thấy token; chạy job với `COWORK_WINDOWS_SIGN=0` (build kiểm) rồi `1` + `COWORK_RELEASE_DRY_RUN=1`.
+
+## C3. Mã lỗi riêng của stage 3
+
+| Mã | Nghĩa · làm gì |
+|---|---|
+| `windows_toolchain_missing:<tool…>` | Thiếu công cụ build chéo/ký; lỗi in kèm lệnh cài (C2.2). |
+| `safenet_client_missing` · `safenet_token_absent` | Chưa cài SafeNet Client / token không cắm vào Mac này. |
+| `safenet_cert_missing` · `authenticode_chain_invalid` · `authenticode_cert_expired` | Nhãn chứng thư sai (`COWORK_WINDOWS_CERT_LABEL`), chứng thư không lên chuỗi GlobalSign R45 (gia hạn sang CA khác ⇒ cập nhật pin `CA_*` trong script); `authenticode_chain_fetch_failed` / `authenticode_chain_pin_mismatch` = không tải được / tải về khác file đã ghim, hoặc hết hạn (18/11/2027). Báo trước 30 ngày trong log. |
+| `windows_token_pin_missing` · `signing_mode_ambiguous` | Thiếu PIN khi ký / PIN được bind khi `COWORK_WINDOWS_SIGN=0`. |
+| `authenticode_sign_failed` | jsign lỗi. **Nếu là lỗi PIN: dừng, kiểm credential trước khi chạy lại** — sai vài lần là khoá token. Mỗi lần chạy chỉ thử PIN một lần. |
+| `authenticode_verify_failed` | Ký xong nhưng không kiểm được (sai người ký, thiếu timestamp, chuỗi hỏng). |
+| `channel_key_in_build_job` | Khoá updater / credential S3 lọt vào stage 3. |
+
+Ở stage 4, `authenticode_required` = installer chưa ký (job không bao giờ phát hành bản chưa ký), `artifact_commit_mismatch` = build và publish khác commit.
+
+## C4. Giới hạn đã biết
+
+- Build chéo là tính năng **thử nghiệm** của Tauri: bản đầu tiên của mỗi thay đổi lớn phải được cài thử trên một máy Windows thật (cài, mở, SSO, extension, gỡ) trước khi publish thật.
+- Thử nghiệm 2026-12-02/03 trên MacBook: build chưa ký cài chạy được trên Windows (B); Tauri gọi `signCommand` cho 8 file trên host macOS và dừng ngay ở lần ký lỗi đầu tiên (đo bằng signer giả). Ký thật bằng token (2026-12-03, MacBook của B): 8 PE ký, bộ cài + `cowork.exe` + `uninstall.exe` trong bộ cài kiểm `Signature verification: ok`, timestamp GlobalSign + CRL ok, manifest `authenticode.status = Valid`.
 
 ---
 

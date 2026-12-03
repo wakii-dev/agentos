@@ -27,19 +27,27 @@ import pytest
 
 SERVER, TOOL = "lc-hr-profile", "getEmployeeProfilesByCodes"
 SKILL = ("mcp_lc_hr_profile_get_employee_profiles_by_codes", "1.1.0")
-#: The 18 fields of one row: the UC-03 fields WF-HR-07a reads (spec §Design "Hợp đồng
-#: nguồn", AD-27, OQ-T23) — the aegis select allowlist, in Inside's order.
+#: The 19 fields of one row: the UC-03 fields WF-HR-07a reads (spec §Design "Hợp đồng
+#: nguồn", AD-27, OQ-T23) — the aegis select allowlist, in Inside's order; companyStartDate
+#: = longChauStartDate under the name both chains give (spec hr-07-fptshop R-3, aegis MR !441).
 UC03_FIELDS = (
-    "employeeCode", "employeeName", "longChauStartDate", "currentContract",
+    "employeeCode", "employeeName", "longChauStartDate", "companyStartDate", "currentContract",
     "currentContractEndDate",
     "dateOfBirth", "gender", "idCardAddress", "idCardNumber", "idCardIssueDate",
     "idCardIssuePlace", "phoneNumber1", "fptEmail", "jobCode", "fptLevel",
     "hasTwoConsecutiveFixedTermContracts", "ppxCode", "employeeRecordNumber")
+#: AD-37 (B 25/11): the position salary Inside adds to this endpoint — OPTIONAL, default null
+#: (aegis's select does not pass it yet: an answer without it reads as null, never fails).
+OPTIONAL = ("positionSalary",)
+#: The synthetic position salary of each row: the HR list's Mức lương HĐ, except 0703 (null:
+#: Inside has none) and 0706 (5200000 against 5000000: the mismatch warning).
+SALARY = {1: 4812000, 2: 4812000, 3: None, 4: 5560000, 5: 5560000, 6: 5200000, 16: 4812000,
+          17: 5560000, 18: 5560000, 20: 5560000, 22: 5560000, 23: 5560000, 25: 4812000}
 #: The Inside field aegis does not pass on (AD-27: no template of WF-HR-07a uses it).
 DROPPED = ("placeOfBirth",)
 #: The batch bound on the tool (AD-30).
 MAX_CODES = 500
-DATE_FIELDS = ("longChauStartDate", "dateOfBirth")
+DATE_FIELDS = ("longChauStartDate", "companyStartDate", "dateOfBirth")
 #: Inside sends these two as MM/dd/yyyy HH:mm:ss (AD-31, CI 2026-11-13).
 DATE_TIME_FIELDS = ("currentContractEndDate", "idCardIssueDate")
 DATE = "^([0-9]{2}/[0-9]{2}/[0-9]{4})?$"
@@ -105,7 +113,17 @@ def _expected_row(n: int) -> dict:
         "fptEmail": f"nv.mock07{nn}@example.com", "jobCode": "JD-MOCK-01", "fptLevel": "2.1N",
         "hasTwoConsecutiveFixedTermContracts": False, "ppxCode": f"PPX-MOCK-07{nn}",
         "employeeRecordNumber": "1"}
-    return {**row, **CHANGES[n]}
+    return {**_with_company({**row, **CHANGES[n]}), "positionSalary": SALARY.get(n, 5000000)}
+
+
+def _with_company(row: dict) -> dict:
+    """``row`` with companyStartDate (= longChauStartDate) right after it, Inside's order."""
+    out: dict = {}
+    for k, v in row.items():
+        out[k] = v
+        if k == "longChauStartDate":
+            out["companyStartDate"] = v
+    return out
 
 
 @pytest.fixture(scope="module")
@@ -160,8 +178,9 @@ def test_the_answer_is_items_of_the_18_fields_and_declares_no_absent_status(tool
     assert "totalEmployee" not in json.dumps(out)
     row = out["properties"]["items"]["items"]
     assert (row["required"], row["additionalProperties"]) == (list(UC03_FIELDS), False)
-    assert set(row["properties"]) == set(UC03_FIELDS) and len(UC03_FIELDS) == 18
-    assert list(row["properties"]) == list(UC03_FIELDS)  # Inside's order
+    assert set(row["properties"]) == set(UC03_FIELDS + OPTIONAL) and len(UC03_FIELDS) == 19
+    assert list(row["properties"]) == list(UC03_FIELDS + OPTIONAL)  # Inside's order
+    assert row["properties"]["positionSalary"] == {"type": ["number", "null"], "default": None}
     assert not set(DROPPED) & set(row["properties"])  # AD-27: outside aegis's select
     # OQ-T23: the current contract's type code, required (Inside always sends the key) and
     # nullable; no pattern — a code the workflow cannot use is a row check, not a failed call
@@ -211,7 +230,7 @@ def test_the_default_answer_is_the_items_object_aegis_selects(mock, tool):
     assert isinstance(answer, dict) and list(answer) == ["items"] and len(answer["items"]) == 25
     view = _hub_view(tool, answer)
     assert view == answer
-    assert all(tuple(r) == UC03_FIELDS for r in view["items"])
+    assert all(tuple(r) == UC03_FIELDS + OPTIONAL for r in view["items"])
     for name in DROPPED:
         with pytest.raises(jsonschema.ValidationError):
             _hub_view(tool, {"items": [{**answer["items"][0], name: None}]})
@@ -375,3 +394,45 @@ def test_no_fixture_value_looks_like_personal_data(tool):
     blob = json.dumps(tool, ensure_ascii=False)
     assert not re.search(r"\d{9,}", blob)
     assert not re.search(r"(?:\+?84|0)[35789]\d{8}", blob)
+
+
+def test_an_answer_without_the_position_salary_reads_it_as_null(mock, tool):
+    """AD-37: aegis's select does not pass positionSalary yet. The answer still passes the
+    hub's gate and every row carries positionSalary = null (the declared default), so
+    WF-HR-07a warns instead of failing on a missing column — red when the default goes."""
+    answer = mock.resolve_output(SERVER, TOOL, {"employeeCodes": "NV-MOCK-0702"})
+    rows = [{k: v for k, v in r.items() if k != "positionSalary"} for r in answer["items"]]
+    view = _hub_view(tool, {"items": rows})
+    assert [r["positionSalary"] for r in view["items"]] == [None] * len(rows)
+    assert _hub_view(tool, answer) == answer  # a value Inside sends is kept as it is
+
+
+def test_the_fpt_shop_twin_is_the_same_contract_without_the_long_chau_name(mock, tool):
+    """Spec hr-07-fptshop R-2/R-3 (aegis MR !441): ict-hr-profile answers the same tool, the
+    same argument, wire, errors and rows as lc-hr-profile, the start date under companyStartDate
+    only (aegis selects it from fptShopStartDate). Red when the twin drifts from the LC contract."""
+    twin_doc = mock.load_fixture("ict-hr-profile")
+    lc_doc = mock.load_fixture(SERVER)
+    [twin] = [t for t in twin_doc["tools"] if t["name"] == TOOL]
+    assert twin_doc["wire"] == {**lc_doc["wire"], "mcp_path": "/mcp/ict-hr-profile"}
+    assert (twin["input_schema"], twin["effects"], twin["delegation_level"]) == (
+        tool["input_schema"], tool["effects"], tool["delegation_level"])
+    row = twin["output_schema"]["properties"]["items"]["items"]
+    lc_row = tool["output_schema"]["properties"]["items"]["items"]
+    assert row["required"] == [f for f in lc_row["required"] if f != "longChauStartDate"]
+    assert "longChauStartDate" not in row["properties"]
+    assert row["properties"]["companyStartDate"] == lc_row["properties"]["longChauStartDate"]
+    drop = [{k: v for k, v in r.items() if k != "longChauStartDate"}
+            for r in tool["fixtures"]["default"]["items"]]
+    # ICT-only (spec hr-07-fptshop AD-19): the current contract of an appendix, optional fields
+    ict_only = ("contractNumber", "currentContractStartDate")
+    assert all(f in row["properties"] and f not in row["required"] for f in ict_only)
+    assert not any(f in lc_row["properties"] for f in ict_only)
+    # ICT-only (spec hr-07-fptshop AD-26): the run's creator INS-MOCK-01, the CC 2 of wf_hr_07a_fptshop
+    twin_rows = twin["fixtures"]["default"]["items"]
+    assert [r["employeeCode"] for r in twin_rows if r["employeeCode"].startswith("INS-")] == [
+        "INS-MOCK-01"]
+    assert [{k: v for k, v in r.items() if k not in ict_only}
+            for r in twin_rows if not r["employeeCode"].startswith("INS-")] == drop
+    assert {k: twin["fixtures"][k] for k in ("__forbidden__", "__none_found__")} == {
+        k: tool["fixtures"][k] for k in ("__forbidden__", "__none_found__")}

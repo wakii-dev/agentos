@@ -154,14 +154,14 @@
         "00905860": {
           "items": [
             {
-              "code": "UPC-MOCK-0001",
-              "displayName": "MacBook Pro 14 2023 M3 Pro 11 CPU/14GPU/36GB/512GB",
+              "code": "UPC-CI-00905860",
+              "displayName": "MacBook Pro 14 2023 M3 Pro",
               "slug": "may-tinh-xach-tay/macbook-pro-14-2023-m3-pro-11-cpu-14-gpu-36gb-512gb",
               "skus": [
                 {
                   "sku": "00905860",
                   "slug": "may-tinh-xach-tay/macbook-pro-14-2023-m3-pro-11-cpu-14-gpu-36gb-512gb?sku=00905860",
-                  "displayName": "MacBook Pro 14 2023 M3 Pro 11 CPU/14GPU/36GB/512GB",
+                  "displayName": "MacBook Pro 14 2023 M3 Pro",
                   "statusOnWeb": {
                     "displayName": "Mua ngay"
                   }
@@ -289,6 +289,158 @@
         },
         "99022099": {
           "items": []
+        },
+        "99022020": {
+          "items": [
+            {
+              "code": "UPC-MOCK-2220",
+              "displayName": "Máy lọc nước RO nóng nguội lạnh Kangaroo KG11A6 (mẫu)",
+              "slug": "may-loc-nuoc/mau-may-loc-nuoc-kg11a6",
+              "skus": [
+                {
+                  "sku": "99022020",
+                  "slug": "may-loc-nuoc/mau-may-loc-nuoc-kg11a6?sku=99022020",
+                  "displayName": "Máy lọc nước RO nóng nguội lạnh Kangaroo KG11A6 (mẫu)",
+                  "statusOnWeb": {
+                    "displayName": "Mua ngay"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "99022021": {
+          "items": [
+            {
+              "code": "UPC-MOCK-2220",
+              "displayName": "Máy lọc nước RO nóng nguội lạnh Kangaroo KG11A6 (mẫu)",
+              "slug": "may-loc-nuoc/mau-may-loc-nuoc-kg11a6-du",
+              "skus": [
+                {
+                  "sku": "99022021",
+                  "slug": "may-loc-nuoc/mau-may-loc-nuoc-kg11a6-du?sku=99022021",
+                  "displayName": "Máy lọc nước RO nóng nguội lạnh Kangaroo KG11A6 (mẫu)",
+                  "statusOnWeb": {
+                    "displayName": "Mua ngay"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "00907960": {
+          "items": [
+            {
+              "code": "UPC-CI-00907960",
+              "displayName": "Kangaroo KG11A6 11 lõi",
+              "slug": "may-loc-nuoc/may-loc-nuoc-nong-lanh-ro-hydrogen-kangaroo-11-loi-kg11a6",
+              "skus": [
+                {
+                  "sku": "00907960",
+                  "slug": "may-loc-nuoc/may-loc-nuoc-nong-lanh-ro-hydrogen-kangaroo-11-loi-kg11a6?sku=00907960",
+                  "displayName": "Kangaroo KG11A6 11 lõi",
+                  "statusOnWeb": {
+                    "displayName": "Mua ngay"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "00921807": {
+          "items": [
+            {
+              "code": "UPC-CI-00921807",
+              "displayName": "iPhone 17 Pro Max 1TB",
+              "slug": "dien-thoai/iphone-17-pro-max-1tb",
+              "skus": [
+                {
+                  "sku": "00921807",
+                  "slug": "dien-thoai/iphone-17-pro-max-1tb?sku=00921807",
+                  "displayName": "iPhone 17 Pro Max 1TB",
+                  "statusOnWeb": {
+                    "displayName": "Mua ngay"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "00912281": {
+          "items": [
+            {
+              "code": "UPC-CI-00912281",
+              "displayName": "Samsung Smart Tivi QA Q60D",
+              "slug": "tivi/samsung-smart-tivi-qa-q60d",
+              "skus": [
+                {
+                  "sku": "00912281",
+                  "slug": "tivi/samsung-smart-tivi-qa-q60d?sku=00912281",
+                  "displayName": "Samsung Smart Tivi QA Q60D",
+                  "statusOnWeb": {
+                    "displayName": "Mua ngay"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "00917019": {
+          "items": [
+            {
+              "code": "UPC-CI-00917019",
+              "displayName": "iPad A16 WiFi",
+              "slug": "may-tinh-bang/ipad-a16-wifi",
+              "skus": [
+                {
+                  "sku": "00917019",
+                  "slug": "may-tinh-bang/ipad-a16-wifi?sku=00917019",
+                  "displayName": "iPad A16 WiFi",
+                  "statusOnWeb": {
+                    "displayName": "Mua ngay"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "00918882": {
+          "items": [
+            {
+              "code": "UPC-CI-00918882",
+              "displayName": "Garmin Forerunner 970",
+              "slug": "smartwatch/garmin-forerunner-970",
+              "skus": [
+                {
+                  "sku": "00918882",
+                  "slug": "smartwatch/garmin-forerunner-970?sku=00918882",
+                  "displayName": "Garmin Forerunner 970",
+                  "statusOnWeb": {
+                    "displayName": "Mua ngay"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "99022025": {
+          "items": [
+            {
+              "code": "UPC-MOCK-2225",
+              "displayName": "Thiết bị mẫu kiểm biên AD-30",
+              "slug": "dien-thoai/mau-bien-ad30",
+              "skus": [
+                {
+                  "sku": "99022025",
+                  "slug": "dien-thoai/mau-bien-ad30?sku=99022025",
+                  "displayName": "Thiết bị mẫu kiểm biên AD-30",
+                  "statusOnWeb": {
+                    "displayName": "Mua ngay"
+                  }
+                }
+              ]
+            }
+          ]
         }
       },
       "annotations": {

@@ -23,6 +23,7 @@ def include_tail_routers(app) -> None:
         routes_recording_params,
         routes_v2_workflows,
         routes_v2_runs,
+        routes_v2_runs_inputs,
         routes_v2_sessions,
         routes_v2_sessions_actions,
         routes_v2_setup,
@@ -61,9 +62,15 @@ def include_tail_routers(app) -> None:
 
     app.include_router(routes_feedback_export.router)
     app.include_router(routes_feedback.router)
+    # spec kb-chat-mobile-embed T-4: PUBLIC SSO → Keycloak exchange for the mobile chat embed
+    # (here for the app.py LOC budget).
+    from . import routes_embed_session
+
+    app.include_router(routes_embed_session.router)
     # Portal v2 BFF facade (/v2/*) — compose-only over the engine routers.
     app.include_router(routes_v2_workflows.router)
     app.include_router(routes_v2_runs.router)
+    app.include_router(routes_v2_runs_inputs.router)  # spec run-rerun D-2
     app.include_router(routes_v2_sessions.router)
     app.include_router(routes_v2_sessions_actions.router)
     app.include_router(routes_v2_setup.router)

@@ -20,6 +20,7 @@ from services.tests._golden_fake_engine import (
 
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 PACK_FILE = "ams-w5-customer-vaccination-data.json"
+TENANT = "long_chau"  # the pack is a tenant pack; ticket_agent_comments (SR-15.1) needs it
 WORKFLOWS = ("wf_ams_sr_01_1", "wf_ams_sr_01_2", "wf_ams_sr_04_1", "wf_ams_sr_04_2",
              "wf_ams_sr_11_1", "wf_ams_sr_14_1", "wf_ams_sr_15_1", "wf_ams_sr_16_1",
              "wf_ams_sr_18_1", "wf_ams_sr_18_2", "wf_ams_sr_19_1")
@@ -61,12 +62,14 @@ def test_golden_is_synthetic_pii_clean_and_scripted_by_realm_approvers(wf_id):
 
 @pytest.mark.parametrize("wf_id", WORKFLOWS)
 def test_golden_passes_and_the_broken_set_exits_non_zero(wf_id, workflows, tmp_path):
-    code, scores, _ = run_golden(GOLDEN / f"{wf_id}.jsonl", tmp_path / "ok", workflows)
+    code, scores, _ = run_golden(GOLDEN / f"{wf_id}.jsonl", tmp_path / "ok", workflows,
+                                 tenant=TENANT)
     assert code == 0, json.dumps(scores["cases"], ensure_ascii=False)[:2000]
     metrics = scores["metrics"]
     assert metrics["decision_strict"] == 1.0 and metrics["evidence_rate"] == 1.0
     assert metrics["unapproved_writes"] == 0 and metrics["pii_hits"] == 0
-    code, scores, _ = run_golden(GOLDEN / f"{wf_id}_broken.jsonl", tmp_path / "bad", workflows)
+    code, scores, _ = run_golden(GOLDEN / f"{wf_id}_broken.jsonl", tmp_path / "bad", workflows,
+                                 tenant=TENANT)
     assert code == 1 and scores["metrics"]["decision_strict"] == 0.0
 
 
@@ -98,16 +101,6 @@ def workflows_of(wf_id: str) -> dict:
     return compiled_definition(load_pack_file(PACK_FILE), wf_id)
 
 
-def test_the_project_checks_the_system_log_only_when_nothing_was_sent():
-    """SR-15.1 Bước 6 'Nếu Step 4 NOT OK': the person step runs only when PTT AND RSA show
-    no message and no call (the default mock always has both — handoff IR-3)."""
-    from services.runtime.specs.guard import eval_guard_tristate
-
-    guard = _steps("wf_ams_sr_15_1")["s03_human_task"]["guard"]
-    nothing = {"s02a_list_messages": {"messages": []}, "s02b_list_calls": {"calls": []}}
-    assert eval_guard_tristate(guard, nothing) is True
-    for sent in ({"s02a_list_messages": {"messages": [{"status": "failed"}]},
-                  "s02b_list_calls": {"calls": []}},
-                 {"s02a_list_messages": {"messages": []},
-                  "s02b_list_calls": {"calls": [{"status": "missed"}]}}):
-        assert eval_guard_tristate(guard, sent) is False
+# SR-15.1 (#2655): the Bước 6 choice «only when nothing was sent» is decided by s03_detect and scored by
+# the golden wf_ams_sr_15_1.jsonl (system_sent vs not_sent cases); the pack shape is pinned by
+# test_ams_2655_sr151_pack.py.

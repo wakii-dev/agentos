@@ -34,8 +34,8 @@ PACKS = Path(__file__).resolve().parents[1] / "runtime" / "workforce_seed" / "pa
 W1 = PACKS / "ams-w1-ticket-coordination.json"
 W2 = PACKS / "ams-w2-order-payment-investigation.json"
 #: the side-effect steps of W1-01 a tracked ticket must not reach on a scan
-GATED = ("s04_approval", "s05_jira_add_comment", "s07c_action", "s07e_fields_handoff",
-         "s07f_transition_handoff")
+GATED = ("s04_approval", "s05_jira_add_comment", "s07c_action", "s07c_exam_action", "s07c_order_action",
+         "s07e_fields_handoff", "s07f_transition_handoff")
 SKIP_TEST = "not s01t_tracking.rows_derived.0.skip"
 
 
@@ -162,7 +162,7 @@ def _vars(skip: int) -> dict:
 @pytest.mark.parametrize("sid", GATED)
 def test_every_side_effect_step_waits_for_the_tracking_test(sid):
     step = _steps()[sid]
-    assert step["guard"].endswith(f"and {SKIP_TEST}"), sid
+    assert SKIP_TEST in step["guard"].split(" and "), sid
     assert "s01t_tracking" in step["depends_on"], sid
 
 
@@ -194,12 +194,13 @@ def test_without_the_tracking_row_the_steps_behave_as_before():
 
 # ── s07c: the daily cap ─────────────────────────────────────────────────────────────────
 
-def test_s07c_caps_the_automatic_reruns_at_ten_a_day():
+@pytest.mark.parametrize("sid", ["s07c_action", "s07c_exam_action", "s07c_order_action"])
+def test_s07c_caps_the_automatic_reruns_at_ten_a_day(sid):
     from services.runtime.activities.handoff_compile import compile_handoff_step
     from services.runtime.triggers.workflows import handoff_payload
 
-    step = _steps()["s07c_action"]
-    assert step["skill_ref"] == {"skill_id": "workflow_handoff", "version": "1.6.0"}
+    step = _steps()[sid]
+    assert step["skill_ref"] == {"skill_id": "workflow_handoff", "version": "1.7.0"}  # #2517: on_no_handback
     limit = step["params"]["rerun_limit_per_day"]
     assert limit == 10 and type(limit) is int
     assert step["params"]["rerun_on_target_upgrade"] is True          # #2379 kept
@@ -209,10 +210,9 @@ def test_s07c_caps_the_automatic_reruns_at_ten_a_day():
     resolved = {**compiled["inputs"], "target_workflow": "wf_ams_inc_08_1", "inputs": {},
                 "item_key": "FADS-1", "item_version": "sha256:" + "a" * 64}
     assert handoff_payload(compiled, resolved, run_id="run_x")["rerun_limit_per_day"] == 10
-    others = [s["id"] for s in _steps().values()
-              if s["id"] != "s07c_action" and "rerun_limit_per_day" in (s.get("params") or {})]
-    assert others == []                       # the single_card hands (s07e / s07f) are not capped
+    capped = {s["id"] for s in _steps().values() if "rerun_limit_per_day" in (s.get("params") or {})}
+    assert capped == {"s07c_action", "s07c_exam_action", "s07c_order_action"}
 
 
 def test_w1_01_version():
-    assert _w1_01()["version"] == "1.62.2"  # #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11 (Oshin stops a Re-Open only); #2411-#2413; #2367 (code in name); #2414 INC-06.1 fields row; #2375: content version, tracking stop, daily cap
+    assert _w1_01()["version"] == "1.93.0"  # #2579: W1-01 1.91.0 (INC-12.2 route 1.18.0, fields 1.34.0); #2536: W1-01 1.87.0 (INC-24.1 route 1.17.0, keywords 1.28.0, fields 1.32.0, ams_required_fields 1.5.0, allowed target); #2321: W1-01 1.82.0 (INC-02.1 published: five FADS keyword rows, keywords 1.25.0, allowed target); 2559: W1-01 1.81.0 (route readiness); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11 (Oshin stops a Re-Open only); #2411-#2413; #2367 (code in name); #2414 INC-06.1 fields row; #2375: content version, tracking stop, daily cap

@@ -28,7 +28,7 @@ import pytest
 from services.tests._golden_fake_engine import MODEL_KINDS, PACKS, compiled_definition
 from services.tests.test_hr_bhxh_decrease_pack import AEGIS, GOLDEN, WF as WF_A, _pack, _records, _run
 from services.tests.test_hr_bhxh_increase_pack import (
-    FORBIDDEN_MESSAGE, ISO_DAY, PRIVATE_STEPS, SHEET, SHARED_STEPS, TEMPLATE,
+    FORBIDDEN_MESSAGE, ISO_DAY, PRIVATE_STEPS, SHEET, STEP_ORDER, TEMPLATE,
     VARIANT_COLUMNS, WF as WF_C, assert_shared_steps_equal,
 )
 
@@ -36,6 +36,9 @@ WF = "wf_hr_12d"
 NAME = "HR-12d - Tăng BHXH do nghỉ thai sản đi làm lại"
 TOOL = "getMaternityEndEmployees"
 SKILL = ("mcp_lc_inside_hr_get_maternity_end_employees", "1.0.0")
+#: s01 as written: the tenant picks its Inside server (hr-12-fptshop-tenant R-3); SKILL
+#: is what long_chau binds it to.
+SOURCE = "mcp_${tenant.hr_maternity}_get_maternity_end_employees"
 S01 = "s01_list_maternity_return"
 PLUS_ONE = "dt_text(dt_add_days(maternityEndDate, 1), 'dd/MM/yyyy')"
 #: aegis tools.yaml @ a435a8a6 ``getMaternityEndEmployees`` — description verbatim (folded).
@@ -85,7 +88,7 @@ def golden_records(tmp_path_factory):
 
 # ── shape (R-7, R-8, R-9) ────────────────────────────────────────────────────
 
-def test_the_workflow_is_hr_12d_of_the_bhxh_worker_long_chau_only_chat_only():
+def test_the_workflow_is_hr_12d_of_the_bhxh_worker_in_both_tenants_chat_only():
     from services.runtime.workforce_seed import pack_v2
 
     pack, wf = _pack(), _wf()
@@ -96,8 +99,8 @@ def test_the_workflow_is_hr_12d_of_the_bhxh_worker_long_chau_only_chat_only():
     assert wf["definition"]["form"] == {"columns": 2}
     assert wf["source_ref"] == "docs/specs/hr-12d-bhxh-increase-maternity-return.html"
     assert wf["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
-    assert pack["worker"]["worker_id"] == "wk_hr_h6" and pack["pack_version"] == "1.5.0"
-    assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]
+    assert pack["worker"]["worker_id"] == "wk_hr_h6" and pack["pack_version"] == "1.6.0"
+    assert pack_v2.workflow_scope(pack, WF) == ["fptshop", "long_chau"]  # #2540 R-1
     assert f"workflow:{WF}" in pack["intent_labels"]
 
 
@@ -115,7 +118,7 @@ def test_the_run_form_is_two_iso_date_pickers_and_two_stored_files():
 def test_health_data_is_declared_and_no_step_is_a_model_and_nothing_is_written():
     wf = _wf()
     assert "health_data" in wf["data_classes"]  # R-9: maternity status (Nghị định 13/2023)
-    compiled = compiled_definition(_pack(), WF)
+    compiled = compiled_definition(_pack(), WF, "long_chau")
     kinds = {op.get("kind") for s in compiled["steps"]
              for op in ((s.get("config") or {}).get("skill_spec") or {}).get("operations") or []}
     assert kinds and not kinds & MODEL_KINDS
@@ -148,9 +151,9 @@ def test_s01_reads_the_maternity_end_tool_with_the_form_dates_untouched():
     from services.runtime.workforce_seed import load_pack
 
     step = _steps()[S01]
-    assert (step["skill_ref"]["skill_id"], step["skill_ref"]["version"]) == SKILL
+    assert step["skill_ref"] == {"skill_id": SOURCE, "version": SKILL[1]}  # bound per tenant
     assert step["params"] == {"from_date": "${from_date}", "to_date": "${to_date}"}
-    [call] = [s for s in compiled_definition(_pack(), WF)["steps"]
+    [call] = [s for s in compiled_definition(_pack(), WF, "long_chau")["steps"]
               if s.get("activity") == "mcp_call"]
     assert (call["inputs"]["server"], call["inputs"]["tool"], call["inputs"]["compiled_effects"]) \
         == (AEGIS, TOOL, "read")
@@ -215,9 +218,10 @@ def test_the_shared_steps_are_12cs_byte_for_byte_and_the_two_private_ones_differ
     definition = _wf()["definition"]
     assert_shared_steps_equal(definition, S01)
     ids = [s["id"] for s in definition["steps"]]
-    assert ids == [S01, *SHARED_STEPS[:6], PRIVATE_STEPS[1], *SHARED_STEPS[6:]]
+    assert ids == [S01, *STEP_ORDER[1:]]
     assert _steps(WF_C)[PRIVATE_STEPS[0]] != _steps()[S01]
-    assert _steps(WF_C)[PRIVATE_STEPS[1]] != _steps()[PRIVATE_STEPS[1]]
+    for sid in PRIVATE_STEPS[1:]:  # s05x; s07 / s08 since 12c v10 (ma_shop, #2633)
+        assert _steps(WF_C)[sid] != _steps()[sid], sid
 
 
 def test_the_variant_step_makes_the_boundary_columns_from_maternity_end_date():

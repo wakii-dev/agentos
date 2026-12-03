@@ -27,7 +27,9 @@ INC121 = "wf_ams_inc_12_1"
 SHOP, ONLINE = "11201", "30298"
 TAILS = ("1210001", "1210002", "1210003", "1210004", "1210005", "1210006", "1210007",
          "1210008", "1210009", "1210010", "1210011", "1210012", "1210013", "1210014", "1210015",
-         "1230001", "1230002", "1230003", "1230004")
+         # AD-69 (2.1.6): the real "not found" answers (OMS 403 OMSAPI:00602, PIS 404) + another 403
+         "1210016", "1210017", "1210018",
+         "1230001", "1230002", "1230003", "1230004", "1230005", "1230006", "1230007")
 # F-80: PIS transaction codes that are runs of digits, built at run time (no run of 9+ digits in
 # the source): 23 digits (pis-app transaction.http shape) and 32 digits (finish-transaction dto)
 PIS_23 = SHOP + "7" * 18
@@ -45,14 +47,49 @@ PHONE_FORMS = ("(090) " + "-".join(("111", "2222")), "/".join(("090", "111", "22
                ",".join(("090", "111", "2222")), "0901 " + "11" + "2222", "090 " + "111" + "2222")
 
 
+#: AD-66: ``pis-check-<run_id>.png`` of an earlier run (run_id = ``run_`` + 16 hex; no run of 9+
+#: digits in the source)
+BOT_EVIDENCE = "pis-check-run_a1b2c3d4e5f60718.png"
+
+
 def _code(tail: str) -> str:
     if tail == "1210009":
         return "11201np-MOCK-ORDER-1210009"
     return f"{ONLINE if tail.startswith('123') else SHOP}-MOCK-ORDER-{tail}"
 
 
+#: AD-68 (2.1.4): the partner's chat screen of the real ticket — a long, wordy image
+CHAT_LONG = "doi-tac-chat-dai.png"
+CHAT_LINES = 56
+
+
+def chat_long_text() -> str:
+    """A partner chat of :data:`CHAT_LINES` bubbles, 44+ words each (as much text as the four
+    images of the real ticket together), with runs of digits on two lines out of three: a lone
+    run of 12 digits, two runs joined by '/', a phone in each :data:`PHONE_FORMS` shape, one
+    bubble with six phones — and the 32-digit PIS code of the order. Built at run time: the
+    source carries no run of 9+ digits."""
+    filler = " ".join(["đối", "tác", "đang", "kiểm", "tra", "giao", "dịch", "mẫu"] * 5 + ["ạ"] * 4)
+    lines = ["Kiểm tra với đối tác", "Đơn vị xử lý: Đối tác mẫu"]
+    for k in range(CHAT_LINES):
+        digit, other = str(k % 9 + 1), str((k + 3) % 9 + 1)
+        extra = ("" if k % 3 == 1 else f"mã tham chiếu {digit * 12} nhé" if k % 3 == 0
+                 else f"số {digit * 10}/{other * 11} và" if k % 2 else f"gọi {PHONE_FORMS[k % 5]} nhé")
+        lines.append(f"[{10 + k // 6}:{k % 6}5] Đối tác mẫu: {filler} {extra}".rstrip())
+    lines.append("Liên hệ: " + "; ".join((*PHONE_FORMS, PHONE_SPACED)) + " (mẫu)")
+    lines += [f"Mã giao dịch: {PIS_32}", "Phản hồi: Đối tác xác nhận giao dịch còn chờ xử lý (mẫu)"]
+    return "\n".join(lines)
+
+
 def _pending(suffix: str) -> dict[str, str | None]:
     return {"image_kind": "pending_status", "order_suffix": suffix}
+
+
+def _mrsa(number: str) -> dict[str, str | None]:
+    """The real mRSA order-detail screen: «Mã đơn hàng: <number>» under the status."""
+    return {"image_kind": "pending_status", "order_code": number, "ocr": (
+        f"Chi tiết đơn hàng\nHoàn tất cọc\nMã đơn hàng: {number}\nThẻ nạp (mẫu)\n"
+        "Trạng thái NCC: Đang xử lý")}
 
 
 def _partner(txn: str, *, partner: str = "yes", result: str = "Đối tác xác nhận giao dịch "
@@ -71,6 +108,9 @@ IMAGES: dict[str, dict[str, str | None]] = {
     "doi-tac-ma-pis-so-23.png": _partner(PIS_23),
     "doi-tac-ma-pis-so-32-nhom.png": _partner(" ".join(PIS_32[k:k + 4] for k in range(0, 32, 4))),
     "doi-tac-ma-pis-so-lech.png": _partner(OTHER_23),
+    # AD-68: the long chat — the PIS code is masked in the text the extractor reads, (ii) finds it
+    # in the raw OCR text
+    CHAT_LONG: {**_partner(PIS_32), "ocr": chat_long_text()},
     # F-81: a phone in groups in the partner's answer (in the OCR text) and in the handler name
     # the extractor returns (not on the image: the extractor broke its instruction)
     "doi-tac-sdt-nhom.png": {**_partner(_code("1210001"), result="Đối tác hẹn gọi lại số "
@@ -95,6 +135,20 @@ IMAGES: dict[str, dict[str, str | None]] = {
     "pending-6-so.png": _pending("210001"),
     "pending-8-so.png": _pending("21210001"),
     "anh-khac.png": {"image_kind": "other"},
+    # AD-66 (2.1.2): the real mRSA order-detail screen writes «Mã đơn hàng: <7 digits>» under the
+    # status «Hoàn tất cọc»; the PIM «Quản lý tình trạng đơn hàng» screen prints the whole code.
+    # AD-67 (2.1.3): the model reads that line into ``order_code`` and leaves ``order_suffix`` empty
+    # (real run on CI) — 7 digits there are the order suffix; 6 or 8 digits are not
+    **{f"mrsa-chi-tiet-{name}.png": _mrsa(number) for name, number in (
+        ("1210001", "1210001"), ("lech", "1219999"), ("6-so", "210001"), ("8-so", "21210001"))},
+    "pim-tinh-trang-1210001.png": {
+        "image_kind": "pending_status", "order_code": _code("1210001"), "ocr": (
+            "Quản lý tình trạng đơn hàng\n" + _code("1210001") + "\nThẻ nạp (mẫu) Đang xử lý\n"
+            "Log gửi / nhận NCC")},
+    # AD-66: the evidence image a previous run attached (s06d / s06e file name). It reads like a
+    # pending screen of the order — the entry gate must drop it by name before any read
+    BOT_EVIDENCE: {**_pending("1210001"), "ocr": (
+        "Kết quả kiểm tra của đơn\nSố đơn (7 số cuối) 1210001\nTrạng thái NCC Đang xử lý")},
 }
 
 
@@ -102,11 +156,13 @@ def ocr_text(name: str) -> str | None:
     f = IMAGES.get(name)
     if f is None:
         return None
+    if f.get("ocr"):
+        return f["ocr"]
     if f["image_kind"] == "pending_status":
         return f"Chi tiết đơn hàng\n{f['order_suffix']}\nTrạng thái NCC: Đang xử lý"
     if f["image_kind"] == "partner_check":
-        return (f"Kiểm tra với đối tác\nMã giao dịch: {f['pending_txn_code']}\n"
-                f"Phản hồi: {f['partner_result']}")
+        return (f"Kiểm tra với đối tác\nĐơn vị xử lý: {f['partner_handler']}\n"
+                f"Mã giao dịch: {f['pending_txn_code']}\nPhản hồi: {f['partner_result']}")
     return "Ảnh chụp màn hình khác (mẫu)"
 
 
@@ -129,16 +185,30 @@ def _read_document(data, params, ctx) -> dict:
 
 def _model(vars_: dict, step: dict, spec: dict) -> dict:
     """The grounded extractor of ``s02d_image_fields``: the seven allowlisted fields of one image,
-    nothing else; a field the image does not carry is None."""
+    nothing else; a field the image does not carry is None.
+
+    AD-66 (2.1.2): only the MODEL is doubled. What it answers (``data`` + one quote per value, no
+    quote for an ``enum`` label) goes through the platform's own Phase-C check
+    (:func:`validate_extraction_result`, as op ``extract`` does) with the step's own ``fields``:
+    a value the document does not carry, or a label declared as free text, comes back null —
+    the 2.1.1 double returned its values unchecked and hid that ``image_kind`` was a ``string``."""
+    from services.api.config import settings
+    from services.runtime.ai.eval.extraction_validation import validate_extraction_result
+    from services.runtime.ai.extraction_contract import ENUM_TYPE, validate_field_config
+
     kinds = {op["kind"] for op in spec["operations"]}
     assert "extract" in kinds and str(step["id"]).startswith("s02d_image_fields"), (
         step["id"], sorted(kinds))
     op = next(o for o in spec["operations"] if o["kind"] == "extract")
-    names = [f["name"] for f in op["params"]["fields"]]
+    fields = validate_field_config(op["params"]["fields"], limits=settings)
     img = vars_.get("img") or {}
     got = IMAGES.get(str(img.get("file")), {})
     doc = str(img.get("text") or "")
-    return {"extraction": {"data": {n: _grounded(got.get(n), doc) for n in names}}}
+    data = {f["name"]: _grounded(got.get(f["name"]), doc) or None for f in fields}
+    evidence = {f["name"]: {"source_span": None if f["type"] == ENUM_TYPE or data[f["name"]] is None
+                            else {"quote": data[f["name"]]}} for f in fields}
+    return {"extraction": validate_extraction_result(doc, {"data": data, "evidence": evidence},
+                                                     fields)}
 
 
 _LONG_RUN = re.compile(r"(?<![A-Za-z0-9_-])[0-9]{9,}(?![A-Za-z0-9_-])")

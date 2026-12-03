@@ -19,6 +19,7 @@ from __future__ import annotations
 from typing import Any, Mapping
 
 from services.runtime.ai.metrics import RUN_FORM_OPTIONS
+from services.runtime.db_async import options_connection
 from services.runtime.tools.mcp_options import OPTIONS_FROM_KEY, Choice, OptionsSource
 
 
@@ -98,7 +99,8 @@ async def input_options(store: Any, workflow: Mapping[str, Any], *, wf_id: str,
     # ``exclude_policy`` source resolves against (same contract as pack_checks/slot_options).
     definition = workflow.get("definition")
     definition = definition if isinstance(definition, Mapping) else {}
-    with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
+    # off-loop acquire/release + the shared choices limit (#2711)
+    async with options_connection(store) as conn:
         worker = workflow_worker(conn, f"workflow:{wf_id}", tenant_id=tenant_id)
         for name, (raw, title) in sources.items():
             if is_table_source(raw):  # R-24: rows of a pack table (tenant, newest active)

@@ -101,20 +101,14 @@ def _as_hub_reads(server: str, tool: str, output: Any) -> Any:
 
 
 class MockMcp:
-    """``mcp_call`` on the real mock contract (one ``MockState`` per server).
-
-    ``records`` (``{server: [record, …]}``) seeds a server's records the way a golden does
-    (``POST /<server>/__records``, ``tools/mcp_mock/records.py``): a tool that declares
-    ``records`` then answers per object it is asked about (one ticket per ``issue_key``)."""
+    """``mcp_call`` on the real mock contract (one ``MockState`` per server)."""
 
     def __init__(self, modes: dict[str, str] | None = None,
-                 outputs: dict[str, dict] | None = None,
-                 records: dict[str, list[dict]] | None = None):
+                 outputs: dict[str, dict] | None = None):
         from tools.mcp_mock import MockState
 
         self._cls, self.states, self.calls = MockState, {}, []
         self.modes, self.outputs = dict(modes or {}), dict(outputs or {})
-        self.records = copy.deepcopy(records or {})
 
     def state(self, server: str):
         if server not in self.states:
@@ -122,8 +116,6 @@ class MockMcp:
             for qualified, mode in self.modes.items():
                 if qualified.startswith(server + "."):
                     self.states[server].set_mode(qualified, mode)
-            if self.records.get(server):
-                self.states[server].seed_records(self.records[server])
         return self.states[server]
 
     async def __call__(self, ctx: Any, **inputs: Any) -> dict:

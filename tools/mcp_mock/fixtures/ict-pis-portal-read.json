@@ -1,0 +1,650 @@
+{
+ "server_key": "ict-pis-portal-read",
+ "display_name": "FPTShop — tình trạng giao dịch trên PIM (aegis ict-pis-portal-read)",
+ "_comment": [
+  "aegis ict-pis-portal-read (spec ams-inc-12-2-aegis Nháp 10 §Design.0.6, #2579; aegis MR in progress, CI route waits for ICT ⇒ upstreamsPaused): ONE tool, findTransactionStatusByCode(keyword), upstream pis-portal POST /api/transaction/get-status-order-service-transaction-by-filter (PIM «Quản lý tình trạng đơn hàng»). The body is fixed at aegis: keyword (the only arg) + skipCount 0 + maxResultCount 10; transactionStatus / transactionTypes / shopCode / dates are never sent. POST declared readOnly (precedent findIamUserAccess). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant fsh ⇒ the call carries the Monitor's own SSO token (portal [Authorize] + PIM permission).",
+  "SYNTHETIC. output_schema = the aegis response.select of §Design.0.3: totalCount + items[] of 12 flat keys. Item types are nullable and accept a numeric string for the two status codes (the hub checks output_schema BEFORE any workflow expression: a too strict type would fail every call); the workflow (s04b) checks the integer type itself, fail-closed. CUT at aegis, never here: customer name / phone / address, contract number / name, totals / payments, creator, SIM serial / type, update note, shop name, returnTransactionStatus.",
+  "keyword matches the END of transactionCode and the end / start of other fields (internalReferenceCode, partnerTransactionCode, contract, phone, SIM serial — TransactionService.cs:3083-3102), so items[] may carry other transactions: the workflow keeps only rows whose transactionCode / internalReferenceCode / partnerTransactionCode equals the keyword (upper + trim).",
+  "Keyed on keyword (fixture_by_argument) — the wf_ams_inc_12_2 golden codes <shop>MOCKTXN<7 digits>TTTTTTTT (27 characters, 5 shop digits first like a real FRT code, no run of 9+ digits): -1220001 / -1220002 / -1220003 = one exact row Đang xử lý (2); -1220004 = Hoàn tất (3); -1220005 = Thất bại (9); -1220006 = Đã tạo (1); -1220007 = Chờ duyệt hủy (5); -1220008 = type Thẻ nạp (3) Đang xử lý; -1220009 = 200 empty (totalCount 0); -1220010 = one row whose code only ENDS with the keyword (0 exact ⇒ not found); -1220011 = two exact rows (multi_exact); -1220012 = exact row with transactionStatus not an integer (lookup_error); -1220013 = totalCount 25 > 10 items, none exact (pushed off the page); -1220014 = HTTP 404 (route / Kong: lookup_error, no absent-on); -1220015 = HTTP 403 (no PIM permission); -1220016 = status 13 unknown to luật (ams_choose); -1220017 = Hủy toàn phần (6); -1220018 = exact row with status code 42 (not in the table ⇒ unknown); -1220019 = exact match on internalReferenceCode only. Any other keyword answers the default (one exact-looking row of the default code, so the contract trial sees every field). Modes: __timeout__ (504), __unauthorized__ (401), __forbidden__ (403), __not_found__ (404), __no_items__ (200 without items — off contract)."
+ ],
+ "wire": {
+  "mcp_path": "/mcp/ict-pis-portal-read",
+  "annotations": false,
+  "output_schema": false,
+  "structured_content": false
+ },
+ "tools": [
+  {
+   "name": "findTransactionStatusByCode",
+   "description": "Tra trạng thái giao dịch PIS FPT Shop trên dữ liệu màn PIM «Quản lý tình trạng đơn hàng» theo MỘT mã giao dịch FRT hoặc mã đơn (chỉ chữ và số). Kết quả có thể gồm giao dịch khác có mã chứa chuỗi đó: chỉ dùng dòng có mã trùng khớp chính xác. Danh sách rỗng KHÔNG có nghĩa là mã không tồn tại. Chỉ đọc; không trả thông tin khách hàng, nhân viên, SIM/serial, số tiền.",
+   "effects": "read",
+   "delegation_level": "L0",
+   "idempotency": "none",
+   "verified_against": null,
+   "input_schema": {
+    "type": "object",
+    "required": [
+     "keyword"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "keyword": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "description": "Một mã giao dịch FRT (5 số mã shop + 20–35 chữ/số) hoặc mã đơn 24 số; chỉ chữ và số. Chỉ khai type + maxLength (AD-79): pattern và độ dài 24–40 do cổng đầu vào s00b của workflow chặn"
+     }
+    }
+   },
+   "output_schema": {
+    "type": "object",
+    "required": [
+     "totalCount",
+     "items"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "totalCount": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "Tổng số giao dịch khớp keyword (TrackTotalHits); có thể lớn hơn số dòng trả về"
+     },
+     "items": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "Tối đa 10 giao dịch (sắp creationTime giảm dần), gồm cả dòng chỉ khớp đuôi mã",
+      "items": {
+       "type": "object",
+       "required": [],
+       "additionalProperties": false,
+       "properties": {
+        "transactionCode": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Mã giao dịch FRT"
+        },
+        "internalReferenceCode": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Mã đơn (số đơn)"
+        },
+        "partnerTransactionCode": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Mã giao dịch NCC"
+        },
+        "transactionType": {
+         "type": [
+          "integer",
+          "string",
+          "null"
+         ],
+         "description": "Loại dịch vụ PIS (5 = Thu hộ)"
+        },
+        "transactionStatus": {
+         "type": [
+          "integer",
+          "string",
+          "null"
+         ],
+         "description": "Trạng thái giao dịch (1 Đã tạo, 2 Đang xử lý, 3 Hoàn tất, 9 Thất bại, …)"
+        },
+        "sku": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Mã dịch vụ (SKU)"
+        },
+        "skuName": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Tên dịch vụ"
+        },
+        "providerCode": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Mã nhà cung cấp"
+        },
+        "shopCode": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Mã shop"
+        },
+        "creationTime": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Giờ tạo (dd/MM/yyyy HH:mm:ss, giờ theo PIM)"
+        },
+        "lastModificationTime": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Giờ cập nhật gần nhất (dd/MM/yyyy HH:mm:ss, giờ theo PIM)"
+        },
+        "internalReferenceSystem": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Hệ thống tạo đơn (RSA, RSAEcom, …)"
+        }
+       }
+      }
+     }
+    }
+   },
+   "fixtures": {
+    "default": {
+     "totalCount": 1,
+     "items": [
+      {
+       "transactionCode": "11201MOCKTXN0000000DEFAULTX",
+       "internalReferenceCode": "PM-MOCK-0000",
+       "partnerTransactionCode": "NCC-MOCK-0000",
+       "transactionType": 5,
+       "transactionStatus": 2,
+       "sku": "MOCK-SKU-TH01",
+       "skuName": "Thu hộ hóa đơn mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "11201",
+       "creationTime": "18/11/2026 09:00:00",
+       "lastModificationTime": "18/11/2026 10:10:00",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
+    "__timeout__": {
+     "$tool_error": "call failed, status: 504, response: {\"error\":\"upstream timed out (mock)\",\"status\":504}"
+    },
+    "__unauthorized__": {
+     "$tool_error": "call failed, status: 401, response: {\"error\":\"Mock: phiên đăng nhập hết hạn (mock)\",\"status\":401}"
+    },
+    "__forbidden__": {
+     "$tool_error": "call failed, status: 403, response: {\"error\":\"Mock: Monitor chưa có quyền PIM (mock)\",\"status\":403}"
+    },
+    "__not_found__": {
+     "$tool_error": "call failed, status: 404, response: {\"message\":\"no Route matched with those values (mock)\"}"
+    },
+    "__no_items__": {
+     "totalCount": 1
+    }
+   },
+   "off_contract_modes": [
+    "__no_items__"
+   ],
+   "fixture_by_argument": "keyword",
+   "fixture_overrides": {
+    "11201MOCKTXN1220001ABCDEFGH": {
+     "totalCount": 1,
+     "items": [
+      {
+       "transactionCode": "11201MOCKTXN1220001ABCDEFGH",
+       "internalReferenceCode": "PM-MOCK-1220001",
+       "partnerTransactionCode": "NCC-MOCK-1220001",
+       "transactionType": 5,
+       "transactionStatus": 2,
+       "sku": "MOCK-SKU-TH01",
+       "skuName": "Thu hộ hóa đơn điện mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "11201",
+       "creationTime": "18/11/2026 09:00:00",
+       "lastModificationTime": "18/11/2026 10:10:30",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
+    "11201MOCKTXN1220002ABCDEFGH": {
+     "totalCount": 2,
+     "items": [
+      {
+       "transactionCode": "11201MOCKTXN1220002ABCDEFGH",
+       "internalReferenceCode": "PM-MOCK-1220002",
+       "partnerTransactionCode": "NCC-MOCK-1220002",
+       "transactionType": 5,
+       "transactionStatus": 2,
+       "sku": "MOCK-SKU-TH02",
+       "skuName": "Nộp tiền tài khoản ngân hàng mẫu",
+       "providerCode": "MOCKVCB",
+       "shopCode": "11201",
+       "creationTime": "18/11/2026 09:05:00",
+       "lastModificationTime": "18/11/2026 10:15:00",
+       "internalReferenceSystem": "RSA"
+      },
+      {
+       "transactionCode": "X11201MOCKTXN1220002ABCDEFGH",
+       "internalReferenceCode": "PM-MOCK-1229902",
+       "partnerTransactionCode": "NCC-MOCK-1229902",
+       "transactionType": 5,
+       "transactionStatus": 3,
+       "sku": "MOCK-SKU-TH02",
+       "skuName": "Nộp tiền tài khoản ngân hàng mẫu",
+       "providerCode": "MOCKVCB",
+       "shopCode": "11201",
+       "creationTime": "17/11/2026 08:00:00",
+       "lastModificationTime": "17/11/2026 08:30:00",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
+    "11201MOCKTXN1220003ABCDEFGH": {
+     "totalCount": 1,
+     "items": [
+      {
+       "transactionCode": "11201mocktxn1220003abcdefgh ",
+       "internalReferenceCode": "PM-MOCK-1220003",
+       "partnerTransactionCode": "NCC-MOCK-1220003",
+       "transactionType": 5,
+       "transactionStatus": 2,
+       "sku": "MOCK-SKU-TH01",
+       "skuName": "Thu hộ hóa đơn nước mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "11201",
+       "creationTime": "18/11/2026 09:10:00",
+       "lastModificationTime": "",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
+    "11201MOCKTXN1220004ABCDEFGH": {
+     "totalCount": 1,
+     "items": [
+      {
+       "transactionCode": "11201MOCKTXN1220004ABCDEFGH",
+       "internalReferenceCode": "PM-MOCK-1220004",
+       "partnerTransactionCode": "NCC-MOCK-1220004",
+       "transactionType": 5,
+       "transactionStatus": 3,
+       "sku": "MOCK-SKU-TH01",
+       "skuName": "Thu hộ hóa đơn điện mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "11201",
+       "creationTime": "18/11/2026 09:00:00",
+       "lastModificationTime": "18/11/2026 11:20:45",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
+    "11201MOCKTXN1220005ABCDEFGH": {
+     "totalCount": 1,
+     "items": [
+      {
+       "transactionCode": "11201MOCKTXN1220005ABCDEFGH",
+       "internalReferenceCode": "PM-MOCK-1220005",
+       "partnerTransactionCode": "NCC-MOCK-1220005",
+       "transactionType": 5,
+       "transactionStatus": 9,
+       "sku": "MOCK-SKU-TH01",
+       "skuName": "Thu hộ hóa đơn điện mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "11201",
+       "creationTime": "18/11/2026 09:00:00",
+       "lastModificationTime": "18/11/2026 09:40:00",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
+    "11201MOCKTXN1220006ABCDEFGH": {
+     "totalCount": 1,
+     "items": [
+      {
+       "transactionCode": "11201MOCKTXN1220006ABCDEFGH",
+       "internalReferenceCode": "PM-MOCK-1220006",
+       "partnerTransactionCode": "",
+       "transactionType": 5,
+       "transactionStatus": 1,
+       "sku": "MOCK-SKU-TH01",
+       "skuName": "Thu hộ hóa đơn điện mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "11201",
+       "creationTime": "18/11/2026 09:00:00",
+       "lastModificationTime": "18/11/2026 09:00:05",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
+    "11201MOCKTXN1220007ABCDEFGH": {
+     "totalCount": 1,
+     "items": [
+      {
+       "transactionCode": "11201MOCKTXN1220007ABCDEFGH",
+       "internalReferenceCode": "PM-MOCK-1220007",
+       "partnerTransactionCode": "NCC-MOCK-1220007",
+       "transactionType": 5,
+       "transactionStatus": 5,
+       "sku": "MOCK-SKU-TH01",
+       "skuName": "Thu hộ hóa đơn điện mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "11201",
+       "creationTime": "18/11/2026 09:00:00",
+       "lastModificationTime": "18/11/2026 12:00:00",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
+    "11201MOCKTXN1220008ABCDEFGH": {
+     "totalCount": 1,
+     "items": [
+      {
+       "transactionCode": "11201MOCKTXN1220008ABCDEFGH",
+       "internalReferenceCode": "PM-MOCK-1220008",
+       "partnerTransactionCode": "NCC-MOCK-1220008",
+       "transactionType": 3,
+       "transactionStatus": 2,
+       "sku": "MOCK-SKU-TN01",
+       "skuName": "Thẻ nạp mẫu 100.000đ",
+       "providerCode": "MOCKNCC",
+       "shopCode": "11201",
+       "creationTime": "18/11/2026 09:00:00",
+       "lastModificationTime": "18/11/2026 09:30:00",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
+    "11201MOCKTXN1220009ABCDEFGH": {
+     "totalCount": 0,
+     "items": []
+    },
+    "11201MOCKTXN1220010ABCDEFGH": {
+     "totalCount": 1,
+     "items": [
+      {
+       "transactionCode": "Y11201MOCKTXN1220010ABCDEFGH",
+       "internalReferenceCode": "PM-MOCK-1229910",
+       "partnerTransactionCode": "NCC-MOCK-1229910",
+       "transactionType": 5,
+       "transactionStatus": 2,
+       "sku": "MOCK-SKU-TH01",
+       "skuName": "Thu hộ hóa đơn điện mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "11201",
+       "creationTime": "16/11/2026 09:00:00",
+       "lastModificationTime": "16/11/2026 09:10:00",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
+    "11201MOCKTXN1220011ABCDEFGH": {
+     "totalCount": 2,
+     "items": [
+      {
+       "transactionCode": "11201MOCKTXN1220011ABCDEFGH",
+       "internalReferenceCode": "PM-MOCK-1220011",
+       "partnerTransactionCode": "NCC-MOCK-1220011",
+       "transactionType": 5,
+       "transactionStatus": 2,
+       "sku": "MOCK-SKU-TH01",
+       "skuName": "Thu hộ hóa đơn điện mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "11201",
+       "creationTime": "18/11/2026 09:00:00",
+       "lastModificationTime": "18/11/2026 10:00:00",
+       "internalReferenceSystem": "RSA"
+      },
+      {
+       "transactionCode": "11201MOCKTXN1220011ABCDEFGH",
+       "internalReferenceCode": "PM-MOCK-1220011",
+       "partnerTransactionCode": "NCC-MOCK-1220011",
+       "transactionType": 5,
+       "transactionStatus": 3,
+       "sku": "MOCK-SKU-TH01",
+       "skuName": "Thu hộ hóa đơn điện mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "11201",
+       "creationTime": "18/11/2026 09:00:00",
+       "lastModificationTime": "18/11/2026 11:00:00",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
+    "11201MOCKTXN1220012ABCDEFGH": {
+     "totalCount": 1,
+     "items": [
+      {
+       "transactionCode": "11201MOCKTXN1220012ABCDEFGH",
+       "internalReferenceCode": "PM-MOCK-1220012",
+       "partnerTransactionCode": "NCC-MOCK-1220012",
+       "transactionType": 5,
+       "transactionStatus": "Đang xử lý",
+       "sku": "MOCK-SKU-TH01",
+       "skuName": "Thu hộ hóa đơn điện mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "11201",
+       "creationTime": "18/11/2026 09:00:00",
+       "lastModificationTime": "18/11/2026 10:00:00",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
+    "11201MOCKTXN1220013ABCDEFGH": {
+     "totalCount": 25,
+     "items": [
+      {
+       "transactionCode": "Z11201MOCKTXN1220013ABCDEFGH",
+       "internalReferenceCode": "PM-MOCK-1229913",
+       "partnerTransactionCode": "NCC-MOCK-1229913",
+       "transactionType": 5,
+       "transactionStatus": 3,
+       "sku": "MOCK-SKU-TH01",
+       "skuName": "Thu hộ hóa đơn điện mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "11201",
+       "creationTime": "19/11/2026 09:00:00",
+       "lastModificationTime": "19/11/2026 09:10:00",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
+    "11201MOCKTXN1220014ABCDEFGH": {
+     "$tool_error": "call failed, status: 404, response: {\"message\":\"no Route matched with those values (mock)\"}"
+    },
+    "11201MOCKTXN1220015ABCDEFGH": {
+     "$tool_error": "call failed, status: 403, response: {\"error\":\"Mock: Monitor chưa có quyền PIM (mock)\",\"status\":403}"
+    },
+    "11201MOCKTXN1220016ABCDEFGH": {
+     "totalCount": 1,
+     "items": [
+      {
+       "transactionCode": "11201MOCKTXN1220016ABCDEFGH",
+       "internalReferenceCode": "PM-MOCK-1220016",
+       "partnerTransactionCode": "NCC-MOCK-1220016",
+       "transactionType": 5,
+       "transactionStatus": 13,
+       "sku": "MOCK-SKU-TH01",
+       "skuName": "Thu hộ hóa đơn điện mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "11201",
+       "creationTime": "18/11/2026 09:00:00",
+       "lastModificationTime": "18/11/2026 10:00:00",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
+    "11201MOCKTXN1220017ABCDEFGH": {
+     "totalCount": 1,
+     "items": [
+      {
+       "transactionCode": "11201MOCKTXN1220017ABCDEFGH",
+       "internalReferenceCode": "PM-MOCK-1220017",
+       "partnerTransactionCode": "NCC-MOCK-1220017",
+       "transactionType": 5,
+       "transactionStatus": 6,
+       "sku": "MOCK-SKU-TH01",
+       "skuName": "Thu hộ hóa đơn điện mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "11201",
+       "creationTime": "18/11/2026 09:00:00",
+       "lastModificationTime": "18/11/2026 10:00:00",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
+    "11201MOCKTXN1220018ABCDEFGH": {
+     "totalCount": 1,
+     "items": [
+      {
+       "transactionCode": "11201MOCKTXN1220018ABCDEFGH",
+       "internalReferenceCode": "PM-MOCK-1220018",
+       "partnerTransactionCode": "NCC-MOCK-1220018",
+       "transactionType": 5,
+       "transactionStatus": 42,
+       "sku": "MOCK-SKU-TH01",
+       "skuName": "Thu hộ hóa đơn điện mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "11201",
+       "creationTime": "18/11/2026 09:00:00",
+       "lastModificationTime": "18/11/2026 10:00:00",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
+    "11201MOCKTXN1220019ABCDEFGH": {
+     "totalCount": 1,
+     "items": [
+      {
+       "transactionCode": "11201MOCKTXN9990019ABCDEFGH",
+       "internalReferenceCode": "11201MOCKTXN1220019ABCDEFGH",
+       "partnerTransactionCode": "NCC-MOCK-1220019",
+       "transactionType": 5,
+       "transactionStatus": 2,
+       "sku": "MOCK-SKU-TH01",
+       "skuName": "Thu hộ hóa đơn điện mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "11201",
+       "creationTime": "18/11/2026 09:00:00",
+       "lastModificationTime": "18/11/2026 10:00:00",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
+    "30298MOCKTXN1240001ABCDEFGH": {
+     "totalCount": 1,
+     "items": [
+      {
+       "transactionCode": "30298MOCKTXN1240001ABCDEFGH",
+       "internalReferenceCode": "PM-MOCK-1240001",
+       "partnerTransactionCode": "NCC-MOCK-1240001",
+       "transactionType": 5,
+       "transactionStatus": 2,
+       "sku": "MOCK-SKU-TH01",
+       "skuName": "Thu hộ hóa đơn điện mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "30298",
+       "creationTime": "18/11/2026 09:00:00",
+       "lastModificationTime": "18/11/2026 10:10:30",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
+    "30298MOCKTXN1240002ABCDEFGH": {
+     "totalCount": 1,
+     "items": [
+      {
+       "transactionCode": "30298MOCKTXN1240002ABCDEFGH",
+       "internalReferenceCode": "PM-MOCK-1240002",
+       "partnerTransactionCode": "NCC-MOCK-1240002",
+       "transactionType": 5,
+       "transactionStatus": 1,
+       "sku": "MOCK-SKU-TH01",
+       "skuName": "Thu hộ hóa đơn điện mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "30298",
+       "creationTime": "18/11/2026 09:00:00",
+       "lastModificationTime": "18/11/2026 10:10:30",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
+    "30298MOCKTXN1240003ABCDEFGH": {
+     "totalCount": 1,
+     "items": [
+      {
+       "transactionCode": "30298MOCKTXN1240003ABCDEFGH",
+       "internalReferenceCode": "PM-MOCK-1240003",
+       "partnerTransactionCode": "NCC-MOCK-1240003",
+       "transactionType": 5,
+       "transactionStatus": 3,
+       "sku": "MOCK-SKU-TH01",
+       "skuName": "Thu hộ hóa đơn điện mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "30298",
+       "creationTime": "18/11/2026 09:00:00",
+       "lastModificationTime": "18/11/2026 10:10:30",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
+    "30298MOCKTXN1240005ABCDEFGH": {
+     "totalCount": 1,
+     "items": [
+      {
+       "transactionCode": "30298MOCKTXN1240005ABCDEFGH",
+       "internalReferenceCode": "PM-MOCK-1240005",
+       "partnerTransactionCode": "NCC-MOCK-1240005",
+       "transactionType": 5,
+       "transactionStatus": 5,
+       "sku": "MOCK-SKU-TH01",
+       "skuName": "Thu hộ hóa đơn điện mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "30298",
+       "creationTime": "18/11/2026 09:00:00",
+       "lastModificationTime": "18/11/2026 10:10:30",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
+    "30298MOCKTXN1240006ABCDEFGH": {
+     "totalCount": 1,
+     "items": [
+      {
+       "transactionCode": "30298MOCKTXN1240006ABCDEFGH",
+       "internalReferenceCode": "PM-MOCK-1240006",
+       "partnerTransactionCode": "NCC-MOCK-1240006",
+       "transactionType": 3,
+       "transactionStatus": 2,
+       "sku": "MOCK-SKU-TH01",
+       "skuName": "Thu hộ hóa đơn điện mẫu",
+       "providerCode": "MOCKPAYOO",
+       "shopCode": "30298",
+       "creationTime": "18/11/2026 09:00:00",
+       "lastModificationTime": "18/11/2026 10:10:30",
+       "internalReferenceSystem": "RSA"
+      }
+     ]
+    },
+    "30298MOCKTXN1240007ABCDEFGH": {
+     "totalCount": 0,
+     "items": []
+    },
+    "30298MOCKTXN1240008ABCDEFGH": {
+     "$tool_error": "call failed, status: 403, response: {\"error\":\"Mock: Monitor chưa có quyền PIM (mock)\",\"status\":403}"
+    }
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true
+   }
+  }
+ ]
+}

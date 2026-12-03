@@ -173,6 +173,11 @@ class Principal:
     # OAuth scopes of the verified token (``scope`` claim, space-separated). Never a role;
     # read only by doors that admit an optional client scope (kb-learning-loop R-3 replay).
     scopes: tuple[str, ...] = ()
+    # Company employee code of this person (``employee_code`` claim: the realm's IdP mapper
+    # imports it from the company SSO at each login). Never an authz input; read only to
+    # stamp the run's server-owned ``_initiator_employee_code`` (spec hr-07-fptshop AD-22).
+    # None when absent (local / service / dev tokens).
+    employee_code: str | None = None
 
     def has_any(self, roles: list[str]) -> bool:
         return any(r in self.roles for r in roles)
@@ -363,6 +368,8 @@ def principal_from_claims(claims: dict) -> "Principal":
         identity_provider=(claims.get("identity_provider") or None)
         if isinstance(claims.get("identity_provider"), str) else None,
         scopes=tuple(str(claims.get("scope") or "").split()),
+        employee_code=(str(claims["employee_code"]).strip() or None)
+        if isinstance(claims.get("employee_code"), (str, int)) else None,
     )
 
 

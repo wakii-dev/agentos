@@ -117,9 +117,77 @@ def _merge_by(existing: list, extra, key: str, where: str) -> list:
     return out
 
 
-def _calls(wf: dict, library: list) -> dict[str, set]:
-    """``{server: tools}`` one workflow calls or reads (module doc)."""
-    need = step_tools([wf], library)
+def _merge_servers(existing: list, extra, where: str) -> list:
+    """``existing`` + the servers of ``extra`` (a fragment's ``mcp_servers``). A server already
+    in the pack is WIDENED, never replaced: the fragment may add tools to ``allow_tools`` (a tool
+    only the fragment calls — the draft workflow it replaces was its only caller, #2655) and a
+    higher ``delegation_level``; any other difference still fails (as :func:`_merge_by`)."""
+    if not isinstance(extra, list):
+        raise FinishError(f"{where} must be an array")
+    out = [copy.deepcopy(s) for s in existing]
+    by_key = {s["server_key"]: s for s in out}
+    for item in extra:
+        if not isinstance(item, dict) or not item.get("server_key"):
+            raise FinishError(f"{where}: every entry needs 'server_key'")
+        have = by_key.get(item["server_key"])
+        if have is None:
+            by_key[item["server_key"]] = copy.deepcopy(item)
+            out.append(by_key[item["server_key"]])
+            continue
+        widen = ("allow_tools", "delegation_level")
+        if {k: v for k, v in have.items() if k not in widen} != \
+                {k: v for k, v in item.items() if k not in widen}:
+            raise FinishError(f"{where}: {item['server_key']!r} differs from the one already "
+                              "in the pack")
+        have["allow_tools"] = sorted(set(have.get("allow_tools") or []) |
+                                     set(item.get("allow_tools") or []))
+        if "delegation_level" in item:
+            have["delegation_level"] = max(have.get("delegation_level") or "L0",
+                                           item["delegation_level"])  # "L0" < … < "L5"
+    return out
+
+
+def tenant_bound(workflows: list, deployment: dict | None, library: list, where: str,
+                 scopes: dict | None = None) -> list:
+    """``workflows`` with each one that carries ``${tenant.<name>}`` repeated once per tenant
+    it installs into (hr-12-fptshop-tenant R-2; scope = ``scopes`` over the deployment's
+    ``workflow_tenants``, else every tenant, as ``pack_v2.workflow_scope``), so
+    :func:`step_tools` sees the library definition every instance pins. An unbound name, a
+    pack without ``tenant_params`` or a bound ``skill_ref`` that is no library definition
+    fails loud (never skipped)."""
+    dep = deployment or {}
+    tenant_params = dep.get("tenant_params") or {}
+    scoped = {**(dep.get("workflow_tenants") or {}), **(scopes or {})}
+    known = {(d.skill_id, d.version) for d in library}
+    out = []
+    for wf in workflows:
+        if not pack_v2.TENANT_REF.search(json.dumps(wf.get("definition") or {})):
+            out.append(wf)
+            continue
+        if not tenant_params:
+            raise FinishError(f"{where}: {wf['id']!r} uses ${{tenant.*}}; no tenant_params")
+        for tenant in sorted(scoped.get(wf["id"]) or dep.get("tenants") or tenant_params):
+            params = tenant_params.get(tenant) or {}
+            try:
+                definition = pack_v2.bind_tenant_params(wf["definition"], params,
+                                                        f"{where}.{wf['id']} ({tenant})")
+            except pack_v2.PackShapeError as exc:
+                raise FinishError(str(exc)) from exc
+            for raw, step in zip(wf["definition"]["steps"], definition["steps"]):
+                ref = step.get("skill_ref") or {}
+                if pack_v2.TENANT_REF.search(json.dumps(raw.get("skill_ref") or {})) and (
+                        (ref.get("skill_id"), ref.get("version")) not in known):
+                    raise FinishError(f"{where}.{wf['id']} ({tenant}): step {step['id']!r} "
+                                      f"binds to {ref.get('skill_id')}@{ref.get('version')}, "
+                                      "no library definition")
+            out.append({**wf, "definition": definition})
+    return out
+
+
+def _calls(wf: dict, library: list, deployment: dict | None = None,
+           scopes: dict | None = None) -> dict[str, set]:
+    """``{server: tools}`` one workflow calls or reads (module doc), every tenant binding."""
+    need = step_tools(tenant_bound([wf], deployment, library, "calls", scopes), library)
     for server, tools in authored_reads({"workflows": [wf]}).items():
         need.setdefault(server, set()).update(tools)
     for step in wf["definition"]["steps"]:
@@ -130,7 +198,7 @@ def _calls(wf: dict, library: list) -> dict[str, set]:
 
 
 def _check_declared(pack: dict, wf: dict, library: list, where: str,
-                    external_tables: list | None = None) -> None:
+                    external_tables: list | None = None, scopes: dict | None = None) -> None:
     tables = {t["name"] for t in pack.get("tables") or []}
     tables |= set(external_tables or [])  # #2333: the block rule (_pack_from_template_blocks)
     missing = [n for n in table_refs(wf["definition"]["steps"]) if n not in tables]
@@ -138,7 +206,7 @@ def _check_declared(pack: dict, wf: dict, library: list, where: str,
         raise FinishError(f"{where}: binds table(s) {missing} the pack does not declare "
                           "(nor the fragment's external_tables)")
     servers = {s["server_key"]: set(s.get("allow_tools") or []) for s in pack["mcp_servers"]}
-    for server, tools in sorted(_calls(wf, library).items()):
+    for server, tools in sorted(_calls(wf, library, pack.get("deployment"), scopes).items()):
         if server not in servers:
             raise FinishError(f"{where}: calls server {server!r} the pack does not declare")
         extra = sorted(tools - servers[server])
@@ -162,8 +230,8 @@ def include(pack: dict, fragments: list[tuple[str, dict]], library: list, catalo
         if "tables" in frag:
             pack["tables"] = _merge_by(pack.get("tables") or [], frag["tables"], "name",
                                        f"{where}.tables")
-        pack["mcp_servers"] = _merge_by(pack["mcp_servers"], frag.get("mcp_servers", []),
-                                        "server_key", f"{where}.mcp_servers")
+        pack["mcp_servers"] = _merge_servers(pack["mcp_servers"], frag.get("mcp_servers", []),
+                                             f"{where}.mcp_servers")
         if "include_blocks" in frag:  # #2303: shared steps of a hand-written workflow
             import _pack_from_template_blocks as BLOCKS  # imports this module: call-time
 
@@ -190,7 +258,7 @@ def include(pack: dict, fragments: list[tuple[str, dict]], library: list, catalo
                     "external_tables", [])
         _check_declared(pack, next(w for w in pack["workflows"]
                                    if w["id"] == frag["workflow"]["id"]), library, where,
-                        external)
+                        external, scopes)
     return scopes
 
 

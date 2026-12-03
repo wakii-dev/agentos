@@ -55,8 +55,9 @@ with workflow.unsafe.imports_passed_through():
     from .map_items import terminal_status as map_terminal_status  # H6 partially_failed
     from .specs.guard import eval_guard_tristate as _guard_tristate  # R-10 re-check
     from .approval_amendments import (  # R-10: approver amendments (pure, stdlib + guard)
-        AMEND_PATCH, AMENDMENTS_KEY, EDITABLE_KEY, PROBLEM_KEY, dependent_steps,
-        recheck_problem)
+        AMEND_PATCH, AMENDMENTS_KEY, EDITABLE_KEY, PROBLEM_KEY, RECHECK_KEY, RECHECK_PATCH,
+        dependent_steps, own_guard, recheck_problem)
+    from .approval_repeat import fold_repeats  # #2610: pure (stdlib only), empty unless a card repeats
     # #2128: ``run_vars`` resolves a relative-date default in a zone (zoneinfo + dateutil, via
     # ``relative_date`` / ``run_param_check``): pure — no I/O, no clock, ``workflow.now()`` is
     # passed in. It MUST be the host module: copied into the sandbox it binds the sandbox's
@@ -80,6 +81,7 @@ from .workflow_resolve import (  # noqa: E402,F401
     _resolve_amount,
 )
 from .triggers.workflows import run_handoff_step as _run_handoff_step  # noqa: E402
+from .workflow_no_handback import finish_run  # noqa: E402 — terminal write + #2517 tail
 from .approval_decision import (  # noqa: E402
     APPROVAL_DISPATCH, APPROVAL_REJECT, approval_branch)
 from .workflow_on_reject import ON_REJECT_PATCH, decision_vars, run_on_reject  # noqa: E402
@@ -87,8 +89,7 @@ from .step_for_each import FOR_EACH_KEY, FOR_EACH_PATCH  # noqa: E402
 from .run_vars import (  # noqa: E402
     DECLARED_INPUTS_PATCH, RELATIVE_DEFAULTS_PATCH, seed_declared_inputs)
 from .tools.mcp_egress_bindings import (  # noqa: E402
-    CANDIDATES_KEY, egress_candidates, strip_authored,
-)
+    CANDIDATES_KEY, SETTLED_GUARD_PATCH, egress_candidates, strip_authored)
 from .step_for_each import run_on_temporal as run_for_each_on_temporal  # noqa: E402
 from .refs import LIST_INDEX_PATCH, NO_LIST_INDEX_KEY, TABLE_CELLS_KEY, TABLE_CELLS_PATCH  # noqa: E402
 from .workflow_table_cells import read_step_table_cells  # noqa: E402
@@ -98,7 +99,7 @@ from .workflow_step_policy import (  # noqa: E402,F401
     _CQT_FETCH_ACTIVITIES,
     _FETCH_ACTIVITIES,
     _PRICE_CRAWLER_ACTIVITIES,
-    _describe_failure, step_error_text,
+    _describe_failure, is_cancellation, step_error_text,
     _is_fetch_step,
     _retry_policy_for,
 )
@@ -1221,17 +1222,21 @@ class RunWorkflow(FrontierSchedulerMixin):
             amended = self._amendments.get(appr_id) or {}
             if not amended and not changed:
                 break
-            vars_.update(amended)
-            kw["inputs"].update(amended)
+            applied = {**amended, **fold_repeats(amended, step)}
+            vars_.update(applied)
+            kw["inputs"].update(applied)
             changed |= set(amended)
-            for dep in dependent_steps(steps, step["id"], amended):
+            for dep in dependent_steps(steps, step["id"], applied):
                 vars_.pop(dep["id"], None)
                 outputs.pop(dep["id"], None)
                 ctl = await self._execute_step(dep, vars_, outputs, **kw)
                 if ctl not in (None, "continue"):
                     return appr_id, decision, ctl
             await read_step_table_cells(step, vars_)  # #1886: a re-run step has a new table
-            problem = recheck_problem(step.get("guard"), vars_, _guard_tristate, changed)
+            # patched() is asked only by a step that opts out: every other history is unchanged
+            guard = own_guard(step, honour_opt_out=(
+                step.get(RECHECK_KEY) is not False or workflow.patched(RECHECK_PATCH)))
+            problem = recheck_problem(guard, vars_, _guard_tristate, changed)
             if problem is None:
                 break
             payload = strip_authored(card_text(step, vars_, getattr(self, "_wf", None), _resolve))
@@ -1239,7 +1244,8 @@ class RunWorkflow(FrontierSchedulerMixin):
             if workflow.patched(ASSIGNEE_PATCH):  # the re-opened card keeps its one decider
                 payload = with_assignee(payload, step, vars_, _resolve)
             if workflow.patched("external-egress-bindings-v1"):  # same as the first card
-                payload[CANDIDATES_KEY] = egress_candidates(steps, step["id"], vars_, _resolve)
+                payload[CANDIDATES_KEY] = egress_candidates(
+                    steps, step["id"], vars_, _resolve, drop_settled=workflow.patched(SETTLED_GUARD_PATCH))
             # amount None: a re-opened card is never policy-auto-approved (quorum applies).
             rec = await workflow.execute_activity(
                 "record_governed_approval_step",
@@ -1309,11 +1315,8 @@ class RunWorkflow(FrontierSchedulerMixin):
             "reason": verdict.get("reason", ""),
         }
         outputs[step_id] = vars_[step_id]
-        await workflow.execute_activity(
-            "set_run_status",
-            args=[run_id, "succeeded", {"rejected_step": step_id, "reason": "pre_action_block"}],
-            start_to_close_timeout=timedelta(seconds=30),
-        )
+        await finish_run(run_id, ("succeeded", {"rejected_step": step_id,
+                                                "reason": "pre_action_block"}), vars_)
         return "return"
 
     async def _execute_step(
@@ -1385,8 +1388,8 @@ class RunWorkflow(FrontierSchedulerMixin):
                 if workflow.patched(ASSIGNEE_PATCH):  # ams-w1 R-9: approver_from → one decider
                     payload = with_assignee(payload, step, vars_, _resolve)
                 if workflow.patched("external-egress-bindings-v1"):  # mcp-external-gateway R-6
-                    payload = {**payload, CANDIDATES_KEY: egress_candidates(
-                        getattr(self, "_def_steps", []), step_id, vars_, _resolve)}
+                    payload = {**payload, CANDIDATES_KEY: egress_candidates(getattr(self, "_def_steps", []),
+                        step_id, vars_, _resolve, drop_settled=workflow.patched(SETTLED_GUARD_PATCH))}
                 rec = await workflow.execute_activity(
                     "record_governed_approval_step",
                     args=[run_id, step_id, role, summary, auto_skip, amount, payload],
@@ -1797,15 +1800,8 @@ class RunWorkflow(FrontierSchedulerMixin):
                 if terminal_status != "approved":
                     # Terminal reject blocks the protected action: end the
                     # run here (rejected), do NOT run the downstream step.
-                    await workflow.execute_activity(
-                        "set_run_status",
-                        args=[
-                            run_id,
-                            "succeeded",
-                            {"rejected_step": step_id, "reason": "governance_rejected"},
-                        ],
-                        start_to_close_timeout=timedelta(seconds=30),
-                    )
+                    await finish_run(run_id, ("succeeded", {
+                        "rejected_step": step_id, "reason": "governance_rejected"}), vars_)
                     return "return"
                 return "continue"
 
@@ -1924,6 +1920,7 @@ class RunWorkflow(FrontierSchedulerMixin):
                 type="LegacyScheduleArity",
                 non_retryable=True,
             )
+        vars_: dict[str, Any] = {}  # #2517: the failure branches hand it to finish_run
         try:
             wf_def = await workflow.execute_activity(
                 "load_workflow_def",
@@ -1931,7 +1928,7 @@ class RunWorkflow(FrontierSchedulerMixin):
                 start_to_close_timeout=timedelta(seconds=30),
             )
 
-            vars_: dict[str, Any] = dict(inputs)
+            vars_ = dict(inputs)
             vars_.setdefault("run_id", run_id)
             if workflow.patched(DECLARED_INPUTS_PATCH):  # R-16: an unsupplied input owns its name
                 seed_now = workflow.now() if workflow.patched(RELATIVE_DEFAULTS_PATCH) else None
@@ -2105,11 +2102,7 @@ class RunWorkflow(FrontierSchedulerMixin):
                         return outputs
                     # "continue" (or None) → proceed to the next step.
 
-            await workflow.execute_activity(
-                "set_run_status",
-                args=[run_id, *map_terminal_status(terminal_run_status(steps, _json_safe(outputs), degrade_enabled=workflow.patched(DEGRADE_PATCH), vars_=vars_), steps)],
-                start_to_close_timeout=timedelta(seconds=30),
-            )
+            await finish_run(run_id, map_terminal_status(terminal_run_status(steps, _json_safe(outputs), degrade_enabled=workflow.patched(DEGRADE_PATCH), vars_=vars_), steps), vars_, steps)
             return outputs
         except CancelledError:
             # MR-F / Hazard-2: a cancelled run must STAY cancelled. Temporal
@@ -2133,11 +2126,7 @@ class RunWorkflow(FrontierSchedulerMixin):
             # Record the specific cause, then re-raise as a non_retryable
             # ApplicationError so the run is terminally FAILED with an actionable
             # message (a missing-ref is deterministic — a retry resolves identically).
-            await workflow.execute_activity(
-                "set_run_status",
-                args=[run_id, "failed", None, f"UNRESOLVED_REFERENCE: {exc}"],
-                start_to_close_timeout=timedelta(seconds=30),
-            )
+            await finish_run(run_id, ("failed", None, f"UNRESOLVED_REFERENCE: {exc}"), vars_)
             raise ApplicationError(
                 str(exc),
                 type="UnresolvedReferenceError",
@@ -2148,11 +2137,10 @@ class RunWorkflow(FrontierSchedulerMixin):
             # Temporal cause chain instead of the opaque ActivityError wrapper
             # ("Activity task failed"), so the run table carries an actionable
             # cause the FE can map to a human message + call-to-action.
-            await workflow.execute_activity(
-                "set_run_status",
-                args=[run_id, "failed", None, _describe_failure(exc)],
-                start_to_close_timeout=timedelta(seconds=30),
-            )
+            # #2517: a cancel delivered mid-activity (ActivityError(cause=CancelledError)) is not a
+            # failure the use case hands on — no tail (no contract read ⇒ no patch marker)
+            await finish_run(run_id, ("failed", None, _describe_failure(exc)),
+                             None if is_cancellation(exc) else vars_)
             raise
 
 

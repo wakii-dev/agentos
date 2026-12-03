@@ -40,8 +40,8 @@ an id, a skill) goes to the generator. Shape::
                                       config), "approver_role", "guard",
                                       "degrade_when_skipped", "inputs", "for_each", "skill_ref",
                                       "payload" (merged by key, an approval card),
-                                      "editable_inputs" (an approval: the inputs the
-                                      approver may change on the card, R-10),
+                                      "editable_inputs" (an approval: inputs the approver may
+                                      change, R-10), "amend_recheck_guard" (false: no own-guard re-check),
                                       "title" (the author's wording when the template
                                       cell is stale; the step itself stays generated),
                                       "omit": true (drop a generated step the owner does
@@ -97,7 +97,7 @@ WF_KEYS = {"deploy", "status", "name", "data_purpose", "data_classes", "intent",
 DEFINITION_KEYS = {"next_steps", "result_steps", "option_exclusions"}
 STEP_KEYS = {"params", "config", "approver_role", "approver_from", "guard", "degrade_when_skipped",
              "inputs", "for_each", "derive", "payload", "editable_inputs", "omit", "title",
-             "skill_ref"}
+             "skill_ref", "amend_recheck_guard"}
 #: ``derive.allowed_targets`` value: every PUBLISHED finished workflow of the dispatcher's
 #: own route table (S3i-gen) — the list follows the packs, never hand-typed.
 PUBLISHED_ROUTES = "published_routes"
@@ -235,7 +235,7 @@ def step_tools(workflows: list, library: list) -> dict[str, set]:
     return used
 
 
-def _servers(pack: dict, library: list, level_of, read_servers: dict | None = None) -> list:
+def _servers(pack: dict, library: list, level_of, read_servers=None, scopes=None) -> list:
     """The draft's servers cut to the tools the deployed steps still call, plus the reads
     the authored data makes on a server a step already calls (:func:`authored_reads` — a
     read never raises the server's level, which stays the steps' own). A read on a server
@@ -246,7 +246,9 @@ def _servers(pack: dict, library: list, level_of, read_servers: dict | None = No
     tool that is not a no-approval read). A step MAY also call such a server (a ticket read
     in the middle of a flow): it is then ONE server with the declared identity and the union
     of the tools."""
-    used = step_tools(pack["workflows"], library)
+    import _pack_from_template_include as INCLUDE  # tenant binding (lazy: import cycle)
+    used = step_tools(INCLUDE.tenant_bound(pack["workflows"], pack.get("deployment"), library,
+                                           "servers", scopes), library)
     reads = authored_reads(pack)
     declared = read_servers or {}
     stray = sorted(set(reads) - set(used) - set(declared))
@@ -360,7 +362,7 @@ def finish(draft: dict, overlay: dict, library: list, level_of, stem: str,
     pack["intent_labels"] = [lb for lb in pack.get("intent_labels") or []
                              if lb.split(":", 1)[-1] in ids]
     read_servers = (cfg.get("workflow_inputs") or {}).get("read_servers") or {}
-    pack["mcp_servers"] = _author_servers(_servers(pack, library, level_of, read_servers),
+    pack["mcp_servers"] = _author_servers(_servers(pack, library, level_of, read_servers, scopes),
                                           top.get("mcp_servers") or {}, stem)
     BLOCKS.check_servers(pack, inserted, library)
     scopes.update(INCLUDE.include(pack, included, library, catalog, cfg, ids, stem))  # ids = deployed drafts: a `deploy: false` draft may be replaced (#2172) / nháp `deploy: false` được thay

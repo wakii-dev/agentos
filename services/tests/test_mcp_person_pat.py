@@ -575,3 +575,63 @@ def test_a_chat_read_is_made_for_the_workers_own_workflow(db):
     assert workflow_worker(db, f"workflow:{WORKFLOW}", tenant_id=TENANT) == WORKER
     assert workflow_worker(db, "workflow:wf_nope", tenant_id=TENANT) is None
     assert workflow_worker(db, f"workflow:{WORKFLOW}", tenant_id="other") is None
+
+
+def _unattended(conn, initiator: str = "handoff") -> None:
+    """The run was minted by a trigger/handoff (#2473): it acts for REQUESTER, nobody signed in."""
+    with conn.cursor() as cur:
+        cur.execute("UPDATE runs SET initiator = %s WHERE run_id = %s", (initiator, RUN))
+    conn.commit()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("initiator", ["handoff", "ticket_poll", "scheduler"])
+async def test_unattended_runner_uses_own_pat_and_the_service_jwt(
+        db, vault, wire, monkeypatch, initiator):
+    """Spec runner-pat-unattended R-1: a ``runner_pat`` step of a run nobody started by hand
+    presents the acting person's OWN PAT + the service JWT, never waits on a Portal login.
+    Red when reverted: the expired runner bearer raised PersonSessionExpired."""
+    from services.runtime.tools import mcp_gateway_identity, mcp_person_pat
+
+    monkeypatch.setattr(mcp_gateway_identity, "service_bearer", lambda tenant: "svc-jwt-" + tenant)
+    monkeypatch.setattr(mcp_person_pat, "bearer_expired", lambda token: token == "stale-jwt")
+    _register(db, vault, OWNER, PAT_OWNER)
+    cred = _register(db, vault, REQUESTER, PAT_RUNNER)
+    _unattended(db, initiator)
+    outcome = await _call(db, vault, principal_token="stale-jwt")
+    sent = wire[0][0]
+    assert sent[HEADER] == PAT_RUNNER and sent["Authorization"] == "Bearer svc-jwt-" + TENANT
+    assert (outcome.identity.sub, outcome.identity.credential_id) == (REQUESTER, cred)
+
+
+@pytest.mark.asyncio
+async def test_unattended_runner_never_uses_a_personal_only_pat(db, vault, wire, monkeypatch):
+    """R-2: a PAT registered under the personal-only consent is not used on an unattended run —
+    a resolvable missing-PAT wait for that person, nothing sent, nobody else's PAT."""
+    from services.runtime.tools import mcp_gateway_identity
+
+    monkeypatch.setattr(mcp_gateway_identity, "service_bearer", lambda tenant: "svc-jwt")
+    _register(db, vault, OWNER, PAT_OWNER)
+    cred = _register(db, vault, REQUESTER, PAT_RUNNER)
+    with db.cursor() as cur:
+        cur.execute("UPDATE mcp_credentials SET consent_text_version = %s WHERE id = %s",
+                    (mc.PERSONAL_PAT_CONSENT_VERSION, cred))
+    db.commit()
+    _unattended(db)
+    with pytest.raises(PersonPatMissing) as caught:
+        await _call(db, vault)
+    assert caught.value.person == REQUESTER and wire[0] == []
+
+
+@pytest.mark.asyncio
+async def test_attended_runner_still_needs_their_own_session(db, vault, wire, monkeypatch):
+    """R-3: a run a person started keeps presenting THEIR bearer — an expired one is the
+    existing sign-in wait, never the service JWT."""
+    from services.runtime.tools import mcp_person_pat
+    from services.runtime.tools.mcp_person_session import PersonSessionExpired
+
+    monkeypatch.setattr(mcp_person_pat, "bearer_expired", lambda token: token == "stale-jwt")
+    _register(db, vault, REQUESTER, PAT_RUNNER)
+    with pytest.raises(PersonSessionExpired):
+        await _call(db, vault, principal_token="stale-jwt")
+    assert wire[0] == []

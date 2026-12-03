@@ -20,6 +20,7 @@ from services.runtime.ai.eval.workflow_golden_data import load_golden
 from services.runtime.workforce_seed import load_pack, pack_v2
 from services.tests._golden_fake_engine import GoldenEngine, compile_workflows, run_golden
 from services.tests._w3_inc121_doubles import INC121, PIS_DIGIT_CODES, doubles as inc121_doubles
+from services.tests._w3_inc122_doubles import INC122, doubles as inc122_doubles
 
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 PACK_ID = "ams-w3-finance-reconciliation"
@@ -28,6 +29,7 @@ TENANT = "long_chau"  # the W3 pilot use cases are TADS/VADS (template Project)
 #: in the workflow's own tenant (workflow_tenants). #2219: INC-19.1 moved to W2 (its golden is
 #: run by test_ams_2219_inc191_aegis). #2293: INC-13.1 moved to W2 too (test_ams_2293_inc131_lech_quy).
 WORKFLOWS = ("wf_ams_inc_01_1", "wf_ams_inc_05_1", "wf_ams_inc_12_1",
+             "wf_ams_inc_12_2",  # #2579 (spec ams-inc-12-2-aegis): INC-12.2 1.0.0
              "wf_ams_inc_16_1", "wf_ams_inc_16_2")
 
 
@@ -43,7 +45,8 @@ def _run(tmp_path: Path, golden: Path, pack: dict | None = None,
          tenant: str = TENANT, monkeypatch=None) -> tuple[int, dict, GoldenEngine]:
     workflows = compile_workflows(pack or load_w3_pack(), tenant)
     # #2302: INC-12.1 2.0.0 reads the requester's images (OCR + extractor doubles, as INC-03.1)
-    kw = inc121_doubles(monkeypatch) if golden.name.startswith(INC121) else {}
+    kw = (inc121_doubles(monkeypatch) if golden.name.startswith(INC121)
+          else inc122_doubles(monkeypatch) if golden.name.startswith(INC122) else {})
     return run_golden(golden, tmp_path, workflows, tenant=tenant, **kw)
 
 
@@ -96,7 +99,7 @@ def test_every_conclusion_hands_back_to_w1_02(tmp_path):
         handoffs = [s for s in wf["definition"]["steps"]
                     if s.get("skill_ref", {}).get("skill_id") == "workflow_handoff"]
         targets = [h["params"]["target_workflow"] for h in handoffs]
-        if wf["id"] == INC121:
+        if wf["id"] in (INC121, INC122):  # #2579: INC-12.2 has the same three hand-offs
             assert targets == ["wf_ams_w1_02", "wf_ams_w1_04", "wf_ams_w1_02"]
             handoffs = handoffs[2:]
         else:
@@ -143,7 +146,9 @@ def _derivation(step: dict, name: str) -> dict:
 def test_inc121_every_looked_up_run_hands_off_exactly_once(tmp_path, monkeypatch):
     """R-14: one card per run — W1-02 (ICT5) xor W1-04 (missing info / no match); only a run
     with no code AND no readable ticket ends degraded with none (R-12); a lookup error sends none
-    either: the platform holds it and the run fails (#2352 D-2, AD-64)."""
+    either: the platform holds it and the run fails (#2352 D-2, AD-64) — unless the "error" is
+    the system's own 403 with a code that is not "not found" (AD-69): a business answer, so the
+    Monitor note on WF-W1-04 is sent and the run ends degraded."""
     code, _scores, _ = _run(tmp_path, INC121_GOLDEN, tenant=FPTSHOP, monkeypatch=monkeypatch)
     assert code == 0
     for line in (tmp_path / "results.jsonl").read_text(encoding="utf-8").splitlines():
@@ -151,7 +156,12 @@ def test_inc121_every_looked_up_run_hands_off_exactly_once(tmp_path, monkeypatch
         steps = {s["step_id"]: s["status"] for s in result["run"]["steps"]}
         sent = [s for s in ("s06f_reply_handoff", "s06g_handoff") if steps.get(s) == "succeeded"]
         top = _records((result["run"]["outputs"].get("s06a_detect") or {}).get("decisions"))
-        if top and top[0]["check_id"] == "lookup_error":
+        if result["id"] in ("c121_order_refused_other_403_code",
+                            "c123_online_order_refused_other_403_code"):
+            assert top[0]["check_id"] == "lookup_error", result["id"]
+            assert (result["run"]["status"], sent) == ("degraded", ["s06f_reply_handoff"]), \
+                result["id"]
+        elif top and top[0]["check_id"] == "lookup_error":
             # ci #2352 D-2 (spec AD-64): a lookup error is a system fault, so the platform holds
             # the W1-04 hand-off (s06f tried, refused) and the run fails («Chạy lỗi», rerun);
             # was G8 fix4: degraded + the Monitor note on WF-W1-04
@@ -197,11 +207,14 @@ def test_inc121_names_no_person_and_reads_only():
     w1 = load_pack("ams-w1-ticket-coordination")
     monitors = next(t for t in w1["tables"] if t["name"] == "ams_monitors")["rows"]
     assert [m["username"] for m in monitors if f'"{m["username"]}"' in text] == []
-    used = {"jira-requester-read", "jira-files", "ict-order-read", "ict-pis-read", "ict-log-read"}
+    used = {"jira-requester-read", "jira-files", "ict-order-read", "ict-pis-read"}
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     assert {servers[k]["delegation_level"] for k in used} == {"L0"}
     assert servers["ict-pis-read"]["allow_tools"] == ["getTransactionStatusByOrderCode"]
-    assert servers["ict-log-read"]["allow_tools"] == ["searchPisPartnerCallLogs"]
+    # AD-65 (owner 2026-11-26): the provider-call log read is off until the tool is on aegis —
+    # no step calls it, so the pack asks for no log-center connection
+    assert "ict-log-read" not in servers
+    assert "search_pis_partner_call_logs" not in text
 
 
 # ── G8 pass 1 (#2302): the fixes pinned beyond the golden's decisions ─────────
@@ -219,34 +232,36 @@ def _results(tmp_path: Path, monkeypatch, golden: Path = INC121_GOLDEN, pack: di
 
 
 def test_inc121_the_log_note_on_the_evidence_says_what_was_read(tmp_path, monkeypatch):
-    """F-1: the evidence row «Ghi chú log NCC» is the run's own log summary — «NCC đã trả kết
-    quả» only when the log read has the provider's answer, «chưa kiểm log» when nothing was
-    searched; the old blanket «NCC đã nhận và trả kết quả» never appears."""
+    """F-1 + AD-65 (owner 2026-11-26): while the provider-call log read is off, every run that
+    looked the order up says «chưa tra log lời gọi NCC» — on the evidence row «Ghi chú log NCC»,
+    in the result's log note and in the ticket note; it never says the log has no error
+    («không thấy lỗi») or that the provider answered, and no step calls the log tool."""
     code, _scores, results = _results(tmp_path, monkeypatch)
     assert code == 0
-    seen = set()
+    not_read, seen = "chưa tra log lời gọi NCC (bước tra log tạm tắt)", 0
     for result in results:
         out = result["run"]["outputs"]
-        assert "NCC đã nhận và trả kết quả" not in json.dumps(out, ensure_ascii=False), result["id"]
-        facts = _records((out.get("s04e_facts") or {}).get("rows_derived"))
+        text = json.dumps(out, ensure_ascii=False)
+        for claim in ("NCC đã nhận và trả kết quả", "NCC đã trả kết quả", "không thấy lỗi",
+                      "log gọi nhà cung cấp và ảnh"):
+            assert claim not in text, (result["id"], claim)
+        assert not [step for step in out if "log" in step], result["id"]
+        facts = _records((out.get("s04c_facts") or {}).get("rows_derived"))
         # a run that looked nothing up (gate stop, no Monitor) has no PIS facts: no log note to judge
         # (fix4: this IndexError was reported by the plain runner as a missing fixture, i.e. skipped)
         if not facts or not facts[0].get("evidence_rows") or \
                 not _records((out.get("s04b_pis_facts") or {}).get("rows_derived")):
             continue
         row = [e["value"] for e in facts[0]["evidence_rows"] if e["item"] == "Ghi chú log NCC"]
-        assert row == [facts[0]["log_summary"]], result["id"]
-        logs = out.get("s04c_search_pis_partner_call_logs") or {}
-        kinds = {h.get("kind") for item in logs.get("items") or [] if item
-                 for h in item.get("hits") or []}
-        answered = "NCC đã trả kết quả" in row[0]
-        assert answered == ("partner_response_type" in kinds and "lỗi" not in row[0]), result["id"]
-        if not logs.get("count"):  # G8 pass 2 F-45: a failed PIS read says so
-            pis = _records((out.get("s04b_pis_facts") or {}).get("rows_derived"))[0]
-            assert row[0] == ("chưa kiểm log NCC (tra giao dịch PIS lỗi)" if pis["pis_error"] == 1
-                              else "chưa kiểm log NCC (không có mã giao dịch PIS)"), result["id"]
-        seen.add("answered" if answered else row[0].split(" ")[0])
-    assert {"answered", "chưa", "không", "gọi", "NCC"} <= seen
+        assert row == [facts[0]["log_summary"]] == [not_read], result["id"]
+        assert facts[0]["log_note"] == not_read, result["id"]
+        assert not [e for e in facts[0]["evidence_rows"] if e["item"] == "Log NCC"], result["id"]
+        note = _records((out.get("s06e_ticket_text") or {}).get("rows_derived"))[0].get("ticket_note")
+        if note and "Đã kiểm" in note:
+            # 2.1.7 AD-70: «Đã kiểm: …; chưa tra log nhà cung cấp.» (comment dạng bảng)
+            assert "chưa tra log nhà cung cấp" in note, result["id"]
+        seen += 1
+    assert seen >= 20
 
 
 def test_inc121_no_run_of_nine_digits_outside_the_ocr_step(tmp_path, monkeypatch):
@@ -278,15 +293,120 @@ def test_inc121_no_run_of_nine_digits_outside_the_ocr_step(tmp_path, monkeypatch
     assert where == {("c121_partner_result_digits_masked", "s02b_image_ocr"),
                      ("c121_partner_txn_is_a_serial_masked", "s02b_image_ocr"),
                      ("c121_partner_txn_pis_digits_mismatch", "s02b_image_ocr"),
+                     # AD-68: the long chat — its runs and phones stay in the OCR output only
+                     ("c121_partner_chat_long_many_digit_runs", "s02b_image_ocr"),
                      *(("c121_partner_txn_lettered_serial_masked", step)
                        for step in ("s02b_image_ocr", "s02c_image_text", "s02d_image_fields"))}
-    # the spaced phone is on the image (OCR output), the dotted one only in what the extractor
-    # returned (its own output) — both masked from s02c / s02e on
+    # the spaced phone (the partner's answer) is masked from s02c on, the dotted one from s02e on
     where = {(r["id"], step) for r in results for step, value in r["run"]["outputs"].items()
              if grouped(value)}
-    assert where == {("c121_partner_phone_grouped_masked", "s02b_image_ocr"),
-                     ("c121_partner_phone_grouped_masked", "s02d_image_fields"),
-                     ("c121_partner_txn_pis_digits_32_grouped", "s02b_image_ocr")}
+    # 2.1.2 (AD-66): the handler's name with the dotted phone glued to letters stands on the image
+    # too (the real extraction check drops a value the image does not carry) — like the lettered
+    # serial above it is not a lone run, so it reaches the extractor; s02e masks it
+    assert where == {*(("c121_partner_phone_grouped_masked", step)
+                       for step in ("s02b_image_ocr", "s02c_image_text", "s02d_image_fields")),
+                     ("c121_partner_txn_pis_digits_32_grouped", "s02b_image_ocr"),
+                     ("c121_partner_chat_long_many_digit_runs", "s02b_image_ocr")}
+
+
+def test_inc121_image_labels_pass_the_real_extraction_check():
+    """AD-66 (run on a real ticket, 2.1.1): ``image_kind`` / ``is_partner`` were ``string`` fields, so
+    the platform asked for a verbatim quote of the label in the image text, found none and nulled
+    them — every real image read as ``other``. With the step's OWN fields the platform's Phase-C
+    check must keep the labels of a real mRSA order-detail screen and of a partner screen."""
+    from services.api.config import settings
+    from services.runtime.ai.eval.extraction_validation import validate_extraction_result
+    from services.runtime.ai.extraction_contract import validate_field_config
+
+    params = _inc121_step(load_w3_pack(), "s02d_image_fields")["params"]
+    fields = validate_field_config(params["fields"], limits=settings)
+    assert {f["name"]: f.get("options") for f in fields if f["type"] == "enum"} == {
+        "image_kind": ["pending_status", "partner_check", "other"],
+        "is_partner": ["yes", "no", "unknown"]}
+
+    def check(doc: str, answer: dict, quotes: dict) -> dict:
+        data = {f["name"]: answer.get(f["name"]) for f in fields}
+        evidence = {f["name"]: {"source_span": ({"quote": quotes[f["name"]]} if f["name"] in quotes
+                                                else None)} for f in fields}
+        return validate_extraction_result(doc, {"data": data, "evidence": evidence}, fields)
+
+    mrsa = ("Chi tiết đơn hàng Hoàn tất cọc Mã đơn hàng: 1210001 Thẻ nạp (mẫu) "
+            "Trạng thái NCC: Đang xử lý")
+    # the self-hosted tier quotes the line that made it choose the label, or gives no quote
+    for quotes in ({"image_kind": "Trạng thái NCC: Đang xử lý", "order_suffix": "Mã đơn hàng: 1210001"},
+                   {"order_suffix": "Mã đơn hàng: 1210001"}):
+        out = check(mrsa, {"image_kind": "pending_status", "order_suffix": "1210001"}, quotes)
+        assert out["data"]["image_kind"] == "pending_status", quotes
+        assert out["data"]["order_suffix"] == "1210001"
+        assert out["validation"] == {"outcome": "pass", "unverified_fields": []}
+    partner = "Kiểm tra với đối tác Mã giao dịch: PIS-MOCK-1210001 Phản hồi: còn chờ xử lý (mẫu)"
+    out = check(partner, {"image_kind": "partner_check", "is_partner": "yes",
+                          "pending_txn_code": "PIS-MOCK-1210001",
+                          "partner_result": "còn chờ xử lý (mẫu)"},
+                {"pending_txn_code": "Mã giao dịch: PIS-MOCK-1210001",
+                 "partner_result": "Phản hồi: còn chờ xử lý (mẫu)"})
+    assert (out["data"]["image_kind"], out["data"]["is_partner"]) == ("partner_check", "yes")
+    assert out["validation"]["unverified_fields"] == []
+    # a label outside the options is never trusted: it reads as no label (⇒ `other` in s02e)
+    out = check(mrsa, {"image_kind": "man_hinh_cho"}, {})
+    assert out["data"]["image_kind"] is None and out["validation"]["unverified_fields"] == ["image_kind"]
+
+
+@pytest.mark.parametrize("name", ["image_kind", "is_partner"])
+def test_inc121_a_label_declared_as_free_text_turns_the_golden_red(tmp_path, monkeypatch, name):
+    """Mutation (AD-66): back to ``string`` ⇒ the extractor double runs the real check, the label
+    is nulled and the image cases fail — the 2.1.1 golden could not see this."""
+    pack = _inc121_pack()
+    field = next(f for f in _inc121_step(pack, "s02d_image_fields")["params"]["fields"]
+                 if f["name"] == name)
+    field["type"] = "string"
+    del field["options"]
+    code, scores, _ = _run(tmp_path, INC121_GOLDEN, pack, tenant=FPTSHOP,
+                           monkeypatch=monkeypatch)
+    assert code == 1 and scores["metrics"]["decision_strict"] < 1.0
+
+
+def test_inc121_the_evidence_image_of_an_earlier_run_is_no_requester_image(tmp_path, monkeypatch):
+    """AD-66: ``pis-check-<run_id>.png`` (s06d names it, W1 attaches it) is dropped by name at the
+    entry gate — the pattern is the file name the workflow itself writes; without it the bot's
+    own evidence reads as the pending screen of the order (mutation ⇒ red)."""
+    pack = _inc121_pack()
+    pattern = _derivation(_inc121_step(pack, "s00b_ticket_facts"), "bot_image_pattern")
+    regex = re.compile(pattern["expr"].strip("'"))
+    for step_id in ("s06d_evidence", "s06e_ticket_text"):
+        names = set(re.findall(r"pis-check-\$\{run_id\}[.]png",
+                               json.dumps(_inc121_step(pack, step_id))))
+        assert names == {"pis-check-${run_id}.png"}, step_id
+    assert regex.search("pis-check-run_" + "0a1b" * 4 + ".png")
+    for requester_file in ("pis-check.png", "pis-check-run_.png", "anh-pis-check-run_" + "0a1b" * 4
+                           + ".png", "pis-check-run_" + "0a1b" * 4 + ".png.jpg"):
+        assert not regex.search(requester_file), requester_file
+    pattern["expr"] = "'^$'"
+    code, scores, _ = _run(tmp_path, INC121_GOLDEN, pack, tenant=FPTSHOP,
+                           monkeypatch=monkeypatch)
+    assert code == 1
+    failed = {c["id"] for c in scores["cases"] if not c["strict"]}
+    assert failed == {"c121_only_bot_evidence_image_asks_both",
+                      "c121_bot_evidence_ignored_beside_requester_images"}
+
+
+def test_inc121_seven_digits_in_order_code_are_the_order_suffix(tmp_path, monkeypatch):
+    """AD-67 (real run of 2.1.2): the mRSA screen labels the 7 digits «Mã đơn hàng», so the model
+    returns them in ``order_code`` with ``order_suffix`` empty. s02e reads exactly-7-digit codes as
+    the suffix; without that rule the three mRSA cases fail, and the 6 / 8 digit case never
+    depended on it (mutation)."""
+    pack = _inc121_pack()
+    images = _derivation(_inc121_step(pack, "s02e_image_rows"), "images")
+    rule = "len(cn) == col['suffix_len'] and regex_match(cn, '^[0-9]+$')"
+    assert images["expr"].count(rule) == 1
+    images["expr"] = images["expr"].replace(rule, "False")
+    code, scores, _ = _run(tmp_path, INC121_GOLDEN, pack, tenant=FPTSHOP,
+                           monkeypatch=monkeypatch)
+    assert code == 1
+    assert {c["id"] for c in scores["cases"] if not c["strict"]} == {
+        "c121_mrsa_seven_digits_in_order_code_ok",
+        "c121_mrsa_seven_digits_in_order_code_mismatch",
+        "c121_mrsa_detail_and_pim_no_partner_image"}
 
 
 def _with_description(case: dict, extra: str) -> dict:

@@ -31,11 +31,44 @@ def _reject_blank_required(arguments: Any, schema: dict, error: type | None = No
                 f"Tham số đầu vào {name!r} bắt buộc nhưng đang để trống.", reason="schema"))
 
 
+def _admits_null(prop: Any) -> bool:
+    """The property schema accepts ``null``: no / empty declaration, ``type`` null (alone or
+    in a list), ``nullable: true``, or an ``anyOf`` / ``oneOf`` branch that does."""
+    if not isinstance(prop, dict) or not prop:
+        return True
+    if prop.get("nullable") is True:
+        return True
+    kind = prop.get("type")
+    if kind == "null" or (isinstance(kind, list) and "null" in kind):
+        return True
+    branches = (prop.get("anyOf") or []) + (prop.get("oneOf") or [])
+    if branches:
+        return any(_admits_null(b) for b in branches)
+    return kind is None and "enum" not in prop and "const" not in prop and "$ref" not in prop
+
+
+def drop_null_optionals(arguments: Any, schema: dict) -> Any:
+    """#2597 (AD-22): an OPTIONAL top-level argument whose value is ``None`` is left out of
+    the call when its declared schema does not admit ``null`` — a ``${…?}`` binding that
+    resolved to nothing is an absent argument, as an absent optional parameter is at install
+    (``skill_library.apply_params``). A required ``None`` stays (the schema gate refuses it);
+    an undeclared one stays (``additionalProperties`` decides). Returns a NEW dict."""
+    if not isinstance(arguments, dict):
+        return arguments
+    props = schema.get("properties") if isinstance(schema.get("properties"), dict) else {}
+    required = set(schema.get("required") or [])
+    return {k: v for k, v in arguments.items()
+            if not (v is None and k in props and k not in required
+                    and not _admits_null(props[k]))}
+
+
 def checked_arguments(arguments: Any, schema: dict, validate: Callable[[Any], None]) -> Any:
-    """Render, blank-check and validate the arguments of one call; every rejection is FINAL."""
+    """Drop null optionals, render, blank-check and validate the arguments of one call;
+    every rejection is FINAL."""
     from .mcp_arg_format import ArgumentFormatError, render_arguments
     from .mcp_client_hub import McpCallError
 
+    arguments = drop_null_optionals(arguments, schema)
     try:
         arguments = render_arguments(arguments, schema)
     except ArgumentFormatError as exc:

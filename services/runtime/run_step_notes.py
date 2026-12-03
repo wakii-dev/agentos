@@ -20,12 +20,33 @@ NOTES_MAX = 20
 NOTE_MAX_CHARS = 300
 
 
-def collect_notes(steps: list[dict]) -> list[str]:
+#: Step titles named after a grouped note; more are counted ("và N bước khác").
+NOTE_MAX_TITLES = 3
+
+
+def step_titles(definition: dict | None) -> dict[str, str]:
+    """``{step id: title}`` of a pinned definition (steps without a title are left out)."""
+    return {str(s["id"]): str(s["title"]) for s in (definition or {}).get("steps") or []
+            if isinstance(s, dict) and s.get("id") and s.get("title")}
+
+
+def _named(text: str, titles: list[str]) -> str:
+    """``text`` + the steps that left it (hr-07b AD-27: a bare "this step was skipped" said
+    neither which step nor why the run still had results)."""
+    if not titles:
+        return text
+    shown = ", ".join(f"«{t}»" for t in titles[:NOTE_MAX_TITLES])
+    more = len(titles) - NOTE_MAX_TITLES
+    return f"{text} ({shown}{f' và {more} bước khác' if more > 0 else ''})"
+
+
+def collect_notes(steps: list[dict], titles: dict[str, str] | None = None) -> list[str]:
     """Distinct non-empty ``_warnings`` strings of the run's steps, in ``list_steps`` order
-    (the LAST row of a step id wins, like the result tables), at most :data:`NOTES_MAX`."""
+    (the LAST row of a step id wins, like the result tables), at most :data:`NOTES_MAX`.
+    ``titles`` (:func:`step_titles`) ⇒ each note names the steps that left it."""
     last_by_id: dict[str, dict] = {str(r.get("step_id")): r for r in steps}
-    out: list[str] = []
-    for row in last_by_id.values():
+    by_text: dict[str, list[str]] = {}
+    for step_id, row in last_by_id.items():
         outputs: Any = row.get("outputs_json")
         warnings = outputs.get("_warnings") if isinstance(outputs, dict) else None
         if not isinstance(warnings, list):
@@ -34,11 +55,16 @@ def collect_notes(steps: list[dict]) -> list[str]:
             text = item.strip() if isinstance(item, str) else ""
             if len(text) > NOTE_MAX_CHARS:
                 text = text[:NOTE_MAX_CHARS - 1] + "…"
-            if text and text not in out:
-                out.append(text)
-                if len(out) >= NOTES_MAX:
-                    return out
-    return out
+            if not text:
+                continue
+            if text not in by_text:
+                if len(by_text) >= NOTES_MAX:
+                    continue
+                by_text[text] = []
+            title = (titles or {}).get(step_id)
+            if title and title not in by_text[text]:
+                by_text[text].append(title)
+    return [_named(text, names) for text, names in by_text.items()]
 
 
-__all__ = ["NOTES_MAX", "NOTE_MAX_CHARS", "collect_notes"]
+__all__ = ["NOTES_MAX", "NOTE_MAX_CHARS", "NOTE_MAX_TITLES", "collect_notes", "step_titles"]

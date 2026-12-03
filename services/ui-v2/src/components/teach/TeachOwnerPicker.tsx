@@ -19,6 +19,9 @@ const MSG = defineMessages({
   none: { id: "teach.owner-picker.none", defaultMessage: "Chưa có nhân viên số nào để giao. Hãy tạo một nhân viên số ở mục “Nhân viên số” trước.", description: "Khi chưa có nhân viên số nào" },
 });
 
+/** Ô tìm chỉ hiện khi danh sách đủ dài để cần tìm (hoặc đang tìm/bị cắt) — tránh ô tìm thừa trên danh sách vài người. */
+const SEARCH_MIN_CANDIDATES = 6;
+
 export interface TeachOwnerPickerProps {
   /** Ứng viên + trạng thái tải + ô tìm — từ `useOwnerCandidates` (một hook cho cả hai bề mặt). */
   owners: OwnerCandidates;
@@ -54,7 +57,7 @@ export function TeachOwnerPicker({
       <p className="text-xs leading-5 text-muted">
         {t(MSG.hint)}
       </p>
-      {(truncated || searching) && (
+      {(truncated || searching || candidates.length > SEARCH_MIN_CANDIDATES) && (
         <div className="flex flex-col gap-1">
           <SearchBox hideLabel label={t(MSG.search)} value={query} onChange={setQuery} placeholder={t(MSG.search)} />
           {truncated && (
@@ -76,6 +79,7 @@ export function TeachOwnerPicker({
           {t(MSG.none)}
         </p>
       )}
+      <div className="flex max-h-72 flex-col gap-2 overflow-y-auto scrollbar-ui">
       {groups.map((group) => (
         <fieldset key={group.kind} className="flex flex-col gap-1.5">
           <legend className="text-xs font-semibold uppercase tracking-wide text-muted">
@@ -112,6 +116,7 @@ export function TeachOwnerPicker({
           })}
         </fieldset>
       ))}
+      </div>
     </div>
   );
 }

@@ -196,6 +196,7 @@ export function useSessionsPage() {
     sessions: sessionsQuery.data ?? [],
     isLoading: sessionsQuery.isLoading,
     error: sessionsQuery.error,
+    refetch: () => { void sessionsQuery.refetch(); },
     catalog: catalogQuery.data ?? [],
     catalogLoading: catalogQuery.isLoading,
     // remediation

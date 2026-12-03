@@ -47,7 +47,8 @@ def resolve_owner_identity(
         bound = resolve_owner_credential(
             conn, tenant_id=policy.tenant_id, server_key=policy.server_key,
             usage_id=usage.get("usage_id"), workflow_id=usage.get("workflow_id"),
-            run_id=usage.get("run_id"), worker_id=worker_id)
+            run_id=usage.get("run_id"), worker_id=worker_id,
+            binding_server=usage.get("usage_server") or None)
     except CredentialUnavailable as exc:
         reason = "policy" if exc.reason == "no_credential_headers" else "auth"
         raise McpCallError(str(exc), reason=reason) from None

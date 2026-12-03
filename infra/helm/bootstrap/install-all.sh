@@ -217,6 +217,12 @@ open(sys.argv[1],"w").write(Fernet.generate_key().decode())' "$raw/vault_key" )
       --dry-run=client -o yaml | kc apply -f - >/dev/null
   fi
   pw() { cat "$raw/$1"; }
+  # Optional key, NOT in EKS_SECRET_KEYS: a Keycloak-issued client secret must never be generated
+  # here. Empty ⇒ the embed SSO exchange stays off (503 embed_misconfigured). Spec
+  # kb-chat-mobile-embed T-6; set it with `kubectl patch secret … kc_embed_client` after
+  # infra/keycloak/provision-embed-client.py --apply.
+  local embed_secret=""
+  embed_secret="$(kc get secret "$EKS_SECRET_NAME" -n "$INFRA_NS" -o 'jsonpath={.data.kc_embed_client}' 2>/dev/null | base64 -d 2>/dev/null || true)"
   ( umask 077
     printf 'auth:\n  postgresPassword: "%s"\n  password: "%s"\n' "$(pw pg_postgres)" "$(pw pg_app)" \
       > "$SECRETS_DIR/postgres.values.yaml"
@@ -233,8 +239,8 @@ open(sys.argv[1],"w").write(Fernet.generate_key().decode())' "$raw/vault_key" )
     db="postgresql://${cred}@postgres-postgresql.${INFRA_NS}.svc.cluster.local:5432/agentos"
     # The api PRESIGNS S3 URLs (edge uploads, downloads): it needs the SAME MinIO pair as
     # the worker — without it it signs with the code default and MinIO answers 403.
-    printf 'secrets:\n  AGENTOS_DB_URL: "%s"\n  AGENTOS_S3_ACCESS_KEY: "minioadmin"\n  AGENTOS_S3_SECRET_KEY: "%s"\n  AGENTOS_FPTCHAT_BOT_TOKEN: "%s"\n  AGENTOPS_VAULT_KEY: "%s"\n  BROWSER_WORKER_INTERNAL_TOKEN: "%s"\n  AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET: "%s"\n  AGENTOS_EDGE_SIGNING_KEY: "%s"\n' \
-      "$db" "$(pw minio_root)" "$(pw fptchat_bot_token)" "$(pw vault_key)" "$(pw browser_internal_token)" "$(pw kc_admin_client)" "$(pw edge_signing_seed)" \
+    printf 'secrets:\n  AGENTOS_DB_URL: "%s"\n  AGENTOS_S3_ACCESS_KEY: "minioadmin"\n  AGENTOS_S3_SECRET_KEY: "%s"\n  AGENTOS_FPTCHAT_BOT_TOKEN: "%s"\n  AGENTOPS_VAULT_KEY: "%s"\n  BROWSER_WORKER_INTERNAL_TOKEN: "%s"\n  AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET: "%s"\n  AGENTOS_EDGE_SIGNING_KEY: "%s"\n  AGENTOS_EMBED_KEYCLOAK_CLIENT_SECRET: "%s"\n' \
+      "$db" "$(pw minio_root)" "$(pw fptchat_bot_token)" "$(pw vault_key)" "$(pw browser_internal_token)" "$(pw kc_admin_client)" "$(pw edge_signing_seed)" "$embed_secret" \
       > "$SECRETS_DIR/agentos-api.secret.yaml"
     printf 'secrets:\n  AGENTOS_DB_URL: "%s"\n  AGENTOS_S3_ACCESS_KEY: "minioadmin"\n  AGENTOS_S3_SECRET_KEY: "%s"\n  AGENTOPS_VAULT_KEY: "%s"\n  AGENTOS_KEYCLOAK_CLIENT_SECRET_FPTSHOP: "%s"\n  AGENTOS_KEYCLOAK_CLIENT_SECRET_LONG_CHAU: "%s"\n  AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET: "%s"\n  BROWSER_WORKER_INTERNAL_TOKEN: "%s"\n  ANTHROPIC_API_KEY: ""\n  AGENTOS_EDGE_SIGNING_KEY: "%s"\n' \
       "$db" "$(pw minio_root)" "$(pw vault_key)" "$(pw kc_runtime_fptshop)" "$(pw kc_runtime_longchau)" \

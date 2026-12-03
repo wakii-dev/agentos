@@ -216,6 +216,26 @@ describe("nút Dạy việc ở hero Giới thiệu chung (issue #1639)", () => 
   });
 });
 
+// ── U-4 (ui-ux-polish-wave-1): viền ô nhập phải thấy được (WCAG 1.4.11 — thành phần giao diện ≥ 3:1) ──
+describe.each([
+  ["light", LIGHT_BLOCK],
+  ["dark", DARK_BLOCK],
+] as const)("--color-line-field (%s) ≥ 3:1 trên card, card-2, bg — U-4", (_theme, block) => {
+  it("viền ô nhập đủ tương phản với mọi bề mặt ô có thể nằm trên", () => {
+    const field = solid(block, "--color-line-field");
+    for (const surface of ["--color-card", "--color-card-2", "--color-bg"]) {
+      expect(contrast(field, solid(block, surface)), surface).toBeGreaterThanOrEqual(3);
+    }
+  });
+  it("--color-line giữ nguyên là đường kẻ nhạt (không dùng làm viền ô nhập)", () => {
+    expect(contrast(solid(block, "--color-line"), solid(block, "--color-card"))).toBeLessThan(3);
+  });
+});
+describe("nút khoá (U-3): chữ muted đọc được trên nền line-soft", () => {
+  it.each([["light", LIGHT_BLOCK], ["dark", DARK_BLOCK]] as const)("%s ≥ 4.5:1", (_t, block) => {
+    expect(contrast(solid(block, "--color-muted"), solid(block, "--color-line-soft"))).toBeGreaterThanOrEqual(AA_TEXT);
+  });
+});
 // ── portal-shell-layout T-2: theme theo thuộc tính + biến shell ──
 describe("styles.css: theme theo data-theme và biến shell (portal-shell-layout T-2)", () => {
   const count = (re: RegExp) => (CSS.match(re) ?? []).length;

@@ -274,7 +274,8 @@ def _drawn_at(language: str) -> str:
     from services.api.config_tunables import tenant_timezone
 
     moment = datetime.now(ZoneInfo(tenant_timezone())).strftime("%d/%m/%Y %H:%M")
-    return f"Fetched at {moment}" if language == "en" else f"Lấy lúc {moment}"
+    return (f"System checked at {moment}" if language == "en"
+            else f"Thời gian kiểm tra hệ thống {moment}")  # #2661
 
 
 def _pdf_bytes(
@@ -314,7 +315,7 @@ def _pdf_bytes(
     if image and image.info:
         story.append(info_table(info_lines(image, header, language), styles, document.width))
         story.append(Spacer(1, 6))
-    if image:
+    if image and image.show_source_line:
         story.append(Paragraph(escape(source_line(image, _drawn_at(language))), styles["BodyText"]))
         story.append(Spacer(1, 6))
     if report.kind == "extraction":
@@ -421,6 +422,7 @@ def _template_bytes(
         filled = fill_marker_template(
             frame, loader(template), sheet=template.get("sheet"),
             sheet_pattern=template.get("sheet_pattern"), label=label,
+            optional=tuple(template.get("optional_columns") or ()),
         )
     else:
         from .template_writer import fill_template_sheet

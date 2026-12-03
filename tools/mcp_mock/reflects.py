@@ -6,13 +6,14 @@ AFTER the write)::
 
     "reflects": [{"write": "<server>.<tool>",
                   "match": {"<read argument>": "<write argument>", …},
-                  "append": {"<list field of the answer>": <value template>}}]
+                  "append": {"<list field of the answer>": <value template>},
+                  "set": {"<non-list field of the answer>": <value template>}}]
 
 Every write of ``write`` made under the SAME run (``X-AgentOS-Run``) whose arguments equal
 the read's on every ``match`` pair appends the template — ``${<write argument>}`` filled
 from that write's arguments, a string or an object — to the named list field of the answer
 (once; an answer that is a bare JSON array, the aegis list shape, names its list ``items``,
-the hub's name for it). Applied on top of whatever base answer was chosen (mode / record /
+the hub's name for it); ``set`` replaces a non-list field with the filled template (a status the write changes, #2465) — at least one of the two. Applied on top of whatever base answer was chosen (mode / record /
 override / default). No run on the call ⇒ nothing is reflected.
 
 A WRITE tool may declare fixture modes (:data:`UNREFLECTED_MODES_KEY`) under which the write
@@ -109,7 +110,10 @@ def apply_reflects(entry: dict[str, Any], arguments: dict[str, Any], output: Any
             if any(str(arguments.get(mine)) != str(write["arguments"].get(theirs))
                    for mine, theirs in decl["match"].items()):
                 continue
-            for field, template in decl["append"].items():
+            for field, template in (decl.get("set") or {}).items():  # #2465: a changed field
+                if isinstance(output, dict):
+                    output[field] = _fill(template, write["arguments"])
+            for field, template in (decl.get("append") or {}).items():
                 value = _fill(template, write["arguments"])
                 if isinstance(output, list):  # a bare-array answer: its one list
                     target = output
@@ -150,7 +154,8 @@ def check_reflect_targets(server_key: str) -> None:
                 raise MockFixtureError(f"{where}: {decl['write']} is not a write tool")
             inputs = set((other.get("input_schema") or {}).get("properties") or {})
             used = set(decl["match"].values()) | set(
-                _TEMPLATE_RE.findall(json.dumps(decl["append"], ensure_ascii=False)))
+                _TEMPLATE_RE.findall(json.dumps([decl.get("append"), decl.get("set")],
+                                            ensure_ascii=False)))
             unknown = sorted(used - inputs)
             if unknown:
                 raise MockFixtureError(f"{where}: {unknown} are not arguments of "

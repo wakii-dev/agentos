@@ -586,6 +586,15 @@ class RunCreate(BaseModel):
     """
     Repeating a request with the same key returns the first shift.
     """
+    rerun_of: Annotated[str | None, Field(min_length=1)] = None
+    """
+    Re-run this FINISHED shift (spec run-rerun D-1). The server loads it under
+    the same access gate as reading it (404 unknown / 403 not visible / 422
+    another workflow / 409 not finished), checks and freezes the new shift's
+    relative values against that shift's parameter clock, and stamps the link
+    server-side. Inputs are still checked against the current workflow.
+
+    """
 
 
 class RunStep(BaseModel):

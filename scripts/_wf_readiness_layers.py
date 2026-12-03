@@ -76,6 +76,8 @@ class Subject:
     #: findings of ``resolve_usages`` (``skill_ref``)
     usage_findings: list[Finding] = field(default_factory=list)
     where: str = "$.workflow"
+    #: the tenant instance (``${tenant.*}`` bound, hr-12-fptshop-tenant R-2); None = all
+    tenant: str | None = None
 
     @property
     def wf_id(self) -> str:
@@ -91,7 +93,8 @@ class Subject:
 
     def tenants(self) -> list[str]:
         """Install tenants; an uncomputable scope raises (PackShapeError → CLI exit 4)."""
-        return sorted(pack_v2.workflow_scope(self.pack, self.wf_id))
+        return [self.tenant] if self.tenant else sorted(pack_v2.workflow_scope(self.pack,
+                                                                              self.wf_id))
 
 
 def _step_of(where: str) -> str | None:
