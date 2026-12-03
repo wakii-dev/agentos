@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2705 (2026-12-03, AMS; trace TADS-68139): W1-02 1.57.1 — Due date: ngày gốc (ngày tạo + SLA High +7 / Medium +14 / Low +20) rơi đúng Thứ 5 thì dời sang Thứ 5 tuần sau, train_days = ((4 - dt_weekday(base_date)) % 7) or 7 cho High/Medium/Low (đúng công thức gốc của AMS; #2284 để ngày gốc Thứ 5 giữ nguyên là sai, trước đây +0); Critical vẫn = ngày tạo (train_days 0). Ví dụ thật TADS-68139: High tạo 2026-12-03 ⇒ ngày gốc 2026-12-10 (Thứ 5) ⇒ Due date 2026-12-17 (trước đây 2026-12-10). duedate_override, due_write và monitor_only không đổi. Chỉ đổi biểu thức s02e_transform.train_days nên version của workflow khác không đổi; bản 1.56.0 đã seed, bất biến theo version.",
     "#2670 tiếp (2026-12-02, TADS-68103 run_442c9b65a56749e6): W1-01 1.90.0, không đổi nội dung. Trên CI, wf_ams_w1_01.long_chau 1.89.0 đã bị chiếm bởi lần republish từ Portal (sửa bảng ams_confirmers 1.0.2→1.0.3 lúc 10:11Z), bind ams_use_case_keywords 1.30.0; seed !994 thấy 1.89.0 đã có nên giữ bản đó. Nâng version để long_chau publish lại và bind 1.31.0. Lỗi gốc (republish Portal đụng số version của pack, seed bỏ qua im lặng) theo dõi ở issue riêng.",
     "#2670 (2026-12-02, spec ams-sr-13-1, trace TADS-68073 run_e765240c8b5141cb): ams_use_case_keywords 1.31.0 — dòng SR-13.1 «nguồn gửi» + (OTP | SMS | ZNS | tin nhắn) mở rộng thành «nguồn (gửi | phát sinh)» + cùng điều kiện. Phiếu «nhờ kiểm tra nguồn phát sinh OTP … IP đăng nhập» hoà SR-04.1 (khiếu nại 1 + SĐT 0,25) với SR-13.1 (OTP 0,25 + nhận được OTP 1) = 1,25 ⇒ AMS chọn tay; sau sửa SR-13.1 = 2,25. Replay trên 768 ticket W1-01 đã quét trên CI: chỉ TADS-68073 đổi. W1-01 1.89.0 để workflow đã cài bind bảng mới (#2066). Mã UC trong câu chat (sr-13.01) không đổi ở đây (#2618 / #2643).",
     "#2663 (2026-12-02, vận hành VADS-34959; chủ dự án chọn tách từng mục): ams_required_fields 1.6.2 — ba dòng INC-11.1 (order_code, media, ticket_code) thôi dùng chung một câu `ask` (#2091) mà mỗi dòng một câu riêng: «thiếu Mã đơn hàng (ghi dạng «Mã đơn hàng: …»)», «thiếu ảnh hoặc đoạn phim ghi lại sự cố», «thiếu Mã phiếu khám (ghi dạng «Mã phiếu khám: …»)» — ticket có SO + ảnh chỉ thiếu mã phiếu khám thì chỉ bị hỏi mã phiếu khám. Hệ quả đã chốt: requester trả lời thiếu một phần ⇒ W1-01 hỏi tiếp phần còn thiếu, mỗi tập mục còn thiếu một lần (posted_before so nguyên văn; ticket đã bị hỏi bằng câu cũ nhận thêm một câu mới lúc deploy), như INC-08.1 / INC-14.1. W1-01 1.88.3.",
@@ -8300,7 +8301,7 @@
                 },
                 {
                   "as": "train_days",
-                  "expr": "((4 - dt_weekday(col['base_date'])) % 7) if col['priority'] in ['High', 'Medium', 'Low'] else 0"
+                  "expr": "(((4 - dt_weekday(col['base_date'])) % 7) or 7) if col['priority'] in ['High', 'Medium', 'Low'] else 0"
                 },
                 {
                   "as": "due_date_rule",
@@ -10780,7 +10781,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.57.0"
+      "version": "1.57.1"
     },
     {
       "data_classes": [
