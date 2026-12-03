@@ -29,11 +29,24 @@ def _ask(style: str, asks: list[str]) -> str:
 
 
 def test_sr_04_2_asks_start_with_dear_and_other_use_cases_keep_the_old_body():
-    assert _table("ams_ask_styles")["rows"] == [{"use_case": "SR-04.2", "ask_style": "dear"}]
+    assert _table("ams_ask_styles")["rows"] == [
+        {"use_case": "SR-04.2", "ask_style": "dear"},
+        {"use_case": "SR-22.1", "ask_style": "dear_ams"},
+    ]
     a3 = next(r["ask"] for r in _table("ams_required_fields")["rows"]
               if r["use_case"] == "SR-04.2" and r["field"] == "confirmation_approved")
     assert _ask("dear", [a3]) == (f"Dear anh/chị {R}, nhờ Trưởng bộ phận CSKH xác nhận bằng cách "
                                   "comment trực tiếp trên ticket.")
+    sr221_user = next(r for r in _table("ams_required_fields")["rows"]
+                      if r["use_case"] == "SR-22.1" and r["field"] == "user")
+    assert sr221_user["ask"] == "Mã inside / Acc name"
+    sr221 = _derive(W1, "wf_ams_w1_01", "s03b_ask_reasons", {
+        "rules": [sr221_user], "present": [0], "reasons": ["r"],
+        "missing_hit": 1, "styles": _table("ams_ask_styles")["rows"], "use_case": "SR-22.1",
+        "reporter_name": "31184", "mention": R + " ", "key": "TADS-68078", "route_note": ""})
+    assert sr221["ask_body"] == (
+        f"Dear {R}, AMS đã tiếp nhận ticket TADS-68078. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: Mã inside / Acc name.")
+    assert sr221["ask_reporter"] == ""
     assert _ask("", ["thiếu X"]) == (f"{R} AMS đã tiếp nhận ticket TADS-1. Để xử lý tiếp, nhờ "
                                      "anh/chị bổ sung/làm rõ: thiếu X.")
     steps = _steps(W1, "wf_ams_w1_01")

@@ -657,8 +657,8 @@
     },
     {
       "name": "ams_ask_styles",
-      "version": "1.0.0",
-      "description": "Kiểu câu hỏi lại requester của W1-01 theo use case (#2497). ask_style = 'dear' ⇒ «Dear anh/chị [~reporter], <mục cần bổ sung>.» (mỗi mục trong ams_required_fields.ask là một vế câu trọn); use case không có dòng ⇒ khuôn chung «[~reporter] AMS đã tiếp nhận ticket … nhờ anh/chị bổ sung/làm rõ: …». Sửa ở Bảng tra cứu rồi phát hành lại W1-01.",
+      "version": "1.1.0",
+      "description": "Kiểu câu hỏi lại requester của W1-01 theo use case (#2497). ask_style = 'dear' ⇒ «Dear anh/chị [~reporter], <mục cần bổ sung>.»; ask_style = 'dear_ams' ⇒ «Dear [~reporter], AMS đã tiếp nhận ticket … bổ sung/làm rõ: …»; use case không có dòng ⇒ khuôn chung «[~reporter] AMS đã tiếp nhận ticket … nhờ anh/chị bổ sung/làm rõ: …». Sửa ở Bảng tra cứu rồi phát hành lại W1-01.",
       "columns": [
         {
           "name": "use_case",
@@ -673,6 +673,10 @@
         {
           "use_case": "SR-04.2",
           "ask_style": "dear"
+        },
+        {
+          "use_case": "SR-22.1",
+          "ask_style": "dear_ams"
         }
       ]
     },
@@ -4299,10 +4303,10 @@
         {
           "field": "user",
           "label": "mã user thao tác",
-          "pattern": "\\b(?:user|nv|nhan\\s*vien)\\b(?:\\s+(?:thao\\s*tac|tao\\s*don|hoan\\s*tat|tao|sua))*[ \\t\\xa0]*[:#=-]?[ \\t\\xa0]*(?![0-9]{15,}(?![0-9a-z_-]))(?=[a-z0-9._-]*\\d)[a-z0-9._-]{3,}",
+          "pattern": "\\b(?:(?:inside|user|nv|nhan ?vien)(?: (?:thao tac|tao(?: don)?|hoan tat|sua))*[ \\t:#=-]+(?=[\\w.-]*\\d)|acc(?:ount)?(?: name)?(?:[ \\t]*[:#=-][ \\t]*|[ \\t]+(?=[\\w.-]*\\d)))(?!\\d{15,}\\b)[a-z0-9][\\w.-]{2,}",
           "source": "text",
           "use_case": "SR-22.1",
-          "ask": "",
+          "ask": "Mã inside / Acc name",
           "tier": ""
         },
         {
@@ -5071,7 +5075,7 @@
           "tier": ""
         }
       ],
-      "version": "1.7.0"
+      "version": "1.7.1"
     },
     {
       "name": "ams_line_evidence",
@@ -6612,11 +6616,11 @@
                 },
                 {
                   "as": "ask_body",
-                  "expr": "('Dear anh/chị' + ((' ' + col['dear_who']) if col['dear_who'] != '' else '') + ', ' + col['ask_text'] + '.') if col['ask_style'] == 'dear' else (cell_text(col['mention']) + 'AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note']))"
+                  "expr": "('Dear anh/chị' + ((' ' + col['dear_who']) if col['dear_who'] != '' else '') + ', ' + col['ask_text'] + '.') if col['ask_style'] == 'dear' else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])) if col['ask_style'] == 'dear_ams' else (cell_text(col['mention']) + 'AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])))"
                 },
                 {
                   "as": "ask_reporter",
-                  "expr": "'' if col['ask_style'] == 'dear' else cell_text(map_value('reporter_name', col, ''))"
+                  "expr": "'' if col['ask_style'] in ['dear', 'dear_ams'] else cell_text(map_value('reporter_name', col, ''))"
                 }
               ]
             },
@@ -7436,7 +7440,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.91.0"
+      "version": "1.91.1"
     },
     {
       "data_classes": [

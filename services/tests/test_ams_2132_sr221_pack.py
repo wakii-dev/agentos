@@ -91,7 +91,7 @@ def test_a_fragment_carried_verbatim_equal_to_the_generator_long_chau_only():
     assert json.dumps(_wf(), ensure_ascii=False, indent=2) == json.dumps(gen, ensure_ascii=False, indent=2)
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert (_wf()["version"], _wf()["status"]) == ("1.4.4", "published")  # 1.4.4: bỏ dòng «Giờ xác nhận thu tiền» trên ảnh bằng chứng (giữ «Giờ hoàn tất»); 1.4.3: trạng thái tiếng Việt (Completed → Hoàn tất), bỏ «Giờ chốt đơn» và dòng Nguồn/Lấy lúc trên ảnh (table_evidence_image@1.3.0 show_source_line=false); 1.4.2: missing_info / info_incomplete reply_only + reply_text «Dear [~reporter], nhờ anh/chị bổ sung thêm thông tin còn thiếu: ...»; 1.4.1: fallback lấy mã đơn 23 số duy nhất từ text/comment khi input order_code rỗng/chưa hợp lệ; 1.4.0: #2543 Dear @Assignee (ams_team_pic) + bỏ comment 2 (reply_result/reply_cause rỗng mọi nhánh); 1.3.0: FB-0055 comment Bước 5 theo mẫu AMS; 1.2.2: «Tra log» không trỏ bảng; 1.2.1: rà độc lập (ảnh / phiếu «chỉ lần cuối mỗi bước»); 1.2.0: Monitor chọn khi chạy + comment #2474 (#2502); 1.1.1: assignee_team (#2485); 1.1.0: reply_* + evidence_ref (#2132)
+    assert (_wf()["version"], _wf()["status"]) == ("1.4.5", "published")  # 1.4.5: nhận thêm Mã inside / Acc name (ams_required_fields 1.7.1) và hỏi lại «Mã inside / Acc name»; 1.4.4: bỏ dòng «Giờ xác nhận thu tiền» trên ảnh bằng chứng (giữ «Giờ hoàn tất»); 1.4.3: trạng thái tiếng Việt (Completed → Hoàn tất), bỏ «Giờ chốt đơn» và dòng Nguồn/Lấy lúc trên ảnh (table_evidence_image@1.3.0 show_source_line=false); 1.4.2: missing_info / info_incomplete reply_only + reply_text «Dear [~reporter], nhờ anh/chị bổ sung thêm thông tin còn thiếu: ...»; 1.4.1: fallback lấy mã đơn 23 số duy nhất từ text/comment khi input order_code rỗng/chưa hợp lệ; 1.4.0: #2543 Dear @Assignee (ams_team_pic) + bỏ comment 2 (reply_result/reply_cause rỗng mọi nhánh); 1.3.0: FB-0055 comment Bước 5 theo mẫu AMS; 1.2.2: «Tra log» không trỏ bảng; 1.2.1: rà độc lập (ảnh / phiếu «chỉ lần cuối mỗi bước»); 1.2.0: Monitor chọn khi chạy + comment #2474 (#2502); 1.1.1: assignee_team (#2485); 1.1.0: reply_* + evidence_ref (#2132)
     assert _wf()["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert [s["id"] for s in _wf()["definition"]["steps"]] == STEPS
     assert not [s for s in _wf()["definition"]["steps"] if s["type"] == "approval"]
@@ -249,15 +249,42 @@ def _ticket_facts(text: str) -> dict:
 @pytest.mark.parametrize("text,code", [
     ("Mã user thao tác: NV-MOCK-2103.", "nv-mock-2103"),       # the trailing dot is not part of the code
     ("Nhờ kiểm tra user 106119 đã thu tiền đơn", "106119"),
+    ("Mã inside: 00017", "00017"),
+    ("Mã inside : 42113", "42113"),
+    ("Acc name: MoHN2", "mohn2"),
+    ("Acc name : baobtg", "baobtg"),
+    ("Account: nv.mau21", "nv.mau21"),
+    ("Acc name MoHN2", "mohn2"),
     ("Mong muốn: xác nhận user thao tác", ""),                 # a label without a code is no code
     ("Không nêu mã ai.", ""),
+    ("nhờ anh/chị bổ sung/làm rõ: Mã inside / Acc name.", ""),
+    ("Acc name: ", ""),
+    ("Mã inside:", ""),
     # review F-2: the 23-digit order code after «user tạo đơn» is not a user code (AD-3: unsure ⇒ no code)
     # review F-2: mã đơn 23 số đứng sau «user tạo đơn» không phải mã user (AD-3: không chắc ⇒ không có mã)
     ("Nhờ check user tạo đơn 99001000000000000002101 lúc 08:05.", ""),
     ("Đơn 99001000000000000002101, user tạo 99001000000000000002101.", ""),
+    ("Mã inside: 99001000000000000002101", ""),
+    ("Acc name: 99001000000000000002101", ""),
 ])
 def test_the_asked_user_is_the_code_written_in_the_ticket(text, code):
     assert _ticket_facts(text)["asked_user"] == code
+
+
+@pytest.mark.parametrize("comment,want_raw,want_norm", [
+    ("Mã inside: 00017", "00017", "00017"),
+    ("Acc name: MoHN2", "MoHN2", "mohn2"),
+    ("Acc name: baobtg", "baobtg", "baobtg"),
+])
+def test_ma_inside_or_acc_name_in_comment_satisfies_user_field(comment, want_raw, want_norm):
+    """1.4.5: supplying either «Mã inside: ...» or «Acc name: ...» in a follow-up comment
+    satisfies SR-22.1's required user field and populates asked_user / asked_raw."""
+    desc = "Mô tả hành động: nhân viên tạo đơn.\nMong muốn: xác nhận"
+    missing_before = _facts(desc, order_code="99001000000000000002101")
+    assert "mã user thao tác" in missing_before["missing"] and missing_before["complete"] == 0
+    got = _facts(desc, order_code="99001000000000000002101", comments=[{"author": "nv.mau21", "body": comment}])
+    assert got["complete"] == 1 and got["missing"] == []
+    assert (got["asked_raw"], got["asked_user"]) == (want_raw, want_norm)
 
 
 def test_an_order_code_after_a_user_label_leaves_the_user_field_missing():
@@ -339,7 +366,7 @@ def test_w1_routes_fields_and_dispatch_carry_sr_22_1():
     act = next(s for s in w01["definition"]["steps"] if s["id"] == "s07c_action")
     # 1.38.0 / keywords 1.9.0: ci shipped 1.37.0 / 1.8.0 with the SR-22.2 voucher row (review F-1)
     # 1.38.0 / keywords 1.9.0: ci đã ship 1.37.0 / 1.8.0 có dòng voucher SR-22.2 (review F-1)
-    assert WF in act["params"]["allowed_targets"] and w01["version"] == "1.91.0"  # #2579: W1-01 1.91.0 (INC-12.2 route 1.18.0, fields 1.34.0); #2536: W1-01 1.87.0 (INC-24.1 route 1.17.0, keywords 1.28.0, fields 1.32.0, ams_required_fields 1.5.0, allowed target); #2321: W1-01 1.82.0 (INC-02.1 published: five FADS keyword rows, keywords 1.25.0, allowed target); 2559: W1-01 1.81.0 (route readiness); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2377: SR-24.01 image row (ghép ci); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414; #2375; #2394 rebind; #2321 INC-02.1 fields row; #2302 INC-12.3 route / keywords / INC-12.x fields (ci sync); #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5 (s06_chat_confirm); #2025 W1-01 1.47.1 (+ INC-06.1 target), then #2332 fields_plan@1.1.0, then #2333 s03r_required; #2205 (+ wf_ams_sr_24_1 target, above ci 1.46.1); #2293 route INC-13.1; #2275 library-ams-intake; #2219 monitor chosen (fields 1.19.0); #2177 monitor chosen (fields 1.18.0); #2263 SR-05.1 (fields 1.17.0); #2090 monitor chosen; #2259 (s07e/s07f single_card); #2253; #2091; #2218; #2171; #2190; #2192; #2160
+    assert WF in act["params"]["allowed_targets"] and w01["version"] == "1.91.1"  # #2579: W1-01 1.91.0 (INC-12.2 route 1.18.0, fields 1.34.0); #2536: W1-01 1.87.0 (INC-24.1 route 1.17.0, keywords 1.28.0, fields 1.32.0, ams_required_fields 1.5.0, allowed target); #2321: W1-01 1.82.0 (INC-02.1 published: five FADS keyword rows, keywords 1.25.0, allowed target); 2559: W1-01 1.81.0 (route readiness); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2377: SR-24.01 image row (ghép ci); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414; #2375; #2394 rebind; #2321 INC-02.1 fields row; #2302 INC-12.3 route / keywords / INC-12.x fields (ci sync); #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5 (s06_chat_confirm); #2025 W1-01 1.47.1 (+ INC-06.1 target), then #2332 fields_plan@1.1.0, then #2333 s03r_required; #2205 (+ wf_ams_sr_24_1 target, above ci 1.46.1); #2293 route INC-13.1; #2275 library-ams-intake; #2219 monitor chosen (fields 1.19.0); #2177 monitor chosen (fields 1.18.0); #2263 SR-05.1 (fields 1.17.0); #2090 monitor chosen; #2259 (s07e/s07f single_card); #2253; #2091; #2218; #2171; #2190; #2192; #2160
     assert _w1_table("ams_use_case_keywords")["version"] == "1.31.0"  # #2536 INC-24.1 (routes 1.17.0, keywords 1.28.0 two TADS rows, fields 1.32.0); #2321 INC-02.1 five FADS rows (1.25.0); #2389: INC-02.2 three FADS rows (1.16.0); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2302 INC-12.3 rows (ci sync, above 1.13.0); #2205: + SR-24.01 keyword rows (ci 1.11.0); #2293 INC-13.1 «compare báo cáo quỹ»; #2253 INC-20.1 rows → INC-03.1
     assert any(r["use_case"] == "SR-22.2" and r["all_of"][0] == "(?i)voucher" and r["project"] == "TADS"
                for r in _w1_table("ams_use_case_keywords")["rows"])  # the #2090 row survived the merge
@@ -671,14 +698,14 @@ def test_missing_info_and_info_incomplete_send_reply_only_tagging_reporter():
     assert all_missing["handoff_reply_only"] is True
     assert all_missing["handoff_reply_text"] == (
         "Dear [~baobtg], nhờ anh/chị bổ sung thêm thông tin còn thiếu: "
-        "Mã đơn hàng, Mô tả hành động thao tác trên đơn, User thao tác, Mong muốn.")
+        "Mã đơn hàng, Mô tả hành động thao tác trên đơn, Mã inside / Acc name, Mong muốn.")
 
     incomplete = _step5(
         check_id="info_incomplete", code_valid=1, reporter_name="nv.mau21",
         missing=["mã user thao tác"])
     assert incomplete["handoff_reply_only"] is True
     assert incomplete["handoff_reply_text"] == (
-        "Dear [~nv.mau21], nhờ anh/chị bổ sung thêm thông tin còn thiếu: User thao tác.")
+        "Dear [~nv.mau21], nhờ anh/chị bổ sung thêm thông tin còn thiếu: Mã inside / Acc name.")
 
     no_reporter = _step5(check_id="missing_info", code_valid=0, missing=[], reporter_name="")
     assert no_reporter["handoff_reply_text"] == (
