@@ -786,6 +786,29 @@
               "positionSalary": 4812000,
               "contractNumber": null,
               "currentContractStartDate": null
+            },
+            {
+              "employeeCode": "INS-MOCK-01",
+              "employeeName": "Người Tạo Mẫu",
+              "companyStartDate": "03/11/2026",
+              "currentContract": null,
+              "currentContractEndDate": null,
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 99 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-INS01",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****001",
+              "fptEmail": "nguoi.tao.mau@example.com",
+              "jobCode": "JD-MOCK-01",
+              "fptLevel": "2.1N",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-INS01",
+              "employeeRecordNumber": "0",
+              "positionSalary": 4812000,
+              "contractNumber": null,
+              "currentContractStartDate": null
             }
           ]
         },

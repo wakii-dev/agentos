@@ -5154,7 +5154,7 @@
             "advanced": false,
             "label": "File quy đổi FPT Shop (4 sheet)",
             "name": "hdld_mapping",
-            "note": "File của BU gồm sheet 'Pháp nhân' (tên tổ chức, hậu tố, kiểu tên tài liệu), 'Hợp đồng' (pháp nhân, mã → ký hiệu, mẫu Agent, form eContract, thời hạn, chặn 2 HĐ), 'Rule warning HĐ' (HĐ hiện tại → nhóm được ký tiếp) và 'Chức danh' (pháp nhân + mã chức danh → người ký, người đóng dấu). Sửa luật = lưu bản mới của file này.",
+            "note": "File của BU gồm sheet 'Pháp nhân' (tên tổ chức, hậu tố, kiểu tên tài liệu), 'Hợp đồng' (pháp nhân, mã → ký hiệu, mẫu Agent, form eContract, thời hạn, chặn 2 HĐ), 'Rule warning HĐ' (HĐ hiện tại → nhóm được ký tiếp) và 'Chức danh' (pháp nhân + mã chức danh → người ký, người đóng dấu, người được CC 1). Sửa luật = lưu bản mới của file này.",
             "owner": "HR QHLĐ",
             "provenance": "synthetic",
             "required": true,
@@ -5287,14 +5287,6 @@
                 {
                   "as": "nguoi_tao",
                   "expr": "regex_extract(cell_text(ma_nguoi_tao), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
-                },
-                {
-                  "as": "cc_ten",
-                  "expr": "''"
-                },
-                {
-                  "as": "cc_email",
-                  "expr": "''"
                 }
               ]
             },
@@ -5302,7 +5294,7 @@
               "skill_id": "column_derive",
               "version": "1.1.0"
             },
-            "title": "Mã nhân viên người tạo HĐ (người chạy lượt này) và cột người được CC (để trống)",
+            "title": "Mã nhân viên người tạo HĐ (người chạy lượt này)",
             "type": "ai_generated"
           },
           {
@@ -5505,6 +5497,109 @@
               "version": "1.1.0"
             },
             "title": "Đọc hồ sơ nhân viên của cả đợt từ Inside (aegis ict-hr-profile, một lần)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00_run_inputs"
+            ],
+            "id": "s03b_creator_inside",
+            "params": {
+              "employee_codes": "${s00_run_inputs.rows_derived.*.nguoi_tao}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_hr_profile_get_employee_profiles_by_codes",
+              "version": "1.1.0"
+            },
+            "title": "Đọc hồ sơ Inside của người chạy lượt này (người tạo HĐ = người được CC 2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00_run_inputs",
+              "s03b_creator_inside"
+            ],
+            "id": "s03c_creator_join",
+            "inputs": {
+              "reference": "${s03b_creator_inside.items}",
+              "rows": "${s00_run_inputs.rows_derived}"
+            },
+            "params": {
+              "left_on": [
+                "nguoi_tao"
+              ],
+              "right_on": [
+                "employeeCode"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "title": "Gắn hồ sơ Inside vào mã người tạo HĐ",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03c_creator_join"
+            ],
+            "id": "s03d_creator_cc",
+            "inputs": {
+              "rows": "${s03c_creator_join.rows_mapped}"
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "cc2_ten",
+                  "expr": "join_text([upper_text(w[0:1]) & w[1:] for w in split_text(fold_text(cell_text(employeeName)), ' ')], ' ')"
+                },
+                {
+                  "as": "cc2_email",
+                  "expr": "regex_extract(cell_text(fptEmail), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.1.0"
+            },
+            "title": "Người được CC 2 = người tạo HĐ: họ tên Inside không dấu, email FPT",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03d_creator_cc"
+            ],
+            "id": "s03e_creator_cols",
+            "inputs": {
+              "rows": "${s03d_creator_cc.rows_derived}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "k",
+                  "field": "k"
+                },
+                {
+                  "as": "nguoi_tao",
+                  "field": "nguoi_tao"
+                },
+                {
+                  "as": "cc2_ten",
+                  "field": "cc2_ten"
+                },
+                {
+                  "as": "cc2_email",
+                  "field": "cc2_email"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Mã người tạo HĐ và người được CC 2 (một dòng)",
             "type": "ai_generated"
           },
           {
@@ -5890,7 +5985,9 @@
                 "Số ủy quyền",
                 "Email người ký",
                 "Người đóng dấu 1",
-                "Email người đóng dấu 1"
+                "Email người đóng dấu 1",
+                "Người CC 1",
+                "Email người CC 1"
               ],
               "sheet": "Chức danh",
               "text_columns": [
@@ -5971,6 +6068,14 @@
                 {
                   "as": "cd_email_dong_dau_1",
                   "field": "Email người đóng dấu 1"
+                },
+                {
+                  "as": "cd_cc1_ten",
+                  "field": "Người CC 1"
+                },
+                {
+                  "as": "cd_cc1_email",
+                  "field": "Email người CC 1"
                 }
               ]
             },
@@ -5978,7 +6083,7 @@
               "skill_id": "template_columns_select",
               "version": "1.0.1"
             },
-            "title": "Sheet Chức danh: tên làm việc",
+            "title": "Sheet Chức danh: tên làm việc (người ký, người đóng dấu, người được CC 1)",
             "type": "ai_generated"
           },
           {
@@ -6137,11 +6242,11 @@
           {
             "depends_on": [
               "s05e_join_job_title",
-              "s00_run_inputs"
+              "s03e_creator_cols"
             ],
             "id": "s05f_join_run_inputs",
             "inputs": {
-              "reference": "${s00_run_inputs.rows_derived}",
+              "reference": "${s03e_creator_cols.rows_templated}",
               "rows": "${s05e_join_job_title.rows_mapped}"
             },
             "params": {
@@ -6156,7 +6261,7 @@
               "skill_id": "table_lookup",
               "version": "1.0.0"
             },
-            "title": "Gắn mã người tạo HĐ và cột người được CC (để trống) vào từng dòng",
+            "title": "Gắn mã người tạo HĐ và người được CC 2 (người tạo) vào từng dòng",
             "type": "ai_generated"
           },
           {
@@ -6567,6 +6672,34 @@
                   ],
                   "id": "e_nguoi_tao",
                   "reason": "Không có mã nhân viên của người chạy lượt này (Tên tài liệu bắt đầu bằng mã người tạo HĐ): đăng nhập AgentOS bằng SSO công ty rồi chạy lại",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "nguoi_tao",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "mau_agent",
+                      "op": "in",
+                      "value": [
+                        "HDLD12T",
+                        "HDLD36T",
+                        "HDKXD",
+                        "PL CHUC DANH",
+                        "PL BO NHIEM"
+                      ]
+                    },
+                    {
+                      "column": "cc2_email",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "e_cc2",
+                  "reason": "Không đọc được họ tên / email FPT của người chạy lượt này trên Inside — người được CC 2 là người tạo HĐ: kiểm hồ sơ Inside của người chạy rồi chạy lại",
                   "severity": "error"
                 },
                 {
@@ -8940,11 +9073,19 @@
                 },
                 {
                   "as": "to_chuc_ten_nguoi_duoc_cc",
-                  "field": "cc_ten"
+                  "field": "cd_cc1_ten"
                 },
                 {
                   "as": "to_chuc_email_nguoi_duoc_cc",
-                  "field": "cc_email"
+                  "field": "cd_cc1_email"
+                },
+                {
+                  "as": "to_chuc_ten_nguoi_duoc_cc_2",
+                  "field": "cc2_ten"
+                },
+                {
+                  "as": "to_chuc_email_nguoi_duoc_cc_2",
+                  "field": "cc2_email"
                 },
                 {
                   "as": "ten_ca_nhan",
@@ -9189,11 +9330,19 @@
                 },
                 {
                   "as": "to_chuc_ten_nguoi_duoc_cc",
-                  "field": "cc_ten"
+                  "field": "cd_cc1_ten"
                 },
                 {
                   "as": "to_chuc_email_nguoi_duoc_cc",
-                  "field": "cc_email"
+                  "field": "cd_cc1_email"
+                },
+                {
+                  "as": "to_chuc_ten_nguoi_duoc_cc_2",
+                  "field": "cc2_ten"
+                },
+                {
+                  "as": "to_chuc_email_nguoi_duoc_cc_2",
+                  "field": "cc2_email"
                 },
                 {
                   "as": "ten_ca_nhan",
@@ -9418,11 +9567,19 @@
                 },
                 {
                   "as": "to_chuc_ten_nguoi_duoc_cc",
-                  "field": "cc_ten"
+                  "field": "cd_cc1_ten"
                 },
                 {
                   "as": "to_chuc_email_nguoi_duoc_cc",
-                  "field": "cc_email"
+                  "field": "cd_cc1_email"
+                },
+                {
+                  "as": "to_chuc_ten_nguoi_duoc_cc_2",
+                  "field": "cc2_ten"
+                },
+                {
+                  "as": "to_chuc_email_nguoi_duoc_cc_2",
+                  "field": "cc2_email"
                 },
                 {
                   "as": "ten_ca_nhan",
@@ -9623,11 +9780,19 @@
                 },
                 {
                   "as": "to_chuc_ten_nguoi_duoc_cc",
-                  "field": "cc_ten"
+                  "field": "cd_cc1_ten"
                 },
                 {
                   "as": "to_chuc_email_nguoi_duoc_cc",
-                  "field": "cc_email"
+                  "field": "cd_cc1_email"
+                },
+                {
+                  "as": "to_chuc_ten_nguoi_duoc_cc_2",
+                  "field": "cc2_ten"
+                },
+                {
+                  "as": "to_chuc_email_nguoi_duoc_cc_2",
+                  "field": "cc2_email"
                 },
                 {
                   "as": "ten_ca_nhan",
@@ -9880,11 +10045,19 @@
                 },
                 {
                   "as": "to_chuc_ten_nguoi_duoc_cc",
-                  "field": "cc_ten"
+                  "field": "cd_cc1_ten"
                 },
                 {
                   "as": "to_chuc_email_nguoi_duoc_cc",
-                  "field": "cc_email"
+                  "field": "cd_cc1_email"
+                },
+                {
+                  "as": "to_chuc_ten_nguoi_duoc_cc_2",
+                  "field": "cc2_ten"
+                },
+                {
+                  "as": "to_chuc_email_nguoi_duoc_cc_2",
+                  "field": "cc2_email"
                 },
                 {
                   "as": "ten_ca_nhan",
@@ -10093,7 +10266,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.6.1"
+      "version": "1.7.0"
     }
   ]
 }
