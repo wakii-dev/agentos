@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cowork app builds — macOS · iOS · Android · Windows qua Jenkins</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Cowork app builds — macOS · iOS · Android · Windows qua Jenkins</h1>
+  <div class="sub">Spec slug <code>cowork-app-builds</code> · Owner B (Builder) · Born 2026-11-25 · Gate <span class="gate">CHỜ APPROVE</span> · Tracker: GitLab issue <a href="https://git2.fptshop.com.vn/frt-public-projects/aix-bo/agentos/-/work_items/2462">#2462</a> (milestone <code>cowork-app-builds</code>) · Nối tiếp <code>cowork-release-pipeline</code> (#1960)</div>
+
+  <!-- ═════════ CHANGELOG ═════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-25</td><td>Bản nháp đầu. Viết trên <code>origin/ci</code> <code>d2a650bd</code>. Gom hai session Kiro (<code>sess_8c1b44d2</code> spike mobile, <code>sess_89a71a65</code> prod build) + quyết định B trong chat: <i>"tôi chỉ build app macos/desktop/ios/android thôi"</i>, <i>"đầu ra là có thể host lên app.frt.vn các môi trường"</i>, <i>"viết pipeline jenkins"</i>. <span class="gate">CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-11-25</td><td>B trả lời OQ: OQ-0 issue mới #2462 · OQ-2 <code>oshin.frt.vn</code> · OQ-6 Android SDK đã có trên agent · OQ-7 có uat (realm <code>ain-uat</code> trên <code>ci-keycloak.frt.vn</code> đã kiểm 200; host uat chưa biết) · OQ-1, OQ-4 đang chờ · OQ-3 B: "file dmg tôi login được rồi" (macOS) — iOS/Android chưa thử, giữ đề xuất tách spec.</td></tr>
+      <tr><td>2026-12-02</td><td>Windows: B đã có USB token SafeNet nhưng <b>không có máy Windows</b>. Spike build chéo trên Mac (<code>tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis</code>, kênh <code>ci</code>, chưa ký) ra <code>RAI Cowork_0.1.21_x64-setup.exe</code> (sha256 <code>bbbfebb6…e3b5c1</code>); kiểm trên Mac (PE x64, chỉ import DLL hệ thống, config ci nhúng đúng, bộ cài đủ file, hook NSIS vào) và <b>B cài được trên máy Windows</b>. ⇒ R-6 đổi: Windows build chéo trên <code>MacStudio-iOS-Agent</code>, không cần agent Windows. Cách ký trên Mac đang hỏi hỗ trợ SafeNet (OQ-4).</td></tr>
+      <tr><td>2026-12-03</td><td>B: <i>"build bằng máy mac os được nên chắc là viết pipeline chung với macos được, tách pipeline riêng đi rồi request IT thêm job"</i>, tham khảo job <code>MacOS-cowork-release-ci</code> (không sửa). ⇒ Windows thành <b>job riêng</b> <code>Windows-cowork-release-ci</code> (§Design 7), cùng agent Mac, cùng khuôn 5 stage với <code>infra/jenkins/cowork-release-ci.Jenkinsfile</code>, publish feed ci <code>windows-x86_64</code>. Token SafeNet đã đọc được trên Mac (SAC macOS, <code>libeTPkcs11.dylib</code> universal arm64): cert OV GlobalSign GCC R45 CodeSigning CA 2020, chủ thể Công ty CP Bán lẻ Kỹ thuật số FPT, hạn 18/11/2027. Hỗ trợ SafeNet cho timestamp <code>http://timestamp.globalsign.com/tsa/r45standard</code>. Ký thử bằng jsign chưa chạy (chờ B nhập PIN).</td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════ CONTEXT ═════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Mục tiêu:</b> một job Jenkins build ra <b>file cài đã ký</b> của RAI Cowork (<code>apps/cowork</code>, Tauri 2) cho 4 nền tảng, theo kênh <code>ci</code> / <code>uat</code> / <code>prod</code>, rồi đẩy lên <code>app.frt.vn</code> để người dùng tải. <b>Không</b> deploy backend, <b>không</b> dựng feed updater trên prod, <b>không</b> sửa chart.</p>
+    <h3>Hiện trạng (đã kiểm 2026-11-25)</h3>
+    <table>
+      <tr><th>Nền tảng</th><th>Có</th><th>Thiếu</th></tr>
+      <tr><td>macOS</td><td>Job <code>cowork-release-ci</code> (<code>infra/jenkins/cowork-release-ci.Jenkinsfile</code>) + <code>scripts/ci/cowork-macos-build.sh</code>, đã merge vào <code>ci</code>/<code>main</code>. Bản <code>RAI Cowork_0.1.21_aarch64.dmg</code> (10/11) ký Developer ID <code>44KB27KZ38</code>; <code>spctl</code>: <i>rejected — Unnotarized Developer ID</i>.</td><td><code>cowork-macos-build.sh</code> gọi cứng <code>--channel ci</code>; chưa notarize; <code>prod.json</code>/<code>uat.json</code> còn placeholder.</td></tr>
+      <tr><td>iOS</td><td>Spike <code>tmp/wt-mobile-spike</code> (detached <code>8a159bef</code>, KHÔNG commit): chạy trên simulator, hiện màn đăng nhập, gọi được <code>ci-agentos.frt.vn</code>. Cert <code>iPhone Distribution</code> (Enterprise In-House, hết hạn 17/05/2027) + 3 profile DIS theo kênh.</td><td><code>gen/apple</code> chưa có trên <code>ci</code>; 6 bản vá spike; <code>.xcarchive</code> rỗng, <code>ExportOptions</code> = <code>debugging</code> ⇒ chưa có <code>.ipa</code>. Đăng nhập SSO dùng loopback <code>127.0.0.1</code> (<code>auth.rs:333</code>) — gần như chắc không chạy trên iOS (chưa thử).</td></tr>
+      <tr><td>Android</td><td>Chỉ icon (<code>src-tauri/icons/android/</code>). SDK/NDK 27.2/JDK 17 trên máy dev.</td><td>Toàn bộ: <code>gen/android</code>, kho token (keyring), keystore ký. APK trong <code>~/Downloads</code> là app "Orca" (<code>com.stably.orca.mobile</code>), không phải Cowork.</td></tr>
+      <tr><td>Windows</td><td><code>scripts/cowork/build-windows.ps1</code> (NSIS, hook <code>COWORK_WINDOWS_SIGN_COMMAND</code>, uat/prod bắt buộc Authenticode Valid).</td><td>USB token SafeNet đã nhận. Không có máy Windows → build chéo trên Mac đã chạy được (spike 2026-12-02, B cài thử OK); chưa ký.</td></tr>
+    </table>
+    <h3>Prod AgentOS mà Cowork prod bám theo</h3>
+    <ul>
+      <li>Host <code>oshin.frt.vn</code> (B chốt 18/11; <code>/api/healthz</code> 200). DevOps đang dựng <code>agentos.frt.vn</code> (chưa phân giải).</li>
+      <li>Keycloak <code>https://keycloak.frt.vn/realms/ain-prod</code>; client <code>rai-cowork</code> đã có (Keycloak trả "Invalid redirect_uri", không phải "Client not found").</li>
+      <li>Luồng: MR <code>ci</code> → <code>main</code>; job prod chỉ chạy từ <code>main</code> protected, có bước duyệt tay trước khi tác động (<code>.gitlab/ci/prod-cd.yml</code>). Job này áp cùng khuôn.</li>
+    </ul>
+    <p><b>Harness (G0):</b> việc thuộc component <b>AgentOps / Orchestration (release)</b> + <b>Security</b> (khoá ký). Không có LLM.</p>
+  </section>
+
+  <!-- ═════════ REQUIREMENTS ═════════ -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Một job Jenkins</b> <code>cowork-app-build</code> build theo tham số <code>CHANNEL</code> ∈ {ci, uat, prod} và chọn nền tảng (<code>BUILD_MACOS</code> / <code>BUILD_IOS</code> / <code>BUILD_ANDROID</code> / <code>BUILD_WINDOWS</code>).</td><td>Build with Parameters như các job công ty (không webhook). Nền tảng không chọn ⇒ stage skip. <code>disableConcurrentBuilds</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Nhánh theo kênh, giống prod AgentOS.</b></td><td><code>ci</code>/<code>uat</code> chỉ từ nhánh <code>ci</code>; <code>prod</code> chỉ từ <code>main</code> + bước <code>input</code> có <code>submitter</code> trước khi đẩy lên <code>app.frt.vn</code>. Sai nhánh ⇒ <code>release_branch_mismatch</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>macOS</b>: <code>.dmg</code> ký Developer ID cho đúng kênh; notarize khi bật.</td><td><code>cowork-macos-build.sh --channel &lt;c&gt;</code>; <code>codesign -dvv</code> = <code>vn.frt.raicowork[.c]</code>; <code>NOTARIZE=1</code> ⇒ <code>spctl -a</code> accepted + ticket stapled, không thì fail <code>notarize_not_confirmed</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>iOS</b>: <code>.ipa</code> ký <b>Enterprise In-House</b> + <code>manifest.plist</code> (cài qua <code>itms-services://</code>).</td><td>Project <code>gen/apple</code> commit; 6 bản vá spike thành code thật; kênh truyền vào bước Xcode "Build Rust Code"; <code>.ipa</code> có <code>embedded.mobileprovision</code> <code>ProvisionsAllDevices=true</code>, bundle id đúng kênh; cài lên 1 iPhone thật mở được app.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Android</b>: <code>.apk</code> (+ <code>.aab</code>) ký bằng keystore release của công ty.</td><td><code>gen/android</code> commit; build không lỗi trên agent; <code>apksigner verify</code> OK với cert keystore release; app mở được trên 1 máy thật.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Windows</b> — job Jenkins riêng <code>Windows-cowork-release-ci</code>: <code>-setup.exe</code> ký Authenticode bằng cert trên USB token, publish feed ci <code>windows-x86_64</code> (§Design 7).</td><td>Build chéo trên <code>MacStudio-iOS-Agent</code>: <code>tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis</code> (công cụ: <code>nsis</code>, <code>llvm</code>, <code>lld</code>, <code>cargo-xwin</code>). Ký qua <code>bundle.windows.signCommand</code> (<code>%1</code>) bằng token cắm vào Mac Studio — công cụ (jsign / osslsigncode + PKCS#11 SafeNet macOS) chờ OQ-4. Chữ ký kiểm bằng <code>osslsigncode verify</code> = OK, publisher FPT DIGITAL RETAIL. Chưa ký được ⇒ chỉ kênh ci build <i>unsigned</i>; uat/prod từ chối.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-7</td><td><b>Bí mật ký chỉ ở Jenkins credentials</b>, bind bằng <code>withCredentials</code> trong đúng stage cần, dọn sạch sau.</td><td>p12/profile iOS import vào <b>keychain tạm</b> mỗi lần build rồi xoá; keystore Android ghi vào thư mục tạm 0700 rồi xoá; <code>--cleanup</code> fail-loud nếu còn file khoá / keychain tạm. Không <code>set -x</code>, không echo giá trị.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>Kênh prod có giá trị thật.</b></td><td><code>prod.json</code>: <code>core_base_url</code> = <code>https://oshin.frt.vn/api</code>, <code>oidc_issuer</code> = <code>https://keycloak.frt.vn/realms/ain-prod</code>, khoá updater minisign prod mới (pubkey trong file, private key ở credential <code>cowork-updater-key-prod</code>). Host theo OQ-2.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>Đầu ra đẩy lên <code>app.frt.vn</code></b> theo môi trường.</td><td>Stage <code>publish app.frt.vn</code> upload mọi file của lần chạy kèm version/kênh; mặc định <code>PUBLISH=0</code> (chỉ archive trên Jenkins). <b>Chặn bởi</b> OQ-1 (cách upload).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>Bằng chứng mỗi lần chạy.</b></td><td><code>out/app-build-evidence.json</code>: commit, kênh, người bấm, mỗi file → sha256, bundle id, version, loại chữ ký; archive trên Jenkins 30 ngày (prod 365).</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+    <h3>Ngoài phạm vi</h3>
+    <ul>
+      <li>Feed auto-update trên prod (<code>/cowork/updates</code>, <code>cowork-updates</code> Service) — job <code>cowork-release-ci</code> giữ nguyên cho kênh ci.</li>
+      <li>Thiết kế lại đăng nhập mobile (deep link + <code>ASWebAuthenticationSession</code> / Custom Tabs) và tính năng riêng cho điện thoại ⇒ spec riêng <code>cowork-mobile-auth</code> (OQ-3).</li>
+      <li>App Store / TestFlight / Google Play.</li>
+    </ul>
+  </section>
+
+  <!-- ═════════ DESIGN ═════════ -->
+  <h2>Design</h2>
+  <section class="card">
+    <h3>1. Luồng job</h3>
+    <div class="diagram">
+      <div class="flabel">Agent MacStudio-iOS-Agent (một workspace, tuần tự)</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">0 · guard</span><span class="d">kênh ↔ nhánh (R-2)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">1 · checks</span><span class="d">cowork-tauri-checks.sh</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">2 · macOS</span><span class="d">.dmg Developer ID</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">3 · iOS</span><span class="d">.ipa In-House</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">4 · Android</span><span class="d">.apk / .aab</span></div>
+      </div>
+      <div class="flabel">Cùng agent Mac — Windows build chéo (cargo-xwin)</div>
+      <div class="flow">
+        <div class="fnode good"><span class="t">5 · Windows</span><span class="d">-setup.exe, token SafeNet trên Mac</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">6 · evidence</span><span class="d">sha256 + chữ ký</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">7 · duyệt (prod)</span><span class="d">input submitter</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">8 · app.frt.vn</span><span class="d">PUBLISH=1 (OQ-1)</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Sửa (dùng lại)</span><span class="l-ok">Mới</span></div>
+    </div>
+
+    <h3>2. Vì sao một job mới, không mở rộng <code>cowork-release-ci</code></h3>
+    <p><code>cowork-release-ci</code> có hợp đồng riêng: version gate theo feed, ký updater, publish <code>latest.json</code>, bridge/rollback. Job này phát <b>file cài</b> lên cổng tải, không có feed. Gộp hai hợp đồng vào một file sẽ làm mọi stage phải rẽ nhánh theo mục đích. Hai job <b>dùng chung script build</b> (canonical path): stage macOS gọi đúng <code>scripts/ci/cowork-macos-build.sh</code>, chỉ thêm tham số kênh.</p>
+
+    <h3>3. File sẽ tạo / sửa</h3>
+    <table>
+      <tr><th>File</th><th>Việc</th><th>T</th></tr>
+      <tr><td><code>infra/jenkins/cowork-app-build.Jenkinsfile</code></td><td>Mới. Khuôn: <code>cowork-release-ci.Jenkinsfile</code> (guard nhánh, <code>withCredentials</code> từng stage, <code>post { always { --cleanup } }</code>).</td><td>T-6</td></tr>
+      <tr><td><code>scripts/ci/cowork-macos-build.sh</code></td><td>Thêm <code>--channel &lt;c&gt;</code> (mặc định <code>ci</code> ⇒ job cũ không đổi hành vi); identifier theo kênh.</td><td>T-2</td></tr>
+      <tr><td><code>scripts/ci/cowork-ios-build.sh</code></td><td>Mới: keychain tạm ← p12, cài profile theo kênh, <code>tauri ios build</code> export enterprise, sinh <code>manifest.plist</code>, <code>--cleanup</code>.</td><td>T-3</td></tr>
+      <tr><td><code>scripts/ci/cowork-android-build.sh</code></td><td>Mới: keystore tạm ← credential, <code>tauri android build</code> (apk + aab), <code>apksigner verify</code>, <code>--cleanup</code>.</td><td>T-4</td></tr>
+      <tr><td><code>scripts/ci/cowork-app-evidence.py</code></td><td>Mới: gom manifest các nền tảng → <code>out/app-build-evidence.json</code>. Khuôn: <code>cowork-release-evidence.py</code>.</td><td>T-6</td></tr>
+      <tr><td><code>apps/cowork/src-tauri/gen/apple/**</code>, <code>tauri.ios.conf.json</code></td><td>Mới (từ spike, entitlements cố định, ExportOptions không chứa team/profile — truyền lúc build).</td><td>T-3</td></tr>
+      <tr><td><code>apps/cowork/src-tauri/gen/android/**</code>, <code>tauri.android.conf.json</code></td><td>Mới (<code>tauri android init</code>).</td><td>T-4</td></tr>
+      <tr><td><code>apps/cowork/src-tauri/{Cargo.toml,build.rs,src/keychain.rs,src/ipc_links.rs}</code></td><td>Bản vá spike thành code: <code>crate-type</code> staticlib/cdylib/rlib; keychain <code>protected</code> trên iOS, kho Android; <code>cfg(desktop)</code> cho API cửa sổ.</td><td>T-3, T-4</td></tr>
+      <tr><td><code>apps/cowork/release-channels/prod.json</code></td><td>Điền host + issuer + pubkey prod (R-8).</td><td>T-1</td></tr>
+      <tr><td><code>scripts/ci/tests/test_cowork_app_build_jenkinsfile.py</code> + test script</td><td>Mới. Khuôn: <code>test_cowork_release_jenkinsfile.py</code>, <code>test_cowork_macos_portability.py</code>.</td><td>T-2..T-6</td></tr>
+      <tr><td><code>docs/devops-deployment/cowork-app-build.md</code></td><td>Mới: danh sách credential + biến job cho IT (chỉ tên, không giá trị).</td><td>T-7</td></tr>
+      <tr><td><code>infra/jenkins/cowork-release-ci-windows.Jenkinsfile</code></td><td>Mới: job <code>Windows-cowork-release-ci</code> (§Design 7).</td><td>T-5</td></tr>
+      <tr><td><code>scripts/ci/cowork-windows-build.sh</code></td><td>Mới: build chéo + ký token + kiểm; intermediate + gốc GlobalSign tải lúc chạy, ghim SHA-256 (<code>CA_*_SHA256</code>).</td><td>T-5</td></tr>
+      <tr><td><code>scripts/cowork-release.sh</code></td><td>Thêm <code>--windows-release-artifact</code>, <code>--target</code>; tách <code>sign_and_stage_release</code> dùng chung với macOS (hành vi macOS không đổi — test cũ xanh).</td><td>T-5</td></tr>
+      <tr><td><code>scripts/ci/cowork-publish.sh</code></td><td>Nhận platform <code>windows</code>; truyền <code>--target</code>/<code>--platform</code>.</td><td>T-5</td></tr>
+      <tr><td><code>scripts/ci/tests/test_cowork_{release_windows,publish_windows,windows_build,release_windows_jenkinsfile}.py</code></td><td>Mới (40 test).</td><td>T-5</td></tr>
+      <tr><td><code>docs/devops-deployment/cowork-release-pipeline.md</code> (phần C) · <code>CLAUDE.md</code> · <code>.kiro/steering/rules.md</code> P8.1</td><td>Runbook + đồng bộ mô tả job.</td><td>T-5</td></tr>
+    </table>
+
+    <h3>4. Credential Jenkins (chỉ tên — IT nạp)</h3>
+    <table>
+      <tr><th>ID</th><th>Loại</th><th>Stage</th></tr>
+      <tr><td><code>cowork-apple-notary-api</code> (có sẵn) hoặc <code>cowork-apple-notary-appleid</code></td><td>Secret file / Username+password (app-specific) — theo OQ-5</td><td>2 macOS</td></tr>
+      <tr><td><code>cowork-ios-dist-p12</code> + <code>cowork-ios-dist-p12-password</code></td><td>Secret file + Secret text</td><td>3 iOS</td></tr>
+      <tr><td><code>cowork-ios-profile-{ci,uat,prod}</code></td><td>Secret file (<code>.mobileprovision</code>)</td><td>3 iOS</td></tr>
+      <tr><td><code>cowork-android-keystore</code> + <code>-password</code> + <code>-alias</code></td><td>Secret file + Secret text</td><td>4 Android</td></tr>
+      <tr><td><code>cowork-windows-token-pin</code></td><td>Secret text</td><td>5 Windows</td></tr>
+      <tr><td><code>cowork-app-frt-upload</code></td><td>theo OQ-1</td><td>8 publish</td></tr>
+    </table>
+    <p class="muted">Mật khẩu p12 hiện tại đã lộ trong lịch sử chat (yếu) ⇒ xuất lại p12 với mật khẩu mạnh trước khi nạp (T-7).</p>
+
+    <h3>5. iOS — điểm kỹ thuật đã biết từ spike</h3>
+    <ul>
+      <li>Xcode làm mất <code>COWORK_RELEASE_CHANNEL</code> ở bước "Build Rust Code" ⇒ script ghi kênh vào <code>gen/apple/project.yml</code> build setting / env của build phase; <code>build.rs</code> vẫn fail-loud khi bản release không có kênh (không đổi mặc định sang <code>ci</code> như bản vá spike).</li>
+      <li>Mobile chỉ có một webview ⇒ <code>tauri.ios.conf.json</code> chỉ khai cửa sổ <code>main</code>; tra cửa sổ <code>approval</code> thất bại phải mềm (không panic).</li>
+      <li>Identifier theo kênh: <code>vn.frt.raicowork</code> (prod), <code>.uat</code>, <code>.ci</code> — trùng profile DIS đã có.</li>
+    </ul>
+
+    <h3>6. Technology verification</h3>
+    <table>
+      <tr><th>Thứ</th><th>Dùng</th><th>Status</th></tr>
+      <tr><td>Tauri CLI <code>ios build --export-method</code>, <code>android build --apk --aab</code></td><td>theo <code>apps/cowork/package.json</code></td><td><span class="muted">unverified — kiểm Context7 + <code>npx tauri ios build --help</code> ở T-3/T-4</span></td></tr>
+      <tr><td><code>keyring</code> 4.2 / <code>apple-native-keyring-store</code> <code>protected</code></td><td>spike chạy được trên simulator</td><td><span class="muted">kho Android: unverified</span></td></tr>
+      <tr><td><code>notarytool</code> với tài khoản Enterprise</td><td>—</td><td><span class="muted">unverified (OQ-5)</span></td></tr>
+      <tr><td>Tauri CLI build chéo Windows (<code>--runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis</code>, <code>bundle.windows.signCommand</code> dạng object <code>{cmd,args}</code>)</td><td><code>@tauri-apps/cli</code> 2.12.3, tauri-utils 2.10.2 (<code>CustomSignCommandConfig</code> đọc trong source)</td><td>verified 2026-12-03 bằng chạy thật trên Mac: build ra installer, B cài được trên Windows; signCommand gọi cho 8 PE, dừng ở lần ký lỗi đầu tiên. Tauri ghi "cross-platform compilation is experimental".</td></tr>
+      <tr><td>cargo-xwin · NSIS · LLVM/lld</td><td>cargo-xwin 0.24.2 · makensis v3.13 · Homebrew <code>llvm</code> + <code>lld</code> (lld-link tách gói)</td><td>verified 2026-12-02 (cài + build thật)</td></tr>
+      <tr><td>jsign (PKCS#11, <code>--storepass env:</code>) · osslsigncode verify</td><td>jsign 7.6 (tiền tố <code>env:</code>/<code>file:</code> có trong jar) · osslsigncode 2.16 (verify không có <code>-untrusted</code>: chuỗi đi trong chữ ký, gốc qua <code>-CAfile</code>)</td><td>verified 2026-12-03: ký bằng token thật trên MacBook, verify ok (chuỗi, timestamp, CRL)</td></tr>
+      <tr><td>SafeNet Authentication Client macOS</td><td><code>/usr/local/lib/libeTPkcs11.dylib</code> universal x86_64 + arm64; token IDPrime MD đọc được bằng <code>pkcs11-tool</code></td><td>verified 2026-12-02 trên MacBook của B</td></tr>
+    </table>
+
+    <h3>7. Job Windows riêng — <code>Windows-cowork-release-ci</code></h3>
+    <p>Khuôn: <code>infra/jenkins/cowork-release-ci.Jenkinsfile</code> (job <code>MacOS-cowork-release-ci</code>, giữ nguyên, không sửa). File mới <code>infra/jenkins/cowork-release-ci-windows.Jenkinsfile</code>, Pipeline from SCM, nhánh <code>ci</code>, Build with Parameters, agent <code>MacStudio-iOS-Agent</code>, <code>disableConcurrentBuilds()</code>, cùng tham số <code>COWORK_RELEASE_DRY_RUN</code> (mặc định 1) / <code>COWORK_FIRST_RELEASE</code> / <code>COWORK_RELEASE_MODE</code> (<code>publish</code> | <code>rollback</code>, không bridge) / <code>COWORK_ROLLBACK_TO</code>, thêm <code>COWORK_WINDOWS_SIGN</code> (mặc định 1; 0 = build kiểm chưa ký, không bao giờ publish/dry-run). Runbook: <code>docs/devops-deployment/cowork-release-pipeline.md</code> phần C.</p>
+    <div class="flow">
+      <div class="fnode"><span class="t">1 · checks</span><span class="d">cowork-tauri-checks.sh (như job macOS)</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode"><span class="t">2 · version gate</span><span class="d">cowork-publish.sh --gate windows ci</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">3 · build + ký</span><span class="d">cowork-windows-build.sh: cargo-xwin → NSIS; signCommand = jsign PKCS#11 (PIN chỉ ở stage này)</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode"><span class="t">4 · ký updater + publish</span><span class="d">cowork-publish.sh windows ci → cowork-release.sh --windows-release-artifact</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode"><span class="t">5 · smoke</span><span class="d">feed windows-x86_64</span></div>
+    </div>
+    <ul>
+      <li><b>Build</b> <code>scripts/ci/cowork-windows-build.sh</code> (mới, bash 3.2): preflight (<code>makensis</code>, <code>clang-cl</code>, <code>lld-link</code>, <code>cargo-xwin</code>, target <code>x86_64-pc-windows-msvc</code>, <code>jsign</code>, <code>osslsigncode</code>, thư viện <code>/usr/local/lib/libeTPkcs11.dylib</code>, token có cert) → <code>tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis --config {signCommand}</code> (Tauri gọi <code>cowork-windows-build.sh --sign-file %1</code> cho 8 PE: <code>cowork.exe</code>, 5 DLL plugin NSIS, uninstaller, setup) → <code>osslsigncode verify</code> setup + <code>cowork.exe</code>/<code>uninstall.exe</code> giải nén từ setup bằng <code>7zz</code> (Tauri ký bản sao rồi đóng gói; <code>target/…/cowork.exe</code> chưa ký — đo 2026-12-03) với gốc GlobalSign Code Signing Root R45 (tải lúc chạy, ghim SHA-256), bắt buộc có timestamp, serial người ký = chứng thư trên token → ghi <code>out/rai-cowork-&lt;v&gt;-x64-setup.exe</code> + <code>.manifest.json</code> cùng shape với <code>build-windows.ps1</code> thêm <code>commit</code>. Lỗi có tên: <code>windows_toolchain_missing</code>, <code>safenet_token_absent</code>, <code>authenticode_sign_failed</code>, <code>authenticode_verify_failed</code>.</li>
+      <li><b>Ký</b>: <code>jsign --storetype PKCS11 --keystore safenet-pkcs11.cfg --alias &lt;cert label&gt; --certfile chain.pem --alg SHA-256 --tsaurl http://timestamp.globalsign.com/tsa/r45standard --tsmode RFC3161</code>. PIN = credential <code>cowork-windows-token-pin</code> (Secret text), bind <b>chỉ</b> ở stage 3, truyền qua biến môi trường, không lên dòng lệnh log. Chuỗi cert: chứng thư đọc từ token (không cần PIN) + intermediate GlobalSign GCC R45 CodeSigning CA 2020. Intermediate và gốc (Code Signing Root R45 — có trong kho gốc Windows, không có trong bundle TLS Homebrew) <b>không commit</b>: <code>.gitignore</code> chặn mọi file chứng thư (MR!394), nên script tải từ URL AIA của GlobalSign lúc chạy và ghim SHA-256; lệch ⇒ <code>authenticode_chain_pin_mismatch</code>.</li>
+      <li><b>PIN sai khoá token</b>: mỗi lần chạy thử PIN tối đa 1 lần — Tauri dừng build ở lần ký lỗi đầu tiên (đã đo), và <code>--sign-file</code> lỗi để lại dấu, mọi lần gọi sau trong cùng run dừng trước khi chạm token (lưới thứ hai, có test).</li>
+      <li><b>Publish</b>: <code>scripts/ci/cowork-publish.sh</code> nhận <code>windows</code> (<code>PLATFORM_KEY=windows-x86_64</code>; truyền <code>--target</code> cho gate/smoke, <code>--platform</code> cho <code>feed-upload.sh</code>). <code>cowork-release.sh</code> thêm mode <code>--windows-release-artifact</code> — cùng chuỗi với <code>--macos-artifact</code> (phần ký + stage tách thành <code>sign_and_stage_release</code> dùng chung): gate → manifest = bytes (<code>load_windows_artifact</code> có sẵn) → commit = HEAD → Authenticode <b>Valid trên mọi kênh</b> → ký minisign → stage installer ở gốc prefix (như bundle macOS, khớp <code>feed-upload.sh</code>) + <code>windows-x86_64/{latest,releases/&lt;v&gt;}.json</code>. Đường tay <code>--windows-artifact</code> giữ nguyên. Credential publish dùng lại <code>cowork-s3-release</code>, <code>cowork-updater-key-ci</code>(+password) — cùng khoá updater ci như macOS.</li>
+      <li><b>Token vật lý</b>: cắm vào Mac Studio (agent), cài SafeNet Authentication Client macOS trên máy đó. Gia hạn cert trước 18/11/2027 (bản đã ký vẫn hợp lệ nhờ timestamp).</li>
+      <li><b>Kiểm thật</b>: build chéo là tính năng thử nghiệm của Tauri ⇒ mỗi bản ci đầu tiên cài thử trên một máy Windows (cài, mở, SSO, extension, gỡ) trước khi bật publish thật.</li>
+    </ul>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>Mặc định <code>PUBLISH=0</code>, <code>NOTARIZE=0</code> cho tới khi OQ-1/OQ-5 đóng.</li>
+      <li>Android dùng chung <code>MacStudio-iOS-Agent</code> (cần SDK/NDK trên agent — OQ-6).</li>
+      <li>T-5 làm trước các task khác (B 2026-12-03 ưu tiên Windows; T-2/T-3/T-4/T-6 vẫn ⬜).</li>
+      <li>Windows: không có mode bridge (feed <code>windows-x86_64</code> chưa từng ký bằng khoá ci cũ); thêm tham số <code>COWORK_WINDOWS_SIGN</code> để IT build kiểm trước khi token cắm vào Mac Studio — bản chưa ký không bao giờ tới stage 4/5.</li>
+      <li>Stage 1 dùng nguyên <code>cowork-tauri-checks.sh</code>; bỏ "cargo check target windows" đã ghi lúc đầu — stage 3 đã biên dịch đúng target đó, thêm bước là lặp.</li>
+      <li>Chuỗi CA GlobalSign tải lúc chạy + ghim SHA-256 thay vì commit file: repo chặn mọi file chứng thư (<code>*.pem</code>, <code>*.crt</code>…, MR!394); không nới luật bảo mật đó cho một file công khai.</li>
+      <li>Nhãn chứng thư (<code>COWORK_WINDOWS_CERT_LABEL</code>) để trong <code>environment</code> của Jenkinsfile: công khai, đổi khi gia hạn chứng thư.</li>
+    </ul>
+  </section>
+
+  <!-- ═════════ TASKS ═════════ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Kênh prod: sinh khoá minisign prod (private key không rời máy người giữ, nạp thẳng Jenkins), điền <code>prod.json</code>; uat theo OQ-7.</td><td>M + B</td><td>OQ-2</td><td>⬜</td></tr>
+      <tr><td>T-2</td><td><code>cowork-macos-build.sh --channel</code> + test.</td><td>M</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-3</td><td>iOS: port spike → code, <code>gen/apple</code>, <code>cowork-ios-build.sh</code>, test; build <code>.ipa</code> ci trên agent, cài lên iPhone thật.</td><td>M</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-4</td><td>Android: <code>tauri android init</code>, kho token, <code>cowork-android-build.sh</code>, test; cài lên máy thật.</td><td>M</td><td>OQ-6</td><td>⬜</td></tr>
+      <tr><td>T-5</td><td>Job riêng <code>Windows-cowork-release-ci</code> (§Design 7): Jenkinsfile mới + <code>cowork-windows-build.sh</code> + <code>cowork-publish.sh</code> nhận <code>windows</code> + test <code>test_cowork_release_windows_jenkinsfile.py</code> + request IT.</td><td>M + IT</td><td>OQ-4</td><td>🔄 code + test xong (<code>-k cowork</code> 198 passed); <b>ký thật bằng token OK</b> 2026-12-03 trên MacBook (bộ cài + payload Valid, timestamp + CRL ok). Còn: commit/MR (chờ B test + gỡ quyền git), IT tạo job + cắm token vào Mac Studio, chạy job thật.</td></tr>
+      <tr><td>T-6</td><td>Jenkinsfile <code>cowork-app-build</code> + evidence + test hợp đồng (guard nhánh, credential chỉ trong stage, cleanup).</td><td>M</td><td>T-2, T-3, T-4</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>Tài liệu IT (credential, job, agent) + xuất lại p12 mạnh.</td><td>M + IT</td><td>T-6</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>Stage publish <code>app.frt.vn</code>.</td><td>M</td><td>OQ-1</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">DAG: stage 1 = T-2 ∥ T-3 ∥ T-4 (không chung file: T-3 và T-4 cùng chạm <code>Cargo.toml</code>/<code>keychain.rs</code> ⇒ một owner cho phần Rust dùng chung, chạy trước) · stage 2 = T-6 · stage 3 = T-1, T-7, T-8, T-5 khi hết chặn. Status: ⬜ Pending · 🔄 · ✅ · ❌</p>
+  </section>
+
+  <!-- ═════════ VERIFICATION ═════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><b>Unit/hợp đồng:</b> <code>python -m pytest scripts/ci/tests -k "cowork"</code> (không cần infra).</li>
+      <li><b>Thật trên Jenkins</b> (G1.7 — đường thật là job, không chạy script tay): Build with Parameters <code>CHANNEL=ci</code>, cả 3 nền tảng Mac ⇒ archive có <code>.dmg</code>, <code>.ipa</code>, <code>.apk</code>, evidence. Kiểm: <code>codesign -dvv</code>/<code>spctl</code> (macOS), giải nén <code>.ipa</code> + <code>security cms -D</code> profile (iOS), <code>apksigner verify --print-certs</code> (Android).</li>
+      <li><b>Cài lên máy thật:</b> Mac sạch mở được app; iPhone cài qua <code>manifest.plist</code>, tin cậy cert công ty, app mở; Android cài APK, app mở. Ghi kết quả đăng nhập (mong đợi: mobile chưa đăng nhập được — OQ-3).</li>
+      <li><b>Guard:</b> <code>CHANNEL=prod</code> từ nhánh <code>ci</code> ⇒ job đỏ <code>release_branch_mismatch</code> trước khi build.</li>
+      <li><b>Cleanup:</b> sau job, <code>security list-keychains</code> không còn keychain tạm; workspace không còn <code>*.p12</code>/<code>*.jks</code>/<code>*.keystore</code>.</li>
+    </ul>
+  </section>
+
+  <!-- ═════════ OPEN QUESTIONS ═════════ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-0</td><td>Tạo issue GitLab mới hay dùng #1960?</td><td>Issue mới #2462, nhánh <code>feat/2462-cowork-app-builds</code> (claim.sh)</td><td>2026-11-25</td></tr>
+      <tr><td>OQ-1</td><td><code>app.frt.vn</code> nhận file thế nào: API/token cho Jenkins upload, hay upload tay? Mỗi môi trường (ci/uat/prod) là một app riêng trên cổng? Ai phụ trách?</td><td>B đang hỏi — T-8 chờ</td><td>—</td></tr>
+      <tr><td>OQ-2</td><td>Host prod ghi vào app: <code>oshin.frt.vn</code> hay chờ <code>agentos.frt.vn</code>? (URL nằm cứng trong binary.)</td><td><b>oshin.frt.vn</b> (B)</td><td>2026-11-25</td></tr>
+      <tr><td>OQ-3</td><td>Mobile: chấp nhận đợt này app cài được nhưng <b>chưa đăng nhập được</b> (loopback), làm <code>cowork-mobile-auth</code> sau? Hay gộp vào đây?</td><td>B: bản macOS đã login được. Mobile chưa thử — mặc định tách spec, xác nhận sau khi cài thử .ipa/.apk (T-3/T-4)</td><td>2026-11-25</td></tr>
+      <tr><td>OQ-4</td><td>Ký Authenticode trên macOS: SafeNet Authentication Client có bản macOS Apple Silicon (thư viện PKCS#11) không? Nhập PIN không hộp thoại? Số lần sai PIN trước khi khoá? Server timestamp? Token cắm vào Mac Studio, ai giữ PIN?</td><td>Một phần (B 2026-12-02): không cần agent Windows — build chéo trên Mac đã cài chạy được. Cách ký đang hỏi hỗ trợ SafeNet.</td><td>—</td></tr>
+      <tr><td>OQ-5</td><td>Notarize: IT cấp Apple ID + app-specific password của team <code>44KB27KZ38</code>, hay key <code>.p8</code> đã chạy được với <code>notarytool</code>?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-6</td><td>Android trên <code>MacStudio-iOS-Agent</code>: agent có Android SDK/NDK/JDK 17 chưa? Keystore release: tạo mới (ai giữ bản gốc) hay team mobile đã có?</td><td>SDK: có (B). Keystore: tạo mới cho Cowork (khoá ký Android riêng của app) — B chỉ định người giữ bản gốc</td><td>—</td></tr>
+      <tr><td>OQ-7</td><td>Kênh <code>uat</code>: có môi trường uat (host + realm) không? Không có ⇒ đợt này chỉ ci + prod.</td><td>Có uat (B). Realm <code>ain-uat</code> @ <code>ci-keycloak.frt.vn</code> tồn tại; <b>host uat còn thiếu</b></td><td>2026-11-25</td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════ REFERENCES ═════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/cowork-release-pipeline.html</code> (#1960) · ADR 0109 · <code>infra/jenkins/cowork-release-ci.Jenkinsfile</code></li>
+      <li><code>docs/specs/cowork-windows.html</code> · <code>scripts/cowork/build-windows.ps1</code></li>
+      <li><code>docs/specs/prod-devops-alignment.html</code>, <code>docs/specs/prod-readiness.html</code> (OQ-1 Cowork prod) · <code>.gitlab/ci/prod-cd.yml</code></li>
+      <li>Kiro sessions <code>sess_8c1b44d2</code> (spike iOS 11/11), <code>sess_89a71a65</code> (cert DIS, prod)</li>
+    </ul>
+  </section>
+
+  <!-- ═════════ REVIEWER LOG ═════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-12-03 (T-5, job Windows)</h3>
+    <p>Reviewer: sub-agent senior architect. Phạm vi: <code>cowork-release.sh</code>, <code>cowork-publish.sh</code>, <code>cowork-windows-build.sh</code>, Jenkinsfile Windows, certs, 4 file test, runbook phần C.</p>
+    <table>
+      <tr><th>Sev</th><th>Phát hiện</th><th>Xử lý</th></tr>
+      <tr><td>P1</td><td>PIN nằm trong env của cả script build ⇒ <code>npm ci</code> (script cài đặt bên thứ ba), <code>pkcs11-tool</code>, <code>openssl</code> đọc được.</td><td>Sửa: <code>export -n</code> sau các cổng, chỉ export lại trong subshell <code>tauri build</code>; test mới đỏ khi bỏ <code>export -n</code>.</td></tr>
+      <tr><td>P2</td><td><code>--sign-file</code> thiếu đường dẫn ⇒ thoát im lặng.</td><td>Sửa: lỗi có tên.</td></tr>
+      <tr><td>P2</td><td>Chưa có test cho đường có ký (overlay signCommand, verify, manifest Valid).</td><td>Sửa: <code>test_signed_build_pin_reaches_only_the_signer</code>.</td></tr>
+      <tr><td>P3</td><td>Thông báo lỗi trong <code>load_windows_artifact</code> vẫn nhắc <code>build-windows.ps1</code>.</td><td>Để nguyên (chỉ chữ).</td></tr>
+    </table>
+    <p>Rủi ro chấp nhận: trong lúc <code>tauri build</code> chạy, build script/proc-macro của crate đọc được PIN — không tránh được khi ký qua <code>signCommand</code> (<code>cowork.exe</code> phải ký trước khi đóng gói). Lệnh kiểm: <code>pytest -k cowork</code> 197 passed, 1 skipped; shellcheck sạch (orchestrator chạy lại xác nhận).</p>
+  </section>
+</div>
+</body>
+</html>

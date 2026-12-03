@@ -24,6 +24,9 @@ host ports 80/443). Never point tests, port-forwards or kubectl/helm writes at a
   The RAI Cowork desktop app is released by the Jenkins job `cowork-release-ci`
   (`infra/jenkins/cowork-release-ci.Jenkinsfile`, rules P8.1): triggered by Build with Parameters like the other jobs (person, OneClick or CI account `rai`), no GitLab webhook, never runs by itself on merge; all stages run on
   `MacStudio-iOS-Agent` (no Linux agent; B 2026-11-20), publishes to the ci feed only when a bump MR raised the version.
+  The Windows installer has its own job `Windows-cowork-release-ci` (`infra/jenkins/cowork-release-ci-windows.Jenkinsfile`,
+  spec `cowork-app-builds` §Design 7): cross-built on the same Mac (cargo-xwin), Authenticode-signed with the SafeNet
+  USB token (PIN = credential `cowork-windows-token-pin`, build stage only); only a signed installer is published.
 - **Commit ONLY after the user has tested and confirmed success.** One scoped unit per commit;
   conventional-commit message, 3–5 lines. **Author = the developer's own git identity; NEVER add
   `Co-Authored-By` / any AI-attribution line.** Security-scan the diff before every commit/push.
