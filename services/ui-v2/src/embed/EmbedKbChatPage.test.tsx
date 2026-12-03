@@ -128,21 +128,89 @@ describe("EmbedKbChatPage", () => {
     expect(screen.queryByText(/Được 12 ngày phép/)).toBeNull();
   });
 
-  it("lượt có thẻ thao tác: hiện dòng báo dùng cổng web, không có nút xác nhận chạy", async () => {
+  it("lượt có thẻ xác nhận: hiện thẻ như portal và nút Đồng ý chạy được (không còn dòng 'dùng cổng web')", async () => {
     vi.mocked(kbApi.chat).mockImplementation(streamFrames([
       {
         event: "done",
         data: done({
-          reply: "Em có thể giúp anh chị tạo yêu cầu cấp quyền.", tier: "intent",
-          cards: [{ card: "confirm", title: "Xác nhận chạy", turn_id: "kbt_1", plan_hash: "h" } as never],
+          reply: "Em có thể giúp anh chị tạo đơn nghỉ phép.", tier: "intent",
+          cards: [{
+            card: "confirm", title: "Tạo đơn nghỉ phép", turn_id: "kbt_1", plan_hash: "sha256:abcdef0123456789abcdef01",
+            rows: [{ label: "Số ngày", value: "2" }], confirm_label: "Đồng ý", cancel_label: "Thôi",
+          } as never],
+        }),
+      },
+    ]));
+    vi.mocked(kbApi.confirmFollow).mockImplementation(async () => undefined);
+    renderPage();
+    ask("Tạo đơn nghỉ phép");
+
+    const confirm = await screen.findByRole("button", { name: /Đồng ý/ });
+    expect(screen.queryByText(/chưa dùng được trên ứng dụng di động/)).toBeNull();
+    expect((confirm as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByText("Số ngày")).toBeTruthy(); // hàng chi tiết của thẻ
+    fireEvent.click(confirm);
+    await waitFor(() => expect(vi.mocked(kbApi.confirmFollow)).toHaveBeenCalledTimes(1));
+  });
+
+  it("thẻ hỏi lại: bấm một lựa chọn hỏi lại đúng câu đó kèm nhãn ý định", async () => {
+    vi.mocked(kbApi.chat).mockImplementationOnce(streamFrames([
+      {
+        event: "done",
+        data: done({
+          reply: "Anh/chị muốn làm việc nào ạ?", tier: "intent",
+          cards: [{
+            card: "clarify",
+            options: [{ label: "leave.create", title: "Tạo đơn nghỉ phép" }, { label: "leave.status", title: "Xem đơn đã gửi" }],
+          } as never],
+        }),
+      },
+    ]));
+    vi.mocked(kbApi.chat).mockImplementationOnce(streamFrames([
+      { event: "done", data: done({ reply: "Đã chọn." }) },
+    ]));
+    renderPage();
+    ask("Nghỉ phép");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Tạo đơn nghỉ phép" }));
+    await waitFor(() => expect(vi.mocked(kbApi.chat)).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(kbApi.chat).mock.calls[1][0]).toMatchObject({ message: "Nghỉ phép", intent_label: "leave.create" });
+  });
+
+  it("thẻ trạng thái lượt chạy: link 'Mở lượt chạy' là link Portal để app host xử lý", async () => {
+    vi.mocked(kbApi.chat).mockImplementation(streamFrames([
+      {
+        event: "done",
+        data: done({
+          reply: "Đang chạy.", tier: "intent",
+          cards: [{
+            card: "run_status", run_id: "run_42", phase: "running", status_text: "Đang chạy",
+            step_index: 1, steps_total: 3,
+          } as never],
         }),
       },
     ]));
     renderPage();
-    ask("Cấp quyền cho tôi");
+    ask("Chạy");
 
-    expect(await screen.findByText(/chưa dùng được trên ứng dụng di động/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Đồng ý/ })).toBeNull();
+    await waitFor(() => expect(document.querySelector('a[href="/runs/run_42"]')).not.toBeNull());
+  });
+
+  it("nguồn trích dẫn mở được (qua app host): có nút Xem, không còn bị khoá", async () => {
+    vi.mocked(kbApi.chat).mockImplementation(streamFrames([
+      {
+        event: "done",
+        data: done({
+          reply: "Theo quy chế.",
+          citations: [{ document_id: 7, title: "Quy chế nghỉ phép", section_path: "Điều 5", snippet: "…" } as never],
+        }),
+      },
+    ]));
+    renderPage();
+    ask();
+
+    expect(await screen.findByText("Quy chế nghỉ phép")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /Xem|Mở/ }).length).toBeGreaterThan(0);
   });
 
   it("chọn hội thoại trong lịch sử thì nạp đúng hội thoại và đóng màn lịch sử", async () => {

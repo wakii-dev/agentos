@@ -7,7 +7,6 @@
   "embed.app.not-configured": "The chat page has no server address configured — contact an administrator.",
   "embed.app.retry": "Try again",
   "embed.app.waiting": "Connecting…",
-  "embed.kb-chat.cards-unsupported": "This action is not available in the mobile app yet — please use the web portal.",
   "embed.kb-chat.close": "Close",
   "embed.kb-chat.forbidden": "You haven't been granted access to policy Q&A.",
   "embed.kb-chat.history": "Conversation history",

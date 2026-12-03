@@ -19,7 +19,11 @@ export type HostMessage =
   | { readonly type: "ready" }
   | { readonly type: "token_expired" }
   | { readonly type: "auth_failed" }
-  | { readonly type: "close" };
+  | { readonly type: "close" }
+  /** Link https ngoài (nguồn trích dẫn, tệp tải về): host mở bằng trình duyệt hệ thống. Xem `hostLinks.ts`. */
+  | { readonly type: "open_url"; readonly url: string }
+  /** Đường dẫn trong Portal (`/runs/<id>`…): host quyết định mở thế nào. Xem `hostLinks.ts`. */
+  | { readonly type: "open_portal"; readonly path: string };
 
 /** Thời gian chờ host trả token (ms). Quá hạn ⇒ coi như host không có token. */
 export const TOKEN_WAIT_MS = 10_000;
@@ -178,6 +182,13 @@ interface HostWindow {
   KbChatHost?: { postMessage?: (message: string) => void };
   webkit?: { messageHandlers?: { KbChatHost?: { postMessage?: (message: string) => void } } };
   __kbChat?: KbChatHostApi;
+}
+
+/** Có kênh tới app host không (trang chạy trong WebView có `KbChatHost`)? */
+export function hasHostChannel(win: Window = window): boolean {
+  const host = win as unknown as HostWindow;
+  return typeof host.KbChatHost?.postMessage === "function"
+    || typeof host.webkit?.messageHandlers?.KbChatHost?.postMessage === "function";
 }
 
 /** Kênh gửi tới host: `window.KbChatHost` (webview_flutter), rồi `webkit.messageHandlers`. */
