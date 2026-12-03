@@ -94,7 +94,7 @@ unset MATCH_PASSWORD
 # libimobiledevice and cocoapods when it does not find them (cargo-mobile2 0.22.5 apple/deps), i.e. change the
 # Mac shared with the mobile team: every one must already be on PATH, or the build stops here, named.
 . "$REPO_ROOT/scripts/ci/cowork-env.sh"
-for t in cargo rustup node npm xcodebuild xcodegen pod idevicesyslog fastlane security plutil codesign; do
+for t in cargo rustup node npm xcodebuild xcodegen pod idevicesyslog fastlane security plutil codesign unzip; do
   command -v "$t" >/dev/null || die "tool_missing: '$t' is not on PATH (xcodegen: bash scripts/ci/cowork-tools.sh --install; pod / idevicesyslog / fastlane: the mobile team's, never brew from this job)"
 done
 installed_targets="$(rustup target list --installed 2>/dev/null || true)"
