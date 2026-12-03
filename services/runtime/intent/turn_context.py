@@ -45,13 +45,18 @@ class TurnContext:
 def _asks_something_else(request: str) -> bool:
     """The person's own words ask HOW / a question rather than for the work the
     context offers (deterministic markers; a polite command that leads with a work
-    verb — "cập nhật giúp em được không?" — still counts as the request)."""
-    from .grounding import is_question, leads_with_work_verb
+    verb — "cập nhật giúp em được không?" — still counts as the request).
+
+    "không"/"chưa" mid-turn are negations, not a question (:func:`.grounding.asks_question`):
+    a ticket key + its complaint ("TADS-1 KH nhận OTP dù không thao tác, nhờ kiểm tra giúp")
+    is the request, so the intake the ticket offers is kept (#2698)."""
+    from .grounding import asks_question, leads_with_work_verb
 
     text = (request or "").strip()
     if not text:
         return False
-    return router.asks_how(text) or (is_question(text) and not leads_with_work_verb(text))
+    # Negation-aware question check / Nhận câu hỏi, không coi phủ định giữa câu là hỏi
+    return router.asks_how(text) or (asks_question(text) and not leads_with_work_verb(text))
 
 
 __all__ = ["ContextCandidate", "TurnContext"]
