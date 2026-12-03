@@ -527,8 +527,7 @@ def test_monitor_and_field_tables_are_data_usernames_only():
         {"project": "FADS", "use_case": "INC-12.3", "pl": "", "epic": "",
          "assignee": "monitor", "monitor_only": False},
         # #2451: SR-05.1 without a Monitor goes to W1-02 first (#2263, ecc8ca18)
-        {"project": "VADS", "use_case": "SR-05.1", "pl": "", "epic": "",
-         "assignee": "", "monitor_only": True},
+        {"project": "VADS", "use_case": "SR-05.1", "pl": "", "epic": "", "assignee": "", "monitor_only": True}, {"project": "TADS", "use_case": "SR-05.1", "pl": "", "epic": "TADS-5960", "assignee": "monitor", "monitor_only": False},  # #2706 TADS-68161: TADS like SR-10.1 (Epic 3.16.AMS, Assignee = Monitor, PL blank)
         # #2205 (spec ams-sr-24-01 R-12, AD-4): SR-24.01 looks up aegis as the Monitor, like SR-22.3
         {"project": "TADS", "use_case": "SR-24.01", "pl": "", "epic": "",
          "assignee": "", "monitor_only": True},
