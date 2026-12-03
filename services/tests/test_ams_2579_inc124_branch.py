@@ -1,4 +1,4 @@
-"""INC-12.4 on wf_ams_inc_12_2 1.3.0 (spec ams-inc-12-2-aegis Nháp 12 §Design.11, R-11…R-18).
+"""INC-12.4 on wf_ams_inc_12_2 1.3.1 (spec ams-inc-12-2-aegis Nháp 12 §Design.11, R-11…R-18).
 
 The online branch (shop 30298, RSA Ecom) runs on the same workflow and the same aegis tool
 (``ict-pis-portal-read`` ``findTransactionStatusByCode``, Monitor SSO); no tool, route or engine
@@ -112,18 +112,44 @@ def test_the_paid_sentence_is_quoted_masked_and_cut_only_on_12_4():
     assert 0 < len(long) <= 160 and "đã thu tiền" in long
     assert _gate(f"{ONLINE}\n{OTHER}\nkhách đã thu tiền")["paid_quote"] == ""          # mixed
 
-def test_without_the_mask_the_phone_would_reach_the_note():
-    """Mutation (R-17): the quote without its 9+ digit mask keeps the number."""
-    pack = copy.deepcopy(_pack())
-    step = _step(pack, "s00b_ticket_facts")
-    d = next(x for x in step["params"]["derivations"] if x["as"] == "paid_quote")
-    i = d["expr"].index("for mv in [cell_text(") + len("for mv in [")
-    j = d["expr"].index(")] for mr in", i) + 1
-    d["expr"] = d["expr"][i:j] + "[:160]"
+@pytest.mark.parametrize("text, want", [
+    # G8 P2 #1 (a): a phone written with two spaces between its groups
+    ("khách đã thanh toán, sđt 0123  456  789 nhé", "khách đã thanh toán, sđt *** nhé"),
+    # dots / dashes / one space / tab between groups
+    ("khách đã trả tiền, tk 0123.456.789.012", "khách đã trả tiền, tk ***"),
+    ("khách đã trả tiền, sđt 0123-456-789", "khách đã trả tiền, sđt ***"),
+    ("khách đã trả tiền, sđt 0123\t456 789", "khách đã trả tiền, sđt ***"),
+    # 8 digits stay (not a phone / account): the rule is ≥ 9
+    ("khách đã trả tiền, mã 1234 5678", "khách đã trả tiền, mã 1234 5678"),
+])
+def test_every_9_digit_run_is_masked_whatever_the_separator(text, want):
+    assert _gate(f"{ONLINE}\n{text}")["paid_quote"] == want
+
+def test_the_window_never_cuts_a_number_in_half():
+    """G8 P2 #1 (b): the line is masked BEFORE the 80 / 60 / 160 character windows are cut."""
+    got = _gate(f"{ONLINE}\nkhách đã thanh toán qua ví " + "y" * 45 + " sđt 0123456789 cảm ơn")["paid_quote"]
+    assert got.endswith("sđt ***") and not re.search(r"[0-9]", got), got
+    long = _gate(f"{ONLINE}\n" + "x" * 150 + " 0123456789 khách đã thu tiền")["paid_quote"]
+    assert not re.search(r"[0-9]", long) and "đã thu tiền" in long, long
+
+def _no_mask(pack: dict) -> dict:
+    """Mutation (R-17): the quote is cut from the line as it is, without the 9+ digit mask."""
+    d = next(x for x in _step(pack, "s00b_ticket_facts")["params"]["derivations"] if x["as"] == "paid_quote")
+    i = d["expr"].index("for mk in [") + len("for mk in [")
+    j = d["expr"].rindex("]][0]")
+    d["expr"] = d["expr"][:i] + "ln" + d["expr"][j:]
+    return pack
+
+def test_without_the_mask_the_phone_reaches_the_quote():
+    step = _step(_no_mask(copy.deepcopy(_pack())), "s00b_ticket_facts")
     row = {"summary": "", "description": f"{ONLINE}\nkhách đã thanh toán, SĐT 0123456789", "attachments": [],
            "error": "", "typed_code": None, "handoff_parent": "", "monitor_email": "m@mock.example",
            "monitor_reassign": None, "shop_code": None}
     assert "0123456789" in _derive(step, row)["paid_quote"]
+
+def test_without_the_mask_the_golden_is_red(tmp_path, monkeypatch):
+    code_, _, _ = _run(tmp_path, monkeypatch, _subset(tmp_path, {"c124_ict5_paid_quote"}), _no_mask(copy.deepcopy(_pack())))
+    assert code_ == 1
 
 # ── s04b: per-code results (R-14) ────────────────────────────────────────────────────────────
 
@@ -234,8 +260,6 @@ MUTATIONS = {
                                  "c122_choose_status_1"),
     "drop_pim_source_line": ("s06e_ticket_text", "src_line", "if col['is124'] == 1 else ''", "if False else ''",
                              "c124_ict5_status_2"),
-    "drop_quote_mask": ("s00b_ticket_facts", "paid_quote", "if len(mr) > 5", "if len(mr) > 5 or True",
-                        "c124_ict5_paid_quote"),
     "drop_mixed_branch": ("s04c_facts", "state", "col['mixed_branch'] == 1 or ", "", "c124_choose_two_shops"),
 }
 
@@ -271,7 +295,7 @@ def test_the_online_runs_hand_off_once_and_carry_pim_as_source(tmp_path, monkeyp
 
 def test_the_pack_keeps_one_tool_and_drops_the_12_4_placeholder():
     pack, wf = _pack(), _wf()
-    assert wf["version"] == "1.3.0"
+    assert wf["version"] == "1.3.1"
     text = json.dumps(wf, ensure_ascii=False)
     for gone in ("chưa xử lý tự động", "ICT2.1", "ict2_1", "has_online"):
         assert gone not in text, gone
@@ -288,13 +312,25 @@ def test_the_pack_keeps_one_tool_and_drops_the_12_4_placeholder():
             "labels": [], "requester_action": ""} in table["rows"]
     assert _step(pack, "s04c_facts")["inputs"]["rows"][0]["use_case"] == "${s00b_ticket_facts.rows_derived.0.ticket_branch}"
 
+OLD_NOTE = ("Nguồn: dữ liệu tra cứu PIS (màn PIM «Quản lý tình trạng đơn hàng»), đọc lúc kiểm tra bằng phiên Monitor — "
+            "không phải ảnh chụp màn hình; không có thông tin khách, số hợp đồng, số tiền.")
+
 def test_the_evidence_image_and_the_note_name_pim_as_the_source():
+    """R-16 / §11.5: the 12.4 image says PIM, read through aegis at run time, not a screenshot; the 12.2
+    image keeps 1.0.1's source line and info lines exactly. «RSA Ecom» is written «màn giao dịch thu hộ
+    online»: pack_lint forbids «rsa» on evidence images and ticket notes; «aegis» is forbidden in the note."""
     step = _step(_pack(), "s06d_evidence")
     assert step["inputs"]["title"] == "${s04c_facts.rows_derived.0.image_title}"
-    assert {"from": "source", "label": "Nguồn"} in step["params"]["info"]
-    facts = _facts([2], [{"label": "Đang xử lý"}])
-    assert facts["image_title"].startswith("INC-12.4") and "PIM" in facts["source_text"]
-    assert "RSA Ecom" not in facts["source_text"]
+    assert step["inputs"]["source_note"] == "${s04c_facts.rows_derived.0.source_note}"
+    assert [i["from"] for i in step["params"]["info"]] == ["reason", "images", "pl"]   # as 1.0.1
+    on = _facts([2], [{"label": "Đang xử lý"}])
+    assert on["image_title"].startswith("INC-12.4")
+    for words in ("PIM «Quản lý tình trạng đơn hàng»", "qua aegis lúc chạy", "không phải ảnh chụp màn hình",
+                  "không được đọc riêng"):
+        assert words in on["source_note"], words
+    off = _facts([2], [{"label": "Đang xử lý"}, {"kind": "partner_check", "is_partner": "yes", "result": "ok"}],
+                 branch="INC-12.2")
+    assert off["source_note"] == OLD_NOTE and off["image_title"].startswith("INC-12.2")
 
 def test_w1_rows_of_12_2_and_12_4_are_equal():
     w1 = load_pack("ams-w1-ticket-coordination")
@@ -310,3 +346,36 @@ def test_the_shop_code_input_is_used_and_documented():
     shop = next(i for i in _wf()["definition"]["inputs"] if i["name"] == "shop_code")
     assert "không dùng" not in shop["note"] and "30298" in shop["note"]
     assert _step(_pack(), "s00b_ticket_facts")["inputs"]["rows"][0]["shop_code"] == "${shop_code?}"
+
+# ── §Verification.4.2: the note at 5 codes + a long quote; W1-01 routing of the label case ─────
+
+def test_the_note_of_five_online_codes_and_a_long_quote_stays_under_3900():
+    step = _step(_pack(), "s06e_ticket_text")
+    rows = [{"code": code124(f"124000{k}"), "branch": "INC-12.4", "type": "Thu hộ (5)",
+             "service": ("Thu hộ hóa đơn |*[~x]{color}! " * 12)[:220], "status": "Đã tạo (1)", "provider": "P",
+             "updated": "18/11/2026 10:10 (giờ theo PIM)", "result": "Khớp luật ICT5"} for k in range(1, 6)]
+    quote = _gate(f"{ONLINE}\n" + "Ghi chú dài " * 8 + "khách đã thanh toán đủ tiền " + "z" * 200)["paid_quote"]
+    assert 100 < len(quote) <= 160
+    row = {"check_id": "ict5", "rows": rows, "choose": [], "asks": [], "updated_text": "18/11/2026 10:10 (giờ theo PIM)",
+           "total_codes": 5, "unqueried": [], "waiver_quote": "", "missing_text": "", "typed_note": "",
+           "reporter_name": "nv.mau02", "evidence_ref": "minio://agentos/x.png",
+           "evidence_filename": "inc122-check-run_x.png", "is124": 1, "ticket_branch": "INC-12.4", "paid_quote": quote}
+    note = _derive(step, row)["ticket_note"]
+    assert 0 < len(note) <= 3900, len(note)
+    lines = note.split("\n")
+    assert lines[0].startswith("Kết luận: giao dịch thu hộ đang chờ xử lý (")
+    assert sum(1 for ln in lines if ln.startswith("|30298")) == 5
+    assert any(ln.startswith("Theo thông tin requester: ") for ln in lines)
+    assert any(ln.startswith("Thông tin trạng thái trên được lấy") for ln in lines)
+    assert any(ln.startswith("Nguồn: PIM") for ln in lines) and lines[-1] == "Ảnh bằng chứng đính kèm ticket."
+
+def test_w1_01_routes_a_shop_30298_label_with_another_shops_code_to_this_workflow():
+    from services.tests.test_s1_w1_pack import _table, _w1_01_route
+
+    w1 = load_pack("ams-w1-ticket-coordination")
+    rules = _table(w1, "ams_use_case_keywords")
+    routes = {r["use_case"]: r["workflow_id"] for r in _table(w1, "ams_use_case_routes")}
+    title = f"Mã shop: 30298. Giao dịch thu hộ đang xử lý, mã giao dịch {OTHER}"
+    assert _w1_01_route(title, rules) == "INC-12.4"
+    assert routes[_w1_01_route(title, rules)] == INC122
+    assert _gate(title)["branches"] == ["INC-12.4"] and _gate(title)["mixed_branch"] == 0
