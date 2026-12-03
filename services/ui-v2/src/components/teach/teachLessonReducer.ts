@@ -83,7 +83,9 @@ export function reduceLesson(lesson: TeachLessonState, action: TeachLessonAction
       // Kỹ năng đang xem không còn (bị bỏ) ⇒ về theo con trỏ.
       const selected = lesson.selected && view.skills.some((skill) => skill.element_id === lesson.selected)
         ? lesson.selected : null;
-      return { ...lesson, view, available: true, selected, error: null };
+      // `error` stays: a reload is often the one an error asked for (409 stale, test digest stale), so
+      // clearing it here would erase the message at the moment it becomes true. The next action clears it.
+      return { ...lesson, view, available: true, selected };
     }
     case "LESSON_FAILED":
       return { ...lesson, error: action.message };
