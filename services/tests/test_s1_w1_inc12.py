@@ -46,8 +46,8 @@ def test_inc12_3_routes_by_30298_to_the_inc_12_1_workflow():
     rules = _table(pack, "ams_use_case_keywords")
     routes = {r["use_case"]: r["workflow_id"] for r in _table(pack, "ams_use_case_routes")}
     assert routes["INC-12.1"] == routes["INC-12.3"] == "wf_ams_inc_12_1"
-    # #2579: INC-12.2 → wf_ams_inc_12_2; INC-12.4 still unrouted (spec ams-inc-12-2-aegis OW-2)
-    assert routes["INC-12.2"] == "wf_ams_inc_12_2" and "INC-12.4" not in routes
+    # #2579: INC-12.2 → wf_ams_inc_12_2; Nháp 12 R-18: INC-12.4 → the same workflow
+    assert routes["INC-12.2"] == routes["INC-12.4"] == "wf_ams_inc_12_2"
     r121 = [r for r in rules if r["use_case"] == "INC-12.1"]
     r123 = [r for r in rules if r["use_case"] == "INC-12.3"]
     r122 = [r for r in rules if r["use_case"] == "INC-12.2"]
@@ -87,7 +87,7 @@ def test_inc12_3_routes_by_30298_to_the_inc_12_1_workflow():
         assert fields[uc] == {"project": "FADS", "use_case": uc, "pl": "", "epic": "",
                               "assignee": "monitor", "monitor_only": False,
                               "monitor_ams_required": False}, uc
-    assert fields["INC-12.2"]["monitor_only"] is True and "INC-12.4" not in fields  # #2579
+    assert fields["INC-12.2"]["monitor_only"] is True and fields["INC-12.4"]["monitor_only"] is True  # #2579 + Nháp 12 R-18
     dispatch = _step(pack, "wf_ams_w1_01", "s07c_action")["params"]
     assert "wf_ams_inc_12_1" in dispatch["allowed_targets"]
     assert "wf_ams_inc_12_2" in dispatch["allowed_targets"]  # #2579
