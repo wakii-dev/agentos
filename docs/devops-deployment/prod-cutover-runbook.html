@@ -252,8 +252,8 @@ $I --verify</pre>
 <h2>8. Deploy (DB rỗng trước)</h2>
 <div class="flow">
   <div class="fnode"><span class="t">1 preflight</span><span class="d">context, env, tools, api, ns, CRD, store, gp3, istio, gateway, images</span></div><div class="farrow">→</div>
-  <div class="fnode act"><span class="t">2 eso-apply</span><span class="d">mọi chart, nhãn sở hữu Helm</span></div><div class="farrow">→</div>
-  <div class="fnode act"><span class="t">3 eso-wait</span><span class="d">Ready=True, ESO_WAIT_TIMEOUT</span></div><div class="farrow">→</div>
+  <div class="fnode act"><span class="t">2 eso-apply</span><span class="d">mọi chart, nhãn sở hữu Helm, nội dung đúng bằng bản render (khoá đã bỏ bị xoá)</span></div><div class="farrow">→</div>
+  <div class="fnode act"><span class="t">3 eso-wait</span><span class="d">Ready=True, ESO_WAIT_TIMEOUT; lỗi thì in lý do chi tiết</span></div><div class="farrow">→</div>
   <div class="fnode act"><span class="t">4 helm</span><span class="d">api (migrate hook) → worker → bff → edge → ui-v2 → mcp → external → public-route</span></div><div class="farrow">→</div>
   <div class="fnode good"><span class="t">5 smoke</span><span class="d">smoke-prod.sh</span></div>
 </div>

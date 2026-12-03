@@ -22,6 +22,7 @@ The fake prod env + chart fixtures are the ones of test_deploy_render_helm.py (r
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import shlex
 import shutil
@@ -61,7 +62,7 @@ case "$tool" in
     case "$all" in
       *" config view "*) printf '%s\t%s' "$STUB_CLUSTER" "https://ABCDEF.gr7.ap-southeast-1.eks.amazonaws.com" ;;
       *" label --local "*) cat >/dev/null
-        printf '{\n    "apiVersion": "external-secrets.io/v1",\n    "kind": "ExternalSecret",\n    "metadata": {"name": "x", "namespace": "agentos"}\n}\n' ;;
+        printf '{\n    "apiVersion": "external-secrets.io/v1",\n    "kind": "ExternalSecret",\n    "metadata": {"name": "x", "namespace": "agentos"},\n    "spec": {"data": [], "target": {"name": "x", "template": {"data": {"A": "{{ .a }}"}}}}\n}\n' ;;
       *" annotate --local "*) cat ;;
       *" get clustersecretstore "*) printf 'True' ;;
       *" get storageclass "*) printf "${STUB_SC:-true\tgp3\tebs.csi.aws.com\n}" ;;
@@ -71,7 +72,9 @@ case "$tool" in
       *" get gateway.networking.istio.io "*)
         [ -z "${STUB_GW_ERR:-}" ] || { printf '%s\n' "$STUB_GW_ERR" >&2; exit 1; }
         printf '%s' "${STUB_GW_HOSTS-agentos.example.com}" ;;
-      *" get -f "*) echo "agentos x True SecretSynced" ;;
+      *" get -f "*) echo "agentos x ${STUB_ESO_READY:-True} ${STUB_ESO_REASON:-SecretSynced}" ;;
+      *" get externalsecret.external-secrets.io "*) echo "could not execute template: map has no entry for key \"gone\"" ;;
+      *" get events "*) echo "2026-12-03T22:00:00Z UpdateFailed error applying template" ;;
       *" get deployments "*) echo deployment.apps/agentos-api ;;
       *" get pods "*) printf "agentos-api-1\t${STUB_RESTARTS:-0} \n" ;;
       *" get namespace "*|*" get crd "*) echo "ok/$3" ;;
@@ -300,6 +303,46 @@ def test_apply_runs_the_steps_in_order_with_ownership(tmp_path: Path) -> None:
         assert argv == [*upgrade[chart], "--kube-context", CTX, "--server-side=true",
                         "--force-conflicts", "--wait", "--timeout", "10m"]
     assert (tmp_path / "run" / "helm-agentos-api.log").exists()
+
+
+def test_apply_converges_every_preapplied_object_to_the_render(tmp_path: Path) -> None:
+    """#2723: a key a deploy DROPS must leave the cluster in step 2. Server-side apply keeps a
+    map key helm co-owns, so each applied object's content is then set to the render by a JSON
+    patch — after its apply, before eso-wait."""
+    res, calls = _run(tmp_path, "deploy-prod.sh", "--apply")
+    assert res.returncode == 0, res.stdout + res.stderr
+    is_apply = lambda c: c[0] == "kubectl" and "apply" in c  # noqa: E731
+    is_patch = lambda c: c[0] == "kubectl" and c[3] == "patch"  # noqa: E731
+    is_wait = lambda c: c[0] == "kubectl" and c[3:5] == ["get", "-f"]  # noqa: E731
+    order = [("apply" if is_apply(c) else "patch", c[c.index("-n") + 1])
+             for c in calls if is_apply(c) or is_patch(c)]
+    stems = (*ESO_CHARTS, *HOOK_CONFIG_CHARTS)
+    assert order == [(step, NS[c]) for c in stems for step in ("apply", "patch")]
+    last_patch = max(i for i, c in enumerate(calls) if is_patch(c))
+    assert last_patch < next(i for i, c in enumerate(calls) if is_wait(c))
+    for c in (c for c in calls if is_patch(c)):
+        assert c[1:3] == ["--context", CTX] and c[4:6] == ["ExternalSecret.external-secrets.io", "x"]
+        assert "--type=json" in c
+        ops = json.loads(Path(c[c.index("--patch-file") + 1]).read_text())
+        # The WHOLE content field, so nothing the render no longer has can survive in it.
+        assert ops == [{"op": "add", "path": "/spec", "value": {
+            "data": [], "target": {"name": "x", "template": {"data": {"A": "{{ .a }}"}}}}}]
+    plan, _ = _run(tmp_path, "deploy-prod.sh", "--plan")
+    assert plan.stdout.count("    converge: kubectl") == len(stems)
+
+
+def test_eso_wait_failure_prints_why_each_externalsecret_is_not_ready(tmp_path: Path) -> None:
+    """#2723: the job log must say WHY (Ready message + Warning events), not only the reason."""
+    res, calls = _run(tmp_path, "deploy-prod.sh", "--apply", ESO_WAIT_TIMEOUT="0",
+                      STUB_ESO_READY="False", STUB_ESO_REASON="SecretSyncedError")
+    assert res.returncode == 1
+    assert "--- agentos/x" in res.stderr
+    assert 'map has no entry for key "gone"' in res.stderr
+    assert "UpdateFailed error applying template" in res.stderr
+    assert "eso-wait failed — nothing was helm-upgraded" in res.stderr
+    assert not [c for c in calls if c[0] == "helm" and c[1] == "upgrade"]
+    events = next(c for c in calls if c[0] == "kubectl" and c[3:5] == ["get", "events"])
+    assert "involvedObject.kind=ExternalSecret,involvedObject.name=x,type=Warning" in events
 
 
 def test_apply_stops_before_helm_when_preflight_refuses(tmp_path: Path) -> None:
