@@ -84,6 +84,7 @@
   <section class="card">
     <table>
       <tr><th>Ngày</th><th>Thay đổi</th></tr>
+      <tr><td>2026-12-03</td><td>Bản 15 (#2695, B duyệt 2026-12-03): SR-04.2 2.6.0 — SĐT theo thứ tự <b>comment mới nhất có số (trừ comment AgentOS) &gt; mô tả &gt; tiêu đề &gt; số W1-01 truyền vào</b>; nguồn trước có số thì dùng, không có mới xét nguồn sau. Bỏ hỏi lại «tiêu đề khác mô tả / chỉ có trên tiêu đề» của #2653 (thay bản 13). Câu B4 bỏ chữ «mô tả»: «…cập nhật số điện thoại trên ticket giúp em.» W1 không đổi (R-10).</td></tr>
       <tr><td>2026-12-02</td><td>Bản 14 (#2661, ảnh TADS-68062): SR-04.2 2.5.1 — sửa đảo mã/tên của #2650: «Người thực hiện» = «mã inside - tên» (<code>monitor_name</code> là mã, <code>monitor</code> là tên), câu nguồn ghi tên Monitor. Chân mọi ảnh bằng chứng: «Lấy lúc» → «Thời gian kiểm tra hệ thống» (bộ vẽ chung <code>report_delivery/renderers.py</code>, EN «System checked at»).</td></tr>
       <tr><td>2026-12-02</td><td>Bản 13 (#2653, B): SR-04.2 2.5.0 — SĐT theo nơi ghi: tiêu đề khác mô tả ⇒ không tra, không huỷ, hỏi requester sửa cho giống; chỉ có trên tiêu đề ⇒ hỏi cập nhật thêm vào mô tả; chỉ có trong mô tả hoặc hai nơi khớp ⇒ dùng số trong mô tả như cũ. SĐT người gọi truyền vào (W1-01 tự trích, chat) chỉ dùng khi tiêu đề và mô tả đều không có SĐT. Logic khác giữ nguyên.</td></tr>
       <tr><td>2026-12-02</td><td>Bản 12 (#2653): SR-04.2 2.4.3 — câu B4 (khách không có gia đình) nhờ requester cập nhật số điện thoại trên <b>mô tả</b> ticket (không comment): «…số điện thoại khách hàng trên ticket hiện không thuộc tài khoản gia đình nào nên không có gì để huỷ. Nhờ anh/chị kiểm tra lại số điện thoại và cập nhật số điện thoại trên mô tả ticket giúp em.»</td></tr>
@@ -126,6 +127,8 @@
       <tr><td>R-5</td><td>aegis có 2 server mới trên <code>lc-be-helpdesk-service</code>: <code>lc-family-read</code> (tra Family theo SĐT, xem chi tiết; chỉ đọc) và <code>lc-family-write</code> (inactivate Family; ghi), token lc-sso của người gọi.</td><td>MR aegis qua <code>review-kong-routes</code>; lint/build aegis xanh; phản hồi chỉ gồm trường allowlist (không trả SĐT/CCCD/tên khách).</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-6</td><td><code>wf_ams_sr_04_2</code> 2.0.0 theo sheet: tra Family qua aegis → thẻ duyệt bắt buộc → inactivate với <code>note = &lt;Mã ticket&gt;: &lt;Tiêu đề&gt;</code> → đọc lại, kiểm <code>Inactive</code> → ảnh bằng chứng → W1-02 (đính ảnh, PL/Epic/Assignee) → W1-04 (phản hồi, 3. Testing).</td><td>Golden: chưa duyệt / từ chối ⇒ không gọi inactivate; đã duyệt ⇒ đúng 1 lời gọi inactivate, kiểm Inactive, có <code>evidence_files</code>. Không tìm thấy Family / đã Inactive sẵn / đọc lại ≠ Inactive ⇒ không báo thành công, kết luận cho AMS xử lý.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-7</td><td>Governance: bước inactivate luôn cần người duyệt, không opt-in tự duyệt; <code>modifiedBy</code> / <code>modifiedByName</code> = Monitor ticket (người có token thực hiện lời gọi, AD-2); người duyệt nằm ở thẻ duyệt + audit.</td><td>Test: lệnh ghi duy nhất phụ thuộc thẻ duyệt, chạy bằng phiên của Monitor, <code>modified_by</code> = username Monitor.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td>SĐT khách chọn theo thứ tự nguồn: (1) comment mới nhất trên ticket có SĐT 10 số, bỏ comment do AgentOS viết; (2) mô tả; (3) tiêu đề; (4) <code>customer_phone</code> W1-01 truyền vào. Nguồn đầu tiên có số thắng, không so khớp giữa các nguồn, không hỏi lại vì lệch nguồn (bỏ <code>phone_issue</code> của #2653).</td><td>Test bảng: comment có số ⇒ dùng số comment dù mô tả/tiêu đề có số khác; comment không số ⇒ mô tả; chỉ tiêu đề ⇒ số tiêu đề; tiêu đề ≠ mô tả ⇒ mô tả; comment AgentOS chứa số cũ ⇒ bị bỏ qua; không nguồn nào ⇒ số truyền vào. Golden: B4 → requester comment số mới có gia đình ⇒ B1; số mới không gia đình ⇒ B4 lần nữa.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td>Câu B4: «Dear anh/chị [~reporter], số điện thoại khách hàng trên ticket hiện không thuộc tài khoản gia đình nào nên không có gì để huỷ. Nhờ anh/chị kiểm tra lại số điện thoại và cập nhật số điện thoại trên ticket giúp em.» W1 không đổi: <code>s03r_required</code> đã đọc comment (lọc comment AgentOS, #2403), comment của requester đã kích hoạt chạy lại UC (#2345).</td><td>Test so nguyên văn câu B4; test W1 hiện có xanh, không sửa pack W1.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-8</td><td>E2E thật cả 2 luồng (đủ / thiếu) trên TADS-67589 qua <code>ci-agentos.frt.vn</code>.</td><td>run_id từng bước + ảnh. <b>Chặn</b> tới khi aegis deliver, Console cấp UC, LC xác nhận quyền inactivate (OQ-1, OQ-2).</td><td><span class="pill p2">Should</span></td></tr>
     </table>
   </section>
@@ -217,6 +220,7 @@
       <li>AD-6: đọc lại bằng tool mới <code>getFamilyById</code> (<code>GET /api/v1/family-package/{familyId}/detail</code>, có trong swagger) thay vì đọc lại theo khách.</li>
       <li>AD-7: mock MCP thêm <code>reflects.set</code> (đổi một trường không phải danh sách sau lệnh ghi cùng lượt chạy) bên cạnh <code>append</code> — tầng chung của mock, để golden thấy trạng thái sau khi ghi; test hợp đồng ở <code>test_ams_2465_sr042.py</code>.</li>
       <li>AD-8: thẻ bị từ chối ⇒ lượt dừng ở thẻ (hành vi chung của bước approval), không handoff; SĐT golden dùng số tổng hợp <code>010000042x</code> (không thuộc đầu số di động VN).</li>
+      <li>AD-9 (bản 15): lọc comment AgentOS theo đường chuẩn của W1 (#2403: sổ <code>tool_invocations</code> qua kỹ năng dùng chung như <code>s03r_required_agent_comments</code>), không theo nội dung câu chữ hay tên tài khoản cứng; chỉ lấy comment mới nhất có số (một số đầu tiên trong comment đó).</li>
       <li>AD-3: bỏ bước xin duyệt «confirm Trưởng CSKH» và bước thông báo dữ liệu cá nhân của 1.2.7 (confirm đã kiểm ở W1-01; thẻ duyệt duy nhất là trước inactivate).</li>
     </ul>
   </section>
@@ -232,6 +236,7 @@
       <tr><td>T-5</td><td>Test + golden (Verification)</td><td><code>services/tests/test_ams_2465_sr042.py</code>, <code>fixtures/workflow_golden/wf_ams_sr_04_2{,_broken}.jsonl</code></td><td>✅ golden 7/7 (decision_strict 1.0, evidence 1.0, 0 ghi chưa duyệt); bộ broken thoát 1</td></tr>
       <tr><td>T-7</td><td>#2486: từ khoá theo tiêu đề thật, cổng confirm (mọi bình luận trong danh sách + ảnh tin được), SR-04.2 đọc ticket bằng PAT người chạy + read_failed + tag người nhận</td><td>pack W1 finished, fragment + W5 finished, <code>services/tests/test_ams_2486_sr042_followups.py</code></td><td>✅ test offline; 🔄 E2E lại TADS-67642 sau merge</td></tr>
       <tr><td>T-8</td><td>#2497: một comment W1-04 theo câu B chốt; B5 im lặng; B6–B9 vào «Cần xử lý»; ảnh B2; khuôn hỏi lại «Dear» riêng SR-04.2</td><td>pack W1 (W1-01/02/04, 2 bảng), fragment + W5 finished, <code>services/tests/test_ams_2497_sr042_one_comment.py</code></td><td>✅ test offline; 🔄 E2E TADS-67642 sau merge</td></tr>
+      <tr><td>T-9</td><td>#2695: <code>s00b_ticket_facts</code> chọn SĐT comment &gt; mô tả &gt; tiêu đề &gt; truyền vào (R-9), bỏ <code>phone_issue</code>; <code>s06_ticket_text</code> câu B4 mới + bỏ lý do mismatch/title_only (R-10); 2.6.0, ghép W5</td><td>fragment <code>wf_ams_sr_04_2.json</code> + authoring/drafts/finished W5, <code>services/tests/test_ams_2653_sr042_phone_place.py</code>, golden <code>wf_ams_sr_04_2.jsonl</code></td><td>✅ test-eks: 16 ca chọn SĐT + câu B4 xanh; golden W5 SR-04.2 xanh; 🔄 E2E sau merge</td></tr>
       <tr><td>T-6</td><td>Deploy dev EKS + E2E TADS-67589</td><td>—</td><td>❌ Chặn: aegis chưa có tool (T-1), Console chưa cấp UC (OQ-2), LC chưa xác nhận quyền (OQ-1)</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
@@ -247,6 +252,7 @@
       <li>Confirmer chính là reporter ⇒ không hợp lệ.</li>
       <li>Thẻ chưa duyệt / từ chối ⇒ 0 lời gọi <code>inactivateFamily</code>.</li>
       <li>Đã duyệt ⇒ 1 lời gọi đúng tham số (note, modifiedBy), đọc lại Inactive, có evidence_files, W1-02 → W1-04.</li>
+      <li>(bản 15) SĐT theo thứ tự comment &gt; mô tả &gt; tiêu đề &gt; truyền vào; comment AgentOS bị bỏ; B4 → comment số mới ⇒ B1.</li>
       <li>Hồi quy: SR-10.1 confirm gate + golden W1-01 không đổi.</li>
     </ol>
     <p>Lệnh: <code>bash scripts/test-eks.sh services/tests -k "2465 or confirm_gate or sr_04 or s1_w1_pack or pack_tables" -n 4</code> (so danh sách đỏ với merge-base); aegis: lint/build + <code>review-kong-routes</code>.</p>
@@ -281,6 +287,10 @@
       <li>Lỗi tìm ra và sửa trong lúc chạy (G4.3): câu hỏi lại của W1 khớp chính pattern consent (tự trả lời) → đổi chữ; <code>s03r_required_agent_comments</code> lệch phụ thuộc so với <code>s03r_required</code> (#2403) → thêm <code>s08k_confirm_gate</code>; ghi chú «AMS + việc» (#2335) → đổi câu; fixture mock chứa chuỗi số dài → chuyển sang records theo ca golden.</li>
       <li>Kiểm gate credential (test chẩn đoán tạm, đã xoá): SR-04.2 không còn usage nào thiếu credential (đọc Jira là optional, server family dùng token SSO) ⇒ seed publish là đúng, như USER_TOKEN_ONLY của W2.</li>
       <li>Chưa làm: review độc lập bởi reviewer riêng; phần aegis (T-1) và E2E thật (T-6) đang chặn.</li>
+    </ul>
+    <h3>Pass 3 — 2026-12-03 (bản 15, trước khi code)</h3>
+    <ul><li>Đã kiểm trên code: W1-01 <code>s03r_required</code> nhận <code>comments</code> (lọc comment AgentOS, #2403); khoá theo ticket #2345 cho comment của requester chạy lại UC ⇒ phần sửa chỉ ở UC.</li>  <li>Sau code (Kiro + Claude): lọc comment AgentOS bằng s00c_agent_comments (ticket_agent_comments) + s00d_comment_history (ams_ticket_required_check 1.2.0, như SR-15.1). Bản finished W5 đồng bộ cơ học từ fragment (không có workbook trên máy chạy): workflow = fragment, inputs = fragment + phần chuyển giao chung finisher đã thêm; pack_lint W5 0 finding.</li>
+      <li>EKS pytest -k 2653/2465/sr042/sr_04_2/2403/2497/golden/s3_w5: nhánh 27 đỏ / 2052 qua, merge-base a42cb411 19 đỏ / 2050 qua. Đỏ mới: 7 ca test SĐT (test thiếu tiêu đề ⇒ ticket_unread, Claude sửa BASE) — chạy lại xanh; 2 ca test_every_golden_controls_a_mock_that_exists[wf_ams_sr_04_2*]: mock ledger http://ledger.test không có trong mcp-mocks — cùng lớp đỏ sẵn của SR-13.1 / SR-15.1 trên ci. Sửa sẵn 1: test_s3_w5_golden[wf_ams_sr_04_2].</li>
     </ul>
   </section>
 </div>
