@@ -20,7 +20,8 @@ PACK_FILE = "hr-h5-labor-contract-review.json"
 WF = "wf_hr_07b"
 BU = json.loads((ROOT / "services/tests/fixtures/hr07b_bu_template_nhac_ky.json")
                 .read_text(encoding="utf-8"))
-DEFAULT_RECIPIENTS = "huynh56@fpt.com, hoant195@fpt.com"  # B 2026-11-25; nhilny bỏ B 2026-11-30
+DEFAULT_RECIPIENTS = "huynh56@fpt.com, hoant195@fpt.com"  # Long Châu: B 2026-11-25; nhilny bỏ 11-30
+FPTSHOP_RECIPIENTS = "thaodt70@fpt.com, duyenltk5@fpt.com"  # B 2026-12-03 (hr-07-fptshop AD-24)
 RESULTS = ["s09a_da_nhac_lan1", "s09b_da_nhac_lan2", "s09c_qua_han", "s09e_loi_du_lieu",
            "s09f_loi_gui_lan1", "s09g_loi_gui_lan2", "s09h_cho_xu_ly"]
 TITLES = {"s09a_da_nhac_lan1": "Đã nhắc lần 1", "s09b_da_nhac_lan2": "Đã nhắc lần 2",
@@ -59,7 +60,10 @@ def test_triggers_chat_only_and_inputs_hidden():
     assert all(i.get("handoff_only") is True for i in inputs.values())
     assert inputs["run_date"]["default"] == {"relative": "D"}
     assert inputs["send_mode"]["default"] == "test"
-    assert inputs["test_recipient"]["default"] == DEFAULT_RECIPIENTS
+    assert inputs["test_recipient"]["default"] == "${tenant.hr07b_test_recipient}"
+    params = _pack()["deployment"]["tenant_params"]
+    assert {t: v["hr07b_test_recipient"] for t, v in params.items()} == {
+        "long_chau": DEFAULT_RECIPIENTS, "fptshop": FPTSHOP_RECIPIENTS}
 
 
 def test_both_tenants_and_worker_h5():
@@ -230,3 +234,17 @@ def test_the_runner_is_told_the_run_result_on_fpt_chat(golden):
         run_id = rec[case]["run_id"]
         assert [n for n in engine.notified if n["run_id"] == run_id
                 and n["step_id"] == "s10_bao_nguoi_chay"], case
+
+
+def test_each_tenant_install_gets_its_own_test_recipients():
+    """AD-24 (B 2026-12-03): the published copy per tenant binds ``${tenant.hr07b_test_recipient}``
+    through the install-time binder — FPT Shop tests go to its HR, Long Châu keeps its list;
+    red when the default goes back to one shared list or the parameter is missing."""
+    from services.runtime.workforce_seed import pack_v2
+
+    pack = _pack()
+    bound = {tenant: wf for tenant, wf in pack_v2.tenant_bound_workflows(pack, pack["workflows"])
+             if wf["id"] == "wf_hr_07b"}
+    defaults = {t: next(i["default"] for i in wf["definition"]["inputs"]
+                        if i["name"] == "test_recipient") for t, wf in bound.items()}
+    assert defaults == {"long_chau": DEFAULT_RECIPIENTS, "fptshop": FPTSHOP_RECIPIENTS}

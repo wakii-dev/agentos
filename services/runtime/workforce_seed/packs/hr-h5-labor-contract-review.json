@@ -8,6 +8,14 @@
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
     "kind": "ho_shared",
+    "tenant_params": {
+      "fptshop": {
+        "hr07b_test_recipient": "thaodt70@fpt.com, duyenltk5@fpt.com"
+      },
+      "long_chau": {
+        "hr07b_test_recipient": "huynh56@fpt.com, hoant195@fpt.com"
+      }
+    },
     "tenants": [
       "fptshop",
       "long_chau"
@@ -4013,7 +4021,7 @@
           },
           {
             "advanced": false,
-            "default": "huynh56@fpt.com, hoant195@fpt.com",
+            "default": "${tenant.hr07b_test_recipient}",
             "handoff_only": true,
             "label": "Người nhận thử (danh sách email, phân cách dấu phẩy)",
             "name": "test_recipient",
@@ -5091,7 +5099,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.3.2"
+      "version": "1.4.0"
     },
     {
       "data_classes": [

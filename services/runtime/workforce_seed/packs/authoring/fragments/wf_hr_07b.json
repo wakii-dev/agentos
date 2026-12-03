@@ -1,11 +1,12 @@
 {
   "_comment": [
     "FRAGMENT of the factory pack hr-h5-labor-contract-review (authoring/hr-h5-labor-contract-review.json include_workflows): workflow wf_hr_07b 'HR-07b - Nhắc ký HĐLĐ trên eContract' (spec docs/specs/hr-07b-econtract-signing-reminder.html, B duyệt 2026-11-19; GitLab #2319). Long Châu only.",
-    "Nguồn: eContract API đọc bằng phiên đăng nhập của người chạy (library portal_session_read → live portal_session_api, R-1…R-3, R-22). Mẫu tin: sheet 'Template nhắc ký' của BU, sinh bằng code từ services/tests/fixtures/hr07b_bu_template_nhac_ky.json (giữ nguyên văn; BU sửa 'thanh tra/kiểm tra' 2026-11-25); chỉ bỏ chú thích giữ chỗ '(ngày ký HĐLĐ)' / '(ngày hoàn thành đóng dấu + 3/4)' và điền giá trị vào chỗ đó. Mốc theo ngày (B 2026-11-23): lần 1 D+2, lần 2 D+3/D+4, quá hạn từ D+5."
+    "Nguồn: eContract API đọc bằng phiên đăng nhập của người chạy (library portal_session_read → live portal_session_api, R-1…R-3, R-22). Mẫu tin: sheet 'Template nhắc ký' của BU, sinh bằng code từ services/tests/fixtures/hr07b_bu_template_nhac_ky.json (giữ nguyên văn; BU sửa 'thanh tra/kiểm tra' 2026-11-25); chỉ bỏ chú thích giữ chỗ '(ngày ký HĐLĐ)' / '(ngày hoàn thành đóng dấu + 3/4)' và điền giá trị vào chỗ đó. Mốc theo ngày (B 2026-11-23): lần 1 D+2, lần 2 D+3/D+4, quá hạn từ D+5.",
+    "1.4.0 (B 2026-12-03, spec hr-07-fptshop AD-24): người nhận thử mặc định theo tenant — test_recipient mặc định ${tenant.hr07b_test_recipient} (deployment.tenant_params của pack hr-h5): long_chau giữ huynh56, hoant195; fptshop = thaodt70, duyenltk5."
   ],
   "workflow": {
     "id": "wf_hr_07b",
-    "version": "1.3.2",
+    "version": "1.4.0",
     "status": "published",
     "domain": "hr",
     "name": "HR-07b - Nhắc ký HĐLĐ trên eContract",
@@ -80,7 +81,7 @@
           "label": "Người nhận thử (danh sách email, phân cách dấu phẩy)",
           "note": "Ẩn trên form: mặc định là danh sách người nhận thử của pack (B 2026-11-25). Mỗi hồ sơ một tin cho từng người nhận thử.",
           "handoff_only": true,
-          "default": "huynh56@fpt.com, hoant195@fpt.com"
+          "default": "${tenant.hr07b_test_recipient}"
         }
       ],
       "steps": [
