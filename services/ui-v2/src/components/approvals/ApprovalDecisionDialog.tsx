@@ -183,7 +183,7 @@ export function ApprovalDecisionDialog({
 
         {/* Tóm tắt đã làm tiêu đề (phiếu không có `title`) ⇒ không lặp lại lần hai. */}
         {approval.payload?.summary && approval.payload.summary.trim() !== title && (
-          <p className="rounded-xl bg-card-2 px-4 py-3 text-sm leading-6 text-ink" data-i18n="user-content">
+          <p className="whitespace-pre-line rounded-xl bg-card-2 px-4 py-3 text-sm leading-6 text-ink" data-i18n="user-content">
             <Linkify text={approval.payload.summary} />
           </p>
         )}

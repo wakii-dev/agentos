@@ -56,7 +56,8 @@
       "#2651 (2026-12-02, owner 75981): wf_ams_sr_05_1 1.8.0 — bỏ shop mẫu: ticket KSNH không có shop mẫu. Bỏ đầu vào reference_shop_code, ô Mã shop mẫu trên phiếu, ba bước tra / đọc shop mẫu và trạng thái notfound; phần chung lấy từ bảng KSNH hoặc AMS điền trên phiếu. Id bước đổi theo bộ sinh: s01g→s01d_get_dsms_master_data, s01h→s01e_shops_in, s01i→s01f_shop_value.",
       "#2654 (2026-12-02, owner 75981, ticket thử TADS-68066): wf_ams_sr_05_1 1.8.1 — ô Bỏ qua shop lên đầu phiếu duyệt (trước đây nằm giữa ô của shop 1 và các shop còn lại); chỉ đổi thứ tự khai.",
       "#2672 (2026-12-02, spec ams-sr-05-1-go-live, sheet AMS bước 4.1, aegis#488): wf_ams_sr_05_1 1.9.0 — Kho tổng Vaccine (wareHouseHOVaccine, tuỳ chọn): đọc cột «Kho tổng Vaccine» của bảng KSNH, ô chọn theo từng shop trên phiếu duyệt (bảng pack dsms_warehouse_ho_vaccine 57000 / 57002), ghi qua createDsmsShop / updateDsmsShop 1.1.0 (bỏ hẳn khi trống), cập nhật giữ giá trị đang có, đọc lại qua getDsmsShop 1.1.0 và hiện trong ảnh bằng chứng khi có. Phiếu chỉ còn nhắc TK TM FPT / Tên TK FPT (aegis#489).",
-      "#2672 phần 2 (2026-12-03, spec ams-sr-05-1-go-live, sheet AMS bước 4.1 và 4.2.1, aegis#489 / #492): wf_ams_sr_05_1 1.9.0 — Đặc điểm kinh doanh (shopFeatures, bảng pack dsms_shop_features), TK TM FPT / Tên TK FPT (cột KSNH, kiểm theo quy tắc 1111001 + mã shop / «Tiền Việt Nam_» + tên viết tắt, lệch ⇒ không ghi); đọc shop trên DSMS TRƯỚC phiếu (s01g–s01i) để shop đã có lấy giá trị đang có cho ô ticket không nêu; phiếu tóm tắt từng shop (s01j); cập nhật giữ cả shopFeatures / cashAccount / cashAccountName; điền sẵn gợi ý duy nhất (prefill) trừ mã kết nối kho, bỏ qua shop và đặc điểm kinh doanh."
+      "#2672 phần 2 (2026-12-03, spec ams-sr-05-1-go-live, sheet AMS bước 4.1 và 4.2.1, aegis#489 / #492): wf_ams_sr_05_1 1.9.0 — Đặc điểm kinh doanh (shopFeatures, bảng pack dsms_shop_features), TK TM FPT / Tên TK FPT (cột KSNH, kiểm theo quy tắc 1111001 + mã shop / «Tiền Việt Nam_» + tên viết tắt, lệch ⇒ không ghi); đọc shop trên DSMS TRƯỚC phiếu (s01g–s01i) để shop đã có lấy giá trị đang có cho ô ticket không nêu; phiếu tóm tắt từng shop (s01j); cập nhật giữ cả shopFeatures / cashAccount / cashAccountName; điền sẵn gợi ý duy nhất (prefill) trừ mã kết nối kho, bỏ qua shop và đặc điểm kinh doanh.",
+      "#2672 tiếp (2026-12-03, owner 75981, lượt thử TADS-68142): wf_ams_sr_05_1 1.9.1 — tóm tắt phiếu duyệt mỗi shop một dòng (s01j_card_text): dòng đầu đếm tạo mới / cập nhật, mỗi shop một dòng «tạo mới / cập nhật, còn thiếu …», shop 58xxx nhắc mã kết nối kho; bỏ đoạn liệt kê giá trị sẽ ghi (đã có trong từng ô), bỏ dòng danh sách thiếu lặp lại của shop đầu. Giao diện giữ xuống dòng của tóm tắt."
     ],
     "pack_version": "1.2.0",
     "requested_by": "khoipd",
@@ -1278,7 +1279,7 @@
           ],
           "payload": {
             "approver_hint": "AMS xác nhận trên AgentOS",
-            "summary": "Mã shop ${s01c_lookup.rows_derived.0.code0}, mã kết nối kho ${s01c_lookup.rows_derived.0.connector}${s01c_lookup.rows_derived.0.connector_note}. Giá trị shop sẽ ghi (${s01f_shop_value.rows_derived.0.source_text}): ${s01f_shop_value.rows_derived.0.card_text} Từng shop: ${s01j_card_text.rows_derived.0.shops_text}.",
+            "summary": "${s01j_card_text.rows_derived.0.shops_text}",
             "why": "Loại cửa hàng: ${s01f_shop_value.rows_derived.0.type_text}. Sau khi duyệt, nhân viên số ghi DSMS bằng tài khoản của người duyệt: shop đã có (khớp đúng mã) thì cập nhật, chưa có thì tạo mới; shop chưa có kho thì tạo bản ghi kho 9 kho con; đọc lại shop vừa ghi để làm ảnh bằng chứng. Shop đã có: DSMS nhận cả bản ghi gửi lên, workflow giữ các trường đọc được mà công cụ ghi được, nhưng thông tin liên lạc, tài khoản, giấy phép và các trường khác công cụ không ghi có thể bị xoá, AMS kiểm trên DSMS sau khi ghi. TK TM FPT phải là 1111001 + mã shop, Tên TK FPT phải là «Tiền Việt Nam_» + tên viết tắt: giá trị mới khác quy tắc thì shop đó không ghi, AMS sửa trên phiếu. Ô có sẵn giá trị là gợi ý duy nhất của nhân viên số (ticket, DSMS đang có hoặc quy tắc), AMS sửa được."
           }
         },
@@ -2362,7 +2363,8 @@
             "rows": [
               {
                 "ids": "${s01h_cur_plan.rows_derived.0.ids}",
-                "recs": "${s01f_shop_value.rows_derived.records?}"
+                "recs": "${s01f_shop_value.rows_derived.records?}",
+                "shops": "${s01c_lookup.rows_derived.0.shops}"
               }
             ]
           },
@@ -2370,14 +2372,26 @@
             "column_formats": {},
             "derivations": [
               {
+                "as": "n_new",
+                "expr": "len([p for p in (col['ids'] or []) if p['state'] == 'new'])"
+              },
+              {
+                "as": "n_upd",
+                "expr": "len([p for p in (col['ids'] or []) if p['state'] == 'exists'])"
+              },
+              {
+                "as": "lines",
+                "expr": "['• Shop ' + cell_text(p['code']) + ': ' + map_value(p['state'], {'exists': 'cập nhật', 'new': 'tạo mới', 'unread': 'chưa đọc được DSMS', 'other': 'tìm mã ra shop khác trên DSMS, không ghi'}, '') + (('. Còn thiếu: ' + cell_text(map_value('missing_text', v, '')) + '.') if map_value('ready', v, 0) == 0 else ', đủ trường.') + (' Ô ticket không nêu giữ giá trị DSMS đang có.' if p['state'] == 'exists' else '') + ((' Mã kết nối kho ' + cell_text(s['connector']) + ' theo quy tắc shop Vaccine; shop Xét nghiệm thì AMS sửa ô mã kết nối.') if regex_match(cell_text(p['code']), '^58[0-9]{3}$') and cell_text(s['connector']) != '' else '') for i, p in enumerate(col['ids'] or []) for v in [(col['recs'][i] if i < len(col['recs'] or []) else {})] for s in [(col['shops'][i] if i < len(col['shops'] or []) else {'connector': ''})]]"
+              },
+              {
                 "as": "shops_text",
-                "expr": "join_text(['Shop ' + cell_text(p['code']) + ': ' + map_value(p['state'], {'exists': 'đã có trên DSMS, cập nhật (ô ticket không nêu giữ giá trị DSMS đang có)', 'new': 'chưa có trên DSMS, tạo mới', 'unread': 'chưa đọc được DSMS (không có Monitor hoặc lỗi đọc)', 'other': 'tìm mã ra shop khác trên DSMS, không ghi'}, '') + (('; còn thiếu: ' + cell_text(map_value('missing_text', v, ''))) if map_value('ready', v, 0) == 0 else '; đủ trường') for i, p in enumerate(col['ids'] or []) for v in [(col['recs'][i] if i < len(col['recs'] or []) else {})]], '. ')"
+                "expr": "str(len(col['ids'] or [])) + ' shop: ' + str(col['n_new']) + ' tạo mới, ' + str(col['n_upd']) + ' cập nhật' + ((', ' + str(len(col['ids'] or []) - col['n_new'] - col['n_upd']) + ' không ghi được') if len(col['ids'] or []) - col['n_new'] - col['n_upd'] > 0 else '') + '.\\n' + join_text(col['lines'], '\\n') + '\\nCòn thiếu trường nào thì shop đó không ghi.'"
               }
             ]
           }
         }
       },
-      "version": "1.9.0",
+      "version": "1.9.1",
       "tenants": [
         "long_chau"
       ]

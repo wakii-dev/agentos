@@ -101,3 +101,30 @@ def test_prefill_is_on_every_suggested_field_but_the_connector_and_the_multi_val
     assert off == {"skip_shops", "connector_code", "shop_features"}
     assert {"cash_account", "cash_account_name", "district", "warehouse_ho_vaccine", "shop_type"} <= on
     assert not any(e.get("multiple") for e in entries if e.get("prefill"))
+
+
+def test_the_card_summary_is_one_line_per_shop():
+    """1.9.1 (lượt thử TADS-68142): a count line, then one line per shop, nothing listed twice."""
+    import asyncio
+
+    import pandas as pd
+
+    from services.runtime.operations import derive_column
+    from services.runtime.operations.base import OpContext
+    from services.runtime.specs.expr_engine import ExprEngine
+
+    ids = [{"code": "89981", "state": "new"}, {"code": "58981", "state": "new"}, {"code": "89993", "state": "exists"}]
+    recs = [{"ready": 0, "missing_text": "Trạng thái, Pháp nhân"},
+            {"ready": 0, "missing_text": "Pháp nhân, TK TM FPT (khác quy tắc 111100158981)"}, {"ready": 1}]
+    shops = [{"connector": "L9981"}, {"connector": "VX981"}, {"connector": "L9993"}]
+    step = _steps()["s01j_card_text"]
+    out = asyncio.run(derive_column.execute(step["params"], pd.DataFrame([{"ids": ids, "recs": recs, "shops": shops}]),
+                                            OpContext(expr=ExprEngine()))).iloc[0].to_dict()
+    assert out["shops_text"].split("\n") == [
+        "3 shop: 2 tạo mới, 1 cập nhật.",
+        "• Shop 89981: tạo mới. Còn thiếu: Trạng thái, Pháp nhân.",
+        "• Shop 58981: tạo mới. Còn thiếu: Pháp nhân, TK TM FPT (khác quy tắc 111100158981). Mã kết nối kho VX981 "
+        "theo quy tắc shop Vaccine; shop Xét nghiệm thì AMS sửa ô mã kết nối.",
+        "• Shop 89993: cập nhật, đủ trường. Ô ticket không nêu giữ giá trị DSMS đang có.",
+        "Còn thiếu trường nào thì shop đó không ghi."]
+    assert _steps()["s02_approval"]["payload"]["summary"] == "${s01j_card_text.rows_derived.0.shops_text}"
