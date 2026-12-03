@@ -170,12 +170,14 @@ def _schedule_brief(schedule: dict | None) -> dict | None:
 
 # ── Runs ───────────────────────────────────────────────────────────────────
 
-def run_detail(run: dict, source_files: list[dict]) -> dict:
+def run_detail(run: dict, source_files: list[dict], *, can_rerun: bool = False) -> dict:
     """``GET /runs/{id}`` (+ source-files) → the result FRAME + download links.
 
     Deliberately excludes reconciliation/provenance/coverage numbers — those are the
     ER-2 trust surface delivered by the deferred engine spec and wrapped in D-wrap.
     Artifacts + source files are surfaced as download references (no numbers parsed).
+    ``can_rerun`` is decided by the caller (``_run_rerun_service.can_rerun``, spec
+    run-rerun D-5) — the Portal shows the re-run buttons only on it.
     """
     artifacts = [
         _artifact_brief(a)
@@ -200,6 +202,7 @@ def run_detail(run: dict, source_files: list[dict]) -> dict:
             for f in (source_files or [])
             if isinstance(f, dict)
         ],
+        "can_rerun": bool(can_rerun),
         # trust metrics intentionally absent (ER-2 / D-wrap).
     }
 

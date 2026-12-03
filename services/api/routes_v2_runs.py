@@ -76,7 +76,10 @@ async def v2_get_run(run_id: str, p: Principal = Depends(current_principal)) -> 
     # called directly it needs the gate value passed explicitly (already asserted above).
     gate = require_run_access(run_id, p)
     sources = await list_source_files(run_id, p, gate)
-    return shapes.run_detail(run, sources)
+    from ._run_rerun_service import can_rerun
+    from .routes_runs import _get_store
+
+    return shapes.run_detail(run, sources, can_rerun=can_rerun(_get_store(), run, p))
 
 
 # ── D-wrap: trust surface (composes the ER-2/ER-3 engine read/action-models) ──────

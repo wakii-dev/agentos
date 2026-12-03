@@ -60,9 +60,14 @@ TRIGGER_INPUT_KEY = "_trigger"
 #: scheduler, hand-off child), so a workflow reading it must fail loud on an empty value.
 INITIATOR_EMPLOYEE_CODE_INPUT_KEY = "_initiator_employee_code"
 
+#: Run-input key naming the run a re-run was started from (spec run-rerun D-7): stamped by
+#: ``POST /runs`` when ``rerun_of`` is set — the only link between the two runs besides the
+#: ``run.rerun_requested`` audit; never ``parent_run_id`` (that column is the ticket chain).
+RERUN_OF_INPUT_KEY = "_rerun_of"
+
 SERVER_OWNED_RUN_INPUT_KEYS = frozenset({
     RUN_ACTOR_INPUT_KEY, "_inputs", "_run_chain", "_session_worker_map", "_handoff",
-    TRIGGER_INPUT_KEY, INITIATOR_EMPLOYEE_CODE_INPUT_KEY})
+    TRIGGER_INPUT_KEY, INITIATOR_EMPLOYEE_CODE_INPUT_KEY, RERUN_OF_INPUT_KEY})
 
 
 def initiator_identity_inputs(principal: Any) -> dict[str, str]:
@@ -304,6 +309,7 @@ __all__ = [
     "AWAITING_LOGIN_TYPE",
     "INITIATOR_EMPLOYEE_CODE_INPUT_KEY",
     "NOT_OWNED_ERROR",
+    "RERUN_OF_INPUT_KEY",
     "RUN_ACTOR_INPUT_KEY",
     "SCHEDULER_INITIATOR",
     "SERVER_OWNED_RUN_INPUT_KEYS",

@@ -773,12 +773,20 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 </ol>
 <p>Trang <b>Nhật ký</b> riêng của ca làm mở bằng địa chỉ <code>/runs/:id/audit</code> (hoặc <code>/audit?run_id=…</code>), có dòng <i>“Đang xem nhật ký của ca làm …”</i> và liên kết <b>← Về chi tiết ca làm</b>; xem thêm mục <a href="#audit">Nhật ký</a>. Cuối trang chi tiết có liên kết <b>← Về lịch sử</b> để trở lại danh sách <b>Ca làm</b>.</p>
 
+<h3 id="run-detail-rerun">6. Chạy lại ca làm</h3>
+<p>Ca làm đã kết thúc (<b>Hoàn thành</b> kể cả <b>Bị từ chối duyệt</b>, <b>Xong một phần</b>, <b>Lỗi</b>, <b>Dừng có lý do</b>, <b>Đã huỷ</b>) có hai nút cạnh huy hiệu trạng thái. Ca đang chạy hoặc đang chờ thì không có. Nút chỉ hiện khi bạn có quyền chạy quy trình (<code>runs.trigger</code>) và xem được ca này; ca do lịch hoặc ticket sinh ra cũng chạy lại được, ca mới chạy dưới tên bạn.</p>
+<ol class="steps">
+  <li><b>Chạy lại</b> — dùng lại nguyên dữ liệu và tệp của ca này. Bấm nút, hộp <i>“Chạy lại ca làm này?”</i> nói rõ: ca mới chạy theo <b>bản mới nhất</b> của quy trình, dùng lại dữ liệu và tệp của ca này; mốc thời gian giữ như ca này (giá trị như <i>«tháng trước»</i> tính theo lúc ca này chạy). Ca cũ không lưu mốc thời gian thì hộp nói mốc tính theo lúc chạy lại. Bấm <kbd>Chạy lại</kbd> trong hộp: trang chuyển sang ca mới.</li>
+  <li><b>Sửa dữ liệu rồi chạy</b> — mở form chạy của quy trình đã điền sẵn mọi ô của ca này. Ô tệp ghi <i>“Dùng lại tệp của ca trước: …”</i> kèm tên tệp; không chọn tệp mới thì ca mới dùng lại tệp đó, chọn tệp mới thì tệp mới thay vào. Sửa ô cần đổi rồi bấm <kbd>Chạy</kbd>. Mốc thời gian vẫn giữ như ca trước.</li>
+</ol>
+<div class="callout warn"><b>Khi dữ liệu cũ không còn hợp với bản mới.</b> Bản mới thêm ô bắt buộc hoặc giá trị cũ không còn hợp lệ ⇒ hệ thống không tạo ca, <b>Chạy lại</b> mở form sửa và báo lỗi ngay dưới ô cần sửa. Tệp của ca trước không còn trong kho (đã hết hạn lưu hoặc bị xoá) ⇒ ô tệp báo <i>“Tệp của ca trước không còn — chọn lại tệp.”</i> Ô của ca cũ không còn trong bản mới thì bị bỏ, hộp xác nhận và form nêu tên các ô đó. Mỗi lần chạy lại được ghi nhật ký <i>Chạy lại ca làm</i>.</div>
+
 <h3>Bảng thành phần của trang</h3>
 <p>Từ trên xuống dưới, trang gồm các khối sau; khối nào không có dữ liệu thì không hiện.</p>
 <table class="ref">
   <thead><tr><th>Thành phần</th><th>Ý nghĩa</th></tr></thead>
   <tbody>
-    <tr><td><b>Tiêu đề + huy hiệu</b></td><td>Tên quy trình, dòng <b>Bắt đầu</b>, huy hiệu trạng thái.</td></tr>
+    <tr><td><b>Tiêu đề + huy hiệu</b></td><td>Tên quy trình, dòng <b>Bắt đầu</b>, huy hiệu trạng thái; ca đã kết thúc có thêm <b>Chạy lại</b> và <b>Sửa dữ liệu rồi chạy</b> (mục 6).</td></tr>
     <tr><td><b>Khung đỏ / cam</b></td><td>Lý do Lỗi, Bị từ chối duyệt, Chờ đăng nhập hoặc Dừng có lý do (mục 2).</td></tr>
     <tr><td><b>Đang chạy</b></td><td>Tiến độ từng lượt của bước lặp, ô chờ đăng nhập, huy hiệu mất kết nối (<a href="#run-live">Theo dõi sống</a>).</td></tr>
     <tr><td><b>Tóm tắt kết quả</b></td><td>Bảng số tất định, tác động từng quy tắc, câu tóm tắt đã kiểm (hoặc câu trạng thái nếu quy trình không có bảng số).</td></tr>

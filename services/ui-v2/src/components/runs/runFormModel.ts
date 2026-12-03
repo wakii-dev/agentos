@@ -10,8 +10,9 @@
  * nguồn sự thật và lỗi `422 param_invalid{key, reason}` được đặt về đúng ô.
  */
 import type { InputChoice, WorkflowInput, WorkflowInputOptions } from "@/lib/types";
-import type { RecordingParamType } from "@/lib/recordingStepsApi";
-import { checkParamValue, relativeLabel, type ValueRule } from "@/components/recording/paramRules";
+import type { RunInputs } from "@/lib/runInputsTypes";
+import type { CodedFieldError, RecordingParamType } from "@/lib/recordingStepsApi";
+import { checkParamValue, PARAM_REASON_LABELS, relativeLabel, type ValueRule } from "@/components/recording/paramRules";
 import { addDays, todayIso } from "@/components/datePickerModel";
 import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 
@@ -29,6 +30,8 @@ const MSG = defineMessages({
   hintArray: { id: "work.runs.form.hint-array", defaultMessage: "Nhiều giá trị cách nhau dấu phẩy", description: "Gợi ý ô kiểu danh sách" },
   hintObject: { id: "work.runs.form.hint-object", defaultMessage: "Nhập dạng JSON, ví dụ '{\"key\": \"…\"}'", description: "Gợi ý ô kiểu đối tượng JSON (ngoặc nhọn được escape theo ICU)" },
   hintRange: { id: "work.runs.form.hint-range", defaultMessage: "Khoảng {min} – {max}", description: "Gợi ý khoảng giá trị; {min}/{max} = giới hạn hoặc …" },
+  deriveFailed: { id: "work.workflows.run.derive-failed", defaultMessage: "Không tự lấy được giá trị cho ô này — nhập tay rồi chạy lại.", description: "Lỗi dưới ô khi server không tự suy được giá trị (thiếu câu chi tiết của server)" },
+  fileMissing: { id: "work.runs.form.file-missing", defaultMessage: "Tệp của ca trước không còn — chọn lại tệp.", description: "Lỗi dưới ô tệp (reason file_missing, spec run-rerun R-7): tệp đã lưu của ca cũ không còn trong kho" },
 });
 
 const TYPE_ALIASES: Record<string, RecordingParamType> = {
@@ -267,4 +270,121 @@ export function typedRunPayload(
     else if (check.value !== null) payload[input.name] = check.value;
   }
   return { payload, errors };
+}
+
+/** Mã lỗi của server khi không tự suy được ô `x-agentos-derive` lúc khởi chạy (R-3). */
+const DERIVE_FAILED = "derive_failed";
+/** Mã lỗi của server khi khoá tệp trỏ tới object không còn trong kho (spec run-rerun R-7). */
+const FILE_MISSING = "file_missing";
+
+/** Tên ô của một lỗi có tên: `key` của server, không có thì phần cuối `loc`. */
+export function codedErrorKey(item: CodedFieldError): string {
+  const last = item.loc[item.loc.length - 1];
+  return item.key ?? (typeof last === "string" ? last : "");
+}
+
+/** Lỗi `422` có tên của server → `{ô: câu}`; ô không khớp khoá nào ⇒ bỏ (hiện ở lỗi chung). */
+export function fieldErrorsFromCoded(items: CodedFieldError[], inputs: WorkflowInput[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const item of items) {
+    const key = codedErrorKey(item);
+    if (!inputs.some((input) => input.name === key)) continue;
+    // Không suy được: câu của server nêu nguồn + lý do (vd "Không tự lấy được Loại ticket từ Jira: …").
+    if (item.reason === DERIVE_FAILED) out[key] = item.msg || t(MSG.deriveFailed);
+    else if (item.reason === FILE_MISSING) out[key] = t(MSG.fileMissing);
+    else out[key] = PARAM_REASON_LABELS[item.reason ?? ""] ?? item.msg;
+  }
+  return out;
+}
+
+/** Giá trị đã lưu của ca cũ → giá trị của ô form (ô form là chữ, trừ công tắc), hoặc `undefined`. */
+function storedToField(input: WorkflowInput, raw: unknown): RunFieldValue | undefined {
+  if (raw === null || raw === undefined) return undefined;
+  if (fieldType(input) === "boolean") return raw === true || raw === "true";
+  if (typeof raw === "string") return raw;
+  if (typeof raw === "number" || typeof raw === "boolean") return String(raw);
+  // Ô danh sách: chữ cách dấu phẩy khi đọc lại được đúng như cũ, không thì JSON (`structuredValue`).
+  if (Array.isArray(raw) && raw.every((v) => typeof v === "string" && v.trim() === v && v !== "" && !/[,\n]/.test(v))) {
+    return raw.join(", ");
+  }
+  return JSON.stringify(raw);
+}
+
+/** Form điền sẵn từ ca cũ: giá trị ô, khoá tệp theo ô (như `uploads` của form) và tên tệp để hiện. */
+export interface RunPrefill {
+  values: Record<string, RunFieldValue>;
+  uploads: Record<string, string | string[]>;
+  fileNames: Record<string, string[]>;
+}
+
+/**
+ * Dựng giá trị ban đầu của form chạy từ dữ liệu của ca cũ (spec run-rerun R-2, D-8): chỉ các ô
+ * đang HIỆN (`inputs` = ô hiện của bản mới nhất); ô ẩn / lạ không bao giờ vào form. Ô không có
+ * giá trị cũ giữ mặc định (`initialValues`). Ô tệp: một tệp ⇒ khoá (chuỗi), nhiều tệp ⇒ mảng —
+ * đúng dạng `uploads` mà form gửi đi.
+ */
+export function prefillFromRun(
+  inputs: WorkflowInput[], source: RunInputs, isFile: (input: WorkflowInput) => boolean,
+  isMultiFile: (input: WorkflowInput) => boolean, today: string = todayIso(),
+): RunPrefill {
+  const values = initialValues(inputs.filter((input) => !isFile(input)), today);
+  const uploads: Record<string, string | string[]> = {};
+  const fileNames: Record<string, string[]> = {};
+  for (const input of inputs) {
+    if (isFile(input)) {
+      const files = (source.files[input.name] ?? []).filter((f) => typeof f.key === "string" && f.key);
+      if (files.length === 0) continue;
+      uploads[input.name] = isMultiFile(input) ? files.map((f) => f.key) : files[0].key;
+      fileNames[input.name] = (isMultiFile(input) ? files : files.slice(0, 1)).map((f) => f.filename || f.key);
+      continue;
+    }
+    const value = storedToField(input, source.inputs[input.name]);
+    if (value !== undefined) values[input.name] = value;
+  }
+  return { values, uploads, fileNames };
+}
+
+/**
+ * Payload "Chạy lại" giữ nguyên dữ liệu (spec run-rerun R-1): giá trị đã lưu của ca cũ (server đã
+ * lọc theo bản mới nhất) + khoá tệp theo ô — ô nhiều tệp gửi mảng, ô một tệp gửi chuỗi (như form).
+ * Ô tệp không có trong định nghĩa ⇒ nhiều tệp là mảng, một tệp là chuỗi.
+ */
+export function rerunPayload(
+  source: RunInputs, definitions: WorkflowInput[], isMultiFile: (input: WorkflowInput) => boolean,
+): Record<string, unknown> {
+  const payload: Record<string, unknown> = { ...source.inputs };
+  for (const [name, files] of Object.entries(source.files)) {
+    const keys = files.map((f) => f.key).filter((k): k is string => typeof k === "string" && k !== "");
+    if (keys.length === 0) continue;
+    const input = definitions.find((d) => d.name === name);
+    const multi = input ? isMultiFile(input) : keys.length > 1;
+    payload[name] = multi ? keys : keys[0];
+  }
+  return payload;
+}
+
+/**
+ * Ô bắt buộc của bản mới nhất mà dữ liệu ca cũ không có (spec run-rerun R-3): cùng luật `required`
+ * của form (`ruleOf`; ô tệp mẫu cố định `stored` không bắt buộc chọn tệp). Trả lỗi dạng lỗi có tên
+ * của server để form sửa hiện đúng ô; rỗng ⇒ "Chạy lại" gửi được.
+ */
+export function rerunMissingRequired(
+  inputs: WorkflowInput[], prefill: RunPrefill, isFile: (input: WorkflowInput) => boolean,
+  isStored: (input: WorkflowInput) => boolean,
+): CodedFieldError[] {
+  const missing: CodedFieldError[] = [];
+  for (const input of inputs) {
+    if (!input.required) continue;
+    if (isFile(input)) {
+      const files = prefill.uploads[input.name];
+      const empty = !files || (Array.isArray(files) && files.length === 0);
+      if (!empty || isStored(input)) continue;
+    } else {
+      if (!ruleOf(input).required) continue;
+      const value = prefill.values[input.name];
+      if (typeof value === "boolean" || (value ?? "").trim()) continue;
+    }
+    missing.push({ loc: ["body", "inputs", input.name], msg: "", type: "param_missing", key: input.name, reason: "required" });
+  }
+  return missing;
 }

@@ -1530,5 +1530,6 @@
   "admin.audit.amended.more": "and {count} more",
   "admin.audit.amended.kept": "Prefilled from the suggestion: {count} fields",
   "admin.audit.amended.empty": "empty",
-  "admin.audit.amended.change": "{label} ({before} → {after})"
+  "admin.audit.amended.change": "{label} ({before} → {after})",
+  "admin.audit.event.run-rerun-requested": "Shift rerun"
 }

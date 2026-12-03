@@ -1159,6 +1159,10 @@
     "defaultMessage": "Ca làm chờ chạy",
     "description": "Nhãn loại sự kiện nhật ký `run.pending`"
   },
+  "admin.audit.event.run-rerun-requested": {
+    "defaultMessage": "Chạy lại ca làm",
+    "description": "Nhãn loại sự kiện nhật ký `run.rerun_requested` (spec run-rerun R-8): người dùng chạy lại một ca đã kết thúc"
+  },
   "admin.audit.event.run-result": {
     "defaultMessage": "Tổng kết ca làm",
     "description": "Nhãn loại sự kiện nhật ký `run_result`"
@@ -24379,6 +24383,54 @@
     "defaultMessage": "Báo cáo",
     "description": "Tiêu đề thẻ báo cáo (artifact)"
   },
+  "work.run-result.rerun": {
+    "defaultMessage": "Chạy lại",
+    "description": "Nút chạy lại ca làm với dữ liệu cũ (spec run-rerun R-1)"
+  },
+  "work.run-result.rerun-body": {
+    "defaultMessage": "Ca mới chạy theo bản mới nhất của quy trình, dùng lại dữ liệu và tệp của ca này.",
+    "description": "Hộp xác nhận chạy lại: phiên bản quy trình và dữ liệu dùng lại (spec run-rerun R-1, R-3)"
+  },
+  "work.run-result.rerun-cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Nút huỷ trong hộp chạy lại ca làm"
+  },
+  "work.run-result.rerun-clock-kept": {
+    "defaultMessage": "Mốc thời gian giữ như ca này: giá trị như «tháng trước» tính theo lúc ca này chạy.",
+    "description": "Hộp xác nhận chạy lại: ca cũ có mốc thời gian (spec run-rerun R-4)"
+  },
+  "work.run-result.rerun-clock-now": {
+    "defaultMessage": "Ca này không lưu mốc thời gian: giá trị như «tháng trước» tính theo lúc chạy lại.",
+    "description": "Hộp xác nhận chạy lại: ca cũ không có mốc thời gian (spec run-rerun R-4)"
+  },
+  "work.run-result.rerun-confirm": {
+    "defaultMessage": "Chạy lại",
+    "description": "Nút xác nhận trong hộp chạy lại ca làm"
+  },
+  "work.run-result.rerun-dropped": {
+    "defaultMessage": "Bản mới không còn các ô: {names}. Dữ liệu của các ô này không được dùng.",
+    "description": "Hộp xác nhận chạy lại: ô của ca cũ không còn trong bản mới (spec run-rerun R-3); {names} = danh sách mã ô"
+  },
+  "work.run-result.rerun-edit": {
+    "defaultMessage": "Sửa dữ liệu rồi chạy",
+    "description": "Nút mở form chạy đã điền sẵn dữ liệu của ca này (spec run-rerun R-2)"
+  },
+  "work.run-result.rerun-load-error": {
+    "defaultMessage": "Không lấy được dữ liệu của ca này để chạy lại.",
+    "description": "Lỗi đọc dữ liệu ca cũ trong hộp chạy lại"
+  },
+  "work.run-result.rerun-start-error": {
+    "defaultMessage": "Không chạy lại được. Thử lại hoặc chọn «Sửa dữ liệu rồi chạy».",
+    "description": "Lỗi chung khi tạo ca chạy lại"
+  },
+  "work.run-result.rerun-starting": {
+    "defaultMessage": "Đang khởi chạy…",
+    "description": "Nút xác nhận chạy lại khi đang tạo ca mới"
+  },
+  "work.run-result.rerun-title": {
+    "defaultMessage": "Chạy lại ca làm này?",
+    "description": "Tiêu đề hộp xác nhận chạy lại ca làm"
+  },
   "work.run-result.sources": {
     "defaultMessage": "Dữ liệu nguồn",
     "description": "Tiêu đề thẻ dữ liệu nguồn"
@@ -24430,6 +24482,10 @@
   "work.runs.form.bad-json-list": {
     "defaultMessage": "Danh sách JSON không hợp lệ.",
     "description": "Lỗi ô kiểu danh sách: JSON sai"
+  },
+  "work.runs.form.file-missing": {
+    "defaultMessage": "Tệp của ca trước không còn — chọn lại tệp.",
+    "description": "Lỗi dưới ô tệp (reason file_missing, spec run-rerun R-7): tệp đã lưu của ca cũ không còn trong kho"
   },
   "work.runs.form.hint-array": {
     "defaultMessage": "Nhiều giá trị cách nhau dấu phẩy",
@@ -26071,6 +26127,10 @@
     "defaultMessage": "Cung cấp dữ liệu cho ca làm này rồi xác nhận bắt đầu.",
     "description": "Mô tả trang chạy quy trình"
   },
+  "work.workflows.run.dropped": {
+    "defaultMessage": "Bản mới của quy trình không còn các ô: {names}. Dữ liệu cũ của các ô này không được dùng.",
+    "description": "Ô của ca cũ không còn trong bản mới nhất (dropped_inputs, spec run-rerun R-3); {names} = danh sách mã ô"
+  },
   "work.workflows.run.file-not-stored": {
     "defaultMessage": "Tệp chưa được lưu vào kho dùng cho ca làm.",
     "description": "Lỗi khi server không trả khoá kho cho tệp tải lên"
@@ -26094,6 +26154,22 @@
   "work.workflows.run.override-used": {
     "defaultMessage": "Lượt này dùng tệp vừa tải lên thay cho mẫu đã lưu.",
     "description": "Đã chọn tệp khác cho riêng lượt chạy, thay cho mẫu đã lưu"
+  },
+  "work.workflows.run.prefill-error": {
+    "defaultMessage": "Không lấy được dữ liệu của ca trước — nhập dữ liệu như một ca mới.",
+    "description": "Lỗi khi mở form từ ca cũ (?from=) mà không đọc được dữ liệu của ca đó (spec run-rerun R-2)"
+  },
+  "work.workflows.run.prefilled": {
+    "defaultMessage": "Form đã điền sẵn dữ liệu của ca trước. Mốc thời gian giữ như ca trước.",
+    "description": "Ghi chú khi form chạy được điền sẵn từ ca cũ có mốc thời gian (spec run-rerun R-2, R-4)"
+  },
+  "work.workflows.run.prefilled-no-clock": {
+    "defaultMessage": "Form đã điền sẵn dữ liệu của ca trước. Mốc thời gian tính theo lúc chạy lại.",
+    "description": "Ghi chú khi form chạy được điền sẵn từ ca cũ không lưu mốc thời gian (spec run-rerun R-4)"
+  },
+  "work.workflows.run.reused-file": {
+    "defaultMessage": "Dùng lại tệp của ca trước: {names}",
+    "description": "Ô tệp của form mở từ ca cũ: lượt chạy dùng lại tệp đã tải của ca đó (spec run-rerun R-2); {names} = tên tệp"
   },
   "work.workflows.run.sample-download": {
     "defaultMessage": "Tải file mẫu",

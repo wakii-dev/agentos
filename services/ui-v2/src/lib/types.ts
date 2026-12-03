@@ -181,6 +181,8 @@ export interface RunDetail {
   steps: StepStatus[];
   artifacts: ArtifactBrief[];
   source_files: { name: string | null; size_bytes: number | null }[];
+  /** spec run-rerun D-5: server quyết ca này chạy lại được (đã kết thúc + quyền); FE chỉ hiện theo cờ. */
+  can_rerun?: boolean;
 }
 
 // ── Trust surface: reconciliation (ER-2) ──────────────────────────────────────
