@@ -322,27 +322,10 @@ Kênh `local`: `cowork-release.sh` tự chạy ba kiểm này qua ingress kind s
 - **D-3** B sinh khoá updater `ci`/`uat`/`prod` + khoá tiện ích vào Vault, rồi điền `updater_pubkey` vào `apps/cowork/release-channels/<kênh>.json` (bỏ `updater_pending`).
 - **D-4** chứng chỉ Authenticode (OQ-39, hoãn) ⇒ đặt `COWORK_WINDOWS_SIGN_COMMAND`; tới lúc đó `uat`/`prod` không phát hành được, `ci` chỉ build `-Unsigned`.
 
-## Prod: bật đường đọc `oshin.frt.vn/cowork/updates/` (spec R-18, T-15)
+## Prod: đường đọc `oshin.frt.vn/cowork/updates/` (spec R-18, T-15)
 
-Code đã có (chart `agentos-cowork-updates`), **mặc định tắt**. Thứ tự bật:
+Chart `agentos-cowork-updates` chạy **image Portal `agentos-ui-v2`** (nginx 1.30, uid 101, có CA bundle) với `nginx.conf` riêng của feed: không cần image hay repo ECR riêng, digest ghim theo `PROD_IMAGE_DIGESTS` như các image app. Egress tới S3 theo nhóm `PROD_EGRESS_S3` của api (prod: `none` ⇒ đi đường mesh egress DevOps giữ, như api). Chart nằm trong `PROD_CD_CHARTS` trước `agentos-public-route`; route `/cowork/updates` chỉ bật khi lượt chạy có chart này.
 
-1. DevOps: repo ECR prod `…/nginx-unprivileged` (IMMUTABLE) và quyền push cho runner `agentos-prod-deploy`.
-2. DevOps: thêm `PROD_EGRESS_COWORK_FEED=<CIDR>:443[,…]` của S3 FPT Cloud vào file env của operator/runner (không nhận `none`, không ghi giá trị vào repo).
-3. MR thêm `agentos-cowork-updates` vào `PROD_CD_CHARTS` (`.gitlab/ci/prod-cd.yml`), trước `agentos-public-route`.
-4. Merge vào `main`: `prod-build` mirror image theo digest (dừng đỏ nếu thiếu repo/quyền — **chặn cả lượt phát hành prod**, nên chỉ bật sau bước 1–2), rồi duyệt `prod-deploy`.
-5. Nghiệm thu: `GET https://oshin.frt.vn/cowork/updates/darwin-aarch64/latest.json` trả JSON (sau bản phát hành đầu), `PUT` trả 403.
+Đã thử trên dev (2026-12-03, pod tạm image ui-v2 + cấu hình feed, đọc bucket prod qua HTTPS): GET 200, HEAD 200, Range 206, PUT 403, `Cache-Control: no-cache`.
 
-Một lượt chạy có `agentos-public-route` nhưng không có `agentos-cowork-updates` sẽ **gỡ** route `/cowork/updates`.
-
-## Chọn nhánh phát hành (`COWORK_RELEASE_BRANCH`, B 2026-12-01)
-
-| Job | Mặc định | Ghi chú |
-|---|---|---|
-| ci | `ci` | sửa được khi Build with Parameters |
-| prod | `main` | sửa được khi Build with Parameters |
-
-- Các bước pipeline lấy từ nhánh cấu hình trong job; **mã nguồn và script** lấy từ nhánh của tham số (stage `0 · source`). Nhánh quá cũ so với pipeline có thể thiếu script.
-- Mô tả build ghi `<nhánh> @ <commit>`.
-- **Rủi ro:** script của nhánh được chọn chạy cùng bí mật của job (khoá ký bản cập nhật, key S3). Chỉ cấp quyền Build cho người được tin giữ các bí mật đó.
-- Jenkins chỉ hiện tham số mới sau lần chạy đầu tiên.
-
+Nghiệm thu sau `prod-deploy`: `GET https://oshin.frt.vn/cowork/updates/darwin-aarch64/latest.json` trả JSON, `PUT` trả 403; chạy job prod chế độ `rollback` về bản đã phát hành để smoke xanh.

@@ -2,12 +2,12 @@
 # cowork-release-pipeline R-18). Dev EKS does NOT use this chart: it applies
 # infra/k8s/local/cowork-updates.yaml (install-all.sh step 10b); a test keeps the nginx directives equal.
 
-# The mirrored upstream image. scripts/ci/prod-build.sh copies repository@digest into
-# <PROD_ECR_PREFIX>/nginx-unprivileged:<tag>; on prod helm-args.sh overrides `repository` only.
+# The Portal image agentos-ui-v2 (nginx, uid 101, CA bundle; infra/docker/ui-v2.Dockerfile) run with the
+# feed's own nginx.conf: it is already built for every prod run and pinned by digest, so the feed needs no
+# image of its own. helm-args.sh sets repository + tag (IMAGE_TAG@digest).
 image:
-  repository: docker.io/nginxinc/nginx-unprivileged
-  tag: "1.29-alpine"
-  digest: sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+  repository: ""
+  tag: ""
   pullPolicy: IfNotPresent
 
 # Path-style S3: https://<host>/<bucket>/updates/<key>, anonymous s3:GetObject on updates/* only.
@@ -31,5 +31,6 @@ networkPolicy:
   ingressNamespace: istio-system
   ingressPodLabels:
     istio: external-gateway
-  # [{cidr, port}] of the object store — helm-args.sh from PROD_EGRESS_COWORK_FEED. DNS is always allowed.
+  # [{cidr, port}] of the object store — helm-args.sh from PROD_EGRESS_S3 (the api's group). `none` there =
+  # no rule here: the store is reached the way the api reaches it (DevOps' namespace egress). DNS always.
   egressCidrs: []

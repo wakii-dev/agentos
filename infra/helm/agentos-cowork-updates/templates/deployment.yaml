@@ -50,9 +50,9 @@ spec:
           type: RuntimeDefault
       containers:
         - name: nginx
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}@{{ .Values.image.digest }}"
+          image: "{{ required "image.repository" .Values.image.repository }}:{{ required "image.tag" .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          # Bypass /docker-entrypoint.sh: its hooks write under /etc/nginx (read-only here).
+          # nginx itself, not the image's entrypoint (that one writes the Portal's /config.js).
           command: ["nginx", "-g", "daemon off;"]
           ports:
             - name: http

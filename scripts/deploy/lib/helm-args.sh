@@ -46,8 +46,6 @@
 #                          digest, the tag stays readable (#2327 H-12). Unset ⇒ pinned by tag
 #                          (render gate / --plan); deploy-prod.sh --apply always resolves it
 #                          (helm_args_resolve_digests, crane digest) before helm runs.
-#   PROD_EGRESS_COWORK_FEED  CIDR:PORT list of the Cowork releases object store (chart
-#                          agentos-cowork-updates; no `none`: without it the feed cannot read)
 #   PROD_CHARTS            optional — the charts of this run, space/comma separated, each one of
 #                          the full list below; deploy order is always the full list's. Unset ⇒
 #                          every chart. (Wave 1 leaves the two MCP gateways out.)
@@ -87,7 +85,7 @@ _ha_required_env() {
     agentos-edge-gateway|agentos-ui-v2) echo "$_HA_IMAGE_ENV" ;;
     agentos-mcp-gateway) echo "PROD_ECR_PREFIX AGENTOS_KEYCLOAK_ISSUER AGENTOS_KEYCLOAK_JWKS_URL PROD_MCP_GATEWAY_VALUES PROD_EGRESS_OIDC PROD_EGRESS_MCP" ;;
     agentos-mcp-external-gateway) echo "$_HA_IMAGE_ENV AGENTOS_KEYCLOAK_ISSUER PROD_OIDC_JWKS_FILE PROD_MCP_EXTERNAL_GATEWAY_VALUES" ;;
-    agentos-cowork-updates) echo "PROD_ECR_PREFIX PROD_EGRESS_COWORK_FEED" ;;
+    agentos-cowork-updates) echo "$_HA_IMAGE_ENV PROD_EGRESS_S3" ;;
     agentos-public-route) echo "PROD_HOST PUBLIC_ROUTE_GATEWAY_REF" ;;
     *) return 1 ;;
   esac
@@ -112,6 +110,7 @@ _ha_chart_images() {
   case "$1" in
     agentos-api|agentos-worker|agentos-bff|agentos-edge-gateway|agentos-ui-v2) echo "$1" ;;
     agentos-mcp-external-gateway) echo agentos-mcp-vendor-rest ;;
+    agentos-cowork-updates) echo agentos-ui-v2 ;;   # the Portal image runs the feed's nginx.conf
   esac
 }
 
@@ -405,9 +404,9 @@ helm_args() {
           --set-file "gatewayJwks=$PROD_OIDC_JWKS_FILE")
       fi ;;
     agentos-cowork-updates)
-      # Mirrored upstream image (prod-build.sh); tag + digest stay the chart's pin.
-      egress="$(_ha_egress_json PROD_EGRESS_COWORK_FEED)" || return 1
-      HELM_ARGS+=(--set-string "image.repository=$PROD_ECR_PREFIX/nginx-unprivileged"
+      egress="$(_ha_egress_json PROD_EGRESS_S3)" || return 1
+      HELM_ARGS+=(--set-string "image.repository=$PROD_ECR_PREFIX/agentos-ui-v2"
+        --set-string "image.tag=$(_ha_image_tag agentos-ui-v2)"
         --set-json "networkPolicy.egressCidrs=$egress") ;;
     agentos-public-route)
       # /cowork/updates is routed only in a run that also deploys the feed (one switch: PROD_CHARTS).
