@@ -369,7 +369,12 @@ client_id=&lt;AGENTOS_EMBED_KEYCLOAK_CLIENT_ID&gt;  client_secret=&lt;…&gt;</p
     <p><strong>Điều kiện gỡ:</strong> Keycloak CI + prod ≥ 26.x có JWT Authorization Grant ổn định ⇒ thay thân <code>keycloak_token_exchange</code> (R-7), tắt feature preview trên server.</p>
 
     <h3>§6 Phạm vi lần đầu</h3>
-    <p>Chỉ hỏi đáp. Thẻ của Cổng ý định (xác nhận chạy, form, phê duyệt) chưa mở trong trang nhúng ⇒ trang không truyền callback cho thẻ và hiện một dòng "dùng cổng web". Nguồn trích dẫn không mở được (<code>citationsOpenable={false}</code>): link S3 ký sẵn nằm ngoài tầm WebView. (Bỏ relay không tự mở rộng phạm vi này: token Keycloak của trang gọi được mọi endpoint mà user có quyền, nên giới hạn nằm ở UI của trang — OQ-7.)</p>
+    <p>Hỏi đáp và thẻ thao tác của Cổng ý định như web: chọn việc, form, xác nhận chạy, phê duyệt, trạng thái và kết quả lượt chạy, nguồn trích dẫn. Bản đầu chỉ hỏi đáp (thẻ tắt, hiện dòng "dùng cổng web"); đã bỏ vì app cần đủ chức năng như web. Token Keycloak của trang gọi được mọi endpoint mà user có quyền, nên giới hạn do máy chủ quyết định theo vai trò, giống hệt web (OQ-7).</p>
+    <ul>
+      <li>Trang nối các callback thẻ giống <code>pages/KbChat.tsx</code>. Quyền chạy từng quy trình do máy chủ kiểm; app không cấp thêm hay bớt quyền.</li>
+      <li>Những thứ WebView không tự mở được đi qua app: <code>window.open</code> bị bọc và click link bị chặn, rồi gửi <code>open_url</code> (chỉ <code>https</code>) hoặc <code>open_portal</code> (đường dẫn tương đối của portal, ví dụ <code>/runs/run_42</code>). Lớp này chỉ cài khi có kênh <code>KbChatHost</code>, nên mở trang bằng trình duyệt thường vẫn như cũ. Mã: <code>src/embed/hostLinks.ts</code>. Host phải kiểm lại <code>url</code> và <code>path</code>, không tin trang.</li>
+      <li>Chưa làm: xem trước file đọc thẳng từ kho lưu trữ (<code>lib/artifactPreview/fetchBytes.ts</code>) bị CSP <code>connect-src 'self'</code> chặn; người dùng vẫn tải được file qua <code>open_url</code>. Upload file trong form cần app Android đặt <code>setOnShowFileSelector</code>.</li>
+    </ul>
 
     <h3>§7 Bảo mật — cần đội AgentOS duyệt</h3>
     <ul>

@@ -20,10 +20,17 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { EmbedApp } from "@/embed/EmbedApp";
 import { resolveEmbedApiBase } from "@/embed/embedApiBase";
 import { createEmbedSession } from "@/embed/embedSession";
-import { installWindowBridge } from "@/embed/hostBridge";
+import { hasHostChannel, installWindowBridge } from "@/embed/hostBridge";
+import { installExternalOpen, installLinkInterceptor } from "@/embed/hostLinks";
 import "../styles.css";
 
 const bridge = installWindowBridge();
+// Trong WebView của app: mọi lối ra khỏi trang (window.open, bấm link) đi qua app host. Ngoài WebView
+// (vite dev trong trình duyệt) giữ hành vi gốc của trình duyệt để còn thử được.
+if (hasHostChannel()) {
+  installExternalOpen(window, bridge.notify);
+  installLinkInterceptor(document, bridge.notify);
+}
 const apiBase = resolveEmbedApiBase(getEmbedApiBase(), getApiBase());
 // Token SSO của app host → token Keycloak qua `POST {apiBase}/embed/session` (spec §5); transport gắn
 // token Keycloak, KHÔNG gắn token SSO.

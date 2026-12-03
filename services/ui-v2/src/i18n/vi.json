@@ -6163,10 +6163,6 @@
     "defaultMessage": "Đang kết nối…",
     "description": "Spinner khi chờ app đưa phiên đăng nhập vào trang chat"
   },
-  "embed.kb-chat.cards-unsupported": {
-    "defaultMessage": "Thao tác này chưa dùng được trên ứng dụng di động — vui lòng thực hiện trên cổng web.",
-    "description": "Thay cho thẻ thao tác (chạy quy trình, phê duyệt, form) mà trang chat di động không hiển thị"
-  },
   "embed.kb-chat.close": {
     "defaultMessage": "Đóng",
     "description": "aria-label nút đóng chat — báo app di động đóng màn hình"

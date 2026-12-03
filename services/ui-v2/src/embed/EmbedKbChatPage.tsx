@@ -2,13 +2,13 @@
  * Trang "Hỏi đáp quy định" cho WebView của app di động — bản gọn của `pages/KbChat.tsx`.
  *
  * Dùng lại NGUYÊN `useKbChat` + các thành phần `components/kb/*` (một cách hiển thị câu trả lời,
- * không lệch với portal). Khác portal ở ba chỗ:
+ * không lệch với portal). Khác portal ở hai chỗ:
  *   1. Không có khung portal (menu, PageHeader) và không router: hội thoại đang mở là state cục bộ.
  *   2. Lịch sử hội thoại là màn phủ toàn khung (điện thoại không có cột bên cạnh).
- *   3. Chỉ hỏi đáp: thẻ của Cổng ý định (xác nhận chạy, form, phê duyệt) gọi các endpoint ngoài
- *      `/kb/*` mà relay không mở, nên KHÔNG truyền callback cho thẻ; thẻ bị bỏ khỏi bong bóng và
- *      thay bằng một dòng báo "dùng cổng web". Nguồn trích dẫn không mở được (link S3 ký sẵn nằm
- *      ngoài tầm WebView): `citationsOpenable={false}`.
+ *
+ * Thẻ của Cổng ý định (xác nhận chạy, form, phê duyệt, trạng thái, kết quả) nối ĐÚNG như portal: cùng
+ * `useKbChat`, cùng callback. Mọi thứ chạm vào trình duyệt đi qua app host (`hostLinks.ts`): link ngoài
+ * (nguồn trích dẫn, tệp tải về) ⇒ `open_url`; link trong Portal (`/runs/<id>`) ⇒ `open_portal`.
  */
 import { useMemo, useState } from "react";
 import { History, SquarePen, X } from "lucide-react";
@@ -40,7 +40,6 @@ const MSG = defineMessages({
   forbidden: { id: "embed.kb-chat.forbidden", defaultMessage: "Bạn chưa được cấp quyền hỏi đáp quy định.", description: "Lỗi 403 thiếu quyền kb.read" },
   loadError: { id: "embed.kb-chat.load-error", defaultMessage: "Không tải được hội thoại — vui lòng thử lại.", description: "Lỗi tải hội thoại chung" },
   scopesError: { id: "embed.kb-chat.scopes-error", defaultMessage: "Không tải được danh mục phạm vi — bạn vẫn hỏi được, Tím sẽ hỏi lại nếu cần.", description: "Lỗi tải danh mục phạm vi" },
-  cardsUnsupported: { id: "embed.kb-chat.cards-unsupported", defaultMessage: "Thao tác này chưa dùng được trên ứng dụng di động — vui lòng thực hiện trên cổng web.", description: "Thay cho thẻ thao tác (chạy quy trình, phê duyệt, form) mà trang chat di động không hiển thị" },
 });
 
 /** Nhãn "Áp dụng cho" của CHÍNH tin đó (persist trên kb_message.scope_id). */
@@ -57,20 +56,16 @@ function questionBefore(messages: KbMessage[], index: number): string {
   return "";
 }
 
-/** Tin đã lưu có thẻ thao tác không (R-12, `next_step.cards`). */
-function hasStoredCards(m: KbMessage): boolean {
+/** Thẻ của tin về lượt chạy (R-12, `next_step.cards`) — mở lại hội thoại vẫn thấy kết quả. */
+function messageCards(m: KbMessage) {
   const cards = m.role === "assistant" ? m.next_step?.cards : null;
-  return Array.isArray(cards) && cards.length > 0;
+  return Array.isArray(cards) ? cards : null;
 }
 
 function detailErrorMessage(error: unknown): string {
   if (error instanceof ApiError && error.status === 404) return t(MSG.notFound);
   if (error instanceof ApiError && error.status === 403) return t(MSG.forbidden);
   return t(MSG.loadError);
-}
-
-function CardsUnsupportedNote() {
-  return <p className="rounded-xl bg-card-2 px-3 py-2 text-xs text-muted">{t(MSG.cardsUnsupported)}</p>;
 }
 
 export function EmbedKbChatPage({ onClose }: { onClose: () => void }) {
@@ -164,25 +159,27 @@ export function EmbedKbChatPage({ onClose }: { onClose: () => void }) {
           )}
 
           {messages.map((m, index) => (
-            <div key={m.id} className="flex flex-col gap-2">
-              <ChatBubble
-                role={m.role}
-                text={m.content}
-                verdict={m.verdict}
-                tier={m.tier}
-                citations={m.citations}
-                citationsOpenable={false}
-                scope={messageScope(m)}
-                scopeOptions={fallbackOptions}
-                standaloneQuestion={m.standalone_question}
-                clarifyOptions={m.clarify_options}
-                messageId={m.role === "assistant" ? m.id : null}
-                feedback={m.feedback}
-                onPickScope={(scope) => chat.resendWithScope(questionBefore(messages, index), scope)}
-                onPickSection={(option) => chat.resendWithSection(questionBefore(messages, index), option)}
-              />
-              {hasStoredCards(m) && <CardsUnsupportedNote />}
-            </div>
+            <ChatBubble
+              key={m.id}
+              role={m.role}
+              text={m.content}
+              verdict={m.verdict}
+              tier={m.tier}
+              citations={m.citations}
+              scope={messageScope(m)}
+              scopeOptions={fallbackOptions}
+              standaloneQuestion={m.standalone_question}
+              clarifyOptions={m.clarify_options}
+              messageId={m.role === "assistant" ? m.id : null}
+              feedback={m.feedback}
+              onPickScope={(scope) => chat.resendWithScope(questionBefore(messages, index), scope)}
+              onPickSection={(option) => chat.resendWithSection(questionBefore(messages, index), option)}
+              cards={messageCards(m)}
+              onRecheck={chat.recheckRun}
+              onApprovalDecided={chat.onApprovalDecided}
+              cardsDisabled={streaming}
+              autoSummary={m.role === "assistant" && m.next_step?.kind === "run_recap"}
+            />
           ))}
 
           {chat.live && (
@@ -197,7 +194,6 @@ export function EmbedKbChatPage({ onClose }: { onClose: () => void }) {
                 verdict={chat.live.done?.verdict ?? null}
                 tier={chat.live.done?.tier ?? null}
                 citations={chat.live.done?.citations ?? []}
-                citationsOpenable={false}
                 scope={chat.live.done?.scope ?? null}
                 scopeOptions={chat.live.done?.scope_options ?? []}
                 standaloneQuestion={chat.live.standaloneQuestion}
@@ -206,8 +202,13 @@ export function EmbedKbChatPage({ onClose }: { onClose: () => void }) {
                 messageId={chat.live.done?.message_id ?? null}
                 onPickScope={(scope) => chat.resendWithScope(chat.live?.question ?? "", scope)}
                 onPickSection={(option) => chat.resendWithSection(chat.live?.question ?? "", option)}
+                cards={liveCards(chat.live)}
+                onPickIntent={(label) => chat.resendWithIntent(chat.live?.question ?? "", label)}
+                onSubmitForm={(title, form) => chat.submitForm(title, form)}
+                onConfirm={chat.confirmRun}
+                onRecheck={chat.recheckRun}
+                onApprovalDecided={chat.onApprovalDecided}
               />
-              {liveCards(chat.live).length > 0 && <CardsUnsupportedNote />}
             </>
           )}
 
