@@ -353,6 +353,7 @@ def pooled_connection(dsn: str) -> Iterator[Any]:
     never on caller errors.
     """
     from services.api.config import get_db_pool_enabled
+    from .db_async import open_timed
 
     use_pool = False
     pool = None
@@ -372,8 +373,7 @@ def pooled_connection(dsn: str) -> Iterator[Any]:
     # Acquire from the pool. Errors from the ACQUIRE (PoolTimeout, pool closed, etc.)
     # → fall back to direct connect. Errors from the caller body must propagate.
     try:
-        cm = pool.connection()  # context manager that commits/rollbacks on exit
-        con = cm.__enter__()
+        cm, con = open_timed(pool)  # the pool CM (commit/rollback on exit), entered (#2711)
     except _pool_acquire_errors() as exc:
         logger.warning(
             "pool acquire failed (%s); falling back to direct psycopg.connect()", exc,

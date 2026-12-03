@@ -27,11 +27,13 @@ Generic for every workflow; knows no use case (rules §3.2).
 """
 from __future__ import annotations
 
+import asyncio
 from datetime import date
 from typing import Any, Iterable, Mapping
 
 from fastapi import HTTPException
 
+from services.runtime.db_async import options_connection
 from services.runtime.tools.mcp_options import MAX_OPTIONS, Choice
 
 SEARCH_KEY = "search"
@@ -92,7 +94,8 @@ def _card_board(store: Any, definition: Any, run: Mapping[str, Any],
 
 def editable_fields(store: Any, appr: Mapping[str, Any]) -> list[dict[str, Any]]:
     """The card's editable fields (chat form field shape + ``has_options``), prefilled
-    with the values the run uses NOW (the request + earlier amendments)."""
+    with the values the run uses NOW (the request + earlier amendments). Sync DB reads:
+    an ``async def`` caller runs it through ``asyncio.to_thread`` (#2711)."""
     from services.runtime.ai.chat_card_form import _build_field
     from services.runtime.approval_amendments import editable_inputs, effective_inputs
 
@@ -176,7 +179,8 @@ async def _tool_choices(store: Any, raw: Any, *, tenant_id: str, query: str,
         return await call_tool(conn, **{**kw, "arguments": kw["arguments"] if source.paging else arguments,
                                         **({"keep_items": keep} if keep is not None else {})})
 
-    with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
+    # the acquire/release run off the loop and the load shares one limit (#2711)
+    async with options_connection(store) as conn:
         usage = None
         if owner_of is not None:
             run = owner_of["run"]
@@ -259,7 +263,7 @@ async def _suggested(store: Any, entry: Mapping[str, Any], run: Mapping[str, Any
         from ._approval_suggest_fanout import EACH_KEY, fan_out
 
         try:
-            board = _board(store, run, definition, edits)
+            board = await asyncio.to_thread(_board, store, run, definition, edits)
             bound, missing = bound_arguments(raw, board)
             if not missing:  # R-17: ``each`` = one call per listed entry, unioned
                 pairs = await (fan_out(raw, bound, board, load) if isinstance(
@@ -267,8 +271,8 @@ async def _suggested(store: Any, entry: Mapping[str, Any], run: Mapping[str, Any
         except (OptionsSourceError, McpCallError) as exc:
             reason = f"Không tải được danh sách đề xuất: {exc}"
     if not pairs and entry.get(SUGGESTED_KEY) is not None:
-        pairs = [Choice(v, v) for v in suggested_values(
-            entry, _board(store, run, definition, edits)) or []]
+        board = await asyncio.to_thread(_board, store, run, definition, edits)
+        pairs = [Choice(v, v) for v in suggested_values(entry, board) or []]
     if query:
         needle = fold(query)
         pairs = [c for c in pairs if needle in fold(c.value) or needle in fold(c.label)]
@@ -293,7 +297,7 @@ async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
     from services.runtime.tools.mcp_options import OptionsSourceError
     from ._approval_table_options import is_table_source, table_choices
 
-    run, definition = _context(store, appr)
+    run, definition = await asyncio.to_thread(_context, store, appr)  # sync DB: off the loop
     allowed = editable_inputs(definition, str(appr["step_id"]))
     if name not in allowed:
         raise refused({name: "Ô này không sửa được trên phiếu duyệt."})
@@ -308,10 +312,10 @@ async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
     async def _load(source: Any, bound: dict[str, str]) -> list[Choice]:
         from services.runtime.workers.membership import worker_of_run
 
+        worker = await asyncio.to_thread(worker_of_run, store, str(run.get("run_id") or ""))
         return await _tool_choices(
             store, source, tenant_id=tenant, query="", token=token, sub=sub,
-            worker_id=worker_of_run(store, str(run.get("run_id") or "")) or None,
-            bound=bound, owner_of=owner_of)
+            worker_id=worker or None, bound=bound, owner_of=owner_of)
 
     suggested, suggest_reason = await _suggested(
         store, entry, run, definition, edited, query=query, load=_load)
@@ -320,15 +324,17 @@ async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
         values = [str(v) for v in (spec.get("values") or spec.get("enum") or [])]
         pairs = [Choice(v, v) for v in values if not query or fold(query) in fold(v)]
     elif is_table_source(raw):  # R-20: rows of a pack table (run tenant, newest active)
-        pairs, reason = table_choices(store, raw, tenant_id=tenant, query=query)
+        pairs, reason = await asyncio.to_thread(
+            table_choices, store, raw, tenant_id=tenant, query=query)
     else:
         from services.runtime.workers.membership import worker_of_run
 
         # read as the approver — or, for a skill_owner_secret source, with the owner's
         # bound credential (R-3) — for the run's own worker (the vault binds it)
-        worker = worker_of_run(store, str(run.get("run_id") or "")) or None
+        run_id = str(run.get("run_id") or "")
+        worker = await asyncio.to_thread(worker_of_run, store, run_id) or None
         try:
-            bound, missing = _bound(store, raw, run, definition, edited)
+            bound, missing = await asyncio.to_thread(_bound, store, raw, run, definition, edited)
             if missing:  # a list that depends on another value: ask for it first, by label
                 labels = [str(allowed[m][1].get("label") or m) if m in allowed else m
                           for m in missing]
@@ -411,14 +417,14 @@ async def take_amendments(store: Any, appr: Mapping[str, Any], amendments: Mappi
     from services.runtime.approval_amendments import (
         amendment_problems, editable_inputs, effective_inputs, record)
 
-    run, definition = _context(store, appr)
+    run, definition = await asyncio.to_thread(_context, store, appr)  # sync DB: off the loop
     step_id = str(appr["step_id"])
     from services.runtime.approval_amendments import MAX_AMENDMENTS
     from services.runtime.approval_repeat import amendment_cap
     cap = amendment_cap(definition, step_id, MAX_AMENDMENTS)
     if len(amendments) > cap:
         raise refused({"amendments": f"Tối đa {cap} ô sửa trong một lần duyệt."})
-    current = effective_inputs(store, run)
+    current = await asyncio.to_thread(effective_inputs, store, run)
     changes, problems = amendment_problems(definition, step_id, amendments, current=current)
     if problems:
         raise refused(problems)
@@ -426,7 +432,7 @@ async def take_amendments(store: Any, appr: Mapping[str, Any], amendments: Mappi
     from services.runtime.approval_show_when import entry_shown, has_show_when
 
     if has_show_when(e for e, _s in allowed.values()):  # a hidden field is not on this card
-        board = _card_board(store, definition, run, current)
+        board = await asyncio.to_thread(_card_board, store, definition, run, current)
         hidden = {n: "Ô này không có trên phiếu duyệt." for n in changes
                   if n in allowed and not entry_shown(allowed[n][0], board)}
         if hidden:
@@ -436,7 +442,8 @@ async def take_amendments(store: Any, appr: Mapping[str, Any], amendments: Mappi
         raise refused(banned)
     from services.runtime.approval_prefill import verified_prefilled
 
-    card = editable_fields(store, appr)  # the card as the approver saw it: labels + prefilled
+    # the card as the approver saw it: labels + prefilled
+    card = await asyncio.to_thread(editable_fields, store, appr)
     flags: dict[str, dict[str, Any]] = {
         str(f["name"]): {"label": str(f["label"])} for f in card if f.get("name") in changes}
     kept = verified_prefilled(card, prefilled, amendments)
@@ -460,7 +467,8 @@ async def take_amendments(store: Any, appr: Mapping[str, Any], amendments: Mappi
             flags.setdefault(name, {}).update(outside_choices=True, choices_unavailable=True)
         elif new not in {o["value"] for o in found["items"]}:
             flags.setdefault(name, {})["outside_choices"] = True
-    record(store, approval=appr, run=run, changes=changes, actor=actor, flags=flags)
+    await asyncio.to_thread(record, store, approval=appr, run=run, changes=changes,
+                            actor=actor, flags=flags)
     return list(changes)
 
 

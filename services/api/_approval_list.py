@@ -13,6 +13,7 @@ Order of work — cheap first, costly only on what is returned:
 """
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Awaitable, Callable, Sequence
 
 from ._approval_page import expiring_first, only_states, page, with_expiry
@@ -40,12 +41,14 @@ async def enrich(store: Any, p: Any, rows: list[dict], *, token: str | None) -> 
     from ._approval_visibility import with_scan_labels
     from .authz_evaluator import authorize
 
-    rows = with_editable_inputs(store, with_scan_labels(store, p, rows))
+    # sync DB reads (a run/definition/steps lookup per pending row): off the event loop (#2711)
+    scanned = await asyncio.to_thread(with_scan_labels, store, p, rows)
+    rows = await asyncio.to_thread(with_editable_inputs, store, scanned)
     if authorize(p, "approvals.decide", _telemetry=False).allow:
         from ._approval_labels import attach_labels  # approval-picker-dropdown R-7
 
         rows = await attach_labels(store, rows, token=token, sub=str(p.username))
-    return with_actor_readiness(store, rows)
+    return await asyncio.to_thread(with_actor_readiness, store, rows)
 
 
 ReadList = Callable[..., Awaitable[Any]]
