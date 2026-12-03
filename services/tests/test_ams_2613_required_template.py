@@ -73,7 +73,7 @@ def _ticket(attachments=None, description: str = FULL_TEXT, **row) -> dict:
 
 def test_pack_loads_and_ships_the_new_and_the_pinned_versions():
     pack = load_pack(str(LIB))  # the ONE pack loader (schema + library checks)
-    assert pack["pack_version"] == "1.7.0"
+    assert pack["pack_version"] == "1.8.0"
     pairs = {(e["skill_id"], e["version"])
              for e in validate_library_entries(json.loads(LIB.read_text("utf-8")))}
     # new versions + the ones W1-01 / W2 / fragments still pin (moved in T-5, not here)

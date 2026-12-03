@@ -4312,7 +4312,7 @@
         {
           "field": "goal",
           "label": "mong muốn",
-          "pattern": "(?:mong\\s*(?:muon|doi)|de\\s*nghi|nho\\s*(?:kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(?:kiem|check|xac\\s*nhan))[a-z]*[ \\t\\xa0]*[:,-]?[ \\t\\xa0]*[a-z]{3,}",
+          "pattern": "(?:mong\\s*(?:muon|doi)|de\\s*nghi|\\bnho[ \\t]*(?:[a-z/]{1,10}[ \\t]+){0,3}(?:kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(?:kiem|check|xac\\s*nhan))[a-z]*[ \\t\\xa0]*[:,-]?[ \\t\\xa0]*[a-z]{3,}",
           "source": "text",
           "use_case": "SR-22.1",
           "ask": "",
@@ -4384,7 +4384,7 @@
         {
           "field": "goal",
           "label": "mong muốn",
-          "pattern": "(?:mong\\s*(?:muon|doi)|de\\s*nghi|nho\\s*(?:kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(?:kiem|check|xac\\s*nhan))[a-z]*[ \\t\\xa0]*[:,-]?[ \\t\\xa0]*[a-z]{3,}",
+          "pattern": "(?:mong\\s*(?:muon|doi)|de\\s*nghi|\\bnho[ \\t]*(?:[a-z/]{1,10}[ \\t]+){0,3}(?:kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(?:kiem|check|xac\\s*nhan))[a-z]*[ \\t\\xa0]*[:,-]?[ \\t\\xa0]*[a-z]{3,}",
           "source": "text",
           "use_case": "SR-23.2",
           "ask": "",
@@ -4456,7 +4456,7 @@
         {
           "field": "goal",
           "label": "mong muốn",
-          "pattern": "(?:mong\\s*(?:muon|doi)|de\\s*nghi|nho\\s*(?:kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(?:kiem|check|xac\\s*nhan))[a-z]*[ \\t\\xa0]*[:,-]?[ \\t\\xa0]*[a-z]{3,}",
+          "pattern": "(?:mong\\s*(?:muon|doi)|de\\s*nghi|\\bnho[ \\t]*(?:[a-z/]{1,10}[ \\t]+){0,3}(?:kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(?:kiem|check|xac\\s*nhan))[a-z]*[ \\t\\xa0]*[:,-]?[ \\t\\xa0]*[a-z]{3,}",
           "source": "text",
           "use_case": "SR-22.2",
           "ask": "",
@@ -5075,7 +5075,7 @@
           "tier": ""
         }
       ],
-      "version": "1.7.2"
+      "version": "1.7.3"
     },
     {
       "name": "ams_line_evidence",
@@ -6621,6 +6621,10 @@
                 {
                   "as": "ask_reporter",
                   "expr": "'' if col['ask_style'] in ['dear', 'dear_ams'] else cell_text(map_value('reporter_name', col, ''))"
+                },
+                {
+                  "as": "reask_after_reply",
+                  "expr": "1 if col['ask_style'] == 'dear_ams' else 0"
                 }
               ]
             },
@@ -6663,13 +6667,14 @@
                   "comments": "${s05r_reread_comments.comments || s01a_jira_get_issue.comments?}",
                   "body": "${s03b_ask_reasons.rows_derived.0.ask_body}",
                   "ticket_monitor_email": "${s01a_jira_get_issue.monitor_email || ''}",
-                  "reporter_name": "${s03b_ask_reasons.rows_derived.0.ask_reporter || ''}"
+                  "reporter_name": "${s03b_ask_reasons.rows_derived.0.ask_reporter || ''}",
+                  "reask_after_reply": "${s03b_ask_reasons.rows_derived.0.reask_after_reply || 0}"
                 }
               ]
             },
             "skill_ref": {
               "skill_id": "ams_requester_ask_text",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#5.1",
             "title": "Nội dung hỏi lại; không gửi lại nội dung đã có trên ticket",
@@ -7440,7 +7445,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.91.2"
+      "version": "1.91.3"
     },
     {
       "data_classes": [
