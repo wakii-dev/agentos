@@ -11,11 +11,12 @@
     "2.4.2 (#2650, 2026-12-02): ảnh bằng chứng — «Người thực hiện» = «mã inside - tên inside» của Monitor; câu nguồn ghi tên Monitor thay «Monitor ticket»; ảnh huỷ thêm dòng «Thời gian hủy TKGĐ» = lastUpdateStatusTime đọc lại sau huỷ (ô ảnh tự đổi sang giờ của tenant; câu nguồn không đổi giờ được nên giờ đặt ở dòng thông tin). Ảnh B2 thêm «Người thực hiện». «Lúc lấy» của bộ vẽ chung giữ nguyên.",
     "2.4.3 (#2653, 2026-12-02): câu B4 (khách không có gia đình) nhờ requester cập nhật SĐT trên MÔ TẢ ticket (không comment): «…số điện thoại khách hàng trên ticket hiện không thuộc tài khoản gia đình nào nên không có gì để huỷ. Nhờ anh/chị kiểm tra lại số điện thoại và cập nhật số điện thoại trên mô tả ticket giúp em.»",
     "2.5.0 (#2653, B 2026-12-02): SĐT khách lấy theo tiêu đề / mô tả — SĐT trên tiêu đề khác SĐT trong mô tả ⇒ không tra, không huỷ, hỏi requester sửa cho giống (missing_info, phone_issue=mismatch); SĐT chỉ có trên tiêu đề ⇒ hỏi requester cập nhật thêm vào mô tả (phone_issue=title_only); SĐT chỉ có trong mô tả hoặc hai nơi khớp ⇒ dùng SĐT trong mô tả như cũ. Ô SĐT người gọi truyền vào (W1-01 tự trích, chat) chỉ dùng khi tiêu đề và mô tả đều không có SĐT — không còn đi vòng qua phép so. Logic khác giữ nguyên.",
-    "2.5.1 (#2661, ảnh TADS-68062): sửa #2650 — monitor_name của ticket là MÃ inside, monitor là TÊN: «Người thực hiện» = «mã - tên» (39668 - Đỗ Duy Khải), câu nguồn ghi TÊN Monitor; trước đó bị đảo. Chân ảnh «Lấy lúc» đổi thành «Thời gian kiểm tra hệ thống» ở bộ vẽ chung (mọi ảnh bằng chứng)."
+    "2.5.1 (#2661, ảnh TADS-68062): sửa #2650 — monitor_name của ticket là MÃ inside, monitor là TÊN: «Người thực hiện» = «mã - tên» (39668 - Đỗ Duy Khải), câu nguồn ghi TÊN Monitor; trước đó bị đảo. Chân ảnh «Lấy lúc» đổi thành «Thời gian kiểm tra hệ thống» ở bộ vẽ chung (mọi ảnh bằng chứng).",
+    "2.6.0 (#2695, B 2026-12-03, spec ams-sr-04-2 R-9 / R-10 / AD-9): SĐT khách chọn theo thứ tự nguồn — comment mới nhất trên ticket có SĐT 10 số (bỏ comment do AgentOS viết) > mô tả > tiêu đề > customer_phone truyền vào; nguồn đầu tiên có số thắng, không so khớp giữa các nguồn, không hỏi lại vì lệch nguồn (bỏ phone_issue mismatch / title_only của #2653). Comment AgentOS bỏ theo đường chuẩn của W1 (#2403): s00c_agent_comments (ticket_agent_comments 1.0.0, sổ tool_invocations) + s00d_comment_history (ams_ticket_required_check, so thời điểm UTC ⇒ _excluded_indexes), không theo câu chữ hay tên tài khoản. Câu B4 bỏ chữ «mô tả»: «…Nhờ anh/chị kiểm tra lại số điện thoại và cập nhật số điện thoại trên ticket giúp em.» Logic khác giữ nguyên."
   ],
   "workflow": {
     "id": "wf_ams_sr_04_2",
-    "version": "2.5.1",
+    "version": "2.6.0",
     "status": "published",
     "domain": "ams",
     "name": "SR-04.2 - Hỗ trợ xoá tài khoản gia đình theo khiếu nại khách hàng",
@@ -111,7 +112,7 @@
           "label": "SĐT khách hàng",
           "max_length": 20,
           "name": "customer_phone",
-          "note": "Chỉ dùng để tra tài khoản gia đình; không chép vào ticket. Trống ⇒ đọc từ tiêu đề / mô tả ticket.",
+          "note": "Chỉ dùng để tra tài khoản gia đình; không chép vào ticket. Chỉ dùng khi comment, mô tả và tiêu đề ticket đều không có SĐT.",
           "required": false,
           "type": "string"
         }
@@ -132,16 +133,63 @@
           }
         },
         {
+          "id": "s00c_agent_comments",
+          "skill_ref": {
+            "skill_id": "ticket_agent_comments",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-04.2#1",
+          "title": "Đọc lịch sử bình luận AgentOS đã ghi trên ticket (#2403) để bỏ khỏi nguồn SĐT",
+          "type": "ai_generated",
+          "depends_on": [
+            "s00a_jira_get_issue"
+          ],
+          "inputs": {
+            "issue_key": "${issue_key}"
+          }
+        },
+        {
+          "id": "s00d_comment_history",
+          "skill_ref": {
+            "skill_id": "ams_ticket_required_check",
+            "version": "1.2.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-04.2#1",
+          "title": "Đối chiếu thời điểm bình luận đã ghi để lọc bình luận AgentOS khỏi các bình luận của người dùng",
+          "type": "ai_generated",
+          "depends_on": [
+            "s00a_jira_get_issue",
+            "s00c_agent_comments"
+          ],
+          "guard": "s00c_agent_comments.rows.0",
+          "inputs": {
+            "rows": [
+              {
+                "agent_comment_times": "${s00c_agent_comments.rows}",
+                "attachments": [],
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "description": "",
+                "provided": {},
+                "required": [],
+                "summary": "",
+                "use_case": ""
+              }
+            ]
+          }
+        },
+        {
           "id": "s00b_ticket_facts",
           "skill_ref": {
             "skill_id": "column_derive",
             "version": "1.0.1"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-04.2#1",
-          "title": "SĐT khách (đầu vào, không có thì đọc từ tiêu đề / mô tả), Monitor để tra hệ thống, lý do huỷ «<mã ticket>: <tiêu đề>»",
+          "title": "SĐT khách (comment mới nhất có số, không tính comment AgentOS > mô tả > tiêu đề > đầu vào), Monitor để tra hệ thống, lý do huỷ «<mã ticket>: <tiêu đề>»",
           "type": "ai_generated",
           "depends_on": [
-            "s00a_jira_get_issue"
+            "s00a_jira_get_issue",
+            "s00c_agent_comments",
+            "s00d_comment_history"
           ],
           "inputs": {
             "rows": [
@@ -150,6 +198,8 @@
                 "phone_input": "${customer_phone?}",
                 "summary": "${s00a_jira_get_issue.summary?}",
                 "description": "${s00a_jira_get_issue.description?}",
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "excluded_indexes": "${s00d_comment_history.rows_derived.0._excluded_indexes?}",
                 "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
                 "monitor_name": "${s00a_jira_get_issue.monitor_name?}",
                 "monitor": "${s00a_jira_get_issue.monitor?}",
@@ -170,24 +220,24 @@
                 "expr": "text_replace(text_replace(text_replace(cell_text(col['phone_input']), ' ', ''), '.', ''), '-', '')"
               },
               {
-                "as": "title_phones",
-                "expr": "regex_findall(cell_text(col['summary']), '(?<![0-9])0[0-9]{9}(?![0-9])')"
+                "as": "comment_phones",
+                "expr": "[h[1] for h in sorted([[cell_text(map_value('created', c, '')), regex_findall(cell_text(map_value('body', c, '')), '(?<![0-9])0[0-9]{9}(?![0-9])')[0]] for i, c in enumerate(map_value('comments', col, []) or []) if c and str(i) not in split_text(cell_text(map_value('excluded_indexes', col, '')), '\\n') and len(regex_findall(cell_text(map_value('body', c, '')), '(?<![0-9])0[0-9]{9}(?![0-9])')) > 0], reverse=True)]"
               },
               {
                 "as": "desc_phones",
                 "expr": "regex_findall(cell_text(col['description']), '(?<![0-9])0[0-9]{9}(?![0-9])')"
               },
               {
-                "as": "phone_issue",
-                "expr": "('mismatch' if len(col['desc_phones']) > 0 and col['title_phones'][0] not in col['desc_phones'] else ('title_only' if len(col['desc_phones']) == 0 else '')) if len(col['title_phones']) > 0 else ''"
+                "as": "title_phones",
+                "expr": "regex_findall(cell_text(col['summary']), '(?<![0-9])0[0-9]{9}(?![0-9])')"
               },
               {
-                "as": "phone_found",
-                "expr": "col['desc_phones'][0] if len(col['desc_phones']) > 0 else ''"
+                "as": "phone_source",
+                "expr": "'comment' if len(col['comment_phones']) > 0 else ('description' if len(col['desc_phones']) > 0 else ('title' if len(col['title_phones']) > 0 else ('input' if regex_match(col['phone_given'], '^0[0-9]{9}$') else '')))"
               },
               {
                 "as": "phone",
-                "expr": "'' if col['phone_issue'] != '' else (col['phone_found'] if col['phone_found'] != '' else (col['phone_given'] if regex_match(col['phone_given'], '^0[0-9]{9}$') else ''))"
+                "expr": "map_value(col['phone_source'], {'comment': col['comment_phones'][0] if len(col['comment_phones']) > 0 else '', 'description': col['desc_phones'][0] if len(col['desc_phones']) > 0 else '', 'title': col['title_phones'][0] if len(col['title_phones']) > 0 else '', 'input': col['phone_given']}, '')"
               },
               {
                 "as": "phone_ok",
@@ -605,8 +655,7 @@
                 "monitor_name": "${s00b_ticket_facts.rows_derived.0.monitor_name?}",
                 "members": "${s01b_get_family.items.0.memberCount?}",
                 "evidence_ref_now": "${s05b_evidence_now.items.0.report.ref?}",
-                "evidence_filename_now": "family-current-${run_id}.png",
-                "phone_issue": "${s00b_ticket_facts.rows_derived.0.phone_issue}"
+                "evidence_filename_now": "family-current-${run_id}.png"
               }
             ]
           },
@@ -631,11 +680,11 @@
               },
               {
                 "as": "reply_cause",
-                "expr": "'Lỗi kết nối khi đọc ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin).' if num(col['ticket_unread']) == 1 else (join_text([x for x in [(map_value(cell_text(map_value('phone_issue', col, '')), {'mismatch': 'Số điện thoại khách hàng trên tiêu đề và mô tả ticket khác nhau.', 'title_only': 'Số điện thoại khách hàng chỉ có trên tiêu đề, chưa có trong mô tả ticket.'}, 'Ticket chưa có số điện thoại khách hàng (10 chữ số).') if num(col['phone_ok']) == 0 else ''), 'Ticket chưa có Monitor để tra hệ thống.' if num(col['has_monitor']) == 0 else ''] if x != ''], ' ') if col['outcome'] == 'missing_info' else (cell_text(col['family_line']) if col['outcome'] in ['already_inactive', 'write_failed', 'not_inactive'] else ''))"
+                "expr": "'Lỗi kết nối khi đọc ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin).' if num(col['ticket_unread']) == 1 else (join_text([x for x in ['Ticket chưa có số điện thoại khách hàng (10 chữ số).' if num(col['phone_ok']) == 0 else '', 'Ticket chưa có Monitor để tra hệ thống.' if num(col['has_monitor']) == 0 else ''] if x != ''], ' ') if col['outcome'] == 'missing_info' else (cell_text(col['family_line']) if col['outcome'] in ['already_inactive', 'write_failed', 'not_inactive'] else ''))"
               },
               {
                 "as": "reply_action",
-                "expr": "(map_value(cell_text(map_value('phone_issue', col, '')), {'mismatch': 'Nhờ anh/chị sửa số điện thoại trên tiêu đề và mô tả ticket cho giống nhau.', 'title_only': 'Nhờ anh/chị cập nhật thêm số điện thoại khách hàng vào mô tả ticket.'}, 'Nhờ anh/chị bổ sung số điện thoại khách hàng vào ticket.') if col['reply_to'] == 'requester' and col['outcome'] == 'missing_info' else ('Nhờ anh/chị kiểm tra lại số điện thoại khách hàng trên ticket.' if col['outcome'] in ['no_customer', 'no_family'] else ('' if col['to_w102'] == 1 else 'Monitor kiểm tra và xử lý trên Tool 87333, rồi cập nhật ticket.')))"
+                "expr": "('Nhờ anh/chị bổ sung số điện thoại khách hàng vào ticket.' if col['reply_to'] == 'requester' and col['outcome'] == 'missing_info' else ('Nhờ anh/chị kiểm tra lại số điện thoại khách hàng trên ticket.' if col['outcome'] in ['no_customer', 'no_family'] else ('' if col['to_w102'] == 1 else 'Monitor kiểm tra và xử lý trên Tool 87333, rồi cập nhật ticket.')))"
               },
               {
                 "as": "evidence_files",
@@ -659,7 +708,7 @@
               },
               {
                 "as": "reply_text",
-                "expr": "map_value(col['outcome'], {'done': col['dear'] + 'AMS đã huỷ tài khoản gia đình của khách' + col['member_part'] + ', trạng thái hiện tại: Inactive.' + (' Ảnh trước / sau khi huỷ đính kèm ticket.' if len(col['evidence_files']) > 0 else ''), 'already_inactive': col['dear'] + 'tài khoản gia đình của khách' + col['member_part'] + ' đã ở trạng thái Inactive từ trước, không cần huỷ thêm.' + (' Ảnh trạng thái hiện tại đính kèm ticket.' if len(col['evidence_files']) > 0 else ''), 'no_customer': col['dear'] + 'không tìm thấy khách hàng theo số điện thoại trên ticket nên chưa huỷ tài khoản gia đình. Nhờ anh/chị kiểm tra lại số điện thoại và update mô tả ticket giúp em.', 'no_family': col['dear'] + 'số điện thoại khách hàng trên ticket hiện không thuộc tài khoản gia đình nào nên không có gì để huỷ. Nhờ anh/chị kiểm tra lại số điện thoại và cập nhật số điện thoại trên mô tả ticket giúp em.', 'missing_info': (col['dear'] + map_value(cell_text(map_value('phone_issue', col, '')), {'mismatch': 'số điện thoại khách hàng trên tiêu đề và mô tả ticket đang khác nhau. Nhờ anh/chị kiểm tra và sửa số điện thoại trên tiêu đề và mô tả cho giống nhau giúp em.', 'title_only': 'số điện thoại khách hàng mới có trên tiêu đề ticket. Nhờ anh/chị cập nhật thêm số điện thoại khách hàng vào mô tả ticket giúp em.'}, 'ticket chưa có số điện thoại khách hàng (10 chữ số), nhờ anh/chị bổ sung.')) if col['requester_ask'] == 1 else ''}, '')"
+                "expr": "map_value(col['outcome'], {'done': col['dear'] + 'AMS đã huỷ tài khoản gia đình của khách' + col['member_part'] + ', trạng thái hiện tại: Inactive.' + (' Ảnh trước / sau khi huỷ đính kèm ticket.' if len(col['evidence_files']) > 0 else ''), 'already_inactive': col['dear'] + 'tài khoản gia đình của khách' + col['member_part'] + ' đã ở trạng thái Inactive từ trước, không cần huỷ thêm.' + (' Ảnh trạng thái hiện tại đính kèm ticket.' if len(col['evidence_files']) > 0 else ''), 'no_customer': col['dear'] + 'không tìm thấy khách hàng theo số điện thoại trên ticket nên chưa huỷ tài khoản gia đình. Nhờ anh/chị kiểm tra lại số điện thoại và update mô tả ticket giúp em.', 'no_family': col['dear'] + 'số điện thoại khách hàng trên ticket hiện không thuộc tài khoản gia đình nào nên không có gì để huỷ. Nhờ anh/chị kiểm tra lại số điện thoại và cập nhật số điện thoại trên ticket giúp em.', 'missing_info': (col['dear'] + 'ticket chưa có số điện thoại khách hàng (10 chữ số), nhờ anh/chị bổ sung.') if col['requester_ask'] == 1 else ''}, '')"
               },
               {
                 "as": "to_testing",

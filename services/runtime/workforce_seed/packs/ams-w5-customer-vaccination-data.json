@@ -6763,7 +6763,7 @@
             "label": "SĐT khách hàng",
             "max_length": 20,
             "name": "customer_phone",
-            "note": "Chỉ dùng để tra tài khoản gia đình; không chép vào ticket. Trống ⇒ đọc từ tiêu đề / mô tả ticket.",
+            "note": "Chỉ dùng để tra tài khoản gia đình; không chép vào ticket. Chỉ dùng khi comment, mô tả và tiêu đề ticket đều không có SĐT.",
             "required": false,
             "type": "string"
           },
@@ -7192,11 +7192,60 @@
             "depends_on": [
               "s00a_jira_get_issue"
             ],
+            "id": "s00c_agent_comments",
+            "inputs": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "ticket_agent_comments",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-04.2#1",
+            "title": "Đọc lịch sử bình luận AgentOS đã ghi trên ticket (#2403) để bỏ khỏi nguồn SĐT",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue",
+              "s00c_agent_comments"
+            ],
+            "guard": "s00c_agent_comments.rows.0",
+            "id": "s00d_comment_history",
+            "inputs": {
+              "rows": [
+                {
+                  "agent_comment_times": "${s00c_agent_comments.rows}",
+                  "attachments": [],
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "description": "",
+                  "provided": {},
+                  "required": [],
+                  "summary": "",
+                  "use_case": ""
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "ams_ticket_required_check",
+              "version": "1.2.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-04.2#1",
+            "title": "Đối chiếu thời điểm bình luận đã ghi để lọc bình luận AgentOS khỏi các bình luận của người dùng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue",
+              "s00c_agent_comments",
+              "s00d_comment_history"
+            ],
             "id": "s00b_ticket_facts",
             "inputs": {
               "rows": [
                 {
+                  "comments": "${s00a_jira_get_issue.comments?}",
                   "description": "${s00a_jira_get_issue.description?}",
+                  "excluded_indexes": "${s00d_comment_history.rows_derived.0._excluded_indexes?}",
                   "issue_key": "${issue_key}",
                   "monitor": "${s00a_jira_get_issue.monitor?}",
                   "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
@@ -7220,24 +7269,24 @@
                   "expr": "text_replace(text_replace(text_replace(cell_text(col['phone_input']), ' ', ''), '.', ''), '-', '')"
                 },
                 {
-                  "as": "title_phones",
-                  "expr": "regex_findall(cell_text(col['summary']), '(?<![0-9])0[0-9]{9}(?![0-9])')"
+                  "as": "comment_phones",
+                  "expr": "[h[1] for h in sorted([[cell_text(map_value('created', c, '')), regex_findall(cell_text(map_value('body', c, '')), '(?<![0-9])0[0-9]{9}(?![0-9])')[0]] for i, c in enumerate(map_value('comments', col, []) or []) if c and str(i) not in split_text(cell_text(map_value('excluded_indexes', col, '')), '\\n') and len(regex_findall(cell_text(map_value('body', c, '')), '(?<![0-9])0[0-9]{9}(?![0-9])')) > 0], reverse=True)]"
                 },
                 {
                   "as": "desc_phones",
                   "expr": "regex_findall(cell_text(col['description']), '(?<![0-9])0[0-9]{9}(?![0-9])')"
                 },
                 {
-                  "as": "phone_issue",
-                  "expr": "('mismatch' if len(col['desc_phones']) > 0 and col['title_phones'][0] not in col['desc_phones'] else ('title_only' if len(col['desc_phones']) == 0 else '')) if len(col['title_phones']) > 0 else ''"
+                  "as": "title_phones",
+                  "expr": "regex_findall(cell_text(col['summary']), '(?<![0-9])0[0-9]{9}(?![0-9])')"
                 },
                 {
-                  "as": "phone_found",
-                  "expr": "col['desc_phones'][0] if len(col['desc_phones']) > 0 else ''"
+                  "as": "phone_source",
+                  "expr": "'comment' if len(col['comment_phones']) > 0 else ('description' if len(col['desc_phones']) > 0 else ('title' if len(col['title_phones']) > 0 else ('input' if regex_match(col['phone_given'], '^0[0-9]{9}$') else '')))"
                 },
                 {
                   "as": "phone",
-                  "expr": "'' if col['phone_issue'] != '' else (col['phone_found'] if col['phone_found'] != '' else (col['phone_given'] if regex_match(col['phone_given'], '^0[0-9]{9}$') else ''))"
+                  "expr": "map_value(col['phone_source'], {'comment': col['comment_phones'][0] if len(col['comment_phones']) > 0 else '', 'description': col['desc_phones'][0] if len(col['desc_phones']) > 0 else '', 'title': col['title_phones'][0] if len(col['title_phones']) > 0 else '', 'input': col['phone_given']}, '')"
                 },
                 {
                   "as": "phone_ok",
@@ -7274,7 +7323,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-04.2#1",
-            "title": "SĐT khách (đầu vào, không có thì đọc từ tiêu đề / mô tả), Monitor để tra hệ thống, lý do huỷ «<mã ticket>: <tiêu đề>»",
+            "title": "SĐT khách (comment mới nhất có số, không tính comment AgentOS > mô tả > tiêu đề > đầu vào), Monitor để tra hệ thống, lý do huỷ «<mã ticket>: <tiêu đề>»",
             "type": "ai_generated"
           },
           {
@@ -7653,7 +7702,6 @@
                   "monitor_name": "${s00b_ticket_facts.rows_derived.0.monitor_name?}",
                   "note_text": "${s00b_ticket_facts.rows_derived.0.note_text}",
                   "outcome": "${s04b_result.rows_derived.0.outcome}",
-                  "phone_issue": "${s00b_ticket_facts.rows_derived.0.phone_issue}",
                   "phone_ok": "${s00b_ticket_facts.rows_derived.0.phone_ok}",
                   "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
                   "who": "${s00b_ticket_facts.rows_derived.0.who}"
@@ -7681,11 +7729,11 @@
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "'Lỗi kết nối khi đọc ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin).' if num(col['ticket_unread']) == 1 else (join_text([x for x in [(map_value(cell_text(map_value('phone_issue', col, '')), {'mismatch': 'Số điện thoại khách hàng trên tiêu đề và mô tả ticket khác nhau.', 'title_only': 'Số điện thoại khách hàng chỉ có trên tiêu đề, chưa có trong mô tả ticket.'}, 'Ticket chưa có số điện thoại khách hàng (10 chữ số).') if num(col['phone_ok']) == 0 else ''), 'Ticket chưa có Monitor để tra hệ thống.' if num(col['has_monitor']) == 0 else ''] if x != ''], ' ') if col['outcome'] == 'missing_info' else (cell_text(col['family_line']) if col['outcome'] in ['already_inactive', 'write_failed', 'not_inactive'] else ''))"
+                  "expr": "'Lỗi kết nối khi đọc ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin).' if num(col['ticket_unread']) == 1 else (join_text([x for x in ['Ticket chưa có số điện thoại khách hàng (10 chữ số).' if num(col['phone_ok']) == 0 else '', 'Ticket chưa có Monitor để tra hệ thống.' if num(col['has_monitor']) == 0 else ''] if x != ''], ' ') if col['outcome'] == 'missing_info' else (cell_text(col['family_line']) if col['outcome'] in ['already_inactive', 'write_failed', 'not_inactive'] else ''))"
                 },
                 {
                   "as": "reply_action",
-                  "expr": "(map_value(cell_text(map_value('phone_issue', col, '')), {'mismatch': 'Nhờ anh/chị sửa số điện thoại trên tiêu đề và mô tả ticket cho giống nhau.', 'title_only': 'Nhờ anh/chị cập nhật thêm số điện thoại khách hàng vào mô tả ticket.'}, 'Nhờ anh/chị bổ sung số điện thoại khách hàng vào ticket.') if col['reply_to'] == 'requester' and col['outcome'] == 'missing_info' else ('Nhờ anh/chị kiểm tra lại số điện thoại khách hàng trên ticket.' if col['outcome'] in ['no_customer', 'no_family'] else ('' if col['to_w102'] == 1 else 'Monitor kiểm tra và xử lý trên Tool 87333, rồi cập nhật ticket.')))"
+                  "expr": "('Nhờ anh/chị bổ sung số điện thoại khách hàng vào ticket.' if col['reply_to'] == 'requester' and col['outcome'] == 'missing_info' else ('Nhờ anh/chị kiểm tra lại số điện thoại khách hàng trên ticket.' if col['outcome'] in ['no_customer', 'no_family'] else ('' if col['to_w102'] == 1 else 'Monitor kiểm tra và xử lý trên Tool 87333, rồi cập nhật ticket.')))"
                 },
                 {
                   "as": "evidence_files",
@@ -7709,7 +7757,7 @@
                 },
                 {
                   "as": "reply_text",
-                  "expr": "map_value(col['outcome'], {'done': col['dear'] + 'AMS đã huỷ tài khoản gia đình của khách' + col['member_part'] + ', trạng thái hiện tại: Inactive.' + (' Ảnh trước / sau khi huỷ đính kèm ticket.' if len(col['evidence_files']) > 0 else ''), 'already_inactive': col['dear'] + 'tài khoản gia đình của khách' + col['member_part'] + ' đã ở trạng thái Inactive từ trước, không cần huỷ thêm.' + (' Ảnh trạng thái hiện tại đính kèm ticket.' if len(col['evidence_files']) > 0 else ''), 'no_customer': col['dear'] + 'không tìm thấy khách hàng theo số điện thoại trên ticket nên chưa huỷ tài khoản gia đình. Nhờ anh/chị kiểm tra lại số điện thoại và update mô tả ticket giúp em.', 'no_family': col['dear'] + 'số điện thoại khách hàng trên ticket hiện không thuộc tài khoản gia đình nào nên không có gì để huỷ. Nhờ anh/chị kiểm tra lại số điện thoại và cập nhật số điện thoại trên mô tả ticket giúp em.', 'missing_info': (col['dear'] + map_value(cell_text(map_value('phone_issue', col, '')), {'mismatch': 'số điện thoại khách hàng trên tiêu đề và mô tả ticket đang khác nhau. Nhờ anh/chị kiểm tra và sửa số điện thoại trên tiêu đề và mô tả cho giống nhau giúp em.', 'title_only': 'số điện thoại khách hàng mới có trên tiêu đề ticket. Nhờ anh/chị cập nhật thêm số điện thoại khách hàng vào mô tả ticket giúp em.'}, 'ticket chưa có số điện thoại khách hàng (10 chữ số), nhờ anh/chị bổ sung.')) if col['requester_ask'] == 1 else ''}, '')"
+                  "expr": "map_value(col['outcome'], {'done': col['dear'] + 'AMS đã huỷ tài khoản gia đình của khách' + col['member_part'] + ', trạng thái hiện tại: Inactive.' + (' Ảnh trước / sau khi huỷ đính kèm ticket.' if len(col['evidence_files']) > 0 else ''), 'already_inactive': col['dear'] + 'tài khoản gia đình của khách' + col['member_part'] + ' đã ở trạng thái Inactive từ trước, không cần huỷ thêm.' + (' Ảnh trạng thái hiện tại đính kèm ticket.' if len(col['evidence_files']) > 0 else ''), 'no_customer': col['dear'] + 'không tìm thấy khách hàng theo số điện thoại trên ticket nên chưa huỷ tài khoản gia đình. Nhờ anh/chị kiểm tra lại số điện thoại và update mô tả ticket giúp em.', 'no_family': col['dear'] + 'số điện thoại khách hàng trên ticket hiện không thuộc tài khoản gia đình nào nên không có gì để huỷ. Nhờ anh/chị kiểm tra lại số điện thoại và cập nhật số điện thoại trên ticket giúp em.', 'missing_info': (col['dear'] + 'ticket chưa có số điện thoại khách hàng (10 chữ số), nhờ anh/chị bổ sung.') if col['requester_ask'] == 1 else ''}, '')"
                 },
                 {
                   "as": "to_testing",
@@ -7862,7 +7910,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.5.1"
+      "version": "2.6.0"
     }
   ]
 }
