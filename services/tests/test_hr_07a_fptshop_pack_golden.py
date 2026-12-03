@@ -572,3 +572,11 @@ def test_import_cells_use_slash_dates_and_dotted_salaries(batch):
                         branch, key, value)
                     seen_money += 1
     assert seen_dates > 20 and seen_money >= 5
+
+
+def test_salaries_in_the_messages_are_dotted_too(batch):
+    """BU 03/12 (1.6.1): the salary mismatch warning reads 5.000.000 / 5.560.000, like the
+    import cells — red when a message goes back to the bare number."""
+    text = json.dumps(_outputs(batch), ensure_ascii=False)
+    assert "HR nhập 5.000.000 khác lương chức danh trên Inside (positionSalary) 5.560.000" in text
+    assert "HR nhập 5000000" not in text
