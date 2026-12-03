@@ -122,3 +122,26 @@ describe("RunFileField — file mẫu + ghi chú (spec run-input-sample-file R-4
     expect(screen.queryByRole("button", { name: /Tải file mẫu/ })).toBeNull();
   });
 });
+
+describe("RunFileField — tệp của ca trước (spec run-rerun R-2, R-7)", () => {
+  const PLAIN: WorkflowInput = { name: "statement", label: "Sao kê", type: "file", required: true };
+  const renderPlain = (props: Partial<Parameters<typeof RunFileField>[0]>) => render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RunFileField input={PLAIN} uploading={false} disabled={false} onFiles={() => undefined} {...props} />
+    </QueryClientProvider>,
+  );
+
+  it("đang dùng lại tệp cũ ⇒ nêu tên tệp, ô không còn bắt buộc chọn", () => {
+    renderPlain({ uploaded: "tenants/t/uploads/a/sao-ke.xlsx", reusedNames: ["sao-ke.xlsx"] });
+    expect(screen.getByText(/Dùng lại tệp của ca trước/).textContent).toContain("sao-ke.xlsx");
+    expect(screen.queryByText(/Đã tải lên/)).toBeNull();
+    expect((screen.getByLabelText("Sao kê") as HTMLInputElement).required).toBe(false);
+  });
+
+  it("lỗi của ô hiện ngay dưới ô và nối aria-describedby", () => {
+    renderPlain({ error: "Tệp của ca trước không còn — chọn lại tệp." });
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe("Tệp của ca trước không còn — chọn lại tệp.");
+    expect(screen.getByLabelText("Sao kê").getAttribute("aria-describedby")).toBe(alert.id);
+  });
+});

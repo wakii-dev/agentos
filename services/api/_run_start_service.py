@@ -235,7 +235,7 @@ def assert_input_date_ranges(inputs: dict | None, workflow_id: str) -> None:
 
 
 def assert_recording_params(store: Any, definition: dict, inputs: dict | None,
-                            tenant_id: str, *, workflow_id: str) -> dict:
+                            tenant_id: str, *, workflow_id: str, at=None) -> dict:
     """R-5: typed recording parameters are checked HERE, before any run row, by the one
     validator (``run_param_check``) ⇒ 422 ``CodedError`` (``param_invalid`` /
     ``param_missing``, ``loc = ["body", "inputs", key]``). Returns the run's parameter
@@ -248,7 +248,7 @@ def assert_recording_params(store: Any, definition: dict, inputs: dict | None,
 
     try:
         return run_start_clock(store, definition, inputs, tenant_id=tenant_id,
-                               workflow_id=workflow_id)
+                               workflow_id=workflow_id, at=at)  # at: re-run clock (D-3)
     except ScheduleZoneError as exc:
         raise HTTPException(422, [{"loc": ["body", "workflow_id"], "msg": str(exc),
                                    "type": "param_invalid", "key": None,

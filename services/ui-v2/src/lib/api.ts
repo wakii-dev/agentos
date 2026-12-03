@@ -24,6 +24,7 @@ import type {
   RunBrief, RunDetail, SampleColumnsResponse, SchedulePreview, SessionItem, SessionRemediation,
   StartSessionResponse, TestRunStart, TestRunStatus, User, WorkflowDetail, WorkflowInputOptions, WorkflowListItem,
 } from "@/lib/types";
+import type { RunInputs } from "@/lib/runInputsTypes";
 
 export interface ListParams { page?: number; page_size?: number; q?: string }
 
@@ -178,8 +179,12 @@ export const api = {
     return call(`/v2/workflows/${encodeURIComponent(id)}/input-options`);
   },
   // v2_run_workflow forward raw start_run (không reshape) → đọc run_id||id phòng thủ.
-  runWorkflow(id: string, inputs: Record<string, unknown> = {}): Promise<{ run_id?: string; id?: string } & Record<string, unknown>> {
-    return call(`/v2/workflows/${encodeURIComponent(id)}/run`, { method: "POST", body: { inputs } });
+  // `rerunOf` (spec run-rerun D-1): ca mới chạy lại từ ca cũ — server lấy mốc thời gian của ca cũ.
+  runWorkflow(
+    id: string, inputs: Record<string, unknown> = {}, opts: { rerunOf?: string } = {},
+  ): Promise<{ run_id?: string; id?: string; dropped_inputs?: string[] } & Record<string, unknown>> {
+    const body = opts.rerunOf ? { inputs, rerun_of: opts.rerunOf } : { inputs };
+    return call(`/v2/workflows/${encodeURIComponent(id)}/run`, { method: "POST", body });
   },
   async uploadRunFile(file: File): Promise<{ key: string | null; filename: string }> {
     const form = new FormData();
@@ -198,6 +203,10 @@ export const api = {
   },
   getRun(id: string): Promise<RunDetail> {
     return call(`/v2/runs/${encodeURIComponent(id)}`);
+  },
+  /** Dữ liệu đầu vào của ca đã kết thúc để chạy lại (spec run-rerun D-2); 403/404/409 ⇒ ném. */
+  getRunInputs(id: string): Promise<RunInputs> {
+    return call(`/v2/runs/${encodeURIComponent(id)}/inputs`);
   },
 
   // ── Trust surface ───────────────────────────────────────────────────────────

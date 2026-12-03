@@ -191,9 +191,11 @@ def test_post_runs_start_run_wires_the_token_into_the_workflow_inputs():
     """The route must call the helper (a helper with no caller is the same defect)."""
     import inspect
 
-    from services.api import routes_runs
+    from services.api import _run_start_flow, routes_runs
 
-    src = inspect.getsource(routes_runs.start_run)
+    # spec run-rerun D-4: the route delegates its body to ``_run_start_flow.start_run_flow``.
+    src = inspect.getsource(routes_runs.start_run) + inspect.getsource(
+        _run_start_flow.start_run_flow)
     assert "vault_requester_token(" in src and "Depends(bearer)" in src
 
 

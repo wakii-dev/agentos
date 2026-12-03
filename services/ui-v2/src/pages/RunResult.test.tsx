@@ -164,3 +164,22 @@ describe("RunResultPage — quy trình tên rỗng (#1781)", () => {
   });
 });
 
+
+describe("RunResultPage — chạy lại (spec run-rerun R-1, R-5)", () => {
+  beforeEach(() => vi.restoreAllMocks());
+
+  it("can_rerun false/vắng ⇒ không có nút Chạy lại / Sửa dữ liệu rồi chạy", async () => {
+    vi.spyOn(api, "getRun").mockResolvedValue(detail({ status: "failed", can_rerun: false }));
+    renderPage();
+    await screen.findByText("Tăng/giảm BHXH");
+    expect(screen.queryByRole("button", { name: "Chạy lại" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sửa dữ liệu rồi chạy" })).toBeNull();
+  });
+
+  it("can_rerun true ⇒ hiện cả hai nút cạnh trạng thái", async () => {
+    vi.spyOn(api, "getRun").mockResolvedValue(detail({ status: "failed", can_rerun: true }));
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Chạy lại" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sửa dữ liệu rồi chạy" })).toBeTruthy();
+  });
+});

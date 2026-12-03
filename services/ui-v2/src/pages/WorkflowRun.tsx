@@ -12,6 +12,7 @@ import { api } from "@/lib/api";
 import { formatApiError } from "@/lib/teachErrors";
 import { codedFieldErrors } from "@/lib/recordingStepsApi";
 import type { WorkflowInput } from "@/lib/types";
+import { sameUpload, useRunPrefill } from "@/components/runs/useRunPrefill";
 import {
   deriveHint, formColumns, isFileInput, isMultiFileInput, missingRequired, runFieldSpanClass, runFormGridClass,
   runFormSections,
@@ -22,9 +23,9 @@ import {
   isSampleInput, isStoredInput, sampleTemplatesQueryKey, storedTemplatesQueryKey, workflowTemplatesApi,
 } from "@/lib/workflowTemplatesApi";
 import {
-  choicesReady, fieldChoices, fieldError, hasOptionsSource, initialValues, typedRunPayload, type RunFieldValue,
+  choicesReady, fieldChoices, fieldError, fieldErrorsFromCoded, hasOptionsSource, initialValues, typedRunPayload,
+  type RunFieldValue,
 } from "@/components/runs/runFormModel";
-import { PARAM_REASON_LABELS } from "@/components/recording/paramRules";
 import { defineMessages, t } from "@/lib/i18n";
 import { workflowDisplayName } from "@/lib/workflowName";
 
@@ -44,24 +45,11 @@ const MSG = defineMessages({
   blocked: { id: "work.workflows.run.blocked-by-options", defaultMessage: "Chưa chạy được: có ô bắt buộc chưa lấy được danh sách để chọn (xem thông báo ngay dưới ô đó).", description: "Lý do nút Chạy bị khoá khi ô bắt buộc có nguồn chưa có danh sách" },
   run: { id: "work.workflows.run.submit", defaultMessage: "Chạy", description: "Nút bắt đầu chạy quy trình" },
   advanced: { id: "work.workflows.run.advanced", defaultMessage: "Tuỳ chọn nâng cao", description: "Tiêu đề mục thu gọn chứa các ô không bắt buộc ít dùng của form chạy" },
-  deriveFailed: { id: "work.workflows.run.derive-failed", defaultMessage: "Không tự lấy được giá trị cho ô này — nhập tay rồi chạy lại.", description: "Lỗi dưới ô khi server không tự suy được giá trị (thiếu câu chi tiết của server)" },
+  prefillError: { id: "work.workflows.run.prefill-error", defaultMessage: "Không lấy được dữ liệu của ca trước — nhập dữ liệu như một ca mới.", description: "Lỗi khi mở form từ ca cũ (?from=) mà không đọc được dữ liệu của ca đó (spec run-rerun R-2)" },
+  prefilled: { id: "work.workflows.run.prefilled", defaultMessage: "Form đã điền sẵn dữ liệu của ca trước. Mốc thời gian giữ như ca trước.", description: "Ghi chú khi form chạy được điền sẵn từ ca cũ có mốc thời gian (spec run-rerun R-2, R-4)" },
+  prefilledNoClock: { id: "work.workflows.run.prefilled-no-clock", defaultMessage: "Form đã điền sẵn dữ liệu của ca trước. Mốc thời gian tính theo lúc chạy lại.", description: "Ghi chú khi form chạy được điền sẵn từ ca cũ không lưu mốc thời gian (spec run-rerun R-4)" },
+  dropped: { id: "work.workflows.run.dropped", defaultMessage: "Bản mới của quy trình không còn các ô: {names}. Dữ liệu cũ của các ô này không được dùng.", description: "Ô của ca cũ không còn trong bản mới nhất (dropped_inputs, spec run-rerun R-3); {names} = danh sách mã ô" },
 });
-
-/** Mã lỗi của server khi không tự suy được ô `x-agentos-derive` lúc khởi chạy (R-3). */
-const DERIVE_FAILED = "derive_failed";
-
-/** Lỗi `422` có tên của server → `{ô: câu}`; ô không khớp khoá nào ⇒ bỏ (hiện ở lỗi chung). */
-function serverFieldErrors(error: unknown, inputs: WorkflowInput[]): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const item of codedFieldErrors(error)) {
-    const key = item.key ?? (typeof item.loc[item.loc.length - 1] === "string" ? String(item.loc[item.loc.length - 1]) : "");
-    if (!inputs.some((input) => input.name === key)) continue;
-    // Không suy được: câu của server nêu nguồn + lý do (vd "Không tự lấy được Loại ticket từ Jira: …").
-    out[key] = item.reason === DERIVE_FAILED ? (item.msg || t(MSG.deriveFailed))
-      : PARAM_REASON_LABELS[item.reason ?? ""] ?? item.msg;
-  }
-  return out;
-}
 
 export function WorkflowRunPage() {
   const { id = "" } = useParams();
@@ -106,9 +94,18 @@ export function WorkflowRunPage() {
   });
   const sampleOf = (input: WorkflowInput) => (isSampleInput(input)
     ? sampleQuery.data?.inputs.find((entry) => entry.input_name === input.name)?.latest ?? null : null);
+  // spec run-rerun R-2: `?from=<run_id>` ⇒ điền sẵn dữ liệu ca cũ đúng MỘT lần (không ghi đè chỗ đã sửa).
+  const rerun = useRunPrefill(visible, !!data);
+  const [prefillApplied, setPrefillApplied] = useState(false);
+  if (rerun.prefill && !prefillApplied) {
+    setPrefillApplied(true);
+    setInputs(rerun.prefill.values);
+    setUploads(rerun.prefill.uploads);
+  }
   const values = inputs ?? (data ? initialValues(visible) : {});
   const run = useMutation({
-    mutationFn: (payload: Record<string, unknown>) => api.runWorkflow(id, payload),
+    mutationFn: (payload: Record<string, unknown>) => (rerun.rerunOf
+      ? api.runWorkflow(id, payload, { rerunOf: rerun.rerunOf }) : api.runWorkflow(id, payload)),
     onSuccess: (result) => {
       const runId = result.run_id ?? result.id;
       if (runId) navigate(`/runs/${runId}`);
@@ -133,6 +130,7 @@ export function WorkflowRunPage() {
       return next;
     });
     setUploadError(null);
+    rerun.clearCarried(input.name);
     setUploading(input.name);
     try {
       const keys: string[] = [];
@@ -159,9 +157,10 @@ export function WorkflowRunPage() {
     }
   }
 
-  if (isLoading) return <Spinner />;
+  if (isLoading || rerun.loading) return <Spinner />;
   if (error || !data) return <ErrorNote message={t(MSG.loadError)} />;
-  const serverErrors = run.isError ? serverFieldErrors(run.error, visible) : {};
+  const serverErrors = run.isError ? fieldErrorsFromCoded(codedFieldErrors(run.error), visible) : {};
+  const carriedErrors = fieldErrorsFromCoded(rerun.carried, visible);
   const optionsFor = (input: WorkflowInput) => {
     if (!hasOptionsSource(input)) return undefined;
     const state = fieldChoices(input, optionsState);
@@ -183,6 +182,9 @@ export function WorkflowRunPage() {
       stored={storedOf(input)}
       sample={sampleOf(input)}
       uploaded={uploads[input.name]}
+      reusedNames={sameUpload(uploads[input.name], rerun.prefill?.uploads[input.name])
+        ? rerun.prefill?.fileNames[input.name] : undefined}
+      error={serverErrors[input.name] ?? carriedErrors[input.name]}
       uploading={uploading === input.name}
       disabled={uploading !== null || run.isPending}
       onFiles={(files) => void uploadFiles(input, files)}
@@ -195,11 +197,12 @@ export function WorkflowRunPage() {
       disabled={run.isPending}
       options={optionsFor(input)}
       extraHint={deriveHint(input, data.inputs)}
-      error={serverErrors[input.name] ?? submitErrors[input.name]
+      error={serverErrors[input.name] ?? submitErrors[input.name] ?? carriedErrors[input.name]
         ?? (touched[input.name] ? fieldError(input, values[input.name], optionsFor(input)) : null)}
       onChange={(next) => {
         setInputs({ ...values, [input.name]: next });
         if (run.isError) run.reset();
+        rerun.clearCarried(input.name);
         setSubmitErrors(({ [input.name]: _drop, ...rest }) => { void _drop; return rest; });
       }}
       onBlur={() => setTouched((current) => ({ ...current, [input.name]: true }))}
@@ -218,6 +221,9 @@ export function WorkflowRunPage() {
       <Card>
         <h2 className="font-semibold text-ink">{t(MSG.dataTitle)}</h2>
         <p className="mt-1 text-sm text-muted">{t(MSG.dataDesc)}</p>
+        {rerun.prefill && <p className="mt-2 text-sm text-muted" role="status">{t(rerun.hasClock ? MSG.prefilled : MSG.prefilledNoClock)}</p>}
+        {rerun.dropped.length > 0 && <p className="mt-1 text-sm text-muted">{t(MSG.dropped, { names: rerun.dropped.join(", ") })}</p>}
+        {rerun.error && <div className="mt-3"><ErrorNote message={formatApiError(rerun.error, t(MSG.prefillError))} /></div>}
         {visible.length === 0 ? (
           <p className="mt-4 rounded-xl bg-card-2 px-4 py-3 text-sm text-muted">{t(MSG.noInputs)}</p>
         ) : (
@@ -226,7 +232,7 @@ export function WorkflowRunPage() {
             {sections.advanced.length > 0 && (
               // Mặc định đóng; mở sẵn khi một ô trong đó đang có lỗi để người dùng thấy ngay.
               <details className="mt-5 rounded-xl border border-line-soft bg-card-2 px-4 py-3"
-                open={sections.advanced.some((input) => !!(serverErrors[input.name] ?? submitErrors[input.name])) || undefined}>
+                open={sections.advanced.some((input) => !!(serverErrors[input.name] ?? submitErrors[input.name] ?? carriedErrors[input.name])) || undefined}>
                 <summary className="cursor-pointer text-sm font-medium text-muted">{t(MSG.advanced)}</summary>
                 <div className={runFormGridClass(columns)}>{sections.advanced.map(field)}</div>
               </details>
