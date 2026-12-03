@@ -2,15 +2,18 @@
 after the Wednesday train.
 
 Rule: ``sla_days`` unchanged (High +7 / Medium +14 / Low +20), then
-``train_days = (4 - dt_weekday(base_date)) % 7`` for High / Medium / Low (a base date that is
-already a Thursday stays), Critical = the creation date. ``duedate_override`` still wins.
+``train_days = ((4 - dt_weekday(base_date)) % 7) or 7`` for High / Medium / Low (a base date
+that is already a Thursday moves to the Thursday of the next week, #2705 — W1-02 1.57.1; #2284
+had kept it), Critical = the creation date. ``duedate_override`` still wins.
 
 Offline, no DB: the finished pack's own derivations run through ``specs.expr_engine`` (as the
 ``column_derive`` op runs them), on a ``created`` parsed at the boundary like the step's
 ``column_formats`` does.
 
 Red when reverted: the old expression ``((3 - dt_weekday(..)) % 7) or 1`` lands on the
-Wednesday itself (and the next Wednesday when the base is one), so every example below fails.
+Wednesday itself (and the next Wednesday when the base is one), so every example below fails;
+the #2284 expression without ``or 7`` keeps a Thursday base date, so the Thursday-base
+examples (and the TADS-68139 one) fail.
 """
 from __future__ import annotations
 
@@ -62,14 +65,16 @@ def _due(priority: str, created: str, override: str = "") -> dict:
     return col
 
 
-#: (priority, created, base date, due date) — the AMS examples of 2026-11-18 (+ Wed / Thu High)
+#: (priority, created, base date, due date) — the AMS examples of 2026-11-18 (+ Wed / Thu High),
+#: with a Thursday base date moved a week (#2705) and the real ticket TADS-68139
 EXAMPLES = [
     ("High", "2026-11-17", "2026-11-24", "2026-11-26"),     # created Tue → base Tue → Thu
     ("High", "2026-11-18", "2026-11-25", "2026-11-26"),     # created Wed → base Wed → next day
-    ("High", "2026-11-19", "2026-11-26", "2026-11-26"),     # created Thu → base Thu → stays
+    ("High", "2026-11-19", "2026-11-26", "2026-12-03"),     # created Thu → base Thu → next week
     ("High", "2026-11-20", "2026-11-27", "2026-12-03"),     # created Fri → base Fri → next Thu
     ("Medium", "2026-11-17", "2026-12-01", "2026-12-03"),
-    ("Low", "2026-11-20", "2026-12-10", "2026-12-10"),      # base already a Thursday → stays
+    ("Low", "2026-11-20", "2026-12-10", "2026-12-17"),      # base already a Thursday → +7
+    ("High", "2026-12-03", "2026-12-10", "2026-12-17"),     # TADS-68139 (was 2026-12-10)
     ("Critical", "2026-11-17", "2026-11-17", "2026-11-17"),  # due = created, no train
 ]
 
@@ -81,14 +86,15 @@ def test_due_date_lands_on_the_thursday_after_the_train(priority, created, base,
     assert col["due_date_rule"] == col["due_date"] == due
 
 
-def test_a_base_date_on_thursday_keeps_train_days_zero_and_critical_never_moves():
-    assert _due("High", "2026-11-19")["train_days"] == 0
-    assert _due("Low", "2026-11-20")["train_days"] == 0
+def test_a_base_date_on_thursday_moves_a_full_week_and_critical_never_moves():
+    assert _due("High", "2026-11-19")["train_days"] == 7
+    assert _due("Low", "2026-11-20")["train_days"] == 7
+    assert _due("High", "2026-12-03")["train_days"] == 7  # TADS-68139
     assert _due("Critical", "2026-11-18")["train_days"] == 0
 
 
 @pytest.mark.parametrize("priority", ["High", "Medium", "Low"])
-def test_every_creation_weekday_ends_on_a_thursday_within_six_days_of_the_sla_date(priority):
+def test_every_creation_weekday_ends_on_a_thursday_one_to_seven_days_after_the_sla_date(priority):
     """Generic over the weekday (not one case): 14 consecutive creation days."""
     first = datetime(2026, 11, 9)
     for offset in range(14):
@@ -96,7 +102,7 @@ def test_every_creation_weekday_ends_on_a_thursday_within_six_days_of_the_sla_da
         col = _due(priority, created)
         due = datetime.strptime(col["due_date"], "%Y-%m-%d")
         assert due.isoweekday() == 4, (priority, created, col["due_date"])
-        assert 0 <= (due.date() - col["base_date"].date()).days <= 6, (priority, created)
+        assert 1 <= (due.date() - col["base_date"].date()).days <= 7, (priority, created)
 
 
 def test_the_ticket_duedate_override_still_wins():
@@ -106,6 +112,6 @@ def test_the_ticket_duedate_override_still_wins():
 
 def test_pack_and_overlay_carry_the_same_new_train_days_expression():
     finished = _derivations()["train_days"]
-    assert "(4 - dt_weekday(col['base_date'])) % 7" in finished
+    assert "((4 - dt_weekday(col['base_date'])) % 7) or 7" in finished
     assert "3 - dt_weekday" not in finished and " or 1" not in finished
     assert _find_train_days(json.loads(AUTHORING.read_text("utf-8"))) == [finished]

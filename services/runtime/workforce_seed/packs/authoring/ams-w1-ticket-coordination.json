@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2705 (2026-12-03, AMS; trace TADS-68139): W1-02 1.57.1 sửa biểu thức s02e_transform.train_days ở cả finished pack lẫn overlay này (overlay mang bước s02e): ngày gốc (ngày tạo + SLA) rơi đúng Thứ 5 thì dời sang Thứ 5 tuần sau — train_days = ((4 - dt_weekday(base_date)) % 7) or 7 cho High/Medium/Low, Critical giữ nguyên = ngày tạo. Version ở đây nâng theo để khớp finished pack.",
     "#2587 (2026-11-30, spec ams-w1-02-keep-assignee): W1-02 1.54.0 — nhánh uc_unassigned (gồm no_conclusion #2517) giữ Assignee đang có trên ticket ở cả OPEN và Re-Open (chỉ sửa ở finished pack như #2517/#2570; overlay nâng version W1-02).",
     "#2559 (spec target-readiness): W1-01 1.81.0 — route readiness: s07b_route = table_lookup@1.1.0 (library-table 1.30.0) + the evaluator fact route_cause / check use_case_unavailable + two s07c_action degrade cases (not_published, not_found). The finished pack carries the steps; only the version is authored here.",
     "#2558 (SR-02.2 chuỗi Vaccine, VADS, nhiều mã đơn): W1-01 1.79.0, ams_required_fields 1.4.0 — THÊM đúng một hàng SR-02.2-VAC order_code `fallback` đứng ngay SAU hàng dự phòng 23 chữ số: mẫu = `(?s)\\A.*?` + mẫu hàng dự phòng (mã ĐẦU TIÊN trong nội dung phiếu). Hàng có nhãn, hàng dự phòng và hàng Mô tả giữ NGUYÊN BẰNG hàng SR-02.1-VAC (SR-02.1-VAC không đổi). Qua biểu thức chung: đúng một mã có nhãn ⇒ mã đó; không có nhãn mà có từ hai mã ⇒ mã đầu tiên (không hỏi lại; wf_ams_sr_02_2_vac 1.1.0 tra tối đa 3 mã); từ hai mã có nhãn (hai dòng SO, hoặc requester sửa «Số đơn đúng: B») ⇒ vẫn hỏi lại đúng như trước. Thứ tự hàng dự phòng được test ghim. Lời hỏi không đổi.",
@@ -1831,7 +1832,7 @@
               },
               {
                 "as": "train_days",
-                "expr": "((4 - dt_weekday(col['base_date'])) % 7) if col['priority'] in ['High', 'Medium', 'Low'] else 0"
+                "expr": "(((4 - dt_weekday(col['base_date'])) % 7) or 7) if col['priority'] in ['High', 'Medium', 'Low'] else 0"
               },
               {
                 "as": "due_date_rule",
@@ -2009,7 +2010,7 @@
         }
       },
       "status": "published",
-      "version": "1.57.0"
+      "version": "1.57.1"
     },
     "wf_ams_w1_03": {
       "data_classes": [
