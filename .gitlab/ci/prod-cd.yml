@@ -40,7 +40,7 @@
     PROD_CD_KUBE_CONTEXT: agentos-prod-ci
     # Đợt 1: không có agentos-mcp-gateway / agentos-mcp-external-gateway ⇒ không chạm ns
     # agentos-external, không cần image agentos-mcp-vendor-rest. Ghi đè PROD_CHARTS của env file.
-    PROD_CD_CHARTS: "agentos-api agentos-worker agentos-bff agentos-edge-gateway agentos-ui-v2 agentos-public-route"
+    PROD_CD_CHARTS: "agentos-api agentos-worker agentos-bff agentos-edge-gateway agentos-ui-v2 agentos-cowork-updates agentos-public-route"
     PROD_NEEDS_KUBE: "1"
     PROD_ECR_LOGIN: none
   before_script:

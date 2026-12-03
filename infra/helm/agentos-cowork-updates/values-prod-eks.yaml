@@ -1,8 +1,9 @@
 # agentos-cowork-updates overlay for PRODUCTION on AWS EKS.
 # Layering: values.yaml → THIS file → per-environment args (scripts/deploy/lib/helm-args.sh:
-# image.repository, networkPolicy.egressCidrs).
+# image.repository + tag, networkPolicy.egressCidrs).
 image:
-  repository: REPLACE-ME-PROD-ECR-PREFIX/nginx-unprivileged   # helm-args.sh
+  repository: REPLACE-ME-PROD-ECR-PREFIX/agentos-ui-v2   # helm-args.sh
+  tag: REPLACE-ME-IMAGE-TAG                             # helm-args.sh
 
 # The bucket the Jenkins job MacOS-cowork-release-prod writes (ITBU-13018) — same values as
 # PROD_FEED_S3_ENDPOINT / PROD_FEED_BUCKET in infra/jenkins/cowork-release-prod.Jenkinsfile.
