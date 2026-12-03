@@ -139,6 +139,25 @@ assurance-bootstrap:
     AGENTOPS_TEST_PG_URL: "postgresql://agentos:agentos@postgres:5432/agentos_test"
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Shared pip cache for every job that installs services/requirements.txt (#2471).
+# requirements.txt pins `torch`; from PyPI that is the CUDA build plus the nvidia-* wheels
+# (over 2.5 GB, no test uses a GPU). Measured on pipeline 67547: 11-19 minutes of download per
+# job for tests that run in under 30 seconds, and one job near the 60-minute limit. So such a job
+#   1. extends `.pip-cache` (same key as `.be-pytest`: one warm cache for all of them), and
+#   2. installs the CPU torch wheel BEFORE requirements.txt, at the version requirements.txt pins,
+#      and never passes --no-cache-dir.
+# Kept so by scripts/ci/tests/test_ci_pip_install.py.
+# ─────────────────────────────────────────────────────────────────────────────
+.pip-cache:
+  variables:
+    PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  cache:
+    key:
+      files: [services/requirements.txt, pyproject.toml]
+      prefix: be-pip
+    paths: [.cache/pip]
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Phase 4A Postgres contract tests (ACR1–ACR8)
 # Runs against a real Postgres 16 service container.
 # Configure as 'required to merge' in GitLab project settings for Phase 4B branches.
@@ -148,14 +167,16 @@ phase4-postgres-contract:
   extends:
     - .pg-test
     - .assurance-required
+    - .pip-cache
   image: python:3.12-slim
   variables:
     # The phase4 contract test reads AGENTOS_TEST_DB_URL; .pg-test also provides
     # AGENTOPS_TEST_PG_URL (required by the conftest import) + the pgvector service.
     AGENTOS_TEST_DB_URL: "postgresql://agentos:agentos@postgres:5432/agentos_test"
   before_script:
-    - pip install --no-cache-dir psycopg[binary]>=3.2 pytest pytest-rerunfailures pydantic pydantic-settings
-    - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
+    - pip install psycopg[binary]>=3.2 pytest pytest-rerunfailures pydantic pydantic-settings
+    - pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1   # CPU wheel first (.pip-cache)
+    - pip install -e . 2>/dev/null || pip install -r services/requirements.txt 2>/dev/null || true
   script:
     # -o addopts='' drops the repo default `-n auto` (xdist): under xdist the per-worker
     # schema bootstrap races on CREATE TYPE/EXTENSION (pg_type_typname_nsp_index
@@ -177,10 +198,12 @@ fresh-db-migrate-pg:
   extends:
     - .pg-test
     - .assurance-required
+    - .pip-cache
   image: python:3.12-slim
   before_script:
-    - pip install --no-cache-dir psycopg[binary]>=3.2 pytest pytest-rerunfailures pydantic pydantic-settings
-    - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
+    - pip install psycopg[binary]>=3.2 pytest pytest-rerunfailures pydantic pydantic-settings
+    - pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1   # CPU wheel first (.pip-cache)
+    - pip install -e . 2>/dev/null || pip install -r services/requirements.txt 2>/dev/null || true
   script:
     - pytest -p no:cacheprovider -o addopts='' services/tests/test_fresh_db_migrate_pg.py -q
 
@@ -195,7 +218,9 @@ fresh-db-migrate-pg:
 # ─────────────────────────────────────────────────────────────────────────────
 temporal-cancel-e2e:
   stage: test
-  extends: .assurance-required
+  extends:
+    - .assurance-required
+    - .pip-cache
   image: python:3.12-slim
   services:
     - name: pgvector/pgvector:pg16
@@ -229,8 +254,9 @@ temporal-cancel-e2e:
     AGENTOPS_TEST_PG_URL: "postgresql://$POSTGRES_USER:$POSTGRES_PASSWORD@postgres:5432/$POSTGRES_DB"
   before_script:
     - apt-get update && apt-get install -y --no-install-recommends netcat-openbsd && rm -rf /var/lib/apt/lists/*
-    - pip install --no-cache-dir pytest pytest-asyncio pytest-rerunfailures pydantic pydantic-settings 'temporalio>=1.27'
-    - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
+    - pip install pytest pytest-asyncio pytest-rerunfailures pydantic pydantic-settings 'temporalio>=1.27'
+    - pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1   # CPU wheel first (.pip-cache)
+    - pip install -e . 2>/dev/null || pip install -r services/requirements.txt 2>/dev/null || true
     # Wait for the Temporal frontend to accept connections (auto-setup provisions
     # the schema + default namespace on first boot, which takes a few seconds).
     - for i in $(seq 1 60); do nc -z temporal 7233 && break; echo "waiting for temporal..."; sleep 2; done
@@ -254,14 +280,16 @@ runtime-proof:
   extends:
     - .pg-test
     - .assurance-required
+    - .pip-cache
   image: python:3.12-slim
   variables:
     # G-1 invariant: a real engine is REQUIRED here — a missing binary is a hard fail.
     AGENTOS_PROOF_REQUIRE_TEMPORAL: "1"
   before_script:
     - apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
-    - pip install --no-cache-dir pytest pytest-asyncio pytest-rerunfailures pydantic pydantic-settings 'temporalio>=1.27'
-    - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
+    - pip install pytest pytest-asyncio pytest-rerunfailures pydantic pydantic-settings 'temporalio>=1.27'
+    - pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1   # CPU wheel first (.pip-cache)
+    - pip install -e . 2>/dev/null || pip install -r services/requirements.txt 2>/dev/null || true
   script:
     # -o addopts='' drops the repo default `-m 'not real' -n auto`; run ONLY the
     # integration-marked proofs single-process (the env downloads + runs the test
@@ -576,10 +604,12 @@ conformance-gate:
   extends:
     - .pg-test
     - .assurance-required
+    - .pip-cache
   image: python:3.12-slim
   before_script:
-    - pip install --no-cache-dir pytest 'pytest-xdist>=3.5' pydantic pydantic-settings
-    - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
+    - pip install pytest 'pytest-xdist>=3.5' pydantic pydantic-settings
+    - pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1   # CPU wheel first (.pip-cache)
+    - pip install -e . 2>/dev/null || pip install -r services/requirements.txt 2>/dev/null || true
   script:
     # MANDATORY — no `|| true`. A failure fails the pipeline; merge itself is not
     # blocked on a pipeline (see the opt-in note at the top of this file).
@@ -607,10 +637,12 @@ security-test:
   extends:
     - .pg-test
     - .assurance-required
+    - .pip-cache
   image: python:3.12-slim
   before_script:
-    - pip install --no-cache-dir pytest 'pytest-xdist>=3.5' pydantic pydantic-settings
-    - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
+    - pip install pytest 'pytest-xdist>=3.5' pydantic pydantic-settings
+    - pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1   # CPU wheel first (.pip-cache)
+    - pip install -e . 2>/dev/null || pip install -r services/requirements.txt 2>/dev/null || true
   script:
     - pytest -m security --tb=short -q
 
@@ -695,11 +727,14 @@ mcps-template-tests:
 
 redteam-24x7:
   stage: security-test
-  extends: .pg-test
+  extends:
+    - .pg-test
+    - .pip-cache
   image: python:3.12-slim
   before_script:
-    - pip install --no-cache-dir pytest 'pytest-xdist>=3.5' pydantic pydantic-settings
-    - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
+    - pip install pytest 'pytest-xdist>=3.5' pydantic pydantic-settings
+    - pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1   # CPU wheel first (.pip-cache)
+    - pip install -e . 2>/dev/null || pip install -r services/requirements.txt 2>/dev/null || true
   script:
     - pytest -m "security and ci_fast" --tb=short -q
     - python scripts/aggregate-redteam-results.py || true
