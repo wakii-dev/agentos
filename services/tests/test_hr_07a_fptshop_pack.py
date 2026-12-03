@@ -155,7 +155,7 @@ def test_the_workflow_is_fptshop_only_in_the_h5_pack():
     pack, wf = _pack(), _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
     assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == (
-        "1.7.0", "published", WF)
+        "1.7.1", "published", WF)
     assert pack["pack_version"] == "1.6.0" and pack["worker"]["worker_id"] == "wk_hr_h5"
     assert pack["deployment"]["tenants"] == ["fptshop", "long_chau"]
     assert pack_v2.workflow_scope(pack, WF) == [TENANT]
