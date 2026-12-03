@@ -178,6 +178,26 @@
           "closingDate": {
             "type": "string",
             "description": "Ngày đóng cửa, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu"
+          },
+          "wareHouseHOVaccine": {
+            "type": "string",
+            "description": "MÃ kho tổng vaccine: 57000 (Kho tổng Vaccine Miền Nam) hoặc 57002 (Kho tổng Vaccine Hà Nội); chỉ shop vaccine; bỏ hẳn nếu ticket không nêu"
+          },
+          "shopFeatures": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Mảng MÃ đặc điểm kinh doanh, ví dụ [\"VAC2\", \"DTLD\"]: VAC2 Mô hình Vaccine 2.0, DTLD Điểm tiêm lưu động, CSDD Cơ sở điều dưỡng, TTXN Trung tâm xét nghiệm; bỏ hẳn nếu không có. Sửa shop đã có: gửi lại đúng mảng getDsmsShop trả về"
+          },
+          "cashAccount": {
+            "type": "string",
+            "description": "Tài khoản tiền mặt của shop: 1111001 + mã shop (cột TK TM FPT của ticket); bỏ hẳn nếu không có. Sửa shop đã có: gửi lại đúng giá trị getDsmsShop trả về"
+          },
+          "cashAccountName": {
+            "type": "string",
+            "description": "Tên tài khoản tiền mặt: «Tiền Việt Nam_» + tên viết tắt của shop (cột Tên TK FPT của ticket); bỏ hẳn nếu không có. Sửa shop đã có: gửi lại đúng giá trị getDsmsShop trả về"
           }
         }
       },
@@ -418,6 +438,26 @@
           "closingDate": {
             "type": "string",
             "description": "Ngày đóng cửa, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu"
+          },
+          "wareHouseHOVaccine": {
+            "type": "string",
+            "description": "MÃ kho tổng vaccine: 57000 (Kho tổng Vaccine Miền Nam) hoặc 57002 (Kho tổng Vaccine Hà Nội); chỉ shop vaccine; bỏ hẳn nếu ticket không nêu"
+          },
+          "shopFeatures": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Mảng MÃ đặc điểm kinh doanh, ví dụ [\"VAC2\", \"DTLD\"]: VAC2 Mô hình Vaccine 2.0, DTLD Điểm tiêm lưu động, CSDD Cơ sở điều dưỡng, TTXN Trung tâm xét nghiệm; bỏ hẳn nếu không có. Sửa shop đã có: gửi lại đúng mảng getDsmsShop trả về"
+          },
+          "cashAccount": {
+            "type": "string",
+            "description": "Tài khoản tiền mặt của shop: 1111001 + mã shop (cột TK TM FPT của ticket); bỏ hẳn nếu không có. Sửa shop đã có: gửi lại đúng giá trị getDsmsShop trả về"
+          },
+          "cashAccountName": {
+            "type": "string",
+            "description": "Tên tài khoản tiền mặt: «Tiền Việt Nam_» + tên viết tắt của shop (cột Tên TK FPT của ticket); bỏ hẳn nếu không có. Sửa shop đã có: gửi lại đúng giá trị getDsmsShop trả về"
           }
         }
       },

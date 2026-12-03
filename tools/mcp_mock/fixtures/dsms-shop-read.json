@@ -386,6 +386,13 @@
             ],
             "description": "Trường tham chiếu: MÃ của bản ghi được tham chiếu"
           },
+          "wareHouseHOVaccine": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "MÃ kho tổng vaccine (57000 / 57002); chỉ shop vaccine"
+          },
           "regionInsurance": {
             "type": [
               "string",
@@ -479,6 +486,20 @@
               "null"
             ],
             "description": "Cùng địa chỉ hub"
+          },
+          "cashAccount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tài khoản tiền mặt (1111001 + mã shop)"
+          },
+          "cashAccountName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tên tài khoản tiền mặt («Tiền Việt Nam_» + tên viết tắt)"
           }
         }
       },
@@ -503,6 +524,7 @@
           "shopScope": "1",
           "wareHouseHO": "80001",
           "wareHouseHOMRP": "80001",
+          "wareHouseHOVaccine": null,
           "regionInsurance": "3",
           "provinceInside": "01911",
           "regionInside": "6",
@@ -515,7 +537,9 @@
           "closingDate": null,
           "shopFeatures": [],
           "isGDP": false,
-          "isSameHubAddress": false
+          "isSameHubAddress": false,
+          "cashAccount": null,
+          "cashAccountName": null
         }
       },
       "fixture_by_argument": "shopId",
@@ -541,6 +565,7 @@
           "shopScope": "1",
           "wareHouseHO": "80001",
           "wareHouseHOMRP": "80001",
+          "wareHouseHOVaccine": null,
           "regionInsurance": "3",
           "provinceInside": "01911",
           "regionInside": null,
@@ -553,7 +578,9 @@
           "closingDate": null,
           "shopFeatures": [],
           "isGDP": false,
-          "isSameHubAddress": false
+          "isSameHubAddress": false,
+          "cashAccount": null,
+          "cashAccountName": null
         },
         "5e0a0000-0000-4000-8000-bbbba1c89901": {
           "code": "89901",
@@ -575,6 +602,7 @@
           "shopScope": "1",
           "wareHouseHO": "80001",
           "wareHouseHOMRP": "80001",
+          "wareHouseHOVaccine": null,
           "regionInsurance": "3",
           "provinceInside": "01911",
           "regionInside": "6",
@@ -587,7 +615,9 @@
           "closingDate": null,
           "shopFeatures": [],
           "isGDP": false,
-          "isSameHubAddress": false
+          "isSameHubAddress": false,
+          "cashAccount": null,
+          "cashAccountName": null
         },
         "5e0a0000-0000-4000-8000-bbbba1c89902": {
           "code": "89902",
@@ -609,6 +639,7 @@
           "shopScope": "1",
           "wareHouseHO": "80001",
           "wareHouseHOMRP": "80001",
+          "wareHouseHOVaccine": null,
           "regionInsurance": "3",
           "provinceInside": "01911",
           "regionInside": "6",
@@ -621,7 +652,9 @@
           "closingDate": null,
           "shopFeatures": [],
           "isGDP": false,
-          "isSameHubAddress": false
+          "isSameHubAddress": false,
+          "cashAccount": null,
+          "cashAccountName": null
         },
         "5e0a0000-0000-4000-8000-bbba1c189904": {
           "code": "189904",
@@ -643,6 +676,7 @@
           "shopScope": "1",
           "wareHouseHO": "80001",
           "wareHouseHOMRP": "80001",
+          "wareHouseHOVaccine": null,
           "regionInsurance": "3",
           "provinceInside": "01911",
           "regionInside": "6",
@@ -655,7 +689,9 @@
           "closingDate": null,
           "shopFeatures": [],
           "isGDP": false,
-          "isSameHubAddress": false
+          "isSameHubAddress": false,
+          "cashAccount": null,
+          "cashAccountName": null
         },
         "5e0a0000-0000-4000-8000-bbbba1c89906": {
           "code": "89906",
@@ -677,6 +713,7 @@
           "shopScope": "1",
           "wareHouseHO": "80001",
           "wareHouseHOMRP": "80001",
+          "wareHouseHOVaccine": null,
           "regionInsurance": "3",
           "provinceInside": "01911",
           "regionInside": "6",
@@ -689,7 +726,9 @@
           "closingDate": null,
           "shopFeatures": [],
           "isGDP": false,
-          "isSameHubAddress": false
+          "isSameHubAddress": false,
+          "cashAccount": null,
+          "cashAccountName": null
         }
       }
     }

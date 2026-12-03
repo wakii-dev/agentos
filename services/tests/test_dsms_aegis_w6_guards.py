@@ -143,7 +143,9 @@ _EDITABLE = {"legalEntity": "legal_entity", "region": "region", "area": "area", 
              "district": "district", "ward": "ward", "regulatedWard": "regulated_ward",
              "regulatedAddress": "regulated_address",
              # owner 2026-11-25 ("tuân theo sheet"): sheet 4.1 tên viết tắt, địa chỉ viết tắt
-             "shortName": "short_name", "shortAddress": "short_address"}
+             "shortName": "short_name", "shortAddress": "short_address",
+             # #2672 (sheet 4.1, aegis#488): Kho tổng Vaccine, optional, vaccine shops only
+             "wareHouseHOVaccine": "warehouse_ho_vaccine"}
 
 
 def _item_key(name: str) -> str:
@@ -171,7 +173,9 @@ def _shop_value(**row) -> dict:
     base = {"shop_code": "89903", "shop_type": None, "given": None, "fields": None, "ref_code": None, "ref": None,
             "has_monitor": 1, "ksnh": None, "ksnh_rows": 0, "areas": None, "types": None,
             "legals": None,  # #2566: the LegalEntity list (s01g item 2)
-            **{f"e_{k}": None for k in _EDITABLE}}
+            **{f"e_{k}": None for k in _EDITABLE},
+            # #2672: the card edits of the three new fields + the DSMS record read before the card
+            "e_shopFeatures": None, "e_cashAccount": None, "e_cashAccountName": None, "cur": None}
     # #2597 (R-14): the ${table.<name>} inputs carry the pack table rows (bound at install)
     tables = {t["name"]: t["rows"] for t in _pack().get("tables") or []}
     shops_in = next(s for s in steps if s["id"] == "s01e_shops_in")
@@ -285,10 +289,13 @@ def test_a_status_that_is_not_true_or_false_is_never_written_as_closed(typed):
 
 
 def test_a_given_value_writes_only_the_shop_template_fields_the_card_shows():
-    """Review P1-2: a key outside the Shop-template allowlist in a given shop_value (e.g. a password
-    or a cash account) is dropped — it is neither written nor hidden from the approver."""
-    got = _shop_value(given={**_VALUE, "pwDQG": "SECRET", "cashAccount": "123", "accDQG": "x"})
-    assert not {"pwDQG", "cashAccount", "accDQG"} & set(got["value"]) and got["ready"] == 1
+    """Review P1-2: a key outside the Shop-template allowlist in a given shop_value (e.g. a password)
+    is dropped — it is neither written nor hidden from the approver. #2672 (aegis#489): the cash
+    account is a Shop field now, checked against its rule (1111001 + shop code): off-rule ⇒ not written."""
+    got = _shop_value(given={**_VALUE, "pwDQG": "SECRET", "accDQG": "x"})
+    assert not {"pwDQG", "accDQG"} & set(got["value"]) and got["ready"] == 1
+    off = _shop_value(given={**_VALUE, "cashAccount": "123"})
+    assert "cashAccount" not in off["value"] and off["ready"] == 0 and "cashAccount" in off["missing"]
 
 
 def test_a_blank_typed_value_is_not_a_value():
@@ -356,10 +363,12 @@ def test_card_edits_rerun_the_right_steps_and_an_empty_shop_type_refuses_approva
 
     definition = _workflow("wf_ams_sr_05_1")["definition"]
     ids = lambda names: [s["id"] for s in dependent_steps(definition["steps"], "s02_approval", names)]  # noqa: E731
-    reads = ["s01c_lookup", "s01d_get_dsms_master_data", "s01e_shops_in", "s01f_shop_value"]  # 1.8.0: no ref reads
+    # 1.8.0: no ref reads; #2672: the shop is read before the card (s01g–s01i), s01j sums it up
+    reads = ["s01c_lookup", "s01d_get_dsms_master_data", "s01g_find_dsms_shop", "s01h_cur_plan",
+             "s01i_get_dsms_shop", "s01e_shops_in", "s01f_shop_value", "s01j_card_text"]
     assert ids(["connector_code"]) == reads
     assert ids(["reference_shop_code"]) == []  # #2651: no reference shop any more
-    shop_value = ["s01e_shops_in", "s01f_shop_value"]
+    shop_value = ["s01e_shops_in", "s01f_shop_value", "s01j_card_text"]
     assert ids(["shop_type"]) == shop_value and ids(["short_name"]) == shop_value
     # shop 2..N: `<name>_<k>` is folded into shop_edits (R-17); the lookup reads it (their connector),
     # so it re-runs every read
