@@ -83,6 +83,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-03</td><td>Đóng T-4, T-7, T-8: pytest PG trên EKS và E2E thật trên <code>ci-agentos.frt.vn</code> sau khi MR !1013 merge (image <code>dev-18178451d657</code>).</td></tr>
       <tr><td>2026-12-03</td><td><span class="lock">B duyệt 2026-12-03</span> (<code>approve spec run-rerun</code>). OQ-5, OQ-6 theo mặc định: không làm.</td></tr>
       <tr><td>2026-12-03</td><td>Bản đầu. B đã chốt 4 câu (OQ-1…OQ-4): bản mới nhất · giữ mốc thời gian của ca cũ · mọi ca đã kết thúc · quyền chạy + xem được ca. </td></tr>
     </table>
@@ -212,14 +213,14 @@ GET /v2/runs/{id}  → thêm "can_rerun": bool</pre>
   <section class="card">
     <table>
       <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
-      <tr><td>T-1</td><td>Runtime: <code>run_start_clock(at=)</code>; <code>_rerun_of</code> vào <code>SERVER_OWNED_RUN_INPUT_KEYS</code>; test mốc đóng băng (R-4)</td><td>M</td><td>—</td><td>✅ code (pytest chờ EKS)</td></tr>
-      <tr><td>T-2</td><td>API: tách <code>start_run_flow</code>; <code>_run_rerun_service</code> (<code>rerun_inputs_of</code>, <code>load_rerun_source</code>, <code>can_rerun</code>); <code>rerun_of</code> trên <code>RunRequest</code>/<code>V2RunBody</code>; audit <code>run.rerun_requested</code>; <code>assert_input_objects_exist</code> + metric; contracts-gen (R-3…R-8)</td><td>M</td><td>T-1</td><td>✅ code (pytest chờ EKS)</td></tr>
-      <tr><td>T-3</td><td>API: <code>GET /v2/runs/{id}/inputs</code> + <code>can_rerun</code> trong <code>run_detail</code> (R-5, R-6, D-2, D-5)</td><td>M</td><td>T-2</td><td>✅ code (pytest chờ EKS)</td></tr>
-      <tr><td>T-4</td><td>Pytest <code>test_run_rerun.py</code> trên EKS (<code>scripts/test-eks.sh</code>): R-1, R-3…R-8; so danh sách đỏ với baseline</td><td>M</td><td>T-3</td><td>🔄 viết xong, chưa chạy: ECR bị từ chối</td></tr>
+      <tr><td>T-1</td><td>Runtime: <code>run_start_clock(at=)</code>; <code>_rerun_of</code> vào <code>SERVER_OWNED_RUN_INPUT_KEYS</code>; test mốc đóng băng (R-4)</td><td>M</td><td>—</td><td>✅ code + pytest (T-4)</td></tr>
+      <tr><td>T-2</td><td>API: tách <code>start_run_flow</code>; <code>_run_rerun_service</code> (<code>rerun_inputs_of</code>, <code>load_rerun_source</code>, <code>can_rerun</code>); <code>rerun_of</code> trên <code>RunRequest</code>/<code>V2RunBody</code>; audit <code>run.rerun_requested</code>; <code>assert_input_objects_exist</code> + metric; contracts-gen (R-3…R-8)</td><td>M</td><td>T-1</td><td>✅ code + pytest (T-4)</td></tr>
+      <tr><td>T-3</td><td>API: <code>GET /v2/runs/{id}/inputs</code> + <code>can_rerun</code> trong <code>run_detail</code> (R-5, R-6, D-2, D-5)</td><td>M</td><td>T-2</td><td>✅ code + pytest (T-4)</td></tr>
+      <tr><td>T-4</td><td>Pytest <code>test_run_rerun.py</code> trên EKS (<code>scripts/test-eks.sh</code>): R-1, R-3…R-8; so danh sách đỏ với baseline</td><td>M</td><td>T-3</td><td>✅ 27/27 trên Job PG ở EKS (image test có sẵn + phủ code <code>origin/ci</code>, vì ECR vẫn từ chối); 18 file liên quan: 326/327, test đỏ còn lại (<code>test_w1_04_reply_card…</code>, ghim version 1.12.0) đỏ y hệt trên <code>efec8cf5</code> trước merge</td></tr>
       <tr><td>T-5</td><td>FE: <code>RunRerunActions</code> + <code>RunResult</code>; prefill <code>?from=</code> ở <code>WorkflowRun</code>; <code>RunFileField</code> tên file cũ; api/types/i18n/audit label; vitest (R-1, R-2, R-3, R-7, R-8)</td><td>M</td><td>T-3 (hợp đồng)</td><td>✅ vitest 3421/3421</td></tr>
       <tr><td>T-6</td><td>Hướng dẫn người dùng VN + EN (R-9)</td><td>M</td><td>T-5</td><td>✅</td></tr>
-      <tr><td>T-7</td><td>Deploy dev EKS (<code>deploy-fast.sh api worker ui-v2</code>) + E2E qua ingress <code>ci-agentos.frt.vn</code> bằng Playwright: ca thành công có file → Chạy lại; ca lỗi → Sửa → Chạy; ca có ô "tháng trước"; bản mới thêm ô bắt buộc ⇒ form sửa báo ô</td><td>M</td><td>T-4, T-5</td><td>❌ Blocked: ecr:GetAuthorizationToken bị từ chối trên máy dev</td></tr>
-      <tr><td>T-8</td><td>Senior review (G8) → scan (G9) → commit sau khi B test xác nhận → MR <code>Closes #2684</code></td><td>M + B</td><td>T-7</td><td>🔄 review Pass 1 xong (0 P0–P1)</td></tr>
+      <tr><td>T-7</td><td>Deploy dev EKS (<code>deploy-fast.sh api worker ui-v2</code>) + E2E qua ingress <code>ci-agentos.frt.vn</code> bằng Playwright: ca thành công có file → Chạy lại; ca lỗi → Sửa → Chạy; ca có ô "tháng trước"; bản mới thêm ô bắt buộc ⇒ form sửa báo ô</td><td>M</td><td>T-4, T-5</td><td>✅ E2E 2026-12-03 (xem Reviewer Log Pass 2)</td></tr>
+      <tr><td>T-8</td><td>Senior review (G8) → scan (G9) → commit sau khi B test xác nhận → MR <code>Closes #2684</code></td><td>M + B</td><td>T-7</td><td>✅ MR !1013 merge vào <code>ci</code> (97e7d707), #2684 đóng</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. DAG: T-1 → T-2 → T-3 → (T-4 ∥ T-5) → T-6 → T-7 → T-8.</p>
   </section>
@@ -272,6 +273,16 @@ GET /v2/runs/{id}  → thêm "can_rerun": bool</pre>
       <li>Hành vi <code>start_run</code> với ca thường: thân hàm dời nguyên văn; thêm duy nhất <code>assert_input_objects_exist</code> (đúng D-6, no-op khi không cấu hình S3). Không test nào monkeypatch <code>routes_runs.start_service/dispatch_service/WORKSPACE_DIR</code>.</li>
       <li>Freshness: không thêm dependency (package.json / requirements không đổi).</li>
       <li>Kết quả: <code>npm run check:fe</code> xanh; <code>npx vitest run</code> 331 file / 3421 test xanh (trước vá), 16 file / 130 test runs+RunResult+WorkflowRun xanh sau vá; ruff + py_compile xanh; error-contract baseline xanh. Pytest PG + E2E EKS: <b>chưa chạy</b> (ECR auth bị từ chối trên máy này) — T-4/T-7 còn mở.</li>
+    </ul>
+    <h3>Pass 2 — 2026-12-03 (E2E thật + pytest sau merge)</h3>
+    <ul>
+      <li><b>Môi trường:</b> dev EKS, <code>agentos-api</code> + <code>agentos-ui-v2</code> = <code>dev-18178451d657</code> (chứa 97e7d707); Playwright qua ingress <code>ci-agentos.frt.vn</code>, tài khoản CI factory (đăng nhập realm CI).</li>
+      <li><b>Có tệp, có mốc:</b> <code>longchau.cash.v1</code> (<code>live_mode=false</code>, 2 tệp test <code>e2e-rerun-*</code>). Ca A <code>run_f46ef2ea394f4db1</code> → "Chạy lại" → ca B <code>run_b01f9c9dcf9b46e2</code>: <code>GET /v2/runs/B/inputs</code> trả cùng giá trị, cùng 2 khoá tệp + tên tệp; DB: <code>_param_clock</code> của B = của A (<code>2026-12-03T12:36:09+07:00</code>), <code>_rerun_of</code> = A; audit <code>run.rerun_requested</code> <code>mode=as_is</code>. Hộp xác nhận nêu "bản mới nhất" + "Mốc thời gian giữ như ca này".</li>
+      <li><b>Sửa rồi chạy:</b> <code>/workflows/longchau.cash.v1/run?from=A</code> điền sẵn <code>01/11/2026</code>–<code>30/11/2026</code>, ghi "Form đã điền sẵn dữ liệu của ca trước. Mốc thời gian giữ như ca trước." và "Dùng lại tệp của ca trước: &lt;tên tệp&gt;" ở cả 2 ô tệp; đổi <code>den_ngay</code> → ca C <code>run_0e7106566bb042b8</code> có <code>den_ngay=2026-11-15</code>, cùng khoá tệp, cùng <code>_param_clock</code>, audit <code>mode=edited</code>.</li>
+      <li><b>Ô bị bỏ + lỗi cổng:</b> ca HR-07b Long Châu (lịch chạy) → hộp nêu "Bản mới không còn các ô: notify_on, worker_id"; bấm Chạy lại ⇒ server từ chối ở cổng phiên đăng nhập ("…phiên đăng nhập cổng … chưa sẵn sàng"), lỗi hiện trong hộp, không rời trang. HR-07a Long Châu (8 tệp) ⇒ 409 "chỉ nhận yêu cầu từ tài khoản công ty" hiện trong hộp — đúng D-4 (ca chạy lại đứng tên người bấm, qua cùng cổng).</li>
+      <li><b><code>can_rerun</code>:</b> trên dữ liệu thật, tài khoản factory thấy ca của tenant khác (FPT Shop) với <code>can_rerun=false</code>, ca Long Châu <code>true</code>; <code>GET …/inputs</code> của ca tenant khác ⇒ 404.</li>
+      <li><b>Ngoài phạm vi, ghi nhận:</b> cả 3 ca <code>longchau.cash.v1</code> đều <code>failed</code> ở <code>longchau.cash.transform_report_bcq</code> chưa đăng ký trên worker (có sẵn từ trước, ca A chạy từ form thường cũng vậy) ⇒ #2687. Pipeline 66926 (<code>RUN_CI=true</code> trên <code>ci</code>): mọi shard <code>be-tests</code> dừng ở <code>--maxfail=5</code> vì test AMS đỏ có sẵn trước khi tới <code>test_run_rerun.py</code> ⇒ pytest của T-4 chạy riêng trên EKS như trên; <code>fe-checks</code> đỏ 1 test timeout <code>Workflows.test.tsx</code> (#1642, file không đổi trong MR); <code>be-checks</code> đỏ vì tên cũ trong pack HR-07a, không file nào của MR.</li>
+      <li>P3 của Pass 1 vẫn để lại (không đổi).</li>
     </ul>
   </section>
 
