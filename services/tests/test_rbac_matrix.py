@@ -80,7 +80,8 @@ _ALL_VALID_ROLES = tuple(sorted(VALID_ROLES - IMPLICIT_ROLES))
 _BASELINE = (*_ALL_VALID_ROLES, "tenant.member")
 # role-parameterization P1: the ~20 former role-decorator sites folded into the matrix.
 _APPROVALS_DECIDE = ("finance.approver", "platform.admin")
-_RUNS_TRIGGER = ("finance.tax_lead", "finance.operator", "platform.admin")
+_RUNS_TRIGGER = ("finance.tax_lead", "finance.operator", "hr.operator", "hr.lead",
+                 "platform.admin")  # #2708: HR runs its own processes
 _RUNS_AUDIT_EXPORT = ("finance.auditor", "platform.admin")
 _DATASETS_RAW_READ = ("finance.tax_lead", "finance.operator", "finance.auditor")
 # skill_type.list = dedup(propose ∪ review), preserving discovery order.
