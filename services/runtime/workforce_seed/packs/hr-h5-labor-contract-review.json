@@ -4569,18 +4569,42 @@
             "depends_on": [
               "s06d_ghep_ngay_ky"
             ],
-            "id": "s06e_kiem_ngay_ky",
+            "id": "s06d2_chuan_ngay_ky",
             "inputs": {
               "rows": "${s06d_ghep_ngay_ky.rows_mapped}"
             },
             "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "ngay_ky_chuan",
+                  "expr": "text_replace(regex_extract(cell_text(ngay_ky_hdld), '^\\\\s*(.*\\\\S)\\\\s*$', 1), '/', '-')"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Chuẩn hoá ngày ký HĐLĐ: dd/MM/yyyy (FPT Shop) và dd-MM-yyyy (Long Châu) về một dạng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06d2_chuan_ngay_ky"
+            ],
+            "id": "s06e_kiem_ngay_ky",
+            "inputs": {
+              "rows": "${s06d2_chuan_ngay_ky.rows_derived}"
+            },
+            "params": {
               "column_formats": {
-                "ngay_ky_hdld": "dd-MM-yyyy"
+                "ngay_ky_chuan": "dd-MM-yyyy"
               },
               "derivations": [
                 {
                   "as": "ngay_ky_text",
-                  "expr": "dt_text(ngay_ky_hdld, 'dd-MM-yyyy')"
+                  "expr": "dt_text(ngay_ky_chuan, 'dd-MM-yyyy')"
                 },
                 {
                   "as": "ly_do_loi",
@@ -4592,7 +4616,7 @@
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
-            "title": "Kiểm ngày ký HĐLĐ (dd-MM-yyyy)",
+            "title": "Kiểm ngày ký HĐLĐ (dd-MM-yyyy hoặc dd/MM/yyyy)",
             "type": "ai_generated"
           },
           {
@@ -5099,7 +5123,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.4.0"
+      "version": "1.4.1"
     },
     {
       "data_classes": [

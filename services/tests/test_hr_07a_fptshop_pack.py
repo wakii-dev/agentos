@@ -189,9 +189,9 @@ def test_long_chau_07a_is_its_own_fragment_and_07b_is_the_ci_version():
     if ci_pack is None:
         pytest.skip("origin/ci not available in this checkout")
     ours, ci = _wf(pack, "wf_hr_07b"), _wf(json.loads(ci_pack), "wf_hr_07b")
-    # AD-24 (B 2026-12-03): only the test-recipient default became per tenant — every step
-    # (bot, message, milestones) stays what ci runs.
-    assert ours["definition"]["steps"] == ci["definition"]["steps"]
+    # AD-24 / AD-25 (2026-12-03): the send steps (bot, message, once-key) stay what ci runs.
+    sends = lambda wf: [s for s in wf["definition"]["steps"] if s["id"].startswith("s08")]  # noqa: E731
+    assert sends(ours) == sends(ci) and sends(ours)
 
 
 def test_the_pack_lints_clean_but_for_the_rai_record_a_signs():

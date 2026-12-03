@@ -2,11 +2,12 @@
   "_comment": [
     "FRAGMENT of the factory pack hr-h5-labor-contract-review (authoring/hr-h5-labor-contract-review.json include_workflows): workflow wf_hr_07b 'HR-07b - Nhắc ký HĐLĐ trên eContract' (spec docs/specs/hr-07b-econtract-signing-reminder.html, B duyệt 2026-11-19; GitLab #2319). Long Châu only.",
     "Nguồn: eContract API đọc bằng phiên đăng nhập của người chạy (library portal_session_read → live portal_session_api, R-1…R-3, R-22). Mẫu tin: sheet 'Template nhắc ký' của BU, sinh bằng code từ services/tests/fixtures/hr07b_bu_template_nhac_ky.json (giữ nguyên văn; BU sửa 'thanh tra/kiểm tra' 2026-11-25); chỉ bỏ chú thích giữ chỗ '(ngày ký HĐLĐ)' / '(ngày hoàn thành đóng dấu + 3/4)' và điền giá trị vào chỗ đó. Mốc theo ngày (B 2026-11-23): lần 1 D+2, lần 2 D+3/D+4, quá hạn từ D+5.",
-    "1.4.0 (B 2026-12-03, spec hr-07-fptshop AD-24): người nhận thử mặc định theo tenant — test_recipient mặc định ${tenant.hr07b_test_recipient} (deployment.tenant_params của pack hr-h5): long_chau giữ huynh56, hoant195; fptshop = thaodt70, duyenltk5."
+    "1.4.0 (B 2026-12-03, spec hr-07-fptshop AD-24): người nhận thử mặc định theo tenant — test_recipient mặc định ${tenant.hr07b_test_recipient} (deployment.tenant_params của pack hr-h5): long_chau giữ huynh56, hoant195; fptshop = thaodt70, duyenltk5.",
+    "1.4.1 (CI FPT Shop 03/12, run_ffa45f0a7a034884): trường 'Ngày ký' trên hồ sơ eContract FPT Shop là dd/MM/yyyy (Long Châu dd-MM-yyyy) ⇒ s06d2_chuan_ngay_ky đổi '/' thành '-' trước khi s06e đọc theo dd-MM-yyyy; ngày sai vẫn ra 'Thiếu hoặc sai Ngày ký'. Spec hr-07-fptshop AD-25."
   ],
   "workflow": {
     "id": "wf_hr_07b",
-    "version": "1.4.0",
+    "version": "1.4.1",
     "status": "published",
     "domain": "hr",
     "name": "HR-07b - Nhắc ký HĐLĐ trên eContract",
@@ -516,8 +517,8 @@
           }
         },
         {
-          "id": "s06e_kiem_ngay_ky",
-          "title": "Kiểm ngày ký HĐLĐ (dd-MM-yyyy)",
+          "id": "s06d2_chuan_ngay_ky",
+          "title": "Chuẩn hoá ngày ký HĐLĐ: dd/MM/yyyy (FPT Shop) và dd-MM-yyyy (Long Châu) về một dạng",
           "type": "ai_generated",
           "depends_on": [
             "s06d_ghep_ngay_ky"
@@ -530,13 +531,37 @@
             "rows": "${s06d_ghep_ngay_ky.rows_mapped}"
           },
           "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "ngay_ky_chuan",
+                "expr": "text_replace(regex_extract(cell_text(ngay_ky_hdld), '^\\\\s*(.*\\\\S)\\\\s*$', 1), '/', '-')"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s06e_kiem_ngay_ky",
+          "title": "Kiểm ngày ký HĐLĐ (dd-MM-yyyy hoặc dd/MM/yyyy)",
+          "type": "ai_generated",
+          "depends_on": [
+            "s06d2_chuan_ngay_ky"
+          ],
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "inputs": {
+            "rows": "${s06d2_chuan_ngay_ky.rows_derived}"
+          },
+          "params": {
             "column_formats": {
-              "ngay_ky_hdld": "dd-MM-yyyy"
+              "ngay_ky_chuan": "dd-MM-yyyy"
             },
             "derivations": [
               {
                 "as": "ngay_ky_text",
-                "expr": "dt_text(ngay_ky_hdld, 'dd-MM-yyyy')"
+                "expr": "dt_text(ngay_ky_chuan, 'dd-MM-yyyy')"
               },
               {
                 "as": "ly_do_loi",
