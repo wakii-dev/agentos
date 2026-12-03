@@ -12,6 +12,7 @@ import type { PreviewSource } from "@/lib/artifactPreview/source";
 import type { WorkflowInput } from "@/lib/types";
 import { call } from "@/lib/http";
 import type { StoredTemplateVersion } from "@/lib/workflowTemplatesApi";
+import { spyDownloads } from "@/test/downloadKit";
 
 vi.mock("@/lib/artifactPreview/load", () => ({ loadPreview: vi.fn() }));
 vi.mock("@/lib/http", async (orig) => ({ ...(await orig<typeof import("@/lib/http")>()), call: vi.fn() }));
@@ -72,14 +73,14 @@ describe("RunFileField — mẫu đã lưu (R-10)", () => {
   });
 
   it("bấm tải về ⇒ tab mới tới link ký sẵn của phiên bản", async () => {
-    const tab = { location: { href: "" }, opener: {}, close: vi.fn() } as unknown as Window;
-    const open = vi.spyOn(window, "open").mockReturnValue(tab);
+    const dl = spyDownloads();
     const user = userEvent.setup();
     renderField(STORED);
     await user.click(screen.getByRole("button", { name: "Tải về d02.xlsx" }));
-    await waitFor(() => expect(tab.location.href).toBe("https://files.test/d02?sig=1"));
+    await waitFor(() => expect(dl.hrefs).toEqual(["https://files.test/d02?sig=1"]));
+    expect(dl.open).not.toHaveBeenCalled();
     expect(call).toHaveBeenCalledWith(LINK_PATH);
-    open.mockRestore();
+    dl.restore();
   });
 
   it("không có mẫu đã lưu ⇒ không có nút xem/tải", () => {
@@ -103,17 +104,17 @@ describe("RunFileField — file mẫu + ghi chú (spec run-input-sample-file R-4
   });
 
   it("có file mẫu ⇒ nút \"Tải file mẫu\" kèm tên tệp, tải qua route sample; ô vẫn bắt buộc", async () => {
-    const tab = { location: { href: "" }, opener: {}, close: vi.fn() } as unknown as Window;
-    const open = vi.spyOn(window, "open").mockReturnValue(tab);
+    const dl = spyDownloads();
     const user = userEvent.setup();
     renderField(null, SAMPLE_INPUT, SAMPLE);
     expect(screen.getByText("hr07a-mau-danh-sach-ky.xlsx")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Tải file mẫu hr07a-mau-danh-sach-ky.xlsx" }));
-    await waitFor(() => expect(tab.location.href).toBe("https://files.test/d02?sig=1"));
+    await waitFor(() => expect(dl.hrefs).toEqual(["https://files.test/d02?sig=1"]));
+    expect(dl.open).not.toHaveBeenCalled();
     expect(call).toHaveBeenCalledWith(
       "/workflows/wf_1/stored-templates/contract_list/versions/1/download-url?role=sample");
     expect((screen.getByLabelText("Danh sách ký") as HTMLInputElement).required).toBe(true);
-    open.mockRestore();
+    dl.restore();
   });
 
   it("chưa có file mẫu ⇒ không có nút", () => {
