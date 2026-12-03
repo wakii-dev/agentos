@@ -63,7 +63,9 @@ def test_a_handed_code_behaves_as_in_1_7_0():
 
 def test_every_reader_of_the_first_shop_code_reads_code0():
     steps = _steps()
-    assert f"Mã shop {CODE0}," in steps["s02_approval"]["payload"]["summary"]
+    # 1.9.1 (#2672): the summary lists every shop of s01c's shop list (shop 1 = code0) via s01h / s01j
+    assert steps["s02_approval"]["payload"]["summary"] == "${s01j_card_text.rows_derived.0.shops_text}"
+    assert steps["s01h_cur_plan"]["inputs"]["rows"][0]["shops"] == "${s01c_lookup.rows_derived.0.shops}"
     assert steps["s06d_rows_in"]["inputs"]["rows"][0]["shop_code"] == CODE0
     # no step reads the raw input any more except the lookup itself
     for sid, step in steps.items():
@@ -80,4 +82,4 @@ def test_no_code_at_all_is_a_said_reason_never_a_silent_skip():
 
 
 def test_sr_05_1_is_bumped():
-    assert _workflow("wf_ams_sr_05_1")["version"] == "1.9.0"  # 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672
+    assert _workflow("wf_ams_sr_05_1")["version"] == "1.9.1"  # 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng

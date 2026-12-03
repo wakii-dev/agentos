@@ -346,7 +346,10 @@ def test_the_card_follows_the_sheet_type_and_connector_rules():
     # #2648: per shop (shop k's own derived code, s01h sugConnector); shop 1 reads the same value as
     # s01c sug_connector (connector_given or derived)
     assert entries["connector_code"]["suggested"] == "${s01f_shop_value.rows_derived.{i}.sugConnector}"
-    assert "${s01c_lookup.rows_derived.0.connector_note}" in card["payload"]["summary"]
+    # 1.9.1 (#2672): the summary is one line per shop (s01j); a 58xxx shop names the derived connector code
+    assert card["payload"]["summary"] == "${s01j_card_text.rows_derived.0.shops_text}"
+    s01j = next(s for s in _workflow("wf_ams_sr_05_1")["definition"]["steps"] if s["id"] == "s01j_card_text")
+    assert "Xét nghiệm" in json.dumps(s01j, ensure_ascii=False)
     assert "TK TM FPT" in card["payload"]["why"] and "thông tin liên lạc" in card["payload"]["why"]
     vaccine = _lookup(shop_code="58187")
     assert vaccine["sug_connector"] == ["VX187"] and "Xét nghiệm" in vaccine["connector_note"]

@@ -38,4 +38,4 @@ def test_a_one_shop_card_has_no_skip_field():
 
 
 def test_sr_05_1_is_bumped():
-    assert _workflow("wf_ams_sr_05_1")["version"] == "1.9.0"
+    assert _workflow("wf_ams_sr_05_1")["version"] == "1.9.1"
