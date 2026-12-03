@@ -130,6 +130,27 @@ def asks_yes_no(text: str) -> bool:
     return forms is not None and (last == folded or last in forms)
 
 
+#: :data:`INTERROGATIVES` without the yes/no particles, which ask only at the END of a turn.
+_NOT_YES_NO_RE = re.compile(r"\b(?:" + "|".join(
+    re.escape(w) + (rf"(?!\s+{_NOT_INTERROGATIVE_AFTER[w]}\b)"
+                    if w in _NOT_INTERROGATIVE_AFTER else "")
+    for w in INTERROGATIVES if w not in YES_NO_SURFACES) + r")\b")
+
+
+def asks_question(text: str) -> bool:
+    """:func:`is_question` with "không"/"chưa"/"ko"/"hông" read as a question only at the end.
+
+    Có dấu "?", từ hỏi khác (nào, gì, mấy, thế nào …) ở bất kỳ đâu, hoặc kết thúc bằng tiểu từ
+    có/không (:func:`asks_yes_no`); "không"/"chưa" giữa câu là phủ định ("KH nhận được OTP dù
+    không thao tác, nhờ team kiểm tra giúp" — #2698, cùng lý do TD-2205).
+    """
+    # A question mark or a yes/no ending asks / Dấu "?" hoặc tiểu từ hỏi ở cuối câu là hỏi
+    if "?" in (text or "") or asks_yes_no(text):
+        return True
+    # Any other interrogative word anywhere asks / Từ hỏi khác ở bất kỳ đâu vẫn là hỏi
+    return bool(_NOT_YES_NO_RE.search(re.sub(r"[^\w\s]", " ", _fold(text))))
+
+
 def leads_with_work_verb(text: str) -> bool:
     """``True`` when the turn opens (after politeness) with a run or work verb."""
     from .mood import leads_with_imperative, strip_leads
@@ -267,7 +288,8 @@ def confusable_with(
 
 __all__ = [
     "INTERROGATIVES", "MIN_OVERLAP", "NEAR_DUPLICATE_SHARE", "STOP_TOKENS",
-    "WORK_VERBS", "YES_NO_SURFACES", "asks_wh", "asks_yes_no", "confusable_with", "is_command", "is_question",
+    "WORK_VERBS", "YES_NO_SURFACES", "asks_question", "asks_wh", "asks_yes_no",
+    "confusable_with", "is_command", "is_question",
     "bigrams", "leads_with_work_verb", "named_workflow", "near_duplicate", "overlaps",
     "separates", "status_or_run", "tokens",
 ]
