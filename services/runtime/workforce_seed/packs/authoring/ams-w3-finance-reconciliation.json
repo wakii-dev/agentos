@@ -13,7 +13,8 @@
     "#2302 AD-70 / T-12 (owner chat 02/12 item 111, spec ams-inc-12-1-aegis): wf_ams_inc_12_1 2.1.7 — the conclusion comment is a TABLE (Jira wiki ||Mục||Kết quả||), only the comment text changes: s06e_ticket_text reads txns / pis_found / pis_not_found (s04b), order_found / order_failed / images_ok (s04c), ticket_read (s00b), fetch_failed_count (s02e) instead of note_facts; one row «Trạng thái đơn», one row per provider transaction keyed «…<last 7 of transactionCode>» (cells: '|' ⇒ '/', newline ⇒ space, 80 chars), ICT5 marks Đang xử lý (2) «← cần cập nhật»; at most 10 rows (Đang xử lý first) + «… và M giao dịch khác»; «Đối tác phản hồi» / «Ghi chú» capped 300. Greeting + «Kết quả:» + «Đã kiểm:» + table + «Kết luận:» (always present; worst case 2.461 / 3.372 chars < 4.000); no internal «luật PL …» sentence (not_matched keeps the business condition); the status-mismatch and channel notes leave the comment (still in detail and the evidence image). ICT5 ⇒ W1-02 ticket_note + skip_narrative true (s06g); W1-04 ⇒ reply_body (s06f, W1-04 1.14.1 #2497). Rules, outcomes, PL / team, targets, keep_status, evidence_files and reply_result / reply_cause / reply_action unchanged.",
     "#2579 (spec ams-inc-12-2-aegis Nháp 10 + AD-79, B duyệt 02/12 item 86): wf_ams_inc_12_2 1.0.1 — INC-12.2 (giao dịch thu hộ đã thu tiền nhưng Pending, cửa hàng mRSA) đọc dữ liệu tra cứu PIS qua aegis ict-pis-portal-read findTransactionStatusByCode (màn PIM «Quản lý tình trạng đơn hàng», body cố định keyword + skipCount 0 + maxResultCount 10) bằng phiên Monitor (item_actor_sso), tối đa 5 mã / lượt, 1 mã / lời gọi. AD-79: input_schema chỉ khai type + maxLength 40; mã được s00b chặn (pattern 5 số + 20–35 chữ/số hoặc 24 số, 24–40 ký tự, không \\r\\n) trước khi gọi. Chỉ dùng dòng khớp chính xác mã (transactionCode / internalReferenceCode / partnerTransactionCode, upper + trim); rỗng / 0 khớp / nhiều khớp / không phải thu hộ / trạng thái chưa có luật / 30298 / > 5 mã / mâu thuẫn ⇒ AMS chọn (W1-02 không PL); 2 ⇒ ICT5; {3,4,6,9} ⇒ W1-04; lỗi tra ⇒ 0 chuyển giao. ams_w3_conclusions 1.2.0 (+ INC-12.2 · FADS · ict5 → ICT5). 1.0.1 (sửa lệch R-3.3, spec không đổi): s02e_image_rows nhận ảnh pending khớp mã khi thấy đủ mã HOẶC đúng 7 ký tự cuối (shortTransactionCode, như danh sách PIM / mRSA) của ĐÚNG MỘT mã trên ticket kèm nhãn pending của R-3 (Chưa hoàn tất / Đang xử lý / Đã tạo / Pending) đọc được trên ảnh; 7 số cuối trùng ≥ 2 mã ⇒ không khớp. Luật che dãy ≥ 9 chữ số của s02c giữ nguyên.",
     "INC-12.4 (spec ams-inc-12-2-aegis Nháp 12 §Design.11, R-11…R-18, B duyệt 03/12 item 110/122): wf_ams_inc_12_2 1.3.0 — nhánh online shop 30298 trên cùng workflow, cùng tool ict-pis-portal-read (không tool / route aegis mới). s00b tính nhánh từng mã (mã shop trên ticket / đầu vào shop_code hoặc 5 số đầu mã = 30298), mixed_branch (thay has_online: mã của cả hai nhánh, hoặc ghi cả shop 30298 và shop khác kèm mã shop khác ⇒ AMS chọn), ticket_branch, paid_quote (câu «đã thu tiền» của requester, chỉ trích vào ghi chú, che dãy ≥ 9 số, 160 ký tự — OQ-6). s04b bỏ ép 30298 ⇒ AMS chọn; 12.4 trạng thái 1 hoặc 2 ⇒ ict5 (không còn ICT2.1); 12.2 không đổi. s04c: 12.4 chỉ cần ảnh pending, mâu thuẫn theo ảnh của chính mã (kết thúc; «Đã tạo» khi 2; «Đang xử lý» khi 1); use_case = nhánh. s06a câu reason, s06d tiêu đề theo nhánh, s06e câu kết luận + dòng requester + dòng nguồn PIM của 12.4. ams_w3_conclusions 1.3.0 (+ INC-12.4 · FADS · ict5 → ICT5).",
-    "INC-12.4 wf_ams_inc_12_2 1.3.1 (#2715, review G8 của !1048): paid_quote che dãy ≥ 9 số (ngăn bằng khoảng trắng / . - / ( )) trên cả dòng trước khi cắt cửa sổ; ảnh bằng chứng 12.4 mang câu nguồn PIM qua aegis, «không phải ảnh chụp màn hình» (ảnh 12.2 giữ câu 1.0.1); dòng nguồn của ghi chú «đọc lúc chạy» (pack_lint ticket_note cấm chữ aegis, R-6 #2335); lý do AMS chọn của ca hai shop (AD-82) nói đúng ca."
+    "INC-12.4 wf_ams_inc_12_2 1.3.1 (#2715, review G8 của !1048): paid_quote che dãy ≥ 9 số (ngăn bằng khoảng trắng / . - / ( )) trên cả dòng trước khi cắt cửa sổ; ảnh bằng chứng 12.4 mang câu nguồn PIM qua aegis, «không phải ảnh chụp màn hình» (ảnh 12.2 giữ câu 1.0.1); dòng nguồn của ghi chú «đọc lúc chạy» (pack_lint ticket_note cấm chữ aegis, R-6 #2335); lý do AMS chọn của ca hai shop (AD-82) nói đúng ca.",
+    "INC-12.4 wf_ams_inc_12_2 1.3.2 (#2715, QC CI): tiêu đề bước s00b_ticket_facts («Cách quy trình hoạt động» bước 7) bỏ chữ cũ «INC-12.4 chưa làm», nêu nhánh từng mã (shop 30298 trên ticket hoặc 5 số đầu mã ⇒ INC-12.4; trộn hai nhánh ⇒ AMS chọn) và câu «đã thu tiền» của requester. Chỉ đổi chữ tiêu đề."
   ],
   "pack": {
     "_comment": [
@@ -2387,7 +2388,7 @@
       ]
     },
     "wf_ams_inc_12_2": {
-      "version": "1.3.1",
+      "version": "1.3.2",
       "status": "published",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_12_2.jsonl",
       "approver_role": "ams.approver",
@@ -2775,7 +2776,8 @@
                 "expr": "None"
               }
             ]
-          }
+          },
+          "title": "Cổng đầu vào: tối đa 5 mã giao dịch FRT (nhập / W1-01 thắng; không có thì đọc tiêu đề + mô tả), nhánh từng mã (shop 30298 trên ticket hoặc 5 số đầu mã = 30298 ⇒ INC-12.4 online, còn lại INC-12.2; trộn hai nhánh ⇒ AMS chọn), ảnh đính kèm bỏ trùng theo id, câu miễn ảnh đối tác, câu «đã thu tiền» của requester (che số), Monitor"
         },
         "s02a_jira_get_attachment": {
           "title": "Tải từng ảnh đọc được của ticket (PNG/JPEG ≤ 3 MB, bỏ trùng theo mã tệp, tối đa 50 ảnh)",

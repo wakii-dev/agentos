@@ -1,4 +1,4 @@
-"""INC-12.4 on wf_ams_inc_12_2 1.3.1 (spec ams-inc-12-2-aegis Nháp 12 §Design.11, R-11…R-18).
+"""INC-12.4 on wf_ams_inc_12_2 1.3.2 (spec ams-inc-12-2-aegis Nháp 12 §Design.11, R-11…R-18).
 
 The online branch (shop 30298, RSA Ecom) runs on the same workflow and the same aegis tool
 (``ict-pis-portal-read`` ``findTransactionStatusByCode``, Monitor SSO); no tool, route or engine
@@ -295,7 +295,7 @@ def test_the_online_runs_hand_off_once_and_carry_pim_as_source(tmp_path, monkeyp
 
 def test_the_pack_keeps_one_tool_and_drops_the_12_4_placeholder():
     pack, wf = _pack(), _wf()
-    assert wf["version"] == "1.3.1"
+    assert wf["version"] == "1.3.2"
     text = json.dumps(wf, ensure_ascii=False)
     for gone in ("chưa xử lý tự động", "ICT2.1", "ict2_1", "has_online"):
         assert gone not in text, gone

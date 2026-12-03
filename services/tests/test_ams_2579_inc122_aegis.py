@@ -1,4 +1,4 @@
-"""#2579 — wf_ams_inc_12_2 1.3.1 (spec ams-inc-12-2-aegis Nháp 10 §Design.0 + AD-79; INC-12.4 Nháp 12:
+"""#2579 — wf_ams_inc_12_2 1.3.2 (spec ams-inc-12-2-aegis Nháp 10 §Design.0 + AD-79; INC-12.4 Nháp 12:
 services/tests/test_ams_2579_inc124_branch.py).
 
 INC-12.2 reads the PIM «Quản lý tình trạng đơn hàng» list through aegis ``ict-pis-portal-read``
@@ -507,7 +507,7 @@ def test_w1_routes_inc122_and_inc124_to_the_same_workflow():
 
 def test_every_pim_read_acts_as_the_tickets_monitor_and_reads_only():
     wf = _wf()
-    assert wf["version"] == "1.3.1" and wf["status"] == "published"
+    assert wf["version"] == "1.3.2" and wf["status"] == "published"
     assert wf["definition"]["mcp_server_strategies"] == {
         "ict-pis-portal-read": "item_actor_sso", "jira-files": "skill_owner_secret",
         "jira-requester-read": "skill_owner_secret"}
