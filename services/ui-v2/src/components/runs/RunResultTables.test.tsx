@@ -160,6 +160,24 @@ describe("RunResultTables (T-15)", () => {
     expect(screen.queryByText(/Kết luận:/)).toBeNull();
   });
 
+  it("cột server đánh `column_sources = page` ⇒ tên cột kèm 'từ trang web'; vắng trường ⇒ như cũ (cowork-untrusted-page-content R-5)", async () => {
+    vi.mocked(teachRunResultApi.summary).mockResolvedValue({
+      ...BASE,
+      results: [
+        table({ step_id: "s_page", title: "Đọc trang", columns: ["key", "likes"], column_sources: [null, "page"],
+          rows: [["r1", 12]], row_count: 1 }),
+        table({ step_id: "s_old", title: "Bảng cũ", columns: ["key", "likes"], rows: [["r1", 12]], row_count: 1 }),
+      ],
+    });
+    renderCard();
+    const page = await screen.findByRole("region", { name: "Đọc trang" });
+    expect(within(page).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["key", "likestừ trang web"]);
+    expect(within(page).getAllByTestId("result-page-source")).toHaveLength(1);
+    const old = screen.getByRole("region", { name: "Bảng cũ" });
+    expect(within(old).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["key", "likes"]);
+    expect(within(old).queryByTestId("result-page-source")).toBeNull();
+  });
+
   it("trang lượt chạy hiện mọi dòng server gửi (không cắt 20 dòng của tin chat)", async () => {
     vi.mocked(teachRunResultApi.summary).mockResolvedValue({
       ...BASE, results: [table({ columns: ["i"], rows: Array.from({ length: 25 }, (_, i) => [i]), row_count: 25 })],

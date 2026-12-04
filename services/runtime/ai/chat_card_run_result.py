@@ -89,6 +89,11 @@ RUN_RESULT_TABLE = _obj({
     "column_labels": {"type": "array", "maxItems": CHAT_RESULT_MAX_COLUMNS,
                       "items": _STR_OR_NULL,
                       "description": "Aligned with columns; null = no declared label."},
+    "column_sources": {"type": "array", "maxItems": CHAT_RESULT_MAX_COLUMNS,
+                       "items": _STR_OR_NULL,
+                       "description": ("Aligned with columns, set by the server: \"page\" = "
+                                       "read from a web page on the person's machine, "
+                                       "null = other source. Absent = unknown.")},
     "value_labels": {"type": "object",
                      "description": "column -> {raw cell value -> label}.",
                      "additionalProperties": {"type": "object",

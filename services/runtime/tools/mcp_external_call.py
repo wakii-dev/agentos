@@ -98,31 +98,70 @@ def run_definition(conn, run_id: str | None) -> tuple[dict[str, Any], tuple[str,
             else ())
 
 
-def zone_lookup(conn, tenant_id: str) -> Callable[[str], str | None]:
-    """``server_key → zone`` of the tenant's registry (the one source of a server's zone)."""
+def _cell(row: Any, key: str, index: int) -> Any:
+    """One column of a row from a ``dict_row`` or a tuple cursor."""
+    return row[key] if isinstance(row, dict) else row[index]
+
+
+def zones_by_cursor(cur, tenant_id: str | None, *,
+                    probe: bool = False) -> Callable[[str], str | None]:
+    """``server_key → zone`` of the tenant's registry through an open cursor (dict or
+    tuple rows) — the ONE query of a server's zone. ``probe=True`` first checks the
+    table exists (``to_regclass``), so a database without the MCP tables answers
+    ``{}`` instead of aborting the caller's transaction."""
     from .mcp_schema_ddl import TABLE_SERVERS
 
-    with conn.cursor() as cur:
-        cur.execute(f"SELECT server_key, zone FROM {TABLE_SERVERS} WHERE tenant_id = %s",
-                    (tenant_id,))
-        zones = {r["server_key"]: r["zone"] for r in cur.fetchall()}
+    if probe:
+        cur.execute("SELECT to_regclass(%s)", (TABLE_SERVERS,))
+        found = cur.fetchone()
+        if found is None or _cell(found, "to_regclass", 0) is None:
+            return {}.get
+    cur.execute(f"SELECT server_key, zone FROM {TABLE_SERVERS} WHERE tenant_id = %s",
+                (tenant_id,))
+    zones = {_cell(r, "server_key", 0): _cell(r, "zone", 1) for r in cur.fetchall()}
     return zones.get
+
+
+def zone_lookup(conn, tenant_id: str) -> Callable[[str], str | None]:
+    """``server_key → zone`` of the tenant's registry (the one source of a server's zone)."""
+    with conn.cursor() as cur:
+        return zones_by_cursor(cur, tenant_id)
+
+
+#: The one source id of a run whose definition has no steps (unknown run, broken
+#: definition): fail-closed, a write then needs a hash-bound approval.
+UNKNOWN_SOURCE = "unknown"
+
+
+def egress_untrusted_sources(definition: dict, run_id: str | None, step_id: str | None,
+                             zone_of: Callable[[str], str | None]) -> tuple[str, ...]:
+    """The ``untrusted_sources`` of one write, the SAME for the approval binding
+    (``mcp_egress_bindings.bindings_for``) and the send (``egress_context_for``) — the
+    hash must not differ between the two. A run whose definition has no steps ⇒
+    ``("unknown",)``; no run ⇒ ``()`` (a call outside a run is not asked to approve)."""
+    from .mcp_provenance import untrusted_step_lineage
+
+    if not run_id:
+        return ()
+    if not (definition or {}).get("steps"):
+        return (UNKNOWN_SOURCE,)
+    base = str(step_id or "").split("[", 1)[0]  # a for_each item keeps its usage id
+    return untrusted_step_lineage(definition, base, zone_of)
 
 
 def egress_context_for(conn, *, tenant_id: str, run_id: str | None, step_id: str | None,
                        audit: Callable[[str, dict], None]) -> EgressContext:
     """The guard context of one write step, from the run's OWN definition (never from the
     step's inputs, which a caller could shape): the step's ``data_classes`` else the
-    workflow's (AD-T6-1 a) and the external-zone steps in its static lineage (T-7)."""
-    from .mcp_provenance import untrusted_lineage
-
+    workflow's (AD-T6-1 a) and the external sources its values may come from
+    (:func:`egress_untrusted_sources`, T-7)."""
     definition, wf_classes = run_definition(conn, run_id)
     base = str(step_id or "").split("[", 1)[0]  # a for_each item keeps its usage id
     step = next((s for s in definition.get("steps") or []
                  if isinstance(s, dict) and str(s.get("id")) == base), {})
     own = step.get("data_classes")
     classes = tuple(str(c) for c in own) if isinstance(own, list) and own else wf_classes
-    lineage = untrusted_lineage(definition, base, zone_lookup(conn, tenant_id)) if step else ()
+    lineage = egress_untrusted_sources(definition, run_id, base, zone_lookup(conn, tenant_id))
     return EgressContext(run_id=run_id, step_id=base or None, data_classes=classes,
                          untrusted_sources=tuple(lineage),
                          delegation_level=_step_level(conn, tenant_id, definition, base)
@@ -306,5 +345,6 @@ async def dial_external(policy: Any, arguments: dict[str, Any], *, token: str,
 
 
 __all__ = ["EGRESS_BLOCKED", "EGRESS_BYTES", "OUTCOME_UNKNOWN", "VAULT_CALLER",
-           "EgressContext", "dial_external", "egress_context_for", "guard_write",
-           "run_definition", "vendor_identity", "zone_lookup"]
+           "UNKNOWN_SOURCE", "EgressContext", "dial_external", "egress_context_for",
+           "egress_untrusted_sources", "guard_write", "run_definition", "vendor_identity",
+           "zone_lookup", "zones_by_cursor"]

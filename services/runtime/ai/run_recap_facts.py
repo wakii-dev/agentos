@@ -23,6 +23,8 @@ import math
 import re
 from typing import Any, Iterable, Mapping
 
+from ..tools.mcp_provenance import EXTERNAL_UNTRUSTED, PROVENANCE_KEY, VENDOR_KEY, is_untrusted
+
 SUCCESS_STATUSES = frozenset({"succeeded", "partially_failed"})
 FAILURE_STATUSES = frozenset({"failed", "degraded"})
 #: Every action a recap may carry, in display order (``none`` = no action line).
@@ -58,6 +60,12 @@ _SECRET_PAIR = re.compile(
     r"(\s*[:=]\s*)[\"']?[^\s\"',;&]+", re.IGNORECASE)
 #: Step rows that did not fail: their outputs are facts (R-2 "bước thành công").
 _FAILED_STEP = "failed"
+#: Step-level external-data mark (spec cowork-untrusted-page-content R-3): ``source`` on a
+#: step whose values (outputs AND error) may come from outside; ``run_error_source`` on the
+#: pack when ``run_error`` may. Outside the 20-leaf cap; :func:`_fit` never drops them.
+SOURCE_KEY = "source"
+RUN_ERROR_SOURCE_KEY = "run_error_source"
+_LABEL_KEYS = frozenset({PROVENANCE_KEY, VENDOR_KEY})
 
 
 def group_of(run: Mapping[str, Any]) -> str | None:
@@ -111,39 +119,48 @@ def _scalar(value: Any) -> Any:
     return _cut(_mask_secrets(str(value)), MAX_STRING_CHARS)
 
 
-def _leaves(value: Any, path: str, out: dict[str, Any]) -> None:
-    """Scalar leaves of ``value`` into ``out`` under dotted paths (module docstring)."""
+def _is_label(value: Mapping[str, Any]) -> bool:
+    """A mapping that carries the external-data label (``mcp_provenance`` envelope, or a
+    machine step's flat outputs): its ``provenance`` / ``vendor`` keys are the label."""
+    return value.get(PROVENANCE_KEY) == EXTERNAL_UNTRUSTED
+
+
+def _leaves(value: Any, path: str, out: dict[str, Any], strip_label: bool = False) -> None:
+    """Scalar leaves of ``value`` into ``out`` under dotted paths (module docstring).
+    ``strip_label``: the step is marked at step level (``source``), so the label keys of a
+    labelled mapping are no leaves (they would only spend the 20-leaf budget)."""
     if len(out) >= MAX_LEAVES_PER_STEP:
         return
     if isinstance(value, Mapping):
+        skip = _LABEL_KEYS if strip_label and _is_label(value) else frozenset()
         for key, item in sorted(value.items(), key=lambda kv: str(kv[0])):
             name = str(key)
-            if name.startswith("_"):
+            if name.startswith("_") or name in skip:
                 continue
             child = f"{path}.{name}" if path else name
             if _SECRET_KEY.search(name):
                 if len(out) < MAX_LEAVES_PER_STEP:
                     out[child] = MASKED
                 continue
-            _leaves(item, child, out)
+            _leaves(item, child, out, strip_label)
             if len(out) >= MAX_LEAVES_PER_STEP:
                 return
         return
     if isinstance(value, (list, tuple)):
         out[f"{path}[]"] = len(value)
         for index, item in enumerate(value[:MAX_ARRAY_SAMPLE]):
-            _leaves(item, f"{path}[{index}]", out)
+            _leaves(item, f"{path}[{index}]", out, strip_label)
             if len(out) >= MAX_LEAVES_PER_STEP:
                 return
         return
     out[path or "value"] = _scalar(value)
 
 
-def step_outputs(outputs: Any) -> dict[str, Any]:
+def step_outputs(outputs: Any, *, strip_label: bool = False) -> dict[str, Any]:
     """The capped leaf map of one step's ``outputs_json``."""
     out: dict[str, Any] = {}
     if outputs not in (None, "", [], {}):
-        _leaves(outputs, "", out)
+        _leaves(outputs, "", out, strip_label)
     return out
 
 
@@ -185,27 +202,44 @@ def _fit(pack: dict[str, Any]) -> dict[str, Any]:
 
 def build(run: Mapping[str, Any], steps: Iterable[Mapping[str, Any]],
           definition: Mapping[str, Any] | None, *, workflow_name: str,
-          recheck: bool) -> dict[str, Any] | None:
-    """The fact pack of ``run`` (module docstring), or ``None`` when it gets no recap."""
+          recheck: bool, untrusted_steps: frozenset[str] = frozenset(),
+          mark_run_error: bool = False) -> dict[str, Any] | None:
+    """The fact pack of ``run`` (module docstring), or ``None`` when it gets no recap.
+
+    ``untrusted_steps``: run step ids whose values may come from outside (computed by the
+    caller from the definition, ``run_recap._untrusted_steps``); a row whose outputs carry
+    the R-1 label (``is_untrusted``) is marked too. A marked step gets ``source``;
+    ``run_error_source`` is set when a marked step failed or ``mark_run_error``. Both
+    defaults ⇒ the pack of an unlabelled run is byte-for-byte what it was."""
     group = group_of(run)
     if group is None:
         return None
     labels = _labels(definition)
     rows = []
+    marked_failed = False
     for row in steps or ():
         step_id = str(row.get("step_id") or "")
         status = str(row.get("status") or "")
         outputs = row.get("outputs_json") if row.get("outputs_json") is not None \
             else row.get("outputs")
-        rows.append({"step": _cut(labels.get(step_id, step_id), MAX_STRING_CHARS),
-                     "status": status,
-                     "outputs": {} if status == _FAILED_STEP else step_outputs(outputs),
-                     "error": scrub_error(row.get("error"))})
-    pack = {"workflow": _cut(str(workflow_name or ""), MAX_STRING_CHARS),
-            "outcome": group, "run_status": str(run.get("status") or ""),
-            "run_error": scrub_error(run.get("error")), "steps": rows,
-            "allowed_actions": list(allowed_actions(group, recheck=recheck)),
-            "truncated": False}
+        marked = step_id in untrusted_steps or is_untrusted(outputs)
+        item = {"step": _cut(labels.get(step_id, step_id), MAX_STRING_CHARS),
+                "status": status,
+                "outputs": {} if status == _FAILED_STEP
+                else step_outputs(outputs, strip_label=marked),
+                "error": scrub_error(row.get("error"))}
+        if marked:
+            item[SOURCE_KEY] = EXTERNAL_UNTRUSTED
+            marked_failed = marked_failed or status == _FAILED_STEP
+        rows.append(item)
+    pack: dict[str, Any] = {"workflow": _cut(str(workflow_name or ""), MAX_STRING_CHARS),
+                            "outcome": group, "run_status": str(run.get("status") or ""),
+                            "run_error": scrub_error(run.get("error"))}
+    if mark_run_error or marked_failed:
+        pack[RUN_ERROR_SOURCE_KEY] = EXTERNAL_UNTRUSTED
+    pack.update({"steps": rows,
+                 "allowed_actions": list(allowed_actions(group, recheck=recheck)),
+                 "truncated": False})
     return _fit(pack)
 
 
@@ -218,6 +252,7 @@ def output_values(facts: Mapping[str, Any]) -> set[str]:
 __all__ = [
     "ACTIONS", "ADDRESS", "FAILURE_STATUSES", "LINK", "MASKED", "MAX_ARRAY_SAMPLE",
     "MAX_ERROR_CHARS", "MAX_FACT_BYTES", "MAX_LEAVES_PER_STEP", "MAX_STRING_CHARS",
-    "SUCCESS_STATUSES", "URL_RE", "allowed_actions", "build", "group_of", "output_values",
+    "RUN_ERROR_SOURCE_KEY", "SOURCE_KEY", "SUCCESS_STATUSES", "URL_RE", "allowed_actions",
+    "build", "group_of", "output_values",
     "scrub_error", "step_outputs",
 ]

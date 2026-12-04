@@ -1289,6 +1289,7 @@
   "work.runs.result-tables.unreadable": "This step's table could not be read back — try reloading the page.",
   "work.runs.result-tables.not-done": "This step has no result yet.",
   "work.runs.result-tables.too-large": "This table is large — see it on the shift page.",
+  "work.runs.result-tables.page-source": "from a web page",
   "work.runs.chat-results.more-rows": "{count} more rows — see details",
   "work.runs.chat-results.region": "Results in this message",
   "work.runs.chat-results.conclusion": "Conclusion: {text}",

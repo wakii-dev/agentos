@@ -56,6 +56,12 @@ export interface RunSummaryResultTable {
    * `columns`; `null` / vắng = hiện tên cột gốc.
    */
   column_labels?: (string | null)[];
+  /**
+   * Nguồn của từng cột, server đặt (spec cowork-untrusted-page-content R-5) — thẳng hàng
+   * `columns`; `"page"` = đọc từ trang web trên máy người dùng, `null` = nguồn khác. Vắng = không
+   * biết, vẽ như cũ.
+   */
+  column_sources?: (string | null)[];
   /** `{cột: {giá trị thô: nhãn}}` (vd `check_id.paid` → "Đã thu đủ"); `rows` vẫn giữ giá trị thô. */
   value_labels?: Record<string, Record<string, string>>;
   /** Cột câu kết luận (chỉ bảng đầu) — chat hiện "Kết luận: <ô>". */

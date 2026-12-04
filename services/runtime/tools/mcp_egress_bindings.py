@@ -205,8 +205,8 @@ def bindings_for(conn, *, tenant_id: str, run_id: str,
     the resolved arguments (display-capped), the tool audience and the hash over the full
     arguments + the bound vendor connection (``approval_binding``)."""
     from .mcp_egress_guard import approval_binding
-    from .mcp_external_call import run_definition, zone_lookup
-    from .mcp_provenance import EXTERNAL_ZONE, untrusted_lineage
+    from .mcp_external_call import egress_untrusted_sources, run_definition, zone_lookup
+    from .mcp_provenance import EXTERNAL_ZONE
 
     if not candidates:
         return []
@@ -219,7 +219,8 @@ def bindings_for(conn, *, tenant_id: str, run_id: str,
         out.append(approval_binding(
             step_id=cand["step_id"], server_key=cand["server"], tool_name=cand["tool"],
             arguments=cand["arguments"],
-            untrusted_sources=untrusted_lineage(definition, cand["step_id"], zone_of),
+            untrusted_sources=egress_untrusted_sources(definition, run_id, cand["step_id"],
+                                                       zone_of),
             audience=_audience(conn, cand["server"], cand["tool"]),
             account=bound_account(conn, tenant_id=tenant_id, server_key=cand["server"],
                                   usage_id=cand["step_id"], run_id=run_id)))

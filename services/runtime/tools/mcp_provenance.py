@@ -32,7 +32,11 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from .mcp_gate import DEVICE_ORIGIN_KEY, MCP_ACTIVITY, MCP_OP_EFFECTS, MCP_ORIGIN_KEY, mcp_steps
+from ..map_step import is_map_step
+from .mcp_gate import (
+    DEVICE_ORIGIN_KEY, DEVICE_SUBMIT_SHAPE, MCP_ACTIVITY, MCP_OP_EFFECTS, MCP_ORIGIN_KEY,
+    mcp_steps,
+)
 from .mcp_policy import _ancestors
 from .mcp_targets import target_servers
 
@@ -43,6 +47,11 @@ DATA_KEY = "data"
 EXTERNAL_UNTRUSTED = "external_untrusted"
 #: The zone whose outputs are untrusted (``mcp_servers.zone`` / ``mcp_endpoints.zone``).
 EXTERNAL_ZONE = "external"
+#: The activity of a step that runs on the person's machine; its outputs are page text
+#: (spec cowork-untrusted-page-content R-1/R-2). Same value as the form-submit shape.
+DEVICE_ACTIVITY = DEVICE_SUBMIT_SHAPE["activity"]
+#: ``vendor`` of a machine step's output: ``device:<origin>`` (``device:unknown``).
+DEVICE_VENDOR_PREFIX = "device:"
 #: Lint finding code (pack_lint / seed): a write derives from external data with no
 #: human approval between the read and the write.
 ERR_UNTRUSTED_WRITE = "ERR_MCP_UNTRUSTED_WRITE_UNAPPROVED"
@@ -59,6 +68,8 @@ _EXPR_RE = re.compile(r"\$\{([^}]+)\}")
 _HEAD_RE = re.compile(r"\s*([A-Za-z0-9_\-]+)")
 #: Bound on the recursive scan of a value (a hostile payload cannot make it loop).
 _MAX_SCAN_DEPTH = 32
+#: The ``<`` of an opening or closing block tag inside data (``untrusted_block``).
+_BLOCK_TAG_RE = re.compile(r"<(?=\s*/?\s*du_lieu_ben_ngoai)", re.IGNORECASE)
 
 ZoneOf = Callable[[str], "str | None"]
 
@@ -89,8 +100,11 @@ def is_untrusted(value: Any, _depth: int = 0) -> bool:
 
 
 def unwrap(value: Any) -> Any:
-    """The vendor data inside an envelope (anything else is returned as is)."""
-    return value.get(DATA_KEY) if is_envelope(value) else value
+    """The vendor data inside an envelope (anything else is returned as is). A labelled
+    value without a ``data`` key (a machine step's flat outputs) is returned as is."""
+    if is_envelope(value) and DATA_KEY in value:
+        return value[DATA_KEY]
+    return value
 
 
 def _heads(text: str) -> set[str]:
@@ -113,16 +127,23 @@ def _heads(text: str) -> set[str]:
 
 
 def _refs(value: Any, out: set[str], _depth: int = 0) -> None:
+    _refs_complete(value, out, _depth)
+
+
+def _refs_complete(value: Any, out: set[str], _depth: int = 0) -> bool:
+    """Collect the ref heads of ``value`` into ``out``; ``False`` when part of it was too
+    deep to scan (the caller treats an unfinished scan as a flat ref, fail-closed)."""
     if _depth > _MAX_SCAN_DEPTH:
-        return
+        return False
     if isinstance(value, str):
         out.update(_heads(value))
-    elif isinstance(value, dict):
-        for v in value.values():
-            _refs(v, out, _depth + 1)
-    elif isinstance(value, (list, tuple)):
-        for v in value:
-            _refs(v, out, _depth + 1)
+        return True
+    children = (value.values() if isinstance(value, dict)
+                else value if isinstance(value, (list, tuple)) else ())
+    complete = True
+    for v in children:
+        complete = _refs_complete(v, out, _depth + 1) and complete
+    return complete
 
 
 def _input_names(definition: dict) -> set[str]:
@@ -155,12 +176,29 @@ def _lineage(steps: list[dict], step_id: str) -> set[str]:
     return seen
 
 
+def _is_device_step(step: dict) -> bool:
+    """A step that runs on the person's machine: an ``edge_dispatch`` step, or a ``map``
+    whose folded body holds one (``map_step.compile_map_steps``)."""
+    if step.get("activity") == DEVICE_ACTIVITY:
+        return True
+    if not is_map_step(step):
+        return False
+    body = (step.get("map") or {}).get("body") if isinstance(step.get("map"), dict) else None
+    device = body.get("device") if isinstance(body, dict) else None
+    return isinstance(device, dict) and device.get("activity") == DEVICE_ACTIVITY
+
+
 def untrusted_sources(definition: dict, zone_of: ZoneOf) -> set[str]:
     """Ids of the steps whose output is external data: every ``mcp_call`` to a server in
-    the external zone (reads and writes alike — a write's echo is vendor output). A step
-    choosing its server at run time counts when ANY server of its ``allowed_targets`` is."""
+    the external zone (reads and writes alike — a write's echo is vendor output), and
+    every step that runs on the person's machine (spec cowork-untrusted-page-content
+    R-2: a page is written by someone outside). A step choosing its server at run time
+    counts when ANY server of its ``allowed_targets`` is."""
     out: set[str] = set()
     for step in _steps(definition):
+        if _is_device_step(step):
+            out.add(str(step.get("id")))
+            continue
         if step.get("activity") != MCP_ACTIVITY:
             continue
         servers = target_servers(step.get("inputs") or {})  # bound: every allowed server
@@ -173,6 +211,53 @@ def untrusted_lineage(definition: dict, step_id: str, zone_of: ZoneOf) -> tuple[
     """The external-zone steps in ``step_id``'s lineage (sorted; empty ⇒ trusted)."""
     sources = untrusted_sources(definition, zone_of) - {step_id}
     return tuple(sorted(sources & _lineage(_steps(definition), step_id)))
+
+
+def _has_flat_ref(definition: dict, step: dict, step_ids: set[str]) -> bool:
+    """The step names a value with a flat ``${field}`` (no step id, no declared input),
+    or is too deep to scan in full (fail-closed)."""
+    heads: set[str] = set()
+    complete = _refs_complete({k: v for k, v in step.items() if k != "id"}, heads)
+    return not complete or bool(heads - step_ids - _input_names(definition))
+
+
+def untrusted_step_lineage(definition: dict, step_id: str, zone_of: ZoneOf) -> tuple[str, ...]:
+    """The ONE answer to "which external sources may this step's values come from"
+    (recap mark, ``llm_generate`` flag, egress at send time, write lint).
+
+    :func:`untrusted_lineage` plus, when the step has a flat ref, EVERY source of the
+    definition but the step itself: a machine step's values are flattened into the
+    blackboard (``workflow.py`` ``setdefault``), so ``${caption}`` has no provable source
+    (deliberate over-approximation). A step absent from the definition ⇒ ``()`` before
+    anything else, so every caller gets the same tuple (sorted, unique) for the hash."""
+    steps = _steps(definition)
+    by_id = {str(s.get("id")): s for s in steps}
+    step = by_id.get(str(step_id))
+    if step is None:
+        return ()
+    sources = untrusted_sources(definition, zone_of) - {str(step_id)}
+    found = sources & _lineage(steps, str(step_id))
+    if sources and _has_flat_ref(definition, step, set(by_id)):
+        found = sources
+    return tuple(sorted(found))
+
+
+def base_untrusted_id(definition: dict, step_id: str) -> str:
+    """The id :func:`untrusted_step_lineage` knows for a RUN step id: ``[i]`` cut off (a
+    for_each / map child keeps its usage id), and a child of a folded ``map`` body
+    (``fetch_0``, ``fetch_0__device``) mapped to the map step that holds it."""
+    base = str(step_id or "").split("[", 1)[0]
+    for step in _steps(definition):
+        if not is_map_step(step) or not isinstance(step.get("map"), dict):
+            continue
+        body = step["map"].get("body")
+        if not isinstance(body, dict):
+            continue
+        for part in ("skill", "device"):
+            child = body.get(part)
+            if isinstance(child, dict) and child.get("id") and str(child["id"]) == base:
+                return str(step.get("id"))
+    return base
 
 
 def _is_write(step: dict) -> bool:
@@ -195,7 +280,8 @@ class UntrustedWriteFinding:
         if self.code == ERR_UNTRUSTED_FLAT_REF:
             return (f"{self.code}: step {self.step_id!r} writes with a flat ${{field}} ref "
                     f"while external data ({', '.join(self.sources)}) is on the blackboard — "
-                    "name the source step (${step.field}) so its lineage can be checked")
+                    "write the ref as ${step.field} (name the source step) or declare that "
+                    "name in the workflow inputs, so its lineage can be checked")
         return (f"{self.code}: step {self.step_id!r} writes from external data "
                 f"({', '.join(self.sources)}) with no approval step between the read and "
                 f"the write — a person must see derived content before it is sent")
@@ -216,18 +302,17 @@ def untrusted_write_findings(definition: dict, zone_of: ZoneOf) -> list[Untruste
         if not _is_write(write):
             continue
         write_id = str(write.get("id"))
+        # The approval check uses the STATIC lineage: a flat ref already makes the write a
+        # finding below, so the over-approximated lineage would only repeat it.
         sources = untrusted_lineage(definition, write_id, zone_of)
         # A flat ref reads the blackboard, which any finished step fills: its source is
-        # unprovable. Refused on an external write when any external step exists, and on
-        # any write downstream of an external read (T-13 A9).
-        heads: set[str] = set()
-        _refs({k: v for k, v in write.items() if k != "id"}, heads)
-        exposed = (tuple(sorted(external - {write_id})) if write_id in external
-                   else sources)
-        # A flat ref to a DECLARED workflow input is trusted: the blackboard starts as the
-        # run's inputs and steps only setdefault-flatten into it, so an input name is never
+        # unprovable. Refused on EVERY write when any external step (other than the
+        # write itself) exists (T-13 A9; cowork-untrusted-page-content R-2). A flat ref
+        # to a DECLARED workflow input is trusted: the blackboard starts as the run's
+        # inputs and steps only setdefault-flatten into it, so an input name is never
         # rebound by a step output (workflow.py).
-        if heads - step_ids - _input_names(definition) and exposed:
+        exposed = tuple(sorted(external - {write_id}))
+        if exposed and _has_flat_ref(definition, write, step_ids):
             findings.append(UntrustedWriteFinding(write_id, exposed, ERR_UNTRUSTED_FLAT_REF))
         if not sources:
             continue
@@ -244,13 +329,18 @@ def untrusted_write_findings(definition: dict, zone_of: ZoneOf) -> list[Untruste
 def untrusted_block(text: str) -> str:
     """Wrap already-REDACTED external text in the labelled data block the Context
     component hands a model. The label is a convention for the reader, not the control:
-    the controls are the approval + egress guard above."""
-    return f"<du_lieu_ben_ngoai nhan=\"{UNTRUSTED_BLOCK_LABEL}\">\n{text}\n</du_lieu_ben_ngoai>"
+    the controls are the approval + egress guard above. A block tag inside ``text``
+    (``</du_lieu_ben_ngoai>``, any case or spacing) has its ``<`` replaced by ``‹`` so
+    the data cannot close the block early; other markup is left as is."""
+    safe = _BLOCK_TAG_RE.sub("‹", str(text))
+    return f"<du_lieu_ben_ngoai nhan=\"{UNTRUSTED_BLOCK_LABEL}\">\n{safe}\n</du_lieu_ben_ngoai>"
 
 
 __all__ = [
-    "DATA_KEY", "ERR_UNTRUSTED_FLAT_REF", "ERR_UNTRUSTED_WRITE", "EXTERNAL_UNTRUSTED", "EXTERNAL_ZONE", "PROVENANCE_KEY",
-    "UNTRUSTED_BLOCK_LABEL", "UntrustedWriteFinding", "VENDOR_KEY", "ZoneOf", "is_envelope",
-    "is_untrusted", "untrusted_block", "untrusted_lineage", "untrusted_sources",
+    "DATA_KEY", "DEVICE_ACTIVITY", "DEVICE_VENDOR_PREFIX", "ERR_UNTRUSTED_FLAT_REF",
+    "ERR_UNTRUSTED_WRITE", "EXTERNAL_UNTRUSTED", "EXTERNAL_ZONE", "PROVENANCE_KEY",
+    "UNTRUSTED_BLOCK_LABEL", "UntrustedWriteFinding", "VENDOR_KEY", "ZoneOf",
+    "base_untrusted_id", "is_envelope", "is_untrusted", "untrusted_block",
+    "untrusted_lineage", "untrusted_sources", "untrusted_step_lineage",
     "untrusted_write_findings", "unwrap", "wrap_output",
 ]
