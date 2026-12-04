@@ -547,7 +547,7 @@ def test_the_library_definition_is_one_read_of_the_portal_tool():
     assert (op["kind"], op["params"]["tool"], op["params"]["arguments"]) == (
         "fetch", TOOL, {"keyword": "${keyword}"})
     assert [o["name"] for o in e["spec"]["outputs"]] == ["totalCount", "items"]
-    assert load_pack("library-ict-sales")["pack_version"] == "1.9.0"
+    assert load_pack("library-ict-sales")["pack_version"] == "1.10.0"  # 1.9.0 INC-12.2; 1.10.0 INC-09.1 (#2176)
 
 
 def test_the_definition_passes_the_contract_trial(mock):

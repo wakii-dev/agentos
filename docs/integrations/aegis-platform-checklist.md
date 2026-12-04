@@ -134,6 +134,12 @@ Tới khi một mục chưa xong, các workflow phụ thuộc nó chạy trên *
   Ghi chú `inside`: aegis CI mới có tool nghỉ phép Long Châu (`lc-leave`, `lc-leave-request`). Các
   tool Inside mà workflow HR cần (server `inside` của AgentOS, vd `list_employee_changes` cho
   WF-HR-12) **chưa** có trên aegis.
+
+  Ghi chú INC-09.1 (wf 1.6.0, spec `ams-inc-09-1-aegis` 11.L, CHƯA được duyệt): không còn dùng
+  `rsa-ict`. Cần trên aegis: tool `getOrderTraceByOrderCode` trên server `ict-order-read` (đã có, route
+  `ict-be-rsa-v2-service`) và 2 server mới `ict-warranty-read` (`getTransactionsByOrderCode`),
+  `ict-return-read` (`getReturnOrdersByOrderCode`) trỏ tới service `ict-return-warranty` của
+  agentos-mcps. Hạn lên aegis CI: chưa chốt.
 - **Nghiệm thu.** Với mỗi hệ thống: `tools/list` qua URL aegis CI trả đúng tên tool trong sheet Tools;
   một tool đọc trả đúng hợp đồng (`tools/mcp_mock/fixtures/<server>.json`); URL được nạp vào
   `mcp_endpoints` (dry-run sạch).

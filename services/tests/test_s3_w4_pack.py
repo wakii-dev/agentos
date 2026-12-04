@@ -143,7 +143,8 @@ def test_every_tool_is_a_read_and_the_status_comparison_is_by_order():
     assert {s["server_key"] for s in pack["mcp_servers"]} == {
         "facebook", "ict-order-read", "ict-payment-read", "ict-pim-portal-read",
         "ict-product-read", "ict-product-search", "ict-promotion-read", "jira-files",
-        "jira-requester-read", "omni", "pos", "rsa-by-project", "rsa-ict"}  # #2389: − cms, fptshop-web
+        "jira-requester-read", "omni", "pos", "rsa-by-project", "ict-warranty-read",
+        "ict-return-read"}  # #2389: − cms, fptshop-web; INC-09.1 1.6.0: − rsa-ict, + ict-warranty-read, ict-return-read
     for server in pack["mcp_servers"]:
         effects = {t["name"]: t["effects"] for t in load_fixture(server["server_key"])["tools"]}
         assert {effects[t] for t in server["allow_tools"]} == {"read"}, server["server_key"]

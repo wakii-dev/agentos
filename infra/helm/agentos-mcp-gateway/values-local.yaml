@@ -77,10 +77,10 @@ agentgateway-standalone:
             - 'mcp.tool.target == "ptt-notify" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "rsa-vaccine" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             - 'mcp.tool.target == "uservices" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
-            # S3i-gen (W4 re-finished: Web/App FPTShop planned + CMS, Omni, RSA ICT). Facebook is an
+            # S3i-gen (W4 re-finished: Web/App FPTShop planned + CMS, Omni). Facebook is an
             # EXTERNAL-zone server (spec mcp-external-gateway): never a rule on this gateway.
+            # rsa-ict rule removed with wf_ams_inc_09_1 1.6.0 (#2176: W4 no longer declares rsa-ict).
             - 'mcp.tool.target == "omni" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
-            - 'mcp.tool.target == "rsa-ict" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             # MKT-03 (mkt-m1-store-profile): Hệ thống quản trị Marketing, mock until it is on aegis.
             - 'mcp.tool.target == "mkt-admin" && jwt.azp in ["agentos-runtime-fptshop", "agentos-runtime-long_chau"]'
             # … and PER-TOOL rules on inside/ssc, which also serve user-token (BYOT) calls:
