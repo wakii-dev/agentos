@@ -59,7 +59,10 @@ pub fn scope_of(job: &EdgeJob) -> WebScope {
         .and_then(|v| v.as_object());
     let navigates = steps
         .iter()
-        .filter(|step| action(step) == Some("navigate"))
+        // A popup (`new_page`) is a page the job opens: where it lands is
+        // checked like any navigation, and the extension drives it only on an
+        // origin one of these steps names (`steps.ts::allowedPageOrigins`).
+        .filter(|step| matches!(action(step), Some("navigate" | "new_page")))
         .map(|step| {
             let raw = step.get("url").and_then(|v| v.as_str()).unwrap_or_default();
             resolve(raw, params).and_then(|url| web_origin(&url))

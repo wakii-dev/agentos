@@ -17,11 +17,59 @@
 //!
 //! The values are never logged — only a field count and a byte size.
 
-use super::{ExtensionOutcome, JobError, Outcome, native_capture, read_download_report};
+use std::path::PathBuf;
+
+use super::{ExtensionOutcome, JobError, Outcome, native_capture};
 use crate::contracts::EdgeJob;
 use crate::http::CoreClient;
 
 type Fields = serde_json::Map<String, serde_json::Value>;
+
+/// What the extension says Chrome downloaded (AD-1).
+///
+/// A *claim*, not an instruction: `crate::downloads::accept_downloaded` refuses
+/// a path outside the user's download folder and a size that does not match.
+/// The path never leaves this machine — the server gets the uploaded object's
+/// key and digest, not a local filesystem layout.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DownloadReport {
+    /// `chrome.downloads.DownloadItem.id`, carried for traceability.
+    pub id: i64,
+    /// `DownloadItem.filename` — an absolute local path.
+    pub path: PathBuf,
+    /// `DownloadItem.fileSize` — what the file on disk must measure.
+    pub bytes: u64,
+}
+
+/// Parses `body.download`.
+///
+/// Every field is required, and a missing or mistyped one is an **error**, not
+/// an absent download. The difference matters: treating a malformed report as
+/// "nothing was downloaded" would report the step as succeeded with no
+/// artifact, which is the silent-wrong this boundary exists to prevent. An
+/// older extension build that still sends a bare string lands here too, and
+/// says so instead of half-working.
+pub fn read_download_report(value: &serde_json::Value) -> Result<DownloadReport, &'static str> {
+    let object = value.as_object().ok_or("download_report_not_object")?;
+    let id = object
+        .get("id")
+        .and_then(|v| v.as_i64())
+        .ok_or("download_report_id")?;
+    let path = object
+        .get("path")
+        .and_then(|v| v.as_str())
+        .filter(|p| !p.is_empty())
+        .ok_or("download_report_path")?;
+    let bytes = object
+        .get("bytes")
+        .and_then(|v| v.as_u64())
+        .ok_or("download_report_bytes")?;
+    Ok(DownloadReport {
+        id,
+        path: PathBuf::from(path),
+        bytes,
+    })
+}
 
 /// Payload key: the `result_field` of every `read_text` step, in order. Read
 /// by the host only — never forwarded to the extension.

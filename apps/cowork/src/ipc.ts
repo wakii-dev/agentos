@@ -34,6 +34,7 @@ export * from "./ipcAuth";
 export * from "./ipcWriteConfirm";
 export * from "./ipcTeachLive";
 export * from "./ipcChatAttach";
+export * from "./ipcQueue";
 
 /**
  * Mirror of `cowork::runtime::DeviceStatus` (snake_case over the IPC
@@ -137,6 +138,8 @@ export const IPC_COMMANDS = [
   "device_unlink",
   "device_jobs_waiting",
   "device_job_retry",
+  "device_job_continue",
+  "device_queue",
   "record_start",
   "record_stop",
   "record_save",
@@ -236,6 +239,7 @@ export async function deviceJobsWaiting(): Promise<unknown> {
 export async function deviceJobRetry(jobId: string): Promise<unknown> {
   return await invoke<unknown>("device_job_retry", { jobId });
 }
+
 
 /**
  * Starts recording in a NEW Chrome tab (host opens Chrome, waits ≤ 15 s for the

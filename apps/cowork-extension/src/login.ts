@@ -8,7 +8,17 @@
 import { type CdpSession, evaluate } from "./cdp";
 
 /** What a lapsed session looks like from the page. */
-export type LoginCheck = { required: boolean; system?: string };
+export type LoginCheck = {
+  required: boolean;
+  system?: string;
+  /**
+   * The page asks for a one-time code (or captcha) but shows no password field
+   * and is not a sign-in address: the person is signed in and this is a step
+   * INSIDE the flow (a confirm-by-OTP, a statement download). Not a lapsed
+   * session, so it is a wait for the person, not `login_required`.
+   */
+  manualInput?: boolean;
+};
 
 /** URL fragments that mean "sign in here" on the portals in scope. */
 export const LOGIN_URL_HINTS = ["/login", "/signin", "/sign-in", "/dang-nhap", "/auth/realms"];
@@ -38,8 +48,11 @@ export async function detectLogin(session: CdpSession): Promise<LoginCheck> {
   }
   const path = safePath(probe.url);
   const looksLikeLogin = LOGIN_URL_HINTS.some((hint) => path.includes(hint));
-  if (probe.password || probe.otp || looksLikeLogin) {
+  if (probe.password || looksLikeLogin) {
     return { required: true, system: systemName(probe.title, probe.url) };
+  }
+  if (probe.otp) {
+    return { required: false, manualInput: true, system: systemName(probe.title, probe.url) };
   }
   return { required: false };
 }

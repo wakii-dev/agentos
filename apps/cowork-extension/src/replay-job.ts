@@ -19,7 +19,14 @@
  * the approval the host verified is bound to ONE job, and resuming whatever
  * happens to be paused would submit a different job's form on it.
  */
-import { type CdpSession, activeTabId, attachJobWindow, attachTab } from "./cdp";
+import {
+  type CdpSession,
+  activeTabId,
+  attachJobWindow,
+  attachTab,
+  bringTabToFront,
+  withPopups,
+} from "./cdp";
 import type { ChunkSink } from "./capture-native";
 import { chromeDownloadWatcher } from "./downloads";
 import {
@@ -35,6 +42,8 @@ import { unboundCheck } from "./account-check";
 import { type FailureEvidence, captureFailure } from "./screenshot";
 import type { HostMessage } from "./native";
 import {
+  type PersonAnswer,
+  type PersonRequest,
   type ReplayOutcome,
   type ReplayPause,
   describe,
@@ -148,7 +157,9 @@ export async function startReplay(host: ReplayJobHost, message: HostMessage, id:
 
   let session: CdpSession;
   try {
-    session = tab === undefined ? await attachTab(await activeTabId()) : await attachJobWindow();
+    // `withPopups` starts watching for tabs the page opens NOW: the popup is
+    // created by a click that comes before the `new_page` step.
+    session = withPopups(tab === undefined ? await attachTab(await activeTabId()) : await attachJobWindow());
   } catch (error) {
     host.send("replay.done", id, { status: "failed", reason: describe(error) });
     return;
@@ -169,6 +180,8 @@ export async function startReplay(host: ReplayJobHost, message: HostMessage, id:
       advance(progress, steps, event.seq);
       host.send("replay.event", id, event);
     },
+    // A test replay has nobody to wait for: it never runs past the commit point.
+    waitForPerson: testMode ? undefined : personWaiter(host, id, jobId),
   };
   if (testMode) {
     // R-6: stop before the commit point and hand the session back — a test is
@@ -242,6 +255,7 @@ export async function resumeReplayJob(host: ReplayJobHost, message: HostMessage,
       steps: paused.steps,
       dynamicParams: paused.dynamicParams,
       checks: paused.checks,
+      waitForPerson: personWaiter(host, id, paused.jobId),
       // Fresh, and created BEFORE the submit step runs (same race as a start).
       downloads: chromeDownloadWatcher(),
       // Chunks go under the id whose `replay.done` will carry `capture`.
@@ -254,6 +268,74 @@ export async function resumeReplayJob(host: ReplayJobHost, message: HostMessage,
     paused.held,
   );
   await finish(host, id, outcome);
+}
+
+/**
+ * How long the extension waits for the person to type a code: a little under
+ * the host's own 15-minute cap on any request (`bridge::REQUEST_TIMEOUT`), so
+ * it is the extension that reports "nobody answered", with a reason, rather
+ * than the host timing the request out blind.
+ */
+export const PERSON_WAIT_MAX_MS = 14 * 60 * 1000;
+
+/** The one job that is waiting on the person right now, if any. */
+type PersonWait = { jobId: string | undefined; settle(answer: PersonAnswer): void };
+let personWait: PersonWait | undefined;
+
+/** Ends a wait for the person with `cancelled` — a cancel, a lost session, a closed host port. */
+export function cancelPersonWait(): void {
+  personWait?.settle("cancelled");
+}
+
+/**
+ * The replay's way of asking the person (`ReplayOptions.waitForPerson`): raise
+ * their tab, tell the host with a `replay.event` (which turns it into a
+ * notification), and wait for `replay.continue` — bounded. The value they type
+ * goes into the page; it never passes through here.
+ */
+function personWaiter(
+  host: ReplayJobHost,
+  id: string,
+  jobId: string | undefined,
+): (request: PersonRequest) => Promise<PersonAnswer> {
+  return async (request) => {
+    await bringTabToFront(request.tabId);
+    return new Promise<PersonAnswer>((resolve) => {
+      const entry: PersonWait = {
+        jobId,
+        settle: (answer) => {
+          clearTimeout(timer);
+          if (personWait === entry) {
+            personWait = undefined;
+          }
+          resolve(answer);
+        },
+      };
+      const timer = setTimeout(() => entry.settle("timeout"), PERSON_WAIT_MAX_MS);
+      personWait = entry;
+      host.send("replay.event", id, {
+        seq: request.seq,
+        action: "manual_input",
+        state: "manual_input",
+        reason: request.reason,
+        ...(jobId === undefined ? {} : { job_id: jobId }),
+      });
+    });
+  };
+}
+
+/** `replay.continue {job_id}` — the person typed the code; only the waiting job is released. */
+export async function continueReplayJob(host: ReplayJobHost, message: HostMessage, id: string): Promise<void> {
+  if (!personWait) {
+    host.send("replay.done", id, { status: "failed", reason: "not_waiting" });
+    return;
+  }
+  if (personWait.jobId !== readJobId(message.job_id)) {
+    host.send("replay.done", id, { status: "failed", reason: PAUSED_JOB_MISMATCH });
+    return;
+  }
+  personWait.settle("continue");
+  host.send("replay.done", id, { status: "continued" });
 }
 
 /** A paused session is held for another job than the one named. */

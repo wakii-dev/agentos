@@ -50,6 +50,7 @@ import {
 } from "../machine";
 import type { RecordRequest } from "../recordRequest";
 import { ExtensionSetupCard } from "./ExtensionSetupCard";
+import { QueueCard } from "./QueueCard";
 import { RecordCard } from "./RecordCard";
 import { SiteGrantsSection } from "./SiteGrantsSection";
 import { useRecording } from "./useRecording";
@@ -183,6 +184,16 @@ export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenR
         )}
       </Card>
 
+      {/* What the machine is doing and what waits for its browser; empty ⇒ not drawn. */}
+      {status.linked && (
+        <QueueCard
+          onError={setError}
+          onContinued={(jobId) =>
+            setNotice((current) => (current?.job_id === jobId ? null : current))
+          }
+        />
+      )}
+
       {/* Gone by itself once the loaded extension connects (extension = true). */}
       {status.local_runtime && !status.extension && <ExtensionSetupCard />}
       {status.linked && status.local_runtime && (
@@ -231,7 +242,10 @@ export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenR
               );
             })}
           </ul>
-          {notice && waiting.length === 0 && (
+          {/* A job still stopped on a code is RUNNING, not parked: "Tôi đã nhập
+              xong" is on its row in "Việc trên máy này", and a retry now would be
+              refused. The retry button is for a shift that has been parked. */}
+          {notice && waiting.length === 0 && notice.reason !== "manual_input_waiting" && (
             <div className="mt-3 flex flex-wrap gap-2">
               {actions(notice.job_id, waitingAction({ job_id: notice.job_id, degrade_reason: notice.reason }), "notice-retry")}
             </div>

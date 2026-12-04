@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cowork: OTP giữa luồng, popup và hàng đợi việc trên máy</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 130px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .fnode.warn { border-color: var(--warn); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 14px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Cowork: OTP giữa luồng, popup và hàng đợi việc trên máy</h1>
+  <div class="sub">Spec slug <code>cowork-otp-popup-queue</code> · Owner <code>owner@example.com</code> · Born 2026-12-04</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-04</td><td>Bản nháp. Spec cho mục 1 và mục 2 của đề xuất <code>cowork-de-xuat</code>, viết sau khi phần chính đã làm xong trên nhánh <code>feat/cowork-otp-popup-queue</code>. Các ý đề xuất đã cắt khỏi phạm vi nằm ở Open Questions (OQ-1…OQ-6), chủ dự án đã chọn cắt. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <h3>Vấn đề</h3>
+    <ol>
+      <li><b>OTP giữa luồng bị báo là "Cần đăng nhập".</b> Bản ghi lưu ô nhạy cảm (mật khẩu, OTP) là <code>value: null, sensitive: true</code>. Khi chạy lại, ô nhạy cảm không có giá trị trả <code>login_required</code>, kể cả OTP hiện ra sau khi đã đăng nhập (xác nhận lệnh, tải sao kê). Người dùng nhận thông báo sai việc và nút trả lời là "Tôi đã đăng nhập".</li>
+      <li><b>Luồng có popup hoặc tab mới không chạy được.</b> Extension từ chối cả bản ghi nếu có <code>new_page</code> hoặc <code>close_page</code> (<code>unsupported_action</code>), và khi ghi chỉ gắn debugger vào một tab nên thao tác trong cửa sổ con không được ghi.</li>
+      <li><b>Job thứ hai bị từ chối <code>busy</code>.</b> Extension chạy một job mỗi lúc. Job đến khi đang bận nhận <code>failed</code> với lý do <code>busy</code>, host báo thành <code>step_failed:busy</code>. Quy trình chạy theo lịch trùng giờ với việc người dùng đang làm thì hỏng và phải chạy lại bằng tay, và người dùng không biết máy bận vì việc gì.</li>
+    </ol>
+    <h3>Cái đã có và được dùng lại</h3>
+    <ul>
+      <li>Cơ chế dừng giữa chừng rồi chạy tiếp (R-13 của <code>mcp-enablement</code>, giữ phiên tối đa 15 phút) và ranh giới đoạn đăng nhập <code>__login_phase_end</code>.</li>
+      <li>Danh sách origin được phép theo job ở host (<code>web_scope.rs</code>) và các bản ghi đã có <code>page_index</code>.</li>
+      <li><code>RECORDED_STEP_SCHEMA</code> phía server đã cho phép <code>wait_manual</code>, <code>new_page</code>, <code>close_page</code>, <code>page_index</code>. Spec này không đổi schema.</li>
+      <li>Cơ chế "Chạy lại" của job bị dừng (<code>RESOLVABLE_DEGRADE_REASONS</code> trong <code>services/runtime/devices/jobs.py</code>).</li>
+    </ul>
+    <h3>Phạm vi</h3>
+    <p>Extension (<code>apps/cowork-extension</code>), host Tauri (<code>apps/cowork/src-tauri</code>), webview Cowork (<code>apps/cowork/src</code>) và danh sách lý do job bị dừng ở server (<code>services/runtime/devices</code>, <code>services/runtime/activities</code>).</p>
+    <h3>Ngoài phạm vi</h3>
+    <p>Các ý trong OQ-1…OQ-6. Mục 5 của đề xuất (nội dung đọc từ trang web) có spec riêng <code>cowork-untrusted-page-content</code>.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td>
+        <td><b>Ô mã xác nhận giữa luồng dừng chờ người, không bị báo là đăng nhập.</b> Khi chạy lại gặp ô nhạy cảm không có giá trị nằm sau ranh giới đăng nhập, hoặc bước <code>wait_manual</code>, extension dừng đúng bước đó và hỏi người dùng. Giá trị người dùng gõ vào trang không đi qua Cowork. Khi người dùng báo đã nhập xong, extension chạy tiếp từ bước đó.</td>
+        <td>Test extension: ô OTP sau ranh giới đăng nhập ⇒ yêu cầu người dùng với lý do <code>otp</code>; <code>wait_manual</code> ⇒ lý do <code>manual</code>; trả lời <code>continue</code> ⇒ chạy tiếp bước đó; <code>cancelled</code> ⇒ <code>failed</code>/<code>cancelled</code>. Ô mã đã được hỏi rồi thì không hỏi lần hai; ô mã không còn trên trang thì bỏ qua. Không có ai để hỏi (test replay) ⇒ giữ hành vi cũ <code>login_required</code>. Bước người dùng gõ mã không đi qua code của extension: bước <code>input</code> của ô nhạy cảm không bao giờ mang giá trị (<code>value: null</code>).</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td>
+        <td><b>Hết thời gian chờ người ⇒ job dừng với lý do riêng, chạy lại được.</b> Quá hạn chờ người (14 phút, <code>PERSON_WAIT_MAX_MS</code>, dưới hạn giữ phiên 15 phút), extension trả <code>manual_input_required</code> (không phải <code>login_required</code>). Host chuyển nó thành <code>degrade_reason = manual_input_required</code>. Server coi nó là lý do dừng có thể "Chạy lại", cùng nhóm với <code>queue_timeout</code> và <code>queue_full</code> (<code>PARKED_REASONS</code>).</td>
+        <td>Test host: <code>read_extension_outcome</code> đọc <code>manual_input_required</code> thành outcome riêng, khác <code>LOGIN_REQUIRED</code>. Test server (<code>test_edge_degrade_reasons_cowork.py</code>): ba lý do nằm trong <code>RESOLVABLE_DEGRADE_REASONS</code>; không nằm trong <code>HOST_HARD_DENIALS</code>.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td>
+        <td><b>Thông báo và câu chữ đúng việc.</b> Host bắn thông báo hệ điều hành nêu tên trang, bước và các tham số không nhạy cảm, và không bao giờ chứa mã. <code>LoginPrompt</code> nhận <code>manual_input_required</code> và hai lý do hàng đợi với icon và câu chữ riêng. Thẻ "Việc trên máy này" hiện nút "Tôi đã nhập xong" cho job đang dừng chờ mã.</td>
+        <td>Test host (<code>jobs.rs</code>): <code>manual_input_notice</code> chứa tên trang và tên tham số, không chứa giá trị tham số trông như bí mật (ví dụ <code>otp</code>). Test webview (<code>queueCard.test.tsx</code>, <code>panels.test.tsx</code>): đúng câu chữ cho từng lý do; nút "Tôi đã nhập xong" gọi <code>deviceJobContinue</code> với đúng job; lỗi <code>not_waiting</code> hiện ra, không im lặng.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td>
+        <td><b>Ghi được popup và tab mới.</b> Khi tab đang ghi (hoặc popup của nó) mở tab con, extension gắn debugger vào tab con, ghi bước <code>new_page</code> với địa chỉ nó dừng ở, và các bước sau mang <code>page_index</code> của tab đó. Tab con đóng ⇒ ghi <code>close_page</code> nếu nó đã được ghi nhận. Tab do thứ khác mở thì bỏ qua. Mất kết nối của popup không dừng cả bản ghi.</td>
+        <td>Test (<code>record-popup.test.ts</code>): popup được ghi thành <code>new_page</code> kèm địa chỉ, các bước của nó mang <code>page_index</code>, đóng popup ghi <code>close_page</code>; popup đã dừng trước khi debugger gắn vào thì lấy địa chỉ từ frame tree; popup còn trống không bị ghi và không có <code>close_page</code>; bước mở popup nằm sau ranh giới đăng nhập, mã của popup nằm trong phần chạy lại. Việc chỉ gắn tab có opener là tab đang ghi (hoặc popup của nó) nằm ở <code>sw.ts::onTabCreated</code> và chưa có test riêng (xem T-10).</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td>
+        <td><b>Chạy lại được popup, chỉ trong origin đã ghi.</b> Extension bỏ việc từ chối <code>new_page</code> / <code>close_page</code> ở đầu bản ghi. Với <code>new_page</code>, extension chờ tab con, đọc origin nó dừng ở, và chỉ điều khiển nếu origin nằm trong tập origin của các bước <code>navigate</code> / <code>new_page</code> (đã thay <code>${X}</code>). Tab con chưa rời <code>about:blank</code> trong hạn bước, hoặc ở origin lạ ⇒ tháo ra và trả <code>new_page_origin_denied</code>. Host kiểm cùng các URL đó với danh sách cho phép của job trước khi job bắt đầu (<code>web_scope.rs</code>).</td>
+        <td>Test (<code>replay-popup.test.ts</code>): popup đúng origin được điều khiển; popup lạ ⇒ <code>new_page_origin_denied</code> với <code>failed_step_seq</code>; popup không mở ⇒ <code>step_&lt;n&gt;_popup_not_opened</code>. Test host (<code>web_scope_tests.rs</code>): bản ghi có popup tới origin ngoài danh sách bị từ chối trước khi chạy; popup không có <code>url</code> bị từ chối chứ không bị bỏ qua.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td>
+        <td><b>Việc thứ hai chờ lượt, không thất bại <code>busy</code>.</b> Mọi job cần trình duyệt (và <code>record_web</code>) lấy một lượt trên profile slot của nó trước khi chạy. Cùng slot ⇒ lần lượt theo thứ tự đến. Khác slot ⇒ chạy song song như trước. Lượt được giữ suốt job, kể cả khi job dừng chờ người xác nhận hoặc chờ mã.</td>
+        <td>Test host (<code>job_queue.rs</code>): hai job cùng slot ⇒ job sau <code>Waiting</code> đến khi job trước thả lượt; hai slot khác nhau ⇒ cả hai <code>Running</code>; thả lượt ⇒ job kế tiếp chạy. Test <code>a_job_the_host_does_not_hold_is_unknown</code> cho đường <code>device_job_continue</code> với job lạ.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td>
+        <td><b>Hàng đợi có giới hạn và hết hạn thì nói rõ.</b> Tối đa 5 job chờ mỗi slot; job thứ sáu ⇒ <code>queue_full</code>. Không job nào chờ quá 10 phút hoặc quá <code>timeout_at</code> của nó ⇒ <code>queue_timeout</code>. Cả hai là lý do dừng người dùng xử lý được bằng "Chạy lại", kèm thông báo nêu tên bước và trang.</td>
+        <td>Test host: job vượt giới hạn ⇒ <code>queue_full</code>; job chờ quá hạn ⇒ <code>queue_timeout</code> và rời hàng; thông báo (<code>queue_notice</code>) khác nhau cho hai lý do. Test webview: cả hai lý do hiện nút "Chạy lại".</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td>
+        <td><b>Người dùng thấy máy đang làm gì.</b> Thẻ "Việc trên máy này" liệt kê job đang chạy và job đang chờ cho máy này, lấy từ danh sách host giữ trong bộ nhớ (<code>device_queue</code>), không gọi core, và đọc lại định kỳ. Danh sách rỗng ⇒ thẻ ẩn. Lỗi đọc ⇒ danh sách rỗng, không hiện dòng cũ như thể còn đúng.</td>
+        <td>Test (<code>queueCard.test.tsx</code>): thẻ hiện số "đang làm / đang chờ" đúng với danh sách; đọc lại sau <code>QUEUE_POLL_MS</code>; <code>deviceQueue</code> lỗi ⇒ thẻ ẩn; job dừng chờ mã hiện câu "Cowork không đọc, không lưu mã".</td>
+        <td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng OTP giữa luồng</h3>
+    <div class="flow">
+      <div class="fnode act"><span class="t">Extension</span><span class="d">Gặp ô mã sau ranh giới đăng nhập hoặc <code>wait_manual</code>; dừng tại bước đó, giữ debugger</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode"><span class="t">Host</span><span class="d">Trang thái "chờ mã"; thông báo hệ điều hành; giữ lượt hàng đợi</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode"><span class="t">Người dùng</span><span class="d">Gõ mã vào trang; bấm "Tôi đã nhập xong"</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t"><code>replay.continue</code></span><span class="d">Extension chạy tiếp từ bước dừng</span></div>
+    </div>
+    <div class="flabel">Quá hạn giữ phiên</div>
+    <div class="flow">
+      <div class="fnode warn"><span class="t">Extension</span><span class="d">Trả <code>manual_input_required</code></span></div>
+      <span class="farrow">→</span>
+      <div class="fnode"><span class="t">Host</span><span class="d">Báo job dừng với <code>degrade_reason</code> cùng tên</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">Server</span><span class="d">Lý do chạy lại được; người dùng bấm "Chạy lại"</span></div>
+    </div>
+
+    <h3>Hàng đợi</h3>
+    <div class="flow">
+      <div class="fnode"><span class="t">Job đến</span><span class="d">Cần trình duyệt hoặc <code>record_web</code></span></div>
+      <span class="farrow">→</span>
+      <div class="fnode act"><span class="t"><code>JobQueue.acquire</code></span><span class="d">Một semaphore mỗi <code>ProfileSlot</code>; chờ tối đa 10 phút hoặc tới <code>timeout_at</code></span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t"><code>Turn</code></span><span class="d">Giữ suốt job; thả khi job kết thúc hoặc task bị huỷ</span></div>
+    </div>
+    <div class="legend"><span class="l-accent">Mới</span><span class="l-ok">Chạy tiếp</span><span class="l-warn">Dừng chờ</span></div>
+
+    <h3>Thay đổi theo lớp</h3>
+    <table>
+      <tr><th>Lớp</th><th>Thay đổi</th></tr>
+      <tr><td>Extension, ghi</td><td><code>record.ts</code> có <code>addPage</code> / <code>closePage</code>; <code>sw.ts</code> nghe <code>chrome.tabs.onCreated</code> và gắn popup của tab đang ghi. Script chèn vào trang chuyển sang <code>record-source.ts</code>, các kiểu và hằng số khôi phục chuyển sang <code>sw-live.ts</code> (giữ file dưới ngưỡng 500 dòng; tên cũ vẫn được re-export).</td></tr>
+      <tr><td>Extension, chạy lại</td><td><code>replay-pages.ts</code> (<code>askPerson</code>, <code>openPopup</code>, <code>fieldPresent</code>); <code>replay-act.ts</code>; <code>steps.ts::allowedPageOrigins</code>; <code>replay-job.ts</code> thêm <code>replay.continue</code>.</td></tr>
+      <tr><td>Host</td><td>Mới <code>job_queue.rs</code> (<code>JobQueue</code>, <code>Turn</code>, <code>ItemState</code>, lệnh <code>device_queue</code> và <code>device_job_continue</code>); <code>job_kinds.rs</code> lấy lượt trước khi chạy; <code>jobs.rs</code> thêm outcome <code>ManualInputRequired</code>; <code>jobs/notice.rs</code> thêm <code>manual_input_notice</code> và <code>queue_notice</code>; <code>web_scope.rs</code> kiểm URL popup.</td></tr>
+      <tr><td>Webview</td><td>Mới <code>QueueCard.tsx</code> và <code>ipcQueue.ts</code> (re-export từ <code>ipc.ts</code> để <code>ipc.ts</code> dưới ngưỡng); <code>machine.ts</code> thêm câu chữ; <code>LoginPrompt.tsx</code> nhận ba lý do mới; <code>MachinePanel.tsx</code> gắn thẻ.</td></tr>
+      <tr><td>Server</td><td>Mới <code>services/runtime/devices/job_reasons.py</code> (<code>DEGRADE_MANUAL_INPUT_REQUIRED</code>, <code>DEGRADE_QUEUE_TIMEOUT</code>, <code>DEGRADE_QUEUE_FULL</code>, <code>PARKED_REASONS</code>); <code>jobs.py</code> hợp chúng vào <code>RESOLVABLE_DEGRADE_REASONS</code>; <code>_edge_outcome.py</code> map <code>manual_input_required</code> sang trạng thái chờ của lượt chạy.</td></tr>
+    </table>
+
+    <h3>Data model / API changes</h3>
+    <p>Không đổi <code>RECORDED_STEP_SCHEMA</code> hay hợp đồng REST/OpenAPI. Thêm ba giá trị <code>degrade_reason</code> (chuỗi tự do hiện có), hai lệnh IPC nội bộ giữa webview và host (<code>device_queue</code>, <code>device_job_continue</code>, có file permission riêng trong <code>src-tauri/permissions/autogenerated</code>) và thông điệp <code>replay.continue</code> giữa host và extension. Extension và host nâng cấp cùng bản Cowork; server chỉ cần biết ba lý do mới để cho phép "Chạy lại".</p>
+
+    <h3>Rủi ro và giới hạn đã biết</h3>
+    <ul>
+      <li><b>Giữ chỗ lâu hơn hạn chờ.</b> Phiên dừng chờ mã (tối đa 14 phút) hoặc chờ duyệt (tối đa 15 phút, R-13) giữ lượt, nhưng một job xếp sau chỉ chờ tối đa 10 phút. Job xếp sau một phiên bị dừng lâu sẽ hết hạn với <code>queue_timeout</code>. Người dùng thấy lý do rõ và "Chạy lại" được. Không đổi trong spec này.</li>
+      <li><b>Không bỏ được job đang chờ khỏi hàng.</b> Job rời hàng khi đến lượt hoặc hết hạn (OQ-3).</li>
+      <li><b>Thứ tự theo lượt đến.</b> Một job theo lịch đến trước sẽ chạy trước việc người dùng vừa bấm (OQ-1).</li>
+      <li><b>Kiểm trên máy thật.</b> Hành vi popup trên cổng ngân hàng và cổng thuế, và nhận diện ô OTP của từng trang, chưa được đo ngoài test có giả lập CDP.</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Extension: dừng chờ người, <code>replay.continue</code>, <code>manual_input_required</code> (R-1, R-2)</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-2</td><td>Extension: ghi popup (<code>addPage</code>, <code>onTabCreated</code>) (R-4)</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-3</td><td>Extension: chạy lại popup có kiểm origin (R-5)</td><td>M</td><td>T-1</td><td>✅</td></tr>
+      <tr><td>T-4</td><td>Host: <code>job_queue.rs</code>, lấy lượt trong <code>job_kinds.rs</code>, lệnh IPC và permission (R-6, R-7)</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-5</td><td>Host: outcome, thông báo, <code>web_scope.rs</code> cho popup (R-2, R-3, R-5)</td><td>M</td><td>T-1</td><td>✅</td></tr>
+      <tr><td>T-6</td><td>Webview: <code>QueueCard</code>, câu chữ, <code>LoginPrompt</code> (R-3, R-8)</td><td>M</td><td>T-4</td><td>✅</td></tr>
+      <tr><td>T-7</td><td>Server: <code>job_reasons.py</code>, <code>RESOLVABLE_DEGRADE_REASONS</code>, <code>_edge_outcome.py</code> (R-2)</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-8</td><td>Tách file để giữ ngưỡng kích thước: <code>record-source.ts</code>, <code>sw-live.ts</code>, <code>replay-pages.ts</code>, <code>replay-act.ts</code>, <code>ipcQueue.ts</code></td><td>M</td><td>T-1…T-7</td><td>✅</td></tr>
+      <tr><td>T-9</td><td>Kiểm cục bộ: extension, webview, pytest thuần, <code>cowork-tauri-checks</code> (Docker)</td><td>M</td><td>T-8</td><td>🔄</td></tr>
+      <tr><td>T-10</td><td>Thử trên Windows với bản build kênh <code>ci</code> (kịch bản ở Verification)</td><td>Owner</td><td>T-9</td><td>⬜</td></tr>
+      <tr><td>T-11</td><td>Chạy test cần Postgres bằng <code>scripts/test-eks.sh</code></td><td>Owner</td><td>T-9</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><b>R-1, R-2:</b> <code>apps/cowork-extension/tests/replay-person.test.ts</code>; <code>jobs.rs</code> (<code>a_code_nobody_typed_is_its_own_outcome_not_a_login</code>); <code>services/tests/test_edge_degrade_reasons_cowork.py</code>.</li>
+      <li><b>R-3, R-8:</b> <code>apps/cowork/src/ui/queueCard.test.tsx</code>, <code>panels.test.tsx</code>, <code>teachLinks.test.tsx</code>; <code>jobs.rs</code> (<code>the_notices_name_the_site_and_the_step_and_never_a_code</code>).</li>
+      <li><b>R-4:</b> <code>apps/cowork-extension/tests/record-popup.test.ts</code>.</li>
+      <li><b>R-5:</b> <code>apps/cowork-extension/tests/replay-popup.test.ts</code>; <code>apps/cowork/src-tauri/src/web_scope_tests.rs</code>.</li>
+      <li><b>R-6, R-7:</b> các test trong <code>job_queue.rs</code>.</li>
+    </ul>
+    <h3>Kịch bản thử trên máy Windows (T-10)</h3>
+    <ol>
+      <li>Trang mẫu có popup: ghi quy trình mở popup rồi thao tác trong đó ⇒ bản ghi có <code>new_page</code> và các bước <code>page_index</code> &gt; 0; chạy lại ⇒ popup được điều khiển.</li>
+      <li>Popup đi tới origin lạ ⇒ lượt chạy dừng với <code>new_page_origin_denied</code>.</li>
+      <li>Trang hỏi mã sau đăng nhập ⇒ lượt chạy dừng, hiện "Cần anh chị nhập mã", có thông báo hệ điều hành không chứa mã; gõ mã vào trang rồi bấm "Tôi đã nhập xong" ⇒ chạy tiếp.</li>
+      <li>Không bấm gì quá hạn giữ phiên ⇒ job dừng với <code>manual_input_required</code> và "Chạy lại" chạy được.</li>
+      <li>Hai job cùng profile gần nhau ⇒ job sau hiện trong thẻ "Việc trên máy này" là đang chờ, rồi tự chạy khi job trước xong; không có <code>step_failed:busy</code>.</li>
+      <li>Sáu job cùng lúc ⇒ job thứ sáu dừng <code>queue_full</code>.</li>
+    </ol>
+    <p class="muted">Điều kiện: bản Cowork build từ nhánh này (kênh <code>ci</code>, chưa ký) và extension nạp từ <code>apps/cowork-extension/dist</code>. Trên server <code>ci</code> chưa có ba lý do mới, nên bước 4 chỉ kiểm được đầy đủ sau khi server deploy.</p>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <p class="muted">Các ý dưới đây có trong đề xuất ban đầu và chủ dự án đã chọn cắt khỏi phạm vi này (2026-12-04). Mỗi ý có thể làm ở spec hoặc MR sau.</p>
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Ưu tiên việc người dùng bấm tay hơn việc theo lịch. Cần server ghi nguồn kích hoạt vào payload job (hiện <code>EdgeJob</code> không có).</td><td>Cắt. Hàng đợi theo thứ tự đến.</td><td>2026-12-04</td></tr>
+      <tr><td>OQ-2</td><td>Giới hạn <code>max_parallel_profiles</code> trong policy pack (đề xuất 2).</td><td>Cắt. Các profile khác nhau đã chạy song song từ trước, nên không có hồi quy.</td><td>2026-12-04</td></tr>
+      <tr><td>OQ-3</td><td>Nút "Bỏ khỏi hàng chờ" và hiện vị trí "chờ #n, khoảng N phút".</td><td>Cắt.</td><td>2026-12-04</td></tr>
+      <tr><td>OQ-4</td><td>Nút "Mở tab Chrome" và bộ đếm "còn mm:ss" trên thẻ job dừng chờ mã.</td><td>Cắt.</td><td>2026-12-04</td></tr>
+      <tr><td>OQ-5</td><td>Ghi sẵn bước <code>wait_manual {reason:"otp"}</code> lúc ghi thay vì nhận ra ô mã lúc chạy lại.</td><td>Cắt. Nhận ra lúc chạy lại cũng áp dụng cho các bản ghi cũ.</td><td>2026-12-04</td></tr>
+      <tr><td>OQ-6</td><td>Gửi <code>progress {state:"queued", position}</code> lên server để Portal thấy job đang xếp hàng.</td><td>Cắt. Danh sách chỉ nằm ở host (R-8).</td><td>2026-12-04</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Đề xuất: <code>cowork-de-xuat</code>, mục 1 và mục 2 (ngoài repo).</li>
+      <li><a href="mcp-enablement.html">mcp-enablement</a> R-13 (dừng và chạy tiếp, giữ phiên 15 phút).</li>
+      <li><a href="cowork-extension-assist.html">cowork-extension-assist</a>, <a href="cowork-recording-reliability.html">cowork-recording-reliability</a>, <a href="cowork-windows.html">cowork-windows</a>.</li>
+      <li><code>apps/cowork-extension/README.md</code> (hợp đồng recorded step với server) và <code>apps/cowork/README.md</code> (bất biến IPC).</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — chưa review</h3>
+    <p class="muted">Chờ chủ dự án đọc và gõ <code>approve spec cowork-otp-popup-queue</code>.</p>
+  </section>
+</div>
+</body>
+</html>

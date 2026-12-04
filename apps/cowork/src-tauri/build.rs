@@ -63,6 +63,8 @@ fn main() {
             "device_unlink",
             "device_jobs_waiting",
             "device_job_retry",
+            "device_job_continue",
+            "device_queue",
             "record_start",
             "record_stop",
             "record_save",

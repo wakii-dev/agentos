@@ -38,6 +38,7 @@ export const HOST_MESSAGE_TYPES = [
   "record.start",
   "record.stop",
   "probe.start",
+  "replay.continue",
 ] as const;
 
 /**
