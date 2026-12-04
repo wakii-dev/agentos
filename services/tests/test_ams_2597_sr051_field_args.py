@@ -80,7 +80,7 @@ def test_region_insurance_is_a_dsms_code(ksnh, code):
 def test_a_region_insurance_outside_the_list_is_missing(bad):
     got = _shop_value(given={**_VALUE, "regionInsurance": bad})
     assert got["ready"] == 0 and "regionInsurance" in got["missing"]
-    assert "regionInsurance" not in got["value"] and "Vùng BH" in got["missing_text"]
+    assert "regionInsurance" not in got["value"] and "Vùng bảo hiểm (regionInsurance)" in got["missing_text"]
 
 
 def test_a_ticket_value_is_turned_into_the_code_too():
@@ -192,7 +192,7 @@ def test_the_new_write_definitions_are_pinned_and_the_old_ones_are_not():
 
 
 def test_sr_05_1_is_bumped_for_the_write_contract():
-    assert _workflow("wf_ams_sr_05_1")["version"] == "1.9.2"  # 1.5.6: #2585, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng
+    assert _workflow("wf_ams_sr_05_1")["version"] == "1.9.3"  # 1.5.6: #2585, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng
 
 
 def test_shop_scope_is_the_string_1_or_0_the_tool_takes():

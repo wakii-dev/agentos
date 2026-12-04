@@ -281,9 +281,14 @@ async def _suggested(store: Any, entry: Mapping[str, Any], run: Mapping[str, Any
 
 def merge_suggested(suggested: list[Choice], others: list[Choice]
                     ) -> list[tuple[Choice, bool]]:
-    """Suggestions first (marked ``True``), then the other choices not already listed."""
+    """Suggestions first (marked ``True``), then the other choices not already listed. A
+    suggestion that is only a code (label == value, e.g. a ``suggested`` ``${ref}``) takes the
+    name the source gives the same value (#2672: «80002» ⇒ «Kho tổng Hà Nội»): the source row
+    was dropped as a duplicate, so its name never reached the card."""
+    named = {c.value: c for c in others if c.label and c.label != c.value}
     seen = {c.value for c in suggested}
-    return [(c, True) for c in suggested] + [(c, False) for c in others if c.value not in seen]
+    out = [(named.get(c.value, c) if c.label == c.value else c, True) for c in suggested]
+    return out + [(c, False) for c in others if c.value not in seen]
 
 
 async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,

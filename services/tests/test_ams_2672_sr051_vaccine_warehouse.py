@@ -48,7 +48,7 @@ def _derive(step_id: str, row: dict) -> dict:
 
 def test_version_table_card_and_write_arguments():
     pack = _pack()
-    assert _workflow("wf_ams_sr_05_1")["version"] == "1.9.2"
+    assert _workflow("wf_ams_sr_05_1")["version"] == "1.9.3"
     table = next(t for t in pack["tables"] if t["name"] == "dsms_warehouse_ho_vaccine")
     assert [(r["code"], r["name"]) for r in table["rows"]] == [
         ("57000", "Kho tổng Vaccine Miền Nam"), ("57002", "Kho tổng Vaccine Hà Nội")]
@@ -60,7 +60,7 @@ def test_version_table_card_and_write_arguments():
     names = [e["name"] for e in steps["s02_approval"]["editable_inputs"] if isinstance(e, dict)]
     assert names.index("warehouse_ho_vaccine") == names.index("warehouse_ho_mrp") + 1
     inp = next(i for i in _workflow("wf_ams_sr_05_1")["definition"]["inputs"] if i["name"] == "warehouse_ho_vaccine")
-    assert (inp["required"], inp["type"], inp["label"]) == (False, "string", "Kho tổng Vaccine")
+    assert (inp["required"], inp["type"], inp["label"]) == (False, "string", "Thuộc kho tổng Vaccine (wareHouseHOVaccine)")
     for sid in ("s05_create_dsms_shop", "s04e_update_dsms_shop"):
         assert steps[sid]["params"][F] == "${item.value.wareHouseHOVaccine?}"  # optional ⇒ dropped when empty
     pins = {s["skill_ref"]["skill_id"]: s["skill_ref"]["version"] for s in steps.values() if "skill_ref" in s}
@@ -75,9 +75,9 @@ def test_a_vaccine_row_carries_its_code_and_a_pharmacy_row_has_none():
     assert [k.get(F) for k in got["ksnh_list"]] == ["57002", None]  # the blank cell of 89991 is no value
     vx = _shop_value(shop_code="58991", ksnh=got["ksnh_list"][0], ksnh_rows=2)
     assert vx["value"][F] == "57002" and vx["sug_warehouse_ho_vaccine"] == ["57002"]
-    assert "Kho tổng Vaccine: 57002" in vx["card_text"] and F not in vx["missing"]
+    assert "Thuộc kho tổng Vaccine (wareHouseHOVaccine): 57002" in vx["card_text"] and F not in vx["missing"]
     lc = _shop_value(shop_code="89991", ksnh=got["ksnh_list"][1], ksnh_rows=2)
-    assert F not in lc["value"] and lc["sug_warehouse_ho_vaccine"] == [] and "Kho tổng Vaccine" not in lc["card_text"]
+    assert F not in lc["value"] and lc["sug_warehouse_ho_vaccine"] == [] and "wareHouseHOVaccine" not in lc["card_text"]
 
 
 def test_the_card_value_wins_and_is_trimmed():
@@ -90,7 +90,7 @@ def test_the_card_value_wins_and_is_trimmed():
 def test_a_code_outside_the_list_is_missing_not_dropped(bad):
     got = _shop_value(given=dict(_VALUE), e_wareHouseHOVaccine=bad)
     assert got["ready"] == 0 and F in got["missing"] and F not in got["value"]
-    assert "Kho tổng Vaccine (giá trị không có trong danh mục DSMS)" in got["missing_text"]
+    assert "Thuộc kho tổng Vaccine (wareHouseHOVaccine) (giá trị không có trong danh mục DSMS)" in got["missing_text"]
 
 
 def test_an_update_keeps_the_vaccine_warehouse_the_shop_already_has():
