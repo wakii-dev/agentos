@@ -92,7 +92,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.0.0" and shipped["status"] == "published"
+    assert shipped["version"] == "2.0.1" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_18_1.jsonl"
     got = [s["id"] for s in shipped["definition"]["steps"]]
@@ -213,7 +213,7 @@ def test_the_w1_gate_rows_are_image_lcv_tcqg_and_shop_four_separate_rows():
     rows = {r["field"]: r for r in _rules()}
     assert list(rows) == ["image", "lcv_code", "tcqg_code", "shop_code"]
     assert rows["image"]["source"] == "image_attachment"
-    assert rows["lcv_code"]["pattern"] == "(?<![a-z0-9])lp\\d{18}(?!\\d)"
+    assert rows["lcv_code"]["pattern"] == "(?<![a-z0-9])lp\\d{7,18}(?!\\d)"
     assert rows["tcqg_code"]["pattern"] == "(?<!\\d)\\d{15}(?!\\d)"  # digit-boundaried TCQG, no alternation
 def _s00b_row(text: str, rules: list[dict] | None = None, **kw) -> dict:
     lit = _literal_row("s00b_ticket_facts")
@@ -334,6 +334,7 @@ def _s02d(verdict: str, **kw) -> dict:
     row = {"bad_kinds": ["mã TCQG"], "evidence_filename": "vac-customer-check-run_0123456789abcdef.png",
            "evidence_ref": "minio://golden/run_1/vac-customer-check-run_0123456789abcdef.png", "lcv_checked": 1, "tcqg_checked": 1,
            "missing_text": "ảnh đính kèm", "reporter_name": "sangpt19",
+           "lcv_pattern": next(r["pattern"] for r in _rules() if r["field"] == "lcv_code"),  # s00b reads it from the gate row (#2398)
            "request_text": f"Khách {LCV}, mã TCQG {T1}, nhờ dự án lấy log thao tác gỡ mã", "ticket_unread": 0, "verdict": verdict}
     return _derive("s02d_ticket_text", {**row, **kw})
 
@@ -366,6 +367,11 @@ def test_matched_goes_to_the_project_team_with_pl_vaccine_the_team_the_image_and
     assert "Yêu cầu theo ticket" in _s02d("matched", request_text=f"Shop 58032, khách {LCV}")["ticket_note"]  # a shop code stays
 
 
+@pytest.mark.parametrize("lcv", ["LP5842266", "LP584226611", LCV])
+def test_the_ticket_note_masks_the_lcv_with_the_pattern_of_the_gate_row_7_to_18_digits(lcv):  # #2730
+    note = _s02d("matched", request_text=f"Khách {lcv}, mã TCQG {T1}, nhờ dự án lấy log")["ticket_note"]
+    assert "(mã trên ticket)" in note and lcv not in note and "Yêu cầu theo ticket" in note
+    assert "Yêu cầu theo ticket" not in _s02d("matched", request_text=f"Khách:{lcv}")["ticket_note"]  # stuck to a word ⇒ line dropped
 @pytest.mark.parametrize("verdict, kinds, what", [
     ("mismatch", ["mã TCQG"], "mã TCQG"), ("mismatch", ["mã LCV"], "mã LCV"), ("mismatch", ["mã LCV", "mã TCQG"], "mã LCV và mã TCQG"),
 ])
@@ -458,7 +464,7 @@ def test_the_pack_keeps_the_other_servers_and_the_jira_confluence_entry_other_wo
     servers = {s["server_key"] for s in pack["mcp_servers"]}
     assert {SERVER, "jira-requester-read", "jira-confluence", "rsa-vaccine"} <= servers  # the pack-level entry stays: other UCs use it
     assert f"workflow:{WF}" in pack["intent_labels"] and pack["pack_version"] == "1.0.0"
-    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.0.0"]
+    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.0.1"]
     for other in ("wf_ams_sr_18_2", "wf_ams_sr_14_1", "wf_ams_sr_04_2", "wf_ams_sr_15_1"):
         assert _wf(pack, other)["id"] == other  # neighbours untouched
 

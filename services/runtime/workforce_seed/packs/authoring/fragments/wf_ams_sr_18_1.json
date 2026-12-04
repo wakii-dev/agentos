@@ -6,7 +6,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_18_1",
-    "version": "2.0.0",
+    "version": "2.0.1",
     "status": "published",
     "domain": "ams",
     "name": "SR-18.1 - Hỗ trợ cập nhật thông tin khách hàng",
@@ -1077,6 +1077,7 @@
                 "evidence_filename": "vac-customer-check-${run_id}.png",
                 "evidence_ref": "${s02c_evidence.items.0.report.ref?}",
                 "lcv_checked": "${s01b_customer_facts.rows_derived.0.lcv_checked}",
+                "lcv_pattern": "${s00b_ticket_facts.rows_derived.0.lcv_pattern}",
                 "missing_text": "${s00b_ticket_facts.rows_derived.0.missing_text}",
                 "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
                 "request_text": "${s00b_ticket_facts.rows_derived.0.request_text?}",
@@ -1138,12 +1139,16 @@
                 "expr": "[{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(col['evidence_ref']) != '' and col['verdict'] in ['matched', 'mismatch'] else []"
               },
               {
+                "as": "lcv_mask",
+                "expr": "col['lcv_pattern'] if col['lcv_pattern'] else '(?!)'"
+              },
+              {
                 "as": "request_words",
-                "expr": "join_text(['(mã trên ticket)' if regex_match(fold_text(w), '^\\\\W*(?:lp[0-9]{18}|[0-9]{15})\\\\W*$') else w for w in split_text(cell_text(col['request_text']), ' ') if w != ''], ' ')"
+                "expr": "join_text(['(mã trên ticket)' if regex_match(fold_text(w), '^\\\\W*(?:' + col['lcv_mask'] + '|[0-9]{15})\\\\W*$') else w for w in split_text(cell_text(col['request_text']), ' ') if w != ''], ' ')"
               },
               {
                 "as": "request_clean",
-                "expr": "'' if regex_findall(fold_text(col['request_words']), 'lp[0-9]{18}|[0-9]{9,}') else col['request_words']"
+                "expr": "'' if regex_findall(fold_text(col['request_words']), col['lcv_mask'] + '|[0-9]{9,}') else col['request_words']"
               },
               {
                 "as": "ticket_note",

@@ -123,7 +123,23 @@ def test_a_tcqg_pattern_is_silent_inside_the_23_digit_so_and_the_19_digit_oa_and
     assert _missing(_check(summary, with_so, attachments=att)) == ["tcqg_code"]
     assert _missing(_check(summary, _form("58075", f"Mã LCV: {LP}", oa=OA19), attachments=att)) == ["tcqg_code"]
     assert _missing(_check(summary, _form("58075", f"Mã LCV: {LP} - {T1}9"), attachments=att)) == ["tcqg_code"]  # 16 digits
-    assert _missing(_check(summary, _form("58075", f"mã LP58184176189563457 thiếu một số - {T1}"), attachments=att)) == ["lcv_code"]
+    assert _missing(_check(summary, _form("58075", f"mã LP581841 thiếu số - {T1}"), attachments=att)) == ["lcv_code"]  # 6 digits (#2730)
+# ── #2730: mã LCV = LP + 7..18 chữ số (RSA VAC CI dùng 7 số, ticket PROD 18 số) ─────────────────────────────────────────
+LP7 = "LP5842266"  # LP + 7 digits (synthetic, RSA VAC CI shape)
+def _with_lcv(lcv):
+    return _check("[58075] Gỡ mã TCQG trên profile KH", _form("58075", f"Gỡ mã TCQG trên profile KH - Mã LCV: {lcv} - Mã TCQG: {T1}"))
+def test_a_7_digit_lcv_code_with_tcqg_shop_and_image_passes_the_gate():
+    out = _with_lcv(LP7)
+    assert out["complete"] == 1 and _missing(out) == [], out["missing_text"]
+@pytest.mark.parametrize("digits", [7, 12, 18])
+def test_lp_with_7_to_18_digits_counts_as_the_lcv_code(digits):
+    assert _missing(_with_lcv("LP" + "5" * digits)) == []
+@pytest.mark.parametrize("lcv", ["LP584226", "LP" + "5" * 19, "XLP5842266", "1LP5842266"])
+def test_lp_with_6_or_19_digits_or_a_glued_prefix_is_not_the_lcv_code(lcv):
+    assert _missing(_with_lcv(lcv)) == ["lcv_code"]
+def test_a_15_digit_tcqg_next_to_a_7_digit_lcv_is_still_read_as_tcqg_only():
+    assert _missing(_with_lcv(LP7)) == [] and _missing(_check("[58075] Gỡ mã", _form("58075", f"Mã LCV: {LP7}"))) == ["tcqg_code"]
+
 def test_the_ask_texts_do_not_match_their_own_pattern_so_asking_never_satisfies_the_gate():
     from services.runtime.text_utils import strip_accents_vi
     for r in (r for r in _rows("ams_required_fields") if r["use_case"] == UC and r["pattern"]):
@@ -212,8 +228,8 @@ def test_sr181_is_monitor_first_and_routes_to_its_workflow():
 def test_versions_follow_the_changed_tables():
     pack = _pack()
     versions = {t["name"]: t["version"] for t in pack["tables"]}
-    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.9.0", "1.32.0", "1.37.0")
-    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.94.0"
+    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.10.0", "1.32.0", "1.37.0")
+    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.95.0"
 
 
 def test_w1_01_republishes_above_ci_so_long_chau_binds_our_keywords_table():
