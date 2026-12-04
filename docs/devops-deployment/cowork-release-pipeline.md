@@ -240,7 +240,7 @@ Hai job riêng, không có uat:
 
 Tên job phải kết thúc đúng như cột Job: bốn file `cowork-release-{ci,prod}` và `cowork-release-{ci,prod}-ios` từ chối job không phải của mình (`release_job_mismatch`). Pipeline from SCM, cùng repo, Build with Parameters như job macOS, không webhook. Agent `MacStudio-iOS-Agent`. Chỉ App Center: không feed S3, không khoá updater, không notary.
 
-Stage: `0 · source` → `1 · checks` (`cowork-tauri-checks.sh`) → `2 · build iOS` (`scripts/ci/cowork-ios-build.sh --channel ci|prod`, bind `MATCH_PASSWORD`, `post { always }` chạy `--cleanup`) → `3 · App Center` (`cowork-appcenter.sh` với `COWORK_APPCENTER_ARTIFACT=ios`, không credential; dry-run chỉ `--plan`). Artifact: `out/rai-cowork-<version>-ios.ipa`, `out/ios-build-evidence.json`, `out/appcenter-evidence.json`.
+Stage: `0 · source` → `1 · checks` (`cowork-tauri-checks.sh`) → `2 · build iOS` (`scripts/ci/cowork-ios-build.sh --channel ci|prod`, bind `MATCH_PASSWORD`, `post { always }` chạy `--cleanup`) → `3 · App Center` (`cowork-appcenter.sh` với `COWORK_APPCENTER_ARTIFACT=ios`, không credential; dry-run chỉ `--plan`). Artifact: `out/rai-cowork-<version>-ios.ipa`, `out/ios-build-evidence.json`, `out/appcenter-evidence.json`. Log của stage `3 · App Center` in request và response của từng lời gọi (method, URL, header, body; HTTP status, header, body), trừ pre-signed link (#2742).
 
 | Tham số | Mặc định | Ghi chú |
 |---|---|---|
