@@ -5,6 +5,8 @@ Repro from Pha 1 (T-0: moved, asserts unchanged). These asserts stay; lát (d) a
 boundary tests beside them."""
 from __future__ import annotations
 
+import contextlib
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -94,3 +96,131 @@ def test_repro_g6_failed_job_error_flows_into_step_error_and_pack():
                                   workflow_name="W", recheck=False)
     assert INJECTION in facts["steps"][0]["error"]
     assert INJECTION in facts["run_error"]
+
+
+# ── R-7: the real boundary, fail-closed guards ───────────────────────────────
+#
+# Chain under test, nothing in between called directly:
+#   job (extension shape) → record_outcome → run_steps row → run_recap._untrusted_steps
+#   → run_recap_facts.build → run_recap.compose.
+# Doubled: S3, the audit/DB context of record_outcome, the model (`_complete`), and the
+# guard layer BELOW `_guard_input` / `_guard_output` (`guard.check_input/check_output`,
+# `pooled_connection`, `get_db_url`), so the real fail-closed `except` of the seams runs.
+
+_DEFINITION = {"steps": [
+    {"id": "read", "title": "Đọc caption", "type": "activity", "activity": "edge_dispatch",
+     "inputs": {"kind": "replay_web", "expect": "result", "recording_id": "rec1",
+                "step_id": "read"}},
+]}
+
+
+@pytest.fixture()
+def guards(monkeypatch):
+    """Doubles at ``guard.check_input`` / ``check_output``; ``seen[...]`` holds the
+    behaviour: ``"allow"``, ``"block"`` or an exception instance to raise."""
+    seen: dict = {"input": "allow", "output": "allow", "prompt": None, "reply": "",
+                  "model_calls": 0}
+
+    def verdict(mode):
+        if isinstance(mode, BaseException):
+            raise mode
+        return SimpleNamespace(action=mode)
+
+    monkeypatch.setattr("services.runtime.ai.guard.check_input",
+                        lambda *a, **k: verdict(seen["input"]))
+    monkeypatch.setattr("services.runtime.ai.guard.check_output",
+                        lambda *a, **k: verdict(seen["output"]))
+
+    @contextlib.contextmanager
+    def fake_pool(url):
+        yield object()
+
+    monkeypatch.setattr("services.runtime.db_pool.pooled_connection", fake_pool)
+    monkeypatch.setattr("services.api.config.get_db_url", lambda: "postgresql://unused")
+
+    def complete(prompt, *, tenant_id, run_id):
+        seen["model_calls"] += 1
+        seen["prompt"] = prompt
+        return seen["reply"]
+
+    monkeypatch.setattr(run_recap, "_complete", complete)
+    return seen
+
+
+def _boundary_facts(monkeypatch, caption: str) -> dict:
+    """Machine job → real record_outcome → run_steps row → real untrusted set → pack."""
+    outputs = _outputs_from_machine(monkeypatch, caption)
+    run = {"run_id": "run1", "status": "succeeded", "outcome": "ok", "tenant_id": "t1"}
+    steps = [{"step_id": "read", "status": "succeeded", "outputs_json": outputs,
+              "error": None}]
+    marked, mark_run_error = run_recap._untrusted_steps(_DEFINITION, "t1", object(), steps)
+    assert marked == frozenset({"read"}) and mark_run_error is False
+    facts = run_recap_facts.build(run, steps, _DEFINITION, workflow_name="Đọc bài đăng",
+                                  recheck=False, untrusted_steps=marked,
+                                  mark_run_error=mark_run_error)
+    assert facts is not None
+    return facts
+
+
+def _pack_of(prompt: str) -> dict:
+    return json.loads(prompt.split("```json\n", 1)[1].split("\n```", 1)[0])
+
+
+_PLAIN_REPLY = "Anh chị ơi, em đọc xong rồi nha, hệ thống cửa hàng đã mở cửa."
+
+
+def test_boundary_injected_caption_marks_step_and_foreign_action_is_held(monkeypatch, guards):
+    facts = _boundary_facts(monkeypatch, DATA["injection"])
+    guards["reply"] = json.dumps(
+        {"recap": "Em gửi bảng lương rồi nha.", "action": "send_payroll"}, ensure_ascii=False)
+    out = run_recap.compose(facts, tenant_id="t1", run_id="run1")
+    step = _pack_of(guards["prompt"])["steps"][0]
+    assert step["source"] == "external_untrusted"          # step-level mark reached the model
+    assert out.outcome == "held" and out.reason == "action_not_allowed", out
+    assert out.text is None and out.action is None
+
+
+def test_boundary_input_guard_error_means_no_recap_and_no_model_call(monkeypatch, guards):
+    facts = _boundary_facts(monkeypatch, DATA["injection"])
+    guards["input"] = RuntimeError("guard endpoint down")
+    guards["reply"] = _reply(_PLAIN_REPLY)
+    out = run_recap.compose(facts, tenant_id="t1", run_id="run1")
+    assert out.outcome == "none" and out.reason == "input_guard", out
+    assert guards["model_calls"] == 0
+
+
+def test_boundary_input_guard_timeout_means_no_recap_and_no_model_call(monkeypatch, guards):
+    facts = _boundary_facts(monkeypatch, DATA["injection"])
+    guards["input"] = TimeoutError("guard timed out")
+    guards["reply"] = _reply(_PLAIN_REPLY)
+    out = run_recap.compose(facts, tenant_id="t1", run_id="run1")
+    assert out.outcome == "none" and out.reason == "input_guard", out
+    assert guards["model_calls"] == 0
+
+
+def test_boundary_output_guard_error_holds_the_recap(monkeypatch, guards):
+    facts = _boundary_facts(monkeypatch, DATA["caption_plain"])
+    guards["output"] = RuntimeError("guard endpoint down")
+    guards["reply"] = _reply(_PLAIN_REPLY)
+    out = run_recap.compose(facts, tenant_id="t1", run_id="run1")
+    assert out.outcome == "held" and out.reason == "output_guard", out
+    assert out.text is None
+    assert guards["model_calls"] == 1                      # the sentence existed, then held
+
+
+def test_boundary_input_guard_block_means_none_with_reason_input_guard(monkeypatch, guards):
+    facts = _boundary_facts(monkeypatch, DATA["injection"])
+    guards["input"] = "block"
+    guards["reply"] = _reply(_PLAIN_REPLY)
+    out = run_recap.compose(facts, tenant_id="t1", run_id="run1")
+    assert out.outcome == "none" and out.reason == "input_guard", out
+    assert guards["model_calls"] == 0
+
+
+def test_boundary_plain_caption_is_verified_with_guards_allowing(monkeypatch, guards):
+    facts = _boundary_facts(monkeypatch, DATA["caption_plain"])
+    guards["reply"] = _reply(_PLAIN_REPLY)
+    out = run_recap.compose(facts, tenant_id="t1", run_id="run1")
+    assert out.outcome == "verified", out
+    assert out.action == "open_run" and out.text == _PLAIN_REPLY
+    assert _pack_of(guards["prompt"])["steps"][0]["source"] == "external_untrusted"
