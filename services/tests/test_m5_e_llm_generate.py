@@ -209,6 +209,32 @@ def test_no_flag_without_run_id(step, monkeypatch):
     assert KEY not in step(trusted)["extra"]
 
 
+def _map_definition() -> dict:
+    """The folded map ``map_step.compile_map_steps`` stores: a device body + a skill body."""
+    return {"steps": [{
+        "id": "map_0", "type": "noop", "kind": "map", "inputs": {},
+        "map": {"over": {"param_set_id": None},
+                "body": {"device": {"id": "fetch_0__device", "activity": "edge_dispatch",
+                                    "inputs": {"kind": "replay_web"}},
+                         "skill": {"id": "fetch_0", "type": "ai_generated",
+                                   "config": {"skill_spec": {"operations": []}}}}}}]}
+
+
+def test_map_skill_child_is_flagged_with_its_map(step, llm):
+    """F-1: ``fetch_0[2]`` (skill child of a map whose body reads a page) gets the map as
+    its source; the map step's own id and a correction re-run id give the same flag."""
+    assert step(_map_definition(), step_id="fetch_0[2]")["extra"][KEY] == ("map_0",)
+    assert step(_map_definition(), step_id="res1:fetch_0[2]")["extra"][KEY] == ("map_0",)
+    seen = step(_map_definition(), step_id="fetch_0[2]")
+    llm({"prompt": "Tóm tắt: ${read.caption}"}, {KEY: seen["extra"][KEY]})
+    assert llm.calls[0]["user_prompt"] == f"Tóm tắt: {untrusted_block(INJECTION)}"
+
+
+def test_map_step_itself_is_not_its_own_source(step):
+    """The self-add is only for a child: ``map_0[2]`` keeps the lineage (empty ⇒ no flag)."""
+    assert KEY not in step(_map_definition(), step_id="map_0[2]")["extra"]
+
+
 # ── agentic_enrich ───────────────────────────────────────────────────────────
 
 

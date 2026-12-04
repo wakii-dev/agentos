@@ -200,7 +200,16 @@ def _untrusted_sources_of(store: Any, run_id: str, step_id: str,
             base = base_untrusted_id(definition, base.rsplit(":", 1)[1])
         if base not in ids:
             return (UNKNOWN_SOURCE,) if untrusted_sources(definition, zone_of) else ()
-        return untrusted_step_lineage(definition, base, zone_of)
+        lineage = untrusted_step_lineage(definition, base, zone_of)
+        # A skill child of a ``map`` whose body reads a page: its input row IS the map's
+        # output, but ``untrusted_step_lineage`` drops the step itself (lint/egress rely
+        # on that), so add the map back here (F-1).
+        raw = str(step_id).split("[", 1)[0]
+        if ":" in raw and raw not in ids:
+            raw = raw.rsplit(":", 1)[1]
+        if base != raw and base in untrusted_sources(definition, zone_of):
+            return tuple(sorted({*lineage, base}))
+        return lineage
     except Exception as exc:  # noqa: BLE001 - an unknown lineage wraps, never fails open
         logger.warning("untrusted flag: lineage lookup failed for run %s step %s: %s",
                        run_id, step_id, exc)
