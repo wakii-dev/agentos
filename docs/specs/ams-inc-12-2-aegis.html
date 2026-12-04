@@ -91,7 +91,14 @@
   <h1>INC-12.2 qua aegis: giao dịch thu hộ đã thu tiền nhưng Pending, chưa có kết quả cuối</h1>
   <div class="sub">
     Spec slug <code>ams-inc-12-2-aegis</code> · GitLab Issue <code>#2579</code> · Workflow mới <code>wf_ams_inc_12_2</code> (pack <code>ams-w3-finance-reconciliation</code>) · Born 2026-11-30 ·
-    <span class="gate">Bản nháp 12 (thêm nhánh INC-12.4 trên cùng workflow, cùng nguồn PIM <code>pis-portal</code>) — 03/12/2026 · chưa duyệt</span>
+    <span class="gate">Bản nháp 13 (khuôn comment kết luận mới cho INC-12.2 và INC-12.4, câu trích requester) — 04/12/2026 · chưa duyệt</span>
+  </div>
+
+  <div class="callout ok-box">
+    <b>Nháp 13 (04/12/2026) — khuôn comment:</b> theo Owner item 125 (<code>e3298</code>). Nền: Nháp 12 + <code>wf_ams_inc_12_2</code> <code>1.3.3</code> (<code>f4fd68a9</code>, MR <code>!1065</code>).
+    Nháp 13 <b>chỉ đổi câu chữ</b> comment kết luận của cả hai nhánh (§Design.11.12) và luật cắt câu trích requester (§Design.11.6).
+    <b>Không đổi:</b> luật kết luận, PL, Assignee, chuyển trạng thái, đích handoff, giới hạn 10 dòng / 4 bậc rút gọn <code>ticket_note ≤ 3.900</code>, che dãy ≥ 9 số, luật bỏ câu phủ định, ảnh bằng chứng (trừ câu nguồn rút gọn).
+    Phiên bản: <code>wf_ams_inc_12_2</code> <code>1.3.4</code>; không bảng nào đổi.
   </div>
 
   <div class="callout ok-box">
@@ -232,6 +239,19 @@
           <br>(4) Thu hộ (type 5) ở Đang xử lý (2) <b>hoặc Đã tạo (1)</b>, không mâu thuẫn ảnh ⇒ PL <code>ICT5</code>. <b>Bỏ</b> ngoại lệ Nháp 9 «trạng thái 1 + câu đã thu tiền ⇒ ICT2.1».
           <br>(5) Câu «đã thu tiền» của requester: không bắt buộc, chỉ trích vào ghi chú (OQ-6). (6) Không lấy SĐT / số hợp đồng.
           <br>(7) Khai W1: thêm dòng <code>INC-12.4</code> ở <code>ams_use_case_routes</code>, <code>ams_use_case_fields</code>, <code>ams_w3_conclusions</code>. (8) Phiên bản đề xuất <code>wf_ams_inc_12_2</code> <code>1.3.0</code> (OW-15). (9) Checklist E2E gồm 5 bài học của 12.2.
+          <br><span class="oqbadge">Chưa duyệt</span>
+        </td>
+      </tr>
+      <tr>
+        <td>2026-12-04</td>
+        <td>
+          <b>Bản nháp 13</b> (nền: Nháp 12, pack <code>1.3.3</code>) — khuôn comment kết luận theo Owner item 125 (<code>e3298</code>), áp dụng cả INC-12.2 và INC-12.4. Chỉ đổi câu chữ; luật không đổi.
+          <br>(1) Comment theo khuôn <b>*Kết quả* / *Đã kiểm* / bảng / *Kết luận*</b> như INC-12.1 <code>2.1.7</code> (§Design.11.12).
+          <br>(2) Bảng 5 cột: Mã giao dịch | Dịch vụ | Trạng thái trên PIM | Cập nhật gần nhất (giờ PIM) | Kết quả. Bỏ cột «Nhánh» và chữ «Khớp luật ICT5» (ghi «Chờ ICT5 xử lý»).
+          <br>(3) Câu trích requester chuyển vào «Đã kiểm». Bỏ câu lặp giờ cập nhật, rút gọn câu nguồn (comment và ảnh bằng chứng).
+          <br>(4) Các ca hỏi requester (W1-04), AMS chọn, mã không khớp (trạng thái kết thúc) dùng cùng khuôn, chỉ đổi câu Kết quả và Kết luận. Ca chưa tra được (<code>lookup_error</code>) vẫn 0 comment.
+          <br>(5) Câu trích requester (đã có ở <code>1.3.3</code>): lấy trọn câu, tên hệ thống thay bằng «màn giao dịch thu hộ online», dài hơn 160 ký tự thì cắt ở ranh giới từ + «…» (§Design.11.6).
+          <br>(6) Phiên bản <code>wf_ams_inc_12_2</code> <code>1.3.4</code>.
           <br><span class="oqbadge">Chưa duyệt</span>
         </td>
       </tr>
@@ -463,7 +483,7 @@
         <td>Golden: đúng 1 tệp bằng chứng khi chuyển giao; khẳng định chuỗi «PIM» có, chuỗi «RSA Ecom» không xuất hiện như nguồn đọc; <code>c124_ict5_paid_quote</code>.</td>
         <td><span class="pill p1">Must</span></td></tr>
       <tr><td><b>R-17</b></td>
-        <td><b>Dữ liệu cá nhân.</b> Giữ quyết định (h) và R-8: không SĐT, số hợp đồng, tên khách ở allowlist, đầu ra bước, bằng chứng, handoff. Câu trích của requester (R-16) che mọi dãy ≥ 9 chữ số và cắt 160 ký tự.</td>
+        <td><b>Dữ liệu cá nhân.</b> Giữ quyết định (h) và R-8: không SĐT, số hợp đồng, tên khách ở allowlist, đầu ra bước, bằng chứng, handoff. Câu trích của requester (R-16) che mọi dãy ≥ 9 chữ số và dài tối đa 160 ký tự (Nháp 13: cắt ở ranh giới từ + «…», §Design.11.6).</td>
         <td><code>pii: 0</code> trên toàn bộ golden; ca <code>c124_ict5_paid_quote</code> có SĐT trong câu ⇒ bị che; bản <code>_broken</code> đỏ.</td>
         <td><span class="pill p1">Must</span></td></tr>
       <tr><td><b>R-18</b></td>
@@ -1179,6 +1199,7 @@
       <li><b>Nhận diện câu miễn ảnh đối tác/KTHO (12.2) &amp; câu đã thu tiền (12.4 OQ-2):</b> Regex xác định trên tiêu đề + mô tả + comment requester, trích nguyên văn câu khớp (≤ 160 ký tự, đã che ≥ 9 số); cấm suy diễn từ việc thiếu ảnh.</li>
       <li><b>Mẫu câu chữ &amp; định dạng Comment Jira bắt buộc (B.5 — giữ nguyên quy ước mã GD đầy đủ / 7 số cuối như Nháp 5; CẤM viết <i>"ES"</i>, tên API/tool, mã lỗi kỹ thuật):</b>
         <ul>
+          <li class="muted"><b>Nháp 13:</b> bảng, câu nhắc và câu nguồn của comment ở mục này được thay bằng khuôn §Design.11.12 (cả 12.2 và 12.4). Ngân sách <code>ticket_note ≤ 3.900</code>, làm sạch Jira Wiki Markup, không cắt im lặng và giới hạn <code>W1-04 ≤ 9.500</code> ở trên giữ nguyên.</li>
           <li><b>Bảng chuẩn trong comment chuyển đội (<code>ICT5</code> / <code>ICT2.1</code>) và <code>ams_choose</code>:</b><br>
             <code>||Mã giao dịch||Nhánh||Trạng thái (dữ liệu tra cứu PIS)||Cập nhật gần nhất||Ghi chú||</code><br>
             <i>(Cột "Cập nhật gần nhất" hiện <code>dd/MM/yyyy HH:mm (UTC+7)</code> khi có <code>Z</code>/offset, <code>&lt;chuỗi gốc&gt; (chưa rõ múi giờ)</code> khi naive, hoặc <b><code>không có</code></b> nếu <code>lastModificationTime</code> rỗng/thiếu.)</i></li>
@@ -1299,6 +1320,7 @@
     <h4>11.5. Câu chữ và bằng chứng (<code>s06d</code>, <code>s06e</code>)</h4>
     <table>
       <tr><th>Chỗ</th><th>Nội dung cho 12.4</th></tr>
+      <tr><td colspan="2" class="muted"><b>Nháp 13:</b> câu kết luận, dòng nguồn, bảng và dòng requester của bảng này được thay bằng khuôn §Design.11.12 (cả hai nhánh). Các dòng W1-04 và tên trạng thái Jira giữ nguyên.</td></tr>
       <tr><td>Câu kết luận <code>ict5</code></td><td>«Kết luận: giao dịch thu hộ đang chờ xử lý (<i>tên trạng thái từng mã, ví dụ Đã tạo (1)</i>) theo dữ liệu PIM, ảnh trạng thái pending của requester đạt.» Câu của 12.2 giữ nguyên chữ 1.0.1.</td></tr>
       <tr><td>Dòng nguồn (ảnh bằng chứng + ghi chú)</td><td>«Nguồn: PIM «Quản lý tình trạng đơn hàng», đọc qua aegis lúc chạy; không phải ảnh chụp màn hình. Trạng thái trên RSA Ecom không được đọc riêng.» Thêm bằng một dòng <code>info</code> của <code>table_evidence_image</code> lấy từ cột dựng sẵn ở <code>s04c</code> (tham số <code>info</code> có <code>from</code> / <code>label</code> [pack]).</td></tr>
       <tr><td>Bảng trong ghi chú</td><td>Giữ 5 cột của 1.0.1; cột «Nhánh» lấy nhánh đã tính ở 11.3 (thay biểu thức so 5 số đầu).</td></tr>
@@ -1312,7 +1334,8 @@
     <p>Không nguồn chỉ đọc nào đang dùng có <code>isPayment</code> [khảo sát]; API danh sách PIM chỉ có <code>totalBillAmount</code> / <code>totalPaid</code> và đang bị cắt ở allowlist (§Design.0.3). Sheet 12.4 bước 2.1 không đòi câu này [sheet]. Đề xuất (OQ-6): <b>không bắt buộc, không vào luật</b>; chỉ trích làm căn cứ trong ghi chú.</p>
     <ul>
       <li>Trích từ mô tả (khi đọc được và ≤ 10.000 ký tự) câu đầu tiên chứa cụm khẳng định: «đã thu tiền», «đã thanh toán», «đã trừ tiền», «khách đã chuyển khoản / đã trả tiền»; bỏ câu phủ định («chưa», «không») đứng ngay trước cụm.</li>
-      <li>Cắt 160 ký tự, che mọi dãy ≥ 9 chữ số bằng <code>***</code>, qua cùng bộ lọc ký tự markup Jira của <code>quote_line</code> [pack].</li>
+      <li>Che mọi dãy ≥ 9 chữ số bằng <code>***</code> trên cả dòng trước khi lấy câu, qua cùng bộ lọc ký tự markup Jira của <code>quote_line</code> [pack].</li>
+      <li><b>Nháp 13 (sửa lỗi cắt cụt, <code>1.3.3</code>):</b> lấy trọn câu tới dấu chấm hoặc xuống dòng (trước đây cửa sổ 60 ký tự sau cụm khẳng định cắt giữa câu, ví dụ <code>FADS-53102</code> dừng ở «…Pending trên »). Tên hệ thống mà <code>pack_lint</code> cấm trong comment được thay bằng «màn giao dịch thu hộ online», tên tool bị bỏ. Dài hơn 160 ký tự thì cắt ở ranh giới từ và thêm «…» (tổng ≤ 160). 80 ký tự trước cụm khẳng định và luật bỏ câu phủ định giữ nguyên.</li>
       <li>Không có câu ⇒ không thêm dòng, không hỏi requester, kết luận không đổi.</li>
     </ul>
 
@@ -1378,6 +1401,51 @@
         </ol>
         Không rollback aegis vì Nháp 12 không đổi aegis.</li>
     </ul>
+  
+    <h4>11.12. Nháp 13 — Khuôn comment kết luận (INC-12.2 và INC-12.4)</h4>
+    <p>Comment ghi lên ticket (<code>ticket_note</code> qua W1-02 cho <code>ict5</code> / <code>ams_choose</code>; <code>reply_body</code> qua W1-04 cho <code>need_code</code> / <code>need_info</code> / <code>not_matched</code>) theo khuôn bốn khối như INC-12.1 <code>2.1.7</code>, cách nhau một dòng trống. W1-04 thêm lời chào «Dear anh/chị [~requester],» ở đầu (luật lời chào cũ giữ nguyên).</p>
+    <table>
+      <tr><th>Khối</th><th>Nội dung</th></tr>
+      <tr><td><b>*Kết quả:*</b></td><td>Một câu theo ca (bảng dưới).</td></tr>
+      <tr><td><b>*Đã kiểm:*</b></td><td>Gạch đầu dòng, theo thứ tự, dòng nào rỗng thì bỏ:
+        <br>– «Trạng thái giao dịch trên PIM «Quản lý tình trạng đơn hàng», đọc lúc chạy bằng phiên Monitor.» (<code>need_code</code>: «Mô tả ticket; chưa tra PIM vì ticket chưa đủ thông tin.»)
+        <br>– Ảnh requester: 12.4 «Ảnh trạng thái pending requester gửi: đạt / chưa đạt / chưa kiểm được (tải / đọc ảnh lỗi).»; 12.2 «Ảnh requester gửi (trạng thái pending, check với đối tác hoặc xác nhận KTHO): …». Không có ở <code>need_code</code>, <code>not_matched</code>.
+        <br>– Ghi chú mã nhập khi chạy (nếu có, chữ cũ).
+        <br>– «Requester ghi: "<i>câu trích 11.6</i>."» (chỉ 12.4, khi có câu).
+        <br>– «Ticket ghi: "<i>câu miễn ảnh đối tác</i>"» (12.2, khi có câu).
+        <br>– Cảnh báo ticket có hơn 5 mã (chữ cũ).</td></tr>
+      <tr><td><b>Bảng</b></td><td><code>||Mã giao dịch||Dịch vụ||Trạng thái trên PIM||Cập nhật gần nhất (giờ PIM)||Kết quả||</code>, một dòng mỗi mã đã tra. Ô giờ bỏ đuôi «(giờ theo PIM)» (đã nằm ở tiêu đề cột). Cột Kết quả: «Chờ ICT5 xử lý», «Trạng thái kết thúc», «Cần chọn hướng xử lý», «Chưa tra được». Bỏ cột «Nhánh». Không có bảng khi chưa tra mã nào (<code>need_code</code>). Dịch vụ rút gọn 80 → 40 → 20 → bỏ theo 4 bậc ngân sách cũ.</td></tr>
+      <tr><td><b>*Kết luận:*</b></td><td>Theo ca (bảng dưới), kết thúc bằng «Ảnh bằng chứng đính kèm ticket.» khi có ảnh.</td></tr>
+    </table>
+    <table>
+      <tr><th>Ca</th><th>*Kết quả:*</th><th>*Kết luận:*</th></tr>
+      <tr><td><code>ict5</code> (W1-02)</td><td>Giao dịch thu hộ đang chờ xử lý trên PIM, chuyển ICT5 kiểm tra.</td><td>Nhờ anh/chị ICT5 kiểm tra lại trạng thái mới nhất trên hệ thống trước khi xử lý.</td></tr>
+      <tr><td><code>ams_choose</code> (W1-02)</td><td>Quy trình chưa tự kết luận được giao dịch thu hộ, cần chọn hướng xử lý. (Không thấy giao dịch: «Chưa lấy được thông tin giao dịch trên PIM, nhờ kiểm tra thêm.»)</td><td>«Cần chọn hướng xử lý vì: <i>lý do</i>; …» (tối đa 10 / 6 / 6 / 3 lý do theo bậc, ghi «(… còn N lý do khác)») + «Nhờ anh/chị kiểm tra lại trạng thái mới nhất trên hệ thống trước khi xử lý.»</td></tr>
+      <tr><td><code>need_code</code> (W1-04)</td><td>Chưa kiểm tra được giao dịch vì ticket chưa có <i>thông tin thiếu</i>.</td><td>Nguyên nhân + việc cần làm (chữ cũ của <code>reply_cause</code> / <code>reply_action</code>).</td></tr>
+      <tr><td><code>need_info</code> (W1-04)</td><td>Chưa kết luận được giao dịch thu hộ vì ảnh trên ticket còn thiếu.</td><td>«Còn thiếu hoặc chưa đúng:» + danh sách thiếu (chữ cũ) + việc cần làm.</td></tr>
+      <tr><td><code>not_matched</code> (W1-04)</td><td>Giao dịch thu hộ đã ở trạng thái kết thúc trên PIM, không thuộc diện cập nhật giao dịch treo.</td><td>Việc cần làm (chữ cũ: kiểm tra lại, còn Pending thì phản hồi kèm ảnh mới).</td></tr>
+      <tr><td><code>lookup_error</code>, <code>no_monitor</code>, <code>no_ticket_no_code</code></td><td colspan="2">Không comment (0 handoff, lượt <code>degraded</code>), như cũ.</td></tr>
+    </table>
+    <p><b>Ví dụ <code>ict5</code> 12.4 (<code>FADS-53102</code>):</b></p>
+    <pre>*Kết quả:* Giao dịch thu hộ đang chờ xử lý trên PIM, chuyển ICT5 kiểm tra.
+
+*Đã kiểm:*
+- Trạng thái giao dịch trên PIM «Quản lý tình trạng đơn hàng», đọc lúc chạy bằng phiên Monitor.
+- Ảnh trạng thái pending requester gửi: đạt.
+- Requester ghi: "Khách đã thanh toán đủ tiền, SĐT liên hệ ∗∗∗, nhưng giao dịch vẫn Pending trên màn giao dịch thu hộ online."
+
+||Mã giao dịch||Dịch vụ||Trạng thái trên PIM||Cập nhật gần nhất (giờ PIM)||Kết quả||
+|30298MOCKTXN1240001ABCDEFGH|Điện Lực Miền Nam|Đang xử lý (2)|19/08/2026 14:52|Chờ ICT5 xử lý|
+
+*Kết luận:* Nhờ anh/chị ICT5 kiểm tra lại trạng thái mới nhất trên hệ thống trước khi xử lý. Ảnh bằng chứng đính kèm ticket.</pre>
+    <table>
+      <tr><th>Chỗ khác</th><th>Nháp 13</th></tr>
+      <tr><td>Ảnh bằng chứng (<code>s06d</code>)</td><td>Giữ bảng và dòng thông tin như cũ. Câu nguồn rút gọn, chung hai nhánh: «Nguồn: PIM «Quản lý tình trạng đơn hàng», đọc lúc chạy bằng phiên Monitor, không phải ảnh chụp màn hình; không có thông tin khách, số hợp đồng, số tiền.»</td></tr>
+      <tr><td>Câu hỏi ảnh 12.4 (<code>asks</code>)</td><td>«thiếu ảnh trạng thái giao dịch đang pending (màn giao dịch thu hộ online / PIM, thấy mã giao dịch)» (bỏ tên hệ thống).</td></tr>
+      <tr><td>W1-04</td><td>Gửi thêm <code>reply_body</code> (W1-04 đã nhận từ <code>#2497</code>, ghi đúng câu này, vẫn chặn tên trạng thái Jira nội bộ). <code>result</code> / <code>cause</code> / <code>requester_action</code> / <code>greeting</code> / <code>keep_status</code> / <code>evidence_files</code> giữ nguyên. <code>reply_body ≤ 9.500</code> ký tự.</td></tr>
+      <tr><td>Không đổi</td><td>Luật kết luận cấp mã và cấp ticket, PL, Assignee, chuyển trạng thái, đích handoff, <code>ticket_note ≤ 3.900</code> qua 4 bậc (không cắt giữa dòng), che dãy ≥ 9 số, làm sạch Jira Wiki Markup, comment không chứa «RSA» / «aegis» (<code>pack_lint</code>).</td></tr>
+      <tr><td>Kiểm</td><td>Test chạy biểu thức thật: <code>ict5</code> 12.4 (ví dụ trên, đúng từng ký tự), <code>ict5</code> 12.2, <code>need_info</code> qua W1-04, <code>ams_choose</code> / <code>need_code</code> / <code>not_matched</code>, 5 mã + câu trích dài ≤ 3.900, ca cực hạn 14 lý do + 14 mã chưa tra ≤ 3.900; golden strict + <code>_broken</code> đỏ; <code>pack_lint</code>; <code>check_pack_versions</code> với HEAD và <code>origin/ci</code>.</td></tr>
+    </table>
   </section>
 
   <!-- ═══════════════════════════════════════════════════════════════════
@@ -1746,6 +1814,8 @@ DEV_EKS_TEST_IMAGE_REPO=frt/agentos/agentos-worker bash scripts/test-eks.sh \
     </p>
     <h3>Pass 10 — 2026-12-02</h3>
     <p>Bản nháp 10: nguồn đọc INC-12.2 đổi sang API danh sách PIM <code>pis-portal</code> (§Design.0), INC-12.4 ghi «chưa làm», thêm «Cần owner xem khi duyệt». Không code, không gọi API thật; bộ probe <code>review/inc-12-2-spec-probe/</code> chưa chạy lại cho nguồn mới (CHƯA KIỂM).</p>
+    <h3>Pass 11 — 2026-12-04</h3>
+    <p>Bản nháp 13 theo Owner item 125 (<code>e3298</code>): khuôn comment *Kết quả* / *Đã kiểm* / bảng / *Kết luận* cho cả 12.2 và 12.4 (§Design.11.12), câu trích requester lấy trọn câu (§Design.11.6, sửa lỗi cắt cụt <code>FADS-53102</code> ở <code>1.3.3</code>). Ghi rõ luật kết luận, PL, Assignee, chuyển trạng thái, ngân sách 3.900 và che số không đổi. Code và test làm trên máy theo §11.12, chờ <code>approve spec ams-inc-12-2-aegis</code> rồi mới commit.</p>
     <h3>Pass 9 — 2026-11-30</h3>
     <p>
       Cập nhật thành <b>Bản nháp 9 (theo V3 CI)</b> sau khi bot chạy <code>review/bot-probe-nhap8.py</code> phát hiện thêm <b>5 lỗi trong bộ biểu thức Nháp 8</b> (giữ nguyên 100% luật nghiệp vụ đã chốt, chỉ sửa tài liệu + bộ thử, không ghi trạng thái duyệt spec trong HTML):
