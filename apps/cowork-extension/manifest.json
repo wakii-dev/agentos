@@ -12,6 +12,7 @@
   "permissions": ["debugger", "downloads", "nativeMessaging"],
   "host_permissions": [],
   "action": {
-    "default_title": "RAI Cowork"
+    "default_title": "RAI Cowork",
+    "default_popup": "popup.html"
   }
 }

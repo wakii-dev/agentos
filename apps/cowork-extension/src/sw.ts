@@ -53,6 +53,7 @@ import {
 } from "./replay-job";
 import type { Step } from "./steps";
 import { createHostPort } from "./host-port";
+import { createPopupHost } from "./popup-host";
 import { readStartUrl } from "./host-input";
 
 export { RECONNECT_MAX_MS, RECONNECT_MIN_MS } from "./host-port";
@@ -476,6 +477,8 @@ export function connectHost(): chrome.runtime.Port | undefined {
   return host.connect();
 }
 
+export const popup = createPopupHost({ bridge: () => host.status(), job: () => live, stop: (tabId) => onSessionLost(tabId, "canceled_by_user") });
+
 // `chrome` is absent in the vitest environment, where this module is imported
 // for its pure functions only.
 if (typeof chrome !== "undefined" && chrome.runtime?.onStartup) {
@@ -490,6 +493,7 @@ if (typeof chrome !== "undefined" && chrome.runtime?.onStartup) {
   chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
     void onTabReplaced(addedTabId, removedTabId);
   });
+  popup.listen();
   // An idle worker is stopped with its reconnect timer; dial on every start
   // (idempotent: an open port is reused).
   connectHost();

@@ -43,6 +43,7 @@ import {
   resumeReplay,
 } from "./replay";
 import { parseSteps, type Step } from "./steps";
+import { type JobProgress, advance, progressOf } from "./popup-status";
 
 /**
  * How long a paused session is held for the person's decision: 15 minutes,
@@ -54,9 +55,11 @@ export const PAUSED_SESSION_MAX_MS = 15 * 60 * 1000;
 
 /** The replay jobs `sw.ts` may hold in `live`. */
 export type ReplayLive =
-  | { kind: "replay"; session: CdpSession }
+  | { kind: "replay"; session: CdpSession; progress?: JobProgress }
   | {
       kind: "replay_paused";
+      /** For the toolbar popup (#2658): where the first half stopped. */
+      progress?: JobProgress;
       /** The job that started (and alone may resume or cancel) this session. */
       jobId: string;
       session: CdpSession;
@@ -150,7 +153,8 @@ export async function startReplay(host: ReplayJobHost, message: HostMessage, id:
     host.send("replay.done", id, { status: "failed", reason: describe(error) });
     return;
   }
-  const job: ReplayLive = { kind: "replay", session };
+  const progress = progressOf(steps);
+  const job: ReplayLive = { kind: "replay", session, progress };
   host.hold(job);
 
   // The watcher is created BEFORE the steps run: a fast download must not
@@ -161,7 +165,10 @@ export async function startReplay(host: ReplayJobHost, message: HostMessage, id:
     checks,
     downloads: chromeDownloadWatcher(),
     captureChunks: capture ? chunkSink(host, id) : undefined,
-    onProgress: (progress: { seq: number; action: string }) => host.send("replay.event", id, progress),
+    onProgress: (event: { seq: number; action: string }) => {
+      advance(progress, steps, event.seq);
+      host.send("replay.event", id, event);
+    },
   };
   if (testMode) {
     // R-6: stop before the commit point and hand the session back — a test is
@@ -189,6 +196,7 @@ export async function startReplay(host: ReplayJobHost, message: HostMessage, id:
   const paused: ReplayLive = {
     kind: "replay_paused",
     jobId: jobId as string,
+    progress,
     session,
     steps,
     dynamicParams,
@@ -226,7 +234,8 @@ export async function resumeReplayJob(host: ReplayJobHost, message: HostMessage,
   }
   clearTimeout(paused.timer);
   // Running again: a second resume now answers `not_paused`, a start `busy`.
-  host.hold({ kind: "replay", session: paused.session });
+  const progress = paused.progress ?? progressOf(paused.steps);
+  host.hold({ kind: "replay", session: paused.session, progress });
   const outcome = await resumeReplay(
     paused.session,
     {
@@ -237,7 +246,10 @@ export async function resumeReplayJob(host: ReplayJobHost, message: HostMessage,
       downloads: chromeDownloadWatcher(),
       // Chunks go under the id whose `replay.done` will carry `capture`.
       captureChunks: paused.nativeCapture ? chunkSink(host, id) : undefined,
-      onProgress: (progress) => host.send("replay.event", id, progress),
+      onProgress: (event) => {
+        advance(progress, paused.steps, event.seq);
+        host.send("replay.event", id, event);
+      },
     },
     paused.held,
   );
