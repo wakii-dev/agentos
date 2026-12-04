@@ -270,7 +270,7 @@ def test_the_approver_can_type_the_shop_s_own_fields_on_the_card():
     assert typed["ready"] == 1 and typed["value"]["name"] == "Nhà thuốc mới"
     # sheet 4.1: tên viết tắt / địa chỉ viết tắt are typed on the card too, and shown on it
     assert typed["value"]["shortName"] == "LC MOI" and typed["value"]["shortAddress"] == "2 Mock"
-    assert "Tên viết tắt: LC MOI" in typed["card_text"]
+    assert "Tên cửa hàng viết tắt (shortName): LC MOI" in typed["card_text"]
     assert typed["value"]["legalEntity"] == _VALUE["legalEntity"]  # the common part typed on the card
     inputs = {i["name"]: i for i in _workflow("wf_ams_sr_05_1")["definition"]["inputs"]}
     assert not inputs["shop_address"].get("handoff_only")  # W1-01's shop_address lands on the card field

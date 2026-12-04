@@ -32,7 +32,7 @@ def test_a_cash_account_that_follows_the_rule_is_written():
     assert got["value"]["cashAccount"] == "111100189931"
     assert got["value"]["cashAccountName"] == "Tiền Việt Nam_LC9931-MOCK-31ĐM,M"
     assert got["cash_bad"] == [] and got["sug_cash_account"] == ["111100189931"]
-    assert "TK TM FPT: 111100189931" in got["card_text"]
+    assert "Tài khoản tiền mặt (cashAccount): 111100189931" in got["card_text"]
 
 
 @pytest.mark.parametrize("key,bad", [("cashAccount", "111100189932"),
@@ -56,7 +56,7 @@ def test_a_ticket_without_the_columns_gets_the_rule_as_suggestion_only():
 def test_shop_features_are_codes_of_the_pack_table():
     ok = _shop_value(shop_code="58991", e_shopFeatures="VAC2\nDTLD")
     assert ok["value"]["shopFeatures"] == ["VAC2", "DTLD"] and ok["sug_shop_features"] == ["VAC2", "DTLD"]
-    assert "Đặc điểm kinh doanh: VAC2, DTLD" in ok["card_text"]
+    assert "Đặc điểm kinh doanh (shopFeatures): VAC2, DTLD" in ok["card_text"]
     bad = _shop_value(shop_code="58991", e_shopFeatures="VAC2, NOPE")
     assert bad["feat_bad"] == ["NOPE"] and "shopFeatures" in bad["missing"] and "shopFeatures" not in bad["value"]
 
@@ -139,7 +139,7 @@ def test_the_ticket_address_is_the_new_two_level_one_and_the_old_one_is_typed_by
     assert got["value"]["regulatedAddress"] == KSNH["address"]
     assert got["value"]["regulatedShortAddress"] == KSNH["shortAddress"]
     assert "address" not in got["value"] and "address" in got["missing"]
-    assert "Địa chỉ cũ (3 cấp)" in got["missing_text"]
+    assert "Địa chỉ (address)" in got["missing_text"]
     typed = _shop_value(shop_code="89931", ksnh=ksnh, ksnh_rows=1, e_address="31 Đường Mẫu, P. Cũ, Q. Cũ, Tỉnh Mẫu",
                         e_regulatedShortAddress="31 ĐM, Mẫu")
     assert typed["value"]["address"].startswith("31 Đường Mẫu, P. Cũ")
@@ -153,4 +153,4 @@ def test_the_card_groups_the_old_then_the_new_address():
     at = names.index("shop_address")
     assert names[at:at + len(old) + len(new)] == old + new
     labels = {i["name"]: i["label"] for i in _workflow("wf_ams_sr_05_1")["definition"]["inputs"]}
-    assert labels["shop_address"] == "Địa chỉ cũ (3 cấp)" and labels["regulated_address"] == "Địa chỉ hành chính mới (2 cấp)"
+    assert labels["shop_address"] == "Địa chỉ (address)" and labels["regulated_address"] == "Địa chỉ hành chính (regulatedAddress)"

@@ -45,7 +45,8 @@
     "#2672 (2026-12-02, spec ams-sr-05-1-go-live, sheet AMS bước 4.1, aegis#488): wf_ams_sr_05_1 1.9.0 — Kho tổng Vaccine (wareHouseHOVaccine, tuỳ chọn): đọc cột «Kho tổng Vaccine» của bảng KSNH, ô chọn theo từng shop trên phiếu duyệt (bảng pack dsms_warehouse_ho_vaccine 57000 / 57002), ghi qua createDsmsShop / updateDsmsShop 1.1.0 (bỏ hẳn khi trống), cập nhật giữ giá trị đang có, đọc lại qua getDsmsShop 1.1.0 và hiện trong ảnh bằng chứng khi có. Phiếu chỉ còn nhắc TK TM FPT / Tên TK FPT (aegis#489).",
     "#2672 phần 2 (2026-12-03, spec ams-sr-05-1-go-live, sheet AMS bước 4.1 và 4.2.1, aegis#489 / #492): wf_ams_sr_05_1 1.9.0 — Đặc điểm kinh doanh (shopFeatures, bảng pack dsms_shop_features), TK TM FPT / Tên TK FPT (cột KSNH, kiểm theo quy tắc 1111001 + mã shop / «Tiền Việt Nam_» + tên viết tắt, lệch ⇒ không ghi); đọc shop trên DSMS TRƯỚC phiếu (s01g–s01i) để shop đã có lấy giá trị đang có cho ô ticket không nêu; phiếu tóm tắt từng shop (s01j); cập nhật giữ cả shopFeatures / cashAccount / cashAccountName; điền sẵn gợi ý duy nhất (prefill) trừ mã kết nối kho, bỏ qua shop và đặc điểm kinh doanh.",
     "#2672 tiếp (2026-12-03, owner 75981, lượt thử TADS-68142): wf_ams_sr_05_1 1.9.1 — tóm tắt phiếu duyệt mỗi shop một dòng (s01j_card_text): dòng đầu đếm tạo mới / cập nhật, mỗi shop một dòng «tạo mới / cập nhật, còn thiếu …», shop 58xxx nhắc mã kết nối kho; bỏ đoạn liệt kê giá trị sẽ ghi (đã có trong từng ô), bỏ dòng danh sách thiếu lặp lại của shop đầu. Giao diện giữ xuống dòng của tóm tắt.",
-    "#2672 tiếp (2026-12-03, AMS anh Khải, TADS-68161): wf_ams_sr_05_1 1.9.2 — requester chỉ ghi địa chỉ 2 cấp nên cột «Địa chỉ» / «Địa chỉ viết tắt» của bảng KSNH vào regulatedAddress / regulatedShortAddress (trước: address / shortAddress); địa chỉ 3 cấp (address, shortAddress, province, district, ward) AMS nhập trên phiếu. Phiếu xếp nhóm «Địa chỉ cũ (3 cấp)» (+ Vùng) rồi nhóm «Địa chỉ mới (2 cấp)» (Tỉnh phân cấp, địa chỉ / tỉnh / phường hành chính), thêm ô Địa chỉ hành chính mới viết tắt (regulated_short_address)."
+    "#2672 tiếp (2026-12-03, AMS anh Khải, TADS-68161): wf_ams_sr_05_1 1.9.2 — requester chỉ ghi địa chỉ 2 cấp nên cột «Địa chỉ» / «Địa chỉ viết tắt» của bảng KSNH vào regulatedAddress / regulatedShortAddress (trước: address / shortAddress); địa chỉ 3 cấp (address, shortAddress, province, district, ward) AMS nhập trên phiếu. Phiếu xếp nhóm «Địa chỉ cũ (3 cấp)» (+ Vùng) rồi nhóm «Địa chỉ mới (2 cấp)» (Tỉnh phân cấp, địa chỉ / tỉnh / phường hành chính), thêm ô Địa chỉ hành chính mới viết tắt (regulated_short_address).",
+    "#2672 tiếp (2026-12-04, owner 75981 + AMS anh Khải, ảnh form Shop trên DSMS): wf_ams_sr_05_1 1.9.3 — nhãn ô trên phiếu duyệt và trong tóm tắt «Còn thiếu» = đúng nhãn của form DSMS kèm tên trường, vd «Phạm vi cửa hàng (shopScope)». Ô chọn hiện tên của mã đề xuất (nền tảng: merge_suggested lấy tên nguồn cho đề xuất chỉ có mã)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -1518,7 +1519,7 @@
           },
           {
             "advanced": false,
-            "label": "Loại cửa hàng",
+            "label": "Loại cửa hàng (shopType)",
             "max_length": 64,
             "name": "shop_type",
             "note": "R-5 (owner 2026-11-25: theo sheet bước 4.1): mã loại cửa hàng (DSMS ShopType), AMS BẮT BUỘC chọn trên phiếu duyệt, theo quy trình (sheet bước 4.1): shop 8xxxx chọn F Longchau; shop 58xxx chọn Vaccine hoặc Xét nghiệm. Có ⇒ thắng mọi nguồn khác (cả shopType trong shop_value). Chạy không qua phiếu mà để trống ⇒ không ghi, kết luận nêu rõ. Bản 3: cột «Loại shop» của bảng KSNH khớp đúng tên một dòng ShopType ⇒ gợi ý đầu danh sách trên phiếu.",
@@ -1538,7 +1539,7 @@
           },
           {
             "advanced": true,
-            "label": "Pháp nhân",
+            "label": "Pháp nhân công ty (legalEntity)",
             "max_length": 64,
             "name": "legal_entity",
             "note": "R-6 (owner 2026-11-25): Pháp nhân của shop mới. Mặc định lấy từ bảng KSNH trên ticket nếu có; AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và bảng KSNH.",
@@ -1547,7 +1548,7 @@
           },
           {
             "advanced": true,
-            "label": "Vùng miền địa chính (cũ)",
+            "label": "Vùng Miền Địa Chính (region)",
             "max_length": 64,
             "name": "region",
             "note": "R-6 (owner 2026-11-25): Vùng của shop mới. Mặc định lấy từ bảng KSNH trên ticket nếu có; AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và bảng KSNH.",
@@ -1556,7 +1557,7 @@
           },
           {
             "advanced": true,
-            "label": "Khu vực",
+            "label": "Khu Vực (area)",
             "max_length": 64,
             "name": "area",
             "note": "R-6 (owner 2026-11-25): Khu vực của shop mới. Mặc định lấy từ bảng KSNH trên ticket nếu có; AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và bảng KSNH.",
@@ -1565,7 +1566,7 @@
           },
           {
             "advanced": true,
-            "label": "Tỉnh / thành (cũ)",
+            "label": "Tỉnh Thành (province)",
             "max_length": 64,
             "name": "province",
             "note": "R-6 (owner 2026-11-25): Tỉnh của shop mới. Mặc định lấy từ bảng KSNH trên ticket nếu có; AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và bảng KSNH.",
@@ -1574,7 +1575,7 @@
           },
           {
             "advanced": true,
-            "label": "Tỉnh / thành phân cấp (mới)",
+            "label": "Tỉnh/thành phân cấp (provinceInside)",
             "max_length": 64,
             "name": "province_inside",
             "note": "R-6 (owner 2026-11-25): Tỉnh nội bộ của shop mới. Mặc định lấy từ bảng KSNH trên ticket nếu có; AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và bảng KSNH.",
@@ -1583,7 +1584,7 @@
           },
           {
             "advanced": true,
-            "label": "Tỉnh / thành hành chính (mới)",
+            "label": "Tỉnh/Thành hành chính (regulatedProvince)",
             "max_length": 64,
             "name": "regulated_province",
             "note": "R-6 (owner 2026-11-25): Tỉnh (sau sáp nhập) của shop mới. Mặc định lấy từ bảng KSNH trên ticket nếu có; AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và bảng KSNH.",
@@ -1592,7 +1593,7 @@
           },
           {
             "advanced": true,
-            "label": "Vùng BH",
+            "label": "Vùng bảo hiểm (regionInsurance)",
             "max_length": 64,
             "name": "region_insurance",
             "note": "R-6 (owner 2026-11-25): Vùng BH của shop mới. Mặc định lấy từ bảng KSNH trên ticket nếu có; AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và bảng KSNH.",
@@ -1601,7 +1602,7 @@
           },
           {
             "advanced": true,
-            "label": "Kho tổng",
+            "label": "Thuộc kho tổng (wareHouseHO)",
             "max_length": 64,
             "name": "warehouse_ho",
             "note": "R-6 (owner 2026-11-25): Kho tổng của shop mới. Mặc định lấy từ bảng KSNH trên ticket nếu có; AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và bảng KSNH.",
@@ -1610,7 +1611,7 @@
           },
           {
             "advanced": true,
-            "label": "Kho tổng MRP",
+            "label": "Thuộc kho tổng MRP chia hàng (wareHouseHOMRP)",
             "max_length": 64,
             "name": "warehouse_ho_mrp",
             "note": "R-6 (owner 2026-11-25): Kho tổng MRP của shop mới. Mặc định lấy từ bảng KSNH trên ticket nếu có; AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và bảng KSNH.",
@@ -1619,7 +1620,7 @@
           },
           {
             "advanced": true,
-            "label": "Kho tổng Vaccine",
+            "label": "Thuộc kho tổng Vaccine (wareHouseHOVaccine)",
             "max_length": 64,
             "name": "warehouse_ho_vaccine",
             "note": "#2672: Kho tổng Vaccine của shop vaccine (58xxx): 57000 Miền Nam, 57002 Hà Nội. Mặc định lấy từ bảng KSNH trên ticket (cột «Kho tổng Vaccine»); AMS sửa hoặc điền trên phiếu duyệt; shop không phải vaccine để trống (không ghi). Có giá trị ⇒ thắng shop_fields và bảng KSNH.",
@@ -1628,7 +1629,7 @@
           },
           {
             "advanced": true,
-            "label": "Đặc điểm kinh doanh",
+            "label": "Đặc điểm kinh doanh (shopFeatures)",
             "max_length": 4000,
             "name": "shop_features",
             "note": "#2672 (aegis#492): mã đặc điểm kinh doanh của shop (VAC2, DTLD, CSDD, TTXN), mỗi mã một dòng. AMS chọn trên phiếu duyệt; shop đã có thì mặc định giữ đặc điểm DSMS đang có. Trống ⇒ không gửi (shop mới) hoặc giữ nguyên (shop đã có).",
@@ -1637,7 +1638,7 @@
           },
           {
             "advanced": true,
-            "label": "TK TM FPT",
+            "label": "Tài khoản tiền mặt (cashAccount)",
             "max_length": 64,
             "name": "cash_account",
             "note": "#2672 (aegis#489): tài khoản tiền mặt = 1111001 + mã shop. Lấy từ cột «TK TM FPT» của bảng KSNH; không có thì phiếu gợi ý theo quy tắc. Giá trị mới khác quy tắc ⇒ shop đó không ghi, AMS sửa trên phiếu.",
@@ -1646,7 +1647,7 @@
           },
           {
             "advanced": true,
-            "label": "Tên TK FPT",
+            "label": "Tên tài khoản tiền mặt (cashAccountName)",
             "max_length": 128,
             "name": "cash_account_name",
             "note": "#2672 (aegis#489): tên tài khoản tiền mặt = «Tiền Việt Nam_» + tên viết tắt. Lấy từ cột «Tên TK FPT» của bảng KSNH; không có thì phiếu gợi ý theo quy tắc. Giá trị mới khác quy tắc ⇒ shop đó không ghi, AMS sửa trên phiếu.",
@@ -1655,7 +1656,7 @@
           },
           {
             "advanced": true,
-            "label": "Phạm vi shop",
+            "label": "Phạm vi cửa hàng (shopScope)",
             "max_length": 64,
             "name": "shop_scope",
             "note": "R-6 (owner 2026-11-25): Phạm vi shop của shop mới. Mặc định lấy từ bảng KSNH trên ticket nếu có; AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và bảng KSNH. Nhập 1 (nội thành) hoặc 0 (ngoại thành).",
@@ -1666,7 +1667,7 @@
           },
           {
             "advanced": true,
-            "label": "Trạng thái",
+            "label": "Tình trạng hoạt động (status)",
             "max_length": 64,
             "name": "shop_status",
             "note": "R-6 (owner 2026-11-25): Trạng thái của shop mới. Mặc định lấy từ bảng KSNH trên ticket nếu có; AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và bảng KSNH. Nhập true (đang hoạt động) hoặc false.",
@@ -1677,7 +1678,7 @@
           },
           {
             "advanced": true,
-            "label": "Tên",
+            "label": "Tên cửa hàng (name)",
             "max_length": 255,
             "name": "shop_name",
             "note": "R-6 (owner 2026-11-25): Tên của shop mới. Mặc định lấy từ shop_fields (thông tin KSNH); AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và bảng KSNH.",
@@ -1686,7 +1687,7 @@
           },
           {
             "advanced": true,
-            "label": "Tên in bill",
+            "label": "Tên chuỗi kinh doanh in Bill (nameOnBill)",
             "max_length": 255,
             "name": "name_on_bill",
             "note": "R-6 (owner 2026-11-25): Tên in bill của shop mới. Mặc định lấy từ shop_fields (thông tin KSNH); AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và bảng KSNH.",
@@ -1695,7 +1696,7 @@
           },
           {
             "advanced": true,
-            "label": "Địa chỉ cũ (3 cấp)",
+            "label": "Địa chỉ (address)",
             "max_length": 255,
             "name": "shop_address",
             "note": "R-6 (owner 2026-11-25): Địa chỉ của shop mới. Mặc định lấy từ shop_fields (thông tin KSNH); AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và bảng KSNH.",
@@ -1704,7 +1705,7 @@
           },
           {
             "advanced": true,
-            "label": "Quận / huyện (cũ)",
+            "label": "Quận Huyện (district)",
             "max_length": 64,
             "name": "district",
             "note": "R-6 (owner 2026-11-25): Quận / huyện của shop mới. Mặc định lấy từ shop_fields (thông tin KSNH); AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và bảng KSNH.",
@@ -1713,7 +1714,7 @@
           },
           {
             "advanced": true,
-            "label": "Phường / xã (cũ)",
+            "label": "Phường Xã (ward)",
             "max_length": 64,
             "name": "ward",
             "note": "R-6 (owner 2026-11-25): Phường / xã của shop mới. Mặc định lấy từ shop_fields (thông tin KSNH); AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và bảng KSNH.",
@@ -1722,7 +1723,7 @@
           },
           {
             "advanced": true,
-            "label": "Phường / xã hành chính (mới)",
+            "label": "Phường/Xã hành chính (regulatedWard)",
             "max_length": 64,
             "name": "regulated_ward",
             "note": "R-6 (owner 2026-11-25): Phường (sau sáp nhập) của shop mới. Mặc định lấy từ shop_fields (thông tin KSNH); AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và bảng KSNH.",
@@ -1731,7 +1732,7 @@
           },
           {
             "advanced": true,
-            "label": "Địa chỉ hành chính mới (2 cấp)",
+            "label": "Địa chỉ hành chính (regulatedAddress)",
             "max_length": 255,
             "name": "regulated_address",
             "note": "R-6 (owner 2026-11-25): Địa chỉ (sau sáp nhập) của shop mới. Mặc định lấy từ shop_fields (thông tin KSNH); AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và bảng KSNH.",
@@ -1740,7 +1741,7 @@
           },
           {
             "advanced": true,
-            "label": "Địa chỉ hành chính mới viết tắt",
+            "label": "Địa chỉ hành chính viết tắt (regulatedShortAddress)",
             "max_length": 255,
             "name": "regulated_short_address",
             "note": "#2672 (AMS 2026-12-03): Địa chỉ hành chính viết tắt (regulatedShortAddress, địa chỉ 2 cấp). Mặc định lấy từ cột «Địa chỉ viết tắt» của bảng KSNH; AMS sửa hoặc điền trên phiếu duyệt.",
@@ -1749,7 +1750,7 @@
           },
           {
             "advanced": true,
-            "label": "Tên viết tắt",
+            "label": "Tên cửa hàng viết tắt (shortName)",
             "max_length": 64,
             "name": "short_name",
             "note": "R-6 (owner 2026-11-25): Tên viết tắt của shop mới. Mặc định lấy từ shop_fields (thông tin KSNH); AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và bảng KSNH.",
@@ -1758,7 +1759,7 @@
           },
           {
             "advanced": true,
-            "label": "Địa chỉ cũ viết tắt",
+            "label": "Địa chỉ viết tắt (shortAddress)",
             "max_length": 255,
             "name": "short_address",
             "note": "R-6 (owner 2026-11-25): Địa chỉ viết tắt của shop mới. Mặc định lấy từ shop_fields (thông tin KSNH); AMS sửa hoặc điền trên phiếu duyệt. Có giá trị ⇒ thắng shop_fields và bảng KSNH.",
@@ -2735,7 +2736,7 @@
                 },
                 {
                   "as": "missing_text",
-                  "expr": "join_text([map_value(k, {'code': 'Mã shop', 'name': 'Tên', 'status': 'Trạng thái', 'shopType': 'Loại cửa hàng', 'nameOnBill': 'Tên in bill', 'shopScope': 'Phạm vi shop', 'legalEntity': 'Pháp nhân', 'address': 'Địa chỉ cũ (3 cấp)', 'province': 'Tỉnh / thành (cũ)', 'district': 'Quận / huyện (cũ)', 'ward': 'Phường / xã (cũ)', 'region': 'Vùng miền địa chính (cũ)', 'area': 'Khu vực', 'regionInsurance': 'Vùng BH', 'provinceInside': 'Tỉnh / thành phân cấp (mới)', 'regulatedProvince': 'Tỉnh / thành hành chính (mới)', 'regulatedWard': 'Phường / xã hành chính (mới)', 'regulatedAddress': 'Địa chỉ hành chính mới (2 cấp)', 'wareHouseHO': 'Kho tổng', 'wareHouseHOMRP': 'Kho tổng MRP', 'wareHouseHOVaccine': 'Kho tổng Vaccine', 'shopFeatures': 'Đặc điểm kinh doanh', 'cashAccount': 'TK TM FPT', 'cashAccountName': 'Tên TK FPT', 'shortName': 'Tên viết tắt', 'shortAddress': 'Địa chỉ cũ viết tắt', 'multi': 'ticket có nhiều hơn 200 shop (AMS xử lý tay từng shop)'}, k) + (((' (khác quy tắc ' + (col['cash_rule'] if k == 'cashAccount' else col['cash_name_rule']) + ')') if k in ['cashAccount', 'cashAccountName'] else ' (giá trị không có trong danh mục DSMS)') if k in col['bad_values'] else '') for k in col['missing']], ', ')"
+                  "expr": "join_text([map_value(k, {'code': 'Mã cửa hàng (code)', 'name': 'Tên cửa hàng (name)', 'status': 'Tình trạng hoạt động (status)', 'shopType': 'Loại cửa hàng (shopType)', 'nameOnBill': 'Tên chuỗi kinh doanh in Bill (nameOnBill)', 'shopScope': 'Phạm vi cửa hàng (shopScope)', 'legalEntity': 'Pháp nhân công ty (legalEntity)', 'address': 'Địa chỉ (address)', 'province': 'Tỉnh Thành (province)', 'district': 'Quận Huyện (district)', 'ward': 'Phường Xã (ward)', 'region': 'Vùng Miền Địa Chính (region)', 'area': 'Khu Vực (area)', 'regionInsurance': 'Vùng bảo hiểm (regionInsurance)', 'provinceInside': 'Tỉnh/thành phân cấp (provinceInside)', 'regulatedProvince': 'Tỉnh/Thành hành chính (regulatedProvince)', 'regulatedWard': 'Phường/Xã hành chính (regulatedWard)', 'regulatedAddress': 'Địa chỉ hành chính (regulatedAddress)', 'wareHouseHO': 'Thuộc kho tổng (wareHouseHO)', 'wareHouseHOMRP': 'Thuộc kho tổng MRP chia hàng (wareHouseHOMRP)', 'wareHouseHOVaccine': 'Thuộc kho tổng Vaccine (wareHouseHOVaccine)', 'shopFeatures': 'Đặc điểm kinh doanh (shopFeatures)', 'cashAccount': 'Tài khoản tiền mặt (cashAccount)', 'cashAccountName': 'Tên tài khoản tiền mặt (cashAccountName)', 'shortName': 'Tên cửa hàng viết tắt (shortName)', 'shortAddress': 'Địa chỉ viết tắt (shortAddress)', 'multi': 'ticket có nhiều hơn 200 shop (AMS xử lý tay từng shop)'}, k) + (((' (khác quy tắc ' + (col['cash_rule'] if k == 'cashAccount' else col['cash_name_rule']) + ')') if k in ['cashAccount', 'cashAccountName'] else ' (giá trị không có trong danh mục DSMS)') if k in col['bad_values'] else '') for k in col['missing']], ', ')"
                 },
                 {
                   "as": "ready",
@@ -2755,7 +2756,7 @@
                 },
                 {
                   "as": "card_text",
-                  "expr": "join_text([map_value(k, {'code': 'Mã shop', 'name': 'Tên', 'status': 'Trạng thái', 'shopType': 'Loại cửa hàng', 'nameOnBill': 'Tên in bill', 'shopScope': 'Phạm vi shop', 'legalEntity': 'Pháp nhân', 'address': 'Địa chỉ cũ (3 cấp)', 'province': 'Tỉnh / thành (cũ)', 'district': 'Quận / huyện (cũ)', 'ward': 'Phường / xã (cũ)', 'region': 'Vùng miền địa chính (cũ)', 'area': 'Khu vực', 'regionInsurance': 'Vùng BH', 'provinceInside': 'Tỉnh / thành phân cấp (mới)', 'regulatedProvince': 'Tỉnh / thành hành chính (mới)', 'regulatedWard': 'Phường / xã hành chính (mới)', 'regulatedAddress': 'Địa chỉ hành chính mới (2 cấp)', 'wareHouseHO': 'Kho tổng', 'wareHouseHOMRP': 'Kho tổng MRP', 'wareHouseHOVaccine': 'Kho tổng Vaccine', 'shopFeatures': 'Đặc điểm kinh doanh', 'cashAccount': 'TK TM FPT', 'cashAccountName': 'Tên TK FPT', 'shortName': 'Tên viết tắt', 'shortAddress': 'Địa chỉ cũ viết tắt', 'multi': 'ticket có nhiều shop (AMS xử lý tay từng shop)'}, k) + ': ' + (join_text(map_value(k, col['value'], None) or [], ', ') if k in ['shopType', 'shopFeatures'] else (('Đang hoạt động' if cell_text(map_value(k, col['value'], '')) == 'True' else 'Ngừng hoạt động') if k == 'status' else cell_text(map_value(k, col['value'], '')))) for k in ['code', 'name', 'status', 'shopType', 'nameOnBill', 'shopScope', 'legalEntity', 'address', 'province', 'district', 'ward', 'region', 'area', 'regionInsurance', 'provinceInside', 'regulatedProvince', 'regulatedWard', 'regulatedAddress', 'wareHouseHO', 'wareHouseHOMRP', 'wareHouseHOVaccine', 'shopFeatures', 'cashAccount', 'cashAccountName', 'shortName', 'shortAddress'] if k == 'shopType' or (len(map_value(k, col['value'], None) or []) > 0 if k == 'shopFeatures' else cell_text(map_value(k, col['value'], '')) != '')], ' · ') + (('. Còn thiếu: ' + col['missing_text'] + '. Còn thiếu thì không ghi DSMS') if col['ready'] == 0 else '')"
+                  "expr": "join_text([map_value(k, {'code': 'Mã cửa hàng (code)', 'name': 'Tên cửa hàng (name)', 'status': 'Tình trạng hoạt động (status)', 'shopType': 'Loại cửa hàng (shopType)', 'nameOnBill': 'Tên chuỗi kinh doanh in Bill (nameOnBill)', 'shopScope': 'Phạm vi cửa hàng (shopScope)', 'legalEntity': 'Pháp nhân công ty (legalEntity)', 'address': 'Địa chỉ (address)', 'province': 'Tỉnh Thành (province)', 'district': 'Quận Huyện (district)', 'ward': 'Phường Xã (ward)', 'region': 'Vùng Miền Địa Chính (region)', 'area': 'Khu Vực (area)', 'regionInsurance': 'Vùng bảo hiểm (regionInsurance)', 'provinceInside': 'Tỉnh/thành phân cấp (provinceInside)', 'regulatedProvince': 'Tỉnh/Thành hành chính (regulatedProvince)', 'regulatedWard': 'Phường/Xã hành chính (regulatedWard)', 'regulatedAddress': 'Địa chỉ hành chính (regulatedAddress)', 'wareHouseHO': 'Thuộc kho tổng (wareHouseHO)', 'wareHouseHOMRP': 'Thuộc kho tổng MRP chia hàng (wareHouseHOMRP)', 'wareHouseHOVaccine': 'Thuộc kho tổng Vaccine (wareHouseHOVaccine)', 'shopFeatures': 'Đặc điểm kinh doanh (shopFeatures)', 'cashAccount': 'Tài khoản tiền mặt (cashAccount)', 'cashAccountName': 'Tên tài khoản tiền mặt (cashAccountName)', 'shortName': 'Tên cửa hàng viết tắt (shortName)', 'shortAddress': 'Địa chỉ viết tắt (shortAddress)', 'multi': 'ticket có nhiều shop (AMS xử lý tay từng shop)'}, k) + ': ' + (join_text(map_value(k, col['value'], None) or [], ', ') if k in ['shopType', 'shopFeatures'] else (('Đang hoạt động' if cell_text(map_value(k, col['value'], '')) == 'True' else 'Ngừng hoạt động') if k == 'status' else cell_text(map_value(k, col['value'], '')))) for k in ['code', 'name', 'status', 'shopType', 'nameOnBill', 'shopScope', 'legalEntity', 'address', 'province', 'district', 'ward', 'region', 'area', 'regionInsurance', 'provinceInside', 'regulatedProvince', 'regulatedWard', 'regulatedAddress', 'wareHouseHO', 'wareHouseHOMRP', 'wareHouseHOVaccine', 'shopFeatures', 'cashAccount', 'cashAccountName', 'shortName', 'shortAddress'] if k == 'shopType' or (len(map_value(k, col['value'], None) or []) > 0 if k == 'shopFeatures' else cell_text(map_value(k, col['value'], '')) != '')], ' · ') + (('. Còn thiếu: ' + col['missing_text'] + '. Còn thiếu thì không ghi DSMS') if col['ready'] == 0 else '')"
                 }
               ]
             },
@@ -4100,7 +4101,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.9.2"
+      "version": "1.9.3"
     },
     {
       "data_classes": [
