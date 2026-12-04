@@ -5753,19 +5753,25 @@
           {
             "depends_on": [
               "s00a_jira_get_issue",
+              "s00l_comment_history",
               "s00r_required"
             ],
             "id": "s00b_ticket_facts",
             "inputs": {
               "rows": [
                 {
+                  "comments": "${s00a_jira_get_issue.comments?}",
                   "description": "${s00a_jira_get_issue.description?}",
+                  "excluded_indexes": "${s00l_comment_history.rows_derived.0._excluded_indexes?}",
                   "gate_complete": "${s00r_required.rows_derived.0.complete}",
                   "gate_missing": "${s00r_required.rows_derived.0.missing_text}",
                   "key": "${s00r_required.rows_derived.0.key}",
                   "monitor_email_raw": "${s00a_jira_get_issue.monitor_email?}",
+                  "reporter": "${s00a_jira_get_issue.reporter?}",
+                  "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
                   "request_pattern": "(?im)^[|*\\s]*m[ôo] t[ảa](?: l[ỗo]i(?: *\\(actual\\))?)?[*\\s]*(?:[|:]+|\\s{2,})[*\\s]*([^|\\n]*[A-Za-zÀ-ỹ0-9][^|\\n]*)",
                   "rules": "${s00r_required.rows_derived.0.rules}",
+                  "summary": "${s00a_jira_get_issue.summary?}",
                   "ticket_error": "${s00a_jira_get_issue.tool_error?}",
                   "ticket_raw": "${s00r_required.rows_derived.0.ticket_raw}"
                 }
@@ -5803,16 +5809,68 @@
                   "expr": "regex_findall(fold_text(cell_text(col['description'])), col['lcv_pattern']) if col['lcv_pattern'] else []"
                 },
                 {
+                  "as": "authors",
+                  "expr": "[cell_text(a) for a in [col['reporter'], col['reporter_name']] if cell_text(a)]"
+                },
+                {
+                  "as": "req_comments",
+                  "expr": "[h[1] for h in sorted([[cell_text(map_value('created', c, '')), fold_text(cell_text(map_value('body', c, '')))] for i, c in enumerate(col['comments'] or []) if c and cell_text(map_value('author', c, '')) in col['authors'] and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], reverse=True)]"
+                },
+                {
+                  "as": "title_text",
+                  "expr": "fold_text(cell_text(col['summary']))"
+                },
+                {
+                  "as": "comment_lcvs",
+                  "expr": "[x for x in [regex_findall(b, col['lcv_pattern']) for b in col['req_comments']] if len(x) > 0] if col['lcv_pattern'] else []"
+                },
+                {
+                  "as": "comment_tcqgs",
+                  "expr": "[x for x in [regex_findall(b, col['tcqg_pattern']) for b in col['req_comments']] if len(x) > 0] if col['tcqg_pattern'] else []"
+                },
+                {
+                  "as": "title_lcvs",
+                  "expr": "regex_findall(col['title_text'], col['lcv_pattern']) if col['lcv_pattern'] else []"
+                },
+                {
+                  "as": "title_tcqgs",
+                  "expr": "regex_findall(col['title_text'], col['tcqg_pattern']) if col['tcqg_pattern'] else []"
+                },
+                {
+                  "as": "desc_lcvs",
+                  "expr": "regex_findall(fold_text(cell_text(col['description'])), col['lcv_pattern']) if col['lcv_pattern'] else []"
+                },
+                {
+                  "as": "desc_tcqgs",
+                  "expr": "regex_findall(fold_text(cell_text(col['description'])), col['tcqg_pattern']) if col['tcqg_pattern'] else []"
+                },
+                {
+                  "as": "lcv_src",
+                  "expr": "col['comment_lcvs'][0] if len(col['comment_lcvs']) > 0 else col['desc_lcvs'] if len(col['desc_lcvs']) > 0 else col['title_lcvs'] if len(col['title_lcvs']) > 0 else col['found_lcv']"
+                },
+                {
+                  "as": "tcqg_src",
+                  "expr": "col['comment_tcqgs'][0] if len(col['comment_tcqgs']) > 0 else col['desc_tcqgs'] if len(col['desc_tcqgs']) > 0 else col['title_tcqgs'] if len(col['title_tcqgs']) > 0 else col['found_tcqg']"
+                },
+                {
                   "as": "lcv_list",
-                  "expr": "col['found_lcv']"
+                  "expr": "[c for i, c in enumerate(col['lcv_src']) if c not in col['lcv_src'][:i]]"
                 },
                 {
                   "as": "tcqg_list",
-                  "expr": "col['found_tcqg']"
+                  "expr": "[c for i, c in enumerate(col['tcqg_src']) if c not in col['tcqg_src'][:i]]"
+                },
+                {
+                  "as": "lcv_pick",
+                  "expr": "col['lcv_list'][0] if len(col['lcv_list']) > 0 else ''"
+                },
+                {
+                  "as": "tcqg_pick",
+                  "expr": "col['tcqg_list'][0] if len(col['tcqg_list']) > 0 else ''"
                 },
                 {
                   "as": "lcv_id",
-                  "expr": "upper_text(([c for c in col['lcv_list'] if c in col['found_desc_lcv']] + col['lcv_list'] + [''])[0])"
+                  "expr": "upper_text(col['lcv_pick'])"
                 },
                 {
                   "as": "lcv_show",
@@ -5906,12 +5964,14 @@
                   "issue_key": "${issue_key}",
                   "lcv_list": "${s00b_ticket_facts.rows_derived.0.lcv_list}",
                   "lcv_show": "${s00b_ticket_facts.rows_derived.0.lcv_show}",
+                  "lcv_pick": "${s00b_ticket_facts.rows_derived.0.lcv_pick}",
                   "pre_stop": "${s00b_ticket_facts.rows_derived.0.pre_stop}",
                   "rsa_lcv": "${s01a_get_person_by_lcv.items.0.lcvId?}",
                   "rsa_person": "${s01a_get_person_by_lcv.items.0.personId?}",
                   "rsa_tcqg": "${s01a_get_person_by_lcv.items.0.nationalVaccineCode?}",
                   "status": "${s01a_get_person_by_lcv.report.0.status?}",
                   "tcqg_list": "${s00b_ticket_facts.rows_derived.0.tcqg_list}",
+                  "tcqg_pick": "${s00b_ticket_facts.rows_derived.0.tcqg_pick}",
                   "tcqg_show": "${s00b_ticket_facts.rows_derived.0.tcqg_show}"
                 }
               ]
@@ -5949,11 +6009,11 @@
                 },
                 {
                   "as": "lcv_ok",
-                  "expr": "1 if col['lcv_checked'] == 1 and col['sys_lcv'] in col['lcv_list'] else 0"
+                  "expr": "1 if col['lcv_checked'] == 1 and col['sys_lcv'] == col['lcv_pick'] else 0"
                 },
                 {
                   "as": "tcqg_ok",
-                  "expr": "1 if col['tcqg_checked'] == 1 and col['sys_tcqg'] != '' and col['sys_tcqg'] in col['tcqg_list'] else 0"
+                  "expr": "1 if col['tcqg_checked'] == 1 and col['sys_tcqg'] != '' and col['sys_tcqg'] == col['tcqg_pick'] else 0"
                 },
                 {
                   "as": "bad_kinds",
@@ -6362,7 +6422,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.3"
+      "version": "2.0.4"
     },
     {
       "data_classes": [

@@ -32,6 +32,7 @@ STOPS = ("missing_info", "no_monitor", "read_failed")
 READ = "s01a_get_person_by_lcv"
 VERDICTS = ("matched", "mismatch", "no_customer", *STOPS)
 LCV, T1, T2 = "LP900000000000000002", "790000000000001", "790000000000002"
+REQ, BOT = "requester.mau", "worker.bot"
 #: what a person reading the ticket must never see (AMS, a code, a system or protocol word)
 TECHNICAL = re.compile(r"\bAMS\b|aegis|mcp|RSA|https?:|\b[45]\d\d\b|run_[0-9a-f]|LP\d{18}|(?<!\d)\d{15}(?!\d)", re.I)
 
@@ -92,7 +93,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.0.3" and shipped["status"] == "published"
+    assert shipped["version"] == "2.0.4" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_18_1.jsonl"
     got = [s["id"] for s in shipped["definition"]["steps"]]
@@ -231,7 +232,8 @@ def test_the_w1_gate_rows_are_image_lcv_tcqg_and_shop_four_separate_rows():
 def _s00b_row(text: str, rules: list[dict] | None = None, **kw) -> dict:
     lit = _literal_row("s00b_ticket_facts")
     return {**lit, "description": text, "key": text.lower(), "ticket_raw": text, "rules": _rules() if rules is None else rules,
-            "gate_complete": 1, "gate_missing": "", "monitor_email_raw": "monitor.mau@mock.example", "ticket_error": "", **kw}
+            "gate_complete": 1, "gate_missing": "", "monitor_email_raw": "monitor.mau@mock.example", "ticket_error": "",
+            "summary": "", "comments": [], "excluded_indexes": "", "reporter": REQ, "reporter_name": "", **kw}
 def test_s00b_reads_the_codes_with_the_pattern_of_the_gate_and_not_with_a_copy():
     for step in ("s00b_ticket_facts", "s00l_line_values", "s00r_required"):
         assert "lp\\\\d" not in json.dumps(_steps()[step], ensure_ascii=False), step
@@ -287,12 +289,13 @@ def _s01b(*, rsa_person="p-0001", rsa_lcv=LCV, rsa_tcqg=T1, lcv=(LCV.lower(),), 
     return _derive("s01b_customer_facts", {"count": count, "failed": failed, "status": status, "issue_key": "VADS-1", "pre_stop": pre,
                                            "rsa_person": rsa_person, "rsa_lcv": rsa_lcv, "rsa_tcqg": rsa_tcqg,
                                            "lcv_list": list(lcv), "tcqg_list": list(tcqg),
+                                           "lcv_pick": lcv[0] if lcv else "", "tcqg_pick": tcqg[0] if tcqg else "",
                                            "lcv_show": ", ".join(c.upper() for c in lcv), "tcqg_show": ", ".join(tcqg)})
 @pytest.mark.parametrize("kwargs, verdict, bad", [
     ({}, "matched", []),
     ({"rsa_lcv": f" {LCV.lower()} ", "rsa_tcqg": f" {T1[:5]} {T1[5:]}"}, "matched", []),  # case / space insensitive
-    ({"tcqg": ("790000000000077", T1)}, "matched", []),  # the system code is one of the codes of the ticket
-    ({"lcv": ("lp900000000000000007", LCV.lower())}, "matched", []),
+    ({"tcqg": ("790000000000077", T1)}, "mismatch", ["mã TCQG"]),  # #2738: only the CHOSEN code is compared, not any code of the ticket
+    ({"lcv": ("lp900000000000000007", LCV.lower())}, "mismatch", ["mã LCV"]),
     ({"rsa_tcqg": "790000000000099"}, "mismatch", ["mã TCQG"]),  # found, the TCQG code differs ⇒ Bước 8 (sheet)
     ({"rsa_lcv": "LP900000000000000099"}, "mismatch", ["mã LCV"]),
     ({"rsa_lcv": "LP900000000000000099", "rsa_tcqg": "790000000000099"}, "mismatch", ["mã LCV", "mã TCQG"]),
@@ -498,7 +501,7 @@ def test_the_pack_keeps_the_other_servers_and_the_jira_confluence_entry_other_wo
     servers = {s["server_key"] for s in pack["mcp_servers"]}
     assert {SERVER, "jira-requester-read", "jira-confluence", "rsa-vaccine"} <= servers  # the pack-level entry stays: other UCs use it
     assert f"workflow:{WF}" in pack["intent_labels"] and pack["pack_version"] == "1.0.0"
-    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.0.3"]
+    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.0.4"]
     for other in ("wf_ams_sr_18_2", "wf_ams_sr_14_1", "wf_ams_sr_04_2", "wf_ams_sr_15_1"):
         assert _wf(pack, other)["id"] == other  # neighbours untouched
 
@@ -509,3 +512,68 @@ def test_the_binding_rows_of_the_template_name_the_new_tool_and_no_jira_confluen
     assert rows["SR-18.1#1"]["tools"] == {SERVER: [TOOL]} and rows["SR-18.1#1"]["verdict_pass1"] == "ok"
     assert rows["SR-18.1#2"]["tools"] == {} and "jira-confluence" not in json.dumps(rows["SR-18.1#2"]["tools"])
     assert "jira-confluence" in json.dumps(rows["SR-18.2#2"])  # the rows of the other use cases are untouched
+
+
+# ── #2738: the code the requester corrects in a comment wins on the re-run (comment > description > title) ──
+
+
+def _comment(body: str, created: str, author: str = REQ) -> dict:
+    return {"author": author, "body": body, "created": created}
+
+
+def _facts(description: str, comments: list[dict], *, excluded: str = "", summary: str = "") -> dict:
+    return _derive("s00b_ticket_facts", _s00b_row(description, comments=comments, excluded_indexes=excluded, summary=summary))
+
+
+def _verdict(facts: dict, rsa_lcv: str = LCV, rsa_tcqg: str = T1) -> str:
+    return _derive("s01b_customer_facts", {"count": 1, "failed": 0, "status": "succeeded", "issue_key": "VADS-1", "pre_stop": facts["pre_stop"],
+                                           "rsa_person": "p-0001", "rsa_lcv": rsa_lcv, "rsa_tcqg": rsa_tcqg, "lcv_list": facts["lcv_list"],
+                                           "tcqg_list": facts["tcqg_list"], "lcv_pick": facts["lcv_pick"], "tcqg_pick": facts["tcqg_pick"],
+                                           "lcv_show": facts["lcv_show"], "tcqg_show": facts["tcqg_show"]})["verdict"]
+
+
+WRONG_T, WRONG_L = "790000000000099", "LP900000000000000099"
+
+
+def test_a_correct_tcqg_in_a_requester_comment_wins_over_a_wrong_one_in_the_description():
+    got = _facts(f"khách {LCV}, mã TCQG {WRONG_T}", [_comment(f"em gửi lại mã đúng {T1}", "2026-12-04T10:00:00")])
+    assert (got["tcqg_pick"], got["tcqg_list"], got["tcqg_show"]) == (T1, [T1], T1)
+    assert _verdict(got) == "matched"  # the wrong description code no longer matches by accident, the right comment code does
+    assert _verdict(_facts(f"khách {LCV}, mã TCQG {WRONG_T}", [])) == "mismatch"
+
+
+def test_a_correct_lcv_in_a_requester_comment_is_the_one_to_look_up():
+    got = _facts(f"khách {WRONG_L}, mã {T1}", [_comment(f"mã LCV đúng là {LCV}", "2026-12-04T10:00:00")])
+    assert (got["lcv_id"], got["lcv_pick"], got["lcv_show"]) == (LCV, LCV.lower(), LCV)
+    assert got["lookup"] == [{"lcv_id": LCV, "monitor_email": "monitor.mau@mock.example"}]
+    assert _facts(f"khách {WRONG_L}, mã {T1}", [])["lcv_id"] == WRONG_L  # no comment: the description, as before
+
+
+def test_the_newest_requester_comment_with_a_code_wins():
+    comments = [_comment(f"mã {WRONG_T}", "2026-12-04T09:00:00"), _comment(f"mã sửa {T1}", "2026-12-04T11:00:00"),
+                _comment("cảm ơn em", "2026-12-04T12:00:00")]  # a newer comment without a code does not hide the code
+    got = _facts(f"khách {LCV} mã {T2}", comments)
+    assert got["tcqg_pick"] == T1 and got["lcv_pick"] == LCV.lower()  # no LCV in a comment: the description's
+    assert _facts(f"khách {LCV}", list(reversed(comments)))["tcqg_pick"] == T1  # the order of the list does not matter, the time does
+
+
+def test_an_agentos_comment_with_a_code_is_ignored():
+    by_author = [_comment(f"mã {WRONG_T} {WRONG_L}", "2026-12-04T11:00:00", BOT)]
+    got = _facts(f"khách {LCV}, mã {T1}", by_author)
+    assert (got["tcqg_pick"], got["lcv_pick"]) == (T1, LCV.lower())
+    by_ledger = [_comment(f"mã {WRONG_T} {WRONG_L}", "2026-12-04T11:00:00", REQ)]  # the ledger (#2403) flags the comment as AgentOS's
+    got = _facts(f"khách {LCV}, mã {T1}", by_ledger, excluded="0")
+    assert (got["tcqg_pick"], got["lcv_pick"]) == (T1, LCV.lower())
+
+
+def test_without_a_comment_the_description_then_the_title_as_before():
+    got = _facts(f"khách {LCV}, mã {T1}", [])
+    assert (got["lcv_list"], got["tcqg_list"], got["lcv_id"]) == ([LCV.lower()], [T1], LCV) and got["ready"] == 1
+    got = _facts("không có mã", [], summary=f"{WRONG_L} tiêu đề {T2}")
+    assert (got["lcv_id"], got["tcqg_pick"]) == (WRONG_L, T2)
+
+
+def test_a_wrong_tcqg_only_in_the_comment_wins_over_a_right_description_and_mismatches():
+    got = _facts(f"khách {LCV}, mã {T1}", [_comment(f"sửa lại thành {WRONG_T}", "2026-12-04T10:00:00")])
+    assert got["tcqg_pick"] == WRONG_T  # documents the priority: the requester's newest word is the one compared
+    assert _verdict(got) == "mismatch"
