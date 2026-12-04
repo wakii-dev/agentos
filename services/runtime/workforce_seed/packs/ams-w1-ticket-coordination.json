@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2730 (SR-18.1 mã LCV, RSA VAC CI): W1-01 1.95.0 (trên ci 1.94.0), ams_required_fields 1.10.0 (trên ci 1.9.0) — dòng lcv_code của SR-18.1 nhận LP + 7 đến 18 chữ số (trước: đúng 18). Mã LCV của khách trên RSA VAC CI là LP + 7 chữ số (ví dụ LP5842266), ticket PROD mang LP + 18 chữ số, sheet AMS không ghi độ dài. Giữ nguyên hai chốt biên (không có chữ hoặc số đứng trước «lp», không có số đứng sau), đọc trên chữ đã fold_text; dòng tcqg_code (đúng 15 số) không đổi; câu hỏi lại vẫn không chứa mẫu (#2394). wf_ams_sr_18_1 đọc mã bằng chính mẫu của dòng này (một nguồn #2398).",
     "#2652 (SR-18.1 cập nhật thông tin khách tiêm / gỡ mã TCQG trên profile, VADS; spec ams-sr-18-1 bản 6, theo sheet AMS «Use case» dòng 63 và «Bước» 4/4.1/4.2): W1-01 1.94.0 (trên ci 1.93.0) — ba bảng đổi: ams_required_fields 1.9.0 thêm bốn dòng SR-18.1 riêng, đòi đủ cả bốn (image = ảnh đính kèm; lcv_code = LP + đúng 18 số; tcqg_code = đúng 15 số không nằm trong dãy số dài hơn; shop_code = mã shop 58xxx); ams_use_case_keywords 1.32.0 thêm năm dòng SR-18.1 (VADS, trọng số 3): hai từ khoá của sheet «gỡ mã TCQG trên profile KH» và «cập nhật thông tin khách tiêm», cộng ba dòng ngoài sheet để bắt đủ 5 ticket mẫu — «thông tin giám hộ» (VADS-34844), «đẩy … LSTC lên» (VADS-34855), «active lại mã KH» có none_of inactive khách hàng / vô hiệu hoá / ngừng hoạt động / khoá profile để yêu cầu inactive vẫn về SR-01.2 (VADS-34808); ams_use_case_fields 1.37.0 thêm dòng VADS · SR-18.1 monitor_only. Không đổi bước nào của W1-01: thiếu dữ liệu ⇒ W1-01 hỏi người yêu cầu một lần qua đường chung (Bước 8).",
     "#2705 (2026-12-03, AMS; trace TADS-68139): W1-02 1.57.1 — Due date: ngày gốc (ngày tạo + SLA High +7 / Medium +14 / Low +20) rơi đúng Thứ 5 thì dời sang Thứ 5 tuần sau, train_days = ((4 - dt_weekday(base_date)) % 7) or 7 cho High/Medium/Low (đúng công thức gốc của AMS; #2284 để ngày gốc Thứ 5 giữ nguyên là sai, trước đây +0); Critical vẫn = ngày tạo (train_days 0). Ví dụ thật TADS-68139: High tạo 2026-12-03 ⇒ ngày gốc 2026-12-10 (Thứ 5) ⇒ Due date 2026-12-17 (trước đây 2026-12-10). duedate_override, due_write và monitor_only không đổi. Chỉ đổi biểu thức s02e_transform.train_days nên version của workflow khác không đổi; bản 1.56.0 đã seed, bất biến theo version.",
     "#2670 tiếp (2026-12-02, TADS-68103 run_442c9b65a56749e6): W1-01 1.90.0, không đổi nội dung. Trên CI, wf_ams_w1_01.long_chau 1.89.0 đã bị chiếm bởi lần republish từ Portal (sửa bảng ams_confirmers 1.0.2→1.0.3 lúc 10:11Z), bind ams_use_case_keywords 1.30.0; seed !994 thấy 1.89.0 đã có nên giữ bản đó. Nâng version để long_chau publish lại và bind 1.31.0. Lỗi gốc (republish Portal đụng số version của pack, seed bỏ qua im lặng) theo dõi ở issue riêng.",
@@ -5192,7 +5193,7 @@
           "use_case": "SR-18.1",
           "field": "lcv_code",
           "label": "mã LC Vaccine (mã LCV)",
-          "pattern": "(?<![a-z0-9])lp\\d{18}(?!\\d)",
+          "pattern": "(?<![a-z0-9])lp\\d{7,18}(?!\\d)",
           "source": "text",
           "ask": "Anh/chị bổ sung giúp em mã khách hàng Long Châu của khách cần xử lý",
           "tier": ""
@@ -5216,7 +5217,7 @@
           "tier": ""
         }
       ],
-      "version": "1.9.0"
+      "version": "1.10.0"
     },
     {
       "name": "ams_line_evidence",
@@ -7602,7 +7603,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.94.0"
+      "version": "1.95.0"
     },
     {
       "data_classes": [
