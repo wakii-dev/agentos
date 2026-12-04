@@ -17,6 +17,7 @@ from pathlib import Path
 import jsonschema
 import pytest
 from services.runtime.skills.contract_trial import ContractTrialError, trial
+from services.runtime.tools.mcp_aegis_result import absent_output, upstream_status
 from services.runtime.tools.mcp_wire import contract_view, hub_view
 from services.runtime.workforce_seed import load_pack
 ROOT = Path(__file__).resolve().parents[2]
@@ -142,8 +143,10 @@ def test_the_synthetic_lcv_ids_the_golden_builds_on(mock):
 def test_an_upstream_failure_is_a_tool_error_and_a_not_found_lcv_id_is_an_empty_answer(mock):
     failed = _ask(mock, "LP900000000000000009")
     assert set(failed) == {"$tool_error"} and failed["$tool_error"].startswith("call failed, status: 500")
-    # aegis: an empty or error answer means no person with this code; the mock models the empty one
-    assert _ask(mock, "LP900000000000000008") == {}
+    # aegis: an empty or error answer means no person with this code; #2739: 08 is the real 404 error, 10 the empty one
+    nf = _ask(mock, "LP900000000000000008")
+    assert set(nf) == {"$tool_error"} and "status: 404" in nf["$tool_error"] and "VaccineFamilyManagement:00404" in nf["$tool_error"]
+    assert _ask(mock, "LP900000000000000010") == {}
     # any other lcvId answers the complete default person (like vac-order-read), so a test never meets a hole by accident
     other = _ask(mock, "LP900000000000009999")
     assert other["personId"] == "p-0000" and other["nationalVaccineCode"] == "790000000000000"
@@ -157,3 +160,17 @@ def test_the_fixture_output_keys_equal_the_aegis_select_keys():
         assert set(answer) <= AEGIS_SELECT_KEYS | {"$tool_error"}
     for answer in [*t["fixtures"].values(), t["fixture_overrides"]["LP900000000000000002"]]:
         assert set(answer) == AEGIS_SELECT_KEYS
+
+
+def test_the_real_aegis_404_reads_as_the_declared_absent_answer(mock):
+    """#2739: the tool description says an error or empty result = no person with this code, and the endpoint
+    is a lookup by key, so aegis 404 (VaccineFamilyManagement:00404) is the contract's absent answer ``{}``
+    (x-agentos-absent-on, as Jira / Confluence), never a tool error. Remove the declaration => red."""
+    schema = _tool()["output_schema"]
+    assert schema["x-agentos-absent-on"] == [404]
+    nf = _ask(mock, "LP900000000000000008")
+    status = upstream_status({"isError": True, "content": [{"type": "text", "text": nf["$tool_error"]}]})
+    assert status == 404 and absent_output(schema, status) == {}
+    failed = _ask(mock, "LP900000000000000009")  # 500 stays an error: read_failed
+    status = upstream_status({"isError": True, "content": [{"type": "text", "text": failed["$tool_error"]}]})
+    assert status == 500 and absent_output(schema, status) is None
