@@ -22,8 +22,10 @@
 #   3 POST <base>/api/v2/version  multipart PathFileS3 ReleaseNotes VersionName VersionCode OsId AppId IsForce -> {id}
 #   4 PUT  <base>/api/v1/version/status/<id>  {"isForce","isShowPopup","isShowHeader"}
 # Calls 3 and 4 are never retried (a retried POST would register a duplicate version).
+# The log shows each call's request (method, URL, headers, body) and response (HTTP status, headers, body) (#2742).
 # The pre-signed `link` is a secret: it is only ever handed to curl through a process-substitution config
-# (-K <(...)), never in argv, never in a log, never in the evidence. Never `set -x`.
+# (-K <(...)), never in argv, never in a log (call 1's `link` field and call 2's URL are masked), never in the
+# evidence. Never `set -x`.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -119,6 +121,8 @@ command -v python3 >/dev/null || die "appcenter_link_failed: python3 is not on P
 
 H1='accept: application/json'
 H2='X-Requested-With: XMLHttpRequest'
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/cowork-appcenter.XXXXXX")"
+trap 'rm -rf "${WORK:-}"' EXIT
 
 json_field() {  # json_field <key> (body on stdin) -> value or empty; never fails
   python3 -I -c 'import json,sys
@@ -141,14 +145,71 @@ json.dump({"version": a[2], "version_code": int(a[3]), "app_id": a[4], "os_id": 
     "$1" "$ZIP_NAME" "$ZIP_SHA" "$2" "$3" "$FORCE_JSON"
 }
 
+# ── request / response log (#2742) ───────────────────────────────────────────
+# Every call prints its request (method, URL, headers, body) and its response (HTTP status, headers, body).
+# The one exception is the pre-signed link: its URL, the `link` field of call 1's answer and curl's error text
+# for call 2 (which can name the host) are never printed. Cookies in response headers are masked.
+req() {  # req <method> <url> <header>... -- <body line>...
+  local m="$1" u="$2" l; shift 2
+  printf '   → %s %s\n' "$m" "$u"
+  while [ $# -gt 0 ] && [ "$1" != -- ]; do printf '      %s\n' "$1"; shift; done
+  [ $# -gt 0 ] && shift
+  if [ $# -gt 0 ]; then
+    printf '      body:\n'
+    for l in "$@"; do printf '        %s\n' "$l"; done
+  else
+    printf '      body: (none)\n'
+  fi
+}
+
+# call <secret 0|1> <url> <curl args...>: sets HTTP (000 when curl itself failed); body in $WORK/body.
+call() {
+  local secret="$1" url="$2" rc=0; shift 2
+  : >"$WORK/head"; : >"$WORK/body"; : >"$WORK/err"
+  HTTP="$(curl -sS -D "$WORK/head" -o "$WORK/body" -w '%{http_code}' "$@" \
+    -K <(printf 'url = "%s"\n' "$url") 2>"$WORK/err")" || rc=$?
+  [ -n "$HTTP" ] || HTTP=000
+  printf '   ← HTTP %s\n' "$HTTP"
+  tr -d '\r' <"$WORK/head" | sed -e '/^$/d' -e '/^HTTP\//d' -e 's/^\([Ss]et-[Cc]ookie:\).*/\1 <masked>/' \
+    | sed 's/^/      /'
+  if [ "$rc" != 0 ]; then
+    if [ "$secret" = 1 ]; then
+      printf '      curl exit %s (error text not printed: it can name the pre-signed host)\n' "$rc"
+    else
+      printf '      curl exit %s: %s\n' "$rc" "$(tr '\n' ' ' <"$WORK/err")"
+    fi
+  fi
+}
+
+show_body() {  # show_body [mask-link]: the response body, the pre-signed link replaced when asked
+  if [ ! -s "$WORK/body" ]; then printf '      body: (empty)\n'; return; fi
+  printf '      body:\n'
+  if [ "${1:-}" = mask-link ]; then
+    python3 -I -c 'import json,re,sys
+raw = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+try:
+    d = json.loads(raw)
+    if isinstance(d, dict) and "link" in d:
+        d["link"] = "<pre-signed link, not printed>"
+    print(json.dumps(d, ensure_ascii=False))
+except Exception:
+    print(re.sub(r"https?://\S+", "<url not printed>", raw))' "$WORK/body"
+  else
+    head -c 65536 "$WORK/body"; printf '\n'
+  fi | sed 's/^/        /'
+}
+
+ok2xx() { case "$HTTP" in 2??) return 0 ;; *) return 1 ;; esac; }
+
 # ── 1 GET link (retried) ─────────────────────────────────────────────────────
 say "1/4 requesting an upload link for $VERSION ($CODE)"
 URL1="$BASE/api/v1/distribute/link?AppId=$APP_ID&OsId=$OS_ID&VersionName=$VERSION&VersionCode=$CODE"
-body1="$(curl -sS -f --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 60 \
-  -H "$H1" -H "$H2" -K <(printf 'url = "%s"\n' "$URL1") 2>/dev/null)" \
-  || die "appcenter_link_failed: GET distribute/link failed"
-LINK="$(printf '%s' "$body1" | json_field link)"
-S3PATH="$(printf '%s' "$body1" | json_field path)"
+req GET "$URL1" "$H1" "$H2"
+call 0 "$URL1" --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 60 -H "$H1" -H "$H2"
+show_body mask-link
+ok2xx || die "appcenter_link_failed: GET distribute/link answered HTTP $HTTP"
+LINK="$(json_field link <"$WORK/body")"
+S3PATH="$(json_field path <"$WORK/body")"
 [ -n "$LINK" ] && [ -n "$S3PATH" ] || die "appcenter_link_bad_response: the response has no link and path"
 case "$LINK" in
   http://*|https://*) ;;
@@ -159,24 +220,29 @@ case "$LINK" in
 esac
 say "link received, s3 path: $S3PATH"
 
-# ── 2 PUT the zip to the pre-signed link (retried) ───────────────────────────
+# ── 2 PUT the file to the pre-signed link (retried) ──────────────────────────
 say "2/4 uploading $ZIP_NAME"
-status="$(curl -sS --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 1800 \
-  --request PUT -H 'Content-Type: application/octet-stream' --data-binary "@$ZIP" \
-  -o /dev/null -w '%{http_code}' -K <(printf 'url = "%s"\n' "$LINK") 2>/dev/null)" || status=000
-unset LINK body1
-[ "$status" = 200 ] || die "appcenter_upload_failed: the upload answered HTTP $status (expected 200)"
+req PUT "<pre-signed link, not printed>" 'Content-Type: application/octet-stream' -- \
+  "<binary> $ZIP_NAME, $(wc -c <"$ZIP" | tr -d ' ') bytes, sha256 $ZIP_SHA"
+call 1 "$LINK" --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 1800 \
+  --request PUT -H 'Content-Type: application/octet-stream' --data-binary "@$ZIP"
+show_body mask-link
+unset LINK
+[ "$HTTP" = 200 ] || die "appcenter_upload_failed: the upload answered HTTP $HTTP (expected 200)"
 say "upload done (HTTP 200)"
 
 # ── 3 POST the version (never retried) ───────────────────────────────────────
 say "3/4 registering the version"
-body3="$(curl -sS -f --connect-timeout 15 --max-time 120 --request POST -H "$H1" -H "$H2" \
+req POST "$BASE/api/v2/version" "$H1" "$H2" 'Content-Type: multipart/form-data' -- \
+  "PathFileS3=$S3PATH" "ReleaseNotes=$NOTES" "VersionName=$VERSION" "VersionCode=$CODE" \
+  "OsId=$OS_ID" "AppId=$APP_ID" "IsForce=$FORCE_JSON"
+call 0 "$BASE/api/v2/version" --connect-timeout 15 --max-time 120 --request POST -H "$H1" -H "$H2" \
   --form-string "PathFileS3=$S3PATH" --form-string "ReleaseNotes=$NOTES" \
   --form-string "VersionName=$VERSION" --form-string "VersionCode=$CODE" \
-  --form-string "OsId=$OS_ID" --form-string "AppId=$APP_ID" --form-string "IsForce=$FORCE_JSON" \
-  -K <(printf 'url = "%s"\n' "$BASE/api/v2/version") 2>/dev/null)" \
-  || die "appcenter_version_failed: POST api/v2/version failed (not retried: check the App Center before running again)"
-VID="$(printf '%s' "$body3" | json_field id)"
+  --form-string "OsId=$OS_ID" --form-string "AppId=$APP_ID" --form-string "IsForce=$FORCE_JSON"
+show_body
+ok2xx || die "appcenter_version_failed: POST api/v2/version answered HTTP $HTTP (not retried: check the App Center before running again)"
+VID="$(json_field id <"$WORK/body")"
 [ -n "$VID" ] || die "appcenter_version_bad_response: the response has no id (not retried: check the App Center)"
 case "$VID" in *[!A-Za-z0-9_-]*) die "appcenter_version_bad_response: the version id has unexpected characters" ;; esac
 write_evidence "$S3PATH" "$VID" false
@@ -184,9 +250,10 @@ write_evidence "$S3PATH" "$VID" false
 # ── 4 PUT the status (never retried) ─────────────────────────────────────────
 say "4/4 setting the version status (force=$FORCE_JSON)"
 STATUS_BODY="{\"isForce\":$FORCE_JSON,\"isShowPopup\":$FORCE_JSON,\"isShowHeader\":$FORCE_JSON}"
-curl -sS -f --connect-timeout 15 --max-time 60 --request PUT -H "$H1" -H "$H2" \
-  -H 'Content-Type: application/json' --data "$STATUS_BODY" \
-  -K <(printf 'url = "%s"\n' "$BASE/api/v1/version/status/$VID") >/dev/null 2>&1 \
-  || die "appcenter_status_failed: PUT version/status/$VID failed (the version $VID is registered)"
+req PUT "$BASE/api/v1/version/status/$VID" "$H1" "$H2" 'Content-Type: application/json' -- "$STATUS_BODY"
+call 0 "$BASE/api/v1/version/status/$VID" --connect-timeout 15 --max-time 60 --request PUT -H "$H1" -H "$H2" \
+  -H 'Content-Type: application/json' --data "$STATUS_BODY"
+show_body
+ok2xx || die "appcenter_status_failed: PUT version/status/$VID answered HTTP $HTTP (the version $VID is registered)"
 write_evidence "$S3PATH" "$VID" true
-say "App Center: version $VERSION ($CODE) registered as id $VID"
+say "App Center: version $VERSION ($CODE) registered as version id $VID (app id $APP_ID, os id $OS_ID)"

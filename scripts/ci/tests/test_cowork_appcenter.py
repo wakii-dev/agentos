@@ -37,22 +37,31 @@ call = {"argv": a, "url": cfg_url, "method": opt("--request") or "GET", "headers
 d = os.environ["STUB_DIR"]
 open(d + "/curl.log", "a").write(json.dumps(call) + "\n")
 env = os.environ.get
-def fail(code=22):
-    sys.exit(code)
+# Like the real curl without -f: an HTTP error is an answer (code + body), only a network failure exits non-zero.
 if cfg_url.startswith("https://presigned.test"):
-    if env("STUB_UPLOAD_NETFAIL"): fail(7)
-    sys.stdout.write(env("STUB_UPLOAD_CODE", "200"))
+    if env("STUB_UPLOAD_NETFAIL"):
+        sys.stderr.write("curl: (7) Failed to connect to presigned.test port 443\n"); sys.exit(7)
+    code, body = env("STUB_UPLOAD_CODE", "200"), ""
 elif "/api/v1/distribute/link" in cfg_url:
-    if env("STUB_LINK_FAIL"): fail()
-    sys.stdout.write(env("STUB_LINK_BODY") or json.dumps({"link": env("STUB_LINK", ""), "path": "apps/cowork/0.2.0.zip"}))
+    code, body = ("500", '{"error": "boom"}') if env("STUB_LINK_FAIL") else (
+        "200", env("STUB_LINK_BODY") or json.dumps({"link": env("STUB_LINK", ""), "path": "apps/cowork/0.2.0.zip"}))
 elif cfg_url.endswith("/api/v2/version"):
-    if env("STUB_VERSION_FAIL"): fail()
-    sys.stdout.write(env("STUB_VERSION_BODY", '{"id": 77}'))
+    code, body = ("500", '{"error": "boom"}') if env("STUB_VERSION_FAIL") else ("200", env("STUB_VERSION_BODY", '{"id": 77}'))
 elif "/api/v1/version/status/" in cfg_url:
-    if env("STUB_STATUS_FAIL"): fail()
-    sys.stdout.write("{}")
+    code, body = ("500", '{"error": "boom"}') if env("STUB_STATUS_FAIL") else ("200", "{}")
 else:
-    fail(99)
+    sys.exit(99)
+if code == "000":
+    sys.exit(28)
+if opt("-D"):
+    open(opt("-D"), "w").write("HTTP/1.1 %s X\r\nContent-Type: application/json\r\nSet-Cookie: s=COOKIEVAL\r\n\r\n" % code)
+target = opt("-o")
+if target and target != "/dev/null":
+    open(target, "w").write(body)
+elif not target:
+    sys.stdout.write(body)
+if opt("-w"):
+    sys.stdout.write(code)
 '''
 
 
@@ -293,3 +302,44 @@ def test_ios_version_code_must_be_the_build_number_inside_the_ipa(env: Env, evid
     r = env.run(env={"COWORK_APPCENTER_ARTIFACT": "ios"})
     assert r.returncode != 0 and "appcenter_build_mismatch" in out(r)
     assert env.calls() == []
+
+
+# ── #2742: every call prints its request and its response ──────────────────────────────────────────
+
+
+@pytest.mark.parametrize("force", ["0", "1"])
+def test_each_step_prints_request_and_response(env: Env, force: str) -> None:
+    # Red when a step stops printing its request (method, URL, headers, body) or its response (status, body).
+    fj = "true" if force == "1" else "false"
+    r = env.run(env={"COWORK_APPCENTER_FORCE": force})
+    assert r.returncode == 0, out(r)
+    t = r.stdout
+    for needle in (
+        "→ GET " + BASE + "/api/v1/distribute/link?AppId=app-1&OsId=3&VersionName=0.2.0&VersionCode=42",
+        "accept: application/json", "X-Requested-With: XMLHttpRequest",
+        '"path": "apps/cowork/0.2.0.zip"', '"link": "<pre-signed link, not printed>"',
+        "→ PUT <pre-signed link, not printed>", "Content-Type: application/octet-stream",
+        "rai-cowork-0.2.0-aarch64.zip, %d bytes" % len(ZIP),
+        "→ POST " + BASE + "/api/v2/version", "PathFileS3=apps/cowork/0.2.0.zip", "AppId=app-1", "OsId=3",
+        "VersionName=0.2.0", "VersionCode=42", "IsForce=" + fj, '{"id": 77}',
+        "→ PUT " + BASE + "/api/v1/version/status/77",
+        '{"isForce":%s,"isShowPopup":%s,"isShowHeader":%s}' % (fj, fj, fj),
+        "version id 77 (app id app-1, os id 3)",
+    ):
+        assert needle in t, needle
+    assert t.count("← HTTP 200") == 4 and t.count("Content-Type: application/json") >= 4
+    assert "COOKIEVAL" not in t and "Set-Cookie: <masked>" in t
+    assert "SECRETSIG" not in out(r) and "presigned.test" not in out(r)
+
+
+def test_an_error_answer_is_printed_before_the_named_error(env: Env) -> None:
+    # Red when a failed call hides the App Center's answer (the reason a person needs to see).
+    r = env.run(env={"STUB_VERSION_FAIL": "1"})
+    assert r.returncode == 1 and "← HTTP 500" in r.stdout and '{"error": "boom"}' in r.stdout
+    assert "appcenter_version_failed: POST api/v2/version answered HTTP 500" in r.stderr
+
+
+def test_upload_network_error_text_is_not_printed(env: Env) -> None:
+    # Red when curl's error for call 2 is printed: it names the pre-signed host.
+    r = env.run(env={"STUB_UPLOAD_NETFAIL": "1"})
+    assert r.returncode == 1 and "curl exit 7" in r.stdout and "presigned.test" not in out(r)
