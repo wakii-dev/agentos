@@ -315,3 +315,14 @@ select:not([multiple]):not([size]):disabled { opacity: 0.6; cursor: not-allowed;
 @media (prefers-reduced-motion: reduce) {
   .neon-hover::after { transition: none; }
 }
+
+/* Trang chat nhúng trong WebView (src/embed/EmbedKbChatPage.tsx, lớp `embed-touch`): ô của thẻ form
+   cao tối thiểu 44px (cỡ chạm) và chữ 16px (dưới 16px thì iOS tự phóng to khi chạm vào ô). Chỉ áp
+   dụng trong `.embed-touch` nên Portal web không đổi. */
+.embed-touch [data-card="form"] :is(input, select, textarea) {
+  min-height: 2.75rem;
+  font-size: 1rem;
+}
+.embed-touch [data-card="form"] label {
+  font-size: 0.9375rem;
+}

@@ -14,6 +14,7 @@ import {
   fieldHint, fieldType, hasOptionsSource, ruleOf, staticChoices, type FieldChoices, type RunFieldValue,
 } from "@/components/runs/runFormModel";
 import { htmlInputType } from "@/components/recording/paramRules";
+import { useTouchSurface } from "@/components/kb/touchSurface";
 import { defineMessages, t } from "@/lib/i18n";
 
 const SELECT_CLS =
@@ -101,6 +102,7 @@ function SelectControl({ id, label, state, text, required, disabled, a11y, onCha
 export function TypedRunField({
   input, value, error, disabled, onChange, onBlur, markRequired, options, extraHint,
 }: TypedRunFieldProps) {
+  const touch = useTouchSurface();
   const id = `run-${input.name}`;
   const type = fieldType(input);
   const rule = ruleOf(input);
@@ -131,6 +133,12 @@ export function TypedRunField({
     control = (
       <SelectControl id={id} label={label} state={choices} text={text} required={!!rule.required}
         disabled={disabled} a11y={a11y} onChange={onChange} onBlur={onBlur} onRetry={options?.onRetry} />
+    );
+  } else if (type === "date" && touch) {
+    // Bề mặt cảm ứng: ô ngày gốc (bánh xe/lịch của hệ điều hành); giá trị vẫn là ISO `yyyy-MM-dd`.
+    control = (
+      <TextInput id={id} type="date" required={rule.required} disabled={disabled} value={text}
+        onChange={(e) => onChange(e.target.value)} onBlur={onBlur} {...a11y} />
     );
   } else if (type === "date") {
     control = (

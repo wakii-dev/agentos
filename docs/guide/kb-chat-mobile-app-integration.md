@@ -292,6 +292,11 @@ Chưa kiểm trên máy thật. Những điểm cần thử:
 - **SSE.** Câu trả lời trả về theo luồng bằng `fetch`. Kiểm trên Android WebView và WKWebView xem chữ hiện dần hay hiện một lần cuối. Nếu hiện một lần cuối, báo đội AgentOS.
 - **Mạng yếu hoặc ngắt giữa chừng.** Bật chế độ máy bay giữa lúc đang trả lời và kiểm trang có hiện lỗi rõ ràng, gửi lại được.
 - **Xoay màn hình, chạy nền.** Khi app quay lại từ nền với token hết hạn, trang sẽ gửi `token_expired` ở request kế tiếp.
+- **Form trên màn hình nhỏ.** Trang nhúng dùng bố cục riêng cho cảm ứng, web không đổi: ô nhập cao tối thiểu 44px và chữ 16px
+  (dưới 16px thì iOS tự phóng to khi chạm vào ô), nút "Tiếp tục" rộng hết hàng, khung hỏi gọn còn hai hàng (chọn phạm vi, ô hỏi một dòng tự giãn
+  kèm nút gửi bằng biểu tượng). Ô ngày dùng `<input type="date">` của hệ điều hành (bánh xe trên iOS, lịch trên Android) thay cho lịch tự vẽ.
+  Ô "Loại phép" là `<select>` gốc nên hệ điều hành mở bộ chọn của chính nó. Đo trên Chromium giả lập iPhone 390×844: vùng hội thoại tăng từ 469px lên 615px;
+  chưa thử trên WKWebView và Android WebView thật.
 - **Upload file trong form.** Một số form của Cổng ý định có ô chọn file (`<input type="file">`). iOS WKWebView tự mở bộ chọn file.
   Android WebView thì **không**, trừ khi app xử lý: với `webview_flutter_android` đặt `AndroidWebViewController.setOnShowFileSelector`
   (trả về danh sách URI do `file_picker` hoặc `image_picker` chọn) và khai báo quyền đọc ảnh/file cần thiết. Nếu thiếu, bấm "Chọn file" không có phản ứng.
