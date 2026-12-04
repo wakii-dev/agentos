@@ -92,7 +92,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.0.1" and shipped["status"] == "published"
+    assert shipped["version"] == "2.0.2" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_18_1.jsonl"
     got = [s["id"] for s in shipped["definition"]["steps"]]
@@ -175,7 +175,20 @@ def test_w1_02_accepts_and_consumes_every_key_the_hand_off_sends():
     assert declared["reply_only"]["type"] == "boolean" and declared["evidence_files"]["type"] == "array"
     for key in _steps()["s02e_handoff"]["params"]["business_keys"]:
         assert key in sent, key  # a business key that is not sent would key the card on nothing
-    assert "epic" not in sent and "labels" not in sent  # W1-02 reads «no epic» as the project default: nothing sent, nothing guessed
+    assert "labels" not in sent  # nothing guessed; Epic is sent on the matched lane only (#2732, see the test below)
+
+
+@pytest.mark.parametrize("verdict, epic", [("matched", "VADS-998"), ("mismatch", ""), ("no_customer", "")])
+def test_epic_vads_998_goes_to_w1_02_on_the_matched_lane_only(verdict, epic):  # #2732
+    """s02d derives the Epic per verdict (like pl / assignee_team), s02e passes it by PATH, W1-02 declares ``epic``
+    and reads an empty one as «no Epic» (epic_ok needs a non-empty key) — the reply_only lanes never write an Epic."""
+    assert _s02d(verdict)["epic"] == epic
+    assert _steps()["s02e_handoff"]["params"]["handoff_inputs"]["epic"] == "${s02d_ticket_text.rows_derived.0.epic}"
+    w1_02 = _wf(_load(PACKS / "ams-w1-ticket-coordination.json"), "wf_ams_w1_02")
+    assert "epic" in {i["name"] for i in w1_02["definition"]["inputs"]}
+    transform = next(s for s in w1_02["definition"]["steps"] if s["id"] == "s02e_transform")
+    epic_ok = next(d["expr"] for d in transform["params"]["derivations"] if d["as"] == "epic_ok")
+    assert epic_ok.startswith("bool(cell_text(col['epic']))")
 
 
 # ── the read: one tool, as the Monitor ──────────────────────────────────────────────────────────
@@ -464,7 +477,7 @@ def test_the_pack_keeps_the_other_servers_and_the_jira_confluence_entry_other_wo
     servers = {s["server_key"] for s in pack["mcp_servers"]}
     assert {SERVER, "jira-requester-read", "jira-confluence", "rsa-vaccine"} <= servers  # the pack-level entry stays: other UCs use it
     assert f"workflow:{WF}" in pack["intent_labels"] and pack["pack_version"] == "1.0.0"
-    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.0.1"]
+    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.0.2"]
     for other in ("wf_ams_sr_18_2", "wf_ams_sr_14_1", "wf_ams_sr_04_2", "wf_ams_sr_15_1"):
         assert _wf(pack, other)["id"] == other  # neighbours untouched
 
