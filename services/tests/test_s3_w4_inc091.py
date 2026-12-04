@@ -269,8 +269,13 @@ def test_the_requester_reply_of_c12_has_no_markup_and_a_greeting():
 
 
 # ── the rest of the pack is unchanged ─────────────────────────────────────────────────────────────────────────
+#: origin/ci the INC-09.1 1.6.0 pack was built on (#2176). A fixed commit, not HEAD / origin/ci: once the change
+#: is committed (or merged) those refs already hold it and the diff below would be empty.
+BASE_SHA = "0c28fbd5dcc68239a654e57578fe590bab3229bc"
+
+
 def _base() -> dict:
-    out = subprocess.run(["git", "show", f"HEAD:services/runtime/workforce_seed/packs/{PACK_ID}.json"],
+    out = subprocess.run(["git", "show", f"{BASE_SHA}:services/runtime/workforce_seed/packs/{PACK_ID}.json"],
                          cwd=P.ROOT, capture_output=True, text=True, check=True).stdout
     return json.loads(out)
 

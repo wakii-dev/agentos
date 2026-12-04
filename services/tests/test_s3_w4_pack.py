@@ -204,7 +204,8 @@ def test_installs_as_tested_and_publishes_only_once_bound(db, pg_conn, vault):
                        "library-workflow", "library-table", "library-cms", "library-omni",
                        "library-promotion", "library-fptshop-web", "library-facebook",
                        "library-atlassian-aegis", "library-ict-product", "library-ict-sales",
-                       "library-ict-pim-portal", "library-text", "library-report"))
+                       "library-ict-pim-portal", "library-text", "library-report",
+                       "library-ams-intake"))  # INC-09.1 1.6.0: s00v_requester_version (ams_requester_version)
     # #2321: the seed refuses a published workflow whose skills are not in the tenant library
     # (INC-02.1 / 02.2 / 02.3: jira ticket read, product / PIM / promotion / order / payment reads, OCR, evidence)
     pack = _pack()
