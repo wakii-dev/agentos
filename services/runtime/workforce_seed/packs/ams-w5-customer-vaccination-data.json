@@ -8,7 +8,8 @@
     "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
     "#2652 (spec ams-sr-18-1 R-1…R-5): wf_ams_sr_18_1 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (deploy: false un-deploys the draft, include_workflows carries the body, as SR-15.1 / #2655): ticket read with jira-requester-read (skill_owner_secret), the Bước 4 gate = ams_required_fields (four rows: ảnh, mã LCV, mã TCQG, mã shop), Bước 4.1 = RSA VAC read-only by the Monitor SSO (aegis vac-person-lookup.getVaccinePersonByLcvId by mã LCV, item_actor_sso; spec ams-sr-18-1 bản 6), Bước 4.2 evidence image, ONE WF-W1-02 card (matched ⇒ PL Vaccine; mismatch / no_customer ⇒ reply_only). No jira-confluence step, no W1-04 hand-off, no own approval. The 1.2.7 authored values (customer_code + dose_info inputs, s01_get_customer, s02a comment, s02b hand-off) are removed. pack_version stays 1.0.0.",
     "#2724 (spec ams-sr-01-1 R-1…R-8): wf_ams_sr_01_1 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (deploy: false un-deploys the draft, include_workflows carries the body, as SR-15.1 / SR-18.1): ticket read with the runner's account, the gate = ams_required_fields SR-01.1 (customer_code, customer_code_other, tcqg_code, image), both profiles read masked through rsa-by-project.get_customer, same-customer check, ONE AMS approval (ams.approver), then rsa-vaccine.update_customer twice (remove from the other code, assign to the right one), read back, evidence image, ONE WF-W1-02 card; W5 table ams_w5_tcqg_conclusions 1.0.0. No jira-confluence step, no W1-04 hand-off, no own comment approval. The 1.2.7 authored values are removed. pack_version stays 1.0.0.",
-    "#2746 (spec ams-sr-01-2 R-1…R-9): wf_ams_sr_01_2 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (deploy: false un-deploys the draft, include_workflows carries the body, as SR-18.1 / SR-01.1): read-only «Inactive Khách hàng» check — ticket read with the runner's account, W1 ams_required_fields SR-01.2 rows (customer_code = LP code or phone, at least one; image), ONE aegis read vac-person-lookup.getVaccinePersonByLcvId as the ticket Monitor (lcvId + isActive only, no name / phone / birth date), rule table (missing_info, no_monitor, read_failed, no_customer, already_inactive, matched), evidence image (LP code + state only), ONE WF-W1-02 card (matched ⇒ PL Vaccine; already_inactive / no_customer ⇒ reply_only; the ticket's own written name goes verbatim to the card's proof_note, never to an LLM or a Jira comment). No write to RSA, no approval, no jira_add_comment. pack_version stays 1.0.0."
+    "#2746 (spec ams-sr-01-2 R-1…R-9): wf_ams_sr_01_2 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (deploy: false un-deploys the draft, include_workflows carries the body, as SR-18.1 / SR-01.1): read-only «Inactive Khách hàng» check — ticket read with the runner's account, W1 ams_required_fields SR-01.2 rows (customer_code = LP code or phone, at least one; image), ONE aegis read vac-person-lookup.getVaccinePersonByLcvId as the ticket Monitor (lcvId + isActive only, no name / phone / birth date), rule table (missing_info, no_monitor, read_failed, no_customer, already_inactive, matched), evidence image (LP code + state only), ONE WF-W1-02 card (matched ⇒ PL Vaccine; already_inactive / no_customer ⇒ reply_only; the ticket's own written name goes verbatim to the card's proof_note, never to an LLM or a Jira comment). No write to RSA, no approval, no jira_add_comment. pack_version stays 1.0.0.",
+    "#2731 (spec ams-sr-14-1): wf_ams_sr_14_1 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (deploy: false un-deploys the draft, include_workflows carries the body, as SR-18.1 / #2652): ticket read with jira-requester-read (skill_owner_secret), the Bước 4 gate = ams_required_fields (one row: mã LC), each customer on the ticket (mã LC + vaccine + ngày hẹn, at most 10) read only by the Monitor SSO through aegis vac-rsa-be-v2-health (vac-person-lookup.getVaccinePersonByLcvId, vac-injection-history-read.getInjectionSchedules + listInjectionHistory, item_actor_sso), deterministic verdict per customer, ONE WF-W1-02 card (a customer with no open appointment and no dose since the ticket date ⇒ Bước 6 PL Vaccine for the operation log; otherwise reply_only, Bước 8). The 1.1.6 authored values (customer_code input, s01a/s01b rsa-vaccine reads, s02 human task, s03a comment, s03b hand-off) are removed. pack_version stays 1.0.0."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -126,6 +127,18 @@
       "delegation_level": "L0",
       "display_name": "Long Châu — tra người tiêm chủng theo SĐT",
       "server_key": "vac-person-lookup-by-phone",
+      "token_strategy": "user",
+      "transport": "aegis"
+    },
+    {
+      "allow_tools": [
+        "getInjectionSchedules",
+        "listInjectionHistory"
+      ],
+      "base_url": "http://mcp-mock-vac-injection-history-read.agentos.svc.cluster.local:8000/mcp/vac-injection-history-read",
+      "delegation_level": "L0",
+      "display_name": "Long Châu — lịch hẹn và lịch sử tiêm của một khách tiêm chủng",
+      "server_key": "vac-injection-history-read",
       "token_strategy": "user",
       "transport": "aegis"
     }
@@ -4407,7 +4420,7 @@
         "health_data",
         "ticket"
       ],
-      "data_purpose": "Tra cứu đúng khách hàng trên RSA Vaccine theo mã trên ticket để AMS phản hồi; chỉ đọc mã KH / mã LCV / mã TCQG / mũi tiêm cần cho ticket, không gửi dữ liệu vào LLM ngoài công ty (Nghị định 13/2023, tối thiểu hoá).",
+      "data_purpose": "Đọc ticket và tra lịch hẹn tiêm, lịch sử tiêm của khách tiêm chủng Long Châu (RSA Vaccine) theo mã LC ghi trên ticket, bằng tài khoản của Monitor, để trả lời khách có lịch hẹn không, đúng ngày không hay cần dự án lấy log thao tác; chỉ lấy khoá người, ngày hẹn, vaccine, shop, trạng thái thanh toán và ngày tiêm, không lấy tên, số điện thoại, ngày sinh hay giấy tờ, không gửi dữ liệu vào LLM (Nghị định 13/2023, tối thiểu hoá); chỉ đọc, không sửa lịch hẹn.",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -4457,15 +4470,6 @@
                 }
               ]
             }
-          },
-          {
-            "advanced": false,
-            "label": "Mã KH",
-            "max_length": 64,
-            "name": "customer_code",
-            "note": "Mã khách hàng trên RSA Vaccine (chỉ mã, không họ tên).",
-            "required": true,
-            "type": "string"
           },
           {
             "advanced": true,
@@ -4569,15 +4573,6 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "SĐT khách hàng",
-            "name": "customer_phone",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
             "label": "Mã chương trình khuyến mãi voucher ORCA",
             "name": "promotion_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4613,6 +4608,17 @@
           },
           {
             "advanced": true,
+            "handoff_carried": true,
+            "handoff_only": true,
+            "label": "Mã khách hàng (nhập khi chạy)",
+            "max_length": 64,
+            "name": "customer_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng: mã LC đọc từ ticket theo mẫu của cổng ams_required_fields.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
             "handoff_only": true,
             "label": "Mã KH còn lại",
             "name": "customer_code_other",
@@ -4625,33 +4631,6 @@
             "handoff_only": true,
             "label": "Mã TCQG",
             "name": "tcqg_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Ngày nhận tin (YYYY-MM-DD)",
-            "name": "message_date",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Kênh nhận tin",
-            "name": "channel",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Nội dung tin",
-            "name": "message_content",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -4685,6 +4664,7 @@
           },
           {
             "advanced": true,
+            "handoff_carried": true,
             "handoff_only": true,
             "label": "Thông tin mũi tiêm cần cập nhật",
             "name": "dose_info",
@@ -4826,124 +4806,964 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "SĐT khách hàng",
+            "name": "customer_phone",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Ngày nhận tin (YYYY-MM-DD)",
+            "name": "message_date",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Kênh nhận tin",
+            "name": "channel",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Nội dung tin",
+            "name": "message_content",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
           }
         ],
-        "name": "SR-14.1 - Hỗ trợ kiểm tra thông tin KH",
+        "mcp_server_strategies": {
+          "jira-requester-read": "skill_owner_secret",
+          "vac-injection-history-read": "item_actor_sso",
+          "vac-person-lookup": "item_actor_sso"
+        },
+        "name": "SR-14.1 - Hỗ trợ check lịch hẹn tiêm",
+        "result_steps": [
+          {
+            "columns": [
+              "check_id",
+              "reason"
+            ],
+            "columns_only": true,
+            "headline": "reason",
+            "key_columns": [
+              "check_id"
+            ],
+            "labels": {
+              "check_id": "Kết luận",
+              "reason": "Lý do"
+            },
+            "step": "s02a_detect",
+            "value_labels": {
+              "check_id": {
+                "answered": "Đã trả lời lịch hẹn của mọi khách",
+                "missing_info": "Ticket thiếu thông tin",
+                "no_appointment": "Có khách không có lịch hẹn — chuyển dự án",
+                "no_monitor": "Ticket chưa có Monitor",
+                "read_failed": "Chưa đọc được dữ liệu"
+              }
+            }
+          },
+          {
+            "columns": [
+              "ticket_note",
+              "reply_text"
+            ],
+            "labels": {
+              "reply_text": "Phản hồi requester",
+              "ticket_note": "Ghi chú cho dự án"
+            },
+            "step": "s02d_ticket_text"
+          },
+          {
+            "columns": [
+              "agent_comment_note"
+            ],
+            "labels": {
+              "agent_comment_note": "Ghi chú lịch sử bình luận"
+            },
+            "step": "s00r_required"
+          }
+        ],
         "steps": [
           {
             "depends_on": [],
-            "id": "s01a_get_customer",
+            "id": "s00a_jira_get_issue",
             "params": {
-              "customer_code": "${customer_code}"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_rsa_get_customer",
-              "version": "1.0.1"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1#1.1",
-            "title": "Tra RSA Vaccine: Mã KH, Mã LCV, Mã TCQG, lịch sử tiêm, lịch hẹn tiêm (1.1)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s01a_get_customer"
-            ],
-            "id": "s01b_get_vaccination_history",
-            "params": {
-              "customer_code": "${customer_code}"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_rsa_get_vaccination_history",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1#1.2",
-            "title": "Tra RSA Vaccine: Mã KH, Mã LCV, Mã TCQG, lịch sử tiêm, lịch hẹn tiêm (1.2)",
-            "type": "ai_generated"
-          },
-          {
-            "approver_role": "platform.admin",
-            "degrade_when_skipped": {
-              "reason": "Dự án chưa xác nhận đã lấy log thao tác của user."
-            },
-            "depends_on": [
-              "s01b_get_vaccination_history"
-            ],
-            "guard": "True",
-            "id": "s02_human_task",
-            "payload": {
-              "approver_hint": "Người thực hiện (hệ thống chuẩn bị dữ liệu)",
-              "summary": "Tra RSA Vaccine: Log thao tác của user"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1#2",
-            "title": "Tra RSA Vaccine: Log thao tác của user",
-            "type": "approval"
-          },
-          {
-            "depends_on": [
-              "s02_human_task"
-            ],
-            "id": "s03a_jira_add_comment",
-            "params": {
-              "comment_body": "Thông tin KH ${customer_code} trên RSA Vaccine: mã LCV ${s01a_get_customer.lcv_code || 'chưa có'}, mã TCQG ${s01b_get_vaccination_history.tcqg_code || 'chưa có'}; mũi tiêm: ${s01b_get_vaccination_history.doses}; lịch hẹn: ${s01b_get_vaccination_history.appointments}. Dự án đã lấy log thao tác (${s02_human_task.status}). (Bình luận do nhân viên số AgentOS soạn.)",
               "issue_key": "${issue_key}"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_add_comment",
-              "version": "1.0.0"
+              "skill_id": "mcp_jira_requester_read_jira_get_issue",
+              "version": "1.1.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1#3.1",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (3.1)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1#0",
+            "title": "Đọc ticket Jira: tiêu đề, mô tả, đính kèm, Monitor (Bước 4)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s03a_jira_add_comment"
+              "s00a_jira_get_issue"
             ],
-            "id": "s03b_handoff",
+            "id": "s00r_required_agent_comments",
+            "inputs": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "ticket_agent_comments",
+              "version": "1.0.0"
+            },
+            "title": "Đọc lịch sử bình luận đã ghi trên phiếu (#2403)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00r_required_agent_comments"
+            ],
+            "guard": "s00r_required_agent_comments.rows.0",
+            "id": "s00l_comment_history",
+            "inputs": {
+              "rows": [
+                {
+                  "agent_comment_times": "${s00r_required_agent_comments.rows}",
+                  "attachments": [],
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "description": "",
+                  "provided": {},
+                  "required": [],
+                  "summary": "",
+                  "use_case": ""
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "ams_ticket_required_check",
+              "version": "1.2.0"
+            },
+            "title": "Đối chiếu thời điểm bình luận đã ghi để lọc nội dung người yêu cầu",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue",
+              "s00r_required_agent_comments",
+              "s00l_comment_history"
+            ],
+            "id": "s00l_line_values",
+            "inputs": {
+              "rows": [
+                {
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "description": "${s00a_jira_get_issue.description?}",
+                  "excluded_indexes": "${s00l_comment_history.rows_derived.0._excluded_indexes?}",
+                  "reporter": "${s00a_jira_get_issue.reporter?}",
+                  "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
+                  "required": "${table.ams_required_fields}",
+                  "summary": "${s00a_jira_get_issue.summary?}",
+                  "use_case": "SR-14.1"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "line_rules",
+                  "expr": "[r for r in (col['required'] or []) if r['use_case'] == col['use_case'] and '(?P<line_value>' in r['pattern']]"
+                },
+                {
+                  "as": "authors",
+                  "expr": "[cell_text(a) for a in [col['reporter'], col['reporter_name']] if cell_text(a)]"
+                },
+                {
+                  "as": "line_text",
+                  "expr": "fold_text(join_text([col['summary'], col['description']] + [cell_text(map_value('body', c)) for i, c in enumerate(col['comments'] or []) if cell_text(map_value('author', c)) in col['authors'] and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], '\\n')) if col['line_rules'] else ''"
+                },
+                {
+                  "as": "line_matches",
+                  "expr": "[sorted(set([regex_extract(m, r['pattern'], 1) for m in regex_findall(col['line_text'], r['pattern'])])) if len(col['line_text']) <= 10000 else [] for r in col['line_rules']]"
+                },
+                {
+                  "as": "values",
+                  "expr": "dict([[r['field'], ''] for r in col['line_rules']] + [[r['field'], col['line_matches'][i][0] if len(col['line_matches'][i]) == 1 else ''] for i, r in enumerate(col['line_rules']) if len(col['line_matches'][i]) > 0 and (not cell_text(map_value('tier', r, '')) == 'fallback' or not [j for j, q in enumerate(col['line_rules']) if q['field'] == r['field'] and not cell_text(map_value('tier', q, '')) == 'fallback' and len(col['line_matches'][j]) > 0])])"
+                },
+                {
+                  "as": "required",
+                  "expr": "[dict([[k, r[k]] for k in r] + [['pattern', ''], ['line_pattern', r['pattern']]]) if r in col['line_rules'] else r for r in (col['required'] or []) if r['use_case'] == col['use_case'] and not cell_text(map_value('tier', r, '')) == 'fallback']"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Đọc giá trị có nhãn trên cùng dòng của ticket (SR-14.1 hiện không có dòng nào có nhãn: bước chung, trả nguyên các dòng ams_required_fields của SR-14.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue",
+              "s00r_required_agent_comments",
+              "s00l_line_values"
+            ],
+            "id": "s00r_required",
+            "inputs": {
+              "rows": [
+                {
+                  "agent_comment_times": "${s00r_required_agent_comments.rows}",
+                  "attachments": "${s00a_jira_get_issue.attachments?}",
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "description": "${s00a_jira_get_issue.description?}",
+                  "provided": {},
+                  "required": "${s00l_line_values.rows_derived.0.required?}",
+                  "summary": "${s00a_jira_get_issue.summary?}",
+                  "use_case": "SR-14.1"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "ams_ticket_required_check",
+              "version": "1.2.0"
+            },
+            "title": "Kiểm tra mục bắt buộc của Bước 4 trên ticket: mã LC (LP…) của khách cần kiểm tra lịch hẹn",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue"
+            ],
+            "id": "s00v_requester_version",
+            "inputs": {
+              "rows": [
+                {
+                  "attachments": "${s00a_jira_get_issue.attachments?}",
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "created": "${s00a_jira_get_issue.created || ''}",
+                  "description": "${s00a_jira_get_issue.description || ''}",
+                  "key": "${issue_key}",
+                  "reopen_cfg": "${table.ams_reopen_statuses}",
+                  "reporter": "${s00a_jira_get_issue.reporter || ''}",
+                  "reporter_name": "${s00a_jira_get_issue.reporter_name || ''}",
+                  "status": "${s00a_jira_get_issue.status || ''}",
+                  "summary": "${s00a_jira_get_issue.summary || ''}",
+                  "updated": "${s00a_jira_get_issue.updated || ''}"
+                }
+              ]
+            },
+            "params": {
+              "evidence_file_pattern": "(?i)^[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16}[.]png$",
+              "mode": "content"
+            },
+            "skill_ref": {
+              "skill_id": "ams_requester_version",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1#0",
+            "title": "Xác định phiên bản nội dung phiếu để gửi duyệt",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue",
+              "s00r_required"
+            ],
+            "id": "s00b_ticket_facts",
+            "inputs": {
+              "rows": [
+                {
+                  "gate_complete": "${s00r_required.rows_derived.0.complete}",
+                  "gate_missing": "${s00r_required.rows_derived.0.missing_text}",
+                  "monitor_email_raw": "${s00a_jira_get_issue.monitor_email?}",
+                  "rules": "${s00r_required.rows_derived.0.rules}",
+                  "ticket_error": "${s00a_jira_get_issue.tool_error?}",
+                  "ticket_raw": "${s00r_required.rows_derived.0.ticket_raw}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "lcv_pattern",
+                  "expr": "first_text([cell_text(map_value('pattern', r, '')) for r in col['rules'] if cell_text(map_value('field', r, '')) == 'lcv_code'])"
+                },
+                {
+                  "as": "lcv_ci",
+                  "expr": "col['lcv_pattern'] or ''"
+                },
+                {
+                  "as": "segments",
+                  "expr": "regex_findall(cell_text(col['ticket_raw']), '(?is)' + col['lcv_ci'] + '.*?(?=' + col['lcv_ci'] + '|$)') if col['lcv_ci'] and len(cell_text(col['ticket_raw'])) <= 10000 else []"
+                },
+                {
+                  "as": "seg_codes",
+                  "expr": "[upper_text(regex_extract(g, '(?i)(' + col['lcv_ci'] + ')', 1)) for g in col['segments']]"
+                },
+                {
+                  "as": "seg_dates",
+                  "expr": "[regex_extract(fold_text(g), 'ngay\\\\s*hen\\\\W{0,6}([0-9]{1,2}/[0-9]{1,2}/[0-9]{4})', 1) for g in col['segments']]"
+                },
+                {
+                  "as": "seg_iso",
+                  "expr": "[(split_text(d, '/')[2] + '-' + ('0' + split_text(d, '/')[1])[-2:] + '-' + ('0' + split_text(d, '/')[0])[-2:]) if cell_text(d) else '' for d in col['seg_dates']]"
+                },
+                {
+                  "as": "seg_vaccines",
+                  "expr": "[cell_text(regex_extract(g, '(?i)vaccine\\\\s*[:\\\\-]\\\\s*([^\\\\n|*]{0,79}[^\\\\s|*])', 1)) for g in col['segments']]"
+                },
+                {
+                  "as": "customers_all",
+                  "expr": "[{'lcv_id': c, 'ticket_date': col['seg_iso'][i], 'ticket_vaccine': col['seg_vaccines'][i]} for i, c in enumerate(col['seg_codes']) if c and c not in col['seg_codes'][:i]]"
+                },
+                {
+                  "as": "customers",
+                  "expr": "col['customers_all'][:10]"
+                },
+                {
+                  "as": "over_limit",
+                  "expr": "1 if len(col['customers_all']) > 10 else 0"
+                },
+                {
+                  "as": "monitor_email",
+                  "expr": "regex_extract(cell_text(col['monitor_email_raw']), \"(?i)^\\\\s*((?![.])(?![^@]*\\\\.\\\\.)[a-z0-9._%+'-]+(?<!\\\\.)@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\\\.)+[a-z]{2,63})\\\\s*$\", 1)"
+                },
+                {
+                  "as": "has_monitor",
+                  "expr": "1 if cell_text(col['monitor_email']) else 0"
+                },
+                {
+                  "as": "ticket_unread",
+                  "expr": "1 if cell_text(col['ticket_error']) else 0"
+                },
+                {
+                  "as": "complete",
+                  "expr": "1 if col['gate_complete'] == 1 and len(col['customers']) > 0 else 0"
+                },
+                {
+                  "as": "missing_text",
+                  "expr": "cell_text(col['gate_missing']) or ('mã LC của khách' if len(col['customers']) == 0 else '')"
+                },
+                {
+                  "as": "pre_stop",
+                  "expr": "'read_failed' if col['ticket_unread'] == 1 else 'missing_info' if col['complete'] == 0 else 'no_monitor' if col['has_monitor'] == 0 else ''"
+                },
+                {
+                  "as": "ready",
+                  "expr": "0 if col['pre_stop'] else 1"
+                },
+                {
+                  "as": "lookup",
+                  "expr": "[{'lcv_id': c['lcv_id'], 'monitor_email': col['monitor_email']} for c in col['customers']] if col['ready'] == 1 else []"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1#1",
+            "title": "Từng khách trên ticket (mã LP theo mẫu của dòng lcv_code của cổng ams_required_fields, một nguồn #2398; vaccine và ngày hẹn ghi sau mã đó, trước mã kế tiếp), Monitor, danh sách tra (tối đa 10 khách) chỉ khi đủ dữ liệu và có Monitor",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_ticket_facts"
+            ],
+            "for_each": {
+              "actor_from": "${cust.monitor_email}",
+              "as": "cust",
+              "max_items": 10,
+              "on_item_error": "continue",
+              "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
+            },
+            "guard": "s00b_ticket_facts.rows_derived.0.ready == 1",
+            "id": "s01a_get_person_by_lcv",
+            "params": {
+              "lcv_id": "${cust.lcv_id}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_vac_person_lookup_get_vaccine_person_by_lcv_id",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1#2",
+            "title": "Bước 4: tra từng khách trên RSA Vaccine theo mã LP (chỉ đọc) bằng phiên SSO của Monitor",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_ticket_facts"
+            ],
+            "for_each": {
+              "actor_from": "${cust.monitor_email}",
+              "as": "cust",
+              "max_items": 10,
+              "on_item_error": "continue",
+              "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
+            },
+            "guard": "s00b_ticket_facts.rows_derived.0.ready == 1",
+            "id": "s01b_get_schedules",
+            "params": {
+              "lcv_id": "${cust.lcv_id}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_vac_injection_history_read_get_injection_schedules",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1#2",
+            "title": "Bước 4: lịch hẹn tiêm ĐANG MỞ của từng khách theo mã LP (chỉ đọc, phiên SSO của Monitor; lịch đã huỷ không có)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_ticket_facts",
+              "s01a_get_person_by_lcv"
+            ],
+            "id": "s01c_person_facts",
+            "inputs": {
+              "rows": [
+                {
+                  "customers": "${s00b_ticket_facts.rows_derived.0.customers}",
+                  "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
+                  "p_items": "${s01a_get_person_by_lcv.items?}",
+                  "p_report": "${s01a_get_person_by_lcv.report?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "n",
+                  "expr": "len(col['customers'] or [])"
+                },
+                {
+                  "as": "p_ok",
+                  "expr": "[1 if i < len(col['p_report'] or []) and cell_text(map_value('status', col['p_report'][i] or {}, '')) == 'succeeded' else 0 for i in range(col['n'])]"
+                },
+                {
+                  "as": "p_ids",
+                  "expr": "[cell_text(map_value('personId', col['p_items'][i] or {}, '')) if i < len(col['p_items'] or []) and not_null(col['p_items'][i]) else '' for i in range(col['n'])]"
+                },
+                {
+                  "as": "persons",
+                  "expr": "[{'lcv_id': c['lcv_id'], 'person_id': col['p_ids'][i], 'state': 'failed' if col['p_ok'][i] == 0 else 'found' if col['p_ids'][i] else 'not_found'} for i, c in enumerate(col['customers'] or [])]"
+                },
+                {
+                  "as": "history_jobs",
+                  "expr": "[{'lcv_id': p['lcv_id'], 'person_id': p['person_id'], 'monitor_email': col['monitor_email']} for p in col['persons'] if p['state'] == 'found']"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1#2",
+            "title": "Khách nào tra được trên hệ thống (personId), khách nào không có, lượt tra nào lỗi; danh sách đọc lịch sử tiêm cho khách tra được",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01c_person_facts"
+            ],
+            "for_each": {
+              "actor_from": "${cust.monitor_email}",
+              "as": "cust",
+              "max_items": 10,
+              "on_item_error": "continue",
+              "over": "${s01c_person_facts.rows_derived.0.history_jobs}"
+            },
+            "guard": "s00b_ticket_facts.rows_derived.0.ready == 1",
+            "id": "s01d_get_history",
+            "params": {
+              "lcv_id": "${cust.lcv_id}",
+              "person_id": "${cust.person_id}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_vac_injection_history_read_list_injection_history",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1#2",
+            "title": "Bước 4: các mũi ĐÃ tiêm của từng khách tra được (chỉ đọc, phiên SSO của Monitor)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_ticket_facts",
+              "s01b_get_schedules",
+              "s01c_person_facts",
+              "s01d_get_history"
+            ],
+            "id": "s01e_customer_facts",
+            "inputs": {
+              "rows": [
+                {
+                  "customers": "${s00b_ticket_facts.rows_derived.0.customers}",
+                  "h_items": "${s01d_get_history.items?}",
+                  "h_report": "${s01d_get_history.report?}",
+                  "issue_key": "${issue_key}",
+                  "jobs": "${s01c_person_facts.rows_derived.0.history_jobs}",
+                  "persons": "${s01c_person_facts.rows_derived.0.persons}",
+                  "pre_stop": "${s00b_ticket_facts.rows_derived.0.pre_stop}",
+                  "s_items": "${s01b_get_schedules.items?}",
+                  "s_report": "${s01b_get_schedules.report?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "n",
+                  "expr": "len(col['customers'] or [])"
+                },
+                {
+                  "as": "s_ok",
+                  "expr": "[1 if i < len(col['s_report'] or []) and cell_text(map_value('status', col['s_report'][i] or {}, '')) == 'succeeded' else 0 for i in range(col['n'])]"
+                },
+                {
+                  "as": "opens",
+                  "expr": "[[{'date': cell_text(map_value('appointmentDate', a or {}, ''))[:10], 'vaccine': cell_text(map_value('vaccineName', a or {}, '')) or cell_text(map_value('skuName', a or {}, '')), 'shop': cell_text(map_value('shopName', a or {}, '')) or cell_text(map_value('shopCode', a or {}, '')), 'paid': 1 if map_value('isPaid', a or {}, False) == True else 0} for a in (map_value('items', col['s_items'][i] or {}, []) or []) if not_null(a)] if i < len(col['s_items'] or []) and not_null(col['s_items'][i]) else [] for i in range(col['n'])]"
+                },
+                {
+                  "as": "h_idx",
+                  "expr": "[([k for k, j in enumerate(col['jobs'] or []) if j['lcv_id'] == c['lcv_id']] + [-1])[0] for c in (col['customers'] or [])]"
+                },
+                {
+                  "as": "h_ok",
+                  "expr": "[1 if h >= 0 and h < len(col['h_report'] or []) and cell_text(map_value('status', col['h_report'][h] or {}, '')) == 'succeeded' else 0 for h in col['h_idx']]"
+                },
+                {
+                  "as": "doses",
+                  "expr": "[[{'date': cell_text(map_value('vaccinatedDate', a or {}, ''))[:10], 'vaccine': cell_text(map_value('vaccineName', a or {}, '')), 'shop': cell_text(map_value('shopName', a or {}, '')) or cell_text(map_value('shopCode', a or {}, ''))} for a in (map_value('items', col['h_items'][h] or {}, []) or []) if not_null(a) and cell_text(map_value('vaccinatedDate', a or {}, ''))] if h >= 0 and h < len(col['h_items'] or []) and not_null(col['h_items'][h]) else [] for h in col['h_idx']]"
+                },
+                {
+                  "as": "last_dose",
+                  "expr": "[([d for d in ds if d['date'] == max([x['date'] for x in ds])] + [{}])[0] if ds else {} for ds in col['doses']]"
+                },
+                {
+                  "as": "checks",
+                  "expr": "[('read_failed' if col['persons'][i]['state'] == 'failed' or col['s_ok'][i] == 0 or (col['persons'][i]['state'] == 'found' and col['h_ok'][i] == 0) else 'person_not_found' if col['persons'][i]['state'] == 'not_found' else ('appointment_match' if c['ticket_date'] in [o['date'] for o in col['opens'][i]] else 'appointment_other_date' if c['ticket_date'] else 'appointment_open') if len(col['opens'][i]) > 0 else 'already_injected' if c['ticket_date'] and [d for d in col['doses'][i] if d['date'] >= c['ticket_date']] else 'no_appointment') for i, c in enumerate(col['customers'] or [])]"
+                },
+                {
+                  "as": "verdict",
+                  "expr": "col['pre_stop'] or ('read_failed' if 'read_failed' in col['checks'] or col['n'] == 0 else 'no_appointment' if 'no_appointment' in col['checks'] else 'answered')"
+                },
+                {
+                  "as": "labels",
+                  "expr": "{'appointment_match': 'Có lịch hẹn đúng ngày', 'appointment_open': 'Có lịch hẹn đang mở', 'appointment_other_date': 'Lịch hẹn khác ngày', 'already_injected': 'Đã tiêm', 'person_not_found': 'Không tìm thấy khách', 'no_appointment': 'Không có lịch hẹn', 'read_failed': 'Chưa đọc được'}"
+                },
+                {
+                  "as": "masked",
+                  "expr": "[c['lcv_id'][:4] + '…' + c['lcv_id'][-4:] for c in (col['customers'] or [])]"
+                },
+                {
+                  "as": "vn",
+                  "expr": "[(d[8:10] + '/' + d[5:7] + '/' + d[:4]) if len(d) >= 10 else '' for d in [c['ticket_date'] for c in (col['customers'] or [])]]"
+                },
+                {
+                  "as": "open_text",
+                  "expr": "[join_text([(o['date'][8:10] + '/' + o['date'][5:7] + '/' + o['date'][:4]) + (' ' + o['vaccine'] if o['vaccine'] else '') + (' tại ' + o['shop'] if o['shop'] else '') + (', đã thanh toán' if o['paid'] == 1 else ', chưa thanh toán') for o in [([x for x in ol if x['date'] == dt] + [{}])[0] for dt in sorted(set([x['date'] for x in ol]))[:3]]], '; ') for ol in col['opens']]"
+                },
+                {
+                  "as": "match_text",
+                  "expr": "[join_text([(o['vaccine'] if o['vaccine'] else 'lịch hẹn') + (' tại ' + o['shop'] if o['shop'] else '') + (', đã thanh toán' if o['paid'] == 1 else ', chưa thanh toán') for o in [x for x in col['opens'][i] if x['date'] == c['ticket_date']][:1]], '') for i, c in enumerate(col['customers'] or [])]"
+                },
+                {
+                  "as": "dose_text",
+                  "expr": "[((d['date'][8:10] + '/' + d['date'][5:7] + '/' + d['date'][:4]) + (' ' + d['vaccine'] if d['vaccine'] else '') + (' tại ' + d['shop'] if d['shop'] else '')) if d else '' for d in col['last_dose']]"
+                },
+                {
+                  "as": "results",
+                  "expr": "[map_value(col['checks'][i], {'appointment_match': 'có lịch hẹn ngày ' + col['vn'][i] + ' trên hệ thống (' + col['match_text'][i] + ')', 'appointment_open': 'có lịch hẹn đang mở: ' + col['open_text'][i], 'appointment_other_date': 'không có lịch hẹn ngày ' + col['vn'][i] + '; lịch hẹn đang mở trên hệ thống: ' + col['open_text'][i], 'already_injected': 'không còn lịch hẹn đang mở; khách đã tiêm ngày ' + col['dose_text'][i], 'person_not_found': 'hệ thống không tìm thấy khách theo mã này', 'no_appointment': 'không có lịch hẹn đang mở và chưa ghi nhận mũi tiêm từ ngày hẹn', 'read_failed': 'chưa đọc được dữ liệu'}, '') for i in range(col['n'])]"
+                },
+                {
+                  "as": "lines",
+                  "expr": "[('- KH ' + col['masked'][i] + (', vaccine ' + c['ticket_vaccine'] if c['ticket_vaccine'] else '') + (', ngày hẹn ' + col['vn'][i] if col['vn'][i] else ', ticket không ghi ngày hẹn') + ': ' + col['results'][i] + '.') for i, c in enumerate(col['customers'] or [])]"
+                },
+                {
+                  "as": "evidence_rows",
+                  "expr": "[{'customer': col['masked'][i], 'vaccine': c['ticket_vaccine'] or '-', 'ticket_date': col['vn'][i] or '-', 'open': col['open_text'][i] or 'không có', 'last_dose': col['dose_text'][i] or 'không có', 'result': map_value(col['checks'][i], col['labels'], '')} for i, c in enumerate(col['customers'] or [])]"
+                },
+                {
+                  "as": "evidence_job",
+                  "expr": "[{'rows': col['evidence_rows'], 'header': [{'key': col['issue_key'], 'overall': 'Chuyển dự án kiểm tra log' if col['verdict'] == 'no_appointment' else 'Đã kiểm tra lịch hẹn'}], 'key': col['issue_key']}] if col['verdict'] in ['no_appointment', 'answered'] else []"
+                },
+                {
+                  "as": "project_masked",
+                  "expr": "join_text([col['masked'][i] for i in range(col['n']) if col['checks'][i] == 'no_appointment'], ', ')"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1#2",
+            "title": "Bước 4: kết luận từng khách (lịch hẹn mở cùng ngày / khác ngày, đã tiêm, không có khách, không có lịch hẹn, chưa đọc được) và kết luận của ticket: có khách không có lịch hẹn ⇒ Bước 6 chuyển dự án lấy log; còn lại ⇒ Bước 8 trả lời",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01e_customer_facts"
+            ],
+            "id": "s02a_detect",
+            "inputs": {
+              "facts": "${s01e_customer_facts.rows_derived}"
+            },
+            "params": {
+              "rules": [
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "==",
+                      "value": "missing_info"
+                    }
+                  ],
+                  "id": "missing_info",
+                  "reason": "Ticket chưa có mã LC của khách cần kiểm tra lịch hẹn.",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "==",
+                      "value": "no_monitor"
+                    }
+                  ],
+                  "id": "no_monitor",
+                  "reason": "Ticket chưa có Monitor để tra lịch hẹn trên hệ thống tiêm chủng.",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "==",
+                      "value": "read_failed"
+                    }
+                  ],
+                  "id": "read_failed",
+                  "reason": "Chưa đọc được dữ liệu cần thiết (ticket, khách hoặc lịch hẹn / lịch sử tiêm của một khách); không kết luận gì về khách.",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "==",
+                      "value": "no_appointment"
+                    }
+                  ],
+                  "id": "no_appointment",
+                  "reason": "Có khách không còn lịch hẹn đang mở và chưa tiêm từ ngày hẹn: cần dự án lấy log thao tác (lịch bị huỷ / xoá hay chưa từng tạo).",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "==",
+                      "value": "answered"
+                    }
+                  ],
+                  "id": "answered",
+                  "reason": "Mọi khách trên ticket đã có câu trả lời từ hệ thống (có lịch hẹn, lịch khác ngày, đã tiêm hoặc không có khách).",
+                  "severity": "info"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1#3",
+            "title": "Kết luận tất định của ticket (Bước 4 → Bước 6 / Bước 8)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01e_customer_facts"
+            ],
+            "for_each": {
+              "as": "job",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s01e_customer_facts.rows_derived.0.evidence_job}"
+            },
+            "guard": "s01e_customer_facts.rows_derived.0.verdict in ['no_appointment', 'answered']",
+            "id": "s02c_evidence",
+            "inputs": {
+              "filename": "vac-appointment-check-${run_id}.png",
+              "header": "${job.header}",
+              "rows": "${job.rows}",
+              "source_note": "Dữ liệu đọc từ hệ thống tiêm chủng Long Châu bằng phiên đăng nhập của Monitor; lịch đã huỷ không hiển thị; không phải ảnh chụp màn hình",
+              "title": "Kết quả kiểm tra lịch hẹn tiêm theo ticket ${job.key}"
+            },
+            "params": {
+              "column_map": [
+                {
+                  "as": "Khách",
+                  "from": "customer"
+                },
+                {
+                  "as": "Vaccine (ticket)",
+                  "from": "vaccine"
+                },
+                {
+                  "as": "Ngày hẹn (ticket)",
+                  "from": "ticket_date"
+                },
+                {
+                  "as": "Lịch hẹn đang mở",
+                  "from": "open"
+                },
+                {
+                  "as": "Mũi tiêm gần nhất",
+                  "from": "last_dose"
+                },
+                {
+                  "as": "Kết quả",
+                  "from": "result"
+                }
+              ],
+              "columns": [
+                "Khách",
+                "Vaccine (ticket)",
+                "Ngày hẹn (ticket)",
+                "Lịch hẹn đang mở",
+                "Mũi tiêm gần nhất",
+                "Kết quả"
+              ],
+              "highlight": {
+                "column": "Kết quả",
+                "equals": "Không có lịch hẹn"
+              },
+              "info": [
+                {
+                  "from": "key",
+                  "label": "Ticket"
+                },
+                {
+                  "from": "overall",
+                  "label": "Kết luận"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1#3",
+            "title": "Ảnh bảng bằng chứng từ kết quả tra (không phải ảnh chụp màn hình; mã khách che giữa, không tên, SĐT, ngày sinh); dựng ảnh lỗi thì bỏ ảnh, vẫn bàn giao",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_detect",
+              "s02c_evidence",
+              "s01e_customer_facts",
+              "s00b_ticket_facts",
+              "s00a_jira_get_issue"
+            ],
+            "id": "s02d_ticket_text",
+            "inputs": {
+              "rows": [
+                {
+                  "evidence_filename": "vac-appointment-check-${run_id}.png",
+                  "evidence_ref": "${s02c_evidence.items.0.report.ref?}",
+                  "lines": "${s01e_customer_facts.rows_derived.0.lines}",
+                  "missing_text": "${s00b_ticket_facts.rows_derived.0.missing_text}",
+                  "over_limit": "${s00b_ticket_facts.rows_derived.0.over_limit}",
+                  "project_masked": "${s01e_customer_facts.rows_derived.0.project_masked}",
+                  "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
+                  "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
+                  "verdict": "${s02a_detect.decisions.0.check_id}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "to_project",
+                  "expr": "1 if col['verdict'] == 'no_appointment' else 0"
+                },
+                {
+                  "as": "reply_only",
+                  "expr": "True if col['verdict'] == 'answered' else False"
+                },
+                {
+                  "as": "pl",
+                  "expr": "'Vaccine' if col['to_project'] == 1 else ''"
+                },
+                {
+                  "as": "assignee_team",
+                  "expr": "'rsa_vaccine' if col['to_project'] == 1 else ''"
+                },
+                {
+                  "as": "reply_greeting",
+                  "expr": "('Dear anh/chị [~' + cell_text(col['reporter_name']) + '],') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else 'Dear anh/chị,'"
+                },
+                {
+                  "as": "body",
+                  "expr": "join_text(col['lines'] or [], '\\n') + ('\\n(Ticket có hơn 10 khách: lượt này kiểm 10 khách đầu.)' if col['over_limit'] == 1 else '')"
+                },
+                {
+                  "as": "reply_result",
+                  "expr": "map_value(col['verdict'], {'no_appointment': 'Lịch hẹn tiêm của khách trên ticket đã được kiểm tra; có khách không còn lịch hẹn trên hệ thống.', 'answered': 'Lịch hẹn tiêm của khách trên ticket đã được kiểm tra trên hệ thống.'}, '')"
+                },
+                {
+                  "as": "reply_cause",
+                  "expr": "map_value(col['verdict'], {'no_appointment': 'Yêu cầu đã được chuyển cho đội dự án kiểm tra lịch sử thao tác lịch hẹn.', 'answered': 'Kết quả kiểm tra từng khách như bên dưới.'}, '')"
+                },
+                {
+                  "as": "reply_action",
+                  "expr": "''"
+                },
+                {
+                  "as": "reply_text",
+                  "expr": "(col['reply_greeting'] + ' em đã kiểm tra lịch hẹn tiêm trên hệ thống:\\n' + col['body'] + '\\nAnh/chị nhận thông tin giúp em.') if col['verdict'] == 'answered' else ''"
+                },
+                {
+                  "as": "evidence_files",
+                  "expr": "[{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(col['evidence_ref']) != '' and col['verdict'] in ['no_appointment', 'answered'] else []"
+                },
+                {
+                  "as": "ticket_note",
+                  "expr": "join_text(['SR-14.1 — Hỗ trợ check lịch hẹn tiêm.', 'Kết quả Bước 4 (lịch hẹn đang mở và lịch sử tiêm trên hệ thống tiêm chủng):', col['body'], 'Nhờ dự án lấy log thao tác lịch hẹn của khách ' + col['project_masked'] + ' (lịch bị huỷ / xoá hay chưa từng tạo).' + (' Ảnh kết quả tra đính kèm ticket.' if len(col['evidence_files']) > 0 else ' Không dựng được ảnh kết quả tra.')], '\\n') if col['to_project'] == 1 else ''"
+                },
+                {
+                  "as": "stop_reason",
+                  "expr": "'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Kiểm tra rồi chạy lại.' if col['verdict'] == 'read_failed' and col['ticket_unread'] == 1 else map_value(col['verdict'], {'missing_info': 'Ticket chưa đủ thông tin để kiểm tra lịch hẹn (còn thiếu: ' + cell_text(col['missing_text']) + '). Cần requester bổ sung trên ticket rồi chạy lại.', 'no_monitor': 'Ticket chưa có Monitor để tra lịch hẹn trên hệ thống tiêm chủng. Gắn Monitor cho ticket rồi chạy lại.', 'read_failed': 'Chưa đọc được khách, lịch hẹn hoặc lịch sử tiêm của một khách trên hệ thống tiêm chủng (lỗi hệ thống hoặc Monitor chưa được cấp quyền đọc). Kiểm tra quyền của Monitor rồi chạy lại.'}, '')"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1#3",
+            "title": "Ghi chú cho dự án (Bước 6), câu trả lời requester (Bước 8), danh sách ảnh bằng chứng và lý do dừng theo kết luận",
+            "type": "ai_generated"
+          },
+          {
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "${s02d_ticket_text.rows_derived.0.stop_reason}",
+                  "review": "missing_info",
+                  "when": "s02d_ticket_text.rows_derived.0.verdict == 'missing_info'"
+                },
+                {
+                  "reason": "${s02d_ticket_text.rows_derived.0.stop_reason}",
+                  "review": "no_monitor",
+                  "when": "s02d_ticket_text.rows_derived.0.verdict == 'no_monitor'"
+                },
+                {
+                  "reason": "${s02d_ticket_text.rows_derived.0.stop_reason}",
+                  "review": "read_failed",
+                  "when": "s02d_ticket_text.rows_derived.0.verdict == 'read_failed'"
+                }
+              ],
+              "reason": "Chưa đủ căn cứ để kết luận hoặc chuyển ticket; cần người xem."
+            },
+            "depends_on": [
+              "s02d_ticket_text",
+              "s00v_requester_version",
+              "s00a_jira_get_issue"
+            ],
+            "guard": "s02d_ticket_text.rows_derived.0.verdict in ['no_appointment', 'answered']",
+            "id": "s02e_handoff",
             "params": {
               "allowed_targets": [
-                "wf_ams_w1_04"
+                "wf_ams_w1_02"
+              ],
+              "business_keys": [
+                "assignee_team",
+                "pl",
+                "monitor",
+                "reply_cause",
+                "reply_result"
               ],
               "handoff_inputs": {
-                "issue_key": "${issue_key}"
+                "assignee_team": "${s02d_ticket_text.rows_derived.0.assignee_team}",
+                "evidence_files": "${s02d_ticket_text.rows_derived.0.evidence_files}",
+                "issue_key": "${issue_key}",
+                "issue_type": "${issue_type}",
+                "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "pl": "${s02d_ticket_text.rows_derived.0.pl}",
+                "project_key": "${project_key}",
+                "reply_action": "${s02d_ticket_text.rows_derived.0.reply_action}",
+                "reply_cause": "${s02d_ticket_text.rows_derived.0.reply_cause}",
+                "reply_greeting": "${s02d_ticket_text.rows_derived.0.reply_greeting}",
+                "reply_only": "${s02d_ticket_text.rows_derived.0.reply_only}",
+                "reply_result": "${s02d_ticket_text.rows_derived.0.reply_result}",
+                "reply_text": "${s02d_ticket_text.rows_derived.0.reply_text}",
+                "ticket_note": "${s02d_ticket_text.rows_derived.0.ticket_note}"
               },
-              "target_workflow": "wf_ams_w1_04"
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00v_requester_version.rows_derived.0.version}",
+              "single_card": true,
+              "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.3.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1#3.2",
-            "title": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04 (3.2)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1#3",
+            "title": "Một bàn giao sang WF-W1-02: không có lịch hẹn ⇒ PL Vaccine, đội RSA Vaccine, ảnh, ghi chú cho dự án lấy log (Bước 6); mọi khách đã có câu trả lời ⇒ chỉ trả lời requester (reply_only, Bước 8). W1-02 tự chuyển W1-04",
             "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_14_1"
       },
-      "description": "Kiểm tra các thông tin: Mã KH, Mã LCV, Lịch sử tiêm KH, Lịch hẹn tiêm – kiểm tra thông tin KH, mã LCV, lịch sử tiêm, lịch hẹn tiêm. Đầu vào: Mã KH / mã LCV / mã TCQG. Kết quả: Bước 8: phản hồi kết quả; Bước 6: dự án lấy log thao tác.",
+      "description": "Bước 4 của quy trình chuẩn AMS «Hỗ trợ check lịch hẹn tiêm» (VADS): mỗi khách trên ticket (mã LC, vaccine, ngày hẹn; tối đa 10) được tra trên RSA Vaccine bằng SSO của Monitor (chỉ đọc): hồ sơ theo mã LC, lịch hẹn đang mở, các mũi đã tiêm. Kết luận từng khách: có lịch hẹn đúng ngày / khác ngày, đã tiêm, không tìm thấy khách, không có lịch hẹn. Có khách không có lịch hẹn ⇒ Bước 6: một bàn giao sang WF-W1-02 (PL Vaccine, đội RSA Vaccine, ảnh, ghi chú cho dự án lấy log thao tác); còn lại ⇒ Bước 8: trả lời requester kèm ảnh bảng kết quả. Lịch đã huỷ / xoá không đọc được (API chỉ trả lịch đang mở). Lỗi đọc, thiếu mã LC hoặc thiếu Monitor ⇒ dừng cho người xem.",
       "domain": "ams",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_14_1.jsonl",
       "id": "wf_ams_sr_14_1",
       "intent": {
         "examples": [
-          "kiểm tra thông tin khách hàng trên RSA Vaccine",
-          "kiểm tra mã LCV của khách hàng",
-          "xem lịch sử tiêm của KH có đúng không",
+          "hỗ trợ check lịch hẹn tiêm",
           "kiểm tra lịch hẹn tiêm của khách",
-          "verify mã KH và mã TCQG như user mô tả",
-          "nhờ AMS tra thông tin tiêm chủng của khách",
-          "thông tin mũi tiêm của KH hiển thị sai, kiểm tra giúp",
-          "kiểm tra hồ sơ tiêm chủng và lấy log thao tác"
+          "khách không nhận được tin nhắn nhắc hẹn tiêm, check giúp lịch hẹn",
+          "check xem khách có lịch hẹn tiêm không hay bị xoá lịch hẹn",
+          "hệ thống hẹn sai lịch hẹn tiêm của bé, kiểm tra giúp",
+          "kiểm tra lịch hẹn tiêm theo mã LC của khách",
+          "khách phản ánh không nhận được lịch nhắc tiêm",
+          "có thao tác xoá lịch hẹn tiêm của khách không"
         ],
         "negative_examples": [
-          "cập nhật mã TCQG sang đúng profile",
+          "gỡ mã TCQG trên profile khách hàng",
+          "lỗi đẩy tiêm TCQG",
           "xoá lịch sử mũi tiêm của KH",
-          "kiểm tra tin nhắn ZNS nhắc lịch hẹn",
-          "đơn hàng Long Châu thiếu phiếu thu"
+          "kiểm tra tin nhắn ZNS gửi khách"
         ]
       },
-      "name": "SR-14.1 - Hỗ trợ kiểm tra thông tin KH",
+      "name": "SR-14.1 - Hỗ trợ check lịch hẹn tiêm",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-14.1",
       "status": "published",
       "triggers": [
@@ -4951,7 +5771,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.6"
+      "version": "2.0.0"
     },
     {
       "data_classes": [

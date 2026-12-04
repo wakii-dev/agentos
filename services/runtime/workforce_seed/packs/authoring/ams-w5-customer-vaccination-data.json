@@ -7,6 +7,7 @@
   ],
   "include_workflows": [
     "wf_ams_sr_04_2",
+    "wf_ams_sr_14_1",
     "wf_ams_sr_15_1",
     "wf_ams_sr_18_1",
     "wf_ams_sr_01_1",
@@ -22,6 +23,7 @@
       "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
       "#2655 (spec ams-sr-15-1 R-1…R-8): wf_ams_sr_15_1 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (this overlay un-deploys the draft with `deploy: false`, include_workflows carries the body, as SR-13.1 / #2172): ticket read with the runner's account, phone / date / time from the ticket (W1 ams_required_fields SR-15.1 row), window ± 2 h or the whole day, PTT list_messages 1.1.0 + call log list_calls 1.0.0, decision by record count, W5 table ams_w5_conclusions (not_sent ⇒ PL Vaccine / DungDV18), ONE WF-W1-02 card. pack_version stays 1.0.0.",
       "#2652 (spec ams-sr-18-1 R-1…R-5): wf_ams_sr_18_1 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (deploy: false un-deploys the draft, include_workflows carries the body, as SR-15.1 / #2655): ticket read with jira-requester-read (skill_owner_secret), the Bước 4 gate = ams_required_fields (four rows: ảnh, mã LCV, mã TCQG, mã shop), Bước 4.1 = RSA VAC read-only by the Monitor SSO (aegis vac-person-lookup.getVaccinePersonByLcvId by mã LCV, item_actor_sso; spec ams-sr-18-1 bản 6), Bước 4.2 evidence image, ONE WF-W1-02 card (matched ⇒ PL Vaccine; mismatch / no_customer ⇒ reply_only). No jira-confluence step, no W1-04 hand-off, no own approval. The 1.2.7 authored values (customer_code + dose_info inputs, s01_get_customer, s02a comment, s02b hand-off) are removed. pack_version stays 1.0.0.",
+      "#2731 (spec ams-sr-14-1): wf_ams_sr_14_1 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (deploy: false un-deploys the draft, include_workflows carries the body, as SR-18.1 / #2652): ticket read with jira-requester-read (skill_owner_secret), the Bước 4 gate = ams_required_fields (one row: mã LC), each customer on the ticket (mã LC + vaccine + ngày hẹn, at most 10) read only by the Monitor SSO through aegis vac-rsa-be-v2-health (vac-person-lookup.getVaccinePersonByLcvId, vac-injection-history-read.getInjectionSchedules + listInjectionHistory, item_actor_sso), deterministic verdict per customer, ONE WF-W1-02 card (a customer with no open appointment and no dose since the ticket date ⇒ Bước 6 PL Vaccine for the operation log; otherwise reply_only, Bước 8). The 1.1.6 authored values (customer_code input, s01a/s01b rsa-vaccine reads, s02 human task, s03a comment, s03b hand-off) are removed. pack_version stays 1.0.0.",
       "#2724 (spec ams-sr-01-1 R-1…R-8): wf_ams_sr_01_1 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (deploy: false un-deploys the draft, include_workflows carries the body, as SR-15.1 / SR-18.1): ticket read with the runner's account, the gate = ams_required_fields SR-01.1 (customer_code, customer_code_other, tcqg_code, image), both profiles read masked through rsa-by-project.get_customer, same-customer check, ONE AMS approval (ams.approver), then rsa-vaccine.update_customer twice (remove from the other code, assign to the right one), read back, evidence image, ONE WF-W1-02 card; W5 table ams_w5_tcqg_conclusions 1.0.0. No jira-confluence step, no W1-04 hand-off, no own comment approval. The 1.2.7 authored values are removed. pack_version stays 1.0.0.",
       "#2746 (spec ams-sr-01-2 R-1…R-9): wf_ams_sr_01_2 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (deploy: false un-deploys the draft, include_workflows carries the body, as SR-18.1 / SR-01.1): read-only «Inactive Khách hàng» check — ticket read with the runner's account, W1 ams_required_fields SR-01.2 rows (customer_code = LP code or phone, at least one; image), ONE aegis read vac-person-lookup.getVaccinePersonByLcvId as the ticket Monitor (lcvId + isActive only, no name / phone / birth date), rule table (missing_info, no_monitor, read_failed, no_customer, already_inactive, matched), evidence image (LP code + state only), ONE WF-W1-02 card (matched ⇒ PL Vaccine; already_inactive / no_customer ⇒ reply_only; the ticket's own written name goes verbatim to the card's proof_note, never to an LLM or a Jira comment). No write to RSA, no approval, no jira_add_comment. pack_version stays 1.0.0."
     ],
@@ -189,80 +191,7 @@
       "approver_role": "ams.approver"
     },
     "wf_ams_sr_14_1": {
-      "data_classes": [
-        "customer_personal_data",
-        "health_data",
-        "ticket"
-      ],
-      "data_purpose": "Tra cứu đúng khách hàng trên RSA Vaccine theo mã trên ticket để AMS phản hồi; chỉ đọc mã KH / mã LCV / mã TCQG / mũi tiêm cần cho ticket, không gửi dữ liệu vào LLM ngoài công ty (Nghị định 13/2023, tối thiểu hoá).",
-      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_14_1.jsonl",
-      "inputs": [
-        {
-          "advanced": false,
-          "name": "issue_key"
-        },
-        {
-          "advanced": false,
-          "label": "Mã KH",
-          "max_length": 64,
-          "name": "customer_code",
-          "note": "Mã khách hàng trên RSA Vaccine (chỉ mã, không họ tên).",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "intent": {
-        "examples": [
-          "kiểm tra thông tin khách hàng trên RSA Vaccine",
-          "kiểm tra mã LCV của khách hàng",
-          "xem lịch sử tiêm của KH có đúng không",
-          "kiểm tra lịch hẹn tiêm của khách",
-          "verify mã KH và mã TCQG như user mô tả",
-          "nhờ AMS tra thông tin tiêm chủng của khách",
-          "thông tin mũi tiêm của KH hiển thị sai, kiểm tra giúp",
-          "kiểm tra hồ sơ tiêm chủng và lấy log thao tác"
-        ],
-        "negative_examples": [
-          "cập nhật mã TCQG sang đúng profile",
-          "xoá lịch sử mũi tiêm của KH",
-          "kiểm tra tin nhắn ZNS nhắc lịch hẹn",
-          "đơn hàng Long Châu thiếu phiếu thu"
-        ]
-      },
-      "status": "published",
-      "steps": {
-        "s01a_get_customer": {
-          "params": {
-            "customer_code": "${customer_code}"
-          }
-        },
-        "s01b_get_vaccination_history": {
-          "params": {
-            "customer_code": "${customer_code}"
-          }
-        },
-        "s02_human_task": {
-          "approver_role": "platform.admin",
-          "degrade_when_skipped": {
-            "reason": "Dự án chưa xác nhận đã lấy log thao tác của user."
-          },
-          "guard": "True"
-        },
-        "s03a_jira_add_comment": {
-          "params": {
-            "comment_body": "Thông tin KH ${customer_code} trên RSA Vaccine: mã LCV ${s01a_get_customer.lcv_code || 'chưa có'}, mã TCQG ${s01b_get_vaccination_history.tcqg_code || 'chưa có'}; mũi tiêm: ${s01b_get_vaccination_history.doses}; lịch hẹn: ${s01b_get_vaccination_history.appointments}. Dự án đã lấy log thao tác (${s02_human_task.status}). (Bình luận do nhân viên số AgentOS soạn.)",
-            "issue_key": "${issue_key}"
-          }
-        },
-        "s03b_handoff": {
-          "params": {
-            "handoff_inputs": {
-              "issue_key": "${issue_key}"
-            }
-          }
-        }
-      },
-      "version": "1.1.6"
+      "deploy": false
     },
     "wf_ams_sr_15_1": {
       "deploy": false
