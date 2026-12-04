@@ -2369,23 +2369,18 @@
   "SR-18.1#1": {
    "skill": "Tra RSA Vaccine: Mã LC Vaccine; Mã TCQG",
    "tools": {
-    "rsa-vaccine": [
-     "get_customer"
-    ]
-   },
-   "verdict_pass1": "wrong_tool",
-   "note": "Mã LCV + TCQG nằm ở profile get_customer; history không có lcv_code"
-  },
-  "SR-18.1#2": {
-   "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
-   "tools": {
-    "jira-confluence": [
-     "jira_add_comment",
-     "add_attachment"
+    "vac-person-lookup": [
+     "getVaccinePersonByLcvId"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, add_attachment"
+   "note": "ams-sr-18-1 (#2652, Bước 4.1): tra khách tiêm chủng theo mã LCV qua aegis vac-person-lookup.getVaccinePersonByLcvId (aegis MR !463), chỉ đọc, bằng SSO của Monitor; so mã LCV + mã TCQG trên ticket với hồ sơ; thay rsa-vaccine.get_customer"
+  },
+  "SR-18.1#2": {
+   "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",
+   "tools": {},
+   "verdict_pass1": "should_not_call",
+   "note": "ams-sr-18-1 (#2652): UC không gọi jira-confluence; comment, ảnh bằng chứng và phản hồi requester do WF-W1-02 / WF-W1-04 ghi sau một bàn giao"
   },
   "SR-18.2#1": {
    "skill": "Tra RSA Vaccine: Thông tin mũi tiêm của KH",

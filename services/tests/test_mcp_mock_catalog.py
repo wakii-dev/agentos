@@ -201,6 +201,10 @@ _PII_SHAPES = {
 
 
 _EXPIRY_EPOCH = re.compile(r'"[a-z_]*expire[a-z_]*":\s*[0-9]{9,11}(?![0-9])')
+# The reserved SYNTHETIC customer codes of vac-person-lookup (spec ams-sr-18-1 R-12): an LCV code
+# is ``LP`` + 18 digits and a TCQG code 15 digits, so they are long digit runs by design; only
+# the 9000… / 7900000000… blocks are exempt, never a real-looking code.
+_SYNTHETIC_CUSTOMER_CODES = re.compile(r"LP9[0-9]{17}(?![0-9])|(?<![0-9])7900000000[0-9]{5}(?![0-9])")
 
 
 @pytest.mark.parametrize("server_key", mcp_mock.server_keys())
@@ -212,6 +216,7 @@ def test_fixture_data_has_no_pii_shapes(server_key):
     # ``access_token_expire_in``) is a timestamp, not an identifier: only that key's
     # numeric value is exempt from the long-digit shape.
     text = _EXPIRY_EPOCH.sub('"expiry": 0', text)
+    text = _SYNTHETIC_CUSTOMER_CODES.sub("CODE", text)
     for label, pattern in _PII_SHAPES.items():
         assert not pattern.search(text), f"{server_key}.json: {label} {pattern.search(text)[0]!r}"
 
@@ -338,7 +343,7 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
                        "lc-rsa-order-invoice-buyer-read", "lc-promotion-read", "lc-refund-read", "lc-fund-report-read", "lc-shipment-read", "lc-carrier-read", "lc-carrier-status-read", "lc-delivery-read",
                        "lc-rsa-ecom-assignment-read",
                        "lc-inventory-read", "lc-booking-read",
-                       "vac-order-read", "vac-order-check-read", "vac-promotion-read", "lc-loyalty-exchange-read",
+                       "vac-order-read", "vac-order-check-read", "vac-promotion-read", "vac-person-lookup", "lc-loyalty-exchange-read",
                        "dsms-master-data",
                        "dsms-shop-read", "dsms-shop-write", "jira",
                        "confluence", "jira-write", "jira-files", "jira-files-write",
