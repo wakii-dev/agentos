@@ -92,7 +92,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.0.2" and shipped["status"] == "published"
+    assert shipped["version"] == "2.0.3" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_18_1.jsonl"
     got = [s["id"] for s in shipped["definition"]["steps"]]
@@ -368,8 +368,10 @@ def test_matched_goes_to_the_project_team_with_pl_vaccine_the_team_the_image_and
     assert out["evidence_files"] == [{"ref": "minio://golden/run_1/vac-customer-check-run_0123456789abcdef.png",
                                       "filename": "vac-customer-check-run_0123456789abcdef.png"}]
     assert "chuyển cho đội dự án" in out["reply_cause"] and "khớp" in out["reply_result"] and out["reply_text"] == ""
+    assert out["reply_result"] == "Mã LCV và mã TCQG trên ticket khớp với hồ sơ khách tiêm chủng trên hệ thống."  # #2734: a result sentence
+    assert out["reply_cause"] == "Thông tin trên ticket đúng, yêu cầu đã được chuyển cho đội dự án Vaccine xử lý."  # #2734: a reason
     assert "Bước 4" in out["ticket_note"] and "Yêu cầu theo ticket" in out["ticket_note"]
-    assert "(mã trên ticket)" in out["ticket_note"] and LCV not in out["ticket_note"] and T1 not in out["ticket_note"]
+    assert "(mã trên ticket)" not in out["ticket_note"] and LCV not in out["ticket_note"] and T1 not in out["ticket_note"]
     no_image = _s02d("matched", evidence_ref="")
     assert no_image["evidence_files"] == [] and "Không dựng được ảnh" in no_image["ticket_note"]  # a failed image still hands off
     stuck = _s02d("matched", request_text=f"Khách:{LCV}")  # a code stuck to a word is not replaced token by token ⇒ the line is dropped
@@ -380,10 +382,29 @@ def test_matched_goes_to_the_project_team_with_pl_vaccine_the_team_the_image_and
     assert "Yêu cầu theo ticket" in _s02d("matched", request_text=f"Shop 58032, khách {LCV}")["ticket_note"]  # a shop code stays
 
 
+# ── #2734: the project note drops the codes and the Jira line breaks (E2E CI 04/12, VADS-35059) ──
+_ASK = "Nhờ anh chị hỗ trợ cập nhật thông tin khách tiêm giúp em ạ"
+def _request_line(text: str) -> str:
+    note = _s02d("matched", request_text=text)["ticket_note"]
+    return next((x for x in note.split("\n") if x.startswith("Yêu cầu theo ticket")), "")
+def test_the_request_line_has_no_code_no_dash_and_no_jira_line_break():  # the real ticket's shape
+    line = _request_line(f"{LCV} - {'7' * 15} \\\\ {_ASK}")
+    assert line == f"Yêu cầu theo ticket: {_ASK}."
+    assert "\\" not in line and " - " not in line and "(mã trên ticket)" not in line
+def test_a_jira_line_break_becomes_a_sentence_break_without_a_double_dot():
+    assert _request_line("Dòng một. \\\\ Dòng hai \\\\ Ba.") == "Yêu cầu theo ticket: Dòng một. Dòng hai. Ba."
+def test_codes_in_the_middle_of_a_sentence_are_removed_with_their_separators():
+    line = _request_line(f"Khách {LCV} - {T1}, nhờ dự án lấy log")
+    assert line == "Yêu cầu theo ticket: Khách nhờ dự án lấy log." and LCV not in line and T1 not in line
+def test_a_request_of_only_codes_leaves_no_request_line():
+    assert _request_line(f"{LCV} - {'7' * 15}") == ""
+    assert _request_line(f"{LCV} \\\\ {'7' * 15}") == ""
+def test_a_long_digit_run_that_is_not_a_code_still_drops_the_line():  # the #2730 privacy guard stays
+    assert _request_line(f"Khách {LCV} gọi 0100000421, nhờ dự án") == ""
 @pytest.mark.parametrize("lcv", ["LP5842266", "LP584226611", LCV])
 def test_the_ticket_note_masks_the_lcv_with_the_pattern_of_the_gate_row_7_to_18_digits(lcv):  # #2730
     note = _s02d("matched", request_text=f"Khách {lcv}, mã TCQG {T1}, nhờ dự án lấy log")["ticket_note"]
-    assert "(mã trên ticket)" in note and lcv not in note and "Yêu cầu theo ticket" in note
+    assert "(mã trên ticket)" not in note and lcv not in note and "Yêu cầu theo ticket" in note
     assert "Yêu cầu theo ticket" not in _s02d("matched", request_text=f"Khách:{lcv}")["ticket_note"]  # stuck to a word ⇒ line dropped
 @pytest.mark.parametrize("verdict, kinds, what", [
     ("mismatch", ["mã TCQG"], "mã TCQG"), ("mismatch", ["mã LCV"], "mã LCV"), ("mismatch", ["mã LCV", "mã TCQG"], "mã LCV và mã TCQG"),
@@ -477,7 +498,7 @@ def test_the_pack_keeps_the_other_servers_and_the_jira_confluence_entry_other_wo
     servers = {s["server_key"] for s in pack["mcp_servers"]}
     assert {SERVER, "jira-requester-read", "jira-confluence", "rsa-vaccine"} <= servers  # the pack-level entry stays: other UCs use it
     assert f"workflow:{WF}" in pack["intent_labels"] and pack["pack_version"] == "1.0.0"
-    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.0.2"]
+    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.0.3"]
     for other in ("wf_ams_sr_18_2", "wf_ams_sr_14_1", "wf_ams_sr_04_2", "wf_ams_sr_15_1"):
         assert _wf(pack, other)["id"] == other  # neighbours untouched
 

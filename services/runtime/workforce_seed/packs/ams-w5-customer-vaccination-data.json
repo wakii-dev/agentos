@@ -6207,11 +6207,11 @@
                 },
                 {
                   "as": "reply_result",
-                  "expr": "map_value(col['verdict'], {'matched': 'Thông tin khách hàng trên ticket đã được kiểm tra và khớp với hồ sơ khách tiêm chủng.', 'mismatch': 'Thông tin ' + col['kind_text'] + ' ghi trên ticket không khớp với hồ sơ khách tiêm chủng trên hệ thống.', 'no_customer': 'Hệ thống không tìm thấy khách hàng theo mã ghi trên ticket.'}, '')"
+                  "expr": "map_value(col['verdict'], {'matched': 'Mã LCV và mã TCQG trên ticket khớp với hồ sơ khách tiêm chủng trên hệ thống.', 'mismatch': 'Thông tin ' + col['kind_text'] + ' ghi trên ticket không khớp với hồ sơ khách tiêm chủng trên hệ thống.', 'no_customer': 'Hệ thống không tìm thấy khách hàng theo mã ghi trên ticket.'}, '')"
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "map_value(col['verdict'], {'matched': 'Yêu cầu đã được chuyển cho đội dự án để xử lý tiếp.', 'mismatch': 'Thông tin khách hàng trên ticket chưa đúng với hệ thống.', 'no_customer': 'Chưa có khách hàng nào ứng với mã trên ticket.'}, '')"
+                  "expr": "map_value(col['verdict'], {'matched': 'Thông tin trên ticket đúng, yêu cầu đã được chuyển cho đội dự án Vaccine xử lý.', 'mismatch': 'Thông tin khách hàng trên ticket chưa đúng với hệ thống.', 'no_customer': 'Chưa có khách hàng nào ứng với mã trên ticket.'}, '')"
                 },
                 {
                   "as": "reply_action",
@@ -6230,8 +6230,12 @@
                   "expr": "col['lcv_pattern'] if col['lcv_pattern'] else '(?!)'"
                 },
                 {
+                  "as": "request_segments",
+                  "expr": "[join_text([w for w in split_text(seg, ' ') if w != '' and not regex_match(w, '^[\\\\W_]*$') and not regex_match(fold_text(w), '^\\\\W*(?:' + col['lcv_mask'] + '|[0-9]{15})\\\\W*$')], ' ') for seg in split_text(cell_text(col['request_text']), '\\\\\\\\')]"
+                },
+                {
                   "as": "request_words",
-                  "expr": "join_text(['(mã trên ticket)' if regex_match(fold_text(w), '^\\\\W*(?:' + col['lcv_mask'] + '|[0-9]{15})\\\\W*$') else w for w in split_text(cell_text(col['request_text']), ' ') if w != ''], ' ')"
+                  "expr": "join_text([regex_extract(p, '^[\\\\s.,;:!?-]*(.*?)[\\\\s.,;:!?-]*$', group=1) for p in col['request_segments']], '. ')"
                 },
                 {
                   "as": "request_clean",
@@ -6358,7 +6362,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.2"
+      "version": "2.0.3"
     },
     {
       "data_classes": [
