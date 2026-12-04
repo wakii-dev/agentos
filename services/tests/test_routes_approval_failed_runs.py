@@ -37,7 +37,8 @@ OTHER_TENANT = "long_chau"
 BROWSE = "https://jira.example.test/browse/{key}"
 LIST_KEYS = {"id", "item_key", "ticket_url", "workflow_id", "workflow_name", "run_id",
              "summary_code", "summary_step", "summary_tool", "hint_code", "hint_system",
-             "hint_person", "can_act", "created_at", "kind"}
+             "hint_person", "can_act", "created_at", "kind", "rerun_count", "last_rerun_at",
+             "last_rerun_by"}
 DETAIL_KEYS = LIST_KEYS | {"status", "run_status", "faults", "run_error", "history",
                            "read_results", "read_results_cut", "held_writes", "held_writes_cut"}
 MONITOR_EMAIL = "monitor.fr@example.test"
@@ -517,8 +518,14 @@ def test_a_rerun_that_fails_again_opens_a_new_row(client, store, monkeypatch, tm
     store.set_run_status(new_run, "failed", error="still")
     [fresh] = [r for r in _rows(store, "status = 'open'")]
     assert fresh["id"] != row["id"] and fresh["run_id"] == new_run
-    assert _rows(store, "id = %s", (row["id"],))[0]["status"] == "rerun_requested"
-    assert _ids(client.get("/approvals/failed-runs", headers=_h("fr.lead"))) == [fresh["id"]]
+    [closed] = _rows(store, "id = %s", (row["id"],))
+    assert (closed["status"], closed["close_note"], closed["closed_by"]) == (
+        "superseded", "Chạy lại vẫn chưa qua", "fr.lead")
+    resp = client.get("/approvals/failed-runs", headers=_h("fr.lead"))
+    assert _ids(resp) == [fresh["id"]]
+    [item] = resp.json()
+    assert (item["rerun_count"], item["last_rerun_by"]) == (1, "fr.lead")
+    assert item["last_rerun_at"]
 
 
 # ── POST …/resolve ───────────────────────────────────────────────────────────

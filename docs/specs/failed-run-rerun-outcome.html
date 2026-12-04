@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>failed-run-rerun-outcome</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<body>
+<div class="wrap">
+  <h1>Chạy lại vẫn chưa qua — đóng dòng cũ đúng, cho người dùng thấy đã chạy lại</h1>
+  <div class="sub">Spec slug <code>failed-run-rerun-outcome</code> · Issue <code>#2725</code> · Born 2026-12-04</div>
+
+  <h2>Changelog</h2>
+  <section class="card"><table>
+    <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-12-04</td><td>Bản đầu (trace TADS-68184). Approved (B, 2026-12-04).</td></tr>
+    <tr><td>2026-12-04</td><td>Giải SPEC-QUESTION của Codex: AD-3…AD-6; T-4 thêm 2 file test cũ.</td></tr>
+  </table></section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Tab «Cần xử lý → Chạy lỗi» (spec <code>approvals-rejected-block-failed-runs</code>, <code>ams-needs-review-queue</code>) có nút «Chạy lại». Phần đọc ảnh có AI không ổn định, nên chạy lại cùng đầu vào có thể qua — nút được GIỮ (B 2026-12-04).</p>
+    <p>Trace EKS TADS-68184: dòng 215 (<code>needs_review</code>, <code>read_unconfirmed</code>) → bấm «Chạy lại» → <code>run_c27aa85722b74bf4</code> lại <code>degraded</code> cùng mã → dòng 216. Hai lỗi:</p>
+    <ol>
+      <li><b>Dòng cũ kẹt <code>rerun_requested</code></b>: <code>auto_run_failure._open</code> chỉ supersede dòng <code>open</code>; dòng đang chờ lượt chạy lại không bao giờ đóng khi lượt đó chưa qua.</li>
+      <li><b>Người dùng không biết đã chạy lại</b>: dòng 216 trông như lỗi mới tinh — không có liên kết tới lần bấm trước.</li>
+    </ol>
+    <p>Harness (G0): <b>Observability</b> (vòng đời dòng lỗi đúng, đo được) + <b>Governance</b> (người quyết định thấy đủ thông tin).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+    <tr><td>R-1</td><td>Lượt chạy lại kết thúc mà vẫn mở dòng lỗi mới ⇒ dòng <code>rerun_requested</code> đang chờ lượt đó được đóng.</td><td>Dòng chờ → <code>superseded</code>, <code>close_note</code> = «Chạy lại vẫn chưa qua»; <code>closed_by</code>/<code>closed_at</code> GIỮ người bấm + lúc bấm. Lượt chạy lại qua ⇒ giữ <code>resolved_rerun</code> như cũ.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-2</td><td>Dòng mới sinh từ lượt chạy lại biết nó là lần chạy lại thứ mấy.</td><td>API list + detail trả <code>rerun_count</code> (số lần «Chạy lại» LIÊN TIẾP dẫn tới dòng; dòng do quét theo lịch = 0), <code>last_rerun_at</code>, <code>last_rerun_by</code> (null khi 0).</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-3</td><td>UI hiện đã chạy lại mà chưa qua.</td><td>Dòng danh sách + hộp chi tiết: «Đã chạy lại N lần (gần nhất HH:mm dd/MM, bởi X) — kết quả vẫn chưa qua». EN cân bằng; user guide VN + EN.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-4</td><td>Dọn dòng đã kẹt trên môi trường hiện có.</td><td>Migration idempotent: dòng <code>rerun_requested</code> có lượt chạy lại đã kết thúc ⇒ đóng theo R-1 (có dòng mới hơn của lượt đó) hoặc <code>resolved_rerun</code> (lượt đó không mở dòng). Chạy 2 lần không đổi gì.</td><td><span class="pill p1">Must</span></td></tr>
+  </table></section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram"><div class="flow">
+      <div class="fnode"><span class="t">Dòng A (open)</span><span class="d">run X lỗi / AI chưa chắc</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode"><span class="t">Bấm «Chạy lại»</span><span class="d">A → rerun_requested, rerun_run_id = Y</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode act"><span class="t">Run Y kết thúc</span><span class="d">on_run_finished → _apply</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">Chưa qua: dòng B mới</span><span class="d">A → superseded «Chạy lại vẫn chưa qua»; B.rerun_of_id = A, rerun_count = A.rerun_count+1</span></div>
+    </div>
+    <div class="flow">
+      <div class="fnode act"><span class="t">Run Y qua</span><span class="d">succeeded, hoặc degraded không có mã review</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">A → resolved_rerun</span><span class="d">như cũ (_resolve) + nhánh degraded-không-mã</span></div>
+    </div>
+    <div class="legend"><span class="l-accent">Đổi</span><span class="l-ok">Mới</span></div></div>
+
+    <h3>D-1 · Dữ liệu</h3>
+    <p><code>auto_run_failures</code> thêm (trong <code>migrations/approvals_ticket_guard.py</code>, <code>ADD COLUMN IF NOT EXISTS</code>): <code>rerun_of_id BIGINT NULL REFERENCES auto_run_failures(id)</code>, <code>rerun_count INTEGER NOT NULL DEFAULT 0</code>. Không thêm trạng thái mới (dùng <code>superseded</code> có sẵn trong <code>_status_vocab</code>).</p>
+
+    <h3>D-2 · Tìm dòng đang chờ (một quy tắc, dùng ở R-1, R-2, R-4)</h3>
+    <p>Dòng chờ W của run R = dòng cùng khoá (tenant, item_key, source_ref), <code>status = 'rerun_requested'</code>, có <code>rerun_run_id</code> = R hoặc = một tổ tiên của R theo <code>runs.parent_run_id</code> (đi lên tối đa 32 bậc, như <code>_DESCENDANT_OPEN_SQL</code>) — để lượt chạy lại chuyển giao cho run con và run con mở dòng vẫn tìm ra W. Chạy dưới khoá advisory của khoá dòng (đã có trong <code>_apply</code>).</p>
+
+    <h3>D-3 · <code>auto_run_failure</code></h3>
+    <ul>
+      <li><code>_open</code>: tìm W (D-2) TRƯỚC khi supersede dòng <code>open</code>; có W ⇒ <code>UPDATE … SET status='superseded', close_note='Chạy lại vẫn chưa qua'</code> (không đụng <code>closed_by</code>/<code>closed_at</code>), dòng mới INSERT kèm <code>rerun_of_id = W.id</code>, <code>rerun_count = W.rerun_count + 1</code>. Không W ⇒ 0/NULL. Nhánh «parent không lỗi riêng, con đã giữ dòng» (return sớm) giữ nguyên.</li>
+      <li><code>_apply</code>, nhánh <code>degraded</code> không có mã review: có W của run này ⇒ W → <code>resolved_rerun</code> (không mở dòng = không lỗi, cùng nghĩa với <code>succeeded</code>).</li>
+      <li>Hằng mới <code>RERUN_STILL_FAILING_NOTE = "Chạy lại vẫn chưa qua"</code>; sự kiện metric thêm <code>rerun_still_failing</code> vào <code>EVENTS</code>.</li>
+    </ul>
+
+    <h3>D-4 · API <code>routes_approval_failed_runs.py</code></h3>
+    <p><code>_SELECT</code> thêm <code>LEFT JOIN auto_run_failures p ON p.id = f.rerun_of_id</code> lấy <code>p.closed_at AS last_rerun_at</code>, <code>p.closed_by AS last_rerun_by</code>; <code>_public</code> trả <code>rerun_count</code> (int), <code>last_rerun_at</code>, <code>last_rerun_by</code>. Lịch sử chi tiết giữ nguyên (đã có <code>close_note</code>).</p>
+
+    <h3>D-5 · UI <code>services/ui-v2</code></h3>
+    <p><code>lib/failedRunsApi.ts</code> thêm 3 trường vào kiểu item. <code>FailedRunsPanel.tsx</code>: <code>rerun_count &gt; 0</code> ⇒ một dòng chữ dưới tóm tắt (token màu <code>text-status-warn*</code> có sẵn). <code>FailedRunDetailDialog.tsx</code>: cùng câu ở phần đầu. Chuỗi qua <code>t()</code> trong <code>FailedRunsPanel.messages.ts</code> (ICU plural cho N), EN ở <code>src/i18n/en/work.json</code>, <code>vi.json</code> sinh bằng <code>npm run i18n:extract</code>. Không thêm nav/trang mới (IA giữ nguyên).</p>
+
+    <h3>D-6 · Migration dọn (R-4)</h3>
+    <p>Trong cùng module, sau ALTER: (1) W kẹt mà có dòng cùng khoá tạo SAU <code>W.closed_at</code> với <code>run_id</code> = <code>W.rerun_run_id</code> hoặc hậu duệ ⇒ W → superseded + note, dòng đó nhận <code>rerun_of_id</code>/<code>rerun_count</code> (dòng sớm nhất). (2) W kẹt, lượt chạy lại ở trạng thái kết thúc <code>succeeded</code>/<code>degraded</code>, không có dòng nào như (1) ⇒ <code>resolved_rerun</code>. Lượt chưa kết thúc ⇒ để yên. Idempotent vì chỉ chạm <code>rerun_requested</code> / <code>rerun_of_id IS NULL</code>.</p>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>AD-1: Đếm theo chuỗi liên tiếp (B 2026-12-04) — dòng do quét theo lịch không có W ⇒ về 0.</li>
+      <li>AD-3: Hai test cũ đang chốt hành vi lỗi (<code>test_auto_run_failure.py</code> giữ <code>rerun_requested</code> sau lượt lỗi; <code>test_routes_approval_failed_runs.py</code> so đúng tập khoá) được sửa theo R-1/D-4 — thêm 3 khoá vào tập khoá hợp đồng, đổi kỳ vọng sang <code>superseded</code>.</li>
+      <li>AD-4: Run CON <code>degraded</code> không mã review KHÔNG đóng dòng chờ của run cha; chỉ khớp trực tiếp (run cha tự kết thúc sẽ đóng qua <code>_resolve</code> hoặc <code>_open</code>). Lý do: con xong chưa chắc cha xong.</li>
+      <li>AD-5: Nhiều dòng chờ cùng khớp (hiếm, do race): chọn dòng có <code>rerun_run_id</code> gần R nhất (khớp trực tiếp = độ sâu 0, rồi tổ tiên gần nhất), hoà thì <code>id</code> lớn nhất; chỉ dòng đó được nối + đóng, các dòng khác giữ nguyên. Áp cho cả runtime và migration.</li>
+      <li>AD-6: Migration — lượt chạy lại đã kết thúc <code>failed</code>/<code>partially_failed</code>/<code>cancelled</code> mà không có dòng kế tiếp ⇒ đóng <code>superseded</code> + «Chạy lại vẫn chưa qua» (không để kẹt; không mở lại <code>open</code>).</li>
+      <li>AD-7: <code>_open</code> bỏ qua khi run đã có dòng cùng khoá (trạng thái kết thúc có thể được giao lại hai lần) — tránh nối/đếm trùng (Codex thêm, Claude giữ).</li>
+      <li>AD-2: Giữ <code>closed_by</code>/<code>closed_at</code> của W = người bấm/lúc bấm, để «gần nhất bởi X» đúng người.</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <p>Không thêm thư viện. Dùng PostgreSQL + FastAPI + React/TanStack Query đã có trong repo (phiên bản theo lockfile hiện tại) — không có quyết định công nghệ mới.</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Task</th><th>Files</th><th>Status</th></tr>
+    <tr><td>T-1</td><td>D-1 + D-6 migration</td><td><code>services/runtime/migrations/approvals_ticket_guard.py</code></td><td>✅</td></tr>
+    <tr><td>T-2</td><td>D-2 + D-3 vòng đời dòng</td><td><code>services/runtime/auto_run_failure.py</code></td><td>✅</td></tr>
+    <tr><td>T-3</td><td>D-4 API</td><td><code>services/api/routes_approval_failed_runs.py</code></td><td>✅</td></tr>
+    <tr><td>T-4</td><td>Test PG (R-1, R-2, R-4, chạy migrate 2 lần)</td><td><code>services/tests/test_2725_rerun_outcome_pg.py</code> (mới), <code>services/tests/test_auto_run_failure.py</code>, <code>services/tests/test_routes_approval_failed_runs.py</code></td><td>✅</td></tr>
+    <tr><td>T-5</td><td>D-5 UI + i18n + vitest</td><td><code>lib/failedRunsApi.ts</code>, <code>FailedRunsPanel.tsx</code>, <code>FailedRunDetailDialog.tsx</code>, <code>FailedRunsPanel.messages.ts</code>, <code>i18n/en/work.json</code>, <code>vi.json</code>, <code>*.test.tsx</code> tương ứng</td><td>✅</td></tr>
+    <tr><td>T-6</td><td>User guide VN + EN</td><td><code>docs/guide/user-guide.html</code>, <code>docs/guide/agentops-user-guide.html</code></td><td>✅</td></tr>
+    <tr><td>T-7</td><td>Deploy + E2E TADS-68184</td><td>—</td><td>✅</td></tr>
+  </table></section>
+
+  <h2>Verification</h2>
+  <section class="card"><ul>
+    <li>R-1/R-2: test PG — dòng A rerun_requested, lượt Y degraded có mã review ⇒ A superseded + note, closed_by giữ; B.rerun_of_id = A, rerun_count = 1; lặp lần 2 ⇒ 2; lượt Y succeeded ⇒ A resolved_rerun; lượt Y chuyển giao cho con và con lỗi ⇒ vẫn tìm ra A; dòng quét theo lịch ⇒ 0.</li>
+    <li>R-4: test PG dựng dòng kẹt + dòng mới hơn ⇒ migrate đóng + nối; migrate lần 2 không đổi.</li>
+    <li>R-3: vitest panel + dialog hiện câu khi rerun_count &gt; 0, không hiện khi 0; <code>npm run check:fe</code>.</li>
+    <li>E2E: deploy api + worker + ui-v2 lên dev EKS; TADS-68184 dòng 215 đã đóng «Chạy lại vẫn chưa qua», dòng 216 hiện «Đã chạy lại 1 lần … bởi minhnlv2» qua <code>ci-agentos.frt.vn</code>.</li>
+  </ul></section>
+
+  <h2>Open Questions</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+    <tr><td>OQ-1</td><td>Giữ nút «Chạy lại» cho dòng AI chưa chắc?</td><td>Giữ — AI không ổn định, chạy lại có thể qua (B)</td><td>2026-12-04</td></tr>
+    <tr><td>OQ-2</td><td>Dọn dòng kẹt cũ?</td><td>Có, migration idempotent (B)</td><td>2026-12-04</td></tr>
+    <tr><td>OQ-3</td><td>Đếm N thế nào?</td><td>Chuỗi bấm liên tiếp; quét theo lịch đếm lại (B)</td><td>2026-12-04</td></tr>
+  </table></section>
+
+  <h2>References</h2>
+  <section class="card"><ul>
+    <li><code>docs/specs/approvals-rejected-block-failed-runs.html</code>, <code>docs/specs/ams-needs-review-queue.html</code></li>
+    <li><code>services/runtime/triggers/failed_run_rerun.py</code> (nút Chạy lại), <code>services/runtime/auto_run_failure.py</code></li>
+  </ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card"><h3>Pass 1 — 2026-12-04</h3><p>Approved 2026-12-04. Kiểm: ruff sạch; <code>check:fe</code> OK; vitest approvals 262/262; pytest EKS (test_2725_rerun_outcome_pg, test_auto_run_failure, test_routes_approval_failed_runs, test_2489_needs_review_queue, test_fresh_db_migrate_pg) 102/102. Deploy dev EKS: TADS-68184 dòng 215 → superseded «Chạy lại vẫn chưa qua» (closed_by minhnlv2 giữ), dòng 216 rerun_of_id=215, rerun_count=1; không còn dòng rerun_requested. UI chưa xem bằng trình duyệt (cần đăng nhập) — để user kiểm trên MR. Codex lượt 1 xong T-1…T-6 phần lớn; 5 SPEC-QUESTION giải ở AD-3…AD-6.</p></section>
+</div>
+</body>
+</html>

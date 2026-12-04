@@ -200,6 +200,7 @@
   "work.approvals.failed.rerun": "Run again",
   "work.approvals.failed.rerun-aria": "Run ticket {key} again",
   "work.approvals.failed.rerun-done": "Asked to run ticket {key} again. If it fails again, a new row will show up in this tab.",
+  "work.approvals.failed.rerun-still-failing": "Rerun {count, plural, one {# time} other {# times}}{details, select, known { (last at {at}, by {by})} other {}} — still unsuccessful",
   "work.approvals.failed.resolve": "Handled manually",
   "work.approvals.failed.resolve-aria": "Mark ticket {key} as handled manually",
   "work.approvals.failed.resolve-confirm": "Confirm handled",

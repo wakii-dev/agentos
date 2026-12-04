@@ -241,7 +241,8 @@ def _await_rerun(store, rerun_run_id: str) -> None:
     """What T-4's "Chạy lại" leaves: the row hidden, pointing at the run it started."""
     with store._conn() as c:
         store._exec(c, "UPDATE auto_run_failures SET status = 'rerun_requested', "
-                       "rerun_run_id = %s WHERE status = 'open'", (rerun_run_id,))
+                       "rerun_run_id = %s, closed_by = %s, closed_at = %s WHERE status = 'open'",
+                    (rerun_run_id, "operator", store._now()))
 
 
 def test_a_rerun_that_passes_resolves_its_waiting_row(store, tmp_path):
@@ -253,14 +254,17 @@ def test_a_rerun_that_passes_resolves_its_waiting_row(store, tmp_path):
     assert (row["status"], row["close_note"]) == ("resolved_rerun", "Chạy lại thành công")
 
 
-def test_a_rerun_that_fails_opens_a_new_row_and_keeps_the_old_one_hidden(store, tmp_path):
+def test_a_rerun_that_fails_opens_a_new_row_and_supersedes_the_waiting_row(store, tmp_path):
     original = _root(store, tmp_path, version="v1")
     _end(store, original, "failed")
     rerun = _root(store, tmp_path, version="rerun-1")
     _await_rerun(store, rerun)
     _end(store, rerun, "failed")
-    assert [(r["run_id"], r["status"]) for r in _rows(store)] == [
-        (original, "rerun_requested"), (rerun, "open")]
+    closed, opened = _rows(store)
+    assert (closed["run_id"], closed["status"], closed["close_note"], closed["closed_by"]) == (
+        original, "superseded", "Chạy lại vẫn chưa qua", "operator")
+    assert (opened["run_id"], opened["status"], opened["rerun_of_id"], opened["rerun_count"]) == (
+        rerun, "open", closed["id"], 1)
 
 
 def test_a_pass_never_closes_a_waiting_row_of_another_tenant(store, tmp_path):

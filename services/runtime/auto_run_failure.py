@@ -17,11 +17,13 @@ Lifecycle written here (T-4 owns the two buttons):
   (:func:`run_faults.system_faults`, also on a ``degraded`` / ``cancelled`` run) → any ``open`` row
   of the same key becomes ``superseded`` and a new ``open`` row is written (one transaction, the
   key locked); a run that failed with no fault of its own keeps the open row of a run it handed
-  to (that row names the step / tool / hint);
+  to (that row names the step / tool / hint). A rerun that opens a new row closes its waiting
+  row as ``superseded`` and links the new row to it;
 * the run SUCCEEDED with no system fault → the ``open`` row of the same key AND the same workflow,
   and the ``rerun_requested`` row this run was started for, become ``resolved_rerun``
   ("Chạy lại thành công");
-* anything else (``cancelled`` / ``degraded`` without a fault) changes nothing.
+* a degraded run without a fault or review code resolves the row waiting on it;
+* a cancelled run without a fault changes nothing.
 
 The summary is a CODE (``summary_code`` = the first fault's ``code``, else its ``reason``; a run
 that failed without a tool fault = ``run_failed``): the screen composes the sentence from its own
@@ -37,6 +39,13 @@ from typing import Any
 
 from prometheus_client import Counter
 
+from .migrations.approvals_ticket_guard import (
+    RERUN_ANCESTOR_LIMIT,
+    RERUN_ANCESTORS_SQL,
+    RERUN_MATCH_ORDER_SQL,
+    RERUN_STILL_FAILING_NOTE,
+    RESOLVED_NOTE,
+)
 from .run_faults import Fault, system_faults
 from .run_lineage import TicketRoot, ticket_root
 
@@ -45,11 +54,10 @@ logger = logging.getLogger("agentos.runtime.auto_run_failure")
 FAILED_STATUSES = ("failed", "partially_failed")
 RUN_FAILED = "run_failed"
 SYSTEM_ACTOR = "system:auto_run_failure"
-RESOLVED_NOTE = "Chạy lại thành công"
 SUPERSEDED_NOTE = "Lượt sau lỗi nữa"
 #: Closed label set of ``agentos_auto_run_failures_total{event}`` (T-4 counts the two buttons).
 EVENTS = ("opened", "superseded", "resolved_rerun", "resolved_manual", "rerun_requested",
-          "error")
+          "rerun_still_failing", "error")
 AUTO_RUN_FAILURES = Counter("agentos_auto_run_failures_total",
                             "Failed auto-run rows by lifecycle event", ["event"])
 #: Row kinds (``auto_run_failures.kind``, GitLab #2489).
@@ -180,6 +188,16 @@ _DESCENDANT_OPEN_SQL = (
     " JOIN up ON r.run_id = up.parent_run_id WHERE up.depth < 32)"
     " SELECT 1 AS found FROM up WHERE up.run_id = %s AND up.depth > 0 LIMIT 1")
 
+_WAITING_RERUN_SQL = f"""
+    SELECT w.id AS waiting_id, w.rerun_count
+    FROM auto_run_failures w
+    JOIN runs candidate ON candidate.run_id = %s AND candidate.tenant_id = w.tenant_id
+    JOIN LATERAL ({RERUN_ANCESTORS_SQL}) ancestor ON ancestor.run_id = w.rerun_run_id
+    WHERE w.tenant_id = %s AND w.item_key = %s AND w.source_ref = %s AND w.status = %s
+    ORDER BY {RERUN_MATCH_ORDER_SQL}
+    LIMIT 1 FOR UPDATE OF w
+"""
+
 
 def _open(store: Any, conn: Any, root: TicketRoot, run_id: str, run_status: str,
           run: dict[str, Any], faults: list[Fault], *, kind: str = KIND_SYSTEM,
@@ -191,9 +209,24 @@ def _open(store: Any, conn: Any, root: TicketRoot, run_id: str, run_status: str,
     failed because the child did, and its row would say less (review P2-3)."""
     first = faults[0] if faults else None
     key = (root.tenant_id, root.item_key, root.source_ref)
+    # Store.set_run_status can deliver the same terminal status again.
+    if store._fetchone(
+        conn, "SELECT id FROM auto_run_failures WHERE tenant_id = %s AND item_key = %s "
+              "AND source_ref = %s AND run_id = %s LIMIT 1", (*key, run_id)
+    ):
+        return []
     if kind == KIND_SYSTEM and first is None and store._fetchone(
             conn, _DESCENDANT_OPEN_SQL, (*key, run_id)):
         return []
+    waiting = store._fetchone(
+        conn, _WAITING_RERUN_SQL, (run_id, RERUN_ANCESTOR_LIMIT, *key, "rerun_requested"))
+    events = []
+    rerun_of_id, rerun_count = None, 0
+    if waiting:
+        rerun_of_id, rerun_count = waiting["waiting_id"], waiting["rerun_count"] + 1
+        store._exec(conn, "UPDATE auto_run_failures SET status = %s, close_note = %s "
+                          "WHERE id = %s", ("superseded", RERUN_STILL_FAILING_NOTE, rerun_of_id))
+        events.append("rerun_still_failing")
     hint = first.hint_code if first else None
     email, name = monitor_of(store, conn, root, run_id)
     now = store._now()
@@ -206,29 +239,30 @@ def _open(store: Any, conn: Any, root: TicketRoot, run_id: str, run_status: str,
         conn,
         "INSERT INTO auto_run_failures (tenant_id, item_key, source_ref, root_run_id, run_id, "
         "workflow_id, domain, run_status, summary_code, summary_step, summary_tool, faults, "
-        "monitor_email, monitor_name, hint_code, hint_system, hint_person, created_at, kind) "
-        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+        "monitor_email, monitor_name, hint_code, hint_system, hint_person, created_at, kind, "
+        "rerun_of_id, rerun_count) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
         (*key, root.root_run_id, run_id, run["workflow_id"], run["domain"], run_status,
          review_code if kind == KIND_NEEDS_REVIEW else
          ((first.code or first.reason) if first else RUN_FAILED),
          first.step if first else None, first.tool if first else None,
          store._json([f.as_dict() for f in faults]), email, name, hint,
-         first.server if hint else None, first.identity_sub if hint else None, now, kind))
-    return ["superseded"] * len(old) + ["opened"]
+         first.server if hint else None, first.identity_sub if hint else None, now, kind,
+         rerun_of_id, rerun_count))
+    return events + ["superseded"] * len(old) + ["opened"]
 
 
 def _resolve(store: Any, conn: Any, root: TicketRoot, run_id: str,
-             run: dict[str, Any]) -> list[str]:
-    """A clean success: close this workflow's open row of the ticket + the row waiting on this
-    very run (a "Chạy lại" that went through)."""
+             run: dict[str, Any], *, close_open: bool = True) -> list[str]:
+    """Close the direct rerun's waiting row and, on success, this workflow's open row."""
     rows = store._fetchall(
         conn,
         "UPDATE auto_run_failures SET status = 'resolved_rerun', closed_at = %s, closed_by = %s, "
-        "close_note = %s WHERE (tenant_id = %s AND item_key = %s AND source_ref = %s "
-        "AND workflow_id = %s AND status = 'open') "
-        "OR (tenant_id = %s AND status = 'rerun_requested' AND rerun_run_id = %s) RETURNING id",
+        "close_note = %s WHERE tenant_id = %s AND item_key = %s AND source_ref = %s "
+        "AND ((%s AND workflow_id = %s AND status = 'open') "
+        "OR (status = 'rerun_requested' AND rerun_run_id = %s)) RETURNING id",
         (store._now(), SYSTEM_ACTOR, RESOLVED_NOTE, root.tenant_id, root.item_key,
-         root.source_ref, run["workflow_id"], root.tenant_id, run_id))
+         root.source_ref, close_open, run["workflow_id"], run_id))
     return ["resolved_rerun"] * len(rows)
 
 
@@ -255,6 +289,7 @@ def _apply(store: Any, conn: Any, run_id: str, run_status: str) -> list[str]:
             NEEDS_REVIEW_ROWS.labels(code=code).inc()
             return _open(store, conn, root, run_id, run_status, run, [],
                          kind=KIND_NEEDS_REVIEW, review_code=code)
+        return _resolve(store, conn, root, run_id, run, close_open=False)
     return []
 
 

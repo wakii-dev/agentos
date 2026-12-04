@@ -12,7 +12,7 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Modal } from "@/components/sessions/Modal";
 import { Badge, Button, ErrorNote, Spinner } from "@/components/ui";
-import { FAILED_MSG, failedRunSummary } from "@/components/approvals/FailedRunsPanel.messages";
+import { FAILED_MSG, failedRunRerunOutcome, failedRunSummary } from "@/components/approvals/FailedRunsPanel.messages";
 import { HeldWrites, ReadResults } from "@/components/approvals/FailedRunEvidence";
 import { ResultTable } from "@/components/runs/RunResultTables";
 import { listLoadErrorMessage } from "@/lib/approvalsApi";
@@ -121,6 +121,7 @@ export function FailedRunDetailDialog({ item, onClose }: { item: FailedRunItem; 
     queryFn: () => failedRunsApi.detail(item.id),
   });
   const detail = query.data;
+  const rerunOutcome = failedRunRerunOutcome(detail ?? item);
   return (
     <Modal
       open
@@ -134,6 +135,7 @@ export function FailedRunDetailDialog({ item, onClose }: { item: FailedRunItem; 
           {detail && <Badge className="bg-line-soft text-muted">{statusText(detail.status)}</Badge>}
           <span className="min-w-0 break-words [overflow-wrap:anywhere]">{failedRunSummary(item)}</span>
         </div>
+        {rerunOutcome && <p className="break-words text-sm text-status-warn">{rerunOutcome}</p>}
         {query.isLoading && <Spinner />}
         {query.isError && <ErrorNote message={listLoadErrorMessage(query.error)} />}
         {detail && (

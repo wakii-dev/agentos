@@ -22247,6 +22247,10 @@
     "defaultMessage": "Đã yêu cầu chạy lại ticket {key}. Nếu chạy lại vẫn lỗi, một dòng mới sẽ hiện ở tab này.",
     "description": "Thông báo sau khi bấm Chạy lại thành công; {key} = mã ticket"
   },
+  "work.approvals.failed.rerun-still-failing": {
+    "defaultMessage": "Đã chạy lại {count, plural, other {# lần}}{details, select, known { (gần nhất {at}, bởi {by})} other {}} — kết quả vẫn chưa qua",
+    "description": "Thông tin lần chạy lại chưa qua. {count} = số lần liên tiếp, {at} = thời gian, {by} = người bấm"
+  },
   "work.approvals.failed.resolve": {
     "defaultMessage": "Đã xử lý tay",
     "description": "Nút đánh dấu một dòng lỗi đã được người xử lý ngoài hệ thống; cũng là nhãn trạng thái của dòng đã đóng kiểu này"
