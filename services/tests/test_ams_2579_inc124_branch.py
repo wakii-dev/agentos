@@ -1,4 +1,4 @@
-"""INC-12.4 on wf_ams_inc_12_2 1.3.2 (spec ams-inc-12-2-aegis Nháp 12 §Design.11, R-11…R-18).
+"""INC-12.4 on wf_ams_inc_12_2 1.3.3 (spec ams-inc-12-2-aegis Nháp 12 §Design.11, R-11…R-18).
 
 The online branch (shop 30298, RSA Ecom) runs on the same workflow and the same aegis tool
 (``ict-pis-portal-read`` ``findTransactionStatusByCode``, Monitor SSO); no tool, route or engine
@@ -128,9 +128,50 @@ def test_every_9_digit_run_is_masked_whatever_the_separator(text, want):
 def test_the_window_never_cuts_a_number_in_half():
     """G8 P2 #1 (b): the line is masked BEFORE the 80 / 60 / 160 character windows are cut."""
     got = _gate(f"{ONLINE}\nkhách đã thanh toán qua ví " + "y" * 45 + " sđt 0123456789 cảm ơn")["paid_quote"]
-    assert got.endswith("sđt ***") and not re.search(r"[0-9]", got), got
+    assert got.endswith("sđt *** cảm ơn") and not re.search(r"[0-9]", got), got   # 1.3.3: whole sentence
     long = _gate(f"{ONLINE}\n" + "x" * 150 + " 0123456789 khách đã thu tiền")["paid_quote"]
     assert not re.search(r"[0-9]", long) and "đã thu tiền" in long, long
+
+_FADS_53102 = ("Khách đã thanh toán đủ tiền, SĐT liên hệ 0900 123 456, nhưng giao dịch vẫn Pending trên RSA Ecom. "
+               "Nhờ kiểm tra.")
+
+@pytest.mark.parametrize("text, want", [
+    # 1.3.3 (CI FADS-53102): the 60-char tail window cut the sentence at «…Pending trên »
+    (_FADS_53102, "Khách đã thanh toán đủ tiền, SĐT liên hệ ***, nhưng giao dịch vẫn Pending trên "
+                  "màn giao dịch thu hộ online"),
+    # the system name in the middle of the sentence, phone written without separators
+    ("Khách đã thanh toán qua RSA, ví trừ tiền rồi, SĐT 0900123456 nhưng vẫn Pending",
+     "Khách đã thanh toán qua màn giao dịch thu hộ online, ví trừ tiền rồi, SĐT *** nhưng vẫn Pending"),
+    # any case / punctuation around the names; the tool name is dropped
+    ("khách đã chuyển khoản, sđt 0900123456, xem trên (rsa) ecom, aegis báo lỗi",
+     "khách đã chuyển khoản, sđt ***, xem trên (màn giao dịch thu hộ online) ecom, báo lỗi"),
+])
+def test_the_quote_keeps_the_whole_sentence_without_system_names(text, want):
+    got = _gate(f"{ONLINE}\n{text}")["paid_quote"]
+    assert got == want
+    assert not re.search(r"[0-9]", got) and not re.search(r"(?i)\brsa\b|aegis", got), got
+
+def test_a_sentence_over_160_chars_is_cut_on_a_word_with_an_ellipsis():
+    text = "Khách đã thanh toán đủ tiền qua RSA " + "rất lâu rồi mà giao dịch vẫn đang treo " * 6 + "cảm ơn"
+    got = _gate(f"{ONLINE}\n{text}")["paid_quote"]
+    assert 100 < len(got) <= 160 and got.endswith("…"), got
+    words = text.replace("RSA", "màn giao dịch thu hộ online").split(" ")
+    assert got[:-1].split(" ") == words[:len(got[:-1].split(" "))], got   # whole words only
+    assert not re.search(r"(?i)\brsa\b", got)
+
+def test_the_conclusion_note_of_fads_53102_reads_the_whole_quote():
+    step = _step(_pack(), "s06e_ticket_text")
+    quote = _gate(f"{ONLINE}\n{_FADS_53102}")["paid_quote"]
+    row = {"check_id": "ict5", "rows": [{"code": ONLINE, "branch": "INC-12.4", "type": "Thu hộ (5)",
+           "service": "Thu hộ", "status": "Đang xử lý (2)", "provider": "P",
+           "updated": "18/11/2026 10:10 (giờ theo PIM)", "result": "Khớp luật ICT5"}], "choose": [], "asks": [],
+           "updated_text": "18/11/2026 10:10 (giờ theo PIM)", "total_codes": 1, "unqueried": [], "waiver_quote": "",
+           "missing_text": "", "typed_note": "", "reporter_name": "nv.mau02", "evidence_ref": "minio://agentos/x.png",
+           "evidence_filename": "inc122-check-run_x.png", "is124": 1, "ticket_branch": "INC-12.4", "paid_quote": quote}
+    note = _derive(step, row)["ticket_note"]
+    line = next(ln for ln in note.split("\n") if ln.startswith("Theo thông tin requester: "))
+    assert line.endswith('vẫn Pending trên màn giao dịch thu hộ online"'), line
+    assert "0900" not in note and not re.search(r"(?i)\brsa\b|aegis", note), note
 
 def _no_mask(pack: dict) -> dict:
     """Mutation (R-17): the quote is cut from the line as it is, without the 9+ digit mask."""
@@ -295,7 +336,7 @@ def test_the_online_runs_hand_off_once_and_carry_pim_as_source(tmp_path, monkeyp
 
 def test_the_pack_keeps_one_tool_and_drops_the_12_4_placeholder():
     pack, wf = _pack(), _wf()
-    assert wf["version"] == "1.3.2"
+    assert wf["version"] == "1.3.3"
     text = json.dumps(wf, ensure_ascii=False)
     for gone in ("chưa xử lý tự động", "ICT2.1", "ict2_1", "has_online"):
         assert gone not in text, gone
