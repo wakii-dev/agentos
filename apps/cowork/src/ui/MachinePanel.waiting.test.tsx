@@ -25,6 +25,9 @@ const ipc = vi.hoisted(() => ({
   deviceStatus: vi.fn(),
   deviceJobsWaiting: vi.fn(),
   deviceJobRetry: vi.fn(),
+  // The "Việc trên máy này" card (QueueCard) reads the host's queue on mount.
+  deviceQueue: vi.fn(() => Promise.resolve({ items: [] })),
+  deviceJobContinue: vi.fn(),
   deviceLink: vi.fn(),
   deviceUnlink: vi.fn(),
   portalOpen: vi.fn(() => Promise.resolve()),

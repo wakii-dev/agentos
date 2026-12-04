@@ -159,9 +159,22 @@ HKLM qua đường leo quyền. Gỡ Cowork ⇒ khoá bị xoá.
 
 ## Giới hạn đã biết (cố ý, báo rõ chứ không đoán)
 
-- `new_page` / `close_page` / `wait_manual` ⇒ `status:"failed"` kèm
-  `reason:"unsupported_action:…"`. Không tự ứng biến click chỗ khác.
-- Một job một lúc: job thứ hai nhận `reason:"busy"`.
+- `screenshot` ⇒ `status:"failed"` kèm `reason:"unsupported_action:screenshot"` trước khi chạy
+  bước nào. Không tự ứng biến click chỗ khác.
+- **Việc chỉ người làm được** (mã OTP trang hỏi giữa luồng, ô nhạy cảm ghi không có giá trị,
+  bước `wait_manual`): extension dừng, đưa tab lên trước, gửi `replay.event {state:"manual_input",
+  job_id}` và chờ host gửi `replay.continue {job_id}` — tối đa 14 phút, rồi trả
+  `status:"manual_input_required"`. Mã gõ thẳng vào trang, không đi qua extension. Ô nhạy cảm
+  đã không còn trên trang (bước đăng nhập đã qua) thì bỏ qua, không chờ.
+- **Tab con (popup)**: `new_page` chờ tab mà trang vừa mở (theo dõi từ lúc gắn phiên, vì tab sinh ra
+  do cú click đứng trước bước), kiểm origin của nó nằm trong origin của các bước `navigate` /
+  `new_page` đã ghi (`steps.ts::allowedPageOrigins`; host kiểm cùng URL đó với allowlist của
+  pack trước khi job chạy). Origin lạ ⇒ `new_page_origin_denied`, không điều khiển. Bước mang
+  `page_index` N chạy trên tab thứ N; `close_page` nhả tab đó.
+- Ghi popup: tab con mở từ tab đang ghi (`openerTabId`) được gắn debugger, ghi `new_page` (kèm địa
+  chỉ) rồi các bước kèm `page_index`, và `close_page` khi tab đóng.
+- Một job một lúc **ở extension**: job thứ hai nhận `reason:"busy"`. Host không để việc đó xảy ra:
+  nó xếp hàng job theo profile (`apps/cowork/src-tauri/src/job_queue.rs`) trước khi gọi extension.
 - Service worker bị Chrome tắt giữa job ⇒ port đóng ⇒ host nhận “extension mất kết nối”
   và job degrade (có thể chạy lại), không treo.
 

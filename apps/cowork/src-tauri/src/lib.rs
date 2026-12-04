@@ -4,8 +4,7 @@
 //!
 //! * **Login** — Authorization Code + PKCE in the system browser, refresh token
 //!   in the OS keychain, access token in this process's memory only ([`auth`],
-//!   [`keychain`]). The webview is never handed a token, so an injected script in
-//!   rendered markdown has nothing to steal.
+//!   [`keychain`]); the webview is never handed a token, so injected script has nothing to steal.
 //! * **The working session** — the refresh token survives a quit, so reopening
 //!   the app does not ask for a password again ([`HostState::restore`]), and a
 //!   keeper renews the short-lived access token before it lapses
@@ -18,17 +17,15 @@
 //! * **The approval decision** — taken in a host-owned window whose capability
 //!   the main window does not share (B-P0-5, see [`ipc`]).
 //! * **Staying current** — a signed-update check on open and every 15 minutes
-//!   ([`updater`]); the package is verified against the pinned public key before
-//!   it can replace the installed bundle.
+//!   ([`updater`]), verified against the pinned public key before it replaces the bundle.
 //! * **This machine as a tool surface** — the device identity ([`device`]), the
 //!   outbound WSS channel ([`edge`], [`supervisor`]), the signed policy pack
 //!   ([`policy`]) and the local enforcer ([`enforcer`]) that decides every job
 //!   before anything is touched; the browser extension reaches the app through
 //!   the native-messaging bridge ([`native`], [`bridge`], [`transport`]).
-//! * **Not losing a shift when the app dies** — a job is written down and
-//!   `fsync`ed ([`journal`]) *before* this host acknowledges it, so reopening
-//!   the app finishes the story with a report instead of letting the run wait
-//!   for its deadline.
+//! * **Not losing a shift when the app dies** — a job is `fsync`ed ([`journal`])
+//!   *before* it is acknowledged, so reopening the app reports it instead of
+//!   letting the run wait for its deadline.
 //! * **Files the user offered** — a native dialog or an OS drop, brokered by
 //!   token so the webview never names a path ([`files`]).
 //!
@@ -64,6 +61,7 @@ pub mod ipc_teach;
 pub mod ipc_teach_live;
 pub mod ipc_write_confirm;
 pub mod job_kinds;
+pub mod job_queue;
 pub mod jobs;
 pub mod journal;
 pub mod keychain;
@@ -458,6 +456,8 @@ pub fn run() {
             ipc_device::device_unlink,
             ipc_device::device_jobs_waiting,
             ipc_device::device_job_retry,
+            job_queue::device_job_continue,
+            job_queue::device_queue,
             ipc_device::record_start,
             ipc_device::record_stop,
             ipc_device::record_save,

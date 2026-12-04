@@ -5,7 +5,7 @@
  * reports facts (`linked`, `status`, `online`), and turning those into one
  * sentence someone can act on is a decision worth testing on its own.
  */
-import type { DeviceStatus } from "./ipc";
+import type { DeviceStatus, QueueItem } from "./ipc";
 
 /** One shift waiting for this person, as `GET /devices/jobs/waiting` returns it. */
 export type WaitingJob = {
@@ -74,6 +74,10 @@ export function describeDevice(status: DeviceStatus | null): string {
 const WAITING_TEXT: Record<string, string> = {
   login_required: "Cần anh chị đăng nhập rồi chạy tiếp",
   grant_miss: "Cần cấp quyền thư mục cho máy",
+  // The person is signed in; the page asked for a code only they can type.
+  manual_input_required: "Chưa nhập mã xác nhận trên trang nên ca làm đã dừng",
+  queue_timeout: "Máy bận quá lâu nên ca làm chưa chạy được",
+  queue_full: "Máy đang có quá nhiều việc chờ nên ca làm chưa được xếp",
   device_revoked: "Máy đã bị thu hồi",
   approval_timeout: "Quá hạn chờ duyệt",
   extension_missing: "Chưa nối tiện ích trình duyệt với Cowork",
@@ -129,6 +133,11 @@ export function waitingAction(job: WaitingJob): WaitingAction {
       return { resume: "Đã liên kết máy mới, chạy tiếp", hint: "Liên kết lại máy này ở phía trên, rồi bấm chạy tiếp." };
     case "approval_timeout":
       return { resume: "Chạy tiếp" };
+    case "manual_input_required":
+    case "queue_timeout":
+    case "queue_full":
+      // The shift runs again from the step it stopped at; "Tôi đã đăng nhập" would be untrue.
+      return { resume: "Chạy lại" };
     case "extension_missing":
     case "extension_unavailable":
       return { hint: "Cài và bật tiện ích theo hướng dẫn ở trên, rồi chạy lại ca làm." };
@@ -162,6 +171,63 @@ export function describeLastError(code: string): string {
     ?? (head.startsWith("native_host_") ? LAST_ERROR_TEXT.native_host_machine_drift : undefined)
     ?? "Kết nối với máy chủ bị gián đoạn. Cowork sẽ tự thử lại.";
   return `${text} (mã: ${code})`;
+}
+
+/** One job the host holds for this machine's browser (`device_queue`). */
+export type QueueEntry = QueueItem;
+
+/**
+ * Reads the host's queue. Accepts `{items:[…]}` or a bare array; a row without
+ * a job id or with a state it does not know is dropped rather than drawn as
+ * something it is not (the host owns this list, so a bad row is a host bug the
+ * person should not have to read).
+ */
+export function readQueue(payload: unknown): QueueEntry[] {
+  const items = Array.isArray(payload)
+    ? payload
+    : ((payload as { items?: unknown } | null)?.items ?? []);
+  if (!Array.isArray(items)) {
+    return [];
+  }
+  return items.flatMap((item) => {
+    if (typeof item !== "object" || item === null) {
+      return [];
+    }
+    const row = item as Record<string, unknown>;
+    if (typeof row.job_id !== "string" || row.job_id.length === 0) {
+      return [];
+    }
+    if (row.state !== "running" && row.state !== "waiting") {
+      return [];
+    }
+    return [
+      {
+        job_id: row.job_id,
+        label: typeof row.label === "string" && row.label ? row.label : row.job_id,
+        site: typeof row.site === "string" && row.site ? row.site : null,
+        state: row.state,
+        position: typeof row.position === "number" ? row.position : null,
+        waiting_for_person: row.waiting_for_person === true,
+      },
+    ];
+  });
+}
+
+/** "Đang làm" / "Chờ #2" / "Chờ anh chị nhập mã" — the badge on a queue row. */
+export function describeQueueState(entry: QueueEntry): string {
+  if (entry.state === "waiting") {
+    return entry.position ? `Chờ #${entry.position}` : "Đang chờ";
+  }
+  return entry.waiting_for_person ? "Chờ anh chị nhập mã" : "Đang làm";
+}
+
+/** The count in the card header: "1 đang làm · 2 đang chờ". */
+export function describeQueueCounts(entries: readonly QueueEntry[]): string {
+  const running = entries.filter((entry) => entry.state === "running").length;
+  const waiting = entries.length - running;
+  return [running > 0 ? `${running} đang làm` : "", waiting > 0 ? `${waiting} đang chờ` : ""]
+    .filter((part) => part.length > 0)
+    .join(" · ");
 }
 
 /** The one line under the headline: which machine, and what it is attached to. */

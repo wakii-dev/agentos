@@ -26,7 +26,6 @@
  */
 import {
   BLANK_URL,
-  CdpError,
   attachTab,
   type CdpSession,
   forgetDetachedTab,
@@ -41,13 +40,14 @@ import {
   type HostMessage,
 } from "./native";
 import { runProbe } from "./probe";
-import { type Recorder, classifyRecording, startRecording, withLoginPhaseMarker } from "./record";
+import { classifyRecording, startRecording, withLoginPhaseMarker } from "./record";
 import { describe } from "./replay";
 import {
   PAUSED_JOB_MISMATCH,
   type ReplayJobHost,
-  type ReplayLive,
   cancelNamesAnotherJob,
+  cancelPersonWait,
+  continueReplayJob,
   resumeReplayJob,
   startReplay,
 } from "./replay-job";
@@ -55,22 +55,14 @@ import type { Step } from "./steps";
 import { createHostPort } from "./host-port";
 import { createPopupHost } from "./popup-host";
 import { readStartUrl } from "./host-input";
+import {
+  type Live, MAX_RECOVERIES, REATTACH_DELAYS_MS, TAB_POLL_MS, TAB_SETTLE_MS,
+  currentTabId, detachPopups, recordFailure, replacedBy,
+} from "./sw-live";
 
 export { RECONNECT_MAX_MS, RECONNECT_MIN_MS } from "./host-port";
 export { readParams, readStartUrl } from "./host-input";
-
-/** The job in flight. One at a time: two replays in one tab would interleave. */
-type Live =
-  | ReplayLive
-  | {
-      kind: "record";
-      session: CdpSession;
-      recorder: Recorder;
-      /** Reports each step to the host, under the `record.start` id. */
-      onStep?: (step: Step) => void;
-      /** Times this recording came back after Chrome cut it (≤ MAX_RECOVERIES). */
-      recoveries?: number;
-    };
+export { MAX_RECOVERIES, REATTACH_DELAYS_MS, TAB_SETTLE_MS } from "./sw-live";
 
 let live: Live | undefined;
 
@@ -82,35 +74,6 @@ let lost: { reason: string; steps: Step[] } | undefined;
 
 /** A re-attach in progress; `record.stop` waits for it instead of racing it. */
 let recovering: Promise<void> | undefined;
-
-/**
- * Delays before each re-attach after Chrome cut a recording (R-5, G-3): six
- * attempts over ~8 s. Chrome detaches (`target_closed`, tab still open) when
- * ANOTHER extension's frame enters the page (a password manager's autofill
- * menu) and refuses to re-attach while it is there; it goes on blur, so
- * waiting and retrying recovers (record lane R7; one attempt did not).
- */
-export const REATTACH_DELAYS_MS: readonly number[] = [0, 250, 500, 1_000, 2_000, 4_000];
-
-/** How long one attempt waits for the tab to finish loading before attaching. */
-export const TAB_SETTLE_MS = 3_000;
-
-/** Poll period while waiting for the tab to load / to be replaced. */
-const TAB_POLL_MS = 100;
-
-/**
- * At most this many recoveries per recording: a page that keeps cutting the
- * session (every focus of a password field) is followed, one that flaps for
- * ever ends with `reattach_failed` and the steps kept.
- */
-export const MAX_RECOVERIES = 20;
-
-/**
- * Chrome swapped the recorded tab's contents for a new tab id
- * (`chrome.tabs.onReplaced`: prerender / instant activation): old → new. Only
- * ids reached from the recorded tab are ever followed — never another tab.
- */
-const replacedBy = new Map<number, number>();
 
 /** Set by `record.stop`: a recovery in progress stops waiting and ends now. */
 let stopRequested = false;
@@ -134,15 +97,6 @@ function pause(ms: number): Promise<void> {
   });
 }
 
-/** The id the recorded tab has now, following Chrome's replacements. */
-function currentTabId(tabId: number): number {
-  let id = tabId;
-  for (let hops = 0; replacedBy.has(id) && hops < 8; hops += 1) {
-    id = replacedBy.get(id) as number;
-  }
-  return id;
-}
-
 /**
  * Chrome detached the debugger by itself (`chrome.debugger.onDetach`).
  *
@@ -162,6 +116,15 @@ function currentTabId(tabId: number): number {
 export function onSessionLost(tabId: number, reason: string): Promise<void> {
   forgetDetachedTab(tabId);
   const current = live;
+  if (current?.kind === "record") {
+    const popup = current.popups?.get(tabId);
+    if (popup) {
+      // A popup closed (or was cut): the recording goes on in the first tab.
+      current.popups?.delete(tabId);
+      current.recorder.closePage(popup.page);
+      return Promise.resolve();
+    }
+  }
   if (!current || current.session.tabId !== tabId) {
     return Promise.resolve();
   }
@@ -175,6 +138,7 @@ export function onSessionLost(tabId: number, reason: string): Promise<void> {
     return Promise.resolve();
   }
   const kept = current.recorder.steps();
+  detachPopups(current);
   if (reason !== "target_closed") {
     end(current, reason === "canceled_by_user" ? "canceled_by_user" : `record_detached:${reason}`, kept);
     return Promise.resolve();
@@ -198,6 +162,36 @@ export function onTabReplaced(addedTabId: number, removedTabId: number): Promise
     return onSessionLost(removedTabId, "target_closed");
   }
   return Promise.resolve();
+}
+
+/**
+ * `chrome.tabs.onCreated`: a tab the recorded page (or one of its popups)
+ * opened is attached and recorded too — a bank's "statement" window is where
+ * the OTP and the download are. A tab opened by anything else is left alone.
+ */
+export async function onTabCreated(tab: { id?: number; openerTabId?: number }): Promise<void> {
+  const current = live;
+  if (current?.kind !== "record" || typeof tab.id !== "number" || typeof tab.openerTabId !== "number") {
+    return;
+  }
+  if (tab.openerTabId !== current.session.tabId && !current.popups?.has(tab.openerTabId)) {
+    return;
+  }
+  let popup: CdpSession | undefined;
+  try {
+    popup = await attachTab(tab.id);
+    const page = await current.recorder.addPage(popup);
+    if (live !== current) {
+      // The recording ended while the popup was being attached.
+      await popup.detach();
+      return;
+    }
+    current.popups ??= new Map();
+    current.popups.set(tab.id, { session: popup, page });
+  } catch (error) {
+    console.warn(`[cowork] could not record popup tab ${tab.id}`, error);
+    await popup?.detach();
+  }
 }
 
 /** Ends a recording Chrome cut, keeping what it captured. */
@@ -306,9 +300,12 @@ function send(type: ExtensionMessageType, id: string, body: Record<string, unkno
 async function release(): Promise<void> {
   const current = live;
   live = undefined;
+  // A replay waiting on the person ends with `cancelled`, not on a dead session.
+  cancelPersonWait();
   if (current?.kind === "replay_paused") {
     clearTimeout(current.timer);
   }
+  detachPopups(current);
   if (current) {
     await current.session.detach();
   }
@@ -343,6 +340,9 @@ export async function handleHostMessage(message: HostMessage): Promise<void> {
       return;
     case "replay.resume":
       await resumeReplayJob(replayJobHost, message, id);
+      return;
+    case "replay.continue":
+      await continueReplayJob(replayJobHost, message, id);
       return;
     case "record.start":
       await onRecordStart(message, id);
@@ -394,15 +394,6 @@ async function onRecordStart(message: HostMessage, id: string): Promise<void> {
     await session?.detach();
     send("record.done", id, { status: "failed", reason: recordFailure(error) });
   }
-}
-
-/** A failure reason in the contract's spelling (`attach_failed:<msg>`). */
-function recordFailure(error: unknown): string {
-  if (error instanceof CdpError && error.code === "attach_failed") {
-    const detail = error.message.slice(error.code.length).replace(/^:\s*/, "");
-    return `attach_failed:${detail}`;
-  }
-  return describe(error);
 }
 
 async function onRecordStop(id: string): Promise<void> {
@@ -494,6 +485,9 @@ if (typeof chrome !== "undefined" && chrome.runtime?.onStartup) {
     void onTabReplaced(addedTabId, removedTabId);
   });
   popup.listen();
+  chrome.tabs.onCreated.addListener((tab) => {
+    void onTabCreated(tab);
+  });
   // An idle worker is stopped with its reconnect timer; dial on every start
   // (idempotent: an open port is reused).
   connectHost();

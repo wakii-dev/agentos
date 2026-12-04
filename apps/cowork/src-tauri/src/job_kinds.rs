@@ -219,6 +219,25 @@ pub async fn run_allowed(
         let (outcome, notice) = open_login(runtime, job, &profile).await;
         return done(outcome, notice);
     }
+    // The extension of a profile serves one job at a time: this one takes its
+    // turn instead of meeting `busy`. Held to the end of this function — through
+    // an R-13 confirmation or a code the person types — and released when the
+    // job's report is built (or its task is aborted).
+    let _turn = if profiles::needs_profile(job.kind) || job.kind == EdgeJobKind::RecordWeb {
+        match runtime.queue().acquire(job, &profile.slot).await {
+            Ok(turn) => Some(turn),
+            Err(reason) => {
+                crate::edge::observe("job_queue_refused", reason);
+                leave_refusal_report(core, job, reason).await;
+                return done(
+                    Outcome::degraded(reason),
+                    Some(jobs::queue_notice(job, reason)),
+                );
+            }
+        }
+    } else {
+        None
+    };
     if profiles::needs_profile(job.kind)
         && let Err(reason) = ensure_connected(runtime, &profile.slot).await
     {
