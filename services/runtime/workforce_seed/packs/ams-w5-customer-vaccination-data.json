@@ -6190,6 +6190,10 @@
                   "expr": "'rsa_vaccine' if col['is_matched'] == 1 else ''"
                 },
                 {
+                  "as": "epic",
+                  "expr": "'VADS-998' if col['is_matched'] == 1 else ''"
+                },
+                {
                   "as": "reply_greeting",
                   "expr": "('Dear anh/chị [~' + cell_text(col['reporter_name']) + '],') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else 'Dear anh/chị,'"
                 },
@@ -6292,6 +6296,7 @@
               ],
               "handoff_inputs": {
                 "assignee_team": "${s02d_ticket_text.rows_derived.0.assignee_team}",
+                "epic": "${s02d_ticket_text.rows_derived.0.epic}",
                 "evidence_files": "${s02d_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
@@ -6353,7 +6358,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.1"
+      "version": "2.0.2"
     },
     {
       "data_classes": [
