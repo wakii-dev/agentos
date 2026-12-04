@@ -8,7 +8,9 @@
  * đúng/sai = "Có"/"Không", danh sách/đối tượng = chữ đọc được (`formatResultCell`, #1826 — không bao
  * giờ JSON thô hay "[object Object]"). Tên cột = nhãn cột khai ở `result_steps`
  * (`column_labels`), không khai ⇒ tên cột gốc; ô có nhãn giá trị khai (`value_labels`) ⇒ hiện nhãn
- * (spec chat-run-result-tables §2/§5). Nhãn là DỮ LIỆU định nghĩa, không qua `t()`.
+ * (spec chat-run-result-tables §2/§5). Nhãn là DỮ LIỆU định nghĩa, không qua `t()`. Cột server
+ * đánh `column_sources = "page"` có thêm nhãn "từ trang web" (`PageSourceTag`, spec
+ * cowork-untrusted-page-content R-5); không có trường ⇒ vẽ như cũ.
  *
  * `ResultTable` dùng chung cho trang lượt chạy và tin chat (`ChatRunResults`): trong chat truyền
  * `maxRows` + `runId` ⇒ cắt hiển thị và link "Còn N dòng — xem chi tiết" tới `/runs/:id`.
@@ -36,6 +38,7 @@ const MSG = defineMessages({
   tooLarge: { id: "work.runs.result-tables.too-large", defaultMessage: "Bảng này lớn — xem ở trang lượt chạy.", description: "Bảng kết quả quá trần để gửi trong tin chat (status too_large_for_chat)" },
   moreRows: { id: "work.runs.chat-results.more-rows", defaultMessage: "Còn {count} dòng — xem chi tiết", description: "Link dưới bảng kết quả trong tin chat khi còn dòng chưa hiện; {count} = số dòng còn lại (đã định dạng số)" },
   moreItems: { id: "work.runs.result-tables.more-items", defaultMessage: "(+{count} mục)", description: "Ô bảng kết quả là danh sách dài, chỉ hiện vài mục đầu; {count} = số mục còn lại (đã định dạng số)" },
+  pageSource: { id: "work.runs.result-tables.page-source", defaultMessage: "từ trang web", description: "Nhãn nhỏ cạnh tên cột của bảng kết quả: giá trị cột đọc từ một trang web trên máy người dùng (server đặt column_sources = page), không phải dữ liệu nội bộ" },
   notDone: { id: "work.runs.result-tables.not-done", defaultMessage: "Bước này chưa có kết quả.", description: "Bước kết quả ở trạng thái khác (đang chờ, đang chạy…)" },
 });
 
@@ -139,6 +142,24 @@ export function resultHeader(table: RunSummaryResultTable, index: number): strin
 }
 
 /**
+ * Cột thứ `index` đọc từ trang web trên máy người dùng: server đặt `column_sources[index] = "page"`
+ * (spec cowork-untrusted-page-content R-5). Vắng trường / giá trị khác ⇒ không (vẽ như cũ).
+ */
+export function isPageColumn(table: RunSummaryResultTable, index: number): boolean {
+  return table.column_sources?.[index] === "page";
+}
+
+/** Nhãn "từ trang web" cạnh tên cột — chữ thật (trình đọc màn hình đọc cùng tên cột), không chỉ màu. */
+export function PageSourceTag() {
+  return (
+    <span className="ml-1 whitespace-nowrap rounded border border-line px-1 text-[10px] font-normal text-muted"
+      data-testid="result-page-source">
+      {t(MSG.pageSource)}
+    </span>
+  );
+}
+
+/**
  * Chữ của một ô: nhãn giá trị khai (`value_labels[cột][giá trị thô]`) rồi `formatResultCell`.
  * Khớp chuỗi đúng nguyên văn; số nguyên so theo dạng chuỗi; không khớp ⇒ giá trị thô (cùng luật
  * với Cowork `RunResultTablesView`).
@@ -196,6 +217,7 @@ export function ResultTable({ table, maxRows, runId }: ResultTableProps) {
                   <th key={column} scope="col"
                     className="whitespace-nowrap border-b border-line px-2 py-1.5 text-left font-semibold text-ink">
                     {resultHeader(table, c)}
+                    {isPageColumn(table, c) && <PageSourceTag />}
                   </th>
                 ))}
               </tr>

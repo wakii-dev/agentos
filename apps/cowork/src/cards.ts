@@ -289,6 +289,8 @@ function isResultTable(t: unknown): boolean {
     Array.isArray(t.rows) && t.rows.every(Array.isArray) &&
     isCount(t.row_count) && typeof t.truncated === "boolean" &&
     (t.column_labels === undefined || (Array.isArray(t.column_labels) && t.column_labels.every(isStringOrNull))) &&
+    // spec cowork-untrusted-page-content R-5: server-set, aligned with `columns`; absent on older servers.
+    (t.column_sources === undefined || (Array.isArray(t.column_sources) && t.column_sources.every(isStringOrNull))) &&
     (t.value_labels === undefined || (isRecord(t.value_labels) && Object.values(t.value_labels)
       .every((m) => isRecord(m) && Object.values(m).every((l) => typeof l === "string")))) &&
     (t.headline_column === undefined || typeof t.headline_column === "string") &&

@@ -4662,6 +4662,14 @@ class RunSummaryResultTable(BaseModel):
     """
     Aligned with `columns`; null = the column has no declared label.
     """
+    column_sources: list[str | None] | None = None
+    """
+    Aligned with `columns`, set by the server (spec cowork-untrusted-page-content
+    R-5): `page` = the column was read from a web page on the person's machine (a
+    page reader of the step or of a step it depends on), null = other source.
+    Absent = not known; a client then draws the table as before.
+
+    """
     value_labels: dict[str, dict[str, str]] | None = None
     """
     column -> {raw cell value -> label}; `rows` keep the raw values.

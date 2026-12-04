@@ -10132,6 +10132,9 @@ pub struct RunResultTable {
     #[doc = "Aligned with columns; null = no declared label."]
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub column_labels: ::std::vec::Vec<::std::option::Option<::std::string::String>>,
+    #[doc = "Aligned with columns, set by the server: \"page\" = read from a web page on the person's machine, null = other source. Absent = unknown."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub column_sources: ::std::vec::Vec<::std::option::Option<::std::string::String>>,
     pub columns: ::std::vec::Vec<::std::string::String>,
     #[doc = "The conclusion column (first table)."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]

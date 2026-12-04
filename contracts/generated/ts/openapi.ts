@@ -11799,6 +11799,13 @@ export interface components {
         RunSummaryResultTable: {
             /** @description Aligned with `columns`; null = the column has no declared label. */
             column_labels?: (string | null)[];
+            /**
+             * @description Aligned with `columns`, set by the server (spec cowork-untrusted-page-content
+             *     R-5): `page` = the column was read from a web page on the person's machine (a
+             *     page reader of the step or of a step it depends on), null = other source.
+             *     Absent = not known; a client then draws the table as before.
+             */
+            column_sources?: (string | null)[];
             columns: string[];
             /** @description The conclusion column (first declared table only). */
             headline_column?: string;

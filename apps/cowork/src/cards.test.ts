@@ -125,6 +125,21 @@ describe("isChatCard — cowork-sheet-row-enrich kinds", () => {
     }
   });
 
+  it("run_result.results[].column_sources (cowork-untrusted-page-content R-5): optional, aligned strings/null", () => {
+    const result = SAMPLES.run_result as unknown as Record<string, unknown>;
+    // A 0.1.22-era table: no column_sources at all.
+    const old = {
+      step_id: "s1", title: "Đọc trang", status: "succeeded", columns: ["key", "likes"],
+      rows: [["r1", 12]], row_count: 1, truncated: false,
+    };
+    expect(isChatCard({ ...result, results: [old] })).toBe(true);
+    expect(isChatCard({ ...result, results: [{ ...old, column_sources: [null, "page"] }] })).toBe(true);
+    expect(isChatCard({ ...result, results: [{ ...old, column_sources: [] }] })).toBe(true); // too_large
+    for (const bad of [[1, "page"], "page", [{ page: true }], null]) {
+      expect(isChatCard({ ...result, results: [{ ...old, column_sources: bad }] }), JSON.stringify(bad)).toBe(false);
+    }
+  });
+
   it("a kind this client does not know is still skipped", () => {
     expect(isChatCard({ card: "hologram", text: "x" })).toBe(false);
   });

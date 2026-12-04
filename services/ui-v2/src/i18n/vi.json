@@ -24815,6 +24815,10 @@
     "defaultMessage": "Bước này chưa chạy trong lượt chạy này.",
     "description": "Bước kết quả không có trong lượt chạy"
   },
+  "work.runs.result-tables.page-source": {
+    "defaultMessage": "từ trang web",
+    "description": "Nhãn nhỏ cạnh tên cột của bảng kết quả: giá trị cột đọc từ một trang web trên máy người dùng (server đặt column_sources = page), không phải dữ liệu nội bộ"
+  },
   "work.runs.result-tables.skipped": {
     "defaultMessage": "Bước này được bỏ qua trong lượt chạy này.",
     "description": "Bước kết quả bị bỏ qua (điều kiện không thoả)"
