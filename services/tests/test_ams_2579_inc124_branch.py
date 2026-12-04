@@ -1,4 +1,4 @@
-"""INC-12.4 on wf_ams_inc_12_2 1.3.2 (spec ams-inc-12-2-aegis Nháp 12 §Design.11, R-11…R-18).
+"""INC-12.4 on wf_ams_inc_12_2 1.3.4 (spec ams-inc-12-2-aegis Nháp 12 §Design.11, R-11…R-18).
 
 The online branch (shop 30298, RSA Ecom) runs on the same workflow and the same aegis tool
 (``ict-pis-portal-read`` ``findTransactionStatusByCode``, Monitor SSO); no tool, route or engine
@@ -128,9 +128,115 @@ def test_every_9_digit_run_is_masked_whatever_the_separator(text, want):
 def test_the_window_never_cuts_a_number_in_half():
     """G8 P2 #1 (b): the line is masked BEFORE the 80 / 60 / 160 character windows are cut."""
     got = _gate(f"{ONLINE}\nkhách đã thanh toán qua ví " + "y" * 45 + " sđt 0123456789 cảm ơn")["paid_quote"]
-    assert got.endswith("sđt ***") and not re.search(r"[0-9]", got), got
+    assert got.endswith("sđt *** cảm ơn") and not re.search(r"[0-9]", got), got   # 1.3.3: whole sentence
     long = _gate(f"{ONLINE}\n" + "x" * 150 + " 0123456789 khách đã thu tiền")["paid_quote"]
     assert not re.search(r"[0-9]", long) and "đã thu tiền" in long, long
+
+_FADS_53102 = ("Khách đã thanh toán đủ tiền, SĐT liên hệ 0900 123 456, nhưng giao dịch vẫn Pending trên RSA Ecom. "
+               "Nhờ kiểm tra.")
+
+@pytest.mark.parametrize("text, want", [
+    # 1.3.3 (CI FADS-53102): the 60-char tail window cut the sentence at «…Pending trên »
+    (_FADS_53102, "Khách đã thanh toán đủ tiền, SĐT liên hệ ***, nhưng giao dịch vẫn Pending trên "
+                  "màn giao dịch thu hộ online"),
+    # the system name in the middle of the sentence, phone written without separators
+    ("Khách đã thanh toán qua RSA, ví trừ tiền rồi, SĐT 0900123456 nhưng vẫn Pending",
+     "Khách đã thanh toán qua màn giao dịch thu hộ online, ví trừ tiền rồi, SĐT *** nhưng vẫn Pending"),
+    # any case / punctuation around the names; the tool name is dropped
+    ("khách đã chuyển khoản, sđt 0900123456, xem trên (rsa) ecom, aegis báo lỗi",
+     "khách đã chuyển khoản, sđt ***, xem trên (màn giao dịch thu hộ online) ecom, báo lỗi"),
+])
+def test_the_quote_keeps_the_whole_sentence_without_system_names(text, want):
+    got = _gate(f"{ONLINE}\n{text}")["paid_quote"]
+    assert got == want
+    assert not re.search(r"[0-9]", got) and not re.search(r"(?i)\brsa\b|aegis", got), got
+
+def test_a_sentence_over_160_chars_is_cut_on_a_word_with_an_ellipsis():
+    text = "Khách đã thanh toán đủ tiền qua RSA " + "rất lâu rồi mà giao dịch vẫn đang treo " * 6 + "cảm ơn"
+    got = _gate(f"{ONLINE}\n{text}")["paid_quote"]
+    assert 100 < len(got) <= 160 and got.endswith("…"), got
+    words = text.replace("RSA", "màn giao dịch thu hộ online").split(" ")
+    assert got[:-1].split(" ") == words[:len(got[:-1].split(" "))], got   # whole words only
+    assert not re.search(r"(?i)\brsa\b", got)
+
+def _text(cid: str, is124: int, rows: list[dict], **kw) -> dict:
+    """s06e_ticket_text's real derivations for one ticket (1.3.4 comment format, spec Nháp 13)."""
+    row = {"check_id": cid, "rows": rows, "choose": [], "asks": [], "updated_text": "19/08/2026 14:52 (giờ theo PIM)",
+           "total_codes": len(rows), "unqueried": [], "waiver_quote": "", "missing_text": "", "typed_note": "",
+           "reporter_name": "nv.mau02", "evidence_ref": "minio://agentos/x.png",
+           "evidence_filename": "inc122-check-run_x.png", "is124": is124,
+           "ticket_branch": "INC-12.4" if is124 else "INC-12.2", "paid_quote": "", "images_ok": 1, "image_failed": 0}
+    row.update(kw)
+    return _derive(_step(_pack(), "s06e_ticket_text"), row)
+
+def _row(code_: str, status: str, result: str, branch: str = "INC-12.4", service: str = "Điện Lực Miền Nam") -> dict:
+    return {"code": code_, "branch": branch, "type": "Thu hộ (5)", "service": service, "status": status,
+            "provider": "P", "updated": "19/08/2026 14:52 (giờ theo PIM)", "result": result}
+
+_TABLE_HEAD = "||Mã giao dịch||Dịch vụ||Trạng thái trên PIM||Cập nhật gần nhất (giờ PIM)||Kết quả||"
+_SRC = "- Trạng thái giao dịch trên PIM «Quản lý tình trạng đơn hàng», đọc lúc chạy bằng phiên Monitor."
+
+def test_the_12_4_ict5_comment_of_fads_53102_follows_the_new_format():
+    """Owner item 125 (e3298): the example of tmp format, character for character."""
+    quote = _gate(f"{ONLINE}\n{_FADS_53102}")["paid_quote"]
+    tx = "3029822914070555941787125742351"
+    note = _text("ict5", 1, [_row(tx, "Đang xử lý (2)", "Khớp luật ICT5")], paid_quote=quote)["ticket_note"]
+    assert note == "\n\n".join([
+        "*Kết quả:* Giao dịch thu hộ đang chờ xử lý trên PIM, chuyển ICT5 kiểm tra.",
+        "\n".join(["*Đã kiểm:*", _SRC, "- Ảnh trạng thái pending requester gửi: đạt.",
+                   '- Requester ghi: "Khách đã thanh toán đủ tiền, SĐT liên hệ ∗∗∗, nhưng giao dịch vẫn Pending '
+                   'trên màn giao dịch thu hộ online."']),
+        _TABLE_HEAD + f"\n|{tx}|Điện Lực Miền Nam|Đang xử lý (2)|19/08/2026 14:52|Chờ ICT5 xử lý|",
+        "*Kết luận:* Nhờ anh/chị ICT5 kiểm tra lại trạng thái mới nhất trên hệ thống trước khi xử lý. "
+        "Ảnh bằng chứng đính kèm ticket."]), note
+    assert "0900" not in note and not re.search(r"(?i)\brsa\b|aegis|nhánh|khớp luật", note), note
+
+def test_the_12_2_ict5_comment_uses_the_same_format():
+    note = _text("ict5", 0, [_row(OTHER, "Đang xử lý (2)", "Khớp luật ICT5", "INC-12.2")],
+                 waiver_quote="chưa có mã GD NCC nên KTHO không check được")["ticket_note"]
+    parts = note.split("\n\n")
+    assert parts[0] == "*Kết quả:* Giao dịch thu hộ đang chờ xử lý trên PIM, chuyển ICT5 kiểm tra."
+    assert parts[1].split("\n") == ["*Đã kiểm:*", _SRC,
+                                    "- Ảnh requester gửi (trạng thái pending, check với đối tác hoặc xác nhận KTHO): đạt.",
+                                    '- Ticket ghi: "chưa có mã GD NCC nên KTHO không check được"']
+    assert parts[2] == _TABLE_HEAD + f"\n|{OTHER}|Điện Lực Miền Nam|Đang xử lý (2)|19/08/2026 14:52|Chờ ICT5 xử lý|"
+    assert parts[3].startswith("*Kết luận:* Nhờ anh/chị ICT5 kiểm tra lại") and len(parts) == 4
+
+def test_the_ask_to_the_requester_uses_the_same_format_through_w1_04():
+    ask = "thiếu ảnh trạng thái giao dịch đang pending (màn giao dịch thu hộ online / PIM, thấy mã giao dịch)"
+    got = _text("need_info", 1, [_row(ONLINE, "Đang xử lý (2)", "Khớp luật ICT5")], images_ok=0, asks=[ask])
+    assert got["ticket_note"] == ""                                       # W1-02 only on ict5 / ams_choose
+    parts = got["reply_body"].split("\n\n")
+    assert parts[0] == "Dear anh/chị [~nv.mau02],"
+    assert parts[1] == "*Kết quả:* Chưa kết luận được giao dịch thu hộ vì ảnh trên ticket còn thiếu."
+    assert parts[2].split("\n") == ["*Đã kiểm:*", _SRC, "- Ảnh trạng thái pending requester gửi: chưa đạt."]
+    assert parts[3].startswith(_TABLE_HEAD + "\n|" + ONLINE + "|")
+    assert parts[4].split("\n") == ["*Kết luận:* Còn thiếu hoặc chưa đúng:", "- " + ask,
+                                    "Nhờ anh/chị bổ sung hoặc gửi lại theo từng mục ở trên (ảnh JPG/PNG, dưới 3 MB) "
+                                    "rồi phản hồi trên ticket. Ảnh bằng chứng đính kèm ticket."]
+    # the structured reply (result / cause / action) is unchanged and still sent
+    assert got["reply_result"] == "Chưa kết luận được giao dịch thu hộ vì ảnh trên ticket còn thiếu."
+    assert got["reply_cause"] == "Còn thiếu hoặc chưa đúng:\n- " + ask
+    hi = _step(_pack(), "s06f_reply_handoff")["params"]["handoff_inputs"]
+    assert hi["reply_body"] == "${s06e_ticket_text.rows_derived.0.reply_body}" and hi["keep_status"] is True
+
+def test_ams_choose_need_code_and_not_matched_change_only_the_result_and_conclusion():
+    choose = _text("ams_choose", 0, [_row(OTHER, "Đã tạo (1)", "Cần chọn hướng xử lý", "INC-12.2")],
+                   choose=["thông tin trên ticket khác dữ liệu tra cứu PIS"])["ticket_note"].split("\n\n")
+    assert choose[0] == "*Kết quả:* Quy trình chưa tự kết luận được giao dịch thu hộ, cần chọn hướng xử lý."
+    assert choose[3].startswith("*Kết luận:* Cần chọn hướng xử lý vì: thông tin trên ticket khác dữ liệu tra cứu PIS. "
+                                "Nhờ anh/chị kiểm tra lại trạng thái mới nhất")
+    empty = _text("ams_choose", 1, [_row(ONLINE, "chưa lấy được thông tin giao dịch từ dữ liệu tra cứu PIS",
+                                         "Cần chọn hướng xử lý")])["ticket_note"]
+    assert empty.startswith("*Kết quả:* Chưa lấy được thông tin giao dịch trên PIM, nhờ kiểm tra thêm.")
+    code_ = _text("need_code", 1, [], missing_text="mã giao dịch thu hộ FRT")["reply_body"].split("\n\n")
+    assert code_[1:] == ["*Kết quả:* Chưa kiểm tra được giao dịch vì ticket chưa có mã giao dịch thu hộ FRT.",
+                         "*Đã kiểm:*\n- Mô tả ticket; chưa tra PIM vì ticket chưa đủ thông tin.",
+                         "*Kết luận:* Để kiểm tra giao dịch thu hộ treo cần mã giao dịch FRT và ảnh trạng thái giao "
+                         "dịch đang pending. Nhờ anh/chị bổ sung mã giao dịch thu hộ FRT vào mô tả ticket."]
+    end = _text("not_matched", 0, [_row(OTHER, "Hoàn tất (3)", "Trạng thái kết thúc", "INC-12.2")])["reply_body"]
+    assert "*Kết quả:* Giao dịch thu hộ đã ở trạng thái kết thúc trên PIM" in end
+    assert f"|{OTHER}|Điện Lực Miền Nam|Hoàn tất (3)|19/08/2026 14:52|Trạng thái kết thúc|" in end
 
 def _no_mask(pack: dict) -> dict:
     """Mutation (R-17): the quote is cut from the line as it is, without the 9+ digit mask."""
@@ -258,7 +364,7 @@ MUTATIONS = {
     "status_1_of_12_2_to_ict5": ("s04b_pis_facts", "code_results",
                                  " or (t['status'] == 1 and br == 'INC-12.4')", " or t['status'] == 1",
                                  "c122_choose_status_1"),
-    "drop_pim_source_line": ("s06e_ticket_text", "src_line", "if col['is124'] == 1 else ''", "if False else ''",
+    "drop_pim_source_line": ("s06e_ticket_text", "src_line", " PIM «Quản lý tình trạng đơn hàng»", "",
                              "c124_ict5_status_2"),
     "drop_mixed_branch": ("s04c_facts", "state", "col['mixed_branch'] == 1 or ", "", "c124_choose_two_shops"),
 }
@@ -295,7 +401,7 @@ def test_the_online_runs_hand_off_once_and_carry_pim_as_source(tmp_path, monkeyp
 
 def test_the_pack_keeps_one_tool_and_drops_the_12_4_placeholder():
     pack, wf = _pack(), _wf()
-    assert wf["version"] == "1.3.2"
+    assert wf["version"] == "1.3.4"
     text = json.dumps(wf, ensure_ascii=False)
     for gone in ("chưa xử lý tự động", "ICT2.1", "ict2_1", "has_online"):
         assert gone not in text, gone
@@ -312,25 +418,22 @@ def test_the_pack_keeps_one_tool_and_drops_the_12_4_placeholder():
             "labels": [], "requester_action": ""} in table["rows"]
     assert _step(pack, "s04c_facts")["inputs"]["rows"][0]["use_case"] == "${s00b_ticket_facts.rows_derived.0.ticket_branch}"
 
-OLD_NOTE = ("Nguồn: dữ liệu tra cứu PIS (màn PIM «Quản lý tình trạng đơn hàng»), đọc lúc kiểm tra bằng phiên Monitor — "
-            "không phải ảnh chụp màn hình; không có thông tin khách, số hợp đồng, số tiền.")
+SOURCE_NOTE = ("Nguồn: PIM «Quản lý tình trạng đơn hàng», đọc lúc chạy bằng phiên Monitor, không phải ảnh chụp màn hình; "
+               "không có thông tin khách, số hợp đồng, số tiền.")
 
 def test_the_evidence_image_and_the_note_name_pim_as_the_source():
-    """R-16 / §11.5: the 12.4 image says PIM, read through aegis at run time, not a screenshot; the 12.2
-    image keeps 1.0.1's source line and info lines exactly. «RSA Ecom» is written «màn giao dịch thu hộ
-    online»: pack_lint forbids «rsa» on evidence images and ticket notes; «aegis» is forbidden in the note."""
+    """R-16 / §11.5, 1.3.4 (spec Nháp 13): both branches' image carries one short source line: PIM, read at run
+    time, not a screenshot. pack_lint forbids «rsa» on evidence images and ticket notes, «aegis» in the note."""
     step = _step(_pack(), "s06d_evidence")
     assert step["inputs"]["title"] == "${s04c_facts.rows_derived.0.image_title}"
     assert step["inputs"]["source_note"] == "${s04c_facts.rows_derived.0.source_note}"
     assert [i["from"] for i in step["params"]["info"]] == ["reason", "images", "pl"]   # as 1.0.1
     on = _facts([2], [{"label": "Đang xử lý"}])
-    assert on["image_title"].startswith("INC-12.4")
-    for words in ("PIM «Quản lý tình trạng đơn hàng»", "qua aegis lúc chạy", "không phải ảnh chụp màn hình",
-                  "không được đọc riêng"):
-        assert words in on["source_note"], words
+    assert on["image_title"].startswith("INC-12.4") and on["source_note"] == SOURCE_NOTE
     off = _facts([2], [{"label": "Đang xử lý"}, {"kind": "partner_check", "is_partner": "yes", "result": "ok"}],
                  branch="INC-12.2")
-    assert off["source_note"] == OLD_NOTE and off["image_title"].startswith("INC-12.2")
+    assert off["source_note"] == SOURCE_NOTE and off["image_title"].startswith("INC-12.2")
+    assert not re.search(r"(?i)\brsa\b|aegis", on["source_note"] + " ".join(on["asks"]))
 
 def test_w1_rows_of_12_2_and_12_4_are_equal():
     w1 = load_pack("ams-w1-ticket-coordination")
@@ -350,24 +453,22 @@ def test_the_shop_code_input_is_used_and_documented():
 # ── §Verification.4.2: the note at 5 codes + a long quote; W1-01 routing of the label case ─────
 
 def test_the_note_of_five_online_codes_and_a_long_quote_stays_under_3900():
-    step = _step(_pack(), "s06e_ticket_text")
     rows = [{"code": code124(f"124000{k}"), "branch": "INC-12.4", "type": "Thu hộ (5)",
              "service": ("Thu hộ hóa đơn |*[~x]{color}! " * 12)[:220], "status": "Đã tạo (1)", "provider": "P",
              "updated": "18/11/2026 10:10 (giờ theo PIM)", "result": "Khớp luật ICT5"} for k in range(1, 6)]
     quote = _gate(f"{ONLINE}\n" + "Ghi chú dài " * 8 + "khách đã thanh toán đủ tiền " + "z" * 200)["paid_quote"]
     assert 100 < len(quote) <= 160
-    row = {"check_id": "ict5", "rows": rows, "choose": [], "asks": [], "updated_text": "18/11/2026 10:10 (giờ theo PIM)",
-           "total_codes": 5, "unqueried": [], "waiver_quote": "", "missing_text": "", "typed_note": "",
-           "reporter_name": "nv.mau02", "evidence_ref": "minio://agentos/x.png",
-           "evidence_filename": "inc122-check-run_x.png", "is124": 1, "ticket_branch": "INC-12.4", "paid_quote": quote}
-    note = _derive(step, row)["ticket_note"]
+    note = _text("ict5", 1, rows, paid_quote=quote, total_codes=5)["ticket_note"]
     assert 0 < len(note) <= 3900, len(note)
     lines = note.split("\n")
-    assert lines[0].startswith("Kết luận: giao dịch thu hộ đang chờ xử lý (")
+    assert lines[0] == "*Kết quả:* Giao dịch thu hộ đang chờ xử lý trên PIM, chuyển ICT5 kiểm tra."
     assert sum(1 for ln in lines if ln.startswith("|30298")) == 5
-    assert any(ln.startswith("Theo thông tin requester: ") for ln in lines)
-    assert any(ln.startswith("Thông tin trạng thái trên được lấy") for ln in lines)
-    assert any(ln.startswith("Nguồn: PIM") for ln in lines) and lines[-1] == "Ảnh bằng chứng đính kèm ticket."
+    assert any(ln.startswith('- Requester ghi: "') for ln in lines)
+    assert lines[-1].startswith("*Kết luận:* Nhờ anh/chị ICT5 kiểm tra lại") and lines[-1].endswith(
+        "Ảnh bằng chứng đính kèm ticket.")
+    for ln in lines:
+        if ln.startswith("|30298"):
+            assert ln.count("|") == 6 and ln.endswith("|Chờ ICT5 xử lý|"), ln     # 5 cells, never broken
 
 def test_w1_01_routes_a_shop_30298_label_with_another_shops_code_to_this_workflow():
     from services.tests.test_s1_w1_pack import _table, _w1_01_route

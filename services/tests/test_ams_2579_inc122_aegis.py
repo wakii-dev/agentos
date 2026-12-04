@@ -1,4 +1,4 @@
-"""#2579 — wf_ams_inc_12_2 1.3.2 (spec ams-inc-12-2-aegis Nháp 10 §Design.0 + AD-79; INC-12.4 Nháp 12:
+"""#2579 — wf_ams_inc_12_2 1.3.4 (spec ams-inc-12-2-aegis Nháp 10 §Design.0 + AD-79; INC-12.4 Nháp 12:
 services/tests/test_ams_2579_inc124_branch.py).
 
 INC-12.2 reads the PIM «Quản lý tình trạng đơn hàng» list through aegis ``ict-pis-portal-read``
@@ -455,13 +455,14 @@ def test_the_note_stays_under_3900_and_keeps_conclusion_table_and_reminder():
     note = got["ticket_note"]
     assert 0 < len(note) <= 3900
     lines = note.split("\n")
-    assert lines[0].startswith("Kết luận: cần chọn hướng xử lý")
-    assert lines[1].startswith("||Mã giao dịch||")
+    assert lines[0].startswith("*Kết quả:* Quy trình chưa tự kết luận được giao dịch thu hộ")   # 1.3.4 format
+    head = lines.index("||Mã giao dịch||Dịch vụ||Trạng thái trên PIM||Cập nhật gần nhất (giờ PIM)||Kết quả||")
     assert sum(1 for ln in lines if ln.startswith("|1120")) == 5           # every code, never cut
     assert any("lý do khác" in ln for ln in lines)                          # no silent cut
     assert any("(… còn 4 mã khác)" in ln for ln in lines)
-    assert any(ln.startswith("Thông tin trạng thái trên được lấy từ dữ liệu tra cứu PIS") for ln in lines)
-    for ln in lines[2:]:
+    assert lines[-1].startswith("*Kết luận:* Cần chọn hướng xử lý vì: ")
+    assert "Nhờ anh/chị kiểm tra lại trạng thái mới nhất trên hệ thống trước khi xử lý." in lines[-1]
+    for ln in lines[head + 1:]:
         assert "||" not in ln and "[~" not in ln and "{" not in ln and "!" not in ln
 
 
@@ -507,7 +508,7 @@ def test_w1_routes_inc122_and_inc124_to_the_same_workflow():
 
 def test_every_pim_read_acts_as_the_tickets_monitor_and_reads_only():
     wf = _wf()
-    assert wf["version"] == "1.3.2" and wf["status"] == "published"
+    assert wf["version"] == "1.3.4" and wf["status"] == "published"
     assert wf["definition"]["mcp_server_strategies"] == {
         "ict-pis-portal-read": "item_actor_sso", "jira-files": "skill_owner_secret",
         "jira-requester-read": "skill_owner_secret"}
