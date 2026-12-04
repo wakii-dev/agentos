@@ -324,9 +324,9 @@ def test_the_evaluator_has_no_per_use_case_presence_rule_and_one_table_source():
     assert TABLE in _w1_tables() and TABLE not in {t["name"] for t in _load(W2)["tables"]}
     assert "s03r_required_values" in steps["s03_evaluator"]["depends_on"]
     assert steps["s03r_required_values"]["depends_on"] == ["s03r_required"]
-    assert _wf()["version"] == "1.95.0"  # #2579: W1-01 1.91.0 (INC-12.2 route 1.18.0, fields 1.34.0); #2536: W1-01 1.87.0 (INC-24.1 route 1.17.0, keywords 1.28.0, fields 1.32.0, ams_required_fields 1.5.0, allowed target); #2321: W1-01 1.82.0 (INC-02.1 published: five FADS keyword rows, keywords 1.25.0, allowed target); 2559: W1-01 1.81.0 (route readiness); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414: W1-01 1.57.2; #2375: W1-01 1.57.0; #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: 1.50.0 (s06_chat_confirm)
+    assert _wf()["version"] == "1.95.1"  # #2579: W1-01 1.91.0 (INC-12.2 route 1.18.0, fields 1.34.0); #2536: W1-01 1.87.0 (INC-24.1 route 1.17.0, keywords 1.28.0, fields 1.32.0, ams_required_fields 1.5.0, allowed target); #2321: W1-01 1.82.0 (INC-02.1 published: five FADS keyword rows, keywords 1.25.0, allowed target); 2559: W1-01 1.81.0 (route readiness); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414: W1-01 1.57.2; #2375: W1-01 1.57.0; #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: 1.50.0 (s06_chat_confirm)
     table = next(t for t in _load(W1)["tables"] if t["name"] == TABLE)
-    assert table["version"] == "1.10.0" and "ask" in [c["name"] for c in table["columns"]]  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user
+    assert table["version"] == "1.10.1" and "ask" in [c["name"] for c in table["columns"]]  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user
 
 
 def test_every_done_and_testing_use_case_of_the_sheet_has_rows():
@@ -412,7 +412,7 @@ _EXTRACTED = {"SR-23.2": {"order_code": "ICT-MOCK-0201"}}
 _FIELDS = {
     "SR-23.1": ["58000000000000000000123", "Hành động: hủy đơn sau khi tạo đơn.",
                 _USER, "Mong muốn: xác nhận ai chốt đơn."],
-    "SR-22.1": ["Khách hủy đơn sau khi tạo đơn.", _USER, _GOAL],
+    "SR-22.1": ["80000000000000000000123", "Khách hủy đơn sau khi tạo đơn.", _USER, _GOAL],
     "SR-23.2": ["Mã KM: KM230045.", "Áp lúc 10:02 ngày 04/11/2026.", _USER, _GOAL],
     "SR-22.2": ["Mã KM: KM230045.", "Áp lúc 10:02 ngày 04/11/2026.", _USER, _GOAL],
     "SR-23.3": ["Số đơn hàng: 57000000000000000000201",
@@ -463,7 +463,7 @@ def test_w1_01_and_the_use_case_give_the_same_verdict_on_the_same_ticket(lib, uc
     for case, description, comments in _tickets(uc):
         run = _run(lib, uc, text=description, comments=comments, extracted=_EXTRACTED.get(uc))
         w1 = run["s03r_required"]["rows_derived"][0]
-        if uc == "SR-23.1":
+        if uc in {"SR-23.1", "SR-22.1"}:
             present = run["s03r_required_values"]["rows_derived"][0]["present"]
             w1 = {"complete": int(0 not in present), "missing_list": [v for v in present if v == 0]}
         sr_complete, sr_missing = _sr_verdict(uc, description, comments)

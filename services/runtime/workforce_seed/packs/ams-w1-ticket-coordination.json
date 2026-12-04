@@ -4380,6 +4380,15 @@
           "tier": ""
         },
         {
+          "field": "order_code",
+          "label": "mã đơn hàng (23 chữ số)",
+          "pattern": "(?P<value>(?<![0-9])[0-9]{23}(?![0-9]))",
+          "source": "text",
+          "use_case": "SR-22.1",
+          "ask": "Mã đơn hàng",
+          "tier": ""
+        },
+        {
           "field": "action",
           "label": "mô tả hành động thao tác trên đơn",
           "pattern": "\\b(?:tao|sua|huy|thu\\s*tien|ap|go|hoan\\s*tat|xuat)\\b[^\\n]{0,25}?\\bdon\\b|\\bdon\\b[^\\n]{0,25}?\\b(?:tao|sua|huy|thu\\s*tien|ap|go|hoan\\s*tat|xuat)\\b",
@@ -4400,7 +4409,7 @@
         {
           "field": "goal",
           "label": "mong muốn",
-          "pattern": "(?:mong\\s*(?:muon|doi)|de\\s*nghi|\\bnho[ \\t]*(?:[a-z/]{1,10}[ \\t]+){0,3}(?:kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(?:kiem|check|xac\\s*nhan))[a-z]*[ \\t\\xa0]*[:,-]?[ \\t\\xa0]*[a-z]{3,}",
+          "pattern": "(?:mong\\s*(?:muon|doi)|de\\s*nghi|(?:\\bnho[ \\t]*(?:[a-z/]{1,10}[ \\t]+){0,3}|can\\s*)(?:kiem|check|ho\\s*tro|xac\\s*nhan|xem|tra))[a-z]*[ \\t\\xa0]*[:,-]?[ \\t\\xa0]*[a-z]{3,}",
           "source": "text",
           "use_case": "SR-22.1",
           "ask": "",
@@ -4472,7 +4481,7 @@
         {
           "field": "goal",
           "label": "mong muốn",
-          "pattern": "(?:mong\\s*(?:muon|doi)|de\\s*nghi|\\bnho[ \\t]*(?:[a-z/]{1,10}[ \\t]+){0,3}(?:kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(?:kiem|check|xac\\s*nhan))[a-z]*[ \\t\\xa0]*[:,-]?[ \\t\\xa0]*[a-z]{3,}",
+          "pattern": "(?:mong\\s*(?:muon|doi)|de\\s*nghi|(?:\\bnho[ \\t]*(?:[a-z/]{1,10}[ \\t]+){0,3}|can\\s*)(?:kiem|check|ho\\s*tro|xac\\s*nhan|xem|tra))[a-z]*[ \\t\\xa0]*[:,-]?[ \\t\\xa0]*[a-z]{3,}",
           "source": "text",
           "use_case": "SR-23.2",
           "ask": "",
@@ -4544,7 +4553,7 @@
         {
           "field": "goal",
           "label": "mong muốn",
-          "pattern": "(?:mong\\s*(?:muon|doi)|de\\s*nghi|\\bnho[ \\t]*(?:[a-z/]{1,10}[ \\t]+){0,3}(?:kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(?:kiem|check|xac\\s*nhan))[a-z]*[ \\t\\xa0]*[:,-]?[ \\t\\xa0]*[a-z]{3,}",
+          "pattern": "(?:mong\\s*(?:muon|doi)|de\\s*nghi|(?:\\bnho[ \\t]*(?:[a-z/]{1,10}[ \\t]+){0,3}|can\\s*)(?:kiem|check|ho\\s*tro|xac\\s*nhan|xem|tra))[a-z]*[ \\t\\xa0]*[:,-]?[ \\t\\xa0]*[a-z]{3,}",
           "source": "text",
           "use_case": "SR-22.2",
           "ask": "",
@@ -5217,7 +5226,7 @@
           "tier": ""
         }
       ],
-      "version": "1.10.0"
+      "version": "1.10.1"
     },
     {
       "name": "ams_line_evidence",
@@ -7603,7 +7612,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.95.0"
+      "version": "1.95.1"
     },
     {
       "data_classes": [

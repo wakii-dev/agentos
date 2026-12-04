@@ -21,7 +21,8 @@
     "1.4.5 (nhan Ma inside / Acc name): s00b_ticket_facts.asked_user nhan them 'Ma inside: <ma>' va 'Acc name: <ten>' (tuong dong ams_required_fields 1.7.1); s03d_ticket_text.missing_items doi nhan 'User thao tác' thanh 'Mã inside / Acc name'.",
     "1.4.6 (mo rong 17 tu khoa nhan dien Ma inside / Acc name): NVBH, Inside, Nhan vien ban hang, user, NV, Nhan vien, QL, quan ly, Duoc si, DS, Truong ca, nhan vien ban thuoc, NV shop, nhan vien shop, CTV, NV ecom, ecom (tuong dong ams_required_fields 1.7.2).",
     "1.4.7 (chan lech ma don giua Tieu de va Description): s00b_ticket_facts phat hien ma don 23 so o Summary khac Description (order_mismatch=1) => khong tra RSA, s03d_ticket_text tra reply 'Dear [~reporter] Thông tin mã đơn hàng chưa khớp ở Tiêu đề và Description , nhờ anh/ chị kiểm tra lại'.",
-    "1.4.8 (chi dinh kem anh check log o Buoc 5): s03c_evidence them guard check_id == 'order_read' => cac nhanh chua chuyen Buoc 5 (missing_info / order_not_found / info_incomplete) khong tao va khong dinh kem anh bang chung."
+    "1.4.8 (chi dinh kem anh check log o Buoc 5): s03c_evidence them guard check_id == 'order_read' => cac nhanh chua chuyen Buoc 5 (missing_info / order_not_found / info_incomplete) khong tao va khong dinh kem anh bang chung.",
+    "1.4.9 (gop du thong tin thieu trong 1 comment + dong bo ams_required_fields 1.10.1): ams_required_fields them dong order_code (23 chu so) cho SR-22.1 va mo rong goal nhan dong tu xem/tra; s00b_ticket_facts.missing loc field != 'order_code' de tranh trung lap Ma don hang voi code_valid, dong thoi re-bind bang moi."
   ],
   "workflow": {
     "data_classes": [
@@ -737,7 +738,7 @@
               },
               {
                 "as": "missing",
-                "expr": "([col['ticket_unread_text']] if col['ticket_unread'] == 1 else []) + [cell_text(map_value('label', r)) for i, r in enumerate(col['req_rules'] or []) if (col['req_present'] or [])[i] == 0]"
+                "expr": "([col['ticket_unread_text']] if col['ticket_unread'] == 1 else []) + [cell_text(map_value('label', r)) for i, r in enumerate(col['req_rules'] or []) if (col['req_present'] or [])[i] == 0 and cell_text(map_value('field', r, '')) != 'order_code']"
               },
               {
                 "as": "complete",
@@ -1569,7 +1570,7 @@
       ],
       "tenant_timezone": "Asia/Ho_Chi_Minh",
       "workflow_id": "wf_ams_sr_22_1",
-      "version": "1.4.8"
+      "version": "1.4.9"
     },
     "description": "Kiểm tra ticket «check log thao tác của user trên đơn hàng» của đơn Long Châu (RSA Thuốc): ticket đã đủ số đơn, mô tả hành động, mã user, mong muốn chưa; user thao tác theo bước, giờ tạo, giờ thu tiền, giờ hoàn tất, sửa đơn lần cuối; mã user ticket nêu có trên đơn không. Đầu vào: Mã đơn hàng (23 chữ số); mô tả hành động của user trên đơn, mã user thao tác, mong muốn. Tra RSA bằng phiên đăng nhập của Monitor đã chọn. Kết quả: Bước 5: gán PL1.1 kèm ảnh thông tin đơn; Bước 8: hỏi lại Requester (thiếu mã đơn / RSA không trả đơn / ticket chưa đủ thông tin). Workflow này không tra Log Center: ghi chú ticket chỉ nêu một dòng trạng thái tra log.",
     "domain": "ams",
@@ -1603,7 +1604,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.4.8"
+    "version": "1.4.9"
   },
   "external_tables": [
     "ams_required_fields",
