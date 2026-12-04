@@ -1,6 +1,6 @@
 [package]
 name = "cowork"
-version = "1.0.1"
+version = "1.0.2"
 edition = "2024"
 rust-version = "1.90"
 description = "RAI Cowork host — Tauri 2 shell. Owns login (PKCE), token custody, every call to the core, and the approval decision window."
