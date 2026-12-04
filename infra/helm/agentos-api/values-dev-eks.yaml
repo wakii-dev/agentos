@@ -75,7 +75,10 @@ env:
   # (AGENTOS_EMBED_KEYCLOAK_CLIENT_SECRET) comes from the chart Secret, never from here.
   AGENTOS_EMBED_SSO_ISSUER: "https://identity-beta.frt.vn"
   AGENTOS_EMBED_SSO_JWKS_URL: "https://identity-beta.frt.vn/.well-known/openid-configuration/jwks"
-  AGENTOS_EMBED_SSO_CLIENT_IDS: '["rsa-web-lc"]'
+  # client_id of the FRT Identity tokens the embed accepts (others ⇒ 403 client_not_allowed):
+  # the host apps, and ain-client — the client the realm's company IdPs and the aegis gateway
+  # use (aegis#503: a token must pass both this list and the gateway's).
+  AGENTOS_EMBED_SSO_CLIENT_IDS: '["rsa-web-lc","work-order-portal","frt-eho-app","ain-client","rsa-app-lc"]'
   AGENTOS_EMBED_SSO_TENANTS: '[{"tenantid":"d1b85f69-5565-4301-8602-0faa88db6f39","idp_alias":"frt-identity-embed","group":"/chains/long_chau"},{"tenantid":"e6770008-4aea-4ee6-aede-691fd22f5c14","idp_alias":"frt-identity-embed","group":"/chains/fptshop"}]'
   AGENTOS_EMBED_KEYCLOAK_CLIENT_ID: "agentos-embed-dev-eks"
 networkPolicy:

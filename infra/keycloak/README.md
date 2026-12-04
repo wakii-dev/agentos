@@ -349,10 +349,14 @@ Spec `docs/specs/kb-chat-mobile-embed.md` §4.3 (T-1 / T-8). Reconciles, with th
 transport, realm guard, credentials and `+ / ~ / =` reporter as `provision_ain_realm.py`:
 confidential client `agentos-embed-<env>` (no standard flow, no direct grants, no service
 account; the `agentos-bff` human mappers + default scopes, so an exchanged token carries the
-same tenant/roles as a portal login), the embed IdP `frt-identity-embed` (#2605 — cloned
+same tenant/roles as a portal login — with one difference on this client only: its
+`identity-provider` mapper reads the session note `EXTERNAL_IDENTITY_PROVIDER`, which is the
+note a token exchange sets, so the token carries `identity_provider = <embed IdP alias>`; the
+shared mapper reads `identity_provider`, set by a browser login only, #2727), the embed IdP `frt-identity-embed` (#2605 — cloned
 from `--source-idp frt-identity-lc`: same issuer / JWKS / userinfo, hidden on the login page, no
-claim filter, no secret, the source's username + attribute mappers but **no group mapper**; a
-group mapper found on it is a FAIL), its **Permissions**, and a realm-management client policy
+claim filter, no secret, Store Tokens on (the aegis gateway reads the company token of an embed
+session through this IdP's broker, aegis#496), the source's username + attribute mappers but
+**no group mapper**; a group mapper found on it is a FAIL), its **Permissions**, and a realm-management client policy
 attached to its `token-exchange` permission. The API gives the tenant group itself, from the
 verified SSO `tenantid` (FRT Identity's userinfo has no `tenantid`, so the portal IdPs' FORCE
 `chain-*` mappers would strip the group on every exchange). GET / POST / PUT only; never removes.

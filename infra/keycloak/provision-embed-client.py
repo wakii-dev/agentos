@@ -11,7 +11,9 @@ NON-DESTRUCTIVELY (GET / POST / PUT only, same transport + reporter as
    implicit flow, direct access grants and service accounts OFF, full scope allowed;
    mappers = the human login mappers of ``agentos-bff`` (``_ain_realm_desired.human_mappers``:
    ``chain-groups`` tenant, ``identity-provider``, ``agentos-api-audience`` = ``aud`` the API
-   verifies, ``departments``) + the BFF default scopes. Spec R-3: an exchanged token must carry
+   verifies, ``departments``) + the BFF default scopes. One difference on this client only:
+   ``identity-provider`` reads the session note an exchange sets (``client_mappers``, #2727).
+   Spec R-3: an exchanged token must carry
    the SAME identity (tenant group, client roles) as a portal SSO login, and Keycloak mints it
    with the CALLING client's mappers (Securing Apps 24.0.5 §7.4.2) — so the audience mapper
    alone (spec §4.3.2) would yield a token without tenant. Recorded in the stage handoff.
@@ -23,7 +25,7 @@ NON-DESTRUCTIVELY (GET / POST / PUT only, same transport + reporter as
    REMOVE the tenant group on every exchange. The API gives the group itself, from the
    ``tenantid`` of the SSO token it verified (``embed_sso_link.ensure_tenant_group``). A group
    mapper found on this IdP is a FAIL. The IdP keeps no client secret (an exchange never calls
-   its token endpoint). Portal logins keep using the source IdPs, untouched;
+   its token endpoint); Store Tokens is on (aegis#496). Portal logins keep using the source IdPs, untouched;
 3. for each IdP granted (default: the embed IdP only): Permissions enabled, which
    makes Keycloak create the ``token-exchange.permission.idp.<internalId>`` scope permission on
    the ``realm-management`` resource server;
@@ -99,6 +101,15 @@ _IDP_TOP_KEYS = ("enabled", "trustEmail", "storeToken", "linkOnly", "firstBroker
 #: Keycloak feature ids (``Profile.Feature`` names as ``profileInfo`` lists them).
 REQUIRED_FEATURES = ("TOKEN_EXCHANGE", "ADMIN_FINE_GRAINED_AUTHZ")
 EXCHANGE_SCOPE = "token-exchange"
+#: The mapper of the shared login set that emits the ``identity_provider`` claim.
+IDENTITY_PROVIDER_MAPPER = "identity-provider"
+#: The user-session note an external → internal exchange sets to the alias of the IdP it went
+#: through (Keycloak 24.0.5 ``DefaultTokenExchangeProvider.exchangeExternalToken``:
+#: ``userSession.setNote(IdentityProvider.EXTERNAL_IDENTITY_PROVIDER, alias)``). A browser
+#: login sets ``identity_provider`` instead, which the shared mapper reads — so an exchanged
+#: token carried no ``identity_provider`` claim and the requester-identity gate
+#: (``mcp_requester_identity``) refused every company-system call of an embed session (#2727).
+EXCHANGE_IDP_SESSION_NOTE = "EXTERNAL_IDENTITY_PROVIDER"
 _ENV_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 _AUTHZ = "/clients/%s/authz/resource-server"
 #: The company Keycloak sits behind Cloudflare, which answers 403 "error code: 1010" to the
@@ -143,8 +154,25 @@ def desired_client(client_id: str) -> dict:
     }
 
 
+def client_mappers() -> list[dict]:
+    """The login mappers of ``agentos-bff``, with ONE difference on this client: its
+    ``identity-provider`` mapper reads the note an exchange sets
+    (:data:`EXCHANGE_IDP_SESSION_NOTE`), so an exchanged token names the company IdP it came
+    through as a portal SSO token does (spec embed-company-identity-claim). This client has no
+    login flow, so the browser note is never there to read. Copies: the shared desired state
+    (``_ain_realm_desired.human_mappers``) is not modified. One mapper, not a second one beside
+    it: ``reconcile_mappers`` matches by (type, claim), so two would overwrite each other."""
+    mappers = [dict(m, config=dict(m.get("config") or {})) for m in desired_state.human_mappers()]
+    target = [m for m in mappers if m["name"] == IDENTITY_PROVIDER_MAPPER]
+    if len(target) != 1:
+        raise ValueError("expected exactly one %r login mapper, got %d"
+                         % (IDENTITY_PROVIDER_MAPPER, len(target)))
+    target[0]["config"]["user.session.note"] = EXCHANGE_IDP_SESSION_NOTE
+    return mappers
+
+
 def client_spec(client_id: str) -> dict:
-    return {"client": desired_client(client_id), "mappers": desired_state.human_mappers(),
+    return {"client": desired_client(client_id), "mappers": client_mappers(),
             "scopes": {"default": desired_state.BFF_DEFAULT_SCOPES}}
 
 
@@ -165,7 +193,9 @@ def desired_embed_idp(alias: str, source: dict) -> dict:
     return {"alias": alias, "providerId": "oidc",
             "displayName": "FRT ID - AgentOS embed (token exchange)",
             "enabled": True, "trustEmail": bool(source.get("trustEmail", True)),
-            "storeToken": False, "linkOnly": False,
+            # On since aegis#496: the aegis gateway reads the company token of an embed
+            # session through the broker of this IdP, as it does for the portal IdPs.
+            "storeToken": True, "linkOnly": False,
             "firstBrokerLoginFlowAlias": source.get("firstBrokerLoginFlowAlias")
             or "first broker login", "config": config}
 
@@ -187,7 +217,7 @@ def plan(env: str, idps: tuple, embed_idp: str = EMBED_IDP,
                                     "hide_on_login": True, "claim_filter": False,
                                     "group_mappers": "none (the API sets the tenant group)"},
         "client": desired_client(cid),
-        "mappers": [m["name"] for m in desired_state.human_mappers()],
+        "mappers": [m["name"] for m in client_mappers()],
         "default_scopes": list(desired_state.BFF_DEFAULT_SCOPES),
         "identity_providers": {a: {"permissions_enabled": True,
                                    "token-exchange_policies": [policy_name(cid)]}
