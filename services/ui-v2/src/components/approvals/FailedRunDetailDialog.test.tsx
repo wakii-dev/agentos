@@ -15,6 +15,7 @@ const ITEM: FailedRunItem = {
   run_id: "run_f1", summary_code: "schema", summary_step: "s03a_get_order_history",
   summary_tool: "lc-rsa-order-read.getOrderHistory", hint_code: null, hint_system: null, hint_person: null,
   can_act: true, created_at: "2026-11-20T09:12:00Z", kind: "system",
+  rerun_count: 0, last_rerun_at: null, last_rerun_by: null,
 };
 
 const COMMENT = "Đơn B-0002 đã thanh toán (isPayment = true).\nĐơn A-0001: chưa tra được.";
@@ -72,6 +73,18 @@ describe("FailedRunDetailDialog — chi tiết lỗi (R-4)", () => {
     const dialog = await screen.findByRole("dialog", { name: "Chi tiết lỗi — TADS-67321" });
     expect(dialog.getAttribute("aria-modal")).toBe("true");
     expect(failedRunsApi.detail).toHaveBeenCalledWith(7);
+    await screen.findByRole("table");
+    expect(within(dialog).queryByText(/Đã chạy lại/)).toBeNull();
+  });
+
+  it("hiện thông tin chạy lại chưa qua từ phản hồi chi tiết", async () => {
+    vi.mocked(failedRunsApi.detail).mockResolvedValue({
+      ...DETAIL, rerun_count: 1, last_rerun_at: "2026-12-04T09:12:00", last_rerun_by: "lead.ams",
+    });
+    renderDialog();
+    expect(await screen.findByText(
+      "Đã chạy lại 1 lần (gần nhất 09:12 04/12, bởi lead.ams) — kết quả vẫn chưa qua",
+    )).toBeTruthy();
   });
 
   it("ba khối theo thứ tự: Đã tra được → Lỗi → Hệ thống đã giữ lại (chưa gửi) (#2352)", async () => {
