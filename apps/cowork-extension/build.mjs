@@ -1,9 +1,10 @@
 // Bundles the MV3 service worker and assembles a loadable unpacked extension in
 // `dist/`.
 //
-// esbuild rather than Vite: the only entry point is a service worker (no HTML, no
-// dev server), and MV3 requires a single ES module file — `esbuild` does exactly
-// that in one call, with no config to keep in sync.
+// esbuild rather than Vite: two small entry points — the service worker and the
+// toolbar popup's script (#2658), one static HTML page copied as is, no dev
+// server — and MV3 wants each as a single ES module file, which `esbuild` does
+// in one call per entry, with no config to keep in sync.
 //
 // MV3 forbids remote code, so everything is bundled; nothing is fetched at run
 // time.
@@ -20,8 +21,8 @@ await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 
 await build({
-  entryPoints: [`${root}src/sw.ts`],
-  outfile: `${out}/sw.js`,
+  entryPoints: { sw: `${root}src/sw.ts`, popup: `${root}src/popup.ts` },
+  outdir: out,
   bundle: true,
   format: "esm",
   target: "chrome136",
@@ -34,6 +35,7 @@ await build({
 });
 
 await cp(`${root}manifest.json`, `${out}/manifest.json`);
+await cp(`${root}src/popup.html`, `${out}/popup.html`);
 
 // Which source this dist was built from — the manifest `version` does not move
 // per commit, so a stale dist is otherwise invisible (TD-1161). `--build-id <id>`

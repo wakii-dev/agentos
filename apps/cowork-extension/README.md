@@ -21,6 +21,9 @@ spec `docs/specs/v3-device-execution.html` (O-2, O-3, O-4).
 | `src/capture.ts` | bước `capture_page`: lưu HTML của trang thành file tải về (trần 12 MiB tính cả dòng đầu); dòng đầu `<!--cowork:captured-url <URL> -->` ghi địa chỉ cuối cùng sau chuyển hướng (`location.href`, `-` mở đầu `--` viết `%2D`; trang không phải http(s) thì không có dòng này — TD-1912) để server đọc bằng hồ sơ đọc trang (spec `cowork-sheet-row-enrich`); bản ghi chỉ gồm `navigate`/`wait`/`capture_page` không dừng vì phát hiện trang đăng nhập |
 | `src/downloads.ts` | nơi duy nhất dùng `chrome.downloads` — chỉ lấy **tên** file |
 | `src/sw.ts` | service worker: nhận frame host → làm → trả đúng một `*.done` |
+| `src/popup-host.ts` | phía service worker của ô popup: trả lời `popup.status` / `popup.stop`, chỉ từ `popup.html` của chính tiện ích |
+| `src/popup-status.ts` | ô popup trên thanh công cụ (#2658): đã nối app chưa (`host-port.ts` `isConnected`), việc đang chạy, bước n/tổng — thuần, có test; **Dừng** đi đúng đường của nút Cancel của Chrome (`onSessionLost(…, "canceled_by_user")`), không thêm quyền, không thêm loại frame |
+| `src/popup.html` + `src/popup.ts` | trang popup: hỏi service worker mỗi giây, hiện bằng `textContent`, nút **Dừng** |
 | `scripts/package.mjs` | đóng gói `dev.zip` (có `key`) + `store.zip` (bỏ `key`) — mục *ID cố định* |
 
 ## Lệnh
