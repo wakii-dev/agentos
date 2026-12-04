@@ -2,7 +2,7 @@
  * Ô soạn câu hỏi + chọn phạm vi áp dụng.
  * Bàn phím: Enter gửi, Shift+Enter xuống dòng (a11y — rules.md §3.7).
  */
-import { useState, type KeyboardEvent } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Send, SquareX } from "lucide-react";
 import { TIM } from "@/lib/kbLabels";
 import type { KbMyScope, KbScopeOption } from "@/lib/kbTypes";
@@ -20,8 +20,11 @@ const MSG = defineMessages({
 
 const MAX_QUESTION_CHARS = 2000;
 
+/** Trần chiều cao ô hỏi khi tự giãn (px) ở dạng gọn — quá thì cuộn trong ô. */
+const COMPACT_MAX_PX = 128;
+
 export function ChatComposer({
-  scopes, activeScope, onChangeScope, onSend, onStop, streaming,
+  scopes, activeScope, onChangeScope, onSend, onStop, streaming, compact = false,
 }: {
   scopes: KbMyScope[];
   activeScope: KbScopeOption | null;
@@ -29,8 +32,23 @@ export function ChatComposer({
   onSend: (message: string) => void;
   onStop: () => void;
   streaming: boolean;
+  /**
+   * Dạng gọn cho màn hình điện thoại (trang chat nhúng): một hàng chọn phạm vi + một hàng ô hỏi
+   * một dòng tự giãn + nút gửi bằng biểu tượng; bỏ nhãn dài và dòng gợi ý bàn phím. Chữ 16px để iOS
+   * không tự phóng to khi chạm vào ô. Web để mặc định (`false`) nên giữ nguyên.
+   */
+  compact?: boolean;
 }) {
   const [text, setText] = useState("");
+  const areaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // Ô hỏi dạng gọn tự giãn theo nội dung (field-sizing chưa có ở mọi WebView).
+  useLayoutEffect(() => {
+    const el = areaRef.current;
+    if (!compact || !el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, COMPACT_MAX_PX)}px`;
+  }, [compact, text]);
 
   const submit = () => {
     const message = text.trim();
@@ -45,6 +63,60 @@ export function ChatComposer({
       submit();
     }
   };
+
+  if (compact) {
+    return (
+      <form
+        className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-2.5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <label htmlFor="kb-scope-picker" className="sr-only">{t(MSG.scope)}</label>
+        <select
+          id="kb-scope-picker"
+          value={activeScope ? String(activeScope.id) : ""}
+          onChange={(e) => {
+            const found = scopes.find((s) => String(s.id) === e.target.value);
+            onChangeScope(found ? { id: found.id, label: found.label } : null);
+          }}
+          className="min-h-11 w-full min-w-0 rounded-xl border border-line bg-card-2 px-3 text-base text-ink focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <option value="">{t(MSG.noScope)}</option>
+          {scopes.map((s) => (
+            <option key={s.id} value={String(s.id)}>
+              {s.label}
+              {s.is_own ? t(MSG.own) : ""}
+            </option>
+          ))}
+        </select>
+        <div className="flex items-end gap-2">
+          <textarea
+            ref={areaRef}
+            id="kb-question"
+            rows={1}
+            value={text}
+            maxLength={MAX_QUESTION_CHARS}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={onKeyDown}
+            aria-label={TIM.questionLabel}
+            placeholder={TIM.questionPlaceholder}
+            enterKeyHint="send"
+            className="min-h-11 min-w-0 flex-1 resize-none rounded-xl border border-line bg-card-2 px-3 py-2.5 text-base leading-6 text-ink placeholder:text-muted focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent"
+          />
+          {streaming && (
+            <Button type="button" variant="ghost" className="min-h-11 min-w-11 justify-center px-0" aria-label={t(MSG.stop)} onClick={onStop}>
+              <SquareX className="h-5 w-5" aria-hidden="true" />
+            </Button>
+          )}
+          <Button type="submit" className="min-h-11 min-w-11 justify-center px-0" aria-label={t(MSG.send)} disabled={streaming || !text.trim()}>
+            <Send className="h-5 w-5" aria-hidden="true" />
+          </Button>
+        </div>
+      </form>
+    );
+  }
 
   return (
     <form

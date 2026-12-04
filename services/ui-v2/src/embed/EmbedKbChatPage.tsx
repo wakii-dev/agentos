@@ -21,6 +21,7 @@ import { ChatSwitchNotice } from "@/components/kb/ChatSwitchNotice";
 import { ConversationList } from "@/components/kb/ConversationList";
 import { ScopeBanner } from "@/components/kb/ScopeBanner";
 import { TimGreeting } from "@/components/kb/TimGreeting";
+import { TouchSurfaceContext } from "@/components/kb/touchSurface";
 import { liveCards, useKbChat } from "@/components/kb/useKbChat";
 import { useTranscriptScroll } from "@/components/kb/useTranscriptScroll";
 import { defineMessages, t } from "@/lib/i18n";
@@ -96,7 +97,8 @@ export function EmbedKbChatPage({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div className="flex h-dvh flex-col bg-bg text-ink">
+    <TouchSurfaceContext.Provider value>
+    <div className="embed-touch flex h-dvh flex-col bg-bg text-ink">
       <header className="flex items-center gap-2 border-b border-line bg-card px-3 py-2">
         <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{t(MSG.title)}</h1>
         <Button type="button" variant="ghost" className="px-2.5" aria-label={t(MSG.history)} onClick={() => setHistoryOpen(true)}>
@@ -222,6 +224,7 @@ export function EmbedKbChatPage({ onClose }: { onClose: () => void }) {
           onSend={(message) => chat.send(message)}
           onStop={chat.stop}
           streaming={streaming}
+          compact
         />
       </main>
 
@@ -254,5 +257,6 @@ export function EmbedKbChatPage({ onClose }: { onClose: () => void }) {
         </div>
       )}
     </div>
+    </TouchSurfaceContext.Provider>
   );
 }
