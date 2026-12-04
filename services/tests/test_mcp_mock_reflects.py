@@ -61,6 +61,49 @@ def test_a_read_reflects_a_write_of_the_same_run_across_servers(mock_pkg):
     assert mock_pkg.run_writes("run-a") == []
 
 
+def test_a_template_may_read_a_field_of_an_object_argument_of_the_write(mock_pkg):
+    """#2724: ``rsa-by-project.get_customer`` shows the TCQG code a run's ``rsa-vaccine.update_customer`` set —
+    the code sits in the write's ``changes`` object (``${changes.tcqg_code}``), a null removes it. Only for
+    that customer, only in that run."""
+    reader, writer = mock_pkg.MockState("rsa-by-project"), mock_pkg.MockState("rsa-vaccine")
+
+    def tcqg(code, run="run-e"):
+        return mock_pkg.run_call(reader, "rsa-by-project", "get_customer", {"customer_code": code},
+                                 idempotency_key=None, run_id=run).output["tcqg_code"]
+
+    def update(code, value, key):
+        mock_pkg.run_call(writer, "rsa-vaccine", "update_customer",
+                          {"customer_code": code, "changes": {"tcqg_code": value}},
+                          idempotency_key=key, run_id="run-e")
+
+    base = tcqg("KH-MOCK-0001")
+    assert base == "TCQG-MOCK-0001"
+    update("KH-MOCK-0001", None, "k1")  # removed from this customer ...
+    assert tcqg("KH-MOCK-0001") is None and tcqg("KH-MOCK-0001", run="run-f") == base
+    update("KH-MOCK-0099", "TCQG-MOCK-0777", "k2")  # ... assigned to another one
+    assert tcqg("KH-MOCK-0099") == "TCQG-MOCK-0777" and tcqg("KH-MOCK-0001") is None
+
+
+def test_a_write_that_does_not_mention_a_set_field_leaves_it_alone(mock_pkg):
+    """#2724: ``update_customer`` with ``changes`` that has no ``tcqg_code`` (here a status change) must not
+    raise and must not change what the read shows; a present null still applies (see the test above)."""
+    reader, writer = mock_pkg.MockState("rsa-by-project"), mock_pkg.MockState("rsa-vaccine")
+
+    def tcqg():
+        return mock_pkg.run_call(reader, "rsa-by-project", "get_customer", {"customer_code": "KH-MOCK-0001"},
+                                 idempotency_key=None, run_id="run-g").output["tcqg_code"]
+
+    base = tcqg()
+    mock_pkg.run_call(writer, "rsa-vaccine", "update_customer",
+                      {"customer_code": "KH-MOCK-0001", "changes": {"status": "inactive"}},
+                      idempotency_key="k1", run_id="run-g")
+    assert tcqg() == base
+    mock_pkg.run_call(writer, "rsa-vaccine", "update_customer",
+                      {"customer_code": "KH-MOCK-0001", "changes": {"tcqg_code": None}},
+                      idempotency_key="k2", run_id="run-g")
+    assert tcqg() is None  # a present null still applies
+
+
 def test_a_reflected_write_shows_through_a_read_mode_and_a_bare_array_answer(mock_pkg):
     """The reflection sits ON TOP of the base answer: a mode that answers "no group" still
     shows the group this run added (an existing account with none, then granted); the

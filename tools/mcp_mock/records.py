@@ -25,6 +25,8 @@ import copy
 import re
 from typing import Any
 
+from .contract_tool_error import tool_error_text
+
 RECORDS_KEY = "records"
 _GET_KEYS = {"by_argument", "field"}
 _LIST_KEYS = {"list", "filter_argument", "filter_pattern", "field"}
@@ -86,6 +88,11 @@ def check_records(fixture: dict[str, Any], records: Any) -> list[dict[str, Any]]
                          spec["list"]: [answer]}
                 if "total" in whole:
                     whole["total"] = 1
+            # a seeded failure of this one object (#2724): a tool error has no data to check
+            if tool_error_text(answer) is not None:
+                if "list" in spec:
+                    raise RecordError(f"records[{i}].outputs.{tool}: a tool error is not a list item")
+                continue
             try:
                 jsonschema.validate(whole, readers[tool]["output_schema"])
             except jsonschema.ValidationError as exc:

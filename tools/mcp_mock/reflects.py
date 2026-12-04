@@ -41,7 +41,7 @@ from .contract import REFLECTS_KEY, UNREFLECTED_MODES_KEY, tool_error_text
 #: grow without end.
 _RUN_WRITES: dict[str, list[dict[str, Any]]] = {}
 _MAX_RUNS = 2000
-_TEMPLATE_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+_TEMPLATE_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)\}")
 
 
 def remember_write(run_id: str, qualified_tool: str, arguments: dict[str, Any] | None) -> None:
@@ -91,9 +91,27 @@ def _fill(template: Any, arguments: dict[str, Any]) -> Any:
 
 
 def _argument(name: str, arguments: dict[str, Any]) -> Any:
-    if name not in arguments:
-        raise MockFixtureError(f"{REFLECTS_KEY}: the write carries no argument {name!r}")
-    return arguments[name]
+    """``name`` is an argument of the write, or a dotted path into an object argument
+    (``changes.tcqg_code``, #2724); a missing key (a present null is fine) fails loud."""
+    value: Any = arguments
+    for part in name.split("."):
+        if not isinstance(value, dict) or part not in value:
+            raise MockFixtureError(f"{REFLECTS_KEY}: the write carries no argument {name!r}")
+        value = value[part]
+    return value
+
+
+def _carries(template: Any, arguments: dict[str, Any]) -> bool:
+    """Does the write carry every argument / dotted key the ``set`` template reads? A write that does not
+    mention the field (``changes`` without ``tcqg_code``) leaves it as it was; a present null is a value
+    (#2724). A name that is no argument of the tool at all is caught by :func:`check_reflect_targets`."""
+    for name in _TEMPLATE_RE.findall(json.dumps(template, ensure_ascii=False)):
+        value: Any = arguments
+        for part in name.split("."):
+            if not isinstance(value, dict) or part not in value:
+                return False
+            value = value[part]
+    return True
 
 
 def apply_reflects(entry: dict[str, Any], arguments: dict[str, Any], output: Any,
@@ -111,7 +129,7 @@ def apply_reflects(entry: dict[str, Any], arguments: dict[str, Any], output: Any
                    for mine, theirs in decl["match"].items()):
                 continue
             for field, template in (decl.get("set") or {}).items():  # #2465: a changed field
-                if isinstance(output, dict):
+                if isinstance(output, dict) and _carries(template, write["arguments"]):
                     output[field] = _fill(template, write["arguments"])
             for field, template in (decl.get("append") or {}).items():
                 value = _fill(template, write["arguments"])
@@ -153,9 +171,9 @@ def check_reflect_targets(server_key: str) -> None:
             if other.get("effects") != "write":
                 raise MockFixtureError(f"{where}: {decl['write']} is not a write tool")
             inputs = set((other.get("input_schema") or {}).get("properties") or {})
-            used = set(decl["match"].values()) | set(
-                _TEMPLATE_RE.findall(json.dumps([decl.get("append"), decl.get("set")],
-                                            ensure_ascii=False)))
+            used = set(decl["match"].values()) | {  # a dotted path names its root argument
+                name.split(".")[0] for name in _TEMPLATE_RE.findall(
+                    json.dumps([decl.get("append"), decl.get("set")], ensure_ascii=False))}
             unknown = sorted(used - inputs)
             if unknown:
                 raise MockFixtureError(f"{where}: {unknown} are not arguments of "

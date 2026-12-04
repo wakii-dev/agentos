@@ -96,7 +96,8 @@ def test_only_author_data_differs_from_the_generator_draft():
     # #2655: SR-15.1 2.0.0 is a hand-written fragment that REPLACES the draft workflow of the same
     # id (overlay `deploy: false`), as SR-13.1 in W2 — pinned by test_ams_2655_sr151_pack.py
     # #2652: so is SR-18.1 2.0.0 (test_ams_2652_sr181_pack.py)
-    replaced = {"wf_ams_sr_15_1", "wf_ams_sr_18_1"}
+    # #2724: so is SR-01.1 2.0.0 (test_ams_2724_sr011_pack.py)
+    replaced = {"wf_ams_sr_15_1", "wf_ams_sr_18_1", "wf_ams_sr_01_1"}
     for wf_id in (i for i in _ids() if i not in fragments | replaced):
         src = _wf(draft, wf_id)["definition"]["steps"]
         got = without_notice_gates(_wf(_pack(), wf_id)["definition"]["steps"])
@@ -153,15 +154,21 @@ def test_the_only_write_tools_are_the_approved_update_and_ticket_comments():
 
 
 @pytest.mark.parametrize("wf_id", ("wf_ams_sr_01_1", "wf_ams_sr_01_2"))
-def test_the_rsa_update_follows_an_ams_approval_on_the_same_condition(wf_id):
+def test_the_rsa_update_follows_an_ams_approval(wf_id):
     steps = {s["id"]: s for s in _wf(_pack(), wf_id)["definition"]["steps"]}
     updates = [s for s in steps.values()
                if s.get("skill_ref", {}).get("skill_id") == "mcp_rsa_update_customer"]
-    assert len(updates) == (2 if wf_id == "wf_ams_sr_01_1" else 1)  # set + remove (S3i)
-    for update in updates:
-        assert update["guard"] == steps["s03_approval"]["guard"] == SAME
+    assert updates
     assert updates[0]["depends_on"] == ["s03_approval"]
     assert steps["s03_approval"]["approver_role"] in set().union(*realm_roles().values())
+    if wf_id == "wf_ams_sr_01_1":  # #2724: its own guard (ready_to_write) and the two writes are pinned
+        # in test_ams_2724_sr011_pack.py; here only that every write waits for the same approval guard
+        for update in updates:
+            assert update["guard"].startswith(steps["s03_approval"]["guard"])
+        return
+    assert len(updates) == 1
+    for update in updates:
+        assert update["guard"] == steps["s03_approval"]["guard"] == SAME
     assert steps["s02c_compare"]["params"]["keys"] == ["full_name_masked"]
     assert steps["s02c_compare"]["inputs"] == {"left": ["${s01_get_customer.profile}"],
                                                "right": ["${s02a_get_customer.profile}"]}

@@ -73,10 +73,12 @@ def test_golden_passes_and_the_broken_set_exits_non_zero(wf_id, workflows, tmp_p
     assert code == 1 and scores["metrics"]["decision_strict"] == 0.0
 
 
-@pytest.mark.parametrize("wf_id", ("wf_ams_sr_01_1", "wf_ams_sr_01_2"))
+@pytest.mark.parametrize("wf_id", ("wf_ams_sr_01_2",))
 def test_two_codes_of_different_customers_neither_ask_nor_write(wf_id):
     """No mock mode answers two codes differently yet (handoff IR-3), so the mismatch path
-    is pinned on the comparison op + the guard the approval AND the write share."""
+    is pinned on the comparison op + the guard the approval AND the write share.
+    (SR-01.1, #2724: its different_customer / conflict / not_found cases are golden cases
+    on seeded profiles, ``wf_ams_sr_01_1.jsonl``.)"""
     from services.runtime.specs.guard import eval_guard_strict, eval_guard_tristate
     from services.tests._golden_fake_engine import _interpret, _raise
 

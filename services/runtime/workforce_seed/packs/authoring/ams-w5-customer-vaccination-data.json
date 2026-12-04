@@ -1,23 +1,26 @@
 {
   "_comment": [
     "AUTHORING overlay of drafts/ams-w5-customer-vaccination-data.json (factory Stage 3): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, inputs, status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w5-customer-vaccination-data.json; never edit the finished pack.",
-    "#2465 (spec ams-sr-04-2 T-4): wf_ams_sr_04_2 2.0.0 is a hand-written fragment (include_workflows); its generated draft workflow and the 1.2.7 authored values are removed."
+    "#2465 (spec ams-sr-04-2 T-4): wf_ams_sr_04_2 2.0.0 is a hand-written fragment (include_workflows); its generated draft workflow and the 1.2.7 authored values are removed.",
+    "#2724 (spec ams-sr-01-1 T-1): wf_ams_sr_01_1 2.0.0 is a hand-written fragment (include_workflows) that replaces its generated draft workflow (`deploy: false`); the 1.2.7 authored values are removed."
   ],
   "include_workflows": [
     "wf_ams_sr_04_2",
     "wf_ams_sr_15_1",
-    "wf_ams_sr_18_1"
+    "wf_ams_sr_18_1",
+    "wf_ams_sr_01_1"
   ],
   "pack": {
     "_comment": [
       "W5 'Hỗ trợ dữ liệu khách hàng & tiêm chủng' — FINISHED pack = draft + this overlay (scripts/pack_from_template.py --finish). Long Châu only (template Worker-Workflow-Skill: tenant long_chau for all 11 workflows).",
       "Personal + health data: minimal fields (masked profile, codes, doses), no free LLM step; the only L3 write (rsa-vaccine.update_customer) runs after an AMS approval guarded on the same condition. SR-04.1 deletion and the TCQG push (SR-19.1) are done by a person (approval-type human step); SR-04.2 (fragment wf_ams_sr_04_2, #2465) inactivates a family through aegis lc-family-write (L3) only after an AMS approval.",
-      "wf_ams_sr_01_1 published (S3i-gen): the generator emits TWO update steps for its two-change row (split_writes) — s04a sets the TCQG code on the right customer, s04b removes it from the other one, both after AMS approval.",
+      "wf_ams_sr_01_1 2.0.0 is a hand-written fragment (#2724, authoring/fragments/wf_ams_sr_01_1.json) that replaces the generator draft: after an AMS approval it removes the TCQG code from the other customer first (s04a), then assigns it to the right customer (s04b).",
       "Approver roles (approver-executor-split R-9): ams.approver = AMS, who also records the Trưởng bộ phận CSKH confirmation on the card (was the finance.approver stand-in, R-18); platform.admin = người thực hiện / dự án (the human tasks, unchanged).",
       "R-21 (2026-11-04, spec access-request-chat-self-service R-21 (#1832), OQ-14/OQ-15): the ticket envelope fills itself from the chat — issue_key from a pasted Jira link (x-agentos-derive from_url /browse/{value}, hosts intent.derive_hosts.jira) or the typed key (pattern), project_key = the key prefix (from_slot), issue_type = jira_get_issue /issuetype read with the ASKER's own Jira PAT on the read-only server jira-requester-read (runner_pat, L0, generator workflow_inputs.read_servers); not derivable ⇒ asked with the reason. Every envelope workflow +1 patch (R-16).",
       "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
       "#2655 (spec ams-sr-15-1 R-1…R-8): wf_ams_sr_15_1 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (this overlay un-deploys the draft with `deploy: false`, include_workflows carries the body, as SR-13.1 / #2172): ticket read with the runner's account, phone / date / time from the ticket (W1 ams_required_fields SR-15.1 row), window ± 2 h or the whole day, PTT list_messages 1.1.0 + call log list_calls 1.0.0, decision by record count, W5 table ams_w5_conclusions (not_sent ⇒ PL Vaccine / DungDV18), ONE WF-W1-02 card. pack_version stays 1.0.0.",
-      "#2652 (spec ams-sr-18-1 R-1…R-5): wf_ams_sr_18_1 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (deploy: false un-deploys the draft, include_workflows carries the body, as SR-15.1 / #2655): ticket read with jira-requester-read (skill_owner_secret), the Bước 4 gate = ams_required_fields (four rows: ảnh, mã LCV, mã TCQG, mã shop), Bước 4.1 = RSA VAC read-only by the Monitor SSO (aegis vac-person-lookup.getVaccinePersonByLcvId by mã LCV, item_actor_sso; spec ams-sr-18-1 bản 6), Bước 4.2 evidence image, ONE WF-W1-02 card (matched ⇒ PL Vaccine; mismatch / no_customer ⇒ reply_only). No jira-confluence step, no W1-04 hand-off, no own approval. The 1.2.7 authored values (customer_code + dose_info inputs, s01_get_customer, s02a comment, s02b hand-off) are removed. pack_version stays 1.0.0."
+      "#2652 (spec ams-sr-18-1 R-1…R-5): wf_ams_sr_18_1 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (deploy: false un-deploys the draft, include_workflows carries the body, as SR-15.1 / #2655): ticket read with jira-requester-read (skill_owner_secret), the Bước 4 gate = ams_required_fields (four rows: ảnh, mã LCV, mã TCQG, mã shop), Bước 4.1 = RSA VAC read-only by the Monitor SSO (aegis vac-person-lookup.getVaccinePersonByLcvId by mã LCV, item_actor_sso; spec ams-sr-18-1 bản 6), Bước 4.2 evidence image, ONE WF-W1-02 card (matched ⇒ PL Vaccine; mismatch / no_customer ⇒ reply_only). No jira-confluence step, no W1-04 hand-off, no own approval. The 1.2.7 authored values (customer_code + dose_info inputs, s01_get_customer, s02a comment, s02b hand-off) are removed. pack_version stays 1.0.0.",
+      "#2724 (spec ams-sr-01-1 R-1…R-8): wf_ams_sr_01_1 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (deploy: false un-deploys the draft, include_workflows carries the body, as SR-15.1 / SR-18.1): ticket read with the runner's account, the gate = ams_required_fields SR-01.1 (customer_code, customer_code_other, tcqg_code, image), both profiles read masked through rsa-by-project.get_customer, same-customer check, ONE AMS approval (ams.approver), then rsa-vaccine.update_customer twice (remove from the other code, assign to the right one), read back, evidence image, ONE WF-W1-02 card; W5 table ams_w5_tcqg_conclusions 1.0.0. No jira-confluence step, no W1-04 hand-off, no own comment approval. The 1.2.7 authored values are removed. pack_version stays 1.0.0."
     ],
     "pack_version": "1.0.0",
     "requested_by": "khoipd",
@@ -28,154 +31,7 @@
   },
   "workflows": {
     "wf_ams_sr_01_1": {
-      "data_classes": [
-        "customer_personal_data",
-        "health_data",
-        "ticket",
-        "ticket_attachment"
-      ],
-      "data_purpose": "Chuyển mã TCQG sang đúng hồ sơ khách hàng trên RSA Vaccine sau khi AMS duyệt; chỉ đọc hồ sơ đã che của 2 mã KH được nêu và ảnh minh chứng trên ticket (Nghị định 13/2023, tối thiểu hoá).",
-      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_01_1.jsonl",
-      "inputs": [
-        {
-          "advanced": false,
-          "name": "issue_key"
-        },
-        {
-          "advanced": false,
-          "label": "Mã KH đúng (nhận mã TCQG)",
-          "max_length": 64,
-          "name": "customer_code",
-          "note": "Mã khách hàng trên RSA Vaccine (chỉ mã, không họ tên).",
-          "required": true,
-          "type": "string"
-        },
-        {
-          "advanced": false,
-          "label": "Mã KH còn lại",
-          "max_length": 64,
-          "name": "customer_code_other",
-          "note": "Mã KH thứ hai do user cung cấp.",
-          "required": true,
-          "type": "string"
-        },
-        {
-          "advanced": false,
-          "label": "Mã TCQG",
-          "max_length": 64,
-          "name": "tcqg_code",
-          "note": "Mã tiêm chủng quốc gia cần gắn vào mã KH đúng.",
-          "required": true,
-          "type": "string"
-        },
-        {
-          "advanced": false,
-          "label": "Mã tệp ảnh minh chứng trên ticket",
-          "name": "attachment_id",
-          "note": "Mã tệp (attachment id) của ảnh reporter đính kèm; AMS xem ảnh khi duyệt.",
-          "pattern": "^[1-9][0-9]{0,19}$",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "intent": {
-        "examples": [
-          "cập nhật mã TCQG sang đúng profile khách hàng",
-          "gỡ mã tiêm chủng quốc gia khỏi mã KH bị gắn nhầm",
-          "mã TCQG đang nằm ở mã khách hàng sai, nhờ chuyển giúp",
-          "khách có 2 mã KH, cần gắn mã TCQG vào mã đúng",
-          "hỗ trợ cập nhật mã tiêm chủng quốc gia trên hồ sơ KH",
-          "profile khách bị trùng mã TCQG, nhờ AMS sửa",
-          "đổi mã TCQG từ mã KH cũ sang mã KH mới",
-          "ticket cập nhật mã TCQG kèm ảnh minh chứng"
-        ],
-        "negative_examples": [
-          "inactive mã khách hàng trùng",
-          "lỗi đẩy mũi tiêm lên cổng TCQG",
-          "cập nhật account tiêm chủng quốc gia cho shop",
-          "xoá lịch sử mũi tiêm của KH"
-        ]
-      },
-      "status": "published",
-      "steps": {
-        "s01_get_customer": {
-          "params": {
-            "customer_code": "${customer_code}"
-          }
-        },
-        "s02a_get_customer": {
-          "params": {
-            "customer_code": "${customer_code_other}"
-          }
-        },
-        "s02b_jira_get_attachment": {
-          "params": {
-            "attachment_id": "${attachment_id}",
-            "issue_key": "${issue_key}"
-          }
-        },
-        "s02c_compare": {
-          "inputs": {
-            "left": [
-              "${s01_get_customer.profile}"
-            ],
-            "right": [
-              "${s02a_get_customer.profile}"
-            ]
-          },
-          "params": {
-            "compare_fields": [
-              "phone_masked"
-            ],
-            "keys": [
-              "full_name_masked"
-            ],
-            "tolerance": 0
-          }
-        },
-        "s03_approval": {
-          "approver_role": "ams.approver",
-          "guard": "s02c_compare.reconciled.0._match == 'match'"
-        },
-        "s06a_jira_add_comment": {
-          "params": {
-            "comment_body": "Kết quả kiểm tra 2 mã KH ${customer_code} và ${customer_code_other} trên RSA Vaccine: ${s02c_compare.reconciled.0._match} (match = cùng một khách hàng). Mã TCQG ${tcqg_code} đã gắn vào mã KH ${customer_code} và gỡ khỏi mã KH ${customer_code_other} sau khi AMS duyệt. Mã audit RSA: ${s04a_update_customer.audit_ref || 'chưa cập nhật — xem lý do trên AgentOS'} / ${s04b_update_customer.audit_ref || 'chưa gỡ'}. Ảnh minh chứng: tệp ${s02b_jira_get_attachment.filename} trên ticket. (Bình luận do nhân viên số AgentOS soạn.)",
-            "issue_key": "${issue_key}"
-          }
-        },
-        "s06b_handoff": {
-          "params": {
-            "handoff_inputs": {
-              "issue_key": "${issue_key}"
-            }
-          }
-        },
-        "s04a_update_customer": {
-          "degrade_when_skipped": {
-            "reason": "Hai mã KH không khớp cùng một khách hàng trên RSA Vaccine (họ tên/SĐT đã che khác nhau) nên em chưa cập nhật; AMS kiểm lại với reporter."
-          },
-          "guard": "s02c_compare.reconciled.0._match == 'match'",
-          "params": {
-            "changes": {
-              "tcqg_code": "${tcqg_code}"
-            },
-            "customer_code": "${customer_code}"
-          }
-        },
-        "s04b_update_customer": {
-          "degrade_when_skipped": {
-            "reason": "Hai mã KH không khớp cùng một khách hàng trên RSA Vaccine nên em chưa gỡ mã TCQG khỏi mã KH còn lại; AMS kiểm lại với reporter."
-          },
-          "guard": "s02c_compare.reconciled.0._match == 'match'",
-          "params": {
-            "changes": {
-              "tcqg_code": null
-            },
-            "customer_code": "${customer_code_other}"
-          }
-        }
-      },
-      "version": "1.2.7"
+      "deploy": false
     },
     "wf_ams_sr_01_2": {
       "data_classes": [

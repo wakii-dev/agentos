@@ -103,3 +103,26 @@ def test_a_bad_records_declaration_breaks_the_fixture_contract(mock_pkg):
     search["records"]["filter_argument"] = "not_an_input"
     with pytest.raises(FixtureContractError, match="not an input"):
         validate_fixture(fixture, expected_key=SERVER)
+
+
+def test_a_record_may_fail_one_object_of_a_write_tool(mock_pkg):
+    """#2724: a golden must fail ONE call of a write (the second ``update_customer``, the one for the right code):
+    a record whose answer is a tool error fails that customer only; the other customer's record answers; the
+    failed write is not counted as a write. A tool error is not a list item."""
+    state = mock_pkg.MockState("rsa-vaccine")
+    ok = {"updated_fields": ["tcqg_code"], "audit_ref": "AUD-MOCK-1"}
+    assert state.seed_records([
+        {"customer_code": "KH-A", "outputs": {"update_customer": ok}},
+        {"customer_code": "KH-B", "outputs": {"update_customer": {"$tool_error": "upstream said no"}}}]) == 2
+
+    def call(code, key):
+        return mock_pkg.run_call(state, "rsa-vaccine", "update_customer",
+                                 {"customer_code": code, "changes": {"tcqg_code": None}},
+                                 idempotency_key=key, run_id="run-r")
+
+    assert call("KH-A", "k1").output["updated_fields"] == ["tcqg_code"]
+    with pytest.raises(mock_pkg.MockToolError, match="upstream said no"):
+        call("KH-B", "k2")
+    assert len(state.stats()["writes"]) == 1
+    with pytest.raises(mock_pkg.MockFixtureError):  # a seeded record that is neither data nor an error stays rejected
+        state.seed_records([{"customer_code": "KH-C", "outputs": {"update_customer": {"x": 1}}}])
