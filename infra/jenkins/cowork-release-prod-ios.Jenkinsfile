@@ -9,7 +9,8 @@
 // One executor: the macOS agent MacStudio-iOS-Agent (shared with the mobile team), one workspace.
 // Signing (R-20): like the mobile team's jobs on this agent, `fastlane match enterprise --readonly` fetches the In-House
 // certificate and the profile "match InHouse vn.frt.raicowork" from their certificates repo. Only stage 2 (build)
-// binds a secret, MATCH_PASSWORD; cowork-ios-build.sh hands it to match alone (not to npm or tauri).
+// binds secrets: MATCH_PASSWORD and the build keychain password (#2745); cowork-ios-build.sh hands them to
+// `security unlock-keychain` and match alone (not to npm or tauri).
 // Stage 3 (App Center) binds none.
 // Login on iOS is not in this job's scope (B 2026-12-03): the app installs and opens, SSO comes in a follow-up.
 // Never `set -x` here; the scripts never echo a credential value.
@@ -18,6 +19,10 @@ def MACOS_AGENT = 'MacStudio-iOS-Agent'
 // Jenkins Secret text holding the match password of the mobile team's certificates repo (B 2026-12-03: the same
 // secret the mobile job uses). IT: bind that secret under this id, or change the id here (spec OQ-37).
 def MATCH_CREDENTIAL_ID = 'cowork-ios-match-password'
+// Secret text: password of the agent user's build keychain (~/Library/Keychains/build.keychain-db), the same
+// credential the macOS jobs use (cowork-build-keychain). The certificate is imported there, never into the login
+// keychain, which locks with the user's session (#2745, iOS prod #4: errSecInternalComponent).
+def KEYCHAIN_CREDENTIAL_ID = 'cowork-build-keychain'
 
 // The branch this run builds (parameter COWORK_RELEASE_BRANCH, default `main`). Its scripts run with this job's
 // signing certificate, so only people trusted with it may have Build rights.
@@ -101,8 +106,9 @@ pipeline {
       steps {
         script {
           assertReleaseBranch()
-          // The only secret of this job, bound only here (git read access to the match repo is the agent's own).
-          withCredentials([string(credentialsId: MATCH_CREDENTIAL_ID, variable: 'MATCH_PASSWORD')]) {
+          // The job's only secrets, bound only here (git read access to the match repo is the agent's own).
+          withCredentials([string(credentialsId: MATCH_CREDENTIAL_ID, variable: 'MATCH_PASSWORD'),
+                           string(credentialsId: KEYCHAIN_CREDENTIAL_ID, variable: 'COWORK_BUILD_KEYCHAIN_PASSWORD')]) {
             sh 'bash scripts/ci/cowork-ios-build.sh --channel prod'
           }
         }
