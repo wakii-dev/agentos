@@ -45,13 +45,17 @@ def test_stages_and_the_one_agent(ch):
     assert "disableConcurrentBuilds()" in code and "daysToKeepStr: '30'" in code
 
 
-def test_match_password_is_the_only_secret_and_only_in_the_build_stage(ch):
+def test_match_and_keychain_passwords_are_the_only_secrets_and_only_in_the_build_stage(ch):
     # Red if a signing secret is bound anywhere but around cowork-ios-build.sh, or the old p12/profile path returns.
     code, build = ch["code"], _stage(ch["stages"], "2 · build iOS")
     assert re.search(r"def\s+MATCH_CREDENTIAL_ID\s*=\s*'cowork-ios-match-password'", code)
     # (the checkout reuses the SCM remotes' own credential, `credentialsId: it.credentialsId`: not a job secret)
-    assert code.count("withCredentials") == 1 and len(re.findall(r"credentialsId:\s*(?!\s|it\.)", code)) == 1
-    assert "withCredentials([string(credentialsId: MATCH_CREDENTIAL_ID, variable: 'MATCH_PASSWORD')])" in build
+    assert re.search(r"def\s+KEYCHAIN_CREDENTIAL_ID\s*=\s*'cowork-build-keychain'", code)
+    assert code.count("withCredentials") == 1 and len(re.findall(r"credentialsId:\s*(?!\s|it\.)", code)) == 2
+    # #2745: the build keychain password, bound in the same block, around the build script only.
+    assert re.search(r"withCredentials\(\[string\(credentialsId: MATCH_CREDENTIAL_ID, variable: 'MATCH_PASSWORD'\),"
+                     r"\s*string\(credentialsId: KEYCHAIN_CREDENTIAL_ID, variable: 'COWORK_BUILD_KEYCHAIN_PASSWORD'\)\]\)",
+                     build)
     assert f"sh 'bash scripts/ci/cowork-ios-build.sh --channel {ch['name']}'" in build
     assert "sh 'bash scripts/ci/cowork-ios-build.sh --cleanup'" in _block_after(build, build.index("always"))
     for word in OLD_SIGNING:
