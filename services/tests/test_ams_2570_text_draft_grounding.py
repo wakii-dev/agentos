@@ -29,11 +29,11 @@ TEXT_DRAFT_1_0_0_SHA = "3b31f907445ddeee74f66d5ca805c5991d6eb595584125173b7396b2
 #: step_fingerprint of the five W1-02 approval steps on origin/ci b2479b59: a change here makes
 #: every auto-approval policy of that step "stale".
 APPROVAL_FINGERPRINTS = {
-    "s05_approval": "63dfe5faef73051329c5ab9d19725fe73893d758196561da43ef82acfec5e27f",
-    "s05h_chat_approval": "9e6f318164b4efad165c16118a090a53ca27689a4dc4a93138e9d4e37e3b662b",
-    "s05t_confirm_approval": "a23b2abe4619ed61396e073febcadd81a6b71946e618f6acd6ee3445b7f56b88",
-    "s05a_assign_approval": "6c4bfc0a7388018dd388405ac5e8fba27bba8db4944f303cb77fcf1d375c8de9",
-    "s05c_conclusion_approval": "8a19413f74012ace1ee33280a88553acd6d83f9ae64032f464b9c990acd71127",  # #2704: summary + proof_note, on_reject + ask
+    "s05_approval": "f610d67b76458c5856ef66190c4d66cd7904c16e6bed08c121791fc881d20c54",
+    "s05h_chat_approval": "69f6a303e84b98daff4bacbfe07eb5ba2237deabb45d2368dc92cf1e8b27b239",
+    "s05t_confirm_approval": "7c319a52c9eac315a26c6f0d6e0a2e6201150ae7eac15aaffd46b95f9447d456",
+    "s05a_assign_approval": "9269b2610e308f2f2113b9926ab966034c3248e0d6e9fe2fca4f3766d199a6c8",
+    "s05c_conclusion_approval": "8b0af491fa3a0aa7733e30ec5ac9ba1dbe54f77a539dbfca4c411286af2376f6",  # #2704: summary + proof_note, on_reject + ask
 }
 
 
@@ -108,7 +108,7 @@ def test_both_drafting_steps_use_1_1_0_and_nothing_else_does():
             if s.get("skill_ref", {}).get("skill_id") == "text_draft"}
     assert refs == {"s04_narrative": "1.1.0", "s04k_conclusion_narrative": "1.1.0"}
     assert _w1_02()["steps"] and next(w for w in base._pack()["workflows"]
-                                      if w["id"] == "wf_ams_w1_02")["version"] == "1.58.0"
+                                      if w["id"] == "wf_ams_w1_02")["version"] == "1.58.1"
 
 
 def test_overlay_and_draft_pin_the_same_text_draft_as_the_finished_pack():
