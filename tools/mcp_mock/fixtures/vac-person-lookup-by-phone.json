@@ -1,0 +1,212 @@
+{
+  "server_key": "vac-person-lookup-by-phone",
+  "display_name": "Long Châu — tra người tiêm chủng theo SĐT",
+  "_comment": [
+    "aegis vac-person-lookup-by-phone (kong-routes/apis/vac-rsa-be-v2-health, branch feat/vac-person-lookup-by-phone, CI Swagger 2026-12-06): ONE tool getVaccinePersonByPhone(mobilePhone), upstream RSA VAC GET /api/v1/customers/get-by-phone?mobilePhone=… (CreatePersonRes). Dedicated server because input is a customer phone number (PII high, same split as lc-rsa-customer-read). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant lc (item_actor_sso). Read only (L0). dataClass pii.",
+    "output_schema = the aegis response.select: {personId:data.personId,lcvId:data.lcvId,customerId:data.customerId,isHost:data.isHost,nationalVaccineCode:data.nationalVaccineCode,familyCount:data.familyProfileDetails.#,members:data.familyProfileDetails.#.{personId:personId,lcvId:lcvId,customerId:customerId,isHost:isHost,nationalVaccineCode:nationalVaccineCode}}. No name, phoneNumber, dateOfBirth, identityCard, address, guardian or nationalVaccineId. CreatePersonRes does not carry isActive: SR-01.2 resolves a single lcvId here and calls vac-person-lookup.getVaccinePersonByLcvId to read isActive.",
+    "SYNTHETIC (PII-free, 01000002xx outside every VN mobile prefix as SR-04.2), keyed by mobilePhone: 0100000202 single active person (LP900000000000000002); 0100000211 single inactive person (LP900000000000000011); 0100000200 family with 2 members sharing phone (LP…02 + LP…11 ⇒ need_lp); 0100000208 real 404 (not found); 0100000210 empty answer ({}); 0100000209 upstream 500."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/vac-person-lookup-by-phone",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getVaccinePersonByPhone",
+      "description": "Tra khách tiêm chủng Long Châu theo số điện thoại di động (10 chữ số, bắt đầu bằng 0). Trả personId, lcvId (mã LP… để gọi tiếp getVaccinePersonByLcvId kiểm tra isActive), customerId, isHost, nationalVaccineCode, familyCount và members (chỉ khoá thành viên gia đình dùng chung SĐT). Nếu có từ 2 mã lcvId khác nhau, KHÔNG tự chọn người. Không có họ tên, số điện thoại, ngày sinh, giấy tờ, địa chỉ hay người giám hộ. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "mobilePhone"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "mobilePhone": {
+            "type": "string",
+            "description": "Số điện thoại di động của khách trên ticket, 10 chữ số bắt đầu bằng 0, không dấu cách"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "x-agentos-absent-on": [
+          404
+        ],
+        "properties": {
+          "personId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lcvId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "customerId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isHost": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "nationalVaccineCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "familyCount": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "members": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {
+                "personId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "lcvId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "customerId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "isHost": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "nationalVaccineCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "personId": "p-0002",
+          "lcvId": "LP900000000000000002",
+          "customerId": "c-0001",
+          "isHost": true,
+          "nationalVaccineCode": "790000000000001",
+          "familyCount": 1,
+          "members": [
+            {
+              "personId": "p-0002",
+              "lcvId": "LP900000000000000002",
+              "customerId": "c-0001",
+              "isHost": true,
+              "nationalVaccineCode": "790000000000001"
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": "mobilePhone",
+      "fixture_overrides": {
+        "0100000202": {
+          "personId": "p-0002",
+          "lcvId": "LP900000000000000002",
+          "customerId": "c-0001",
+          "isHost": true,
+          "nationalVaccineCode": "790000000000001",
+          "familyCount": 1,
+          "members": [
+            {
+              "personId": "p-0002",
+              "lcvId": "LP900000000000000002",
+              "customerId": "c-0001",
+              "isHost": true,
+              "nationalVaccineCode": "790000000000001"
+            }
+          ]
+        },
+        "0100000211": {
+          "personId": "p-0011",
+          "lcvId": "LP900000000000000011",
+          "customerId": "c-0011",
+          "isHost": true,
+          "nationalVaccineCode": "790000000000011",
+          "familyCount": 0,
+          "members": []
+        },
+        "0100000200": {
+          "personId": "p-0002",
+          "lcvId": "LP900000000000000002",
+          "customerId": "c-0001",
+          "isHost": true,
+          "nationalVaccineCode": "790000000000001",
+          "familyCount": 2,
+          "members": [
+            {
+              "personId": "p-0002",
+              "lcvId": "LP900000000000000002",
+              "customerId": "c-0001",
+              "isHost": true,
+              "nationalVaccineCode": "790000000000001"
+            },
+            {
+              "personId": "p-0011",
+              "lcvId": "LP900000000000000011",
+              "customerId": "c-0011",
+              "isHost": false,
+              "nationalVaccineCode": "790000000000011"
+            }
+          ]
+        },
+        "0100000208": {
+          "$tool_error": "call failed, status: 404, response: {\"coreUrl\":\"http://vaccine-family.mock/api/v1/customers/get-by-phone\",\"status\":404,\"error\":{\"code\":\"VaccineFamilyManagement:00404\",\"message\":\"Not found\"}}"
+        },
+        "0100000210": {},
+        "0100000209": {
+          "$tool_error": "call failed, status: 500, response: {\"status\":500,\"error\":\"Internal Server Error\"}"
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

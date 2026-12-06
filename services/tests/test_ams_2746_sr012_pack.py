@@ -22,6 +22,8 @@ GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 WF, STEM, PACK_FILE = "wf_ams_sr_01_2", "ams-w5-customer-vaccination-data", "ams-w5-customer-vaccination-data.json"
 SERVER, TOOL = "vac-person-lookup", "getVaccinePersonByLcvId"
 SKILL = "mcp_vac_person_lookup_get_vaccine_person_by_lcv_id"
+PHONE_SERVER, PHONE_TOOL = "vac-person-lookup-by-phone", "getVaccinePersonByPhone"
+PHONE_SKILL = "mcp_vac_person_lookup_by_phone_get_vaccine_person_by_phone"
 STOPS = ("missing_info", "no_monitor", "read_failed")
 VERDICTS = ("matched", "already_inactive", "no_customer", "need_lp", *STOPS)
 LP, LP_INACTIVE = "LP900000000000000002", "LP900000000000000011"  # synthetic
@@ -62,15 +64,15 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent", "description", "source_ref"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.0.3" and shipped["status"] == "published"
+    assert shipped["version"] == "2.1.0" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi RSA" in shipped["data_purpose"]
     got = [s["id"] for s in shipped["definition"]["steps"]]
     assert got == [s["id"] for s in frag["definition"]["steps"]]
     assert got == ["s00a_jira_get_issue", "s00r_required_agent_comments", "s00r_required", "s00v_requester_version",
-                   "s00b_ticket_facts", "s01a_get_person_by_lcv", "s01b_customer_facts", "s02a_detect", "s02c_evidence",
-                   "s02d_ticket_text", "s02e_handoff"]
+                   "s00b_ticket_facts", "s00p_get_person_by_phone", "s00q_phone_resolved", "s01a_get_person_by_lcv",
+                   "s01b_customer_facts", "s02a_detect", "s02c_evidence", "s02d_ticket_text", "s02e_handoff"]
     assert shipped["definition"]["steps"] == frag["definition"]["steps"]  # the finish adds nothing to the steps
     assert shipped["definition"]["mcp_server_strategies"] == frag["definition"]["mcp_server_strategies"]
 def test_only_the_handoff_only_inputs_differ_between_the_fragment_and_the_pack():
@@ -93,26 +95,34 @@ def test_nothing_of_the_generated_1_2_7_is_left():
                  "nationalVaccineCode", "mcp_rsa_"):
         assert word not in text, word
 # ── R-1: reads one tool, writes nothing, asks no approval, runs no model ────────────────────────
-def test_the_workflow_uses_only_the_two_read_tools_asks_no_approval_and_runs_no_model():
+def test_the_workflow_uses_only_the_three_read_tools_asks_no_approval_and_runs_no_model():
     pack, wf, steps = _pack(), _wf(), _steps()
     skills = {s["skill_ref"]["skill_id"] for s in steps.values()}
-    assert {s for s in skills if s.startswith("mcp_")} == {"mcp_jira_requester_read_jira_get_issue", SKILL}
+    assert {s for s in skills if s.startswith("mcp_")} == {"mcp_jira_requester_read_jira_get_issue", SKILL, PHONE_SKILL}
     assert not [s for s in steps.values() if s.get("type") in ("approval", "human_task") or "approver_role" in s]
     assert "approver_role" not in wf
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == SERVER)
     assert (server["allow_tools"], server["token_strategy"], server["transport"], server["delegation_level"]) == ([TOOL], "user", "aegis", "L0")
-    assert wf["definition"]["mcp_server_strategies"] == {"jira-requester-read": "skill_owner_secret", SERVER: "item_actor_sso"}
+    pserver = next(s for s in pack["mcp_servers"] if s["server_key"] == PHONE_SERVER)
+    assert (pserver["allow_tools"], pserver["token_strategy"], pserver["transport"], pserver["delegation_level"]) == (
+        [PHONE_TOOL], "user", "aegis", "L0")
+    assert wf["definition"]["mcp_server_strategies"] == {
+        "jira-requester-read": "skill_owner_secret", SERVER: "item_actor_sso", PHONE_SERVER: "item_actor_sso"}
     compiled = compiled_definition(load_pack_file(PACK_FILE), WF)
     kinds = {op.get("kind") for s in compiled["steps"] for op in ((s.get("config") or {}).get("skill_spec") or {}).get("operations") or []}
     assert not kinds & {"extract", "llm_generate"}  # no model sees the data (R-12)
     called = {(s["skill_ref"]["skill_id"]) for s in steps.values() if s["skill_ref"]["skill_id"].startswith("mcp_")}
-    assert called == {"mcp_jira_requester_read_jira_get_issue", SKILL}
+    assert called == {"mcp_jira_requester_read_jira_get_issue", SKILL, PHONE_SKILL}
 def test_the_customer_is_read_once_as_the_monitor_and_only_the_lcv_and_the_active_flag_are_used():
     read = _steps()["s01a_get_person_by_lcv"]
     assert read["skill_ref"] == {"skill_id": SKILL, "version": "1.0.0"}
     assert read["for_each"] == {"actor_from": "${cust.monitor_email}", "as": "cust", "max_items": 1, "on_item_error": "continue",
-                                "over": "${s00b_ticket_facts.rows_derived.0.lookup}"}
-    assert read["guard"] == "s00b_ticket_facts.rows_derived.0.ready == 1" and read["params"] == {"lcv_id": "${cust.lcv_id}"}
+                                "over": "${s00q_phone_resolved.rows_derived.0.lcv_lookup}"}
+    assert read["guard"] == "s00q_phone_resolved.rows_derived.0.lcv_ready == 1" and read["params"] == {"lcv_id": "${cust.lcv_id}"}
+    phone_read = _steps()["s00p_get_person_by_phone"]
+    assert phone_read["skill_ref"] == {"skill_id": PHONE_SKILL, "version": "1.0.0"}
+    assert phone_read["guard"] == "s00b_ticket_facts.rows_derived.0.need_phone_lookup == 1"
+    assert phone_read["params"] == {"mobile_phone": "${cust.mobile_phone}"}
     contract = _load(ROOT / "tools/mcp_mock/fixtures/vac-person-lookup.json")["tools"][0]
     top = set(contract["output_schema"]["properties"])
     assert contract["name"] == TOOL and contract["effects"] == "read"
@@ -150,7 +160,7 @@ def test_w1_02_accepts_and_consumes_every_key_the_hand_off_sends():
     assert "proof_note" in sent and "proof_note" in declared
     for key in _steps()["s02e_handoff"]["params"]["business_keys"]:
         assert key in sent, key
-    assert "epic" not in sent and "labels" not in sent  # no source for an Epic: nothing guessed
+    assert "epic" in sent and "labels" not in sent  # Epic VADS-998 on matched lane (as SR-18.1)
 def _w1_01_handoff_keys() -> list[str]:
     step = next(s for s in _wf(_w1(), "wf_ams_w1_01")["definition"]["steps"] if s["id"] == "s07c_action")
     return sorted(step["params"]["handoff_inputs"])
@@ -197,15 +207,40 @@ def test_the_name_stops_before_a_digit_so_a_phone_is_never_copied():
     assert _facts(f"||*Mô tả*|Khách {LP} nhờ ngừng hoạt động|")["ticket_name"] == ""  # no «LP… - Họ tên»: no name, and not a stop
     assert _facts(f"||*Mô tả*|Khách {LP} nhờ ngừng hoạt động|")["ready"] == 1
 @pytest.mark.parametrize("text, typed, why", [
-    ("||*Mô tả*|091 234 5678 - Nguyễn Thị Mẫu nhờ vô hiệu hóa|", "", "phone only: the tool looks up by the LP code"),
     (f"||*Mô tả*|{LP} và {LP_INACTIVE} nhờ vô hiệu hóa|", "", "two LP codes"),
-    (f"||*Mô tả*|{LP} nhờ vô hiệu hóa|", "0912345678", "a typed phone wins over the ticket's LP"),
+    ("||*Mô tả*|0912345678 và 0912345611 nhờ vô hiệu hóa|", "", "two phones without LP"),
+    (f"||*Mô tả*|{LP} nhờ vô hiệu hóa|", "BADCODE", "an invalid typed code wins over the ticket's LP"),
 ])
-def test_without_exactly_one_lp_code_nothing_is_looked_up_and_the_ask_names_the_lp_code(text, typed, why):
-    # the W1 gate passes (a phone or an LP is enough, B's decision); the workflow then ends the run with need_lp, not missing_info
+def test_without_one_lp_or_one_phone_nothing_is_looked_up_and_the_ask_names_the_lp_code(text, typed, why):
     got = _facts(text, typed=typed)
-    assert (got["ready"], got["lookup"], got["pre_stop"], got["complete"]) == (0, [], "need_lp", 0), why
+    assert (got["ready"], got["lookup"], got["phone_lookup"], got["pre_stop"], got["complete"]) == (0, [], [], "need_lp", 0), why
     assert "mã LP" in got["missing_text"] and not re.search(r"\d{7}", got["missing_text"]), why
+@pytest.mark.parametrize("text, typed, expect_phone", [
+    ("||*Mô tả*|091 234 5678 - Nguyễn Thị Mẫu nhờ vô hiệu hóa|", "", "0912345678"),
+    ("||*Mô tả*|+84 912 345 678 - Nguyễn Thị Mẫu nhờ vô hiệu hóa|", "", "0912345678"),
+    (f"||*Mô tả*|{LP} nhờ vô hiệu hóa|", "0912345678", "0912345678"),
+])
+def test_a_single_phone_triggers_the_phone_lookup_instead_of_need_lp(text, typed, expect_phone):
+    got = _facts(text, typed=typed)
+    assert (got["ready"], got["need_phone_lookup"], got["phone"], got["lookup"], got["pre_stop"]) == (
+        1, 1, expect_phone, [], "")
+    assert got["phone_lookup"] == [{"mobile_phone": expect_phone, "monitor_email": MONITOR}]
+def test_s00q_phone_resolved_branches():
+    def _q(**kw):
+        base = {"cc": "", "monitor_email": MONITOR, "need_phone_lookup": 1, "p_count": 1, "p_failed": 0,
+                "p_lcv": LP, "p_members": [{"lcvId": LP}], "p_person": "p-0002", "p_status": "succeeded", "pre_stop": ""}
+        return _derive("s00q_phone_resolved", {**base, **kw})
+    one = _q()
+    assert (one["pre_stop_resolved"], one["resolved_cc"], one["lcv_ready"]) == ("", LP, 1)
+    assert one["lcv_lookup"] == [{"lcv_id": LP, "monitor_email": MONITOR}]
+    multi = _q(p_members=[{"lcvId": LP}, {"lcvId": LP_INACTIVE}])
+    assert (multi["pre_stop_resolved"], multi["lcv_ready"], multi["lcv_lookup"]) == ("need_lp", 0, [])
+    empty = _q(p_lcv="", p_members=[], p_person="")
+    assert (empty["pre_stop_resolved"], empty["lcv_ready"]) == ("no_customer", 0)
+    err = _q(p_failed=1, p_status="failed", p_lcv="", p_members=[], p_person="")
+    assert (err["pre_stop_resolved"], err["lcv_ready"]) == ("read_failed", 0)
+    direct = _q(need_phone_lookup=0, cc=LP, p_count=0, p_status=None)
+    assert (direct["pre_stop_resolved"], direct["resolved_cc"], direct["lcv_ready"]) == ("", LP, 1)
 def test_the_gate_still_asks_when_the_customer_code_or_the_image_is_missing_so_it_is_not_need_lp():
     no_code = _facts("||*Mô tả*|khách chưa có mã nhờ vô hiệu hóa|", complete=0, present=(1, 0))
     assert (no_code["pre_stop"], no_code["ready"], no_code["lookup"]) == ("missing_info", 0, [])
@@ -293,6 +328,16 @@ def test_every_conclusion_hands_pl_vaccine_to_w1_02_and_only_matched_assigns_a_t
     assert sent["pl"] == "${s02d_ticket_text.rows_derived.0.pl}" and sent["pl_classify_only"] == "${s02d_ticket_text.rows_derived.0.pl_classify_only}"
     assert out["pl"] == "Vaccine"
     assert out["pl_classify_only"] is (verdict != "matched") and bool(out["assignee_team"]) is (verdict == "matched")
+@pytest.mark.parametrize("verdict, epic", [("matched", "VADS-998"), ("already_inactive", ""), ("no_customer", ""), ("need_lp", "")])
+def test_epic_vads_998_goes_to_w1_02_on_the_matched_lane_only(verdict, epic):
+    """Same Epic pattern as SR-18.1 (#2732): s02d derives VADS-998 on matched only, s02e hands it over to W1-02."""
+    assert _s02d(verdict)["epic"] == epic
+    assert _steps()["s02e_handoff"]["params"]["handoff_inputs"]["epic"] == "${s02d_ticket_text.rows_derived.0.epic}"
+    w1_02 = _wf(_w1(), "wf_ams_w1_02")
+    assert "epic" in {i["name"] for i in w1_02["definition"]["inputs"]}
+    transform = next(s for s in w1_02["definition"]["steps"] if s["id"] == "s02e_transform")
+    epic_ok = next(d["expr"] for d in transform["params"]["derivations"] if d["as"] == "epic_ok")
+    assert epic_ok.startswith("bool(cell_text(col['epic']))")
 def test_a_ticket_with_only_a_phone_or_many_lp_codes_hands_one_w1_02_card_asking_the_requester_for_one_lp_code():
     out = _s02d("need_lp")
     assert (out["handoff_assignee"], out["handoff_confirmed"], out["pl"], out["pl_classify_only"], out["reply_only"],
@@ -328,7 +373,7 @@ def test_the_guards_and_the_degraded_case_of_each_verdict(verdict):
     cases = [c for c in handoff["degrade_when_skipped"]["cases"] if eval_guard_tristate(c["when"], state) is True]
     assert [c["review"] for c in cases] == ([verdict] if verdict in STOPS else [])  # a conclusion is handed over, not degraded
     assert [c["review"] for c in handoff["degrade_when_skipped"]["cases"]] == list(STOPS)
-    ready = {"s00b_ticket_facts": {"rows_derived": [{"ready": 0 if verdict in (*STOPS[:2], "need_lp") else 1}]}}
+    ready = {"s00q_phone_resolved": {"rows_derived": [{"lcv_ready": 0 if verdict in (*STOPS[:2], "need_lp") else 1}]}}
     assert eval_guard_tristate(steps["s01a_get_person_by_lcv"]["guard"], ready) is (verdict not in (*STOPS[:2], "need_lp"))
 # ── R-1 copy rule: nothing a user reads carries the jargon ──────────────────────────────────────
 def test_displayed_text_has_no_banned_v2_jargon_word():
@@ -353,16 +398,23 @@ def test_the_golden_covers_every_verdict_and_never_writes_or_asks_an_approval():
         d = c["expect"]["decisions"]
         assert d["calls.jira-confluence.jira_add_comment"] == 0 and d["calls.rsa-vaccine.update_customer"] == 0, c["id"]
         assert d["writes"] == 0 and d["human_approvals"] == 0 and c["approvals"] == [], c["id"]
-        assert d["calls.vac-person-lookup.getVaccinePersonByLcvId"] == (0 if d[check] in ("missing_info", "need_lp", "no_monitor") else 1), c["id"]
+        phone_calls = d["calls.vac-person-lookup-by-phone.getVaccinePersonByPhone"]
+        lcv_calls = d["calls.vac-person-lookup.getVaccinePersonByLcvId"]
+        if phone_calls == 0:
+            assert lcv_calls == (0 if d[check] in ("missing_info", "need_lp", "no_monitor") else 1), c["id"]
+        else:
+            assert phone_calls == 1 and lcv_calls == (1 if d[check] in ("matched", "already_inactive") else 0), c["id"]
         target = d["outputs.s02e_handoff.target_workflow"]
         assert target == "wf_ams_w1_02" or target == {"$present": False}, c["id"]
         assert (target == "wf_ams_w1_02") == (d[check] in ("matched", "already_inactive", "no_customer", "need_lp")), c["id"]  # ONE hand-off per conclusion
     ids = {c["id"] for c in cases}
-    phone = [c for c in cases if c["id"] == "sr012_need_lp_phone_only_asks_for_the_lp_code"][0]["expect"]["decisions"]
-    assert phone[check] == "need_lp" and phone["outputs.s02e_handoff.target_workflow"] == "wf_ams_w1_02"
-    assert phone["outputs.s02e_handoff.inputs.pl"] == "" and phone["outputs.s02e_handoff.inputs.confirmed"] is False
-    assert not re.search(r"\d{7}", json.dumps(phone, ensure_ascii=False))  # the phone is not in any expected output
-    assert "sr012_need_lp_phone_only_asks_for_the_lp_code" in ids and "sr012_matched_without_a_name_on_the_ticket" in ids
+    phone_multi = [c for c in cases if c["id"] == "sr012_need_lp_phone_only_multi_family_asks_for_lp_code"][0]["expect"]["decisions"]
+    assert phone_multi[check] == "need_lp" and phone_multi["outputs.s02e_handoff.target_workflow"] == "wf_ams_w1_02"
+    assert phone_multi["outputs.s02e_handoff.inputs.pl"] == "" and phone_multi["outputs.s02e_handoff.inputs.confirmed"] is False
+    assert not re.search(r"\d{7}", json.dumps(phone_multi, ensure_ascii=False))  # the phone is not in any expected output
+    assert {"sr012_matched_phone_only_single_profile", "sr012_already_inactive_phone_only",
+            "sr012_need_lp_phone_only_multi_family_asks_for_lp_code", "sr012_no_customer_phone_only_404",
+            "sr012_read_failed_phone_only_500", "sr012_matched_without_a_name_on_the_ticket"} <= ids
     named = [c for c in cases if c["id"] == "sr012_matched_active_with_ticket_name"][0]["expect"]["decisions"]
     assert NAME in named["outputs.s02e_handoff.inputs.proof_note"]  # the name on the card is the ticket's, byte for byte
 def test_the_golden_passes_offline_and_the_broken_one_exits_non_zero(tmp_path):
