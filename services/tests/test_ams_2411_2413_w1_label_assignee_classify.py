@@ -96,7 +96,7 @@ def test_w1_01_binds_the_new_definitions():
     steps = {s["id"]: s for s in _wf("wf_ams_w1_01")["definition"]["steps"]}
     assert steps["s07a_project_key"]["skill_ref"] == {"skill_id": ROUTE, "version": "1.1.0"}
     assert steps["s07d_fields"]["skill_ref"] == {"skill_id": PLAN, "version": "1.3.0"}
-    assert _table("ams_use_case_keywords")["version"] == "1.32.0"  # #2536 INC-24.1 (routes 1.17.0, keywords 1.28.0 two TADS rows, fields 1.32.0); #2321 INC-02.1 five FADS rows (1.25.0); #2486: SR-04.2 «xóa/hủy tài khoản gia đình», «TKGĐ»
+    assert _table("ams_use_case_keywords")["version"] == "1.33.1"  # #2536 INC-24.1 (routes 1.17.0, keywords 1.28.0 two TADS rows, fields 1.32.0); #2321 INC-02.1 five FADS rows (1.25.0); #2486: SR-04.2 «xóa/hủy tài khoản gia đình», «TKGĐ»
 
 
 # ── R-7: classification golden on the real table ────────────────────────────────────────────

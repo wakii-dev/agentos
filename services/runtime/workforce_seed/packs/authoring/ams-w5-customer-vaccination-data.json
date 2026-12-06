@@ -2,13 +2,15 @@
   "_comment": [
     "AUTHORING overlay of drafts/ams-w5-customer-vaccination-data.json (factory Stage 3): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, inputs, status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w5-customer-vaccination-data.json; never edit the finished pack.",
     "#2465 (spec ams-sr-04-2 T-4): wf_ams_sr_04_2 2.0.0 is a hand-written fragment (include_workflows); its generated draft workflow and the 1.2.7 authored values are removed.",
-    "#2724 (spec ams-sr-01-1 T-1): wf_ams_sr_01_1 2.0.0 is a hand-written fragment (include_workflows) that replaces its generated draft workflow (`deploy: false`); the 1.2.7 authored values are removed."
+    "#2724 (spec ams-sr-01-1 T-1): wf_ams_sr_01_1 2.0.0 is a hand-written fragment (include_workflows) that replaces its generated draft workflow (`deploy: false`); the 1.2.7 authored values are removed.",
+    "#2746 (spec ams-sr-01-2): wf_ams_sr_01_2 2.0.0 is a hand-written fragment (include_workflows) that replaces its generated draft workflow (`deploy: false`); the 1.2.7 authored values are removed."
   ],
   "include_workflows": [
     "wf_ams_sr_04_2",
     "wf_ams_sr_15_1",
     "wf_ams_sr_18_1",
-    "wf_ams_sr_01_1"
+    "wf_ams_sr_01_1",
+    "wf_ams_sr_01_2"
   ],
   "pack": {
     "_comment": [
@@ -20,7 +22,8 @@
       "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
       "#2655 (spec ams-sr-15-1 R-1…R-8): wf_ams_sr_15_1 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (this overlay un-deploys the draft with `deploy: false`, include_workflows carries the body, as SR-13.1 / #2172): ticket read with the runner's account, phone / date / time from the ticket (W1 ams_required_fields SR-15.1 row), window ± 2 h or the whole day, PTT list_messages 1.1.0 + call log list_calls 1.0.0, decision by record count, W5 table ams_w5_conclusions (not_sent ⇒ PL Vaccine / DungDV18), ONE WF-W1-02 card. pack_version stays 1.0.0.",
       "#2652 (spec ams-sr-18-1 R-1…R-5): wf_ams_sr_18_1 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (deploy: false un-deploys the draft, include_workflows carries the body, as SR-15.1 / #2655): ticket read with jira-requester-read (skill_owner_secret), the Bước 4 gate = ams_required_fields (four rows: ảnh, mã LCV, mã TCQG, mã shop), Bước 4.1 = RSA VAC read-only by the Monitor SSO (aegis vac-person-lookup.getVaccinePersonByLcvId by mã LCV, item_actor_sso; spec ams-sr-18-1 bản 6), Bước 4.2 evidence image, ONE WF-W1-02 card (matched ⇒ PL Vaccine; mismatch / no_customer ⇒ reply_only). No jira-confluence step, no W1-04 hand-off, no own approval. The 1.2.7 authored values (customer_code + dose_info inputs, s01_get_customer, s02a comment, s02b hand-off) are removed. pack_version stays 1.0.0.",
-      "#2724 (spec ams-sr-01-1 R-1…R-8): wf_ams_sr_01_1 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (deploy: false un-deploys the draft, include_workflows carries the body, as SR-15.1 / SR-18.1): ticket read with the runner's account, the gate = ams_required_fields SR-01.1 (customer_code, customer_code_other, tcqg_code, image), both profiles read masked through rsa-by-project.get_customer, same-customer check, ONE AMS approval (ams.approver), then rsa-vaccine.update_customer twice (remove from the other code, assign to the right one), read back, evidence image, ONE WF-W1-02 card; W5 table ams_w5_tcqg_conclusions 1.0.0. No jira-confluence step, no W1-04 hand-off, no own comment approval. The 1.2.7 authored values are removed. pack_version stays 1.0.0."
+      "#2724 (spec ams-sr-01-1 R-1…R-8): wf_ams_sr_01_1 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (deploy: false un-deploys the draft, include_workflows carries the body, as SR-15.1 / SR-18.1): ticket read with the runner's account, the gate = ams_required_fields SR-01.1 (customer_code, customer_code_other, tcqg_code, image), both profiles read masked through rsa-by-project.get_customer, same-customer check, ONE AMS approval (ams.approver), then rsa-vaccine.update_customer twice (remove from the other code, assign to the right one), read back, evidence image, ONE WF-W1-02 card; W5 table ams_w5_tcqg_conclusions 1.0.0. No jira-confluence step, no W1-04 hand-off, no own comment approval. The 1.2.7 authored values are removed. pack_version stays 1.0.0.",
+      "#2746 (spec ams-sr-01-2 R-1…R-9): wf_ams_sr_01_2 2.0.0 is now a FRAGMENT that REPLACES the draft workflow of the same id (deploy: false un-deploys the draft, include_workflows carries the body, as SR-18.1 / SR-01.1): read-only «Inactive Khách hàng» check — ticket read with the runner's account, W1 ams_required_fields SR-01.2 rows (customer_code = LP code or phone, at least one; image), ONE aegis read vac-person-lookup.getVaccinePersonByLcvId as the ticket Monitor (lcvId + isActive only, no name / phone / birth date), rule table (missing_info, no_monitor, read_failed, no_customer, already_inactive, matched), evidence image (LP code + state only), ONE WF-W1-02 card (matched ⇒ PL Vaccine; already_inactive / no_customer ⇒ reply_only; the ticket's own written name goes verbatim to the card's proof_note, never to an LLM or a Jira comment). No write to RSA, no approval, no jira_add_comment. pack_version stays 1.0.0."
     ],
     "pack_version": "1.0.0",
     "requested_by": "khoipd",
@@ -34,132 +37,7 @@
       "deploy": false
     },
     "wf_ams_sr_01_2": {
-      "data_classes": [
-        "customer_personal_data",
-        "ticket",
-        "ticket_attachment"
-      ],
-      "data_purpose": "Inactive mã KH trùng trên RSA Vaccine sau khi AMS duyệt, giữ mã KH chính; chỉ đọc hồ sơ đã che của 2 mã KH được nêu và ảnh minh chứng trên ticket (Nghị định 13/2023, tối thiểu hoá).",
-      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl",
-      "inputs": [
-        {
-          "advanced": false,
-          "name": "issue_key"
-        },
-        {
-          "advanced": false,
-          "label": "Mã KH chính (giữ lại)",
-          "max_length": 64,
-          "name": "customer_code",
-          "note": "Mã khách hàng trên RSA Vaccine (chỉ mã, không họ tên).",
-          "required": true,
-          "type": "string"
-        },
-        {
-          "advanced": false,
-          "label": "Mã KH trùng (sẽ inactive)",
-          "max_length": 64,
-          "name": "customer_code_other",
-          "note": "Mã KH thứ hai do user cung cấp.",
-          "required": true,
-          "type": "string"
-        },
-        {
-          "advanced": false,
-          "label": "Mã tệp ảnh minh chứng trên ticket",
-          "name": "attachment_id",
-          "note": "Mã tệp (attachment id) của ảnh reporter đính kèm; AMS xem ảnh khi duyệt.",
-          "pattern": "^[1-9][0-9]{0,19}$",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "intent": {
-        "examples": [
-          "inactive mã khách hàng trùng",
-          "khách có 2 mã KH, nhờ inactive mã thừa",
-          "gộp mã khách hàng bị tạo trùng trên RSA Vaccine",
-          "vô hiệu hoá mã KH dư, giữ mã chính",
-          "hỗ trợ inactive khách hàng bị trùng hồ sơ",
-          "KH bị tạo 2 profile, nhờ khoá profile sai",
-          "inactive mã KH cũ vì khách đã có mã mới",
-          "ticket inactive khách hàng kèm ảnh minh chứng"
-        ],
-        "negative_examples": [
-          "cập nhật mã TCQG sang đúng profile khách hàng",
-          "xoá tài khoản gia đình của khách",
-          "kiểm tra lịch sử tiêm của KH",
-          "khoá tài khoản IAM của nhân viên nghỉ việc"
-        ]
-      },
-      "status": "published",
-      "steps": {
-        "s01_get_customer": {
-          "params": {
-            "customer_code": "${customer_code}"
-          }
-        },
-        "s02a_get_customer": {
-          "params": {
-            "customer_code": "${customer_code_other}"
-          }
-        },
-        "s02b_jira_get_attachment": {
-          "params": {
-            "attachment_id": "${attachment_id}",
-            "issue_key": "${issue_key}"
-          }
-        },
-        "s02c_compare": {
-          "inputs": {
-            "left": [
-              "${s01_get_customer.profile}"
-            ],
-            "right": [
-              "${s02a_get_customer.profile}"
-            ]
-          },
-          "params": {
-            "compare_fields": [
-              "phone_masked"
-            ],
-            "keys": [
-              "full_name_masked"
-            ],
-            "tolerance": 0
-          }
-        },
-        "s03_approval": {
-          "approver_role": "ams.approver",
-          "guard": "s02c_compare.reconciled.0._match == 'match'"
-        },
-        "s04_update_customer": {
-          "degrade_when_skipped": {
-            "reason": "Hai mã KH không khớp cùng một khách hàng trên RSA Vaccine (họ tên/SĐT đã che khác nhau) nên em chưa cập nhật; AMS kiểm lại với reporter."
-          },
-          "guard": "s02c_compare.reconciled.0._match == 'match'",
-          "params": {
-            "changes": {
-              "status": "inactive"
-            },
-            "customer_code": "${customer_code_other}"
-          }
-        },
-        "s06a_jira_add_comment": {
-          "params": {
-            "comment_body": "Kết quả kiểm tra 2 mã KH ${customer_code} và ${customer_code_other} trên RSA Vaccine: ${s02c_compare.reconciled.0._match} (match = cùng một khách hàng). Mã KH ${customer_code_other} đã được inactive (giữ mã chính ${customer_code}) sau khi AMS duyệt. Mã audit RSA: ${s04_update_customer.audit_ref || 'chưa cập nhật — xem lý do trên AgentOS'}. Ảnh minh chứng: tệp ${s02b_jira_get_attachment.filename} trên ticket. (Bình luận do nhân viên số AgentOS soạn.)",
-            "issue_key": "${issue_key}"
-          }
-        },
-        "s06b_handoff": {
-          "params": {
-            "handoff_inputs": {
-              "issue_key": "${issue_key}"
-            }
-          }
-        }
-      },
-      "version": "1.2.7"
+      "deploy": false
     },
     "wf_ams_sr_04_1": {
       "data_classes": [

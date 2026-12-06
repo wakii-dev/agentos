@@ -262,9 +262,9 @@ def test_w1_has_the_four_sr_011_rows_with_unnamed_group_patterns():
         assert len(rows[field]["pattern"]) <= 200, field  # regex_match bound (expr_text)
         assert not pat.search(_fold(rows[field]["ask"])), field  # the ask must not satisfy its own row (#2394)
     assert re.compile(rows["tcqg_code"]["pattern"]).groups == 0
-    assert table["version"] == "1.11.0"
+    assert table["version"] == "1.12.1"  # #2746: SR-01.2 rows
     assert next(w for w in _load(PACKS / "ams-w1-ticket-coordination.json")["workflows"]
-                if w["id"] == "wf_ams_w1_01")["version"] == "1.95.2"
+                if w["id"] == "wf_ams_w1_01")["version"] == "1.95.5"
 
 
 def _table_text(mota: str) -> str:
