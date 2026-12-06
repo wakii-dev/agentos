@@ -7,8 +7,6 @@
  * `serving`, `faq_counts`, `processing_warning`, `allowed_actions`…) — không suy luật
  * chuyển trạng thái hay quyền ở FE.
  */
-import { ApiError, isPermissionDenied, noPermissionMessage } from "@/lib/http";
-import { faqErrorMessage } from "@/lib/kbFaqApi";
 import type { KbFaq } from "@/lib/kbFaqTypes";
 import {
   KB_DOCUMENT_TERMINAL_STATES, type KbCategory, type KbDocumentFaqCounts,
@@ -197,19 +195,11 @@ export async function sha256Hex(file: Blob): Promise<string> {
   return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Lỗi của `POST /kb/documents`: ưu tiên `message_vi` của server. */
-export function uploadErrorMessage(error: unknown): string {
-  if (error instanceof ApiError) {
-    if (isPermissionDenied(error)) return noPermissionMessage();
-    if (error.status === 403) return faqErrorMessage(error, t(DLM.forbidden));
-    if (error.status === 409) return faqErrorMessage(error, t(DLM.conflict));
-    if (error.status === 422) {
-      return faqErrorMessage(error, t(DLM.invalid, { detail: error.body || t(DLM.checkFields) }));
-    }
-    if (error.status === 413) return t(DLM.tooLarge);
-  }
-  return t(DLM.uploadFailed);
-}
+// Kiểm lỗi + dịch lỗi biểu mẫu tải lên: `kbUploadForm.ts` (R-2, R-3), re-export ở đây.
+export {
+  UPLOAD_FIELD_ORDER, uploadFieldErrors, uploadProblem,
+  type UploadField, type UploadFieldErrors, type UploadFormState, type UploadProblem,
+} from "@/lib/kbUploadForm";
 
 /**
  * Danh mục được chọn ở biểu mẫu tải lên (R-4, D-15): chỉ danh mục của phòng ban mà người
@@ -222,23 +212,6 @@ export function uploadableCategories<C extends KbCategory>(
 ): C[] {
   const mine = new Set((me?.departments ?? []).map((d) => d.department));
   return categories.filter((c) => !!c.owner_department_slug && mine.has(c.owner_department_slug));
-}
-
-/** Câu báo thiếu trường bắt buộc của biểu mẫu (R-28), hoặc `null`. Server kiểm lại. */
-export function missingUploadField(f: {
-  hasSource: boolean; source: "file" | "link"; docCode: string; effectiveFrom: string;
-  categoryId: string; scopeCount: number;
-}): string | null {
-  if (!f.hasSource) {
-    return f.source === "file"
-      ? t(DLM.needFile)
-      : t(DLM.needLink);
-  }
-  if (!f.docCode.trim()) return t(DLM.needCode);
-  if (!f.effectiveFrom) return t(DLM.needEffective);
-  if (!f.categoryId) return t(DLM.needCategory);
-  if (f.scopeCount === 0) return t(DLM.needScope);
-  return null;
 }
 
 // ── Bộ lọc danh sách ────────────────────────────────────────────────────────────

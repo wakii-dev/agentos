@@ -244,6 +244,7 @@ LINK_REASON_AUTH = "link_fetch_auth_required"
 LINK_REASON_REDIRECT = "link_fetch_redirected"
 LINK_REASON_OVERSIZE = "link_fetch_oversize"
 LINK_REASON_NOT_DOCUMENT = "link_fetch_not_a_document"
+LINK_REASON_NOT_FOUND = "link_fetch_not_found"
 
 #: Vietnamese explanation per reason (shown verbatim).
 LINK_REASON_TEXT = {
@@ -253,6 +254,7 @@ LINK_REASON_TEXT = {
     LINK_REASON_REDIRECT: "liên kết chuyển hướng (thường là trang đăng nhập)",
     LINK_REASON_OVERSIZE: "tệp ở liên kết quá lớn",
     LINK_REASON_NOT_DOCUMENT: "nội dung ở liên kết không phải văn bản đọc được (không có chữ)",
+    LINK_REASON_NOT_FOUND: "liên kết không tồn tại hoặc đã bị gỡ trên QMS",
 }
 
 
@@ -366,6 +368,9 @@ async def fetch_link_document(url: str) -> tuple[bytes, str | None]:
     if result.status_code in (401, 403):
         raise LinkNotIngestible(LINK_REASON_AUTH,
                                f"liên kết trả về HTTP {result.status_code}")
+    if result.status_code in (404, 410):
+        raise LinkNotIngestible(LINK_REASON_NOT_FOUND,
+                               f"liên kết trả về HTTP {result.status_code}")
     if result.status_code >= 400:
         raise LinkNotIngestible(LINK_REASON_UNREACHABLE,
                                f"liên kết trả về HTTP {result.status_code}")
@@ -458,7 +463,8 @@ def presign_source_url(
 
 __all__ = [
     "DISPOSITIONS", "FALLBACK_MAX_BYTES", "LINK_MODE_FETCH", "LINK_REASON_AUTH",
-    "LINK_REASON_CHOSEN", "LINK_REASON_NOT_DOCUMENT", "LINK_REASON_OVERSIZE",
+    "LINK_REASON_CHOSEN", "LINK_REASON_NOT_DOCUMENT", "LINK_REASON_NOT_FOUND",
+    "LINK_REASON_OVERSIZE",
     "LINK_REASON_REDIRECT", "LINK_REASON_TEXT", "LINK_REASON_UNREACHABLE",
     "LinkNotIngestible", "SOURCE_URL_TTL_SECONDS", "TASK_QUEUE",
     "allowed_extensions", "build_object_key", "fetch_failure",

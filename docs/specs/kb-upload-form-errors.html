@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Biểu mẫu thêm văn bản KB: báo lỗi đúng chỗ, đúng nguyên nhân, reset sau khi tải lên</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Biểu mẫu thêm văn bản KB: báo lỗi đúng chỗ, đúng nguyên nhân, reset sau khi tải lên</h1>
+  <div class="sub">Spec slug <code>kb-upload-form-errors</code> · Owner <code>B (Builder)</code> · Born 2026-12-04 · Nguồn: phản hồi HR đợt test 30/10 – 07/11/2026 (mục 1.1, 1.2, một phần 1.3)</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-04</td><td>Bản nháp đầu, viết từ phân tích phản hồi HR và code <code>origin/ci</code> @ <code>9d75c56d</code>. </td></tr>
+      <tr><td>2026-12-04</td><td>B duyệt (<code>approve spec kb-upload-form-errors</code>). Issue GitLab #2735. <span class="lock">APPROVED</span></td></tr>
+      <tr><td>2026-12-06</td><td>Thực hiện: ghi kết quả T-1 vào §Design; T-2..T-4 xong, T-5/T-6 chờ kiểm tra. Phần kiểm lỗi/dịch lỗi tách ra <code>kbUploadForm.ts</code> (§Design đã cho phép).</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <h3>Vấn đề HR gặp</h3>
+    <ul>
+      <li>Tải lên không thành công thì chỉ thấy "Không tải lên được — vui lòng thử lại" hoặc "Không tạo được văn bản từ liên kết — vui lòng thử lại". Người dùng không biết lỗi do tệp, do thông tin nhập hay do kết nối.</li>
+      <li>Form thiếu nhiều thông tin thì mỗi lần bấm "Tải lên" chỉ hiện một lỗi. Ô bị lỗi không được tô đỏ.</li>
+      <li>Đổi nguồn giữa Tệp và Liên kết QMS thì lỗi cũ vẫn còn.</li>
+      <li>Sau khi tải lên thành công, "Hiệu lực từ" và "Phạm vi" vẫn giữ giá trị cũ, nên văn bản sau dễ bị gắn nhầm.</li>
+      <li>Ô danh mục chỉ có 2 lựa chọn trong khi màn chi tiết có đủ danh mục. Người dùng tưởng là lỗi.</li>
+    </ul>
+    <h3>Nguyên nhân trong code (đã đọc trên <code>origin/ci</code>)</h3>
+    <ul>
+      <li><code>services/ui-v2/src/lib/kbDocLabels.ts::uploadErrorMessage</code> chỉ có câu riêng cho 403 / 409 / 413 / 422. Mọi status khác ra <code>DLM.uploadFailed</code>, kể cả khi server đã trả <code>detail</code> tiếng Việt: 502 <code>OBJECT_STORE_UNAVAILABLE</code>, 503 <code>TEMPORAL_UNAVAILABLE</code>, 502 <code>INGEST_DISPATCH_FAILED</code> (<code>services/api/_kb_upload.py</code>). Lỗi mạng (không phải <code>ApiError</code>) cũng ra câu chung đó.</li>
+      <li><code>missingUploadField</code> trả về đúng MỘT câu (trường thiếu đầu tiên). <code>DocumentUploadForm.submit</code> hiện câu đó bằng một <code>ErrorNote</code> chung dưới form.</li>
+      <li><code>Field</code> dùng chung (<code>services/ui-v2/src/components/ui.tsx</code>) chỉ có <code>label / id / hint / required</code>, không có trạng thái lỗi. Không form nào của Portal tô được ô lỗi qua component này.</li>
+      <li>Server đã trả lỗi theo trường ở <code>fields</code> cho <code>file</code>, <code>url</code>, <code>category_id</code>, <code>effective_to</code> (<code>_kb_upload.py</code>, <code>routes_kb_admin.py</code>, <code>routes_kb_doc_link.py</code>), nhưng FE gộp chúng thành một chuỗi <code>"k: v; k: v"</code> (<code>faqErrorMessage</code>).</li>
+      <li>Đổi nguồn không gọi <code>reset()</code> của hai mutation <code>upload</code> / <code>createFromLink</code>, nên <code>isError</code> cũ còn hiện.</li>
+      <li><code>accepted()</code> cố ý giữ ngày hiệu lực, phạm vi, quyền xem, đầu mối ("metadata chung giữ lại cho lần sau"). Đây là silent-wrong: văn bản sau mang dữ liệu của văn bản trước mà người dùng không để ý.</li>
+      <li>Danh mục ở form tải lên được lọc theo thiết kế (R-4 / D-15 của <code>kb-doc-faq-lifecycle</code>, <code>uploadableCategories</code>): chỉ danh mục của phòng ban người dùng có cấp. Đây không phải lỗi, nhưng màn không giải thích.</li>
+      <li>Liên kết QMS trả HTTP 404 / 410 hiện bị gộp vào lý do <code>link_fetch_unreachable</code> ("lỗi mạng / hết giờ") ở <code>_kb_upload.fetch_link_document</code>, nên người dùng không biết link sai.</li>
+    </ul>
+    <h3>Harness component (G0)</h3>
+    <p><b>Validation</b> (kiểm đầu vào ở biên, fail-loud) và <b>Observability</b> phía người dùng (nói đúng chuyện đã xảy ra). Sửa ở tầng chung: component <code>Field</code> dùng chung và một hàm đổi lỗi API thành lỗi theo trường. Không vá riêng từng thông báo.</p>
+    <h3>Phạm vi</h3>
+    <ul>
+      <li>Trong: biểu mẫu "Thêm văn bản" (tệp và liên kết QMS), <code>Field</code> dùng chung, lý do "liên kết không tồn tại", dòng giải thích dưới ô danh mục, tài liệu người dùng.</li>
+      <li>Ngoài: tùy chọn "Giữ thông tin cho văn bản tiếp theo" (OQ-1). Ô Quyền xem chọn từ danh bạ và lỗi quyền xem phía server (spec <code>kb-audience-directory-picker</code>). Import FAQ (spec <code>kb-faq-excel-import</code>). Thêm phạm vi BO / Nhà thuốc là việc cấu hình ở tab Phạm vi, không có code.</li>
+    </ul>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><code>Field</code> dùng chung nhận <code>error?: string</code>. Có lỗi thì hiện câu lỗi ngay dưới ô (màu token <code>status-err</code>), câu có <code>id="&lt;id&gt;-error"</code>; ô nhập do caller gắn <code>aria-invalid="true"</code> + <code>aria-describedby</code> trỏ tới câu đó và viền token lỗi. Không có <code>error</code> thì hiển thị y như hiện nay.</td><td>Test <code>ui.field.test.tsx</code>: có/không có <code>error</code>; câu lỗi có đúng <code>id</code>; snapshot DOM khi không lỗi không đổi. <code>npm run check:fe</code> (token ratchet) xanh, không dùng màu Tailwind thô.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Bấm "Tải lên" / "Thêm bằng liên kết" thì kiểm cả form một lượt: thiếu tệp hoặc link sai dạng, thiếu mã, thiếu ngày hiệu lực, ngày hết hiệu lực sai (luật hiện có của <code>validateDocDates</code>), thiếu danh mục, thiếu phạm vi, quyền xem "Giới hạn" có dòng để trống. Mọi lỗi hiện cùng lúc dưới đúng ô; focus chuyển tới ô lỗi đầu tiên. Không gửi request khi còn lỗi.</td><td>Test <code>kbDocLabels.test.ts</code>: <code>uploadFieldErrors</code> trả đủ các khoá cho form trống; mỗi luật một case. Test <code>DocumentUploadForm.test.tsx</code>: form trống bấm 1 lần ⇒ thấy đủ câu lỗi, các ô có <code>aria-invalid</code>, focus ở ô đầu, không có request nào.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Lỗi từ server được hiện theo nguyên nhân: (a) <code>fields.file / url / category_id / effective_to</code> gắn vào đúng ô; (b) có <code>message_vi</code> hoặc <code>detail</code> thì hiện nguyên văn ở mọi status (cả 5xx); (c) không có chữ nào thì câu theo mã/status: 413 dung lượng, 5xx "Hệ thống đang lỗi, tệp chưa được nhận — thử lại sau ít phút"; (d) lỗi mạng hoặc quá thời gian (không phải <code>ApiError</code>) ⇒ "Mất kết nối hoặc quá thời gian — tệp chưa được gửi, kiểm tra mạng rồi thử lại". Câu chung "Không tải lên được" chỉ còn là lưới cuối khi không đọc được gì.</td><td>Test bảng trong <code>kbDocLabels.test.ts</code> cho <code>uploadProblem</code>: 422 có <code>fields</code>, 422 <code>QMS_UNREADABLE</code>, 413, 502 <code>OBJECT_STORE_UNAVAILABLE</code> có <code>detail</code>, 503 không thân, <code>TypeError("Failed to fetch")</code>. Không case nào có body đọc được mà lại ra câu chung.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Đổi nguồn Tệp ↔ Liên kết QMS xoá lỗi của ô nguồn cũ, lỗi server của lần gửi trước (<code>upload.reset()</code>, <code>createFromLink.reset()</code>) và kết quả kiểm trùng (đã có). Lỗi của các ô chung (mã, ngày…) chỉ mất khi người dùng sửa ô đó.</td><td>Test <code>DocumentUploadForm.test.tsx</code>: gây lỗi link ⇒ đổi sang Tệp ⇒ không còn câu lỗi link; lỗi "thiếu mã" vẫn còn tới khi nhập mã.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Tải lên được nhận (có <code>job_id</code>) thì reset toàn bộ form về trạng thái ban đầu: tệp (cả ô <code>input type=file</code>), link, tiêu đề, mã, hai ngày, đầu mối, danh mục, văn bản bị thay, phạm vi (rỗng), quyền xem (<code>AUDIENCE_ALL</code>), lỗi, kết quả kiểm trùng. Lựa chọn nguồn (Tệp / Liên kết) giữ nguyên. Khối kết quả xử lý (<code>DocumentIngestOutcome</code>) vẫn hiện cho lần vừa gửi.</td><td>Test <code>DocumentUploadForm.test.tsx</code>: điền đủ, tải lên thành công ⇒ mọi ô về rỗng / mặc định, ô tệp không còn tên tệp, spinner xử lý vẫn hiện.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Liên kết QMS trả HTTP 404 hoặc 410 ⇒ lý do mới <code>link_fetch_not_found</code>, câu "liên kết không tồn tại hoặc đã bị gỡ trên QMS". Các status khác giữ phân loại hiện tại.</td><td>Test <code>services/tests/test_kb_doc_link.py</code>: gateway giả trả 404 ⇒ 422 <code>QMS_UNREADABLE</code> với <code>reason = link_fetch_not_found</code>; 500 vẫn là <code>link_fetch_unreachable</code>.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-7</td><td>Dưới ô "Danh mục nghiệp vụ" luôn có một dòng giải thích: danh sách chỉ gồm danh mục của phòng ban anh chị có cấp Nhân viên soạn / Trưởng bộ phận; cần danh mục khác thì liên hệ quản trị KB. Danh sách rỗng thì ô báo rõ "Anh chị chưa có cấp ở phòng ban nào nên chưa tải văn bản lên được" thay cho một ô chọn rỗng. Không đổi luật lọc.</td><td>Test <code>DocumentUploadForm.test.tsx</code> (hoặc test riêng của <code>UploadCategoryPicker</code>): có danh mục ⇒ thấy dòng giải thích; <code>categories=[]</code> ⇒ thấy câu "chưa có cấp".</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-8</td><td>Chữ mới đi qua <code>t()</code> với bản EN; tài liệu người dùng VN + EN cập nhật mục "Thêm văn bản".</td><td><code>npm run check:i18n</code> xanh; <code>docs/guide/user-guide.html</code> + <code>docs/guide/agentops-user-guide.html</code> mô tả: lỗi hiện dưới từng ô, form reset sau khi tải lên, vì sao danh mục bị giới hạn.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng kiểm lỗi</h3>
+    <div class="diagram">
+      <div class="flabel">Bấm Tải lên</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">uploadFieldErrors()</span><span class="d">kbDocLabels.ts · kiểm cả form, trả map trường → câu</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Field error</span><span class="d">ui.tsx · câu dưới ô + aria-invalid</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Kiểm trùng</span><span class="d">useDocDuplicateGate (giữ nguyên)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">POST /kb/documents | /link</span><span class="d">server kiểm lại</span></div>
+      </div>
+      <div class="flabel">Server trả lỗi</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">ApiError / lỗi mạng</span><span class="d">http.ts</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">uploadProblem()</span><span class="d">{ fields, message } — fields gắn vào ô, message hiện ở ErrorNote</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Câu đúng nguyên nhân</span><span class="d">message_vi / detail / theo mã / mạng</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Kết quả</span></div>
+    </div>
+
+    <h3>Thay đổi theo tầng</h3>
+    <table>
+      <tr><th>Tầng</th><th>File</th><th>Thay đổi</th></tr>
+      <tr><td>FE dùng chung</td><td><code>services/ui-v2/src/components/ui.tsx</code></td><td><code>Field</code> thêm <code>error?: string</code>. Câu lỗi <code>&lt;p id="{id}-error" class="text-xs text-status-err"&gt;</code>, hiện dưới <code>hint</code> (hint vẫn giữ). Viền đỏ do caller gắn class token lên ô (T-1 kiểm token viền lỗi có trong <code>@theme</code>; chưa có thì dùng token có sẵn gần nhất, không thêm màu thô).</td></tr>
+      <tr><td>FE logic</td><td><code>services/ui-v2/src/lib/kbDocLabels.ts</code> (+ <code>kbDocLabels.messages.ts</code>)</td><td><code>missingUploadField</code> được thay bằng <code>uploadFieldErrors(form) → Partial&lt;Record&lt;UploadField, string&gt;&gt;</code> (<code>UploadField = "file" | "url" | "docCode" | "effectiveFrom" | "effectiveTo" | "category" | "scopes" | "audience"</code>). <code>uploadErrorMessage</code> được thay bằng <code>uploadProblem(err) → { fields, message }</code>; map khoá server <code>file / url / category_id / effective_to</code> → <code>UploadField</code>. Tệp đang 250 dòng: nếu vượt ngân sách thì tách phần biểu mẫu ra <code>kbUploadForm.ts</code>.</td></tr>
+      <tr><td>FE màn</td><td><code>components/kb/DocumentUploadForm.tsx</code>, <code>DocumentSourceFields.tsx</code>, <code>UploadCategoryPicker.tsx</code>, <code>ScopeMultiSelect.tsx</code> (chỉ nhận prop <code>error</code>)</td><td>State <code>fieldErrors</code> thay cho <code>formError</code>; truyền <code>error</code> xuống từng <code>Field</code>; focus ô lỗi đầu. <code>onSource</code> gọi <code>reset()</code> hai mutation + xoá lỗi ô nguồn. <code>accepted()</code> reset toàn bộ; ô tệp được xoá bằng cách đổi <code>key</code> của <code>DocumentSourceFields</code>. Lỗi quyền xem (dòng để trống) hiện dưới <code>AudienceEditor</code> bằng một <code>ErrorNote</code> ngay dưới khối, KHÔNG sửa <code>AudienceEditor.tsx</code> (file đó thuộc spec <code>kb-audience-directory-picker</code>). <code>DocumentUploadForm.tsx</code> đang 231 dòng; vượt 300 thì tách hook <code>useUploadForm</code>.</td></tr>
+      <tr><td>API</td><td><code>services/api/_kb_upload.py</code></td><td>Thêm <code>LINK_REASON_NOT_FOUND = "link_fetch_not_found"</code> + câu trong <code>LINK_REASON_TEXT</code>; <code>fetch_link_document</code>: <code>status_code in (404, 410)</code> ⇒ lý do này (đặt trước nhánh <code>&gt;= 400</code>). Thêm vào <code>__all__</code>.</td></tr>
+      <tr><td>Tài liệu</td><td><code>docs/guide/user-guide.html</code>, <code>docs/guide/agentops-user-guide.html</code></td><td>Mục "Thêm văn bản" (quanh dòng 2030 bản VN).</td></tr>
+    </table>
+
+    <h3>Data model / API</h3>
+    <p>Không đổi schema, không thêm endpoint. Hợp đồng lỗi giữ nguyên dạng hiện có (<code>{error, detail?, message_vi?, fields?}</code>); thêm một giá trị <code>reason</code> mới cho 422 <code>QMS_UNREADABLE</code>. FE đọc <code>reason_text</code> của server nên không cần bảng dịch mới cho lý do này.</p>
+
+    <h3>Boundary contracts (G4.1.4)</h3>
+    <ul>
+      <li>API ↔ FE lỗi tải lên: khoá <code>fields</code> mà server đang trả (<code>file</code>, <code>url</code>, <code>category_id</code>, <code>effective_to</code>) — test hai phía dùng cùng danh sách khoá.</li>
+      <li><code>QMS_UNREADABLE.reason</code> ↔ FE: FE chỉ hiện <code>message_vi</code> + <code>reason_text</code> (<code>linkUnreadableOf</code>), không phụ thuộc giá trị <code>reason</code> cụ thể.</li>
+    </ul>
+
+    <h3>Song song với các spec khác (G2 — kiểm trùng file)</h3>
+    <p>File riêng của spec này: <code>ui.tsx</code>, <code>kbDocLabels.ts</code>, <code>kbDocLabels.messages.ts</code>, <code>DocumentUploadForm.tsx</code>, <code>DocumentSourceFields.tsx</code>, <code>UploadCategoryPicker.tsx</code>, <code>ScopeMultiSelect.tsx</code>, <code>_kb_upload.py</code> và test của chúng. Spec này KHÔNG sửa <code>AudienceEditor.tsx</code>, <code>routes_kb_admin.py</code>, <code>routes_kb_doc_link.py</code> (thuộc <code>kb-audience-directory-picker</code>) và các file FAQ (thuộc <code>kb-faq-excel-import</code>).</p>
+    <p>File dùng chung cả ba spec, chỉ thêm khoá: <code>src/i18n/en/kb.json</code>, <code>src/i18n/vi.json</code> (sinh bằng <code>npm run i18n:extract</code>), <code>scripts/.fe-i18n-baseline.tsv</code>, hai file user-guide. Khi rebase gặp xung đột ở các file này: giữ khoá của cả hai bên, chạy lại <code>npm run i18n:extract</code>, không sửa tay <code>vi.json</code>.</p>
+
+    <h3>Rủi ro</h3>
+    <ul>
+      <li>Đổi <code>Field</code> ảnh hưởng mọi form dùng nó. Giảm thiểu: prop tùy chọn, không có <code>error</code> thì DOM không đổi (test R-1).</li>
+      <li>Câu <code>detail</code> 5xx của server có thể nhắc tới tên dịch vụ nội bộ. Đã kiểm: ba mã 5xx của <code>_kb_upload.py</code> đều có <code>detail</code> viết cho người dùng; chi tiết exception chỉ nằm trong log.</li>
+    </ul>
+
+    <h3>Đọc trước khi viết (T-1, G4.1) — kết quả</h3>
+    <ul>
+      <li><code>Field</code> có khoảng 70 caller. <code>error</code> là prop tùy chọn; không truyền thì DOM giữ nguyên (test R-1). Thuộc tính lỗi của ô đi qua helper <code>fieldErrorProps(id, error)</code> trong <code>ui.tsx</code>: <code>aria-invalid</code>, <code>aria-describedby="&lt;id&gt;-error"</code>, class <code>border-status-err</code>. <code>cn</code> (<code>lib/format.ts</code>) dùng <code>tailwind-merge</code>, nên class này thay được <code>border-line-field</code> của <code>TextInput</code>.</li>
+      <li>Token: <code>--color-status-err</code> / <code>--color-status-err-bg</code> có trong <code>@theme</code> (<code>styles.css</code>). Không có token viền lỗi riêng nên dùng <code>border-status-err</code>. Không thêm màu thô.</li>
+      <li><code>missingUploadField</code> và <code>uploadErrorMessage</code> chỉ được dùng ở <code>DocumentUploadForm.tsx</code> và test, nên đã gỡ cả hai, thay bằng <code>uploadFieldErrors</code> / <code>uploadProblem</code>.</li>
+      <li><code>http.ts::call</code>: HTTP lỗi thì ném <code>ApiError(status, statusText, body)</code>. Lỗi mạng hoặc hết giờ là <code>TypeError</code> / <code>AbortError</code> từ <code>fetch</code>, không được bọc. Vì vậy <code>uploadProblem</code> coi mọi lỗi không phải <code>ApiError</code> là lỗi mạng.</li>
+      <li>Đọc thân lỗi: dùng lại <code>faqErrorBody</code> (bóc <code>detail</code>) và <code>linkUnreadableOf</code> (<code>QMS_UNREADABLE</code>), không mở đường parse thứ hai. <code>validateDocDates</code> nằm ở <code>components/kb/DocLifecycleShared.ts</code> và không import <code>kbDocLabels</code>, nên không tạo vòng import.</li>
+      <li>Khoá <code>fields</code> server đang trả (đã grep): <code>file</code>, <code>url</code> (<code>_kb_upload.py</code>); <code>category_id</code>, <code>effective_to</code> (<code>routes_kb_admin.py</code>, <code>routes_kb_doc_link.py</code>). Bảng ánh xạ là <code>SERVER_FIELD_KEYS</code> trong <code>kbUploadForm.ts</code>. Khoá lạ vẫn hiện ở <code>ErrorNote</code> dạng <code>khoá: nội dung</code>.</li>
+      <li>Kích thước: phần kiểm lỗi và dịch lỗi tách ra <code>src/lib/kbUploadForm.ts</code>; <code>kbDocLabels.ts</code> re-export để màn vẫn nhập từ một chỗ. <code>DocumentUploadForm.tsx</code> dưới 300 dòng nên không cần tách hook.</li>
+      <li>Mẫu làm theo: prop <code>error</code> có sẵn của <code>ScopeMultiSelect</code> (<code>&lt;p role="alert"&gt;</code>), thêm <code>id="kb-scopes-error"</code>. Ô tệp được xoá bằng cách đổi <code>key</code> của <code>DocumentSourceFields</code>.</li>
+      <li>API: <code>fetch_link_document</code> trước đây gộp mọi status ≥ 400 (trừ 401/403) vào <code>link_fetch_unreachable</code>. Nhánh 404/410 đặt trước nhánh ≥ 400. Test cũ <code>(404, LINK_REASON_UNREACHABLE)</code> đã đổi theo R-6, thêm case 410.</li>
+      <li>i18n: khoá <code>kb.document-upload-form.need-audience</code> chuyển thành <code>kb.doc-labels.need-audience</code>, câu giữ nguyên. Khoá mới: <code>kb.doc-labels.{blank-audience,network,server-down}</code>, <code>kb.upload-category-picker.{why,none}</code>.</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>@tanstack/react-query (<code>useMutation().reset</code>)</td><td>theo <code>package-lock.json</code> hiện có (sàn ≥ 5.104.5, <code>checkFeScripts.test.ts</code>)</td><td>Context7 không có trong phiên này</td><td class="muted">unverified — <code>reset()</code> là API ổn định của v5, đang được dùng ở repo; không đổi phiên bản</td></tr>
+      <tr><td colspan="4" class="muted">Không thêm thư viện mới.</td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>Giữ lựa chọn nguồn (Tệp / Liên kết) sau khi reset: đó là thói quen làm việc, không phải dữ liệu của văn bản.</li>
+      <li>Không tô đỏ từng dòng trong <code>AudienceEditor</code> ở spec này để tránh sửa chung file với spec quyền xem; lỗi hiện ngay dưới khối Quyền xem.</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Đọc trước khi viết (G4.1): caller của <code>Field</code>, <code>missingUploadField</code>, <code>uploadErrorMessage</code>; cách <code>http.ts</code> ném lỗi mạng; token viền lỗi trong <code>styles.css</code>; ghi kết quả vào §Design.</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-2</td><td>R-1: <code>Field.error</code> + test.</td><td>M</td><td>T-1</td><td>✅ <code>ui.field.test.tsx</code> 2/2</td></tr>
+      <tr><td>T-3</td><td>R-2, R-3: <code>uploadFieldErrors</code>, <code>uploadProblem</code> + test bảng.</td><td>M</td><td>T-1</td><td>✅ <code>kbDocLabels.test.ts</code> 34/34</td></tr>
+      <tr><td>T-4</td><td>R-2, R-4, R-5, R-7: nối vào <code>DocumentUploadForm</code> và các ô con + test component.</td><td>M</td><td>T-2, T-3</td><td>✅ <code>DocumentUploadForm.test.tsx</code> 46/46</td></tr>
+      <tr><td>T-5</td><td>R-6: lý do <code>link_fetch_not_found</code> + test pytest.</td><td>M</td><td>—</td><td>✅ <code>test_kb_doc_link.py</code> 34 passed (dev EKS)</td></tr>
+      <tr><td>T-6</td><td>R-8: i18n EN + user-guide VN/EN.</td><td>M</td><td>T-4</td><td>✅ <code>check:fe</code> xanh (lint, tokens, i18n <code>failures=0</code>, ts, e2e)</td></tr>
+      <tr><td>T-7</td><td>E2E trên dev EKS qua ingress: kịch bản ở §Verification; review diff một lượt (G8), sửa P0/P1; quét bí mật (G9).</td><td>M</td><td>T-4, T-5, T-6</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1: <code>services/ui-v2/src/components/ui.field.test.tsx</code> (mới).</li>
+      <li>R-2, R-3: <code>services/ui-v2/src/lib/kbDocLabels.test.ts</code>.</li>
+      <li>R-2, R-4, R-5, R-7: <code>services/ui-v2/src/components/kb/DocumentUploadForm.test.tsx</code>.</li>
+      <li>R-6: <code>services/tests/test_kb_doc_link.py</code> (PG-only harness trên EKS, P2.2).</li>
+      <li>Lệnh: <code>cd services/ui-v2 &amp;&amp; npm run check:fe &amp;&amp; npm run test</code>; pytest qua <code>scripts/test-eks.sh</code>.</li>
+    </ul>
+    <h3>E2E (dev EKS, đăng nhập user HR mẫu, trình duyệt thật)</h3>
+    <ol>
+      <li>Mở KB › Văn bản › Thêm văn bản, bấm "Tải lên" khi form trống ⇒ thấy đủ lỗi dưới từng ô trong một lần bấm.</li>
+      <li>Chọn liên kết QMS không tồn tại ⇒ thấy câu "liên kết không tồn tại…"; đổi sang Tệp ⇒ câu đó mất.</li>
+      <li>Tải một tệp hợp lệ ⇒ form về trống, thấy "Đang xử lý văn bản…".</li>
+      <li>Tài khoản có cấp 1 phòng ban ⇒ thấy dòng giải thích dưới ô danh mục.</li>
+    </ol>
+    <h3>Outcome đo được (G0 inv. 5)</h3>
+    <ul>
+      <li>Số lần bấm để thấy hết lỗi của form trống: từ 5 (tệp, mã, ngày hiệu lực, danh mục, phạm vi: một lỗi mỗi lần theo thứ tự của <code>missingUploadField</code>) xuống 1.</li>
+      <li>Số loại lỗi tải lên có thân đọc được mà vẫn ra câu chung: từ 3 mã 5xx + lỗi mạng xuống 0 (test bảng R-3).</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Có thêm tùy chọn "Giữ thông tin cho văn bản tiếp theo" (giữ ngày hiệu lực, phạm vi, quyền xem) cho lúc HR tải hàng loạt không?</td><td>Chưa làm. Chờ HR yêu cầu thêm nếu cần (B).</td><td>2026-12-04</td></tr>
+      <tr><td>OQ-2</td><td>Thêm phạm vi áp dụng BO, TTTC, Nhà thuốc (mục 1.3 của HR).</td><td>Không thuộc spec này: cấu hình ở tab Phạm vi (<code>POST /kb/scopes</code>, quyền <code>kb.config</code>), kèm phạm vi cha, alias, mã phòng ban SSO (ADR-0075) và chạy golden theo phạm vi sau khi thêm. Cần B + HR xác nhận mapping.</td><td>2026-12-04</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Phản hồi HR: <code>Feedback-Chatbot-HR.html</code> mục 1 (ngoài repo).</li>
+      <li><code>docs/specs/kb-doc-faq-lifecycle.html</code> — R-4, R-28, R-33, D-15.</li>
+      <li><code>docs/roadmap/decisions/0097-kb-authorization-from-identity-provider.md</code> — quyền theo phòng ban.</li>
+      <li><code>docs/conventions/api-contract.md</code> §2 envelope; <code>docs/conventions/ux-design-system.md</code>.</li>
+      <li>Spec cùng đợt: <code>kb-faq-excel-import</code>, <code>kb-audience-directory-picker</code>.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — chưa review</h3>
+    <p class="muted">Chưa có.</p>
+  </section>
+
+</div>
+</body>
+</html>

@@ -207,7 +207,8 @@ class TestUnreadable:
     @pytest.mark.parametrize("status,expected_reason", [
         (401, kbup.LINK_REASON_AUTH),
         (403, kbup.LINK_REASON_AUTH),
-        (404, kbup.LINK_REASON_UNREACHABLE),
+        (404, kbup.LINK_REASON_NOT_FOUND),
+        (410, kbup.LINK_REASON_NOT_FOUND),
         (500, kbup.LINK_REASON_UNREACHABLE),
     ])
     def test_an_unreachable_link_is_422_with_an_honest_reason(

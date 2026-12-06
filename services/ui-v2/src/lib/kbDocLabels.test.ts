@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { KbFaq } from "@/lib/kbFaqTypes";
 import type { KbLifecycleDocument } from "@/lib/kbDocTypes";
 import {
-  canReviewOcr, docFaqStats, docWarnings, effectText, missingUploadField, parseDocView,
-  partialWarningText, servingView, sha256Hex, uploadableCategories,
+  canReviewOcr, docFaqStats, docWarnings, effectText, parseDocView, partialWarningText,
+  servingView, sha256Hex, uploadableCategories, uploadFieldErrors, uploadProblem,
 } from "@/lib/kbDocLabels";
+import { ApiError } from "@/lib/http";
 
 const COUNTS = { open: 0, pending: 0, approved: 2, cancelled: 0, removed: 0, unresolved: 0, served: 2, total: 2 };
 
@@ -82,13 +83,107 @@ describe("docFaqStats", () => {
   });
 });
 
-describe("missingUploadField (R-28)", () => {
-  const base = { hasSource: true, source: "file" as const, docCode: "QĐ", effectiveFrom: "2026-01-01", categoryId: "1", scopeCount: 1 };
-  it("đủ ⇒ null; thiếu từng trường ⇒ câu riêng", () => {
-    expect(missingUploadField(base)).toBeNull();
-    expect(missingUploadField({ ...base, docCode: " " })).toBe("Nhập mã văn bản.");
-    expect(missingUploadField({ ...base, effectiveFrom: "" })).toBe("Ngày hiệu lực bắt buộc.");
-    expect(missingUploadField({ ...base, categoryId: "" })).toBe("Chọn danh mục nghiệp vụ.");
+describe("uploadFieldErrors (R-28, spec kb-upload-form-errors R-2)", () => {
+  const base = {
+    hasSource: true, source: "file" as const, docCode: "QĐ", effectiveFrom: "2026-01-01", effectiveTo: "",
+    categoryId: "1", scopeCount: 1, audience: [{ kind: "all" as const }],
+  };
+  it("đủ ⇒ {}", () => {
+    expect(uploadFieldErrors(base)).toEqual({});
+  });
+
+  it("form trống ⇒ đủ các khoá trong một lượt", () => {
+    const e = uploadFieldErrors({
+      source: "file", hasSource: false, docCode: "", effectiveFrom: "", effectiveTo: "",
+      categoryId: "", scopeCount: 0, audience: [],
+    });
+    expect(Object.keys(e).sort()).toEqual(["audience", "category", "docCode", "effectiveFrom", "file", "scopes"]);
+  });
+
+  it.each([
+    ["thiếu tệp", { hasSource: false }, "file", /Chọn tệp văn bản/],
+    ["link sai dạng", { hasSource: false, source: "link" as const }, "url", /http/],
+    ["thiếu mã (khoảng trắng)", { docCode: " " }, "docCode", "Nhập mã văn bản."],
+    ["thiếu ngày hiệu lực", { effectiveFrom: "" }, "effectiveFrom", "Ngày hiệu lực bắt buộc."],
+    ["hết hiệu lực ≤ hôm nay", { effectiveTo: "2020-01-01" }, "effectiveTo", "Ngày hết hiệu lực phải sau hôm nay."],
+    ["hết hiệu lực ≤ hiệu lực", { effectiveFrom: "2999-03-01", effectiveTo: "2999-03-01" }, "effectiveTo",
+      "Ngày hết hiệu lực phải sau ngày hiệu lực."],
+    ["thiếu danh mục", { categoryId: "" }, "category", "Chọn danh mục nghiệp vụ."],
+    ["thiếu phạm vi", { scopeCount: 0 }, "scopes", "Chọn ít nhất một phạm vi áp dụng."],
+    ["quyền xem rỗng", { audience: [] }, "audience", /Khai quyền xem/],
+    ["quyền xem giới hạn có dòng trống", { audience: [{ kind: "group" as const, value: " " }] }, "audience",
+      /dòng trống/],
+  ])("%s ⇒ đúng một khoá %s", (_n, over, key, msg) => {
+    const e = uploadFieldErrors({ ...base, ...over });
+    expect(Object.keys(e)).toEqual([key]);
+    const got = (e as Record<string, string>)[key];
+    if (typeof msg === "string") expect(got).toBe(msg);
+    else expect(got).toMatch(msg);
+  });
+
+  it("quyền xem giới hạn có tên nhóm ⇒ hợp lệ", () => {
+    expect(uploadFieldErrors({ ...base, audience: [{ kind: "group", value: "finance.tax_lead" }] })).toEqual({});
+  });
+});
+
+describe("uploadProblem (spec kb-upload-form-errors R-3)", () => {
+  const api = (status: number, body?: unknown) =>
+    new ApiError(status, "x", body === undefined ? "" : typeof body === "string" ? body : JSON.stringify(body));
+
+  it("422 có fields ⇒ gắn vào ô, không còn câu ở ErrorNote", () => {
+    const p = uploadProblem(api(422, { detail: { error: "VALIDATION_ERROR", fields: {
+      file: "tệp rỗng", url: "liên kết sai", category_id: "danh mục lạ", effective_to: "phải sau effective_from",
+    } } }));
+    expect(p.fields).toEqual({
+      file: "tệp rỗng", url: "liên kết sai", category: "danh mục lạ", effectiveTo: "phải sau effective_from",
+    });
+    expect(p.message).toBe("");
+  });
+
+  it("422 fields lạ ⇒ giữ câu 'khoá: nội dung' ở ErrorNote", () => {
+    const p = uploadProblem(api(422, { detail: { fields: { doc_code: "bắt buộc", file: "tệp rỗng" } } }));
+    expect(p.fields).toEqual({ file: "tệp rỗng" });
+    expect(p.message).toBe("doc_code: bắt buộc");
+  });
+
+  it("422 QMS_UNREADABLE ⇒ message_vi + reason_text", () => {
+    const p = uploadProblem(api(422, { detail: {
+      error: "QMS_UNREADABLE", message_vi: "Không đọc được liên kết.", reason: "link_fetch_not_found",
+      reason_text: "liên kết không tồn tại hoặc đã bị gỡ trên QMS",
+    } }));
+    expect(p.message).toBe("Không đọc được liên kết. — liên kết không tồn tại hoặc đã bị gỡ trên QMS");
+  });
+
+  it("413 ⇒ câu dung lượng", () => {
+    expect(uploadProblem(api(413, "<html>too large</html>")).message).toBe("Tệp vượt quá dung lượng cho phép.");
+  });
+
+  it("502 OBJECT_STORE_UNAVAILABLE có detail ⇒ hiện nguyên văn, không phải câu chung", () => {
+    const p = uploadProblem(api(502, { detail: { error: "OBJECT_STORE_UNAVAILABLE", detail: "Kho lưu trữ tạm ngưng." } }));
+    expect(p.message).toBe("Kho lưu trữ tạm ngưng.");
+  });
+
+  it("503 không thân ⇒ câu hệ thống đang lỗi", () => {
+    expect(uploadProblem(api(503)).message).toBe(
+      "Hệ thống đang lỗi, tệp chưa được nhận — thử lại sau ít phút.");
+  });
+
+  it("message_vi ở 409 / 403 ⇒ nguyên văn", () => {
+    expect(uploadProblem(api(409, { detail: { error: "X", message_vi: "Đang có bản thay thế." } })).message)
+      .toBe("Đang có bản thay thế.");
+    expect(uploadProblem(api(403)).message).toBe("Bạn không có quyền tải văn bản lên.");
+  });
+
+  it("lỗi mạng / hết giờ (không phải ApiError) ⇒ câu mất kết nối", () => {
+    const net = "Mất kết nối hoặc quá thời gian — tệp chưa được gửi, kiểm tra mạng rồi thử lại.";
+    expect(uploadProblem(new TypeError("Failed to fetch")).message).toBe(net);
+    expect(uploadProblem(new DOMException("timeout", "AbortError")).message).toBe(net);
+  });
+
+  it("status lạ không có thân ⇒ lưới cuối (câu chung hoặc fallback truyền vào)", () => {
+    expect(uploadProblem(api(400)).message).toBe("Không tải lên được — vui lòng thử lại.");
+    expect(uploadProblem(api(400), "Không tạo được văn bản từ liên kết.").message)
+      .toBe("Không tạo được văn bản từ liên kết.");
   });
 });
 

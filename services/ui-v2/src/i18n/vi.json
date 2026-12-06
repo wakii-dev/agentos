@@ -8675,6 +8675,10 @@
     "defaultMessage": "AI không sinh được FAQ — cần thêm FAQ thủ công",
     "description": "Cảnh báo"
   },
+  "kb.doc-labels.blank-audience": {
+    "defaultMessage": "Điền tên nhóm / vai trò hoặc xoá dòng trống ở Quyền xem.",
+    "description": "Dòng quyền xem để trống"
+  },
   "kb.doc-labels.check-fields": {
     "defaultMessage": "kiểm tra lại các trường.",
     "description": "Mặc định khi không có chi tiết"
@@ -8698,6 +8702,10 @@
   "kb.doc-labels.invalid": {
     "defaultMessage": "Dữ liệu chưa hợp lệ: {detail}",
     "description": "Lỗi 422; {detail} = thân lỗi"
+  },
+  "kb.doc-labels.need-audience": {
+    "defaultMessage": "Khai quyền xem — để trống thì không ai đọc được văn bản.",
+    "description": "Thiếu quyền xem"
   },
   "kb.doc-labels.need-category": {
     "defaultMessage": "Chọn danh mục nghiệp vụ.",
@@ -8723,6 +8731,10 @@
     "defaultMessage": "Chọn ít nhất một phạm vi áp dụng.",
     "description": "Thiếu phạm vi"
   },
+  "kb.doc-labels.network": {
+    "defaultMessage": "Mất kết nối hoặc quá thời gian — tệp chưa được gửi, kiểm tra mạng rồi thử lại.",
+    "description": "Lỗi mạng / quá thời gian"
+  },
   "kb.doc-labels.no-end": {
     "defaultMessage": "vô thời hạn",
     "description": "Không có ngày hết hiệu lực"
@@ -8746,6 +8758,10 @@
   "kb.doc-labels.qms-hint": {
     "defaultMessage": "Liên kết QMS: hệ thống đọc nội dung một lần lúc tải lên, không tự đồng bộ về sau. QMS có bản mới thì tải bản đó lên thành văn bản mới và chọn văn bản này ở ô “Thay cho văn bản”.",
     "description": "Gợi ý liên kết QMS"
+  },
+  "kb.doc-labels.server-down": {
+    "defaultMessage": "Hệ thống đang lỗi, tệp chưa được nhận — thử lại sau ít phút.",
+    "description": "Lỗi 5xx không có câu riêng"
   },
   "kb.doc-labels.serving-no-faq": {
     "defaultMessage": "Đang tra cứu nhưng 0 FAQ Đã duyệt",
@@ -9642,10 +9658,6 @@
   "kb.document-upload-form.link-error": {
     "defaultMessage": "Không tạo được văn bản từ liên kết — vui lòng thử lại.",
     "description": "Lỗi"
-  },
-  "kb.document-upload-form.need-audience": {
-    "defaultMessage": "Khai quyền xem — để trống thì không ai đọc được văn bản.",
-    "description": "Lỗi thiếu quyền xem"
   },
   "kb.document-upload-form.owner": {
     "defaultMessage": "Đầu mối liên hệ",
@@ -14875,9 +14887,17 @@
     "defaultMessage": "Danh mục nghiệp vụ *",
     "description": "Nhãn"
   },
+  "kb.upload-category-picker.none": {
+    "defaultMessage": "Anh chị chưa có cấp ở phòng ban nào nên chưa tải văn bản lên được.",
+    "description": "Không có danh mục nào được chọn"
+  },
   "kb.upload-category-picker.pick": {
     "defaultMessage": "Chọn danh mục…",
     "description": "Lựa chọn rỗng"
+  },
+  "kb.upload-category-picker.why": {
+    "defaultMessage": "Danh sách chỉ gồm danh mục của phòng ban anh chị có cấp Nhân viên soạn / Trưởng bộ phận. Cần danh mục khác thì liên hệ quản trị KB.",
+    "description": "Giải thích vì sao danh mục bị giới hạn"
   },
   "kb.use-kb-chat.retry-after": {
     "defaultMessage": "{message} (thử lại sau {s}s)",

@@ -28,4 +28,8 @@ export const DLM = defineMessages({
   needEffective: { id: "kb.doc-labels.need-effective", defaultMessage: "Ngày hiệu lực bắt buộc.", description: "Thiếu ngày" },
   needCategory: { id: "kb.doc-labels.need-category", defaultMessage: "Chọn danh mục nghiệp vụ.", description: "Thiếu danh mục" },
   needScope: { id: "kb.doc-labels.need-scope", defaultMessage: "Chọn ít nhất một phạm vi áp dụng.", description: "Thiếu phạm vi" },
+  needAudience: { id: "kb.doc-labels.need-audience", defaultMessage: "Khai quyền xem — để trống thì không ai đọc được văn bản.", description: "Thiếu quyền xem" },
+  blankAudience: { id: "kb.doc-labels.blank-audience", defaultMessage: "Điền tên nhóm / vai trò hoặc xoá dòng trống ở Quyền xem.", description: "Dòng quyền xem để trống" },
+  serverDown: { id: "kb.doc-labels.server-down", defaultMessage: "Hệ thống đang lỗi, tệp chưa được nhận — thử lại sau ít phút.", description: "Lỗi 5xx không có câu riêng" },
+  network: { id: "kb.doc-labels.network", defaultMessage: "Mất kết nối hoặc quá thời gian — tệp chưa được gửi, kiểm tra mạng rồi thử lại.", description: "Lỗi mạng / quá thời gian" },
 });
