@@ -25,18 +25,22 @@ const MSG = defineMessages({
   count: { id: "kb.faq-group-table.count", defaultMessage: "{n} FAQ", description: "Số FAQ trong nhóm; {n} = số" },
   addAria: { id: "kb.faq-group-table.add-aria", defaultMessage: "Thêm FAQ vào văn bản {name}", description: "aria-label nút thêm FAQ; {name} = mã · tên văn bản" },
   add: { id: "kb.faq-group-table.add", defaultMessage: "+ Thêm FAQ vào văn bản này", description: "Nút thêm FAQ vào văn bản của nhóm" },
+  importAria: { id: "kb.faq-group-table.import-aria", defaultMessage: "Nhập FAQ từ tệp vào văn bản {name}", description: "aria-label nút nhập FAQ từ tệp; {name} = mã · tên văn bản" },
+  importFile: { id: "kb.faq-group-table.import-file", defaultMessage: "Nhập từ tệp", description: "Nút nhập FAQ từ tệp vào văn bản của nhóm" },
 });
 
 const TOGGLE_CLS = "rounded-lg px-1 text-muted hover:text-ink focus:outline-none " +
   "focus-visible:ring-2 focus-visible:ring-accent";
 
-export function FaqGroupTable({ groups, labelsFor, canAdd, onAdd, onEdit, onHistory }: {
+export function FaqGroupTable({ groups, labelsFor, canAdd, onAdd, onImport, onEdit, onHistory }: {
   groups: FaqDocGroup[];
   /** Nhãn vai theo phòng ban của nhóm (R-27). */
   labelsFor: (department: string | null) => FaqRoleLabels;
   /** Người xem thêm được FAQ (không phải Quản trị chỉ xem) — server vẫn là chốt. */
   canAdd: boolean;
   onAdd: (documentId: number) => void;
+  /** Nhập FAQ từ tệp vào văn bản của nhóm (spec kb-faq-excel-import R-9). */
+  onImport: (documentId: number) => void;
   onEdit: (faqId: number, row: KbFaq) => void;
   onHistory: (faqId: number, code: string) => void;
 }) {
@@ -84,6 +88,13 @@ export function FaqGroupTable({ groups, labelsFor, canAdd, onAdd, onEdit, onHist
                         aria-label={t(MSG.addAria, { name })}
                         onClick={() => onAdd(g.documentId as number)}>
                         {t(MSG.add)}
+                      </Button>
+                    )}
+                    {canAdd && g.documentId != null && !g.terminal && (
+                      <Button variant="ghost" className="px-2 py-1 text-xs"
+                        aria-label={t(MSG.importAria, { name })}
+                        onClick={() => onImport(g.documentId as number)}>
+                        {t(MSG.importFile)}
                       </Button>
                     )}
                   </div>

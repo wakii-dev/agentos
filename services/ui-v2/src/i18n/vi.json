@@ -10259,6 +10259,14 @@
     "defaultMessage": "Mở {name}",
     "description": "aria-label nút mở nhóm; {name} = mã hoặc tên văn bản"
   },
+  "kb.faq-group-table.import-aria": {
+    "defaultMessage": "Nhập FAQ từ tệp vào văn bản {name}",
+    "description": "aria-label nút nhập FAQ từ tệp; {name} = mã · tên văn bản"
+  },
+  "kb.faq-group-table.import-file": {
+    "defaultMessage": "Nhập từ tệp",
+    "description": "Nút nhập FAQ từ tệp vào văn bản của nhóm"
+  },
   "kb.faq-group-table.not-serving": {
     "defaultMessage": "Chưa tra cứu",
     "description": "Badge: văn bản chưa dùng để trả lời"
@@ -10426,6 +10434,214 @@
   "kb.faq-history-dialog.yes": {
     "defaultMessage": "Có",
     "description": "Giá trị có"
+  },
+  "kb.faq-import-dialog.cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Nút huỷ"
+  },
+  "kb.faq-import-dialog.close": {
+    "defaultMessage": "Đóng",
+    "description": "Nút đóng"
+  },
+  "kb.faq-import-dialog.confirm": {
+    "defaultMessage": "Xác nhận nhập {n} dòng",
+    "description": "Nút xác nhận nhập; {n} = số dòng sẽ nhập"
+  },
+  "kb.faq-import-dialog.doc": {
+    "defaultMessage": "Văn bản gốc",
+    "description": "Nhãn ô chọn văn bản"
+  },
+  "kb.faq-import-dialog.doc-hint": {
+    "defaultMessage": "Chỉ hiện văn bản Chờ hiệu lực / Hiệu lực đã xử lý xong.",
+    "description": "Gợi ý ô chọn văn bản"
+  },
+  "kb.faq-import-dialog.doc-n": {
+    "defaultMessage": "Văn bản #{id}",
+    "description": "Tên thay thế văn bản; {id} = số"
+  },
+  "kb.faq-import-dialog.done": {
+    "defaultMessage": "Đã nhập {n} FAQ vào Chờ duyệt.",
+    "description": "Kết quả nhập; {n} = số FAQ đã tạo"
+  },
+  "kb.faq-import-dialog.done-near-dup": {
+    "defaultMessage": "{n} FAQ nghi trùng với FAQ đã có. Xem lại ở danh sách.",
+    "description": "Cảnh báo sau nhập; {n} = số FAQ nghi trùng"
+  },
+  "kb.faq-import-dialog.file": {
+    "defaultMessage": "Tệp FAQ (.xlsx hoặc .csv)",
+    "description": "Nhãn ô chọn tệp"
+  },
+  "kb.faq-import-dialog.format": {
+    "defaultMessage": "Cột: Câu hỏi*, Đáp án*, Mục nguồn, Cách hỏi khác. Để trống Mục nguồn thì đáp án được kiểm với toàn văn bản. Tối đa 300 dòng, 2 MiB.",
+    "description": "Hướng dẫn định dạng tệp"
+  },
+  "kb.faq-import-dialog.importing": {
+    "defaultMessage": "Đang nhập…",
+    "description": "Đang nhập"
+  },
+  "kb.faq-import-dialog.intro": {
+    "defaultMessage": "Nhập nhiều FAQ cho một văn bản từ tệp Excel hoặc CSV. Mọi FAQ nhập từ tệp vào Chờ duyệt, kể cả khi bạn là Trưởng bộ phận.",
+    "description": "Giải thích luồng nhập FAQ từ tệp"
+  },
+  "kb.faq-import-dialog.nothing": {
+    "defaultMessage": "Không có dòng nào để nhập: tệp chỉ gồm dòng bỏ qua hoặc lỗi.",
+    "description": "Không có dòng nào nhập được"
+  },
+  "kb.faq-import-dialog.pick": {
+    "defaultMessage": "— Chọn văn bản —",
+    "description": "Lựa chọn rỗng"
+  },
+  "kb.faq-import-dialog.plan-summary": {
+    "defaultMessage": "{total} dòng: {new} nhập · {skip} bỏ qua · {error} lỗi.",
+    "description": "Tóm tắt xem trước; các {…} là số dòng theo kết quả"
+  },
+  "kb.faq-import-dialog.preview": {
+    "defaultMessage": "Xem trước",
+    "description": "Nút xem trước"
+  },
+  "kb.faq-import-dialog.reading": {
+    "defaultMessage": "Đang đọc tệp…",
+    "description": "Đang xem trước"
+  },
+  "kb.faq-import-dialog.search": {
+    "defaultMessage": "Tìm văn bản gốc",
+    "description": "Nhãn ô tìm văn bản"
+  },
+  "kb.faq-import-dialog.search-ph": {
+    "defaultMessage": "Gõ mã hoặc tên văn bản",
+    "description": "Placeholder ô tìm văn bản"
+  },
+  "kb.faq-import-dialog.serving": {
+    "defaultMessage": " (đang tra cứu)",
+    "description": "Hậu tố văn bản đang dùng để trả lời (giữ dấu cách đầu)"
+  },
+  "kb.faq-import-dialog.template": {
+    "defaultMessage": "Tải tệp mẫu",
+    "description": "Nút tải tệp Excel mẫu"
+  },
+  "kb.faq-import-dialog.template-error": {
+    "defaultMessage": "Không tải được tệp mẫu — vui lòng thử lại.",
+    "description": "Lỗi tải tệp mẫu"
+  },
+  "kb.faq-import-dialog.title": {
+    "defaultMessage": "Nhập FAQ từ tệp",
+    "description": "Tiêu đề hộp thoại nhập FAQ từ tệp"
+  },
+  "kb.faq-import-preview.action-error": {
+    "defaultMessage": "Lỗi — không nhập",
+    "description": "Kết quả dòng: lỗi, không nhập"
+  },
+  "kb.faq-import-preview.action-new": {
+    "defaultMessage": "Nhập (Chờ duyệt)",
+    "description": "Kết quả dòng: sẽ được nhập, vào Chờ duyệt"
+  },
+  "kb.faq-import-preview.action-skip": {
+    "defaultMessage": "Bỏ qua",
+    "description": "Kết quả dòng: không nhập, không phải lỗi"
+  },
+  "kb.faq-import-preview.caption": {
+    "defaultMessage": "Xem trước từng dòng của tệp nhập FAQ",
+    "description": "Caption ẩn của bảng xem trước"
+  },
+  "kb.faq-import-preview.col-line": {
+    "defaultMessage": "Dòng",
+    "description": "Tiêu đề cột: số dòng trong tệp"
+  },
+  "kb.faq-import-preview.col-question": {
+    "defaultMessage": "Câu hỏi",
+    "description": "Tiêu đề cột"
+  },
+  "kb.faq-import-preview.col-reason": {
+    "defaultMessage": "Lý do",
+    "description": "Tiêu đề cột"
+  },
+  "kb.faq-import-preview.col-result": {
+    "defaultMessage": "Kết quả",
+    "description": "Tiêu đề cột"
+  },
+  "kb.faq-import-preview.err-file": {
+    "defaultMessage": "Tệp không hợp lệ.",
+    "description": "Lỗi cấp tệp khi server không kèm câu riêng"
+  },
+  "kb.faq-import-preview.err-forbidden": {
+    "defaultMessage": "Bạn không có quyền nhập FAQ vào văn bản này.",
+    "description": "Lỗi 403 khi nhập FAQ"
+  },
+  "kb.faq-import-preview.err-generic": {
+    "defaultMessage": "Không nhập được FAQ từ tệp. Vui lòng thử lại.",
+    "description": "Lỗi chung khi gọi nhập FAQ"
+  },
+  "kb.faq-import-preview.err-not-eligible": {
+    "defaultMessage": "Văn bản này chưa mở để thêm FAQ.",
+    "description": "Lỗi 409: văn bản không đủ điều kiện nhận FAQ"
+  },
+  "kb.faq-import-preview.err-nothing": {
+    "defaultMessage": "Không có dòng nào để nhập.",
+    "description": "Lỗi: xác nhận nhập khi không có dòng hợp lệ"
+  },
+  "kb.faq-import-preview.err-read-only": {
+    "defaultMessage": "Tài khoản Quản trị chỉ được xem, không nhập FAQ.",
+    "description": "Lỗi: quản trị chỉ xem"
+  },
+  "kb.faq-import-preview.err-row": {
+    "defaultMessage": "Dòng {line} bị từ chối: {reason}. Không FAQ nào được nhập.",
+    "description": "Lỗi: một dòng bị từ chối khi ghi nên cả tệp bị huỷ; {line} = số dòng, {reason} = lý do"
+  },
+  "kb.faq-import-preview.err-row-generic": {
+    "defaultMessage": "một dòng bị từ chối",
+    "description": "Lý do thay thế khi server không nêu mã lý do của dòng"
+  },
+  "kb.faq-import-preview.err-row-refused": {
+    "defaultMessage": "bị từ chối khi lưu",
+    "description": "Lý do FAQ_IMPORT_ROW_REFUSED reason=refused: quy tắc FAQ từ chối dòng lúc ghi"
+  },
+  "kb.faq-import-preview.err-row-write-failed": {
+    "defaultMessage": "lỗi hệ thống khi lưu",
+    "description": "Lý do FAQ_IMPORT_ROW_REFUSED reason=write_failed: lỗi hệ thống lúc ghi"
+  },
+  "kb.faq-import-preview.err-stage": {
+    "defaultMessage": "Không xác định được bước duyệt cho FAQ nhập. Liên hệ quản trị để kiểm tra chuỗi duyệt.",
+    "description": "Lỗi 409: không xác định được bước duyệt"
+  },
+  "kb.faq-import-preview.hidden": {
+    "defaultMessage": "… và {n} dòng nữa (dòng lỗi và dòng bỏ qua đã hiện ở trên).",
+    "description": "Số dòng không hiện trong bảng xem trước; {n} = số dòng"
+  },
+  "kb.faq-import-preview.near-dup": {
+    "defaultMessage": "nghi trùng FAQ đã có",
+    "description": "Cảnh báo trên dòng đã ghi: câu hỏi gần giống một FAQ có sẵn"
+  },
+  "kb.faq-import-preview.reason-duplicate-existing": {
+    "defaultMessage": "Câu hỏi đã có trong văn bản này",
+    "description": "Lý do bỏ qua dòng: trùng đúng một FAQ đang có"
+  },
+  "kb.faq-import-preview.reason-duplicate-in-file": {
+    "defaultMessage": "Câu hỏi trùng một dòng khác trong tệp",
+    "description": "Lý do bỏ qua dòng: trùng dòng trước đó trong cùng tệp"
+  },
+  "kb.faq-import-preview.reason-grounding-blocked": {
+    "defaultMessage": "Đáp án không bám văn bản nguồn",
+    "description": "Lý do dòng bị lỗi: cổng bám văn bản từ chối (ví dụ số liệu không có trong mục nguồn)"
+  },
+  "kb.faq-import-preview.reason-missing-answer": {
+    "defaultMessage": "Thiếu đáp án",
+    "description": "Lý do dòng bị lỗi: ô Đáp án trống"
+  },
+  "kb.faq-import-preview.reason-missing-question": {
+    "defaultMessage": "Thiếu câu hỏi",
+    "description": "Lý do dòng bị lỗi: ô Câu hỏi trống"
+  },
+  "kb.faq-import-preview.reason-section-not-found": {
+    "defaultMessage": "Không tìm thấy mục nguồn trong văn bản",
+    "description": "Lý do dòng bị lỗi: ô Mục nguồn không khớp mục nào hoặc khớp nhiều mục"
+  },
+  "kb.faq-import-preview.reason-too-long": {
+    "defaultMessage": "Câu hỏi hoặc đáp án quá dài",
+    "description": "Lý do dòng bị lỗi: vượt độ dài tối đa"
+  },
+  "kb.faq-import-preview.reason-too-many-paraphrases": {
+    "defaultMessage": "Quá nhiều cách hỏi khác",
+    "description": "Lý do dòng bị lỗi: vượt số cách hỏi khác tối đa"
   },
   "kb.faq-labels.action-acknowledge": {
     "defaultMessage": "Xác nhận vẫn đúng",
@@ -11242,6 +11458,10 @@
   "kb.faq-tab.empty-title": {
     "defaultMessage": "Không có FAQ nào trong hàng chờ này khớp bộ lọc",
     "description": "Tiêu đề trạng thái rỗng"
+  },
+  "kb.faq-tab.import-file": {
+    "defaultMessage": "Nhập từ tệp",
+    "description": "Nút nhập nhiều FAQ từ tệp Excel/CSV"
   },
   "kb.faq-tab.load-error": {
     "defaultMessage": "Không tải được danh sách FAQ — có thể bạn thiếu quyền kb.admin.",
