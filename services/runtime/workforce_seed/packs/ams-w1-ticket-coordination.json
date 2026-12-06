@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2746 (SR-01.2 inactive / vô hiệu hóa profile khách hàng, chỉ đọc, VADS; spec ams-sr-01-2, cổng W1): W1-01 1.95.5 (trên ci 1.95.2) — ba bảng đổi. ams_required_fields 1.12.0 (trên ci 1.11.0) thêm hai dòng SR-01.2 theo sheet AMS: image = ảnh đính kèm; customer_code = MỘT dòng mẫu hai nhánh «mã LP (LP + 7 đến 18 số, như SR-18.1) HOẶC SĐT (mẫu của SR-15.1)», ít nhất một nhánh khớp là đủ (cách SR-18.1 AD-14: các dòng cùng field đòi đủ mọi dòng). Ticket chỉ có SĐT qua cổng W1; workflow SR-01.2 tự ra need_lp xin mã LP (tool aegis chỉ tra theo mã LP, OQ-8). Mô tả lỗi, Hành động, Lý do, họ tên KHÔNG khai ở đây (xem handoff: chưa có mẫu mô tả dùng được cho form h3 của VADS). ams_use_case_keywords 1.33.1 (trên ci 1.32.0) thêm ba cụm của sheet cho SR-01.2 (VADS, trọng số 3): vô hiệu hóa/hoá, ngừng hoạt động, khóa/khoá profile. Hai cụm rộng «vô hiệu hóa/hoá» và «ngừng hoạt động» phải đi kèm một từ ngữ cảnh khách hàng (khách / KH / profile / hồ sơ / LP+số) để «máy ngừng hoạt động», «vô hiệu hóa tài khoản nhân viên / voucher» không về SR-01.2; «khóa profile» đủ hẹp nên giữ một mẫu. ams_use_case_fields 1.38.0 (trên ci 1.37.0) thêm dòng VADS · SR-01.2 monitor_only (Monitor trước, như SR-18.1; PL Vaccine do workflow gắn sau kết luận). Sửa none_of của dòng SR-18.1 «active lại mã KH»: «vô hiệu hóa/hoá» và «khóa/khoá profile» bắt cả hai cách viết dấu (trước chỉ bắt «hoá», «khoá»: ticket viết «hóa», «khóa» hoà điểm 3-3 với SR-01.2 ⇒ không route được). Không đổi bước nào của W1-01.",
     "#2730 (SR-18.1 mã LCV, RSA VAC CI): W1-01 1.95.0 (trên ci 1.94.0), ams_required_fields 1.10.0 (trên ci 1.9.0) — dòng lcv_code của SR-18.1 nhận LP + 7 đến 18 chữ số (trước: đúng 18). Mã LCV của khách trên RSA VAC CI là LP + 7 chữ số (ví dụ LP5842266), ticket PROD mang LP + 18 chữ số, sheet AMS không ghi độ dài. Giữ nguyên hai chốt biên (không có chữ hoặc số đứng trước «lp», không có số đứng sau), đọc trên chữ đã fold_text; dòng tcqg_code (đúng 15 số) không đổi; câu hỏi lại vẫn không chứa mẫu (#2394). wf_ams_sr_18_1 đọc mã bằng chính mẫu của dòng này (một nguồn #2398).",
     "#2724 (SR-01.1 chuyển mã TCQG giữa hai mã khách hàng, VADS; spec ams-sr-01-1): W1-01 1.95.2 (trên ci 1.95.1) — một bảng đổi: ams_required_fields 1.11.0 (trên ci 1.10.0) thêm bốn dòng SR-01.1 (image = ảnh đính kèm; customer_code = mã khách hàng ĐÚNG, LP + 7 đến 18 số (như SR-18.1 #2730) đứng sau nhãn «mã KH đúng» / «cần gắn» / «nhận mã» cùng dòng; customer_code_other = mã khách hàng CÒN LẠI, đứng sau nhãn «mã KH còn lại» / «mã KH sai» / «cần gỡ» / «xoá» cùng dòng; tcqg_code = đúng 15 số, như SR-18.1). Chỉ có một mã, hoặc hai mã LP không có nhãn, thì trường thiếu nhãn báo thiếu và W1-01 hỏi lại Requester qua đường chung. Không đổi bước nào của W1-01.",
     "#2652 (SR-18.1 cập nhật thông tin khách tiêm / gỡ mã TCQG trên profile, VADS; spec ams-sr-18-1 bản 6, theo sheet AMS «Use case» dòng 63 và «Bước» 4/4.1/4.2): W1-01 1.94.0 (trên ci 1.93.0) — ba bảng đổi: ams_required_fields 1.9.0 thêm bốn dòng SR-18.1 riêng, đòi đủ cả bốn (image = ảnh đính kèm; lcv_code = LP + đúng 18 số; tcqg_code = đúng 15 số không nằm trong dãy số dài hơn; shop_code = mã shop 58xxx); ams_use_case_keywords 1.32.0 thêm năm dòng SR-18.1 (VADS, trọng số 3): hai từ khoá của sheet «gỡ mã TCQG trên profile KH» và «cập nhật thông tin khách tiêm», cộng ba dòng ngoài sheet để bắt đủ 5 ticket mẫu — «thông tin giám hộ» (VADS-34844), «đẩy … LSTC lên» (VADS-34855), «active lại mã KH» có none_of inactive khách hàng / vô hiệu hoá / ngừng hoạt động / khoá profile để yêu cầu inactive vẫn về SR-01.2 (VADS-34808); ams_use_case_fields 1.37.0 thêm dòng VADS · SR-18.1 monitor_only. Không đổi bước nào của W1-01: thiếu dữ liệu ⇒ W1-01 hỏi người yêu cầu một lần qua đường chung (Bước 8).",
@@ -2821,6 +2822,35 @@
           "project": ""
         },
         {
+          "use_case": "SR-01.2",
+          "all_of": [
+            "(?i)vô\\ hiệu\\ (?:hóa|hoá)",
+            "(?i)khách|\\bKH\\b|profile|hồ\\ sơ|\\bLP\\d"
+          ],
+          "none_of": [],
+          "weight": 3,
+          "project": "VADS"
+        },
+        {
+          "use_case": "SR-01.2",
+          "all_of": [
+            "(?i)ngừng\\ hoạt\\ động",
+            "(?i)khách|\\bKH\\b|profile|hồ\\ sơ|\\bLP\\d"
+          ],
+          "none_of": [],
+          "weight": 3,
+          "project": "VADS"
+        },
+        {
+          "use_case": "SR-01.2",
+          "all_of": [
+            "(?i)khóa\\ profile|khoá\\ profile"
+          ],
+          "none_of": [],
+          "weight": 3,
+          "project": "VADS"
+        },
+        {
           "use_case": "SR-04.1",
           "all_of": [
             "(?i)ẩn\\ lịch\\ sử\\ mua\\ hàng"
@@ -3061,9 +3091,9 @@
           ],
           "none_of": [
             "(?i)inactive\\ khách\\ hàng",
-            "(?i)vô\\ hiệu\\ ho[áa]",
+            "(?i)vô\\ hiệu\\ (?:hóa|hoá)",
             "(?i)ngừng\\ hoạt\\ động",
-            "(?i)khoá\\ profile"
+            "(?i)khóa\\ profile|khoá\\ profile"
           ],
           "weight": 3,
           "project": "VADS"
@@ -3799,7 +3829,7 @@
           "project": "TADS"
         }
       ],
-      "version": "1.32.0"
+      "version": "1.33.1"
     },
     {
       "columns": [
@@ -4259,9 +4289,18 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false
+        },
+        {
+          "project": "VADS",
+          "use_case": "SR-01.2",
+          "pl": "",
+          "epic": "",
+          "assignee": "",
+          "monitor_only": true,
+          "monitor_ams_required": false
         }
       ],
-      "version": "1.37.0"
+      "version": "1.38.0"
     },
     {
       "columns": [
@@ -5263,9 +5302,27 @@
           "source": "text",
           "ask": "Anh/chị bổ sung giúp em mã tiêm chủng quốc gia (15 số) cần chuyển",
           "tier": ""
+        },
+        {
+          "use_case": "SR-01.2",
+          "field": "image",
+          "label": "ảnh user đính kèm trên ticket",
+          "pattern": "",
+          "source": "image_attachment",
+          "ask": "Anh/chị đính kèm giúp em ảnh user gửi kèm yêu cầu (ảnh chụp màn hình hoặc chứng từ)",
+          "tier": ""
+        },
+        {
+          "use_case": "SR-01.2",
+          "field": "customer_code",
+          "label": "mã profile khách hàng (mã LP hoặc SĐT, cần ít nhất một)",
+          "pattern": "(?<![a-z0-9])lp\\d{7,18}(?!\\d)|(?<![\\d.\\-/:])(?:0|\\+?84) ?[35789](?: ?\\d){8}(?!\\d|[\\-/:]\\d|\\.\\d)",
+          "source": "text",
+          "ask": "Anh/chị bổ sung giúp em mã khách hàng Long Châu hoặc số điện thoại của khách cần xử lý",
+          "tier": ""
         }
       ],
-      "version": "1.11.0"
+      "version": "1.12.1"
     },
     {
       "name": "ams_line_evidence",
@@ -7651,7 +7708,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.95.2"
+      "version": "1.95.5"
     },
     {
       "data_classes": [

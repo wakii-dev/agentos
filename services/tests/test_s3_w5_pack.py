@@ -32,7 +32,6 @@ DRAFT = PACKS / "drafts" / PACK_FILE
 TENANT = "long_chau"
 AUTHOR_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs", "for_each"}
 HELD = "wf_ams_sr_01_1"
-SAME = "s02c_compare.reconciled.0._match == 'match'"
 PHONE_INPUT = "customer_phone"  # generated name of "SĐT KH" (config workflow_inputs.phrases)
 TEMPLATES = ROOT.parents[1] / "tmp"
 
@@ -97,7 +96,8 @@ def test_only_author_data_differs_from_the_generator_draft():
     # id (overlay `deploy: false`), as SR-13.1 in W2 — pinned by test_ams_2655_sr151_pack.py
     # #2652: so is SR-18.1 2.0.0 (test_ams_2652_sr181_pack.py)
     # #2724: so is SR-01.1 2.0.0 (test_ams_2724_sr011_pack.py)
-    replaced = {"wf_ams_sr_15_1", "wf_ams_sr_18_1", "wf_ams_sr_01_1"}
+    # #2746: so is SR-01.2 2.0.0 (test_ams_2746_sr012_pack.py)
+    replaced = {"wf_ams_sr_15_1", "wf_ams_sr_18_1", "wf_ams_sr_01_1", "wf_ams_sr_01_2"}
     for wf_id in (i for i in _ids() if i not in fragments | replaced):
         src = _wf(draft, wf_id)["definition"]["steps"]
         got = without_notice_gates(_wf(_pack(), wf_id)["definition"]["steps"])
@@ -153,27 +153,22 @@ def test_the_only_write_tools_are_the_approved_update_and_ticket_comments():
         "vac-person-lookup": "user"}  # #2652 SR-18.1: the ticket Monitor's own SSO (item_actor_sso)
 
 
-@pytest.mark.parametrize("wf_id", ("wf_ams_sr_01_1", "wf_ams_sr_01_2"))
-def test_the_rsa_update_follows_an_ams_approval(wf_id):
-    steps = {s["id"]: s for s in _wf(_pack(), wf_id)["definition"]["steps"]}
+def test_the_rsa_update_follows_an_ams_approval():
+    # #2746: SR-01.2 2.0.0 is hand-written and writes nothing (test_ams_2746_sr012_pack.py); SR-01.1 is the one with the update
+    steps = {s["id"]: s for s in _wf(_pack(), "wf_ams_sr_01_1")["definition"]["steps"]}
     updates = [s for s in steps.values()
                if s.get("skill_ref", {}).get("skill_id") == "mcp_rsa_update_customer"]
     assert updates
     assert updates[0]["depends_on"] == ["s03_approval"]
     assert steps["s03_approval"]["approver_role"] in set().union(*realm_roles().values())
-    if wf_id == "wf_ams_sr_01_1":  # #2724: its own guard (ready_to_write) and the two writes are pinned
-        # in test_ams_2724_sr011_pack.py; here only that every write waits for the same approval guard
-        for update in updates:
-            assert update["guard"].startswith(steps["s03_approval"]["guard"])
-        return
-    assert len(updates) == 1
+    # #2724: its own guard (ready_to_write) and the two writes are pinned in test_ams_2724_sr011_pack.py;
+    # here only that every write waits for the same approval guard
     for update in updates:
-        assert update["guard"] == steps["s03_approval"]["guard"] == SAME
-    assert steps["s02c_compare"]["params"]["keys"] == ["full_name_masked"]
-    assert steps["s02c_compare"]["inputs"] == {"left": ["${s01_get_customer.profile}"],
-                                               "right": ["${s02a_get_customer.profile}"]}
-
-
+        assert update["guard"].startswith(steps["s03_approval"]["guard"])
+def test_the_hand_written_sr_01_2_has_no_update_and_no_approval():
+    skills = {s["skill_ref"]["skill_id"] for s in _wf(_pack(), "wf_ams_sr_01_2")["definition"]["steps"]}
+    assert "mcp_rsa_update_customer" not in skills and "s03_approval" not in {
+        s["id"] for s in _wf(_pack(), "wf_ams_sr_01_2")["definition"]["steps"]}
 def test_deletions_and_the_tcqg_push_are_person_steps_that_never_auto_skip():
     held = set().union(*realm_roles().values())
     # #2465: SR-04.2 is no longer a person step — it inactivates through aegis after an AMS card
