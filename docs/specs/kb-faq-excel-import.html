@@ -226,6 +226,7 @@ GET /kb/faq/import-template → application/vnd.openxmlformats-officedocument.sp
       <li>(T-1) Chuỗi duyệt rỗng + nhập tệp ⇒ <code>candidate</code> không gắn bước (hàng chờ kiểu cũ), không bao giờ phát hành.</li>
       <li>(T-1) Khớp "Mục nguồn": gấp chữ cả hai phía (bỏ dấu, chữ thường, <code>›</code> / <code>&gt;</code> / <code>/</code> là dấu phân cách, gộp khoảng trắng); ưu tiên khớp nguyên đường dẫn, không có thì nhận mục DUY NHẤT có đường dẫn kết thúc bằng chuỗi đã nhập; không có hoặc nhiều mục ⇒ <code>section_not_found</code> (chi tiết nói rõ).</li>
       <li>(T-1) Một dòng bị từ chối lúc ghi ⇒ 422 <code>FAQ_IMPORT_ROW_REFUSED</code> kèm <code>line</code>, <code>reason</code>, rollback cả tệp.</li>
+      <li>(T-3) Ngoài danh sách file của mục "Song song": <code>contracts/openapi/agentos-core.yaml</code> + <code>contracts/generated/{ts/openapi.ts, python/openapi_models.py}</code>. Lý do: <code>test_kb_openapi_route_coverage</code> bắt mọi route <code>/kb*</code> phải có trong hợp đồng OpenAPI (ADR-0067), nên hai route mới bắt buộc phải khai. Chỉ THÊM (2 path, 6 schema có tên riêng để codegen không đánh số lại class khác); file sinh ra do <code>make contracts-gen</code>. Xung đột khi rebase: giữ mục của cả hai bên trong YAML rồi chạy lại <code>make contracts-gen</code>, như i18n.</li>
     </ul>
   </section>
 

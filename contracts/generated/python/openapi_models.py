@@ -8164,6 +8164,94 @@ class KbShorthandImportResult(BaseModel):
     dry_run: bool
 
 
+class KbFaqImportForm(BaseModel):
+    file: bytes
+    """
+    .xlsx or .csv, ≤ 2 MiB, ≤ 300 data rows.
+    """
+    document_id: Annotated[int, Field(ge=1)]
+    """
+    The ONE source document every row is added to.
+    """
+    dry_run: bool | None = True
+    """
+    true = preview only, nothing written.
+    """
+
+
+class KbFaqImportAction(StrEnum):
+    """
+    `new` = will be / was imported (Chờ duyệt) · `skip` = not imported, not an error · `error` = not imported.
+    """
+
+    new = 'new'
+    skip = 'skip'
+    error = 'error'
+
+
+class KbFaqImportRow(BaseModel):
+    line: int
+    """
+    Row number in the sheet (header = 1); for .csv the record number.
+    """
+    question: str
+    """
+    The question, cut to 120 characters.
+    """
+    action: KbFaqImportAction
+    reason: str | None
+    """
+    `missing_question` | `missing_answer` | `too_long` | `too_many_paraphrases` | `section_not_found` | `grounding_blocked` | `duplicate_existing` | `duplicate_in_file`; null on a `new` row.
+    """
+    detail: str | None
+    """
+    Vietnamese explanation (e.g. the number the grounding gate refused).
+    """
+    warnings: list[str]
+    """
+    `near_duplicate` on an applied row (never in a preview).
+    """
+    section_path: str | None
+    """
+    The resolved section path
+    """
+    faq_id: int | None
+    """
+    The created FAQ (apply only).
+    """
+
+
+class KbFaqImportSummary(BaseModel):
+    total: int
+    new: int
+    skip: int
+    error: int
+    warning: int
+    """
+    Rows carrying at least one warning.
+    """
+
+
+class KbFaqImportApplied(BaseModel):
+    created: int
+    faq_ids: list[int]
+
+
+class KbFaqImportResult(BaseModel):
+    document_id: int
+    filename: str
+    """
+    Sanitised basename of the upload.
+    """
+    dry_run: bool
+    summary: KbFaqImportSummary
+    rows: list[KbFaqImportRow]
+    applied: KbFaqImportApplied | None
+    """
+    Null on a dry run.
+    """
+
+
 class KbSynonymMineRequest(BaseModel):
     document_id: Annotated[int | None, Field(ge=0)] = 0
     """
