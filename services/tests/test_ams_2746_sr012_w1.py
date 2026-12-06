@@ -51,10 +51,11 @@ def test_an_lp_code_and_an_image_pass_the_gate_and_nothing_is_asked():
 @pytest.mark.parametrize("lp", [LP, LP18, "lp5842266"])
 def test_lp_with_7_to_18_digits_satisfies_the_code_branch(lp):
     assert _missing(_run(f"{lp} nhờ ngừng hoạt động profile")) == []
-@pytest.mark.parametrize("phone", [PHONE, "0912 345 678", "+84912345678", "+84 912 345 678", "84912345678"])
+@pytest.mark.parametrize("phone", [PHONE, "0912 345 678", "+84912345678", "+84 912 345 678", "84912345678", "0100000202", "010 000 0202"])
 def test_a_phone_alone_also_passes_the_gate_so_the_workflow_not_w1_asks_for_the_lp_code(phone):
     # Verified behaviour (OQ-10): ONE two-branch row passes when EITHER branch matches. A ticket with only a phone therefore
-    # goes through the W1 gate; wf_ams_sr_01_2 ends it with need_lp asking for the LP code (the aegis tool looks up by LP only, OQ-8).
+    # goes through the W1 gate; wf_ams_sr_01_2 (v2.1.0) looks up by phone via vac-person-lookup-by-phone.getVaccinePersonByPhone
+    # and resolves a single lcvId or returns need_lp when multiple family profiles share the phone (OQ-8).
     out = _run(f"{phone} - Tên Khách - nhờ vô hiệu hóa profile")
     assert out["complete"] == 1 and _missing(out) == [], (phone, out["missing_text"])
 def test_both_an_lp_code_and_a_phone_pass():
@@ -92,8 +93,11 @@ def test_red_when_the_sr012_rows_are_removed_nothing_is_gated():
     out = _check("[58184] Vô hiệu hóa", _form("Tên Khách"), attachments=[], rows=rows)
     assert out["has_rules"] == 0 and out["complete"] == 1  # no rows: the missing image and code are never asked
     assert _check("[58184] Vô hiệu hóa", _form("Tên Khách"), attachments=[])["complete"] == 0
-# ── routing: the three sheet phrases (VADS) ──────────────────────────────────────────────────────────────────────────────
+# ── routing: the four sheet phrases (VADS) ───────────────────────────────────────────────────────────────────────────────
 SHEET = {
+    "inactive KH": "[58184] Nhờ inactive KH",
+    "inactive profile khách hàng": "[58184] Nhờ inactive profile khách hàng",
+    "inactive khách hàng trên RSA Vaccine": "[58184] Nhờ inactive khách hàng trên RSA Vaccine",
     "vô hiệu hóa": "[58184] Nhờ vô hiệu hóa profile khách",
     "vô hiệu hoá": "[58184] Nhờ vô hiệu hoá profile khách",
     "ngừng hoạt động": "[58184] Profile của khách ngừng hoạt động",
@@ -102,10 +106,11 @@ SHEET = {
 }
 def _vads_rows():
     return [r for r in _rows("ams_use_case_keywords") if r["use_case"] == UC and r["project"] == "VADS"]
-def test_the_vads_sr012_keyword_rows_are_the_three_sheet_phrases_with_weight_3():
+def test_the_vads_sr012_keyword_rows_are_the_four_sheet_phrases_with_weight_3():
     vads = _vads_rows()
-    assert len(vads) == 3 and all(r["weight"] == 3 and not r["none_of"] for r in vads)
-    assert sorted(len(r["all_of"]) for r in vads) == [1, 2, 2]  # «khóa profile» is narrow alone; the other two need a customer context
+    assert len(vads) == 4 and all(r["weight"] == 3 for r in vads)
+    assert sum(1 for r in vads if r["none_of"]) == 1  # only the «inactive» row carries none_of (bị/đang inactive, active lại)
+    assert sorted(len(r["all_of"]) for r in vads) == [1, 2, 2, 2]  # «khóa profile» is narrow alone; the other three need a customer context
     # the two older project-wide rows stay as they were
     assert [r["all_of"] for r in _rows("ams_use_case_keywords") if r["use_case"] == UC and not r["project"]] == [
         ["(?i)inactive\\ khách\\ hàng"], ["(?i)gộp\\ mã\\ KH"]]
@@ -153,10 +158,10 @@ def test_sr012_is_monitor_first_like_sr181_and_keeps_its_route():
 def test_versions_follow_the_changed_tables_in_both_pack_files():
     pack = _pack()
     versions = {t["name"]: t["version"] for t in pack["tables"]}
-    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.12.1", "1.33.1", "1.38.0")
+    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.12.2", "1.33.2", "1.38.0")
     auth = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
     w01 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"]
-    assert w01 == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.95.5"
+    assert w01 == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.95.6"
 
 @pytest.mark.parametrize("stamp", ["05-08-2025 14:30", "09-12-2025 08:15", "03.12.2025 09:00", "07/08/2025", "2025-05-08 10:00"])
 def test_a_date_or_time_is_not_a_phone_so_a_ticket_without_a_customer_code_is_still_asked(stamp):
@@ -169,8 +174,11 @@ def test_tcqg_oa_and_shop_codes_do_not_satisfy_customer_code(code):
     assert _missing(_run(f"{code} - Tên Khách nhờ vô hiệu hóa profile")) == ["customer_code"]
 
 
-# ── review P2: the two broad phrases need a customer context ─────────────────────────────────────────────────────────────
+# ── review P2: the broad phrases need a customer context (and «inactive» skips passive/reactivation) ─────────────────────
 @pytest.mark.parametrize("text", [
+    "[58184] Nhờ inactive KH LP5842266",
+    "[58184] Nhờ inactive profile khách hàng LP5842266",
+    "[58184] Hỗ trợ inactive khách LP5842266 trên RSA Vaccine",
     "[58184] Nhờ vô hiệu hóa profile khách hàng LP5842266",
     "[58184] Khách hàng muốn ngừng hoạt động hồ sơ",
     "[58184] Nhờ khóa profile KH",
@@ -184,6 +192,10 @@ def test_phrase_with_a_customer_context_still_routes_to_sr012(text):
     "[58184] App RSA ngừng hoạt động từ sáng",
     "[58184] Nhờ vô hiệu hóa tài khoản nhân viên",
     "[58184] Vô hiệu hóa voucher đã phát",
+    "[58184] Nhờ inactive tài khoản nhân viên",
+    "[58184] Inactive voucher đã phát",
+    "[58107] Kiểm tra vì sao mã KH LP5842266 bị inactive",
+    "[58107] Hồ sơ khách LP5842266 đang inactive nhờ kiểm tra",
 ])
 def test_phrase_without_a_customer_context_does_not_route_to_sr012(text):
     use_case, scores = _route(text)

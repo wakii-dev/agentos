@@ -117,6 +117,17 @@
       "server_key": "vac-person-lookup",
       "token_strategy": "user",
       "transport": "aegis"
+    },
+    {
+      "allow_tools": [
+        "getVaccinePersonByPhone"
+      ],
+      "base_url": "http://mcp-mock-vac-person-lookup-by-phone.agentos.svc.cluster.local:8000/mcp/vac-person-lookup-by-phone",
+      "delegation_level": "L0",
+      "display_name": "Long Châu — tra người tiêm chủng theo SĐT",
+      "server_key": "vac-person-lookup-by-phone",
+      "token_strategy": "user",
+      "transport": "aegis"
     }
   ],
   "pack_id": "ams-w5-customer-vaccination-data",
@@ -1930,6 +1941,18 @@
       "version": "2.0.0"
     },
     {
+      "id": "wf_ams_sr_01_2",
+      "version": "2.1.0",
+      "status": "published",
+      "domain": "ams",
+      "name": "SR-01.2 - Inactive khách hàng",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl",
       "data_classes": [
         "customer_personal_data",
         "health_data",
@@ -1937,6 +1960,25 @@
         "ticket_attachment"
       ],
       "data_purpose": "Đọc ticket và tra khách hàng tiêm chủng Long Châu (RSA Vaccine) theo mã LP ghi trên ticket, bằng tài khoản của Monitor, chỉ để biết mã LP có trên hệ thống không và hồ sơ đang hoạt động hay đã inactive; chỉ lấy khoá người, mã LP và cờ hoạt động, không lấy tên, số điện thoại, ngày sinh hay giấy tờ, không gửi dữ liệu vào LLM ngoài công ty (Nghị định 13/2023, tối thiểu hoá); họ tên ghi trên ticket do người yêu cầu nhập chỉ được chép nguyên văn vào phiếu để AMS tự đối chiếu với ảnh; chỉ đọc, kiểm tra và phản hồi, không ghi RSA, không sửa dữ liệu khách.",
+      "description": "Use case «Inactive Khách hàng» (SR-01.2, phạm vi kiểm tra và phản hồi): ticket đã đủ mã khách hàng (mã LP hoặc SĐT, ít nhất một) và ảnh (cổng W1-01, thiếu ⇒ hỏi requester một lần, Bước 8); Bước 4.1 nếu có 1 mã LP thì tra thẳng RSA Vaccine theo mã LP bằng SSO của Monitor (chỉ đọc); nếu chỉ có 1 SĐT thì tra theo SĐT (vac-person-lookup-by-phone) để lấy mã LP duy nhất rồi tra tiếp trạng thái hoạt động (nếu SĐT gắn nhiều hồ sơ gia đình ⇒ xin 1 mã LP). Bước 4.2 dựng ảnh bảng kết quả (không phải ảnh chụp màn hình). Có hồ sơ và đang hoạt động ⇒ một bàn giao sang WF-W1-02: PL Vaccine, Epic VADS-998, đội RSA Vaccine, ảnh, ghi chú cho dự án, họ tên ghi trên ticket và tên ảnh để AMS tự đối chiếu, báo requester «khớp»; đã inactive hoặc không tìm thấy khách ⇒ PL Vaccine chỉ phân loại + báo requester lý do (Bước 8). Lỗi đọc, thiếu thông tin hoặc thiếu Monitor ⇒ dừng cho người xem. Workflow không ghi RSA, không tự ghi Jira, không có bước duyệt riêng.",
+      "intent": {
+        "examples": [
+          "inactive khách hàng",
+          "vô hiệu hoá profile khách hàng trên RSA Vaccine",
+          "khoá profile khách hàng tiêm chủng",
+          "ngừng hoạt động mã khách hàng LP",
+          "kiểm tra mã LP khách hàng có đang hoạt động không để inactive",
+          "hỗ trợ inactive khách hàng kèm ảnh minh chứng",
+          "kiểm tra khách hàng theo mã LP đã inactive chưa",
+          "khách hàng tiêm chủng cần inactive profile, đã có ảnh và mã LP"
+        ],
+        "negative_examples": [
+          "cập nhật mã TCQG sang đúng profile khách hàng",
+          "gỡ mã TCQG trên profile khách hàng",
+          "xoá lịch sử mũi tiêm của KH",
+          "khoá tài khoản IAM của nhân viên nghỉ việc"
+        ]
+      },
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -2007,13 +2049,13 @@
           },
           {
             "advanced": false,
-            "handoff_carried": true,
             "label": "Mã tệp ảnh minh chứng trên ticket",
             "name": "attachment_id",
             "note": "Tuỳ chọn. Có ⇒ coi như ticket đã có ảnh và AMS xem ảnh có mã tệp này khi duyệt; không có ⇒ ảnh đính kèm trên ticket.",
             "pattern": "^[1-9][0-9]{0,19}$",
             "required": false,
-            "type": "string"
+            "type": "string",
+            "handoff_carried": true
           },
           {
             "advanced": true,
@@ -2125,13 +2167,13 @@
           },
           {
             "advanced": false,
-            "handoff_carried": true,
             "label": "Mã LP của khách hàng",
             "max_length": 64,
             "name": "customer_code",
             "note": "Tuỳ chọn. Có ⇒ dùng; không có ⇒ đọc mã LP trên ticket (đúng một mã) theo bảng dữ liệu bắt buộc của W1. Chỉ mã LP, không họ tên, không SĐT.",
             "required": false,
-            "type": "string"
+            "type": "string",
+            "handoff_carried": true
           },
           {
             "advanced": true,
@@ -2180,13 +2222,13 @@
           },
           {
             "advanced": true,
-            "handoff_carried": true,
             "handoff_only": true,
             "label": "Thông tin mũi tiêm cần cập nhật",
             "name": "dose_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "type": "string"
+            "type": "string",
+            "handoff_carried": true
           },
           {
             "advanced": true,
@@ -2362,7 +2404,8 @@
         ],
         "mcp_server_strategies": {
           "jira-requester-read": "skill_owner_secret",
-          "vac-person-lookup": "item_actor_sso"
+          "vac-person-lookup": "item_actor_sso",
+          "vac-person-lookup-by-phone": "item_actor_sso"
         },
         "name": "SR-01.2 - Inactive khách hàng",
         "result_steps": [
@@ -2383,8 +2426,8 @@
             "step": "s02a_detect",
             "value_labels": {
               "check_id": {
-                "already_inactive": "Mã LP đã inactive trên hệ thống",
                 "matched": "Mã LP có trên hệ thống và đang hoạt động",
+                "already_inactive": "Mã LP đã inactive trên hệ thống",
                 "missing_info": "Ticket thiếu thông tin",
                 "need_lp": "Ticket chưa có đúng một mã LP",
                 "no_customer": "Không tìm thấy khách",
@@ -2400,9 +2443,9 @@
               "proof_note"
             ],
             "labels": {
-              "proof_note": "Họ tên ghi trên ticket và ảnh (để đối chiếu)",
+              "ticket_note": "Ghi chú cho dự án",
               "reply_text": "Phản hồi requester",
-              "ticket_note": "Ghi chú cho dự án"
+              "proof_note": "Họ tên ghi trên ticket và ảnh (để đối chiếu)"
             },
             "step": "s02d_ticket_text"
           },
@@ -2511,11 +2554,18 @@
             "type": "ai_generated"
           },
           {
+            "id": "s00b_ticket_facts",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#1",
+            "title": "Mã LP và họ tên ghi trên ticket (đúng mẫu và đúng chữ của dòng mã khách hàng của cổng ams_required_fields, tìm theo tên trường, một nguồn #2398; họ tên chỉ khi ticket ghi dạng «LP… - Họ tên», chép nguyên văn), tên ảnh, Monitor, danh sách tra một dòng chỉ khi đủ dữ liệu và có Monitor",
             "depends_on": [
               "s00a_jira_get_issue",
               "s00r_required"
             ],
-            "id": "s00b_ticket_facts",
             "inputs": {
               "rows": [
                 {
@@ -2562,15 +2612,39 @@
                 },
                 {
                   "as": "other_hits",
-                  "expr": "[m for i, m in enumerate(col['cc_all']) if col['lp_raw'][i] == '']"
+                  "expr": "[] if len(col['lp_hits']) > 0 else [m for i, m in enumerate(col['cc_all']) if col['lp_raw'][i] == '']"
+                },
+                {
+                  "as": "phone_norm",
+                  "expr": "[('0' + d[2:]) if len(d) == 11 and regex_match(d, '^84[135789][0-9]{8}$') else d for d in [text_replace(text_replace(text_replace(text_replace(m, ' ', ''), '-', ''), '.', ''), '+', '') for m in col['other_hits']]]"
+                },
+                {
+                  "as": "phone_hits",
+                  "expr": "[p for i, p in enumerate(col['phone_norm']) if regex_match(p, '^0[135789][0-9]{8}$') and p not in col['phone_norm'][:i]]"
                 },
                 {
                   "as": "pv_cc",
                   "expr": "text_replace(fold_text(regex_extract(cell_text(col['cc_typed']), '^ *(.*?) *$', 1)), ' ', '')"
                 },
                 {
+                  "as": "pv_phone_d",
+                  "expr": "text_replace(text_replace(text_replace(col['pv_cc'], '-', ''), '.', ''), '+', '')"
+                },
+                {
+                  "as": "pv_phone_norm",
+                  "expr": "('0' + col['pv_phone_d'][2:]) if len(col['pv_phone_d']) == 11 and regex_match(col['pv_phone_d'], '^84[135789][0-9]{8}$') else col['pv_phone_d']"
+                },
+                {
+                  "as": "pv_is_phone",
+                  "expr": "1 if regex_match(col['pv_phone_norm'], '^0[135789][0-9]{8}$') else 0"
+                },
+                {
                   "as": "cc_list",
-                  "expr": "[col['pv_cc']] if col['pv_cc'] != '' else col['lp_hits']"
+                  "expr": "([] if col['pv_is_phone'] == 1 else [col['pv_cc']]) if col['pv_cc'] != '' else col['lp_hits']"
+                },
+                {
+                  "as": "phone_list",
+                  "expr": "([col['pv_phone_norm']] if col['pv_is_phone'] == 1 else []) if col['pv_cc'] != '' else col['phone_hits']"
                 },
                 {
                   "as": "cc",
@@ -2579,6 +2653,14 @@
                 {
                   "as": "cc_ok",
                   "expr": "1 if regex_match(col['cc'], '^LP[0-9]{7,18}$') else 0"
+                },
+                {
+                  "as": "phone",
+                  "expr": "col['phone_list'][0] if col['cc_ok'] == 0 and len(col['cc_list']) == 0 and len(col['phone_list']) == 1 else ''"
+                },
+                {
+                  "as": "phone_ok",
+                  "expr": "1 if col['phone'] != '' else 0"
                 },
                 {
                   "as": "cc_idx",
@@ -2590,11 +2672,11 @@
                 },
                 {
                   "as": "lp_note",
-                  "expr": "'' if col['cc_ok'] == 1 or col['cc_row_present'] == 0 else ('mã LP của khách (ticket có nhiều mã LP, cần đúng một mã)' if len(col['cc_list']) > 1 else 'mã LP của khách (ticket chỉ có SĐT hoặc mã chưa đúng dạng LP, cần mã LP)' if len(col['other_hits']) > 0 or col['pv_cc'] != '' else 'mã LP của khách')"
+                  "expr": "'' if col['cc_ok'] == 1 or col['phone_ok'] == 1 or col['cc_row_present'] == 0 else ('mã LP của khách (ticket có nhiều mã LP, cần đúng một mã)' if len(col['cc_list']) > 1 else 'mã LP của khách (ticket có nhiều SĐT, cần đúng một mã LP)' if len(col['phone_list']) > 1 else 'mã LP của khách (mã chưa đúng dạng LP hoặc SĐT, cần mã LP)' if col['pv_cc'] != '' else 'mã LP của khách')"
                 },
                 {
                   "as": "complete",
-                  "expr": "1 if col['gate_complete'] == 1 and col['cc_ok'] == 1 else 0"
+                  "expr": "1 if col['gate_complete'] == 1 and (col['cc_ok'] == 1 or col['phone_ok'] == 1) else 0"
                 },
                 {
                   "as": "missing_text",
@@ -2610,19 +2692,31 @@
                 },
                 {
                   "as": "pre_stop",
-                  "expr": "'read_failed' if col['ticket_unread'] == 1 else 'need_lp' if col['gate_complete'] == 1 and col['cc_ok'] == 0 else 'missing_info' if col['complete'] == 0 else 'no_monitor' if col['has_monitor'] == 0 else ''"
+                  "expr": "'read_failed' if col['ticket_unread'] == 1 else 'need_lp' if col['gate_complete'] == 1 and col['cc_ok'] == 0 and col['phone_ok'] == 0 else 'missing_info' if col['complete'] == 0 else 'no_monitor' if col['has_monitor'] == 0 else ''"
                 },
                 {
                   "as": "ready",
                   "expr": "0 if col['pre_stop'] else 1"
                 },
                 {
+                  "as": "need_phone_lookup",
+                  "expr": "1 if col['ready'] == 1 and col['phone_ok'] == 1 else 0"
+                },
+                {
+                  "as": "phone_lookup",
+                  "expr": "[{'mobile_phone': col['phone'], 'monitor_email': col['monitor_email']}] if col['need_phone_lookup'] == 1 else []"
+                },
+                {
                   "as": "lookup",
-                  "expr": "[{'lcv_id': col['cc'], 'monitor_email': col['monitor_email']}] if col['ready'] == 1 else []"
+                  "expr": "[{'lcv_id': col['cc'], 'monitor_email': col['monitor_email']}] if col['ready'] == 1 and col['cc_ok'] == 1 else []"
+                },
+                {
+                  "as": "name_anchor",
+                  "expr": "col['cc'] if col['cc_ok'] == 1 else (text_replace(col['other_hits'][0], '+', '\\\\+') if col['phone_ok'] == 1 and len(col['other_hits']) > 0 else '')"
                 },
                 {
                   "as": "name_raw",
-                  "expr": "regex_extract(col['ticket_raw'], '(?i)' + col['cc'] + '\\\\s*[-–—]\\\\s*((?-i:(?:[A-ZĐÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸ][^\\\\s|*0-9,;()@\\\\[\\\\]{}:+~!?#]* ?){1,6}))', 1) if col['cc_ok'] == 1 else ''"
+                  "expr": "regex_extract(col['ticket_raw'], '(?i)' + col['name_anchor'] + '\\\\s*[-–—]\\\\s*((?-i:(?:[A-ZĐÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸ][^\\\\s|*0-9,;()@\\\\[\\\\]{}:+~!?#]* ?){1,6}))', 1) if col['name_anchor'] != '' else ''"
                 },
                 {
                   "as": "ticket_name",
@@ -2633,53 +2727,148 @@
                   "expr": "join_text([cell_text(map_value('filename', a, '')) for a in (col['attachments'] or []) if a and (regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^image/') or regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](png|jpe?g|gif|webp|heic|bmp)$')) and (cell_text(col['attachment_typed']) == '' or cell_text(map_value('id', a, '')) == cell_text(col['attachment_typed']))], ', ')[:200]"
                 }
               ]
-            },
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#1",
-            "title": "Mã LP và họ tên ghi trên ticket (đúng mẫu và đúng chữ của dòng mã khách hàng của cổng ams_required_fields, tìm theo tên trường, một nguồn #2398; họ tên chỉ khi ticket ghi dạng «LP… - Họ tên», chép nguyên văn), tên ảnh, Monitor, danh sách tra một dòng chỉ khi đủ dữ liệu và có Monitor",
-            "type": "ai_generated"
+            }
           },
           {
+            "id": "s00p_get_person_by_phone",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "mcp_vac_person_lookup_by_phone_get_vaccine_person_by_phone",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#2",
+            "title": "Bước 4.1a: khi ticket chỉ có SĐT (chưa có mã LP), tra khách trên RSA Vaccine theo SĐT bằng phiên SSO của Monitor để lấy mã LP duy nhất (chỉ đọc, không trả họ tên/SĐT/ngày sinh)",
             "depends_on": [
               "s00b_ticket_facts"
             ],
+            "guard": "s00b_ticket_facts.rows_derived.0.need_phone_lookup == 1",
             "for_each": {
               "actor_from": "${cust.monitor_email}",
               "as": "cust",
               "max_items": 1,
               "on_item_error": "continue",
-              "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
+              "over": "${s00b_ticket_facts.rows_derived.0.phone_lookup}"
             },
-            "guard": "s00b_ticket_facts.rows_derived.0.ready == 1",
-            "id": "s01a_get_person_by_lcv",
             "params": {
-              "lcv_id": "${cust.lcv_id}"
+              "mobile_phone": "${cust.mobile_phone}"
+            }
+          },
+          {
+            "id": "s00q_phone_resolved",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
             },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#2",
+            "title": "Bước 4.1a: hợp nhất mã LP từ ticket hoặc kết quả tra theo SĐT (1 mã LP ⇒ gọi tiếp getVaccinePersonByLcvId lấy isActive; 0 hồ sơ ⇒ no_customer; >= 2 mã LP dùng chung SĐT ⇒ need_lp xin đúng 1 mã LP; lỗi tra ⇒ read_failed)",
+            "depends_on": [
+              "s00b_ticket_facts",
+              "s00p_get_person_by_phone"
+            ],
+            "inputs": {
+              "rows": [
+                {
+                  "cc": "${s00b_ticket_facts.rows_derived.0.cc}",
+                  "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
+                  "need_phone_lookup": "${s00b_ticket_facts.rows_derived.0.need_phone_lookup}",
+                  "p_count": "${s00p_get_person_by_phone.count?}",
+                  "p_failed": "${s00p_get_person_by_phone.failed?}",
+                  "p_lcv": "${s00p_get_person_by_phone.items.0.lcvId?}",
+                  "p_members": "${s00p_get_person_by_phone.items.0.members?}",
+                  "p_person": "${s00p_get_person_by_phone.items.0.personId?}",
+                  "p_status": "${s00p_get_person_by_phone.report.0.status?}",
+                  "pre_stop": "${s00b_ticket_facts.rows_derived.0.pre_stop}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "phone_ok",
+                  "expr": "1 if col['p_count'] == 1 and col['p_failed'] == 0 and col['p_status'] == 'succeeded' else 0"
+                },
+                {
+                  "as": "raw_lcvs",
+                  "expr": "[upper_text(text_replace(cell_text(x), ' ', '')) for x in ([col['p_lcv']] + [map_value('lcvId', m, '') for m in (col['p_members'] or []) if m]) if text_replace(cell_text(x), ' ', '') != '']"
+                },
+                {
+                  "as": "phone_lcvs",
+                  "expr": "[c for i, c in enumerate(col['raw_lcvs']) if c not in col['raw_lcvs'][:i]]"
+                },
+                {
+                  "as": "phone_found",
+                  "expr": "1 if col['phone_ok'] == 1 and (cell_text(col['p_person']) != '' or len(col['phone_lcvs']) > 0) else 0"
+                },
+                {
+                  "as": "phone_cc",
+                  "expr": "col['phone_lcvs'][0] if col['phone_found'] == 1 and len(col['phone_lcvs']) == 1 and regex_match(col['phone_lcvs'][0], '^LP[0-9]{7,18}$') else ''"
+                },
+                {
+                  "as": "pre_stop_resolved",
+                  "expr": "col['pre_stop'] if col['need_phone_lookup'] == 0 else ('read_failed' if col['phone_ok'] == 0 else 'no_customer' if col['phone_found'] == 0 else 'need_lp' if len(col['phone_lcvs']) > 1 else 'read_failed' if col['phone_cc'] == '' else '')"
+                },
+                {
+                  "as": "resolved_cc",
+                  "expr": "col['phone_cc'] if col['need_phone_lookup'] == 1 else col['cc']"
+                },
+                {
+                  "as": "lcv_ready",
+                  "expr": "1 if col['pre_stop_resolved'] == '' and col['resolved_cc'] != '' else 0"
+                },
+                {
+                  "as": "lcv_lookup",
+                  "expr": "[{'lcv_id': col['resolved_cc'], 'monitor_email': col['monitor_email']}] if col['lcv_ready'] == 1 else []"
+                }
+              ]
+            }
+          },
+          {
+            "id": "s01a_get_person_by_lcv",
+            "type": "ai_generated",
             "skill_ref": {
               "skill_id": "mcp_vac_person_lookup_get_vaccine_person_by_lcv_id",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#2",
             "title": "Bước 4.1: tra khách trên RSA Vaccine theo mã LP (chỉ đọc, chỉ lấy mã LP và trạng thái hoạt động) bằng phiên SSO của Monitor",
-            "type": "ai_generated"
+            "depends_on": [
+              "s00q_phone_resolved"
+            ],
+            "guard": "s00q_phone_resolved.rows_derived.0.lcv_ready == 1",
+            "for_each": {
+              "actor_from": "${cust.monitor_email}",
+              "as": "cust",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s00q_phone_resolved.rows_derived.0.lcv_lookup}"
+            },
+            "params": {
+              "lcv_id": "${cust.lcv_id}"
+            }
           },
           {
+            "id": "s01b_customer_facts",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#2",
+            "title": "Bước 4.1: mã LP và trạng thái hoạt động (isActive) của khách trên hệ thống so với mã LP trên ticket; kết luận matched / already_inactive / no_customer / read_failed + các dừng của phần đọc ticket; không đọc họ tên, SĐT, ngày sinh từ hệ thống",
             "depends_on": [
-              "s00b_ticket_facts",
+              "s00q_phone_resolved",
               "s01a_get_person_by_lcv"
             ],
-            "id": "s01b_customer_facts",
             "inputs": {
               "rows": [
                 {
-                  "cc": "${s00b_ticket_facts.rows_derived.0.cc}",
+                  "cc": "${s00q_phone_resolved.rows_derived.0.resolved_cc}",
                   "count": "${s01a_get_person_by_lcv.count?}",
                   "failed": "${s01a_get_person_by_lcv.failed?}",
                   "issue_key": "${issue_key}",
-                  "pre_stop": "${s00b_ticket_facts.rows_derived.0.pre_stop}",
+                  "pre_stop": "${s00q_phone_resolved.rows_derived.0.pre_stop_resolved}",
                   "rsa_active": "${s01a_get_person_by_lcv.items.0.isActive?}",
                   "rsa_lcv": "${s01a_get_person_by_lcv.items.0.lcvId?}",
                   "rsa_person": "${s01a_get_person_by_lcv.items.0.personId?}",
@@ -2739,40 +2928,40 @@
                   "expr": "[{'rows': col['evidence_rows'], 'header': [{'key': col['issue_key'], 'overall': col['overall']}], 'key': col['issue_key']}] if col['verdict'] in ['matched', 'already_inactive'] else []"
                 }
               ]
-            },
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#2",
-            "title": "Bước 4.1: mã LP và trạng thái hoạt động (isActive) của khách trên hệ thống so với mã LP trên ticket; kết luận matched / already_inactive / no_customer / read_failed + các dừng của phần đọc ticket; không đọc họ tên, SĐT, ngày sinh từ hệ thống",
-            "type": "ai_generated"
+            }
           },
           {
+            "id": "s02a_detect",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#2",
+            "title": "Kết luận tất định (Bước 4.1 → Bước 5 / Bước 8)",
             "depends_on": [
               "s01b_customer_facts"
             ],
-            "id": "s02a_detect",
             "inputs": {
               "facts": "${s01b_customer_facts.rows_derived}"
             },
             "params": {
               "rules": [
                 {
+                  "id": "missing_info",
+                  "reason": "Ticket chưa đủ mã khách hàng (mã LP hoặc SĐT) hoặc ảnh.",
+                  "severity": "info",
                   "conditions": [
                     {
                       "column": "verdict",
                       "op": "==",
                       "value": "missing_info"
                     }
-                  ],
-                  "id": "missing_info",
-                  "reason": "Ticket chưa đủ mã khách hàng (mã LP hoặc SĐT) hoặc ảnh.",
-                  "severity": "info"
+                  ]
                 },
                 {
                   "id": "need_lp",
-                  "reason": "Ticket đã có mã khách hàng nhưng chưa có đúng một mã LP (chỉ có SĐT, mã chưa đúng dạng LP hoặc ghi nhiều mã LP); chưa tra, nhờ requester bổ sung một mã LP.",
+                  "reason": "Ticket chưa có đúng một mã LP (nhiều mã LP, nhiều SĐT, hoặc SĐT gắn nhiều hồ sơ gia đình); nhờ requester bổ sung đúng một mã LP.",
                   "severity": "info",
                   "conditions": [
                     {
@@ -2783,87 +2972,87 @@
                   ]
                 },
                 {
+                  "id": "no_monitor",
+                  "reason": "Ticket chưa có Monitor để tra khách trên hệ thống tiêm chủng.",
+                  "severity": "info",
                   "conditions": [
                     {
                       "column": "verdict",
                       "op": "==",
                       "value": "no_monitor"
                     }
-                  ],
-                  "id": "no_monitor",
-                  "reason": "Ticket chưa có Monitor để tra khách trên hệ thống tiêm chủng.",
-                  "severity": "info"
+                  ]
                 },
                 {
+                  "id": "read_failed",
+                  "reason": "Chưa đọc được dữ liệu cần thiết (ticket hoặc hồ sơ khách tiêm chủng); không kết luận gì về khách.",
+                  "severity": "info",
                   "conditions": [
                     {
                       "column": "verdict",
                       "op": "==",
                       "value": "read_failed"
                     }
-                  ],
-                  "id": "read_failed",
-                  "reason": "Chưa đọc được dữ liệu cần thiết (ticket hoặc hồ sơ khách tiêm chủng); không kết luận gì về khách.",
-                  "severity": "info"
+                  ]
                 },
                 {
+                  "id": "no_customer",
+                  "reason": "Hệ thống tiêm chủng không có khách theo mã LP trên ticket.",
+                  "severity": "info",
                   "conditions": [
                     {
                       "column": "verdict",
                       "op": "==",
                       "value": "no_customer"
                     }
-                  ],
-                  "id": "no_customer",
-                  "reason": "Hệ thống tiêm chủng không có khách theo mã LP trên ticket.",
-                  "severity": "info"
+                  ]
                 },
                 {
+                  "id": "already_inactive",
+                  "reason": "Khách theo mã LP trên ticket có trên hệ thống tiêm chủng và đã ở trạng thái inactive.",
+                  "severity": "info",
                   "conditions": [
                     {
                       "column": "verdict",
                       "op": "==",
                       "value": "already_inactive"
                     }
-                  ],
-                  "id": "already_inactive",
-                  "reason": "Khách theo mã LP trên ticket có trên hệ thống tiêm chủng và đã ở trạng thái inactive.",
-                  "severity": "info"
+                  ]
                 },
                 {
+                  "id": "matched",
+                  "reason": "Khách theo mã LP trên ticket có trên hệ thống tiêm chủng và đang hoạt động.",
+                  "severity": "info",
                   "conditions": [
                     {
                       "column": "verdict",
                       "op": "==",
                       "value": "matched"
                     }
-                  ],
-                  "id": "matched",
-                  "reason": "Khách theo mã LP trên ticket có trên hệ thống tiêm chủng và đang hoạt động.",
-                  "severity": "info"
+                  ]
                 }
               ]
-            },
-            "skill_ref": {
-              "skill_id": "rule_table_decision",
-              "version": "1.1.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#2",
-            "title": "Kết luận tất định (Bước 4.1 → Bước 5 / Bước 8)",
-            "type": "ai_generated"
+            }
           },
           {
+            "id": "s02c_evidence",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#3",
+            "title": "Ảnh bằng chứng Bước 4.2 từ kết quả tra (không phải ảnh chụp màn hình; chỉ mã LP, trạng thái hoạt động và kết luận, không tên, SĐT, ngày sinh); dựng ảnh lỗi thì bỏ ảnh, vẫn bàn giao",
             "depends_on": [
               "s01b_customer_facts"
             ],
+            "guard": "s01b_customer_facts.rows_derived.0.verdict in ['matched', 'already_inactive']",
             "for_each": {
               "as": "job",
               "max_items": 1,
               "on_item_error": "continue",
               "over": "${s01b_customer_facts.rows_derived.0.evidence_job}"
             },
-            "guard": "s01b_customer_facts.rows_derived.0.verdict in ['matched', 'already_inactive']",
-            "id": "s02c_evidence",
             "inputs": {
               "filename": "vac-customer-check-${run_id}.png",
               "header": "${job.header}",
@@ -2910,16 +3099,17 @@
                   "label": "Kết luận"
                 }
               ]
-            },
-            "skill_ref": {
-              "skill_id": "table_evidence_image",
-              "version": "1.1.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#3",
-            "title": "Ảnh bằng chứng Bước 4.2 từ kết quả tra (không phải ảnh chụp màn hình; chỉ mã LP, trạng thái hoạt động và kết luận, không tên, SĐT, ngày sinh); dựng ảnh lỗi thì bỏ ảnh, vẫn bàn giao",
-            "type": "ai_generated"
+            }
           },
           {
+            "id": "s02d_ticket_text",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#3",
+            "title": "Ghi chú cho dự án (Bước 5 «Comment»), câu phản hồi requester (Bước 8), dòng cho phiếu duyệt (họ tên ghi trên ticket nguyên văn + tên ảnh, để đối chiếu), danh sách ảnh bằng chứng và lý do dừng theo từng kết luận; need_lp (ticket chỉ có SĐT hoặc nhiều mã LP) ⇒ xin requester một mã LP qua W1-02 (assignee = requester, confirmed = false, không PL, không giao đội)",
             "depends_on": [
               "s02a_detect",
               "s02c_evidence",
@@ -2927,7 +3117,6 @@
               "s00b_ticket_facts",
               "s00a_jira_get_issue"
             ],
-            "id": "s02d_ticket_text",
             "inputs": {
               "rows": [
                 {
@@ -2966,6 +3155,10 @@
                   "expr": "'rsa_vaccine' if col['is_matched'] == 1 else ''"
                 },
                 {
+                  "as": "epic",
+                  "expr": "'VADS-998' if col['is_matched'] == 1 else ''"
+                },
+                {
                   "as": "requester_user",
                   "expr": "regex_extract(cell_text(col['reporter_name']), '^ *([A-Za-z0-9._-]{2,64}) *$', 1)"
                 },
@@ -2987,7 +3180,7 @@
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "map_value(col['verdict'], {'matched': 'Hệ thống có khách hàng ứng với mã ghi trên ticket và hồ sơ đang hoạt động.', 'already_inactive': 'Hồ sơ này đã inactive từ trước nên không cần inactive lại.', 'no_customer': 'Chưa có khách hàng nào ứng với mã trên ticket.', 'need_lp': 'Cần một mã LP của khách cần xử lý (ticket chưa ghi mã LP, mã chưa đúng dạng LP hoặc ghi nhiều mã). Nhờ anh/chị bổ sung đúng một mã LP trên ticket giúp em.'}, '')"
+                  "expr": "map_value(col['verdict'], {'matched': 'Hệ thống có khách hàng ứng với mã ghi trên ticket và hồ sơ đang hoạt động.', 'already_inactive': 'Hồ sơ này đã inactive từ trước nên không cần inactive lại.', 'no_customer': 'Chưa có khách hàng nào ứng với mã trên ticket.', 'need_lp': 'Cần một mã LP của khách cần xử lý (số điện thoại trên ticket gắn với nhiều hồ sơ khách hàng, hoặc ticket ghi nhiều mã / chưa đúng dạng mã LP). Nhờ anh/chị bổ sung đúng một mã LP trên ticket giúp em.'}, '')"
                 },
                 {
                   "as": "reply_action",
@@ -3018,43 +3211,43 @@
                   "expr": "'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Kiểm tra rồi chạy lại.' if col['verdict'] == 'read_failed' and col['ticket_unread'] == 1 else map_value(col['verdict'], {'missing_info': 'Ticket chưa đủ thông tin để tra khách (còn thiếu: ' + cell_text(col['missing_text']) + '). Cần requester bổ sung trên ticket rồi chạy lại.', 'no_monitor': 'Ticket chưa có Monitor để tra khách trên hệ thống tiêm chủng. Gắn Monitor cho ticket rồi chạy lại.', 'read_failed': 'Chưa đọc được hồ sơ khách trên hệ thống tiêm chủng (lỗi hệ thống) hoặc kết quả tra không rõ trạng thái hoạt động. Không kết luận gì về khách; kiểm tra rồi chạy lại.'}, '')"
                 }
               ]
-            },
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#3",
-            "title": "Ghi chú cho dự án (Bước 5 «Comment»), câu phản hồi requester (Bước 8), dòng cho phiếu duyệt (họ tên ghi trên ticket nguyên văn + tên ảnh, để đối chiếu), danh sách ảnh bằng chứng và lý do dừng theo từng kết luận; need_lp (ticket chỉ có SĐT hoặc nhiều mã LP) ⇒ xin requester một mã LP qua W1-02 (assignee = requester, confirmed = false, không PL, không giao đội)",
-            "type": "ai_generated"
+            }
           },
           {
-            "degrade_when_skipped": {
-              "cases": [
-                {
-                  "reason": "${s02d_ticket_text.rows_derived.0.stop_reason}",
-                  "review": "missing_info",
-                  "when": "s02d_ticket_text.rows_derived.0.verdict == 'missing_info'"
-                },
-                {
-                  "reason": "${s02d_ticket_text.rows_derived.0.stop_reason}",
-                  "review": "no_monitor",
-                  "when": "s02d_ticket_text.rows_derived.0.verdict == 'no_monitor'"
-                },
-                {
-                  "reason": "${s02d_ticket_text.rows_derived.0.stop_reason}",
-                  "review": "read_failed",
-                  "when": "s02d_ticket_text.rows_derived.0.verdict == 'read_failed'"
-                }
-              ],
-              "reason": "Chưa đủ căn cứ để kết luận hoặc chuyển ticket; cần người xem."
+            "id": "s02e_handoff",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
             },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#3",
+            "title": "Một bàn giao sang WF-W1-02 cho mọi kết luận có hồ sơ hoặc không có khách: có hồ sơ và đang hoạt động ⇒ PL Vaccine, đội RSA Vaccine, ảnh, ghi chú cho dự án, báo requester; đã inactive / không có khách ⇒ PL Vaccine chỉ để phân loại (pl_classify_only, không giao đội) và phản hồi requester (reply_only). W1-02 tự chuyển W1-04; ticket chỉ có SĐT hoặc nhiều mã LP (need_lp) ⇒ cùng bàn giao nhưng không PL, không đội: assignee = requester, confirmed = false, xin requester một mã LP (khuôn need_info của SR-01.1)",
             "depends_on": [
               "s02d_ticket_text",
               "s00v_requester_version",
               "s00a_jira_get_issue"
             ],
             "guard": "s02d_ticket_text.rows_derived.0.verdict in ['matched', 'already_inactive', 'no_customer', 'need_lp']",
-            "id": "s02e_handoff",
+            "degrade_when_skipped": {
+              "reason": "Chưa đủ căn cứ để kết luận hoặc chuyển ticket; cần người xem.",
+              "cases": [
+                {
+                  "when": "s02d_ticket_text.rows_derived.0.verdict == 'missing_info'",
+                  "reason": "${s02d_ticket_text.rows_derived.0.stop_reason}",
+                  "review": "missing_info"
+                },
+                {
+                  "when": "s02d_ticket_text.rows_derived.0.verdict == 'no_monitor'",
+                  "reason": "${s02d_ticket_text.rows_derived.0.stop_reason}",
+                  "review": "no_monitor"
+                },
+                {
+                  "when": "s02d_ticket_text.rows_derived.0.verdict == 'read_failed'",
+                  "reason": "${s02d_ticket_text.rows_derived.0.stop_reason}",
+                  "review": "read_failed"
+                }
+              ]
+            },
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
@@ -3072,6 +3265,7 @@
                 "assignee": "${s02d_ticket_text.rows_derived.0.handoff_assignee?}",
                 "assignee_team": "${s02d_ticket_text.rows_derived.0.assignee_team}",
                 "confirmed": "${s02d_ticket_text.rows_derived.0.handoff_confirmed?}",
+                "epic": "${s02d_ticket_text.rows_derived.0.epic}",
                 "evidence_files": "${s02d_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
@@ -3092,50 +3286,12 @@
               "item_version": "${s00v_requester_version.rows_derived.0.version}",
               "single_card": true,
               "target_workflow": "wf_ams_w1_02"
-            },
-            "skill_ref": {
-              "skill_id": "workflow_handoff",
-              "version": "1.3.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#3",
-            "title": "Một bàn giao sang WF-W1-02 cho mọi kết luận có hồ sơ hoặc không có khách: có hồ sơ và đang hoạt động ⇒ PL Vaccine, đội RSA Vaccine, ảnh, ghi chú cho dự án, báo requester; đã inactive / không có khách ⇒ PL Vaccine chỉ để phân loại (pl_classify_only, không giao đội) và phản hồi requester (reply_only). W1-02 tự chuyển W1-04; ticket chỉ có SĐT hoặc nhiều mã LP (need_lp) ⇒ cùng bàn giao nhưng không PL, không đội: assignee = requester, confirmed = false, xin requester một mã LP (khuôn need_info của SR-01.1)",
-            "type": "ai_generated"
+            }
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_01_2"
-      },
-      "description": "Use case «Inactive Khách hàng» (SR-01.2, phạm vi kiểm tra và phản hồi): ticket đã đủ mã khách hàng (mã LP hoặc SĐT, ít nhất một) và ảnh (cổng W1-01, thiếu ⇒ hỏi requester một lần, Bước 8); Bước 4.1 tra RSA Vaccine theo mã LP bằng SSO của Monitor (chỉ đọc) lấy mã LP và trạng thái hoạt động; Bước 4.2 dựng ảnh bảng kết quả (không phải ảnh chụp màn hình). Có hồ sơ và đang hoạt động ⇒ một bàn giao sang WF-W1-02: PL Vaccine, đội RSA Vaccine, ảnh, ghi chú cho dự án, họ tên ghi trên ticket và tên ảnh để AMS tự đối chiếu, báo requester «khớp»; đã inactive hoặc không tìm thấy khách ⇒ báo requester lý do (Bước 8). Ticket chỉ có SĐT, lỗi đọc, thiếu thông tin hoặc thiếu Monitor ⇒ dừng cho người xem. Workflow không ghi RSA, không tự ghi Jira, không có bước duyệt riêng.",
-      "domain": "ams",
-      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl",
-      "id": "wf_ams_sr_01_2",
-      "intent": {
-        "examples": [
-          "inactive khách hàng",
-          "vô hiệu hoá profile khách hàng trên RSA Vaccine",
-          "khoá profile khách hàng tiêm chủng",
-          "ngừng hoạt động mã khách hàng LP",
-          "kiểm tra mã LP khách hàng có đang hoạt động không để inactive",
-          "hỗ trợ inactive khách hàng kèm ảnh minh chứng",
-          "kiểm tra khách hàng theo mã LP đã inactive chưa",
-          "khách hàng tiêm chủng cần inactive profile, đã có ảnh và mã LP"
-        ],
-        "negative_examples": [
-          "cập nhật mã TCQG sang đúng profile khách hàng",
-          "gỡ mã TCQG trên profile khách hàng",
-          "xoá lịch sử mũi tiêm của KH",
-          "khoá tài khoản IAM của nhân viên nghỉ việc"
-        ]
-      },
-      "name": "SR-01.2 - Inactive khách hàng",
-      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2",
-      "status": "published",
-      "triggers": [
-        {
-          "kind": "chat"
-        }
-      ],
-      "version": "2.0.3"
+      }
     },
     {
       "data_classes": [

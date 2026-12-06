@@ -150,7 +150,7 @@ def test_the_only_write_tools_are_the_approved_update_and_ticket_comments():
     assert {s["server_key"]: s["token_strategy"] for s in _pack()["mcp_servers"]
             if s["token_strategy"] != "skill_owner_secret"} == {
         "jira-requester-read": "runner_pat", "lc-family-read": "user", "lc-family-write": "user",
-        "vac-person-lookup": "user"}  # #2652 SR-18.1: the ticket Monitor's own SSO (item_actor_sso)
+        "vac-person-lookup": "user", "vac-person-lookup-by-phone": "user"}  # #2652 SR-18.1 / #2746 SR-01.2: Monitor SSO (item_actor_sso)
 
 
 def test_the_rsa_update_follows_an_ams_approval():

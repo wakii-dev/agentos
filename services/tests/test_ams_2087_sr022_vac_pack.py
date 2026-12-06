@@ -217,7 +217,7 @@ def test_the_library_skill_reads_by_promotion_code_alone_and_the_order_fixture_g
     skill = next(s for s in lib["skills"] if s["skill_id"] == "mcp_vac_promotion_read_get_vaccine_promotion_by_code")
     assert (skill["mcp_server"], skill["tools"], skill["credential"], skill["delegation_level"]) == (PROMO_SERVER, [PROMO_TOOL], "required", "L0")
     assert skill["spec"]["operations"][0]["params"]["arguments"] == {"promotionCode": "${promotion_code}"}
-    assert [p["name"] for p in skill["parameters"]] == ["promotion_code"] and lib["pack_version"] == "1.3.0"
+    assert [p["name"] for p in skill["parameters"]] == ["promotion_code"] and lib["pack_version"] == "1.4.0"
     order = _load(ROOT / f"tools/mcp_mock/fixtures/{ORDER_SERVER}.json")["tools"][0]
     assert {"58002486461795769764914", "58002999990000000000012", "58002999990000000000019"} <= set(order["fixture_overrides"])
     assert order["output_schema"]["properties"]["promotionGroup"]["type"] == ["array", "null"]  # no field was added to the real shape
@@ -371,8 +371,8 @@ def test_one_vads_lane_each_order_lane_guarded_by_its_own_workflows_and_project(
 def test_the_w1_tables_carry_the_new_use_case_and_every_changed_table_and_the_w1_workflow_moved_one_version():
     w1 = _load(W1)
     assert {t["name"]: t["version"] for t in w1["tables"] if t["name"] in ("ams_use_case_routes", "ams_use_case_keywords", "ams_use_case_fields", "ams_required_fields")} == {
-        "ams_use_case_routes": "1.19.0", "ams_use_case_keywords": "1.33.1", "ams_use_case_fields": "1.38.0", "ams_required_fields": "1.12.1"}  # INC-12.4 (Nháp 12): routes 1.19.0, fields 1.36.0
-    assert _wf(w1, "wf_ams_w1_01")["version"] == "1.95.5" and _load(PACKS / "authoring/ams-w1-ticket-coordination.json")["workflows"]["wf_ams_w1_01"]["version"] == "1.95.5"
+        "ams_use_case_routes": "1.19.0", "ams_use_case_keywords": "1.33.2", "ams_use_case_fields": "1.38.0", "ams_required_fields": "1.12.2"}  # INC-12.4 (Nháp 12): routes 1.19.0, fields 1.36.0
+    assert _wf(w1, "wf_ams_w1_01")["version"] == "1.95.6" and _load(PACKS / "authoring/ams-w1-ticket-coordination.json")["workflows"]["wf_ams_w1_01"]["version"] == "1.95.6"
     assert [r for r in _table(w1, "ams_use_case_routes")["rows"] if r["use_case"] == VAC] == [{"use_case": VAC, "workflow_id": WF, "needs_confirmation": 0, "concludes": True}]
     assert [r for r in _table(w1, "ams_use_case_fields")["rows"] if r["use_case"] == VAC] == [
         {"project": "VADS", "use_case": VAC, "pl": "", "epic": "", "assignee": "", "monitor_only": True, "monitor_ams_required": False}]
