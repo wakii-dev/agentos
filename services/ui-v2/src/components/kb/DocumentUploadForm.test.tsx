@@ -23,6 +23,14 @@ vi.mock("@/lib/kbLifecycleApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/kbLifecycleApi")>();
   return { ...actual, kbLifecycleApi: { ...actual.kbLifecycleApi, duplicateCheck: vi.fn() } };
 });
+// #2737 R-2: Quyền xem chọn từ danh bạ định danh, không còn ô gõ tự do.
+vi.mock("@/lib/kbAudienceApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/kbAudienceApi")>();
+  return { ...actual, kbAudienceApi: { audienceOptions: vi.fn(async () => ({
+    groups: [{ value: "/kb/finance-accounting/lead", label: "/kb/finance-accounting/lead" }],
+    roles: [{ value: "finance.tax_lead", label: "finance.tax_lead" }],
+  })) } };
+});
 // SHA-256 thật cần Web Crypto + File.arrayBuffer; ở đây chỉ cần biết giá trị đi vào kiểm trùng.
 vi.mock("@/lib/kbDocLabels", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/kbDocLabels")>();
@@ -362,10 +370,13 @@ describe("Quản trị kho văn bản — biểu mẫu tải lên", () => {
     renderForm();
     fillRequired();
     fireEvent.click(screen.getByLabelText("Giới hạn theo nhóm / vai trò"));
-    fireEvent.change(screen.getByLabelText("Tên nhóm / vai trò 1"), { target: { value: "finance.tax_lead" } });
+    await screen.findByRole("option", { name: "/kb/finance-accounting/lead" });
+    fireEvent.change(screen.getByLabelText("Tên nhóm / vai trò 1"), {
+      target: { value: "/kb/finance-accounting/lead" },
+    });
     submit();
     await waitFor(() => expect(kbApi.uploadDocument).toHaveBeenCalledWith(expect.objectContaining({
-      audience: [{ kind: "group", value: "finance.tax_lead" }],
+      audience: [{ kind: "group", value: "/kb/finance-accounting/lead" }],
     })));
   });
 

@@ -407,7 +407,9 @@ class TestRoutes:
         """§5.6 — the ingress strips ``/api``, so a route registered WITH it is
         unreachable. Pins the shape the ``include_router`` line must keep."""
         paths = [r.path for r in routes_kb_doc_link.router.routes]
-        assert paths == ["/kb/documents/link"]
+        # + ``GET /kb/audience-options`` (spec kb-audience-directory-picker R-1): its router is
+        # mounted here because ``routes_kb_admin.py`` is at its line budget.
+        assert sorted(paths) == ["/kb/audience-options", "/kb/documents/link"]
         assert not any(p.startswith("/api") for p in paths)
 
     def test_the_router_is_registered_on_the_real_app(self):

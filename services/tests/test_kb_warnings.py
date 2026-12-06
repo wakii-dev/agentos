@@ -15,9 +15,14 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from services.api._kb_db import kb_connection
+from services.api.app import app
 from services.api.auth import current_principal
-from services.runtime.knowledge import faq_store, kb_notify, kb_warnings, serving_gate
-from services.tests._kb_doc_fixtures import BODY, TENANT, doc, section_of, today
+from services.runtime.knowledge import (
+    faq_store, kb_audience_directory, kb_notify, kb_warnings, serving_gate,
+)
+from services.runtime.migrations._kb_vocab import DOC_LIFECYCLE_TERMINAL
+from services.tests._kb_directory import install
+from services.tests._kb_doc_fixtures import BODY, TENANT, UPLOADER, doc, hdr, section_of, today
 from services.tests._kb_identity import fake_idp, grant, principal  # noqa: F401 - autouse
 
 HR, FIN = "hr", "finance"
@@ -102,9 +107,11 @@ def scan(day: date | None = None) -> dict:
 
 
 def warnings(kind: str, day: date | None = None, **kwargs) -> list[dict]:
+    """The items of ``kind``; ``[]`` for ``audience_unmatched`` read WITHOUT a directory set
+    (that kind is then absent from the result — see the audience cases below)."""
     with kb_connection() as conn:
         return kb_warnings.list_warnings(conn, TENANT, day or today(), kinds=(kind,),
-                                         **kwargs)[kind]
+                                         **kwargs).get(kind, [])
 
 
 def ids(items: list[dict]) -> set[int]:
@@ -325,3 +332,190 @@ def test_api_a_reader_outside_every_department_sees_nothing(two_departments):
 def test_api_unknown_kind_is_422(two_departments):
     res = _client("kb.lead", user="hr.lead1").get("/kb/warnings", params={"kind": "x"})
     assert res.status_code == 422
+
+
+# ── audience_unmatched (spec kb-audience-directory-picker R-7, R-8) ──────────
+
+AUDIENCE = kb_warnings.WARN_AUDIENCE_UNMATCHED
+#: What the identity directory knows (``kb_audience_directory.options(...).known_pairs()``).
+KNOWN = frozenset({("group", "/kb/hr/lead"), ("role", "hr.lead")})
+OLD_KINDS = tuple(k for k in kb_warnings.WARNING_KINDS if k != AUDIENCE)
+
+
+def set_audience(document_id: int, *pairs: tuple[str, str]) -> None:
+    sql("DELETE FROM kb_document_audience WHERE document_id = %s", (document_id,))
+    for kind, value in pairs:
+        sql("INSERT INTO kb_document_audience (document_id, tenant_id, kind, value) "
+            "VALUES (%s, %s, %s, %s)", (document_id, TENANT, kind, value))
+
+
+def unmatched_docs(**kwargs) -> list[dict]:
+    return warnings(AUDIENCE, known_audience=KNOWN, **kwargs)
+
+
+def test_audience_a_document_naming_a_group_the_directory_lacks_is_listed_with_it():
+    document_id = lifecycle_doc("effective")
+    set_audience(document_id, ("group", "ECOM"), ("group", "/kb/hr/lead"), ("role", "hr.lead"))
+    listed = unmatched_docs()
+    assert ids(listed) == {document_id}
+    item = listed[0]
+    assert item["kind"] == AUDIENCE and item["unmatched"] == [{"kind": "group", "value": "ECOM"}]
+    assert item["since"] is None and item["department_slug"] == HR
+    assert item["display_code"].startswith("VB-2026-") and item["title"]
+    assert not {"aud_kind", "aud_value", "tenant_id"} & set(item)
+
+
+def test_audience_one_item_per_document_names_every_unmatched_entry():
+    document_id = lifecycle_doc("pending_effective")
+    set_audience(document_id, ("role", "ghost.role"), ("group", "ECOM"), ("group", "/kb/hr/lead"))
+    listed = unmatched_docs()
+    assert len(listed) == 1
+    assert listed[0]["unmatched"] == [{"kind": "group", "value": "ECOM"},
+                                      {"kind": "role", "value": "ghost.role"}]
+
+
+def test_audience_known_entries_and_all_are_not_reported():
+    on_group = lifecycle_doc("effective")
+    set_audience(on_group, ("group", "/kb/hr/lead"))
+    on_role = lifecycle_doc("effective")
+    set_audience(on_role, ("role", "hr.lead"))
+    everyone = lifecycle_doc("effective")
+    set_audience(everyone, ("all", ""))
+    assert unmatched_docs() == []
+
+
+@pytest.mark.parametrize("lifecycle", DOC_LIFECYCLE_TERMINAL)
+def test_audience_a_document_in_a_terminal_state_is_not_reported(lifecycle):
+    document_id = lifecycle_doc(lifecycle)
+    set_audience(document_id, ("group", "ECOM"))
+    assert unmatched_docs() == []
+
+
+def test_audience_pre_lifecycle_documents_and_other_tenants_are_not_reported():
+    document_id = doc(title="Văn bản cũ", doc_code="QĐ-OLD-0002",
+                      audience=[{"kind": "group", "value": "ECOM"}])
+    assert document_id not in ids(unmatched_docs())
+    with kb_connection() as conn:
+        assert kb_warnings.list_warnings(conn, "long_chau", today(), kinds=(AUDIENCE,),
+                                         known_audience=KNOWN)[AUDIENCE] == []
+
+
+def test_audience_follows_the_department_scope_of_the_other_kinds():
+    hr_doc = lifecycle_doc("effective")
+    fin_doc = lifecycle_doc("effective", category=FIN_CATEGORY, department=FIN)
+    no_owner = lifecycle_doc("effective", category=None)
+    for document_id in (hr_doc, fin_doc, no_owner):
+        set_audience(document_id, ("group", "ECOM"))
+    assert ids(unmatched_docs()) == {hr_doc, fin_doc, no_owner}
+    assert ids(unmatched_docs(departments=frozenset({HR}))) == {hr_doc, no_owner}
+    assert ids(unmatched_docs(departments=frozenset({HR}), include_unowned=False)) == {hr_doc}
+
+
+def test_audience_without_a_directory_set_the_kind_is_skipped_not_zero():
+    """The daily job passes no set (it must never reach Keycloak): the kind is ABSENT from
+    the result — also when asked for by name — never an empty list that reads as "all ok"."""
+    document_id = lifecycle_doc("effective")
+    set_audience(document_id, ("group", "ECOM"))
+    with kb_connection() as conn:
+        everything = kb_warnings.list_warnings(conn, TENANT, today())
+        named = kb_warnings.list_warnings(conn, TENANT, today(), kinds=(AUDIENCE,))
+        tally = kb_warnings.counts(conn, TENANT, today())
+        with_set = kb_warnings.counts(conn, TENANT, today(), known_audience=KNOWN)
+    assert set(everything) == set(OLD_KINDS) and named == {}
+    assert AUDIENCE not in tally and with_set[AUDIENCE] == 1
+
+
+# ── the Portal reads: the set comes from the directory, once per request ─────
+
+
+@pytest.fixture()
+def directory(monkeypatch):
+    return install(monkeypatch)
+
+
+def _admin() -> TestClient:
+    return _client("platform.admin", user="root.admin")
+
+
+def test_audience_api_lists_the_item_and_counts_it_with_nothing_unavailable(directory):
+    bad = lifecycle_doc("effective")
+    set_audience(bad, ("group", "ECOM"))
+    good = lifecycle_doc("effective")
+    set_audience(good, ("group", "/kb/hr/lead"))
+    body = _admin().get("/kb/warnings", params={"kind": AUDIENCE}).json()
+    assert [i["document_id"] for i in body["items"]] == [bad]
+    assert body["items"][0]["unmatched"] == [{"kind": "group", "value": "ECOM"}]
+    assert body["counts"] == {AUDIENCE: 1} and body["unavailable"] == []
+    counts = _admin().get("/kb/warnings/counts").json()
+    assert counts["counts"][AUDIENCE] == 1 and counts["unavailable"] == []
+    assert counts["total"] == sum(counts["counts"].values())
+
+
+def test_audience_api_a_directory_that_cannot_answer_is_unavailable_and_the_rest_is_intact(
+        directory):
+    lifecycle_doc("pending_effective")
+    scan()
+    bad = lifecycle_doc("effective")
+    set_audience(bad, ("group", "ECOM"))
+    up = _admin().get("/kb/warnings/counts").json()
+    directory.fail = True
+    kb_audience_directory.clear_cache()  # the first read cached the set; start cold
+    down = _admin().get("/kb/warnings/counts")
+    assert down.status_code == 200
+    down = down.json()
+    assert down["unavailable"] == [AUDIENCE] and up["unavailable"] == []
+    assert AUDIENCE not in down["counts"]  # not 0: not checked
+    assert down["counts"] == {k: v for k, v in up["counts"].items() if k != AUDIENCE}
+    assert set(down["counts"]) == set(OLD_KINDS) and down["total"] == sum(down["counts"].values())
+    listed = _admin().get("/kb/warnings").json()
+    assert listed["unavailable"] == [AUDIENCE] and bad not in {
+        i["document_id"] for i in listed["items"] if i["kind"] == AUDIENCE}
+    named = _admin().get("/kb/warnings", params={"kind": AUDIENCE}).json()
+    assert named["items"] == [] and named["counts"] == {} and named["unavailable"] == [AUDIENCE]
+
+
+def test_audience_api_an_outage_is_not_retried_on_every_read_for_the_backoff(
+        directory, monkeypatch):
+    """Review F1: while the directory is down, a warnings read does not pay the admin
+    client's retry again for ``DIRECTORY_DOWN_BACKOFF_SECONDS`` — it still says
+    ``unavailable`` (never a set) — and asks again once the window is over."""
+    from services.api import routes_kb_warnings
+
+    directory.fail = True
+    clock = [1000.0]
+    monkeypatch.setattr(routes_kb_warnings, "_clock", lambda: clock[0])
+    assert _admin().get("/kb/warnings/counts").json()["unavailable"] == [AUDIENCE]
+    asked = len(directory.calls)
+    assert asked > 0
+    assert _admin().get("/kb/warnings/counts").json()["unavailable"] == [AUDIENCE]
+    assert len(directory.calls) == asked  # inside the window: not asked again
+    directory.fail = False
+    clock[0] += routes_kb_warnings.DIRECTORY_DOWN_BACKOFF_SECONDS + 1
+    assert _admin().get("/kb/warnings/counts").json()["unavailable"] == []
+    assert len(directory.calls) > asked
+
+
+def test_audience_api_the_directory_is_not_asked_for_other_kinds(directory):
+    lifecycle_doc("effective")
+    res = _admin().get("/kb/warnings", params={"kind": kb_warnings.WARN_EXPIRING})
+    assert res.status_code == 200 and res.json()["unavailable"] == []
+    assert directory.calls == []
+
+
+def test_audience_api_patching_the_audience_to_a_known_group_clears_the_warning(directory):
+    """R-8: the HR fix path — PATCH the audience through the real door, the next read of the
+    warning no longer lists the document."""
+    document_id = lifecycle_doc("effective")
+    set_audience(document_id, ("group", "ECOM"))
+    assert [i["document_id"] for i in
+            _admin().get("/kb/warnings", params={"kind": AUDIENCE}).json()["items"]] == [
+                document_id]
+    res = TestClient(app, raise_server_exceptions=False).patch(
+        f"/kb/documents/{document_id}", headers=hdr(UPLOADER),
+        json={"audience": [{"kind": "group", "value": "/kb/hr/lead"}]})
+    assert res.status_code == 200, res.text
+    assert _admin().get("/kb/warnings", params={"kind": AUDIENCE}).json()["items"] == []
+    refused = TestClient(app, raise_server_exceptions=False).patch(
+        f"/kb/documents/{document_id}", headers=hdr(UPLOADER),
+        json={"audience": [{"kind": "group", "value": "ECOM"}]})
+    assert refused.status_code == 422  # and it cannot be put back

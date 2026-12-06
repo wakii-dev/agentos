@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Quyền xem của văn bản KB: chọn nhóm / vai trò từ danh bạ định danh, có giải thích</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Quyền xem của văn bản KB: chọn nhóm / vai trò từ danh bạ định danh, có giải thích</h1>
+  <div class="sub">Spec slug <code>kb-audience-directory-picker</code> · Owner <code>B (Builder)</code> · Born 2026-12-04 · Nguồn: phản hồi HR đợt test 30/10 – 07/11/2026 (mục 1.3, phần "Quyền xem")</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-04</td><td>Bản nháp đầu, viết từ phân tích phản hồi HR và code <code>origin/ci</code> @ <code>9d75c56d</code>. B đã chốt: danh sách lấy từ nguồn định danh (ADR-0097); hiện mọi nhóm trừ nhóm tenant khác (OQ-1); rà văn bản cũ + cảnh báo + sửa trên tab Thông tin làm luôn (OQ-3 → R-7, R-8). </td></tr>
+      <tr><td>2026-12-04</td><td>B duyệt (<code>approve spec kb-audience-directory-picker</code>). Issue GitLab #2737. <span class="lock">APPROVED</span></td></tr>
+      <tr><td>2026-12-06</td><td>T-1 xong: kết quả đọc/đo ghi ở §Design "T-1"; bổ sung Autonomous Decisions (file hợp đồng OpenAPI, một dòng <code>DocNeedsAction.tsx</code>, dạng <code>unavailable</code>, mount route).</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <h3>Vấn đề</h3>
+    <p>HR nói phần "Quyền xem (Nhóm / Vai trò)" không có định nghĩa và hướng dẫn; người dùng gõ tự do, chọn xong thì bị lỗi tải lên.</p>
+    <h3>Nguyên nhân trong code (đã đọc trên <code>origin/ci</code>)</h3>
+    <ul>
+      <li><code>services/ui-v2/src/components/kb/AudienceEditor.tsx</code>: chế độ "Giới hạn theo nhóm / vai trò" là ô chữ tự do (placeholder <code>finance.tax_lead</code>), không có danh sách, không có giải thích.</li>
+      <li>Server chỉ kiểm <code>kind ∈ AUDIENCE_KINDS</code> và <code>value</code> không rỗng (<code>services/runtime/knowledge/doc_ingest_validate.py::normalize_audience</code>). Một dòng để trống trả 422 với <code>detail</code> kỹ thuật (<code>audience.kind='group' cần 'value' không rỗng</code>) qua <code>routes_kb_admin.upload_document</code> — đây nhiều khả năng là lỗi "chọn xong thì bị lỗi upload".</li>
+      <li><b>Silent-wrong:</b> lúc truy xuất, giá trị được so khớp CHÍNH XÁC với claim của token (<code>services/runtime/knowledge/kb_acl_predicates.py</code>: <code>a.kind = 'group' AND a.value = ANY(groups)</code>, <code>a.kind = 'role' AND a.value = ANY(roles)</code>). Gõ sai một ký tự hoặc gõ tên nhóm thay vì đường dẫn nhóm ⇒ văn bản được nhận, xử lý "xong", nhưng không ai đọc được, không có cảnh báo.</li>
+      <li>Danh bạ định danh đã có cửa đọc duy nhất: <code>services/runtime/keycloak_client.py::get_keycloak_admin_client</code> (<code>list_realm_roles</code>, <code>get_group_by_path</code>, <code>list_members</code>; <code>directory_errors</code> → <code>DirectoryUnavailableError</code>), dùng bởi <code>_people_directory.py</code> và <code>routes_admin_users.py</code>. Chưa có hàm liệt kê nhóm. <code>keycloak_client.py</code> đang 500 dòng, phần IdP đã tách sang mixin <code>keycloak_admin_idp.py</code>.</li>
+      <li>Người dùng hay nhầm hai khái niệm trên cùng form: <b>Quyền xem</b> = ai được đọc văn bản (ACL, R-03); <b>Phạm vi áp dụng</b> = quy định áp cho đơn vị nào (ADR-0054).</li>
+    </ul>
+    <h3>Harness component (G0)</h3>
+    <p><b>Context</b> (giá trị lấy từ dữ liệu định danh thật, không gõ tay) + <b>Validation</b> (server từ chối giá trị không có trong danh bạ: fail-loud thay vì văn bản vô hình) + <b>Security</b> (quyền đọc theo ADR-0097, không giữ bảng quyền riêng trên Portal).</p>
+    <h3>Phạm vi</h3>
+    <ul>
+      <li>Trong: endpoint liệt kê nhóm / vai trò, ô chọn có tìm kiếm trong <code>AudienceEditor</code>, câu giải thích Quyền xem vs Phạm vi áp dụng, server kiểm giá trị ở mọi cửa ghi quyền xem, lỗi quyền xem trả theo trường.</li>
+      <li>Trong (thêm theo OQ-3): rà quyền xem của văn bản đã có, cảnh báo ở tab Cảnh báo, và cho sửa Quyền xem trên tab Thông tin của văn bản để HR xử lý được cảnh báo. Hiện màn chi tiết chưa sửa được quyền xem (<code>DocumentMetaForm.tsx</code> chỉ sửa danh mục, cho tải về, link ngoài), dù <code>PATCH /kb/documents/{id}</code> đã nhận <code>audience</code>.</li>
+      <li>Ngoài: đổi cách so khớp ở truy xuất; đổi phạm vi áp dụng; nhắc cảnh báo quyền xem qua kênh tin nhắn của job hằng ngày (chỉ hiện trên Portal, xem Autonomous Decisions).</li>
+    </ul>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><code>GET /kb/audience-options</code> (quyền <code>kb.admin</code>) trả <code>{groups:[{value,label}], roles:[{value,label}]}</code> đọc từ danh bạ định danh. <code>value</code> đúng dạng mà token đưa vào claim <code>groups</code> / roles (T-1 xác nhận trên token thật của dev: đường dẫn đầy đủ hay tên). Nhóm tenant khác (<code>/chains/&lt;t&gt;</code> khác tenant người gọi) bị loại. Danh bạ không trả lời ⇒ 503 <code>KEYCLOAK_UNAVAILABLE</code> (cùng mã với <code>_people_directory.unavailable</code>), không bao giờ trả danh sách rỗng giả.</td><td>Test <code>test_kb_audience_options.py</code> với Keycloak admin giả: nhóm lồng nhau được trải phẳng đủ; nhóm của tenant khác bị loại; danh bạ lỗi ⇒ 503; không có quyền ⇒ 403.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><code>AudienceEditor</code>: mỗi dòng "Giới hạn" là ô chọn có tìm kiếm (theo loại Nhóm / Vai trò) từ R-1, không còn ô chữ tự do. Giá trị cũ không có trong danh sách (văn bản cũ) vẫn hiện, đánh dấu "không còn trong danh bạ", có nút bỏ. Danh bạ lỗi ⇒ hiện lỗi rõ và chỉ cho chọn "Tất cả trong tenant". Props giữ nguyên (<code>value</code>, <code>onChange</code>) để <code>DocumentUploadForm</code> không phải sửa.</td><td>Test <code>AudienceEditor.test.tsx</code> (mới): chọn từ danh sách ⇒ <code>onChange</code> với đúng <code>value</code>; giá trị lạ hiện cảnh báo; API 503 ⇒ không có chế độ Giới hạn, có câu lỗi. a11y: ô chọn có nhãn, điều khiển được bằng bàn phím.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Câu giải thích ngay dưới tiêu đề "Quyền xem": quyền xem là ai được đọc văn bản và nhận câu trả lời từ nó; khác với phạm vi áp dụng (quy định áp cho đơn vị nào). Nhãn "Tất cả trong tenant" có thêm gợi ý "mọi nhân viên của công ty được đọc".</td><td>Test <code>AudienceEditor.test.tsx</code>: câu giải thích hiện ở cả hai chế độ.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-4</td><td>Server kiểm quyền xem ở MỌI cửa ghi: <code>POST /kb/documents</code>, <code>POST /kb/documents/link</code>, <code>PATCH /kb/documents/{id}</code> (khi có <code>audience</code>), và mọi caller khác của <code>normalize_audience</code> trong <code>services/api</code> mà T-1 tìm thấy. (a) Dòng sai dạng ⇒ 422 <code>VALIDATION_ERROR</code> với <code>fields.audience</code> là câu cho người dùng. (b) <code>group</code> / <code>role</code> không có trong danh bạ ⇒ 422 <code>fields.audience</code> "Nhóm «x» không có trong danh bạ". (c) Danh bạ lỗi khi có dòng giới hạn ⇒ 503 <code>KEYCLOAK_UNAVAILABLE</code>, không lưu. (d) Chỉ có <code>all</code> ⇒ không gọi danh bạ.</td><td>Test pytest cho từng cửa: giá trị lạ ⇒ 422 <code>fields.audience</code>, không tạo job / không đổi dòng; danh bạ lỗi + giới hạn ⇒ 503; <code>all</code> + danh bạ lỗi ⇒ vẫn thành công.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Một đường kiểm duy nhất: hàm <code>assert_audience_known</code> ở một module, mọi cửa ở R-4 gọi nó; danh sách nhóm / vai trò lấy từ cùng hàm của R-1 (không viết truy vấn danh bạ thứ hai).</td><td><code>git grep</code> trong <code>services/api</code>: mọi chỗ gọi <code>normalize_audience</code> đi qua helper này (test hợp đồng liệt kê caller).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Rà văn bản đã có:</b> loại cảnh báo mới <code>audience_unmatched</code> ở tab Cảnh báo (<code>GET /kb/warnings</code>, <code>/kb/warnings/counts</code>). Một mục cho mỗi văn bản chưa ở trạng thái cuối có ít nhất một dòng quyền xem <code>group</code> / <code>role</code> mà giá trị không có trong danh bạ (cùng tập của R-1). Mục mang <code>unmatched: [{kind, value}]</code> và đi theo luật phạm vi phòng ban hiện có của cảnh báo. Câu hiển thị: "Quyền xem có nhóm / vai trò không có trong danh bạ — có thể không ai đọc được văn bản này", kèm link mở văn bản. Danh bạ không trả lời ⇒ chỉ loại này báo "chưa kiểm được (danh bạ không phản hồi)", các loại cảnh báo khác vẫn trả đủ; không bao giờ báo 0 giả.</td><td>Test <code>test_kb_warnings.py</code> (thêm case): văn bản có nhóm lạ ⇒ có mục, có <code>unmatched</code>; nhóm có trong danh bạ hoặc <code>all</code> ⇒ không có mục; văn bản đã gỡ ⇒ không có; danh bạ lỗi ⇒ loại này đánh dấu chưa kiểm được, 6 loại cũ không đổi. Test <code>kbLabels.test.ts</code>: đủ 7 loại có nhãn.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>Sửa Quyền xem trên tab Thông tin</b> của văn bản (<code>DocumentMetaForm</code>), dùng chính <code>AudienceEditor</code> của R-2, gửi <code>audience</code> qua <code>PATCH /kb/documents/{id}</code> (đi qua <code>guard_metadata_patch</code> như các trường khác và qua <code>assert_audience_known</code> của R-4). Chỉ gửi <code>audience</code> khi người dùng đổi nó. Lưu xong thì cảnh báo R-7 của văn bản đó mất ở lần đọc sau.</td><td>Test <code>DocumentMetaForm.test.tsx</code> (mới hoặc thêm case): đổi quyền xem ⇒ body PATCH có <code>audience</code>; không đổi ⇒ body không có <code>audience</code>; lỗi 422 <code>fields.audience</code> hiện dưới khối Quyền xem. Test pytest: PATCH audience hợp lệ ⇒ cảnh báo của văn bản biến mất.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Chữ mới qua <code>t()</code> + bản EN; user-guide VN + EN mục "Thêm văn bản" giải thích Quyền xem vs Phạm vi áp dụng và cách chọn nhóm.</td><td><code>npm run check:i18n</code> xanh; hai file user-guide có đoạn mới.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>T-1 — Kết quả đọc trước khi viết (2026-12-06, <code>origin/ci</code> @ <code>7d27a316</code>)</h3>
+    <table>
+      <tr><th>Câu hỏi</th><th>Kết quả (đã đọc / đo)</th></tr>
+      <tr><td>Caller của <code>normalize_audience</code> trong <code>services/api</code></td><td>Ba chỗ: <code>routes_kb_admin.upload_document</code> (POST), <code>routes_kb_doc_link._targeting</code> (POST link), <code>_kb_db.update_document</code> (PATCH, chỉ gọi từ <code>routes_kb_admin.patch_document</code>). Runtime (<code>ingest.py</code>, <code>kb_pack.py</code>, <code>doc_ingest</code>) chuẩn hoá lại dữ liệu đã qua cửa API, không phải cửa ghi của người dùng. ⇒ <code>assert_audience_known</code> chạy ở 3 route; <code>_kb_db.update_document</code> giữ lời gọi chuẩn hoá (dữ liệu đã được kiểm ở route) — test hợp đồng R-5 ghim đúng tập caller này.</td></tr>
+      <tr><td>Dạng claim <code>groups</code> / roles</td><td><code>groups</code> = <b>đường dẫn đầy đủ</b> (mapper <code>oidc-group-membership-mapper</code>, <code>full.path=true</code>: <code>infra/keycloak/_chain_groups.py</code>, <code>provision-kb-groups.py</code>); <code>Principal.groups</code> giữ nguyên claim và <code>routes_kb_chat</code> truyền thẳng vào <code>kb_acl_predicates</code>. Luật tenant đăng nhập (<code>/chains/&lt;t&gt;</code>) chạy được trên dev chứng minh dạng full path trong token thật. Roles = <code>realm_access.roles</code> ∪ <code>resource_access[agentos-api].roles</code> (<code>auth_claims._extract_roles</code>). ⇒ <code>value</code> nhóm = <code>path</code> của GroupRep (vd <code>/kb/hr/lead</code>); <code>value</code> vai trò = tên vai trò. Không in token nào.</td></tr>
+      <tr><td>Phiên bản Keycloak + API nhóm con</td><td>CI realm <code>ain-dev</code> (Keycloak 24.0.5 theo <code>infra/keycloak/provision-embed-client.py</code>). Đo trực tiếp: <code>GET /groups</code> trả <code>subGroups: []</code> kèm <code>subGroupCount: 15</code> ⇒ phải duyệt <code>GET /groups/{id}/children</code> (phân trang <code>first/max</code>), đúng như <code>_admin_users_chain.home_members</code> đang làm trên CI.</td></tr>
+      <tr><td><code>_admin_users_roles</code></td><td>Vai trò ứng dụng = (realm ∪ client <code>agentos-api</code>) ∩ <code>auth.VALID_ROLES</code>. Danh sách vai trò của R-1 dùng cùng phép giao (bỏ <code>default-roles-*</code>, <code>offline_access</code>, vai trò app khác trên realm dùng chung). Khác biệt có chủ ý: lỗi đọc client roles ⇒ <code>DirectoryUnavailableError</code> (không lùi về realm-only như <code>resolve_namespaces</code>, vì danh sách thiếu sẽ biến vai trò đúng thành "không có trong danh bạ").</td></tr>
+      <tr><td>Component picker có sẵn</td><td>Không có combobox tìm kiếm dùng chung cho chuỗi tự do; <code>ApprovalOptionPicker</code> gắn với hợp đồng phiếu duyệt. ⇒ ô lọc (<code>TextInput type=search</code>, có nhãn) + <code>&lt;select&gt;</code> có nhãn, cùng token như <code>DocumentMetaForm</code>.</td></tr>
+      <tr><td>Số nhóm trên realm dev</td><td><b>190</b> nhóm (gốc <code>/AIX</code>, <code>/chains</code>, <code>/kb</code>); 2 tenant <code>/chains/fptshop</code>, <code>/chains/long_chau</code>. Vai trò: realm 5, client <code>agentos-api</code> 33. ⇒ lọc phía FE là đủ, không cần <code>?q=</code>.</td></tr>
+      <tr><td>File router để mount</td><td><code>routes_kb_admin.py</code> ở 399/400 ⇒ mount <code>routes_kb_audience.router</code> trong <code>routes_kb_doc_link.py</code> (269 dòng, sub-router <code>kb.admin</code> của chính <code>routes_kb_admin</code>).</td></tr>
+      <tr><td>Baseline Outcome (dev, read-only)</td><td>Văn bản vòng đời có dòng giới hạn: <code>role hr.lead</code> × 3 văn bản (khớp danh bạ), <code>group ECOM</code> × 1 văn bản (tenant <code>long_chau</code>) — <b>không khớp</b> (tên nhóm, không phải đường dẫn): baseline <b>1</b> văn bản vô hình.</td></tr>
+      <tr><td>Hợp đồng phải đổi kèm</td><td><code>test_kb_openapi_route_coverage.py</code> đòi mọi route <code>/kb*</code> có trong <code>contracts/openapi/agentos-core.yaml</code>; enum <code>KbWarningKind</code> nằm trong cùng file ⇒ sửa YAML + <code>make contracts-gen</code> (xem Autonomous Decisions).</td></tr>
+    </table>
+
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="flabel">Đọc danh sách</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">AudienceEditor</span><span class="d">TanStack Query, staleTime 5 phút</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">GET /kb/audience-options</span><span class="d">routes_kb_audience.py</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">audience_directory.options()</span><span class="d">_kb_audience_directory.py</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">KeycloakAdminClient</span><span class="d">+ mixin list_groups (keycloak_admin_groups.py)</span></div>
+      </div>
+      <div class="flabel">Ghi văn bản</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">upload / link / PATCH</span><span class="d">routes_kb_admin.py · routes_kb_doc_link.py</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">assert_audience_known()</span><span class="d">normalize + so với danh bạ</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">kb_document_audience</span><span class="d">không đổi schema</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Mới</span></div>
+    </div>
+
+    <h3>Thay đổi theo tầng</h3>
+    <table>
+      <tr><th>Tầng</th><th>File</th><th>Thay đổi</th></tr>
+      <tr><td>Runtime · danh bạ</td><td><code>services/runtime/keycloak_admin_groups.py</code> (mới), <code>keycloak_client.py</code> (chỉ thêm mixin vào khai báo lớp)</td><td><code>list_groups()</code> trải phẳng cây nhóm, phân trang tới trang ngắn như <code>list_members</code> (không cắt ngầm). Theo mẫu <code>keycloak_admin_idp.KeycloakAdminIdpLinks</code>. Cách lấy nhóm con tuỳ phiên bản Keycloak (bản mới trả nhóm con qua <code>/groups/{id}/children</code> thay vì lồng trong <code>subGroups</code>): T-1 kiểm phiên bản đang chạy trên CI và tài liệu Admin REST API, ghi vào bảng freshness.</td></tr>
+      <tr><td>Runtime · tập đã biết</td><td><code>services/runtime/knowledge/kb_audience_directory.py</code> (mới)</td><td>Nơi DUY NHẤT dựng tập nhóm / vai trò của danh bạ cho một tenant (<code>options(tenant)</code> + <code>known_pairs(tenant)</code>), dùng chung cho R-1, R-4 và R-7. Đặt ở runtime vì <code>kb_warnings</code> (runtime) cũng cần nó; API chỉ import. Cache trong tiến trình theo tenant, TTL 5 phút (tab Cảnh báo đọc số đếm thường xuyên; không cache thì mỗi lần mở Portal là một lượt gọi Keycloak). Lỗi danh bạ không được cache.</td></tr>
+      <tr><td>Runtime · cảnh báo</td><td><code>services/runtime/knowledge/kb_warnings.py</code> (358 dòng)</td><td>Thêm <code>WARN_AUDIENCE_UNMATCHED = "audience_unmatched"</code>. SQL chọn văn bản chưa ở trạng thái cuối có dòng <code>kb_document_audience</code> loại <code>group</code> / <code>role</code> (cột tài liệu như <code>_DOC_COLS</code>, cùng <code>_visible</code> theo phòng ban); Python lọc theo <code>known_pairs</code>. Loại này chỉ chạy khi caller truyền nguồn danh bạ: job hằng ngày (<code>activities/kb_lifecycle.py</code>) gọi <code>list_warnings</code> không truyền nên không gọi Keycloak từ worker. Danh bạ lỗi ⇒ trả loại này dưới dạng "chưa kiểm được", không ném lỗi cho cả danh sách. T-1 chọn cách thể hiện "chưa kiểm được" trong response mà không phá test hiện có (ví dụ khoá <code>unavailable: ["audience_unmatched"]</code>), ghi vào API contract.</td></tr>
+      <tr><td>API · cảnh báo</td><td><code>services/api/routes_kb_warnings.py</code> (80 dòng)</td><td>Truyền nguồn danh bạ vào <code>list_warnings</code> cho cả <code>/counts</code> và danh sách (cùng một tập, số đếm khớp danh sách).</td></tr>
+      <tr><td>FE · cảnh báo</td><td><code>src/lib/kbLabels.ts</code>, <code>kbLabels.messages.ts</code>, <code>kbLifecycleTypes.ts</code>, <code>components/kb/WarningsList.tsx</code> (nếu cần hiện <code>unmatched</code>)</td><td>Thêm nhãn / gợi ý / mốc của loại mới vào <code>WARNING_KIND_LABELS</code>, kiểu <code>unmatched</code>, hiện "chưa kiểm được" khi response báo. <code>kbLabels.test.ts</code> đổi kỳ vọng từ 6 lên 7 loại (thay đổi có chủ ý, không phải nới test).</td></tr>
+      <tr><td>FE · sửa quyền xem</td><td><code>components/kb/DocumentMetaForm.tsx</code> (154 dòng)</td><td>Thêm khối <code>AudienceEditor</code> nạp từ <code>doc.audience</code>; chỉ gửi <code>audience</code> khi khác giá trị ban đầu; lỗi <code>fields.audience</code> hiện dưới khối. T-1 kiểm <code>KbDocument</code> đã có <code>audience</code> (<code>_kb_docs_db</code> trả cột <code>audience</code>) và <code>KbDocumentPatch</code> có trường này; thiếu kiểu thì thêm.</td></tr>
+      <tr><td>API · options</td><td><code>services/api/_kb_audience_directory.py</code> (mới), <code>services/api/routes_kb_audience.py</code> (mới, mount như sub-router hiện có)</td><td><code>options(tenant) → {groups, roles}</code> (gọi module runtime ở trên): nhóm từ <code>list_groups</code> (loại <code>/chains/&lt;t&gt;</code> khác tenant), vai trò đọc giống <code>_admin_users_roles</code> (realm ∪ audience client) để khớp claim roles mà <code>Principal.kb_claims</code> mang. <code>assert_audience_known(audience) → list[pair]</code>: gọi <code>normalize_audience</code>, đổi <code>ValueError</code> thành 422 <code>fields.audience</code>, rồi so với <code>options()</code> khi có dòng giới hạn. <code>DirectoryUnavailableError</code> ⇒ 503 <code>KEYCLOAK_UNAVAILABLE</code>. Mount route: chọn file router đang dưới ngân sách (không phải <code>routes_kb_admin.py</code> 399 dòng nếu phải thêm dòng mount; T-1 chọn và ghi lại).</td></tr>
+      <tr><td>API · cửa ghi</td><td><code>services/api/routes_kb_admin.py</code> (upload + PATCH), <code>services/api/routes_kb_doc_link.py</code> (<code>_targeting</code>), caller khác T-1 tìm được</td><td>Thay khối <code>normalize_audience(...)</code> + <code>except ValueError</code> bằng một lời gọi <code>assert_audience_known</code>. <code>routes_kb_admin.py</code> đang 399 / 400 dòng: thay đổi phải giữ số dòng không tăng (thay thế, không thêm).</td></tr>
+      <tr><td>FE</td><td><code>services/ui-v2/src/components/kb/AudienceEditor.tsx</code>, <code>services/ui-v2/src/lib/kbAudienceApi.ts</code> (mới)</td><td>Client <code>audienceOptions()</code> qua <code>http.ts</code>. Ô chọn có tìm kiếm: dùng component combobox / picker sẵn có trong design system nếu có (T-1 tìm, ví dụ <code>ApprovalOptionPicker</code>); không có thì <code>&lt;select&gt;</code> có nhãn + ô lọc. Giữ props. Tệp đang 109 dòng, ngân sách 300.</td></tr>
+      <tr><td>Tài liệu</td><td>user-guide VN + EN</td><td>Đoạn Quyền xem (quanh dòng 2032 bản VN).</td></tr>
+    </table>
+
+    <h3>API contract</h3>
+<pre>GET /kb/audience-options            (kb.admin)
+200 {"groups": [{"value": "&lt;đúng dạng claim groups&gt;", "label": "&lt;tên hiển thị / đường dẫn&gt;"}],
+     "roles":  [{"value": "hr.lead", "label": "hr.lead"}]}
+503 {"error": "KEYCLOAK_UNAVAILABLE", ...}   — cùng envelope với _people_directory
+
+POST /kb/documents, POST /kb/documents/link, PATCH /kb/documents/{id}
+422 {"error": "VALIDATION_ERROR", "fields": {"audience": "Nhóm «x» không có trong danh bạ"}}
+503 {"error": "KEYCLOAK_UNAVAILABLE"}        — chỉ khi có dòng giới hạn
+
+GET /kb/warnings?kind=audience_unmatched     (kb.read, phạm vi phòng ban như các loại khác)
+200 {"items": [{"kind": "audience_unmatched", "document_id": 74, "display_code": "VB-2026-00074",
+                "title": "…", "department_slug": "hr", "since": null,
+                "unmatched": [{"kind": "group", "value": "CBQL"}]}], "counts": {...}, "day": "…"}
+    danh bạ lỗi ⇒ loại này đánh dấu chưa kiểm được (dạng cụ thể chốt ở T-1), các loại khác đủ</pre>
+    <p>Không đổi schema. Dữ liệu cũ trong <code>kb_document_audience</code> không bị tự sửa: hệ thống chỉ báo (R-2, R-7), người có cấp sửa trên tab Thông tin (R-8).</p>
+
+    <h3>Boundary contracts (G4.1.4)</h3>
+    <ul>
+      <li>Danh bạ ↔ token: <code>value</code> nhóm / vai trò phải trùng từng ký tự với claim mà <code>kb_acl_predicates</code> so khớp. Test hợp đồng: một user có nhóm X trong danh bạ giả ⇒ token giả của user đó có claim bằng đúng <code>value</code> của X. T-1 kiểm trên dev bằng một token thật (đọc claim, không in token).</li>
+      <li>API ↔ FE: khoá <code>fields.audience</code>; FE hiện dưới khối Quyền xem. Spec <code>kb-upload-form-errors</code> đã gắn lỗi theo trường từ <code>fields</code>; nếu spec đó chưa vào <code>ci</code> thì câu vẫn hiện qua <code>ErrorNote</code> chung (đọc <code>fields</code>), không mất.</li>
+    </ul>
+
+    <h3>Song song với các spec khác (G2)</h3>
+    <p>File riêng: <code>AudienceEditor.tsx</code>, <code>kbAudienceApi.ts</code>, <code>keycloak_admin_groups.py</code>, <code>keycloak_client.py</code> (một dòng), <code>_kb_audience_directory.py</code>, <code>routes_kb_audience.py</code>, <code>routes_kb_admin.py</code>, <code>routes_kb_doc_link.py</code>, <code>kb_audience_directory.py</code>, <code>kb_warnings.py</code>, <code>routes_kb_warnings.py</code>, <code>kbLabels.ts</code>, <code>kbLabels.messages.ts</code>, <code>kbLifecycleTypes.ts</code>, <code>WarningsList.tsx</code>, <code>DocumentMetaForm.tsx</code> và test của chúng. Spec <code>kb-upload-form-errors</code> không sửa các file này (nó chỉ sửa <code>_kb_upload.py</code> phía API). Spec <code>kb-faq-excel-import</code> không chạm các file này. File dùng chung chỉ thêm khoá (i18n, user-guide): khi rebase giữ khoá hai bên và chạy lại <code>npm run i18n:extract</code>.</p>
+
+    <h3>Rủi ro</h3>
+    <ul>
+      <li><b>Danh bạ lớn:</b> realm có thể có rất nhiều nhóm. Giảm thiểu: chỉ đọc khi mở chế độ Giới hạn; FE lọc tại chỗ; nếu số nhóm vượt ngưỡng đo được ở T-1 thì chuyển sang tìm phía server (<code>?q=</code>) — ghi vào §Design trước khi làm.</li>
+      <li><b>Lộ tên nhóm của phòng ban khác</b> cho người có <code>kb.admin</code>: chỉ là tên nhóm, không có thành viên. Xem OQ-1.</li>
+      <li><b>Tải lên bị chặn khi danh bạ hỏng:</b> chỉ với văn bản giới hạn quyền xem; "Tất cả trong tenant" vẫn tải được. Đây là fail-loud có chủ ý thay cho văn bản vô hình.</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>Keycloak Admin REST API (<code>GET /groups</code>, <code>GET /groups/{id}/children</code>, <code>first/max</code>)</td><td>24.0.5 (CI realm <code>ain-dev</code>)</td><td>hành vi đo trực tiếp trên CI 2026-12-06 (top-level <code>subGroups</code> rỗng, có <code>subGroupCount</code>)</td><td class="ok">verified (live)</td></tr>
+      <tr><td>httpx (qua <code>KeycloakAdminClient._request</code>)</td><td>pin hiện có</td><td>—</td><td class="muted">không đổi</td></tr>
+      <tr><td colspan="4" class="muted">Không thêm thư viện mới.</td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>Cache tập danh bạ 5 phút trong tiến trình API (vì cảnh báo R-7 được đọc mỗi lần mở Portal); client cũng giữ 5 phút. Hệ quả: nhóm vừa tạo trên Keycloak có thể chậm tối đa 5 phút mới chọn được, và cảnh báo có thể còn tối đa 5 phút sau khi nhóm được tạo.</li>
+      <li>Cảnh báo quyền xem chỉ hiện trên Portal, không vào tin nhắc của job hằng ngày: worker không giữ quyền quản trị danh bạ, và Portal là kênh bảo đảm của cảnh báo KB (OQ-5 của <code>kb-doc-faq-lifecycle</code>).</li>
+      <li>Giá trị cũ không còn trong danh bạ không bị tự xoá (degrade-to-resolvable): người dùng thấy cảnh báo và tự bỏ.</li>
+      <li>(T-1) File ngoài danh sách G2 phải sửa kèm, đều chỉ thêm: <code>contracts/openapi/agentos-core.yaml</code> + <code>contracts/generated/*</code> (route mới + loại cảnh báo mới, gate <code>test_kb_openapi_route_coverage</code>); <code>DocNeedsAction.tsx</code> một dòng truyền <code>unavailable</code> xuống <code>WarningsList</code> (không thì danh sách rỗng hiện "đang ổn" khi danh bạ lỗi — 0 giả). Hai spec song song không sửa các file này theo mục G2 của chúng; nếu xung đột khi rebase thì giữ cả hai và chạy lại <code>make contracts-gen</code>.</li>
+      <li>(T-1) <code>keycloak_client.py</code> đúng 500/500 dòng: mixin nhóm <code>KeycloakAdminGroups</code> kế thừa <code>KeycloakAdminIdpLinks</code>, nên <code>keycloak_client.py</code> chỉ đổi dòng import và dòng khai báo lớp (số dòng không tăng).</li>
+      <li>(T-1) "Chưa kiểm được": response <code>/kb/warnings</code> và <code>/kb/warnings/counts</code> thêm khoá <code>unavailable: ["audience_unmatched"]</code> (luôn có, rỗng khi kiểm được); loại không kiểm được vắng mặt trong <code>counts</code> và không tính vào <code>total</code>. Test cũ (đọc <code>counts[kind]</code>, <code>total</code>) không đổi.</li>
+      <li>(T-1) Gọi danh bạ (I/O đồng bộ) từ route async qua <code>starlette.concurrency.run_in_threadpool</code> (#1547: không chặn event loop).</li>
+      <li>(Review F1) Đường đọc cảnh báo nhớ trạng thái "danh bạ không phản hồi" 30 giây mỗi tenant (<code>routes_kb_warnings.DIRECTORY_DOWN_BACKOFF_SECONDS</code>): trong cửa sổ đó vẫn trả <code>unavailable</code>, không gọi lại Keycloak (mỗi lần gọi tốn vòng retry của admin client trong threadpool dùng chung). Không bao giờ nhớ một tập giả; tập danh bạ vẫn không cache lỗi; cửa ghi luôn hỏi danh bạ.</li>
+      <li>(Review F3) PATCH kiểm quyền xem TRƯỚC khi mở kết nối DB và chạy guard văn bản, để không giữ kết nối DB trong lúc chờ Keycloak. Hệ quả: văn bản không tồn tại / không thuộc phòng có thể nhận 422/503 trước 404/403 — người gọi đã có <code>kb.admin</code>, câu lỗi chỉ nói về danh bạ (không lộ gì thêm so với <code>/kb/audience-options</code>).</li>
+      <li>(Stage 2) <code>DocumentUploadForm.test.tsx</code> đổi một test: trước đây gõ tay <code>finance.tax_lead</code>; R-2 bỏ ô chữ tự do nên test chọn từ danh bạ giả. Hành vi gửi <code>audience</code> của form không đổi (props của <code>AudienceEditor</code> giữ nguyên).</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Đọc trước khi viết (G4.1): mọi caller của <code>normalize_audience</code>; dạng claim <code>groups</code> / roles trong token dev (mapper "full path"?); phiên bản Keycloak + API nhóm con; <code>_admin_users_roles</code>; component picker có sẵn; số nhóm trên realm dev; file router để mount. Ghi vào §Design.</td><td>M</td><td>—</td><td>✅ §Design "T-1"</td></tr>
+      <tr><td>T-2</td><td>R-1: <code>keycloak_admin_groups.py</code>, <code>_kb_audience_directory.options</code>, route + test.</td><td>M</td><td>T-1</td><td>✅</td></tr>
+      <tr><td>T-3</td><td>R-4, R-5: <code>assert_audience_known</code> + nối vào mọi cửa ghi + test từng cửa.</td><td>M</td><td>T-2</td><td>✅</td></tr>
+      <tr><td>T-4</td><td>R-2, R-3: <code>kbAudienceApi.ts</code> + <code>AudienceEditor</code> + vitest.</td><td>M</td><td>T-2 (shape API)</td><td>✅</td></tr>
+      <tr><td>T-7</td><td>R-7: loại cảnh báo <code>audience_unmatched</code> (runtime + route + nhãn FE) + test.</td><td>M</td><td>T-2</td><td>✅</td></tr>
+      <tr><td>T-8</td><td>R-8: khối Quyền xem trên <code>DocumentMetaForm</code> + test.</td><td>M</td><td>T-3, T-4</td><td>✅</td></tr>
+      <tr><td>T-5</td><td>R-6: i18n EN + user-guide VN/EN (gồm cảnh báo mới và cách sửa trên tab Thông tin).</td><td>M</td><td>T-4, T-7, T-8</td><td>✅</td></tr>
+      <tr><td>T-6</td><td>E2E trên dev EKS (§Verification); review diff một lượt (G8); quét bí mật (G9).</td><td>M</td><td>T-3, T-5, T-7, T-8</td><td>🔄 review Pass 1 ✅, scan ✅; E2E dev EKS chờ môi trường trống (dev EKS dùng chung với #2735/#2736)</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1: <code>services/tests/test_kb_audience_options.py</code> (mới).</li>
+      <li>R-4, R-5: <code>services/tests/test_kb_audience_check.py</code> (mới) + case thêm trong <code>test_kb_documents_admin.py</code>, <code>test_kb_doc_link.py</code>.</li>
+      <li>R-2, R-3: <code>services/ui-v2/src/components/kb/AudienceEditor.test.tsx</code> (mới); <code>DocumentUploadForm.test.tsx</code> giữ xanh không sửa.</li>
+      <li>R-7: <code>services/tests/test_kb_warnings.py</code> (thêm case; test cũ của 6 loại giữ xanh), <code>services/ui-v2/src/lib/kbLabels.test.ts</code>.</li>
+      <li>R-8: <code>services/ui-v2/src/components/kb/DocumentMetaForm.test.tsx</code>; case PATCH trong <code>test_kb_documents_admin.py</code>.</li>
+    </ul>
+    <h3>E2E (dev EKS, trình duyệt thật)</h3>
+    <ol>
+      <li>User HR Cấp 1 mở Thêm văn bản › Quyền xem › Giới hạn ⇒ thấy danh sách nhóm / vai trò, chọn một nhóm mà user mẫu B thuộc về, tải văn bản lên.</li>
+      <li>Đăng nhập user B, hỏi Tím câu có trong văn bản ⇒ được trả lời, có trích dẫn văn bản đó. User không thuộc nhóm ⇒ không thấy văn bản.</li>
+      <li>Gọi <code>POST /kb/documents</code> với nhóm không tồn tại (qua BFF, phiên đã đăng nhập) ⇒ 422 <code>fields.audience</code>, không có job mới.</li>
+      <li>Trên dev đã có (hoặc tạo bằng PATCH qua API cũ trước khi deploy bản mới) một văn bản quyền xem nhóm lạ ⇒ tab Cảnh báo có mục "Quyền xem có nhóm / vai trò không có trong danh bạ" cho văn bản đó; mở văn bản › Thông tin › sửa Quyền xem về nhóm đúng › Lưu ⇒ mục cảnh báo biến mất (sau tối đa 5 phút cache nếu nhóm vừa được tạo).</li>
+    </ol>
+    <h3>Outcome đo được (G0 inv. 5)</h3>
+    <ul>
+      <li>Số văn bản mới có dòng quyền xem không khớp nhóm / vai trò nào trong danh bạ: về 0 (server chặn). T-1 đo số hiện có trên dev bằng truy vấn read-only <code>kb_document_audience</code> so với danh bạ, ghi làm baseline.</li>
+      <li>Số văn bản cũ có quyền xem không khớp: từ baseline T-1 về 0 sau khi HR xử lý các mục cảnh báo R-7 (đọc lại số đếm <code>audience_unmatched</code>).</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Danh sách nhóm hiện cho người tải lên: mọi nhóm của realm (trừ nhóm tenant khác), hay chỉ nhóm thuộc phòng ban người đó có cấp?</td><td>Mọi nhóm của realm trừ nhóm của tenant khác (HR cần giới hạn cho đối tượng ngoài phòng mình, ví dụ CBQL) (B).</td><td>2026-12-04</td></tr>
+      <tr><td>OQ-2</td><td>Nguồn danh sách nhóm / vai trò.</td><td>Lấy từ nguồn định danh (Keycloak; sau này SSO/IAM theo ADR-0097), không giữ danh sách riêng trên Portal (B).</td><td>2026-12-04</td></tr>
+      <tr><td>OQ-3</td><td>Có rà và báo các văn bản cũ đang có quyền xem không khớp danh bạ (tab Cảnh báo) không?</td><td>Có, làm luôn trong spec này (B): R-7 cảnh báo + R-8 sửa Quyền xem trên tab Thông tin.</td><td>2026-12-04</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Phản hồi HR: <code>Feedback-Chatbot-HR.html</code> mục 1.3 (ngoài repo).</li>
+      <li><code>docs/roadmap/decisions/0097-kb-authorization-from-identity-provider.md</code> — quyền KB đọc từ nguồn định danh.</li>
+      <li><code>docs/roadmap/decisions/0047-kb-retrieval-hybrid-acl-lifecycle.md</code> — ACL khi truy xuất.</li>
+      <li><code>docs/roadmap/decisions/0054-kb-scope-model-no-guess.md</code> — phạm vi áp dụng (khác quyền xem).</li>
+      <li><code>docs/specs/kb-policy-chatbot.html</code> R-03; <code>docs/specs/admin-users-keycloak.html</code> (cửa đọc danh bạ).</li>
+      <li>Spec cùng đợt: <code>kb-upload-form-errors</code>, <code>kb-faq-excel-import</code>.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-12-06</h3>
+    <p>Review diff một lượt (G8), reviewer độc lập. Kết luận: <b>APPROVED</b>, 0 [P0]–[P1].</p>
+    <table>
+      <tr><th>ID</th><th>Sev</th><th>Finding</th><th>Xử lý</th></tr>
+      <tr><td>F1</td><td>P2</td><td>Danh bạ sập ⇒ mỗi lần đọc <code>/kb/warnings*</code> lại chờ retry của admin client.</td><td>Sửa: backoff 30 giây chỉ cho trạng thái "không kiểm được" (Autonomous Decisions) + test <code>test_audience_api_an_outage_is_not_retried_on_every_read_for_the_backoff</code>.</td></tr>
+      <tr><td>F2</td><td>P3</td><td>Nhiều cache miss đồng thời cùng duyệt realm.</td><td>Sửa: khoá <code>_fetch_lock</code> + kiểm cache lại trong khoá.</td></tr>
+      <tr><td>F3</td><td>P3</td><td>PATCH kiểm quyền xem trước guard văn bản.</td><td>Giữ có chủ ý (không giữ kết nối DB khi chờ Keycloak), ghi Autonomous Decisions.</td></tr>
+      <tr><td>F4</td><td>P3</td><td>Giá trị <code>unmatched</code> hiện cho người <code>kb.read</code> của phòng.</td><td>Giữ: chỉ là giá trị quyền xem của chính văn bản trong phòng họ, theo phạm vi phòng ban hiện có; người đó cần biết để báo sửa.</td></tr>
+      <tr><td>F5</td><td>P3</td><td>422/503 quyền xem chưa khai trên từng thao tác ghi trong OpenAPI.</td><td>Giữ: các thao tác ghi KB hiện không khai lỗi theo trường; mô tả ở <code>/kb/audience-options</code> và handoff BE. Ghi nợ nếu cần.</td></tr>
+      <tr><td>F6</td><td>P3</td><td><code>KbWarningCounts.unavailable</code> chưa có nơi dùng ngoài danh sách.</td><td>Giữ: chip đếm văn bản từ danh sách (<code>DocNeedsAction</code>), không đọc <code>/counts</code>.</td></tr>
+      <tr><td>F7</td><td>P3</td><td>Ô lọc giữ theo chỉ số dòng; xoá dòng thì chữ lọc dính sang dòng sau.</td><td>Sửa: khoá dòng theo nội dung (<code>AudienceEditor.tsx</code>).</td></tr>
+      <tr><td>F8</td><td>P3</td><td>503 khi lưu ở tab Thông tin chỉ hiện câu lỗi chung.</td><td>Giữ: <code>faqErrorMessage</code> hiện <code>detail</code> của problem+json (câu "Dịch vụ quản lý người dùng không phản hồi…"); không thêm luồng riêng.</td></tr>
+      <tr><td>Note</td><td>P3</td><td><code>audience: []</code> (không ai đọc) hiện như "Tất cả" trong editor.</td><td>Có sẵn từ editor cũ, ngoài phạm vi spec; ghi nợ.</td></tr>
+    </table>
+  </section>
+
+</div>
+</body>
+</html>

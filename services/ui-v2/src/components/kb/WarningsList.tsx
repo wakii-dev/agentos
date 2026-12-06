@@ -7,7 +7,7 @@
 import { useNavigate } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { warningKindLabel } from "@/lib/kbLabels";
-import type { KbWarningItem } from "@/lib/kbLifecycleTypes";
+import type { KbWarningItem, KbWarningKind } from "@/lib/kbLifecycleTypes";
 import { Badge, Button, EmptyState } from "@/components/ui";
 import { kbDocumentSearch } from "@/components/kb/DocLifecycleShared";
 import { defineMessages, t } from "@/lib/i18n";
@@ -21,6 +21,9 @@ const MSG = defineMessages({
   uploadedBy: { id: "kb.warnings-list.uploaded-by", defaultMessage: " · tải lên bởi {user}", description: "Hậu tố người tải lên (giữ dấu cách đầu)" },
   pending: { id: "kb.warnings-list.pending", defaultMessage: "Còn {n} FAQ chưa duyệt:", description: "Số FAQ chưa duyệt" },
   openAria: { id: "kb.warnings-list.open-aria", defaultMessage: "Mở văn bản: {title}", description: "aria-label" },
+  unmatchedGroup: { id: "kb.warnings-list.unmatched-group", defaultMessage: "Nhóm «{v}»", description: "Nhóm trong quyền xem không có trong danh bạ" },
+  unmatchedRole: { id: "kb.warnings-list.unmatched-role", defaultMessage: "Vai trò «{v}»", description: "Vai trò trong quyền xem không có trong danh bạ" },
+  audienceUnavailable: { id: "kb.warnings-list.audience-unavailable", defaultMessage: "Chưa kiểm được quyền xem của văn bản (danh bạ không phản hồi).", description: "Ghi chú khi danh bạ không phản hồi nên bỏ qua cảnh báo quyền xem" },
   open: { id: "kb.warnings-list.open", defaultMessage: "Mở văn bản", description: "Nút mở văn bản" },
 });
 
@@ -28,12 +31,22 @@ function sinceText(since: string | null): string {
   return since ? since.slice(0, 10) : "—";
 }
 
-export function WarningsList({ items }: { items: KbWarningItem[] }) {
+export function WarningsList({
+  items, unavailable,
+}: { items: KbWarningItem[]; unavailable?: KbWarningKind[] }) {
   const navigate = useNavigate();
+  const audienceUnchecked = !!unavailable?.includes("audience_unmatched");
+  const note = audienceUnchecked && (
+    <p className="mb-2 text-xs text-status-warn" role="status">{t(MSG.audienceUnavailable)}</p>
+  );
   if (items.length === 0) {
+    // Có loại không kiểm được ⇒ "ổn" là nói quá: chỉ nói phần đã kiểm.
+    if (audienceUnchecked) return <div>{note}</div>;
     return <EmptyState title={t(MSG.emptyTitle)} hint={t(MSG.emptyHint)} />;
   }
   return (
+    <div>
+    {note}
     <ul className="flex flex-col gap-2" aria-label={t(MSG.list)}>
       {items.map((it) => {
         const label = warningKindLabel(it.kind);
@@ -67,6 +80,11 @@ export function WarningsList({ items }: { items: KbWarningItem[] }) {
                   )}
                 </div>
               )}
+              {it.kind === "audience_unmatched" && (it.unmatched?.length ?? 0) > 0 && (
+                <p className="mt-1 text-xs text-ink" data-i18n="user-content">
+                  {it.unmatched?.map((u) => t(u.kind === "role" ? MSG.unmatchedRole : MSG.unmatchedGroup, { v: u.value })).join(" · ")}
+                </p>
+              )}
             </div>
             <Button
               variant="ghost"
@@ -81,5 +99,6 @@ export function WarningsList({ items }: { items: KbWarningItem[] }) {
         );
       })}
     </ul>
+    </div>
   );
 }

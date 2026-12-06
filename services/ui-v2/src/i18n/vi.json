@@ -7023,6 +7023,30 @@
     "defaultMessage": "Tất cả trong tenant",
     "description": "Lựa chọn"
   },
+  "kb.audience-editor.all-hint": {
+    "defaultMessage": "mọi nhân viên của công ty được đọc",
+    "description": "Gợi ý cạnh lựa chọn Tất cả trong tenant"
+  },
+  "kb.audience-editor.choose": {
+    "defaultMessage": "— Chọn trong danh bạ —",
+    "description": "Lựa chọn rỗng của danh sách"
+  },
+  "kb.audience-editor.error": {
+    "defaultMessage": "Không tải được danh bạ nhóm / vai trò — tạm thời chỉ chọn được Tất cả trong tenant.",
+    "description": "Lỗi tải danh bạ"
+  },
+  "kb.audience-editor.explain": {
+    "defaultMessage": "Quyền xem là ai được đọc văn bản này và nhận câu trả lời từ nó. Khác với Phạm vi áp dụng, vốn cho biết quy định áp dụng cho đơn vị nào.",
+    "description": "Giải thích Quyền xem khác Phạm vi áp dụng"
+  },
+  "kb.audience-editor.filter": {
+    "defaultMessage": "Lọc danh bạ cho dòng {n}",
+    "description": "Nhãn ẩn của ô lọc"
+  },
+  "kb.audience-editor.filter-ph": {
+    "defaultMessage": "Gõ để lọc…",
+    "description": "Placeholder ô lọc danh bạ"
+  },
   "kb.audience-editor.group": {
     "defaultMessage": "Nhóm",
     "description": "Lựa chọn"
@@ -7039,9 +7063,13 @@
     "defaultMessage": "Giới hạn theo nhóm / vai trò",
     "description": "Lựa chọn"
   },
-  "kb.audience-editor.ph": {
-    "defaultMessage": "ví dụ: finance.tax_lead",
-    "description": "Placeholder"
+  "kb.audience-editor.loading": {
+    "defaultMessage": "Đang tải danh bạ nhóm / vai trò…",
+    "description": "Đang tải danh bạ"
+  },
+  "kb.audience-editor.no-match": {
+    "defaultMessage": "Không có mục nào khớp",
+    "description": "Danh sách lọc rỗng"
   },
   "kb.audience-editor.remove-aria": {
     "defaultMessage": "Xóa dòng quyền xem {n}",
@@ -7051,9 +7079,13 @@
     "defaultMessage": "Vai trò",
     "description": "Lựa chọn"
   },
+  "kb.audience-editor.unknown": {
+    "defaultMessage": "không còn trong danh bạ",
+    "description": "Dấu cạnh giá trị cũ không có trong danh bạ"
+  },
   "kb.audience-editor.value": {
     "defaultMessage": "Tên nhóm / vai trò {n}",
-    "description": "Nhãn ẩn"
+    "description": "Nhãn ẩn của danh sách chọn"
   },
   "kb.cancel-reason-form.close": {
     "defaultMessage": "Đóng",
@@ -9402,6 +9434,10 @@
   "kb.document-meta-form.allow-download": {
     "defaultMessage": "Cho phép tải tệp gốc về",
     "description": "Nhãn"
+  },
+  "kb.document-meta-form.audience-incomplete": {
+    "defaultMessage": "Quyền xem còn dòng chưa chọn nhóm / vai trò — chọn trong danh bạ hoặc xóa dòng đó.",
+    "description": "Lỗi"
   },
   "kb.document-meta-form.category": {
     "defaultMessage": "Danh mục nghiệp vụ",
@@ -12271,6 +12307,10 @@
     "defaultMessage": "Không xác minh được",
     "description": "Nhãn verdict lượt hỏi `verify_failed`"
   },
+  "kb.labels.warn-hint-audience-unmatched": {
+    "defaultMessage": "Quyền xem có nhóm / vai trò không có trong danh bạ — có thể không ai đọc được văn bản này. Mở văn bản › Thông tin để sửa Quyền xem.",
+    "description": "Giải thích loại cảnh báo `audience_unmatched`"
+  },
   "kb.labels.warn-hint-cutover-overdue": {
     "defaultMessage": "Văn bản mới (thay thế) đã tới ngày hiệu lực nhưng còn FAQ chưa duyệt — văn bản cũ vẫn đang phục vụ.",
     "description": "Giải thích loại cảnh báo `cutover_overdue`"
@@ -12294,6 +12334,10 @@
   "kb.labels.warn-hint-ocr-over-sla": {
     "defaultMessage": "Văn bản chờ duyệt OCR lâu hơn số ngày làm việc cho phép.",
     "description": "Giải thích loại cảnh báo `ocr_over_sla`"
+  },
+  "kb.labels.warn-since-audience-unmatched": {
+    "defaultMessage": "Kiểm lúc",
+    "description": "Nhãn mốc thời gian của cảnh báo `audience_unmatched` (mốc luôn trống)"
   },
   "kb.labels.warn-since-cutover-overdue": {
     "defaultMessage": "Hiệu lực từ",
@@ -12322,6 +12366,10 @@
   "kb.labels.warn-since-ocr-over-sla": {
     "defaultMessage": "Chờ từ",
     "description": "Nhãn mốc thời gian của cảnh báo `ocr_over_sla`"
+  },
+  "kb.labels.warn-text-audience-unmatched": {
+    "defaultMessage": "Quyền xem không khớp danh bạ",
+    "description": "Tên loại cảnh báo `audience_unmatched`"
   },
   "kb.labels.warn-text-cutover-overdue": {
     "defaultMessage": "Cutover hoãn quá hạn",
@@ -14915,6 +14963,10 @@
     "defaultMessage": "AI không sinh FAQ",
     "description": "Badge"
   },
+  "kb.warnings-list.audience-unavailable": {
+    "defaultMessage": "Chưa kiểm được quyền xem của văn bản (danh bạ không phản hồi).",
+    "description": "Ghi chú khi danh bạ không phản hồi nên bỏ qua cảnh báo quyền xem"
+  },
   "kb.warnings-list.empty-hint": {
     "defaultMessage": "Mọi văn bản trong phạm vi của bạn đang ổn.",
     "description": "Rỗng"
@@ -14942,6 +14994,14 @@
   "kb.warnings-list.supersedes": {
     "defaultMessage": "Thay cho: {code}",
     "description": "Văn bản mới thay cho văn bản cũ; {code} là mã văn bản cũ"
+  },
+  "kb.warnings-list.unmatched-group": {
+    "defaultMessage": "Nhóm «{v}»",
+    "description": "Nhóm trong quyền xem không có trong danh bạ"
+  },
+  "kb.warnings-list.unmatched-role": {
+    "defaultMessage": "Vai trò «{v}»",
+    "description": "Vai trò trong quyền xem không có trong danh bạ"
   },
   "kb.warnings-list.uploaded-by": {
     "defaultMessage": " · tải lên bởi {user}",
