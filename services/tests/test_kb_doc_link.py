@@ -17,6 +17,8 @@ Red-when-removed map (each group fails if its fix is reverted):
                       job row, workflow payload). Mint a second pipeline and the
                       key/job/payload assertions fail.
 * ``TestRoutes``    — auth default-deny + no ``/api`` prefix (§5.6).
+* ``TestTooLargeText`` — the 413 sentence is in MB + "nén hoặc tách" (MR !1089);
+                      revert ``too_large_text`` to byte counts and it goes red.
 
 WIRING NOTE (read before "why a local app?"): ``routes_kb_doc_link.router`` is
 mounted with ONE ``include_router`` line in ``routes_kb_admin``. That line LANDED
@@ -28,6 +30,8 @@ and ``test_the_real_app_answers_the_auth_gate_not_404`` go through
 faster, and independent of unrelated app-boot state.
 """
 from __future__ import annotations
+
+import json
 
 import pytest
 from fastapi.testclient import TestClient
@@ -316,6 +320,44 @@ class TestIngest:
         res = _post(client, scope_ids=[scope()])
         assert res.status_code == 413
         assert ingest_env.stored == {}
+        # MR !1089 review: the sentence the uploader reads is in MB with what to do,
+        # never raw byte counts (shown verbatim by the Portal, uploadProblem).
+        text = json.dumps(res.json(), ensure_ascii=False)
+        assert "FILE_TOO_LARGE" in text
+        # 9-byte PDF header + 26 MB ⇒ the size rounds UP to 26,1 MB (never under-states it).
+        assert "Tệp 26,1 MB vượt giới hạn 10 MB cho định dạng PDF" in text
+        assert "nén tệp hoặc tách" in text
+        assert "byte" not in text
+
+
+class TestTooLargeText:
+    """413 ``detail`` of ``_kb_upload.validate_size`` (MR !1089 review, HR feedback 1.1)."""
+
+    MB = 1024 * 1024
+
+    @pytest.mark.parametrize("size,limit,want", [
+        (26 * MB, 10 * MB, "Tệp 26 MB vượt giới hạn 10 MB cho định dạng PDF"),
+        (12 * MB + 300 * 1024, 10 * MB, "Tệp 12,3 MB vượt giới hạn 10 MB cho định dạng PDF"),
+        # one byte over: the size rounds UP, the limit DOWN — never "10 MB vượt 10 MB"
+        (10 * MB + 1, 10 * MB, "Tệp 10,1 MB vượt giới hạn 10 MB cho định dạng PDF"),
+        (6 * MB, 5 * MB + 512 * 1024, "Tệp 6 MB vượt giới hạn 5,5 MB cho định dạng PDF"),
+    ])
+    def test_sizes_are_in_mb_with_what_to_do(self, size, limit, want):
+        text = kbup.too_large_text(size, limit, "pdf")
+        assert text.startswith(want), text
+        assert text.endswith("hãy nén tệp hoặc tách thành nhiều tệp nhỏ hơn rồi tải lên lại."), text
+        assert "byte" not in text
+
+    def test_validate_size_raises_413_with_that_text(self):
+        from fastapi import HTTPException
+        data = b"%PDF-1.4 " + b"x" * (11 * self.MB)
+        with pytest.raises(HTTPException) as exc:
+            kbup.validate_size(data, "quy-dinh.pdf", "application/pdf")
+        assert exc.value.status_code == 413
+        assert exc.value.detail["error"] == "FILE_TOO_LARGE"
+        # 9-byte header + 11 MB ⇒ 11,1 MB (rounded up).
+        assert exc.value.detail["detail"].startswith(
+            "Tệp 11,1 MB vượt giới hạn 10 MB cho định dạng PDF — hãy nén tệp")
 
     def test_no_temporal_means_no_accepted_upload(self, client, monkeypatch):
         """There is no non-durable KB ingest path: refuse rather than accept a job

@@ -110,7 +110,7 @@ describe("uploadFieldErrors (R-28, spec kb-upload-form-errors R-2)", () => {
       "Ngày hết hiệu lực phải sau ngày hiệu lực."],
     ["thiếu danh mục", { categoryId: "" }, "category", "Chọn danh mục nghiệp vụ."],
     ["thiếu phạm vi", { scopeCount: 0 }, "scopes", "Chọn ít nhất một phạm vi áp dụng."],
-    ["quyền xem rỗng", { audience: [] }, "audience", /Khai quyền xem/],
+    ["quyền xem rỗng", { audience: [] }, "audience", /^Chọn quyền xem/],
     ["quyền xem giới hạn có dòng trống", { audience: [{ kind: "group" as const, value: " " }] }, "audience",
       /dòng trống/],
   ])("%s ⇒ đúng một khoá %s", (_n, over, key, msg) => {
@@ -155,7 +155,12 @@ describe("uploadProblem (spec kb-upload-form-errors R-3)", () => {
   });
 
   it("413 ⇒ câu dung lượng", () => {
-    expect(uploadProblem(api(413, "<html>too large</html>")).message).toBe("Tệp vượt quá dung lượng cho phép.");
+    // Ingress trả HTML (vượt proxy-body-size) ⇒ câu FE, kèm hướng xử lý.
+    expect(uploadProblem(api(413, "<html>too large</html>")).message).toBe(
+      "Tệp vượt quá dung lượng cho phép — hãy nén tệp hoặc tách thành nhiều tệp nhỏ hơn rồi tải lên lại.");
+    // Server có câu riêng (MB + hướng xử lý, _kb_upload.too_large_text) ⇒ hiện nguyên văn.
+    const own = "Tệp 26 MB vượt giới hạn 10 MB cho định dạng PDF — hãy nén tệp hoặc tách thành nhiều tệp nhỏ hơn rồi tải lên lại.";
+    expect(uploadProblem(api(413, { detail: { error: "FILE_TOO_LARGE", detail: own } })).message).toBe(own);
   });
 
   it("502 OBJECT_STORE_UNAVAILABLE có detail ⇒ hiện nguyên văn, không phải câu chung", () => {

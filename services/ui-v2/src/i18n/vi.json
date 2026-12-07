@@ -8704,8 +8704,8 @@
     "description": "Lỗi 422; {detail} = thân lỗi"
   },
   "kb.doc-labels.need-audience": {
-    "defaultMessage": "Khai quyền xem — để trống thì không ai đọc được văn bản.",
-    "description": "Thiếu quyền xem"
+    "defaultMessage": "Chọn quyền xem: “Tất cả trong tenant” hoặc thêm ít nhất một nhóm / vai trò.",
+    "description": "Thiếu quyền xem (giới hạn nhưng không còn dòng nào)"
   },
   "kb.doc-labels.need-category": {
     "defaultMessage": "Chọn danh mục nghiệp vụ.",
@@ -8772,8 +8772,8 @@
     "description": "Phần xử lý thiếu"
   },
   "kb.doc-labels.too-large": {
-    "defaultMessage": "Tệp vượt quá dung lượng cho phép.",
-    "description": "Lỗi 413"
+    "defaultMessage": "Tệp vượt quá dung lượng cho phép — hãy nén tệp hoặc tách thành nhiều tệp nhỏ hơn rồi tải lên lại.",
+    "description": "Lỗi 413 khi server không gửi câu riêng"
   },
   "kb.doc-labels.upload-failed": {
     "defaultMessage": "Không tải lên được — vui lòng thử lại.",

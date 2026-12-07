@@ -6,7 +6,9 @@ Red-when-removed:
   stream consumed;
 * put a bare ``await file.read()`` back in any of the three routes →
   ``test_no_unbounded_upload_read_in_services_api`` names the file and function, and
-  the route's 413 test reads past the patched limit.
+  the route's 413 test reads past the patched limit;
+* put a byte count back in the 413 ``detail`` → ``test_oversize_message_is_a_size_the_user_reads``
+  (MR !1089) goes red.
 """
 from __future__ import annotations
 
@@ -20,7 +22,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from services.api._upload_read import READ_CHUNK_BYTES, read_bounded
+from services.api._upload_read import READ_CHUNK_BYTES, read_bounded, size_text
 from services.api.app import app
 
 from . import _kb_shorthand_fixtures as dictionary
@@ -77,6 +79,27 @@ class TestReadBounded:
     def test_negative_limit_is_a_programming_error(self):
         with pytest.raises(ValueError):
             asyncio.run(read_bounded(_CountingStream(total=1), -1))
+
+    def test_oversize_message_is_a_size_the_user_reads(self):
+        """MR !1089 (KB upload, HR feedback 1.1): the Portal shows ``detail`` verbatim,
+        so it names the limit in MB — never a raw byte count."""
+        with pytest.raises(HTTPException) as exc:
+            asyncio.run(read_bounded(_CountingStream(total=26 * 1024 * 1024), 25 * 1024 * 1024))
+        assert exc.value.detail["detail"] == "Tệp vượt giới hạn 25 MB."
+
+
+@pytest.mark.parametrize("n,up,want", [
+    (25 * 1024 * 1024, False, "25 MB"),
+    (64 * 1024 * 1024, False, "64 MB"),
+    (2 * 1024 * 1024, False, "2 MB"),
+    (5 * 1024 * 1024 + 512 * 1024, False, "5,5 MB"),
+    (10 * 1024 * 1024 + 1, True, "10,1 MB"),   # a file one byte over 10 MB
+    (10 * 1024 * 1024 + 1, False, "10 MB"),    # the same number as a limit
+    (300 * 1024, False, "300 KB"),
+    (16, False, "1 KB"),                       # never "0 KB"
+])
+def test_size_text(n, up, want):
+    assert size_text(n, up=up) == want
 
 
 # ── guard: no unbounded upload read in services/api ──────────────────────────

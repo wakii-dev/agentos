@@ -122,10 +122,21 @@ def validate_size(data: bytes, filename: str, content_type: str | None) -> str:
     if len(data) > limit:
         raise HTTPException(413, {
             "error": "FILE_TOO_LARGE",
-            "detail": f"tệp {len(data)} byte vượt giới hạn {limit} byte cho định "
-                      f"dạng {descriptor.id}",
+            "detail": too_large_text(len(data), limit, descriptor.id),
         })
     return descriptor.id
+
+
+def too_large_text(size: int, limit: int, fmt: str) -> str:
+    """The 413 ``detail`` shown verbatim to the uploader: sizes in MB + what to do.
+
+    Sizes via ``_upload_read.size_text`` (file size rounded up, limit down).
+    """
+    from ._upload_read import size_text
+
+    return (f"Tệp {size_text(size, up=True)} vượt giới hạn {size_text(limit)} "
+            f"cho định dạng {fmt.upper()} — hãy nén tệp hoặc tách thành nhiều tệp nhỏ hơn "
+            "rồi tải lên lại.")
 
 
 def build_object_key(tenant_id: str, filename: str) -> tuple[str, str]:
@@ -470,6 +481,7 @@ __all__ = [
     "allowed_extensions", "build_object_key", "fetch_failure",
     "fetch_link_document", "ingest_payload", "link_filename", "link_title",
     "new_job_id", "presign_source_url", "start_ingest_workflow", "store_object",
+    "too_large_text",
     "assert_upload_department", "file_sha256", "validate_filename",
     "validate_lifecycle_upload", "validate_link_url", "validate_size",
 ]

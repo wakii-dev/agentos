@@ -213,6 +213,8 @@
     <ul>
       <li>Giữ lựa chọn nguồn (Tệp / Liên kết) sau khi reset: đó là thói quen làm việc, không phải dữ liệu của văn bản.</li>
       <li>Không tô đỏ từng dòng trong <code>AudienceEditor</code> ở spec này để tránh sửa chung file với spec quyền xem; lỗi hiện ngay dưới khối Quyền xem.</li>
+      <li>(Review !1089) Câu 413 sinh ở server (<code>_kb_upload.too_large_text</code>), không ở FE: FE giữ luật R-3 "hiện nguyên văn câu server"; câu dự phòng FE chỉ dùng khi thân lỗi không đọc được (ingress HTML). MB = 1024² byte, một chữ số thập phân, dấu phẩy; kích thước làm tròn lên, giới hạn làm tròn xuống để không bao giờ ra "10 MB vượt giới hạn 10 MB". Một bộ đổi duy nhất <code>_upload_read.size_text</code> (dưới 1 MB ra KB, tối thiểu 1 KB), <code>_kb_upload.too_large_text</code> dùng lại.</li>
+      <li>(Chủ dự án, 2026-12-07) Sửa ngoài danh sách file: <code>services/api/_upload_read.py</code> + <code>services/tests/test_upload_bounded_read.py</code> — câu 413 chung "Tệp vượt giới hạn &lt;giới hạn&gt;." cho mọi nơi gọi <code>read_bounded</code> (KB upload/thay tệp 25 MB, import từ điển 2 MB, upload mẫu 64 MB, template, feedback). Không file nào của hai spec song song bị sửa.</li>
     </ul>
   </section>
 
@@ -223,10 +225,11 @@
       <tr><td>T-1</td><td>Đọc trước khi viết (G4.1): caller của <code>Field</code>, <code>missingUploadField</code>, <code>uploadErrorMessage</code>; cách <code>http.ts</code> ném lỗi mạng; token viền lỗi trong <code>styles.css</code>; ghi kết quả vào §Design.</td><td>M</td><td>—</td><td>✅</td></tr>
       <tr><td>T-2</td><td>R-1: <code>Field.error</code> + test.</td><td>M</td><td>T-1</td><td>✅ <code>ui.field.test.tsx</code> 2/2</td></tr>
       <tr><td>T-3</td><td>R-2, R-3: <code>uploadFieldErrors</code>, <code>uploadProblem</code> + test bảng.</td><td>M</td><td>T-1</td><td>✅ <code>kbDocLabels.test.ts</code> 34/34</td></tr>
-      <tr><td>T-4</td><td>R-2, R-4, R-5, R-7: nối vào <code>DocumentUploadForm</code> và các ô con + test component.</td><td>M</td><td>T-2, T-3</td><td>✅ <code>DocumentUploadForm.test.tsx</code> 46/46</td></tr>
+      <tr><td>T-4</td><td>R-2, R-4, R-5, R-7: nối vào <code>DocumentUploadForm</code> và các ô con + test component.</td><td>M</td><td>T-2, T-3</td><td>✅ <code>DocumentUploadForm.test.tsx</code> 47/47</td></tr>
       <tr><td>T-5</td><td>R-6: lý do <code>link_fetch_not_found</code> + test pytest.</td><td>M</td><td>—</td><td>✅ <code>test_kb_doc_link.py</code> 34 passed (dev EKS)</td></tr>
       <tr><td>T-6</td><td>R-8: i18n EN + user-guide VN/EN.</td><td>M</td><td>T-4</td><td>✅ <code>check:fe</code> xanh (lint, tokens, i18n <code>failures=0</code>, ts, e2e)</td></tr>
-      <tr><td>T-7</td><td>E2E trên dev EKS qua ingress: kịch bản ở §Verification; review diff một lượt (G8), sửa P0/P1; quét bí mật (G9).</td><td>M</td><td>T-4, T-5, T-6</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>E2E trên dev EKS qua ingress: kịch bản ở §Verification; review diff một lượt (G8), sửa P0/P1; quét bí mật (G9).</td><td>M</td><td>T-4, T-5, T-6</td><td>🔄 review G8 + quét G9 xong; E2E làm sau khi merge vào <code>ci</code> (chủ dự án không cho deploy nhánh lên dev dùng chung)</td></tr>
+      <tr><td>T-8</td><td>Review MR !1089 lượt 2: câu 413 tại nguồn (<code>_kb_upload.too_large_text</code>: MB + "nén hoặc tách tệp") + test; câu chung của <code>_upload_read.read_bounded</code> "Tệp vượt giới hạn 25 MB." (chủ dự án duyệt sửa ngoài danh sách file) + <code>size_text</code> dùng chung; câu dự phòng 413 của FE có hướng xử lý; sửa câu <code>needAudience</code> cho khớp server.</td><td>M</td><td>T-5</td><td>🔄 code + test xong; chờ chạy kiểm</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
   </section>
@@ -238,6 +241,7 @@
       <li>R-2, R-3: <code>services/ui-v2/src/lib/kbDocLabels.test.ts</code>.</li>
       <li>R-2, R-4, R-5, R-7: <code>services/ui-v2/src/components/kb/DocumentUploadForm.test.tsx</code>.</li>
       <li>R-6: <code>services/tests/test_kb_doc_link.py</code> (PG-only harness trên EKS, P2.2).</li>
+      <li>R-3 (413, review !1089): <code>test_kb_doc_link.py::TestTooLargeText</code> (MB, làm tròn, hướng xử lý, không còn chữ "byte") + <code>test_an_oversize_body_is_refused_by_the_shared_cap</code> (câu đi qua route); FE <code>kbDocLabels.test.ts</code> (413 có câu server ⇒ nguyên văn; 413 HTML ⇒ câu dự phòng có hướng xử lý).</li>
       <li>Lệnh: <code>cd services/ui-v2 &amp;&amp; npm run check:fe &amp;&amp; npm run test</code>; pytest qua <code>scripts/test-eks.sh</code>.</li>
     </ul>
     <h3>E2E (dev EKS, đăng nhập user HR mẫu, trình duyệt thật)</h3>
@@ -278,6 +282,15 @@
   <section class="card">
     <h3>Pass 1 — chưa review</h3>
     <p class="muted">Chưa có.</p>
+    <h3>Pass 2 — 2026-12-07 (MR !1089, nhận xét "Rà lại lượt 2" của reviewer 31184)</h3>
+    <ul>
+      <li><b>Thứ tự / xung đột với !1091:</b> chốt !1089 merge trước, !1091 rebase và sửa test R-5 (dòng gõ tay quyền xem). Không đổi gì ở MR này (chủ dự án: không đổi test R-5).</li>
+      <li><b>413 hiện số byte thô:</b> đúng. Sửa tại nguồn: <code>_kb_upload.too_large_text</code> (MB, kích thước làm tròn lên, giới hạn làm tròn xuống, "hãy nén tệp hoặc tách thành nhiều tệp nhỏ hơn rồi tải lên lại"). Đo trên code: giới hạn PDF/DOCX 10 MB, trần chung 25 MB (<code>FALLBACK_MAX_BYTES</code>) ⇒ câu mới phủ tệp 10–25 MB. Tệp &gt; 25 MB bị <code>_upload_read.read_bounded</code> chặn trước (helper dùng chung, ngoài danh sách file của spec) — chủ dự án chốt 2026-12-07: đổi câu chung thành "Tệp vượt giới hạn 25 MB." (theo giới hạn của nơi gọi, <code>size_text</code>), áp cho mọi nơi gọi. Tệp &gt; 80 MB bị ingress chặn (HTML) ⇒ câu dự phòng FE, nay có hướng xử lý.</li>
+      <li><b>E2E dev EKS:</b> chưa làm — chủ dự án không cho deploy nhánh chưa merge lên dev dùng chung (2026-12-07). Còn mở; làm sau khi MR merge vào <code>ci</code> và được deploy.</li>
+      <li><b>Mục reviewer đã bỏ</b> (504, 401, hướng xử lý QMS, file scan): không làm.</li>
+      <li><b>1.3 danh mục / phạm vi:</b> cấu hình + quyết định HR (OQ-2), không thuộc code MR này; mô tả MR không ghi là đã đáp ứng 1.3.</li>
+      <li><b>Ghi chú <code>needAudience</code>:</b> đúng — <code>routes_kb_admin.py:194</code> thay quyền xem rỗng bằng <code>DEFAULT_AUDIENCE</code>; câu "để trống thì không ai đọc được" sai với đường upload. Đổi thành "Chọn quyền xem: “Tất cả trong tenant” hoặc thêm ít nhất một nhóm / vai trò." FE vẫn chặn sớm (không đổi luật).</li>
+    </ul>
   </section>
 
 </div>
