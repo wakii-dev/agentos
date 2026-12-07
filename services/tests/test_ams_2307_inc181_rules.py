@@ -1,5 +1,5 @@
-"""#2307 — the conclusion rules of wf_ams_inc_18_1 1.3.0 (spec ams-inc-18-1-aegis nháp 13, R-6, R-11,
-AD-19, AD-26, AD-36, OQ-35/36; docs/ams-e2e-flow-standard.md §3 quy ước 2, §7.1).
+"""#2307 — the conclusion rules of wf_ams_inc_18_1 1.4.0 (spec ams-inc-18-1-aegis nháp 14, R-6, R-11,
+AD-19, AD-26, AD-36, AD-41, AD-43, OQ-35/36/41; docs/ams-e2e-flow-standard.md §3 quy ước 2, §7.1).
 
 Offline, no DB: the pack's OWN ``s02b_facts`` params run through the REAL ``column_derive`` op
 (``operations.derive_column.execute``: column formats, run-scoped ``run_zone``) on the pack's OWN tables (``ams_w4_status_map``,
@@ -120,13 +120,38 @@ def test_status_mismatch_when_the_canonical_differs(pos):
     assert _conclude(rsa=4, pos=_pos(pos))[0] == "status_mismatch"
 
 
-@pytest.mark.parametrize("rsa,pos", [(1, "N"), (1, "O"), (1, "S"), (1, "A"), (2, "C"), (3, "T"),
-                                     (5, "W"), (6, "D"), (1, None)])
+@pytest.mark.parametrize("rsa,pos", [(1, "N"), (1, "O"), (1, "S"), (1, "A"), (1, None)])
 def test_rsa_not_completed_goes_back_with_the_result(rsa, pos):
+    """AD-43/OQ-41 (nháp 14): ``rsa_not_completed`` chỉ còn ``orderStatus = 1`` (đơn mới, chưa xử
+    lý) — các trạng thái RSA 2/3/5/6 đi so bảng ánh xạ như trạng thái thường."""
     got, facts = _conclude(rsa=rsa, pos=_pos(pos) if pos else _pos(found=False))
     assert got == "rsa_not_completed"
-    if pos == "W":
-        assert "cần xác nhận nghiệp vụ" in facts["notes"]  # AD-19 W note
+
+
+@pytest.mark.parametrize("rsa,pos", [(2, "C"), (3, "T"), (5, "W"), (6, "D")])
+def test_non_final_rsa_statuses_matching_the_map_are_matched(rsa, pos):
+    """AD-43: the canonical pairs beyond 4↔F are live now — RSA ∈ {2,3,5,6} khớp ⇒ ``matched``
+    (chuỗi không lỗi W1-02 → W1-04 → 3. Testing như mọi ca khớp)."""
+    got, facts = _conclude(rsa=rsa, pos=_pos(pos))
+    assert got == "matched"
+    assert facts["rsa_canonical"] == facts["pos_canonical"]
+
+
+@pytest.mark.parametrize("rsa,pos", [(3, "F"), (2, "F"), (5, "F"), (6, "T")])
+def test_non_final_rsa_statuses_off_the_map_are_a_real_mismatch(rsa, pos):
+    """AD-43/T-25: RSA ≠ 4 mà canonical lệch ⇒ ``status_mismatch`` thật (W1-02 PL ICT1) — ca CI
+    3↔F trước đây bị nuốt bởi rsa_not_completed."""
+    got, facts = _conclude(rsa=rsa, pos=_pos(pos))
+    assert got == "status_mismatch"
+    assert facts["rsa_canonical"] != facts["pos_canonical"]
+
+
+@pytest.mark.parametrize("rsa", [2, 3, 5, 6])
+def test_non_final_rsa_statuses_with_pos_found_false_are_pos_not_received(rsa):
+    """AD-43/T-25: RSA ≠ 4 (đã map) + POS chưa nhận đơn ⇒ ``pos_not_received`` — đơn chưa đồng bộ
+    sang POS là lệch, không còn bị kết luận «RSA chưa hoàn tất»."""
+    got, facts = _conclude(rsa=rsa, pos=_pos(found=False))
+    assert got == "pos_not_received" and facts["pos_found"] == 0
 
 
 @pytest.mark.parametrize("rsa,pos", [(9, "F"), (202, "F"), (602, "F"), (4, "X")])
@@ -187,6 +212,36 @@ def test_lookup_error_names_the_failure_for_the_monitor(rsa_error, pos_error, te
     got, facts = _conclude(rsa=None if rsa_error else 4, pos=None if pos_error else _pos("F"),
                            rsa_error=rsa_error, pos_error=pos_error)
     assert got == "lookup_error" and text in facts["detail"]
+
+
+@pytest.mark.parametrize("side", ["rsa", "pos"])
+def test_a_system_403_is_named_by_fields_not_text(side):
+    """AD-41 (nháp 14): a 403 returned BY the system itself (code upstream_forbidden /
+    reason not_permitted + upstream_code) is detected on the error FIELDS, not the text
+    regex — it is still lookup_error for the Monitor but names «mã 403 của chính hệ thống»."""
+    err = ('call failed, status: 403, response: {"code": "upstream_forbidden", '
+           '"reason": "not_permitted", "upstream_code": "ORDER_HIDDEN"}')
+    got, facts = _conclude(rsa=None if side == "rsa" else 4,
+                           pos=None if side == "pos" else _pos("F"),
+                           rsa_error=err if side == "rsa" else "",
+                           pos_error=err if side == "pos" else "")
+    assert got == "lookup_error"
+    assert facts[f"{side}_upstream_forbidden"] == 1 and facts[f"{side}_forbidden"] == 0
+    assert "mã 403 của chính hệ thống" in facts["error_text"]
+
+
+@pytest.mark.parametrize("side", ["rsa", "pos"])
+def test_a_monitor_403_by_fields_keeps_the_monitor_sentence(side):
+    """AD-41: the Monitor's own 403 (code forbidden / reason not_permitted without upstream)
+    stays «Monitor chưa có quyền …» — only the sentence source changed, not the wording."""
+    err = 'call failed, status: 403, response: {"code": "forbidden", "reason": "not_permitted"}'
+    got, facts = _conclude(rsa=None if side == "rsa" else 4,
+                           pos=None if side == "pos" else _pos("F"),
+                           rsa_error=err if side == "rsa" else "",
+                           pos_error=err if side == "pos" else "")
+    assert got == "lookup_error"
+    assert facts[f"{side}_upstream_forbidden"] == 0 and facts[f"{side}_forbidden"] == 1
+    assert "Monitor chưa có quyền" in facts["error_text"]
 
 
 def test_ticket_unreadable_comes_first():

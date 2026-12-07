@@ -4721,6 +4721,44 @@
           "promotions": [],
           "employees": []
         },
+        "ICTMOCKPOSORDER180025": {
+          "orderCode": "ICTMOCKPOSORDER180025",
+          "orderStatus": 3,
+          "orderStatusName": "FullReturn",
+          "orderType": "1",
+          "createdDate": "2026-11-18T03:00:00.000Z",
+          "modifiedDate": "2026-11-18T03:05:00.000Z",
+          "commitTime": "2026-11-18T03:00:00.000Z",
+          "createdBy": "NV-MOCK-181",
+          "modifiedBy": "NV-MOCK-182",
+          "subTotal": 1000000,
+          "totalDiscount": 0,
+          "totalTax": 0,
+          "totalBill": 1000000,
+          "totalBillWithoutVoucher": 1000000,
+          "lines": [],
+          "promotions": [],
+          "employees": []
+        },
+        "ICTMOCKPOSORDER180026": {
+          "orderCode": "ICTMOCKPOSORDER180026",
+          "orderStatus": 3,
+          "orderStatusName": "FullReturn",
+          "orderType": "1",
+          "createdDate": "2026-11-18T03:00:00.000Z",
+          "modifiedDate": "2026-11-18T03:05:00.000Z",
+          "commitTime": "2026-11-18T03:00:00.000Z",
+          "createdBy": "NV-MOCK-181",
+          "modifiedBy": "NV-MOCK-182",
+          "subTotal": 1000000,
+          "totalDiscount": 0,
+          "totalTax": 0,
+          "totalBill": 1000000,
+          "totalBillWithoutVoucher": 1000000,
+          "lines": [],
+          "promotions": [],
+          "employees": []
+        },
         "ICTMOCKPOSORDER180014": {
           "orderCode": "ICTMOCKPOSORDER180014",
           "orderStatus": 4,
@@ -5794,6 +5832,57 @@
             }
           ],
           "pos_docs_total": 1,
+          "pos_status_conflict": false
+        },
+        "ICTMOCKPOSORDER180025": {
+          "found": true,
+          "target": "hni",
+          "sync_rows": [
+            {
+              "order_status": 4,
+              "order_status_name": "Hoàn tất",
+              "doc_type": "01",
+              "doc_type_name": "Đơn bán hàng (mẫu)",
+              "order_channel": 1,
+              "created_at": "2026-11-18T10:05:10+07:00"
+            }
+          ],
+          "sync_completed_at": "2026-11-18T10:05:10+07:00",
+          "pos": {
+            "doc_status": "F",
+            "status_label": "Hoàn tất",
+            "doc_type": "I",
+            "doc_date": "2026-11-18",
+            "created_at": "2026-11-18T10:05:12+07:00",
+            "updated_at": "2026-11-19T09:30:00+07:00",
+            "shop_code": "11201",
+            "source": "ordr"
+          },
+          "doc_entry_present": true,
+          "pos_docs": [
+            {
+              "doc_status": "F",
+              "status_label": "Hoàn tất",
+              "doc_type": "I",
+              "doc_date": "2026-11-18",
+              "created_at": "2026-11-18T10:05:12+07:00",
+              "updated_at": "2026-11-19T09:30:00+07:00",
+              "shop_code": "11201",
+              "source": "ordr"
+            }
+          ],
+          "pos_docs_total": 1,
+          "pos_status_conflict": false
+        },
+        "ICTMOCKPOSORDER180026": {
+          "found": false,
+          "target": null,
+          "sync_rows": [],
+          "sync_completed_at": null,
+          "pos": null,
+          "doc_entry_present": false,
+          "pos_docs": [],
+          "pos_docs_total": 0,
           "pos_status_conflict": false
         },
         "ICTMOCKPOSORDER180006": {
