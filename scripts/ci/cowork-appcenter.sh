@@ -19,7 +19,8 @@
 #                             #2748); a real upload also needs cert_verified in out/android-build-evidence.json
 #                             windows = rai-cowork-<version>-x64-setup.exe (jobs Windows-cowork-release-{ci,prod},
 #                             #2462 T-9); a real upload needs its .manifest.json to say Authenticode Valid, the same
-#                             sha256, COWORK_RELEASE_CHANNEL and HEAD (else appcenter_windows_unverified)
+#                             sha256, COWORK_RELEASE_CHANNEL and HEAD (else appcenter_windows_unverified); the installer
+#                             goes up inside rai-cowork-<version>-x64-setup.zip (App Center ships Windows as a zip)
 #   COWORK_OUT_DIR            default ./out (reads that artifact, writes appcenter-evidence.json)
 #
 # Calls (same two headers on each: accept: application/json, X-Requested-With: XMLHttpRequest):
@@ -156,6 +157,17 @@ print("why=%s" % "; ".join(why))' "$MANIFEST" "$ZIP" "${COWORK_RELEASE_CHANNEL:-
   WIN_UNVERIFIED="$(printf '%s\n' "$WIN_CHECK" | sed -n 's/^why=//p')"
   [ "$BUILT" = "$CODE" ] \
     || die "appcenter_build_mismatch: the installer was built as ${BUILT:-<no build number>}, this run's BUILD_NUMBER is $CODE (rebuild, do not restart the App Center stage alone)"
+  # The App Center ships Windows apps as a .zip (like CTV CI); until its back end gives Windows its own extension it
+  # names the file .apk, and users rename it to .zip (App Center owner 2026-12-07). Either way the download must be a
+  # zip, so the verified installer goes up inside one: rai-cowork-<v>-x64-setup.zip holding the signed setup.exe.
+  EXE="$ZIP"
+  ZIP="${EXE%.exe}.zip"
+  rm -f "$ZIP"
+  python3 -I -c 'import sys, zipfile, os
+with zipfile.ZipFile(sys.argv[2], "w", zipfile.ZIP_DEFLATED) as z:
+    z.write(sys.argv[1], os.path.basename(sys.argv[1]))' "$EXE" "$ZIP" \
+    || die "appcenter_zip_missing: could not pack $(basename "$EXE") into $(basename "$ZIP")"
+  ZIP_NAME="$(basename "$ZIP")"
 fi
 
 COMMIT="$(git -C "$REPO_ROOT" rev-parse --short=7 HEAD 2>/dev/null || true)"

@@ -27,10 +27,10 @@ SKILL_ID = "mcp_vac_person_lookup_get_vaccine_person_by_lcv_id"
 SERVER, TOOL = "vac-person-lookup", "getVaccinePersonByLcvId"
 #: the answer contract (name, type): the aegis select on main (!477)
 CONTRACT = [("personId", "string"), ("lcvId", "string"), ("customerId", "string"), ("isHost", "boolean"),
-            ("isActive", "boolean"), ("lastSyncTcqg", "string"), ("nationalVaccineCode", "string")]
-#: the keys of `response.select` of getVaccinePersonByLcvId on aegis main, kong-routes/apis/vac-rsa-be-v2-health/tools.yaml,
-#: aegis MR !477 merged 2026-12-03 (merge commit 510416c4). Restated on purpose: the mock must not drift from aegis.
-AEGIS_SELECT_KEYS = {"personId", "lcvId", "customerId", "isHost", "isActive", "lastSyncTcqg", "nationalVaccineCode"}
+            ("isActive", "boolean"), ("status", "integer"), ("lastSyncTcqg", "string"), ("nationalVaccineCode", "string")]
+#: the keys of `response.select` of getVaccinePersonByLcvId on aegis main, kong-routes/apis/vac-rsa-be-v2-health/tools.yaml
+#: (aegis MR !477 + status for V2 PersonFullOuputDTOV2). Restated on purpose: the mock must not drift from aegis.
+AEGIS_SELECT_KEYS = {"personId", "lcvId", "customerId", "isHost", "isActive", "status", "lastSyncTcqg", "nationalVaccineCode"}
 #: fields that must never cross the select (personal data of the customer and the guardian)
 PERSONAL = {"name", "fullname", "hoten", "phone", "phonenumber", "sodienthoai", "dateofbirth",
             "birthday", "ngaysinh", "idcard", "idcardnumber", "cccd", "address", "guardian",
@@ -39,8 +39,8 @@ PERSONAL = {"name", "fullname", "hoten", "phone", "phonenumber", "sodienthoai", 
 def mock():
     import tools.mcp_mock as pkg
     return pkg
-def _entry() -> dict:
-    (entry,) = [e for e in load_pack(PACK_ID)["skills"] if e["skill_id"] == SKILL_ID]
+def _entry(version: str = "1.1.0") -> dict:
+    (entry,) = [e for e in load_pack(PACK_ID)["skills"] if e["skill_id"] == SKILL_ID and e["version"] == version]
     return entry
 def _doc() -> dict:
     return json.loads((FIXTURES / f"{SERVER}.json").read_text(encoding="utf-8"))
@@ -73,6 +73,9 @@ def test_the_definition_is_one_aegis_read_with_the_platform_labels():
         f"_{c.lower()}" if c.isupper() else c for c in TOOL)
     assert (e["mcp_server"], e["tools"]) == (SERVER, [TOOL])
     assert (e["status"], e["version"], e["credential"], e["delegation_level"]) == (
+        "published", "1.1.0", "required", "L0")
+    e10 = _entry("1.0.0")
+    assert (e10["status"], e10["version"], e10["credential"], e10["delegation_level"]) == (
         "published", "1.0.0", "required", "L0")
     assert (t["effects"], t["delegation_level"], t["idempotency"]) == ("read", "L0", "none")
     assert t["verified_against"] is None  # not yet called with a real employee token (spec ams-sr-18-1 T-8)
@@ -92,13 +95,13 @@ def test_the_definition_is_one_aegis_read_with_the_platform_labels():
     assert t["fixture_by_argument"] == "lcvId"
 def test_the_pack_version_moved_and_the_definition_is_present():
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.5.0"  # #2731: + vac-injection-history-read (2 định nghĩa SR-14.1, sau định nghĩa này); 1.4.0 = #2746 by-phone
+    assert pack["pack_version"] == "1.6.0"  # #2746: + vac-person-lookup 1.1.0 (status V2); 1.5.0 = #2731; 1.4.0 = #2746 by-phone
     ids = [s["skill_id"] for s in pack["skills"]]
     assert SKILL_ID in ids
     i = ids.index(SKILL_ID)
     assert ids[i + 1:i + 3] == ["mcp_vac_injection_history_read_get_injection_schedules", "mcp_vac_injection_history_read_list_injection_history"]
-    assert [s["skill_id"] for s in pack["skills"]].count(SKILL_ID) == 1
-    assert pack["skills"][-1]["skill_id"] == "mcp_vac_person_lookup_by_phone_get_vaccine_person_by_phone"
+    assert [s["version"] for s in pack["skills"] if s["skill_id"] == SKILL_ID] == ["1.0.0", "1.1.0"]
+    assert "mcp_vac_person_lookup_by_phone_get_vaccine_person_by_phone" in ids
     assert not [s for s in pack["skills"] if "vac_customer_read" in s["skill_id"]]  # the first design (search by keyword) is gone
 
 
@@ -166,6 +169,11 @@ def test_the_synthetic_lcv_ids_the_golden_builds_on(mock):
     # a person without a TCQG code on RSA: nothing to compare
     no_code = _ask(mock, "LP900000000000000004")
     assert no_code["personId"] == "p-0004" and no_code["nationalVaccineCode"] is None
+    # V2 CI response shapes (PersonFullOuputDTOV2): isActive omitted, status carries EmmPersonStatus (0/1 active, 2 inactive)
+    v2_active = _ask(mock, "LP900000000000000012")
+    assert v2_active["status"] == 0 and "isActive" not in v2_active
+    v2_inactive = _ask(mock, "LP900000000000000013")
+    assert v2_inactive["status"] == 2 and "isActive" not in v2_inactive
 def test_an_upstream_failure_is_a_tool_error_and_a_not_found_lcv_id_is_an_empty_answer(mock):
     failed = _ask(mock, "LP900000000000000009")
     assert set(failed) == {"$tool_error"} and failed["$tool_error"].startswith("call failed, status: 500")

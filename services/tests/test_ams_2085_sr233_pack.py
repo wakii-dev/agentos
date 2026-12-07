@@ -95,7 +95,7 @@ def test_the_finished_workflow_is_the_fragment():
     assert _load(FRAGMENT)["workflow"] == _wf(pack)
     assert pack["deployment"]["workflow_tenants"][WF] == ["fptshop"]
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert pack["pack_version"] == overlay["pack_version"] == "0.7.32"
+    assert pack["pack_version"] == overlay["pack_version"] == "0.7.33"
     overlay_table = next(t for t in overlay["tables"] if t["name"] == "ams_w2_conclusions")
     assert [r for r in overlay_table["rows"] if r["use_case"] == "SR-23.3"] == [
         r for r in _table("ams_w2_conclusions")["rows"] if r["use_case"] == "SR-23.3"

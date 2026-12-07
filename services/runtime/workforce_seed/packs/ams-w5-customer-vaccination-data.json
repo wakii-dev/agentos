@@ -1970,7 +1970,7 @@
     },
     {
       "id": "wf_ams_sr_01_2",
-      "version": "2.2.0",
+      "version": "2.2.1",
       "status": "published",
       "domain": "ams",
       "name": "SR-01.2 - Inactive khách hàng",
@@ -2881,7 +2881,7 @@
             "type": "ai_generated",
             "skill_ref": {
               "skill_id": "mcp_vac_person_lookup_get_vaccine_person_by_lcv_id",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#2",
             "title": "Bước 4.1: tra khách trên RSA Vaccine theo mã LP (chỉ đọc, chỉ lấy mã LP và trạng thái hoạt động) bằng phiên SSO của Monitor",
@@ -2924,6 +2924,7 @@
                   "rsa_active": "${s01a_get_person_by_lcv.items.0.isActive?}",
                   "rsa_lcv": "${s01a_get_person_by_lcv.items.0.lcvId?}",
                   "rsa_person": "${s01a_get_person_by_lcv.items.0.personId?}",
+                  "rsa_status": "${s01a_get_person_by_lcv.items.0.status?}",
                   "status": "${s01a_get_person_by_lcv.report.0.status?}"
                 }
               ]
@@ -2948,6 +2949,10 @@
                   "expr": "fold_text(cell_text(col['rsa_active']))"
                 },
                 {
+                  "as": "status_text",
+                  "expr": "fold_text(cell_text(col['rsa_status']))"
+                },
+                {
                   "as": "found",
                   "expr": "1 if col['lookup_ok'] == 1 and (col['sys_person'] != '' or col['sys_lcv'] != '') else 0"
                 },
@@ -2956,12 +2961,20 @@
                   "expr": "1 if col['found'] == 1 and col['sys_lcv'] == fold_text(col['cc']) else 0"
                 },
                 {
+                  "as": "active_from_flag",
+                  "expr": "1 if col['active_text'] == 'true' else 0 if col['active_text'] == 'false' else -1"
+                },
+                {
+                  "as": "active_from_status",
+                  "expr": "1 if col['status_text'] in ['0', '1'] else 0 if col['status_text'] == '2' else -1"
+                },
+                {
                   "as": "active_known",
-                  "expr": "1 if col['active_text'] in ['true', 'false'] else 0"
+                  "expr": "1 if col['active_from_flag'] in [0, 1] or col['active_from_status'] in [0, 1] else 0"
                 },
                 {
                   "as": "is_active",
-                  "expr": "1 if col['active_text'] == 'true' else 0"
+                  "expr": "col['active_from_flag'] if col['active_from_flag'] in [0, 1] else (col['active_from_status'] if col['active_from_status'] in [0, 1] else 0)"
                 },
                 {
                   "as": "verdict",

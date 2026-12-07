@@ -233,7 +233,7 @@ def test_versions_follow_the_changed_tables_and_workflows_in_both_pack_files():
     assert {k: versions[k] for k in ("ams_use_case_routes", "ams_confirmers", "ams_required_fields", "ams_use_case_keywords",
                                      "ams_use_case_fields", "ams_reject_replies")} == {
         "ams_use_case_routes": "1.20.0", "ams_confirmers": "1.1.0", "ams_required_fields": "1.14.0",
-        "ams_use_case_keywords": "1.35.0", "ams_use_case_fields": "1.42.0", "ams_reject_replies": "1.0.0"}
+        "ams_use_case_keywords": "1.36.0", "ams_use_case_fields": "1.42.0", "ams_reject_replies": "1.0.0"}
     auth = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
-    assert _wf(W1_01)["version"] == auth["workflows"][W1_01]["version"] == "1.97.0"
+    assert _wf(W1_01)["version"] == auth["workflows"][W1_01]["version"] == "1.98.0"
     assert _wf(W1_02)["version"] == auth["workflows"][W1_02]["version"] == "1.60.0"

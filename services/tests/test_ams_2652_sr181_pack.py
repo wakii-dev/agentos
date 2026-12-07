@@ -211,12 +211,14 @@ def test_the_customer_is_read_once_as_the_monitor_by_one_tool_and_the_ticket_by_
 def test_the_skill_contract_keys_the_steps_read_exist_in_the_mock_contract_and_the_library():
     contract = _load(ROOT / "tools/mcp_mock/fixtures/vac-person-lookup.json")["tools"][0]
     top = set(contract["output_schema"]["properties"])
-    assert contract["name"] == TOOL and top == {"personId", "lcvId", "customerId", "isHost", "isActive", "lastSyncTcqg", "nationalVaccineCode"}
+    assert contract["name"] == TOOL and top == {"personId", "lcvId", "customerId", "isHost", "isActive", "status", "lastSyncTcqg", "nationalVaccineCode"}
     assert contract["input_schema"]["required"] == ["lcvId"] and contract["fixture_by_argument"] == "lcvId"
     lib = _load(PACKS / "library-vac-sales.json")
     skill = next(s for s in lib["skills"] if s["skill_id"] == SKILL and s["version"] == "1.0.0")
     assert [p["name"] for p in skill["parameters"] if p.get("required")] == ["lcv_id"]
-    assert {o["name"] for o in skill["spec"]["outputs"]} == top
+    assert {o["name"] for o in skill["spec"]["outputs"]} <= top
+    skill11 = next(s for s in lib["skills"] if s["skill_id"] == SKILL and s["version"] == "1.1.0")
+    assert {o["name"] for o in skill11["spec"]["outputs"]} == top
     blob = json.dumps(_steps()["s01b_customer_facts"]["inputs"])
     read = set(re.findall(rf"{READ}\.items\.0\.(\w+)", blob))
     assert read == {"personId", "lcvId", "nationalVaccineCode"} and read <= top
