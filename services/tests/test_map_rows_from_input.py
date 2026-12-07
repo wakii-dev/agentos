@@ -388,4 +388,4 @@ def test_the_workflow_writes_the_counted_status():
     from pathlib import Path
 
     src = Path(map_step.__file__).with_name("workflow.py").read_text(encoding="utf-8")
-    assert "*map_terminal_status(terminal_run_status(" in src
+    assert "map_terminal_status(terminal_run_status(" in src

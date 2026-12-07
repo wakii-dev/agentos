@@ -178,7 +178,7 @@ def test_the_real_hand_off_matches_w1_02_and_keeps_the_status_without_a_pl(tmp_p
     # #2494: owner 2026-11-26 uses a structured flag; absent on these producers means keep status.
     reply = {s["id"]: s for s in w1_02["steps"]}["s08_reply_handoff"]["params"]["handoff_inputs"]
     from services.tests.test_ams_w1_02_conclusion_approval import _resolve, _run_vars
-    assert (reply["result"], reply["cause"]) == ("${reply_result}", "${reply_cause}")
+    assert (reply["result"], reply["cause"]) == ("${reply_result?}", "${reply_cause?}")
     assert _resolve(reply["keep_status"], _run_vars(pl="")) is True
 
 

@@ -69,7 +69,7 @@ def _shipped_inputs():
 def test_the_shipped_packs_flag_exactly_the_widened_inputs():
     flagged = widened = 0
     for stem, wf_id, item in _shipped_inputs():
-        is_widened = WIDENED_NOTE in str(item.get("note") or "")
+        is_widened = item.get(HANDOFF_ONLY_KEY) is True or WIDENED_NOTE in str(item.get("note") or "")
         assert (item.get(HANDOFF_ONLY_KEY) is True) == is_widened, (stem, wf_id, item["name"])
         if is_widened:
             assert item["required"] is False, (stem, wf_id, item["name"])

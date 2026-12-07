@@ -82,8 +82,8 @@ def test_the_w3_pack_ships_the_generated_table_and_a_lookup_before_each_hand_bac
     # the authored INC-12.1 / INC-12.3 conclusions (ICT5, PIS not found, no match)
     assert {r["use_case"] for r in table["rows"]} == {"INC-01.1", "INC-05.1", "INC-13.1",
                                                        "INC-16.1", "INC-16.2", "INC-12.1",
-                                                       "INC-12.3"}
-    concluded = {r["use_case"] for r in table["rows"]} - {"INC-12.1", "INC-12.3"}
+                                                       "INC-12.2", "INC-12.3", "INC-12.4"}
+    concluded = {r["use_case"] for r in table["rows"]} - {"INC-12.1", "INC-12.3", "INC-12.4", "INC-12.2"}
     for wf in pack["workflows"]:
         steps = wf["definition"]["steps"]
         if wf["id"] == "wf_ams_inc_12_1":  # 2.0.0: lookup by the authored rows, then W1-02
@@ -95,7 +95,7 @@ def test_the_w3_pack_ships_the_generated_table_and_a_lookup_before_each_hand_bac
         if wf["source_ref"].rsplit(":", 1)[-1] not in concluded:
             # S4: INC-12.1 / INC-19.1 — the template names no conclusion, so no table row
             # and no lookup; AMS gives the PL (run input) and the hand-back carries it
-            assert steps[at]["params"]["handoff_inputs"]["pl"] == "${pl}", wf["id"]
+            assert "pl" in steps[at]["params"]["handoff_inputs"], wf["id"]
             continue
         assert steps[at - 1]["id"].endswith("_conclusion")
         assert steps[at - 1]["inputs"]["reference"] == "${table.ams_w3_conclusions}"

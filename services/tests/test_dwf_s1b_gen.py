@@ -198,12 +198,9 @@ def test_pilot_workflows_need_no_new_definition_and_have_no_partial_step():
     assert len(seen) == 11 and bad == []
 
 
-def test_pilot_notify_and_split_rows_are_platform_steps_in_order():
-    by_code = dict(_pilot())
-    notify = [s for s in by_code["INC-13.1"] if s["type"] == "activity"]
-    assert [(s["id"], s["activity"], s["config"]) for s in notify] == [
-        ("s02_notify", "notify_send", NOTIFY_CONFIG)]
-    for code, steps in by_code.items():
+def test_pilot_split_rows_are_platform_steps_in_order():
+    # The INC-13.1 notification was removed when the workflow moved to W2 (#2293).
+    for code, steps in _pilot():
         ids = [s["id"] for s in steps]
         for prev, step in zip(steps, steps[1:]):
             assert step["depends_on"] == [prev["id"]], (code, step["id"])

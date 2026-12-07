@@ -51,7 +51,7 @@ def test_the_rsa_reads_carry_the_monitors_own_sso():
         assert servers[key]["token_strategy"] == "runner_pat"   # pack default unchanged
         assert servers[key]["credential_headers"] == ["X-Jira-Token"]
     others = [w["id"] for w in _pack()["workflows"]
-              if w["id"] not in (INC031, "wf_ams_inc_03_2", "wf_ams_inc_11_1")
+              if w["id"] not in (INC031, "wf_ams_inc_03_2", "wf_ams_inc_11_1", "wf_ams_sr_02_1_vac", "wf_ams_sr_02_2_vac")
               and "jira-requester-read" in (w["definition"].get("mcp_server_strategies") or {})]
     # INC-03.2 (#2064) and INC-11.1 (#2091, AD-8) read Jira the same way; no other workflow does
     assert others == []
@@ -71,6 +71,6 @@ def test_the_inc_20_1_chat_examples_now_propose_inc_03_1():
     assert len(intent["examples"]) == len(set(intent["examples"]))
     overlay = json.loads(OVERLAY.read_text(encoding="utf-8"))["workflows"]
     assert overlay[INC031]["intent"] == intent
-    assert old["version"] == "1.2.8"  # #2259: s06b_handoff single_card (ci 1.2.7 = #2253)
+    assert old["version"] == "1.2.9"  # #2259: s06b_handoff single_card (ci 1.2.7 = #2253)
     assert old["status"] == overlay["wf_ams_inc_20_1"]["status"] == "tested"
     assert "tested" in DECLARED_STATUSES

@@ -52,11 +52,11 @@ STEPS = ("s00a_jira_get_issue", "s00r_required_agent_comments", "s00r_required",
          "s03d_sku_facts", "s05a_detect", "s05b_conclusion", "s05c_conclusion_order",
          "s05d_sku_lines", "s05e_evidence", "s05f_ticket_text", "s05g_result", "s05h_handoff")
 #: spec §Design "Bảng kết luận → PL / đội": (priority, PL, team)
-CONCLUSIONS = {"need_info": (1, "", ""), "not_in_boom_data": (2, "Data", ""),
+CONCLUSIONS = {"need_info": (1, "Data", ""), "not_in_boom_data": (2, "Data", ""),
                "price_not_positive": (3, "Data", ""),
-               "print_config_suspect": (4, "ICT1", "be_rsa"), "no_masterdata": (5, "", ""),
-               "no_stock": (6, "", ""), "no_hotsale_promotion": (7, "", ""),
-               "boom_shown": (8, "", "")}
+               "print_config_suspect": (4, "ICT1", "be_rsa"), "no_masterdata": (5, "Data", ""),
+               "no_stock": (6, "Data", ""), "no_hotsale_promotion": (7, "Data", ""),
+               "boom_shown": (8, "Data", "")}
 FLAGS = ("lookup_ok", "need_info", "stock_ok", "in_boom", "price_def", "missing_count",
          "undefined_count", "defined_unexplained_count", "missing_hotsale", "print_symptom",
          "md_loaded")
@@ -561,7 +561,7 @@ def test_the_golden_covers_every_conclusion_and_the_spec_cases():
 def test_one_hand_over_to_w1_02_with_declared_inputs_and_the_spec_conclusions():
     hand = _step("s05h_handoff")
     assert hand["params"]["allowed_targets"] == ["wf_ams_w1_02"]
-    assert hand["skill_ref"] == {"skill_id": "workflow_handoff", "version": "1.1.0"}
+    assert hand["skill_ref"] == {"skill_id": "workflow_handoff", "version": "1.3.0"}
     w1 = json.loads((PACKS / "ams-w1-ticket-coordination.json").read_text(encoding="utf-8"))
     declared = {i["name"] for w in w1["workflows"] if w["id"] == "wf_ams_w1_02"
                 for i in w["definition"]["inputs"]}

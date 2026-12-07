@@ -170,7 +170,7 @@ def test_a_valid_amendment_is_recorded_before_the_decision(client, store):
     events = [e for e in store.list_audit_for_run(run_id)
               if e["event_type"] == "approval.amended"]
     assert events and events[0]["payload"]["changes"] == [
-        {"input": "group", "old": "bo-old", "new": "bo-new"}]
+        {"new": "bo-new", "old": "bo-old", "input": "group", "label": "Nhóm"}]
 
 
 @pytest.mark.parametrize("amendments, field", [

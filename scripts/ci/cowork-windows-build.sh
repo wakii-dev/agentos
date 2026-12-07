@@ -125,7 +125,7 @@ missing=""
 for t in cargo rustup node npm npx python3 makensis cargo-xwin clang-cl lld-link llvm-lib osslsigncode; do
   command -v "$t" >/dev/null 2>&1 || missing="$missing $t"
 done
-rustup target list --installed 2>/dev/null | grep -qx "$TARGET_TRIPLE" || missing="$missing rust-target:$TARGET_TRIPLE"
+rustup target list --installed 2>/dev/null | grep -x "$TARGET_TRIPLE" >/dev/null || missing="$missing rust-target:$TARGET_TRIPLE"
 if [ "$SIGN" = 1 ]; then
   for t in jsign java pkcs11-tool openssl 7zz; do command -v "$t" >/dev/null 2>&1 || missing="$missing $t"; done
 fi
@@ -211,9 +211,9 @@ verify_pe() {  # verify_pe <file> → 0 when signed by the token certificate, ch
   # The signature carries leaf + intermediate (jsign --certfile chain.pem); the root is the trust anchor.
   out="$(osslsigncode verify -in "$1" -CAfile "$SECRET_TMP/ca-root.pem" ${tsa[@]+"${tsa[@]}"} 2>&1)" \
     || { printf '%s\n' "$out" | tail -n 8 >&2; return 1; }
-  printf '%s' "$out" | grep -q "Signature verification: ok" || { printf '%s\n' "$out" | tail -n 8 >&2; return 1; }
-  ! printf '%s' "$out" | grep -q "Timestamp is not available" || { echo "no RFC 3161 timestamp in the signature" >&2; return 1; }
-  printf '%s' "$out" | tr 'A-F' 'a-f' | tr -d ':' | grep -q "$LEAF_SERIAL" || { echo "signer serial is not $LEAF_SERIAL" >&2; return 1; }
+  printf '%s' "$out" | grep -F "Signature verification: ok" >/dev/null || { printf '%s\n' "$out" | tail -n 8 >&2; return 1; }
+  ! printf '%s' "$out" | grep -F "Timestamp is not available" >/dev/null || { echo "no RFC 3161 timestamp in the signature" >&2; return 1; }
+  printf '%s' "$out" | tr 'A-F' 'a-f' | tr -d ':' | grep -F "$LEAF_SERIAL" >/dev/null || { echo "signer serial is not $LEAF_SERIAL" >&2; return 1; }
 }
 STATUS=NotSigned SIGNER=""
 if [ "$SIGN" = 1 ]; then

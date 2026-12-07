@@ -56,7 +56,7 @@ def _steps(wf_id: str = WF) -> dict[str, dict]:
 def test_the_workflow_is_hr_12b_in_the_same_pack_chat_only():
     wf = _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
-    assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == ("1.3.0", "published", WF)
+    assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == ("1.3.1", "published", WF)
     assert wf["triggers"] == [{"kind": "chat"}]
     assert wf["definition"]["form"] == {"columns": 2}  # consolidation R-9
     assert wf["source_ref"] == "docs/specs/hr-12b-bhxh-decrease-maternity.html"

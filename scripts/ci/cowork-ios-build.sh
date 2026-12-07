@@ -112,7 +112,7 @@ for t in cargo rustup node npm xcodebuild xcodegen pod idevicesyslog fastlane se
   command -v "$t" >/dev/null || die "tool_missing: '$t' is not on PATH (xcodegen: bash scripts/ci/cowork-tools.sh --install; pod / idevicesyslog / fastlane: the mobile team's, never brew from this job)"
 done
 installed_targets="$(rustup target list --installed 2>/dev/null || true)"
-printf '%s\n' "$installed_targets" | grep -qx aarch64-apple-ios \
+printf '%s\n' "$installed_targets" | grep -x aarch64-apple-ios >/dev/null \
   || die "tool_missing: rust target aarch64-apple-ios (bash scripts/ci/cowork-tools.sh --install)"
 # Xcode's "Build Rust Code" step gets only TAURI*/WRY*/CARGO_*/RUST_*/TMPDIR/PATH (tauri-cli 2.12.3 mobile env_vars):
 # RUSTUP_HOME is dropped and the rustup proxy would fall back to ~/.rustup. Put the toolchain's own bin first.

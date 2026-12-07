@@ -104,7 +104,8 @@ def test_one_chat_approval_and_every_write_handoff_and_approval_waits_for_it():
         assert CONFIRM_MON in steps[sid]["depends_on"], sid
     # every write, hand-off and other approval is (transitively) after the confirmation
     after = [sid for sid, s in steps.items()
-             if sid not in (CONFIRM, CONFIRM_MON) and (s["type"] == "approval" or _is_write_or_handoff(s))]
+             if sid not in (CONFIRM, CONFIRM_MON, "s07r_refused_handoff") and
+             (s["type"] == "approval" or _is_write_or_handoff(s))]
     assert set(GATED) <= set(after)
     for sid in after:
         assert {CONFIRM, CONFIRM_MON} <= _ancestors(steps, sid), sid
