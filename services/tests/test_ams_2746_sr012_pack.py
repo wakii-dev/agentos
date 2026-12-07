@@ -64,13 +64,13 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent", "description", "source_ref"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.1.3" and shipped["status"] == "published"
+    assert shipped["version"] == "2.2.0" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi RSA" in shipped["data_purpose"]
     got = [s["id"] for s in shipped["definition"]["steps"]]
     assert got == [s["id"] for s in frag["definition"]["steps"]]
-    assert got == ["s00a_jira_get_issue", "s00r_required_agent_comments", "s00r_required", "s00v_requester_version",
+    assert got == ["s00a_jira_get_issue", "s00m_monitor_email", "s00r_required_agent_comments", "s00r_required", "s00v_requester_version",
                    "s00b_ticket_facts", "s00p_get_person_by_phone", "s00q_phone_resolved", "s01a_get_person_by_lcv",
                    "s01b_customer_facts", "s02a_detect", "s02c_evidence", "s02d_ticket_text", "s02e_handoff"]
     assert shipped["definition"]["steps"] == frag["definition"]["steps"]  # the finish adds nothing to the steps
@@ -85,7 +85,9 @@ def test_only_the_handoff_only_inputs_differ_between_the_fragment_and_the_pack()
         assert shipped[n]["handoff_only"] is True and shipped[n]["required"] is False and shipped[n]["advanced"] is True, n
     for item in shipped.values():
         assert (item.get("handoff_only") is True) == ("quy trình này không dùng" in str(item.get("note") or "")), item["name"]
-    assert [i["name"] for i in shipped.values() if i.get("required")] == ["issue_key", "project_key", "issue_type"]
+    assert [i["name"] for i in shipped.values() if i.get("required")] == ["issue_key", "project_key", "issue_type", "monitor"]
+    mon = shipped["monitor"]
+    assert mon["x-agentos-options-from"] == {"label": "label", "table": "ams_monitors", "value": "username"} and not mon.get("handoff_only")
 def test_nothing_of_the_generated_1_2_7_is_left():
     text = json.dumps(_wf()["definition"], ensure_ascii=False)
     steps = _steps()
@@ -98,7 +100,7 @@ def test_nothing_of_the_generated_1_2_7_is_left():
 def test_the_workflow_uses_only_the_three_read_tools_asks_no_approval_and_runs_no_model():
     pack, wf, steps = _pack(), _wf(), _steps()
     skills = {s["skill_ref"]["skill_id"] for s in steps.values()}
-    assert {s for s in skills if s.startswith("mcp_")} == {"mcp_jira_requester_read_jira_get_issue", SKILL, PHONE_SKILL}
+    assert {s for s in skills if s.startswith("mcp_")} == {"mcp_jira_requester_read_jira_get_issue", "mcp_jira_jira_get_user_access", SKILL, PHONE_SKILL}
     assert not [s for s in steps.values() if s.get("type") in ("approval", "human_task") or "approver_role" in s]
     assert "approver_role" not in wf
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == SERVER)
@@ -107,14 +109,14 @@ def test_the_workflow_uses_only_the_three_read_tools_asks_no_approval_and_runs_n
     assert (pserver["allow_tools"], pserver["token_strategy"], pserver["transport"], pserver["delegation_level"]) == (
         [PHONE_TOOL], "user", "aegis", "L0")
     assert wf["definition"]["mcp_server_strategies"] == {
-        SERVER: "item_actor_sso", PHONE_SERVER: "item_actor_sso"}
+        "jira": "runner_pat", SERVER: "item_actor_sso", PHONE_SERVER: "item_actor_sso"}
     jira_srv = next(s for s in pack["mcp_servers"] if s["server_key"] == "jira-requester-read")
     assert jira_srv["token_strategy"] == "runner_pat"
     compiled = compiled_definition(load_pack_file(PACK_FILE), WF)
     kinds = {op.get("kind") for s in compiled["steps"] for op in ((s.get("config") or {}).get("skill_spec") or {}).get("operations") or []}
     assert not kinds & {"extract", "llm_generate"}  # no model sees the data (R-12)
     called = {(s["skill_ref"]["skill_id"]) for s in steps.values() if s["skill_ref"]["skill_id"].startswith("mcp_")}
-    assert called == {"mcp_jira_requester_read_jira_get_issue", SKILL, PHONE_SKILL}
+    assert called == {"mcp_jira_requester_read_jira_get_issue", "mcp_jira_jira_get_user_access", SKILL, PHONE_SKILL}
 def test_the_customer_is_read_once_as_the_monitor_and_only_the_lcv_and_the_active_flag_are_used():
     read = _steps()["s01a_get_person_by_lcv"]
     assert read["skill_ref"] == {"skill_id": SKILL, "version": "1.0.0"}
@@ -163,19 +165,26 @@ def test_w1_02_accepts_and_consumes_every_key_the_hand_off_sends():
     for key in _steps()["s02e_handoff"]["params"]["business_keys"]:
         assert key in sent, key
     assert "epic" in sent and "labels" not in sent  # Epic VADS-998 on matched lane (as SR-18.1)
+    assert sent["monitor"] == "${monitor}"  # #2218: pass the chosen AMS Monitor username to W1-02
 def _w1_01_handoff_keys() -> list[str]:
     step = next(s for s in _wf(_w1(), "wf_ams_w1_01")["definition"]["steps"] if s["id"] == "s07c_action")
     return sorted(step["params"]["handoff_inputs"])
 def _supplied(keys) -> dict:
-    required = {"issue_key": "VADS-1", "project_key": "VADS", "issue_type": "Support Request"}
+    required = {"issue_key": "VADS-1", "project_key": "VADS", "issue_type": "Support Request", "monitor": "110803"}
     return {k: required.get(k) for k in keys}
-def test_every_key_w1_01_hands_over_is_declared_by_this_workflow():
+def test_every_key_w1_01_hands_over_is_declared_by_this_workflow(monkeypatch):
     """Both sides: W1-01 ``s07c_action`` sends ONE key set to every target; the platform refuses an undeclared key at run time."""
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    from services.runtime.tools import table_options
     from services.runtime.triggers.targets import check_declared_inputs
+    monitors = next(t for t in _w1()["tables"] if t["name"] == "ams_monitors")["rows"]
+    monkeypatch.setattr(table_options, "load_table_choices", lambda _c, raw, **_kw: (
+        [SimpleNamespace(value=r["username"]) for r in monitors] if raw.get("table") == "ams_monitors" else []))
     keys = _w1_01_handoff_keys()
     assert {"channel", "customer_phone", "message_content", "message_date"} <= set(keys)
     assert not set(keys) - {i["name"] for i in _wf()["definition"]["inputs"]}
-    check_declared_inputs(_wf()["definition"], _supplied(keys))  # does not raise
+    check_declared_inputs(_wf()["definition"], _supplied(keys), store=SimpleNamespace(_conn=nullcontext), tenant_id="long_chau")  # does not raise
 def test_the_check_is_red_when_the_four_widened_inputs_are_removed():
     from services.runtime.triggers.targets import SpawnRefused, check_declared_inputs
     definition = json.loads(json.dumps(_wf()["definition"]))

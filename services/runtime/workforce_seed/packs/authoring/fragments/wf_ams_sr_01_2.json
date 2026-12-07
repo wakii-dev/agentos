@@ -6,7 +6,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_01_2",
-    "version": "2.1.3",
+    "version": "2.2.0",
     "status": "published",
     "domain": "ams",
     "name": "SR-01.2 - Inactive khách hàng",
@@ -421,16 +421,22 @@
           "type": "string"
         },
         {
-          "advanced": true,
-          "handoff_only": true,
-          "label": "Người Monitor (tài khoản Jira)",
+          "label": "Monitor (AMS)",
           "name": "monitor",
-          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-          "required": false,
-          "type": "string"
+          "note": "Bắt buộc: chọn Monitor trong danh sách đội AMS (bảng ams_monitors). Mọi tra cứu aegis của lượt đứng tên Monitor này (phiên SSO theo email tài khoản Jira của họ); kết luận chuyển WF-W1-02 với Monitor này để ghi lên ticket, thay Monitor cũ của ticket.",
+          "pattern": "^[A-Za-z0-9._-]{2,64}$",
+          "required": true,
+          "type": "string",
+          "x-agentos-options-from": {
+            "label": "label",
+            "table": "ams_monitors",
+            "value": "username"
+          },
+          "x-agentos-pattern-reason": "Chọn Monitor AMS trong danh sách (username Jira trong bảng ams_monitors): người này đứng tên mọi tra cứu aegis của lượt và thay Monitor cũ trên ticket."
         }
       ],
       "mcp_server_strategies": {
+        "jira": "runner_pat",
         "vac-person-lookup": "item_actor_sso",
         "vac-person-lookup-by-phone": "item_actor_sso"
       },
@@ -501,6 +507,22 @@
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#0",
           "title": "Đọc ticket Jira: tiêu đề, mô tả, đính kèm, Monitor (Bước 4)",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s00a_jira_get_issue"
+          ],
+          "id": "s00m_monitor_email",
+          "params": {
+            "username": "${monitor}"
+          },
+          "skill_ref": {
+            "skill_id": "mcp_jira_jira_get_user_access",
+            "version": "1.0.2"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#0.1m",
+          "title": "Monitor được chọn khi chạy: đọc email tài khoản Jira (người đứng tên tra khách trên RSA Vaccine, #2218)",
           "type": "ai_generated"
         },
         {
@@ -593,7 +615,8 @@
           "title": "Mã LP và họ tên ghi trên ticket (đúng mẫu và đúng chữ của dòng mã khách hàng của cổng ams_required_fields, tìm theo tên trường, một nguồn #2398; họ tên chỉ khi ticket ghi dạng «LP… - Họ tên», chép nguyên văn), tên ảnh, Monitor, danh sách tra một dòng chỉ khi đủ dữ liệu và có Monitor",
           "depends_on": [
             "s00a_jira_get_issue",
-            "s00r_required"
+            "s00r_required",
+            "s00m_monitor_email"
           ],
           "inputs": {
             "rows": [
@@ -604,7 +627,7 @@
                 "gate_complete": "${s00r_required.rows_derived.0.complete}",
                 "gate_missing": "${s00r_required.rows_derived.0.missing_text}",
                 "key": "${s00r_required.rows_derived.0.key}",
-                "monitor_email_raw": "${s00a_jira_get_issue.monitor_email?}",
+                "monitor_email_raw": "${s00m_monitor_email.email?}",
                 "present": "${s00r_required.rows_derived.0.present}",
                 "rules": "${s00r_required.rows_derived.0.rules}",
                 "ticket_error": "${s00a_jira_get_issue.tool_error?}",
@@ -1237,7 +1260,7 @@
               },
               {
                 "as": "stop_reason",
-                "expr": "'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Kiểm tra rồi chạy lại.' if col['verdict'] == 'read_failed' and col['ticket_unread'] == 1 else map_value(col['verdict'], {'missing_info': 'Ticket chưa đủ thông tin để tra khách (còn thiếu: ' + cell_text(col['missing_text']) + '). Cần requester bổ sung trên ticket rồi chạy lại.', 'no_monitor': 'Ticket chưa có Monitor để tra khách trên hệ thống tiêm chủng. Gắn Monitor cho ticket rồi chạy lại.', 'read_failed': 'Chưa đọc được hồ sơ khách trên hệ thống tiêm chủng (lỗi hệ thống) hoặc kết quả tra không rõ trạng thái hoạt động. Không kết luận gì về khách; kiểm tra rồi chạy lại.'}, '')"
+                "expr": "'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Kiểm tra rồi chạy lại.' if col['verdict'] == 'read_failed' and col['ticket_unread'] == 1 else map_value(col['verdict'], {'missing_info': 'Ticket chưa đủ thông tin để tra khách (còn thiếu: ' + cell_text(col['missing_text']) + '). Cần requester bổ sung trên ticket rồi chạy lại.', 'no_monitor': 'Không đọc được email tài khoản Jira của Monitor đã chọn để tra khách trên hệ thống tiêm chủng. Kiểm tra lại Monitor rồi chạy lại.', 'read_failed': 'Chưa đọc được hồ sơ khách trên hệ thống tiêm chủng (lỗi hệ thống) hoặc kết quả tra không rõ trạng thái hoạt động. Không kết luận gì về khách; kiểm tra rồi chạy lại.'}, '')"
               }
             ]
           }
@@ -1298,7 +1321,7 @@
               "evidence_files": "${s02d_ticket_text.rows_derived.0.evidence_files}",
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
-              "monitor": "${s00a_jira_get_issue.monitor_name?}",
+              "monitor": "${monitor}",
               "pl": "${s02d_ticket_text.rows_derived.0.pl}",
               "pl_classify_only": "${s02d_ticket_text.rows_derived.0.pl_classify_only}",
               "project_key": "${project_key}",
@@ -1327,6 +1350,21 @@
     "ams_reopen_statuses"
   ],
   "mcp_servers": [
+    {
+      "allow_tools": [
+        "jira_get_user_access"
+      ],
+      "base_url": "http://mcp-mock-jira.agentos.svc.cluster.local:8000/mcp/jira",
+      "credential_headers": [
+        "X-Jira-Token"
+      ],
+      "credential_system": "jira",
+      "delegation_level": "L0",
+      "display_name": "Jira",
+      "server_key": "jira",
+      "token_strategy": "skill_owner_secret",
+      "transport": "aegis"
+    },
     {
       "allow_tools": [
         "getVaccinePersonByLcvId"

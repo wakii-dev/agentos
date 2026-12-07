@@ -24,7 +24,7 @@ from test_cowork_release_jenkinsfile import _block_after, _stage, _strip_comment
 ROOT = Path(__file__).resolve().parents[3]
 JENKINSFILE = ROOT / "infra/jenkins/cowork-release-ci-windows.Jenkinsfile"
 MACOS = "MacStudio-iOS-Agent"
-PIN_CRED = "cowork-windows-token-pin"
+PIN_CRED = "cowork-windows-token-pin-ci"
 PUBLISH_CREDENTIALS = (
     "cowork-s3-release-nonprod",
     "cowork-updater-key-ci",

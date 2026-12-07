@@ -311,7 +311,7 @@ Job riêng, cùng khuôn với job macOS (phần A) và **không sửa** job mac
 |---|---|---|---|
 | 1 | checks | `scripts/ci/cowork-tauri-checks.sh` (như job macOS) | — |
 | 2 | version gate | `cowork-publish.sh --gate windows ci` → `cowork-release.sh --version-gate --target windows-x86_64` | — |
-| 3 | build Windows | `cowork-windows-build.sh`: `tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis`; Tauri gọi `--sign-file` cho 8 file PE (`cowork.exe`, 5 DLL plugin NSIS, uninstaller, setup) → jsign qua PKCS#11 của token; kiểm bằng `osslsigncode verify` bộ cài + `cowork.exe`/`uninstall.exe` giải nén từ bộ cài bằng `7zz` (Tauri ký một bản sao rồi đóng gói; `target/…/cowork.exe` vẫn chưa ký) — chuỗi GlobalSign tải lúc chạy từ URL AIA và ghim SHA-256 trong script (repo chặn mọi file chứng thư), phải có timestamp RFC 3161; ghi `out/rai-cowork-<v>-x64-setup.exe` + manifest | `cowork-windows-token-pin` (Secret text) — **chỉ stage này** |
+| 3 | build Windows | `cowork-windows-build.sh`: `tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis`; Tauri gọi `--sign-file` cho 8 file PE (`cowork.exe`, 5 DLL plugin NSIS, uninstaller, setup) → jsign qua PKCS#11 của token; kiểm bằng `osslsigncode verify` bộ cài + `cowork.exe`/`uninstall.exe` giải nén từ bộ cài bằng `7zz` (Tauri ký một bản sao rồi đóng gói; `target/…/cowork.exe` vẫn chưa ký) — chuỗi GlobalSign tải lúc chạy từ URL AIA và ghim SHA-256 trong script (repo chặn mọi file chứng thư), phải có timestamp RFC 3161; ghi `out/rai-cowork-<v>-x64-setup.exe` + manifest | `cowork-windows-token-pin-ci` (Secret text) — **chỉ stage này** |
 | 4 | dry-run / publish | `cowork-publish.sh [--dry-run] windows ci` → `cowork-release.sh --windows-release-artifact` (gate lại, manifest = bytes, commit = HEAD, **Authenticode Valid trên mọi kênh**, ký minisign) → `feed-upload.sh --platform windows-x86_64`: setup.exe → `windows-x86_64/releases/<v>.json` → `windows-x86_64/latest.json` | `cowork-s3-release-nonprod`, `cowork-updater-key-ci`, `cowork-updater-key-password-ci` (dùng chung với job macOS) |
 | 5 | smoke | `cowork-publish.sh --smoke windows ci` → `--verify-feed <v> --target windows-x86_64` | — |
 
@@ -321,7 +321,7 @@ Tham số: `COWORK_RELEASE_DRY_RUN` (mặc định `1`), `COWORK_FIRST_RELEASE` 
 
 1. Cắm cố định USB token SafeNet (nhãn `FRT`) vào Mac Studio; cài **SafeNet Authentication Client for macOS** (có `/usr/local/lib/libeTPkcs11.dylib`, bản universal arm64).
 2. Cho user chạy Jenkins: `brew install nsis llvm lld jsign osslsigncode opensc sevenzip`, `rustup target add x86_64-pc-windows-msvc`, `cargo install --locked cargo-xwin` (Rust/cargo của `~/cowork-tools`). Lần build đầu `cargo-xwin` tải bộ CRT + Windows SDK của Microsoft về cache (cần internet).
-3. Tạo credential `cowork-windows-token-pin` (Secret text); cho job mới dùng 3 credential publish của job macOS.
+3. Tạo credential `cowork-windows-token-pin-ci` (Secret text); cho job mới dùng 3 credential publish của job macOS.
 4. Kiểm: `pkcs11-tool --module /usr/local/lib/libeTPkcs11.dylib -L` thấy token; chạy job với `COWORK_WINDOWS_SIGN=0` (build kiểm) rồi `1` + `COWORK_RELEASE_DRY_RUN=1`.
 
 ## C3. Mã lỗi riêng của stage 3

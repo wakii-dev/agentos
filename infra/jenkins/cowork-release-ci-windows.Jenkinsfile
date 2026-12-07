@@ -10,7 +10,7 @@
 // No Windows agent: every stage runs on MacStudio-iOS-Agent, in ONE workspace, one stage after the other.
 // Stage 3 cross-builds with cargo-xwin (tools: scripts/ci/cowork-windows-build.sh names the install command when one
 // is missing) and signs with the SafeNet USB token plugged into that Mac (PKCS#11, jsign).
-// Secrets: stage 3 sees only the token PIN (cowork-windows-token-pin); the updater keys and the S3 credential exist
+// Secrets: stage 3 sees only the token PIN (cowork-windows-token-pin-ci); the updater keys and the S3 credential exist
 // only inside withCredentials in stage 4 (publish), after the version gate. Stages 1-2 bind none.
 // A wrong PIN locks the token: the build script tries it at most once per run — never re-run blindly after a PIN error.
 // Never `set -x` here; the scripts never echo a credential value.
@@ -53,7 +53,7 @@ pipeline {
     string(name: 'COWORK_ROLLBACK_TO', defaultValue: '',
            description: 'rollback: version already published on the windows-x86_64 feed (releases/<v>.json must exist).')
     string(name: 'COWORK_WINDOWS_SIGN', defaultValue: '1',
-           description: '1 = Authenticode-sign with the SafeNet token (credential cowork-windows-token-pin). 0 = build check only, UNSIGNED: archived, never published (stages 4–5 skip).')
+           description: '1 = Authenticode-sign with the SafeNet token (credential cowork-windows-token-pin-ci). 0 = build check only, UNSIGNED: archived, never published (stages 4–5 skip).')
   }
 
   environment {
@@ -122,8 +122,8 @@ pipeline {
             script {
               assertReleaseBranch()
               if (params.COWORK_WINDOWS_SIGN == '1') {
-                // cowork-windows-token-pin = Secret text; jsign reads it as env:COWORK_WINDOWS_TOKEN_PIN, never argv.
-                withCredentials([string(credentialsId: 'cowork-windows-token-pin', variable: 'COWORK_WINDOWS_TOKEN_PIN')]) {
+                // cowork-windows-token-pin-ci = Secret text; jsign reads it as env:COWORK_WINDOWS_TOKEN_PIN, never argv.
+                withCredentials([string(credentialsId: 'cowork-windows-token-pin-ci', variable: 'COWORK_WINDOWS_TOKEN_PIN')]) {
                   sh 'bash scripts/ci/cowork-windows-build.sh'
                 }
               } else {
