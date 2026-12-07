@@ -1,0 +1,447 @@
+{
+  "server_key": "vac-injection-history-read",
+  "display_name": "Long Châu — lịch hẹn và lịch sử tiêm",
+  "_comment": [
+    "aegis vac-injection-history-read (kong-routes/apis/vac-rsa-be-v2-health, aegis MR !463, merged into aegis main; CI only): TWO tools used by SR-14.1 (spec ams-sr-14-1, #2731) — getInjectionSchedules(lcvId), upstream RSA VAC GET /api/v1/schedules/get-injection-schedules (the OPEN appointments; cancelled ones are not returned), and listInjectionHistory(personId, lcvId), upstream GET /api/v1/schedules/list-injection-history (the injections done). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant lc ⇒ the call carries the caller's own SSO token (SR-14.1: the ticket Monitor's, item_actor_sso). Read only (L0). dataClass phi.",
+    "output_schema = the aegis response.select on main: getInjectionSchedules {items:data.items.#.{appointmentDate,status,statusAppointment,statusPayment,isPaid,injections,sku,skuName,vaccineName,shopCode,shopName,orderCode,ticketCode,scheduleType,createdDate}}, listInjectionHistory {items:data.items.#.{vaccineName,sku,tcqgVaccineSku,disease,injections,vaccinatedDate:appointmentDate,shopCode,shopName,sourceName,isFromNationalVaccination,vaccineHistoryTCQGId,errorSynchronizedTcqg,orderCode,isQualify}}. appointmentDate measured on RSA VAC CI 2026-12-04 as local time with offset (2026-11-18T10:23:13+07:00): the first 10 characters are the Vietnam date. NOT yet called through aegis with a real employee token: verified_against stays null until the live check (spec ams-sr-14-1 T-8).",
+    "SYNTHETIC (PHI-free: invented vaccine / shop / dates), keyed by lcvId; the persons are those of vac-person-lookup.json: LP900000000000000002 an open appointment 21/11/2026 (paid) + 21/05/2027, dose 21/09/2026; LP900000000000000003 an open appointment 15/12/2026 only; LP900000000000000004 no open appointment, doses 21/09/2026 and 22/11/2026; any other code (default) no open appointment and no dose; LP900000000000000007 getInjectionSchedules fails (500)."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/vac-injection-history-read",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getInjectionSchedules",
+      "description": "Đọc các lịch hẹn tiêm ĐANG MỞ của MỘT khách tiêm chủng Long Châu theo lcvId (mã LP… trên ticket), như tab lịch hẹn của RSA VAC. Lịch đã HUỶ không có trong kết quả: items rỗng nghĩa là không có lịch hẹn đang mở, không có nghĩa là chưa từng hẹn. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "lcvId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "lcvId": {
+            "type": "string",
+            "description": "Mã LP… của khách trên ticket (lcvId)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [],
+              "properties": {
+                "appointmentDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "statusAppointment": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "statusPayment": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "isPaid": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "injections": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "sku": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "skuName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "vaccineName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "shopCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "shopName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "orderCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ticketCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "scheduleType": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "createdDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "items": []
+        }
+      },
+      "fixture_by_argument": "lcvId",
+      "fixture_overrides": {
+        "LP900000000000000002": {
+          "items": [
+            {
+              "appointmentDate": "2026-11-21T09:00:00+07:00",
+              "status": 0,
+              "statusAppointment": 0,
+              "statusPayment": 1,
+              "isPaid": true,
+              "injections": 2,
+              "sku": "00000001",
+              "skuName": "Zona (Shingrix)",
+              "vaccineName": "Zona (Shingrix)",
+              "shopCode": "58005",
+              "shopName": "LC Mẫu 58005",
+              "orderCode": null,
+              "ticketCode": null,
+              "scheduleType": 1,
+              "createdDate": "2026-09-21T10:00:00+07:00"
+            },
+            {
+              "appointmentDate": "2027-05-21T09:00:00+07:00",
+              "status": 0,
+              "statusAppointment": 0,
+              "statusPayment": 0,
+              "isPaid": false,
+              "injections": 2,
+              "sku": "00000001",
+              "skuName": "Zona (Shingrix)",
+              "vaccineName": "Zona (Shingrix)",
+              "shopCode": "58005",
+              "shopName": "LC Mẫu 58005",
+              "orderCode": null,
+              "ticketCode": null,
+              "scheduleType": 1,
+              "createdDate": "2026-09-21T10:00:00+07:00"
+            }
+          ]
+        },
+        "LP900000000000000003": {
+          "items": [
+            {
+              "appointmentDate": "2026-12-15T09:00:00+07:00",
+              "status": 0,
+              "statusAppointment": 0,
+              "statusPayment": 0,
+              "isPaid": false,
+              "injections": 2,
+              "sku": "00000001",
+              "skuName": "Zona (Shingrix)",
+              "vaccineName": "Zona (Shingrix)",
+              "shopCode": "58005",
+              "shopName": "LC Mẫu 58005",
+              "orderCode": null,
+              "ticketCode": null,
+              "scheduleType": 1,
+              "createdDate": "2026-09-21T10:00:00+07:00"
+            }
+          ]
+        },
+        "LP900000000000000004": {
+          "items": []
+        },
+        "LP900000000000000007": {
+          "$tool_error": "call failed, status: 500, response: {\"status\":500,\"error\":\"Internal Server Error\"}"
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "listInjectionHistory",
+      "description": "Đọc các mũi ĐÃ tiêm của MỘT khách tiêm chủng Long Châu, như tab lịch sử tiêm của RSA VAC, kèm trạng thái đồng bộ TCQG. Cần personId (từ getVaccinePersonByLcvId) và lcvId. items rỗng nghĩa là hệ thống không có mũi nào của người này. Lỗi HTTP 400 là thiếu hoặc sai personId. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "personId",
+          "lcvId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "personId": {
+            "type": "string",
+            "description": "personId của khách (lấy từ getVaccinePersonByLcvId)"
+          },
+          "lcvId": {
+            "type": "string",
+            "description": "Mã LP… của khách trên ticket (lcvId)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [],
+              "properties": {
+                "vaccineName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sku": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tcqgVaccineSku": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "disease": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "injections": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "vaccinatedDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "shopCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "shopName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sourceName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "isFromNationalVaccination": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "vaccineHistoryTCQGId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "errorSynchronizedTcqg": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "orderCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "isQualify": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "items": []
+        }
+      },
+      "fixture_by_argument": "lcvId",
+      "fixture_overrides": {
+        "LP900000000000000002": {
+          "items": [
+            {
+              "vaccineName": "Zona (Shingrix)",
+              "sku": "00000001",
+              "tcqgVaccineSku": "TCQG-0001",
+              "disease": "Zona",
+              "injections": 1,
+              "vaccinatedDate": "2026-09-21T09:30:00+07:00",
+              "shopCode": "58005",
+              "shopName": "LC Mẫu 58005",
+              "sourceName": "Long châu",
+              "isFromNationalVaccination": false,
+              "vaccineHistoryTCQGId": null,
+              "errorSynchronizedTcqg": null,
+              "orderCode": null,
+              "isQualify": true
+            }
+          ]
+        },
+        "LP900000000000000003": {
+          "items": [
+            {
+              "vaccineName": "Zona (Shingrix)",
+              "sku": "00000001",
+              "tcqgVaccineSku": "TCQG-0001",
+              "disease": "Zona",
+              "injections": 1,
+              "vaccinatedDate": "2026-10-15T09:30:00+07:00",
+              "shopCode": "58005",
+              "shopName": "LC Mẫu 58005",
+              "sourceName": "Long châu",
+              "isFromNationalVaccination": false,
+              "vaccineHistoryTCQGId": null,
+              "errorSynchronizedTcqg": null,
+              "orderCode": null,
+              "isQualify": true
+            }
+          ]
+        },
+        "LP900000000000000004": {
+          "items": [
+            {
+              "vaccineName": "Zona (Shingrix)",
+              "sku": "00000001",
+              "tcqgVaccineSku": "TCQG-0001",
+              "disease": "Zona",
+              "injections": 1,
+              "vaccinatedDate": "2026-09-21T09:30:00+07:00",
+              "shopCode": "58005",
+              "shopName": "LC Mẫu 58005",
+              "sourceName": "Long châu",
+              "isFromNationalVaccination": false,
+              "vaccineHistoryTCQGId": null,
+              "errorSynchronizedTcqg": null,
+              "orderCode": null,
+              "isQualify": true
+            },
+            {
+              "vaccineName": "Zona (Shingrix)",
+              "sku": "00000001",
+              "tcqgVaccineSku": "TCQG-0001",
+              "disease": "Zona",
+              "injections": 1,
+              "vaccinatedDate": "2026-11-22T09:30:00+07:00",
+              "shopCode": "58005",
+              "shopName": "LC Mẫu 58005",
+              "sourceName": "Long châu",
+              "isFromNationalVaccination": false,
+              "vaccineHistoryTCQGId": null,
+              "errorSynchronizedTcqg": null,
+              "orderCode": null,
+              "isQualify": true
+            }
+          ]
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}
