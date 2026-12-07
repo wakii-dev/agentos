@@ -262,15 +262,9 @@ def test_w1_has_the_four_sr_011_rows_with_unnamed_group_patterns():
         assert len(rows[field]["pattern"]) <= 200, field  # regex_match bound (expr_text)
         assert not pat.search(_fold(rows[field]["ask"])), field  # the ask must not satisfy its own row (#2394)
     assert re.compile(rows["tcqg_code"]["pattern"]).groups == 0
-<<<<<<< HEAD
-    assert table["version"] == "1.12.3"  # #2746: SR-01.2 rows
-    assert next(w for w in _load(PACKS / "ams-w1-ticket-coordination.json")["workflows"]
-                if w["id"] == "wf_ams_w1_01")["version"] == "1.95.8"
-=======
     assert table["version"] == "1.13.0"  # #2731: + SR-14.1 lcv_code; #2746: SR-01.2 rows
     assert next(w for w in _load(PACKS / "ams-w1-ticket-coordination.json")["workflows"]
                 if w["id"] == "wf_ams_w1_01")["version"] == "1.96.0"
->>>>>>> 6c7095fa7 (wip(ams): SR-14.1 dời pin còn sót sau rebase (#2731))
 
 
 def _table_text(mota: str) -> str:
