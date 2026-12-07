@@ -1,7 +1,7 @@
 {
   "server_key": "ptt-notify",
   "display_name": "PTT / Notify (SMS, ZNS, OTP) (mock)",
-  "_comment": "SYNTHETIC. Contract of the ptt-notify MCP server (spec mcp-enabler R-2/T-2): the generic mock (tools/mcp_mock) serves tools/list + canned answers from THIS file; the real type-2 server copies it as servers/ptt-notify/catalog.json. effects/delegation_level follow docs/specs/_tools/dwf_catalog.py. No real names, phones, codes or orders. Contract 2026-11-18 (spec ams-sr-13-1 R-5): from/to accept a date or a date-time (the window); each message carries from_sys (FROMSYS, the sending system). Modes: default (1 msg), __several__ (6 msgs, two sources), __none__ (no msg), __error__ (PTT refused the key).",
+  "_comment": "SYNTHETIC. Contract of the ptt-notify MCP server (spec mcp-enabler R-2/T-2): the generic mock (tools/mcp_mock) serves tools/list + canned answers from THIS file; the real type-2 server copies it as servers/ptt-notify/catalog.json. effects/delegation_level follow docs/specs/_tools/dwf_catalog.py. No real names, phones, codes or orders. Contract 2026-11-18 (spec ams-sr-13-1 R-5): from/to accept a date or a date-time (the window); each message carries from_sys (FROMSYS, the sending system). Modes: default (1 msg), __several__ (6 msgs, two sources), __none__ (no msg), __error__ (PTT refused the key). Per-phone answers (#2775, fixture_by_argument phone; SYNTHETIC numbers 0900000101-105, never real customers): times / channels / sources / states copied from the PTT screenshots testers attached to TADS-68385 (101: has messages), TADS-68391 (102: none), TADS-68387 (103: only messages outside the 2-hour window), TADS-68384 (104: date without time, same log as 101), TADS-68390 (105: four OTP SMS in 7 minutes). No message text, no OTP code. PTT channel Zalo is written zns, Sms is sms; PTT 'Mobile' (app push) rows are left out because list_messages covers SMS / ZNS / OTP only; PTT state 'Đã gửi đối tác' is sent, 'Đã gửi khách hàng' is delivered. Any other phone keeps the default answer.",
   "tools": [
     {
       "name": "list_messages",
@@ -157,8 +157,100 @@
           "$tool_error": "call failed, status: 401, response: {\"message\":\"Mock: PTT API key invalid or expired\"}"
         }
       },
-      "fixture_by_argument": null,
-      "fixture_overrides": {}
+      "fixture_by_argument": "phone",
+      "fixture_overrides": {
+        "0900000101": {
+          "messages": [
+            {
+              "at": "2026-12-07T07:54:51.245+07:00",
+              "channel": "zns",
+              "from_sys": "SendRatingFLC",
+              "status": "sent"
+            },
+            {
+              "at": "2026-12-07T07:39:48.854+07:00",
+              "channel": "sms",
+              "from_sys": "APPKHLC",
+              "status": "sent"
+            },
+            {
+              "at": "2026-11-24T20:32:46.699+07:00",
+              "channel": "zns",
+              "from_sys": "SendRatingFLC",
+              "status": "sent"
+            }
+          ]
+        },
+        "0900000102": {
+          "messages": []
+        },
+        "0900000103": {
+          "messages": [
+            {
+              "at": "2026-11-22T10:05:46.427+07:00",
+              "channel": "sms",
+              "from_sys": "APPKHLC",
+              "status": "sent"
+            },
+            {
+              "at": "2026-10-29T17:29:28.333+07:00",
+              "channel": "zns",
+              "from_sys": "SendRatingFLC",
+              "status": "delivered"
+            }
+          ]
+        },
+        "0900000104": {
+          "messages": [
+            {
+              "at": "2026-12-07T07:54:51.245+07:00",
+              "channel": "zns",
+              "from_sys": "SendRatingFLC",
+              "status": "sent"
+            },
+            {
+              "at": "2026-12-07T07:39:48.854+07:00",
+              "channel": "sms",
+              "from_sys": "APPKHLC",
+              "status": "sent"
+            },
+            {
+              "at": "2026-11-24T20:32:46.699+07:00",
+              "channel": "zns",
+              "from_sys": "SendRatingFLC",
+              "status": "sent"
+            }
+          ]
+        },
+        "0900000105": {
+          "messages": [
+            {
+              "at": "2026-12-07T16:55:56.875+07:00",
+              "channel": "sms",
+              "from_sys": "APPKHLC",
+              "status": "sent"
+            },
+            {
+              "at": "2026-12-07T16:53:40.190+07:00",
+              "channel": "sms",
+              "from_sys": "APPKHLC",
+              "status": "sent"
+            },
+            {
+              "at": "2026-12-07T16:49:20.252+07:00",
+              "channel": "sms",
+              "from_sys": "APPKHLC",
+              "status": "sent"
+            },
+            {
+              "at": "2026-12-07T16:48:14.147+07:00",
+              "channel": "sms",
+              "from_sys": "APPKHLC",
+              "status": "sent"
+            }
+          ]
+        }
+      }
     }
   ]
 }
