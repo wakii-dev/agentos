@@ -2,9 +2,9 @@
   "server_key": "ict-warranty-read",
   "display_name": "FPTShop — đọc hợp đồng gói bảo hành (aegis ict-warranty-read)",
   "_comment": [
-    "aegis ict-warranty-read (spec ams-inc-09-1-aegis 11.L / 11.N (bản code trên máy, CHƯA được duyệt; #2176)): ONE read tool getTransactionsByOrderCode(orderCode) = the agentos-mcps service ict-return-warranty POST /v1/ict/warranty/by-order (ICT-Warranty App get-info-transaction-by-ordercode). Not on aegis yet: names and schema follow the contract 11.L(a); verified_against null.",
-    "Allowlist: exactly 10 item keys — orderCode, warrantyItemCode, warrantyItemName, statusCode, statusName, providerName, startDate, endDate, transType, hasProviderContract (computed by the service; the provider contract number never leaves the service). transType string|integer|boolean|null (the service maps a float / object / array to null); identifiers stay strict. Flags: totalRaw, truncated (≥ 100), emptyUncertain, foreignRowsFiltered, foreignOrderDetected.",
-    "SYNTHETIC, keyed on orderCode: the wf_ams_inc_09_1 golden orders 1191… / 1192… (24 digits, built). Mode __timeout__ = 504."
+    "aegis ict-warranty-read (spec ams-inc-09-1-aegis 12.B / 12.C / 11.N nháp 12, #2176): ONE read tool getWarrantyTransactionsByOrderCode(orderCodes = mảng đúng 1 mã) → Kong CI POST /api/ICT_Warranty_App_API/productwarrantypackage/get-info-transaction-by-ordercode (enforce:true chờ aegis #508). Chưa có trên aegis; verified_against null.",
+    "Dòng thô 10 khoá: orderCode, warrantyItemCode, warrantyItemName, statusCode, statusName, providerName, startDate, endDate, transType (nguyên kiểu), contractNumberProvider (số HĐ NCC — workflow tính hasProviderContract rồi bỏ ngay ở s03b; không tới output/ảnh/ghi chú/log). KHÔNG có envelope/cờ: lọc trùng khít orderCode, cắt ≥100, emptyUncertain, foreign* tính trong wf_ams_inc_09_1 (R-51).",
+    "SYNTHETIC, keyed trên orderCodes: khóa override là str(orderCodes) = \"['<mã>']\"; các đơn golden 1191…/1192… (24 số, dựng). Ca 0040 nhiễm đơn khác (foreign), 0041 100 dòng (truncated), 0042 rỗng. Mode __timeout__ = 504."
   ],
   "wire": {
     "mcp_path": "/mcp/ict-warranty-read",
@@ -14,8 +14,8 @@
   },
   "tools": [
     {
-      "name": "getTransactionsByOrderCode",
-      "description": "Đọc hợp đồng gói bảo hành của một đơn FPTShop theo mã đơn: items (10 khoá, không số hợp đồng) và cờ totalRaw, truncated, emptyUncertain, foreignRowsFiltered, foreignOrderDetected. Chỉ đọc.",
+      "name": "getWarrantyTransactionsByOrderCode",
+      "description": "Đọc giao dịch gói bảo hành của một đơn FPTShop theo mã đơn (Kong CI get-info-transaction-by-ordercode): items = dòng thô chiếu allowlist (10 khoá kèm contractNumberProvider + transType nguyên kiểu); KHÔNG có cờ envelope — lọc đúng orderCode, cắt ≥100 và mọi cờ chất lượng do workflow tính. Chỉ đọc.",
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
@@ -23,46 +23,39 @@
       "input_schema": {
         "type": "object",
         "required": [
-          "orderCode"
+          "orderCodes"
         ],
         "additionalProperties": false,
         "properties": {
-          "orderCode": {
-            "type": "string",
-            "description": "Mã đơn bán FPTShop (20–25 chữ số; service ict-return-warranty kiểm, AgentOS kiểm ở cổng đầu vào)"
+          "orderCodes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9]{20,25}$"
+            },
+            "description": "Mảng đúng 1 mã đơn FPTShop 20–25 chữ số (aegis enforce:true, K7; aegis #508 chưa merge nên chỉ là hợp đồng)"
           }
         }
       },
       "output_schema": {
         "type": "object",
         "additionalProperties": false,
+        "required": [
+          "items"
+        ],
         "properties": {
-          "orderCode": {
-            "type": "string"
-          },
-          "totalRaw": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "truncated": {
-            "type": "boolean"
-          },
-          "emptyUncertain": {
-            "type": "boolean"
-          },
-          "foreignRowsFiltered": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "foreignOrderDetected": {
-            "type": "boolean"
-          },
           "items": {
             "type": "array",
-            "description": "Hợp đồng bảo hành của đơn (đúng 10 khoá; không số hợp đồng)",
+            "description": "Dòng giao dịch bảo hành thô, đã chiếu allowlist (orderCode ngoài cùng của bản ghi)",
             "items": {
               "type": "object",
               "additionalProperties": false,
+              "required": [
+                "orderCode",
+                "warrantyItemCode"
+              ],
               "properties": {
                 "orderCode": {
                   "type": "string"
@@ -113,41 +106,18 @@
                     "boolean",
                     "null"
                   ],
-                  "description": "Loại hợp đồng — chuỗi / số nguyên / bool / null đi nguyên (luật B8/B9)"
+                  "description": "Loại hợp đồng — đi nguyên kiểu từ nguồn (luật B8/B9 ở workflow)"
                 },
-                "hasProviderContract": {
-                  "type": [
-                    "boolean",
-                    "null"
-                  ],
-                  "description": "Service tự tính: có số hợp đồng nhà cung cấp (không trả số)"
+                "contractNumberProvider": {
+                  "description": "Số hợp đồng NCC — workflow tính hasProviderContract rồi bỏ ngay ở s03b (12.G-2); kiểu tự do, sai kiểu ⇒ cờ null"
                 }
-              },
-              "required": [
-                "orderCode",
-                "warrantyItemCode"
-              ]
+              }
             }
           }
-        },
-        "required": [
-          "orderCode",
-          "totalRaw",
-          "truncated",
-          "emptyUncertain",
-          "foreignRowsFiltered",
-          "foreignOrderDetected",
-          "items"
-        ]
+        }
       },
       "fixtures": {
         "default": {
-          "orderCode": "X-MOCK-1",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
           "items": [
             {
               "orderCode": "X-MOCK-1",
@@ -159,7 +129,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-CK-1"
             }
           ]
         },
@@ -167,15 +137,11 @@
           "$tool_error": "call failed, status: 504, response: {\"error\":{\"code\":\"upstream_timeout\",\"message\":\"upstream timed out (mock)\"}}"
         }
       },
-      "fixture_by_argument": "orderCode",
+      "fixture_by_argument": [
+        "orderCodes"
+      ],
       "fixture_overrides": {
-        "119100000000000000000001": {
-          "orderCode": "119100000000000000000001",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000001']": {
           "items": [
             {
               "orderCode": "119100000000000000000001",
@@ -187,17 +153,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0001"
             }
           ]
         },
-        "119100000000000000000002": {
-          "orderCode": "119100000000000000000002",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000002']": {
           "items": [
             {
               "orderCode": "119100000000000000000002",
@@ -209,17 +169,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0002"
             }
           ]
         },
-        "119100000000000000000003": {
-          "orderCode": "119100000000000000000003",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000003']": {
           "items": [
             {
               "orderCode": "119100000000000000000003",
@@ -231,17 +185,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0003"
             }
           ]
         },
-        "119100000000000000000004": {
-          "orderCode": "119100000000000000000004",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000004']": {
           "items": [
             {
               "orderCode": "119100000000000000000004",
@@ -253,17 +201,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0004"
             }
           ]
         },
-        "119100000000000000000005": {
-          "orderCode": "119100000000000000000005",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000005']": {
           "items": [
             {
               "orderCode": "119100000000000000000005",
@@ -275,17 +217,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0005"
             }
           ]
         },
-        "119100000000000000000006": {
-          "orderCode": "119100000000000000000006",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000006']": {
           "items": [
             {
               "orderCode": "119100000000000000000006",
@@ -297,17 +233,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0006"
             }
           ]
         },
-        "119100000000000000000007": {
-          "orderCode": "119100000000000000000007",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000007']": {
           "items": [
             {
               "orderCode": "119100000000000000000007",
@@ -319,17 +249,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0007"
             }
           ]
         },
-        "119100000000000000000008": {
-          "orderCode": "119100000000000000000008",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000008']": {
           "items": [
             {
               "orderCode": "119100000000000000000008",
@@ -341,17 +265,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": false
+              "contractNumberProvider": "  "
             }
           ]
         },
-        "119100000000000000000009": {
-          "orderCode": "119100000000000000000009",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000009']": {
           "items": [
             {
               "orderCode": "119100000000000000000009",
@@ -363,17 +281,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0009"
             }
           ]
         },
-        "119100000000000000000010": {
-          "orderCode": "119100000000000000000010",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000010']": {
           "items": [
             {
               "orderCode": "119100000000000000000010",
@@ -385,17 +297,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0010"
             }
           ]
         },
-        "119100000000000000000011": {
-          "orderCode": "119100000000000000000011",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000011']": {
           "items": [
             {
               "orderCode": "119100000000000000000011",
@@ -407,17 +313,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0011"
             }
           ]
         },
-        "119100000000000000000012": {
-          "orderCode": "119100000000000000000012",
-          "totalRaw": 2,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000012']": {
           "items": [
             {
               "orderCode": "119100000000000000000012",
@@ -429,7 +329,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0012"
             },
             {
               "orderCode": "119100000000000000000012",
@@ -441,17 +341,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0012"
             }
           ]
         },
-        "119100000000000000000013": {
-          "orderCode": "119100000000000000000013",
-          "totalRaw": 2,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000013']": {
           "items": [
             {
               "orderCode": "119100000000000000000013",
@@ -463,7 +357,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0013"
             },
             {
               "orderCode": "119100000000000000000013",
@@ -475,17 +369,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0013"
             }
           ]
         },
-        "119100000000000000000014": {
-          "orderCode": "119100000000000000000014",
-          "totalRaw": 2,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000014']": {
           "items": [
             {
               "orderCode": "119100000000000000000014",
@@ -497,7 +385,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0014"
             },
             {
               "orderCode": "119100000000000000000014",
@@ -508,18 +396,11 @@
               "providerName": "Boltech",
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
-              "transType": "3",
-              "hasProviderContract": null
+              "transType": "3"
             }
           ]
         },
-        "119100000000000000000015": {
-          "orderCode": "119100000000000000000015",
-          "totalRaw": 2,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000015']": {
           "items": [
             {
               "orderCode": "119100000000000000000015",
@@ -531,7 +412,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0015"
             },
             {
               "orderCode": "119100000000000000000015",
@@ -543,17 +424,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": false
+              "contractNumberProvider": "  "
             }
           ]
         },
-        "119100000000000000000020": {
-          "orderCode": "119100000000000000000020",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000020']": {
           "items": [
             {
               "orderCode": "119100000000000000000020",
@@ -565,17 +440,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0020"
             }
           ]
         },
-        "119100000000000000000030": {
-          "orderCode": "119100000000000000000030",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000030']": {
           "items": [
             {
               "orderCode": "119100000000000000000030",
@@ -587,17 +456,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0030"
             }
           ]
         },
-        "119100000000000000000031": {
-          "orderCode": "119100000000000000000031",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000031']": {
           "items": [
             {
               "orderCode": "119100000000000000000031",
@@ -609,17 +472,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0031"
             }
           ]
         },
-        "119100000000000000000032": {
-          "orderCode": "119100000000000000000032",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000032']": {
           "items": [
             {
               "orderCode": "119100000000000000000032",
@@ -631,17 +488,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": 3,
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0032"
             }
           ]
         },
-        "119100000000000000000033": {
-          "orderCode": "119100000000000000000033",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000033']": {
           "items": [
             {
               "orderCode": "119100000000000000000033",
@@ -653,17 +504,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0033"
             }
           ]
         },
-        "119100000000000000000034": {
-          "orderCode": "119100000000000000000034",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000034']": {
           "items": [
             {
               "orderCode": "119100000000000000000034",
@@ -675,17 +520,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0034"
             }
           ]
         },
-        "119100000000000000000035": {
-          "orderCode": "119100000000000000000035",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000035']": {
           "items": [
             {
               "orderCode": "119100000000000000000035",
@@ -697,17 +536,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "1",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0035"
             }
           ]
         },
-        "119100000000000000000036": {
-          "orderCode": "119100000000000000000036",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000036']": {
           "items": [
             {
               "orderCode": "119100000000000000000036",
@@ -719,17 +552,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0036"
             }
           ]
         },
-        "119100000000000000000037": {
-          "orderCode": "119100000000000000000037",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000037']": {
           "items": [
             {
               "orderCode": "119100000000000000000037",
@@ -741,17 +568,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0037"
             }
           ]
         },
-        "119100000000000000000038": {
-          "orderCode": "119100000000000000000038",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000038']": {
           "items": [
             {
               "orderCode": "119100000000000000000038",
@@ -763,17 +584,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0038"
             }
           ]
         },
-        "119100000000000000000040": {
-          "orderCode": "119100000000000000000040",
-          "totalRaw": 2,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 1,
-          "foreignOrderDetected": true,
+        "['119100000000000000000040']": {
           "items": [
             {
               "orderCode": "119100000000000000000040",
@@ -785,17 +600,23 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0040"
+            },
+            {
+              "orderCode": "999900000000000000000999",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-F9"
             }
           ]
         },
-        "119100000000000000000041": {
-          "orderCode": "119100000000000000000041",
-          "totalRaw": 100,
-          "truncated": true,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000041']": {
           "items": [
             {
               "orderCode": "119100000000000000000041",
@@ -807,26 +628,1202 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
+            },
+            {
+              "orderCode": "119100000000000000000041",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0041"
             }
           ]
         },
-        "119100000000000000000042": {
-          "orderCode": "119100000000000000000042",
-          "totalRaw": 0,
-          "truncated": false,
-          "emptyUncertain": true,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000042']": {
           "items": []
         },
-        "119100000000000000000043": {
-          "orderCode": "119100000000000000000043",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000043']": {
           "items": [
             {
               "orderCode": "119100000000000000000043",
@@ -838,20 +1835,14 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0043"
             }
           ]
         },
-        "119100000000000000000047": {
+        "['119100000000000000000047']": {
           "$tool_error": "call failed, status: 504, response: {\"error\":{\"code\":\"upstream_timeout\",\"message\":\"upstream timed out (mock)\"}}"
         },
-        "119100000000000000000056": {
-          "orderCode": "119100000000000000000056",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000056']": {
           "items": [
             {
               "orderCode": "119100000000000000000056",
@@ -863,17 +1854,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0056"
             }
           ]
         },
-        "119100000000000000000058": {
-          "orderCode": "119100000000000000000058",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000058']": {
           "items": [
             {
               "orderCode": "119100000000000000000058",
@@ -885,17 +1870,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0058"
             }
           ]
         },
-        "119100000000000000000059": {
-          "orderCode": "119100000000000000000059",
-          "totalRaw": 40,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119100000000000000000059']": {
           "items": [
             {
               "orderCode": "119100000000000000000059",
@@ -907,7 +1886,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -919,7 +1898,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -931,7 +1910,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -943,7 +1922,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -955,7 +1934,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -967,7 +1946,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -979,7 +1958,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -991,7 +1970,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1003,7 +1982,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1015,7 +1994,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1027,7 +2006,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1039,7 +2018,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1051,7 +2030,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1063,7 +2042,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1075,7 +2054,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1087,7 +2066,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1099,7 +2078,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1111,7 +2090,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1123,7 +2102,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1135,7 +2114,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1147,7 +2126,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1159,7 +2138,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1171,7 +2150,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1183,7 +2162,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1195,7 +2174,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1207,7 +2186,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1219,7 +2198,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1231,7 +2210,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1243,7 +2222,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1255,7 +2234,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1267,7 +2246,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1279,7 +2258,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1291,7 +2270,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1303,7 +2282,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1315,7 +2294,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1327,7 +2306,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1339,7 +2318,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1351,7 +2330,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1363,7 +2342,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             },
             {
               "orderCode": "119100000000000000000059",
@@ -1375,17 +2354,11 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0059"
             }
           ]
         },
-        "119200000000000000000021": {
-          "orderCode": "119200000000000000000021",
-          "totalRaw": 1,
-          "truncated": false,
-          "emptyUncertain": false,
-          "foreignRowsFiltered": 0,
-          "foreignOrderDetected": false,
+        "['119200000000000000000021']": {
           "items": [
             {
               "orderCode": "119200000000000000000021",
@@ -1397,7 +2370,7 @@
               "startDate": "2026-11-01T09:00:00",
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
-              "hasProviderContract": true
+              "contractNumberProvider": "CNP-MOCK-0021"
             }
           ]
         }

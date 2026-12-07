@@ -5916,28 +5916,32 @@
             "column_formats": {},
             "derivations": [
               {
+                "as": "shape_bad",
+                "expr": "0 if (col['w_items'] or [None])[0] == None or cell_text(map_value('tool_error', (col['w_items'] or [None])[0], '')) != '' else (0 if (str(map_value('items', (col['w_items'] or [None])[0], None))[:1] == '[' and str(map_value('items', (col['w_items'] or [None])[0], None)) != map_value('items', (col['w_items'] or [None])[0], None) and len([x for x in map_value('items', (col['w_items'] or [None])[0], []) or [] if not (str(x)[:1] == '{' and str(x) != x)]) == 0 and (len(map_value('items', (col['w_items'] or [None])[0], []) or []) == 0 or len([x for x in map_value('items', (col['w_items'] or [None])[0], []) or [] if map_value('orderCode', x, '@@M@@') == '@@M@@']) < len(map_value('items', (col['w_items'] or [None])[0], []) or []))) else 1)"
+              },
+              {
                 "as": "w_read",
-                "expr": "'none' if col['gate0'] != '' else ('ok' if len(col['w_items'] or []) > 0 and col['w_items'][0] != None else 'err')"
+                "expr": "'none' if col['gate0'] != '' else ('ok' if (col['w_items'] or [None])[0] != None and cell_text(map_value('tool_error', (col['w_items'] or [None])[0], '')) == '' and col['shape_bad'] == 0 else 'err')"
               },
               {
                 "as": "w_err",
-                "expr": "'' if col['w_read'] != 'err' else 'đọc hợp đồng bảo hành: ' + map_value(cell_text(map_value('reason', (col['w_report'] or [None])[0], '')), {'not_permitted': 'không có quyền đọc', 'auth': 'phiên đăng nhập của Monitor hết hạn hoặc chưa có quyền', 'http': 'dịch vụ ICT trả lỗi', 'timeout': 'dịch vụ ICT không trả lời kịp', 'schema': 'dữ liệu trả về sai cấu trúc'}, 'lỗi hệ thống')"
+                "expr": "'' if col['w_read'] != 'err' else 'đọc hợp đồng bảo hành: ' + (cell_text(map_value('tool_error', (col['w_items'] or [None])[0], ''))[:40] if cell_text(map_value('tool_error', (col['w_items'] or [None])[0], '')) != '' else ('dữ liệu trả về sai cấu trúc' if (col['w_items'] or [None])[0] != None else map_value(cell_text(map_value('reason', (col['w_report'] or [None])[0], '')), {'not_permitted': 'không có quyền đọc', 'auth': 'phiên đăng nhập của Monitor hết hạn hoặc chưa có quyền', 'http': 'dịch vụ ICT trả lỗi', 'timeout': 'dịch vụ ICT không trả lời kịp', 'schema': 'dữ liệu trả về sai cấu trúc'}, 'lỗi hệ thống')))"
               },
               {
-                "as": "w",
-                "expr": "col['w_items'][0] if col['w_read'] == 'ok' else None"
+                "as": "total_raw",
+                "expr": "len(map_value('items', (col['w_items'] or [None])[0], []) or []) if col['w_read'] == 'ok' else 0"
               },
               {
                 "as": "contracts",
-                "expr": "[k for k in (map_value('items', col['w'], None) or []) if k]"
-              },
-              {
-                "as": "w_state",
-                "expr": "'foreign' if map_value('foreignOrderDetected', col['w'], False) == True else ('truncated' if map_value('truncated', col['w'], False) == True else '')"
+                "expr": "[{'orderCode': map_value('orderCode', x, None), 'warrantyItemCode': map_value('warrantyItemCode', x, None), 'warrantyItemName': map_value('warrantyItemName', x, None), 'statusCode': map_value('statusCode', x, None), 'statusName': map_value('statusName', x, None), 'providerName': map_value('providerName', x, None), 'startDate': map_value('startDate', x, None), 'endDate': map_value('endDate', x, None), 'transType': map_value('transType', x, None), 'hpc': None if (map_value('contractNumberProvider', x, '@@ABS@@') == '@@ABS@@' or (map_value('contractNumberProvider', x, None) != None and str(map_value('contractNumberProvider', x, None)) != map_value('contractNumberProvider', x, None))) else (False if (map_value('contractNumberProvider', x, None) == None or len(split_text(map_value('contractNumberProvider', x, ' '), ' ')) == 0) else True)} for x in [x for x in map_value('items', (col['w_items'] or [None])[0], []) or [] if x and cell_text(map_value('orderCode', x, '')) == cell_text(col['lookup'])]]"
               },
               {
                 "as": "foreign_n",
-                "expr": "int(num(map_value('foreignRowsFiltered', col['w'], 0)))"
+                "expr": "col['total_raw'] - len(col['contracts'])"
+              },
+              {
+                "as": "w_state",
+                "expr": "'foreign' if col['foreign_n'] > 0 else ('truncated' if col['total_raw'] >= 100 else '')"
               },
               {
                 "as": "lines",
@@ -6013,7 +6017,7 @@
               },
               {
                 "as": "pkgs",
-                "expr": "[{'code': cell_text(map_value('warrantyItemCode', k, '')), 'name': cell_text(map_value('warrantyItemName', k, ''))[:120], 'hd': map_value('statusCode', k, None), 'status_name': cell_text(map_value('statusName', k, ''))[:60], 'tt': map_value('transType', k, None), 'hpc': map_value('hasProviderContract', k, None)} for k in col['contracts']] if col['gate'] == '' else []"
+                "expr": "[{'code': cell_text(map_value('warrantyItemCode', k, '')), 'name': cell_text(map_value('warrantyItemName', k, ''))[:120], 'hd': map_value('statusCode', k, None), 'status_name': cell_text(map_value('statusName', k, ''))[:60], 'tt': map_value('transType', k, None), 'hpc': map_value('hpc', k, None)} for k in col['contracts']] if col['gate'] == '' else []"
               },
               {
                 "as": "return_items",
@@ -6072,52 +6076,68 @@
                 "expr": "(col['r_items'] or [None])[0]"
               },
               {
+                "as": "raw0",
+                "expr": "map_value('items', col['r0'], None)"
+              },
+              {
+                "as": "r_shape_bad",
+                "expr": "0 if col['r0'] == None or cell_text(map_value('tool_error', col['r0'], '')) != '' else (0 if (str(col['raw0'])[:1] == '[' and str(col['raw0']) != col['raw0'] and len([x for x in col['raw0'] if not (str(x)[:1] == '{' and str(x) != x)]) == 0 and (len(col['raw0']) == 0 or len([x for x in col['raw0'] if map_value('orderCode', x, '@@M@@') == '@@M@@']) < len(col['raw0']))) else 1)"
+              },
+              {
                 "as": "r_failed",
-                "expr": "1 if col['r0'] == None or cell_text(map_value('tool_error', col['r0'], '')) != '' or not (str(map_value('items', col['r0'], None))[:1] == '[' and str(map_value('items', col['r0'], None)) != map_value('items', col['r0'], None)) else 0"
+                "expr": "1 if col['r0'] == None or cell_text(map_value('tool_error', col['r0'], '')) != '' or col['r_shape_bad'] == 1 else 0"
+              },
+              {
+                "as": "total_raw",
+                "expr": "len(col['raw0']) if col['r_failed'] == 0 else 0"
               },
               {
                 "as": "rets",
-                "expr": "[x for x in map_value('items', col['r0'], []) if x and cell_text(map_value('orderCode', x, '')) == cell_text(col['lookup'])] if col['r_failed'] == 0 else []"
+                "expr": "[x for x in col['raw0'] if x and cell_text(map_value('orderCode', x, '')) == cell_text(col['lookup'])] if col['r_failed'] == 0 else []"
               },
               {
                 "as": "r_foreign",
-                "expr": "1 if col['r_failed'] == 0 and map_value('foreignOrderDetected', col['r0'], False) == True else 0"
+                "expr": "1 if col['r_failed'] == 0 and (col['total_raw'] - len(col['rets'])) > 0 else 0"
               },
               {
                 "as": "foreign_n",
-                "expr": "int(num(map_value('foreignRowsFiltered', col['r0'], 0)))"
+                "expr": "col['total_raw'] - len(col['rets']) if col['r_failed'] == 0 else 0"
               },
               {
                 "as": "gate",
                 "expr": "col['gate1'] if col['gate1'] != '' else ('B4b' if col['r_foreign'] == 1 else '')"
               },
               {
+                "as": "rets50",
+                "expr": "[t[2] for t in sorted([[cell_text(map_value('CreatedDate', map_value('Return', x, {}) or {}, '')), i, x] for i, x in enumerate(col['rets'])], reverse=True)][:50]"
+              },
+              {
                 "as": "r_trunc",
-                "expr": "map_value('truncated', col['r0'], False) == True"
+                "expr": "col['r_failed'] == 0 and (col['total_raw'] >= 5000 or len(col['rets']) > 50)"
               },
               {
                 "as": "r_incomplete",
-                "expr": "map_value('incompleteData', col['r0'], False) == True"
+                "expr": "1 if len([x for x in col['rets50'] if not (str(map_value('Return', x, None))[:1] == '{' and str(map_value('Return', x, None)) != map_value('Return', x, None)) or map_value('OrderReturnCode', map_value('Return', x, {}) or {}, '@@M@@') == '@@M@@' or map_value('Status', map_value('Return', x, {}) or {}, '@@M@@') == '@@M@@']) > 0 else 0"
               },
               {
                 "as": "r_missing",
-                "expr": "len([x for x in col['rets'] if map_value('detailsPresent', x, True) != True]) > 0"
+                "expr": "1 if len([x for x in col['rets50'] if not (str(map_value('Details', map_value('Return', x, {}) or {}, None))[:1] == '[' and str(map_value('Details', map_value('Return', x, {}) or {}, None)) != map_value('Details', map_value('Return', x, {}) or {}, None))]) > 0 else 0"
               },
               {
                 "as": "r_err",
-                "expr": "('đọc đơn trả: ' + cell_text(map_value('tool_error', col['r0'], 'lỗi hệ thống'))[:40]) if col['r_failed'] == 1 else ('chạm giới hạn đơn trả' if col['r_trunc'] else ('thiếu đối tượng đơn trả trên bản ghi' if col['r_incomplete'] else ('thiếu chi tiết gói bảo hành trên đơn trả' if col['r_missing'] else '')))"
+                "expr": "('đọc đơn trả: ' + cell_text(map_value('tool_error', col['r0'], 'dữ liệu trả về sai cấu trúc'))[:40]) if col['r_failed'] == 1 else ('chạm giới hạn đơn trả' if col['r_trunc'] else ('thiếu đối tượng đơn trả trên bản ghi' if col['r_incomplete'] == 1 else ('thiếu chi tiết gói bảo hành trên đơn trả' if col['r_missing'] == 1 else '')))"
               },
               {
                 "as": "live",
-                "expr": "[x for x in col['rets'] if map_value('status', x, None) != col['k_ret_cancel']]"
+                "expr": "[x for x in col['rets50'] if map_value('Status', map_value('Return', x, {}) or {}, None) != col['k_ret_cancel']]"
               },
               {
                 "as": "all_13",
-                "expr": "len(col['rets']) > 0 and len(col['live']) == 0"
+                "expr": "len(col['rets50']) > 0 and len(col['live']) == 0"
               },
               {
                 "as": "pkg_rows",
-                "expr": "[{'code': '', 'name': '', 'gate': col['gate'], 'hd': None, 'status_name': '', 'tt': None, 'hpc': None, 'read_failed': 0, 'truncated': False, 'incomplete': False, 'details_missing': False, 'total_raw': 0, 'pkg_found': False, 'pkg_status': None, 'all_13': False, 'return_text': '', 'k_trans': col['k_trans'], 'k_active': col['k_active'], 'k_cancel': col['k_cancel'], 'k_done': col['k_done'], 'k_pending': col['k_pending']}] if col['gate'] != '' else [{**p, 'gate': '', 'read_failed': col['r_failed'], 'truncated': col['r_trunc'], 'incomplete': col['r_incomplete'], 'details_missing': col['r_missing'], 'total_raw': num(map_value('totalRaw', col['r0'], 0)), 'pkg_found': h != None, 'pkg_status': map_value('status', h, None), 'all_13': col['all_13'], 'return_text': ('chưa đọc được đơn trả' if col['r_failed'] == 1 else ((cell_text(map_value('orderReturnCode', h, ''))[:40] + ' (' + cell_text(map_value('orderReturnStatusName', h, ''))[:40] + ')') if h != None else ('mọi đơn trả đã hủy' if col['all_13'] else 'không có đơn trả chứa gói'))), 'k_trans': col['k_trans'], 'k_active': col['k_active'], 'k_cancel': col['k_cancel'], 'k_done': col['k_done'], 'k_pending': col['k_pending']} for p in col['pkgs'] for h in [([x for x in col['live'] if p['code'] in [cell_text(map_value('itemCode', w, '')) for w in (map_value('warrantyPackages', x, None) or []) if w]] + [None])[0]]]"
+                "expr": "[{'code': '', 'name': '', 'gate': col['gate'], 'hd': None, 'status_name': '', 'tt': None, 'hpc': None, 'read_failed': 0, 'truncated': False, 'incomplete': False, 'details_missing': False, 'total_raw': 0, 'pkg_found': False, 'pkg_status': None, 'all_13': False, 'return_text': '', 'k_trans': col['k_trans'], 'k_active': col['k_active'], 'k_cancel': col['k_cancel'], 'k_done': col['k_done'], 'k_pending': col['k_pending']}] if col['gate'] != '' else [{**p, 'gate': '', 'read_failed': col['r_failed'], 'truncated': col['r_trunc'], 'incomplete': col['r_incomplete'] == 1, 'details_missing': col['r_missing'] == 1, 'total_raw': col['total_raw'], 'pkg_found': h != None, 'pkg_status': map_value('Status', map_value('Return', h, {}) or {}, None), 'all_13': col['all_13'], 'return_text': ('chưa đọc được đơn trả' if col['r_failed'] == 1 else ((cell_text(map_value('OrderReturnCode', map_value('Return', h, {}) or {}, ''))[:40] + ' (' + cell_text(map_value('StatusName', map_value('Return', h, {}) or {}, ''))[:40] + ')') if h != None else ('mọi đơn trả đã hủy' if col['all_13'] else 'không có đơn trả chứa gói'))), 'k_trans': col['k_trans'], 'k_active': col['k_active'], 'k_cancel': col['k_cancel'], 'k_done': col['k_done'], 'k_pending': col['k_pending']} for p in col['pkgs'] for h in [([x for x in col['live'] if p['code'] in [cell_text(map_value('itemCode', w, '')) for w in [w for dd in (map_value('Details', map_value('Return', x, {}) or {}, None) or []) for w in (map_value('warrantyDetails', dd, None) or []) if w]]] + [None])[0]]]"
               },
               {
                 "as": "r_items",
@@ -7021,7 +7041,7 @@
           }
         }
       },
-      "version": "1.6.0"
+      "version": "1.7.0"
     },
     "wf_ams_inc_18_1": {
       "data_classes": [

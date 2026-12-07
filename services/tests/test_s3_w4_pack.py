@@ -196,6 +196,23 @@ def vault():
     return TestSessionVault()
 
 
+#: W1 tables a W4 workflow reads (one table, one owning pack): INC-09.1 1.6.0 s00v_requester_version.
+W1_TABLES = ("ams_reopen_statuses",)
+
+
+def _install_w1_tables(store, tenants) -> None:
+    """Install the W1 tables W4 reads under W1's pack id, as installing W1 first does (cf. test_s1_w7_pack)."""
+    from services.runtime.workforce_seed.pack_tables import install_tables
+
+    w1 = json.loads((PACKS / "ams-w1-ticket-coordination.json").read_text(encoding="utf-8"))
+    tables = [t for t in w1["tables"] if t["name"] in W1_TABLES]
+    assert {t["name"] for t in tables} == set(W1_TABLES)
+    with store._conn() as conn:  # noqa: SLF001
+        for tenant in tenants:
+            install_tables(store, conn, {"pack_id": w1["pack_id"], "tables": tables}, tenant)
+        conn.commit()
+
+
 @pytest.mark.usefixtures("self_hosted_llm")
 def test_installs_as_tested_and_publishes_only_once_bound(db, pg_conn, vault):
     from services.runtime.workflow_versions import PublishRefused
@@ -210,6 +227,7 @@ def test_installs_as_tested_and_publishes_only_once_bound(db, pg_conn, vault):
     # (INC-02.1 / 02.2 / 02.3: jira ticket read, product / PIM / promotion / order / payment reads, OCR, evidence)
     pack = _pack()
     owner = pack["worker"]["owner_sub"]
+    _install_w1_tables(db, pack["deployment"]["tenants"])
     assert seed_cli(["--pack", PACK_ID]) == 0  # the canonical install path
     for tenant in pack["deployment"]["tenants"]:
         set_header_names(pg_conn, tenant, [s["server_key"] for s in pack["mcp_servers"]])

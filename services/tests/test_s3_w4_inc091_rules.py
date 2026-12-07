@@ -1,4 +1,4 @@
-"""INC-09.1 1.6.0 (spec ams-inc-09-1-aegis 11.B / 11.H / 11.N, #2176; spec CHƯA được duyệt) — bảng chân trị chạy
+"""INC-09.1 1.7.0 (spec ams-inc-09-1-aegis 12.B / 12.C / 11.B / 11.H / 11.N, #2176; spec CHƯA được duyệt) — bảng chân trị chạy
 BIỂU THỨC CỦA PACK THÀNH PHẨM qua engine thật (derive_column, rule_table_decision, pandas — None đi qua pandas), so với
 kỳ vọng VIẾT TAY của mô phỏng nháp 11 (``_inc091_oracle``): 316 kịch bản cả đơn, 375 tổ hợp gói, 43 + 6 ca sai kiểu
 qua cổng output thật của hub (contract_view + drop_undeclared + validate_schema) với output_schema của fixture. Mỗi
@@ -66,6 +66,97 @@ def check_orders(pack: dict | None = None) -> list[str]:
     return bad
 
 
+# ── s05b on RAW OrderReturnIndex docs (nháp 12: no envelope — flags computed in the expression) ────────────────
+def ret_doc(code="RT-1", status=4, created="2026-11-17T12:00:00", shop="Shop mẫu", pkgs=("00925035",), **kw):
+    """Một bản ghi ``Return`` (PascalCase + Details[].warrantyDetails[] camelCase — casing theo spec 12.C)."""
+    doc = {"OrderReturnId": "796f2e57-0000-0000-0000-000000000001", "OrderReturnCode": code, "Status": status,
+           "StatusName": kw.get("status_name", "Hoàn thành"), "CreatedDate": created, "ShopName": shop,
+           "Details": [{"warrantyDetails": [{"itemCode": c, "itemCodeRoot": "SKU-X"} for c in pkgs]}]}
+    for k, v in kw.items():
+        if k != "status_name":
+            if v == "__del__":
+                doc.pop(k, None)
+            else:
+                doc[k] = v
+    return doc
+
+
+def _s05b(pl: P.Pipeline, returns, pkgs=None, gate="") -> dict:
+    k = pl.k
+    row = {"gate1": gate, "pkgs": pkgs if pkgs is not None
+           else [{"code": "00925035", "name": "BH", "hd": 2, "status_name": "", "tt": "3", "hpc": True}],
+           "lookup": O.A, "r_items": P.answer(returns),
+           **{c: k[c] for c in ("k_split", "k_trans", "k_active", "k_cancel", "k_done", "k_ret_cancel",
+                                "k_pending")}}
+    return P.derive(pl.st["s05b_package_rows"], [row])[0]
+
+
+def check_s05b(pack: dict | None = None) -> list[str]:
+    pl = P.Pipeline(copy.deepcopy(pack) if pack else None)
+    bad = []
+
+    def want(name, cond, got):
+        if not cond:
+            bad.append(f"{name}: {got}")
+
+    r = _s05b(pl, P.return_answer(O.A, [ret_doc()]))
+    want("bình thường", r["r_failed"] == 0 and r["total_raw"] == 1 and len(r["rets"]) == 1
+         and r["foreign_n"] == 0 and r["r_trunc"] is False and r["r_incomplete"] == 0
+         and r["r_missing"] == 0 and r["all_13"] is False, r["pkg_rows"][0]["pkg_found"])
+    want("pkg_found", r["pkg_rows"][0]["pkg_found"] is True
+         and r["pkg_rows"][0]["pkg_status"] == 4, r["pkg_rows"][0])
+    want("return_text", "RT-1" in r["pkg_rows"][0]["return_text"], r["pkg_rows"][0]["return_text"])
+
+    r = _s05b(pl, P.return_answer(O.A, [ret_doc()], state="foreign"))
+    want("foreign: cờ + đếm", r["r_foreign"] == 1 and r["foreign_n"] == 1 and len(r["rets"]) == 1
+         and r["total_raw"] == 2, (r["r_foreign"], r["foreign_n"]))
+    want("foreign: B4b", r["pkg_rows"][0]["gate"] == "B4b", r["pkg_rows"][0]["gate"])
+
+    r = _s05b(pl, P.return_answer(O.A, [ret_doc()], state="truncated"))
+    want("truncated >50 sau lọc", r["r_trunc"] is True and r["total_raw"] == 51
+         and len(r["rets50"]) == 50, (r["r_trunc"], r["total_raw"], len(r["rets50"])))
+
+    r = _s05b(pl, {"tool_error": "call failed, status: 504"})
+    want("tool_error: read_failed", r["r_failed"] == 1 and r["pkg_rows"][0]["read_failed"] == 1
+         and "đọc đơn trả" in r["r_err"], r["r_err"])
+
+    r = _s05b(pl, P.return_answer(O.A, ["__no_return__"]))
+    want("vắng Return: incomplete", r["r_incomplete"] == 1 and r["pkg_rows"][0]["incomplete"] is True,
+         r["pkg_rows"][0])
+
+    r = _s05b(pl, P.return_answer(O.A, [ret_doc() | {"Details": "__del__"}]))
+    want("vắng Details: details_missing", r["r_missing"] == 1
+         and r["pkg_rows"][0]["details_missing"] is True, r["pkg_rows"][0])
+
+    r = _s05b(pl, P.return_answer(O.A, [ret_doc(code="RT-Cũ", created="2026-11-10T09:00:00", status=1),
+                                        ret_doc(code="RT-Mới", created="2026-11-20T09:00:00", status=4)]))
+    want("sắp mới nhất trước", "RT-Mới" in r["pkg_rows"][0]["return_text"], r["pkg_rows"][0]["return_text"])
+
+    r = _s05b(pl, P.return_answer(O.A, [ret_doc(status=13)]))
+    want("chỉ đơn hủy: all_13", r["all_13"] is True and r["pkg_rows"][0]["pkg_found"] is False, r["all_13"])
+
+    r = _s05b(pl, P.return_answer(O.A, []))
+    want("rỗng: không lỗi, không gói", r["r_failed"] == 0 and r["total_raw"] == 0
+         and r["pkg_rows"][0]["pkg_found"] is False, r["pkg_rows"][0])
+    return bad
+
+
+def check_egress(pack: dict | None = None) -> list[str]:
+    """12.G-2: contractNumberProvider / số hợp đồng KHÔNG BAO GIỜ tới output — s03b rows_derived không chứa."""
+    pl = P.Pipeline(copy.deepcopy(pack) if pack else None)
+    origin = pl.trace(O.order(O.A), None, "none")
+    got = pl.contracts(origin, P.warranty_answer(O.A, [O.contract()]))
+    blob = json.dumps(got, ensure_ascii=False, default=str)
+    bad = []
+    for leak in ("CNP-MOCK-9201", "contractNumberProvider"):
+        if leak in blob:
+            bad.append(f"s03b rows_derived chứa {leak}")
+    for c in got["contracts"]:
+        if "contractNumberProvider" in c:
+            bad.append("dòng contracts còn mang contractNumberProvider")
+    return bad
+
+
 def check_packages(pack: dict | None = None) -> list[str]:
     pl = P.Pipeline(copy.deepcopy(pack) if pack else None)
     combos = O.pkg_combos()
@@ -108,7 +199,7 @@ def hub_gate(output: dict, schema: dict) -> tuple[str, object]:
 def check_f1(pack: dict | None = None, order_schema: dict | None = None, warranty_schema: dict | None = None,
              select=O.gjson_select) -> list[str]:
     os_ = order_schema or _schema("ict-order-read", "getOrderTraceByOrderCode")
-    ws = warranty_schema or _schema("ict-warranty-read", "getTransactionsByOrderCode")
+    ws = warranty_schema or _schema("ict-warranty-read", "getWarrantyTransactionsByOrderCode")
     pl = P.Pipeline(copy.deepcopy(pack) if pack else None)
     bad = []
     for name, a_raw, b_raw, contracts, want in O.f1_cases():
@@ -124,12 +215,19 @@ def check_f1(pack: dict | None = None, order_schema: dict | None = None, warrant
                 continue
         st, w = hub_gate(P.warranty_answer(O.A, contracts or [O.contract()]), ws)
         if st == "fault":
-            bad.append(f"{name}: hub chặn bảo hành ({w})")
+            if want != "held":  # nháp 12: giá trị thô sai kiểu = lỗi schema nền tảng giữ — kỳ vọng «held»
+                bad.append(f"{name}: hub chặn bảo hành ({w})")
+            continue
+        if want == "held":
+            bad.append(f"{name}: lẽ ra cổng giữ (sai kiểu thô) nhưng qua được")
             continue
         for blob in (a, b, w):
             if "BC-SECRET" in repr(blob):
                 bad.append(f"{name}: barcode lọt qua hub")
-        ks = [{k: it.get(k) for k in ("warrantyItemCode", "statusCode", "transType", "hasProviderContract")}
+        ks = [{"warrantyItemCode": it.get("warrantyItemCode"), "statusCode": it.get("statusCode"),
+               "transType": it.get("transType"),
+               "hasProviderContract": O.service_hpc("contractNumberProvider" in it,
+                                                  it.get("contractNumberProvider"))}
               for it in w["items"]]
         s = O.sc(name, a, "ok" if b is not None else "none", b, contracts_by={O.A: ks, O.B: ks})
         got = run_order(pl, s)["final"]
@@ -149,10 +247,18 @@ def test_the_375_package_combinations_match_the_hand_written_oracle():
     assert check_packages() == []
 
 
-def test_43_wrong_types_go_through_the_hub_gate_to_b7_b8_b9_and_no_barcode_leaks():
-    assert len(O.f1_cases()) == 43
+def test_44_wrong_types_go_through_the_hub_gate_to_b7_b8_b9_held_and_no_barcode_leaks():
+    assert len(O.f1_cases()) == 44
     assert check_f1() == []
     assert check_f1(select=O.passthrough_select) == []  # aegis passing an object through: closed object drops it
+
+
+def test_s05b_computes_every_flag_on_raw_order_return_index_docs():
+    assert check_s05b() == []
+
+
+def test_the_contract_number_never_reaches_the_output_of_s03b():
+    assert check_egress() == []
 
 
 def test_an_object_or_array_in_a_scalar_field_is_a_schema_fault_the_platform_holds():
@@ -216,6 +322,7 @@ def many(*fns):
 
 
 ORDERS, PACKAGES, F1 = check_orders, check_packages, check_f1
+S05B, EGRESS = check_s05b, check_egress
 MUTATIONS = {
     # nháp 11 (a)–(g) + 502 business (11b)
     "(a) HĐ1 + đơn trả chưa xong ⇒ AMS": (patch("s05d_cells", "cell",
@@ -264,6 +371,17 @@ MUTATIONS = {
     "bỏ cổng B5 (100 dòng)": (patch("s03b_contracts", "w_state", "'truncated' if", "'ok' if"), ORDERS),
     "bỏ cổng B6 (bảo hành rỗng)": (patch("s03b_contracts", "gate", "'B6' if len(col['contracts']) == 0 else",
                                          "'B6' if False else"), ORDERS),
+    # nháp 12 / R-51: cờ tính trên dòng thô trong biểu thức (không envelope)
+    "bỏ lọc khớp khít orderCode (bảo hành)": (patch("s03b_contracts", "contracts",
+        "cell_text(map_value('orderCode', x, '')) == cell_text(col['lookup'])", "True"), ORDERS),
+    "đo truncated sai ngưỡng (bảo hành)": (patch("s03b_contracts", "w_state",
+        "col['total_raw'] >= 100", "col['total_raw'] > 100"), ORDERS),
+    "bỏ lọc khớp khít orderCode (đơn trả)": (patch("s05b_package_rows", "rets",
+        "cell_text(map_value('orderCode', x, '')) == cell_text(col['lookup'])", "True"), S05B),
+    "đo truncated trên 50 dòng đã cắt": (patch("s05b_package_rows", "r_trunc",
+        "len(col['rets']) > 50", "len(col['rets50']) > 50"), S05B),
+    "bỏ cờ thiếu Return (incomplete)": (patch("s05b_package_rows", "r_incomplete",
+        "1 if len(", "0 if len("), S05B),
     # 11d / 11e (kiểu + hằng)
     "bảng hằng split_order_type = 7 (số)": (set_const("split_order_type", 7), None),
     "bảng hằng boltech_trans_type = 3 (số)": (set_const("boltech_trans_type", 3), None),
@@ -310,7 +428,7 @@ SCHEMA_MUTATIONS = {
 def test_a_strict_or_open_tool_contract_turns_the_f1_table_red(name):
     kind, field, value = SCHEMA_MUTATIONS[name]
     os_ = copy.deepcopy(_schema("ict-order-read", "getOrderTraceByOrderCode"))
-    ws = copy.deepcopy(_schema("ict-warranty-read", "getTransactionsByOrderCode"))
+    ws = copy.deepcopy(_schema("ict-warranty-read", "getWarrantyTransactionsByOrderCode"))
     if kind == "o":
         if value in ("strict_wd", "strict_details"):
             item = os_["properties"][field]["anyOf"][0]["items"]
@@ -338,10 +456,12 @@ def test_aegis_turning_an_object_into_an_empty_list_turns_the_f1_table_red():
     assert check_f1(select=bad_select)
 
 
-def test_a_service_passing_a_float_trans_type_through_is_a_held_schema_fault():
+def test_a_raw_float_or_object_trans_type_is_a_held_schema_fault():
     from services.runtime import run_faults as rf
-    ws = _schema("ict-warranty-read", "getTransactionsByOrderCode")
-    # 3.0 is an integer for JSON Schema (11.N) — it passes the gate and the rule makes it B8; 3.5 does not pass
+    ws = _schema("ict-warranty-read", "getWarrantyTransactionsByOrderCode")
+    # nháp 12 (passthrough): 3.0 is an integer for JSON Schema (11.N) — it passes the gate and the pack's own
+    # rule makes it B8; 3.5 / object / array are schema faults the platform holds (the OLD service hid them
+    # as null — `service_trans` documents the difference)
     for raw in (3.5, {"v": "3"}, ["3"]):
         st, cls = hub_gate(P.warranty_answer(O.A, [O.contract(tt=raw)]), ws)
         assert (st, cls) == ("fault", rf.SYSTEM), raw

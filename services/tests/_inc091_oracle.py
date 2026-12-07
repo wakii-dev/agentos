@@ -1,7 +1,9 @@
-"""INC-09.1 1.6.0 — kỳ vọng VIẾT TAY + dữ liệu dựng của các bảng chân trị (spec ams-inc-09-1-aegis 11.B / 11.H / 11.N,
-CHƯA được duyệt). Chép từ mô phỏng nháp 11 (tmp/inc091-ctx/out/sim-nhap11, -11b, -11d, -11e: ``oracle11``,
-``oracle_order``, ``scenarios``, ``F1_CASES``, ``HELD``) — Python thuần, KHÔNG có biểu thức nào của pack: test chạy
-biểu thức lấy từ pack thành phẩm (``_inc091_pipeline``) rồi so với các hàm ở đây. Không test nào ở file này."""
+"""INC-09.1 1.7.0 — kỳ vọng VIẾT TAY + dữ liệu dựng của các bảng chân trị (spec ams-inc-09-1-aegis 12.B / 12.C /
+11.B / 11.H / 11.N, CHƯA được duyệt). Chép từ mô phỏng nháp 11 (tmp/inc091-ctx/out/sim-nhap11, -11b, -11d, -11e:
+``oracle11``, ``oracle_order``, ``scenarios``, ``F1_CASES``, ``HELD``) — Python thuần, KHÔNG có biểu thức nào của
+pack: test chạy biểu thức lấy từ pack thành phẩm (``_inc091_pipeline``) rồi so với các hàm ở đây. Nháp 12: aegis
+passthrough — ``contract()`` vẫn mang ``hasProviderContract`` như MÔ HÌNH oracle; ``_inc091_pipeline.warranty_answer``
+đổi nó thành ``contractNumberProvider`` thô đúng quy tắc hpc của s03b. Không test nào ở file này."""
 from __future__ import annotations
 
 import re
@@ -300,14 +302,17 @@ def scenarios() -> list[dict]:
 
 # ── F-1: sai kiểu qua cổng hub (sim-nhap11c / 11d / 11e) ─────────────────────────────────────────────────────
 def service_trans(v):
-    """Service ict-return-warranty đã chốt: chuỗi / số nguyên / bool / null đi nguyên; số thực, object, mảng ⇒ null."""
+    """Ánh xạ transType của service ict-return-warranty CŨ (nháp 11): chuỗi / số nguyên / bool / null đi nguyên;
+    số thực, object, mảng ⇒ null. Nháp 12: aegis passthrough — giá trị thô đi thẳng; float/object/mảng là lỗi
+    schema do NỀN TẢNG giữ (test cổng riêng), không còn service nào đổi về null. Giữ hàm để so sánh hai mô hình."""
     if v is None or isinstance(v, (str, bool)) or (isinstance(v, int) and not isinstance(v, bool)):
         return v
     return None
 
 
 def service_hpc(present, v):
-    """hasProviderContract do service tính từ số hợp đồng nguồn (không bao giờ trả số)."""
+    """Quy tắc ``hpc`` mà s03b áp trên ``contractNumberProvider`` thô (nháp 12): vắng khoá ⇒ null, null / chuỗi
+    khoảng trắng ⇒ False, chuỗi khác rỗng ⇒ True, kiểu khác (số, object, mảng) ⇒ null. Không bao giờ trả số."""
     if not present:
         return None
     if v is None:
@@ -347,9 +352,10 @@ def f1_cases() -> list[tuple]:
         ("transType null", o(A), None, [c(tt=None)], "B8"),
         ("transType \"3\"", o(A), None, [c(tt="3")], "C12"),
         ("transType \"1\"", o(A), None, [c(tt="1")], "B9"),
-        ("transType số thực 3.0 (service ⇒ null)", o(A), None, [c(tt=service_trans(3.0))], "B8"),
-        ("transType object (service ⇒ null)", o(A), None, [c(tt=service_trans({"v": "3"}))], "B8"),
-        ("transType mảng (service ⇒ null)", o(A), None, [c(tt=service_trans(["3"]))], "B8"),
+        ("transType số thực 3.0 (nguyên JSON ⇒ B8)", o(A), None, [c(tt=3.0)], "B8"),
+        ("transType số thực 3.5 (thô ⇒ cổng giữ)", o(A), None, [c(tt=3.5)], "held"),
+        ("transType object (thô ⇒ cổng giữ)", o(A), None, [c(tt={"v": "3"})], "held"),
+        ("transType mảng (thô ⇒ cổng giữ)", o(A), None, [c(tt=["3"])], "held"),
         ("số hợp đồng vắng (hpc null)", o(A), None, [c(hpc=service_hpc(False, None))], "C19"),
         ("số hợp đồng null (hpc false)", o(A), None, [c(hpc=service_hpc(True, None))], "C19"),
         ("số hợp đồng khoảng trắng (hpc false)", o(A), None, [c(hpc=service_hpc(True, "   "))], "C19"),

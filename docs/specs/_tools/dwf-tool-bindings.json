@@ -2057,14 +2057,14 @@
    "skill": "Tra mRSA ICT: Sản phẩm Bảo hành Boltech trên đơn trả",
    "tools": {
     "ict-warranty-read": [
-     "getTransactionsByOrderCode"
+     "getWarrantyTransactionsByOrderCode"
     ]
    },
    "verdict_pass1": "extra_tool",
    "verdict_pass2": "fixed",
    "note": "Spec ams-inc-09-1-aegis bản nháp 11 cuối (11.A, 11.B, 11.E, 11.L; CHƯA được duyệt; #2176) (R-46, R-47, 11.L-a): hợp đồng bảo hành của ĐƠN GỐC qua aegis ict-warranty-read (service ict-return-warranty: 10 khoá, hasProviderContract thay số hợp đồng), đọc cứng, actor_from = Monitor. Bước sau: cổng B4a / B5 / B6 / B8 / B9 (nhận diện gói: cùng mã ở dòng hàng, warrantyDetails và hợp đồng; số lượng khớp; transType so hằng) và danh sách gói.",
    "after": {
-    "ict-warranty-read.getTransactionsByOrderCode": [
+    "ict-warranty-read.getWarrantyTransactionsByOrderCode": [
      {
       "definition": "column_derive",
       "suffix": "contracts",

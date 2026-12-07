@@ -129,7 +129,7 @@
     },
     {
       "allow_tools": [
-        "getTransactionsByOrderCode"
+        "getWarrantyTransactionsByOrderCode"
       ],
       "delegation_level": "L0",
       "display_name": "FPTShop — đọc hợp đồng gói bảo hành",
@@ -2371,7 +2371,7 @@
               "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_ict_warranty_read_get_transactions_by_order_code",
+              "skill_id": "mcp_ict_warranty_read_get_warranty_transactions_by_order_code",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#3.1",
@@ -2404,7 +2404,7 @@
               "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_ict_return_read_get_return_orders_by_order_code",
+              "skill_id": "mcp_ict_return_read_get_return_orders_by_order_code_raw",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#5.1",

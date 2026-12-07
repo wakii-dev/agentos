@@ -1,4 +1,4 @@
-"""INC-09.1 1.6.0 on aegis (spec ams-inc-09-1-aegis bản nháp 11 cuối, #2176 — spec CHƯA được duyệt) — the shipped W4
+"""INC-09.1 1.7.0 on aegis (spec ams-inc-09-1-aegis bản nháp 12, #2176 — spec CHƯA được duyệt) — the shipped W4
 pack, offline and PURE (no PG, no conftest: ``pytest --noconftest``).
 
 Pinned (red when the property is broken):
@@ -31,10 +31,10 @@ PACK_ID = "ams-w4-channel-integration-check"
 WF = P.WF
 READS = {"s01a_get_order_trace_by_order_code": ("ict-order-read", "getOrderTraceByOrderCode"),
          "s01c_get_linked_order": ("ict-order-read", "getOrderTraceByOrderCode"),
-         "s03a_get_transactions_by_order_code": ("ict-warranty-read", "getTransactionsByOrderCode"),
+         "s03a_get_transactions_by_order_code": ("ict-warranty-read", "getWarrantyTransactionsByOrderCode"),
          "s05a_get_return_orders_by_order_code": ("ict-return-read", "getReturnOrdersByOrderCode")}
 LOG_WORDS = ("s02", "s03c", "s03d", "ict-log-", "has_log", "log_failed", "unparsable", "failed_attempts",
-             "other_block", "remark", "ams_w4_log_sources", "searchReturn", "searchPis", "contractNumberProvider")
+             "other_block", "remark", "ams_w4_log_sources", "searchReturn", "searchPis")
 FORBIDDEN = ("không có log", "không thấy bản ghi lỗi", "trong hạn lưu log", "đọc log lỗi", "đọc được log",
              "active claim", "products data not found", "boltech từ chối", "sau khi thử lại", "log center",
              "boltech đã hủy", "đã hủy thành công với boltech", "boltech đã được hủy",
@@ -60,13 +60,13 @@ def _text(obj) -> str:
 def test_version_status_and_the_four_servers_with_their_identity():
     pack = _pack()
     wf = _wf(pack)
-    assert (wf["version"], wf["status"]) == ("1.6.0", "published")
+    assert (wf["version"], wf["status"]) == ("1.7.0", "published")
     assert wf["definition"]["mcp_server_strategies"] == {
         "jira-requester-read": "skill_owner_secret", "ict-order-read": "item_actor_sso",
         "ict-warranty-read": "item_actor_sso", "ict-return-read": "item_actor_sso"}
     by = {s["server_key"]: s for s in pack["mcp_servers"]}
     assert "getOrderTraceByOrderCode" in by["ict-order-read"]["allow_tools"]
-    assert by["ict-warranty-read"]["allow_tools"] == ["getTransactionsByOrderCode"]
+    assert by["ict-warranty-read"]["allow_tools"] == ["getWarrantyTransactionsByOrderCode"]
     assert by["ict-return-read"]["allow_tools"] == ["getReturnOrdersByOrderCode"]
     for key in ("ict-order-read", "ict-warranty-read", "ict-return-read"):
         assert (by[key]["transport"], by[key]["delegation_level"]) == ("aegis", "L0"), key
@@ -300,13 +300,16 @@ def test_the_other_six_workflows_and_tables_are_unchanged():
     assert new["_comment"][:len(base["_comment"])] == base["_comment"]
     bs, ns = {s["server_key"]: s for s in base["mcp_servers"]}, {s["server_key"]: s for s in new["mcp_servers"]}
     assert {k for k in bs if bs[k] != ns.get(k)} == {"ict-order-read", "rsa-by-project", "rsa-ict"}
+    # ict-warranty-read / ict-return-read are NEW servers — pinned in test_version_status… above
+    assert bs.get("ict-warranty-read") is None and ns["ict-warranty-read"]["allow_tools"] == \
+        ["getWarrantyTransactionsByOrderCode"]
     assert ns["rsa-by-project"]["allow_tools"] == ["get_order"]  # INC-18.1 still calls it
     assert {k: v for k, v in ns["ict-order-read"].items() if k != "allow_tools"} == \
         {k: v for k, v in bs["ict-order-read"].items() if k != "allow_tools"}
 
 
 # ── tool contracts ───────────────────────────────────────────────────────────────────────────────────────────
-NO_FIELD = ("barcode", "imei", "serial", "customer", "phone", "email", "contractnumber", "employee", "createdby",
+NO_FIELD = ("barcode", "imei", "serial", "customer", "phone", "email", "employee", "createdby",
             "amount", "total", "price", "paymentcode", "transactionvendor")
 
 
@@ -326,8 +329,9 @@ def _names(node):
 def test_the_new_tool_contracts_carry_no_sensitive_field_and_close_every_object(server, tool):
     doc = json.loads((P.ROOT / "tools/mcp_mock/fixtures" / f"{server}.json").read_text(encoding="utf-8"))
     schema = next(t for t in doc["tools"] if t["name"] == tool)["output_schema"]
-    # totalRaw = count of records before the filter (spec 11.L), not an amount
-    assert [n for n in _names(schema) if n != "totalRaw" and any(f in n.lower() for f in NO_FIELD)] == []
+    # contractNumberProvider is the spec-12 allowlisted source field (dropped inside s03b — see the egress test)
+    assert [n for n in _names(schema)
+            if n != "contractNumberProvider" and any(f in n.lower() for f in NO_FIELD)] == []
 
     def objects(node):
         if isinstance(node, dict):
@@ -347,12 +351,15 @@ def test_only_the_fields_of_11n_are_widened():
     assert (p["orderCode"]["type"], p["orderStatus"]["type"]) == (["string", "null"], ["integer", "number", "null"])  # C-09: aegis openapi orderStatus number
     assert p["details"]["anyOf"][0]["items"]["properties"]["itemCode"]["type"] == ["string", "null"]
     doc = json.loads((P.ROOT / "tools/mcp_mock/fixtures/ict-warranty-read.json").read_text(encoding="utf-8"))
-    item = doc["tools"][0]["output_schema"]["properties"]["items"]["items"]
+    tool = doc["tools"][0]
+    assert tool["name"] == "getWarrantyTransactionsByOrderCode"
+    assert tool["input_schema"]["properties"]["orderCodes"]["type"] == "array"
+    item = tool["output_schema"]["properties"]["items"]["items"]
     assert list(item["properties"]) == ["orderCode", "warrantyItemCode", "warrantyItemName", "statusCode",
                                         "statusName", "providerName", "startDate", "endDate", "transType",
-                                        "hasProviderContract"]
+                                        "contractNumberProvider"]
     assert item["properties"]["transType"]["type"] == ["string", "integer", "boolean", "null"]
-    assert item["properties"]["hasProviderContract"]["type"] == ["boolean", "null"]
+    assert "type" not in item["properties"]["contractNumberProvider"]  # wrong type ⇒ hpc null, not a fault
     assert (item["properties"]["statusCode"]["type"], item["properties"]["warrantyItemCode"]["type"]) == (
         ["integer", "null"], "string")
 

@@ -1,4 +1,4 @@
-"""INC-09.1 1.6.0 — chạy biểu thức của PACK THÀNH PHẨM qua engine thật (derive_column, detect = rule_table_decision,
+"""INC-09.1 1.7.0 — chạy biểu thức của PACK THÀNH PHẨM qua engine thật (derive_column, detect = rule_table_decision,
 pandas) trên dữ liệu dựng của ``_inc091_oracle``. Không chép biểu thức nào: mọi derivation / luật đọc từ
 ``packs/ams-w4-channel-integration-check.json`` (hoặc từ một bản pack truyền vào — test lỗi cố ý). Glue Python ở
 đây chỉ làm việc của nền tảng: trả lời lời đọc (vai trò for_each + mock), tách mỗi gói một dòng (table_unnest),
@@ -163,9 +163,43 @@ def pkg_row(k: dict, rs_values: tuple, hd, hpc, tt="3", code="00925035") -> dict
 
 
 def warranty_answer(order_code: str, contracts: list[dict], state: str = "ok") -> dict:
-    items = [{"orderCode": order_code, "warrantyItemName": "BH", "statusName": "x", "providerName": "Boltech",
-              "startDate": None, "endDate": None, **c} for c in contracts]
-    return {"orderCode": order_code, "totalRaw": 100 if state == "truncated" else len(items),
-            "truncated": state == "truncated", "emptyUncertain": not items,
-            "foreignRowsFiltered": 1 if state == "foreign" else 0, "foreignOrderDetected": state == "foreign",
-            "items": items}
+    """aegis passthrough (nháp 12): ``{items: dòng thô 10 khoá}`` — KHÔNG envelope/cờ. ``contractNumberProvider``
+    mang giá trị nguồn mà s03b đổi thành hpc: True → chuỗi khác rỗng, False → khoảng trắng, None → vắng khoá,
+    kiểu khác ⇒ hpc null. ``state``: foreign thêm một dòng mã khác; truncated = 100 dòng."""
+    items = []
+    for c in contracts:
+        row = {"orderCode": order_code, "warrantyItemName": "BH", "statusName": "x", "providerName": "Boltech",
+               "startDate": None, "endDate": None,
+               **{k: c[k] for k in ("warrantyItemCode", "statusCode", "transType") if k in c}}
+        hpc = c.get("hasProviderContract")
+        if hpc is True:
+            row["contractNumberProvider"] = "CNP-MOCK-9201"
+        elif hpc is False:
+            row["contractNumberProvider"] = "  "
+        elif hpc is not None:
+            row["contractNumberProvider"] = hpc if not isinstance(hpc, str) else 0
+        items.append(row)
+    if state == "foreign":
+        proto = dict(items[0]) if items else {"orderCode": order_code, "warrantyItemCode": "00925035",
+                                              "transType": "3"}
+        proto["orderCode"] = "999900000000000000000999"
+        items.append(proto)
+    if state == "truncated":
+        proto = dict(items[0]) if items else {"orderCode": order_code, "warrantyItemCode": "00925035",
+                                              "transType": "3"}
+        items += [dict(proto) for _ in range(100 - len(items))]
+    return {"items": items}
+
+
+def return_answer(order_code: str, docs: list[dict], state: str = "ok") -> dict:
+    """aegis passthrough (nháp 12): ``{items: bản ghi OrderReturnIndex thô {orderCode, Return{…}}}`` — KHÔNG
+    envelope/cờ. ``docs``: mỗi phần tử là thân ``Return`` (khoá PascalCase + Details[].warrantyDetails[]).
+    ``state``: foreign thêm một bản ghi mã khác; truncated = 51 dòng đúng mã (sau lọc > 50)."""
+    items = [{"orderCode": order_code, "Return": r} for r in docs]
+    if state == "foreign":
+        items.append({"orderCode": "999900000000000000000999",
+                      "Return": docs[0] if docs else {"Status": 4}})
+    if state == "truncated":
+        proto = items[0] if items else {"orderCode": order_code, "Return": {"Status": 4}}
+        items += [dict(proto) for _ in range(51 - len(items))]
+    return {"items": items}

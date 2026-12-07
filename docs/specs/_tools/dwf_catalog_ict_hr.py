@@ -26,13 +26,15 @@ ICT_HR_READS: list[tuple] = [
     ]),
 ]
 
-#: ams-inc-09-1-aegis 11.L (#2176, INC-09.1 1.6.0): the two read servers of the agentos-mcps service
-#: ict-return-warranty (same tuple shape; kept here so the catalog keeps its size budget).
+#: ams-inc-09-1-aegis 12.B/12.C (#2176, INC-09.1 1.7.0): the two read servers go DIRECTLY to the ICT
+#: APIs on the CI Kong (no agentos-mcps service): rows are the aegis passthrough projected by
+#: response.select — no envelope; orderCode exact-filter and every data flag are computed in the
+#: workflow expressions (R-51).
 ICT_RETURN_WARRANTY_READS: list[tuple] = [
     ("ict-warranty-read", "FPTShop — đọc hợp đồng gói bảo hành", "fptshop", "user (token người dùng, aegis kiểm lc-sso tenant fsh)", [
-        ("getTransactionsByOrderCode", R, "L0", "orderCode (bắt buộc, 20–25 chữ số — service kiểm)", "orderCode, totalRaw, truncated, emptyUncertain, foreignRowsFiltered, foreignOrderDetected, items[{orderCode, warrantyItemCode, warrantyItemName, statusCode (0 Insert, 1 Hoàn tất, 2 Đã trả hàng), statusName, providerName, startDate, endDate, transType, hasProviderContract}] (10 khoá; không số hợp đồng, IMEI, khách)"),
+        ("getWarrantyTransactionsByOrderCode", R, "L0", "orderCodes (bắt buộc, mảng đúng 1 mã 20–25 chữ số — enforce:true tại gateway)", "items[{orderCode, warrantyItemCode, warrantyItemName, statusCode (0 Insert, 1 Hoàn tất, 2 Đã trả hàng), statusName, providerName, startDate, endDate, transType, contractNumberProvider}] (10 khoá thô; số hợp đồng bị bỏ ngay ở s03b, không IMEI / khách)"),
     ]),
     ("ict-return-read", "FPTShop — đọc đơn trả hàng", "fptshop", "user (token người dùng, aegis kiểm lc-sso tenant fsh)", [
-        ("getReturnOrdersByOrderCode", R, "L0", "orderCode (bắt buộc, 20–25 chữ số — service kiểm)", "orderCode, totalRaw, foreignRowsFiltered, foreignOrderDetected, truncated, incompleteData, emptyUncertain, items[{orderReturnId, orderReturnCode, orderCode, status (1/2/3 chưa hoàn tất, 4 hoàn thành, 13 đã hủy), orderReturnStatusName, createdDate, shopName, detailsPresent, warrantyPackages[{itemCode, itemCodeRoot}]}]; không khách / nhân viên / thanh toán / barcode"),
+        ("getReturnOrdersByOrderCode", R, "L0", "orderCode (bắt buộc, 20–25 chữ số — enforce:true tại gateway; status=all cố định)", "items[{orderCode, Return{OrderReturnId, OrderReturnCode, Status (1/2/3 chưa hoàn tất, 4 hoàn thành, 13 đã hủy), StatusName, CreatedDate, ShopName, Details[{warrantyDetails[{itemCode, itemCodeRoot}]}]}}] (bản ghi OrderReturnIndex thô; Return vắng ⇒ incompleteData do workflow tính; không khách / nhân viên / thanh toán / barcode)"),
     ]),
 ]
