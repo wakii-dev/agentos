@@ -1,6 +1,6 @@
 {
   "pack_id": "library-ams-intake",
-  "pack_version": "1.8.0",
+  "pack_version": "1.9.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (spec ams-w1-intake-skills R-1/R-2, GitLab #2275): one-job AMS ticket-intake skills lifted from W1-01, deterministic except the extractor.",
@@ -15,7 +15,7 @@
     "1.5.0 (#2375, 2026-11-22, spec ams-ticket-content-version R-1 / R-2 / R-3, AD-12): ams_requester_version@1.1.0 — two OPTIONAL usage parameters, mode (requester = the 1.0.0 behaviour, default | content) and evidence_file_pattern. They choose WHICH version rule the op applies, not an op-chain edit, so this definition is the one exception to AD-1 «declare no parameters». mode content = sha256 of summary + description + attachment ids + (id, body) of comments, without what AgentOS wrote (ledger tool_invocations, read through the run's store — fail-closed) and without files matching evidence_file_pattern; Re-Open ⇒ <fingerprint>@<updated> (AD-11). 1.0.0 dropped: its only pin (W1-01 s03v_requester_version) moves to 1.1.0 (W1-01 1.57.0). Contract case (mode requester, no store in a trial): packs/trials/library-ams-intake.json; mode content: services/tests/test_ams_2375_content_version.py (PG).",
     "1.6.0 (#2412 / #2413, 2026-11-23, spec ams-w1-monitor-label-uc-classify R-2..R-5): ams_ticket_fields_plan@1.3.0 — assignee_from_monitor is also true for a ticket of a project WITHOUT a route (applies = 1, uc_rows empty): W1-02's Monitor card for an unclassified ticket writes Assignee = the Monitor that card writes (b1, B 2026-11-23); assignee stays blank (assign_pending unchanged), every routed use case gets the 1.2.0 output (services/tests/test_ams_2411_2413_w1_label_assignee_classify.py). ams_use_case_route@1.1.0 — kw_hit_rules: a rule also needs NO match of its optional none_of patterns (R-3; a row without none_of behaves as before); a ticket written without diacritics (kw_plain: fold_text of the text = the text, case aside) is matched on fold_text of the text AND of each pattern (R-4; the upper-case regex escapes \\W \\S \\D \\B \\A \\Z are kept through the fold); a ticket with diacritics is matched as in 1.0.0, because folding it would merge different words (thẻ / thể, tràn / trạng). use_case_code_norm: a code written INC3.1 / inc-3.1 / INC 03.1 / SR10.1 becomes INC-03.1 / SR-10.1 before the route lookup (R-5); another text is kept as is. 1.0.0 (route) and 1.1.0 / 1.2.0 (fields plan) are KEPT: the block ams_ticket_intake and W2 pin route 1.0.0 and fields plan 1.1.0; only W1-01 s07a_project_key / s07d_fields move (W1-01 1.58.0).",
     "1.7.0 (#2613, 2026-12-01, spec ams-sr-data-export R-3 / T-3): ams_ticket_required_check@1.3.0 — + source template_attachment = the ticket has at least one template file attached: xlsx / xls / csv or PNG / JPEG, by file-name extension or mime type (the mime list is the spreadsheet / csv / png / jpeg subset of mcp_file_ingest.ALLOWED_CONTENT_TYPES, so a file that counts as a template is one the hub can bring in); new column has_template; every other source gives the 1.2.0 output. ams_use_case_detect@1.1.0 — + extracted field export_rule (the data rule written verbatim, empty when absent), after export_period. Minor: an added optional source / field, existing inputs and outputs unchanged. 1.2.0 (required check) and 1.0.0 (detect) are KEPT: W1-01, W2 and the authoring fragments / block still pin them; W1-01 moves to the new versions in T-5.",
-    "1.8.0 (#2618, 2026-12-07, spec ams-w1-01-group-route, quyết định owner item 135): ams_use_case_route@1.2.0 — nhận NHÓM use case từ mã trên ticket trước (use_case_group: 'INC-12.01' / 'INC 12' / '[INC-12]' / 'inc_12.1' / mã kèm phần dư đều ra 'INC-NN'), chấm từ khoá chỉ trong nhóm, từ khoá thắng mã (route_note ghi lại mã), dự phòng = mã chuẩn hoá canon ∈ khoá ams_use_case_routes qua input mới route_keys (SR-24.01 / -VAC vẫn tra được), lý do mới 'đã nhận nhóm <nhóm> nhưng chưa xác định được use case con'; mã không ra nhóm ⇒ chấm toàn bảng + ghi chú (mã rác kiểu E2E-1 không còn thắng như 1.1.0). 1.0.0 / 1.1.0 giữ nguyên (W2 ib_route ghim 1.0.0; 1.1.0 giữ làm điểm rollback). Gốc: FADS-53225 '[INC-12.01]' degraded dù nội dung thẻ nạp ⇒ INC-12.1."
+    "1.9.0 (#2618, 2026-12-07, spec ams-w1-01-group-route, quyết định owner item 135): ams_use_case_route@1.2.1 — nhận NHÓM use case từ mã trên ticket trước (use_case_group: 'INC-12.01' / 'INC 12' / '[INC-12]' / 'inc_12.1' / mã kèm phần dư đều ra 'INC-NN'), chấm từ khoá chỉ trong nhóm, từ khoá thắng mã (route_note ghi lại mã), dự phòng = mã chuẩn hoá canon ∈ khoá ams_use_case_routes qua input mới route_keys (SR-24.01 / -VAC vẫn tra được), lý do mới 'đã nhận nhóm <nhóm> nhưng chưa xác định được use case con'; mã không ra nhóm ⇒ chấm toàn bảng + ghi chú (mã rác kiểu E2E-1 không còn thắng như 1.1.0). 1.0.0 / 1.1.0 giữ nguyên (W2 ib_route ghim 1.0.0; 1.1.0 giữ làm điểm rollback). Gốc: FADS-53225 '[INC-12.01]' degraded dù nội dung thẻ nạp ⇒ INC-12.1. Bản 1.2.0 chỉ tồn tại trên nhánh (chưa lên ci), review MR !1137 thay bằng 1.2.1: (a) cột mới route_note_requester — chữ gửi requester chỉ nối câu 'Chưa chọn được quy trình …' như 1.1.0, ghi chú về mã (route_note) chỉ còn cho AMS / Monitor; (b) nhóm và mã dự phòng lấy từ cùng một token ('INC-12 / INC-13.1' không còn ra tuyến INC-13.1); (c) chặn chữ số thứ ba ('INC-123.1', 'sr021' không còn ra nhóm INC-12 / SR-21); (d) hậu tố chỉ giữ khi khớp khoá bảng ('INC-12.1-the' ⇒ INC-12.1 + phần dư, 'SR-02.1-VAC' giữ nguyên); (e) mã chỉ có khoảng trắng / NBSP / ký tự zero-width = không ghi mã, chỉ đọc 200 ký tự đầu của mã; (f) dấu nối hậu tố '_' coi như '-' ('SR-02.1_VAC' ⇒ SR-02.1-VAC, không rơi về SR-02.1). pack_version 1.9.0 vì 1.8.0 đã dùng ở #2688."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -760,7 +760,7 @@
     },
     {
       "skill_id": "ams_use_case_route",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "status": "published",
       "credential": "none",
       "delegation_level": "L0",
@@ -769,7 +769,7 @@
         "skill_id": "ams_use_case_route",
         "name": "Xác định use case AMS của ticket theo mã và bảng từ khoá",
         "skill_type": "transform",
-        "mission": "Từ một dòng ticket (key, text, mã use case đã trích, bảng từ khoá, bảng khoá quy trình) tính project key, NHÓM use case từ mã trên ticket (INC-NN / SR-NN, chấp nhận 'INC-12.01', 'INC 12', '[INC-12]', 'inc_12.1', mã kèm phần dư), rồi use case con: có nhóm ⇒ chỉ chấm từ khoá của các use case trong nhóm, điểm cao nhất duy nhất thắng kể cả khi khác mã ghi trên ticket (ghi chú lại mã ở route_note); từ khoá không chọn được ⇒ dùng mã đầy đủ chuẩn hoá nếu canon của nó khớp một khoá ams_use_case_routes (so canon hai phía — 'INC-12.01' tra được khoá 'INC-12.1', 'SR-24.01' tra được khoá 'SR-24.01', 'SR-02.1' không khớp 'SR-02.1-VAC'); không nhóm ⇒ chấm toàn bảng như 1.1.0; mã không đọc được nhóm ⇒ coi như không mã + ghi chú; vẫn không ra ⇒ use case rỗng với lý do 'đã nhận nhóm <nhóm> nhưng chưa xác định được use case con' hoặc lý do toàn bảng — tất định, không dùng mô hình. Một luật từ khoá tính khi chữ ticket khớp MỌI mẫu all_of và KHÔNG khớp mẫu none_of nào; ticket viết không dấu thì so trên chữ và mẫu đã bỏ dấu.",
+        "mission": "Từ một dòng ticket (key, text, mã use case đã trích, bảng từ khoá, bảng khoá quy trình) tính project key, NHÓM use case từ mã trên ticket (INC-NN / SR-NN, chấp nhận 'INC-12.01', 'INC 12', '[INC-12]', 'inc_12.1', mã kèm phần dư), rồi use case con. Nhóm và mã đầy đủ lấy từ CÙNG MỘT token — token đầu tiên đọc được trong chuỗi mã ('INC-12 / INC-13.1' ⇒ nhóm INC-12, không có mã đầy đủ); phần nhóm và phần con mỗi phần tối đa 2 chữ số, có chữ số thứ ba thì không nhận ('INC-123.1', 'sr021' ⇒ không đọc được nhóm); hậu tố sau mã ('-VAC') chỉ được giữ khi mã kèm hậu tố khớp một khoá ams_use_case_routes, không thì là phần dư ('INC-12.1-the' ⇒ INC-12.1 + phần dư); mã chỉ có khoảng trắng coi như không ghi mã; hậu tố viết '_VAC' đọc như '-VAC'. Có nhóm ⇒ chỉ chấm từ khoá của các use case trong nhóm, điểm cao nhất duy nhất thắng kể cả khi khác mã ghi trên ticket (ghi chú lại mã ở route_note); từ khoá không chọn được ⇒ dùng mã đầy đủ chuẩn hoá nếu canon của nó khớp một khoá ams_use_case_routes (so canon hai phía — 'INC-12.01' tra được khoá 'INC-12.1', 'SR-24.01' tra được khoá 'SR-24.01', 'SR-02.1' không khớp 'SR-02.1-VAC'); không nhóm ⇒ chấm toàn bảng như 1.1.0; mã không đọc được nhóm ⇒ coi như không mã + ghi chú; vẫn không ra ⇒ use case rỗng với lý do 'đã nhận nhóm <nhóm> nhưng chưa xác định được use case con' hoặc lý do toàn bảng — tất định, không dùng mô hình. route_note là ghi chú định tuyến cho AMS / Monitor (thẻ duyệt, nhật ký); route_note_requester là phần duy nhất được nối vào chữ gửi requester — chỉ câu 'Chưa chọn được quy trình …' như 1.1.0, không bao giờ chứa ghi chú về mã. Một luật từ khoá tính khi chữ ticket khớp MỌI mẫu all_of và KHÔNG khớp mẫu none_of nào; ticket viết không dấu thì so trên chữ và mẫu đã bỏ dấu.",
         "inputs": [
           {
             "name": "rows",
@@ -790,7 +790,7 @@
             "id": "derive",
             "kind": "derive_column",
             "input_ref": "rows",
-            "description": "Tính project_key, use_case_group, kw_scores, use_case, route_reason, route_note, access_username, check_jira, image_count theo thứ tự khai; biểu thức lỗi ⇒ dừng. Từ khoá trong nhóm thắng; mã trên ticket chỉ là dự phòng qua khoá bảng.",
+            "description": "Tính project_key, use_case_group, kw_scores, use_case, route_reason, route_note (cho AMS / Monitor), route_note_requester (phần được nối vào chữ gửi requester), access_username, check_jira, image_count theo thứ tự khai; biểu thức lỗi ⇒ dừng. Nhóm và mã dự phòng lấy từ cùng một token; từ khoá trong nhóm thắng; mã trên ticket chỉ là dự phòng qua khoá bảng.",
             "params": {
               "column_formats": {},
               "derivations": [
@@ -808,27 +808,43 @@
                 },
                 {
                   "as": "uc_code_raw",
-                  "expr": "cell_text(col['use_case_code'])"
-                },
-                {
-                  "as": "use_case_group",
-                  "expr": "(upper_text(regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})', 1)) + '-' + ('0' + regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})', 2))[-2:]) if regex_match(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})') else ''"
-                },
-                {
-                  "as": "use_case_code_norm",
-                  "expr": "(upper_text(regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})\\s*\\.\\s*0*([0-9]{1,2})([-_][A-Za-z0-9]+)?', 1)) + '-' + ('0' + regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})\\s*\\.\\s*0*([0-9]{1,2})([-_][A-Za-z0-9]+)?', 2))[-2:] + '.' + str(int(regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})\\s*\\.\\s*0*([0-9]{1,2})([-_][A-Za-z0-9]+)?', 3))) + upper_text(regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})\\s*\\.\\s*0*([0-9]{1,2})([-_][A-Za-z0-9]+)?', 4))) if regex_match(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})\\s*\\.\\s*0*([0-9]{1,2})([-_][A-Za-z0-9]+)?') else ''"
+                  "expr": "regex_extract(regex_extract(cell_text(col['use_case_code']), '(?s)^[\\s\\u200b-\\u200d\\ufeff]*(.{0,200})', 1), '(?s)^(.*?)[\\s\\u200b-\\u200d\\ufeff]*$', 1)"
                 },
                 {
                   "as": "uc_code_token",
-                  "expr": "regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})\\s*\\.\\s*0*([0-9]{1,2})([-_][A-Za-z0-9]+)?', 0) or regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})', 0)"
+                  "expr": "regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*([0-9]{1,2})(?!\\d)(?:\\s*\\.\\s*([0-9]{1,2})(?!\\d))?', 0)"
+                },
+                {
+                  "as": "use_case_group",
+                  "expr": "(upper_text(regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*([0-9]{1,2})(?!\\d)(?:\\s*\\.\\s*([0-9]{1,2})(?!\\d))?', 1)) + '-' + ('0' + str(int(regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*([0-9]{1,2})(?!\\d)(?:\\s*\\.\\s*([0-9]{1,2})(?!\\d))?', 2))))[-2:]) if col['uc_code_token'] != '' else ''"
+                },
+                {
+                  "as": "uc_code_base",
+                  "expr": "(col['use_case_group'] + '.' + str(int(regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*([0-9]{1,2})(?!\\d)(?:\\s*\\.\\s*([0-9]{1,2})(?!\\d))?', 3)))) if col['uc_code_token'] != '' and regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*([0-9]{1,2})(?!\\d)(?:\\s*\\.\\s*([0-9]{1,2})(?!\\d))?', 3) != '' else ''"
+                },
+                {
+                  "as": "uc_code_suffix_raw",
+                  "expr": "regex_extract(col['uc_code_raw'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*([0-9]{1,2})(?!\\d)(?:\\s*\\.\\s*([0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?)?', 4) if col['uc_code_base'] != '' else ''"
+                },
+                {
+                  "as": "route_canons",
+                  "expr": "[[cell_text(r['use_case']), ((upper_text(regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*([0-9]{1,2})(?!\\d)\\s*\\.\\s*([0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?', 1)) + '-' + ('0' + str(int(regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*([0-9]{1,2})(?!\\d)\\s*\\.\\s*([0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?', 2))))[-2:]) + '.' + str(int(regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*([0-9]{1,2})(?!\\d)\\s*\\.\\s*([0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?', 3))) + upper_text(text_replace(regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*([0-9]{1,2})(?!\\d)\\s*\\.\\s*([0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?', 4), '_', '-')))] for r in ((col['route_keys'] if 'route_keys' in col else None) or []) if regex_match(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*([0-9]{1,2})(?!\\d)\\s*\\.\\s*([0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?')]"
+                },
+                {
+                  "as": "uc_code_suffix",
+                  "expr": "upper_text(text_replace(col['uc_code_suffix_raw'], '_', '-')) if col['uc_code_suffix_raw'] != '' and len([c for c in col['route_canons'] if c[1] == col['uc_code_base'] + upper_text(text_replace(col['uc_code_suffix_raw'], '_', '-'))]) > 0 else ''"
+                },
+                {
+                  "as": "use_case_code_norm",
+                  "expr": "col['uc_code_base'] + col['uc_code_suffix']"
                 },
                 {
                   "as": "uc_code_extra",
-                  "expr": "1 if col['use_case_group'] != '' and regex_match(text_replace(col['uc_code_raw'], col['uc_code_token'], '', 1), '[0-9A-Za-z]') else 0"
+                  "expr": "1 if col['use_case_group'] != '' and regex_match(text_replace(col['uc_code_raw'], col['uc_code_token'] + (col['uc_code_suffix_raw'] if col['uc_code_suffix'] != '' else ''), '', 1), '[0-9A-Za-z]') else 0"
                 },
                 {
                   "as": "kw_hit_rules",
-                  "expr": "[r for r in (col['kw_rules'] or []) if len(r['all_of'] or []) > 0 and cell_text(r['project'] if 'project' in r else '') in ['', col['project_key']] and (col['use_case_group'] == '' or (upper_text(regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})', 1)) + '-' + ('0' + regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})', 2))[-2:]) == col['use_case_group']) and len([t for t in r['all_of'] if not (regex_match(col['kw_text'], text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(t), '\\\\W', '\\\\§w'), '\\\\S', '\\\\§s'), '\\\\D', '\\\\§d'), '\\\\B', '\\\\§b'), '\\\\A', '\\\\§a'), '\\\\Z', '\\\\§z')), '\\\\§w', '\\\\W'), '\\\\§s', '\\\\S'), '\\\\§d', '\\\\D'), '\\\\§b', '\\\\B'), '\\\\§a', '\\\\A'), '\\\\§z', '\\\\Z')) if col['kw_plain'] else regex_match(col['text'], t))]) == 0 and len([t for t in ((r['none_of'] if 'none_of' in r else None) or []) if (regex_match(col['kw_text'], text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(t), '\\\\W', '\\\\§w'), '\\\\S', '\\\\§s'), '\\\\D', '\\\\§d'), '\\\\B', '\\\\§b'), '\\\\A', '\\\\§a'), '\\\\Z', '\\\\§z')), '\\\\§w', '\\\\W'), '\\\\§s', '\\\\S'), '\\\\§d', '\\\\D'), '\\\\§b', '\\\\B'), '\\\\§a', '\\\\A'), '\\\\§z', '\\\\Z')) if col['kw_plain'] else regex_match(col['text'], t))]) == 0]"
+                  "expr": "[r for r in (col['kw_rules'] or []) if len(r['all_of'] or []) > 0 and cell_text(r['project'] if 'project' in r else '') in ['', col['project_key']] and (col['use_case_group'] == '' or (regex_match(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*([0-9]{1,2})(?!\\d)(?:\\s*\\.\\s*([0-9]{1,2})(?!\\d))?') and (upper_text(regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*([0-9]{1,2})(?!\\d)(?:\\s*\\.\\s*([0-9]{1,2})(?!\\d))?', 1)) + '-' + ('0' + str(int(regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*([0-9]{1,2})(?!\\d)(?:\\s*\\.\\s*([0-9]{1,2})(?!\\d))?', 2))))[-2:]) == col['use_case_group'])) and len([t for t in r['all_of'] if not (regex_match(col['kw_text'], text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(t), '\\\\W', '\\\\§w'), '\\\\S', '\\\\§s'), '\\\\D', '\\\\§d'), '\\\\B', '\\\\§b'), '\\\\A', '\\\\§a'), '\\\\Z', '\\\\§z')), '\\\\§w', '\\\\W'), '\\\\§s', '\\\\S'), '\\\\§d', '\\\\D'), '\\\\§b', '\\\\B'), '\\\\§a', '\\\\A'), '\\\\§z', '\\\\Z')) if col['kw_plain'] else regex_match(col['text'], t))]) == 0 and len([t for t in ((r['none_of'] if 'none_of' in r else None) or []) if (regex_match(col['kw_text'], text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(t), '\\\\W', '\\\\§w'), '\\\\S', '\\\\§s'), '\\\\D', '\\\\§d'), '\\\\B', '\\\\§b'), '\\\\A', '\\\\§a'), '\\\\Z', '\\\\§z')), '\\\\§w', '\\\\W'), '\\\\§s', '\\\\S'), '\\\\§d', '\\\\D'), '\\\\§b', '\\\\B'), '\\\\§a', '\\\\A'), '\\\\§z', '\\\\Z')) if col['kw_plain'] else regex_match(col['text'], t))]) == 0]"
                 },
                 {
                   "as": "kw_scores",
@@ -848,11 +864,11 @@
                 },
                 {
                   "as": "use_case_code_in_table",
-                  "expr": "first_text([r['use_case'] for r in ((col['route_keys'] if 'route_keys' in col else None) or []) if col['use_case_code_norm'] != '' and regex_match(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})\\s*\\.\\s*0*([0-9]{1,2})([-_][A-Za-z0-9]+)?') and (upper_text(regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})\\s*\\.\\s*0*([0-9]{1,2})([-_][A-Za-z0-9]+)?', 1)) + '-' + ('0' + regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})\\s*\\.\\s*0*([0-9]{1,2})([-_][A-Za-z0-9]+)?', 2))[-2:] + '.' + str(int(regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})\\s*\\.\\s*0*([0-9]{1,2})([-_][A-Za-z0-9]+)?', 3))) + upper_text(regex_extract(cell_text(r['use_case']), '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})\\s*\\.\\s*0*([0-9]{1,2})([-_][A-Za-z0-9]+)?', 4))) == col['use_case_code_norm']])"
+                  "expr": "first_text([c[0] for c in col['route_canons'] if col['use_case_code_norm'] != '' and c[1] == col['use_case_code_norm']])"
                 },
                 {
                   "as": "uc_kw_canon",
-                  "expr": "(upper_text(regex_extract(col['use_case_kw_pick'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})\\s*\\.\\s*0*([0-9]{1,2})([-_][A-Za-z0-9]+)?', 1)) + '-' + ('0' + regex_extract(col['use_case_kw_pick'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})\\s*\\.\\s*0*([0-9]{1,2})([-_][A-Za-z0-9]+)?', 2))[-2:] + '.' + str(int(regex_extract(col['use_case_kw_pick'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})\\s*\\.\\s*0*([0-9]{1,2})([-_][A-Za-z0-9]+)?', 3))) + upper_text(regex_extract(col['use_case_kw_pick'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})\\s*\\.\\s*0*([0-9]{1,2})([-_][A-Za-z0-9]+)?', 4))) if col['use_case_kw_pick'] != '' and regex_match(col['use_case_kw_pick'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*0*([0-9]{1,2})\\s*\\.\\s*0*([0-9]{1,2})([-_][A-Za-z0-9]+)?') else ''"
+                  "expr": "((upper_text(regex_extract(col['use_case_kw_pick'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*([0-9]{1,2})(?!\\d)\\s*\\.\\s*([0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?', 1)) + '-' + ('0' + str(int(regex_extract(col['use_case_kw_pick'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*([0-9]{1,2})(?!\\d)\\s*\\.\\s*([0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?', 2))))[-2:]) + '.' + str(int(regex_extract(col['use_case_kw_pick'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*([0-9]{1,2})(?!\\d)\\s*\\.\\s*([0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?', 3))) + upper_text(text_replace(regex_extract(col['use_case_kw_pick'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*([0-9]{1,2})(?!\\d)\\s*\\.\\s*([0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?', 4), '_', '-'))) if col['use_case_kw_pick'] != '' and regex_match(col['use_case_kw_pick'], '(?i)(?<![0-9A-Za-z_])(inc|sr)\\s*[-_ ]?\\s*([0-9]{1,2})(?!\\d)\\s*\\.\\s*([0-9]{1,2})(?!\\d)([-_][A-Za-z0-9]+)?') else ''"
                 },
                 {
                   "as": "use_case",
@@ -877,6 +893,10 @@
                 {
                   "as": "route_note",
                   "expr": "(' · ' + join_text(([('Ticket ghi mã ' + col['uc_code_raw'] + ' nhưng nội dung chỉ ra ' + col['use_case_kw_pick'] + ' — theo nội dung.')] if col['uc_flag_conflict'] == 1 else []) + ([('Từ khoá nhóm ' + col['use_case_group'] + ' không phân biệt được use case con — theo mã trên ticket (' + col['use_case_code_in_table'] + ')' + ('; mã kèm phần dư' if col['uc_code_extra'] == 1 else '') + '.')] if col['uc_flag_fallback'] == 1 else []) + ([('Ticket ghi mã kèm phần dư (' + col['uc_code_raw'] + ').')] if col['uc_code_extra'] == 1 and col['uc_flag_conflict'] == 0 and col['uc_flag_fallback'] == 0 and col['use_case'] != '' else []) + ([('Mã trên ticket (' + col['uc_code_raw'] + ') không đọc được — chọn theo từ khoá.')] if col['uc_flag_badcode'] == 1 and col['use_case'] != '' else []) + ([('Chưa chọn được quy trình: ' + col['route_reason'] + ' — AMS chọn quy trình và chạy tay.')] if col['route_reason'] != '' else []), ' · ')) if (col['route_reason'] != '' or col['uc_flag_conflict'] == 1 or col['uc_flag_fallback'] == 1 or col['uc_flag_badcode'] == 1 or (col['uc_code_extra'] == 1 and col['use_case'] != '')) else ''"
+                },
+                {
+                  "as": "route_note_requester",
+                  "expr": "(' · Chưa chọn được quy trình: ' + col['route_reason'] + ' — AMS chọn quy trình và chạy tay.') if col['route_reason'] != '' else ''"
                 },
                 {
                   "as": "ticket_username",

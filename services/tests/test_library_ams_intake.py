@@ -46,10 +46,11 @@ CHECK = "ams_ticket_required_check"
 #: #2357 (spec ams-w1-monitor-gate-no-route): 1.2.0 — applies = has a project_key;
 #: #2412 / #2413 (spec ams-w1-monitor-label-uc-classify): fields_plan 1.3.0 (assignee from the
 #: Monitor without a route), use_case_route 1.1.0 (none_of, no-diacritics match, code norm)
-#: #2618 (spec ams-w1-01-group-route): use_case_route 1.2.0 — group from the ticket code first,
-#: keywords score only inside the group (code is the fallback via route_keys, table canon)
+#: #2618 (spec ams-w1-01-group-route): use_case_route 1.2.1 — group from the ticket code first,
+#: keywords score only inside the group (code is the fallback via route_keys, table canon);
+#: 1.2.1 = review of MR !1137 (requester note column, one token, two digits, table suffix)
 VERSION = {"ams_ticket_fields_plan": "1.3.0",
-           "ams_use_case_route": "1.2.0",
+           "ams_use_case_route": "1.2.1",
            # #2333 (D-B): + source media_attachment (image OR clip)
            # #2613: + source template_attachment / + extract field export_rule
            "ams_ticket_required_check": "1.3.0",
