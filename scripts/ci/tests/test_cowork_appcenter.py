@@ -307,6 +307,17 @@ def test_ios_version_code_must_be_the_build_number_inside_the_ipa(env: Env, evid
 # ── #2748: the Android jobs upload the signed .apk through the same four calls ─────────────────────
 
 
+def test_an_apk_path_for_the_macos_zip_is_uploaded_as_an_android_package(env: Env) -> None:
+    # Red if the macOS zip goes up as octet-stream when the App Center names its file `.apk`: the link is signed for
+    # an Android package and S3 answers 403 AccessDenied (macOS #25, #2748).
+    r = env.run(env={"STUB_LINK_BODY": json.dumps({"link": LINK, "path": "lc/ci/raicowork/102/25.apk"})})
+    assert r.returncode == 0, out(r)
+    put = env.calls()[1]
+    assert "Content-Type: application/vnd.android.package-archive" in put["headers"]
+    assert put["data_binary"].endswith("rai-cowork-0.2.0-aarch64.zip")
+    assert "WARNING" in out(r) and "25.apk" in out(r)
+
+
 def _android(env: Env, evidence: dict | None) -> None:
     (env.out / "rai-cowork-1.0.2-android.apk").write_bytes(b"APKBYTES")
     if evidence is not None:

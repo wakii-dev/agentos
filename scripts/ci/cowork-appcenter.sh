@@ -85,6 +85,7 @@ case "$ARTIFACT" in
 esac
 # The App Center signs the upload link for the file's type: an .apk must go up as an Android package (what the
 # mobile jobs send), anything else as a byte stream. The wrong type is a 403 AccessDenied from S3 (#2748 build #7).
+# Re-decided from the path the link answer names (below).
 UPLOAD_TYPE=application/octet-stream
 [ "$ARTIFACT" != android ] || UPLOAD_TYPE=application/vnd.android.package-archive
 ZIP=""
@@ -240,6 +241,14 @@ case "$LINK" in
   *[[:space:]\"\\]*) die "appcenter_link_bad_response: link has a space, quote or backslash" ;;
 esac
 say "link received, s3 path: $S3PATH"
+# The link is signed for the type of the path the App Center chose, not for our file: it names every non-iOS OS's
+# file `.apk` (macOS too, #2748 macOS #25), so an `.apk` path is uploaded as an Android package whatever we send.
+case "$S3PATH" in
+  *.apk)
+    UPLOAD_TYPE=application/vnd.android.package-archive
+    [ "$ARTIFACT" = android ] || say "WARNING: the App Center named this $ARTIFACT file '${S3PATH##*/}' (.apk); it is stored and downloaded under that name until the App Center gives this OS its own extension"
+    ;;
+esac
 
 # ── 2 PUT the file to the pre-signed link (retried) ──────────────────────────
 say "2/4 uploading $ZIP_NAME"
