@@ -177,15 +177,15 @@ def test_no_monitor_still_reads_nothing_even_when_nothing_is_missing():
 
 def test_the_conclusion_for_a_missing_value_is_missing_info_without_naming_an_actor():
     derived = {d["as"]: d["expr"] for d in _steps()["s01d_region_check"]["params"]["derivations"]}
-    assert derived["verdict"].startswith("'missing_info' if missing_text != '' else ")
-    assert "'Ticket chưa nêu ' + missing_text" in derived["reply"]
+    assert derived["verdict"].startswith("'missing_info' if missing_final != '' else ")
+    assert "'Ticket chưa nêu ' + missing_final + dropped_note" in derived["reply"]
     assert "AMS" not in derived["reply"]  # AD-11: the reply states facts only
     assert json.dumps(_steps()["s01a_find_dsms_shop"]["for_each"]["over"]) == '"${s00b_lookup.rows_derived.0.shop_lookup}"'
 
 
 def test_versions():
     wf = _workflow(WF)
-    assert wf["version"] == "1.6.3"  # 1.5.1: handoff_carried (AD-15); 1.6.x: Area check (#2641)
+    assert wf["version"] == "1.7.2"  # 1.5.1: handoff_carried (AD-15); 1.6.x: Area check (#2641)
     table = next(t for t in _load(W1)["tables"] if t["name"] == TABLE)
     assert table["version"] == "1.14.0" and "#2607" in table["description"]
-    assert next(w for w in _load(W1)["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.99.1"
+    assert next(w for w in _load(W1)["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.99.2"

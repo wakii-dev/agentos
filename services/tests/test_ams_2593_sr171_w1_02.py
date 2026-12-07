@@ -20,7 +20,7 @@ WF = "wf_ams_sr_17_1"
 CONCLUSIONS = ("shop_not_found", "region_not_found", "province_unknown",
                "region_contains_province", "region_mismatch")
 REPLY_CAUSE = ("'Ticket yêu cầu thay đổi khu vực của shop' + ((' ' + shop_code) if shop_code != '' else '') + "
-               "((' sang “' + new_region + '”') if new_region != '' else '') + "
+               "((' sang “' + region_pick + '”') if region_pick != '' else '') + "
                "'; hệ thống chỉ đọc DSMS để kiểm tra, không thay đổi khu vực.'")  # #2607: shop / region may be missing
 
 
@@ -67,7 +67,9 @@ def test_the_conclusion_goes_to_w1_02_as_one_card_and_reply_only():
         "monitor": "${s00a_jira_get_issue.monitor_name?}",
         "reply_result": "${s01d_region_check.rows_derived.0.reply_result}",
         "reply_cause": "${s01d_region_check.rows_derived.0.reply_cause}",
-        "reply_only": True}  # no ticket_note: it repeated reply_result (review pass 1)
+        "reply_only": True,  # no ticket_note: it repeated reply_result (review pass 1)
+        # #2641 1.7.1: a conclusive answer goes to 3. Testing (as SR-04.2 / INC-02.2 / INC-21.1)
+        "reply_to_testing": "${s01d_region_check.rows_derived.0.to_testing}"}
     assert step["skill_ref"]["version"] == "1.6.0"
     assert set(step["depends_on"]) == {"s00a_jira_get_issue", "s01d_region_check"}
 
