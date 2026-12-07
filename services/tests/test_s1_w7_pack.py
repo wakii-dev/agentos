@@ -5,7 +5,7 @@ Pinned (red when the property is broken):
   * the finished pack lints clean (the RAI item supplied as in CI; only the RAI record of the
     new pack_version may be missing until A signs it, T-9);
   * the three generated draft workflows are held back (``deploy: false``) and replaced by the
-    hand-written fragments of the same id, 2.0.0, all requesting publish;
+    hand-written fragments of the same id, 2.0.1, all requesting publish;
   * R-2 — SR-06.1 installs only in fptshop, SR-07.1 / SR-08.1 only in long_chau (PG, after the
     W1 table ams_monitors it reads); publish refuses until the owner binds the Jira read
     credentials, then publishes.
@@ -56,7 +56,7 @@ def test_the_drafts_are_held_back_and_the_fragments_replace_them():
     assert overlay["workflows"] == {wf: {"deploy": False} for wf in ALL}
     assert overlay["include_workflows"] == list(ALL)
     assert [w["id"] for w in _pack()["workflows"]] == list(ALL)
-    assert {(w["version"], w["status"]) for w in _pack()["workflows"]} == {("2.0.0", "published")}
+    assert {(w["version"], w["status"]) for w in _pack()["workflows"]} == {("2.0.1", "published")}
     assert _pack()["pack_version"] == "1.1.0"
 
 
