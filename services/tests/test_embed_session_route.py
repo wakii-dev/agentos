@@ -17,7 +17,7 @@ from ._isolated_app import isolated_app
 
 KC_TOKEN = jwt.encode({"preferred_username": "test.user", "sub": "kc-user-1",
                        "groups": ["/chains/long_chau"]}, "k" * 32, algorithm="HS256")
-#: An exchanged token whose user lacks the tenant group (#2605: embed IdP, no group mapper).
+#: An exchanged token whose user lacks the tenant group (#2605: no IdP group mapper gave it).
 KC_TOKEN_NO_GROUP = jwt.encode({"preferred_username": "test.user", "sub": "kc-user-1",
                                 "groups": []}, "k" * 32, algorithm="HS256")
 
