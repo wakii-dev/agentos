@@ -288,8 +288,8 @@ def test_ios_artifact_missing_fails_named(env: Env) -> None:
 
 
 def test_unknown_artifact_kind_is_refused(env: Env) -> None:
-    r = env.run("--plan", env={"COWORK_APPCENTER_ARTIFACT": "windows"})
-    assert r.returncode != 0 and "appcenter_artifact_invalid" in out(r) and "macos, ios or android" in out(r)
+    r = env.run("--plan", env={"COWORK_APPCENTER_ARTIFACT": "linux"})
+    assert r.returncode != 0 and "appcenter_artifact_invalid" in out(r) and "macos, ios, android or windows" in out(r)
     assert env.calls() == []
 
 
@@ -404,3 +404,66 @@ def test_upload_network_error_text_is_not_printed(env: Env) -> None:
     # Red when curl's error for call 2 is printed: it names the pre-signed host.
     r = env.run(env={"STUB_UPLOAD_NETFAIL": "1"})
     assert r.returncode == 1 and "curl exit 7" in r.stdout and "presigned.test" not in out(r)
+
+
+# ── Windows (#2462 T-9): the NSIS installer of cowork-windows-build.sh, gated by its manifest ────────────────
+WIN = b"MZ-SIGNED-INSTALLER"
+
+
+def _windows(env: Env, **over) -> dict:
+    import hashlib
+    head = subprocess.run(["git", "-C", str(env.repo), "rev-parse", "HEAD"], capture_output=True, text=True,
+                          check=True).stdout.strip()
+    exe = env.out / "rai-cowork-0.2.0-x64-setup.exe"
+    exe.write_bytes(WIN)
+    m = {"artifact": exe.name, "version": "0.2.0", "channel": "ci", "target": "windows-x86_64",
+         "sha256": hashlib.sha256(WIN).hexdigest(), "commit": head,
+         "authenticode": {"status": "Valid", "signer": "CN=FPT"}, "build_number": 42}
+    m.update(over)
+    (env.out / (exe.name + ".manifest.json")).write_text(json.dumps(m))
+    return {"COWORK_APPCENTER_ARTIFACT": "windows", "COWORK_RELEASE_CHANNEL": "ci"}
+
+
+def test_windows_verified_installer_goes_up_as_a_byte_stream(env: Env) -> None:
+    e = _windows(env)
+    plan = env.run("--plan", env=e)
+    assert plan.returncode == 0 and "rai-cowork-0.2.0-x64-setup.exe" in out(plan), out(plan)
+    assert "appcenter_windows_unverified" not in out(plan) and env.calls() == []
+    r = env.run(env=e)
+    assert r.returncode == 0, out(r)
+    calls = env.calls()
+    assert len(calls) == 4 and "VersionName=0.2.0" in calls[2]["forms"]
+    assert "Content-Type: application/octet-stream" in calls[1]["headers"]
+    assert calls[1]["data_binary"].endswith("rai-cowork-0.2.0-x64-setup.exe")
+
+
+@pytest.mark.parametrize("over, why", [
+    ({"authenticode": {"status": "NotSigned", "signer": ""}}, "not Authenticode-signed"),
+    ({"sha256": "0" * 64}, "sha256 differs"),
+    ({"channel": "prod"}, "channel prod is not the job channel ci"),
+    ({"commit": "f" * 40}, "built from another commit"),
+])
+def test_windows_unverified_installer_is_never_uploaded(env: Env, over: dict, why: str) -> None:
+    # Red if the manifest gate is removed: an unsigned build check, other bytes, the other channel's build or an
+    # old commit would reach the App Center app.
+    e = _windows(env, **over)
+    plan = env.run("--plan", env=e)
+    assert plan.returncode == 0 and "appcenter_windows_unverified" in out(plan) and why in out(plan), out(plan)
+    r = env.run(env=e)
+    assert r.returncode != 0 and "appcenter_windows_unverified" in out(r) and why in out(r), out(r)
+    assert env.calls() == [] and not (env.out / "appcenter-evidence.json").exists()
+
+
+@pytest.mark.parametrize("over", [{"build_number": 41}, {"build_number": None}])
+def test_windows_version_code_must_be_the_build_that_made_the_installer(env: Env, over: dict) -> None:
+    # Red if a restarted App Center stage could register an old installer under a new VersionCode.
+    r = env.run("--plan", env=_windows(env, **over))
+    assert r.returncode != 0 and "appcenter_build_mismatch" in out(r)
+    assert env.calls() == []
+
+
+def test_windows_installer_without_manifest_is_refused(env: Env) -> None:
+    e = _windows(env)
+    (env.out / "rai-cowork-0.2.0-x64-setup.exe.manifest.json").unlink()
+    r = env.run("--plan", env=e)
+    assert r.returncode != 0 and "appcenter_build_mismatch" in out(r) and env.calls() == []
