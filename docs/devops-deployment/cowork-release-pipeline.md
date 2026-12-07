@@ -1,4 +1,4 @@
-# Pipeline phát hành RAI Cowork (macOS, iOS và Windows qua Jenkins · Windows tay)
+# Pipeline phát hành RAI Cowork (macOS, iOS, Android và Windows qua Jenkins · Windows tay)
 
 > **Đối tượng:** DevOps · **Nguồn:** spec `docs/specs/cowork-release-pipeline.html` (R-1…R-14, §Design 3, 4, 5, 9, 12, 13, 18; #1960), ADR `docs/roadmap/decisions/0109-desktop-release-native-runners.md`, `infra/jenkins/cowork-release-ci.Jenkinsfile`, `scripts/cowork-release.sh`, `scripts/ci/cowork-*.sh`, `scripts/cowork/feed-upload.sh`
 > Phần **A** là đường macOS kênh `ci` (Jenkins). Phần **C** là đường Windows kênh `ci` qua Jenkins (build chéo trên Mac, spec `docs/specs/cowork-app-builds.html` §Design 7, #2462). Phần **B** là đường Windows tay, giữ nguyên.
@@ -82,6 +82,8 @@ Script **không khoá lại** keychain (build mobile chạy cùng lúc có thể
 | `cowork-s3-release-nonprod` | Username with password (access key id / secret) → `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | 4 | key của bucket `agentos-cowork-releases-nonprod`, IT tạo (ITBU-12996, 2026-11-26). Cần ghi/đọc `updates/*` và `feeds/ci-v2/updates/*` (quyền thực tế chưa kiểm) |
 | `cowork-updater-key-prev`, `cowork-updater-key-password-prev` | Secret text → `COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY`, `COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 4, **chỉ chế độ bridge** (tạo khi tới lúc bridge) | khoá cũ để ký feed cũ |
 | `cowork-build-keychain` | credential Jenkins dạng chuỗi (mật khẩu mở khoá keychain) → `COWORK_BUILD_KEYCHAIN_PASSWORD` | 3 | nhóm mobile/IT cấp, phạm vi chỉ job `cowork-release-ci`, chỉ bind ở stage 3; **chưa cấp** (OQ-21). Đường file keychain ở biến không bí mật `COWORK_BUILD_KEYCHAIN` (đặt ở môi trường job) |
+| `cowork-android-keystore` | Secret file (keystore PKCS12 release của RAI Cowork, alias `raicowork`) → `COWORK_ANDROID_KEYSTORE` | 2 (job Android) | B giữ bản gốc; IT nạp (#2748). Chứng chỉ SHA-256 `9a30d835…c41c9` ghi trong hai Jenkinsfile Android |
+| `cowork-android-keystore-password` | Secret text → `COWORK_ANDROID_KEYSTORE_PASSWORD` | 2 (job Android) | mật khẩu keystore trên; chỉ tới `apksigner` qua `--ks-pass env:` |
 | Keychain `build` của user agent | định danh `Developer ID Application: … (44KB27KZ38)` + intermediate G2 | 3 | có sẵn (kiểm 2026-11-20); không nhập `.p12`, không đường dự phòng |
 
 `withCredentials` của khoá updater và credential S3 chỉ bọc đúng lệnh ký + upload của stage 4 (cùng Mac, sau version gate); `withCredentials` ở stage 3 chỉ bọc `cowork-apple-notary-api` và `cowork-build-keychain`; stage 1-2 và dry-run không bind credential nào. Mọi credential có phạm vi job `cowork-release-ci`, được che trong log. **Rủi ro còn lại (ADR 0109):** khoá updater và credential S3 nằm trong kho credential Jenkins (quản trị viên Jenkins đọc được) thay vì Vault, và được đưa vào môi trường stage publish trên Mac dùng chung với nhóm mobile. Đường Vault không còn áp dụng; không cần Mac tới Vault.
@@ -437,3 +439,7 @@ Chart `agentos-cowork-updates` chạy **image Portal `agentos-ui-v2`** (nginx 1.
 Đã thử trên dev (2026-12-03, pod tạm image ui-v2 + cấu hình feed, đọc bucket prod qua HTTPS): GET 200, HEAD 200, Range 206, PUT 403, `Cache-Control: no-cache`.
 
 Nghiệm thu sau `prod-deploy`: `GET https://oshin.frt.vn/cowork/updates/darwin-aarch64/latest.json` trả JSON, `PUT` trả 403; chạy job prod chế độ `rollback` về bản đã phát hành để smoke xanh.
+
+## Android (job `cowork-release-ci-android` / `cowork-release-prod-android`, #2748)
+
+Agent `MacStudio-Android-Agent`. Stage 0 checkout nhánh `COWORK_RELEASE_BRANCH`; mỗi stage sau kiểm lại nhánh + tên job (`release_job_mismatch`), 1 `cowork-tauri-checks.sh`, 2 `scripts/ci/cowork-android-build.sh --channel ci|prod` (in phiên bản mọi công cụ; thiếu ⇒ `tool_missing:<tên>`; `tauri android init --ci` (thêm `android.builder.sdkDownload=false` vào `gen/android/gradle.properties`: Gradle không tải gói SDK vào SDK dùng chung, thiếu thì dừng nêu tên gói) + `tauri android build --ci --apk --target aarch64 --target armv7` ra apk chưa ký → `zipalign` → `apksigner sign` bằng keystore chép vào thư mục tạm 0700 → kiểm SHA-256 chứng chỉ (`android_cert_mismatch`), package, versionName, versionCode = `BUILD_NUMBER` → `out/rai-cowork-<v>-android.apk` + `out/android-build-evidence.json`), 3 App Center (`COWORK_APPCENTER_ARTIFACT=android`, OsId Android `3a0c36d0-9413-c9a4-1937-7d3ae77cf7c6`, AppId cố định theo file). `post always`: `--cleanup` (`keystore_not_cleaned` nếu còn sót). `COWORK_RELEASE_DRY_RUN=1` mặc định.
