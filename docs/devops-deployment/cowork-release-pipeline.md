@@ -190,7 +190,7 @@ VersionName = version của app (`x.y.z`); VersionCode = số build Jenkins (`BU
 | Tham số | Mặc định | Ý nghĩa |
 |---|---|---|
 | `COWORK_RELEASE_TARGET` | `appcenter` | `appcenter` hoặc `s3-feed` (tùy chọn, mặc định tắt) |
-| `COWORK_APPCENTER_URL` | `http://uat-app-center-be.lc.frt.local` | host chung của hai job, đặt sẵn trong Jenkinsfile (spec OQ-28) |
+| `COWORK_APPCENTER_URL` | `http://app-center-be.lc.frt.local` | host chung của hai job, đặt sẵn trong Jenkinsfile (spec OQ-28) |
 | `COWORK_APPCENTER_OS_ID` | `3a2519ba-72a9-fc3e-a3b9-4afb5b4dc62f` | OsId macOS |
 | `COWORK_RELEASE_NOTES` | "RAI Cowork <version> (<7 ký tự commit>)" | ghi chú phát hành |
 | `COWORK_APPCENTER_FORCE` | `0` | cờ `IsForce` |
@@ -220,7 +220,7 @@ VersionName = version của app (`x.y.z`); VersionCode = số build Jenkins (`BU
 | Tham số | Mặc định | Ghi chú |
 |---|---|---|
 | `COWORK_RELEASE_DRY_RUN` | `1` | chỉ giá trị `0` mới đăng bản lên App Center |
-| `COWORK_APPCENTER_URL` | `http://uat-app-center-be.lc.frt.local` | host chung của hai job, đặt sẵn trong Jenkinsfile (spec OQ-28) |
+| `COWORK_APPCENTER_URL` | `http://app-center-be.lc.frt.local` | host chung của hai job, đặt sẵn trong Jenkinsfile (spec OQ-28) |
 | `COWORK_APPCENTER_OS_ID` | OsId macOS | |
 | `COWORK_RELEASE_NOTES` | rỗng | |
 | `COWORK_APPCENTER_FORCE` | `1` | ép cập nhật |
@@ -248,7 +248,7 @@ Stage: `0 · source` → `1 · checks` (`cowork-tauri-checks.sh`) → `2 · buil
 |---|---|---|
 | `COWORK_RELEASE_BRANCH` | `ci` (job ci) / `main` (job prod) | |
 | `COWORK_RELEASE_DRY_RUN` | `1` | chỉ `0` mới đăng bản lên App Center; stage build vẫn chạy thật và archive `.ipa` |
-| `COWORK_APPCENTER_URL` | `http://uat-app-center-be.lc.frt.local` | như job macOS (OQ-28) |
+| `COWORK_APPCENTER_URL` | `http://app-center-be.lc.frt.local` | như job macOS (OQ-28) |
 | `COWORK_APPCENTER_OS_ID` | OsId iOS (giá trị job mobile dùng) | |
 | `COWORK_RELEASE_NOTES` | rỗng | |
 | `COWORK_APPCENTER_FORCE` | `0` | |
