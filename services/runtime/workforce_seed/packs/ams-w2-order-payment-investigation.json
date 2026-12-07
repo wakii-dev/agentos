@@ -37853,7 +37853,7 @@
                 },
                 {
                   "as": "handoff_reply_only",
-                  "expr": "True if num(map_value('order_mismatch', col, 0)) == 1 or (col['check_id'] in ['missing_info', 'info_incomplete'] and len(col['missing_items']) > 0) else False"
+                  "expr": "True if num(map_value('order_mismatch', col, 0)) == 1 or col['check_id'] == 'order_not_found' or (col['check_id'] in ['missing_info', 'info_incomplete'] and len(col['missing_items']) > 0) else False"
                 },
                 {
                   "as": "summary_codes_text",
@@ -37869,7 +37869,7 @@
                 },
                 {
                   "as": "handoff_reply_text",
-                  "expr": "('Dear ' + col['reporter_tag'] + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề' + ((' (' + col['summary_codes_text'] + ')') if col['summary_codes_text'] != '' else '') + ' và Description' + ((' (' + col['desc_codes_text'] + ')') if col['desc_codes_text'] != '' else ' ') + ', nhờ anh/ chị kiểm tra lại' + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_items'], '; ') + '.') if len(col['mismatch_other_items']) > 0 else '')) if num(map_value('order_mismatch', col, 0)) == 1 else (('Dear ' + col['reporter_tag'] + ', nhờ anh/chị bổ sung thêm thông tin còn thiếu: ' + join_text(col['missing_items'], ', ') + '.') if col['handoff_reply_only'] else '')"
+                  "expr": "('Dear ' + col['reporter_tag'] + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề' + ((' (' + col['summary_codes_text'] + ')') if col['summary_codes_text'] != '' else '') + ' và Description' + ((' (' + col['desc_codes_text'] + ')') if col['desc_codes_text'] != '' else ('' if len(col['mismatch_other_items']) > 0 else ' ')) + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_items'], '; ') + '.') if len(col['mismatch_other_items']) > 0 else ', nhờ anh/ chị kiểm tra lại')) if num(map_value('order_mismatch', col, 0)) == 1 else (('Dear ' + col['reporter_tag'] + ' check thấy đơn hàng ' + cell_text(col['order_code']) + ' không tồn tại, nhờ anh/ chị check lại giúp em') if col['check_id'] == 'order_not_found' else (('Dear ' + col['reporter_tag'] + ', nhờ anh/chị bổ sung thêm thông tin còn thiếu: ' + join_text(col['missing_items'], ', ') + '.') if col['handoff_reply_only'] else ''))"
                 }
               ]
             },
@@ -37943,7 +37943,7 @@
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "version": "1.4.10",
+        "version": "1.4.11",
         "workflow_id": "wf_ams_sr_22_1"
       },
       "description": "Kiểm tra ticket «check log thao tác của user trên đơn hàng» của đơn Long Châu (RSA Thuốc): ticket đã đủ số đơn, mô tả hành động, mã user, mong muốn chưa; user thao tác theo bước, giờ tạo, giờ thu tiền, giờ hoàn tất, sửa đơn lần cuối; mã user ticket nêu có trên đơn không. Đầu vào: Mã đơn hàng (23 chữ số); mô tả hành động của user trên đơn, mã user thao tác, mong muốn. Tra RSA bằng phiên đăng nhập của Monitor đã chọn. Kết quả: Bước 5: gán PL1.1 kèm ảnh thông tin đơn; Bước 8: hỏi lại Requester (thiếu mã đơn / RSA không trả đơn / ticket chưa đủ thông tin). Workflow này không tra Log Center: ghi chú ticket chỉ nêu một dòng trạng thái tra log.",
@@ -37978,7 +37978,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.4.10"
+      "version": "1.4.11"
     },
     {
       "data_classes": [
