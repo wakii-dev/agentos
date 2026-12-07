@@ -16,7 +16,10 @@ declared ref that is not already a platform ref of the tenant is:
    usage's identity, the MCP gateway — the only egress), never a second HTTP client;
 2. checked: decoded size streamed in chunks against :data:`INGEST_MAX_BYTES` (the
    declared ``size_bytes`` is not trusted), content type in :data:`ALLOWED_CONTENT_TYPES`,
-   a zip container (xlsx/docx) bounded in total uncompressed size and ratio (zip bomb);
+   a zip container (xlsx/docx) bounded in total uncompressed size and ratio (zip bomb) —
+   except a password-protected OOXML file, a CFB container with ``EncryptionInfo`` +
+   ``EncryptedPackage`` (``office_container.is_encrypted_ooxml``, spec file-password-check
+   R-4), which has nothing to unzip; any other CFB declared as OOXML is still refused;
 3. stored under ``tenants/<tenant>/mcp/<server>/ingest/<run>/<sha256>/<name>`` through the
    shared S3 client factory (fail loud), audited (``mcp.file.ingested``, no key/content)
    and counted (``agentos_mcp_file_ingest_total``);
@@ -158,8 +161,11 @@ def _decode_bounded(text: Any, server: str) -> bytes:
 
 
 def _check_zip(body: bytes, server: str) -> None:
+    from ..office_container import is_encrypted_ooxml
     from .mcp_client_hub import McpCallError
 
+    if is_encrypted_ooxml(body):
+        return  # a password-protected OOXML file: a CFB wrapper, nothing to unzip (R-4)
     try:
         with zipfile.ZipFile(io.BytesIO(body)) as archive:
             total = sum(info.file_size for info in archive.infolist())
