@@ -68,9 +68,11 @@ env:
   AGENTOS_WORKER_MAX_CONCURRENT_ACTIVITIES: "4"
   AGENTOS_PACK_SYNC_MAINTAINER: "khoipd"
   # KB chat embedded in the mobile app (spec kb-chat-mobile-embed §4.2, T-6). SSO = the company
-  # FRT Identity beta (public host, the issuer the CI realm's IdPs trust). Every tenant exchanges
-  # through the embed IdP frt-identity-embed (no group mapper — #2605); the API gives the user
-  # the tenant group of the verified tenantid. IdP + exchange client:
+  # FRT Identity beta (public host, the issuer the CI realm's IdPs trust). Each tenant exchanges
+  # through its own portal IdP (frt-identity-lc, frt-identity — #2772): the session reuses the
+  # link a portal login made, and that IdP's group mapper keeps the tenant group now that FRT
+  # Identity's userinfo returns tenantid. The API still makes sure the session carries exactly
+  # the tenant group of the verified tenantid. Exchange client + IdP permissions:
   # infra/keycloak/provision-embed-client.py --env dev-eks; its secret
   # (AGENTOS_EMBED_KEYCLOAK_CLIENT_SECRET) comes from the chart Secret, never from here.
   AGENTOS_EMBED_SSO_ISSUER: "https://identity-beta.frt.vn"
@@ -79,7 +81,7 @@ env:
   # the host apps, and ain-client — the client the realm's company IdPs and the aegis gateway
   # use (aegis#503: a token must pass both this list and the gateway's).
   AGENTOS_EMBED_SSO_CLIENT_IDS: '["rsa-web-lc","work-order-portal","frt-eho-app","ain-client","rsa-app-lc"]'
-  AGENTOS_EMBED_SSO_TENANTS: '[{"tenantid":"d1b85f69-5565-4301-8602-0faa88db6f39","idp_alias":"frt-identity-embed","group":"/chains/long_chau"},{"tenantid":"e6770008-4aea-4ee6-aede-691fd22f5c14","idp_alias":"frt-identity-embed","group":"/chains/fptshop"}]'
+  AGENTOS_EMBED_SSO_TENANTS: '[{"tenantid":"d1b85f69-5565-4301-8602-0faa88db6f39","idp_alias":"frt-identity-lc","group":"/chains/long_chau"},{"tenantid":"e6770008-4aea-4ee6-aede-691fd22f5c14","idp_alias":"frt-identity","group":"/chains/fptshop"}]'
   AGENTOS_EMBED_KEYCLOAK_CLIENT_ID: "agentos-embed-dev-eks"
 networkPolicy:
   # Public entry = the Istio external gateway (spec prod-istio-routing T-6: Envoy → the app
