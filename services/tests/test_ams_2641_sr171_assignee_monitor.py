@@ -89,6 +89,16 @@ def test_tads_68348_a_province_handed_in_as_the_new_area_is_dropped_and_asked_ba
     assert "Ninh Bình" not in got["reply_cause"]  # the cause no longer says «sang “Ninh Bình”»
 
 
+def test_the_area_lists_are_read_even_when_the_shop_is_not_on_dsms():
+    """E2E TADS-68410 (1.7.2): shop 82899 is not on DSMS, so s01c (guarded on the shop being found) never read the
+    Area / Region lists; with no list the handed-in «Ninh Bình» was kept and the reply was «Không tìm thấy shop … sang
+    “Ninh Bình”» instead of asking for the new area. 1.7.3: s01c runs on master_lookup alone (ready = data + Monitor)."""
+    steps = _steps()
+    s01c = steps["s01c_get_dsms_master_data"]
+    assert "guard" not in s01c  # a skipped shop read (shop not on DSMS) does not skip the list read
+    assert s01c["for_each"]["over"] == "${s00b_lookup.rows_derived.0.master_lookup}"  # [] unless data + Monitor
+
+
 def test_a_handed_in_dsms_name_is_used_even_without_a_label_on_the_ticket():
     area = _check("Miền Bắc 1 - KV20", "")  # Jira table ticket: the extracted cell (#2641 W1-01 provided.new_region)
     assert (area["region_pick"], area["verdict"]) == ("Miền Bắc 1 - KV20", "area_contains_province")

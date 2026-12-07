@@ -6636,7 +6636,6 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-17.1#1.3",
             "title": "Tra DSMS: Khu vực; tỉnh thành của shop (1.3)",
             "type": "ai_generated",
-            "guard": "s01a_find_dsms_shop.items.0.total == 1 and s01a_find_dsms_shop.items.0.items.0.code == s00b_lookup.rows_derived.0.shop",
             "for_each": {
               "over": "${s00b_lookup.rows_derived.0.master_lookup}",
               "as": "item",
@@ -6866,7 +6865,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.7.2"
+      "version": "1.7.3"
     },
     {
       "data_classes": [
