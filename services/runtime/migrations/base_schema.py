@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from ._fk import Fk
 from ._status_vocab import check_clause as _chk
+from .mail_flows import DDL as MAIL_FLOW_DDL
 
 # Audit-core FKs (TD-0386), declared by the table owner. All are AUDIT/LOG
 # references → ON DELETE SET NULL, so the audit row outlives what it referenced.
@@ -35,6 +36,7 @@ CONTRIB_RUN_FK = Fk("contributions_run_id_fkey", "contributions", "run_id",
                     "runs(run_id)", "SET NULL")
 
 POSTGRES_SCHEMA = [
+    *MAIL_FLOW_DDL,
     # ── Deploy ledger: one row per GATED migrate run (services/runtime/migrate.py).
     #    Lets every environment report which image/tag last brought its schema up to
     #    date → drift is queryable up front instead of surfacing as a runtime

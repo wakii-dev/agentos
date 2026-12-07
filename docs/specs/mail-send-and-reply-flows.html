@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>DW Mail — Gửi mail và theo dõi phản hồi</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<main class="wrap">
+<h1>DW Mail — Gửi mail và theo dõi phản hồi</h1>
+<p class="sub">Đặc tả triển khai cho hai flow dùng chung · AMS W7 là use case đầu tiên</p>
+
+<h2>Phạm vi</h2>
+<section class="card">
+  <p>UC cấu hình <b>Chờ phản hồi</b> ở từng bước dùng skill Gửi mail. Khi bật, mỗi mail đã gửi được xác nhận có một mục theo dõi riêng, kể cả khi nhiều mail do cùng một flow hoặc cùng một lượt chạy gửi. Flow theo dõi chạy chung theo lịch và bàn giao từng kết quả về đúng hồ sơ UC.</p>
+  <p>Tài liệu này cụ thể hóa phần workflow trong <a href="https://git2.fptshop.com.vn/frt-public-projects/aix-bo/agentos/-/merge_requests/1080/diffs">spec mail worker của MR !1080</a>. Quy tắc duyệt email thuộc flow nhận kết quả của W7. DW Mail trả trạng thái giao nhận và tham chiếu nội dung.</p>
+</section>
+
+<h2>1. Gửi mail — <code>wf_mail_send</code></h2>
+<section class="card">
+  <p>UC gọi flow sau khi hoàn tất điều kiện nghiệp vụ của bước gửi. Tenant và quyền sử dụng hộp thư lấy từ ngữ cảnh thực thi.</p>
+  <table>
+    <thead><tr><th>Input</th><th>Quy tắc</th></tr></thead>
+    <tbody>
+      <tr><td><code>request_id</code></td><td>Khóa ổn định cho một lần gửi logic. Mỗi mail khác nhau có khóa riêng. Retry giữ nguyên khóa.</td></tr>
+      <tr><td><code>to[]</code>, <code>subject</code>, <code>body_ref</code>, <code>attachments[]</code></td><td>Danh sách To và tiêu đề bắt buộc, nội dung và tệp truyền bằng tham chiếu trong tenant. Tệp đính kèm có thể để trống.</td></tr>
+      <tr><td><code>cc_profile</code></td><td>Tùy chọn. Mail MCP tra cấu hình CC theo tenant.</td></tr>
+      <tr><td><code>wait_for_reply</code></td><td>Boolean, mặc định <code>false</code>.</td></tr>
+      <tr><td><code>reply_timeout_seconds</code>, <code>result_target</code>, <code>correlation_id</code></td><td>Bắt buộc khi bật chờ. Thời lượng là số nguyên dương. Đích callback phải được khai trong <code>allowed_targets</code> và được tenant phép dùng. Mã tương quan xác định hồ sơ nghiệp vụ ở UC.</td></tr>
+    </tbody>
+  </table>
+  <ol>
+    <li>Kiểm input, quyền truy cập tài liệu, cấu hình hộp thư và đích callback trước khi gọi gửi. Trả lỗi cấu hình cho UC nếu bước kiểm thất bại.</li>
+    <li>Đăng ký lần gửi trong kho bền vững theo khóa duy nhất <code>(tenant_id, request_id)</code>. Lưu dấu vân tay của input để phát hiện dùng lại khóa cho yêu cầu khác. Một lần gọi nắm quyền xử lý khóa tại một thời điểm. Retry đọc lại tiến độ hoặc kết quả đã lưu.</li>
+    <li>Gọi Mail MCP qua Aegis. Hợp đồng gửi cần lưu được tham chiếu draft trước khi gửi và đối soát được thư đã gửi từ tham chiếu đó. Khi có khả năng Graph đã nhận lệnh nhưng phản hồi bị mất, ghi <code>send_unknown</code>. Lần chạy lại tiếp tục đối soát. Chỉ thử gửi lại khi đã xác định lệnh trước chưa gửi thư.</li>
+    <li>Sau khi xác nhận đã gửi, ghi <code>message_id</code>, <code>sent_at</code> và thông tin đối chiếu. Nếu bật chờ, lưu mục <code>mail_pending</code> trong cùng lần chốt kết quả và tính <code>expires_at = sent_at + reply_timeout_seconds</code>. Nếu lỗi lưu sau khi gửi, retry hoàn tất từ kết quả đối soát. Thiếu dữ liệu ghép reply thì tiếp tục hoàn tất lưu trước khi trả <code>waiting_for_reply</code>.</li>
+  </ol>
+  <table>
+    <thead><tr><th>Kết quả trả cho bên gọi</th><th>Ý nghĩa</th></tr></thead>
+    <tbody>
+      <tr><td><code>sent</code></td><td>Đã gửi, cờ tắt. Không tạo mục chờ.</td></tr>
+      <tr><td><code>waiting_for_reply</code></td><td>Đã gửi, mục chờ đã lưu. Flow gửi kết thúc. Kết quả cuối về qua callback.</td></tr>
+      <tr><td><code>send_failed</code> / <code>send_unknown</code></td><td>Lỗi gửi đã xác định hoặc cần đối soát. UC nhận mã trạng thái để xử lý. Flow theo dõi chỉ đọc các mục đã xác nhận gửi.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<h2>2. Theo dõi phản hồi — <code>wf_mail_track_replies</code></h2>
+<section class="card">
+  <p>Trigger định kỳ mỗi 15 phút trong V1. Lấy theo lô các mục đang chờ đến hạn quét theo tenant và hộp thư. Thời gian UTC lấy từ máy chủ và metadata nhà cung cấp.</p>
+  <ol>
+    <li>Tìm thư ứng viên theo hộp thư và <code>conversation_id</code>. Ghép với mail gốc bằng <code>In-Reply-To</code> hoặc <code>References</code> đối chiếu với <code>internet_message_id</code> đã lưu. Ưu tiên quan hệ trả lời trực tiếp. Nếu dữ liệu chỉ xác định được thread hoặc còn nhiều mail gốc phù hợp thì giữ chờ.</li>
+    <li>Chỉ nhận reply từ địa chỉ To đã lưu, với <code>sent_at &lt; received_at &lt;= expires_at</code>. Bỏ qua CC, alias chưa được cấu hình và thư tự động có thể nhận diện. Nếu nhiều reply hợp lệ, chọn theo thời điểm nhận sớm nhất rồi theo ID thư. Lấy <code>uniqueBody</code> và tạo <code>reply_ref</code> mà UC được cấp quyền đọc.</li>
+    <li>Có reply hợp lệ thì chốt <code>replied</code>. Nếu chưa có và còn hạn, cập nhật <code>next_scan_at</code>. Nếu đã tới hạn, quét hết các trang liên quan trong lần quét cuối rồi mới chốt <code>timeout</code>. Lỗi đọc hoặc lỗi lưu nội dung thì retry, giữ nguyên hạn phản hồi.</li>
+    <li>Cập nhật có điều kiện từ <code>waiting_for_reply</code> sang trạng thái cuối và lưu yêu cầu bàn giao trong cùng giao dịch. Hai lượt quét chồng nhau chỉ được chốt một kết quả.</li>
+    <li>Hand-off kết quả theo <code>result_target</code>. Lượt lịch tiếp theo cũng xử lý các bàn giao còn nợ. Retry dùng cùng payload và khóa sự kiện. Nếu đích bị xóa hoặc bị thu hồi quyền, giữ kết quả và báo lỗi vận hành để xử lý cấu hình.</li>
+  </ol>
+  <p>Payload bàn giao gồm <code>request_id</code>, <code>correlation_id</code>, <code>status</code> (<code>replied</code> hoặc <code>timeout</code>), <code>sent_at</code> và <code>expires_at</code>. Trạng thái <code>replied</code> có thêm <code>reply_ref</code> và <code>received_at</code>. Bên nhận dùng khóa <code>(tenant_id, request_id)</code> để áp dụng kết quả một lần, kể cả khi hand-off được gửi lại.</p>
+</section>
+
+<h2>Dữ liệu và tích hợp</h2>
+<section class="card">
+  <ul>
+    <li>Kho lần gửi lưu tiến độ gửi, dấu vân tay input, tham chiếu draft và kết quả theo khóa tenant + yêu cầu. <code>mail_pending</code> có tối đa một mục cho mỗi lần gửi cần chờ. Cùng thread có thể có nhiều mục riêng.</li>
+    <li>Mỗi mục chờ lưu tham chiếu hộp thư, ID thư Graph, Internet Message-ID của thư gốc, ID thread, danh sách To, thời điểm gửi, hạn chờ, lịch quét kế tiếp và thông tin định tuyến về UC. Sau khi chốt, lưu kết quả, trạng thái bàn giao và số lần thử lại.</li>
+    <li>Giới hạn truy cập bản ghi và <code>reply_ref</code> theo tenant và UC đích. Log chỉ ghi khóa nghiệp vụ, trạng thái, số lần thử và mã lỗi. Áp dụng chính sách lưu giữ của nền tảng cho nội dung phản hồi, bản ghi chờ và khóa chống trùng.</li>
+    <li><a href="../../services/runtime/workforce_seed/packs/library-mail.json">Library Mail</a> hiện trả <code>message_id</code> khi gửi. Trước khi nối live cần mở rộng hợp đồng MCP và mock để xác nhận trạng thái gửi, lấy các ID ghép thư, đọc header reply, phân trang và trả nội dung bằng tham chiếu.</li>
+    <li>V1 khai báo đích nhận của W7 trong <code>allowed_targets</code> của bước hand-off bên Mail. Kiểm cả lúc nhận yêu cầu gửi và lúc bàn giao theo <a href="../../services/runtime/activities/handoff.py">cơ chế hand-off hiện có</a>.</li>
+  </ul>
+</section>
+
+<h2>AMS W7</h2>
+<section class="card">
+  <p>Sau khi phiếu AMS được duyệt, bước gửi thư xin duyệt bật chờ với hạn 3 ngày và đích là flow nhận kết quả của W7. Khi nhận <code>replied</code>, W7 phân loại nội dung theo quy tắc của UC. Đồng ý chuyển W1-02, từ chối chuyển W1-04, nội dung mơ hồ hoặc <code>timeout</code> chuyển “Cần xử lý”. Thư thông báo hoàn tất dùng cùng flow gửi với cờ tắt.</p>
+  <p>Trước khi nối W7 với hộp thư thật, xác minh nguồn email người confirm. Khi thiếu địa chỉ, W7 đưa hồ sơ về “Cần xử lý” trước khi gọi gửi.</p>
+</section>
+
+<h2>Trạng thái triển khai</h2>
+<section class="card">
+  <p>Pack <code>mail-worker</code> khai báo hai flow ở trạng thái <code>tested</code>. Luồng gửi dùng nhánh đã duyệt của workflow. Luồng nhận khai lịch 15 phút và chỉ được nền tảng kích hoạt lịch khi publish.</p>
+  <p>Hợp đồng MCP gồm <code>send_tracked_mail</code>, <code>get_mail_dispatch</code> và <code>list_mail_replies</code>. Provider phải gắn mã gửi vào draft bền vững trước khi submit và giữ cùng mã trong thư đã gửi để đối soát. Trạng thái chưa rõ được giữ để đối soát và cần can thiệp nếu provider không thể kết luận. Giới hạn thời gian chờ của bản triển khai đầu là 31 ngày.</p>
+  <p>Cần nối provider Graph live, cấp Aegis, triển khai flow nhận kết quả W7 theo đích <code>wf_ams_w7_mail_result</code> và chạy E2E trước khi publish.</p>
+</section>
+
+<h2>Tiêu chí nghiệm thu</h2>
+<section class="card">
+  <ul>
+    <li>Cờ tắt trả <code>sent</code> và tạo 0 mục chờ. Cờ bật thiếu hạn hoặc đích hợp lệ bị chặn trước khi gọi MCP.</li>
+    <li>Cùng một flow gửi hai mail cần chờ tạo đúng hai mục. Reply cho mail A chỉ bàn giao về hồ sơ A, kể cả khi hai mail cùng thread. Reply mơ hồ về mail gốc giữ chờ. CC và reply đến ngoài hạn bị bỏ qua.</li>
+    <li>Retry đồng thời cùng khóa chỉ thực hiện một lần gửi logic. Mất phản hồi khi gửi và lỗi lưu sau khi gửi đều khôi phục qua đối soát.</li>
+    <li>Reply đến đúng hạn giữa hai lượt quét vẫn được nhận. Mailbox lỗi hoặc còn trang chưa đọc thì chưa chốt timeout.</li>
+    <li>Hai lượt quét chồng nhau chốt một kết quả. Bàn giao thất bại rồi retry giữ nguyên payload. UC nhận lại cùng kết quả chỉ chạy nhánh nghiệp vụ một lần.</li>
+    <li>Golden chạy qua mock cho hai flow và các nhánh W7. Sau khi kiểm hợp đồng MCP và pack lint, chạy E2E trên EKS dev bằng ticket thử để kiểm ghép reply, timeout và bàn giao.</li>
+  </ul>
+</section>
+</main>
+</body>
+</html>

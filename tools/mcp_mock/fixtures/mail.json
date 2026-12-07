@@ -154,6 +154,276 @@
       "fixture_by_argument": null,
       "fixture_overrides": {}
     },
-    {"name": "download_file", "description": "Tải tệp mà một công cụ của hệ thống này trả về dưới dạng tham chiếu (ref): nội dung base64, kiểu tệp, kích thước. Chỉ đọc.", "effects": "read", "delegation_level": "L0", "idempotency": "none", "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true}, "serves_files": true, "input_schema": {"type": "object", "required": ["ref"], "additionalProperties": false, "properties": {"ref": {"type": "string", "minLength": 1, "maxLength": 1024}}}, "output_schema": {"type": "object", "required": ["content_base64", "content_type", "size_bytes"], "additionalProperties": false, "properties": {"content_base64": {"type": "string"}, "content_type": {"type": "string", "minLength": 1}, "size_bytes": {"type": "integer", "minimum": 0}}}, "fixtures": {"default": {"content_base64": "", "content_type": "text/plain", "size_bytes": 0}}, "fixture_by_argument": null, "fixture_overrides": {}}
+    {"name": "download_file", "description": "Tải tệp mà một công cụ của hệ thống này trả về dưới dạng tham chiếu (ref): nội dung base64, kiểu tệp, kích thước. Chỉ đọc.", "effects": "read", "delegation_level": "L0", "idempotency": "none", "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true}, "serves_files": true, "input_schema": {"type": "object", "required": ["ref"], "additionalProperties": false, "properties": {"ref": {"type": "string", "minLength": 1, "maxLength": 1024}}}, "output_schema": {"type": "object", "required": ["content_base64", "content_type", "size_bytes"], "additionalProperties": false, "properties": {"content_base64": {"type": "string"}, "content_type": {"type": "string", "minLength": 1}, "size_bytes": {"type": "integer", "minimum": 0}}}, "fixtures": {"default": {"content_base64": "", "content_type": "text/plain", "size_bytes": 0}}, "fixture_by_argument": null, "fixture_overrides": {}},
+    {
+      "name": "send_tracked_mail",
+      "description": "Gửi mail bằng draft gắn mã gửi để hỗ trợ đối soát.",
+      "effects": "write",
+      "delegation_level": "L2",
+      "idempotency": "run_step",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "dispatch_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1
+          },
+          "body_ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "cc_profile": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "dispatch_id",
+          "to",
+          "subject",
+          "body_ref"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mailbox": {
+            "type": "string",
+            "minLength": 1
+          },
+          "conversation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "internet_message_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sent_at": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "fixtures": {
+        "default": {
+          "status": "sent",
+          "mailbox": "mock-mailbox",
+          "conversation_id": "MOCK-THREAD",
+          "internet_message_id": "<mock-sent@example.invalid>",
+          "message_id": "MOCK-SENT",
+          "sent_at": "2026-12-01T00:00:00+00:00"
+        }
+      }
+    },
+    {
+      "name": "get_mail_dispatch",
+      "description": "Đối soát kết quả gửi theo mã gửi.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "dispatch_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "dispatch_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mailbox": {
+            "type": "string",
+            "minLength": 1
+          },
+          "conversation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "internet_message_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sent_at": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "fixtures": {
+        "default": {
+          "status": "unknown"
+        }
+      }
+    },
+    {
+      "name": "list_mail_replies",
+      "description": "Tra các phản hồi trong thread theo khoảng thời gian.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "mailbox": {
+            "type": "string",
+            "minLength": 1
+          },
+          "conversation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "since": {
+            "type": "string",
+            "minLength": 1
+          },
+          "until": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "mailbox",
+          "conversation_id",
+          "since",
+          "until"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sender": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "received_at": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "in_reply_to": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "references": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "automatic": {
+                  "type": "boolean"
+                },
+                "reply_ref": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "id",
+                "sender",
+                "received_at",
+                "reply_ref"
+              ]
+            }
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "messages"
+        ]
+      },
+      "fixtures": {
+        "default": {
+          "messages": []
+        }
+      }
+    }
   ]
 }

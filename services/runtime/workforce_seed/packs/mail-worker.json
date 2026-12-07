@@ -1,0 +1,161 @@
+{
+  "schema": 2,
+  "pack_id": "mail-worker",
+  "pack_version": "1.0.0",
+  "requested_by": "110199",
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "worker": {
+    "worker_id": "wk_mail",
+    "display_name": "An Điều Phối Thư",
+    "owner_sub": "110199",
+    "status": "active",
+    "version": "1.0.0",
+    "visibility": "tenant",
+    "workplace": "cluster",
+    "delegation_level": 2
+  },
+  "workflows": [
+    {
+      "id": "wf_mail_send",
+      "name": "Gửi mail",
+      "version": "1.0.0",
+      "status": "tested",
+      "triggers": [],
+      "definition": {
+        "id": "wf_mail_send",
+        "name": "Gửi mail",
+        "domain": "platform",
+        "inputs": [
+          {
+            "name": "mail",
+            "type": "object",
+            "required": true,
+            "label": "Yêu cầu gửi thư"
+          }
+        ],
+        "steps": [
+          {
+            "id": "approve_send",
+            "type": "approval",
+            "on_approve": {
+              "activity": "mail_send",
+              "inputs": {
+                "mail": "${mail}",
+                "allowed_targets": [
+                  "wf_ams_w7_mail_result"
+                ]
+              }
+            },
+            "title": "Duyệt gửi thư",
+            "approver_role": "ams.approver",
+            "payload": {
+              "summary": "Duyệt yêu cầu gửi thư công việc."
+            }
+          }
+        ],
+        "result_steps": [
+          "approve_send"
+        ]
+      },
+      "data_purpose": "Gửi thư công việc và chuyển phản hồi về đúng hồ sơ của đơn vị.",
+      "data_classes": [
+        "employee_personal_data"
+      ],
+      "intent": {
+        "examples": [
+          "gửi mail cho người nhận",
+          "gửi thư công việc",
+          "chuyển tài liệu qua mail",
+          "gửi thư có tệp đính kèm",
+          "gửi mail xin xác nhận",
+          "gửi thông báo qua thư",
+          "gửi email cho người duyệt",
+          "chuyển thông báo qua Outlook"
+        ],
+        "negative_examples": [
+          "kiểm phản hồi mail",
+          "soạn nội dung nháp",
+          "đổi mật khẩu mail"
+        ]
+      },
+      "golden": "services/tests/fixtures/workflow_golden/wf_mail_send.jsonl"
+    },
+    {
+      "id": "wf_mail_track_replies",
+      "name": "Theo dõi phản hồi mail",
+      "version": "1.0.0",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "schedule",
+          "cron": "*/15 * * * *",
+          "time_zone": "Asia/Ho_Chi_Minh"
+        }
+      ],
+      "definition": {
+        "id": "wf_mail_track_replies",
+        "name": "Theo dõi phản hồi mail",
+        "domain": "platform",
+        "inputs": [],
+        "steps": [
+          {
+            "id": "track",
+            "type": "activity",
+            "activity": "mail_track_replies",
+            "inputs": {
+              "allowed_targets": [
+                "wf_ams_w7_mail_result"
+              ]
+            }
+          }
+        ],
+        "result_steps": [
+          "track"
+        ]
+      },
+      "data_purpose": "Gửi thư công việc và chuyển phản hồi về đúng hồ sơ của đơn vị.",
+      "data_classes": [
+        "employee_personal_data"
+      ],
+      "intent": {
+        "examples": [
+          "quét thư trả lời đang chờ",
+          "kiểm phản hồi trên thư đã gửi",
+          "theo dõi reply mail",
+          "tìm thư trả lời cho yêu cầu đang chờ",
+          "quét các mail xin duyệt",
+          "kiểm mail đã tới hạn trả lời",
+          "kiểm hộp thư có phản hồi mới",
+          "bàn giao kết quả phản hồi thư"
+        ],
+        "negative_examples": [
+          "gửi mail thông báo",
+          "soạn nháp thư",
+          "mở lịch Outlook"
+        ]
+      },
+      "golden": "services/tests/fixtures/workflow_golden/wf_mail_track_replies.jsonl"
+    }
+  ],
+  "mcp_servers": [
+    {
+      "server_key": "mail",
+      "display_name": "Outlook / Mail công ty",
+      "transport": "aegis",
+      "aegis_server": "mail",
+      "token_strategy": "client_credentials",
+      "delegation_level": "L2",
+      "allow_tools": [
+        "send_tracked_mail",
+        "get_mail_dispatch",
+        "list_mail_replies"
+      ]
+    }
+  ]
+}
