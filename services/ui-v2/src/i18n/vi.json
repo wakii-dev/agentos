@@ -23767,105 +23767,81 @@
     "defaultMessage": "Gỡ kết nối",
     "description": "Nút gỡ kết nối khỏi bước"
   },
-  "work.cowork.card.checking": {
-    "defaultMessage": "Đang kiểm bản RAI Cowork mới nhất…",
-    "description": "Spinner khi đọc feed cập nhật"
-  },
-  "work.cowork.card.download-aria": {
-    "defaultMessage": "Tải RAI Cowork {version} cho {platform}",
-    "description": "aria-label nút tải; {version} = số bản, {platform} = nhãn nền tảng"
-  },
-  "work.cowork.card.download-button": {
-    "defaultMessage": "Tải bản {version}",
-    "description": "Nút tải bộ cài Cowork; {version} = số bản"
-  },
-  "work.cowork.card.feed-missing": {
-    "defaultMessage": "Chưa có bản RAI Cowork cho môi trường này — liên hệ quản trị.",
-    "description": "Feed cập nhật Cowork thiếu/hỏng"
-  },
   "work.cowork.card.intro": {
     "defaultMessage": "Cài app RAI Cowork trên máy cần liên kết trước, rồi bấm “Liên kết máy mới”.",
     "description": "Mô tả thẻ tải Cowork; “Liên kết máy mới” là tên nút trên trang"
-  },
-  "work.cowork.card.released": {
-    "defaultMessage": " · phát hành {date}",
-    "description": "Hậu tố ngày phát hành (giữ dấu cách + chấm giữa ở đầu); {date} đã định dạng"
-  },
-  "work.cowork.card.sha-label": {
-    "defaultMessage": "Mã kiểm SHA-256 của file cài",
-    "description": "Nhãn ô mã SHA-256 của bộ cài"
-  },
-  "work.cowork.card.tech-summary": {
-    "defaultMessage": "Chi tiết kỹ thuật",
-    "description": "Tiêu đề phần thu gọn chứa mã lỗi feed Cowork (dành cho quản trị)"
   },
   "work.cowork.card.title": {
     "defaultMessage": "Tải RAI Cowork",
     "description": "Tiêu đề thẻ tải Cowork trên trang Thiết bị"
   },
-  "work.cowork.card.unsupported-os": {
-    "defaultMessage": "RAI Cowork chạy trên Windows và macOS. Hãy mở trang này trên máy Windows hoặc Mac để tải.",
-    "description": "Hệ điều hành của trình duyệt không được Cowork hỗ trợ"
+  "work.cowork.error.bad-request": {
+    "defaultMessage": "Yêu cầu tải không hợp lệ — tải lại trang rồi thử lại.",
+    "description": "Lỗi 400 (nền tảng / mã bản không hợp lệ)"
   },
-  "work.cowork.card.verify-mac": {
-    "defaultMessage": "Sau khi tải, chạy <code>{command}</code> trong Terminal và so với mã trên — khác dù một ký tự thì đừng cài, báo quản trị.",
-    "description": "Hướng dẫn kiểm SHA-256 trên macOS; <code> bọc lệnh {command}"
+  "work.cowork.error.generic": {
+    "defaultMessage": "Không lấy được thông tin RAI Cowork — thử lại sau.",
+    "description": "Lỗi khác khi đọc bản phát hành / link tải"
   },
-  "work.cowork.card.verify-windows": {
-    "defaultMessage": "Sau khi tải, chạy <code>{command}</code> trong PowerShell và so với mã trên — khác dù một ký tự thì đừng cài, báo quản trị.",
-    "description": "Hướng dẫn kiểm SHA-256 trên Windows; <code> bọc lệnh {command}"
+  "work.cowork.error.link-rejected": {
+    "defaultMessage": "Link tải không nằm trong danh sách cho phép nên đã bị chặn — liên hệ quản trị.",
+    "description": "Lỗi 502 cowork_release_link_rejected, hoặc link có scheme lạ"
   },
-  "work.cowork.feed.bad-sha": {
-    "defaultMessage": "sha256 của {target} không phải 64 ký tự hex",
-    "description": "Chi tiết kỹ thuật lỗi feed: sha256 sai hình"
+  "work.cowork.error.not-configured": {
+    "defaultMessage": "Môi trường này chưa cấu hình nguồn phát hành RAI Cowork — liên hệ quản trị.",
+    "description": "Lỗi 503 cowork_release_not_configured"
   },
-  "work.cowork.feed.bad-url": {
-    "defaultMessage": "download_url của {target} không phải https hay đường dẫn cùng origin",
-    "description": "Chi tiết kỹ thuật lỗi feed: URL không hợp lệ"
+  "work.cowork.error.source-failed": {
+    "defaultMessage": "Chưa đọc được thông tin bản phát hành lúc này — thử lại sau ít phút.",
+    "description": "Lỗi 502 cowork_release_source_failed (nguồn phát hành không trả lời / trả sai)"
   },
-  "work.cowork.feed.content-type": {
-    "defaultMessage": "{request} · content-type {type}",
-    "description": "Chi tiết kỹ thuật lỗi feed: không phải JSON; {request} = 'GET <path>', {type} = content-type"
+  "work.cowork.error.version-not-latest": {
+    "defaultMessage": "Vừa có bản mới hơn — thông tin bản đã được tải lại, bấm tải lần nữa.",
+    "description": "Lỗi 409 cowork_release_version_not_latest: bản người dùng bấm không còn là bản mới nhất"
   },
-  "work.cowork.feed.network": {
-    "defaultMessage": "{request} · lỗi mạng",
-    "description": "Chi tiết kỹ thuật lỗi feed: lỗi mạng; {request} = 'GET <path>'"
+  "work.cowork.platform.ios": {
+    "defaultMessage": "iPhone / iPad",
+    "description": "Nhãn nền tảng tải RAI Cowork: iOS (iPhone, iPad)"
   },
-  "work.cowork.feed.no-file": {
-    "defaultMessage": "download_url của {target} không trỏ tới một file",
-    "description": "Chi tiết kỹ thuật lỗi feed: URL không trỏ tới file"
+  "work.cowork.platform.macos": {
+    "defaultMessage": "macOS",
+    "description": "Nhãn nền tảng tải RAI Cowork: macOS"
   },
-  "work.cowork.feed.no-installer": {
-    "defaultMessage": "nền tảng {target} thiếu download_url/sha256 (feed cũ)",
-    "description": "Chi tiết kỹ thuật lỗi feed: thiếu download_url/sha256"
+  "work.cowork.platform.windows": {
+    "defaultMessage": "Windows",
+    "description": "Nhãn nền tảng tải RAI Cowork: Windows"
   },
-  "work.cowork.feed.no-platform": {
-    "defaultMessage": "feed không có nền tảng {target}",
-    "description": "Chi tiết kỹ thuật lỗi feed: thiếu nền tảng; {target} = mã nền tảng"
+  "work.cowork.row.checking": {
+    "defaultMessage": "Đang kiểm bản mới nhất cho {platform}…",
+    "description": "Spinner khi đọc bản phát hành; {platform} = nhãn nền tảng"
   },
-  "work.cowork.feed.no-platforms": {
-    "defaultMessage": "feed thiếu trường platforms",
-    "description": "Chi tiết kỹ thuật lỗi feed: thiếu platforms"
+  "work.cowork.row.download-aria": {
+    "defaultMessage": "Tải RAI Cowork {version} cho {platform}",
+    "description": "aria-label nút tải; {version} = số bản, {platform} = nhãn nền tảng"
   },
-  "work.cowork.feed.no-version": {
-    "defaultMessage": "feed thiếu trường version",
-    "description": "Chi tiết kỹ thuật lỗi feed: thiếu version"
+  "work.cowork.row.download-button": {
+    "defaultMessage": "Tải bản {version}",
+    "description": "Nút tải RAI Cowork; {version} = số bản"
   },
-  "work.cowork.feed.not-object": {
-    "defaultMessage": "feed không phải object JSON",
-    "description": "Chi tiết kỹ thuật lỗi feed Cowork: không phải object JSON"
+  "work.cowork.row.no-release": {
+    "defaultMessage": "Chưa có bản phát hành cho {platform}.",
+    "description": "Nền tảng chưa có bản nào trên nguồn phát hành"
   },
-  "work.cowork.feed.unknown-type": {
-    "defaultMessage": "không rõ",
-    "description": "Content-type vắng trong chi tiết kỹ thuật"
+  "work.cowork.row.notes-label": {
+    "defaultMessage": "Ghi chú phát hành",
+    "description": "Nhãn phần ghi chú phát hành"
   },
-  "work.cowork.target.mac": {
-    "defaultMessage": "macOS (Mac chip Apple)",
-    "description": "Nhãn nền tảng tải Cowork: macOS chip Apple"
+  "work.cowork.row.opening": {
+    "defaultMessage": "Đang lấy link tải…",
+    "description": "Nút tải khi đang lấy link"
   },
-  "work.cowork.target.windows": {
-    "defaultMessage": "Windows (64-bit)",
-    "description": "Nhãn nền tảng tải Cowork: Windows 64-bit"
+  "work.cowork.row.tech-summary": {
+    "defaultMessage": "Chi tiết kỹ thuật",
+    "description": "Tiêu đề phần thu gọn chứa mã lỗi (dành cho quản trị)"
+  },
+  "work.cowork.row.version": {
+    "defaultMessage": "Bản {version}",
+    "description": "Số bản mới nhất; {version} = vd 1.0.3"
   },
   "work.devices-api.cap.desktop-action": {
     "defaultMessage": "Điều khiển chuột/bàn phím",

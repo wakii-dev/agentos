@@ -211,6 +211,8 @@ export CI=true
 # The channel under both names: tauri-cli forwards only TAURI*/CARGO_*/RUST_*/WRY* to the Rust step (build.rs).
 export COWORK_RELEASE_CHANNEL="$CHANNEL"
 export TAURI_COWORK_RELEASE_CHANNEL="$CHANNEL"
+# The App Center VersionCode the app reports when it checks for updates (#2747; build.rs reads TAURI_* on mobile).
+export TAURI_COWORK_BUILD_CODE="$BUILD_NUMBER"
 
 # gen/android is generated per run (not committed): same tauri-cli, same config, no stale project.
 ANDROID_DIR="$TAURI_DIR/gen/android"

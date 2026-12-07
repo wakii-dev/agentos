@@ -16,8 +16,8 @@
 //!   raw text to the webview, which owns the single frame parser ([`chat`]).
 //! * **The approval decision** — taken in a host-owned window whose capability
 //!   the main window does not share (B-P0-5, see [`ipc`]).
-//! * **Staying current** — a signed-update check on open and every 15 minutes
-//!   ([`updater`]), verified against the pinned public key before it replaces the bundle.
+//! * **Staying current** — an App Center check through the core on open and every
+//!   15 minutes ([`app_update`]); "Cập nhật" makes the host open the download link.
 //! * **This machine as a tool surface** — the device identity ([`device`]), the
 //!   outbound WSS channel ([`edge`], [`supervisor`]), the signed policy pack
 //!   ([`policy`]) and the local enforcer ([`enforcer`]) that decides every job
@@ -32,6 +32,7 @@
 //! Deliberately *not* here yet: desktop automation (`desktop_action`) and
 //! `file_write` jobs, which this build refuses loudly rather than attempting.
 
+pub mod app_update;
 pub mod auth;
 pub mod bridge;
 pub mod browser_detect;
@@ -79,7 +80,6 @@ pub mod teach;
 pub mod teach_schedule;
 pub mod test_replay;
 pub mod transport;
-pub mod updater;
 pub mod web_scope;
 pub mod write_confirm;
 pub mod write_confirm_run;
@@ -91,11 +91,11 @@ use std::time::Duration;
 
 use tauri::{Emitter as _, Manager as _};
 
+pub use app_update::{UpdateState, UpdateStatus};
 pub use ipc::{FORBIDDEN_IPC_COMMANDS, IPC_COMMANDS, IpcError};
 pub use ipc_auth::{AUTH_EVENT, AuthEvent};
 pub use keychain::AuthStatus;
 pub use runtime::DeviceStatus;
-pub use updater::{UpdateState, UpdateStatus};
 
 /// Label of the host-owned window where a decision is taken. Must match
 /// `tauri.conf.json` and `capabilities/approval.json`.
@@ -428,8 +428,8 @@ pub fn run() {
             // `rai-cowork://record?…` (R-4) and `rai-cowork://teach?id=…` (R-1).
             ipc_links::install(app);
             spawn_session_keeper(handle.clone());
-            #[cfg(desktop)]
-            updater::spawn_watcher(handle.clone());
+            // Every platform, mobile included: App Center serves all four (R-7).
+            app_update::spawn_watcher(handle.clone());
             // The machine side: accept the browser extension's bridge, and
             // re-attach the device channel if this machine is already linked.
             #[cfg(desktop)]
@@ -512,7 +512,6 @@ pub fn run() {
             ipc_site_grant::site_grant_revoke,
             ipc::update_status,
             ipc::update_install,
-            ipc::update_relaunch,
         ])
         .run(tauri::generate_context!())
         .expect("RAI Cowork host failed to start");

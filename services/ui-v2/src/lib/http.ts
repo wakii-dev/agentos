@@ -52,20 +52,18 @@ export const BFF_ROOT = resolveBffBase();
 export const BASE = `${BFF_ROOT}/api`;
 
 /**
- * Ba nhóm route, ba base — nhưng MỘT hàm `call`.
+ * Hai nhóm route, hai base — nhưng MỘT hàm `call`.
  *   • `core` (mặc định) → `BASE` = `/bff/api` → proxy sang core.
  *   • `session` → `BFF_ROOT` = `/bff` → route phiên của chính BFF.
- *   • `origin` → không base: tài nguyên tĩnh cùng origin NGOÀI BFF (feed cập nhật
- *     Cowork `/cowork/updates/…` do service `cowork-updates` phục vụ — spec
- *     cowork-windows R-13). `path` khi đó là đường dẫn tuyệt đối từ gốc origin.
+ * (Scope `origin` cho feed Cowork tĩnh đã bỏ — spec cowork-appcenter-distribution R-6.)
  */
-export type CallScope = "core" | "session" | "origin";
+export type CallScope = "core" | "session";
 
 /**
  * Gốc URL cho một request theo scope VÀ theo chế độ xác thực (`authTransport.ts`).
- * Chế độ cookie: như trước (`BASE` / `BFF_ROOT` / không base). Chế độ bearer (trang chat nhúng
- * trong app di động): mọi request dữ liệu đi tới gốc relay của host; hai scope kia không tồn tại
- * ở đó (không có BFF, không có origin tĩnh) nên gọi vào là lỗi lập trình — ném, không đoán.
+ * Chế độ cookie: như trước (`BASE` / `BFF_ROOT`). Chế độ bearer (trang chat nhúng
+ * trong app di động): mọi request dữ liệu đi tới gốc relay của host; scope `session` không tồn tại
+ * ở đó (không có BFF) nên gọi vào là lỗi lập trình — ném, không đoán.
  */
 export function dataBase(scope: CallScope = "core"): string {
   const transport = getTransport();
@@ -73,7 +71,7 @@ export function dataBase(scope: CallScope = "core"): string {
     if (scope !== "core") throw new Error(`scope "${scope}" is not available with the bearer transport`);
     return transport.base;
   }
-  return scope === "session" ? BFF_ROOT : scope === "origin" ? "" : BASE;
+  return scope === "session" ? BFF_ROOT : BASE;
 }
 
 /**
@@ -178,7 +176,7 @@ export interface CallOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
   /** Ném ApiError 401 thay vì bounce về /login (cho caller xử lý inline). */
   noAuthRedirect?: boolean;
-  /** `"session"` cho route phiên của BFF, `"origin"` cho tài nguyên cùng origin ngoài BFF; mặc định `"core"`. */
+  /** `"session"` cho route phiên của BFF; mặc định `"core"`. */
   scope?: CallScope;
 }
 
