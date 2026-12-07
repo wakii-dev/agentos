@@ -154,7 +154,7 @@ def _snapshot_version_string(base_version: str | None, dhash: str) -> str:
 
 
 def _snapshot_pin(cur, workflow_id: str, defn: dict, *, base_version: str | None,
-                  tenant_id: str | None) -> tuple[str, str]:
+                  tenant_id: str | None, lint_untrusted: bool = True) -> tuple[str, str]:
     """Tạo (hoặc tái dùng) hàng version bất biến cho định nghĩa SỐNG hiện tại.
 
     Đây là cách một quy trình chưa publish (draft, template seed, fixture test)
@@ -169,7 +169,7 @@ def _snapshot_pin(cur, workflow_id: str, defn: dict, *, base_version: str | None
     # the approval-ancestor proof runs on EVERY path that turns a definition into a
     # pinned, runnable version (publish_version is the other one).
     from .publish import _assert_mcp_gate
-    _assert_mcp_gate(cur, defn, tenant_id, workflow_id)
+    _assert_mcp_gate(cur, defn, tenant_id, workflow_id, lint_untrusted=lint_untrusted)
     dhash = definition_hash(defn)
     ver = _snapshot_version_string(base_version, dhash)
     version_id = f"wfv_{uuid.uuid4().hex[:16]}"
@@ -256,8 +256,22 @@ def ensure_pin(cur, workflow_id: str, workflow_version: str | None = None
                             workflow_version, pinned_version, workflow_id)
             return (found, pinned_version)
 
-    return _snapshot_pin(cur, workflow_id, defn,
-                         base_version=base_version, tenant_id=tenant_id)
+    # A deprecated workflow keeps running on a definition that was published before the
+    # untrusted-write lint existed: skip the lint ONLY when the live definition is one
+    # a real publish recorded. PUT /workflows can still edit a deprecated definition, so
+    # a changed one is linted (spec cowork-untrusted-page-content NF-6).
+    lint = not (status == "deprecated"
+                and _matches_a_publish(cur, workflow_id, definition_hash(defn)))
+    return _snapshot_pin(cur, workflow_id, defn, base_version=base_version,
+                         tenant_id=tenant_id, lint_untrusted=lint)
+
+
+def _matches_a_publish(cur, workflow_id: str, dhash: str) -> bool:
+    """``True`` when a REAL publish of ``workflow_id`` (not an automatic snapshot pin,
+    which is the output of the unlinted path) has exactly this ``definition_hash``."""
+    cur.execute("SELECT 1 FROM workflow_versions WHERE workflow_id=%s AND definition_hash=%s "
+                "AND published_by <> %s LIMIT 1", (workflow_id, dhash, SNAPSHOT_PUBLISHED_BY))
+    return cur.fetchone() is not None
 
 
 def pin_for_run(cur, workflow_id: str, workflow_version: str | None,

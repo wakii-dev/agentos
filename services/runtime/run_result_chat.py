@@ -91,8 +91,9 @@ def _too_large(table: dict[str, Any]) -> dict[str, Any]:
     out = {k: v for k, v in table.items() if k not in _ROW_BOUND_KEYS}
     out.update(status=TOO_LARGE, columns=[], rows=[],
                truncated=int(table.get("row_count") or 0) > 0)
-    if "column_labels" in out:
-        out["column_labels"] = []  # stays aligned with ``columns``
+    for aligned in ("column_labels", "column_sources"):
+        if aligned in out:
+            out[aligned] = []  # stays aligned with ``columns``
     return out
 
 

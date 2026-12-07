@@ -14,7 +14,7 @@
  * route trả 403 thẳng chứ KHÔNG âm thầm thu về "máy của tôi", nên mời người
  * không có quyền bấm vào đó là mời họ vào một lỗi.
  *
- * Đầu trang: thẻ "Tải RAI Cowork" (spec cowork-windows R-13) —
+ * Đầu trang: thẻ "Tải RAI Cowork" (spec cowork-appcenter-distribution R-6) —
  * `components/devices/CoworkDownloadCard.tsx`. Cuối trang: khu "Tự duyệt gửi biểu
  * mẫu" (spec mcp-enablement R-13) — `components/devices/StandingApprovalsSection.tsx`.
  */

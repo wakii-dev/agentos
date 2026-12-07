@@ -505,6 +505,10 @@ class Result(BaseModel):
     """
     Aligned with columns; null = no declared label.
     """
+    column_sources: Annotated[list[str | None] | None, Field(max_length=40)] = None
+    """
+    Aligned with columns, set by the server: "page" = read from a web page on the person's machine, null = other source. Absent = unknown.
+    """
     value_labels: dict[str, dict[str, str]] | None = None
     """
     column -> {raw cell value -> label}.

@@ -84,7 +84,7 @@ def test_pl_conclusion_keeps_confirm(definitions, tmp_path, monkeypatch):
 # Frozen review baseline: approval dictionaries + gated-write identities only.
 FINGERPRINTS = {
     "wf_ams_w1_02": {
-        "s05_approval": "14bf68bcc7a4b3be0163463d17b92e761108904620c03e9a53c6fcdfe7163307",
+        "s05_approval": "f610d67b76458c5856ef66190c4d66cd7904c16e6bed08c121791fc881d20c54",
         "s05h_chat_approval": "6abab7cbcbe8ead17b199e82ab6fcecfb5ab2c23feeee7b668288517943fcd06",
         "s05t_confirm_approval": "402b620b90fce4339500256509b5a04082470cde77d66358541d369961caeea0",
         "s05a_assign_approval": "a2464fbd0f6477bf99256e262a04816d6ab58cfa9fce4f5b27b725c98c72d46e",

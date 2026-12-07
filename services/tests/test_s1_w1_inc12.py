@@ -102,7 +102,7 @@ def test_w1_04_evidence_files_attach_after_approval_before_comment_as_w1_02():
     pack = _pack()
     w4 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_04")
     d = w4["definition"]
-    assert w4["version"] == "1.12.0"  # #2415: 1.12.0 (blank line before requester_action); #2302: 1.11.0
+    assert w4["version"] == "1.14.1"  # #2415: 1.12.0 (blank line before requester_action); #2302: 1.11.0
     (inp,) = [i for i in d["inputs"] if i["name"] == "evidence_files"]
     assert (inp["type"], inp["required"], inp["advanced"], inp["handoff_only"]) == (
         "array", False, True, True)
@@ -150,5 +150,8 @@ def test_only_inc_12_hands_evidence_files_to_w1_04():
                 if "wf_ams_w1_04" in (params.get("allowed_targets") or []) and \
                         "evidence_files" in (params.get("handoff_inputs") or {}):
                     passing.append(wf["id"])
-    # #2579: INC-12.2 (spec ams-inc-12-2-aegis R-9) hands it too
-    assert set(passing) <= {"wf_ams_inc_12_1", "wf_ams_inc_12_2"}, passing
+    # #2579: INC-12.2 (spec ams-inc-12-2-aegis R-9) hands it too;
+    # #2307: INC-18.1 (spec ams-inc-18-1-aegis AD-21, B chốt OQ-12) — khớp / RSA ≠ 4 / thiếu
+    #        thông tin ⇒ W1-04 kèm evidence_files (lệch quy chuẩn, giữ có chủ ý)
+    assert set(passing) <= {"wf_ams_inc_12_1", "wf_ams_inc_12_2", "wf_ams_inc_02_2",
+                          "wf_ams_inc_18_1"}, passing

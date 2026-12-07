@@ -13,7 +13,7 @@ import type { RunSummaryResultTable } from "@/lib/teachRunResultApi";
 export type FailedRunStatus =
   | "open" | "superseded" | "rerun_requested" | "resolved_rerun" | "resolved_manual";
 
-/** `GET /approvals/failed-runs` — một dòng (14 khoá; không có `monitor_email`, `tenant_id`, `faults`). */
+/** `GET /approvals/failed-runs` — một dòng, không có `monitor_email`, `tenant_id`, `faults`. */
 export interface FailedRunItem {
   id: number;
   item_key: string;
@@ -36,6 +36,10 @@ export interface FailedRunItem {
   /** #2489 (spec ams-needs-review-queue): `system` = lỗi công cụ / hệ thống; `needs_review` = quy trình
    *  tự dừng vì AI chưa chắc (`summary_code` là mã ca dừng của pack, vd `read_unconfirmed`). */
   kind: FailedRunKind;
+  /** Số lần chạy lại liên tiếp. Phản hồi từ bản API cũ có thể thiếu thông tin này. */
+  rerun_count?: number;
+  last_rerun_at?: string | null;
+  last_rerun_by?: string | null;
 }
 
 /** Loại dòng ở tab «Cần xử lý». */

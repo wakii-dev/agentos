@@ -170,7 +170,7 @@ def test_the_h6_pack_carries_the_fragment_in_both_tenants():
     worker = pack["worker"]
     assert (worker["worker_id"], worker["delegation_level"]) == ("wk_hr_h6", 3)
     assert (worker["display_name"], worker["org_unit"]) == (PERSONA, ORG_UNIT)
-    assert _wf(pack)["version"] == "2.5.0"  # 2.4.0 (form.columns, R-9) + AA day-15 rule (#1981)
+    assert _wf(pack)["version"] == "2.5.1"
     assert _wf(pack)["definition"]["form"] == {"columns": 2}
     assert pack["deployment"]["tenants"] == list(TENANTS)
     assert "workflow_tenants" not in pack["deployment"]  # every workflow, every tenant

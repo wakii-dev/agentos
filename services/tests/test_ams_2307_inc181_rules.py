@@ -1,0 +1,233 @@
+"""#2307 — the conclusion rules of wf_ams_inc_18_1 1.3.0 (spec ams-inc-18-1-aegis nháp 13, R-6, R-11,
+AD-19, AD-26, AD-36, OQ-35/36; docs/ams-e2e-flow-standard.md §3 quy ước 2, §7.1).
+
+Offline, no DB: the pack's OWN ``s02b_facts`` params run through the REAL ``column_derive`` op
+(``operations.derive_column.execute``: column formats, run-scoped ``run_zone``) on the pack's OWN tables (``ams_w4_status_map``,
+``ams_w4_pos_status``); the resulting ``state`` goes through the pack's ``s03a_detect`` rule table
+(the detect op's conditions mask). One test per conclusion; every rule fires on exactly one state.
+
+Red when reverted: each test names the clause / table row it pins — dropping the RSA 4 ↔ POS F row
+of ``ams_w4_status_map`` turns ``matched`` into ``status_unmapped``; dropping the ``has_sync_4``
+clause turns ``pos_not_completed`` into ``matched``; … (list in the stage-3 handoff).
+"""
+from __future__ import annotations
+
+import pytest
+
+from services.runtime.workforce_seed import load_pack
+from services.tests.test_s3_w2_pack import _fires
+
+PACK_ID = "ams-w4-channel-integration-check"
+WF = "wf_ams_inc_18_1"
+CODE = "ICTMOCKPOSORDER180001"
+
+
+def _wf_steps() -> dict[str, dict]:
+    wf = next(w for w in load_pack(PACK_ID)["workflows"] if w["id"] == WF)
+    return {s["id"]: s for s in wf["definition"]["steps"]}
+
+
+def _table(name: str) -> list[dict]:
+    return next(t for t in load_pack(PACK_ID)["tables"] if t["name"] == name)["rows"]
+
+
+def _derive(step: dict, row: dict) -> dict:
+    """The step's own derivations on ONE input row (the real column_derive op)."""
+    import asyncio
+
+    import pandas as pd
+
+    from services.runtime.operations import derive_column
+    from services.runtime.operations.base import OpContext
+    from services.runtime.specs.expr_engine import ExprEngine
+
+    out = asyncio.run(derive_column.execute(step["params"], pd.DataFrame([row]),
+                                            OpContext(expr=ExprEngine())))
+    return out.iloc[0].to_dict()
+
+
+def _facts(*, rsa=None, pos=None, rsa_error="", pos_error="", ticket_read=1, ready=1, monitor=1,
+           lookup=None, code_pos_valid=1):
+    """One s02b row: ``rsa`` = orderStatus (None = not read), ``pos`` = answer of getPosOrderStatus."""
+    lookup = (ticket_read and ready and monitor) if lookup is None else lookup
+    rsa_item = None if rsa is None else {"orderCode": CODE, "orderStatus": rsa, "orderStatusName": "x",
+                                         "createdDate": "2026-11-18T03:00:00.000Z",
+                                         "modifiedDate": "2026-11-18T03:05:00.000Z"}
+    row = {"lookup": lookup, "ticket_read": ticket_read, "ready": ready, "has_monitor": monitor,
+           "code": CODE, "shop": "11201", "has_media": 1, "typed_note": "", "missing_text": "",
+           "ticket_error": "", "use_case": "INC-18.1", "project": "FADS",
+           "code_pos_valid": code_pos_valid,
+           "rsa_items": [rsa_item] if lookup else [],
+           "rsa_report": [{"error": rsa_error, "status": "failed"}] if rsa_error else [{"status": "succeeded"}],
+           "pos_items": [pos] if (lookup and pos is not None) else ([None] if lookup else []),
+           "pos_report": [{"error": pos_error, "status": "failed"}] if pos_error else [{"status": "succeeded"}],
+           "status_map": _table("ams_w4_status_map"), "pos_labels": _table("ams_w4_pos_status"),
+           "rsa_created_at": rsa_item["createdDate"] if rsa_item else None,
+           "rsa_modified_at": rsa_item["modifiedDate"] if rsa_item else None,
+           "pos_completed_at": (pos or {}).get("sync_completed_at")}
+    return _derive(_wf_steps()["s02b_facts"], row)
+
+
+def _pos(doc_status=None, sync=(4,), found=True, source="ordr", docs=0, docs_total=None,
+         conflict=False):
+    if not found:
+        return {"found": False, "target": None, "sync_rows": [], "sync_completed_at": None,
+                "pos": None, "pos_docs": [], "pos_docs_total": 0, "pos_status_conflict": False,
+                "doc_entry_present": False}
+    rows = [{"order_status": s, "order_status_name": str(s), "created_at": f"2026-11-18T10:0{i}:00+07:00"}
+            for i, s in enumerate(sync)]
+    done = next((r["created_at"] for r in rows if r["order_status"] == 4), None)
+    pos = {"doc_status": doc_status, "status_label": str(doc_status), "source": source} \
+        if doc_status else {"source": "none"}
+    pos_docs = [dict(pos) for _ in range(docs)]
+    return {"found": True, "target": "hni", "sync_rows": rows, "sync_completed_at": done,
+            "pos": pos, "pos_docs": pos_docs,
+            "pos_docs_total": docs_total if docs_total is not None else docs,
+            "pos_status_conflict": conflict, "doc_entry_present": True}
+
+
+def _conclude(**kw) -> tuple[str, dict]:
+    facts = _facts(**kw)
+    fired = _fires(_wf_steps()["s03a_detect"]["params"]["rules"], facts)
+    assert len(fired) == 1, fired  # exactly one rule per run (detect joins several with "; ")
+    return fired[0], facts
+
+
+@pytest.mark.parametrize("rsa,pos", [(4, "F")])
+def test_matched_when_both_sides_completed(rsa, pos):
+    got, facts = _conclude(rsa=rsa, pos=_pos(pos))
+    assert got == "matched"
+    assert facts["rsa_canonical"] == facts["pos_canonical"] == "hoan_tat"
+
+
+def test_pos_not_received_when_rsa_completed_and_no_sync_row():
+    got, facts = _conclude(rsa=4, pos=_pos(found=False))
+    assert got == "pos_not_received" and facts["pos_found"] == 0
+
+
+def test_pos_not_completed_when_only_the_deposit_row_was_synced():
+    got, facts = _conclude(rsa=4, pos=_pos("D", sync=(6,)))
+    assert got == "pos_not_completed" and facts["has_sync_4"] == 0
+
+
+def test_deposit_then_completed_is_matched():
+    got, facts = _conclude(rsa=4, pos=_pos("F", sync=(4, 6)))
+    assert got == "matched" and facts["sync_completed"]
+
+
+@pytest.mark.parametrize("pos", ["W", "T", "C", "D"])
+def test_status_mismatch_when_the_canonical_differs(pos):
+    assert _conclude(rsa=4, pos=_pos(pos))[0] == "status_mismatch"
+
+
+@pytest.mark.parametrize("rsa,pos", [(1, "N"), (1, "O"), (1, "S"), (1, "A"), (2, "C"), (3, "T"),
+                                     (5, "W"), (6, "D"), (1, None)])
+def test_rsa_not_completed_goes_back_with_the_result(rsa, pos):
+    got, facts = _conclude(rsa=rsa, pos=_pos(pos) if pos else _pos(found=False))
+    assert got == "rsa_not_completed"
+    if pos == "W":
+        assert "cần xác nhận nghiệp vụ" in facts["notes"]  # AD-19 W note
+
+
+@pytest.mark.parametrize("rsa,pos", [(9, "F"), (202, "F"), (602, "F"), (4, "X")])
+def test_status_unmapped_outside_the_tables(rsa, pos):
+    got, facts = _conclude(rsa=rsa, pos=_pos(pos))
+    assert got == "status_unmapped"
+    assert facts["unmapped_text"]
+
+
+def test_order_code_rejected_on_a_422():
+    got, facts = _conclude(rsa=4, pos=None, pos_error=(
+        "McpCallError: … call failed, status: 422, response: {\"code\":\"invalid_arguments\"}"))
+    assert got == "order_code_rejected" and "HTTP 422" in facts["detail"]
+
+
+def test_order_code_rejected_before_the_call_on_a_malformed_code():
+    """nháp 13 (a): a code outside ``^[A-Za-z0-9]{20,32}$`` is rejected BEFORE the tool runs —
+    s02a's guard requires ``code_pos_valid == 1`` so no getPosOrderStatus call leaves."""
+    got, facts = _conclude(rsa=4, pos=None, code_pos_valid=0)
+    assert got == "order_code_rejected" and "không đúng dạng" in facts["detail"]
+    assert "code_pos_valid == 1" in _wf_steps()["s02a_get_pos_order_status"]["guard"]
+
+
+def test_pos_status_conflict_is_a_monitor_case_after_unmapped():
+    """OQ-35: ``pos_status_conflict`` is the 12th rule — after the POS status_unmapped branch,
+    before matched / status_mismatch; W1-04 for the Monitor, degraded."""
+    got, facts = _conclude(rsa=4, pos=_pos("F", conflict=True))
+    assert got == "pos_status_conflict" and facts["pos_conflict"] == 1
+    assert "lệch trạng thái" in facts["detail"]
+    # POS-unmapped still wins over the conflict flag (thứ tự AD-26)
+    assert _conclude(rsa=4, pos=_pos("X", conflict=True))[0] == "status_unmapped"
+
+
+def test_pos_docs_display_is_truncated_at_five():
+    """OQ-36: pos_docs[] unlimited in the tool — the workflow shows 5 + «còn N chứng từ khác»
+    by pos_docs_total; the conclusion does not change."""
+    got, facts = _conclude(rsa=4, pos=_pos("F", docs=7, docs_total=9))
+    assert got == "matched"
+    assert facts["pos_docs_more"] == 4 and "còn 4 chứng từ khác" in facts["pos_docs_text"]
+    row = [v for k, v in [(r["item"], r["value"]) for r in facts["evidence_rows"]]
+           if k == "POS — chứng từ của đơn"]
+    assert row and "còn 4 chứng từ khác" in row[0]
+
+
+def test_sync_rows_display_is_truncated_at_five():
+    """sync_rows không giới hạn trong tool; hiển thị cắt 5 dòng đầu + «còn N lần đồng bộ khác»."""
+    got, facts = _conclude(rsa=4, pos=_pos("F", sync=(4, 6, 6, 6, 6, 6, 6)))
+    assert got == "matched" and facts["sync_rows_more"] == 2
+    assert "còn 2 lần đồng bộ khác" in facts["sync_text"]
+
+
+@pytest.mark.parametrize("rsa_error,pos_error,text", [
+    ("", "McpCallError: … call failed, status: 504, response: {}", "Tra trạng thái đơn trên POS lỗi (HTTP 504)"),
+    ("McpCallError: … call failed, status: 403, response: {}", "", "Monitor chưa có quyền đọc đơn trên mRSA"),
+    ("", "McpCallError: … call failed, status: 403, response: {}", "Monitor chưa có quyền đọc trạng thái đơn trên POS"),
+])
+def test_lookup_error_names_the_failure_for_the_monitor(rsa_error, pos_error, text):
+    got, facts = _conclude(rsa=None if rsa_error else 4, pos=None if pos_error else _pos("F"),
+                           rsa_error=rsa_error, pos_error=pos_error)
+    assert got == "lookup_error" and text in facts["detail"]
+
+
+def test_ticket_unreadable_comes_first():
+    assert _conclude(ticket_read=0, ready=1)[0] == "ticket_unreadable"
+    assert _conclude(ticket_read=0, ready=0)[0] == "ticket_unreadable"
+
+
+def test_need_code_and_no_monitor():
+    assert _conclude(ready=0)[0] == "need_code"
+    assert _conclude(monitor=0)[0] == "no_monitor"
+
+
+def test_every_state_has_exactly_one_rule_and_the_tables_drive_the_mapping():
+    rules = _wf_steps()["s03a_detect"]["params"]["rules"]
+    ids = [r["id"] for r in rules]
+    assert len(ids) == len(set(ids)) == 12
+    assert ids.index("status_unmapped") < ids.index("pos_status_conflict") < ids.index("matched")
+    status_map = {(r["side"], r["raw"]): r["canonical"] for r in _table("ams_w4_status_map")}
+    assert status_map[("order", "4")] == status_map[("pos", "F")] == "hoan_tat"
+    assert {status_map[("pos", c)] for c in "NOSA"} == {"chua_hoan_tat"}
+
+
+def test_rsa_answering_no_order_is_a_named_lookup_error():
+    """G8 P2-1: mRSA answers {} (no order, no error) ⇒ lookup_error with a sentence for the
+    Monitor, never an empty cause."""
+    got, facts = _conclude(rsa=None, pos=_pos("F"))
+    assert got == "lookup_error"
+    assert facts["detail"].startswith("mRSA không trả đơn ") and facts["rsa_failed"] == 0
+
+
+def test_times_are_shown_in_the_run_zone():
+    """G8 P2-3: mRSA (UTC) and POS (+07:00) times are shown in the same zone, dd/MM/yyyy HH:mm."""
+    _, facts = _conclude(rsa=4, pos=_pos("F"))
+    assert facts["rsa_completed"] == "18/11/2026 10:05"
+    assert facts["sync_completed"] == "18/11/2026 10:00"
+
+
+@pytest.mark.parametrize("created_at", [None, "", "2026", "garbage"])
+def test_a_sync_row_without_a_readable_time_says_so(created_at):
+    """G8 pass 2 P2: the sync history on the evidence image never shows a sliced fragment."""
+    pos = _pos("F", sync=(4,))
+    pos["sync_rows"][0]["created_at"] = created_at
+    _, facts = _conclude(rsa=4, pos=pos)
+    assert facts["sync_text"] == "không rõ thời điểm · 4"

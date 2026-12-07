@@ -18,11 +18,14 @@ HTTP lookup with a per-entity browser-recording replay (the existing fetch mecha
 from __future__ import annotations
 
 import asyncio
+import re
 
 import pandas as pd
 
 from .base import OpContext, OperationError, register
-from .llm_generate import _is_trial_or_mock, _mock_text
+from .llm_generate import _is_trial_or_mock, _mock_text, untrusted_flag
+
+_PLACEHOLDER_RE = re.compile(r"\{(key|status)\}")
 
 
 async def _fetch_status(client, url: str) -> str:
@@ -94,11 +97,19 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
     notes: list[str] = []
     import httpx
 
+    from services.runtime.tools.mcp_provenance import untrusted_block
+
+    # R-8: a step fed by external data (page reader / machine) labels the row key and
+    # the portal status in the prompt; the lookup URL keeps the raw key.
+    label = untrusted_block if untrusted_flag(ctx) else str
+
     async with httpx.AsyncClient(timeout=10.0) as client:
         for _, row in rows.iterrows():
             key = str(row[key_col])
             status = await _fetch_status(client, status_url.replace("{key}", key))
-            prompt = decide_tmpl.replace("{key}", key).replace("{status}", status)
+            values = {"key": label(key), "status": label(status)}
+            # One pass: a portal status holding "{key}" is not substituted again.
+            prompt = _PLACEHOLDER_RE.sub(lambda m: values[m.group(1)], decide_tmpl)
             try:
                 notes.append(await asyncio.to_thread(_decide, prompt, ctx))
             except Exception as exc:  # gateway/redaction error — fail closed, op-scoped

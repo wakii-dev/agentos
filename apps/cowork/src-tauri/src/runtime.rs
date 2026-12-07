@@ -99,6 +99,8 @@ pub struct DeviceRuntime {
     profile_host: crate::profiles::ProfileHost,
     /// Per-origin spacing of paced replays (spec cowork-sheet-row-enrich R-6).
     pacer: crate::jobs::pace::Pacer,
+    /// Browser jobs waiting for their profile's extension (`crate::job_queue`).
+    queue: crate::job_queue::JobQueue,
 }
 
 impl DeviceRuntime {
@@ -118,7 +120,13 @@ impl DeviceRuntime {
             approvals: crate::write_gate::ApprovalGate::default(),
             profile_host: crate::profiles::ProfileHost::default(),
             pacer: crate::jobs::pace::Pacer::default(),
+            queue: crate::job_queue::JobQueue::default(),
         }
+    }
+
+    /// The jobs running or waiting for a browser profile on this machine.
+    pub fn queue(&self) -> &crate::job_queue::JobQueue {
+        &self.queue
     }
 
     /// The real OS keychain, two accounts.

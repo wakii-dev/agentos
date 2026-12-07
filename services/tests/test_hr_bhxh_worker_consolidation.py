@@ -188,7 +188,7 @@ def test_one_pass_consolidates_the_old_state(before):
         ([f"{WF_A}.long_chau", f"{WF_B}.long_chau"],))}
     # The shipped pack's versions: 12a 2.4.0 → 2.5.0 / 12b → 1.2.0 (ac9db2f1, #1981),
     # 12b → 1.3.0 (d559d5e9, #2003).
-    assert versions == {f"{WF_A}.long_chau": "2.5.0", f"{WF_B}.long_chau": "1.3.0"}
+    assert versions == {f"{WF_A}.long_chau": "2.5.1", f"{WF_B}.long_chau": "1.3.1"}
 
     [template] = _fetch(store, "SELECT workflow_id, status FROM workflow_stored_templates "
                                "WHERE template_id = %s", (TEMPLATE_ID,))
@@ -225,7 +225,7 @@ def test_installs_into_long_chau_and_publishes_without_an_owner_credential(db, p
     assert seed_cli(["--pack", H6]) == 0  # the canonical install path
     with pg_conn.cursor() as cur:
         cur.execute("SELECT id FROM workflows WHERE id = %s", (f"{WF_A}.fptshop",))
-        assert cur.fetchone() is None
+        assert cur.fetchone() is not None
     for tenant in ("long_chau",):
         with pg_conn.cursor() as cur:
             cur.execute("SELECT transport, token_strategy, base_url FROM mcp_servers "

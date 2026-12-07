@@ -32,7 +32,6 @@ DRAFT = PACKS / "drafts" / PACK_FILE
 TENANT = "long_chau"
 AUTHOR_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs", "for_each"}
 HELD = "wf_ams_sr_01_1"
-SAME = "s02c_compare.reconciled.0._match == 'match'"
 PHONE_INPUT = "customer_phone"  # generated name of "SĐT KH" (config workflow_inputs.phrases)
 TEMPLATES = ROOT.parents[1] / "tmp"
 
@@ -95,7 +94,11 @@ def test_only_author_data_differs_from_the_generator_draft():
     assert [i for i in _ids() if i not in fragments] == [w["id"] for w in draft["workflows"]]
     # #2655: SR-15.1 2.0.0 is a hand-written fragment that REPLACES the draft workflow of the same
     # id (overlay `deploy: false`), as SR-13.1 in W2 — pinned by test_ams_2655_sr151_pack.py
-    replaced = {"wf_ams_sr_15_1"}
+    # #2652: so is SR-18.1 2.0.0 (test_ams_2652_sr181_pack.py)
+    # #2724: so is SR-01.1 2.0.0 (test_ams_2724_sr011_pack.py)
+    # #2746: so is SR-01.2 2.0.0 (test_ams_2746_sr012_pack.py)
+    # #2731: and SR-14.1 2.0.0 (2.0.1 #2773) (test_ams_2731_sr141_pack.py)
+    replaced = {"wf_ams_sr_15_1", "wf_ams_sr_18_1", "wf_ams_sr_01_1", "wf_ams_sr_01_2", "wf_ams_sr_14_1"}
     for wf_id in (i for i in _ids() if i not in fragments | replaced):
         src = _wf(draft, wf_id)["definition"]["steps"]
         got = without_notice_gates(_wf(_pack(), wf_id)["definition"]["steps"])
@@ -147,30 +150,33 @@ def test_the_only_write_tools_are_the_approved_update_and_ticket_comments():
     # jira-requester-read reads with the runner's PAT
     assert {s["server_key"]: s["token_strategy"] for s in _pack()["mcp_servers"]
             if s["token_strategy"] != "skill_owner_secret"} == {
-        "jira-requester-read": "runner_pat", "lc-family-read": "user", "lc-family-write": "user"}
+        "jira-requester-read": "runner_pat", "lc-family-read": "user", "lc-family-write": "user",
+        "vac-person-lookup": "user", "vac-person-lookup-by-phone": "user",  # #2652 SR-18.1 / #2746 SR-01.2: Monitor SSO (item_actor_sso)
+        "vac-injection-history-read": "user"}  # #2731 SR-14.1: same, open appointments + doses
 
 
-@pytest.mark.parametrize("wf_id", ("wf_ams_sr_01_1", "wf_ams_sr_01_2"))
-def test_the_rsa_update_follows_an_ams_approval_on_the_same_condition(wf_id):
-    steps = {s["id"]: s for s in _wf(_pack(), wf_id)["definition"]["steps"]}
+def test_the_rsa_update_follows_an_ams_approval():
+    # #2746: SR-01.2 2.0.0 is hand-written and writes nothing (test_ams_2746_sr012_pack.py); SR-01.1 is the one with the update
+    steps = {s["id"]: s for s in _wf(_pack(), "wf_ams_sr_01_1")["definition"]["steps"]}
     updates = [s for s in steps.values()
                if s.get("skill_ref", {}).get("skill_id") == "mcp_rsa_update_customer"]
-    assert len(updates) == (2 if wf_id == "wf_ams_sr_01_1" else 1)  # set + remove (S3i)
-    for update in updates:
-        assert update["guard"] == steps["s03_approval"]["guard"] == SAME
+    assert updates
     assert updates[0]["depends_on"] == ["s03_approval"]
     assert steps["s03_approval"]["approver_role"] in set().union(*realm_roles().values())
-    assert steps["s02c_compare"]["params"]["keys"] == ["full_name_masked"]
-    assert steps["s02c_compare"]["inputs"] == {"left": ["${s01_get_customer.profile}"],
-                                               "right": ["${s02a_get_customer.profile}"]}
-
-
+    # #2724: its own guard (ready_to_write) and the two writes are pinned in test_ams_2724_sr011_pack.py;
+    # here only that every write waits for the same approval guard
+    for update in updates:
+        assert update["guard"].startswith(steps["s03_approval"]["guard"])
+def test_the_hand_written_sr_01_2_has_no_update_and_no_approval():
+    skills = {s["skill_ref"]["skill_id"] for s in _wf(_pack(), "wf_ams_sr_01_2")["definition"]["steps"]}
+    assert "mcp_rsa_update_customer" not in skills and "s03_approval" not in {
+        s["id"] for s in _wf(_pack(), "wf_ams_sr_01_2")["definition"]["steps"]}
 def test_deletions_and_the_tcqg_push_are_person_steps_that_never_auto_skip():
     held = set().union(*realm_roles().values())
     # #2465: SR-04.2 is no longer a person step — it inactivates through aegis after an AMS card
-    # (test_ams_2465_sr042.py); SR-04.1 stays a person step.
-    for wf_id, sid in (("wf_ams_sr_04_1", "s03_human_task"),
-                       ("wf_ams_sr_19_1", "s02_human_task"), ("wf_ams_sr_14_1", "s02_human_task")):
+    # (test_ams_2465_sr042.py); SR-04.1 stays a person step. #2731: SR-14.1 2.0.0 reads RSA VAC itself
+    # (the log request goes to the project through WF-W1-02, test_ams_2731_sr141_pack.py).
+    for wf_id, sid in (("wf_ams_sr_04_1", "s03_human_task"), ("wf_ams_sr_19_1", "s02_human_task")):
         step = {s["id"]: s for s in _wf(_pack(), wf_id)["definition"]["steps"]}[sid]
         assert step["type"] == "approval" and step["guard"] == "True", (wf_id, sid)
         assert step["approver_role"] in held
@@ -212,6 +218,7 @@ def test_installs_and_publishes_only_once_bound(db, pg_conn, vault):
                        # #2655 SR-15.1: ticket intake check, rule decision
                        "library-ams-intake", "library-rules"))
     owner = _pack()["worker"]["owner_sub"]
+    assert seed_cli(["--pack", "ams-w1-ticket-coordination"]) == 0
     assert seed_cli(["--pack", PACK_ID]) == 0
     set_header_names(pg_conn, TENANT, [s["server_key"] for s in _pack()["mcp_servers"]])
     # #2465: SR-04.2 needs no owner credential (aegis family servers on the Monitor's own SSO

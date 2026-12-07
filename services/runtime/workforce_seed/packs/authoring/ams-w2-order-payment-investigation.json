@@ -1,5 +1,10 @@
 {
   "_comment": [
+    "#2774 (2026-12-07): ams_w2_conclusions 1.51.0 — INC-06.1 carrier_match có PL1.1 team shipment (vẫn chuyển dự án khi khớp, TADS-68356).",
+    "#2774 (2026-12-07): pack 0.7.34 — INC-19.1 2.12.0 tên ảnh tóm tắt theo dữ liệu đơn (không gắn trùng), comment chuyển đội chỉ nêu đơn được chuyển.",
+    "#2752 (2026-12-07): pack 0.7.33 — chữ ảnh bằng chứng INC-06.1 2.7.1 / INC-19.1 2.11.1, tên hiển thị lc-carrier-status-read ngắn.",
+    "#2768 (2026-12-07): pack 0.7.31 — wf_ams_inc_06_1 2.7.0 comment Jira ngắn (TADS-68350).",
+    "#2756 (SR-20.1 «Cung cấp file KEY phần mềm», FADS, spec ams-sr-20-1-software-key, B duyệt 2026-12-07): wf_ams_sr_20_1 1.0.0 (fragment, include_workflows, chỉ fptshop) — đọc ticket, cổng ams_required_fields SR-20.1 (mã đơn, mã sản phẩm, số lượng key, xác nhận), getOrderCheckSnapshot MỘT lần bằng SSO của Monitor, so từng mã sản phẩm trên lines[] (có trên đơn, đúng số lượng, đơn Completed), MỘT bàn giao WF-W1-02 (mọi mã đạt ⇒ PL ICT5 + Epic FADS-3347 + comment nhờ xuất key sau khi AMS duyệt; chưa đạt ⇒ một phản hồi gộp; không thấy đơn ⇒ thẻ cần tra POS, không PL). Không bảng W2 nào đổi. Pack 0.7.29 → 0.7.30. Lượt 4: wf_ams_sr_20_1 1.1.0 đọc PL / Epic từ ams_w2_conclusions 1.50.0 (+1 dòng SR-20.1 · FADS · all_passed → ICT5 · FADS-3347) bằng bước table_lookup như SR-23.1.",
     "#2558 (SR-02.2 chuỗi Vaccine, nhiều mã đơn): wf_ams_sr_02_2_vac 1.1.0 (tenant long_chau) đọc tối đa 3 mã đơn của phiếu thay vì hỏi lại (mã có nhãn SO luôn đứng đầu, mã thứ 4 trở đi ghi chú cho AMS, không tự gửi phản hồi), mỗi mã khuyến mãi tra một lần cho cả phiếu (tối đa 5), mỗi đơn một kết luận, một ảnh bằng chứng mỗi đơn. ams_w2_conclusions 1.44.0: độ ưu tiên (priority) của 7 hàng SR-02.2-VAC thành 1..7 (order_not_found 1, promotion_not_found 2, not_on_order_unknown 3, not_on_order_reason 4, applied_config_differs 5, no_promo_on_order 6, applied_ok 7; số nhỏ thắng) để chọn kết luận của cả phiếu như INC-21.1. Chỉ hàng SR-02.2-VAC đổi. Pack 0.7.13, không workflow nào khác tăng version. Đơn nào chưa kiểm được ⇒ dừng cả phiếu, nêu từng đơn.",
     "#2087 (SR-02.2 chuỗi Vaccine, VADS): wf_ams_sr_02_2_vac 1.0.2 (tenant long_chau) kiểm thông tin khuyến mãi trên đơn tiêm chủng — đọc đơn 1 lần (vac-order-check-read) rồi từng mã khuyến mãi người yêu cầu nêu (vac-promotion-read, vòng có chặn tối đa 5 lời gọi), đều bằng phiên SSO của Monitor. Mã KM-MMYY-NNNN (MM 01-12) lấy từ nội dung phiếu, tuỳ chọn; mã sai dạng chỉ hiển thị, không tra. Mã chỉ có trên đơn được tra và hiển thị nhưng KHÔNG quyết định kết luận. Ngày so theo NGÀY giờ Việt Nam (ngày cuối gồm), giờ so theo phút, shop theo shopConditions; sản phẩm, kênh, loại đơn, số tiền chỉ hiện. Không có mã = code null trong câu trả lời thành công; mã trả về khác mã hỏi hoặc lỗi = chưa đọc được. Kết luận «theo cấu hình hiện tại». Chỉ «không tìm thấy đơn» và «không tìm thấy mã khuyến mãi» đi thẳng W1-04; «có trên đơn» đi W1-02 kèm phản hồi; còn lại gợi ý cho AMS (W1-02) hoặc dừng trung tính. ams_w2_conclusions 1.43.0 (+7 hàng SR-02.2-VAC/VADS), library-vac-sales 1.2.0 (+ kỹ năng vac-promotion-read), không workflow nào khác tăng version. Pack 0.7.12.",
     "#2086 (SR-02.1 chuỗi Vaccine, VADS): wf_ams_sr_02_1_vac 1.0.1 (tenant long_chau) kiểm thao tác trên đơn tiêm chủng — đọc 1 lần getVaccineOrderCheck (server vac-order-check-read, phiên SSO của Monitor), 403 + OMSAPI:00602 = không có đơn, mọi lỗi khác = dừng trung tính cho AMS; giờ có múi giờ (Z) đổi sang giờ Việt Nam, giờ từng bước (employees[], paymentMethods[]) hiển thị đúng như hệ thống trả kèm «giờ theo hệ thống ghi nhận». Bảng ams_vac_employee_steps 1.0.1 — nhãn bước (đều kèm «(bước n)», tên CHỜ AMS xác nhận): số + mô tả theo vaccine/vaccine-reward-point/vaccine-reward-point-rule OrderStepEnum.cs:5-42; tên thành viên dùng thật ở vaccine/vaccine-rsa-v2-service (printCenter.service.ts:1315-1323, orders-family-package.service.ts:1772 getStep4 = EmployeeCancel = «Thao tác hủy», không có nghĩa đơn đã hủy; updateStep12 = đẩy đơn; depositCancel.service.ts:563); mã khác = «bước n». Giờ từng bước đổi định dạng dd/MM/yyyy HH:mm:ss, không đổi múi giờ. ams_w2_conclusions 1.42.0 (+2 hàng SR-02.1-VAC/VADS: đọc được → W1-02 PL Vaccine, không có đơn → W1-04); SR-23.3 1.2.2: s00l_line_values dùng biểu thức chung mới (một luật sau không khớp không còn ghi đè luật trước đã khớp); các workflow khác đọc bảng đổi KHÔNG tăng version (cổng chỉ chặn khi không reader nào tăng; workflow mới + SR-23.3 đã tăng; tránh chạy lại phiếu đã kết luận qua rerun_on_target_upgrade). Pack 0.7.11.",
@@ -71,10 +76,12 @@
     "wf_ams_inc_06_1",
     "wf_ams_sr_02_1_vac",
     "wf_ams_sr_02_2_vac",
-    "wf_ams_inc_24_1"
+    "wf_ams_inc_24_1",
+    "wf_ams_sr_20_1"
   ],
   "pack": {
     "_comment": [
+      "#2758 (2026-12-07, vận hành TADS-68252 / TADS-68322): pack 0.7.30 — wf_ams_inc_19_1 2.11.0 (chứng từ không chỉ của reporter, ngày giờ tạo đơn, ảnh gọn, bỏ «Không đơn nào cần chuyển PL.»); wf_ams_sr_22_2 1.2.0 (Tiêu đề ≠ Description mã đơn ⇒ hỏi lại, khuôn SR-22.1 #2703).",
       "#2656 (2026-12-02, leader: LCD đọc trực tiếp lcd-service; aegis MR !467): wf_ams_inc_06_1 2.5.0 + pack 0.7.25 + ams_delivery_status_phase 1.1.0 — s02c tách đơn hãng Long Châu Delivery (provider lcd) sang s02g_get_lcd_delivery (lc-delivery-read getLcdDelivery theo shipment.deliveryId, phiên Monitor), hãng ngoài vẫn qua BE Helpdesk s02d; s02b ghép kết quả LCD (statusCode, statusName làm ý nghĩa, mốc assignTime / doDeliveredDate / lastStatusDate) vào cùng cách so giai đoạn; bảng pha thêm 11 mã LCD.",
       "INC-06.1 carrier-status (2026-12-02, NTSALES-7089, aegis MR !464): wf_ams_inc_06_1 2.4.0 + pack 0.7.24 (0.7.21 is held by the INC-19.1 Báo cáo quỹ branch #2645) — s02d đọc trạng thái hãng qua lc-carrier-status-read (BE Helpdesk, theo mã đơn; API tự chọn booking mới nhất và hãng) thay cho lc-carrier-read (POST integration theo providerId + deliveryId): s02c không cần providerId nữa (bảng ams_carrier_providers chỉ còn để biết hãng / detail_read / bảng pha); s02b + s03c thêm statusNote (ý nghĩa tiếng Việt của mã hãng) vào dòng đơn. Lỗi 404 / 422 / 5xx giữ cách cũ: chưa đọc được trạng thái hãng ⇒ Monitor. lc-carrier-read giữ trong pack tới khi tool mới chạy PROD. Người gọi cần role AMS hoặc Support_87333 (lead đã thêm role AMS 02/12). 2.4.1 (rà !970): mã vận đơn hãng trả (deliveryId, booking mới nhất) khác mã vận đơn RSA đang trỏ ⇒ chưa đọc được trạng thái hãng (Monitor), không so nhầm vận đơn.",
       "#2645 (2026-12-02, vận hành TADS-67959: «thanh toán» phải có căn cứ Báo cáo quỹ): wf_ams_inc_19_1 2.7.0 + pack 0.7.23 (server lc-fund-report-read từ fragment, aegis MR !465 chỉ CI) — Bước 4.2: s02e_fund_plan lập 3 khoảng 3 ngày từ ngày tạo đơn (13 số cuối mã đơn = epoch ms, giờ VN; shop = 5 số đầu), s02f_get_fund_report đọc Báo cáo quỹ bằng phiên Monitor; s02b: đã thu = có chứng từ thu (documentTypeId 1_x) trên Báo cáo quỹ HOẶC lịch sử đơn RSA như cũ; «thanh toán» trong comment ghi căn cứ «Báo cáo quỹ: …; lịch sử đơn RSA: …». Báo cáo quỹ lỗi ⇒ chỉ dùng lịch sử đơn RSA. Chưa có ảnh chụp lưới BCQ. 2.8.0 (vận hành đồng ý 02/12): chứng từ «Chi tiền hủy cọc» (documentTypeId 2_7, dữ liệu bcq_cancel_refund_types) của đơn trên Báo cáo quỹ mà AR chưa có phiếu chi ⇒ check bcq_refunded → Bước 8 phản hồi Requester tiền cọc đã được chi trả (thường là hoàn qua cổng thanh toán), không chuyển Payment; «thanh toán» liệt kê cả dòng thu và dòng chi. 2.8.1 (vận hành đồng ý 02/12 dùng ảnh tạo từ API thay ảnh chụp màn hình): ảnh bằng chứng thêm cột «Báo cáo quỹ» (dòng thu / chi của đơn), cột thanh toán ghi rõ «lịch sử đơn RSA». 2.8.2 (rà !971): khoảng Báo cáo quỹ không có báo cáo hoặc báo cáo khác succeeded = chưa đọc được (không còn ghi «không có chứng từ» khi chưa đọc); đơn huỷ chưa có phiếu AR mà Báo cáo quỹ chưa đọc được (vd 429 rate limit 30/phút) ⇒ read_failed → Monitor chạy lại, không đoán sang Payment.",
@@ -161,7 +168,7 @@
       "#2704 (2026-12-03, AMS chị Ngân): wf_ams_inc_19_1 2.10.0 + pack 0.7.28 + ams_w2_conclusions 1.49.0 — s00b_ticket_facts: ask_at = comment hỏi chứng từ gần nhất của AgentOS (đứng tên Monitor), proof_files = tệp Reporter đính SAU ask_at (AgentOS không đọc nội dung), proof / proof_text, first_check_date (ngày comment «Kiểm N đơn» đầu tiên của Monitor). s03a: no_payment thêm proof == 0; luật mới proof_received (proof == 1) → PL1.1 team Payment, Epic TADS-2778 (dòng bảng giống no_refund_line). s03c: dòng đơn «Reporter đã gửi chứng từ thanh toán (ảnh <tệp lúc giờ>). Nhờ team Payment đối soát giao dịch và tạo phiếu chi hoàn cọc cho đơn <mã> — nhờ [~PIC]»; handoff W1-02 1.57.0: start_on_conclusion = first_check_date hoặc 'today' ⇒ Start Date = ngày AgentOS kiểm lần đầu (ghi lại mỗi lượt vẫn cùng ngày); reject_asks_reporter + proof_note khi có proof_received ⇒ phiếu kết luận hiện tệp + giờ, AMS từ chối ⇒ comment hỏi lại Reporter theo lý do."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.29",
+    "pack_version": "0.7.34",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -264,7 +271,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.49.0",
+        "version": "1.51.0",
         "columns": [
           {
             "name": "team",
@@ -1384,10 +1391,10 @@
             "use_case": "INC-06.1",
             "project": "TADS",
             "conclusion": "carrier_match",
-            "pl": null,
+            "pl": "PL1.1",
             "in_masterdata": false,
             "labels": [],
-            "team": null,
+            "team": "shipment",
             "priority": null,
             "assignee": null,
             "epic": "",
@@ -1558,6 +1565,21 @@
             "priority": 2,
             "requester_reply_result": "AMS chưa tìm thấy chương trình khuyến mãi {codes} trên hệ thống khuyến mãi.",
             "requester_reply_cause": "Hệ thống khuyến mãi không có mã này.",
+            "pl_classify_only": false
+          },
+          {
+            "use_case": "SR-20.1",
+            "project": "FADS",
+            "conclusion": "all_passed",
+            "pl": "ICT5",
+            "team": "",
+            "assignee": "",
+            "epic": "FADS-3347",
+            "labels": [],
+            "in_masterdata": true,
+            "priority": null,
+            "requester_reply_result": "",
+            "requester_reply_cause": "",
             "pl_classify_only": false
           }
         ]

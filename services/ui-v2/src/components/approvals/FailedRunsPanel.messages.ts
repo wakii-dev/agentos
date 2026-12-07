@@ -11,6 +11,7 @@ import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 import { ApiError, isPermissionDenied, noPermissionMessage } from "@/lib/http";
 import { problemMessageOf } from "@/lib/approvalsApi";
 import type { FailedRunItem } from "@/lib/failedRunsApi";
+import { fmtNumber, intlLocale } from "@/lib/format";
 
 export const FAILED_MSG = defineMessages({
   tab: { id: "work.approvals.failed.tab", defaultMessage: "Cần xử lý", description: "Tên tab trên trang Phiếu duyệt: các lần chạy tự động của ticket cần người xem — bị lỗi hệ thống hoặc AI chưa chắc kết quả" },
@@ -66,6 +67,11 @@ export const FAILED_MSG = defineMessages({
   rerun: { id: "work.approvals.failed.rerun", defaultMessage: "Chạy lại", description: "Nút chạy lại ngay lần chạy lỗi của ticket" },
   rerunAria: { id: "work.approvals.failed.rerun-aria", defaultMessage: "Chạy lại ticket {key}", description: "aria-label nút Chạy lại; {key} = mã ticket" },
   rerunDone: { id: "work.approvals.failed.rerun-done", defaultMessage: "Đã yêu cầu chạy lại ticket {key}. Nếu chạy lại vẫn lỗi, một dòng mới sẽ hiện ở tab này.", description: "Thông báo sau khi bấm Chạy lại thành công; {key} = mã ticket" },
+  rerunStillFailing: {
+    id: "work.approvals.failed.rerun-still-failing",
+    defaultMessage: "Đã chạy lại {count, plural, other {# lần}}{details, select, known { (gần nhất {at}, bởi {by})} other {}} — kết quả vẫn chưa qua",
+    description: "Thông tin lần chạy lại chưa qua. {count} = số lần liên tiếp, {at} = thời gian, {by} = người bấm",
+  },
   resolve: { id: "work.approvals.failed.resolve", defaultMessage: "Đã xử lý tay", description: "Nút đánh dấu một dòng lỗi đã được người xử lý ngoài hệ thống; cũng là nhãn trạng thái của dòng đã đóng kiểu này" },
   resolveAria: { id: "work.approvals.failed.resolve-aria", defaultMessage: "Đánh dấu ticket {key} đã xử lý tay", description: "aria-label nút Đã xử lý tay; {key} = mã ticket" },
   resolveConfirm: { id: "work.approvals.failed.resolve-confirm", defaultMessage: "Xác nhận đã xử lý", description: "Nút xác nhận trong hộp ghi chú Đã xử lý tay" },
@@ -163,6 +169,22 @@ const REVIEW_PHRASE: Record<string, MessageDescriptor> = {
 
 /** Mã của một lần chạy lỗi không do công cụ (`auto_run_failure.RUN_FAILED`). */
 const RUN_FAILED = "run_failed";
+
+export function failedRunRerunOutcome({
+  rerun_count = 0, last_rerun_at, last_rerun_by,
+}: FailedRunItem): string | null {
+  if (rerun_count <= 0) return null;
+  const date = last_rerun_at ? new Date(last_rerun_at) : null;
+  let at = "";
+  if (date && !Number.isNaN(date.getTime())) {
+    const time = date.toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    const twoDigits = { minimumIntegerDigits: 2 };
+    at = `${time} ${fmtNumber(date.getDate(), twoDigits)}/${fmtNumber(date.getMonth() + 1, twoDigits)}`;
+  }
+  return t(FAILED_MSG.rerunStillFailing, {
+    count: rerun_count, details: at && last_rerun_by ? "known" : "other", at, by: last_rerun_by ?? "",
+  });
+}
 
 /** Câu tóm tắt 1 câu của một dòng lỗi, ghép từ MÃ (R-4: không chép câu của upstream). */
 export function failedRunSummary(

@@ -38,17 +38,13 @@ import logging
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
+from . import _kb_audience_directory as kbaud
 from . import _kb_db as kbdb
 from . import _kb_docs_db as kbdocs
 from . import _kb_upload as kbup
 from . import (
-    routes_kb_categories,
-    routes_kb_doc_detail,
-    routes_kb_doc_link,
-    routes_kb_ocr,
-    routes_kb_shorthand,
-    routes_kb_sources,
-    routes_kb_worklist,
+    routes_kb_categories, routes_kb_doc_detail, routes_kb_doc_link, routes_kb_ocr,
+    routes_kb_shorthand, routes_kb_sources, routes_kb_worklist,
 )
 from ._kb_response import KbJSONResponse
 from ._upload_read import read_bounded
@@ -176,7 +172,7 @@ async def upload_document(
     afterwards (D-17). Uploading = acting as Cấp 1 of that category's department: no
     level there ⇒ 403 FORBIDDEN_DEPARTMENT / ADMIN_READ_ONLY, none chosen ⇒ DEPARTMENT_REQUIRED.
     """
-    from services.runtime.knowledge.doc_ingest import normalize_audience, normalize_scope_ids
+    from services.runtime.knowledge.doc_ingest import normalize_scope_ids
 
     tenant_id = tenant_of(p)
     # sanitized: validate_filename → object_keys.safe_filename (PurePosixPath.name,
@@ -190,10 +186,10 @@ async def upload_document(
         parsed_scopes = [parsed_scopes]
     try:
         wanted_scopes = normalize_scope_ids(parsed_scopes)
-        wanted_audience = normalize_audience(
-            kbdb.parse_json_field(audience, "audience", default=None) or DEFAULT_AUDIENCE)
     except ValueError as exc:
         raise HTTPException(422, {"error": "VALIDATION_ERROR", "detail": str(exc)})
+    wanted_audience = await kbaud.assert_audience_known(   # R-4/R-5; `all` skips the directory
+        kbdb.parse_json_field(audience, "audience", default=None) or DEFAULT_AUDIENCE, tenant_id)
     wanted_category = int(category_id) if (category_id or "").strip().isdigit() else None
     eff_from = kbdb.as_date(effective_from, "effective_from")
     eff_to = kbdb.as_date(effective_to, "effective_to")
@@ -304,6 +300,7 @@ async def patch_document(
     from services.runtime.knowledge.doc_lifecycle_actions import guard_metadata_patch
 
     tenant_id = tenant_of(p)
+    audience = await kbaud.known_entries(body.audience, tenant_id)  # R-4; None = untouched
     try:
         with kbdb.kb_connection() as conn:
             guard_metadata_patch(conn, tenant_id, document_id, actor=p.username,
@@ -315,7 +312,7 @@ async def patch_document(
                 effective_from=kbdb.as_date(body.effective_from, "effective_from"),
                 effective_to=kbdb.as_date(body.effective_to, "effective_to"),
                 clear_effective_to=body.clear_effective_to,
-                status=body.status, audience=body.audience, scope_ids=body.scope_ids,
+                status=body.status, audience=audience, scope_ids=body.scope_ids,
                 allow_download=body.allow_download, category_id=body.category_id,
                 clear_category=body.clear_category, external_url=body.external_url,
                 clear_external_url=body.clear_external_url, actor=p.username,

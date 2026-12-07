@@ -16,9 +16,11 @@ vi.mock("../ipc", async (orig) => ({
 import type { RunResultTable } from "../cards";
 import {
   CHAT_RESULT_MAX_ROWS,
+  PAGE_SOURCE_LABEL,
   RESULT_CELL_MAX_ITEMS,
   RunResultTablesView,
   formatCell,
+  isPageColumn,
   resultCellText,
   resultHeader,
 } from "./RunResultTablesView";
@@ -57,6 +59,31 @@ function plain(step: string, rows: number, rowCount = rows, extra: Partial<RunRe
     ...extra,
   };
 }
+
+describe("RunResultTablesView column_sources (cowork-untrusted-page-content R-5)", () => {
+  it("cột server đánh 'page' ⇒ tên cột kèm nhãn 'từ trang web'; cột khác không", () => {
+    const table = plain("read", 1, 1, { column_sources: [null, "page"] });
+    const { container } = render(<RunResultTablesView results={[table]} runId="run_1" />);
+    const heads = [...container.querySelectorAll("th")];
+    expect(heads.map((th) => th.textContent)).toEqual(["code", `amount${PAGE_SOURCE_LABEL}`]);
+    expect(within(heads[1]).getByTestId("run-results-page-source").textContent).toBe("từ trang web");
+    expect(within(heads[0]).queryByTestId("run-results-page-source")).toBeNull();
+  });
+
+  it("trường chính của bảng kết luận cũng có nhãn", () => {
+    const { container } = render(<RunResultTablesView
+      results={[{ ...detect, column_sources: [null, null, "page", null] }]} runId="run_1" />);
+    const tags = within(container).getAllByTestId("run-results-page-source");
+    expect(tags).toHaveLength(1);
+    expect(tags[0].closest("dt")?.textContent).toBe(`Tổng hoá đơn${PAGE_SOURCE_LABEL}`);
+  });
+
+  it("không có trường (server cũ) ⇒ vẽ như trước, không nhãn", () => {
+    const { container } = render(<RunResultTablesView results={[detect, plain("t", 2)]} runId="run_1" />);
+    expect(within(container).queryByTestId("run-results-page-source")).toBeNull();
+    expect(isPageColumn(plain("t", 1), 0)).toBe(false);
+  });
+});
 
 describe("RunResultTablesView layout", () => {
   it("bảng 1 có headline ⇒ 'Kết luận: <ô nguyên văn>' + trường chính có nhãn và nhãn giá trị", () => {

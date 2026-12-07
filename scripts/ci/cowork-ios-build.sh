@@ -112,7 +112,7 @@ for t in cargo rustup node npm xcodebuild xcodegen pod idevicesyslog fastlane se
   command -v "$t" >/dev/null || die "tool_missing: '$t' is not on PATH (xcodegen: bash scripts/ci/cowork-tools.sh --install; pod / idevicesyslog / fastlane: the mobile team's, never brew from this job)"
 done
 installed_targets="$(rustup target list --installed 2>/dev/null || true)"
-printf '%s\n' "$installed_targets" | grep -qx aarch64-apple-ios \
+printf '%s\n' "$installed_targets" | grep -x aarch64-apple-ios >/dev/null \
   || die "tool_missing: rust target aarch64-apple-ios (bash scripts/ci/cowork-tools.sh --install)"
 # Xcode's "Build Rust Code" step gets only TAURI*/WRY*/CARGO_*/RUST_*/TMPDIR/PATH (tauri-cli 2.12.3 mobile env_vars):
 # RUSTUP_HOME is dropped and the rustup proxy would fall back to ~/.rustup. Put the toolchain's own bin first.
@@ -193,11 +193,13 @@ VERSION="$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["ve
 # `ios init` and `ios build`. `--build-number` is not used: tauri-cli 2.12.3 would make CFBundleVersion
 # "<version>.<n>" (four parts) through agvtool. beforeBuildCommand is emptied (tauri skips an empty hook): the
 # front end is built below.
+# productName = the channel's app name (ci: "RAI Cowork CI", scripts/cowork-product-name.sh).
 OVERLAY="$SECRET_TMP/ios-overlay.json"
+PRODUCT_NAME="$(bash "$REPO_ROOT/scripts/cowork-product-name.sh" "$CHANNEL")" || die "product_name_invalid: channel $CHANNEL"
 python3 -I -c 'import json,sys
-json.dump({"identifier":sys.argv[2],"build":{"beforeBuildCommand":""},
+json.dump({"productName":sys.argv[5],"identifier":sys.argv[2],"build":{"beforeBuildCommand":""},
            "bundle":{"iOS":{"developmentTeam":sys.argv[3],"bundleVersion":sys.argv[4]}}},open(sys.argv[1],"w"))' \
-  "$OVERLAY" "$BUNDLE_ID" "$TEAM_ID" "$BUILD_NUMBER"
+  "$OVERLAY" "$BUNDLE_ID" "$TEAM_ID" "$BUILD_NUMBER" "$PRODUCT_NAME"
 
 (cd "$APP_DIR" && npm run build && npm --prefix ../cowork-extension run build) \
   || die "frontend_build_failed: npm run build (apps/cowork, apps/cowork-extension)"
@@ -208,6 +210,8 @@ export APPLE_DEVELOPMENT_TEAM="$TEAM_ID"
 # step (build.rs MOBILE_CHANNEL_ENV).
 export COWORK_RELEASE_CHANNEL="$CHANNEL"
 export TAURI_COWORK_RELEASE_CHANNEL="$CHANNEL"
+# The App Center VersionCode the app reports when it checks for updates (#2747; build.rs reads TAURI_* on mobile).
+export TAURI_COWORK_BUILD_CODE="$BUILD_NUMBER"
 
 # gen/apple is generated per run (not committed): same tauri-cli, same config, no stale project.
 APPLE_DIR="$TAURI_DIR/gen/apple"

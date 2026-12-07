@@ -409,4 +409,4 @@ def test_a_person_without_a_run_role_gets_guidance_not_a_403(
     hint = data["card"]["text"]
     assert "quản trị" in hint and hint == data["reply"]
     import re
-    assert sorted(re.findall(r"«([^»]+)»", hint)) == ["finance.operator", "finance.tax_lead"]
+    assert sorted(re.findall(r"«([^»]+)»", hint)) == ["finance.operator", "finance.tax_lead", "hr.lead", "hr.operator"]

@@ -1021,6 +1021,10 @@
     },
     {
       "name": "update_customer",
+      "records": {
+        "by_argument": "customer_code",
+        "field": "customer_code"
+      },
       "description": "Cập nhật mã TCQG hoặc trạng thái (active/inactive) của khách hàng (ghi, cần duyệt).",
       "effects": "write",
       "delegation_level": "L3",
@@ -1091,8 +1095,17 @@
             "tcqg_code"
           ],
           "audit_ref": "AUD-MOCK-PLACEHOLDER"
+        },
+        "not_reflected": {
+          "updated_fields": [
+            "tcqg_code"
+          ],
+          "audit_ref": "AUD-MOCK-PLACEHOLDER"
         }
       },
+      "unreflected_modes": [
+        "not_reflected"
+      ],
       "fixture_by_argument": null,
       "fixture_overrides": {}
     },

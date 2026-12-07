@@ -1,6 +1,6 @@
 """Prometheus observability for the M365 connector (spec R-13, code-health §6.7).
 
-One latency histogram + one error counter, labelled ONLY by bounded dimensions:
+One latency histogram + one error counter (+ a token-refresh counter by ``outcome``), labelled ONLY by bounded dimensions:
 ``adapter`` (mock|graph), ``op`` (a fixed handful of operation names) and, for errors,
 ``reason`` (one of ``connector.REASONS`` or ``unexpected``). Never a mailbox, message
 id, subject or address — those are personal data and unbounded cardinality.
@@ -31,6 +31,11 @@ try:
         "Errors raised by an M365 connector call (per adapter, operation, reason)",
         ["adapter", "op", "reason"],
     )
+    M365_TOKEN_REFRESH = Counter(
+        "agentos_m365_token_refresh_total",
+        "OAuth2 refresh-token grants of the M365 connector (per outcome)",
+        ["outcome"],
+    )
 except Exception:  # noqa: BLE001 - observability must never block the connector
 
     class _NoopMetric:
@@ -45,6 +50,7 @@ except Exception:  # noqa: BLE001 - observability must never block the connector
 
     M365_CALL_LATENCY = _NoopMetric()  # type: ignore[assignment]
     M365_CALL_ERRORS = _NoopMetric()  # type: ignore[assignment]
+    M365_TOKEN_REFRESH = _NoopMetric()  # type: ignore[assignment]
 
 
 @contextmanager

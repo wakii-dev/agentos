@@ -34,6 +34,7 @@ export * from "./ipcAuth";
 export * from "./ipcWriteConfirm";
 export * from "./ipcTeachLive";
 export * from "./ipcChatAttach";
+export * from "./ipcQueue";
 
 /**
  * Mirror of `cowork::runtime::DeviceStatus` (snake_case over the IPC
@@ -126,10 +127,10 @@ export type RecordProgress = { readonly steps: number; readonly last_action: str
  * the chat window: the capability is not granted there and the host checks the
  * window label.
  *
- * The three `update_*` commands are the host's own, not the updater plugin's:
- * the webview can ask for the state, ask to install the release the host already
- * found, and ask to restart — it cannot choose an endpoint, a version or a
- * package, and the host verifies the signature before anything is replaced.
+ * The two `update_*` commands are the host's own (App Center through the core,
+ * spec cowork-appcenter-distribution R-7): the webview can ask for the state and
+ * ask the host to open the download link of the release it already found — it
+ * never sees or chooses a link, a version id or an endpoint.
  */
 export const IPC_COMMANDS = [
   "device_status",
@@ -137,6 +138,8 @@ export const IPC_COMMANDS = [
   "device_unlink",
   "device_jobs_waiting",
   "device_job_retry",
+  "device_job_continue",
+  "device_queue",
   "record_start",
   "record_stop",
   "record_save",
@@ -191,7 +194,6 @@ export const IPC_COMMANDS = [
   "site_grant_revoke",
   "update_status",
   "update_install",
-  "update_relaunch",
 ] as const;
 
 export type IpcCommand = (typeof IPC_COMMANDS)[number];
@@ -236,6 +238,7 @@ export async function deviceJobsWaiting(): Promise<unknown> {
 export async function deviceJobRetry(jobId: string): Promise<unknown> {
   return await invoke<unknown>("device_job_retry", { jobId });
 }
+
 
 /**
  * Starts recording in a NEW Chrome tab (host opens Chrome, waits ≤ 15 s for the

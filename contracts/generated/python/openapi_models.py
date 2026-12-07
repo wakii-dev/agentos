@@ -4662,6 +4662,14 @@ class RunSummaryResultTable(BaseModel):
     """
     Aligned with `columns`; null = the column has no declared label.
     """
+    column_sources: list[str | None] | None = None
+    """
+    Aligned with `columns`, set by the server (spec cowork-untrusted-page-content
+    R-5): `page` = the column was read from a web page on the person's machine (a
+    page reader of the step or of a step it depends on), null = other source.
+    Absent = not known; a client then draws the table as before.
+
+    """
     value_labels: dict[str, dict[str, str]] | None = None
     """
     column -> {raw cell value -> label}; `rows` keep the raw values.
@@ -6168,6 +6176,9 @@ class KbOcrTextOriginal(BaseModel):
 class KbWarningKind(StrEnum):
     """
     `faq_over_sla` (v2 R-32): a document holding FAQ that wait in the chain longer than `faq_review_sla_business_days`.
+    `audience_unmatched` (kb-audience-directory-picker R-7): a document not yet in a terminal state whose
+    audience names a group / role that is not in the identity directory (nobody can read it).
+
     """
 
     empty_faq_serving = 'empty_faq_serving'
@@ -6176,6 +6187,7 @@ class KbWarningKind(StrEnum):
     expiring_soon = 'expiring_soon'
     ocr_over_sla = 'ocr_over_sla'
     faq_over_sla = 'faq_over_sla'
+    audience_unmatched = 'audience_unmatched'
 
 
 class KbWarningCounts(BaseModel):
@@ -6185,9 +6197,19 @@ class KbWarningCounts(BaseModel):
     """
     counts: dict[str, int]
     """
-    `{kind: n}` for every `KbWarningKind`.
+    `{kind: n}` for every `KbWarningKind` that was checked (a kind listed in `unavailable` is absent).
     """
     total: int
+    """
+    Sum of `counts` (kinds in `unavailable` are not counted).
+    """
+    unavailable: list[KbWarningKind]
+    """
+    Kinds that could not be checked (today only `audience_unmatched`, when the identity
+    directory does not answer). `[]` when every kind was checked. Never read an absent
+    kind as 0.
+
+    """
 
 
 class KbWarningPendingFaq(BaseModel):
@@ -6196,54 +6218,30 @@ class KbWarningPendingFaq(BaseModel):
     question: str
 
 
-class KbWarningItem(BaseModel):
-    kind: KbWarningKind
-    document_id: int
-    display_code: str | None
-    title: str
-    uploader_username: str | None
-    category_id: int | None
-    department_slug: str | None
-    since: str | None
-    """
-    ISO date / date-time the condition started: empty since (BR-06), effective date
-    (cutover), expiry date (expiring), last update (OCR SLA).
+class Kind12(StrEnum):
+    group = 'group'
+    role = 'role'
 
+
+class KbWarningUnmatched(BaseModel):
+    kind: Kind12
+    value: str
+
+
+class KbAudienceOption(BaseModel):
+    value: str
     """
-    ai_no_faq: bool | None = None
+    Exactly the token claim: a full group path (`/kb/hr/lead`) or a role name (`hr.lead`).
     """
-    Only on the two `empty_faq_*` kinds.
+    label: str
     """
-    supersedes_id: int | None = None
-    """
-    Only on `cutover_overdue`.
-    """
-    supersedes_display_code: str | None = None
-    """
-    Only on `cutover_overdue`.
-    """
-    pending_faq: list[KbWarningPendingFaq] | None = None
-    """
-    Only on `cutover_overdue` — FAQ not yet Đã duyệt.
-    """
-    sla: int | None = None
-    """
-    Only on `faq_over_sla` — the department's SLA in business days.
-    """
-    count: int | None = None
-    """
-    Only on `faq_over_sla` — FAQ of the document over SLA.
-    """
-    faq: list[KbWarningPendingFaq] | None = None
-    """
-    Only on `faq_over_sla` — the FAQ over SLA (`since` = the oldest wait).
+    Text to show.
     """
 
 
-class KbWarningList(BaseModel):
-    day: date_aliased
-    items: list[KbWarningItem]
-    counts: dict[str, int]
+class KbAudienceOptions(BaseModel):
+    groups: list[KbAudienceOption]
+    roles: list[KbAudienceOption]
 
 
 class KbRatio(BaseModel):
@@ -6353,7 +6351,7 @@ class KbQualityDocumentPage(BaseModel):
     """
 
 
-class Kind12(StrEnum):
+class Kind13(StrEnum):
     breach = 'breach'
     not_configured = 'not_configured'
     not_supported = 'not_supported'
@@ -6373,7 +6371,7 @@ class KbQualityBreach(BaseModel):
 
     """
 
-    kind: Kind12
+    kind: Kind13
     metric: str
     period: Period
     department: str | None = None
@@ -6703,7 +6701,7 @@ class KbGateLogList(BaseModel):
     entries: list[KbGateLogEntry]
 
 
-class Kind13(StrEnum):
+class Kind14(StrEnum):
     """
     `value` = contradicting values (R-25); `doc_date` = unorderable document versions (R-27).
     """
@@ -6719,7 +6717,7 @@ class Status24(StrEnum):
 
 class KbConflict(BaseModel):
     id: int
-    kind: Kind13
+    kind: Kind14
     """
     `value` = contradicting values (R-25); `doc_date` = unorderable document versions (R-27).
     """
@@ -7197,14 +7195,14 @@ class KbDocumentStatus(StrEnum):
     link_only = 'link_only'
 
 
-class Kind14(StrEnum):
+class Kind15(StrEnum):
     all = 'all'
     group = 'group'
     role = 'role'
 
 
 class KbDocumentAudienceEntry(BaseModel):
-    kind: Kind14
+    kind: Kind15
     value: str
     """
     Empty string when `kind` is `all`.
@@ -7947,7 +7945,7 @@ class Status30(Enum):
     NoneType_None = None
 
 
-class Kind15(StrEnum):
+class Kind16(StrEnum):
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -7969,7 +7967,7 @@ class KbShorthandCreate(BaseModel):
     """
     Omitted / null ⇒ `active` for Cấp 2 / Quản trị, `proposed` for Cấp 1 (v2 R-47). Any other value ⇒ 422 `VALIDATION_ERROR`.
     """
-    kind: Kind15 | None = 'abbreviation'
+    kind: Kind16 | None = 'abbreviation'
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -7983,7 +7981,7 @@ class Status31(Enum):
     NoneType_None = None
 
 
-class Kind16(Enum):
+class Kind17(Enum):
     abbreviation = 'abbreviation'
     synonym = 'synonym'
     NoneType_None = None
@@ -7999,7 +7997,7 @@ class KbShorthandPatch(BaseModel):
     """
     Stored trimmed.
     """
-    kind: Kind16 | None = None
+    kind: Kind17 | None = None
 
 
 class KbShorthandMineRequest(BaseModel):
@@ -8164,6 +8162,94 @@ class KbShorthandImportResult(BaseModel):
     Null on a dry run.
     """
     dry_run: bool
+
+
+class KbFaqImportForm(BaseModel):
+    file: bytes
+    """
+    .xlsx or .csv, ≤ 2 MiB, ≤ 300 data rows.
+    """
+    document_id: Annotated[int, Field(ge=1)]
+    """
+    The ONE source document every row is added to.
+    """
+    dry_run: bool | None = True
+    """
+    true = preview only, nothing written.
+    """
+
+
+class KbFaqImportAction(StrEnum):
+    """
+    `new` = will be / was imported (Chờ duyệt) · `skip` = not imported, not an error · `error` = not imported.
+    """
+
+    new = 'new'
+    skip = 'skip'
+    error = 'error'
+
+
+class KbFaqImportRow(BaseModel):
+    line: int
+    """
+    Row number in the sheet (header = 1); for .csv the record number.
+    """
+    question: str
+    """
+    The question, cut to 120 characters.
+    """
+    action: KbFaqImportAction
+    reason: str | None
+    """
+    `missing_question` | `missing_answer` | `too_long` | `too_many_paraphrases` | `section_not_found` | `grounding_blocked` | `duplicate_existing` | `duplicate_in_file`; null on a `new` row.
+    """
+    detail: str | None
+    """
+    Vietnamese explanation (e.g. the number the grounding gate refused).
+    """
+    warnings: list[str]
+    """
+    `near_duplicate` on an applied row (never in a preview).
+    """
+    section_path: str | None
+    """
+    The resolved section path
+    """
+    faq_id: int | None
+    """
+    The created FAQ (apply only).
+    """
+
+
+class KbFaqImportSummary(BaseModel):
+    total: int
+    new: int
+    skip: int
+    error: int
+    warning: int
+    """
+    Rows carrying at least one warning.
+    """
+
+
+class KbFaqImportApplied(BaseModel):
+    created: int
+    faq_ids: list[int]
+
+
+class KbFaqImportResult(BaseModel):
+    document_id: int
+    filename: str
+    """
+    Sanitised basename of the upload.
+    """
+    dry_run: bool
+    summary: KbFaqImportSummary
+    rows: list[KbFaqImportRow]
+    applied: KbFaqImportApplied | None
+    """
+    Null on a dry run.
+    """
 
 
 class KbSynonymMineRequest(BaseModel):
@@ -8484,7 +8570,7 @@ class KbSourceList(BaseModel):
     trusted_hosts_source: TrustedHostsSource
 
 
-class Kind17(StrEnum):
+class Kind18(StrEnum):
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -8499,7 +8585,7 @@ class KbSourceCreate(BaseModel):
     """
     Stored trimmed; unique per tenant (422 on a clash).
     """
-    kind: Kind17 | None = 'connector'
+    kind: Kind18 | None = 'connector'
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -8607,7 +8693,7 @@ class KbSettingValue(RootModel[bool | int | float | str]):
     """
 
 
-class Kind18(StrEnum):
+class Kind19(StrEnum):
     int = 'int'
     float = 'float'
     bool = 'bool'
@@ -8641,7 +8727,7 @@ class KbSetting(BaseModel):
     """
     Panel section (ingest, ocr, rerank, answer, retrieval).
     """
-    kind: Kind18
+    kind: Kind19
     value: KbSettingValue
     source: Source8
     seed_value: KbSettingValue
@@ -9468,6 +9554,64 @@ class KbFaqCreated(KbFaq):
     warnings: list[KbFaqDuplicateWarning]
     """
     Duplicate hints — never block the add.
+    """
+
+
+class KbWarningItem(BaseModel):
+    kind: KbWarningKind
+    document_id: int
+    display_code: str | None
+    title: str
+    uploader_username: str | None
+    category_id: int | None
+    department_slug: str | None
+    since: str | None
+    """
+    ISO date / date-time the condition started: empty since (BR-06), effective date
+    (cutover), expiry date (expiring), last update (OCR SLA).
+
+    """
+    ai_no_faq: bool | None = None
+    """
+    Only on the two `empty_faq_*` kinds.
+    """
+    supersedes_id: int | None = None
+    """
+    Only on `cutover_overdue`.
+    """
+    supersedes_display_code: str | None = None
+    """
+    Only on `cutover_overdue`.
+    """
+    pending_faq: list[KbWarningPendingFaq] | None = None
+    """
+    Only on `cutover_overdue` — FAQ not yet Đã duyệt.
+    """
+    sla: int | None = None
+    """
+    Only on `faq_over_sla` — the department's SLA in business days.
+    """
+    count: int | None = None
+    """
+    Only on `faq_over_sla` — FAQ of the document over SLA.
+    """
+    faq: list[KbWarningPendingFaq] | None = None
+    """
+    Only on `faq_over_sla` — the FAQ over SLA (`since` = the oldest wait).
+    """
+    unmatched: list[KbWarningUnmatched] | None = None
+    """
+    Only on `audience_unmatched` — the group / role audience entries that are not in the directory (`since` is null).
+    """
+
+
+class KbWarningList(BaseModel):
+    day: date_aliased
+    items: list[KbWarningItem]
+    counts: dict[str, int]
+    unavailable: list[KbWarningKind]
+    """
+    Kinds that could not be checked, see `KbWarningCounts.unavailable`. `[]` when every kind asked for was checked.
     """
 
 

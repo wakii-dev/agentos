@@ -94,7 +94,7 @@ def test_the_workflow_is_hr_12d_of_the_bhxh_worker_in_both_tenants_chat_only():
     pack, wf = _pack(), _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
     assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == (
-        "1.1.0", "published", WF)  # 1.1.0: AB TL / ON like 12c v8 (#2002)
+        "1.1.1", "published", WF)
     assert wf["triggers"] == [{"kind": "chat"}]
     assert wf["definition"]["form"] == {"columns": 2}
     assert wf["source_ref"] == "docs/specs/hr-12d-bhxh-increase-maternity-return.html"

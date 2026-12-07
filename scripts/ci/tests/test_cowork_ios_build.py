@@ -155,6 +155,9 @@ def profile(channel: str = "ci", **over) -> dict:
     return p
 
 
+# The app name per channel: ci carries a suffix (release-channels/ci.json product_name), prod none (#2748).
+NAMES = {"ci": "RAI Cowork CI", "prod": "RAI Cowork"}
+
 class Env:
     def __init__(self, tmp: Path):
         self.repo = tmp / "repo"
@@ -164,7 +167,11 @@ class Env:
         (self.stub / "bin").mkdir(parents=True)
         shutil.copy2(ROOT / SCRIPT, self.repo / SCRIPT)
         shutil.copy2(ROOT / "scripts/ci/cowork-env.sh", self.repo / "scripts/ci/cowork-env.sh")
-        (self.repo / "apps/cowork/src-tauri/tauri.conf.json").write_text(json.dumps({"version": "0.1.23"}))
+        shutil.copy2(ROOT / "scripts/cowork-product-name.sh", self.repo / "scripts/cowork-product-name.sh")
+        (self.repo / "apps/cowork/release-channels").mkdir(parents=True, exist_ok=True)
+        (self.repo / "apps/cowork/release-channels/ci.json").write_text(json.dumps({"product_name": "RAI Cowork CI"}))
+        (self.repo / "apps/cowork/src-tauri/tauri.conf.json").write_text(
+            json.dumps({"version": "0.1.23", "productName": "RAI Cowork"}))
         stubs = {"security": STUB_SECURITY, "plutil": STUB_PLUTIL, "rustup": STUB_RUSTUP, "npx": STUB_NPX,
                  "codesign": STUB_CODESIGN, "npm": STUB_NPM, "fastlane": STUB_FASTLANE, "xcodegen": STUB_XCODEGEN,
                  "unzip": STUB_UNZIP}
@@ -259,7 +266,7 @@ def test_build_signs_with_match_and_writes_the_ipa(env: Env, channel: str) -> No
     assert init["argv"][:3] == ["tauri", "ios", "init"] and "--skip-targets-install" in init["argv"]
     assert build["argv"][:3] == ["tauri", "ios", "build"] and "--build-number" not in build["argv"]
     for call in (init, build):
-        assert call["config"] == {"identifier": bundle, "build": {"beforeBuildCommand": ""},
+        assert call["config"] == {"productName": NAMES[channel], "identifier": bundle, "build": {"beforeBuildCommand": ""},
                                   "bundle": {"iOS": {"developmentTeam": TEAM, "bundleVersion": "57"}}}
     # Manual signing in the regenerated project and the export options tauri does not write without env signing.
     pbx = build["pbxproj"]

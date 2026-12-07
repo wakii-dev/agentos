@@ -70,14 +70,17 @@ elif a[:2] == ["tauri", "build"]:
     if os.environ.get("STUB_BUILD_FAIL"):
         sys.exit(3)
     ver = json.load(open("src-tauri/tauri.conf.json"))["version"]
-    ov = json.load(open(a[a.index("--config") + 1]))["plugins"]["updater"]["pubkey"]
+    cfg = json.load(open(a[a.index("--config") + 1]))
+    ov = cfg["plugins"]["updater"]["pubkey"]
+    name = cfg.get("productName") or json.load(open("src-tauri/tauri.conf.json"))["productName"]  # what tauri bundles under
     log.write("build key_is_throwaway=%s pubkey_is_throwaway=%s channel=%s\\n" % (
         os.environ.get("TAURI_SIGNING_PRIVATE_KEY", "").endswith("build.key"), ov == msfake.pub_b64("AAAAAAAAAAAAAAAA"),
         os.environ.get("COWORK_RELEASE_CHANNEL")))
-    mac = "src-tauri/target/release/bundle/macos"; os.makedirs(mac + "/RAI Cowork.app", exist_ok=True)
-    open(mac + "/RAI Cowork.app.tar.gz", "wb").write(b"bundle-" + ver.encode()); open(mac + "/RAI Cowork.app.tar.gz.sig", "w").write("tmp")
+    log.write("build product_name=%s\\n" % name)
+    mac = "src-tauri/target/release/bundle/macos"; os.makedirs(f"{mac}/{name}.app", exist_ok=True)
+    open(f"{mac}/{name}.app.tar.gz", "wb").write(b"bundle-" + ver.encode()); open(f"{mac}/{name}.app.tar.gz.sig", "w").write("tmp")
     os.makedirs("src-tauri/target/release/bundle/dmg", exist_ok=True)
-    open(f"src-tauri/target/release/bundle/dmg/RAI Cowork_{ver}_aarch64.dmg", "wb").write(b"dmg-" + ver.encode())
+    open(f"src-tauri/target/release/bundle/dmg/{name}_{ver}_aarch64.dmg", "wb").write(b"dmg-" + ver.encode())
 """
 )
 MINISIGN = (
@@ -167,6 +170,7 @@ class Ctx:
             (self.repo / d).mkdir(parents=True)
             (self.repo / d / ".keep").write_text("")
         shutil.copy2(SCRIPT, self.repo / "scripts/cowork-release.sh")
+        shutil.copy2(SCRIPT.parent / "cowork-product-name.sh", self.repo / "scripts/cowork-product-name.sh")
         (app / "package.json").write_text(json.dumps({"name": "cowork-webview", "version": v}, indent=2) + "\n")
         lock = {"name": "cowork-webview", "version": v, "lockfileVersion": 3, "packages": {"": {"name": "cowork-webview", "version": v}}}
         conf = {"productName": "RAI Cowork", "version": v, "bundle": {"active": True, "createUpdaterArtifacts": True}, "plugins": {"updater": {}}}
@@ -190,7 +194,7 @@ class Ctx:
             f.write_text(f.read_text().replace(self.version(), v) if rel.endswith("conf.json") else f.read_text().replace("0.1.22", v))
 
     def channel(self, kid: str, base: str) -> None:
-        ch = {"name": "ci", "core_base_url": f"{HOST}/api", "oidc_issuer": f"{HOST}/realms/r", "updater_pubkey": pub_b64(kid),
+        ch = {"name": "ci", "product_name": "RAI Cowork CI", "core_base_url": f"{HOST}/api", "oidc_issuer": f"{HOST}/realms/r", "updater_pubkey": pub_b64(kid),
               "updater_endpoint": f"{HOST}/{base}/{{{{target}}}}-{{{{arch}}}}/latest.json"}
         (self.repo / "apps/cowork/release-channels/ci.json").write_text(json.dumps(ch))
 
@@ -339,6 +343,12 @@ def test_build_only_refuses_a_channel_key_before_doing_anything(ctx: Ctx) -> Non
         "channel_key_in_build_job",
     )
     assert ctx.log() == "" and not ctx.out.exists()
+
+
+def test_the_ci_build_carries_the_channel_app_name(ctx: Ctx) -> None:
+    # Red if the ci .app is not built + found as "RAI Cowork CI" (release-channels/ci.json product_name, #2748).
+    assert ctx.build().name == "rai-cowork-0.1.22-aarch64.app.tar.gz"
+    assert "build product_name=RAI Cowork CI" in ctx.log_path.read_text()
 
 
 def test_build_only_output_and_manifest(ctx: Ctx) -> None:

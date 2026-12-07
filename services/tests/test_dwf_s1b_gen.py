@@ -198,15 +198,20 @@ def test_pilot_workflows_need_no_new_definition_and_have_no_partial_step():
     assert len(seen) == 11 and bad == []
 
 
-def test_pilot_notify_and_split_rows_are_platform_steps_in_order():
-    by_code = dict(_pilot())
-    notify = [s for s in by_code["INC-13.1"] if s["type"] == "activity"]
-    assert [(s["id"], s["activity"], s["config"]) for s in notify] == [
-        ("s02_notify", "notify_send", NOTIFY_CONFIG)]
-    for code, steps in by_code.items():
+def test_pilot_split_rows_are_platform_steps_in_order():
+    # The INC-13.1 notification was removed when the workflow moved to W2 (#2293).
+    for code, steps in _pilot():
         ids = [s["id"] for s in steps]
-        for prev, step in zip(steps, steps[1:]):
-            assert step["depends_on"] == [prev["id"]], (code, step["id"])
-        parts = [re.search(r"#(\d+)(?:\.(\d+))?$", s["source_ref"]).groups() for s in steps]
-        assert parts == sorted(parts, key=lambda p: (int(p[0]), int(p[1] or 0))), code
+        # in order: a step waits only on earlier steps (an authored check such as W1-01's
+        # s08 confirmation fans in, #1774); the template rows keep the sheet's order
+        for i, step in enumerate(steps[1:], 1):
+            assert step["depends_on"] and set(step["depends_on"]) <= set(ids[:i]), (
+                code, step["id"])
+        parts = [re.search(r"#(\d+)(?:\.(\d+))?$", s["source_ref"]).groups()
+                 for s in steps if s.get("source_ref")]
+        # a split row keeps its parts in order (7.1 → 7.2 → 7.3); whole rows may be reordered
+        # by authored data flow (W1-01 routes, 7.1/7.2, before the evaluator, 3)
+        for row in {p[0] for p in parts}:
+            minors = [int(p[1] or 0) for p in parts if p[0] == row]
+            assert minors == sorted(minors), (code, row)
         assert len(ids) == len(set(ids)), code

@@ -154,6 +154,107 @@
       "fixture_by_argument": null,
       "fixture_overrides": {}
     },
-    {"name": "download_file", "description": "Tải tệp mà một công cụ của hệ thống này trả về dưới dạng tham chiếu (ref): nội dung base64, kiểu tệp, kích thước. Chỉ đọc.", "effects": "read", "delegation_level": "L0", "idempotency": "none", "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true}, "serves_files": true, "input_schema": {"type": "object", "required": ["ref"], "additionalProperties": false, "properties": {"ref": {"type": "string", "minLength": 1, "maxLength": 1024}}}, "output_schema": {"type": "object", "required": ["content_base64", "content_type", "size_bytes"], "additionalProperties": false, "properties": {"content_base64": {"type": "string"}, "content_type": {"type": "string", "minLength": 1}, "size_bytes": {"type": "integer", "minimum": 0}}}, "fixtures": {"default": {"content_base64": "", "content_type": "text/plain", "size_bytes": 0}}, "fixture_by_argument": null, "fixture_overrides": {}}
+    {"name": "download_file", "description": "Tải tệp mà một công cụ của hệ thống này trả về dưới dạng tham chiếu (ref): nội dung base64, kiểu tệp, kích thước. Chỉ đọc.", "effects": "read", "delegation_level": "L0", "idempotency": "none", "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true}, "serves_files": true, "input_schema": {"type": "object", "required": ["ref"], "additionalProperties": false, "properties": {"ref": {"type": "string", "minLength": 1, "maxLength": 1024}}}, "output_schema": {"type": "object", "required": ["content_base64", "content_type", "size_bytes"], "additionalProperties": false, "properties": {"content_base64": {"type": "string"}, "content_type": {"type": "string", "minLength": 1}, "size_bytes": {"type": "integer", "minimum": 0}}}, "fixtures": {"default": {"content_base64": "", "content_type": "text/plain", "size_bytes": 0}}, "fixture_by_argument": null, "fixture_overrides": {}},
+    {
+      "name": "send_tracked_mail",
+      "description": "Gửi mail bằng draft gắn mã gửi để hỗ trợ đối soát.",
+      "effects": "write",
+      "delegation_level": "L2",
+      "idempotency": "run_step",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "dispatch_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1
+          },
+          "body_ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "cc": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "dispatch_id",
+          "to",
+          "subject",
+          "body_ref"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["sent", "failed", "pending", "not_found"]
+          },
+          "mailbox": {
+            "type": "string",
+            "minLength": 1
+          },
+          "conversation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "internet_message_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sent_at": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "fixtures": {
+        "default": {
+          "status": "sent",
+          "mailbox": "mock-mailbox",
+          "conversation_id": "MOCK-THREAD",
+          "internet_message_id": "<mock-sent@example.invalid>",
+          "message_id": "MOCK-SENT",
+          "sent_at": "2026-12-01T00:00:00+00:00"
+        }
+      }
+    }
   ]
 }

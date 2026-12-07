@@ -324,3 +324,36 @@ def test_the_script_never_traces() -> None:
     assert not any("--storepass" in ln and "env:" not in ln for ln in code), (
         "the PIN must never reach argv"
     )
+
+
+# ── #2462 T-9: one script for the ci and prod jobs ──────────────────────────────────────────────────────────
+def test_prod_channel_is_baked_in_and_recorded_with_the_build_number(win: Win) -> None:
+    # Red if --channel is ignored: the prod job would ship an installer wired to the ci backend.
+    r = win.run("--channel", "prod", "--unsigned", BUILD_NUMBER="57", COWORK_RELEASE_CHANNEL="prod")
+    assert r.returncode == 0, r.stderr + r.stdout
+    m = json.loads(Path(win.ctx.tmp / "out-win/rai-cowork-0.1.22-x64-setup.exe.manifest.json").read_text())
+    assert m["channel"] == "prod" and m["build_number"] == 57
+    assert "--bundles nsis channel=prod" in win.ctx.log()
+
+
+def test_no_build_number_outside_jenkins_is_null(win: Win) -> None:
+    r = win.run("--unsigned")
+    assert r.returncode == 0, r.stderr
+    m = json.loads(Path(win.ctx.tmp / "out-win/rai-cowork-0.1.22-x64-setup.exe.manifest.json").read_text())
+    assert m["build_number"] is None
+
+
+@pytest.mark.parametrize("args, env, code", [
+    (("--channel", "uat"), {}, "build_channel_invalid"),
+    (("--channel",), {}, "build_channel_invalid"),
+    (("--channel", "ci"), {"COWORK_RELEASE_CHANNEL": "prod"}, "build_channel_mismatch"),
+])
+def test_channel_must_be_ci_or_prod_and_match_the_job(win: Win, args: tuple, env: dict, code: str) -> None:
+    fails(win.run(*args, "--unsigned", **env), code)
+    assert "npx" not in win.ctx.log()
+
+
+def test_the_pin_error_names_the_one_shared_credential(win: Win) -> None:
+    r = win.run("--channel", "prod")
+    fails(r, "windows_token_pin_missing")
+    assert "cowork-windows-token-pin-ci" in r.stderr  # prod job too: one PIN, one credential

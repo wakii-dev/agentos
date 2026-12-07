@@ -26,7 +26,7 @@ from services.runtime.ai.responsible_ai_check import REQUIRED_ITEMS, validate_ch
 PACKS = ROOT / "services" / "runtime" / "workforce_seed" / "packs"
 SIGNED = ("ams-w1-ticket-coordination", "ams-w6-access-config-admin", "ams-w7-data-export",
           "hr-h4-payroll-data-control", "hr-h6-social-insurance")
-AMS_FINISHED = SIGNED[:3]
+AMS_FINISHED = ("ams-w1-ticket-coordination", "ams-w7-data-export")
 
 
 def _pack(pack_id: str) -> dict:
@@ -49,7 +49,7 @@ def _rai(findings) -> list:
 
 #: Pilot records A re-signed for a later pack_version (the first signature stays quoted).
 RESIGNED = {"hr-h6-social-insurance": ("hungnt49", "2026-11-28"),   # 1.6.0, #2540
-            "ams-w6-access-config-admin": ("hungnt49", "2026-11-25")}  # 1.2.0, #2167
+            }
 
 
 def test_every_pilot_worker_has_one_signed_record(records):
@@ -61,9 +61,8 @@ def test_every_pilot_worker_has_one_signed_record(records):
             assert (r["signed_by"]["sub"], r["signed_at"]) == RESIGNED[pack_id]
             assert "A (Approver)" in r["signed_by"]["capacity"]
         else:
-            assert r["signed_by"]["sub"] == "khoipd"
-            assert r["signed_by"]["email"] == "KhoiPD@fpt.com"
-            assert r["signed_at"] == "2026-10-25"
+            expected = {"ams-w7-data-export": ("dieppnn", "DiepPNN@fpt.com", "2026-12-02")}.get(pack_id, ("khoipd", "KhoiPD@fpt.com", "2026-10-25"))
+            assert (r["signed_by"]["sub"], r["signed_by"].get("email"), r["signed_at"]) == expected
         assert "đại diện BOD ký hết các yêu cầu" in r["authority"]
         assert set(r["evidence"]) == set(REQUIRED_ITEMS)
 

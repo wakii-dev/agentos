@@ -11,9 +11,11 @@
  *   keeps no password. A step counter follows `record_progress`.
  * * **Trang web Cowork được phép đọc** — the sites the person let Cowork read,
  *   each one revocable (`SiteGrantsSection`).
- * * **Tôi đã đăng nhập** — resume a shift that stopped for an OTP. The button
- *   appears when the host raises a notice, and stays available in the waiting
- *   list after the notification is gone, because the notification is easy to
+ * * **Ca làm đang chờ anh chị** — a shift stopped on this machine. Each row says
+ *   why in words and offers what fixes THAT reason (`waitingAction`): "Tôi đã
+ *   đăng nhập" for an OTP, the Portal's Thiết bị page for a missing folder grant,
+ *   no retry at all for a reason the server would refuse to re-queue. The list
+ *   stays after the notification is gone, because the notification is easy to
  *   miss.
  *
  * Everything it knows comes from the host: no token, no path, no URL of the
@@ -34,16 +36,21 @@ import {
   deviceUnlink,
   onDeviceEvent,
   onDeviceNotice,
+  portalOpen,
 } from "../ipc";
 import {
+  type WaitingAction,
   type WaitingJob,
   describeDevice,
   describeDeviceDetail,
+  describeLastError,
   describeWaiting,
   readWaitingJobs,
+  waitingAction,
 } from "../machine";
 import type { RecordRequest } from "../recordRequest";
 import { ExtensionSetupCard } from "./ExtensionSetupCard";
+import { QueueCard } from "./QueueCard";
 import { RecordCard } from "./RecordCard";
 import { SiteGrantsSection } from "./SiteGrantsSection";
 import { useRecording } from "./useRecording";
@@ -107,6 +114,23 @@ export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenR
       setNote("Đã báo hệ thống chạy tiếp ca làm.");
     });
 
+  /** The buttons of one waiting row (or of the notice when no row is listed yet). */
+  const actions = (jobId: string, action: WaitingAction, testid: string) => (
+    <>
+      {action.portal && (
+        <Button variant="ghost" className="px-3 py-1 text-xs" data-testid={`${testid}-portal`}
+          onClick={() => void portalOpen(action.portal?.path ?? "/").catch((e: unknown) => setError(String(e)))}>
+          {action.portal.label}
+        </Button>
+      )}
+      {action.resume && (
+        <Button className="px-3 py-1 text-xs" data-testid={testid} disabled={busy} onClick={() => resume(jobId)}>
+          {action.resume}
+        </Button>
+      )}
+    </>
+  );
+
   if (!status) {
     return (
       <Card>
@@ -155,10 +179,20 @@ export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenR
         </div>
         {status.last_error && (
           <p className="mt-3 text-xs text-status-warn" data-testid="device-last-error">
-            Lần kết nối gần nhất lỗi: {status.last_error}
+            Lần kết nối gần nhất lỗi: {describeLastError(status.last_error)}
           </p>
         )}
       </Card>
+
+      {/* What the machine is doing and what waits for its browser; empty ⇒ not drawn. */}
+      {status.linked && (
+        <QueueCard
+          onError={setError}
+          onContinued={(jobId) =>
+            setNotice((current) => (current?.job_id === jobId ? null : current))
+          }
+        />
+      )}
 
       {/* Gone by itself once the loaded extension connects (extension = true). */}
       {status.local_runtime && !status.extension && <ExtensionSetupCard />}
@@ -183,39 +217,38 @@ export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenR
             </p>
           )}
           <ul className="mt-3 flex flex-col gap-2">
-            {waiting.map((job) => (
-              <li
-                key={job.job_id}
-                data-testid={`waiting-${job.job_id}`}
-                className="flex items-center justify-between gap-3 rounded-xl border border-line bg-card-2 px-3 py-2"
-              >
-                <span className="text-xs text-muted">{describeWaiting(job)}</span>
-                {job.run_id && onOpenRun && (
-                  <Button variant="ghost" className="px-3 py-1 text-xs" data-testid={`waiting-run-${job.job_id}`}
-                    onClick={() => onOpenRun(job.run_id as string)}>
-                    Xem lượt chạy
-                  </Button>
-                )}
-                <Button
-                  className="px-3 py-1 text-xs"
-                  data-testid={`waiting-retry-${job.job_id}`}
-                  disabled={busy}
-                  onClick={() => resume(job.job_id)}
+            {waiting.map((job) => {
+              const action = waitingAction(job);
+              return (
+                <li
+                  key={job.job_id}
+                  data-testid={`waiting-${job.job_id}`}
+                  className="flex flex-col gap-2 rounded-xl border border-line bg-card-2 px-3 py-2"
                 >
-                  Tôi đã đăng nhập
-                </Button>
-              </li>
-            ))}
+                  <span className="text-xs font-medium text-ink">{describeWaiting(job)}</span>
+                  {action.hint && (
+                    <span className="text-xs text-muted" data-testid={`waiting-hint-${job.job_id}`}>{action.hint}</span>
+                  )}
+                  <div className="flex flex-wrap justify-end gap-2">
+                    {job.run_id && onOpenRun && (
+                      <Button variant="ghost" className="px-3 py-1 text-xs" data-testid={`waiting-run-${job.job_id}`}
+                        onClick={() => onOpenRun(job.run_id as string)}>
+                        Xem lượt chạy
+                      </Button>
+                    )}
+                    {actions(job.job_id, action, `waiting-retry-${job.job_id}`)}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
-          {notice && waiting.length === 0 && (
-            <Button
-              className="mt-3 px-3 py-1 text-xs"
-              data-testid="notice-retry"
-              disabled={busy}
-              onClick={() => resume(notice.job_id)}
-            >
-              Tôi đã đăng nhập
-            </Button>
+          {/* A job still stopped on a code is RUNNING, not parked: "Tôi đã nhập
+              xong" is on its row in "Việc trên máy này", and a retry now would be
+              refused. The retry button is for a shift that has been parked. */}
+          {notice && waiting.length === 0 && notice.reason !== "manual_input_waiting" && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {actions(notice.job_id, waitingAction({ job_id: notice.job_id, degrade_reason: notice.reason }), "notice-retry")}
+            </div>
           )}
         </Card>
       )}

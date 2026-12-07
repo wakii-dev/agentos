@@ -108,6 +108,9 @@ def branch(monkeypatch, pats):
     flagged: list[tuple[int, str]] = []
     monkeypatch.setattr(mcp_external_call, "run_definition", lambda conn, run_id: ({}, None))
     monkeypatch.setattr(policy, "current_policy", lambda conn, **k: dict(POLICY))
+    monkeypatch.setattr(policy, "initiator_may_decide", lambda *a, **k: False)
+    from services.runtime.tools import mcp_credentials_resolve
+    monkeypatch.setattr(mcp_credentials_resolve, "usage_strategies", lambda *a, **k: {})
     monkeypatch.setattr(policy, "step_fingerprint", lambda d, s: "fp")
     monkeypatch.setattr(rules, "step_refusal", lambda d, s: None)
     monkeypatch.setattr(rules, "_approver_pat_servers", lambda conn, **k: [])

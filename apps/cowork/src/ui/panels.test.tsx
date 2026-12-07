@@ -40,7 +40,7 @@ const ipc = vi.hoisted(() => ({
   deviceLink: vi.fn(),
   deviceUnlink: vi.fn(),
   deviceJobsWaiting: vi.fn(),
-  deviceJobRetry: vi.fn(),
+  deviceJobRetry: vi.fn(), deviceJobContinue: vi.fn(), deviceQueue: vi.fn(() => Promise.resolve({ items: [] })),
   recordStart: vi.fn(),
   recordStop: vi.fn(),
   recordSave: vi.fn(),

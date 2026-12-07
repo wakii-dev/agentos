@@ -47,6 +47,13 @@ NOTE_KEEP_MON = "\n\nKết luận không cần chuyển đội dự án: giữ n
 NOTE_MON_CHANGED = "\n\nKết luận không cần chuyển đội dự án: Monitor đã đổi lúc chờ duyệt nên giữ nguyên Assignee và trạng thái."
 NOTE_BAD_PAYLOAD = "\n\nKết luận không cần chuyển đội dự án: dữ liệu đọc lại chưa rõ nên giữ nguyên Assignee và trạng thái."
 
+
+
+def _no_jira_note(comment: str) -> bool:
+    """#2774 (TADS-68366): the Jira comment carries no «Kết luận không cần chuyển đội dự án» note."""
+    return bool(comment) and "Kết luận không cần chuyển đội dự án" not in comment
+
+
 CASE_UC = "uc_unassigned_ams_monitor_takes_conclusion_lane"
 CASE_NC = "no_conclusion_monitor_lane_2517"
 CASE_PL = "conclusion_run_uses_auto_approvable_card"
@@ -58,11 +65,11 @@ NEW_GOLDENS_2587 = (
     "no_conclusion_reopen_dev_old_kept_2587",
 )
 EXPECTED_FINGERPRINTS = {
-    "s05_approval": "14bf68bcc7a4b3be0163463d17b92e761108904620c03e9a53c6fcdfe7163307",
-    "s05h_chat_approval": "6abab7cbcbe8ead17b199e82ab6fcecfb5ab2c23feeee7b668288517943fcd06",
-    "s05t_confirm_approval": "402b620b90fce4339500256509b5a04082470cde77d66358541d369961caeea0",
-    "s05a_assign_approval": "a2464fbd0f6477bf99256e262a04816d6ab58cfa9fce4f5b27b725c98c72d46e",
-    "s05c_conclusion_approval": "6ba90f7cb6b4c6c3e752a627c4ef4f6087381cebfa70241b81c66e1411c35bd3",  # #2704: summary + proof_note, on_reject + ask
+    "s05_approval": "f610d67b76458c5856ef66190c4d66cd7904c16e6bed08c121791fc881d20c54",
+    "s05h_chat_approval": "69f6a303e84b98daff4bacbfe07eb5ba2237deabb45d2368dc92cf1e8b27b239",
+    "s05t_confirm_approval": "7c319a52c9eac315a26c6f0d6e0a2e6201150ae7eac15aaffd46b95f9447d456",
+    "s05a_assign_approval": "9269b2610e308f2f2113b9926ab966034c3248e0d6e9fe2fca4f3766d199a6c8",
+    "s05c_conclusion_approval": "8b0af491fa3a0aa7733e30ec5ac9ba1dbe54f77a539dbfca4c411286af2376f6",  # #2704: summary + proof_note, on_reject + ask
 }
 
 
@@ -180,7 +187,7 @@ def test_empty_assignee_assigns_monitor_for_both_null_and_aegis_omitted(
     if case_id == CASE_NC:
         assert engine._comment(writes) == DEFAULT_LINE
     else:
-        assert engine._comment(writes).endswith(NOTE_ASSIGN)
+        assert _no_jira_note(engine._comment(writes))  # #2774: NOTE_ASSIGN stays on AgentOS, not on Jira
 
 
 @pytest.mark.parametrize("status", ["0. OPEN", "8. Re-Open"])
@@ -197,7 +204,7 @@ def test_existing_assignee_kept_on_open_and_reopen_for_uc_and_no_conclusion(
     else:
         assert [t for t, _ in writes] == ["jira_add_comment", "jira_update_issue"]
         assert "assignee" not in engine._sent(writes, "jira_update_issue")["fields"]
-        assert engine._comment(writes).endswith(NOTE_KEEP)
+        assert _no_jira_note(engine._comment(writes))  # #2774: NOTE_KEEP stays on AgentOS, not on Jira
         assert "giao AMS (Monitor) theo dõi" not in engine._comment(writes)
 
 
@@ -218,7 +225,7 @@ def test_mid_wait_assignee_assigned_drops_assignee_and_preserves_comment_rules(
     else:
         assert [t for t, _ in writes] == ["jira_add_comment", "jira_update_issue"]
         assert "assignee" not in engine._sent(writes, "jira_update_issue")["fields"]
-        assert engine._comment(writes).endswith(NOTE_KEEP)
+        assert _no_jira_note(engine._comment(writes))  # #2774: NOTE_KEEP stays on AgentOS, not on Jira
         assert "giao AMS (Monitor) theo dõi" not in engine._comment(writes)
 
 
@@ -256,7 +263,7 @@ def test_mid_wait_monitor_change_drops_assignee_never_substitutes_m2(
         assert [t for t, _ in writes] == ["jira_add_comment", "jira_update_issue"]
         fields = engine._sent(writes, "jira_update_issue")["fields"]
         assert "assignee" not in fields
-        assert engine._comment(writes).endswith(NOTE_MON_CHANGED)
+        assert _no_jira_note(engine._comment(writes))  # #2774: NOTE_MON_CHANGED stays on AgentOS, not on Jira
 
 
 @pytest.mark.parametrize("case_id", [CASE_UC, CASE_NC], ids=["uc_unassigned", "no_conclusion"])
@@ -270,7 +277,7 @@ def test_mid_wait_status_leaves_open_drops_assignee(definitions, tmp_path, monke
         assert engine._comment(writes) == DEFAULT_LINE
     else:
         assert "assignee" not in engine._sent(writes, "jira_update_issue")["fields"]
-        assert engine._comment(writes).endswith(NOTE_KEEP)
+        assert _no_jira_note(engine._comment(writes))  # #2774: NOTE_KEEP stays on AgentOS, not on Jira
 
 
 def test_mid_wait_already_monitor_uses_monitor_note(definitions, tmp_path, monkeypatch):
@@ -279,7 +286,7 @@ def test_mid_wait_already_monitor_uses_monitor_note(definitions, tmp_path, monke
     writes, _, rc = _run_sequence(definitions, tmp_path, monkeypatch, CASE_UC, get_issue_seq=[before, after])
     assert rc == 0
     assert "assignee" not in engine._sent(writes, "jira_update_issue")["fields"]
-    assert engine._comment(writes).endswith(NOTE_KEEP_MON)
+    assert _no_jira_note(engine._comment(writes))  # #2774: NOTE_KEEP_MON stays on AgentOS, not on Jira
 
 
 # ── Group 5: s05cx_jira_get_issue@1.0.3 hard read failure ⇒ 0 Jira writes (ALL branches) ──
@@ -313,7 +320,7 @@ def test_consecutive_reruns_assign_then_keep_dev_and_idempotent_monitor(definiti
     issue_mon = {**_base_issue(CASE_UC), "assignee": "Monitor", "assignee_name": "70480"}
     w2b, _, rc2b = _run_sequence(definitions, tmp_path / "r2b", monkeypatch, CASE_UC, get_issue_seq=[issue_mon])
     assert rc2b == 0 and "assignee" not in engine._sent(w2b, "jira_update_issue")["fields"]
-    assert engine._comment(w2b).endswith(NOTE_KEEP_MON)
+    assert _no_jira_note(engine._comment(w2b))  # #2774: NOTE_KEEP_MON stays on AgentOS, not on Jira
 
 
 def test_inactive_assignee_kept_without_sending_assignee_key(definitions, tmp_path, monkeypatch):
@@ -404,7 +411,7 @@ def test_s05cz_real_derive_column_malformed_200_no_conclusion_none_and_resolver_
             assert len(items) == exp_items, (name, items)
             if name == "nc_bad_key" or (exp_why == "reread_invalid_payload" and not no_conc):
                 c_res = _resolve_value("${s05cz_actor.rows_derived.0.override_comment || s04e_comment_text.rows_derived.0.comment_body}", vars_, fail_loud=True)
-                assert c_res == (DEFAULT_LINE if no_conc else "BODY" + NOTE_BAD_PAYLOAD)
+                assert c_res == (DEFAULT_LINE if no_conc else "BODY")  # #2774: no NOTE_BAD_PAYLOAD on Jira
 
 
 def test_s02e_full_derivations_cover_all_branches():
@@ -476,7 +483,7 @@ def test_governance_invariants_fingerprints_preview_and_pack_lint():
     assert got_fps == EXPECTED_FINGERPRINTS
     assert steps["s05cx_jira_get_issue"]["skill_ref"] == {"skill_id": "mcp_jira_jira_get_issue", "version": "1.0.3"}
     assert defn["mcp_server_strategies"] == {"jira-files-write": "item_actor_pat", "jira-write": "item_actor_pat"}
-    assert _w1_02(pack)["version"] == json.loads(OVERLAY_PATH.read_text("utf-8"))["workflows"]["wf_ams_w1_02"]["version"] == "1.57.1"
+    assert _w1_02(pack)["version"] == json.loads(OVERLAY_PATH.read_text("utf-8"))["workflows"]["wf_ams_w1_02"]["version"] == "1.61.0"
 
     # All 90 expressions (#2589: +2 s04e, +2 s05cz) pass check_expr(strict_vocabulary=True) and stay <= 4000 chars
     total = 0

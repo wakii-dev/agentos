@@ -156,9 +156,20 @@ def _terminal_outputs(job: dict, *, expected_key: str) -> dict:
 
 def record_outcome(ctx: dict, store: Any, job: dict, *, run_id: str, tenant_id: str,
                    user_sub: str, expected_key: str,
-                   result_fields: list[str] | None = None) -> dict:
+                   result_fields: list[str] | None = None,
+                   origin: str | None = None) -> dict:
     """Validate the result, audit it, return the step's outputs. A form-submit job (R-8,
-    `result_fields` set) also returns the read-back, held to those fields."""
+    `result_fields` set) also returns the read-back, held to those fields.
+
+    Whatever a machine returns was read from a page someone outside wrote, so the
+    outputs carry the external-data label beside the flat keys (spec
+    cowork-untrusted-page-content R-1, same shape as `mcp_call._result`):
+    `provenance = external_untrusted`, `vendor = device:<origin>` (`device:unknown`
+    without an origin). Set LAST, so a read-back field of the same name never wins."""
+    from ..tools.mcp_provenance import (
+        DEVICE_VENDOR_PREFIX, EXTERNAL_UNTRUSTED, PROVENANCE_KEY, VENDOR_KEY,
+    )
+
     outputs = _terminal_outputs(job, expected_key=expected_key)
     if result_fields is not None:
         from .device_result import result_outputs
@@ -176,6 +187,9 @@ def record_outcome(ctx: dict, store: Any, job: dict, *, run_id: str, tenant_id: 
                      "result_fields": sorted(outputs["result"]) if "result" in outputs
                      else None})
         connection.commit()
+    outputs[PROVENANCE_KEY] = EXTERNAL_UNTRUSTED
+    where = origin.strip() if isinstance(origin, str) else ""
+    outputs[VENDOR_KEY] = f"{DEVICE_VENDOR_PREFIX}{where or 'unknown'}"
     return outputs
 
 

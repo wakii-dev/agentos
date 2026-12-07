@@ -58,3 +58,4 @@ from . import prior_run_table as _prior_run_table  # noqa: F401,E402
 from . import portal_session_api as _portal_session_api  # noqa: F401,E402
 
 from . import ticket_agent_comments as _ticket_agent_comments  # noqa: F401,E402
+from . import mail_flows as _mail_flows  # noqa: F401,E402

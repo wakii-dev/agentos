@@ -349,6 +349,8 @@ def test_smoke_runs_after_publish(code, stages):
 def test_out_of_scope_today(code):
     # The one App Center host both jobs share (spec OQ-28) is not a uat stage.
     rest = code.replace("http://app-center-be.lc.frt.local", "")
+    # #2462 T-9: the one Windows mention allowed is the guard refusing the Windows job's name (its own file ships it).
+    rest = re.sub(r"if \(\(env\.JOB_NAME \?: ''\)\.endsWith\('Windows-cowork-release-ci'\)\) \{.*?\n\s*\}", "", rest, flags=re.S)
     for word in ("uat", "prod", "windows", "Windows", "cowork-v"):
         assert not re.search(r"\b%s\b" % word, rest), "out of scope today: %s" % word
 

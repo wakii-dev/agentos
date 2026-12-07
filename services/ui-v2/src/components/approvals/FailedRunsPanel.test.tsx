@@ -19,6 +19,7 @@ const SYSTEM_ROW: FailedRunItem = {
   run_id: "run_f1", summary_code: "schema", summary_step: "s03a_get_order_history",
   summary_tool: "lc-rsa-order-read.getOrderHistory", hint_code: null, hint_system: null, hint_person: null,
   can_act: true, created_at: "2026-11-20T09:12:00Z", kind: "system",
+  rerun_count: 0, last_rerun_at: null, last_rerun_by: null,
 };
 const PAT_ROW: FailedRunItem = {
   ...SYSTEM_ROW, id: 8, item_key: "TADS-67160", workflow_name: "Điều phối ticket (W1-04)",
@@ -51,6 +52,19 @@ beforeEach(() => {
 });
 
 describe("FailedRunsPanel — dòng lỗi (R-4)", () => {
+  it("hiện số lần chạy lại, giờ và người bấm trên dòng chạy lại vẫn chưa qua", async () => {
+    vi.mocked(failedRunsApi.list).mockResolvedValue([
+      { ...SYSTEM_ROW, rerun_count: 2, last_rerun_at: "2026-12-04T09:12:00", last_rerun_by: "lead.ams" },
+      PAT_ROW,
+    ]);
+    renderPanel();
+    await screen.findAllByTestId("failed-run-row");
+    expect(within(rowOf("TADS-67321")).getByText(
+      "Đã chạy lại 2 lần (gần nhất 09:12 04/12, bởi lead.ams) — kết quả vẫn chưa qua",
+    )).toBeTruthy();
+    expect(within(rowOf("TADS-67160")).queryByText(/Đã chạy lại/)).toBeNull();
+  });
+
   it("mỗi dòng: mã ticket (link Jira), quy trình, câu tóm tắt ghép từ mã lỗi, chip loại lỗi", async () => {
     renderPanel();
     await screen.findAllByTestId("failed-run-row");

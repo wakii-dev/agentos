@@ -47,5 +47,5 @@ export function DocNeedsActionList() {
   if (w.isError) {
     return <ErrorNote message={faqErrorMessage(w.error, t(MSG.error))} />;
   }
-  return <WarningsList items={w.data?.items ?? []} />;
+  return <WarningsList items={w.data?.items ?? []} unavailable={w.data?.unavailable} />;
 }

@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Nhân viên số gửi mail — dùng chung cho nhiều quy trình</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+  .dg { width: 100%; height: auto; }
+  .dg rect.b { fill: var(--card); stroke: var(--line); stroke-width: 1.2; }
+  .dg rect.n { fill: var(--card); stroke: var(--ok); stroke-width: 1.5; }
+  .dg rect.c { fill: var(--card); stroke: var(--accent); stroke-width: 1.5; }
+  .dg rect.w { fill: var(--card); stroke: var(--warn); stroke-width: 1.5; }
+  .dg text { fill: var(--ink); font-size: 12px; font-family: inherit; }
+  .dg text.d { fill: var(--muted); font-size: 11px; }
+  .dg path { stroke: var(--muted); stroke-width: 1.4; fill: none; }
+  .dg path.dash { stroke-dasharray: 5 4; }
+  .new { color: var(--ok); font-weight: 600; font-size: 12px; }
+  .oq { color: var(--warn); font-weight: 600; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Nhân viên số gửi mail — dùng chung cho nhiều quy trình</h1>
+  <div class="sub">Spec slug <code>mail-worker</code> · Owner <code>owner@example.com</code> · Born 2026-12-04 · Issue #2617 · Người dùng đầu tiên: AMS SR-06.1 / SR-07.1 / SR-08.1 (spec <code>ams-sr-data-export</code> Phase 2)</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-04</td><td>Bản nháp đầu theo quyết định B (D1–D4): mail là nhân viên số dùng chung, kỹ năng dùng lại được; server MCP <code>mail</code> bọc Microsoft Graph Delegated, đi qua aegis. Mọi cơ chế đã đọc trên code nhánh <code>origin/ci</code> (f0bdf2f60); chỗ chưa có ghi «mới» hoặc đưa vào Open Questions.
+</td></tr>
+      <tr><td>2026-12-07</td><td>Rev 2 (#2765): khớp hợp đồng đã cài ở agentos!1095 (spec <a href="mail-send-and-reply-flows.html"><code>mail-send-and-reply-flows</code></a>) và review aegis!492. Ba tool <code>send_tracked_mail</code> / <code>get_mail_dispatch</code> / <code>list_mail_replies</code> thay <code>send_mail 1.1.0</code> / <code>list_replies</code>; ba route aegis, mỗi route một khoá (K5); hai flow, bảng <code>mail_sends</code> / <code>mail_pending</code> và đích thử đã có (R-1, R-8, R-10, R-11 ✅ ở !1095). Phần còn lại của spec này là <b>provider <code>mcp-mail</code></b>: Lớp 3, R-4…R-7, R-13…R-17. Chấm approve / reject bằng từ khoá (D3) không còn ở nhân viên số mail: OQ-11.
+        <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Vấn đề.</b> SR-06.1 / 07.1 / 08.1 cần gửi mail kèm tệp xin người duyệt dữ liệu approve, rồi đọc phản hồi để tiếp tục (approve ⇒ W1-02, không approve ⇒ W1-04). Hôm nay bước gửi mail là mock <code>mcp_mail_send_mail@1.0.0</code> và W7 dừng ở <code>s09_mail_send_slot</code> với review <code>mail_deferred</code> (AD-12). Các quy trình khác (HR, ecom) sẽ cần đúng việc này.</p>
+    <p><b>Đã chứng minh trên hộp thư thật (04/12).</b> Graph Delegated cho hộp thư <code>frt.oshin</code>: tạo nháp kèm tệp → gửi → đọc thư theo <code>conversationId</code> với <code>uniqueBody</code> → làm mới token bằng <code>refresh_token</code>; chạy được từ pod EKS CI. Năm key <code>m365_oshin_*</code> đã nằm trong Secret <code>agentos-infra/agentos-dev-eks-bootstrap</code> nhưng chưa pod nào đọc (handoff <code>docs/_handoff/ams-oshin-mail-integration-blocker.md</code> trên nhánh <code>origin/feat/2617-oshin-mail-handoff</code>).</p>
+    <p><b>Quyết định B (2026-12-04).</b></p>
+    <ul>
+      <li><b>D1</b> Mail là <b>nhân viên số dùng chung</b> («nhân viên số gửi mail»), nhiều quy trình dùng; kỹ năng của nó cũng dùng riêng được.</li>
+      <li><b>D2</b> (OQ-1 của spec AMS) <b>To</b> = người confirm trên ticket mà W7 đã xác định (BOD / từ Phó phòng); <b>CC</b> lấy từ cấu hình vận hành theo tenant — không nằm trong repo, không nằm trong bảng pack (<code>pack_tables.person_like</code> từ chối email).</li>
+      <li><b>D3</b> (OQ-2) quét phản hồi mỗi 15 phút; từ khoá approve / reject theo bảng; lẫn ⇒ «Cần xử lý» <code>mail_reply_unclear</code>; quá 3 ngày chưa có phản hồi ⇒ «Cần xử lý» <code>mail_reply_timeout</code>; chỉ phản hồi của chính người To mới tính.</li>
+      <li><b>D4</b> Backend là <b>server MCP <code>mail</code></b> do AgentOS chạy trên EKS dev (1 replica), bọc Graph Delegated; đăng ký trên aegis, cấp theo use case ở aegis Console. Nhân viên số không giữ secret Graph.</li>
+    </ul>
+    <p class="muted">Không nằm trong spec này: UAT / Prod (cần Redirect URI hoặc app riêng, kết nối lại một lần có MFA); đổi client secret và mật khẩu hộp thư (việc vận hành đã ghi ở handoff); «Kết nối của tôi» (<code>routes_vendor_oauth.py</code>, chặn bởi T-10).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Nhân viên số dùng chung.</b> Một pack <code>ho_shared</code> (tenant <code>fptshop</code>, <code>long_chau</code>) với hai quy trình: «xin duyệt bằng mail» và «quét phản hồi». Quy trình khác dùng bằng hand-off, không chép logic.</td>
+        <td>Pack qua <code>pack_lint</code> sạch; W7 hand-off sang quy trình xin duyệt (đích nằm ở pack khác) chạy golden; không có bản chép logic mail trong pack W7.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Tool gửi</b> <code>send_tracked_mail</code> (server <code>mail</code>, L2, ghi): <code>dispatch_id</code>, <code>to[]</code>, <code>subject</code>, <code>body_ref</code>, <code>attachments[]?</code> (ref nền tảng), <code>cc[]?</code> (địa chỉ CC do use case truyền); trả <code>status</code> + <code>message_id</code>, <code>mailbox</code>, <code>conversation_id</code>, <code>internet_message_id</code>, <code>sent_at</code> khi <code>sent</code>. Hợp đồng là <code>tools/mcp_mock/fixtures/mail.json</code>.</td>
+        <td>Test catalog: <code>catalog.json</code> của server trùng byte với fixture; <code>tools/list</code> trên <code>/mcp/send</code> chỉ có tool này; thiếu <code>to</code> ⇒ <code>invalid_arguments</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Tool đọc</b>: <code>get_mail_dispatch</code> (server <code>mail-dispatch</code>, L0) trả <code>status</code> ∈ <code>sent | failed | pending | not_found</code> theo <code>dispatch_id</code>; <code>list_mail_replies</code> (server <code>mail-replies</code>, L0) vào <code>mailbox</code>, <code>conversation_id</code>, <code>since</code>, <code>until</code>, <code>cursor?</code>, ra <code>messages[{id, sender, received_at, in_reply_to?, references?, automatic?, reply_ref}]</code>, <code>cursor?</code>. Hợp đồng: <code>mail-dispatch.json</code>, <code>mail-replies.json</code>.</td>
+        <td>Test catalog trùng byte cho cả hai; <code>reply_ref</code> trỏ object trong kho của tenant, nội dung thư không nằm trong kết quả tool.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Server MCP <code>mcp-mail</code> thật</b> chạy trên EKS dev, 1 replica, service <code>mcp-mail.agentos.svc.cluster.local:8000</code>, bọc Graph Delegated. Ba đường <code>/mcp/send</code>, <code>/mcp/dispatch</code>, <code>/mcp/replies</code> khớp upstream của aegis!492. Gửi = tạo nháp gắn <code>dispatch_id</code> (kèm <code>fileAttachment</code>) rồi <code>/send</code>; đọc = <code>$filter=conversationId eq …</code>.</td>
+        <td>E2E dev EKS: gửi thư kèm tệp tới hộp thư thử, <code>get_mail_dispatch</code> trả <code>sent</code> với đủ id, đọc lại đúng phản hồi; <code>tools/list</code> mỗi đường khớp catalog của nó.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Một nơi ghi refresh token.</b> Graph xoay refresh token mỗi lần làm mới; đúng một tiến trình (server <code>mail</code>, 1 replica) giữ và ghi token mới; nhân viên số và pod khác không bao giờ thấy secret Graph.</td>
+        <td>Test: làm mới hai lần liên tiếp, token lần hai dùng token mới của lần một; mất quyền ghi ⇒ lỗi to, không gửi tiếp bằng token cũ; grep log/trace không có token.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Qua aegis, mỗi quyền một khoá.</b> Mỗi đường chỉ nhận đúng bearer của nó (<code>TOOL_KEY_MAIL</code>, <code>TOOL_KEY_MAIL_DISPATCH</code>, <code>TOOL_KEY_MAIL_REPLIES</code>, đọc từ file mount); sai khoá hoặc khoá của đường khác ⇒ 401. Use case chưa được cấp trên aegis Console ⇒ 403 ở aegis.</td>
+        <td>Test: mỗi đường từ chối không khoá, khoá sai và khoá của hai đường kia; E2E A0 (không token, token không ký) qua aegis bị chặn.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Giới hạn người nhận, hộp thư, tenant</b> (aegis K9). Hộp thư gửi do server giữ, tool không chọn được hộp thư khác. Người nhận (To và CC) chỉ được ở tên miền cấu hình của server, trên nền tảng là <code>fpt.com</code> (tham số <code>--allowed-domain</code>, bắt buộc ở chế độ thật): so khớp đúng phần sau <code>@</code>, không phân biệt hoa thường (<code>sub.fpt.com</code>, <code>fpt.com.vn</code> bị từ chối). CC do use case truyền qua <code>cc[]</code>, kỹ năng không quản lý CC (B 2026-12-07). <code>mailbox</code> của <code>list_mail_replies</code> phải là hộp thư của server.</td>
+        <td>Test: người nhận ngoài tên miền ⇒ <code>recipient_not_allowed</code>, không tạo nháp (cả To lẫn CC, gồm <code>x@sub.fpt.com</code>, <code>x@fpt.com.vn</code>); CC trong <code>cc[]</code> tới được nháp; <code>mailbox</code> lạ ⇒ <code>mailbox_not_allowed</code>; quét repo 0 địa chỉ thật.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><span class="muted">[Rev 2] Đã cài ở agentos!1095 theo spec <code>mail-send-and-reply-flows</code>; chấm từ khoá: OQ-11.</span> <b>Xin duyệt = gửi + ghi mục chờ.</b> Quy trình «xin duyệt bằng mail» (đầu vào: <code>to</code>, <code>cc</code>, <code>subject</code>, <code>body</code>, <code>attachments</code>, <code>callback_workflow</code>, <code>callback_inputs</code>) gửi mail rồi ghi một mục chờ gắn <code>message_id</code>, <code>conversation_id</code>, <code>to</code>, <code>sent_at</code>, callback.</td>
+        <td>Golden: gửi lỗi ⇒ không có mục chờ; gửi xong ⇒ đúng một mục chờ; chạy lại cùng đầu vào không gửi lần hai (idempotent theo khoá việc).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><span class="muted">[Rev 2] Đã cài ở agentos!1095 theo spec <code>mail-send-and-reply-flows</code>; chấm từ khoá: OQ-11.</span> <b>Quét mỗi 15 phút.</b> Với từng mục chờ: đọc phản hồi; chỉ phản hồi có <code>from</code> = người To mới tính; chấm approve / reject bằng bảng từ khoá <code>mail_reply_words</code>.</td>
+        <td>Golden: «đồng ý» ⇒ approve; «không đồng ý» ⇒ reject; có cả hai ⇒ <code>mail_reply_unclear</code>; không khớp từ nào ⇒ <code>mail_reply_unclear</code>; người khác trả lời ⇒ bỏ qua, mục vẫn chờ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><span class="muted">[Rev 2] Đã cài ở agentos!1095 theo spec <code>mail-send-and-reply-flows</code>; chấm từ khoá: OQ-11.</span> <b>Hết hạn 3 ngày.</b> Mục chờ không có phản hồi hợp lệ sau 3 ngày ⇒ «Cần xử lý» <code>mail_reply_timeout</code>, kèm tên ticket / khoá việc để người xử lý biết.</td>
+        <td>Golden: ngày thứ 3 ⇒ timeout; ngày thứ 2 ⇒ vẫn chờ. Mục đã kết luận không bị quét lại.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td><span class="muted">[Rev 2] Đã cài ở agentos!1095 theo spec <code>mail-send-and-reply-flows</code>; chấm từ khoá: OQ-11.</span> <b>Trả kết quả cho quy trình gọi</b> bằng hand-off tới <code>callback_workflow</code> với <code>verdict</code> (approve / reject), <code>mail_reply_text</code>, <code>message_id</code> và <code>callback_inputs</code>; đích nằm trong <code>allowed_targets</code>; khoá <code>item_key</code> = <code>message_id</code> nên quét lại không giao hai lần.</td>
+        <td>Golden: một hand-off đúng đầu vào cho mỗi mục; quét hai lần liên tiếp cho cùng kết quả (không giao đôi). Cách đích nằm trong danh sách được phép: xem OQ-3.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td><span class="muted">[Rev 2] Ngoài phạm vi #2765; làm sau khi provider chạy (T-7).</span> <b>W7 dùng nhân viên số này</b> (P2-3 của spec AMS): thay <code>s09_mail_send_slot</code> bằng hand-off «xin duyệt bằng mail»; quy trình tiếp nhận kết quả: approve ⇒ hand-off W1-02, reject / timeout / lẫn ⇒ W1-04 hoặc «Cần xử lý» theo R-9, R-10.</td>
+        <td>Golden W7 Phase 2: đúng một hand-off W1-02 khi approve, đúng một hand-off W1-04 khi reject, 0 hand-off khi unclear / timeout; bước <code>mail_deferred</code> được gỡ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-13</td><td><b>Mock mặc định, thật theo cờ.</b> Chạy offline luôn dùng mock <code>tools/mcp_mock/fixtures/mail.json</code>; Graph thật chỉ khi bật theo tenant (<code>m365_live</code>); bật mà thiếu cấu hình ⇒ lỗi, không rơi về mock.</td>
+        <td>Test cờ: tắt ⇒ mock; bật thiếu token ⇒ lỗi <code>config</code>; không đường nào gửi thật khi cờ tắt.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-14</td><td><b>Nối secret đúng đường chuẩn.</b> Năm key <code>m365_oshin_*</code> được pod server đọc qua <code>install-all.sh</code>; không tạo nơi lưu thứ hai; thiếu key thì dừng, không sinh ngẫu nhiên.</td>
+        <td><code>install-all.sh</code> chạy lại không đổi giá trị key có sẵn; thiếu key ⇒ dừng với lỗi rõ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-15</td><td><b>Không rò thông tin.</b> Nội dung thư và địa chỉ không vào log, trace, comment Jira; chỉ ghi <code>message_id</code>, số người nhận, mã kết quả.</td>
+        <td>Test log: gửi một thư, grep log server và run trace không thấy địa chỉ hay nội dung.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-16</td><td><b>Gửi đúng một lần theo <code>dispatch_id</code>.</b> Server ghi <code>dispatch_id</code> vào nháp trước khi gửi. Gọi lại với cùng <code>dispatch_id</code>: nháp đã gửi ⇒ trả <code>sent</code> không gửi lại; nháp còn chưa gửi ⇒ gửi chính nháp đó; chưa có nháp ⇒ tạo mới. <code>get_mail_dispatch</code> suy trạng thái từ hộp thư, không giữ sổ riêng.</td>
+        <td>Test với Graph giả: gọi <code>send_tracked_mail</code> hai lần cùng mã ⇒ đúng một lần <code>/send</code>; chết giữa tạo nháp và <code>/send</code> ⇒ lần sau gửi nháp cũ; bốn trạng thái của <code>get_mail_dispatch</code> mỗi trạng thái một test.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-17</td><td><b>Đo được.</b> <code>/metrics</code> có số lần gọi theo tool và kết quả, độ trễ và lỗi của từng lệnh Graph, số lần làm mới token.</td>
+        <td>Test: <code>/metrics</code> trả các series; lỗi Graph tăng đúng counter.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Sơ đồ 1 — Thành phần và luồng</h3>
+    <div class="diagram">
+      <svg class="dg" viewBox="0 0 880 470" role="img" aria-label="Quy trình gọi hand-off sang nhân viên số gửi mail, server MCP mail, aegis, Graph">
+        <defs><marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" style="fill:var(--muted);stroke:none"/></marker></defs>
+        <rect class="c" x="20" y="20" width="230" height="64" rx="10"/>
+        <text x="34" y="44">Quy trình gọi (vd W7 SR-06.1)</text><text class="d" x="34" y="62">đổi: hand-off thay s09_mail_send_slot</text>
+        <rect class="n" x="330" y="20" width="250" height="64" rx="10"/>
+        <text x="344" y="44">Xin duyệt bằng mail</text><text class="d" x="344" y="62">gửi + ghi mục chờ (nhân viên số mail)</text>
+        <rect class="n" x="330" y="150" width="250" height="64" rx="10"/>
+        <text x="344" y="174">Quét phản hồi · mỗi 15 phút</text><text class="d" x="344" y="192">đọc, chấm từ khoá, hết hạn 3 ngày</text>
+        <rect class="c" x="20" y="150" width="230" height="64" rx="10"/>
+        <text x="34" y="174">Quy trình nhận kết quả</text><text class="d" x="34" y="192">approve → W1-02 · reject → W1-04</text>
+        <rect class="w" x="660" y="20" width="200" height="64" rx="10"/>
+        <text x="674" y="44">Nơi giữ mục chờ</text><text class="d" x="674" y="62">bảng mail_pending — OQ-2</text>
+        <rect class="b" x="330" y="280" width="250" height="52" rx="10"/>
+        <text x="344" y="303">aegis (gateway)</text><text class="d" x="344" y="321">cấp theo use case ở Console</text>
+        <rect class="n" x="330" y="370" width="250" height="64" rx="10"/>
+        <text x="344" y="394">Server MCP mail (1 replica, EKS dev)</text><text class="d" x="344" y="412">giữ secret + refresh token, chỉ gửi tới fpt.com</text>
+        <rect class="b" x="660" y="380" width="200" height="44" rx="10"/>
+        <text x="674" y="406">Microsoft Graph · hộp thư bot</text>
+        <path d="M250 52 L330 52" marker-end="url(#ar)"/>
+        <path d="M580 52 L660 52" marker-end="url(#ar)" class="dash"/>
+        <path d="M455 84 L455 280" marker-end="url(#ar)"/>
+        <path d="M455 332 L455 370" marker-end="url(#ar)"/>
+        <path d="M580 402 L660 402" marker-end="url(#ar)"/>
+        <path d="M760 84 L580 160" marker-end="url(#ar)" class="dash"/>
+        <path d="M330 182 L250 182" marker-end="url(#ar)"/>
+        <path d="M400 214 L400 280" marker-end="url(#ar)"/>
+        <text class="d" x="466" y="190">tools/call list_replies</text>
+        <text class="d" x="466" y="140">send_mail</text>
+      </svg>
+      <div class="legend"><span class="l-ok">Mới</span><span class="l-accent">Đổi</span><span class="l-warn">Chưa chốt</span></div>
+    </div>
+
+    <h3>Lớp 1 — Hợp đồng tool (đã chốt ở agentos!1095)</h3>
+    <p>Ba fixture là nguồn hợp đồng duy nhất; server sao nguyên byte thành <code>catalog.json</code> của từng đường (khuôn loại 2 của <code>mcp-enabler</code>, test bắt lệch như <code>jira-confluence</code>).</p>
+    <table>
+      <tr><th>Server aegis · đường</th><th>Fixture</th><th>Tool</th><th>Khoá</th></tr>
+      <tr><td><code>mail</code> · <code>/mcp/send</code></td><td><code>tools/mcp_mock/fixtures/mail.json</code></td><td><code>send_tracked_mail</code> (L2, ghi)</td><td><code>TOOL_KEY_MAIL</code></td></tr>
+      <tr><td><code>mail-dispatch</code> · <code>/mcp/dispatch</code></td><td><code>mail-dispatch.json</code></td><td><code>get_mail_dispatch</code> (L0)</td><td><code>TOOL_KEY_MAIL_DISPATCH</code></td></tr>
+      <tr><td><code>mail-replies</code> · <code>/mcp/replies</code></td><td><code>mail-replies.json</code></td><td><code>list_mail_replies</code> (L0)</td><td><code>TOOL_KEY_MAIL_REPLIES</code></td></tr>
+    </table>
+    <p><code>mail.json</code> còn giữ các tool cũ (<code>search_messages</code>, <code>send_mail</code>, <code>download_file</code>) cho pack khác dùng mock; server thật chỉ phục vụ ba tool trên. <code>catalog.json</code> của đường <code>/mcp/send</code> vì vậy là tập con của <code>mail.json</code>: test so từng tool theo tên thay vì so cả file (AD-6).</p>
+
+    <h3>Lớp 2 — Nhân viên số dùng chung (pack <code>ho_shared</code>)</h3>
+    <p>Khuôn pack như <code>ams-w7-data-export.json</code>: khối <code>worker</code> (<code>worker_id</code> mới), <code>deployment.kind = ho_shared</code>, <code>tenants = [fptshop, long_chau]</code>, workflow viết bằng bản authoring + generator <code>scripts/pack_from_template.py</code>, không sửa tay pack sinh ra.</p>
+    <table>
+      <tr><th>Cơ chế</th><th>Kết quả đọc code</th></tr>
+      <tr><td>(a) Lịch quét</td><td><b>Có.</b> <code>triggers</code> của workflow nhận <code>{"kind": "schedule", "cron": …, "time_zone": …, "inputs": …}</code>; ví dụ <code>wf_ams_w1_03</code> (<code>"cron": "0 8-17 * * 1-6"</code>, <code>test_cron</code> <code>*/5 * * * *</code>), <code>wf_hr_16</code> (cron + đầu vào <code>run_date</code> kiểu <code>relative: "D"</code>). <code>arming.py:158-167</code> chọn <code>test_cron</code> chỉ ở môi trường thử. Quét mail dùng <code>*/15 * * * *</code> (giờ <code>Asia/Ho_Chi_Minh</code>) và đầu vào <code>run_date</code> để tính ngày. Có thêm trigger <code>ticket</code> (<code>interval_s</code>, <code>ticket_poll.py</code>) nhưng nó quét Jira/SSC, không áp cho mail.</td></tr>
+      <tr><td>(b) Nơi giữ mục chờ</td><td><b>Chưa có chỗ sẵn dùng.</b> Bảng pack chỉ đọc (và từ chối email — <code>pack_tables.person_like</code>); <code>dataset_sink</code> là kho dataset theo kỳ qua portal, khoá <code>natural_key + business_date</code>, không phải sổ việc đang chờ; <code>prior_run_table</code> chỉ đọc kết quả lượt chạy trước của chính quy trình; <code>run_spawns</code> (<code>triggers/spawn.py</code>) là sổ chống trùng của nền tảng, không để quy trình ghi. ⇒ OQ-2 (có phương án).</td></tr>
+      <tr><td>(c) Hand-off tới quy trình ở nhân viên số khác</td><td><b>Có.</b> <code>activities/handoff.py</code> (docstring dòng 28-35, <code>allowed_target</code> dòng 161): đích nằm ngoài pack mình vẫn được nếu có trong <code>allowed_targets</code>; id chuẩn của pack <code>ho_shared</code> khác được đổi thành bản của chính tenant (<code>triggers/targets.py:104 tenant_instance</code>). Lint <code>_pack_lint_workflow.py:152 check_handoffs</code> chấp nhận đích «của pack khác đã biết». <b>Đích lấy lúc chạy</b> (<code>${…}</code>, <code>handoff_compile.py:78</code>) bắt buộc kèm <code>allowed_targets</code> là danh sách id <b>viết cứng</b>; ngoài danh sách ⇒ <code>HandoffTargetNotAllowed</code>. Hệ quả: nhân viên số mail không thể nhận «bất kỳ» đích; mỗi quy trình nhận kết quả phải có tên trong danh sách. ⇒ OQ-3.</td></tr>
+      <tr><td>(d) Đầu vào đích</td><td>Đích kiểm đầu vào đã khai (<code>check_declared_inputs</code>; <code>handoff.py</code> bước 5): khoá không khai ⇒ từ chối. Vì vậy hợp đồng chung bắt mọi quy trình nhận kết quả <b>khai sẵn</b> <code>mail_verdict</code>, <code>mail_reply_text</code>, <code>mail_message_id</code> (kiểu chuỗi, không bắt buộc ở chat) cùng khoá <code>callback_inputs</code> của riêng nó.</td></tr>
+      <tr><td>(e) Chống giao đôi</td><td><code>item_key</code> = <code>message_id</code> ⇒ <code>live_handoff</code> (<code>handoff.py:236</code>) gộp lần giao lặp khi bản con đang chạy / đã xong. Nhờ đó quét lặp hoặc chết giữa chừng không tạo hai kết quả.</td></tr>
+    </table>
+
+    <h3>Hai quy trình của nhân viên số</h3>
+    <div class="flow">
+      <div class="fnode act"><span class="t">mail_request_approval</span><span class="d">gửi (send_mail) → ghi mục chờ</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode"><span class="t">mục chờ</span><span class="d">message_id, conversation_id, to, sent_at, callback</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode act"><span class="t">mail_reply_scan</span><span class="d">15 phút / lần, từng mục</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">hand-off callback</span><span class="d">verdict + reply text</span></div>
+    </div>
+    <ul>
+      <li><b>Quét một mục:</b> <code>list_replies(conversation_id, since = sent_at)</code> → giữ phản hồi có <code>from</code> = người To (so sánh không phân biệt hoa thường) → lấy phản hồi mới nhất → chấm từ khoá. Chấm bằng <code>column_derive</code> trên bảng pack <code>mail_reply_words</code> (<code>kind</code> = <code>approve</code> / <code>reject</code> / <code>negation</code>, cột <code>pattern</code>), đúng khuôn <code>${table.ams_data_export_words}</code> của block <code>ams_data_export.json</code> (dòng 113, 200-212). Từ khoá là chữ, không phải địa chỉ nên được phép nằm trong bảng pack.</li>
+      <li><b>Luật chấm (AD-3):</b> chỉ approve ⇒ approve; chỉ reject (kể cả approve bị phủ định) ⇒ reject; có cả hai ⇒ <code>mail_reply_unclear</code>; không khớp từ nào ⇒ <code>mail_reply_unclear</code> (B chốt «lẫn»; trường hợp «không khớp» là giả định, OQ-6). Bảng từ khoá do nhân viên số mail giữ <b>một nơi</b>: dòng approve / reject mà spec AMS dự kiến thêm vào <code>ams_data_export_words</code> bị bỏ (xem T-8).</li>
+      <li><b>Hết hạn:</b> không có phản hồi hợp lệ và <code>dt_days_between(sent_at, run_date) ≥ 3</code> (<code>_derive_dates.py:59</code>) ⇒ «Cần xử lý» <code>mail_reply_timeout</code> (cơ chế <code>degrade_when_skipped … review</code> như <code>mail_deferred</code>). Tính theo ngày lịch, không theo giờ.</li>
+      <li><b>Kết luận:</b> mục có kết quả (approve, reject, unclear, timeout) được đánh dấu xong — xem OQ-2 về cách đánh dấu — để không quét lại.</li>
+    </ul>
+
+    <h3>Lớp 3 — Server MCP <code>mail</code> (triển khai mới)</h3>
+    <table>
+      <tr><th>Hạng mục</th><th>Khuôn có sẵn / việc mới</th></tr>
+      <tr><td>Ba đường, một tiến trình</td><td>Một app Starlette mount ba app của <code>build_app</code> (một catalog mỗi đường) ở <code>/mcp/send</code>, <code>/mcp/dispatch</code>, <code>/mcp/replies</code>; mỗi app bọc <code>require_bearer</code> với khoá riêng đọc bằng <code>read_bearer_key</code> (thiếu file ⇒ không khởi động). Một tiến trình giữ token Graph nên R-5 (một nơi ghi refresh token) vẫn đúng. <span class="new">mới</span></td></tr>
+      <tr><td>Gửi đúng một lần</td><td>Nháp gắn <code>dispatch_id</code> bằng <code>singleValueExtendedProperties</code> (thuộc tính chuỗi có tên riêng của AgentOS). Tra theo <code>$filter=singleValueExtendedProperties/Any(ep: ep/id eq '…' and ep/value eq '&lt;dispatch_id&gt;')</code> trong Drafts và SentItems: thấy ở SentItems ⇒ <code>sent</code>; chỉ ở Drafts ⇒ <code>pending</code> (gửi lại chính nháp khi được gọi <code>send_tracked_mail</code>); không thấy ⇒ <code>not_found</code>; Graph từ chối nháp ⇒ <code>failed</code>. Không bảng, không đĩa: hộp thư là nguồn duy nhất. Lọc theo thuộc tính mở rộng chưa thử thật: T-0. <span class="new">mới</span></td></tr>
+      <tr><td>Mã nguồn</td><td>Loại 2 theo <code>connectors/agentos-mcps-template/</code>: <code>sdk/agentos_mcp_sdk</code> (<code>build_app</code>, bearer, kiểm đối số, <code>refs.py</code>); mới <code>servers/mail/</code> gồm <code>server.py</code>, <code>catalogs/{send,dispatch,replies}.json</code> (sao từ ba fixture), <code>Dockerfile</code>, <code>tests/</code> (conformance như <code>servers/jira-confluence/tests</code>), chạy được <code>--mock</code>. Cấu hình là tham số dòng lệnh (<code>args:</code>), không đọc env mặc định. <span class="new">mới</span></td></tr>
+      <tr><td>Graph</td><td>Dùng lại <code>services/runtime/m365_connector/</code> (gói nhúng được: chỉ thư viện chuẩn trừ <code>http_transport.py</code> và <code>factory</code>): <code>GraphM365Connector</code>, <code>graph_paths.py</code>, <code>TokenProvider</code>. Hiện <code>graph_adapter.send_message</code> (dòng 236) chỉ gọi <code>sendMail</code> không tệp, không trả id; <code>list_messages</code> (dòng 206) không lọc theo thread. Thêm vào chính gói này (không viết bản thứ hai): <code>send_with_attachments</code> (nháp → <code>fileAttachment</code> → <code>/send</code>, trả <code>message_id</code> + <code>conversation_id</code>) và <code>list_conversation</code> (<code>$filter=conversationId eq</code>, <code>uniqueBody</code>). <span class="new">mới</span></td></tr>
+      <tr><td>Token</td><td><code>token_provider.py</code> chỉ có <code>StaticTokenProvider</code>; thêm <code>RefreshTokenProvider</code> (<code>grant_type=refresh_token</code> + client secret, cache access token tới hạn, ghi lại refresh token mới). Mẫu xoay token: <code>vendor_oauth_store.store_refreshed</code> (dòng 231: ghi cặp mới thay cặp cũ, audit <code>rotated</code>). Nơi ghi refresh token mới: OQ-4. <span class="new">mới</span></td></tr>
+      <tr><td>Tệp đính kèm</td><td>Tool nhận ref nền tảng; server đọc byte theo khuôn <code>refs.py</code> (khoá luôn dưới <code>tenants/&lt;tenant&gt;/…</code>, tenant lấy từ header <code>x-agentos-tenant</code>), từ chối ref ngoài tenant.</td></tr>
+      <tr><td>CC và tên miền</td><td>CC do use case truyền trong <code>cc[]</code>; server không tra hay cấu hình CC. Server chỉ giữ danh sách tên miền được phép (<code>--allowed-domain fpt.com</code>) và từ chối To/CC ngoài danh sách bằng <code>recipient_not_allowed</code> trước mọi lời gọi Graph (B 2026-12-07, OQ-5).</td></tr>
+      <tr><td>Triển khai</td><td><code>infra/eks/mcp-mocks.yaml</code> chỉ chứa pod giả (<code>role: mock-only</code>, <code>mcp-mock:dev</code>); chỉ phần mock <code>mail</code> (đã có trong <code>--server all</code>) giữ ở đó. Server thật cần manifest riêng, <code>replicas: 1</code>, <code>runAsNonRoot</code>, <code>readOnlyRootFilesystem</code>, nhãn <code>mcp-transport: aegis</code> (như pod <code>mcp-mock-ict-employee-title</code>); build image trong cụm do bước <code>eks_build_push</code> của <code>install-all.sh</code> (bước 10d làm với mock). Chọn thư mục manifest (<code>infra/eks/</code> hay chart): OQ-7. <span class="new">mới</span></td></tr>
+      <tr><td>Nối secret</td><td><code>install-all.sh:137</code> <code>EKS_SECRET_KEYS</code> chưa có <code>m365_oshin_*</code>. <b>Cảnh báo:</b> vòng sinh khoá (dòng 188-204) <b>sinh ngẫu nhiên</b> mọi khoá thiếu bằng <code>openssl rand</code>; thêm thẳng 5 khoá vào danh sách sẽ sinh rác ở cụm chưa có khoá. Cần một danh sách khoá «do con người cấp, chỉ đọc, thiếu thì dừng» tách khỏi vòng sinh (R-14). <span class="new">mới</span></td></tr>
+      <tr><td>Đăng ký</td><td>Trong pack người dùng: khối <code>mcp_servers[]</code> với <code>server_key: mail</code>, <code>transport: aegis</code> (khuôn <code>ams-w7-data-export.json</code> dòng 41-52), <code>base_url</code> của aegis, ba khối <code>mail</code> / <code>mail-dispatch</code> / <code>mail-replies</code> đã có trong pack <code>mail-worker</code> (agentos!1095). Bản ghi server có CHECK <code>transport IN ('aegis')</code> (<code>mcp_schema_ddl.py:115, 327</code>). Cấp theo use case: kỹ năng <code>aegis-console</code> (kiểm bằng API, không sửa tay). Cách <b>aegis nhận upstream do AgentOS chạy</b> (ai khai, ai giữ URL, mạng từ cụm aegis tới EKS): OQ-8.</td></tr>
+    </table>
+
+    <h3>Lớp 4 — Đổi phía W7 (P2-3 của spec AMS)</h3>
+    <ul>
+      <li>Thay <code>s09_mail_send_slot</code> (fragment <code>wf_ams_sr_06_1.json</code> dòng 561; guard <code>"False"</code>, <code>degrade_when_skipped</code> → <code>mail_deferred</code>) bằng bước <code>workflow_handoff</code> (đã dùng ở <code>ib_w104</code>, v1.3.0) tới <code>mail_request_approval</code>, đứng sau phiếu AMS R-21 như AD-7. Đầu vào: <code>to</code> = người confirm đã xác định (OQ-9 về địa chỉ), <code>cc</code> = danh sách CC do use case W7 truyền (B 2026-12-07), <code>subject</code> / <code>body</code> / <code>attachments</code> từ <code>ib_mail.rows_derived.0</code> (<code>mail_subject</code>, <code>mail_body</code>, <code>mail_attachments</code>), <code>callback_workflow</code> = quy trình nhận kết quả của W7.</li>
+      <li>Quy trình nhận kết quả (trong pack W7, mới): approve ⇒ <code>workflow_handoff</code> W1-02 (lane kết luận, đầu vào <code>pl</code>, <code>epic</code>, <code>labels</code> theo R-11 của spec AMS; <code>allow_reentry</code> theo mẫu <code>test_ams_2515</code>); reject ⇒ W1-04 (<code>keep_status: true</code>, câu nêu lý do, R-15 của spec AMS). unclear / timeout đã dừng ở nhân viên số mail với «Cần xử lý» (R-9, R-10) và không gọi lại.</li>
+      <li><code>allowed_targets</code> của nhân viên số mail phải liệt kê quy trình nhận kết quả của W7 (và của mỗi người dùng sau) — xem OQ-3.</li>
+    </ul>
+
+    <h3>Quyết định thiết kế (AD)</h3>
+    <ul>
+      <li><b>AD-1 — Server giữ mọi bí mật Graph.</b> Worker chỉ có tên tool và tham số; aegis gate quyền theo use case. Không đường gọi Graph thứ hai trong <code>services/api</code>.</li>
+      <li><b>AD-2 — quyết định của B (2026-12-07)</b>: «CC là việc của use case, kỹ năng không quản lý. Thư này chỉ được gửi tới fpt.com.» Kỹ năng nhận <code>cc[]</code> từ use case (cùng schema phần tử với <code>to</code>); không có hồ sơ CC hay cấu hình CC theo tenant ở server. Server chỉ cho người nhận ở tên miền cấu hình (<code>fpt.com</code>).</li>
+      <li><b>AD-3 — Chấm từ khoá tất định</b>, không dùng LLM; mơ hồ ⇒ «Cần xử lý», không đoán.</li>
+      <li><b>AD-4 — Chỉ tin người To.</b> So địa chỉ gửi với To đã ghi trong mục chờ, không với danh sách người trong thread; phản hồi từ người CC hoặc người lạ bị bỏ qua và ghi đếm.</li>
+      <li><b>AD-6 — Hợp đồng theo tên tool.</b> Server thật chỉ phục vụ ba tool; test so từng tool của <code>catalog.json</code> với tool cùng tên trong fixture (byte của định nghĩa), không so cả file, vì <code>mail.json</code> còn tool cũ cho mock.</li>
+      <li><b>AD-7 — Hộp thư là sổ gửi.</b> Trạng thái gửi suy từ nháp có <code>dispatch_id</code>, không thêm DB cho pod (thống nhất OQ-4: pod không có DB).</li>
+      <li><b>Autonomous Decisions (T-2, T-3, 2026-12-07).</b> (1) SDK chỉ nhận 10 mã lỗi cố định, nên <code>recipient_not_allowed</code>, <code>mailbox_not_allowed</code>, <code>ref_not_allowed</code> đi trên mã <code>upstream_forbidden</code>, tên riêng nằm đầu message dạng <code>[tên]</code>. (2) Image <code>mcp-mail</code> build từ gốc repo để chép <code>services/runtime/m365_connector</code>, không có client Graph thứ hai. (3) Thêm <code>boto3==1.44.19</code> (bản mới nhất theo <code>pip index versions</code>) để đọc ref và ghi nội dung phản hồi vào kho đối tượng. (4) <code>failed</code> chỉ khi Graph từ chối nháp; lỗi xác thực, giới hạn tốc độ, mạng trả về lỗi tool. Cùng <code>dispatch_id</code> được khoá trong tiến trình, dựa vào 1 replica.</li>
+      <li><b>AD-5 — Cờ tắt = mock.</b> Dùng đúng cổng <code>get_m365_connector</code> / <code>m365_live</code> (<code>factory.py:27</code>, <code>config_integrations.py:341</code>, ghi đè theo tenant <code>m365.live</code>); không cờ mới.</li>
+    </ul>
+
+    <h3>Kiểm tra công nghệ</h3>
+    <table>
+      <tr><th>Mục</th><th>Đã kiểm</th><th>Trạng thái</th></tr>
+      <tr><td>Graph tạo nháp + <code>fileAttachment</code> + <code>/send</code>; đọc theo <code>conversationId</code> + <code>uniqueBody</code>; refresh token</td><td>Hộp thư thật, 04/12, kể cả từ pod EKS CI (handoff §1)</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>Graph xoay refresh token mỗi lần làm mới</td><td>Handoff §4: «lưu refresh token mới mỗi lần»</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>Đánh dấu / lọc mục chờ bằng <code>categories</code> hoặc thuộc tính mở rộng của thư (phương án OQ-2 a)</td><td>chưa thử</td><td><span class="oq">unverified</span></td></tr>
+      <tr><td><code>mcp</code> Python SDK cho server loại 2</td><td><code>pip index versions mcp</code> 2026-12-07: mới nhất 2.3.0, đúng bản template đang dùng</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>Graph: lọc thư theo <code>singleValueExtendedProperties</code> (AD-7)</td><td>T-0, 2026-12-07, hộp thư bot thật từ Job trên EKS dev: nháp có thuộc tính <code>dispatch_id</code> → <code>/send</code> 202 → tìm thấy trong SentItems sau 5,6 giây, thuộc tính còn nguyên, cùng <code>internetMessageId</code>, có <code>conversationId</code> và <code>sentDateTime</code>; thư đã gửi không còn trong Drafts; nháp chưa gửi tìm thấy trong Drafts (= <code>pending</code>) rồi xoá được (204)</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>Refresh token xoay (R-5)</td><td>T-0: mỗi lần làm mới đều trả token mới; token cũ vẫn dùng được ngay sau đó (Graph không huỷ tức thì). Ghi token mới vào Secret riêng <code>agentos/mcp-mail-graph</code> bằng Role chỉ cho đúng Secret đó: 3/3 lần OK. Scope trả về có <code>Mail.ReadWrite</code>, <code>Mail.Send</code></td><td><span class="ok">OK</span></td></tr>
+      <tr><td>Lọc <code>conversationId</code> (+ <code>receivedDateTime ge</code>)</td><td>T-0: 200, trả đúng thư đã gửi</td><td><span class="ok">OK</span></td></tr>
+    </table>
+  </section>
+
+  <p>Thiết kế chi tiết và trạng thái triển khai hai flow ở <a href="mail-send-and-reply-flows.html">spec gửi và theo dõi phản hồi</a>.</p>
+  <h2>Tasks</h2>
+  <section class="card">
+    <p>DAG theo tầng; mỗi task một nhóm file riêng, không trùng. Task cùng file đi tuần tự theo luồng (ROOT T).</p>
+    <div class="diagram">
+      <svg class="dg" viewBox="0 0 880 250" role="img" aria-label="DAG task theo tầng">
+        <defs><marker id="ar2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" style="fill:var(--muted);stroke:none"/></marker></defs>
+        <rect class="w" x="10" y="20" width="130" height="50" rx="8"/><text x="22" y="42">Tầng 0</text><text class="d" x="22" y="58">T-0 spike, T-1 hợp đồng</text>
+        <rect class="n" x="190" y="20" width="150" height="50" rx="8"/><text x="202" y="42">Tầng 1</text><text class="d" x="202" y="58">T-2 Graph, T-3 server</text>
+        <rect class="n" x="390" y="20" width="150" height="50" rx="8"/><text x="402" y="42">Tầng 2</text><text class="d" x="402" y="58">T-4 deploy, T-5 pack mail</text>
+        <rect class="n" x="590" y="20" width="130" height="50" rx="8"/><text x="602" y="42">Tầng 3</text><text class="d" x="602" y="58">T-6 gỡ cấp aegis</text>
+        <rect class="c" x="590" y="110" width="130" height="50" rx="8"/><text x="602" y="132">Tầng 4</text><text class="d" x="602" y="148">T-7 hand-off + W7</text>
+        <rect class="c" x="750" y="110" width="120" height="50" rx="8"/><text x="762" y="132">Tầng 5</text><text class="d" x="762" y="148">T-8 spec AMS, T-9 E2E</text>
+        <path d="M140 45 L190 45" marker-end="url(#ar2)"/><path d="M340 45 L390 45" marker-end="url(#ar2)"/><path d="M540 45 L590 45" marker-end="url(#ar2)"/>
+        <path d="M655 70 L655 110" marker-end="url(#ar2)"/><path d="M720 135 L750 135" marker-end="url(#ar2)"/>
+      </svg>
+    </div>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>File ghi</th><th>Depends</th><th>R</th><th>Status</th></tr>
+      <tr><td>T-0</td><td><b>Spike hộp thư thật</b>: tạo nháp có thuộc tính mở rộng mang <code>dispatch_id</code>, tra lại trong Drafts và SentItems sau <code>/send</code> (AD-7); chốt OQ-5, OQ-8, OQ-11. Không ghi code sản phẩm.</td><td>— (kết quả vào Open Questions)</td><td>—</td><td>R-16</td><td>✅ 2026-12-07</td></tr>
+      <tr><td>T-1</td><td>Hợp đồng ba tool, fixture, mock, pack.</td><td>— (agentos!1095)</td><td>—</td><td>R-2, R-3</td><td>✅ !1095</td></tr>
+      <tr><td>T-2</td><td>Gói <code>m365_connector</code>: <code>RefreshTokenProvider</code> (ghi Secret riêng, OQ-4); <code>create_draft</code> (kèm <code>fileAttachment</code> + thuộc tính <code>dispatch_id</code>), <code>send_draft</code>, <code>find_by_dispatch</code>, <code>list_conversation</code>; test với <code>Transport</code> giả.</td><td><code>services/runtime/m365_connector/token_provider.py</code>, <code>graph_adapter.py</code>, <code>graph_paths.py</code>, <code>connector.py</code>, <code>models.py</code>, <code>mock_adapter.py</code>, <code>services/tests/test_m365_mail_dispatch.py</code> (mới)</td><td>T-0</td><td>R-4, R-5, R-16</td><td>✅ 2026-12-07 (EKS 236 passed)</td></tr>
+      <tr><td>T-3</td><td>Server <code>servers/mail/</code>: ba đường, ba khoá, ba catalog, <code>--mock</code>, giới hạn người nhận (<code>--allowed-domain</code>) / hộp thư / tenant, CC từ <code>cc[]</code>, ref tệp, <code>/metrics</code>; conformance + test catalog theo tên tool.</td><td><code>connectors/agentos-mcps-template/servers/mail/**</code> (mới)</td><td>T-2</td><td>R-2…R-7, R-15…R-17</td><td>✅ 2026-12-07 (run-tests.sh mail: 42 passed); đổi theo AD-2 mới 2026-12-07</td></tr>
+      <tr><td>T-4</td><td>Triển khai EKS dev: manifest <code>mcp-mail</code> (1 replica, Role chỉ ghi Secret token của nó), build + áp trong <code>install-all.sh</code>; nối 5 khoá Graph và 3 khoá route (danh sách chỉ-đọc, thiếu thì dừng); cấu hình tên miền + CC của tenant (ngoài repo).</td><td><code>infra/helm/bootstrap/install-all.sh</code>, <code>infra/eks/mcp-mail.yaml</code> (mới)</td><td>T-3</td><td>R-4, R-6, R-14</td><td>⬜</td></tr>
+      <tr><td>T-5</td><td>Pack nhân viên số mail, hai flow, golden.</td><td>— (agentos!1095)</td><td>—</td><td>R-1, R-8, R-10, R-11</td><td>✅ !1095</td></tr>
+      <tr><td>T-6</td><td>Aegis: nạp ba khoá route, merge aegis!492, cấp ba server cho use case thử; gọi thử trên CI (K10) và ghi bằng chứng K9 vào MR; đổi gateway AgentOS từ mock sang aegis.</td><td><code>infra/helm/agentos-mcp-gateway/values-local.yaml</code> (đổi host ba target); phần aegis ngoài repo</td><td>T-4</td><td>R-6, R-7</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>W7: bỏ <code>s09_mail_send_slot</code> + <code>mail_deferred</code>, thêm hand-off và quy trình nhận kết quả (W1-02 / W1-04); danh sách <code>allowed_targets</code> phía nhân viên số mail theo OQ-3; golden W7 Phase 2; RAI.</td><td><code>services/runtime/workforce_seed/packs/authoring/fragments/wf_ams_sr_0{6,7,8}_1.json</code>, <code>…/authoring/ams-w7-data-export.json</code>, <code>…/packs/ams-w7-data-export.json</code> (sinh), golden W7, <code>docs/governance/rai/ams-w7-data-export.json</code></td><td>T-5, OQ-3</td><td>R-11, R-12</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>Đồng bộ spec AMS: P2-1 / P2-3 trỏ về spec này; bỏ dòng approve / reject khỏi <code>ams_data_export_words</code>; đóng OQ-1, OQ-2.</td><td><code>docs/specs/ams-sr-data-export.html</code></td><td>T-7</td><td>R-12</td><td>⬜</td></tr>
+      <tr><td>T-9</td><td>E2E dev EKS qua aegis với hộp thư thử (Verification), publish <code>wf_mail_send</code> + <code>wf_mail_track_replies</code>, handoff.</td><td><code>services/runtime/workforce_seed/packs/mail-worker.json</code> (trạng thái), <code>docs/_handoff/mail-worker-stage-N-done.md</code> (mới)</td><td>T-6</td><td>R-4, R-6, R-16</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. T-1 và T-0 chạy song song; T-2 và T-5 chạy song song sau đó (khác file). Thứ tự bước cuối: server (T-3) trước pack (T-5) chỉ ở khâu E2E, không ở khâu golden.</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <h3>Golden offline (mock, không mạng)</h3>
+    <ul>
+      <li><b>R-2/R-3</b> <code>test_dwf_library_defs.py</code>: định nghĩa khớp tool trên mock; thử «lệch hợp đồng» vẫn bị bắt.</li>
+      <li><b>R-5</b> Test <code>RefreshTokenProvider</code> với <code>Transport</code> giả: hai lần làm mới nối tiếp; lần hai dùng token xoay; ghi token lỗi ⇒ dừng.</li>
+      <li><b>R-7/R-15</b> Quét repo và log test: 0 địa chỉ thật, 0 nội dung thư; To/CC ngoài <code>fpt.com</code> (gồm tên miền con và <code>fpt.com.vn</code>) ⇒ <code>recipient_not_allowed</code> trước Graph.</li>
+      <li><b>R-8…R-11</b> Golden <code>wf_mail_*</code>: gửi lỗi · gửi ok · đồng ý · không đồng ý · lẫn · không từ nào · người khác trả lời · quá 3 ngày · quét hai lần. Mỗi ca có test đỏ khi gỡ bản sửa tương ứng.</li>
+      <li><b>R-12</b> Golden W7 Phase 2: 1 hand-off W1-02 khi approve; 1 hand-off W1-04 khi reject; 0 hand-off khi unclear / timeout.</li>
+      <li><b>R-13</b> Cờ tắt ⇒ mock; bật thiếu token ⇒ lỗi.</li>
+      <li><b>R-1</b> <code>pack_lint</code> (gồm <code>check_handoffs</code>) sạch cho cả hai pack.</li>
+    </ul>
+    <h3>E2E trên EKS dev (đúng cổng vào thật, hộp thư thật)</h3>
+    <ol>
+      <li>Triển khai (T-4); kiểm <code>tools/list</code> của từng route qua aegis trả đúng tool của nó; khoá của route này không mở được route kia; use case chưa cấp bị 403 (R-6).</li>
+      <li>Ticket <b>[AI TEST]</b> (không dùng ticket thật), người To là hộp thư thử, W7 đi tới phiếu AMS → duyệt → mail thật tới (kèm tệp). <b>Đối chiếu:</b> thư có tệp, CC đúng cấu hình tenant, tiêu đề đúng (R-2, R-7).</li>
+      <li>Người To trả lời «đồng ý»: trong ≤ 15 phút quét thấy ⇒ hand-off W1-02 (ghi comment đúng, nhãn chuỗi). Lặp với «không đồng ý» ⇒ W1-04. Lặp với trả lời lẫn ⇒ «Cần xử lý» <code>mail_reply_unclear</code>. Người khác trả lời ⇒ bị bỏ qua (R-9).</li>
+      <li>Timeout: dùng <code>test_cron</code> + giả lập <code>run_date</code> (không chờ 3 ngày thật) ⇒ <code>mail_reply_timeout</code> (R-10).</li>
+      <li>Xoay token: để pod chạy qua ít nhất hai lần làm mới; khởi động lại pod sau khi xoay vẫn gửi được (R-5).</li>
+      <li>Đóng ticket [AI TEST] và xoá mục chờ thử sau khi nghiệm thu.</li>
+    </ol>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Nhân viên số mail dùng chung được tính là đã đủ «dùng chung» khi hai tenant dùng cùng một hộp thư bot <code>frt.oshin</code>? Prod/UAT cần hộp thư hoặc app riêng (handoff §6 mục 7).</td><td>Dev: một hộp thư. Prod: ngoài phạm vi spec này.</td><td>2026-12-04</td></tr>
+      <tr><td>OQ-2</td><td><b>Mục chờ lưu ở đâu?</b> Không có sổ sẵn dùng cho quy trình ghi. (a) <b>Ngay trong hộp thư</b>: server gắn <code>categories</code> hoặc thuộc tính mở rộng cho thư đã gửi (<code>callback</code>, <code>to</code>, <code>sent_at</code>), tool <code>list_pending</code> lọc theo nhãn, <code>mark_done</code> đổi nhãn — không bảng mới, một nguồn (hộp thư); chưa thử, giới hạn kích thước thuộc tính. (b) Bảng nền tảng mới <code>mail_pending</code> + loại kỹ năng ghi (migration, tenant scope, retention). (c) Server giữ sổ trên đĩa — bị loại: 1 replica mất đĩa là mất việc. <b>Đề xuất: (a), T-0 thử thật; hỏng thì (b).</b> (a) thêm tool thứ ba / thứ tư vào hợp đồng.</td><td>B: (b) bảng nền tảng mới <code>mail_pending</code> (migration, tenant scope). Bỏ spike nhãn hộp thư.</td><td>2026-12-04</td></tr>
+      <tr><td>OQ-3</td><td><b>Hand-off ngược về quy trình gọi.</b> Hand-off sang pack khác được phép, nhưng đích lúc chạy phải nằm trong <code>allowed_targets</code> viết cứng (<code>handoff.py:161</code>, lint <code>check_handoffs</code>) ⇒ pack mail phải biết tên mọi người dùng. Phương án nhỏ nhất: (a) <b>liệt kê</b> các quy trình nhận kết quả trong <code>allowed_targets</code> của pack mail, mỗi người dùng mới sửa pack mail một dòng (không đổi engine; coupling nhưng minh bạch, lint bắt được). (b) Mở rộng chung: <code>allowed_targets</code> chấp nhận nhãn (vd quy trình tự khai <code>accepts: mail_verdict</code>), nền tảng kiểm lúc chạy — đổi engine, cần spec riêng. (c) Đảo chiều: người dùng tự gọi quy trình «chấm một phản hồi» của pack mail theo lịch của mình và nhận kết quả bằng <code>on_no_handback</code>/đầu ra — không hand-off ngược, nhưng mỗi người dùng phải tự giữ lịch và mục chờ. <b>Đề xuất (a)</b> cho lần đầu (một người dùng), mở (b) khi có người dùng thứ ba.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td><b>Ghi refresh token mới ở đâu?</b> <code>store_refreshed</code> ghi vào SessionVault + bảng credential của nền tảng (cần Postgres); pod server thật không (và không nên) có DB. (a) Secret riêng trong namespace <code>agentos</code>, server tự <code>patch</code> bằng Role chỉ cho đúng một Secret (<code>resourceNames</code>), khởi tạo từ khoá bootstrap; (b) gọi một API nội bộ của nền tảng để ghi vào vault — phải thêm API. <b>Đề xuất (a)</b>; Secret bootstrap vẫn là nguồn khởi tạo và là chỗ phải cập nhật khi kết nối lại bằng tay.</td><td>B: (a) Secret riêng trong cụm, server ghi bằng Role chỉ cho đúng Secret đó. Đã tạo <code>agentos/mcp-mail-graph</code> (chép 5 khoá từ Secret bootstrap; không ghi ngược vào Secret bootstrap vì annotation <code>last-applied-configuration</code> giữ bản cũ, #2766). T-0 ghi thử OK.</td><td>2026-12-04</td></tr>
+      <tr><td>OQ-5</td><td><b>CC theo tenant lưu ở đâu</b> (D2).</td><td>Đã đóng: B 2026-12-07: CC do UC truyền (cc[]); chỉ gửi tới fpt.com</td><td>B 2026-12-07</td></tr>
+      <tr><td>OQ-6</td><td>Phản hồi <b>không khớp từ nào</b> (vd «ok anh», «đã xem»): hiện coi là <code>mail_reply_unclear</code> (suy từ D3, chưa được B nói rõ). Danh sách từ khoá ban đầu do ai chốt (cần thêm «ok», «oke», «đã duyệt» …)?</td><td>Tạm unclear</td><td>—</td></tr>
+      <tr><td>OQ-7</td><td>Manifest server thật đặt ở đâu: <code>infra/eks/</code> (cạnh mock, <code>install-all.sh</code> đã đọc thư mục này) hay chart riêng như <code>infra/helm/agentos-mcp-gateway</code>? Tên pod/service phải khớp <code>base_url</code> trong pack.</td><td>Tạm <code>infra/eks/</code></td><td>—</td></tr>
+      <tr><td>OQ-8</td><td><b>Aegis nhận upstream do AgentOS chạy thế nào</b>: các server aegis hiện có (jira, confluence…) do aegis giữ; với <code>mail</code>, ai khai upstream trên Nacos/gateway, URL nào, mạng từ cụm aegis tới service trên EKS dev có thông không? Cần chủ aegis trả lời trước T-6 (chạy <code>review-kong-routes</code> trước khi mở MR aegis). Nếu aegis không nhận được: gọi qua <code>agentos-mcp-gateway</code> (khuôn <code>jira-confluence/deploy/gateway-target.yaml</code>) là phương án lùi — đổi D4, cần B.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-9</td><td><b>Địa chỉ To của người confirm</b> W7 lấy từ đâu lúc chạy? Spec AMS chỉ ghi account – tên – chức danh (Inside), chưa thấy email; pack W7 chỉ có <code>requester_email</code> / email Monitor. Chưa xác minh Jira trả email của tác giả comment confirm, hay phải tra thêm qua Inside / aegis. Nếu không lấy được: quy trình dừng ở «Cần xử lý» <code>confirmer_email_missing</code> (không đoán).</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-11</td><td><b>Chấm approve / reject (D3) nằm ở đâu?</b> Hợp đồng ở !1095 chỉ trả <code>reply_ref</code> cho UC, không chấm từ khoá. Đề xuất: UC nhận kết quả (vd W7) tự chấm bằng bảng của nó; nhân viên số mail chỉ gửi và theo dõi. Cần B xác nhận vì lệch D3.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-12</td><td>Aegis K-note: «không cấp <code>mail</code> (gửi) và <code>mail-replies</code> (đọc nội dung thư) chung một use case». Pack <code>mail-worker</code> hiện khai cả hai server cho một nhân viên số. Use case của aegis là cả pack hay từng workflow? Nếu cả pack ⇒ tách hai pack.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-13</td><td><b>Vault CI và token xoay.</b> Spec <code>mail-send-and-reply-flows</code> ghi refresh token gốc được bàn giao sang Vault CI dưới key <code>M365_OSHIN_REFRESH_TOKEN</code>; IT đã được nhờ cấu hình. Server không ghi được vào Vault, nên đề xuất: Vault giữ bản gốc chỉ đọc (khởi động lần đầu, kết nối lại); bản mới nhất nằm ở Secret <code>agentos/mcp-mail-graph</code>, không đồng bộ từ Vault, server ghi. Secret đồng bộ từ Vault (nếu có) không được trùng tên đó, nếu không mỗi lần đồng bộ sẽ đè token mới. Kiểm 2026-12-07: chưa thấy <code>ExternalSecret</code> nào cho mail trong <code>agentos</code> / <code>agentos-infra</code>. Cần IT xác nhận: giá trị đã nạp, đường dẫn + key, Secret đích. Đến khi chốt, T-4 đọc <code>mcp-mail-graph</code>.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-10</td><td>Khi người To trả lời từ địa chỉ khác (ủy quyền, alias): hiện bỏ qua (AD-4) và đợi tới timeout. Chấp nhận?</td><td>Tạm chấp nhận</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Spec <code>docs/specs/ams-sr-data-export.html</code> — §Design Phase 2, P2-1…P2-4, OQ-1, OQ-2, AD-6, AD-12; issue #2617.</li>
+      <li>Handoff <code>docs/_handoff/ams-oshin-mail-integration-blocker.md</code> (nhánh <code>origin/feat/2617-oshin-mail-handoff</code>).</li>
+      <li>Spec <code>docs/specs/mcp-enabler.html</code> (khuôn server loại 2, <code>catalog.json</code>); <code>docs/specs/mcp-aegis-jira-confluence.html</code> (đăng ký aegis, hợp đồng bất biến theo phiên bản); <code>docs/specs/ams-w1-03-sla-remind.html</code> (quy trình quét theo lịch).</li>
+      <li>Code: <code>services/runtime/m365_connector/</code>; <code>services/runtime/tools/vendor_oauth_store.py</code> (<code>store_refreshed</code>); <code>services/runtime/activities/handoff.py</code>, <code>handoff_compile.py</code>; <code>services/runtime/triggers/targets.py</code>, <code>arming.py</code>; <code>scripts/_pack_lint_workflow.py</code>; <code>services/runtime/tools/mcp_schema_ddl.py</code>; <code>connectors/agentos-mcps-template/</code>; <code>infra/eks/mcp-mocks.yaml</code>; <code>infra/helm/bootstrap/install-all.sh</code>.</li>
+      <li>Rule <code>.kiro/steering/rules.md</code>: G1 (định dạng spec), G4, P1, P8.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — (chưa rà)</h3>
+    <p class="muted">Chờ reviewer độc lập. Append-only.</p>
+  </section>
+
+</div>
+</body>
+</html>

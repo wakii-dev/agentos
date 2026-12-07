@@ -15,6 +15,8 @@
  *
  * Column / value labels are definition DATA, shown as given; raw values in `rows`
  * never change — a value label is looked up at draw time, no match ⇒ the raw value.
+ * A column the server marks `column_sources = "page"` gets "từ trang web" next to its name
+ * (spec cowork-untrusted-page-content R-5); no field ⇒ drawn as before.
  * Every string reaches the DOM as text (cards.ts invariant 2).
  */
 import { useCallback, useState } from "react";
@@ -122,6 +124,24 @@ export function resultHeader(table: RunResultTable, index: number): string {
   return typeof label === "string" && label !== "" ? label : table.columns[index];
 }
 
+/** Same words as the Portal (`work.runs.result-tables.page-source`). */
+export const PAGE_SOURCE_LABEL = "từ trang web";
+
+/** Server set `column_sources[index] = "page"`: the column was read from a web page (R-5). */
+export function isPageColumn(table: RunResultTable, index: number): boolean {
+  return table.column_sources?.[index] === "page";
+}
+
+/** Real text next to the column name (read with it by a screen reader), never colour alone. */
+function PageSourceTag() {
+  return (
+    <span className="ml-1 whitespace-nowrap rounded border border-line px-1 text-[10px] font-normal text-muted"
+      data-testid="run-results-page-source">
+      {PAGE_SOURCE_LABEL}
+    </span>
+  );
+}
+
 /**
  * A cell → text through the declared value labels: a string matches whole, an
  * integer as its decimal text; any other type never takes a label.
@@ -172,6 +192,7 @@ function FullTable({ table }: { table: RunResultTable }) {
               <th key={`${column}:${c}`} scope="col"
                 className="whitespace-nowrap border-b border-line px-2 py-1.5 text-left font-semibold text-ink">
                 {resultHeader(table, c)}
+                {isPageColumn(table, c) && <PageSourceTag />}
               </th>
             ))}
           </tr>
@@ -211,7 +232,10 @@ function HeadlineRows({ table, headline }: { table: RunResultTable; headline: nu
             <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-0.5 text-xs">
               {keys.map(({ column, index }) => (
                 <div key={column} className="contents">
-                  <dt className="text-muted">{resultHeader(table, index)}</dt>
+                  <dt className="text-muted">
+                    {resultHeader(table, index)}
+                    {isPageColumn(table, index) && <PageSourceTag />}
+                  </dt>
                   <dd className={isStructured(row[index]) ? "whitespace-pre-line text-ink" : "text-ink"}
                     data-key-column={column}>{resultCellText(table, column, row[index])}</dd>
                 </div>

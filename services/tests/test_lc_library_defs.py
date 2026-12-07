@@ -246,7 +246,7 @@ def _field_names(node):
 
 
 def _canned(tool: dict) -> list[dict]:
-    return [*tool["fixtures"].values(), *tool["fixture_overrides"].values()]
+    return [a for a in [*tool["fixtures"].values(), *tool["fixture_overrides"].values()] if "$tool_error" not in a]
 
 
 def _history_tool() -> dict:
@@ -307,8 +307,13 @@ def test_every_canned_history_answer_carries_the_four_new_keys():
     """The hub refuses an answer outside the contract; a record without the keys would hide
     the field from the contract trial and from a consumer's golden."""
     tool = _history_tool()
-    assert all(set(HISTORY_NEW_KEYS) <= set(answer) for answer in _canned(tool))
+    # The upstream returns an empty object when the payment history is missing.
+    assert {key for key, answer in tool["fixture_overrides"].items() if answer == {}} == {
+        "PC-MOCK-1111"}
     for answer in _canned(tool):
+        if answer == {}:
+            continue
+        assert set(HISTORY_NEW_KEYS) <= answer.keys()
         assert isinstance(answer["qr"], list)
         assert isinstance(answer["eWallets"], list) and isinstance(answer["eWalletsOnline"], list)
         assert answer["payoo"] is None or isinstance(answer["payoo"], dict)

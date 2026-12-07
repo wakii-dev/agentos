@@ -5,7 +5,7 @@
  * reports facts (`linked`, `status`, `online`), and turning those into one
  * sentence someone can act on is a decision worth testing on its own.
  */
-import type { DeviceStatus } from "./ipc";
+import type { DeviceStatus, QueueItem } from "./ipc";
 
 /** One shift waiting for this person, as `GET /devices/jobs/waiting` returns it. */
 export type WaitingJob = {
@@ -64,17 +64,170 @@ export function describeDevice(status: DeviceStatus | null): string {
   return status.online ? "Đã liên kết · đang kết nối" : "Đã liên kết · chưa kết nối";
 }
 
-/** Why a shift stopped, in the person's words. Keyed by `degrade_reason`. */
+/**
+ * Why a shift stopped, in the person's words. Keyed by the `degrade_reason` the
+ * host sends — the host's own spelling (`enforcer.rs`, `jobs.rs`, `write_confirm.rs`,
+ * `profiles.rs`, `test_replay.rs`), e.g. `grant_miss`, never a paraphrase of it. A
+ * key that is not one of those strings is dead copy: the row falls back to the
+ * generic line and the person is told nothing.
+ */
 const WAITING_TEXT: Record<string, string> = {
   login_required: "Cần anh chị đăng nhập rồi chạy tiếp",
-  grant_missing: "Cần cấp quyền thư mục cho máy",
+  grant_miss: "Cần cấp quyền thư mục cho máy",
+  // The person is signed in; the page asked for a code only they can type.
+  manual_input_required: "Chưa nhập mã xác nhận trên trang nên ca làm đã dừng",
+  queue_timeout: "Máy bận quá lâu nên ca làm chưa chạy được",
+  queue_full: "Máy đang có quá nhiều việc chờ nên ca làm chưa được xếp",
   device_revoked: "Máy đã bị thu hồi",
   approval_timeout: "Quá hạn chờ duyệt",
+  extension_missing: "Chưa nối tiện ích trình duyệt với Cowork",
+  extension_unavailable: "Chưa nối tiện ích trình duyệt với Cowork",
+  allowlist_miss: "Trang này chưa được phép cho máy",
+  write_not_confirmed: "Anh chị đã huỷ gửi biểu mẫu",
+  write_confirm_timeout: "Hết giờ xác nhận gửi biểu mẫu",
+  account_mismatch: "Trình duyệt đang đăng nhập sai tài khoản",
+  profile_unavailable: "Hồ sơ trình duyệt này chưa có tiện ích Cowork",
 };
 
+/** The suffix the dispatcher adds to a machine step's id; not part of its name. */
+const DEVICE_STEP_SUFFIX = "__device";
+
+function stepLabel(stepId: string | null | undefined): string {
+  if (!stepId) return "";
+  return stepId.endsWith(DEVICE_STEP_SUFFIX) ? stepId.slice(0, -DEVICE_STEP_SUFFIX.length) : stepId;
+}
+
 export function describeWaiting(job: WaitingJob): string {
-  const why = WAITING_TEXT[job.degrade_reason ?? ""] ?? "Đang chờ máy này";
-  return job.step_id ? `${why} · bước ${job.step_id}` : why;
+  const why = WAITING_TEXT[job.degrade_reason ?? ""] ?? "Ca làm đang chờ máy này";
+  const step = stepLabel(job.step_id);
+  return step ? `${why} · bước ${step}` : why;
+}
+
+/** What a waiting row offers, decided by its reason (not one button for every row). */
+export type WaitingAction = {
+  /** Label of the button that re-queues the job; absent when retrying cannot help. */
+  readonly resume?: string;
+  /** A Portal page that fixes the cause (opened in the system browser). */
+  readonly portal?: { readonly path: string; readonly label: string };
+  /** What to do when there is no button that fixes it from here. */
+  readonly hint?: string;
+};
+
+/**
+ * Only the reasons in `RESOLVABLE_DEGRADE_REASONS` (`services/runtime/devices/jobs.py`)
+ * get a "chạy tiếp" button: the retry route refuses (409) every other reason, so the
+ * button would only fail. The rest get a sentence that says what to do instead.
+ */
+export function waitingAction(job: WaitingJob): WaitingAction {
+  const reason = job.degrade_reason ?? "";
+  switch (reason) {
+    case "login_required":
+      return { resume: "Tôi đã đăng nhập" };
+    case "grant_miss":
+      return {
+        resume: "Đã cấp quyền, chạy tiếp",
+        portal: { path: "/devices", label: "Mở trang Thiết bị" },
+        hint: "Cấp quyền thư mục cho máy này ở trang Thiết bị (chế độ “Đọc và ghi” nếu bước cần lưu tệp), rồi bấm chạy tiếp.",
+      };
+    case "device_revoked":
+      return { resume: "Đã liên kết máy mới, chạy tiếp", hint: "Liên kết lại máy này ở phía trên, rồi bấm chạy tiếp." };
+    case "approval_timeout":
+      return { resume: "Chạy tiếp" };
+    case "manual_input_required":
+    case "queue_timeout":
+    case "queue_full":
+      // The shift runs again from the step it stopped at; "Tôi đã đăng nhập" would be untrue.
+      return { resume: "Chạy lại" };
+    case "extension_missing":
+    case "extension_unavailable":
+      return { hint: "Cài và bật tiện ích theo hướng dẫn ở trên, rồi chạy lại ca làm." };
+    case "allowlist_miss":
+      return { hint: "Trang chưa có trong danh sách được phép của máy. Báo quản trị quy trình để thêm, rồi chạy lại ca làm." };
+    default:
+      return { hint: "Xem lượt chạy để biết chi tiết." };
+  }
+}
+
+/** The host's `last_error` codes, as a sentence. Prefix before the first ":" decides. */
+const LAST_ERROR_TEXT: Record<string, string> = {
+  transport: "Không kết nối được tới máy chủ. Kiểm tra mạng hoặc VPN.",
+  edge_connect: "Không kết nối được tới máy chủ. Kiểm tra mạng hoặc VPN.",
+  revoked: "Máy này đã bị thu hồi.",
+  not_owner: "Máy này đang được liên kết với tài khoản khác.",
+  device_revoked: "Máy này đã bị thu hồi.",
+  policy_invalid: "Chính sách của máy không hợp lệ. Cowork sẽ tự lấy lại khi kết nối.",
+  journal_unavailable: "Cowork không ghi được sổ việc trên máy. Khởi động lại Cowork.",
+  proxy_pac_failed: "Không đọc được cấu hình proxy của máy.",
+  native_host_machine_drift: "Cần cài lại phần nối với trình duyệt (chạy lại bộ cài Cowork).",
+};
+
+/**
+ * The "Lần kết nối gần nhất lỗi" line: a sentence first, the host's code kept
+ * after it so whoever supports the person can still look it up.
+ */
+export function describeLastError(code: string): string {
+  const head = code.split(":", 1)[0] ?? "";
+  const text = LAST_ERROR_TEXT[code] ?? LAST_ERROR_TEXT[head]
+    ?? (head.startsWith("native_host_") ? LAST_ERROR_TEXT.native_host_machine_drift : undefined)
+    ?? "Kết nối với máy chủ bị gián đoạn. Cowork sẽ tự thử lại.";
+  return `${text} (mã: ${code})`;
+}
+
+/** One job the host holds for this machine's browser (`device_queue`). */
+export type QueueEntry = QueueItem;
+
+/**
+ * Reads the host's queue. Accepts `{items:[…]}` or a bare array; a row without
+ * a job id or with a state it does not know is dropped rather than drawn as
+ * something it is not (the host owns this list, so a bad row is a host bug the
+ * person should not have to read).
+ */
+export function readQueue(payload: unknown): QueueEntry[] {
+  const items = Array.isArray(payload)
+    ? payload
+    : ((payload as { items?: unknown } | null)?.items ?? []);
+  if (!Array.isArray(items)) {
+    return [];
+  }
+  return items.flatMap((item) => {
+    if (typeof item !== "object" || item === null) {
+      return [];
+    }
+    const row = item as Record<string, unknown>;
+    if (typeof row.job_id !== "string" || row.job_id.length === 0) {
+      return [];
+    }
+    if (row.state !== "running" && row.state !== "waiting") {
+      return [];
+    }
+    return [
+      {
+        job_id: row.job_id,
+        label: typeof row.label === "string" && row.label ? row.label : row.job_id,
+        site: typeof row.site === "string" && row.site ? row.site : null,
+        state: row.state,
+        position: typeof row.position === "number" ? row.position : null,
+        waiting_for_person: row.waiting_for_person === true,
+      },
+    ];
+  });
+}
+
+/** "Đang làm" / "Chờ #2" / "Chờ anh chị nhập mã" — the badge on a queue row. */
+export function describeQueueState(entry: QueueEntry): string {
+  if (entry.state === "waiting") {
+    return entry.position ? `Chờ #${entry.position}` : "Đang chờ";
+  }
+  return entry.waiting_for_person ? "Chờ anh chị nhập mã" : "Đang làm";
+}
+
+/** The count in the card header: "1 đang làm · 2 đang chờ". */
+export function describeQueueCounts(entries: readonly QueueEntry[]): string {
+  const running = entries.filter((entry) => entry.state === "running").length;
+  const waiting = entries.length - running;
+  return [running > 0 ? `${running} đang làm` : "", waiting > 0 ? `${waiting} đang chờ` : ""]
+    .filter((part) => part.length > 0)
+    .join(" · ");
 }
 
 /** The one line under the headline: which machine, and what it is attached to. */

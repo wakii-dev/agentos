@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from temporalio.exceptions import ApplicationError
 
+from ..devices import job_reasons
 from ..devices import jobs as jobs_module
 
 #: Wait states this activity reports. `degrade_reason` on the job maps onto these.
@@ -27,6 +28,10 @@ _REASON_TO_WAIT_STATE: dict[str, str] = {
     jobs_module.DEGRADE_DEVICE_REVOKED: WAIT_AWAITING_DEVICE,
     jobs_module.DEGRADE_GRANT_MISS: WAIT_AWAITING_GRANT,
     jobs_module.DEGRADE_APPROVAL_TIMEOUT: WAIT_AWAITING_GRANT,
+    # The page wanted a code and nobody typed it: the person acts on their machine and
+    # says so, exactly like a login. (`queue_timeout` / `queue_full` stay the default,
+    # `awaiting_device`: the machine is busy, and running the step again is the answer.)
+    job_reasons.DEGRADE_MANUAL_INPUT_REQUIRED: WAIT_AWAITING_LOGIN,
 }
 
 #: `degrade_reason`s the host's enforcer reports when its POLICY refuses a job

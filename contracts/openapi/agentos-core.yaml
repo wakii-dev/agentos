@@ -5866,6 +5866,68 @@ paths:
         '403': { $ref: '#/components/responses/KbForbidden' }
         '409': { $ref: '#/components/responses/KbConflict' }
         '422': { $ref: '#/components/responses/KbUnprocessable' }
+  /kb/faq/import:
+    post:
+      operationId: kb_import_faq
+      summary: Bulk-import FAQ for ONE document from an .xlsx / .csv file — preview (default) or apply (spec kb-faq-excel-import).
+      description: |
+        Requires `kb.faq.edit` (403 `FORBIDDEN_FAQ_EDIT`), then the same department / chain /
+        admin read-only rules as `POST /kb/faq`, checked once for the document. Columns
+        (row 1): `Câu hỏi*`, `Đáp án*`, `Mục nguồn` (a section path; empty = check against the
+        whole document), `Cách hỏi khác` (`;`-separated, ≤ 10). `.xlsx` / `.csv` only, ≤ 2 MiB,
+        ≤ 300 data rows; only the upload's basename is echoed.
+        `dry_run=true` (DEFAULT) is a pure read: each data row comes back with its line number,
+        `action` `new` | `skip` | `error` and a `reason` (`missing_question`, `missing_answer`,
+        `too_long`, `too_many_paraphrases`, `section_not_found`, `grounding_blocked`,
+        `duplicate_existing`, `duplicate_in_file`); `applied` is null.
+        `dry_run=false` re-validates the FILE and writes its `new` rows in ONE transaction,
+        each through the single manual add with `hold_for_review`: EVERY imported FAQ waits in
+        Chờ duyệt (`candidate`), even when the importer holds the final stage; no gate
+        override. Each FAQ's first revision note is `nhập từ tệp <file>, dòng <n>`.
+        Errors: 422 `FAQ_IMPORT_FILE_INVALID` (name, suffix, size, columns, no rows, > 300
+        rows, unreadable); 422 `FAQ_IMPORT_NOTHING_TO_APPLY`; 422 `FAQ_IMPORT_ROW_REFUSED`
+        (`line`, `reason` `grounding_blocked` | `refused` | `write_failed`, `detail`; the whole
+        file is rolled back); 422 `VALIDATION_ERROR` (unknown document, no scope); 409
+        `DOCUMENT_NOT_ELIGIBLE` / `STAGE_AMBIGUOUS`; 403 `ADMIN_READ_ONLY` /
+        `FORBIDDEN_DEPARTMENT`.
+      tags: [kb-faq]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/KbFaqImportForm'
+      responses:
+        '200':
+          description: The per-row plan, plus `applied` when `dry_run=false`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbFaqImportResult'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '409': { $ref: '#/components/responses/KbConflict' }
+        '422': { $ref: '#/components/responses/KbUnprocessable' }
+  /kb/faq/import-template:
+    get:
+      operationId: kb_faq_import_template
+      summary: The .xlsx template of the FAQ import.
+      description: |
+        Requires `kb.faq.edit`. Sheet `FAQ` holds the header row only (`Câu hỏi*`, `Đáp án*`,
+        `Mục nguồn`, `Cách hỏi khác`); sheet `Huong dan` holds the rules and one example row.
+        `Content-Disposition: attachment; filename="faq-import-template.xlsx"`.
+      tags: [kb-faq]
+      responses:
+        '200':
+          description: The template workbook.
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
   /kb/faq/{faq_id}:
     parameters:
       - name: faq_id
@@ -7844,6 +7906,37 @@ paths:
         '422': { $ref: '#/components/responses/KbUnprocessable' }
         '503': { $ref: '#/components/responses/KbServiceUnavailable' }
 
+  /kb/audience-options:
+    get:
+      operationId: kb_audience_options
+      summary: Groups and roles a document's view access (audience) may name, read from the identity directory.
+      description: |
+        Requires `kb.admin`. `value` is exactly what the token's `groups` claim (full group
+        path, e.g. `/kb/hr/lead`) / roles carry — retrieval matches the stored audience
+        against it character for character. `label` is the text to show (today equal to
+        `value`). Groups of another tenant (`/chains/<t>` with `t` ≠ the caller's tenant) are
+        left out; roles are the application roles (realm ∪ audience-client roles ∩ the valid
+        role set, implicit roles excluded). Each list is sorted by `value`. Served from an
+        in-process cache of 5 minutes per tenant (a new group can take up to 5 minutes to
+        appear). A directory that cannot answer is 503 `KEYCLOAK_UNAVAILABLE`, never an
+        empty list. The write doors (`POST /kb/documents`, `POST /kb/documents/link`,
+        `PATCH /kb/documents/{id}`) check a group / role audience against this same set:
+        422 `VALIDATION_ERROR` with `fields.audience` (and the same sentence in `detail`) for
+        a malformed row or a group / role not in the directory, 503 `KEYCLOAK_UNAVAILABLE`
+        when the directory cannot answer and the audience names a group or role (an
+        audience of `all` only never calls the directory).
+      tags: [kb-documents]
+      responses:
+        '200':
+          description: The selectable groups and roles.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbAudienceOptions'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/KbForbidden' }
+        '503': { $ref: '#/components/responses/KbProblemResponse' }
+
   /kb/categories:
     get:
       operationId: kb_list_categories
@@ -8025,7 +8118,10 @@ paths:
         Requires `kb.read`; same scope as `/kb/warnings/counts`. `kind` is a comma list of
         `KbWarningKind` (empty = all); `department` narrows to one department (rows without
         an owner department are then left out). Errors: 422 `VALIDATION_ERROR` (unknown
-        kind; body carries `allowed`).
+        kind; body carries `allowed`). `audience_unmatched` items carry `unmatched`
+        (`[{kind, value}]`) and `since: null`; the identity directory is read once per request
+        and only when that kind is asked for — if it cannot answer, the read still succeeds, the
+        kind is absent from `items` / `counts` and named in `unavailable`.
       tags: [kb-lifecycle]
       parameters:
         - name: kind
@@ -13538,6 +13634,14 @@ components:
           type: array
           description: Aligned with `columns`; null = the column has no declared label.
           items: { type: [string, 'null'] }
+        column_sources:
+          type: array
+          description: |
+            Aligned with `columns`, set by the server (spec cowork-untrusted-page-content
+            R-5): `page` = the column was read from a web page on the person's machine (a
+            page reader of the step or of a step it depends on), null = other source.
+            Absent = not known; a client then draws the table as before.
+          items: { type: [string, 'null'] }
         value_labels:
           type: object
           description: column -> {raw cell value -> label}; `rows` keep the raw values.
@@ -15175,18 +15279,28 @@ components:
     KbWarningKind:
       type: string
       enum: [empty_faq_serving, empty_faq_not_serving, cutover_overdue, expiring_soon, ocr_over_sla,
-        faq_over_sla]
-      description: '`faq_over_sla` (v2 R-32): a document holding FAQ that wait in the chain longer than `faq_review_sla_business_days`.'
+        faq_over_sla, audience_unmatched]
+      description: |
+        `faq_over_sla` (v2 R-32): a document holding FAQ that wait in the chain longer than `faq_review_sla_business_days`.
+        `audience_unmatched` (kb-audience-directory-picker R-7): a document not yet in a terminal state whose
+        audience names a group / role that is not in the identity directory (nobody can read it).
     KbWarningCounts:
       type: object
-      required: [day, counts, total]
+      required: [day, counts, total, unavailable]
       properties:
         day: { type: string, format: date, description: Business day (configured time zone). }
         counts:
           type: object
-          description: '`{kind: n}` for every `KbWarningKind`.'
+          description: '`{kind: n}` for every `KbWarningKind` that was checked (a kind listed in `unavailable` is absent).'
           additionalProperties: { type: integer }
-        total: { type: integer }
+        total: { type: integer, description: Sum of `counts` (kinds in `unavailable` are not counted). }
+        unavailable:
+          type: array
+          description: |
+            Kinds that could not be checked (today only `audience_unmatched`, when the identity
+            directory does not answer). `[]` when every kind was checked. Never read an absent
+            kind as 0.
+          items: { $ref: '#/components/schemas/KbWarningKind' }
     KbWarningPendingFaq:
       type: object
       required: [faq_id, display_seq, question]
@@ -15223,9 +15337,19 @@ components:
           type: array
           description: Only on `faq_over_sla` — the FAQ over SLA (`since` = the oldest wait).
           items: { $ref: '#/components/schemas/KbWarningPendingFaq' }
+        unmatched:
+          type: array
+          description: Only on `audience_unmatched` — the group / role audience entries that are not in the directory (`since` is null).
+          items: { $ref: '#/components/schemas/KbWarningUnmatched' }
+    KbWarningUnmatched:
+      type: object
+      required: [kind, value]
+      properties:
+        kind: { type: string, enum: [group, role] }
+        value: { type: string }
     KbWarningList:
       type: object
-      required: [day, items, counts]
+      required: [day, items, counts, unavailable]
       properties:
         day: { type: string, format: date }
         items:
@@ -15234,6 +15358,26 @@ components:
         counts:
           type: object
           additionalProperties: { type: integer }
+        unavailable:
+          type: array
+          description: 'Kinds that could not be checked, see `KbWarningCounts.unavailable`. `[]` when every kind asked for was checked.'
+          items: { $ref: '#/components/schemas/KbWarningKind' }
+    KbAudienceOption:
+      type: object
+      required: [value, label]
+      properties:
+        value: { type: string, description: 'Exactly the token claim: a full group path (`/kb/hr/lead`) or a role name (`hr.lead`).' }
+        label: { type: string, description: Text to show. }
+    KbAudienceOptions:
+      type: object
+      required: [groups, roles]
+      properties:
+        groups:
+          type: array
+          items: { $ref: '#/components/schemas/KbAudienceOption' }
+        roles:
+          type: array
+          items: { $ref: '#/components/schemas/KbAudienceOption' }
     KbRatio:
       type: object
       required: [numerator, denominator, value]
@@ -17136,6 +17280,73 @@ components:
             - type: 'null'
             - $ref: '#/components/schemas/KbShorthandImportApplied'
         dry_run: { type: boolean }
+    KbFaqImportForm:
+      type: object
+      required: [file, document_id]
+      properties:
+        file:
+          type: string
+          format: binary
+          description: .xlsx or .csv, ≤ 2 MiB, ≤ 300 data rows.
+        document_id: { type: integer, minimum: 1, description: The ONE source document every row is added to. }
+        dry_run:
+          type: boolean
+          default: true
+          description: true = preview only, nothing written.
+    KbFaqImportAction:
+      type: string
+      description: '`new` = will be / was imported (Chờ duyệt) · `skip` = not imported, not an error · `error` = not imported.'
+      enum: [new, skip, error]
+    KbFaqImportRow:
+      type: object
+      required: [line, question, action, reason, detail, warnings, section_path, faq_id]
+      properties:
+        line: { type: integer, description: 'Row number in the sheet (header = 1); for .csv the record number.' }
+        question: { type: string, description: 'The question, cut to 120 characters.' }
+        action: { $ref: '#/components/schemas/KbFaqImportAction' }
+        reason:
+          type: [string, 'null']
+          description: '`missing_question` | `missing_answer` | `too_long` | `too_many_paraphrases` | `section_not_found` | `grounding_blocked` | `duplicate_existing` | `duplicate_in_file`; null on a `new` row.'
+        detail: { type: [string, 'null'], description: Vietnamese explanation (e.g. the number the grounding gate refused). }
+        warnings:
+          type: array
+          description: '`near_duplicate` on an applied row (never in a preview).'
+          items: { type: string }
+        section_path: { type: [string, 'null'], description: The resolved section path, null when the row names none. }
+        faq_id: { type: [integer, 'null'], description: The created FAQ (apply only). }
+    KbFaqImportSummary:
+      type: object
+      required: [total, new, skip, error, warning]
+      properties:
+        total: { type: integer }
+        new: { type: integer }
+        skip: { type: integer }
+        error: { type: integer }
+        warning: { type: integer, description: Rows carrying at least one warning. }
+    KbFaqImportApplied:
+      type: object
+      required: [created, faq_ids]
+      properties:
+        created: { type: integer }
+        faq_ids:
+          type: array
+          items: { type: integer }
+    KbFaqImportResult:
+      type: object
+      required: [document_id, filename, dry_run, summary, rows, applied]
+      properties:
+        document_id: { type: integer }
+        filename: { type: string, description: 'Sanitised basename of the upload.' }
+        dry_run: { type: boolean }
+        summary: { $ref: '#/components/schemas/KbFaqImportSummary' }
+        rows:
+          type: array
+          items: { $ref: '#/components/schemas/KbFaqImportRow' }
+        applied:
+          description: Null on a dry run.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/KbFaqImportApplied'
     KbSynonymMineRequest:
       type: object
       properties:

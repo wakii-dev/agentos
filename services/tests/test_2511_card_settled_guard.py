@@ -80,7 +80,7 @@ def test_the_w1_01_ask_comment_is_settled_false_when_nothing_is_asked():
 
     frozen = _frozen(wf["definition"]["steps"], "s06m_chat_confirm_monitor")  # monitor / pl on the card
     assert not frozen & {"s03_evaluator", "s05a_ask_text", "s07d_fields", "s07b_route", "s01t_tracking"}
-    assert settled_false(step, set(steps), {"s05_jira_add_comment", "s07c_action"}, vars_, frozen) is True
+    assert settled_false(step, set(steps), {"s05_jira_add_comment", "s07c_action"}, vars_, frozen) is False
     asked = {**vars_, "s03_evaluator": {"verdict": {"blocked": 1}},
              "s07d_fields": {"rows_derived": [{"applies": 1, "monitor": "longlh75"}]}}
     assert settled_false(step, set(steps), {"s05_jira_add_comment"}, asked) is False

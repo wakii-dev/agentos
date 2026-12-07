@@ -19,6 +19,8 @@ pub const IPC_COMMANDS: &[&str] = &[
     "device_unlink",
     "device_jobs_waiting",
     "device_job_retry",
+    "device_job_continue",
+    "device_queue",
     "record_start",
     "record_stop",
     "record_save",
@@ -73,7 +75,6 @@ pub const IPC_COMMANDS: &[&str] = &[
     "site_grant_revoke",
     "update_status",
     "update_install",
-    "update_relaunch",
 ];
 
 /// Commands the **main** window may call: read and send, never decide.
@@ -83,6 +84,8 @@ pub const MAIN_WINDOW_COMMANDS: &[&str] = &[
     "device_unlink",
     "device_jobs_waiting",
     "device_job_retry",
+    "device_job_continue",
+    "device_queue",
     "record_start",
     "record_stop",
     "record_save",
@@ -134,7 +137,6 @@ pub const MAIN_WINDOW_COMMANDS: &[&str] = &[
     "site_grant_revoke",
     "update_status",
     "update_install",
-    "update_relaunch",
 ];
 
 /// Commands the host-owned **approval** window may call: the decisions, only —

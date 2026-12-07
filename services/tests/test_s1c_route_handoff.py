@@ -170,13 +170,18 @@ def _upstream(db, *, use_case: str, found: dict) -> dict:
     from services.tests.test_s1c_data_support import step_id
 
     steps = definition(db, f"wf_ams_w1_01.{TENANT}")["steps"]
-    return {
+    out = {
         step_id(steps, "jira_get_issue"): {"key": "TADS-1", "issuetype": "Incident",
                                            "summary": "Ticket mẫu",
                                            "attachments": [{"id": "att-1"}]},
         step_id(steps, "detect"): {"extraction": {"data": found}},
         step_id(steps, "project_key"): {"rows_derived": [{"project_key": "VADS"}]},
         step_id(steps, "route"): {"rows_mapped": [{"workflow_id": use_case}]}}
+    # The shipped dispatcher now consumes the confirmation-data derive step.
+    confirm = next((s for s in steps if s.get("id") == "s08m_confirm_data"), None)
+    if confirm:
+        out[confirm["id"]] = {"rows_derived": [{"confirmed": 0}]}
+    return out
 
 
 def _run(db, tmp_path, body: dict, *, use_case: str, subject: str, found: dict) -> dict:

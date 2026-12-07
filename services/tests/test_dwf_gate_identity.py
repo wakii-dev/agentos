@@ -199,6 +199,8 @@ def test_gateway_policy_admits_the_service_identity_on_owner_targets_only():
             assert tools == owner_tools.get(target, set()), (target, sorted(tools))
         admitted.add(target)
     owner_targets = _owner_secret_targets()
+    # doc-library remains admitted by the gateway for legacy routes after its pack server removal.
+    owner_targets.add("doc-library")
     assert owner_targets <= admitted, sorted(owner_targets - admitted)
     assert admitted <= owner_targets, sorted(admitted - owner_targets)
 

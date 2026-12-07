@@ -68,16 +68,31 @@ env:
   AGENTOS_WORKER_MAX_CONCURRENT_ACTIVITIES: "4"
   AGENTOS_PACK_SYNC_MAINTAINER: "khoipd"
   # KB chat embedded in the mobile app (spec kb-chat-mobile-embed §4.2, T-6). SSO = the company
-  # FRT Identity beta (public host, the issuer the CI realm's IdPs trust). Every tenant exchanges
-  # through the embed IdP frt-identity-embed (no group mapper — #2605); the API gives the user
-  # the tenant group of the verified tenantid. IdP + exchange client:
+  # FRT Identity beta (public host, the issuer the CI realm's IdPs trust). Each tenant exchanges
+  # through its own portal IdP (frt-identity-lc, frt-identity — #2772): the session reuses the
+  # link a portal login made, and that IdP's group mapper keeps the tenant group now that FRT
+  # Identity's userinfo returns tenantid. The API still makes sure the session carries exactly
+  # the tenant group of the verified tenantid. Exchange client + IdP permissions:
   # infra/keycloak/provision-embed-client.py --env dev-eks; its secret
   # (AGENTOS_EMBED_KEYCLOAK_CLIENT_SECRET) comes from the chart Secret, never from here.
   AGENTOS_EMBED_SSO_ISSUER: "https://identity-beta.frt.vn"
   AGENTOS_EMBED_SSO_JWKS_URL: "https://identity-beta.frt.vn/.well-known/openid-configuration/jwks"
-  AGENTOS_EMBED_SSO_CLIENT_IDS: '["rsa-web-lc"]'
-  AGENTOS_EMBED_SSO_TENANTS: '[{"tenantid":"d1b85f69-5565-4301-8602-0faa88db6f39","idp_alias":"frt-identity-embed","group":"/chains/long_chau"},{"tenantid":"e6770008-4aea-4ee6-aede-691fd22f5c14","idp_alias":"frt-identity-embed","group":"/chains/fptshop"}]'
+  # client_id of the FRT Identity tokens the embed accepts (others ⇒ 403 client_not_allowed):
+  # the host apps, and ain-client — the client the realm's company IdPs and the aegis gateway
+  # use (aegis#503: a token must pass both this list and the gateway's).
+  AGENTOS_EMBED_SSO_CLIENT_IDS: '["rsa-web-lc","work-order-portal","frt-eho-app","ain-client","rsa-app-lc"]'
+  AGENTOS_EMBED_SSO_TENANTS: '[{"tenantid":"d1b85f69-5565-4301-8602-0faa88db6f39","idp_alias":"frt-identity-lc","group":"/chains/long_chau"},{"tenantid":"e6770008-4aea-4ee6-aede-691fd22f5c14","idp_alias":"frt-identity","group":"/chains/fptshop"}]'
   AGENTOS_EMBED_KEYCLOAK_CLIENT_ID: "agentos-embed-dev-eks"
+  # RAI Cowork new-version check via App Center (spec cowork-appcenter-distribution §Design 4,
+  # #2747). AppId/OsIds are the public ids the cowork-release-ci* Jenkinsfiles publish under.
+  # AGENTOS_COWORK_APPCENTER_URL is NOT here: an internal host (rules P7) — set it in the
+  # gitignored tmp/dev-eks/secrets/agentos-api.secret.yaml (`env:` block, loaded last by
+  # deploy-fast.sh --helm). Until EKS reaches App Center (OQ-1: DNS + route, B 2026-12-07: later)
+  # the routes answer 503/502 with a reason. Download hosts: OQ-6 still open (ci links seen on
+  # download.frt.vn; add uat-download.frt.vn only if App Center ci returns it).
+  AGENTOS_COWORK_APPCENTER_APP_ID: "3a2519c9-0ff2-5a27-3e5d-5dcce22dd304"
+  AGENTOS_COWORK_APPCENTER_OS_IDS: '{"macos":"3a2519ba-72a9-fc3e-a3b9-4afb5b4dc62f","windows":"3a0c6032-11d0-91ac-5649-a15ea6c61b05","ios":"3a0c36d0-c221-de12-22eb-f72fd2a35742","android":"3a0c36d0-9413-c9a4-1937-7d3ae77cf7c6"}'
+  AGENTOS_COWORK_DOWNLOAD_HOSTS: "download.frt.vn"
 networkPolicy:
   # Public entry = the Istio external gateway (spec prod-istio-routing T-6: Envoy → the app
   # Services directly, no ingress-nginx hop). Rolling back to nginx
@@ -116,3 +131,10 @@ networkPolicy:
       ports:
         - protocol: TCP
           port: 443
+    # TODO(OQ-1, #2747): App Center API (AGENTOS_COWORK_APPCENTER_URL) is plain http on a
+    # company-internal range, so the 0.0.0.0/0-minus-private rule above does not cover it.
+    # When DevOps opens DNS + route EKS → App Center, allow that range on TCP 80 (443 if served)
+    # through networkPolicy.egressCidrs ([{cidr, port}], rendered by templates/networkpolicy.yaml,
+    # /0 refused) in the gitignored tmp/dev-eks/secrets/agentos-api.secret.yaml — NOT in this
+    # list (helm replaces lists, and the CIDR is internal, never committed: rules P7). Download links (download.frt.vn) are only
+    # validated by the api, never fetched, so they need no egress.

@@ -382,3 +382,44 @@ describe("Trần 500 dòng của danh sách FAQ (review S12)", () => {
     expect(screen.queryByTestId("faq-list-capped")).toBeNull();
   });
 });
+
+describe("kb-faq-excel-import R-9 — nút “Nhập từ tệp”", () => {
+  const rows = [
+    faq({ id: 1, source_document_id: 7, document_serving: true }),
+    faq({ id: 3, source_document_id: 8, document_display_code: "VB-2026-00020",
+      document_title: "Quy chế lương", document_serving: false }),
+  ];
+
+  it.each([["author"], ["lead"]])("Cấp %s thấy nút cạnh “Thêm FAQ”", async (level) => {
+    vi.mocked(kbLifecycleApi.myPermissions).mockResolvedValue(
+      perms({ departments: [{ department: "hr", level: level as "author" | "lead" }] }));
+    renderTab(rows);
+    expect(await screen.findByRole("button", { name: "Nhập từ tệp" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Thêm FAQ" })).toBeTruthy();
+  });
+
+  it("Quản trị chỉ xem ⇒ không có nút nhập ở tab lẫn ở dòng nhóm", async () => {
+    vi.mocked(kbLifecycleApi.myPermissions).mockResolvedValue(perms({ admin_read_only: true }));
+    renderTab(rows);
+    await table();
+    await screen.findByText("Chỉ xem");
+    expect(screen.queryByRole("button", { name: /Nhập từ tệp|Nhập FAQ từ tệp/ })).toBeNull();
+  });
+
+  it("nút ở tab mở hộp thoại không đặt sẵn văn bản", async () => {
+    renderTab(rows);
+    await table();
+    fireEvent.click(screen.getByRole("button", { name: "Nhập từ tệp" }));
+    const dialog = await screen.findByRole("dialog", { name: "Nhập FAQ từ tệp" });
+    expect((within(dialog).getByLabelText("Văn bản gốc") as HTMLSelectElement).value).toBe("");
+  });
+
+  it("nút trên dòng nhóm mở hộp thoại với đúng văn bản", async () => {
+    renderTab(rows);
+    await table();
+    fireEvent.click(within(screen.getByTestId("faq-group-doc-8"))
+      .getByRole("button", { name: /Nhập FAQ từ tệp vào văn bản VB-2026-00020/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Nhập FAQ từ tệp" });
+    expect((within(dialog).getByLabelText("Văn bản gốc") as HTMLSelectElement).value).toBe("8");
+  });
+});

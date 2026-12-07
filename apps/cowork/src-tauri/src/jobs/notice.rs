@@ -66,6 +66,61 @@ const NOTICE_VALUE_MAX_CHARS: usize = 40;
 /// fixed parameters (e.g. `mst`), so a person running the same step for ten
 /// tax codes knows which one is waiting. Secret-looking keys are never named.
 pub fn login_notice(job: &EdgeJob, system: Option<&str>) -> String {
+    let (target, step, params) = describe(job, system);
+    if params.is_empty() {
+        format!("Đăng nhập {target} để chạy tiếp bước {step}")
+    } else {
+        format!("Đăng nhập {target} để chạy tiếp bước {step} ({params})")
+    }
+}
+
+/// The note when a job gave up waiting for the person to type a code on the
+/// page (`manual_input_required`). The shift is parked, not failed: "Chạy lại"
+/// puts it back, and the page asks again.
+pub fn manual_input_notice(job: &EdgeJob, system: Option<&str>) -> String {
+    let (target, step, params) = describe(job, system);
+    let tail = if params.is_empty() {
+        String::new()
+    } else {
+        format!(" ({params})")
+    };
+    format!(
+        "Chưa nhập mã xác nhận trên {target} nên bước {step}{tail} đã dừng. Bấm “Chạy lại” để làm tiếp."
+    )
+}
+
+/// The note raised the moment the page asks for the code, while the job is
+/// still waiting for it. `site` and `step` are what the queue holds for the job.
+pub fn waiting_notice(site: Option<&str>, step: &str) -> String {
+    match site {
+        Some(site) => format!(
+            "Cần nhập mã xác nhận trên {site} để chạy tiếp bước {step}. Tab trình duyệt đã được đưa lên trước."
+        ),
+        None => format!(
+            "Cần nhập mã xác nhận để chạy tiếp bước {step}. Tab trình duyệt đã được đưa lên trước."
+        ),
+    }
+}
+
+/// The note when a job could not get the browser: `queue_timeout` (it waited
+/// its whole allowance behind other work) or `queue_full`.
+pub fn queue_notice(job: &EdgeJob, reason: &str) -> String {
+    let (target, step, _) = describe(job, None);
+    if reason == crate::job_queue::QUEUE_FULL {
+        format!(
+            "Máy đang có quá nhiều việc chờ nên bước {step} ({target}) chưa được xếp. Bấm “Chạy lại” sau."
+        )
+    } else {
+        format!(
+            "Máy bận quá lâu nên bước {step} ({target}) chưa chạy được. Bấm “Chạy lại” để làm tiếp."
+        )
+    }
+}
+
+/// `(portal, step, parameters)` as a notice names them: the portal is the
+/// job's server-owned `origin` host, plus the name the page gave (`system`)
+/// when there is one; the step has the compiler's suffix removed.
+fn describe(job: &EdgeJob, system: Option<&str>) -> (String, String, String) {
     let host = job
         .payload
         .get(payload::ORIGIN)
@@ -82,13 +137,9 @@ pub fn login_notice(job: &EdgeJob, system: Option<&str>) -> String {
     let raw_step = job.step_id.as_str();
     let step = raw_step
         .strip_suffix(DEVICE_STEP_SUFFIX)
-        .unwrap_or(raw_step);
-    let params = notice_params(job);
-    if params.is_empty() {
-        format!("Đăng nhập {target} để chạy tiếp bước {step}")
-    } else {
-        format!("Đăng nhập {target} để chạy tiếp bước {step} ({params})")
-    }
+        .unwrap_or(raw_step)
+        .to_string();
+    (target, step, notice_params(job))
 }
 
 /// `mst 0101234567, ky 2026-09` — the job's scalar parameters a person may
