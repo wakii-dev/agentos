@@ -12,9 +12,10 @@ publish = false
 # entry point.
 name = "cowork"
 path = "src/lib.rs"
-# `staticlib` is what Xcode links into the iOS app (`tauri ios build`); `rlib`
+# `staticlib` is what Xcode links into the iOS app (`tauri ios build`); `cdylib` is the
+# `libcowork.so` Gradle packs into the Android .apk (`tauri android build`, #2748); `rlib`
 # keeps `main.rs`, the tests and the desktop build linking the library as before.
-crate-type = ["staticlib", "rlib"]
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [[bin]]
 name = "cowork"
