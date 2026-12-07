@@ -270,6 +270,17 @@ def test_missing_tool_stops_named_before_the_build(env: Env, over: dict, name: s
     assert not any(c["argv"][:2] == ["target", "add"] for c in env.calls("rustup"))
 
 
+def test_unset_android_home_falls_back_to_the_macos_default_sdk(env: Env) -> None:
+    # Red if the script only reads ANDROID_HOME: the Jenkins agent exports no SDK path (#2748 build #2).
+    default = env.stub / "Library/Android/sdk"
+    default.parent.mkdir(parents=True)
+    env.sdk.rename(default)
+    r = env.run("--channel", "ci", env={"ANDROID_HOME": None})
+    assert r.returncode == 0, out(r)
+    build = [c for c in env.calls("npx") if c["argv"][:3] == ["tauri", "android", "build"]][0]
+    assert build["env"]["ANDROID_HOME"] == str(default)
+
+
 @pytest.mark.parametrize("tool", ["aapt2", "apksigner", "zipalign"])
 def test_missing_build_tool_is_named(env: Env, tool: str) -> None:
     (env.bt / tool).unlink()
