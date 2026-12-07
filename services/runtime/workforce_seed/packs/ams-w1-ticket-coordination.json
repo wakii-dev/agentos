@@ -6859,7 +6859,9 @@
                   "use_case": "${s07a_project_key.rows_derived.0.use_case || ''}",
                   "reporter_name": "${s01a_jira_get_issue.reporter_name || ''}",
                   "unlisted_note": "${s08c_confirm_facts.rows_derived.0.unlisted_note || ''}",
-                  "order_mismatch": "${s03r_required_values.rows_derived.0.order_mismatch || 0}"
+                  "order_mismatch": "${s03r_required_values.rows_derived.0.order_mismatch || 0}",
+                  "summary_order_codes": "${s03r_required_values.rows_derived.0.summary_order_codes?}",
+                  "desc_order_codes": "${s03r_required_values.rows_derived.0.desc_order_codes?}"
                 }
               ]
             },
@@ -6891,8 +6893,20 @@
                   "expr": "(regex_extract(cell_text(col['mention']), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) if regex_extract(cell_text(col['mention']), '\\\\S', 0) else (('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if cell_text(map_value('reporter_name', col, '')) != '' else ''))"
                 },
                 {
+                  "as": "summary_codes_text",
+                  "expr": "join_text(map_value('summary_order_codes', col, []) or [], ', ')"
+                },
+                {
+                  "as": "desc_codes_text",
+                  "expr": "join_text(map_value('desc_order_codes', col, []) or [], ', ')"
+                },
+                {
+                  "as": "mismatch_other_asks",
+                  "expr": "[a for a in col['unique_asks'] if a != 'Mã đơn hàng']"
+                },
+                {
                   "as": "ask_body",
-                  "expr": "('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề và Description , nhờ anh/ chị kiểm tra lại') if num(map_value('order_mismatch', col, 0)) == 1 else (('Dear anh/chị' + ((' ' + col['dear_who']) if col['dear_who'] != '' else '') + ', ' + col['ask_text'] + '.') if col['ask_style'] == 'dear' else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '.\\nĐể xử lý tiếp, nhờ anh/chị bổ sung thêm thông tin ' + col['ask_text'] + cell_text(col['route_note'])) if (col['ask_style'] == 'dear_ams' and col['ask_text'] == 'User thao tác, ví dụ User: baobtg') else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])) if col['ask_style'] == 'dear_ams' else (cell_text(col['mention']) + 'AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])))))"
+                  "expr": "('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề' + ((' (' + col['summary_codes_text'] + ')') if col['summary_codes_text'] != '' else '') + ' và Description' + ((' (' + col['desc_codes_text'] + ')') if col['desc_codes_text'] != '' else ' ') + ', nhờ anh/ chị kiểm tra lại' + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_asks'], '; ') + '.') if len(col['mismatch_other_asks']) > 0 else '')) if num(map_value('order_mismatch', col, 0)) == 1 else (('Dear anh/chị' + ((' ' + col['dear_who']) if col['dear_who'] != '' else '') + ', ' + col['ask_text'] + '.') if col['ask_style'] == 'dear' else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '.\\nĐể xử lý tiếp, nhờ anh/chị bổ sung thêm thông tin ' + col['ask_text'] + cell_text(col['route_note'])) if (col['ask_style'] == 'dear_ams' and col['ask_text'] == 'User thao tác, ví dụ User: baobtg') else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])) if col['ask_style'] == 'dear_ams' else (cell_text(col['mention']) + 'AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])))))"
                 },
                 {
                   "as": "ask_reporter",
@@ -7721,7 +7735,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.95.6"
+      "version": "1.95.7"
     },
     {
       "data_classes": [
