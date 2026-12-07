@@ -1,5 +1,5 @@
-"""#2307 — the getPosOrderStatus call of wf_ams_inc_18_1 1.3.0 on the REAL path (spec
-ams-inc-18-1-aegis nháp 13, R-5 / R-10, T-8 / T-20, AD-36; lesson #2323: test the wiring
+"""#2307 — the getPosOrderStatus call of wf_ams_inc_18_1 1.4.1 on the REAL path (spec
+ams-inc-18-1-aegis nháp 14, R-5 / R-10, T-8 / T-20, AD-36; lesson #2323: test the wiring
 library → compiler → resolved call, never the op alone).
 
 Path: the pack loads (``workforce_seed.load_pack``), the library entry

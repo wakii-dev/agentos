@@ -164,11 +164,12 @@ def test_every_tool_is_a_read_and_the_status_comparison_is_by_order():
 
 
 def test_only_a_mismatch_hands_back_to_w1_02_with_the_ticket_envelope():
-    """#2307: INC-18.1 1.2.0 — only the three mismatch conclusions go to WF-W1-02 (the full
-    §4.2 card is pinned in test_ams_2307_inc181_pack)."""
+    """#2307: INC-18.1 — the lệch conclusions AND ``matched`` (nháp 14, AD-39: ca khớp đi
+    W1-02 → W1-04 → 3. Testing) go to WF-W1-02 (the full §4.2 card is pinned in
+    test_ams_2307_inc181_pack)."""
     step = _steps(_pack())["s03g_handoff"]
     assert step["guard"].startswith(
-        "s03a_detect.decisions.0.check_id in ['pos_not_received', 'pos_not_completed', 'status_mismatch']")
+        "s03a_detect.decisions.0.check_id in ['matched', 'pos_not_received', 'pos_not_completed', 'status_mismatch']")
     assert step["params"]["target_workflow"] == "wf_ams_w1_02"
     assert {"issue_key", "project_key", "issue_type", "pl"} <= set(step["params"]["handoff_inputs"])
 
