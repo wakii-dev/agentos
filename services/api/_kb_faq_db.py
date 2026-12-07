@@ -24,6 +24,11 @@ from services.runtime.knowledge.faq_lifecycle_store import (
 )
 from services.runtime.migrations._kb_vocab import ORIGIN_MANUAL_AUTHOR, ORIGIN_MANUAL_LEAD
 
+from ._kb_faq_manual import (
+    DEFAULT_REVISION_NOTE, NO_SOURCE_VI, ManualContext, duplicate_warnings, prepare_document,
+    prepare_manual,
+)
+
 logger = logging.getLogger("agentos.api._kb_faq_db")
 
 #: Fields of ``kb_faq`` the edit screen may change.
@@ -66,8 +71,7 @@ def source_text(conn: Any, tenant_id: str, row: dict[str, Any]) -> tuple[str, st
     return content, str(row.get("section_path") or "")
 
 
-_NO_SOURCE = ("Không tìm thấy văn bản nguồn của FAQ này — không thể kiểm chứng số/ngày "
-              "trong đáp án, nên không lưu được. Hãy gắn lại văn bản nguồn.")
+_NO_SOURCE = NO_SOURCE_VI
 
 
 def grounding_verdict(conn: Any, tenant_id: str, row: dict[str, Any],
@@ -86,31 +90,6 @@ def row_grounding(conn: Any, tenant_id: str, row: dict[str, Any]) -> gate.GateOu
         return grounding_verdict(conn, tenant_id, row, str(row.get("answer") or ""))
     text, _path = source_text(conn, tenant_id, row)
     return gate.verify_spans(text, [s for s in spans if isinstance(s, str)])
-
-
-def _document_scopes(conn: Any, tenant_id: str, document_id: int) -> list[int]:
-    doc = gate.load_document(conn, tenant_id, int(document_id))
-    if doc is None:
-        raise ValueError(f"Không tìm thấy văn bản nguồn #{document_id} trong tenant này.")
-    scopes = sorted({int(s) for s in (doc.get("scope_ids") or [])})
-    if not scopes:
-        raise ValueError(
-            f"Văn bản nguồn #{document_id} chưa khai phạm vi áp dụng — FAQ sinh ra từ "
-            "nó sẽ không được trả lời. Hãy khai phạm vi cho văn bản trước.")
-    return scopes
-
-
-def _section_for(conn: Any, tenant_id: str, document_id: int,
-                 section_id: int | None) -> dict[str, Any] | None:
-    if not section_id:
-        return None
-    doc = gate.load_document(conn, tenant_id, int(document_id))
-    sections = gate.load_sections(conn, tenant_id, int(document_id),
-                                  str((doc or {}).get("content") or ""))
-    for section in sections.values():
-        if int(section["id"]) == int(section_id):
-            return section
-    raise ValueError(f"Không tìm thấy mục #{section_id} trong văn bản #{document_id}.")
 
 
 def detail(conn: Any, tenant_id: str, faq_id: int) -> dict[str, Any] | None:
@@ -135,94 +114,48 @@ def detail(conn: Any, tenant_id: str, faq_id: int) -> dict[str, Any] | None:
     }
 
 
-def _assert_document_open_for_add(doc: dict[str, Any], document_id: int) -> None:
-    """BR-18 — the ONE rule ``doc_actions`` also asks for the ``add_faq`` button."""
-    from services.runtime.knowledge.doc_actions import rule_add_faq
-
-    rule_add_faq(doc, document_id)
-
-
-def _document_lifecycle(conn: Any, tenant_id: str, document_id: int) -> dict[str, Any]:
-    with conn.cursor() as cur:
-        cur.execute("SELECT d.status, d.lifecycle_status, d.category_id FROM kb_document d "
-                    "JOIN kb_collection c ON c.id = d.collection_id "
-                    "WHERE d.id = %s AND c.tenant_id = %s", (int(document_id), tenant_id))
-        row = cur.fetchone()
-    if row is None:
-        raise ValueError(f"Không tìm thấy văn bản nguồn #{document_id} trong tenant này.")
-    return dict(row)
-
-
-def _duplicate_warnings(conn: Any, tenant_id: str, row: dict[str, Any],
-                        exact: dict[str, Any] | None) -> list[dict[str, Any]]:
-    """R-9 / BR-11: a suspected duplicate is SAID, never blocked."""
-    found = []
-    if exact is not None:
-        found.append({"code": "DUPLICATE_QUESTION", "faq_id": int(exact["id"]),
-                      "message_vi": f"Câu hỏi trùng với FAQ #{exact['id']} của cùng văn bản."})
-    if row.get("near_dup_of"):
-        found.append({"code": "NEAR_DUPLICATE", "faq_id": int(row["near_dup_of"]),
-                      "message_vi": f"Nghi trùng ý với FAQ #{row['near_dup_of']}: "
-                                    f"“{row.get('near_dup_question') or ''}”."})
-    return found
-
-
 def create_manual(
     conn: Any, tenant_id: str, *, question: str, answer: str, document_id: int,
     section_id: int | None, paraphrases: Sequence[str], actor: str,
     source_unanswered_id: int | None = None, roles: Sequence[str] = (),
-    override_reason: str = "",
+    override_reason: str = "", hold_for_review: bool = False,
+    revision_note: str = DEFAULT_REVISION_NOTE, ctx: ManualContext | None = None,
 ) -> dict[str, Any]:
     """Add one FAQ by hand (R-28, R-9 / UC13). entry-by-creator (D-4): level 1 ⇒ Chờ
     duyệt (``MANUAL_AUTHOR``); final stage ⇒ Đã duyệt (``MANUAL_LEAD``) through the
     grounding gate it may override with a reason (D-14). Department (D-5), admin read-only
-    (D-15); duplicates only warn; the backlog row resolves on release. Caller commits."""
-    question = " ".join(str(question or "").split())
-    answer = str(answer or "").strip()
-    if not question or not answer:
-        raise ValueError("Câu hỏi và đáp án không được để trống.")
-    _assert_document_open_for_add(_document_lifecycle(conn, tenant_id, document_id),
-                                  document_id)
-    scopes = _document_scopes(conn, tenant_id, document_id)
-    section = _section_for(conn, tenant_id, document_id, section_id)
-    doc = gate.load_document(conn, tenant_id, int(document_id)) or {}
-    category_id = faq_approval.category_of_document(conn, document_id)
-    scoped = access.scope_roles(conn, tenant_id, actor=actor, roles=roles,
-                                department=access.owner_department(conn, tenant_id, category_id))
-    chain = faq_approval.resolve_chain(conn, tenant_id, category_id=category_id).require()
-    if chain and faq_approval.refusal_code(chain, scoped) == faq_approval.CODE_ADMIN_READ_ONLY:
-        raise faq_approval.refusal_error(chain, chain[0], scoped)
-    entry = faq_approval.entry_after_creator(chain, scoped)
-    published = entry is None
-    if override_reason and not (chain and faq_approval.holds_final(chain, scoped)):
-        raise faq_approval.ChainRoleError("Chỉ cấp duyệt cuối được vượt cổng bám văn bản.",
-                                          stage=chain[-1] if chain else None,
-                                          code=faq_approval.CODE_OVERRIDE_FORBIDDEN)
-    probe = {"source_document_id": int(document_id),
-             "section_id": int(section["id"]) if section else None,
-             "section_path": str((section or {}).get("section_path") or "")}
-    verdict = grounding_verdict(conn, tenant_id, probe, answer)
-    if not verdict.ok and not (published and override_reason):
-        raise faq_approval.GateBlocked(verdict)
-    backlog_id = (faq_approval.assert_unanswered_exists(conn, tenant_id, source_unanswered_id)
-                  if source_unanswered_id else None)
-    exact = faq_store.find_existing(conn, tenant_id, question=question,
-                                    section_id=probe["section_id"], document_id=document_id)
+    (D-15); duplicates only warn; the backlog row resolves on release. Caller commits.
+
+    The read-only checks are :func:`_kb_faq_manual.prepare_manual` (the Excel import
+    previews with the same call). ``hold_for_review`` (the import, spec kb-faq-excel-import
+    R-5) never publishes: the FAQ waits in Chờ duyệt at the creator's next stage, or at
+    the final stage when the creator holds it, or with no stage when the tenant has no
+    chain. ``revision_note`` labels the first revision; ``ctx`` is the document-level
+    result when the caller already ran :func:`prepare_document` for a whole file."""
+    plan = prepare_manual(
+        conn, tenant_id, question=question, answer=answer, document_id=document_id,
+        section_id=section_id, paraphrases=paraphrases, actor=actor, roles=roles,
+        source_unanswered_id=source_unanswered_id, override_reason=override_reason,
+        hold_for_review=hold_for_review, ctx=ctx)
+    ctx, section = plan.ctx, plan.section
+    chain, scoped, entry, published = ctx.chain, ctx.scoped, ctx.entry, ctx.published
     faq_id = faq_store.insert_faq(
-        conn, tenant_id, question=question, answer=answer, answer_spans=[],
+        conn, tenant_id, question=plan.question, answer=plan.answer, answer_spans=[],
         paraphrases=paraphrases, document_id=int(document_id),
-        section_id=probe["section_id"], section_path=probe["section_path"],
+        section_id=plan.section_id, section_path=str((section or {}).get("section_path") or ""),
         origin="manual",
         status=faq_store.STATUS_PUBLISHED if published else faq_store.STATUS_CANDIDATE,
-        approval_stage_id=(chain[-1].id if chain else None) if published else entry.id,
+        approval_stage_id=((chain[-1].id if chain else None) if published
+                           else (entry.id if entry is not None else None)),
         section_ord=int(section["ord"]) if section else None,
-        source_unanswered_id=backlog_id,
-        effective_from=doc.get("effective_from"), effective_to=doc.get("effective_to"),
+        source_unanswered_id=plan.backlog_id,
+        effective_from=ctx.document.get("effective_from"),
+        effective_to=ctx.document.get("effective_to"),
         published_by=f"manual:{actor}"[:120],
         source_content_hash=(section or {}).get("content_hash"),
-        embedding=faq_store.embed_question(question), edited_by=actor)
-    faq_store.write_applicability(conn, tenant_id, faq_id, scopes)
-    faq_store.add_revision(conn, tenant_id, faq_id, note="tạo thủ công", edited_by=actor)
+        embedding=faq_store.embed_question(plan.question), edited_by=actor)
+    faq_store.write_applicability(conn, tenant_id, faq_id, ctx.scopes)
+    faq_store.add_revision(conn, tenant_id, faq_id, note=revision_note, edited_by=actor)
     set_lifecycle_fields(
         conn, tenant_id, faq_id,
         origin_kind=(ORIGIN_MANUAL_LEAD if chain and faq_approval.holds_final(chain, scoped)
@@ -235,22 +168,23 @@ def create_manual(
                          decision=(gate.DECISION_PUBLISHED if published
                                    else faq_approval.DECISION_SUBMITTED),
                          stage=stage, actor=actor, roles=scoped, reason=gate.REASON_MANUAL,
-                         detail="FAQ thêm thủ công")
+                         detail=("FAQ thêm thủ công" if revision_note == DEFAULT_REVISION_NOTE
+                                 else f"FAQ {revision_note}"))
     if published:
-        if not verdict.ok:
+        if not plan.verdict.ok:
             faq_approval.record_gate_override(conn, tenant_id, row, actor=actor, roles=scoped,
                                               stage=stage, reason=override_reason,
-                                              outcome=verdict)
+                                              outcome=plan.verdict)
         faq_approval.mark_first_decision(conn, tenant_id, row, faq_store.STATUS_PUBLISHED)
-        if backlog_id:
-            faq_approval.resolve_unanswered(conn, tenant_id, backlog_id)
+        if plan.backlog_id:
+            faq_approval.resolve_unanswered(conn, tenant_id, plan.backlog_id)
         faq_approval.recompute_serving(conn, tenant_id, document_id, actor=actor)
     kb_events.faq_decided(
         conn, tenant_id, row, actor=actor,
         level=2 if chain and faq_approval.holds_final(chain, scoped) else 1,
         decision=gate.DECISION_PUBLISHED if published else faq_approval.DECISION_SUBMITTED)
     created = access.load_faq(conn, tenant_id, faq_id) or {}
-    return {**created, "warnings": _duplicate_warnings(conn, tenant_id, created, exact)}
+    return {**created, "warnings": duplicate_warnings(created, plan.exact)}
 
 
 def _assert_governed_write(conn: Any, tenant_id: str, row: dict[str, Any], *,
@@ -362,6 +296,6 @@ from ._kb_faq_doors import (  # noqa: E402
 
 __all__ = [
     "EDITABLE", "TransitionError", "acknowledge", "approve", "create_manual", "detail",
-    "grounding_verdict", "request_changes", "restore", "retract", "row_grounding",
-    "source_text", "submit", "update_manual",
+    "grounding_verdict", "prepare_document", "prepare_manual", "request_changes", "restore",
+    "retract", "row_grounding", "source_text", "submit", "update_manual",
 ]

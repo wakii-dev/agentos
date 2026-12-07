@@ -13,7 +13,7 @@
  */
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { Plus, Upload } from "lucide-react";
 import { faqErrorMessage, kbFaqApi } from "@/lib/kbFaqApi";
 import { kbApi } from "@/lib/kbApi";
 import { kbLifecycleApi } from "@/lib/kbLifecycleApi";
@@ -29,11 +29,14 @@ import { FaqFilters } from "@/components/kb/FaqFilters";
 import { FaqHistoryDialog } from "@/components/kb/FaqHistoryDialog";
 import { FaqSubTabs } from "@/components/kb/FaqSubTabs";
 import { FaqGroupTable } from "@/components/kb/FaqGroupTable";
+import { FaqImportDialog } from "@/components/kb/FaqImportDialog";
+import { useFaqRefresh } from "@/components/kb/FaqGateFlow";
 import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
   readOnly: { id: "kb.faq-tab.read-only", defaultMessage: "Chỉ xem", description: "Badge: quản trị chỉ xem" },
   add: { id: "kb.faq-tab.add", defaultMessage: "Thêm FAQ", description: "Nút thêm FAQ" },
+  importFile: { id: "kb.faq-tab.import-file", defaultMessage: "Nhập từ tệp", description: "Nút nhập nhiều FAQ từ tệp Excel/CSV" },
   capped: { id: "kb.faq-tab.capped", defaultMessage: "Đang xem {n} FAQ cập nhật gần nhất — số đếm và nhóm chỉ tính trên chúng. Thu hẹp bằng từ khoá, văn bản hoặc danh mục để xem đủ.", description: "Cảnh báo danh sách bị cắt ở trần; {n} = trần" },
   loading: { id: "kb.faq-tab.loading", defaultMessage: "Đang tải FAQ…", description: "Spinner tải FAQ" },
   loadError: { id: "kb.faq-tab.load-error", defaultMessage: "Không tải được danh sách FAQ — có thể bạn thiếu quyền kb.admin.", description: "Lỗi tải FAQ" },
@@ -49,6 +52,9 @@ export function FaqTab() {
   const [picked, setPicked] = useState<FaqSubTab | null>(null);
   const [editing, setEditing] = useState<Editing | undefined>(undefined);
   const [history, setHistory] = useState<{ id: number; code: string } | null>(null);
+  // Hộp thoại nhập từ tệp: `{}` = mở không đặt sẵn văn bản; `{ documentId }` = mở từ dòng nhóm.
+  const [importing, setImporting] = useState<{ documentId?: number } | undefined>(undefined);
+  const refreshFaq = useFaqRefresh();
 
   const server = serverFaqFilters(filters);
   const list = useQuery({
@@ -112,9 +118,14 @@ export function FaqTab() {
           {readOnly ? (
             <Badge className="ml-auto bg-line-soft text-muted">{t(MSG.readOnly)}</Badge>
           ) : (
-            <Button className="ml-auto" onClick={() => setEditing({ id: null })}>
-              <Plus className="h-4 w-4" aria-hidden="true" /> {t(MSG.add)}
-            </Button>
+            <div className="ml-auto flex items-center gap-2">
+              <Button variant="ghost" onClick={() => setImporting({})}>
+                <Upload className="h-4 w-4" aria-hidden="true" /> {t(MSG.importFile)}
+              </Button>
+              <Button onClick={() => setEditing({ id: null })}>
+                <Plus className="h-4 w-4" aria-hidden="true" /> {t(MSG.add)}
+              </Button>
+            </div>
           )}
         </div>
       </div>
@@ -129,6 +140,10 @@ export function FaqTab() {
       {editing !== undefined && (
         <FaqEditDialog faqId={editing.id} allowedActions={editing.row?.allowed_actions}
           defaultDocumentId={editing.documentId} onClose={() => setEditing(undefined)} />
+      )}
+      {importing !== undefined && (
+        <FaqImportDialog defaultDocumentId={importing.documentId} onImported={refreshFaq}
+          onClose={() => setImporting(undefined)} />
       )}
       {history && (
         <FaqHistoryDialog faqId={history.id} code={history.code} onClose={() => setHistory(null)} />
@@ -152,6 +167,7 @@ export function FaqTab() {
         {groups.length > 0 && (
           <FaqGroupTable groups={groups} labelsFor={labelsFor} canAdd={!readOnly}
             onAdd={(documentId) => setEditing({ id: null, documentId })}
+            onImport={(documentId) => setImporting({ documentId })}
             onEdit={edit} onHistory={(id, code) => setHistory({ id, code })} />
         )}
       </div>
