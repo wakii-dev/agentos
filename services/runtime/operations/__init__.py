@@ -34,6 +34,7 @@ from . import (  # noqa: E402,F401
     agentic_enrich,
     extract,
     read_ref,
+    file_protection,
     interval_continuity,
     comment_staleness,
     requester_version,

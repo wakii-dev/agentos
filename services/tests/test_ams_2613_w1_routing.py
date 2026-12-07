@@ -61,9 +61,9 @@ def _tbl(name: str) -> dict:
 
 def test_versions_pins_and_tables_are_valid():
     auth = json.loads(AUTHORING.read_text("utf-8"))
-    assert _wf(_pack())["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.93.0"
+    assert _wf(_pack())["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.99.0"
     assert [_tbl(n)["version"] for n in ("ams_use_case_keywords", "ams_required_fields",
-                                         "ams_use_case_fields")] == ["1.31.0", "1.8.3", "1.36.0"]  # INC-12.4 Nháp 12: fields 1.36.0; #2579: fields 1.34.0 (INC-12.2)
+                                         "ams_use_case_fields")] == ["1.37.0", "1.14.0", "1.42.0"]  # INC-12.4 Nháp 12: fields 1.36.0; #2579: fields 1.34.0 (INC-12.2)
     for name in ("ams_use_case_keywords", "ams_required_fields", "ams_use_case_fields"):
         assert table_problems(_tbl(name)) == [], name
     steps = _steps()

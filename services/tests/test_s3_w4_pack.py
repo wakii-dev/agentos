@@ -27,8 +27,11 @@ OVERLAY = PACKS / "authoring" / PACK_FILE
 WF = "wf_ams_inc_18_1"
 HELD = ("wf_ams_inc_02_1", "wf_ams_inc_02_2", "wf_ams_inc_02_3", "wf_ams_inc_04_1",
         "wf_ams_inc_04_2", "wf_ams_inc_09_1")  # #2025: INC-06.1 moved to W2
-SEED_PUBLISHED = ("wf_ams_inc_02_1", "wf_ams_inc_02_3")  # published by the seed itself (EKS 2026-11-29: INC-02.2 is not — it takes the bind path)
+SEED_PUBLISHED = ("wf_ams_inc_02_1", "wf_ams_inc_02_3", "wf_ams_inc_18_1")  # published by the seed itself (EKS 2026-11-29: INC-02.2 is not — it takes the bind path). #2307: since the POS read moved onto ict-order-read in library-ict-sales (installed above), every INC-18.1 skill resolves and the seed publishes it — at merge-base mcp_pos_get_order was missing so it stayed 'tested'.
 AUTHOR_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs", "for_each"}
+#: #2307 (spec ams-inc-18-1-aegis AD-25 / AD-29): INC-18.1 1.2.0 pins the HARD snapshot read (1.0.0, keeps
+#: awaiting_login) and retitles its reads (Monitor identity), like INC-12.1 in test_s1_w3_pack
+AUTHOR_KEYS_BY_WF = {"wf_ams_inc_18_1": AUTHOR_KEYS | {"title", "skill_ref"}}
 TEMPLATES = ROOT.parents[1] / "tmp"  # the use-case workbooks live outside the repo (B's files)
 
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -87,10 +90,14 @@ def test_only_author_data_differs_from_the_generator_draft():
     src = _wf(_draft(), WF)["definition"]["steps"]
     got = _wf(_pack(), WF)["definition"]["steps"]
     assert [s["id"] for s in got] == [s["id"] for s in src]
+    keys = AUTHOR_KEYS_BY_WF.get(WF, AUTHOR_KEYS)
     for a, b in zip(got, src, strict=True):
-        assert {k: v for k, v in a.items() if k not in AUTHOR_KEYS} == \
-            {k: v for k, v in b.items() if k not in AUTHOR_KEYS}, a["id"]
-        assert set(a.get("params") or {}) == set(b.get("params") or {}), a["id"]
+        assert {k: v for k, v in a.items() if k not in keys} == \
+            {k: v for k, v in b.items() if k not in keys}, a["id"]
+        if WF in AUTHOR_KEYS_BY_WF:  # #2307: INC-18.1 may ADD params (evidence column_map / info), never drop
+            assert set(a.get("params") or {}) >= set(b.get("params") or {}), a["id"]
+        else:
+            assert set(a.get("params") or {}) == set(b.get("params") or {}), a["id"]
     assert "TODO_" not in json.dumps(_pack(), ensure_ascii=False)
 
 
@@ -143,25 +150,27 @@ def test_every_tool_is_a_read_and_the_status_comparison_is_by_order():
     assert {s["server_key"] for s in pack["mcp_servers"]} == {
         "facebook", "ict-order-read", "ict-payment-read", "ict-pim-portal-read",
         "ict-product-read", "ict-product-search", "ict-promotion-read", "jira-files",
-        "jira-requester-read", "omni", "pos", "rsa-by-project", "rsa-ict"}  # #2389: − cms, fptshop-web
+        "jira-requester-read", "omni", "rsa-by-project", "rsa-ict"}  # #2389: − cms, fptshop-web; #2307 nháp 13: pos ⇒ ict-order-read.getPosOrderStatus
     for server in pack["mcp_servers"]:
         effects = {t["name"]: t["effects"] for t in load_fixture(server["server_key"])["tools"]}
         assert {effects[t] for t in server["allow_tools"]} == {"read"}, server["server_key"]
         assert server["delegation_level"] == "L0"
     compiled = compiled_definition(pack, WF)
     calls = [s for s in compiled["steps"] if s.get("activity") == "mcp_call"]
-    assert len(calls) == 2 and all(s["inputs"]["compiled_effects"] == "read" for s in calls)
-    compare = _steps(pack)["s02b_compare"]["params"]
-    assert compare == {"keys": ["order_code"], "tolerance": 0,
-                       "compare_fields": ["status", "created_at", "completed_at"]}
+    # #2307: ticket + mRSA + POS, all reads; the comparison is the pack's status map (test_ams_2307_inc181_rules)
+    assert len(calls) == 3 and all(s["inputs"]["compiled_effects"] == "read" for s in calls)
+    assert [s["inputs"]["server"] for s in calls] == [
+        "jira-requester-read", "ict-order-read", "ict-order-read"]
 
 
 def test_only_a_mismatch_hands_back_to_w1_02_with_the_ticket_envelope():
-    step = _steps(_pack())["s03b_handoff"]
-    assert step["guard"] == "s02b_compare.reconciled.0._match != 'match'"
+    """#2307: INC-18.1 1.2.0 — only the three mismatch conclusions go to WF-W1-02 (the full
+    §4.2 card is pinned in test_ams_2307_inc181_pack)."""
+    step = _steps(_pack())["s03g_handoff"]
+    assert step["guard"].startswith(
+        "s03a_detect.decisions.0.check_id in ['pos_not_received', 'pos_not_completed', 'status_mismatch']")
     assert step["params"]["target_workflow"] == "wf_ams_w1_02"
-    assert set(step["params"]["handoff_inputs"]) == {"issue_key", "project_key",
-                                                      "issue_type", "pl"}
+    assert {"issue_key", "project_key", "issue_type", "pl"} <= set(step["params"]["handoff_inputs"])
 
 
 def test_b_owns_the_worker_like_the_other_ams_pilots():

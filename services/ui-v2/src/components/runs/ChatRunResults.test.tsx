@@ -38,6 +38,25 @@ function renderResults(results: RunSummaryResultTable[] | undefined, runId = "ru
   return render(<MemoryRouter><ChatRunResults results={results} runId={runId} /></MemoryRouter>);
 }
 
+describe("ChatRunResults column_sources (cowork-untrusted-page-content R-5)", () => {
+  it("trường chính của bảng kết luận đọc từ trang ⇒ <dt> kèm 'từ trang web'; bảng thường cũng có", () => {
+    const sources = [null, null, null, "page", null, null];
+    renderResults([{ ...CONCLUSION, column_sources: sources },
+      { ...TOTALS, column_sources: ["page", null] }]);
+    const terms = screen.getAllByRole("term").map((el) => el.textContent);
+    expect(terms).toEqual(["Kết quả kiểm", "Trạng thái đơn", "Tổng hoá đơntừ trang web", "Đã thu"]);
+    const totals = screen.getByRole("region", { name: "Tổng thanh toán" });
+    expect(within(totals).getAllByRole("columnheader").map((h) => h.textContent))
+      .toEqual(["Tổng đã thutừ trang web", "Tổng còn thiếu"]);
+    expect(screen.getAllByTestId("result-page-source")).toHaveLength(2);
+  });
+
+  it("không có trường (server cũ) ⇒ không nhãn", () => {
+    renderResults([CONCLUSION, TOTALS]);
+    expect(screen.queryByTestId("result-page-source")).toBeNull();
+  });
+});
+
 describe("ChatRunResults", () => {
   it("bảng 1 khai cột kết luận ⇒ 'Kết luận: <ô>' nguyên văn + trường chính có nhãn và nhãn giá trị", () => {
     renderResults([CONCLUSION]);

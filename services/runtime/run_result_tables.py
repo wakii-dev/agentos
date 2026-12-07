@@ -30,6 +30,9 @@ Shape (contract ``RunSummaryResultTable``, served by ``GET /runs/{id}/summary``)
   :data:`RESULT_MAX_ROWS`; ``row_count`` is the table's full size and ``truncated``
   says rows were cut. Cell values are passed through RAW (JSON scalars, or the nested
   list/object the step produced) — the client formats; nothing is invented.
+* ``column_sources`` (optional, aligned with ``columns``): ``"page"`` for a column read
+  from a web page on the person's machine, else ``null``; absent when unknown
+  (:func:`_column_sources`, spec cowork-untrusted-page-content R-5).
 
 Generic on purpose (rules P1.2): no column, domain or use-case name appears here.
 """
@@ -217,6 +220,57 @@ def _metadata(entry: ResultEntry, columns: list[str]) -> dict[str, Any]:
     return out
 
 
+#: ``column_sources`` value of a column read from a web page on the person's machine
+#: (spec cowork-untrusted-page-content R-5); any other column is ``None``.
+PAGE_SOURCE = "page"
+
+
+def _step_specs(step: dict) -> list[dict]:
+    """The skill specs a step runs: its own ``config.skill_spec`` and, for a ``map``, the
+    body's ``skill.config.skill_spec`` (P2-09: row-enrich reads pages inside a map)."""
+    def spec_of(node: Any) -> Any:
+        config = node.get("config") if isinstance(node, dict) else None
+        return config.get("skill_spec") if isinstance(config, dict) else None
+
+    body = (step.get("map") or {}).get("body") if isinstance(step.get("map"), dict) else None
+    found = (spec_of(step), spec_of(body.get("skill") if isinstance(body, dict) else None))
+    return [s for s in found if isinstance(s, dict)]
+
+
+def _column_sources(definition: dict | None, step_id: str,
+                    columns: list[str]) -> list[str | None] | None:
+    """``column_sources`` of a result table (spec cowork-untrusted-page-content §Design G):
+    ``"page"`` for a column a page reader of the step or of a step in its static lineage
+    fills (a profile ``fields[*].name`` or ``__final_url``), else ``None``. ``None`` (send
+    no field) when no column is a page column, or a reader profile cannot be loaded —
+    never a guess. Name match only: a merge that renames a page column gives ``None``."""
+    from . import page_readers
+    from .ai.device_step import device_fetch_ops
+    from .page_readers.frame import FINAL_URL_COL
+    from .tools.mcp_provenance import _lineage
+
+    steps = [s for s in (definition or {}).get("steps") or [] if isinstance(s, dict)]
+    wanted = _lineage(steps, step_id) | {step_id}
+    readers = {str(op["params"]["page_reader"])
+               for step in steps if str(step.get("id")) in wanted
+               for spec in _step_specs(step) for op in device_fetch_ops(spec)
+               if isinstance(op.get("params"), dict) and op["params"].get("page_reader")}
+    if not readers:
+        return None
+    page_columns = {FINAL_URL_COL}
+    for reader in sorted(readers):
+        try:
+            profile = page_readers.load_profile(reader)
+        except (KeyError, ValueError):
+            logger.warning("result step %r: page reader %r unreadable, no column_sources",
+                           step_id, reader)
+            return None
+        page_columns.update(str(f.get("name")) for f in profile.get("fields") or []
+                            if isinstance(f, dict) and f.get("name"))
+    sources = [PAGE_SOURCE if c in page_columns else None for c in columns]
+    return sources if PAGE_SOURCE in sources else None
+
+
 def _ordered_columns(step_id: str, stored: list[str], declared: list[str] | None,
                      columns_only: bool = False) -> list[str]:
     """Display order: the declared columns first (listed even when the table lacks them —
@@ -328,6 +382,9 @@ def result_tables(steps: list[dict], definition: dict | None, *,
         entry.update(columns=columns, row_count=total, truncated=total > len(records),
                      rows=[[r.get(c) for c in columns] for r in records],
                      **_metadata(result_entry, columns))
+        sources = _column_sources(definition, step_id, columns)
+        if sources is not None:
+            entry["column_sources"] = sources
     return out
 
 
@@ -377,7 +434,7 @@ def load_results(run_id: str, *, run: dict, store: Any) -> list[dict[str, Any]] 
 __all__ = ["RESULT_COLUMNS_KEY", "RESULT_COLUMNS_ONLY_KEY", "RESULT_HEADLINE_KEY",
            "RESULT_ITEM_KEYS", "RESULT_KEY_COLUMNS_KEY", "RESULT_KEY_COLUMNS_MAX",
            "RESULT_LABELS_KEY",
-           "RESULT_LABEL_MAX_CHARS", "RESULT_MAX_ROWS", "RESULT_METADATA_KEYS",
+           "PAGE_SOURCE", "RESULT_LABEL_MAX_CHARS", "RESULT_MAX_ROWS", "RESULT_METADATA_KEYS",
            "RESULT_STEPS_KEY", "RESULT_STEP_ID_KEY", "RESULT_VALUE_LABELS_KEY",
            "ResultEntry", "declared_result_entries", "declared_result_steps",
            "SUMMARY_FROM_RESULTS_KEY", "load_results", "metadata_problems", "result_counts",

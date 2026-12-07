@@ -1,0 +1,1731 @@
+{
+  "_comment": [
+    "SR-01.1 2.0.0 (#2724, spec ams-sr-01-1 R-1…R-8): hand-written replacement of the draft workflow of the same id (the overlay marks the draft `deploy: false`, this fragment carries the body), on the SR-04.2 (approval → write → read back → evidence → W1-02) and SR-15.1 / SR-18.1 (ticket read, required gate, W5 table, ONE W1-02 card) patterns. ONE case: move a TCQG code from the «other» customer code to the «right» one, only after an AMS approval.",
+    "Flow: s00a read the ticket with the runner's account → s00r the W1 ams_required_fields SR-01.1 rows (customer_code + customer_code_other = label-anchored LP code in unnamed capture group 1, tcqg_code = the 15-digit row, image = an attachment row; a typed input wins) → s00b scope (a project with a row in ams_w5_tcqg_conclusions) + the four values found BY FIELD NAME in the gate rules with regex_extract(match, pattern, 1) on the SAME folded text the gate checks (s00r_required.rows_derived.0.key, as SR-18.1 s00b) → state out_of_scope / read_failed / need_info / ready → s01a/s01b read both profiles (rsa-by-project get_customer, masked) → s02a compare (masked name + masked phone + birth year equal ⇒ same customer; TCQG held by each) → s02b rule table verdict (not_found, different_customer, conflict, nothing_to_do, ready_to_write, …) → s03 approval (ams.approver; card = issue key + the two masked profile lines + the image name, no phone) → s04a remove the code from the other profile, s04b assign it to the right one (only after s04a succeeded) → s05 read both back → s06 result (updated / write_failed / not_verified) → s06b W5 table → s07 evidence image (codes only) → s08 texts → s09 ONE WF-W1-02 card. No jira_add_comment, no own comment approval, no extract / llm_generate; a phone number is never asked for and never written anywhere.",
+    "An AMS rejection ends the run at the card (an approval without on_reject_steps, as SR-04.2): no write step, no hand-off, zero writes. Reads and writes use the rsa servers' skill-owner secret; Jira is read with the runner's PAT. external_tables also lists ams_reopen_statuses (s00v_requester_version reads it, as SR-18.1)."
+  ],
+  "workflow": {
+    "id": "wf_ams_sr_01_1",
+    "version": "2.0.0",
+    "status": "published",
+    "domain": "ams",
+    "name": "SR-01.1 - Hỗ trợ cập nhật thông tin khách hàng – Cập nhật/gỡ mã TCQG (Tiêm chủng Quốc gia) trên profile khách hàng.",
+    "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1",
+    "triggers": [
+      {
+        "kind": "chat"
+      }
+    ],
+    "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_01_1.jsonl",
+    "data_classes": [
+      "customer_personal_data",
+      "health_data",
+      "ticket",
+      "ticket_attachment"
+    ],
+    "data_purpose": "Chuyển mã TCQG sang đúng hồ sơ khách hàng trên RSA Vaccine sau khi AMS duyệt; chỉ đọc hồ sơ đã che của 2 mã KH được nêu và ảnh minh chứng trên ticket (Nghị định 13/2023, tối thiểu hoá).",
+    "description": "Cập nhật/gỡ mã TCQG (Tiêm chủng Quốc gia) trên profile khách hàng — ca chuyển mã: ticket nêu rõ mã KH đúng, mã KH còn lại, mã TCQG và ảnh (thiếu ⇒ hỏi requester một lần). Đọc hồ sơ che của hai mã KH trên RSA Vaccine, kiểm hai mã là cùng một khách, AMS duyệt (thấy ảnh và hai hồ sơ che), rồi gỡ mã TCQG khỏi mã KH còn lại, gắn vào mã KH đúng, đọc lại để xác nhận; ảnh bằng chứng và kết luận đi qua MỘT thẻ WF-W1-02 (không tự ghi Jira). Khác khách, không tìm thấy hồ sơ hoặc hồ sơ không khớp ticket ⇒ không ghi, chuyển PL Vaccine.",
+    "intent": {
+      "examples": [
+        "cập nhật mã TCQG sang đúng profile khách hàng",
+        "gỡ mã tiêm chủng quốc gia khỏi mã KH bị gắn nhầm",
+        "mã TCQG đang nằm ở mã khách hàng sai, nhờ chuyển giúp",
+        "khách có 2 mã KH, cần gắn mã TCQG vào mã đúng",
+        "hỗ trợ cập nhật mã tiêm chủng quốc gia trên hồ sơ KH",
+        "profile khách bị trùng mã TCQG, nhờ AMS sửa",
+        "đổi mã TCQG từ mã KH cũ sang mã KH mới",
+        "ticket cập nhật mã TCQG kèm ảnh minh chứng"
+      ],
+      "negative_examples": [
+        "inactive mã khách hàng trùng",
+        "lỗi đẩy mũi tiêm lên cổng TCQG",
+        "cập nhật account tiêm chủng quốc gia cho shop",
+        "xoá lịch sử mũi tiêm của KH"
+      ]
+    },
+    "definition": {
+      "domain": "ams",
+      "name": "SR-01.1 - Hỗ trợ cập nhật thông tin khách hàng – Cập nhật/gỡ mã TCQG (Tiêm chủng Quốc gia) trên profile khách hàng.",
+      "workflow_id": "wf_ams_sr_01_1",
+      "tenant_timezone": "Asia/Ho_Chi_Minh",
+      "inputs": [
+        {
+          "advanced": false,
+          "label": "Mã ticket Jira",
+          "name": "issue_key",
+          "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
+          "required": true,
+          "type": "string",
+          "x-agentos-derive": {
+            "from_url": {
+              "hosts_config": "jira",
+              "path": [
+                "/browse/{value}"
+              ]
+            }
+          },
+          "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
+        },
+        {
+          "label": "Project Jira",
+          "name": "project_key",
+          "required": true,
+          "type": "string",
+          "x-agentos-derive": {
+            "from_slot": {
+              "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
+              "slot": "issue_key"
+            }
+          }
+        },
+        {
+          "label": "Loại ticket",
+          "name": "issue_type",
+          "required": true,
+          "type": "string",
+          "x-agentos-derive": {
+            "from_tool": [
+              {
+                "args": {
+                  "issue_key": "{slot.issue_key}"
+                },
+                "server": "jira-requester-read",
+                "take": "/issuetype",
+                "tool": "jira_get_issue"
+              }
+            ]
+          }
+        },
+        {
+          "advanced": false,
+          "label": "Mã KH đúng (nhận mã TCQG)",
+          "max_length": 64,
+          "name": "customer_code",
+          "note": "Tuỳ chọn. Có ⇒ dùng; không có ⇒ đọc từ ticket (cùng dòng với chữ «đúng» / «cần gắn») theo bảng dữ liệu bắt buộc của W1. Chỉ mã, không họ tên.",
+          "required": false,
+          "type": "string",
+          "handoff_carried": true
+        },
+        {
+          "advanced": false,
+          "label": "Mã KH còn lại (mã cần gỡ mã TCQG)",
+          "max_length": 64,
+          "name": "customer_code_other",
+          "note": "Tuỳ chọn. Có ⇒ dùng; không có ⇒ đọc từ ticket (cùng dòng với chữ «còn lại» / «sai» / «cần gỡ») theo bảng dữ liệu bắt buộc của W1. Chỉ mã, không họ tên.",
+          "required": false,
+          "type": "string",
+          "handoff_carried": true
+        },
+        {
+          "advanced": false,
+          "label": "Mã TCQG cần chuyển",
+          "max_length": 64,
+          "name": "tcqg_code",
+          "note": "Tuỳ chọn. Có ⇒ dùng; không có ⇒ đọc mã 15 số trên ticket theo bảng dữ liệu bắt buộc của W1.",
+          "required": false,
+          "type": "string",
+          "handoff_carried": true
+        },
+        {
+          "advanced": false,
+          "label": "Mã tệp ảnh minh chứng trên ticket",
+          "name": "attachment_id",
+          "note": "Tuỳ chọn. Có ⇒ coi như ticket đã có ảnh và AMS xem ảnh có mã tệp này khi duyệt; không có ⇒ ảnh đính kèm trên ticket.",
+          "pattern": "^[1-9][0-9]{0,19}$",
+          "required": false,
+          "type": "string",
+          "handoff_carried": true
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã đơn hàng",
+          "name": "order_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Hình thức thanh toán",
+          "name": "payment_method",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
+          "name": "return_order_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mục đích xuất dữ liệu",
+          "name": "export_purpose",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Kỳ cần xuất (YYYY-MM)",
+          "name": "period",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thư công ty của người yêu cầu (nhận link)",
+          "name": "requester_email",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Tài khoản cần phân quyền",
+          "name": "username",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Vai trò IAM cần cấp",
+          "name": "role",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Phạm vi cấp quyền",
+          "name": "scope",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã voucher",
+          "name": "voucher_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "SĐT khách hàng",
+          "name": "customer_phone",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã chương trình khuyến mãi voucher ORCA",
+          "name": "promotion_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Từ ngày kiểm tra tin PTT",
+          "name": "date_from",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "date"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Đến ngày kiểm tra tin PTT",
+          "name": "date_to",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "date"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã sản phẩm",
+          "name": "sku",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Ngày nhận tin (YYYY-MM-DD)",
+          "name": "message_date",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Kênh nhận tin",
+          "name": "channel",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Nội dung tin",
+          "name": "message_content",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã shop",
+          "name": "shop_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Địa chỉ (theo ticket)",
+          "name": "shop_address",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Account shop (theo ticket)",
+          "name": "shop_account",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thông tin mũi tiêm cần cập nhật",
+          "name": "dose_info",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã mũi tiêm cần xoá",
+          "name": "dose_id",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Phòng ban",
+          "name": "department",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Email user",
+          "name": "user_email",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Group mail phân quyền phê duyệt (FLC@…)",
+          "name": "approval_group_mail",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thông tin shop từ KSNH",
+          "name": "shop_info",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã kết nối kho",
+          "name": "connector_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Link/space/project cần phân quyền",
+          "name": "access_request",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
+          "name": "request_reason",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Group cần add (Confluence)",
+          "name": "group",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Account NCC",
+          "name": "supplier_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã PO",
+          "name": "po_no",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Khu vực mới",
+          "name": "new_region",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Project Jira cần cấp quyền",
+          "name": "jira_project",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Vai trò trong project Jira (vd: Users, Developers)",
+          "name": "jira_role",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Người Monitor (tài khoản Jira)",
+          "name": "monitor",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "result_steps": [
+        {
+          "step": "s06_result",
+          "columns": [
+            "check_id"
+          ],
+          "columns_only": true,
+          "headline": "check_id",
+          "key_columns": [
+            "check_id"
+          ],
+          "labels": {
+            "check_id": "Kết luận"
+          },
+          "value_labels": {
+            "check_id": {
+              "updated": "Đã chuyển mã TCQG sang đúng hồ sơ",
+              "nothing_to_do": "Mã TCQG đã đúng hồ sơ, không cần cập nhật",
+              "need_info": "Ticket thiếu thông tin hoặc hai mã KH không rõ chiều",
+              "not_found": "Không tìm thấy hồ sơ của một mã KH",
+              "different_customer": "Hai mã KH không phải cùng một khách",
+              "conflict": "Hồ sơ không khớp mô tả ticket (không ghi)",
+              "rejected_no_write": "AMS từ chối, không ghi",
+              "write_failed": "Ghi chưa thành công",
+              "not_verified": "Đọc lại chưa thấy mã TCQG đúng chỗ",
+              "read_failed": "Chưa đọc được dữ liệu",
+              "out_of_scope": "Ngoài phạm vi (chỉ VADS)"
+            }
+          }
+        },
+        {
+          "step": "s08_text",
+          "columns": [
+            "ticket_note"
+          ],
+          "labels": {
+            "ticket_note": "Ghi chú lên ticket"
+          }
+        },
+        {
+          "step": "s00r_required",
+          "columns": [
+            "agent_comment_note"
+          ],
+          "labels": {
+            "agent_comment_note": "Ghi chú lịch sử bình luận"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "id": "s00a_jira_get_issue",
+          "type": "ai_generated",
+          "depends_on": [],
+          "skill_ref": {
+            "skill_id": "mcp_jira_requester_read_jira_get_issue",
+            "version": "1.1.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#0",
+          "title": "Đọc ticket Jira: tiêu đề, mô tả, đính kèm, bình luận, Monitor (đọc bằng tài khoản của người chạy)",
+          "params": {
+            "issue_key": "${issue_key}"
+          }
+        },
+        {
+          "id": "s00r_required_agent_comments",
+          "type": "ai_generated",
+          "depends_on": [
+            "s00a_jira_get_issue"
+          ],
+          "skill_ref": {
+            "skill_id": "ticket_agent_comments",
+            "version": "1.0.0"
+          },
+          "title": "Đọc lịch sử bình luận đã ghi trên phiếu (#2403)",
+          "inputs": {
+            "issue_key": "${issue_key}"
+          }
+        },
+        {
+          "id": "s00r_required",
+          "type": "ai_generated",
+          "depends_on": [
+            "s00a_jira_get_issue",
+            "s00r_required_agent_comments"
+          ],
+          "skill_ref": {
+            "skill_id": "ams_ticket_required_check",
+            "version": "1.2.0"
+          },
+          "title": "Kiểm tra mục bắt buộc của SR-01.1 trên ticket: mã KH đúng, mã KH còn lại, mã TCQG, ảnh đính kèm — cùng kỹ năng, cùng bảng ams_required_fields, cùng chữ ticket với W1-01; giá trị nhập khi chạy thắng",
+          "inputs": {
+            "rows": [
+              {
+                "agent_comment_times": "${s00r_required_agent_comments.rows}",
+                "attachments": "${s00a_jira_get_issue.attachments?}",
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "description": "${s00a_jira_get_issue.description?}",
+                "provided": {
+                  "customer_code": "${customer_code?}",
+                  "customer_code_other": "${customer_code_other?}",
+                  "tcqg_code": "${tcqg_code?}",
+                  "image": "${attachment_id?}"
+                },
+                "required": "${table.ams_required_fields}",
+                "summary": "${s00a_jira_get_issue.summary?}",
+                "use_case": "SR-01.1"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s00v_requester_version",
+          "type": "ai_generated",
+          "depends_on": [
+            "s00a_jira_get_issue"
+          ],
+          "skill_ref": {
+            "skill_id": "ams_requester_version",
+            "version": "1.1.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#0",
+          "title": "Xác định phiên bản nội dung phiếu để gửi duyệt",
+          "inputs": {
+            "rows": [
+              {
+                "attachments": "${s00a_jira_get_issue.attachments?}",
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "created": "${s00a_jira_get_issue.created || ''}",
+                "description": "${s00a_jira_get_issue.description || ''}",
+                "key": "${issue_key}",
+                "reopen_cfg": "${table.ams_reopen_statuses}",
+                "reporter": "${s00a_jira_get_issue.reporter || ''}",
+                "reporter_name": "${s00a_jira_get_issue.reporter_name || ''}",
+                "status": "${s00a_jira_get_issue.status || ''}",
+                "summary": "${s00a_jira_get_issue.summary || ''}",
+                "updated": "${s00a_jira_get_issue.updated || ''}"
+              }
+            ]
+          },
+          "params": {
+            "evidence_file_pattern": "(?i)^[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16}[.]png$",
+            "mode": "content"
+          }
+        },
+        {
+          "id": "s00b_ticket_facts",
+          "type": "ai_generated",
+          "depends_on": [
+            "s00a_jira_get_issue",
+            "s00r_required"
+          ],
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#1",
+          "title": "Phạm vi (dự án có dòng SR-01.1 trong bảng kết luận), mã KH đúng, mã KH còn lại, mã TCQG, tên ảnh trên ticket: giá trị nhập khi chạy thắng, không thì đúng mẫu và đúng chữ của các dòng customer_code / customer_code_other / tcqg_code của cổng ams_required_fields (tìm theo tên trường, một nguồn); state = out_of_scope / read_failed / need_info / ready",
+          "inputs": {
+            "rows": [
+              {
+                "attachment_typed": "${attachment_id?}",
+                "attachments": "${s00a_jira_get_issue.attachments?}",
+                "cc_typed": "${customer_code?}",
+                "cco_typed": "${customer_code_other?}",
+                "conclusions": "${table.ams_w5_tcqg_conclusions}",
+                "key": "${s00r_required.rows_derived.0.key}",
+                "present": "${s00r_required.rows_derived.0.present}",
+                "project": "${project_key}",
+                "rules": "${s00r_required.rows_derived.0.rules}",
+                "tcqg_typed": "${tcqg_code?}",
+                "ticket_error": "${s00a_jira_get_issue.tool_error?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "in_scope",
+                "expr": "1 if len([r for r in (col['conclusions'] or []) if r['use_case'] == 'SR-01.1' and r['project'] == col['project']]) > 0 else 0"
+              },
+              {
+                "as": "cfg_ok",
+                "expr": "1 if len(set([cell_text(map_value('field', r, '')) for r in col['rules'] if cell_text(map_value('field', r, '')) in ['customer_code', 'customer_code_other', 'tcqg_code', 'image']])) == 4 else {}['Cấu hình SR-01.1 cần đủ bốn dòng ams_required_fields: customer_code, customer_code_other, tcqg_code, image']"
+              },
+              {
+                "as": "ticket_unread",
+                "expr": "1 if cell_text(col['ticket_error']) != '' else 0"
+              },
+              {
+                "as": "cc_pattern",
+                "expr": "first_text([cell_text(map_value('pattern', r, '')) for r in col['rules'] if regex_match(cell_text(map_value('field', r, '')), '^customer.code$')])"
+              },
+              {
+                "as": "cco_pattern",
+                "expr": "first_text([cell_text(map_value('pattern', r, '')) for r in col['rules'] if regex_match(cell_text(map_value('field', r, '')), '^customer.code.other$')])"
+              },
+              {
+                "as": "tcqg_pattern",
+                "expr": "first_text([cell_text(map_value('pattern', r, '')) for r in col['rules'] if regex_match(cell_text(map_value('field', r, '')), '^tcqg.code$')])"
+              },
+              {
+                "as": "cc_raw",
+                "expr": "[regex_extract(m, col['cc_pattern'], 1) for m in regex_findall(col['key'], col['cc_pattern'])] if col['cc_pattern'] else []"
+              },
+              {
+                "as": "cco_raw",
+                "expr": "[regex_extract(m, col['cco_pattern'], 1) for m in regex_findall(col['key'], col['cco_pattern'])] if col['cco_pattern'] else []"
+              },
+              {
+                "as": "cc_hits",
+                "expr": "[c for i, c in enumerate(col['cc_raw']) if c != '' and c not in col['cc_raw'][:i]]"
+              },
+              {
+                "as": "cco_hits",
+                "expr": "[c for i, c in enumerate(col['cco_raw']) if c != '' and c not in col['cco_raw'][:i]]"
+              },
+              {
+                "as": "t_raw",
+                "expr": "regex_findall(col['key'], col['tcqg_pattern']) if col['tcqg_pattern'] else []"
+              },
+              {
+                "as": "t_hits",
+                "expr": "[c for i, c in enumerate(col['t_raw']) if c != '' and c not in col['t_raw'][:i]]"
+              },
+              {
+                "as": "pv_cc",
+                "expr": "text_replace(fold_text(regex_extract(cell_text(col['cc_typed']), '^ *(.*?) *$', 1)), ' ', '')"
+              },
+              {
+                "as": "pv_cco",
+                "expr": "text_replace(fold_text(regex_extract(cell_text(col['cco_typed']), '^ *(.*?) *$', 1)), ' ', '')"
+              },
+              {
+                "as": "pv_tcqg",
+                "expr": "text_replace(regex_extract(cell_text(col['tcqg_typed']), '^ *(.*?) *$', 1), ' ', '')"
+              },
+              {
+                "as": "cc_list",
+                "expr": "[col['pv_cc']] if col['pv_cc'] != '' else col['cc_hits']"
+              },
+              {
+                "as": "cco_list",
+                "expr": "[col['pv_cco']] if col['pv_cco'] != '' else col['cco_hits']"
+              },
+              {
+                "as": "tcqg_list",
+                "expr": "[col['pv_tcqg']] if col['pv_tcqg'] != '' else col['t_hits']"
+              },
+              {
+                "as": "cc",
+                "expr": "upper_text(col['cc_list'][0]) if len(col['cc_list']) == 1 else ''"
+              },
+              {
+                "as": "cco",
+                "expr": "upper_text(col['cco_list'][0]) if len(col['cco_list']) == 1 else ''"
+              },
+              {
+                "as": "tcqg",
+                "expr": "col['tcqg_list'][0] if len(col['tcqg_list']) == 1 else ''"
+              },
+              {
+                "as": "cc_ok",
+                "expr": "1 if regex_match(col['cc'], '^LP[0-9]{7,18}$') else 0"
+              },
+              {
+                "as": "cco_ok",
+                "expr": "1 if regex_match(col['cco'], '^LP[0-9]{7,18}$') else 0"
+              },
+              {
+                "as": "tcqg_ok",
+                "expr": "1 if regex_match(col['tcqg'], '^[0-9]{15}$') else 0"
+              },
+              {
+                "as": "image_idx",
+                "expr": "[i for i, r in enumerate(col['rules']) if cell_text(map_value('field', r, '')) == 'image']"
+              },
+              {
+                "as": "image_ok",
+                "expr": "col['present'][col['image_idx'][0]] if len(col['image_idx']) > 0 else 0"
+              },
+              {
+                "as": "same_codes",
+                "expr": "1 if col['cc_ok'] == 1 and col['cc'] == col['cco'] else 0"
+              },
+              {
+                "as": "missing_list",
+                "expr": "[x for x in [('mã KH đúng (mã nhận mã TCQG)' if col['cc_ok'] == 0 else ''), ('mã KH còn lại (mã cần gỡ mã TCQG)' if col['cco_ok'] == 0 else ''), ('mã TCQG (15 số)' if col['tcqg_ok'] == 0 else ''), ('ảnh đính kèm' if col['image_ok'] == 0 else '')] if x != '']"
+              },
+              {
+                "as": "missing_text",
+                "expr": "join_text(col['missing_list'], ', ')"
+              },
+              {
+                "as": "state",
+                "expr": "'out_of_scope' if col['in_scope'] == 0 else ('read_failed' if col['ticket_unread'] == 1 else ('need_info' if len(col['missing_list']) > 0 or col['same_codes'] == 1 else 'ready'))"
+              },
+              {
+                "as": "ready",
+                "expr": "1 if col['state'] == 'ready' else 0"
+              },
+              {
+                "as": "need_text",
+                "expr": "join_text([x for x in [('Ticket chưa có hoặc chưa rõ ' + col['missing_text']) if col['missing_text'] != '' else '', 'Hai mã KH trên ticket giống nhau, chưa rõ mã nào đúng và mã nào còn lại' if col['same_codes'] == 1 else ''] if x != ''], '. ')"
+              },
+              {
+                "as": "lookup",
+                "expr": "[{'right_code': col['cc'], 'other_code': col['cco'], 'tcqg': col['tcqg']}] if col['ready'] == 1 else []"
+              },
+              {
+                "as": "image_names",
+                "expr": "join_text([cell_text(map_value('filename', a, '')) for a in (col['attachments'] or []) if a and (regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^image/') or regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](png|jpe?g|gif|webp|heic|bmp)$')) and (cell_text(col['attachment_typed']) == '' or cell_text(map_value('id', a, '')) == cell_text(col['attachment_typed']))], ', ')[:200]"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s01a_get_customer",
+          "type": "ai_generated",
+          "depends_on": [
+            "s00b_ticket_facts"
+          ],
+          "skill_ref": {
+            "skill_id": "mcp_rsa_get_customer",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#1",
+          "title": "Bước 4.1: đọc hồ sơ che của mã KH đúng trên RSA Vaccine (chỉ đọc)",
+          "guard": "s00b_ticket_facts.rows_derived.0.ready == 1",
+          "for_each": {
+            "as": "rec",
+            "max_items": 1,
+            "on_item_error": "continue",
+            "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
+          },
+          "params": {
+            "customer_code": "${rec.right_code}"
+          }
+        },
+        {
+          "id": "s01b_get_customer_other",
+          "type": "ai_generated",
+          "depends_on": [
+            "s00b_ticket_facts"
+          ],
+          "skill_ref": {
+            "skill_id": "mcp_rsa_get_customer",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#2.1",
+          "title": "Bước 4.1: đọc hồ sơ che của mã KH còn lại trên RSA Vaccine (chỉ đọc)",
+          "guard": "s00b_ticket_facts.rows_derived.0.ready == 1",
+          "for_each": {
+            "as": "rec",
+            "max_items": 1,
+            "on_item_error": "continue",
+            "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
+          },
+          "params": {
+            "customer_code": "${rec.other_code}"
+          }
+        },
+        {
+          "id": "s02a_compare",
+          "type": "ai_generated",
+          "depends_on": [
+            "s00b_ticket_facts",
+            "s01a_get_customer",
+            "s01b_get_customer_other"
+          ],
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#2.2",
+          "title": "Bước 4.1: hai mã KH có cùng một khách không (họ tên che + SĐT che + năm sinh bằng nhau) và mã TCQG đang có trên hai hồ sơ; kết luận trước khi xin duyệt: need_info / read_failed / not_found / different_customer / conflict / nothing_to_do / ready_to_write",
+          "inputs": {
+            "rows": [
+              {
+                "state": "${s00b_ticket_facts.rows_derived.0.state}",
+                "ready": "${s00b_ticket_facts.rows_derived.0.ready}",
+                "cc": "${s00b_ticket_facts.rows_derived.0.cc}",
+                "cco": "${s00b_ticket_facts.rows_derived.0.cco}",
+                "tcqg": "${s00b_ticket_facts.rows_derived.0.tcqg}",
+                "image_names": "${s00b_ticket_facts.rows_derived.0.image_names}",
+                "a_status": "${s01a_get_customer.report.0.status?}",
+                "a_name": "${s01a_get_customer.items.0.profile.full_name_masked?}",
+                "a_phone": "${s01a_get_customer.items.0.profile.phone_masked?}",
+                "a_birth": "${s01a_get_customer.items.0.profile.birth_year?}",
+                "a_tcqg": "${s01a_get_customer.items.0.tcqg_code?}",
+                "b_status": "${s01b_get_customer_other.report.0.status?}",
+                "b_name": "${s01b_get_customer_other.items.0.profile.full_name_masked?}",
+                "b_phone": "${s01b_get_customer_other.items.0.profile.phone_masked?}",
+                "b_birth": "${s01b_get_customer_other.items.0.profile.birth_year?}",
+                "b_tcqg": "${s01b_get_customer_other.items.0.tcqg_code?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "read_bad",
+                "expr": "1 if col['ready'] == 1 and (cell_text(col['a_status']) not in ['succeeded', 'ok', 'success'] or cell_text(col['b_status']) not in ['succeeded', 'ok', 'success']) else 0"
+              },
+              {
+                "as": "n_a",
+                "expr": "fold_text(cell_text(col['a_name']))"
+              },
+              {
+                "as": "n_b",
+                "expr": "fold_text(cell_text(col['b_name']))"
+              },
+              {
+                "as": "p_a",
+                "expr": "fold_text(cell_text(col['a_phone']))"
+              },
+              {
+                "as": "p_b",
+                "expr": "fold_text(cell_text(col['b_phone']))"
+              },
+              {
+                "as": "y_a",
+                "expr": "cell_text(col['a_birth'])"
+              },
+              {
+                "as": "y_b",
+                "expr": "cell_text(col['b_birth'])"
+              },
+              {
+                "as": "found_a",
+                "expr": "1 if col['n_a'] != '' else 0"
+              },
+              {
+                "as": "found_b",
+                "expr": "1 if col['n_b'] != '' else 0"
+              },
+              {
+                "as": "same_person",
+                "expr": "1 if col['found_a'] == 1 and col['found_b'] == 1 and col['n_a'] == col['n_b'] and col['p_a'] != '' and col['p_a'] == col['p_b'] and col['y_a'] != '' and col['y_a'] == col['y_b'] else 0"
+              },
+              {
+                "as": "tcqg_a",
+                "expr": "text_replace(fold_text(cell_text(col['a_tcqg'])), ' ', '')"
+              },
+              {
+                "as": "tcqg_b",
+                "expr": "text_replace(fold_text(cell_text(col['b_tcqg'])), ' ', '')"
+              },
+              {
+                "as": "tcqg_g",
+                "expr": "text_replace(fold_text(cell_text(col['tcqg'])), ' ', '')"
+              },
+              {
+                "as": "plan",
+                "expr": "'conflict' if (col['tcqg_a'] != '' and col['tcqg_a'] != col['tcqg_g']) or (col['tcqg_b'] != '' and col['tcqg_b'] != col['tcqg_g']) else ('nothing_to_do' if col['tcqg_a'] == col['tcqg_g'] and col['tcqg_b'] == '' else ('ready_to_write' if col['tcqg_b'] == col['tcqg_g'] else 'conflict'))"
+              },
+              {
+                "as": "verdict",
+                "expr": "col['state'] if col['ready'] == 0 else ('read_failed' if col['read_bad'] == 1 else ('not_found' if col['found_a'] == 0 or col['found_b'] == 0 else ('different_customer' if col['same_person'] == 0 else col['plan'])))"
+              },
+              {
+                "as": "need_assign",
+                "expr": "1 if col['verdict'] == 'ready_to_write' and col['tcqg_a'] == '' else 0"
+              },
+              {
+                "as": "line_right",
+                "expr": "'Mã KH đúng ' + cell_text(col['cc']) + ': ' + cell_text(col['a_name']) + ((', sinh năm ' + col['y_a']) if col['y_a'] != '' else '') + ', mã TCQG hiện có: ' + (col['tcqg_a'] if col['tcqg_a'] != '' else 'chưa có')"
+              },
+              {
+                "as": "line_other",
+                "expr": "'Mã KH còn lại ' + cell_text(col['cco']) + ': ' + cell_text(col['b_name']) + ((', sinh năm ' + col['y_b']) if col['y_b'] != '' else '') + ', mã TCQG hiện có: ' + (col['tcqg_b'] if col['tcqg_b'] != '' else 'chưa có')"
+              },
+              {
+                "as": "image_line",
+                "expr": "('Ảnh reporter đính kèm ticket: ' + cell_text(col['image_names'])) if cell_text(col['image_names']) != '' else 'Ảnh reporter đính kèm ticket (xem trên ticket)'"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s02b_detect",
+          "type": "ai_generated",
+          "depends_on": [
+            "s02a_compare"
+          ],
+          "skill_ref": {
+            "skill_id": "rule_table_decision",
+            "version": "1.1.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#2.3",
+          "title": "Kết luận tất định trước khi xin duyệt (Bước 4.1 → 4.2 / Bước 4.3 / Bước 8)",
+          "inputs": {
+            "facts": "${s02a_compare.rows_derived}"
+          },
+          "params": {
+            "rules": [
+              {
+                "id": "out_of_scope",
+                "reason": "SR-01.1 chỉ áp dụng ticket VADS — chưa tra RSA",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "out_of_scope"
+                  }
+                ]
+              },
+              {
+                "id": "read_failed",
+                "reason": "Chưa đọc được dữ liệu cần thiết (ticket hoặc hồ sơ khách hàng); không kết luận gì về khách",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "read_failed"
+                  }
+                ]
+              },
+              {
+                "id": "need_info",
+                "reason": "Ticket chưa nêu đủ mã KH đúng, mã KH còn lại, mã TCQG hoặc ảnh, hoặc hai mã KH không rõ chiều — chưa tra RSA; một thẻ WF-W1-02 nhờ Requester bổ sung",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "need_info"
+                  }
+                ]
+              },
+              {
+                "id": "not_found",
+                "reason": "Không tìm thấy hồ sơ của một trong hai mã KH trên RSA Vaccine",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "not_found"
+                  }
+                ]
+              },
+              {
+                "id": "different_customer",
+                "reason": "Hai mã KH không phải cùng một khách (họ tên che, SĐT che hoặc năm sinh khác nhau)",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "different_customer"
+                  }
+                ]
+              },
+              {
+                "id": "conflict",
+                "reason": "Hồ sơ trên hệ thống không khớp mô tả ticket (mã TCQG nằm ở hồ sơ khác hoặc chưa nằm ở mã KH còn lại) — không ghi",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "conflict"
+                  }
+                ]
+              },
+              {
+                "id": "nothing_to_do",
+                "reason": "Mã TCQG đã nằm đúng mã KH đúng và mã KH còn lại không mang mã — không cần ghi",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "nothing_to_do"
+                  }
+                ]
+              },
+              {
+                "id": "ready_to_write",
+                "reason": "Hai mã KH là một khách, mã TCQG đang nằm ở mã KH còn lại — xin AMS duyệt rồi gỡ và gắn",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "ready_to_write"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "s03_approval",
+          "type": "approval",
+          "approver_role": "ams.approver",
+          "depends_on": [
+            "s02b_detect"
+          ],
+          "guard": "s02b_detect.decisions.0.check_id == 'ready_to_write'",
+          "payload": {
+            "approver_hint": "AMS đối chiếu ảnh reporter với hai hồ sơ che rồi duyệt trên AgentOS trước khi ghi lên RSA Vaccine",
+            "summary": "${issue_key} · Chuyển mã TCQG sang đúng hồ sơ khách hàng: gỡ khỏi mã KH còn lại rồi gắn vào mã KH đúng. ${s02a_compare.rows_derived.0.line_right}. ${s02a_compare.rows_derived.0.line_other}. ${s02a_compare.rows_derived.0.image_line}. Đối chiếu ảnh với hai hồ sơ trên trước khi duyệt."
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#3",
+          "title": "Lấy duyệt: AMS đối chiếu ảnh reporter với hồ sơ che của hai mã KH trước khi thực hiện"
+        },
+        {
+          "id": "s04a_update_customer",
+          "type": "ai_generated",
+          "depends_on": [
+            "s03_approval"
+          ],
+          "guard": "s02b_detect.decisions.0.check_id == 'ready_to_write'",
+          "skill_ref": {
+            "skill_id": "mcp_rsa_update_customer",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#4.1",
+          "title": "Thực hiện (sau khi AMS duyệt): gỡ mã TCQG khỏi mã KH còn lại (gỡ trước để một mã không nằm trên hai khách)",
+          "for_each": {
+            "as": "rec",
+            "max_items": 1,
+            "on_item_error": "continue",
+            "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
+          },
+          "params": {
+            "customer_code": "${rec.other_code}",
+            "changes": {
+              "tcqg_code": null
+            }
+          }
+        },
+        {
+          "id": "s04b_update_customer",
+          "type": "ai_generated",
+          "depends_on": [
+            "s04a_update_customer"
+          ],
+          "guard": "s02b_detect.decisions.0.check_id == 'ready_to_write' and s04a_update_customer.succeeded == 1 and s02a_compare.rows_derived.0.need_assign == 1",
+          "skill_ref": {
+            "skill_id": "mcp_rsa_update_customer",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#4.2",
+          "title": "Thực hiện (sau khi AMS duyệt): gắn mã TCQG vào mã KH đúng — chỉ khi bước gỡ đã thành công và mã KH đúng chưa mang mã",
+          "for_each": {
+            "as": "rec",
+            "max_items": 1,
+            "on_item_error": "continue",
+            "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
+          },
+          "params": {
+            "customer_code": "${rec.right_code}",
+            "changes": {
+              "tcqg_code": "${rec.tcqg}"
+            }
+          }
+        },
+        {
+          "id": "s05a_reread_customer",
+          "type": "ai_generated",
+          "depends_on": [
+            "s04a_update_customer",
+            "s04b_update_customer"
+          ],
+          "guard": "s02b_detect.decisions.0.check_id == 'ready_to_write'",
+          "skill_ref": {
+            "skill_id": "mcp_rsa_get_customer",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#4.3",
+          "title": "Đọc lại hồ sơ che của mã KH đúng sau khi ghi để xác nhận mã TCQG",
+          "for_each": {
+            "as": "rec",
+            "max_items": 1,
+            "on_item_error": "continue",
+            "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
+          },
+          "params": {
+            "customer_code": "${rec.right_code}"
+          }
+        },
+        {
+          "id": "s05b_reread_other",
+          "type": "ai_generated",
+          "depends_on": [
+            "s04a_update_customer",
+            "s04b_update_customer"
+          ],
+          "guard": "s02b_detect.decisions.0.check_id == 'ready_to_write'",
+          "skill_ref": {
+            "skill_id": "mcp_rsa_get_customer",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#4.3",
+          "title": "Đọc lại hồ sơ che của mã KH còn lại sau khi ghi để xác nhận đã gỡ mã TCQG",
+          "for_each": {
+            "as": "rec",
+            "max_items": 1,
+            "on_item_error": "continue",
+            "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
+          },
+          "params": {
+            "customer_code": "${rec.other_code}"
+          }
+        },
+        {
+          "id": "s06_result",
+          "type": "ai_generated",
+          "depends_on": [
+            "s02b_detect",
+            "s02a_compare",
+            "s05a_reread_customer",
+            "s05b_reread_other"
+          ],
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#4.4",
+          "title": "Kết luận cuối: updated (đọc lại thấy mã TCQG đã nằm đúng hồ sơ) / write_failed / not_verified / rejected_no_write, hoặc kết luận trước khi duyệt; dữ liệu ảnh bằng chứng (chỉ mã KH + mã TCQG)",
+          "inputs": {
+            "rows": [
+              {
+                "use_case": "SR-01.1",
+                "project": "${project_key}",
+                "issue_key": "${issue_key}",
+                "verdict": "${s02b_detect.decisions.0.check_id}",
+                "approval": "${s03_approval.status?}",
+                "need_assign": "${s02a_compare.rows_derived.0.need_assign}",
+                "cc": "${s00b_ticket_facts.rows_derived.0.cc}",
+                "cco": "${s00b_ticket_facts.rows_derived.0.cco}",
+                "tcqg_g": "${s02a_compare.rows_derived.0.tcqg_g}",
+                "tcqg_a": "${s02a_compare.rows_derived.0.tcqg_a}",
+                "tcqg_b": "${s02a_compare.rows_derived.0.tcqg_b}",
+                "w_a": "${s04a_update_customer.report.0.status?}",
+                "w_b": "${s04b_update_customer.report.0.status?}",
+                "r_a_status": "${s05a_reread_customer.report.0.status?}",
+                "r_a_tcqg": "${s05a_reread_customer.items.0.tcqg_code?}",
+                "r_b_status": "${s05b_reread_other.report.0.status?}",
+                "r_b_tcqg": "${s05b_reread_other.items.0.tcqg_code?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "rejected",
+                "expr": "1 if fold_text(cell_text(map_value('approval', col, ''))) == 'rejected' else 0"
+              },
+              {
+                "as": "write_ok",
+                "expr": "1 if col['verdict'] == 'ready_to_write' and cell_text(col['w_a']) == 'succeeded' and (col['need_assign'] == 0 or cell_text(col['w_b']) == 'succeeded') else 0"
+              },
+              {
+                "as": "partial",
+                "expr": "1 if col['verdict'] == 'ready_to_write' and cell_text(col['w_a']) == 'succeeded' and col['need_assign'] == 1 and cell_text(col['w_b']) != 'succeeded' else 0"
+              },
+              {
+                "as": "after_a",
+                "expr": "text_replace(fold_text(cell_text(col['r_a_tcqg'])), ' ', '')"
+              },
+              {
+                "as": "after_b",
+                "expr": "text_replace(fold_text(cell_text(col['r_b_tcqg'])), ' ', '')"
+              },
+              {
+                "as": "reread_ok",
+                "expr": "1 if cell_text(col['r_a_status']) == 'succeeded' and cell_text(col['r_b_status']) == 'succeeded' else 0"
+              },
+              {
+                "as": "verified",
+                "expr": "1 if col['write_ok'] == 1 and col['reread_ok'] == 1 and col['after_a'] == col['tcqg_g'] and col['after_b'] == '' else 0"
+              },
+              {
+                "as": "check_id",
+                "expr": "col['verdict'] if col['verdict'] != 'ready_to_write' else ('rejected_no_write' if col['rejected'] == 1 else ('updated' if col['verified'] == 1 else ('write_failed' if col['write_ok'] == 0 else 'not_verified')))"
+              },
+              {
+                "as": "overall",
+                "expr": "map_value(col['check_id'], {'updated': 'Đã chuyển mã TCQG sang đúng hồ sơ', 'nothing_to_do': 'Không cần cập nhật: mã TCQG đã nằm đúng hồ sơ', 'conflict': 'Chưa cập nhật: hồ sơ trên hệ thống không khớp ticket'}, '')"
+              },
+              {
+                "as": "shown_a",
+                "expr": "(col['after_a'] if col['check_id'] == 'updated' else col['tcqg_a'])"
+              },
+              {
+                "as": "shown_b",
+                "expr": "(col['after_b'] if col['check_id'] == 'updated' else col['tcqg_b'])"
+              },
+              {
+                "as": "evidence_job",
+                "expr": "[{'rows': [{'k': 'Mã KH đúng (nhận mã TCQG)', 'c': cell_text(col['cc']), 'b': col['tcqg_a'] if col['tcqg_a'] != '' else 'chưa có', 'a': col['shown_a'] if col['shown_a'] != '' else 'chưa có'}, {'k': 'Mã KH còn lại (gỡ mã TCQG)', 'c': cell_text(col['cco']), 'b': col['tcqg_b'] if col['tcqg_b'] != '' else 'chưa có', 'a': col['shown_b'] if col['shown_b'] != '' else 'chưa có'}], 'header': [{'key': cell_text(col['issue_key']), 'overall': col['overall']}], 'key': cell_text(col['issue_key']), 'title': ('Chuyển mã TCQG theo ticket ' if col['check_id'] == 'updated' else 'Kiểm tra mã TCQG theo ticket ') + cell_text(col['issue_key'])}] if col['check_id'] in ['updated', 'nothing_to_do', 'conflict'] else []"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s06b_conclusion",
+          "type": "ai_generated",
+          "depends_on": [
+            "s06_result"
+          ],
+          "skill_ref": {
+            "skill_id": "table_lookup",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#5",
+          "title": "Tra PL + người phụ trách + câu nhờ Requester theo kết luận (bảng ams_w5_tcqg_conclusions)",
+          "inputs": {
+            "reference": "${table.ams_w5_tcqg_conclusions}",
+            "rows": "${s06_result.rows_derived}"
+          },
+          "params": {
+            "left_on": [
+              "use_case",
+              "project",
+              "check_id"
+            ],
+            "right_on": [
+              "use_case",
+              "project",
+              "conclusion"
+            ]
+          }
+        },
+        {
+          "id": "s07_evidence",
+          "type": "ai_generated",
+          "depends_on": [
+            "s06_result"
+          ],
+          "guard": "s06_result.rows_derived.0.check_id in ['updated', 'nothing_to_do', 'conflict']",
+          "skill_ref": {
+            "skill_id": "table_evidence_image",
+            "version": "1.1.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#5.1",
+          "title": "Ảnh bằng chứng từ kết quả đọc (không phải ảnh chụp màn hình; chỉ mã KH, mã TCQG trước / sau và kết quả, không tên, SĐT, ngày sinh); dựng ảnh lỗi thì bỏ ảnh, vẫn bàn giao",
+          "for_each": {
+            "as": "job",
+            "max_items": 1,
+            "on_item_error": "continue",
+            "over": "${s06_result.rows_derived.0.evidence_job}"
+          },
+          "inputs": {
+            "rows": "${job.rows}",
+            "header": "${job.header}",
+            "title": "${job.title}",
+            "source_note": "Dữ liệu đọc từ hệ thống tiêm chủng Long Châu trước và sau khi cập nhật; không phải ảnh chụp màn hình",
+            "filename": "tcqg-transfer-evidence-${run_id}.png"
+          },
+          "params": {
+            "columns": [
+              "Hồ sơ",
+              "Mã khách hàng",
+              "Mã TCQG trước",
+              "Mã TCQG sau (đọc lại)"
+            ],
+            "column_map": [
+              {
+                "as": "Hồ sơ",
+                "from": "k"
+              },
+              {
+                "as": "Mã khách hàng",
+                "from": "c"
+              },
+              {
+                "as": "Mã TCQG trước",
+                "from": "b"
+              },
+              {
+                "as": "Mã TCQG sau (đọc lại)",
+                "from": "a"
+              }
+            ],
+            "info": [
+              {
+                "label": "Ticket",
+                "from": "key"
+              },
+              {
+                "label": "Kết quả",
+                "from": "overall"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s08_text",
+          "type": "ai_generated",
+          "depends_on": [
+            "s06_result",
+            "s06b_conclusion",
+            "s07_evidence",
+            "s00b_ticket_facts",
+            "s00a_jira_get_issue"
+          ],
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#5.2",
+          "title": "Câu trả Requester (reply_result / reply_cause: đã chuyển, không cần cập nhật, thiếu dữ liệu), ghi chú cho dự án (lý do khi chuyển PL) và lý do dừng cho người xem; không SĐT, không tên, không mã",
+          "inputs": {
+            "rows": [
+              {
+                "check_id": "${s06_result.rows_derived.0.check_id}",
+                "partial": "${s06_result.rows_derived.0.partial}",
+                "pl_row": "${s06b_conclusion.rows_mapped.0.pl?}",
+                "assignee_row": "${s06b_conclusion.rows_mapped.0.assignee?}",
+                "epic_row": "${s06b_conclusion.rows_mapped.0.epic?}",
+                "reply_result_row": "${s06b_conclusion.rows_mapped.0.requester_reply_result?}",
+                "reply_cause_row": "${s06b_conclusion.rows_mapped.0.requester_reply_cause?}",
+                "need_text": "${s00b_ticket_facts.rows_derived.0.need_text}",
+                "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
+                "reporter_user": "${s00a_jira_get_issue.reporter_name?}",
+                "evidence_ref": "${s07_evidence.items.0.report.ref?}",
+                "evidence_filename": "tcqg-transfer-evidence-${run_id}.png"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "has_pl",
+                "expr": "1 if cell_text(col['pl_row']) != '' else 0"
+              },
+              {
+                "as": "handoff_pl",
+                "expr": "col['pl_row'] if col['has_pl'] == 1 else None"
+              },
+              {
+                "as": "requester_user",
+                "expr": "regex_extract(cell_text(col['reporter_user']), '^ *([A-Za-z0-9._-]{2,64}) *$', 1)"
+              },
+              {
+                "as": "handoff_assignee",
+                "expr": "col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else ((col['requester_user'] or None) if col['check_id'] == 'need_info' else None)"
+              },
+              {
+                "as": "handoff_confirmed",
+                "expr": "False if col['check_id'] == 'need_info' else None"
+              },
+              {
+                "as": "handoff_epic",
+                "expr": "col['epic_row'] if col['has_pl'] == 1 and cell_text(col['epic_row']) != '' else None"
+              },
+              {
+                "as": "reply_result",
+                "expr": "map_value(col['check_id'], {'updated': 'Đã chuyển mã TCQG sang đúng hồ sơ khách hàng theo ticket (đã gỡ khỏi mã khách hàng còn lại và gắn vào mã khách hàng đúng).', 'nothing_to_do': 'Mã TCQG trên ticket đã nằm đúng hồ sơ khách hàng nên không cần cập nhật thêm.', 'need_info': cell_text(col['reply_result_row'])}, '')"
+              },
+              {
+                "as": "reply_cause",
+                "expr": "map_value(col['check_id'], {'updated': 'Hệ thống đã cập nhật sau khi được duyệt và đọc lại hai hồ sơ xác nhận mã TCQG nằm đúng hồ sơ. Ảnh kết quả đính kèm ticket.', 'nothing_to_do': 'Hồ sơ khách hàng đúng đã mang mã TCQG này và hồ sơ còn lại không còn mang mã. Ảnh kiểm tra đính kèm ticket.', 'need_info': (cell_text(col['need_text']) + '. ' + cell_text(col['reply_cause_row'])) if cell_text(col['need_text']) != '' else cell_text(col['reply_cause_row'])}, '')"
+              },
+              {
+                "as": "evidence_files",
+                "expr": "[{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(col['evidence_ref']) != '' and col['check_id'] in ['updated', 'nothing_to_do', 'conflict'] else []"
+              },
+              {
+                "as": "ticket_note",
+                "expr": "map_value(col['check_id'], {'updated': join_text(['SR-01.1 — Chuyển mã TCQG theo ticket: đã gỡ mã TCQG khỏi mã khách hàng còn lại rồi gắn vào mã khách hàng đúng sau khi được duyệt; đọc lại hai hồ sơ xác nhận.', 'Chi tiết mã ở ảnh đính kèm.' if len(col['evidence_files']) > 0 else 'Không dựng được ảnh kết quả; xem lịch sử lượt chạy.'], ' '), 'nothing_to_do': join_text(['SR-01.1 — Mã TCQG trên ticket đã nằm đúng hồ sơ khách hàng, không cần cập nhật.', 'Chi tiết ở ảnh đính kèm.' if len(col['evidence_files']) > 0 else ''], ' '), 'need_info': 'SR-01.1 — Chưa chuyển mã TCQG. ' + cell_text(col['need_text']) + '.', 'not_found': 'SR-01.1 — Chưa chuyển mã TCQG: không tìm thấy hồ sơ của một trong hai mã khách hàng trên ticket. Nhờ dự án kiểm tra lại mã với requester.', 'different_customer': 'SR-01.1 — Chưa chuyển mã TCQG: hai mã khách hàng trên ticket không phải cùng một khách (họ tên đã che hoặc năm sinh khác nhau). Nhờ dự án kiểm tra lại với requester.', 'conflict': join_text(['SR-01.1 — Chưa chuyển mã TCQG: hồ sơ trên hệ thống không khớp mô tả ticket (mã TCQG đang nằm ở hồ sơ khác, hoặc chưa nằm ở mã khách hàng còn lại). Nhờ dự án kiểm tra.', 'Mã đang có trên hai hồ sơ ở ảnh đính kèm.' if len(col['evidence_files']) > 0 else ''], ' ')}, '')"
+              },
+              {
+                "as": "stop_reason",
+                "expr": "'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Kiểm tra rồi chạy lại.' if col['check_id'] == 'read_failed' and col['ticket_unread'] == 1 else map_value(col['check_id'], {'read_failed': 'Chưa đọc được hồ sơ khách hàng trên RSA Vaccine (lỗi hệ thống). Không kết luận gì về khách và chưa ghi gì; kiểm tra rồi chạy lại.', 'write_failed': ('Đã gỡ mã TCQG khỏi mã KH còn lại nhưng CHƯA gắn được vào mã KH đúng: mã TCQG hiện chưa nằm ở hồ sơ nào. Cần người xử lý ngay trên RSA Vaccine.' if col['partial'] == 1 else 'Lệnh cập nhật mã TCQG trên RSA Vaccine chưa thành công, chưa có thay đổi nào được xác nhận. Kiểm tra hai hồ sơ rồi xử lý.'), 'not_verified': 'Đã gửi lệnh cập nhật nhưng đọc lại hai hồ sơ chưa thấy mã TCQG nằm đúng chỗ. Kiểm tra trên RSA Vaccine rồi xử lý.', 'out_of_scope': 'Ticket ngoài phạm vi SR-01.1 (chỉ VADS) — không xử lý.', 'rejected_no_write': 'AMS đã từ chối thẻ duyệt — không ghi gì lên RSA Vaccine.'}, '')"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s09_handoff",
+          "type": "ai_generated",
+          "depends_on": [
+            "s08_text",
+            "s07_evidence",
+            "s00v_requester_version",
+            "s00a_jira_get_issue"
+          ],
+          "guard": "s08_text.rows_derived.0.check_id in ['updated', 'nothing_to_do', 'need_info', 'not_found', 'different_customer', 'conflict']",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#6",
+          "title": "Kết luận → WF-W1-02: một thẻ duyệt; ghi chú (+ ảnh) lên ticket và phản hồi Requester chỉ sau khi AMS duyệt; UC không tự ghi Jira",
+          "degrade_when_skipped": {
+            "reason": "Chưa chuyển mã TCQG và chưa có kết luận để bàn giao; cần người xem.",
+            "cases": [
+              {
+                "when": "s08_text.rows_derived.0.check_id == 'read_failed'",
+                "reason": "${s08_text.rows_derived.0.stop_reason}",
+                "review": "read_failed"
+              },
+              {
+                "when": "s08_text.rows_derived.0.check_id == 'write_failed'",
+                "reason": "${s08_text.rows_derived.0.stop_reason}",
+                "review": "write_failed"
+              },
+              {
+                "when": "s08_text.rows_derived.0.check_id == 'not_verified'",
+                "reason": "${s08_text.rows_derived.0.stop_reason}",
+                "review": "not_verified"
+              },
+              {
+                "when": "s08_text.rows_derived.0.check_id == 'rejected_no_write'",
+                "reason": "${s08_text.rows_derived.0.stop_reason}"
+              },
+              {
+                "when": "s08_text.rows_derived.0.check_id == 'out_of_scope'",
+                "reason": "${s08_text.rows_derived.0.stop_reason}"
+              }
+            ]
+          },
+          "params": {
+            "allowed_targets": [
+              "wf_ams_w1_02"
+            ],
+            "target_workflow": "wf_ams_w1_02",
+            "business_keys": [
+              "assignee",
+              "pl",
+              "monitor",
+              "reply_cause",
+              "reply_result",
+              "confirmed"
+            ],
+            "item_key": "${issue_key}:conclusion",
+            "item_version": "${s00v_requester_version.rows_derived.0.version}",
+            "single_card": true,
+            "handoff_inputs": {
+              "assignee": "${s08_text.rows_derived.0.handoff_assignee?}",
+              "issue_key": "${issue_key}",
+              "issue_type": "${issue_type}",
+              "pl": "${s08_text.rows_derived.0.handoff_pl?}",
+              "project_key": "${project_key}",
+              "ticket_note": "${s08_text.rows_derived.0.ticket_note}",
+              "reply_result": "${s08_text.rows_derived.0.reply_result}",
+              "reply_cause": "${s08_text.rows_derived.0.reply_cause}",
+              "evidence_files": "${s08_text.rows_derived.0.evidence_files}",
+              "monitor": "${s00a_jira_get_issue.monitor_name?}",
+              "confirmed": "${s08_text.rows_derived.0.handoff_confirmed?}",
+              "epic": "${s08_text.rows_derived.0.handoff_epic?}"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "tables": [
+    {
+      "name": "ams_w5_tcqg_conclusions",
+      "version": "1.0.0",
+      "description": "W5 — kết luận của SR-01.1 (chuyển mã TCQG): project + kết luận → PL + người phụ trách (dòng «RSA vaccine / RSA ecom – VADS» của bảng Master Data Assignee, OQ-2) + câu nhờ Requester bổ sung. updated / nothing_to_do / need_info trả lời Requester, không PL; different_customer / conflict / not_found chuyển PL Vaccine.",
+      "columns": [
+        {
+          "name": "use_case",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "type": "string"
+        },
+        {
+          "name": "conclusion",
+          "type": "string"
+        },
+        {
+          "name": "pl",
+          "type": "string"
+        },
+        {
+          "name": "in_masterdata",
+          "type": "boolean"
+        },
+        {
+          "name": "labels",
+          "type": "array"
+        },
+        {
+          "name": "team",
+          "type": "string"
+        },
+        {
+          "name": "priority",
+          "type": "integer"
+        },
+        {
+          "name": "assignee",
+          "type": "string"
+        },
+        {
+          "name": "epic",
+          "type": "string"
+        },
+        {
+          "name": "requester_reply_result",
+          "type": "string"
+        },
+        {
+          "name": "requester_reply_cause",
+          "type": "string"
+        },
+        {
+          "name": "pl_classify_only",
+          "type": "boolean"
+        }
+      ],
+      "rows": [
+        {
+          "assignee": "",
+          "conclusion": "updated",
+          "epic": "",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "",
+          "pl_classify_only": false,
+          "priority": null,
+          "project": "VADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
+          "team": "",
+          "use_case": "SR-01.1"
+        },
+        {
+          "assignee": "",
+          "conclusion": "nothing_to_do",
+          "epic": "",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "",
+          "pl_classify_only": false,
+          "priority": null,
+          "project": "VADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
+          "team": "",
+          "use_case": "SR-01.1"
+        },
+        {
+          "assignee": "",
+          "conclusion": "need_info",
+          "epic": "",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "",
+          "pl_classify_only": false,
+          "priority": null,
+          "project": "VADS",
+          "requester_reply_cause": "Nhờ anh/chị bổ sung giúp em trên ticket: mã KH đúng ghi cùng dòng với chữ «đúng» hoặc «cần gắn», mã KH còn lại ghi cùng dòng với chữ «còn lại», «sai» hoặc «cần gỡ», mã TCQG (15 số) và ảnh chứng từ.",
+          "requester_reply_result": "chưa đủ thông tin để chuyển mã TCQG sang đúng hồ sơ khách hàng.",
+          "team": "",
+          "use_case": "SR-01.1"
+        },
+        {
+          "assignee": "Truclt",
+          "conclusion": "different_customer",
+          "epic": "",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "Vaccine",
+          "pl_classify_only": false,
+          "priority": null,
+          "project": "VADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
+          "team": "",
+          "use_case": "SR-01.1"
+        },
+        {
+          "assignee": "Truclt",
+          "conclusion": "conflict",
+          "epic": "",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "Vaccine",
+          "pl_classify_only": false,
+          "priority": null,
+          "project": "VADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
+          "team": "",
+          "use_case": "SR-01.1"
+        },
+        {
+          "assignee": "Truclt",
+          "conclusion": "not_found",
+          "epic": "",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "Vaccine",
+          "pl_classify_only": false,
+          "priority": null,
+          "project": "VADS",
+          "requester_reply_cause": "",
+          "requester_reply_result": "",
+          "team": "",
+          "use_case": "SR-01.1"
+        }
+      ]
+    }
+  ],
+  "mcp_servers": [
+    {
+      "aegis_server": "jira",
+      "allow_tools": [
+        "jira_get_issue"
+      ],
+      "base_url": "http://mcp-mock-jira-requester-read.agentos.svc.cluster.local:8000/mcp/jira-requester-read",
+      "credential_headers": [
+        "X-Jira-Token"
+      ],
+      "credential_system": "jira",
+      "delegation_level": "L0",
+      "display_name": "Jira — đọc ticket bằng PAT của người hỏi",
+      "server_key": "jira-requester-read",
+      "token_strategy": "runner_pat",
+      "transport": "aegis"
+    },
+    {
+      "allow_tools": [
+        "get_customer"
+      ],
+      "delegation_level": "L0",
+      "display_name": "RSA theo dự án của ticket",
+      "server_key": "rsa-by-project",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "get_shop",
+        "get_vaccination_history",
+        "list_calls",
+        "update_customer"
+      ],
+      "delegation_level": "L3",
+      "display_name": "RSA Vaccine / RSA VAC (Tiêm chủng Long Châu)",
+      "server_key": "rsa-vaccine",
+      "token_strategy": "skill_owner_secret"
+    }
+  ],
+  "external_tables": [
+    "ams_required_fields",
+    "ams_reopen_statuses"
+  ],
+  "intent_labels": [
+    "workflow:wf_ams_sr_01_1"
+  ]
+}

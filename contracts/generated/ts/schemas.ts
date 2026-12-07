@@ -1117,6 +1117,12 @@ export interface RunResultTable {
    */
   column_labels?: (string | null)[];
   /**
+   * Aligned with columns, set by the server: "page" = read from a web page on the person's machine, null = other source. Absent = unknown.
+   *
+   * @maxItems 40
+   */
+  column_sources?: (string | null)[];
+  /**
    * column -> {raw cell value -> label}.
    */
   value_labels?: {

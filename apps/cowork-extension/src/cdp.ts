@@ -33,6 +33,14 @@ export type CdpSession = {
   /** Subscribes to protocol events; returns the unsubscribe function. */
   on(listener: CdpListener): () => void;
   detach(): Promise<void>;
+  /**
+   * Replay only ([`withPopups`]): waits for the next tab the page opened (a
+   * popup / `window.open`) and attaches to it. Absent on a session that does
+   * not watch for popups, which then refuses a `new_page` step by name.
+   */
+  nextPopup?(timeoutMs: number): Promise<CdpSession>;
+  /** Hands a popup's session to its parent, so detaching the parent detaches it. */
+  adopt?(child: CdpSession): void;
 };
 
 /** Something the browser refused. Carries no page content. */
@@ -186,6 +194,100 @@ export async function attachTab(tabId: number): Promise<CdpSession> {
     },
   };
   return session;
+}
+
+/**
+ * Wraps a replay session so it can follow the tabs its page opens
+ * (`new_page` steps). The watch starts HERE, at attach time, because the popup
+ * is created by the click that precedes the `new_page` step: a listener started
+ * at the step would miss it.
+ *
+ * Only tabs whose opener is this tab (or one of its own popups) are queued —
+ * never another tab of the person's. `detach` ends the watch and detaches every
+ * adopted popup before the parent, so a job that ends leaves nothing attached.
+ */
+export function withPopups(base: CdpSession): CdpSession {
+  const queue: number[] = [];
+  const children = new Set<CdpSession>();
+  let waiter: ((tabId: number) => void) | undefined;
+  let open = true;
+
+  const onCreated = (tab: chrome.tabs.Tab) => {
+    const opener = tab.openerTabId;
+    if (typeof tab.id !== "number" || typeof opener !== "number") {
+      return;
+    }
+    const known = opener === base.tabId || [...children].some((child) => child.tabId === opener);
+    if (!known) {
+      return;
+    }
+    if (waiter) {
+      const resolve = waiter;
+      waiter = undefined;
+      resolve(tab.id);
+      return;
+    }
+    queue.push(tab.id);
+  };
+  // Optional chaining: the vitest `chrome` fake has no tab events.
+  chrome.tabs?.onCreated?.addListener(onCreated);
+
+  return {
+    tabId: base.tabId,
+    send: (method, params) => base.send(method, params),
+    on: (listener) => base.on(listener),
+    adopt: (child) => {
+      children.add(child);
+    },
+    async nextPopup(timeoutMs) {
+      const queued = queue.shift();
+      const tabId =
+        queued ??
+        (await new Promise<number>((resolve, reject) => {
+          const timer = setTimeout(() => {
+            waiter = undefined;
+            reject(new CdpError("popup_timeout"));
+          }, timeoutMs);
+          waiter = (id) => {
+            clearTimeout(timer);
+            resolve(id);
+          };
+        }));
+      return attachTab(tabId);
+    },
+    async detach() {
+      if (open) {
+        open = false;
+        chrome.tabs?.onCreated?.removeListener(onCreated);
+        for (const child of children) {
+          await child.detach();
+        }
+        children.clear();
+      }
+      await base.detach();
+    },
+  };
+}
+
+/**
+ * Brings a tab (and its window, restored if it was minimized) in front of the
+ * person — for a step only they can do. Best effort: failing to raise the
+ * window never ends the job, the notification still tells them where to go.
+ */
+export async function bringTabToFront(tabId: number): Promise<void> {
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    await chrome.tabs.update(tabId, { active: true });
+    if (typeof tab.windowId === "number") {
+      const window = await chrome.windows.get(tab.windowId);
+      await chrome.windows.update(
+        tab.windowId,
+        window.state === "minimized" ? { state: "normal", focused: true } : { focused: true },
+      );
+    }
+  } catch (error) {
+    console.warn(`[cowork] could not bring tab ${tabId} to front`, error);
+  }
 }
 
 /** The tab a job acts in: the one the person is looking at. */

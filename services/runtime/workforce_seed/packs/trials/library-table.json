@@ -847,6 +847,26 @@
       ]
     },
     {
+      "skill_id": "file_password_check",
+      "version": "1.0.0",
+      "params": {},
+      "objects": {
+        "minio://mock/tenants/trial/mcp/jira-files/ingest/run/abc/khong-phai-excel.csv": {
+          "text": "ma,ten\nMOCK-01,mau\n"
+        }
+      },
+      "inputs": {
+        "file": "minio://mock/tenants/trial/mcp/jira-files/ingest/run/abc/khong-phai-excel.csv"
+      },
+      "expect": {
+        "result": {
+          "protected": "unknown",
+          "format": "other",
+          "reason": "not_xlsx"
+        }
+      }
+    },
+    {
       "skill_id": "interval_continuity",
       "version": "1.0.0",
       "params": {

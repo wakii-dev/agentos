@@ -66,7 +66,8 @@ def test_the_pack_declares_what_the_fragment_calls():
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     assert "list_messages" in servers["ptt-notify"]["allow_tools"]
     assert "list_calls" in servers["rsa-vaccine"]["allow_tools"]  # only this workflow calls it
-    assert {t["name"] for t in pack["tables"]} == {"ams_w5_conclusions"}
+    # #2724 SR-01.1 ships its own table beside the shared one (a fragment table, test_ams_2724_sr011_pack.py)
+    assert {t["name"] for t in pack["tables"]} == {"ams_w5_conclusions", "ams_w5_tcqg_conclusions"}
     assert "ams_required_fields" in _fragment()["external_tables"]  # owned by W1, one table one pack
 
 

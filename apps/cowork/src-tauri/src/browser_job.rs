@@ -145,6 +145,17 @@ pub async fn finish(
             notice: Some(jobs::login_notice(job, system.as_deref())),
             recording: None,
         },
+        ExtensionOutcome::ManualInputRequired { system } => JobReport {
+            job: jobs::report(
+                job,
+                EdgeJobStatus::Degraded,
+                Outcome::degraded(jobs::MANUAL_INPUT_REQUIRED),
+                policy_version,
+                hash,
+            ),
+            notice: Some(jobs::manual_input_notice(job, system.as_deref())),
+            recording: None,
+        },
         ExtensionOutcome::Failed { reason } => JobReport {
             job: jobs::report(
                 job,

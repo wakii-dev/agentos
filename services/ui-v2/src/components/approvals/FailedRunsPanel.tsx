@@ -18,7 +18,7 @@ import { Badge, Button, EmptyState, ErrorNote, Spinner } from "@/components/ui";
 import { FailedRunDetailDialog } from "@/components/approvals/FailedRunDetailDialog";
 import { FailedRunResolveDialog } from "@/components/approvals/FailedRunResolveDialog";
 import {
-  FAILED_MSG, actionErrorMessage, failedRunSummary,
+  FAILED_MSG, actionErrorMessage, failedRunRerunOutcome, failedRunSummary,
 } from "@/components/approvals/FailedRunsPanel.messages";
 import { connectionsPathFor } from "@/lib/approvalActorReadiness";
 import { listLoadErrorMessage } from "@/lib/approvalsApi";
@@ -76,6 +76,7 @@ function FailedRunRow({ item, rerunning, onDetail, onRerun, onResolve }: {
   const person = item.hint_code !== null;
   const review = item.kind === "needs_review";
   const hint = failedRunHint(item);
+  const rerunOutcome = failedRunRerunOutcome(item);
   return (
     <li className="rounded-2xl border border-line bg-card p-4 shadow-[var(--shadow-card)]" data-testid="failed-run-row">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
@@ -90,6 +91,9 @@ function FailedRunRow({ item, rerunning, onDetail, onRerun, onResolve }: {
         </Badge>
         <span className="min-w-0 break-words [overflow-wrap:anywhere]">{failedRunSummary(item)}</span>
       </div>
+      {rerunOutcome && (
+        <p className="mt-1 break-words text-sm text-status-warn">{rerunOutcome}</p>
+      )}
       {hint && (
         <p className="mt-2 rounded-xl bg-status-warn-bg px-3 py-2 text-sm leading-6 text-status-warn" data-i18n="user-content">
           {hint}

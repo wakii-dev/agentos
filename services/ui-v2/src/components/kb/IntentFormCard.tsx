@@ -21,6 +21,7 @@ import { IntentFormFileField } from "@/components/kb/IntentFormFileField";
 import {
   fieldInput, fieldNote, formSubmission, initialFormValues, initialUploads, isFileField,
 } from "@/components/kb/intentFormModel";
+import { useTouchSurface } from "@/components/kb/touchSurface";
 import { translatedTable } from "@/lib/kbI18n";
 import { defineMessages, t } from "@/lib/i18n";
 
@@ -53,6 +54,7 @@ export function IntentFormCard({ card, disabled, onSubmit }: IntentFormCardProps
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [uploading, setUploading] = useState(false);
   const [sent, setSent] = useState(false);
+  const touch = useTouchSurface();
   if (!onSubmit) return null;
 
   const busy = !!disabled || sent || uploading;
@@ -140,7 +142,12 @@ export function IntentFormCard({ card, disabled, onSubmit }: IntentFormCardProps
       )}
       {hasErrors && <ErrorNote message={FORM_CARD.fixErrors} />}
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={busy} aria-label={`${card.submit_label}: ${card.title}`}>
+        <Button
+          type="submit"
+          disabled={busy}
+          aria-label={`${card.submit_label}: ${card.title}`}
+          className={touch ? "min-h-12 w-full justify-center" : undefined}
+        >
           <Send className="h-4 w-4" aria-hidden="true" />
           {sent ? FORM_CARD.sending : card.submit_label}
         </Button>

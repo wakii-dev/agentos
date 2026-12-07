@@ -263,7 +263,7 @@
       },
       {
         "name": "ams_data_export_words",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "description": "Từ khoá trên chữ đã fold_text (trừ kind negation-raw / conditional-after / header-line: khớp chữ gốc, (?i)). kind confirm = bình luận / ảnh xác nhận đồng ý cho yêu cầu (Phase 1). kind question = câu hỏi; kind conditional (nếu / if) và conditional-after (thì đứng SAU một từ confirm, khớp chữ gốc để «Thị» không thành «thì») = câu điều kiện — một vế câu (tách ở . , ; ! ?) khớp question hoặc điều kiện không phải xác nhận; bình luận có một vế khẳng định khớp confirm là xác nhận, chỉ có vế hỏi / vế điều kiện có từ confirm là «hỏi». Từ chối = MỘT danh sách phủ định (kind negation, chữ đã fold; kind negation-raw: từ phủ định trùng chữ thường sau khi bỏ dấu — khỏi/khối, hông/Hồng, đừng/đúng — khớp chữ gốc, dạng không dấu vẫn tính) + tối đa 2 từ chèn (kind negation-gap: thể, được, có, cần, phải, muốn, hoàn toàn) ghép với MỌI từ confirm và kind negated (từ vựng từ chối của WF-W1-01 s08c_confirm_facts, nguyên văn) + kind refuse (từ chối đứng một mình). Từ chối thắng xác nhận, xét trên cả bình luận và từng vế. Dấu ’ đổi thành ' trước khi khớp. kind header-line = dòng tiêu đề bảng trên chữ OCR của ảnh (có |, tab, hoặc ≥ 3 ô cách nhau ≥ 2 dấu cách): từ confirm chỉ tính trên dòng văn xuôi. Mỗi mẫu ghép ≤ 200 ký tự (giới hạn của regex_match, test chốt). Sửa = sửa dòng.",
         "columns": [
           {

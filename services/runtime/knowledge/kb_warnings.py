@@ -27,6 +27,14 @@ Warning kinds (:data:`WARNING_KINDS`):
   Chờ duyệt → Cấp 2) for more than ``faq_review_sla_business_days`` business days,
   counted per FAQ from its last journal entry (``kb_gate_log``: a stage move or edit;
   none ⇒ ``created_at``) — one item per document with the FAQ over SLA.
+* ``audience_unmatched`` (spec kb-audience-directory-picker R-7) — a document not yet in a
+  terminal state whose audience names a ``group`` / ``role`` that is not in the identity
+  directory (nobody can read it). One item per document, ``unmatched`` = the
+  ``[{kind, value}]`` rows; ``since`` is ``None``. It needs the directory, which this
+  module never calls: the caller passes ``known_audience`` (the pairs of
+  ``kb_audience_directory.options(...).known_pairs()``). Without it the kind is SKIPPED
+  (absent from the result, never ``[]``): the daily job passes nothing and so never reaches
+  Keycloak, and a caller whose directory is down reports "not checked", not "0".
 
 Settings come from ``kb_lifecycle_setting`` (D-7): department row → tenant row → shared
 seed; a missing key without a default raises (fail-loud, never a silent constant).
@@ -55,8 +63,9 @@ WARN_CUTOVER_OVERDUE = "cutover_overdue"
 WARN_EXPIRING = "expiring_soon"
 WARN_OCR_OVER_SLA = "ocr_over_sla"
 WARN_FAQ_OVER_SLA = "faq_over_sla"
+WARN_AUDIENCE_UNMATCHED = "audience_unmatched"
 WARNING_KINDS = (WARN_EMPTY_SERVING, WARN_EMPTY_NOT_SERVING, WARN_CUTOVER_OVERDUE,
-                 WARN_EXPIRING, WARN_OCR_OVER_SLA, WARN_FAQ_OVER_SLA)
+                 WARN_EXPIRING, WARN_OCR_OVER_SLA, WARN_FAQ_OVER_SLA, WARN_AUDIENCE_UNMATCHED)
 
 #: ``kb_lifecycle_setting`` keys read here (seeded by ``kb_doc_faq_lifecycle_data``).
 SETTING_OCR_SLA = "ocr_sla_business_days"
@@ -121,6 +130,17 @@ _LIST_SQL: dict[str, str] = {
         "WHERE col.tenant_id = %(tenant)s AND d.lifecycle_status IS NOT NULL "
         "AND f.approval_stage_id IS NOT NULL AND f.status = ANY(%(pending)s::text[]) "
         "ORDER BY d.id, f.id"),
+    # One row per group / role audience entry of a not-yet-terminal document; filtered
+    # against the directory set and grouped per document in Python (`_audience_unmatched`).
+    WARN_AUDIENCE_UNMATCHED: (
+        f"SELECT {_DOC_COLS}, NULL::timestamptz AS since, a.kind AS aud_kind, "
+        "a.value AS aud_value "
+        "FROM kb_document d JOIN kb_collection col ON col.id = d.collection_id "
+        "JOIN kb_document_audience a ON a.document_id = d.id AND a.tenant_id = %(tenant)s "
+        "LEFT JOIN kb_category c ON c.id = d.category_id "
+        "WHERE col.tenant_id = %(tenant)s AND d.lifecycle_status IS NOT NULL "
+        "AND NOT d.lifecycle_status = ANY(%(terminal)s::text[]) "
+        "AND a.kind IN ('group', 'role') ORDER BY d.id, a.kind, a.value"),
 }
 
 #: BR-06 (b) enter: set ``empty_faq_since`` once. Leave: clear it for every NON-serving
@@ -275,16 +295,22 @@ def _pending_faq(conn: Any, tenant_id: str, document_ids: list[int]) -> dict[int
 
 def list_warnings(conn: Any, tenant_id: str, today: date, *, kinds: tuple[str, ...] = (),
                   departments: frozenset[str] | None = None,
-                  include_unowned: bool = True) -> dict[str, list[dict[str, Any]]]:
+                  include_unowned: bool = True,
+                  known_audience: frozenset[tuple[str, str]] | None = None,
+                  ) -> dict[str, list[dict[str, Any]]]:
     """``{kind: [item, …]}`` for ``kinds`` (all when empty). ``departments`` = the
     caller's departments (``None`` = all); rows of categories without an owner
-    department are kept only when ``include_unowned``. Read-only."""
+    department are kept only when ``include_unowned``. ``known_audience`` = the identity
+    directory's ``(kind, value)`` pairs; ``None`` ⇒ ``audience_unmatched`` is skipped
+    (absent from the result). Read-only."""
     unknown = set(kinds) - set(WARNING_KINDS)
     if unknown:
         raise ValueError(f"unknown warning kind(s): {sorted(unknown)}")
     params = _params(tenant_id, today)
     out: dict[str, list[dict[str, Any]]] = {}
     for kind in kinds or WARNING_KINDS:
+        if kind == WARN_AUDIENCE_UNMATCHED and known_audience is None:
+            continue
         rows = _visible(_rows(conn, _LIST_SQL[kind], params), departments, include_unowned)
         if kind == WARN_EXPIRING:
             notice = _setting_cache(conn, tenant_id, SETTING_EXPIRY_NOTICE)
@@ -296,12 +322,33 @@ def list_warnings(conn: Any, tenant_id: str, today: date, *, kinds: tuple[str, .
                 _as_date(r["since"]), today) > sla(r["department_slug"])]
         elif kind == WARN_FAQ_OVER_SLA:
             rows = _faq_over_sla(rows, _setting_cache(conn, tenant_id, SETTING_FAQ_SLA), today)
+        elif kind == WARN_AUDIENCE_UNMATCHED:
+            rows = _audience_unmatched(rows, known_audience)
         elif kind == WARN_CUTOVER_OVERDUE:
             pending = _pending_faq(conn, tenant_id, [int(r["document_id"]) for r in rows])
             for r in rows:
                 r["pending_faq"] = pending.get(int(r["document_id"]), [])
         out[kind] = [{"kind": kind, **_jsonable(r)} for r in rows]
     return out
+
+
+def _audience_unmatched(rows: list[dict[str, Any]],
+                        known: frozenset[tuple[str, str]]) -> list[dict[str, Any]]:
+    """Per-audience-entry rows → one item per document with at least one entry the
+    directory does not know (``unmatched`` = those entries)."""
+    from .kb_audience_directory import unmatched
+
+    docs: dict[int, dict[str, Any]] = {}
+    for r in rows:
+        bad = unmatched([(r["aud_kind"], r["aud_value"])], known)
+        if bad:
+            item = docs.setdefault(int(r["document_id"]), {
+                **{k: r[k] for k in ("document_id", "display_code", "title",
+                                     "uploader_username", "category_id", "department_slug",
+                                     "since")},
+                "unmatched": []})
+            item["unmatched"].extend(bad)
+    return list(docs.values())
 
 
 def _faq_over_sla(rows: list[dict[str, Any]], sla: Any, today: date) -> list[dict[str, Any]]:
@@ -325,10 +372,10 @@ def _faq_over_sla(rows: list[dict[str, Any]], sla: Any, today: date) -> list[dic
 
 
 def counts(conn: Any, tenant_id: str, today: date, *,
-           departments: frozenset[str] | None = None,
-           include_unowned: bool = True) -> dict[str, int]:
+           departments: frozenset[str] | None = None, include_unowned: bool = True,
+           known_audience: frozenset[tuple[str, str]] | None = None) -> dict[str, int]:
     lists = list_warnings(conn, tenant_id, today, departments=departments,
-                          include_unowned=include_unowned)
+                          include_unowned=include_unowned, known_audience=known_audience)
     return {kind: len(items) for kind, items in lists.items()}
 
 
@@ -351,8 +398,9 @@ def tenants(conn: Any) -> list[str]:
 
 
 __all__ = [
-    "SETTING_EXPIRY_NOTICE", "SETTING_FAQ_SLA", "SETTING_OCR_SLA", "WARN_FAQ_OVER_SLA", "SETTING_TIMEZONE", "business_today", "WARNING_KINDS", "WARN_CUTOVER_OVERDUE",
-    "WARN_EMPTY_NOT_SERVING", "WARN_EMPTY_SERVING", "WARN_EXPIRING", "WARN_OCR_OVER_SLA",
-    "business_days_between", "counts", "lifecycle_setting", "list_warnings",
+    "SETTING_EXPIRY_NOTICE", "SETTING_FAQ_SLA", "SETTING_OCR_SLA", "SETTING_TIMEZONE",
+    "WARNING_KINDS", "WARN_AUDIENCE_UNMATCHED", "WARN_CUTOVER_OVERDUE", "WARN_FAQ_OVER_SLA",
+    "business_today", "WARN_EMPTY_NOT_SERVING", "WARN_EMPTY_SERVING", "WARN_EXPIRING",
+    "WARN_OCR_OVER_SLA", "business_days_between", "counts", "lifecycle_setting", "list_warnings",
     "on_serving_state", "scan_empty_faq", "tenants",
 ]

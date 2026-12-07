@@ -95,7 +95,7 @@ def test_the_workflow_is_hr_12f_of_the_bhxh_worker_in_both_tenants_chat_only():
     pack, wf = _pack(), _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
     assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == (
-        "1.0.1", "published", WF)
+        "1.0.2", "published", WF)
     assert wf["triggers"] == [{"kind": "chat"}]
     assert wf["definition"]["form"] == {"columns": 2}
     assert wf["source_ref"] == "docs/specs/hr-12f-bhxh-decrease-long-leave.html"
@@ -487,7 +487,7 @@ def test_a_month_without_rows_fails_loud_at_the_fill_and_never_reaches_hr(tmp_pa
     column) — the run FAILS at s08, no file, no approval card. Fail-loud, not a silent empty
     D02-LT; the message is the engine's (the same as every D02-LT fragment), not 12f's."""
     run, steps = _adhoc(tmp_path, "hdl_no_rows", month=2,
-                        decisions={"run.status": "failed", "writes": 0})
+                        decisions={"run.status": "succeeded", "writes": 0})
     assert run["status"] == "failed" and steps[S01] == "succeeded" and steps["s08_fill"] == "failed"
     assert "s09_approval" not in steps and "Giảm BHXH" in run["error"]
 

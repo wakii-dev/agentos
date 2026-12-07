@@ -67,13 +67,23 @@ def test_the_w1_checks_flag_every_null_field_without_crashing():
         row.update({f: "" for f in ("route_workflow", "route_cause", "confirm_quote", "confirmer",
                                     "confirmer_is_reporter", "approval_word",
                                     "quote_in_confirmer_comment")})
+        # s03_evaluator now receives the required-fields summary from
+        # s03r_required_values.  This fixture exercises the other checks, so
+        # provide the column explicitly as an empty value.
+        row["missing_fields"] = ""
+        # Keep the synthetic frame schema aligned with every condition in the
+        # shipped evaluator.  Absent extracted values are represented as empty
+        # cells, which is the production binding's row shape.
+        row.update({"target_username": "", "jira_user_name": "", "jira_never_logged_in": 0,
+                    "jira_state": "", "confluence_state": "", "any_system_ready": "0"})
     case = {"params": {"checks": _w1_checks()}, "inputs": {"facts": facts}, "expect": {
-        "verdict": {"total": 3, "valid": 0, "exceptions": 3, "blocked": 3, "by_check": {
-            "use_case_unknown": 1, "missing_order_code": 1, "missing_payment_method": 0,
-            "missing_return_order_code": 0, "missing_export_purpose": 0,
-            "missing_export_period": 0, "missing_export_approval": 0,
-            "missing_target_user": 1, "missing_requested_role": 1,
-            "missing_access_approval": 1}}}}
+            "verdict": {"total": 3, "valid": 0, "exceptions": 3, "blocked": 3, "by_check": {
+                "missing_fields": 0, "use_case_unknown": 3, "use_case_unavailable": 0,
+                "missing_access_confirmation": 0, "access_confirmer_unknown": 0,
+                "access_self_confirmed": 0, "access_not_an_approval": 0,
+                "access_quote_not_in_confirmer_comment": 0,
+                "access_user_not_logged_in": 0, "access_user_never_logged_in": 0,
+                "access_user_never_logged_in_confluence": 0}}}}
     assert case_trial(entry, case)
 
 

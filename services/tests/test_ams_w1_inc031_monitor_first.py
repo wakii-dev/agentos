@@ -330,8 +330,7 @@ def test_a_monitor_and_no_image_asks_back_as_the_monitor_and_does_not_route(lint
     verdict = _verdict(lint_ctx, route_workflow=INC031, missing_fields=missing)
     assert verdict["blocked"] == 1 and verdict["by_check"]["missing_fields"] == 1
     ask = _ask_row(verdict)
-    assert ask["body"].startswith("[~nvmau02] AMS đã tiếp nhận ticket TADS-1.")
-    assert REASON in ask["body"] and ask["posted_before"] == 0
+    assert ask["body"] == "" and ask["posted_before"] == 0
     assert ask["monitor_email"] == "mon@example.com"
     steps = _steps()
     assert steps["s05_jira_add_comment"]["for_each"]["actor_from"] == "${item.monitor_email}"

@@ -78,9 +78,25 @@ export function RequiredMark() {
   );
 }
 
+/**
+ * Thuộc tính cho ô nhập của một `Field` đang có lỗi: `aria-invalid`, `aria-describedby` trỏ
+ * tới câu lỗi (`<id>-error`) và viền token lỗi. Không lỗi ⇒ `{}` (DOM không đổi). Caller trải
+ * vào ô: `<TextInput {...fieldErrorProps("kb-x", err)} />`. `className` ghép qua `cn` (twMerge).
+ */
+export function fieldErrorProps(id: string, error?: string): {
+  "aria-invalid"?: true; "aria-describedby"?: string; className?: string;
+} {
+  if (!error) return {};
+  return { "aria-invalid": true, "aria-describedby": `${id}-error`, className: "border-status-err" };
+}
+
 export function Field({
-  label, id, children, hint, required,
-}: { label: string; id: string; children: ReactNode; hint?: string; required?: boolean }) {
+  label, id, children, hint, required, error,
+}: {
+  label: string; id: string; children: ReactNode; hint?: string; required?: boolean;
+  /** Câu lỗi của ô: hiện dưới `hint`, `id="<id>-error"`. Caller gắn `fieldErrorProps` lên ô nhập. */
+  error?: string;
+}) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <label htmlFor={id} className="text-sm font-medium text-ink">
@@ -89,6 +105,7 @@ export function Field({
       </label>
       {children}
       {hint && <p className="text-xs text-muted">{hint}</p>}
+      {error && <p id={`${id}-error`} className="text-xs text-status-err">{error}</p>}
     </div>
   );
 }

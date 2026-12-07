@@ -23,11 +23,14 @@ from typing import Any, Mapping, Protocol, Sequence, runtime_checkable
 from .models import (
     CalendarEvent,
     CalendarWindow,
+    DispatchResult,
+    DraftRequest,
     EventResult,
     MailMessage,
     NewEvent,
     OutgoingMail,
     Profile,
+    ReplyMessage,
     ScheduleEntry,
     SendResult,
 )
@@ -158,6 +161,30 @@ class M365Connector(abc.ABC):
     async def create_event(self, event: NewEvent, *, dry_run: bool = True) -> EventResult:
         """Create ``event``. With attendees the server e-mails invitations — so, like
         :meth:`send_message`, the default is a dry run."""
+
+    # ── mail dispatch (spec mail-worker R-16) ──────────────────────────────
+
+    @abc.abstractmethod
+    async def create_draft(self, request: DraftRequest, *, mailbox: str | None = None) -> str:
+        """Save ``request`` as a draft tagged with its ``dispatch_id``; return its id."""
+
+    @abc.abstractmethod
+    async def send_draft(self, message_id: str, *, mailbox: str | None = None) -> None:
+        """Send an existing draft. Never retried: a send is not idempotent."""
+
+    @abc.abstractmethod
+    async def find_dispatch(
+        self, dispatch_id: str, *, mailbox: str | None = None,
+    ) -> DispatchResult:
+        """``sent`` (found in Sent Items) · ``pending`` (draft only) · ``not_found``."""
+
+    @abc.abstractmethod
+    async def list_conversation(
+        self, conversation_id: str, since: datetime, until: datetime, *,
+        cursor: str | None = None, mailbox: str | None = None,
+    ) -> tuple[list[ReplyMessage], str | None]:
+        """Messages of one conversation received in ``[since, until)``, one page;
+        the second item is the opaque cursor of the next page (``None`` = last)."""
 
     async def aclose(self) -> None:
         """Release held resources. No-op by default."""

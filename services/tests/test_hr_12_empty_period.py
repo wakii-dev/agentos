@@ -49,7 +49,7 @@ def _empty_case_golden(tmp_path: Path, tenant: str) -> Path:
     if tenant == "fptshop":
         servers = head["golden_config"]["mock_servers"]
         servers["ict-inside-hr"] = servers.pop("lc-inside-hr").replace("lc-inside", "ict-inside")
-    case.update(id="hr12_empty_period", approvals=[], expect={"decisions": {}})
+    case.update(id="hr12_empty_period", approvals=[], expect={"decisions": {"run.outcome": "succeeded"}, "evidence": [{"conclusion": "run.outcome", "no_tools": True}]})
     golden = tmp_path / "hr12_empty_period.jsonl"
     golden.write_text(f"{json.dumps(head, ensure_ascii=False)}\n"
                       f"{json.dumps(case, ensure_ascii=False)}\n", "utf-8")

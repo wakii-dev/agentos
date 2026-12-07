@@ -21,6 +21,8 @@ const handlers: { notice?: (notice: DeviceNotice) => void } = {};
 const ipc = vi.hoisted(() => ({
   deviceStatus: vi.fn(),
   deviceJobsWaiting: vi.fn(),
+  deviceQueue: vi.fn(() => Promise.resolve({ items: [] })),
+  deviceJobContinue: vi.fn(),
   recordStart: vi.fn(),
   recordStop: vi.fn(),
   recordSave: vi.fn(),

@@ -31,13 +31,12 @@
  */
 import { type CdpSession, evaluate } from "./cdp";
 import { LOGIN_PHASE_END, type Step } from "./steps";
-import { PAGE_FIELD_SOURCE, SECRETS_GONE } from "./sensitive";
+import { SECRETS_GONE } from "./sensitive";
+import { RECORDER_SOURCE, STEP_BINDING } from "./record-source";
 import { classifyRecording, markNavigated, readReportedSignal, readReportedStep } from "./record-report";
 
 export { classifyRecording, readReportedSignal, readReportedStep };
-
-/** Binding the injected listener calls. Namespaced so a page cannot mistake it. */
-export const STEP_BINDING = "__raiCoworkStep";
+export { RECORDER_SOURCE, STEP_BINDING };
 
 /**
  * Set on the step after which the page reported [`SECRETS_GONE`]. A symbol so
@@ -49,172 +48,17 @@ export const LOGIN_ENDED_AFTER: unique symbol = Symbol("login_ended_after");
 /** Most steps one recording may hold — the host refuses more than this too. */
 export const MAX_STEPS = 2000;
 
-/**
- * The listener injected into every document of the recorded tab.
- *
- * One self-contained expression (no imports, no build step) because it is
- * evaluated inside the page, where this module's scope does not exist. It is
- * idempotent: a re-navigation evaluates it again and the guard keeps one set of
- * listeners.
- */
-export const RECORDER_SOURCE = `(() => {
-  const BINDING = ${JSON.stringify(STEP_BINDING)};
-  if (window.__raiCoworkRecording) { return "already"; }
-  window.__raiCoworkRecording = true;
-
-  const text = (node) => (node.textContent || "").trim().replace(/\\s+/g, " ").slice(0, 80);
-
-  const cssPath = (node) => {
-    const parts = [];
-    let current = node;
-    while (current && current.nodeType === 1 && parts.length < 6) {
-      let part = current.tagName.toLowerCase();
-      if (current.id) { parts.unshift(part + "#" + CSS.escape(current.id)); break; }
-      const parent = current.parentElement;
-      if (parent) {
-        const siblings = Array.prototype.filter.call(
-          parent.children, (c) => c.tagName === current.tagName);
-        if (siblings.length > 1) {
-          part += ":nth-of-type(" + (Array.prototype.indexOf.call(siblings, current) + 1) + ")";
-        }
-      }
-      parts.unshift(part);
-      current = current.parentElement;
-    }
-    return parts.join(" > ");
-  };
-
-  const xPath = (node) => {
-    const parts = [];
-    let current = node;
-    while (current && current.nodeType === 1) {
-      const parent = current.parentElement;
-      if (!parent) { parts.unshift(current.tagName.toLowerCase()); break; }
-      const siblings = Array.prototype.filter.call(
-        parent.children, (c) => c.tagName === current.tagName);
-      const index = Array.prototype.indexOf.call(siblings, current) + 1;
-      parts.unshift(current.tagName.toLowerCase() + "[" + index + "]");
-      current = parent;
-    }
-    return "//" + parts.join("/");
-  };
-
-  // \`withText\` false (read_text): no selector or name taken from the text,
-  // which is the very result the replay reads back.
-  const selectorsFor = (node, withText = true) => {
-    const out = [];
-    const testid = node.getAttribute
-      && (node.getAttribute("data-testid") || node.getAttribute("data-test-id"));
-    if (testid) { out.push({ strategy: "data-testid", value: testid }); }
-    const aria = node.getAttribute && node.getAttribute("aria-label");
-    if (aria) { out.push({ strategy: "aria-label", value: aria }); }
-    const role = node.getAttribute && (node.getAttribute("role") || node.tagName.toLowerCase());
-    const name = aria || node.name || (withText ? text(node) : "");
-    if (role && name) { out.push({ strategy: "role-name", value: role + "|" + name }); }
-    const label = withText ? text(node) : "";
-    if (label) { out.push({ strategy: "text", value: label }); }
-    out.push({ strategy: "css", value: cssPath(node) });
-    out.push({ strategy: "xpath", value: xPath(node) });
-    return out;
-  };
-
-${PAGE_FIELD_SOURCE}
-  // R-13 (AD-R13-1): the control that submits its form when clicked — a <button>
-  // whose type is submit (the default inside a form) or an <input type=submit|image>.
-  const submitControl = (node) => {
-    const control = node.closest && node.closest("button, input");
-    if (!control || !control.form) { return null; }
-    const type = (control.getAttribute("type") || (control.tagName === "BUTTON" ? "submit" : ""))
-      .toLowerCase();
-    return type === "submit" || type === "image" ? control : null;
-  };
-
-  const report = (action, node, value, submits) => {
-    try {
-      const secret = node ? sensitive(node) : false;
-      if (secret) { watch(node); }
-      window[BINDING](JSON.stringify({
-        action: action,
-        selectors: node ? selectorsFor(node) : [],
-        value: secret ? null : (value === undefined ? undefined : String(value).slice(0, 2000)),
-        sensitive: secret ? true : undefined,
-        description_auto: node
-          ? (action + " " + (text(node) || node.tagName.toLowerCase()))
-          : action,
-        url: location.href,
-        submits: submits === true ? true : undefined,
-      }));
-    } catch (error) {
-      // A page that breaks our listener must not break the page.
-    }
-  };
-
-  // Only what the PERSON did is a step (TD-1156): a click or key the page
-  // dispatches itself (\`a.click()\` to start a download, isTrusted=false) is a
-  // consequence of a recorded step, and replaying it would act twice or wait
-  // for an element only that consequence creates. \`change\` is kept on
-  // purpose: a date picker writes its input and fires a synthetic change after
-  // the person's clicks, and that value is the replayable step.
-  document.addEventListener("click", (event) => {
-    if (event.isTrusted === false) { return; }
-    const node = event.target;
-    if (!node || node.nodeType !== 1) { return; }
-    if (event.altKey) {
-      // R-8 read-back gesture: the recorder's, not the page's — Chrome downloads
-      // a link on Alt+click, so default and propagation are suppressed. A
-      // secret field is never marked for reading back.
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (sensitive(node)) { return; }
-      try {
-        window[BINDING](JSON.stringify({
-          action: "read_text", selectors: selectorsFor(node, false), url: location.href,
-        }));
-      } catch (error) {
-        // A page that breaks our listener must not break the page.
-      }
-      return;
-    }
-    const control = submitControl(node);
-    report("click", control || node, undefined, control !== null);
-  }, true);
-
-  // An Enter in a form field submits by activating the form's default button
-  // (HTML implicit submission) — recorded as exactly that click, marked, so the
-  // replay does what the page did and the machine pauses before it.
-  document.addEventListener("keydown", (event) => {
-    if (event.isTrusted === false) { return; }
-    const node = event.target;
-    if (event.key !== "Enter" || !node || node.nodeType !== 1 || !node.form) { return; }
-    if (node.tagName.toLowerCase() === "textarea") { return; }
-    const button = node.form.querySelector("button:not([type]), button[type=submit], input[type=submit], input[type=image]");
-    if (!button) { return; }
-    if (node.tagName.toLowerCase() === "input") {
-      report("input", node, node.value);
-      node.__raiEnterValue = node.value; // the change event that follows is this same step
-    }
-    report("click", button, undefined, true);
-  }, true);
-
-  document.addEventListener("change", (event) => {
-    const node = event.target;
-    if (!node || node.nodeType !== 1) { return; }
-    const tag = node.tagName.toLowerCase();
-    if (node.__raiEnterValue !== undefined && node.__raiEnterValue === node.value) {
-      delete node.__raiEnterValue;
-      return;
-    }
-    if (tag === "select") { report("select", node, node.value); return; }
-    if (tag === "input" || tag === "textarea") { report("input", node, node.value); }
-  }, true);
-
-  return "installed";
-})()`;
-
 /** A recording in progress. */
 export type Recorder = {
   /** Steps captured so far, in order. */
   steps(): Step[];
+  /**
+   * Records a popup the page opened: its `page_index` is returned, its steps
+   * carry it, and a `new_page` step with its address opens them.
+   */
+  addPage(popup: CdpSession): Promise<number>;
+  /** The popup was closed: writes `close_page` (when it had been announced). */
+  closePage(page: number): void;
   /** Stops listening and returns the finished recording. */
   stop(): Promise<Step[]>;
 };
@@ -270,17 +114,31 @@ export async function startRecording(
       : options.openedAtStartUrl === true && !options.resumeFrom;
   let onBlankPage = startsBlank;
 
-  const push = (step: Omit<Step, "seq">) => {
+  // Popups the page opened (page 0 is the tab the recording started in). A
+  // popup's steps carry its `page_index`; they start once its `new_page` step —
+  // with the address it settled on — has been written, because the replay needs
+  // that address to know where the popup may go.
+  const popups = new Map<number, { lastUrl: string; announced: boolean }>();
+  let nextPage = 1;
+
+  const push = (step: Omit<Step, "seq">, page = 0) => {
     if (steps.length >= MAX_STEPS) {
       return;
     }
-    if (onBlankPage) {
+    const popup = page === 0 ? undefined : popups.get(page);
+    if (page !== 0 && !popup) {
+      return; // a popup that is already closed
+    }
+    if (page === 0 && onBlankPage) {
+      return;
+    }
+    if (popup && !popup.announced && step.action !== "new_page") {
       return;
     }
     if (step.action === "navigate" && typeof step.url === "string" && isBlankUrl(step.url)) {
       return;
     }
-    const complete: Step = { seq: steps.length, ...step };
+    const complete: Step = { seq: steps.length, ...step, ...(page === 0 ? {} : { page_index: page }) };
     if (complete.action === "read_text") {
       // Named here, not by the page: result_1, result_2 … across resumes.
       const n = steps.filter((done) => done.action === "read_text").length + 1;
@@ -386,10 +244,112 @@ export async function startRecording(
     await evaluate<string>(session, RECORDER_SOURCE);
   }
 
+  const popupOff: Array<() => void> = [];
+
+  /** Writes the `new_page` step for a popup once its address is known. */
+  const announce = (page: number, url: string) => {
+    const state = popups.get(page);
+    if (!state || state.announced || isBlankUrl(url)) {
+      return;
+    }
+    state.announced = true;
+    state.lastUrl = url;
+    push({ action: "new_page", url, description_auto: `new_page ${url}` }, page);
+  };
+
+  const watchPopup = (popup: CdpSession, page: number): (() => void) =>
+    popup.on((event) => {
+      const state = popups.get(page);
+      if (!state) {
+        return;
+      }
+      if (event.method === "Runtime.bindingCalled") {
+        const params = event.params as { name?: string; payload?: string };
+        if (params.name !== STEP_BINDING || typeof params.payload !== "string") {
+          return;
+        }
+        if (readReportedSignal(params.payload) !== null) {
+          return; // the sign-in evidence is tracked on the first tab only
+        }
+        const step = readReportedStep(params.payload);
+        if (step) {
+          push(step, page);
+        }
+        return;
+      }
+      if (event.method === "Page.frameNavigated") {
+        const frame = (event.params as { frame?: { url?: string; parentId?: string } }).frame;
+        if (!frame || frame.parentId || typeof frame.url !== "string") {
+          return;
+        }
+        if (!state.announced) {
+          announce(page, frame.url);
+          return;
+        }
+        markNavigated(steps);
+        if (frame.url === state.lastUrl || isBlankUrl(frame.url)) {
+          return;
+        }
+        state.lastUrl = frame.url;
+        push({ action: "navigate", url: frame.url, description_auto: `navigate ${frame.url}` }, page);
+        return;
+      }
+      if (event.method === "Page.downloadWillBegin") {
+        const params = event.params as { suggestedFilename?: string };
+        push(
+          {
+            action: "download",
+            filename_pattern: filenamePattern(params.suggestedFilename ?? ""),
+            description_auto: `download ${params.suggestedFilename ?? ""}`,
+          },
+          page,
+        );
+      }
+    });
+
   return {
     steps: () => steps.slice(),
+    async addPage(popup: CdpSession): Promise<number> {
+      const page = nextPage;
+      nextPage += 1;
+      popups.set(page, { lastUrl: "", announced: false });
+      await popup.send("Page.enable");
+      await popup.send("Runtime.enable");
+      await popup.send("Runtime.addBinding", { name: STEP_BINDING });
+      await popup.send("Page.addScriptToEvaluateOnNewDocument", { source: RECORDER_SOURCE });
+      popupOff.push(watchPopup(popup, page));
+      try {
+        // The popup may have settled before the debugger got there.
+        const tree = (await popup.send("Page.getFrameTree")) as { frameTree?: { frame?: { url?: string } } };
+        const url = tree.frameTree?.frame?.url;
+        if (typeof url === "string") {
+          announce(page, url);
+        }
+      } catch (error) {
+        console.warn("[cowork] could not read the popup address", error);
+      }
+      try {
+        await evaluate<string>(popup, RECORDER_SOURCE);
+      } catch (error) {
+        console.warn("[cowork] recorder not installed in the popup", error);
+      }
+      return page;
+    },
+    closePage(page: number): void {
+      const state = popups.get(page);
+      if (!state) {
+        return;
+      }
+      if (state.announced) {
+        push({ action: "close_page", description_auto: "close_page" }, page);
+      }
+      popups.delete(page);
+    },
     async stop() {
       unsubscribe();
+      for (const off of popupOff) {
+        off();
+      }
       try {
         await session.send("Runtime.removeBinding", { name: STEP_BINDING });
       } catch {
@@ -427,12 +387,22 @@ export function withLoginPhaseMarker(steps: readonly Step[]): Step[] {
     const { [LOGIN_ENDED_AFTER]: _evidence, ...rest } = step as MarkedStep;
     return { ...rest, seq };
   };
-  let lastSensitive = -1;
-  steps.forEach((step, index) => {
-    if (step.sensitive === true) {
+  // The sign-in is the FIRST run of secret fields, up to the first navigation
+  // after one (the page the sign-in led to). A later secret
+  // field — a one-time code the portal asks for in the middle of the work,
+  // before a statement download — is part of the flow, not of the sign-in:
+  // taking it for the sign-in moved the marker past everything before it and
+  // the replay skipped the whole flow. At replay such a field is left to the
+  // person (`replay.ts`: needPerson).
+  let lastSensitive = steps.findIndex((step) => step.sensitive === true);
+  for (let index = lastSensitive + 1; lastSensitive >= 0 && index < steps.length; index += 1) {
+    if (steps[index].action === "navigate") {
+      break;
+    }
+    if (steps[index].sensitive === true) {
       lastSensitive = index;
     }
-  });
+  }
   if (lastSensitive < 0) {
     return steps.map((step, index) => plain(step, index));
   }

@@ -9,7 +9,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_07_1",
-    "version": "2.0.0",
+    "version": "2.0.1",
     "status": "published",
     "domain": "ams",
     "name": "Hỗ trợ xuất data của chuỗi VACCINE",

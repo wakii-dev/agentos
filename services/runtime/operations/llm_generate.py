@@ -97,12 +97,16 @@ def _stringify(value: Any) -> str:
     return str(value)
 
 
-def _substitute(template: str, blackboard: dict[str, Any], *, op_id: str | None) -> str:
+def _substitute(template: str, blackboard: dict[str, Any], *, op_id: str | None,
+                wrap: bool = False) -> str:
     """Substitute every ``${ref}`` in ``template`` from the blackboard.
 
     A bare ``${ref}`` is REQUIRED: an unresolved one fails closed (the prompt
     would otherwise silently lose context). ``${ref?}`` is OPTIONAL (missing →
-    ``""``). This keeps a pure-LLM step honest about its inputs."""
+    ``""``). This keeps a pure-LLM step honest about its inputs. ``wrap`` (a step
+    fed by external data, R-8): EACH substituted value goes into the labelled
+    ``untrusted_block``; the author's text around it stays outside (NF-3)."""
+    from services.runtime.tools.mcp_provenance import untrusted_block
 
     def repl(match: "re.Match[str]") -> str:
         body = match.group(1).strip()
@@ -116,9 +120,24 @@ def _substitute(template: str, blackboard: dict[str, Any], *, op_id: str | None)
                 op_id=op_id,
                 kind="llm_generate",
             )
-        return _stringify(value)
+        text = _stringify(value)
+        return untrusted_block(text) if wrap and value is not None else text
 
     return _REF_RE.sub(repl, template)
+
+
+def untrusted_flag(ctx: OpContext) -> tuple[str, ...]:
+    """The step's external sources set by the step executor (``run_skill_spec_exec``,
+    R-8); ``()`` ⇒ no flag, the prompt is built as before."""
+    raw = ctx.extra.get("_untrusted_sources")
+    return tuple(str(s) for s in raw) if isinstance(raw, (list, tuple)) else ()
+
+
+def _lineage_proven(sources: tuple[str, ...]) -> bool:
+    """A named source, not only ``unknown`` (definition missing / lookup failed)."""
+    from services.runtime.tools.mcp_external_call import UNKNOWN_SOURCE
+
+    return any(s != UNKNOWN_SOURCE for s in sources)
 
 
 # Approximate output-token reservation for the cost estimate when the prompt is
@@ -222,8 +241,18 @@ async def execute(params: dict, data, ctx: OpContext):
     if data is not None:
         blackboard = {**blackboard, "input": data}
 
-    prompt = _substitute(prompt_tmpl, blackboard, op_id=op_id)
-    system_prompt = _substitute(params.get("system_prompt") or "", blackboard, op_id=op_id)
+    sources = untrusted_flag(ctx)
+    system_tmpl = params.get("system_prompt") or ""
+    if sources and _lineage_proven(sources) and _REF_RE.search(system_tmpl):
+        # R-8 / OQ-13: the system prompt is the author's instruction channel; a value
+        # of a step fed by external data must not land there (fail-loud).
+        raise OperationError(
+            "system_prompt của llm_generate không được chứa ${…} ở bước nhận dữ liệu từ "
+            f"nguồn ngoài ({', '.join(sources)}); chuyển tham chiếu sang prompt.",
+            op_id=op_id, kind="llm_generate")
+    prompt = _substitute(prompt_tmpl, blackboard, op_id=op_id, wrap=bool(sources))
+    system_prompt = _substitute(system_tmpl, blackboard, op_id=op_id, wrap=bool(sources))
+    # Not sent to the model (the text returned when grounding fails): never wrapped.
     fallback = _substitute(params.get("ungrounded_fallback") or "", blackboard, op_id=op_id)
     feature = params.get("feature") or "narrative"
     # The feature is user-authored; refuse one the routing map does not know (TD-1341)
@@ -343,4 +372,4 @@ def _shape_output(text: str, data, output_field):
     return text
 
 
-__all__ = ["execute", "CostBudgetExceeded"]
+__all__ = ["execute", "CostBudgetExceeded", "untrusted_flag"]

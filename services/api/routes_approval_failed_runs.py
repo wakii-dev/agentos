@@ -34,8 +34,11 @@ logger = logging.getLogger("agentos.api.routes_approval_failed_runs")
 router = APIRouter(tags=["approvals"])
 
 NOTE_MAX = 500
-_SELECT = ("SELECT f.*, w.name AS workflow_name FROM auto_run_failures f "
-           "LEFT JOIN workflows w ON w.id = f.workflow_id ")
+_SELECT = ("SELECT f.*, w.name AS workflow_name, p.closed_at AS last_rerun_at, "
+           "p.closed_by AS last_rerun_by FROM auto_run_failures f "
+           "LEFT JOIN workflows w ON w.id = f.workflow_id "
+           "LEFT JOIN auto_run_failures p ON p.id = f.rerun_of_id "
+           "AND p.tenant_id = f.tenant_id ")
 #: The hidden rows of one failure's key shown under its detail (newest first).
 _HISTORY_LIMIT = 50
 
@@ -71,6 +74,8 @@ def _public(row: dict[str, Any], *, can: bool) -> dict[str, Any]:
         "summary_step": row["summary_step"], "summary_tool": row["summary_tool"],
         "hint_code": row["hint_code"], "hint_system": row["hint_system"],
         "hint_person": row["hint_person"], "can_act": can, "created_at": row["created_at"],
+        "rerun_count": row["rerun_count"], "last_rerun_at": row["last_rerun_at"],
+        "last_rerun_by": row["last_rerun_by"],
         # GitLab #2489: "system" (a tool / platform fault) or "needs_review" (the AI was not sure)
         "kind": row.get("kind") or "system"}
 

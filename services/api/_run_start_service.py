@@ -139,18 +139,16 @@ def assert_may_run(store, wf_data: dict, principal) -> None:
 def pin_problem(exc: Exception, workflow_id: str):
     """The problem for a pin that failed before any run row exists: an unknown
     explicit version ⇒ 404; a draft whose write has no enforced approval in front of
-    it (mcp-enablement R-5, ``PublishRefused`` from the snapshot gate) ⇒ 422."""
+    it (mcp-enablement R-5) or a write fed by page/external data with no approval after
+    the read (``untrusted_write``, cowork-untrusted-page-content R-2) ⇒ 422."""
     from ..runtime.workflow_versions import PublishRefused
+    from ..runtime.workflow_versions.publish import pin_refusal_text
 
     if isinstance(exc, PublishRefused):
-        approval = exc.reason == "approval_required"
+        detail, resolution, resolution_en = pin_refusal_text(exc.reason)
         return workflow_problem(
-            "WORKFLOW_CONTRACT_INVALID",
-            detail=("Bước ghi vào hệ thống công ty phải có một bước duyệt đứng trước nó."
-                    if approval else "Một bước gọi công cụ của hệ thống công ty chưa hợp lệ."),
-            detail_en=str(exc),
-            resolution="Thêm bước duyệt trước bước ghi (hoặc đổi bước đó sang chỉ đọc).",
-            resolution_en="Add an approval step before the write step (or make it read-only).",
+            "WORKFLOW_CONTRACT_INVALID", detail=detail, detail_en=str(exc),
+            resolution=resolution, resolution_en=resolution_en,
             scope="workflow", resource_id=workflow_id)
     return workflow_problem(
         "WORKFLOW_NOT_FOUND",

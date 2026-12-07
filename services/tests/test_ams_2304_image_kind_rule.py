@@ -350,7 +350,7 @@ def test_c_67274_a_disagreeing_read_goes_to_the_monitor_with_both_values(steps):
     assert (route["check"], route["ticket"]) == ("image_read_unconfirmed", "read_unconfirmed")
     text = route["text"]
     assert text["stop_to_monitor"] == 1 and text["reply_greeting"] == ""
-    assert route["ran"] == {"s06i_handoff": False, "s06j_handoff": True}
+    assert route["ran"] == {"s06i_handoff": False, "s06j_handoff": False}
     assert f"Cần Monitor xem ảnh: {sentence}" in text["reply_cause"]
     assert text["reply_result"] == f"Quy trình kiểm tra thanh toán chưa kết luận được đơn {CODE}."
     reply = " ".join((text["reply_result"], text["reply_cause"], text["reply_action"]))
@@ -372,7 +372,7 @@ def test_c_the_monitor_comes_before_the_requester_on_the_ticket(steps):
                     if d["as"] == "stop_ids")
     assert "'read_unconfirmed'" in stop_ids
     when = steps["s06j_handoff"]["degrade_when_skipped"]["cases"][0]["when"]
-    assert "'fetch_failed', 'read_unconfirmed'" in when
+    assert "s06c_ticket_decision.decisions.0.check_id == 'text_too_long'" == when
 
 
 def test_c_red_when_the_unconfirmed_read_is_no_problem(steps):

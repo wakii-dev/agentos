@@ -310,6 +310,35 @@ export function firstUnreplayable(
   return null;
 }
 
+/**
+ * Origins a popup (`new_page`) may open on: those of the replayed `navigate` /
+ * `new_page` steps, `${X}` resolved the way the replay resolves them. The host
+ * checks the same URLs against the pack's allowlist before the job starts
+ * (`web_scope.rs`), so this is the host's decision carried to the tab: a popup
+ * that lands anywhere else — a redirect, an advert — is refused, never driven.
+ * A URL that does not resolve or parse contributes nothing.
+ */
+export function allowedPageOrigins(
+  steps: readonly Step[],
+  params: Readonly<Record<string, string>>,
+): Set<string> {
+  const origins = new Set<string>();
+  for (const step of steps.slice(replayStartIndex(steps))) {
+    if ((step.action !== "navigate" && step.action !== "new_page") || !step.url) {
+      continue;
+    }
+    try {
+      const url = new URL(resolveValue(step.url, params));
+      if ((NAVIGABLE_SCHEMES as readonly string[]).includes(url.protocol)) {
+        origins.add(url.origin);
+      }
+    } catch {
+      // Not a URL once resolved: it allows nothing.
+    }
+  }
+  return origins;
+}
+
 /** Milliseconds a step may take, bounded. */
 export function stepTimeoutMs(step: Step): number {
   const seconds = Math.min(

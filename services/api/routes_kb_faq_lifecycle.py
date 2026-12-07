@@ -29,7 +29,8 @@ from pydantic import BaseModel, Field
 from . import _kb_db as kbdb
 from ._kb_faq_http import faq_errors, not_found, require_faq_edit, require_row_version
 from . import (
-    routes_kb_doc_lifecycle, routes_kb_lifecycle_admin, routes_kb_quality, routes_kb_warnings,
+    routes_kb_doc_lifecycle, routes_kb_faq_import, routes_kb_lifecycle_admin,
+    routes_kb_quality, routes_kb_warnings,
 )
 from ._kb_response import KbJSONResponse
 from .auth import Principal, require_permission, tenant_of
@@ -43,6 +44,7 @@ router.include_router(routes_kb_doc_lifecycle.router)
 router.include_router(routes_kb_quality.router)
 router.include_router(routes_kb_lifecycle_admin.router)
 router.include_router(routes_kb_warnings.router)
+router.include_router(routes_kb_faq_import.router)   # kb-faq-excel-import (#2736)
 
 
 class CancelBody(BaseModel):

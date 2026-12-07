@@ -334,3 +334,30 @@ def test_a_prefilled_suggestion_is_named_by_the_suggestions_read_only(monkeypatc
     out = _run([_row(_input(name="province", value="26", suggested=["26"]))])
     assert calls == [("province", "")]
     assert out[0]["editable_inputs"][0]["labels"] == {"26": "Hà Nam"}
+
+
+def test_a_code_only_suggestion_takes_the_source_name() -> None:
+    """#2672 (TADS-68209): a ``suggested`` ${ref} gives only the code; the source row with the same
+    value (and its name) was dropped as a duplicate, so the card showed «80002», never «Kho tổng Hà Nội»."""
+    from services.runtime.tools.mcp_options import Choice
+
+    merged = ao.merge_suggested([Choice("80002", "80002")],
+                                [Choice("80001", "Kho tổng HCM"), Choice("80002", "Kho tổng Hà Nội")])
+    assert [(c.value, c.label, mark) for c, mark in merged] == [
+        ("80002", "Kho tổng Hà Nội", True), ("80001", "Kho tổng HCM", False)]
+    # a suggestion that already has its own name keeps it
+    own = ao.merge_suggested([Choice("80002", "Tên của lượt")], [Choice("80002", "Kho tổng Hà Nội")])
+    assert [(c.label, mark) for c, mark in own] == [("Tên của lượt", True)]
+
+
+def test_a_field_with_suggestions_only_is_not_looked_up(monkeypatch) -> None:
+    """#2760: an address / a shop name is free text — the run suggests it, no list can name it.
+    Looking it up spent 9 of the 25 reads of an SR-05.1 card (cap 50 per list call)."""
+    calls: list = []
+    _fake_choices(monkeypatch, {("province", ""): _items(("26", "Hà Nam", True))}, calls)
+    address = {**_input(name="shop_address", value="1 Đường Mẫu", suggested=["1 Đường Mẫu"]), "has_source": False}
+    province = {**_input(name="province", value="26", suggested=["26"]), "has_source": True}
+    out = _run([_row(address, province)])
+    assert calls == [("province", "")]
+    assert "labels" not in out[0]["editable_inputs"][0]
+    assert out[0]["editable_inputs"][1]["labels"] == {"26": "Hà Nam"}

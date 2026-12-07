@@ -61,6 +61,54 @@ const MISS: Decision = Decision::Deny {
     reason: ALLOWLIST_MISS,
 };
 
+/// A replay whose steps open a popup (`new_page`) at `popup_url`.
+fn with_popup(popup_url: &str) -> serde_json::Value {
+    serde_json::json!({
+        "level": 1, "origin": PORTAL,
+        "steps": [
+            { "seq": 1, "action": "click", "selectors": [{ "strategy": "css", "value": "#sao-ke" }] },
+            { "seq": 2, "action": "new_page", "url": popup_url, "page_index": 1 },
+            { "seq": 3, "action": "click", "selectors": [{ "strategy": "css", "value": "#tai" }], "page_index": 1 },
+            { "seq": 4, "action": "close_page", "page_index": 1 },
+        ],
+    })
+}
+
+#[test]
+fn a_popup_is_held_to_the_allowlist_like_any_navigation() {
+    // RED when `new_page` stops counting: a recording could open any site in
+    // the person's signed-in browser and the extension would drive it.
+    let dir = temp_dir("popup");
+    let pack = pack(&dir, serde_json::json!([]));
+    assert_eq!(
+        decided(&pack, with_popup("https://portal.frt.vn/sao-ke")),
+        Decision::Allow
+    );
+    assert_eq!(
+        decided(&pack, with_popup("https://ads.example.test/landing")),
+        MISS
+    );
+    // A popup with no address cannot be placed, so it is refused, not skipped.
+    let mut unnamed = with_popup("https://portal.frt.vn/sao-ke");
+    unnamed["steps"][1].as_object_mut().unwrap().remove("url");
+    assert_eq!(decided(&pack, unnamed), MISS);
+}
+
+#[test]
+fn a_popup_before_the_login_marker_is_the_persons_own() {
+    let dir = temp_dir("popup-login");
+    let pack = pack(&dir, serde_json::json!([]));
+    let payload = serde_json::json!({
+        "level": 1, "origin": PORTAL,
+        "steps": [
+            { "seq": 1, "action": "new_page", "url": "https://sso.example.test/", "page_index": 1 },
+            { "seq": 2, "action": "__login_phase_end" },
+            { "seq": 3, "action": "click", "selectors": [{ "strategy": "css", "value": "#a" }] },
+        ],
+    });
+    assert_eq!(decided(&pack, payload), Decision::Allow);
+}
+
 #[test]
 fn a_read_job_may_open_a_site_its_owner_granted_for_reading() {
     let dir = temp_dir("read");

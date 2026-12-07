@@ -217,11 +217,10 @@ with open(sys.argv[1]) as f: print(json.load(f)["version"])
 ' "$CONF_FILE"
 }
 
+# The channel's app name (ci: "RAI Cowork CI"; else tauri.conf.json productName) — the build passes it to tauri
+# as productName, so the .app / .dmg carry it (#2748).
 read_product_name() {
-  python3 -c '
-import json,sys
-with open(sys.argv[1]) as f: print(json.load(f)["productName"])
-' "$CONF_FILE"
+  bash "$REPO_ROOT/scripts/cowork-product-name.sh" "$CHANNEL"
 }
 
 bump_semver() {
@@ -395,8 +394,8 @@ if updater.get("endpoints"):
     bad.append('plugins.updater.endpoints is set — the feed comes from the release channel')
 if updater.get("pubkey"):
     bad.append('plugins.updater.pubkey is set — the key comes from the release channel')
-if "tauri-plugin-updater" not in open(cargo_path).read():
-    bad.append('tauri-plugin-updater is not a dependency in src-tauri/Cargo.toml')
+# The app no longer links tauri-plugin-updater (#2747 R-7): it checks App Center through the core API.
+# The bundler still signs the feed artifacts until the feed is removed (AD-1).
 print("\n".join(bad))
 PY
 )"
@@ -598,8 +597,8 @@ build_app() {
   # The CLI does NOT check the signing key against it (it only warns); the channel
   # key id is verified on the final signature by --macos-artifact (updater_key_mismatch).
   overlay="$(mktemp "${TMPDIR:-/tmp}/cowork-channel.XXXXXX")"
-  python3 -c 'import json,sys; json.dump({"plugins":{"updater":{"pubkey":sys.argv[1]}}}, open(sys.argv[2],"w"))' \
-    "$pubkey" "$overlay"
+  python3 -c 'import json,sys; json.dump({"productName":sys.argv[3],"plugins":{"updater":{"pubkey":sys.argv[1]}}}, open(sys.argv[2],"w"))' \
+    "$pubkey" "$overlay" "$(read_product_name)"
   if [ "$BUILD_ONLY" = 1 ]; then
     (cd "$APP_DIR" && TAURI_SIGNING_PRIVATE_KEY="$WORK_DIR/build.key" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="" \
       COWORK_RELEASE_CHANNEL="$CHANNEL" npx tauri build --config "$overlay") || rc=$?

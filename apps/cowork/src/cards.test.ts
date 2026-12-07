@@ -125,6 +125,36 @@ describe("isChatCard — cowork-sheet-row-enrich kinds", () => {
     }
   });
 
+  it("run_result.results[].column_sources (cowork-untrusted-page-content R-5): optional, aligned strings/null", () => {
+    const result = SAMPLES.run_result as unknown as Record<string, unknown>;
+    // A 0.1.22-era table: no column_sources at all.
+    const old = {
+      step_id: "s1", title: "Đọc trang", status: "succeeded", columns: ["key", "likes"],
+      rows: [["r1", 12]], row_count: 1, truncated: false,
+    };
+    expect(isChatCard({ ...result, results: [old] })).toBe(true);
+    expect(isChatCard({ ...result, results: [{ ...old, column_sources: [null, "page"] }] })).toBe(true);
+    expect(isChatCard({ ...result, results: [{ ...old, column_sources: [] }] })).toBe(true); // too_large
+    for (const bad of [[1, "page"], "page", [{ page: true }], null]) {
+      expect(isChatCard({ ...result, results: [{ ...old, column_sources: bad }] }), JSON.stringify(bad)).toBe(false);
+    }
+  });
+
+  it("run_result mixing a 0.1.22 table and a column_sources table in one card (R-5, R-7)", () => {
+    const result = SAMPLES.run_result as unknown as Record<string, unknown>;
+    const base = {
+      step_id: "s1", title: "Đọc trang", status: "succeeded", columns: ["key", "caption"],
+      rows: [["r1", "chữ từ trang"]], row_count: 1, truncated: false,
+      column_labels: ["Mã", "Nội dung"],
+    };
+    const old = { ...base, step_id: "s_old" };
+    const labelled = { ...base, step_id: "s_new", column_sources: [null, "page"] };
+    const allNull = { ...base, step_id: "s_null", column_sources: [null, null] };
+    expect(isChatCard({ ...result, results: [old, labelled, allNull] })).toBe(true);
+    // One bad table still drops the whole card, as before.
+    expect(isChatCard({ ...result, results: [old, { ...labelled, column_sources: [7, "page"] }] })).toBe(false);
+  });
+
   it("a kind this client does not know is still skipped", () => {
     expect(isChatCard({ card: "hologram", text: "x" })).toBe(false);
   });

@@ -122,10 +122,21 @@ def validate_size(data: bytes, filename: str, content_type: str | None) -> str:
     if len(data) > limit:
         raise HTTPException(413, {
             "error": "FILE_TOO_LARGE",
-            "detail": f"tệp {len(data)} byte vượt giới hạn {limit} byte cho định "
-                      f"dạng {descriptor.id}",
+            "detail": too_large_text(len(data), limit, descriptor.id),
         })
     return descriptor.id
+
+
+def too_large_text(size: int, limit: int, fmt: str) -> str:
+    """The 413 ``detail`` shown verbatim to the uploader: sizes in MB + what to do.
+
+    Sizes via ``_upload_read.size_text`` (file size rounded up, limit down).
+    """
+    from ._upload_read import size_text
+
+    return (f"Tệp {size_text(size, up=True)} vượt giới hạn {size_text(limit)} "
+            f"cho định dạng {fmt.upper()} — hãy nén tệp hoặc tách thành nhiều tệp nhỏ hơn "
+            "rồi tải lên lại.")
 
 
 def build_object_key(tenant_id: str, filename: str) -> tuple[str, str]:
@@ -244,6 +255,7 @@ LINK_REASON_AUTH = "link_fetch_auth_required"
 LINK_REASON_REDIRECT = "link_fetch_redirected"
 LINK_REASON_OVERSIZE = "link_fetch_oversize"
 LINK_REASON_NOT_DOCUMENT = "link_fetch_not_a_document"
+LINK_REASON_NOT_FOUND = "link_fetch_not_found"
 
 #: Vietnamese explanation per reason (shown verbatim).
 LINK_REASON_TEXT = {
@@ -253,6 +265,7 @@ LINK_REASON_TEXT = {
     LINK_REASON_REDIRECT: "liên kết chuyển hướng (thường là trang đăng nhập)",
     LINK_REASON_OVERSIZE: "tệp ở liên kết quá lớn",
     LINK_REASON_NOT_DOCUMENT: "nội dung ở liên kết không phải văn bản đọc được (không có chữ)",
+    LINK_REASON_NOT_FOUND: "liên kết không tồn tại hoặc đã bị gỡ trên QMS",
 }
 
 
@@ -366,6 +379,9 @@ async def fetch_link_document(url: str) -> tuple[bytes, str | None]:
     if result.status_code in (401, 403):
         raise LinkNotIngestible(LINK_REASON_AUTH,
                                f"liên kết trả về HTTP {result.status_code}")
+    if result.status_code in (404, 410):
+        raise LinkNotIngestible(LINK_REASON_NOT_FOUND,
+                               f"liên kết trả về HTTP {result.status_code}")
     if result.status_code >= 400:
         raise LinkNotIngestible(LINK_REASON_UNREACHABLE,
                                f"liên kết trả về HTTP {result.status_code}")
@@ -458,12 +474,14 @@ def presign_source_url(
 
 __all__ = [
     "DISPOSITIONS", "FALLBACK_MAX_BYTES", "LINK_MODE_FETCH", "LINK_REASON_AUTH",
-    "LINK_REASON_CHOSEN", "LINK_REASON_NOT_DOCUMENT", "LINK_REASON_OVERSIZE",
+    "LINK_REASON_CHOSEN", "LINK_REASON_NOT_DOCUMENT", "LINK_REASON_NOT_FOUND",
+    "LINK_REASON_OVERSIZE",
     "LINK_REASON_REDIRECT", "LINK_REASON_TEXT", "LINK_REASON_UNREACHABLE",
     "LinkNotIngestible", "SOURCE_URL_TTL_SECONDS", "TASK_QUEUE",
     "allowed_extensions", "build_object_key", "fetch_failure",
     "fetch_link_document", "ingest_payload", "link_filename", "link_title",
     "new_job_id", "presign_source_url", "start_ingest_workflow", "store_object",
+    "too_large_text",
     "assert_upload_department", "file_sha256", "validate_filename",
     "validate_lifecycle_upload", "validate_link_url", "validate_size",
 ]

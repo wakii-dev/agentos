@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Chat nhúng gọi được hệ thống công ty: claim identity_provider cho token nhúng</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Chat nhúng gọi được hệ thống công ty</h1>
+  <div class="sub">Spec slug <code>embed-company-identity-claim</code> · Owner <code>B</code> · Born 2026-12-04 · Nối tiếp spec <code>kb-chat-mobile-embed</code></div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-04</td><td>Bản nháp đầu. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-12-04</td><td>Đọc mã plugin Kong <code>frt-token-bridge</code> của aegis: token công ty của app mobile sẽ bị chặn theo client (X-3 từ "chưa đo" thành "chặn theo mã"). §Tasks chia ba cụm AgentOS / Keycloak / aegis; thêm X-4; OQ-1 viết lại.</td></tr>
+      <tr><td>2026-12-04</td><td>B duyệt; issue #2727; aegis#503. Thêm R-6 (B: <code>ain-client</code> vào danh sách client của luồng nhúng). K-2 đạt bằng phương án chính; AD-3 đổi (xem Autonomous Decisions). Ghi kết quả V-1, V-2, V-5, R-1, R-3, R-4, R-6. <span class="lock">Implemented — chờ B kiểm rồi commit</span></td></tr>
+      <tr><td>2026-12-04</td><td>aegis#503 đóng bằng aegis!485 (X-1 xong, X-3 hướng (a)). R-5 chưa đo lại. B yêu cầu mở MR vào <code>ci</code>.</td></tr>
+      <tr><td>2026-12-04</td><td>B: thêm <code>rsa-app-lc</code> vào danh sách client của luồng nhúng (R-6), overlay dev EKS và pod API.</td></tr>
+      <tr><td>2026-12-07</td><td>R-5 đạt trên CI: Keycloak CI có provider <code>store-exchanged-token</code> (aegis#505, IT cài), aegis CI nhận đủ năm client (aegis#520). Thêm R-7, AD-6, K-4…K-6, X-5 (#2772, B: "ok làm đi"): mỗi tenant đổi token qua IdP portal của mình, bỏ IdP <code>frt-identity-embed</code>. Lý do: userinfo của FRT Identity đã trả <code>tenantid</code>. B duyệt commit và merge; tenant FPT Shop đo sau (B: "fptshop để sau").</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><strong>Triệu chứng (CI, 2026-12-04).</strong> Trong chat nhúng <code>/embed-kb-chat.html</code>, biểu mẫu «Xin nghỉ phép» không tải được danh sách «Loại phép». Ô báo: "Inside — xem nghỉ phép chỉ nhận yêu cầu từ tài khoản công ty, nhưng anh chị đang đăng nhập bằng tên đăng nhập và mật khẩu…". Người dùng nhúng không đăng nhập bằng mật khẩu: họ vào bằng token SSO công ty do app chủ đưa sang.</p>
+    <p><strong>Nguyên nhân gốc (đã kiểm).</strong></p>
+    <ol>
+      <li>Danh sách «Loại phép» đến từ một tool Inside qua aegis, loại dùng token của chính người dùng (<code>token_strategy="user"</code>, <code>transport="aegis"</code>).</li>
+      <li>Trước khi gọi, AgentOS kiểm token có claim <code>identity_provider</code> không (<code>services/runtime/tools/mcp_requester_identity.py::token_signed_in_via_sso</code>, và cửa chạy <code>assert_requester_identity</code>). Không có ⇒ từ chối với lý do <code>sso_required</code>, không gửi gì tới aegis.</li>
+      <li>Token phiên nhúng (client <code>agentos-embed-dev-eks</code>) không có claim này. Đã giải mã token đổi được ngày 2026-12-04: các claim có <code>groups</code>, <code>azp</code>, <code>sid</code>…, không có <code>identity_provider</code>.</li>
+      <li>Client có mapper <code>identity-provider</code>, nhưng nó đọc ghi chú phiên tên <code>identity_provider</code>. Ghi chú đó chỉ được đặt khi đăng nhập qua trình duyệt. Luồng đổi token của Keycloak 24.0.5 (<code>DefaultTokenExchangeProvider.exchangeExternalToken</code>, đã đọc mã nguồn tag 24.0.5) đặt ghi chú khác: <code>EXTERNAL_IDENTITY_PROVIDER</code> = alias của IdP.</li>
+    </ol>
+    <p><strong>Vì sao làm bây giờ.</strong> Luồng nhúng trước giờ chưa gọi được tool công ty loại này. aegis#496 (đã lên CI 2026-12-03) mở đường phía aegis và dựa vào đúng claim <code>identity_provider = frt-identity-embed</code>; thiếu claim thì nhánh nhúng của aegis không bao giờ chạy.</p>
+    <p><strong>Sự cố liên quan, đã xử lý, không thuộc spec này.</strong> Ngày 2026-12-03 hai mapper nhóm <code>chain-fptshop</code> / <code>chain-long-chau</code> (sync FORCE) được thêm tay vào IdP <code>frt-identity-embed</code>; chúng gỡ nhóm tenant ở mỗi lần đổi token và làm <code>POST /embed/session</code> trả 503. Đã xoá ngày 2026-12-04, endpoint trả 200 lại. IdP này phải tiếp tục không có mapper nhóm (#2605).</p>
+    <p><strong>Harness component (G0):</strong> Governance — cổng danh tính người yêu cầu trước một lời gọi tool. Cổng đúng và giữ nguyên; thứ thiếu là dữ liệu đầu vào của cổng (claim) cho một luồng đăng nhập hợp lệ. Sửa ở nơi phát token, không thêm ngoại lệ trong cổng.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Token phiên nhúng mang claim <code>identity_provider</code> bằng đúng alias IdP mà lần đổi token đi qua.</td><td>Sau <code>POST /api/embed/session</code> trên CI, access token có <code>identity_provider = "frt-identity-embed"</code>. Giá trị lấy từ phiên Keycloak, không gán cứng (trừ khi K-2 buộc dùng phương án dự phòng, xem AD-2).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Luồng không phải nhúng không đổi gì.</td><td>Bảng "Bất biến" ở §Design đều đạt, đo bằng các phép so trước/sau ở §Verification (V-1…V-5): cấu hình mapper của mọi client và IdP khác không đổi một byte; bộ claim của token portal SSO, portal mật khẩu, Cowork không đổi; không dịch vụ AgentOS nào đổi mã hay image; người đăng nhập mật khẩu vẫn bị từ chối với đúng câu cũ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Với token nhúng, AgentOS gửi lời gọi tool công ty tới aegis thay vì từ chối <code>sso_required</code>.</td><td>Mở «Xin nghỉ phép» trong chat nhúng trên CI: không còn câu "đăng nhập bằng tên đăng nhập và mật khẩu"; log aegis <code>token-exchange-svc</code> có bản ghi của lời gọi đó (thành công, hoặc một mã <code>lc_sso_*</code> cụ thể).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Chat nhúng vẫn chạy như hiện nay.</td><td><code>POST /api/embed/session</code> trả 200, token vẫn có đúng một nhóm <code>/chains/&lt;tenant&gt;</code>, hỏi đáp quy định trả lời được. IdP <code>frt-identity-embed</code> vẫn không có mapper nhóm.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Danh sách «Loại phép» hiện trong chat nhúng (đầu-cuối). Phụ thuộc đội aegis (X-1…X-3).</td><td>Ô «Loại phép» có lựa chọn với một tài khoản Long Châu thật trên CI. X-3 chắc chắn cần một quyết định (OQ-1); nếu X-2/X-3 không đạt, R-5 mở lại thành quyết định riêng của B; R-1…R-4 vẫn tính xong.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-6</td><td>Danh sách client của luồng nhúng trong repo khớp cụm và có thêm <code>ain-client</code> (B, 2026-12-04).</td><td><code>AGENTOS_EMBED_SSO_CLIENT_IDS</code> trong <code>infra/helm/agentos-api/values-dev-eks.yaml</code> và trên pod <code>agentos-api</code> đều là <code>rsa-web-lc</code>, <code>work-order-portal</code>, <code>frt-eho-app</code>, <code>ain-client</code>, <code>rsa-app-lc</code> (B thêm <code>rsa-app-lc</code> sau khi mở MR); image không đổi; <code>POST /api/embed/session</code> vẫn 200.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Luồng nhúng đổi token qua IdP portal của tenant (<code>frt-identity-lc</code> cho Long Châu, <code>frt-identity</code> cho FPT Shop); không còn IdP riêng cho luồng nhúng (B, 2026-12-07, #2772).</td><td>Với mỗi tenant: <code>POST /api/embed/session</code> trả 200; token phiên có <code>identity_provider</code> bằng alias IdP portal của tenant và đúng một nhóm <code>/chains/&lt;tenant&gt;</code>; nhóm của người dùng trong Keycloak trước và sau giống nhau; token công ty đọc được ở broker của IdP đó; «Loại phép» có lựa chọn. Một tài khoản đã có liên kết portal nhưng FRT Identity không trả email vẫn mở được phiên. <code>provision-embed-client.py --plan</code> không còn mục nào về IdP nhúng và không có gì phải đổi.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+    <p class="muted">Ngoài phạm vi: mọi thay đổi mã dịch vụ AgentOS (API, worker, BFF, portal); PROD (<code>ain-prod</code> chưa có luồng nhúng); đổi cổng danh tính; câu báo lỗi cho người dùng nhúng (OQ-2).</p>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng và điểm thay đổi</h3>
+    <div class="diagram">
+      <div class="flabel">Hiện nay</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">App chủ</span><span class="d">token SSO công ty</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">POST /embed/session</span><span class="d">đổi token qua IdP frt-identity-embed</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode bad"><span class="t">Token nhúng</span><span class="d">không có identity_provider</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode bad"><span class="t">Cổng danh tính</span><span class="d">từ chối sso_required, không gọi aegis</span></div>
+      </div>
+      <div class="flabel">Sau thay đổi</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">App chủ</span><span class="d">token SSO công ty</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">POST /embed/session</span><span class="d">không đổi mã</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Token nhúng</span><span class="d">identity_provider = frt-identity-embed (mapper mới, chỉ trên client nhúng)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Cổng danh tính</span><span class="d">không đổi mã; cho qua</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">aegis</span><span class="d">nhánh nhúng: tenant từ nhóm chuỗi (X-1…X-3)</span></div>
+      </div>
+      <div class="legend">
+        <span class="l-ok">Mới (spec này)</span>
+        <span class="l-accent">Đổi ở repo aegis</span>
+        <span class="l-err">Hành vi sai hiện nay</span>
+      </div>
+    </div>
+
+    <h3>Quyết định</h3>
+    <ul>
+      <li><strong>AD-1 — Sửa ở nơi phát token, không sửa cổng.</strong> Thêm đúng một protocol mapper trên client <code>agentos-embed-&lt;env&gt;</code>. Không đổi <code>token_signed_in_via_sso</code>, không thêm ngoại lệ theo <code>azp</code>. Lý do: cổng đang đúng; một claim sửa được cả AgentOS lẫn aegis; và không dịch vụ nào phải build lại, nên luồng khác không thể đổi hành vi.</li>
+      <li><strong>AD-2 — Mapper đọc ghi chú phiên <code>EXTERNAL_IDENTITY_PROVIDER</code>.</strong> Tên <code>embed-identity-provider</code>, loại <code>oidc-usersessionmodel-note-mapper</code>, <code>user.session.note = EXTERNAL_IDENTITY_PROVIDER</code>, <code>claim.name = identity_provider</code>, chỉ vào access token, kiểu String. Giá trị là alias thật của lần đổi token nên đúng cả khi sau này mỗi tenant một alias (<code>AGENTOS_EMBED_SSO_TENANTS</code> cho phép). Phiên không qua đổi token không có ghi chú này ⇒ không phát claim.
+        <br><span class="muted">Mức chắc chắn: đã đọc mã nguồn 24.0.5 thấy ghi chú được đặt; <strong>chưa đo trên Keycloak CI</strong> rằng mapper phát claim trong token đổi ra ⇒ K-2 đo trước. Dự phòng nếu K-2 không đạt: mapper <code>oidc-hardcoded-claim-mapper</code> gán alias của <code>--env</code>, chỉ hợp lệ vì client không có luồng nào khác (đã kiểm trực tiếp: standard, implicit, direct grant, service account đều tắt; <code>desired_client</code> của provisioner giữ như vậy) và provisioner phải dừng nếu cấu hình có hơn một alias. Dùng dự phòng thì ghi vào "Autonomous Decisions".</span></li>
+      <li><strong>AD-3 — Thêm vào danh sách mapper riêng của client nhúng</strong> <span class="tag">đã đổi khi chạy, xem Autonomous Decisions</span><strong>.</strong> <code>provision-embed-client.py::client_spec</code> trả <code>human_mappers() + [mapper mới]</code>. <code>_ain_realm_desired.human_mappers()</code> và <code>HUMAN_MAPPER_NAMES</code> không đổi, vì chúng là trạng thái mong muốn dùng chung của <code>agentos-bff</code>. Mapper <code>identity-provider</code> sẵn có trên client nhúng giữ nguyên (nó không phát gì trong phiên đổi token).</li>
+      <li><strong>AD-4 — Áp bằng provisioner, không sửa tay.</strong> <code>--plan</code> trước, rồi <code>--apply</code>. Sửa tay trên realm dùng chung là nguyên nhân sự cố ngày 2026-12-03.</li>
+      <li><strong>AD-5 — Quay lại:</strong> xoá mapper <code>embed-identity-provider</code> trên client nhúng (một lời gọi admin) ⇒ trở về đúng hành vi hôm nay. Không có dữ liệu hay phiên nào cần dọn.</li>
+      <li><strong>AD-6 — Đổi token qua IdP portal của tenant, bỏ IdP nhúng (R-7, 2026-12-07).</strong> IdP <code>frt-identity-embed</code> được tách ra ngày 2026-12-04 vì userinfo của FRT Identity không có <code>tenantid</code>: Keycloak 24.0.5 kiểm token đổi qua userinfo, nên hai mapper nhóm FORCE của IdP portal (điều kiện theo <code>tenantid</code>) gỡ nhóm tenant ở mỗi lần đổi. Từ 2026-12-07 userinfo trả <code>tenantid</code> (đã đo, trùng giá trị trong token), nên lý do này hết.
+        <br>Được: phiên nhúng dùng lại liên kết mà lần đăng nhập portal đã tạo (cùng <code>sub</code>), nên người đã từng vào portal không cần bước tự nối theo email; aegis đọc token theo đường thường của nó; bớt một IdP phải giữ khớp mapper.
+        <br>Mất: token công ty của phiên nhúng ghi đè token mà lần đăng nhập portal đã lưu cho cùng người trên cùng IdP. Trên CI không ảnh hưởng vì aegis nhận đủ năm client. <strong>PROD chưa quyết</strong> (OQ-4).
+        <br>Không đổi: mã dịch vụ AgentOS (<code>idp_alias</code> đã là cấu hình theo tenant); mapper <code>identity-provider</code> của client nhúng; bước API kiểm phiên có đúng một nhóm tenant; bước tự nối theo email cho người chưa có liên kết nào. Keycloak vẫn cần provider <code>store-exchanged-token</code> (aegis#505) vì nó không tự lưu token trên đường đổi token.
+        <br>Quay lại: đặt lại <code>idp_alias</code> của tenant về <code>frt-identity-embed</code> (một biến môi trường), chừng nào IdP đó chưa bị xoá.</li>
+    </ul>
+
+    <h3>Bất biến: luồng không phải nhúng</h3>
+    <table>
+      <tr><th>Luồng</th><th>Vì sao không đổi</th><th>Đo ở</th></tr>
+      <tr><td>Portal đăng nhập SSO (<code>agentos-bff</code> qua <code>frt-identity</code>, <code>frt-identity-lc</code>)</td><td>Danh sách mapper của client không đổi; mapper mới không nằm trên client này. Claim <code>identity_provider</code> vẫn từ ghi chú <code>identity_provider</code> như cũ.</td><td>V-1, V-2, V-3</td></tr>
+      <tr><td>Portal đăng nhập mật khẩu, client ROPC của E2E</td><td>Không đổi mapper. Token vẫn không có <code>identity_provider</code> ⇒ vẫn bị từ chối <code>sso_required</code> với đúng câu cũ.</td><td>V-1, V-2, V-4</td></tr>
+      <tr><td>Cowork (<code>rai-cowork</code>), token dịch vụ (<code>agentos-runtime-*</code>, <code>agentos-admin</code>)</td><td>Không đổi mapper, không đổi mã.</td><td>V-1</td></tr>
+      <tr><td>IdP <code>frt-identity</code>, <code>frt-identity-lc</code>, <code>frt-identity-embed</code></td><td>Không đổi cấu hình hay mapper IdP nào. Thay đổi là protocol mapper của một client, không phải mapper IdP.</td><td>V-1</td></tr>
+      <tr><td>Mã dịch vụ AgentOS</td><td>Diff chỉ gồm <code>infra/keycloak/provision-embed-client.py</code>, test của nó, README và spec. Không build, không rollout image nào.</td><td>V-5</td></tr>
+      <tr><td>aegis với token đăng nhập thường</td><td>Nhánh nhúng chỉ chạy khi <code>identity_provider</code> bằng alias nhúng; <code>groupsClaim</code> chỉ được đọc trong nhánh đó (<code>legacy.ts</code> trên <code>main</code>, đã đọc). Token <code>frt-identity</code> / <code>frt-identity-lc</code> đi đường cũ.</td><td>X-1 (test có sẵn của aegis)</td></tr>
+    </table>
+
+    <h3>Thay đổi hành vi có chủ ý với token nhúng</h3>
+    <p>Mọi nơi trong AgentOS đọc claim này (đã grep <code>identity_provider</code> trên <code>origin/ci</code> ở <code>services/api</code>, <code>services/runtime</code>, <code>services/bff</code>, <code>services/ui-v2</code>):</p>
+    <table>
+      <tr><th>Nơi đọc</th><th>Với token nhúng sau thay đổi</th></tr>
+      <tr><td><code>services/api/auth.py</code> → <code>Principal.identity_provider</code>; <code>/auth/me</code></td><td>Có giá trị <code>frt-identity-embed</code>.</td></tr>
+      <tr><td>Cửa chạy <code>assert_requester_identity</code> (<code>_run_start_flow.py</code>, <code>intent/dispatch.py</code>)</td><td>Cho qua, như một phiên SSO. Đây là mục tiêu.</td></tr>
+      <tr><td>Cửa gọi <code>token_signed_in_via_sso</code> (<code>mcp_requester_identity.py</code>)</td><td>Cho qua; lời gọi tới aegis. Đây là mục tiêu.</td></tr>
+      <tr><td><code>routes_auth_internal.py</code> giữ refresh token</td><td>Không chạm: endpoint chỉ BFF gọi; trang nhúng gọi thẳng <code>/api/embed/session</code>, không qua BFF.</td></tr>
+      <tr><td>BFF <code>ssoProbe.ts</code>, <code>authRoutes.ts</code></td><td>Không chạm: chỉ áp cho phiên BFF.</td></tr>
+    </table>
+    <p>Hệ quả cần biết: khi aegis không dùng được token công ty của phiên nhúng, người dùng sẽ thấy câu <code>sso_relogin</code> ("đăng xuất rồi đăng nhập lại bằng «FPTShop» hoặc «Long Châu»"), vẫn không khớp trang nhúng. Xem OQ-2.</p>
+
+    <h3>Hợp đồng ranh giới (G4.1.4)</h3>
+    <table>
+      <tr><th>Ranh giới</th><th>Bên phát</th><th>Bên đọc</th><th>Trạng thái</th></tr>
+      <tr><td>Claim <code>identity_provider</code> (chuỗi, alias IdP)</td><td>Keycloak, client nhúng (mapper mới)</td><td>AgentOS <code>auth.py</code>, <code>mcp_requester_identity.py</code>; aegis <code>lcSso.sessionClaim</code></td><td>Khớp sau K-2</td></tr>
+      <tr><td>Claim nhóm của token nhúng</td><td>Keycloak mapper <code>chain-groups</code> phát claim tên <code>groups</code>, mảng đường dẫn đầy đủ</td><td>aegis <code>lcSso.embed.groupsClaim</code>, hiện là <code>chain-groups</code></td><td><strong>Lệch</strong> ⇒ X-1</td></tr>
+      <tr><td>Token công ty đã lưu của phiên nhúng</td><td>Keycloak broker <code>frt-identity-embed</code> (<code>storeToken</code> bật)</td><td>aegis <code>token-exchange-svc</code></td><td>Chưa đo ⇒ X-2</td></tr>
+      <tr><td>Token công ty của app mobile → dịch vụ Long Châu qua Kong AI</td><td>App chủ (token mẫu có <code>client_id = work-order-portal</code>)</td><td>Plugin <code>frt-token-bridge</code> của aegis: <code>jwt.lua::authorize</code> lấy <code>azp</code> hoặc <code>client_id</code>, không thuộc <code>allowed_azp</code> ⇒ 403 <code>client not allowed</code>; <code>build.py</code> đặt <code>allowed_azp = [lcSso.clientId]</code> = <code>ain-client</code> trên <code>ci</code></td><td><strong>Lệch theo mã</strong> (đã đọc, chưa chạy trên CI) ⇒ X-3</td></tr>
+    </table>
+
+    <h3>Vị trí và file (G4.1)</h3>
+    <ul>
+      <li>Sửa: <code>infra/keycloak/provision-embed-client.py</code> (hằng mapper mới, <code>client_spec</code>, phần báo cáo <code>--plan</code>), <code>infra/keycloak/README.md</code> (mục client nhúng).</li>
+      <li>Mới: <code>services/tests/test_provision_embed_client.py</code> — provisioner này hiện chưa có test; kiểu test theo các test thuần hàm sẵn có trong <code>services/tests</code>.</li>
+      <li>Mẫu làm theo: cách <code>provision-embed-client.py</code> đối soát mapper IdP (<code>desired_embed_mappers</code>, <code>_ensure_embed_mappers</code>) và cách <code>provision-rai-cowork.py</code> khai mapper client.</li>
+      <li>R-6: <code>infra/helm/agentos-api/values-dev-eks.yaml</code> (một giá trị).</li>
+      <li>Không file nào khác. Không biến môi trường, cờ, endpoint hay tham số mới.</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Phiên bản</th><th>Điều đã kiểm</th><th>Status</th></tr>
+      <tr><td>Keycloak (CI <code>ain-dev</code>)</td><td>24.0.5</td><td>Mã nguồn tag 24.0.5, <code>DefaultTokenExchangeProvider.exchangeExternalToken</code>: <code>userSession.setNote(IdentityProvider.EXTERNAL_IDENTITY_PROVIDER, alias)</code>; hằng có giá trị chuỗi <code>"EXTERNAL_IDENTITY_PROVIDER"</code>. File này không đặt ghi chú <code>identity_provider</code>.</td><td><span class="ok">Đã đọc nguồn</span></td></tr>
+      <tr><td>Mapper <code>oidc-usersessionmodel-note-mapper</code> trong token đổi ra</td><td>24.0.5</td><td>Mapper cùng loại đang có trên client nhúng và chạy (không phát gì vì ghi chú vắng). Chưa đo với ghi chú <code>EXTERNAL_IDENTITY_PROVIDER</code>.</td><td><span class="pill p1">unverified → K-2</span></td></tr>
+      <tr><td>Token exchange kiểu cũ (external → internal)</td><td>24.0.5</td><td>Là tính năng preview ở bản này; đã là nền của spec <code>kb-chat-mobile-embed</code>, spec này không mở rộng cách dùng.</td><td><span class="ok">Không đổi</span></td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li><strong>AD-3 đổi: sửa mapper sẵn có thay vì thêm mapper thứ hai.</strong> <code>_ain_realm_desired.reconcile_mappers</code> khớp mapper theo tên, rồi theo (loại, claim). Một mapper thứ hai cùng loại và cùng claim <code>identity_provider</code> bị coi là chính mapper <code>identity-provider</code> và hai bên ghi đè nhau (<code>--plan</code> đầu tiên báo đúng điều này, chưa ghi gì). Vì vậy trên client nhúng, mapper <code>identity-provider</code> đọc ghi chú <code>EXTERNAL_IDENTITY_PROVIDER</code>; không có mapper <code>embed-identity-provider</code>. <code>provision-embed-client.py::client_mappers()</code> trả bản sao, <code>human_mappers()</code> dùng chung không đổi (có test). Client này không có luồng đăng nhập nên ghi chú của trình duyệt không bao giờ có để đọc. Quay lại (K-3): đặt lại <code>user.session.note = identity_provider</code> trên mapper đó.</li>
+      <li><strong>Trạng thái mong muốn của IdP nhúng: <code>storeToken</code> bật.</strong> Provisioner khai <code>storeToken: False</code> trong khi cụm đang bật từ aegis#496; <code>--apply</code> sẽ tắt lại, trái K-1. Đổi trạng thái mong muốn thành bật và ghi lý do trong mã + README. Hệ quả cần B biết: một môi trường mới dựng bằng provisioner (kể cả PROD sau này) sẽ lưu token công ty của người dùng nhúng trong Keycloak, giống hai IdP của portal.</li>
+      <li><strong>R-6 áp bằng <code>kubectl set env</code>, không <code>--helm</code>.</strong> Các biến <code>AGENTOS_EMBED_SSO_*</code> đang là <code>env:</code> trực tiếp trên Deployment (bản helm cuối là 2026-11-19, trước tính năng nhúng). Chạy <code>--helm</code> có thể ghi đè các chỉnh tay khác trên cụm, nên chỉ đổi đúng một khoá và cập nhật file values cho khớp. API khởi động lại một lần, cùng image.</li>
+      <li><strong>Test trên EKS không chạy được từ máy này:</strong> <code>scripts/test-eks.sh</code> dừng ở <code>ecr:GetAuthorizationToken</code> (tài khoản AWS của máy không có quyền). Test mới là hàm thuần, đã chạy tại chỗ (5 đạt); pipeline MR <code>be-tests-mr</code> sẽ chạy lại trên Postgres.</li>
+      <li><strong>Rủi ro còn lại của R-6 (<code>ain-client</code>).</strong> <code>ain-client</code> là client mà các IdP công ty của realm và aegis dùng. Từ nay một token FRT Identity cấp cho <code>ain-client</code>, kể cả token Keycloak lưu sau mỗi lần đăng nhập SSO vào portal, đổi được thành phiên AgentOS của <em>chính người đó</em> qua <code>/embed/session</code>, không qua bước đăng nhập portal. Không mạo danh được người khác: issuer, chữ ký, hạn, <code>tenantid</code> vẫn được kiểm (<code>embed_sso.py</code>). Chỉ áp cho overlay dev EKS; đưa lên PROD cần B quyết riêng.</li>
+      <li><strong>Mô tả cũ ở AD-2, AD-5 và danh sách file</strong> còn nói về mapper mới <code>embed-identity-provider</code>; phần đó đã được thay bằng mục đầu của danh sách này.</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <h3>Cụm AgentOS <span class="tag">không đổi mã dịch vụ, không build image</span></h3>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-0</td><td>Mở issue GitLab (<code>kind::bug</code>, <code>area::keycloak</code>), nhận bằng <code>scripts/gitlab/claim.sh &lt;n&gt; --spec embed-company-identity-claim</code>. Chụp trạng thái "trước" cho V-1, V-2, V-3.</td><td>M</td><td>approve</td><td>✅ #2727, nhánh <code>fix/2727-embed-company-identity-claim</code></td></tr>
+      <tr><td>T-2</td><td>Mã provisioner + test: <code>provision-embed-client.py::client_spec</code> = mapper dùng chung + mapper nhúng. Test mới <code>services/tests/test_provision_embed_client.py</code> khẳng định (a) client nhúng có mapper mới đúng cấu hình, (b) <code>human_mappers()</code> trả đúng như trước, (c) <code>desired_client</code> vẫn tắt mọi luồng; thêm khi chạy: (d) IdP nhúng không nhận mapper nhóm, (e) <code>storeToken</code> bật. Cổng: test xanh qua <code>scripts/test-eks.sh</code>; <code>--plan</code> chạy lại báo không còn gì để đổi.</td><td>M</td><td>K-2</td><td>✅ 5 test đạt tại chỗ (EKS: xem Autonomous Decisions); <code>--apply</code> kết thúc "verify OK — all 19 item(s) = ok"</td></tr>
+      <tr><td>T-3</td><td>Đo bất biến V-1…V-5 và R-3, R-4 trên CI; ghi kết quả vào §Verification.</td><td>M</td><td>T-2</td><td>✅ trừ V-3, V-4 (xem bảng)</td></tr>
+      <tr><td>T-4</td><td>Cập nhật <code>infra/keycloak/README.md</code>; review (G8), quét bảo mật (G9), commit sau khi B xác nhận.</td><td>M</td><td>T-3</td><td>🔄 README xong; chờ B kiểm rồi commit</td></tr>
+      <tr><td>T-5</td><td>Mở issue riêng cho câu báo <code>sso_relogin</code> sai với người dùng nhúng (OQ-2). Không sửa trong spec này.</td><td>M</td><td>approve</td><td>✅ #2728</td></tr>
+      <tr><td>T-7</td><td>R-6: <code>AGENTOS_EMBED_SSO_CLIENT_IDS</code> = bốn client, trong <code>values-dev-eks.yaml</code> và trên Deployment <code>agentos-api</code>.</td><td>M</td><td>approve</td><td>✅ pod đọc đủ bốn client; image <code>dev-a378b9723f6c</code> không đổi; <code>/api/healthz</code> và <code>/api/embed/session</code> 200</td></tr>
+      <tr><td>T-6</td><td>Sau cụm aegis: kiểm R-5 đầu-cuối trong chat nhúng trên CI.</td><td>M</td><td>T-3, X-1…X-3</td><td>⬜</td></tr>
+    </table>
+
+    <h3>Cụm Keycloak <span class="tag">realm ain-dev, dùng chung</span></h3>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>K-0</td><td>Xoá hai mapper nhóm FORCE <code>chain-fptshop</code>, <code>chain-long-chau</code> trên IdP <code>frt-identity-embed</code>. Bằng chứng: <code>POST /api/embed/session</code> trả 200; người dùng thử giữ được nhóm <code>/chains/long_chau</code>; IdP còn 7 mapper, không mapper nhóm.</td><td>M</td><td>—</td><td>✅ 2026-12-04</td></tr>
+      <tr><td>K-1</td><td><em>(Thay bằng R-7 từ 2026-12-07: không còn IdP nhúng.)</em> Giữ nguyên: IdP <code>frt-identity-embed</code> không mapper nhóm, <code>storeToken</code> bật; <code>frt-identity</code>, <code>frt-identity-lc</code> không đụng. Kiểm bằng V-1 và R-4.</td><td>M</td><td>—</td><td>✅ V-1: không đổi</td></tr>
+      <tr><td>K-2</td><td><em>(Cách làm đã đổi, xem Autonomous Decisions: không thêm mapper, sửa mapper <code>identity-provider</code> của client nhúng.)</em> Thêm mapper <code>embed-identity-provider</code> (AD-2) trên client <code>agentos-embed-dev-eks</code> qua provisioner (<code>--plan</code> rồi <code>--apply</code>). Đo: token từ <code>POST /api/embed/session</code> có <code>identity_provider = frt-identity-embed</code>. Không đạt ⇒ phương án dự phòng của AD-2 và đo lại; vẫn không đạt ⇒ gỡ mapper, dừng, hỏi B.</td><td>M</td><td>T-0</td><td>✅ phương án chính (không gán cứng): token có <code>identity_provider = frt-identity-embed</code>. Thực hiện bằng cách sửa mapper <code>identity-provider</code> của client nhúng (AD-3 đổi)</td></tr>
+      <tr><td>K-3</td><td>Quay lại (chỉ khi cần): đặt lại <code>user.session.note = identity_provider</code> trên mapper <code>identity-provider</code> của client nhúng.</td><td>M</td><td>—</td><td>Không cần</td></tr>
+      <tr><td>K-4</td><td>R-7: client nhúng có quyền <code>token-exchange</code> trên <code>frt-identity-lc</code> và <code>frt-identity</code>. Bằng chứng: <code>provision-embed-client.py --plan</code> ngày 2026-12-07: 14 mục ok, 0 tạo, 0 sửa (quyền đã có sẵn trên realm, không ghi gì).</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>K-5</td><td>R-7: provisioner thôi tạo và đồng bộ IdP nhúng; mặc định cấp quyền trên hai IdP portal; IdP portal tắt Store Tokens là FAIL (chỉ đọc, không ghi). Test: <code>test_grants_on_the_portal_idps_only</code>, <code>test_store_tokens_off_is_reported</code> (6 đạt).</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>K-6</td><td>Xoá IdP <code>frt-identity-embed</code> trên Keycloak CI. Chỉ làm sau khi R-7 đo đủ hai tenant và X-5 xong; xoá làm mất liên kết của người dùng tới IdP này.</td><td>M, B xác nhận</td><td>R-7, X-5</td><td>⬜</td></tr>
+    </table>
+
+    <h3>Cụm aegis <span class="tag">repo aegis, đội aegis làm</span></h3>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>X-1</td><td><code>lcSso.embed.groupsClaim</code> đổi <code>chain-groups</code> → <code>groups</code> trong <code>kong-routes/platform/environments.yaml</code> (môi trường <code>ci</code>). Token nhúng chỉ có claim <code>groups</code>.</td><td>Đội aegis</td><td>—</td><td>✅ aegis!485 (merge 2026-12-04, đã lên CI)</td></tr>
+      <tr><td>X-2</td><td>aegis#497: sau một lần đổi token thật, đọc token đã lưu ở broker <code>frt-identity-embed</code> bằng token nhúng có trả token không (gồm quyền <code>broker/read-token</code> từ nhóm <code>/chains/*</code>).</td><td>Đội aegis</td><td>K-2, X-1</td><td>⬜</td></tr>
+      <tr><td>X-3</td><td>Mở đường cho token công ty của app mobile qua Kong AI. Theo mã, token có <code>client_id = work-order-portal</code> bị <code>frt-token-bridge</code> trả 403 vì route lc-sso chỉ nhận <code>ain-client</code>. Chọn một hướng (OQ-1): (a) aegis cho <code>lcSso</code> nhận thêm <code>work-order-portal</code> trên <code>ci</code> — <code>clientId</code> thành danh sách ở <code>environments.yaml</code>, <code>build.py</code> và phần kiểm cấu hình; (b) app chủ xin token bằng client <code>ain-client</code>. Sau đó đo dịch vụ Long Châu phía sau có nhận token không (mã dịch vụ đó không nằm ở hai repo này).</td><td>Đội aegis + B</td><td>X-2</td><td>🔄 Hướng (a) xong ở aegis!485: CI nhận <code>ain-client</code> và <code>work-order-portal</code>. Chưa đo dịch vụ Long Châu phía sau.</td></tr>
+      <tr><td>X-4</td><td>Ghi trên aegis#496: hai mapper nhóm trên IdP <code>frt-identity-embed</code> đã gỡ và lý do (FORCE gỡ nhóm tenant ở mỗi lần đổi token vì điều kiện <code>tenantid</code> không khớp; AgentOS tự gán nhóm từ #2605). Không thêm lại.</td><td>Đội aegis</td><td>—</td><td>⬜</td></tr>
+      <tr><td>X-5</td><td>R-7: bỏ khối <code>lcSso.embed</code> của môi trường <code>ci</code> trong <code>kong-routes/platform/environments.yaml</code>; phiên nhúng giờ mang <code>identity_provider</code> của IdP portal nên đi đường thường. Làm sau khi không còn phiên nào đổi qua <code>frt-identity-embed</code>.</td><td>aegis</td><td>R-7</td><td>⬜</td></tr>
+    </table>
+
+    <h3>Thứ tự</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode good"><span class="t">K-0</span><span class="d">đã xong</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">T-0 → K-2 → T-2 → T-3 → T-4</span><span class="d">Keycloak + AgentOS, không phụ thuộc aegis. Xong: lời gọi tới được aegis (R-1…R-4)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">X-1 → X-2 → X-3</span><span class="d">aegis; X-3 cần quyết định OQ-1</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">T-6</span><span class="d">«Loại phép» đầu-cuối (R-5)</span></div>
+      </div>
+    </div>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. Phần của M là một file mã và một file test, chạy tuần tự bởi một chủ; không cần chia DAG song song. T-5 và X-4 làm được bất cứ lúc nào.</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <p>Mọi phép đo chạy trên CI (realm <code>ain-dev</code>, cụm <code>eks-agentos-dev</code>), qua lối vào thật <code>ci-agentos.frt.vn</code>.</p>
+    <table>
+      <tr><th>ID</th><th>Phép đo</th><th>Đạt khi</th><th>Kết quả</th></tr>
+      <tr><td>V-1</td><td>Chụp JSON trước và sau: protocol mapper của <code>agentos-bff</code>, <code>rai-cowork</code>, client ROPC, <code>agentos-api</code>, <code>agentos-runtime-*</code>; mapper và cấu hình của ba IdP. So bằng <code>diff</code>.</td><td>Diff rỗng cho tất cả. Riêng client nhúng: đúng một mapper thêm, không mapper nào đổi. <em>(Sau AD-3 đổi: đúng một khoá của một mapper đổi, không mapper nào thêm.)</em></td><td><span class="ok">Đạt.</span> 9 client khác và 3 IdP (cấu hình + mapper): diff rỗng. Client nhúng: đúng một khoá đổi, <code>user.session.note</code> của mapper <code>identity-provider</code> (không thêm mapper, theo AD-3 đổi).</td></tr>
+      <tr><td>V-2</td><td>Bộ khoá claim và giá trị <code>identity_provider</code> của token mẫu trước và sau (<code>token-example</code> của Keycloak admin) cho: một người dùng portal SSO trên <code>agentos-bff</code>, một người dùng mật khẩu, một người dùng trên <code>rai-cowork</code>.</td><td>Giống hệt trước và sau.</td><td><span class="ok">Đạt.</span> Ba token mẫu giống hệt; không token nào có <code>identity_provider</code> (token mẫu không có phiên đăng nhập).</td></tr>
+      <tr><td>V-3</td><td><code>bash scripts/e2e-local.sh --quick</code> trước và sau.</td><td>Danh sách lane đạt/bỏ qua giống nhau.</td><td><strong>Chưa chạy.</strong> Máy này không có <code>tmp/dev-eks/secrets/e2e-users.json</code>.</td></tr>
+      <tr><td>V-4</td><td>Người dùng mật khẩu mở một quy trình gọi hệ thống công ty qua portal.</td><td>Vẫn bị từ chối <code>sso_required</code>, câu chữ giống hệt trước.</td><td><strong>Chưa chạy trực tiếp.</strong> Căn cứ gián tiếp: không mã dịch vụ nào đổi, token của người dùng mật khẩu không đổi (V-2).</td></tr>
+      <tr><td>V-5</td><td><code>git diff --stat</code> của nhánh so với <code>origin/ci</code>; <code>kubectl get deploy -n agentos</code> trước và sau.</td><td>Chỉ các file ở §Design; không image nào đổi tag.</td><td><span class="ok">Đạt.</span> Mọi Deployment giữ nguyên image. Diff: <code>provision-embed-client.py</code>, test mới, README, spec, và <code>values-dev-eks.yaml</code> (R-6).</td></tr>
+      <tr><td>R-1</td><td>Giải mã token từ <code>POST /api/embed/session</code>.</td><td><code>identity_provider = frt-identity-embed</code>.</td><td><span class="ok">Đạt.</span> <code>identity_provider = frt-identity-embed</code>, <code>azp = agentos-embed-dev-eks</code>.</td></tr>
+      <tr><td>R-3</td><td>Mở «Xin nghỉ phép» trong chat nhúng; đọc log <code>agentos-api</code> và log aegis.</td><td>Không còn <code>sso_required</code>; aegis ghi nhận lời gọi.</td><td><span class="ok">Đạt.</span> <code>GET /api/v2/workflows/wf_leave_request/input-options</code> bằng token nhúng: lý do đổi từ <code>sso_required</code> sang <code>sso_relogin</code>; log API: <code>POST …/mcp/lc-leave</code> 403, <code>gateway_reason=token exchange failed</code>. Chưa đọc log aegis.</td></tr>
+      <tr><td>R-4</td><td><code>POST /api/embed/session</code>; một câu hỏi quy định; đọc mapper của IdP <code>frt-identity-embed</code>.</td><td>200; có trả lời; token có đúng một nhóm <code>/chains/…</code>; IdP không có mapper nhóm.</td><td><span class="ok">Đạt một phần.</span> <code>/api/embed/session</code> 200; token có đúng một nhóm <code>/chains/long_chau</code>; IdP không mapper nhóm. Chưa hỏi thử một câu quy định.</td></tr>
+      <tr><td>R-6</td><td>Đọc biến trên pod; so image; gọi lại hai endpoint.</td><td>Bốn client; image không đổi; 200.</td><td><span class="ok">Đạt.</span></td></tr>
+      <tr><td>R-5</td><td>Ô «Loại phép» trong chat nhúng với tài khoản Long Châu thật.</td><td>Có danh sách lựa chọn.</td><td><strong>Chưa đo lại.</strong> aegis#503 đã đóng (aegis!485 lên CI 2026-12-04); cần một phiên chat nhúng thật để kiểm.</td></tr>
+      <tr><td>R-5 (đo lại 2026-12-07)</td><td>Token client <code>rsa-web-lc</code>, tenant Long Châu: mở phiên, đọc token đã lưu ở broker, gọi <code>GET /api/v2/workflows/wf_leave_request/input-options</code>.</td><td>Có danh sách lựa chọn.</td><td><span class="ok">Đạt qua API mà biểu mẫu gọi:</span> phiên 200, broker 200 (token lưu trùng token đã gửi), 8 loại phép. Trước khi có provider: broker 404, aegis 403. Chưa mở giao diện chat nhúng và chưa gửi đơn.</td></tr>
+      <tr><td>R-7 Long Châu</td><td>Đặt <code>idp_alias = frt-identity-lc</code> trên pod API; cùng token; so nhóm của người dùng trong Keycloak trước và sau.</td><td>Như tiêu chí R-7.</td><td><span class="ok">Đạt (2026-12-07, đo hai lần).</span> Phiên 200; <code>identity_provider = frt-identity-lc</code>; nhóm tenant còn nguyên, nhóm trong Keycloak không đổi; broker <code>frt-identity-lc</code> 200; 8 loại phép; log API không có lần tự nối hay lỗi.</td></tr>
+      <tr><td>R-7 FPT Shop</td><td>Như trên với <code>idp_alias = frt-identity</code> và một token tenant FPT Shop.</td><td>Như tiêu chí R-7.</td><td><strong>Chưa đo.</strong> Đã đặt trên pod API (2026-12-07) nhưng chưa có token FPT Shop để thử.</td></tr>
+      <tr><td>R-7 không email</td><td>Token của một tài khoản đã có liên kết portal mà FRT Identity không trả email (trước đây 403 <code>account_conflict</code>).</td><td>Phiên 200.</td><td><strong>Chưa đo.</strong> Token của tài khoản đó đã hết hạn.</td></tr>
+      <tr><td>R-7 provisioner</td><td><code>provision-embed-client.py --plan</code> trên realm CI; <code>pytest services/tests/test_provision_embed_client.py</code>.</td><td>Không mục nào về IdP nhúng; 0 tạo, 0 sửa; test xanh.</td><td><span class="ok">Đạt.</span> 14 ok, 0 tạo, 0 sửa, 0 lỗi; 6 test đạt (chạy tại chỗ, hàm thuần).</td></tr>
+    </table>
+    <p class="muted">Trạng thái trước (đã đo 2026-12-04): token nhúng không có <code>identity_provider</code>; client nhúng có 4 mapper (<code>chain-groups</code>, <code>identity-provider</code>, <code>agentos-api-audience</code>, <code>departments</code>); IdP <code>frt-identity-embed</code> có 7 mapper, không mapper nhóm; <code>POST /api/embed/session</code> trả 200.</p>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Theo mã plugin <code>frt-token-bridge</code>, token công ty của app mobile (<code>client_id = work-order-portal</code>) bị Kong AI trả 403 vì route lc-sso chỉ nhận <code>ain-client</code>. Chọn hướng nào: (a) aegis cho nhận thêm <code>work-order-portal</code> trên CI, hay (b) app chủ xin token bằng <code>ain-client</code>? Đề xuất: (a) trên CI để đo tiếp được, và coi đây là quyết định riêng với đội aegis, không chặn R-1…R-4 của spec này.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-2</td><td>Câu báo cho người dùng nhúng khi aegis không dùng được phiên của họ vẫn bảo "đăng xuất rồi đăng nhập lại bằng «FPTShop» hoặc «Long Châu»", trong khi trang nhúng không có nút đó. Sửa câu này cần đổi mã runtime dùng chung với portal. Đề xuất: tách thành issue riêng, để spec này không chạm mã dịch vụ nào.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td>K-2 thêm một mapper lên realm dùng chung trước khi mã provisioner được merge (để đo). Đề xuất: được, vì chỉ trên client nhúng, quay lại bằng một lời gọi (K-3), và T-2 đưa đúng trạng thái đó vào provisioner trong cùng nhánh.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>Sau R-7, token công ty của phiên nhúng ghi đè token mà lần đăng nhập portal đã lưu cho cùng người trên cùng IdP. Trên PROD aegis chỉ nhận client <code>ain-client</code>, nên người vừa dùng chat nhúng sẽ hỏng lời gọi công ty từ portal cho tới khi đăng nhập lại. Chọn một trước khi đưa luồng nhúng lên PROD: (a) aegis PROD nhận thêm các client của app chủ; (b) giữ một IdP riêng cho luồng nhúng trên PROD; (c) aegis giữ token công ty của phiên nhúng ở nơi khác. Đề xuất: (a), như CI.</td><td>Chờ B</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Issue #2727; ecc-public/aegis#503.</li>
+      <li>Spec <code>docs/specs/kb-chat-mobile-embed.html</code> (luồng nhúng, §5.3 đổi token); issue #2544, #2605, #2614.</li>
+      <li>aegis#496 (nhánh nhúng của <code>lc-sso-user</code>, merge !479), aegis#497 (ba phép đo, còn mở).</li>
+      <li><code>services/runtime/tools/mcp_requester_identity.py</code> (cổng danh tính), <code>services/api/auth.py</code> (<code>Principal.identity_provider</code>).</li>
+      <li><code>infra/keycloak/provision-embed-client.py</code>, <code>infra/keycloak/_ain_realm_desired.py</code>, <code>infra/keycloak/README.md</code>.</li>
+      <li>Keycloak 24.0.5: <code>services/src/main/java/org/keycloak/protocol/oidc/DefaultTokenExchangeProvider.java</code>, <code>server-spi-private/.../broker/provider/IdentityProvider.java</code>.</li>
+      <li>aegis <code>kong-plugins/frt-token-bridge/kong/plugins/frt-token-bridge/jwt.lua</code> (<code>authorize</code>), <code>kong-routes/scripts/build.py</code> (<code>allowed_azp</code> của route lc-sso), <code>kong-routes/platform/environments.yaml</code> (<code>lcSso</code>).</li>
+      <li>Rules G0, G4, G13, P3.1, P7.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p><strong>Pass 1 — 2026-12-04</strong> (reviewer độc lập, chỉ đọc). 0 P0, 0 P1. P2: kết quả ở bảng §Verification ghi lệch dòng (đã sửa); <code>storeToken</code> chưa có test (đã thêm); test "mapper dùng chung không đổi" không thể đỏ (đã viết lại); <code>ain-client</code> nới ranh giới tin cậy (ghi ở Autonomous Decisions). P3: mô tả cũ về mapper mới (đã đánh dấu); docstring provisioner (đã sửa); <code>provision-embed-client.py</code> 495/500 dòng; spec <code>kb-chat-mobile-embed</code> còn ghi danh sách một client và chưa nói Keycloak lưu token (chưa sửa, ngoài phạm vi). Reviewer không kiểm phần đo trên cụm.</p>
+  </section>
+
+</div>
+</body>
+</html>

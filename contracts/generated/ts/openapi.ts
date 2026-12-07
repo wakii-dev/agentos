@@ -2161,6 +2161,39 @@ export interface paths {
         patch: operations["kb_patch_approval_stage"];
         trace?: never;
     };
+    "/kb/audience-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Groups and roles a document's view access (audience) may name, read from the identity directory.
+         * @description Requires `kb.admin`. `value` is exactly what the token's `groups` claim (full group
+         *     path, e.g. `/kb/hr/lead`) / roles carry — retrieval matches the stored audience
+         *     against it character for character. `label` is the text to show (today equal to
+         *     `value`). Groups of another tenant (`/chains/<t>` with `t` ≠ the caller's tenant) are
+         *     left out; roles are the application roles (realm ∪ audience-client roles ∩ the valid
+         *     role set, implicit roles excluded). Each list is sorted by `value`. Served from an
+         *     in-process cache of 5 minutes per tenant (a new group can take up to 5 minutes to
+         *     appear). A directory that cannot answer is 503 `KEYCLOAK_UNAVAILABLE`, never an
+         *     empty list. The write doors (`POST /kb/documents`, `POST /kb/documents/link`,
+         *     `PATCH /kb/documents/{id}`) check a group / role audience against this same set:
+         *     422 `VALIDATION_ERROR` with `fields.audience` (and the same sentence in `detail`) for
+         *     a malformed row or a group / role not in the directory, 503 `KEYCLOAK_UNAVAILABLE`
+         *     when the directory cannot answer and the audience names a group or role (an
+         *     audience of `all` only never calls the directory).
+         */
+        get: operations["kb_audience_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/kb/categories": {
         parameters: {
             query?: never;
@@ -3558,6 +3591,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/kb/faq/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk-import FAQ for ONE document from an .xlsx / .csv file — preview (default) or apply (spec kb-faq-excel-import).
+         * @description Requires `kb.faq.edit` (403 `FORBIDDEN_FAQ_EDIT`), then the same department / chain /
+         *     admin read-only rules as `POST /kb/faq`, checked once for the document. Columns
+         *     (row 1): `Câu hỏi*`, `Đáp án*`, `Mục nguồn` (a section path; empty = check against the
+         *     whole document), `Cách hỏi khác` (`;`-separated, ≤ 10). `.xlsx` / `.csv` only, ≤ 2 MiB,
+         *     ≤ 300 data rows; only the upload's basename is echoed.
+         *     `dry_run=true` (DEFAULT) is a pure read: each data row comes back with its line number,
+         *     `action` `new` | `skip` | `error` and a `reason` (`missing_question`, `missing_answer`,
+         *     `too_long`, `too_many_paraphrases`, `section_not_found`, `grounding_blocked`,
+         *     `duplicate_existing`, `duplicate_in_file`); `applied` is null.
+         *     `dry_run=false` re-validates the FILE and writes its `new` rows in ONE transaction,
+         *     each through the single manual add with `hold_for_review`: EVERY imported FAQ waits in
+         *     Chờ duyệt (`candidate`), even when the importer holds the final stage; no gate
+         *     override. Each FAQ's first revision note is `nhập từ tệp <file>, dòng <n>`.
+         *     Errors: 422 `FAQ_IMPORT_FILE_INVALID` (name, suffix, size, columns, no rows, > 300
+         *     rows, unreadable); 422 `FAQ_IMPORT_NOTHING_TO_APPLY`; 422 `FAQ_IMPORT_ROW_REFUSED`
+         *     (`line`, `reason` `grounding_blocked` | `refused` | `write_failed`, `detail`; the whole
+         *     file is rolled back); 422 `VALIDATION_ERROR` (unknown document, no scope); 409
+         *     `DOCUMENT_NOT_ELIGIBLE` / `STAGE_AMBIGUOUS`; 403 `ADMIN_READ_ONLY` /
+         *     `FORBIDDEN_DEPARTMENT`.
+         */
+        post: operations["kb_import_faq"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/kb/faq/import-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The .xlsx template of the FAQ import.
+         * @description Requires `kb.faq.edit`. Sheet `FAQ` holds the header row only (`Câu hỏi*`, `Đáp án*`,
+         *     `Mục nguồn`, `Cách hỏi khác`); sheet `Huong dan` holds the rules and one example row.
+         *     `Content-Disposition: attachment; filename="faq-import-template.xlsx"`.
+         */
+        get: operations["kb_faq_import_template"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/kb/feedback": {
         parameters: {
             query?: never;
@@ -4747,7 +4840,10 @@ export interface paths {
          * @description Requires `kb.read`; same scope as `/kb/warnings/counts`. `kind` is a comma list of
          *     `KbWarningKind` (empty = all); `department` narrows to one department (rows without
          *     an owner department are then left out). Errors: 422 `VALIDATION_ERROR` (unknown
-         *     kind; body carries `allowed`).
+         *     kind; body carries `allowed`). `audience_unmatched` items carry `unmatched`
+         *     (`[{kind, value}]`) and `since: null`; the identity directory is read once per request
+         *     and only when that kind is asked for — if it cannot answer, the read still succeeds, the
+         *     kind is absent from `items` / `counts` and named in `unavailable`.
          */
         get: operations["kb_list_warnings"];
         put?: never;
@@ -8136,6 +8232,16 @@ export interface components {
             stage_id: number;
             stage_key: string;
         };
+        KbAudienceOption: {
+            /** @description Text to show. */
+            label: string;
+            /** @description Exactly the token claim: a full group path (`/kb/hr/lead`) or a role name (`hr.lead`). */
+            value: string;
+        };
+        KbAudienceOptions: {
+            groups: components["schemas"]["KbAudienceOption"][];
+            roles: components["schemas"]["KbAudienceOption"][];
+        };
         KbCancelReason: {
             code: string;
             counts_for_ai: boolean;
@@ -9377,6 +9483,64 @@ export interface components {
             question: string;
             revision: number;
             status: string;
+        };
+        /**
+         * @description `new` = will be / was imported (Chờ duyệt) · `skip` = not imported, not an error · `error` = not imported.
+         * @enum {string}
+         */
+        KbFaqImportAction: "new" | "skip" | "error";
+        KbFaqImportApplied: {
+            created: number;
+            faq_ids: number[];
+        };
+        KbFaqImportForm: {
+            /** @description The ONE source document every row is added to. */
+            document_id: number;
+            /**
+             * @description true = preview only, nothing written.
+             * @default true
+             */
+            dry_run: boolean;
+            /**
+             * Format: binary
+             * @description .xlsx or .csv, ≤ 2 MiB, ≤ 300 data rows.
+             */
+            file: string;
+        };
+        KbFaqImportResult: {
+            /** @description Null on a dry run. */
+            applied: null | components["schemas"]["KbFaqImportApplied"];
+            document_id: number;
+            dry_run: boolean;
+            /** @description Sanitised basename of the upload. */
+            filename: string;
+            rows: components["schemas"]["KbFaqImportRow"][];
+            summary: components["schemas"]["KbFaqImportSummary"];
+        };
+        KbFaqImportRow: {
+            action: components["schemas"]["KbFaqImportAction"];
+            /** @description Vietnamese explanation (e.g. the number the grounding gate refused). */
+            detail: string | null;
+            /** @description The created FAQ (apply only). */
+            faq_id: number | null;
+            /** @description Row number in the sheet (header = 1); for .csv the record number. */
+            line: number;
+            /** @description The question, cut to 120 characters. */
+            question: string;
+            /** @description `missing_question` | `missing_answer` | `too_long` | `too_many_paraphrases` | `section_not_found` | `grounding_blocked` | `duplicate_existing` | `duplicate_in_file`; null on a `new` row. */
+            reason: string | null;
+            /** @description The resolved section path */
+            section_path: string | null;
+            /** @description `near_duplicate` on an applied row (never in a preview). */
+            warnings: string[];
+        };
+        KbFaqImportSummary: {
+            error: number;
+            new: number;
+            skip: number;
+            total: number;
+            /** @description Rows carrying at least one warning. */
+            warning: number;
         };
         KbFaqList: {
             actions: components["schemas"]["KbFaqAction"][];
@@ -10853,7 +11017,7 @@ export interface components {
             title: string;
         };
         KbWarningCounts: {
-            /** @description `{kind: n}` for every `KbWarningKind`. */
+            /** @description `{kind: n}` for every `KbWarningKind` that was checked (a kind listed in `unavailable` is absent). */
             counts: {
                 [key: string]: number;
             };
@@ -10862,7 +11026,14 @@ export interface components {
              * @description Business day (configured time zone).
              */
             day: string;
+            /** @description Sum of `counts` (kinds in `unavailable` are not counted). */
             total: number;
+            /**
+             * @description Kinds that could not be checked (today only `audience_unmatched`, when the identity
+             *     directory does not answer). `[]` when every kind was checked. Never read an absent
+             *     kind as 0.
+             */
+            unavailable: components["schemas"]["KbWarningKind"][];
         };
         KbWarningItem: {
             /** @description Only on the two `empty_faq_*` kinds. */
@@ -10890,13 +11061,17 @@ export interface components {
             /** @description Only on `cutover_overdue`. */
             supersedes_id?: number | null;
             title: string;
+            /** @description Only on `audience_unmatched` — the group / role audience entries that are not in the directory (`since` is null). */
+            unmatched?: components["schemas"]["KbWarningUnmatched"][];
             uploader_username: string | null;
         };
         /**
          * @description `faq_over_sla` (v2 R-32): a document holding FAQ that wait in the chain longer than `faq_review_sla_business_days`.
+         *     `audience_unmatched` (kb-audience-directory-picker R-7): a document not yet in a terminal state whose
+         *     audience names a group / role that is not in the identity directory (nobody can read it).
          * @enum {string}
          */
-        KbWarningKind: "empty_faq_serving" | "empty_faq_not_serving" | "cutover_overdue" | "expiring_soon" | "ocr_over_sla" | "faq_over_sla";
+        KbWarningKind: "empty_faq_serving" | "empty_faq_not_serving" | "cutover_overdue" | "expiring_soon" | "ocr_over_sla" | "faq_over_sla" | "audience_unmatched";
         KbWarningList: {
             counts: {
                 [key: string]: number;
@@ -10904,11 +11079,18 @@ export interface components {
             /** Format: date */
             day: string;
             items: components["schemas"]["KbWarningItem"][];
+            /** @description Kinds that could not be checked, see `KbWarningCounts.unavailable`. `[]` when every kind asked for was checked. */
+            unavailable: components["schemas"]["KbWarningKind"][];
         };
         KbWarningPendingFaq: {
             display_seq: number | null;
             faq_id: number;
             question: string;
+        };
+        KbWarningUnmatched: {
+            /** @enum {string} */
+            kind: "group" | "role";
+            value: string;
         };
         KbWorklistCounts: {
             /** @description Tab id → count. Only tabs whose counter succeeded appear (`faq`, `unanswered`, `feedback`, `documents`, `quarantine`). v2 R-37 — every badge is scoped to the caller's departments like its list. */
@@ -11799,6 +11981,13 @@ export interface components {
         RunSummaryResultTable: {
             /** @description Aligned with `columns`; null = the column has no declared label. */
             column_labels?: (string | null)[];
+            /**
+             * @description Aligned with `columns`, set by the server (spec cowork-untrusted-page-content
+             *     R-5): `page` = the column was read from a web page on the person's machine (a
+             *     page reader of the step or of a step it depends on), null = other source.
+             *     Absent = not known; a client then draws the table as before.
+             */
+            column_sources?: (string | null)[];
             columns: string[];
             /** @description The conclusion column (first declared table only). */
             headline_column?: string;
@@ -13120,6 +13309,8 @@ export type SchemaKbApprovalStageRow = components['schemas']['KbApprovalStageRow
 export type SchemaKbApprovalStageStatus = components['schemas']['KbApprovalStageStatus'];
 export type SchemaKbApprovalStageWithRights = components['schemas']['KbApprovalStageWithRights'];
 export type SchemaKbApprovalWarning = components['schemas']['KbApprovalWarning'];
+export type SchemaKbAudienceOption = components['schemas']['KbAudienceOption'];
+export type SchemaKbAudienceOptions = components['schemas']['KbAudienceOptions'];
 export type SchemaKbCancelReason = components['schemas']['KbCancelReason'];
 export type SchemaKbCancelReasonInput = components['schemas']['KbCancelReasonInput'];
 export type SchemaKbCancelReasonList = components['schemas']['KbCancelReasonList'];
@@ -13221,6 +13412,12 @@ export type SchemaKbFaqDuplicateWarning = components['schemas']['KbFaqDuplicateW
 export type SchemaKbFaqHistory = components['schemas']['KbFaqHistory'];
 export type SchemaKbFaqHistoryLine = components['schemas']['KbFaqHistoryLine'];
 export type SchemaKbFaqHistoryRevision = components['schemas']['KbFaqHistoryRevision'];
+export type SchemaKbFaqImportAction = components['schemas']['KbFaqImportAction'];
+export type SchemaKbFaqImportApplied = components['schemas']['KbFaqImportApplied'];
+export type SchemaKbFaqImportForm = components['schemas']['KbFaqImportForm'];
+export type SchemaKbFaqImportResult = components['schemas']['KbFaqImportResult'];
+export type SchemaKbFaqImportRow = components['schemas']['KbFaqImportRow'];
+export type SchemaKbFaqImportSummary = components['schemas']['KbFaqImportSummary'];
 export type SchemaKbFaqList = components['schemas']['KbFaqList'];
 export type SchemaKbFaqListItem = components['schemas']['KbFaqListItem'];
 export type SchemaKbFaqOrigin = components['schemas']['KbFaqOrigin'];
@@ -13351,6 +13548,7 @@ export type SchemaKbWarningItem = components['schemas']['KbWarningItem'];
 export type SchemaKbWarningKind = components['schemas']['KbWarningKind'];
 export type SchemaKbWarningList = components['schemas']['KbWarningList'];
 export type SchemaKbWarningPendingFaq = components['schemas']['KbWarningPendingFaq'];
+export type SchemaKbWarningUnmatched = components['schemas']['KbWarningUnmatched'];
 export type SchemaKbWorklistCounts = components['schemas']['KbWorklistCounts'];
 export type SchemaMapFoldProposal = components['schemas']['MapFoldProposal'];
 export type SchemaMcpActiveEndpoint = components['schemas']['McpActiveEndpoint'];
@@ -16282,6 +16480,29 @@ export interface operations {
             422: components["responses"]["KbUnprocessable"];
         };
     };
+    kb_audience_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The selectable groups and roles. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbAudienceOptions"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            503: components["responses"]["KbProblemResponse"];
+        };
+    };
     kb_list_categories: {
         parameters: {
             query?: {
@@ -17881,6 +18102,57 @@ export interface operations {
             403: components["responses"]["KbForbidden"];
             404: components["responses"]["KbNotFound"];
             422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_import_faq: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["KbFaqImportForm"];
+            };
+        };
+        responses: {
+            /** @description The per-row plan, plus `applied` when `dry_run=false`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbFaqImportResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    kb_faq_import_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The template workbook. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["KbForbidden"];
         };
     };
     kb_list_feedback: {

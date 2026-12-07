@@ -114,7 +114,9 @@ describe("a session that has lapsed", () => {
     expect(await detectLogin(session)).toEqual({ required: true, system: "p.test" });
 
     const otp = fakeCdp({ evaluate: () => ({ password: false, otp: true, url: "https://p.test/x", title: "CQT" }) });
-    expect(await detectLogin(otp)).toEqual({ required: true, system: "CQT" });
+    // A code field alone is a step INSIDE the flow, not a lapsed session: the
+    // person is signed in (no password field, not a sign-in address).
+    expect(await detectLogin(otp)).toEqual({ required: false, manualInput: true, system: "CQT" });
 
     const fine = fakeCdp({ evaluate: () => NO_LOGIN });
     expect(await detectLogin(fine)).toEqual({ required: false });
@@ -153,14 +155,11 @@ describe("a session that has lapsed", () => {
 });
 
 describe("what this build refuses to improvise", () => {
-  it.each(["new_page", "close_page", "wait_manual"] as const)(
-    "refuses %s by name instead of clicking somewhere unintended",
-    async (action) => {
-      const session = fakeCdp({ evaluate: page({}) });
-      const outcome = await replay(session, { steps: [{ seq: 0, action }] });
-      expect(outcome).toEqual({ status: "failed", reason: `unsupported_action:${action}`, failed_step_seq: 0 });
-    },
-  );
+  it("refuses new_page by name when this session cannot follow a popup", async () => {
+    const session = fakeCdp({ evaluate: page({}) });
+    const outcome = await replay(session, { steps: [{ seq: 0, action: "new_page", url: "https://p.test/s", page_index: 1 }] });
+    expect(outcome).toEqual({ status: "failed", reason: "unsupported_action:new_page", failed_step_seq: 0 });
+  });
 
   it("refuses a recording with a screenshot step before running ANY step (R-9)", async () => {
     // RED when the refusal moves back into the loop (the click and the download
