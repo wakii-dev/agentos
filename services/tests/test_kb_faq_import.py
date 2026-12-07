@@ -259,6 +259,54 @@ def test_apply_with_nothing_new_is_refused(seeded):
     assert _error(res) == "FAQ_IMPORT_NOTHING_TO_APPLY"
 
 
+def test_two_concurrent_confirms_of_one_document_write_once(seeded, monkeypatch):
+    """Review MR !1090: confirm A holds its transaction open after its first write while
+    confirm B of the SAME file runs. Without the per-document lock B passes the duplicate
+    check (A's rows are uncommitted) and the file lands twice."""
+    import threading
+
+    from services.api import _kb_faq_db as faqdb
+    from services.api import _kb_faq_import as importer
+
+    from ._kb_faq_support import as_hr
+
+    document_id, data = seeded["document_id"], _three_rows()
+    real, a_wrote, release = faqdb.create_manual, threading.Event(), threading.Event()
+
+    def paused(*args, **kwargs):
+        made = real(*args, **kwargs)
+        if threading.current_thread().name == "confirm-a" and not a_wrote.is_set():
+            a_wrote.set()
+            release.wait(30)
+        return made
+
+    monkeypatch.setattr(faqdb, "create_manual", paused)
+    results: dict[str, object] = {}
+
+    def confirm(label: str) -> None:
+        try:
+            with kb_connection() as conn:
+                results[label] = importer.apply_plan(
+                    conn, TENANT, document_id, data, "faq.xlsx", actor=f"t.{label}",
+                    roles=as_hr(AUTHOR))
+        except Exception as exc:  # noqa: BLE001 — the outcome IS the assertion
+            results[label] = exc
+
+    before = _count(document_id)
+    a = threading.Thread(target=confirm, args=("a",), name="confirm-a")
+    a.start()
+    assert a_wrote.wait(30), "confirm A never wrote"
+    b = threading.Thread(target=confirm, args=("b",), name="confirm-b")
+    b.start()
+    b.join(3)   # with the lock B is still waiting on A's transaction here
+    release.set()
+    a.join(30)
+    b.join(30)
+    assert results["a"]["applied"]["created"] == 3, results["a"]
+    assert isinstance(results["b"], importer.NothingToApplyError), results["b"]
+    assert _count(document_id) == before + 3, "the file landed twice"
+
+
 # ── R-5 · imported FAQ always wait ───────────────────────────────────────────
 
 
@@ -343,6 +391,37 @@ def test_an_oversize_file_is_the_import_file_error(seeded):
     res = _import(_client(AUTHOR), seeded["document_id"], b"x" * (MAX_IMPORT_BYTES + 1))
     assert res.status_code == 422, res.text
     assert _error(res) == "FAQ_IMPORT_FILE_INVALID"
+
+
+def _blank_then_data(blank: int, rows: int) -> bytes:
+    """A sheet whose data sits below ``blank`` FORMATTED empty rows (what Excel keeps
+    after a user clears a long range)."""
+    from openpyxl import Workbook
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.append(HEADERS)
+    for r in range(2, blank + 2):
+        sheet.cell(row=r, column=1).number_format = "@"
+        sheet.cell(row=r, column=1).value = ""
+    for i in range(rows):
+        sheet.cell(row=blank + 2 + i, column=1, value=f"Câu hỏi {i}?")
+        sheet.cell(row=blank + 2 + i, column=2, value=GOOD)
+    buf = io.BytesIO()
+    workbook.save(buf)
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize("blank,rows", [(1490, 20), (1600, 5)])
+def test_a_sheet_past_the_read_cap_is_refused_not_cut(blank, rows):
+    """Review MR !1090: past the read cap the sheet was CUT silently (9 of 20 rows read,
+    or "no data row"). It must be one file error naming the blank rows."""
+    from services.api._kb_faq_import import ImportFileError, parse_file
+
+    with pytest.raises(ImportFileError, match="dòng trống"):
+        parse_file(_blank_then_data(blank, rows), "faq.xlsx")
+    # Below the cap the same layout still reads every data row.
+    assert len(parse_file(_blank_then_data(50, rows), "faq.xlsx")) == rows
 
 
 @pytest.mark.parametrize("name", ["faq.xls", "faq.txt"])

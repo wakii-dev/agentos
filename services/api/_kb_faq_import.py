@@ -60,6 +60,9 @@ REASONS = ("missing_question", "missing_answer", "too_long", "too_many_paraphras
            "section_not_found", "grounding_blocked", "duplicate_existing", "duplicate_in_file")
 GROUNDING_HINT = "Gợi ý: để trống Mục nguồn hoặc chọn khoản con."
 IMPORT_NOTE = "nhập từ tệp {name}, dòng {line}"
+#: Per-document lock of one apply (released at commit / rollback) — the repo's pattern
+#: (``fact_conflict_reconcile``, ``kb_run_message``).
+_APPLY_LOCK_SQL = "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))"
 
 
 class NothingToApplyError(Exception):
@@ -138,12 +141,20 @@ def _read(data: bytes, suffix: str, **kwargs: Any):
     from services.runtime.csv_io import read_csv_robust, read_excel_robust
 
     try:
+        # One row past the cap: reaching it means the file was CUT, which must fail loud —
+        # a silent cut dropped the data rows after many formatted blank rows (MR !1090).
         if suffix == ".xlsx":
-            return read_excel_robust(data, dtype=str, max_rows=_READ_CAP, **kwargs)
-        return read_csv_robust(data, dtype=str, max_rows=_READ_CAP, **kwargs)
+            frame = read_excel_robust(data, dtype=str, max_rows=_READ_CAP + 1, **kwargs)
+        else:
+            frame = read_csv_robust(data, dtype=str, max_rows=_READ_CAP + 1, **kwargs)
     except Exception as exc:  # noqa: BLE001 — any parser failure is one file error
         logger.warning("kb faq import: unreadable file (%s): %s", suffix, type(exc).__name__)
         raise ImportFileError(f"không đọc được tệp: {exc}") from exc
+    if len(frame) > _READ_CAP:
+        raise ImportFileError(
+            f"tệp có hơn {_READ_CAP} dòng, kể cả dòng trống có định dạng — hãy xoá các dòng "
+            f"trống thừa (tối đa {MAX_IMPORT_ROWS} dòng dữ liệu)")
+    return frame
 
 
 def _table(data: bytes, suffix: str) -> tuple[dict[str, int], list[tuple[int, list[str]]]]:
@@ -322,6 +333,11 @@ def apply_plan(conn: Any, tenant_id: str, document_id: int, data: bytes,
     """
     from . import _kb_faq_db as faqdb
 
+    # Two confirms of the same document must not both pass the duplicate check before
+    # either commits (READ COMMITTED hides the other's rows): serialise them per document
+    # for this transaction; the second then sees the first's FAQ as `duplicate_existing`.
+    with conn.cursor() as cur:
+        cur.execute(_APPLY_LOCK_SQL, (f"kb_faq_import:{tenant_id}:{int(document_id)}",))
     name, ctx, items = _evaluate(conn, tenant_id, document_id, data, filename,
                                  actor=actor, roles=roles)
     todo = [i for i in items if i.action == ACTION_NEW]

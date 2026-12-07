@@ -226,6 +226,8 @@ GET /kb/faq/import-template → application/vnd.openxmlformats-officedocument.sp
       <li>(T-1) Chuỗi duyệt rỗng + nhập tệp ⇒ <code>candidate</code> không gắn bước (hàng chờ kiểu cũ), không bao giờ phát hành.</li>
       <li>(T-1) Khớp "Mục nguồn": gấp chữ cả hai phía (bỏ dấu, chữ thường, <code>›</code> / <code>&gt;</code> / <code>/</code> là dấu phân cách, gộp khoảng trắng); ưu tiên khớp nguyên đường dẫn, không có thì nhận mục DUY NHẤT có đường dẫn kết thúc bằng chuỗi đã nhập; không có hoặc nhiều mục ⇒ <code>section_not_found</code> (chi tiết nói rõ).</li>
       <li>(T-1) Một dòng bị từ chối lúc ghi ⇒ 422 <code>FAQ_IMPORT_ROW_REFUSED</code> kèm <code>line</code>, <code>reason</code>, rollback cả tệp.</li>
+      <li>(Review MR !1090, lượt 2) Hai lần xác nhận đồng thời cùng một văn bản: mỗi lần <code>apply_plan</code> lấy <code>pg_advisory_xact_lock</code> theo <code>(tenant, văn bản)</code> trước khi kiểm lại tệp (mẫu có sẵn ở <code>fact_conflict_reconcile</code>, <code>kb_run_message</code>). Lần sau chờ lần trước commit rồi thấy FAQ của lần trước là <code>duplicate_existing</code> ⇒ 422 <code>FAQ_IMPORT_NOTHING_TO_APPLY</code>, không nhập hai lần. Xem trước không khoá (thuần đọc). Race tương tự ở <code>POST /kb/faq</code> có sẵn từ trước, chỉ cảnh báo trùng, không sửa ở spec này.</li>
+      <li>(Review MR !1090, lượt 2) Trần đọc 1500 dòng của bảng tính (kể cả dòng trống có định dạng): trước đây vượt trần thì tệp bị CẮT im lặng (đo: 1490 dòng trống + 20 dòng dữ liệu ⇒ chỉ đọc 9 dòng; 1600 dòng trống ⇒ "không có dòng dữ liệu"). Nay đọc 1 dòng quá trần, quá thì 422 <code>FAQ_IMPORT_FILE_INVALID</code> nêu rõ dòng trống thừa (G0 inv. 4: không sai im lặng).</li>
       <li>(T-3) Ngoài danh sách file của mục "Song song": <code>contracts/openapi/agentos-core.yaml</code> + <code>contracts/generated/{ts/openapi.ts, python/openapi_models.py}</code>. Lý do: <code>test_kb_openapi_route_coverage</code> bắt mọi route <code>/kb*</code> phải có trong hợp đồng OpenAPI (ADR-0067), nên hai route mới bắt buộc phải khai. Chỉ THÊM (2 path, 6 schema có tên riêng để codegen không đánh số lại class khác); file sinh ra do <code>make contracts-gen</code>. Xung đột khi rebase: giữ mục của cả hai bên trong YAML rồi chạy lại <code>make contracts-gen</code>, như i18n.</li>
     </ul>
   </section>
@@ -239,7 +241,7 @@ GET /kb/faq/import-template → application/vnd.openxmlformats-officedocument.sp
       <tr><td>T-3</td><td>R-2, R-3, R-4, R-6, R-7, R-8: <code>_kb_faq_import.py</code> + route + test pytest.</td><td>M</td><td>T-2</td><td>✅ <code>test_kb_faq_import.py</code> (23 test) xanh trong lượt EKS 508 passed; kiểm thuần 37/37; <code>test_kb_openapi_route_coverage</code> xanh</td></tr>
       <tr><td>T-4</td><td>R-1, R-9: <code>kbFaqImportApi.ts</code>, <code>FaqImportDialog.tsx</code>, nút ở <code>FaqTab</code> / <code>FaqGroupTable</code> + vitest.</td><td>M</td><td>T-3 (shape API)</td><td>✅ vitest 50/50 (3 file mới/sửa) + <code>DictionaryImportDialog</code>, <code>FaqAddDialog</code> xanh; tsc, eslint, check:tokens xanh</td></tr>
       <tr><td>T-5</td><td>i18n EN + user-guide VN/EN.</td><td>M</td><td>T-4</td><td>✅ 55 khoá EN, <code>check:i18n</code> xanh; user-guide VN mục <code>#kb-admin-faq-import</code>. Repo không có bản user-guide tiếng Anh (chỉ <code>docs/guide/user-guide.html</code> tiếng Việt), nên không tạo file mới; bản EN của màn đi qua i18n.</td></tr>
-      <tr><td>T-6</td><td>E2E trên dev EKS (§Verification) + đo thời gian 300 dòng; review diff một lượt (G8); quét bí mật (G9).</td><td>M</td><td>T-3, T-4, T-5</td><td>🔄 review G8 pass 1 đã xử lý (§Reviewer Log); quét bí mật CLEAN; MR !1090. Còn: E2E trình duyệt và đo 300 dòng, cần bản deploy lên dev (việc của B sau merge).</td></tr>
+      <tr><td>T-6</td><td>E2E trên dev EKS (§Verification) + đo thời gian 300 dòng; review diff một lượt (G8); quét bí mật (G9).</td><td>M</td><td>T-3, T-4, T-5</td><td>🔄 review G8 pass 1 + review MR lượt 2 đã xử lý (§Reviewer Log); quét bí mật CLEAN; MR !1090. Còn (trước merge, theo review lượt 2): đo xác nhận 300 dòng trên dev, E2E trình duyệt, pipeline <code>RUN_CI=true</code> — chờ B cho phép deploy lên dev / chạy pipeline.</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
     <p class="muted">T-3 và T-4 chạy song song được sau khi chốt shape API ở §Design (FE dùng fixture JSON).</p>
@@ -260,6 +262,12 @@ GET /kb/faq/import-template → application/vnd.openxmlformats-officedocument.sp
       <li>Cấp 2 nhập 1 dòng hợp lệ ⇒ FAQ vẫn Chờ duyệt (không vào Đã duyệt).</li>
       <li>Tài khoản quản trị chỉ xem ⇒ không thấy nút.</li>
     </ol>
+    <h3>Số đo (T-6)</h3>
+    <table>
+      <tr><th>Phép đo</th><th>Môi trường</th><th>Kết quả</th><th>Ngưỡng</th></tr>
+      <tr><td>Xác nhận 300 dòng (mỗi dòng 1 cách hỏi khác)</td><td>dev EKS, qua ingress</td><td class="muted">chưa đo — chờ deploy lên dev</td><td>api/bff read-timeout 600 s; gần hoặc vượt ⇒ dừng, B quyết (Temporal)</td></tr>
+      <tr><td>Test PG (<code>scripts/test-eks.sh</code>, 15 file)</td><td>EKS test</td><td>508 passed @ <code>81ad3a77</code>; lượt sau review 2: xem mô tả MR</td><td>0 đỏ mới</td></tr>
+    </table>
     <h3>Outcome đo được (G0 inv. 5)</h3>
     <ul>
       <li>Thời gian HR thêm N FAQ cho một văn bản: từ N lần mở hộp thoại thêm lẻ xuống 1 lần nhập tệp. Ghi số dòng / thời gian xác nhận đo ở T-6.</li>
@@ -304,6 +312,15 @@ GET /kb/faq/import-template → application/vnd.openxmlformats-officedocument.sp
       <li>[P3] FE in lặp câu lỗi khi dòng bị từ chối, và hiện mã thô <code>refused</code> / <code>write_failed</code> ⇒ dùng <code>detail</code>, thêm 2 nhãn; thêm test.</li>
       <li>[P3] dòng ví dụ trong sheet FAQ của tệp mẫu có thể bị nhập thật ⇒ chuyển dòng ví dụ sang sheet "Huong dan"; test: tệp mẫu chưa điền không có dòng dữ liệu.</li>
       <li>Thêm test cho tenant không có chuỗi duyệt (nhập vẫn Chờ duyệt, không gắn bước).</li>
+    </ul>
+    <h3>Pass 2 — 2026-12-07 (review MR !1090 "Rà lại lượt 2")</h3>
+    <ul>
+      <li>2.1: reviewer giữ kết luận đúng gốc, không có lỗi chặn merge.</li>
+      <li>Trước merge — đo xác nhận 300 dòng trên dev, E2E trình duyệt, pipeline <code>RUN_CI=true</code>: chờ B cho phép deploy dev / chạy pipeline (§Số đo).</li>
+      <li>2.2 (FAQ không văn bản nguồn): B đã chốt 2026-12-04 (OQ-3) — HR dùng văn bản "hướng dẫn nội bộ"; xác nhận với HR là việc của chủ dự án.</li>
+      <li>Ghi chú: race hai lần xác nhận ⇒ khoá advisory theo văn bản ở <code>apply_plan</code> + test <code>test_two_concurrent_confirms_of_one_document_write_once</code> (đỏ khi gỡ khoá: tệp vào hai lần).</li>
+      <li>Ghi chú: xlsx quá trần 1500 dòng bị cắt im lặng (tái hiện: 9/20 dòng) ⇒ lỗi cấp tệp + test <code>test_a_sheet_past_the_read_cap_is_refused_not_cut</code> (đỏ khi gỡ: không có lỗi).</li>
+      <li>Ghi chú: comment cũ <code>doc_actions.py:157</code> (nhắc <code>_kb_faq_db._document_scopes</code>, nay ở <code>_kb_faq_manual</code>) — đúng, nhưng file ngoài danh sách của spec ⇒ không sửa ở MR này.</li>
     </ul>
   </section>
 
