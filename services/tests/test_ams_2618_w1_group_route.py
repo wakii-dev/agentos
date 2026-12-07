@@ -1,6 +1,6 @@
 """#2618 — spec ams-w1-01-group-route (owner decision item 135, case FADS-53225):
 W1-01 recognises the use-case GROUP from the ticket code first, then scores
-keywords only inside that group (``ams_use_case_route`` 1.2.1, W1-01 1.100.2 — the
+keywords only inside that group (``ams_use_case_route`` 1.2.2, W1-01 1.100.3 — the
 review fixes of MR !1137 are pinned in ``test_ams_2618_w1_route_review``).
 
 Decisions pinned here (each through the pack's own ``s07a_project_key`` params on
@@ -88,22 +88,22 @@ def _derived(key: str, text: str, code: str, rules: list | None = None,
 # ── wiring: version, skill pin, the new input ───────────────────────────────────
 
 
-def test_s07a_binds_route_1_2_1_and_feeds_the_route_keys():
+def test_s07a_binds_the_group_route_skill_and_feeds_the_route_keys():
     auth = json.loads(AUTHORING.read_text("utf-8"))
-    assert _wf(_pack())["version"] == auth["workflows"][W1_01]["version"] == "1.100.2"
+    assert _wf(_pack())["version"] == auth["workflows"][W1_01]["version"] == "1.100.3"
     step = _steps()["s07a_project_key"]
-    assert step["skill_ref"] == {"skill_id": "ams_use_case_route", "version": "1.2.1"}
+    assert step["skill_ref"] == {"skill_id": "ams_use_case_route", "version": "1.2.2"}
     inputs = step["inputs"]["rows"][0]
     assert inputs["route_keys"] == "${table.ams_use_case_routes}"
     assert inputs["kw_rules"] == "${table.ams_use_case_keywords}"
-    # 1.2.1 ships in the library next to the versions the other packs still pin (1.2.0
+    # 1.2.2 ships in the library next to the versions the other packs still pin (1.2.0
     # lived only on this branch — never on ci — and is replaced, not kept)
     versions = [(s["skill_id"], s["version"])
                 for s in json.loads(LIB.read_text("utf-8"))["skills"]]
     for kept in (("ams_use_case_route", "1.0.0"), ("ams_use_case_route", "1.1.0"),
-                 ("ams_use_case_route", "1.2.1")):
+                 ("ams_use_case_route", "1.2.2")):
         assert kept in versions
-    assert ("ams_use_case_route", "1.2.0") not in versions
+    assert not {("ams_use_case_route", "1.2.0"), ("ams_use_case_route", "1.2.1")} & set(versions)
 
 
 # ── decision 1: the group comes from the code first ────────────────────────────

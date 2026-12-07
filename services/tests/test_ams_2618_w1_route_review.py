@@ -1,10 +1,10 @@
-"""#2618 — review of MR !1137 (spec ams-w1-01-group-route): ``ams_use_case_route`` 1.2.1,
-W1-01 1.100.2. Each test is red on the 1.2.0 / 1.100.0 the branch first shipped.
+"""#2618 — review of MR !1137 (spec ams-w1-01-group-route): ``ams_use_case_route`` 1.2.2,
+W1-01 1.100.3. Each test is red on the 1.2.0 / 1.100.0 the branch first shipped.
 
 1. The routing note is for AMS / Monitor only. 1.2.0 filled ``route_note`` on a
    SUCCESSFUL route too (code ≠ keywords, code fallback, junk behind the code,
    unreadable code) and W1-01 appended it to the question sent to the requester.
-   1.2.1 gives the requester text its own column ``route_note_requester`` — only the
+   1.2.1+ gives the requester text its own column ``route_note_requester`` — only the
    1.1.0 sentence «Chưa chọn được quy trình …» — so the comment keeps the 1.99.0
    wording and a ticket already asked at 1.99.0 is not asked a second time.
 2. The group and the fallback code come from ONE token (the first readable one); a
@@ -175,15 +175,51 @@ def test_the_group_and_the_fallback_code_come_from_the_same_token(code):
     assert picked["use_case"] == "INC-12.1" and "mã kèm phần dư" in picked["route_note"]
 
 
-@pytest.mark.parametrize("code", ["INC-123.1", "sr021", "SR021", "INC-012.1", "inc_1234",
-                                  "INC-12" + chr(0xff13) + ".1"])  # a full-width third digit too
+@pytest.mark.parametrize("code", ["INC-123.1", "INC-0123.1", "inc_1234", "INC-120.1",
+                                  "INC-12" + chr(0xff13) + ".1",  # a full-width third digit too
+                                  "sr021", "SR021", "INC-012"])    # zero-padded, no sub part
 def test_a_third_digit_is_not_a_group(code):
-    """1.2.0: «INC-123.1» ⇒ group INC-12, «sr021» ⇒ SR-21. A three-digit run is not a code."""
+    """1.2.0: «INC-123.1» ⇒ group INC-12, «sr021» ⇒ SR-21. A third NON-ZERO digit is never
+    cut off (owner 07/12). A zero-padded three-digit run WITHOUT a sub part («sr021»,
+    «INC-012») is not read either: it may be a code written without its dot (SR-02.1)."""
     got = _derived("FADS-1", TOPUP, code)
     assert (got["use_case_group"], got["use_case_code_norm"]) == ("", "")
     assert got["use_case"] == "INC-12.1"       # whole-table scoring, as for any unreadable code
     assert f"Mã trên ticket ({code}) không đọc được" in got["route_note"]
     assert _derived("FADS-1", NOTHING, code)["use_case"] == ""
+
+
+@pytest.mark.parametrize(("code", "group", "norm", "want"), [
+    ("INC-012.1", "INC-12", "INC-12.1", "INC-12.1"),
+    ("INC-0012.01", "INC-12", "INC-12.1", "INC-12.1"),
+    ("SR-24.001", "SR-24", "SR-24.1", "SR-24.01"),
+    ("SR-024.01", "SR-24", "SR-24.1", "SR-24.01"),
+    ("inc_002.02", "INC-02", "INC-02.2", "INC-02.2"),
+])
+def test_leading_zeros_are_dropped_before_the_two_digit_limit(code, group, norm, want):
+    """Owner 07/12 (replaces AD-7 of the first review round, where «INC-012.1» / «SR-24.001»
+    stopped being read): zeros in front of either part are padding — the limit of two digits
+    applies to what is left."""
+    assert want in {r["use_case"] for r in _routes()}
+    got = _derived("FADS-1", NOTHING, code)
+    assert (got["use_case_group"], got["use_case_code_norm"]) == (group, norm)
+    assert (got["use_case"], got["uc_code_extra"]) == (want, 0)
+
+
+@pytest.mark.parametrize(("code", "group", "norm"), [
+    ("SR021.1", "SR-21", "SR-21.1"),      # zero-padded run + a sub part reads as the group
+    ("INC012.1", "INC-12", "INC-12.1"),   # … with or without a separator after the prefix
+    ("INC-012.123", "INC-12", ""),        # padded group, unreadable sub part: the group only
+    ("INC-12.010", "INC-12", "INC-12.10"),
+    ("INC-000.1", "INC-00", "INC-00.1"),
+    ("INC-012.1 SR-05.1", "INC-12", "INC-12.1"),   # the first readable token is the padded one
+    ("INC-012 / INC-13.1", "INC-13", "INC-13.1"),  # an unreadable head: the next token is read
+])
+def test_edges_of_the_leading_zero_rule_are_pinned(code, group, norm):
+    """What the rule gives on inputs the owner's examples do not decide (spec AD-10 lists
+    them as open points) — pinned so a later change of the rule is a visible decision."""
+    got = _derived("FADS-1", NOTHING, code)
+    assert (got["use_case_group"], got["use_case_code_norm"]) == (group, norm)
 
 
 def test_a_third_digit_in_the_sub_part_leaves_the_group_only():

@@ -49,8 +49,8 @@ def test_2578_pack_structure_versions_and_regex_bounds():
     auth = json.loads((ROOT / "services/runtime/workforce_seed/packs/authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
 
     assert kw_table["version"] == "1.37.0"
-    assert wf["version"] == "1.100.2" and wf["status"] == "published"  # #2618: W1-01 1.100.2 (s07a ghim route@1.2.1 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.1 của #2755)
-    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.100.2"  # #2618: W1-01 1.100.2 (s07a ghim route@1.2.1 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.1 của #2755)
+    assert wf["version"] == "1.100.3" and wf["status"] == "published"  # #2618: W1-01 1.100.3 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.1 của #2755)
+    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.100.3"  # #2618: W1-01 1.100.3 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.1 của #2755)
     assert auth["workflows"]["wf_ams_w1_01"]["status"] == "published"
 
     rows = kw_table["rows"]
