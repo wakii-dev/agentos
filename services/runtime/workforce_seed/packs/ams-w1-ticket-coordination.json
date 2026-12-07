@@ -7121,7 +7121,7 @@
                 },
                 {
                   "as": "ask_body",
-                  "expr": "('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề' + ((' (' + col['summary_codes_text'] + ')') if col['summary_codes_text'] != '' else '') + ' và Description' + ((' (' + col['desc_codes_text'] + ')') if col['desc_codes_text'] != '' else ' ') + ', nhờ anh/ chị kiểm tra lại' + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_asks'], '; ') + '.') if len(col['mismatch_other_asks']) > 0 else '')) if num(map_value('order_mismatch', col, 0)) == 1 else (('Dear anh/chị' + ((' ' + col['dear_who']) if col['dear_who'] != '' else '') + ', ' + col['ask_text'] + '.') if col['ask_style'] == 'dear' else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '.\\nĐể xử lý tiếp, nhờ anh/chị bổ sung thêm thông tin ' + col['ask_text'] + cell_text(col['route_note'])) if (col['ask_style'] == 'dear_ams' and col['ask_text'] == 'User thao tác, ví dụ User: baobtg') else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])) if col['ask_style'] == 'dear_ams' else (cell_text(col['mention']) + 'AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])))))"
+                  "expr": "('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề' + ((' (' + col['summary_codes_text'] + ')') if col['summary_codes_text'] != '' else '') + ' và Description' + ((' (' + col['desc_codes_text'] + ')') if col['desc_codes_text'] != '' else ('' if len(col['mismatch_other_asks']) > 0 else ' ')) + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_asks'], '; ') + '.') if len(col['mismatch_other_asks']) > 0 else ', nhờ anh/ chị kiểm tra lại')) if num(map_value('order_mismatch', col, 0)) == 1 else (('Dear anh/chị' + ((' ' + col['dear_who']) if col['dear_who'] != '' else '') + ', ' + col['ask_text'] + '.') if col['ask_style'] == 'dear' else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '.\\nĐể xử lý tiếp, nhờ anh/chị bổ sung thêm thông tin ' + col['ask_text'] + cell_text(col['route_note'])) if (col['ask_style'] == 'dear_ams' and col['ask_text'] == 'User thao tác, ví dụ User: baobtg') else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])) if col['ask_style'] == 'dear_ams' else (cell_text(col['mention']) + 'AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])))))"
                 },
                 {
                   "as": "ask_reporter",
@@ -7951,7 +7951,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.99.0"
+      "version": "1.99.1"
     },
     {
       "data_classes": [
