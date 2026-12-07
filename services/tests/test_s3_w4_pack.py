@@ -27,7 +27,7 @@ OVERLAY = PACKS / "authoring" / PACK_FILE
 WF = "wf_ams_inc_18_1"
 HELD = ("wf_ams_inc_02_1", "wf_ams_inc_02_2", "wf_ams_inc_02_3", "wf_ams_inc_04_1",
         "wf_ams_inc_04_2", "wf_ams_inc_09_1")  # #2025: INC-06.1 moved to W2
-SEED_PUBLISHED = ("wf_ams_inc_02_1", "wf_ams_inc_02_3")  # published by the seed itself (EKS 2026-11-29: INC-02.2 is not — it takes the bind path)
+SEED_PUBLISHED = ("wf_ams_inc_02_1", "wf_ams_inc_02_3", "wf_ams_inc_18_1")  # published by the seed itself (EKS 2026-11-29: INC-02.2 is not — it takes the bind path). #2307: since the POS read moved onto ict-order-read in library-ict-sales (installed above), every INC-18.1 skill resolves and the seed publishes it — at merge-base mcp_pos_get_order was missing so it stayed 'tested'.
 AUTHOR_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs", "for_each"}
 #: #2307 (spec ams-inc-18-1-aegis AD-25 / AD-29): INC-18.1 1.2.0 pins the HARD snapshot read (1.0.0, keeps
 #: awaiting_login) and retitles its reads (Monitor identity), like INC-12.1 in test_s1_w3_pack
