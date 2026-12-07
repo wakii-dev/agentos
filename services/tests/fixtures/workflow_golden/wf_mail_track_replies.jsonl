@@ -1,2 +1,2 @@
-{"golden_config": {"pack_id": "mail-worker", "workflow_id": "wf_mail_track_replies", "synthetic": true, "timezone": "Asia/Ho_Chi_Minh", "mock_servers": {"mail": "default"}, "users": {"requester": {"roles": ["user"]}, "approver": {"roles": ["ams.approver"]}}}}
+{"golden_config": {"pack_id": "mail-worker", "workflow_id": "wf_mail_track_replies", "synthetic": true, "timezone": "Asia/Ho_Chi_Minh", "mock_servers": {"mail-replies": "default"}, "users": {"requester": {"roles": ["user"]}, "approver": {"roles": ["ams.approver"]}}}}
 {"id": "nothing_pending", "as_user": "requester", "inputs": {}, "expect": {"status": "succeeded", "decisions": {"outputs.track.delivered": 0}}}

@@ -77,12 +77,12 @@
 <body>
 <main class="wrap">
 <h1>DW Mail — Gửi mail và theo dõi phản hồi</h1>
-<p class="sub">Đặc tả triển khai cho hai flow dùng chung · AMS W7 là use case đầu tiên</p>
+<p class="sub">Đặc tả triển khai cho hai flow dùng chung · Kiểm thử độc lập với UC nghiệp vụ</p>
 
 <h2>Phạm vi</h2>
 <section class="card">
   <p>UC cấu hình <b>Chờ phản hồi</b> ở từng bước dùng skill Gửi mail. Khi bật, mỗi mail đã gửi được xác nhận có một mục theo dõi riêng, kể cả khi nhiều mail do cùng một flow hoặc cùng một lượt chạy gửi. Flow theo dõi chạy chung theo lịch và bàn giao từng kết quả về đúng hồ sơ UC.</p>
-  <p>Tài liệu này cụ thể hóa phần workflow trong <a href="https://git2.fptshop.com.vn/frt-public-projects/aix-bo/agentos/-/merge_requests/1080/diffs">spec mail worker của MR !1080</a>. Quy tắc duyệt email thuộc flow nhận kết quả của W7. DW Mail trả trạng thái giao nhận và tham chiếu nội dung.</p>
+  <p>Tài liệu này cụ thể hóa phần workflow trong <a href="https://git2.fptshop.com.vn/frt-public-projects/aix-bo/agentos/-/merge_requests/1080/diffs">spec mail worker của MR !1080</a>. Quy tắc xử lý nội dung thuộc flow nhận kết quả của UC. DW Mail trả trạng thái giao nhận và tham chiếu nội dung.</p>
 </section>
 
 <h2>1. Gửi mail — <code>wf_mail_send</code></h2>
@@ -134,21 +134,24 @@
     <li>Mỗi mục chờ lưu tham chiếu hộp thư, ID thư Graph, Internet Message-ID của thư gốc, ID thread, danh sách To, thời điểm gửi, hạn chờ, lịch quét kế tiếp và thông tin định tuyến về UC. Sau khi chốt, lưu kết quả, trạng thái bàn giao và số lần thử lại.</li>
     <li>Giới hạn truy cập bản ghi và <code>reply_ref</code> theo tenant và UC đích. Log chỉ ghi khóa nghiệp vụ, trạng thái, số lần thử và mã lỗi. Áp dụng chính sách lưu giữ của nền tảng cho nội dung phản hồi, bản ghi chờ và khóa chống trùng.</li>
     <li><a href="../../services/runtime/workforce_seed/packs/library-mail.json">Library Mail</a> hiện trả <code>message_id</code> khi gửi. Trước khi nối live cần mở rộng hợp đồng MCP và mock để xác nhận trạng thái gửi, lấy các ID ghép thư, đọc header reply, phân trang và trả nội dung bằng tham chiếu.</li>
-    <li>V1 khai báo đích nhận của W7 trong <code>allowed_targets</code> của bước hand-off bên Mail. Kiểm cả lúc nhận yêu cầu gửi và lúc bàn giao theo <a href="../../services/runtime/activities/handoff.py">cơ chế hand-off hiện có</a>.</li>
+    <li>V1 khai báo đích thử <code>wf_mail_test_result</code> trong <code>allowed_targets</code> của bước hand-off bên Mail. Kiểm cả lúc nhận yêu cầu gửi và lúc bàn giao theo <a href="../../services/runtime/activities/handoff.py">cơ chế hand-off hiện có</a>.</li>
   </ul>
 </section>
 
-<h2>AMS W7</h2>
+<h2>Cấu hình môi trường CI</h2>
 <section class="card">
-  <p>Sau khi phiếu AMS được duyệt, bước gửi thư xin duyệt bật chờ với hạn 3 ngày và đích là flow nhận kết quả của W7. Khi nhận <code>replied</code>, W7 phân loại nội dung theo quy tắc của UC. Đồng ý chuyển W1-02, từ chối chuyển W1-04, nội dung mơ hồ hoặc <code>timeout</code> chuyển “Cần xử lý”. Thư thông báo hoàn tất dùng cùng flow gửi với cờ tắt.</p>
-  <p>Trước khi nối W7 với hộp thư thật, xác minh nguồn email người confirm. Khi thiếu địa chỉ, W7 đưa hồ sơ về “Cần xử lý” trước khi gọi gửi.</p>
+  <ul>
+    <li><b>AgentOS</b> giữ thông tin Microsoft Graph. Secret bootstrap <code>agentos-infra/agentos-dev-eks-bootstrap</code> chứa <code>m365_oshin_mailbox</code>, <code>m365_oshin_tenant_id</code>, <code>m365_oshin_client_id</code>, <code>m365_oshin_client_secret</code> và <code>m365_oshin_refresh_token</code>. Service Mail MCP cần đọc cấu hình được chiếu vào namespace chạy và ghi refresh token xoay vòng vào Secret riêng.</li>
+    <li><b>Aegis</b> giữ hai khóa xác thực gateway → Mail MCP, <code>TOOL_KEY_MAIL</code> và <code>TOOL_KEY_MAIL_REPLIES</code>, trong Secret <code>ai-runtime/frt-ai-runtime</code>. Phía AgentOS giữ bản tương ứng để provider xác thực bearer trên từng endpoint. AgentOS runtime gọi Aegis bằng service identity <code>client_credentials</code> theo tenant và use case.</li>
+    <li><b>Hai quyền riêng</b> qua Aegis. <code>/mcp/mail</code> cho phép gửi và đối soát kết quả gửi. <code>/mcp/mail-replies</code> cho phép quét reply. Cấp theo use case và dùng một đích thử có hợp đồng callback phù hợp nếu bật chờ.</li>
+  </ul>
 </section>
 
 <h2>Trạng thái triển khai</h2>
 <section class="card">
   <p>Pack <code>mail-worker</code> khai báo hai flow ở trạng thái <code>tested</code>. Luồng gửi dùng nhánh đã duyệt của workflow. Luồng nhận khai lịch 15 phút và chỉ được nền tảng kích hoạt lịch khi publish.</p>
   <p>Hợp đồng MCP gồm <code>send_tracked_mail</code>, <code>get_mail_dispatch</code> và <code>list_mail_replies</code>. Provider phải gắn mã gửi vào draft bền vững trước khi submit và giữ cùng mã trong thư đã gửi để đối soát. Trạng thái chưa rõ được giữ để đối soát và cần can thiệp nếu provider không thể kết luận. Giới hạn thời gian chờ của bản triển khai đầu là 31 ngày.</p>
-  <p>Cần nối provider Graph live, cấp Aegis, triển khai flow nhận kết quả W7 theo đích <code>wf_ams_w7_mail_result</code> và chạy E2E trước khi publish.</p>
+  <p>Cần nối provider Graph live, cấp Aegis, triển khai đích nhận kết quả thử <code>wf_mail_test_result</code> và chạy E2E trước khi publish.</p>
 </section>
 
 <h2>Tiêu chí nghiệm thu</h2>
@@ -159,7 +162,7 @@
     <li>Retry đồng thời cùng khóa chỉ thực hiện một lần gửi logic. Mất phản hồi khi gửi và lỗi lưu sau khi gửi đều khôi phục qua đối soát.</li>
     <li>Reply đến đúng hạn giữa hai lượt quét vẫn được nhận. Mailbox lỗi hoặc còn trang chưa đọc thì chưa chốt timeout.</li>
     <li>Hai lượt quét chồng nhau chốt một kết quả. Bàn giao thất bại rồi retry giữ nguyên payload. UC nhận lại cùng kết quả chỉ chạy nhánh nghiệp vụ một lần.</li>
-    <li>Golden chạy qua mock cho hai flow và các nhánh W7. Sau khi kiểm hợp đồng MCP và pack lint, chạy E2E trên EKS dev bằng ticket thử để kiểm ghép reply, timeout và bàn giao.</li>
+    <li>Golden chạy qua mock cho hai flow. Sau khi kiểm hợp đồng MCP và pack lint, chạy E2E trên EKS dev bằng ticket thử để kiểm ghép reply, timeout và bàn giao.</li>
   </ul>
 </section>
 </main>

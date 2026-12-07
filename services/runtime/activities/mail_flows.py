@@ -35,7 +35,8 @@ def _scope(ctx: dict) -> tuple[Any, str, str]:
 
 
 async def _tool(ctx: dict, tenant: str, tool: str, args: dict, *, write: bool = False) -> dict:
-    return await mcp_call(ctx, server="mail", tool=tool, arguments=args, _tenant_id=tenant,
+    server = "mail-replies" if tool == "list_mail_replies" else "mail"
+    return await mcp_call(ctx, server=server, tool=tool, arguments=args, _tenant_id=tenant,
                           step_id=ctx.get("task_id") or "mail", idempotency="none",
                           compiled_effects="write" if write else "read")
 

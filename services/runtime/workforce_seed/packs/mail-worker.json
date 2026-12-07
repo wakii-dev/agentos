@@ -1,7 +1,7 @@
 {
   "schema": 2,
   "pack_id": "mail-worker",
-  "pack_version": "1.0.0",
+  "pack_version": "1.0.1",
   "requested_by": "110199",
   "deployment": {
     "kind": "ho_shared",
@@ -15,7 +15,7 @@
     "display_name": "An Điều Phối Thư",
     "owner_sub": "110199",
     "status": "active",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "visibility": "tenant",
     "workplace": "cluster",
     "delegation_level": 2
@@ -24,7 +24,7 @@
     {
       "id": "wf_mail_send",
       "name": "Gửi mail",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "status": "tested",
       "triggers": [],
       "definition": {
@@ -48,7 +48,7 @@
               "inputs": {
                 "mail": "${mail}",
                 "allowed_targets": [
-                  "wf_ams_w7_mail_result"
+                  "wf_mail_test_result"
                 ]
               }
             },
@@ -89,7 +89,7 @@
     {
       "id": "wf_mail_track_replies",
       "name": "Theo dõi phản hồi mail",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "status": "tested",
       "triggers": [
         {
@@ -110,7 +110,7 @@
             "activity": "mail_track_replies",
             "inputs": {
               "allowed_targets": [
-                "wf_ams_w7_mail_result"
+                "wf_mail_test_result"
               ]
             }
           }
@@ -153,7 +153,17 @@
       "delegation_level": "L2",
       "allow_tools": [
         "send_tracked_mail",
-        "get_mail_dispatch",
+        "get_mail_dispatch"
+      ]
+    },
+    {
+      "server_key": "mail-replies",
+      "display_name": "Outlook / Phản hồi thư",
+      "transport": "aegis",
+      "aegis_server": "mail-replies",
+      "token_strategy": "client_credentials",
+      "delegation_level": "L0",
+      "allow_tools": [
         "list_mail_replies"
       ]
     }

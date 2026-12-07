@@ -64,4 +64,6 @@ async def test_incomplete_scan_cannot_return_timeout(monkeypatch):
 
 def test_mock_dispatch_and_tracking_tools_are_registered():
     names = {tool["name"] for tool in load_fixture("mail")["tools"]}
-    assert {"send_tracked_mail", "get_mail_dispatch", "list_mail_replies"} <= names
+    assert {"send_tracked_mail", "get_mail_dispatch"} <= names
+    assert "list_mail_replies" not in names
+    assert [tool["name"] for tool in load_fixture("mail-replies")["tools"]] == ["list_mail_replies"]
