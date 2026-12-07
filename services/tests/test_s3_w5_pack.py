@@ -97,7 +97,7 @@ def test_only_author_data_differs_from_the_generator_draft():
     # #2652: so is SR-18.1 2.0.0 (test_ams_2652_sr181_pack.py)
     # #2724: so is SR-01.1 2.0.0 (test_ams_2724_sr011_pack.py)
     # #2746: so is SR-01.2 2.0.0 (test_ams_2746_sr012_pack.py)
-    # #2731: and SR-14.1 2.0.0 (test_ams_2731_sr141_pack.py)
+    # #2731: and SR-14.1 2.0.0 (2.0.1 #2773) (test_ams_2731_sr141_pack.py)
     replaced = {"wf_ams_sr_15_1", "wf_ams_sr_18_1", "wf_ams_sr_01_1", "wf_ams_sr_01_2", "wf_ams_sr_14_1"}
     for wf_id in (i for i in _ids() if i not in fragments | replaced):
         src = _wf(draft, wf_id)["definition"]["steps"]

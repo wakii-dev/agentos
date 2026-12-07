@@ -62,7 +62,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _load(PACKS / "authoring/fragments/wf_ams_sr_14_1.json")["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.0.0" and shipped["status"] == "published"
+    assert shipped["version"] == "2.0.1"  # #2773: jira-requester-read runner_pat and shipped["status"] == "published"
     assert [s["id"] for s in shipped["definition"]["steps"]] == STEPS
     assert shipped["definition"]["steps"] == frag["definition"]["steps"]
 
@@ -79,8 +79,11 @@ def test_read_only_no_llm_no_approval_one_hand_off_to_w1_02():
 def test_every_customer_read_is_as_the_monitor_with_the_three_aegis_tools():
     steps = _steps()
     strat = _wf()["definition"]["mcp_server_strategies"]
-    assert strat == {"jira-requester-read": "skill_owner_secret", "vac-person-lookup": "item_actor_sso",
-                     "vac-injection-history-read": "item_actor_sso"}
+    # #2773: the ticket is read with the runner's PAT (server default runner_pat, as SR-01.2 #2746 / SR-22.1)
+    assert strat == {"vac-person-lookup": "item_actor_sso", "vac-injection-history-read": "item_actor_sso"}
+    pack = json.loads((PACKS / "ams-w5-customer-vaccination-data.json").read_text("utf-8"))
+    jira = next(s for s in pack["mcp_servers"] if s["server_key"] == "jira-requester-read")
+    assert jira["token_strategy"] == "runner_pat"
     for sid, skill in (("s01a_get_person_by_lcv", "mcp_vac_person_lookup_get_vaccine_person_by_lcv_id"),
                        ("s01b_get_schedules", "mcp_vac_injection_history_read_get_injection_schedules"),
                        ("s01d_get_history", "mcp_vac_injection_history_read_list_injection_history")):

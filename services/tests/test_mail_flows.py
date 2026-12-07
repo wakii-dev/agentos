@@ -167,6 +167,24 @@ async def test_send_stores_result_and_a_rerun_returns_it_without_calling(pg_stor
 
 
 @pytest.mark.asyncio
+async def test_send_passes_cc_from_the_use_case(pg_store, monkeypatch):
+    ctx = _seed_run(pg_store)
+    seen = []
+
+    async def tool(ctx, tenant, name, args, *, write=False):
+        seen.append(args)
+        return SENT_META
+    monkeypatch.setattr(mail_flows, "_tool", tool)
+    await mail_flows.send_mail(ctx, mail={**MAIL, "cc": ["cc@example.invalid"]},
+                               allowed_targets=[])
+    assert seen[0]["cc"] == ["cc@example.invalid"] and set(seen[0]) >= {"to", "cc"}
+
+@pytest.mark.parametrize("cc", ["cc@example.invalid", [""], [1]])
+def test_invalid_cc_fails_loud(cc):
+    with pytest.raises(mail_flows.ApplicationError, match="cc"):
+        mail_flows._validate({**MAIL, "cc": cc}, [], TENANT)
+
+@pytest.mark.asyncio
 async def test_same_request_id_with_other_input_is_refused(pg_store, monkeypatch):
     ctx = _seed_run(pg_store)
     tool, _ = _fake_tool(send_tracked_mail=SENT_META)
