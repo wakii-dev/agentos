@@ -352,3 +352,138 @@ def validate_schedule_addresses(values: Sequence[Any]) -> tuple[str, ...]:
     if len(addrs) > MAX_SCHEDULE_ADDRESSES:
         raise M365InputError(f"more than {MAX_SCHEDULE_ADDRESSES} addresses")
     return addrs
+
+
+# ── mail dispatch (spec mail-worker R-15, R-16, T-2) ────────────────────────
+
+#: Graph accepts inline ``fileAttachment`` items only while the whole request stays
+#: under ~4 MB; base64 inflates by 4/3, so raw bytes are capped at 3 MiB in total.
+MAX_INLINE_ATTACHMENT_BYTES = 3 * 1024 * 1024
+MAX_ATTACHMENTS = 10
+MAX_DISPATCH_ID_CHARS = 200
+DISPATCH_STATUSES = ("sent", "failed", "pending", "not_found")
+
+
+@dataclass(frozen=True)
+class DraftAttachment:
+    name: str
+    content_type: str
+    content: bytes = field(repr=False)
+
+    def __post_init__(self) -> None:
+        name = str(self.name or "").strip()
+        if not name or len(name) > 255 or any(c in name for c in "/\\\r\n"):
+            raise M365InputError("attachment name must be a plain file name")
+        if not str(self.content_type or "").strip():
+            raise M365InputError("attachment content_type is required")
+        if not isinstance(self.content, (bytes, bytearray)):
+            raise M365InputError("attachment content must be bytes")
+        object.__setattr__(self, "name", name)
+        object.__setattr__(self, "content", bytes(self.content))
+
+
+@dataclass(frozen=True)
+class DraftRequest:
+    """A tracked message: saved as a draft tagged with ``dispatch_id``, then sent."""
+
+    dispatch_id: str
+    to: tuple[str, ...]
+    subject: str
+    body: str
+    cc: tuple[str, ...] = ()
+    content_type: str = "html"
+    attachments: tuple[DraftAttachment, ...] = ()
+
+    def __post_init__(self) -> None:
+        did = str(self.dispatch_id or "").strip()
+        if not did or len(did) > MAX_DISPATCH_ID_CHARS:
+            raise M365InputError(
+                f"dispatch_id must be 1..{MAX_DISPATCH_ID_CHARS} characters")
+        # Reuse OutgoingMail's recipient / subject / body / content_type rules.
+        base = OutgoingMail(to=self.to, subject=self.subject, body=self.body, cc=self.cc,
+                            content_type=self.content_type)
+        atts = tuple(a if isinstance(a, DraftAttachment) else DraftAttachment(*a)
+                     for a in self.attachments or ())
+        if len(atts) > MAX_ATTACHMENTS:
+            raise M365InputError(f"more than {MAX_ATTACHMENTS} attachments")
+        if sum(len(a.content) for a in atts) > MAX_INLINE_ATTACHMENT_BYTES:
+            raise M365InputError(
+                f"attachments exceed {MAX_INLINE_ATTACHMENT_BYTES} bytes in total")
+        object.__setattr__(self, "dispatch_id", did)
+        object.__setattr__(self, "to", base.to)
+        object.__setattr__(self, "cc", base.cc)
+        object.__setattr__(self, "subject", base.subject)
+        object.__setattr__(self, "body", base.body)
+        object.__setattr__(self, "attachments", atts)
+
+
+@dataclass(frozen=True)
+class DispatchResult:
+    """State of one dispatch, derived from the mailbox (no ledger of our own)."""
+
+    status: str
+    message_id: str = ""
+    conversation_id: str = ""
+    internet_message_id: str = ""
+    sent_at: str = ""
+
+    def __post_init__(self) -> None:
+        if self.status not in DISPATCH_STATUSES:
+            raise M365InputError(f"status must be one of {DISPATCH_STATUSES}")
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"status": self.status}
+        for key in ("message_id", "conversation_id", "internet_message_id", "sent_at"):
+            if getattr(self, key):
+                out[key] = getattr(self, key)
+        return out
+
+
+_AUTO_PRECEDENCE = frozenset({"bulk", "auto_reply", "junk", "list"})
+
+
+def _header_map(headers: Any) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for h in headers or ():
+        if isinstance(h, Mapping) and h.get("name"):
+            out.setdefault(str(h["name"]).lower(), str(h.get("value") or ""))
+    return out
+
+
+def _message_ids(value: str) -> tuple[str, ...]:
+    return tuple(re.findall(r"<[^<>\s]+>", value or ""))
+
+
+@dataclass(frozen=True)
+class ReplyMessage:
+    id: str
+    sender: str = ""
+    received_at: str = ""
+    in_reply_to: str = ""
+    references: tuple[str, ...] = ()
+    automatic: bool = False
+    internet_message_id: str = ""
+    body: str = field(default="", repr=False)
+    body_content_type: str = ""
+
+    @staticmethod
+    def from_graph(obj: Mapping[str, Any]) -> "ReplyMessage":
+        sender = ((obj.get("from") or {}).get("emailAddress") or {}).get("address", "")
+        hdrs = _header_map(obj.get("internetMessageHeaders"))
+        auto_sub = hdrs.get("auto-submitted", "").strip().lower()
+        automatic = (bool(auto_sub) and auto_sub != "no") or (
+            hdrs.get("precedence", "").strip().lower() in _AUTO_PRECEDENCE) or (
+            "x-autoreply" in hdrs)
+        in_reply = _message_ids(hdrs.get("in-reply-to", ""))
+        body = obj.get("uniqueBody") or obj.get("body") or {}
+        return ReplyMessage(
+            id=str(obj.get("id") or ""),
+            sender=str(sender or ""),
+            received_at=str(obj.get("receivedDateTime") or ""),
+            in_reply_to=in_reply[0] if in_reply else "",
+            references=_message_ids(hdrs.get("references", "")),
+            automatic=automatic,
+            internet_message_id=str(obj.get("internetMessageId") or ""),
+            body=str(body.get("content") or ""),
+            body_content_type=str(body.get("contentType") or "").lower(),
+        )
