@@ -432,9 +432,7 @@ def test_w102_spec_match_field_matrix(case_name, s02a_over, s05cx_over, want_ass
 
 
 def test_w102_1_55_1_exact_comment_and_posted_dup_values_on_spec_match():
-    bare_uc = "\n\nKết luận không cần chuyển đội dự án: giao AMS (Monitor) theo dõi, giữ nguyên trạng thái ticket."
     bare_uc_key = "ket luan khong can chuyen doi du an: giao ams (monitor) theo doi, giu nguyen trang thai ticket."
-    bare_post_uc = "\n\nKết luận không cần chuyển đội dự án: giữ nguyên Assignee hiện tại và trạng thái ticket."
 
     for is_empty_both in (False, True):
         s03d = _exec_derive(STEPS["s03d_ticket_note"]["params"], _base_s03d_row(
@@ -457,11 +455,11 @@ def test_w102_1_55_1_exact_comment_and_posted_dup_values_on_spec_match():
 
         hi = _resolve_s03f(s03d)
         res_v1 = _eval_w102_chain({**hi, "ticket_note": ""}, s02a_issue=_valid_issue())
-        assert res_v1["s04e"]["base_body"] == "" and res_v1["s04e"]["body_key"] == bare_uc_key
+        assert res_v1["s04e"]["base_body"] == "" and res_v1["s04e"]["body_key"] == ""  # #2774: no generic note
 
         res = _eval_w102_chain(hi, s02a_issue=_valid_issue())
         assert res["s02e"]["ticket_note_block"] == "\n\n" + tn
-        assert res["s04e"]["base_body"] == tn and res["s04e"]["comment_body"] == tn + bare_uc
+        assert res["s04e"]["base_body"] == tn and res["s04e"]["comment_body"] == tn  # #2774: note stays on AgentOS
         assert res["s04e"]["body_key"] != bare_uc_key and "00907960" in res["s04e"]["body_key"]
         assert res["s05cz"]["override_comment"] is None and res["s05cz"]["posted_dup"] is False
         assert res["guards"]["s06kb_comment"] is False
@@ -469,7 +467,7 @@ def test_w102_1_55_1_exact_comment_and_posted_dup_values_on_spec_match():
         res_drop = _eval_w102_chain(
             hi, s02a_issue=_valid_issue(), s05cx_issue=_valid_issue(assignee_name="dev.moi02", assignee="Dev Moi")
         )
-        assert res_drop["s05cz"]["override_comment"] == tn + bare_post_uc
+        assert res_drop["s05cz"]["override_comment"] == tn  # #2774: no post_uc_note on Jira
         assert res_drop["s05cz"]["posted_dup"] is False
 
 

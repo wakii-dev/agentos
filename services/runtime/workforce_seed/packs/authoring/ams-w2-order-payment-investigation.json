@@ -1,5 +1,7 @@
 {
   "_comment": [
+    "#2774 (2026-12-07): ams_w2_conclusions 1.51.0 — INC-06.1 carrier_match có PL1.1 team shipment (vẫn chuyển dự án khi khớp, TADS-68356).",
+    "#2774 (2026-12-07): pack 0.7.34 — INC-19.1 2.12.0 tên ảnh tóm tắt theo dữ liệu đơn (không gắn trùng), comment chuyển đội chỉ nêu đơn được chuyển.",
     "#2752 (2026-12-07): pack 0.7.33 — chữ ảnh bằng chứng INC-06.1 2.7.1 / INC-19.1 2.11.1, tên hiển thị lc-carrier-status-read ngắn.",
     "#2768 (2026-12-07): pack 0.7.31 — wf_ams_inc_06_1 2.7.0 comment Jira ngắn (TADS-68350).",
     "#2756 (SR-20.1 «Cung cấp file KEY phần mềm», FADS, spec ams-sr-20-1-software-key, B duyệt 2026-12-07): wf_ams_sr_20_1 1.0.0 (fragment, include_workflows, chỉ fptshop) — đọc ticket, cổng ams_required_fields SR-20.1 (mã đơn, mã sản phẩm, số lượng key, xác nhận), getOrderCheckSnapshot MỘT lần bằng SSO của Monitor, so từng mã sản phẩm trên lines[] (có trên đơn, đúng số lượng, đơn Completed), MỘT bàn giao WF-W1-02 (mọi mã đạt ⇒ PL ICT5 + Epic FADS-3347 + comment nhờ xuất key sau khi AMS duyệt; chưa đạt ⇒ một phản hồi gộp; không thấy đơn ⇒ thẻ cần tra POS, không PL). Không bảng W2 nào đổi. Pack 0.7.29 → 0.7.30. Lượt 4: wf_ams_sr_20_1 1.1.0 đọc PL / Epic từ ams_w2_conclusions 1.50.0 (+1 dòng SR-20.1 · FADS · all_passed → ICT5 · FADS-3347) bằng bước table_lookup như SR-23.1.",
@@ -166,7 +168,7 @@
       "#2704 (2026-12-03, AMS chị Ngân): wf_ams_inc_19_1 2.10.0 + pack 0.7.28 + ams_w2_conclusions 1.49.0 — s00b_ticket_facts: ask_at = comment hỏi chứng từ gần nhất của AgentOS (đứng tên Monitor), proof_files = tệp Reporter đính SAU ask_at (AgentOS không đọc nội dung), proof / proof_text, first_check_date (ngày comment «Kiểm N đơn» đầu tiên của Monitor). s03a: no_payment thêm proof == 0; luật mới proof_received (proof == 1) → PL1.1 team Payment, Epic TADS-2778 (dòng bảng giống no_refund_line). s03c: dòng đơn «Reporter đã gửi chứng từ thanh toán (ảnh <tệp lúc giờ>). Nhờ team Payment đối soát giao dịch và tạo phiếu chi hoàn cọc cho đơn <mã> — nhờ [~PIC]»; handoff W1-02 1.57.0: start_on_conclusion = first_check_date hoặc 'today' ⇒ Start Date = ngày AgentOS kiểm lần đầu (ghi lại mỗi lượt vẫn cùng ngày); reject_asks_reporter + proof_note khi có proof_received ⇒ phiếu kết luận hiện tệp + giờ, AMS từ chối ⇒ comment hỏi lại Reporter theo lý do."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.33",
+    "pack_version": "0.7.34",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -269,7 +271,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.50.0",
+        "version": "1.51.0",
         "columns": [
           {
             "name": "team",
@@ -1389,10 +1391,10 @@
             "use_case": "INC-06.1",
             "project": "TADS",
             "conclusion": "carrier_match",
-            "pl": null,
+            "pl": "PL1.1",
             "in_masterdata": false,
             "labels": [],
-            "team": null,
+            "team": "shipment",
             "priority": null,
             "assignee": null,
             "epic": "",
