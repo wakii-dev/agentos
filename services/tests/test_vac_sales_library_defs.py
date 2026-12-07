@@ -108,13 +108,14 @@ def _field_names(node):
 
 def test_the_pack_holds_the_published_definitions_and_is_synced_after_deploy():
     pack = load_pack(PACK_ID)
-    assert (pack["pack_version"], pack["deployment"]["kind"]) == ("1.5.0", "ho_shared")  # #2731 (1.5.0): + vac-injection-history-read (getInjectionSchedules, listInjectionHistory); #2652: + vac-person-lookup (getVaccinePersonByLcvId, #2652 bản 6); #2087: + vac-promotion-read; #2086: + vac-order-check-read
+    assert (pack["pack_version"], pack["deployment"]["kind"]) == ("1.6.0", "ho_shared")  # #2746 (1.6.0): + vac-person-lookup 1.1.0 (status V2); #2731 (1.5.0): + vac-injection-history-read (getInjectionSchedules, listInjectionHistory); #2652: + vac-person-lookup (getVaccinePersonByLcvId, #2652 bản 6); #2087: + vac-promotion-read; #2086: + vac-order-check-read
     assert [(e["skill_id"], e["version"]) for e in pack["skills"]] == [
         (SKILL_ID, "1.0.0"), ("mcp_vac_order_check_read_get_vaccine_order_check", "1.0.0"), ("mcp_vac_promotion_read_get_vaccine_promotion_by_code", "1.0.0"),
         ("mcp_vac_person_lookup_get_vaccine_person_by_lcv_id", "1.0.0"),
         ("mcp_vac_injection_history_read_get_injection_schedules", "1.0.0"),
         ("mcp_vac_injection_history_read_list_injection_history", "1.0.0"),
-        ("mcp_vac_person_lookup_by_phone_get_vaccine_person_by_phone", "1.0.0")]
+        ("mcp_vac_person_lookup_by_phone_get_vaccine_person_by_phone", "1.0.0"),
+        ("mcp_vac_person_lookup_get_vaccine_person_by_lcv_id", "1.1.0")]
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     assert PACK_ID in manifest["libraries"]
 

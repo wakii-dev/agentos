@@ -1,8 +1,9 @@
 {
   "pack_id": "library-vac-sales",
-  "pack_version": "1.5.0",
+  "pack_version": "1.6.0",
   "schema": 2,
   "_comment": [
+    "#2746 (SR-01.2 E2E CI 2026-12-07): 1.6.0 thêm mcp_vac_person_lookup_get_vaccine_person_by_lcv_id@1.1.0 (giữ nguyên 1.0.0 cho SR-18.1 / SR-14.1) — bổ sung output status (integer, EmmPersonStatus của PersonFullOuputDTOV2: 0 = UnVerify / 1 = Verified đang hoạt động, 2 = Inactive) vì DTO V2 thực tế trên CI không trả isActive.",
     "Shared skill-library definitions for the Long Châu vaccination (RSA VAC) sales reads served by aegis (spec ams-inc-11-1-aegis T-2; aegis MR !154, kong-routes/apis/vac-rsa-be-v2): vac-order-read (getVaccineOrderByTicket — the order of an examination ticket: status, amounts, its payment codes, payment methods, vaccine lines) and vac-order-check-read (getVaccineOrderCheck — the order by its code alone: who created / collected / completed it and when, employee codes per step; SR-02.1 VAC, aegis !220); vac-person-lookup (getVaccinePersonByLcvId — RSA Vaccine person lookup by LCV code, aegis MR !463: personId, lcvId, customerId, isHost, isActive, lastSyncTcqg, plus nationalVaccineCode which a follow-up aegis MR adds to the select; no name / phone / birthday / ID card / address / guardian; SR-18.1, spec ams-sr-18-1 R-12; PII class, a workflow using it declares customer_personal_data). The payment side of a payment code is mcp_lc_payment_read_get_payment_history@1.1.0 of library-lc, not redefined here. SR-02.2 VAC (#2087): vac-promotion-read (getVaccinePromotionByCode — the CURRENT configuration of a vaccine promotion by its code: dates, hours, shops, inputs / outputs; aegis vac-promotion-service).",
     "One definition = one tool = one job; skill_id = mcp_<server>_<tool> in snake case (SKILL_ID_RE is lowercase); tool contract = tools/mcp_mock/fixtures/vac-order-read.json (the aegis response.select). The snake-case inputs order_code / ticket_code map to the aegis camelCase arguments orderCode / ticketCode, like library-ict-sales.",
     "Read only (L0); auth lc-sso-user tenant lc ⇒ credential required = the caller's own SSO token (INC-11.1: the ticket Monitor's, ADR-0103 item_actor_sso). No customer / employee / accounting / screening field reaches AgentOS (cut at aegis; the person lookup vac-person-lookup returns only person keys, codes and flags); lines[] are vaccine names tied to an order ⇒ a workflow using this declares health_data (spec AD-9).",
@@ -757,6 +758,93 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:vac-person-lookup-by-phone.getVaccinePersonByPhone"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_vac_person_lookup_get_vaccine_person_by_lcv_id",
+      "version": "1.1.0",
+      "status": "published",
+      "mcp_server": "vac-person-lookup",
+      "tools": [
+        "getVaccinePersonByLcvId"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "lcv_id",
+          "description": "Mã LCV của khách trên ticket (LP + 7 đến 18 chữ số), viết liền, không dấu cách",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_vac_person_lookup_get_vaccine_person_by_lcv_id",
+        "name": "Tra khách tiêm chủng Long Châu theo mã LCV (aegis)",
+        "skill_type": "fetch",
+        "mission": "Tra một khách hàng tiêm chủng Long Châu (RSA VAC) theo mã LCV (LP + 7 đến 18 chữ số) qua aegis (vac-person-lookup, getVaccinePersonByLcvId). Trả khoá người (personId), mã LCV (lcvId), customerId, cờ chủ hộ (isHost), cờ hoạt động (isActive, có thể vắng ở DTO V2), trạng thái hồ sơ (status: 0 = UnVerify / 1 = Verified đang hoạt động, 2 = Inactive), lần đồng bộ TCQG gần nhất (lastSyncTcqg) và mã tiêm chủng quốc gia (nationalVaccineCode) — chỉ đọc; không có tên, số điện thoại, ngày sinh, số giấy tờ, địa chỉ hay người giám hộ. Không tìm thấy người với mã này ⇒ kết quả rỗng hoặc lỗi: mọi trường có thể vắng, nơi dùng phải đọc bằng ${ref?}.",
+        "inputs": [
+          {
+            "name": "lcv_id",
+            "type": "string",
+            "required": true,
+            "description": "Mã LCV của khách trên ticket (LP + 7 đến 18 chữ số), viết liền, không dấu cách"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "personId",
+            "type": "string"
+          },
+          {
+            "name": "lcvId",
+            "type": "string"
+          },
+          {
+            "name": "customerId",
+            "type": "string"
+          },
+          {
+            "name": "isHost",
+            "type": "boolean"
+          },
+          {
+            "name": "isActive",
+            "type": "boolean"
+          },
+          {
+            "name": "status",
+            "type": "integer"
+          },
+          {
+            "name": "lastSyncTcqg",
+            "type": "string"
+          },
+          {
+            "name": "nationalVaccineCode",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_vaccine_person_by_lcv_id",
+            "kind": "fetch",
+            "description": "Tra một khách hàng tiêm chủng Long Châu (RSA VAC) theo mã LCV (LP + 7 đến 18 chữ số) qua aegis (vac-person-lookup, getVaccinePersonByLcvId). Trả khoá người (personId), mã LCV (lcvId), customerId, cờ chủ hộ (isHost), cờ hoạt động (isActive, có thể vắng ở DTO V2), trạng thái hồ sơ (status: 0 = UnVerify / 1 = Verified đang hoạt động, 2 = Inactive), lần đồng bộ TCQG gần nhất (lastSyncTcqg) và mã tiêm chủng quốc gia (nationalVaccineCode) — chỉ đọc; không có tên, số điện thoại, ngày sinh, số giấy tờ, địa chỉ hay người giám hộ. Không tìm thấy người với mã này ⇒ kết quả rỗng hoặc lỗi: mọi trường có thể vắng, nơi dùng phải đọc bằng ${ref?}.",
+            "params": {
+              "source": "mcp",
+              "server": "vac-person-lookup",
+              "tool": "getVaccinePersonByLcvId",
+              "idempotency": "none",
+              "arguments": {
+                "lcvId": "${lcv_id}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:vac-person-lookup.getVaccinePersonByLcvId"
         }
       }
     }
