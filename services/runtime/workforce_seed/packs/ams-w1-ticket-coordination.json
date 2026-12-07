@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2771 (2026-12-07, vận hành TADS-68377 «phải bấm 2 lần duyệt»): W1-02 1.60.0 — s00_run_inputs.uc_unassigned coi assignee = Monitor của lượt (nhánh trả Monitor của SR-22.2 #2441, INC-13.1 #2433, INC-06.1) như kết luận không giao ai ⇒ đi làn kết luận s05c_conclusion_approval (tự duyệt được, ADR-0112) thay vì phiếu đầy đủ s05_approval. Assignee vẫn = Monitor (assignee_final lấy assignee của lượt); trạng thái giữ nguyên (confirmed_run sai). Không đổi use case; assignee là người khác (requester, người của PL) vẫn đi s05_approval như cũ.",
     "#2307 (2026-12-09, spec ams-inc-18-1-aegis nháp 13, POS đọc qua ict-order-read.getPosOrderStatus; ghép ci 1.96.1/1.40.0): W1-01 1.96.2 (trên ci 1.96.1) — ams_use_case_fields 1.41.0 (trên ci 1.40.0) thêm dòng FADS · INC-18.1 (assignee = monitor, monitor_only false, monitor_ams_required false, pl/epic trống — khuôn như FADS · INC-12.1). Không đổi bước nào của W1-01; route/keywords/allowed_targets INC-18.1 đã có trên ci.",
     "#2746 (SR-01.2 Monitor picker khuôn #2218 / SR-22.1): W1-01 1.96.1, ams_use_case_fields 1.40.0 — bật monitor_ams_required = true cho VADS · SR-01.2 để W1-01 truyền username Monitor (handoff_monitor) khớp ô chọn Monitor (AMS) bắt buộc trên wf_ams_sr_01_2 2.2.0.",
     "#2746 (SR-01.2 OQ-12 mô tả lỗi): W1-01 1.95.8, ams_required_fields 1.12.3 — thêm dòng description cho SR-01.2 (cùng chuẩn SR-02.1-VAC / SR-02.2-VAC, mở rộng bắt thêm form h3. của VADS như |h3. +_*Mô tả lỗi (Actual)*_+|…|): chỉ chặn khi ô Mô tả trống hoặc ticket chỉ có tiêu đề không có nội dung; ô Mô tả có nội dung (kể cả chỉ ghi mã LP/SĐT) vẫn cho qua.",
@@ -8388,7 +8389,7 @@
                 },
                 {
                   "as": "uc_unassigned",
-                  "expr": "bool(cell_text(col['handoff_parent'])) and not col['monitor_only_run'] and not col['fields_only_run'] and not col['assign_only_run'] and not col['team_handover'] and (col['pl_classify_run'] or (not cell_text(col['assignee']) and not col['labels_in']))"
+                  "expr": "bool(cell_text(col['handoff_parent'])) and not col['monitor_only_run'] and not col['fields_only_run'] and not col['assign_only_run'] and not col['team_handover'] and (col['pl_classify_run'] or ((not cell_text(col['assignee']) or cell_text(col['assignee']) == cell_text(map_value('monitor', col, ''))) and not col['labels_in']))"
                 },
                 {
                   "as": "confirmed_run",
@@ -11268,7 +11269,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.59.0"
+      "version": "1.60.0"
     },
     {
       "data_classes": [

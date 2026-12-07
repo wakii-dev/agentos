@@ -236,4 +236,4 @@ def test_versions_follow_the_changed_tables_and_workflows_in_both_pack_files():
         "ams_use_case_keywords": "1.35.0", "ams_use_case_fields": "1.42.0", "ams_reject_replies": "1.0.0"}
     auth = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
     assert _wf(W1_01)["version"] == auth["workflows"][W1_01]["version"] == "1.97.0"
-    assert _wf(W1_02)["version"] == auth["workflows"][W1_02]["version"] == "1.59.0"
+    assert _wf(W1_02)["version"] == auth["workflows"][W1_02]["version"] == "1.60.0"
