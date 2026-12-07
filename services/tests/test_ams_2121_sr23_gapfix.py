@@ -142,7 +142,9 @@ def _with_gate(wf_id: str, row: dict) -> dict:
         )
         return _resolve_value(steps["s00b_ticket_facts"]["inputs"]["rows"][0], vars_)
     rest = {k: v for k, v in row.items() if k != "required"}
-    return rest | chat | {"text": got["text"], "key": got["key"], "req_rules": got["rules"],
+    # #2779: SR-22.2 1.3.0 reads the chat code as ``code_in`` (its ``code`` also weighs the comments)
+    code_in = {"code_in": chat["code"]} if "code" in chat else {}
+    return rest | chat | code_in | {"text": got["text"], "key": got["key"], "req_rules": got["rules"],
                           "req_present": got["present"]}
 
 
