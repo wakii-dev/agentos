@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import logging
 
+from psycopg.errors import LockNotAvailable
+
 logger = logging.getLogger(__name__)
 
 # HNSW build params (Context7 pgvector docs): m=16 / ef_construction=64 are the
@@ -197,6 +199,11 @@ def apply_postgres(conn) -> None:
         try:
             cur.execute("CREATE EXTENSION IF NOT EXISTS vector")
             conn.commit()
+        except LockNotAvailable:
+            # A lock timeout is NOT "pgvector unavailable": swallowing it would skip the whole
+            # KB layer silently. Let the sweep's retry (``_lock_retry``) see it (#2666).
+            conn.rollback()
+            raise
         except Exception as exc:  # noqa: BLE001 - optional extension; boot must survive
             conn.rollback()
             logger.warning(

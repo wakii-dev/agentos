@@ -23,7 +23,9 @@ _PACK = (Path(__file__).resolve().parents[1]
 
 _VALUES = {"single_card": True, "business_keys": ["monitor", "pl"],
            "allow_reentry": True, "rerun_on_target_upgrade": True,
-           "rerun_limit_per_day": 10}   # #2375
+           "rerun_limit_per_day": 10,   # #2375
+           "on_no_handback": {"targets": ["wf_y"], "target_workflow": "wf_y",   # #2517
+                              "handoff_inputs": {}, "reason_input": "why"}}
 
 
 def _resolved(**extra) -> dict:

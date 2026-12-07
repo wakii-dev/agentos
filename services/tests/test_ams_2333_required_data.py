@@ -61,13 +61,17 @@ def _routes() -> dict[str, str]:
             if r["workflow_id"]}
 
 
-@pytest.fixture(scope="module")
-def lib():
+def _library():
     if str(ROOT / "scripts") not in sys.path:
         sys.path.insert(0, str(ROOT / "scripts"))
     from _pack_lint_context import build_context
 
     return build_context().library
+
+
+@pytest.fixture(scope="module")
+def lib():
+    return _library()
 
 
 def _derive(step: dict, vars_: dict) -> dict:
@@ -79,12 +83,18 @@ def _derive(step: dict, vars_: dict) -> dict:
     from services.runtime.specs.expr_engine import ExprEngine
     from services.runtime.workforce_seed.data_flow import bind_tables
 
-    inputs = bind_tables(step["inputs"], {TABLE: _rows()})
+    inputs = bind_tables(step["inputs"], {TABLE: _rows(), "ams_line_evidence": _w1_tables()["ams_line_evidence"]})
     row = _resolve_value(inputs["rows"][0], vars_)
-    if step.get("id") == "s03r_required":
-        from services.tests._ams_required_check import required_check
+    if step.get("id") == "s03r_required":  # #2613: the skill version the step PINS
+        from services.runtime.skills.contract_trial import bind_usage
+        from services.runtime.specs.interpreter import Interpreter
 
-        return required_check([row])[0]
+        ref = step["skill_ref"]
+        entry = next(e for e in _load(PACKS / "library-ams-intake.json")["skills"]
+                     if (e["skill_id"], e["version"]) == (ref["skill_id"], ref["version"]))
+        out = asyncio.run(Interpreter().run_skill_spec(bind_usage(entry, {}),
+                                                       {"rows": pd.DataFrame([row])}))
+        return out.outputs["rows_derived"].to_dict("records")[0]
     out = asyncio.run(derive_column.execute(step["params"], pd.DataFrame([row]),
                                             OpContext(expr=ExprEngine())))
     return out.iloc[0].to_dict()
@@ -106,23 +116,33 @@ def _verdict(lib, vars_: dict) -> dict:
 
 def _run(lib, use_case: str, *, extracted: dict | None = None, text: str = "",
          attachments: list | None = None, comments: list | None = None,
-         access_username: str = "", monitor: str = "66096") -> dict:
+         access_username: str = "", monitor: str = "66096", project: str = "TADS",
+         agent_comment_times: list | None = None) -> dict:
     """W1-01 from s03r_required to s05a_ask_text for one ticket (upstream steps as data)."""
     steps = _steps()
     route = _routes().get(use_case, "")
     vars_ = {
-        "ticket": {"key": "TADS-1"},
-        "s03r_required_agent_comments": {"rows": []},
+        "ticket": {"key": f"{project}-1"},
+        "s03r_required_agent_comments": {"rows": agent_comment_times or []},
         "s01a_jira_get_issue": {"summary": "Ticket mẫu", "description": text,
                                 "comments": comments or [], "attachments": attachments or [],
-                                "monitor_email": "mon@example.com", "reporter_name": "nvmau02"},
+                                "monitor_email": "mon@example.com", "reporter_name": "nvmau02",
+                                "issuetype": "Incident"},
         "s02_detect": {"extraction": {"data": dict(extracted or {})}},
         "s07a_project_key": {"rows_derived": [{"use_case": use_case, "route_note": "",
-                                               "access_username": access_username}]},
+                                               "access_username": access_username, "project_key": project}]},
         "s07b_route": {"rows_mapped": [{"workflow_id": route, "needs_confirmation": 0}]},
         "s08j_access_login_state": {"rows_derived": [{"any_ready": 1}]},
     }
+    if agent_comment_times:
+        from services.tests._ams_required_check import required_check
+        history = required_check([dict(summary="", description="", comments=comments or [], required=[],
+                                       provided={}, attachments=[], use_case="", agent_comment_times=agent_comment_times)])
+        vars_["s03l_comment_history"] = {"rows_derived": history}
+    vars_["s03l_line_values"] = {"rows_derived": [_derive(steps["s03l_line_values"], vars_)]}
+    vars_["s03g_order_guard"] = {"rows_derived": [_derive(steps["s03g_order_guard"], vars_)]}
     vars_["s03r_required"] = {"rows_derived": [_derive(steps["s03r_required"], vars_)]}
+    vars_["s03r_required_values"] = {"rows_derived": [_derive(steps["s03r_required_values"], vars_)]}
     vars_["s03_evaluator"] = {"verdict": _verdict(lib, vars_)}
     vars_["s03b_ask_reasons"] = {"rows_derived": [_derive(steps["s03b_ask_reasons"], vars_)]}
     vars_["s05a_ask_text"] = {"rows_derived": [_derive(steps["s05a_ask_text"], vars_)]}
@@ -146,11 +166,12 @@ OLD_RULES = [
     ("INC-16.1", "order_code", "thiếu mã đơn hàng"),
     ("INC-01.1", "payment_method", "thiếu hình thức thanh toán"),
     ("INC-16.2", "return_order_code", "thiếu mã đơn trả hàng"),
+    # #2613 (spec ams-sr-data-export R-3): the «xuất data» set is purpose · period · rule · template
+    # (the template row is an attachment, given below); approval / requester mail rows are gone
     *[(uc, f, r) for uc in ("SR-06.1", "SR-07.1", "SR-08.1") for f, r in (
         ("export_purpose", "thiếu mục đích xuất dữ liệu"),
         ("export_period", "thiếu thời gian cần xuất"),
-        ("approval_confirmation", "thiếu xác nhận TBP/BOD"),
-        ("requester_email", "thiếu thư công ty của người nhận dữ liệu"))],
+        ("export_rule", "thiếu rule lấy data"))],
     ("SR-09.1", "target_user", "thiếu user cần phân quyền"),
     ("SR-09.1", "requested_role", "thiếu quyền/role yêu cầu"),
     ("SR-09.1", "approval_confirmation", "thiếu xác nhận trưởng bộ phận/owner hệ thống"),
@@ -162,19 +183,26 @@ def _all_extracted(use_case: str) -> dict:
     return {f: "giá trị mẫu" for uc, f, _ in OLD_RULES if uc == use_case}
 
 
+#: #2613: a use case whose row needs a template file (``source = template_attachment``) gets one.
+TEMPLATE = {"SR-06.1", "SR-07.1", "SR-08.1"}
+XLSX = [{"id": "2", "filename": "mau.xlsx",
+         "mime_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}]
+
+
 @pytest.mark.parametrize(("use_case", "field", "reason"), OLD_RULES)
 def test_every_old_presence_rule_gives_the_same_verdict_from_the_table(lib, use_case, field,
                                                                       reason):
     """One field missing ⇒ blocked, the ask-back text is exactly the old reason; filled ⇒ the
     use case goes on (s07c) — as the per-use-case rule did."""
     missing = {k: v for k, v in _all_extracted(use_case).items() if k != field}
-    got = _run(lib, use_case, extracted=missing)
+    files = XLSX if use_case in TEMPLATE else None
+    got = _run(lib, use_case, extracted=missing, attachments=files)
     verdict = got["s03_evaluator"]["verdict"]
     assert (verdict["blocked"], verdict["by_check"]["missing_fields"]) == (1, 1)
     assert got["s03b_ask_reasons"]["rows_derived"][0]["ask_text"] == reason
     assert [_guard(s, got) for s in ASK_STEPS] == [True, True]
     assert _guard("s07c_action", got) is False
-    full = _run(lib, use_case, extracted=_all_extracted(use_case))
+    full = _run(lib, use_case, extracted=_all_extracted(use_case), attachments=files)
     assert full["s03_evaluator"]["verdict"]["blocked"] == 0
     assert _guard("s07c_action", full) is True and _guard("s05_jira_add_comment", full) is False
 
@@ -228,6 +256,33 @@ def test_inc_08_1_with_the_image_and_the_order_code_goes_to_the_use_case(lib):
         "mã đơn hàng (số đơn 20–25 chữ số)"
 
 
+#: #2683: a Long Châu order code (23 digits) for INC-06.1.
+ORDER_LC = "99001000000000000000608"
+
+
+def test_inc_06_1_without_the_carrier_portal_image_asks_the_reporter(lib):
+    """#2683 (AMS 03/12/2026, sheet INC-06.1 Bước 2.1): order code but no image ⇒ ask for the carrier
+    portal image, s07c does NOT run; with the image ⇒ goes to the use case."""
+    got = _run(lib, "INC-06.1", text=f"Đơn {ORDER_LC} lệch trạng thái giao hàng với nhà vận chuyển")
+    req = got["s03r_required"]["rows_derived"][0]
+    assert (req["has_rules"], req["complete"], req["missing_text"]) == (
+        1, 0, "ảnh trạng thái giao hàng trên portal nhà vận chuyển")
+    assert got["s03_evaluator"]["verdict"]["blocked"] == 1
+    assert got["s05a_ask_text"]["rows_derived"][0]["body"] == (
+        "[~nvmau02] AMS đã tiếp nhận ticket TADS-1. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: "
+        "thiếu ảnh trạng thái giao hàng trên portal nhà vận chuyển.")
+    assert _guard("s07c_action", got) is False
+
+
+def test_inc_06_1_with_the_image_and_the_order_code_goes_to_the_use_case(lib):
+    got = _run(lib, "INC-06.1", text=f"Đơn {ORDER_LC} lệch trạng thái giao hàng", attachments=IMG)
+    assert got["s03r_required"]["rows_derived"][0]["complete"] == 1
+    assert got["s03_evaluator"]["verdict"]["blocked"] == 0
+    assert _guard("s07c_action", got) is True
+    no_code = _run(lib, "INC-06.1", text="Đơn giao hàng bị lệch trạng thái", attachments=IMG)
+    assert no_code["s03r_required"]["rows_derived"][0]["missing_text"] == "mã đơn hàng (23 chữ số)"
+
+
 def _rows_by_use_case() -> dict[str, list[dict]]:
     out: dict[str, list[dict]] = {}
     for r in _rows():
@@ -261,15 +316,17 @@ def test_the_evaluator_has_no_per_use_case_presence_rule_and_one_table_source():
                 for cond in c["conditions"] if cond["column"] in ("use_case", "image_count")]
     assert [c["id"] for c in checks if c["id"].startswith("missing_")] == \
         ["missing_fields", "missing_access_confirmation"]  # the TBP confirmation stays (T-7)
-    assert steps["s03r_required"]["inputs"]["rows"][0]["required"] == f"${{table.{TABLE}}}"
+    assert steps["s03l_line_values"]["inputs"]["rows"][0]["required"] == f"${{table.{TABLE}}}"
+    assert steps["s03r_required"]["inputs"]["rows"][0]["required"] == "${s03l_line_values.rows_derived.0.required?}"
     assert steps["s03r_required"]["skill_ref"] == {"skill_id": "ams_ticket_required_check",
-                                                   "version": "1.2.0"}  # #2403 ledger filter
+                                                   "version": "1.3.0"}  # #2403 ledger filter; #2613 template_attachment
     # one owner: pack W1 (a table name belongs to one pack and W1 installs first); W2 reads it
     assert TABLE in _w1_tables() and TABLE not in {t["name"] for t in _load(W2)["tables"]}
-    assert "s03r_required" in steps["s03_evaluator"]["depends_on"]
-    assert _wf()["version"] == "1.61.1"  # #2307: W1-01 1.61.1 (FADS · INC-18.1 fields row, ghép ci); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414: W1-01 1.57.2; #2375: W1-01 1.57.0; #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: 1.50.0 (s06_chat_confirm)
+    assert "s03r_required_values" in steps["s03_evaluator"]["depends_on"]
+    assert steps["s03r_required_values"]["depends_on"] == ["s03r_required"]
+    assert _wf()["version"] == "1.95.6"  # #2579: W1-01 1.91.0 (INC-12.2 route 1.18.0, fields 1.34.0); #2536: W1-01 1.87.0 (INC-24.1 route 1.17.0, keywords 1.28.0, fields 1.32.0, ams_required_fields 1.5.0, allowed target); #2321: W1-01 1.82.0 (INC-02.1 published: five FADS keyword rows, keywords 1.25.0, allowed target); 2559: W1-01 1.81.0 (route readiness); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414: W1-01 1.57.2; #2375: W1-01 1.57.0; #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: 1.50.0 (s06_chat_confirm)
     table = next(t for t in _load(W1)["tables"] if t["name"] == TABLE)
-    assert table["version"] == "1.1.6" and "ask" in [c["name"] for c in table["columns"]]
+    assert table["version"] == "1.12.2" and "ask" in [c["name"] for c in table["columns"]]  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user
 
 
 def test_every_done_and_testing_use_case_of_the_sheet_has_rows():
@@ -341,7 +398,8 @@ def test_no_pack_declares_or_reads_the_old_w2_table_name():
                if TABLE in table_refs(w["definition"]["steps"])}
     assert readers == {"wf_ams_w1_01", "wf_ams_inc_15_1", "wf_ams_sr_22_1", "wf_ams_sr_22_2",
                        "wf_ams_sr_23_1", "wf_ams_sr_23_2", "wf_ams_sr_23_3", "wf_ams_inc_21_1",
-                       "wf_ams_sr_13_1"}
+                       "wf_ams_sr_13_1", "wf_ams_inc_14_1", "wf_ams_sr_02_1_vac", "wf_ams_sr_02_2_vac",
+                       "wf_ams_inc_24_1"}  # #2536: + INC-24.1 1.0.0 s00r_required; #2171: + INC-14.1 2.1.0 s00r_required; #2086: + SR-02.1 VAC; #2087: + SR-02.2 VAC
 
 
 # ── review P1: ONE evaluation — W1-01 s03r verdict == the use case's own Bước 4.1 verdict ──────
@@ -349,12 +407,17 @@ def test_no_pack_declares_or_reads_the_old_w2_table_name():
 SR_WF = {"SR-23.1": "wf_ams_sr_23_1", "SR-22.1": "wf_ams_sr_22_1", "SR-23.2": "wf_ams_sr_23_2",
          "SR-22.2": "wf_ams_sr_22_2", "SR-23.3": "wf_ams_sr_23_3"}
 _USER, _GOAL = "Mã user thao tác: NV-MOCK-011.", "Mong muốn: xác nhận lại giúp."
+#: what W1-01 s02_detect hands over: #2524 SR-23.2 also asks for the order code (#2538: or a 20–25 digit code in the text)
+_EXTRACTED = {"SR-23.2": {"order_code": "ICT-MOCK-0201"}}
 _FIELDS = {
-    "SR-23.1": ["Khách hủy đơn sau khi tạo đơn.", _USER, _GOAL],
-    "SR-22.1": ["Khách hủy đơn sau khi tạo đơn.", _USER, _GOAL],
+    "SR-23.1": ["58000000000000000000123", "Hành động: hủy đơn sau khi tạo đơn.",
+                _USER, "Mong muốn: xác nhận ai chốt đơn."],
+    "SR-22.1": ["80000000000000000000123", "Khách hủy đơn sau khi tạo đơn.", _USER, _GOAL],
     "SR-23.2": ["Mã KM: KM230045.", "Áp lúc 10:02 ngày 04/11/2026.", _USER, _GOAL],
     "SR-22.2": ["Mã KM: KM230045.", "Áp lúc 10:02 ngày 04/11/2026.", _USER, _GOAL],
-    "SR-23.3": ["Đơn tạo lúc 10:00 ngày 04/11/2026.", "Số HĐĐT 0000201.", _USER, _GOAL],
+    "SR-23.3": ["Số đơn hàng: 57000000000000000000201",
+                "Thời gian tạo, hoàn tất đơn hàng: 04/11/2026 10:00; 10:25",
+                "Số HĐĐT 0000201.", _USER, _GOAL],
 }
 
 
@@ -362,6 +425,11 @@ def _tickets(uc: str) -> list[tuple[str, str, list]]:
     """(id, description, comments): complete · «Mã KM:» / «Số HĐĐT» wording · the user answered
     in a comment · a field missing (goal)."""
     f = _FIELDS[uc]
+    if uc in {"SR-23.1", "SR-23.3"}:
+        return [("complete", "\n".join(f), []),
+                ("user_in_a_comment", "\n".join(x for x in f if x != _USER),
+                 [{"author": "nv.mau02", "body": _USER}]),
+                ("goal_missing", "\n".join(f[:-1]), [])]
     no_user = [x for x in f if x != _USER]
     return [("complete", " ".join(f), []),
             ("user_in_a_comment", " ".join(no_user), [{"author": "nv.mau02", "body": _USER}]),
@@ -376,12 +444,15 @@ def _sr_facts(uc: str, description: str, comments: list, **chat) -> dict:
            "order_code": "ICT-MOCK-0201", "goal": None, "expected": None, "exp_no": None,
            "exp_date": None, "monitor_email": "mon@example.com", "ticket_error": "",
            "required": _table(TABLE)["rows"]} | chat
+    if uc in {"SR-23.1", "SR-23.3"}:
+        row["order_code"] = None  # direct run obtains the number from the Jira snapshot
     return _derive(SR_WF[uc], "s00b_ticket_facts", [row])[0]
 
 
 def _sr_verdict(uc: str, description: str, comments: list) -> tuple[int, int]:
     got = _sr_facts(uc, description, comments)
-    return int(got["complete"]), len(list(got["missing"]))
+    missing = got["present"].count(0) if uc == "SR-23.1" else len(got["missing"])
+    return int(got["complete"]), missing
 
 
 @pytest.mark.parametrize("uc", sorted(SR_WF))
@@ -390,12 +461,40 @@ def test_w1_01_and_the_use_case_give_the_same_verdict_on_the_same_ticket(lib, uc
     complete, SR asks again). Both now run ams_ticket_required_check on summary + description +
     comments with the table's patterns ⇒ the same verdict. Red on the code before the fix."""
     for case, description, comments in _tickets(uc):
-        w1 = _run(lib, uc, text=description, comments=comments)["s03r_required"][
-            "rows_derived"][0]
+        run = _run(lib, uc, text=description, comments=comments, extracted=_EXTRACTED.get(uc))
+        w1 = run["s03r_required"]["rows_derived"][0]
+        if uc in {"SR-23.1", "SR-22.1"}:
+            present = run["s03r_required_values"]["rows_derived"][0]["present"]
+            w1 = {"complete": int(0 not in present), "missing_list": [v for v in present if v == 0]}
         sr_complete, sr_missing = _sr_verdict(uc, description, comments)
         assert (int(w1["complete"]), len(list(w1["missing_list"]))) == \
             (sr_complete, sr_missing), (uc, case)
         assert w1["complete"] == (0 if case == "goal_missing" else 1), (uc, case)
+
+
+def test_sr231_so_comes_from_ticket_text_when_provided_disagrees():
+    """Whole-value captures follow the text. Contextual Vaccine captures accept supplied values."""
+    from services.tests._ams_required_check import required_check
+
+    step = _steps()["s03r_required_values"]
+
+    def capture(use_case, description, provided):
+        row = required_check([{"use_case": use_case, "required": _rows(), "summary": "",
+                               "description": description, "attachments": [], "comments": [],
+                               "provided": {"order_code": provided}, "agent_comment_times": []}])[0]
+        return _derive(step, {"s03r_required": {"rows_derived": [row]}})
+
+    order = "58000000000000000000123"
+    got = capture("SR-23.1", f"Số đơn: {order}", "OTHERCODE99")
+    assert got["values"]["order_code"] == order
+    assert got["present"] == [1, 0, 0, 0]
+    blank = capture("SR-23.1", "Số đơn:", "OTHERCODE99")
+    assert blank["values"] == {"order_code": ""} and blank["present"] == [0, 0, 0, 0]
+
+    for prefix in ("Mã đơn hàng: Vac-Text-01\n", ""):
+        control = capture("INC-11.1", prefix + "Mã phiếu khám: TK-Mau-123", "Vac-Provided-02")
+        assert control["values"] == {"order_code": "Vac-Provided-02", "ticket_code": "TK-Mau-123"}
+        assert control["present"] == [1, 0, 1]
 
 
 _TIME = "Áp lúc 10:02 ngày 04/11/2026."
@@ -409,7 +508,7 @@ _ONE_TEXT = [
     ("km_code_only_in_a_comment_lc", "SR-22.2", " ".join(_PROMO_BASE),
      [{"author": "nv.mau02", "body": "Mã KM: KM230045"}], {}, 1, "asked_codes", ["KM230045"]),
     ("invoice_number_only_in_a_comment", "SR-23.3",
-     " ".join(["Đơn tạo lúc 10:00 ngày 04/11/2026.", _USER, _GOAL]),
+     "\n".join(_FIELDS["SR-23.3"][:2] + [_USER, _GOAL]),
      [{"author": "nv.mau02", "body": "Số HĐĐT 0000201"}], {}, 1, "asked_no", "0000201"),
     ("program_word_and_a_year_is_not_a_code", "SR-23.2",
      " ".join(["Lỗi chương trình 2024 khuyến mãi tết.", *_PROMO_BASE]), [], {},
@@ -433,7 +532,7 @@ def test_one_ticket_text_feeds_the_verdict_and_the_facts(lib, case, uc, descript
     assert (int(sr["complete"]), sr[fact]) == (complete, value), case
     if case.endswith("_code_counts"):
         return  # a chat input exists only on the use case's own (MANUAL) run
-    w1 = _run(lib, uc, text=description, comments=comments)["s03r_required"]["rows_derived"][0]
+    w1 = _run(lib, uc, text=description, comments=comments, extracted=_EXTRACTED.get(uc))["s03r_required"]["rows_derived"][0]
     assert int(w1["complete"]) == complete, case
 
 LINK_023 = ("||*Tên/mã sản phẩm*|https://fptshop.com.vn/may-tinh-xach-tay/"

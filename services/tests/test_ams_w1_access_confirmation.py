@@ -31,6 +31,23 @@ if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 
 
+def scanner_lines() -> list[str]:
+    """The W1-01 golden minus the two FADS order lanes; cases of both tenants (replay with
+    ``run_golden_by_tenant``: each case runs in its own ``tenant``)."""
+    header, *cases = GOLDEN.read_text("utf-8").splitlines()
+    # The two FADS order lanes are exercised by their own fptshop scanner replays.
+    return [header, *(line for line in cases if not json.loads(line)["id"].startswith(("sr231_", "sr233_")))]
+
+
+def replay_scanner(tmp_path, pack, model) -> None:
+    """Replay :func:`scanner_lines` — each case in its own tenant — and require strict 1.0."""
+    from services.tests._golden_fake_engine import assert_all_strict, run_golden_by_tenant
+
+    results = run_golden_by_tenant(scanner_lines(), tmp_path, pack, model=model)
+    assert set(results) == {"fptshop", "long_chau"}
+    assert_all_strict(results)
+
+
 def _pack() -> dict:
     return json.loads(PACK_PATH.read_text(encoding="utf-8"))
 
@@ -141,19 +158,15 @@ def definitions():
 
 def test_access_confirmation_golden_passes_offline(definitions, tmp_path, ocr_double):
     """The ``access_confirm_*`` cases of the W1-01 golden (with its config line)."""
-    from services.tests._golden_fake_engine import run_golden
+    from services.tests._golden_fake_engine import assert_all_strict, run_golden_by_tenant
 
     lines = [ln for ln in GOLDEN.read_text(encoding="utf-8").splitlines() if ln.strip()]
     picked = [lines[0]] + [ln for ln in lines[1:]
                            if json.loads(ln)["id"].startswith("access_confirm_")]
     assert len(picked) == 9
-    golden = tmp_path / "wf_ams_w1_01_access.jsonl"
-    golden.write_text("\n".join(picked) + "\n", encoding="utf-8")
-    rc, scores, _ = run_golden(golden, tmp_path / "out", definitions, tenant=TENANT,
-                               model=_model)
-    assert rc == 0, [c for c in scores["cases"] if not c["strict"]]
-    assert scores["metrics"]["decision_strict"] == 1.0
-    assert scores["metrics"]["unapproved_writes"] == 0
+    results = run_golden_by_tenant(picked, tmp_path, _pack(), model=_model)
+    assert set(results) == {TENANT}
+    assert_all_strict(results)
 
 
 def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval():
@@ -170,12 +183,13 @@ def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval
                      "s08b_confirm_extract", "s08c_confirm_facts", "s08k_confirm_gate",
                      "s08g_jira_get_user_access", "s08h_jira_login_state",
                      "s08i_confluence_find_user", "s08j_access_login_state",
-                     "s03r_required_agent_comments", "s03r_required", "s03_evaluator",
-                     "s03b_ask_reasons", "s05a_ask_text", "s06_chat_confirm",
+                     "s03r_required_agent_comments", "s03l_comment_history", "s03l_line_values", "s03g_order_guard", "s03r_required", "s03r_required_values",
+                     "s03_evaluator",
+                     "s03b_ask_reasons", "s05r_reread_comments", "s05a_ask_text", "s06_chat_confirm",
                      "s06m_chat_confirm_monitor", "s08m_confirm_data", "s07g_chat_decided",
-                     "s07f_transition_handoff", "s07e_fields_handoff", "s04_approval",
-                     "s05_jira_add_comment", "s07c_action"]
-    assert wf["version"] == "1.61.0"  # #2451: #2450 (12736556)
+                     "s07f_transition_handoff", "s07e_fields_handoff", "s07r_refused_handoff", "s04_approval",
+                     "s05_jira_add_comment", "s07c_action", "s07c_exam_action", "s07c_order_action"]
+    assert wf["version"] == "1.95.6"  # #2579: W1-01 1.91.0 (INC-12.2 route 1.18.0, fields 1.34.0); #2536: W1-01 1.87.0 (INC-24.1 route 1.17.0, keywords 1.28.0, fields 1.32.0, ams_required_fields 1.5.0, allowed target); #2321: W1-01 1.82.0 (INC-02.1 published: five FADS keyword rows, keywords 1.25.0, allowed target); 2559: W1-01 1.81.0 (route readiness); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2451: #2450 (12736556)
     steps = _steps()
     # #2451: + the two chat-run cards (#2201, #2380); writes still follow s04 only
     assert [s["id"] for s in steps.values() if s["type"] == "approval"] == [
@@ -191,17 +205,16 @@ def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval
         "(s07d_fields.rows_derived.0.applies == 1 and "
         "(s07d_fields.rows_derived.0.monitor or '') == '') and "
         "(s07b_route.rows_mapped.0.workflow_id or '') != '' and "
-        "not s01t_tracking.rows_derived.0.skip")  # #2154: no route ⇒ not asked; #2375 R-7
+        "not s01t_tracking.rows_derived.0.skip and not (s08c_confirm_facts.rows_derived.0.listed_refused or False)")
     # R-23: s07d_fields is an ancestor of the ask-back card so its guard reads only
     # steps decided before the barrier (mcp_gate._decided_before); #2154: so is s07b_route
     assert "s07d_fields" in steps["s04_approval"]["depends_on"]
     assert "s07b_route" in steps["s04_approval"]["depends_on"]
     assert "s01t_tracking" in steps["s04_approval"]["depends_on"]   # #2375
     for sid in ("s08a_confirm_source", "s08b_confirm_extract", "s08c_confirm_facts"):
-        assert steps[sid]["guard"] == f"(s07b_route.rows_mapped.0.workflow_id or '') == '{W6}'"
+        assert steps[sid]["guard"] == FLAG  # #2465: the route flag, not the SR-10.1 code
     for sid in IMAGE_STEPS:
-        assert steps[sid]["guard"].startswith(f"(s07b_route.rows_mapped.0.workflow_id or '') "
-                                              f"== '{W6}' and {HAS_IMAGES}")
+        assert steps[sid]["guard"].startswith(f"{FLAG} and {HAS_IMAGES}")
     fetch, ocr = steps["s08d_confirm_image_fetch"], steps["s08e_confirm_image_ocr"]
     assert fetch["skill_ref"]["skill_id"] == "mcp_jira_files_jira_get_attachment"
     assert fetch["for_each"]["max_items"] == 5 and fetch["for_each"]["on_item_error"] == "continue"
@@ -224,14 +237,20 @@ def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval
     body = steps["s05a_ask_text"]["inputs"]["rows"][0]["body"]
     assert steps["s05_jira_add_comment"]["params"]["comment_body"] == "${item.body}"
     assert steps["s05_jira_add_comment"]["for_each"]["over"] == "${s05a_ask_text.rows_derived}"
-    assert body.startswith("${s08c_confirm_facts.rows_derived.0.reporter_mention || ''}")
+    assert body == "${s03b_ask_reasons.rows_derived.0.ask_body}"  # #2497: one builder
+    assert steps["s03b_ask_reasons"]["inputs"]["rows"][0]["mention"] ==         "${s08c_confirm_facts.rows_derived.0.reporter_mention || ''}"
     act = steps["s07c_action"]
     assert act["guard"] == (
         "s03_evaluator.verdict.blocked == 0 and "
         "(s07b_route.rows_mapped.0.workflow_id or '') != '' and not "
         "(s07d_fields.rows_derived.0.applies == 1 and "
         "(s07d_fields.rows_derived.0.monitor or '') == '') and "
-        "not s01t_tracking.rows_derived.0.skip")  # #2375 R-7: a tracked ticket is not handed
+        "not s01t_tracking.rows_derived.0.skip and "
+        "s07b_route.rows_mapped.0.workflow_id != 'wf_ams_inc_11_1' and "
+        "s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_23_1' and "
+        "s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_23_3' and "
+        "s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_02_1_vac' and "
+        "s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_02_2_vac'")  # #2086 / #2087: the vaccine workflows have their own VADS lane
     # owner 2026-11-04 (#1831): W1-01 no longer renames the ticket — no update_issue step
     assert "s05_jira_add_comment" in act["depends_on"]
     assert not any("jira_update_issue" in str(s.get("skill_ref")) for s in steps.values())
@@ -265,7 +284,8 @@ def test_guards_evaluate_cleanly_on_every_branch(route, applies, monitor, blocke
     """Through the platform guard evaluator, every guard is cleanly True/False for R-23."""
     steps = _steps()
     vars_ = {"s03_evaluator": {"verdict": {"blocked": blocked}},
-             "s07b_route": {"rows_mapped": [] if route is None else [{"workflow_id": route}]},
+             "s07b_route": {"rows_mapped": [] if route is None else [
+                 {"workflow_id": route, "needs_confirmation": 1 if route == W6 else 0}]},
              "s07d_fields": {"rows_derived": [{"applies": applies, "monitor": monitor}]},
              "s05a_ask_text": {"rows_derived": [{"posted_before": 0}]}}
     for sid in ("s08a_confirm_source", "s08b_confirm_extract", "s08c_confirm_facts"):
@@ -273,6 +293,9 @@ def test_guards_evaluate_cleanly_on_every_branch(route, applies, monitor, blocke
     assert _guard(steps["s05_jira_add_comment"]["guard"], vars_) is want_cmt
     assert _guard(steps["s07c_action"]["guard"], vars_) is want_act
     assert _guard(steps["s07e_fields_handoff"]["guard"], vars_) is want_s07e
+
+
+FLAG = "(s07b_route.rows_mapped.0.needs_confirmation or 0) == 1"
 
 
 def _derive(sid: str, row: dict) -> dict:
@@ -313,7 +336,7 @@ def test_confirmation_facts_are_checked_against_the_comments(confirmer, quote, w
     got = _derive("s08c_confirm_facts", {"reporter": "nv.mau02", "reporter_name": "nv.mau02",
                                          "comments": COMMENTS,
                                          "confirmer": confirmer, "quote": quote,
-                                         "evidence_image": "", "images": None})
+                                         "evidence_image": "", "images": None, "use_case": "SR-10.1", "confirmers": []})
     assert (got["confirmer_is_reporter"], got["approval_word"],
             got["quote_in_confirmer_comment"]) == want
     assert (got["evidence_text"] != "") is bool(confirmer and quote)
@@ -324,11 +347,11 @@ def test_reporter_mention_only_when_the_reporter_is_known():
     # no one (#1803) — so the mention reads reporter_name, never reporter.
     got = _derive("s08c_confirm_facts", {"reporter": "Nhân viên Mẫu 02",
                                          "reporter_name": "nv.mau02", "comments": COMMENTS, "confirmer": "", "quote": "",
-                                         "evidence_image": "", "images": None})
+                                         "evidence_image": "", "images": None, "use_case": "SR-10.1", "confirmers": []})
     assert got["reporter_mention"] == "[~nv.mau02] "
     assert _derive("s08c_confirm_facts", {"reporter": "Nhân viên Mẫu 02", "reporter_name": "",
                                           "comments": None, "confirmer": "",
-                                          "quote": ""})["reporter_mention"] == ""
+                                          "quote": "", "use_case": "SR-10.1", "confirmers": []})["reporter_mention"] == ""
 
 
 SHOT = [{"file": "mail.png", "text": "Từ: Trưởng nhóm Mẫu Tôi đồng ý cấp quyền."}]
@@ -344,7 +367,7 @@ def test_image_evidence_must_be_in_that_images_ocr_text(confirmer, quote, image,
     got = _derive("s08c_confirm_facts", {"reporter": "nv.mau02", "reporter_name": "nv.mau02",
                                          "comments": [],
                                          "confirmer": confirmer, "quote": quote,
-                                         "evidence_image": image, "images": SHOT})
+                                         "evidence_image": image, "images": SHOT, "use_case": "SR-10.1", "confirmers": []})
     assert got["quote_in_confirmer_comment"] == want
     assert got["evidence_text"].endswith(f"(ảnh {image})")
 
@@ -372,10 +395,11 @@ def test_image_selection_and_unreadable_ocr_degrade_to_no_text():
     (1, {"base64": "minio://b/k"}, True)])
 def test_image_steps_only_run_for_access_tickets_with_images(count, shot, want):
     steps = _steps()
-    vars_ = {"s07b_route": {"rows_mapped": [{"workflow_id": W6}]},
+    vars_ = {"s07b_route": {"rows_mapped": [{"workflow_id": W6, "needs_confirmation": 1}]},
              "s08a_confirm_source": {"rows_derived": [{"image_count": count}]}, "shot": shot}
     assert _guard(steps["s08e_confirm_image_ocr"]["guard"], vars_) is want
     assert _guard(steps["s08d_confirm_image_fetch"]["guard"], vars_) is bool(count)
-    other = {**vars_, "s07b_route": {"rows_mapped": [{"workflow_id": "wf_ams_inc_01_1"}]}}
+    other = {**vars_, "s07b_route": {"rows_mapped": [{"workflow_id": "wf_ams_inc_01_1",
+                                                      "needs_confirmation": 0}]}}
     for sid in IMAGE_STEPS:
         assert _guard(steps[sid]["guard"], other) is False

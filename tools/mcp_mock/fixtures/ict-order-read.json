@@ -22,7 +22,8 @@
     "SR-23.2 review (#2084, ADD-only): ICT-MOCK-2305 = 0201 whose KM-MOCK-01 line carries discountCode VC-MOCK-0201 (a requester naming VC-MOCK-0201 matches only the voucher code ⇒ 'không đối chiếu', G-ICT-9); ICT-MOCK-2311 / 2312 / 2313 = 0201 with KM-MOCK-02 (ended) / 04 (other SKU) / 05 (minimum bill) APPLIED ⇒ conditions_not_met for a code that is on the order.",
     "SR-23.1 (#2083, wf_ams_log_trace 2.2.0): getOrderCheckSnapshot answers three log-trace golden orders — 00000TEST00000001 (rsa-v2 order, steps 1 + 2 by NV000123 at the log times), 00000TEST00000009 (online order whose rsa-ecom log has no employee code: step 1 NV000990 at the POST /order time, step 5 NV000992) 00000TEST00000002 = no order ({} — aegis 'không đọc được đơn với mã này'), 00000TEST00000003 (#2102: completed order, steps 1 + 2 and an UNLABELLED step 9 — its log has no hit, so the run reads the order only) and 00000TEST00000021 = a tool error with the text CI returned for a password login (run_4143b3d7709e4302). Other log-trace codes get the default ICT-MOCK-0200 ⇒ the workflow says 'OMS trả đơn khác'. Fixture data only.",
     "ams-inc-12-1-aegis (#2302, ADD-only): getOrderCheckSnapshot answers the INC-12.1 (mRSA shop 11201) orders 11201-MOCK-ORDER-1210001…1210013 / 11201np-MOCK-ORDER-1210009 (orderStatus 6 FinishDeposit, except -1210003 = 4 Completed and -1210005 = 103, a code outside the workflow's status table; one card top-up line) and -1210010 = no order ({}); getOrderByOrderCode answers the INC-12.3 online orders 30298-MOCK-ORDER-1230001…1230004 (orderType 2; status 1 Confirmed / 6 FinishDeposit / 4 Completed / 1). Mode __timeout__ on both = the tool error (HTTP 504, the INC-12 lookup_error branch). Fixture data only.",
-    "ams-inc-18-1-aegis (#2307, ADD-only): getOrderCheckSnapshot answers the INC-18.1 orders ICTMOCKPOSORDER18NNNN (letters + digits, the same codes as ict-pos-order-read; status 4 Completed for -0001…-0004, -0006, -0013, -0014; -0005 = 3 FullReturn, -0007 = 2 Cancelled, -0008 = 6 FinishDeposit, -0009 = 1 Confirmed, -0021 = 9 VerifyFailed (outside the INC-18.1 mapping), -0022 = 5 PartialReturn, -0099 = no order ({})), ICTMOCKPOSBAD18REJECTED0001 (an order the POS mock refuses with 422) and ICTMOCKPOSORDER18FORBIDDEN / ICTMOCKPOSORDER18NOTHINGREAD = 403 Order.View (the Monitor lacks permission; the POS mock refuses the second one too). Fixture data only."
+    "#2302 AD-69 (2026-11-27, ADD-only): an order code OMS does not know is HTTP 403 OMSAPI:00602 «OrderCode … không tồn tại» passed through by BE RSA (CI probe run_2e9a10d52294451b) — getOrderCheckSnapshot 11201-MOCK-ORDER-1210016 and getOrderByOrderCode 30298-MOCK-ORDER-1230005 answer it (real body shape, synthetic text); -1210018 / -1230007 = a 403 with ANOTHER code (a real refusal); -1210017 / -1230006 = an ordinary order (its PIS read answers 404).",
+    "#2538: 99000000000000000002381 = a copy of ICT-MOCK-0201 under a 23-digit code (golden q_order_code_only_in_a_comment: the order code is only in a requester comment)."
   ],
   "wire": {
     "mcp_path": "/mcp/ict-order-read",
@@ -1323,6 +1324,64 @@
               "paymentDate": "2026-10-20T10:05:00"
             }
           ]
+        },
+        "30298-MOCK-ORDER-1230005": {
+          "$tool_error": "call failed, status: 403, response: {\"coreUrl\":\"/api/v1/order/30298-MOCK-ORDER-1230005?isReal=true\",\"status\":403,\"error\":{\"code\":\"OMSAPI:00602\",\"message\":\"OrderCode 30298-MOCK-ORDER-1230005 không tồn tại (mẫu)\",\"details\":\"Lỗi hệ thống tích hợp (mẫu)\",\"validationErrors\":null,\"config\":{\"method\":\"get\",\"url\":\"api/oms/order/30298-MOCK-ORDER-1230005\"}},\"path\":\"/api/v1/order/30298-MOCK-ORDER-1230005?isReal=true\",\"method\":\"GET\"}"
+        },
+        "30298-MOCK-ORDER-1230006": {
+          "orderCode": "30298-MOCK-ORDER-1230006",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "2",
+          "totalBill": 150000,
+          "total": 150000,
+          "totalCustomerDeposit": 0,
+          "totalCustomerDepositedAndPaid": 150000,
+          "totalDepositRemain": 0,
+          "isCOD": "N",
+          "amountCOD": 0,
+          "payments": [
+            {
+              "paymentCode": "PAY-MOCK-1230006",
+              "isPayment": true,
+              "total": 150000,
+              "remainingAmount": 0,
+              "totalCash": 0,
+              "totalVoucher": 0,
+              "totalCod": 0,
+              "onlineStatus": "Thành công",
+              "onlinePartner": "MOCKPAY",
+              "methods": [
+                {
+                  "name": "Chuyển khoản",
+                  "paymentMethodId": 3,
+                  "paymentRequestCode": "PRQ-MOCK-1230006",
+                  "amount": [
+                    150000
+                  ],
+                  "details": [
+                    {
+                      "amount": 150000,
+                      "createdDate": "2026-10-20T10:05:00",
+                      "transactionVendor": "TXN-MOCK-1230006"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "omsPayments": [
+            {
+              "paymentCode": "PAY-MOCK-1230006",
+              "total": 150000,
+              "paymentType": 1,
+              "paymentStatus": 4,
+              "paymentDate": "2026-10-20T10:05:00"
+            }
+          ]
+        },
+        "30298-MOCK-ORDER-1230007": {
+          "$tool_error": "call failed, status: 403, response: {\"coreUrl\":\"/api/v1/order/30298-MOCK-ORDER-1230007?isReal=true\",\"status\":403,\"error\":{\"code\":\"OMSAPI:00403\",\"message\":\"Mock: không được xem đơn này\",\"details\":\"Lỗi hệ thống tích hợp (mẫu)\",\"validationErrors\":null,\"config\":{\"method\":\"get\",\"url\":\"api/oms/order/30298-MOCK-ORDER-1230007\"}},\"path\":\"/api/v1/order/30298-MOCK-ORDER-1230007?isReal=true\",\"method\":\"GET\"}"
         }
       },
       "annotations": {
@@ -1693,6 +1752,401 @@
         }
       },
       "fixtures": {
+        "__offsetless_created_sr233__": {
+          "orderCode": "57000000000000000000201",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "1",
+          "createdDate": "2026-11-04T03:00:00",
+          "modifiedDate": "2026-11-04T03:25:00.000Z",
+          "commitTime": "2026-11-04T03:00:00.000Z",
+          "createdBy": "NV-MOCK-011",
+          "modifiedBy": "NV-MOCK-013",
+          "subTotal": 6180000,
+          "totalDiscount": 500000,
+          "totalTax": 0,
+          "totalBill": 5680000,
+          "totalBillWithoutVoucher": 5680000,
+          "lines": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "itemName": "Điện thoại mẫu A",
+              "quantity": 1,
+              "unitName": "Cái",
+              "price": 5990000,
+              "discount": 0,
+              "discountPromotion": 500000,
+              "isPromotion": "N",
+              "priceAfterDiscount": 5490000,
+              "total": 5990000,
+              "totalBill": 5490000,
+              "lineNum": 1
+            },
+            {
+              "itemCode": "MOCK-SKU-002",
+              "itemName": "Ốp lưng mẫu",
+              "quantity": 1,
+              "unitName": "Cái",
+              "price": 190000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "priceAfterDiscount": 190000,
+              "total": 190000,
+              "totalBill": 190000,
+              "lineNum": 2
+            }
+          ],
+          "promotions": [
+            {
+              "promotionCode": "KM-MOCK-01",
+              "promotionName": "Khuyến mãi KM-MOCK-01",
+              "discountCode": "",
+              "discount": 500000,
+              "isRatio": "N",
+              "programType": "PROMOTION",
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1,
+              "createdDate": "2026-11-04T03:02:00.000Z"
+            }
+          ],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-011",
+              "step": 1,
+              "createdDate": "2026-11-04T03:00:00.000Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-012",
+              "step": 2,
+              "createdDate": "2026-11-04T03:20:00.000Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-013",
+              "step": 6,
+              "createdDate": "2026-11-04T03:25:00.000Z",
+              "orderCancelChannel": 0
+            }
+          ]
+        },
+        "__offsetless_created_1000_sr233__": {
+          "orderCode": "57000000000000000000201",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "1",
+          "createdDate": "2026-11-04T10:00:00",
+          "modifiedDate": "2026-11-04T03:25:00.000Z",
+          "commitTime": "2026-11-04T03:00:00.000Z",
+          "createdBy": "NV-MOCK-011",
+          "modifiedBy": "NV-MOCK-013",
+          "subTotal": 6180000,
+          "totalDiscount": 500000,
+          "totalTax": 0,
+          "totalBill": 5680000,
+          "totalBillWithoutVoucher": 5680000,
+          "lines": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "itemName": "Điện thoại mẫu A",
+              "quantity": 1,
+              "unitName": "Cái",
+              "price": 5990000,
+              "discount": 0,
+              "discountPromotion": 500000,
+              "isPromotion": "N",
+              "priceAfterDiscount": 5490000,
+              "total": 5990000,
+              "totalBill": 5490000,
+              "lineNum": 1
+            },
+            {
+              "itemCode": "MOCK-SKU-002",
+              "itemName": "Ốp lưng mẫu",
+              "quantity": 1,
+              "unitName": "Cái",
+              "price": 190000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "priceAfterDiscount": 190000,
+              "total": 190000,
+              "totalBill": 190000,
+              "lineNum": 2
+            }
+          ],
+          "promotions": [
+            {
+              "promotionCode": "KM-MOCK-01",
+              "promotionName": "Khuyến mãi KM-MOCK-01",
+              "discountCode": "",
+              "discount": 500000,
+              "isRatio": "N",
+              "programType": "PROMOTION",
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1,
+              "createdDate": "2026-11-04T03:02:00.000Z"
+            }
+          ],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-011",
+              "step": 1,
+              "createdDate": "2026-11-04T03:00:00.000Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-012",
+              "step": 2,
+              "createdDate": "2026-11-04T03:20:00.000Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-013",
+              "step": 6,
+              "createdDate": "2026-11-04T03:25:00.000Z",
+              "orderCancelChannel": 0
+            }
+          ]
+        },
+        "__plus7_created_sr233__": {
+          "orderCode": "57000000000000000000201",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "1",
+          "createdDate": "2026-11-04T10:00:00+07:00",
+          "modifiedDate": "2026-11-04T03:25:00.000Z",
+          "commitTime": "2026-11-04T03:00:00.000Z",
+          "createdBy": "NV-MOCK-011",
+          "modifiedBy": "NV-MOCK-013",
+          "subTotal": 6180000,
+          "totalDiscount": 500000,
+          "totalTax": 0,
+          "totalBill": 5680000,
+          "totalBillWithoutVoucher": 5680000,
+          "lines": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "itemName": "Điện thoại mẫu A",
+              "quantity": 1,
+              "unitName": "Cái",
+              "price": 5990000,
+              "discount": 0,
+              "discountPromotion": 500000,
+              "isPromotion": "N",
+              "priceAfterDiscount": 5490000,
+              "total": 5990000,
+              "totalBill": 5490000,
+              "lineNum": 1
+            },
+            {
+              "itemCode": "MOCK-SKU-002",
+              "itemName": "Ốp lưng mẫu",
+              "quantity": 1,
+              "unitName": "Cái",
+              "price": 190000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "priceAfterDiscount": 190000,
+              "total": 190000,
+              "totalBill": 190000,
+              "lineNum": 2
+            }
+          ],
+          "promotions": [
+            {
+              "promotionCode": "KM-MOCK-01",
+              "promotionName": "Khuyến mãi KM-MOCK-01",
+              "discountCode": "",
+              "discount": 500000,
+              "isRatio": "N",
+              "programType": "PROMOTION",
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1,
+              "createdDate": "2026-11-04T03:02:00.000Z"
+            }
+          ],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-011",
+              "step": 1,
+              "createdDate": "2026-11-04T03:00:00.000Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-012",
+              "step": 2,
+              "createdDate": "2026-11-04T03:20:00.000Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-013",
+              "step": 6,
+              "createdDate": "2026-11-04T03:25:00.000Z",
+              "orderCancelChannel": 0
+            }
+          ]
+        },
+        "__null_line_quantity_sr233__": {
+          "orderCode": "57000000000000000000201",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "1",
+          "createdDate": "2026-11-04T03:00:00.000Z",
+          "modifiedDate": "2026-11-04T03:25:00.000Z",
+          "commitTime": "2026-11-04T03:00:00.000Z",
+          "createdBy": "NV-MOCK-011",
+          "modifiedBy": "NV-MOCK-013",
+          "subTotal": 6180000,
+          "totalDiscount": 500000,
+          "totalTax": 0,
+          "totalBill": 5680000,
+          "totalBillWithoutVoucher": 5680000,
+          "lines": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "itemName": "Điện thoại mẫu A",
+              "quantity": null,
+              "unitName": "Cái",
+              "price": 5990000,
+              "discount": 0,
+              "discountPromotion": 500000,
+              "isPromotion": "N",
+              "priceAfterDiscount": 5490000,
+              "total": 5990000,
+              "totalBill": 5490000,
+              "lineNum": 1
+            },
+            {
+              "itemCode": "MOCK-SKU-002",
+              "itemName": "Ốp lưng mẫu",
+              "quantity": 1,
+              "unitName": "Cái",
+              "price": 190000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "priceAfterDiscount": 190000,
+              "total": 190000,
+              "totalBill": 190000,
+              "lineNum": 2
+            }
+          ],
+          "promotions": [
+            {
+              "promotionCode": "KM-MOCK-01",
+              "promotionName": "Khuyến mãi KM-MOCK-01",
+              "discountCode": "",
+              "discount": 500000,
+              "isRatio": "N",
+              "programType": "PROMOTION",
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1,
+              "createdDate": "2026-11-04T03:02:00.000Z"
+            }
+          ],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-011",
+              "step": 1,
+              "createdDate": "2026-11-04T03:00:00.000Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-012",
+              "step": 2,
+              "createdDate": "2026-11-04T03:20:00.000Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-013",
+              "step": 6,
+              "createdDate": "2026-11-04T03:25:00.000Z",
+              "orderCancelChannel": 0
+            }
+          ]
+        },
+        "__offsetless_created_2000_sr233__": {
+          "orderCode": "57000000000000000000201",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "1",
+          "createdDate": "2026-11-04T20:00:00",
+          "modifiedDate": "2026-11-04T03:25:00.000Z",
+          "commitTime": "2026-11-04T03:00:00.000Z",
+          "createdBy": "NV-MOCK-011",
+          "modifiedBy": "NV-MOCK-013",
+          "subTotal": 6180000,
+          "totalDiscount": 500000,
+          "totalTax": 0,
+          "totalBill": 5680000,
+          "totalBillWithoutVoucher": 5680000,
+          "lines": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "itemName": "Điện thoại mẫu A",
+              "quantity": 1,
+              "unitName": "Cái",
+              "price": 5990000,
+              "discount": 0,
+              "discountPromotion": 500000,
+              "isPromotion": "N",
+              "priceAfterDiscount": 5490000,
+              "total": 5990000,
+              "totalBill": 5490000,
+              "lineNum": 1
+            },
+            {
+              "itemCode": "MOCK-SKU-002",
+              "itemName": "Ốp lưng mẫu",
+              "quantity": 1,
+              "unitName": "Cái",
+              "price": 190000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "priceAfterDiscount": 190000,
+              "total": 190000,
+              "totalBill": 190000,
+              "lineNum": 2
+            }
+          ],
+          "promotions": [
+            {
+              "promotionCode": "KM-MOCK-01",
+              "promotionName": "Khuyến mãi KM-MOCK-01",
+              "discountCode": "",
+              "discount": 500000,
+              "isRatio": "N",
+              "programType": "PROMOTION",
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1,
+              "createdDate": "2026-11-04T03:02:00.000Z"
+            }
+          ],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-011",
+              "step": 1,
+              "createdDate": "2026-11-04T03:00:00.000Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-012",
+              "step": 2,
+              "createdDate": "2026-11-04T03:20:00.000Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-013",
+              "step": 6,
+              "createdDate": "2026-11-04T03:25:00.000Z",
+              "orderCancelChannel": 0
+            }
+          ]
+        },
         "default": {
           "orderCode": "ICT-MOCK-0200",
           "orderStatus": 4,
@@ -2176,278 +2630,309 @@
       },
       "fixture_by_argument": "orderCode",
       "fixture_overrides": {
-        "ICTMOCKPOSORDER180001": {
-          "orderCode": "ICTMOCKPOSORDER180001",
+        "57000000000000000000201": {
+          "orderCode": "57000000000000000000201",
           "orderStatus": 4,
           "orderStatusName": "Completed",
           "orderType": "1",
-          "createdDate": "2026-11-18T03:00:00.000Z",
-          "modifiedDate": "2026-11-18T03:05:00.000Z",
-          "commitTime": "2026-11-18T03:00:00.000Z",
-          "createdBy": "NV-MOCK-181",
-          "modifiedBy": "NV-MOCK-182",
-          "subTotal": 1000000,
-          "totalDiscount": 0,
+          "createdDate": "2026-11-04T03:00:00.000Z",
+          "modifiedDate": "2026-11-04T03:25:00.000Z",
+          "commitTime": "2026-11-04T03:00:00.000Z",
+          "createdBy": "NV-MOCK-011",
+          "modifiedBy": "NV-MOCK-013",
+          "subTotal": 6180000,
+          "totalDiscount": 500000,
           "totalTax": 0,
-          "totalBill": 1000000,
-          "totalBillWithoutVoucher": 1000000,
-          "lines": [],
-          "promotions": [],
-          "employees": []
+          "totalBill": 5680000,
+          "totalBillWithoutVoucher": 5680000,
+          "lines": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "itemName": "Điện thoại mẫu A",
+              "quantity": 1,
+              "unitName": "Cái",
+              "price": 5990000,
+              "discount": 0,
+              "discountPromotion": 500000,
+              "isPromotion": "N",
+              "priceAfterDiscount": 5490000,
+              "total": 5990000,
+              "totalBill": 5490000,
+              "lineNum": 1
+            },
+            {
+              "itemCode": "MOCK-SKU-002",
+              "itemName": "Ốp lưng mẫu",
+              "quantity": 1,
+              "unitName": "Cái",
+              "price": 190000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "priceAfterDiscount": 190000,
+              "total": 190000,
+              "totalBill": 190000,
+              "lineNum": 2
+            }
+          ],
+          "promotions": [
+            {
+              "promotionCode": "KM-MOCK-01",
+              "promotionName": "Khuyến mãi KM-MOCK-01",
+              "discountCode": "",
+              "discount": 500000,
+              "isRatio": "N",
+              "programType": "PROMOTION",
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1,
+              "createdDate": "2026-11-04T03:02:00.000Z"
+            }
+          ],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-011",
+              "step": 1,
+              "createdDate": "2026-11-04T03:00:00.000Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-012",
+              "step": 2,
+              "createdDate": "2026-11-04T03:20:00.000Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-013",
+              "step": 6,
+              "createdDate": "2026-11-04T03:25:00.000Z",
+              "orderCancelChannel": 0
+            }
+          ]
         },
-        "ICTMOCKPOSORDER180002": {
-          "orderCode": "ICTMOCKPOSORDER180002",
-          "orderStatus": 4,
-          "orderStatusName": "Completed",
-          "orderType": "1",
-          "createdDate": "2026-11-18T03:00:00.000Z",
-          "modifiedDate": "2026-11-18T03:05:00.000Z",
-          "commitTime": "2026-11-18T03:00:00.000Z",
-          "createdBy": "NV-MOCK-181",
-          "modifiedBy": "NV-MOCK-182",
-          "subTotal": 1000000,
-          "totalDiscount": 0,
-          "totalTax": 0,
-          "totalBill": 1000000,
-          "totalBillWithoutVoucher": 1000000,
-          "lines": [],
-          "promotions": [],
-          "employees": []
-        },
-        "ICTMOCKPOSORDER180003": {
-          "orderCode": "ICTMOCKPOSORDER180003",
-          "orderStatus": 4,
-          "orderStatusName": "Completed",
-          "orderType": "1",
-          "createdDate": "2026-11-18T03:00:00.000Z",
-          "modifiedDate": "2026-11-18T03:05:00.000Z",
-          "commitTime": "2026-11-18T03:00:00.000Z",
-          "createdBy": "NV-MOCK-181",
-          "modifiedBy": "NV-MOCK-182",
-          "subTotal": 1000000,
-          "totalDiscount": 0,
-          "totalTax": 0,
-          "totalBill": 1000000,
-          "totalBillWithoutVoucher": 1000000,
-          "lines": [],
-          "promotions": [],
-          "employees": []
-        },
-        "ICTMOCKPOSORDER180004": {
-          "orderCode": "ICTMOCKPOSORDER180004",
-          "orderStatus": 4,
-          "orderStatusName": "Completed",
-          "orderType": "1",
-          "createdDate": "2026-11-18T03:00:00.000Z",
-          "modifiedDate": "2026-11-18T03:05:00.000Z",
-          "commitTime": "2026-11-18T03:00:00.000Z",
-          "createdBy": "NV-MOCK-181",
-          "modifiedBy": "NV-MOCK-182",
-          "subTotal": 1000000,
-          "totalDiscount": 0,
-          "totalTax": 0,
-          "totalBill": 1000000,
-          "totalBillWithoutVoucher": 1000000,
-          "lines": [],
-          "promotions": [],
-          "employees": []
-        },
-        "ICTMOCKPOSORDER180005": {
-          "orderCode": "ICTMOCKPOSORDER180005",
-          "orderStatus": 3,
-          "orderStatusName": "FullReturn",
-          "orderType": "1",
-          "createdDate": "2026-11-18T03:00:00.000Z",
-          "modifiedDate": "2026-11-18T03:05:00.000Z",
-          "commitTime": "2026-11-18T03:00:00.000Z",
-          "createdBy": "NV-MOCK-181",
-          "modifiedBy": "NV-MOCK-182",
-          "subTotal": 1000000,
-          "totalDiscount": 0,
-          "totalTax": 0,
-          "totalBill": 1000000,
-          "totalBillWithoutVoucher": 1000000,
-          "lines": [],
-          "promotions": [],
-          "employees": []
-        },
-        "ICTMOCKPOSORDER180006": {
-          "orderCode": "ICTMOCKPOSORDER180006",
-          "orderStatus": 4,
-          "orderStatusName": "Completed",
-          "orderType": "1",
-          "createdDate": "2026-11-18T03:00:00.000Z",
-          "modifiedDate": "2026-11-18T03:05:00.000Z",
-          "commitTime": "2026-11-18T03:00:00.000Z",
-          "createdBy": "NV-MOCK-181",
-          "modifiedBy": "NV-MOCK-182",
-          "subTotal": 1000000,
-          "totalDiscount": 0,
-          "totalTax": 0,
-          "totalBill": 1000000,
-          "totalBillWithoutVoucher": 1000000,
-          "lines": [],
-          "promotions": [],
-          "employees": []
-        },
-        "ICTMOCKPOSORDER180007": {
-          "orderCode": "ICTMOCKPOSORDER180007",
-          "orderStatus": 2,
-          "orderStatusName": "Cancelled",
-          "orderType": "1",
-          "createdDate": "2026-11-18T03:00:00.000Z",
-          "modifiedDate": "2026-11-18T03:05:00.000Z",
-          "commitTime": "2026-11-18T03:00:00.000Z",
-          "createdBy": "NV-MOCK-181",
-          "modifiedBy": "NV-MOCK-182",
-          "subTotal": 1000000,
-          "totalDiscount": 0,
-          "totalTax": 0,
-          "totalBill": 1000000,
-          "totalBillWithoutVoucher": 1000000,
-          "lines": [],
-          "promotions": [],
-          "employees": []
-        },
-        "ICTMOCKPOSORDER180008": {
-          "orderCode": "ICTMOCKPOSORDER180008",
-          "orderStatus": 6,
-          "orderStatusName": "FinishDeposit",
-          "orderType": "1",
-          "createdDate": "2026-11-18T03:00:00.000Z",
-          "modifiedDate": "2026-11-18T03:05:00.000Z",
-          "commitTime": "2026-11-18T03:00:00.000Z",
-          "createdBy": "NV-MOCK-181",
-          "modifiedBy": "NV-MOCK-182",
-          "subTotal": 1000000,
-          "totalDiscount": 0,
-          "totalTax": 0,
-          "totalBill": 1000000,
-          "totalBillWithoutVoucher": 1000000,
-          "lines": [],
-          "promotions": [],
-          "employees": []
-        },
-        "ICTMOCKPOSORDER180009": {
-          "orderCode": "ICTMOCKPOSORDER180009",
+        "57000000000000000000202": {
+          "orderCode": "57000000000000000000202",
           "orderStatus": 1,
           "orderStatusName": "Confirmed",
           "orderType": "1",
-          "createdDate": "2026-11-18T03:00:00.000Z",
-          "modifiedDate": "2026-11-18T03:05:00.000Z",
-          "commitTime": "2026-11-18T03:00:00.000Z",
-          "createdBy": "NV-MOCK-181",
-          "modifiedBy": "NV-MOCK-182",
-          "subTotal": 1000000,
+          "createdDate": "2026-11-05T08:00:00.000Z",
+          "modifiedDate": "2026-11-05T08:05:00.000Z",
+          "commitTime": "2026-11-05T08:00:00.000Z",
+          "createdBy": "NV-MOCK-021",
+          "modifiedBy": "NV-MOCK-021",
+          "subTotal": 900000,
           "totalDiscount": 0,
           "totalTax": 0,
-          "totalBill": 1000000,
-          "totalBillWithoutVoucher": 1000000,
-          "lines": [],
-          "promotions": [],
-          "employees": []
+          "totalBill": 900000,
+          "totalBillWithoutVoucher": 900000,
+          "lines": [
+            {
+              "itemCode": "MOCK-SKU-003",
+              "itemName": "Tai nghe mẫu",
+              "quantity": 2,
+              "unitName": "Cái",
+              "price": 450000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "priceAfterDiscount": 450000,
+              "total": 900000,
+              "totalBill": 900000,
+              "lineNum": 1
+            }
+          ],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-021",
+              "step": 1,
+              "createdDate": "2026-11-05T08:00:00.000Z",
+              "orderCancelChannel": 0
+            }
+          ]
         },
-        "ICTMOCKPOSORDER180013": {
-          "orderCode": "ICTMOCKPOSORDER180013",
+        "57000000000000000000203": {},
+        "57000000000000000000204": {
+          "orderCode": "57000000000000000000204",
+          "orderStatus": 2,
+          "orderStatusName": "Cancel",
+          "orderType": "1",
+          "createdDate": "2026-11-03T04:00:00.000Z",
+          "modifiedDate": "2026-11-03T06:00:00.000Z",
+          "commitTime": "2026-11-03T04:00:00.000Z",
+          "createdBy": "NV-MOCK-041",
+          "modifiedBy": "NV-MOCK-042",
+          "subTotal": 8990000,
+          "totalDiscount": 0,
+          "totalTax": 0,
+          "totalBill": 8990000,
+          "totalBillWithoutVoucher": 8990000,
+          "lines": [
+            {
+              "itemCode": "MOCK-SKU-004",
+              "itemName": "Máy tính bảng mẫu",
+              "quantity": 1,
+              "unitName": "Cái",
+              "price": 8990000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "priceAfterDiscount": 8990000,
+              "total": 8990000,
+              "totalBill": 8990000,
+              "lineNum": 1
+            }
+          ],
+          "reasonCancel": "Khách đổi ý (mẫu)",
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-041",
+              "step": 1,
+              "createdDate": "2026-11-03T04:00:00.000Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-042",
+              "step": 4,
+              "createdDate": "2026-11-03T06:00:00.000Z",
+              "orderCancelChannel": 2
+            }
+          ]
+        },
+        "57000000000000000000205": {
+          "orderCode": "57000000000000000000205",
           "orderStatus": 4,
           "orderStatusName": "Completed",
           "orderType": "1",
-          "createdDate": "2026-11-18T03:00:00.000Z",
-          "modifiedDate": "2026-11-18T03:05:00.000Z",
-          "commitTime": "2026-11-18T03:00:00.000Z",
-          "createdBy": "NV-MOCK-181",
-          "modifiedBy": "NV-MOCK-182",
-          "subTotal": 1000000,
+          "createdDate": "2026-10-01T02:00:00.000Z",
+          "modifiedDate": "2026-10-01T02:30:00.000Z",
+          "commitTime": "2026-10-01T02:00:00.000Z",
+          "createdBy": "NV-MOCK-051",
+          "modifiedBy": "NV-MOCK-052",
+          "subTotal": 2490000,
           "totalDiscount": 0,
           "totalTax": 0,
-          "totalBill": 1000000,
-          "totalBillWithoutVoucher": 1000000,
-          "lines": [],
-          "promotions": [],
-          "employees": []
+          "totalBill": 2490000,
+          "totalBillWithoutVoucher": 2490000,
+          "lines": [
+            {
+              "itemCode": "MOCK-SKU-005",
+              "itemName": "Đồng hồ mẫu",
+              "quantity": 1,
+              "unitName": "Cái",
+              "price": 2490000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "priceAfterDiscount": 2490000,
+              "total": 2490000,
+              "totalBill": 2490000,
+              "lineNum": 1
+            }
+          ],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-051",
+              "step": 1,
+              "createdDate": "2026-10-01T02:00:00.000Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-052",
+              "step": 2,
+              "createdDate": "2026-10-01T02:30:00.000Z",
+              "orderCancelChannel": 0
+            }
+          ]
         },
-        "ICTMOCKPOSORDER180014": {
-          "orderCode": "ICTMOCKPOSORDER180014",
-          "orderStatus": 4,
-          "orderStatusName": "Completed",
-          "orderType": "1",
-          "createdDate": "2026-11-18T03:00:00.000Z",
-          "modifiedDate": "2026-11-18T03:05:00.000Z",
-          "commitTime": "2026-11-18T03:00:00.000Z",
-          "createdBy": "NV-MOCK-181",
-          "modifiedBy": "NV-MOCK-182",
-          "subTotal": 1000000,
-          "totalDiscount": 0,
-          "totalTax": 0,
-          "totalBill": 1000000,
-          "totalBillWithoutVoucher": 1000000,
-          "lines": [],
-          "promotions": [],
-          "employees": []
-        },
-        "ICTMOCKPOSORDER180021": {
-          "orderCode": "ICTMOCKPOSORDER180021",
-          "orderStatus": 9,
-          "orderStatusName": "VerifyFailed",
-          "orderType": "1",
-          "createdDate": "2026-11-18T03:00:00.000Z",
-          "modifiedDate": "2026-11-18T03:05:00.000Z",
-          "commitTime": "2026-11-18T03:00:00.000Z",
-          "createdBy": "NV-MOCK-181",
-          "modifiedBy": "NV-MOCK-182",
-          "subTotal": 1000000,
-          "totalDiscount": 0,
-          "totalTax": 0,
-          "totalBill": 1000000,
-          "totalBillWithoutVoucher": 1000000,
-          "lines": [],
-          "promotions": [],
-          "employees": []
-        },
-        "ICTMOCKPOSORDER180022": {
-          "orderCode": "ICTMOCKPOSORDER180022",
-          "orderStatus": 5,
-          "orderStatusName": "PartialReturn",
-          "orderType": "1",
-          "createdDate": "2026-11-18T03:00:00.000Z",
-          "modifiedDate": "2026-11-18T03:05:00.000Z",
-          "commitTime": "2026-11-18T03:00:00.000Z",
-          "createdBy": "NV-MOCK-181",
-          "modifiedBy": "NV-MOCK-182",
-          "subTotal": 1000000,
-          "totalDiscount": 0,
-          "totalTax": 0,
-          "totalBill": 1000000,
-          "totalBillWithoutVoucher": 1000000,
-          "lines": [],
-          "promotions": [],
-          "employees": []
-        },
-        "ICTMOCKPOSBAD18REJECTED0001": {
-          "orderCode": "ICTMOCKPOSBAD18REJECTED0001",
-          "orderStatus": 4,
-          "orderStatusName": "Completed",
-          "orderType": "1",
-          "createdDate": "2026-11-18T03:00:00.000Z",
-          "modifiedDate": "2026-11-18T03:05:00.000Z",
-          "commitTime": "2026-11-18T03:00:00.000Z",
-          "createdBy": "NV-MOCK-181",
-          "modifiedBy": "NV-MOCK-182",
-          "subTotal": 1000000,
-          "totalDiscount": 0,
-          "totalTax": 0,
-          "totalBill": 1000000,
-          "totalBillWithoutVoucher": 1000000,
-          "lines": [],
-          "promotions": [],
-          "employees": []
-        },
-        "ICTMOCKPOSORDER180099": {},
-        "ICTMOCKPOSORDER18NOTHINGREAD": {
+        "57000000000000000002309": {
           "$tool_error": "call failed, status: 403, response: {\"error\":{\"code\":\"Order.View\",\"message\":\"Mock: not allowed to view this order\"}}"
         },
-        "ICTMOCKPOSORDER18FORBIDDEN": {
-          "$tool_error": "call failed, status: 403, response: {\"error\":{\"code\":\"Order.View\",\"message\":\"Mock: not allowed to view this order\"}}"
+        "57000000000000000009901": {
+          "$tool_error": "call failed, status: 403, response: {\"coreUrl\":\"/api/v1/order/57000000000000000009901?isReal=true\",\"status\":403,\"error\":{\"code\":\"OMSAPI:00602\",\"message\":\"OrderCode 57000000000000000009901 không tồn tại (mẫu)\",\"details\":\"Lỗi hệ thống tích hợp (mẫu)\",\"validationErrors\":null,\"config\":{\"method\":\"get\",\"url\":\"api/oms/order/57000000000000000009901\"}},\"path\":\"/api/v1/order/57000000000000000009901?isReal=true\",\"method\":\"GET\"}"
+        },
+        "57000000000000000009902": {
+          "$tool_error": "call failed, status: 403, response: {\"error\":{\"message\":\"not permitted (mock)\"}}"
+        },
+        "57000000000000000009903": {
+          "$tool_error": "call failed, status: 504, response: {\"error\":\"upstream timed out (mock)\",\"status\":504}"
+        },
+        "57000000000000000009904": {
+          "orderCode": "57000000000000000000201",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "1",
+          "createdDate": "2026-11-04T03:00:00.000Z",
+          "modifiedDate": "2026-11-04T03:25:00.000Z",
+          "commitTime": "2026-11-04T03:00:00.000Z",
+          "createdBy": "NV-MOCK-011",
+          "modifiedBy": "NV-MOCK-013",
+          "subTotal": 6180000,
+          "totalDiscount": 500000,
+          "totalTax": 0,
+          "totalBill": 5680000,
+          "totalBillWithoutVoucher": 5680000,
+          "lines": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "itemName": "Điện thoại mẫu A",
+              "quantity": 1,
+              "unitName": "Cái",
+              "price": 5990000,
+              "discount": 0,
+              "discountPromotion": 500000,
+              "isPromotion": "N",
+              "priceAfterDiscount": 5490000,
+              "total": 5990000,
+              "totalBill": 5490000,
+              "lineNum": 1
+            },
+            {
+              "itemCode": "MOCK-SKU-002",
+              "itemName": "Ốp lưng mẫu",
+              "quantity": 1,
+              "unitName": "Cái",
+              "price": 190000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "priceAfterDiscount": 190000,
+              "total": 190000,
+              "totalBill": 190000,
+              "lineNum": 2
+            }
+          ],
+          "promotions": [
+            {
+              "promotionCode": "KM-MOCK-01",
+              "promotionName": "Khuyến mãi KM-MOCK-01",
+              "discountCode": "",
+              "discount": 500000,
+              "isRatio": "N",
+              "programType": "PROMOTION",
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1,
+              "createdDate": "2026-11-04T03:02:00.000Z"
+            }
+          ],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-011",
+              "step": 1,
+              "createdDate": "2026-11-04T03:00:00.000Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-012",
+              "step": 2,
+              "createdDate": "2026-11-04T03:20:00.000Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-013",
+              "step": 6,
+              "createdDate": "2026-11-04T03:25:00.000Z",
+              "orderCancelChannel": 0
+            }
+          ]
         },
         "ICT-MOCK-0201": {
           "orderCode": "ICT-MOCK-0201",
@@ -3777,6 +4262,421 @@
               "employeeCode": "NV-MOCK-001",
               "step": 1,
               "createdDate": "2026-11-04T02:10:00.742732",
+              "orderCancelChannel": 0
+            }
+          ]
+        },
+        "11201-MOCK-ORDER-1210016": {
+          "$tool_error": "call failed, status: 403, response: {\"coreUrl\":\"/api/v1/order/11201-MOCK-ORDER-1210016?isReal=true\",\"status\":403,\"error\":{\"code\":\"OMSAPI:00602\",\"message\":\"OrderCode 11201-MOCK-ORDER-1210016 không tồn tại (mẫu)\",\"details\":\"Lỗi hệ thống tích hợp (mẫu)\",\"validationErrors\":null,\"config\":{\"method\":\"get\",\"url\":\"api/oms/order/11201-MOCK-ORDER-1210016\"}},\"path\":\"/api/v1/order/11201-MOCK-ORDER-1210016?isReal=true\",\"method\":\"GET\"}"
+        },
+        "11201-MOCK-ORDER-1210017": {
+          "orderCode": "11201-MOCK-ORDER-1210017",
+          "orderStatus": 6,
+          "orderStatusName": "FinishDeposit",
+          "orderType": "1",
+          "createdDate": "2026-11-04T02:10:00+00:00",
+          "modifiedDate": "2026-11-04T02:40:00.155623+00:00",
+          "commitTime": "2026-11-04T02:10:00.000Z",
+          "createdBy": "NV-MOCK-001",
+          "modifiedBy": "NV-MOCK-003",
+          "subTotal": 100000,
+          "totalDiscount": 0,
+          "totalTax": 0,
+          "totalBill": 100000,
+          "totalBillWithoutVoucher": 100000,
+          "lines": [
+            {
+              "itemCode": "MOCK-SKU-121",
+              "itemName": "Thẻ nạp mẫu 100.000đ",
+              "quantity": 1,
+              "unitName": "Thẻ",
+              "price": 100000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "priceAfterDiscount": 100000,
+              "total": 100000,
+              "totalBill": 100000,
+              "lineNum": 1
+            }
+          ],
+          "reasonCancel": "",
+          "promotions": [],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-001",
+              "step": 1,
+              "createdDate": "2026-11-04T02:10:00.742732",
+              "orderCancelChannel": 0
+            }
+          ]
+        },
+        "11201-MOCK-ORDER-1210018": {
+          "$tool_error": "call failed, status: 403, response: {\"coreUrl\":\"/api/v1/order/11201-MOCK-ORDER-1210018?isReal=true\",\"status\":403,\"error\":{\"code\":\"OMSAPI:00403\",\"message\":\"Mock: không được xem đơn này\",\"details\":\"Lỗi hệ thống tích hợp (mẫu)\",\"validationErrors\":null,\"config\":{\"method\":\"get\",\"url\":\"api/oms/order/11201-MOCK-ORDER-1210018\"}},\"path\":\"/api/v1/order/11201-MOCK-ORDER-1210018?isReal=true\",\"method\":\"GET\"}"
+        },
+          "58000000000000000000123": {
+            "orderCode": "58000000000000000000123",
+            "orderStatus": 4,
+            "orderStatusName": "Completed",
+            "orderType": "1",
+            "createdDate": "2026-11-04T03:00:00.000Z",
+            "modifiedDate": "2026-11-04T03:25:00.000Z",
+            "commitTime": "2026-11-04T03:00:00.000Z",
+            "createdBy": "NV-MOCK-011",
+            "modifiedBy": "NV-MOCK-013",
+            "subTotal": 6180000,
+            "totalDiscount": 500000,
+            "totalTax": 0,
+            "totalBill": 5680000,
+            "totalBillWithoutVoucher": 5680000,
+            "lines": [
+              {
+                "itemCode": "MOCK-SKU-001",
+                "itemName": "Điện thoại mẫu A",
+                "quantity": 1,
+                "unitName": "Cái",
+                "price": 5990000,
+                "discount": 0,
+                "discountPromotion": 500000,
+                "isPromotion": "N",
+                "priceAfterDiscount": 5490000,
+                "total": 5990000,
+                "totalBill": 5490000,
+                "lineNum": 1
+              },
+              {
+                "itemCode": "MOCK-SKU-002",
+                "itemName": "Ốp lưng mẫu",
+                "quantity": 1,
+                "unitName": "Cái",
+                "price": 190000,
+                "discount": 0,
+                "discountPromotion": 0,
+                "isPromotion": "N",
+                "priceAfterDiscount": 190000,
+                "total": 190000,
+                "totalBill": 190000,
+                "lineNum": 2
+              }
+            ],
+            "promotions": [
+              {
+                "promotionCode": "KM-MOCK-01",
+                "promotionName": "Khuyến mãi KM-MOCK-01",
+                "discountCode": "",
+                "discount": 500000,
+                "isRatio": "N",
+                "programType": "PROMOTION",
+                "itemCode": "MOCK-SKU-001",
+                "quantity": 1,
+                "createdDate": "2026-11-04T03:02:00.000Z"
+              }
+            ],
+            "employees": [
+              {
+                "employeeCode": "NV-MOCK-011",
+                "step": 1,
+                "createdDate": "2026-11-04T03:00:00.000Z",
+                "orderCancelChannel": 0
+              },
+              {
+                "employeeCode": "NV-MOCK-012",
+                "step": 2,
+                "createdDate": "2026-11-04T03:20:00.000Z",
+                "orderCancelChannel": 0
+              },
+              {
+                "employeeCode": "NV-MOCK-013",
+                "step": 6,
+                "createdDate": "2026-11-04T03:25:00.000Z",
+                "orderCancelChannel": 0
+              }
+            ]
+          },
+          "58000000000000000000124": {
+            "$tool_error": "call failed, status: 403, response: {\"coreUrl\":\"/api/v1/order/58000000000000000000124?isReal=true\",\"status\":403,\"error\":{\"code\":\"OMSAPI:00602\",\"message\":\"OrderCode 58000000000000000000124 không tồn tại (mẫu)\",\"details\":\"Lỗi hệ thống tích hợp (mẫu)\",\"validationErrors\":null,\"config\":{\"method\":\"get\",\"url\":\"api/oms/order/58000000000000000000124\"}},\"path\":\"/api/v1/order/58000000000000000000124?isReal=true\",\"method\":\"GET\"}"
+          },
+          "58000000000000000000125": {
+            "$tool_error": "call failed, status: 403, response: {\"coreUrl\":\"/api/v1/order/58000000000000000000125?isReal=true\",\"status\":403,\"error\":{\"code\":\"OMSAPI:00403\",\"message\":\"Mock: không được xem đơn này\",\"details\":\"Lỗi hệ thống tích hợp (mẫu)\",\"validationErrors\":null,\"config\":{\"method\":\"get\",\"url\":\"api/oms/order/58000000000000000000125\"}},\"path\":\"/api/v1/order/58000000000000000000125?isReal=true\",\"method\":\"GET\"}"
+          },
+          "58000000000000000000127": {},
+          "58000000000000000000129": {
+            "orderCode": "58000000000000000000129",
+            "orderStatus": 1,
+            "orderStatusName": "Confirmed",
+            "orderType": "1",
+            "createdDate": "2026-11-05T08:00:00.000Z",
+            "modifiedDate": "2026-11-05T08:05:00.000Z",
+            "commitTime": "2026-11-05T08:00:00.000Z",
+            "createdBy": "NV-MOCK-021",
+            "modifiedBy": "NV-MOCK-021",
+            "subTotal": 900000,
+            "totalDiscount": 0,
+            "totalTax": 0,
+            "totalBill": 900000,
+            "totalBillWithoutVoucher": 900000,
+            "lines": [
+              {
+                "itemCode": "MOCK-SKU-003",
+                "itemName": "Tai nghe mẫu",
+                "quantity": 2,
+                "unitName": "Cái",
+                "price": 450000,
+                "discount": 0,
+                "discountPromotion": 0,
+                "isPromotion": "N",
+                "priceAfterDiscount": 450000,
+                "total": 900000,
+                "totalBill": 900000,
+                "lineNum": 1
+              }
+            ],
+            "employees": [
+              {
+                "employeeCode": "NV-MOCK-021",
+                "step": 1,
+                "createdDate": "2026-11-05T08:00:00.000Z",
+                "orderCancelChannel": 0
+              }
+            ]
+          },
+          "58000000000000000000130": {
+            "orderCode": "58000000000000000000130",
+            "orderStatus": 2,
+            "orderStatusName": "Cancel",
+            "orderType": "1",
+            "createdDate": "2026-11-03T04:00:00.000Z",
+            "modifiedDate": "2026-11-03T06:00:00.000Z",
+            "commitTime": "2026-11-03T04:00:00.000Z",
+            "createdBy": "NV-MOCK-041",
+            "modifiedBy": "NV-MOCK-042",
+            "subTotal": 8990000,
+            "totalDiscount": 0,
+            "totalTax": 0,
+            "totalBill": 8990000,
+            "totalBillWithoutVoucher": 8990000,
+            "lines": [
+              {
+                "itemCode": "MOCK-SKU-004",
+                "itemName": "Máy tính bảng mẫu",
+                "quantity": 1,
+                "unitName": "Cái",
+                "price": 8990000,
+                "discount": 0,
+                "discountPromotion": 0,
+                "isPromotion": "N",
+                "priceAfterDiscount": 8990000,
+                "total": 8990000,
+                "totalBill": 8990000,
+                "lineNum": 1
+              }
+            ],
+            "reasonCancel": "Khách đổi ý (mẫu)",
+            "employees": [
+              {
+                "employeeCode": "NV-MOCK-041",
+                "step": 1,
+                "createdDate": "2026-11-03T04:00:00.000Z",
+                "orderCancelChannel": 0
+              },
+              {
+                "employeeCode": "NV-MOCK-042",
+                "step": 4,
+                "createdDate": "2026-11-03T06:00:00.000Z",
+                "orderCancelChannel": 2
+              }
+            ]
+          },
+          "58000000000000000000131": {
+            "orderCode": "58000000000000000000131",
+            "orderStatus": 4,
+            "orderStatusName": "Completed",
+            "orderType": "1",
+            "createdDate": "2026-10-01T02:00:00.000Z",
+            "modifiedDate": "2026-10-01T02:30:00.000Z",
+            "commitTime": "2026-10-01T02:00:00.000Z",
+            "createdBy": "NV-MOCK-051",
+            "modifiedBy": "NV-MOCK-052",
+            "subTotal": 2490000,
+            "totalDiscount": 0,
+            "totalTax": 0,
+            "totalBill": 2490000,
+            "totalBillWithoutVoucher": 2490000,
+            "lines": [
+              {
+                "itemCode": "MOCK-SKU-005",
+                "itemName": "Đồng hồ mẫu",
+                "quantity": 1,
+                "unitName": "Cái",
+                "price": 2490000,
+                "discount": 0,
+                "discountPromotion": 0,
+                "isPromotion": "N",
+                "priceAfterDiscount": 2490000,
+                "total": 2490000,
+                "totalBill": 2490000,
+                "lineNum": 1
+              }
+            ],
+            "employees": [
+              {
+                "employeeCode": "NV-MOCK-051",
+                "step": 1,
+                "createdDate": "2026-10-01T02:00:00.000Z",
+                "orderCancelChannel": 0
+              },
+              {
+                "employeeCode": "NV-MOCK-052",
+                "step": 2,
+                "createdDate": "2026-10-01T02:30:00.000Z",
+                "orderCancelChannel": 0
+              }
+            ]
+          },
+          "58000000000000000000126": {
+            "$tool_error": "call failed, status: 504, response: {\"error\":\"upstream timed out (mock)\",\"status\":504}"
+          },
+          "58000000000000000000128": {
+            "orderCode": "58000000000000000000123"
+          },
+          "58000000000000000000132": {
+            "orderCode": "58000000000000000000132",
+            "orderStatus": 4,
+            "orderStatusName": "Completed",
+            "orderType": "1",
+            "createdDate": "2026-11-04T03:00:00.000Z",
+            "modifiedDate": "2026-11-04T03:25:00.000Z",
+            "commitTime": "2026-11-04T03:00:00.000Z",
+            "createdBy": "NV-MOCK-011",
+            "modifiedBy": "NV-MOCK-013",
+            "subTotal": 6180000,
+            "totalDiscount": 500000,
+            "totalTax": 0,
+            "totalBill": 5680000,
+            "totalBillWithoutVoucher": 5680000,
+            "lines": [
+              {
+                "itemCode": "MOCK-SKU-001",
+                "itemName": "Điện thoại mẫu A",
+                "quantity": 1,
+                "unitName": "Cái",
+                "price": 5990000,
+                "discount": 0,
+                "discountPromotion": 500000,
+                "isPromotion": "N",
+                "priceAfterDiscount": 5490000,
+                "total": 5990000,
+                "totalBill": 5490000,
+                "lineNum": 1
+              },
+              {
+                "itemCode": "MOCK-SKU-002",
+                "itemName": "Ốp lưng mẫu",
+                "quantity": 1,
+                "unitName": "Cái",
+                "price": 190000,
+                "discount": 0,
+                "discountPromotion": 0,
+                "isPromotion": "N",
+                "priceAfterDiscount": 190000,
+                "total": 190000,
+                "totalBill": 190000,
+                "lineNum": 2
+              }
+            ],
+            "promotions": [
+              {
+                "promotionCode": "KM-MOCK-01",
+                "promotionName": "Khuyến mãi KM-MOCK-01",
+                "discountCode": "",
+                "discount": 500000,
+                "isRatio": "N",
+                "programType": "PROMOTION",
+                "itemCode": "MOCK-SKU-001",
+                "quantity": 1,
+                "createdDate": "2026-11-04T03:02:00.000Z"
+              }
+            ],
+            "employees": []
+          },
+          "58000000000000000000133": {
+            "$tool_error": "call failed, status: 503, response: {\"error\":\"mock upstream unavailable\",\"status\":503}"
+          },
+        "99000000000000000002381": {
+          "orderCode": "99000000000000000002381",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "1",
+          "createdDate": "2026-11-04T03:00:00.000Z",
+          "modifiedDate": "2026-11-04T03:25:00.000Z",
+          "commitTime": "2026-11-04T03:00:00.000Z",
+          "createdBy": "NV-MOCK-011",
+          "modifiedBy": "NV-MOCK-013",
+          "subTotal": 6180000,
+          "totalDiscount": 500000,
+          "totalTax": 0,
+          "totalBill": 5680000,
+          "totalBillWithoutVoucher": 5680000,
+          "lines": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "itemName": "Điện thoại mẫu A",
+              "quantity": 1,
+              "unitName": "Cái",
+              "price": 5990000,
+              "discount": 0,
+              "discountPromotion": 500000,
+              "isPromotion": "N",
+              "priceAfterDiscount": 5490000,
+              "total": 5990000,
+              "totalBill": 5490000,
+              "lineNum": 1
+            },
+            {
+              "itemCode": "MOCK-SKU-002",
+              "itemName": "Ốp lưng mẫu",
+              "quantity": 1,
+              "unitName": "Cái",
+              "price": 190000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "priceAfterDiscount": 190000,
+              "total": 190000,
+              "totalBill": 190000,
+              "lineNum": 2
+            }
+          ],
+          "promotions": [
+            {
+              "promotionCode": "KM-MOCK-01",
+              "promotionName": "Khuyến mãi KM-MOCK-01",
+              "discountCode": "",
+              "discount": 500000,
+              "isRatio": "N",
+              "programType": "PROMOTION",
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1,
+              "createdDate": "2026-11-04T03:02:00.000Z"
+            }
+          ],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-011",
+              "step": 1,
+              "createdDate": "2026-11-04T03:00:00.000Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-012",
+              "step": 2,
+              "createdDate": "2026-11-04T03:20:00.000Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-013",
+              "step": 6,
+              "createdDate": "2026-11-04T03:25:00.000Z",
               "orderCancelChannel": 0
             }
           ]

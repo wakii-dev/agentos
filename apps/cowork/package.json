@@ -1,7 +1,7 @@
 {
   "name": "cowork-webview",
   "private": true,
-  "version": "0.1.21",
+  "version": "1.0.2",
   "type": "module",
   "description": "RAI Cowork webview — chat, form, confirm, run tracking and the approval inbox for Golden 2. The host (src-tauri) owns every token; this bundle never sees one.",
   "scripts": {

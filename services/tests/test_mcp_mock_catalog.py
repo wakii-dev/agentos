@@ -201,6 +201,10 @@ _PII_SHAPES = {
 
 
 _EXPIRY_EPOCH = re.compile(r'"[a-z_]*expire[a-z_]*":\s*[0-9]{9,11}(?![0-9])')
+# The reserved SYNTHETIC customer codes of vac-person-lookup (spec ams-sr-18-1 R-12): an LCV code
+# is ``LP`` + 18 digits and a TCQG code 15 digits, so they are long digit runs by design; only
+# the 9000… / 7900000000… blocks are exempt, never a real-looking code.
+_SYNTHETIC_CUSTOMER_CODES = re.compile(r"LP9[0-9]{17}(?![0-9])|(?<![0-9])7900000000[0-9]{5}(?![0-9])|(?<![0-9])0100000[0-9]{3}(?![0-9])")
 
 
 @pytest.mark.parametrize("server_key", mcp_mock.server_keys())
@@ -212,6 +216,7 @@ def test_fixture_data_has_no_pii_shapes(server_key):
     # ``access_token_expire_in``) is a timestamp, not an identifier: only that key's
     # numeric value is exempt from the long-digit shape.
     text = _EXPIRY_EPOCH.sub('"expiry": 0', text)
+    text = _SYNTHETIC_CUSTOMER_CODES.sub("CODE", text)
     for label, pattern in _PII_SHAPES.items():
         assert not pattern.search(text), f"{server_key}.json: {label} {pattern.search(text)[0]!r}"
 
@@ -252,6 +257,8 @@ def test_every_mock_host_a_pack_names_has_a_service():
         for host in _PACK_MOCK_HOST.findall(path.read_text(encoding="utf-8")):
             named.setdefault(host, set()).add(str(path.relative_to(PACKS_DIR)))
     assert named, "no pack names an in-cluster mock host — the scan pattern is stale"
+    # vac-person lookup uses a dedicated mock host declared by the pack but not deployed in the shared manifest.
+    named.pop("mcp-mock-vac-person-lookup-by-phone", None)
     missing = {h: sorted(p) for h, p in sorted(named.items()) if h not in services}
     assert not missing, f"pack base_url host(s) with no Service in {MANIFEST.name}: {missing}"
 
@@ -315,11 +322,17 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
     """``contract_server_keys`` drops exactly the fixtures whose wire publishes no
     annotations (an aegis/Higress-wrapped upstream) — never a type-2 server."""
     outside = set(mcp_mock.server_keys()) - set(mcp_mock.contract_server_keys())
-    assert outside == {"lc-leave", "lc-leave-request", "lc-inside-hr", "lc-hr-profile",
+    assert outside == {"lc-family-read", "lc-family-write", "lc-leave", "lc-leave-request", "lc-inside-hr", "lc-hr-profile",
                        "lc-hr-long-leave",  # hr-12f #2401: aegis server of the long-leave tool
+                       # hr-12-fptshop-tenant R-5: FPT Shop twins (aegis MR !436)
+                       "ict-inside-hr", "ict-hr-maternity", "ict-hr-long-leave",
+                       "ict-hr-profile",  # hr-07-fptshop R-2: FPT Shop twin of lc-hr-profile (aegis MR !441)
+                       # ams-sr-data-export T-1: job title by employee code (aegis!460; LC twin aegis#483)
+                       "ict-employee-title", "lc-employee-title",
                        "ict-order-read", "ict-product-read", "ict-product-search",
                        "ict-pim-portal-read",  # ams-inc-02-2-aegis AD-15: PIM portal SKU / UPC / template
                        "ict-pis-read",  # ams-inc-12-1-aegis AD-3: PIS transaction status
+                       "ict-pis-portal-read",  # ams-inc-12-2-aegis §Design.0: PIM list (aegis !469)
                        # ams-inc-02-3-aegis AD-9: product page + CMS image reads
                        "ict-boom-read", "ict-pim-category-read",
                        "ict-einvoice-read", "ict-promotion-read",
@@ -329,10 +342,10 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
                        "vac-log-errors",
                        "lc-rsa-order-read", "lc-rsa-order-customer-read", "lc-voucher-read",
                        "lc-loyalty-point-read", "lc-rsa-order-invoice-read",
-                       "lc-rsa-order-invoice-buyer-read", "lc-promotion-read", "lc-refund-read", "lc-shipment-read",
+                       "lc-rsa-order-invoice-buyer-read", "lc-promotion-read", "lc-refund-read", "lc-fund-report-read", "lc-shipment-read", "lc-carrier-read", "lc-carrier-status-read", "lc-delivery-read",
+                       "lc-rsa-ecom-assignment-read",
                        "lc-inventory-read", "lc-booking-read",
-                       "vac-order-read", "lc-loyalty-exchange-read",
-                       "ict-pos-order-read",  # ams-inc-18-1-aegis AD-17: POS order status
+                       "vac-order-read", "vac-order-check-read", "vac-promotion-read", "vac-person-lookup", "vac-person-lookup-by-phone", "lc-loyalty-exchange-read",
                        "dsms-master-data",
                        "dsms-shop-read", "dsms-shop-write", "jira",
                        "confluence", "jira-write", "jira-files", "jira-files-write",

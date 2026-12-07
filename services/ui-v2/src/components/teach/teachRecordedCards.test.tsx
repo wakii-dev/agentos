@@ -17,6 +17,7 @@ import { TeachRunResultCard } from "@/components/teach/TeachRunResultCard";
 import { TeachNotifyRecipients } from "@/components/teach/TeachNotifyRecipients";
 import { deviceTestReplayApi, type DeviceTestReplay } from "@/lib/deviceTestReplayApi";
 import { teachRunResultApi } from "@/lib/teachRunResultApi";
+import { spyDownloads } from "@/test/downloadKit";
 
 vi.mock("@/lib/deviceTestReplayApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/deviceTestReplayApi")>()),
@@ -185,18 +186,15 @@ describe("TeachRunResultCard", () => {
       artifacts: [{ artifact_id: 9, name: "ket-qua.xlsx" }],
     });
     vi.mocked(teachRunResultApi.downloadUrl).mockResolvedValue("https://minio.example/signed");
-    // Review UI-10: tab mở NGAY trong cú bấm (trước khi API trả lời), link gán sau.
-    const tab = { location: { href: "" }, opener: {} as unknown, close: vi.fn() };
-    const open = vi.spyOn(window, "open").mockImplementation(() => tab as unknown as Window);
+    // Tải ngay trên trang, không mở tab (BU HR-07: tab about:blank thừa sau khi tải).
+    const dl = spyDownloads();
     render(<TeachRunResultCard runId="run_1" />, { wrapper: Wrap });
     expect(await screen.findByText("3 dòng khớp.")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: /Tải ket-qua.xlsx/ }));
-    expect(open).toHaveBeenCalledWith("about:blank", "_blank");
-    expect(tab.opener).toBeNull();
-    await waitFor(() => expect(tab.location.href).toBe("https://minio.example/signed"));
-    expect(tab.close).not.toHaveBeenCalled();
+    await waitFor(() => expect(dl.hrefs).toEqual(["https://minio.example/signed"]));
+    expect(dl.open).not.toHaveBeenCalled();
     expect(teachRunResultApi.downloadUrl).toHaveBeenCalledWith({ artifact_id: 9, name: "ket-qua.xlsx" });
-    open.mockRestore();
+    dl.restore();
   });
 
   it("mỗi file xem được có nút Xem trước cạnh Tải (#1727)", async () => {
@@ -213,19 +211,19 @@ describe("TeachRunResultCard", () => {
     expect(screen.getByRole("button", { name: /Tải goc.zip/ })).toBeTruthy();
   });
 
-  it("không lấy được link ⇒ đóng tab đã mở và nói lỗi (không im lặng)", async () => {
+  it("không lấy được link ⇒ không tải, không mở tab, nói lỗi (không im lặng)", async () => {
     vi.mocked(teachRunResultApi.summary).mockResolvedValue({
       run_id: "run_1", numbers: { counts: { matched: 3 } }, narrative_status: "none",
       artifacts: [{ artifact_id: 9, name: "ket-qua.xlsx" }],
     });
     vi.mocked(teachRunResultApi.downloadUrl).mockRejectedValue(new Error("artifact_not_found"));
-    const tab = { location: { href: "" }, opener: null, close: vi.fn() };
-    const open = vi.spyOn(window, "open").mockImplementation(() => tab as unknown as Window);
+    const dl = spyDownloads();
     render(<TeachRunResultCard runId="run_1" />, { wrapper: Wrap });
     await userEvent.click(await screen.findByRole("button", { name: /Tải ket-qua.xlsx/ }));
-    await waitFor(() => expect(tab.close).toHaveBeenCalled());
     expect(await screen.findByText(/link tải file|artifact_not_found/)).toBeTruthy();
-    open.mockRestore();
+    expect(dl.hrefs).toEqual([]);
+    expect(dl.open).not.toHaveBeenCalled();
+    dl.restore();
   });
 });
 

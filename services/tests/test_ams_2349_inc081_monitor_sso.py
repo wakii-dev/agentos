@@ -49,13 +49,13 @@ def _row(monitor_email, codes=("ICT-T-1", "ICT-T-2")) -> dict:
 
 def test_every_rsa_ict_read_runs_as_the_monitor_and_only_in_inc_08_1():
     wf = _wf()
-    assert wf["version"] == "1.10.1"  # #2361 on top of #2349
+    assert wf["version"] == "1.11.0"  # #2474: 1.11.0 (ghi chú mang nguyên nhân); #2361 on top of #2349
     assert wf["definition"]["mcp_server_strategies"] == {"ict-order-read": "item_actor_sso"}
     servers = {s["server_key"]: s for s in _pack()["mcp_servers"]}
     assert servers["ict-order-read"]["token_strategy"] == "user"  # SR-02.1 / SR-23.x unchanged
     others = {w["id"] for w in _pack()["workflows"] if w["id"] != WF and
               (w["definition"].get("mcp_server_strategies") or {}).get("ict-order-read")}
-    assert others == set()
+    assert others == {"wf_ams_sr_23_1", "wf_ams_sr_23_2", "wf_ams_sr_23_3"}  # #2523: SR-23.2 joined (its own override, test_ams_2523)
     calls = {sid: s for sid, s in _steps(WF).items()
              if (s.get("skill_ref") or {}).get("skill_id", "").startswith("mcp_ict_")}
     assert set(calls) == {READ}  # the one aegis read of INC-08.1

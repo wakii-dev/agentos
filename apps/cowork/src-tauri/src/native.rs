@@ -44,6 +44,7 @@ pub const HOST_MESSAGE_TYPES: &[&str] = &[
     "record.start",
     "record.stop",
     "probe.start",
+    "replay.continue",
 ];
 
 /// Frames the extension sends back.

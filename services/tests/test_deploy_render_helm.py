@@ -29,7 +29,7 @@ LIB = ROOT / "scripts" / "deploy" / "lib" / "helm-args.sh"
 HELM = ROOT / "infra" / "helm"
 CHARTS = (
     "agentos-api", "agentos-worker", "agentos-bff", "agentos-edge-gateway", "agentos-ui-v2",
-    "agentos-mcp-gateway", "agentos-mcp-external-gateway", "agentos-public-route",
+    "agentos-mcp-gateway", "agentos-mcp-external-gateway", "agentos-cowork-updates", "agentos-public-route",
 )
 ECR = "123456789012.dkr.ecr.ap-southeast-1.amazonaws.com/frt/agentos"
 
@@ -169,6 +169,9 @@ def test_prod_runs_only_the_faq_tier_on_anthropic(rendered: dict[str, list[dict]
         assert providers and set(providers.values()) == {"openai_compat"}, (chart, providers)
         for tier in providers:
             assert env.get(f"LLM_BASE_URL_{tier}") == "http://192.0.2.95:8090/v1", (chart, tier)
+        # #2522: without the aegis base the pack seed wrote the pack's mock URL on prod.
+        assert env.get("AGENTOS_MCP_AEGIS_BASE_URL", "").startswith("http://"), chart
+        assert "mcp-mock" not in env["AGENTOS_MCP_AEGIS_BASE_URL"], chart
         (es,) = [d for d in rendered[chart] if d["kind"] == "ExternalSecret"
                  and d["metadata"]["name"] == f"{chart}-secret"]
         refs = {x["secretKey"]: x["remoteRef"] for x in es["spec"]["data"]}

@@ -32,7 +32,7 @@ TASK_QUEUE = "agentos-default"
 NON_RETRYABLE = [
     "TargetNotFound", "TargetForbidden", "TargetNotReady",
     "CredentialNotReady", "HandoffInputInvalid", "HandoffLoop", "HandoffDepthExceeded",
-    "HandoffParentNotFound", "HandoffTargetNotAllowed", "TicketToolUnsupported",
+    "HandoffParentNotFound", "HandoffParentCancelled", "HandoffTargetNotAllowed", "TicketToolUnsupported",
     "TicketOutputUnsupported", "TicketPollNoUsage", "TicketPollForbidden", "TicketPollRefused",
     "SystemFaultHeld",   # ``run_faults.HELD_CODE`` (literal: workflow sandbox; a test pins it)
 ]

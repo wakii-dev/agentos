@@ -201,13 +201,16 @@ async def poll_once(store: Any, *, tenant_id: str, key: str, workspace: str) -> 
     if cursor is None or cursor["status"] != "active":
         return {"items": [], "watermark": None, "skipped": "trigger_inactive"}
     target = load_target(store, cursor["workflow_id"])
-    if target.status != "published":
-        return {"items": [], "watermark": cursor.get("watermark"), "skipped": "not_published"}
     from .pack_triggers import trigger_id_of_key, usage_id
 
     # readiness: the steps (every door) + THIS trigger's own usage (stage-0c-wire scope)
-    assert_target_runnable(store, target, tenant_id=tenant_id, subject_sub=target.owner_sub,
-                           scope=usage_id(trigger_id_of_key(key)))
+    try:
+        assert_target_runnable(store, target, tenant_id=tenant_id, subject_sub=target.owner_sub,
+                               scope=usage_id(trigger_id_of_key(key)))
+    except SpawnRefused as exc:
+        if exc.code != "TargetNotReady":  # the one rule's other refusals stay loud
+            raise
+        return {"items": [], "watermark": cursor.get("watermark"), "skipped": "not_published"}
     batch = [s.as_dispatch() for s in pending_spawns(
         store, tenant_id=tenant_id, origin=ORIGIN, source_ref=key)]
     output, identity = await _search(store, cursor, target)

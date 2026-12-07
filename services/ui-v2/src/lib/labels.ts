@@ -95,8 +95,12 @@ const RUN_STATUS: Record<string, { text: MessageDescriptor; cls: string }> = {
  */
 export const PARKED_RUN_STATUSES: readonly string[] = ["awaiting_approval", "awaiting_login"];
 
-/** Chưa khởi động (`pending`/`queued`) HOẶC đã đỗ chờ người ⇒ thuộc tab "Đang chờ". */
-export const WAITING_RUN_STATUSES: readonly string[] = ["pending", "queued", ...PARKED_RUN_STATUSES];
+/**
+ * Chưa khởi động (`pending`) HOẶC đã đỗ chờ người ⇒ thuộc tab "Đang chờ". Gửi thẳng làm `status=` cho
+ * `GET /v2/runs`, nên CHỈ chứa giá trị hợp lệ của `runs.status` (`queued` không phải trạng thái của
+ * ca làm ⇒ server trả 422 cả tab).
+ */
+export const WAITING_RUN_STATUSES: readonly string[] = ["pending", ...PARKED_RUN_STATUSES];
 
 /** `true` khi ca làm đang chờ (chưa khởi động hoặc đỗ chờ người). */
 export function isWaitingRunStatus(status: string | null | undefined): boolean {

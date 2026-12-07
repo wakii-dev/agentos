@@ -344,4 +344,4 @@ def test_w1_04_declares_the_greeting_as_an_optional_hand_off_input():
     item = next(i for i in wf["definition"]["inputs"] if i["name"] == "greeting")
     assert (item.get("type", "string"), item["required"], item["handoff_only"]) == (
         "string", False, True)
-    assert wf["version"] == "1.12.0"  # #2266 1.10.0 → #2285 1.10.1 (greeting kept)
+    assert wf["version"] == "1.14.1"  # #2266 1.10.0 → #2285 1.10.1 (greeting kept) → #2634 1.14.1

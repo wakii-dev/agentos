@@ -32,6 +32,9 @@ _MCP_ACTIVITY = "mcp_call"
 #: write (ticket, text, who it is attributed to), but such a row never becomes an egress
 #: binding — a per-item external write stays as it was (spec ams-w1-03-monitor-pat-auto R-11).
 ITEM_FLAG = "for_each_item"
+#: #2511: the Temporal patch under which a downstream write whose guard is ALREADY settled
+#: false (every step it reads ran before the card) is left off the card.
+SETTLED_GUARD_PATCH = "approval-card-settled-guard-v1"
 
 
 def _descendants(steps: list[dict], root: str) -> set[str]:
@@ -48,16 +51,55 @@ def _descendants(steps: list[dict], root: str) -> set[str]:
     return seen
 
 
+def settled_false(step: dict, step_ids: set[str], below: set[str],
+                  vars_: dict[str, Any], frozen: set[str] = frozenset()) -> bool:
+    """#2511: ``step``'s guard is ALREADY false at the card, so the step will be skipped and the
+    card does not list it (a W1-01 «nhờ … làm rõ: .» comment that is never posted). Settled only
+    when EVERY root name the guard reads (``guard_algebra.referenced_roots``: dotted or bare) is a
+    step that ran before the approval, none below it and none in ``frozen`` — the steps the
+    card's editable inputs re-run (``approval_amendments.dependent_steps``), since the approver
+    may still change them (review !836 P1: a bare input / re-run step never settles). A guard
+    that cannot be evaluated is NOT settled (the row stays, «Chỉ chạy khi…»)."""
+    guard = step.get("guard")
+    if not guard:
+        return False
+    from ..specs.guard import eval_guard_tristate
+    from ..specs.guard_algebra import referenced_roots
+
+    roots = referenced_roots(str(guard))
+    if not roots or any(r not in step_ids or r in below or r in frozen or r not in vars_
+                        for r in roots):
+        return False
+    return eval_guard_tristate(str(guard), vars_) is False
+
+
+def _frozen(steps: list[dict], approval_step_id: str) -> set[str]:
+    """The pre-approval steps the card's editable inputs would re-run (never settled)."""
+    from ..approval_amendments import dependent_steps, editable_entries
+
+    card = next((s for s in steps if str(s.get("id")) == str(approval_step_id)), {})
+    names = set(editable_entries(card))
+    return ({str(s.get("id")) for s in dependent_steps(steps, approval_step_id, names)}
+            | names) if names else set()
+
+
 def egress_candidates(steps: list[dict], approval_step_id: str, vars_: dict[str, Any],
-                      resolve: Callable[..., Any]) -> list[dict[str, Any]]:
-    """Downstream ``mcp_call`` writes with their arguments resolved now (pure)."""
+                      resolve: Callable[..., Any], *,
+                      drop_settled: bool = False) -> list[dict[str, Any]]:
+    """Downstream ``mcp_call`` writes with their arguments resolved now (pure).
+    ``drop_settled`` (#2511, :data:`SETTLED_GUARD_PATCH`): leave off a write whose guard is
+    already false (:func:`settled_false`)."""
     steps = [s for s in steps or [] if isinstance(s, dict)]
     below = _descendants(steps, str(approval_step_id))
+    step_ids = {str(s.get("id")) for s in steps}
+    frozen = _frozen(steps, approval_step_id) if drop_settled else set()
     out: list[dict[str, Any]] = []
     for step in steps:
         inputs = step.get("inputs") or {}
         if (str(step.get("id")) not in below or step.get("activity") != _MCP_ACTIVITY
                 or inputs.get("compiled_effects") == "read"):
+            continue
+        if drop_settled and settled_false(step, step_ids, below, vars_, frozen):
             continue
         if step.get("for_each"):  # one row per item, resolved with the item in scope
             out += _item_candidates(step, inputs, vars_, resolve)
@@ -163,8 +205,8 @@ def bindings_for(conn, *, tenant_id: str, run_id: str,
     the resolved arguments (display-capped), the tool audience and the hash over the full
     arguments + the bound vendor connection (``approval_binding``)."""
     from .mcp_egress_guard import approval_binding
-    from .mcp_external_call import run_definition, zone_lookup
-    from .mcp_provenance import EXTERNAL_ZONE, untrusted_lineage
+    from .mcp_external_call import egress_untrusted_sources, run_definition, zone_lookup
+    from .mcp_provenance import EXTERNAL_ZONE
 
     if not candidates:
         return []
@@ -177,7 +219,8 @@ def bindings_for(conn, *, tenant_id: str, run_id: str,
         out.append(approval_binding(
             step_id=cand["step_id"], server_key=cand["server"], tool_name=cand["tool"],
             arguments=cand["arguments"],
-            untrusted_sources=untrusted_lineage(definition, cand["step_id"], zone_of),
+            untrusted_sources=egress_untrusted_sources(definition, run_id, cand["step_id"],
+                                                       zone_of),
             audience=_audience(conn, cand["server"], cand["tool"]),
             account=bound_account(conn, tenant_id=tenant_id, server_key=cand["server"],
                                   usage_id=cand["step_id"], run_id=run_id)))

@@ -43,10 +43,26 @@ pub mod native_capture;
 pub mod notice;
 pub mod pace;
 
-pub use notice::{login_notice, read_notice_code, record_login_notice};
+// `DownloadReport` and its parser live with the other readers of a `replay.done`
+// body (`form_result`); re-exported so callers keep `jobs::DownloadReport`.
+pub use form_result::{DownloadReport, read_download_report};
+
+pub use notice::{
+    login_notice, manual_input_notice, queue_notice, read_notice_code, record_login_notice,
+    waiting_notice,
+};
 
 /// `degrade_reason` when the machine needs the person to sign in somewhere.
 pub const LOGIN_REQUIRED: &str = "login_required";
+/// `degrade_reason` when the page needed the person (a code typed on the page)
+/// and nobody answered in time. The person is signed in: this is not
+/// [`LOGIN_REQUIRED`].
+pub const MANUAL_INPUT_REQUIRED: &str = "manual_input_required";
+/// `replay.event` `state` the extension sends while it waits for the person.
+pub const MANUAL_INPUT_STATE: &str = "manual_input";
+/// The `reason` of the window notice raised while the job is still waiting for
+/// the code (the job is running, so it is not a `degrade_reason`).
+pub const MANUAL_INPUT_WAITING: &str = "manual_input_waiting";
 /// `degrade_reason` when this build cannot run that kind of job.
 pub const UNSUPPORTED_KIND: &str = "unsupported_kind";
 /// `degrade_reason` when the browser extension is not connected.
@@ -441,55 +457,14 @@ pub enum ExtensionOutcome {
     LoginRequired {
         system: Option<String>,
     },
+    /// The page asked for something only the person can do (a one-time code)
+    /// and they did not answer in time. They are signed in.
+    ManualInputRequired {
+        system: Option<String>,
+    },
     Failed {
         reason: String,
     },
-}
-
-/// What the extension says Chrome downloaded (AD-1).
-///
-/// A *claim*, not an instruction: `crate::downloads::accept_downloaded` refuses
-/// a path outside the user's download folder and a size that does not match.
-/// The path never leaves this machine — the server gets the uploaded object's
-/// key and digest, not a local filesystem layout.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DownloadReport {
-    /// `chrome.downloads.DownloadItem.id`, carried for traceability.
-    pub id: i64,
-    /// `DownloadItem.filename` — an absolute local path.
-    pub path: PathBuf,
-    /// `DownloadItem.fileSize` — what the file on disk must measure.
-    pub bytes: u64,
-}
-
-/// Parses `body.download`.
-///
-/// Every field is required, and a missing or mistyped one is an **error**, not
-/// an absent download. The difference matters: treating a malformed report as
-/// "nothing was downloaded" would report the step as succeeded with no
-/// artifact, which is the silent-wrong this boundary exists to prevent. An
-/// older extension build that still sends a bare string lands here too, and
-/// says so instead of half-working.
-pub fn read_download_report(value: &serde_json::Value) -> Result<DownloadReport, &'static str> {
-    let object = value.as_object().ok_or("download_report_not_object")?;
-    let id = object
-        .get("id")
-        .and_then(|v| v.as_i64())
-        .ok_or("download_report_id")?;
-    let path = object
-        .get("path")
-        .and_then(|v| v.as_str())
-        .filter(|p| !p.is_empty())
-        .ok_or("download_report_path")?;
-    let bytes = object
-        .get("bytes")
-        .and_then(|v| v.as_u64())
-        .ok_or("download_report_bytes")?;
-    Ok(DownloadReport {
-        id,
-        path: PathBuf::from(path),
-        bytes,
-    })
 }
 
 pub fn read_extension_outcome(
@@ -506,6 +481,12 @@ pub fn read_extension_outcome(
             form_result::read_done(body)
         }
         Some("login_required") => ExtensionOutcome::LoginRequired {
+            system: body
+                .get("system")
+                .and_then(|v| v.as_str())
+                .map(str::to_string),
+        },
+        Some("manual_input_required") => ExtensionOutcome::ManualInputRequired {
             system: body
                 .get("system")
                 .and_then(|v| v.as_str())
@@ -1305,6 +1286,47 @@ mod tests {
                 reason: "status:missing".into()
             }
         );
+    }
+
+    #[test]
+    fn a_code_nobody_typed_is_its_own_outcome_not_a_login() {
+        // RED when the status falls through to `status:manual_input_required`:
+        // the job would FAIL ("Bước chạy trên máy thất bại") instead of parking
+        // where "Chạy lại" can put it back.
+        let body = |value: serde_json::Value| -> serde_json::Map<String, serde_json::Value> {
+            value.as_object().unwrap().clone()
+        };
+        assert_eq!(
+            read_extension_outcome(&body(
+                serde_json::json!({ "status": "manual_input_required", "system": "MBBank", "at_seq": 6 })
+            )),
+            ExtensionOutcome::ManualInputRequired {
+                system: Some("MBBank".into())
+            }
+        );
+        assert_eq!(MANUAL_INPUT_REQUIRED, "manual_input_required");
+        assert_ne!(MANUAL_INPUT_REQUIRED, LOGIN_REQUIRED);
+    }
+
+    #[test]
+    fn the_notices_name_the_site_and_the_step_and_never_a_code() {
+        let waiting = waiting_notice(Some("online.bank.test"), "doc-sao-ke");
+        assert!(waiting.contains("online.bank.test") && waiting.contains("doc-sao-ke"));
+        assert!(waiting_notice(None, "doc-sao-ke").contains("doc-sao-ke"));
+        let parked = job(
+            "replay_web",
+            serde_json::json!({
+                "origin": "https://online.bank.test",
+                "dynamic_params": { "otp": "123456", "tai_khoan": "0123" },
+            }),
+        );
+        let text = manual_input_notice(&parked, Some("MBBank"));
+        assert!(text.contains("MBBank (online.bank.test)"), "{text}");
+        assert!(text.contains("tai_khoan 0123"), "{text}");
+        // A secret-looking parameter is never echoed into a notification.
+        assert!(!text.contains("123456"), "{text}");
+        assert!(queue_notice(&parked, crate::job_queue::QUEUE_FULL).contains("quá nhiều việc"));
+        assert!(queue_notice(&parked, crate::job_queue::QUEUE_TIMEOUT).contains("bận quá lâu"));
     }
 
     #[test]

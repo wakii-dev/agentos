@@ -384,10 +384,13 @@ async def notify_send(ctx: dict, *, _step_config: dict | None = None, **kwargs: 
                             **keys)
     if not run:
         raise ValueError(f"NOTIFY_RUN_NOT_FOUND: no run {run_id!r} for step {step_id!r}")
+    from services.notifications import bots  # R-23: the step's named bot, else the default
+    bot_token = bots.token_for(config, str(run.get("tenant_id") or ""))
     if "digest" in config:
         from .notify_digest import run_digest
         return await run_digest(ctx, store=store, run=run, config=config, channel=channel,
-                                items=kwargs.get("items"), on_failure=on_failure)
+                                items=kwargs.get("items"), on_failure=on_failure,
+                                bot_token=bot_token)
     tenant_id = str(run.get("tenant_id") or "")
     ledger = {**keys, "tenant_id": tenant_id, "channel": channel}
     tokens = notify_targets.parse_tokens(config.get("recipients"))  # bad token ⇒ permanent
@@ -441,7 +444,7 @@ async def notify_send(ctx: dict, *, _step_config: dict | None = None, **kwargs: 
                          f"recipient (owner address unknown, no extra recipient)")
 
     result = send_text(emails, plan["text"], tenant_id=tenant_id, channel=channel,
-                       trace_id=f"{run_id}:{step_id}")
+                       trace_id=f"{run_id}:{step_id}", bot_token=bot_token)
     status = _STATUS_BY_OUTCOME.get(result.outcome, "failed")
     # ``ambiguous`` keeps the row ``sending``: delivery unknown ⇒ never re-sent (rule 4).
     await _with_retry("settle", lambda: _settle(

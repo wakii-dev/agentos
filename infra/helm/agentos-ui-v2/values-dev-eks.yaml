@@ -19,3 +19,10 @@ tolerations:
     operator: Equal
     value: agentos
     effect: NoSchedule
+# Link "Mở ticket trên Jira" trên phiếu duyệt (spec ams-approval-card-ticket-info R-11, OQ-10).
+endpoints:
+  jiraBrowseBase: "https://reqs.frt.vn"
+  # Trang chat nhúng cho app di động (/embed-kb-chat.html, spec kb-chat-mobile-embed). DEV dùng
+  # route /api của edge (cùng origin, tới core API, nhận Bearer của Keycloak như Cowork) để thử
+  # không cần relay. Prod KHÔNG dùng giá trị này: trỏ tới relay của app (https://…), xem values.yaml.
+  embedApiBase: "/api"

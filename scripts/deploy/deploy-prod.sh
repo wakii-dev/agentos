@@ -27,8 +27,14 @@
 #                 on a FIRST install Helm creates it only AFTER pre-install hooks, so without
 #                 this the hook pod waits in CreateContainerConfigError until --timeout. On an
 #                 upgrade the hook also runs with the NEW config instead of the previous one.
+#                 Then CONVERGE each applied object (lib/converge_patch.py, #2723): a JSON patch
+#                 sets every content field (ExternalSecret spec, ConfigMap data) to the render.
+#                 Server-side apply keeps a map key that helm still co-owns, so a key a deploy
+#                 DROPS would stay (and an ExternalSecret template naming a value nothing reads
+#                 any more never syncs — step 3 would block before helm could clean it up).
 #   3 eso-wait    every applied ExternalSecret Ready=True (SecretSynced) within ESO_WAIT_TIMEOUT;
-#                 on timeout the not-Ready ones are listed with their reason.
+#                 on timeout the not-Ready ones are listed with their reason, their Ready
+#                 message and their last Warning events (names and errors, never a value).
 #   4 helm        `helm upgrade --install` per chart in HELM_ARGS_CHARTS order (api first: its
 #                 migrate hook), argv = helm_command upgrade + --kube-context --server-side=true
 #                 --force-conflicts (helm takes over the fields step 2 applied) --wait --timeout.
@@ -121,6 +127,7 @@ if [ "$MODE" = plan ]; then
     echo "    render:$(q helm "${HELM_CMD[@]}") > $RUN_DIR/eso/$4.yaml"
     echo "    owner: kubectl --context $PROD_KUBE_CONTEXT $(owner_label_argv) | kubectl --context $PROD_KUBE_CONTEXT $(owner_annotate_argv "$2") > $RUN_DIR/eso/$4.json"
     echo "    apply: kubectl --context $PROD_KUBE_CONTEXT apply -n $(ns_of "$2") --server-side --force-conflicts --field-manager=$PROD_ESO_FIELD_MANAGER -f $RUN_DIR/eso/$4.json"
+    echo "    converge: kubectl --context $PROD_KUBE_CONTEXT patch <each object> -n $(ns_of "$2") --type=json --patch-file $RUN_DIR/eso/$4.<n>.patch.json  # content = the render"
   }
   for c in $ESO_CHARTS; do plan_prereq ESO "$c" "$PROD_ESO_TEMPLATE" "$c"; done
   for c in $HOOK_CONFIG_CHARTS; do plan_prereq HOOK-CONFIG "$c" "$PROD_HOOK_CONFIG_TEMPLATE" "$c.config"; done
@@ -139,6 +146,7 @@ fi
 # ---- --apply -------------------------------------------------------------------------------
 prod_context_guard >/dev/null || exit 1   # first: a refused context runs nothing else
 prod_require_tools --crane
+command -v python3 >/dev/null 2>&1 || die "python3 not on PATH (step 2 converge, smoke probes; stdlib only)"
 mkdir -p "$RUN_DIR/eso"
 say "run dir: $RUN_DIR"
 helm_args_notes | tee "$RUN_DIR/notes.log"
@@ -174,8 +182,28 @@ apply_prereq() {                           # <chart> <file stem>
   kube apply -n "$(ns_of "$1")" --server-side --force-conflicts \
     --field-manager="$PROD_ESO_FIELD_MANAGER" -f "$RUN_DIR/eso/$2.json" 2>&1 | tee -a "$RUN_DIR/eso-apply.log"
 }
-for c in $ESO_CHARTS; do apply_prereq "$c" "$c"; done
-for c in $HOOK_CONFIG_CHARTS; do apply_prereq "$c" "$c.config"; done
+# Content = the render, exactly: the apply above cannot remove a map key helm co-owns (#2723).
+converge_prereq() {                        # <chart> <file stem>
+  python3 -I "$ROOT/scripts/deploy/lib/converge_patch.py" "$RUN_DIR/eso/$2.json" "$RUN_DIR/eso" \
+    > "$RUN_DIR/eso/$2.converge" || die "$1: cannot build the converge patch for $2.json"
+  local res name patch
+  while IFS=$'\t' read -r res name patch; do
+    kube patch "$res" "$name" -n "$(ns_of "$1")" --type=json --patch-file "$patch" 2>&1 \
+      | tee -a "$RUN_DIR/eso-apply.log"
+  done < "$RUN_DIR/eso/$2.converge"
+}
+for c in $ESO_CHARTS; do apply_prereq "$c" "$c"; converge_prereq "$c" "$c"; done
+for c in $HOOK_CONFIG_CHARTS; do apply_prereq "$c" "$c.config"; converge_prereq "$c" "$c.config"; done
+
+eso_explain() {                            # <namespace> <name>: why it is not Ready (best effort)
+  local res="externalsecret.external-secrets.io"
+  echo "--- $1/$2"
+  kube get "$res" "$2" -n "$1" \
+    -o 'jsonpath={.status.conditions[?(@.type=="Ready")].message}{"\n"}' 2>&1 || true
+  kube get events -n "$1" --no-headers \
+    --field-selector "involvedObject.kind=ExternalSecret,involvedObject.name=$2,type=Warning" \
+    -o 'custom-columns=LAST:.lastTimestamp,REASON:.reason,MESSAGE:.message' 2>&1 | tail -n 5 || true
+}
 
 say "STEP 3 eso-wait (${ESO_WAIT_TIMEOUT}s)"
 deadline=$(( $(date +%s) + ESO_WAIT_TIMEOUT ))
@@ -195,6 +223,9 @@ while :; do
   if [ "$(date +%s)" -ge "$deadline" ]; then
     echo "ExternalSecrets not Ready after ${ESO_WAIT_TIMEOUT}s ($seen of $ESO_EXPECTED readable; NAMESPACE NAME READY REASON):" >&2
     printf '%s\n' "${not_ready:-<none listed — see $RUN_DIR/eso-wait.log>}" >&2
+    printf '%s\n' "$not_ready" | while read -r ns name _; do
+      [ -z "$name" ] || eso_explain "$ns" "$name"
+    done 2>&1 | tee -a "$RUN_DIR/eso-wait.log" >&2
     die "eso-wait failed — nothing was helm-upgraded"
   fi
   sleep 5

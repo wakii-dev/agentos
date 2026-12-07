@@ -60,6 +60,8 @@ def _derive(wf_id: str, step: str, rows: list[dict]) -> list[dict]:
 
     if step == "s00b_ticket_facts":
         rows = [_with_gate(wf_id, r) for r in rows]
+        if wf_id == SR232:  # #2523: SR-23.2 s00b reads the ticket's Monitor (a row may still override it)
+            rows = [{"monitor_email": "monitor.mau23@mock.example", **r} for r in rows]
     out = asyncio.run(derive_column.execute(_steps(wf_id)[step]["params"], pd.DataFrame(rows),
                                             OpContext(expr=ExprEngine())))
     return out.to_dict("records")
@@ -74,8 +76,9 @@ def _text_exprs(wf_id: str) -> dict[str, str]:
     ds = {d["as"]: d["expr"] for d in gate["resolved_spec"]["operations"][-1]["params"]["derivations"]}
     s00b = _steps(wf_id)["s00b_ticket_facts"]
     row = s00b["inputs"]["rows"][0]
-    assert (row["text"], row["key"]) == ("${s00r_required.rows_derived.0.text}",
-                                         "${s00r_required.rows_derived.0.key}"), wf_id
+    assert row["text"] == "${s00r_required.rows_derived.0.text}", wf_id
+    other = "ticket_raw" if wf_id == SR231 else "key"
+    assert row[other] == f"${{s00r_required.rows_derived.0.{other}}}", wf_id
     assert not {"ticket_raw", "ticket_lines", "text", "key"} & {
         d["as"] for d in s00b["params"]["derivations"]}, wf_id  # no second text builder
     return {n: ds[n] for n in ("ticket_raw", "ticket_lines", "text", "key")}
@@ -114,12 +117,30 @@ def _with_gate(wf_id: str, row: dict) -> dict:
         pre = steps["s00p_chat_inputs"]
         chat = run(pre, _resolve_value(pre["inputs"]["rows"][0], vars_))
         vars_["s00p_chat_inputs"] = {"rows_derived": [chat]}
+    if "s00l_line_values" in steps:
+        pre = steps["s00l_line_values"]
+        raw = _resolve_value({**pre["inputs"]["rows"][0], "required": None}, vars_)
+        vars_["s00l_line_values"] = {"rows_derived": [run(pre, dict(raw, required=row["required"]))]}
+    if "s00g_order_guard" in steps:
+        guard = steps["s00g_order_guard"]
+        evidence = next(t["rows"] for t in json.loads((PACKS / "ams-w1-ticket-coordination.json").read_text("utf-8"))["tables"]
+                        if t["name"] == "ams_line_evidence")
+        raw = _resolve_value({**guard["inputs"]["rows"][0], "evidence": None}, vars_)
+        vars_["s00g_order_guard"] = {"rows_derived": [run(guard, dict(raw, evidence=evidence))]}
     gate = effective_step(steps["s00r_required"])
     gate_row = _resolve_value({**gate["inputs"]["rows"][0], "required": None}, vars_)
-    gate_row["required"] = row["required"]
+    gate_row["required"] = (vars_["s00l_line_values"]["rows_derived"][0]["required"]
+                            if "s00l_line_values" in vars_ else row["required"])
     from services.tests._ams_required_check import required_check
 
     got = required_check([gate_row])[0]
+    if wf_id in (SR231, SR233):
+        vars_["s00r_required"] = {"rows_derived": [got]}
+        vars_["s00a_jira_get_issue"].update(
+            monitor_email=row.get("monitor_email", "monitor.mau23@mock.example"),
+            tool_error=row.get("ticket_error"),
+        )
+        return _resolve_value(steps["s00b_ticket_facts"]["inputs"]["rows"][0], vars_)
     rest = {k: v for k, v in row.items() if k != "required"}
     return rest | chat | {"text": got["text"], "key": got["key"], "req_rules": got["rules"],
                           "req_present": got["present"]}
@@ -127,6 +148,7 @@ def _with_gate(wf_id: str, row: dict) -> dict:
 
 # --------------------------------------------------------------------------------- B1
 ORDER = "ICT-MOCK-0201"
+ORDER_23 = "99001000000000000002101"  # 23 digits: an order code, never a user code
 USER_OK = "Mã user thao tác: NV-MOCK-011."
 GOAL_OK = "Mong muốn: xác nhận KM áp đúng điều kiện."
 TIME_OK = "Áp lúc 10:02 ngày 04/11/2026."
@@ -141,6 +163,8 @@ M_TIME3, M_USER3 = "thời gian tạo, hoàn tất đơn hàng", "mã user thao 
 def _facts(wf_id: str, text: str) -> dict:
     row = {"summary": "Kiểm tra (mẫu)", "description": text, "order_code": ORDER, "goal": "",
            "required": _table("ams_required_fields")["rows"], "ticket_error": ""}
+    if wf_id in (SR231, SR233):
+        row["order_code"] = None
     row |= {"expected": ""} if wf_id == SR232 else {"exp_no": "", "exp_date": ""}
     return _derive(wf_id, "s00b_ticket_facts", [row])[0]
 
@@ -149,13 +173,24 @@ def _missing(wf_id: str, text: str) -> list[str]:
     return list(_facts(wf_id, text)["missing"])
 
 
+def _missing_fields(wf_id: str, text: str) -> list[str]:
+    if wf_id != SR231:
+        return _missing(wf_id, text)
+    facts = _facts(wf_id, text)
+    return [r["label"] for r, present in zip(facts["rules"], facts["present"], strict=True) if not present]
+
+
 # every wrong example of the gap report §2.2, plus the real positives, per use case
 CASES_232 = [
     # (id, ticket text, missing)
-    ("user_label_without_a_code", f"{PROMO_OK} {TIME_OK} {GOAL_OK}\nMã user thao tác:\nXin cảm ơn.", [M_USER]),
+    # #2646 (AMS FB-0022): SR-23.2 no longer asks for «mã user thao tác» — RSA ICT gives the people of each step
+    ("user_label_without_a_code", f"{PROMO_OK} {TIME_OK} {GOAL_OK}\nMã user thao tác:\nXin cảm ơn.", []),
+    ("no_user_at_all_is_complete", f"{PROMO_OK} {TIME_OK} {GOAL_OK}", []),
     ("user_other_wording", f"Nhân viên 106119 thao tác. {PROMO_OK} {TIME_OK} {GOAL_OK}", []),
     ("user_nv_wording", f"NV 106119 thao tác. {PROMO_OK} {TIME_OK} {GOAL_OK}", []),
-    ("user_without_digit_is_not_a_code", f"Mã user thao tác: khuyentb. {PROMO_OK} {TIME_OK} {GOAL_OK}", [M_USER]),
+    ("user_without_digit_is_not_a_code", f"Mã user thao tác: khuyentb. {PROMO_OK} {TIME_OK} {GOAL_OK}", []),
+    # #2505: a 23-digit order code after «user tạo đơn» is the order, not the user (#2132 F-2)
+    ("order_code_after_user_tao_don_is_not_a_user", f"Nhờ check user tạo đơn {ORDER_23} lúc 08:05. {PROMO_OK} {TIME_OK} {GOAL_OK}", []),  # #2646: user not asked
     ("goal_without_colon", f"{USER_OK} {PROMO_OK} {TIME_OK} Mong muốn kiểm tra lại điều kiện KM.", []),
     ("goal_label_without_text", f"{USER_OK} {PROMO_OK} {TIME_OK}\nMong muốn:\nXin cảm ơn.", [M_GOAL]),
     ("goal_asked_with_de_nghi", f"{USER_OK} {PROMO_OK} {TIME_OK} Đề nghị kiểm tra điều kiện áp dụng.", []),
@@ -167,13 +202,20 @@ CASES_232 = [
     ("everything_in_other_words", "NV 106119 thao tác. Cơ cấu khuyến mãi - Giảm giá hè. Thời gian áp dụng 10:02 04/11/2026. "
                                   "Nhờ kiểm tra điều kiện giúp.", []),
 ]
+T233 = ("Thời gian tạo đơn: 04/11/2026 10:00", INVOICE_OK)
+ORDER_LINE_233 = f"Số đơn hàng: {ORDER_23}"
+ORDER_MISSING = "mã đơn hàng (20–25 chữ số)"
+
 CASES_233 = [
-    ("user_label_without_a_code", f"Đơn tạo lúc 10:00 ngày 04/11/2026. {INVOICE_OK} {GOAL_OK}\nMã user thao tác:\nXin cảm ơn.", [M_USER3]),
-    ("user_other_wording", f"Đơn tạo lúc 10:00 ngày 04/11/2026. {INVOICE_OK} Nhân viên 106119 thao tác. {GOAL_OK}", []),
-    ("goal_without_colon", f"Đơn tạo lúc 10:00 ngày 04/11/2026. {INVOICE_OK} {USER_OK} Mong muốn kiểm tra lại.", []),
-    ("goal_label_without_text", f"Đơn tạo lúc 10:00 ngày 04/11/2026. {INVOICE_OK} {USER_OK}\nMong muốn:\nXin cảm ơn.", ["mong muốn"]),
-    ("bare_date_is_not_a_time", f"Mã đơn {ORDER} 31/12. {INVOICE_OK} {USER_OK} {GOAL_OK}", [M_TIME3]),
-    ("completion_time_next_to_keyword", f"Hoàn tất 04/11/2026 10:30. {INVOICE_OK} {USER_OK} {GOAL_OK}", []),
+    ("user_label_without_a_code", "\n".join((ORDER_LINE_233, *T233, GOAL_OK,
+                                             "Mã user thao tác:", "Xin cảm ơn.")), [M_USER3]),
+    ("user_other_wording", "\n".join((ORDER_LINE_233, *T233, "Nhân viên 106119", GOAL_OK)), []),
+    ("goal_without_colon", "\n".join((ORDER_LINE_233, *T233, USER_OK, "Mong muốn kiểm tra lại.")), []),
+    ("goal_label_without_text", "\n".join((ORDER_LINE_233, *T233, USER_OK,
+                                           "Mong muốn:", "Xin cảm ơn.")), [M_GOAL]),
+    ("bare_date_is_not_a_time", "\n".join((ORDER_LINE_233, "31/12", INVOICE_OK, USER_OK, GOAL_OK)), [M_TIME3]),
+    ("completion_time_next_to_keyword", "\n".join((ORDER_LINE_233, "Thời gian hoàn tất: 04/11/2026 10:30",
+                                                 INVOICE_OK, USER_OK, GOAL_OK)), []),
 ]
 
 
@@ -189,6 +231,8 @@ def test_b1_the_gate_reads_the_content_of_each_field(wf_id, case_id, text, missi
 @pytest.mark.parametrize("wf_id", [SR232, SR233])
 def test_b1_complete_is_exactly_no_missing_item(wf_id):
     text = f"{USER_OK} {PROMO_OK} {TIME_OK} {GOAL_OK} Đơn tạo lúc 10:00 {INVOICE_OK}"
+    if wf_id == SR233:
+        text = "\n".join((ORDER_LINE_233, USER_OK, *T233, GOAL_OK))
     done = _facts(wf_id, text)
     assert (done["complete"], list(done["missing"])) == (1, [])
     empty = _facts(wf_id, "Kiểm tra giúp đơn này")
@@ -199,15 +243,20 @@ def test_b1_one_table_feeds_both_workflows_and_every_pattern_fits_the_expression
     from services.runtime.specs.expr_text import _MAX_REGEX_PATTERN
 
     table = _table("ams_required_fields")
-    assert table["version"] == "1.1.6"  # #2394 fix: ask; #2394: + INC-21.1 shop, print_type; #2333: W1 ams_required_fields 1.0.0 = W2 ams_ticket_required_fields 1.7.0; 1.7.0 (#2333): + column ask, + the W1-01 presence rules and the sheet rows of the Done + Testing use cases; 1.6.0 (#2275): + column source, + the INC-15.1 set; 1.5.0 (#2132): + the SR-22.1 set; 1.4.0 (#2090): + the SR-22.2 set; 1.3.0 (#2126): + the SR-23.1 set
-    assert {r["use_case"] for r in table["rows"]} == {"SR-22.1", "SR-22.2", "SR-23.1", "SR-23.2", "SR-23.3", "INC-15.1"} | {  # + SR-22.1 (#2132), INC-15.1 (#2275)
+    assert table["version"] == "1.12.2"  # #2536: 1.5.0 = + INC-24.1 image, order_code; #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); #2394 fix: ask; #2394: + INC-21.1 shop, print_type; #2333: W1 ams_required_fields 1.0.0 = W2 ams_ticket_required_fields 1.7.0; 1.7.0 (#2333): + column ask, + the W1-01 presence rules and the sheet rows of the Done + Testing use cases; 1.6.0 (#2275): + column source, + the INC-15.1 set; 1.5.0 (#2132): + the SR-22.1 set; 1.4.0 (#2090): + the SR-22.2 set; 1.3.0 (#2126): + the SR-23.1 set
+    assert {r["use_case"] for r in table["rows"]} == {"SR-22.1", "SR-22.2", "SR-23.1", "SR-23.2", "SR-23.3", "INC-15.1", "SR-02.1-VAC", "SR-02.2-VAC"} | {  # + SR-22.1 (#2132), INC-15.1 (#2275), SR-02.1 VAC (#2086), SR-02.2 VAC (#2087)
         "INC-01.1", "INC-05.1", "INC-16.1", "INC-16.2", "SR-06.1", "SR-07.1", "SR-08.1", "SR-09.1", "SR-10.1",  # #2333: W1-01 presence rules
         "INC-03.1", "INC-03.2", "INC-07.1", "INC-08.1", "INC-11.1", "INC-14.1", "INC-15.2", "INC-19.1", "INC-21.1", "SR-13.1",  # #2333: sheet rows
         "SR-24.01",  # #2377: sku + shop (W1-01 branch B asks before the use case)
-        "SR-22.3", "INC-02.3"}  # #2451: SR-22.3 W1 rows (67c0d141); INC-02.3 (#2437, 2bbb2b4b)
+        "SR-04.2",  # #2465: SĐT, khách đồng ý mất quyền lợi, confirm Trưởng bộ phận CSKH
+        "SR-05.1",  # #2463: mã shop (bảng KSNH)
+        "INC-06.1",  # #2683: mã đơn + ảnh portal NVC (sheet Bước 2.1)
+        "SR-17.1",  # #2607: mã shop + khu vực mới (ticket thiếu ⇒ hỏi lại một lần)
+        "SR-22.3", "INC-02.3",  # #2451: SR-22.3 W1 rows (67c0d141); INC-02.3 (#2437, 2bbb2b4b)
+        "INC-24.1", "SR-01.1", "SR-01.2", "SR-15.1", "SR-18.1"}  # #2536: ảnh lỗi + mã đơn ecom 23 số
     for sid in ("s00r_required",):  # #2333: the shared gate reads the table (s00b no longer)
         for wf_id in (SR231, SR232, SR233):
-            assert "${table.ams_required_fields}" in json.dumps(_steps(wf_id)[sid]["inputs"])
+            assert "${table.ams_required_fields}" in json.dumps(_steps(wf_id)["s00l_line_values" if wf_id == SR233 else sid]["inputs"])
     for r in table["rows"]:
         assert len(r["pattern"]) <= _MAX_REGEX_PATTERN, r  # an over-cap pattern answers False silently
         re.compile(r["pattern"])
@@ -233,11 +282,8 @@ def _t232(user: str = U232, goal: str = G232, *rest: str) -> str:
     return _ticket(user, *P232, goal, *rest)
 
 
-T233 = ("Thời gian tạo đơn: 04/11/2026 10:00", INVOICE_OK)
-
-
 def _t233(user: str = U232, goal: str = G232) -> str:
-    return _ticket(user, *T233, goal)
+    return _ticket(ORDER_LINE_233, user, *T233, goal)
 
 
 MARKED_USER_GOAL = [
@@ -269,7 +315,7 @@ def test_b1_f1_a_whole_ticket_in_jira_wiki_is_complete():
     wiki = _ticket("*Mã user thao tác:* 106119", "*Mã CTKM:* KM-1026-0151", "*Thời gian áp dụng:* 04/11/2026 10:02",
                    "*Mong muốn:* kiểm tra")
     assert _missing(SR232, wiki) == []
-    wiki3 = _ticket("|*Mã user thao tác*|106119|", "|*Thời gian tạo đơn*|04/11/2026 10:00|",
+    wiki3 = _ticket(ORDER_LINE_233, "|*Mã user thao tác*|106119|", "|*Thời gian tạo đơn*|04/11/2026 10:00|",
                     "|*Thông tin hoá đơn điện tử*|chưa thấy trên hệ thống|", "|*Mong muốn*|kiểm tra HĐĐT|")
     assert _missing(SR233, wiki3) == []
 
@@ -277,17 +323,17 @@ def test_b1_f1_a_whole_ticket_in_jira_wiki_is_complete():
 def test_b1_f1_time_and_promotion_name_in_wiki_marks():
     got = _missing(SR232, _ticket(U232, "*CTKM:* \"Giảm giá hè\"", "|Thời gian áp dụng|04/11/2026 10:02|", G232))
     assert got == []
-    assert _missing(SR233, _ticket(U232, "|*Thời gian hoàn tất*|04/11/2026 10:30|", INVOICE_OK, G232)) == []
+    assert _missing(SR233, _ticket(ORDER_LINE_233, U232, "|*Thời gian hoàn tất*|04/11/2026 10:30|", INVOICE_OK, G232)) == []
 
 
 def test_b1_f1_marks_do_not_invent_content_an_empty_value_stays_missing():
     # the label is wrapped in marks and nothing follows: still missing — the marks are only removed, never filled in
-    assert _missing(SR232, _t232("*Mã user thao tác:*", "*Mong muốn:*")) == [M_USER, M_GOAL]
+    assert _missing(SR232, _t232("*Mã user thao tác:*", "*Mong muốn:*")) == [M_GOAL]  # #2646: user not asked
     assert _missing(SR233, _t233("|Mã user thao tác||", "|Mong muốn||")) == [M_USER3, "mong muốn"]
-    assert _missing(SR232, _t232("**Mã user thao tác**: khuyentb")) == [M_USER]  # no digit: still no code
+    assert _missing(SR233, _t233("**Mã user thao tác**: khuyentb")) == [M_USER3]  # no digit: still no code (#2646: on SR-23.3)
     # a parenthesis that OPENS the value is a placeholder, not a value (the golden «Mã CTKM: (chưa rõ)»)
     assert _missing(SR232, _ticket(U232, "Mã CTKM: (chưa rõ) áp lúc 10:02 ngày 04/11/2026", G232)) == [M_PROMO + M_PROMO_SEEN]
-    assert _missing(SR232, _t232("Mã user thao tác: (chưa rõ)")) == [M_USER]
+    assert _missing(SR233, _t233("Mã user thao tác: (chưa rõ)")) == [M_USER3]
 
 
 # F-2: the value on the line after the label
@@ -305,7 +351,7 @@ NEXT_LINE = [
     ("bullet_labels_with_the_values_below", _ticket("- Mã user thao tác:", "106119", "- Mã CTKM: KM-MOCK-01",
                                                      "- Thời gian áp dụng: 04/11/2026 10:02", "- Mong muốn:", "kiểm tra"), []),
     # an EMPTY label followed by another label is still missing — the next line is a label, not its value
-    ("empty_user_then_another_label", _ticket("Mã user thao tác:", *P232, G232), [M_USER]),
+    ("empty_user_then_another_label", _ticket("Mã user thao tác:", *P232, G232), []),  # #2646: SR-23.2 asks no user
     ("empty_goal_then_another_label", _ticket(U232, *P232, "Mong muốn:", "Mã đơn: ICT-MOCK-0201"), [M_GOAL]),
     ("empty_goal_then_a_bullet_label", _ticket(U232, *P232, "Mong muốn:", "- Mã đơn: ICT-MOCK-0201"), [M_GOAL]),
     ("empty_time_then_another_label", _ticket(U232, "Mã CTKM: KM-MOCK-01", "Thời gian áp dụng:", "Mong muốn: kiểm tra"), [M_TIME]),
@@ -329,15 +375,15 @@ def test_b1_f2_the_review_cases_a02_and_b02_are_complete():
     a02 = ("Mã đơn: ICT-MOCK-0201\nMã user thao tác:\n106119\nMã CTKM: KM-1026-0151\nThời gian áp dụng:\n"
            "04/11/2026 10:02\nMong muốn:\nKiểm tra CTKM có áp đúng không")
     assert _missing(SR232, a02) == []
-    b02 = ("Mã đơn: ICT-MOCK-0201\nThời gian tạo đơn:\n04/11/2026 10:00\nThời gian hoàn tất: 04/11/2026 10:30\n"
+    b02 = (f"{ORDER_LINE_233}\nThời gian tạo đơn:\n04/11/2026 10:00\nThời gian hoàn tất: 04/11/2026 10:30\n"
            "Thông tin hoá đơn điện tử: chưa thấy trên hệ thống.\nMã user thao tác:\n106119\nMong muốn:\nKiểm tra HĐĐT")
     assert _missing(SR233, b02) == []
 
 
 def test_b1_f2_use_case_233_keeps_an_empty_label_missing():
-    text = _ticket("Mã user thao tác:", *T233, "Mong muốn:", "Xin cảm ơn.")
+    text = _ticket(ORDER_LINE_233, "Mã user thao tác:", *T233, "Mong muốn:", "Xin cảm ơn.")
     assert _missing(SR233, text) == [M_USER3, "mong muốn"]
-    assert _missing(SR233, _ticket(U232, *T233, "Mong muốn:", "Mã đơn: ICT-MOCK-0201")) == ["mong muốn"]
+    assert _missing(SR233, _ticket(ORDER_LINE_233, U232, *T233, "Mong muốn:", "Mã đơn: ICT-MOCK-0201")) == ["mong muốn"]
 
 
 def test_b1_f1_f2_the_normalisation_is_one_expression_shared_by_both_workflows():
@@ -348,9 +394,14 @@ def test_b1_f1_f2_the_normalisation_is_one_expression_shared_by_both_workflows()
         ds = _text_exprs(wf_id)
         exprs[wf_id] = (ds["ticket_raw"], ds["ticket_lines"], ds["text"])
         assert ds["key"] == "fold_text(col['text'])[:10000]"
-        missing = next(d["expr"] for d in _steps(wf_id)["s00b_ticket_facts"]["params"]["derivations"]
-                       if d["as"] == "missing")
-        assert "col['req_present']" in missing and "pattern" not in missing
+        if wf_id in (SR231, SR233):
+            step = _steps(wf_id)["s00b_ticket_facts"]
+            assert step["inputs"]["rows"][0]["initial_present"] == "${s00r_required.rows_derived.0.present}"
+            assert "initial_present" in next(d["expr"] for d in step["params"]["derivations"] if d["as"] == "present")
+        else:
+            missing = next(d["expr"] for d in _steps(wf_id)["s00b_ticket_facts"]["params"]["derivations"]
+                           if d["as"] == "missing")
+            assert "col['req_present']" in missing and "pattern" not in missing
     assert exprs[SR231] == exprs[SR232] == exprs[SR233]  # #2126: ONE expression for the three workflows
     from services.runtime.specs.expr_text import _MAX_REGEX_PATTERN
 
@@ -363,7 +414,10 @@ def test_b1_f1_f2_a_ticket_of_thousands_of_lines_still_gets_an_answer():
     # the text is cut at 10 000 characters, so at most 5 000 non-blank lines reach the line comprehension (cap 5 000)
     text = _ticket(U232, *P232, G232, *["a"] * 4000)
     assert len(text) < 10_000 and _missing(SR232, text) == []
-    assert _missing(SR232, "a\n" * 6000) == [M_USER, M_PROMO, M_TIME, M_GOAL]
+    assert _missing(SR232, "a\n" * 6000) == [M_PROMO, M_TIME, M_GOAL]  # #2646: − user
+    assert _missing(SR233, "a\n" * 6000) == [
+        ORDER_MISSING, M_TIME3, "thông tin hóa đơn điện tử", M_USER3, M_GOAL,
+    ]
 
 
 def test_b1_f1_f2_the_other_readers_of_the_ticket_text_see_the_same_normalised_text():
@@ -381,7 +435,7 @@ def test_b1_f1_f2_the_other_readers_of_the_ticket_text_see_the_same_normalised_t
 
 
 def test_b1_f1_f2_versions_and_the_provenance_line_numbers():
-    assert _table("ams_required_fields")["version"] == "1.1.6"  # + INC-21.1 shop, print_type (#2394); + SR-22.2 (#2090), SR-22.1 (#2132), INC-15.1 + source (#2275), + ask + every use case (#2333)
+    assert _table("ams_required_fields")["version"] == "1.12.2"  # #2536: 1.5.0 = + INC-24.1 image, order_code; #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); + INC-21.1 shop, print_type (#2394); + SR-22.2 (#2090), SR-22.1 (#2132), INC-15.1 + source (#2275), + ask + every use case (#2333)
     status = _table("ams_oms_order_status")
     assert status["version"] == "1.0.1"
     # review F-7: OrderStatus is at :2-9 of order-status.enum.ts (:159 is EmployeeStep), still «Chưa xác minh»
@@ -390,7 +444,7 @@ def test_b1_f1_f2_versions_and_the_provenance_line_numbers():
     assert "Chưa xác minh" in status["description"]
     versions = {w["id"]: w["version"] for w in _pack()["workflows"] if w["id"] in (SR231, SR232, SR233)}
     # #2259: each +0.0.1 — the W1-02 hand-off carries item_key + item_version + single_card
-    assert versions == {SR231: "1.0.6", SR232: "1.3.5", SR233: "1.1.5"}  # #2333: +0.0.1 each (table ams_required_fields of W1); #2126: D-9 / T-5 + review !530 Δ-F2; + columns_only on s03a_detect  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert versions == {SR231: "1.1.1", SR232: "1.3.11", SR233: "1.3.0"}  # #2630: SR-23.2 bare KM-dddd-ddd; #2523: SR-23.2 reads as the Monitor (+0.0.1); #2333: +0.0.1 each (table ams_required_fields of W1); #2126: D-9 / T-5 + review !530 Δ-F2; + columns_only on s03a_detect  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)  # #2086: +0.0.1 each (ams_required_fields 1.2.0, ams_w2_conclusions 1.42.0); SR-23.3 also its s00l_line_values
 
 
 def test_b1_f9_the_two_workflows_and_the_tables_are_byte_equal_to_the_generator():
@@ -425,7 +479,10 @@ def _order_row(wf_id: str, code) -> dict:
     if wf_id == SR232:
         row |= {"promotions": [], "asked": [], "total_bill": 1}
     else:
-        row |= {"modified_by": "NV-2"}
+        row |= {"modified_by": "NV-2", "pre_stop": "", "count": 1, "failed": 0,
+                "status": "succeeded", "upstream_code": "", "reason": "",
+                "monitor_email": "monitor.mau23@mock.example",
+                "status_labels": _steps(SR233)["s01b_order_facts"]["inputs"]["rows"][0]["status_labels"]}
     return row
 
 
@@ -452,17 +509,25 @@ def test_b2_both_workflows_read_it_and_no_status_constant_is_left_in_an_expressi
             assert not re.search(r"\[\s*'[1-6]'\s*(,\s*'[1-6]'\s*)*\]", d["expr"]), (wf_id, d["as"])
     readers = {w["id"] for w in _pack()["workflows"] for s in w["definition"]["steps"]
                if "${table.ams_oms_order_status}" in json.dumps(s.get("inputs"))}
-    assert readers == {SR231, SR232, SR233, SR222}  # + SR-22.2 (#2090): RSA đơn LC = the same OMS codes
+    assert readers == {SR231, SR232, SR233, SR222, "wf_ams_sr_02_1_vac", "wf_ams_sr_02_2_vac"}  # + SR-22.2 (#2090): RSA đơn LC = the same OMS codes; + SR-02.1 VAC (#2086): same codes 1 Confirmed / 2 Cancel / 4 Completed on the real vaccine orders
 
 
 @pytest.mark.parametrize("code", [1, 2, 3, 4, 5, 6, 7, None])
-def test_b2_one_definition_of_completed_and_final_for_both_workflows(code):
+def test_b2_one_source_for_order_status_and_for_promotion_invoice_completion(code):
     name, completed, final = STATUS_TABLE_ROWS.get(str(code), ("", 0, 0))
-    got = {wf_id: _order(wf_id, code) for wf_id in (SR231, SR232, SR233)}
+    got = {wf_id: _order(wf_id, code) for wf_id in (SR232, SR233)}
+    step = _steps(SR231)["s01b_order_facts"]
+    row = {key: None for key in step["inputs"]["rows"][0]}
+    row.update(code=ORDER, found_code=ORDER, count=1, failed=0, status="succeeded",
+               order_status_code=code, status_table=_table("ams_oms_order_status")["rows"],
+               status_labels=step["inputs"]["rows"][0]["status_labels"])
+    (sr231,) = _derive(SR231, step["id"], [row])
+    assert sr231["verdict"] == "order_read"
+    assert sr231["status_text"] == row["status_labels"].get(name, "Chưa có thông tin")
     for wf_id, row in got.items():
         assert (row["completed"], row["final"]) == (completed, final), (wf_id, code)
-    # the same sentence in both workflows — the old pack said «đã hoàn tất» for 4 only while SR-23.3 counted 3 / 4 / 5
-    assert got[SR231]["completion_text"] == got[SR232]["completion_text"] == got[SR233]["completion_text"]
+    assert got[SR233]["status_text"] == sr231["status_text"]
+    # SR-23.3 shows the time derived from the recorded payment confirmation separately.
     text = got[SR232]["completion_text"]
     # D-9 (#2126): the completion TIME is written once, by the check step («Giờ hoàn tất (thay thế: …)»); this sentence
     # only says whether the order is completed — it no longer claims «hệ thống không lưu giờ hoàn tất riêng»

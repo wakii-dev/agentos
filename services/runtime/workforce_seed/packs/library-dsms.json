@@ -1,6 +1,6 @@
 {
   "pack_id": "library-dsms",
-  "pack_version": "1.1.0",
+  "pack_version": "1.3.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory Wave L, configuration/access systems).",
@@ -726,7 +726,7 @@
       }
     },
     {
-      "skill_id": "mcp_dsms_shop_write_create_dsms_shop",
+      "skill_id": "mcp_dsms_shop_write_create_dsms_shop_by_field",
       "version": "1.0.0",
       "status": "published",
       "mcp_server": "dsms-shop-write",
@@ -737,22 +737,330 @@
       "delegation_level": "L3",
       "parameters": [
         {
-          "name": "value",
-          "description": "Các trường của shop (khoá = tên trường template Shop, trường tham chiếu nhận MÃ)",
+          "name": "code",
+          "description": "Mã shop 5 số, ví dụ 82934",
           "required": true
+        },
+        {
+          "name": "name",
+          "description": "Tên shop",
+          "required": true
+        },
+        {
+          "name": "status",
+          "description": "true = đang hoạt động, false = ngừng hoạt động",
+          "required": true
+        },
+        {
+          "name": "shopType",
+          "description": "Mảng MÃ loại cửa hàng, ít nhất một mã, ví dụ [\"F\"] hoặc [\"SHOPMOI\", \"LAB\"]",
+          "required": true
+        },
+        {
+          "name": "nameOnBill",
+          "description": "Tên in trên hoá đơn: NHATHUOCLONGCHAU hoặc NHATHUOCHOPE",
+          "required": true
+        },
+        {
+          "name": "shopScope",
+          "description": "Phạm vi shop: \"1\" = nội thành, \"0\" = ngoại thành",
+          "required": true
+        },
+        {
+          "name": "legalEntity",
+          "description": "MÃ pháp nhân, ví dụ 090800",
+          "required": true
+        },
+        {
+          "name": "address",
+          "description": "Địa chỉ shop theo đơn vị hành chính cũ",
+          "required": true
+        },
+        {
+          "name": "province",
+          "description": "MÃ tỉnh (đơn vị hành chính cũ)",
+          "required": true
+        },
+        {
+          "name": "district",
+          "description": "MÃ quận huyện (đơn vị hành chính cũ)",
+          "required": true
+        },
+        {
+          "name": "ward",
+          "description": "MÃ phường xã (đơn vị hành chính cũ)",
+          "required": true
+        },
+        {
+          "name": "regulatedProvince",
+          "description": "MÃ tỉnh sau sáp nhập",
+          "required": true
+        },
+        {
+          "name": "regulatedWard",
+          "description": "MÃ phường xã sau sáp nhập",
+          "required": true
+        },
+        {
+          "name": "regulatedAddress",
+          "description": "Địa chỉ shop theo đơn vị hành chính sau sáp nhập",
+          "required": true
+        },
+        {
+          "name": "region",
+          "description": "MÃ vùng",
+          "required": true
+        },
+        {
+          "name": "area",
+          "description": "MÃ khu vực",
+          "required": true
+        },
+        {
+          "name": "provinceInside",
+          "description": "MÃ tỉnh nội bộ",
+          "required": true
+        },
+        {
+          "name": "regionInsurance",
+          "description": "MÃ vùng bảo hiểm: 1 đến 4",
+          "required": true
+        },
+        {
+          "name": "wareHouseHO",
+          "description": "MÃ kho tổng: 80001 (HCM) hoặc 80002 (Hà Nội)",
+          "required": true
+        },
+        {
+          "name": "wareHouseHOMRP",
+          "description": "MÃ kho tổng MRP: 80001 hoặc 80002",
+          "required": true
+        },
+        {
+          "name": "shortName",
+          "description": "Tên ngắn của shop; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "shortAddress",
+          "description": "Địa chỉ ngắn của shop; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "regulatedShortAddress",
+          "description": "Địa chỉ ngắn sau sáp nhập; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "regionInside",
+          "description": "MÃ vùng nội bộ; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "isGDP",
+          "description": "Đạt chuẩn GDP; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "isSameHubAddress",
+          "description": "Cùng địa chỉ shop Hub; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "openingDate",
+          "description": "Ngày mở bán, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "grandOpeningDate",
+          "description": "Ngày khai trương, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "closingDate",
+          "description": "Ngày đóng cửa, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu",
+          "required": false
         }
       ],
       "spec": {
-        "skill_id": "mcp_dsms_shop_write_create_dsms_shop",
+        "skill_id": "mcp_dsms_shop_write_create_dsms_shop_by_field",
         "name": "Tạo shop mới trên DSMS (aegis)",
         "skill_type": "action",
-        "mission": "Tạo một shop mới trên DSMS Long Châu (template Shop) — ghi dữ liệu dùng chung, chỉ sau khi AMS duyệt và khi findDsmsShop cho thấy chưa có shop. value là các trường của shop, trường tham chiếu nhận mã. Qua aegis (dsms-shop-write).",
+        "mission": "Tạo một shop MỚI trên DSMS Long Châu (template Shop). Chỉ gọi khi findDsmsShop trả items rỗng và AMS đã duyệt. Mỗi trường của shop là một tham số riêng, tên đúng tên trường template Shop; trường tham chiếu nhận MÃ; trường tuỳ chọn không có thì bỏ hẳn tham số. Qua aegis (dsms-shop-write).",
         "inputs": [
           {
-            "name": "value",
-            "type": "object",
+            "name": "code",
+            "type": "string",
             "required": true,
-            "description": "Các trường của shop (khoá = tên trường template Shop, trường tham chiếu nhận MÃ)"
+            "description": "Mã shop 5 số, ví dụ 82934"
+          },
+          {
+            "name": "name",
+            "type": "string",
+            "required": true,
+            "description": "Tên shop"
+          },
+          {
+            "name": "status",
+            "type": "boolean",
+            "required": true,
+            "description": "true = đang hoạt động, false = ngừng hoạt động"
+          },
+          {
+            "name": "shopType",
+            "type": "array",
+            "required": true,
+            "description": "Mảng MÃ loại cửa hàng, ít nhất một mã, ví dụ [\"F\"] hoặc [\"SHOPMOI\", \"LAB\"]"
+          },
+          {
+            "name": "nameOnBill",
+            "type": "string",
+            "required": true,
+            "description": "Tên in trên hoá đơn: NHATHUOCLONGCHAU hoặc NHATHUOCHOPE"
+          },
+          {
+            "name": "shopScope",
+            "type": "string",
+            "required": true,
+            "description": "Phạm vi shop: \"1\" = nội thành, \"0\" = ngoại thành"
+          },
+          {
+            "name": "legalEntity",
+            "type": "string",
+            "required": true,
+            "description": "MÃ pháp nhân, ví dụ 090800"
+          },
+          {
+            "name": "address",
+            "type": "string",
+            "required": true,
+            "description": "Địa chỉ shop theo đơn vị hành chính cũ"
+          },
+          {
+            "name": "province",
+            "type": "string",
+            "required": true,
+            "description": "MÃ tỉnh (đơn vị hành chính cũ)"
+          },
+          {
+            "name": "district",
+            "type": "string",
+            "required": true,
+            "description": "MÃ quận huyện (đơn vị hành chính cũ)"
+          },
+          {
+            "name": "ward",
+            "type": "string",
+            "required": true,
+            "description": "MÃ phường xã (đơn vị hành chính cũ)"
+          },
+          {
+            "name": "regulatedProvince",
+            "type": "string",
+            "required": true,
+            "description": "MÃ tỉnh sau sáp nhập"
+          },
+          {
+            "name": "regulatedWard",
+            "type": "string",
+            "required": true,
+            "description": "MÃ phường xã sau sáp nhập"
+          },
+          {
+            "name": "regulatedAddress",
+            "type": "string",
+            "required": true,
+            "description": "Địa chỉ shop theo đơn vị hành chính sau sáp nhập"
+          },
+          {
+            "name": "region",
+            "type": "string",
+            "required": true,
+            "description": "MÃ vùng"
+          },
+          {
+            "name": "area",
+            "type": "string",
+            "required": true,
+            "description": "MÃ khu vực"
+          },
+          {
+            "name": "provinceInside",
+            "type": "string",
+            "required": true,
+            "description": "MÃ tỉnh nội bộ"
+          },
+          {
+            "name": "regionInsurance",
+            "type": "string",
+            "required": true,
+            "description": "MÃ vùng bảo hiểm: 1 đến 4"
+          },
+          {
+            "name": "wareHouseHO",
+            "type": "string",
+            "required": true,
+            "description": "MÃ kho tổng: 80001 (HCM) hoặc 80002 (Hà Nội)"
+          },
+          {
+            "name": "wareHouseHOMRP",
+            "type": "string",
+            "required": true,
+            "description": "MÃ kho tổng MRP: 80001 hoặc 80002"
+          },
+          {
+            "name": "shortName",
+            "type": "string",
+            "required": false,
+            "description": "Tên ngắn của shop; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "shortAddress",
+            "type": "string",
+            "required": false,
+            "description": "Địa chỉ ngắn của shop; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "regulatedShortAddress",
+            "type": "string",
+            "required": false,
+            "description": "Địa chỉ ngắn sau sáp nhập; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "regionInside",
+            "type": "string",
+            "required": false,
+            "description": "MÃ vùng nội bộ; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "isGDP",
+            "type": "boolean",
+            "required": false,
+            "description": "Đạt chuẩn GDP; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "isSameHubAddress",
+            "type": "boolean",
+            "required": false,
+            "description": "Cùng địa chỉ shop Hub; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "openingDate",
+            "type": "string",
+            "required": false,
+            "description": "Ngày mở bán, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "grandOpeningDate",
+            "type": "string",
+            "required": false,
+            "description": "Ngày khai trương, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "closingDate",
+            "type": "string",
+            "required": false,
+            "description": "Ngày đóng cửa, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu"
           }
         ],
         "outputs": [
@@ -777,13 +1085,41 @@
           {
             "id": "call_create_dsms_shop",
             "kind": "tool_call",
-            "description": "Tạo một shop mới trên DSMS Long Châu (template Shop) — ghi dữ liệu dùng chung, chỉ sau khi AMS duyệt và khi findDsmsShop cho thấy chưa có shop. value là các trường của shop, trường tham chiếu nhận mã. Qua aegis (dsms-shop-write).",
+            "description": "Tạo một shop MỚI trên DSMS Long Châu (template Shop). Chỉ gọi khi findDsmsShop trả items rỗng và AMS đã duyệt. Mỗi trường của shop là một tham số riêng, tên đúng tên trường template Shop; trường tham chiếu nhận MÃ; trường tuỳ chọn không có thì bỏ hẳn tham số. Qua aegis (dsms-shop-write).",
             "params": {
               "server": "dsms-shop-write",
               "tool": "createDsmsShop",
               "idempotency": "run_step",
               "arguments": {
-                "value": "${value}"
+                "code": "${code}",
+                "name": "${name}",
+                "status": "${status}",
+                "shopType": "${shopType}",
+                "nameOnBill": "${nameOnBill}",
+                "shopScope": "${shopScope}",
+                "legalEntity": "${legalEntity}",
+                "address": "${address}",
+                "province": "${province}",
+                "district": "${district}",
+                "ward": "${ward}",
+                "regulatedProvince": "${regulatedProvince}",
+                "regulatedWard": "${regulatedWard}",
+                "regulatedAddress": "${regulatedAddress}",
+                "region": "${region}",
+                "area": "${area}",
+                "provinceInside": "${provinceInside}",
+                "regionInsurance": "${regionInsurance}",
+                "wareHouseHO": "${wareHouseHO}",
+                "wareHouseHOMRP": "${wareHouseHOMRP}",
+                "shortName": "${shortName}",
+                "shortAddress": "${shortAddress}",
+                "regulatedShortAddress": "${regulatedShortAddress}",
+                "regionInside": "${regionInside}",
+                "isGDP": "${isGDP}",
+                "isSameHubAddress": "${isSameHubAddress}",
+                "openingDate": "${openingDate}",
+                "grandOpeningDate": "${grandOpeningDate}",
+                "closingDate": "${closingDate}"
               }
             }
           }
@@ -796,7 +1132,7 @@
       }
     },
     {
-      "skill_id": "mcp_dsms_shop_write_update_dsms_shop",
+      "skill_id": "mcp_dsms_shop_write_update_dsms_shop_by_field",
       "version": "1.0.0",
       "status": "published",
       "mcp_server": "dsms-shop-write",
@@ -813,20 +1149,160 @@
         },
         {
           "name": "modify_description",
-          "description": "Lý do cập nhật, ghi mã ticket Jira",
+          "description": "Lý do cập nhật, mã ticket Jira",
           "required": true
         },
         {
-          "name": "value",
-          "description": "Bộ trường đầy đủ của shop sau khi sửa",
+          "name": "code",
+          "description": "Mã shop 5 số, ví dụ 82934",
           "required": true
+        },
+        {
+          "name": "name",
+          "description": "Tên shop",
+          "required": true
+        },
+        {
+          "name": "status",
+          "description": "true = đang hoạt động, false = ngừng hoạt động",
+          "required": true
+        },
+        {
+          "name": "shopType",
+          "description": "Mảng MÃ loại cửa hàng, ít nhất một mã, ví dụ [\"F\"] hoặc [\"SHOPMOI\", \"LAB\"]",
+          "required": true
+        },
+        {
+          "name": "nameOnBill",
+          "description": "Tên in trên hoá đơn: NHATHUOCLONGCHAU hoặc NHATHUOCHOPE",
+          "required": true
+        },
+        {
+          "name": "shopScope",
+          "description": "Phạm vi shop: \"1\" = nội thành, \"0\" = ngoại thành",
+          "required": true
+        },
+        {
+          "name": "legalEntity",
+          "description": "MÃ pháp nhân, ví dụ 090800",
+          "required": true
+        },
+        {
+          "name": "address",
+          "description": "Địa chỉ shop theo đơn vị hành chính cũ",
+          "required": true
+        },
+        {
+          "name": "province",
+          "description": "MÃ tỉnh (đơn vị hành chính cũ)",
+          "required": true
+        },
+        {
+          "name": "district",
+          "description": "MÃ quận huyện (đơn vị hành chính cũ)",
+          "required": true
+        },
+        {
+          "name": "ward",
+          "description": "MÃ phường xã (đơn vị hành chính cũ)",
+          "required": true
+        },
+        {
+          "name": "regulatedProvince",
+          "description": "MÃ tỉnh sau sáp nhập",
+          "required": true
+        },
+        {
+          "name": "regulatedWard",
+          "description": "MÃ phường xã sau sáp nhập",
+          "required": true
+        },
+        {
+          "name": "regulatedAddress",
+          "description": "Địa chỉ shop theo đơn vị hành chính sau sáp nhập",
+          "required": true
+        },
+        {
+          "name": "region",
+          "description": "MÃ vùng",
+          "required": true
+        },
+        {
+          "name": "area",
+          "description": "MÃ khu vực",
+          "required": true
+        },
+        {
+          "name": "provinceInside",
+          "description": "MÃ tỉnh nội bộ",
+          "required": true
+        },
+        {
+          "name": "regionInsurance",
+          "description": "MÃ vùng bảo hiểm: 1 đến 4",
+          "required": true
+        },
+        {
+          "name": "wareHouseHO",
+          "description": "MÃ kho tổng: 80001 (HCM) hoặc 80002 (Hà Nội)",
+          "required": true
+        },
+        {
+          "name": "wareHouseHOMRP",
+          "description": "MÃ kho tổng MRP: 80001 hoặc 80002",
+          "required": true
+        },
+        {
+          "name": "shortName",
+          "description": "Tên ngắn của shop; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "shortAddress",
+          "description": "Địa chỉ ngắn của shop; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "regulatedShortAddress",
+          "description": "Địa chỉ ngắn sau sáp nhập; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "regionInside",
+          "description": "MÃ vùng nội bộ; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "isGDP",
+          "description": "Đạt chuẩn GDP; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "isSameHubAddress",
+          "description": "Cùng địa chỉ shop Hub; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "openingDate",
+          "description": "Ngày mở bán, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "grandOpeningDate",
+          "description": "Ngày khai trương, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "closingDate",
+          "description": "Ngày đóng cửa, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu",
+          "required": false
         }
       ],
       "spec": {
-        "skill_id": "mcp_dsms_shop_write_update_dsms_shop",
+        "skill_id": "mcp_dsms_shop_write_update_dsms_shop_by_field",
         "name": "Cập nhật shop trên DSMS (aegis)",
         "skill_type": "action",
-        "mission": "Cập nhật một shop đã có trên DSMS Long Châu — ghi dữ liệu dùng chung, chỉ sau khi AMS duyệt. id lấy từ findDsmsShop, modify_description ghi mã ticket, value là bộ trường đầy đủ sau khi sửa. Qua aegis (dsms-shop-write).",
+        "mission": "Cập nhật một shop ĐÃ CÓ trên DSMS Long Châu. id lấy từ findDsmsShop, modifyDescription ghi mã ticket; mỗi trường của shop là một tham số riêng như createDsmsShop. PUT có thể xoá các trường mẫu Shop mà tool không có tham số (tài khoản, giấy phép, số điện thoại…): AMS kiểm trên DSMS sau khi ghi. Chỉ gọi khi AMS đã duyệt. Qua aegis (dsms-shop-write).",
         "inputs": [
           {
             "name": "shop_id",
@@ -838,13 +1314,181 @@
             "name": "modify_description",
             "type": "string",
             "required": true,
-            "description": "Lý do cập nhật, ghi mã ticket Jira"
+            "description": "Lý do cập nhật, mã ticket Jira"
           },
           {
-            "name": "value",
-            "type": "object",
+            "name": "code",
+            "type": "string",
             "required": true,
-            "description": "Bộ trường đầy đủ của shop sau khi sửa"
+            "description": "Mã shop 5 số, ví dụ 82934"
+          },
+          {
+            "name": "name",
+            "type": "string",
+            "required": true,
+            "description": "Tên shop"
+          },
+          {
+            "name": "status",
+            "type": "boolean",
+            "required": true,
+            "description": "true = đang hoạt động, false = ngừng hoạt động"
+          },
+          {
+            "name": "shopType",
+            "type": "array",
+            "required": true,
+            "description": "Mảng MÃ loại cửa hàng, ít nhất một mã, ví dụ [\"F\"] hoặc [\"SHOPMOI\", \"LAB\"]"
+          },
+          {
+            "name": "nameOnBill",
+            "type": "string",
+            "required": true,
+            "description": "Tên in trên hoá đơn: NHATHUOCLONGCHAU hoặc NHATHUOCHOPE"
+          },
+          {
+            "name": "shopScope",
+            "type": "string",
+            "required": true,
+            "description": "Phạm vi shop: \"1\" = nội thành, \"0\" = ngoại thành"
+          },
+          {
+            "name": "legalEntity",
+            "type": "string",
+            "required": true,
+            "description": "MÃ pháp nhân, ví dụ 090800"
+          },
+          {
+            "name": "address",
+            "type": "string",
+            "required": true,
+            "description": "Địa chỉ shop theo đơn vị hành chính cũ"
+          },
+          {
+            "name": "province",
+            "type": "string",
+            "required": true,
+            "description": "MÃ tỉnh (đơn vị hành chính cũ)"
+          },
+          {
+            "name": "district",
+            "type": "string",
+            "required": true,
+            "description": "MÃ quận huyện (đơn vị hành chính cũ)"
+          },
+          {
+            "name": "ward",
+            "type": "string",
+            "required": true,
+            "description": "MÃ phường xã (đơn vị hành chính cũ)"
+          },
+          {
+            "name": "regulatedProvince",
+            "type": "string",
+            "required": true,
+            "description": "MÃ tỉnh sau sáp nhập"
+          },
+          {
+            "name": "regulatedWard",
+            "type": "string",
+            "required": true,
+            "description": "MÃ phường xã sau sáp nhập"
+          },
+          {
+            "name": "regulatedAddress",
+            "type": "string",
+            "required": true,
+            "description": "Địa chỉ shop theo đơn vị hành chính sau sáp nhập"
+          },
+          {
+            "name": "region",
+            "type": "string",
+            "required": true,
+            "description": "MÃ vùng"
+          },
+          {
+            "name": "area",
+            "type": "string",
+            "required": true,
+            "description": "MÃ khu vực"
+          },
+          {
+            "name": "provinceInside",
+            "type": "string",
+            "required": true,
+            "description": "MÃ tỉnh nội bộ"
+          },
+          {
+            "name": "regionInsurance",
+            "type": "string",
+            "required": true,
+            "description": "MÃ vùng bảo hiểm: 1 đến 4"
+          },
+          {
+            "name": "wareHouseHO",
+            "type": "string",
+            "required": true,
+            "description": "MÃ kho tổng: 80001 (HCM) hoặc 80002 (Hà Nội)"
+          },
+          {
+            "name": "wareHouseHOMRP",
+            "type": "string",
+            "required": true,
+            "description": "MÃ kho tổng MRP: 80001 hoặc 80002"
+          },
+          {
+            "name": "shortName",
+            "type": "string",
+            "required": false,
+            "description": "Tên ngắn của shop; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "shortAddress",
+            "type": "string",
+            "required": false,
+            "description": "Địa chỉ ngắn của shop; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "regulatedShortAddress",
+            "type": "string",
+            "required": false,
+            "description": "Địa chỉ ngắn sau sáp nhập; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "regionInside",
+            "type": "string",
+            "required": false,
+            "description": "MÃ vùng nội bộ; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "isGDP",
+            "type": "boolean",
+            "required": false,
+            "description": "Đạt chuẩn GDP; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "isSameHubAddress",
+            "type": "boolean",
+            "required": false,
+            "description": "Cùng địa chỉ shop Hub; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "openingDate",
+            "type": "string",
+            "required": false,
+            "description": "Ngày mở bán, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "grandOpeningDate",
+            "type": "string",
+            "required": false,
+            "description": "Ngày khai trương, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "closingDate",
+            "type": "string",
+            "required": false,
+            "description": "Ngày đóng cửa, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu"
           }
         ],
         "outputs": [
@@ -869,7 +1513,7 @@
           {
             "id": "call_update_dsms_shop",
             "kind": "tool_call",
-            "description": "Cập nhật một shop đã có trên DSMS Long Châu — ghi dữ liệu dùng chung, chỉ sau khi AMS duyệt. id lấy từ findDsmsShop, modify_description ghi mã ticket, value là bộ trường đầy đủ sau khi sửa. Qua aegis (dsms-shop-write).",
+            "description": "Cập nhật một shop ĐÃ CÓ trên DSMS Long Châu. id lấy từ findDsmsShop, modifyDescription ghi mã ticket; mỗi trường của shop là một tham số riêng như createDsmsShop. PUT có thể xoá các trường mẫu Shop mà tool không có tham số (tài khoản, giấy phép, số điện thoại…): AMS kiểm trên DSMS sau khi ghi. Chỉ gọi khi AMS đã duyệt. Qua aegis (dsms-shop-write).",
             "params": {
               "server": "dsms-shop-write",
               "tool": "updateDsmsShop",
@@ -877,7 +1521,35 @@
               "arguments": {
                 "id": "${shop_id}",
                 "modifyDescription": "${modify_description}",
-                "value": "${value}"
+                "code": "${code}",
+                "name": "${name}",
+                "status": "${status}",
+                "shopType": "${shopType}",
+                "nameOnBill": "${nameOnBill}",
+                "shopScope": "${shopScope}",
+                "legalEntity": "${legalEntity}",
+                "address": "${address}",
+                "province": "${province}",
+                "district": "${district}",
+                "ward": "${ward}",
+                "regulatedProvince": "${regulatedProvince}",
+                "regulatedWard": "${regulatedWard}",
+                "regulatedAddress": "${regulatedAddress}",
+                "region": "${region}",
+                "area": "${area}",
+                "provinceInside": "${provinceInside}",
+                "regionInsurance": "${regionInsurance}",
+                "wareHouseHO": "${wareHouseHO}",
+                "wareHouseHOMRP": "${wareHouseHOMRP}",
+                "shortName": "${shortName}",
+                "shortAddress": "${shortAddress}",
+                "regulatedShortAddress": "${regulatedShortAddress}",
+                "regionInside": "${regionInside}",
+                "isGDP": "${isGDP}",
+                "isSameHubAddress": "${isSameHubAddress}",
+                "openingDate": "${openingDate}",
+                "grandOpeningDate": "${grandOpeningDate}",
+                "closingDate": "${closingDate}"
               }
             }
           }
@@ -890,7 +1562,7 @@
       }
     },
     {
-      "skill_id": "mcp_dsms_shop_write_create_dsms_warehouse",
+      "skill_id": "mcp_dsms_shop_write_create_dsms_warehouse_by_field",
       "version": "1.0.0",
       "status": "published",
       "mcp_server": "dsms-shop-write",
@@ -901,22 +1573,33 @@
       "delegation_level": "L3",
       "parameters": [
         {
-          "name": "value",
-          "description": "Đối tượng {code, name, status, warehouseSubtype}",
+          "name": "code",
+          "description": "Mã bản ghi kho = mã shop, ví dụ 82433",
+          "required": true
+        },
+        {
+          "name": "name",
+          "description": "Mã kết nối, ví dụ L2433 hoặc VX213",
           "required": true
         }
       ],
       "spec": {
-        "skill_id": "mcp_dsms_shop_write_create_dsms_warehouse",
+        "skill_id": "mcp_dsms_shop_write_create_dsms_warehouse_by_field",
         "name": "Tạo bản ghi kho của shop trên DSMS (aegis)",
         "skill_type": "action",
-        "mission": "Tạo bản ghi kho của một shop trên DSMS Long Châu (template Warehouse) kèm danh sách kho con — ghi dữ liệu dùng chung, chỉ sau khi AMS duyệt và khi findDsmsWarehouse cho thấy chưa có kho. value gồm code (mã shop), name (mã kết nối), status, warehouseSubtype (mã kho con). Qua aegis (dsms-shop-write).",
+        "mission": "Tạo bản ghi KHO của một shop trên DSMS Long Châu (template Warehouse): code = mã shop, name = mã kết nối; trạng thái đang hoạt động và 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090 do aegis cố định. Chỉ gọi khi findDsmsWarehouse trả items rỗng và AMS đã duyệt. Qua aegis (dsms-shop-write).",
         "inputs": [
           {
-            "name": "value",
-            "type": "object",
+            "name": "code",
+            "type": "string",
             "required": true,
-            "description": "Đối tượng {code, name, status, warehouseSubtype}"
+            "description": "Mã bản ghi kho = mã shop, ví dụ 82433"
+          },
+          {
+            "name": "name",
+            "type": "string",
+            "required": true,
+            "description": "Mã kết nối, ví dụ L2433 hoặc VX213"
           }
         ],
         "outputs": [
@@ -941,13 +1624,14 @@
           {
             "id": "call_create_dsms_warehouse",
             "kind": "tool_call",
-            "description": "Tạo bản ghi kho của một shop trên DSMS Long Châu (template Warehouse) kèm danh sách kho con — ghi dữ liệu dùng chung, chỉ sau khi AMS duyệt và khi findDsmsWarehouse cho thấy chưa có kho. value gồm code (mã shop), name (mã kết nối), status, warehouseSubtype (mã kho con). Qua aegis (dsms-shop-write).",
+            "description": "Tạo bản ghi KHO của một shop trên DSMS Long Châu (template Warehouse): code = mã shop, name = mã kết nối; trạng thái đang hoạt động và 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090 do aegis cố định. Chỉ gọi khi findDsmsWarehouse trả items rỗng và AMS đã duyệt. Qua aegis (dsms-shop-write).",
             "params": {
               "server": "dsms-shop-write",
               "tool": "createDsmsWarehouse",
               "idempotency": "run_step",
               "arguments": {
-                "value": "${value}"
+                "code": "${code}",
+                "name": "${name}"
               }
             }
           }
@@ -956,6 +1640,1125 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:dsms-shop-write.createDsmsWarehouse"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_dsms_shop_read_get_dsms_shop",
+      "version": "1.1.0",
+      "status": "published",
+      "mcp_server": "dsms-shop-read",
+      "tools": [
+        "getDsmsShop"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "shop_id",
+          "description": "id shop lấy từ findDsmsShop",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_dsms_shop_read_get_dsms_shop",
+        "name": "Xem thông tin shop trên DSMS (aegis)",
+        "skill_type": "fetch",
+        "mission": "Xem thông tin một shop trên DSMS theo id (từ findDsmsShop): mã, tên, trạng thái, loại cửa hàng, pháp nhân, vùng, khu vực, tỉnh, quận, phường, địa chỉ, kho tổng, ngày mở và đóng cửa. Trường tham chiếu trả mã của bản ghi được tham chiếu. Không có mật khẩu, tài khoản hay thông tin liên lạc. Chỉ đọc. Qua aegis (dsms-shop-read).",
+        "inputs": [
+          {
+            "name": "shop_id",
+            "type": "string",
+            "required": true,
+            "description": "id shop lấy từ findDsmsShop"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "code",
+            "type": "string"
+          },
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "status",
+            "type": "boolean"
+          },
+          {
+            "name": "shopType",
+            "type": "array"
+          },
+          {
+            "name": "legalEntity",
+            "type": "string"
+          },
+          {
+            "name": "region",
+            "type": "string"
+          },
+          {
+            "name": "area",
+            "type": "string"
+          },
+          {
+            "name": "province",
+            "type": "string"
+          },
+          {
+            "name": "district",
+            "type": "string"
+          },
+          {
+            "name": "ward",
+            "type": "string"
+          },
+          {
+            "name": "address",
+            "type": "string"
+          },
+          {
+            "name": "shortAddress",
+            "type": "string"
+          },
+          {
+            "name": "nameOnBill",
+            "type": "string"
+          },
+          {
+            "name": "shortName",
+            "type": "string"
+          },
+          {
+            "name": "shopScope",
+            "type": "string"
+          },
+          {
+            "name": "wareHouseHO",
+            "type": "string"
+          },
+          {
+            "name": "wareHouseHOMRP",
+            "type": "string"
+          },
+          {
+            "name": "wareHouseHOVaccine",
+            "type": "string"
+          },
+          {
+            "name": "regionInsurance",
+            "type": "string"
+          },
+          {
+            "name": "provinceInside",
+            "type": "string"
+          },
+          {
+            "name": "regionInside",
+            "type": "string"
+          },
+          {
+            "name": "regulatedProvince",
+            "type": "string"
+          },
+          {
+            "name": "regulatedWard",
+            "type": "string"
+          },
+          {
+            "name": "regulatedAddress",
+            "type": "string"
+          },
+          {
+            "name": "regulatedShortAddress",
+            "type": "string"
+          },
+          {
+            "name": "openingDate",
+            "type": "string"
+          },
+          {
+            "name": "grandOpeningDate",
+            "type": "string"
+          },
+          {
+            "name": "closingDate",
+            "type": "string"
+          },
+          {
+            "name": "shopFeatures",
+            "type": "array"
+          },
+          {
+            "name": "isGDP",
+            "type": "boolean"
+          },
+          {
+            "name": "isSameHubAddress",
+            "type": "boolean"
+          },
+          {
+            "name": "cashAccount",
+            "type": "string"
+          },
+          {
+            "name": "cashAccountName",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_dsms_shop",
+            "kind": "fetch",
+            "description": "Xem thông tin một shop trên DSMS theo id (từ findDsmsShop): mã, tên, trạng thái, loại cửa hàng, pháp nhân, vùng, khu vực, tỉnh, quận, phường, địa chỉ, kho tổng, ngày mở và đóng cửa. Trường tham chiếu trả mã của bản ghi được tham chiếu. Không có mật khẩu, tài khoản hay thông tin liên lạc. Chỉ đọc. Qua aegis (dsms-shop-read).",
+            "params": {
+              "source": "mcp",
+              "server": "dsms-shop-read",
+              "tool": "getDsmsShop",
+              "idempotency": "none",
+              "arguments": {
+                "shopId": "${shop_id}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:dsms-shop-read.getDsmsShop"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_dsms_shop_write_create_dsms_shop_by_field",
+      "version": "1.1.0",
+      "status": "published",
+      "mcp_server": "dsms-shop-write",
+      "tools": [
+        "createDsmsShop"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "code",
+          "description": "Mã shop 5 số, ví dụ 82934",
+          "required": true
+        },
+        {
+          "name": "name",
+          "description": "Tên shop",
+          "required": true
+        },
+        {
+          "name": "status",
+          "description": "true = đang hoạt động, false = ngừng hoạt động",
+          "required": true
+        },
+        {
+          "name": "shopType",
+          "description": "Mảng MÃ loại cửa hàng, ít nhất một mã, ví dụ [\"F\"] hoặc [\"SHOPMOI\", \"LAB\"]",
+          "required": true
+        },
+        {
+          "name": "nameOnBill",
+          "description": "Tên in trên hoá đơn: NHATHUOCLONGCHAU hoặc NHATHUOCHOPE",
+          "required": true
+        },
+        {
+          "name": "shopScope",
+          "description": "Phạm vi shop: \"1\" = nội thành, \"0\" = ngoại thành",
+          "required": true
+        },
+        {
+          "name": "legalEntity",
+          "description": "MÃ pháp nhân, ví dụ 090800",
+          "required": true
+        },
+        {
+          "name": "address",
+          "description": "Địa chỉ shop theo đơn vị hành chính cũ",
+          "required": true
+        },
+        {
+          "name": "province",
+          "description": "MÃ tỉnh (đơn vị hành chính cũ)",
+          "required": true
+        },
+        {
+          "name": "district",
+          "description": "MÃ quận huyện (đơn vị hành chính cũ)",
+          "required": true
+        },
+        {
+          "name": "ward",
+          "description": "MÃ phường xã (đơn vị hành chính cũ)",
+          "required": true
+        },
+        {
+          "name": "regulatedProvince",
+          "description": "MÃ tỉnh sau sáp nhập",
+          "required": true
+        },
+        {
+          "name": "regulatedWard",
+          "description": "MÃ phường xã sau sáp nhập",
+          "required": true
+        },
+        {
+          "name": "regulatedAddress",
+          "description": "Địa chỉ shop theo đơn vị hành chính sau sáp nhập",
+          "required": true
+        },
+        {
+          "name": "region",
+          "description": "MÃ vùng",
+          "required": true
+        },
+        {
+          "name": "area",
+          "description": "MÃ khu vực",
+          "required": true
+        },
+        {
+          "name": "provinceInside",
+          "description": "MÃ tỉnh nội bộ",
+          "required": true
+        },
+        {
+          "name": "regionInsurance",
+          "description": "MÃ vùng bảo hiểm: 1 đến 4",
+          "required": true
+        },
+        {
+          "name": "wareHouseHO",
+          "description": "MÃ kho tổng: 80001 (HCM) hoặc 80002 (Hà Nội)",
+          "required": true
+        },
+        {
+          "name": "wareHouseHOMRP",
+          "description": "MÃ kho tổng MRP: 80001 hoặc 80002",
+          "required": true
+        },
+        {
+          "name": "shortName",
+          "description": "Tên ngắn của shop; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "shortAddress",
+          "description": "Địa chỉ ngắn của shop; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "regulatedShortAddress",
+          "description": "Địa chỉ ngắn sau sáp nhập; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "regionInside",
+          "description": "MÃ vùng nội bộ; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "isGDP",
+          "description": "Đạt chuẩn GDP; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "isSameHubAddress",
+          "description": "Cùng địa chỉ shop Hub; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "openingDate",
+          "description": "Ngày mở bán, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "grandOpeningDate",
+          "description": "Ngày khai trương, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "closingDate",
+          "description": "Ngày đóng cửa, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "wareHouseHOVaccine",
+          "description": "MÃ kho tổng vaccine: 57000 (Kho tổng Vaccine Miền Nam) hoặc 57002 (Kho tổng Vaccine Hà Nội); chỉ shop vaccine; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "shopFeatures",
+          "description": "Mảng MÃ đặc điểm kinh doanh, ví dụ [\"VAC2\", \"DTLD\"]: VAC2 Mô hình Vaccine 2.0, DTLD Điểm tiêm lưu động, CSDD Cơ sở điều dưỡng, TTXN Trung tâm xét nghiệm; bỏ hẳn nếu không có. Sửa shop đã có: gửi lại đúng mảng getDsmsShop trả về",
+          "required": false
+        },
+        {
+          "name": "cashAccount",
+          "description": "Tài khoản tiền mặt của shop: 1111001 + mã shop (cột TK TM FPT của ticket); bỏ hẳn nếu không có. Sửa shop đã có: gửi lại đúng giá trị getDsmsShop trả về",
+          "required": false
+        },
+        {
+          "name": "cashAccountName",
+          "description": "Tên tài khoản tiền mặt: «Tiền Việt Nam_» + tên viết tắt của shop (cột Tên TK FPT của ticket); bỏ hẳn nếu không có. Sửa shop đã có: gửi lại đúng giá trị getDsmsShop trả về",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_dsms_shop_write_create_dsms_shop_by_field",
+        "name": "Tạo shop mới trên DSMS (aegis)",
+        "skill_type": "action",
+        "mission": "Tạo một shop MỚI trên DSMS Long Châu (template Shop). Chỉ gọi khi findDsmsShop trả items rỗng và AMS đã duyệt. Mỗi trường của shop là một tham số riêng, tên đúng tên trường template Shop; trường tham chiếu nhận MÃ; trường tuỳ chọn không có thì bỏ hẳn tham số. Qua aegis (dsms-shop-write).",
+        "inputs": [
+          {
+            "name": "code",
+            "type": "string",
+            "required": true,
+            "description": "Mã shop 5 số, ví dụ 82934"
+          },
+          {
+            "name": "name",
+            "type": "string",
+            "required": true,
+            "description": "Tên shop"
+          },
+          {
+            "name": "status",
+            "type": "boolean",
+            "required": true,
+            "description": "true = đang hoạt động, false = ngừng hoạt động"
+          },
+          {
+            "name": "shopType",
+            "type": "array",
+            "required": true,
+            "description": "Mảng MÃ loại cửa hàng, ít nhất một mã, ví dụ [\"F\"] hoặc [\"SHOPMOI\", \"LAB\"]"
+          },
+          {
+            "name": "nameOnBill",
+            "type": "string",
+            "required": true,
+            "description": "Tên in trên hoá đơn: NHATHUOCLONGCHAU hoặc NHATHUOCHOPE"
+          },
+          {
+            "name": "shopScope",
+            "type": "string",
+            "required": true,
+            "description": "Phạm vi shop: \"1\" = nội thành, \"0\" = ngoại thành"
+          },
+          {
+            "name": "legalEntity",
+            "type": "string",
+            "required": true,
+            "description": "MÃ pháp nhân, ví dụ 090800"
+          },
+          {
+            "name": "address",
+            "type": "string",
+            "required": true,
+            "description": "Địa chỉ shop theo đơn vị hành chính cũ"
+          },
+          {
+            "name": "province",
+            "type": "string",
+            "required": true,
+            "description": "MÃ tỉnh (đơn vị hành chính cũ)"
+          },
+          {
+            "name": "district",
+            "type": "string",
+            "required": true,
+            "description": "MÃ quận huyện (đơn vị hành chính cũ)"
+          },
+          {
+            "name": "ward",
+            "type": "string",
+            "required": true,
+            "description": "MÃ phường xã (đơn vị hành chính cũ)"
+          },
+          {
+            "name": "regulatedProvince",
+            "type": "string",
+            "required": true,
+            "description": "MÃ tỉnh sau sáp nhập"
+          },
+          {
+            "name": "regulatedWard",
+            "type": "string",
+            "required": true,
+            "description": "MÃ phường xã sau sáp nhập"
+          },
+          {
+            "name": "regulatedAddress",
+            "type": "string",
+            "required": true,
+            "description": "Địa chỉ shop theo đơn vị hành chính sau sáp nhập"
+          },
+          {
+            "name": "region",
+            "type": "string",
+            "required": true,
+            "description": "MÃ vùng"
+          },
+          {
+            "name": "area",
+            "type": "string",
+            "required": true,
+            "description": "MÃ khu vực"
+          },
+          {
+            "name": "provinceInside",
+            "type": "string",
+            "required": true,
+            "description": "MÃ tỉnh nội bộ"
+          },
+          {
+            "name": "regionInsurance",
+            "type": "string",
+            "required": true,
+            "description": "MÃ vùng bảo hiểm: 1 đến 4"
+          },
+          {
+            "name": "wareHouseHO",
+            "type": "string",
+            "required": true,
+            "description": "MÃ kho tổng: 80001 (HCM) hoặc 80002 (Hà Nội)"
+          },
+          {
+            "name": "wareHouseHOMRP",
+            "type": "string",
+            "required": true,
+            "description": "MÃ kho tổng MRP: 80001 hoặc 80002"
+          },
+          {
+            "name": "shortName",
+            "type": "string",
+            "required": false,
+            "description": "Tên ngắn của shop; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "shortAddress",
+            "type": "string",
+            "required": false,
+            "description": "Địa chỉ ngắn của shop; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "regulatedShortAddress",
+            "type": "string",
+            "required": false,
+            "description": "Địa chỉ ngắn sau sáp nhập; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "regionInside",
+            "type": "string",
+            "required": false,
+            "description": "MÃ vùng nội bộ; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "isGDP",
+            "type": "boolean",
+            "required": false,
+            "description": "Đạt chuẩn GDP; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "isSameHubAddress",
+            "type": "boolean",
+            "required": false,
+            "description": "Cùng địa chỉ shop Hub; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "openingDate",
+            "type": "string",
+            "required": false,
+            "description": "Ngày mở bán, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "grandOpeningDate",
+            "type": "string",
+            "required": false,
+            "description": "Ngày khai trương, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "closingDate",
+            "type": "string",
+            "required": false,
+            "description": "Ngày đóng cửa, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "wareHouseHOVaccine",
+            "type": "string",
+            "required": false,
+            "description": "MÃ kho tổng vaccine: 57000 (Kho tổng Vaccine Miền Nam) hoặc 57002 (Kho tổng Vaccine Hà Nội); chỉ shop vaccine; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "shopFeatures",
+            "type": "array",
+            "required": false,
+            "description": "Mảng MÃ đặc điểm kinh doanh, ví dụ [\"VAC2\", \"DTLD\"]: VAC2 Mô hình Vaccine 2.0, DTLD Điểm tiêm lưu động, CSDD Cơ sở điều dưỡng, TTXN Trung tâm xét nghiệm; bỏ hẳn nếu không có. Sửa shop đã có: gửi lại đúng mảng getDsmsShop trả về"
+          },
+          {
+            "name": "cashAccount",
+            "type": "string",
+            "required": false,
+            "description": "Tài khoản tiền mặt của shop: 1111001 + mã shop (cột TK TM FPT của ticket); bỏ hẳn nếu không có. Sửa shop đã có: gửi lại đúng giá trị getDsmsShop trả về"
+          },
+          {
+            "name": "cashAccountName",
+            "type": "string",
+            "required": false,
+            "description": "Tên tài khoản tiền mặt: «Tiền Việt Nam_» + tên viết tắt của shop (cột Tên TK FPT của ticket); bỏ hẳn nếu không có. Sửa shop đã có: gửi lại đúng giá trị getDsmsShop trả về"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "id",
+            "type": "string"
+          },
+          {
+            "name": "code",
+            "type": "string"
+          },
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "templateCode",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_create_dsms_shop",
+            "kind": "tool_call",
+            "description": "Tạo một shop MỚI trên DSMS Long Châu (template Shop). Chỉ gọi khi findDsmsShop trả items rỗng và AMS đã duyệt. Mỗi trường của shop là một tham số riêng, tên đúng tên trường template Shop; trường tham chiếu nhận MÃ; trường tuỳ chọn không có thì bỏ hẳn tham số. Qua aegis (dsms-shop-write).",
+            "params": {
+              "server": "dsms-shop-write",
+              "tool": "createDsmsShop",
+              "idempotency": "run_step",
+              "arguments": {
+                "code": "${code}",
+                "name": "${name}",
+                "status": "${status}",
+                "shopType": "${shopType}",
+                "nameOnBill": "${nameOnBill}",
+                "shopScope": "${shopScope}",
+                "legalEntity": "${legalEntity}",
+                "address": "${address}",
+                "province": "${province}",
+                "district": "${district}",
+                "ward": "${ward}",
+                "regulatedProvince": "${regulatedProvince}",
+                "regulatedWard": "${regulatedWard}",
+                "regulatedAddress": "${regulatedAddress}",
+                "region": "${region}",
+                "area": "${area}",
+                "provinceInside": "${provinceInside}",
+                "regionInsurance": "${regionInsurance}",
+                "wareHouseHO": "${wareHouseHO}",
+                "wareHouseHOMRP": "${wareHouseHOMRP}",
+                "shortName": "${shortName}",
+                "shortAddress": "${shortAddress}",
+                "regulatedShortAddress": "${regulatedShortAddress}",
+                "regionInside": "${regionInside}",
+                "isGDP": "${isGDP}",
+                "isSameHubAddress": "${isSameHubAddress}",
+                "openingDate": "${openingDate}",
+                "grandOpeningDate": "${grandOpeningDate}",
+                "closingDate": "${closingDate}",
+                "wareHouseHOVaccine": "${wareHouseHOVaccine}",
+                "shopFeatures": "${shopFeatures}",
+                "cashAccount": "${cashAccount}",
+                "cashAccountName": "${cashAccountName}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:dsms-shop-write.createDsmsShop"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_dsms_shop_write_update_dsms_shop_by_field",
+      "version": "1.1.0",
+      "status": "published",
+      "mcp_server": "dsms-shop-write",
+      "tools": [
+        "updateDsmsShop"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "shop_id",
+          "description": "id shop lấy từ findDsmsShop",
+          "required": true
+        },
+        {
+          "name": "modify_description",
+          "description": "Lý do cập nhật, mã ticket Jira",
+          "required": true
+        },
+        {
+          "name": "code",
+          "description": "Mã shop 5 số, ví dụ 82934",
+          "required": true
+        },
+        {
+          "name": "name",
+          "description": "Tên shop",
+          "required": true
+        },
+        {
+          "name": "status",
+          "description": "true = đang hoạt động, false = ngừng hoạt động",
+          "required": true
+        },
+        {
+          "name": "shopType",
+          "description": "Mảng MÃ loại cửa hàng, ít nhất một mã, ví dụ [\"F\"] hoặc [\"SHOPMOI\", \"LAB\"]",
+          "required": true
+        },
+        {
+          "name": "nameOnBill",
+          "description": "Tên in trên hoá đơn: NHATHUOCLONGCHAU hoặc NHATHUOCHOPE",
+          "required": true
+        },
+        {
+          "name": "shopScope",
+          "description": "Phạm vi shop: \"1\" = nội thành, \"0\" = ngoại thành",
+          "required": true
+        },
+        {
+          "name": "legalEntity",
+          "description": "MÃ pháp nhân, ví dụ 090800",
+          "required": true
+        },
+        {
+          "name": "address",
+          "description": "Địa chỉ shop theo đơn vị hành chính cũ",
+          "required": true
+        },
+        {
+          "name": "province",
+          "description": "MÃ tỉnh (đơn vị hành chính cũ)",
+          "required": true
+        },
+        {
+          "name": "district",
+          "description": "MÃ quận huyện (đơn vị hành chính cũ)",
+          "required": true
+        },
+        {
+          "name": "ward",
+          "description": "MÃ phường xã (đơn vị hành chính cũ)",
+          "required": true
+        },
+        {
+          "name": "regulatedProvince",
+          "description": "MÃ tỉnh sau sáp nhập",
+          "required": true
+        },
+        {
+          "name": "regulatedWard",
+          "description": "MÃ phường xã sau sáp nhập",
+          "required": true
+        },
+        {
+          "name": "regulatedAddress",
+          "description": "Địa chỉ shop theo đơn vị hành chính sau sáp nhập",
+          "required": true
+        },
+        {
+          "name": "region",
+          "description": "MÃ vùng",
+          "required": true
+        },
+        {
+          "name": "area",
+          "description": "MÃ khu vực",
+          "required": true
+        },
+        {
+          "name": "provinceInside",
+          "description": "MÃ tỉnh nội bộ",
+          "required": true
+        },
+        {
+          "name": "regionInsurance",
+          "description": "MÃ vùng bảo hiểm: 1 đến 4",
+          "required": true
+        },
+        {
+          "name": "wareHouseHO",
+          "description": "MÃ kho tổng: 80001 (HCM) hoặc 80002 (Hà Nội)",
+          "required": true
+        },
+        {
+          "name": "wareHouseHOMRP",
+          "description": "MÃ kho tổng MRP: 80001 hoặc 80002",
+          "required": true
+        },
+        {
+          "name": "shortName",
+          "description": "Tên ngắn của shop; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "shortAddress",
+          "description": "Địa chỉ ngắn của shop; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "regulatedShortAddress",
+          "description": "Địa chỉ ngắn sau sáp nhập; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "regionInside",
+          "description": "MÃ vùng nội bộ; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "isGDP",
+          "description": "Đạt chuẩn GDP; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "isSameHubAddress",
+          "description": "Cùng địa chỉ shop Hub; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "openingDate",
+          "description": "Ngày mở bán, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "grandOpeningDate",
+          "description": "Ngày khai trương, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "closingDate",
+          "description": "Ngày đóng cửa, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "wareHouseHOVaccine",
+          "description": "MÃ kho tổng vaccine: 57000 (Kho tổng Vaccine Miền Nam) hoặc 57002 (Kho tổng Vaccine Hà Nội); chỉ shop vaccine; bỏ hẳn nếu ticket không nêu",
+          "required": false
+        },
+        {
+          "name": "shopFeatures",
+          "description": "Mảng MÃ đặc điểm kinh doanh, ví dụ [\"VAC2\", \"DTLD\"]: VAC2 Mô hình Vaccine 2.0, DTLD Điểm tiêm lưu động, CSDD Cơ sở điều dưỡng, TTXN Trung tâm xét nghiệm; bỏ hẳn nếu không có. Sửa shop đã có: gửi lại đúng mảng getDsmsShop trả về",
+          "required": false
+        },
+        {
+          "name": "cashAccount",
+          "description": "Tài khoản tiền mặt của shop: 1111001 + mã shop (cột TK TM FPT của ticket); bỏ hẳn nếu không có. Sửa shop đã có: gửi lại đúng giá trị getDsmsShop trả về",
+          "required": false
+        },
+        {
+          "name": "cashAccountName",
+          "description": "Tên tài khoản tiền mặt: «Tiền Việt Nam_» + tên viết tắt của shop (cột Tên TK FPT của ticket); bỏ hẳn nếu không có. Sửa shop đã có: gửi lại đúng giá trị getDsmsShop trả về",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_dsms_shop_write_update_dsms_shop_by_field",
+        "name": "Cập nhật shop trên DSMS (aegis)",
+        "skill_type": "action",
+        "mission": "Cập nhật một shop ĐÃ CÓ trên DSMS Long Châu. id lấy từ findDsmsShop, modifyDescription ghi mã ticket; mỗi trường của shop là một tham số riêng như createDsmsShop. PUT có thể xoá các trường mẫu Shop mà tool không có tham số (tài khoản, giấy phép, số điện thoại…): AMS kiểm trên DSMS sau khi ghi. Chỉ gọi khi AMS đã duyệt. Qua aegis (dsms-shop-write).",
+        "inputs": [
+          {
+            "name": "shop_id",
+            "type": "string",
+            "required": true,
+            "description": "id shop lấy từ findDsmsShop"
+          },
+          {
+            "name": "modify_description",
+            "type": "string",
+            "required": true,
+            "description": "Lý do cập nhật, mã ticket Jira"
+          },
+          {
+            "name": "code",
+            "type": "string",
+            "required": true,
+            "description": "Mã shop 5 số, ví dụ 82934"
+          },
+          {
+            "name": "name",
+            "type": "string",
+            "required": true,
+            "description": "Tên shop"
+          },
+          {
+            "name": "status",
+            "type": "boolean",
+            "required": true,
+            "description": "true = đang hoạt động, false = ngừng hoạt động"
+          },
+          {
+            "name": "shopType",
+            "type": "array",
+            "required": true,
+            "description": "Mảng MÃ loại cửa hàng, ít nhất một mã, ví dụ [\"F\"] hoặc [\"SHOPMOI\", \"LAB\"]"
+          },
+          {
+            "name": "nameOnBill",
+            "type": "string",
+            "required": true,
+            "description": "Tên in trên hoá đơn: NHATHUOCLONGCHAU hoặc NHATHUOCHOPE"
+          },
+          {
+            "name": "shopScope",
+            "type": "string",
+            "required": true,
+            "description": "Phạm vi shop: \"1\" = nội thành, \"0\" = ngoại thành"
+          },
+          {
+            "name": "legalEntity",
+            "type": "string",
+            "required": true,
+            "description": "MÃ pháp nhân, ví dụ 090800"
+          },
+          {
+            "name": "address",
+            "type": "string",
+            "required": true,
+            "description": "Địa chỉ shop theo đơn vị hành chính cũ"
+          },
+          {
+            "name": "province",
+            "type": "string",
+            "required": true,
+            "description": "MÃ tỉnh (đơn vị hành chính cũ)"
+          },
+          {
+            "name": "district",
+            "type": "string",
+            "required": true,
+            "description": "MÃ quận huyện (đơn vị hành chính cũ)"
+          },
+          {
+            "name": "ward",
+            "type": "string",
+            "required": true,
+            "description": "MÃ phường xã (đơn vị hành chính cũ)"
+          },
+          {
+            "name": "regulatedProvince",
+            "type": "string",
+            "required": true,
+            "description": "MÃ tỉnh sau sáp nhập"
+          },
+          {
+            "name": "regulatedWard",
+            "type": "string",
+            "required": true,
+            "description": "MÃ phường xã sau sáp nhập"
+          },
+          {
+            "name": "regulatedAddress",
+            "type": "string",
+            "required": true,
+            "description": "Địa chỉ shop theo đơn vị hành chính sau sáp nhập"
+          },
+          {
+            "name": "region",
+            "type": "string",
+            "required": true,
+            "description": "MÃ vùng"
+          },
+          {
+            "name": "area",
+            "type": "string",
+            "required": true,
+            "description": "MÃ khu vực"
+          },
+          {
+            "name": "provinceInside",
+            "type": "string",
+            "required": true,
+            "description": "MÃ tỉnh nội bộ"
+          },
+          {
+            "name": "regionInsurance",
+            "type": "string",
+            "required": true,
+            "description": "MÃ vùng bảo hiểm: 1 đến 4"
+          },
+          {
+            "name": "wareHouseHO",
+            "type": "string",
+            "required": true,
+            "description": "MÃ kho tổng: 80001 (HCM) hoặc 80002 (Hà Nội)"
+          },
+          {
+            "name": "wareHouseHOMRP",
+            "type": "string",
+            "required": true,
+            "description": "MÃ kho tổng MRP: 80001 hoặc 80002"
+          },
+          {
+            "name": "shortName",
+            "type": "string",
+            "required": false,
+            "description": "Tên ngắn của shop; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "shortAddress",
+            "type": "string",
+            "required": false,
+            "description": "Địa chỉ ngắn của shop; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "regulatedShortAddress",
+            "type": "string",
+            "required": false,
+            "description": "Địa chỉ ngắn sau sáp nhập; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "regionInside",
+            "type": "string",
+            "required": false,
+            "description": "MÃ vùng nội bộ; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "isGDP",
+            "type": "boolean",
+            "required": false,
+            "description": "Đạt chuẩn GDP; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "isSameHubAddress",
+            "type": "boolean",
+            "required": false,
+            "description": "Cùng địa chỉ shop Hub; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "openingDate",
+            "type": "string",
+            "required": false,
+            "description": "Ngày mở bán, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "grandOpeningDate",
+            "type": "string",
+            "required": false,
+            "description": "Ngày khai trương, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "closingDate",
+            "type": "string",
+            "required": false,
+            "description": "Ngày đóng cửa, dạng 2026-07-25T00:00:00; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "wareHouseHOVaccine",
+            "type": "string",
+            "required": false,
+            "description": "MÃ kho tổng vaccine: 57000 (Kho tổng Vaccine Miền Nam) hoặc 57002 (Kho tổng Vaccine Hà Nội); chỉ shop vaccine; bỏ hẳn nếu ticket không nêu"
+          },
+          {
+            "name": "shopFeatures",
+            "type": "array",
+            "required": false,
+            "description": "Mảng MÃ đặc điểm kinh doanh, ví dụ [\"VAC2\", \"DTLD\"]: VAC2 Mô hình Vaccine 2.0, DTLD Điểm tiêm lưu động, CSDD Cơ sở điều dưỡng, TTXN Trung tâm xét nghiệm; bỏ hẳn nếu không có. Sửa shop đã có: gửi lại đúng mảng getDsmsShop trả về"
+          },
+          {
+            "name": "cashAccount",
+            "type": "string",
+            "required": false,
+            "description": "Tài khoản tiền mặt của shop: 1111001 + mã shop (cột TK TM FPT của ticket); bỏ hẳn nếu không có. Sửa shop đã có: gửi lại đúng giá trị getDsmsShop trả về"
+          },
+          {
+            "name": "cashAccountName",
+            "type": "string",
+            "required": false,
+            "description": "Tên tài khoản tiền mặt: «Tiền Việt Nam_» + tên viết tắt của shop (cột Tên TK FPT của ticket); bỏ hẳn nếu không có. Sửa shop đã có: gửi lại đúng giá trị getDsmsShop trả về"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "id",
+            "type": "string"
+          },
+          {
+            "name": "code",
+            "type": "string"
+          },
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "templateCode",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_update_dsms_shop",
+            "kind": "tool_call",
+            "description": "Cập nhật một shop ĐÃ CÓ trên DSMS Long Châu. id lấy từ findDsmsShop, modifyDescription ghi mã ticket; mỗi trường của shop là một tham số riêng như createDsmsShop. PUT có thể xoá các trường mẫu Shop mà tool không có tham số (tài khoản, giấy phép, số điện thoại…): AMS kiểm trên DSMS sau khi ghi. Chỉ gọi khi AMS đã duyệt. Qua aegis (dsms-shop-write).",
+            "params": {
+              "server": "dsms-shop-write",
+              "tool": "updateDsmsShop",
+              "idempotency": "run_step",
+              "arguments": {
+                "id": "${shop_id}",
+                "modifyDescription": "${modify_description}",
+                "code": "${code}",
+                "name": "${name}",
+                "status": "${status}",
+                "shopType": "${shopType}",
+                "nameOnBill": "${nameOnBill}",
+                "shopScope": "${shopScope}",
+                "legalEntity": "${legalEntity}",
+                "address": "${address}",
+                "province": "${province}",
+                "district": "${district}",
+                "ward": "${ward}",
+                "regulatedProvince": "${regulatedProvince}",
+                "regulatedWard": "${regulatedWard}",
+                "regulatedAddress": "${regulatedAddress}",
+                "region": "${region}",
+                "area": "${area}",
+                "provinceInside": "${provinceInside}",
+                "regionInsurance": "${regionInsurance}",
+                "wareHouseHO": "${wareHouseHO}",
+                "wareHouseHOMRP": "${wareHouseHOMRP}",
+                "shortName": "${shortName}",
+                "shortAddress": "${shortAddress}",
+                "regulatedShortAddress": "${regulatedShortAddress}",
+                "regionInside": "${regionInside}",
+                "isGDP": "${isGDP}",
+                "isSameHubAddress": "${isSameHubAddress}",
+                "openingDate": "${openingDate}",
+                "grandOpeningDate": "${grandOpeningDate}",
+                "closingDate": "${closingDate}",
+                "wareHouseHOVaccine": "${wareHouseHOVaccine}",
+                "shopFeatures": "${shopFeatures}",
+                "cashAccount": "${cashAccount}",
+                "cashAccountName": "${cashAccountName}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:dsms-shop-write.updateDsmsShop"
         }
       }
     }

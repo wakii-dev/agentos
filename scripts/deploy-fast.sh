@@ -237,6 +237,37 @@ build_push_e2e() {
 }
 
 # ─── heartbeat: print pod status every N seconds while waiting ────────────────
+# Pods carry `app: <helm release>` (the charts' deployment selector), NOT
+# app.kubernetes.io/name (only bff/edge-gateway also set it): selecting by the latter printed
+# "No resources found" and hid the cause of every failed rollout (#2625). The worker release
+# owns a second deployment, <release>-browser, with its own `app` value.
+pod_selector() {
+  case "$1" in
+    worker) echo "app in (${IMAGE_PREFIX}-worker,${IMAGE_PREFIX}-worker-browser)" ;;
+    *)      echo "app=${IMAGE_PREFIX}-$1" ;;
+  esac
+}
+# Failure evidence: pods, events, init-container statuses, and the last 30 log lines of each
+# not-ready init container (a pod stuck in `migrate-db` shows only Init:* in `get pods`).
+diagnose_pods() {
+  local sel pod ic restarts
+  sel="$(pod_selector "$1")"
+  kc get pods -n "$APP_NS" -l "$sel" >&2 || true
+  kc describe pods -n "$APP_NS" -l "$sel" | grep -A5 "Events:" >&2 || true
+  for pod in $(kc get pods -n "$APP_NS" -l "$sel" -o name 2>/dev/null || true); do
+    kc get "$pod" -n "$APP_NS" -o jsonpath='{range .status.initContainerStatuses[*]}{.name}{" ready="}{.ready}{" restarts="}{.restartCount}{" state="}{.state}{"\n"}{end}' >&2 || true
+    ic="$(kc get "$pod" -n "$APP_NS" -o jsonpath='{.status.initContainerStatuses[?(@.ready==false)].name}' 2>/dev/null || true)"
+    ic="${ic%% *}"
+    [ -n "$ic" ] || continue
+    restarts="$(kc get "$pod" -n "$APP_NS" -o jsonpath="{.status.initContainerStatuses[?(@.name==\"$ic\")].restartCount}" 2>/dev/null || true)"
+    err "[$1] $pod init container $ic not ready: last 30 log lines"
+    kc logs "$pod" -n "$APP_NS" -c "$ic" --tail=30 >&2 || true
+    if [ "${restarts:-0}" -gt 0 ]; then
+      err "[$1] $pod init container $ic: previous run, last 30 log lines"
+      kc logs "$pod" -n "$APP_NS" -c "$ic" --previous --tail=30 >&2 || true
+    fi
+  done
+}
 HEARTBEAT_PID=0
 heartbeat_start() {
   local svc=$1
@@ -248,7 +279,7 @@ heartbeat_start() {
       sleep "$interval"
       local status
       status=$(kubectl --context "$KCTX" get pods -n "$APP_NS" \
-        -l "app.kubernetes.io/name=${IMAGE_PREFIX}-${svc}" --no-headers 2>/dev/null \
+        -l "$(pod_selector "$svc")" --no-headers 2>/dev/null \
         | awk '{printf "%s:%s ", $1, $3}')
       printf "\033[0;90m  ♥ [%s] %s (%ss elapsed)\033[0m\n" "$svc" "${status:-no pods}" \
         "$(( $(date +%s) - ROLLOUT_T0 ))"
@@ -312,8 +343,8 @@ rollout() {
       heartbeat_stop
       err "[$svc] helm upgrade failed after ${DEPLOY_TIMEOUT}s; tail of log:"
       tail -20 "/tmp/agentos-helm-$svc.log" >&2
-      err "[$svc] Pod events:"
-      kc describe pods -n "$APP_NS" -l "app.kubernetes.io/name=${IMAGE_PREFIX}-${svc}" | tail -30 >&2
+      err "[$svc] Pod state:"
+      diagnose_pods "$svc"
       return 1
     }
     heartbeat_stop
@@ -338,8 +369,7 @@ rollout() {
     if ! kc rollout status "$d" -n "$APP_NS" --timeout="${DEPLOY_TIMEOUT}s" >/dev/null; then
       heartbeat_stop
       err "[$svc] rollout timed out after ${DEPLOY_TIMEOUT}s"
-      kc get pods -n "$APP_NS" -l "app.kubernetes.io/name=${IMAGE_PREFIX}-${svc}" >&2
-      kc describe pods -n "$APP_NS" -l "app.kubernetes.io/name=${IMAGE_PREFIX}-${svc}" | grep -A5 "Events:" >&2
+      diagnose_pods "$svc"
       return 1
     fi
   done

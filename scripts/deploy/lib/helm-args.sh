@@ -65,7 +65,7 @@
 #   helm_command <template|upgrade> <chart>   fill HELM_CMD = the full argv after `helm`
 
 HELM_ARGS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-HELM_ARGS_ALL_CHARTS="agentos-api agentos-worker agentos-bff agentos-edge-gateway agentos-ui-v2 agentos-mcp-gateway agentos-mcp-external-gateway agentos-public-route"
+HELM_ARGS_ALL_CHARTS="agentos-api agentos-worker agentos-bff agentos-edge-gateway agentos-ui-v2 agentos-mcp-gateway agentos-mcp-external-gateway agentos-cowork-updates agentos-public-route"
 HELM_ARGS_CHARTS="$HELM_ARGS_ALL_CHARTS"
 HELM_ARGS=()
 HELM_CMD=()
@@ -85,6 +85,7 @@ _ha_required_env() {
     agentos-edge-gateway|agentos-ui-v2) echo "$_HA_IMAGE_ENV" ;;
     agentos-mcp-gateway) echo "PROD_ECR_PREFIX AGENTOS_KEYCLOAK_ISSUER AGENTOS_KEYCLOAK_JWKS_URL PROD_MCP_GATEWAY_VALUES PROD_EGRESS_OIDC PROD_EGRESS_MCP" ;;
     agentos-mcp-external-gateway) echo "$_HA_IMAGE_ENV AGENTOS_KEYCLOAK_ISSUER PROD_OIDC_JWKS_FILE PROD_MCP_EXTERNAL_GATEWAY_VALUES" ;;
+    agentos-cowork-updates) echo "$_HA_IMAGE_ENV PROD_EGRESS_S3" ;;
     agentos-public-route) echo "PROD_HOST PUBLIC_ROUTE_GATEWAY_REF" ;;
     *) return 1 ;;
   esac
@@ -109,6 +110,7 @@ _ha_chart_images() {
   case "$1" in
     agentos-api|agentos-worker|agentos-bff|agentos-edge-gateway|agentos-ui-v2) echo "$1" ;;
     agentos-mcp-external-gateway) echo agentos-mcp-vendor-rest ;;
+    agentos-cowork-updates) echo agentos-ui-v2 ;;   # the Portal image runs the feed's nginx.conf
   esac
 }
 
@@ -401,7 +403,17 @@ helm_args() {
           --set-string "adapter.image.tag=$(_ha_image_tag agentos-mcp-vendor-rest)"
           --set-file "gatewayJwks=$PROD_OIDC_JWKS_FILE")
       fi ;;
+    agentos-cowork-updates)
+      egress="$(_ha_egress_json PROD_EGRESS_S3)" || return 1
+      HELM_ARGS+=(--set-string "image.repository=$PROD_ECR_PREFIX/agentos-ui-v2"
+        --set-string "image.tag=$(_ha_image_tag agentos-ui-v2)"
+        --set-json "networkPolicy.egressCidrs=$egress") ;;
     agentos-public-route)
+      # /cowork/updates is routed only in a run that also deploys the feed (one switch: PROD_CHARTS).
+      case " $HELM_ARGS_CHARTS " in *" agentos-cowork-updates "*)
+        HELM_ARGS+=(--set "backends.coworkUpdates.enabled=true" --set-string "backends.coworkUpdates.service=cowork-updates"
+          --set "backends.coworkUpdates.port=80") ;;
+      esac
       # gateway.create=false is the overlay's (values-prod-eks.yaml): DevOps owns the Gateway.
       HELM_ARGS+=(--set-string "host=$PROD_HOST" --set-string "gateway.ref=$PUBLIC_ROUTE_GATEWAY_REF") ;;
   esac

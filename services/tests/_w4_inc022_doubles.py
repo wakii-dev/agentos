@@ -35,6 +35,20 @@ IMAGES: dict[str, dict] = {
     "anh-chat-khac.png": {"ocr": "Tin nhắn Khách hỏi giá máy (mẫu)", "screen_type": "other"},
     # a blurred picture: the OCR reads no text ⇒ need_media (ảnh mờ)
     "app-mo-khong-doc-duoc.png": {"ocr": None},
+    # mixed App screen (1.2.9): RAM 6 GB (image_mismatch), ROM 256 GB (ok), Pin value blurred/missing (unchecked)
+    "app-mau-a-lech-va-mo.png": {
+        "ocr": "Chi tiết sản phẩm Điện thoại mẫu A 256GB Thông số kỹ thuật RAM 6 GB Dung lượng lưu trữ 256 GB Dung lượng pin",
+        "screen_type": "app_product_detail", "product_name": "Điện thoại mẫu A 256GB",
+        "spec_1_label": "RAM", "spec_1_value": "6 GB",
+        "spec_2_label": "Dung lượng lưu trữ", "spec_2_value": "256 GB",
+        "spec_3_label": "Dung lượng pin", "spec_3_value": "4000 mAh"},
+    # partial-blur App screen (1.2.9): RAM 8 GB (ok), ROM 256 GB (ok), Pin value blurred/missing (unchecked) ⇒ spec_unchecked
+    "app-mau-a-khop-va-mo.png": {
+        "ocr": "Chi tiết sản phẩm Điện thoại mẫu A 256GB Thông số kỹ thuật RAM 8 GB Dung lượng lưu trữ 256 GB Dung lượng pin",
+        "screen_type": "app_product_detail", "product_name": "Điện thoại mẫu A 256GB",
+        "spec_1_label": "RAM", "spec_1_value": "8 GB",
+        "spec_2_label": "Dung lượng lưu trữ", "spec_2_value": "256 GB",
+        "spec_3_label": "Dung lượng pin", "spec_3_value": "4000 mAh"},
 }
 
 

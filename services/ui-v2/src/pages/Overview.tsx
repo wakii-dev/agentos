@@ -50,7 +50,7 @@ const MSG = defineMessages({
   flowStep: { id: "overview.flow.step", defaultMessage: "{index}. {label}", description: "Bước trong sơ đồ; {index} = số thứ tự, {label} = tên bước" },
   intentTitle: { id: "overview.intent.heading", defaultMessage: "Bạn muốn làm gì hôm nay?", description: "Tiêu đề phần chọn tình huống" },
   intentDesc: { id: "overview.intent.desc", defaultMessage: "Chọn tình huống gần nhất để đi thẳng tới đúng nơi.", description: "Mô tả phần chọn tình huống" },
-  guideTitle: { id: "overview.guide.heading", defaultMessage: "Bốn khu vực chính", description: "Tiêu đề phần khu vực chính" },
+  guideTitle: { id: "overview.guide.heading", defaultMessage: "Bốn khu vực chính:", description: "Tiêu đề phần khu vực chính" },
   guideDesc: { id: "overview.guide.desc", defaultMessage: "Hiểu nhanh công dụng; mở hướng dẫn khi bạn cần.", description: "Mô tả phần khu vực chính" },
   how: { id: "overview.guide.how", defaultMessage: "Cách thực hiện", description: "Nút mở hướng dẫn từng bước" },
   goto: { id: "overview.guide.goto", defaultMessage: "Đi tới khu vực này", description: "Liên kết sang khu vực" },

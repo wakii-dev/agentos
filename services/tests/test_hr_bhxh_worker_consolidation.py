@@ -8,9 +8,10 @@ template and a run of the long_chau HR-12a — is brought to the shipped state b
 pack-sync pass with the shipped manifest shape (``retired: hr-bhxh-decrease → hr-h6``):
 
 * ``wk_hr_h6.<tenant>`` is "An Xử Lý BHXH" in its tenant's ``hr-operations`` unit;
-* fptshop keeps WF-HR-08 only: ``wf_hr_12.fptshop`` (R-8b) and
+* fptshop: ``wf_hr_12.fptshop`` (R-8b) and
   ``wf_hr_bhxh_decrease.fptshop`` (R-8a) are archived, never deleted;
-* long_chau runs WF-HR-08 and the HR-12a..e instances ``wf_hr_12a`` … ``wf_hr_12e`` (new ids
+* both tenants run WF-HR-08 and HR-12a..f (since hr-12-fptshop-tenant, #2540); in long_chau
+  the HR-12a..e instances ``wf_hr_12a`` … ``wf_hr_12e`` (new ids
   since R-13, owned by ``wk_hr_h6.long_chau``; 12c / 12d / 12e have no old row); ``wf_hr_12.long_chau`` (held, R-13) and
   the old HR-12a / 12b ids are archived; the old worker's members are on ``wk_hr_h6`` of the
   SAME tenant;
@@ -33,7 +34,7 @@ import pytest
 from services.runtime.workers.membership_store import add_member, list_members
 from services.runtime.workforce_seed import pack_sync, seed_worker_pack
 from services.tests._golden_fake_engine import (
-    MAINTAINER, PACKS, ROOT, install_libraries, publish, seed_cli, workflow_row,
+    MAINTAINER, PACKS, ROOT, install_libraries, seed_cli, workflow_row,
 )
 
 H6, OLD = "hr-h6-social-insurance", "hr-bhxh-decrease"
@@ -173,18 +174,21 @@ def test_one_pass_consolidates_the_old_state(before):
     assert rows["wf_hr_08.fptshop"][1] != "archived"
     assert rows["wf_hr_12.fptshop"][1] == "archived"  # R-8b: H6 no longer installs it
     assert rows[f"{OLD_A}.fptshop"][1] == "archived"  # R-8a: the old worker's own
-    for wf in ("wf_hr_08", WF_A, WF_B, WF_C, WF_D, WF_E, WF_F):
-        worker, status = rows[f"{wf}.long_chau"]
-        assert (worker, status != "archived") == (f"{NEW_WORKER}.long_chau", True), wf
+    for wf, tenant in [(w, t) for w in ("wf_hr_08", WF_A, WF_B, WF_C, WF_D, WF_E, WF_F)
+                       for t in TENANTS]:  # hr-12-fptshop-tenant R-1/R-8: one worker each
+        worker, status = rows[f"{wf}.{tenant}"]
+        assert (worker, status != "archived") == (f"{NEW_WORKER}.{tenant}", True), wf
     for wf in ("wf_hr_12", OLD_A, OLD_B):  # R-13: held / renamed ⇒ archived, never deleted
         assert rows[f"{wf}.long_chau"][1] == "archived", wf
     assert {i for i, (_, s) in rows.items() if s != "archived"} == {
-        "wf_hr_08.fptshop", *(f"{w}.long_chau" for w in ("wf_hr_08", WF_A, WF_B, WF_C, WF_D, WF_E, WF_F))}
+        f"{w}.{t}" for w in ("wf_hr_08", WF_A, WF_B, WF_C, WF_D, WF_E, WF_F) for t in TENANTS}
     versions = {r["id"]: r["version"] for r in _fetch(
         store, "SELECT w.id, v.version FROM workflows w JOIN workflow_versions v "
                "ON v.id = w.current_version_id WHERE w.id = ANY(%s)",
         ([f"{WF_A}.long_chau", f"{WF_B}.long_chau"],))}
-    assert versions == {f"{WF_A}.long_chau": "2.4.0", f"{WF_B}.long_chau": "1.1.0"}
+    # The shipped pack's versions: 12a 2.4.0 → 2.5.0 / 12b → 1.2.0 (ac9db2f1, #1981),
+    # 12b → 1.3.0 (d559d5e9, #2003).
+    assert versions == {f"{WF_A}.long_chau": "2.5.1", f"{WF_B}.long_chau": "1.3.1"}
 
     [template] = _fetch(store, "SELECT workflow_id, status FROM workflow_stored_templates "
                                "WHERE template_id = %s", (TEMPLATE_ID,))
@@ -218,11 +222,10 @@ def test_installs_into_long_chau_and_publishes_without_an_owner_credential(db, p
     publish; the seeded server row is the aegis one at the kind mock URL. Consolidation
     R-3: fptshop gets no HR-12a instance."""
     install_libraries(LIBRARIES)
-    owner = _h6()["worker"]["owner_sub"]
     assert seed_cli(["--pack", H6]) == 0  # the canonical install path
     with pg_conn.cursor() as cur:
         cur.execute("SELECT id FROM workflows WHERE id = %s", (f"{WF_A}.fptshop",))
-        assert cur.fetchone() is None
+        assert cur.fetchone() is not None
     for tenant in ("long_chau",):
         with pg_conn.cursor() as cur:
             cur.execute("SELECT transport, token_strategy, base_url FROM mcp_servers "
@@ -231,6 +234,6 @@ def test_installs_into_long_chau_and_publishes_without_an_owner_credential(db, p
         assert row == {"transport": "aegis", "token_strategy": "user", "base_url":
                        f"http://mcp-mock-{AEGIS}.agentos.svc.cluster.local:8000/mcp/{AEGIS}"}
         wf_id = f"{WF_A}.{tenant}"
-        assert workflow_row(pg_conn, wf_id)["status"] == "tested"
-        publish(pg_conn, wf_id, tenant, owner)
+        # this test binds no owner credential: the install's own publish door (loader
+        # ``set_published``, every hook incl. mcp_credential) already published it
         assert workflow_row(pg_conn, wf_id)["status"] == "published"

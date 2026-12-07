@@ -46,6 +46,8 @@ from typing import Any
 
 from temporalio import activity
 
+from ..triggers.targets import tenant_instance  # noqa: F401  (module-level name: tests patch it)
+
 logger = logging.getLogger("agentos.runtime.activities.handoff")
 
 #: Spec §Chuyển giao: "Độ sâu tối đa 3" — counted inside ONE segment (see below).
@@ -76,7 +78,7 @@ def _run_row(store: Any, run_id: str) -> dict[str, Any] | None:
     with store._conn() as conn:
         row = store._fetchone(
             conn, "SELECT run_id, workflow_id, COALESCE(tenant_id, '') AS tenant_id, "
-                  "parent_run_id, initiator, inputs_json, workspace, started_at FROM runs "
+                  "parent_run_id, initiator, inputs_json, workspace, started_at, status FROM runs "
                   "WHERE run_id = %s", (run_id,))
     return dict(row) if row else None
 
@@ -177,29 +179,28 @@ def allowed_target(payload: dict[str, Any], target_id: str, tenant_id: str) -> s
                        f"{sorted(allowed)} của bước", code="HandoffTargetNotAllowed")
 
 
-def tenant_instance(store: Any, target_id: str, tenant_id: str) -> str:
-    """A canonical workflow id → the CALLER tenant's instance ``<id>.<tenant>`` of an
-    HO-shared pack (R-14), when that row exists in the tenant and IS that workflow
-    (``definition._pack_ref.workflow_id`` — set by ``pack_v2.instance_view``); otherwise
-    the id is unchanged (a tenant pack, or an id that already names an instance).
-
-    This is how a cross-worker handoff reaches another pack's workflow: the caller's
-    allowlist names it canonically (``instance_view`` re-points only its OWN pack's ids),
-    and the run lands on the same tenant's instance — never another tenant's."""
-    from ..workforce_seed.pack_v2 import instance_id
-
-    if not tenant_id or target_id.endswith(f".{tenant_id}"):
-        return target_id
-    candidate = instance_id(target_id, tenant_id, True)
-    with store._conn() as conn:
-        row = store._fetchone(
-            conn, "SELECT definition_json -> '_pack_ref' ->> 'workflow_id' AS canonical "
-                  "FROM workflows WHERE id = %s AND tenant_id = %s", (candidate, tenant_id))
-    return candidate if row and row["canonical"] == target_id else target_id
-
-
 #: Run statuses after which the same item may be handed again (a retry of a failed hand).
 RETRYABLE_STATUSES = ("failed", "cancelled", "degraded", "partially_failed")
+
+
+def _refuse_cancelled_fallback(parent: dict[str, Any], step_id: str) -> None:
+    """#2517: a person cancelled the run (the cancel route writes ``cancelled`` first) ⇒ its
+    ``on_no_handback`` fallback hand never runs, whatever path the cancel took in the engine."""
+    from ..specs.no_handback import STEP_ID
+    from ..triggers.targets import SpawnRefused
+
+    if step_id == STEP_ID and str(parent.get("status") or "") == "cancelled":
+        raise SpawnRefused("run đã bị huỷ — không chuyển việc dự phòng",
+                           code="HandoffParentCancelled")
+
+
+def _no_handback(payload: dict[str, Any]) -> dict[str, Any]:
+    """#2517: the step's resolved ``on_no_handback`` contract, stamped on the child as a
+    platform key (``when`` not true / malformed ⇒ nothing stamped; ``specs.no_handback``)."""
+    from ..specs.no_handback import CONTRACT_KEY, stamp
+
+    contract = stamp(payload.get(CONTRACT_KEY))
+    return {CONTRACT_KEY: contract} if contract else {}
 
 
 def _business_inputs(raw: Any) -> dict[str, Any]:
@@ -312,6 +313,7 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
     parent = _run_row(store, parent_run_id)
     if parent is None:
         raise SpawnRefused(f"không có run cha {parent_run_id!r}", code="HandoffParentNotFound")
+    _refuse_cancelled_fallback(parent, step_id)
     _hold_system_fault(store, parent_run_id, parent["tenant_id"], payload)
     tenant_id = parent["tenant_id"]
     target_id = tenant_instance(store, allowed_target(payload, target_id, tenant_id),
@@ -392,7 +394,8 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
                                  "child_run_id": existing["run_id"], "item_key": item_key,
                                  "child_status": existing["status"],
                                  "item_version": item_version,
-                                 "reuse_reason": existing.get("reuse_reason")})
+                                 "reuse_reason": existing.get("reuse_reason"),
+                                 **(existing.get("audit_extra") or {})})
             out = {"spawn_key": existing["spawn_key"], "run_id": existing["run_id"],
                    "workflow_id": target_id, "inputs": _inputs_of(existing["inputs_json"]),
                    "dispatched": existing["dispatched_at"] is not None, **derive_refs}
@@ -414,7 +417,8 @@ def start_handoff(store: Any, payload: dict[str, Any]) -> dict[str, Any]:
                     "_handoff": {"parent_run_id": parent_run_id, "step_id": step_id,
                                  "from_workflow": parent["workflow_id"], "item_key": item_key,
                                  "parent_started_at": _utc_text(parent.get("started_at")),
-                                 **({REENTRY_KEY: True} if allow_reentry else {})}},
+                                 **({REENTRY_KEY: True} if allow_reentry else {}),
+                                 **_no_handback(payload)}},
             initiator=INITIATOR, workspace=str(parent.get("workspace") or ""),
             parent_run_id=parent_run_id)
     if spawned.created:

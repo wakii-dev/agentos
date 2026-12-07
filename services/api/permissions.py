@@ -107,7 +107,10 @@ _APPROVALS_DECIDE = ("finance.approver", "platform.admin")
 # approver/admin default while remaining independently configurable in RBAC.
 _RUNS_RESOLVE_UNVERIFIED = _APPROVALS_DECIDE
 # Run trigger (tax lead + operator + admin) — routes_runs POST /runs.
-_RUNS_TRIGGER = ("finance.tax_lead", "finance.operator", "platform.admin")
+# hr.operator / hr.lead start HR processes (HR-16, HR-12…) themselves (#2708); the
+# worker roster (`workers.membership.may_run`) still narrows WHICH workflows they run.
+_RUNS_TRIGGER = ("finance.tax_lead", "finance.operator", "hr.operator", "hr.lead",
+                 "platform.admin")
 # Run audit export (auditor + admin) — routes_runs_views GET /runs/{id}/audit.
 _RUNS_AUDIT_EXPORT = ("finance.auditor", "platform.admin")
 # Raw accounting datasets are intentionally NOT an admin-class capability. Platform
@@ -194,6 +197,9 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     # routes_admin_auto_approval.py (spec approval-policy-admin R-1): the auto-approval
     # policy of every approval step, cross-tenant — the admin is accountable (AD-5).
     Permission("auto_approval.admin", _ADMIN_ONLY, "Quản trị tự duyệt bước duyệt",
+               admin_floor=True),
+    # routes_admin_notify_bots.py (spec hr-07b R-23): a tenant's named FPT Chat bot tokens.
+    Permission("notify.bot.admin", _ADMIN_ONLY, "Quản trị bot FChat của tenant",
                admin_floor=True),
     # routes_builder.py
     Permission("builder.publish", _BUILDER_GROUP, "Publish / dry-run workflow draft"),

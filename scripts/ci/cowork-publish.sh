@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/ci/cowork-publish.sh — stages 2, 4 and 5 of the Jenkins job cowork-release-ci (macOS agent).
+# scripts/ci/cowork-publish.sh — version gate, publish and smoke stages of the Jenkins jobs cowork-release-ci / -prod.
 # Spec cowork-release-pipeline T-3, Design 4 (stages + error codes), 5, 7, 9, 12, 18.
 #
 #   cowork-publish.sh --gate <platform> <channel>        stage 2: version gate. NO secret, never reads a credential.
@@ -9,10 +9,12 @@
 #   cowork-publish.sh --dry-run <platform> <channel>     --verify-only + feed-upload --plan; no secret, no upload
 #   cowork-publish.sh --smoke <platform> <channel>       stage 5: public feed only (cowork-release.sh --verify-feed)
 #   cowork-publish.sh --cleanup                          post { always }: delete temp files, fail if a secret file is left
-# <platform> is `macos` (darwin-aarch64). Mode comes from the job parameters, exported by Jenkins:
+# <platform> is `macos` (darwin-aarch64, job cowork-release-ci) or `windows` (windows-x86_64, job
+# Windows-cowork-release-ci, spec cowork-app-builds §Design 7: the signed rai-cowork-<v>-x64-setup.exe that
+# cowork-windows-build.sh left in out/, published through cowork-release.sh --windows-release-artifact). Mode comes from the job parameters, exported by Jenkins:
 #   COWORK_RELEASE_MODE=publish|bridge|rollback · COWORK_BRIDGE_FROM=<commit> · COWORK_ROLLBACK_TO=<version>
 # ENV read (names only): TAURI_SIGNING_PRIVATE_KEY[_PASSWORD] (stage 4, not rollback), COWORK_PREV_TAURI_SIGNING_
-# PRIVATE_KEY[_PASSWORD] (bridge), AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY, COWORK_FEED_S3_ENDPOINT_CI,
+# PRIVATE_KEY[_PASSWORD] (bridge), AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY, COWORK_FEED_S3_ENDPOINT,
 # COWORK_OUT_DIR (default ./out), BUILD_NUMBER / BUILD_URL / BUILD_USER_ID / COWORK_TRIGGERED_BY (evidence).
 # Secrets stay in the environment: nothing here writes one to a file, argv or log; never `set -x`.
 set -euo pipefail
@@ -27,7 +29,7 @@ WORK="$REPO_ROOT/.cowork-publish-tmp"
 MODE="${COWORK_RELEASE_MODE:-publish}"
 BRIDGE_FROM="${COWORK_BRIDGE_FROM:-}"
 ROLLBACK_TO="${COWORK_ROLLBACK_TO:-}"
-PLATFORM_KEY=darwin-aarch64
+PLATFORM_KEY=""                  # set from <platform> below: darwin-aarch64 | windows-x86_64
 SECRET_VARS=(TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY
   COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN)
 
@@ -72,7 +74,7 @@ do_gate() {
     publish) ;;
     *) die "COWORK_RELEASE_MODE must be publish|bridge|rollback, got '$MODE'" ;;
   esac
-  bash "$RELEASE" --channel "$channel" --version-gate ${extra[@]+"${extra[@]}"}
+  bash "$RELEASE" --channel "$channel" --version-gate ${extra[@]+"${extra[@]}"} --target "$PLATFORM_KEY"
 }
 
 # ── stage 4 helpers ──────────────────────────────────────────────────────────
@@ -105,8 +107,21 @@ upload_feed() {
   local dir f prefix; local -a args=()
   prefix="$(helper feed-prefix --endpoint "$ep")"; dir="$root/$prefix/$PLATFORM_KEY"
   for f in "$@"; do args+=(--artifact "$f"); done
-  bash "$UPLOAD" --channel "$channel" --version "$version" --endpoint "$ep" "${args[@]}" \
+  bash "$UPLOAD" --channel "$channel" --version "$version" --platform "$PLATFORM_KEY" --endpoint "$ep" "${args[@]}" \
     --record "$dir/releases/$version.json" --latest "$dir/latest.json"
+}
+
+# The built artifact in out/ and the flag cowork-release.sh takes for it. macOS: the .app.tar.gz (+ .dmg
+# installer); Windows: the setup.exe, which is both the update package and the installer (no second file).
+find_artifact() {
+  case "$PLATFORM" in
+    macos)
+      ART="$(find_one "$OUT_DIR" '*.app.tar.gz')"; [ -n "$ART" ] || die "artifact_missing: exactly one $OUT_DIR/*.app.tar.gz expected (stage 3 output)"
+      DMG="$(find_one "$OUT_DIR" '*.dmg')"; ART_FLAG=--macos-artifact ;;
+    windows)
+      ART="$(find_one "$OUT_DIR" '*-x64-setup.exe')"; [ -n "$ART" ] || die "artifact_missing: exactly one $OUT_DIR/*-x64-setup.exe expected (stage 3 output)"
+      DMG=""; ART_FLAG=--windows-release-artifact ;;
+  esac
 }
 
 do_publish() {
@@ -114,12 +129,11 @@ do_publish() {
   cf="$(chan_file "$channel")"; [ -f "$cf" ] || die "release_channel_invalid: $cf"
   version="$(tree_version)"; commit="$(git -C "$REPO_ROOT" rev-parse HEAD)"
   NEED_CODE=s3_credential_missing need_env AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
-  NEED_CODE=feed_s3_endpoint_unset need_env COWORK_FEED_S3_ENDPOINT_CI
+  NEED_CODE=feed_s3_endpoint_unset need_env COWORK_FEED_S3_ENDPOINT
   NEED_CODE=updater_key_missing need_env TAURI_SIGNING_PRIVATE_KEY
   if [ "$MODE" = bridge ]; then NEED_CODE=updater_prev_key_missing need_env COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY; fi
 
-  art="$(find_one "$OUT_DIR" '*.app.tar.gz')"; [ -n "$art" ] || die "artifact_missing: exactly one $OUT_DIR/*.app.tar.gz expected (unstash 'macos')"
-  dmg="$(find_one "$OUT_DIR" '*.dmg')"
+  find_artifact; art="$ART"; dmg="$DMG"
   manifest="$art.manifest.json"; [ -f "$manifest" ] || die "artifact_manifest_missing: $manifest"
 
   # cowork-release.sh runs the version gate first (Design 5 step 1: the feed may have moved since
@@ -128,7 +142,7 @@ do_publish() {
   root="$WORK/feed"; mkdir -p "$root"; chmod 700 "$WORK"
   local -a extra=()
   if [ "$MODE" = bridge ]; then extra=(--bridge-from "$BRIDGE_FROM"); fi
-  TMPDIR="$WORK" bash "$RELEASE" --channel "$channel" --macos-artifact "$art" ${extra[@]+"${extra[@]}"} --out-dir "$root"
+  TMPDIR="$WORK" bash "$RELEASE" --channel "$channel" "$ART_FLAG" "$art" ${extra[@]+"${extra[@]}"} --out-dir "$root"
 
   new_ep="$(json_get "$cf" updater_endpoint)"; new_prefix="$(helper feed-prefix --endpoint "$new_ep")"
   latest="$root/$new_prefix/$PLATFORM_KEY/latest.json"
@@ -178,10 +192,10 @@ do_rollback() {
   local channel="$1" cf ep kid="" commit
   [[ "$ROLLBACK_TO" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "rollback_target_missing: COWORK_ROLLBACK_TO must be a published MAJOR.MINOR.PATCH"
   NEED_CODE=s3_credential_missing need_env AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
-  NEED_CODE=feed_s3_endpoint_unset need_env COWORK_FEED_S3_ENDPOINT_CI
+  NEED_CODE=feed_s3_endpoint_unset need_env COWORK_FEED_S3_ENDPOINT
   cf="$(chan_file "$channel")"; ep="$(json_get "$cf" updater_endpoint)"
   mkdir -p "$WORK"; chmod 700 "$WORK"
-  bash "$UPLOAD" --channel "$channel" --version "$ROLLBACK_TO" --endpoint "$ep" --rollback --save-record "$WORK/rollback-record.json"
+  bash "$UPLOAD" --channel "$channel" --version "$ROLLBACK_TO" --platform "$PLATFORM_KEY" --endpoint "$ep" --rollback --save-record "$WORK/rollback-record.json"
   kid="$(helper key-id --latest "$WORK/rollback-record.json" --platform "$PLATFORM_KEY")"
   commit="$(git -C "$REPO_ROOT" rev-parse HEAD)"
   write_evidence "$channel" "$ROLLBACK_TO" "$commit" "" "" "$kid" "" \
@@ -198,8 +212,7 @@ do_dry_run() {
     say "dry-run: rollback would copy releases/$ROLLBACK_TO.json over $PLATFORM_KEY/latest.json in $(helper feed-prefix --endpoint "$ep")"
     return 0
   fi
-  art="$(find_one "$OUT_DIR" '*.app.tar.gz')"; [ -n "$art" ] || die "artifact_missing: exactly one $OUT_DIR/*.app.tar.gz expected (unstash 'macos')"
-  dmg="$(find_one "$OUT_DIR" '*.dmg')"
+  find_artifact; art="$ART"; dmg="$DMG"
   local -a extra=() args=(--artifact "$art")
   [ -z "$dmg" ] || args+=(--artifact "$dmg")
   if [ "$MODE" = bridge ]; then extra=(--bridge-from "$BRIDGE_FROM"); fi
@@ -208,16 +221,16 @@ do_dry_run() {
   # A real run would skip stages 4-5 there, so the rehearsal reports it and stays green (the manifest
   # is not compared: the gate stops first); any other non-zero exit is a named failure.
   local rc=0
-  TMPDIR="$WORK" bash "$RELEASE" --channel "$channel" --macos-artifact "$art" --verify-only ${extra[@]+"${extra[@]}"} --out-dir "$WORK/feed" || rc=$?
+  TMPDIR="$WORK" bash "$RELEASE" --channel "$channel" "$ART_FLAG" "$art" --verify-only ${extra[@]+"${extra[@]}"} --out-dir "$WORK/feed" || rc=$?
   if [ "$rc" = 3 ]; then
     say "dry-run: version gate says version_already_published; a real run would skip stages 4-5 (manifest not compared)"
     return 0
   fi
   [ "$rc" = 0 ] || exit "$rc"
-  bash "$UPLOAD" --plan --channel "$channel" --version "$version" --endpoint "$ep" "${args[@]}"
+  bash "$UPLOAD" --plan --channel "$channel" --version "$version" --platform "$PLATFORM_KEY" --endpoint "$ep" "${args[@]}"
   if [ "$MODE" = bridge ]; then
     bridge_old "$channel"
-    bash "$UPLOAD" --plan --channel "$channel" --version "$version" --endpoint "$OLD_ENDPOINT" "${args[@]}"
+    bash "$UPLOAD" --plan --channel "$channel" --version "$version" --platform "$PLATFORM_KEY" --endpoint "$OLD_ENDPOINT" "${args[@]}"
   fi
 }
 
@@ -227,9 +240,9 @@ do_smoke() {
   drop_secrets
   if [ "$MODE" = rollback ]; then version="$ROLLBACK_TO"; else version="$(tree_version)"; fi
   [ -n "$version" ] || die "feed_smoke_failed:version: no version to check"
-  bash "$RELEASE" --channel "$channel" --verify-feed "$version" || rc=$?
+  bash "$RELEASE" --channel "$channel" --verify-feed "$version" --target "$PLATFORM_KEY" || rc=$?
   if [ "$rc" = 0 ] && [ "$MODE" = bridge ]; then
-    bash "$RELEASE" --channel "$channel" --verify-feed "$version" --bridge-from "$BRIDGE_FROM" || rc=$?
+    bash "$RELEASE" --channel "$channel" --verify-feed "$version" --target "$PLATFORM_KEY" --bridge-from "$BRIDGE_FROM" || rc=$?
   fi
   if [ "$rc" != 0 ]; then
     helper smoke --evidence "$OUT_DIR/release-evidence.json" --status failed --check "verify-feed exit $rc"
@@ -272,8 +285,17 @@ while [ $# -gt 0 ]; do
 done
 if [ "$ACTION" = cleanup ]; then do_cleanup; exit 0; fi
 PLATFORM="${1:-}"; CHANNEL="${2:-}"
-[ "$PLATFORM" = macos ] || die "platform_unsupported: '$PLATFORM' (this batch publishes macos only)"
-[ "$CHANNEL" = ci ] || die "channel_unsupported: '$CHANNEL' (Jenkins publishes the ci channel only; uat/prod are deferred)"
+case "$PLATFORM" in
+  macos) PLATFORM_KEY=darwin-aarch64 ;;
+  windows) PLATFORM_KEY=windows-x86_64 ;;
+  *) die "platform_unsupported: '$PLATFORM' (macos | windows)" ;;
+esac
+case "$CHANNEL" in
+  ci) : ;;
+  # R-18: the prod key is new, there is no old prod feed to bridge from.
+  prod) [ "$MODE" != bridge ] || die "channel_unsupported: COWORK_RELEASE_MODE=bridge exists for ci only" ;;
+  *) die "channel_unsupported: '$CHANNEL' (Jenkins publishes ci or prod; uat is deferred)" ;;
+esac
 
 case "$ACTION" in
   gate) rc=0; do_gate "$CHANNEL" || rc=$?; exit "$rc" ;;

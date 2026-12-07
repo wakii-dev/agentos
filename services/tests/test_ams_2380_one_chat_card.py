@@ -63,7 +63,8 @@ def test_the_monitor_card_has_a_required_monitor_field_like_w1_02():
     w1_02_field = _w1_02_steps()[OLD]["editable_inputs"][0]
     assert w1_02_field["name"] == "monitor" and card["editable_inputs"][0] == w1_02_field  # one list
     assert w1_02_field["required"] is True
-    assert [e["name"] for e in plain["editable_inputs"]] == ["pl"]   # only the optional PL
+    assert "editable_inputs" not in plain   # #2569: no PL field on the chat cards (PL is written at the conclusion)
+    assert [e["name"] for e in card["editable_inputs"]] == ["monitor"]
     declared = {i["name"]: i for i in _w1_01()["definition"]["inputs"]}
     assert declared["monitor"].get("handoff_only") is not True      # only a declared input is editable
     assert declared["monitor"]["required"] is False
@@ -129,24 +130,24 @@ def test_a_monitor_input_the_caller_preset_never_beats_the_ticket_monitor(path, 
     assert got["monitor"] == "abc12", path
 
 
-def test_pl_is_the_one_approved_on_the_card_else_the_plan():
-    assert _s07e_inputs(pl_input="PL9", s07d_pl="PL1", plain="approved")["pl"] == "PL9"
-    assert _s07e_inputs(pl_input="PL9", s07d_pl="PL1", with_monitor="approved")["pl"] == "PL9"
-    assert _s07e_inputs(pl_input="", s07d_pl="PL1", plain="approved")["pl"] == "PL1"
-    for kw in ({}, {"plain": "rejected"}):                  # scanner / no approval: input ignored
+def test_the_handed_pl_is_always_the_configured_one():
+    # #2569: no PL field on the cards ⇒ a caller-supplied pl (chat slot-fill, start form) is never handed
+    # over, approved card or not; the plan's PL (s07d_fields.pl) is the one W1-02 writes at the conclusion.
+    for kw in ({"plain": "approved"}, {"with_monitor": "approved"}, {}, {"plain": "rejected"}):
         assert _s07e_inputs(pl_input="PL9", s07d_pl="PL1", **kw)["pl"] == "PL1", kw
+    assert _s07e_inputs(pl_input="", s07d_pl="PL1", plain="approved")["pl"] == "PL1"
 
 
-def test_both_chat_cards_offer_an_optional_pl_and_w1_02_s05h_has_no_field():
+def test_no_chat_card_offers_a_pl_field_and_w1_02_s05h_has_no_field():
+    """#2569 (vận hành TADS-67787): PL is written at the conclusion (W1-02 step 5), from the use case's
+    configuration / conclusion — the chat cards no longer offer a PL field; s07g hands plan_pl only."""
     steps = _w1_01_steps()
     for sid in (PLAIN, WITH_MONITOR):
-        pl = next(e for e in steps[sid]["editable_inputs"] if e["name"] == "pl")
-        assert not pl.get("required")
-        assert pl["x-agentos-options-from"]["tool"] == "jira_get_edit_fields"
-        assert pl["x-agentos-options-from"] == _w1_02_steps()[OLD]["editable_inputs"][1][
-            "x-agentos-options-from"] | {"arguments": {"issue_key": "${ticket.key}"}}
-    declared = {i["name"]: i for i in _w1_01()["definition"]["inputs"]}
-    assert declared["pl"].get("handoff_only") is not True and declared["pl"]["required"] is False
+        assert all(e["name"] != "pl" for e in steps[sid].get("editable_inputs", [])), sid
+        assert "(ghi lên Jira ở bước kết luận)" in steps[sid]["payload"]["summary"]
+        assert "để trống ô PL" not in steps[sid]["payload"]["summary"]
+    decided = {d["as"]: d["expr"] for d in steps["s07g_chat_decided"]["params"]["derivations"]}
+    assert decided["pl_hand"] == "cell_text(col['plan_pl'])"
     assert "editable_inputs" not in _w1_02_steps()[CHAT]
 
 
@@ -307,7 +308,7 @@ def test_the_user_text_lint_is_clean():
 def test_versions_and_changelog():
     from services.tests.test_ams_2201_w1_01_chat_confirm import _pack
 
-    assert (_w1_01()["version"], _w1_02()["version"]) == ("1.61.1", "1.43.1")  # #2307: W1-01 1.61.1 (FADS · INC-18.1 fields row, ghép ci); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2443: W1-02 Start Date; #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420: W1-01 1.60.0 (s08d image shrink); #2413 R-11: W1-01 1.59.0; #2411-#2413; #2367 (code in name); #2414: W1-01 1.57.2; #2375: W1-01 1.57.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2394 W1-01 1.56.0; #2393 W1-02 1.38.0; #2310: W1-02 1.39.0
+    assert (_w1_01()["version"], _w1_02()["version"]) == ("1.95.6", "1.58.1")  # #2579: W1-01 1.91.0 (INC-12.2 route 1.18.0, fields 1.34.0); #2536: W1-01 1.87.0 (INC-24.1 route 1.17.0, keywords 1.28.0, fields 1.32.0, ams_required_fields 1.5.0, allowed target); #2321: W1-01 1.82.0 (INC-02.1 published: five FADS keyword rows, keywords 1.25.0, allowed target); 2559: W1-01 1.81.0 (route readiness); #2535: W1-02 1.51.0 (issue_type_to); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0); #2474: W1-02 1.46.0 (lượt có ghi chú: chỉ s04_narrative); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2483: W1-02 1.44.2 (Start Date = ngày chuyển Confirm, chỉ lượt chuyển Confirm); #2477: W1-02 1.44.0 (kết luận không PL đi nhánh kết luận); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2454: W1-02 1.43.2 (reply_greeting); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2443: W1-02 Start Date; #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420: W1-01 1.60.0 (s08d image shrink); #2413 R-11: W1-01 1.59.0; #2411-#2413; #2367 (code in name); #2414: W1-01 1.57.2; #2375: W1-01 1.57.1; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2394 W1-01 1.56.0; #2393 W1-02 1.38.0; #2310: W1-02 1.39.0
     assert any(c.startswith("#2380") and WITH_MONITOR in c for c in _pack()["_comment"])
     assert json.dumps(_pack()).count(CHAT) > 0
 

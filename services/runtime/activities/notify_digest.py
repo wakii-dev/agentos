@@ -153,9 +153,23 @@ def once_key_for(template: str, item: dict) -> str | None:
     return key or None
 
 
+def _table_rows(items: Any) -> Any:
+    """A table step's output as its rows when it crossed the activity boundary in a table
+    transport (``perf.table_transport``): a frame envelope (column lineage / 0 rows) or a
+    TableRef spilled to the object store. Anything else is returned as-is (checked next)."""
+    from ..perf.table_transport import is_frame_envelope, is_table_ref, resolve_ref
+
+    if is_frame_envelope(items):
+        return list(items.get("records") or [])
+    if is_table_ref(items):
+        return resolve_ref(items).to_dict(orient="records")
+    return items
+
+
 def _entries(items: Any, recipient_field: str) -> list[tuple[int, dict, str]]:
     """``[(index, item, email)]`` of the rows with a recipient (lower-cased; blank
     skipped); fail loud on bad shapes."""
+    items = _table_rows(items)
     if not isinstance(items, list):
         raise ValueError(f"NOTIFY_DIGEST_ITEMS_NOT_LIST: inputs.items is a "
                          f"{type(items).__name__}, not a list")
@@ -238,7 +252,7 @@ def _owner_email(store: Any, run: dict, *, workflow_id: str, step_id: str) -> st
 
 
 async def run_digest(ctx: dict, *, store: Any, run: dict, config: dict, channel: str,
-                     items: Any, on_failure: str = "fail") -> dict:
+                     items: Any, on_failure: str = "fail", bot_token: str | None = None) -> dict:
     """The digest send (called by ``notify_send`` after the trial / channel checks)."""
     from services.integrations.fptchat.client import _MAX_MESSAGE_LEN
     from services.notifications.service import channel_enabled, count_send, send_text
@@ -405,7 +419,7 @@ async def run_digest(ctx: dict, *, store: Any, run: dict, config: dict, channel:
                 dup += 1
             continue
         result = send_text([unit.email], unit.text, tenant_id=tenant_id, channel=channel,
-                           trace_id=f"{run_id}:{unit.lkey}")
+                           trace_id=f"{run_id}:{unit.lkey}", bot_token=bot_token)
         status = ns._STATUS_BY_OUTCOME.get(result.outcome, "failed")
         row_status = "sending" if status == "ambiguous" else status
         error = None if status == "sent" else (result.error or result.outcome)

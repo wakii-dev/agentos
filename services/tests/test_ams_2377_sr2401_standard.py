@@ -19,10 +19,10 @@ from services.tests.test_ams_2121_sr23_gapfix import _pack, _steps, _table
 from services.tests.test_ams_2205_sr2401_pack import UC, WF, _derive, _inv, _s02b, _wf
 from services.tests.test_ams_2333_required_data import _run
 ROOT = Path(__file__).resolve().parents[2]
-BUSINESS = ["no_book", "orphan_book", "book_has_transactions"]
+BUSINESS = ["no_book", "orphan_book", "book_qty_mismatch", "book_has_transactions"]
 CHASE = ["missing_info", "read_failed"]
 FALLBACK = "105671"
-PINS = {"ams_required_fields": "1.1.6", "wf_ams_w1_01": "1.61.0", "ams_w2_conclusions": "1.33.0", WF: "1.2.0"}
+PINS = {"ams_required_fields": "1.12.2", "wf_ams_w1_01": "1.95.6", "ams_w2_conclusions": "1.49.0", WF: "1.4.2"}
 ALL = ["missing_info", "read_failed", *BUSINESS]
 @pytest.fixture(scope="module")
 def lib():
@@ -36,8 +36,7 @@ def _s03c(**over) -> dict:
            "booking_sentence": "", "failure_text": "", "check_id": "no_book", "reason": "r", "pl_row": "",
            "assignee_row": "", "reporter": "nv.mau24", "reporter_name": "nvmau02",
            "images_known": 1, "images_ok": 1, "image_count": 2, "min_images": 2, "qty_sentence": "", "has_book": 0,
-           "ready": 1, "evidence_ref": "", "evidence_filename": "book-grid-r1.png", "ticket_assignee": "",
-           "fallback_assignee": FALLBACK}
+           "ready": 1, "evidence_ref": "", "evidence_filename": "book-grid-r1.png"}
     row.update(over)
     return _derive("s03c_ticket_text", row)
 # ------------------------------------------------------------------------------- R-15: one hand-off per conclusion
@@ -71,18 +70,24 @@ def test_read_failed_tells_the_monitor_not_the_requester_and_assigns_nobody():
     d = _s03c(check_id="read_failed", failure_text="tồn kho: bị từ chối; giao dịch book: hết thời gian chờ")
     assert d["reply_to"] == "monitor" and d["reply_greeting"] == ""  # no greeting ⇒ W1-04 writes it for the Monitor only
     assert d["reply_result"] == "Quy trình kiểm tra book chưa kết luận được MSP 00001313 tại shop 80006."
-    assert d["reply_cause"] == "Chưa đọc được dữ liệu RSA — tồn kho: bị từ chối; giao dịch book: hết thời gian chờ."
+    assert d["reply_cause"] == "Chưa đọc được dữ liệu hệ thống tồn kho Long Châu — tồn kho: bị từ chối; giao dịch book: hết thời gian chờ."
     assert d["reply_action"].startswith("Monitor kiểm tra và xử lý") and "chạy lại" in d["reply_action"]
     assert "[~" not in " ".join(str(d[k]) for k in ("reply_result", "reply_cause", "reply_action"))  # the reporter is not tagged
     assert d["handoff_pl"] is None and d["handoff_assignee"] is None  # a system error is never put on a person (standard §3)
 def test_read_failed_without_a_reason_still_gives_w1_04_a_cause():
     d = _s03c(check_id="read_failed", failure_text="")
-    assert d["reply_cause"] == "Chưa đọc được dữ liệu RSA (không rõ lỗi nào)."  # W1-04 s01b_reply_check drops a run whose cause is empty
-@pytest.mark.parametrize("check_id", BUSINESS)
-def test_a_business_conclusion_has_no_w1_04_reply(check_id):
-    d = _s03c(check_id=check_id)
-    assert d["reply_to"] == ""
+    assert d["reply_cause"] == "Chưa đọc được dữ liệu hệ thống tồn kho Long Châu (không rõ lỗi nào)."  # W1-04 s01b_reply_check drops a run whose cause is empty
+@pytest.mark.parametrize("check_id", ["orphan_book", "book_qty_mismatch"])
+def test_a_dev_escalation_conclusion_has_no_requester_reply(check_id):
+    d = _s03c(check_id=check_id, pl_row="PL5.2")
+    assert d["reply_to"] == "" and d["handoff_reply_only"] is False
     assert [d[k] for k in ("reply_greeting", "reply_result", "reply_cause", "reply_action")] == ["", "", "", ""]
+@pytest.mark.parametrize("check_id", ["no_book", "book_has_transactions"])
+def test_requester_reply_conclusions_use_reply_only_and_tag_reporter(check_id):
+    d = _s03c(check_id=check_id, stock_sentence="Tồn kho mẫu.", booking_sentence="Giao dịch mẫu.", qty_sentence="Khớp.")
+    assert d["reply_to"] == "requester" and d["handoff_reply_only"] is True
+    assert d["reply_greeting"] == "Dear anh/chị [~nvmau02],"
+    assert d["reply_result"].strip() and d["reply_cause"].strip() and d["reply_action"].strip()
 @pytest.mark.parametrize("check_id", CHASE)
 def test_w1_04_is_never_given_an_empty_result_or_cause_or_a_jira_status_name(check_id):
     """Standard §5.2 (s01b_reply_check): result / cause empty ⇒ the run is dropped; a Jira status name ⇒ not sent."""
@@ -168,23 +173,19 @@ def test_a_line_without_a_creator_does_not_invent_one():
                                               "createdDate": "2026-10-02T03:00:00.000+00:00"}])
     assert "người tạo" not in d["txn_lines"][0]
 def test_the_conclusion_table_sends_both_book_conclusions_to_pl5_2_with_nobody_in_the_data():
-    """Needs the finished W2 pack: red until task 5.1 regenerates it."""
+    """Phương án 1: orphan_book + book_qty_mismatch → PL5.2 (in_masterdata=True, W1-02 resolves PIC); book_has_transactions (match) → no PL."""
     rows = {r["conclusion"]: r for r in _table("ams_w2_conclusions")["rows"] if r["use_case"] == UC}
-    for cid in ("orphan_book", "book_has_transactions"):
-        assert (rows[cid]["pl"], rows[cid]["assignee"], rows[cid]["in_masterdata"]) == ("PL5.2", "", False), cid
-    assert rows["read_failed"]["pl"] == "" and rows["read_failed"]["assignee"] == ""  # a system error is put on nobody
+    for cid in ("orphan_book", "book_qty_mismatch"):
+        assert (rows[cid]["pl"], rows[cid]["assignee"], rows[cid]["in_masterdata"]) == ("PL5.2", "", True), cid
+    for cid in ("book_has_transactions", "no_book", "read_failed", "missing_info"):
+        assert (rows[cid]["pl"], rows[cid]["assignee"], rows[cid]["in_masterdata"]) == ("", "", True), cid
     assert _table("ams_w2_conclusions")["version"] == PINS["ams_w2_conclusions"]
-def test_the_fallback_assignee_is_tenant_data_for_long_chau_only():
-    """Needs the finished W2 pack: red until task 5.1."""
-    params = _pack()["deployment"]["tenant_params"]
-    assert params["long_chau"]["sr2401_fallback_assignee"] == FALLBACK
-    assert "sr2401_fallback_assignee" not in params.get("fptshop", {})
-@pytest.mark.parametrize(("ticket_assignee", "expected"), [("u.mau24", "u.mau24"), ("", FALLBACK)])
-@pytest.mark.parametrize("check_id", ["orphan_book", "book_has_transactions"])
-def test_handoff_assignee_keeps_the_ticket_assignee_else_the_fallback(check_id, ticket_assignee, expected):
-    assert _s03c(check_id=check_id, pl_row="PL5.2", ticket_assignee=ticket_assignee)["handoff_assignee"] == expected
+@pytest.mark.parametrize("check_id", ["orphan_book", "book_qty_mismatch"])
+def test_handoff_assignee_is_none_for_pl52_so_w102_resolves_pic_from_masterdata(check_id):
+    d = _s03c(check_id=check_id, pl_row="PL5.2", assignee_row="")
+    assert d["handoff_pl"] == "PL5.2" and d["handoff_assignee"] is None
 def test_handoff_assignee_is_none_without_a_pl():
-    d = _s03c(check_id="no_book", pl_row="", ticket_assignee="u.mau24")
+    d = _s03c(check_id="no_book", pl_row="")
     assert d["handoff_pl"] is None and d["handoff_assignee"] is None
 def test_evidence_files_is_empty_without_an_image_and_one_file_with_it():
     assert list(_s03c(check_id="orphan_book", has_book=1, evidence_ref="")["evidence_files"]) == []
@@ -203,6 +204,22 @@ def test_qty_status_offline_has_the_five_states():
     assert _qty(5, [_txn(1, "2")]) == "mismatch"
     assert _qty(200, [_txn(n) for n in range(200)]) == "partial"
     assert _qty(5, [_txn(1, None)]) == "missing_data"
+@pytest.mark.parametrize(("n", "rows", "tail"), [(1, 1, None), (20, 20, None), (21, 21, "Còn 1 giao dịch khác"),
+                                                (200, 21, "Còn 180 giao dịch khác")])
+def test_the_evidence_image_shows_at_most_20_transactions_and_the_verdict_still_reads_them_all(n, rows, tail):
+    """#2466 (run_ba1f4ffa6a734db4, TADS-67560): one image row per transaction (up to 200) made the image too big for the
+    attachment gateway (413). The image keeps the 20 newest + one «Còn N giao dịch khác» row; the count and the quantity
+    check still read every transaction (INC-15.1: the image is a window, the decision reads the full data)."""
+    items = [{"whsCode": "W1", "whsName": "Kho 1", "quantityOrder": n}]
+    d = _s02b(inv_items=items, bk_items=[_txn(i) for i in range(n)], page_size=200, images_ok=1)
+    ev = d["evidence_job"][0]["rows"]
+    assert (d["evidence_max_rows"], d["txn_count"], len(ev)) == (20, n, rows)
+    assert [r["code"] for r in ev[:min(n, 20)]] == [f"N{i}" for i in range(min(n, 20))]  # newest first, as read
+    if tail is None:
+        assert not ev[-1]["kind"].startswith("Còn ")
+    else:
+        assert ev[-1]["kind"] == tail + ", xem đủ ở trang lượt chạy" and ev[-1]["code"] == ""
+    assert d["qty_status"] == ("partial" if n >= 200 else "match")  # the reconciliation counted all n, not the 20 shown
 @pytest.mark.parametrize(("case", "shop", "status"), [
     ("c_no_book_typed_inputs_win", "99242", "n/a"), ("d_book_has_transactions", "99243", "mismatch"),
     ("t_qty_matches_the_warehouse_total", "99244", "match"), ("v_qty_partial_when_the_page_is_full", "99246", "partial"),

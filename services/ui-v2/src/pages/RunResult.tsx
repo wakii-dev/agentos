@@ -14,6 +14,7 @@ import { RunResultTables } from "@/components/runs/RunResultTables";
 import { useRunLive } from "@/components/runs/useRunLive";
 import { useArtifactDownload } from "@/components/runs/useArtifactDownload";
 import { ArtifactPreviewButton } from "@/components/runs/preview/ArtifactPreviewButton";
+import { RunRerunActions } from "@/components/runs/RunRerunActions";
 import { defineMessages, t } from "@/lib/i18n";
 import { workflowDisplayName } from "@/lib/workflowName";
 import { deciderLabel } from "@/lib/approvalDecider";
@@ -78,7 +79,13 @@ export function RunResultPage() {
         title={title.text}
         titleIsUserContent={title.isUserContent}
         desc={t(MSG.started, { at: fmtDateTime(data.started_at) })}
-        actions={<Badge className={st.cls}>{statusText}</Badge>}
+        actions={(
+          <>
+            <Badge className={st.cls}>{statusText}</Badge>
+            {/* spec run-rerun D-5: server quyết `can_rerun`; FE không tự suy theo trạng thái. */}
+            {data.can_rerun && data.workflow_id && <RunRerunActions key={id} runId={id} workflowId={data.workflow_id} />}
+          </>
+        )}
       />
 
       {data.outcome === "rejected" && (

@@ -149,6 +149,8 @@ from .kb_lifecycle_v2 import apply_postgres as _apply_kb_lifecycle_v2_postgres
 from .kb_tenant_vocabulary import apply_postgres as _apply_kb_tenant_vocabulary_postgres
 from .kb_unanswered_diagnosis import apply_postgres as _apply_kb_unanswered_diagnosis_postgres
 from .kb_regression import apply_postgres as _apply_kb_regression_postgres
+from ._advisory_lock import release_session_lock
+from ._lock_retry import run_with_lock_retry  # short lock_timeout + whole-sweep retry (#2666)
 # Post-migrate schema canary (500-LOC split; re-exported here so tests can monkeypatch it).
 from ._schema_assert import (  # noqa: F401  (package surface)
     FORBIDDEN_COLUMNS,
@@ -175,7 +177,8 @@ def apply(conn, *, lock_wait_seconds: int = 120) -> None:
     a SIGKILLed/wedged backend can keep the lock until its TCP session reaps, so an
     orphaned lock FAILS LOUD (RuntimeError pointing at ``pg_locks``) instead of hanging.
     The poll blocks no backend (``pg_stat_activity`` shows no waiter), so a busy lock logs
-    ONE warning naming its holder (#2230). DDL waits are bounded by ``lock_timeout``."""
+    ONE warning naming its holder (#2230). DDL waits use a SHORT ``lock_timeout`` and the whole
+    sweep is retried with backoff within the same ``lock_wait_seconds`` (``_lock_retry``)."""
     import logging
     import time
 
@@ -207,11 +210,9 @@ def apply(conn, *, lock_wait_seconds: int = 120) -> None:
             f"is held by a wedged/dead backend. Inspect: SELECT pid, granted FROM pg_locks "
             f"WHERE locktype='advisory'; then pg_terminate_backend(<pid>) if it is stale."
         )
+    failed = True  # cleared only once the apply fully succeeded (decides rollback in release)
     try:
-        with conn.cursor() as cur:
-            cur.execute("SET lock_timeout = '60s'")
-        conn.commit()
-        _apply_all(conn)
+        run_with_lock_retry(conn, lambda: _apply_all(conn), budget_seconds=lock_wait_seconds)
         # Defense in depth: TD-0122 narrowed each DDL guard to its specific expected
         # exception (duplicate_column / duplicate_object / undefined_* /
         # invalid_text_representation), so a lock-timeout now PROPAGATES instead of being
@@ -220,13 +221,9 @@ def apply(conn, *, lock_wait_seconds: int = 120) -> None:
         # migrate cannot ship an incomplete schema, and a future guard regression is caught.
         # Raises inside the try, so the advisory lock is released.
         assert_required_schema(conn)
-    finally:
-        try:
-            with conn.cursor() as cur:
-                cur.execute("SELECT pg_advisory_unlock(%s)", (_MIGRATION_ADVISORY_LOCK,))
-            conn.commit()
-        except Exception:  # noqa: BLE001 - unlock best-effort; session close also frees it
-            pass
+        failed = False
+    finally:  # checked unlock (+ rollback only on failure), else close the session (#2625)
+        release_session_lock(conn, _MIGRATION_ADVISORY_LOCK, failed=failed)
 
 
 def record_version(conn, version: str, applied_by: str = "") -> None:

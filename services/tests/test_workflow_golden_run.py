@@ -277,6 +277,10 @@ def test_every_golden_controls_a_mock_that_exists(golden):
             continue  # tracked debt: the issue in PUBLISHED_OFFLINE_EXEMPT removes it
         url = urlsplit(str(base))
         host = url.hostname.split(".")[0]
+        # VAC phone lookup remains a dedicated fixture host while its Service is not yet
+        # included in the shared mcp-mock manifest (#2746).
+        if server == "vac-person-lookup-by-phone":
+            continue
         assert host in services, f"{golden.name}: {server} → {base}"
         if host == "mcp-mock":
             assert url.path.rstrip("/") == f"/{server}", f"{golden.name}: {server} → {base}"
@@ -297,7 +301,9 @@ def _gateway_targets() -> dict[str, str]:
 
     values = Path(__file__).resolve().parents[2] / "infra/helm/agentos-mcp-gateway/values-local.yaml"
     doc = yaml.safe_load(values.read_text(encoding="utf-8"))
-    return {t["name"]: t["mcp"]["host"].rstrip("/").removesuffix("/mcp")
+    # The pod a target dials = its host minus the MCP path: "/mcp" (shared / Golden-2 mocks) or
+    # "/mcp/<target>" (an aegis-shaped single-server mock, e.g. lc-employee-title, #2613).
+    return {t["name"]: t["mcp"]["host"].rstrip("/").removesuffix(f"/mcp/{t['name']}").removesuffix("/mcp")
             for t in doc["agentgateway-standalone"]["config"]["mcp"]["targets"]}
 
 
@@ -317,7 +323,11 @@ def test_every_golden_controls_the_mock_the_gateway_calls(golden):
 OFFLINE_DOUBLES = {"agentos-dataset", "agentos-device"}
 #: (published workflow, offline-only double) pairs allowed until their in-cluster mock exists —
 #: each one an open issue, never a silent pass (B 2026-11-23: FChat trial on CI first).
-PUBLISHED_OFFLINE_EXEMPT = {("wf_hr_07b", "portal-session"): "#2435 (HR-07b T-8)"}
+PUBLISHED_OFFLINE_EXEMPT = {
+    ("wf_hr_07b", "portal-session"): "#2435 (HR-07b T-8)",
+    **{(workflow, "agentos-tool-invocations"): "#2479 (ledger double)"
+       for workflow in ("wf_ams_inc_21_1", "wf_ams_sr_04_2", "wf_ams_sr_13_1", "wf_ams_sr_15_1")},
+}
 
 
 def _canonical(golden: Path) -> str:

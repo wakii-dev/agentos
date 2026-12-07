@@ -187,5 +187,11 @@ export default defineConfig({
     // sẵn + tải danh sách ký → chạy → Bị loại / Cảnh báo → 5 file tải được. UI half of lane `hr_07a`
     // (the Cowork driver scripts/e2e/hr_07a_cowork_e2e.py runs first). Tự đăng nhập (E2E_HR07A_USER).
     { name: "hr-07a", testMatch: /hr-07a-econtract-import\.spec\.ts/, timeout: 900_000, use: { ...devices["Desktop Chrome"] } },
+    // HR-07a FPT Shop (spec hr-07-fptshop T-9): 7 tệp lưu sẵn + danh sách ký → Bị loại / Cảnh báo → 8 file,
+    // một file mỗi form eContract (AD-15). Lane `hr_07a_fptshop`. Tự đăng nhập (E2E_HR07A_FPTSHOP_USER).
+    { name: "hr-07a-fptshop", testMatch: /hr-07a-fptshop\.spec\.ts/, timeout: 900_000, use: { ...devices["Desktop Chrome"] } },
+    // HR-07b nhắc ký HĐLĐ (spec hr-07b-econtract-signing-reminder T-12): HR chủ phiên eContract chạy
+    // gửi thử qua form → succeeded, 7 bảng, không tin lỗi gửi. Tự đăng nhập SSO (E2E_HR07B_SSO).
+    { name: "hr-07b", testMatch: /hr-07b-econtract-signing-reminder\.spec\.ts/, timeout: 900_000, use: { ...devices["Desktop Chrome"] } },
   ],
 });

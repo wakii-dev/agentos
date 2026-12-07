@@ -1,4 +1,5 @@
-"""Degenerate-OCR guard for ONE page (issue #2354, spec document-image-read R-8).
+"""Degenerate-OCR guard for ONE page (issue #2354, spec document-image-read R-8; the
+in-line phrase ceiling was raised to 16 tokens by #2696, R-18).
 
 A vision model that cannot read a region sometimes locks into a loop: it transcribes the
 head of a table, then repeats one phrase ("[không đọc được]") until ``max_tokens`` is
@@ -33,8 +34,12 @@ logger = logging.getLogger("agentos.knowledge.pdf_ocr")
 #: is not something a person writes; the measured failure repeated one phrase ~300 times.
 OCR_REPEAT_MIN = 8
 #: Longest repeating phrase, in whitespace-separated tokens, looked for inside a line
-#: ("[không đọc được] |" is 4). A longer unit that repeats is caught as a repeated LINE.
-OCR_REPEAT_MAX_PERIOD_TOKENS = 6
+#: ("[không đọc được] |" is 4). A longer unit that repeats on its own lines is caught as a
+#: repeated LINE. #2696 (R-18): 6 → 16, because a real read (TADS-68137) repeated an
+#: 8-token phrase INSIDE one table cell until ``max_tokens`` (so no line ever repeated) and
+#: the amount line after it was lost; 16 leaves room for a long product name, while the
+#: phrase still has to repeat >= ``OCR_REPEAT_MIN`` times back to back and hold a letter.
+OCR_REPEAT_MAX_PERIOD_TOKENS = 16
 #: Appended to the user prompt of the single retry (same gateway call, same parameters).
 OCR_RETRY_HINT = (
     "Lần đọc trước bị lặp. Hãy ghi lại bằng văn bản thường, mỗi dòng một lần; ô hoặc chữ "

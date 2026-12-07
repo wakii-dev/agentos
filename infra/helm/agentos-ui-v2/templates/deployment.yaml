@@ -57,6 +57,10 @@ spec:
               value: {{ .Values.endpoints.apiBase | quote }}
             - name: AGENTOS_WS_BASE
               value: {{ .Values.endpoints.wsBase | quote }}
+            - name: AGENTOS_JIRA_BROWSE_BASE
+              value: {{ .Values.endpoints.jiraBrowseBase | default "" | quote }}
+            - name: AGENTOS_EMBED_API_BASE
+              value: {{ .Values.endpoints.embedApiBase | default "" | quote }}
           ports:
             - name: http
               containerPort: {{ .Values.containerPort }}

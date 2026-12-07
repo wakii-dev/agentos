@@ -43,8 +43,20 @@ LIMITS = {"image_max_bytes": "300000", "image_max_px": "1600"}
 IMAGE_FETCHES = [(W2, "wf_ams_inc_03_1", "s02a_jira_get_attachment", "s00b_ticket_facts"),
                  (W2, "wf_ams_inc_03_2", "s02a_jira_get_attachment", "s00b_ticket_facts"),
                  (W3, "wf_ams_inc_12_1", "s02a_jira_get_attachment", "s00b_ticket_facts"),
+                 (W3, "wf_ams_inc_12_2", "s02a_jira_get_attachment", "s00b_ticket_facts"),
                  (W1, "wf_ams_w1_01", "s08d_confirm_image_fetch", "s08a_confirm_source"),
                  (W4, "wf_ams_inc_02_2", "s01e_jira_get_attachment", "s00b_media_check")]  # #2389
+W7 = "ams-w7-data-export.json"
+#: #2613: W7 «Xuất dữ liệu» (shared block ams_data_export) downloads template / confirm pictures
+#: (ib_image_fetch) with the tenant limits too. A block carries no ``${tenant.*}`` (the finish
+#: server check binds no tenant for block steps), so each fragment declares the two limits as
+#: inputs whose default is ``${tenant.<name>}``, bound per instance at install; ib_facts reads them.
+W7_IMAGE_FETCHES = [(W7, wf, "ib_image_fetch", "ib_facts")
+                    for wf in ("wf_ams_sr_06_1", "wf_ams_sr_07_1", "wf_ams_sr_08_1")]
+#: #2613: for_each downloads of SPREADSHEET templates (ib_sheet_fetch): not pictures, so no shrink
+#: limits — the tool applies max_px / max_bytes to PNG/JPEG/WebP only.
+SHEET_FETCHES = [(W7, wf, "ib_sheet_fetch")
+                 for wf in ("wf_ams_sr_06_1", "wf_ams_sr_07_1", "wf_ams_sr_08_1")]
 #: the workflows whose image-text step tells a refused download from a failed one
 REFUSAL_READERS = [(W2, "wf_ams_inc_03_1"), (W2, "wf_ams_inc_03_2"), (W3, "wf_ams_inc_12_1")]
 CASES = {"wf_ams_inc_03_1": ("large_images_shrunk_by_aegis_are_read_paid",
@@ -190,9 +202,46 @@ def test_no_other_picture_download_is_left_on_1_0_0():
             for s in (wf.get("definition") or {}).get("steps") or []:
                 if (s.get("skill_ref") or {}).get("skill_id") == SKILL and s.get("for_each"):
                     found.add((path.name, wf["id"], s["id"]))
-    assert found == {(p, w, s) for p, w, s, _ in IMAGE_FETCHES}
+    assert found == ({(p, w, s) for p, w, s, _ in IMAGE_FETCHES + W7_IMAGE_FETCHES}
+                     | set(SHEET_FETCHES))
     text = _step(load_pack_file(W1), "wf_ams_w1_01", "s01c_jira_get_attachment")
     assert text["skill_ref"]["version"] == "1.0.0" and set(text["params"]) == {"attachment_id"}
+
+
+@pytest.mark.parametrize(("pack_file", "wf_id", "step_id", "facts"), W7_IMAGE_FETCHES)
+def test_w7_picture_downloads_pin_1_1_0_with_the_tenant_limits(pack_file, wf_id, step_id, facts):
+    pack = load_pack_file(pack_file)
+    step = _step(pack, wf_id, step_id)
+    assert step["skill_ref"] == {"skill_id": SKILL, "version": "1.1.0"}
+    assert step["params"] == {
+        "attachment_id": "${image.id}",
+        "max_bytes": "${" + facts + ".rows_derived.0.image_max_bytes}",
+        "max_px": "${" + facts + ".rows_derived.0.image_max_px}"}
+    facts_step = _step(pack, wf_id, facts)
+    derived = _derived(facts_step)
+    for name in LIMITS:
+        assert facts_step["inputs"]["rows"][0][f"{name}_cfg"] == "${" + name + "?}"
+        assert derived[name] == (f"int(cell_text(col['{name}_cfg'])) if regex_match("
+                                 f"cell_text(col['{name}_cfg']), '^[0-9]+$') else None"), name
+    params = pack_v2.tenant_params(pack)
+    for tenant in ("fptshop", "long_chau"):
+        assert {k: params[tenant][k] for k in LIMITS} == LIMITS, tenant
+    wf = next(w for w in pack_v2.pack_workflows(pack) if w["id"] == wf_id)
+    assert {i["name"]: i["default"] for i in wf["definition"]["inputs"]
+            if i["name"] in LIMITS} == {n: "${tenant." + n + "}" for n in LIMITS}
+    for tenant in pack_v2.workflow_scope(pack, wf_id):  # bound per instance at install
+        view = pack_v2.instance_view(pack, tenant)
+        inst = next(w for w in view["workflows"]
+                    if w["id"] == pack_v2.instance_id(wf_id, tenant, True))
+        assert {i["name"]: i["default"] for i in inst["definition"]["inputs"]
+                if i["name"] in LIMITS} == LIMITS, tenant
+
+
+@pytest.mark.parametrize(("pack_file", "wf_id", "step_id"), SHEET_FETCHES)
+def test_spreadsheet_downloads_pin_1_1_0_without_picture_limits(pack_file, wf_id, step_id):
+    step = _step(load_pack_file(pack_file), wf_id, step_id)
+    assert step["skill_ref"] == {"skill_id": SKILL, "version": "1.1.0"}
+    assert step["params"] == {"attachment_id": "${file.id}"}
 
 
 @pytest.mark.parametrize(("pack_file", "wf_id"), REFUSAL_READERS)

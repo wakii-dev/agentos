@@ -8,9 +8,9 @@ this workflow's three intake steps and five marked templates.
 Pinned (red when the property breaks):
   * R-1 / R-12: the H5 worker, ``long_chau`` only, chat trigger, two-column form, one
     workflow deployed; the run form is one upload + six stored files;
-  * the 35 steps of the plan with their library skills (1.5.0, AD-34: sheet HĐ code trimmed
+  * the 39 steps of the plan with their library skills (1.5.0, AD-34: sheet HĐ code trimmed
     by s04j, symbol by code grouped by ``table_group_summary`` s04k, joined s05c; no pair
-    steps); no approval, no model step;
+    steps; 1.8.0: the two lists exported as Excel files); no approval, no model step;
   * R-3: ONE read call of ``lc-hr-profile.getEmployeeProfilesByCodes`` with the non-blank
     codes; the server block (AD-27: aegis server of its own) is reached like hr-h6's
     ``lc-inside-hr`` (aegis, the requester's token, L0, the mock at /mcp/<server_key>);
@@ -55,21 +55,22 @@ INTAKES = {"s01_contract_list": "contract_list", "s04c_job_title_table": "hdld_m
            "s04h_contract_type_table": "hdld_mapping"}
 #: branch → (template input, marker count, output file) — AD-11, Ruling PPX = 27
 BRANCHES = {"hdtv": ("tpl_hdtv", 55, "hr07a-econtract-hdtv.xlsx"),
-            "hd12t": ("tpl_hd12t", 43, "hr07a-econtract-hd12t.xlsx"),
-            "hd24t": ("tpl_hd24t", 29, "hr07a-econtract-hd24t.xlsx"),
-            "hd24t_plbn": ("tpl_hd24t_plbn", 65, "hr07a-econtract-hd24t-plbn.xlsx"),
+            # 1.9.0 (AD-38): HR LC's form V3 — kí mới (có thử việc) 45, tái kí (ko PLBN) 33,
+            # tái kí (có PLBN) 66 markers; HD TV unchanged
+            "hd12t": ("tpl_hd12t", 45, "hr07a-econtract-hd12t.xlsx"),
+            "hd24t": ("tpl_hd24t", 33, "hr07a-econtract-hd24t.xlsx"),
+            "hd24t_plbn": ("tpl_hd24t_plbn", 66, "hr07a-econtract-hd24t-plbn.xlsx"),
             "ppx": ("tpl_ppx", 27, "hr07a-ppx-import.xlsx")}
 #: the Mã mẫu codes of the contract list (the first four templates, in order)
 BRANCH_CODES = ["HDTV", "HD12T", "HD24T", "HD24T_PLBN"]
-#: the columns of sheet HĐ (BU's file 13/11, headers trimmed — v12, OQ-T25) the workflow
-#: reads: A code, B symbol (1.5.0, AD-34: no (code, template) pair, so D is no longer read)
-SHEET_HD_COLUMNS = ["Mã loại Hợp đồng", "Ký hiệu Hợp đồng"]
-#: the sheet HĐ columns the workflow does not read: C internal name, E eContract template name
-#: (B 2026-11-13, run-input-sample-file R-7) and D the template (BU 14/11, AD-34: "cột C em
-#: đừng ràng rule gì cả" — the template HR writes is only checked to be one of the 4)
-SHEET_HD_UNREAD = ["Tên Hợp đồng", "Template chuẩn sẽ tạo trên Agent (flow 0)",
-                   "Template hợp đồng Econtract"]
-STEPS = [  # (step id, skill_id, version) — the plan's table as built (1.5.0: 35)
+#: 1.9.0 (AD-39): the mapping sheet is "Phân loại HĐ" of HR LC's file V3 (replaces sheet HĐ);
+#: the workflow reads A code, B symbol and E the contract type name written on the contract
+#: (Loai_HD — data, no longer a fixed table)
+SHEET_HD = "Phân loại HĐ"
+SHEET_HD_COLUMNS = ["Mã loại Hợp đồng hiện tại", "Ký hiệu Hợp đồng hiện tại", "Tên loại Hợp đồng"]
+#: the sheet's columns the workflow does not read: C internal name, D eContract form name, F note
+SHEET_HD_UNREAD = ["Tên Hợp đồng hiện tại", "Tên Hợp đồng Econtract", "Ghi chú"]
+STEPS = [  # (step id, skill_id, version) — the plan's table as built (1.8.0: 39)
     ("s01_contract_list", "uploaded_table_intake", "1.2.0"),
     ("s02_rename", "template_columns_select", "1.0.1"),
     ("s02f_with_code", "rule_partition", "1.0.0"),
@@ -94,6 +95,11 @@ STEPS = [  # (step id, skill_id, version) — the plan's table as built (1.5.0: 
         (f"s09_{b}", "rule_partition", "1.0.0"),
         (f"s10_{b}", "template_columns_select", "1.0.1"),
         (f"s11_{b}", "template_report_fill", "1.2.0"))),
+    # 1.8.0: the "Bị loại" / "Cảnh báo" lists as Excel files (Vietnamese headers)
+    ("s12a_rejected_sheet", "template_columns_select", "1.0.1"),
+    ("s12b_rejected_file", "table_report_file", "1.1.0"),
+    ("s13a_warning_sheet", "template_columns_select", "1.0.1"),
+    ("s13b_warning_file", "table_report_file", "1.1.0"),
 ]
 RESULT_STEPS = [  # T-5 "result_steps" as built
     {"columns": ["ma_nv", "ten_nv", "ma_mau", "ly_do_loi"], "step": "s08e_rejected",
@@ -138,14 +144,16 @@ def test_the_workflow_is_hr_07a_of_the_h5_worker_long_chau_only():
     pack, wf = _pack(), _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
     assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == (
-        "1.7.0", "published", WF)
-    assert pack["pack_version"] == "1.5.0" and pack["worker"]["worker_id"] == "wk_hr_h5"
-    assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]
+        "1.9.0", "published", WF)
+    assert pack["pack_version"] == "1.6.0" and pack["worker"]["worker_id"] == "wk_hr_h5"
+    assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]  # FPT Shop has its own (AD-7)
     assert wf["triggers"] == [{"kind": "chat"}]
     assert wf["definition"]["form"] == {"columns": 2}
-    assert [w["id"] for w in pack["workflows"]] == [WF, "wf_hr_07b"]  # + HR-07b (T-9)
-    assert pack["intent_labels"] == [f"workflow:{WF}", "workflow:wf_hr_07b"]
-    assert pack["deployment"]["tenants"] == ["long_chau"]
+    # + HR-07b (T-9), + HR-07a FPT Shop (spec hr-07-fptshop)
+    deployed = [WF, "wf_hr_07b", "wf_hr_07a_fptshop"]
+    assert [w["id"] for w in pack["workflows"]] == deployed
+    assert pack["intent_labels"] == [f"workflow:{w}" for w in deployed]
+    assert pack["deployment"]["tenants"] == ["fptshop", "long_chau"]
     assert wf["source_ref"] == "docs/specs/hr-07a-econtract-import-prep.html"
     assert wf == json.loads(FRAGMENT.read_text("utf-8"))["workflow"]  # verbatim
 
@@ -166,14 +174,15 @@ def test_the_run_form_is_one_upload_and_six_stored_files():
     assert all(f"({c})" in inputs[i]["label"] for i, c in zip(TEMPLATES, BRANCH_CODES))
 
 
-def test_sheet_hd_requires_only_the_two_columns_the_workflow_reads():
-    """1.5.0 (AD-34): sheet HĐ is BU's file 13/11 — of its 5 columns the workflow reads A and B,
-    declared with the headers trimmed (BU's file has a trailing space on the first three);
-    the code is read as text. C, D and E are never read, so a sheet without them must not
-    stop the run, and no step names them (red when a pair on column D comes back)."""
+def test_sheet_hd_requires_only_the_three_columns_the_workflow_reads():
+    """1.9.0 (AD-39): sheet "Phân loại HĐ" of HR LC's file V3 — of its 6 columns the workflow
+    reads A code, B symbol and E contract type name; the code is read as text. C, D and F are
+    never read, so a sheet without them must not stop the run, and no step names them (red
+    when a pair on the form column comes back)."""
     params = _steps()["s04h_contract_type_table"]["params"]
+    assert params["sheet"] == SHEET_HD
     assert params["required_columns"] == SHEET_HD_COLUMNS
-    assert params["text_columns"] == ["Mã loại Hợp đồng"]
+    assert params["text_columns"] == ["Mã loại Hợp đồng hiện tại"]
     assert all(c == c.strip() for c in SHEET_HD_COLUMNS)
     text = json.dumps(_wf()["definition"]["steps"], ensure_ascii=False)
     assert not [c for c in SHEET_HD_UNREAD if c in text]
@@ -194,11 +203,11 @@ def test_column_c_of_the_contract_list_is_the_contract_to_sign():
     assert "mã HĐ sẽ ký" in note and "cặp" not in note
 
 
-def test_the_steps_are_the_35_of_the_plan_with_their_skills():
+def test_the_steps_are_the_39_of_the_plan_with_their_skills():
     steps = _wf()["definition"]["steps"]
     assert [(s["id"], s["skill_ref"]["skill_id"], s["skill_ref"]["version"])
             for s in steps] == STEPS
-    assert len(steps) == 35 and not any(s.get("type") == "approval" for s in steps)
+    assert len(steps) == 39 and not any(s.get("type") == "approval" for s in steps)
     compiled = compiled_definition(_pack(), WF)
     kinds = {op.get("kind") for s in compiled["steps"]
              for op in ((s.get("config") or {}).get("skill_spec") or {}).get("operations") or []}
@@ -219,12 +228,13 @@ def test_every_call_is_a_read_of_the_one_inside_tool():
 
 def test_the_inside_server_block_is_its_own_aegis_server_reached_like_hr_h6():
     """AD-27 (aegis MR !165 review, K5): ``getEmployeeProfilesByCodes`` is served by its own
-    aegis server ``lc-hr-profile`` — the pack's ONLY server, no other pack declares it — and
+    aegis server ``lc-hr-profile`` — no other pack declares it — and
     is reached exactly like hr-h6's ``lc-inside-hr`` (aegis, the requester's token, L0,
     timeout, the mock at ``/mcp/<server_key>``); ``lc-inside-hr`` no longer serves it."""
     from tools.mcp_mock import load_fixture
 
-    [mine] = _pack()["mcp_servers"]
+    # the FPT Shop workflow brings its own server ict-hr-profile (spec hr-07-fptshop R-4)
+    [mine] = [s for s in _pack()["mcp_servers"] if s["server_key"] == AEGIS]
     h6 = next(s for s in load_pack_file("hr-h6-social-insurance.json")["mcp_servers"]
               if s["server_key"] == "lc-inside-hr")
     assert (mine["server_key"], mine["allow_tools"]) == (AEGIS, [TOOL])
@@ -386,7 +396,8 @@ def test_the_deliberately_broken_case_exits_non_zero(tmp_path):
     ("h07a_duplicate_code_stops", "s01_contract_list", ["'NV-MOCK-0701'", "'Mã NV'"]),
     ("h07a_empty_file_stops", "s01_contract_list", ["không có dòng"]),
     ("h07a_501_rows_stops", "s01_contract_list", ["501 dòng, quá 500"]),
-    ("h07a_missing_sheet_stops", "s04h_contract_type_table", ["sheet 'HĐ' không tồn tại"]),
+    ("h07a_missing_sheet_stops", "s04h_contract_type_table",
+     ["sheet 'Phân loại HĐ' không tồn tại"]),
     ("h07a_inside_403_stops", "s03_inside",
      ["status: 403", "User không có quyền xem dữ liệu này."]),
 ])
@@ -438,7 +449,7 @@ def _edited_mapping_run(tmp_path: Path, deleted: list[tuple[str, str]], base: st
 
 @pytest.mark.parametrize(("sheet", "column", "step"), [
     ("Chức danh", "Người ký HĐ", "s04c_job_title_table"),
-    *(("HĐ", column, "s04h_contract_type_table") for column in SHEET_HD_COLUMNS),
+    *((SHEET_HD, column, "s04h_contract_type_table") for column in SHEET_HD_COLUMNS),
 ])
 def test_a_mapping_sheet_missing_a_column_stops_naming_sheet_and_column(tmp_path, sheet,
                                                                         column, step):
@@ -459,13 +470,13 @@ def test_a_mapping_sheet_missing_a_column_stops_naming_sheet_and_column(tmp_path
     assert not {s["step_id"] for s in run["steps"]} & {f"s11_{b}" for b in BRANCHES}
 
 
-def test_a_sheet_hd_without_columns_c_d_and_e_runs_the_golden_batch(tmp_path, batch):
-    """B 2026-11-13 / AD-34: the BU mapping with C, D and E deleted gives the batch case
-    exactly: its own expectations pass (strict) and the same files with the same rows are
-    filled. Red when s04h requires C, D or E again (the run stops at s04h) or a step reads D
-    (a pair: the run fails or its rows change)."""
+def test_a_sheet_hd_without_columns_c_d_and_f_runs_the_golden_batch(tmp_path, batch):
+    """B 2026-11-13 / AD-34, 1.9.0: the mapping with C, D and F of sheet "Phân loại HĐ"
+    deleted gives the batch case exactly: its own expectations pass (strict) and the same
+    files with the same rows are filled. Red when s04h requires C, D or F again (the run
+    stops at s04h) or a step reads D (a pair: the run fails or its rows change)."""
     code, scores, run = _edited_mapping_run(
-        tmp_path, [("HĐ", column) for column in SHEET_HD_UNREAD],
+        tmp_path, [(SHEET_HD, column) for column in SHEET_HD_UNREAD],
         "h07a_batch_rules_and_rejections", "h07a_batch_without_c_d_e")
     assert (code, run["status"], run["error"]) == (0, "succeeded", None), (
         run["error"], [c for c in scores["cases"] if not c["strict"]])
@@ -532,6 +543,24 @@ def _files(run: dict) -> dict[str, int]:
             for d in run["outputs"][sid]["report"]["deliverables"]}
 
 
+def test_each_list_file_is_guarded_like_the_fills():
+    """1.8.0: the list files are skipped when the list is empty — like the fills, the guard
+    reads the first listed row's ``check_id`` of the partition that makes the list."""
+    steps = _steps()
+    [rejected] = steps["s08_split"]["params"]["checks"]
+    [warned] = steps["s08w1_warned"]["params"]["checks"]
+    assert (steps["s12b_rejected_file"]["guard"], steps["s13b_warning_file"]["guard"]) == (
+        f"s08_split.matched.0.check_id == '{rejected['id']}'",
+        f"s08w1_warned.matched.0.check_id == '{warned['id']}'")
+    # 1.8.1: the column order is declared — a real run hands the table over with its keys
+    # sorted (Temporal JSON), so a file without ``columns`` came out "Lý do, Mã NV, …"
+    for out, sel, name in (("s12b_rejected_file", "s12a_rejected_sheet", "hr07a-rejected-list"),
+                           ("s13b_warning_file", "s13a_warning_sheet", "hr07a-warning-list")):
+        assert steps[out]["params"] == {
+            "filename": f"{name}.xlsx",
+            "columns": [c["as"] for c in steps[sel]["params"]["columns"]]}
+
+
 def test_each_fill_is_guarded_on_its_own_partition():
     """The guard reads the partition's first ``check_id`` (always set on a matched row): a
     scalar, so the rewritten guard stays far under ``MAX_EXPRESSION_LENGTH`` whatever the row
@@ -555,6 +584,9 @@ def test_a_template_with_no_employee_gets_no_file_and_the_run_succeeds(tmp_path)
         "s11_hdtv": "skipped", "s11_hd12t": "succeeded", "s11_hd24t": "skipped",
         "s11_hd24t_plbn": "skipped", "s11_ppx": "succeeded"}
     assert _files(run) == {"hr07a-econtract-hd12t.xlsx": 1, "hr07a-ppx-import.xlsx": 1}
+    # 1.8.0: no "Bị loại" / "Cảnh báo" row ⇒ no list file (B 2026-11-26 "không tạo file")
+    assert (steps["s12b_rejected_file"], steps["s13b_warning_file"]) == ("skipped", "skipped")
+    assert not {"s12b_rejected_file", "s13b_warning_file"} & set(run["outputs"])
     unguarded = _one_row_run(tmp_path / "unguarded", _without_fill_guards())
     assert unguarded["status"] == "succeeded"
     assert _files(unguarded) == {name: (1 if b in ("hd12t", "ppx") else 0)

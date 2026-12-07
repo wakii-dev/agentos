@@ -711,7 +711,7 @@
               },
               {
                 "as": "text_codes",
-                "expr": "[c for c in [upper_text(x) for x in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(regex_extract(col['text'], '(?i)(?:m[ãa]\\\\s*(?:km|ctkm|khuy[ếe]n\\\\s*m[ãa]i)|ctkm|c[ơo]\\\\s*c[ấa]u(?:\\\\s*(?:km|khuy[ếe]n\\\\s*m[ãa]i))?)\\\\s*(?:l[àa]|s[ốo])?\\\\s*[:#]?\\\\s*((?=[\\\\w-]*\\\\d)[\\\\w-]{3,40}(?:\\\\s*(?:[,;/]|v[àa])\\\\s*[\\\\w-]{3,40})*)', 1)), ';', ','), '/', ','), ' và ', ','), ' VÀ ', ','), ' ', ','), ',')] if regex_match(c, '^[A-Z0-9_-]*[0-9][A-Z0-9_-]*$') and c != upper_text(col['code'])]"
+                "expr": "[c for c in [upper_text(x) for x in regex_findall(col['text'][:10000], '(?i)\\\\bkm-\\\\d{4}-\\\\d{3}\\\\b')] + [upper_text(x) for x in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(regex_extract(col['text'], '(?i)(?:m[ãa]\\\\s*(?:km|ctkm|khuy[ếe]n\\\\s*m[ãa]i)|ctkm|c[ơo]\\\\s*c[ấa]u(?:\\\\s*(?:km|khuy[ếe]n\\\\s*m[ãa]i))?)\\\\s*(?:l[àa]|s[ốo])?\\\\s*[:#]?\\\\s*((?=[\\\\w-]*\\\\d)[\\\\w-]{3,40}(?:\\\\s*(?:[,;/]|v[àa])\\\\s*[\\\\w-]{3,40})*)', 1)), ';', ','), '/', ','), ' và ', ','), ' VÀ ', ','), ' ', ','), ',')] if regex_match(c, '^[A-Z0-9_-]*[0-9][A-Z0-9_-]*$') and c != upper_text(col['code'])]"
               },
               {
                 "as": "asked_codes",
@@ -1933,7 +1933,7 @@
               },
               {
                 "as": "monitor_note",
-                "expr": "join_text([x for x in [('Ticket chưa có mã đơn Long Châu 23 chữ số' + ((' (mã đọc được: ' + cell_text(col['order_code']) + ')') if cell_text(col['order_code']) != '' else '') + '.') if col['code_valid'] == 0 else '', ('Chưa đọc được ticket (' + cell_text(col['ticket_unread_text']) + ').') if col['ticket_unread'] == 1 else '', ('Thông tin cần bổ sung: ' + join_text(col['missing'], '; ') + '.') if col['ticket_unread'] != 1 and len(col['missing'] or []) > 0 else '', ('RSA Thuốc không trả đơn ' + cell_text(col['order_code']) + ' — nhờ Requester kiểm lại mã đơn.') if col['check_id'] == 'order_not_found' else '', ('Chi tiết từng điều kiện CTKM: ảnh đính kèm.' if cell_text(col['evidence_ref']) != '' and num(col['has_promo']) == 1 else '')] if cell_text(x) != ''], '\\n')"
+                "expr": "join_text([x for x in [('Chưa đọc được ticket (' + cell_text(col['ticket_unread_text']) + ').') if col['ticket_unread'] == 1 else '', ('Chưa đủ cơ sở để kiểm tra, nhờ Requester bổ sung thêm thông tin như sau: ' + join_text((['mã đơn hàng Long Châu (23 chữ số)' + ((' — mã đọc được: ' + cell_text(col['order_code'])) if cell_text(col['order_code']) != '' else '')] if col['code_valid'] == 0 else []) + [cell_text(x) for x in (col['missing'] or [])], '; ') + '.') if col['ticket_unread'] != 1 and (col['code_valid'] == 0 or len(col['missing'] or []) > 0) else '', ('RSA Thuốc không trả đơn ' + cell_text(col['order_code']) + ' — nhờ Requester kiểm lại mã đơn.') if col['check_id'] == 'order_not_found' else ''] if cell_text(x) != ''], '\\n')"
               },
               {
                 "as": "ticket_note",
@@ -1941,7 +1941,11 @@
               },
               {
                 "as": "evidence_files",
-                "expr": "[f for f in [{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(f['ref']) != '']"
+                "expr": "[f for f in [{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(f['ref']) != '' and col['has_pl'] == 1]"
+              },
+              {
+                "as": "handoff_skip_narrative",
+                "expr": "True if col['to_monitor'] == 1 else None"
               }
             ]
           }
@@ -1980,6 +1984,7 @@
               "monitor": "${monitor}",
               "pl": "${s03d_ticket_text.rows_derived.0.handoff_pl?}",
               "project_key": "${project_key}",
+              "skip_narrative": "${s03d_ticket_text.rows_derived.0.handoff_skip_narrative?}",
               "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
             },
             "item_key": "${issue_key}:conclusion",
@@ -2024,7 +2029,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.1.6"
+    "version": "1.1.9"
   },
   "external_tables": [
     "ams_required_fields"

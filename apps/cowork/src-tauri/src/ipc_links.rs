@@ -310,6 +310,8 @@ pub fn install(app: &tauri::App) {
 
 fn bring_forward(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+        // A phone has no minimised window (Tauri: desktop-only API).
+        #[cfg(desktop)]
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();

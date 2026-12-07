@@ -10,6 +10,7 @@ see it.
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import yaml
@@ -35,4 +36,7 @@ def test_worker_secret_example_documents_it():
 
 
 def test_worker_external_secret_maps_it():
-    assert f"{KEY}:" in (WORKER / "templates" / "externalsecret.yaml").read_text(encoding="utf-8")
+    # 4f673c54 turned the template into an ``(list ENV path property)`` row table, so the key
+    # no longer appears as ``KEY:``; pin the row — same Vault path/property as the api chart.
+    text = (WORKER / "templates" / "externalsecret.yaml").read_text(encoding="utf-8")
+    assert re.search(rf'\(list\s+"{KEY}"\s+"keycloak"\s+"admin_client_secret"\)', text)

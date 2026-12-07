@@ -7,12 +7,13 @@
  * backend chỉ trả MÃ (`summary_code`, `hint_code`), FE ghép câu theo mã — không chép câu của upstream.
  */
 import { call } from "@/lib/http";
+import type { RunSummaryResultTable } from "@/lib/teachRunResultApi";
 
 /** Vòng đời một dòng lỗi (R-5); danh sách chỉ trả `open`, chi tiết trả mọi trạng thái. */
 export type FailedRunStatus =
   | "open" | "superseded" | "rerun_requested" | "resolved_rerun" | "resolved_manual";
 
-/** `GET /approvals/failed-runs` — một dòng (14 khoá; không có `monitor_email`, `tenant_id`, `faults`). */
+/** `GET /approvals/failed-runs` — một dòng, không có `monitor_email`, `tenant_id`, `faults`. */
 export interface FailedRunItem {
   id: number;
   item_key: string;
@@ -32,7 +33,17 @@ export interface FailedRunItem {
   /** Hiện nút «Chạy lại» / «Đã xử lý tay» chỉ khi `true` (server quyết, R-5g). */
   can_act: boolean;
   created_at: string;
+  /** #2489 (spec ams-needs-review-queue): `system` = lỗi công cụ / hệ thống; `needs_review` = quy trình
+   *  tự dừng vì AI chưa chắc (`summary_code` là mã ca dừng của pack, vd `read_unconfirmed`). */
+  kind: FailedRunKind;
+  /** Số lần chạy lại liên tiếp. Phản hồi từ bản API cũ có thể thiếu thông tin này. */
+  rerun_count?: number;
+  last_rerun_at?: string | null;
+  last_rerun_by?: string | null;
 }
+
+/** Loại dòng ở tab «Cần xử lý». */
+export type FailedRunKind = "system" | "needs_review";
 
 /** Một lỗi bước trong `faults` (JSONB của runtime, nguyên văn: mã có giới hạn, không có chữ của upstream). */
 export interface FailedRunFault {
@@ -72,6 +83,9 @@ export interface FailedRunDetail extends FailedRunItem {
   /** Khối «Hệ thống đã giữ lại (chưa gửi)»: lệnh ghi / chuyển giao bị giữ (tối đa 50; `held_writes_cut` = còn nữa). */
   held_writes: FailedRunHeldWrite[];
   held_writes_cut: boolean;
+  /** #2533: bảng kết quả của lượt (`result_steps` của quy trình — INC-03: từng đơn); vắng khi quy
+   *  trình không khai. Cùng shape `GET /runs/{id}/summary`.results. */
+  results?: RunSummaryResultTable[];
 }
 
 /** Một lời gọi công cụ thành công (#2352): tóm tắt từ kết quả ĐÃ che dữ liệu nhạy cảm, tối đa 500 ký tự. */

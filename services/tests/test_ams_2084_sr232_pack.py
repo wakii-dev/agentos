@@ -145,7 +145,8 @@ def test_owner_oq3_missing_fields_read_the_data_and_ask_back_without_a_verdict()
     assert d["calls.ict-order-read.getOrderCheckSnapshot"] == 1  # read anyway (AMS has the data)
     assert d["calls.ict-promotion-read.getPromotionByCode"] == 1
     assert d["outputs.s03d_ticket_text.rows_derived.0.evidence_files.0.ref"] == {"$present": True}
-    assert "Đề nghị Requester bổ sung: mã user thao tác; mã / tên cơ cấu khuyến mãi" in d[NOTE]
+    assert "Đề nghị requester bổ sung: mã / tên cơ cấu khuyến mãi" in d[NOTE]  # #2646 FB-0022: no «mã user»
+    assert "mã user thao tác" not in d[NOTE]
     assert "chưa kết luận đạt / không đạt" in d[NOTE]
     assert _d("i2_code_label_without_a_code")["outputs.s00b_ticket_facts.rows_derived.0.missing"] == [
         "mã / tên cơ cấu khuyến mãi (ticket có nhắc nhưng chưa đọc được mã)"]
@@ -261,7 +262,7 @@ def test_the_rules_read_is_one_aegis_tool_with_the_fixture_allowlist():
     import tools.mcp_mock as mock
 
     lib = load_pack("library-ict-sales")
-    assert lib["pack_version"] == "1.8.0"  # 1.5.0 SR-23.2; 1.6.0 (#2083) soft order read; 1.7.0 (#2129) product-by-sku; 1.8.0 (#2302) ict-pis-read
+    assert lib["pack_version"] == "1.9.0"  # 1.9.0 (#2579) ict-pis-portal-read; 1.5.0 SR-23.2; 1.6.0 (#2083) soft order read; 1.7.0 (#2129) product-by-sku; 1.8.0 (#2302) ict-pis-read
     (entry,) = [e for e in lib["skills"]
                 if e["skill_id"] == "mcp_ict_promotion_read_get_promotion_rules_by_code"]
     assert lib["skills"][11] is entry  # appended in 1.5.0, published entries untouched
@@ -361,7 +362,9 @@ def test_owner_oq4_a_returned_order_is_final_a_deposit_order_is_not():
     def state(status):
         col = dict.fromkeys(("error", "order_status", "created", "modified", "commit", "created_by",
                              "total_bill"))
-        col.update({"lookup": [{"order_code": "X1"}], "order_code": "X1", "found_code": "X1",
+        col.update({"lookup": [{"order_code": "X1", "monitor_email": "m@x"}], "order_code": "X1",
+                    "monitor_email": "m@x", "code_valid": 1, "has_monitor": 1,  # #2523: the Monitor reads
+                    "found_code": "X1",
                     "order_status_code": status, "err_labels": [], "asked": ["KM-9"],
                     "promotions": [{"promotionCode": "KM-1"}], "status_table": _status_table()})
         for d in ders:

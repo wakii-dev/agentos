@@ -1,4 +1,6 @@
-"""W6 SR-10.1 1.26.1 (dispatcher) + wf_ams_access_grant 1.0.0 (one system per run), offline.
+"""W6 SR-10.1 2.1.0 (dispatcher) + wf_ams_access_grant 2.1.0 (one system per run), offline.
+
+#2551 (owner 2026-11-28): the Tailieu (doc-library) branch is gone from both workflows.
 
 Spec ams-sr10-access-split (#2167) R-1/R-2/R-3/R-4/R-6/R-7/R-8, D-8, D-9; the chat recipe of
 access-request-chat-self-service T-8 kept on the entry. Split out of test_s3_w6_pack.py
@@ -65,22 +67,22 @@ def _tri(expr: str, vars_: dict):
 
 def test_sr10_is_the_dispatcher_and_the_grant_child_holds_the_grant_body():
     """R-6: SR-10.1 keeps its entry id and required inputs, now only splits the request;
-    the 1.25.0 grant body (Jira/Tailieu unchanged, Confluence replaced) is the child's."""
-    assert (_wf(_pack(), S10)["version"], _wf(_pack(), GRANT)["version"]) == ("1.26.1",
-                                                                               "1.0.0")
+    the 1.25.0 grant body (Jira unchanged, Confluence replaced) is the child's. #2551: no
+    Tailieu step in either workflow."""
+    # #2611 (SR-10.1 2.1.0), #2615 (grant 2.2.0)
+    assert (_wf(_pack(), S10)["version"], _wf(_pack(), GRANT)["version"]) == ("2.1.0", "2.2.0")
     assert list(_steps(S10)) == [
         "s00_requested_systems", "s01_select_systems", "s02_dispatch_systems",
-        "s10_dispatch_jira", "s10_dispatch_confluence", "s10_dispatch_tailieu",
-        "s11_split_result"]
+        "s10_dispatch_jira", "s10_dispatch_confluence", "s11_split_result"]
     child = _steps(GRANT)
     assert list(child) == [
         "s00_jira_username", "s01_jira_get_issue", "s02a_jira_get_user_access",
         "s02b_jira_list_project_roles", "s02c_role_id", "s02d_role_ids", "s02e_role_groups",
         "s02f_confluence_get_user", "s02g_confluence_list_spaces", "s02h_confluence_find_user",
-        "s02i_get_user_access", "s02j_conf_space_permissions", "s02k_conf_page_restrictions",
+        "s02j_conf_space_permissions", "s02k_conf_page_restrictions",
         "s02l_conf_page_view_restrictions", "s02m_conf_plan", "s03_approval",
         "s04a0_role_before", "s04a1_role_member_before", "s04a_jira_add_user_to_project_role",
-        "s04b_jira_add_user_to_group", "s04c_confluence_grant_space", "s04d_grant_user_access",
+        "s04b_jira_add_user_to_group", "s04c_confluence_grant_space",
         "s04e_jira_get_project_role", "s04f_role_actor", "s04g_jira_get_user_access",
         "s04i_conf_permissions_after", "s04j_conf_verify", "s05a0_comment_text",
         "s05a_jira_add_comment", "s05b_notify", "s05c_handoff",
@@ -94,21 +96,21 @@ def test_sr10_is_the_dispatcher_and_the_grant_child_holds_the_grant_body():
     assert "next_steps" not in _wf(_pack(), S10)["definition"]
     required = {n for n, i in _inputs(S10).items() if i.get("required")}
     assert required == {"username", "access_request", "request_reason"}
-    assert _inputs(GRANT)["system"]["values"] == ["jira", "confluence", "tailieu"]
+    assert _inputs(GRANT)["system"]["values"] == ["jira", "confluence"]
     assert _inputs(GRANT)["system"]["required"] is True
 
 
 def test_the_requested_system_expression_is_one_and_marks_confluence_for_a_group():
-    """R-1: Jira iff jira_group|jira_project, Confluence iff space_key|group, Tailieu iff
-    doc_group — in ONE derivation; a group alone requests Confluence (the 'no system
-    selected' bug), and the selection card asks only when nothing is named."""
+    """R-1: Jira iff jira_group|jira_project, Confluence iff space_key|group — in ONE
+    derivation; a group alone requests Confluence (the 'no system selected' bug), and the
+    selection card asks only when nothing is named. #2551: a Tailieu group requests nothing."""
     s00 = _steps(S10)["s00_requested_systems"]
     (expr,) = [d for d in s00["params"]["derivations"]]
-    blank = dict.fromkeys(("jira_group", "jira_project", "space_key", "group", "doc_group"))
+    blank = dict.fromkeys(("jira_group", "jira_project", "space_key", "group"))
     cases = [({"group": "tads-space-readers"}, ["confluence"]),
              ({"space_key": "MAUSPACE"}, ["confluence"]),
              ({"jira_project": "TADS", "space_key": "MAUSPACE"}, ["jira", "confluence"]),
-             ({"jira_group": "dx", "doc_group": "d"}, ["jira", "tailieu"]), ({}, [])]
+             ({"jira_group": "dx", "doc_group": "d"}, ["jira"]), ({}, [])]
     for given, systems in cases:
         assert _derive(s00, {**blank, **given})[expr["as"]] == systems, given
     s01 = _steps(S10)["s01_select_systems"]
@@ -116,7 +118,11 @@ def test_the_requested_system_expression_is_one_and_marks_confluence_for_a_group
         {"systems": []}]}}) is True
     assert _tri(s01["guard"], {"s00_requested_systems": {"rows_derived": [
         {"systems": ["confluence"]}]}}) is False
-    assert s01["editable_inputs"] == [{"name": "requested_systems", "multiple": True}]
+    # #2611: the card also takes the target (the four existing inputs, plain text); it only asks,
+    # so after the answer it does not re-check its own guard (amend_recheck_guard)
+    assert s01["editable_inputs"] == [{"name": "requested_systems", "multiple": True},
+                                      "jira_project", "jira_group", "space_key", "group"]
+    assert s01["amend_recheck_guard"] is False
     # the set is not recomputed anywhere else: no other guard or derivation of the
     # dispatcher reads a raw system field (the hand-offs only carry them to the child)
     raw = re.compile(r"\b(jira_group|jira_project|space_key|group|doc_group)\b")
@@ -138,7 +144,8 @@ def test_each_system_is_dispatched_once_with_its_own_item_key():
     assert start_vars({}, "run_mau", "ams", [])[0]["run_id"] == "run_mau"
     steps = _steps(S10)
     keys = {}
-    for system in ("jira", "confluence", "tailieu"):
+    assert "s10_dispatch_tailieu" not in steps  # #2551
+    for system in ("jira", "confluence"):
         step = steps[f"s10_dispatch_{system}"]
         assert step["skill_ref"] == {"skill_id": "workflow_handoff", "version": "1.1.0"}
         assert step["depends_on"] == ["s02_dispatch_systems"]  # siblings never wait on one
@@ -149,13 +156,35 @@ def test_each_system_is_dispatched_once_with_its_own_item_key():
                                                    {"issue_key": issue, "run_id": run})
     assert keys[("jira", "AMS-401")] == "AMS-401:jira"
     assert keys[("confluence", None)] == "run_mau:confluence"
-    assert len(set(keys.values())) == 6
+    assert len(set(keys.values())) == 4
     # a child only receives its own system's fields (blank unrelated ones, R-6)
     hand = {s: steps[f"s10_dispatch_{s}"]["params"]["handoff_inputs"]
-            for s in ("jira", "confluence", "tailieu")}
+            for s in ("jira", "confluence")}
     assert {"space_key", "group", "doc_group"}.isdisjoint(hand["jira"])
     assert {"jira_group", "jira_project", "doc_group"}.isdisjoint(hand["confluence"])
-    assert {"jira_group", "space_key", "group"}.isdisjoint(hand["tailieu"])
+
+
+def test_tailieu_is_gone_from_both_workflows_and_the_pack_2551():
+    """#2551 (owner 2026-11-28): the Tailieu (doc-library) branch is removed, not switched
+    off — no step, input, guard, card text or comment of the two workflows names it, the
+    pack declares no doc-library server and no W6 step calls one. (The workflow name and
+    the generated step titles keep the AMS template wording.) Red when reverted."""
+    pack = _pack()
+    assert "doc-library" not in {s["server_key"] for s in pack["mcp_servers"]}
+    assert not [(w["id"], sid) for w in pack["workflows"]
+                for sid, call in _mcp_steps(w["id"]).items() if call[0] == "doc-library"]
+    word = re.compile(r"tailieu|doc_group|doc_audit|doc_line|doc[-_]library", re.I)
+    for wf_id in (S10, GRANT):
+        wf = _wf(pack, wf_id)
+        assert "doc_group" not in _inputs(wf_id)
+        authored = [wf["data_purpose"], wf["intent"], wf["definition"]["inputs"]] + [
+            {k: v for k, v in s.items() if k != "title"} for s in wf["definition"]["steps"]]
+        assert not word.search(json.dumps(authored, ensure_ascii=False)), wf_id
+    assert _inputs(S10)["requested_systems"]["values"] == ["jira", "confluence"]
+    # a ticket that only names a Tailieu group requests no system: the card asks AMS
+    s00 = _steps(S10)["s00_requested_systems"]
+    assert _derive(s00, dict.fromkeys(("jira_group", "jira_project", "space_key", "group"))
+                   )["systems"] == []
 
 
 # ── D-8 plan, read-back and the one writer ───────────────────────────────────
@@ -246,7 +275,7 @@ def test_one_confluence_writer_shares_the_approval_and_no_group_add_remains():
                                 "operations": "${s02m_conf_plan.rows_derived.0.grant_ops}"}
     approval = child["s03_approval"]["guard"]
     for sid in ("s04a_jira_add_user_to_project_role", "s04b_jira_add_user_to_group",
-                "s04c_confluence_grant_space", "s04d_grant_user_access"):
+                "s04c_confluence_grant_space"):
         assert implied_by(approval, child[sid]["guard"]), sid
     pack = _pack()
     writers = [(w["id"], sid) for w in pack["workflows"] for sid, call in
@@ -369,8 +398,7 @@ def test_sr10_the_reason_is_required_and_the_reference_is_optional_display_only(
         assert (reason["required"], ref["required"]) == (True, False)
         assert "x-agentos-derive" not in reason and "x-agentos-derive" not in ref
         readers = [sid for sid, s in _steps(wf_id).items() if s["type"] != "approval"
-                   and sid not in ("s10_dispatch_jira", "s10_dispatch_confluence",
-                                   "s10_dispatch_tailieu")
+                   and sid not in ("s10_dispatch_jira", "s10_dispatch_confluence")
                    and re.search(r"\breference\b", json.dumps(
                        {k: s.get(k) for k in ("guard", "params", "inputs", "for_each")}))]
         assert readers == [], wf_id  # no tool step ever gets the reference
@@ -409,7 +437,7 @@ GRANT_STRATEGIES = {
     "s02b_jira_list_project_roles": "skill_owner_secret",
     "s02e_role_groups": "skill_owner_secret", "s02f_confluence_get_user": "skill_owner_secret",
     "s02g_confluence_list_spaces": "skill_owner_secret",
-    "s02h_confluence_find_user": "skill_owner_secret", "s02i_get_user_access": "skill_owner_secret",
+    "s02h_confluence_find_user": "skill_owner_secret",
     "s02j_conf_space_permissions": "skill_owner_secret",
     "s02k_conf_page_restrictions": "skill_owner_secret",
     "s02l_conf_page_view_restrictions": "skill_owner_secret",
@@ -417,7 +445,6 @@ GRANT_STRATEGIES = {
     "s04a_jira_add_user_to_project_role": "skill_owner_secret",
     "s04b_jira_add_user_to_group": "skill_owner_secret",
     "s04c_confluence_grant_space": "skill_owner_secret",
-    "s04d_grant_user_access": "skill_owner_secret",
     "s04e_jira_get_project_role": "skill_owner_secret",
     "s04g_jira_get_user_access": "skill_owner_secret",
     "s04i_conf_permissions_after": "skill_owner_secret",
@@ -445,7 +472,7 @@ def test_sr10_the_approver_edits_only_this_systems_inputs_with_choices_from_the_
 
     entries = editable_entries(_steps(GRANT)["s03_approval"])
     assert list(entries) == ["jira_group", "jira_project", "jira_role", "space_key", "group",
-                             "conf_operations", "doc_group"]
+                             "conf_operations"]
     space = entries["space_key"]["x-agentos-options-from"]
     assert space["paging"] == {"start": "start", "limit": "limit", "results": "/spaces",
                                "size": "/size"}

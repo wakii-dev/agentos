@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- viewport-fit=cover: để dùng env(safe-area-inset-*) trong WebView của app di động. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <title>AgentOS</title>
+    <!-- Trang chat nhúng trong WebView của app di động (spec: docs/specs/kb-chat-mobile-embed).
+         CSP gửi bằng header ở nginx (infra/docker/ui-v2-nginx.conf) — không đặt bằng <meta> để
+         `vite dev` (script nội tuyến của HMR) vẫn chạy. -->
+    <script src="/theme-init.js"></script>
+    <script src="/config.js"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/embed/main.tsx"></script>
+  </body>
+</html>

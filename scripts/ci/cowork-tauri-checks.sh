@@ -46,7 +46,7 @@ install_packages() {
   command -v dpkg-query >/dev/null || { log "no dpkg: not Debian-like, assuming packages are present"; return; }
   local missing=() p
   for p in "${APT_PACKAGES[@]}"; do
-    dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed" || missing+=("$p")
+    dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep "install ok installed" >/dev/null || missing+=("$p")
   done
   if [[ ${#missing[@]} -eq 0 ]]; then log "system packages present"; return; fi
   log "installing missing packages: ${missing[*]}"

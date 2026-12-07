@@ -27,6 +27,7 @@ OVERLAY = PACKS / "authoring" / PACK_FILE
 WF = "wf_ams_inc_18_1"
 HELD = ("wf_ams_inc_02_1", "wf_ams_inc_02_2", "wf_ams_inc_02_3", "wf_ams_inc_04_1",
         "wf_ams_inc_04_2", "wf_ams_inc_09_1")  # #2025: INC-06.1 moved to W2
+SEED_PUBLISHED = ("wf_ams_inc_02_1", "wf_ams_inc_02_3")  # published by the seed itself (EKS 2026-11-29: INC-02.2 is not — it takes the bind path)
 AUTHOR_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs", "for_each"}
 #: #2307 (spec ams-inc-18-1-aegis AD-25 / AD-29): INC-18.1 1.2.0 pins the HARD snapshot read (1.0.0, keeps
 #: awaiting_login) and retitles its reads (Monitor identity), like INC-12.1 in test_s1_w3_pack
@@ -114,7 +115,9 @@ def test_every_workflow_installs_and_the_tested_ones_say_why():
     pack = _pack()
     assert [w["id"] for w in pack["workflows"]] == [w["id"] for w in _draft()["workflows"]]
     assert {w["id"] for w in pack["workflows"] if w["status"] == "published"} == {
-        WF, "wf_ams_inc_09_1", "wf_ams_inc_02_3"}  # 02.3: #2053, AD-22 (joins the W1 auto flow)
+        WF, "wf_ams_inc_09_1", "wf_ams_inc_02_3",  # 02.3: #2053, AD-22
+        "wf_ams_inc_02_2",  # 02.2: #2389, AD-24 published, AD-29 paused 1.2.7, AD-30 republished 1.2.8
+        "wf_ams_inc_02_1"}  # 02.1: #2321 T-9, spec ams-inc-02-1-aegis AD-5 (draft 6)
     overlay = json.loads(OVERLAY.read_text(encoding="utf-8"))["workflows"]
     assert not [w for w, v in overlay.items() if v.get("deploy") is False]
     for wf_id in HELD:
@@ -124,15 +127,17 @@ def test_every_workflow_installs_and_the_tested_ones_say_why():
                    if s.get("activity") == "mcp_call" and s["inputs"]["server"] in cat.PLANNED}
         device = [s for s in compiled["steps"] if s.get("activity") == "edge_dispatch"
                   and not s["inputs"].get("recording_id")]
-        assert wf["status"] == ("published" if wf_id in ("wf_ams_inc_09_1", "wf_ams_inc_02_3")
-                                else "tested"), wf_id
+        assert wf["status"] == ("published" if wf_id in (
+            "wf_ams_inc_09_1", "wf_ams_inc_02_1", "wf_ams_inc_02_2", "wf_ams_inc_02_3") else "tested"), wf_id
         if wf_id in ("wf_ams_inc_02_1", "wf_ams_inc_02_2", "wf_ams_inc_02_3"):
             # spec ams-inc-02-3-aegis: it reads the aegis servers only (no planned server, no device
             # step). AD-12 kept it 'tested' so that publishing from the pack would not widen the inputs of
             # every published target; AD-22 (#2053, mentor approve) publishes it WITHOUT widening: the
             # dispatcher does not pass product_ref, 02.3 reads it from the ticket (on_handoff).
-            # spec ams-inc-02-1-aegis AD-5: 02.1 reads the aegis servers only and stays 'tested'.
-            # spec ams-inc-02-2-aegis (#2389): 02.2 likewise (aegis + jira-files), 'tested' until CI delivery.
+            # spec ams-inc-02-1-aegis AD-5 (draft 6, #2321 T-9): 02.1 reads the aegis servers only and is published.
+            # spec ams-inc-02-2-aegis (#2389): 02.2 likewise (aegis + jira-files); AD-24 published it
+            # (2026-11-25), AD-29 paused it at 1.2.7, and AD-30 (owner 2026-11-30, item 69) republishes
+            # 1.2.8 after fixing Rules 1–5 and verifying on 6 real CI SKUs across 6 categories.
             assert not planned and not device
             continue
         assert bool(planned or device) == (wf["status"] == "tested"), wf_id
@@ -205,7 +210,11 @@ def test_installs_as_tested_and_publishes_only_once_bound(db, pg_conn, vault):
 
     install_libraries(("library-rsa", "library-pos", "library-reconcile", "library-rules",
                        "library-workflow", "library-table", "library-cms", "library-omni",
-                       "library-promotion", "library-fptshop-web", "library-facebook"))
+                       "library-promotion", "library-fptshop-web", "library-facebook",
+                       "library-atlassian-aegis", "library-ict-product", "library-ict-sales",
+                       "library-ict-pim-portal", "library-text", "library-report"))
+    # #2321: the seed refuses a published workflow whose skills are not in the tenant library
+    # (INC-02.1 / 02.2 / 02.3: jira ticket read, product / PIM / promotion / order / payment reads, OCR, evidence)
     pack = _pack()
     owner = pack["worker"]["owner_sub"]
     assert seed_cli(["--pack", PACK_ID]) == 0  # the canonical install path
@@ -216,6 +225,11 @@ def test_installs_as_tested_and_publishes_only_once_bound(db, pg_conn, vault):
     for wf in pack["workflows"]:
         for tenant in pack_v2.workflow_scope(pack, wf["id"]):
             wf_id = pack_v2.instance_id(wf["id"], tenant, True)
+            if wf["id"] in SEED_PUBLISHED:
+                # aegis-only workflows: at seed time the test's servers carry no header names yet, so the
+                # credential gate finds nothing missing and the seed publishes them (#2321, EKS 2026-11-27).
+                assert workflow_row(pg_conn, wf_id)["status"] == "published", wf_id
+                continue
             assert workflow_row(pg_conn, wf_id)["status"] == "tested", wf_id
             if wf["status"] != "published":
                 continue

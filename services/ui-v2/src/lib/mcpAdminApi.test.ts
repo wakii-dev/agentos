@@ -83,6 +83,7 @@ const LABEL_KEYS: Record<keyof McpToolLabelUpdate, true> = {
 const EFFECTS_VALUES: Record<McpEffects, true> = { read: true, write: true };
 const TOKEN_STRATEGY_VALUES: Record<McpTokenStrategy, true> = {
   user: true, client_credentials: true, skill_owner_secret: true, runner_pat: true, approver_pat: true,
+  item_actor_pat: true, item_actor_sso: true,
 };
 const LABEL_SOURCE_VALUES: Record<McpLabelSource, true> = {
   seed: true, annotation: true, default: true, admin: true,

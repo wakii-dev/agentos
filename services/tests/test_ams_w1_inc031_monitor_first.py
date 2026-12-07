@@ -237,7 +237,7 @@ def test_the_image_reaches_the_completeness_step_from_an_always_run_step():
                  and r["field"] == "image")
     assert (image["source"], image["ask"]) == ("image_attachment", REASON)
     facts = steps["s03_evaluator"]["inputs"]["facts"][0]
-    assert facts["missing_fields"] == "${s03r_required.rows_derived.0.missing_text || ''}"
+    assert facts["missing_fields"] == "${s03r_required_values.rows_derived.0.missing_text}"
     # the route is the deterministic one (code OR keyword rule), the same as s07c's target
     assert facts["route_workflow"] == "${s07b_route.rows_mapped.0.workflow_id || ''}"
 
@@ -330,8 +330,7 @@ def test_a_monitor_and_no_image_asks_back_as_the_monitor_and_does_not_route(lint
     verdict = _verdict(lint_ctx, route_workflow=INC031, missing_fields=missing)
     assert verdict["blocked"] == 1 and verdict["by_check"]["missing_fields"] == 1
     ask = _ask_row(verdict)
-    assert ask["body"].startswith("[~nvmau02] AMS đã tiếp nhận ticket TADS-1.")
-    assert REASON in ask["body"] and ask["posted_before"] == 0
+    assert ask["body"] == "" and ask["posted_before"] == 0
     assert ask["monitor_email"] == "mon@example.com"
     steps = _steps()
     assert steps["s05_jira_add_comment"]["for_each"]["actor_from"] == "${item.monitor_email}"

@@ -39,6 +39,82 @@ logger = logging.getLogger(__name__)
 TABLE_BLOCKS = "ticket_scan_blocks"
 TABLE_FAILURES = "auto_run_failures"
 TABLE_HELD = "run_held_writes"
+RESOLVED_NOTE = "Chạy lại thành công"
+RERUN_STILL_FAILING_NOTE = "Chạy lại vẫn chưa qua"
+RERUN_ANCESTOR_LIMIT = 32
+RERUN_MATCH_ORDER_SQL = "match_depth ASC, waiting_id DESC"
+
+# Shared by the live writer and the backfill. The outer candidate supplies run_id and tenant_id.
+RERUN_ANCESTORS_SQL = """
+    WITH RECURSIVE ancestors (run_id, parent_run_id, depth) AS (
+        SELECT r.run_id, r.parent_run_id, 0 FROM runs r
+        WHERE r.run_id = candidate.run_id AND r.tenant_id = candidate.tenant_id
+        UNION ALL
+        SELECT r.run_id, r.parent_run_id, a.depth + 1 FROM ancestors a
+        JOIN runs r ON r.run_id = a.parent_run_id AND r.tenant_id = candidate.tenant_id
+        WHERE a.depth < %s
+    )
+    SELECT run_id, min(depth) AS match_depth FROM ancestors GROUP BY run_id
+"""
+
+# The earliest failure is the successor, even if it has since been closed or rerun.
+# Walk the selected links so a whole legacy chain gets its counts in the first pass.
+_BACKFILL_RERUNS_SQL = f"""
+    WITH RECURSIVE waiting AS (
+        SELECT w.id, w.tenant_id, w.item_key, w.source_ref, w.closed_at, w.rerun_run_id,
+               w.rerun_count, r.status AS outcome
+        FROM {TABLE_FAILURES} w
+        JOIN runs r ON r.run_id = w.rerun_run_id AND r.tenant_id = w.tenant_id
+        WHERE w.status = %s AND r.status = ANY(%s)
+    ), first_failures AS (
+        SELECT w.id AS waiting_id, successor.id AS successor_id, successor.rerun_of_id,
+               successor.match_depth
+        FROM waiting w
+        CROSS JOIN LATERAL (
+            SELECT candidate.id, candidate.rerun_of_id, ancestor.match_depth
+            FROM {TABLE_FAILURES} candidate
+            JOIN LATERAL ({RERUN_ANCESTORS_SQL}) ancestor ON ancestor.run_id = w.rerun_run_id
+            WHERE candidate.tenant_id = w.tenant_id AND candidate.item_key = w.item_key
+              AND candidate.source_ref = w.source_ref AND candidate.created_at > w.closed_at
+              AND candidate.id <> w.id
+            ORDER BY candidate.created_at, candidate.id
+            LIMIT 1
+        ) successor
+    ), edges AS (
+        -- Rank even already-linked successors, so a second pass leaves losing waiters alone.
+        SELECT waiting_id, successor_id FROM (
+            SELECT f.*, row_number() OVER (
+                PARTITION BY successor_id ORDER BY {RERUN_MATCH_ORDER_SQL}
+            ) AS rank
+            FROM first_failures f
+        ) f
+        WHERE rank = 1 AND rerun_of_id IS NULL
+    ), links (waiting_id, successor_id, rerun_count) AS (
+        SELECT e.waiting_id, e.successor_id, w.rerun_count + 1
+        FROM edges e JOIN waiting w ON w.id = e.waiting_id
+        WHERE NOT EXISTS (SELECT 1 FROM edges parent WHERE parent.successor_id = e.waiting_id)
+        UNION ALL
+        SELECT e.waiting_id, e.successor_id, l.rerun_count + 1
+        FROM links l JOIN edges e ON e.waiting_id = l.successor_id
+    ), closed_rows AS (
+        SELECT waiting_id AS id, FALSE AS passed FROM links
+        UNION ALL
+        SELECT w.id, w.outcome = ANY(%s) FROM waiting w
+        WHERE NOT EXISTS (SELECT 1 FROM first_failures f WHERE f.waiting_id = w.id)
+    ), closing AS (
+        SELECT c.id, reason.status, reason.note
+        FROM closed_rows c
+        JOIN (VALUES (FALSE, %s::text, %s::text), (TRUE, %s::text, %s::text))
+            AS reason(passed, status, note) USING (passed)
+    )
+    UPDATE {TABLE_FAILURES} f
+    SET status = COALESCE(c.status, f.status),
+        close_note = COALESCE(c.note, f.close_note),
+        rerun_of_id = COALESCE(l.waiting_id, f.rerun_of_id),
+        rerun_count = COALESCE(l.rerun_count, f.rerun_count)
+    FROM closing c FULL JOIN links l ON l.successor_id = c.id
+    WHERE f.id = COALESCE(c.id, l.successor_id)
+"""
 
 
 def statements() -> tuple[str, ...]:
@@ -98,6 +174,14 @@ def statements() -> tuple[str, ...]:
         f"{TABLE_FAILURES} (tenant_id, item_key, source_ref) WHERE status = 'open'",
         f"CREATE INDEX IF NOT EXISTS idx_auto_run_failures_tenant_status ON "
         f"{TABLE_FAILURES} (tenant_id, status, created_at DESC)",
+        # GitLab #2489 (spec ams-needs-review-queue D-2): a system fault, or a stop the pack
+        # declared as "the AI was not sure" (``degrade_when_skipped`` ``review``).
+        f"ALTER TABLE {TABLE_FAILURES} ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL "
+        f"DEFAULT 'system' {_chk(TABLE_FAILURES, 'kind')}",
+        f"ALTER TABLE {TABLE_FAILURES} ADD COLUMN IF NOT EXISTS rerun_of_id BIGINT "
+        f"REFERENCES {TABLE_FAILURES}(id)",
+        f"ALTER TABLE {TABLE_FAILURES} ADD COLUMN IF NOT EXISTS rerun_count INTEGER "
+        "NOT NULL DEFAULT 0",
         # The ledger side of R-3: the hub's error CODE and "this read was declared degrade".
         "ALTER TABLE tool_invocations ADD COLUMN IF NOT EXISTS error_code TEXT",
         "ALTER TABLE tool_invocations ADD COLUMN IF NOT EXISTS degraded "
@@ -126,11 +210,19 @@ def statements() -> tuple[str, ...]:
 
 
 def apply_postgres(conn) -> None:
-    """Apply the three tables, their indexes, the ledger columns and the tenant policies."""
+    """Apply the schema and close legacy waiting rows with a known rerun outcome."""
+    from ..store import _RUN_TERMINAL_STATUSES
+
     sqls = statements()
     with conn.cursor() as cur:
         for sql in sqls:
             cur.execute(sql)
+        cur.execute(
+            _BACKFILL_RERUNS_SQL,
+            ("rerun_requested", list(_RUN_TERMINAL_STATUSES), RERUN_ANCESTOR_LIMIT,
+             ["succeeded", "degraded"], "superseded", RERUN_STILL_FAILING_NOTE,
+             "resolved_rerun", RESOLVED_NOTE),
+        )
     conn.commit()
     logger.info("approvals_ticket_guard schema applied (%d statements)", len(sqls))
 

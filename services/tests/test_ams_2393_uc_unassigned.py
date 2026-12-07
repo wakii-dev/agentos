@@ -28,6 +28,7 @@ W1_PACKS = ("ams-w1-ticket-coordination", "ams-w2-order-payment-investigation",
             "ams-w3-finance-reconciliation", "ams-w4-channel-integration-check")
 IDENTITY = {"pl": "PL1.2", "assignee_team": "ict", "assignee": "u12345", "labels": ["Data_Bravo"]}
 MODES = ("monitor_only", "fields_only", "assign_only", "transition_only")
+# off the conclusion lane (Monitor outside AMS / none); on the lane: test_ams_2477 (#2477)
 NOTE = "Kết luận này chưa giao PL/đội nên giữ nguyên trạng thái ticket"
 
 
@@ -159,8 +160,10 @@ def test_all_three_conclusion_tables_are_enumerated():
     # #2451: + INC-02.3's own table (#2422, 9965fa3c)
     assert {n for n, _, _ in ROWS} == {"ams_w2_conclusions", "ams_w3_conclusions",
                                        "ams_w4_conclusions", "ams_w4_inc_02_3_conclusions"}
+    # #2515: a PL that only classifies (pl_classify_only, INC-21.1 no-error rows: PL Data) names nobody
     unassigned = [(r["use_case"], r.get("conclusion")) for _, _, r in ROWS
-                  if not (r.get("pl") or r.get("team") or r.get("assignee") or r.get("labels"))]
+                  if not ((r.get("pl") and not r.get("pl_classify_only")) or r.get("team")
+                          or r.get("assignee") or r.get("labels"))]
     # #2451: INC-13.1 rows all carry label PayNT since #2433 (d189b5e3) ⇒ none is unassigned
     assert {u for u, _ in unassigned} >= {"INC-21.1", "INC-06.1", "SR-24.01"}
     assert "INC-13.1" not in {u for u, _ in unassigned}
@@ -252,4 +255,4 @@ def test_confirmed_input_documents_the_card_edit_caveat():
               if w["id"] == "wf_ams_w1_02")
     inp = next(i for i in wf["definition"]["inputs"] if i["name"] == "confirmed")
     assert "#2393" in inp["note"] and "PL sửa trên thẻ" in inp["note"]
-    assert wf["version"] == "1.43.1"  # #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2310: W1-02 1.39.0
+    assert wf["version"] == "1.58.1"  # #2535: W1-02 1.51.0 (issue_type_to, INC-21.1 Support Request); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0); #2474: W1-02 1.46.0 (lượt có ghi chú: chỉ s04_narrative); #2483: W1-02 1.44.2 (Start Date = ngày chuyển Confirm, chỉ lượt chuyển Confirm); #2477: W1-02 1.44.0 (kết luận không PL đi nhánh kết luận); #2454: W1-02 1.43.2 (reply_greeting); #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2310: W1-02 1.39.0

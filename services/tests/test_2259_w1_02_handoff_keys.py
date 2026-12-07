@@ -30,7 +30,7 @@ MIN_SKILL = (1, 2, 0)
 MIN_FINISHED = {"ams-w1-ticket-coordination.json": 2,
                 "ams-w2-order-payment-investigation.json": 21,
                 "ams-w3-finance-reconciliation.json": 6,
-                "ams-w4-channel-integration-check.json": 8}
+                "ams-w4-channel-integration-check.json": 7}  # 8→7: INC-06.1 moved W4→W2 (d6edbdce #2025)
 
 
 def _hand_offs(node, path: str = ""):
@@ -88,6 +88,9 @@ def test_every_handoff_into_w1_02_asks_for_a_single_card_with_business_keys():
         params = step["params"]
         keys = params.get("business_keys")
         inputs = params.get("handoff_inputs")
+        if step.get("id") == "s07r_refused_handoff" and params.get("handoff_inputs", {}).get("reply_only"):
+            # Reply-only refusal notifications do not create a reusable card.
+            continue
         if params.get("single_card") is not True:
             bad.append(f"{file}{where}: single_card is not true")
         elif not (isinstance(keys, list) and keys and all(isinstance(k, str) and k for k in keys)):

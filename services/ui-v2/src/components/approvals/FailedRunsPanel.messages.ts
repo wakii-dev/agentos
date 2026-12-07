@@ -11,11 +11,28 @@ import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 import { ApiError, isPermissionDenied, noPermissionMessage } from "@/lib/http";
 import { problemMessageOf } from "@/lib/approvalsApi";
 import type { FailedRunItem } from "@/lib/failedRunsApi";
+import { fmtNumber, intlLocale } from "@/lib/format";
 
 export const FAILED_MSG = defineMessages({
-  tab: { id: "work.approvals.failed.tab", defaultMessage: "Chạy lỗi", description: "Tên tab trên trang Phiếu duyệt: các lần chạy tự động của ticket bị lỗi hệ thống cần người xem và chạy lại" },
-  empty: { id: "work.approvals.failed.empty", defaultMessage: "Không có lượt chạy lỗi nào cần xử lý.", description: "Trống: tab Chạy lỗi không có dòng nào" },
-  emptyHint: { id: "work.approvals.failed.empty-hint", defaultMessage: "Khi một ticket tự động bị lỗi hệ thống, dòng lỗi hiện ở đây để anh chị xem và chạy lại.", description: "Gợi ý dưới thông báo trống của tab Chạy lỗi" },
+  tab: { id: "work.approvals.failed.tab", defaultMessage: "Cần xử lý", description: "Tên tab trên trang Phiếu duyệt: các lần chạy tự động của ticket cần người xem — bị lỗi hệ thống hoặc AI chưa chắc kết quả" },
+  empty: { id: "work.approvals.failed.empty", defaultMessage: "Không có lượt chạy nào cần xử lý.", description: "Trống: tab Cần xử lý không có dòng nào" },
+  emptyHint: { id: "work.approvals.failed.empty-hint", defaultMessage: "Khi một ticket tự động bị lỗi hệ thống hoặc AI chưa chắc kết quả, dòng đó hiện ở đây để anh chị xem và chạy lại.", description: "Gợi ý dưới thông báo trống của tab Cần xử lý" },
+  emptyFiltered: { id: "work.approvals.failed.empty-filtered", defaultMessage: "Không có dòng nào thuộc loại này.", description: "Trống: bộ lọc loại ở tab Cần xử lý không còn dòng nào" },
+  filterAria: { id: "work.approvals.failed.filter-aria", defaultMessage: "Lọc theo loại", description: "aria-label nhóm nút lọc loại dòng ở tab Cần xử lý" },
+  filterAll: { id: "work.approvals.failed.filter-all", defaultMessage: "Tất cả", description: "Nút lọc: hiện mọi dòng ở tab Cần xử lý" },
+  chipReview: { id: "work.approvals.failed.chip-review", defaultMessage: "AI chưa chắc", description: "Huy hiệu dòng mà quy trình tự dừng vì AI chưa chắc kết quả, cần người xem" },
+  summaryReview: { id: "work.approvals.failed.summary-review", defaultMessage: "Quy trình dừng chờ người xem: {phrase}.", description: "Câu tóm tắt dòng AI chưa chắc; {phrase} = lý do viết sẵn theo mã ca dừng" },
+  rvReadUnconfirmed: { id: "work.approvals.failed.rv-read-unconfirmed", defaultMessage: "chưa đọc chắc mã đơn hoặc số tiền trên ảnh", description: "Lý do của mã ca dừng read_unconfirmed" },
+  rvNoImage: { id: "work.approvals.failed.rv-no-image", defaultMessage: "ticket chưa có ảnh đính kèm", description: "Lý do của mã ca dừng no_image" },
+  rvTooManyImages: { id: "work.approvals.failed.rv-too-many-images", defaultMessage: "ticket có quá nhiều ảnh", description: "Lý do của mã ca dừng too_many_images" },
+  rvTooManyCodes: { id: "work.approvals.failed.rv-too-many-codes", defaultMessage: "ticket có quá nhiều mã đơn", description: "Lý do của mã ca dừng too_many_codes" },
+  rvTextTooLong: { id: "work.approvals.failed.rv-text-too-long", defaultMessage: "mô tả ticket quá dài", description: "Lý do của mã ca dừng text_too_long" },
+  rvLookupError: { id: "work.approvals.failed.rv-lookup-error", defaultMessage: "chưa tra được đơn trên hệ thống", description: "Lý do của mã ca dừng lookup_error" },
+  rvFetchFailed: { id: "work.approvals.failed.rv-fetch-failed", defaultMessage: "chưa tải hoặc đọc được ảnh đính kèm", description: "Lý do của mã ca dừng fetch_failed" },
+  rvNoResult: { id: "work.approvals.failed.rv-no-result", defaultMessage: "chưa có kết quả kiểm tra", description: "Lý do của mã ca dừng no_result" },
+  rvNoVoucher: { id: "work.approvals.failed.rv-no-voucher", defaultMessage: "chưa xác định được voucher của đơn", description: "Lý do của mã ca dừng no_voucher" },
+  rvUnknown: { id: "work.approvals.failed.rv-unknown", defaultMessage: "AI chưa chắc kết quả (mã {code})", description: "Lý do khi mã ca dừng chưa có câu riêng; {code} = mã" },
+  reviewHeading: { id: "work.approvals.failed.review-heading", defaultMessage: "Lý do AI chưa chắc", description: "Tiêu đề khối lý do trong hộp chi tiết của dòng AI chưa chắc" },
   listAria: { id: "work.approvals.failed.list-aria", defaultMessage: "Danh sách lần chạy lỗi", description: "aria-label danh sách các dòng ở tab Chạy lỗi" },
   loading: { id: "work.approvals.failed.loading", defaultMessage: "Đang tải các lượt chạy lỗi…", description: "Spinner khi tải tab Chạy lỗi" },
   ticketLink: { id: "work.approvals.failed.ticket-link", defaultMessage: "Mở ticket {key} trong tab mới", description: "aria-label liên kết mã ticket sang Jira; {key} = mã ticket" },
@@ -50,6 +67,11 @@ export const FAILED_MSG = defineMessages({
   rerun: { id: "work.approvals.failed.rerun", defaultMessage: "Chạy lại", description: "Nút chạy lại ngay lần chạy lỗi của ticket" },
   rerunAria: { id: "work.approvals.failed.rerun-aria", defaultMessage: "Chạy lại ticket {key}", description: "aria-label nút Chạy lại; {key} = mã ticket" },
   rerunDone: { id: "work.approvals.failed.rerun-done", defaultMessage: "Đã yêu cầu chạy lại ticket {key}. Nếu chạy lại vẫn lỗi, một dòng mới sẽ hiện ở tab này.", description: "Thông báo sau khi bấm Chạy lại thành công; {key} = mã ticket" },
+  rerunStillFailing: {
+    id: "work.approvals.failed.rerun-still-failing",
+    defaultMessage: "Đã chạy lại {count, plural, other {# lần}}{details, select, known { (gần nhất {at}, bởi {by})} other {}} — kết quả vẫn chưa qua",
+    description: "Thông tin lần chạy lại chưa qua. {count} = số lần liên tiếp, {at} = thời gian, {by} = người bấm",
+  },
   resolve: { id: "work.approvals.failed.resolve", defaultMessage: "Đã xử lý tay", description: "Nút đánh dấu một dòng lỗi đã được người xử lý ngoài hệ thống; cũng là nhãn trạng thái của dòng đã đóng kiểu này" },
   resolveAria: { id: "work.approvals.failed.resolve-aria", defaultMessage: "Đánh dấu ticket {key} đã xử lý tay", description: "aria-label nút Đã xử lý tay; {key} = mã ticket" },
   resolveConfirm: { id: "work.approvals.failed.resolve-confirm", defaultMessage: "Xác nhận đã xử lý", description: "Nút xác nhận trong hộp ghi chú Đã xử lý tay" },
@@ -132,11 +154,47 @@ const PHRASE_BY_CODE: Record<string, MessageDescriptor> = {
   auth: FAILED_MSG.phUnauthorized,
 };
 
+/** Mã ca dừng của pack (`degrade_when_skipped` `review`, #2489) → lý do viết sẵn. */
+const REVIEW_PHRASE: Record<string, MessageDescriptor> = {
+  read_unconfirmed: FAILED_MSG.rvReadUnconfirmed,
+  no_image: FAILED_MSG.rvNoImage,
+  too_many_images: FAILED_MSG.rvTooManyImages,
+  too_many_codes: FAILED_MSG.rvTooManyCodes,
+  text_too_long: FAILED_MSG.rvTextTooLong,
+  lookup_error: FAILED_MSG.rvLookupError,
+  fetch_failed: FAILED_MSG.rvFetchFailed,
+  no_result: FAILED_MSG.rvNoResult,
+  no_voucher: FAILED_MSG.rvNoVoucher,
+};
+
 /** Mã của một lần chạy lỗi không do công cụ (`auto_run_failure.RUN_FAILED`). */
 const RUN_FAILED = "run_failed";
 
+export function failedRunRerunOutcome({
+  rerun_count = 0, last_rerun_at, last_rerun_by,
+}: FailedRunItem): string | null {
+  if (rerun_count <= 0) return null;
+  const date = last_rerun_at ? new Date(last_rerun_at) : null;
+  let at = "";
+  if (date && !Number.isNaN(date.getTime())) {
+    const time = date.toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    const twoDigits = { minimumIntegerDigits: 2 };
+    at = `${time} ${fmtNumber(date.getDate(), twoDigits)}/${fmtNumber(date.getMonth() + 1, twoDigits)}`;
+  }
+  return t(FAILED_MSG.rerunStillFailing, {
+    count: rerun_count, details: at && last_rerun_by ? "known" : "other", at, by: last_rerun_by ?? "",
+  });
+}
+
 /** Câu tóm tắt 1 câu của một dòng lỗi, ghép từ MÃ (R-4: không chép câu của upstream). */
-export function failedRunSummary(item: Pick<FailedRunItem, "summary_code" | "summary_step" | "summary_tool">): string {
+export function failedRunSummary(
+  item: Pick<FailedRunItem, "summary_code" | "summary_step" | "summary_tool"> & Partial<Pick<FailedRunItem, "kind">>,
+): string {
+  if (item.kind === "needs_review") {
+    const known = REVIEW_PHRASE[item.summary_code];
+    const phrase = known ? t(known) : t(FAILED_MSG.rvUnknown, { code: item.summary_code });
+    return t(FAILED_MSG.summaryReview, { phrase });
+  }
   if (item.summary_code === RUN_FAILED) return t(FAILED_MSG.summaryRunFailed);
   const known = PHRASE_BY_CODE[item.summary_code];
   const phrase = known ? t(known) : t(FAILED_MSG.phUnknown, { code: item.summary_code });

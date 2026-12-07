@@ -23,7 +23,7 @@ def test_newer_version_waits_while_run_open_then_spawns(store, monkeypatch, tmp_
     _fake_search(monkeypatch, [V1, V2, V3])
     _mark(store, _poll(store, key, tmp_path))
     assert len(_runs(store)) == 1
-    _set_status(store, "waiting_approval")       # first run still open
+    _set_status(store, "awaiting_approval")      # first run still open (parked on HITL)
     held = _poll(store, key, tmp_path)
     assert held["items"] == [] and len(_runs(store)) == 1
     _set_status(store, "succeeded")              # terminal ⇒ the next version spawns

@@ -254,5 +254,5 @@ def test_the_run_api_refuses_what_the_form_cannot_pick(reads, inputs, reason):
 def test_the_run_route_passes_its_store_and_tenant_to_gate_3():
     from pathlib import Path
 
-    src = (Path(__file__).resolve().parents[1] / "api" / "routes_runs.py").read_text("utf-8")
+    src = (Path(__file__).resolve().parents[1] / "api" / "_run_start_flow.py").read_text("utf-8")
     assert "typed_inputs(_defn, req.inputs, store=store, tenant_id=_tid)" in src

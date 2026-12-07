@@ -22,7 +22,7 @@ from services.runtime.approval_ticket import TICKET_KEY_INPUTS, default_title
 
 PACKS = Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs"
 W1_PACK = PACKS / "ams-w1-ticket-coordination.json"
-MIN_AMS_APPROVAL_STEPS = 46  # measured 46 on 85118346, 49 on 8df5e280 (+ s05h, s06, s06m); >= so a new pack does not break the test
+MIN_AMS_APPROVAL_STEPS = 36  # W5 redesigns 42 → 36: SR-01.1 (#2724), SR-01.2 (#2746), SR-15.1 (#2655), SR-18.1 (#2652) dropped their notice / human-task cards; #2613: W7 SR-06.1 / 07.1 / 08.1 2 cards → 1 (one AMS card before the mail, no export), 45 → 42; #2465: SR-04.2 3 → 1 card (notice + person step dropped, one card before the write); measured 46 on 85118346, 49 on 8df5e280 (+ s05h, s06, s06m); >= so a new pack does not break the test
 
 #: AMS workflows with an approval step but NO ticket-key run input, by design.
 #: wf_ams_w1_03 is the scheduled stale-ticket scan (W1-03): it has no inputs; its card carries
@@ -79,7 +79,7 @@ def _forbidden_refs(title: str, jira_steps: set[str]) -> list[str]:
             if re.search(rf"(?<![\w.]){re.escape(sid)}\.summary\b", body):
                 bad.append(body)
     return bad
-def test_scan_covers_at_least_46_ams_approval_steps() -> None:
+def test_scan_covers_at_least_36_ams_approval_steps() -> None:
     count = len(_approvals())
     assert count >= MIN_AMS_APPROVAL_STEPS, f"only {count} AMS approval steps found"
 

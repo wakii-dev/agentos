@@ -46,12 +46,13 @@ def test_a_valid_v3_name_is_kept_and_distinct_v2_names_stay_distinct():
 
 
 def test_migrated_workers_load_into_the_registry_without_a_skip(env, monkeypatch):
-    _v2_worker(env, "report_portal_x", "Report Portal X Y")
+    # One word past MAX_WORDS (6 since bfed9a33, #1710), so the ETL still has to glue the rest.
+    _v2_worker(env, "report_portal_x", "Report Portal X Y Z W V")
     assert job.run(groups=("identity", "recordings")).body["verdict"]["ok"]
     with psycopg.connect(env["dest"]) as conn:
         name = conn.execute("SELECT display_name FROM workers WHERE worker_id = "
                             "'report_portal_x'").fetchone()[0]
-    assert name == "An Report Portal XY"
+    assert name == "An Report Portal X Y Z WV"
     monkeypatch.setenv("AGENTOS_DB_URL", env["dest"])
     registry = WorkerRegistry()
     registry.set_store(Store())

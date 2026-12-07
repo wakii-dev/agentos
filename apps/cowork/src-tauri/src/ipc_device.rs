@@ -670,6 +670,10 @@ pub async fn record_stop(
             crate::edge::observe("record_stop", &format!("failed:{reason}"));
             Err(IpcError::InvalidRequest(format!("record_failed:{reason}")))
         }
+        // A recording never waits for a code: the person is the one typing.
+        jobs::ExtensionOutcome::ManualInputRequired { .. } => Err(IpcError::InvalidRequest(
+            format!("record_failed:{}", jobs::MANUAL_INPUT_REQUIRED),
+        )),
         // A recording that comes back with no steps is a failure, not an empty
         // success: persisting it would create a skill that does nothing.
         jobs::ExtensionOutcome::Done { .. } | jobs::ExtensionOutcome::Captured { .. } => {

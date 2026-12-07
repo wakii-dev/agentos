@@ -177,6 +177,9 @@ def compute_numbers(steps: list[dict], definition: dict | None) -> dict[str, Any
             if report is not None:
                 counts = {"result_rows": int(report.get("row_count") or 0)}
                 break
+    from .run_result_tables import result_counts, summary_from_results
+    if not counts and summary_from_results(definition):  # opt-in (hr-07b AD-27)
+        counts = result_counts(steps, definition)
     rules: list[dict[str, Any]] = []
     for step in (definition or {}).get("steps") or []:
         if not isinstance(step, dict):

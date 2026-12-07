@@ -176,6 +176,115 @@ def test_attempt_left_reads_the_activitys_own_retry_policy(monkeypatch):
     assert rf._attempt_left() is False                      # no policy reported: MCP default (3)
 
 
+# ── pure: fault clearance by a later succeeded OR business answer ──────────────
+
+def _ts(seconds: int):
+    from datetime import datetime, timedelta, timezone
+
+    return datetime(2026, 11, 30, 16, 0, 0, tzinfo=timezone.utc) + timedelta(seconds=seconds)
+
+
+def _mem_row(step_id, *, status="failed", reason="auth", code="session_expired",
+             server="lc-rsa-order-read", tool="getOrderHistory",
+             started=0, finished=0, degraded=False):
+    return {
+        "step_id": step_id, "server_key": server, "tool_name": tool, "status": status,
+        "error_reason": reason if status == "failed" else None,
+        "error_code": code if status == "failed" else None,
+        "identity_sub": None, "degraded": degraded,
+        "started_at": _ts(started),
+        "finished_at": None if finished is None else _ts(finished),
+    }
+
+
+class _MemStore:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def _fetchall(self, conn, sql, params):
+        return list(self._rows)
+
+
+@pytest.mark.parametrize("reason,code", [
+    ("not_permitted", None),                                 # CI TADS-67881 run_308cb97bf6c94102
+    ("http", "not_found"),
+    ("http", "upstream_forbidden"),
+    ("http", "forbidden"),
+    ("schema", "invalid_arguments"),
+    ("http", "conflict"),
+])
+def test_a_later_business_answer_clears_an_earlier_session_expired_fault(reason, code):
+    """After awaiting_login re-login, RSA returning 403/404 (BUSINESS) proves the session
+    worked and must clear the stale session_expired attempt of the same step/tool."""
+    rows = [
+        _mem_row("s01a_get_order_history[0]", reason="auth", code="session_expired",
+                 started=-60, finished=-60),
+        _mem_row("s01a_get_order_history[0]", reason=reason, code=code,
+                 started=240, finished=240),
+    ]
+    assert rf.system_faults(_MemStore(rows), None, RUN, tenant_id=TENANT, final_only=True) == []
+    assert rf.system_faults(_MemStore(rows), None, RUN, tenant_id=TENANT) == []
+
+
+def test_a_pending_failed_row_is_cleared_by_a_later_business_answer():
+    rows = [
+        _mem_row("s01a[0]", reason="auth", code="session_expired", started=-30, finished=None),
+        _mem_row("s01a[0]", reason="not_permitted", code=None, started=-10, finished=-5),
+    ]
+    assert rf.system_faults(_MemStore(rows), None, RUN, tenant_id=TENANT) == []
+
+
+def test_business_clearance_guards_do_not_widen():
+    # 1. non-business code overrides reason=not_permitted (classify == NEEDS_PERSON)
+    rows_code_wins = [
+        _mem_row("s01a[0]", reason="auth", code="session_expired", started=-30, finished=-30),
+        _mem_row("s01a[0]", reason="not_permitted", code="session_expired",
+                 started=-10, finished=-10),
+    ]
+    assert len(rf._select_faults(rows_code_wins, final_only=True)) == 2
+
+    # 2. older business answer does not clear a newer session_expired
+    rows_older = [
+        _mem_row("s01a[0]", reason="not_permitted", code=None, started=-30, finished=-30),
+        _mem_row("s01a[0]", reason="auth", code="session_expired", started=-10, finished=-10),
+    ]
+    assert [f.code for f in rf._select_faults(rows_older, final_only=True)] == ["session_expired"]
+
+    # 3. unfinished business row (finished_at=None) does not clear
+    rows_open = [
+        _mem_row("s01a[0]", reason="auth", code="session_expired", started=-30, finished=-30),
+        _mem_row("s01a[0]", reason="not_permitted", code=None, started=-10, finished=None),
+    ]
+    assert [f.code for f in rf._select_faults(rows_open, final_only=True)] == ["session_expired"]
+
+    # 4. sibling for_each item or other tool/server does not clear
+    rows_sibling = [
+        _mem_row("s01a[0]", reason="auth", code="session_expired", started=-30, finished=-30),
+        _mem_row("s01a[1]", reason="not_permitted", code=None, started=-10, finished=-10),
+        _mem_row("s01a[0]", tool="other", reason="not_permitted", code=None,
+                 started=-10, finished=-10),
+        _mem_row("s01a[0]", server="other", reason="not_permitted", code=None,
+                 started=-10, finished=-10),
+    ]
+    assert [f.step_id for f in rf._select_faults(rows_sibling, final_only=True)] == ["s01a[0]"]
+
+    # 5. NULL step_id is never cleared by another NULL step_id row
+    rows_null = [
+        _mem_row(None, reason="auth", code="session_expired", started=-30, finished=-30),
+        _mem_row(None, reason="not_permitted", code=None, started=-10, finished=-10),
+    ]
+    assert [f.step_id for f in rf._select_faults(rows_null, exclude_step="zzz")] == [""]
+
+    # 6. degraded system fault does not clear an earlier non-degraded fault
+    rows_degraded = [
+        _mem_row("s01a[0]", reason="auth", code="session_expired", started=-30, finished=-30),
+        _mem_row("s01a[0]", reason="http", code="upstream_timeout", started=-10, finished=-10,
+                 degraded=True),
+    ]
+    assert [f.code for f in rf._select_faults(rows_degraded, final_only=True)] == [
+        "session_expired"]
+
+
 # ── PG: the ledger source ────────────────────────────────────────────────────
 
 def _ledger(store, run_id, step_id, *, status="failed", reason="schema", code=None,

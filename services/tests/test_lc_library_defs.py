@@ -140,7 +140,7 @@ def test_the_pack_ships_exactly_the_three_reads_shared_like_every_library():
     the 1.5.0 one (SR-22.3 bản sửa 2 — pinned in ``test_lc_order_invoice_buyer_library_defs.py``),
     then the 1.7.0 ones (spec ams-sr-24-01 — pinned in ``test_lc_inventory_booking_library_defs.py``)."""
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.8.0"  # 1.8.0 = INC-06.1 shipment booking read (#2025); 1.6.0 = SR-22.2 promotion reads; 1.7.0 = SR-24.01 stock + booking reads
+    assert pack["pack_version"] == "1.15.0"  # 1.12.0 = INC-24.1 assignment tickets read (#2536); 1.11.0 = INC-24.1 order-history ecom keys (#2536); 1.10.0 = INC-06.1 carrier read (#2499); 1.9.0 = SR-04.2 family reads + write (#2465); 1.8.0 = INC-06.1 shipment booking read (#2025); 1.6.0 = SR-22.2 promotion reads; 1.7.0 = SR-24.01 stock + booking reads
     assert pack["deployment"] == {"kind": "ho_shared", "tenants": ["fptshop", "long_chau"]}
     assert [(e["skill_id"], e["version"])
             for e in pack["skills"]][:len(ENTRY_KEYS)] == ENTRY_KEYS
@@ -246,7 +246,7 @@ def _field_names(node):
 
 
 def _canned(tool: dict) -> list[dict]:
-    return [*tool["fixtures"].values(), *tool["fixture_overrides"].values()]
+    return [a for a in [*tool["fixtures"].values(), *tool["fixture_overrides"].values()] if "$tool_error" not in a]
 
 
 def _history_tool() -> dict:
@@ -307,8 +307,13 @@ def test_every_canned_history_answer_carries_the_four_new_keys():
     """The hub refuses an answer outside the contract; a record without the keys would hide
     the field from the contract trial and from a consumer's golden."""
     tool = _history_tool()
-    assert all(set(HISTORY_NEW_KEYS) <= set(answer) for answer in _canned(tool))
+    # The upstream returns an empty object when the payment history is missing.
+    assert {key for key, answer in tool["fixture_overrides"].items() if answer == {}} == {
+        "PC-MOCK-1111"}
     for answer in _canned(tool):
+        if answer == {}:
+            continue
+        assert set(HISTORY_NEW_KEYS) <= answer.keys()
         assert isinstance(answer["qr"], list)
         assert isinstance(answer["eWallets"], list) and isinstance(answer["eWalletsOnline"], list)
         assert answer["payoo"] is None or isinstance(answer["payoo"], dict)

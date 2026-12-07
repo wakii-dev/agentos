@@ -162,3 +162,16 @@ def doubles(monkeypatch, workflow: str) -> dict:
 
     monkeypatch.setattr(_ref_document, "read_document", _read_document)
     return {"model": _model}
+
+
+#: Workflows that hand off only an evidence file named `<name>-(check|evidence)-run_<16 hex>.png` (s03d evidence_pattern).
+PLATFORM_RUN_ID = {"wf_ams_sr_23_1", "wf_ams_sr_23_3", "wf_ams_sr_02_1_vac", "wf_ams_sr_02_2_vac"}
+
+
+def platform_run_ids(workflow: str):
+    """A production-shaped run id for those workflows; every other golden expects the fake engine's own ids."""
+    import contextlib
+
+    from services.tests.test_ams_2126_sr231_pack import _platform_evidence_filenames
+
+    return _platform_evidence_filenames() if workflow in PLATFORM_RUN_ID else contextlib.nullcontext()

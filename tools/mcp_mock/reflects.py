@@ -6,13 +6,14 @@ AFTER the write)::
 
     "reflects": [{"write": "<server>.<tool>",
                   "match": {"<read argument>": "<write argument>", …},
-                  "append": {"<list field of the answer>": <value template>}}]
+                  "append": {"<list field of the answer>": <value template>},
+                  "set": {"<non-list field of the answer>": <value template>}}]
 
 Every write of ``write`` made under the SAME run (``X-AgentOS-Run``) whose arguments equal
 the read's on every ``match`` pair appends the template — ``${<write argument>}`` filled
 from that write's arguments, a string or an object — to the named list field of the answer
 (once; an answer that is a bare JSON array, the aegis list shape, names its list ``items``,
-the hub's name for it). Applied on top of whatever base answer was chosen (mode / record /
+the hub's name for it); ``set`` replaces a non-list field with the filled template (a status the write changes, #2465) — at least one of the two. Applied on top of whatever base answer was chosen (mode / record /
 override / default). No run on the call ⇒ nothing is reflected.
 
 A WRITE tool may declare fixture modes (:data:`UNREFLECTED_MODES_KEY`) under which the write
@@ -40,7 +41,7 @@ from .contract import REFLECTS_KEY, UNREFLECTED_MODES_KEY, tool_error_text
 #: grow without end.
 _RUN_WRITES: dict[str, list[dict[str, Any]]] = {}
 _MAX_RUNS = 2000
-_TEMPLATE_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+_TEMPLATE_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)\}")
 
 
 def remember_write(run_id: str, qualified_tool: str, arguments: dict[str, Any] | None) -> None:
@@ -90,9 +91,27 @@ def _fill(template: Any, arguments: dict[str, Any]) -> Any:
 
 
 def _argument(name: str, arguments: dict[str, Any]) -> Any:
-    if name not in arguments:
-        raise MockFixtureError(f"{REFLECTS_KEY}: the write carries no argument {name!r}")
-    return arguments[name]
+    """``name`` is an argument of the write, or a dotted path into an object argument
+    (``changes.tcqg_code``, #2724); a missing key (a present null is fine) fails loud."""
+    value: Any = arguments
+    for part in name.split("."):
+        if not isinstance(value, dict) or part not in value:
+            raise MockFixtureError(f"{REFLECTS_KEY}: the write carries no argument {name!r}")
+        value = value[part]
+    return value
+
+
+def _carries(template: Any, arguments: dict[str, Any]) -> bool:
+    """Does the write carry every argument / dotted key the ``set`` template reads? A write that does not
+    mention the field (``changes`` without ``tcqg_code``) leaves it as it was; a present null is a value
+    (#2724). A name that is no argument of the tool at all is caught by :func:`check_reflect_targets`."""
+    for name in _TEMPLATE_RE.findall(json.dumps(template, ensure_ascii=False)):
+        value: Any = arguments
+        for part in name.split("."):
+            if not isinstance(value, dict) or part not in value:
+                return False
+            value = value[part]
+    return True
 
 
 def apply_reflects(entry: dict[str, Any], arguments: dict[str, Any], output: Any,
@@ -109,7 +128,10 @@ def apply_reflects(entry: dict[str, Any], arguments: dict[str, Any], output: Any
             if any(str(arguments.get(mine)) != str(write["arguments"].get(theirs))
                    for mine, theirs in decl["match"].items()):
                 continue
-            for field, template in decl["append"].items():
+            for field, template in (decl.get("set") or {}).items():  # #2465: a changed field
+                if isinstance(output, dict) and _carries(template, write["arguments"]):
+                    output[field] = _fill(template, write["arguments"])
+            for field, template in (decl.get("append") or {}).items():
                 value = _fill(template, write["arguments"])
                 if isinstance(output, list):  # a bare-array answer: its one list
                     target = output
@@ -149,8 +171,9 @@ def check_reflect_targets(server_key: str) -> None:
             if other.get("effects") != "write":
                 raise MockFixtureError(f"{where}: {decl['write']} is not a write tool")
             inputs = set((other.get("input_schema") or {}).get("properties") or {})
-            used = set(decl["match"].values()) | set(
-                _TEMPLATE_RE.findall(json.dumps(decl["append"], ensure_ascii=False)))
+            used = set(decl["match"].values()) | {  # a dotted path names its root argument
+                name.split(".")[0] for name in _TEMPLATE_RE.findall(
+                    json.dumps([decl.get("append"), decl.get("set")], ensure_ascii=False))}
             unknown = sorted(used - inputs)
             if unknown:
                 raise MockFixtureError(f"{where}: {unknown} are not arguments of "

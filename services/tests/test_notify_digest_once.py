@@ -65,7 +65,8 @@ def env(monkeypatch):
     state: dict[str, Any] = {"sends": [], "outcomes": [], "ledger": {}, "once": {},
                              "metrics": [], "last_attempt": True}
 
-    def send_text(recipients, text, *, tenant_id=None, trace_id="", channel="fptchat"):
+    def send_text(recipients, text, *, tenant_id=None, trace_id="", channel="fptchat",
+                  bot_token=None):  # d873a989 (#2319): the step's own FChat bot
         state["sends"].append({"to": list(recipients), "text": text, "trace": trace_id})
         outcome = state["outcomes"].pop(0) if state["outcomes"] else "sent"
         return service.NotificationResult(

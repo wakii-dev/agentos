@@ -6,6 +6,7 @@ import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
   loading: { id: "shell.ui.loading", defaultMessage: "Đang tải…", description: "Chữ mặc định của Spinner khi không truyền label" },
+  retry: { id: "shell.ui.retry", defaultMessage: "Thử lại", description: "Nút tải lại trong ErrorNote khi caller truyền onRetry" },
   required: { id: "shell.ui.required", defaultMessage: "(bắt buộc)", description: "Chữ chỉ cho trình đọc màn hình sau nhãn ô bắt buộc" },
 });
 
@@ -13,11 +14,11 @@ export function Button({
   variant = "primary", className, children, style, ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "danger" }) {
   const base =
-    "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold transition duration-200 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+    "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold transition duration-200 enabled:active:scale-[0.98] disabled:pointer-events-none disabled:bg-none disabled:bg-line-soft disabled:text-muted disabled:border-line disabled:shadow-none focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
   const variants = {
-    primary: "bg-gradient-ai text-on-ai glow-ai hover:-translate-y-px hover:glow-ai-strong",
-    ghost: "bg-card text-ink border border-line shadow-sm hover:bg-card-2 hover:border-accent/35",
-    danger: "bg-status-err-bg text-status-err hover:opacity-90",
+    primary: "bg-gradient-ai text-on-ai glow-ai enabled:hover:-translate-y-px enabled:hover:glow-ai-strong",
+    ghost: "bg-card text-ink border border-line shadow-sm enabled:hover:bg-card-2 enabled:hover:border-accent/35",
+    danger: "bg-status-err-bg text-status-err enabled:hover:opacity-90",
   } as const;
   return (
     <button className={cn(base, variants[variant], className)} style={style} {...props}>
@@ -121,10 +122,15 @@ export function PageHeader({ title, desc, actions, titleIsUserContent, descIsUse
   );
 }
 
-export function ErrorNote({ message }: { message: string }) {
+export function ErrorNote({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <div className="rounded-xl bg-status-err-bg px-4 py-3 text-sm text-status-err break-words [overflow-wrap:anywhere]" role="alert">
       {message}
+      {onRetry && (
+        <div className="mt-2">
+          <Button variant="ghost" type="button" onClick={onRetry}>{t(MSG.retry)}</Button>
+        </div>
+      )}
     </div>
   );
 }

@@ -769,6 +769,9 @@
             "fields",
             "advanced"
           ]
+        },
+        "auto_confirm": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1195,6 +1198,17 @@
                   ]
                 },
                 "description": "Aligned with columns; null = no declared label."
+              },
+              "column_sources": {
+                "type": "array",
+                "maxItems": 40,
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "description": "Aligned with columns, set by the server: \"page\" = read from a web page on the person's machine, null = other source. Absent = unknown."
               },
               "value_labels": {
                 "type": "object",

@@ -1,6 +1,6 @@
 [package]
 name = "cowork"
-version = "0.1.21"
+version = "1.0.2"
 edition = "2024"
 rust-version = "1.90"
 description = "RAI Cowork host — Tauri 2 shell. Owns login (PKCE), token custody, every call to the core, and the approval decision window."
@@ -12,6 +12,9 @@ publish = false
 # entry point.
 name = "cowork"
 path = "src/lib.rs"
+# `staticlib` is what Xcode links into the iOS app (`tauri ios build`); `rlib`
+# keeps `main.rs`, the tests and the desktop build linking the library as before.
+crate-type = ["staticlib", "rlib"]
 
 [[bin]]
 name = "cowork"
@@ -105,6 +108,15 @@ sha2 = "0.11.1"
 base64 = "0.23.1"
 rand = "0.10.3"
 url = "2.5.8"
+
+# iOS has no `keyring` v1 default store (keyring 4.2.0 `src/v1.rs`: the store is
+# set for macOS/Windows/*nix only, so `Entry::new` is `NoDefaultStore` on iOS).
+# There the host sets the Apple "protected data" store itself (`src/keychain.rs`);
+# the store crate refuses to build on iOS without `protected`. Same versions as
+# keyring 4.2.0 already resolves.
+[target.'cfg(target_os = "ios")'.dependencies]
+keyring-core = "1.0.1"
+apple-native-keyring-store = { version = "1.0.2", features = ["protected"] }
 
 # One app process per user: a `rai-cowork://` link opened while the app runs is
 # handed to the running instance instead of starting a second one (Windows and

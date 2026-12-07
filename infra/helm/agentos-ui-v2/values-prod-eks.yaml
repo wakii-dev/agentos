@@ -29,3 +29,7 @@ resources:   # devops-prod-requirements §9: ≤ 500m / 256Mi
     memory: 256Mi
 pdb:
   enabled: true
+# Link "Mở ticket trên Jira" trên phiếu duyệt (spec ams-approval-card-ticket-info R-11, OQ-10:
+# một Jira dùng chung). apiBase/wsBase vẫn trống (same-origin).
+endpoints:
+  jiraBrowseBase: "https://reqs.frt.vn"

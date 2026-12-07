@@ -419,10 +419,11 @@ def test_a_placeholder_added_to_the_table_is_dropped_without_an_expression_chang
 @pytest.mark.parametrize("status,is_open", [
     ("0. OPEN", True), ("8. Re-Open", True), ("1. Confirm", False), ("", False)])
 def test_the_open_group_gives_the_same_answer_as_before(status, is_open):
+    # #2494: owner 2026-11-26 keeps fields-only Open; preserve coverage on the non-fields lane.
     gate = _w1_01(status, AMS, assignee=AMS)["s08k_confirm_gate"]["rows_derived"][0]
     assert gate["status_open"] is is_open
     assert _ticket_state(status, AMS)["status_open"] is is_open
-    assert _w1_02_verdicts(_w1_02_vars(status), TRANSITIONS) == dict.fromkeys(TRANSITIONS,
+    assert _w1_02_verdicts(_w1_02_vars(status, fields_only=False), TRANSITIONS) == dict.fromkeys(TRANSITIONS,
                                                                                is_open)
     only = _w1_02_vars(status, transition_only=True)
     assert _w1_02_verdicts(only, CONFIRM_BRANCH) == dict.fromkeys(CONFIRM_BRANCH, is_open)
@@ -438,10 +439,10 @@ def test_a_status_added_to_the_open_table_moves_every_open_rule():
     assert _w1_01(status, AMS, tables=more)["s08k_confirm_gate"]["rows_derived"][0][
         "status_open"] is True
     assert _w1_01(status, AMS)["s08k_confirm_gate"]["rows_derived"][0]["status_open"] is False
-    # W1-02: the «1. Confirm» move and its skip reason
-    assert _w1_02_verdicts(_w1_02_vars(status, more), TRANSITIONS) == \
+    # #2494: owner 2026-11-26 keeps fields-only Open; check the non-fields Confirm rule here.
+    assert _w1_02_verdicts(_w1_02_vars(status, more, fields_only=False), TRANSITIONS) == \
         dict.fromkeys(TRANSITIONS, True)
-    held = _w1_02_vars(status)
+    held = _w1_02_vars(status, fields_only=False)
     assert _w1_02_verdicts(held, TRANSITIONS) == dict.fromkeys(TRANSITIONS, False)
     assert _skip_reasons(_steps(W1_02)["s07c_jira_transition"], held) == [
         NOT_OPEN.format(s=status)]

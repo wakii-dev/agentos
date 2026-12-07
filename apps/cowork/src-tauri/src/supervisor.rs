@@ -38,6 +38,7 @@ use tokio::sync::watch;
 use crate::channel::{self, Channel, Stop};
 use crate::contracts::EdgeJob;
 use crate::edge::{self, EdgeError};
+use crate::jobs;
 use crate::journal::{Journal, JournalError};
 use crate::runtime::{self, DeviceRuntime, JobReport};
 use crate::{HostState, MAIN_WINDOW};
@@ -200,6 +201,28 @@ fn notify(app: &tauri::AppHandle, text: &str, job_id: &str, reason: Option<&str>
             "reason": reason,
         }),
     );
+}
+
+/// A job the extension runs stopped for the person (a code the page asks for):
+/// mark it in the queue and tell them where to go. Only a job this host holds
+/// counts (the id comes from the extension), and the text is built from the
+/// queue's own record of it, never from the frame. The reason is not the degrade
+/// reason: the job is still RUNNING, so the window must not offer "Chạy lại".
+fn on_manual_input(app: &tauri::AppHandle, frame: &crate::native::ExtensionFrame) {
+    if frame.kind != "replay.event" || frame.str_field("state") != Some(jobs::MANUAL_INPUT_STATE) {
+        return;
+    }
+    let queue = app.state::<HostState>().device().queue().clone();
+    let Some(job_id) = frame.str_field("job_id") else {
+        return;
+    };
+    let Some((site, step)) = queue.describe(job_id) else {
+        return;
+    };
+    queue.set_waiting_for_person(job_id, true);
+    let text = jobs::waiting_notice(site.as_deref(), &step);
+    notify(app, &text, job_id, Some(jobs::MANUAL_INPUT_WAITING));
+    publish(app);
 }
 
 /// The app, as the channel loop sees it.
@@ -443,6 +466,7 @@ pub fn spawn_bridge(app: tauri::AppHandle) {
         if let Some(event) = progress.on_frame(frame) {
             let _ = emitter.emit_to(MAIN_WINDOW, crate::recording::RECORD_PROGRESS_EVENT, event);
         }
+        on_manual_input(&emitter, frame);
     }));
     // TD-0599: the status card's "tiện ích" line reads `bridge.is_connected()`,
     // so a connect/disconnect must republish the status the window listens to.

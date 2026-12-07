@@ -52,11 +52,11 @@ STEPS = ("s00a_jira_get_issue", "s00r_required_agent_comments", "s00r_required",
          "s03d_sku_facts", "s05a_detect", "s05b_conclusion", "s05c_conclusion_order",
          "s05d_sku_lines", "s05e_evidence", "s05f_ticket_text", "s05g_result", "s05h_handoff")
 #: spec §Design "Bảng kết luận → PL / đội": (priority, PL, team)
-CONCLUSIONS = {"need_info": (1, "", ""), "not_in_boom_data": (2, "Data", ""),
+CONCLUSIONS = {"need_info": (1, "Data", ""), "not_in_boom_data": (2, "Data", ""),
                "price_not_positive": (3, "Data", ""),
-               "print_config_suspect": (4, "ICT1", "be_rsa"), "no_masterdata": (5, "", ""),
-               "no_stock": (6, "", ""), "no_hotsale_promotion": (7, "", ""),
-               "boom_shown": (8, "", "")}
+               "print_config_suspect": (4, "ICT1", "be_rsa"), "no_masterdata": (5, "Data", ""),
+               "no_stock": (6, "Data", ""), "no_hotsale_promotion": (7, "Data", ""),
+               "boom_shown": (8, "Data", "")}
 FLAGS = ("lookup_ok", "need_info", "stock_ok", "in_boom", "price_def", "missing_count",
          "undefined_count", "defined_unexplained_count", "missing_hotsale", "print_symptom",
          "md_loaded")
@@ -124,7 +124,7 @@ def test_fptshop_only_published_and_generated_by_the_one_finish_path():
     pack = _pack()
     wf = _wf(pack)
     assert pack_v2.workflow_scope(pack, WF) == ["fptshop"]
-    assert (wf["status"], wf["version"]) == ("published", "1.6.5")
+    assert (wf["status"], wf["version"]) == ("published", "1.13.0")  # #2535: 1.13.0 (không lỗi ⇒ Support Request); #2518: 1.12.0 (dòng đội quyết định giao đội); #2406: 1.11.0 (lỗi tra theo loại); #2515: 1.10.0 (PL Data chỉ phân loại); #2513: 1.9.0; #2501: 1.7.1; #2498 / #2496: 1.7.0; #2472: 1.6.7 (ticket_note gọn)
     assert tuple(s["id"] for s in wf["definition"]["steps"]) == STEPS
     assert _wf(json.loads(finished_text(PACK_FILE[:-5]))) == wf  # never hand-edited
     assert set(wf["data_classes"]) == {"sales_data", "shop_master_data", "ticket_content",
@@ -561,7 +561,7 @@ def test_the_golden_covers_every_conclusion_and_the_spec_cases():
 def test_one_hand_over_to_w1_02_with_declared_inputs_and_the_spec_conclusions():
     hand = _step("s05h_handoff")
     assert hand["params"]["allowed_targets"] == ["wf_ams_w1_02"]
-    assert hand["skill_ref"] == {"skill_id": "workflow_handoff", "version": "1.1.0"}
+    assert hand["skill_ref"] == {"skill_id": "workflow_handoff", "version": "1.3.0"}
     w1 = json.loads((PACKS / "ams-w1-ticket-coordination.json").read_text(encoding="utf-8"))
     declared = {i["name"] for w in w1["workflows"] if w["id"] == "wf_ams_w1_02"
                 for i in w["definition"]["inputs"]}

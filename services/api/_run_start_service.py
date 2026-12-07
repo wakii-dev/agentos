@@ -139,18 +139,16 @@ def assert_may_run(store, wf_data: dict, principal) -> None:
 def pin_problem(exc: Exception, workflow_id: str):
     """The problem for a pin that failed before any run row exists: an unknown
     explicit version ⇒ 404; a draft whose write has no enforced approval in front of
-    it (mcp-enablement R-5, ``PublishRefused`` from the snapshot gate) ⇒ 422."""
+    it (mcp-enablement R-5) or a write fed by page/external data with no approval after
+    the read (``untrusted_write``, cowork-untrusted-page-content R-2) ⇒ 422."""
     from ..runtime.workflow_versions import PublishRefused
+    from ..runtime.workflow_versions.publish import pin_refusal_text
 
     if isinstance(exc, PublishRefused):
-        approval = exc.reason == "approval_required"
+        detail, resolution, resolution_en = pin_refusal_text(exc.reason)
         return workflow_problem(
-            "WORKFLOW_CONTRACT_INVALID",
-            detail=("Bước ghi vào hệ thống công ty phải có một bước duyệt đứng trước nó."
-                    if approval else "Một bước gọi công cụ của hệ thống công ty chưa hợp lệ."),
-            detail_en=str(exc),
-            resolution="Thêm bước duyệt trước bước ghi (hoặc đổi bước đó sang chỉ đọc).",
-            resolution_en="Add an approval step before the write step (or make it read-only).",
+            "WORKFLOW_CONTRACT_INVALID", detail=detail, detail_en=str(exc),
+            resolution=resolution, resolution_en=resolution_en,
             scope="workflow", resource_id=workflow_id)
     return workflow_problem(
         "WORKFLOW_NOT_FOUND",
@@ -235,7 +233,7 @@ def assert_input_date_ranges(inputs: dict | None, workflow_id: str) -> None:
 
 
 def assert_recording_params(store: Any, definition: dict, inputs: dict | None,
-                            tenant_id: str, *, workflow_id: str) -> dict:
+                            tenant_id: str, *, workflow_id: str, at=None) -> dict:
     """R-5: typed recording parameters are checked HERE, before any run row, by the one
     validator (``run_param_check``) ⇒ 422 ``CodedError`` (``param_invalid`` /
     ``param_missing``, ``loc = ["body", "inputs", key]``). Returns the run's parameter
@@ -248,7 +246,7 @@ def assert_recording_params(store: Any, definition: dict, inputs: dict | None,
 
     try:
         return run_start_clock(store, definition, inputs, tenant_id=tenant_id,
-                               workflow_id=workflow_id)
+                               workflow_id=workflow_id, at=at)  # at: re-run clock (D-3)
     except ScheduleZoneError as exc:
         raise HTTPException(422, [{"loc": ["body", "workflow_id"], "msg": str(exc),
                                    "type": "param_invalid", "key": None,
@@ -458,7 +456,7 @@ def build_run_inputs(
     worker_map: dict[str, str],
     *,
     execution_options: dict[str, bool],
-    param_clock: dict | None = None,
+    param_clock: dict | None = None, principal: Any = None,
 ) -> tuple[dict, dict]:
     """Return ``(run_inputs, record_inputs)``.
 
@@ -483,8 +481,9 @@ def build_run_inputs(
     retry or a re-run of this shift resolves "last month" exactly as it first did."""
     from ..runtime.run_param_check import PARAM_CLOCK_KEY
     from ..runtime.session_runner_gate import SERVER_OWNED_RUN_INPUT_KEYS as owned
-
+    from ..runtime.session_runner_gate import initiator_identity_inputs
     run_inputs = {k: v for k, v in inputs.items() if k not in owned and k != PARAM_CLOCK_KEY}
+    run_inputs.update(initiator_identity_inputs(principal))  # employee code, AD-22 hr-07-fptshop
     if param_clock:
         run_inputs[PARAM_CLOCK_KEY] = dict(param_clock)
     run_inputs["chain"] = tenant_id

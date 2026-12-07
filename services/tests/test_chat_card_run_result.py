@@ -38,6 +38,7 @@ def _table(**overrides) -> dict:
              "rows": [["paid", "Đơn đã thu đủ", 1500000]], "row_count": 1,
              "truncated": False,
              "column_labels": ["Kết quả kiểm", None, "Tổng"],
+             "column_sources": [None, "page", None],
              "value_labels": {"check_id": {"paid": "Đã thu đủ"}},
              "headline_column": "reason", "key_columns": ["total"]}
     table.update(overrides)
@@ -86,6 +87,8 @@ def test_results_validate_on_both_sides_and_stay_optional():
     lambda c: c["results"][0].update(columns=["c"] * (rr.CHAT_RESULT_MAX_COLUMNS + 1)),
     lambda c: c["results"][0].update(key_columns=["c"] * (rr.KEY_COLUMNS_MAX + 1)),
     lambda c: c["results"][0].update(column_labels=[1, None, None]),
+    lambda c: c["results"][0].update(column_sources=[1, None, None]),
+    lambda c: c["results"][0].update(column_sources="page"),
     lambda c: c["results"][0].update(headline_column=None),
     lambda c: c.update(results=[_table()] * (rr.CHAT_RESULT_MAX_TABLES + 1)),
     lambda c: c.update(results={"s1": _table()}),

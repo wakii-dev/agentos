@@ -1,0 +1,153 @@
+{
+  "server_key": "vac-person-lookup",
+  "display_name": "Long Châu — tra người tiêm chủng theo mã LCV",
+  "_comment": [
+    "aegis vac-person-lookup (kong-routes/apis/vac-rsa-be-v2-health, aegis MRs !463 and !477, merged into aegis main; !477 = merge commit 510416c4, 2026-12-03): ONE tool used here, getVaccinePersonByLcvId(lcvId), upstream RSA VAC GET /api/v1/customers/lcvid/{lcvId}. Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant lc ⇒ the call carries the caller's own SSO token (SR-18.1: the ticket Monitor's, item_actor_sso). Read only (L0). dataClass pii (person keys of a vaccination customer).",
+    "output_schema = the aegis response.select on main (aegis MR !477, merge commit 510416c4, 2026-12-03): {personId:data.id,lcvId:data.lcvId,customerId:data.customerId,isHost:data.isHost,isActive:data.isActive,lastSyncTcqg:data.lastSyncTcqg,nationalVaccineCode:data.nationalVaccineCode} = exactly these 7 keys (a test pins them). nationalVaccineCode is the code Bước 4.1 of spec ams-sr-18-1 compares with the ticket. The field name was checked in Swagger CI (GetPersonWithPersonAddressByLcvIdRes) and in Catalyst by the aegis crew. NOT yet called with a real employee token: verified_against stays null until the live check (spec ams-sr-18-1 T-8). Every field optional and nullable (GJSON multipath omits a missing field).",
+    "SYNTHETIC (PII-free), keyed by lcvId (the default answer is a complete person, like vac-order-read): LP900000000000000002 a person whose TCQG code is 790000000000001 (matches a ticket carrying both); LP900000000000000003 a person whose TCQG code is 790000000000099 (a ticket writing 790000000000003 mismatches); LP900000000000000004 a person with no TCQG code on RSA (nationalVaccineCode null: the workflow cannot compare); LP900000000000000008 not found (the REAL aegis answer, #2739: a tool error `call failed, status: 404` carrying the business code VaccineFamilyManagement:00404); LP900000000000000010 not found as an EMPTY answer ({}); LP900000000000000009 an upstream failure (500). LP900000000000000011 a person who is already inactive (isActive false; spec ams-sr-01-2, #2746)."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/vac-person-lookup",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getVaccinePersonByLcvId",
+      "description": "Tra một khách tiêm chủng Long Châu theo lcvId: mã LP… ghi trên ticket («Mã LC: LP» + 18 chữ số), như màn thông tin khách của RSA VAC. Trả personId, lcvId, customerId (null với thành viên gia đình không có khách lõi), isHost (chủ hộ), isActive, lastSyncTcqg (lần đồng bộ TCQG gần nhất, null là chưa đồng bộ) và nationalVaccineCode (mã tiêm chủng quốc gia 15 chữ số của người này, null là chưa có). Kết quả lỗi hoặc rỗng nghĩa là không tìm thấy người với mã này: báo lại, không kết luận gì về lịch sử tiêm. Không có tên, số điện thoại, ngày sinh, giấy tờ, địa chỉ hay người giám hộ. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "lcvId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "lcvId": {
+            "type": "string",
+            "description": "Mã LP… của khách trên ticket (lcvId), viết liền, không dấu cách"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "x-agentos-absent-on": [
+          404
+        ],
+        "properties": {
+          "personId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lcvId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "customerId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isHost": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "isActive": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "lastSyncTcqg": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nationalVaccineCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "personId": "p-0000",
+          "lcvId": "LP900000000000000000",
+          "customerId": "c-0000",
+          "isHost": true,
+          "isActive": true,
+          "lastSyncTcqg": null,
+          "nationalVaccineCode": "790000000000000"
+        }
+      },
+      "fixture_by_argument": "lcvId",
+      "fixture_overrides": {
+        "LP900000000000000002": {
+          "personId": "p-0002",
+          "lcvId": "LP900000000000000002",
+          "customerId": "c-0001",
+          "isHost": true,
+          "isActive": true,
+          "lastSyncTcqg": "2026-11-20T08:00:00Z",
+          "nationalVaccineCode": "790000000000001"
+        },
+        "LP900000000000000003": {
+          "personId": "p-0003",
+          "lcvId": "LP900000000000000003",
+          "customerId": "c-0003",
+          "isHost": true,
+          "isActive": true,
+          "lastSyncTcqg": null,
+          "nationalVaccineCode": "790000000000099"
+        },
+        "LP900000000000000004": {
+          "personId": "p-0004",
+          "lcvId": "LP900000000000000004",
+          "customerId": null,
+          "isHost": false,
+          "isActive": true,
+          "lastSyncTcqg": null,
+          "nationalVaccineCode": null
+        },
+        "LP900000000000000008": {
+          "$tool_error": "call failed, status: 404, response: {\"coreUrl\":\"http://vaccine-family.mock/api/v1/customers/lcvid/LP900000000000000008\",\"status\":404,\"error\":{\"code\":\"VaccineFamilyManagement:00404\",\"message\":\"Not found\"}}"
+        },
+        "LP900000000000000010": {},
+        "LP900000000000000011": {
+          "personId": "p-0011",
+          "lcvId": "LP900000000000000011",
+          "customerId": "c-0011",
+          "isHost": true,
+          "isActive": false,
+          "lastSyncTcqg": null,
+          "nationalVaccineCode": "790000000000011"
+        },
+        "LP900000000000000009": {
+          "$tool_error": "call failed, status: 500, response: {\"status\":500,\"error\":\"Internal Server Error\"}"
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

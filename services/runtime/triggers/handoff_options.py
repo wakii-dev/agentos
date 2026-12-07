@@ -13,6 +13,7 @@ OPTION_KEYS: tuple[str, ...] = (
     "allow_reentry",                  # #2373: continuation boundary
     "rerun_on_target_upgrade",        # #2379: a newer target re-runs a finished hand
     "rerun_limit_per_day",            # #2375: daily cap on automatic re-hands of an item
+    "on_no_handback",                 # #2517: what the child does when it hands nothing back
 )
 
 __all__ = ["OPTION_KEYS"]

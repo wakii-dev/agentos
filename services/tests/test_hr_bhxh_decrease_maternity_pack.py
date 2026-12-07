@@ -38,6 +38,9 @@ from services.tests.test_hr_bhxh_decrease_pack import (
 WF = "wf_hr_12b"
 NAME = "HR-12b - Giảm BHXH do nghỉ thai sản"
 SKILL = ("mcp_lc_inside_hr_get_maternity_leave_employees", "1.0.0")
+#: s01 as written: the tenant picks its Inside server (hr-12-fptshop-tenant R-3); SKILL
+#: is what long_chau binds it to.
+SOURCE = "mcp_${tenant.hr_maternity}_get_maternity_leave_employees"
 S01_A, S01 = "s01_list_resigned", "s01_list_maternity"
 ISO_DAY = "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
 
@@ -53,7 +56,7 @@ def _steps(wf_id: str = WF) -> dict[str, dict]:
 def test_the_workflow_is_hr_12b_in_the_same_pack_chat_only():
     wf = _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
-    assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == ("1.3.0", "published", WF)
+    assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == ("1.3.1", "published", WF)
     assert wf["triggers"] == [{"kind": "chat"}]
     assert wf["definition"]["form"] == {"columns": 2}  # consolidation R-9
     assert wf["source_ref"] == "docs/specs/hr-12b-bhxh-decrease-maternity.html"
@@ -65,7 +68,7 @@ def test_the_workflow_is_hr_12b_in_the_same_pack_chat_only():
 def test_health_data_is_declared_and_no_step_is_a_model():
     """R-6: maternity status is health data (Nghị định 13/2023)."""
     assert _wf()["data_classes"] == [*_wf(WF_A)["data_classes"], "health_data"]
-    compiled = compiled_definition(_pack(), WF)
+    compiled = compiled_definition(_pack(), WF, "long_chau")
     kinds = {op.get("kind") for s in compiled["steps"]
              for op in ((s.get("config") or {}).get("skill_spec") or {}).get("operations") or []}
     assert kinds and not kinds & MODEL_KINDS
@@ -90,9 +93,9 @@ def test_s01_reads_the_maternity_tool_with_the_run_window():
     from services.runtime.workforce_seed import load_pack
 
     step = _steps()[S01]
-    assert (step["skill_ref"]["skill_id"], step["skill_ref"]["version"]) == SKILL
+    assert step["skill_ref"] == {"skill_id": SOURCE, "version": SKILL[1]}  # bound per tenant
     assert step["params"] == {"from_date": "${from_date}", "to_date": "${to_date}"}
-    [call] = [s for s in compiled_definition(_pack(), WF)["steps"]
+    [call] = [s for s in compiled_definition(_pack(), WF, "long_chau")["steps"]
               if s.get("activity") == "mcp_call"]
     assert (call["inputs"]["server"], call["inputs"]["tool"], call["inputs"]["compiled_effects"]) \
         == (AEGIS, MATERNITY_TOOL, "read")
@@ -112,7 +115,7 @@ def _as_12b(steps_a: list[dict]) -> list[dict]:
     steps = {s["id"]: s for s in json.loads(text)}
     s01 = steps[S01]
     s01["title"] = "Lấy người nghỉ thai sản trong kỳ từ Inside"
-    s01["skill_ref"] = {"skill_id": SKILL[0], "version": SKILL[1]}
+    s01["skill_ref"] = {"skill_id": SOURCE, "version": SKILL[1]}
     derive = steps["s05_derive"]["params"]
     derive["column_formats"] = {("maternityLeaveDate" if k == "lastDay" else k): v
                                 for k, v in derive["column_formats"].items()}
@@ -157,9 +160,9 @@ def test_the_intents_do_not_overlap_in_either_direction():
 
 # ── offline: the golden on the fake engine (real ops, real mock contract) ────
 
-def test_12b_installs_only_into_long_chau():
+def test_12b_installs_into_both_tenants():
     from services.runtime.workforce_seed import pack_v2
-    assert pack_v2.workflow_scope(_pack(), WF) == ["long_chau"]
+    assert pack_v2.workflow_scope(_pack(), WF) == ["fptshop", "long_chau"]  # #2540 R-1
     assert pack_v2.workflow_scope(_pack(), WF_A) == list(WF_TENANTS)  # consolidation R-3
 
 

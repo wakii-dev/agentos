@@ -1,7 +1,7 @@
 """Stage S1c-route — cross-worker handoff (W1 G-4 / W3 I-2, ADR-0093).
 
 Failing pilot case: W1-01's hand-off step allows the use-case workflows of W3/W6/W7
-(``wf_ams_inc_01_1``, ``wf_ams_sr_09_1``, ``wf_ams_sr_06_1`` …). Lint refused them (only
+(``wf_ams_inc_01_1``, ``wf_ams_sr_09_1``, ``wf_ams_sr_07_1`` …). Lint refused them (only
 the pack's own workflows), and at run time the canonical id named no row — an HO-shared
 pack installs ``<id>.<tenant>`` and ``instance_view`` re-points only its OWN ids. Fix:
 
@@ -47,10 +47,13 @@ TARGETS = {
                         "requested_scope": "store"},
                        {"issue_key": "TADS-1", "username": "user.demo", "role": "viewer",
                         "scope": "store"}),
-    "wf_ams_sr_06_1": ("ams-w7-data-export",
+    # #2613 (spec ams-sr-data-export R-2): W7's Long Châu instance — SR-06.1 is FPT Shop only now.
+    # The 2.0.0 envelope: W1-01 still hands the four 1.1.7 inputs over (declared, handoff_carried).
+    "wf_ams_sr_07_1": ("ams-w7-data-export",
                        {"export_purpose": "doi soat", "export_period": "2026-09",
                         "requester_email": "requester@example.test"},
                        {"issue_key": "TADS-1", "attachment_id": "att-1", "period": "2026-09",
+                        "export_purpose": "doi soat",
                         "requester_email": "requester@example.test"}),
 }
 PARENT = "wf_s1c_route_parent"
@@ -110,6 +113,10 @@ def db(store, monkeypatch):  # noqa: F811
     from services.runtime import store as store_mod
 
     monkeypatch.setattr(store_mod, "Store", lambda: store)
+    # Operator config (#2613): W7 reads template / confirm pictures on the vision tier; publish
+    # refuses a personal-data workflow whose model step is not on a self-hosted endpoint.
+    monkeypatch.setenv("LLM_PROVIDER_VISION", "openai_compat")
+    monkeypatch.setenv("LLM_BASE_URL_VISION", "http://vision.test/v1")
     install(store, PACKS)
     return store
 
@@ -163,13 +170,18 @@ def _upstream(db, *, use_case: str, found: dict) -> dict:
     from services.tests.test_s1c_data_support import step_id
 
     steps = definition(db, f"wf_ams_w1_01.{TENANT}")["steps"]
-    return {
+    out = {
         step_id(steps, "jira_get_issue"): {"key": "TADS-1", "issuetype": "Incident",
                                            "summary": "Ticket mẫu",
                                            "attachments": [{"id": "att-1"}]},
         step_id(steps, "detect"): {"extraction": {"data": found}},
         step_id(steps, "project_key"): {"rows_derived": [{"project_key": "VADS"}]},
         step_id(steps, "route"): {"rows_mapped": [{"workflow_id": use_case}]}}
+    # The shipped dispatcher now consumes the confirmation-data derive step.
+    confirm = next((s for s in steps if s.get("id") == "s08m_confirm_data"), None)
+    if confirm:
+        out[confirm["id"]] = {"rows_derived": [{"confirmed": 0}]}
+    return out
 
 
 def _run(db, tmp_path, body: dict, *, use_case: str, subject: str, found: dict) -> dict:
@@ -190,6 +202,51 @@ def _owner(pack_id: str) -> str:
     return pack(pack_id)["worker"]["owner_sub"]
 
 
+def _runnable(db, vault, *, pack_id: str, workflow_id: str, tenant: str, owner: str) -> None:
+    """``make_runnable``, but a usage on a ``token_strategy: user`` server (W7's Inside title
+    reads run on the Monitor's own SSO, #2613) gets no owner credential — there is nothing to
+    bind and ``register_credential`` refuses it (as ``_golden_fake_faults.bind_owner_credentials``).
+    A pack without such a server goes through ``make_runnable`` unchanged."""
+    from datetime import datetime, timedelta, timezone
+
+    from services.runtime.tools import mcp_credentials as mc
+    from services.runtime.tools.mcp_credentials_resolve import definition_usages
+    from services.runtime.workflow_versions import (
+        Published, refresh_published_examples, set_published,
+    )
+    from services.tests.test_s1c_route_support import HEADERS, PAT
+
+    user = {s["server_key"] for s in pack(pack_id)["mcp_servers"]
+            if s.get("token_strategy") == "user"}
+    if not user:
+        make_runnable(db, vault, workflow_id=workflow_id, tenant=tenant, owner=owner)
+        return
+    usages = [u for u in definition_usages(definition(db, workflow_id))
+              if u["server_key"] not in user]
+    with db._conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE mcp_servers SET credential_headers = %s::jsonb "
+                        "WHERE tenant_id = %s AND server_key = ANY(%s)",
+                        (json.dumps(HEADERS), tenant, sorted({u["server_key"] for u in usages})))
+        conn.commit()
+        creds: dict[str, str] = {}
+        for usage in usages:
+            server = usage["server_key"]
+            if server not in creds:
+                creds[server] = mc.register_credential(
+                    conn, vault, tenant_id=tenant, owner_sub=owner, server_key=server,
+                    secret=PAT, expires_at=datetime.now(timezone.utc) + timedelta(days=30),
+                    consent_text_version="consent-v1", actor=owner)["id"]
+            mc.bind_credential(conn, vault, tenant_id=tenant, workflow_id=workflow_id,
+                               usage_id=usage["usage_id"], server_key=server,
+                               credential_id=creds[server], actor=owner)
+        with conn.cursor() as cur:
+            set_published(cur, workflow_id, tenant_id=tenant, actor=owner, source="test")
+        conn.commit()
+    refresh_published_examples(
+        [Published(workflow_id=workflow_id, tenant_id=tenant, version_id=None)], db._conn)
+
+
 @pytest.mark.parametrize("target", sorted(TARGETS))
 def test_w1_hands_off_to_the_callers_instance_of_another_worker(db, vault, temporal, started,
                                                                 tmp_path, target):
@@ -199,7 +256,8 @@ def test_w1_hands_off_to_the_callers_instance_of_another_worker(db, vault, tempo
     owner = _owner(pack_id)
     scope = pack_v2.workflow_scope(pack(pack_id), target)
     for tenant in scope:  # every installed instance runnable: only ours may run
-        make_runnable(db, vault, workflow_id=f"{target}.{tenant}", tenant=tenant, owner=owner)
+        _runnable(db, vault, pack_id=pack_id, workflow_id=f"{target}.{tenant}", tenant=tenant,
+                  owner=owner)
     parent = _run(db, tmp_path, _parent(db), use_case=target, subject=owner, found=found)
     assert parent["status"] == "succeeded", parent.get("error")  # the contract held
     assert started == [f"{target}.{TENANT}"]

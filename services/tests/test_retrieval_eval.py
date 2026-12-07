@@ -14,7 +14,6 @@ job guarded by ``@pytest.mark.requires_embedding_model``.
 """
 from __future__ import annotations
 
-import importlib.util
 import json
 import subprocess
 import sys
@@ -22,10 +21,9 @@ from pathlib import Path
 
 import pytest
 
-_HAS_ST = importlib.util.find_spec("sentence_transformers") is not None
-
 from services.runtime.ai.eval import run_retrieval_eval
 from services.runtime.ai.eval.grounding import extract_atomic_claims, verify_against_fact_pack
+from services.tests._embedder_support import baked_model_declared
 from services.runtime.knowledge.embedding import (
     MockEmbeddingProvider,
     get_embedding_provider,
@@ -164,7 +162,11 @@ class TestRetrievedTextGroundsClaims:
 # ── Real-model semantic recall (nightly / model-image job) ──────────────────
 
 @pytest.mark.requires_embedding_model
-@pytest.mark.skipif(not _HAS_ST, reason="sentence-transformers not installed (CI runs mock backend)")
+# The image contract of #1614 (``_embedder_support``): runs where the image DECLARES a baked
+# model (EKS test image), fails loud there; a runner with sentence-transformers but no bake
+# (and no egress) skips, the same way the intent/KB golden embedder gates do.
+@pytest.mark.skipif(not baked_model_declared(),
+                    reason="no baked embedding model in this image (AGENTOS_EMBEDDING_MODEL_REVISION unset or sentence-transformers absent)")
 class TestSemanticRecall:
     """Real multilingual-embedding recall — skipped unless sentence-transformers
     is installed. This is the *semantic* gate (paraphrase / cross-lingual recall)

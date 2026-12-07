@@ -7,19 +7,19 @@ import { api } from "@/lib/api";
 import { ApiError } from "@/lib/http";
 import type { WorkflowDetail, WorkflowInput } from "@/lib/types";
 
-vi.mock("@/lib/api", () => ({ api: { getWorkflow: vi.fn(), uploadRunFile: vi.fn(), runWorkflow: vi.fn() } }));
+vi.mock("@/lib/api", () => ({ api: { getWorkflow: vi.fn(), uploadRunFile: vi.fn(), runWorkflow: vi.fn(), getRunInputs: vi.fn() } }));
 
 function workflow(inputs: WorkflowInput[]): WorkflowDetail {
   return { id: "wf_1", name: "Quy trình", description: "", domain: "", status: "active",
     scheduled: false, schedule: null, steps: [], inputs, required_sessions: [], pending_recordings: [], updated_at: null };
 }
 
-function renderRun() {
+function renderRun(entry: string | { pathname: string; search: string; state: unknown } = "/workflows/wf_1/run") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createMemoryRouter([
     { path: "/workflows/:id/run", element: <WorkflowRunPage /> },
     { path: "/runs/:id", element: <div>Run started</div> },
-  ], { initialEntries: ["/workflows/wf_1/run"] });
+  ], { initialEntries: [entry] });
   render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
 }
 
@@ -105,5 +105,77 @@ describe("workflow run inputs", () => {
     fireEvent.change(await screen.findByLabelText("Báo cáo") as HTMLInputElement,
       { target: { files: [new File(["data"], "report.xlsx")] } });
     expect(await screen.findByText("Tệp chưa được lưu vào kho dùng cho ca làm.")).toBeTruthy();
+  });
+});
+
+describe("form mở từ ca cũ ?from= (spec run-rerun R-2, R-3, R-7)", () => {
+  const INPUTS: WorkflowInput[] = [
+    { name: "report_file", label: "Báo cáo", type: "file", required: true },
+    { name: "tables", label: "Bảng", type: "file[]", required: false },
+    { name: "note", label: "Ghi chú", type: "text", required: true },
+    { name: "count", label: "Số dòng", type: "number", required: false },
+    { name: "hidden_one", label: "Ẩn", type: "text", handoff_only: true },
+  ];
+  const SOURCE = {
+    workflow_id: "wf_1", has_clock: true,
+    inputs: { note: "đối chiếu tháng 9", count: 12, hidden_one: "không được hiện" },
+    files: {
+      report_file: [{ key: "tenants/t/uploads/old/report.xlsx", filename: "report.xlsx" }],
+      tables: [{ key: "k/a.csv", filename: "a.csv" }, { key: "k/b.csv", filename: "b.csv" }],
+    },
+    dropped_inputs: ["old_field"],
+  };
+
+  beforeEach(() => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(workflow(INPUTS));
+    vi.mocked(api.getRunInputs).mockResolvedValue(SOURCE);
+  });
+
+  it("điền sẵn giá trị + tên tệp cũ, nêu ô bị bỏ; gửi đi kèm rerun_of", async () => {
+    renderRun("/workflows/wf_1/run?from=run_old");
+    expect(((await screen.findByLabelText("Ghi chú")) as HTMLInputElement).value).toBe("đối chiếu tháng 9");
+    expect(api.getRunInputs).toHaveBeenCalledWith("run_old");
+    expect((screen.getByLabelText("Số dòng") as HTMLInputElement).value).toBe("12");
+    expect(screen.getByText("report.xlsx")).toBeTruthy();
+    expect(screen.getByText("a.csv, b.csv")).toBeTruthy();
+    expect(screen.getByText(/old_field/)).toBeTruthy();
+    expect(screen.queryByDisplayValue("không được hiện")).toBeNull();
+    await clickRunWhenEnabled();
+    expect(await screen.findByText("Run started")).toBeTruthy();
+    expect(api.runWorkflow).toHaveBeenCalledWith("wf_1", {
+      report_file: "tenants/t/uploads/old/report.xlsx", tables: ["k/a.csv", "k/b.csv"],
+      note: "đối chiếu tháng 9", count: 12,
+    }, { rerunOf: "run_old" });
+  });
+
+  it("chọn tệp mới ⇒ thay tệp cũ (không còn dòng dùng lại), gửi khoá mới", async () => {
+    vi.mocked(api.uploadRunFile).mockResolvedValue({ key: "tenants/t/uploads/new/report2.xlsx", filename: "report2.xlsx" });
+    renderRun("/workflows/wf_1/run?from=run_old");
+    const fileField = await screen.findByLabelText("Báo cáo");
+    expect(screen.getByText("report.xlsx")).toBeTruthy();
+    fireEvent.change(fileField, { target: { files: [new File(["x"], "report2.xlsx")] } });
+    expect(await screen.findByText("Đã tải lên 1 tệp.")).toBeTruthy();
+    expect(screen.queryByText("report.xlsx")).toBeNull();
+    await clickRunWhenEnabled();
+    await screen.findByText("Run started");
+    expect(vi.mocked(api.runWorkflow).mock.calls[0]![1]).toMatchObject({ report_file: "tenants/t/uploads/new/report2.xlsx" });
+  });
+
+  it("lỗi mang sang từ Chạy lại (router state) hiện đúng ô, kể cả ô tệp file_missing", async () => {
+    renderRun({ pathname: "/workflows/wf_1/run", search: "?from=run_old", state: { rerunErrors: [
+      { loc: ["body", "inputs", "report_file"], msg: "x", type: "param_invalid", key: "report_file", reason: "file_missing" },
+      { loc: ["body", "inputs", "note"], msg: "x", type: "param_invalid", key: "note", reason: "required" },
+    ] } });
+    expect(await screen.findByText("Tệp của ca trước không còn — chọn lại tệp.")).toBeTruthy();
+    expect(screen.getByText("Bắt buộc nhập.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Ghi chú"), { target: { value: "mới" } });
+    expect(screen.queryByText("Bắt buộc nhập.")).toBeNull();
+  });
+
+  it("không đọc được ca cũ ⇒ báo lỗi, form trống, không gửi rerun_of", async () => {
+    vi.mocked(api.getRunInputs).mockRejectedValue(new ApiError(403, "Forbidden", ""));
+    renderRun("/workflows/wf_1/run?from=run_old");
+    expect(await screen.findByText(/Không lấy được dữ liệu của ca trước|quyền/)).toBeTruthy();
+    expect((screen.getByLabelText("Ghi chú") as HTMLInputElement).value).toBe("");
   });
 });

@@ -80,7 +80,8 @@ _ALL_VALID_ROLES = tuple(sorted(VALID_ROLES - IMPLICIT_ROLES))
 _BASELINE = (*_ALL_VALID_ROLES, "tenant.member")
 # role-parameterization P1: the ~20 former role-decorator sites folded into the matrix.
 _APPROVALS_DECIDE = ("finance.approver", "platform.admin")
-_RUNS_TRIGGER = ("finance.tax_lead", "finance.operator", "platform.admin")
+_RUNS_TRIGGER = ("finance.tax_lead", "finance.operator", "hr.operator", "hr.lead",
+                 "platform.admin")  # #2708: HR runs its own processes
 _RUNS_AUDIT_EXPORT = ("finance.auditor", "platform.admin")
 _DATASETS_RAW_READ = ("finance.tax_lead", "finance.operator", "finance.auditor")
 # skill_type.list = dedup(propose ∪ review), preserving discovery order.
@@ -102,6 +103,8 @@ _EXPECTED_DEFAULTS = {
     "mcp.credential.admin": _ADMIN_ONLY,
     # spec approval-policy-admin R-1: auto-approval policy (platform admin only).
     "auto_approval.admin": _ADMIN_ONLY,
+    # spec hr-07b-econtract-signing-reminder R-23: a tenant's named FPT Chat bot tokens.
+    "notify.bot.admin": _ADMIN_ONLY,
     "builder.publish": _BUILDER,
     "builder_v3.assist": _BUILDER,
     "skill_type.propose": _AUTHORING,
@@ -272,7 +275,9 @@ _ADMIN_CLASS = {"admin_flags.manage", "tenants.admin", "domains.admin",
                 # spec platform-feedback R-13: AI-team triage of feedback reports.
                 "feedback.triage",
                 # spec approval-policy-admin R-1: auto-approval policy of approval steps.
-                "auto_approval.admin"}
+                "auto_approval.admin",
+                # spec hr-07b-econtract-signing-reminder R-23: named FPT Chat bot tokens.
+                "notify.bot.admin"}
 
 
 class TestCatalogCompleteness:

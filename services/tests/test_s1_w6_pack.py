@@ -175,7 +175,7 @@ def test_installs_in_both_tenants_and_publishes_only_once_bound(db, pg_conn, vau
     install_libraries(("library-iam", "library-jira-confluence", "library-workflow",
                        "library-epayment", "library-uservices", "library-dsms",
                        "library-doc-library", "library-outside", "library-mrp",
-                       "library-atlassian-aegis", "library-table"))
+                       "library-atlassian-aegis", "library-table", "library-ams-intake", "library-report"))
     owner = _pack()["worker"]["owner_sub"]
     assert seed_cli(["--pack", PACK_ID]) == 0  # the canonical install path (both tenants)
     for tenant in TENANTS:

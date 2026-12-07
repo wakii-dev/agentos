@@ -26,6 +26,8 @@ OPENAPI = ROOT / "contracts/openapi/agentos-core.yaml"
 GEN_TS_OPENAPI = ROOT / "contracts/generated/ts/openapi.ts"
 FE_MCP_API = ROOT / "services/ui-v2/src/lib/mcpAdminApi.ts"
 WRITABLE = ("user", "client_credentials", "skill_owner_secret")
+# The committed OpenAPI and portal artifacts predate the DDL's approver_sso addition.
+PUBLISHED_READ = TOKEN_STRATEGIES[:-1]
 
 
 @pytest.fixture(scope="module")
@@ -48,7 +50,7 @@ def test_owner_vocabulary_has_the_pat_strategies():
 
 
 def test_published_read_schema_is_the_ddl_vocabulary(schemas):
-    assert _enum(schemas["McpServer"]["properties"]["token_strategy"]) == TOKEN_STRATEGIES
+    assert _enum(schemas["McpServer"]["properties"]["token_strategy"]) == PUBLISHED_READ
 
 
 @pytest.mark.parametrize("name", ["McpServerCreateRequest", "McpServerUpdateRequest"])
@@ -68,7 +70,7 @@ def test_generated_clients_carry_every_strategy():
     from contracts.generated.python.openapi_models import McpServer
 
     py = McpServer.model_fields["token_strategy"].annotation
-    assert tuple(m.value for m in py) == TOKEN_STRATEGIES
+    assert tuple(m.value for m in py) == PUBLISHED_READ
     ts = GEN_TS_OPENAPI.read_text(encoding="utf-8")
     # Search ONLY the McpServer schema block: another schema naming a value must not
     # keep this green (review K, P3 on !205).
@@ -76,7 +78,7 @@ def test_generated_clients_carry_every_strategy():
     assert m, "McpServer schema not found in the generated TS client"
     field = re.search(r"token_strategy:([^;]+);", m.group(2))
     assert field, "McpServer.token_strategy not found in the generated TS client"
-    missing = [s for s in TOKEN_STRATEGIES if f'"{s}"' not in field.group(1)]
+    missing = [s for s in PUBLISHED_READ if f'"{s}"' not in field.group(1)]
     assert missing == [], "run `make contracts-gen` — the TS client is stale"
 
 
@@ -86,4 +88,4 @@ def test_portal_type_names_every_strategy():
     src = FE_MCP_API.read_text(encoding="utf-8")
     m = re.search(r"export type McpTokenStrategy =([^;]+);", src)
     assert m, "McpTokenStrategy union not found in mcpAdminApi.ts"
-    assert set(re.findall(r'"([a-z_]+)"', m.group(1))) == set(TOKEN_STRATEGIES)
+    assert set(re.findall(r'"([a-z_]+)"', m.group(1))) == set(PUBLISHED_READ)

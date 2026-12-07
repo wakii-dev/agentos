@@ -14,7 +14,8 @@ const ITEM: FailedRunItem = {
   id: 7, item_key: "TADS-67321", ticket_url: null, workflow_id: "wf_ams_inc_03_1", workflow_name: "INC-03.1",
   run_id: "run_f1", summary_code: "schema", summary_step: "s03a_get_order_history",
   summary_tool: "lc-rsa-order-read.getOrderHistory", hint_code: null, hint_system: null, hint_person: null,
-  can_act: true, created_at: "2026-11-20T09:12:00Z",
+  can_act: true, created_at: "2026-11-20T09:12:00Z", kind: "system",
+  rerun_count: 0, last_rerun_at: null, last_rerun_by: null,
 };
 
 const COMMENT = "Đơn B-0002 đã thanh toán (isPayment = true).\nĐơn A-0001: chưa tra được.";
@@ -72,6 +73,18 @@ describe("FailedRunDetailDialog — chi tiết lỗi (R-4)", () => {
     const dialog = await screen.findByRole("dialog", { name: "Chi tiết lỗi — TADS-67321" });
     expect(dialog.getAttribute("aria-modal")).toBe("true");
     expect(failedRunsApi.detail).toHaveBeenCalledWith(7);
+    await screen.findByRole("table");
+    expect(within(dialog).queryByText(/Đã chạy lại/)).toBeNull();
+  });
+
+  it("hiện thông tin chạy lại chưa qua từ phản hồi chi tiết", async () => {
+    vi.mocked(failedRunsApi.detail).mockResolvedValue({
+      ...DETAIL, rerun_count: 1, last_rerun_at: "2026-12-04T09:12:00", last_rerun_by: "lead.ams",
+    });
+    renderDialog();
+    expect(await screen.findByText(
+      "Đã chạy lại 1 lần (gần nhất 09:12 04/12, bởi lead.ams) — kết quả vẫn chưa qua",
+    )).toBeTruthy();
   });
 
   it("ba khối theo thứ tự: Đã tra được → Lỗi → Hệ thống đã giữ lại (chưa gửi) (#2352)", async () => {
@@ -184,5 +197,30 @@ describe("FailedRunDetailDialog — chi tiết lỗi (R-4)", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     fireEvent.keyDown(document, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("FailedRunDetailDialog — bảng từng đơn (#2533 R-3)", () => {
+  it("hiện bảng kết quả quy trình khai (đơn đã kiểm + đơn cần xử lý tay)", async () => {
+    vi.mocked(failedRunsApi.detail).mockResolvedValue({
+      ...DETAIL,
+      results: [{
+        step_id: "s06h_result", title: "Kết quả kiểm từng đơn", status: "succeeded",
+        columns: ["orderCode", "check_id"], column_labels: ["Mã đơn", "Kết quả kiểm"],
+        rows: [["80202665961794886875008", "paid"], ["80006239781794888242925", "image_read_unconfirmed"]],
+        row_count: 2, truncated: false,
+      }],
+    } as FailedRunDetail);
+    renderDialog();
+    expect(await screen.findByText("Kết quả kiểm từng đơn")).toBeTruthy();
+    expect(screen.getByText("80202665961794886875008")).toBeTruthy();
+    expect(screen.getByText("80006239781794888242925")).toBeTruthy();
+  });
+
+  it("không có results ⇒ không có bảng", async () => {
+    vi.mocked(failedRunsApi.detail).mockResolvedValue(DETAIL);
+    renderDialog();
+    await screen.findByText("Lỗi từng bước");
+    expect(screen.queryByText("Kết quả kiểm từng đơn")).toBeNull();
   });
 });

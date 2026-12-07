@@ -223,3 +223,58 @@ def test_a_failed_row_is_not_cleared_by_a_later_failure_kept_case(store):
     assert len(_faults(store, "run_k8")) == 2
 
 
+# ── cleared by later business answer (CI TADS-67881 run_308cb97bf6c94102) ────
+
+@pytest.mark.parametrize("reason,code", [
+    ("not_permitted", None),
+    ("http", "not_found"),
+    ("http", "upstream_forbidden"),
+])
+def test_a_later_business_answer_clears_session_expired_cleared_case(store, reason, code):
+    """After awaiting_login re-login, RSA answering 403/404 (BUSINESS) clears the stale
+    session_expired row of the same step + server + tool so handoff is not falsely held."""
+    run = f"run_biz_{reason}_{code or 'none'}"
+    _row(store, run, "s01a_get_order_history[0]", status="failed", at=-30,
+         reason="auth", code="session_expired")
+    _row(store, run, "s01a_get_order_history[0]", status="failed", at=-10,
+         reason=reason, code=code)
+    assert _faults(store, run, final_only=True) == []
+    assert _faults(store, run) == []
+
+
+@pytest.mark.asyncio
+async def test_a_read_that_failed_session_expired_then_got_business_refusal_hands_on(
+        hub, store, wire, monkeypatch, tmp_path):
+    parent = _parent_run(store, tmp_path)
+
+    async def expired(*a, **k):
+        raise mcp_client_hub.McpCallError("hết phiên", reason="auth", code="session_expired")
+
+    async def business_refusal(*a, **k):
+        raise mcp_client_hub.McpCallError("không có quyền xem đơn", reason="not_permitted")
+
+    monkeypatch.setattr(mcp_client_hub, "call_tool", expired)
+    with pytest.raises(mcp_call_mod.McpCallActivityError):
+        await _read(store, parent, "s01a_get_order_history[0]")
+    assert [f.step_id for f in _faults(store, parent, final_only=True)] == [
+        "s01a_get_order_history[0]"]
+
+    monkeypatch.setattr(mcp_client_hub, "call_tool", business_refusal)
+    with pytest.raises(mcp_call_mod.McpCallActivityError):
+        await _read(store, parent, "s01a_get_order_history[0]")
+    assert _faults(store, parent, final_only=True) == []
+    assert _faults(store, parent) == []
+    assert _hand(store, parent)["run_id"] in _children(store)
+
+
+def test_a_business_answer_older_or_other_item_does_not_clear_kept_case(store):
+    _row(store, "run_k9", "s01[0]", status="failed", at=-30, reason="not_permitted", code=None)
+    _row(store, "run_k9", "s01[0]", status="failed", at=-10, reason="auth", code="session_expired")
+    assert [f.code for f in _faults(store, "run_k9")] == ["session_expired"]
+
+    _row(store, "run_k10", "s01[0]", status="failed", at=-30, reason="auth", code="session_expired")
+    _row(store, "run_k10", "s01[1]", status="failed", at=-10, reason="not_permitted", code=None)
+    assert [f.step_id for f in _faults(store, "run_k10")] == ["s01[0]"]
+
+
+

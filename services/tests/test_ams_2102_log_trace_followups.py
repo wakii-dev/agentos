@@ -326,6 +326,33 @@ def test_only_log_trace_references_a_soft_read_definition():
                 for w in ("wf_ams_sr_22_1", "wf_ams_sr_22_2", "wf_ams_sr_22_3", "wf_ams_sr_23_1", "wf_ams_sr_23_2",
                           "wf_ams_sr_23_3")}  # + SR-22.1 (#2132)
     reviewed |= {"drafts/ams-w2-order-payment-investigation.json:wf_ams_sr_22_3"}  # SR-22.3 draft step s00a
+    # #2458 (review): each reads the soft read's ``tool_error`` and says so instead of going on
+    # with empty data. INC-14.1: s00a → s00b ticket_unread → s01b_order_facts guard + reason;
+    # SR-24.1: s00a → s00b ticket_unread → s02b_check guard + reason; INC-12.1 (W3): s00a →
+    # s00b ticket_read / ticket_error_text → s04e_facts state + asks, s04c → s04d_log_rows notes
+    # «chưa đọc được log …» → s04e log_note; the ams_ticket_fields block's ib_get_issue only
+    # skips its W1-02 card (no hand-off) while the host's s00a reads the SAME ticket with the
+    # same skill and reports it; INC-02.1 (W4): s00a → s00b_media_check ticket_error_text →
+    # s08e_handoff reason, s04b → s07c_facts fails / error_lines → s08d_ticket_note; INC-02.2:
+    # s00a → s03f_handoff reason, s01b → s01c_fe_target variant_error + s02e_spec_compare
+    # error_lines → s03d_ticket_note; INC-02.3: s01b → s02b_facts lookup_blocked →
+    # s03a_detect guard + reason. Drafts: the generator skeleton of the same workflows.
+    reviewed |= {f"ams-w2-order-payment-investigation.json:{w}"
+                 for w in ("wf_ams_inc_14_1", "wf_ams_sr_24_1")}
+    reviewed |= {"ams-w3-finance-reconciliation.json:wf_ams_inc_12_1",
+                 "authoring/blocks/ams_ticket_fields.json"}
+    # #2465 SR-04.2: s00a → s00b ticket_unread → s01c state missing_info → W1-04 says why
+    reviewed |= {"ams-w5-customer-vaccination-data.json:wf_ams_sr_04_2"}
+    reviewed |= {f"ams-w4-channel-integration-check.json:{w}"
+                 for w in ("wf_ams_inc_02_1", "wf_ams_inc_02_2", "wf_ams_inc_02_3")}
+    reviewed |= {"drafts/ams-w2-order-payment-investigation.json:wf_ams_inc_14_1",
+                 "drafts/ams-w3-finance-reconciliation.json:wf_ams_inc_12_1"}
+    reviewed |= {f"drafts/ams-w4-channel-integration-check.json:{w}"
+                 for w in ("wf_ams_inc_02_1", "wf_ams_inc_02_2", "wf_ams_inc_02_3")}
+    reviewed |= {"ams-w2-order-payment-investigation:" + w for w in ("wf_ams_inc_24_1", "wf_ams_sr_02_1_vac", "wf_ams_sr_02_2_vac")}
+    reviewed |= {"ams-w3-finance-reconciliation:wf_ams_inc_12_2", "ams-w5-customer-vaccination-data:wf_ams_sr_01_1", "ams-w5-customer-vaccination-data:wf_ams_sr_01_2", "ams-w5-customer-vaccination-data:wf_ams_sr_18_1", "ams-w6-access-config-admin:wf_ams_sr_05_1", "ams-w6-access-config-admin:wf_ams_sr_17_1"}
+    reviewed |= {f"ams-w7-data-export:{w}" for w in ("wf_ams_sr_06_1", "wf_ams_sr_07_1", "wf_ams_sr_08_1")}
+    reviewed |= {"authoring/blocks/ams_data_export.json", "drafts/ams-w3-finance-reconciliation.json:wf_ams_inc_12_2", "drafts/ams-w6-access-config-admin.json:wf_ams_sr_05_1", "drafts/ams-w6-access-config-admin.json:wf_ams_sr_17_1"}
     assert users == {f"ams-log-trace.json:{WF}"} | reviewed, users
     assert not [w for sid, ver, w in found if sid in soft_ids and not ver]
 

@@ -44,6 +44,7 @@ failure, which the workflow body surfaces via ``_describe_failure``.
 from __future__ import annotations
 
 import hashlib
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -62,6 +63,8 @@ from .jsonsafe_outputs import jsonsafe_outputs  # re-exported for worker_activit
 from .report_artifact_output import (
     materialize_report_artifacts as _materialize_report_artifacts,
 )
+
+logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class WorkerStepExecution:
@@ -164,6 +167,53 @@ def _rehydrate_fetch_data(fetch: dict[str, Any] | None) -> dict[str, Any]:
     out = {k: v for k, v in fetch.items() if k != "fetch_data_records"}
     out["fetch_data"] = rehydrated
     return out
+
+
+#: ``ctx.extra`` key of the step's external sources (spec cowork-untrusted-page-content
+#: R-8): read by ``llm_generate`` / ``agentic_enrich``; never an input, never sent to a device.
+UNTRUSTED_SOURCES_KEY = "_untrusted_sources"
+
+
+def _untrusted_sources_of(store: Any, run_id: str, step_id: str,
+                          tenant_id: str | None) -> tuple[str, ...]:
+    """The external sources this step's values may come from, from the run's OWN pinned
+    definition (``untrusted_step_lineage``, flat refs included). No ``run_id`` / no DB
+    store ⇒ ``()`` (a trial: no flag). A definition without steps, a step it does not
+    hold while it has sources, or a lookup error ⇒ ``("unknown",)`` (fail-closed: wrap)."""
+    if store is None or not run_id or not hasattr(store, "_conn"):
+        return ()
+    from ..tools.mcp_external_call import UNKNOWN_SOURCE, run_definition, zones_by_cursor
+    from ..tools.mcp_provenance import (
+        base_untrusted_id, untrusted_sources, untrusted_step_lineage,
+    )
+    try:
+        with store._conn() as conn:
+            definition, _classes = run_definition(conn, run_id)
+            if not definition.get("steps"):
+                logger.warning("untrusted flag: run %s has no definition steps", run_id)
+                return (UNKNOWN_SOURCE,)
+            with conn.cursor() as cur:
+                zone_of = zones_by_cursor(cur, tenant_id, probe=True)
+        ids = {str(s.get("id")) for s in definition["steps"] if isinstance(s, dict)}
+        base = base_untrusted_id(definition, step_id)
+        if base not in ids and ":" in base:  # a correction re-run: ``<resolution>:<step>``
+            base = base_untrusted_id(definition, base.rsplit(":", 1)[1])
+        if base not in ids:
+            return (UNKNOWN_SOURCE,) if untrusted_sources(definition, zone_of) else ()
+        lineage = untrusted_step_lineage(definition, base, zone_of)
+        # A skill child of a ``map`` whose body reads a page: its input row IS the map's
+        # output, but ``untrusted_step_lineage`` drops the step itself (lint/egress rely
+        # on that), so add the map back here (F-1).
+        raw = str(step_id).split("[", 1)[0]
+        if ":" in raw and raw not in ids:
+            raw = raw.rsplit(":", 1)[1]
+        if base != raw and base in untrusted_sources(definition, zone_of):
+            return tuple(sorted({*lineage, base}))
+        return lineage
+    except Exception as exc:  # noqa: BLE001 - an unknown lineage wraps, never fails open
+        logger.warning("untrusted flag: lineage lookup failed for run %s step %s: %s",
+                       run_id, step_id, exc)
+        return (UNKNOWN_SOURCE,)
 
 
 async def execute_skill_spec_step_detailed(
@@ -269,6 +319,11 @@ async def execute_skill_spec_step_detailed(
         "tenant_id": tenant_id,  # TD-0198: a run-form template key is read only in this tenant
         "run_inputs": inputs.get("_inputs") if isinstance(inputs.get("_inputs"), dict) else inputs,
     }
+    # R-8 (N-1): computed whenever the run is known, ALSO on a correction re-run
+    # (persist=False, resolution_backend) — that path calls the real LLM too.
+    sources = _untrusted_sources_of(store, run_id, step_id, tenant_id)
+    if sources:
+        extra[UNTRUSTED_SOURCES_KEY] = sources
     # GOV2: every LLM call of this step sees the run's declared data classes
     # (personal data ⇒ self-hosted tier only, ``ai.llm_data_class_guard``).
     from ..ai.llm_data_class_guard import run_scope

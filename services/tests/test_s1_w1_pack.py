@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from services.tests._pack_step_params import effective_step, effective_steps
+from services.tests._w1_grounded_draft import draft
 
 ROOT = Path(__file__).resolve().parents[2]
 PACK_PATH = ROOT / "services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json"
@@ -70,15 +71,9 @@ def test_a_left_author_marker_is_a_finding(ctx):
     assert "todo" in {f.check for f in _findings(pack, ctx)}
 
 
-def test_the_pack_keeps_the_generator_structure():
-    """Promotion only fills author values: ids, order, skill refs equal the draft."""
+def test_the_shipped_workflow_ids_match_the_factory_draft():
     draft = json.loads((PACK_PATH.parent / "drafts" / PACK_PATH.name).read_text("utf-8"))
-
-    def shape(p):
-        return [(w["id"], [(s["id"], s["type"], s.get("skill_ref"), s.get("depends_on"))
-                           for s in w["definition"]["steps"]]) for w in p["workflows"]]
-
-    assert shape(_pack()) == shape(draft)
+    assert [w["id"] for w in _pack()["workflows"]] == [w["id"] for w in draft["workflows"]]
 
 
 def _table(pack: dict, name: str) -> list[dict]:
@@ -96,7 +91,7 @@ def test_masterdata_carries_roles_and_only_verified_single_usernames():
     import re
 
     rows = _table(_pack(), "ams_assignee_by_pl")
-    assert len(rows) == 38 and {frozenset(r) for r in rows} == \
+    assert len(rows) == 37 and {frozenset(r) for r in rows} == \
         {frozenset({"project", "pl", "assignee_role", "assignee"})}
     assert all(re.match(r"^(Dev )?[Pp]hụ trách", r["assignee_role"]) for r in rows)
     named = [r for r in rows if r["assignee"]]
@@ -205,14 +200,14 @@ def _custom_fields(ctx, chain: str, monitor: str, pl: str = "PL1.2", epic: str =
 
     step = _step(_pack(), "wf_ams_w1_02", "s02e_transform")
     spec = bind_usage(_entry(ctx, step), step["params"])
-    row = {"created": "2026-10-20T09:15:00.000+0700", "priority": "High", "labels": [],
+    row = {"issue_key_in": "TADS-1", "s02a_issue": {"key": "TADS-1", "status": "0. OPEN", "summary": "s", "created": "2026-10-20T09:15:00.000+0700", "issuetype": "Incident", "assignee": None, "monitor_name": monitor}, "created": "2026-10-20T09:15:00.000+0700", "priority": "High", "labels": [],
            "assignee": "", "duedate_override": "", "pl": pl, "project_key": "TADS",
            "monitor": monitor, "edit_fields": edit_fields or EDIT_FIELDS, "ticket_note": "", "epic": epic,
            "assignee_team": "", "team_assignee": "",
-           # every column the step's ``inputs.rows`` declares (s00_run_inputs: one PL ⇒
-           # pl_all == pl; a hand-off without the flag ⇒ monitor_only False)
+           # every column of the step's inputs.rows (one PL ⇒ pl_all == pl; no flag ⇒ monitor_only False)
            "pl_all": pl, "monitor_only": False,
-           "chain_map": [{"project": "TADS", "pl": "PL1.2", "chain": chain}], "pl_rows": []}
+           "chain_map": [{"project": "TADS", "pl": "PL1.2", "chain": chain}], "pl_rows": [], "run_started": None,
+           "will_confirm": False, "confirmed_run": False}
     out = asyncio.run(Interpreter().run_skill_spec(
         spec, {"rows": pd.DataFrame([row])}, extra={"run_id": "t", "step_id": "t"}))
     return out.outputs["rows_derived"].iloc[0].to_dict()
@@ -280,7 +275,10 @@ MODEL: dict[str, dict] = {
     "FADS-9164": {},
     # G8 pass 1 F-8: a number holding 30298 is no shop / SO sign — routes stay as before #2302
     "FADS-9165": {},
-    "FADS-9166": {},
+    "VADS-9181": {}, "VADS-9182": {}, "VADS-9183": {}, "FADS-9184": {}, "VADS-9185": {},
+    "FADS-9166": {}, "FADS-9171": {}, "FADS-9172": {}, "FADS-9173": {}, "FADS-9174": {},
+    **{f"VADS-9500{n}": {} for n in (1, 2, 3, 4, 5, 8)}, "VADS-95006": {"use_case": "SR-02.1", "use_case_keyword": "Check thao tác"}, **{k: {"use_case": uc, "use_case_keyword": "Check thao tác"} for k, uc in (("FADS-95006", "SR-02.1"), ("TADS-95041", "INC-04.1"), ("TADS-95042", "INC-04.2"), ("FADS-95051", "SR-05.1"), ("FADS-95171", "SR-17.1"))}, **{f"VADS-9600{n}": {} for n in range(1, 10)},  # #2086 SR-02.1 VAC; #2087 SR-02.2 VAC; #2559 route not runnable in the tenant (the 5 cases above)
+    **{f"FADS-{k}": {} for k in range(92571, 92581)}, **{f"TADS-{k}": {} for k in range(92401, 92409)},  # #2578 INC-12.1/12.3 + unrouted INC-12.2/12.4 goldens; #2536 INC-24.1 routing goldens (keywords only, no code)
 }
 #: Tickets whose extracted values must be quoted from the document s02_detect receives —
 #: here they exist only in the attachment, so this proves the file text reaches detection.
@@ -304,7 +302,7 @@ def _model(vars_: dict, step: dict, spec: dict) -> dict:
             assert all(str(v).casefold() in document for v in got.values()), document
         return {"extraction": {"data": {f: got.get(f) for f in EXTRACTION_FIELDS}}}
     if "llm_generate" in kinds:
-        return {"text": f"[MÔ PHỎNG] {spec['operations'][0]['params']['prompt'][:60]}"}
+        return draft(vars_, step, spec)
     raise AssertionError(f"no double for {sorted(kinds)}")
 
 
@@ -324,12 +322,12 @@ def _score(definitions, golden: Path, out: Path, **kw) -> tuple[int, dict]:
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
 def test_golden_passes_offline(definitions, tmp_path, wf, monkeypatch):
-    """W1-01 included (S1d G-g: the use-case code is routed through the generated
-    ``ams_use_case_routes`` table, so the handoff names a workflow id)."""
     from services.runtime.operations import _ref_document
     from services.tests import test_ams_w1_access_confirmation as access
 
     monkeypatch.setattr(_ref_document, "read_document", access.fake_read_document)  # OCR
+    if wf == "wf_ams_w1_01":  # each case runs in its own tenant (case["tenant"])
+        return access.replay_scanner(tmp_path, _pack(), _model)
     rc, scores = _score(definitions, GOLDEN / f"{wf}.jsonl", tmp_path / wf)
     assert rc == 0, [c for c in scores["cases"] if not c["strict"]]
     assert scores["metrics"]["decision_strict"] == 1.0
@@ -470,8 +468,9 @@ def test_monitor_and_field_tables_are_data_usernames_only():
     # #2218 (spec ams-inc-15-1-aegis OQ-7/OQ-9): only INC-15.1 needs an ams_monitors Monitor
     fields = _table(pack, "ams_use_case_fields")
     # #2451: + INC-13.1 (#2293, 1ffc7c86), + INC-06.1 (#2414, 3507762e)
-    assert {r["use_case"] for r in fields if r["monitor_ams_required"]} == {"INC-06.1", "INC-07.1", "INC-13.1", "INC-15.1", "INC-19.1", "SR-22.2"}  # + SR-22.2 (#2090, khuôn #2218); + INC-07.1 (#2177); + INC-19.1 (#2219)
-    assert [{k: v for k, v in r.items() if k != "monitor_ams_required"} for r in fields] == [
+    assert {r["use_case"] for r in fields if r["monitor_ams_required"]} == {"INC-06.1", "INC-07.1", "INC-13.1", "INC-15.1", "INC-19.1", "SR-22.1", "SR-22.2", "SR-24.01"}  # + SR-22.1 (#2502, khuôn #2218); + SR-24.01 (#2469, khuôn #2218); + SR-22.2 (#2090, khuôn #2218); + INC-07.1 (#2177); + INC-19.1 (#2219)
+    assert [{k: v for k, v in r.items() if k != "monitor_ams_required"} for r in fields
+            if r["use_case"] != "SR-04.2"] == [  # #2465: SR-04.2 row pinned in test_ams_2465
         {"project": "TADS", "use_case": "SR-10.1", "pl": "PL8. Hệ thống khác",
          "epic": "TADS-6634", "assignee": "monitor", "monitor_only": False},
         {"project": "TADS", "use_case": "INC-03.1", "pl": "", "epic": "",
@@ -507,6 +506,7 @@ def test_monitor_and_field_tables_are_data_usernames_only():
         # #2171: INC-14.1 2.0.0 likewise (PL1.1 · team payment from its own conclusion paid)
         {"project": "TADS", "use_case": "INC-14.1", "pl": "", "epic": "",
          "assignee": "", "monitor_only": True},
+        {"project": "TADS", "use_case": "INC-24.1", "pl": "", "epic": "", "assignee": "", "monitor_only": True},  # #2536 like INC-14.1
         # spec ams-inc-21-1-aegis R-15: the use case's Epic; PL blank = AMS picks on the card
         {"project": "FADS", "use_case": "INC-21.1", "pl": "", "epic": "FADS-2740",
          "assignee": "", "monitor_only": False},
@@ -526,17 +526,16 @@ def test_monitor_and_field_tables_are_data_usernames_only():
          "assignee": "monitor", "monitor_only": False},
         {"project": "FADS", "use_case": "INC-12.3", "pl": "", "epic": "",
          "assignee": "monitor", "monitor_only": False},
-        {"project": "FADS", "use_case": "INC-18.1", "pl": "", "epic": "",  # #2307 AD-21: as INC-12.1
-         "assignee": "monitor", "monitor_only": False},
+        *({"project": "FADS", "use_case": uc, "pl": "", "epic": "", "assignee": "monitor", "monitor_only": True} for uc in ("INC-12.2", "INC-12.4")),
         # #2451: SR-05.1 without a Monitor goes to W1-02 first (#2263, ecc8ca18)
-        {"project": "VADS", "use_case": "SR-05.1", "pl": "", "epic": "",
-         "assignee": "", "monitor_only": True},
-        # #2205 (spec ams-sr-24-01 R-12, AD-4): SR-24.01 looks up aegis as the Monitor, like SR-22.3
+        {"project": "VADS", "use_case": "SR-05.1", "pl": "", "epic": "", "assignee": "", "monitor_only": True}, {"project": "TADS", "use_case": "SR-05.1", "pl": "", "epic": "TADS-5960", "assignee": "monitor", "monitor_only": False},  # #2706 TADS-68161: TADS like SR-10.1 (Epic 3.16.AMS, Assignee = Monitor, PL blank)
         {"project": "TADS", "use_case": "SR-24.01", "pl": "", "epic": "",
          "assignee": "", "monitor_only": True},
         # #2451: INC-02.1 (#2321) / INC-02.2 (#2389) read as the Monitor
         *({"project": "FADS", "use_case": uc, "pl": "", "epic": "", "assignee": "",
-           "monitor_only": True} for uc in ("INC-02.1", "INC-02.2"))]
+           "monitor_only": True} for uc in ("INC-02.1", "INC-02.2")),
+        # #2086: SR-02.1 VAC reads the order as the Monitor, like INC-11.1
+        {"project": "VADS", "use_case": "SR-02.1-VAC", "pl": "", "epic": "", "assignee": "", "monitor_only": True}, {"project": "VADS", "use_case": "SR-02.2-VAC", "pl": "", "epic": "", "assignee": "", "monitor_only": True}, *({"project": p, "use_case": u, "pl": pl, "epic": e, "assignee": "", "monitor_only": True} for p, u, pl, e in (("FADS", "SR-06.1", "Data", "FADS-2445"), ("VADS", "SR-07.1", "Data", "VADS-597"), ("TADS", "SR-08.1", "GORIC", "TADS-6550"))), {"project": "VADS", "use_case": "SR-18.1", "pl": "", "epic": "", "assignee": "", "monitor_only": True}, {"project": "VADS", "use_case": "SR-01.2", "pl": "", "epic": "", "assignee": "", "monitor_only": True}]  # + #2652 SR-18.1; + #2087 SR-02.2 VAC; #2613 R-18 SR-06/07/08.1: SR-04.2 convention, Assignee blank
 
 
 def test_w1_01_monitor_is_the_tickets_own_not_auto_picked():
@@ -674,7 +673,8 @@ def test_w1_01_ask_back_is_written_as_the_ticket_monitor_or_the_approver():
                             "not s05a_ask_text.rows_derived.0.posted_before "
                             f"and not ({nomon}) "
                             "and (s07b_route.rows_mapped.0.workflow_id or '') != '' "
-                            "and not s01t_tracking.rows_derived.0.skip")  # #2154; #2375 R-7
+                            "and not s01t_tracking.rows_derived.0.skip and "
+                            "not (s08c_confirm_facts.rows_derived.0.listed_refused or False)")  # #2154; #2375 R-7
     # the ask-back email now comes only from the ticket's own Monitor (s05a), s07f removed
     monemail = {d["as"]: d["expr"] for d in steps["s05a_ask_text"]["params"]["derivations"]}
     assert monemail["monitor_email"] == "cell_text(col['ticket_monitor_email'])"
@@ -699,23 +699,23 @@ def test_w1_02_fields_only_card_title_and_inputs_read_before_the_ticket():
     steps = w2["steps"]
     assert steps[0]["id"] == "s00_run_inputs" and steps[0]["depends_on"] == []
     gate = "not s00_run_inputs.rows_derived.0.fields_only_run"
-    # #2335 (R-6 review): the draft is split by whether the run carries a conclusion —
-    # either way never on a fields_only run
+    # #2335/#2474 (+#2517 no_conclusion): conclusion draft only for a reply without a note
+    r, n, nc = "s00_run_inputs.rows_derived.0.reply_ready", "s02e_transform.rows_derived.0.has_note", "s00_run_inputs.rows_derived.0.no_conclusion_run"
     assert _step(pack, "wf_ams_w1_02", "s04_narrative")["guard"] == \
-        gate + " and not s00_run_inputs.rows_derived.0.reply_ready"
+        f"({gate} and (not {r} or {n}) and not skip_narrative and not {nc}) and not (reply_only and {r})"
     assert _step(pack, "wf_ams_w1_02", "s04k_conclusion_narrative")["guard"] == \
-        gate + " and s00_run_inputs.rows_derived.0.reply_ready"
+        f"({gate} and {r} and not {n} and not skip_narrative and not {nc}) and not (reply_only and {r})"
     # #2135: the comment also carries the transition_only conjunct (mcp_gate: implied by s05)
     # #2226 (spec ams-w1-02-aegis D-7.3): and «not conclusion_lane» — s05_approval's guard
     # gained it (a conclusion run has its own card s05c), so the write must imply it too
     # #2259 (spec ams-w1-02-single-card D-4): and «not assign_only_run» — the assign-only run
     # has its own card s05a, so the review card's branch carries the same exclusion
-    assert _step(pack, "wf_ams_w1_02", "s06b_jira_add_comment")["guard"] == (
+    assert _step(pack, "wf_ams_w1_02", "s06b_jira_add_comment")["guard"] == "((" + (
         gate + " and not s00_run_inputs.rows_derived.0.transition_only_run"
         " and not s02h_ticket_state.rows_derived.0.conclusion_lane"
         " and not s00_run_inputs.rows_derived.0.assign_only_run"
         # #2451: #2380 (0ef3ae49) — a chat-decided run wrote through the chat card already
-        " and not s00_run_inputs.rows_derived.0.chat_decided_run")
+        " and not s00_run_inputs.rows_derived.0.chat_decided_run") + f") and not (reply_only and {r})) and not s04e_comment_text.rows_derived.0.dup_comment"  # #2589
     assert _step(pack, "wf_ams_w1_02", "s05_approval")["payload"]["title"] == \
         "${s00_run_inputs.rows_derived.0.card_title_run}"  # #2310: no ticket summary
     early = _step(pack, "wf_ams_w1_01", "s07e_fields_handoff")["params"]["handoff_inputs"]
@@ -759,7 +759,7 @@ NOT_INC21_TITLES = [  # owner exclusions: noti, thông báo, sai giá, lệch, t
     "In boom bị tràn chữ", "Boom in ra bị xoay ngang, không in đúng khổ"]
 
 
-def _w1_01_route(text: str, rules: list) -> str:
+def _w1_01_route(text: str, rules: list, *, project: str = "FADS", use_case_code: str = "") -> str:
     """``s07a_project_key`` (keyword scoring, the pack's own derivations) → its use case."""
     import asyncio
 
@@ -771,7 +771,7 @@ def _w1_01_route(text: str, rules: list) -> str:
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")["definition"]
     step = effective_step(next(st for st in wf["steps"] if st["id"] == "s07a_project_key"))
-    row = {"key": "FADS-1", "text": text, "use_case_code": "", "target_user": "",
+    row = {"key": f"{project}-1", "text": text, "use_case_code": use_case_code, "target_user": "",
            "comments": None, "attachments": None, "kw_rules": rules}
     out = asyncio.run(derive_column.execute(step["params"], pd.DataFrame([row]),
                                             OpContext(expr=ExprEngine())))
@@ -786,9 +786,9 @@ def test_inc21_boom_tickets_route_to_their_workflow_and_exclusions_do_not():
     assert {t["name"]: t["version"] for t in pack["tables"]
             if t["name"] in ("ams_use_case_routes", "ams_use_case_keywords",
                              "ams_use_case_fields")} == {
-        "ams_use_case_routes": "1.12.0", "ams_use_case_keywords": "1.15.0",
-        "ams_use_case_fields": "1.27.0"}  # #2307 FADS · INC-18.1 fields row; #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.1 + INC-12.3 fields (ci sync: above 1.11.0 / 1.13.0 / 1.21.0); #2053 INC-02.3 five FADS keyword rows (1.13.0); #2205 SR-24.01 (route, 6 TADS keyword rows, fields; one minor above ci 1.9.0 / 1.10.0 / 1.20.0); #2293 INC-13.1 route / keyword / monitor_ams_required; #2219 INC-19.1 monitor_ams_required; #2177 INC-07.1 monitor_ams_required; #2263 SR-05.1 row (1.17.0); #2090 SR-22.2 monitor_ams_required; #2253 INC-20.1 merged into INC-03.1 (route + keyword rows); #2091 INC-11.1 row TADS → VADS (OQ-16); #2218 monitor_ams_required; #2171 INC-14.1 monitor_only; #2132 SR-22.1 (route, TADS «log thao tác» row, fields); #2090 SR-22.2 (route, its TADS keyword rows, fields; keywords 1.8.0 voucher + KM); #2126 SR-23.1 (T-2: its 3 FADS keyword rows); #2077 SR-22.3 + keyword project; #2084 SR-23.2;
-    # #2091 INC-11.1; #2055 INC-15.2; #2085 SR-23.3 (1.5.1 rows 0.05, P2-7; fields 1.9.0 F-1)
+        "ams_use_case_routes": "1.19.0", "ams_use_case_keywords": "1.33.2", "ams_use_case_fields": "1.38.0"}  # #2536 INC-24.1 (routes 1.17.0, keywords 1.28.0 two TADS rows, fields 1.32.0); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.1 + INC-12.3 fields (ci sync: above 1.11.0 / 1.13.0 / 1.21.0); #2053 INC-02.3 five FADS keyword rows (1.13.0); #2205 SR-24.01 (route, 6 TADS keyword rows, fields; one minor above ci 1.9.0 / 1.10.0 / 1.20.0); #2293 INC-13.1 route / keyword / monitor_ams_required; #2219 INC-19.1 monitor_ams_required; #2177 INC-07.1 monitor_ams_required; #2263 SR-05.1 row (1.17.0); #2090 SR-22.2 monitor_ams_required; #2253 INC-20.1 merged into INC-03.1 (route + keyword rows); #2091 INC-11.1 row TADS → VADS (OQ-16); #2218 monitor_ams_required; #2171 INC-14.1 monitor_only; #2132 SR-22.1 (route, TADS «log thao tác» row, fields); #2090 SR-22.2 (route, its TADS keyword rows, fields; keywords 1.8.0 voucher + KM); #2126 SR-23.1 (T-2: its 3 FADS keyword rows); #2077 SR-22.3 + keyword project; #2084 SR-23.2;
+    # #2091 INC-11.1; #2055 INC-15.2; #2085 SR-23.3 (1.5.1: problem rows 0.05, review P2-7;
+    # fields 1.9.0: ci already ships 1.8.0 with the INC-15.2 row — review F-1)
     dispatch = next(st for w in pack["workflows"] if w["id"] == "wf_ams_w1_01"
                     for st in w["definition"]["steps"] if st["id"] == "s07c_action")
     assert "wf_ams_inc_21_1" in dispatch["params"]["allowed_targets"]

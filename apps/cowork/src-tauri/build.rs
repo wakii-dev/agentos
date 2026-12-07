@@ -34,6 +34,12 @@ mod build_extension;
 
 const CHANNELS: &[&str] = &["local", "ci", "uat", "prod"];
 const CHANNEL_ENV: &str = "COWORK_RELEASE_CHANNEL";
+/// The same channel under a name `tauri ios|android build` forwards to the
+/// Xcode/Gradle "build Rust code" step: tauri-cli 2.12.3 (`src/mobile/mod.rs`,
+/// `env_vars`) passes on only `TAURI*`, `WRY*`, `CARGO_*`, `RUST_*`, `TMPDIR` and
+/// `PATH`, so `COWORK_RELEASE_CHANNEL` never reaches this script on mobile. Both
+/// set and different ⇒ the build stops (no silent pick).
+const MOBILE_CHANNEL_ENV: &str = "TAURI_COWORK_RELEASE_CHANNEL";
 const INGRESS_ENV: &str = "COWORK_SANDBOX_INGRESS";
 const FEED_SUFFIX: &str = "/cowork/updates/{{target}}-{{arch}}/latest.json";
 const KEYS: &[&str] = &[
@@ -57,6 +63,8 @@ fn main() {
             "device_unlink",
             "device_jobs_waiting",
             "device_job_retry",
+            "device_job_continue",
+            "device_queue",
             "record_start",
             "record_stop",
             "record_save",
@@ -122,15 +130,29 @@ fn release_channel() {
     println!("cargo::rustc-check-cfg=cfg(cowork_sandbox)");
     println!("cargo:rerun-if-changed=../release-channels");
     println!("cargo:rerun-if-env-changed={CHANNEL_ENV}");
+    println!("cargo:rerun-if-env-changed={MOBILE_CHANNEL_ENV}");
     println!("cargo:rerun-if-env-changed={INGRESS_ENV}");
 
     let profile = std::env::var("PROFILE").unwrap_or_default();
-    let name = match std::env::var(CHANNEL_ENV) {
-        Ok(value) if !value.trim().is_empty() => value.trim().to_string(),
+    let read = |key: &str| {
+        std::env::var(key)
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+    };
+    let requested = match (read(CHANNEL_ENV), read(MOBILE_CHANNEL_ENV)) {
+        (Some(a), Some(b)) if a != b => {
+            panic!("release_channel_conflict: {CHANNEL_ENV}={a} but {MOBILE_CHANNEL_ENV}={b}")
+        }
+        (Some(a), _) => Some(a),
+        (None, b) => b,
+    };
+    let name = match requested {
+        Some(value) => value,
         // A debug build is a developer on the kind sandbox; a release build is
         // something a user installs, so it must say where it belongs.
         _ if profile == "release" => panic!(
-            "release_channel_missing: a release build needs {CHANNEL_ENV}=<{}>",
+            "release_channel_missing: a release build needs {CHANNEL_ENV} (or {MOBILE_CHANNEL_ENV} on mobile)=<{}>",
             CHANNELS.join("|")
         ),
         _ => "local".to_string(),

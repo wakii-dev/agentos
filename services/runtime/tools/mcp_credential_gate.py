@@ -220,10 +220,12 @@ def acting_identity(conn: Any, *, tenant_id: str, server_key: str, run_id: str |
     with conn.cursor() as cur:
         if strategy in ("user", "runner_pat"):  # runner_pat: the runner's own PAT (R-11)
             out["acting_as"] = requester
-        elif strategy == "approver_pat":  # the person who approved THIS step (R-11)
+        elif strategy in ("approver_pat", "approver_sso"):  # who approved THIS step (R-11)
             from .mcp_person_pat import approver_of
-            out["acting_as"] = (approver_of(conn, run_id=run_id, step_id=step_id)
-                                or {}).get("decided_by")
+            gate = approver_of(conn, run_id=run_id, step_id=step_id) or {}
+            # approver_sso with no gating approval reads as the requester (ADR-0111)
+            out["acting_as"] = gate.get("decided_by") or (
+                requester if strategy == "approver_sso" else None)
         elif strategy == "skill_owner_secret" and run_id:
             bound = _bound_owner(conn, tenant_id=tenant_id, server_key=server_key,
                                  run_id=run_id, step_id=step_id)

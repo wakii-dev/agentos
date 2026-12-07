@@ -29,6 +29,7 @@ from typing import Any
 
 from .capabilities import DeviceCapabilityError, permits, required_capability
 from .ids import is_device_id, is_job_id, mint_job_id
+from .job_reasons import PARKED_REASONS
 
 logger = logging.getLogger("agentos.runtime.devices.jobs")
 
@@ -64,16 +65,14 @@ DEGRADE_WRITE_CONFIRM_MISMATCH = "write_confirm_mismatch"
 DEGRADE_ACCOUNT_MISMATCH = "account_mismatch"
 DEGRADE_PROFILE_MISSING = "profile_missing"
 DEGRADE_PROFILE_UNAVAILABLE = "profile_unavailable"
-
-#: Reasons a person can clear by acting on their machine (log in, grant a folder,
-#: link a replacement laptop). Anything else stays put: re-queueing a job whose
-#: cause has not been addressed is a loop, not a retry.
+#: Reasons a person can clear by acting on their machine (log in, grant a folder, link a
+#: new laptop, type a code, run again: `job_reasons`). Any other stays put: re-queueing a cause nobody addressed is a loop.
 RESOLVABLE_DEGRADE_REASONS: frozenset[str] = frozenset({
     DEGRADE_LOGIN_REQUIRED,
     DEGRADE_DEVICE_REVOKED,
     DEGRADE_GRANT_MISS,
     DEGRADE_APPROVAL_TIMEOUT,
-})
+}) | PARKED_REASONS
 
 #: Terminal statuses — a report cannot move a job out of one of these.
 TERMINAL_STATUSES: frozenset[str] = frozenset({

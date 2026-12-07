@@ -9,11 +9,12 @@ in routes_streams.py.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.security import HTTPAuthorizationCredentials
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from .auth import Principal, bearer, current_principal, require_permission, tenant_of
 from ._approval_run_ended import refuse_if_run_ended
@@ -61,14 +62,16 @@ async def list_approvals(
                             created_from=created_from, created_to=created_to, ticket=ticket)
     states = parse_states(state, cursor)
     store = _get_store()
-    return await read_list(store, p, _visible_rows(store, p, status), f=f, states=states,
-                           limit=limit, cursor=cursor, token=getattr(creds, "credentials", None))
+    rows = await asyncio.to_thread(_visible_rows, store, p, status)  # sync DB: off the loop (#2711)
+    return await read_list(store, p, rows, f=f, states=states, limit=limit, cursor=cursor,
+                           token=getattr(creds, "credentials", None))
 
 
 @router.get("/approvals/facets")
 async def approval_facet_options(status: str | None = None,
                                  p: Principal = Depends(current_principal)) -> dict:
-    return approval_facets(_visible_rows(_get_store(), p, status))  # R-13: the list's rows
+    # R-13: the list's rows (sync DB: off the loop, #2711)
+    return approval_facets(await asyncio.to_thread(_visible_rows, _get_store(), p, status))
 
 
 def _only_assigned(rows: list[dict], p: Principal) -> list[dict]:
@@ -84,14 +87,15 @@ class ApprovalDecision(BaseModel):
     # access-request-chat-self-service R-10: {input: new value}, only inputs the approval
     # step declares in ``editable_inputs``; refused with ``rejected`` (422).
     amendments: dict[str, str] | None = None
+    prefilled: list[str] | None = Field(default=None, max_length=8000)  # approval-card-prefill R-8
 
     @field_validator("amendments")
     @classmethod
     def _bounded(cls, value: dict[str, str] | None) -> dict[str, str] | None:
-        from ..runtime.approval_amendments import MAX_AMENDMENTS
+        from ..runtime.approval_amendments import MAX_AMENDMENTS_ABSOLUTE
 
-        if value is not None and len(value) > MAX_AMENDMENTS:
-            raise ValueError(f"at most {MAX_AMENDMENTS} amendments")
+        if value is not None and len(value) > MAX_AMENDMENTS_ABSOLUTE:
+            raise ValueError(f"at most {MAX_AMENDMENTS_ABSOLUTE} amendments")
         return value
 
 
@@ -278,7 +282,7 @@ async def options(approval_id: str, input_name: str, q: str = "",
     ``values`` = the card's unsaved edits as JSON, read only to fill a dependent list)."""
     from ._approval_options import choices
     store = _get_store()
-    appr = _decidable(store, approval_id, p)
+    appr = await asyncio.to_thread(_decidable, store, approval_id, p)
     return await choices(store, appr, input_name, query=q, limit=limit,
                          token=getattr(creds, "credentials", None), sub=str(p.username),
                          edits=values)
@@ -290,22 +294,18 @@ async def decide(approval_id: str, body: ApprovalDecision,
     creds: HTTPAuthorizationCredentials | None = Depends(bearer)) -> dict:
     from .app import _deliver_approval_signal
     store = _get_store()
-    appr = _decidable(store, approval_id, p)
+    appr = await asyncio.to_thread(_decidable, store, approval_id, p)  # sync DB: off the loop
     combined_comment = body.comment
     if body.reason_category or body.reason_note:
         prefix = f"[{body.reason_category}] " if body.reason_category else ""
         combined_comment = f"{prefix}{body.reason_note or body.comment or ''}".strip() or None
 
-    # MR-F / P1-7 (no-wedge). The DB decision and the durable Temporal signal are
-    # TWO writes that can split: a prior decide can have already transitioned the
-    # row terminal (the DB is the single source of terminal truth) while the
-    # follow-up ``approve`` signal failed TRANSIENTLY (a Temporal blip) — leaving
-    # the run wedged AWAITING a signal it will never get. The OLD code hard-409'd
-    # any non-pending row, so the operator could never RE-DELIVER the signal to
-    # unblock the run. Now: if the row is ALREADY terminal, treat this decide as an
-    # idempotent SIGNAL RE-DELIVERY — re-send the ``approve`` signal (the workflow
-    # confirms terminal with the store before resuming, so a duplicate signal is a
-    # safe no-op) and return success, instead of wedging the operator with a 409.
+    # MR-F / P1-7 (no-wedge). The DB decision and the durable Temporal signal are TWO writes
+    # that can split: a prior decide may have made the row terminal (the DB is the single
+    # source of terminal truth) while the ``approve`` signal failed TRANSIENTLY, leaving the run
+    # AWAITING a signal it will never get. So a decide on an ALREADY terminal row is an
+    # idempotent SIGNAL RE-DELIVERY (the workflow confirms terminal with the store before
+    # resuming, so a duplicate is a safe no-op), not a 409 that wedges the operator.
     already_terminal = appr.get("status") in ("approved", "rejected")
     if already_terminal:  # a re-delivery: ``amendments`` are ignored (R-10)
         return await _deliver_approval_signal(
@@ -314,7 +314,7 @@ async def decide(approval_id: str, body: ApprovalDecision,
     # ams-w1 R-20: an ``approved`` decision needs every entry-required editable input
     # filled (effective value + this decision's amendments) — refused (422) with
     # nothing recorded/decided. Runs BEFORE amendments are recorded.
-    _assert_required_filled(store, appr, body)
+    await asyncio.to_thread(_assert_required_filled, store, appr, body)
     # #2156 / #2259: approving OR rejecting writes as the CURRENT Monitor; one with no usable
     # PAT ⇒ 409, the approval stays pending and nothing below is written.
     await refuse_if_actor_not_ready(
@@ -323,20 +323,19 @@ async def decide(approval_id: str, body: ApprovalDecision,
     if body.amendments:  # R-10: validated + recorded BEFORE the decision is written
         await _take_amendments(store, appr, body, p, creds)
 
-    result = store.decide_approval(approval_id, body.status, decided_by=p.username, comment=combined_comment)
+    result = await asyncio.to_thread(  # the DB writes run off the loop (#2711)
+        store.decide_approval, approval_id, body.status, decided_by=p.username,
+        comment=combined_comment)
     if result is None:
         raise HTTPException(404, "approval not found")
     from ..runtime import approval_step_policy as asp
-    asp.audit_self_decided(store, appr, str(p.username), body.status)
-    refuse_if_run_ended(store, result, approval_id)  # #2111: the run ended behind the gate
-    # Quorum gate (governance-policy enforcement): decide_approval is the SINGLE
-    # source of terminal truth. ``result["terminal"]`` is the SIGNAL-GATING flag —
-    # True ONLY when THIS decision transitioned the row terminal (quorum reached or
-    # first reject), so the run is signalled/resumed EXACTLY once. A partial approve
-    # (k < N) OR a re-decide of an already-settled row returns terminal=False and
-    # MUST NOT signal (no premature resume, no double-resume). The already-terminal
-    # re-delivery above handles the wedge case; the store's no-op-on-settled is the
-    # race-safe backstop (two concurrent terminal-causing requests).
+    await asyncio.to_thread(asp.audit_self_decided, store, appr, str(p.username), body.status)
+    await asyncio.to_thread(refuse_if_run_ended, store, result, approval_id)  # #2111
+    # Quorum gate: decide_approval is the SINGLE source of terminal truth. ``result["terminal"]``
+    # is the SIGNAL-GATING flag — True ONLY when THIS decision made the row terminal (quorum
+    # reached or first reject), so the run is signalled EXACTLY once. A partial approve (k < N)
+    # or a re-decide of a settled row returns terminal=False and MUST NOT signal; the store's
+    # no-op-on-settled is the race-safe backstop (two concurrent terminal-causing requests).
     terminal = bool(result.get("terminal"))
     if not terminal:
         return {
@@ -347,7 +346,8 @@ async def decide(approval_id: str, body: ApprovalDecision,
             "escalated": bool(result.get("escalated")),
         }
     if result.get("status") == "approved" and appr.get("run_id"):
-        _vault_approver_bearer(store, appr["run_id"], approval_id, creds, p.username)
+        await asyncio.to_thread(_vault_approver_bearer, store, appr["run_id"], approval_id,
+                                creds, p.username)
     return await _deliver_approval_signal(
         approval_id, appr, result.get("status"), p.username, combined_comment,
         body.reason_category, body.reason_note, result=result)
@@ -379,7 +379,7 @@ async def _take_amendments(store, appr: dict, body: ApprovalDecision, p: Princip
     if body.status != "approved" or not appr.get("run_id"):
         raise refused({k: "Chỉ sửa được khi duyệt." for k in body.amendments or {}})
     await take_amendments(store, appr, body.amendments or {}, actor=str(p.username),
-                          token=getattr(creds, "credentials", None))
+                          token=getattr(creds, "credentials", None), prefilled=body.prefilled or ())
 
 
 def _vault_approver_bearer(store, run_id: str, approval_id: str, creds, actor: str) -> None:

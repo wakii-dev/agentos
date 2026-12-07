@@ -14,7 +14,7 @@ import { FAILED_RUN_LIST_MAX, type FailedRunDetail, type FailedRunHeldWrite } fr
 
 const HEADING = "mb-2 text-sm font-semibold text-ink";
 const TEXT_BLOCK =
-  "max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-line bg-card px-3 py-2 " +
+  "max-h-64 scrollbar-ui overflow-auto whitespace-pre-wrap break-words rounded-lg border border-line bg-card px-3 py-2 " +
   "font-mono text-xs leading-5 text-ink [overflow-wrap:anywhere]";
 
 const asText = (value: unknown): string =>

@@ -54,5 +54,7 @@ def test_w1_01_unknown_use_case_means_no_route():
     steps = {s["id"]: s for s in wf["definition"]["steps"]}
     check = next(c for c in steps["s03_evaluator"]["params"]["checks"]
                  if c["id"] == "use_case_unknown")
-    # the keyword route already knows the use case when the ticket names no code
-    assert check["conditions"] == [{"column": "route_workflow", "op": "==", "value": ""}]
+    # the keyword route already knows the use case when the ticket names no code; a route blanked
+    # because its workflow cannot run (route_cause set, #2559) is use_case_unavailable, not unknown
+    assert check["conditions"] == [{"column": "route_workflow", "op": "==", "value": ""},
+                                   {"column": "route_cause", "op": "==", "value": ""}]

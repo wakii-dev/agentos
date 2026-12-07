@@ -196,7 +196,9 @@ def test_md_loaded_is_derived_once_from_the_bound_table_and_the_all_failed_text_
            "missing_text": "", "groups_wanted": list(ALL3), "groups_named": 0, "print_symptom": 0,
            "boom_items": [None], "boom_report": [{"status": "failed", "error": "500"}],
            "pim_items": [None], "pim_report": [{}], "stock_items": [None], "stock_report": [{}],
-           "use_case": "INC-21.1", "project": "FADS", "ticket_created": None}
+           "use_case": "INC-21.1", "project": "FADS", "ticket_created": None,
+           "err_labels": next(t for t in _pack()["tables"]  # #2406: s03b binds the shared table
+                              if t["name"] == "ams_tool_error_labels")["rows"]}
     params = _step("s03b_sku_list")["params"]
     loaded = _derive(params, {**row, "md_table": MASTERDATA})
     assert loaded["md_loaded"] == 1 and "ams_boom_masterdata" not in loaded["failed_text"]
@@ -216,8 +218,8 @@ def test_the_new_result_column_shows_the_definition_in_the_table_the_evidence_an
     assert undefined["md_text"] == "chưa có định nghĩa"
     line = _derive(_step("s05d_sku_lines")["params"], {**facts, "check_id": "boom_shown",
                                                        "reason": "r", "sku": "99000115"})
-    assert "định nghĩa in boom: ngành 4 / loại 513: BoomGia" in line["detail"]  # → ticket_note
-    assert "định nghĩa in boom: ngành 4 / loại 513: BoomGia" in line["note_line"]
+    assert "định nghĩa in boom: ngành 4 / loại 513: BoomGia" in line["detail"]  # → result + image
+    assert "note_line" not in line  # #2496: the note line is the team line (result + reason)
     evidence = _step("s05e_evidence")["params"]
     assert {"as": "Định nghĩa in boom", "from": "md_text"} in evidence["column_map"]
     assert "Định nghĩa in boom" in evidence["columns"]

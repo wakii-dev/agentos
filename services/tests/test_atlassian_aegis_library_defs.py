@@ -150,8 +150,9 @@ def test_the_role_members_read_exists_only_to_read_a_grant_back():
     # (R-6 of the child spec) + the space existence read (R-20/G3 of the child spec),
     # 1.6.0 the attachment write (spec ams-inc-08-1-aegis T-19), 1.7.x get_issue
     # monitor_email + its skill republished as 1.0.2 (GitLab #1938), 1.8.0 the same get_issue
-    # on jira-requester-read (the runner's PAT; spec ams-inc-08-1-aegis R-14)
-    assert load_pack(PACK_ID)["pack_version"] == "1.8.0"
+    # on jira-requester-read (the runner's PAT; spec ams-inc-08-1-aegis R-14), … 1.14.0 the
+    # Jira image download with max_bytes/max_px from tenant_params (#2420)
+    assert load_pack(PACK_ID)["pack_version"] == "1.14.0"
     assert load_pack(PACK_ID)["deployment"] == {"kind": "ho_shared",
                                                 "tenants": ["fptshop", "long_chau"]}
 
@@ -294,14 +295,16 @@ def test_the_generated_draft_follows_the_role_read_back_with_the_actor_lookup():
     assert follow["inputs"] == {"entries": "${s04e_jira_get_project_role.actors}",
                                 "name": "TODO_AUTHOR"}
     assert list(steps).index("s04e_jira_get_project_role") > list(steps).index(
-        "s04d_grant_user_access")  # only AFTER every write
+        "s04c_confluence_grant_space")  # only AFTER every write (#2551: no Tailieu write)
 
 
 def test_the_read_back_follow_up_is_guarded_like_the_read_it_follows():
     pack = json.loads(W6.read_text(encoding="utf-8"))
     steps = _sr10(pack)
     assert steps["s04f_role_actor"]["guard"] == steps["s04e_jira_get_project_role"]["guard"]
-    assert steps["s04f_role_actor"]["inputs"]["name"] == "${username}"
+    # the read-back names the normalised Jira login (s00_jira_username, #1724), not the raw input
+    assert steps["s04f_role_actor"]["inputs"]["name"] == (
+        "${s00_jira_username.rows_derived.0.jira_username}")
     assert _lint(pack) == []
     steps["s04f_role_actor"]["guard"] = "jira_role"
     assert "guarded" in _lint(pack)[0].message

@@ -114,6 +114,8 @@ Sau khi pipeline phát hành bản đầu, lệnh (1) phải ra `200 application
 
 Chi tiết từng bước của pipeline nằm ở `docs/devops-deployment/cowork-release-pipeline.md`. Mục này chỉ tóm tắt những gì DevOps cần chuẩn bị.
 
+> **Từ 2026-11-23 (B, spec R-15):** mặc định job `cowork-release-ci` phân phối bản macOS qua App Center (`.zip` của `.app` đã ký, `COWORK_RELEASE_TARGET=appcenter`), không ghi feed S3 này. Feed S3 (mục 1, 3, 4 và các đoạn dưới) chỉ được ghi khi bật target `s3-feed` (tùy chọn, mặc định tắt); khoá updater và credential S3 chỉ cần cho target đó. Chi tiết: `cowork-release-pipeline.md` mục A12.
+>
 > **macOS kênh `ci` chỉ được phát hành qua Jenkins**, job `cowork-release-ci` (kích hoạt bằng Build with Parameters như các job khác: người bấm, cổng OneClick hoặc tài khoản CI `rai`; không dùng webhook GitLab, không tự chạy khi merge; tất cả các stage chạy trên agent `MacStudio-iOS-Agent`; ký updater và upload chỉ khi version tăng qua MR bump riêng). **Không có lệnh phát hành macOS bằng tay.** Rút bản lỗi và xoay khoá cũng chạy bằng chính job đó (`COWORK_RELEASE_MODE=rollback` hoặc `COWORK_RELEASE_MODE=bridge`); xem `cowork-release-pipeline.md` phần A và `cowork-release-d2-d3-guide.md` mục 2. Đường tay bên dưới chỉ còn cho **Windows**.
 
 | Thứ cần | Ghi chú |

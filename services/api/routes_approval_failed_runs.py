@@ -34,8 +34,11 @@ logger = logging.getLogger("agentos.api.routes_approval_failed_runs")
 router = APIRouter(tags=["approvals"])
 
 NOTE_MAX = 500
-_SELECT = ("SELECT f.*, w.name AS workflow_name FROM auto_run_failures f "
-           "LEFT JOIN workflows w ON w.id = f.workflow_id ")
+_SELECT = ("SELECT f.*, w.name AS workflow_name, p.closed_at AS last_rerun_at, "
+           "p.closed_by AS last_rerun_by FROM auto_run_failures f "
+           "LEFT JOIN workflows w ON w.id = f.workflow_id "
+           "LEFT JOIN auto_run_failures p ON p.id = f.rerun_of_id "
+           "AND p.tenant_id = f.tenant_id ")
 #: The hidden rows of one failure's key shown under its detail (newest first).
 _HISTORY_LIMIT = 50
 
@@ -70,7 +73,11 @@ def _public(row: dict[str, Any], *, can: bool) -> dict[str, Any]:
         "run_id": row["run_id"], "summary_code": row["summary_code"],
         "summary_step": row["summary_step"], "summary_tool": row["summary_tool"],
         "hint_code": row["hint_code"], "hint_system": row["hint_system"],
-        "hint_person": row["hint_person"], "can_act": can, "created_at": row["created_at"]}
+        "hint_person": row["hint_person"], "can_act": can, "created_at": row["created_at"],
+        "rerun_count": row["rerun_count"], "last_rerun_at": row["last_rerun_at"],
+        "last_rerun_by": row["last_rerun_by"],
+        # GitLab #2489: "system" (a tool / platform fault) or "needs_review" (the AI was not sure)
+        "kind": row.get("kind") or "system"}
 
 
 def _failure_rows(store, p: Principal, where: str, params: tuple) -> list[dict[str, Any]]:
@@ -143,10 +150,23 @@ async def failed_run_detail(failure_id: int, p: Principal = Depends(current_prin
             f"ORDER BY id DESC LIMIT {_HISTORY_LIMIT}",
             (row["tenant_id"], row["item_key"], row["source_ref"], row["id"]))
         extra = evidence(store, conn, tenant_id=row["tenant_id"], run_id=row["run_id"])
+    # #2533 R-3: the run's own result tables (``result_steps``: for INC-03 one row per order),
+    # under THIS row's visibility — a Monitor may see the row without owning the run.
+    results = _results(store, row["run_id"])
     return {**_public(row, can=can_act(p, row) and row["status"] == "open"),
             "status": row["status"], "run_status": row["run_status"],
             "faults": row["faults"] or [], "run_error": (run or {}).get("error"),
-            "history": [dict(h) for h in history or []], **extra}
+            "history": [dict(h) for h in history or []], **extra,
+            **({"results": results} if results is not None else {})}
+
+
+def _results(store, run_id: str) -> list[dict] | None:
+    """``run_result_tables.load_results`` (the canonical reader of ``GET /runs/{id}/summary``);
+    ``None`` when the definition declares no ``result_steps`` or the run row is gone."""
+    from services.runtime import run_result_tables
+
+    run = store.get_run(run_id)
+    return run_result_tables.load_results(run_id, run=run, store=store) if run else None
 
 
 # ── the two buttons ──────────────────────────────────────────────────────────

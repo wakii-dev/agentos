@@ -96,9 +96,10 @@ def test_kw_hit_rules_reads_the_project_derived_before_it():
 TADS_TEXTS = [
     # unfiltered: SR-23.3's FADS rows score 0.25 (problem row 0.05 since #2085 review P2-7) < SR-22.3
     "Đơn 99001000000000000000005 chưa có hoá đơn điện tử",
-    # unfiltered: SR-23.1 ties SR-22.3. #2132: «log thao tác» on TADS is SR-22.1's row now — a ticket that
-    # asks HĐĐT AND log thao tác ties SR-22.1 / SR-22.3 (test_ams_2132_sr221_pack), so it is not in this list
-    "Nhờ kiểm tra đơn hàng, hoá đơn điện tử",
+    # unfiltered: SR-23.1's FADS time row (1.81, #2552) outweighs SR-22.3. #2132: «log thao tác» on TADS is
+    # SR-22.1's row now — a ticket that asks HĐĐT AND log thao tác ties SR-22.1 / SR-22.3
+    # (test_ams_2132_sr221_pack), so it is not in this list
+    "Nhờ xem thời gian tạo và hoàn tất của đơn, hoá đơn điện tử",
 ]
 FADS_TEXTS = [
     "Đơn 99001000000000000000006 chưa có hoá đơn điện tử",  # unfiltered: tie ⇒ no route
@@ -185,7 +186,7 @@ def test_einvoice_rows_are_scoped_sr_23_1_fads_sr_22_3_tads():
 def test_route_fields_and_dispatch_carry_sr_22_3():
     pack = _pack()
     routes = _table("ams_use_case_routes", pack)
-    assert {"use_case": "SR-22.3", "workflow_id": SR223, "needs_confirmation": 0} in routes["rows"]
+    assert {"use_case": "SR-22.3", "workflow_id": SR223, "needs_confirmation": 0, "concludes": True} in routes["rows"]
     assert tuple(map(int, routes["version"].split("."))) >= (1, 3, 0)
     fields = _table("ams_use_case_fields", pack)
     assert {"project": "TADS", "use_case": "SR-22.3", "pl": "", "epic": "", "assignee": "",

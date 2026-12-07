@@ -59,7 +59,7 @@ export interface LiveTurn {
 
 /** Một lượt theo dõi lượt chạy: "Đồng ý"/"Thôi" trên thẻ xác nhận, hoặc chip kiểm lại. */
 type RunFollowRequest =
-  | { kind: "confirm"; card: KbConfirmCard; decision: "approve" | "cancel" }
+  | { kind: "confirm"; card: KbConfirmCard; decision: "approve" | "cancel"; conversation?: string | null }
   | { kind: "recheck"; option: KbNextStepOption };
 
 const streamBroken = (): string => t(MSG.streamBroken);
@@ -105,6 +105,7 @@ export function friendlyStreamError(err: unknown): string {
 export function useKbChat(conversationId: string | undefined, onConversationCreated: (id: string) => void) {
   const qc = useQueryClient();
   const abortRef = useRef<AbortController | null>(null);
+  const autoConfirmRef = useRef<((card: KbConfirmCard, conversation: string | null) => void) | null>(null);
   /** Id tin CUỐI của transcript lúc gửi — nhận ra hàng của lượt không có `message_id`
    *  (tạm dừng). Không dùng số tin: trang mới nhất có cỡ cố định nên số tin có thể không tăng. */
   const sentAfterIdRef = useRef<KbMessage["id"] | null>(null);
@@ -348,6 +349,10 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
         return;
       }
       await settle(result.done);
+      // #2521: thẻ `auto_confirm` ⇒ tự xác nhận một lần, trong hội thoại CỦA lượt này; câu mới đã gửi ⇒ bỏ.
+      if (controller.signal.aborted || abortRef.current !== controller) return;
+      const auto = result.done?.cards?.find((c): c is KbConfirmCard => c.card === "confirm" && Boolean(c.auto_confirm));
+      if (auto) autoConfirmRef.current?.(auto, result.done?.conversation_id ?? conversationId ?? null);
     },
     [chooseScope, conversationId, lastMessageId, pinnedScope, scopeTouched, settle],
   );
@@ -391,7 +396,7 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
           failed = (frame.data as { message_vi?: string } | null)?.message_vi || streamBroken();
         }
       };
-      const conversation = conversationId ?? null;
+      const conversation = request.kind === "confirm" && request.conversation !== undefined ? request.conversation : conversationId ?? null;
       try {
         if (request.kind === "confirm") {
           const { card, decision } = request;
@@ -429,6 +434,9 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
       follow({ kind: "confirm", card, decision }),
     [follow],
   );
+  useEffect(() => {
+    autoConfirmRef.current = (card, conversation) => void follow({ kind: "confirm", card, decision: "approve", conversation });
+  }, [follow]);
 
   const recheckRun = useCallback(
     (option: KbNextStepOption) => follow({ kind: "recheck", option }),

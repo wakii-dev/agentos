@@ -1,12 +1,39 @@
 {
   "_comment": [
     "Contract cases of library-ams-intake (spec ams-w1-intake-skills): run by services/runtime/skills/contract_trial_cases.py",
-    "through the same binder + interpreter a workflow uses; synthetic, PII-free data. The definitions declare no parameters, so a usage that tries to set one is refused."
+    "through the same binder + interpreter a workflow uses; synthetic, PII-free data. The definitions declare no parameters, so a usage that tries to set one is refused.",
+    "#2613 (ams-sr-data-export T-3): ams_use_case_detect@1.1.0 and ams_ticket_required_check@1.3.0 reuse the 1.0.0 / 1.2.0 contract cases (same contract, additive field / source)."
   ],
   "cases": [
     {
       "skill_id": "ams_use_case_detect",
       "version": "1.0.0",
+      "params": {},
+      "inputs": {
+        "document": "Ticket mẫu: đơn ORD-MOCK-0001 chưa hoàn điểm cho khách."
+      },
+      "expect": {
+        "extraction": {
+          "validation": {
+            "outcome": "pass"
+          }
+        }
+      },
+      "simulated": [
+        "extract_fields"
+      ],
+      "refuse": [
+        {
+          "params": {
+            "fields": []
+          },
+          "match": "not inputs declared by the definition"
+        }
+      ]
+    },
+    {
+      "skill_id": "ams_use_case_detect",
+      "version": "1.1.0",
       "params": {},
       "inputs": {
         "document": "Ticket mẫu: đơn ORD-MOCK-0001 chưa hoàn điểm cho khách."
@@ -613,8 +640,340 @@
       }
     },
     {
+      "skill_id": "ams_requester_ask_text",
+      "version": "1.1.0",
+      "params": {},
+      "inputs": {
+        "rows": [
+          {
+            "key": "MOCK-101",
+            "body": "Dear [~nv.r], AMS đã tiếp nhận ticket MOCK-101.",
+            "comments": [
+              {
+                "body": "Dear [~nv.r], AMS đã tiếp nhận ticket MOCK-101.",
+                "created": "2026-12-03T10:00:00+0700"
+              },
+              {
+                "body": "66096",
+                "created": "2026-12-03T10:05:00+0700"
+              }
+            ],
+            "ticket_monitor_email": "nv.ams@mock.example",
+            "reporter_name": "",
+            "reask_after_reply": 1
+          },
+          {
+            "key": "MOCK-102",
+            "body": "Dear [~nv.r], AMS đã tiếp nhận ticket MOCK-102.",
+            "comments": [
+              {
+                "body": "Dear [~nv.r], AMS đã tiếp nhận ticket MOCK-102.",
+                "created": "2026-12-03T10:00:00+0700"
+              }
+            ],
+            "ticket_monitor_email": "",
+            "reporter_name": "",
+            "reask_after_reply": 1
+          },
+          {
+            "key": "MOCK-103",
+            "body": "Nhờ bổ sung SĐT.",
+            "comments": [
+              {
+                "body": "[~nv.r] Nhờ bổ sung SĐT."
+              },
+              {
+                "body": "đã bổ sung"
+              }
+            ],
+            "ticket_monitor_email": "",
+            "reporter_name": "",
+            "reask_after_reply": 0
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "posted_before": 0,
+            "monitor_email": "nv.ams@mock.example",
+            "body": "Dear [~nv.r], AMS đã tiếp nhận ticket MOCK-101."
+          },
+          {
+            "posted_before": 1,
+            "monitor_email": "",
+            "body": "Dear [~nv.r], AMS đã tiếp nhận ticket MOCK-102."
+          },
+          {
+            "posted_before": 1,
+            "monitor_email": "",
+            "body": "Nhờ bổ sung SĐT."
+          }
+        ]
+      }
+    },
+    {
       "skill_id": "ams_ticket_required_check",
       "version": "1.2.0",
+      "params": {},
+      "inputs": {
+        "rows": [
+          {
+            "use_case": "UC-MAU",
+            "required": [
+              {
+                "use_case": "UC-MAU",
+                "field": "order_code",
+                "label": "mã đơn hàng",
+                "pattern": ""
+              },
+              {
+                "use_case": "UC-MAU",
+                "field": "shop",
+                "label": "mã shop",
+                "pattern": "ma\\s*shop\\s*:?\\s*\\d{3,}"
+              },
+              {
+                "use_case": "UC-MAU",
+                "field": "goal",
+                "label": "mong muốn",
+                "pattern": "mong\\s*muon"
+              },
+              {
+                "use_case": "UC-MAU",
+                "field": "image",
+                "label": "ảnh đính kèm",
+                "pattern": "",
+                "source": "image_attachment"
+              },
+              {
+                "use_case": "UC-KHAC",
+                "field": "x",
+                "label": "khác",
+                "pattern": "khac"
+              }
+            ],
+            "summary": "Yêu cầu mẫu",
+            "description": "Mã shop: 12345",
+            "comments": [
+              {
+                "body": "Mong muốn: kiểm tra giúp"
+              }
+            ],
+            "attachments": [
+              {
+                "filename": "anh.png",
+                "mime_type": "image/png"
+              }
+            ],
+            "provided": {
+              "order_code": "ORD-MOCK-1"
+            },
+            "agent_comment_times": []
+          },
+          {
+            "use_case": "UC-MAU",
+            "required": [
+              {
+                "use_case": "UC-MAU",
+                "field": "order_code",
+                "label": "mã đơn hàng",
+                "pattern": ""
+              },
+              {
+                "use_case": "UC-MAU",
+                "field": "shop",
+                "label": "mã shop",
+                "pattern": "ma\\s*shop\\s*:?\\s*\\d{3,}"
+              },
+              {
+                "use_case": "UC-MAU",
+                "field": "goal",
+                "label": "mong muốn",
+                "pattern": "mong\\s*muon"
+              },
+              {
+                "use_case": "UC-MAU",
+                "field": "image",
+                "label": "ảnh đính kèm",
+                "pattern": "",
+                "source": "image_attachment"
+              },
+              {
+                "use_case": "UC-KHAC",
+                "field": "x",
+                "label": "khác",
+                "pattern": "khac"
+              }
+            ],
+            "summary": "Yêu cầu mẫu",
+            "description": "không có gì",
+            "comments": [],
+            "attachments": [
+              {
+                "filename": "bb.pdf",
+                "mime_type": "application/pdf"
+              }
+            ],
+            "provided": {
+              "order_code": ""
+            },
+            "agent_comment_times": []
+          },
+          {
+            "use_case": "UC-KHONG-CO",
+            "required": [
+              {
+                "use_case": "UC-MAU",
+                "field": "order_code",
+                "label": "mã đơn hàng",
+                "pattern": ""
+              },
+              {
+                "use_case": "UC-MAU",
+                "field": "shop",
+                "label": "mã shop",
+                "pattern": "ma\\s*shop\\s*:?\\s*\\d{3,}"
+              },
+              {
+                "use_case": "UC-MAU",
+                "field": "goal",
+                "label": "mong muốn",
+                "pattern": "mong\\s*muon"
+              },
+              {
+                "use_case": "UC-MAU",
+                "field": "image",
+                "label": "ảnh đính kèm",
+                "pattern": "",
+                "source": "image_attachment"
+              },
+              {
+                "use_case": "UC-KHAC",
+                "field": "x",
+                "label": "khác",
+                "pattern": "khac"
+              }
+            ],
+            "summary": "x",
+            "description": "y",
+            "comments": null,
+            "attachments": null,
+            "provided": null,
+            "agent_comment_times": []
+          },
+          {
+            "use_case": "UC-MAU",
+            "required": [
+              {
+                "use_case": "UC-MAU",
+                "field": "media",
+                "label": "ảnh/clip lỗi",
+                "pattern": "",
+                "source": "media_attachment"
+              }
+            ],
+            "summary": "Yêu cầu mẫu",
+            "description": "Mã shop: 12345",
+            "comments": [
+              {
+                "body": "Mong muốn: kiểm tra giúp"
+              }
+            ],
+            "attachments": [
+              {
+                "filename": "loi.mp4",
+                "mime_type": "video/mp4"
+              }
+            ],
+            "provided": {
+              "order_code": "ORD-MOCK-1"
+            },
+            "agent_comment_times": []
+          },
+          {
+            "use_case": "UC-MAU",
+            "required": [
+              {
+                "use_case": "UC-MAU",
+                "field": "media",
+                "label": "ảnh/clip lỗi",
+                "pattern": "",
+                "source": "media_attachment"
+              }
+            ],
+            "summary": "Yêu cầu mẫu",
+            "description": "Mã shop: 12345",
+            "comments": [
+              {
+                "body": "Mong muốn: kiểm tra giúp"
+              }
+            ],
+            "attachments": [
+              {
+                "filename": "ghi-chu.txt",
+                "mime_type": "text/plain"
+              }
+            ],
+            "provided": {
+              "order_code": "ORD-MOCK-1"
+            },
+            "agent_comment_times": []
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "has_rules": 1,
+            "complete": 1,
+            "missing_list": [],
+            "missing_text": ""
+          },
+          {
+            "has_rules": 1,
+            "complete": 0,
+            "missing_list": [
+              "mã đơn hàng",
+              "mã shop",
+              "mong muốn",
+              "ảnh đính kèm"
+            ],
+            "missing_text": "mã đơn hàng, mã shop, mong muốn, ảnh đính kèm"
+          },
+          {
+            "has_rules": 0,
+            "complete": 1,
+            "missing_list": []
+          },
+          {
+            "has_rules": 1,
+            "complete": 1,
+            "missing_list": [],
+            "missing_text": ""
+          },
+          {
+            "has_rules": 1,
+            "complete": 0,
+            "missing_list": [
+              "ảnh/clip lỗi"
+            ],
+            "missing_text": "ảnh/clip lỗi"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "derivations": []
+          },
+          "match": "not inputs declared by the definition"
+        }
+      ]
+    },
+    {
+      "skill_id": "ams_ticket_required_check",
+      "version": "1.3.0",
       "params": {},
       "inputs": {
         "rows": [

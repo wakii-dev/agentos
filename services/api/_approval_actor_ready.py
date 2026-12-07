@@ -40,6 +40,7 @@ read stays fail-closed. Generic for every workflow; knows no use case (G0).
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass
 from typing import Any, Mapping
@@ -272,6 +273,7 @@ async def _read_field(d: _Decision, write_server: str, tool: str, args: dict[str
     cache_key = (tool, tuple(sorted(args.items())), write_server)
     if cache_key in d.answers:
         return d.answers[cache_key]
+    from services.runtime.db_async import options_connection
     from services.runtime.tools.mcp_client_hub import McpCallError
     from services.runtime.tools.mcp_options import (
         OptionsSourceError, call_read, owner_usage, server_serving_read)
@@ -280,7 +282,9 @@ async def _read_field(d: _Decision, write_server: str, tool: str, args: dict[str
     run_id, workflow_id = str(d.run.get("run_id") or ""), str(d.run.get("workflow_id") or "")
     answer: str | None = None
     try:
-        with d.store._conn() as conn:  # noqa: SLF001 - runtime store boundary
+        # off-loop acquire/release + the shared choices limit (#2711); the run's worker is read
+        # on THIS connection — never a second acquire while this one is held
+        async with options_connection(d.store) as conn:
             server = server_serving_read(conn, tenant_id=d.tenant_id,
                                          write_server=write_server, tool=tool)
             usage = owner_usage(conn, tenant_id=d.tenant_id, workflow_id=workflow_id,
@@ -289,7 +293,7 @@ async def _read_field(d: _Decision, write_server: str, tool: str, args: dict[str
             outcome = await call_read(
                 conn, tenant_id=d.tenant_id, server=server, tool=tool, arguments=dict(args),
                 principal_token=d.token, principal_sub=d.sub,
-                worker_id=worker_of_run(d.store, run_id) or None, usage=usage)
+                worker_id=worker_of_run(conn, run_id) or None, usage=usage)
         output = outcome.output if isinstance(outcome.output, Mapping) else {}
         answer = str(output.get(field) or "").strip()
     except (OptionsSourceError, McpCallError) as exc:
@@ -340,7 +344,7 @@ async def _current_pairs(d: _Decision, *, amendments: Mapping[str, Any] | None
     src = actor_source_of(_approval_step(d.definition, str(d.appr.get("step_id") or "")))
     if src is None:
         return _distinct([(ref, server, shown) for ref, server, shown, _k in rows])
-    chosen = _chosen(d, src, amendments)
+    chosen = await asyncio.to_thread(_chosen, d, src, amendments)
     pairs: list[tuple[str, str, str]] = []
     for ref, server, shown, key in rows:
         actor = await _current_actor(d, src, chosen, server, key)
@@ -387,18 +391,20 @@ async def refuse_if_actor_not_ready(store: Any, appr: Mapping[str, Any], approva
     no PAT-attributed row."""
     if status not in ("approved", "rejected") or not _item_rows(appr):
         return
-    run = _run_of(store, appr)
+    run = await asyncio.to_thread(_run_of, store, appr)  # sync DB reads: off the loop (#2711)
     tenant_id = str(run.get("tenant_id") or appr.get("tenant_id") or "")
     if not tenant_id:
         return
-    d = _Decision(store=store, appr=appr, run=run, definition=_definition(store, run),
+    d = _Decision(store=store, appr=appr, run=run,
+                  definition=await asyncio.to_thread(_definition, store, run),
                   token=token, sub=sub, answers={})
-    if status == "rejected" and not reject_writes_as_item(
-            store, tenant_id=tenant_id, workflow_id=str(run.get("workflow_id") or ""),
-            definition=d.definition, step_id=str(appr.get("step_id") or "")):
+    if status == "rejected" and not await asyncio.to_thread(
+            reject_writes_as_item, store, tenant_id=tenant_id,
+            workflow_id=str(run.get("workflow_id") or ""), definition=d.definition,
+            step_id=str(appr.get("step_id") or "")):
         return
     pairs = await _current_pairs(d, amendments=amendments)
-    missing = _gaps(store, tenant_id, pairs) if pairs else []
+    missing = await asyncio.to_thread(_gaps, store, tenant_id, pairs) if pairs else []
     if missing:
         _refuse(missing, approval_id, status)
 

@@ -5,15 +5,17 @@
     "RANH GIỚI VỚI 12a (spec R-5): s02m/s02j/s02t, s02a, s02b, s03, s04, s06b giống hệt wf_hr_12a (chỉ s02a đọc ${s01_list_salary_change.data} thay cho bước nguồn của 12a) — services/tests/test_hr_bhxh_salary_adjust_pack.py đỏ khi lệch.",
     "Ngày chạy vào biểu thức (spec §Design): run_date là input của lượt chạy, không phải cột của dòng; s05k gắn khoá hằng khoa_ky = '1', s05r nối bảng một dòng [{khoa_ky: '1', run_date: ${run_date}}] (input lượt chạy, runtime thay ${ref} trong bảng literal), nên mọi dòng có cột run_date và số dòng giữ nguyên. s05_derive đọc run_date theo yyyy-MM-dd: tháng N = tháng của (ngày 01 tháng chạy − 1 ngày); Y = AE = ngày 01 tháng N (dd/MM/yyyy), Z = tháng N (MM/yyyy). Không thêm op, skill hay tham số engine.",
     "Thẻ duyệt (spec R-11): s06c đếm dòng có lý do ở BO bằng rule_check_summary (thư viện), s06d lấy tháng N (cột Z, mọi dòng cùng một giá trị) bằng table_totals (max: aggregate first toàn bảng hỏng trên pandas 2.x); s09 đọc ${s06c_error_count.verdict.by_check.dong_co_loi} và ${s06d_month_n.totals.0.thang_n}.",
-    "Bảng hr_bhxh_insurance_rate_codes và khối mcp_servers lc-inside-hr phải giống hệt ở mọi fragment khai chúng (finisher từ chối hai khai báo khác nhau) — đổi ở đây thì đổi cả wf_hr_12a.json, wf_hr_12b.json (bảng) và wf_hr_12a..12d.json (server)."
+    "Bảng hr_bhxh_insurance_rate_codes và khối mcp_servers lc-inside-hr phải giống hệt ở mọi fragment khai chúng (finisher từ chối hai khai báo khác nhau) — đổi ở đây thì đổi cả wf_hr_12a.json, wf_hr_12b.json (bảng) và wf_hr_12a..12d.json (server).",
+    "2026-11-27 (spec hr-12-fptshop-tenant, B duyệt 2026-11-27; #2540): mở cho FPT Shop (tenants fptshop + long_chau, cùng nhân viên số An BHXH, thao tác y hệt Long Châu — R-8). Bước nguồn gọi skill_ref mcp_${tenant.hr_inside}_get_… (tenant_params của authoring: lc_inside_hr ở Long Châu, ict_inside_hr ở FPT Shop) và fragment khai thêm server aegis ict-inside-hr (MR !436). Định nghĩa đã gắn của long_chau giữ nguyên byte (R-4) nên version không đổi; check_pack_versions so bản đã gắn của từng tenant.",
+    "2026-11-28 (#2542): kỳ không có nhân viên (nguồn trả 0 dòng) không còn là lỗi mẫu — bước điền không tạo file và ghi 'Không có dữ liệu trong kỳ này nên không tạo file.' (operations/report.py), bước duyệt s09_approval có guard s08_fill.report.row_count > 0 nên không hỏi HR khi không có dòng; version 1.0.1 → 1.0.2."
   ],
   "workflow": {
     "id": "wf_hr_12e",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "status": "published",
     "domain": "hr",
     "name": "HR-12e - Điều chỉnh lương BHXH",
-    "description": "Điều chỉnh lương BHXH (mẫu D02-LT, phương án DC): lấy danh sách nhân viên có lương chức danh tháng N khác tháng N-1 từ Inside (aegis lc-inside-hr, theo ngày chạy), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tra chức danh khai BHXH, giải mã tỷ lệ đóng, tra Mã Vùng BHXH theo mã phường wardCode, chuẩn hoá địa chỉ nơi làm việc, tính các cột vàng của mẫu điều chỉnh lương (ngày hiệu lực và ngày ký = ngày 01 tháng N, tháng N là tháng trước tháng chạy; lương tháng N và N-1; đối tượng theo tỷ lệ đóng; địa chỉ và phường thường trú), kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú lỗi BO), điền vào file mẫu điều chỉnh lương đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với ngày chạy (ngày 16 hằng tháng).",
+    "description": "Điều chỉnh lương BHXH (mẫu D02-LT, phương án DC): lấy danh sách nhân viên có lương chức danh tháng N khác tháng N-1 từ Inside (aegis lc-inside-hr ở Long Châu, ict-inside-hr ở FPT Shop, theo ngày chạy), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tra chức danh khai BHXH, giải mã tỷ lệ đóng, tra Mã Vùng BHXH theo mã phường wardCode, chuẩn hoá địa chỉ nơi làm việc, tính các cột vàng của mẫu điều chỉnh lương (ngày hiệu lực và ngày ký = ngày 01 tháng N, tháng N là tháng trước tháng chạy; lương tháng N và N-1; đối tượng theo tỷ lệ đóng; địa chỉ và phường thường trú), kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú lỗi BO), điền vào file mẫu điều chỉnh lương đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với ngày chạy (ngày 16 hằng tháng).",
     "source_ref": "docs/specs/hr-12e-bhxh-salary-adjustment.html",
     "golden": "services/tests/fixtures/workflow_golden/wf_hr_12e.jsonl",
     "data_classes": [
@@ -97,7 +99,7 @@
           "type": "ai_generated",
           "depends_on": [],
           "skill_ref": {
-            "skill_id": "mcp_lc_inside_hr_get_salary_change_employees",
+            "skill_id": "mcp_${tenant.hr_inside}_get_salary_change_employees",
             "version": "1.0.0"
           },
           "params": {
@@ -725,6 +727,7 @@
         },
         {
           "id": "s09_approval",
+          "guard": "s08_fill.report.row_count > 0",
           "title": "HR duyệt file D02-LT điều chỉnh lương (HR tự nộp phần mềm BHXH)",
           "type": "approval",
           "depends_on": [
@@ -791,12 +794,40 @@
         "getResignedEmployees",
         "getSalaryChangeEmployees"
       ]
+    },
+    {
+      "server_key": "ict-inside-hr",
+      "display_name": "Inside FPT Shop — nghỉ việc, HĐLĐ đầu, đổi lương",
+      "base_url": "http://mcp-mock-ict-inside-hr.agentos.svc.cluster.local:8000/mcp/ict-inside-hr",
+      "transport": "aegis",
+      "token_strategy": "user",
+      "delegation_level": "L0",
+      "timeout_s": 30,
+      "allow_tools": [
+        "getFirstContractEmployees",
+        "getResignedEmployees",
+        "getSalaryChangeEmployees"
+      ]
+    },
+    {
+      "server_key": "ict-hr-maternity",
+      "display_name": "Inside FPT Shop — nghỉ thai sản, hết thai sản",
+      "base_url": "http://mcp-mock-ict-hr-maternity.agentos.svc.cluster.local:8000/mcp/ict-hr-maternity",
+      "transport": "aegis",
+      "token_strategy": "user",
+      "delegation_level": "L0",
+      "timeout_s": 30,
+      "allow_tools": [
+        "getMaternityEndEmployees",
+        "getMaternityLeaveEmployees"
+      ]
     }
   ],
   "intent_labels": [
     "workflow:wf_hr_12e"
   ],
   "tenants": [
+    "fptshop",
     "long_chau"
   ]
 }

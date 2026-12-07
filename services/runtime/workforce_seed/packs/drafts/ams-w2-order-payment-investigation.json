@@ -2913,7 +2913,7 @@
           },
           {
             "depends_on": [
-              "s03a_detect"
+              "s02b_payment_facts"
             ],
             "id": "s03b_conclusion",
             "params": {
@@ -2930,7 +2930,32 @@
           },
           {
             "depends_on": [
+              "s03a_detect",
               "s03b_conclusion"
+            ],
+            "id": "s03e_ticket_text",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Soạn ghi chú từ dữ kiện thanh toán đã kiểm tra",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03e_ticket_text"
+            ],
+            "id": "s03f_evidence",
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.0.0"
+            },
+            "title": "Tạo ảnh kết quả kiểm tra thanh toán đơn Vaccine",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03f_evidence"
             ],
             "id": "s03c_handoff",
             "params": {
@@ -3057,6 +3082,51 @@
           {
             "depends_on": [
               "s00a_jira_get_issue"
+            ],
+            "id": "s00r_required_agent_comments",
+            "inputs": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "ticket_agent_comments",
+              "version": "1.0.0"
+            },
+            "title": "Đọc lịch sử bình luận đã ghi trên ticket (#2403)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue",
+              "s00r_required_agent_comments"
+            ],
+            "id": "s00r_required",
+            "inputs": {
+              "rows": [
+                {
+                  "agent_comment_times": "${s00r_required_agent_comments.rows}",
+                  "attachments": "${s00a_jira_get_issue.attachments?}",
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "description": "${s00a_jira_get_issue.description?}",
+                  "provided": {
+                    "order_code": "${order_code?}"
+                  },
+                  "required": "${table.ams_required_fields}",
+                  "summary": "${s00a_jira_get_issue.summary?}",
+                  "use_case": "INC-14.1"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "ams_ticket_required_check",
+              "version": "1.2.0"
+            },
+            "title": "Chuẩn hoá chữ ticket (tiêu đề, mô tả, bình luận — trừ bình luận hệ thống đã ghi) và đọc dòng mã đơn, mã shop của bảng dữ liệu bắt buộc như cổng W1-01",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue",
+              "s00r_required"
             ],
             "id": "s00b_ticket_facts",
             "params": {
@@ -4779,15 +4849,15 @@
                 {
                   "groups_typed": "${boom_groups?}",
                   "has_media": "${s00b_media_check.rows_derived.0.has_media}",
+                  "key": "${s00r_required.rows_derived.0.key}",
+                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
                   "print_typed": "${print_issue?}",
+                  "req_present": "${s00r_required.rows_derived.0.present}",
+                  "req_rules": "${s00r_required.rows_derived.0.rules}",
                   "shop_typed": "${shop_code?}",
                   "sku_typed": "${sku?}",
                   "skus_typed": "${skus?}",
-                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
-                  "key": "${s00r_required.rows_derived.0.key}",
-                  "text": "${s00r_required.rows_derived.0.text}",
-                  "req_rules": "${s00r_required.rows_derived.0.rules}",
-                  "req_present": "${s00r_required.rows_derived.0.present}"
+                  "text": "${s00r_required.rows_derived.0.text}"
                 }
               ]
             },
@@ -4859,16 +4929,92 @@
                   "expr": "(col['shop_typed_trimmed'] if regex_match(col['shop_typed_trimmed'], '^\\\\d{5}$') else col['shop_ticket']) if col['shop_present'] else ''"
                 },
                 {
+                  "as": "phone_imei",
+                  "expr": "'^(?:0[0-9]{9,10}|[0-9]{15})$'"
+                },
+                {
+                  "as": "price_shape",
+                  "expr": "'^[0-9]{1,3}(?:[.,][0-9]{3})+(?:d|vnd)?$'"
+                },
+                {
+                  "as": "date_shape",
+                  "expr": "'^[0-9]{1,4}[-/.][0-9]{1,2}[-/.][0-9]{1,4}$'"
+                },
+                {
+                  "as": "typed_pieces",
+                  "expr": "[q for x in (col['skus_typed'] or []) + [col['sku_typed']] for p in regex_findall(cell_text(x), '[^\\\\s,;]+') for t in [regex_extract(p, '^[.:()\\\\[\\\\]]*(.*?)[.:()\\\\[\\\\]]*$', 1)] for q in split_text(t, '/') if regex_match(q, '[0-9]') and not regex_match(fold_text(q), col['price_shape']) and not regex_match(q, col['date_shape']) and (regex_findall(q, col['sku_pattern']) == [q] or ((len(q) >= 5 or regex_match(q, '[-_]')) and not regex_match(q, col['phone_imei'])))]"
+                },
+                {
                   "as": "typed_all",
-                  "expr": "[m for x in (col['skus_typed'] or []) + [col['sku_typed']] for m in regex_findall(cell_text(x), col['sku_pattern'])]"
+                  "expr": "[q for q in col['typed_pieces'] if regex_findall(q, col['sku_pattern']) == [q]]"
                 },
                 {
                   "as": "typed_skus",
                   "expr": "[c for i, c in enumerate(col['typed_all']) if c not in col['typed_all'][:i]]"
                 },
                 {
+                  "as": "code_token",
+                  "expr": "'(?i)(?<![0-9a-z_/-])(?<![0-9][.,])(?!\\\\d{1,4}[-/.]\\\\d{1,2}[-/.]\\\\d{1,4}\\\\b)[0-9a-z]*[0-9][0-9a-z]*(?:[-_][0-9a-z]+)*(?![0-9a-z_/-]|[.,][0-9a-z])'"
+                },
+                {
+                  "as": "code_label",
+                  "expr": "'(?<![a-z0-9])(?:ma\\\\s*s(?:an\\\\s*pham|p)|msp|skus?)\\\\b[^a-z0-9\\\\n]{0,12}(?:[0-9a-z_./-]*[0-9][0-9a-z_./-]*(?![0-9a-z_./-])[ \\\\t,;]*)*(?:\\\\n[ \\\\t]*(?:[0-9][0-9a-z_-]*(?![0-9a-z_-])[ \\\\t,;]*)+(?=\\\\n|$))*'"
+                },
+                {
+                  "as": "typed_bad",
+                  "expr": "[q for q in col['typed_pieces'] if regex_findall(q, col['sku_pattern']) != [q]]"
+                },
+                {
+                  "as": "label_windows",
+                  "expr": "regex_findall(col['key'], col['code_label'])"
+                },
+                {
+                  "as": "label_pieces",
+                  "expr": "[t for v in col['label_windows'] for p in regex_findall(v, '[^\\\\s,;]+') for t in [regex_extract(p, '^[.:()\\\\[\\\\]]*(.*?)[.:()\\\\[\\\\]]*$', 1)] if regex_match(t, '[0-9]')]"
+                },
+                {
+                  "as": "label_split",
+                  "expr": "[z for t in col['label_pieces'] if regex_match(t, '/') for z in split_text(t, '/') if regex_match(z, '[0-9]') and not regex_match(fold_text(z), col['price_shape']) and not regex_match(z, col['date_shape']) and (regex_findall(z, col['sku_pattern']) == [z] or ((len(z) >= 5 or regex_match(z, '[-_]')) and not regex_match(z, col['phone_imei'])))]"
+                },
+                {
+                  "as": "label_skus",
+                  "expr": "[z for z in col['label_split'] if regex_findall(z, col['sku_pattern']) == [z]]"
+                },
+                {
+                  "as": "label_odd",
+                  "expr": "[t for t in col['label_pieces'] if not regex_match(t, '/') and regex_match(t, '[.]') and regex_match(t, '[0-9]{5}') and not regex_match(t, '^[0-9]{1,3}(?:[.,][0-9]{3})+(?:d|vnd)?$')]"
+                },
+                {
+                  "as": "label_tokens",
+                  "expr": "[t for v in col['label_windows'] for t in regex_findall(v, col['code_token']) if (len(t) >= 5 or regex_match(t, '[-_]')) and not regex_match(t, col['phone_imei'])] + col['label_odd'] + [z for z in col['label_split'] if regex_findall(z, col['sku_pattern']) != [z]]"
+                },
+                {
+                  "as": "text_window",
+                  "expr": "cell_text(col['text'])[:10000]"
+                },
+                {
+                  "as": "label_codes",
+                  "expr": "[regex_extract(col['text_window'], '(?i)(?<![0-9a-z_./-])' + text_replace(t, '.', '\\\\.') + '(?![0-9a-z_./-])') or t for t in col['label_tokens']]"
+                },
+                {
+                  "as": "text_skus",
+                  "expr": "[s for s in regex_findall(col['key'], col['sku_pattern']) + col['label_skus'] if col['shop'] == '' or not regex_match(s, '^' + col['shop'])]"
+                },
+                {
+                  "as": "base_skus",
+                  "expr": "col['typed_skus'] if len(col['typed_skus']) > 0 else [c for i, c in enumerate(col['text_skus']) if c not in col['text_skus'][:i]]"
+                },
+                {
+                  "as": "extra_codes",
+                  "expr": "[t for t in col['typed_bad'] + col['label_codes'] if t != col['shop'] and regex_findall(t, col['sku_pattern']) != [t]]"
+                },
+                {
+                  "as": "sku_all",
+                  "expr": "col['base_skus'] + col['extra_codes']"
+                },
+                {
                   "as": "skus",
-                  "expr": "col['typed_skus'] if len(col['typed_skus']) > 0 else [s for s in regex_findall(col['key'], col['sku_pattern']) if col['shop'] == '' or not regex_match(s, '^' + col['shop'])]"
+                  "expr": "[c for i, c in enumerate(col['sku_all']) if upper_text(c) not in [upper_text(x) for x in col['sku_all'][:i]]]"
                 },
                 {
                   "as": "sku_count",
@@ -4933,7 +5079,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#0.3",
-            "title": "Gom mã shop 5 số và loại in bom theo dữ liệu bắt buộc của ticket; gom mã sản phẩm, ảnh lỗi và Monitor để tra cứu",
+            "title": "Gom mã shop 5 số và loại in bom theo dữ liệu bắt buộc của ticket; gom mã sản phẩm, ảnh lỗi và Monitor để tra cứu; mọi mã người dùng ghi ở ô mã sản phẩm / dòng MSP (kể cả mã máy cũ không phải 8 số) đều được tra như SKU (#2513)",
             "type": "ai_generated"
           },
           {

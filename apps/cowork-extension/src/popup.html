@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <title>RAI Cowork</title>
+    <style>
+      body { margin: 0; width: 300px; font: 13px/1.45 system-ui, "Segoe UI", sans-serif; color: #1f2937; }
+      header { padding: 10px 14px; font-weight: 600; border-bottom: 1px solid #e5e7eb; }
+      section { padding: 10px 14px; }
+      .row { display: flex; align-items: center; gap: 8px; }
+      .dot { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; flex: none; }
+      .dot.ok { background: #16a34a; }
+      .dot.down { background: #dc2626; }
+      .muted { color: #6b7280; font-size: 12px; margin-top: 4px; }
+      .title { font-weight: 600; }
+      .bar { height: 6px; border-radius: 3px; background: #e5e7eb; margin-top: 6px; overflow: hidden; }
+      .bar > div { height: 100%; width: 0; background: #2563eb; }
+      button { width: 100%; padding: 7px; border: 1px solid #dc2626; border-radius: 6px; background: #fff; color: #dc2626; font: inherit; font-weight: 600; cursor: pointer; }
+      button:disabled { opacity: 0.5; cursor: default; }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <header>RAI Cowork</header>
+    <section>
+      <div class="row"><span id="dot" class="dot"></span><span id="connection">Đang kiểm tra…</span></div>
+      <div id="hint" class="muted" hidden></div>
+    </section>
+    <section id="job">
+      <div id="job-title" class="title"></div>
+      <div id="job-site" class="muted" hidden></div>
+      <div id="job-detail" class="muted" hidden></div>
+      <div id="job-bar" class="bar" hidden><div id="job-bar-fill"></div></div>
+    </section>
+    <section id="stop-area" hidden>
+      <button id="stop" type="button">Dừng</button>
+      <div id="note" class="muted"></div>
+    </section>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

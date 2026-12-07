@@ -4,6 +4,7 @@ FPT Chat client with a stub HTTP transport (fixture reused from the T-5 tests)."
 from __future__ import annotations
 
 import asyncio
+import sys
 
 import pytest
 
@@ -108,6 +109,72 @@ def test_trial_is_dry_run(pg_store, fptchat, domains):
     sent, _ = fptchat
     run_id = _seed(pg_store, approval=True)
     assert _run(pg_store, run_id, ITEMS, initiator="trial")["status"] == "dry_run"
+    assert sent == []
+
+
+def test_frame_envelope_items_are_sent_as_their_rows(pg_store, fptchat, domains):
+    """A table with column lineage crosses the activity boundary as a frame envelope
+    (``perf.table_transport.frame_to_inline``), not a bare list (HR-07b on CI)."""
+    from services.runtime.perf.table_transport import FRAME_ENVELOPE_KIND
+
+    sent, _ = fptchat
+    run_id = _seed(pg_store, approval=True)
+    envelope = {"__kind__": FRAME_ENVELOPE_KIND, "columns": list(ITEMS[0]), "records": ITEMS,
+                "_column_lineage": {"assignee_email": {"op": "derive"}}}
+    out = _run(pg_store, run_id, envelope)
+    assert out["status"] == "sent" and out["recipients_count"] == 2
+    assert set(_by_recipient(sent)) == {"a@corp.test", "b@corp.test"}
+
+
+def test_group_items_reads_a_frame_envelope_like_its_rows():
+    """Pure (no PG): the one seam every digest row goes through."""
+    from services.runtime.activities.notify_digest import group_items
+    from services.runtime.perf.table_transport import FRAME_ENVELOPE_KIND
+
+    envelope = {"__kind__": FRAME_ENVELOPE_KIND, "columns": list(ITEMS[0]), "records": ITEMS}
+    assert group_items(envelope, "assignee_email", 10) == group_items(ITEMS, "assignee_email", 10)
+    with pytest.raises(ValueError, match="NOTIFY_DIGEST_ITEMS_NOT_LIST"):
+        group_items({"key": "x"}, "assignee_email", 10)
+
+
+def test_empty_frame_envelope_is_skipped(pg_store, fptchat, domains):
+    from services.runtime.perf.table_transport import FRAME_ENVELOPE_KIND
+
+    sent, _ = fptchat
+    run_id = _seed(pg_store, approval=True)
+    empty = {"__kind__": FRAME_ENVELOPE_KIND, "columns": ["key", "assignee_email"],
+             "records": []}
+    assert _run(pg_store, run_id, empty)["status"] == "skipped"
+    assert sent == []
+
+
+def _bot_config(monkeypatch, token: str | None):
+    """``DIGEST`` with ``config.bot`` and a vault double holding ``token`` (None = absent)."""
+    from services.tests.test_notify_bots import _Vault
+    from services.notifications import bots
+
+    vault = _Vault()
+    if token:
+        bots.put_token(vault, tenant_id=TENANT, name="flc_ban_nhan_su", token=token, actor="a")
+    monkeypatch.setattr("services.runtime.session_vault.SessionVault", lambda *a, **k: vault)
+    monkeypatch.setattr(sys.modules[__name__], "DIGEST", {**DIGEST, "bot": "flc_ban_nhan_su"})
+
+
+def test_digest_speaks_with_the_steps_named_bot(pg_store, fptchat, domains, monkeypatch):
+    """R-23: the step's ``config.bot`` token is the one in the bot-API URL."""
+    sent, _ = fptchat
+    _bot_config(monkeypatch, "flc-tok")
+    run_id = _seed(pg_store, approval=True)
+    assert _run(pg_store, run_id, ITEMS)["status"] == "sent"
+    assert sent and all("/bot/flc-tok/send-message" in s["path"] for s in sent)
+
+
+def test_digest_with_an_unconfigured_bot_sends_nothing(pg_store, fptchat, domains, monkeypatch):
+    sent, _ = fptchat
+    _bot_config(monkeypatch, None)
+    run_id = _seed(pg_store, approval=True)
+    with pytest.raises(ValueError, match="NOTIFY_BOT_NOT_CONFIGURED"):
+        _run(pg_store, run_id, ITEMS)
     assert sent == []
 
 

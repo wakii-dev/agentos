@@ -7,7 +7,7 @@ function session(tabId: number): CdpSession {
   return { tabId, detach: async () => {} } as unknown as CdpSession;
 }
 
-const recorder: Recorder = { steps: () => [], stop: async () => [] };
+const recorder: Recorder = { steps: () => [], stop: async () => [], addPage: async () => 1, closePage: () => {} };
 
 describe("Chrome detaching the debugger by itself", () => {
   it("releases the held recording so the next start is not refused as busy", async () => {

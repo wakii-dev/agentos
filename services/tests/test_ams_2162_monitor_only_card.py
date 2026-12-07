@@ -22,10 +22,14 @@ def _steps() -> dict:
 def _s02e(monitor_only: bool) -> dict:
     from services.runtime.specs.expr_engine import evaluate
 
-    col = {"assignee": "", "assignee_team": "", "chain_map": [], "pl_rows": [], "edit_fields": [],
+    col = {"issue_key_in": "TADS-1",
+           "s02a_issue": {"key": "TADS-1", "status": "0. OPEN", "summary": "Ticket mau",
+                          "created": "2026-10-20T09:15:00.000+0700", "issuetype": "Incident",
+                          "assignee": None, "monitor_name": "39668"},
+           "assignee": "", "assignee_team": "", "chain_map": [], "pl_rows": [], "edit_fields": [],
            "labels": None, "monitor": "39668", "pl": "", "project_key": "TADS", "team_assignee": "",
            "ticket_note": "", "epic": "", "pl_all": "", "monitor_only": monitor_only,
-           "due_date": "2026-11-20"}
+           "will_confirm": False, "due_date": "2026-11-20"}
     dates = {"sla_days", "base_date", "train_days", "due_date_rule", "due_date"}
     for d in _steps()["s02e_transform"]["params"]["derivations"]:
         if d["as"] not in dates:

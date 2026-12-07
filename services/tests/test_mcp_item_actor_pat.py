@@ -88,7 +88,14 @@ def db(pg_conn):
 
 @pytest.fixture
 def wire(monkeypatch):
+    """The network stub: the JSON-RPC post AND the platform service-JWT mint. The COMMENT
+    server rides ``transport='aegis'`` so ``item_actor_identity`` presents the tenant's
+    service JWT (113b9dcf); minting it needs a Keycloak client secret no test env has —
+    stubbed as the sibling suites do (test_mcp_person_pat, test_mcp_credentials_call)."""
+    from services.runtime.tools import mcp_gateway_identity
+
     sent: list[dict] = []
+    monkeypatch.setattr(mcp_gateway_identity, "service_bearer", lambda tenant: "svc-jwt-" + tenant)
 
     async def _post_once(endpoint, body, headers, *, timeout_s):
         sent.append(dict(headers))
@@ -122,6 +129,7 @@ async def test_item_actor_pat_presents_that_persons_pat(db, vault, wire):
     cred = _register_auto_pat(db, vault, MON_A, PAT_A)
     outcome = await _call(db, vault, item_actor_sub=MON_A)
     assert wire[0][HEADER] == PAT_A
+    assert wire[0]["Authorization"] == "Bearer svc-jwt-" + TENANT  # service JWT, no human bearer
     assert (outcome.identity.kind, outcome.identity.sub,
             outcome.identity.credential_id) == ("user", MON_A, cred)
     assert PAT_A not in repr(outcome)

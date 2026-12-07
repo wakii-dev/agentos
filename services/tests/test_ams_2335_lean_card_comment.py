@@ -57,14 +57,18 @@ def _forbidden_in(text: str) -> list[str]:
 
 
 def test_w1_02_is_republished():
-    assert _wf()["version"] == "1.43.1"  # #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2310: W1-02 1.39.0
+    assert _wf()["version"] == "1.58.1"  # #2535: W1-02 1.51.0 (issue_type_to, INC-21.1 Support Request); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0); #2474: W1-02 1.46.0 (lượt có ghi chú: chỉ s04_narrative); #2483: W1-02 1.44.2 (Start Date = ngày chuyển Confirm, chỉ lượt chuyển Confirm); #2477: W1-02 1.44.0 (kết luận không PL đi nhánh kết luận); #2454: W1-02 1.43.2 (reply_greeting); #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2310: W1-02 1.39.0
 
 
 @pytest.mark.parametrize("sid", COMMENTS)
 def test_the_comment_is_the_summary_and_the_check_note_only(sid):
-    # #2451: #2360 (85959f95) — the comment row is built once in s04e_comment_text (old_body)
-    assert _steps()[sid]["params"]["comment_body"] == (
-        "${s04e_comment_text.rows_derived.0.comment_body}")
+    # #2451: #2360 (85959f95) — the comment row is built once in s04e_comment_text (old_body);
+    # #2587: s06kb allows post-approval fixed-tail narrowing via s05cz_actor.override_comment ||
+    want = ("${s05cz_actor.rows_derived.0.override_comment || "
+            "s04e_comment_text.rows_derived.0.comment_body}"
+            if sid == "s06kb_jira_add_comment"
+            else "${s04e_comment_text.rows_derived.0.comment_body}")
+    assert _steps()[sid]["params"]["comment_body"] == want
     body = _steps()["s04e_comment_text"]["inputs"]["rows"][0]["old_body"]
     assert body == COMMENT
     for word in ("PL:", "Chuỗi", "Hạn xử lý", "Epic", "s02f_assignee_line"):
@@ -90,7 +94,9 @@ def test_without_a_conclusion_the_draft_states_the_problem_only():
 def test_with_a_conclusion_the_draft_adds_data_and_conclusion_from_it():
     s04k = _steps()["s04k_conclusion_narrative"]
     assert s04k["inputs"] == {"context": {**PROBLEM_CONTEXT, "conclusion": {
-        "result": "${reply_result?}", "cause": "${reply_cause?}"}}}
+        "result": "${reply_result?}", "cause": "${reply_cause?}"}},
+        # #2570: the deterministic tail of the fallback sentence (never in the model context)
+        "fallback_tail": "${s02e_transform.rows_derived.0.fallback_tail?}"}
     assert "dữ liệu đã kiểm và kết luận (chỉ từ mục conclusion)" in \
         s04k["params"]["instruction"]
     assert s04k["skill_ref"] == _steps()["s04_narrative"]["skill_ref"]
@@ -99,8 +105,11 @@ def test_with_a_conclusion_the_draft_adds_data_and_conclusion_from_it():
 @pytest.mark.parametrize(("ready", "fields_only"), [(True, False), (False, False),
                                                     (True, True), (False, True)])
 def test_exactly_one_draft_runs_unless_the_run_writes_fields_only(ready, fields_only):
+    # #2474: a run without a use-case note (with one ⇒ s04_narrative only, see
+    # test_ams_2474_comment_one_conclusion)
     vars_ = {"s00_run_inputs": {"rows_derived": [{"reply_ready": ready,
-                                                  "fields_only_run": fields_only}]}}
+                                                  "fields_only_run": fields_only}]},
+             "s02e_transform": {"rows_derived": [{"has_note": False}]}}
     got = {sid: _guard(_steps()[sid]["guard"], vars_) for sid in DRAFTS}
     if fields_only:
         assert got == {"s04_narrative": False, "s04k_conclusion_narrative": False}
@@ -226,17 +235,30 @@ def _context_seen(tmp_path, monkeypatch, case_id: str, step_id: str, *, inputs=N
 
 def test_the_context_the_model_receives_carries_no_dropped_field(tmp_path, monkeypatch):
     """Resolved by the engine on a conclusion run WITH a check note, a PL, a due date and a
-    reply: none of the note, the PL, the due date or a system label reaches the model; the
-    conclusion does."""
+    reply: none of the note, the PL, the due date or a system label reaches the model. #2474:
+    with a note the draft is the problem only (s04_narrative) — the note is the one place the
+    conclusion is said."""
     from services.tests.test_s1_w1_pack import NOTE_HEAD
 
     note = "Đơn 1 (RSA Long Châu qua aegis): số tiền trên ảnh 184000; AMS kiểm tra lại"
     context = _context_seen(tmp_path, monkeypatch, "reply_conclusion_lane_hands_to_w1_04",
-                            "s04k_conclusion_narrative", inputs={"ticket_note": note},
+                            "s04_narrative", inputs={"ticket_note": note},
                             expect={"outputs.s02e_transform.rows_derived.0.ticket_note_block":
                                     NOTE_HEAD + note})
     text = json.dumps(context, ensure_ascii=False, default=str)
     for gone in (note, "qua aegis", "184000", "PL1.2", "2026-10-", "TrungTM7", "90001"):
+        assert gone not in text, gone
+    assert set(context) == {"issue_key", "summary", "description"}
+
+
+def test_a_reply_without_a_note_gives_the_model_the_conclusion_and_nothing_dropped(
+        tmp_path, monkeypatch):
+    """#2474 twin: a reply WITHOUT a use-case note ⇒ s04k_conclusion_narrative gets the
+    conclusion {result, cause}; still no PL, due date or assignee."""
+    context = _context_seen(tmp_path, monkeypatch, "reply_conclusion_lane_hands_to_w1_04",
+                            "s04k_conclusion_narrative")
+    text = json.dumps(context, ensure_ascii=False, default=str)
+    for gone in ("PL1.2", "2026-10-", "TrungTM7", "90001"):
         assert gone not in text, gone
     assert set(context) == {"issue_key", "summary", "description", "conclusion"}
     assert context["conclusion"]["result"] and context["conclusion"]["cause"]
@@ -286,13 +308,15 @@ def test_a_new_violation_in_a_note_derivation_is_a_finding(text, label):
     line = next(d for s in inc08["definition"]["steps"] if s["id"] == "s03d_order_lines"
                 for d in s["params"]["derivations"] if d["as"] == "note_line")
     line["expr"] = f"'{text} ' + " + line["expr"]
-    found = check_ticket_notes(pack)
+    found = check_ticket_notes({**pack, "workflows": [inc08]}, baseline=set())
     assert [f.check for f in found] == ["ticket_note"] and label in found[0].message
 
 
 def test_a_baseline_row_that_no_longer_hits_is_a_finding():
-    from _pack_lint_ticket_note import check_ticket_notes, load_baseline
+    from _pack_lint_ticket_note import check_ticket_notes
 
     stale = ("ams-w2-order-payment-investigation", "wf_ams_inc_08_1", "s03h_handoff", "RSA")
-    found = check_ticket_notes(_w2(), baseline=load_baseline() | {stale})
+    pack = _w2()
+    workflow = next(w for w in pack["workflows"] if w["id"] == stale[1])
+    found = check_ticket_notes({**pack, "workflows": [workflow]}, baseline={stale})
     assert len(found) == 1 and "xoá dòng" in found[0].message

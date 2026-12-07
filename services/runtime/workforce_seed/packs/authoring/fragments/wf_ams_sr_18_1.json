@@ -1,0 +1,1326 @@
+{
+  "_comment": [
+    "SR-18.1 «Hỗ trợ cập nhật thông tin khách hàng», Long Châu / VADS (spec ams-sr-18-1 bản 6, #2652): use case CHỈ là Bước 4 của quy trình chuẩn (sheet «Use case» hàng 63, «Bước» hàng 253-255: Bước 4, 4.1, 4.2); Bước 1-3 và 5-9 là các workflow W1 dùng chung, không đụng. Hand-written workflow, cùng khuôn wf_ams_sr_02_1_vac / wf_ams_sr_04_2: this file is the source (include_workflows of the W5 overlay).",
+    "2.0.0 thay 1.2.7. Đọc ticket bằng jira-requester-read (skill_owner_secret). Bước 4 = cổng bảng ams_required_fields (bốn dòng riêng: image, lcv_code, tcqg_code, shop_code; thiếu ⇒ W1-01 hỏi requester một lần, Bước 8; «Lý do ticket» là từ khoá của bảng ams_use_case_keywords). Bước 4.1 = aegis vac-person-lookup.getVaccinePersonByLcvId(lcvId) chỉ đọc bằng SSO của Monitor (item_actor_sso, aegis MR !463; trường nationalVaccineCode do MR aegis tiếp theo thêm vào select), «thông tin khớp mô tả của user» = có hồ sơ VÀ mã LCV hệ thống == mã LCV ticket VÀ mã TCQG hệ thống nằm trong các mã TCQG trên ticket (cùng mẫu của cổng, một nguồn #2398). Bước 4.2 = ảnh bảng bằng chứng (table_evidence_image, chỉ khi đã đọc được hồ sơ). MỘT bàn giao sang wf_ams_w1_02 (single_card, item_key ${issue_key}:conclusion, item_version = phiên bản nội dung requester); W1-02 tự chuyển W1-04. Không bước nào giao thẳng W1-04, không mcp_jira_confluence_*, không ghi RSA, không duyệt riêng (sheet: không cần phê duyệt).",
+    "Kết luận: matched ⇒ pl Vaccine + assignee_team rsa_vaccine (đội ⇒ Assignee theo ams_team_pic) + ảnh + ticket_note cho dự án lấy log + reply_result / reply_cause; mismatch (có hồ sơ nhưng mã TCQG khác ticket) / no_customer (kết quả rỗng) ⇒ reply_only + reply_text (+ ảnh khi có) = Bước 8, không PL; missing_info / no_monitor / read_failed (lỗi aegis, hoặc hồ sơ chưa có mã TCQG để so) ⇒ không bàn giao, degraded với mã review. Aegis nói «kết quả lỗi hoặc rỗng nghĩa là không tìm thấy»: ở đây chỉ kết quả RỖNG mới là «không tìm thấy» (báo requester); lỗi gọi là read_failed (trung tính, người xem) vì báo nhầm «sai mã» cho requester khi aegis lỗi tạm thời tệ hơn dừng. Chữ gửi requester không in lại mã LCV / TCQG và không có chữ «AMS»."
+  ],
+  "workflow": {
+    "id": "wf_ams_sr_18_1",
+    "version": "2.0.4",
+    "status": "published",
+    "domain": "ams",
+    "name": "SR-18.1 - Hỗ trợ cập nhật thông tin khách hàng",
+    "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.1",
+    "triggers": [
+      {
+        "kind": "chat"
+      }
+    ],
+    "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_18_1.jsonl",
+    "data_classes": [
+      "customer_personal_data",
+      "health_data",
+      "ticket"
+    ],
+    "data_purpose": "Đọc ticket và tra khách hàng tiêm chủng Long Châu (RSA Vaccine) theo mã LCV ghi trên ticket, bằng tài khoản của Monitor, để biết mã LCV và mã TCQG trên ticket có khớp hồ sơ khách hay không; chỉ lấy khoá người, mã LCV, mã TCQG và cờ khớp, không lấy tên, số điện thoại, ngày sinh hay giấy tờ, không gửi dữ liệu vào LLM ngoài công ty (Nghị định 13/2023, tối thiểu hoá); chỉ đọc, không sửa dữ liệu khách.",
+    "description": "Bước 4 của quy trình chuẩn AMS (use case «Gỡ mã TCQG trên profile KH / Cập nhật thông tin khách tiêm»): ticket đã đủ ảnh, mã LCV, mã TCQG, mã shop (cổng W1-01, thiếu ⇒ hỏi requester một lần, Bước 8); Bước 4.1 tra RSA Vaccine theo mã LCV bằng SSO của Monitor (chỉ đọc) và so mã LCV + mã TCQG với ticket; Bước 4.2 dựng ảnh bảng kết quả (không phải ảnh chụp màn hình). Khớp ⇒ một bàn giao sang WF-W1-02: PL Vaccine, đội RSA Vaccine, ảnh, ghi chú cho dự án lấy log (Bước 5); không khớp hoặc không tìm thấy khách ⇒ báo requester kiểm tra lại (Bước 8). Lỗi đọc, hồ sơ chưa có mã TCQG, thiếu thông tin hoặc thiếu Monitor ⇒ dừng cho người xem.",
+    "intent": {
+      "examples": [
+        "gỡ mã TCQG trên profile khách hàng",
+        "gỡ mã TCQG trên profile KH tiêm chủng",
+        "cập nhật thông tin khách tiêm theo mã LCV và mã TCQG",
+        "cập nhật thông tin người tiêm trên RSA Vaccine",
+        "kiểm tra mã LCV và mã TCQG trên ticket có khớp khách tiêm chủng không",
+        "đối chiếu mã TCQG trên ticket với hồ sơ khách trên RSA Vaccine",
+        "tra khách tiêm chủng theo mã LCV để kiểm tra mã TCQG trên profile",
+        "khách tiêm cần gỡ mã TCQG khỏi profile KH, đã có ảnh và mã LCV"
+      ],
+      "negative_examples": [
+        "xoá lịch sử mũi tiêm của KH",
+        "lỗi đẩy tiêm TCQG",
+        "cập nhật mã TCQG sang đúng profile khách hàng",
+        "kiểm tra lịch hẹn tiêm của KH"
+      ]
+    },
+    "definition": {
+      "domain": "ams",
+      "inputs": [
+        {
+          "advanced": false,
+          "label": "Mã ticket Jira",
+          "name": "issue_key",
+          "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
+          "required": true,
+          "type": "string",
+          "x-agentos-derive": {
+            "from_url": {
+              "hosts_config": "jira",
+              "path": [
+                "/browse/{value}"
+              ]
+            }
+          },
+          "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
+        },
+        {
+          "label": "Project Jira",
+          "name": "project_key",
+          "required": true,
+          "type": "string",
+          "x-agentos-derive": {
+            "from_slot": {
+              "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
+              "slot": "issue_key"
+            }
+          }
+        },
+        {
+          "label": "Loại ticket",
+          "name": "issue_type",
+          "required": true,
+          "type": "string",
+          "x-agentos-derive": {
+            "from_tool": [
+              {
+                "args": {
+                  "issue_key": "{slot.issue_key}"
+                },
+                "server": "jira-requester-read",
+                "take": "/issuetype",
+                "tool": "jira_get_issue"
+              }
+            ]
+          }
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã đơn hàng",
+          "name": "order_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Hình thức thanh toán",
+          "name": "payment_method",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
+          "name": "attachment_id",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
+          "name": "return_order_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mục đích xuất dữ liệu",
+          "name": "export_purpose",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Kỳ cần xuất (YYYY-MM)",
+          "name": "period",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thư công ty của người yêu cầu (nhận link)",
+          "name": "requester_email",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Tài khoản cần phân quyền",
+          "name": "username",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Vai trò IAM cần cấp",
+          "name": "role",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Phạm vi cấp quyền",
+          "name": "scope",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã voucher",
+          "name": "voucher_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã chương trình khuyến mãi voucher ORCA",
+          "name": "promotion_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Từ ngày kiểm tra tin PTT",
+          "name": "date_from",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "date"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Đến ngày kiểm tra tin PTT",
+          "name": "date_to",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "date"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã sản phẩm",
+          "name": "sku",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã khách hàng (nhập khi chạy)",
+          "name": "customer_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng: mã LCV và mã TCQG đọc từ ticket theo mẫu của cổng ams_required_fields.",
+          "required": false,
+          "type": "string",
+          "max_length": 64,
+          "handoff_carried": true
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã KH còn lại",
+          "name": "customer_code_other",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã TCQG",
+          "name": "tcqg_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã shop",
+          "name": "shop_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Địa chỉ (theo ticket)",
+          "name": "shop_address",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Account shop (theo ticket)",
+          "name": "shop_account",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thông tin mũi tiêm cần cập nhật",
+          "name": "dose_info",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string",
+          "handoff_carried": true
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã mũi tiêm cần xoá",
+          "name": "dose_id",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Phòng ban",
+          "name": "department",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Email user",
+          "name": "user_email",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Group mail phân quyền phê duyệt (FLC@…)",
+          "name": "approval_group_mail",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thông tin shop từ KSNH",
+          "name": "shop_info",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã kết nối kho",
+          "name": "connector_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Link/space/project cần phân quyền",
+          "name": "access_request",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
+          "name": "request_reason",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Group cần add (Confluence)",
+          "name": "group",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Account NCC",
+          "name": "supplier_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã PO",
+          "name": "po_no",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Khu vực mới",
+          "name": "new_region",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Project Jira cần cấp quyền",
+          "name": "jira_project",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Vai trò trong project Jira (vd: Users, Developers)",
+          "name": "jira_role",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Người Monitor (tài khoản Jira)",
+          "name": "monitor",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "mcp_server_strategies": {
+        "jira-requester-read": "skill_owner_secret",
+        "vac-person-lookup": "item_actor_sso"
+      },
+      "name": "SR-18.1 - Hỗ trợ cập nhật thông tin khách hàng",
+      "result_steps": [
+        {
+          "columns": [
+            "check_id",
+            "reason"
+          ],
+          "columns_only": true,
+          "headline": "reason",
+          "key_columns": [
+            "check_id"
+          ],
+          "labels": {
+            "check_id": "Kết luận",
+            "reason": "Lý do"
+          },
+          "step": "s02a_detect",
+          "value_labels": {
+            "check_id": {
+              "matched": "Mã trên ticket khớp hồ sơ khách",
+              "mismatch": "Mã trên ticket không khớp hồ sơ khách",
+              "missing_info": "Ticket thiếu thông tin",
+              "no_customer": "Không tìm thấy khách",
+              "no_monitor": "Ticket chưa có Monitor",
+              "read_failed": "Chưa đọc được dữ liệu"
+            }
+          }
+        },
+        {
+          "columns": [
+            "ticket_note",
+            "reply_text"
+          ],
+          "labels": {
+            "ticket_note": "Ghi chú cho dự án",
+            "reply_text": "Phản hồi requester"
+          },
+          "step": "s02d_ticket_text"
+        },
+        {
+          "columns": [
+            "agent_comment_note"
+          ],
+          "labels": {
+            "agent_comment_note": "Ghi chú lịch sử bình luận"
+          },
+          "step": "s00r_required"
+        }
+      ],
+      "steps": [
+        {
+          "depends_on": [],
+          "id": "s00a_jira_get_issue",
+          "params": {
+            "issue_key": "${issue_key}"
+          },
+          "skill_ref": {
+            "skill_id": "mcp_jira_requester_read_jira_get_issue",
+            "version": "1.1.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.1#0",
+          "title": "Đọc ticket Jira: tiêu đề, mô tả, đính kèm, Monitor (Bước 4)",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s00a_jira_get_issue"
+          ],
+          "id": "s00r_required_agent_comments",
+          "inputs": {
+            "issue_key": "${issue_key}"
+          },
+          "skill_ref": {
+            "skill_id": "ticket_agent_comments",
+            "version": "1.0.0"
+          },
+          "title": "Đọc lịch sử bình luận đã ghi trên phiếu (#2403)",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s00r_required_agent_comments"
+          ],
+          "guard": "s00r_required_agent_comments.rows.0",
+          "id": "s00l_comment_history",
+          "inputs": {
+            "rows": [
+              {
+                "agent_comment_times": "${s00r_required_agent_comments.rows}",
+                "attachments": [],
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "description": "",
+                "provided": {},
+                "required": [],
+                "summary": "",
+                "use_case": ""
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "ams_ticket_required_check",
+            "version": "1.2.0"
+          },
+          "title": "Đối chiếu thời điểm bình luận đã ghi để lọc nội dung người yêu cầu",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s00a_jira_get_issue",
+            "s00r_required_agent_comments",
+            "s00l_comment_history"
+          ],
+          "id": "s00l_line_values",
+          "inputs": {
+            "rows": [
+              {
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "description": "${s00a_jira_get_issue.description?}",
+                "excluded_indexes": "${s00l_comment_history.rows_derived.0._excluded_indexes?}",
+                "reporter": "${s00a_jira_get_issue.reporter?}",
+                "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
+                "required": "${table.ams_required_fields}",
+                "summary": "${s00a_jira_get_issue.summary?}",
+                "use_case": "SR-18.1"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "line_rules",
+                "expr": "[r for r in (col['required'] or []) if r['use_case'] == col['use_case'] and '(?P<line_value>' in r['pattern']]"
+              },
+              {
+                "as": "authors",
+                "expr": "[cell_text(a) for a in [col['reporter'], col['reporter_name']] if cell_text(a)]"
+              },
+              {
+                "as": "line_text",
+                "expr": "fold_text(join_text([col['summary'], col['description']] + [cell_text(map_value('body', c)) for i, c in enumerate(col['comments'] or []) if cell_text(map_value('author', c)) in col['authors'] and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], '\\n')) if col['line_rules'] else ''"
+              },
+              {
+                "as": "line_matches",
+                "expr": "[sorted(set([regex_extract(m, r['pattern'], 1) for m in regex_findall(col['line_text'], r['pattern'])])) if len(col['line_text']) <= 10000 else [] for r in col['line_rules']]"
+              },
+              {
+                "as": "values",
+                "expr": "dict([[r['field'], ''] for r in col['line_rules']] + [[r['field'], col['line_matches'][i][0] if len(col['line_matches'][i]) == 1 else ''] for i, r in enumerate(col['line_rules']) if len(col['line_matches'][i]) > 0 and (not cell_text(map_value('tier', r, '')) == 'fallback' or not [j for j, q in enumerate(col['line_rules']) if q['field'] == r['field'] and not cell_text(map_value('tier', q, '')) == 'fallback' and len(col['line_matches'][j]) > 0])])"
+              },
+              {
+                "as": "required",
+                "expr": "[dict([[k, r[k]] for k in r] + [['pattern', ''], ['line_pattern', r['pattern']]]) if r in col['line_rules'] else r for r in (col['required'] or []) if r['use_case'] == col['use_case'] and not cell_text(map_value('tier', r, '')) == 'fallback']"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "title": "Đọc giá trị có nhãn trên cùng dòng của ticket (SR-18.1 hiện không có dòng nào có nhãn: bước chung, trả nguyên các dòng ams_required_fields của SR-18.1)",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s00a_jira_get_issue",
+            "s00r_required_agent_comments",
+            "s00l_line_values"
+          ],
+          "id": "s00r_required",
+          "inputs": {
+            "rows": [
+              {
+                "agent_comment_times": "${s00r_required_agent_comments.rows}",
+                "attachments": "${s00a_jira_get_issue.attachments?}",
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "description": "${s00a_jira_get_issue.description?}",
+                "provided": {
+                  "customer_code": "${customer_code?}"
+                },
+                "required": "${s00l_line_values.rows_derived.0.required?}",
+                "summary": "${s00a_jira_get_issue.summary?}",
+                "use_case": "SR-18.1"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "ams_ticket_required_check",
+            "version": "1.2.0"
+          },
+          "title": "Kiểm tra mục bắt buộc của Bước 4 trên ticket: ảnh đính kèm, mã shop, mã khách hàng (mã LCV hoặc mã TCQG, ít nhất một)",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s00a_jira_get_issue"
+          ],
+          "id": "s00v_requester_version",
+          "inputs": {
+            "rows": [
+              {
+                "attachments": "${s00a_jira_get_issue.attachments?}",
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "created": "${s00a_jira_get_issue.created || ''}",
+                "description": "${s00a_jira_get_issue.description || ''}",
+                "key": "${issue_key}",
+                "reopen_cfg": "${table.ams_reopen_statuses}",
+                "reporter": "${s00a_jira_get_issue.reporter || ''}",
+                "reporter_name": "${s00a_jira_get_issue.reporter_name || ''}",
+                "status": "${s00a_jira_get_issue.status || ''}",
+                "summary": "${s00a_jira_get_issue.summary || ''}",
+                "updated": "${s00a_jira_get_issue.updated || ''}"
+              }
+            ]
+          },
+          "params": {
+            "evidence_file_pattern": "(?i)^[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16}[.]png$",
+            "mode": "content"
+          },
+          "skill_ref": {
+            "skill_id": "ams_requester_version",
+            "version": "1.1.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.1#0",
+          "title": "Xác định phiên bản nội dung phiếu để gửi duyệt",
+          "type": "ai_generated"
+        },
+        {
+          "id": "s00b_ticket_facts",
+          "type": "ai_generated",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.1#1",
+          "title": "Mã LCV và mã TCQG trên ticket (đúng mẫu và đúng chữ của các dòng lcv_code / tcqg_code của cổng ams_required_fields, một nguồn #2398), mã LCV để tra, Monitor, danh sách tra một dòng chỉ khi đủ dữ liệu và có Monitor",
+          "depends_on": [
+            "s00a_jira_get_issue",
+            "s00l_comment_history",
+            "s00r_required"
+          ],
+          "inputs": {
+            "rows": [
+              {
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "description": "${s00a_jira_get_issue.description?}",
+                "excluded_indexes": "${s00l_comment_history.rows_derived.0._excluded_indexes?}",
+                "gate_complete": "${s00r_required.rows_derived.0.complete}",
+                "gate_missing": "${s00r_required.rows_derived.0.missing_text}",
+                "key": "${s00r_required.rows_derived.0.key}",
+                "monitor_email_raw": "${s00a_jira_get_issue.monitor_email?}",
+                "reporter": "${s00a_jira_get_issue.reporter?}",
+                "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
+                "request_pattern": "(?im)^[|*\\s]*m[ôo] t[ảa](?: l[ỗo]i(?: *\\(actual\\))?)?[*\\s]*(?:[|:]+|\\s{2,})[*\\s]*([^|\\n]*[A-Za-zÀ-ỹ0-9][^|\\n]*)",
+                "rules": "${s00r_required.rows_derived.0.rules}",
+                "summary": "${s00a_jira_get_issue.summary?}",
+                "ticket_error": "${s00a_jira_get_issue.tool_error?}",
+                "ticket_raw": "${s00r_required.rows_derived.0.ticket_raw}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "lcv_pattern",
+                "expr": "first_text([cell_text(map_value('pattern', r, '')) for r in col['rules'] if cell_text(map_value('field', r, '')) == 'lcv_code'])"
+              },
+              {
+                "as": "tcqg_pattern",
+                "expr": "first_text([cell_text(map_value('pattern', r, '')) for r in col['rules'] if cell_text(map_value('field', r, '')) == 'tcqg_code'])"
+              },
+              {
+                "as": "found_lcv_raw",
+                "expr": "regex_findall(col['key'], col['lcv_pattern']) if col['lcv_pattern'] else []"
+              },
+              {
+                "as": "found_tcqg_raw",
+                "expr": "regex_findall(col['key'], col['tcqg_pattern']) if col['tcqg_pattern'] else []"
+              },
+              {
+                "as": "found_lcv",
+                "expr": "[c for i, c in enumerate(col['found_lcv_raw']) if c not in col['found_lcv_raw'][:i]]"
+              },
+              {
+                "as": "found_tcqg",
+                "expr": "[c for i, c in enumerate(col['found_tcqg_raw']) if c not in col['found_tcqg_raw'][:i]]"
+              },
+              {
+                "as": "found_desc_lcv",
+                "expr": "regex_findall(fold_text(cell_text(col['description'])), col['lcv_pattern']) if col['lcv_pattern'] else []"
+              },
+              {
+                "as": "authors",
+                "expr": "[cell_text(a) for a in [col['reporter'], col['reporter_name']] if cell_text(a)]"
+              },
+              {
+                "as": "req_comments",
+                "expr": "[h[1] for h in sorted([[cell_text(map_value('created', c, '')), fold_text(cell_text(map_value('body', c, '')))] for i, c in enumerate(col['comments'] or []) if c and cell_text(map_value('author', c, '')) in col['authors'] and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], reverse=True)]"
+              },
+              {
+                "as": "title_text",
+                "expr": "fold_text(cell_text(col['summary']))"
+              },
+              {
+                "as": "comment_lcvs",
+                "expr": "[x for x in [regex_findall(b, col['lcv_pattern']) for b in col['req_comments']] if len(x) > 0] if col['lcv_pattern'] else []"
+              },
+              {
+                "as": "comment_tcqgs",
+                "expr": "[x for x in [regex_findall(b, col['tcqg_pattern']) for b in col['req_comments']] if len(x) > 0] if col['tcqg_pattern'] else []"
+              },
+              {
+                "as": "title_lcvs",
+                "expr": "regex_findall(col['title_text'], col['lcv_pattern']) if col['lcv_pattern'] else []"
+              },
+              {
+                "as": "title_tcqgs",
+                "expr": "regex_findall(col['title_text'], col['tcqg_pattern']) if col['tcqg_pattern'] else []"
+              },
+              {
+                "as": "desc_lcvs",
+                "expr": "regex_findall(fold_text(cell_text(col['description'])), col['lcv_pattern']) if col['lcv_pattern'] else []"
+              },
+              {
+                "as": "desc_tcqgs",
+                "expr": "regex_findall(fold_text(cell_text(col['description'])), col['tcqg_pattern']) if col['tcqg_pattern'] else []"
+              },
+              {
+                "as": "lcv_src",
+                "expr": "col['comment_lcvs'][0] if len(col['comment_lcvs']) > 0 else col['desc_lcvs'] if len(col['desc_lcvs']) > 0 else col['title_lcvs'] if len(col['title_lcvs']) > 0 else col['found_lcv']"
+              },
+              {
+                "as": "tcqg_src",
+                "expr": "col['comment_tcqgs'][0] if len(col['comment_tcqgs']) > 0 else col['desc_tcqgs'] if len(col['desc_tcqgs']) > 0 else col['title_tcqgs'] if len(col['title_tcqgs']) > 0 else col['found_tcqg']"
+              },
+              {
+                "as": "lcv_list",
+                "expr": "[c for i, c in enumerate(col['lcv_src']) if c not in col['lcv_src'][:i]]"
+              },
+              {
+                "as": "tcqg_list",
+                "expr": "[c for i, c in enumerate(col['tcqg_src']) if c not in col['tcqg_src'][:i]]"
+              },
+              {
+                "as": "lcv_pick",
+                "expr": "col['lcv_list'][0] if len(col['lcv_list']) > 0 else ''"
+              },
+              {
+                "as": "tcqg_pick",
+                "expr": "col['tcqg_list'][0] if len(col['tcqg_list']) > 0 else ''"
+              },
+              {
+                "as": "lcv_id",
+                "expr": "upper_text(col['lcv_pick'])"
+              },
+              {
+                "as": "lcv_show",
+                "expr": "join_text([upper_text(c) for c in col['lcv_list']], ', ')"
+              },
+              {
+                "as": "tcqg_show",
+                "expr": "join_text(col['tcqg_list'], ', ')"
+              },
+              {
+                "as": "monitor_email",
+                "expr": "regex_extract(cell_text(col['monitor_email_raw']), \"(?i)^\\\\s*((?![.])(?![^@]*\\\\.\\\\.)[a-z0-9._%+'-]+(?<!\\\\.)@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\\\.)+[a-z]{2,63})\\\\s*$\", 1)"
+              },
+              {
+                "as": "has_monitor",
+                "expr": "1 if cell_text(col['monitor_email']) else 0"
+              },
+              {
+                "as": "ticket_unread",
+                "expr": "1 if cell_text(col['ticket_error']) else 0"
+              },
+              {
+                "as": "complete",
+                "expr": "1 if col['gate_complete'] == 1 and col['lcv_id'] and len(col['tcqg_list']) > 0 else 0"
+              },
+              {
+                "as": "missing_text",
+                "expr": "cell_text(col['gate_missing']) or ('mã LCV' if not col['lcv_id'] else 'mã TCQG' if len(col['tcqg_list']) == 0 else '')"
+              },
+              {
+                "as": "pre_stop",
+                "expr": "'read_failed' if col['ticket_unread'] == 1 else 'missing_info' if col['complete'] == 0 else 'no_monitor' if col['has_monitor'] == 0 else ''"
+              },
+              {
+                "as": "ready",
+                "expr": "0 if col['pre_stop'] else 1"
+              },
+              {
+                "as": "lookup",
+                "expr": "[{'lcv_id': col['lcv_id'], 'monitor_email': col['monitor_email']}] if col['ready'] == 1 else []"
+              },
+              {
+                "as": "request_text",
+                "expr": "cell_text(first_text([first_text(split_text(regex_extract(m, col['request_pattern'], 1), '\\n')) for m in regex_findall(col['ticket_raw'], col['request_pattern'])]))[:300]"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s01a_get_person_by_lcv",
+          "type": "ai_generated",
+          "skill_ref": {
+            "skill_id": "mcp_vac_person_lookup_get_vaccine_person_by_lcv_id",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.1#2",
+          "title": "Bước 4.1: tra khách trên RSA Vaccine theo mã LCV (chỉ đọc) bằng phiên SSO của Monitor",
+          "depends_on": [
+            "s00b_ticket_facts"
+          ],
+          "guard": "s00b_ticket_facts.rows_derived.0.ready == 1",
+          "for_each": {
+            "actor_from": "${cust.monitor_email}",
+            "as": "cust",
+            "max_items": 1,
+            "on_item_error": "continue",
+            "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
+          },
+          "params": {
+            "lcv_id": "${cust.lcv_id}"
+          }
+        },
+        {
+          "id": "s01b_customer_facts",
+          "type": "ai_generated",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.1#2",
+          "title": "Bước 4.1: mã LCV và mã TCQG của khách trên hệ thống so với mã trên ticket («thông tin khớp mô tả của user»); kết luận matched / mismatch / no_customer / read_failed + các dừng của phần đọc ticket",
+          "depends_on": [
+            "s00b_ticket_facts",
+            "s01a_get_person_by_lcv"
+          ],
+          "inputs": {
+            "rows": [
+              {
+                "count": "${s01a_get_person_by_lcv.count?}",
+                "failed": "${s01a_get_person_by_lcv.failed?}",
+                "issue_key": "${issue_key}",
+                "lcv_list": "${s00b_ticket_facts.rows_derived.0.lcv_list}",
+                "lcv_show": "${s00b_ticket_facts.rows_derived.0.lcv_show}",
+                "lcv_pick": "${s00b_ticket_facts.rows_derived.0.lcv_pick}",
+                "pre_stop": "${s00b_ticket_facts.rows_derived.0.pre_stop}",
+                "rsa_lcv": "${s01a_get_person_by_lcv.items.0.lcvId?}",
+                "rsa_person": "${s01a_get_person_by_lcv.items.0.personId?}",
+                "rsa_tcqg": "${s01a_get_person_by_lcv.items.0.nationalVaccineCode?}",
+                "status": "${s01a_get_person_by_lcv.report.0.status?}",
+                "tcqg_list": "${s00b_ticket_facts.rows_derived.0.tcqg_list}",
+                "tcqg_pick": "${s00b_ticket_facts.rows_derived.0.tcqg_pick}",
+                "tcqg_show": "${s00b_ticket_facts.rows_derived.0.tcqg_show}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "lookup_ok",
+                "expr": "1 if col['count'] == 1 and col['failed'] == 0 and col['status'] == 'succeeded' else 0"
+              },
+              {
+                "as": "sys_person",
+                "expr": "cell_text(col['rsa_person'])"
+              },
+              {
+                "as": "sys_lcv",
+                "expr": "text_replace(fold_text(cell_text(col['rsa_lcv'])), ' ', '')"
+              },
+              {
+                "as": "sys_tcqg",
+                "expr": "text_replace(fold_text(cell_text(col['rsa_tcqg'])), ' ', '')"
+              },
+              {
+                "as": "found",
+                "expr": "1 if col['lookup_ok'] == 1 and (col['sys_person'] != '' or col['sys_lcv'] != '') else 0"
+              },
+              {
+                "as": "lcv_checked",
+                "expr": "1 if len(col['lcv_list']) > 0 else 0"
+              },
+              {
+                "as": "tcqg_checked",
+                "expr": "1 if len(col['tcqg_list']) > 0 else 0"
+              },
+              {
+                "as": "lcv_ok",
+                "expr": "1 if col['lcv_checked'] == 1 and col['sys_lcv'] == col['lcv_pick'] else 0"
+              },
+              {
+                "as": "tcqg_ok",
+                "expr": "1 if col['tcqg_checked'] == 1 and col['sys_tcqg'] != '' and col['sys_tcqg'] == col['tcqg_pick'] else 0"
+              },
+              {
+                "as": "bad_kinds",
+                "expr": "[k for k in [('mã LCV' if col['lcv_checked'] == 1 and col['lcv_ok'] == 0 else ''), ('mã TCQG' if col['tcqg_checked'] == 1 and col['tcqg_ok'] == 0 else '')] if k != '']"
+              },
+              {
+                "as": "verdict",
+                "expr": "col['pre_stop'] or ('read_failed' if col['lookup_ok'] == 0 else 'no_customer' if col['found'] == 0 else 'read_failed' if col['sys_tcqg'] == '' else 'mismatch' if len(col['bad_kinds']) > 0 else 'matched')"
+              },
+              {
+                "as": "overall",
+                "expr": "'Khớp' if col['verdict'] == 'matched' else 'Không khớp'"
+              },
+              {
+                "as": "evidence_rows",
+                "expr": "([{'kind': 'Mã LCV', 'ticket': col['lcv_show'], 'system': upper_text(col['sys_lcv']) or 'chưa có', 'result': 'Khớp' if col['lcv_ok'] == 1 else 'Không khớp'}] if col['lcv_checked'] == 1 else []) + ([{'kind': 'Mã TCQG', 'ticket': col['tcqg_show'], 'system': col['sys_tcqg'] or 'chưa có', 'result': 'Khớp' if col['tcqg_ok'] == 1 else 'Không khớp'}] if col['tcqg_checked'] == 1 else [])"
+              },
+              {
+                "as": "evidence_job",
+                "expr": "[{'rows': col['evidence_rows'], 'header': [{'key': col['issue_key'], 'overall': col['overall']}], 'key': col['issue_key']}] if col['verdict'] in ['matched', 'mismatch'] else []"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s02a_detect",
+          "type": "ai_generated",
+          "skill_ref": {
+            "skill_id": "rule_table_decision",
+            "version": "1.1.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.1#2",
+          "title": "Kết luận tất định (Bước 4.1 → Bước 5 / Bước 8)",
+          "depends_on": [
+            "s01b_customer_facts"
+          ],
+          "inputs": {
+            "facts": "${s01b_customer_facts.rows_derived}"
+          },
+          "params": {
+            "rules": [
+              {
+                "id": "missing_info",
+                "reason": "Ticket chưa đủ ảnh, mã LCV, mã TCQG hoặc mã shop.",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "missing_info"
+                  }
+                ]
+              },
+              {
+                "id": "no_monitor",
+                "reason": "Ticket chưa có Monitor để tra khách trên hệ thống tiêm chủng.",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "no_monitor"
+                  }
+                ]
+              },
+              {
+                "id": "read_failed",
+                "reason": "Chưa đọc được dữ liệu cần thiết (ticket hoặc hồ sơ khách tiêm chủng) hoặc hồ sơ khách chưa có mã TCQG để so; không kết luận gì về khách.",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "read_failed"
+                  }
+                ]
+              },
+              {
+                "id": "no_customer",
+                "reason": "Hệ thống tiêm chủng không có khách theo mã LCV trên ticket.",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "no_customer"
+                  }
+                ]
+              },
+              {
+                "id": "mismatch",
+                "reason": "Mã TCQG (hoặc mã LCV) trên ticket không khớp hồ sơ khách tiêm chủng.",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "mismatch"
+                  }
+                ]
+              },
+              {
+                "id": "matched",
+                "reason": "Mã LCV và mã TCQG trên ticket khớp hồ sơ khách tiêm chủng.",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "matched"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "s02c_evidence",
+          "type": "ai_generated",
+          "skill_ref": {
+            "skill_id": "table_evidence_image",
+            "version": "1.1.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.1#3",
+          "title": "Ảnh bằng chứng Bước 4.2 từ kết quả tra (không phải ảnh chụp màn hình; chỉ mã LCV, mã TCQG và kết quả khớp, không tên, SĐT, ngày sinh); dựng ảnh lỗi thì bỏ ảnh, vẫn bàn giao",
+          "depends_on": [
+            "s01b_customer_facts"
+          ],
+          "guard": "s01b_customer_facts.rows_derived.0.verdict in ['matched', 'mismatch']",
+          "for_each": {
+            "as": "job",
+            "max_items": 1,
+            "on_item_error": "continue",
+            "over": "${s01b_customer_facts.rows_derived.0.evidence_job}"
+          },
+          "inputs": {
+            "filename": "vac-customer-check-${run_id}.png",
+            "header": "${job.header}",
+            "rows": "${job.rows}",
+            "source_note": "Dữ liệu đọc từ hệ thống tiêm chủng Long Châu bằng phiên đăng nhập của Monitor; không phải ảnh chụp màn hình",
+            "title": "Kết quả đối chiếu mã khách hàng theo ticket ${job.key}"
+          },
+          "params": {
+            "column_map": [
+              {
+                "as": "Mã",
+                "from": "kind"
+              },
+              {
+                "as": "Trên ticket",
+                "from": "ticket"
+              },
+              {
+                "as": "Trên hệ thống",
+                "from": "system"
+              },
+              {
+                "as": "Kết quả",
+                "from": "result"
+              }
+            ],
+            "columns": [
+              "Mã",
+              "Trên ticket",
+              "Trên hệ thống",
+              "Kết quả"
+            ],
+            "highlight": {
+              "column": "Kết quả",
+              "equals": "Không khớp"
+            },
+            "info": [
+              {
+                "from": "key",
+                "label": "Ticket"
+              },
+              {
+                "from": "overall",
+                "label": "Kết luận"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s02d_ticket_text",
+          "type": "ai_generated",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.1#3",
+          "title": "Ghi chú cho dự án (Bước 5 «Comment»), câu phản hồi requester (Bước 8), danh sách ảnh bằng chứng và lý do dừng theo từng kết luận",
+          "depends_on": [
+            "s02a_detect",
+            "s02c_evidence",
+            "s01b_customer_facts",
+            "s00b_ticket_facts",
+            "s00a_jira_get_issue"
+          ],
+          "inputs": {
+            "rows": [
+              {
+                "bad_kinds": "${s01b_customer_facts.rows_derived.0.bad_kinds}",
+                "evidence_filename": "vac-customer-check-${run_id}.png",
+                "evidence_ref": "${s02c_evidence.items.0.report.ref?}",
+                "lcv_checked": "${s01b_customer_facts.rows_derived.0.lcv_checked}",
+                "lcv_pattern": "${s00b_ticket_facts.rows_derived.0.lcv_pattern}",
+                "missing_text": "${s00b_ticket_facts.rows_derived.0.missing_text}",
+                "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
+                "request_text": "${s00b_ticket_facts.rows_derived.0.request_text?}",
+                "tcqg_checked": "${s01b_customer_facts.rows_derived.0.tcqg_checked}",
+                "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
+                "verdict": "${s02a_detect.decisions.0.check_id}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "is_matched",
+                "expr": "1 if col['verdict'] == 'matched' else 0"
+              },
+              {
+                "as": "reply_only",
+                "expr": "True if col['verdict'] in ['mismatch', 'no_customer'] else False"
+              },
+              {
+                "as": "pl",
+                "expr": "'Vaccine' if col['is_matched'] == 1 else ''"
+              },
+              {
+                "as": "assignee_team",
+                "expr": "'rsa_vaccine' if col['is_matched'] == 1 else ''"
+              },
+              {
+                "as": "epic",
+                "expr": "'VADS-998' if col['is_matched'] == 1 else ''"
+              },
+              {
+                "as": "reply_greeting",
+                "expr": "('Dear anh/chị [~' + cell_text(col['reporter_name']) + '],') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else 'Dear anh/chị,'"
+              },
+              {
+                "as": "kind_text",
+                "expr": "join_text(col['bad_kinds'], ' và ')"
+              },
+              {
+                "as": "checked_text",
+                "expr": "join_text([k for k in [('mã LCV' if col['lcv_checked'] == 1 else ''), ('mã TCQG' if col['tcqg_checked'] == 1 else '')] if k != ''], ' và ')"
+              },
+              {
+                "as": "reply_result",
+                "expr": "map_value(col['verdict'], {'matched': 'Mã LCV và mã TCQG trên ticket khớp với hồ sơ khách tiêm chủng trên hệ thống.', 'mismatch': 'Thông tin ' + col['kind_text'] + ' ghi trên ticket không khớp với hồ sơ khách tiêm chủng trên hệ thống.', 'no_customer': 'Hệ thống không tìm thấy khách hàng theo mã ghi trên ticket.'}, '')"
+              },
+              {
+                "as": "reply_cause",
+                "expr": "map_value(col['verdict'], {'matched': 'Thông tin trên ticket đúng, yêu cầu đã được chuyển cho đội dự án Vaccine xử lý.', 'mismatch': 'Thông tin khách hàng trên ticket chưa đúng với hệ thống.', 'no_customer': 'Chưa có khách hàng nào ứng với mã trên ticket.'}, '')"
+              },
+              {
+                "as": "reply_action",
+                "expr": "map_value(col['verdict'], {'mismatch': 'Nhờ anh/chị kiểm tra lại ' + col['kind_text'] + ' và cập nhật thông tin trên ticket giúp em.', 'no_customer': 'Nhờ anh/chị kiểm tra lại mã khách hàng và cập nhật thông tin trên ticket giúp em.'}, '')"
+              },
+              {
+                "as": "reply_text",
+                "expr": "map_value(col['verdict'], {'mismatch': col['reply_greeting'] + ' ' + col['kind_text'] + ' ghi trên ticket không khớp với hồ sơ khách tiêm chủng trên hệ thống. ' + col['reply_action'], 'no_customer': col['reply_greeting'] + ' hệ thống không tìm thấy khách hàng theo mã ghi trên ticket. ' + col['reply_action']}, '')"
+              },
+              {
+                "as": "evidence_files",
+                "expr": "[{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(col['evidence_ref']) != '' and col['verdict'] in ['matched', 'mismatch'] else []"
+              },
+              {
+                "as": "lcv_mask",
+                "expr": "col['lcv_pattern'] if col['lcv_pattern'] else '(?!)'"
+              },
+              {
+                "as": "request_segments",
+                "expr": "[join_text([w for w in split_text(seg, ' ') if w != '' and not regex_match(w, '^[\\\\W_]*$') and not regex_match(fold_text(w), '^\\\\W*(?:' + col['lcv_mask'] + '|[0-9]{15})\\\\W*$')], ' ') for seg in split_text(cell_text(col['request_text']), '\\\\\\\\')]"
+              },
+              {
+                "as": "request_words",
+                "expr": "join_text([regex_extract(p, '^[\\\\s.,;:!?-]*(.*?)[\\\\s.,;:!?-]*$', group=1) for p in col['request_segments']], '. ')"
+              },
+              {
+                "as": "request_clean",
+                "expr": "'' if regex_findall(fold_text(col['request_words']), col['lcv_mask'] + '|[0-9]{9,}') else col['request_words']"
+              },
+              {
+                "as": "ticket_note",
+                "expr": "join_text([x for x in ['SR-18.1 — Hỗ trợ cập nhật thông tin khách hàng.', ('Yêu cầu theo ticket: ' + col['request_clean'] + '.') if col['request_clean'] else '', 'Kết quả Bước 4: đã đối chiếu ' + col['checked_text'] + ' trên ticket với hồ sơ khách trên hệ thống tiêm chủng, khớp.' + (' Ảnh kết quả tra đính kèm ticket.' if len(col['evidence_files']) > 0 else ' Không dựng được ảnh kết quả tra.'), 'Nhờ dự án lấy log thao tác theo yêu cầu trên ticket.'] if x != ''], '\\n') if col['is_matched'] == 1 else ''"
+              },
+              {
+                "as": "stop_reason",
+                "expr": "'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Kiểm tra rồi chạy lại.' if col['verdict'] == 'read_failed' and col['ticket_unread'] == 1 else map_value(col['verdict'], {'missing_info': 'Ticket chưa đủ thông tin để tra khách (còn thiếu: ' + cell_text(col['missing_text']) + '). Cần requester bổ sung trên ticket rồi chạy lại.', 'no_monitor': 'Ticket chưa có Monitor để tra khách trên hệ thống tiêm chủng. Gắn Monitor cho ticket rồi chạy lại.', 'read_failed': 'Chưa đọc được hồ sơ khách trên hệ thống tiêm chủng (lỗi hệ thống) hoặc hồ sơ chưa có mã TCQG để so với ticket. Không kết luận gì về khách; kiểm tra rồi chạy lại.'}, '')"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s02e_handoff",
+          "type": "ai_generated",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-18.1#3",
+          "title": "Một bàn giao sang WF-W1-02 cho mọi kết luận: khớp ⇒ PL Vaccine, đội RSA Vaccine, ảnh, ghi chú cho dự án, báo requester; không khớp / không có khách ⇒ chỉ phản hồi requester (reply_only). W1-02 tự chuyển W1-04",
+          "depends_on": [
+            "s02d_ticket_text",
+            "s00v_requester_version",
+            "s00a_jira_get_issue"
+          ],
+          "guard": "s02d_ticket_text.rows_derived.0.verdict in ['matched', 'mismatch', 'no_customer']",
+          "degrade_when_skipped": {
+            "reason": "Chưa đủ căn cứ để kết luận hoặc chuyển ticket; cần người xem.",
+            "cases": [
+              {
+                "when": "s02d_ticket_text.rows_derived.0.verdict == 'missing_info'",
+                "reason": "${s02d_ticket_text.rows_derived.0.stop_reason}",
+                "review": "missing_info"
+              },
+              {
+                "when": "s02d_ticket_text.rows_derived.0.verdict == 'no_monitor'",
+                "reason": "${s02d_ticket_text.rows_derived.0.stop_reason}",
+                "review": "no_monitor"
+              },
+              {
+                "when": "s02d_ticket_text.rows_derived.0.verdict == 'read_failed'",
+                "reason": "${s02d_ticket_text.rows_derived.0.stop_reason}",
+                "review": "read_failed"
+              }
+            ]
+          },
+          "params": {
+            "allowed_targets": [
+              "wf_ams_w1_02"
+            ],
+            "business_keys": [
+              "assignee_team",
+              "pl",
+              "monitor",
+              "reply_cause",
+              "reply_result"
+            ],
+            "handoff_inputs": {
+              "assignee_team": "${s02d_ticket_text.rows_derived.0.assignee_team}",
+              "epic": "${s02d_ticket_text.rows_derived.0.epic}",
+              "evidence_files": "${s02d_ticket_text.rows_derived.0.evidence_files}",
+              "issue_key": "${issue_key}",
+              "issue_type": "${issue_type}",
+              "monitor": "${s00a_jira_get_issue.monitor_name?}",
+              "pl": "${s02d_ticket_text.rows_derived.0.pl}",
+              "project_key": "${project_key}",
+              "reply_action": "${s02d_ticket_text.rows_derived.0.reply_action}",
+              "reply_cause": "${s02d_ticket_text.rows_derived.0.reply_cause}",
+              "reply_greeting": "${s02d_ticket_text.rows_derived.0.reply_greeting}",
+              "reply_only": "${s02d_ticket_text.rows_derived.0.reply_only}",
+              "reply_result": "${s02d_ticket_text.rows_derived.0.reply_result}",
+              "reply_text": "${s02d_ticket_text.rows_derived.0.reply_text}",
+              "ticket_note": "${s02d_ticket_text.rows_derived.0.ticket_note}"
+            },
+            "item_key": "${issue_key}:conclusion",
+            "item_version": "${s00v_requester_version.rows_derived.0.version}",
+            "single_card": true,
+            "target_workflow": "wf_ams_w1_02"
+          }
+        }
+      ],
+      "tenant_timezone": "Asia/Ho_Chi_Minh",
+      "workflow_id": "wf_ams_sr_18_1"
+    }
+  },
+  "external_tables": [
+    "ams_required_fields",
+    "ams_reopen_statuses"
+  ],
+  "mcp_servers": [
+    {
+      "allow_tools": [
+        "getVaccinePersonByLcvId"
+      ],
+      "base_url": "http://mcp-mock-vac-person-lookup.agentos.svc.cluster.local:8000/mcp/vac-person-lookup",
+      "delegation_level": "L0",
+      "display_name": "Long Châu — tra người tiêm chủng theo mã LCV",
+      "server_key": "vac-person-lookup",
+      "token_strategy": "user",
+      "transport": "aegis"
+    }
+  ],
+  "intent_labels": [
+    "workflow:wf_ams_sr_18_1"
+  ]
+}

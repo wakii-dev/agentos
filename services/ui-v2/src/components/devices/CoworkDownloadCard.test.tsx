@@ -91,7 +91,12 @@ describe("CoworkDownloadCard — fail-loud, không có nút", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain(t(COWORK_FEED_MISSING));
-    expect(alert.textContent).toContain(`Chi tiết kỹ thuật: ${code}`);
+    const details = alert.querySelector("details");
+    expect(details, "mã kỹ thuật phải nằm trong <details> thu gọn").not.toBeNull();
+    expect(details!.hasAttribute("open")).toBe(false);
+    expect(details!.querySelector("summary")!.textContent).toBe("Chi tiết kỹ thuật");
+    expect(details!.textContent).toContain(code);
+    expect(alert.querySelector(":scope > p")!.textContent).not.toContain(code);
     expect(screen.queryByRole("link")).toBeNull();
   });
 });

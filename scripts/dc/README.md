@@ -2,6 +2,9 @@
 
 Spec `docs/specs/dc-pilot.html` · ADR-0101 · cấu hình `.dc.toml` ở gốc repo.
 
+Hướng dẫn cho cả team (viết ticket Jira, duyệt kế hoạch, review MR, máy vận hành Linux, demo AG-89):
+[`docs/guide/dc-kit-agentos.md`](../../docs/guide/dc-kit-agentos.md). File này là phần vận hành chi tiết.
+
 dc nhận một issue GitLab, tự lập kế hoạch, code, kiểm, review rồi mở MR vào `ci`. dc **không merge**.
 Merge bằng squash, tiêu đề conventional commit: phiên vận hành tự merge khi đủ 4 điều kiện của ADR-0101,
 thiếu một điều kiện thì người merge.
@@ -26,36 +29,30 @@ lý do đỏ giống nhau; phần ruff / vitest / bff / contracts là của riê
 
 ### Chạy dc trên dev EKS (spec `docs/specs/dc-on-eks.html`)
 
-Mỗi issue một Job trong namespace `dc-kit`; máy người vận hành chỉ chạy lệnh khởi động.
+dc chạy trên cụm bằng lớp cluster của kit (`cluster/`, kit#434), không bằng script của repo này. Lệnh của kit chạy từ
+clone kit trên Linux/WSL2 (kit không import được trên Windows), cấu hình dự án ở `dc-project.toml` của người vận hành.
 
-```bash
-bash scripts/dc/run-eks.sh --doctor   # dựng image trong cluster, chạy dc.doctor trong pod
-bash scripts/dc/run-eks.sh --probe    # thêm: lệnh Bash của agent với tới được gì (sandbox_probe.py)
-bash scripts/dc/run-eks.sh <issue>    # chạy dc cho một issue đã nhận; kết quả về tmp/dc-eks/<run>/
-```
-
-- Pod clone nhánh `ci` từ GitLab: thay đổi ở `check.sh` hay `.dc.toml` chỉ có hiệu lực sau khi merge. Image
-  (entrypoint, wrapper, probe) thì dựng từ cây đang đứng.
-- Hai Secret `dc-gitlab` (khoá `GITLAB_TOKEN`) và `dc-claude` (khoá `CLAUDE_CODE_OAUTH_TOKEN`, lấy bằng
-  `claude setup-token`) do người vận hành tạo một lần; script chỉ kiểm chúng tồn tại. Dán token hai lần thì
-  `dc.doctor` vẫn xanh (CLI chỉ xem có token hay không) và lỗi 401 chỉ hiện khi gọi model: chạy `--probe` sau khi tạo.
-- Token Claude không bao giờ là biến môi trường: nó là file credential của CLI dưới `~/.kiro` của pod, nơi cả sandbox
-  lệnh kiểm của kit lẫn sandbox Bash của Claude Code không đọc được.
-- Backend `kiro` (agent chạy bằng credit Kiro; kit#428): image đã có `kiro-cli` 2.30.0 và Job nhận Secret tuỳ chọn
-  `dc-kiro` (khoá `KIRO_API_KEY`) thành file `~/.kiro/kiro-api-key` + biến `DC_KIRO_API_KEY_FILE`. **Chưa chạy issue
-  nào bằng kiro trên EKS**: cần kit có bản Linux của backend này và một khoá API do người vận hành tạo.
-  `bash scripts/dc/run-eks.sh --kit-tests` chạy test sandbox của kit bằng bubblewrap thật trong pod (không gọi model);
-  `DC_KIT_REF=<nhánh>` để chạy một nhánh của kit trước khi nó merge (chỉ người vận hành đặt: code của nhánh đó
-  chạy ngoài sandbox với đủ credential, nên phải là nhánh đã review); `--kit-tests` cần `DC_KIT_REF` cho tới khi
-  kit#428 merge. Trước lượt kiro đầu tiên phải xem thư mục dữ liệu của kiro-cli sau một lần đăng nhập bằng khoá: nếu
-  nó lưu token dẫn xuất thì thêm vào bước quét kết quả và luật chặn đọc.
-- Chưa có: Postgres trong Job (agent chưa tự chạy pytest, T-5), toolchain Rust của `contracts/` (issue đổi
-  hợp đồng vẫn chạy trên máy người vận hành), chạy nhiều Job cùng lúc bằng một lệnh (T-4).
+- **Luồng Jira**: CronJob `dc-flow-agentos-5b72ba` (namespace `dc-kit`, 5 phút một lần, từ 2026-11-23). Ticket Jira
+  project AG gắn nhãn `dc` → kế hoạch → issue GitLab → Job pha 2 → MR vào `ci`. Mọi agent chạy backend `kiro`
+  (`DC_BACKEND_LOCK`). Cấu hình đang chạy: ConfigMap `dc-flow-agentos-5b72ba-config`; đổi bằng
+  `python3 -m cluster.flowcron --config <dc-project.toml> apply`.
+- **Một hay nhiều issue**: `python3 -m cluster.launch` (một issue) và `python3 -m cluster.batch --max-parallel <k>
+  --batch-usd <trần>` (mỗi issue một Job); tham số ở `--help` và `docs/ci-eks.md` mục 9 của kit.
+- Pod clone nhánh `ci` từ GitLab: thay đổi ở `check.sh` hay `.dc.toml` chỉ có hiệu lực sau khi merge.
+- **Postgres cho lệnh kiểm** (#2568): bước 4 của `check.sh` chạy pytest cho các file test liên quan tới diff khi lượt
+  chạy có Postgres (`DC_SERVICE_DIR`, sidecar của kit#445). `cluster.launch`/`cluster.batch` cho sidecar bằng
+  `--service-image postgres=<ref>@sha256:<digest>`; CronJob thì chưa (`cluster.flowcron` của kit chưa có khoá image
+  service), nên `.dc.toml` chưa khai `services = ["postgres"]`: khai sớm thì mọi Job pha 2 dừng `SidecarError`.
+  Sidecar phải là Postgres có pgvector, và image Job phải có gói của bộ test (image nền mặc định của kit thì không): #2584.
+- Chưa có: toolchain Rust của `contracts/` trong image Job (issue đổi hợp đồng vẫn chạy trên máy người vận hành; #2584).
+- **Không còn dùng** (giữ để tra cứu T-1..T-3, không bảo trì): `run-eks.sh`, `incluster-entrypoint.sh`,
+  `claude-token-wrapper.sh`, `sandbox_probe.py`, `scripts/lib/dc-eks.sh`, `infra/docker/dc.Dockerfile`. Kit đã
+  mang image, entrypoint, probe và khuôn Job vào `cluster/`.
 
 | File | Việc |
 |---|---|
 | `check.sh` | Lệnh kiểm của dc (`check`; thêm `--accept` là `accept`). Chạy lại nguyên `.githooks/pre-commit` trên diff của nhánh, ruff và vitest chỉ chặn lỗi mới so với merge-base, chặn diff chạm vùng cổng. |
-| `checklib.py` | Phép so "mới so với merge-base" cho ruff và vitest. |
+| `checklib.py` | Phép so "mới so với merge-base" cho ruff, vitest và pytest; chọn file pytest liên quan tới diff (#2568). |
 | `generate.sh` | Sinh lại client khi nguồn contract đổi: `contracts/` hoặc file Python sở hữu schema mà bước G của hook theo dõi (gọi `scripts/contracts/gen.sh`). |
 | `metrics.py` | Gom số đo của một lượt và số nền của dự án. |
 | `run-eks.sh` | Chạy dc cho một issue thành một Job trên dev EKS (`--doctor`, `--probe`). Job do `scripts/lib/dc-eks.sh` dựng. |

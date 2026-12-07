@@ -88,7 +88,11 @@ def test_a_no_step_row_gets_no_step_and_the_chain_skips_it(library):
 def test_every_no_step_binding_has_no_tool_and_a_note():
     rows = json.loads(CATALOG.BINDINGS.read_text(encoding="utf-8"))["rows"]
     marked = {k: r for k, r in rows.items() if r.get("no_step")}
-    assert sorted(marked) == ["SR-01.1#5", "SR-01.2#5", "SR-05.1#3", "SR-05.1#7"]
+    # + INC-08.1#2 de6427b9 (#2035); INC-21.1#4 c58cdab9 (#2053); INC-02.1#1..3 ed6d150a
+    # (#2321, #7 dropped again in 9766863d #2389); INC-12.1#1, #5 03b998a8 (#2302)
+    assert sorted(marked) == ["INC-02.1#1", "INC-02.1#2", "INC-02.1#3", "INC-08.1#2",
+                              "INC-12.1#1", "INC-12.1#5", "INC-12.2#1", "INC-12.2#5",
+                              "INC-21.1#4", "SR-01.1#5", "SR-01.2#5", "SR-05.1#3"]
     assert all(r["tools"] == {} and r["note"].strip() for r in marked.values())
 
 
@@ -151,7 +155,7 @@ ALIASES = {"extractor:ocr cv dạng ảnh": "document_ocr_fields",
 @pytest.mark.parametrize("key", sorted(ALIASES))
 def test_an_alias_key_answers_through_the_new_patch_version(library, key):
     status, d, _ = build.match([key], library)
-    assert (status, d.skill_id, d.version) == ("mapped", ALIASES[key], "1.0.1")
+    assert (status, d.skill_id, d.version) == ("mapped", ALIASES[key], "1.1.0" if ALIASES[key] == "table_report_file" else "1.0.1")
 
 
 def test_the_old_key_keeps_the_pinned_version_and_entries_are_unchanged(library):

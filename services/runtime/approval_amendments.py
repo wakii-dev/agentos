@@ -22,6 +22,11 @@ choice (:func:`suggested_values`). A name that is not a
 declared, non-``handoff_only`` input of the workflow is never editable; anything not
 listed (e.g. the account being granted) is never editable either.
 
+An approval that only ASKS for missing data may opt out of re-checking ITS OWN guard once the
+approver has filled the data (which would make that guard cleanly false and re-open the card
+for ever): ``"amend_recheck_guard": false``, read by :func:`own_guard` only. The steps that
+read the amended inputs still run again.
+
 The run's inputs row is not rewritten: the run overlays these values (Temporal body
 ``RunWorkflow._settle_amendments`` / dev engine :func:`settle_in_process`, both through
 :func:`dependent_steps` + :func:`recheck_problem`), so the request as asked and every
@@ -44,8 +49,16 @@ PROBLEM_KEY = "amendment_problem"
 AMENDMENTS_KEY = "amendments"
 #: ``workflow.patched`` id of the Temporal re-check (new commands: re-run + re-open).
 AMEND_PATCH = "approval-amendments-v1"
+#: Approval step key (bool, default true): ``false`` ⇒ an amendment does not re-check the
+#: card's own guard (:func:`own_guard`); a non-bool or a step without ``editable_inputs``
+#: fails ``pack_lint``. ``RECHECK_PATCH`` = ``workflow.patched`` id of the Temporal body.
+RECHECK_KEY = "amend_recheck_guard"
+RECHECK_PATCH = "approval-amend-recheck-opt-out-v1"
 #: Bounds of one decision (a card is a handful of fields, never a bulk channel).
 MAX_AMENDMENTS = 32
+#: model-level bound of one decision (abuse stop); a card's own bound is ``MAX_AMENDMENTS``,
+#: or more when it repeats a field per list row (``approval_repeat.amendment_cap``)
+MAX_AMENDMENTS_ABSOLUTE = 8000
 MAX_VALUE_LEN = 512
 #: ``editable_inputs`` entry key: a ``${ref}`` to the run's own suggestions (R-11).
 SUGGESTED_KEY = "suggested"
@@ -58,8 +71,6 @@ MAX_SUGGESTED = 50
 #: (re-running them would ask again / start a second child run), and steps with no work.
 _NO_RERUN = frozenset({"approval", "governance_gate", "handoff", "noop"})
 _TEMPLATE_RE = re.compile(r"\$\{([^}]*)\}")
-#: A param that is exactly one input reference (``${group}``) — no expression, no path.
-_SINGLE_REF_RE = re.compile(r"^\$\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}$")
 _READ_KEYS = ("params", "inputs", "for_each", "config")
 
 _REFUSED = "Ô này không sửa được trên phiếu duyệt."
@@ -196,7 +207,7 @@ def amendment_problems(
             continue
         entry, spec = allowed[name]
         multiple = entry_multiple(entry)
-        if multiple and isinstance(raw, str):  # R-26: one value per line, normalised
+        if multiple and isinstance(raw, str):  # R-26: one per line, normalised, compared as a list
             items = multi_items(raw)
             if len(items) > MAX_MULTI_ITEMS or any(len(i) > MAX_VALUE_LEN for i in items):
                 problems[name] = (f"Tối đa {MAX_MULTI_ITEMS} giá trị, mỗi giá trị tối đa "
@@ -213,11 +224,11 @@ def amendment_problems(
             problems[name] = "Ô này bắt buộc, không để trống được."
             continue
         old = _text(current.get(name))
-        if multiple:  # compare as lists: a re-ordered or re-spaced same list is no change
-            old = MULTI_SEP.join(multi_items(current.get(name))) or old
+        old = (MULTI_SEP.join(multi_items(current.get(name))) or old) if multiple else old
         if value != (old or ""):
             changes[name] = (old, value)
-    problems.update(value_problems(definition, {k: v for k, (_o, v) in changes.items()}))
+    lists = {k for k, (e, _s) in allowed.items() if entry_multiple(e)}  # #2529: per value
+    problems.update(value_problems(definition, {k: v for k, (_o, v) in changes.items()}, lists))
     return {k: v for k, v in changes.items() if k not in problems}, problems
 
 
@@ -238,56 +249,10 @@ def required_missing(definition: Mapping[str, Any] | None, step_id: str,
         text = raw.strip() if isinstance(raw, str) else ("" if raw is None else str(raw).strip())
         if not text:
             out[name] = _REQUIRED_EMPTY
+    from .approval_constraints import constraint_problems  # moved out for the size budget
+
     out.update({k: v for k, v in constraint_problems(definition, step_id, values).items()
                 if k not in out})
-    return out
-
-
-def _certain_input(step: Mapping[str, Any], argument: str, rule: Any,
-                   values: Mapping[str, Any]) -> str | None:
-    """The run input a declared write constraint reads when that is CERTAIN before the
-    write: ``value_from`` naming an input, or the argument's param being exactly
-    ``${<input>}``. Anything else (an expression, a step output) → ``None``: the hub
-    write guard (``option_exclusions.guard_write``) checks the rendered argument."""
-    if not isinstance(rule, Mapping):
-        return None
-    if "value_from" in rule:
-        path = rule.get("value_from")
-        return path if isinstance(path, str) and path in values else None
-    param: Any = step.get("params") or {}
-    for part in argument.split("."):
-        param = param.get(part) if isinstance(param, Mapping) else None
-    match = _SINGLE_REF_RE.match(param) if isinstance(param, str) else None
-    return match.group(1) if match and match.group(1) in values else None
-
-
-def constraint_problems(definition: Mapping[str, Any] | None, step_id: str,
-                        values: Mapping[str, Any]) -> dict[str, str]:
-    """``{input: reason}`` for each write after approval ``step_id`` whose declared
-    ``config.input_constraints`` refuses the EFFECTIVE value of the input it certainly
-    reads (#2167 R-4: the workflow precheck — a carried, un-amended system group is
-    refused before consent is recorded, not by a failed write after it). The ONE
-    resolver ``option_exclusions.validate_constraints``; blank values are left to the
-    step's guard."""
-    from .tools.option_exclusions import ExclusionError, validate_constraints
-
-    steps = [s for s in (definition or {}).get("steps") or () if isinstance(s, Mapping)]
-    skip = {s.get("id") for s in _before(steps, step_id)} | {step_id}
-    out: dict[str, str] = {}
-    for step in steps:
-        config = step.get("config")
-        constraints = config.get("input_constraints") if isinstance(config, Mapping) else None
-        if step.get("id") in skip or not isinstance(constraints, Mapping):
-            continue
-        for argument, rule in constraints.items():
-            name = _certain_input(step, str(argument), rule, values)
-            for item in multi_items(values.get(name)) if name else ():
-                try:
-                    validate_constraints(definition or {}, {argument: {
-                        "exclude_policy": rule.get("exclude_policy"), "value_from": "v"}},
-                        {}, values={"v": item})
-                except ExclusionError as exc:
-                    out.setdefault(name, f"Không được dùng «{item}»: {exc}")
     return out
 
 
@@ -348,6 +313,14 @@ def dependent_steps(steps: Iterable[Mapping[str, Any]], approval_id: str,
     return out
 
 
+def own_guard(step: Any, *, honour_opt_out: bool = True) -> str | None:
+    """The guard :func:`recheck_problem` evaluates for this approval after an amendment, or
+    ``None`` (no re-check) when the step says ``amend_recheck_guard: false``. The ONE reader
+    of the key (in-process engine, Temporal body, golden fake engine); ``honour_opt_out=False``
+    = a Temporal history that predates the key."""
+    return None if honour_opt_out and _get(step, RECHECK_KEY) is False else _get(step, "guard")
+
+
 def conjuncts(expr: str) -> list[str]:
     """Top-level ``and`` parts of a guard (quotes and brackets respected)."""
     text, parts, depth, quote, start, i = str(expr or "").strip(), [], 0, "", 0, 0
@@ -394,10 +367,11 @@ def recheck_problem(guard_expr: str | None, vars_: Mapping[str, Any],
 
 def record(store: Any, *, approval: Mapping[str, Any], run: Mapping[str, Any],
            changes: Mapping[str, tuple[str | None, str]], actor: str,
-           flags: Mapping[str, Mapping[str, bool]] | None = None) -> None:
+           flags: Mapping[str, Mapping[str, Any]] | None = None) -> None:
     """One row per changed input, one ``approval.amended`` audit event. ``flags``
     ``{input: {"outside_choices": True, "choices_unavailable": True}}`` mark a value set
-    outside the loaded choices (or while they could not be loaded) on that change."""
+    outside the loaded choices (or while they could not be loaded) on that change; ``label`` /
+    ``prefilled`` = the card label and a kept single suggestion (spec approval-card-prefill)."""
     from .migrations.approval_amendments import TABLE
 
     if not changes:
@@ -468,14 +442,16 @@ async def settle_in_process(executor: Any, wf: Any, step: Any, ctx: Any,
         amended = amended_values(rows_for(executor.store, approval_id=approval_id))
         if not amended and not changed:
             return approval_id, decision
-        ctx.vars.update(amended)
-        ctx.inputs.update(amended)
+        from .approval_repeat import fold_repeats  # #2610: opened fields -> a tree a for_each reads
+        applied = {**amended, **fold_repeats(amended, step.model_dump(exclude_none=True))}
+        ctx.vars.update(applied)
+        ctx.inputs.update(applied)
         changed |= set(amended)
         steps = [s.model_dump(exclude_none=True) for s in wf.steps]
-        for dep in dependent_steps(steps, step.id, amended):
+        for dep in dependent_steps(steps, step.id, applied):
             ctx.vars.pop(dep["id"], None)
             await executor._run_step(wf, by_id[dep["id"]], ctx)  # noqa: SLF001
-        problem = recheck_problem(step.guard, ctx.vars, executor._guard_verdict, changed)
+        problem = recheck_problem(own_guard(step), ctx.vars, executor._guard_verdict, changed)
         if problem is None:
             return approval_id, decision
         payload = await enrich_card_for(executor, wf, step, ctx, {  # keeps title/ticket_view
@@ -495,6 +471,7 @@ __all__ = ["MAX_MULTI_ITEMS", "MULTI_KEY", "MULTI_SEP", "entry_multiple", "multi
            "SUGGESTED_FROM_KEY", "AMENDMENTS_KEY", "AMEND_PATCH", "EDITABLE_KEY", "MAX_AMENDMENTS",
            "MAX_VALUE_LEN", "PROBLEM_KEY", "amended_values", "amendment_problems",
            "conjuncts", "dependent_steps", "editable_entries", "editable_inputs",
-           "effective_inputs", "find_step", "input_specs", "recheck_problem",
+           "effective_inputs", "find_step", "input_specs", "own_guard", "recheck_problem",
+           "RECHECK_KEY", "RECHECK_PATCH",
            "record", "required_missing", "rows_for", "settle_in_process",
            "step_reads", "suggested_values"]

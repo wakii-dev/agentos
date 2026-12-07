@@ -95,6 +95,7 @@
     <table>
       <tr><th>Date</th><th>Change</th></tr>
       <tr><td>2026-10-25</td><td>Bản nháp đầu theo yêu cầu của B (CTO) cùng ngày: <em>"dựng 1 component MCP outside như này để call API/MCP hãng, tách ra khỏi MCP internal để đảm bảo security"</em>. Cùng ngày B bổ sung: Ban công nghệ đã nắm toàn quyền mọi tài khoản/app của hãng (Meta, TikTok, Zalo…) ⇒ quyền sở hữu tài khoản không còn là câu hỏi mở; thay bằng §Design "Yêu cầu chuẩn bị cho Ban công nghệ". B bổ sung lần 2: đây là <strong>enablement phủ diện rộng</strong> — cổng hướng dữ liệu (R-13): mọi hãng/page/OA/tài khoản dùng được bằng cách cắm cấu hình + credential, không sửa code, không quyết định theo từng page; thêm hãng = thêm một mục adapter/MCP target + dữ liệu catalog. Bỏ câu hỏi "page nào trong scope" (scope = những gì Ban công nghệ cắm vào) và câu hỏi cơ sở pháp lý nhắn tin (ghi thành control quản trị do harness ép, §Design). Chỉ là spec, chưa code. <span class="gate">CHỜ <code>approve spec mcp-external-gateway</code></span></td></tr>
+      <tr><td>2026-12-03</td><td>Mở rộng R-7 cho dữ liệu đọc từ máy người dùng (Cowork): nhãn <code>external_untrusted</code>, lineage và duyệt trước khi ghi áp cho kết quả bước thiết bị. Luật vẫn ở đây; phần mở rộng nằm ở spec <a href="cowork-untrusted-page-content.html">cowork-untrusted-page-content</a>.</td></tr>
     </table>
   </section>
 

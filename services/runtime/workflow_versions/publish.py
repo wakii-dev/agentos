@@ -89,12 +89,19 @@ def assert_gate(
 
 
 def _assert_mcp_gate(cur, definition: Any, tenant_id: str | None,
-                     workflow_id: str | None = None) -> None:
+                     workflow_id: str | None = None, *, lint_untrusted: bool = True) -> None:
     """mcp-enablement R-5: bản publish có bước ghi MCP (L3+) mà không có bước duyệt
     đứng trước ⇒ ``PublishRefused('approval_required')``; skill đọc gọi tool ghi ⇒
     ``PublishRefused('mcp_binding')``. Một cổng dùng chung (``tools/mcp_gate``), mức
     lấy từ catalog tool của tenant qua chính ``cur``. Bước notify có người nhận thêm
-    của ``workflow_id`` là ghi ra ngoài L3 (teach-recorded R-15) — cùng một cổng."""
+    của ``workflow_id`` là ghi ra ngoài L3 (teach-recorded R-15) — cùng một cổng.
+
+    Sau đó (``lint_untrusted``, mặc định bật) chạy lint R-7
+    (``mcp_provenance.untrusted_write_findings``): bước ghi lấy dữ liệu từ trang web
+    trên máy người dùng hoặc từ MCP vùng ngoài mà không có bước duyệt sau lần đọc ⇒
+    ``PublishRefused('untrusted_write')`` (spec cowork-untrusted-page-content R-2, G-7).
+    Zone lấy từ ``mcp_servers`` của tenant qua chính ``cur``; DB không có bảng MCP ⇒
+    không có zone, vẫn lint nguồn thiết bị."""
     if not isinstance(definition, dict):
         return
     from ..tools.mcp_gate import (
@@ -108,6 +115,32 @@ def _assert_mcp_gate(cur, definition: Any, tenant_id: str | None,
     except McpGateError as exc:
         reason = "approval_required" if exc.code == ERR_APPROVAL_REQUIRED else "mcp_binding"
         raise PublishRefused(reason, str(exc)) from exc
+    if not lint_untrusted:
+        return
+    from ..tools.mcp_external_call import zones_by_cursor
+    from ..tools.mcp_provenance import untrusted_write_findings
+
+    zone_of = zones_by_cursor(cur, tenant_id, probe=True) if tenant_id else {}.get
+    findings = untrusted_write_findings(definition, zone_of)
+    if findings:
+        raise PublishRefused("untrusted_write", "; ".join(f.message for f in findings))
+
+
+_BEFORE_WRITE = ("Thêm bước duyệt trước bước ghi (hoặc đổi bước đó sang chỉ đọc).",
+                 "Add an approval step before the write step (or make it read-only).")
+
+
+def pin_refusal_text(reason: str) -> tuple[str, str, str]:
+    """``(detail, resolution, resolution_en)`` shown when a pin is refused
+    (``services/api/_run_start_service.pin_problem``), by :class:`PublishRefused` reason."""
+    if reason == "untrusted_write":
+        return ("Bước ghi dùng dữ liệu đọc từ trang web hoặc bên ngoài phải có bước duyệt "
+                "đứng sau bước đọc.", "Thêm bước duyệt giữa bước đọc và bước ghi.",
+                "Add an approval step between the read step and the write step.")
+    if reason == "approval_required":
+        return ("Bước ghi vào hệ thống công ty phải có một bước duyệt đứng trước nó.",
+                *_BEFORE_WRITE)
+    return ("Một bước gọi công cụ của hệ thống công ty chưa hợp lệ.", *_BEFORE_WRITE)
 
 
 def derive_skill_refs(definition: Any) -> list[dict]:

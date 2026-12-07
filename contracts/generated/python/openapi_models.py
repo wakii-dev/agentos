@@ -586,6 +586,15 @@ class RunCreate(BaseModel):
     """
     Repeating a request with the same key returns the first shift.
     """
+    rerun_of: Annotated[str | None, Field(min_length=1)] = None
+    """
+    Re-run this FINISHED shift (spec run-rerun D-1). The server loads it under
+    the same access gate as reading it (404 unknown / 403 not visible / 422
+    another workflow / 409 not finished), checks and freezes the new shift's
+    relative values against that shift's parameter clock, and stamps the link
+    server-side. Inputs are still checked against the current workflow.
+
+    """
 
 
 class RunStep(BaseModel):
@@ -2739,7 +2748,9 @@ class TokenStrategy(StrEnum):
     """
     Every value `mcp_servers.token_strategy` admits (`mcp_schema_ddl.TOKEN_STRATEGIES`).
     `runner_pat` / `approver_pat` are set by seed packs only (the acting person's
-    PAT, mcp-aegis-jira-confluence R-11); create/update accept the first three.
+    PAT, mcp-aegis-jira-confluence R-11); `item_actor_pat` / `item_actor_sso` (seed
+    packs only) act as the person named on each item, by PAT or SSO session.
+    create/update accept the first three.
 
     """
 
@@ -2748,6 +2759,8 @@ class TokenStrategy(StrEnum):
     skill_owner_secret = 'skill_owner_secret'
     runner_pat = 'runner_pat'
     approver_pat = 'approver_pat'
+    item_actor_pat = 'item_actor_pat'
+    item_actor_sso = 'item_actor_sso'
 
 
 class Transport(Enum):
@@ -2773,7 +2786,9 @@ class McpServer(BaseModel):
     """
     Every value `mcp_servers.token_strategy` admits (`mcp_schema_ddl.TOKEN_STRATEGIES`).
     `runner_pat` / `approver_pat` are set by seed packs only (the acting person's
-    PAT, mcp-aegis-jira-confluence R-11); create/update accept the first three.
+    PAT, mcp-aegis-jira-confluence R-11); `item_actor_pat` / `item_actor_sso` (seed
+    packs only) act as the person named on each item, by PAT or SSO session.
+    create/update accept the first three.
 
     """
     allow_tools: list[str] | None
@@ -4646,6 +4661,14 @@ class RunSummaryResultTable(BaseModel):
     column_labels: list[str | None] | None = None
     """
     Aligned with `columns`; null = the column has no declared label.
+    """
+    column_sources: list[str | None] | None = None
+    """
+    Aligned with `columns`, set by the server (spec cowork-untrusted-page-content
+    R-5): `page` = the column was read from a web page on the person's machine (a
+    page reader of the step or of a step it depends on), null = other source.
+    Absent = not known; a client then draws the table as before.
+
     """
     value_labels: dict[str, dict[str, str]] | None = None
     """

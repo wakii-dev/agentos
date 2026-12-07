@@ -137,11 +137,10 @@ def test_the_publish_door_refuses_an_unbound_machine_step():
 
 def test_the_dispatcher_targets_every_published_route_workflow():
     w1 = _pack("ams-w1-ticket-coordination")
-    # the dispatcher = the step carrying the allowlist (by role, not its positional id —
-    # the generator renumbers ids when a row is split, #1604)
-    step = next(s for s in _wf(w1, "wf_ams_w1_01")["definition"]["steps"]
-                if "allowed_targets" in (s.get("params") or {}))
-    allowed = step["params"]["allowed_targets"]
+    # W1-01 dispatches through the general, exam and order routes.
+    allowed = {target for s in _wf(w1, "wf_ams_w1_01")["definition"]["steps"]
+               for target in (s.get("params") or {}).get("allowed_targets") or []
+               if target != "wf_ams_w1_02"}
     published = {w["id"] for p in PACKS.glob("ams-w[2-7]-*.json")
                  for w in json.loads(p.read_text(encoding="utf-8"))["workflows"]
                  if w["status"] == "published"}
@@ -149,7 +148,7 @@ def test_the_dispatcher_targets_every_published_route_workflow():
               for r in t["rows"]}
     assert published & routed <= set(allowed)
     assert {"wf_ams_inc_18_1", "wf_ams_inc_09_1", "wf_ams_inc_10_1"} <= set(allowed)
-    assert "wf_ams_inc_02_1" not in allowed  # tested (planned MCP) ⇒ not a target
+    assert "wf_ams_inc_02_1" in allowed  # published since #2321 T-9 ⇒ a target (it was 'tested' before)
 
 
 def test_derive_adds_published_targets_and_their_required_inputs():

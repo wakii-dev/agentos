@@ -22,6 +22,8 @@
     "allow-device-unlink",
     "allow-device-jobs-waiting",
     "allow-device-job-retry",
+    "allow-device-job-continue",
+    "allow-device-queue",
     "allow-record-start",
     "allow-record-stop",
     "allow-record-save",

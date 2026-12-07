@@ -179,7 +179,8 @@ def test_all_54_finished_workflows_without_flag_are_byte_identical(reads):
     for path in sorted(root.glob('ams-w[2-7]-*.json')):
         pack = json.loads(path.read_text())
         for wf in pack['workflows']:
-            if wf['id'] in ('wf_ams_sr_10_1', 'wf_ams_access_grant'):
+            # opted in: SR-10.1 / access grant; INC-02.3 product_ref (#2053, 8b5aae8e)
+            if wf['id'] in ('wf_ams_sr_10_1', 'wf_ams_access_grant', 'wf_ams_inc_02_3'):
                 continue
             scan(wf['definition'])
             inputs = wf['definition'].get('inputs', [])
@@ -198,7 +199,7 @@ def test_all_54_finished_workflows_without_flag_are_byte_identical(reads):
                     tenant_id='t1', subject='actor')
                 assert json.dumps(actual.inputs, ensure_ascii=False).encode() == before
                 assert not actual.reasons and not actual.required_unresolved
-    assert len(seen) == 54
+    assert len(seen) == 59  # count on main de99eeea (INC-02.3 opted in above, #2053)
     assert {'wf_ams_inc_03_1', 'wf_ams_inc_01_1', 'wf_ams_sr_06_1'} <= seen
     assert nested and reads == []
 
