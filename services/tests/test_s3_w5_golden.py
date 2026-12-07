@@ -73,34 +73,9 @@ def test_golden_passes_and_the_broken_set_exits_non_zero(wf_id, workflows, tmp_p
     assert code == 1 and scores["metrics"]["decision_strict"] == 0.0
 
 
-@pytest.mark.parametrize("wf_id", ("wf_ams_sr_01_1", "wf_ams_sr_01_2"))
-def test_two_codes_of_different_customers_neither_ask_nor_write(wf_id):
-    """No mock mode answers two codes differently yet (handoff IR-3), so the mismatch path
-    is pinned on the comparison op + the guard the approval AND the write share."""
-    from services.runtime.specs.guard import eval_guard_strict, eval_guard_tristate
-    from services.tests._golden_fake_engine import _interpret, _raise
-
-    steps = _steps(wf_id)
-    compiled = {s["id"]: s for s in workflows_of(wf_id)["steps"]}
-    spec = compiled["s02c_compare"]["config"]["skill_spec"]
-    out = _interpret(spec, {"left": [{"full_name_masked": "Ng*** V** M**",
-                                      "phone_masked": "090****123"}],
-                            "right": [{"full_name_masked": "Tr** T** M**",
-                                       "phone_masked": "091****456"}]}, "run_t", "s02c")
-    assert [r["_match"] for r in out["reconciled"]] == ["missing_right", "missing_left"]
-    state = {"s02c_compare": out}
-    assert eval_guard_tristate(steps["s03_approval"]["guard"], state) is False
-    for sid in [s for s in steps if s.startswith("s04") and s.endswith("update_customer")]:
-        assert not eval_guard_strict(steps[sid]["guard"], state, raise_with=_raise)
-        assert steps[sid]["degrade_when_skipped"]["reason"]
-
-
-def workflows_of(wf_id: str) -> dict:
-    from services.tests._golden_fake_engine import compiled_definition
-
-    return compiled_definition(load_pack_file(PACK_FILE), wf_id)
-
-
+# SR-01.1 (#2724): its different_customer / conflict / not_found cases are golden cases on seeded profiles,
+# ``wf_ams_sr_01_1.jsonl``. SR-01.2 (#2746) is hand-written (read, check, reply; no comparison step, no write): its verdicts
+# are scored by ``wf_ams_sr_01_2.jsonl`` and pinned by test_ams_2746_sr012_pack.py.
 # SR-15.1 (#2655): the Bước 6 choice «only when nothing was sent» is decided by s03_detect and scored by
 # the golden wf_ams_sr_15_1.jsonl (system_sent vs not_sent cases); the pack shape is pinned by
 # test_ams_2655_sr151_pack.py.

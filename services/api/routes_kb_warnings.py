@@ -1,13 +1,15 @@
 """Cảnh báo vòng đời KB cho Portal: văn bản thiếu FAQ (BR-06), cutover hoãn quá hạn, OCR quá SLA,
-sắp hết hiệu lực (spec kb-doc-faq-lifecycle R-15, T-6).
+sắp hết hiệu lực, quyền xem không có trong danh bạ (spec kb-doc-faq-lifecycle R-15, T-6;
+kb-audience-directory-picker R-7).
 
 Mounted under `routes_kb_faq_lifecycle.router` (one KB router tree; `app.py` untouched),
 registered WITHOUT the ``/api`` prefix (rules §5.6). The Portal is the guaranteed channel
 (OQ-5): R-15 is met by these two reads, whatever happens to the message channel.
 
 ==============================  =======  ==================================================
-``GET /kb/warnings/counts``     kb.read  ``{counts: {kind: n}, total, day}``
-``GET /kb/warnings``            kb.read  ``{items: [...], counts, day}`` — ``?kind=&department=``
+``GET /kb/warnings/counts``     kb.read  ``{counts: {kind: n}, total, unavailable, day}``
+``GET /kb/warnings``            kb.read  ``{items: [...], counts, unavailable, day}`` —
+                                         ``?kind=&department=``
 ==============================  =======  ==================================================
 
 Scope (R-4, D-15): a platform admin reads every department; anyone else reads the
@@ -17,22 +19,32 @@ an ordinary ``kb.read`` employee must not learn titles of documents outside thei
 department. Lists are computed by :mod:`services.runtime.knowledge.kb_warnings` — the
 SAME SQL the daily job reminds from. Errors: 422 ``VALIDATION_ERROR`` on an unknown
 ``kind``.
+
+``audience_unmatched`` needs the identity directory: the set is resolved ONCE per request
+(``kb_audience_directory.options`` — the function ``GET /kb/audience-options`` and the write
+doors use; sync I/O ⇒ threadpool) and only when the kinds asked for include it. A directory
+that cannot answer does not fail the read: that kind is left out of ``counts`` / ``total`` /
+``items`` and named in ``unavailable`` (``[]`` when everything asked for was checked) — never
+a fake 0; the other kinds are unchanged.
 """
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Query
+from starlette.concurrency import run_in_threadpool
 
 from . import _kb_db as kbdb
 from ._kb_response import KbJSONResponse
 from .auth import Principal, require_permission, tenant_of
 
+logger = logging.getLogger("agentos.api.routes_kb_warnings")
+
 router = APIRouter(tags=["kb-admin"], default_response_class=KbJSONResponse)
 
 
-def _read(p: Principal, kind: str, department: str) -> dict:
-    from services.runtime.knowledge import department_access, kb_warnings
-
-    from .authz_evaluator import authorize
+def _kinds(kind: str) -> tuple[str, ...]:
+    from services.runtime.knowledge import kb_warnings
 
     kinds = tuple(k for k in (kind or "").split(",") if k.strip())
     unknown = sorted(set(kinds) - set(kb_warnings.WARNING_KINDS))
@@ -41,7 +53,32 @@ def _read(p: Principal, kind: str, department: str) -> dict:
             "error": "VALIDATION_ERROR", "fields": {"kind": f"không hỗ trợ: {unknown}"},
             "message_vi": "Loại cảnh báo không hợp lệ.",
             "allowed": list(kb_warnings.WARNING_KINDS)})
+    return kinds
+
+
+async def _known_audience(tenant_id: str, kinds: tuple[str, ...]):
+    """``(known pairs | None, unavailable kinds)`` — the directory is read only when the
+    audience kind is asked for, and its failure is reported, not raised."""
+    from services.runtime.knowledge import kb_audience_directory, kb_warnings
+
+    if kinds and kb_warnings.WARN_AUDIENCE_UNMATCHED not in kinds:
+        return None, []
+    try:  # an outage is remembered by kb_audience_directory (OUTAGE_BACKOFF_SECONDS)
+        found = await run_in_threadpool(kb_audience_directory.options, tenant_id)
+    except RuntimeError as exc:  # DirectoryUnavailableError ⊂ RuntimeError
+        logger.warning("kb warnings: audience directory unavailable: %s", type(exc).__name__)
+        return None, [kb_warnings.WARN_AUDIENCE_UNMATCHED]
+    return found.known_pairs(), []
+
+
+async def _read(p: Principal, kind: str, department: str) -> dict:
+    from services.runtime.knowledge import department_access, kb_warnings
+
+    from .authz_evaluator import authorize
+
+    kinds = _kinds(kind)
     tenant_id = tenant_of(p)
+    known, unavailable = await _known_audience(tenant_id, kinds)
     with kbdb.kb_connection() as conn:
         departments = department_access.visible_departments(
             conn, tenant_id, actor=p.username, roles=p.kb_claims)
@@ -51,16 +88,18 @@ def _read(p: Principal, kind: str, department: str) -> dict:
         today = kb_warnings.business_today(conn)
         lists = kb_warnings.list_warnings(
             conn, tenant_id, today, kinds=kinds, departments=departments,
-            include_unowned=not department.strip() and authorize(p, "kb.admin").allow)
-    return {"day": today.isoformat(), "lists": lists}
+            include_unowned=not department.strip() and authorize(p, "kb.admin").allow,
+            known_audience=known)
+    return {"day": today.isoformat(), "lists": lists, "unavailable": unavailable}
 
 
 @router.get("/kb/warnings/counts")
 async def warning_counts(p: Principal = Depends(require_permission("kb.read"))) -> dict:
     """Số đếm theo loại cảnh báo trong phạm vi phòng ban của người xem (R-15)."""
-    data = _read(p, "", "")
+    data = await _read(p, "", "")
     counts = {kind: len(items) for kind, items in data["lists"].items()}
-    return {"day": data["day"], "counts": counts, "total": sum(counts.values())}
+    return {"day": data["day"], "counts": counts, "total": sum(counts.values()),
+            "unavailable": data["unavailable"]}
 
 
 @router.get("/kb/warnings")
@@ -70,11 +109,13 @@ async def warning_list(
     p: Principal = Depends(require_permission("kb.read")),
 ) -> dict:
     """Danh sách cảnh báo: mỗi mục có ``document_id``, ``display_code``, ``title``,
-    ``since``, ``department_slug`` (+ ``pending_faq`` cho cutover hoãn)."""
-    data = _read(p, kind, department)
+    ``since``, ``department_slug`` (+ ``pending_faq`` cho cutover hoãn, ``unmatched`` cho
+    quyền xem không khớp danh bạ)."""
+    data = await _read(p, kind, department)
     items = [item for kind_items in data["lists"].values() for item in kind_items]
     return {"day": data["day"], "items": items,
-            "counts": {k: len(v) for k, v in data["lists"].items()}}
+            "counts": {k: len(v) for k, v in data["lists"].items()},
+            "unavailable": data["unavailable"]}
 
 
 __all__ = ["router"]

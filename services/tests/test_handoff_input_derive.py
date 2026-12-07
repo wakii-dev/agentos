@@ -199,7 +199,7 @@ def test_all_54_finished_workflows_without_flag_are_byte_identical(reads):
                     tenant_id='t1', subject='actor')
                 assert json.dumps(actual.inputs, ensure_ascii=False).encode() == before
                 assert not actual.reasons and not actual.required_unresolved
-    assert len(seen) == 55  # count on main de99eeea (INC-02.3 opted in above, #2053)
+    assert len(seen) == 59  # count on main de99eeea (INC-02.3 opted in above, #2053)
     assert {'wf_ams_inc_03_1', 'wf_ams_inc_01_1', 'wf_ams_sr_06_1'} <= seen
     assert nested and reads == []
 

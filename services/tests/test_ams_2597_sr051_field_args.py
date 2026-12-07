@@ -1,4 +1,4 @@
-﻿"""#2597 (spec ams-sr-05-1-go-live R-14, AD-22..AD-24) — SR-05.1 1.5.7 writes DSMS per field.
+"""#2597 (spec ams-sr-05-1-go-live R-14, AD-22..AD-24) — SR-05.1 1.5.7 writes DSMS per field.
 
 Lần ghi thật đầu tiên (TADS-67869) bị DSMS trả HTTP 500 «Guid should contain 32 digits»: DSMS cần
 khoá của ``value`` là id GUID của trường, tool aegis gửi tên trường. aegis !452 (aegis #470) đổi ba

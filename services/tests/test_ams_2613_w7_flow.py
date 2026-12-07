@@ -245,7 +245,7 @@ def test_every_ticket_write_is_a_hand_off_to_w1_04_with_its_existing_inputs(wf_i
     # review P1-4: a reply hand, re-handed when the ticket changed (like wf_ams_inc_15_1 s04f)
     assert params["item_key"] == "${issue_key}:reply"
     assert params["item_version"] == "${ib_ticket.updated?}" and params["single_card"] is True
-    assert pack["pack_version"] == "1.1.0" and _wf(wf_id)["version"] == "2.0.0"
+    assert pack["pack_version"] == "1.1.0" and _wf(wf_id)["version"] == "2.0.1"
 
 
 def test_tenants_sr_06_1_fptshop_only_the_others_long_chau():

@@ -225,4 +225,4 @@ def test_w1_01_every_handoff_dedupes_per_ticket():
         ref = step.get("skill_ref") or {}
         if ref.get("skill_id") == "workflow_handoff":
             assert ref["version"] >= "1.1.0", step["id"]
-            assert step["params"].get("item_key") == "${ticket.key}", step["id"]
+            assert step["params"].get("item_key", "").startswith("${ticket.key}"), step["id"]

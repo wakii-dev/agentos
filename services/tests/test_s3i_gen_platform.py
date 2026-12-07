@@ -137,13 +137,10 @@ def test_the_publish_door_refuses_an_unbound_machine_step():
 
 def test_the_dispatcher_targets_every_published_route_workflow():
     w1 = _pack("ams-w1-ticket-coordination")
-    # the dispatcher = the step carrying the allowlist (by role, not its positional id —
-    # the generator renumbers ids when a row is split, #1604). Since #1845 / #2140 (97b56d82,
-    # 9bcc177b) the W1-02 hand-offs s07e / s07f also carry an allowlist (only wf_ams_w1_02) and
-    # precede it in the pack, so the dispatcher is the allowlist reaching past W1-02.
-    step = next(s for s in _wf(w1, "wf_ams_w1_01")["definition"]["steps"]
-                if set((s.get("params") or {}).get("allowed_targets") or ()) - {"wf_ams_w1_02"})
-    allowed = step["params"]["allowed_targets"]
+    # W1-01 dispatches through the general, exam and order routes.
+    allowed = {target for s in _wf(w1, "wf_ams_w1_01")["definition"]["steps"]
+               for target in (s.get("params") or {}).get("allowed_targets") or []
+               if target != "wf_ams_w1_02"}
     published = {w["id"] for p in PACKS.glob("ams-w[2-7]-*.json")
                  for w in json.loads(p.read_text(encoding="utf-8"))["workflows"]
                  if w["status"] == "published"}

@@ -1,14 +1,18 @@
 /**
  * Thêm văn bản vào kho — **tệp tải lên** hoặc **liên kết QMS** (R-01, R-17; v2 R-28, R-31,
- * R-33, R-49).
+ * R-33, R-49; spec kb-upload-form-errors).
  *
  * v2:
  *  - **Bắt buộc** (R-28 + Autonomous Decision): mã văn bản, ngày hiệu lực (được chọn ngày quá
- *    khứ), danh mục nghiệp vụ (R-25 — phòng ban sở hữu), phạm vi áp dụng. FE báo sớm; server
- *    kiểm lại (422 `DOC_CODE_REQUIRED` / `EFFECTIVE_FROM_REQUIRED`, `message_vi` hiện nguyên văn).
+ *    khứ), danh mục nghiệp vụ (R-25 — phòng ban sở hữu), phạm vi áp dụng. FE kiểm CẢ form một
+ *    lượt (`uploadFieldErrors`), hiện lỗi dưới từng ô và focus ô lỗi đầu; server kiểm lại (422
+ *    `DOC_CODE_REQUIRED` / `EFFECTIVE_FROM_REQUIRED`, `message_vi` hiện nguyên văn).
  *  - **Kiểm trùng trước khi tải** (`useDocDuplicateGate`, SHA-256 ở trình duyệt).
  *  - **Liên kết QMS** đọc nội dung MỘT lần; không đọc được ⇒ 422 `QMS_UNREADABLE` (không lưu
  *    gì) — hiện `message_vi` + `reason_text` của server. Không còn "chỉ lưu liên kết".
+ *  - Lỗi server theo nguyên nhân (`uploadProblem`): `fields` gắn vào ô, câu còn lại ở `ErrorNote`.
+ *  - Tải lên được nhận ⇒ reset cả form (trừ lựa chọn nguồn): không để văn bản sau mang dữ liệu
+ *    của văn bản trước.
  *
  * `POST /kb/documents` và `POST /kb/documents/link` trả `{document_id: null, job_id}` — dòng văn
  * bản tạo TRONG activity ⇒ poll `GET /kb/jobs/{job_id}` tới kết cục rồi làm tươi danh sách.
@@ -16,20 +20,20 @@
  * còn PATCH bước 2. Danh sách danh mục do trang mẹ lọc theo phòng ban người xem có cấp (R-4).
  * Văn bản thay thế chỉ có ở đường tệp (endpoint link không nhận `supersedes_id`).
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link2, UploadCloud } from "lucide-react";
 import { kbApi } from "@/lib/kbApi";
-import { faqErrorMessage } from "@/lib/kbFaqApi";
-import { linkUnreadableOf } from "@/lib/kbLifecycleApi";
 import type { KbAudienceEntry, KbScope } from "@/lib/kbTypes";
 import type { KbCategory, KbDocumentLinkResult } from "@/lib/kbDocTypes";
-import { missingUploadField, uploadErrorMessage } from "@/lib/kbDocLabels";
-import { Button, Card, ErrorNote, Field, TextInput } from "@/components/ui";
+import {
+  UPLOAD_FIELD_ORDER, uploadFieldErrors, uploadProblem,
+  type UploadField, type UploadFieldErrors,
+} from "@/lib/kbDocLabels";
+import { Button, Card, ErrorNote, Field, TextInput, fieldErrorProps } from "@/components/ui";
 import { AUDIENCE_ALL, AudienceEditor } from "@/components/kb/AudienceEditor";
 import { DocumentIngestOutcome } from "@/components/kb/DocumentIngestOutcome";
 import { DocReplacementPicker } from "@/components/kb/DocReplacementPicker";
-import { validateDocDates } from "@/components/kb/DocLifecycleShared";
 import { DocumentSourceFields, type KbDocSource } from "@/components/kb/DocumentSourceFields";
 import { DocDuplicateNotice, useDocDuplicateGate } from "@/components/kb/DocUploadDuplicates";
 import { ScopeMultiSelect } from "@/components/kb/ScopeMultiSelect";
@@ -38,7 +42,6 @@ import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
   linkError: { id: "kb.document-upload-form.link-error", defaultMessage: "Không tạo được văn bản từ liên kết — vui lòng thử lại.", description: "Lỗi" },
-  needAudience: { id: "kb.document-upload-form.need-audience", defaultMessage: "Khai quyền xem — để trống thì không ai đọc được văn bản.", description: "Lỗi thiếu quyền xem" },
   title: { id: "kb.document-upload-form.title", defaultMessage: "Thêm văn bản", description: "Tiêu đề" },
   docTitle: { id: "kb.document-upload-form.doc-title", defaultMessage: "Tiêu đề", description: "Nhãn" },
   docTitleHint: { id: "kb.document-upload-form.doc-title-hint", defaultMessage: "Để trống sẽ dùng tên tệp hoặc tên suy từ liên kết.", description: "Gợi ý" },
@@ -59,12 +62,11 @@ const MSG = defineMessages({
 
 const POLL_MS = 2000;
 
-/** Lỗi của đường liên kết: QMS không đọc được ⇒ câu + lý do của server. */
-function linkErrorMessage(err: unknown): string {
-  const unreadable = linkUnreadableOf(err);
-  if (unreadable) return [unreadable.message_vi, unreadable.reason_text].filter(Boolean).join(" — ");
-  return faqErrorMessage(err, t(MSG.linkError));
-}
+/** Id phần tử nhận focus cho từng ô lỗi (thứ tự: `UPLOAD_FIELD_ORDER`). */
+const FOCUS_ID: Record<UploadField, string> = {
+  file: "kb-file", url: "kb-url", docCode: "kb-doc-code", effectiveFrom: "kb-eff-from",
+  effectiveTo: "kb-eff-to", category: "kb-category", scopes: "kb-scopes", audience: "kb-audience",
+};
 
 export function DocumentUploadForm({ scopes, categories = [], onIngested }: {
   scopes: KbScope[];
@@ -84,9 +86,15 @@ export function DocumentUploadForm({ scopes, categories = [], onIngested }: {
   const [ownerContact, setOwnerContact] = useState("");
   const [supersedes, setSupersedes] = useState<{ id: string; label?: string }>({ id: "" });
   const [categoryId, setCategoryId] = useState("");
-  const [formError, setFormError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<UploadFieldErrors>({});
+  /**
+   * Đổi sau mỗi lần tải lên được nhận: dựng lại các ô có state riêng — `input type=file` (không
+   * xoá được bằng state), thẻ đề xuất danh mục AI, ô tìm văn bản bị thay.
+   */
+  const [resetKey, setResetKey] = useState(0);
   const [jobId, setJobId] = useState<string | null>(null);
   const [linkResult, setLinkResult] = useState<KbDocumentLinkResult | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const dup = useDocDuplicateGate();
   const { reset: resetDup } = dup;
 
@@ -109,7 +117,15 @@ export function DocumentUploadForm({ scopes, categories = [], onIngested }: {
     onIngested();
   }, [jobId, jobStatus, onIngested]);
 
-  /** Dọn các field "của riêng một lần thêm"; metadata chung giữ lại cho lần sau. */
+  /** Xoá lỗi của các ô vừa được người dùng sửa; ô khác giữ nguyên. */
+  const clear = (...keys: UploadField[]) => setFieldErrors((prev) => {
+    if (!keys.some((k) => k in prev)) return prev;
+    const next = { ...prev };
+    keys.forEach((k) => delete next[k]);
+    return next;
+  });
+
+  /** Tải lên được nhận ⇒ về trạng thái ban đầu (R-5), trừ lựa chọn nguồn. */
   const accepted = (nextJob: string | null, link: KbDocumentLinkResult | null) => {
     setJobId(nextJob);
     setLinkResult(link);
@@ -117,9 +133,19 @@ export function DocumentUploadForm({ scopes, categories = [], onIngested }: {
     setUrl("");
     setTitle("");
     setDocCode("");
+    setEffectiveFrom("");
+    setEffectiveTo("");
+    setOwnerContact("");
     setSupersedes({ id: "" });
     setCategoryId("");
+    setScopeIds([]);
+    setAudience(AUDIENCE_ALL);
+    setFieldErrors({});
+    setResetKey((k) => k + 1);
+    resetDup();
   };
+
+  const onError = (err: unknown) => setFieldErrors((prev) => ({ ...prev, ...uploadProblem(err).fields }));
 
   const upload = useMutation({
     mutationFn: () => kbApi.uploadDocument({
@@ -129,6 +155,7 @@ export function DocumentUploadForm({ scopes, categories = [], onIngested }: {
       supersedes_id: supersedes.id, category_id: categoryId,
     }),
     onSuccess: (out) => accepted(out.job_id, null),
+    onError,
   });
 
   const createFromLink = useMutation({
@@ -139,18 +166,30 @@ export function DocumentUploadForm({ scopes, categories = [], onIngested }: {
       category_id: Number(categoryId),
     }),
     onSuccess: (result) => accepted(result.job_id, result),
+    onError,
   });
+  const { reset: resetUpload } = upload;
+  const { reset: resetLink } = createFromLink;
+
+  /** Đổi nguồn (R-4): bỏ lỗi ô nguồn cũ + lỗi server của lần gửi trước; lỗi ô chung giữ nguyên. */
+  const onSource = (next: KbDocSource) => {
+    setSource(next);
+    clear("file", "url");
+    resetUpload();
+    resetLink();
+  };
 
   const submit = async () => {
-    setFormError("");
-    const missing = missingUploadField({
-      source, docCode, effectiveFrom, categoryId, scopeCount: scopeIds.length,
+    resetUpload();
+    resetLink();
+    const errors = uploadFieldErrors({
+      source, docCode, effectiveFrom, effectiveTo, categoryId, scopeCount: scopeIds.length, audience,
       hasSource: source === "file" ? !!file : /^https?:\/\/\S+$/i.test(url.trim()),
     });
-    const problem = missing ?? validateDocDates(effectiveFrom, effectiveTo)
-      ?? (audience.length === 0 ? t(MSG.needAudience) : null);
-    if (problem) {
-      setFormError(problem);
+    setFieldErrors(errors);
+    const first = UPLOAD_FIELD_ORDER.find((k) => errors[k]);
+    if (first) {
+      formRef.current?.querySelector<HTMLElement>(`#${FOCUS_ID[first]}`)?.focus();
       return;
     }
     const ok = await dup.passes({
@@ -162,48 +201,61 @@ export function DocumentUploadForm({ scopes, categories = [], onIngested }: {
   };
 
   const pending = upload.isPending || createFromLink.isPending || dup.checking;
+  const uploadMessage = upload.isError ? uploadProblem(upload.error).message : "";
+  const linkMessage = createFromLink.isError ? uploadProblem(createFromLink.error, t(MSG.linkError)).message : "";
+  const err = (k: UploadField) => fieldErrorProps(FOCUS_ID[k], fieldErrors[k]);
 
   return (
     <Card>
       <h3 className="text-base font-semibold text-ink">{t(MSG.title)}</h3>
-      <form className="mt-4 flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-        <DocumentSourceFields source={source} onSource={setSource} onFile={setFile} url={url} onUrl={setUrl} />
+      <form ref={formRef} className="mt-4 flex flex-col gap-4"
+        onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+        <DocumentSourceFields key={`source-${resetKey}`} source={source} onSource={onSource}
+          onFile={(f) => { setFile(f); clear("file"); }}
+          url={url} onUrl={(v) => { setUrl(v); clear("url"); }}
+          fileError={fieldErrors.file} urlError={fieldErrors.url} />
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t(MSG.docTitle)} id="kb-title" hint={t(MSG.docTitleHint)}>
             <TextInput id="kb-title" value={title} onChange={(e) => setTitle(e.target.value)} />
           </Field>
-          <Field label={t(MSG.code)} id="kb-doc-code"
-            hint={t(MSG.codeHint)}>
-            <TextInput id="kb-doc-code" value={docCode} aria-required="true"
-              onChange={(e) => setDocCode(e.target.value)} />
+          <Field label={t(MSG.code)} id="kb-doc-code" hint={t(MSG.codeHint)} error={fieldErrors.docCode}>
+            <TextInput id="kb-doc-code" value={docCode} aria-required="true" {...err("docCode")}
+              onChange={(e) => { setDocCode(e.target.value); clear("docCode"); }} />
           </Field>
-          <Field label={t(MSG.from)} id="kb-eff-from"
-            hint={t(MSG.fromHint)}>
+          <Field label={t(MSG.from)} id="kb-eff-from" hint={t(MSG.fromHint)} error={fieldErrors.effectiveFrom}>
             <TextInput id="kb-eff-from" type="date" value={effectiveFrom} aria-required="true"
-              onChange={(e) => setEffectiveFrom(e.target.value)} />
+              {...err("effectiveFrom")}
+              onChange={(e) => { setEffectiveFrom(e.target.value); clear("effectiveFrom", "effectiveTo"); }} />
           </Field>
-          <Field label={t(MSG.to)} id="kb-eff-to"
-            hint={t(MSG.toHint)}>
-            <TextInput id="kb-eff-to" type="date" value={effectiveTo} onChange={(e) => setEffectiveTo(e.target.value)} />
+          <Field label={t(MSG.to)} id="kb-eff-to" hint={t(MSG.toHint)} error={fieldErrors.effectiveTo}>
+            <TextInput id="kb-eff-to" type="date" value={effectiveTo} {...err("effectiveTo")}
+              onChange={(e) => { setEffectiveTo(e.target.value); clear("effectiveTo"); }} />
           </Field>
           <Field label={t(MSG.owner)} id="kb-owner" hint={t(MSG.ownerHint)}>
             <TextInput id="kb-owner" value={ownerContact} onChange={(e) => setOwnerContact(e.target.value)} />
           </Field>
-          <UploadCategoryPicker title={title} categories={categories} categoryId={categoryId}
-            onCategoryId={setCategoryId} />
+          <UploadCategoryPicker key={`category-${resetKey}`} title={title} categories={categories} categoryId={categoryId}
+            error={fieldErrors.category}
+            onCategoryId={(v) => { setCategoryId(v); clear("category"); }} />
         </div>
 
         {/* UC8: chọn văn bản cũ bằng tìm kiếm; Cấp 2 xác nhận sau. Chỉ đường tệp. */}
         {source === "file" && (
-          <DocReplacementPicker value={supersedes.id} label={supersedes.label}
+          <DocReplacementPicker key={`replaces-${resetKey}`} value={supersedes.id} label={supersedes.label}
             onChange={(id, label) => setSupersedes({ id, label })} />
         )}
 
-        <ScopeMultiSelect scopes={scopes} value={scopeIds} onChange={setScopeIds} />
-        <AudienceEditor value={audience} onChange={setAudience} />
+        <ScopeMultiSelect scopes={scopes} value={scopeIds} error={fieldErrors.scopes}
+          onChange={(ids) => { setScopeIds(ids); clear("scopes"); }} />
+        {/* Lỗi quyền xem nằm ngay dưới khối; `AudienceEditor` thuộc spec kb-audience-directory-picker. */}
+        <div id="kb-audience" tabIndex={-1} className="flex flex-col gap-2 focus:outline-none">
+          <AudienceEditor value={audience} onChange={(rows) => { setAudience(rows); clear("audience"); }} />
+          {fieldErrors.audience && <ErrorNote message={fieldErrors.audience} />}
+        </div>
 
-        {formError && <ErrorNote message={formError} />}
+        {uploadMessage && <ErrorNote message={uploadMessage} />}
+        {linkMessage && <ErrorNote message={linkMessage} />}
         <DocDuplicateNotice found={dup.found} ack={dup.ack} onAck={dup.setAck} error={dup.error}
           onReplace={source === "file"
             ? (d) => {
@@ -211,8 +263,6 @@ export function DocumentUploadForm({ scopes, categories = [], onIngested }: {
               resetDup();
             }
             : undefined} />
-        {upload.isError && <ErrorNote message={uploadErrorMessage(upload.error)} />}
-        {createFromLink.isError && <ErrorNote message={linkErrorMessage(createFromLink.error)} />}
 
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" disabled={pending}>

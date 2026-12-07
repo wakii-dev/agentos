@@ -1,4 +1,4 @@
-﻿"""``GET /runs`` + ``GET /v2/runs`` optional filters (spec ui-ux-polish-wave-1
+"""``GET /runs`` + ``GET /v2/runs`` optional filters (spec ui-ux-polish-wave-1
 R-B1, R-B2, R-B3, R-B7) through the real app on a real cloned PostgreSQL DB.
 
 Dev-auth seed users: ``finance.lead`` (A) and ``finance.approver`` (B) are non-admin in

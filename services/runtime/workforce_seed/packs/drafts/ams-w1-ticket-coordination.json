@@ -335,7 +335,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_issue",
-              "version": "1.0.2"
+              "version": "1.0.3"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#1.1",
             "title": "Đọc ticket mới (tiêu đề, mô tả, đính kèm) (1.1)",
@@ -649,7 +649,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_issue",
-              "version": "1.0.2"
+              "version": "1.0.3"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2.1",
             "title": "Tính Due date theo Priority (2.1)",
@@ -990,7 +990,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_issue",
-              "version": "1.0.2"
+              "version": "1.0.3"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#1",
             "title": "Đọc kết quả xử lý của team dự án",

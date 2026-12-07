@@ -79,13 +79,17 @@ export type KbWarningKind =
   | "empty_faq_serving" | "empty_faq_not_serving" | "cutover_overdue" | "expiring_soon"
   | "ocr_over_sla"
   /** v2 R-32 — FAQ chờ trong chuỗi duyệt quá `faq_review_sla_business_days`. */
-  | "faq_over_sla";
+  | "faq_over_sla"
+  /** #2737 R-7 — quyền xem có nhóm / vai trò không có trong danh bạ. */
+  | "audience_unmatched";
 
 export interface KbWarningCounts {
   /** Ngày nghiệp vụ (múi giờ cấu hình), `YYYY-MM-DD`. */
   day: string;
   counts: Partial<Record<KbWarningKind, number>>;
   total: number;
+  /** Loại cảnh báo không kiểm được lúc này (danh bạ không phản hồi) — vắng khỏi `counts`/`total`. */
+  unavailable?: KbWarningKind[];
 }
 
 export interface KbWarningPendingFaq {
@@ -115,12 +119,16 @@ export interface KbWarningItem {
   count?: number;
   /** Chỉ `faq_over_sla` — các FAQ quá SLA. */
   faq?: KbWarningPendingFaq[];
+  /** Chỉ `audience_unmatched` — các dòng quyền xem không có trong danh bạ. */
+  unmatched?: { kind: "group" | "role"; value: string }[];
 }
 
 export interface KbWarningList {
   day: string;
   items: KbWarningItem[];
   counts: Partial<Record<KbWarningKind, number>>;
+  /** Loại cảnh báo không kiểm được lúc này (danh bạ không phản hồi). */
+  unavailable?: KbWarningKind[];
 }
 
 export interface KbWarningFilters {

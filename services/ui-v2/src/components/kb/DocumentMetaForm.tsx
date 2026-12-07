@@ -1,8 +1,10 @@
 /**
- * Sửa 3 thuộc tính quản trị của một văn bản (spec kb-feedback-wave):
+ * Sửa 4 thuộc tính quản trị của một văn bản (spec kb-feedback-wave, #2737):
  *  - **danh mục nghiệp vụ** (R-12) — FAQ kế thừa danh mục này từ văn bản nguồn;
  *  - **cho tải về** (R-5 / #4) — mặc định tắt: người dùng thường chỉ XEM trực tiếp;
- *  - **link bản gốc ngoài** (AD-2) — chỗ gắn URL QMS khi có, backend buộc `http(s)://`.
+ *  - **link bản gốc ngoài** (AD-2) — chỗ gắn URL QMS khi có, backend buộc `http(s)://`;
+ *  - **Quyền xem** (#2737 R-8) — chọn nhóm / vai trò từ danh bạ; chỉ gửi khi KHÁC giá trị
+ *    ban đầu (so không phụ thuộc thứ tự), 422 `fields.audience` hiện ngay dưới khối này.
  *
  * Gửi đúng những field người dùng đổi, dùng `clear_*` cho "bỏ giá trị" — JSON không
  * phân biệt "không gửi" với "set null", nên không có cờ đó thì không bỏ được danh
@@ -11,11 +13,19 @@
 import { useEffect, useId, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { kbApi } from "@/lib/kbApi";
+import { audienceFieldError } from "@/lib/kbAudienceApi";
 import { faqErrorMessage } from "@/lib/kbFaqApi";
-import type { KbDocument } from "@/lib/kbTypes";
+import type { KbAudienceEntry, KbDocument } from "@/lib/kbTypes";
 import type { KbCategory, KbDocumentPatch } from "@/lib/kbDocTypes";
 import { Button, ErrorNote, Field, TextInput } from "@/components/ui";
+import { AUDIENCE_ALL, AudienceEditor } from "@/components/kb/AudienceEditor";
 import { defineMessages, t } from "@/lib/i18n";
+
+/** Dạng chuẩn để so hai quyền xem: rỗng / có `all` ⇒ "all"; còn lại sắp theo kind:value. */
+function audienceSig(rows: KbAudienceEntry[]): string {
+  if (rows.length === 0 || rows.some((r) => r.kind === "all")) return "all";
+  return rows.map((r) => `${r.kind}:${r.value ?? ""}`).sort().join("|");
+}
 
 const MSG = defineMessages({
   saveError: { id: "kb.document-meta-form.save-error", defaultMessage: "Không lưu được thay đổi — vui lòng thử lại.", description: "Lỗi" },
@@ -27,6 +37,7 @@ const MSG = defineMessages({
   downloadHint: { id: "kb.document-meta-form.download-hint", defaultMessage: "Mặc định TẮT: nhân viên chỉ xem trực tiếp trong trình duyệt. Người có quyền quản trị kho (kb.admin) luôn tải được, không phụ thuộc cờ này.", description: "Gợi ý" },
   external: { id: "kb.document-meta-form.external", defaultMessage: "Link bản gốc ngoài hệ thống", description: "Nhãn" },
   externalHint: { id: "kb.document-meta-form.external-hint", defaultMessage: "Ví dụ link trên QMS. Phải là http:// hoặc https://; để trống nếu chưa có.", description: "Gợi ý" },
+  audienceIncomplete: { id: "kb.document-meta-form.audience-incomplete", defaultMessage: "Quyền xem còn dòng chưa chọn nhóm / vai trò — chọn trong danh bạ hoặc xóa dòng đó.", description: "Lỗi" },
   saved: { id: "kb.document-meta-form.saved", defaultMessage: "Đã lưu thay đổi.", description: "Thông báo" },
   saving: { id: "kb.document-meta-form.saving", defaultMessage: "Đang lưu…", description: "Đang lưu" },
   save: { id: "kb.document-meta-form.save", defaultMessage: "Lưu thay đổi", description: "Nút" },
@@ -40,6 +51,10 @@ export function DocumentMetaForm({
   const [categoryId, setCategoryId] = useState(doc.category_id ? String(doc.category_id) : "");
   const [allowDownload, setAllowDownload] = useState(!!doc.allow_download);
   const [externalUrl, setExternalUrl] = useState(doc.external_url ?? "");
+  const initialAudience = doc.audience ?? AUDIENCE_ALL;
+  const initialSig = audienceSig(initialAudience);
+  const [audience, setAudience] = useState<KbAudienceEntry[]>(initialAudience);
+  const [audienceError, setAudienceError] = useState("");
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
 
@@ -48,13 +63,18 @@ export function DocumentMetaForm({
     setCategoryId(doc.category_id ? String(doc.category_id) : "");
     setAllowDownload(!!doc.allow_download);
     setExternalUrl(doc.external_url ?? "");
+    setAudience(doc.audience ?? AUDIENCE_ALL);
     setSaved(false);
     setError("");
-  }, [doc.id, doc.category_id, doc.allow_download, doc.external_url]);
+    setAudienceError("");
+    // `initialSig` thay `doc.audience` (mảng mới mỗi lần fetch) để không reset khi nội dung không đổi.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc.id, doc.category_id, doc.allow_download, doc.external_url, initialSig]);
 
   const save = useMutation({
     mutationFn: () => {
       const body: KbDocumentPatch = { allow_download: allowDownload };
+      if (audienceSig(audience) !== initialSig) body.audience = audience;
       if (categoryId) body.category_id = Number(categoryId);
       else if (doc.category_id) body.clear_category = true;
       const url = externalUrl.trim();
@@ -64,16 +84,22 @@ export function DocumentMetaForm({
     },
     onMutate: () => {
       setError("");
+      setAudienceError("");
       setSaved(false);
     },
     onSuccess: () => {
       setSaved(true);
       qc.invalidateQueries({ queryKey: ["kb", "documents"] });
+      // Sửa Quyền xem có thể làm cảnh báo `audience_unmatched` của văn bản này biến mất.
+      qc.invalidateQueries({ queryKey: ["kb", "warnings"] });
       // Danh mục của FAQ kế thừa từ văn bản (AD-10) ⇒ màn FAQ phải tươi lại.
       qc.invalidateQueries({ queryKey: ["kb", "faq"] });
     },
-    onError: (err) =>
-      setError(faqErrorMessage(err, t(MSG.saveError))),
+    onError: (err) => {
+      const audMsg = audienceFieldError(err);
+      if (audMsg) setAudienceError(audMsg);
+      else setError(faqErrorMessage(err, t(MSG.saveError)));
+    },
   });
 
   const submit = () => {
@@ -83,6 +109,13 @@ export function DocumentMetaForm({
       setError(t(MSG.urlFormat));
       return;
     }
+    // Dòng giới hạn chưa chọn gì ⇒ server sẽ 422; chặn sớm cho đỡ một vòng.
+    const incomplete = audienceSig(audience) !== "all" && audience.some((r) => !r.value);
+    if (incomplete) {
+      setAudienceError(t(MSG.audienceIncomplete));
+      return;
+    }
+    setAudienceError("");
     save.mutate();
   };
 
@@ -140,6 +173,9 @@ export function DocumentMetaForm({
           placeholder="https://qms.example.com/van-ban/123"
         />
       </Field>
+
+      <AudienceEditor value={audience} onChange={setAudience} />
+      {audienceError && <ErrorNote message={audienceError} />}
 
       {error && <ErrorNote message={error} />}
       {saved && !error && (

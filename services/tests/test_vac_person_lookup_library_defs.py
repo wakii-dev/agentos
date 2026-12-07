@@ -17,6 +17,7 @@ from pathlib import Path
 import jsonschema
 import pytest
 from services.runtime.skills.contract_trial import ContractTrialError, trial
+from services.runtime.tools.mcp_aegis_result import absent_output, upstream_status
 from services.runtime.tools.mcp_wire import contract_view, hub_view
 from services.runtime.workforce_seed import load_pack
 ROOT = Path(__file__).resolve().parents[2]
@@ -89,12 +90,35 @@ def test_the_definition_is_one_aegis_read_with_the_platform_labels():
     assert (list(schema["properties"]), schema["required"]) == (["lcvId"], ["lcvId"])
     assert schema["additionalProperties"] is False
     assert t["fixture_by_argument"] == "lcvId"
-def test_the_pack_version_moved_and_the_definition_is_the_last_one():
+def test_the_pack_version_moved_and_the_definition_is_present():
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.3.0"
-    assert pack["skills"][-1]["skill_id"] == SKILL_ID
+    assert pack["pack_version"] == "1.4.0"
+    assert SKILL_ID in [s["skill_id"] for s in pack["skills"]]
     assert [s["skill_id"] for s in pack["skills"]].count(SKILL_ID) == 1
+    assert pack["skills"][-1]["skill_id"] == "mcp_vac_person_lookup_by_phone_get_vaccine_person_by_phone"
     assert not [s for s in pack["skills"] if "vac_customer_read" in s["skill_id"]]  # the first design (search by keyword) is gone
+
+
+def test_the_by_phone_skill_and_fixture_match_the_aegis_contract(mock):
+    from tools.mcp_mock.contract import validate_fixture
+    pserver, ptool = "vac-person-lookup-by-phone", "getVaccinePersonByPhone"
+    pskill = "mcp_vac_person_lookup_by_phone_get_vaccine_person_by_phone"
+    (entry,) = [e for e in load_pack(PACK_ID)["skills"] if e["skill_id"] == pskill]
+    doc = json.loads((FIXTURES / f"{pserver}.json").read_text(encoding="utf-8"))
+    validate_fixture(doc, expected_key=pserver)
+    (t,) = [x for x in doc["tools"] if x["name"] == ptool]
+    assert (entry["mcp_server"], entry["tools"], entry["status"], entry["version"], entry["delegation_level"]) == (
+        pserver, [ptool], "published", "1.0.0", "L0")
+    assert set(t["output_schema"]["properties"]) == {
+        "personId", "lcvId", "customerId", "isHost", "nationalVaccineCode", "familyCount", "members"}
+    names = {n.casefold() for n in (*_field_names(t["output_schema"]["properties"]), *_field_names(_canned(t)))}
+    assert names & PERSONAL == set()
+    assert trial(mock, entry)
+    assert mock.resolve_output(pserver, ptool, {"mobilePhone": "0100000202"})["lcvId"] == "LP900000000000000002"
+    assert len(mock.resolve_output(pserver, ptool, {"mobilePhone": "0100000200"})["members"]) == 2
+    nf = mock.resolve_output(pserver, ptool, {"mobilePhone": "0100000208"})
+    status = upstream_status({"isError": True, "content": [{"type": "text", "text": nf["$tool_error"]}]})
+    assert status == 404 and absent_output(t["output_schema"], status) == {}
 def test_skill_outputs_equal_fixture_keys_equal_the_contract():
     props = _tool()["output_schema"]["properties"]
     assert [(o["name"], o["type"]) for o in _entry()["spec"]["outputs"]] == CONTRACT
@@ -142,8 +166,10 @@ def test_the_synthetic_lcv_ids_the_golden_builds_on(mock):
 def test_an_upstream_failure_is_a_tool_error_and_a_not_found_lcv_id_is_an_empty_answer(mock):
     failed = _ask(mock, "LP900000000000000009")
     assert set(failed) == {"$tool_error"} and failed["$tool_error"].startswith("call failed, status: 500")
-    # aegis: an empty or error answer means no person with this code; the mock models the empty one
-    assert _ask(mock, "LP900000000000000008") == {}
+    # aegis: an empty or error answer means no person with this code; #2739: 08 is the real 404 error, 10 the empty one
+    nf = _ask(mock, "LP900000000000000008")
+    assert set(nf) == {"$tool_error"} and "status: 404" in nf["$tool_error"] and "VaccineFamilyManagement:00404" in nf["$tool_error"]
+    assert _ask(mock, "LP900000000000000010") == {}
     # any other lcvId answers the complete default person (like vac-order-read), so a test never meets a hole by accident
     other = _ask(mock, "LP900000000000009999")
     assert other["personId"] == "p-0000" and other["nationalVaccineCode"] == "790000000000000"
@@ -157,3 +183,17 @@ def test_the_fixture_output_keys_equal_the_aegis_select_keys():
         assert set(answer) <= AEGIS_SELECT_KEYS | {"$tool_error"}
     for answer in [*t["fixtures"].values(), t["fixture_overrides"]["LP900000000000000002"]]:
         assert set(answer) == AEGIS_SELECT_KEYS
+
+
+def test_the_real_aegis_404_reads_as_the_declared_absent_answer(mock):
+    """#2739: the tool description says an error or empty result = no person with this code, and the endpoint
+    is a lookup by key, so aegis 404 (VaccineFamilyManagement:00404) is the contract's absent answer ``{}``
+    (x-agentos-absent-on, as Jira / Confluence), never a tool error. Remove the declaration => red."""
+    schema = _tool()["output_schema"]
+    assert schema["x-agentos-absent-on"] == [404]
+    nf = _ask(mock, "LP900000000000000008")
+    status = upstream_status({"isError": True, "content": [{"type": "text", "text": nf["$tool_error"]}]})
+    assert status == 404 and absent_output(schema, status) == {}
+    failed = _ask(mock, "LP900000000000000009")  # 500 stays an error: read_failed
+    status = upstream_status({"isError": True, "content": [{"type": "text", "text": failed["$tool_error"]}]})
+    assert status == 500 and absent_output(schema, status) is None

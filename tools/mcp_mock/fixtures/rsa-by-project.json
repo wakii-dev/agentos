@@ -385,6 +385,21 @@
     },
     {
       "name": "get_customer",
+      "records": {
+        "by_argument": "customer_code",
+        "field": "customer_code"
+      },
+      "reflects": [
+        {
+          "write": "rsa-vaccine.update_customer",
+          "match": {
+            "customer_code": "customer_code"
+          },
+          "set": {
+            "tcqg_code": "${changes.tcqg_code}"
+          }
+        }
+      ],
       "description": "Hồ sơ khách hàng theo mã khách hàng hoặc SĐT (thông tin cá nhân đã che).",
       "effects": "read",
       "delegation_level": "L0",

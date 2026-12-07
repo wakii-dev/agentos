@@ -1,6 +1,9 @@
 {
   "_comment": [
+    "#2746 (SR-01.2 OQ-12 mô tả lỗi): W1-01 1.95.8, ams_required_fields 1.12.3 — thêm dòng description cho SR-01.2 (cùng chuẩn SR-02.1-VAC / SR-02.2-VAC, mở rộng bắt thêm form h3. của VADS như |h3. +_*Mô tả lỗi (Actual)*_+|…|): chỉ chặn khi ô Mô tả trống hoặc ticket chỉ có tiêu đề không có nội dung; ô Mô tả có nội dung (kể cả chỉ ghi mã LP/SĐT) vẫn cho qua.",
+    "#2746 (SR-01.2 inactive / vô hiệu hóa profile khách hàng, chỉ đọc, VADS; spec ams-sr-01-2, cổng W1): W1-01 1.95.6 (trên ci 1.95.2) — ba bảng đổi. ams_required_fields 1.12.2 (trên ci 1.11.0) thêm hai dòng SR-01.2 theo sheet AMS: image = ảnh đính kèm; customer_code = MỘT dòng mẫu hai nhánh «mã LP (LP + 7 đến 18 số, như SR-18.1) HOẶC SĐT (mẫu của SR-15.1 + đầu số thử nghiệm tổng hợp 01…)», ít nhất một nhánh khớp là đủ (cách SR-18.1 AD-14: các dòng cùng field đòi đủ mọi dòng). Ticket chỉ có SĐT qua cổng W1; workflow SR-01.2 (v2.1.0) gọi vac-person-lookup-by-phone.getVaccinePersonByPhone để đổi ra mã LP rồi tra tiếp getVaccinePersonByLcvId (nhiều thành viên dùng chung SĐT ⇒ need_lp xin mã LP). Mô tả lỗi, Hành động, Lý do, họ tên KHÔNG khai ở đây (xem handoff: chưa có mẫu mô tả dùng được cho form h3 của VADS). ams_use_case_keywords 1.33.2 (trên ci 1.32.0) thêm bốn dòng VADS trọng số 3 theo sheet cho SR-01.2: inactive + ngữ cảnh khách (none_of bị/đang inactive và active lại KH để không tranh SR-18.1, không hoà INC-05.1 khi ticket nhắc RSA Vaccine, và bắt được inactive KH / inactive profile khách hàng), vô hiệu hóa/hoá + ngữ cảnh khách, ngừng hoạt động + ngữ cảnh khách, khóa/khoá profile. Các cụm rộng phải đi kèm một từ ngữ cảnh khách hàng (khách / KH / profile / hồ sơ / LP+số) để «máy ngừng hoạt động», «vô hiệu hóa / inactive tài khoản nhân viên / voucher» không về SR-01.2; «khóa profile» đủ hẹp nên giữ một mẫu. ams_use_case_fields 1.38.0 (trên ci 1.37.0) thêm dòng VADS · SR-01.2 monitor_only (Monitor trước, như SR-18.1; PL Vaccine do workflow gắn sau kết luận). Sửa none_of của dòng SR-18.1 «active lại mã KH»: «vô hiệu hóa/hoá» và «khóa/khoá profile» bắt cả hai cách viết dấu (trước chỉ bắt «hoá», «khoá»: ticket viết «hóa», «khóa» hoà điểm 3-3 với SR-01.2 ⇒ không route được). Không đổi bước nào của W1-01.",
     "#2730 (SR-18.1 mã LCV, RSA VAC CI): W1-01 1.95.0 (trên ci 1.94.0), ams_required_fields 1.10.0 (trên ci 1.9.0) — dòng lcv_code của SR-18.1 nhận LP + 7 đến 18 chữ số (trước: đúng 18). Mã LCV của khách trên RSA VAC CI là LP + 7 chữ số (ví dụ LP5842266), ticket PROD mang LP + 18 chữ số, sheet AMS không ghi độ dài. Giữ nguyên hai chốt biên (không có chữ hoặc số đứng trước «lp», không có số đứng sau), đọc trên chữ đã fold_text; dòng tcqg_code (đúng 15 số) không đổi; câu hỏi lại vẫn không chứa mẫu (#2394). wf_ams_sr_18_1 đọc mã bằng chính mẫu của dòng này (một nguồn #2398).",
+    "#2724 (SR-01.1 chuyển mã TCQG giữa hai mã khách hàng, VADS; spec ams-sr-01-1): W1-01 1.95.2 (trên ci 1.95.1) — một bảng đổi: ams_required_fields 1.11.0 (trên ci 1.10.0) thêm bốn dòng SR-01.1 (image = ảnh đính kèm; customer_code = mã khách hàng ĐÚNG, LP + 7 đến 18 số (như SR-18.1 #2730) đứng sau nhãn «đúng» / «cần gắn» / «nhận mã» cùng dòng; customer_code_other = mã khách hàng CÒN LẠI, đứng sau nhãn «còn lại» / «sai» / «cần gỡ» / «xoá» cùng dòng; tcqg_code = đúng 15 số, như SR-18.1). Chỉ có một mã, hoặc hai mã LP không có nhãn, thì trường thiếu nhãn báo thiếu và W1-01 hỏi lại Requester qua đường chung. Không đổi bước nào của W1-01.",
     "#2652 (SR-18.1 cập nhật thông tin khách tiêm / gỡ mã TCQG trên profile, VADS; spec ams-sr-18-1 bản 6, theo sheet AMS «Use case» dòng 63 và «Bước» 4/4.1/4.2): W1-01 1.94.0 (trên ci 1.93.0) — ba bảng đổi: ams_required_fields 1.9.0 thêm bốn dòng SR-18.1 riêng, đòi đủ cả bốn (image = ảnh đính kèm; lcv_code = LP + đúng 18 số; tcqg_code = đúng 15 số không nằm trong dãy số dài hơn; shop_code = mã shop 58xxx); ams_use_case_keywords 1.32.0 thêm năm dòng SR-18.1 (VADS, trọng số 3): hai từ khoá của sheet «gỡ mã TCQG trên profile KH» và «cập nhật thông tin khách tiêm», cộng ba dòng ngoài sheet để bắt đủ 5 ticket mẫu — «thông tin giám hộ» (VADS-34844), «đẩy … LSTC lên» (VADS-34855), «active lại mã KH» có none_of inactive khách hàng / vô hiệu hoá / ngừng hoạt động / khoá profile để yêu cầu inactive vẫn về SR-01.2 (VADS-34808); ams_use_case_fields 1.37.0 thêm dòng VADS · SR-18.1 monitor_only. Không đổi bước nào của W1-01: thiếu dữ liệu ⇒ W1-01 hỏi người yêu cầu một lần qua đường chung (Bước 8).",
     "#2705 (2026-12-03, AMS; trace TADS-68139): W1-02 1.57.1 sửa biểu thức s02e_transform.train_days ở cả finished pack lẫn overlay này (overlay mang bước s02e): ngày gốc (ngày tạo + SLA) rơi đúng Thứ 5 thì dời sang Thứ 5 tuần sau — train_days = ((4 - dt_weekday(base_date)) % 7) or 7 cho High/Medium/Low, Critical giữ nguyên = ngày tạo. Version ở đây nâng theo để khớp finished pack.",
     "#2587 (2026-11-30, spec ams-w1-02-keep-assignee): W1-02 1.54.0 — nhánh uc_unassigned (gồm no_conclusion #2517) giữ Assignee đang có trên ticket ở cả OPEN và Re-Open (chỉ sửa ở finished pack như #2517/#2570; overlay nâng version W1-02).",
@@ -1556,7 +1559,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.95.1",
+      "version": "1.95.8",
       "status": "published"
     },
     "wf_ams_w1_02": {
@@ -2014,7 +2017,7 @@
         }
       },
       "status": "published",
-      "version": "1.57.1"
+      "version": "1.58.1"
     },
     "wf_ams_w1_03": {
       "data_classes": [

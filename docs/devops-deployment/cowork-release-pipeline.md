@@ -1,4 +1,4 @@
-# Pipeline phát hành RAI Cowork (macOS, iOS và Windows qua Jenkins · Windows tay)
+# Pipeline phát hành RAI Cowork (macOS, iOS, Android và Windows qua Jenkins · Windows tay)
 
 > **Đối tượng:** DevOps · **Nguồn:** spec `docs/specs/cowork-release-pipeline.html` (R-1…R-14, §Design 3, 4, 5, 9, 12, 13, 18; #1960), ADR `docs/roadmap/decisions/0109-desktop-release-native-runners.md`, `infra/jenkins/cowork-release-ci.Jenkinsfile`, `scripts/cowork-release.sh`, `scripts/ci/cowork-*.sh`, `scripts/cowork/feed-upload.sh`
 > Phần **A** là đường macOS kênh `ci` (Jenkins). Phần **C** là đường Windows kênh `ci` qua Jenkins (build chéo trên Mac, spec `docs/specs/cowork-app-builds.html` §Design 7, #2462). Phần **B** là đường Windows tay, giữ nguyên.
@@ -82,6 +82,8 @@ Script **không khoá lại** keychain (build mobile chạy cùng lúc có thể
 | `cowork-s3-release-nonprod` | Username with password (access key id / secret) → `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | 4 | key của bucket `agentos-cowork-releases-nonprod`, IT tạo (ITBU-12996, 2026-11-26). Cần ghi/đọc `updates/*` và `feeds/ci-v2/updates/*` (quyền thực tế chưa kiểm) |
 | `cowork-updater-key-prev`, `cowork-updater-key-password-prev` | Secret text → `COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY`, `COWORK_PREV_TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 4, **chỉ chế độ bridge** (tạo khi tới lúc bridge) | khoá cũ để ký feed cũ |
 | `cowork-build-keychain` | credential Jenkins dạng chuỗi (mật khẩu mở khoá keychain) → `COWORK_BUILD_KEYCHAIN_PASSWORD` | 3 | nhóm mobile/IT cấp, phạm vi chỉ job `cowork-release-ci`, chỉ bind ở stage 3; **chưa cấp** (OQ-21). Đường file keychain ở biến không bí mật `COWORK_BUILD_KEYCHAIN` (đặt ở môi trường job) |
+| `cowork-android-keystore` | Secret file (keystore PKCS12 release của RAI Cowork, alias `raicowork`) → `COWORK_ANDROID_KEYSTORE` | 2 (job Android) | B giữ bản gốc; IT nạp (#2748). Chứng chỉ SHA-256 `9a30d835…c41c9` ghi trong hai Jenkinsfile Android |
+| `cowork-android-keystore-password` | Secret text → `COWORK_ANDROID_KEYSTORE_PASSWORD` | 2 (job Android) | mật khẩu keystore trên; chỉ tới `apksigner` qua `--ks-pass env:` |
 | Keychain `build` của user agent | định danh `Developer ID Application: … (44KB27KZ38)` + intermediate G2 | 3 | có sẵn (kiểm 2026-11-20); không nhập `.p12`, không đường dự phòng |
 
 `withCredentials` của khoá updater và credential S3 chỉ bọc đúng lệnh ký + upload của stage 4 (cùng Mac, sau version gate); `withCredentials` ở stage 3 chỉ bọc `cowork-apple-notary-api` và `cowork-build-keychain`; stage 1-2 và dry-run không bind credential nào. Mọi credential có phạm vi job `cowork-release-ci`, được che trong log. **Rủi ro còn lại (ADR 0109):** khoá updater và credential S3 nằm trong kho credential Jenkins (quản trị viên Jenkins đọc được) thay vì Vault, và được đưa vào môi trường stage publish trên Mac dùng chung với nhóm mobile. Đường Vault không còn áp dụng; không cần Mac tới Vault.
@@ -240,7 +242,7 @@ Hai job riêng, không có uat:
 
 Tên job phải kết thúc đúng như cột Job: bốn file `cowork-release-{ci,prod}` và `cowork-release-{ci,prod}-ios` từ chối job không phải của mình (`release_job_mismatch`). Pipeline from SCM, cùng repo, Build with Parameters như job macOS, không webhook. Agent `MacStudio-iOS-Agent`. Chỉ App Center: không feed S3, không khoá updater, không notary.
 
-Stage: `0 · source` → `1 · checks` (`cowork-tauri-checks.sh`) → `2 · build iOS` (`scripts/ci/cowork-ios-build.sh --channel ci|prod`, bind `MATCH_PASSWORD`, `post { always }` chạy `--cleanup`) → `3 · App Center` (`cowork-appcenter.sh` với `COWORK_APPCENTER_ARTIFACT=ios`, không credential; dry-run chỉ `--plan`). Artifact: `out/rai-cowork-<version>-ios.ipa`, `out/ios-build-evidence.json`, `out/appcenter-evidence.json`.
+Stage: `0 · source` → `1 · checks` (`cowork-tauri-checks.sh`) → `2 · build iOS` (`scripts/ci/cowork-ios-build.sh --channel ci|prod`, bind `MATCH_PASSWORD` + `COWORK_BUILD_KEYCHAIN_PASSWORD`, `post { always }` chạy `--cleanup`) → `3 · App Center` (`cowork-appcenter.sh` với `COWORK_APPCENTER_ARTIFACT=ios`, không credential; dry-run chỉ `--plan`). Artifact: `out/rai-cowork-<version>-ios.ipa`, `out/ios-build-evidence.json`, `out/appcenter-evidence.json`. Log của stage `3 · App Center` in request và response của từng lời gọi (method, URL, header, body; HTTP status, header, body), trừ pre-signed link (#2742).
 
 | Tham số | Mặc định | Ghi chú |
 |---|---|---|
@@ -260,6 +262,7 @@ VersionCode = `BUILD_NUMBER` của job = `CFBundleVersion` trong `.ipa` (đặt 
 | ID | Loại | Biến | Nội dung |
 |---|---|---|---|
 | `cowork-ios-match-password` | Secret text | `MATCH_PASSWORD` | mật khẩu giải mã repo match — **chính secret job mobile đang dùng** (B 2026-12-03). IT bind secret đó dưới id này, hoặc báo id có sẵn để sửa hằng `MATCH_CREDENTIAL_ID` ở đầu hai Jenkinsfile (OQ-37) |
+| `cowork-build-keychain` | Secret text | `COWORK_BUILD_KEYCHAIN_PASSWORD` | mật khẩu `~/Library/Keychains/build.keychain-db` của user agent (credential job macOS đã dùng). Script mở khoá keychain này mỗi lần chạy, match cài cert vào đây, codesign chỉ đọc keychain này (`--keychain`). Không dùng login keychain: nó khoá theo phiên đăng nhập và codesign trả `errSecInternalComponent` (iOS prod #4, #2745). |
 
 Quyền đọc git repo certificates: job mobile clone repo này bằng quyền git có sẵn trên agent (không qua credential Jenkins); job Cowork chạy cùng user nên dùng chung (OQ-37 xác nhận). Không còn 3 credential `cowork-ios-dist-p12`, `cowork-ios-dist-p12-password`, `cowork-ios-profile-ci` của bản trước.
 
@@ -274,6 +277,8 @@ Quyền đọc git repo certificates: job mobile clone repo này bằng quyền 
 | Mã | Nghĩa | Làm gì |
 |---|---|---|
 | `match_password_missing` | `MATCH_PASSWORD` chưa bind hoặc rỗng | kiểm credential trên |
+| `keychain_password_missing` / `keychain_missing` / `keychain_unlock_failed` | chưa bind `cowork-build-keychain`, không có `build.keychain-db`, hoặc sai mật khẩu | kiểm credential `cowork-build-keychain` và keychain của user agent |
+| `keychain_sign_probe_failed` | identity `iPhone Distribution` không ký được từ `build.keychain` (thiếu cert, key ACL) | chạy lại sau khi match cài cert; báo nhóm mobile nếu vẫn lỗi |
 | `match_failed` | `fastlane match --readonly` lỗi | thường do repo chưa có profile của bundle (OQ-36) hoặc agent không đọc được repo; đọc log match |
 | `match_profile_missing` | sau match không có profile `match InHouse <bundle>` hợp lệ (đúng team, bundle, In-House, còn hạn) | nhóm mobile chạy lại match cho bundle đó |
 | `tauri_signing_env_set` | job có `IOS_CERTIFICATE` / `IOS_MOBILE_PROVISION` / `IOS_CERTIFICATE_PASSWORD` | gỡ biến đó: iOS chỉ ký bằng match |
@@ -434,3 +439,7 @@ Chart `agentos-cowork-updates` chạy **image Portal `agentos-ui-v2`** (nginx 1.
 Đã thử trên dev (2026-12-03, pod tạm image ui-v2 + cấu hình feed, đọc bucket prod qua HTTPS): GET 200, HEAD 200, Range 206, PUT 403, `Cache-Control: no-cache`.
 
 Nghiệm thu sau `prod-deploy`: `GET https://oshin.frt.vn/cowork/updates/darwin-aarch64/latest.json` trả JSON, `PUT` trả 403; chạy job prod chế độ `rollback` về bản đã phát hành để smoke xanh.
+
+## Android (job `cowork-release-ci-android` / `cowork-release-prod-android`, #2748)
+
+Agent `MacStudio-Android-Agent`. Stage 0 checkout nhánh `COWORK_RELEASE_BRANCH`; mỗi stage sau kiểm lại nhánh + tên job (`release_job_mismatch`), 1 `cowork-tauri-checks.sh`, 2 `scripts/ci/cowork-android-build.sh --channel ci|prod` (in phiên bản mọi công cụ; thiếu ⇒ `tool_missing:<tên>`; `tauri android init --ci` (thêm `android.builder.sdkDownload=false` vào `gen/android/gradle.properties`: Gradle không tải gói SDK vào SDK dùng chung, thiếu thì dừng nêu tên gói) + `tauri android build --ci --apk --target aarch64 --target armv7` ra apk chưa ký → `zipalign` → `apksigner sign` bằng keystore chép vào thư mục tạm 0700 → kiểm SHA-256 chứng chỉ (`android_cert_mismatch`), package, versionName, versionCode = `BUILD_NUMBER` → `out/rai-cowork-<v>-android.apk` + `out/android-build-evidence.json`), 3 App Center (`COWORK_APPCENTER_ARTIFACT=android`, OsId Android `3a0c36d0-9413-c9a4-1937-7d3ae77cf7c6`, AppId cố định theo file). `post always`: `--cleanup` (`keystore_not_cleaned` nếu còn sót). `COWORK_RELEASE_DRY_RUN=1` mặc định.

@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SR-01.2 — Inactive Khách hàng (RSA Vaccine): kiểm tra và phản hồi</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SR-01.2 — Inactive Khách hàng (RSA Vaccine): kiểm tra và phản hồi</h1>
+  <div class="sub">Spec slug <code>ams-sr-01-2</code> · Workflow <code>wf_ams_sr_01_2</code> · Mẫu: <code>ams-sr-01-1</code> · Born 2026-12-04 · Approved 2026-12-05 · Issue #2746 · milestone <code>ams-sr-01-2</code></div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-07</td><td><b>Đóng OQ-12 — bật kiểm «Mô tả lỗi» ở cổng W1.</b> B chốt chỉ chặn khi ô Mô tả để trống (giống <code>SR-02.1-VAC</code> / <code>SR-02.2-VAC</code>), mở rộng nhận thêm form <code>h3.</code> của VADS (<code>|h3. +_*Mô tả lỗi (Actual)*_+|…|</code>, <code>|h3. _*Mô tả lỗi*_|…|</code>) bên cạnh bảng wiki <code>||*Mô tả*|…|</code>, form cũ và free-text; ô Mô tả có nội dung (kể cả chỉ ghi mã LP/SĐT) vẫn cho qua. Thêm dòng <code>description</code> vào <code>ams_required_fields</code> (<code>1.12.2</code> → <code>1.12.3</code>, <code>wf_ams_w1_01</code> <code>1.95.7</code> → <code>1.95.8</code>); nâng <code>wf_ams_sr_01_2</code> <code>2.1.0</code> → <code>2.1.1</code> (cập nhật <code>cfg_ok</code> đòi đủ 3 dòng <code>image</code>, <code>customer_code</code>, <code>description</code> và chữ hiển thị); thêm test đủ 14 dạng form VADS và ca golden <code>sr012_missing_info_empty_description_h3</code>.</td></tr>
+      <tr><td>2026-12-06</td><td><b>Tra theo SĐT qua aegis (OQ-8, R-13).</b> Thêm tool chỉ đọc <code>getVaccinePersonByPhone</code> (<code>GET /api/v1/customers/get-by-phone?mobilePhone=…</code>) trên server riêng <code>vac-person-lookup-by-phone</code> (<code>dataClass: [pii]</code>, GJSON select cắt toàn bộ họ tên/SĐT/ngày sinh/CCCD/địa chỉ) ở repo aegis (<code>kong-routes/apis/vac-rsa-be-v2-health/</code>). Ở AgentOS: thêm skill vào <code>library-vac-sales.json</code> (<code>1.3.0</code> → <code>1.4.0</code>), fixture <code>tools/mcp_mock/fixtures/vac-person-lookup-by-phone.json</code>, catalog <code>dwf_catalog_lc_reads.py</code> / <code>dwf_server_notes.py</code>; nâng <code>wf_ams_sr_01_2</code> <code>2.0.4</code> → <code>2.1.0</code> (cùng pack W5 và 19 ca golden): ticket chỉ có 1 SĐT gọi <code>s00p_get_person_by_phone</code> → <code>s00q_phone_resolved</code>, nếu trả đúng 1 <code>lcvId</code> thì tra tiếp <code>s01a_get_person_by_lcv</code> để lấy <code>isActive</code> (0 hồ sơ / 404 ⇒ <code>no_customer</code>; nhiều thành viên gia đình chung SĐT ⇒ <code>need_lp</code>; lỗi tool ⇒ <code>read_failed</code>); ticket đã có mã LP không gọi tool SĐT (0 lần). Nâng <code>ams_required_fields</code> <code>1.12.1</code> → <code>1.12.2</code> (nhận thêm đầu số thử nghiệm tổng hợp <code>01…</code> không phải SĐT thật cho golden 0 PII).</td></tr>
+      <tr><td>2026-12-06</td><td><b>Gắn Epic <code>VADS-998</code> như SR-18.1 + Fix routing từ khoá <code>inactive</code>.</b> Fragment <code>wf_ams_sr_01_2</code> <code>2.0.3</code> → <code>2.0.4</code> (cùng pack W5 và golden): nhánh <code>matched</code> gửi <code>epic = "VADS-998"</code> sang <code>WF-W1-02</code> (như SR-18.1 #2732), các nhánh <code>already_inactive</code> / <code>no_customer</code> / <code>need_lp</code> để rỗng. Thêm dòng <code>VADS</code> trọng số 3 trong <code>ams_use_case_keywords</code> (<code>1.33.1</code> → <code>1.33.2</code>, <code>wf_ams_w1_01</code> <code>1.95.5</code> → <code>1.95.6</code>) cho <code>(?i)\binactive\b</code> + ngữ cảnh khách (<code>khách|KH|profile|hồ sơ|LP\d</code>) với <code>none_of</code> (<code>bị/đang inactive</code>, <code>active lại KH/khách</code>). Xác nhận chuẩn chung các SR khác: mọi SR chỉ đọc đều không có bước duyệt riêng (gom 1 phiếu <code>WF-W1-02</code>), và <code>pl_classify_only</code> gắn <code>Assignee = Monitor</code> khi ticket Open chưa có Assignee (#2515).</td></tr>
+      <tr><td>2026-12-05</td><td><b>Draft 7 (sau review Pass 2).</b> 0 P0, 0 P1. Sửa spec: phần «mô tả lỗi» của R-2 đánh dấu ⏸ hoãn theo OQ-12 (cổng W1 chỉ kiểm ảnh và mã LP/SĐT; chưa có mẫu kiểm mô tả lỗi cho form h3 của VADS; cần B ký, CHƯA có chữ ký); T-2 ghi trừ mô tả lỗi; chữ <code>need_lp</code> thay <code>need_info</code> ở AD-6, R-13, OQ-8 và <code>_comment</code> hai pack W1; ghi hạn chế AD-11 (ngày giờ viết cách bằng khoảng trắng), AD-12 (ví dụ route nhầm); thêm kết quả lần chạy cuối vào §Verification và Pass 2 vào Reviewer Log.</td></tr>
+      <tr><td>2026-12-05</td><td><b>Draft 6 (sau review Pass 1 và quyết định của B).</b> Fragment <code>wf_ams_sr_01_2</code> 2.0.3 (cùng pack W5); W1: <code>ams_required_fields</code> 1.12.1, <code>ams_use_case_keywords</code> 1.33.1, <code>ams_use_case_fields</code> 1.38.0, <code>wf_ams_w1_01</code> 1.95.5. Thêm kết luận <code>need_lp</code> (ticket chỉ có SĐT hoặc nhiều mã LP ⇒ một thẻ W1-02 xin Requester một mã LP, 0 lần tra RSA). B chọn <b>phương án B</b> cho PL (2026-12-05): PL Vaccine cho <code>matched</code>, <code>already_inactive</code>, <code>no_customer</code>; <code>matched</code> giao đội <code>rsa_vaccine</code>, hai kết luận kia dùng <code>pl_classify_only</code>. Regex SĐT không nhận ngày giờ; từ khoá «vô hiệu hóa» / «ngừng hoạt động» đòi thêm ngữ cảnh khách; họ tên ticket dựng bằng quy tắc chữ hoa. B <b>miễn</b> test cần PostgreSQL, <code>scripts/test-eks.sh</code> và E2E trên CI. Điền §Tasks (✅/⬜), §Verification, AD-9…AD-14, OQ-12, OQ-13, Reviewer Log Pass 1. R-4, R-8, R-10 cụ thể hoá, không đổi phạm vi đã duyệt; R-2 cụ thể hoá nhưng phần mô tả lỗi hoãn (⏸ OQ-12: chưa có mẫu kiểm mô tả lỗi cho form h3 của VADS, cần B ký).</td></tr>
+      <tr><td>2026-12-05</td><td><b>Draft 5 (điền Design, Tasks, Verification).</b> Viết §Design (luồng, bảng file, điểm lệch, AD-1…AD-8, freshness), §Tasks T-1…T-7 (⬜), §Verification (lệnh kiểm, baseline). Đọc code ngày 2026-12-05 ở <code>origin/ci</code> 4120a806: ticket thật VADS-33507 không chứa từ khoá nào của SR-01.2 nên hiện không route về SR-01.2 ⇒ thêm OQ-11. OQ-5 và OQ-6 ghi là tự chọn tạm (AD-1, AD-2), chờ AMS xác nhận. Kế hoạch thực thi: <code>docs/_handoff/ams-sr-01-2.md</code>. Requirements không đổi.</td></tr>
+      <tr><td>2026-12-05</td><td><b>Approved</b> (<code>approve spec ams-sr-01-2</code>, B). Issue #2746, milestone <code>ams-sr-01-2</code>.</td></tr>
+      <tr><td>2026-12-04</td><td><b>Draft 4 (chỉ Requirements).</b> B chốt OQ-1 phần trường bắt buộc, chọn «bám sheet»: bắt buộc là mã profile KH (mã LP HOẶC SĐT, cần ít nhất một), mô tả lỗi, ảnh; KHÔNG bắt buộc riêng Hành động, Lý do, họ tên. R-2 cũ (mã LP, họ tên, ảnh) lệch sheet nên đã sửa; sửa kèm R-1 (họ tên tuỳ chọn), R-4, R-7, Design, Verification; OQ-8 ghi ticket chỉ có SĐT ⇒ <code>need_info</code>; thêm OQ-10 (cơ chế «ít nhất một trong»). Phần định nghĩa «khớp» của OQ-1 vẫn mở (tạm theo R-4 / OQ-2). <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-12-04</td><td><b>Draft 3 (chỉ Requirements).</b> B chốt OQ-9: có hiện họ tên ghi trên ticket nguyên văn trong thẻ AMS. Họ tên này do Requester nhập, không lấy từ RSA, và chỉ được chép nguyên văn vào thẻ, không qua LLM. Sửa R-7 (thẻ hiện họ tên ghi trên ticket cùng tên ảnh và kết quả tra) và R-9 (giữ cấm đọc họ tên, SĐT, ngày sinh từ RSA và cấm LLM trên dữ liệu cá nhân; thêm tiêu chí kiểm được); bỏ câu «chỉ nêu tên ảnh trong khi chờ OQ-9». R-2 và OQ-1 không đổi (vẫn chờ B quyết về trường bắt buộc). Design, Tasks, Verification vẫn chưa viết. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-12-04</td><td><b>Draft 2 (chỉ Requirements).</b> B chốt OQ-2 theo <b>phương án tạm</b>: nếu chưa mở được trường họ tên che, workflow chỉ xác nhận mã LP tồn tại và trạng thái <code>isActive</code>; đối chiếu họ tên là việc của AMS khi xem ảnh và thẻ. Sửa R-3, R-4, R-7 và mục GAP ở Context cho khớp; thêm tiêu chí «không có bước so họ tên tự động, không đọc họ tên từ RSA»; thêm OQ-9 (họ tên ghi trên ticket có được hiện trong thẻ AMS không). Đây là phương án tạm: nếu chủ API (team-vac) về sau mở họ tên che, OQ-2 mở lại thành yêu cầu workflow tự đối chiếu. Design, Tasks, Verification vẫn chưa viết. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-12-04</td><td><b>Draft 1 (chỉ Requirements).</b> Soạn từ dòng SR-01.2 của template và quyết định của B cùng ngày: phạm vi CHỈ kiểm tra và phản hồi, không ghi RSA, không gọi <code>inactive-person</code>. Design, Tasks, Verification chưa viết. Chưa viết code. <b>Issue và milestone chưa nhận (<code>claim.sh</code> chưa chạy)</b>, nên spec chưa có số issue. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <h3>Dòng use case (nguồn: B gửi)</h3>
+    <table>
+      <tr><th>Trường</th><th>Giá trị</th></tr>
+      <tr><td>Mã</td><td>SR-01 / SR-01.2, Support Request, dự án VADS, «Hỗ trợ cập nhật thông tin khách hàng» → «Inactive Khách hàng»</td></tr>
+      <tr><td>Hệ thống</td><td>RSA Vaccine</td></tr>
+      <tr><td>Từ khoá</td><td>inactive, Khách hàng, vô hiệu hóa, ngừng hoạt động, khóa profile</td></tr>
+      <tr><td>Đầu vào</td><td>Mã profile KH (mã LC, SĐT), Hành động, Mô tả lỗi, Lý do, hình ảnh</td></tr>
+      <tr><td>Bước đặc thù</td><td>Bước 6: PL = Vaccine; bước 8: phản hồi Requester (khớp)</td></tr>
+      <tr><td>Dữ liệu</td><td>«Có ghi dữ liệu»; «Có dữ liệu cá nhân»</td></tr>
+      <tr><td>Mức duyệt</td><td>«Không nêu trong v01»</td></tr>
+      <tr><td>Người làm</td><td>Người làm, có hệ thống hỗ trợ</td></tr>
+      <tr><td>Ghi chú template</td><td>«Không có bước inactive; các bước giống hệt sub TCQG»</td></tr>
+      <tr><td>Ticket mẫu</td><td>VADS-33507, VADS-33506, VADS-33499</td></tr>
+    </table>
+
+    <h3>Quyết định của B (2026-12-04)</h3>
+    <p>Phạm vi SR-01.2 <b>chỉ kiểm tra và phản hồi</b>, đúng ghi chú template v01. <b>Không ghi gì vào RSA, không gọi <code>inactive-person</code>.</b> «Có ghi dữ liệu» trong template chỉ có nghĩa ghi lên Jira (ảnh, PL, phản hồi).</p>
+
+    <h3>Luồng (bước giống sub TCQG của SR-01.1 v01, thêm bước 6 và 8)</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">1. Đọc ticket</span><span class="d">nội dung + ảnh</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">2. Kiểm thông tin bắt buộc</span><span class="d">thiếu ⇒ need_info</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">3. Tra profile</span><span class="d">theo mã LP, chỉ đọc</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">4. Đối chiếu</span><span class="d">mã LP + isActive tự động; ảnh + họ tên do AMS xem (4.2)</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">5. Đính ảnh đã kiểm</span><span class="d">lên Jira (4.3)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">6. Đặt PL = Vaccine</span><span class="d">ghi Jira</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">7. Phản hồi Requester</span><span class="d">khớp, hoặc nêu lý do không khớp (bước 8 của template)</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Giống SR-01.1 v01</span><span class="l-ok">Chỉ đọc RSA / ghi Jira</span></div>
+    </div>
+
+    <h3>Sự thật đã kiểm</h3>
+    <ul>
+      <li><b>Đã kiểm — ticket thật (đọc qua Jira, 2026-12-04).</b> VADS-33507 (CLOSED) là ca inactive thật: «Hỗ trợ ẩn/xóa thông tin do KH … đã mất». Có MỘT mã LP kèm họ tên; người nhà muốn ẩn hoặc xoá để không bị gọi nhắc lịch. Biểu mẫu ticket có Mã shop, Mã KH (dạng <code>LP… - Họ tên</code>), Mô tả lỗi, người báo và OA. Không có trường «Lý do» hay «Hành động» riêng. Ảnh nằm ở đính kèm hoặc bình luận. Người xử lý trả «xong nhé» kèm ảnh.</li>
+      <li><b>Đã kiểm.</b> VADS-33506 và VADS-33499 là ca TCQG (thuộc SR-01.1), không phải inactive. Không ticket nào dùng SĐT.</li>
+      <li><b>Chưa kiểm.</b> Nội dung các ảnh đính kèm chưa được xem.</li>
+      <li><b>Đã kiểm khai báo, chưa kiểm chạy — tool Jira trên aegis</b> (nhánh <code>origin/main</code>, <code>kong-routes</code>): <code>jira_get_issue</code> (server jira); <code>jira_get_attachment</code> (jira-files); <code>jira_add_attachment</code> (jira-files-write); <code>jira_update_issue</code>, <code>jira_add_comment</code>, <code>jira_transition</code> (jira-write); <code>jira_get_edit_fields</code> (jira). Mới thấy khai báo trong <code>tools.yaml</code>, CHƯA kiểm đã chạy trên CI. Id trường PL chưa biết.</li>
+      <li><b>Đã kiểm khai báo — tra profile.</b> Tool aegis <code>getVaccinePersonByLcvId</code> (server <code>vac-person-lookup</code>, <code>GET /api/v1/customers/lcvid/{lcvId}</code>, thư mục <code>kong-routes/apis/vac-rsa-be-v2-health</code>, CHỈ CI, chờ DPIA LG-06) trả <code>personId</code>, <code>lcvId</code>, <code>customerId</code>, <code>isHost</code>, <code>isActive</code>, <code>lastSyncTcqg</code>, <code>nationalVaccineCode</code>. Tool CỐ Ý CẮT họ tên, SĐT, ngày sinh. <b>GAP (B đã chốt phương án tạm, 2026-12-04):</b> tool chưa cho đối chiếu họ tên trên ticket với mã LP. Backend (<code>vaccine-rsa-v2-service</code>) có trả tên; cần chủ API (team-vac) mở trường họ tên che. Phương án tạm đã chốt: workflow chỉ xác nhận mã LP tồn tại và <code>isActive</code>; AMS xem ảnh và tự đối chiếu tên (OQ-2). Nếu team-vac mở trường này, mở lại OQ-2 thành yêu cầu tự đối chiếu.</li>
+      <li><b>Tra theo SĐT.</b> Backend có <code>GET /api/v1/customers/get-by-phone</code> nhưng aegis chưa có tool; không ticket mẫu nào dùng SĐT ⇒ ưu tiên thấp (OQ-8).</li>
+      <li><b>Hiện trạng catalog AgentOS.</b> Có workflow <code>wf_ams_sr_01_2</code> sinh từ template, với bước «Inactive mã KH trùng» (<code>docs/specs/_tools/dwf-tool-bindings.json</code>, khoá <code>SR-01.2#4</code>, verdict «added») và tool <code>rsa-vaccine.update_customer</code>. B đã quyết BỎ bước ghi này: workflow sinh ra phải sửa hoặc thay (OQ-5). Khác <code>wf_ams_sr_01_1</code>: SR-01.2 chỉ có MỘT mã LP, không có hai mã KH và chiều «đúng / còn lại».</li>
+      <li><b>Đã đọc trong <code>ams-sr-01-1</code> (chuẩn ghi Jira).</b> Workflow không tự ghi Jira: kết quả đi qua MỘT thẻ WF-W1-02, ảnh bằng chứng đi theo thẻ (<code>table_evidence_image</code>), W1 ghi lên ticket; test pack kiểm không có skill <code>add_comment</code>. Nhánh không ghi (khác khách, không tìm thấy…) đặt PL <code>Vaccine</code> qua bảng kết luận của pack W5 (<code>ams_w5_tcqg_conclusions</code> trong SR-01.1), W1 không sửa bảng chung <code>ams_assignee_by_pl</code>. Thiếu thông tin ⇒ <code>need_info</code>, một thẻ W1-02, dòng <code>ams_required_fields</code> trong W1. SR-01.2 dùng cùng cách; việc W1 hiện thực sự đặt PL bằng trường Jira nào chưa kiểm (OQ-3).</li>
+    </ul>
+
+    <h3>Ngoài phạm vi / giai đoạn sau (chỉ tham khảo)</h3>
+    <p>Backend có <code>POST /api/v1/customers/person/inactive-person</code>: cần OTP và <code>insideCode</code>, xoá tên, ngày sinh, SĐT, email, mã TCQG, địa chỉ; chặn khi khách đã có lịch sử tiêm. Spec này KHÔNG dùng endpoint đó. Nếu ca «đã mất» như VADS-33507 cần inactive thật thì làm ở spec khác (OQ-7).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Đầu vào lấy từ ticket (đọc bằng tài khoản người chạy): mã profile KH (mã LP, 18 chữ số sau <code>LP</code>, hoặc SĐT), mô tả lỗi, ảnh đính kèm. Họ tên là tuỳ chọn (biểu mẫu thật ghi dạng <code>LP… - Họ tên</code>). Mã LP lấy từ mã profile KH ở ticket. Giá trị nhập lúc chạy thắng giá trị trên ticket.</td><td>Ticket dạng <code>LP… - Họ tên</code> trả mã LP, và họ tên nếu có. Ticket không có họ tên vẫn trả được mã LP. Có giá trị nhập lúc chạy ⇒ dùng giá trị đó, bỏ qua giá trị ticket. Test trên ticket giả có đúng định dạng của VADS-33507 (dữ liệu tổng hợp, không chép dữ liệu thật vào repo).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Thiếu thông tin bắt buộc ⇒ <code>need_info</code>: không tra RSA, một thẻ W1-02 nhờ Requester bổ sung.</td><td>B chốt OQ-1 (2026-12-04, bám sheet) và OQ-12 (2026-12-07: chỉ chặn khi ô Mô tả trống, giống <code>SR-02.1-VAC</code> / <code>SR-02.2-VAC</code>). Trường bắt buộc: (a) mã profile KH: mã LP HOẶC SĐT, cần ít nhất một; (b) mô tả lỗi (<code>field: description</code>, mục Mô tả, bắt cả form <code>h3.</code>, bảng wiki <code>||*Mô tả*|…|</code>, form cũ và free-text; chỉ chặn khi để trống); (c) ảnh. Hành động, Lý do (đọc từ mô tả lỗi) và họ tên KHÔNG bắt buộc riêng. Kiểm được: (1) thiếu mã profile KH (cả mã LP lẫn SĐT) ⇒ <code>need_info</code>, 0 lần gọi tool tra profile, đúng một thẻ W1-02 nêu trường còn thiếu; (2) ô Mô tả để trống ⇒ cùng kết quả; (3) thiếu ảnh ⇒ cùng kết quả; (4) chỉ có 1 SĐT ⇒ tra <code>vac-person-lookup-by-phone.getVaccinePersonByPhone</code> để lấy 1 mã LP rồi tra tiếp <code>isActive</code> (nếu SĐT gắn ≥ 2 hồ sơ gia đình, hoặc ticket có nhiều mã LP / nhiều SĐT ⇒ <code>need_lp</code> xin đúng 1 mã LP, không đặt PL); (5) thiếu họ tên, hoặc Hành động, hoặc Lý do mà đủ trường bắt buộc ⇒ KHÔNG <code>need_info</code>. Dòng <code>ams_required_fields</code> cho SR-01.2 có đủ 3 dòng trong W1: <code>image</code>, <code>customer_code</code> (một dòng hai nhánh LP hoặc SĐT), <code>description</code> (mô tả lỗi).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Tra profile chỉ đọc, bằng đúng MỘT tool aegis: <code>getVaccinePersonByLcvId</code>. Workflow chỉ dùng <code>lcvId</code> và <code>isActive</code> từ kết quả; không đọc họ tên từ RSA.</td><td>Workflow chỉ có một skill tra profile, gọi tool đó; không skill nào khác chạm RSA (không <code>get_customer</code>, không tool tra theo SĐT). Test pack kiểm danh sách tool được phép. Không có trường họ tên từ RSA trong đầu ra của skill tra profile hay trong bất kỳ bước nào sau đó.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Kết luận thuộc đúng một trong năm giá trị: <code>khớp</code>, <code>không_khớp</code>, <code>not_found</code>, <code>already_inactive</code>, <code>need_info</code>.</td><td><code>need_info</code> theo R-2 (thiếu mã profile KH, mô tả lỗi hoặc ảnh; ca chỉ có SĐT hoặc nhiều mã LP là <code>need_lp</code>, không phải <code>need_info</code>; thiếu họ tên / Hành động / Lý do không sinh <code>need_info</code>). Không có profile cho mã LP ⇒ <code>not_found</code>. Tìm thấy và <code>isActive = false</code> ⇒ <code>already_inactive</code>. Tìm thấy và <code>isActive = true</code> ⇒ <code>khớp</code> (nghĩa tạm theo OQ-2: mã LP tồn tại và đang active; workflow KHÔNG so họ tên). Workflow không tự ra <code>không_khớp</code> vì lệch họ tên; AMS tự đối chiếu họ tên với ảnh khi xem thẻ (R-7) và, nếu lệch, tự xử lý. Giá trị <code>không_khớp</code> giữ trong danh sách để dùng lại khi OQ-2 mở lại (team-vac mở họ tên che); trước đó chưa có điều kiện nào sinh ra giá trị này. Trường bắt buộc của OQ-1 đã chốt (R-2); định nghĩa «khớp» ở OQ-1 còn mở, tạm theo câu trên và OQ-2. Golden có ít nhất một ca cho mỗi giá trị đang sinh được (<code>khớp</code>, <code>not_found</code>, <code>already_inactive</code>, <code>need_info</code>); mỗi ca ra đúng một kết luận. <b>Cụ thể hoá (2026-12-05):</b> tên trong code là <code>matched</code>, <code>no_customer</code>, <code>already_inactive</code>, <code>missing_info</code>, <code>need_lp</code> (mới: ticket chỉ có SĐT hoặc nhiều mã LP, xem R-2), cộng các nhánh dừng <code>no_monitor</code> và <code>read_failed</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Ghi 0 lần vào RSA.</td><td>Test pack: <code>wf_ams_sr_01_2</code> không có skill ghi RSA; không có <code>rsa-vaccine.update_customer</code>; không có bước «Inactive mã KH trùng»; không gọi <code>inactive-person</code>. Danh sách tool của pack không chứa tool ghi RSA nào.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Ghi Jira chỉ gồm ảnh đã kiểm, PL và phản hồi. Theo chuẩn SR-13.1 / SR-15.1 / SR-01.1: workflow không tự ghi Jira ngoài MỘT thẻ W1-02.</td><td>Test pack: không skill <code>add_comment</code>, <code>update_issue</code>, <code>add_attachment</code>, <code>transition</code> do workflow tự gọi; ảnh, PL và phản hồi đi trong thẻ W1-02 và do W1 ghi. Cách đi cụ thể của ảnh và PL chốt ở Design sau OQ-3 và OQ-4.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Thẻ W1-02 để AMS tự đối chiếu họ tên trên ticket với ảnh/hồ sơ (bước 4.2, việc của AMS, không phải của workflow) và đính ảnh đã kiểm (bước 4.3).</td><td>Khi ticket có họ tên, thẻ hiện họ tên ghi trên ticket nguyên văn (do Requester nhập, không lấy từ RSA; B chốt OQ-9, 2026-12-04); ticket không có họ tên thì thẻ không có dòng họ tên và không báo thiếu (R-2). Thẻ cũng hiện tên ảnh trên ticket và kết quả tra profile (mã LP, <code>isActive</code>), để AMS tự đối chiếu. Ảnh bằng chứng đi cùng thẻ. Workflow không có bước so họ tên tự động và không đọc họ tên từ RSA (kiểm bằng test pack: không skill so khớp tên, không trường họ tên từ RSA trong thẻ). Không có bước LLM đọc ảnh. Test trên ticket giả (dữ liệu tổng hợp): thẻ chứa đúng chuỗi họ tên ghi trên ticket giả, và không có trường họ tên nào trong thẻ có nguồn là kết quả tra RSA.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>Đặt PL = Vaccine (bước 6) cho mọi kết luận trừ <code>need_info</code> và <code>need_lp</code>; phản hồi Requester (bước 8) theo kết luận.</td><td><code>khớp</code> ⇒ phản hồi xác nhận mã LP tồn tại và đang active (không khẳng định họ tên khớp). <code>not_found</code>, <code>already_inactive</code> ⇒ phản hồi nêu lý do. <code>không_khớp</code> chưa sinh ra theo phương án tạm. <code>need_info</code> ⇒ phản hồi xin bổ sung (R-2). <code>need_lp</code> (chỉ SĐT hoặc nhiều mã LP) ⇒ một thẻ W1-02 trả ticket về Requester xin một mã LP. Nội dung phản hồi không có SĐT hay hồ sơ đầy đủ. Cách đặt PL chờ OQ-3. <b>B chốt phương án B (2026-12-05):</b> PL Vaccine cho <code>matched</code>, <code>already_inactive</code>, <code>no_customer</code>. <code>matched</code> giao đội <code>rsa_vaccine</code>; <code>already_inactive</code> và <code>no_customer</code> dùng <code>pl_classify_only</code> (W1-02 chỉ ghi PL, không giao đội dự án) kèm phản hồi Requester. <code>need_lp</code> và <code>need_info</code> không đặt PL.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td>Dữ liệu cá nhân và sức khoẻ tối thiểu, bám R-7 của SR-01.1.</td><td>Không đọc họ tên, SĐT, ngày sinh từ RSA. Không skill <code>extract</code> hay <code>llm_generate</code> trên dữ liệu cá nhân; chỉ dùng hồ sơ đã che. Họ tên ghi trên ticket (do Requester nhập) chỉ được chép nguyên văn vào thẻ W1-02 để AMS xem, không qua LLM (OQ-9, B chốt 2026-12-04). <code>data_classes</code> và <code>data_purpose</code> theo template. Chưa dùng dữ liệu thật tới khi LG-06 (DPIA) duyệt. Kiểm bằng test: không skill LLM nào nhận họ tên làm đầu vào; thẻ chứa đúng họ tên của ticket giả (dữ liệu tổng hợp); không trường họ tên, SĐT, ngày sinh nào có nguồn từ RSA.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td>AMS test được trên CI: workflow published, W1-01 định tuyến đúng, chạy E2E qua W1-01 trên ticket giả với dữ liệu mock.</td><td>Kịch bản: <code>khớp</code>, <code>not_found</code>, <code>already_inactive</code>, <code>need_info</code> đều ra đúng kỳ vọng (<code>không_khớp</code> chưa sinh ra theo OQ-2); mock RSA không nhận lệnh ghi nào. <b>B miễn (2026-12-05):</b> test cần PostgreSQL, <code>scripts/test-eks.sh</code> và E2E trên CI; kiểm bằng test offline và golden (§Verification).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td>Workflow <code>wf_ams_sr_01_2</code> hiện có (sinh từ template) được sửa hoặc thay để khớp R-1…R-10.</td><td>Kết quả cuối không còn bước ghi RSA; khác SR-01.1 ở chỗ chỉ có một mã LP. Cách sửa hay thay chờ OQ-5.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td>Chữ hiển thị cho người dùng theo thuật ngữ P4.</td><td>Thẻ, phản hồi và ghi chú không chứa «agent», «archetype», «op-chain», «trợ lý»; dùng «kỹ năng», «các bước xử lý», «nhân viên số» theo <code>contracts/naming-map.json</code>.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-13</td><td>Tra theo SĐT khi ticket chỉ có SĐT.</td><td><b>Đã hiện thực (2026-12-06, v2.1.0, OQ-8).</b> Khi ticket chỉ có 1 SĐT (không có mã LP), workflow gọi <code>vac-person-lookup-by-phone.getVaccinePersonByPhone</code> (<code>GET /api/v1/customers/get-by-phone?mobilePhone=…</code>) để đổi ra <code>lcvId</code>, rồi tra tiếp <code>getVaccinePersonByLcvId</code> để lấy <code>isActive</code>; nếu 0 hồ sơ/404 ⇒ <code>no_customer</code>; nếu ≥ 2 thành viên gia đình dùng chung SĐT ⇒ <code>need_lp</code> xin mã LP; nếu ticket đã có mã LP ⇒ 0 lần gọi tool SĐT.</td><td><span class="pill p3">Could</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng (khuôn SR-18.1; một mã LP, chỉ đọc)</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">s00a đọc ticket</span><span class="d">tài khoản người chạy</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">s00r kiểm bắt buộc</span><span class="d">mã LP hoặc SĐT, mô tả lỗi, ảnh</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">s00b ticket facts</span><span class="d">mã LP, họ tên ticket (nếu có), ảnh</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">s01a tra profile</span><span class="d">getVaccinePersonByLcvId, chỉ đọc, chỉ khi đủ dữ liệu</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">s02a quyết định</span><span class="d">lcvId + isActive</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode bad"><span class="t">missing_info / no_monitor / read_failed</span><span class="d">không tra hoặc degrade, thẻ W1-02</span></div>
+        <span class="farrow"> </span>
+        <div class="fnode bad"><span class="t">need_lp</span><span class="d">chỉ SĐT hoặc nhiều mã LP: 0 lần tra RSA, thẻ W1-02 xin một mã LP (assignee = Requester)</span></div>
+        <span class="farrow"> </span>
+        <div class="fnode bad"><span class="t">no_customer / already_inactive</span><span class="d">PL Vaccine qua pl_classify_only + phản hồi nêu lý do</span></div>
+        <span class="farrow"> </span>
+        <div class="fnode good"><span class="t">matched</span><span class="d">PL Vaccine, giao đội rsa_vaccine + phản hồi «khớp»</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">s02c / s02d / s02e</span><span class="d">ảnh kết quả, ghi chú, MỘT thẻ sang wf_ams_w1_02</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Đọc / dựng dữ liệu</span><span class="l-ok">Chỉ đọc RSA, kết quả khớp</span><span class="l-err">Không khớp hoặc thiếu: không ghi</span></div>
+    </div>
+    <table>
+      <tr><th>Kết luận (verdict)</th><th>Điều kiện</th><th>Tra RSA</th><th>PL</th><th>Thẻ W1-02</th></tr>
+      <tr><td><code>matched</code></td><td>Có profile, <code>isActive</code> true</td><td>1 lần</td><td>Vaccine</td><td>Giao đội <code>rsa_vaccine</code>, ảnh, ghi chú, phản hồi «khớp»</td></tr>
+      <tr><td><code>already_inactive</code></td><td>Có profile, <code>isActive</code> false</td><td>1 lần</td><td>Vaccine</td><td><code>pl_classify_only</code> + phản hồi Requester</td></tr>
+      <tr><td><code>no_customer</code></td><td>Không có profile cho mã LP</td><td>1 lần</td><td>Vaccine</td><td><code>pl_classify_only</code> + phản hồi Requester</td></tr>
+      <tr><td><code>need_lp</code></td><td>Chỉ có SĐT hoặc nhiều mã LP</td><td>0</td><td>Không</td><td>Xin Requester một mã LP; assignee = Requester; confirmed false</td></tr>
+      <tr><td><code>missing_info</code></td><td>Thiếu trường bắt buộc</td><td>0</td><td>Không</td><td>Nêu trường còn thiếu</td></tr>
+      <tr><td><code>no_monitor</code>, <code>read_failed</code></td><td>Không có Monitor; đọc ticket hoặc tra lỗi</td><td>0 hoặc lỗi</td><td>Không</td><td>Thẻ nói người cần làm gì, không giao đội</td></tr>
+    </table>
+    <p>Không có bước duyệt, <code>update_customer</code>, <code>jira_add_comment</code>, <code>extract</code>, <code>llm_generate</code>. Ghi Jira do W1-02 làm từ thẻ.</p>
+
+    <h3>Thay đổi (file)</h3>
+    <table>
+      <tr><th>File (trong <code>services/runtime/workforce_seed/packs/</code> trừ ghi khác)</th><th>Thay đổi</th><th>Task</th></tr>
+      <tr><td><code>authoring/fragments/wf_ams_sr_01_2.json</code> (mới)</td><td>Fragment <code>wf_ams_sr_01_2</code> 2.0.0, khuôn <code>wf_ams_sr_18_1.json</code>; <code>mcp_servers</code> chỉ <code>vac-person-lookup</code> với <code>allow_tools [getVaccinePersonByLcvId]</code>.</td><td>T-1</td></tr>
+      <tr><td><code>authoring/ams-w5-customer-vaccination-data.json</code></td><td><code>workflows.wf_ams_sr_01_2 = {"deploy": false}</code>; cập nhật <code>data_purpose</code> (chỉ đọc, kiểm tra và phản hồi, không ghi RSA); thêm <code>wf_ams_sr_01_2</code> vào <code>include_workflows</code>.</td><td>T-1</td></tr>
+      <tr><td><code>ams-w5-customer-vaccination-data.json</code></td><td>Thay đúng workflow <code>wf_ams_sr_01_2</code> (1.2.7 → 2.0.0) bằng bản fragment; áp phần chênh, không chạy lại bộ sinh.</td><td>T-1</td></tr>
+      <tr><td><code>authoring/ams-w1-ticket-coordination.json</code> và <code>ams-w1-ticket-coordination.json</code></td><td><code>ams_required_fields</code> thêm dòng SR-01.2 (ảnh; mã LP hoặc SĐT; mô tả lỗi); <code>ams_use_case_keywords</code> thêm 3 cụm của sheet; <code>ams_use_case_fields</code> nếu cần; bump bảng và <code>wf_ams_w1_01</code>.</td><td>T-2</td></tr>
+      <tr><td><code>services/tests/test_*.py</code> ghim version W1 (liệt kê bằng grep trước khi sửa)</td><td>Cập nhật số version theo bump.</td><td>T-2</td></tr>
+      <tr><td><code>services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl</code> + <code>_broken</code></td><td>Viết lại, ≥ 8 ca.</td><td>T-3</td></tr>
+      <tr><td><code>services/tests/test_ams_2746_sr012_pack.py</code> (mới); <code>test_s3_w5_pack.py</code>, <code>test_s3_w5_golden.py</code></td><td>Test pack riêng (mẫu <code>test_ams_2652_sr181_pack.py</code>); bỏ ghim bản sinh SR-01.2; tài liệu hợp đồng sinh lại nếu <code>test_mcp_tool_contracts_doc.py</code> đòi.</td><td>T-4</td></tr>
+    </table>
+
+    <h3>Bảng điểm lệch so với bản hiện có (1.2.7) và template</h3>
+    <table>
+      <tr><th>Hành vi</th><th>Bản 1.2.7</th><th>Mới</th><th>Căn cứ</th></tr>
+      <tr><td>Ghi RSA (<code>update_customer</code>)</td><td>Có, sau thẻ duyệt</td><td>Không</td><td>B 2026-12-04; template «Không có bước inactive».</td></tr>
+      <tr><td>Ghi Jira (<code>jira_add_comment</code>)</td><td>Workflow tự ghi</td><td>Chỉ qua thẻ W1-02</td><td>Chuẩn SR-13.1 / SR-15.1 / SR-01.1 (R-6).</td></tr>
+      <tr><td>Tra profile</td><td><code>get_customer</code> đọc hồ sơ che</td><td><code>getVaccinePersonByLcvId</code> chỉ lấy <code>lcvId</code>, <code>isActive</code></td><td>R-3, R-9; tool cố ý cắt họ tên, SĐT, ngày sinh.</td></tr>
+      <tr><td>So họ tên</td><td>Tự động trên hồ sơ</td><td>Không; AMS tự so họ tên ticket với ảnh trên thẻ</td><td>OQ-2 (phương án tạm), OQ-9.</td></tr>
+      <tr><td>Bước duyệt AMS</td><td>Có</td><td>Không</td><td>AD-2 (OQ-6 tự chọn tạm).</td></tr>
+      <tr><td>PL cho kết luận không khớp (<code>already_inactive</code>, <code>no_customer</code>)</td><td>Template: PL = Vaccine ở bước 6 cho nhánh khớp</td><td>PL Vaccine cũng cho hai kết luận này, qua <code>pl_classify_only</code>, không giao đội dự án</td><td>B ký phương án B (2026-12-05); AD-9.</td></tr>
+      <tr><td>Ticket chỉ SĐT / nhiều mã LP</td><td>Template không nêu</td><td>Kết luận <code>need_lp</code>, 0 lần tra RSA</td><td>R-2; AD-10.</td></tr>
+    </table>
+
+    <h3>Quyết định tự chọn</h3>
+    <table>
+      <tr><th>#</th><th>Quyết định</th><th>Lý do</th></tr>
+      <tr><td>AD-1</td><td>Thay bản sinh 1.2.7 bằng fragment viết tay 2.0.0; overlay đặt <code>deploy: false</code> cho bản sinh (OQ-5, tự chọn tạm, chờ AMS).</td><td>Cùng cách SR-01.1 / SR-18.1; sửa tại chỗ bản sinh sẽ bị bộ sinh ghi đè.</td></tr>
+      <tr><td>AD-2</td><td>Không có bước duyệt (OQ-6, tự chọn tạm, chờ AMS). AMS đối chiếu họ tên khi xem thẻ W1-02.</td><td>Template «Không nêu trong v01»; không ghi RSA nên không có gì để duyệt trước khi ghi.</td></tr>
+      <tr><td>AD-3</td><td>«Khớp» tạm = mã LP tồn tại và <code>isActive = true</code> (OQ-1, OQ-2). Phản hồi chỉ xác nhận hai điều đó, không khẳng định đã inactive, không hứa xử lý.</td><td>Tool không trả họ tên; định nghĩa đầy đủ còn mở.</td></tr>
+      <tr><td>AD-4</td><td>Chỉ thêm từ khoá của sheet (vô hiệu hóa, ngừng hoạt động, khóa profile). Cụm ngoài sheet không thêm; VADS-33507 chưa route ⇒ OQ-11.</td><td>Tiền lệ SR-18.1 bản 6.</td></tr>
+      <tr><td>AD-5</td><td>Test offline bằng Python 3.14 của venv (repo dùng 3.12): lệch này ghi nhận. Test PG qua <code>scripts/test-eks.sh</code> và E2E trên CI không chạy: B miễn (2026-12-05).</td><td>Giới hạn môi trường, không đổi hành vi test.</td></tr>
+      <tr><td>AD-9</td><td><code>already_inactive</code> và <code>no_customer</code> đặt PL Vaccine bằng <code>pl_classify_only</code> (W1-02 chỉ ghi PL, không giao đội dự án), kèm phản hồi Requester; <code>matched</code> giao đội <code>rsa_vaccine</code>. Hệ quả đọc code (chưa chạy thật): W1-02 có thể gắn Assignee = Monitor khi ticket Open ở lượt <code>pl_classify_only</code> (OQ-13).</td><td>B chọn phương án B (2026-12-05).</td></tr>
+      <tr><td>AD-10</td><td><code>need_lp</code> theo khuôn <code>need_info</code> của SR-01.1: workflow dừng ở s00b, 0 lần tra RSA, MỘT thẻ W1-02 gửi Requester xin một mã LP, assignee = Requester, confirmed false.</td><td>Ticket chỉ SĐT hoặc nhiều mã LP không có mã để tra; tool chỉ tra theo mã LP (AD-6). Review Pass 1 P1.</td></tr>
+      <tr><td>AD-11</td><td>Regex SĐT của dòng <code>customer_code</code> chỉ cho khoảng trắng làm phân tách, không nhận dấu chấm, nên không khớp ngày giờ. Đánh đổi: <code>091.234.5678</code> bị hỏi lại mã LP. Hạn chế (Pass 2 F3): nhánh SĐT vẫn khớp ngày giờ viết cách nhau bằng khoảng trắng («09 12 2026 09 30»), nên ticket thiếu mã qua cổng W1 rồi workflow ra <code>need_lp</code>: vẫn hỏi đúng thứ cần, 0 lần tra RSA.</td><td>Regex SĐT trước đó khớp ngày giờ (Pass 1 P1); nhánh SĐT nay chỉ nhận khoảng trắng làm phân tách (test <code>test_a_date_or_time_is_not_a_phone_…</code>).</td></tr>
+      <tr><td>AD-12</td><td>Từ khoá «inactive», «vô hiệu hóa» và «ngừng hoạt động» chỉ route về SR-01.2 (VADS, trọng số 3) khi kèm ngữ cảnh khách|KH|profile|hồ sơ|LP; riêng dòng «inactive» có <code>none_of</code> «bị/đang inactive» và «active lại KH/khách» để không tranh SR-18.1 và tránh hoà điểm 1–1 với INC-05.1 («Vaccine») khi ticket nhắc RSA Vaccine; <code>none_of</code> của SR-18.1 «active lại mã KH» nhận cả hóa/hoá, khóa/khoá. Hạn chế: ticket có mã LP trong nội dung vẫn có thể về SR-01.2; câu có từ ngữ cảnh rộng vẫn route nhầm (Pass 2 F4), ví dụ «Nhờ vô hiệu hoá mã voucher của khách», «Máy POS khách ngừng hoạt động», «vô hiệu hóa hồ sơ nhân viên» đều về SR-01.2.</td><td>Từ khoá rộng làm route nhầm (Pass 1 P2); dòng «inactive khách hàng» cũ (weight 1) không bắt «inactive KH» / «inactive profile khách hàng» và hoà điểm với INC-05.1 khi có «RSA Vaccine».</td></tr>
+      <tr><td>AD-13</td><td>Họ tên ghi trên ticket: 1–6 từ viết hoa chữ đầu sau <code>LP… -</code>, dừng ở từ viết thường, loại <code>[ ] { } : + ~ ! ? #</code> (không lấy đánh dấu Jira); chỉ vào <code>proof_note</code> của thẻ AMS. Hạn chế: từ viết hoa đứng ngay sau tên vẫn bị lấy; tên toàn chữ thường ⇒ không có tên.</td><td>Họ tên kéo cả câu (Pass 1 P2); không dùng LLM (AD-8).</td></tr>
+      <tr><td>AD-14</td><td>4 input (<code>channel</code>, <code>customer_phone</code>, <code>message_content</code>, <code>message_date</code>) được widen chỉ ở pack W5 (do <code>widen_contracts</code>), không ở fragment, để nhận bàn giao của W1-01.</td><td>W1-01 gửi các khoá này; fragment giữ hợp đồng gọn.</td></tr>
+      <tr><td>AD-6</td><td>Chưa thêm tool tra theo SĐT (OQ-8): ticket chỉ có SĐT ⇒ <code>need_lp</code> xin mã LP, 0 lần gọi tool.</td><td>Không ticket mẫu nào dùng SĐT; R-13 là Could.</td></tr>
+      <tr><td>AD-7</td><td>Dòng <code>ams_required_fields</code> «mã LP hoặc SĐT» là MỘT dòng mẫu hai nhánh (cách SR-18.1 AD-14). Agent phải xác minh trên code <code>ams_ticket_required_check</code>; không đúng ⇒ dừng và báo, không tự chế (OQ-10). «Mô tả lỗi» chỉ khai nếu cơ chế hiện có hỗ trợ nguồn này (kiểm cách SR-15.1 / SR-18.1), nếu không thì ghi OQ.</td><td>Hai dòng cùng <code>field</code> đòi đủ cả hai; tránh chặn nhầm ticket chỉ có một trong hai.</td></tr>
+      <tr><td>AD-8</td><td>Họ tên ghi trên ticket chỉ được dựng bằng <code>column_derive</code> (chép nguyên văn) vào ghi chú thẻ; không qua LLM, không lấy từ RSA. Thẻ không có dòng họ tên khi ticket không có.</td><td>OQ-9, R-7, R-9.</td></tr>
+    </table>
+
+    <h3>Technology verification</h3>
+    <p>Không thêm thư viện ngoài. Dùng lại thành phần nội bộ, version lấy từ fragment đang chạy (<code>wf_ams_sr_18_1</code> 2.0.4); mọi tên skill và version sẽ grep lại trong pack khi viết fragment (G4.1.5).</p>
+    <table>
+      <tr><th>Thành phần</th><th>Dùng</th><th>Ghi chú</th><th>Status</th></tr>
+      <tr><td><code>ams_ticket_required_check</code></td><td>1.2.0</td><td>Như SR-18.1.</td><td><span class="ok">OK</span> (nội bộ)</td></tr>
+      <tr><td><code>column_derive</code></td><td>1.0.1</td><td>Như SR-18.1.</td><td><span class="ok">OK</span> (nội bộ)</td></tr>
+      <tr><td><code>rule_table_decision</code></td><td>1.1.0</td><td>Như SR-18.1.</td><td><span class="ok">OK</span> (nội bộ)</td></tr>
+      <tr><td><code>workflow_handoff</code></td><td>1.3.0</td><td><code>allowed_targets</code> <code>wf_ams_w1_02</code>.</td><td><span class="ok">OK</span> (nội bộ)</td></tr>
+      <tr><td><code>table_evidence_image</code></td><td>theo SR-18.1</td><td>Ảnh kết quả chỉ mã LP, trạng thái, kết luận.</td><td><span class="ok">OK</span> (nội bộ)</td></tr>
+      <tr><td><code>vac-person-lookup.getVaccinePersonByLcvId</code></td><td>aegis, L0</td><td>Transport aegis, <code>token_strategy</code> user; CHỈ CI, chờ DPIA LG-06.</td><td><span class="ok">OK</span> (nội bộ; chưa kiểm chạy thật)</td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Req</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Fragment <code>wf_ams_sr_01_2</code> 2.0.0 + overlay W5 + áp delta vào pack W5 hoàn chỉnh (Stage 1, Agent A)</td><td>R-1, R-3, R-4, R-5, R-6, R-7, R-8, R-9, R-11, R-12, R-13</td><td>M</td><td>—</td><td>✅ fragment 2.1.0 (+ Epic <code>VADS-998</code> trên <code>matched</code> + tra theo SĐT qua <code>vac-person-lookup-by-phone.getVaccinePersonByPhone</code> → <code>getVaccinePersonByLcvId</code>) + pack W5 + <code>library-vac-sales</code> 1.4.0; test <code>test_ams_2746_sr012_pack.py</code>, <code>test_vac_person_lookup_library_defs.py</code>, <code>check_pack_versions --base origin/ci</code> sạch, <code>pack_lint</code> 0 finding</td></tr>
+      <tr><td>T-2</td><td>W1: dòng <code>ams_required_fields</code> SR-01.2, 4 cụm từ khoá VADS (inactive, vô hiệu hóa, ngừng hoạt động, khóa profile), <code>ams_use_case_fields</code> nếu cần, bump bảng và <code>wf_ams_w1_01</code>, test ghim version (Stage 1, Agent B)</td><td>R-2, R-13</td><td>M</td><td>—</td><td>✅ R-2 (đủ cả 3 dòng: <code>image</code>, <code>customer_code</code>, <code>description</code> sau khi đóng OQ-12), ✅ R-13: W1 <code>ams_required_fields</code> 1.12.3 / <code>ams_use_case_keywords</code> 1.33.2 / <code>ams_use_case_fields</code> 1.38.0 / <code>wf_ams_w1_01</code> 1.95.8; test <code>test_ams_2746_sr012_w1.py</code>, <code>pack_lint</code> W1 0 finding</td></tr>
+      <tr><td>T-3</td><td>Golden <code>wf_ams_sr_01_2.jsonl</code> (≥ 8 ca) + <code>_broken</code> (Stage 2)</td><td>R-2, R-4, R-9, R-10, R-13</td><td>M</td><td>T-1, T-2</td><td>✅ golden <code>wf_ams_sr_01_2.jsonl</code> 19 ca (gồm 5 ca chỉ có SĐT) + <code>_broken</code> 2 ca; <code>test_s3_w5_golden.py</code> xanh (0 PII hits)</td></tr>
+      <tr><td>T-4</td><td>Test <code>test_ams_2746_sr012_pack.py</code>; sửa <code>test_s3_w5_pack.py</code>, <code>test_s3_w5_golden.py</code>; sinh lại tài liệu hợp đồng nếu cần (Stage 2)</td><td>R-3, R-5, R-6, R-7, R-9, R-11, R-12</td><td>M</td><td>T-1, T-3</td><td>✅ <code>test_ams_2746_sr012_pack.py</code>; <code>test_s3_w5_pack.py</code>, <code>test_s3_w5_golden.py</code> không thêm đỏ so nền sạch; <code>test_mcp_tool_contracts_doc.py</code> đỏ sẵn ngoài phạm vi (#2370, B không sinh lại trong #2746)</td></tr>
+      <tr><td>T-5</td><td>Review G8 (senior reviewer), scan G9, cập nhật §Tasks và issue #2746 (Stage 3)</td><td>R-5, R-6, R-9</td><td>M</td><td>T-4</td><td>⬜ review lần 2 xong (Pass 2: 0 P0, 0 P1); test cuối xong (§Verification); quét bí mật G9 xong 2026-12-06 (dòng thêm + file mới: 0 BLOCK, 0 email cá nhân, chỉ SĐT giả trong file test); commit, push, MR theo yêu cầu B 2026-12-06</td></tr>
+      <tr><td>T-6</td><td>Test trên EKS (<code>scripts/test-eks.sh</code>), khi có kubeconfig</td><td>R-10</td><td>M</td><td>T-5</td><td>❌ không làm: B miễn (2026-12-05) test PG và <code>scripts/test-eks.sh</code></td></tr>
+      <tr><td>T-7</td><td>Sau merge: publish CI, gắn credential mock, E2E qua W1-01 trên ticket giả</td><td>R-10</td><td>M, D</td><td>T-6</td><td>❌ không làm trong spec này: B miễn (2026-12-05) E2E trên CI; publish CI chờ B</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. Không commit cho tới khi B test và xác nhận. Kế hoạch thực thi: <code>docs/_handoff/ams-sr-01-2.md</code>.</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <table>
+      <tr><th>Req</th><th>Cách kiểm</th></tr>
+      <tr><td>R-1, R-2</td><td>Mẫu bắt buộc chạy qua chính code <code>ams_ticket_required_check</code> trên ticket giả (đủ, thiếu mô tả lỗi, thiếu ảnh, thiếu mã profile KH, chỉ SĐT, thiếu họ tên); giá trị nhập lúc chạy thắng.</td></tr>
+      <tr><td>R-3, R-5, R-6, R-7, R-9, R-11, R-12</td><td><code>services/tests/test_ams_2746_sr012_pack.py</code>: một skill tra profile, 0 tool ghi RSA, không approval, không <code>jira_add_comment</code> / <code>update_issue</code> / <code>add_attachment</code> / <code>transition</code>, đúng MỘT handoff <code>wf_ams_w1_02</code>, thẻ chứa đúng họ tên ticket giả, không LLM, không trường tên / SĐT / ngày sinh từ RSA, chữ hiển thị theo P4.</td></tr>
+      <tr><td>R-4, R-8, R-9, R-10</td><td>Golden <code>wf_ams_sr_01_2.jsonl</code> qua <code>test_s3_w5_golden.py</code> (matched, already_inactive, no_customer, read_failed, thiếu ảnh, thiếu mã KH, chỉ SĐT, thiếu họ tên nhưng đủ); <code>_broken</code> cố ý đỏ. E2E CI qua W1-01 (T-7).</td></tr>
+    </table>
+    <h3>Lệnh</h3>
+<pre>cd d:\private\agentos\tmp\wt-2746
+set PYTHONUTF8=1
+..\..\.venv\Scripts\python.exe -m pytest --noconftest -o addopts="" services/tests/test_ams_2746_sr012_pack.py services/tests/test_s3_w5_pack.py services/tests/test_s3_w5_golden.py services/tests/test_s1_w1_pack.py services/tests/test_mcp_tool_contracts_doc.py
+..\..\.venv\Scripts\python.exe scripts/check_pack_versions.py
+..\..\.venv\Scripts\python.exe scripts/check_pack_versions.py --base origin/ci
+..\..\.venv\Scripts\python.exe scripts/pack_lint.py
+bash scripts/secret-scan.sh
+bash scripts/test-eks.sh   # chờ kubeconfig EKS
+</pre>
+    <h3>Baseline (nền sạch <code>origin/ci</code> 4120a806, offline Python 3.14)</h3>
+    <p>365 passed, 9 failed, 1 error có sẵn; so DANH SÁCH, không so số. Failed: <code>test_s1_w1_pack.py::test_golden_passes_offline[wf_ams_w1_01|02|03|04]</code>, <code>::test_ticket_note_is_appended_to_the_comment_only_when_passed</code>, <code>::test_a_long_ticket_note_is_capped_and_says_so</code>, <code>::test_monitor_and_field_tables_are_data_usernames_only</code>, <code>::test_w1_01_ask_back_is_written_as_the_ticket_monitor_or_the_approver</code>, <code>::test_inc21_boom_tickets_route_to_their_workflow_and_exclusions_do_not</code>. Error: <code>test_s3_w5_pack.py::test_installs_and_publishes_only_once_bound</code>. <code>check_pack_versions.py</code> sạch.</p>
+    <h3>Kết quả đã chạy (2026-12-05, offline, Python 3.14)</h3>
+    <ul>
+      <li>Bộ W1 (32 file): danh sách đỏ trên nhánh TRÙNG KHỚP danh sách đỏ trên nền sạch <code>origin/ci</code> 4120a806 (18 failed + 9 errors có sẵn); nhánh không thêm đỏ mới.</li>
+      <li><code>test_ams_2746_sr012_pack.py</code>: 71 passed. <code>test_ams_2746_sr012_w1.py</code>: 74 passed.</li>
+      <li>Golden <code>wf_ams_sr_01_2.jsonl</code> 15 ca; <code>_broken</code> 2 ca cố ý đỏ.</li>
+      <li><code>check_pack_versions.py --base origin/ci</code> sạch; <code>pack_lint</code> W5 và W1: 0 finding.</li>
+      <li>Lần chạy cuối (orchestrator, 2026-12-05): 43 file test, 1534 passed, 21 failed + 10 errors. Sau khi sửa hai test ghim version bị sót (<code>test_ams_2613_w1_routing.py::test_versions_pins_and_tables_are_valid</code> ghim <code>ams_use_case_keywords</code> 1.33.0; <code>test_ams_2724_sr011_pack.py::test_w1_has_the_four_sr_011_rows_with_unnamed_group_patterns</code> ghim <code>ams_required_fields</code> 1.11.0 và <code>wf_ams_w1_01</code> 1.95.2), danh sách đỏ trên nhánh ⊆ danh sách đỏ trên nền sạch <code>origin/ci</code> 4120a806 (đỏ sẵn: 18 failed + 9 errors của bộ W1, <code>test_mcp_tool_contracts_doc.py::test_build_is_deterministic_and_committed_file_is_current</code>, ERROR <code>test_s3_w5_pack.py::test_installs_and_publishes_only_once_bound</code>). Không test nào trong <code>services/tests</code> còn ghim version cũ (grep).</li>
+      <li>Đỏ sẵn ngoài phạm vi, đã ghi issue: <code>test_mcp_tool_contracts_doc.py</code> (tài liệu hợp đồng lệch; ghi vào #2370; B chọn không sinh lại trong #2746); <code>shop_value</code> thiếu ở 26 workflow (ghi vào #2075).</li>
+    </ul>
+    <h3>Không chạy (B miễn, 2026-12-05)</h3>
+    <ul>
+      <li>Test cần PostgreSQL, <code>scripts/test-eks.sh</code>, E2E qua W1-01 trên CI. Hệ quả: hành vi W1-02 ở lượt <code>pl_classify_only</code> (Assignee = Monitor, OQ-13) mới chỉ đọc từ code, chưa chạy thật.</li>
+    </ul>
+    <h3>Giới hạn đã biết</h3>
+    <ul>
+      <li>Mô tả lỗi: chưa kiểm cổng nào bắt buộc mô tả lỗi trên form h3 của VADS (OQ-12); chữ hiển thị không khẳng định cổng kiểm mô tả lỗi.</li>
+      <li>Workbook template không nằm trong repo: pack hoàn chỉnh được áp phần chênh.</li>
+      <li>Spec này không phải port nên không có bảng «So với bản gốc».</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>«Khớp» ở bước 8 của template nghĩa chính xác là gì: mã LP tồn tại, hay mã LP tồn tại và họ tên khớp, hay cả mã LP và <code>isActive</code>? Có cần SĐT hay «Lý do» để coi là đủ thông tin không?</td><td><b>B đã chốt: bám sheet (phần trường bắt buộc).</b> Bắt buộc: mã profile KH (mã LP HOẶC SĐT, ít nhất một), mô tả lỗi, ảnh. Không bắt buộc riêng: Hành động, Lý do (đọc từ mô tả lỗi), họ tên (không có trong sheet; ticket có thì hiện trong thẻ AMS theo OQ-9). Nguồn: dòng use case của sheet liệt kê đầu vào «Mã profile KH (Mã LC, SĐT), Hành động, Mô tả lỗi, Lý do, hình ảnh» nhưng KHÔNG đánh dấu trường nào bắt buộc; đây là quyết định của B. <b>Còn mở:</b> định nghĩa «khớp» (mã LP tồn tại, hay kèm <code>isActive</code>); tạm theo R-4 và OQ-2.</td><td>2026-12-04</td></tr>
+      <tr><td>OQ-2</td><td>Họ tên: team-vac mở trường họ tên che ở API tra theo mã LP để workflow tự đối chiếu, hay giữ phương án tạm (workflow chỉ xác nhận mã LP + <code>isActive</code>, AMS xem ảnh tự đối chiếu tên)?</td><td><b>B đã chốt phương án tạm</b>: nếu chưa mở được trường họ tên che, workflow chỉ xác nhận mã LP tồn tại và <code>isActive</code>; AMS xem ảnh và tự đối chiếu tên. Câu hỏi còn mở một phần: việc xin chủ API (team-vac) mở trường họ tên che vẫn nên làm, không chặn spec; nếu mở được thì mở lại OQ-2 thành yêu cầu tự đối chiếu.</td><td>2026-12-04</td></tr>
+      <tr><td>OQ-3</td><td>Id trường PL của Jira là gì, và W1 hiện đặt PL bằng cách nào (bảng <code>ams_assignee_by_pl</code>, <code>jira_update_issue</code>, hay cách khác)? Id trường chưa biết.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td><code>jira-write</code> và <code>jira-files-write</code> trên aegis đã chạy được trên CI chưa (mới thấy khai báo trong <code>tools.yaml</code>)?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-5</td><td>Workflow <code>wf_ams_sr_01_2</code> sinh từ template đang có: sửa tại chỗ (bỏ bước «Inactive mã KH trùng» và <code>update_customer</code>) hay thay bằng fragment mới như SR-01.1 (overlay đặt <code>deploy: false</code> cho bản sinh)?</td><td><b>Tự chọn tạm theo AD-1</b> (thay bằng fragment viết tay), chờ AMS xác nhận.</td><td>2026-12-05</td></tr>
+      <tr><td>OQ-6</td><td>Mức duyệt (template ghi «Không nêu trong v01»): có cần thẻ duyệt AMS cho bước đặt PL và phản hồi không, hay chạy thẳng vì không ghi RSA?</td><td><b>Tự chọn tạm theo AD-2</b> (không bước duyệt; template «Không nêu trong v01», không ghi RSA), chờ AMS xác nhận.</td><td>2026-12-05</td></tr>
+      <tr><td>OQ-7</td><td>Ca «đã mất» như VADS-33507 về sau có cần inactive thật không? Ngoài phạm vi spec này, để giai đoạn sau (cần OTP, <code>insideCode</code>, chặn theo lịch sử tiêm).</td><td>Ngoài phạm vi; ghi nhận, không làm trong spec này (theo B).</td><td>2026-12-04</td></tr>
+      <tr><td>OQ-8</td><td>Có thêm tool tra theo SĐT (endpoint <code>get-by-phone</code> của backend) lên aegis không? Không ticket mẫu nào dùng SĐT.</td><td><b>Đã chốt &amp; hiện thực (2026-12-06).</b> Bọc <code>GET /api/v1/customers/get-by-phone?mobilePhone=…</code> thành tool <code>getVaccinePersonByPhone</code> trên server riêng <code>vac-person-lookup-by-phone</code> (<code>dataClass: [pii]</code>) ở aegis; tích hợp vào <code>library-vac-sales</code> 1.4.0 và <code>wf_ams_sr_01_2</code> 2.1.0 (tra SĐT → lấy 1 <code>lcvId</code> → tra tiếp <code>getVaccinePersonByLcvId</code> lấy <code>isActive</code>; nhiều thành viên dùng chung SĐT ⇒ <code>need_lp</code>).</td><td>2026-12-06</td></tr>
+      <tr><td>OQ-9</td><td>Theo phương án tạm của OQ-2, thẻ AMS cần hiện họ tên ghi trên ticket để AMS tự so với ảnh. Họ tên này do Requester nhập (không phải từ RSA), nhưng spec <code>ams-sr-01-1</code> chỉ nêu rõ hồ sơ che và tên ảnh trong thẻ, chưa nêu có hiện họ tên ghi trên ticket hay không. Họ tên trên ticket có được hiện nguyên văn trong thẻ AMS (R-9) không, hay chỉ nêu tên ảnh để AMS mở ticket xem?</td><td><b>B đã chốt: có.</b> Họ tên ghi trên ticket được hiện nguyên văn trong thẻ AMS (do Requester nhập, không lấy từ RSA, không qua LLM). Áp vào R-7 và R-9.</td><td>2026-12-04</td></tr>
+      <tr><td>OQ-10</td><td>Cơ chế <code>ams_required_fields</code> có hỗ trợ «ít nhất một trong mã LP hoặc SĐT» không, và ai sinh <code>need_lp</code> khi chỉ có SĐT? Đã đọc ở <code>ams-sr-18-1</code> (AD-14): một dòng mẫu hai nhánh (regex <code>|</code>) thoả «ít nhất một»; các dòng cùng <code>field</code> đòi đủ mọi dòng; mẫu viết không dấu vì chạy trên chữ đã gấp. <code>ams-sr-01-1</code> chỉ khai bốn dòng đòi đủ, không có ví dụ «ít nhất một». Chưa kiểm: mẫu SĐT cụ thể; nếu dòng mẫu nhận cả SĐT thì cổng W1 cho qua ticket chỉ có SĐT và workflow tự ra <code>need_lp</code> xin mã LP; nếu dòng chỉ nhận mã LP thì cổng chặn, nhưng thẻ không phân biệt «thiếu cả hai» với «chỉ có SĐT».</td><td>Mở. Tạm hiểu: dòng hai nhánh (cơ chế có sẵn theo AD-14), workflow ra <code>need_lp</code> khi không có mã LP duy nhất (code 2.0.3 đã hiện thực). Cần kiểm trên code pack W1 trước khi viết Design.</td><td>—</td></tr>
+      <tr><td>OQ-11</td><td>Ticket thật VADS-33507 («Hỗ trợ ẩn/xóa thông tin do KH … đã mất») không chứa từ khoá nào của sheet nên không route về SR-01.2. Có thêm cụm ngoài sheet như «ẩn/xoá thông tin», «khách đã mất» vào <code>ams_use_case_keywords</code> cho SR-01.2 không? Tiền lệ SR-18.1 (bản 6): chỉ thêm cụm của sheet, không thêm cụm ngoài sheet để ép route.</td><td></td><td></td></tr>
+      <tr><td>OQ-12</td><td>Mô tả lỗi có bắt buộc không, và cổng kiểm thế nào cho form h3 của VADS?</td><td><b>B đã chốt &amp; hiện thực (2026-12-07).</b> Chỉ chặn khi ô Mô tả để trống (giống <code>SR-02.1-VAC</code> / <code>SR-02.2-VAC</code>), mở rộng nhận cả form <code>h3.</code> (<code>|h3. +_*Mô tả lỗi (Actual)*_+|…|</code>, <code>|h3. _*Mô tả lỗi*_|…|</code>), bảng wiki <code>||*Mô tả*|…|</code>, form cũ và free-text. Thêm dòng <code>description</code> vào <code>ams_required_fields</code> 1.12.3 và nâng <code>wf_ams_sr_01_2</code> 2.1.1.</td><td>2026-12-07</td></tr>
+      <tr><td>OQ-13</td><td>W1-02 gắn Assignee = Monitor ở lượt <code>pl_classify_only</code> cho <code>already_inactive</code> / <code>no_customer</code> có đúng ý AMS không? Hệ quả đọc code (AD-9), chưa chạy thật.</td><td>Mở, chờ AMS xác nhận.</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Spec anh em <code>docs/specs/ams-sr-01-1.html</code>; mẫu chuẩn <code>docs/specs/ams-sr-15-1.html</code>, <code>docs/specs/ams-sr-13-1.html</code>, <code>docs/specs/ams-sr-18-1.html</code></li>
+      <li><code>docs/specs/_tools/dwf-tool-bindings.json</code> (khoá <code>SR-01.2#4</code>); <code>contracts/naming-map.json</code></li>
+      <li>aegis (<code>origin/main</code>): <code>kong-routes/apis/vac-rsa-be-v2-health</code> (tool <code>getVaccinePersonByLcvId</code>), khai báo tool Jira trong <code>tools.yaml</code></li>
+      <li>Ticket mẫu: VADS-33507 (inactive, đã đọc), VADS-33506 và VADS-33499 (TCQG, đã đọc)</li>
+      <li>Luật: <code>.kiro/steering/rules.md</code> (G1, G4, P1, P8)</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p class="muted">Append-only: mỗi lượt review thêm một mục <code>Pass N — YYYY-MM-DD</code>, không ghi đè.</p>
+    <h3>Pass 1 — 2026-12-05</h3>
+    <p>Verdict: <b>NEEDS_CHANGES</b>. 0 P0, 2 P1, 5 P2, 2 P3. Cách sửa:</p>
+    <table>
+      <tr><th>Mức</th><th>Phát hiện</th><th>Cách sửa</th></tr>
+      <tr><td>P1</td><td>Ticket chỉ có SĐT: không ai hỏi lại Requester.</td><td>Kết luận mới <code>need_lp</code>: 0 lần tra RSA, một thẻ W1-02 xin một mã LP (AD-10).</td></tr>
+      <tr><td>P1</td><td>Regex SĐT khớp ngày giờ nên ticket thiếu mã vẫn qua cổng.</td><td>Nhánh SĐT chỉ cho khoảng trắng làm phân tách (AD-11; <code>ams_required_fields</code> 1.12.1).</td></tr>
+      <tr><td>P2</td><td>Mô tả lỗi viết như đã kiểm.</td><td>Bỏ câu khẳng định khỏi chữ hiển thị; ghi OQ-12.</td></tr>
+      <tr><td>P2</td><td>R-8 lệch về PL.</td><td>B chốt phương án B (AD-9; R-8; bảng điểm lệch).</td></tr>
+      <tr><td>P2</td><td>Từ khoá quá rộng.</td><td>«vô hiệu hóa», «ngừng hoạt động» đòi ngữ cảnh khách; sửa <code>none_of</code> SR-18.1 (AD-12; <code>ams_use_case_keywords</code> 1.33.1).</td></tr>
+      <tr><td>P2</td><td>Họ tên kéo cả câu.</td><td>Quy tắc 1–6 từ viết hoa, loại ký tự đánh dấu Jira (AD-13).</td></tr>
+      <tr><td>P2</td><td>Spec và tracker chưa đồng bộ với code.</td><td>Cập nhật spec (Draft 6) trong cùng đợt.</td></tr>
+      <tr><td>P3</td><td>Pack áp delta tay.</td><td>Chấp nhận: có test ràng buộc fragment ⇄ pack.</td></tr>
+      <tr><td>P3</td><td>Cảnh báo CRLF ở golden.</td><td>Chấp nhận.</td></tr>
+    </table>
+    <p>Review lần 2 đang làm.</p>
+    <h3>Pass 2 — 2026-12-05</h3>
+    <p>Verdict: <b>NEEDS_CHANGES</b> (chỉ vì F1). 0 P0, 0 P1. Xác nhận 6 mục sửa của Pass 1 đều ✅ (<code>need_lp</code>, regex SĐT, PL phương án B, từ khoá, regex họ tên, chữ mô tả lỗi); fragment == pack W5 ngoài 4 input widen.</p>
+    <table>
+      <tr><th>Mức</th><th>Phát hiện</th><th>Cách xử lý</th></tr>
+      <tr><td>P2</td><td>F1: R-2 (b) và tiêu chí (2) đòi mô tả lỗi bắt buộc nhưng cổng không kiểm; T-2 ghi ✅ R-2; Draft 6 ghi «không đổi phạm vi».</td><td>Đã sửa spec: phần mô tả lỗi ⏸ hoãn theo OQ-12, cần B ký; T-2 và dòng Draft 6 sửa theo.</td></tr>
+      <tr><td>P3</td><td>F2: chữ <code>need_info</code> cũ ở nơi verdict thật là <code>need_lp</code>.</td><td>Đã sửa chữ: AD-6, R-13, OQ-8, <code>_comment</code> hai pack W1, comment test.</td></tr>
+      <tr><td>P3</td><td>F3: nhánh SĐT khớp ngày giờ viết cách bằng khoảng trắng.</td><td>Chấp nhận, ghi hạn chế AD-11.</td></tr>
+      <tr><td>P3</td><td>F4: từ khoá route nhầm khi câu có từ ngữ cảnh rộng.</td><td>Chấp nhận, ghi ví dụ vào hạn chế AD-12.</td></tr>
+      <tr><td>P3</td><td>F5: thư mục rác <code>tmp*</code> ở gốc repo.</td><td>Đã tự mất.</td></tr>
+      <tr><td>P3</td><td>F6: đã có trong AD-13.</td><td>Chấp nhận, không làm.</td></tr>
+    </table>
+  </section>
+
+</div>
+</body>
+</html>

@@ -4,7 +4,7 @@
   "_comment": [
     "aegis vac-person-lookup (kong-routes/apis/vac-rsa-be-v2-health, aegis MRs !463 and !477, merged into aegis main; !477 = merge commit 510416c4, 2026-12-03): ONE tool used here, getVaccinePersonByLcvId(lcvId), upstream RSA VAC GET /api/v1/customers/lcvid/{lcvId}. Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant lc ⇒ the call carries the caller's own SSO token (SR-18.1: the ticket Monitor's, item_actor_sso). Read only (L0). dataClass pii (person keys of a vaccination customer).",
     "output_schema = the aegis response.select on main (aegis MR !477, merge commit 510416c4, 2026-12-03): {personId:data.id,lcvId:data.lcvId,customerId:data.customerId,isHost:data.isHost,isActive:data.isActive,lastSyncTcqg:data.lastSyncTcqg,nationalVaccineCode:data.nationalVaccineCode} = exactly these 7 keys (a test pins them). nationalVaccineCode is the code Bước 4.1 of spec ams-sr-18-1 compares with the ticket. The field name was checked in Swagger CI (GetPersonWithPersonAddressByLcvIdRes) and in Catalyst by the aegis crew. NOT yet called with a real employee token: verified_against stays null until the live check (spec ams-sr-18-1 T-8). Every field optional and nullable (GJSON multipath omits a missing field).",
-    "SYNTHETIC (PII-free), keyed by lcvId (the default answer is a complete person, like vac-order-read): LP900000000000000002 a person whose TCQG code is 790000000000001 (matches a ticket carrying both); LP900000000000000003 a person whose TCQG code is 790000000000099 (a ticket writing 790000000000003 mismatches); LP900000000000000004 a person with no TCQG code on RSA (nationalVaccineCode null: the workflow cannot compare); LP900000000000000008 not found (aegis: an empty or error answer means no person with this code; here the empty one, {}); LP900000000000000009 an upstream failure (500)."
+    "SYNTHETIC (PII-free), keyed by lcvId (the default answer is a complete person, like vac-order-read): LP900000000000000002 a person whose TCQG code is 790000000000001 (matches a ticket carrying both); LP900000000000000003 a person whose TCQG code is 790000000000099 (a ticket writing 790000000000003 mismatches); LP900000000000000004 a person with no TCQG code on RSA (nationalVaccineCode null: the workflow cannot compare); LP900000000000000008 not found (the REAL aegis answer, #2739: a tool error `call failed, status: 404` carrying the business code VaccineFamilyManagement:00404); LP900000000000000010 not found as an EMPTY answer ({}); LP900000000000000009 an upstream failure (500). LP900000000000000011 a person who is already inactive (isActive false; spec ams-sr-01-2, #2746)."
   ],
   "wire": {
     "mcp_path": "/mcp/vac-person-lookup",
@@ -37,6 +37,9 @@
         "type": "object",
         "required": [],
         "additionalProperties": false,
+        "x-agentos-absent-on": [
+          404
+        ],
         "properties": {
           "personId": {
             "type": [
@@ -122,7 +125,19 @@
           "lastSyncTcqg": null,
           "nationalVaccineCode": null
         },
-        "LP900000000000000008": {},
+        "LP900000000000000008": {
+          "$tool_error": "call failed, status: 404, response: {\"coreUrl\":\"http://vaccine-family.mock/api/v1/customers/lcvid/LP900000000000000008\",\"status\":404,\"error\":{\"code\":\"VaccineFamilyManagement:00404\",\"message\":\"Not found\"}}"
+        },
+        "LP900000000000000010": {},
+        "LP900000000000000011": {
+          "personId": "p-0011",
+          "lcvId": "LP900000000000000011",
+          "customerId": "c-0011",
+          "isHost": true,
+          "isActive": false,
+          "lastSyncTcqg": null,
+          "nationalVaccineCode": "790000000000011"
+        },
         "LP900000000000000009": {
           "$tool_error": "call failed, status: 500, response: {\"status\":500,\"error\":\"Internal Server Error\"}"
         }

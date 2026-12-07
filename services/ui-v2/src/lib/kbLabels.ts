@@ -415,6 +415,8 @@ export const WARNING_KIND_LABELS: Record<string, { text: string; hint: string; s
   expiring_soon: translatedTable({ text: KBL.warnTextExpiringSoon, hint: KBL.warnHintExpiringSoon, since: KBL.warnSinceExpiringSoon }),
   // v2 R-32.
   faq_over_sla: translatedTable({ text: KBL.warnTextFaqOverSla, hint: KBL.warnHintFaqOverSla, since: KBL.warnSinceFaqOverSla }),
+  // #2737 R-7 — quyền xem có nhóm / vai trò không có trong danh bạ (`since` luôn null ⇒ "—").
+  audience_unmatched: translatedTable({ text: KBL.warnTextAudienceUnmatched, hint: KBL.warnHintAudienceUnmatched, since: KBL.warnSinceAudienceUnmatched }),
 };
 
 export function warningKindLabel(kind: string): { text: string; hint: string; since: string } {

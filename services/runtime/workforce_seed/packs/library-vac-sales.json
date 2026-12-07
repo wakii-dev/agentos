@@ -1,6 +1,6 @@
 {
   "pack_id": "library-vac-sales",
-  "pack_version": "1.3.0",
+  "pack_version": "1.4.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for the Long Châu vaccination (RSA VAC) sales reads served by aegis (spec ams-inc-11-1-aegis T-2; aegis MR !154, kong-routes/apis/vac-rsa-be-v2): vac-order-read (getVaccineOrderByTicket — the order of an examination ticket: status, amounts, its payment codes, payment methods, vaccine lines) and vac-order-check-read (getVaccineOrderCheck — the order by its code alone: who created / collected / completed it and when, employee codes per step; SR-02.1 VAC, aegis !220); vac-person-lookup (getVaccinePersonByLcvId — RSA Vaccine person lookup by LCV code, aegis MR !463: personId, lcvId, customerId, isHost, isActive, lastSyncTcqg, plus nationalVaccineCode which a follow-up aegis MR adds to the select; no name / phone / birthday / ID card / address / guardian; SR-18.1, spec ams-sr-18-1 R-12; PII class, a workflow using it declares customer_personal_data). The payment side of a payment code is mcp_lc_payment_read_get_payment_history@1.1.0 of library-lc, not redefined here. SR-02.2 VAC (#2087): vac-promotion-read (getVaccinePromotionByCode — the CURRENT configuration of a vaccine promotion by its code: dates, hours, shops, inputs / outputs; aegis vac-promotion-service).",
@@ -543,6 +543,89 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:vac-person-lookup.getVaccinePersonByLcvId"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_vac_person_lookup_by_phone_get_vaccine_person_by_phone",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "vac-person-lookup-by-phone",
+      "tools": [
+        "getVaccinePersonByPhone"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "mobile_phone",
+          "description": "Số điện thoại di động của khách trên ticket (10 chữ số bắt đầu bằng 0, không dấu cách)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_vac_person_lookup_by_phone_get_vaccine_person_by_phone",
+        "name": "Tra khách tiêm chủng Long Châu theo SĐT (aegis)",
+        "skill_type": "fetch",
+        "mission": "Tra khách hàng tiêm chủng Long Châu (RSA VAC) theo số điện thoại di động (10 chữ số, bắt đầu bằng 0) qua aegis (vac-person-lookup-by-phone, getVaccinePersonByPhone). Trả khoá người (personId), mã LCV (lcvId), customerId, cờ chủ hộ (isHost), mã TCQG (nationalVaccineCode), số thành viên gia đình (familyCount) và danh sách khoá thành viên (members) — chỉ đọc; không có tên, số điện thoại, ngày sinh, số giấy tờ, địa chỉ hay người giám hộ. Không tìm thấy khách với SĐT này ⇒ kết quả rỗng hoặc lỗi 404: mọi trường có thể vắng, nơi dùng phải đọc bằng ${ref?}.",
+        "inputs": [
+          {
+            "name": "mobile_phone",
+            "type": "string",
+            "required": true,
+            "description": "Số điện thoại di động của khách trên ticket (10 chữ số bắt đầu bằng 0, không dấu cách)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "personId",
+            "type": "string"
+          },
+          {
+            "name": "lcvId",
+            "type": "string"
+          },
+          {
+            "name": "customerId",
+            "type": "string"
+          },
+          {
+            "name": "isHost",
+            "type": "boolean"
+          },
+          {
+            "name": "nationalVaccineCode",
+            "type": "string"
+          },
+          {
+            "name": "familyCount",
+            "type": "number"
+          },
+          {
+            "name": "members",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_vaccine_person_by_phone",
+            "kind": "fetch",
+            "description": "Tra khách hàng tiêm chủng Long Châu (RSA VAC) theo số điện thoại di động (10 chữ số, bắt đầu bằng 0) qua aegis (vac-person-lookup-by-phone, getVaccinePersonByPhone). Trả khoá người (personId), mã LCV (lcvId), customerId, cờ chủ hộ (isHost), mã TCQG (nationalVaccineCode), số thành viên gia đình (familyCount) và danh sách khoá thành viên (members) — chỉ đọc; không có tên, số điện thoại, ngày sinh, số giấy tờ, địa chỉ hay người giám hộ. Không tìm thấy khách với SĐT này ⇒ kết quả rỗng hoặc lỗi 404: mọi trường có thể vắng, nơi dùng phải đọc bằng ${ref?}.",
+            "params": {
+              "source": "mcp",
+              "server": "vac-person-lookup-by-phone",
+              "tool": "getVaccinePersonByPhone",
+              "idempotency": "none",
+              "arguments": {
+                "mobilePhone": "${mobile_phone}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:vac-person-lookup-by-phone.getVaccinePersonByPhone"
         }
       }
     }

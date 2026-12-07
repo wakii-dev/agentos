@@ -150,6 +150,9 @@ def world(monkeypatch):
         return state["person"]
 
     monkeypatch.setattr(policy, "current_policy", current)
+    monkeypatch.setattr(policy, "initiator_may_decide", lambda *a, **k: False)
+    from services.runtime.tools import mcp_credentials_resolve
+    monkeypatch.setattr(mcp_credentials_resolve, "usage_strategies", lambda *a, **k: {})
     monkeypatch.setattr(rules, "_parent_rule", lambda *a, **k: state["parent"])
     monkeypatch.setattr(rules, "_approver_pat_servers", lambda conn, **k: state["pat_servers"])
     monkeypatch.setattr(rules, "_person_refusal", person)

@@ -58,11 +58,11 @@ NEW_GOLDENS_2587 = (
     "no_conclusion_reopen_dev_old_kept_2587",
 )
 EXPECTED_FINGERPRINTS = {
-    "s05_approval": "14bf68bcc7a4b3be0163463d17b92e761108904620c03e9a53c6fcdfe7163307",
-    "s05h_chat_approval": "6abab7cbcbe8ead17b199e82ab6fcecfb5ab2c23feeee7b668288517943fcd06",
-    "s05t_confirm_approval": "402b620b90fce4339500256509b5a04082470cde77d66358541d369961caeea0",
-    "s05a_assign_approval": "a2464fbd0f6477bf99256e262a04816d6ab58cfa9fce4f5b27b725c98c72d46e",
-    "s05c_conclusion_approval": "6ba90f7cb6b4c6c3e752a627c4ef4f6087381cebfa70241b81c66e1411c35bd3",  # #2704: summary + proof_note, on_reject + ask
+    "s05_approval": "f610d67b76458c5856ef66190c4d66cd7904c16e6bed08c121791fc881d20c54",
+    "s05h_chat_approval": "69f6a303e84b98daff4bacbfe07eb5ba2237deabb45d2368dc92cf1e8b27b239",
+    "s05t_confirm_approval": "7c319a52c9eac315a26c6f0d6e0a2e6201150ae7eac15aaffd46b95f9447d456",
+    "s05a_assign_approval": "9269b2610e308f2f2113b9926ab966034c3248e0d6e9fe2fca4f3766d199a6c8",
+    "s05c_conclusion_approval": "8b0af491fa3a0aa7733e30ec5ac9ba1dbe54f77a539dbfca4c411286af2376f6",  # #2704: summary + proof_note, on_reject + ask
 }
 
 
@@ -476,7 +476,7 @@ def test_governance_invariants_fingerprints_preview_and_pack_lint():
     assert got_fps == EXPECTED_FINGERPRINTS
     assert steps["s05cx_jira_get_issue"]["skill_ref"] == {"skill_id": "mcp_jira_jira_get_issue", "version": "1.0.3"}
     assert defn["mcp_server_strategies"] == {"jira-files-write": "item_actor_pat", "jira-write": "item_actor_pat"}
-    assert _w1_02(pack)["version"] == json.loads(OVERLAY_PATH.read_text("utf-8"))["workflows"]["wf_ams_w1_02"]["version"] == "1.57.1"
+    assert _w1_02(pack)["version"] == json.loads(OVERLAY_PATH.read_text("utf-8"))["workflows"]["wf_ams_w1_02"]["version"] == "1.58.1"
 
     # All 90 expressions (#2589: +2 s04e, +2 s05cz) pass check_expr(strict_vocabulary=True) and stay <= 4000 chars
     total = 0

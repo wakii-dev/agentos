@@ -26,12 +26,14 @@ TEAM = "44KB27KZ38"
 BUNDLES = {"ci": "vn.frt.raicowork.ci", "prod": "vn.frt.raicowork"}
 UUID = "11111111-2222-3333-4444-555555555555"
 MATCH_PW = "match-pass-not-printed"
+KC_PW = "keychain-pass-not-printed"
 
 # `security cms -D -i <file>` prints the file (profiles are written as plain plists).
 STUB_SECURITY = r'''#!/usr/bin/env bash
 echo "security $*" >> "$STUB_DIR/security.log"
 case "$1" in
   cms) shift; while [ $# -gt 0 ]; do [ "$1" = -i ] && { cat "$2"; exit $?; }; shift; done; exit 1 ;;
+  unlock-keychain) exit "${STUB_UNLOCK_RC:-0}" ;;
 esac
 '''
 
@@ -54,7 +56,7 @@ esac
 '''
 # npm: records whether the match password was in its environment (install scripts and the front-end build run here).
 STUB_NPM = r'''#!/usr/bin/env bash
-echo "npm $* secrets=${MATCH_PASSWORD:+match}" >> "$STUB_DIR/npm.log"
+echo "npm $* secrets=${MATCH_PASSWORD:+match}${COWORK_BUILD_KEYCHAIN_PASSWORD:+keychain}${MATCH_KEYCHAIN_PASSWORD:+keychain}" >> "$STUB_DIR/npm.log"
 '''
 # unzip -q <zip> -d <dir> (the CI image has no unzip; macOS has /usr/bin/unzip).
 STUB_UNZIP = r'''#!/usr/bin/env python3
@@ -63,14 +65,22 @@ a = sys.argv[1:]
 zipfile.ZipFile(next(x for x in a if not x.startswith("-") and x != a[a.index("-d") + 1])).extractall(a[a.index("-d") + 1])
 '''
 STUB_OK = '#!/usr/bin/env bash\necho "$(basename "$0") $*" >> "$STUB_DIR/calls.log"\nexit 0\n'
-STUB_CODESIGN = '#!/usr/bin/env bash\necho "codesign $*" >> "$STUB_DIR/calls.log"\nexit "${STUB_CODESIGN_RC:-0}"\n'
+# codesign: the pre-build probe (--keychain) fails with STUB_PROBE_RC, the .ipa check (--verify) with STUB_CODESIGN_RC.
+STUB_CODESIGN = r'''#!/usr/bin/env bash
+echo "codesign $*" >> "$STUB_DIR/calls.log"
+case " $* " in
+  *" --keychain "*) exit "${STUB_PROBE_RC:-0}" ;;
+  *" --verify "*) exit "${STUB_CODESIGN_RC:-0}" ;;
+esac
+'''
 
 # fastlane match (read only): installs $STUB_DIR/match-profile.plist (if any) under a random name, like match.
 STUB_FASTLANE = r'''#!/usr/bin/env python3
 import json, os, shutil, sys
 d = os.environ["STUB_DIR"]
 open(d + "/fastlane.log", "a").write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(),
-     "match_password": os.environ.get("MATCH_PASSWORD")}) + "\n")
+     "match_password": os.environ.get("MATCH_PASSWORD"),
+     "keychain_password": os.environ.get("MATCH_KEYCHAIN_PASSWORD")}) + "\n")
 if os.environ.get("STUB_MATCH_RC"):
     sys.exit(int(os.environ["STUB_MATCH_RC"]))
 src = d + "/match-profile.plist"
@@ -108,7 +118,8 @@ a = sys.argv[1:]
 d = os.environ["STUB_DIR"]
 apple = os.path.join(os.environ["TAURI_DIR"], "gen", "apple")
 env = {k: os.environ.get(k) for k in ("IOS_CERTIFICATE", "IOS_CERTIFICATE_PASSWORD", "IOS_MOBILE_PROVISION",
-       "COWORK_RELEASE_CHANNEL", "TAURI_COWORK_RELEASE_CHANNEL", "APPLE_DEVELOPMENT_TEAM", "MATCH_PASSWORD")}
+       "COWORK_RELEASE_CHANNEL", "TAURI_COWORK_RELEASE_CHANNEL", "APPLE_DEVELOPMENT_TEAM", "MATCH_PASSWORD",
+       "COWORK_BUILD_KEYCHAIN_PASSWORD", "MATCH_KEYCHAIN_PASSWORD")}
 env["PATH0"] = os.environ["PATH"].split(":")[0]
 cfg = json.load(open(a[a.index("--config") + 1])) if "--config" in a else None
 rec = {"argv": a, "env": env, "config": cfg}
@@ -164,6 +175,9 @@ class Env:
             p.write_text(body)
             p.chmod(0o755)
         self.out = self.repo / "out"
+        self.keychain = self.stub / "Library/Keychains/build.keychain-db"
+        self.keychain.parent.mkdir(parents=True)
+        self.keychain.write_bytes(b"kc")
         self.use_channel("ci")
 
     @property
@@ -198,6 +212,8 @@ class Env:
              "COWORK_TOOLS_DIR": str(self.stub / "no-tools")}
         if creds:
             e["MATCH_PASSWORD"] = MATCH_PW
+            e["COWORK_BUILD_KEYCHAIN_PASSWORD"] = KC_PW
+            e["COWORK_BUILD_KEYCHAIN"] = str(self.keychain)
         e.update(env or {})
         return subprocess.run(["bash", str(self.repo / SCRIPT), *args], cwd=self.repo, env=e,
                               capture_output=True, text=True)
@@ -236,6 +252,9 @@ def test_build_signs_with_match_and_writes_the_ipa(env: Env, channel: str) -> No
         assert a[a.index(flag) + 1] == val, flag
     assert a[a.index("--git_url") + 1].endswith("/mobile-team/devops/fastlane/certificates.git")
     assert m["match_password"] == MATCH_PW and not m["cwd"].startswith(str(env.repo / "apps"))
+    # #2745: match imports into the build keychain, its password by environment only.
+    assert a[a.index("--keychain_name") + 1] == str(env.keychain) and m["keychain_password"] == KC_PW
+    assert not any(KC_PW in x or MATCH_PW in x for x in a)
     init, build = env.log("npx.log")
     assert init["argv"][:3] == ["tauri", "ios", "init"] and "--skip-targets-install" in init["argv"]
     assert build["argv"][:3] == ["tauri", "ios", "build"] and "--build-number" not in build["argv"]
@@ -247,16 +266,24 @@ def test_build_signs_with_match_and_writes_the_ipa(env: Env, channel: str) -> No
     assert "CODE_SIGN_STYLE = Manual;" in pbx and 'CODE_SIGN_IDENTITY = "iPhone Distribution";' in pbx
     assert f'PROVISIONING_PROFILE_SPECIFIER = "{name}";' in pbx
     assert '"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Distribution";' in pbx
+    assert f'OTHER_CODE_SIGN_FLAGS = "--keychain {env.keychain}";' in pbx
     assert build["export_options"] == {"method": "enterprise", "signingStyle": "manual",
                                        "signingCertificate": "iPhone Distribution", "teamID": TEAM,
                                        "provisioningProfiles": {bundle: name}}
     # No tauri env signing (no temporary keychain), no match password past match.
     for call in (init, build):
         assert all(call["env"][k] is None for k in ("IOS_CERTIFICATE", "IOS_CERTIFICATE_PASSWORD",
-                                                    "IOS_MOBILE_PROVISION", "MATCH_PASSWORD")), call["env"]
+                                                    "IOS_MOBILE_PROVISION", "MATCH_PASSWORD",
+                                                    "COWORK_BUILD_KEYCHAIN_PASSWORD", "MATCH_KEYCHAIN_PASSWORD")), call["env"]
     assert build["env"]["PATH0"] == str(env.stub / "toolchain/bin")
     assert build["env"]["TAURI_COWORK_RELEASE_CHANNEL"] == channel == build["env"]["COWORK_RELEASE_CHANNEL"]
-    assert MATCH_PW not in out(r)
+    assert MATCH_PW not in out(r) and KC_PW not in out(r)
+    # Unlocked before match, then a codesign probe from that keychain alone, all before the long build.
+    sec = (env.stub / "security.log").read_text().splitlines()
+    assert any(ln.startswith("security unlock-keychain -p ") and ln.endswith(str(env.keychain)) for ln in sec)
+    calls = (env.stub / "calls.log").read_text().splitlines()
+    assert any(ln.startswith("codesign --force --sign iPhone Distribution --keychain " + str(env.keychain))
+               for ln in calls)
     npm = (env.stub / "npm.log").read_text().splitlines()
     assert npm and all(ln.endswith("secrets=") for ln in npm), npm
     assert any(ln.startswith("npm run build") for ln in npm)
@@ -404,3 +431,40 @@ def test_cleanup_passes_on_a_clean_workspace(env: Env) -> None:
     r = env.run("--cleanup", creds=False)
     assert r.returncode == 0 and "no secret file left" in out(r), out(r)
     assert os.path.exists(env.repo / SCRIPT)
+
+
+# ── #2745: sign from the build keychain, never the login keychain ──────────────────────────────────
+
+
+def test_keychain_password_missing_stops_before_anything(env: Env) -> None:
+    # Red if the build runs without the keychain password (it would fall back to the login keychain).
+    r = env.run("--channel", "ci", env={"COWORK_BUILD_KEYCHAIN_PASSWORD": ""})
+    assert r.returncode != 0 and "keychain_password_missing" in out(r)
+    assert env.log("fastlane.log") == [] and env.log("npx.log") == []
+
+
+def test_login_keychain_is_refused(env: Env) -> None:
+    # Red if the login keychain (locked with the session: errSecInternalComponent) can be chosen.
+    login = env.stub / "Library/Keychains/login.keychain-db"
+    login.write_bytes(b"kc")
+    r = env.run("--channel", "ci", env={"COWORK_BUILD_KEYCHAIN": str(login)})
+    assert r.returncode != 0 and "keychain_login_refused" in out(r) and env.log("fastlane.log") == []
+
+
+def test_missing_build_keychain_is_named(env: Env) -> None:
+    env.keychain.unlink()
+    r = env.run("--channel", "ci")
+    assert r.returncode != 0 and "keychain_missing" in out(r) and env.log("fastlane.log") == []
+
+
+def test_unlock_failure_is_named_and_stops_before_match(env: Env) -> None:
+    r = env.run("--channel", "ci", env={"STUB_UNLOCK_RC": "51"})
+    assert r.returncode != 0 and "keychain_unlock_failed" in out(r)
+    assert env.log("fastlane.log") == [] and KC_PW not in out(r)
+
+
+def test_sign_probe_failure_stops_before_the_build(env: Env) -> None:
+    # Red if a keychain that cannot sign is found only by xcodebuild, after the long build.
+    r = env.run("--channel", "ci", env={"STUB_PROBE_RC": "1"})
+    assert r.returncode != 0 and "keychain_sign_probe_failed" in out(r)
+    assert env.log("npx.log") == []

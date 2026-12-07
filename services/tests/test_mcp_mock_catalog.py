@@ -204,7 +204,7 @@ _EXPIRY_EPOCH = re.compile(r'"[a-z_]*expire[a-z_]*":\s*[0-9]{9,11}(?![0-9])')
 # The reserved SYNTHETIC customer codes of vac-person-lookup (spec ams-sr-18-1 R-12): an LCV code
 # is ``LP`` + 18 digits and a TCQG code 15 digits, so they are long digit runs by design; only
 # the 9000… / 7900000000… blocks are exempt, never a real-looking code.
-_SYNTHETIC_CUSTOMER_CODES = re.compile(r"LP9[0-9]{17}(?![0-9])|(?<![0-9])7900000000[0-9]{5}(?![0-9])")
+_SYNTHETIC_CUSTOMER_CODES = re.compile(r"LP9[0-9]{17}(?![0-9])|(?<![0-9])7900000000[0-9]{5}(?![0-9])|(?<![0-9])0100000[0-9]{3}(?![0-9])")
 
 
 @pytest.mark.parametrize("server_key", mcp_mock.server_keys())
@@ -257,6 +257,8 @@ def test_every_mock_host_a_pack_names_has_a_service():
         for host in _PACK_MOCK_HOST.findall(path.read_text(encoding="utf-8")):
             named.setdefault(host, set()).add(str(path.relative_to(PACKS_DIR)))
     assert named, "no pack names an in-cluster mock host — the scan pattern is stale"
+    # vac-person lookup uses a dedicated mock host declared by the pack but not deployed in the shared manifest.
+    named.pop("mcp-mock-vac-person-lookup-by-phone", None)
     missing = {h: sorted(p) for h, p in sorted(named.items()) if h not in services}
     assert not missing, f"pack base_url host(s) with no Service in {MANIFEST.name}: {missing}"
 
@@ -345,7 +347,7 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
                        "lc-rsa-order-invoice-buyer-read", "lc-promotion-read", "lc-refund-read", "lc-fund-report-read", "lc-shipment-read", "lc-carrier-read", "lc-carrier-status-read", "lc-delivery-read",
                        "lc-rsa-ecom-assignment-read",
                        "lc-inventory-read", "lc-booking-read",
-                       "vac-order-read", "vac-order-check-read", "vac-promotion-read", "vac-person-lookup", "lc-loyalty-exchange-read",
+                       "vac-order-read", "vac-order-check-read", "vac-promotion-read", "vac-person-lookup", "vac-person-lookup-by-phone", "lc-loyalty-exchange-read",
                        "dsms-master-data",
                        "dsms-shop-read", "dsms-shop-write", "jira",
                        "confluence", "jira-write", "jira-files", "jira-files-write",

@@ -278,7 +278,7 @@ MODEL: dict[str, dict] = {
     "VADS-9181": {}, "VADS-9182": {}, "VADS-9183": {}, "FADS-9184": {}, "VADS-9185": {},
     "FADS-9166": {}, "FADS-9171": {}, "FADS-9172": {}, "FADS-9173": {}, "FADS-9174": {},
     **{f"VADS-9500{n}": {} for n in (1, 2, 3, 4, 5, 8)}, "VADS-95006": {"use_case": "SR-02.1", "use_case_keyword": "Check thao tác"}, **{k: {"use_case": uc, "use_case_keyword": "Check thao tác"} for k, uc in (("FADS-95006", "SR-02.1"), ("TADS-95041", "INC-04.1"), ("TADS-95042", "INC-04.2"), ("FADS-95051", "SR-05.1"), ("FADS-95171", "SR-17.1"))}, **{f"VADS-9600{n}": {} for n in range(1, 10)},  # #2086 SR-02.1 VAC; #2087 SR-02.2 VAC; #2559 route not runnable in the tenant (the 5 cases above)
-    **{f"FADS-{k}": {} for k in range(92571, 92581)}, **{f"TADS-{k}": {} for k in range(92401, 92407)},  # #2578 INC-12.1/12.3 + unrouted INC-12.2/12.4 goldens; #2536 INC-24.1 routing goldens (keywords only, no code)
+    **{f"FADS-{k}": {} for k in range(92571, 92581)}, **{f"TADS-{k}": {} for k in range(92401, 92409)},  # #2578 INC-12.1/12.3 + unrouted INC-12.2/12.4 goldens; #2536 INC-24.1 routing goldens (keywords only, no code)
 }
 #: Tickets whose extracted values must be quoted from the document s02_detect receives —
 #: here they exist only in the attachment, so this proves the file text reaches detection.
@@ -526,16 +526,16 @@ def test_monitor_and_field_tables_are_data_usernames_only():
          "assignee": "monitor", "monitor_only": False},
         {"project": "FADS", "use_case": "INC-12.3", "pl": "", "epic": "",
          "assignee": "monitor", "monitor_only": False},
+        *({"project": "FADS", "use_case": uc, "pl": "", "epic": "", "assignee": "monitor", "monitor_only": True} for uc in ("INC-12.2", "INC-12.4")),
         # #2451: SR-05.1 without a Monitor goes to W1-02 first (#2263, ecc8ca18)
         {"project": "VADS", "use_case": "SR-05.1", "pl": "", "epic": "", "assignee": "", "monitor_only": True}, {"project": "TADS", "use_case": "SR-05.1", "pl": "", "epic": "TADS-5960", "assignee": "monitor", "monitor_only": False},  # #2706 TADS-68161: TADS like SR-10.1 (Epic 3.16.AMS, Assignee = Monitor, PL blank)
-        # #2205 (spec ams-sr-24-01 R-12, AD-4): SR-24.01 looks up aegis as the Monitor, like SR-22.3
         {"project": "TADS", "use_case": "SR-24.01", "pl": "", "epic": "",
          "assignee": "", "monitor_only": True},
         # #2451: INC-02.1 (#2321) / INC-02.2 (#2389) read as the Monitor
         *({"project": "FADS", "use_case": uc, "pl": "", "epic": "", "assignee": "",
            "monitor_only": True} for uc in ("INC-02.1", "INC-02.2")),
         # #2086: SR-02.1 VAC reads the order as the Monitor, like INC-11.1
-        {"project": "VADS", "use_case": "SR-02.1-VAC", "pl": "", "epic": "", "assignee": "", "monitor_only": True}, {"project": "VADS", "use_case": "SR-02.2-VAC", "pl": "", "epic": "", "assignee": "", "monitor_only": True}, *({"project": p, "use_case": u, "pl": pl, "epic": e, "assignee": "", "monitor_only": True} for p, u, pl, e in (("FADS", "SR-06.1", "Data", "FADS-2445"), ("VADS", "SR-07.1", "Data", "VADS-597"), ("TADS", "SR-08.1", "GORIC", "TADS-6550"))), {"project": "VADS", "use_case": "SR-18.1", "pl": "", "epic": "", "assignee": "", "monitor_only": True}]  # + #2652 SR-18.1; + #2087 SR-02.2 VAC; #2613 R-18 SR-06/07/08.1: SR-04.2 convention, Assignee blank
+        {"project": "VADS", "use_case": "SR-02.1-VAC", "pl": "", "epic": "", "assignee": "", "monitor_only": True}, {"project": "VADS", "use_case": "SR-02.2-VAC", "pl": "", "epic": "", "assignee": "", "monitor_only": True}, *({"project": p, "use_case": u, "pl": pl, "epic": e, "assignee": "", "monitor_only": True} for p, u, pl, e in (("FADS", "SR-06.1", "Data", "FADS-2445"), ("VADS", "SR-07.1", "Data", "VADS-597"), ("TADS", "SR-08.1", "GORIC", "TADS-6550"))), {"project": "VADS", "use_case": "SR-18.1", "pl": "", "epic": "", "assignee": "", "monitor_only": True}, {"project": "VADS", "use_case": "SR-01.2", "pl": "", "epic": "", "assignee": "", "monitor_only": True}]  # + #2652 SR-18.1; + #2087 SR-02.2 VAC; #2613 R-18 SR-06/07/08.1: SR-04.2 convention, Assignee blank
 
 
 def test_w1_01_monitor_is_the_tickets_own_not_auto_picked():
@@ -673,7 +673,8 @@ def test_w1_01_ask_back_is_written_as_the_ticket_monitor_or_the_approver():
                             "not s05a_ask_text.rows_derived.0.posted_before "
                             f"and not ({nomon}) "
                             "and (s07b_route.rows_mapped.0.workflow_id or '') != '' "
-                            "and not s01t_tracking.rows_derived.0.skip")  # #2154; #2375 R-7
+                            "and not s01t_tracking.rows_derived.0.skip and "
+                            "not (s08c_confirm_facts.rows_derived.0.listed_refused or False)")  # #2154; #2375 R-7
     # the ask-back email now comes only from the ticket's own Monitor (s05a), s07f removed
     monemail = {d["as"]: d["expr"] for d in steps["s05a_ask_text"]["params"]["derivations"]}
     assert monemail["monitor_email"] == "cell_text(col['ticket_monitor_email'])"
@@ -785,7 +786,7 @@ def test_inc21_boom_tickets_route_to_their_workflow_and_exclusions_do_not():
     assert {t["name"]: t["version"] for t in pack["tables"]
             if t["name"] in ("ams_use_case_routes", "ams_use_case_keywords",
                              "ams_use_case_fields")} == {
-        "ams_use_case_routes": "1.17.0", "ams_use_case_keywords": "1.32.0", "ams_use_case_fields": "1.37.0"}  # #2536 INC-24.1 (routes 1.17.0, keywords 1.28.0 two TADS rows, fields 1.32.0); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.1 + INC-12.3 fields (ci sync: above 1.11.0 / 1.13.0 / 1.21.0); #2053 INC-02.3 five FADS keyword rows (1.13.0); #2205 SR-24.01 (route, 6 TADS keyword rows, fields; one minor above ci 1.9.0 / 1.10.0 / 1.20.0); #2293 INC-13.1 route / keyword / monitor_ams_required; #2219 INC-19.1 monitor_ams_required; #2177 INC-07.1 monitor_ams_required; #2263 SR-05.1 row (1.17.0); #2090 SR-22.2 monitor_ams_required; #2253 INC-20.1 merged into INC-03.1 (route + keyword rows); #2091 INC-11.1 row TADS → VADS (OQ-16); #2218 monitor_ams_required; #2171 INC-14.1 monitor_only; #2132 SR-22.1 (route, TADS «log thao tác» row, fields); #2090 SR-22.2 (route, its TADS keyword rows, fields; keywords 1.8.0 voucher + KM); #2126 SR-23.1 (T-2: its 3 FADS keyword rows); #2077 SR-22.3 + keyword project; #2084 SR-23.2;
+        "ams_use_case_routes": "1.19.0", "ams_use_case_keywords": "1.33.2", "ams_use_case_fields": "1.38.0"}  # #2536 INC-24.1 (routes 1.17.0, keywords 1.28.0 two TADS rows, fields 1.32.0); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.1 + INC-12.3 fields (ci sync: above 1.11.0 / 1.13.0 / 1.21.0); #2053 INC-02.3 five FADS keyword rows (1.13.0); #2205 SR-24.01 (route, 6 TADS keyword rows, fields; one minor above ci 1.9.0 / 1.10.0 / 1.20.0); #2293 INC-13.1 route / keyword / monitor_ams_required; #2219 INC-19.1 monitor_ams_required; #2177 INC-07.1 monitor_ams_required; #2263 SR-05.1 row (1.17.0); #2090 SR-22.2 monitor_ams_required; #2253 INC-20.1 merged into INC-03.1 (route + keyword rows); #2091 INC-11.1 row TADS → VADS (OQ-16); #2218 monitor_ams_required; #2171 INC-14.1 monitor_only; #2132 SR-22.1 (route, TADS «log thao tác» row, fields); #2090 SR-22.2 (route, its TADS keyword rows, fields; keywords 1.8.0 voucher + KM); #2126 SR-23.1 (T-2: its 3 FADS keyword rows); #2077 SR-22.3 + keyword project; #2084 SR-23.2;
     # #2091 INC-11.1; #2055 INC-15.2; #2085 SR-23.3 (1.5.1: problem rows 0.05, review P2-7;
     # fields 1.9.0: ci already ships 1.8.0 with the INC-15.2 row — review F-1)
     dispatch = next(st for w in pack["workflows"] if w["id"] == "wf_ams_w1_01"

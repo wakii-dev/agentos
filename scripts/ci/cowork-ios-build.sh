@@ -9,10 +9,16 @@
 #   cowork-ios-build.sh --cleanup           post { always }: drop temp files, check no secret file is left in out/
 #
 # Signing (R-20, like the mobile team's jobs on this agent): `fastlane match enterprise --readonly` on the mobile
-# team's certificates repo (branch enterprise) installs the In-House certificate in the login keychain and the
+# team's certificates repo (branch enterprise) installs the In-House certificate in the build keychain and the
 # profile "match InHouse <bundle>" in Xcode's profile dir (both locations are read); read only, it never creates or
-# revokes anything. Input: MATCH_PASSWORD (Jenkins credential shared with the mobile job, bound only around this
-# script); git read access to the repo is the agent's own.
+# revokes anything. Inputs: MATCH_PASSWORD (Jenkins credential shared with the mobile job) and
+# COWORK_BUILD_KEYCHAIN_PASSWORD (credential cowork-build-keychain, the one the macOS job uses), both bound only
+# around this script; git read access to the repo is the agent's own.
+# Keychain (#2745): the build keychain (${COWORK_BUILD_KEYCHAIN:-~/Library/Keychains/build.keychain-db}), like the
+# mobile jobs, never the login keychain: that one locks with the agent user's session (codesign then fails with
+# errSecInternalComponent, iOS prod #4). The script unlocks it each run, match imports into it, and codesign reads
+# only it (OTHER_CODE_SIGN_FLAGS --keychain). Not re-locked afterwards (a concurrent mobile build may need it).
+# Residual risk: `security unlock-keychain -p` shows the password in argv for a moment (ADR 0109).
 # tauri-cli 2.12.3 sets manual signing only from IOS_CERTIFICATE / IOS_MOBILE_PROVISION (`synchronize_project_config`),
 # and its project.yml template sets no CODE_SIGN_STYLE (Xcode's default, Automatic, cannot use an In-House profile).
 # xcodegen runs only in `tauri ios init`, so the script adds the three signing settings to gen/apple/project.yml and
@@ -83,12 +89,20 @@ for v in IOS_CERTIFICATE IOS_CERTIFICATE_PASSWORD IOS_MOBILE_PROVISION; do
 done
 [ -n "${MATCH_PASSWORD:-}" ] \
   || die "match_password_missing: MATCH_PASSWORD (the mobile job's match credential) is empty"
+[ -n "${COWORK_BUILD_KEYCHAIN_PASSWORD:-}" ] \
+  || die "keychain_password_missing: COWORK_BUILD_KEYCHAIN_PASSWORD (credential cowork-build-keychain) is empty"
+KEYCHAIN="${COWORK_BUILD_KEYCHAIN:-$HOME/Library/Keychains/build.keychain-db}"
+case "$KEYCHAIN" in
+  *login.keychain*) die "keychain_login_refused: COWORK_BUILD_KEYCHAIN points at the login keychain (it locks with the session, #2745)" ;;
+esac
+[ -f "$KEYCHAIN" ] || die "keychain_missing: $KEYCHAIN not found (the mobile team's build keychain; COWORK_BUILD_KEYCHAIN to override)"
 case "${BUILD_NUMBER:-}" in
   ''|*[!0-9]*) die "build_number_invalid: BUILD_NUMBER (CFBundleVersion, App Center VersionCode) must be an integer" ;;
 esac
 # From here the match password lives in a plain shell variable: npm, the front-end build and tauri never see it.
 MATCH_PASS="$MATCH_PASSWORD"
-unset MATCH_PASSWORD
+KC_PASS="$COWORK_BUILD_KEYCHAIN_PASSWORD"
+unset MATCH_PASSWORD COWORK_BUILD_KEYCHAIN_PASSWORD
 
 # Toolchain: the job's own directory (scripts/ci/cowork-env.sh). `tauri ios init` would `brew install` xcodegen,
 # libimobiledevice and cocoapods when it does not find them (cargo-mobile2 0.22.5 apple/deps), i.e. change the
@@ -98,7 +112,7 @@ for t in cargo rustup node npm xcodebuild xcodegen pod idevicesyslog fastlane se
   command -v "$t" >/dev/null || die "tool_missing: '$t' is not on PATH (xcodegen: bash scripts/ci/cowork-tools.sh --install; pod / idevicesyslog / fastlane: the mobile team's, never brew from this job)"
 done
 installed_targets="$(rustup target list --installed 2>/dev/null || true)"
-printf '%s\n' "$installed_targets" | grep -qx aarch64-apple-ios \
+printf '%s\n' "$installed_targets" | grep -x aarch64-apple-ios >/dev/null \
   || die "tool_missing: rust target aarch64-apple-ios (bash scripts/ci/cowork-tools.sh --install)"
 # Xcode's "Build Rust Code" step gets only TAURI*/WRY*/CARGO_*/RUST_*/TMPDIR/PATH (tauri-cli 2.12.3 mobile env_vars):
 # RUSTUP_HOME is dropped and the rustup proxy would fall back to ~/.rustup. Put the toolchain's own bin first.
@@ -110,15 +124,27 @@ mkdir -p "$OUT_DIR" "$SECRET_TMP"
 chmod 700 "$SECRET_TMP"
 rm -f "$OUT_DIR"/*.ipa "$OUT_DIR"/ios-build-evidence.json "$OUT_DIR"/appcenter-evidence.json
 
-# ── signing identity: fastlane match, read only ──────────────────────────────
-# Run in an empty directory so no Fastfile/Matchfile is picked up: every value is on this command line.
+# ── signing identity: fastlane match, read only, into the build keychain ─────
+security unlock-keychain -p "$KC_PASS" "$KEYCHAIN" >/dev/null 2>&1 \
+  || die "keychain_unlock_failed: could not unlock $KEYCHAIN (wrong or stale cowork-build-keychain credential)"
+say "build keychain unlocked: $KEYCHAIN (left as found: not re-locked)"
+# Run in an empty directory so no Fastfile/Matchfile is picked up: every value is on this command line; the keychain
+# password goes by environment (MATCH_KEYCHAIN_PASSWORD), never argv.
 mkdir -p "$SECRET_TMP/match"
 (cd "$SECRET_TMP/match" \
-  && MATCH_PASSWORD="$MATCH_PASS" FASTLANE_SKIP_UPDATE_CHECK=1 FASTLANE_HIDE_CHANGELOG=1 CI=true \
+  && MATCH_PASSWORD="$MATCH_PASS" MATCH_KEYCHAIN_PASSWORD="$KC_PASS" FASTLANE_SKIP_UPDATE_CHECK=1 \
+     FASTLANE_HIDE_CHANGELOG=1 CI=true \
      fastlane match enterprise --readonly --git_url "$MATCH_GIT_URL" --git_branch "$MATCH_GIT_BRANCH" \
-       --storage_mode git --team_id "$TEAM_ID" --app_identifier "$BUNDLE_ID") \
+       --storage_mode git --team_id "$TEAM_ID" --app_identifier "$BUNDLE_ID" --keychain_name "$KEYCHAIN") \
   || die "match_failed: fastlane match enterprise --readonly for $BUNDLE_ID failed (is its profile in the match repo? spec OQ-36)"
-unset MATCH_PASS
+unset MATCH_PASS KC_PASS
+# Fail loud before the long build: can the identity sign from the build keychain alone (locked keychain, key ACL)?
+PROBE="$SECRET_TMP/sign-probe"
+cp /usr/bin/true "$PROBE"
+codesign --force --sign "$SIGN_IDENTITY" --keychain "$KEYCHAIN" "$PROBE" >/dev/null 2>&1 \
+  || die "keychain_sign_probe_failed: '$SIGN_IDENTITY' cannot sign from $KEYCHAIN (locked, missing identity or key ACL)"
+rm -f "$PROBE"
+say "codesign probe: '$SIGN_IDENTITY' signs from the build keychain"
 
 # The profile Xcode will resolve by name must be there: In-House, this team, this bundle, not expired.
 DECODED="$SECRET_TMP/profiles"; mkdir -p "$DECODED"
@@ -192,9 +218,9 @@ EXPORT_OPTS="$APPLE_DIR/ExportOptions.plist"
 [ -f "$EXPORT_OPTS" ] || die "ios_init_failed: no $EXPORT_OPTS after tauri ios init"
 
 # Manual signing with the match profile: added to the app's base settings in project.yml, then regenerated.
-python3 -I - "$APPLE_DIR/project.yml" "$SIGN_IDENTITY" "$PROFILE_NAME" <<'PY' || die "signing_config_missing: see the reason above"
+python3 -I - "$APPLE_DIR/project.yml" "$SIGN_IDENTITY" "$PROFILE_NAME" "$KEYCHAIN" <<'PY' || die "signing_config_missing: see the reason above"
 import sys
-path, identity, profile = sys.argv[1:4]
+path, identity, profile, keychain = sys.argv[1:5]
 lines = open(path, encoding="utf-8").read().split("\n")
 try:
     i = lines.index("settingGroups:")
@@ -206,7 +232,9 @@ except ValueError:
 # The iphoneos-only identity too, as tauri does in its own manual path: an SDK-specific value would win otherwise.
 lines[k + 1:k + 1] = ["      CODE_SIGN_STYLE: Manual", f'      CODE_SIGN_IDENTITY: "{identity}"',
                       f'      "CODE_SIGN_IDENTITY[sdk=iphoneos*]": "{identity}"',
-                      f'      PROVISIONING_PROFILE_SPECIFIER: "{profile}"']
+                      f'      PROVISIONING_PROFILE_SPECIFIER: "{profile}"',
+                      # codesign reads the build keychain only, never a locked login keychain (#2745).
+                      f'      OTHER_CODE_SIGN_FLAGS: "--keychain {keychain}"']
 open(path, "w", encoding="utf-8").write("\n".join(lines))
 PY
 (cd "$APPLE_DIR" && xcodegen generate --spec project.yml) || die "ios_init_failed: xcodegen generate failed"
@@ -217,6 +245,7 @@ grep -Eq 'CODE_SIGN_STYLE = Manual;' "$PBXPROJ" \
   && grep -Fq "CODE_SIGN_IDENTITY = \"$SIGN_IDENTITY\";" "$PBXPROJ" \
   && grep -Fq "\"CODE_SIGN_IDENTITY[sdk=iphoneos*]\" = \"$SIGN_IDENTITY\";" "$PBXPROJ" \
   && grep -Fq "PROVISIONING_PROFILE_SPECIFIER = \"$PROFILE_NAME\";" "$PBXPROJ" \
+  && grep -Fq "OTHER_CODE_SIGN_FLAGS = \"--keychain $KEYCHAIN\";" "$PBXPROJ" \
   || die "signing_config_missing: the generated project does not sign manually with '$PROFILE_NAME'"
 
 plutil -replace method -string enterprise "$EXPORT_OPTS"
