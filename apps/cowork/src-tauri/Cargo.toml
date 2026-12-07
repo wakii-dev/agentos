@@ -12,9 +12,10 @@ publish = false
 # entry point.
 name = "cowork"
 path = "src/lib.rs"
-# `staticlib` is what Xcode links into the iOS app (`tauri ios build`); `rlib`
+# `staticlib` is what Xcode links into the iOS app (`tauri ios build`); `cdylib` is the
+# `libcowork.so` Gradle packs into the Android .apk (`tauri android build`, #2748); `rlib`
 # keeps `main.rs`, the tests and the desktop build linking the library as before.
-crate-type = ["staticlib", "rlib"]
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [[bin]]
 name = "cowork"
@@ -117,6 +118,14 @@ url = "2.5.8"
 [target.'cfg(target_os = "ios")'.dependencies]
 keyring-core = "1.0.1"
 apple-native-keyring-store = { version = "1.0.2", features = ["protected"] }
+
+# Android: same gap as iOS (keyring 4.2.0 `src/v1.rs` sets no default store there),
+# so the host installs the Android Keystore-backed store itself (`src/keychain.rs`),
+# through keyring-core like iOS. Latest stable on crates.io 2026-11-30 (spec
+# cowork-release-pipeline R-21 (f)); keyring-core is the same version as iOS.
+[target.'cfg(target_os = "android")'.dependencies]
+keyring-core = "1.0.1"
+android-native-keyring-store = "2.0.0"
 
 # One app process per user: a `rai-cowork://` link opened while the app runs is
 # handed to the running instance instead of starting a second one (Windows and

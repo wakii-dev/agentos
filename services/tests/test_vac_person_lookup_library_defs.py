@@ -92,8 +92,11 @@ def test_the_definition_is_one_aegis_read_with_the_platform_labels():
     assert t["fixture_by_argument"] == "lcvId"
 def test_the_pack_version_moved_and_the_definition_is_present():
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.4.0"
-    assert SKILL_ID in [s["skill_id"] for s in pack["skills"]]
+    assert pack["pack_version"] == "1.5.0"  # #2731: + vac-injection-history-read (2 định nghĩa SR-14.1, sau định nghĩa này); 1.4.0 = #2746 by-phone
+    ids = [s["skill_id"] for s in pack["skills"]]
+    assert SKILL_ID in ids
+    i = ids.index(SKILL_ID)
+    assert ids[i + 1:i + 3] == ["mcp_vac_injection_history_read_get_injection_schedules", "mcp_vac_injection_history_read_list_injection_history"]
     assert [s["skill_id"] for s in pack["skills"]].count(SKILL_ID) == 1
     assert pack["skills"][-1]["skill_id"] == "mcp_vac_person_lookup_by_phone_get_vaccine_person_by_phone"
     assert not [s for s in pack["skills"] if "vac_customer_read" in s["skill_id"]]  # the first design (search by keyword) is gone

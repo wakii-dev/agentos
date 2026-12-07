@@ -223,7 +223,12 @@ SERVERS += [
     ("mail", "Outlook / Mail công ty", "cả hai", "user; client_credentials chỉ đọc cho lịch", [
         ("search_messages", R, "L0", "mailbox, query, since", "messages[{id, subject, received_at, body_ref}]"),
         ("send_mail", W, "L2", "to[], subject, body_ref, attachments[] (file PII ⇒ gửi link có kiểm quyền, workflow có bước duyệt)", "message_id"),
+        ("send_tracked_mail", W, "L2", "dispatch_id, to[], subject, body_ref, attachments?, cc_profile?", "status, message_id?, mailbox?, conversation_id?, internet_message_id?, sent_at?"),
         ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
+    ]),
+    ("mail-dispatch", "Outlook / Trạng thái gửi thư", "cả hai", "client_credentials", [("get_mail_dispatch", R, "L0", "dispatch_id", "status, message_id?, mailbox?, conversation_id?, internet_message_id?, sent_at?")]),
+    ("mail-replies", "Outlook / Phản hồi thư", "cả hai", "client_credentials", [
+        ("list_mail_replies", R, "L0", "mailbox, conversation_id, since, until, cursor?", "messages[], cursor?"),
     ]),
     ("inside", "Inside (HR) + insidepharmacy", "cả hai (HR = HO dùng chung)", "user (mock đã có)", [
         ("get_employee_relations", R, "L0 (PII)", "employee_id", "manager, peers[], reports[]"),
@@ -362,7 +367,6 @@ PACK_TOOL_USE = {("lc-leave-request", "createLeaveRequest"): "wf_leave_request (
 
 _BINDINGS: dict | None = None
 
-
 def _rows() -> dict:
     global _BINDINGS
     if _BINDINGS is None:
@@ -372,7 +376,6 @@ def _rows() -> dict:
         if bad:
             sys.exit(f"{BINDINGS.name}: unknown server/tool {bad[:5]} — add it to SERVERS or fix the binding")
     return _BINDINGS
-
 
 def bind(skill: dict) -> dict[str, list[str]]:
     """{server: [tool]} the skill row calls; {} = no MCP call. Rows whose system has an MCP
@@ -388,11 +391,9 @@ def bind(skill: dict) -> dict[str, list[str]]:
         sys.exit(f"{BINDINGS.name}: {key} skill text changed in the template — re-review the binding")
     return row["tools"]
 
-
 def reviewed(skill: dict) -> dict | None:
     """The reviewed binding row of a skill row (``bind`` checks it first), else ``None``."""
     return _rows().get(f"{skill['wf']}#{skill['tt']}")
-
 
 def check_coverage(skills: list[dict]) -> None:
     """Every binding must point at a row that still exists — an orphan means the template
@@ -401,7 +402,6 @@ def check_coverage(skills: list[dict]) -> None:
     orphan = sorted(set(_rows()) - seen)
     if orphan:
         sys.exit(f"{BINDINGS.name}: bindings for rows no longer in the template: {orphan[:8]} — re-review")
-
 
 #: Template "who" value of a step that runs only after a human approval.
 AFTER_APPROVAL = "Agent sau duyệt"

@@ -84,7 +84,7 @@ def test_moved_to_w2_as_the_fragment_long_chau_only_read_only_as_the_monitor():
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.10.0" and wf["status"] == "published"  # 2.9.0: comment mỗi đơn một dòng theo mẫu AMS + ảnh mọi nhánh (#2699); 2.8.2: BCQ chưa đọc ⇒ read_failed; 2.8.1: ảnh bằng chứng thêm cột Báo cáo quỹ; 2.8.0: Báo cáo quỹ «Chi tiền hủy cọc» ⇒ bcq_refunded Bước 8 (#2645); 2.7.0: Bước 4.2 đọc Báo cáo quỹ lc-fund-report-read (#2645); 2.6.0: ticket có cả no_payment lẫn no_refund_line ⇒ Bước 8 thắng, chưa chuyển Payment (#2642); 2.5.1: paid theo cờ isPayment (rà !957); 2.5.0: đơn huỷ chưa ghi nhận thanh toán ⇒ no_payment → Bước 8 (#2632, TADS-67959); 2.4.0 (2.4.1 ảnh tiếng Việt): trạng thái RSA tiếng Việt, tag Assignee team, bỏ dòng Đính kèm (#2588); 2.3.0: comment gọn + tag người báo, ảnh ghi rõ bảng tóm tắt (#2569); 2.2.1: ảnh AR lỗi ghi «Chưa đọc được»; 2.2.0: ảnh RSA + AR, Epic, comment gọn (#2484); #2367 (code in name); 2.1.2: + voucher_code (handoff_only, #2414); 2.1.0: Monitor do người chạy chọn (#2218); 2.0.1: #2259 single_card  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert wf["version"] == "2.11.0" and wf["status"] == "published"  # 2.11.0: ngày giờ tạo đơn, cột Huỷ, ảnh gọn, chứng từ không chỉ của reporter (#2758); 2.10.0: chứng từ ⇒ PL1.1 (#2704); 2.9.0: comment mỗi đơn một dòng theo mẫu AMS + ảnh mọi nhánh (#2699); 2.8.2: BCQ chưa đọc ⇒ read_failed; 2.8.1: ảnh bằng chứng thêm cột Báo cáo quỹ; 2.8.0: Báo cáo quỹ «Chi tiền hủy cọc» ⇒ bcq_refunded Bước 8 (#2645); 2.7.0: Bước 4.2 đọc Báo cáo quỹ lc-fund-report-read (#2645); 2.6.0: ticket có cả no_payment lẫn no_refund_line ⇒ Bước 8 thắng, chưa chuyển Payment (#2642); 2.5.1: paid theo cờ isPayment (rà !957); 2.5.0: đơn huỷ chưa ghi nhận thanh toán ⇒ no_payment → Bước 8 (#2632, TADS-67959); 2.4.0 (2.4.1 ảnh tiếng Việt): trạng thái RSA tiếng Việt, tag Assignee team, bỏ dòng Đính kèm (#2588); 2.3.0: comment gọn + tag người báo, ảnh ghi rõ bảng tóm tắt (#2569); 2.2.1: ảnh AR lỗi ghi «Chưa đọc được»; 2.2.0: ảnh RSA + AR, Epic, comment gọn (#2484); #2367 (code in name); 2.1.2: + voucher_code (handoff_only, #2414); 2.1.0: Monitor do người chạy chọn (#2218); 2.0.1: #2259 single_card  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     assert json.loads(FRAGMENT.read_text("utf-8"))["workflow"] == wf  # the shipped one IS the fragment
     assert all(w["id"] != WF for w in _pack(W3)["workflows"])
     assert "workflow:" + WF in pack["intent_labels"] and pack_v2.workflow_scope(pack, WF) == ["long_chau"]
@@ -195,7 +195,7 @@ def test_no_slip_routes_to_pl1_1_team_payment_and_a_typed_pl_wins():
     assert (got["handoff_pl"], got["handoff_team"], got["handoff_labels"]) == ("PL1.1", "payment", ["PayNT"])
     assert _derive("s03c_ticket_text", {**row, "pl_in": "PL2.1"})["handoff_pl"] == "PL2.1"
     reply = _derive("s03c_ticket_text", {**row, "mapped": mapped[:1]})
-    assert reply["handoff_pl"] is None and reply["conclusion_sentence"].startswith("Không đơn nào cần chuyển PL")  # #2484
+    assert reply["handoff_pl"] is None and reply["conclusion_sentence"] is None  # #2758: bỏ «Không đơn nào cần chuyển PL.» (#2484 cũ)
 
 
 def test_one_hand_off_to_w1_02_with_jira_s_issue_type_and_the_labels():
@@ -325,7 +325,7 @@ def test_2642_mixed_ticket_no_payment_wins_and_payment_waits_for_the_proof():
     assert "[~pic.payment] kiểm tra giúp" in got["order_lines"][0]  # the PIC is tagged only when it moves
     # only no_payment ⇒ unchanged wording of the closing sentence
     got = run([("A", "no_payment", "")])
-    assert got["has_pl"] == 0 and got["conclusion_sentence"].startswith("Không đơn nào cần chuyển PL")
+    assert got["has_pl"] == 0 and got["conclusion_sentence"] is None  # #2758: câu «Không đơn nào cần chuyển PL.» bỏ
     # an unread order still wins the closing sentence (rerun first), and nothing moves to Payment
     got = run([("A", "no_payment", ""), ("B", "no_refund_line", "PL5"), ("C", "order_read_failed", "")])
     assert (got["has_pl"], got["handoff_pl"]) == (0, None)
@@ -359,10 +359,10 @@ def test_2699_one_line_per_order_in_the_ams_template_and_the_image_on_every_bran
                                        "mapped": [{"order_code": a, "check_id": "refund_line", "reason": "", "pl": ""},
                                                   {"order_code": b, "check_id": "no_payment", "reason": "", "pl": ""}]})
     assert got["order_lines"] == [
-        f"- Đơn {a}, ngày mua 27/11/2026, trạng thái Đơn hủy lúc 2026-11-27 15:40 bởi user 42109 do Khách có nhu cầu huỷ cọc "
+        f"- Đơn {a}, ngày mua 27/11/2026 15:38, trạng thái Đơn hủy lúc 2026-11-27 15:40 bởi user 42109 do Khách có nhu cầu huỷ cọc "
         "chi tiền ⇒ AR có phiếu chi đã duyệt: RF4709FCA07-1795768818479 hoàn 950000đ qua đối tác ZaloPay, nhờ [~70480] "
         "kiểm tra lại.",
-        f"- Đơn {b}, ngày mua 18/11/2026, trạng thái Đơn hủy lúc 2026-11-18 17:23 bởi user 42109 do Bị hủy do yêu cầu của "
+        f"- Đơn {b}, ngày mua 18/11/2026 17:17, trạng thái Đơn hủy lúc 2026-11-18 17:23 bởi user 42109 do Bị hủy do yêu cầu của "
         "khách hàng ⇒ BCQ, chi tiết đơn hàng RSA chưa ghi nhận line thu, nhờ [~70480] cung cấp thêm chứng từ đã thanh toán "
         "(giao dịch / sao kê) để AMS kiểm tra tiếp."]
     assert "PMH 20k" not in got["ticket_note"] and "Báo cáo quỹ:" not in got["ticket_note"]
@@ -396,7 +396,7 @@ def test_2704_a_proof_attached_after_the_ask_goes_to_payment_through_the_ams_car
                                                    "team": "payment", "labels": ["PayNT"], "epic": "TADS-2778", "reason": ""}]})
     assert out["order_lines"] == [
         "- Đơn 80202858161794997035707, ngày mua 18/11/2026, trạng thái Đơn hủy lúc 2026-11-18 17:23 bởi user 42109 do Khách "
-        "huỷ ⇒ Reporter đã gửi chứng từ thanh toán (ảnh screenshot-1.png lúc 2026-12-03 13:58). Nhờ team Payment đối soát "
+        "huỷ ⇒ Đã có chứng từ thanh toán gửi lên ticket (ảnh screenshot-1.png lúc 2026-12-03 13:58). Nhờ team Payment đối soát "
         "giao dịch và tạo phiếu chi hoàn cọc cho đơn 80202858161794997035707 — nhờ anh/chị [~KhiemHT] kiểm tra giúp."]
     assert (out["handoff_pl"], out["handoff_team"], out["handoff_epic"]) == ("PL1.1", "payment", "TADS-2778")
     assert (out["handoff_start"], out["handoff_reject_ask"]) == ("2026-12-03", True)
@@ -406,3 +406,43 @@ def test_2704_a_proof_attached_after_the_ask_goes_to_payment_through_the_ams_car
         "start_on_conclusion": "${s03c_ticket_text.rows_derived.0.handoff_start?}",
         "reject_asks_reporter": "${s03c_ticket_text.rows_derived.0.handoff_reject_ask?}",
         "proof_note": "${s03c_ticket_text.rows_derived.0.handoff_proof_note?}"}
+
+
+def test_2757_proof_from_anyone_but_the_monitor_or_agentos_order_time_cancel_text_and_a_short_image():
+    """#2758 (vận hành chị Ngân, TADS-68252): (a) the payment proof counts whoever attached it after AMS's ask — ops
+    attach the accountant's confirmation themselves — except the Monitor and AgentOS's own evidence image; a file with no
+    author never counts; (b) «ngày mua» carries the time: RSA createdDate in VN time (SR-22.2 created_n shape), else the
+    13 trailing digits of the order code; (c) image: «Ngày tạo đơn» column, «Đơn hủy lúc … bởi user … do …», short title."""
+    ask = {"author_name": "106123", "created": "2026-12-04T17:18:11.564+0700",
+           "body": "Kiểm 2 đơn:\n- Đơn … ⇒ BCQ, chi tiết đơn hàng RSA chưa ghi nhận line thu, nhờ [~chiennd22] cung cấp thêm chứng từ đã thanh toán"}
+    base = {"description": "Đơn 80202858161794997035707", "summary": "x", "max_orders": 10, "monitor_email": "m@x",
+            "order_code": None, "order_codes_in": None, "reporter_name": "chiennd22", "monitor_name": "106123", "comments": [ask]}
+    by_ops = {"filename": "screenshot-1.png", "author_name": "thuyptt45", "created": "2026-12-04T17:22:32.000+0700"}
+    by_monitor = {"filename": "ams.png", "author_name": "106123", "created": "2026-12-04T17:30:00.000+0700"}
+    agentos = {"filename": "tom-tat-evidence-run_74fa490967314fbd.png", "author_name": "thuyptt45",
+               "created": "2026-12-04T17:40:00.000+0700"}
+    no_author = {"filename": "x.png", "created": "2026-12-04T17:50:00.000+0700"}
+    got = _derive("s00b_ticket_facts", {**base, "attachments": [by_ops, by_monitor, agentos, no_author]})
+    assert (got["proof"], got["proof_text"]) == (1, "screenshot-1.png lúc 2026-12-04 17:22")
+    assert _derive("s00b_ticket_facts", {**base, "attachments": [by_monitor, agentos, no_author]})["proof"] == 0
+
+    step = _steps()["s02b_refund_facts"]
+    row = {**step["inputs"]["rows"][0], "rf_items": [], "rf_report": [], "fr_plan": [], "fr_items": [], "fr_report": []}
+    a, b, c = "80006221161795768722919", "80202858161794997035707", "99001000000000000001901"
+    def order(code, created):
+        return {"order_code": code, "failed": 0, "refused": 0, "found": 1, "status": 2, "status_name": "Cancelled",
+                "cancelled": 1, "modified": "2026-11-27 15:40", "modified_by": "42109", "reason_cancel": "Khách huỷ cọc",
+                "created": created, "pay_flag": 0, "pay": []}
+    orders = [order(a, "2026-11-27T15:38:42.919"), order(b, "2026-11-18T10:17:00Z"), order(c, "")]
+    facts = {f["order_code"]: f for f in _derive("s02b_refund_facts", {**row, "orders": orders, "cancelled_codes": [a, b, c]})["facts"]}
+    assert facts[a]["order_time"] == "27/11/2026 15:38"  # RSA createdDate, VN time
+    assert facts[b]["order_time"] == "18/11/2026 17:17"  # «Z» is not VN time ⇒ from the order code
+    assert facts[c]["order_time"] == ""  # mock code without a timestamp, no createdDate
+    assert facts[a]["cancel_text"] == "Đơn hủy lúc 2026-11-27 15:40 bởi user 42109 do Khách huỷ cọc"
+    assert _derive("s02c_evidence_rows", facts[a])["created_info"] == "27/11/2026 15:38"
+
+    img = _steps()["s02d_refund_evidence"]
+    assert img["params"]["columns"][:2] == ["Mã đơn", "Ngày tạo đơn"]
+    assert {"as": "Ngày tạo đơn", "from": "created_info"} in img["params"]["column_map"]
+    assert img["inputs"]["title"] == "Tóm tắt kiểm tra đơn huỷ cọc (${issue_key})" and len(img["inputs"]["source_note"]) < 120
+    assert img["inputs"]["filename"] == "tom-tat-evidence-${run_id}.png"  # still matches W1's evidence_file_pattern

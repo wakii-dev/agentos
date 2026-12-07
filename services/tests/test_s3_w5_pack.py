@@ -97,7 +97,8 @@ def test_only_author_data_differs_from_the_generator_draft():
     # #2652: so is SR-18.1 2.0.0 (test_ams_2652_sr181_pack.py)
     # #2724: so is SR-01.1 2.0.0 (test_ams_2724_sr011_pack.py)
     # #2746: so is SR-01.2 2.0.0 (test_ams_2746_sr012_pack.py)
-    replaced = {"wf_ams_sr_15_1", "wf_ams_sr_18_1", "wf_ams_sr_01_1", "wf_ams_sr_01_2"}
+    # #2731: and SR-14.1 2.0.0 (test_ams_2731_sr141_pack.py)
+    replaced = {"wf_ams_sr_15_1", "wf_ams_sr_18_1", "wf_ams_sr_01_1", "wf_ams_sr_01_2", "wf_ams_sr_14_1"}
     for wf_id in (i for i in _ids() if i not in fragments | replaced):
         src = _wf(draft, wf_id)["definition"]["steps"]
         got = without_notice_gates(_wf(_pack(), wf_id)["definition"]["steps"])
@@ -150,7 +151,8 @@ def test_the_only_write_tools_are_the_approved_update_and_ticket_comments():
     assert {s["server_key"]: s["token_strategy"] for s in _pack()["mcp_servers"]
             if s["token_strategy"] != "skill_owner_secret"} == {
         "jira-requester-read": "runner_pat", "lc-family-read": "user", "lc-family-write": "user",
-        "vac-person-lookup": "user", "vac-person-lookup-by-phone": "user"}  # #2652 SR-18.1 / #2746 SR-01.2: Monitor SSO (item_actor_sso)
+        "vac-person-lookup": "user", "vac-person-lookup-by-phone": "user",  # #2652 SR-18.1 / #2746 SR-01.2: Monitor SSO (item_actor_sso)
+        "vac-injection-history-read": "user"}  # #2731 SR-14.1: same, open appointments + doses
 
 
 def test_the_rsa_update_follows_an_ams_approval():
@@ -172,9 +174,9 @@ def test_the_hand_written_sr_01_2_has_no_update_and_no_approval():
 def test_deletions_and_the_tcqg_push_are_person_steps_that_never_auto_skip():
     held = set().union(*realm_roles().values())
     # #2465: SR-04.2 is no longer a person step — it inactivates through aegis after an AMS card
-    # (test_ams_2465_sr042.py); SR-04.1 stays a person step.
-    for wf_id, sid in (("wf_ams_sr_04_1", "s03_human_task"),
-                       ("wf_ams_sr_19_1", "s02_human_task"), ("wf_ams_sr_14_1", "s02_human_task")):
+    # (test_ams_2465_sr042.py); SR-04.1 stays a person step. #2731: SR-14.1 2.0.0 reads RSA VAC itself
+    # (the log request goes to the project through WF-W1-02, test_ams_2731_sr141_pack.py).
+    for wf_id, sid in (("wf_ams_sr_04_1", "s03_human_task"), ("wf_ams_sr_19_1", "s02_human_task")):
         step = {s["id"]: s for s in _wf(_pack(), wf_id)["definition"]["steps"]}[sid]
         assert step["type"] == "approval" and step["guard"] == "True", (wf_id, sid)
         assert step["approver_role"] in held

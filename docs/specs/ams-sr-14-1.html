@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SR-14.1 Hỗ trợ check lịch hẹn tiêm: WF 2.0.0 tra RSA VAC qua aegis (CI)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SR-14.1 Hỗ trợ check lịch hẹn tiêm: WF 2.0.0 tra RSA VAC qua aegis (CI)</h1>
+  <div class="sub">Spec slug <code>ams-sr-14-1</code> · Issue #2731 · Owner chiennd22 · Born 2026-12-04 · Khuôn: <code>ams-sr-18-1</code> (#2652, !1045) · Pack W5 <code>ams-w5-customer-vaccination-data</code> · Chỉ CI</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Bản</th><th>Ngày</th><th>Thay đổi</th></tr>
+      <tr><td>1</td><td>2026-12-04</td><td>Bản đầu: <code>wf_ams_sr_14_1</code> 1.1.6 (sinh tự động, rsa-vaccine mock, người lấy log) thay bằng fragment 2.0.0 đọc RSA VAC thật qua aegis <code>vac-rsa-be-v2-health</code>; W1 thêm dòng bảng cho VADS.</td></tr>
+      <tr><td>2</td><td>2026-12-04</td><td>Rebase lên ci (W1-01 1.95.1, ams_required_fields 1.10.1 của #2733): giữ W1-01 1.96.0 / required_fields 1.11.0. Bàn giao W1-02 KHÔNG truyền <code>epic</code> (SR-18.1 #2732 truyền Epic VADS-998; VADS · SR-14.1 monitor_only). Tên hiển thị server ngắn lại (lint ≤ 48 ký tự). Danh mục <code>dwf_catalog_lc_reads</code> + <code>dwf-tool-bindings</code> SR-14.1#1–#3; tài liệu mcp-tool-contracts / mcp-requirements dựng lại. SR-24.01 (W2): chỉ đổi thứ tự các ô nhập chung theo generator (bản nháp SR-14.1 cũ là nơi đầu tiên khai <code>dose_info</code>), không đổi nội dung.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <h3>Nghiệp vụ (4 ticket mẫu VADS, đọc qua Jira ngày 2026-12-04, chỉ đọc)</h3>
+    <p>VADS-34740, VADS-34737, VADS-34670, VADS-34619 đều là «HỖ TRỢ CHECK LỊCH HẸN TIÊM»: khách phản ánh không nhận tin nhắc hẹn hoặc hệ thống hẹn sai lịch; shop / QA nhờ check khách có lịch hẹn không, có ai xoá lịch không, lịch có đúng ngày không. Mô tả là danh sách từng khách: <code>Mã LC: LP…</code> (hoặc <code>Mã LCV LP…</code>), <code>Vaccine: …</code>, <code>Ngày hẹn: d/m/yyyy</code>; một ticket có thể có 2 khách. Câu trả lời thật của dự án: «hệ thống có gửi thông tin lịch hẹn ngày 19/11», «lịch hẹn tại thời điểm đó chưa hoàn tất thanh toán», «hệ thống đã cập nhật rule gợi ý…».</p>
+    <h3>Nguồn dữ liệu (aegis MR !463, merged; <code>kong-routes/apis/vac-rsa-be-v2-health</code>, CHỈ CI, RSA VAC tầng app)</h3>
+    <ul>
+      <li><code>vac-person-lookup.getVaccinePersonByLcvId(lcvId)</code> [pii]: personId, lcvId… Skill + mock đã có (agentos !1045).</li>
+      <li><code>vac-injection-history-read.getInjectionSchedules(lcvId)</code> [phi]: lịch hẹn ĐANG MỞ. Lịch đã huỷ / xoá không có (đo 0/947 ở spike) ⇒ không trả lời được «ai xoá lịch».</li>
+      <li><code>vac-injection-history-read.listInjectionHistory(personId, lcvId)</code> [phi]: mũi đã tiêm.</li>
+      <li>Đo trên RSA VAC CI 2026-12-04: <code>appointmentDate</code> dạng <code>2026-11-18T10:23:13+07:00</code> (giờ Việt Nam) ⇒ 10 ký tự đầu là ngày hẹn; lịch mở có thể ở quá khứ (status 0, isPaid true).</li>
+    </ul>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <ol>
+      <li><b>R-1</b> Chỉ đọc. Không ghi RSA, không bước LLM, không duyệt riêng; mọi kết luận qua MỘT bàn giao WF-W1-02 (như SR-18.1).</li>
+      <li><b>R-2</b> Cổng Bước 4 = <code>ams_required_fields</code> SR-14.1 một dòng <code>lcv_code</code> (cùng mẫu SR-18.1 #2730). Không đòi ảnh.</li>
+      <li><b>R-3</b> Mỗi khách (tối đa 10) tra bằng SSO của Monitor (<code>item_actor_sso</code>): hồ sơ, lịch hẹn mở, mũi đã tiêm của người tìm thấy.</li>
+      <li><b>R-4</b> Kết luận từng khách (bảng dưới); ticket: có khách <code>no_appointment</code> ⇒ Bước 6 (PL Vaccine, đội rsa_vaccine, ghi chú nhờ dự án lấy log); còn lại ⇒ Bước 8 (reply_only). Một lượt tra lỗi ⇒ <code>read_failed</code>, dừng.</li>
+      <li><b>R-5</b> Chữ gửi requester / dự án: mã khách che giữa (<code>LP90…0002</code>), không tên, SĐT, ngày sinh; ảnh bảng bằng chứng mọi nhánh có kết luận.</li>
+      <li><b>R-6</b> W1 (VADS): từ khoá «check lịch hẹn», «kiểm tra lịch hẹn tiêm», «nhắc hẹn / lịch nhắc tiêm», «xoá lịch hẹn», «hẹn sai lịch»; <code>ams_use_case_fields</code> VADS · SR-14.1 monitor_only.</li>
+    </ol>
+    <table>
+      <tr><th>check (từng khách)</th><th>Điều kiện</th><th>Câu trong comment</th></tr>
+      <tr><td><code>read_failed</code></td><td>lượt tra hồ sơ / lịch hẹn / lịch sử của khách lỗi</td><td>(ticket dừng, người xem)</td></tr>
+      <tr><td><code>person_not_found</code></td><td>hồ sơ rỗng</td><td>hệ thống không tìm thấy khách theo mã này</td></tr>
+      <tr><td><code>appointment_match</code></td><td>có lịch mở cùng ngày với «Ngày hẹn»</td><td>có lịch hẹn ngày X (vaccine, shop, đã / chưa thanh toán)</td></tr>
+      <tr><td><code>appointment_open</code></td><td>ticket không ghi ngày hẹn, có lịch mở</td><td>có lịch hẹn đang mở: … (tối đa 3)</td></tr>
+      <tr><td><code>appointment_other_date</code></td><td>có lịch mở, khác ngày</td><td>không có lịch hẹn ngày X; lịch đang mở: …</td></tr>
+      <tr><td><code>already_injected</code></td><td>không lịch mở; có mũi tiêm từ ngày hẹn trở đi</td><td>khách đã tiêm ngày Y (vaccine, shop)</td></tr>
+      <tr><td><code>no_appointment</code></td><td>không lịch mở, chưa tiêm từ ngày hẹn (hoặc ticket không ghi ngày)</td><td>→ Bước 6, nhờ dự án lấy log thao tác</td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Các bước của <code>wf_ams_sr_14_1</code> 2.0.0</h3>
+    <ol>
+      <li><code>s00a…s00v</code>: đọc ticket, lịch sử bình luận, cổng <code>ams_required_fields</code>, phiên bản nội dung — chép nguyên từ SR-18.1.</li>
+      <li><code>s00b_ticket_facts</code>: cắt mô tả theo từng mã LP (mẫu của cổng); trong đoạn của mỗi mã lấy «Vaccine:» và «Ngày hẹn: d/m/yyyy» → <code>yyyy-mm-dd</code>; Monitor; <code>pre_stop</code>.</li>
+      <li><code>s01a_get_person_by_lcv</code>, <code>s01b_get_schedules</code>: for_each từng khách (actor = Monitor).</li>
+      <li><code>s01c_person_facts</code>: found / not_found / failed; danh sách đọc lịch sử.</li>
+      <li><code>s01d_get_history</code>: for_each khách tìm thấy.</li>
+      <li><code>s01e_customer_facts</code>: kết luận từng khách + kết luận ticket, dòng comment, dòng bảng ảnh.</li>
+      <li><code>s02a_detect</code> (rule_table_decision), <code>s02c_evidence</code> (table_evidence_image), <code>s02d_ticket_text</code>, <code>s02e_handoff</code> (W1-02, single_card).</li>
+    </ol>
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>Đặt ở W5, nâng chính <code>wf_ams_sr_14_1</code> (fragment thay bản nháp, <code>deploy: false</code>) thay vì tạo <code>wf_ams_sr_14_1_vac</code> ở W2 như handoff ban đầu: theo đúng khuôn SR-18.1 vừa merge, route W1 SR-14.1 đã trỏ <code>wf_ams_sr_14_1</code>, tránh hai WF cùng một use case.</li>
+      <li>PL cho Bước 6 = Vaccine, đội rsa_vaccine (như SR-18.1 matched) — trước là OQ-1 của handoff.</li>
+      <li>Vaccine trên ticket chỉ để hiển thị, không là điều kiện (tên ticket ≠ tên hệ thống).</li>
+      <li>Không kết luận về tin nhắn nhắc hẹn (SMS / ZNS): ngoài nguồn này.</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Việc</th><th>Trạng thái</th></tr>
+      <tr><td>T-1</td><td>Issue #2731, nhánh <code>feat/2731-sr-14-1-vac</code></td><td class="ok">xong</td></tr>
+      <tr><td>T-2</td><td>Skill <code>mcp_vac_injection_history_read_*</code> (library-vac-sales 1.4.0) + mock <code>vac-injection-history-read</code> + pod mock EKS</td><td class="ok">xong</td></tr>
+      <tr><td>T-3</td><td>Fragment 2.0.0 + overlay W5 + pack hoàn chỉnh (ghép phần SR-14.1)</td><td class="ok">xong</td></tr>
+      <tr><td>T-4</td><td>Golden 11 ca + <code>_broken</code>; test pin <code>test_ams_2731_sr141_pack.py</code></td><td class="ok">xong</td></tr>
+      <tr><td>T-5</td><td>W1: ams_required_fields 1.11.0, ams_use_case_keywords 1.33.0, ams_use_case_fields 1.38.0, W1-01 1.96.0</td><td class="ok">xong</td></tr>
+      <tr><td>T-6</td><td>Console: cấp server <code>vac-injection-history-read</code> cho use case UC-AO-001 (như <code>vac-person-lookup</code>)</td><td class="ok">xong 04/12 (ChienND22)</td></tr>
+      <tr><td>T-7</td><td>E2E trên CI: ticket test VADS-35061 (2 khách CI thật: KH1 có lịch mở 13/12/2026, KH2 không lịch, chưa tiêm), duyệt thẻ W1-02</td><td>chờ merge + deploy</td></tr>
+    </table>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>Golden <code>wf_ams_sr_14_1.jsonl</code>: 11/11 (decision_strict 1.0, evidence 1.0, 0 ghi, 0 PII); <code>_broken</code> thoát 1.</li>
+      <li>Bộ test AMS / W1 / W5 / thư viện / mock: xem MR.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>PL / Assignee cho Bước 6.</td><td>Tạm: PL Vaccine, đội rsa_vaccine (như SR-18.1). AMS xác nhận khi E2E.</td><td>2026-12-04</td></tr>
+      <tr><td>OQ-2</td><td>Cấp quyền Console cho <code>vac-injection-history-read</code>.</td><td>Đóng 04/12: đã cấp cho UC-AO-001 trên Console aegis CI.</td><td>2026-12-04</td></tr>
+      <tr><td>OQ-3</td><td>Lịch huỷ / xoá kèm người thao tác.</td><td>Mở: đã hỏi team VAC; bản đầu chuyển Bước 6.</td><td>2026-12-04</td></tr>
+      <tr><td>OQ-4</td><td>Kiểm tin nhắn nhắc hẹn (SMS / ZNS) — câu trả lời thật của dự án thường là «hệ thống có gửi tin ngày …».</td><td>Mở: chưa có nguồn đọc log tin nhắn VAC trên aegis.</td><td>2026-12-04</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/ams-sr-18-1.html</code>, fragment <code>wf_ams_sr_18_1.json</code> (khuôn); <code>docs/guide/ams-use-case-playbook.md</code></li>
+      <li>Aegis <code>kong-routes/apis/vac-rsa-be-v2-health/{api,openapi,tools}.yaml</code> (origin/main)</li>
+      <li><code>tmp/kiro/vac-sr-14-1-sr-11-1-phase1b-done.md</code> (spike đo API VAC CI)</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p class="muted">Chưa có lượt rà.</p>
+  </section>
+</div>
+</body>
+</html>

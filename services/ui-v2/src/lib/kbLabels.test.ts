@@ -267,11 +267,12 @@ describe("nhãn vòng đời văn bản + cảnh báo", () => {
     expect(docLifecycleLabel("unknown_x").text).toBe("unknown_x");
   });
 
-  it("đủ 6 loại cảnh báo của API (kb_warnings.WARNING_KINDS, v2 thêm faq_over_sla)", () => {
+  it("đủ 7 loại cảnh báo của API (kb_warnings.WARNING_KINDS, v2 thêm faq_over_sla, #2737 thêm audience_unmatched)", () => {
     expect(Object.keys(WARNING_KIND_LABELS).sort()).toEqual([
-      "cutover_overdue", "empty_faq_not_serving", "empty_faq_serving", "expiring_soon",
-      "faq_over_sla", "ocr_over_sla",
+      "audience_unmatched", "cutover_overdue", "empty_faq_not_serving", "empty_faq_serving",
+      "expiring_soon", "faq_over_sla", "ocr_over_sla",
     ]);
+    expect(warningKindLabel("audience_unmatched").text).toBe("Quyền xem không khớp danh bạ");
     expect(warningKindLabel("lạ").text).toBe("lạ");
   });
 

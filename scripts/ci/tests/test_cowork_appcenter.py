@@ -288,8 +288,8 @@ def test_ios_artifact_missing_fails_named(env: Env) -> None:
 
 
 def test_unknown_artifact_kind_is_refused(env: Env) -> None:
-    r = env.run("--plan", env={"COWORK_APPCENTER_ARTIFACT": "android"})
-    assert r.returncode != 0 and "appcenter_artifact_invalid" in out(r)
+    r = env.run("--plan", env={"COWORK_APPCENTER_ARTIFACT": "windows"})
+    assert r.returncode != 0 and "appcenter_artifact_invalid" in out(r) and "macos, ios or android" in out(r)
     assert env.calls() == []
 
 
@@ -302,6 +302,56 @@ def test_ios_version_code_must_be_the_build_number_inside_the_ipa(env: Env, evid
     r = env.run(env={"COWORK_APPCENTER_ARTIFACT": "ios"})
     assert r.returncode != 0 and "appcenter_build_mismatch" in out(r)
     assert env.calls() == []
+
+
+# ── #2748: the Android jobs upload the signed .apk through the same four calls ─────────────────────
+
+
+def _android(env: Env, evidence: dict | None) -> None:
+    (env.out / "rai-cowork-1.0.2-android.apk").write_bytes(b"APKBYTES")
+    if evidence is not None:
+        (env.out / "android-build-evidence.json").write_text(json.dumps(evidence))
+
+
+def test_android_artifact_uploads_the_apk(env: Env) -> None:
+    # Red if COWORK_APPCENTER_ARTIFACT=android is refused or picks another file.
+    _android(env, {"build_number": 42, "cert_verified": True})
+    r = env.run(env={"COWORK_APPCENTER_ARTIFACT": "android"})
+    assert r.returncode == 0, out(r)
+    c = env.calls()
+    assert c[0]["url"].split("?")[1] == "AppId=app-1&OsId=3&VersionName=1.0.2&VersionCode=42"
+    assert c[1]["data_binary"].endswith("rai-cowork-1.0.2-android.apk")
+    # Red if the .apk goes up as octet-stream: the link is signed for an Android package (403 AccessDenied, #2748).
+    assert "Content-Type: application/vnd.android.package-archive" in c[1]["headers"]
+    assert "Content-Type: application/octet-stream" not in c[1]["headers"]
+    ev = json.loads((env.out / "appcenter-evidence.json").read_text())
+    assert ev["zip"] == "rai-cowork-1.0.2-android.apk" and ev["version"] == "1.0.2"
+
+
+@pytest.mark.parametrize("evidence", [{"build_number": 41, "cert_verified": True}, None])
+def test_android_version_code_must_be_the_build_number_inside_the_apk(env: Env, evidence: dict | None) -> None:
+    # Red if stage 3 trusts BUILD_NUMBER alone for Android (a stage restart over an old .apk).
+    _android(env, evidence)
+    for args in ((), ("--plan",)):
+        r = env.run(*args, env={"COWORK_APPCENTER_ARTIFACT": "android"})
+        assert r.returncode != 0 and "appcenter_build_mismatch" in out(r)
+    assert env.calls() == []
+
+
+@pytest.mark.parametrize("evidence", [{"build_number": 42, "cert_verified": False}, {"build_number": 42}])
+def test_android_apk_with_an_unchecked_certificate_is_never_published(env: Env, evidence: dict) -> None:
+    # Red if an .apk built while COWORK_ANDROID_CERT_SHA256 was REPLACE-ME (dry run) can be uploaded.
+    _android(env, evidence)
+    r = env.run(env={"COWORK_APPCENTER_ARTIFACT": "android"})
+    assert r.returncode != 0 and "android_cert_sha256_unset" in out(r)
+    assert env.calls() == []
+    p = env.run("--plan", env={"COWORK_APPCENTER_ARTIFACT": "android"})
+    assert p.returncode == 0 and "android_cert_sha256_unset" in out(p), out(p)
+
+
+def test_android_artifact_missing_fails_named(env: Env) -> None:
+    r = env.run("--plan", env={"COWORK_APPCENTER_ARTIFACT": "android"})
+    assert r.returncode != 0 and "appcenter_zip_missing" in out(r) and "-android.apk" in out(r)
 
 
 # ── #2742: every call prints its request and its response ──────────────────────────────────────────

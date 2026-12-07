@@ -24,7 +24,9 @@ export function ScopeMultiSelect({
   };
 
   return (
-    <fieldset className="flex flex-col gap-2">
+    <fieldset id="kb-scopes" tabIndex={-1}
+      aria-describedby={error ? "kb-scopes-error" : undefined}
+      className="flex flex-col gap-2 focus:outline-none">
       <legend className="text-sm font-medium text-ink">
         {t(MSG.legend)} <span className="text-status-err">*</span>
       </legend>
@@ -53,7 +55,7 @@ export function ScopeMultiSelect({
           ))}
         </div>
       )}
-      {error && <p className="text-xs text-status-err" role="alert">{error}</p>}
+      {error && <p id="kb-scopes-error" className="text-xs text-status-err" role="alert">{error}</p>}
     </fieldset>
   );
 }

@@ -64,7 +64,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent", "description", "source_ref"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.1.0" and shipped["status"] == "published"
+    assert shipped["version"] == "2.1.3" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi RSA" in shipped["data_purpose"]
@@ -107,7 +107,9 @@ def test_the_workflow_uses_only_the_three_read_tools_asks_no_approval_and_runs_n
     assert (pserver["allow_tools"], pserver["token_strategy"], pserver["transport"], pserver["delegation_level"]) == (
         [PHONE_TOOL], "user", "aegis", "L0")
     assert wf["definition"]["mcp_server_strategies"] == {
-        "jira-requester-read": "skill_owner_secret", SERVER: "item_actor_sso", PHONE_SERVER: "item_actor_sso"}
+        SERVER: "item_actor_sso", PHONE_SERVER: "item_actor_sso"}
+    jira_srv = next(s for s in pack["mcp_servers"] if s["server_key"] == "jira-requester-read")
+    assert jira_srv["token_strategy"] == "runner_pat"
     compiled = compiled_definition(load_pack_file(PACK_FILE), WF)
     kinds = {op.get("kind") for s in compiled["steps"] for op in ((s.get("config") or {}).get("skill_spec") or {}).get("operations") or []}
     assert not kinds & {"extract", "llm_generate"}  # no model sees the data (R-12)
@@ -185,11 +187,11 @@ def test_the_check_is_red_when_the_four_widened_inputs_are_removed():
 # ── R-2 (#2398): ONE source for the code pattern; the facts, by the repo's engine ───────────────
 def test_the_w1_gate_rows_are_the_image_and_one_two_branch_customer_code_row():
     rows = {r["field"]: r for r in _rules()}
-    assert list(rows) == ["image", "customer_code"] and rows["image"]["source"] == "image_attachment"
-    assert "|" in rows["customer_code"]["pattern"]
+    assert list(rows) == ["image", "customer_code", "description"] and rows["image"]["source"] == "image_attachment"
+    assert "|" in rows["customer_code"]["pattern"] and rows["description"]["source"] == "text"
     text = json.dumps(_steps()["s00b_ticket_facts"], ensure_ascii=False)
     assert "s00r_required.rows_derived.0.rules" in text and "lp\\\\d" not in text  # the pattern is read from the gate row, not copied
-def _facts(ticket: str, *, typed: str = "", present=(1, 1), complete: int = 1, monitor: str = MONITOR, error: str = "",
+def _facts(ticket: str, *, typed: str = "", present=(1, 1, 1), complete: int = 1, monitor: str = MONITOR, error: str = "",
            attachments=IMG, attachment_typed: str = "") -> dict:
     rules = _rules()
     row = {"attachment_typed": attachment_typed, "attachments": attachments, "cc_typed": typed, "gate_complete": complete,
@@ -242,15 +244,17 @@ def test_s00q_phone_resolved_branches():
     direct = _q(need_phone_lookup=0, cc=LP, p_count=0, p_status=None)
     assert (direct["pre_stop_resolved"], direct["resolved_cc"], direct["lcv_ready"]) == ("", LP, 1)
 def test_the_gate_still_asks_when_the_customer_code_or_the_image_is_missing_so_it_is_not_need_lp():
-    no_code = _facts("||*Mô tả*|khách chưa có mã nhờ vô hiệu hóa|", complete=0, present=(1, 0))
+    no_code = _facts("||*Mô tả*|khách chưa có mã nhờ vô hiệu hóa|", complete=0, present=(1, 0, 1))
     assert (no_code["pre_stop"], no_code["ready"], no_code["lookup"]) == ("missing_info", 0, [])
-    phone_no_image = _facts("||*Mô tả*|091 234 5678 - Tên Khách nhờ vô hiệu hóa|", complete=0, present=(0, 1), attachments=[])
+    phone_no_image = _facts("||*Mô tả*|091 234 5678 - Tên Khách nhờ vô hiệu hóa|", complete=0, present=(0, 1, 1), attachments=[])
     assert phone_no_image["pre_stop"] == "missing_info" and phone_no_image["ready"] == 0
+    no_desc = _facts(f"|h3. +_*Mã KH*_+|{LP}|\n|h3. +_*Mô tả lỗi (Actual)*_+||", complete=0, present=(1, 1, 0))
+    assert (no_desc["pre_stop"], no_desc["ready"], no_desc["lookup"]) == ("missing_info", 0, [])
 def test_a_typed_lp_code_wins_over_the_ticket():
     got = _facts("||*Mô tả*|khách chưa ghi mã|", typed=LP_INACTIVE.lower())
     assert (got["cc"], got["ready"]) == (LP_INACTIVE, 1)
-@pytest.mark.parametrize("kwargs, expect", [({"error": "x"}, "read_failed"), ({"complete": 0, "present": (0, 1)}, "missing_info"),
-                                            ({"monitor": ""}, "no_monitor")])
+@pytest.mark.parametrize("kwargs, expect", [({"error": "x"}, "read_failed"), ({"complete": 0, "present": (0, 1, 1)}, "missing_info"),
+                                            ({"complete": 0, "present": (1, 1, 0)}, "missing_info"), ({"monitor": ""}, "no_monitor")])
 def test_s00b_stops_before_any_lookup(kwargs, expect):
     got = _facts(f"||*Mô tả*|{LP} - {NAME}|", **kwargs)
     assert (got["pre_stop"], got["ready"], got["lookup"]) == (expect, 0, [])
@@ -382,6 +386,7 @@ def test_displayed_text_has_no_banned_v2_jargon_word():
     for item in d["inputs"]:
         texts += [str(item.get("label") or ""), str(item.get("note") or ""), str(item.get("x-agentos-pattern-reason") or "")]
     for rs in d["result_steps"]:
+        assert rs.get("columns_only") is True, rs["step"]  # Playbook: never leak raw technical columns (evidence_filename/run_id)
         texts += [*(rs.get("labels") or {}).values(), *(v for m in (rs.get("value_labels") or {}).values() for v in m.values())]
     texts += [s["title"] for s in d["steps"]]
     assert texts and not [t for t in texts if JARGON.search(t)], [t for t in texts if JARGON.search(t)]
@@ -443,14 +448,11 @@ def test_the_name_is_only_the_capitalised_words_after_the_lp_code(text, expect):
     assert got == expect and not re.search(r"[\[\]{}~#]", got) and len(got.split()) <= 6
 
 
-def test_the_display_text_does_not_say_the_gate_checks_the_error_description():
+def test_the_display_text_names_the_error_description_gate():
     wf = _wf()
-    steps = wf["definition"]["steps"]
-    texts = [wf["description"], *(s.get("title") or "" for s in steps)]
-    for step in steps:
-        spec = (step.get("config") or {}).get("skill_spec") or {}
-        texts += [r.get("reason") or "" for r in spec.get("rules", [])]
-    texts += [r.get("reason") or "" for s in steps for r in (s.get("config") or {}).get("rules", [])]
-    assert [t for t in texts if re.search(r"mô tả lỗi", t, re.I)] == []
+    steps = {s["id"]: s for s in wf["definition"]["steps"]}
+    assert "mô tả lỗi" in wf["description"].lower()
+    assert "mô tả lỗi" in steps["s00r_required"]["title"].lower()
+    missing_rule = next(r for r in steps["s02a_detect"]["params"]["rules"] if r["id"] == "missing_info")
+    assert "mô tả lỗi" in missing_rule["reason"].lower()
     assert "mã khách hàng (mã LP hoặc SĐT" in wf["description"] and "và ảnh" in wf["description"]
-    assert "mô tả lỗi" not in json.dumps(_wf(), ensure_ascii=False).replace("KHÔNG kiểm mô tả lỗi", "")

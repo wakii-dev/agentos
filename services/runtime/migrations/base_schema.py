@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from ._fk import Fk
 from ._status_vocab import check_clause as _chk
+from .mail_flows import DDL as MAIL_FLOW_DDL
 
 # Audit-core FKs (TD-0386), declared by the table owner. All are AUDIT/LOG
 # references → ON DELETE SET NULL, so the audit row outlives what it referenced.
@@ -328,6 +329,8 @@ POSTGRES_SCHEMA = [
     PD_INVOCATION_FK.ensure(),
     HE_INVOCATION_FK.ensure(),
     CONTRIB_RUN_FK.ensure(),
+    # Mail worker dispatch + reply tracking (spec mail-send-and-reply-flows).
+    *MAIL_FLOW_DDL,
 ]
 
 # ── Workflow Drafts (Sprint 14) ──────────────────────────────────────────────

@@ -70,8 +70,8 @@ def test_sr131_rows_versions_and_regex_bounds():
     wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")
     auth = json.loads((ROOT / "services/runtime/workforce_seed/packs/authoring/ams-w1-ticket-coordination.json")
                       .read_text("utf-8"))
-    assert table["version"] == "1.33.2"
-    assert wf["version"] == "1.95.7" and auth["workflows"]["wf_ams_w1_01"]["version"] == "1.95.7"
+    assert table["version"] == "1.34.0"
+    assert wf["version"] == "1.96.1" and auth["workflows"]["wf_ams_w1_01"]["version"] == "1.96.1"
     assert table_problems(table) == []
 
     new = _new_rows(table["rows"])

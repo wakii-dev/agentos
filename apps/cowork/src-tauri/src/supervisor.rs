@@ -630,12 +630,13 @@ mod tests {
         // The path rule, without a Tauri app: one directory per device id, under
         // the journal's own folder. `open_journal` resolves the first half from
         // the app handle and hands the second half to `Journal::for_device`.
-        let base = Path::new("/tmp/cowork-app-data");
-        let journal = Journal::for_device(base, "dev_7c4ab9e1").expect("a device journal");
+        // A per-process temp dir, not a fixed /tmp path: on a shared build Mac another user may own it.
+        let base = std::env::temp_dir().join(format!("cowork-app-data-{}", std::process::id()));
+        let journal = Journal::for_device(&base, "dev_7c4ab9e1").expect("a device journal");
         assert_eq!(
             journal.root(),
             base.join(crate::journal::JOURNAL_DIR).join("dev_7c4ab9e1")
         );
-        let _ = std::fs::remove_dir_all(base.join(crate::journal::JOURNAL_DIR));
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

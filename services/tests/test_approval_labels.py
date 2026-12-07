@@ -348,3 +348,16 @@ def test_a_code_only_suggestion_takes_the_source_name() -> None:
     # a suggestion that already has its own name keeps it
     own = ao.merge_suggested([Choice("80002", "Tên của lượt")], [Choice("80002", "Kho tổng Hà Nội")])
     assert [(c.label, mark) for c, mark in own] == [("Tên của lượt", True)]
+
+
+def test_a_field_with_suggestions_only_is_not_looked_up(monkeypatch) -> None:
+    """#2760: an address / a shop name is free text — the run suggests it, no list can name it.
+    Looking it up spent 9 of the 25 reads of an SR-05.1 card (cap 50 per list call)."""
+    calls: list = []
+    _fake_choices(monkeypatch, {("province", ""): _items(("26", "Hà Nam", True))}, calls)
+    address = {**_input(name="shop_address", value="1 Đường Mẫu", suggested=["1 Đường Mẫu"]), "has_source": False}
+    province = {**_input(name="province", value="26", suggested=["26"]), "has_source": True}
+    out = _run([_row(address, province)])
+    assert calls == [("province", "")]
+    assert "labels" not in out[0]["editable_inputs"][0]
+    assert out[0]["editable_inputs"][1]["labels"] == {"26": "Hà Nam"}

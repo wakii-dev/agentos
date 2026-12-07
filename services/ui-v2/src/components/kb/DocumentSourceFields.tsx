@@ -9,7 +9,8 @@
  * định gọi endpoint nào (rules.md §13.1: không mở đường thứ hai).
  */
 import { qmsLinkHint } from "@/lib/kbDocLabels";
-import { Field, TextInput } from "@/components/ui";
+import { Field, TextInput, fieldErrorProps } from "@/components/ui";
+import { cn } from "@/lib/format";
 import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
@@ -33,13 +34,16 @@ const SOURCES: { id: KbDocSource; label: string; hint: string }[] = [
 ];
 
 export function DocumentSourceFields({
-  source, onSource, onFile, url, onUrl,
+  source, onSource, onFile, url, onUrl, fileError, urlError,
 }: {
   source: KbDocSource;
   onSource: (next: KbDocSource) => void;
   onFile: (next: File | null) => void;
   url: string;
   onUrl: (next: string) => void;
+  /** Lỗi của ô tệp / ô liên kết (spec kb-upload-form-errors R-2); hiện dưới ô. */
+  fileError?: string;
+  urlError?: string;
 }) {
   return (
     <>
@@ -68,6 +72,7 @@ export function DocumentSourceFields({
           label={t(MSG.fileLabel)}
           id="kb-file"
           hint={t(MSG.fileFieldHint)}
+          error={fileError}
         >
           <input
             id="kb-file"
@@ -75,7 +80,11 @@ export function DocumentSourceFields({
             accept=".pdf,.docx,.xlsx,.pptx,.html,.md,.txt"
             onChange={(e) => onFile(e.target.files?.[0] ?? null)}
             aria-required="true"
-            className="rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            {...fieldErrorProps("kb-file", fileError)}
+            className={cn(
+              "rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+              fileError && "border-status-err",
+            )}
           />
         </Field>
       ) : (
@@ -83,9 +92,11 @@ export function DocumentSourceFields({
           label={t(MSG.url)}
           id="kb-url"
           hint={t(MSG.urlHint)}
+          error={urlError}
         >
           <TextInput
             id="kb-url"
+            {...fieldErrorProps("kb-url", urlError)}
             value={url}
             onChange={(e) => onUrl(e.target.value)}
             placeholder="https://qms.example.com/van-ban/QD-2026-015.pdf"
