@@ -47,7 +47,7 @@ _TOKEN = re.compile(r"^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$")
 #: Candidate strings for a ``pattern``-constrained argument (synthetic, PII-free).
 PATTERN_CANDIDATES = ("X-MOCK-1", "2026-10", "2026-10-01", "MOCK-1", "MOCK", "10001",
                       "customfield_10001", "https://mock.example/x", "text/plain", "nv.mau",
-                      'type=user and user="10001"')
+                      "58088000000000000001", 'type=user and user="10001"')
 
 #: Synthetic rule table + facts of the rule-table trial (generic: status / channel / amount).
 TRIAL_RULES = [
@@ -169,10 +169,14 @@ def _trial_target(mock: Any, entry: dict, call: dict, where: str) -> None:
     left_out = _other_branch_args(tool["input_schema"])
     arguments: dict[str, Any] = {}
     for arg, value in call["arguments"].items():
-        match = _TOKEN.match(str(value))
-        _check(bool(match and match.group(1) in declared), where,
+        # a list arg (a root/array body field, e.g. orderCodes = ["${order_code}"]) binds
+        # through every `${…}` leaf it carries, like the run-time substitution does
+        leaves = value if isinstance(value, list) else [value]
+        binds = [_TOKEN.match(str(v)) for v in leaves]
+        _check(bool(binds) and all(m and m.group(1) in declared for m in binds), where,
                f"argument {arg!r} must bind a declared input, got {value!r}")
-        if arg in left_out and declared[match.group(1)].get("required", True) is False:
+        if arg in left_out and all(declared[m.group(1)].get("required", True) is False
+                                   for m in binds):
             continue  # an absent optional parameter is left out of the call (S1c I-1)
         arguments[arg] = example_value(tool["input_schema"]["properties"][arg])
     arguments = render_arguments(arguments, tool["input_schema"])  # as the hub sends them
