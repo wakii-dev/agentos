@@ -76,7 +76,7 @@ def test_golden_strict_and_broken_fails(tmp_path):
 
 def test_version_tables_and_servers():
     pack = load_pack(PACK_ID)
-    assert _wf(pack)["version"] == "1.4.1"
+    assert _wf(pack)["version"] == "1.4.2"
     tables = {t["name"]: t for t in pack["tables"]}
     assert {"ams_w4_inc_18_1_conclusions", "ams_w4_status_map", "ams_w4_pos_status"} <= set(tables)
     # owner 2026-11-23: INC-18.1 has its own table; the shared one stays as on ci (no INC-18.1 row)
@@ -177,6 +177,12 @@ def test_the_w1_02_card_follows_the_standard():
     sent = params["handoff_inputs"]
     assert sent.get("monitor") == "${s00a_jira_get_issue.monitor_name?}"
     assert sent.get("assignee") == "${s03e_ticket_text.rows_derived.0.handoff_assignee}"
+    # P0 (E2E 1.4.1 Ca 3): handoff_assignee must read the Jira USERNAME — .monitor is the
+    # displayName, .monitor_name the username (s03e.monitor_user was wired to .monitor? first,
+    # W1-02's jira_update_issue then answered HTTP 400 «User does not exist»).
+    ins = _steps()["s03e_ticket_text"]["inputs"]["rows"][0]
+    assert ins["monitor_user"] == "${s00a_jira_get_issue.monitor_name?}"
+    assert "col['monitor_user']" in _derivation(_steps()["s03e_ticket_text"], "handoff_assignee")
     assert {"evidence_ref", "evidence_filename", "ticket_note", "assignee_team", "pl",
             "pl_classify_only", "reply_only", "reply_to_testing", "reply_text"} <= set(sent)
     assert "evidence_files" not in sent  # §4.2: one image ⇒ evidence_ref / evidence_filename
