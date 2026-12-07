@@ -76,6 +76,11 @@
         project FADS, xoá luật «RSA»/«POS» 0.25đ, thêm combo (m)RSA+POS+động-từ-lệch (none_of
         «trả hàng»). Chấm lại engine thật: vẫn <b>69/128, +14 −0</b>, sạch 4 vé bắt nhầm; bảng 270
         dòng. Không đổi số phiên bản.</td></tr>
+      <tr><td>2026-12-08</td><td>Nháp 6 — owner thu hẹp phạm vi: <b>bỏ D-3 <code>norm_text</code>
+        (engine dùng chung)</b>, OQ-8 đổi thành «bỏ»; derivations giữ y hệt ci ⇒ <b>không tăng version
+        skill route / workflow</b>, chỉ bump bảng keywords 1.38.0 (D-2, R-10, T-2/T-3). Chấm lại trên
+        derivations ci: <b>68/128, +13 −0</b> (duy nhất khác bản có norm_text: FADS-50578 NFD về «—»);
+        đột biến NBSP/mspace ~30% vé đúng rớt — y hệt baseline ci (D-5).</td></tr>
     </table>
   </section>
 
@@ -110,7 +115,9 @@
       <code>INC-06.1</code> — vé của chúng gần như chắc chắn sai.</li>
       <li>Vé viết theo kiểu Unicode tổ hợp (NFD, dấu rời — vd FADS-50578 «hoàn tất») hoặc chứa NBSP /
       nhiều dấu cách: pattern dấu đầy đủ + khoảng trắng đơn không bao giờ khớp. Engine chỉ có
-      <code>fold_text</code> (dùng cho vé không dấu), <b>không có hàm chuẩn hoá Unicode</b>.</li>
+      <code>fold_text</code> (dùng cho vé không dấu), <b>không có hàm chuẩn hoá Unicode</b> —
+      <b>giới hạn engine dùng chung, owner 08/12 chốt ĐỂ NGOÀI spec này</b> (OQ-8 bỏ; ghi rõ ở
+      D-3/D-5).</li>
       <li>Nhóm INC-12.x tách «tại shop» (12.1/12.2) vs «online» (12.3/12.4) chỉ bằng lookahead mã shop
       <b>30298</b>: vé ecom mà requester không dán mã đơn/shop 30298 rơi về 12.1/12.2 (sai kênh xử lý —
       sheet owner 07/12: 12.3/12.4 = «Web RSA Ecom;PIM;Jira»). Dấu hiệu online theo owner: 30298
@@ -146,16 +153,15 @@
         <code>INC-04.1</code>, <code>INC-04.2</code>, <code>INC-06.1</code> (chỉ project TADS).</td>
         <td>Luật mới D-1d/1e/1f. INC-04.1: 0→2/3; INC-06.1: 0→2/4. Không làm sai vé khác.</td>
         <td><span class="pill p1">Must</span></td></tr>
-      <tr><td>R-6</td><td><b>Engine:</b> vé Unicode tổ hợp (NFD) / NBSP / nhiều dấu cách / ZWSP phải so
-        được từ khoá như vé viết chuẩn.</td><td>Hàm <code>norm_text</code> mới trong
-        <code>services/runtime/specs/expr_text.py</code> (D-3) + skill <code>ams_use_case_route@1.3.0</code>
-        so trên text đã chuẩn hoá. FADS-50578 (NFD «hoàn tất») đúng INC-08.1; đột biến NBSP/multi-space/CRLF
-        không đổi kết quả nào. <b>Thay đổi engine dùng chung → bắt buộc test rộng</b>: chạy lại bộ test
-        của mọi pack/skill dùng <code>regex_match</code>/text-expressions (xem D-3, OQ-8).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>(BỎ — owner 08/12)</b> Sửa engine dùng chung cho vé NFD/NBSP/space-kép
+        (<code>norm_text</code> trong <code>expr_text.py</code>).</td><td>Không làm trong spec này —
+        OQ-8 bỏ, D-3. Giới hạn giữ nguyên như ci (vé NFD FADS-50578 vẫn «—»; NBSP/mspace ~30% vé
+        đúng rớt — y hệt baseline). Đề nghị spec engine riêng nếu muốn vá.</td>
+        <td><span class="pill p3">Descoped</span></td></tr>
       <tr><td>R-7</td><td><b>Bộ sinh đột biến có seed cố định</b> (NBSP, <code>\r\n</code>, nhiều dấu cách,
-        chữ bỏ dấu) chạy trên mọi vé mẫu.</td><td>Seed 20261207. Vé đúng phải giữ đúng sau đột biến:
-        NBSP/\r\n/multi-space <b>0 vé đổi</b>; «plain» còn 1 vé rớt xuống TIE chứa đúng UC
-        (TADS-65206, D-5) — ghi rõ giới hạn.</td><td><span class="pill p1">Must</span></td></tr>
+        chữ bỏ dấu) chạy trên mọi vé mẫu.</td><td>Seed 20261207. Sau khi bỏ D-3: kỳ vọng là
+        <b>tương đương ci</b>, không phải 0-đổi — NBSP/mspace ~30% vé đúng rớt (y hệt baseline,
+        D-5); CRLF 0; «plain» còn 1 vé rớt xuống TIE chứa đúng UC (TADS-65206).</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-8</td><td>Bảng <code>ams_use_case_keywords</code> giữ <b>mỗi cột một kiểu</b>:
         <code>all_of</code>/<code>none_of</code> = list of string, <code>weight</code> = number,
         <code>project</code> = string.</td><td>Không trộn kiểu trong cột; dòng mới ghi đủ 5 cột
@@ -164,11 +170,12 @@
         INC-24.02, INC-25.01, INC-26.01, <b>SR-12.2</b> (mới ở sheet 07/12 18:23 — D-9a).</td>
         <td>Không thêm từ khoá cho các UC này trong bản này; liệt kê trong §Out of scope.</td>
         <td><span class="pill p1">Must</span></td></tr>
-      <tr><td>R-10</td><td>Thứ tự phát hành: spec này <b>rebase lên <code>ams-w1-01-group-route</code></b>
-        đã merge (group-route đã duyệt, chiếm wf <b>1.100.0</b> + route <b>1.2.0</b>), đánh số lại theo
-        bảng/skill/workflow mới nhất trên <code>ci</code> lúc code.</td>
-        <td>Đề xuất hiện tại: keywords <b>1.38.0</b> (ci đang 1.37.0), skill route <b>1.3.0</b>,
-        wf_ams_w1_01 <b>1.101.0</b> — xem OQ-7.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td>Thứ tự phát hành: spec này phát hành <b>SAU <code>ams-w1-01-group-route</code></b>
+        (MR !1137 — group-route đã duyệt, chiếm wf <b>1.100.x</b> + route <b>1.2.x</b>), áp bảng lên
+        bản keywords mới nhất trên <code>ci</code> lúc code.</td>
+        <td><b>Chỉ bump bảng <code>ams_use_case_keywords</code> → 1.38.0</b> (ci đang 1.37.0).
+        Spec này <b>không đổi skill route, không đổi workflow</b> — derivations giữ nguyên bản
+        group-route pin (OQ-8 bỏ norm_text); bảng bind theo tên trong pack. — xem OQ-7.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-11</td><td><b>OQ-12:</b> INC-12.x tách «tại shop» vs «online» theo điều kiện owner
         (30298 <b>hoặc</b> «RSA Ecom» <b>hoặc</b> «sản phẩm + online»; không tính «thanh toán online»/
         «TTOL» trơn) — áp cho cả cặp 12.1↔12.3 và 12.2↔12.4.</td>
@@ -180,7 +187,7 @@
       <tr><td>R-12</td><td><b>OQ-15 (đã chốt 08/12):</b> INC-18.1 chỉ thuộc project FADS; bỏ 2 luật một
         chữ «RSA»/«POS» 0.25đ; thêm luật combo (m)RSA + POS + động từ lệch/chưa-không-đồng-bộ/chưa
         nhận/chưa ghi nhận, none_of «trả hàng».</td>
-        <td>Đề xuất D-10: không ca đang đúng nào sai (69/128, −0); 4 vé bắt nhầm sạch (TADS-66286,
+        <td>Đề xuất D-10: không ca đang đúng nào sai (68/128, −0); 4 vé bắt nhầm sạch (TADS-66286,
         TADS-64884, TADS-62404, VADS-33252); ca trả hàng FADS-52879 giữ TIE INC-09.1/16.2.</td>
         <td><span class="pill p1">Must</span></td></tr>
     </table>
@@ -191,10 +198,11 @@
     <h3>D-0. Cách chấm lại (bằng chứng)</h3>
     <p>Chấm bằng <b>engine thật</b>: <code>services/runtime/specs/expr_engine.py ExprEngine</code> chạy đúng
     chuỗi derivations <code>column_derive</code> của <code>ams_use_case_route@1.1.0</code> trên bảng luật
-    trích từ <code>origin/ci</code> (1.37.0, 258 dòng) — không phải mô phỏng Python rời. Skill 1.3.0 mô
-    phỏng qua <code>extra_functions={'norm_text': …}</code> đúng spec D-3. Kết quả tái lập đúng số liệu
-    rà soát (55/128). Scripts: <code>tmp/w1-keyword-fix/engine_score.py</code>,
-    <code>variants.py</code>, <code>mutations.py</code>, <code>inc12_eval.py</code> (không vào MR —
+    trích từ <code>origin/ci</code> (1.37.0, 258 dòng) — không phải mô phỏng Python rời. Số liệu cuối
+    chấm trên <b>derivations y hệt ci</b> (không <code>norm_text</code> — owner bỏ D-3 ngày 08/12; các
+    số «skill 1.3.0» trong lịch sử spec đo bằng <code>extra_functions</code> mô phỏng hàm đó). Kết quả
+    tái lập đúng số liệu rà soát (55/128). Scripts: <code>tmp/w1-keyword-fix/engine_score.py</code>,
+    <code>variants.py</code>, <code>mutations*.py</code>, <code>inc12_eval.py</code> (không vào MR —
     chỉ làm bằng chứng).</p>
 
     <h3>D-1. Diff bảng <code>ams_use_case_keywords</code> (1.37.0 → đề xuất <b>1.38.0</b>)</h3>
@@ -245,55 +253,40 @@
     <p class="muted"><code>claim NVC</code> bị none_of chặn (vé claim NVC không phải lỗi đồng bộ).
     «hoàn tất đơn»-style compound bị siết còn ngữ cảnh sai/lệch/GTC — TADS-66661 (SR-22.x) không còn bắt nhầm.</p>
 
-    <h3>D-2. Skill <code>ams_use_case_route@1.3.0</code> — derivations mới</h3>
-    <p class="muted">Spec group-route đã chiếm route <b>1.2.0</b> (đổi luồng: nhận nhóm từ mã ticket trước,
-    chấm từ khoá trong nhóm). Diff dưới viết theo nhánh <code>column_derive</code> của 1.1.0 cho dễ đọc;
-    khi code phải <b>rebase các derivation này lên đúng chuỗi của 1.2.0 đã merge</b> (cùng chỉnh sửa:
-    thêm <code>text_norm</code>, <code>kw_text</code> fold sau chuẩn hoá, nhánh có dấu so
-    <code>text_norm</code>).</p>
-    <pre># 1.1.0 → 1.3.0 (nội dung rebase lên 1.2.0 của group-route): thêm text_norm,
-# kw_text fold SAU chuẩn hoá, nhánh có dấu so text_norm
-project_key  = regex_extract(col['key'], '^([A-Z][A-Z0-9_]*)-[0-9]+$', 1)          # giữ
-text_norm    = norm_text(cell_text(col['text']))                                  # MỚI
-kw_text      = fold_text(col['text_norm'])     # trước: fold_text(cell_text(col['text']))
-kw_plain     = upper_text(col['kw_text']) == upper_text(col['text_norm'])
-               # trước: ... == upper_text(cell_text(col['text']))
-kw_hit_rules = … else regex_match(col['text_norm'], t)   # trước: regex_match(col['text'], t)
-kw_scores / kw_top / kw_hits / use_case        # giữ nguyên</pre>
-    <p class="muted">Hai view (<code>kw_text</code> fold, <code>text_norm</code> gốc) phải cùng nguồn
-    <code>text_norm</code> — nếu fold text gốc mà so text chuẩn hoá, <code>kw_plain</code> tắt sai khi vé
-    có NBSP / khoảng trắng kép (đã kiểm chứng: 9 vé đúng đổi winner trước khi sửa).</p>
+    <h3>D-2. Skill <code>ams_use_case_route</code> — KHÔNG đổi derivations (giữ y hệt ci / bản
+      group-route)</h3>
+    <p class="muted">Owner 08/12: <b>chỉ làm phạm vi use case — không sửa derivations/engine</b>. Skill
+    giữ nguyên bản group-route sẽ pin (<code>ams_use_case_route@1.2.x</code>, derivations
+    <code>column_derive</code> y hệt hôm nay: <code>kw_text = fold_text(text)</code>,
+    <code>kw_plain = upper(kw_text) == upper(text)</code>, so <code>regex_match(text, …)</code>).
+    Spec này <b>không tăng version skill route, không tăng version workflow</b> — bảng
+    <code>ams_use_case_keywords</code> bind theo tên nên chỉ cần bump bảng (1.38.0).</p>
+    <p class="muted"><b>Giới hạn có sẵn giữ nguyên (như ci):</b> vé chứa NBSP / space kép / NFD làm
+    <code>kw_plain</code> tắt (fold≠raw) hoặc pattern có dấu không khớp — đã đo bằng bộ đột biến D-5:
+    ~30% vé đúng đổi winner khi chèn NBSP/3-spaces, <b>tỉ lệ y hệt trên ci 1.37.0</b> (không phải hồi
+    quy của luật mới). Vá triệt để cần hàm chuẩn hoá trong <code>expr_text.py</code> — owner để sang
+    phạm vi khác (OQ-8 bỏ, D-3).</p>
 
-    <h3>D-3. Hàm <code>norm_text</code> mới — <code>services/runtime/specs/expr_text.py</code>
-      (thay đổi ENGINE DÙNG CHUNG)</h3>
-    <pre>def _norm_text(value):
-    """Text chuẩn hoá để SO TỪ KHOÁ: NFKC (dấu tổ hợp → dấu đầy đủ; NBSP/thin-space/
-    fullwidth → dạng thường) + bỏ ZWSP + gom cụm khoảng trắng ngang về 1 space.
-    Không lowercase, không bỏ dấu (việc đó của fold_text / kw_plain path)."""
-    if value is None: return None
-    if not isinstance(value, str): raise ExprSyntaxError('norm_text requires a text value')
-    s = unicodedata.normalize('NFKC', value).replace('\u200b', '')  # ZWSP
-    return re.sub(r'[ \t]+', ' ', s)</pre>
-    <p class="muted">NFKC thay NFC vì NBSP/㎡/fullwidth chỉ chuẩn hoá ở compatibility form; cùng ngữ
-    nghĩa «text cho matching» như <code>strip_accents_vi</code> (NFKD) ở nhánh không dấu. Giới hạn hiện
-    có giữ: <code>_MAX_REGEX_TEXT</code> 10 000 ký tự.</p>
-    <p><b>Phạm vi engine (OQ-8):</b> <code>expr_text.py</code> là thư viện hàm dùng chung của mọi pack —
-    thêm hàm là <b>additive</b> (không sửa hàm cũ, không đổi ngữ nghĩa <code>regex_match</code>/
-    <code>fold_text</code>) nên rủi ro tràn thấp, nhưng phải test rộng: unit test cho
-    <code>norm_text</code> + <b>chạy lại toàn bộ test của mọi pack/skill dùng text-expressions
-    (<code>regex_match</code>, <code>column_derive</code>, <code>fold_text</code>…)</b>, không chỉ
-    ams-intake. Nếu owner muốn cô lập: phương án B = tách việc thêm hàm ra spec engine riêng, spec này
-    chỉ pin skill mới — xem OQ-8.</p>
+    <h3>D-3. (ĐÃ BỎ — owner 08/12) Hàm <code>norm_text</code> trong <code>expr_text.py</code></h3>
+    <p class="muted">Nháp trước đề xuất thêm <code>norm_text</code> (NFKC + bỏ ZWSP + gom space) vào
+    thư viện hàm dùng chung để vé NFD/NBSP/space-kép so từ khoá như vé chuẩn. <b>Owner 08/12 chốt bỏ
+    khỏi spec này</b> (OQ-8): chỉ làm phạm vi use case, không đụng engine dùng chung. Hệ quả đo được:
+    FADS-50578 (NFD) về «—» thay vì INC-08.1 (−1 vé so bản có norm_text); độ bền NBSP/mspace giữ nguyên
+    như ci (D-5). Nếu sau này muốn vá, đề nghị tách spec engine riêng kèm test rộng mọi pack dùng
+    text-expressions.</p>
+
 
     <h3>D-4. Kết quả trước / sau (engine thật, 128 vé)</h3>
     <table>
       <tr><th>Phương án</th><th>Đúng</th><th>± so baseline</th></tr>
       <tr><td>Baseline ci 1.37.0</td><td>55/128</td><td>—</td></tr>
-      <tr><td><b>V4 (đề xuất): luật D-1 + skill 1.3.0 + D-8 INC-12 + D-9 SR-18.1 + D-10 INC-18.1</b></td><td><b>69/128</b></td><td class="ok">+14 gained, −0 lost; INC-18.1 siết project → FADS sạch 4 vé bắt nhầm (D-10)</td></tr>
-      <tr><td>V3 (= V4 thiếu D-10)</td><td>69/128</td><td>+14 −0 — cùng số đúng nhưng còn 4 vé bắt nhầm INC-18.1 qua «RSA»/«POS»</td></tr>
+      <tr><td><b>V4 (đề xuất cuối): luật D-1 + D-8 INC-12 + D-9 SR-18.1 + D-10 INC-18.1,
+        derivations y hệt ci (không norm_text — owner 08/12)</b></td><td><b>68/128</b></td>
+        <td class="ok">+13 gained, −0 lost; INC-18.1 siết project → FADS sạch 4 vé bắt nhầm (D-10)</td></tr>
+      <tr><td>V4 + <code>norm_text</code> (lịch sử — owner đã bỏ D-3)</td><td>69/128</td>
+        <td>+14 −0 — thêm đúng FADS-50578 (NFD «hoàn tất»); chỉ còn nếu owner mở spec engine riêng</td></tr>
       <tr><td>V1 (bỏ hẳn «hoàn tất đơn»)</td><td>68/128</td><td>+13 −0 — cùng điểm, nhưng TADS-64002 mất tie-reason</td></tr>
       <tr><td>V2 (bỏ hẳn 2 dòng shop)</td><td>68/128</td><td class="bad">+14 −1 (mất TADS-65015 SR-17.1) ⇒ loại</td></tr>
-      <tr><td>Không nâng skill (giữ 1.1.0)</td><td>67/128</td><td>+12 −0 — FADS-50578 (NFD) cần <code>norm_text</code></td></tr>
     </table>
     <h4>Trước → sau theo use case (chỉ UC đổi)</h4>
     <table>
@@ -301,7 +294,7 @@ kw_scores / kw_top / kw_hits / use_case        # giữ nguyên</pre>
       <tr><td>INC-04.1</td><td>3</td><td>0</td><td class="ok">2</td></tr>
       <tr><td>INC-06.1</td><td>4</td><td>0</td><td class="ok">2</td></tr>
       <tr><td>INC-07.1</td><td>3</td><td>2</td><td class="ok">3</td></tr>
-      <tr><td>INC-08.1</td><td>3</td><td>1</td><td class="ok">3</td></tr>
+      <tr><td>INC-08.1</td><td>3</td><td>1</td><td class="ok">2</td></tr>
       <tr><td>INC-10.1</td><td>3</td><td>0</td><td class="ok">1</td></tr>
       <tr><td>INC-14.1</td><td>3</td><td>0</td><td class="ok">3</td></tr>
       <tr><td>INC-19.1</td><td>2</td><td>0</td><td class="ok">1</td></tr>
@@ -310,14 +303,24 @@ kw_scores / kw_top / kw_hits / use_case        # giữ nguyên</pre>
     <p class="muted">INC-12 thật: FADS-51179, FADS-51180 → INC-12.1 đúng cả trước lẫn sau
     (điểm 2.0, áp SR-12.1 1.0). 60 vé còn sai — nhóm lớn nhất SR-22.x (xem OQ-5).</p>
 
-    <h3>D-5. Bộ sinh đột biến (seed 20261207)</h3>
+    <h3>D-5. Bộ sinh đột biến (seed 20261207) — chấm trên derivations y hệt ci</h3>
     <p>Mỗi vé sinh 4 biến: <code>nbsp</code> (space→NBSP), <code>crlf</code> (\n→\r\n),
     <code>mspace</code> (space→3 spaces), <code>plain</code> (fold không dấu bằng chính
-    <code>strip_accents_vi</code> — đi nhánh <code>kw_plain</code> thật). Kết quả V1b:
-    <b>nbsp / crlf / mspace: 0 vé đổi winner</b>; <code>plain</code>: 10 vé đổi, trong đó
-    <b>1 vé đang đúng</b> — TADS-65206 INC-19.1 rớt thành TIE chứa INC-19.1 (UC đúng vẫn trong nhóm hoà;
-    chấp nhận — mẫu accentless vốn mất thông tin dấu). Các vé INC-22.x viết «inc giao» không còn bị
-    SR-03.1 bắt trên cả hai nhánh (nhờ none_of D-1b).</p>
+    <code>strip_accents_vi</code> — đi nhánh <code>kw_plain</code> thật). Kết quả trên derivations
+    hiện hữu (không <code>norm_text</code> — <code>kw_plain</code> so fold-vs-raw như ci):</p>
+    <table>
+      <tr><th>Đột biến</th><th>ci 1.37.0 (54 vé đúng)</th><th>V4 đề xuất (67 vé đúng)</th></tr>
+      <tr><td><code>nbsp</code> · <code>mspace</code></td><td>66 vé đổi winner · <b>16 vé đúng rớt
+        (30%)</b></td><td>52 vé đổi winner · <b>20 vé đúng rớt (30%)</b></td></tr>
+      <tr><td><code>crlf</code></td><td>0</td><td>0</td></tr>
+      <tr><td><code>plain</code></td><td>11 vé đổi · 0 rớt</td><td>11 vé đổi · <b>1 rớt</b> —
+        TADS-65206 INC-19.1 → TIE chứa INC-19.1 (UC đúng vẫn trong nhóm hoà)</td></tr>
+    </table>
+    <p class="muted"><b>Đọc kết quả:</b> độ mỏng với NBSP/space-kép (~30% vé đúng đổi winner) là
+    <b>giới hạn có sẵn của <code>kw_plain</code> trên ci</b> — V4 có tỉ lệ rớt y hệt ci (20/67 ≈
+    16/54) ⇒ luật mới <b>không thêm lỗi</b>, chỉ không vá được lỗi đã có. Vá triệt để = hàm chuẩn
+    hoá engine (đã bỏ — OQ-8/D-3). Các vé INC-22.x viết «inc giao» không còn bị SR-03.1 bắt trên cả
+    hai nhánh (nhờ none_of D-1b).</p>
 
     <h3>D-6. Phân tích 60 vé còn sai (đầu vào OQ)</h3>
     <ul>
@@ -433,7 +436,7 @@ INC-12.4: «1. Mã shop hoặc Mã giao dịch lỗi có chứa 5 số đầu l�
     </table>
     <p><b>Kết quả chấm lại (engine thật):</b> chuyển «đẩy LSTC» → SR-11.1 sửa VADS-33419
     (SR-18.1 → <b>SR-11.1 đúng</b>, điểm 4.0 gồm LSTC 3 + cổng TCQG 1); không vé nào khác đổi.
-    Tổng bảng: <b>69/128, +14 −0</b>.</p>
+    Tổng bảng (derivations ci): <b>68/128, +13 −0</b>.</p>
     <p><b>Ranh giới SR-18.1 vs SR-01.1 (OQ-14):</b> hai UC trùng ý «gỡ mã TCQG trên profile KH» —
     SR-01.1 sub-use-case viết nguyên cụm đó, từ khoá «mã TCQG; tiêm chủng quốc gia; cập nhật profile;
     gỡ mã». Hiện tách được nhờ trọng số: «gỡ mã X trên profile» → SR-18.1 (3đ) thắng SR-01.1 (gỡ mã +
@@ -468,7 +471,7 @@ INC-12.4: «1. Mã shop hoặc Mã giao dịch lỗi có chứa 5 số đầu l�
         thống + động từ lệch/không đồng bộ/chưa nhận — «RSA» hay «POS» trơn không đủ; none_of
         «trả hàng» giữ ca trả hàng cho INC-09.1/16.2</td></tr>
     </table>
-    <p><b>Kết quả chấm lại (engine thật):</b> 128 vé mẫu giữ <b>69/128, +14 −0</b> — không ca đang
+    <p><b>Kết quả chấm lại (engine thật):</b> 128 vé mẫu giữ <b>68/128, +13 −0</b> — không ca đang
     đúng nào bị sai; 4 vé bắt nhầm sạch: TADS-66286 → «—» (INC-24.02 chưa có quy trình — R-9),
     TADS-64884 mất INC-18.1 khỏi hoà (còn TIE INC-01.1/SR-04.2), TADS-62404 → «—», VADS-33252 →
     SR-09.1 đơn. Vé thật/E2E INC-18.1 giữ đúng: FADS-50786 (2.0đ), FADS-50538 (1.0đ — chỉ combo),
@@ -485,15 +488,13 @@ INC-12.4: «1. Mã shop hoặc Mã giao dịch lỗi có chứa 5 số đầu l�
     <table>
       <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
       <tr><td>T-1</td><td>Owner duyệt OQ-1…OQ-15 bên dưới (chọn phương án từng mục).</td><td>B (AMS)</td><td>—</td><td>✅ (07/12 duyệt OQ-1…14 · 08/12 chốt OQ-15 INC-18.1)</td></tr>
-      <tr><td>T-2</td><td><code>expr_text.py</code>: thêm <code>norm_text</code> (D-3) + đăng ký trong
-        <code>expr_engine</code> whitelist + unit test (NFD, NBSP, ZWSP, multi-space, giữ nguyên ASCII).
-        <b>Test rộng bắt buộc:</b> chạy lại toàn bộ test của mọi pack/skill dùng text-expressions —
-        liệt kê pack bằng grep <code>regex_match|column_derive|fold_text</code> trên
-        <code>library-*.json</code> + suite <code>services/tests</code> liên quan.</td><td>M</td><td>T-1</td><td>⬜</td></tr>
-      <tr><td>T-3</td><td><code>library-ams-intake.json</code>: skill <code>ams_use_case_route@1.3.0</code>
-        (D-2, rebase derivations lên 1.2.0 group-route; giữ các bản cũ); <code>wf_ams_w1_01</code>
-        <b>1.101.0</b> pin route 1.3.0 ở <code>s07a_project_key</code>; ghi changelog pack như các bản
-        trước.</td><td>M</td><td>T-1, T-2 + group-route merged</td><td>⬜</td></tr>
+      <tr><td>T-2</td><td><b>(BỎ — owner 08/12)</b> <code>expr_text.py</code> thêm
+        <code>norm_text</code> — không đụng engine dùng chung trong spec này (D-3, OQ-8).</td>
+        <td>M</td><td>—</td><td>❌ Bỏ</td></tr>
+      <tr><td>T-3</td><td><b>Không đổi skill/workflow:</b> derivations <code>ams_use_case_route</code>
+        giữ y hệt bản group-route pin (1.2.x); <code>wf_ams_w1_01</code> giữ bản group-route
+        (1.100.x). Không có MR skill/workflow từ spec này — chỉ bảng keywords (T-4).</td>
+        <td>M</td><td>T-1 + group-route merged (MR !1137)</td><td>⬜</td></tr>
       <tr><td>T-4</td><td>Bảng <code>ams_use_case_keywords</code> 1.38.0: áp diff D-1 (8 dòng sửa, ~16 dòng
         thêm → 265) + D-8 (7 dòng online-sign cho 12.3/12.4 + item phủ định cho 12.1/12.2 → 272) +
         D-9 (chuyển «đẩy LSTC lên» → SR-11.1, xoá «cập nhật mũi tiêm» → 271) +
@@ -501,8 +502,9 @@ INC-12.4: «1. Mã shop hoặc Mã giao dịch lỗi có chứa 5 số đầu l�
         giữ kiểu cột (R-8); test pack regenerate.</td><td>M</td><td>T-3</td><td>⬜</td></tr>
       <tr><td>T-5</td><td>Verify trên engine thật: chấm lại 128 vé + bộ 22 vé INC-12 thật (D-8) + bộ
         vé INC-18.1 thật/E2E (FADS-50786/50538/53221/53223/53224 + ca trả hàng FADS-52879 — D-10) +
-        bộ đột biến seed 20261207 — khớp bảng D-4/D-5/D-8/D-9/D-10 (69/128, −0 lost, plain ≤1 vé rớt
-        TIE; INC-12 corpus 20/22 không vé đúng nào hỏng; VADS-33419 → SR-11.1).</td><td>M</td><td>T-4</td><td>⬜</td></tr>
+        bộ đột biến seed 20261207 — khớp bảng D-4/D-5/D-8/D-9/D-10 (<b>68/128, +13 −0</b>; đột biến
+        tương đương ci: nbsp/mspace ~30% vé đúng rớt như baseline, plain ≤1 vé rớt TIE;
+        INC-12 corpus 20/22 không vé đúng nào hỏng; VADS-33419 → SR-11.1).</td><td>M</td><td>T-4</td><td>⬜</td></tr>
       <tr><td>T-6</td><td>Sheet: AMS thêm cột «điều kiện phân biệt» theo D-7 cho các cặp UC trùng; cập nhật
         lại bảng luật nếu AMS nêu từ khoá mới (SR-22.x, SR-09.1).</td><td>B (AMS)</td><td>T-1</td><td>⬜</td></tr>
       <tr><td>T-7</td><td>Senior review (G8) + scan + MR vào <code>ci</code> (sau khi group-route đã merge và
@@ -515,14 +517,16 @@ INC-12.4: «1. Mã shop hoặc Mã giao dịch lỗi có chứa 5 số đầu l�
   <h2>Verification</h2>
   <section class="card">
     <ul>
-      <li><b>Đã kiểm chứng (offline, engine thật):</b> baseline tái lập 55/128; V4 (=D-1+D-8+D-9+D-10,
-      skill 1.3.0) 69/128 +14 −0; bộ 22 vé INC-12 thật/clone 20/22 không vé đúng nào hỏng; bộ 5+1 vé
-      INC-18.1 thật/E2E + trả hàng giữ đúng (D-10); đột biến nbsp/crlf/mspace 0 đổi; plain 1 vé rớt
-      TIE.</li>
-      <li><b>Sau khi code:</b> chạy lại đúng scripts trên bảng/skill đã merge — khớp D-4/D-5; test pack
+      <li><b>Đã kiểm chứng (offline, engine thật, derivations y hệt ci — không norm_text):</b>
+      baseline tái lập 55/128; V4 (=D-1+D-8+D-9+D-10) <b>68/128, +13 −0</b> (chênh bản có
+      norm_text đúng 1 vé: FADS-50578 NFD → «—», D-3 bỏ); bộ 22 vé INC-12 thật/clone 20/22 không vé
+      đúng nào hỏng; bộ 5+1 vé INC-18.1 thật/E2E + trả hàng giữ đúng (D-10); đột biến seed 20261207:
+      nbsp/mspace ~30% vé đúng rớt <b>y hệt baseline ci</b> (20/67 ≈ 16/54 — lỗi có sẵn của
+      kw_plain, D-5), crlf 0, plain 1 vé rớt TIE.</li>
+      <li><b>Sau khi code:</b> chạy lại đúng scripts trên bảng đã merge — khớp D-4/D-5; test pack
         W1-01 trên EKS (<code>scripts/test-eks.sh</code>).</li>
       <li><b>ReDoS:</b> mọi pattern mới &lt; 200 ký tự (<code>_MAX_REGEX_PATTERN</code>), không nested
-        quantifier; <code>norm_text</code> thuần normalize + một regex gom space.</li>
+        quantifier.</li>
       <li><b>Column types:</b> kiểm bằng script — mọi dòng có all_of/none_of list-of-str, weight số,
         project str.</li>
     </ul>
@@ -532,7 +536,8 @@ INC-12.4: «1. Mã shop hoặc Mã giao dịch lỗi có chứa 5 số đầu l�
   <section class="card">
     <p><b>Owner đã duyệt cả 15 OQ theo đúng phương án đề xuất trong spec</b> (OQ-1…14 trong nháp 4,
     SHA-256 <code>88c03479…9add</code>, duyệt 07/12; OQ-15 = sửa luật INC-18.1, owner chủ động bổ sung
-    và chốt 08/12) — không thay đổi hành vi nào so với bản đã chấm (V4 = 69/128, +14 −0). Cột «Quyết
+    và chốt 08/12; <b>riêng OQ-8 owner 08/12 đảo thành «bỏ»</b> — gỡ phần sửa engine dùng chung D-3,
+    kết quả cuối V4 trên derivations ci = 68/128, +13 −0). Cột «Quyết
     định» ghi lại phương án đã chốt; các chữ A/B/C tham chiếu phương án trong câu hỏi gốc.</p>
     <table>
       <tr><th>ID</th><th>Câu hỏi cho owner</th><th>Quyết định</th></tr>
@@ -564,18 +569,19 @@ INC-12.4: «1. Mã shop hoặc Mã giao dịch lỗi có chứa 5 số đầu l�
         <td><b>Đồng ý</b> — AMS đưa nội dung D-7 vào cột sheet.</td></tr>
       <tr><td>OQ-7</td><td>Đánh số bản: ci hiện <code>keywords 1.37.0</code>, <code>route 1.1.0</code>,
         <code>wf_ams_w1_01 1.99.0</code>; spec group-route đã duyệt, phát hành trước và chiếm
-        <code>route 1.2.0</code> + <code>wf 1.100.0</code>. Đề xuất spec này: keywords <b>1.38.0</b>,
+        <code>route 1.2.x</code> + <code>wf 1.100.x</code>. Đề xuất spec này: keywords <b>1.38.0</b>,
         route <b>1.3.0</b>, workflow <b>1.101.0</b>. Xác nhận cơ chế «đánh số lại lúc code theo ci
         mới nhất»?</td>
-        <td><b>Đồng ý</b> — đánh số lại lúc code theo ci mới nhất (dự kiến kw 1.38.0 / route 1.3.0 /
-        wf 1.101.0, có thể nhích nếu !1137 đổi base).</td></tr>
+        <td><b>Đồng ý, cập nhật 08/12</b> — sau khi bỏ D-3 (OQ-8): spec <b>chỉ bump keywords
+        1.38.0</b>, không tăng route/workflow (giữ bản group-route pin). Đánh số lại theo ci lúc
+        code.</td></tr>
       <tr><td>OQ-8</td><td><code>norm_text</code> là thay đổi <b>engine dùng chung</b>
         (<code>expr_text.py</code>, additive): <b>A</b> = giữ trong spec này + bắt buộc chạy lại test
         của mọi pack/skill dùng text-expressions (đề xuất); <b>B</b> = tách ra spec engine riêng, spec
         này chỉ pin skill. Về hàm: NFKC + gom khoảng trắng + bỏ ZWSP — có trường hợp nào cần giữ
         nguyên khoảng trắng (vd pattern dựa vào 2 space) không? Nếu có, giảm về NFKC-only.</td>
-        <td><b>A</b> — <code>norm_text</code> trong spec này (NFKC + gom space + bỏ ZWSP), bắt buộc
-        test rộng mọi pack dùng text-expressions (R-6, T-2).</td></tr>
+        <td><b>BỎ — owner 08/12</b>: chỉ làm phạm vi use case, không sửa engine dùng chung. D-3/R-6/
+        T-2 gỡ; giới hạn NFD/NBSP giữ nguyên như ci (D-5). Nếu cần vá sau: spec engine riêng.</td></tr>
       <tr><td>OQ-9</td><td>Luật «nộp tiền ngân hàng» hiện có mấy dòng route vào INC-12.2/12.4
         (project FADS). Sheet owner mới (07/12) <b>đã bỏ</b> từ khoá này khỏi nhóm 12.x (12.1/12.2 =
         «PIM;mRSA;Jira», 12.3/12.4 = «Web RSA Ecom;PIM;Jira»). <b>A</b> = xoá luôn các dòng đó;
@@ -686,6 +692,16 @@ INC-12.4: «1. Mã shop hoặc Mã giao dịch lỗi có chứa 5 số đầu l�
     thật/E2E giữ đúng (FADS-50786/50538/53221/53223/53224), 4 vé bắt nhầm sạch (TADS-66286/64884/
     62404, VADS-33252), ca trả hàng FADS-52879 giữ TIE INC-09.1/16.2; nêu ranh giới trả-hàng-có-thể-
     là-18.1 cho AMS. Bảng 271 → 270 dòng, không đổi phiên bản.</p>
+    <h3>Pass 4 — 2026-12-08</h3>
+    <p>Owner thu hẹp phạm vi: <b>bỏ D-3 <code>norm_text</code> (engine dùng chung, OQ-8 → «bỏ»)</b> —
+    D-2 viết lại thành «không đổi derivations», R-6/T-2 descoped, R-10/T-3/OQ-7 chỉ còn bump bảng
+    keywords 1.38.0 (không tăng route/workflow). <b>Chấm lại trên derivations y hệt ci</b>
+    (<code>kw_plain</code> = fold-vs-raw, không hàm chuẩn hoá): V4 = <b>68/128, +13 −0</b> — duy nhất
+    khác bản có norm_text là FADS-50578 (NFD «hoàn tất») về «—» thay INC-08.1. INC-12 corpus 20/22
+    giữ; INC-18.1 thật/E2E đúng hết. Đột biến (seed 20261207): nbsp/mspace ~30% vé đúng rớt —
+    <b>y hệt baseline ci 1.37.0</b> (20/67 vs 16/54; giới hạn có sẵn của kw_plain, không phải hồi
+    quy), crlf 0, plain 1 vé TADS-65206 → TIE chứa đúng UC. Các số «1.3.0/69» ở nháp 2–5 là lịch sử
+    đo bằng mô phỏng <code>norm_text</code>.</p>
   </section>
 
 </div>
