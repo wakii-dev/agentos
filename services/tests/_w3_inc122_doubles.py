@@ -45,6 +45,7 @@ def _pending124(tail: str, label: str = "Đang xử lý") -> dict:
 
 TAILS124 = [f"12400{n:02d}" for n in range(1, 9)]
 SHORT = code("1220001")[-7:]                                # «BCDEFGH»: the tail of EVERY mock code
+SHORT8 = code("1220001")[-8:]                               # «ABCDEFGH»: the 8-char tail (#2782)
 
 def _list(short: str, label: str = "Đang xử lý") -> dict:
     """A PIM «Quản lý tình trạng đơn hàng» list row: the search box cut, the code's 7 last chars."""
@@ -75,6 +76,11 @@ IMAGES: dict[str, dict] = {
     "pim-list-other-tail.png": _list("BCDEFGX"),
     # 7 characters from the MIDDLE of the ticket code (not its tail) ⇒ no match
     "pim-list-mid7.png": _list("1220001"),
+    # #2782 (1.3.5, FADS-53236): the PIM WEB screen shows the 8 last characters
+    # (shortTransactionCode) of the transaction code — accepted like the 7-char tail
+    "pim-list-short8.png": _list(SHORT8),
+    # 8 characters that are NOT the tail of the ticket code ⇒ no match
+    "pim-list-short8-other.png": _list("XBCDEFGH"),
     # INC-12.4: one pending screen per online code; «Đã tạo» for a PIM status 1, «Đang xử lý» on a
     # status-1 code ⇒ contradiction (R-15)
     **{f"pending-124-{t}.png": _pending124(t) for t in TAILS124},

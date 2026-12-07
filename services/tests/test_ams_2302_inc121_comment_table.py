@@ -209,7 +209,7 @@ def _comments(w3: dict, w1: dict, step: dict) -> dict[str, tuple[str, str, list]
 def test_pack_is_2_1_7_and_hands_the_table_over(packs):
     w3, _ = packs
     wf = _wf(w3, WF)
-    assert wf["version"] == "2.1.7"
+    assert wf["version"] == "2.1.8"
     s06f = _step(w3, WF, "s06f_reply_handoff")["params"]["handoff_inputs"]
     s06g = _step(w3, WF, "s06g_handoff")["params"]["handoff_inputs"]
     assert s06f["reply_body"] == "${s06e_ticket_text.rows_derived.0.reply_body}"
