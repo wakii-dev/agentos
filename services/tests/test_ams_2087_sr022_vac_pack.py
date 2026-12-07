@@ -217,7 +217,7 @@ def test_the_library_skill_reads_by_promotion_code_alone_and_the_order_fixture_g
     skill = next(s for s in lib["skills"] if s["skill_id"] == "mcp_vac_promotion_read_get_vaccine_promotion_by_code")
     assert (skill["mcp_server"], skill["tools"], skill["credential"], skill["delegation_level"]) == (PROMO_SERVER, [PROMO_TOOL], "required", "L0")
     assert skill["spec"]["operations"][0]["params"]["arguments"] == {"promotionCode": "${promotion_code}"}
-    assert [p["name"] for p in skill["parameters"]] == ["promotion_code"] and lib["pack_version"] == "1.5.0"  # #2731: + vac-injection-history-read (1.4.0 = #2746 by-phone)
+    assert [p["name"] for p in skill["parameters"]] == ["promotion_code"] and lib["pack_version"] == "1.6.0"  # #2746: + vac-person-lookup 1.1.0 (status V2); #2731: 1.5.0; #2746 by-phone: 1.4.0
     order = _load(ROOT / f"tools/mcp_mock/fixtures/{ORDER_SERVER}.json")["tools"][0]
     assert {"58002486461795769764914", "58002999990000000000012", "58002999990000000000019"} <= set(order["fixture_overrides"])
     assert order["output_schema"]["properties"]["promotionGroup"]["type"] == ["array", "null"]  # no field was added to the real shape

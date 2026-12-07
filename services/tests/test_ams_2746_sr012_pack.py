@@ -64,7 +64,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent", "description", "source_ref"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.2.0" and shipped["status"] == "published"
+    assert shipped["version"] == "2.2.1" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi RSA" in shipped["data_purpose"]
@@ -119,7 +119,7 @@ def test_the_workflow_uses_only_the_three_read_tools_asks_no_approval_and_runs_n
     assert called == {"mcp_jira_requester_read_jira_get_issue", "mcp_jira_jira_get_user_access", SKILL, PHONE_SKILL}
 def test_the_customer_is_read_once_as_the_monitor_and_only_the_lcv_and_the_active_flag_are_used():
     read = _steps()["s01a_get_person_by_lcv"]
-    assert read["skill_ref"] == {"skill_id": SKILL, "version": "1.0.0"}
+    assert read["skill_ref"] == {"skill_id": SKILL, "version": "1.1.0"}
     assert read["for_each"] == {"actor_from": "${cust.monitor_email}", "as": "cust", "max_items": 1, "on_item_error": "continue",
                                 "over": "${s00q_phone_resolved.rows_derived.0.lcv_lookup}"}
     assert read["guard"] == "s00q_phone_resolved.rows_derived.0.lcv_ready == 1" and read["params"] == {"lcv_id": "${cust.lcv_id}"}
@@ -132,7 +132,7 @@ def test_the_customer_is_read_once_as_the_monitor_and_only_the_lcv_and_the_activ
     assert contract["name"] == TOOL and contract["effects"] == "read"
     blob = json.dumps(_steps()["s01b_customer_facts"]["inputs"])
     used = set(re.findall(r"s01a_get_person_by_lcv\.items\.0\.(\w+)", blob))
-    assert used == {"personId", "lcvId", "isActive"} and used <= top  # no name, phone, birth date; no national code
+    assert used == {"personId", "lcvId", "isActive", "status"} and used <= top  # no name, phone, birth date; no national code
 def test_the_inactive_person_of_the_mock_is_inactive_and_has_no_name_or_phone():
     contract = _load(ROOT / "tools/mcp_mock/fixtures/vac-person-lookup.json")["tools"][0]
     person = contract["fixture_overrides"][LP_INACTIVE]
@@ -268,15 +268,18 @@ def test_s00b_stops_before_any_lookup(kwargs, expect):
     got = _facts(f"||*Mô tả*|{LP} - {NAME}|", **kwargs)
     assert (got["pre_stop"], got["ready"], got["lookup"]) == (expect, 0, [])
 # ── R-3: the verdict, for every case ────────────────────────────────────────────────────────────
-def _s01b(*, person="p-0001", lcv=LP, active=True, count=1, failed=0, status="succeeded", pre="", cc=LP) -> dict:
+def _s01b(*, person="p-0001", lcv=LP, active=True, rsa_status=None, count=1, failed=0, status="succeeded", pre="", cc=LP) -> dict:
     return _derive("s01b_customer_facts", {"cc": cc, "count": count, "failed": failed, "issue_key": "VADS-1", "pre_stop": pre,
-                                           "rsa_active": active, "rsa_lcv": lcv, "rsa_person": person, "status": status})
+                                           "rsa_active": active, "rsa_lcv": lcv, "rsa_person": person, "rsa_status": rsa_status, "status": status})
 @pytest.mark.parametrize("kwargs, verdict", [
     ({}, "matched"), ({"active": "true"}, "matched"), ({"lcv": f" {LP.lower()} "}, "matched"),
     ({"active": False}, "already_inactive"), ({"active": "false"}, "already_inactive"),
+    # V2 DTO PersonFullOuputDTOV2 on live CI: isActive omitted, EmmPersonStatus in status (0=UnVerify, 1=Verified, 2=Inactive)
+    ({"active": None, "rsa_status": 0}, "matched"), ({"active": None, "rsa_status": 1}, "matched"),
+    ({"active": None, "rsa_status": 2}, "already_inactive"), ({"active": None, "rsa_status": 99}, "read_failed"),
     ({"person": "", "lcv": "", "active": None}, "no_customer"),  # a successful call with an empty person
     ({"lcv": "LP900000000000000099"}, "read_failed"),  # another customer than the one on the ticket: nothing is concluded
-    ({"active": None}, "read_failed"), ({"active": "yes"}, "read_failed"),  # no readable active flag
+    ({"active": None}, "read_failed"), ({"active": "yes"}, "read_failed"),  # no readable active flag or status
     ({"failed": 1, "status": "failed", "person": "", "lcv": "", "active": None}, "read_failed"),
     ({"status": "failed"}, "read_failed"), ({"count": 0, "person": "", "lcv": "", "active": None}, "read_failed"),
     ({"pre": "missing_info"}, "missing_info"), ({"pre": "no_monitor"}, "no_monitor"), ({"pre": "read_failed"}, "read_failed"),
