@@ -15,6 +15,7 @@ Oversize fails loud with the API's existing 413 envelope
 """
 from __future__ import annotations
 
+import math
 from typing import Protocol
 
 from fastapi import HTTPException
@@ -22,6 +23,24 @@ from fastapi import HTTPException
 #: Chunk size for one ``read`` call — small enough to bound the overshoot, large
 #: enough that a normal upload is a handful of calls.
 READ_CHUNK_BYTES = 1024 * 1024
+
+_KB = 1024
+_MB = 1024 * 1024
+
+
+def size_text(n: int, *, up: bool = False) -> str:
+    """Bytes → the size a user reads: ``"25 MB"`` / ``"12,3 MB"`` / ``"512 KB"``.
+
+    One decimal with a Vietnamese comma (``,0`` dropped); below 1 MB in whole KB
+    (at least 1 KB). ``up`` rounds UP (a file's size), default DOWN (a limit), so
+    a file just over its limit never reads "25 MB vượt giới hạn 25 MB". The ONE
+    formatter for upload-size messages (``_kb_upload.too_large_text`` reuses it).
+    """
+    rnd = math.ceil if up else math.floor
+    if n < _MB:
+        return f"{max(1, int(rnd(n / _KB)))} KB"
+    whole, frac = divmod(int(rnd(n * 10 / _MB)), 10)
+    return f"{whole} MB" if frac == 0 else f"{whole},{frac} MB"
 
 
 class _AsyncReadable(Protocol):
@@ -45,5 +64,6 @@ async def read_bounded(file: _AsyncReadable, limit: int) -> bytes:
         if len(buf) > limit:
             raise HTTPException(413, {
                 "error": "FILE_TOO_LARGE",
-                "detail": f"tệp vượt giới hạn {limit} byte",
+                # Shown verbatim by the Portal (MR !1089): a size the user reads, not bytes.
+                "detail": f"Tệp vượt giới hạn {size_text(limit)}.",
             })

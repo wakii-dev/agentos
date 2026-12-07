@@ -46,12 +46,12 @@ const DUP: KbDocumentDuplicateWarning = {
   message_vi: "Trùng số hiệu với VB-2026-00031 — văn bản thay thế?",
 };
 
-function renderForm() {
+function renderForm(categories: KbCategory[] = CATEGORIES) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onIngested = vi.fn();
   render(
     <QueryClientProvider client={client}>
-      <DocumentUploadForm scopes={SCOPES} categories={CATEGORIES} onIngested={onIngested} />
+      <DocumentUploadForm scopes={SCOPES} categories={categories} onIngested={onIngested} />
     </QueryClientProvider>,
   );
   return { onIngested };
@@ -132,6 +132,180 @@ describe("v2 R-28 — trường bắt buộc", () => {
     fillRequired();
     submit();
     expect(await screen.findByText("Mã văn bản là bắt buộc.")).toBeTruthy();
+  });
+});
+
+// Spec kb-upload-form-errors: lỗi đúng chỗ, đúng nguyên nhân, reset sau khi tải lên.
+describe("kb-upload-form-errors R-2 — kiểm cả form một lượt", () => {
+  it("form trống bấm 1 lần ⇒ đủ câu lỗi dưới từng ô, aria-invalid, focus ô đầu, không request", async () => {
+    renderForm();
+    submit();
+    expect(await screen.findByText(/Chọn tệp văn bản \(PDF/)).toBeTruthy();
+    for (const msg of ["Nhập mã văn bản.", "Ngày hiệu lực bắt buộc.", "Chọn danh mục nghiệp vụ.",
+      "Chọn ít nhất một phạm vi áp dụng."]) {
+      expect(screen.getByText(msg)).toBeTruthy();
+    }
+    expect(screen.getByLabelText("Tệp văn bản").getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByLabelText(/^Mã văn bản/).getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByLabelText(/^Mã văn bản/).getAttribute("aria-describedby")).toBe("kb-doc-code-error");
+    expect(screen.getByLabelText(/^Hiệu lực từ/).getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByLabelText(/^Danh mục nghiệp vụ/).getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement?.id).toBe("kb-file");
+    expect(kbLifecycleApi.duplicateCheck).not.toHaveBeenCalled();
+    expect(kbApi.uploadDocument).not.toHaveBeenCalled();
+  });
+
+  it("sửa một ô ⇒ chỉ lỗi của ô đó mất", async () => {
+    renderForm();
+    submit();
+    await screen.findByText("Nhập mã văn bản.");
+    fireEvent.change(screen.getByLabelText(/^Mã văn bản/), { target: { value: "QĐ-1" } });
+    expect(screen.queryByText("Nhập mã văn bản.")).toBeNull();
+    expect(screen.getByText("Ngày hiệu lực bắt buộc.")).toBeTruthy();
+  });
+
+  it("quyền xem giới hạn có dòng để trống ⇒ lỗi ngay dưới khối Quyền xem", async () => {
+    renderForm();
+    fillRequired();
+    fireEvent.click(screen.getByLabelText("Giới hạn theo nhóm / vai trò"));
+    submit();
+    expect(await screen.findByText(/dòng trống/)).toBeTruthy();
+    expect(kbApi.uploadDocument).not.toHaveBeenCalled();
+  });
+});
+
+describe("kb-upload-form-errors R-3 — lỗi server đúng nguyên nhân", () => {
+  it("422 có fields ⇒ gắn vào ô (tệp, ngày hết hiệu lực), không ErrorNote chung", async () => {
+    vi.mocked(kbApi.uploadDocument).mockRejectedValue(new ApiError(422, "Unprocessable", JSON.stringify({
+      detail: { error: "VALIDATION_ERROR", fields: { file: "tệp rỗng", effective_to: "phải sau ngày hiệu lực" } },
+    })));
+    renderForm();
+    fillRequired();
+    submit();
+    expect(await screen.findByText("tệp rỗng")).toBeTruthy();
+    expect(screen.getByText("phải sau ngày hiệu lực")).toBeTruthy();
+    expect(screen.getByLabelText("Tệp văn bản").getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByLabelText("Hết hiệu lực").getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("502 có detail ⇒ hiện nguyên văn; lỗi mạng ⇒ câu mất kết nối", async () => {
+    vi.mocked(kbApi.uploadDocument).mockRejectedValueOnce(new ApiError(502, "Bad Gateway", JSON.stringify({
+      detail: { error: "OBJECT_STORE_UNAVAILABLE", detail: "Kho lưu trữ tạm ngưng." },
+    })));
+    renderForm();
+    fillRequired();
+    submit();
+    expect(await screen.findByText("Kho lưu trữ tạm ngưng.")).toBeTruthy();
+
+    vi.mocked(kbApi.uploadDocument).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    submit();
+    expect(await screen.findByText(/Mất kết nối hoặc quá thời gian/)).toBeTruthy();
+    expect(screen.queryByText("Kho lưu trữ tạm ngưng.")).toBeNull();
+  });
+});
+
+describe("kb-upload-form-errors R-4 — đổi nguồn", () => {
+  it("lỗi link ⇒ đổi sang Tệp ⇒ hết lỗi link; lỗi 'thiếu mã' còn tới khi nhập mã", async () => {
+    renderForm();
+    fireEvent.click(screen.getByLabelText(/Liên kết QMS/));
+    fireEvent.click(screen.getByRole("button", { name: "Thêm bằng liên kết" }));
+    expect(await screen.findByText("Dán liên kết văn bản, bắt đầu bằng http:// hoặc https://")).toBeTruthy();
+    expect(screen.getByText("Nhập mã văn bản.")).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText(/Tệp tải lên/));
+    expect(screen.queryByText("Dán liên kết văn bản, bắt đầu bằng http:// hoặc https://")).toBeNull();
+    expect(screen.getByText("Nhập mã văn bản.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^Mã văn bản/), { target: { value: "QĐ-1" } });
+    expect(screen.queryByText("Nhập mã văn bản.")).toBeNull();
+  });
+
+  it("lỗi server của lần gửi trước mất khi đổi nguồn", async () => {
+    vi.mocked(kbApi.createDocumentFromLink).mockRejectedValue(new ApiError(502, "Bad Gateway", JSON.stringify({
+      detail: { error: "TEMPORAL_UNAVAILABLE", detail: "Hàng đợi xử lý đang tạm ngưng." },
+    })));
+    renderForm();
+    fireEvent.click(screen.getByLabelText(/Liên kết QMS/));
+    fireEvent.change(screen.getByLabelText("Liên kết văn bản"), { target: { value: "https://qms.example.com/a.pdf" } });
+    fillRequired({ file: false });
+    fireEvent.click(screen.getByRole("button", { name: "Thêm bằng liên kết" }));
+    expect(await screen.findByText("Hàng đợi xử lý đang tạm ngưng.")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText(/Tệp tải lên/));
+    expect(screen.queryByText("Hàng đợi xử lý đang tạm ngưng.")).toBeNull();
+  });
+});
+
+describe("kb-upload-form-errors R-5 — reset sau khi tải lên được nhận", () => {
+  it("mọi ô về rỗng / mặc định, ô tệp hết tên tệp, khối xử lý vẫn hiện, nguồn giữ nguyên", async () => {
+    // job còn xử lý để thấy khối "Đang xử lý".
+    vi.mocked(kbApi.getJob).mockResolvedValue({
+      job_id: "job_1", document_id: null, status: "processing", error_code: null,
+      filename: "qd.pdf", title: "Quy định", created_at: null,
+    });
+    renderForm();
+    fillRequired();
+    fireEvent.change(screen.getByLabelText("Tiêu đề"), { target: { value: "Quy định nghỉ phép" } });
+    fireEvent.change(screen.getByLabelText("Hết hiệu lực"), { target: { value: "2999-01-01" } });
+    fireEvent.change(screen.getByLabelText("Đầu mối liên hệ"), { target: { value: "hr@x.vn" } });
+    fireEvent.click(screen.getByLabelText("Giới hạn theo nhóm / vai trò"));
+    fireEvent.change(screen.getByLabelText("Tên nhóm / vai trò 1"), { target: { value: "hr.lead" } });
+    submit();
+    await waitFor(() => expect(kbApi.uploadDocument).toHaveBeenCalled());
+
+    await waitFor(() => expect((screen.getByLabelText(/^Mã văn bản/) as HTMLInputElement).value).toBe(""));
+    expect((screen.getByLabelText("Tiêu đề") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText(/^Hiệu lực từ/) as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("Hết hiệu lực") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("Đầu mối liên hệ") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText(/^Danh mục nghiệp vụ/) as HTMLSelectElement).value).toBe("");
+    expect((screen.getByLabelText("Long Châu · Vaccine") as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByLabelText("Tất cả trong tenant") as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText("Tệp văn bản") as HTMLInputElement).files?.length ?? 0).toBe(0);
+    expect(screen.getByRole("button", { name: "Tải lên" })).toBeTruthy();
+    expect(await screen.findByText(/Đang xử lý/)).toBeTruthy();
+  });
+
+  it("thẻ đề xuất danh mục AI của văn bản trước không còn sau khi tải lên", async () => {
+    vi.mocked(kbApi.suggestCategory).mockResolvedValue({
+      suggestion: { slug: "human-resources", reason: "Lý do cũ.", model: "m" },
+    });
+    renderForm();
+    fillRequired();
+    fireEvent.change(screen.getByLabelText("Tiêu đề"), { target: { value: "Chế độ phép" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Gợi ý danh mục/ }));
+    });
+    expect(await screen.findByText("Lý do cũ.")).toBeTruthy();
+    submit();
+    await waitFor(() => expect(kbApi.uploadDocument).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByText("Lý do cũ.")).toBeNull());
+  });
+
+  it("nguồn Liên kết được giữ sau khi tải lên", async () => {
+    vi.mocked(kbApi.createDocumentFromLink).mockResolvedValue({
+      mode: "ingest", document_id: null, job_id: "job_7", status: "processing",
+      external_url: "https://qms.example.com/a.pdf", reason: null, reason_text: null, document: null,
+    });
+    renderForm();
+    fireEvent.click(screen.getByLabelText(/Liên kết QMS/));
+    fireEvent.change(screen.getByLabelText("Liên kết văn bản"), { target: { value: "https://qms.example.com/a.pdf" } });
+    fillRequired({ file: false });
+    fireEvent.click(screen.getByRole("button", { name: "Thêm bằng liên kết" }));
+    await waitFor(() => expect(kbApi.createDocumentFromLink).toHaveBeenCalled());
+    await waitFor(() => expect((screen.getByLabelText("Liên kết văn bản") as HTMLInputElement).value).toBe(""));
+    expect((screen.getByLabelText(/Liên kết QMS/) as HTMLInputElement).checked).toBe(true);
+  });
+});
+
+describe("kb-upload-form-errors R-7 — giải thích danh mục", () => {
+  it("có danh mục ⇒ thấy dòng giải thích vì sao danh sách bị giới hạn", () => {
+    renderForm();
+    expect(screen.getByText(/chỉ gồm danh mục của phòng ban anh chị có cấp/)).toBeTruthy();
+  });
+
+  it("danh sách rỗng ⇒ câu 'chưa có cấp ở phòng ban nào' thay cho ô chọn", () => {
+    renderForm([]);
+    expect(screen.getByText(/chưa có cấp ở phòng ban nào/)).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: /Danh mục nghiệp vụ/ })).toBeNull();
   });
 });
 

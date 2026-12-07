@@ -20,7 +20,7 @@ export const DLM = defineMessages({
   conflict: { id: "kb.doc-labels.conflict", defaultMessage: "Không chọn được văn bản này làm văn bản cũ (bị thay).", description: "Lỗi 409" },
   invalid: { id: "kb.doc-labels.invalid", defaultMessage: "Dữ liệu chưa hợp lệ: {detail}", description: "Lỗi 422; {detail} = thân lỗi" },
   checkFields: { id: "kb.doc-labels.check-fields", defaultMessage: "kiểm tra lại các trường.", description: "Mặc định khi không có chi tiết" },
-  tooLarge: { id: "kb.doc-labels.too-large", defaultMessage: "Tệp vượt quá dung lượng cho phép.", description: "Lỗi 413" },
+  tooLarge: { id: "kb.doc-labels.too-large", defaultMessage: "Tệp vượt quá dung lượng cho phép — hãy nén tệp hoặc tách thành nhiều tệp nhỏ hơn rồi tải lên lại.", description: "Lỗi 413 khi server không gửi câu riêng" },
   uploadFailed: { id: "kb.doc-labels.upload-failed", defaultMessage: "Không tải lên được — vui lòng thử lại.", description: "Lỗi chung" },
   needFile: { id: "kb.doc-labels.need-file", defaultMessage: "Chọn tệp văn bản (PDF, DOCX, XLSX, PPTX, HTML, MD hoặc TXT) trước khi tải lên.", description: "Thiếu tệp" },
   needLink: { id: "kb.doc-labels.need-link", defaultMessage: "Dán liên kết văn bản, bắt đầu bằng http:// hoặc https://", description: "Thiếu liên kết" },
@@ -28,4 +28,8 @@ export const DLM = defineMessages({
   needEffective: { id: "kb.doc-labels.need-effective", defaultMessage: "Ngày hiệu lực bắt buộc.", description: "Thiếu ngày" },
   needCategory: { id: "kb.doc-labels.need-category", defaultMessage: "Chọn danh mục nghiệp vụ.", description: "Thiếu danh mục" },
   needScope: { id: "kb.doc-labels.need-scope", defaultMessage: "Chọn ít nhất một phạm vi áp dụng.", description: "Thiếu phạm vi" },
+  needAudience: { id: "kb.doc-labels.need-audience", defaultMessage: "Chọn quyền xem: “Tất cả trong tenant” hoặc thêm ít nhất một nhóm / vai trò.", description: "Thiếu quyền xem (giới hạn nhưng không còn dòng nào)" },
+  blankAudience: { id: "kb.doc-labels.blank-audience", defaultMessage: "Điền tên nhóm / vai trò hoặc xoá dòng trống ở Quyền xem.", description: "Dòng quyền xem để trống" },
+  serverDown: { id: "kb.doc-labels.server-down", defaultMessage: "Hệ thống đang lỗi, tệp chưa được nhận — thử lại sau ít phút.", description: "Lỗi 5xx không có câu riêng" },
+  network: { id: "kb.doc-labels.network", defaultMessage: "Mất kết nối hoặc quá thời gian — tệp chưa được gửi, kiểm tra mạng rồi thử lại.", description: "Lỗi mạng / quá thời gian" },
 });
