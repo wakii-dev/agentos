@@ -193,11 +193,13 @@ VERSION="$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["ve
 # `ios init` and `ios build`. `--build-number` is not used: tauri-cli 2.12.3 would make CFBundleVersion
 # "<version>.<n>" (four parts) through agvtool. beforeBuildCommand is emptied (tauri skips an empty hook): the
 # front end is built below.
+# productName = the channel's app name (ci: "RAI Cowork CI", scripts/cowork-product-name.sh).
 OVERLAY="$SECRET_TMP/ios-overlay.json"
+PRODUCT_NAME="$(bash "$REPO_ROOT/scripts/cowork-product-name.sh" "$CHANNEL")" || die "product_name_invalid: channel $CHANNEL"
 python3 -I -c 'import json,sys
-json.dump({"identifier":sys.argv[2],"build":{"beforeBuildCommand":""},
+json.dump({"productName":sys.argv[5],"identifier":sys.argv[2],"build":{"beforeBuildCommand":""},
            "bundle":{"iOS":{"developmentTeam":sys.argv[3],"bundleVersion":sys.argv[4]}}},open(sys.argv[1],"w"))' \
-  "$OVERLAY" "$BUNDLE_ID" "$TEAM_ID" "$BUILD_NUMBER"
+  "$OVERLAY" "$BUNDLE_ID" "$TEAM_ID" "$BUILD_NUMBER" "$PRODUCT_NAME"
 
 (cd "$APP_DIR" && npm run build && npm --prefix ../cowork-extension run build) \
   || die "frontend_build_failed: npm run build (apps/cowork, apps/cowork-extension)"
