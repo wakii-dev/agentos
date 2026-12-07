@@ -132,7 +132,7 @@ def test_only_sr_10_1_and_sr_04_2_need_a_confirmation_in_the_route_table():
     assert {"name": "needs_confirmation", "type": "integer"} in table["columns"]
     assert all(r["needs_confirmation"] in (0, 1) for r in table["rows"])
     assert sorted(r["workflow_id"] for r in table["rows"] if r["needs_confirmation"] == 1) == [
-        "wf_ams_sr_04_2", "wf_ams_sr_10_1"]  # #2465: SR-04.2 opts in on its own row
+        "wf_ams_sr_04_2", "wf_ams_sr_10_1", "wf_ams_sr_20_1"]  # #2465: SR-04.2 opts in on its own row; #2756: SR-20.1 (AD-4)
     assert tuple(int(x) for x in table["version"].split(".")) >= (1, 2, 0)
 
 

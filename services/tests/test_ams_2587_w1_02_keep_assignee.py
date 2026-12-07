@@ -476,7 +476,7 @@ def test_governance_invariants_fingerprints_preview_and_pack_lint():
     assert got_fps == EXPECTED_FINGERPRINTS
     assert steps["s05cx_jira_get_issue"]["skill_ref"] == {"skill_id": "mcp_jira_jira_get_issue", "version": "1.0.3"}
     assert defn["mcp_server_strategies"] == {"jira-files-write": "item_actor_pat", "jira-write": "item_actor_pat"}
-    assert _w1_02(pack)["version"] == json.loads(OVERLAY_PATH.read_text("utf-8"))["workflows"]["wf_ams_w1_02"]["version"] == "1.58.1"
+    assert _w1_02(pack)["version"] == json.loads(OVERLAY_PATH.read_text("utf-8"))["workflows"]["wf_ams_w1_02"]["version"] == "1.59.0"
 
     # All 90 expressions (#2589: +2 s04e, +2 s05cz) pass check_expr(strict_vocabulary=True) and stay <= 4000 chars
     total = 0
