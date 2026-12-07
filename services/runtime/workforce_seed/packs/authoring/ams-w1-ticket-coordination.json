@@ -43,7 +43,8 @@
     "#2683 (2026-12-03, AMS chị Ngân, sheet INC-06.1 Bước 2.1): W1-01 1.92.2 (trên 1.91.3 của #2688; 1.92.0 / 1.92.1 chưa từng lên ci) — ams_required_fields 1.8.2 thêm bộ INC-06.1: mã đơn 23 chữ số + ảnh trạng thái giao hàng trên portal nhà vận chuyển (image_attachment); thiếu ⇒ hỏi lại người báo, không chuyển wf_ams_inc_06_1. Định nghĩa W1-01 không đổi, chỉ nâng version để bản publish đọc bảng mới (#2066).",
     "#2704 (2026-12-03, AMS chị Ngân, INC-19.1): W1-02 1.57.0 — 3 input handoff_only: start_on_conclusion ('today' hoặc yyyy-MM-dd ⇒ Start Date = ngày đó / ngày chạy cả khi ticket giữ nguyên trạng thái / use case chỉ Monitor; chỉ INC-19.1 bật), reject_asks_reporter (AMS từ chối phiếu kết luận ⇒ s05ks_reject_ask + s05kt_jira_add_comment hỏi lại Reporter theo lý do từ chối, đứng tên Monitor), proof_note (dòng tên tệp + giờ chứng từ của Reporter trên phiếu s05c). Use case khác không truyền ba input này ⇒ hành vi cũ.",
     "INC-12.4 (#2715, spec ams-inc-12-2-aegis Nháp 12 R-18, B duyệt 03/12 item 122): W1-01 1.93.0 (trên 1.92.4) — ams_use_case_routes 1.19.0: THÊM INC-12.4 → wf_ams_inc_12_2 (concludes true, bằng dòng INC-12.2); ams_use_case_fields 1.36.0: THÊM FADS · INC-12.4 (assignee monitor, monitor_only true). Từ khoá INC-12.4 có sẵn (#2578, ams_use_case_keywords 1.31.0), s07c_action.allowed_targets đã có wf_ams_inc_12_2: không đổi.",
-    "#2731 (SR-14.1 hỗ trợ check lịch hẹn tiêm, VADS; spec ams-sr-14-1): W1-01 1.96.0 (trên ci 1.95.6) — ba bảng đổi: ams_required_fields 1.13.0 (trên ci 1.12.2) thêm dòng SR-14.1 lcv_code (cùng mẫu SR-18.1: LP + 7 đến 18 chữ số; không đòi ảnh); ams_use_case_keywords 1.34.0 (trên ci 1.33.2) thêm năm dòng SR-14.1 (VADS, trọng số 3): «check lịch hẹn», «kiểm tra lịch hẹn tiêm», «nhắc hẹn / lịch nhắc tiêm» (none_of ZNS lỗi, đẩy tiêm TCQG), «xoá lịch hẹn» (none_of lịch sử mũi tiêm: SR-04.x xoá mũi), «hẹn sai lịch» — theo 4 ticket mẫu VADS-34740 / 34737 / 34670 / 34619; ams_use_case_fields 1.39.0 (trên ci 1.38.0) thêm dòng VADS · SR-14.1 monitor_only. Không đổi bước nào của W1-01; route SR-14.1 → wf_ams_sr_14_1 đã có (ams_use_case_routes)."
+    "#2731 (SR-14.1 hỗ trợ check lịch hẹn tiêm, VADS; spec ams-sr-14-1): W1-01 1.96.0 (trên ci 1.95.6) — ba bảng đổi: ams_required_fields 1.13.0 (trên ci 1.12.2) thêm dòng SR-14.1 lcv_code (cùng mẫu SR-18.1: LP + 7 đến 18 chữ số; không đòi ảnh); ams_use_case_keywords 1.34.0 (trên ci 1.33.2) thêm năm dòng SR-14.1 (VADS, trọng số 3): «check lịch hẹn», «kiểm tra lịch hẹn tiêm», «nhắc hẹn / lịch nhắc tiêm» (none_of ZNS lỗi, đẩy tiêm TCQG), «xoá lịch hẹn» (none_of lịch sử mũi tiêm: SR-04.x xoá mũi), «hẹn sai lịch» — theo 4 ticket mẫu VADS-34740 / 34737 / 34670 / 34619; ams_use_case_fields 1.39.0 (trên ci 1.38.0) thêm dòng VADS · SR-14.1 monitor_only. Không đổi bước nào của W1-01; route SR-14.1 → wf_ams_sr_14_1 đã có (ams_use_case_routes).",
+    "#2307 (2026-12-09, spec ams-inc-18-1-aegis nháp 13, POS đọc qua ict-order-read.getPosOrderStatus; ghép ci 1.96.1/1.40.0): W1-01 1.96.2 (trên ci 1.96.1) — ams_use_case_fields 1.41.0 (trên ci 1.40.0) thêm dòng FADS · INC-18.1 (assignee = monitor, monitor_only false, monitor_ams_required false, pl/epic trống — khuôn như FADS · INC-12.1). Không đổi bước nào của W1-01; route/keywords/allowed_targets INC-18.1 đã có trên ci."
   ],
   "pack": {
     "_comment": [
@@ -1561,7 +1562,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.96.1",
+      "version": "1.96.2",
       "status": "published"
     },
     "wf_ams_w1_02": {

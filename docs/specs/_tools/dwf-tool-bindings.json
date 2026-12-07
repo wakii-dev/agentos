@@ -282,7 +282,15 @@
     ]
    },
    "verdict_pass1": "added",
-   "after": {"jira.jira_get_issue": [{"definition": "column_derive", "suffix": "ticket_facts", "title": "Dữ kiện ticket: danh sách mã đơn Long Châu (23 chữ số, từ ô nhập + ticket, giữ thứ tự, tối đa 10), mã voucher LCP_ nêu trong ticket, Monitor của ticket (phiên SSO tra aegis)"}]},
+   "after": {
+    "jira.jira_get_issue": [
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_facts",
+      "title": "Dữ kiện ticket: danh sách mã đơn Long Châu (23 chữ số, từ ô nhập + ticket, giữ thứ tự, tối đa 10), mã voucher LCP_ nêu trong ticket, Monitor của ticket (phiên SSO tra aegis)"
+     }
+    ]
+   },
    "note": "Spec ams-inc-07-1-aegis (#2177): như INC-15.2#0 — đọc ticket bằng kết nối Jira của chủ worker rồi lấy Monitor; mọi tra cứu aegis lc-* đứng tên Monitor (item_actor_sso). Mã đơn đọc từ ô nhập VÀ tiêu đề + mô tả ticket (AMS: hệ thống kiểm tra lần lượt từng đơn). Workbook cần thêm dòng TT 0 của INC-07.1 với đúng chữ ở 'skill' (như INC-15.2#0)."
   },
   "INC-07.1#1": {
@@ -294,7 +302,15 @@
    },
    "verdict_pass1": "ok",
    "verdict_pass2": "fixed",
-   "after": {"lc-rsa-order-read.getOrderHistory": [{"definition": "column_derive", "suffix": "order_facts", "title": "Dữ kiện từng đơn: tìm thấy / lỗi tra cứu / trạng thái; danh sách đơn đọc được để tra bản ghi đổi điểm"}]},
+   "after": {
+    "lc-rsa-order-read.getOrderHistory": [
+     {
+      "definition": "column_derive",
+      "suffix": "order_facts",
+      "title": "Dữ kiện từng đơn: tìm thấy / lỗi tra cứu / trạng thái; danh sách đơn đọc được để tra bản ghi đổi điểm"
+     }
+    ]
+   },
    "note": "Spec ams-inc-07-1-aegis (#2177): aegis lc-rsa-order-read.getOrderHistory lần lượt từng đơn (for_each tối đa 10, lỗi một đơn không dừng lượt), thay get_order + ảnh requester của 1.1.5. Không dùng totalVoucher / voucherSerials / tổng các line để kết luận: CI trả 0 / [] cho đơn trả bằng voucher đổi điểm (như INC-15.2#1)."
   },
   "INC-07.1#2": {
@@ -306,14 +322,45 @@
    },
    "verdict_pass1": "ok",
    "verdict_pass2": "fixed",
-   "after": {"lc-loyalty-exchange-read.getLoyaltyExchangesByOrderCode": [{"definition": "column_derive", "suffix": "exchange_facts", "title": "Xếp lớp từng voucher đổi điểm của từng đơn (treo = chưa dùng / giữ chỗ; đã dùng; khác — mã trạng thái là dữ liệu của bước), một dòng dữ kiện cho mỗi đơn"}, {"definition": "column_derive", "suffix": "exchange_rows", "title": "Bảng voucher đổi điểm cho ảnh: mã đơn, serial, tên phiếu, điểm, mệnh giá, trạng thái, giờ đổi / giờ dùng theo múi giờ lượt, lớp"}, {"definition": "table_evidence_image", "suffix": "exchange_evidence", "title": "Tạo ảnh bằng chứng voucher đổi điểm của các đơn từ dữ liệu của lượt"}]},
+   "after": {
+    "lc-loyalty-exchange-read.getLoyaltyExchangesByOrderCode": [
+     {
+      "definition": "column_derive",
+      "suffix": "exchange_facts",
+      "title": "Xếp lớp từng voucher đổi điểm của từng đơn (treo = chưa dùng / giữ chỗ; đã dùng; khác — mã trạng thái là dữ liệu của bước), một dòng dữ kiện cho mỗi đơn"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "exchange_rows",
+      "title": "Bảng voucher đổi điểm cho ảnh: mã đơn, serial, tên phiếu, điểm, mệnh giá, trạng thái, giờ đổi / giờ dùng theo múi giờ lượt, lớp"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "exchange_evidence",
+      "title": "Tạo ảnh bằng chứng voucher đổi điểm của các đơn từ dữ liệu của lượt"
+     }
+    ]
+   },
    "note": "Spec ams-inc-07-1-aegis (#2177): trạng thái voucher đổi điểm đọc từ bản ghi đổi điểm CÒN HIỆU LỰC của từng đơn — aegis lc-loyalty-exchange-read (như INC-15.2#2), thay get_voucher_status (mock promotion) của 1.1.5. Treo ⇔ status 2 / 5, đã dùng ⇔ 1 (dữ liệu của bước)."
   },
   "INC-07.1#3": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
    "tools": {},
    "verdict_pass1": "ok",
-   "after": {"definition:rule_table_decision": [{"definition": "table_lookup", "suffix": "conclusion", "title": "Tra PL + người phụ trách theo kết luận từng đơn (bảng ams_w2_conclusions)"}, {"definition": "column_derive", "suffix": "ticket_text", "title": "Kết luận ticket (PL theo thứ hạng là dữ liệu của bước), cờ nghi sự cố hệ thống, ghi chú ticket mỗi đơn một dòng, ảnh bằng chứng"}]},
+   "after": {
+    "definition:rule_table_decision": [
+     {
+      "definition": "table_lookup",
+      "suffix": "conclusion",
+      "title": "Tra PL + người phụ trách theo kết luận từng đơn (bảng ams_w2_conclusions)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_text",
+      "title": "Kết luận ticket (PL theo thứ hạng là dữ liệu của bước), cờ nghi sự cố hệ thống, ghi chú ticket mỗi đơn một dòng, ảnh bằng chứng"
+     }
+    ]
+   },
    "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-07-1-aegis (#2177): mỗi đơn đúng một kết luận (treo ⇒ pl_pl2_2 PL2.2, đã dùng ⇒ pl_pl1 PL1, không tìm thấy / không còn voucher ⇒ Bước 8, lỗi đọc ⇒ chạy lại); PL của ticket theo thứ hạng pl_rank (dữ liệu); ≥ 3 đơn vướng voucher ⇒ câu nghi sự cố hệ thống; mọi nhánh → WF-W1-02 (bỏ W1-04)."
   },
   "INC-08.1#0": {
@@ -542,7 +589,15 @@
     ]
    },
    "verdict_pass1": "added",
-   "after": {"jira-requester-read.jira_get_issue": [{"definition": "column_derive", "suffix": "ticket_facts", "title": "Dữ kiện ticket: đã có ảnh/clip lỗi chưa, Monitor, mã phiếu khám; đủ để tra RSA VAC chưa (một lý do dừng)"}]},
+   "after": {
+    "jira-requester-read.jira_get_issue": [
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_facts",
+      "title": "Dữ kiện ticket: đã có ảnh/clip lỗi chưa, Monitor, mã phiếu khám; đủ để tra RSA VAC chưa (một lý do dừng)"
+     }
+    ]
+   },
    "note": "Spec ams-inc-11-1-aegis R-12/R-13/R-11 (B 2026-11-14, AD-6/AD-8/AD-11/AD-12): trước mọi lời gọi RSA VAC, đọc ticket (jira-requester-read, aegis jira, L0) bằng thông tin xác thực Jira của chủ nhân viên số (mcp_server_strategies của workflow ghi đè thành skill_owner_secret, như INC-03.1) để biết tên tệp đính kèm, Monitor của ticket và mã phiếu khám. Bước column_derive sau (tất định) ra has_media (đuôi jpg, jpeg, png, heic, webp, mp4, mov, không phân biệt hoa thường — cùng biểu thức INC-08.1), has_monitor, ticket_code, go và stop_reason (thứ tự ảnh/clip → Monitor → mã phiếu khám, một lý do duy nhất) và lookup = [{order_code, ticket_code, monitor_email}] khi go = 1. Chưa đủ thì mọi bước sau bị bỏ qua bằng guard và lượt degraded kèm lý do (overlay). Workbook cần thêm dòng TT 0 của INC-11.1 với đúng chữ ở 'skill', hệ thống Jira (như INC-08.1#0, OQ-13)."
   },
   "INC-11.1#1": {
@@ -554,7 +609,15 @@
    },
    "verdict_pass1": "ok",
    "verdict_pass2": "fixed",
-   "after": {"vac-order-read.getVaccineOrderByTicket": [{"definition": "column_derive", "suffix": "order_facts", "title": "Dữ kiện đơn và mã thanh toán của đợt: trạng thái, số tiền, mã thanh toán duy nhất chưa trả xong hoặc mã AMS chọn"}]},
+   "after": {
+    "vac-order-read.getVaccineOrderByTicket": [
+     {
+      "definition": "column_derive",
+      "suffix": "order_facts",
+      "title": "Dữ kiện đơn và mã thanh toán của đợt: trạng thái, số tiền, mã thanh toán duy nhất chưa trả xong hoặc mã AMS chọn"
+     }
+    ]
+   },
    "note": "Spec ams-inc-11-1-aegis R-2/R-4/R-5 (B 2026-11-14): aegis vac-order-read.getVaccineOrderByTicket (vac-rsa-be-v2, GET orders/es/{orderCode}?ticketCode=) trả trạng thái đơn, tổng tiền, depositedAmount / remainingAmount phía RSA và orderPayments[] trong một lời gọi, bằng phiên SSO của Monitor ticket (item_actor_sso, ADR-0103; for_each + actor_from nằm ở overlay). Thay hai lời gọi trùng nhau mcp_rsa_get_order trên alias rsa-by-project (không có transport). Bước column_derive ngay sau chọn mã thanh toán của đợt (OQ-3, AD-5): đầu vào payment_code nếu có; không có thì đúng một mã và mã đó chưa trả xong; còn lại degrade liệt kê các mã."
   },
   "INC-11.1#2": {
@@ -566,14 +629,30 @@
    },
    "verdict_pass1": "ok",
    "verdict_pass2": "fixed",
-   "after": {"lc-payment-read.getPaymentHistory": [{"definition": "column_derive", "suffix": "payment_facts", "title": "Số tiền đợt, số còn lại phía Payment và phía RSA, chênh lệch và cờ vượt / khớp ba trạng thái"}]},
+   "after": {
+    "lc-payment-read.getPaymentHistory": [
+     {
+      "definition": "column_derive",
+      "suffix": "payment_facts",
+      "title": "Số tiền đợt, số còn lại phía Payment và phía RSA, chênh lệch và cờ vượt / khớp ba trạng thái"
+     }
+    ]
+   },
    "note": "Spec ams-inc-11-1-aegis R-4/R-6 (B 2026-11-14): aegis lc-payment-read.getPaymentHistory (core/es-history của chính Payment Gateway, tool có sẵn của INC-03.1) đọc phía báo Pay_Core.0090x: total (phải thu), totalRealAmount (đã thu), remainingAmount (còn thiếu), isPayment của mã thanh toán đã chọn, bằng phiên SSO của Monitor (for_each + actor_from ở overlay). Bước column_derive sau (tất định) ra các số (số tiền đợt, còn lại phía Payment và phía RSA, chênh lệch, remaining_payment_calc = total − totalRealAmount) và hai cờ ba trạng thái over / rem_match để bảng kết luận chỉ so cột với hằng; số vắng giữ null, không thành 0."
   },
   "INC-11.1#3": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
    "tools": {},
    "verdict_pass1": "ok",
-   "after": {"definition:rule_table_decision": [{"definition": "table_lookup", "suffix": "conclusion", "title": "Tra PL + đội theo kết luận (bảng ams_w2_conclusions)"}]},
+   "after": {
+    "definition:rule_table_decision": [
+     {
+      "definition": "table_lookup",
+      "suffix": "conclusion",
+      "title": "Tra PL + đội theo kết luận (bảng ams_w2_conclusions)"
+     }
+    ]
+   },
    "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-11-1-aegis R-4/R-7/R-10 (B 2026-11-14): năm kết luận loại trừ nhau theo hai cờ over / rem_match (rule_table_decision), mọi lý do ghi 'tại thời điểm chạy lượt'; sau kết luận tra PL + đội ở bảng ams_w2_conclusions (OQ-10: AMS khai PL, chưa có dòng của INC-11.1) rồi chuyển WF-W1-02 chỉ khi có PL (đầu vào pl hoặc bảng)."
   },
   "INC-14.1#1": {
@@ -616,7 +695,20 @@
     ]
    },
    "verdict_pass1": "added",
-   "after": {"jira.jira_get_issue": [{"definition": "column_derive", "suffix": "ticket_facts", "title": "Monitor của ticket: người đứng tên mọi lời tra cứu aegis (phiên SSO của Monitor, #2065)"}, {"definition": "column_derive", "suffix": "requester_info", "title": "Bước 2.1: requester đã cung cấp đủ 4 thông tin trên ticket chưa (mã đơn hàng, SĐT khách hàng, điểm cần hoàn, ảnh đính kèm) — thiếu thì Bước 8 (#2150)"}]},
+   "after": {
+    "jira.jira_get_issue": [
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_facts",
+      "title": "Monitor của ticket: người đứng tên mọi lời tra cứu aegis (phiên SSO của Monitor, #2065)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "requester_info",
+      "title": "Bước 2.1: requester đã cung cấp đủ 4 thông tin trên ticket chưa (mã đơn hàng, SĐT khách hàng, điểm cần hoàn, ảnh đính kèm) — thiếu thì Bước 8 (#2150)"
+     }
+    ]
+   },
    "note": "Spec ams-inc-15-1-aegis R-1 (bước 2.1 của template AMS) + R-22 (#2057, B 2026-11-13): đọc ticket bằng kết nối của chủ worker (jira, aegis client-pat, skill_owner_secret, L0) như SR-10.1#1 — lượt tự động (W1-01 → handoff) không có người chạy đăng nhập nên không dùng jira-requester-read/runner_pat; tiêu đề, loại ticket — trước khi tra RSA; mã đơn và SĐT khách là đầu vào của lượt. #2150 (template 2.1): bước column_derive thứ hai (tất định) tính từ NỘI DUNG ticket (mô tả + bình luận + tệp đính kèm) bốn cờ có mã đơn / có SĐT / có điểm cần hoàn / có ảnh và requester_ok; thiếu bất kỳ ⇒ kết luận missing_requester_info (Bước 8). Workbook cần thêm dòng TT 0 của INC-15.1 với đúng chữ ở 'skill', hệ thống Jira (như INC-08.1#0)."
   },
   "INC-15.1#1": {
@@ -2034,31 +2126,90 @@
    "verdict_pass1": "ok",
    "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
   },
+  "INC-18.1#0": {
+   "skill": "Đọc ticket Jira: tiêu đề, mô tả (mã đơn, mã shop), tệp đính kèm, Monitor",
+   "tools": {
+    "jira-requester-read": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-18-1-aegis (#2307, B duyệt bản nháp 10 2026-11-20) R-1 / R-3 / R-10 (AD-25, OQ-21): đọc ticket bằng kết nối Jira của chủ quy trình (jira-requester-read, skill_owner_secret như INC-03.1 / INC-12.1), bản đọc mềm mcp_jira_requester_read_jira_get_issue@1.1.0 — ticket không đọc được ⇒ kết luận ticket_unreadable, lượt degraded, không handoff (OQ-22). Bước column_derive ngay sau: cổng đầu vào (mã đơn + mã shop nhập / W1-01 thắng, không có thì đọc tiêu đề + mô tả; ảnh / clip đính kèm chỉ kiểm danh sách, không tải; Monitor). Workbook cần thêm dòng TT 0 của INC-18.1 với đúng chữ ở 'skill', hệ thống Jira.",
+   "after": {
+    "jira-requester-read.jira_get_issue": [
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_facts",
+      "title": "Cổng đầu vào: mã đơn + mã shop (nhập / W1-01 thắng; không có thì đọc tiêu đề + mô tả), ảnh / clip đính kèm, Monitor của ticket, lý do khi chưa đọc được ticket"
+     }
+    ]
+   }
+  },
   "INC-18.1#1": {
    "skill": "Tra Web RSA/ App mRSA: Trạng thái đơn; thời gian tạo, thời gian hoàn tất",
    "tools": {
-    "rsa-by-project": [
-     "get_order"
+    "ict-order-read": [
+     "getOrderCheckSnapshot"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_order"
+   "verdict_pass2": "fixed",
+   "note": "Spec ams-inc-18-1-aegis (#2307, B duyệt bản nháp 10 2026-11-20) R-4 / R-10 (AD-7, AD-25): Bước 4.1 đọc đơn RSA ICT qua aegis ict-order-read.getOrderCheckSnapshot bằng phiên SSO của Monitor ticket (for_each.actor_from, item_actor_sso), bản đọc cứng 1.0.0 để giữ awaiting_login; thời gian hoàn tất = modifiedDate khi orderStatus = 4 (không phải commitTime). Thay mock rsa-by-project.get_order."
   },
   "INC-18.1#2": {
    "skill": "Đối chiếu: Trạng thái đơn; thời gian tạo, hoàn tất trên POS",
    "tools": {
-    "pos": [
-     "get_order"
+    "ict-order-read": [
+     "getPosOrderStatus"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_order"
+   "verdict_pass2": "fixed",
+   "note": "Spec ams-inc-18-1-aegis (#2307, bản nháp 13) R-5 / R-6 / R-10 (AD-25, AD-36): Bước 4.3 đọc trạng thái đơn trên POS qua aegis ict-order-read.getPosOrderStatus → API ict-be-rsa-v2-service GET /api/v1/ict/pos/orders/{orderCode}/status (lịch sử đồng bộ đơn sang POS + chứng từ POS + cờ lệch trạng thái), chỉ orderCode, bằng phiên SSO của Monitor ticket (item_actor_sso); mã sai dạng ⇒ quy trình chặn trước khi gọi (order_code_rejected), API trả 200 found=false; ảnh bằng chứng sinh ở #3. Thay mock pos.get_order; bỏ route ict-pos-order-read của nháp ≤12.",
+   "after": {
+    "ict-order-read.getPosOrderStatus": [
+     {
+      "definition": "column_derive",
+      "suffix": "facts",
+      "title": "Dữ kiện so RSA ↔ POS của lượt (một dòng): trạng thái hai bên theo bảng ánh xạ, thời gian tạo / hoàn tất, lịch sử đồng bộ, lỗi tra, kết luận cấp ticket"
+     }
+    ]
+   }
   },
   "INC-18.1#3": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
    "tools": {},
    "verdict_pass1": "ok",
-   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-18-1-aegis (#2307, B duyệt bản nháp 10 2026-11-20) R-6 / R-8 / R-9 / R-11 (AD-21, AD-26..AD-28): bảng luật trên dòng dữ kiện; PL + đội + câu phản hồi tra ở bảng kết luận; bảng kết quả; ảnh bằng chứng (thay Bước 4.2 + 4.4); ghi chú ticket + câu phản hồi; đúng một thẻ chuyển giao mỗi lượt — lệch ⇒ WF-W1-02 PL ICT1 (bước sinh từ '→ WF-W1-02'), khớp / RSA ≠ 4 / thiếu mã đơn / lỗi hệ thống ⇒ WF-W1-04.",
+   "after": {
+    "definition:rule_table_decision": [
+     {
+      "definition": "table_lookup",
+      "suffix": "conclusion",
+      "title": "Tra PL + đội + câu phản hồi theo kết luận (bảng kết luận INC-18.1)"
+     },
+     {
+      "definition": "template_columns_select",
+      "suffix": "result",
+      "title": "Kết quả so trạng thái đơn RSA ↔ POS (Bước 4.1 + 4.3 + 4.6)"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "evidence",
+      "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt (thay Bước 4.2 + 4.4)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_text",
+      "title": "Ghi chú ticket, câu phản hồi (kết quả, nguyên nhân, việc cần làm) và tệp bằng chứng"
+     },
+     {
+      "definition": "workflow_handoff",
+      "suffix": "reply_handoff",
+      "title": "Bước 8: chuyển WF-W1-04 (thiếu mã đơn, khớp, RSA chưa hoàn tất, hoặc ghi chú Monitor khi lỗi hệ thống), giữ nguyên trạng thái ticket"
+     }
+    ]
+   }
   },
   "SR-01.1#1": {
    "skill": "Tra RSA Vaccine: 2 mã KH do user cung cấp",
@@ -2553,7 +2704,9 @@
   },
   "SR-05.1#4": {
    "skill": "Thực hiện: Mã shop; các trường cần cập nhật",
-   "definitions": {"dsms-shop-write.updateDsmsShop": "mcp_dsms_shop_write_update_dsms_shop_by_field"},
+   "definitions": {
+    "dsms-shop-write.updateDsmsShop": "mcp_dsms_shop_write_update_dsms_shop_by_field"
+   },
    "tools": {
     "dsms-shop-read": [
      "findDsmsShop",
@@ -2585,7 +2738,9 @@
   },
   "SR-05.1#5": {
    "skill": "Thực hiện: Các trường shop theo yêu cầu trên Jira",
-   "definitions": {"dsms-shop-write.createDsmsShop": "mcp_dsms_shop_write_create_dsms_shop_by_field"},
+   "definitions": {
+    "dsms-shop-write.createDsmsShop": "mcp_dsms_shop_write_create_dsms_shop_by_field"
+   },
    "tools": {
     "dsms-shop-write": [
      "createDsmsShop"
@@ -2597,7 +2752,9 @@
   },
   "SR-05.1#6": {
    "skill": "Thực hiện: Mã shop; mã kết nối (8→L, 58→VX); 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090",
-   "definitions": {"dsms-shop-write.createDsmsWarehouse": "mcp_dsms_shop_write_create_dsms_warehouse_by_field"},
+   "definitions": {
+    "dsms-shop-write.createDsmsWarehouse": "mcp_dsms_shop_write_create_dsms_warehouse_by_field"
+   },
    "tools": {
     "dsms-shop-read": [
      "findDsmsWarehouse"
@@ -2846,7 +3003,15 @@
     ]
    },
    "verdict_pass1": "added",
-   "after": {"jira-requester-read.jira_get_issue": [{"definition": "column_derive", "suffix": "lookup", "title": "Dữ kiện ticket: Monitor của ticket (phiên SSO tra DSMS), danh sách tra một dòng {mã shop, email Monitor}"}]},
+   "after": {
+    "jira-requester-read.jira_get_issue": [
+     {
+      "definition": "column_derive",
+      "suffix": "lookup",
+      "title": "Dữ kiện ticket: Monitor của ticket (phiên SSO tra DSMS), danh sách tra một dòng {mã shop, email Monitor}"
+     }
+    ]
+   },
    "note": "Spec ams-sr-17-1-go-live (#2593) R-2: đọc ticket bằng PAT của người chạy (jira-requester-read, aegis jira, runner_pat, L0, như INC-12.1#0 / SR-05.1#1) để lấy Monitor và thời điểm cập nhật cho bàn giao WF-W1-02 (monitor, item_version). Workbook cần thêm dòng TT 0 của SR-17.1 với đúng chữ ở 'skill' (như INC-12.1#0). Bước column_derive ngay sau (after, khuôn SR-05.1 s01c / INC-07.1#0) dựng danh sách tra một dòng {mã shop, email Monitor} để mọi lệnh đọc DSMS mang SSO của Monitor (item_actor_sso, spec ams-sr-17-1-go-live AD-10); ticket chưa có Monitor ⇒ danh sách rỗng, không đọc."
   },
   "SR-17.1#1": {
@@ -3458,7 +3623,14 @@
   },
   "INC-02.1#7": {
    "skill": "Tra Web/App FPTShop: Phương thức thanh toán; thông báo lỗi",
-   "tools": {"ict-order-read": ["getOrderByOrderCode"], "ict-payment-read": ["getPaymentByTransCode"]},
+   "tools": {
+    "ict-order-read": [
+     "getOrderByOrderCode"
+    ],
+    "ict-payment-read": [
+     "getPaymentByTransCode"
+    ]
+   },
    "verdict_pass1": "ok",
    "note": "Bước 4.2 không phát lại thao tác chọn PTTT; đọc đơn (ict-order-read) và giao dịch cổng thanh toán (ict-payment-read) khi ticket có mã — spec ams-inc-02-1-aegis AD-4, AD-21"
   },

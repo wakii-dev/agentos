@@ -183,10 +183,10 @@ def test_sr012_is_monitor_first_like_sr181_and_keeps_its_route():
 def test_versions_follow_the_changed_tables_in_both_pack_files():
     pack = _pack()
     versions = {t["name"]: t["version"] for t in pack["tables"]}
-    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.13.0", "1.34.0", "1.40.0")
+    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.13.0", "1.34.0", "1.41.0")
     auth = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
     w01 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"]
-    assert w01 == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.96.1"
+    assert w01 == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.96.2"
 
 @pytest.mark.parametrize("stamp", ["05-08-2025 14:30", "09-12-2025 08:15", "03.12.2025 09:00", "07/08/2025", "2025-05-08 10:00"])
 def test_a_date_or_time_is_not_a_phone_so_a_ticket_without_a_customer_code_is_still_asked(stamp):

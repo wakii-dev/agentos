@@ -24,7 +24,7 @@ SERVER_NOTES: dict[str, str] = {
     "ict-hr-long-leave": "qua aegis (server ict-hr-long-leave, Inside ICT = FPT Shop: nghỉ ốm / không lương trên 14 ngày — dữ liệu sức khoẻ, dataClass pii + phi, chỉ cấp cho HR-12f), chỉ đọc",
     "ict-hr-profile": "qua aegis (server ict-hr-profile, Inside ICT = FPT Shop: hồ sơ nhân viên soạn HĐLĐ — dataClass pii, chỉ cấp cho HR-07a FPT Shop, select allowlist như lc-hr-profile), chỉ đọc",
     "lc-hr-profile": "qua aegis (server lc-hr-profile, hồ sơ định danh nhân viên — chỉ cấp cho HR soạn hợp đồng, select allowlist 18 trường), chỉ đọc",
-    "ict-order-read": "qua aegis (server ict-order-read, ict-be-rsa-v2-service: đơn, snapshot đối chiếu, HĐĐT), chỉ đọc",
+    "ict-order-read": "qua aegis (server ict-order-read, ict-be-rsa-v2-service: đơn, snapshot đối chiếu, HĐĐT, trạng thái đơn trên POS — spec ams-inc-18-1-aegis nháp 13), chỉ đọc",
     "lc-rsa-order-read": "qua aegis (server lc-rsa-order-read, lc-rsa-ecom-api: màn chi tiết đơn RSA, không có khách), chỉ đọc",
     "lc-rsa-order-customer-read": "qua aegis (server lc-rsa-order-customer-read, cùng API đơn RSA, CHỈ SĐT + tên + mã khách của đơn — PII cao, cấp có chủ đích), chỉ đọc",
     "lc-promotion-read": "qua aegis (server lc-promotion-read, longchau/promotion-service — web Promotion Thuốc: CTKM theo mã + điều kiện theo id; cần quyền Promotion.View; cấu hình lúc gọi), chỉ đọc",

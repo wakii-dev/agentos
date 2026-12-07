@@ -188,4 +188,4 @@ def test_versions():
     assert wf["version"] == "1.6.3"  # 1.5.1: handoff_carried (AD-15); 1.6.x: Area check (#2641)
     table = next(t for t in _load(W1)["tables"] if t["name"] == TABLE)
     assert table["version"] == "1.13.0" and "#2607" in table["description"]
-    assert next(w for w in _load(W1)["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.96.1"
+    assert next(w for w in _load(W1)["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.96.2"
