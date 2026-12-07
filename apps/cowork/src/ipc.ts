@@ -127,10 +127,10 @@ export type RecordProgress = { readonly steps: number; readonly last_action: str
  * the chat window: the capability is not granted there and the host checks the
  * window label.
  *
- * The three `update_*` commands are the host's own, not the updater plugin's:
- * the webview can ask for the state, ask to install the release the host already
- * found, and ask to restart — it cannot choose an endpoint, a version or a
- * package, and the host verifies the signature before anything is replaced.
+ * The two `update_*` commands are the host's own (App Center through the core,
+ * spec cowork-appcenter-distribution R-7): the webview can ask for the state and
+ * ask the host to open the download link of the release it already found — it
+ * never sees or chooses a link, a version id or an endpoint.
  */
 export const IPC_COMMANDS = [
   "device_status",
@@ -194,7 +194,6 @@ export const IPC_COMMANDS = [
   "site_grant_revoke",
   "update_status",
   "update_install",
-  "update_relaunch",
 ] as const;
 
 export type IpcCommand = (typeof IPC_COMMANDS)[number];

@@ -345,9 +345,11 @@ fn updater_artifacts_are_produced_and_signature_checked() {
 
 #[test]
 fn tauri_conf_names_no_update_feed_and_no_key() {
-    // R-4: the feed and the key come from the release channel. The plugin's
-    // config struct has no default for `pubkey` (tauri-plugin-updater 2.14
-    // config.rs), so the entry stays as an EMPTY string; cowork-release.sh
+    // R-4: the feed and the key come from the release channel. The updater
+    // config struct has no default for `pubkey` (updater plugin 2.14 config.rs;
+    // the plugin itself is gone from the app, but the bundler still signs feed
+    // artifacts until MR2 — cowork-appcenter-distribution AD-1), so the entry
+    // stays as an EMPTY string; cowork-release.sh
     // passes the channel key with `tauri build --config`, which also makes the
     // CLI check that the signing key matches the channel.
     let updater = &read_json("tauri.conf.json")["plugins"]["updater"];

@@ -44,13 +44,9 @@ tauri = { version = "2.12.4", features = [] }
 # itself is T-8.
 tauri-plugin-deep-link = "2.6.2"
 # Opens the authorization URL in the SYSTEM browser, so the user sees the real
-# URL bar and the webview never touches the Keycloak session (ADR-0059 §1).
+# URL bar and the webview never touches the Keycloak session (ADR-0059 §1). Also
+# opens the App Center download link the host fetched (app_update, R-7).
 tauri-plugin-opener = "2.7.2"
-# Signed update: minisign/Ed25519 verification is not optional in this plugin
-# (ADR-0059 §1). Pinned to a minor version because `UpdaterBuilder::configure_client`
-# hands out `reqwest`'s builder, which the plugin may bump in a minor release —
-# and this crate uses the SAME reqwest 0.13.x, so the two must stay aligned.
-tauri-plugin-updater = "2.14.0"
 # Native folder/file picker. The webview may NOT name a path (http.rs rationale):
 # the user chooses in an OS dialog the host opens, and the host hands the webview
 # an opaque token instead (`files.rs`). Resolved latest stable on crates.io
@@ -172,6 +168,7 @@ custom-protocol = ["tauri/custom-protocol"]
 # `#[tokio::test]` for the async parts of the session keeper. Test-only, so the
 # proc-macro does not enter the shipped build.
 tokio = { version = "1.53.3", features = ["rt", "macros"] }
-# Verifies, in a test, that a signature made with another channel's key is refused by
-# this channel's pubkey (R-5). Same crate/version tauri-plugin-updater already locks.
+# Verifies, in a test, that a release channel's `updater_pubkey` is a minisign public
+# key (release_channel.rs; the feed fields stay until MR2, spec
+# cowork-appcenter-distribution AD-1).
 minisign-verify = "0.3.0"

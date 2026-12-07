@@ -88,6 +88,8 @@ networkPolicy:
   # No kind/dev stub targets in prod. Off-cluster destinations (H100, Keycloak, FCI S3,
   # outbound HTTPS — devops-prod-requirements N7) are rendered from networkPolicy.egressCidrs,
   # which helm-args.sh fills from PROD_EGRESS_*; never 0.0.0.0/0.
+  # TODO(OQ-1, #2747): the App Center API range (TCP 80/443) joins egressCidrs through the same
+  # PROD_EGRESS_* env once DevOps opens the route — internal CIDR, never committed here.
   extraEgress: []
 
 env:
@@ -166,3 +168,11 @@ env:
   # Maintainer = owner of the library skills migrated from CI (khoipd): pack sync's trial
   # (mark_tested) writes as this user, never as admin, so it must own every library row.
   AGENTOS_PACK_SYNC_MAINTAINER: "khoipd"
+  # RAI Cowork new-version check via App Center (spec cowork-appcenter-distribution §Design 4,
+  # #2747). AppId/OsIds = the public ids the cowork-release-prod* Jenkinsfiles publish under.
+  # AGENTOS_COWORK_APPCENTER_URL is environment data on an internal host (rules P7), never
+  # here; the prod App Center has no route from EKS yet (OQ-1, B 2026-12-07: later) — until it
+  # is set the routes answer 503 cowork_release_not_configured.
+  AGENTOS_COWORK_APPCENTER_APP_ID: "3a2519c8-1eee-63f2-8889-cfd0dbfcae89"
+  AGENTOS_COWORK_APPCENTER_OS_IDS: '{"macos":"3a2519ba-72a9-fc3e-a3b9-4afb5b4dc62f","windows":"3a0c6032-11d0-91ac-5649-a15ea6c61b05","ios":"3a0c36d0-c221-de12-22eb-f72fd2a35742","android":"3a0c36d0-9413-c9a4-1937-7d3ae77cf7c6"}'
+  AGENTOS_COWORK_DOWNLOAD_HOSTS: "download.frt.vn"

@@ -26,7 +26,7 @@ pub fn register<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
             let _ = main.set_focus();
         }
     }));
-    let builder = builder
+    builder
         .plugin(tauri_plugin_deep_link::init())
         // Login happens in the system browser, not in a webview (ADR-0059 §1).
         .plugin(tauri_plugin_opener::init())
@@ -36,11 +36,8 @@ pub fn register<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
         // notification is how "cần đăng nhập …" reaches someone whose window is
         // in the background.
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_notification::init());
-
-    // The updater replaces an installed bundle, which only exists on desktop;
-    // mobile is a UI-only mode and updates through its store (ADR-0059 §1).
-    #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
-    builder
+        .plugin(tauri_plugin_notification::init())
+    // No updater plugin: updates come from App Center through the core and are
+    // opened, not installed, by the host (`app_update`, spec
+    // cowork-appcenter-distribution R-7).
 }

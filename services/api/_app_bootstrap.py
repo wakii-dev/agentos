@@ -360,6 +360,7 @@ def include_v3_routers(app: Any) -> None:
         routes_capabilities,
         routes_chat_gateway,
         routes_cowork_conversations,
+        routes_cowork_releases,
         routes_devices,
         routes_intent,
         routes_issues,
@@ -405,6 +406,8 @@ def include_v3_routers(app: Any) -> None:
     app.include_router(routes_service_grants.router)
     app.include_router(routes_teach.router)
     app.include_router(routes_devices.router)
+    # cowork-appcenter-distribution R-4/R-5: latest version + download link (App Center).
+    app.include_router(routes_cowork_releases.router)
     # spec mcp-enablement R-2: MCP catalog admin (/admin/mcp/*, mcp.admin).
     app.include_router(routes_mcp_servers.router)
     # B 2026-10-25: endpoint registry per FRT environment (/admin/mcp/endpoints).

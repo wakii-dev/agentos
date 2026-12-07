@@ -21,8 +21,8 @@
 //! the two guards above advisory.
 //!
 //! [`apply_host_policy`] is the single place both exceptions — and the system
-//! proxy ([`crate::proxy`], R-9) — live; the updater reuses it
-//! ([`crate::updater`]) rather than building a second client policy of its own.
+//! proxy ([`crate::proxy`], R-9) — live; the App Center update check
+//! ([`crate::app_update`]) goes through [`CoreClient`] rather than a client of its own.
 
 use std::fmt;
 #[cfg(cowork_sandbox)]

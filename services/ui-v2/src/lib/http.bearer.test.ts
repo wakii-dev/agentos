@@ -87,7 +87,7 @@ describe("call — chế độ bearer", () => {
     expect(retryHeaders.get("Authorization")).toBe("Bearer tok-b-67890");
   });
 
-  it("scope session/origin không có ở chế độ bearer (lỗi lập trình, không đoán đích)", async () => {
+  it("scope session không có ở chế độ bearer (lỗi lập trình, không đoán đích)", async () => {
     installBearer();
     vi.stubGlobal("fetch", vi.fn());
     await expect(call("/auth/session", { scope: "session" })).rejects.toThrow(/bearer/);

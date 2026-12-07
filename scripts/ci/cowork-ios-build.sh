@@ -210,6 +210,8 @@ export APPLE_DEVELOPMENT_TEAM="$TEAM_ID"
 # step (build.rs MOBILE_CHANNEL_ENV).
 export COWORK_RELEASE_CHANNEL="$CHANNEL"
 export TAURI_COWORK_RELEASE_CHANNEL="$CHANNEL"
+# The App Center VersionCode the app reports when it checks for updates (#2747; build.rs reads TAURI_* on mobile).
+export TAURI_COWORK_BUILD_CODE="$BUILD_NUMBER"
 
 # gen/apple is generated per run (not committed): same tauri-cli, same config, no stale project.
 APPLE_DIR="$TAURI_DIR/gen/apple"

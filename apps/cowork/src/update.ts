@@ -1,91 +1,94 @@
 /**
  * The update banner: what the user sees while the host keeps the app current.
  *
- * The host checks the signed feed when the app opens and every 15 minutes, then
- * pushes an [`UpdateStatus`] (plan D-3). This module is only a view over that
+ * The host asks the core which App Center build is newest when the app opens and
+ * every 15 minutes, then pushes an [`UpdateStatus`] (spec
+ * cowork-appcenter-distribution R-7). This module is only a view over that
  * status — it holds no schedule, no endpoint and no version logic of its own, so
  * there is one place that decides when an update exists and one place that draws
  * it.
  *
  * Why the copy lives in [`describeUpdate`] as a pure function: the states that
- * matter are the ones a user acts on ("a new build is ready — restart?") and the
- * ones they report ("it failed, here is the code"), and both are easier to pin
- * with a unit test than with a DOM assertion.
+ * matter are the ones a user acts on ("có bản mới — cập nhật?"), the one that
+ * blocks them (a forced build), and the ones they report ("it failed, here is
+ * the code"); all are easier to pin with a unit test than with a DOM assertion.
  *
- * Release notes come from the feed, which is remote input. They are written with
- * `textContent`, never as markup — the host already bounds and strips them, and
- * this is the second half of that posture.
+ * Release notes come from App Center, which is remote input. They are rendered
+ * as text, never as markup — the host already bounds and strips them, and this
+ * is the second half of that posture.
  */
 import type { UpdateStatus } from "./ipcUpdate";
 
-/** What the banner should say, and whether it should be visible at all. */
+/** What the banner (or the blocking layer) should say. */
 export interface UpdateCopy {
   /** `false` when there is nothing worth telling the user. */
   readonly visible: boolean;
+  /** `true` for a forced build: the app is covered until the person updates. */
+  readonly blocking: boolean;
   readonly message: string;
   /** Label for the action button, or `null` when there is no action. */
-  readonly action: "install" | "relaunch" | null;
   readonly actionLabel: string | null;
   /** `true` for a failure, so the view can mark it. */
   readonly failed: boolean;
 }
 
+/** The one action label, on the banner and on the blocking layer. */
+export const UPDATE_ACTION_LABEL = "Cập nhật";
+
 const HIDDEN: UpdateCopy = {
   visible: false,
+  blocking: false,
   message: "",
-  action: null,
   actionLabel: null,
   failed: false,
 };
 
 /**
- * Maps a host status to the one line the banner shows.
+ * Maps a host status to what the view shows.
  *
  * `idle` and `checking` are deliberately invisible: a background check that
  * finds nothing is not news, and a banner that flickers every 15 minutes trains
  * people to ignore it.
  */
 export function describeUpdate(status: UpdateStatus): UpdateCopy {
+  const version = status.available_version ?? "mới";
   switch (status.stage) {
-    case "available": {
-      const version = status.available_version ?? "mới";
+    case "available":
       return {
         visible: true,
-        message: `Có bản cập nhật ${version}.`,
-        action: "install",
-        actionLabel: "Tải và cài",
+        blocking: false,
+        message: `Có bản mới ${version}.`,
+        actionLabel: UPDATE_ACTION_LABEL,
         failed: false,
       };
-    }
-    case "installing":
+    case "required":
       return {
         visible: true,
-        message: "Đang tải và cài bản cập nhật…",
-        action: null,
-        actionLabel: null,
+        blocking: true,
+        message: `Cần cập nhật lên bản ${version} để tiếp tục dùng RAI Cowork.`,
+        actionLabel: UPDATE_ACTION_LABEL,
         failed: false,
       };
-    case "ready": {
-      const version = status.available_version ?? "mới";
-      return {
-        visible: true,
-        message: `Đã cài bản ${version}. Khởi động lại để dùng.`,
-        action: "relaunch",
-        actionLabel: "Khởi động lại",
-        failed: false,
-      };
-    }
     case "error":
       return {
         visible: true,
+        blocking: false,
         // The code is shown on purpose: it is what a support request needs, and
         // it is short and body-free by construction (UpdateError).
         message: `Không kiểm tra được bản cập nhật (${status.detail ?? "không rõ"}).`,
-        action: null,
         actionLabel: null,
         failed: true,
       };
     default:
       return HIDDEN;
   }
+}
+
+/** What to say after "Cập nhật": the link opened, or why it did not. */
+export function describeInstall(outcome: { ok: true; version: string } | { ok: false; error: unknown }): string {
+  if (outcome.ok) {
+    return `Đã mở link tải bản ${outcome.version}. Cài bản mới rồi mở lại RAI Cowork.`;
+  }
+  const code = typeof outcome.error === "string" ? outcome.error : "không rõ";
+  return `Không mở được link tải (${code}).`;
 }

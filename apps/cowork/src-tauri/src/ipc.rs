@@ -27,11 +27,11 @@ use std::fmt;
 use serde::{Deserialize, Serialize, Serializer};
 use tauri::{Emitter as _, Manager as _};
 
+use crate::app_update::{self, UpdateError, UpdateStatus};
 use crate::auth::{self, AuthError};
 use crate::chat::{self, ChunkSink, StreamChunk, StreamEnd};
 use crate::http::{HttpError, safe_header_value, safe_id};
 use crate::keychain::KeychainError;
-use crate::updater::{self, UpdateError, UpdateStatus};
 use crate::{APPROVAL_WINDOW, HostState, MAIN_WINDOW};
 
 /// The command allowlists by window (`ipc_commands`), re-exported where they are enforced.
@@ -422,39 +422,20 @@ pub async fn approvals_decide_native(
 
 /// `update_status` — read-only view of the update state.
 ///
-/// No URL and no signature cross this boundary: the webview can render a
-/// version and a note, never act on the feed itself.
+/// No link and no release id cross this boundary: the webview can render a
+/// version and a note, never act on App Center itself.
 #[tauri::command]
-pub fn update_status(state: tauri::State<'_, updater::UpdateState>) -> UpdateStatus {
+pub fn update_status(state: tauri::State<'_, app_update::UpdateState>) -> UpdateStatus {
     state.status()
 }
 
-/// `update_install` — download and install the pending release.
-///
-/// Deliberately does NOT restart: B asked to be asked. The package is verified
-/// against the public key pinned in `tauri.conf.json` before it can replace the
-/// installed bundle, so the worst a tampered feed achieves is a failed install.
+/// `update_install` — "Cập nhật": the host fetches the download link of the
+/// release on offer (`GET /cowork/releases/{id}/download-link`), re-checks its
+/// scheme and opens it in the system browser / OS. Nothing is installed
+/// silently; resolves with the version opened.
 #[tauri::command]
 pub async fn update_install(app: tauri::AppHandle) -> Result<String, IpcError> {
-    Ok(updater::install(&app).await?)
-}
-
-/// `update_relaunch` — restart into the version just installed.
-///
-/// Separate from [`update_install`] so an update never interrupts work: the user
-/// presses this when they are ready. `restart` does not return.
-#[tauri::command]
-pub fn update_relaunch(app: tauri::AppHandle) -> Result<(), IpcError> {
-    let status = app.state::<updater::UpdateState>().status();
-    if status.stage != updater::STAGE_READY {
-        // Restarting without an installed package would just close the window
-        // for no reason, which looks exactly like a crash.
-        return Err(IpcError::InvalidRequest(format!(
-            "no_update_installed:{}",
-            status.stage
-        )));
-    }
-    app.restart();
+    app_update::install(&app).await
 }
 
 /// Rendered in the window title / logs; keeps the product name in one place.
