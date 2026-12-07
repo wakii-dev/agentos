@@ -61,7 +61,7 @@ def _tbl(name: str) -> dict:
 
 def test_versions_pins_and_tables_are_valid():
     auth = json.loads(AUTHORING.read_text("utf-8"))
-    assert _wf(_pack())["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.95.6"
+    assert _wf(_pack())["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.95.7"
     assert [_tbl(n)["version"] for n in ("ams_use_case_keywords", "ams_required_fields",
                                          "ams_use_case_fields")] == ["1.33.2", "1.12.2", "1.38.0"]  # INC-12.4 Nháp 12: fields 1.36.0; #2579: fields 1.34.0 (INC-12.2)
     for name in ("ams_use_case_keywords", "ams_required_fields", "ams_use_case_fields"):
