@@ -9,11 +9,11 @@
   * a second mapper for the same claim is added (``reconcile_mappers`` matches by type + claim,
     so the two would overwrite each other)    → ``test_one_mapper_per_claim_same_names_as_login``
   * the client gains a flow of its own        → ``test_client_only_exchanges_tokens``
-  * a group mapper comes back on the embed IdP (it removes the tenant group on every exchange:
-    ``POST /embed/session`` 503, CI 2026-12-04) → ``test_embed_idp_takes_no_group_mapper``
-  * Store Tokens goes off on the embed IdP (the next ``--apply`` would turn it off on the realm
-    and the aegis gateway could no longer read the company token of an embed session)
-                                              → ``test_embed_idp_keeps_store_tokens_on``
+  * the script goes back to a separate embed IdP, or grants on another IdP by default (#2772:
+    each tenant exchanges through its portal IdP, so the session reuses the portal link)
+                                              → ``test_grants_on_the_portal_idps_only``
+  * a portal IdP with Store Tokens off passes silently (the aegis gateway could no longer
+    read the company token of a session)      → ``test_store_tokens_off_is_reported``
 Boundary: the claim name is what ``services/api/auth.py`` and
 ``mcp_requester_identity.token_signed_in_via_sso`` read.
 """
@@ -78,7 +78,7 @@ def test_one_mapper_per_claim_same_names_as_login(mod):
         assert diff == expected, want["name"]
         assert {k: v for k, v in got.items() if k != "config"} == \
             {k: v for k, v in want.items() if k != "config"}
-    assert mod.plan("dev-eks", (mod.EMBED_IDP,))["mappers"] == [m["name"] for m in embed]
+    assert mod.plan("dev-eks", mod.DEFAULT_IDPS)["mappers"] == [m["name"] for m in embed]
 
 
 def test_client_only_exchanges_tokens(mod):
@@ -89,22 +89,21 @@ def test_client_only_exchanges_tokens(mod):
         assert client[flow] is False, flow
 
 
-def test_embed_idp_takes_no_group_mapper(mod):
-    source = [
-        {"name": "username", "identityProviderMapper": "oidc-username-idp-mapper",
-         "config": {"template": "${CLAIM.account_name}"}},
-        {"name": "chain-long-chau", "identityProviderMapper": "oidc-advanced-group-idp-mapper",
-         "config": {"syncMode": "FORCE", "group": "/chains/long_chau"}},
-        {"name": "hard-group", "identityProviderMapper": "oidc-hardcoded-group-idp-mapper",
-         "config": {"group": "/chains/fptshop"}},
-    ]
-    wanted = mod.desired_embed_mappers(mod.EMBED_IDP, source)
-    assert [m["name"] for m in wanted] == ["username"]
-    assert wanted[0]["identityProviderAlias"] == mod.EMBED_IDP
-    assert all(mod.is_group_mapper(m) for m in source[1:])
+def test_grants_on_the_portal_idps_only(mod):
+    assert mod.DEFAULT_IDPS == ("frt-identity-lc", "frt-identity")
+    plan = mod.plan("dev-eks", mod.DEFAULT_IDPS)
+    assert list(plan["identity_providers"]) == list(mod.DEFAULT_IDPS)
+    assert "embed_identity_provider" not in plan
+    assert mod.parse_args([]).idp is None          # no flag ⇒ main() falls back to DEFAULT_IDPS
+    for gone in ("embed_idp", "source_idp"):
+        assert not hasattr(mod.parse_args([]), gone)
+    for gone in ("ensure_embed_idp", "desired_embed_idp", "desired_embed_mappers"):
+        assert not hasattr(mod, gone)              # the script creates no identity provider
 
 
-def test_embed_idp_keeps_store_tokens_on(mod):
-    idp = mod.desired_embed_idp(mod.EMBED_IDP, {"config": {}})
-    assert idp["storeToken"] is True
-    assert "storeToken" in mod._IDP_TOP_KEYS   # drift on it is reported and reconciled
+def test_store_tokens_off_is_reported(mod):
+    assert mod.idp_problems({"enabled": True, "storeToken": True}) == []
+    off = mod.idp_problems({"enabled": True, "storeToken": False})
+    assert len(off) == 1 and "Store Tokens" in off[0]
+    assert mod.idp_problems({"enabled": True}) == off      # absent = off
+    assert len(mod.idp_problems({"enabled": False, "storeToken": True})) == 1
