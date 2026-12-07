@@ -32,7 +32,8 @@ host ports 80/443). Never point tests, port-forwards or kubectl/helm writes at a
   Windows has two jobs (#2462 T-9, B 2026-12-07): `Windows-cowork-release-{ci,prod}` (folder `AgentOS`, files
   `infra/jenkins/cowork-release-{ci,prod}-windows.Jenkinsfile`, default branch `ci` / `main`): cross-built on the same Mac
   (cargo-xwin), Authenticode-signed with the SafeNet USB token (PIN = one credential `cowork-windows-token-pin-ci` for both jobs,
-  build stage only), App Center only (OsId Windows; no S3 feed, no updater key); only a signed installer is uploaded.
+  build stage only), App Center (OsId Windows); the ci job also has the optional `s3-feed` target like macOS ci (updater feed
+  `windows-x86_64`); prod is App Center only; only a signed installer is uploaded.
 - **Commit ONLY after the user has tested and confirmed success.** One scoped unit per commit;
   conventional-commit message, 3–5 lines. **Author = the developer's own git identity; NEVER add
   `Co-Authored-By` / any AI-attribution line.** Security-scan the diff before every commit/push.
