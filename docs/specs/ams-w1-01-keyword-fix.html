@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>W1-01 — Sửa luật từ khoá sau rà soát 143 ticket mẫu</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  h4 { font-size: 15px; margin: 18px 0 6px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .bad { color: var(--err); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>W1-01 — Sửa luật từ khoá sau rà soát 143 ticket mẫu</h1>
+  <div class="sub">Spec slug <code>ams-w1-01-keyword-fix</code> · Bảng <code>ams_use_case_keywords</code> + skill <code>ams_use_case_route</code> + workflow <code>wf_ams_w1_01</code> · Owner AMS (B) · Born 2026-12-07 · Phát hành SAU spec <code>ams-w1-01-group-route</code></div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-07</td><td>Nháp 1 — skeleton + số liệu rà soát. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-12-07</td><td>Nháp 2 — đủ số liệu chấm lại bằng engine thật (55 → 68/128, +13 −0), bảng diff luật, skill 1.2.0 + <code>norm_text</code>, bộ sinh đột biến seed 20261207, OQ đầy đủ.</td></tr>
+      <tr><td>2026-12-08</td><td>Nháp 3 — thêm phần INC-12.x «online» (D-8, chấm trên vé thật FADS từ jira_search:
+        20/22 giữ nguyên, thêm bắt được vé ecom không mã 30298); đổi số bản vì spec group-route đã duyệt và
+        chiếm wf 1.100.0 + route 1.2.0 → spec này dùng keywords <b>1.38.0</b>, route <b>1.3.0</b>,
+        wf <b>1.101.0</b>; <code>norm_text</code> tách thành phần engine dùng chung (D-3, OQ-8) với
+        yêu cầu test rộng; OQ-9…OQ-12 mới.</td></tr>
+      <tr><td>2026-12-08</td><td>Nháp 4 — owner cập nhật sheet (07/12 18:23): đối chiếu nguyên văn INC-12.x
+        vào D-8; <b>SR-12.2</b> UC mới cùng từ khoá SR-12.1, chưa có quy trình → ngoài phạm vi + OQ-13;
+        <b>SR-18.1</b> đổi từ khoá → D-9: chuyển «đẩy LSTC lên» sang SR-11.1 (+1 vé VADS-33419),
+        bỏ «cập nhật mũi tiêm», OQ-14 ranh giới SR-18.1/SR-01.1. Tổng mới: <b>69/128, +14 −0</b>.</td></tr>
+      <tr><td>2026-12-08</td><td><b>APPROVED</b> — owner duyệt spec nháp 4 (SHA-256
+        <code>88c03479…9add</code>) và đồng ý cả 14 OQ theo đúng phương án đề xuất; OQ đóng, cột
+        «Quyết định» ghi lại. Code chờ MR !1137 (group-route) — route có thể lên 1.2.1 / wf 1.100.1,
+        đánh số lại theo ci lúc code (OQ-7).</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>W1-01 gán use case cho ticket ở bước <code>s07a_project_key</code> bằng chấm từ khoá: skill
+    <code>ams_use_case_route@1.1.0</code> (pack <code>library-ams-intake.json</code>) so mỗi dòng của bảng
+    <code>ams_use_case_keywords</code> (<b>1.37.0, 258 dòng trên <code>origin/ci</code></b>) — mọi pattern
+    <code>all_of</code> khớp + không pattern <code>none_of</code> nào khớp + <code>project</code> khớp prefix
+    mã ticket — rồi cộng <code>weight</code> theo use case và lấy điểm cao nhất (hoà ⇒ không chọn).</p>
+    <p>AMS rà soát 143 ticket mẫu chấm trên CI (<code>ticket-mau-cham.csv</code>, luật 1.97.0 thời điểm chấm)
+    kèm 38 ticket sheet ghi sai dòng (<code>de-xuat-sua-ticket-mau.csv</code>). Trừ ~15 ticket «cần AMS xác
+    nhận» còn <b>128 ticket chấm được</b>; UC kỳ vọng = UC sheet, trừ 38 vé sai dòng dùng UC đề xuất.
+    <b>Lưu ý số liệu:</b> CSV ghi «W1-01 đúng 42» là trên 103 vé ở thời điểm chấm luật 1.97.0; spec này
+    chấm lại <b>trên chính engine <code>ExprEngine</code> của repo</b> với luật <b>1.37.0 hiện hành</b>:
+    mốc gốc là <b>55/128</b> (khác vì bảng luật đã đổi giữa lúc chấm và nay, và mẫu đếm khác). Mọi số
+    trước/sau trong spec đều trên mốc engine 55/128 này.</p>
+    <p>Song song có spec <code>ams-w1-01-group-route</code> (worktree khác): W1-01 nhận nhóm từ mã ticket
+    trước rồi mới chấm từ khoá trong nhóm. Spec đó phát hành <b>TRƯỚC</b>; spec này <b>phải rebase lên
+    bản group-route đã merge</b> trước khi code (xem OQ-7). Spec này <b>không</b> sửa phần chuẩn hoá mã
+    ticket / nhóm.</p>
+    <p>Vấn đề đo được trên engine thật (baseline 55/128):</p>
+    <ul>
+      <li>Hai luật «shop» trơn: <code>SR-05.1 (?i)mã\ shop (1đ)</code> và <code>SR-17.1 (?i)shop (0.25đ)</code>
+      khớp ô «Mã shop» của mọi mẫu ticket TADS — hàng chục vé bị hoà hoặc nhầm nhóm (SR-22.x đúng 1/17).</li>
+      <li><code>SR-03.1 (?i)\bINC\b (0.25đ)</code> bắt nhầm «inc giao hàng / lắp» (incident) — các vé
+      INC-22.x bị kéo điểm.</li>
+      <li><code>INC-08.1</code> / <code>INC-14.1</code> mẫu quá hẹp (vé thật viết «đã ghi nhận phương thức
+      thanh toán», không có «được» / «bằng Phương thức đã chọn»); «hoàn tất đơn» (1đ) gây hoà ba chiều
+      INC-07.1/08.1/14.1.</li>
+      <li>Use case có quy trình nhưng chưa có từ khoá: <code>INC-04.1</code>, <code>INC-04.2</code>,
+      <code>INC-06.1</code> — vé của chúng gần như chắc chắn sai.</li>
+      <li>Vé viết theo kiểu Unicode tổ hợp (NFD, dấu rời — vd FADS-50578 «hoàn tất») hoặc chứa NBSP /
+      nhiều dấu cách: pattern dấu đầy đủ + khoảng trắng đơn không bao giờ khớp. Engine chỉ có
+      <code>fold_text</code> (dùng cho vé không dấu), <b>không có hàm chuẩn hoá Unicode</b>.</li>
+      <li>Nhóm INC-12.x tách «tại shop» (12.1/12.2) vs «online» (12.3/12.4) chỉ bằng lookahead mã shop
+      <b>30298</b>: vé ecom mà requester không dán mã đơn/shop 30298 rơi về 12.1/12.2 (sai kênh xử lý —
+      sheet owner 07/12: 12.3/12.4 = «Web RSA Ecom;PIM;Jira»). Dấu hiệu online theo owner: 30298
+      <b>hoặc</b> «RSA Ecom» <b>hoặc</b> «(đơn|thẻ nạp|topup|thu hộ)… online» — không tính «thanh toán
+      online»/«TTOL» trơn (D-8).</li>
+    </ul>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Mọi luật mới/sửa được chấm lại bằng <b>chính <code>ExprEngine</code> + biểu thức
+        <code>column_derive</code> thật</b> của <code>ams_use_case_route</code> trên toàn bộ 128 vé mẫu
+        (UC kỳ vọng = sheet, vé sai dòng dùng UC đề xuất) + bộ 22 vé INC-12 thật/clone từ
+        <code>jira_search</code> (D-8, gồm FADS-51179, FADS-51180).</td>
+        <td><b>Không vé nào đang đúng bị làm sai</b> (−0 lost). Báo trước/sau từng use case. Vé INC-12
+        đúng trước và sau (20/22 — 2 vé sai giống hệt baseline).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>OQ-1:</b> sửa luật «shop» trơn <code>SR-05.1 mã\ shop (1đ)</code>,
+        <code>SR-17.1 shop (0.25đ)</code>.</td><td>Đề xuất: buộc kèm ngữ cảnh (xem Design D-1a). «mã shop»
+        trong mẫu ticket trơn không còn tự gây điểm; vé SR-05.1/SR-17.1 thật vẫn đúng (3/3 và 3/3 giữ).</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>OQ-2:</b> <code>SR-03.1 (?i)\bINC\b</code> không bắt nhầm «inc giao hàng/lắp».</td>
+        <td>Đề xuất: bỏ <code>(?i)</code> (case-sensitive) <b>và</b> thêm <code>none_of</code> ngữ cảnh —
+        bắt buộc cả hai vì <code>fold_text</code> lower-case mọi pattern trên nhánh vé không dấu (D-2).
+        «inc giao lắp» không còn hit SR-03.1 ở cả hai nhánh.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>OQ-3:</b> nới luật <code>INC-08.1</code> (khớp «đã ghi nhận phương thức thanh
+        toán» của vé thật) và <code>INC-14.1</code>; giảm hoà INC-07.1/08.1/14.1 do «hoàn tất đơn».</td>
+        <td>Đề xuất D-1c: «hoàn tất đơn» hạ 1đ → 0.25đ (giữ làm tie-breaker hợp lý — phương án V1b);
+        INC-08.1 thêm luật rộng 2đ; INC-14.1 thêm 3 luật. INC-08.1: 1→3 đúng; INC-14.1: 0→3; INC-07.1: 2→3.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>OQ-4:</b> thêm từ khoá cho UC có quy trình nhưng chưa có luật:
+        <code>INC-04.1</code>, <code>INC-04.2</code>, <code>INC-06.1</code> (chỉ project TADS).</td>
+        <td>Luật mới D-1d/1e/1f. INC-04.1: 0→2/3; INC-06.1: 0→2/4. Không làm sai vé khác.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Engine:</b> vé Unicode tổ hợp (NFD) / NBSP / nhiều dấu cách / ZWSP phải so
+        được từ khoá như vé viết chuẩn.</td><td>Hàm <code>norm_text</code> mới trong
+        <code>services/runtime/specs/expr_text.py</code> (D-3) + skill <code>ams_use_case_route@1.3.0</code>
+        so trên text đã chuẩn hoá. FADS-50578 (NFD «hoàn tất») đúng INC-08.1; đột biến NBSP/multi-space/CRLF
+        không đổi kết quả nào. <b>Thay đổi engine dùng chung → bắt buộc test rộng</b>: chạy lại bộ test
+        của mọi pack/skill dùng <code>regex_match</code>/text-expressions (xem D-3, OQ-8).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Bộ sinh đột biến có seed cố định</b> (NBSP, <code>\r\n</code>, nhiều dấu cách,
+        chữ bỏ dấu) chạy trên mọi vé mẫu.</td><td>Seed 20261207. Vé đúng phải giữ đúng sau đột biến:
+        NBSP/\r\n/multi-space <b>0 vé đổi</b>; «plain» còn 1 vé rớt xuống TIE chứa đúng UC
+        (TADS-65206, D-5) — ghi rõ giới hạn.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>Bảng <code>ams_use_case_keywords</code> giữ <b>mỗi cột một kiểu</b>:
+        <code>all_of</code>/<code>none_of</code> = list of string, <code>weight</code> = number,
+        <code>project</code> = string.</td><td>Không trộn kiểu trong cột; dòng mới ghi đủ 5 cột
+        (<code>project</code> rỗng = <code>""</code>, không null).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td>UC chưa có quy trình chỉ ghi <b>ngoài phạm vi</b>: INC-20.1, INC-21.2, INC-22.1,
+        INC-24.02, INC-25.01, INC-26.01, <b>SR-12.2</b> (mới ở sheet 07/12 18:23 — D-9a).</td>
+        <td>Không thêm từ khoá cho các UC này trong bản này; liệt kê trong §Out of scope.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td>Thứ tự phát hành: spec này <b>rebase lên <code>ams-w1-01-group-route</code></b>
+        đã merge (group-route đã duyệt, chiếm wf <b>1.100.0</b> + route <b>1.2.0</b>), đánh số lại theo
+        bảng/skill/workflow mới nhất trên <code>ci</code> lúc code.</td>
+        <td>Đề xuất hiện tại: keywords <b>1.38.0</b> (ci đang 1.37.0), skill route <b>1.3.0</b>,
+        wf_ams_w1_01 <b>1.101.0</b> — xem OQ-7.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td><b>OQ-12:</b> INC-12.x tách «tại shop» vs «online» theo điều kiện owner
+        (30298 <b>hoặc</b> «RSA Ecom» <b>hoặc</b> «sản phẩm + online»; không tính «thanh toán online»/
+        «TTOL» trơn) — áp cho cả cặp 12.1↔12.3 và 12.2↔12.4.</td>
+        <td>Đề xuất D-8: thêm dòng «online-sign» song song dòng 30298 cho 12.3/12.4 (+7 dòng), 12.1/12.2
+        giữ phủ định 30298 và thêm mục phủ định online-signs. Trên 22 vé thật/clone FADS: 20/22 giữ
+        đúng, không vé đúng nào hỏng; probe vé ecom/thu hộ online không mã 30298: CI → 12.1/12.2,
+        đề xuất → 12.3/12.4. «thanh toán online»/«mRSA» + shop thường vẫn về 12.1/12.2.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>D-0. Cách chấm lại (bằng chứng)</h3>
+    <p>Chấm bằng <b>engine thật</b>: <code>services/runtime/specs/expr_engine.py ExprEngine</code> chạy đúng
+    chuỗi derivations <code>column_derive</code> của <code>ams_use_case_route@1.1.0</code> trên bảng luật
+    trích từ <code>origin/ci</code> (1.37.0, 258 dòng) — không phải mô phỏng Python rời. Skill 1.3.0 mô
+    phỏng qua <code>extra_functions={'norm_text': …}</code> đúng spec D-3. Kết quả tái lập đúng số liệu
+    rà soát (55/128). Scripts: <code>tmp/w1-keyword-fix/engine_score.py</code>,
+    <code>variants.py</code>, <code>mutations.py</code>, <code>inc12_eval.py</code> (không vào MR —
+    chỉ làm bằng chứng).</p>
+
+    <h3>D-1. Diff bảng <code>ams_use_case_keywords</code> (1.37.0 → đề xuất <b>1.38.0</b>)</h3>
+    <h4>D-1a. OQ-1 — «shop» phải kèm ngữ cảnh</h4>
+    <table>
+      <tr><th>Use case</th><th>Trước</th><th>Sau</th><th>Weight</th></tr>
+      <tr><td>SR-05.1</td><td><code>(?i)mã\ shop</code></td><td><code>all_of: [(?i)mã\ shop, (?i)(tạo|cập\s+nhật|đổi|mới|KSNH|DSMS|inside|kéo)]</code></td><td>1 → 1</td></tr>
+      <tr><td>SR-17.1</td><td><code>(?i)shop</code></td><td><code>all_of: [(?i)shop, (?i)(khu\s+vực|tỉnh\s+thành|ASM|RSM|phụ\s+trách|vùng\s+miền|DSMS)]</code></td><td>0.25 → 0.5</td></tr>
+      <tr><td>SR-17.1</td><td>—</td><td><code>all_of: [(?i)ASM\s*(phụ\s+trách|mới)|(?i)(phụ\s+trách|cập\s+nhật|thay\s+đổi|đổi)[^\n.|]{0,15}\bASM\b]</code> <span class="tag">mới</span></td><td>1</td></tr>
+    </table>
+    <p class="muted">Vé SR-17.1 thật viết «ASM phụ trách shop» — luật ASM mới giữ 3/3 đúng. Phương án bỏ
+    hẳn hai dòng (V2) làm mất TADS-65015 ⇒ loại.</p>
+    <h4>D-1b. OQ-2 — <code>SR-03.1 \bINC\b</code></h4>
+    <table>
+      <tr><th>Trước</th><th>Sau</th><th>Weight</th></tr>
+      <tr><td><code>all_of: [(?i)\bINC\b]</code>, none_of: []</td><td><code>all_of: [\bINC\b]</code> (case-sensitive) +
+        <code>none_of: [(?i)inc\s*(giao|lắp|hàng|đơn)]</code></td><td>0.25</td></tr>
+    </table>
+    <p class="muted">Case-sensitive chặn «inc» thường ở nhánh có dấu; nhưng <code>fold_text</code>
+    lower-case pattern nên nhánh vé không dấu vẫn khớp «inc» — <code>none_of</code> chặn «inc giao/lắp»
+    trên <b>cả hai nhánh</b>. «INC giao hàng» viết hoa cũng bị none_of chặn — đúng kỳ vọng INC-22.x.</p>
+    <h4>D-1c. OQ-3 — INC-08.1 / INC-14.1 + «hoàn tất đơn»</h4>
+    <table>
+      <tr><th>Use case</th><th>Trước</th><th>Sau</th><th>Weight</th></tr>
+      <tr><td>INC-07.1 / 08.1 / 14.1</td><td><code>(?i)hoàn\ tất\ đơn</code></td><td>giữ nguyên mẫu</td><td>1 → <b>0.25</b></td></tr>
+      <tr><td>INC-08.1</td><td><code>(?i)đã\ được\ ghi\ nhận\ thanh\ toán\ bằng\ Phương\ thức\ đã\ chọn</code></td>
+        <td><code>all_of: [(?i)đã\s*(được\s*)?ghi\s+nhận[^\n.]{0,30}thanh\s+toán]</code> <span class="tag">thay</span></td><td>1 → <b>2</b></td></tr>
+      <tr><td>INC-14.1</td><td><code>(?i)Thanh\ toán\ không\ thành\ công!\ Vui\ lòng\ thử\ lại</code></td>
+        <td><code>all_of: [(?i)thanh\s+toán\s+không\s+thành\s+công]</code></td><td>1</td></tr>
+      <tr><td>INC-14.1</td><td>—</td><td><code>all_of: [(?i)không\s+gửi\s+mã\s+giao\s+dịch[^\n.]{0,15}thanh\s+toán]</code> <span class="tag">mới</span></td><td>2</td></tr>
+      <tr><td>INC-14.1</td><td>—</td><td><code>all_of: [(?i)(đã|khách)\s+thanh\s+toán[^\n.]{0,40}(không\s+hoàn\s+tất|hoàn\s+tất[^\n.]{0,20}(báo\s+lỗi|không\s+được|lỗi))]</code> <span class="tag">mới</span></td><td>1</td></tr>
+    </table>
+    <h4>D-1d/1e. OQ-4 — INC-04.1 / INC-04.2 (Omni · comment Facebook trễ)</h4>
+    <table>
+      <tr><th>Use case</th><th>all_of</th><th>none_of</th><th>Weight</th></tr>
+      <tr><td>INC-04.1</td><td><code>(?i)\bomni\b</code></td><td><code>(?i)(comment|bình\s+luận|tin\s+nhắn)[^\n.]{0,30}(trễ|delay|realtime|chậm)|(?i)(trễ|delay|realtime|chậm)[^\n.]{0,30}(comment|bình\s+luận|tin\s+nhắn)</code></td><td>2</td></tr>
+      <tr><td>INC-04.1</td><td><code>(?i)(comment|bình\s+luận)[^\n.]{0,40}(facebook|\bfb\b)|(?i)(facebook|\bfb\b)[^\n.]{0,40}(comment|bình\s+luận)</code></td><td><code>(?i)(trễ|delay|realtime|chậm)</code></td><td>1</td></tr>
+      <tr><td>INC-04.2</td><td><code>(?i)\bomni\b</code> + <code>(?i)(comment|bình\s+luận|tin\s+nhắn)[^\n.]{0,30}(trễ|delay|realtime|chậm)|(?i)(trễ|delay|realtime|chậm)[^\n.]{0,30}(comment|bình\s+luận|tin\s+nhắn)</code></td><td>—</td><td>2</td></tr>
+      <tr><td>INC-04.2</td><td><code>(?i)(comment|bình\s+luận)[^\n.]{0,20}(trễ|delay|realtime|chậm)|(?i)(trễ|delay|realtime|chậm)[^\n.]{0,20}(comment|bình\s+luận)</code></td><td>—</td><td>1</td></tr>
+    </table>
+    <h4>D-1f. OQ-4 — INC-06.1 (đồng bộ vận đơn NVC, chỉ TADS)</h4>
+    <table>
+      <tr><th>all_of</th><th>none_of</th><th>Weight</th><th>project</th></tr>
+      <tr><td><code>(?i)\bNVC\b|nhà\s+vận\s+chuyển</code></td><td><code>(?i)claim\s+NVC</code></td><td>1</td><td>TADS</td></tr>
+      <tr><td><code>(?i)vận\s+đơn</code></td><td>—</td><td>1</td><td>TADS</td></tr>
+      <tr><td><code>(?i)(NVC|vận\s+đơn|nhà\s+vận\s+chuyển|GTC|giao\s+hàng)[^\n.]{0,50}(RSA|đồng\s+bộ|trạng\s+thái|cập\s+nhật|lệch|sai|GTC|giao\s+hàng)</code></td><td>—</td><td>2</td><td>TADS</td></tr>
+    </table>
+    <p class="muted"><code>claim NVC</code> bị none_of chặn (vé claim NVC không phải lỗi đồng bộ).
+    «hoàn tất đơn»-style compound bị siết còn ngữ cảnh sai/lệch/GTC — TADS-66661 (SR-22.x) không còn bắt nhầm.</p>
+
+    <h3>D-2. Skill <code>ams_use_case_route@1.3.0</code> — derivations mới</h3>
+    <p class="muted">Spec group-route đã chiếm route <b>1.2.0</b> (đổi luồng: nhận nhóm từ mã ticket trước,
+    chấm từ khoá trong nhóm). Diff dưới viết theo nhánh <code>column_derive</code> của 1.1.0 cho dễ đọc;
+    khi code phải <b>rebase các derivation này lên đúng chuỗi của 1.2.0 đã merge</b> (cùng chỉnh sửa:
+    thêm <code>text_norm</code>, <code>kw_text</code> fold sau chuẩn hoá, nhánh có dấu so
+    <code>text_norm</code>).</p>
+    <pre># 1.1.0 → 1.3.0 (nội dung rebase lên 1.2.0 của group-route): thêm text_norm,
+# kw_text fold SAU chuẩn hoá, nhánh có dấu so text_norm
+project_key  = regex_extract(col['key'], '^([A-Z][A-Z0-9_]*)-[0-9]+$', 1)          # giữ
+text_norm    = norm_text(cell_text(col['text']))                                  # MỚI
+kw_text      = fold_text(col['text_norm'])     # trước: fold_text(cell_text(col['text']))
+kw_plain     = upper_text(col['kw_text']) == upper_text(col['text_norm'])
+               # trước: ... == upper_text(cell_text(col['text']))
+kw_hit_rules = … else regex_match(col['text_norm'], t)   # trước: regex_match(col['text'], t)
+kw_scores / kw_top / kw_hits / use_case        # giữ nguyên</pre>
+    <p class="muted">Hai view (<code>kw_text</code> fold, <code>text_norm</code> gốc) phải cùng nguồn
+    <code>text_norm</code> — nếu fold text gốc mà so text chuẩn hoá, <code>kw_plain</code> tắt sai khi vé
+    có NBSP / khoảng trắng kép (đã kiểm chứng: 9 vé đúng đổi winner trước khi sửa).</p>
+
+    <h3>D-3. Hàm <code>norm_text</code> mới — <code>services/runtime/specs/expr_text.py</code>
+      (thay đổi ENGINE DÙNG CHUNG)</h3>
+    <pre>def _norm_text(value):
+    """Text chuẩn hoá để SO TỪ KHOÁ: NFKC (dấu tổ hợp → dấu đầy đủ; NBSP/thin-space/
+    fullwidth → dạng thường) + bỏ ZWSP + gom cụm khoảng trắng ngang về 1 space.
+    Không lowercase, không bỏ dấu (việc đó của fold_text / kw_plain path)."""
+    if value is None: return None
+    if not isinstance(value, str): raise ExprSyntaxError('norm_text requires a text value')
+    s = unicodedata.normalize('NFKC', value).replace('\u200b', '')  # ZWSP
+    return re.sub(r'[ \t]+', ' ', s)</pre>
+    <p class="muted">NFKC thay NFC vì NBSP/㎡/fullwidth chỉ chuẩn hoá ở compatibility form; cùng ngữ
+    nghĩa «text cho matching» như <code>strip_accents_vi</code> (NFKD) ở nhánh không dấu. Giới hạn hiện
+    có giữ: <code>_MAX_REGEX_TEXT</code> 10 000 ký tự.</p>
+    <p><b>Phạm vi engine (OQ-8):</b> <code>expr_text.py</code> là thư viện hàm dùng chung của mọi pack —
+    thêm hàm là <b>additive</b> (không sửa hàm cũ, không đổi ngữ nghĩa <code>regex_match</code>/
+    <code>fold_text</code>) nên rủi ro tràn thấp, nhưng phải test rộng: unit test cho
+    <code>norm_text</code> + <b>chạy lại toàn bộ test của mọi pack/skill dùng text-expressions
+    (<code>regex_match</code>, <code>column_derive</code>, <code>fold_text</code>…)</b>, không chỉ
+    ams-intake. Nếu owner muốn cô lập: phương án B = tách việc thêm hàm ra spec engine riêng, spec này
+    chỉ pin skill mới — xem OQ-8.</p>
+
+    <h3>D-4. Kết quả trước / sau (engine thật, 128 vé)</h3>
+    <table>
+      <tr><th>Phương án</th><th>Đúng</th><th>± so baseline</th></tr>
+      <tr><td>Baseline ci 1.37.0</td><td>55/128</td><td>—</td></tr>
+      <tr><td><b>V3 (đề xuất): luật D-1 + skill 1.3.0 + D-8 INC-12 + D-9 SR-18.1</b></td><td><b>69/128</b></td><td class="ok">+14 gained, −0 lost, 32 vé đổi winner</td></tr>
+      <tr><td>V1 (bỏ hẳn «hoàn tất đơn»)</td><td>68/128</td><td>+13 −0 — cùng điểm, nhưng TADS-64002 mất tie-reason</td></tr>
+      <tr><td>V2 (bỏ hẳn 2 dòng shop)</td><td>68/128</td><td class="bad">+14 −1 (mất TADS-65015 SR-17.1) ⇒ loại</td></tr>
+      <tr><td>Không nâng skill (giữ 1.1.0)</td><td>67/128</td><td>+12 −0 — FADS-50578 (NFD) cần <code>norm_text</code></td></tr>
+    </table>
+    <h4>Trước → sau theo use case (chỉ UC đổi)</h4>
+    <table>
+      <tr><th>Use case</th><th>n</th><th>Trước</th><th>Sau</th></tr>
+      <tr><td>INC-04.1</td><td>3</td><td>0</td><td class="ok">2</td></tr>
+      <tr><td>INC-06.1</td><td>4</td><td>0</td><td class="ok">2</td></tr>
+      <tr><td>INC-07.1</td><td>3</td><td>2</td><td class="ok">3</td></tr>
+      <tr><td>INC-08.1</td><td>3</td><td>1</td><td class="ok">3</td></tr>
+      <tr><td>INC-10.1</td><td>3</td><td>0</td><td class="ok">1</td></tr>
+      <tr><td>INC-14.1</td><td>3</td><td>0</td><td class="ok">3</td></tr>
+      <tr><td>INC-19.1</td><td>2</td><td>0</td><td class="ok">1</td></tr>
+      <tr><td>SR-24.1 (→SR-24.01)</td><td>4</td><td>3</td><td class="ok">4</td></tr>
+    </table>
+    <p class="muted">INC-12 thật: FADS-51179, FADS-51180 → INC-12.1 đúng cả trước lẫn sau
+    (điểm 2.0, áp SR-12.1 1.0). 60 vé còn sai — nhóm lớn nhất SR-22.x (xem OQ-5).</p>
+
+    <h3>D-5. Bộ sinh đột biến (seed 20261207)</h3>
+    <p>Mỗi vé sinh 4 biến: <code>nbsp</code> (space→NBSP), <code>crlf</code> (\n→\r\n),
+    <code>mspace</code> (space→3 spaces), <code>plain</code> (fold không dấu bằng chính
+    <code>strip_accents_vi</code> — đi nhánh <code>kw_plain</code> thật). Kết quả V1b:
+    <b>nbsp / crlf / mspace: 0 vé đổi winner</b>; <code>plain</code>: 10 vé đổi, trong đó
+    <b>1 vé đang đúng</b> — TADS-65206 INC-19.1 rớt thành TIE chứa INC-19.1 (UC đúng vẫn trong nhóm hoà;
+    chấp nhận — mẫu accentless vốn mất thông tin dấu). Các vé INC-22.x viết «inc giao» không còn bị
+    SR-03.1 bắt trên cả hai nhánh (nhờ none_of D-1b).</p>
+
+    <h3>D-6. Phân tích 60 vé còn sai (đầu vào OQ)</h3>
+    <ul>
+      <li><b>SR-22.x — 17 vé, đúng 1:</b> SR-22.1 (7 vé: 0 đúng — 5 ra «—», 2 ra SR-05.1/SR-04.1/INC-01.1),
+      SR-22.2 (6: 0 đúng), SR-22.3 (4: 1 đúng). Luật hiện hữu quá yếu — OQ-5 để AMS chọn hướng (D-7).</li>
+      <li><b>UC ngoài phạm vi (chưa có quy trình):</b> INC-22.1 (4 vé, 3 ra «—» — SR-03.1 đã không còn bắt
+      nhầm), INC-21.2, INC-24.1/24.2, INC-25.1.</li>
+      <li><b>Cặp trùng từ khoá cần «điều kiện phân biệt»:</b> SR-09.1→SR-10.1 (3 vé), SR-16.1↔SR-01.1
+      (4 vé TIE), SR-06.1, SR-08.1 (5 vé), SR-11.1→SR-18.1, SR-13.1, SR-20.1, INC-02.3, INC-16.x,
+      INC-17.x, INC-20.1 — xem OQ-6.</li>
+    </ul>
+
+    <h3>D-7. Đề xuất cột «điều kiện phân biệt» cho sheet (OQ-6)</h3>
+    <table>
+      <tr><th>Cặp UC trùng</th><th>Điều kiện phân biệt đề xuất</th></tr>
+      <tr><td>INC-12.1 vs INC-12.3</td><td>12.1: mã GD FRT/NCC không tra được trạng thái thẻ. 12.3: thẻ đã
+        dùng/sai serial — khác lỗi tra cứu.</td></tr>
+      <tr><td>INC-12.2 vs INC-12.4</td><td>12.2: chưa nhận tiền/mã nạp sau giao dịch. 12.4: sai mệnh giá/
+        số tiền nhận so với đơn.</td></tr>
+      <tr><td>SR-02.x vs SR-22.x vs SR-23.x</td><td>SR-22.x: thông tin định danh/khu vực của đơn giao lắp;
+        SR-02: tài khoản/quyền; SR-23: ICT order (đơn nội bộ). Cần AMS chốt ranh giới SR-22.1/.2/.3.</td></tr>
+      <tr><td>SR-24.01 vs INC-25.01</td><td>SR-24.01: yêu cầu thay đổi thông tin (SR — người dùng chủ động);
+        INC-25.01: hệ thống ghi sai — cùng từ «đổi/cập nhật» nên phải phân biệt chủ động vs lỗi.</td></tr>
+      <tr><td>SR-09.1 vs SR-10.1</td><td>3 vé SR-09.1 bị hút sang SR-10.1 — cần AMS nêu từ khoá đặc trưng
+        SR-09.1 (hiện chỉ có «…» quá chung).</td></tr>
+    </table>
+
+    <h3>D-8. INC-12.x — điều kiện «online» cho 12.3/12.4 (và cặp 12.2/12.4)</h3>
+    <p>Sheet owner cập nhật 07/12 (nguồn chốt): <b>12.1/12.2 = kênh PIM;mRSA;Jira</b> (đã bỏ «nộp tiền
+    ngân hàng»), <b>12.3/12.4 = kênh Web RSA Ecom;PIM;Jira</b>. Luật hiện hành (1.37.0) tách hai nhóm chỉ
+    bằng lookahead mã shop <b>30298</b>: 12.3/12.4 yêu cầu pattern 30298, 12.1/12.2 phủ định nó. Vé ecom
+    mà requester chỉ ghi «RSA Ecom»/«thẻ nạp online» <b>không kèm mã 30298</b> rơi về 12.1/12.2 —
+    sai kênh xử lý.</p>
+    <p><b>Điều kiện online — nguyên văn sheet (cột «Từ khoá nhận diện trên ticket», 07/12 18:23):</b></p>
+    <pre>INC-12.3: «1. Mã shop hoặc Mã đơn hàng báo lỗi có chứa 5 số đầu là : 30298
+          2. thẻ nạp ecom, online pending; topup; Đang xử lý; SIM/eSIM du lịch;
+             chưa trả kết quả; pending NCC»   — Hệ thống liên quan: Web RSA Ecom; PIM;Jira
+INC-12.4: «1. Mã shop hoặc Mã giao dịch lỗi có chứa 5 số đầu là : 30298
+          2. thu hộ online; thu hộ ecom; trạng thái pending chưa trả kết quả;
+             pending NCC»                    — Hệ thống liên quan: Web RSA Ecom; PIM;Jira</pre>
+    <p>Diễn giải thành pattern: khớp khi có <b>một</b> trong — mã shop/đơn/GD prefix <b>30298</b>
+    (pattern lookahead hiện hữu, giữ nguyên — «5 số đầu là 30298» đúng dạng mã đơn/GD FRT) <b>·</b>
+    «RSA Ecom» (kênh «Web RSA Ecom») <b>·</b> «thẻ nạp/topup/thu hộ/sim/đơn hàng + online/ecom»
+    <b>·</b> «web/app … đặt online». <b>Không</b> tính «thanh toán online»/«TTOL» trơn (vé tại shop
+    cũng có thể thanh toán online — owner xác nhận). Dấu hiệu tại shop: «mRSA», mã shop ≠ 30298 —
+    mặc định tại shop khi không có dấu hiệu online nào.</p>
+    <pre># pattern «online-sign» dùng chung (155 ký tự &lt; 200 cap):
+(?i)\bRSA\s*Ecom\b|(?:thẻ\s*nạp|topup|thu\s*hộ|sim(?:\s*/\s*esim)?|đơn\s*hàng)\s*(?:ecom|online)\b
+    |(?:web|app)\b[^\n.,]{0,20}đặt\s*(?:hàng\s*)?online\b
+
+# dạng phủ định cho 12.1/12.2 (163 ký tự — item all_of RIÊNG, cộng thêm vào):
+(?is)^(?!.*(?:&lt;cùng pattern trên&gt;))</pre>
+    <table>
+      <tr><th>Đổi luật</th><th>Nội dung</th></tr>
+      <tr><td>INC-12.3 (4 dòng) / INC-12.4 (3 dòng)</td><td><b>Thêm</b> một dòng song song cho mỗi dòng
+        đang yêu cầu lookahead 30298: giữ nguyên all_of phần đầu (sản phẩm + trạng thái pending), thay
+        item 30298 bằng pattern «online-sign» ở trên; giữ <code>project</code>, <code>weight</code>,
+        <code>none_of</code> gốc. <b>+7 dòng</b> (258→272 với phần D-1; →271 sau D-9).</td></tr>
+      <tr><td>INC-12.1 (4 dòng) / INC-12.2 (3 dòng)</td><td><b>Giữ</b> item phủ định 30298 hiện hữu,
+        <b>thêm</b> một item <code>all_of</code> phủ định «online-sign» (all_of = AND ⇒ vé có bất kỳ
+        dấu hiệu online nào không còn về at-shop).</td></tr>
+    </table>
+    <p class="muted">Không gộp «30298 OR online-signs» vào một pattern vì pattern cap 200 ký tự; hai
+    dòng song song cho 12.3/12.4 cũng tạo ngữ nghĩa tie-break đúng ý owner: vé có CẢ mã 30298 VÀ dấu
+    hiệu at-shop chữ vẫn về online (30298 thắng — điểm online rows 2×2=4 &gt; at-shop), vé không dấu
+    hiệu nào về at-shop (mặc định).</p>
+    <h4>Chấm trên vé thật FADS (jira_search 2026-09-01→, 22 vé: thật + clone + QC/AI-Test)</h4>
+    <table>
+      <tr><th></th><th>CI 1.37.0</th><th>Đề xuất (V3 = V1b + D-8 + D-9)</th></tr>
+      <tr><td>Đúng UC kỳ vọng</td><td>20/22</td><td class="ok">20/22 — không vé nào đổi sai; 2 vé sai
+        giống hệt CI (FADS-51297 thiếu từ «thẻ nạp» — chỉ viết «8 thẻ»; FADS-49579 KSNB hỏi thông tin
+        thẻ, không phải lỗi pending — vấn đề từ khoá nội dung, không phải kênh)</td></tr>
+      <tr><td>Probe: vé online KHÔNG mã 30298</td><td>về INC-12.1/12.2 (sai kênh)</td><td class="ok">về
+        INC-12.3/12.4 — vd «RSA Ecom … đang xử lý» → 12.3; «thu hộ online … RSA Ecom» → 12.4;
+        «thẻ nạp online pending» → 12.3</td></tr>
+      <tr><td>Probe: «thanh toán online» + shop thường / «mRSA»</td><td colspan="2" class="ok">cả hai vẫn
+        về INC-12.1 — đúng: «thanh toán online»/«TTOL» trơn không tính online-sign</td></tr>
+    </table>
+    <p class="muted">Bộ vé: FADS-49308/49329/51297 (RSA Ecom thật), 49312/52197/50531 (RSA shop thường),
+    53102/53088/53067/53036/52994 (thu hộ, QC), 53225–53236 (AI Test INC-12.01–04 + clone), 49579/49854
+    (vé không phải INC-12 — kiểm bắt nhầm). Chấm bằng cùng harness engine thật D-0.</p>
+    <p><b>Câu hỏi mở liên quan:</b> OQ-9 (luật «nộp tiền ngân hàng» đang route 12.2/12.4 — sheet mới bỏ
+    từ khoá này), OQ-10 («pending NCC» trơn → SR-12.1 hay vào nhóm 12.x), OQ-11 (tie-break khi vé có cả
+    dấu hiệu tại shop lẫn online-sign không phải 30298 — hiện online thắng).</p>
+
+    <h3>D-9. Sheet 07/12 18:23 — SR-12.2 (UC mới, chưa có quy trình) + SR-18.1 đổi từ khoá</h3>
+    <h4>D-9a. SR-12.2 — UC mới, từ khoá y hệt SR-12.1 ⇒ KHÔNG thêm luật</h4>
+    <p>Sheet thêm <code>SR-12.2</code> (FADS, hệ thống Outside): «Hỗ trợ phân quyền nhãn cho acocunt NCC
+    <b>chưa tạo</b> trên Outside» — cột từ khoá <b>y hệt</b> SR-12.1 («NCC; PO; phân quyền nhãn;
+    Outside; MRP»), chỉ khác sub-use-case («…NCC» vs «…NCC chưa tạo trên Outside»). SR-12.2
+    <b>chưa có quy trình trong W1-01</b> ⇒ bản này không thêm luật (xếp ngoài phạm vi cùng R-9); đề
+    xuất điều kiện phân biệt cho sheet ở OQ-13.</p>
+    <h4>D-9b. SR-18.1 — từ khoá sheet mới vs luật hiện có</h4>
+    <p>Sheet mới: từ khoá SR-18.1 (VADS, RSA Vaccine) = <b>«Gỡ mã TCQG trên profile KH»</b> +
+    <b>«Cập nhật thông tin khách tiêm»</b> — bỏ nhóm cũ «cập nhật mũi tiêm / cập nhật ngày tiêm /
+    cập nhật thứ tự mũi tiêm / chuyển lịch hẹn mũi tiêm». Đối chiếu luật 1.37.0:</p>
+    <table>
+      <tr><th>Luật hiện có (SR-18.1)</th><th>Theo sheet mới</th><th>Đề xuất</th></tr>
+      <tr><td><code>(?i)gỡ\ mã\ (?:\S+\ ){0,3}trên\ profile</code> (3đ, VADS)</td><td rowspan="2">Hai từ
+        khoá mới — <b>đã phủ sẵn</b>, giữ nguyên</td><td rowspan="2">Giữ</td></tr>
+      <tr><td><code>(?i)cập\ nhật\ thông\ tin\ (?:khách(?:\ hàng)?|người|KH)\ tiêm</code> (3đ, VADS)</td></tr>
+      <tr><td><code>(?i)\bgỡ\ (?:mã\ )?(?:TCQG\ )?\d{15}\ (?:ra\ )?khỏi\ (?:profile\ )?(?:mã\ )?LP\d{7,18}</code>
+        (3đ, VADS)</td><td>Dạng cụ thể của «gỡ mã TCQG trên profile»</td><td>Giữ</td></tr>
+      <tr><td><code>(?i)đẩy\ (?:\S+\ ){0,2}LSTC\ lên</code> (3đ, VADS)</td><td>Thuộc SR-11.1 theo sheet
+        («Lỗi đẩy tiêm TCQG; đẩy mũi tiêm; cổng TCQG») — đang <b>cướp vé SR-11.1</b>: VADS-33419 «đẩy
+        LSTC lên … cổng TCQG» bị chấm SR-18.1 (3đ) thay vì SR-11.1</td><td><b>Chuyển sang SR-11.1</b>
+        (giữ pattern, weight 3, project VADS)</td></tr>
+      <tr><td><code>(?i)cập\ nhật\ mũi\ tiêm</code> (1đ)</td><td>Sheet đã bỏ cụm này khỏi SR-18.1; không
+        vé mẫu nào khớp</td><td><b>Xoá</b></td></tr>
+      <tr><td><code>(?i)thông\ tin\ giám\ hộ</code> (3đ, VADS) · <code>(?i)\bactive\ lại\ (?:mã\ )?(?:KH|khách)</code>
+        (3đ, VADS)</td><td>Không nằm trong 2 từ khoá mới nhưng có thể là case con
+        của «cập nhật thông tin khách tiêm»</td><td>Giữ — xác nhận ở OQ-14</td></tr>
+    </table>
+    <p><b>Kết quả chấm lại (engine thật):</b> chuyển «đẩy LSTC» → SR-11.1 sửa VADS-33419
+    (SR-18.1 → <b>SR-11.1 đúng</b>, điểm 4.0 gồm LSTC 3 + cổng TCQG 1); không vé nào khác đổi.
+    Tổng bảng: <b>69/128, +14 −0</b>.</p>
+    <p><b>Ranh giới SR-18.1 vs SR-01.1 (OQ-14):</b> hai UC trùng ý «gỡ mã TCQG trên profile KH» —
+    SR-01.1 sub-use-case viết nguyên cụm đó, từ khoá «mã TCQG; tiêm chủng quốc gia; cập nhật profile;
+    gỡ mã». Hiện tách được nhờ trọng số: «gỡ mã X trên profile» → SR-18.1 (3đ) thắng SR-01.1 (gỡ mã +
+    mã TCQG = 2đ); «cập nhật mã TCQG vào profile» → SR-01.1 (2đ), không chạm 18.1. Cần AMS chốt chủ
+    đích của SR-18.1 (vaccine, RSA Vaccine) vs SR-01.1 (cùng RSA Vaccine!) — sheet hiện để hai UC
+    trùng cụm từ.</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Owner duyệt OQ-1…OQ-14 bên dưới (chọn phương án từng mục).</td><td>B (AMS)</td><td>—</td><td>✅ (07/12 — duyệt cả 14 theo đề xuất)</td></tr>
+      <tr><td>T-2</td><td><code>expr_text.py</code>: thêm <code>norm_text</code> (D-3) + đăng ký trong
+        <code>expr_engine</code> whitelist + unit test (NFD, NBSP, ZWSP, multi-space, giữ nguyên ASCII).
+        <b>Test rộng bắt buộc:</b> chạy lại toàn bộ test của mọi pack/skill dùng text-expressions —
+        liệt kê pack bằng grep <code>regex_match|column_derive|fold_text</code> trên
+        <code>library-*.json</code> + suite <code>services/tests</code> liên quan.</td><td>M</td><td>T-1</td><td>⬜</td></tr>
+      <tr><td>T-3</td><td><code>library-ams-intake.json</code>: skill <code>ams_use_case_route@1.3.0</code>
+        (D-2, rebase derivations lên 1.2.0 group-route; giữ các bản cũ); <code>wf_ams_w1_01</code>
+        <b>1.101.0</b> pin route 1.3.0 ở <code>s07a_project_key</code>; ghi changelog pack như các bản
+        trước.</td><td>M</td><td>T-1, T-2 + group-route merged</td><td>⬜</td></tr>
+      <tr><td>T-4</td><td>Bảng <code>ams_use_case_keywords</code> 1.38.0: áp diff D-1 (8 dòng sửa, ~16 dòng
+        thêm → 265) + D-8 (7 dòng online-sign cho 12.3/12.4 + item phủ định cho 12.1/12.2 → 272) +
+        D-9 (chuyển «đẩy LSTC lên» → SR-11.1, xoá «cập nhật mũi tiêm» → 271); giữ kiểu cột (R-8);
+        test pack regenerate.</td><td>M</td><td>T-3</td><td>⬜</td></tr>
+      <tr><td>T-5</td><td>Verify trên engine thật: chấm lại 128 vé + bộ 22 vé INC-12 thật (D-8) + bộ đột
+        biến seed 20261207 — khớp bảng D-4/D-5/D-8/D-9 (69/128, −0 lost, plain ≤1 vé rớt TIE; INC-12
+        corpus 20/22 không vé đúng nào hỏng; VADS-33419 → SR-11.1).</td><td>M</td><td>T-4</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>Sheet: AMS thêm cột «điều kiện phân biệt» theo D-7 cho các cặp UC trùng; cập nhật
+        lại bảng luật nếu AMS nêu từ khoá mới (SR-22.x, SR-09.1).</td><td>B (AMS)</td><td>T-1</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>Senior review (G8) + scan + MR vào <code>ci</code> (sau khi group-route đã merge và
+        rebase xong).</td><td>M</td><td>T-5</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. Spec-only task — không
+    commit/push/MR trong phiên này.</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><b>Đã kiểm chứng (offline, engine thật):</b> baseline tái lập 55/128; V3 (=D-1+D-8+D-9, skill
+      1.3.0) 69/128 +14 −0; bộ 22 vé INC-12 thật/clone 20/22 không vé đúng nào hỏng; đột biến
+      nbsp/crlf/mspace 0 đổi; plain 1 vé rớt TIE.</li>
+      <li><b>Sau khi code:</b> chạy lại đúng scripts trên bảng/skill đã merge — khớp D-4/D-5; test pack
+        W1-01 trên EKS (<code>scripts/test-eks.sh</code>).</li>
+      <li><b>ReDoS:</b> mọi pattern mới &lt; 200 ký tự (<code>_MAX_REGEX_PATTERN</code>), không nested
+        quantifier; <code>norm_text</code> thuần normalize + một regex gom space.</li>
+      <li><b>Column types:</b> kiểm bằng script — mọi dòng có all_of/none_of list-of-str, weight số,
+        project str.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions — ĐÃ CHỐT (owner duyệt 07/12/2026)</h2>
+  <section class="card">
+    <p><b>Owner đã duyệt cả 14 OQ theo đúng phương án đề xuất trong spec</b> (nháp 4, SHA-256
+    <code>88c034798a063ae85338771e97e4916234f90955754bb6b3f726696561269add</code>) — không thay đổi hành
+    vi nào so với bản đã chấm (V3 = 69/128, +14 −0). Cột «Quyết định» ghi lại phương án đã chốt;
+    các chữ A/B/C tham chiếu phương án trong câu hỏi gốc.</p>
+    <table>
+      <tr><th>ID</th><th>Câu hỏi cho owner</th><th>Quyết định</th></tr>
+      <tr><td>OQ-1</td><td>Luật «shop»: <b>A</b> = buộc ngữ cảnh như D-1a (đề xuất — giữ được vé SR-05.1/
+        SR-17.1 thật, +0 vé mất); <b>B</b> = bỏ hẳn 2 dòng (đơn giản hơn nhưng −1 vé TADS-65015);
+        <b>C</b> = ngữ cảnh khác AMS tự liệt kê. Chọn?</td>
+        <td><b>A</b> — buộc ngữ cảnh theo D-1a.</td></tr>
+      <tr><td>OQ-2</td><td><code>SR-03.1 \bINC\b</code>: đồng ý bỏ <code>(?i)</code> + thêm
+        <code>none_of (?i)inc\s*(giao|lắp|hàng|đơn)</code>? Lưu ý fold path lower-case pattern nên
+        case-sensitivity chỉ hiệu lực nhánh có dấu — none_of là lớp chặn cho cả hai.</td>
+        <td><b>Đồng ý</b> — bỏ <code>(?i)</code> + none_of theo D-1b.</td></tr>
+      <tr><td>OQ-3</td><td>«hoàn tất đơn»: <b>A</b> = hạ 1đ→0.25đ cả 3 UC (V1b, đề xuất — giữ tie-reason,
+        vd TADS-64002 ra TIE 07.1/08.1/14.1 thay vì «—»); <b>B</b> = bỏ hẳn (V1 — cùng số đúng 68).
+        Nới mẫu INC-08.1/14.1 theo D-1c — AMS duyệt các cụm mới?</td>
+        <td><b>A</b> — hạ 0.25đ cả 3 UC; duyệt nới mẫu D-1c.</td></tr>
+      <tr><td>OQ-4</td><td>Thêm luật INC-04.1 / INC-04.2 / INC-06.1 như D-1d–f? INC-04.x cần AMS xác nhận
+        ranh giới «omni + comment trễ» (04.2) vs «omni/fb comment» (04.1); INC-06.1 chỉ áp project
+        TADS — đúng không, hay mở rộng VADS?</td>
+        <td><b>Đồng ý</b> — thêm luật D-1d–f; INC-06.1 giữ project TADS; ranh giới INC-04.1/04.2 theo
+        sheet.</td></tr>
+      <tr><td>OQ-5</td><td>SR-22.x đúng 1/17 — nguyên nhân: từ khoá hiện hữu không đặc trưng (vé SR-22.1
+        thường chỉ kể «đổi ASM/khu vực» trên mẫu TADS, hút về SR-05.1/SR-17.1/SR-04.1). AMS chọn:
+        <b>A</b> AMS nêu từ khoá đặc trưng SR-22.1/.2/.3 rồi mới thêm luật; <b>B</b> để group-route
+        (nhóm theo mã ticket) xử lý phần nhóm; <b>C</b> chấp nhận bản này chưa sửa.</td>
+        <td><b>A</b> — bản này không sửa SR-22.x; AMS nêu từ khoá đặc trưng ở T-6 rồi thêm luật
+        sau.</td></tr>
+      <tr><td>OQ-6</td><td>Sheet thiếu cột «điều kiện phân biệt»: duyệt nội dung đề xuất ở D-7 cho các cặp
+        INC-12.1/12.3, INC-12.2/12.4, SR-02/22/23, SR-24.01/INC-25.01, SR-09.1/SR-10.1?</td>
+        <td><b>Đồng ý</b> — AMS đưa nội dung D-7 vào cột sheet.</td></tr>
+      <tr><td>OQ-7</td><td>Đánh số bản: ci hiện <code>keywords 1.37.0</code>, <code>route 1.1.0</code>,
+        <code>wf_ams_w1_01 1.99.0</code>; spec group-route đã duyệt, phát hành trước và chiếm
+        <code>route 1.2.0</code> + <code>wf 1.100.0</code>. Đề xuất spec này: keywords <b>1.38.0</b>,
+        route <b>1.3.0</b>, workflow <b>1.101.0</b>. Xác nhận cơ chế «đánh số lại lúc code theo ci
+        mới nhất»?</td>
+        <td><b>Đồng ý</b> — đánh số lại lúc code theo ci mới nhất (dự kiến kw 1.38.0 / route 1.3.0 /
+        wf 1.101.0, có thể nhích nếu !1137 đổi base).</td></tr>
+      <tr><td>OQ-8</td><td><code>norm_text</code> là thay đổi <b>engine dùng chung</b>
+        (<code>expr_text.py</code>, additive): <b>A</b> = giữ trong spec này + bắt buộc chạy lại test
+        của mọi pack/skill dùng text-expressions (đề xuất); <b>B</b> = tách ra spec engine riêng, spec
+        này chỉ pin skill. Về hàm: NFKC + gom khoảng trắng + bỏ ZWSP — có trường hợp nào cần giữ
+        nguyên khoảng trắng (vd pattern dựa vào 2 space) không? Nếu có, giảm về NFKC-only.</td>
+        <td><b>A</b> — <code>norm_text</code> trong spec này (NFKC + gom space + bỏ ZWSP), bắt buộc
+        test rộng mọi pack dùng text-expressions (R-6, T-2).</td></tr>
+      <tr><td>OQ-9</td><td>Luật «nộp tiền ngân hàng» hiện có mấy dòng route vào INC-12.2/12.4
+        (project FADS). Sheet owner mới (07/12) <b>đã bỏ</b> từ khoá này khỏi nhóm 12.x (12.1/12.2 =
+        «PIM;mRSA;Jira», 12.3/12.4 = «Web RSA Ecom;PIM;Jira»). <b>A</b> = xoá luôn các dòng đó;
+        <b>B</b> = giữ (vé nộp tiền ngân hàng vẫn cần route tới đâu đó — nhưng đến UC nào?).
+        Chọn?</td>
+        <td><b>B</b> — giữ nguyên các dòng «nộp tiền ngân hàng» (khớp bản đã chấm: không xoá dòng
+        nào ngoài «cập nhật mũi tiêm»).</td></tr>
+      <tr><td>OQ-10</td><td>Vé chỉ ghi «pending NCC» trơn (không nêu shop/online/kênh): hiện khớp
+        <b>SR-12.1</b> (ngoài nhóm INC-12) vì các luật INC-12.x đều cần sản phẩm/kênh. Sheet có SR-12.1
+        riêng — xác nhận «pending NCC không ngữ cảnh» vẫn đi SR-12.1 chứ không kéo vào 12.x?</td>
+        <td><b>Xác nhận</b> — «pending NCC» trơn → SR-12.1.</td></tr>
+      <tr><td>OQ-11</td><td>Tie-break tín hiệu xung đột (D-8): vé có CẢ dấu hiệu tại shop (vd «mRSA»,
+        mã shop ≠30298) LẪN online-sign không phải 30298 (vd «thẻ nạp online»). Đề xuất hiện tại:
+        <b>online-sign thắng</b> (chặn 12.1/12.2 qua all_of phủ định + dòng song song cho 12.3/12.4).
+        Owner nói «30298 thắng chữ; không gì → tại shop» — trường hợp mâu thuẫn chữ-vs-chữ này chọn
+        theo online hay theo shop?</td>
+        <td><b>Online-sign thắng</b> — như đề xuất (30298 vẫn thắng chữ; hoàn toàn không dấu hiệu →
+        tại shop).</td></tr>
+      <tr><td>OQ-12</td><td>Duyệt điều kiện «online» ở D-8 (30298 | «RSA Ecom» | «sản phẩm + online/ecom»
+        | «web/app đặt online»; không tính «thanh toán online»/«TTOL» trơn) và cách hiện thực +7 dòng?
+        Có kênh/cụm nào nữa là online-sign mà spec chưa liệt kê (vd «e-shop», «order online»)?</td>
+        <td><b>Duyệt</b> — điều kiện online + hiện thực +7 dòng như D-8.</td></tr>
+      <tr><td>OQ-13</td><td><b>SR-12.2</b> (UC mới, cùng từ khoá SR-12.1 «NCC; PO; phân quyền nhãn;
+        Outside; MRP») chưa có quy trình W1-01 ⇒ bản này không thêm luật. Điều kiện phân biệt đề xuất
+        cho sheet: <b>12.2</b> = «account NCC <b>chưa tạo</b> / chưa tồn tại trên Outside» (tạo mới
+        account), <b>12.1</b> = account NCC đã có, cần phân quyền nhãn thêm. AMS duyệt cách tách này
+        và confirm khi nào 12.2 có quy trình?</td>
+        <td><b>Duyệt</b> — cách tách như đề xuất; SR-12.2 không thêm luật, chờ AMS lập quy
+        trình.</td></tr>
+      <tr><td>OQ-14</td><td><b>SR-18.1 vs SR-01.1:</b> sheet mới để cả hai UC cùng ý «gỡ mã TCQG trên
+        profile KH» (VADS, cùng RSA Vaccine). Hiện tách bằng trọng số (gỡ-mã-trên-profile 3đ → 18.1;
+        cập-nhật-mã-TCQG 2đ → 01.1) — đủ chưa, hay cần điều kiện phân biệt rõ trên sheet (vd 18.1 =
+        thông tin khách tiêm/gỡ mã, 01.1 = cập nhật mã TCQG)? Cùng câu hỏi: xác nhận xoá «cập nhật mũi
+        tiêm» và giữ «thông tin giám hộ»/«active lại mã KH» (không nằm trong 2 từ khoá mới)?</td>
+        <td><b>Duyệt</b> — tách bằng trọng số là đủ; xoá «cập nhật mũi tiêm», chuyển «đẩy LSTC lên»
+        → SR-11.1, giữ «giám hộ»/«active lại mã KH» (D-9).</td></tr>
+    </table>
+  </section>
+
+  <h2>Out of scope</h2>
+  <section class="card">
+    <ul>
+      <li>UC chưa có quy trình (R-9): INC-20.1, INC-21.2, INC-22.1, INC-24.02, INC-25.01, INC-26.01,
+      <b>SR-12.2</b> — chờ AMS lập quy trình rồi mới đặt từ khoá.</li>
+      <li>Chuẩn hoá mã ticket / nhóm theo prefix — thuộc spec <code>ams-w1-01-group-route</code>.</li>
+      <li>Sửa sheet gốc / cột «điều kiện phân biệt» — việc của AMS (T-6); spec chỉ đề xuất nội dung.</li>
+      <li>Scripts chấm <code>tmp/w1-keyword-fix/*</code> là bằng chứng phân tích, không đưa vào MR.</li>
+    </ul>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Bảng luật: <code>services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json</code>
+      → <code>ams_use_case_keywords</code> (ci 1.37.0, 258 dòng; worktree copy cũ 1.31.0 — phải rebase).</li>
+      <li>Skill: <code>services/runtime/workforce_seed/packs/library-ams-intake.json</code> →
+      <code>ams_use_case_route@1.1.0</code> (derivations <code>s07a_project_key</code> của
+      <code>wf_ams_w1_01</code> 1.99.0).</li>
+      <li>Engine: <code>services/runtime/specs/expr_engine.py</code>, <code>expr_text.py</code>
+      (<code>fold_text</code>=strip_accents_vi+lower, <code>regex_match</code>, <code>cell_text</code>),
+      <code>services/runtime/text_utils.py</code> (<code>strip_accents_vi</code> = NFKD + map đ→d, NBSP→space).</li>
+      <li>Dữ liệu rà soát: <code>~/Workspaces/work/agentos/docs/W1-01-ra-soat-tu-khoa-07-12/</code>
+      (ticket-mau-cham.csv 143 dòng, de-xuat-sua-ticket-mau.csv 38, cum-tu-khoa-sheet.csv 363).</li>
+      <li>Sheet UC: <code>~/Workspaces/work/agentos/docs/AMS-Top20-usecase-v02-template(Use case).csv</code>.</li>
+      <li>Spec liên quan: <code>ams-w1-01-group-route</code> (phát hành trước — phải rebase);
+      template <code>docs/specs/_template.html</code>, style theo <code>ams-sr-13-1.html</code>.</li>
+      <li>Bằng chứng chấm lại: <code>tmp/w1-keyword-fix/{engine_score,variants,mutations,inc12_eval}.py</code>
+      + <code>out_variants.txt</code>, <code>out_mutations.txt</code> (seed 20261207); bộ 22 vé INC-12
+      lấy qua <code>rai jira_search/jira_get_issue</code> (FADS thẻ nạp + thu hộ từ 2026-09-01).</li>
+      <li>Sheet INC-12 owner cập nhật 07/12 (qua coordinator): 12.1/12.2 = «PIM;mRSA;Jira»,
+      12.3/12.4 = «Web RSA Ecom;PIM;Jira»; điều kiện online = 30298 | «RSA Ecom» | «sản phẩm + online»,
+      không tính «thanh toán online»/«TTOL».</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-12-07</h3>
+    <p>Khởi tạo spec.</p>
+    <h3>Pass 1 — 2026-12-07</h3>
+    <p>Chấm lại bằng <code>ExprEngine</code> thật + derivations 1.1.0 verbatim: baseline 55/128 tái lập.
+    Phát hiện 3 lỗi tiềm ẩn trong thiết kế ban đầu khi chạy engine: (1) <code>kw_plain</code> so fold-vs-raw
+    tắt sai trên vé có NBSP/space kép — sửa bằng fold sau chuẩn hoá (D-2); (2) <code>fold_text</code>
+    lower-case pattern ⇒ case-sensitivity <code>\bINC\b</code> chỉ hiệu lực nhánh có dấu — thêm
+    <code>none_of</code> (D-1b); (3) NFC không đủ cho NBSP — chuyển <code>norm_text</code> sang NFKC +
+    gom space (D-3). Kết quả cuối: V1b 68/128 +13 −0; đột biến nbsp/crlf/mspace 0 đổi, plain 1 vé rớt
+    TIE (TADS-65206, UC đúng vẫn trong nhóm hoà).</p>
+    <h3>Pass 2 — 2026-12-07</h3>
+    <p>Sheet owner 18:23: INC-12.x khớp nguyên văn đã đưa vào D-8; SR-12.2 mới cùng từ khoá SR-12.1 —
+    không thêm luật (chưa có quy trình), OQ-13 đề xuất điều kiện phân biệt; SR-18.1 sheet chỉ giữ
+    «gỡ mã TCQG trên profile» + «cập nhật thông tin khách tiêm» — chuyển «đẩy LSTC lên» sang SR-11.1
+    (sửa VADS-33419), xoá «cập nhật mũi tiêm» (không vé nào khớp). Chấm lại engine thật (V3):
+    <b>69/128, +14 −0</b>; INC-12 corpus 20/22 giữ nguyên. Phương án đề xuất đổi tên V3
+    (= V1b + D-8 + D-9), đã cập nhật bảng D-4. OQ mới: OQ-13 (12.1/12.2), OQ-14 (18.1 vs 01.1).</p>
+  </section>
+
+</div>
+</body>
+</html>
