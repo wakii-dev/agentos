@@ -287,7 +287,8 @@ def test_every_concluded_run_hands_off_exactly_once(tmp_path, monkeypatch):
     for line in (tmp_path / "out" / "results.jsonl").read_text("utf-8").splitlines():
         res = json.loads(line)
         steps = {s["step_id"]: s["status"] for s in res["run"]["steps"]}
-        sent = [s for s in ("s06f_reply_handoff", "s06g_handoff") if steps.get(s) == "succeeded"]
+        sent = [s for s in ("s04e_reroute_handoff", "s06f_reply_handoff", "s06g_handoff")
+                if steps.get(s) == "succeeded"]
         if res["run"]["status"] == "degraded":
             assert sent == [], res["id"]
         else:
@@ -518,7 +519,7 @@ def test_w1_routes_inc122_and_inc124_to_the_same_workflow():
 
 def test_every_pim_read_acts_as_the_tickets_monitor_and_reads_only():
     wf = _wf()
-    assert wf["version"] == "1.3.5" and wf["status"] == "published"
+    assert wf["version"] == "1.4.0" and wf["status"] == "published"
     assert wf["definition"]["mcp_server_strategies"] == {
         "ict-pis-portal-read": "item_actor_sso", "jira-files": "skill_owner_secret",
         "jira-requester-read": "skill_owner_secret"}

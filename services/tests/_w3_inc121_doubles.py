@@ -29,6 +29,10 @@ TAILS = ("1210001", "1210002", "1210003", "1210004", "1210005", "1210006", "1210
          "1210008", "1210009", "1210010", "1210011", "1210012", "1210013", "1210014", "1210015",
          # AD-69 (2.1.6): the real "not found" answers (OMS 403 OMSAPI:00602, PIS 404) + another 403
          "1210016", "1210017", "1210018",
+         # #2783 (2.2.0): PIS 404 + portal-read 403 — the reroute lookup error changes nothing
+         "1210022",
+         # #2783 (2.2.0): portal mixed / unknown transaction types must not reroute (OQ-2)
+         "1210023", "1210024",
          "1230001", "1230002", "1230003", "1230004", "1230005", "1230006", "1230007")
 # F-80: PIS transaction codes that are runs of digits, built at run time (no run of 9+ digits in
 # the source): 23 digits (pis-app transaction.http shape) and 32 digits (finish-transaction dto)

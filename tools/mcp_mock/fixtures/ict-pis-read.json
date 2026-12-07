@@ -6,7 +6,8 @@
     "SYNTHETIC. output_schema = the AD-4 allowlist of the aegis response.select (detail.* flattened into each transaction): every field optional and nullable (GJSON multipath omits a missing field). CUT at aegis, so never here: customer name / phone / address / code, shop name / address, creator / modifier, contract, IMEI, cards (PIN / serial), sims, software keys, bills, payments, vouchers, provider name.",
     "No transaction ⇒ PIS answers HTTP 403 with error.code PISCoreAPI:00404 (AD-5) — the aegis tool error text below; any other 403 code is a real refusal.",
     "Keyed on orderCode (fixture_by_argument) — the wf_ams_inc_12_1 golden orders (mRSA shop 11201 ⇒ branch INC-12.1, online shop 30298 ⇒ branch INC-12.3): -1210001/-1210002/-1210007/-1210009 = one 'Đang xử lý' (2) card top-up; -1210003 = 'Hoàn tất' (3); -1210004 = 'Thất bại' (9); -1210005 = pending, the order is code 103; -1210006 / -1210010 = 403 PISCoreAPI:00404; -1210008 = channel RSAEcom on a shop order + a second transaction 'Hoàn tất' (statuses differ); -1210012 = the order with 0 transactions; -1210013 = pending (its log: the PIS integration answered HTTP 500); 30298-…-1230001/2 = pending travel SIM; -1230003 = done; -1230004 = channel RSA on an online order. Any other code answers the default (one pending card top-up, so the contract trial sees every field). Mode __timeout__ = the tool error (HTTP 504, the lookup_error branch). Codes are <shop>-MOCK-ORDER-<7 digits> (24 characters like a real SO, no run of 9+ digits); SKU / provider codes are placeholders.",
-    "#2302 AD-69 (2026-11-27): the real 'no transaction' answer of this endpoint is HTTP 404 PIS_ERROR:00404 (pis-app), not the 403 PISCoreAPI:00404 of pis-core: the contract declares x-agentos-absent-on [404] + x-agentos-presence 'found'. Orders -1210016 / -1210017 / 30298-…-1230005 / -1230006 answer that 404 (real body shape, synthetic text); -1210018 / -1230007 are ordinary pending orders (their order read is refused with another 403 code). The 403 PISCoreAPI:00404 orders (-1210006 / -1210010) stay as the compatibility path."
+    "#2302 AD-69 (2026-11-27): the real 'no transaction' answer of this endpoint is HTTP 404 PIS_ERROR:00404 (pis-app), not the 403 PISCoreAPI:00404 of pis-core: the contract declares x-agentos-absent-on [404] + x-agentos-presence 'found'. Orders -1210016 / -1210017 / 30298-…-1230005 / -1230006 answer that 404 (real body shape, synthetic text); -1210018 / -1230007 are ordinary pending orders (their order read is refused with another 403 code). The 403 PISCoreAPI:00404 orders (-1210006 / -1210010) stay as the compatibility path.",
+    "#2783: 11201-MOCK-ORDER-1210020 = đơn có GD Thu hộ (5) trên PIS — c121_reroute_to_122_pis_thu_ho (all_thu_ho ⇒ handoff sang 12_2)."
   ],
   "wire": {
     "mcp_path": "/mcp/ict-pis-read",
@@ -573,6 +574,43 @@
               "quantity": 1
             }
           ]
+        },
+        "11201-MOCK-ORDER-1210021": {
+          "$tool_error": "call failed, status: 403, response: {\"error\":{\"code\":\"PISCoreAPI:00404\",\"message\":\"Không tìm thấy thông tin Giao dịch với mã (mẫu)\",\"details\":null}}"
+        },
+        "11201-MOCK-ORDER-1210020": {
+          "internalReferenceSystem": "RSA",
+          "internalReferenceCode": "11201-MOCK-ORDER-1210020",
+          "internalReferenceStatus": 2,
+          "internalReferenceStatusName": "Đang xử lý",
+          "shopCode": "11201",
+          "transactions": [
+            {
+              "type": 5,
+              "transactionClassification": 1,
+              "transactionCode": "11201MOCKTXN1220022ABCDEFGH",
+              "transactionStatus": 2,
+              "transactionStatusName": "Đang xử lý",
+              "lastModificationTime": "2026-11-20T03:10:00Z",
+              "sku": "MOCK-SKU-TH01",
+              "skuName": "Thu hộ hóa đơn điện mẫu",
+              "providerCode": "MOCKPAYOO",
+              "totalPaid": 250000,
+              "quantity": 1
+            }
+          ]
+        },
+        "11201-MOCK-ORDER-1210022": {
+          "$tool_error": "call failed, status: 404, response: {\"coreUrl\":\"/api/v3/transaction/11201-MOCK-ORDER-1210022/status\",\"status\":404,\"error\":{\"code\":\"PIS_ERROR:00404\",\"message\":\"Không tồn tại giao dịch (mẫu)\",\"details\":\"Không tìm thấy thông tin trong hệ thống (mẫu)\",\"validationErrors\":null,\"config\":{}},\"path\":\"/api/v3/transaction/11201-MOCK-ORDER-1210022/status\",\"method\":\"GET\"}"
+        },
+        "11201-MOCK-ORDER-1210023": {
+          "$tool_error": "call failed, status: 404, response: {\"coreUrl\":\"/api/v3/transaction/11201-MOCK-ORDER-1210023/status\",\"status\":404,\"error\":{\"code\":\"PIS_ERROR:00404\",\"message\":\"Không tồn tại giao dịch (mẫu)\",\"details\":\"Không tìm thấy thông tin trong hệ thống (mẫu)\",\"validationErrors\":null,\"config\":{}},\"path\":\"/api/v3/transaction/11201-MOCK-ORDER-1210023/status\",\"method\":\"GET\"}"
+        },
+        "11201-MOCK-ORDER-1210024": {
+          "$tool_error": "call failed, status: 404, response: {\"coreUrl\":\"/api/v3/transaction/11201-MOCK-ORDER-1210024/status\",\"status\":404,\"error\":{\"code\":\"PIS_ERROR:00404\",\"message\":\"Không tồn tại giao dịch (mẫu)\",\"details\":\"Không tìm thấy thông tin trong hệ thống (mẫu)\",\"validationErrors\":null,\"config\":{}},\"path\":\"/api/v3/transaction/11201-MOCK-ORDER-1210024/status\",\"method\":\"GET\"}"
+        },
+        "11201MOCKTXN1220030ABCDEFGH": {
+          "$tool_error": "call failed, status: 404, response: {\"coreUrl\":\"/api/v3/transaction/11201MOCKTXN1220030ABCDEFGH/status\",\"status\":404,\"error\":{\"code\":\"PIS_ERROR:00404\",\"message\":\"Không tồn tại giao dịch (mẫu)\",\"details\":\"Không tìm thấy thông tin trong hệ thống (mẫu)\",\"validationErrors\":null,\"config\":{}},\"path\":\"/api/v3/transaction/11201MOCKTXN1220030ABCDEFGH/status\",\"method\":\"GET\"}"
         }
       },
       "annotations": {
