@@ -321,6 +321,9 @@ def test_android_artifact_uploads_the_apk(env: Env) -> None:
     c = env.calls()
     assert c[0]["url"].split("?")[1] == "AppId=app-1&OsId=3&VersionName=1.0.2&VersionCode=42"
     assert c[1]["data_binary"].endswith("rai-cowork-1.0.2-android.apk")
+    # Red if the .apk goes up as octet-stream: the link is signed for an Android package (403 AccessDenied, #2748).
+    assert "Content-Type: application/vnd.android.package-archive" in c[1]["headers"]
+    assert "Content-Type: application/octet-stream" not in c[1]["headers"]
     ev = json.loads((env.out / "appcenter-evidence.json").read_text())
     assert ev["zip"] == "rai-cowork-1.0.2-android.apk" and ev["version"] == "1.0.2"
 
