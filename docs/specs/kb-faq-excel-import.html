@@ -241,7 +241,7 @@ GET /kb/faq/import-template → application/vnd.openxmlformats-officedocument.sp
       <tr><td>T-3</td><td>R-2, R-3, R-4, R-6, R-7, R-8: <code>_kb_faq_import.py</code> + route + test pytest.</td><td>M</td><td>T-2</td><td>✅ <code>test_kb_faq_import.py</code> (23 test) xanh trong lượt EKS 508 passed; kiểm thuần 37/37; <code>test_kb_openapi_route_coverage</code> xanh</td></tr>
       <tr><td>T-4</td><td>R-1, R-9: <code>kbFaqImportApi.ts</code>, <code>FaqImportDialog.tsx</code>, nút ở <code>FaqTab</code> / <code>FaqGroupTable</code> + vitest.</td><td>M</td><td>T-3 (shape API)</td><td>✅ vitest 50/50 (3 file mới/sửa) + <code>DictionaryImportDialog</code>, <code>FaqAddDialog</code> xanh; tsc, eslint, check:tokens xanh</td></tr>
       <tr><td>T-5</td><td>i18n EN + user-guide VN/EN.</td><td>M</td><td>T-4</td><td>✅ 55 khoá EN, <code>check:i18n</code> xanh; user-guide VN mục <code>#kb-admin-faq-import</code>. Repo không có bản user-guide tiếng Anh (chỉ <code>docs/guide/user-guide.html</code> tiếng Việt), nên không tạo file mới; bản EN của màn đi qua i18n.</td></tr>
-      <tr><td>T-6</td><td>E2E trên dev EKS (§Verification) + đo thời gian 300 dòng; review diff một lượt (G8); quét bí mật (G9).</td><td>M</td><td>T-3, T-4, T-5</td><td>🔄 review G8 pass 1 + review MR lượt 2 đã xử lý (§Reviewer Log); quét bí mật CLEAN; MR !1090. Còn (trước merge, theo review lượt 2): đo xác nhận 300 dòng trên dev, E2E trình duyệt, pipeline <code>RUN_CI=true</code> — chờ B cho phép deploy lên dev / chạy pipeline.</td></tr>
+      <tr><td>T-6</td><td>E2E trên dev EKS (§Verification) + đo thời gian 300 dòng; review diff một lượt (G8); quét bí mật (G9).</td><td>M</td><td>T-3, T-4, T-5</td><td>🔄 review G8 pass 1 + review MR lượt 2, 3 đã xử lý (§Reviewer Log); quét bí mật CLEAN; MR !1090. Còn (trước merge): đo xác nhận 300 dòng + E2E trình duyệt trên dev (cần tạm dừng lịch <code>AUTO_DEPLOY_EKS</code>, §Số đo), pipeline <code>RUN_CI=true</code> (Maintainer) — chuyển cho reviewer.</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
     <p class="muted">T-3 và T-4 chạy song song được sau khi chốt shape API ở §Design (FE dùng fixture JSON).</p>
@@ -265,8 +265,9 @@ GET /kb/faq/import-template → application/vnd.openxmlformats-officedocument.sp
     <h3>Số đo (T-6)</h3>
     <table>
       <tr><th>Phép đo</th><th>Môi trường</th><th>Kết quả</th><th>Ngưỡng</th></tr>
-      <tr><td>Xác nhận 300 dòng (mỗi dòng 1 cách hỏi khác)</td><td>dev EKS, qua ingress</td><td class="muted">chưa đo — chờ deploy lên dev</td><td>api/bff read-timeout 600 s; gần hoặc vượt ⇒ dừng, B quyết (Temporal)</td></tr>
-      <tr><td>Test PG (<code>scripts/test-eks.sh</code>, 15 file)</td><td>EKS test</td><td>508 passed @ <code>81ad3a77</code>; lượt sau review 2: xem mô tả MR</td><td>0 đỏ mới</td></tr>
+      <tr><td>Xác nhận 300 dòng (mỗi dòng 1 cách hỏi khác)</td><td>dev EKS, qua ingress</td><td class="muted">chưa đo. 2026-12-07: bản nhánh <code>dev-59a9e0078ca5-dirty-1796626936</code> deploy xong ~07:03 UTC, bị lịch <code>AUTO_DEPLOY_EKS</code> thay bằng <code>ci</code> (<code>dev-a0103fba25d8</code>) lúc 07:06 UTC, trước khi đo. Cần tạm dừng lịch trong lúc đo.</td><td>api/bff read-timeout 600 s; gần hoặc vượt ⇒ dừng, B quyết (Temporal)</td></tr>
+      <tr><td>Test PG (<code>scripts/test-eks.sh</code>, 15 file)</td><td>EKS test</td><td>508 passed @ <code>81ad3a77</code>; <code>be-tests-mr</code> #70011 384 passed @ <code>37e18b9b</code>; sau rebase lượt 3: <b>521 passed</b> @ <code>59a9e007</code></td><td>0 đỏ mới</td></tr>
+      <tr><td>E2E trình duyệt (Cấp 1 / Cấp 2 / quản trị chỉ xem)</td><td>dev EKS</td><td class="muted">chưa chạy — cùng lý do với dòng trên</td><td>4 bước §E2E đạt</td></tr>
     </table>
     <h3>Outcome đo được (G0 inv. 5)</h3>
     <ul>
@@ -321,6 +322,13 @@ GET /kb/faq/import-template → application/vnd.openxmlformats-officedocument.sp
       <li>Ghi chú: race hai lần xác nhận ⇒ khoá advisory theo văn bản ở <code>apply_plan</code> + test <code>test_two_concurrent_confirms_of_one_document_write_once</code> (đỏ khi gỡ khoá: tệp vào hai lần).</li>
       <li>Ghi chú: xlsx quá trần 1500 dòng bị cắt im lặng (tái hiện: 9/20 dòng) ⇒ lỗi cấp tệp + test <code>test_a_sheet_past_the_read_cap_is_refused_not_cut</code> (đỏ khi gỡ: không có lỗi).</li>
       <li>Ghi chú: comment cũ <code>doc_actions.py:157</code> (nhắc <code>_kb_faq_db._document_scopes</code>, nay ở <code>_kb_faq_manual</code>) — đúng, nhưng file ngoài danh sách của spec ⇒ không sửa ở MR này.</li>
+    </ul>
+    <h3>Pass 3 — 2026-12-07 (review MR !1090 "Rà lượt 3")</h3>
+    <ul>
+      <li>Câu lỗi quá dung lượng in số byte (2 chỗ: route 413 và <code>parse_file</code>; grep: không còn chỗ nào khác) ⇒ <code>_kb_faq_import.too_large_text</code> qua <code>_upload_read.size_text</code> (bộ đổi MB duy nhất, !1089): kích thước tệp làm tròn lên, giới hạn làm tròn xuống, kèm "vui lòng tách thành nhiều tệp nhỏ hơn hoặc thử lại với tệp khác". Chữ trên màn và user guide "2 MiB" ⇒ "2 MB" cho khớp. Test: <code>test_an_oversize_file_is_the_import_file_error</code> (đường 413), <code>test_the_parse_path_names_file_size_and_limit_in_mb</code>. Commit <code>59a9e0078</code>.</li>
+      <li>Rebase lên <code>ci</code> @ <code>4a22c730f</code> (sau !1089, !1091), không xung đột chữ. Sinh lại: <code>make contracts-gen</code> 0 khác biệt nội dung với bản ghép, <code>contracts-check</code> OK; <code>i18n:extract</code> chỉ đổi 2 dòng "2 MB"; <code>check:fe</code> xanh; vitest 52/52; <code>test-eks.sh</code> 521 passed. Push <code>--force-with-lease</code> từ <code>37e18b9b</code>.</li>
+      <li>Đo 300 dòng + E2E: chưa làm được — bản nhánh bị lịch tự deploy <code>ci</code> thay sau ~3 phút (§Số đo). Build ui-v2 từ worktree Windows còn hỏng vì CRLF (<code>infra/docker/ui-entrypoint.sh</code> ⇒ pod <code>CrashLoopBackOff</code> "/docker-entrypoint-config.sh: not found"); build từ worktree đã đổi LF thì chạy. Chuyển cho reviewer kèm cách làm.</li>
+      <li>Chờ: pipeline <code>RUN_CI=true</code> (reviewer); 2.2 (HR; B đã chốt OQ-3 2026-12-04); comment <code>doc_actions.py:157</code> giữ quyết định không sửa.</li>
     </ul>
   </section>
 
