@@ -91,6 +91,8 @@ def test_tool_uses_run_step_key_for_the_write_only():
 
     async def fake(ctx, **kw):
         calls.append(kw["idempotency"])
+        assert kw["server"] == {"send_tracked_mail": "mail",
+                                "get_mail_dispatch": "mail-dispatch"}[kw["tool"]]
         return {}
 
     import asyncio
@@ -113,6 +115,160 @@ def test_mail_tables_have_tenant_rls():
 
 def test_mock_dispatch_and_tracking_tools_are_registered():
     names = {tool["name"] for tool in load_fixture("mail")["tools"]}
-    assert {"send_tracked_mail", "get_mail_dispatch"} <= names
-    assert "list_mail_replies" not in names
+    assert "send_tracked_mail" in names
+    assert not names & {"get_mail_dispatch", "list_mail_replies"}  # the send server only sends
+    assert [tool["name"] for tool in load_fixture("mail-dispatch")["tools"]] == ["get_mail_dispatch"]
+    assert all(t["effects"] == "read" for t in load_fixture("mail-dispatch")["tools"])
     assert [tool["name"] for tool in load_fixture("mail-replies")["tools"]] == ["list_mail_replies"]
+
+
+# ── PG: the send claim and the tracker's failure budget ─────────────────────────────
+TENANT = "fptshop"
+WF = "wf_mail_send_pgtest"
+
+
+def _seed_run(store, run_id="run_mail_1"):
+    now = store._now()
+    with store._conn() as c:
+        store._exec(c, "INSERT INTO workflows (id, name, domain, status, tenant_id, owner_sub, "
+                       "created_by, definition_json, created_at, updated_at) "
+                       "VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING",
+                    (WF, "Gửi mail", "platform", "published", TENANT, "owner", "owner",
+                     store._json({}), now, now))
+        store._exec(c, "INSERT INTO runs (run_id, tenant_id, workflow_id, status, initiator, "
+                       "inputs_json, started_at) VALUES (?,?,?,?,?,?,?)",
+                    (run_id, TENANT, WF, "running", "user:owner", store._json({}), now))
+    return {"store": store, "run_id": run_id, "approval_decision": {"status": "approved"}}
+
+
+MAIL = {"request_id": "req-1", "to": ["to@example.invalid"], "subject": "s", "body_ref": "b"}
+
+
+def _fake_tool(**by_tool):
+    calls = []
+
+    async def tool(ctx, tenant, name, args, *, write=False):
+        calls.append(name)
+        value = by_tool[name]
+        if isinstance(value, Exception):
+            raise value
+        return value
+    return tool, calls
+
+
+@pytest.mark.asyncio
+async def test_send_stores_result_and_a_rerun_returns_it_without_calling(pg_store, monkeypatch):
+    ctx = _seed_run(pg_store)
+    tool, calls = _fake_tool(send_tracked_mail=SENT_META)
+    monkeypatch.setattr(mail_flows, "_tool", tool)
+    first = await mail_flows.send_mail(ctx, mail=MAIL, allowed_targets=[])
+    again = await mail_flows.send_mail(ctx, mail=MAIL, allowed_targets=[])
+    assert first["status"] == "sent" and again == first and calls == ["send_tracked_mail"]
+
+
+@pytest.mark.asyncio
+async def test_same_request_id_with_other_input_is_refused(pg_store, monkeypatch):
+    ctx = _seed_run(pg_store)
+    tool, _ = _fake_tool(send_tracked_mail=SENT_META)
+    monkeypatch.setattr(mail_flows, "_tool", tool)
+    await mail_flows.send_mail(ctx, mail=MAIL, allowed_targets=[])
+    with pytest.raises(mail_flows.ApplicationError, match="different input"):
+        await mail_flows.send_mail(ctx, mail={**MAIL, "subject": "other"}, allowed_targets=[])
+
+
+@pytest.mark.asyncio
+async def test_refused_send_records_send_failed(pg_store, monkeypatch):
+    ctx = _seed_run(pg_store)
+    refused = mail_flows.McpCallActivityError("no", reason="not_permitted", non_retryable=True)
+    tool, calls = _fake_tool(send_tracked_mail=refused)
+    monkeypatch.setattr(mail_flows, "_tool", tool)
+    assert (await mail_flows.send_mail(ctx, mail=MAIL, allowed_targets=[]))["status"] == "send_failed"
+    assert calls == ["send_tracked_mail"]
+
+
+def _age_claim(store, minutes):
+    with store._conn() as c:
+        store._exec(c, "UPDATE mail_sends SET claimed_at = claimed_at - make_interval(mins => ?) "
+                       "WHERE tenant_id = ? AND request_id = ?", (minutes, TENANT, "req-1"))
+
+
+@pytest.mark.asyncio
+async def test_abandoned_claim_is_sent_by_a_rerun_once_the_server_never_saw_it(pg_store, monkeypatch):
+    ctx = _seed_run(pg_store)
+    with pg_store._conn() as c:  # a holder that died before its call reached the mailbox
+        pg_store._exec(c, "INSERT INTO mail_sends (tenant_id, request_id, input_hash, run_id, "
+                          "status) VALUES (?, ?, ?, ?, 'send_unknown')",
+                       (TENANT, "req-1", mail_flows.hashlib.sha256(mail_flows.json.dumps(
+                           MAIL, sort_keys=True).encode()).hexdigest(), "run_other"))
+    tool, calls = _fake_tool(get_mail_dispatch={"status": "not_found"}, send_tracked_mail=SENT_META)
+    monkeypatch.setattr(mail_flows, "_tool", tool)
+    fresh = await mail_flows.send_mail(ctx, mail=MAIL, allowed_targets=[])
+    assert fresh["status"] == "send_unknown" and calls == ["get_mail_dispatch"]  # claim still live
+    _age_claim(pg_store, 11)
+    taken = await mail_flows.send_mail(ctx, mail=MAIL, allowed_targets=[])
+    assert taken["status"] == "sent" and calls[-1] == "send_tracked_mail"
+
+
+@pytest.mark.asyncio
+async def test_own_retry_after_a_crash_sends_without_waiting_for_the_ttl(pg_store, monkeypatch):
+    ctx = _seed_run(pg_store)
+    with pg_store._conn() as c:  # this run claimed, then its worker died before the call
+        pg_store._exec(c, "INSERT INTO mail_sends (tenant_id, request_id, input_hash, run_id, "
+                          "status) VALUES (?, ?, ?, ?, 'send_unknown')",
+                       (TENANT, "req-1", mail_flows.hashlib.sha256(mail_flows.json.dumps(
+                           MAIL, sort_keys=True).encode()).hexdigest(), "run_mail_1"))
+    tool, calls = _fake_tool(get_mail_dispatch={"status": "not_found"}, send_tracked_mail=SENT_META)
+    monkeypatch.setattr(mail_flows, "_tool", tool)
+    sent = await mail_flows.send_mail(ctx, mail=MAIL, allowed_targets=[])
+    assert sent["status"] == "sent" and calls == ["get_mail_dispatch", "send_tracked_mail"]
+
+
+@pytest.mark.asyncio
+async def test_pending_dispatch_is_never_resent_even_past_the_claim_ttl(pg_store, monkeypatch):
+    ctx = _seed_run(pg_store)
+    tool, _ = _fake_tool(send_tracked_mail=TimeoutError())
+    monkeypatch.setattr(mail_flows, "_tool", tool)
+    with pytest.raises(TimeoutError):
+        await mail_flows.send_mail(ctx, mail=MAIL, allowed_targets=[])
+    _age_claim(pg_store, 30)
+    tool, calls = _fake_tool(get_mail_dispatch={"status": "pending"})
+    monkeypatch.setattr(mail_flows, "_tool", tool)
+    assert (await mail_flows.send_mail(ctx, mail=MAIL, allowed_targets=[]))["status"] == "send_unknown"
+    assert calls == ["get_mail_dispatch"]
+
+
+@pytest.mark.asyncio
+async def test_a_reply_scan_that_keeps_failing_hands_off_tracking_failed(pg_store, monkeypatch):
+    ctx = _seed_run(pg_store)
+    wait = {**MAIL, "wait_for_reply": True, "reply_timeout_seconds": 86400,
+            "result_target": "wf_mail_test_result", "correlation_id": "case-1"}
+    with pg_store._conn() as c:
+        pg_store._exec(c, "INSERT INTO mail_sends (tenant_id, request_id, input_hash, run_id, "
+                          "status) VALUES (?, ?, 'h', ?, 'waiting_for_reply')",
+                       (TENANT, "req-1", "run_mail_1"))
+    meta = {**SENT_META, "sent_at": datetime.now(timezone.utc).isoformat()}
+    mail_flows._record_result(pg_store, (TENANT, "req-1"), wait, meta)
+    tool, _ = _fake_tool(list_mail_replies=TimeoutError())
+    monkeypatch.setattr(mail_flows, "_tool", tool)
+    delivered = []
+
+    async def deliver(store, row, targets):
+        delivered.append(row["result"])
+    monkeypatch.setattr(mail_flows, "_deliver", deliver)
+    for _ in range(mail_flows.MAX_SCAN_FAILURES):
+        with pg_store._conn() as c:
+            pg_store._exec(c, "UPDATE mail_pending SET next_scan_at = now() - interval '1 minute'")
+        await mail_flows.track_replies(ctx, allowed_targets=["wf_mail_test_result"])
+    assert delivered == []
+    with pg_store._conn() as c:
+        pg_store._exec(c, "UPDATE mail_pending SET next_scan_at = now() - interval '1 minute'")
+    out = await mail_flows.track_replies(ctx, allowed_targets=["wf_mail_test_result"])
+    assert out["delivered"] == 1 and delivered[0]["status"] == "tracking_failed"
+
+
+def test_mail_migration_runs_twice(pg_store):
+    from services.runtime.migrations.mail_flows import DDL
+    for _ in range(2):
+        with pg_store._conn() as c:
+            for sql in DDL:
+                pg_store._exec(c, sql)

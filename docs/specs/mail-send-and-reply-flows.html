@@ -143,14 +143,14 @@
   <ul>
     <li><b>AgentOS</b> giữ thông tin Microsoft Graph. Secret bootstrap <code>agentos-infra/agentos-dev-eks-bootstrap</code> chứa <code>m365_oshin_mailbox</code>, <code>m365_oshin_tenant_id</code>, <code>m365_oshin_client_id</code>, <code>m365_oshin_client_secret</code> và <code>m365_oshin_refresh_token</code>. Khi bàn giao sang Vault CI, lưu giá trị refresh token bootstrap dưới key <code>M365_OSHIN_REFRESH_TOKEN</code>. Bản triển khai Mail MCP cần đọc key đó khi khởi tạo và lưu refresh token đã xoay vòng vào Secret vận hành riêng. Lấy cấu hình app và mailbox từ Vault của từng môi trường.</li>
     <li><b>Aegis</b> giữ hai khóa xác thực gateway → Mail MCP, <code>TOOL_KEY_MAIL</code> và <code>TOOL_KEY_MAIL_REPLIES</code>, trong Secret <code>ai-runtime/frt-ai-runtime</code>. Phía AgentOS giữ bản tương ứng để provider xác thực bearer trên từng endpoint. AgentOS runtime gọi Aegis bằng service identity <code>client_credentials</code> theo tenant và use case.</li>
-    <li><b>Hai quyền riêng</b> qua Aegis. <code>/mcp/mail</code> cho phép gửi và đối soát kết quả gửi. <code>/mcp/mail-replies</code> cho phép quét reply. Cấp theo use case và dùng một đích thử có hợp đồng callback phù hợp nếu bật chờ.</li>
+    <li><b>Ba quyền riêng</b> qua Aegis, vì Aegis cấp quyền theo server. <code>/mcp/mail</code> chỉ cho phép gửi. <code>/mcp/mail-dispatch</code> chỉ đọc trạng thái gửi theo mã gửi. <code>/mcp/mail-replies</code> cho phép quét reply. Cấp theo use case và dùng một đích thử có hợp đồng callback phù hợp nếu bật chờ.</li>
   </ul>
 </section>
 
 <h2>Trạng thái triển khai</h2>
 <section class="card">
   <p>Pack <code>mail-worker</code> khai báo hai flow ở trạng thái <code>tested</code>. Luồng gửi dùng nhánh đã duyệt của workflow. Luồng nhận khai lịch 15 phút và chỉ được nền tảng kích hoạt lịch khi publish.</p>
-  <p>Hợp đồng MCP gồm <code>send_tracked_mail</code>, <code>get_mail_dispatch</code> và <code>list_mail_replies</code>. Provider phải gắn mã gửi vào draft bền vững trước khi submit và giữ cùng mã trong thư đã gửi để đối soát. Trạng thái chưa rõ được giữ để đối soát và cần can thiệp nếu provider không thể kết luận. Giới hạn thời gian chờ của bản triển khai đầu là 31 ngày.</p>
+  <p>Hợp đồng MCP gồm <code>send_tracked_mail</code>, <code>get_mail_dispatch</code> và <code>list_mail_replies</code>. Provider phải gắn mã gửi vào draft bền vững trước khi submit và giữ cùng mã trong thư đã gửi để đối soát. <code>get_mail_dispatch</code> trả một trong bốn trạng thái: <code>sent</code>, <code>failed</code>, <code>pending</code> (đang gửi) hoặc <code>not_found</code> (chưa từng lưu draft với mã này). Chỉ khi <code>not_found</code> và claim đã quá 10 phút thì lần chạy lại mới gửi, với cùng mã gửi. Trạng thái chưa rõ được giữ để đối soát và cần can thiệp nếu provider không thể kết luận. Giới hạn thời gian chờ của bản triển khai đầu là 31 ngày.</p>
   <p>Cần nối provider Graph live, cấp Aegis, triển khai đích nhận kết quả thử <code>wf_mail_test_result</code> và chạy E2E trước khi publish.</p>
 </section>
 

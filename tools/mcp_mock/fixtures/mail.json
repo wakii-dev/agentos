@@ -215,7 +215,7 @@
         "properties": {
           "status": {
             "type": "string",
-            "minLength": 1
+            "enum": ["sent", "failed", "pending", "not_found"]
           },
           "mailbox": {
             "type": "string",
@@ -250,70 +250,6 @@
           "internet_message_id": "<mock-sent@example.invalid>",
           "message_id": "MOCK-SENT",
           "sent_at": "2026-12-01T00:00:00+00:00"
-        }
-      }
-    },
-    {
-      "name": "get_mail_dispatch",
-      "description": "Đối soát kết quả gửi theo mã gửi.",
-      "effects": "read",
-      "delegation_level": "L0",
-      "idempotency": "none",
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": true
-      },
-      "input_schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "dispatch_id": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "dispatch_id"
-        ]
-      },
-      "output_schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "status": {
-            "type": "string",
-            "minLength": 1
-          },
-          "mailbox": {
-            "type": "string",
-            "minLength": 1
-          },
-          "conversation_id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "internet_message_id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "message_id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "sent_at": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "status"
-        ]
-      },
-      "fixtures": {
-        "default": {
-          "status": "unknown"
         }
       }
     }

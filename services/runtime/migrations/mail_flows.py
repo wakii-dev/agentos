@@ -13,9 +13,11 @@ DDL = (
         run_id TEXT NOT NULL,
         status TEXT NOT NULL,
         result JSONB,
+        claimed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
         PRIMARY KEY (tenant_id, request_id)
     )
     """,
+    "ALTER TABLE mail_sends ADD COLUMN IF NOT EXISTS claimed_at TIMESTAMPTZ NOT NULL DEFAULT now()",
     """
     CREATE TABLE IF NOT EXISTS mail_pending (
         tenant_id TEXT NOT NULL,

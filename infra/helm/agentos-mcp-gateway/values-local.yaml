@@ -220,6 +220,12 @@ agentgateway-standalone:
           policies:
             backendAuth:
               passthrough: {}
+        - name: mail-dispatch
+          mcp:
+            host: http://mcp-mock.agentos.svc.cluster.local:8000/mail-dispatch/mcp
+          policies:
+            backendAuth:
+              passthrough: {}
         - name: mail-replies
           mcp:
             host: http://mcp-mock.agentos.svc.cluster.local:8000/mail-replies/mcp

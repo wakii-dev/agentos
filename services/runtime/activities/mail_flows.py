@@ -22,6 +22,15 @@ BATCH_SIZE = 20
 MAX_SCAN_FAILURES = 8
 #: Hub reasons that mean the send request was refused before it reached the mailbox.
 _REFUSED_REASONS = frozenset({"policy", "schema", "not_permitted", "auth", "ssrf"})
+#: A send claim older than this whose dispatch the server never stored was abandoned
+#: (worker died before the call reached the mailbox): a later run may take it over.
+CLAIM_TTL = timedelta(minutes=10)
+#: Errors one tracked row may raise without stopping the scan of the others.
+_ROW_ERRORS = (ApplicationError, ValueError, KeyError, RuntimeError, TimeoutError)
+#: Aegis server of each tool. Sending, reading the send status and reading replies are
+#: three grants, so a reader can never send.
+_SERVER_OF_TOOL = {"send_tracked_mail": "mail", "get_mail_dispatch": "mail-dispatch",
+                   "list_mail_replies": "mail-replies"}
 #: Fields a ``sent`` dispatch must report; tracking needs the thread fields as well.
 _SENT_FIELDS = ("message_id", "sent_at")
 _TRACK_FIELDS = ("mailbox", "conversation_id", "internet_message_id")
@@ -44,7 +53,8 @@ def _scope(ctx: dict) -> tuple[Any, str, str]:
 
 
 async def _tool(ctx: dict, tenant: str, tool: str, args: dict, *, write: bool = False) -> dict:
-    server = "mail-replies" if tool == "list_mail_replies" else "mail"
+    # One Aegis server per permission: only "mail" may send (Aegis review K5).
+    server = _SERVER_OF_TOOL[tool]
     return await mcp_call(ctx, server=server, tool=tool, arguments=args, _tenant_id=tenant,
                           step_id=ctx.get("task_id") or "mail",
                           idempotency=IDEMPOTENCY_RUN_STEP if write else IDEMPOTENCY_NONE,
@@ -144,23 +154,21 @@ async def send_mail(ctx: dict, *, mail: dict, allowed_targets: list[str]) -> dic
     if row["result"]:
         return row["result"]
 
-    # The mail server persists the draft under this ID before asking Graph to send.
-    # A competing run or a retry only performs lookup, never a second send.
+    # The mail server persists the draft under this ID before asking Graph to send, and
+    # dedupes on it. Only the claim holder sends; anyone else reconciles by lookup, and
+    # takes the claim over only when the server never stored the dispatch AND the claim
+    # is older than CLAIM_TTL (the holder died before its call reached the mailbox).
     dispatch_id = hashlib.sha256(json.dumps(key).encode()).hexdigest()
     status_args = {"dispatch_id": dispatch_id}
     if claimed:
-        args = {name: mail[name] for name in ("to", "subject", "body_ref", "attachments", "cc_profile")
-                if mail.get(name) is not None}
-        try:
-            response = await _tool(ctx, tenant, "send_tracked_mail", {**args, **status_args}, write=True)
-        except McpCallActivityError as exc:
-            if exc.reason in _REFUSED_REASONS or call_is_final(exc):
-                # Refused before the mailbox saw it: nothing was sent, the cause is final.
-                logger.warning("Mail send refused (tenant=%s reason=%s)", tenant, exc.reason)
-                return _record_failed(store, key)
-            response = await _tool(ctx, tenant, "get_mail_dispatch", status_args)
+        response = await _send(ctx, store, tenant, key, mail, status_args)
     else:
         response = await _tool(ctx, tenant, "get_mail_dispatch", status_args)
+        if response.get("status") == "not_found" and _take_over(store, key, run_id):
+            logger.info("Mail send claim taken over (tenant=%s)", tenant)
+            response = await _send(ctx, store, tenant, key, mail, status_args)
+    if response is None:
+        return _record_failed(store, key)
     status = response.get("status")
     if status == "sent":
         result = _record_result(store, key, mail, response)
@@ -168,9 +176,39 @@ async def send_mail(ctx: dict, *, mail: dict, allowed_targets: list[str]) -> dic
         return result
     if status == "failed":
         return _record_failed(store, key)
-    # Spec: the UC receives send_unknown and handles it; a rerun only reconciles (lookup).
+    # pending (in flight) or not_found under a live claim: the UC receives send_unknown;
+    # a rerun reconciles, and past CLAIM_TTL a not_found dispatch is sent by that rerun.
     MAIL_SEND_TOTAL.labels(outcome="unknown").inc()
     return {"request_id": key[1], "status": "send_unknown"}
+
+
+async def _send(ctx: dict, store: Any, tenant: str, key: tuple, mail: dict,
+                status_args: dict) -> dict | None:
+    """Send under the claim. ``None`` = refused before the mailbox saw it (final)."""
+    args = {name: mail[name] for name in ("to", "subject", "body_ref", "attachments", "cc_profile")
+            if mail.get(name) is not None}
+    try:
+        return await _tool(ctx, tenant, "send_tracked_mail", {**args, **status_args}, write=True)
+    except McpCallActivityError as exc:
+        if exc.reason in _REFUSED_REASONS or call_is_final(exc):
+            logger.warning("Mail send refused (tenant=%s reason=%s)", tenant, exc.reason)
+            return None
+        # The outcome is unknown: the server may have acted. Reconcile, never resend here.
+        return await _tool(ctx, tenant, "get_mail_dispatch", status_args)
+
+
+def _take_over(store: Any, key: tuple, run_id: str) -> bool:
+    """Atomically move a claim with no result to this run: at once when this run already
+    holds it (its own retry after a crash), else only once older than CLAIM_TTL. The DB
+    clock decides, so worker clock skew cannot shorten the TTL."""
+    with store._conn() as conn:
+        row = store._fetchone(conn, """
+            UPDATE mail_sends SET claimed_at = now(), run_id = ?
+            WHERE tenant_id = ? AND request_id = ? AND result IS NULL
+              AND (run_id = ? OR claimed_at < now() - make_interval(secs => ?))
+            RETURNING request_id
+            """, (run_id, *key, run_id, CLAIM_TTL.total_seconds()))
+    return row is not None
 
 
 def _record_failed(store: Any, key: tuple) -> dict:
@@ -249,8 +287,44 @@ async def _deliver(store: Any, row: dict, targets: list[str]) -> None:
     mark_dispatched(store, [spawned["spawn_key"]])
 
 
+def _row_failed(store: Any, key: tuple, row: dict, reason: str, now: datetime) -> None:
+    """Count a failed scan. At MAX_SCAN_FAILURES a row whose reply was never resolved gets
+    a ``tracking_failed`` result and a fresh budget, so the UC still hears about it; a row
+    that already has a result (its hand-off keeps failing) is parked for a human."""
+    MAIL_TRACK_ERRORS.labels(reason=reason).inc()
+    with store._conn() as conn:
+        counted = store._fetchone(conn, """
+            UPDATE mail_pending SET scan_failures = scan_failures + 1
+            WHERE tenant_id = ? AND request_id = ? RETURNING scan_failures, result
+            """, key)
+        if not counted or counted["scan_failures"] < MAX_SCAN_FAILURES:
+            logger.warning("Mail tracking retry scheduled (tenant=%s error=%s)", key[0], reason)
+            return
+        if counted["result"] is None:
+            result = {
+                "request_id": row["request_id"], "correlation_id": row["correlation_id"],
+                "sent_at": row["sent_at"].isoformat(), "expires_at": row["expires_at"].isoformat(),
+                "status": "tracking_failed",
+            }
+            store._exec(conn, """
+                UPDATE mail_pending SET result = ?, scan_failures = 0
+                WHERE tenant_id = ? AND request_id = ? AND result IS NULL
+                """, (store._json(result), *key))
+            logger.error("Mail reply scan gave up after %d failures; handing off tracking_failed "
+                         "(tenant=%s request=%s error=%s)", MAX_SCAN_FAILURES, key[0], key[1], reason)
+            return
+        store._exec(conn, """
+            UPDATE mail_pending SET failed_at = ? WHERE tenant_id = ? AND request_id = ?
+            """, (now, *key))
+    MAIL_TRACK_GIVEN_UP.inc()
+    logger.error("Mail result hand-off parked after %d failures (tenant=%s request=%s error=%s)",
+                 MAX_SCAN_FAILURES, key[0], key[1], reason)
+
+
 @register("mail_track_replies")
 async def track_replies(ctx: dict, *, allowed_targets: list[str]) -> dict:
+    from ..triggers.targets import SpawnRefused
+
     store, tenant, _ = _scope(ctx)
     now = datetime.now(timezone.utc)
     with store._conn() as conn:
@@ -266,7 +340,8 @@ async def track_replies(ctx: dict, *, allowed_targets: list[str]) -> dict:
         with store._conn() as conn:
             leased = store._fetchone(conn, """
                 UPDATE mail_pending SET next_scan_at = ? WHERE tenant_id = ? AND request_id = ?
-                AND delivered_at IS NULL AND next_scan_at <= ? RETURNING request_id
+                AND delivered_at IS NULL AND failed_at IS NULL AND next_scan_at <= ?
+                RETURNING request_id
                 """, (now + SCAN_INTERVAL, *key, now))
         if not leased:
             continue
@@ -291,21 +366,8 @@ async def track_replies(ctx: dict, *, allowed_targets: list[str]) -> dict:
                         SELECT result FROM mail_pending WHERE tenant_id = ? AND request_id = ?
                         """, key)}
             await _deliver(store, row, allowed_targets)
-        except Exception as exc:  # Isolate a failed mailbox or callback; retry on the next scan.
-            reason = type(exc).__name__
-            MAIL_TRACK_ERRORS.labels(reason=reason).inc()
-            with store._conn() as conn:
-                failed = store._fetchone(conn, """
-                    UPDATE mail_pending SET scan_failures = scan_failures + 1,
-                        failed_at = CASE WHEN scan_failures + 1 >= ? THEN ? END
-                    WHERE tenant_id = ? AND request_id = ? RETURNING failed_at
-                    """, (MAX_SCAN_FAILURES, now, *key))
-            if failed and failed["failed_at"]:
-                MAIL_TRACK_GIVEN_UP.inc()
-                logger.error("Mail tracking parked after %d failures (tenant=%s request=%s "
-                             "error=%s)", MAX_SCAN_FAILURES, tenant, row["request_id"], reason)
-            else:
-                logger.warning("Mail tracking retry scheduled (tenant=%s error=%s)", tenant, reason)
+        except (*_ROW_ERRORS, SpawnRefused) as exc:  # one row; the others keep scanning
+            _row_failed(store, key, row, type(exc).__name__, now)
             continue
         with store._conn() as conn:
             store._exec(conn, """

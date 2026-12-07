@@ -36,7 +36,6 @@ CONTRIB_RUN_FK = Fk("contributions_run_id_fkey", "contributions", "run_id",
                     "runs(run_id)", "SET NULL")
 
 POSTGRES_SCHEMA = [
-    *MAIL_FLOW_DDL,
     # ── Deploy ledger: one row per GATED migrate run (services/runtime/migrate.py).
     #    Lets every environment report which image/tag last brought its schema up to
     #    date → drift is queryable up front instead of surfacing as a runtime
@@ -330,6 +329,8 @@ POSTGRES_SCHEMA = [
     PD_INVOCATION_FK.ensure(),
     HE_INVOCATION_FK.ensure(),
     CONTRIB_RUN_FK.ensure(),
+    # Mail worker dispatch + reply tracking (spec mail-send-and-reply-flows).
+    *MAIL_FLOW_DDL,
 ]
 
 # ── Workflow Drafts (Sprint 14) ──────────────────────────────────────────────
