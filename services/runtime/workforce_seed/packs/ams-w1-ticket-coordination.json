@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2774 (2026-12-07, góp ý vận hành TADS-68366): W1-02 1.61.0 — comment Jira không còn dòng «Kết luận không cần chuyển đội dự án: …» / «Kết luận này chưa giao PL/đội…» (s04e_comment_text.comment_body chỉ nối uc_note khi lượt không ra kết luận; s05cz_actor.override_comment = base_body, post_uc_note chỉ còn để đọc trên AgentOS). Ghi chú vẫn hiện trên thẻ duyệt. Không đổi Assignee / trạng thái.",
     "#2771 (2026-12-07, vận hành TADS-68377 «phải bấm 2 lần duyệt»): W1-02 1.60.0 — s00_run_inputs.uc_unassigned coi assignee = Monitor của lượt (nhánh trả Monitor của SR-22.2 #2441, INC-13.1 #2433, INC-06.1) như kết luận không giao ai ⇒ đi làn kết luận s05c_conclusion_approval (tự duyệt được, ADR-0112) thay vì phiếu đầy đủ s05_approval. Assignee vẫn = Monitor (assignee_final lấy assignee của lượt); trạng thái giữ nguyên (confirmed_run sai). Không đổi use case; assignee là người khác (requester, người của PL) vẫn đi s05_approval như cũ.",
     "#2764 (2026-12-07, FADS-53195 / FADS-53202 «Lỗi sai giao diện web FPTShop - Sai kích thước banner»; spec ams-inc-02-3-aegis AD-32): W1-01 1.99.0 (trên ci 1.98.0), ams_use_case_keywords 1.37.0 (trên ci 1.36.0) — INC-02.3 thêm một dòng FADS trọng số 1: «sai giao diện» / «sai kích thước» (có/không dấu), none_of «thông số» như các dòng INC-02.3 khác (AD-26). Trước đó ticket chỉ khớp hai dòng 0.25: INC-02.1 «FPTShop» và SR-17.1 «shop» (không có ranh giới từ nên khớp «shop» bên trong «FPTShop») ⇒ hoà điểm, W1-01 «mơ hồ INC-02.1 / SR-17.1», không chọn được quy trình (run_2f4577b459a34e12). Hai dòng 0.25 đó GIỮ NGUYÊN: sửa riêng «shop» làm 6 ticket mẫu INC-02.2 đang hoà (AMS chọn tay) thành INC-02.1 sai (dòng «FPTShop» một mình đủ thắng, AD-14 của INC-02.1) — để chủ SR-17.1 / INC-02.1 sửa cùng nhau (issue riêng). Không đổi bước nào của W1-01.",
     "#2767 (2026-12-07, E2E AMS VADS-35168 / VADS-35170 «Gỡ <mã TCQG> ra khỏi <mã LCV>» route nhầm SR-17.1 vì chỉ dòng yếu «shop» 0.25 khớp): ams_use_case_keywords 1.36.0 (trên ci 1.35.0 của SR-20.1) — thêm dòng VADS · SR-18.1 trọng số 3 «gỡ [mã] [TCQG] <15 số> (ra) khỏi [profile] [mã] LP<7–18 số>». W1-01 1.98.0 (trên ci 1.97.0) chỉ để đọc bảng mới. Assignee = Monitor có sẵn nhờ monitor_only của dòng SR-18.1.",
@@ -9094,6 +9095,7 @@
                   "team_comment": "${team_comment || ''}",
                   "uc_note": "${s02e_transform.rows_derived.0.uc_unassigned_note || ''}",
                   "nc_text": "${s00_run_inputs.rows_derived.0.nc_text?}",
+                  "no_conclusion": "${s00_run_inputs.rows_derived.0.no_conclusion_run?}",
                   "existing_comments": "${s02a_jira_get_issue.comments?}"
                 }
               ]
@@ -9127,7 +9129,7 @@
                 },
                 {
                   "as": "comment_body",
-                  "expr": "cell_text(map_value('nc_text', col, '')) if cell_text(map_value('nc_text', col, '')) else (col['base_body'] + cell_text(map_value('uc_note', col, '')))"
+                  "expr": "cell_text(map_value('nc_text', col, '')) if cell_text(map_value('nc_text', col, '')) else (col['base_body'] + (cell_text(map_value('uc_note', col, '')) if cell_text(map_value('no_conclusion', col, '')) in ['True', 'true', '1'] else ''))"
                 },
                 {
                   "as": "body_key",
@@ -10800,7 +10802,7 @@
                 },
                 {
                   "as": "override_comment",
-                  "expr": "(cell_text(col['base_body']) + col['post_uc_note']) if (col['drop_assignee'] and not (cell_text(map_value('no_conclusion', col, '')) in ['True', 'true', '1'])) else None"
+                  "expr": "cell_text(col['base_body']) if (col['drop_assignee'] and not (cell_text(map_value('no_conclusion', col, '')) in ['True', 'true', '1'])) else None"
                 },
                 {
                   "as": "update_items",
@@ -11291,7 +11293,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.60.0"
+      "version": "1.61.0"
     },
     {
       "data_classes": [
