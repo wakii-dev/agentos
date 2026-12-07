@@ -249,6 +249,6 @@ def test_installs_as_tested_and_publishes_only_once_bound(db, pg_conn, vault):
             pg_conn.rollback()
             assert exc.value.reason == "mcp_credential"
             assert bind_owner_credentials(pg_conn, vault, tenant=tenant, workflow_id=wf_id,
-                                          owner=owner) >= 2
+                                          owner=owner) >= 1  # INC-09.1: chỉ jira-requester-read còn skill_owner_secret
             publish(pg_conn, wf_id, tenant, owner)
             assert workflow_row(pg_conn, wf_id)["status"] == "published"

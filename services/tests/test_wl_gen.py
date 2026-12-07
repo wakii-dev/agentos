@@ -89,10 +89,12 @@ def test_every_no_step_binding_has_no_tool_and_a_note():
     rows = json.loads(CATALOG.BINDINGS.read_text(encoding="utf-8"))["rows"]
     marked = {k: r for k, r in rows.items() if r.get("no_step")}
     # + INC-08.1#2 de6427b9 (#2035); INC-21.1#4 c58cdab9 (#2053); INC-02.1#1..3 ed6d150a
-    # (#2321, #7 dropped again in 9766863d #2389); INC-12.1#1, #5 03b998a8 (#2302)
+    # (#2321, #7 dropped again in 9766863d #2389); INC-12.1#1, #5 03b998a8 (#2302);
+    # INC-09.1#2 b831e4af (#2176)
     assert sorted(marked) == ["INC-02.1#1", "INC-02.1#2", "INC-02.1#3", "INC-08.1#2",
-                              "INC-12.1#1", "INC-12.1#5", "INC-12.2#1", "INC-12.2#5",
-                              "INC-21.1#4", "SR-01.1#5", "SR-01.2#5", "SR-05.1#3"]
+                              "INC-09.1#2", "INC-12.1#1", "INC-12.1#5", "INC-12.2#1",
+                              "INC-12.2#5", "INC-21.1#4", "SR-01.1#5", "SR-01.2#5",
+                              "SR-05.1#3"]
     assert all(r["tools"] == {} and r["note"].strip() for r in marked.values())
 
 
