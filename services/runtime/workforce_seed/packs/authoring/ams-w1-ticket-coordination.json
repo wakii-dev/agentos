@@ -1,6 +1,7 @@
 {
   "_comment": [
-    "#2764 (FADS-53202, spec ams-inc-02-3-aegis AD-32): W1-01 1.98.0 — ams_use_case_keywords 1.36.0 ở finished pack: INC-02.3 thêm dòng «sai giao diện» / «sai kích thước». Overlay chỉ nâng version.",
+    "#2764 (FADS-53202, spec ams-inc-02-3-aegis AD-32): W1-01 1.99.0 — ams_use_case_keywords 1.37.0 ở finished pack: INC-02.3 thêm dòng «sai giao diện» / «sai kích thước». Overlay chỉ nâng version.",
+    "#2767 (2026-12-07, E2E AMS VADS-35168 / VADS-35170 «Gỡ <mã TCQG> ra khỏi <mã LCV>» route nhầm SR-17.1 vì chỉ dòng yếu «shop» 0.25 khớp): ams_use_case_keywords 1.36.0 (trên ci 1.35.0 của SR-20.1) — thêm dòng VADS · SR-18.1 trọng số 3 «gỡ [mã] [TCQG] <15 số> (ra) khỏi [profile] [mã] LP<7–18 số>». W1-01 1.98.0 (trên ci 1.97.0) chỉ để đọc bảng mới. Assignee = Monitor có sẵn nhờ monitor_only của dòng SR-18.1.",
     "#2746 (SR-01.2 Monitor picker khuôn #2218 / SR-22.1): W1-01 1.96.1, ams_use_case_fields 1.40.0 — bật monitor_ams_required = true cho VADS · SR-01.2 để W1-01 truyền username Monitor (handoff_monitor) khớp ô chọn Monitor (AMS) bắt buộc trên wf_ams_sr_01_2 2.2.0.",
     "#2746 (SR-01.2 OQ-12 mô tả lỗi): W1-01 1.95.8, ams_required_fields 1.12.3 — thêm dòng description cho SR-01.2 (cùng chuẩn SR-02.1-VAC / SR-02.2-VAC, mở rộng bắt thêm form h3. của VADS như |h3. +_*Mô tả lỗi (Actual)*_+|…|): chỉ chặn khi ô Mô tả trống hoặc ticket chỉ có tiêu đề không có nội dung; ô Mô tả có nội dung (kể cả chỉ ghi mã LP/SĐT) vẫn cho qua.",
     "#2756 (SR-20.1, spec ams-sr-20-1-software-key): W1-01 1.96.0 (route SR-20.1 + allowed target, bảng routes / confirmers / required_fields / keywords / fields) và W1-02 1.59.0 (input handoff_only use_case + bảng ams_reject_replies cho câu từ chối theo use case ở s05ks_reject_ask) — bảng, input và bước chỉ sửa ở finished pack (như #2515 / #2704: overlay này không khai proof_note / reject_asks_reporter nên cũng không khai use_case); overlay chỉ nâng version.",
@@ -1564,7 +1565,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.98.0",
+      "version": "1.99.0",
       "status": "published"
     },
     "wf_ams_w1_02": {
