@@ -1942,7 +1942,7 @@
     },
     {
       "id": "wf_ams_sr_01_2",
-      "version": "2.1.2",
+      "version": "2.1.3",
       "status": "published",
       "domain": "ams",
       "name": "SR-01.2 - Inactive khách hàng",
@@ -2441,6 +2441,7 @@
               "reply_text",
               "proof_note"
             ],
+            "columns_only": true,
             "labels": {
               "ticket_note": "Ghi chú cho dự án",
               "reply_text": "Phản hồi requester",
@@ -2452,6 +2453,7 @@
             "columns": [
               "agent_comment_note"
             ],
+            "columns_only": true,
             "labels": {
               "agent_comment_note": "Ghi chú lịch sử bình luận"
             },
