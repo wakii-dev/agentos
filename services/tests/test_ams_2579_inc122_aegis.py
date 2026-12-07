@@ -497,9 +497,9 @@ def test_w1_routes_inc122_and_inc124_to_the_same_workflow():
     assert fields["INC-12.2"]["monitor_only"] is True
     assert fields["INC-12.4"] == {**fields["INC-12.2"], "use_case": "INC-12.4"}
     assert (tables["ams_use_case_routes"]["version"], tables["ams_use_case_fields"]["version"]) == (
-        "1.19.0", "1.38.0")
+        "1.19.0", "1.39.0")
     w101 = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert w101["version"] == "1.95.6"
+    assert w101["version"] == "1.95.7"
     act = next(s for s in w101["definition"]["steps"] if s["id"] == "s07c_action")["params"]
     assert INC122 in act["allowed_targets"]
     declared = {i["name"] for i in _wf()["definition"]["inputs"]}
@@ -547,7 +547,7 @@ def test_the_library_definition_is_one_read_of_the_portal_tool():
     assert (op["kind"], op["params"]["tool"], op["params"]["arguments"]) == (
         "fetch", TOOL, {"keyword": "${keyword}"})
     assert [o["name"] for o in e["spec"]["outputs"]] == ["totalCount", "items"]
-    assert load_pack("library-ict-sales")["pack_version"] == "1.9.0"
+    assert load_pack("library-ict-sales")["pack_version"] == "1.10.0"  # #2307: + mcp_ict_order_read_get_pos_order_status
 
 
 def test_the_definition_passes_the_contract_trial(mock):

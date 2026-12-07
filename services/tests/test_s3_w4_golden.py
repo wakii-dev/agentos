@@ -2,7 +2,7 @@
 
 The B-golden runner drives the shared fake engine (``_golden_fake_engine``), which EXECUTES
 the finished pack: bound library definitions, compiled MCP steps on the real mock contract
-(``jira-requester-read``, ``ict-order-read``, ``ict-pos-order-read`` — #2307, INC-18.1 1.2.0), the
+(``jira-requester-read``, ``ict-order-read`` — #2307 nháp 13, INC-18.1 1.3.0), the
 pack's own status map and rule table, the real guard evaluator and interpreter. The run on kind is the stage gate.
 """
 from __future__ import annotations
@@ -40,7 +40,7 @@ def test_the_golden_files_load_and_are_synthetic():
         golden = load_golden(GOLDEN / f"{name}.jsonl")
         assert golden.config["workflow_id"] == f"{WF}.{TENANT}"
         assert golden.config["synthetic"] is True
-    assert len(load_golden(GOLDEN / f"{WF}.jsonl").cases) == 27  # #2307 (spec ams-inc-18-1-aegis R-6)
+    assert len(load_golden(GOLDEN / f"{WF}.jsonl").cases) == 29  # #2307 nháp 13 (spec R-6; +conflict/truncate)
     assert len(load_golden(GOLDEN / f"{WF}_broken.jsonl").cases) == 1
 
 
@@ -75,7 +75,8 @@ def test_a_matching_order_is_not_handed_to_w1_02(tmp_path):
         "c181_07_rsa_unmapped", "c181_08_code_rejected", "c181_09_rsa_1", "c181_10_no_code",
         "c181_10b_two_codes", "c181_11_deposit_d", "c181_12_cancel_c", "c181_14_partial_w",
         "c181_15_pos_unmapped", "c181_16_ticket_unreadable", "c181_18_rsa_403", "c181_22_no_monitor",
-        "c181_23_typed_wins", "c181_26_rsa_no_order", "c181_27_nothing_read"}
+        "c181_23_typed_wins", "c181_26_rsa_no_order", "c181_27_nothing_read",
+        "c181_28_pos_status_conflict", "c181_29_pos_docs_truncated"}
 
 
 #: S3i-gen: every W4 workflow (tenant of its instance) — planned servers run on their mock

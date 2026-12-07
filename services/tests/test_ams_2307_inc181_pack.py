@@ -1,9 +1,11 @@
-"""#2307 — wf_ams_inc_18_1 1.2.0 (spec ams-inc-18-1-aegis bản nháp 10; docs/ams-e2e-flow-standard.md).
+"""#2307 — wf_ams_inc_18_1 1.3.0 (spec ams-inc-18-1-aegis bản nháp 13; docs/ams-e2e-flow-standard.md).
 
 * Golden: ``wf_ams_inc_18_1.jsonl`` meets strict 1.0 on the fake engine; ``_broken`` fails.
 * §3 quy ước 1 (R-10, AD-25): the RSA ICT and POS reads act as the ticket's Monitor
   (``for_each.actor_from`` + ``mcp_server_strategies`` item_actor_sso for THIS workflow only); the
   ticket stays on the owner's Jira credential (OQ-21); a Monitor without a session parks the run.
+  nháp 13: the POS read is ``ict-order-read.getPosOrderStatus`` (API be-rsa-v2), chỉ orderCode;
+  mã sai dạng chặn trước khi gọi (``code_pos_valid`` gate ⇒ ``order_code_rejected``).
 * §4.2 (AD-27): the W1-02 card carries item_key / item_version / single_card / business_keys and
   only inputs W1-02 declares; §5.2 (AD-28): every W1-04 card keeps the status, greeting only for
   the requester turns.
@@ -31,7 +33,7 @@ GOLDEN_DIR = Path(__file__).parent / "fixtures" / "workflow_golden"
 READS = ("s01_get_order_check_snapshot", "s02a_get_pos_order_status")
 G = "s00b_ticket_facts"
 W1_04_RUNS = ("need_code", "matched", "rsa_not_completed", "order_code_rejected", "lookup_error",
-              "status_unmapped")
+              "status_unmapped", "pos_status_conflict")
 W1_02_RUNS = ("pos_not_received", "pos_not_completed", "status_mismatch")
 REQUESTER_RUNS = ("need_code", "matched", "rsa_not_completed")
 
@@ -68,7 +70,7 @@ def test_golden_strict_and_broken_fails(tmp_path):
 
 def test_version_tables_and_servers():
     pack = load_pack(PACK_ID)
-    assert _wf(pack)["version"] == "1.2.0"
+    assert _wf(pack)["version"] == "1.3.0"
     tables = {t["name"]: t for t in pack["tables"]}
     assert {"ams_w4_inc_18_1_conclusions", "ams_w4_status_map", "ams_w4_pos_status"} <= set(tables)
     # owner 2026-11-23: INC-18.1 has its own table; the shared one stays as on ci (no INC-18.1 row)
@@ -78,8 +80,9 @@ def test_version_tables_and_servers():
         c: ("ICT1", "ict") for c in W1_02_RUNS}
     assert all(rows[c]["requester_action"] for c in ("matched", "rsa_not_completed"))
     assert [r["code"] for r in tables["ams_w4_pos_status"]["rows"]] == list("NOFDSTWCA")
-    servers = {s["server_key"] for s in pack["mcp_servers"]}
-    assert "ict-pos-order-read" in servers and "pos" not in servers
+    servers = {s["server_key"]: s for s in pack["mcp_servers"]}
+    assert "ict-pos-order-read" not in servers and "pos" not in servers
+    assert "getPosOrderStatus" in servers["ict-order-read"]["allow_tools"]
     called = {s["skill_ref"]["skill_id"] for s in _wf(pack)["definition"]["steps"]}
     assert not {"mcp_rsa_get_order", "mcp_pos_get_order"} & called
 
@@ -87,13 +90,15 @@ def test_version_tables_and_servers():
 def test_every_system_read_acts_as_the_tickets_monitor():
     pack = load_pack(PACK_ID)
     assert _wf(pack)["definition"]["mcp_server_strategies"] == {
-        "ict-order-read": "item_actor_sso", "ict-pos-order-read": "item_actor_sso",
-        "jira-requester-read": "skill_owner_secret"}
+        "ict-order-read": "item_actor_sso", "jira-requester-read": "skill_owner_secret"}
     steps = _steps(pack)
     facts = steps[G]
     assert facts["inputs"]["rows"][0]["monitor_email"] == "${s00a_jira_get_issue.monitor_email?}"
-    assert "'monitor_email': col['monitor']" in _derivation(facts, "lookup_items")
+    lookup_items = _derivation(facts, "lookup_items")
+    assert "'monitor_email': col['monitor']" in lookup_items and "'shop'" not in lookup_items
     assert "col['has_monitor'] == 1" in _derivation(facts, "lookup")
+    assert "regex_match" in _derivation(facts, "code_pos_valid")
+    assert "code_pos_valid == 1" in steps["s02a_get_pos_order_status"]["guard"]
     for sid in READS:
         each = steps[sid]["for_each"]
         assert each["over"] == "${s00b_ticket_facts.rows_derived.0.lookup_items}", sid
@@ -196,6 +201,7 @@ def test_the_w1_04_cards_keep_the_status_and_greet_only_the_requester(tmp_path):
         by_conclusion.setdefault(cid, set()).update(cards)
     assert by_conclusion["pos_not_received"] == {"s03g_handoff"}
     assert by_conclusion["matched"] == {"s03f_reply_handoff"}
+    assert by_conclusion["pos_status_conflict"] == {"s03f_reply_handoff"}  # OQ-35: Monitor kiểm tay
     assert by_conclusion["ticket_unreadable"] == set() and by_conclusion["no_monitor"] == set()
 
 

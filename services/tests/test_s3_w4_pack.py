@@ -150,7 +150,7 @@ def test_every_tool_is_a_read_and_the_status_comparison_is_by_order():
     assert {s["server_key"] for s in pack["mcp_servers"]} == {
         "facebook", "ict-order-read", "ict-payment-read", "ict-pim-portal-read",
         "ict-product-read", "ict-product-search", "ict-promotion-read", "jira-files",
-        "jira-requester-read", "omni", "ict-pos-order-read", "rsa-by-project", "rsa-ict"}  # #2389: − cms, fptshop-web; #2307: pos ⇒ ict-pos-order-read
+        "jira-requester-read", "omni", "rsa-by-project", "rsa-ict"}  # #2389: − cms, fptshop-web; #2307 nháp 13: pos ⇒ ict-order-read.getPosOrderStatus
     for server in pack["mcp_servers"]:
         effects = {t["name"]: t["effects"] for t in load_fixture(server["server_key"])["tools"]}
         assert {effects[t] for t in server["allow_tools"]} == {"read"}, server["server_key"]
@@ -160,7 +160,7 @@ def test_every_tool_is_a_read_and_the_status_comparison_is_by_order():
     # #2307: ticket + mRSA + POS, all reads; the comparison is the pack's status map (test_ams_2307_inc181_rules)
     assert len(calls) == 3 and all(s["inputs"]["compiled_effects"] == "read" for s in calls)
     assert [s["inputs"]["server"] for s in calls] == [
-        "jira-requester-read", "ict-order-read", "ict-pos-order-read"]
+        "jira-requester-read", "ict-order-read", "ict-order-read"]
 
 
 def test_only_a_mismatch_hands_back_to_w1_02_with_the_ticket_envelope():

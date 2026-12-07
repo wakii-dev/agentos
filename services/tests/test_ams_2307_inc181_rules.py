@@ -1,5 +1,5 @@
-"""#2307 — the conclusion rules of wf_ams_inc_18_1 1.2.0 (spec ams-inc-18-1-aegis R-6, R-11, AD-19,
-AD-26; docs/ams-e2e-flow-standard.md §3 quy ước 2, §7.1).
+"""#2307 — the conclusion rules of wf_ams_inc_18_1 1.3.0 (spec ams-inc-18-1-aegis nháp 13, R-6, R-11,
+AD-19, AD-26, AD-36, OQ-35/36; docs/ams-e2e-flow-standard.md §3 quy ước 2, §7.1).
 
 Offline, no DB: the pack's OWN ``s02b_facts`` params run through the REAL ``column_derive`` op
 (``operations.derive_column.execute``: column formats, run-scoped ``run_zone``) on the pack's OWN tables (``ams_w4_status_map``,
@@ -47,7 +47,7 @@ def _derive(step: dict, row: dict) -> dict:
 
 
 def _facts(*, rsa=None, pos=None, rsa_error="", pos_error="", ticket_read=1, ready=1, monitor=1,
-           lookup=None):
+           lookup=None, code_pos_valid=1):
     """One s02b row: ``rsa`` = orderStatus (None = not read), ``pos`` = answer of getPosOrderStatus."""
     lookup = (ticket_read and ready and monitor) if lookup is None else lookup
     rsa_item = None if rsa is None else {"orderCode": CODE, "orderStatus": rsa, "orderStatusName": "x",
@@ -56,6 +56,7 @@ def _facts(*, rsa=None, pos=None, rsa_error="", pos_error="", ticket_read=1, rea
     row = {"lookup": lookup, "ticket_read": ticket_read, "ready": ready, "has_monitor": monitor,
            "code": CODE, "shop": "11201", "has_media": 1, "typed_note": "", "missing_text": "",
            "ticket_error": "", "use_case": "INC-18.1", "project": "FADS",
+           "code_pos_valid": code_pos_valid,
            "rsa_items": [rsa_item] if lookup else [],
            "rsa_report": [{"error": rsa_error, "status": "failed"}] if rsa_error else [{"status": "succeeded"}],
            "pos_items": [pos] if (lookup and pos is not None) else ([None] if lookup else []),
@@ -67,16 +68,22 @@ def _facts(*, rsa=None, pos=None, rsa_error="", pos_error="", ticket_read=1, rea
     return _derive(_wf_steps()["s02b_facts"], row)
 
 
-def _pos(doc_status=None, sync=(4,), found=True, source="ordr"):
+def _pos(doc_status=None, sync=(4,), found=True, source="ordr", docs=0, docs_total=None,
+         conflict=False):
     if not found:
-        return {"found": False, "target": None, "sync_rows": [], "sync_completed_at": None, "pos": {},
+        return {"found": False, "target": None, "sync_rows": [], "sync_completed_at": None,
+                "pos": None, "pos_docs": [], "pos_docs_total": 0, "pos_status_conflict": False,
                 "doc_entry_present": False}
     rows = [{"order_status": s, "order_status_name": str(s), "created_at": f"2026-11-18T10:0{i}:00+07:00"}
             for i, s in enumerate(sync)]
     done = next((r["created_at"] for r in rows if r["order_status"] == 4), None)
+    pos = {"doc_status": doc_status, "status_label": str(doc_status), "source": source} \
+        if doc_status else {"source": "none"}
+    pos_docs = [dict(pos) for _ in range(docs)]
     return {"found": True, "target": "hni", "sync_rows": rows, "sync_completed_at": done,
-            "pos": {"doc_status": doc_status, "source": source} if doc_status else {"source": "none"},
-            "doc_entry_present": True}
+            "pos": pos, "pos_docs": pos_docs,
+            "pos_docs_total": docs_total if docs_total is not None else docs,
+            "pos_status_conflict": conflict, "doc_entry_present": True}
 
 
 def _conclude(**kw) -> tuple[str, dict]:
@@ -135,6 +142,42 @@ def test_order_code_rejected_on_a_422():
     assert got == "order_code_rejected" and "HTTP 422" in facts["detail"]
 
 
+def test_order_code_rejected_before_the_call_on_a_malformed_code():
+    """nháp 13 (a): a code outside ``^[A-Za-z0-9]{20,32}$`` is rejected BEFORE the tool runs —
+    s02a's guard requires ``code_pos_valid == 1`` so no getPosOrderStatus call leaves."""
+    got, facts = _conclude(rsa=4, pos=None, code_pos_valid=0)
+    assert got == "order_code_rejected" and "không đúng dạng" in facts["detail"]
+    assert "code_pos_valid == 1" in _wf_steps()["s02a_get_pos_order_status"]["guard"]
+
+
+def test_pos_status_conflict_is_a_monitor_case_after_unmapped():
+    """OQ-35: ``pos_status_conflict`` is the 12th rule — after the POS status_unmapped branch,
+    before matched / status_mismatch; W1-04 for the Monitor, degraded."""
+    got, facts = _conclude(rsa=4, pos=_pos("F", conflict=True))
+    assert got == "pos_status_conflict" and facts["pos_conflict"] == 1
+    assert "lệch trạng thái" in facts["detail"]
+    # POS-unmapped still wins over the conflict flag (thứ tự AD-26)
+    assert _conclude(rsa=4, pos=_pos("X", conflict=True))[0] == "status_unmapped"
+
+
+def test_pos_docs_display_is_truncated_at_five():
+    """OQ-36: pos_docs[] unlimited in the tool — the workflow shows 5 + «còn N chứng từ khác»
+    by pos_docs_total; the conclusion does not change."""
+    got, facts = _conclude(rsa=4, pos=_pos("F", docs=7, docs_total=9))
+    assert got == "matched"
+    assert facts["pos_docs_more"] == 4 and "còn 4 chứng từ khác" in facts["pos_docs_text"]
+    row = [v for k, v in [(r["item"], r["value"]) for r in facts["evidence_rows"]]
+           if k == "POS — chứng từ của đơn"]
+    assert row and "còn 4 chứng từ khác" in row[0]
+
+
+def test_sync_rows_display_is_truncated_at_five():
+    """sync_rows không giới hạn trong tool; hiển thị cắt 5 dòng đầu + «còn N lần đồng bộ khác»."""
+    got, facts = _conclude(rsa=4, pos=_pos("F", sync=(4, 6, 6, 6, 6, 6, 6)))
+    assert got == "matched" and facts["sync_rows_more"] == 2
+    assert "còn 2 lần đồng bộ khác" in facts["sync_text"]
+
+
 @pytest.mark.parametrize("rsa_error,pos_error,text", [
     ("", "McpCallError: … call failed, status: 504, response: {}", "Tra trạng thái đơn trên POS lỗi (HTTP 504)"),
     ("McpCallError: … call failed, status: 403, response: {}", "", "Monitor chưa có quyền đọc đơn trên mRSA"),
@@ -159,7 +202,8 @@ def test_need_code_and_no_monitor():
 def test_every_state_has_exactly_one_rule_and_the_tables_drive_the_mapping():
     rules = _wf_steps()["s03a_detect"]["params"]["rules"]
     ids = [r["id"] for r in rules]
-    assert len(ids) == len(set(ids)) == 11
+    assert len(ids) == len(set(ids)) == 12
+    assert ids.index("status_unmapped") < ids.index("pos_status_conflict") < ids.index("matched")
     status_map = {(r["side"], r["raw"]): r["canonical"] for r in _table("ams_w4_status_map")}
     assert status_map[("order", "4")] == status_map[("pos", "F")] == "hoan_tat"
     assert {status_map[("pos", c)] for c in "NOSA"} == {"chua_hoan_tat"}

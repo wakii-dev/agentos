@@ -139,7 +139,8 @@
     "#2706 (2026-12-03, AMS anh Khải, ticket thử TADS-68161): W1-01 1.92.4 · ams_use_case_fields 1.35.0 + TADS · SR-05.1 — epic TADS-5960 (3.16.AMS. Tạo kho và shop, AMS vẫn sửa được trên phiếu W1-02), assignee = monitor (Assignee = Monitor của ticket), monitor_only false, pl trống (AMS tự xử lý, không gắn PL BO2 — quyết định owner 2026-12-02). Khuôn như TADS · SR-10.1 và FADS · INC-12.1. VADS · SR-05.1 giữ nguyên.",
     "INC-12.4 (#2715, spec ams-inc-12-2-aegis Nháp 12 R-18, B duyệt 03/12 item 122): W1-01 1.93.0 (trên 1.92.4) — ams_use_case_routes 1.19.0: THÊM INC-12.4 → wf_ams_inc_12_2 (concludes true, bằng dòng INC-12.2); ams_use_case_fields 1.36.0: THÊM FADS · INC-12.4 (assignee monitor, monitor_only true). Từ khoá INC-12.4 có sẵn (#2578, ams_use_case_keywords 1.31.0), s07c_action.allowed_targets đã có wf_ams_inc_12_2: không đổi.",
     "#2740 (2026-12-04, trace TADS-68219 appr_161b8d77943f4c37): W1-02 1.58.0 — năm phiếu s05_approval, s05c_conclusion_approval, s05t_confirm_approval, s05a_assign_approval, s05h_chat_approval khai approver_from = ${monitor?} (Monitor W1-01 giao cho lượt) ⇒ phiếu chỉ hiện và chỉ được duyệt bởi Monitor đó (approvals.assigned_sub, approval_assignee R-9), không còn vào hộp chung của mọi ams.approver trong tenant. Lượt không có Monitor (ticket chưa có Monitor / Monitor ngoài AMS bị W1-01 xoá trống, lượt chạy tay) ⇒ tham chiếu tuỳ chọn trống ⇒ hộp chung ams.approver như cũ để AMS chọn Monitor. Monitor có giá trị nhưng không phải người dùng AgentOS / khác tenant / thiếu vai trò ams.approver ⇒ lượt lỗi có câu nêu tên người (fail-loud của approval_assignee), không rơi về hộp chung. Không đổi guard, payload, actor_source. Sửa ở pack thành phẩm như #2226/#2259; overlay chỉ nâng version.",
-    "#2743 (2026-12-05, sửa #2740; TADS-68246 / 68252 / 68256 lỗi ApproverMissing trên dev): W1-02 1.58.1 — approver_from của năm phiếu đổi từ ${monitor?} (mã nhân viên Jira, vd 105548, AgentOS không tra được) sang ${s04c_actor.rows_derived.0.monitor_email?}: email Monitor mà s04b_monitor_email (jira_get_user_access) đã tra, mọi phiếu đều chờ s04c_actor; directory_subject.subject_of đổi email ra user AgentOS. Email trống (lượt không có Monitor, hoặc tra không ra) ⇒ hộp chung ams.approver như cũ. Monitor có email nhưng không duyệt được (khác đơn vị chưa cấp quyền làm việc, chưa gán đơn vị, chưa có tài khoản) ⇒ lượt fail có câu báo nêu người — B chọn cách A 2026-12-05: sửa ở dữ liệu người dùng, không rơi về hộp chung."
+    "#2743 (2026-12-05, sửa #2740; TADS-68246 / 68252 / 68256 lỗi ApproverMissing trên dev): W1-02 1.58.1 — approver_from của năm phiếu đổi từ ${monitor?} (mã nhân viên Jira, vd 105548, AgentOS không tra được) sang ${s04c_actor.rows_derived.0.monitor_email?}: email Monitor mà s04b_monitor_email (jira_get_user_access) đã tra, mọi phiếu đều chờ s04c_actor; directory_subject.subject_of đổi email ra user AgentOS. Email trống (lượt không có Monitor, hoặc tra không ra) ⇒ hộp chung ams.approver như cũ. Monitor có email nhưng không duyệt được (khác đơn vị chưa cấp quyền làm việc, chưa gán đơn vị, chưa có tài khoản) ⇒ lượt fail có câu báo nêu người — B chọn cách A 2026-12-05: sửa ở dữ liệu người dùng, không rơi về hộp chung.",
+    "#2307 (2026-12-09, spec ams-inc-18-1-aegis nháp 13, POS đọc qua ict-order-read.getPosOrderStatus): W1-01 1.95.7 (trên 1.95.6) — ams_use_case_fields 1.39.0 + FADS · INC-18.1 (assignee = monitor, monitor_only false, pl/epic trống — khuôn như FADS · INC-12.1)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -4311,9 +4312,18 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false
+        },
+        {
+          "use_case": "INC-18.1",
+          "assignee": "monitor",
+          "epic": "",
+          "monitor_ams_required": false,
+          "monitor_only": false,
+          "pl": "",
+          "project": "FADS"
         }
       ],
-      "version": "1.38.0"
+      "version": "1.39.0"
     },
     {
       "columns": [
@@ -7721,7 +7731,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.95.6"
+      "version": "1.95.7"
     },
     {
       "data_classes": [
