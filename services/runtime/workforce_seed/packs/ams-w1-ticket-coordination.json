@@ -1,6 +1,7 @@
 {
   "_comment": [
     "#2771 (2026-12-07, vận hành TADS-68377 «phải bấm 2 lần duyệt»): W1-02 1.60.0 — s00_run_inputs.uc_unassigned coi assignee = Monitor của lượt (nhánh trả Monitor của SR-22.2 #2441, INC-13.1 #2433, INC-06.1) như kết luận không giao ai ⇒ đi làn kết luận s05c_conclusion_approval (tự duyệt được, ADR-0112) thay vì phiếu đầy đủ s05_approval. Assignee vẫn = Monitor (assignee_final lấy assignee của lượt); trạng thái giữ nguyên (confirmed_run sai). Không đổi use case; assignee là người khác (requester, người của PL) vẫn đi s05_approval như cũ.",
+    "#2764 (2026-12-07, FADS-53195 / FADS-53202 «Lỗi sai giao diện web FPTShop - Sai kích thước banner»; spec ams-inc-02-3-aegis AD-32): W1-01 1.99.0 (trên ci 1.98.0), ams_use_case_keywords 1.37.0 (trên ci 1.36.0) — INC-02.3 thêm một dòng FADS trọng số 1: «sai giao diện» / «sai kích thước» (có/không dấu), none_of «thông số» như các dòng INC-02.3 khác (AD-26). Trước đó ticket chỉ khớp hai dòng 0.25: INC-02.1 «FPTShop» và SR-17.1 «shop» (không có ranh giới từ nên khớp «shop» bên trong «FPTShop») ⇒ hoà điểm, W1-01 «mơ hồ INC-02.1 / SR-17.1», không chọn được quy trình (run_2f4577b459a34e12). Hai dòng 0.25 đó GIỮ NGUYÊN: sửa riêng «shop» làm 6 ticket mẫu INC-02.2 đang hoà (AMS chọn tay) thành INC-02.1 sai (dòng «FPTShop» một mình đủ thắng, AD-14 của INC-02.1) — để chủ SR-17.1 / INC-02.1 sửa cùng nhau (issue riêng). Không đổi bước nào của W1-01.",
     "#2767 (2026-12-07, E2E AMS VADS-35168 / VADS-35170 «Gỡ <mã TCQG> ra khỏi <mã LCV>» route nhầm SR-17.1 vì chỉ dòng yếu «shop» 0.25 khớp): ams_use_case_keywords 1.36.0 (trên ci 1.35.0 của SR-20.1) — thêm dòng VADS · SR-18.1 trọng số 3 «gỡ [mã] [TCQG] <15 số> (ra) khỏi [profile] [mã] LP<7–18 số>». W1-01 1.98.0 (trên ci 1.97.0) chỉ để đọc bảng mới. Assignee = Monitor có sẵn nhờ monitor_only của dòng SR-18.1.",
     "#2307 (2026-12-09, spec ams-inc-18-1-aegis nháp 13, POS đọc qua ict-order-read.getPosOrderStatus; ghép ci 1.96.1/1.40.0): W1-01 1.96.2 (trên ci 1.96.1) — ams_use_case_fields 1.41.0 (trên ci 1.40.0) thêm dòng FADS · INC-18.1 (assignee = monitor, monitor_only false, monitor_ams_required false, pl/epic trống — khuôn như FADS · INC-12.1). Không đổi bước nào của W1-01; route/keywords/allowed_targets INC-18.1 đã có trên ci.",
     "#2746 (SR-01.2 Monitor picker khuôn #2218 / SR-22.1): W1-01 1.96.1, ams_use_case_fields 1.40.0 — bật monitor_ams_required = true cho VADS · SR-01.2 để W1-01 truyền username Monitor (handoff_monitor) khớp ô chọn Monitor (AMS) bắt buộc trên wf_ams_sr_01_2 2.2.0.",
@@ -3652,6 +3653,17 @@
           "project": "FADS"
         },
         {
+          "use_case": "INC-02.3",
+          "all_of": [
+            "(?i)sai\\ (giao\\ di[ệe]n|k[íi]ch\\ th[ưu][ớo]c)"
+          ],
+          "none_of": [
+            "(?i)th[ôo]ng\\ s[ốo]"
+          ],
+          "weight": 1,
+          "project": "FADS"
+        },
+        {
           "use_case": "INC-02.2",
           "all_of": [
             "(?i)(sai|thi[ếe]u|l[ỗo]i|kh[ôo]ng\\ hi[ểe]n\\ th[ịi]|kh[ôo]ng\\ hi[ệe]n)\\ th[ôo]ng\\ (tin|s[ốo])\\ (s[ảa]n\\ ph[ẩa]m|k[ỹy]\\ thu[ậa]t)"
@@ -3936,7 +3948,7 @@
           "project": "FADS"
         }
       ],
-      "version": "1.36.0"
+      "version": "1.37.0"
     },
     {
       "columns": [
@@ -7938,7 +7950,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.98.0"
+      "version": "1.99.0"
     },
     {
       "data_classes": [

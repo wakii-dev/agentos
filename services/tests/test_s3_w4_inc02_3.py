@@ -646,8 +646,8 @@ def test_neighbour_use_case_texts_do_not_route_here():
     assert _route("Sai thông số hình ảnh sản phẩm") == "INC-02.2"
     rows = [r for r in _w1_pack()["tables"] if r["name"] == "ams_use_case_keywords"][0]["rows"]
     mine = [r for r in rows if r["use_case"] == "INC-02.3"]
-    assert len(mine) == 6 and {r["project"] for r in mine} == {"FADS"}
-    assert sum(r["weight"] for r in mine) == 4.75  # a full template title scores far above any neighbour
+    assert len(mine) == 7 and {r["project"] for r in mine} == {"FADS"}  # #2764: + «sai giao diện / kích thước»
+    assert sum(r["weight"] for r in mine) == 5.75  # a full template title scores far above any neighbour (#2764: +1)
     assert all("(?i)th[ôo]ng\\ s[ốo]" in (r.get("none_of") or []) for r in mine)
 
 def _s00c(ref: str, desc: str) -> dict:
