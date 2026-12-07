@@ -1,4 +1,8 @@
-"""Storage for an idempotent mail dispatch and its optional reply tracking row."""
+"""Storage for an idempotent mail dispatch and its optional reply tracking row.
+
+Both tables carry the shared tenant RLS pair (``_tenant_rls``; declarative, TD-0437).
+Idempotent (``IF NOT EXISTS`` + guarded policy)."""
+from ._tenant_rls import tenant_rls_statements
 
 DDL = (
     """
@@ -27,12 +31,21 @@ DDL = (
         correlation_id TEXT NOT NULL,
         result JSONB,
         delivered_at TIMESTAMPTZ,
+        scan_failures INTEGER NOT NULL DEFAULT 0,
+        failed_at TIMESTAMPTZ,
         PRIMARY KEY (tenant_id, request_id),
         FOREIGN KEY (tenant_id, request_id) REFERENCES mail_sends (tenant_id, request_id)
     )
     """,
+    # A dev DB migrated by an earlier revision of this branch has the table without them.
+    "ALTER TABLE mail_pending ADD COLUMN IF NOT EXISTS scan_failures INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE mail_pending ADD COLUMN IF NOT EXISTS failed_at TIMESTAMPTZ",
+    "DROP INDEX IF EXISTS mail_pending_due_idx",
     """
-    CREATE INDEX IF NOT EXISTS mail_pending_due_idx
-    ON mail_pending (tenant_id, next_scan_at, request_id) WHERE delivered_at IS NULL
+    CREATE INDEX IF NOT EXISTS mail_pending_open_idx
+    ON mail_pending (tenant_id, next_scan_at, request_id)
+    WHERE delivered_at IS NULL AND failed_at IS NULL
     """,
+    *tenant_rls_statements("mail_sends"),
+    *tenant_rls_statements("mail_pending"),
 )

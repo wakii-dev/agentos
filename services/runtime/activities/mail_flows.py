@@ -11,11 +11,20 @@ from temporalio.exceptions import ApplicationError
 
 from . import register
 from .handoff import _run_row, acting_subject, allowed_target, start_handoff, tenant_instance
-from .mcp_call import McpCallActivityError, mcp_call
+from ..metrics.mail_metrics import MAIL_SEND_TOTAL, MAIL_TRACK_ERRORS, MAIL_TRACK_GIVEN_UP
+from ..tools.mcp_args_check import call_is_final
+from .mcp_call import IDEMPOTENCY_NONE, IDEMPOTENCY_RUN_STEP, McpCallActivityError, mcp_call
 
 logger = logging.getLogger(__name__)
 SCAN_INTERVAL = timedelta(minutes=15)
 BATCH_SIZE = 20
+#: Failed scans of one tracked mail before it is parked (``failed_at``) for a human.
+MAX_SCAN_FAILURES = 8
+#: Hub reasons that mean the send request was refused before it reached the mailbox.
+_REFUSED_REASONS = frozenset({"policy", "schema", "not_permitted", "auth", "ssrf"})
+#: Fields a ``sent`` dispatch must report; tracking needs the thread fields as well.
+_SENT_FIELDS = ("message_id", "sent_at")
+_TRACK_FIELDS = ("mailbox", "conversation_id", "internet_message_id")
 
 
 def _timestamp(value: str) -> datetime:
@@ -37,7 +46,8 @@ def _scope(ctx: dict) -> tuple[Any, str, str]:
 async def _tool(ctx: dict, tenant: str, tool: str, args: dict, *, write: bool = False) -> dict:
     server = "mail-replies" if tool == "list_mail_replies" else "mail"
     return await mcp_call(ctx, server=server, tool=tool, arguments=args, _tenant_id=tenant,
-                          step_id=ctx.get("task_id") or "mail", idempotency="none",
+                          step_id=ctx.get("task_id") or "mail",
+                          idempotency=IDEMPOTENCY_RUN_STEP if write else IDEMPOTENCY_NONE,
                           compiled_effects="write" if write else "read")
 
 
@@ -62,7 +72,23 @@ def _validate(payload: dict, targets: list[str], tenant: str) -> None:
         allowed_target({"allowed_targets": targets}, payload["result_target"], tenant)
 
 
+def _check_sent(payload: dict, metadata: dict) -> None:
+    """A ``sent`` dispatch without the fields we store is a provider contract break: the mail
+    left, so retrying cannot help. Fail loud for a human instead of a KeyError loop."""
+    needed = _SENT_FIELDS + (_TRACK_FIELDS if payload.get("wait_for_reply") else ())
+    missing = [f for f in needed if not isinstance(metadata.get(f), str) or not metadata[f]]
+    if missing:
+        raise ApplicationError(
+            f"Mail was sent but the provider omitted {', '.join(missing)}", non_retryable=True)
+    try:
+        _timestamp(metadata["sent_at"])
+    except ValueError as exc:
+        raise ApplicationError(f"Mail was sent with an invalid sent_at: {exc}",
+                               non_retryable=True) from exc
+
+
 def _record_result(store: Any, key: tuple, payload: dict, metadata: dict) -> dict:
+    _check_sent(payload, metadata)
     sent = _timestamp(metadata["sent_at"])
     wait = payload.get("wait_for_reply", False)
     result = {
@@ -127,22 +153,35 @@ async def send_mail(ctx: dict, *, mail: dict, allowed_targets: list[str]) -> dic
                 if mail.get(name) is not None}
         try:
             response = await _tool(ctx, tenant, "send_tracked_mail", {**args, **status_args}, write=True)
-        except McpCallActivityError:
+        except McpCallActivityError as exc:
+            if exc.reason in _REFUSED_REASONS or call_is_final(exc):
+                # Refused before the mailbox saw it: nothing was sent, the cause is final.
+                logger.warning("Mail send refused (tenant=%s reason=%s)", tenant, exc.reason)
+                return _record_failed(store, key)
             response = await _tool(ctx, tenant, "get_mail_dispatch", status_args)
     else:
         response = await _tool(ctx, tenant, "get_mail_dispatch", status_args)
     status = response.get("status")
     if status == "sent":
-        return _record_result(store, key, mail, response)
-    if status == "failed":
-        result = {"request_id": key[1], "status": "send_failed"}
-        with store._conn() as conn:
-            store._exec(conn, """
-                UPDATE mail_sends SET result = ?, status = 'send_failed'
-                WHERE tenant_id = ? AND request_id = ? AND result IS NULL
-                """, (store._json(result), *key))
+        result = _record_result(store, key, mail, response)
+        MAIL_SEND_TOTAL.labels(outcome="sent").inc()
         return result
+    if status == "failed":
+        return _record_failed(store, key)
+    # Spec: the UC receives send_unknown and handles it; a rerun only reconciles (lookup).
+    MAIL_SEND_TOTAL.labels(outcome="unknown").inc()
     return {"request_id": key[1], "status": "send_unknown"}
+
+
+def _record_failed(store: Any, key: tuple) -> dict:
+    result = {"request_id": key[1], "status": "send_failed"}
+    with store._conn() as conn:
+        store._exec(conn, """
+            UPDATE mail_sends SET result = ?, status = 'send_failed'
+            WHERE tenant_id = ? AND request_id = ? AND result IS NULL
+            """, (store._json(result), *key))
+    MAIL_SEND_TOTAL.labels(outcome="failed").inc()
+    return result
 
 
 def _match(reply: dict, row: dict) -> bool:
@@ -217,7 +256,8 @@ async def track_replies(ctx: dict, *, allowed_targets: list[str]) -> dict:
     with store._conn() as conn:
         rows = store._fetchall(conn, """
             SELECT p.*, s.run_id FROM mail_pending p JOIN mail_sends s USING (tenant_id, request_id)
-            WHERE p.tenant_id = ? AND p.delivered_at IS NULL AND p.next_scan_at <= ?
+            WHERE p.tenant_id = ? AND p.delivered_at IS NULL AND p.failed_at IS NULL
+              AND p.next_scan_at <= ?
             ORDER BY p.next_scan_at, p.request_id LIMIT ?
             """, (tenant, now, BATCH_SIZE))
     delivered = 0
@@ -252,7 +292,20 @@ async def track_replies(ctx: dict, *, allowed_targets: list[str]) -> dict:
                         """, key)}
             await _deliver(store, row, allowed_targets)
         except Exception as exc:  # Isolate a failed mailbox or callback; retry on the next scan.
-            logger.warning("Mail tracking retry scheduled (tenant=%s error=%s)", tenant, type(exc).__name__)
+            reason = type(exc).__name__
+            MAIL_TRACK_ERRORS.labels(reason=reason).inc()
+            with store._conn() as conn:
+                failed = store._fetchone(conn, """
+                    UPDATE mail_pending SET scan_failures = scan_failures + 1,
+                        failed_at = CASE WHEN scan_failures + 1 >= ? THEN ? END
+                    WHERE tenant_id = ? AND request_id = ? RETURNING failed_at
+                    """, (MAX_SCAN_FAILURES, now, *key))
+            if failed and failed["failed_at"]:
+                MAIL_TRACK_GIVEN_UP.inc()
+                logger.error("Mail tracking parked after %d failures (tenant=%s request=%s "
+                             "error=%s)", MAX_SCAN_FAILURES, tenant, row["request_id"], reason)
+            else:
+                logger.warning("Mail tracking retry scheduled (tenant=%s error=%s)", tenant, reason)
             continue
         with store._conn() as conn:
             store._exec(conn, """

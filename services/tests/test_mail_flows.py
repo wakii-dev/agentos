@@ -62,6 +62,55 @@ async def test_incomplete_scan_cannot_return_timeout(monkeypatch):
         await mail_flows._find_reply({}, "test", ROW)
 
 
+SENT_META = {"status": "sent", "message_id": "m", "sent_at": SENT.isoformat(),
+             "mailbox": "mb", "conversation_id": "c", "internet_message_id": "<i@example.invalid>"}
+
+
+@pytest.mark.parametrize("wait", [False, True])
+def test_sent_dispatch_with_all_fields_passes(wait):
+    mail_flows._check_sent({"wait_for_reply": wait}, SENT_META)
+
+
+@pytest.mark.parametrize(("wait", "drop"), [(False, "sent_at"), (False, "message_id"),
+                                            (True, "conversation_id"), (True, "mailbox")])
+def test_sent_dispatch_missing_field_fails_loud_without_retry(wait, drop):
+    meta = {k: v for k, v in SENT_META.items() if k != drop}
+    with pytest.raises(mail_flows.ApplicationError) as err:
+        mail_flows._check_sent({"wait_for_reply": wait}, meta)
+    assert err.value.non_retryable and drop in str(err.value)
+
+
+def test_sent_dispatch_naive_timestamp_fails_loud():
+    with pytest.raises(mail_flows.ApplicationError) as err:
+        mail_flows._check_sent({}, {**SENT_META, "sent_at": "2026-12-01T00:00:00"})
+    assert err.value.non_retryable
+
+
+def test_tool_uses_run_step_key_for_the_write_only():
+    calls = []
+
+    async def fake(ctx, **kw):
+        calls.append(kw["idempotency"])
+        return {}
+
+    import asyncio
+    orig = mail_flows.mcp_call
+    mail_flows.mcp_call = fake
+    try:
+        asyncio.run(mail_flows._tool({}, "t", "send_tracked_mail", {}, write=True))
+        asyncio.run(mail_flows._tool({}, "t", "get_mail_dispatch", {}))
+    finally:
+        mail_flows.mcp_call = orig
+    assert calls == ["run_step", "none"]
+
+
+def test_mail_tables_have_tenant_rls():
+    from services.runtime.migrations.mail_flows import DDL
+    joined = "\n".join(DDL)
+    for table in ("mail_sends", "mail_pending"):
+        assert f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY" in joined
+
+
 def test_mock_dispatch_and_tracking_tools_are_registered():
     names = {tool["name"] for tool in load_fixture("mail")["tools"]}
     assert {"send_tracked_mail", "get_mail_dispatch"} <= names
