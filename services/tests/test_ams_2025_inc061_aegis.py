@@ -66,7 +66,7 @@ def test_moved_to_w2_as_the_fragment_on_the_monitor_block_long_chau_only_read_on
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.7.0" and wf["status"] == "published"  # 2.7.0: comment Jira ngắn — kết luận đầu, bảng một dòng mỗi đơn, skip_narrative (#2768); 2.6.0: ảnh so sánh đính kèm Jira (#2683); 2.5.0: LCD đọc trực tiếp lcd-service lc-delivery-read (#2656); 2.4.1: deliveryId khác RSA ⇒ chưa đọc được; 2.4.0: carrier read qua BE Helpdesk lc-carrier-status-read theo mã đơn (NTSALES-7089); 2.3.0: carrier compare (#2499); 2.2.0: order_shipment_mismatch removed (#2417); #2367 (code in name); #2414: + order_shipment_mismatch; 2.0.1: #2334/#2335
+    assert wf["version"] == "2.7.1" and wf["status"] == "published"  # 2.7.1: chữ ảnh bằng chứng không nêu tên hệ thống (#2752); 2.7.0: comment Jira ngắn — kết luận đầu, bảng một dòng mỗi đơn, skip_narrative (#2768); 2.6.0: ảnh so sánh đính kèm Jira (#2683); 2.5.0: LCD đọc trực tiếp lcd-service lc-delivery-read (#2656); 2.4.1: deliveryId khác RSA ⇒ chưa đọc được; 2.4.0: carrier read qua BE Helpdesk lc-carrier-status-read theo mã đơn (NTSALES-7089); 2.3.0: carrier compare (#2499); 2.2.0: order_shipment_mismatch removed (#2417); #2367 (code in name); #2414: + order_shipment_mismatch; 2.0.1: #2334/#2335
     frag = json.loads(FRAGMENT.read_text("utf-8"))
     assert frag["include_blocks"][0]["block"] == "ams_monitor_chosen"
     assert "ib_monitor_email" not in [s["id"] for s in frag["workflow"]["definition"]["steps"]]  # the block, not a copy
@@ -257,7 +257,7 @@ def test_the_image_is_built_from_the_facts_and_attached_on_every_branch():
     steps = _steps()
     img = steps["s02f_delivery_evidence"]
     assert img["depends_on"] == ["s02e_evidence_rows"] and img["inputs"]["filename"] == "so-sanh-giao-hang-${run_id}.png"
-    assert img["params"]["columns"] == ["Mã đơn", "Hãng", "Mã vận đơn", "Trạng thái RSA", "Vận đơn (shipment)",
+    assert img["params"]["columns"] == ["Mã đơn", "Hãng", "Mã vận đơn", "Trạng thái giao trên đơn", "Vận đơn (shipment)",
                                         "Trạng thái ở hãng", "Kết quả", "Hướng xử lý"]
     assert img["params"]["highlight"] == {"column": "Kết quả", "equals": "Lệch"}
     assert "s02b_compare_facts.rows_derived.0.facts" in json.dumps(steps["s02e_evidence_rows"]["inputs"])

@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2752 (2026-12-07): pack 0.7.33 — ảnh bằng chứng không nêu tên hệ thống / API — INC-06.1 2.7.1: tiêu đề «So sánh trạng thái giao hàng: đơn hàng ↔ vận đơn ↔ nhà vận chuyển», chú thích ngắn, cột «Trạng thái RSA» → «Trạng thái giao trên đơn»; INC-19.1 2.11.1: cột «Thanh toán (lịch sử đơn RSA)» → «Thanh toán (lịch sử đơn)». Tên hiển thị lc-carrier-status-read «Long Châu — trạng thái vận đơn tại hãng» (≤ 48 ký tự). Logic không đổi.",
     "#2768 (2026-12-07): pack 0.7.31 — wf_ams_inc_06_1 2.7.0 (comment Jira ngắn: kết luận đầu, bảng một dòng mỗi đơn, bỏ đoạn tóm tắt mô hình).",
     "#2758 (2026-12-07, vận hành TADS-68252 / TADS-68322): pack 0.7.30 — wf_ams_inc_19_1 2.11.0 (chứng từ đính sau câu hỏi của AMS tính cả khi không phải reporter, trừ Monitor và ảnh AgentOS; ngày mua có giờ; ảnh thêm cột Ngày tạo đơn, cột Huỷ «Đơn hủy lúc … bởi user … do …», tiêu đề/chú thích ngắn; bỏ «Không đơn nào cần chuyển PL.»); wf_ams_sr_22_2 1.2.0 (Tiêu đề ≠ Description mã đơn ⇒ không tra, hỏi lại Requester, khuôn SR-22.1 #2703).",
     "#2756 (SR-20.1 «Cung cấp file KEY phần mềm», FADS, spec ams-sr-20-1-software-key): wf_ams_sr_20_1 1.0.0 (fragment authoring/fragments/wf_ams_sr_20_1.json, chỉ fptshop) + pack 0.7.30 — chỉ đọc: ticket (jira) → cổng ams_required_fields SR-20.1 → ict-order-read getOrderCheckSnapshot một lần (SSO Monitor) → so từng mã sản phẩm (có trên đơn / số lượng / Completed) → MỘT bàn giao WF-W1-02. Server ict-order-read đã có getOrderCheckSnapshot trong allow_tools. Lượt 4: wf_ams_sr_20_1 1.1.0 + ams_w2_conclusions 1.50.0 (dòng SR-20.1 · FADS · all_passed → PL ICT5, Epic FADS-3347; bước s02b_conclusion table_lookup như SR-23.1).",
@@ -597,7 +598,7 @@
       ],
       "base_url": "http://mcp-mock-lc-carrier-status-read.agentos.svc.cluster.local:8000/mcp/lc-carrier-status-read",
       "delegation_level": "L0",
-      "display_name": "Long Châu — trạng thái vận đơn tại hãng (BE Helpdesk)",
+      "display_name": "Long Châu — trạng thái vận đơn tại hãng",
       "server_key": "lc-carrier-status-read",
       "token_strategy": "user",
       "transport": "aegis"
@@ -648,7 +649,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.32",
+  "pack_version": "0.7.33",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -39232,7 +39233,7 @@
                   "from": "cancel_info"
                 },
                 {
-                  "as": "Thanh toán (lịch sử đơn RSA)",
+                  "as": "Thanh toán (lịch sử đơn)",
                   "from": "pay_info"
                 },
                 {
@@ -39249,7 +39250,7 @@
                 "Ngày tạo đơn",
                 "Trạng thái đơn",
                 "Huỷ",
-                "Thanh toán (lịch sử đơn RSA)",
+                "Thanh toán (lịch sử đơn)",
                 "Báo cáo quỹ",
                 "Phiếu chi (AR)"
               ],
@@ -39792,7 +39793,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.11.0"
+      "version": "2.11.1"
     },
     {
       "data_classes": [
@@ -44372,8 +44373,8 @@
               "filename": "so-sanh-giao-hang-${run_id}.png",
               "header": "${s02e_evidence_rows.rows_derived}",
               "rows": "${s02e_evidence_rows.rows_derived.0.rows}",
-              "source_note": "Bảng do AgentOS tạo từ dữ liệu đọc lúc chạy qua API của chính các hệ thống (RSA Nhà thuốc: lịch sử đơn; shipment: vận đơn; nhà vận chuyển: Ahamove / Grab / Xanh SM / GHN qua BE Helpdesk, Long Châu Delivery qua lcd-service) bằng phiên đăng nhập của Monitor. Không phải ảnh chụp màn hình — muốn đối chiếu, mở đơn trên RSA / portal hãng theo mã đơn, mã vận đơn.",
-              "title": "Bảng so sánh do AgentOS tạo — trạng thái giao hàng RSA ↔ vận đơn ↔ nhà vận chuyển (${issue_key})"
+              "source_note": "AgentOS tạo từ dữ liệu đơn hàng, vận đơn và trạng thái tại nhà vận chuyển đọc bằng phiên của Monitor; không phải ảnh chụp màn hình — muốn đối chiếu, mở đơn và trang của hãng theo mã đơn, mã vận đơn.",
+              "title": "So sánh trạng thái giao hàng: đơn hàng ↔ vận đơn ↔ nhà vận chuyển (${issue_key})"
             },
             "params": {
               "column_map": [
@@ -44390,7 +44391,7 @@
                   "from": "tracking"
                 },
                 {
-                  "as": "Trạng thái RSA",
+                  "as": "Trạng thái giao trên đơn",
                   "from": "rsa_text"
                 },
                 {
@@ -44414,7 +44415,7 @@
                 "Mã đơn",
                 "Hãng",
                 "Mã vận đơn",
-                "Trạng thái RSA",
+                "Trạng thái giao trên đơn",
                 "Vận đơn (shipment)",
                 "Trạng thái ở hãng",
                 "Kết quả",
@@ -44804,7 +44805,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.7.0"
+      "version": "2.7.1"
     },
     {
       "data_classes": [

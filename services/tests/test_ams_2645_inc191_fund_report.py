@@ -126,7 +126,7 @@ def test_the_evidence_image_has_a_fund_report_column_from_the_api():
     """Vận hành đồng ý 02/12: ảnh bằng chứng tạo từ API (không chụp màn hình) có cột Báo cáo quỹ."""
     st = _steps()
     cols = st["s02d_refund_evidence"]["params"]["columns"]
-    assert cols == ["Mã đơn", "Trạng thái đơn", "Huỷ", "Thanh toán (lịch sử đơn RSA)", "Báo cáo quỹ", "Phiếu chi (AR)"]
+    assert cols == ["Mã đơn", "Trạng thái đơn", "Huỷ", "Thanh toán (lịch sử đơn)", "Báo cáo quỹ", "Phiếu chi (AR)"]
     assert "Báo cáo quỹ" in st["s02d_refund_evidence"]["inputs"]["source_note"]
     ok = [{"status": "succeeded"}] * 3
     f = _facts([{"items": [_row()]}, {"items": []}, {"items": []}], ok)
