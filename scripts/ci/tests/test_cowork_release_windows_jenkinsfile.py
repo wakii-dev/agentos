@@ -112,6 +112,9 @@ def test_app_center_stage_uses_the_channel_app_and_skips_an_unsigned_build(ch):
     assert "params.COWORK_WINDOWS_SIGN != '0'" in _block_after(st, st.index("when"))
     assert re.search(r"if \(params\.COWORK_RELEASE_DRY_RUN == '1'\)\s*\{\s*sh 'bash scripts/ci/cowork-appcenter.sh --plan'", st)
     assert "sh 'bash scripts/ci/cowork-appcenter.sh'" in st
+    # The App Center gets the signed setup.exe itself (#2748): red if the stage archives a zip again.
+    assert "archiveArtifacts artifacts: 'out/appcenter-evidence.json, out/*-x64-setup.exe'" in st
+    assert "setup.zip" not in ch["code"]
 
 
 def test_parameters_and_defaults(ch):
