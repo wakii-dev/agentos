@@ -12,7 +12,8 @@
     "#2167 A-5 (spec ams-sr10-access-split F10): the two grant writes declare config.input_constraints against the ONE system_groups policy — s04b's rendered Jira `group` argument (typed, carried or the s02e role-group fallback) and s04c's «like group» provenance (s02m_conf_plan copied_from); the compiled MCP step keeps them, so the workflow precheck and the hub write guard refuse a system group before any write.",
     "#2641 (AMS 07/12, TADS-68348 run_1da386e0c8df401d): wf_ams_sr_17_1 1.7.0 — (1) Assignee = Monitor: s02b_handoff truyền assignee_from_monitor=true (luật «Assignee = Monitor» có sẵn của W1-02): W1-01 ghi trường sớm đã chuyển ticket sang «1. Confirm» nên nhánh dự phòng Monitor của W1-02 (chỉ khi Open, #2587) không gán; vẫn một phiếu kết luận s05c, không chuyển trạng thái, trả lời qua W1-04. (2) Khu vực mới phải có căn cứ: giá trị truyền vào (W1-01 đọc nhầm «Tỉnh thành: Ninh Bình» khi «Khu vực mới:» trống) chỉ dùng khi là tên / mã Area hoặc Region trên DSMS; không thì lấy chữ trên ticket; cả hai trống ⇒ missing_info, câu trả lời nêu giá trị đã bỏ.",
     "#2641 (07/12): wf_ams_sr_17_1 1.7.1 — câu trả lời kết luận (KV đã có / chưa có tỉnh của shop: area_contains_province, area_mismatch, region_contains_province, region_mismatch) truyền reply_to_testing=true ⇒ W1-04 chuyển ticket 1. Confirm → 2. In Progress → 3. Testing, cùng khuôn SR-04.2 / INC-02.2 / INC-21.1 / SR-13.1; chưa kết luận được (missing_info, shop_not_found, region_not_found, province_unknown, no_monitor) ⇒ giữ trạng thái chờ requester.",
-    "#2641 (07/12, quy ước team): wf_ams_sr_17_1 1.7.2 bỏ assignee_from_monitor — Assignee = Monitor đi đường chung: W1 ams_use_case_fields TADS · SR-17.1 monitor_only=true (W1-01 1.96.2)."
+    "#2641 (07/12, quy ước team): wf_ams_sr_17_1 1.7.2 bỏ assignee_from_monitor — Assignee = Monitor đi đường chung: W1 ams_use_case_fields TADS · SR-17.1 monitor_only=true (W1-01 1.96.2).",
+    "#2641 (E2E TADS-68410, 08/12): wf_ams_sr_17_1 1.7.3 — s01c_get_dsms_master_data đọc danh mục Region/Area ngay khi ticket đủ dữ liệu + có Monitor (master_lookup), không chờ tìm thấy shop: shop không có trên DSMS mà «Khu vực mới:» trống thì giá trị W1-01 đọc nhầm («Ninh Bình» từ dòng Tỉnh thành) vẫn được đối chiếu và bỏ ⇒ hỏi lại requester. s01d chờ cả s01b lẫn s01c."
   ],
   "pack": {
     "_comment": [
@@ -3399,7 +3400,6 @@
           }
         },
         "s01c_get_dsms_master_data": {
-          "guard": "s01a_find_dsms_shop.items.0.total == 1 and s01a_find_dsms_shop.items.0.items.0.code == s00b_lookup.rows_derived.0.shop",
           "for_each": {
             "over": "${s00b_lookup.rows_derived.0.master_lookup}",
             "as": "item",
@@ -3580,7 +3580,7 @@
           }
         }
       },
-      "version": "1.7.2",
+      "version": "1.7.3",
       "tenants": [
         "long_chau"
       ]

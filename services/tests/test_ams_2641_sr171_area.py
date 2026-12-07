@@ -144,4 +144,4 @@ def test_w1_01_counts_the_extracted_new_area_of_a_jira_table_ticket(lib):
 
 
 def test_versions():
-    assert _workflow(WF)["version"] == "1.7.2"
+    assert _workflow(WF)["version"] == "1.7.3"
