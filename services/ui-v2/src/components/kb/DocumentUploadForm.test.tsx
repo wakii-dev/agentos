@@ -255,9 +255,15 @@ describe("kb-upload-form-errors R-5 — reset sau khi tải lên được nhận
     fireEvent.change(screen.getByLabelText("Hết hiệu lực"), { target: { value: "2999-01-01" } });
     fireEvent.change(screen.getByLabelText("Đầu mối liên hệ"), { target: { value: "hr@x.vn" } });
     fireEvent.click(screen.getByLabelText("Giới hạn theo nhóm / vai trò"));
-    fireEvent.change(screen.getByLabelText("Tên nhóm / vai trò 1"), { target: { value: "hr.lead" } });
+    // !1091: quyền xem chọn từ danh bạ (không gõ tự do) — chọn một nhóm có trong danh bạ giả.
+    await screen.findByRole("option", { name: "/kb/finance-accounting/lead" });
+    fireEvent.change(screen.getByLabelText("Tên nhóm / vai trò 1"), {
+      target: { value: "/kb/finance-accounting/lead" },
+    });
     submit();
-    await waitFor(() => expect(kbApi.uploadDocument).toHaveBeenCalled());
+    await waitFor(() => expect(kbApi.uploadDocument).toHaveBeenCalledWith(expect.objectContaining({
+      audience: [{ kind: "group", value: "/kb/finance-accounting/lead" }],
+    })));
 
     await waitFor(() => expect((screen.getByLabelText(/^Mã văn bản/) as HTMLInputElement).value).toBe(""));
     expect((screen.getByLabelText("Tiêu đề") as HTMLInputElement).value).toBe("");
@@ -266,7 +272,7 @@ describe("kb-upload-form-errors R-5 — reset sau khi tải lên được nhận
     expect((screen.getByLabelText("Đầu mối liên hệ") as HTMLInputElement).value).toBe("");
     expect((screen.getByLabelText(/^Danh mục nghiệp vụ/) as HTMLSelectElement).value).toBe("");
     expect((screen.getByLabelText("Long Châu · Vaccine") as HTMLInputElement).checked).toBe(false);
-    expect((screen.getByLabelText("Tất cả trong tenant") as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText(/^Tất cả trong tenant/) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText("Tệp văn bản") as HTMLInputElement).files?.length ?? 0).toBe(0);
     expect(screen.getByRole("button", { name: "Tải lên" })).toBeTruthy();
     expect(await screen.findByText(/Đang xử lý/)).toBeTruthy();
