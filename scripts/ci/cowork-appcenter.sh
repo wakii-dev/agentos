@@ -21,7 +21,7 @@
 #
 # Calls (same two headers on each: accept: application/json, X-Requested-With: XMLHttpRequest):
 #   1 GET  <base>/api/v1/distribute/link?AppId&OsId&VersionName&VersionCode  -> {link, path}   (retried)
-#   2 PUT  <link> octet-stream, success = HTTP 200 exactly                                     (retried)
+#   2 PUT  <link> octet-stream (.apk: vnd.android.package-archive), success = HTTP 200 exactly (retried)
 #   3 POST <base>/api/v2/version  multipart PathFileS3 ReleaseNotes VersionName VersionCode OsId AppId IsForce -> {id}
 #   4 PUT  <base>/api/v1/version/status/<id>  {"isForce","isShowPopup","isShowHeader"}
 # Calls 3 and 4 are never retried (a retried POST would register a duplicate version).
@@ -83,6 +83,10 @@ case "$ARTIFACT" in
   android) ART_SUFFIX="-android.apk" ;;
   *) die "appcenter_artifact_invalid: COWORK_APPCENTER_ARTIFACT must be macos, ios or android" ;;
 esac
+# The App Center signs the upload link for the file's type: an .apk must go up as an Android package (what the
+# mobile jobs send), anything else as a byte stream. The wrong type is a 403 AccessDenied from S3 (#2748 build #7).
+UPLOAD_TYPE=application/octet-stream
+[ "$ARTIFACT" != android ] || UPLOAD_TYPE=application/vnd.android.package-archive
 ZIP=""
 for f in "$OUT_DIR"/rai-cowork-*"$ART_SUFFIX"; do
   if [ -f "$f" ]; then
@@ -124,7 +128,7 @@ if [ "$PLAN" = 1 ]; then
   [ "$CERT_VERIFIED" != False ] \
     || say "android_cert_sha256_unset: the .apk's certificate was not checked against COWORK_ANDROID_CERT_SHA256; a real upload refuses it"
   say "1 GET  <COWORK_APPCENTER_URL>/api/v1/distribute/link?AppId=$APP_ID&OsId=$OS_ID&VersionName=$VERSION&VersionCode=$CODE"
-  say "2 PUT  <pre-signed link> $ZIP_NAME (application/octet-stream, expect HTTP 200)"
+  say "2 PUT  <pre-signed link> $ZIP_NAME ($UPLOAD_TYPE, expect HTTP 200)"
   say "3 POST <COWORK_APPCENTER_URL>/api/v2/version (PathFileS3, ReleaseNotes, VersionName, VersionCode, OsId, AppId, IsForce=$FORCE_JSON)"
   say "4 PUT  <COWORK_APPCENTER_URL>/api/v1/version/status/<id> (isForce, isShowPopup, isShowHeader = $FORCE_JSON)"
   exit 0
@@ -239,10 +243,10 @@ say "link received, s3 path: $S3PATH"
 
 # ── 2 PUT the file to the pre-signed link (retried) ──────────────────────────
 say "2/4 uploading $ZIP_NAME"
-req PUT "<pre-signed link, not printed>" 'Content-Type: application/octet-stream' -- \
+req PUT "<pre-signed link, not printed>" "Content-Type: $UPLOAD_TYPE" -- \
   "<binary> $ZIP_NAME, $(wc -c <"$ZIP" | tr -d ' ') bytes, sha256 $ZIP_SHA"
 call 1 "$LINK" --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 1800 \
-  --request PUT -H 'Content-Type: application/octet-stream' --data-binary "@$ZIP"
+  --request PUT -H "Content-Type: $UPLOAD_TYPE" --data-binary "@$ZIP"
 show_body mask-link
 unset LINK
 [ "$HTTP" = 200 ] || die "appcenter_upload_failed: the upload answered HTTP $HTTP (expected 200)"
