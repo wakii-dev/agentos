@@ -73,7 +73,7 @@ def test_the_three_tables_carry_exactly_the_design_rows():
     tables = {t["name"]: t for t in _w1()["tables"]}
     assert {n: tables[n]["version"] for n in ("ams_use_case_routes", "ams_use_case_keywords",
                                                "ams_use_case_fields")} == {
-        "ams_use_case_routes": "1.19.0", "ams_use_case_keywords": "1.33.2", "ams_use_case_fields": "1.38.0"}  # INC-12.4 Nháp 12; #2579 INC-12.2
+        "ams_use_case_routes": "1.19.0", "ams_use_case_keywords": "1.34.0", "ams_use_case_fields": "1.39.0"}  # INC-12.4 Nháp 12; #2579 INC-12.2
     assert [r for r in tables["ams_use_case_routes"]["rows"] if r["use_case"] == UC] == [ROUTE]
     assert [r for r in tables["ams_use_case_keywords"]["rows"] if r["use_case"] == UC] == KEYWORDS
     assert [r for r in tables["ams_use_case_fields"]["rows"] if r["use_case"] == UC] == [FIELDS]
@@ -111,7 +111,7 @@ def test_the_rows_are_red_when_removed():
 def test_the_dispatcher_may_hand_over_to_inc241_and_its_contract_holds():
     w1 = _w1()
     w101 = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert w101["version"] == "1.95.8"
+    assert w101["version"] == "1.96.0"
     dispatch = next(s for s in w101["definition"]["steps"] if s["id"] == "s07c_action")["params"]
     assert WF in dispatch["allowed_targets"]
     assert len(dispatch["allowed_targets"]) == len(set(dispatch["allowed_targets"]))

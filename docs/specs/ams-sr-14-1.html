@@ -73,6 +73,7 @@
     <table>
       <tr><th>Bản</th><th>Ngày</th><th>Thay đổi</th></tr>
       <tr><td>1</td><td>2026-12-04</td><td>Bản đầu: <code>wf_ams_sr_14_1</code> 1.1.6 (sinh tự động, rsa-vaccine mock, người lấy log) thay bằng fragment 2.0.0 đọc RSA VAC thật qua aegis <code>vac-rsa-be-v2-health</code>; W1 thêm dòng bảng cho VADS.</td></tr>
+      <tr><td>2</td><td>2026-12-04</td><td>Rebase lên ci (W1-01 1.95.1, ams_required_fields 1.10.1 của #2733): giữ W1-01 1.96.0 / required_fields 1.11.0. Bàn giao W1-02 KHÔNG truyền <code>epic</code> (SR-18.1 #2732 truyền Epic VADS-998; VADS · SR-14.1 monitor_only). Tên hiển thị server ngắn lại (lint ≤ 48 ký tự). Danh mục <code>dwf_catalog_lc_reads</code> + <code>dwf-tool-bindings</code> SR-14.1#1–#3; tài liệu mcp-tool-contracts / mcp-requirements dựng lại. SR-24.01 (W2): chỉ đổi thứ tự các ô nhập chung theo generator (bản nháp SR-14.1 cũ là nơi đầu tiên khai <code>dose_info</code>), không đổi nội dung.</td></tr>
     </table>
   </section>
 
@@ -141,8 +142,8 @@
       <tr><td>T-3</td><td>Fragment 2.0.0 + overlay W5 + pack hoàn chỉnh (ghép phần SR-14.1)</td><td class="ok">xong</td></tr>
       <tr><td>T-4</td><td>Golden 11 ca + <code>_broken</code>; test pin <code>test_ams_2731_sr141_pack.py</code></td><td class="ok">xong</td></tr>
       <tr><td>T-5</td><td>W1: ams_required_fields 1.11.0, ams_use_case_keywords 1.33.0, ams_use_case_fields 1.38.0, W1-01 1.96.0</td><td class="ok">xong</td></tr>
-      <tr><td>T-6</td><td>Console: cấp server <code>vac-injection-history-read</code> cho use case (model VN, không chung use case với server gửi tin ra ngoài — aegis #493)</td><td>chờ</td></tr>
-      <tr><td>T-7</td><td>E2E trên CI: ticket test VADS với khách CI thật (có lịch mở / không lịch), duyệt thẻ W1-02</td><td>chờ T-6</td></tr>
+      <tr><td>T-6</td><td>Console: cấp server <code>vac-injection-history-read</code> cho use case UC-AO-001 (như <code>vac-person-lookup</code>)</td><td class="ok">xong 04/12 (ChienND22)</td></tr>
+      <tr><td>T-7</td><td>E2E trên CI: ticket test VADS-35061 (2 khách CI thật: KH1 có lịch mở 13/12/2026, KH2 không lịch, chưa tiêm), duyệt thẻ W1-02</td><td>chờ merge + deploy</td></tr>
     </table>
   </section>
 
@@ -159,7 +160,7 @@
     <table>
       <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
       <tr><td>OQ-1</td><td>PL / Assignee cho Bước 6.</td><td>Tạm: PL Vaccine, đội rsa_vaccine (như SR-18.1). AMS xác nhận khi E2E.</td><td>2026-12-04</td></tr>
-      <tr><td>OQ-2</td><td>Cấp quyền Console cho <code>vac-injection-history-read</code>.</td><td>Mở: WF không gọi model; cần người có quyền Console cấp cho use case AMS.</td><td>2026-12-04</td></tr>
+      <tr><td>OQ-2</td><td>Cấp quyền Console cho <code>vac-injection-history-read</code>.</td><td>Đóng 04/12: đã cấp cho UC-AO-001 trên Console aegis CI.</td><td>2026-12-04</td></tr>
       <tr><td>OQ-3</td><td>Lịch huỷ / xoá kèm người thao tác.</td><td>Mở: đã hỏi team VAC; bản đầu chuyển Bước 6.</td><td>2026-12-04</td></tr>
       <tr><td>OQ-4</td><td>Kiểm tin nhắn nhắc hẹn (SMS / ZNS) — câu trả lời thật của dự án thường là «hệ thống có gửi tin ngày …».</td><td>Mở: chưa có nguồn đọc log tin nhắn VAC trên aegis.</td><td>2026-12-04</td></tr>
     </table>

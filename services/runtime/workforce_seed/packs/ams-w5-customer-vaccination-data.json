@@ -137,7 +137,7 @@
       ],
       "base_url": "http://mcp-mock-vac-injection-history-read.agentos.svc.cluster.local:8000/mcp/vac-injection-history-read",
       "delegation_level": "L0",
-      "display_name": "Long Châu — lịch hẹn và lịch sử tiêm của một khách tiêm chủng",
+      "display_name": "Long Châu — lịch hẹn và lịch sử tiêm",
       "server_key": "vac-injection-history-read",
       "token_strategy": "user",
       "transport": "aegis"
