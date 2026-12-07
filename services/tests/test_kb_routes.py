@@ -33,6 +33,7 @@ from services.runtime.knowledge.ingest import KnowledgeIngestor
 from services.runtime.knowledge.object_keys import kb_object_key
 
 from . import _kb_doc_fixtures
+from ._kb_directory import install as install_directory
 
 #: finance.lead → roles finance.tax_lead + finance.operator ⇒ kb.admin (authoring).
 ADMIN = "finance.lead"
@@ -685,7 +686,8 @@ def test_upload_rejects_a_reversed_effective_window(client, upload_env):
 # ── admin: document lifecycle + source download ──────────────────────────────
 
 
-def test_document_list_detail_and_patch(client):
+def test_document_list_detail_and_patch(client, monkeypatch):
+    install_directory(monkeypatch)  # a group audience is checked against the directory (R-4)
     scope_id = _seed_scope()
     doc = _seed_document(scope_id)
     listed = client.get("/kb/documents", headers=_hdr(ADMIN)).json()["documents"]
@@ -701,11 +703,11 @@ def test_document_list_detail_and_patch(client):
 
     patched = client.patch(f"/kb/documents/{doc['document_id']}", headers=_hdr(ADMIN),
                            json={"title": "Nghỉ phép (bản 2)", "status": "archived",
-                                 "audience": [{"kind": "group", "value": "hr"}]})
+                                 "audience": [{"kind": "group", "value": "/kb/hr/lead"}]})
     assert patched.status_code == 200
     assert patched.json()["title"] == "Nghỉ phép (bản 2)"
     assert patched.json()["status"] == "archived"
-    assert patched.json()["audience"] == [{"kind": "group", "value": "hr"}]
+    assert patched.json()["audience"] == [{"kind": "group", "value": "/kb/hr/lead"}]
 
     # Only the two admin-settable statuses are accepted.
     assert client.patch(f"/kb/documents/{doc['document_id']}", headers=_hdr(ADMIN),

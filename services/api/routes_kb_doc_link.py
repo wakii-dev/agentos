@@ -36,15 +36,18 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from . import _kb_audience_directory as kbaud
 from . import _kb_db as kbdb
 from . import _kb_docs_db as kbdocs
 from . import _kb_upload as kbup
+from . import routes_kb_audience
 from ._kb_response import KbJSONResponse
 from .auth import Principal, require_permission, tenant_of
 
 logger = logging.getLogger("agentos.api.routes_kb_doc_link")
 
 router = APIRouter(tags=["kb-admin"], default_response_class=KbJSONResponse)
+router.include_router(routes_kb_audience.router)   # GET /kb/audience-options (R-1)
 
 
 class DocumentLinkBody(BaseModel):
@@ -198,20 +201,22 @@ def qms_unreadable(reason: str) -> HTTPException:
                        "tệp văn bản về rồi tải lên bằng tệp.")})
 
 
-def _targeting(audience: Any, scope_ids: Any) -> dict[str, Any]:
-    """``{audience, scope_ids}`` through the SAME normalisers the upload route uses.
+async def _targeting(audience: Any, scope_ids: Any, tenant_id: str) -> dict[str, Any]:
+    """``{audience, scope_ids}``: scopes through the SAME normaliser the upload route uses,
+    the audience through ``assert_audience_known`` (shape + directory check, R-4/R-5).
 
     Default audience ``[{"kind": "all"}]`` for the same reason as the upload route:
     zero audience rows means nobody can retrieve it (fail-closed), which would
     silently hide a document the admin just added.
     """
-    from services.runtime.knowledge.doc_ingest import normalize_audience, normalize_scope_ids
+    from services.runtime.knowledge.doc_ingest import normalize_scope_ids
 
     try:
-        return {"audience": normalize_audience(audience or [{"kind": "all"}]),
-                "scope_ids": normalize_scope_ids(scope_ids or [])}
+        scopes = normalize_scope_ids(scope_ids or [])
     except ValueError as exc:
         raise HTTPException(422, {"error": "VALIDATION_ERROR", "detail": str(exc)})
+    return {"audience": await kbaud.assert_audience_known(
+        audience or [{"kind": "all"}], tenant_id), "scope_ids": scopes}
 
 
 async def _ingest_link_bytes(
@@ -230,7 +235,7 @@ async def _ingest_link_bytes(
     came from.
     """
     kbup.validate_size(body, filename, content_type)
-    wanted = _targeting(audience, scope_ids)
+    wanted = await _targeting(audience, scope_ids, tenant_id)
     object_key, _uid = kbup.build_object_key(tenant_id, filename)
     job_id = kbup.new_job_id()
     with kbdb.kb_connection() as conn:
