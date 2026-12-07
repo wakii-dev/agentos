@@ -1,6 +1,6 @@
 {
   "_comment": [
-    "#2618 (2026-12-07, spec ams-w1-01-group-route, quyết định owner item 135, ca gốc FADS-53225 «[INC-12.01] …thẻ nạp…» degraded): W1-01 1.100.3 (1.100.1 trước khi ghép ci; 1.100.2 khi ghép ci vì ci đã lên 1.99.1 ở #2755; 1.100.3 khi ghim route 1.2.2) — s07a_project_key ghim ams_use_case_route 1.2.2 + input mới route_keys (${table.ams_use_case_routes}). Nhận nhóm use case từ mã trên ticket trước (INC-12.01 / INC-12.1 / INC 12 / [INC-12] / inc_12.1), chỉ chấm từ khoá của nhóm đó; từ khoá thắng mã trong nhóm (mã ghi vào route_note); từ khoá không chọn được thì dùng mã đã chuẩn hoá nếu có trong bảng quy trình (so cả khoá SR-24.01); mã không ra nhóm (E2E-1, XYZ) ⇒ chấm toàn bảng + ghi chú; mã kèm phần dư ⇒ lấy mã đầu làm dự phòng + ghi chú; hoà điểm ⇒ lý do «mơ hồ giữa A / B»; nhóm không có use case nào chọn được ⇒ AMS chọn với lý do «đã nhận nhóm X nhưng chưa xác định được use case con». Ticket không ghi mã giữ nguyên chấm toàn bảng. Hệ quả golden: VADS-95006 (mã SR-02.1, nội dung «check thao tác đơn») từ degrade sang bàn giao wf_ams_sr_02_1_vac theo từ khoá nhóm. Review MR !1137 (1.100.0 / route 1.2.0 chỉ có trên nhánh, chưa lên ci ⇒ 1.100.1 / route 1.2.1, rồi 1.100.2 khi ghép ci): s03b_ask_reasons.inputs.route_note đọc cột mới route_note_requester của skill — chữ hỏi requester (ask_body ⇒ s05a_ask_text.body ⇒ comment Jira) chỉ còn nối câu «Chưa chọn được quy trình …» như 1.99.0, KHÔNG nối ghi chú về mã («Ticket ghi mã … — theo nội dung», «mã kèm phần dư», «mã không đọc được»); ghi chú đó chỉ cho AMS / Monitor ở thẻ duyệt s04_approval và nhật ký lượt (s07a route_note). Nhờ vậy ticket đã hỏi ở 1.99.0 không bị hỏi lần hai (posted_before so cùng một chữ). Skill 1.2.1 còn: nhóm và mã dự phòng lấy từ cùng một token, chặn chữ số thứ ba, hậu tố chỉ giữ khi khớp khoá bảng, mã chỉ có khoảng trắng = không ghi mã. Quyết định owner 07/12 (route 1.2.2): vẫn nhận số 0 đứng đầu («INC-012.1» ⇒ nhóm INC-12, «SR-24.001» ⇒ SR-24.01), vẫn chặn chữ số thứ ba khác 0 («INC-123.1»); hậu tố lạ / token hỏng đứng trước giữ như 1.2.1.",
+    "#2618 (2026-12-07, spec ams-w1-01-group-route, quyết định owner item 135, ca gốc FADS-53225 «[INC-12.01] …thẻ nạp…» degraded): W1-01 1.100.4 (1.100.1 trước khi ghép ci; 1.100.2 khi ghép ci vì ci đã lên 1.99.1 ở #2755; 1.100.3 khi ghim route 1.2.2; 1.100.4 khi ghép ci lần hai vì ci lên 1.99.2 ở #2641) — s07a_project_key ghim ams_use_case_route 1.2.2 + input mới route_keys (${table.ams_use_case_routes}). Nhận nhóm use case từ mã trên ticket trước (INC-12.01 / INC-12.1 / INC 12 / [INC-12] / inc_12.1), chỉ chấm từ khoá của nhóm đó; từ khoá thắng mã trong nhóm (mã ghi vào route_note); từ khoá không chọn được thì dùng mã đã chuẩn hoá nếu có trong bảng quy trình (so cả khoá SR-24.01); mã không ra nhóm (E2E-1, XYZ) ⇒ chấm toàn bảng + ghi chú; mã kèm phần dư ⇒ lấy mã đầu làm dự phòng + ghi chú; hoà điểm ⇒ lý do «mơ hồ giữa A / B»; nhóm không có use case nào chọn được ⇒ AMS chọn với lý do «đã nhận nhóm X nhưng chưa xác định được use case con». Ticket không ghi mã giữ nguyên chấm toàn bảng. Hệ quả golden: VADS-95006 (mã SR-02.1, nội dung «check thao tác đơn») từ degrade sang bàn giao wf_ams_sr_02_1_vac theo từ khoá nhóm. Review MR !1137 (1.100.0 / route 1.2.0 chỉ có trên nhánh, chưa lên ci ⇒ 1.100.1 / route 1.2.1, rồi 1.100.2 khi ghép ci): s03b_ask_reasons.inputs.route_note đọc cột mới route_note_requester của skill — chữ hỏi requester (ask_body ⇒ s05a_ask_text.body ⇒ comment Jira) chỉ còn nối câu «Chưa chọn được quy trình …» như 1.99.0, KHÔNG nối ghi chú về mã («Ticket ghi mã … — theo nội dung», «mã kèm phần dư», «mã không đọc được»); ghi chú đó chỉ cho AMS / Monitor ở thẻ duyệt s04_approval và nhật ký lượt (s07a route_note). Nhờ vậy ticket đã hỏi ở 1.99.0 không bị hỏi lần hai (posted_before so cùng một chữ). Skill 1.2.1 còn: nhóm và mã dự phòng lấy từ cùng một token, chặn chữ số thứ ba, hậu tố chỉ giữ khi khớp khoá bảng, mã chỉ có khoảng trắng = không ghi mã. Quyết định owner 07/12 (route 1.2.2): vẫn nhận số 0 đứng đầu («INC-012.1» ⇒ nhóm INC-12, «SR-24.001» ⇒ SR-24.01), vẫn chặn chữ số thứ ba khác 0 («INC-123.1»); hậu tố lạ / token hỏng đứng trước giữ như 1.2.1.",
     "#2774 (2026-12-07, góp ý vận hành TADS-68366): W1-02 1.61.0 — comment Jira không còn dòng «Kết luận không cần chuyển đội dự án: …» / «Kết luận này chưa giao PL/đội…» (s04e_comment_text.comment_body chỉ nối uc_note khi lượt không ra kết luận; s05cz_actor.override_comment = base_body, post_uc_note chỉ còn để đọc trên AgentOS). Ghi chú vẫn hiện trên thẻ duyệt. Không đổi Assignee / trạng thái.",
     "#2771 (2026-12-07, vận hành TADS-68377 «phải bấm 2 lần duyệt»): W1-02 1.60.0 — s00_run_inputs.uc_unassigned coi assignee = Monitor của lượt (nhánh trả Monitor của SR-22.2 #2441, INC-13.1 #2433, INC-06.1) như kết luận không giao ai ⇒ đi làn kết luận s05c_conclusion_approval (tự duyệt được, ADR-0112) thay vì phiếu đầy đủ s05_approval. Assignee vẫn = Monitor (assignee_final lấy assignee của lượt); trạng thái giữ nguyên (confirmed_run sai). Không đổi use case; assignee là người khác (requester, người của PL) vẫn đi s05_approval như cũ.",
     "#2764 (2026-12-07, FADS-53195 / FADS-53202 «Lỗi sai giao diện web FPTShop - Sai kích thước banner»; spec ams-inc-02-3-aegis AD-32): W1-01 1.99.0 (trên ci 1.98.0), ams_use_case_keywords 1.37.0 (trên ci 1.36.0) — INC-02.3 thêm một dòng FADS trọng số 1: «sai giao diện» / «sai kích thước» (có/không dấu), none_of «thông số» như các dòng INC-02.3 khác (AD-26). Trước đó ticket chỉ khớp hai dòng 0.25: INC-02.1 «FPTShop» và SR-17.1 «shop» (không có ranh giới từ nên khớp «shop» bên trong «FPTShop») ⇒ hoà điểm, W1-01 «mơ hồ INC-02.1 / SR-17.1», không chọn được quy trình (run_2f4577b459a34e12). Hai dòng 0.25 đó GIỮ NGUYÊN: sửa riêng «shop» làm 6 ticket mẫu INC-02.2 đang hoà (AMS chọn tay) thành INC-02.1 sai (dòng «FPTShop» một mình đủ thắng, AD-14 của INC-02.1) — để chủ SR-17.1 / INC-02.1 sửa cùng nhau (issue riêng). Không đổi bước nào của W1-01.",
@@ -4129,7 +4129,7 @@
           "type": "boolean"
         }
       ],
-      "description": "Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận. monitor_ams_required = true (#2218, spec ams-inc-15-1-aegis OQ-7 — INC-15.1 và các use case cùng khuôn) ⇒ use case nhận Monitor là username trong ams_monitors: W1-01 chỉ chuyển sang use case khi Monitor của ticket thuộc ams_monitors (mọi trạng thái), ngoài danh sách ⇒ chuyển W1-02 để AMS chọn như ticket chưa có Monitor; đầu vào monitor của use case = username Jira (không phải email). #2652: VADS · SR-18.1 monitor_only (Monitor trước, như SR-04.2). #2756: FADS · SR-20.1 monitor_only (Monitor trước; PL ICT5 + Epic FADS-3347 do wf_ams_sr_20_1 chuyển sau kết luận mọi mã đạt).",
+      "description": "Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận. monitor_ams_required = true (#2218, spec ams-inc-15-1-aegis OQ-7 — INC-15.1 và các use case cùng khuôn) ⇒ use case nhận Monitor là username trong ams_monitors: W1-01 chỉ chuyển sang use case khi Monitor của ticket thuộc ams_monitors (mọi trạng thái), ngoài danh sách ⇒ chuyển W1-02 để AMS chọn như ticket chưa có Monitor; đầu vào monitor của use case = username Jira (không phải email). #2652: VADS · SR-18.1 monitor_only (Monitor trước, như SR-04.2). #2756: FADS · SR-20.1 monitor_only (Monitor trước; PL ICT5 + Epic FADS-3347 do wf_ams_sr_20_1 chuyển sau kết luận mọi mã đạt). #2641: TADS · SR-17.1 monitor_only (Assignee = Monitor, không gắn PL, không chuyển «1. Confirm» ở lượt ghi trường sớm — AMS 07/12, TADS-68348).",
       "name": "ams_use_case_fields",
       "rows": [
         {
@@ -4464,8 +4464,8 @@
           "assignee": "monitor",
           "monitor_only": false,
           "monitor_ams_required": false
-          },
-          {
+        },
+        {
           "project": "FADS",
           "use_case": "SR-20.1",
           "pl": "",
@@ -4473,9 +4473,18 @@
           "assignee": "",
           "monitor_only": true,
           "monitor_ams_required": false
-          }
-        ],
-        "version": "1.42.0"
+        },
+        {
+          "project": "TADS",
+          "use_case": "SR-17.1",
+          "pl": "",
+          "epic": "",
+          "assignee": "",
+          "monitor_only": true,
+          "monitor_ams_required": false
+        }
+      ],
+      "version": "1.43.0"
     },
     {
       "columns": [
@@ -7953,7 +7962,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.100.3"
+      "version": "1.100.4"
     },
     {
       "data_classes": [

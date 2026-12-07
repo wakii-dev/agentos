@@ -62,7 +62,8 @@ def _check(new_region: str, shop: dict | None = None, *, areas=AREAS) -> dict:
     shop = shop or HOA_BINH_SHOP
     row = {"shop_code": "99001", "new_region": new_region, "find_total": 1, "find_code": "99001", "shop_name": "LC mẫu",
            "shop_province": shop["province"], "shop_province_inside": shop["inside"], "shop_reg_province": "",
-           "regions": REGIONS, "areas": areas, "has_monitor": 1, "missing_text": ""}
+           "regions": REGIONS, "areas": areas, "has_monitor": 1, "missing_text": "",
+           "region_typed": "", "region_ticket": new_region}  # the name as written on the ticket (1.7.0 inputs)
     out = asyncio.run(derive_column.execute(_steps()["s01d_region_check"]["params"], pd.DataFrame([row]),
                                             OpContext(expr=ExprEngine())))
     return out.to_dict("records")[0]
@@ -143,4 +144,4 @@ def test_w1_01_counts_the_extracted_new_area_of_a_jira_table_ticket(lib):
 
 
 def test_versions():
-    assert _workflow(WF)["version"] == "1.6.3"
+    assert _workflow(WF)["version"] == "1.7.2"

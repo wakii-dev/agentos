@@ -1,6 +1,6 @@
 """#2618 — spec ams-w1-01-group-route (owner decision item 135, case FADS-53225):
 W1-01 recognises the use-case GROUP from the ticket code first, then scores
-keywords only inside that group (``ams_use_case_route`` 1.2.2, W1-01 1.100.3 — the
+keywords only inside that group (``ams_use_case_route`` 1.2.2, W1-01 1.100.4 — the
 review fixes of MR !1137 are pinned in ``test_ams_2618_w1_route_review``).
 
 Decisions pinned here (each through the pack's own ``s07a_project_key`` params on
@@ -90,7 +90,7 @@ def _derived(key: str, text: str, code: str, rules: list | None = None,
 
 def test_s07a_binds_the_group_route_skill_and_feeds_the_route_keys():
     auth = json.loads(AUTHORING.read_text("utf-8"))
-    assert _wf(_pack())["version"] == auth["workflows"][W1_01]["version"] == "1.100.3"
+    assert _wf(_pack())["version"] == auth["workflows"][W1_01]["version"] == "1.100.4"
     step = _steps()["s07a_project_key"]
     assert step["skill_ref"] == {"skill_id": "ams_use_case_route", "version": "1.2.2"}
     inputs = step["inputs"]["rows"][0]

@@ -9,7 +9,10 @@
     "SR-10.1 1.24.0 (#2052): the Confluence group (group) and Jira group (jira_group) pickers declare `exclude` (regex list, data on the x-agentos-options-from source) — administrator and AD system groups (admin, Domain/Enterprise/Schema/Key/Protected …, DNS*, Hyper-V, Storage Replica, Cert Publishers, Group Policy, RODC) are not offered and the card refuses them when typed; 'administrators' cannot be granted through this flow.",
     "SR-10.1 1.25.0 (#2135): s05a0_comment_text and s05c_handoff are now authored here, including result/cause for W1-04. #2167 T-0b reconciles only SR-10.1 with the shipped pack; its historical handoff-only input contract is explicit. W1 shop_value contract widening (#1937) is outside this scoped finish.",
     "#2167 MR-A (spec ams-sr10-access-split R-1/R-2/R-4/R-6/R-7/R-8/R-11, D-8, D-9): SR-10.1 1.26.0 is the dispatcher — s00_requested_systems holds the ONE requested-system expression, s01 asks only when it is empty, s02 freezes the set, s10_dispatch_* hand one wf_ams_access_grant per system (item key <issue or run_id>:<system>), s11 records «đã tách» (not a Jira comment). wf_ams_access_grant 1.0.0 carries the 1.25.0 Jira/Tailieu behavior per system; Confluence = user space permissions (userKey lookup, before/after read, D-8 allowlist once in s02m_conf_plan, one writer s04c_confluence_grant_space); the ONE system_groups policy lives in its option_exclusions. No group-add step remains.",
-    "#2167 A-5 (spec ams-sr10-access-split F10): the two grant writes declare config.input_constraints against the ONE system_groups policy — s04b's rendered Jira `group` argument (typed, carried or the s02e role-group fallback) and s04c's «like group» provenance (s02m_conf_plan copied_from); the compiled MCP step keeps them, so the workflow precheck and the hub write guard refuse a system group before any write."
+    "#2167 A-5 (spec ams-sr10-access-split F10): the two grant writes declare config.input_constraints against the ONE system_groups policy — s04b's rendered Jira `group` argument (typed, carried or the s02e role-group fallback) and s04c's «like group» provenance (s02m_conf_plan copied_from); the compiled MCP step keeps them, so the workflow precheck and the hub write guard refuse a system group before any write.",
+    "#2641 (AMS 07/12, TADS-68348 run_1da386e0c8df401d): wf_ams_sr_17_1 1.7.0 — (1) Assignee = Monitor: s02b_handoff truyền assignee_from_monitor=true (luật «Assignee = Monitor» có sẵn của W1-02): W1-01 ghi trường sớm đã chuyển ticket sang «1. Confirm» nên nhánh dự phòng Monitor của W1-02 (chỉ khi Open, #2587) không gán; vẫn một phiếu kết luận s05c, không chuyển trạng thái, trả lời qua W1-04. (2) Khu vực mới phải có căn cứ: giá trị truyền vào (W1-01 đọc nhầm «Tỉnh thành: Ninh Bình» khi «Khu vực mới:» trống) chỉ dùng khi là tên / mã Area hoặc Region trên DSMS; không thì lấy chữ trên ticket; cả hai trống ⇒ missing_info, câu trả lời nêu giá trị đã bỏ.",
+    "#2641 (07/12): wf_ams_sr_17_1 1.7.1 — câu trả lời kết luận (KV đã có / chưa có tỉnh của shop: area_contains_province, area_mismatch, region_contains_province, region_mismatch) truyền reply_to_testing=true ⇒ W1-04 chuyển ticket 1. Confirm → 2. In Progress → 3. Testing, cùng khuôn SR-04.2 / INC-02.2 / INC-21.1 / SR-13.1; chưa kết luận được (missing_info, shop_not_found, region_not_found, province_unknown, no_monitor) ⇒ giữ trạng thái chờ requester.",
+    "#2641 (07/12, quy ước team): wf_ams_sr_17_1 1.7.2 bỏ assignee_from_monitor — Assignee = Monitor đi đường chung: W1 ams_use_case_fields TADS · SR-17.1 monitor_only=true (W1-01 1.96.2)."
   ],
   "pack": {
     "_comment": [
@@ -3423,7 +3426,9 @@
                 "has_monitor": "${s00b_lookup.rows_derived.0.has_monitor}",
                 "missing_text": "${s00b_lookup.rows_derived.0.missing_text}",
                 "areas": "${s01c_get_dsms_master_data.items.1.items?}",
-                "shop_province_inside": "${s01b_get_dsms_shop.items.0.provinceInside?}"
+                "shop_province_inside": "${s01b_get_dsms_shop.items.0.provinceInside?}",
+                "region_typed": "${s00b_lookup.rows_derived.0.region_typed_trimmed}",
+                "region_ticket": "${s00b_lookup.rows_derived.0.region_ticket}"
               }
             ]
           },
@@ -3431,12 +3436,40 @@
             "column_formats": {},
             "derivations": [
               {
+                "as": "typed_key",
+                "expr": "fold_text(text_replace(cell_text(region_typed), ' ', ''))"
+              },
+              {
+                "as": "master_read",
+                "expr": "1 if len(areas or []) + len(regions or []) > 0 else 0"
+              },
+              {
+                "as": "typed_known",
+                "expr": "1 if typed_key != '' and (len([a for a in (areas or []) if fold_text(text_replace(cell_text(a['name']), ' ', '')) == typed_key or fold_text(text_replace(cell_text(a['code']), ' ', '')) == typed_key]) + len([r for r in (regions or []) if fold_text(cell_text(r['name'])) == fold_text(region_typed) or fold_text(cell_text(r['code'])) == fold_text(region_typed)])) > 0 else 0"
+              },
+              {
+                "as": "region_pick",
+                "expr": "(cell_text(region_typed) if typed_known == 1 else cell_text(region_ticket)) if master_read == 1 and cell_text(region_typed) != '' else cell_text(new_region)"
+              },
+              {
+                "as": "region_dropped",
+                "expr": "1 if cell_text(new_region) != '' and region_pick == '' else 0"
+              },
+              {
+                "as": "dropped_note",
+                "expr": "(' (“' + cell_text(new_region) + '” không phải tên khu vực (KV) hay vùng miền trên DSMS)') if region_dropped == 1 else ''"
+              },
+              {
+                "as": "missing_final",
+                "expr": "join_text([x for x in [cell_text(missing_text), 'khu vực mới' if region_dropped == 1 else ''] if x != ''], ', ')"
+              },
+              {
                 "as": "shop_found",
                 "expr": "1 if find_total == 1 and find_code == shop_code else 0"
               },
               {
                 "as": "region_name",
-                "expr": "first_text([r['name'] for r in (regions or []) if new_region != '' and (fold_text(cell_text(r['name'])) == fold_text(new_region) or fold_text(cell_text(r['code'])) == fold_text(new_region))])"
+                "expr": "first_text([r['name'] for r in (regions or []) if region_pick != '' and (fold_text(cell_text(r['name'])) == fold_text(region_pick) or fold_text(cell_text(r['code'])) == fold_text(region_pick))])"
               },
               {
                 "as": "region_found",
@@ -3456,7 +3489,7 @@
               },
               {
                 "as": "want_key",
-                "expr": "fold_text(text_replace(cell_text(new_region), ' ', ''))"
+                "expr": "fold_text(text_replace(cell_text(region_pick), ' ', ''))"
               },
               {
                 "as": "area_name",
@@ -3496,11 +3529,15 @@
               },
               {
                 "as": "verdict",
-                "expr": "'missing_info' if missing_text != '' else ('no_monitor' if not has_monitor else ('shop_not_found' if not shop_found else (('province_unknown' if province_key == '' else ('area_contains_province' if match_area > 0 else 'area_mismatch')) if area_found == 1 else ('region_not_found' if not region_found else ('province_unknown' if not cell_text(shop_province) else ('region_contains_province' if match_old > 0 else 'region_mismatch'))))))"
+                "expr": "'missing_info' if missing_final != '' else ('no_monitor' if not has_monitor else ('shop_not_found' if not shop_found else (('province_unknown' if province_key == '' else ('area_contains_province' if match_area > 0 else 'area_mismatch')) if area_found == 1 else ('region_not_found' if not region_found else ('province_unknown' if not cell_text(shop_province) else ('region_contains_province' if match_old > 0 else 'region_mismatch'))))))"
+              },
+              {
+                "as": "to_testing",
+                "expr": "True if verdict in ['area_contains_province', 'area_mismatch', 'region_contains_province', 'region_mismatch'] else False"
               },
               {
                 "as": "reply",
-                "expr": "('Ticket chưa nêu ' + missing_text + ' nên chưa kiểm được khu vực của shop.') if verdict == 'missing_info' else (('Ticket chưa có Monitor nên chưa tra được DSMS (DSMS đọc bằng phiên đăng nhập của Monitor).') if verdict == 'no_monitor' else (('Không tìm thấy shop ' + shop_code + ' trên DSMS (tra theo mã, khớp đúng mã) nên chưa kiểm được khu vực.') if verdict == 'shop_not_found' else (('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') có mã tỉnh ' + cell_text(shop_province) + '. DSMS không có khu vực (KV) hay vùng miền nào có tên hoặc mã “' + new_region + '”.') if verdict == 'region_not_found' else (('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') chưa xác định được tỉnh/thành phân cấp trên DSMS (mã ' + cell_text(shop_province_inside) + ') nên chưa kiểm được khu vực “' + area_name + '”.') if verdict == 'province_unknown' and area_found == 1 else (('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') chưa có mã tỉnh trên DSMS nên chưa kiểm được khu vực “' + region_name + '”.') if verdict == 'province_unknown' else (('Khu vực “' + area_name + '” (vùng ' + area_region + ')' + (' ĐÃ CÓ' if verdict == 'area_contains_province' else ' CHƯA CÓ') + ' tỉnh/thành phân cấp ' + shop_province_label + ' của shop ' + shop_code + ' (' + cell_text(shop_name) + '). Tỉnh/thành phân cấp của khu vực “' + area_name + '”: ' + (area_provinces_text if area_provinces_text != '' else 'chưa có tỉnh nào') + '.') if verdict in ['area_contains_province', 'area_mismatch'] else (('Khu vực “' + region_name + '”' + (' CÓ chứa' if verdict == 'region_contains_province' else ' KHÔNG chứa') + ' tỉnh của shop ' + shop_code + ' (mã tỉnh ' + cell_text(shop_province) + '). Các tỉnh của khu vực: ' + region_provinces + '. Theo đơn vị hành chính mới (regulatedProvince): ' + ('khớp' if match_new > 0 else 'không khớp') + '.'))))))))"
+                "expr": "('Ticket chưa nêu ' + missing_final + dropped_note + ' nên chưa kiểm được khu vực của shop.') if verdict == 'missing_info' else (('Ticket chưa có Monitor nên chưa tra được DSMS (DSMS đọc bằng phiên đăng nhập của Monitor).') if verdict == 'no_monitor' else (('Không tìm thấy shop ' + shop_code + ' trên DSMS (tra theo mã, khớp đúng mã) nên chưa kiểm được khu vực.') if verdict == 'shop_not_found' else (('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') có mã tỉnh ' + cell_text(shop_province) + '. DSMS không có khu vực (KV) hay vùng miền nào có tên hoặc mã “' + region_pick + '”.') if verdict == 'region_not_found' else (('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') chưa xác định được tỉnh/thành phân cấp trên DSMS (mã ' + cell_text(shop_province_inside) + ') nên chưa kiểm được khu vực “' + area_name + '”.') if verdict == 'province_unknown' and area_found == 1 else (('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') chưa có mã tỉnh trên DSMS nên chưa kiểm được khu vực “' + region_name + '”.') if verdict == 'province_unknown' else (('Khu vực “' + area_name + '” (vùng ' + area_region + ')' + (' ĐÃ CÓ' if verdict == 'area_contains_province' else ' CHƯA CÓ') + ' tỉnh/thành phân cấp ' + shop_province_label + ' của shop ' + shop_code + ' (' + cell_text(shop_name) + '). Tỉnh/thành phân cấp của khu vực “' + area_name + '”: ' + (area_provinces_text if area_provinces_text != '' else 'chưa có tỉnh nào') + '.') if verdict in ['area_contains_province', 'area_mismatch'] else (('Khu vực “' + region_name + '”' + (' CÓ chứa' if verdict == 'region_contains_province' else ' KHÔNG chứa') + ' tỉnh của shop ' + shop_code + ' (mã tỉnh ' + cell_text(shop_province) + '). Các tỉnh của khu vực: ' + region_provinces + '. Theo đơn vị hành chính mới (regulatedProvince): ' + ('khớp' if match_new > 0 else 'không khớp') + '.'))))))))"
               },
               {
                 "as": "reply_result",
@@ -3508,7 +3545,7 @@
               },
               {
                 "as": "reply_cause",
-                "expr": "'Ticket yêu cầu thay đổi khu vực của shop' + ((' ' + shop_code) if shop_code != '' else '') + ((' sang “' + new_region + '”') if new_region != '' else '') + '; hệ thống chỉ đọc DSMS để kiểm tra, không thay đổi khu vực.'"
+                "expr": "'Ticket yêu cầu thay đổi khu vực của shop' + ((' ' + shop_code) if shop_code != '' else '') + ((' sang “' + region_pick + '”') if region_pick != '' else '') + '; hệ thống chỉ đọc DSMS để kiểm tra, không thay đổi khu vực.'"
               }
             ]
           }
@@ -3537,12 +3574,13 @@
               "monitor": "${s00a_jira_get_issue.monitor_name?}",
               "reply_result": "${s01d_region_check.rows_derived.0.reply_result}",
               "reply_cause": "${s01d_region_check.rows_derived.0.reply_cause}",
-              "reply_only": true
+              "reply_only": true,
+              "reply_to_testing": "${s01d_region_check.rows_derived.0.to_testing}"
             }
           }
         }
       },
-      "version": "1.6.3",
+      "version": "1.7.2",
       "tenants": [
         "long_chau"
       ]

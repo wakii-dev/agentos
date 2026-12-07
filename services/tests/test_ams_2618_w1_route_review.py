@@ -1,5 +1,5 @@
 """#2618 — review of MR !1137 (spec ams-w1-01-group-route): ``ams_use_case_route`` 1.2.2,
-W1-01 1.100.3. Each test is red on the 1.2.0 / 1.100.0 the branch first shipped.
+W1-01 1.100.4. Each test is red on the 1.2.0 / 1.100.0 the branch first shipped.
 
 1. The routing note is for AMS / Monitor only. 1.2.0 filled ``route_note`` on a
    SUCCESSFUL route too (code ≠ keywords, code fallback, junk behind the code,

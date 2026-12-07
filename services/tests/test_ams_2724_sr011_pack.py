@@ -264,7 +264,7 @@ def test_w1_has_the_four_sr_011_rows_with_unnamed_group_patterns():
     assert re.compile(rows["tcqg_code"]["pattern"]).groups == 0
     assert table["version"] == "1.14.0"  # #2746: SR-01.2 rows
     assert next(w for w in _load(PACKS / "ams-w1-ticket-coordination.json")["workflows"]
-                if w["id"] == "wf_ams_w1_01")["version"] == "1.100.3"  # #2618: W1-01 1.100.3 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.1 của #2755)
+                if w["id"] == "wf_ams_w1_01")["version"] == "1.100.4"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
 
 
 def _table_text(mota: str) -> str:
