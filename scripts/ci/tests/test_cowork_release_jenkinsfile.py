@@ -348,7 +348,7 @@ def test_smoke_runs_after_publish(code, stages):
 
 def test_out_of_scope_today(code):
     # The one App Center host both jobs share (spec OQ-28) is not a uat stage.
-    rest = code.replace("http://uat-app-center-be.lc.frt.local", "")
+    rest = code.replace("http://app-center-be.lc.frt.local", "")
     for word in ("uat", "prod", "windows", "Windows", "cowork-v"):
         assert not re.search(r"\b%s\b" % word, rest), "out of scope today: %s" % word
 
@@ -365,7 +365,7 @@ def _when(body: str) -> str:
 def test_release_target_and_app_center_parameters(code):
     assert re.search(r"choice\(name:\s*'COWORK_RELEASE_TARGET',\s*choices:\s*\['appcenter',\s*'s3-feed'\]", code), \
         "appcenter is the default (first choice)"
-    for name, default in (("COWORK_APPCENTER_URL", "http://uat-app-center-be.lc.frt.local"), ("COWORK_APPCENTER_OS_ID", "3a2519ba-72a9-fc3e-a3b9-4afb5b4dc62f"),
+    for name, default in (("COWORK_APPCENTER_URL", "http://app-center-be.lc.frt.local"), ("COWORK_APPCENTER_OS_ID", "3a2519ba-72a9-fc3e-a3b9-4afb5b4dc62f"),
                           ("COWORK_RELEASE_NOTES", ""), ("COWORK_APPCENTER_FORCE", "0")):
         assert re.search(r"string\(name:\s*'%s',\s*defaultValue:\s*'%s'" % (name, default), code), name
 

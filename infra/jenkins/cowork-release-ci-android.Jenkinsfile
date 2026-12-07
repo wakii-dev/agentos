@@ -64,7 +64,7 @@ pipeline {
            description: 'Branch to build and ship (default `ci`). The pipeline steps come from the branch set in the job; the sources and scripts come from this one.')
     string(name: 'COWORK_RELEASE_DRY_RUN', defaultValue: '1',
            description: '1 (default until the first verified release) = stages 1-2 for real (signed .apk archived); stage 3 is only a plan (cowork-appcenter.sh --plan), nothing uploaded. Set 0 on purpose to upload.')
-    string(name: 'COWORK_APPCENTER_URL', defaultValue: 'http://uat-app-center-be.lc.frt.local',
+    string(name: 'COWORK_APPCENTER_URL', defaultValue: 'http://app-center-be.lc.frt.local',
            description: 'Base URL of the App Center (http:// or https://), same as the mobile and iOS jobs (B 2026-11-25, exception to P7).')
     string(name: 'COWORK_APPCENTER_OS_ID', defaultValue: '3a0c36d0-9413-c9a4-1937-7d3ae77cf7c6',
            description: 'OsId of Android in the App Center (R-21e).')
