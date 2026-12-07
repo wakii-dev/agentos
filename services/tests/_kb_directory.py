@@ -98,12 +98,9 @@ class FakeDirectory(keycloak_client.KeycloakAdminClient):
 def install(monkeypatch, directory: FakeDirectory | None = None, **kwargs) -> FakeDirectory:
     """Put ``directory`` (default: a new ``FakeDirectory(**kwargs)``) behind the admin-client
     door and start from an empty cache."""
-    from services.api import routes_kb_warnings
-
     fake = directory or FakeDirectory(**kwargs)
     monkeypatch.setattr(keycloak_client, "get_keycloak_admin_client", lambda: fake)
-    kb_audience_directory.clear_cache()
-    routes_kb_warnings._directory_down_until.clear()  # the warnings read's outage backoff
+    kb_audience_directory.clear_cache()   # also forgets a remembered outage
     return fake
 
 

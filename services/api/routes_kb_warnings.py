@@ -30,7 +30,6 @@ a fake 0; the other kinds are unchanged.
 from __future__ import annotations
 
 import logging
-import time
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from starlette.concurrency import run_in_threadpool
@@ -57,15 +56,6 @@ def _kinds(kind: str) -> tuple[str, ...]:
     return kinds
 
 
-#: After the directory failed for a tenant, the warnings reads report ``unavailable`` for
-#: this long without calling it again (each attempt costs the admin client's bounded retry
-#: in the shared threadpool). Only the "not checked" answer is remembered — never a set —
-#: and the write doors always ask the directory.
-DIRECTORY_DOWN_BACKOFF_SECONDS = 30.0
-_directory_down_until: dict[str, float] = {}
-_clock = time.monotonic  # test seam
-
-
 async def _known_audience(tenant_id: str, kinds: tuple[str, ...]):
     """``(known pairs | None, unavailable kinds)`` — the directory is read only when the
     audience kind is asked for, and its failure is reported, not raised."""
@@ -73,15 +63,11 @@ async def _known_audience(tenant_id: str, kinds: tuple[str, ...]):
 
     if kinds and kb_warnings.WARN_AUDIENCE_UNMATCHED not in kinds:
         return None, []
-    if _directory_down_until.get(tenant_id, 0.0) > _clock():
-        return None, [kb_warnings.WARN_AUDIENCE_UNMATCHED]
-    try:
+    try:  # an outage is remembered by kb_audience_directory (OUTAGE_BACKOFF_SECONDS)
         found = await run_in_threadpool(kb_audience_directory.options, tenant_id)
     except RuntimeError as exc:  # DirectoryUnavailableError ⊂ RuntimeError
         logger.warning("kb warnings: audience directory unavailable: %s", type(exc).__name__)
-        _directory_down_until[tenant_id] = _clock() + DIRECTORY_DOWN_BACKOFF_SECONDS
         return None, [kb_warnings.WARN_AUDIENCE_UNMATCHED]
-    _directory_down_until.pop(tenant_id, None)
     return found.known_pairs(), []
 
 

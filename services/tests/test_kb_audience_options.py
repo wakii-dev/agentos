@@ -6,10 +6,14 @@ and the real ``list_groups`` walk run against it, nothing reaches a real Keycloa
 is RED when its guard is removed: stop walking ``/groups/{id}/children`` ⇒ the nested-groups
 test sees only the top level; drop the ``/chains/<t>`` filter ⇒ the other-tenant test lists
 ``/chains/long_chau``; drop the ``VALID_ROLES`` intersection ⇒ ``offline_access`` shows up;
-fall back to realm-only on a client-role error ⇒ the 503 test gets a 200; cache an error ⇒
-the "error is not cached" test keeps failing after the directory recovers.
+fall back to realm-only on a client-role error ⇒ the 503 test gets a 200; forget the outage
+⇒ the backoff test sees a new walk inside the window; one global fetch lock ⇒ the other-tenant
+test times out; no lock ⇒ the concurrent test sees two walks.
 """
 from __future__ import annotations
+
+import threading
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -172,12 +176,86 @@ def test_the_cache_is_per_tenant(directory):
     assert len(directory.calls) > calls
 
 
-def test_an_error_is_never_cached(directory):
+def test_an_outage_is_remembered_for_the_backoff_never_as_a_set(directory):
+    """Review !1091 lượt 2: after a failure, callers get the error AT ONCE for
+    ``OUTAGE_BACKOFF_SECONDS`` (no new walk through the admin client's retry), still an
+    error — never an empty set — and the directory is asked again once the window is over."""
+    clock = [1000.0]
     directory.fail = True
     with pytest.raises(kad.DirectoryUnavailableError):
-        kad.options(TENANT)
-    directory.fail = False
-    assert _paths(kad.options(TENANT).roles) == list(FPTSHOP_ROLES)  # recovered at once
+        kad.options(TENANT, now=lambda: clock[0])
+    asked = len(directory.calls)
+    directory.fail = False  # recovered, but inside the window nobody asks
+    clock[0] += kad.OUTAGE_BACKOFF_SECONDS - 1
+    with pytest.raises(kad.DirectoryUnavailableError):
+        kad.options(TENANT, now=lambda: clock[0])
+    assert len(directory.calls) == asked
+    clock[0] += 2
+    assert _paths(kad.options(TENANT, now=lambda: clock[0]).roles) == list(FPTSHOP_ROLES)
+    assert len(directory.calls) > asked
+
+
+class _SlowFailingDirectory(FakeDirectory):
+    """Every admin call blocks until released, then fails like an unreachable Keycloak."""
+
+    def __init__(self, **kwargs) -> None:
+        super().__init__(fail=True, **kwargs)
+        self.entered = threading.Event()
+        self.release = threading.Event()
+
+    def _request(self, method, path, operation, **kwargs):
+        self.entered.set()
+        self.release.wait(5)
+        return super()._request(method, path, operation, **kwargs)
+
+
+def test_two_concurrent_requests_of_one_tenant_do_not_call_keycloak_one_after_the_other(
+        monkeypatch):
+    """Keycloak down + two requests of the same tenant at once: the second waits for the
+    first walk and gets the remembered outage — Keycloak is walked ONCE, not twice in a row."""
+    slow = install(monkeypatch, _SlowFailingDirectory())
+    errors: list[BaseException] = []
+
+    def call() -> None:
+        try:
+            kad.options(TENANT)
+        except kad.DirectoryUnavailableError as exc:
+            errors.append(exc)
+
+    first, second = threading.Thread(target=call), threading.Thread(target=call)
+    first.start()
+    assert slow.entered.wait(5)
+    second.start()
+    time.sleep(0.3)  # let the second request reach the lock (or, unlocked, Keycloak)
+    slow.release.set()
+    first.join(10)
+    second.join(10)
+    assert len(errors) == 2
+    assert slow.count("admin_list_groups") == 1  # one walk; the second one never reached it
+
+
+def test_a_slow_tenant_does_not_hold_up_another_tenant(monkeypatch):
+    """The fetch lock is PER TENANT: while one tenant's walk hangs, another tenant is read."""
+    slow = _SlowFailingDirectory()
+    done = threading.Event()
+    hung = threading.Thread(target=lambda: _swallow(lambda: kad.options(TENANT, client=slow)))
+    install(monkeypatch)
+    hung.start()
+    assert slow.entered.wait(5)
+    try:
+        other = threading.Thread(target=lambda: (kad.options("long_chau"), done.set()))
+        other.start()
+        assert done.wait(5)  # finished while fptshop's walk is still blocked
+    finally:
+        slow.release.set()
+        hung.join(10)
+
+
+def _swallow(fn) -> None:
+    try:
+        fn()
+    except kad.DirectoryUnavailableError:
+        pass
 
 
 # ── boundary: option value == the token claim retrieval matches on ───────────

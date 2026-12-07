@@ -476,21 +476,19 @@ def test_audience_api_a_directory_that_cannot_answer_is_unavailable_and_the_rest
 
 def test_audience_api_an_outage_is_not_retried_on_every_read_for_the_backoff(
         directory, monkeypatch):
-    """Review F1: while the directory is down, a warnings read does not pay the admin
-    client's retry again for ``DIRECTORY_DOWN_BACKOFF_SECONDS`` — it still says
-    ``unavailable`` (never a set) — and asks again once the window is over."""
-    from services.api import routes_kb_warnings
-
+    """Review F1 / !1091 lượt 2: while the directory is down, a warnings read does not pay
+    the admin client's retry again for ``kb_audience_directory.OUTAGE_BACKOFF_SECONDS`` — it
+    still says ``unavailable`` (never a set) — and asks again once the window is over."""
     directory.fail = True
     clock = [1000.0]
-    monkeypatch.setattr(routes_kb_warnings, "_clock", lambda: clock[0])
+    monkeypatch.setattr(kb_audience_directory, "_clock", lambda: clock[0])
     assert _admin().get("/kb/warnings/counts").json()["unavailable"] == [AUDIENCE]
     asked = len(directory.calls)
     assert asked > 0
     assert _admin().get("/kb/warnings/counts").json()["unavailable"] == [AUDIENCE]
     assert len(directory.calls) == asked  # inside the window: not asked again
     directory.fail = False
-    clock[0] += routes_kb_warnings.DIRECTORY_DOWN_BACKOFF_SECONDS + 1
+    clock[0] += kb_audience_directory.OUTAGE_BACKOFF_SECONDS + 1
     assert _admin().get("/kb/warnings/counts").json()["unavailable"] == []
     assert len(directory.calls) > asked
 
