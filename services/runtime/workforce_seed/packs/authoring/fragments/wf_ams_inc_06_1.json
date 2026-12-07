@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2768 (2026-12-07, vận hành chị Ngân TADS-68350 «túm cái cmt»): 2.7.0 — comment Jira ngắn: dòng «*Kết luận:*» lên đầu, bảng Jira một dòng mỗi đơn (Đơn | Nhà vận chuyển | Trạng thái RSA | Trạng thái ở hãng | Kết quả), một câu cho mỗi đơn lệch, «Các đơn khớp không cần xử lý.»; bỏ câu mở đầu «Ticket …: lệch trạng thái…» và chữ «Bước 4.3 …» từng đơn; bỏ đoạn tóm tắt do mô hình viết (skip_narrative, như INC-19.1 #2488 — đoạn đó từng nêu nhầm «Xanh SM»). Giờ dd/mm hh:mm. Logic kết luận / PL / assignee / ảnh so sánh / reply_result / reply_cause không đổi.",
     "#2417 (2026-11-23): 2.2.0 — GỠ luật order_shipment_mismatch của #2414 (giả định của dev, không qua AMS): E2E CI đơn LCD …1874 / TADS-67485 lúc shipper đang giao (RSA Completed, vận đơn inDelivered — luồng bình thường) ra «lệch» ⇒ báo nhầm. Trở về so RSA hiển thị ↔ vận đơn như bản AMS duyệt; luật lệch thêm chờ AMS trả lời (hỏi group 23/11).",
     "INC-06.1 «Lệch trạng thái giao hàng ĐH ↔ NVC» Long Châu (spec ams-inc-06-1, #2025) 2.0.0: hand-written workflow on the INC-19.1 2.1.0 frame (orders one by one, Monitor SSO, one hand-off to WF-W1-02), Monitor step from the shared block ams_monitor_chosen (#2303). Moved from W4 (1.0.3, mock rsa-by-project + replay_web) to W2: W2 holds the LC aegis reads, the Monitor pattern and the conclusion table.",
     "Sources (aegis MR !347, merged 19/11/2026, conditions aegis #350): RSA getOrderHistory.shipment (statusCodeCurrent = the delivery status RSA shows, planningId) → lc-shipment-read.getShipmentBooking(planningId) (the booking shipment holds, read from its search index). The carrier itself (Long Châu Delivery, lc-delivery-read) is switched OFF at aegis (the API answers only an SM or the driver) ⇒ RSA = shipment concludes carrier_unverified (AMS checks the carrier portal). PL of a mismatch: spec OQ-2 open ⇒ the table row carries none, AMS picks it on the W1-02 card (typed pl wins).",
@@ -1214,15 +1215,31 @@
               },
               {
                 "as": "ticket_sentence",
-                "expr": "'Ticket ' + col['issue_key'] + ((' (' + cell_text(col['issue_type']) + ')') if cell_text(col['issue_type']) != '' else '') + ': lệch trạng thái giao hàng đơn hàng ↔ nhà vận chuyển — ' + (('so RSA ↔ shipment ↔ nhà vận chuyển lần lượt ' + cell_text(col['n_orders']) + ' đơn' + ((' (bỏ ' + cell_text(col['n_dropped']) + ' mã vượt giới hạn mỗi lượt)') if (num(col['n_dropped']) or 0) > 0 else '') + '.') if (num(col['n_orders']) or 0) > 0 else 'ticket và ô nhập chưa có mã đơn Long Châu 23 chữ số.')"
+                "expr": "('(Bỏ ' + cell_text(col['n_dropped']) + ' mã đơn vượt giới hạn mỗi lượt.)') if (num(col['n_dropped']) or 0) > 0 else ''"
               },
               {
                 "as": "order_lines",
-                "expr": "[('- Đơn ' + cell_text(map_value('order_code', m)) + ': ' + (('RSA giao hàng «' + (cell_text(map_value('rsa_name', f)) or cell_text(map_value('rsa_code', f)) or 'chưa có vận đơn') + '»' + ((' (' + cell_text(map_value('rsa_code', f)) + ((', lúc ' + cell_text(map_value('rsa_at', f))) if cell_text(map_value('rsa_at', f)) != '' else '') + ')') if cell_text(map_value('rsa_code', f)) != '' else '') + ((', shipment ' + cell_text(map_value('ship_code', f)) + ((' (lúc ' + cell_text(map_value('ship_at', f)) + ')') if cell_text(map_value('ship_at', f)) != '' else '')) if cell_text(map_value('ship_code', f)) != '' else '') + ((', nhà vận chuyển ' + cell_text(map_value('provider_name', f)) + ' «' + cell_text(map_value('car_status', f)) + ((' / ' + cell_text(map_value('car_sub', f))) if cell_text(map_value('car_sub', f)) != '' else '') + '»' + ((' — ' + cell_text(map_value('car_note', f))) if cell_text(map_value('car_note', f)) != '' else '') + ((' (lúc ' + cell_text(map_value('car_at', f)) + ')') if cell_text(map_value('car_at', f)) != '' else '')) if cell_text(map_value('car_status', f)) != '' else ((', hãng ' + cell_text(map_value('provider_name', f))) if cell_text(map_value('provider_name', f)) != '' else '')) + ((', mã vận đơn ' + cell_text(map_value('tracking', f))) if cell_text(map_value('tracking', f)) != '' else '')) if cell_text(map_value('check_id', m)) not in ('order_not_found', 'read_failed') else ('chưa đọc được' if cell_text(map_value('check_id', m)) == 'read_failed' else 'RSA không trả đơn')) + ' ⇒ ' + cell_text(map_value('reason', m)) + '.') for m in col['rows'] for f in [([x for x in (col['facts'] or []) if cell_text(map_value('order_code', x)) == cell_text(map_value('order_code', m))] or [None])[0]]]"
+                "expr": "[('|' + cell_text(map_value('order_code', m)) + '|' + text_replace((cell_text(map_value('provider_name', f)) or cell_text(map_value('carrier', f)) or '—'), '|', '/') + '|' + text_replace(((cell_text(map_value('rsa_name', f)) or cell_text(map_value('rsa_code', f)) or '—') + ((' (' + ((regex_extract(cell_text(map_value('rsa_at', f)), '^[0-9]{4}-[0-9]{2}-([0-9]{2})', 1) + '/' + regex_extract(cell_text(map_value('rsa_at', f)), '^[0-9]{4}-([0-9]{2})', 1) + ' ' + regex_extract(cell_text(map_value('rsa_at', f)), '^[0-9]{4}-[0-9]{2}-[0-9]{2} ([0-9]{2}:[0-9]{2}( UTC)?)', 1)) if regex_match(cell_text(map_value('rsa_at', f)), '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}') else cell_text(map_value('rsa_at', f))) + ')') if cell_text(map_value('rsa_at', f)) != '' else '')), '|', '/') + '|' + text_replace(((((cell_text(map_value('car_note', f)) if 0 < len(cell_text(map_value('car_note', f))) <= 30 else ((cell_text(map_value(cell_text(map_value('car_phase', f)), {'progress': 'Đang giao', 'delivered': 'Đã giao', 'canceled': 'Đã huỷ', 'return': 'Hoàn hàng'})) + ' – ' + cell_text(map_value('car_status', f))) if cell_text(map_value(cell_text(map_value('car_phase', f)), {'progress': 'Đang giao', 'delivered': 'Đã giao', 'canceled': 'Đã huỷ', 'return': 'Hoàn hàng'})) != '' else cell_text(map_value('car_status', f)))) if cell_text(map_value('car_status', f)) != '' else '') + ((' (' + ((regex_extract(cell_text(map_value('car_at', f)), '^[0-9]{4}-[0-9]{2}-([0-9]{2})', 1) + '/' + regex_extract(cell_text(map_value('car_at', f)), '^[0-9]{4}-([0-9]{2})', 1) + ' ' + regex_extract(cell_text(map_value('car_at', f)), '^[0-9]{4}-[0-9]{2}-[0-9]{2} ([0-9]{2}:[0-9]{2}( UTC)?)', 1)) if regex_match(cell_text(map_value('car_at', f)), '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}') else cell_text(map_value('car_at', f))) + ')') if cell_text(map_value('car_at', f)) != '' else '')) if cell_text(map_value('car_status', f)) != '' else '—'), '|', '/') + '|' + (cell_text(map_value(cell_text(map_value('check_id', m)), {'carrier_match': 'Khớp', 'carrier_mismatch': '*Lệch*', 'rsa_shipment_mismatch': '*Lệch* (RSA ↔ shipment)', 'shipment_missing': '*Lệch* (shipment chưa có vận đơn)', 'carrier_unreadable': 'Chưa đọc được trạng thái ở hãng', 'read_failed': 'Chưa đọc được đơn', 'order_not_found': 'RSA không trả đơn', 'no_shipment': 'Chưa có vận đơn'})) or cell_text(map_value('check_id', m))) + '|') for m in col['rows'] for f in [([x for x in (col['facts'] or []) if cell_text(map_value('order_code', x)) == cell_text(map_value('order_code', m))] or [None])[0]]]"
+              },
+              {
+                "as": "mismatch_lines",
+                "expr": "[('Đơn ' + cell_text(map_value('order_code', m)) + ': ' + (((cell_text(map_value('provider_name', f)) or cell_text(map_value('carrier', f)) or '—') + ' báo «' + ((cell_text(map_value('car_note', f)) if 0 < len(cell_text(map_value('car_note', f))) <= 30 else ((cell_text(map_value(cell_text(map_value('car_phase', f)), {'progress': 'Đang giao', 'delivered': 'Đã giao', 'canceled': 'Đã huỷ', 'return': 'Hoàn hàng'})) + ' – ' + cell_text(map_value('car_status', f))) if cell_text(map_value(cell_text(map_value('car_phase', f)), {'progress': 'Đang giao', 'delivered': 'Đã giao', 'canceled': 'Đã huỷ', 'return': 'Hoàn hàng'})) != '' else cell_text(map_value('car_status', f)))) if cell_text(map_value('car_status', f)) != '' else '') + '»' + ((' lúc ' + ((regex_extract(cell_text(map_value('car_at', f)), '^[0-9]{4}-[0-9]{2}-([0-9]{2})', 1) + '/' + regex_extract(cell_text(map_value('car_at', f)), '^[0-9]{4}-([0-9]{2})', 1) + ' ' + regex_extract(cell_text(map_value('car_at', f)), '^[0-9]{4}-[0-9]{2}-[0-9]{2} ([0-9]{2}:[0-9]{2}( UTC)?)', 1)) if regex_match(cell_text(map_value('car_at', f)), '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}') else cell_text(map_value('car_at', f)))) if cell_text(map_value('car_at', f)) != '' else '') + ' nhưng RSA vẫn «' + (cell_text(map_value('rsa_name', f)) or cell_text(map_value('rsa_code', f))) + '» — cập nhật từ hãng về hệ thống bị rớt.') if cell_text(map_value('check_id', m)) == 'carrier_mismatch' else (('RSA «' + (cell_text(map_value('rsa_name', f)) or cell_text(map_value('rsa_code', f))) + '» nhưng shipment «' + cell_text(map_value('ship_code', f)) + '» — đồng bộ shipment → RSA bị rớt.') if cell_text(map_value('check_id', m)) == 'rsa_shipment_mismatch' else 'RSA có kế hoạch giao nhưng shipment không có vận đơn.'))) for m in col['ranked'] for f in [([x for x in (col['facts'] or []) if cell_text(map_value('order_code', x)) == cell_text(map_value('order_code', m))] or [None])[0]]]"
+              },
+              {
+                "as": "n_mismatch",
+                "expr": "len(col['ranked'])"
+              },
+              {
+                "as": "n_match",
+                "expr": "len([m for m in col['rows'] if cell_text(map_value('check_id', m)) == 'carrier_match'])"
+              },
+              {
+                "as": "mismatch_providers",
+                "expr": "join_text(sorted(set([cell_text(map_value('provider_name', f)) for m in col['ranked'] if cell_text(map_value('check_id', m)) == 'carrier_mismatch' for f in [([x for x in (col['facts'] or []) if cell_text(map_value('order_code', x)) == cell_text(map_value('order_code', m))] or [None])[0]] if cell_text(map_value('provider_name', f)) != ''])), ', ') or 'nhà vận chuyển'"
               },
               {
                 "as": "conclusion_sentence",
-                "expr": "('Kết luận ticket: lệch trạng thái giao hàng — chuyển ' + (col['handoff_pl'] if cell_text(col['handoff_pl']) != '' else 'team dự án (AMS chọn PL trên phiếu)') + ((', team ' + upper_text(cell_text(col['handoff_team'])[:1]) + cell_text(col['handoff_team'])[1:]) if cell_text(col['handoff_team']) != '' else '') + (' kiểm lại cập nhật trạng thái từ nhà vận chuyển và đồng bộ lại' if cell_text(map_value('check_id', col['ranked'][0])) == 'carrier_mismatch' else ' đồng bộ lại trạng thái giao hàng shipment → RSA') + ' (Bước 4 → Bước 5).') if col['has_pl'] == 1 else (('Kết luận ticket: chưa đọc được trạng thái ở nhà vận chuyển — trả Monitor kiểm tay trên trang của nhà vận chuyển rồi phản hồi Requester.' if len([m for m in col['rows'] if cell_text(map_value('check_id', m)) == 'carrier_unreadable']) > 0 else 'Kết luận ticket: chưa đọc được đơn bằng tài khoản của Monitor — trả Monitor kiểm quyền xem đơn rồi chạy lại.') if col['to_monitor'] == 1 else ('Kết luận ticket: Bước 8 — hỏi lại Requester mã đơn Long Châu (23 chữ số) bị lệch trạng thái giao hàng.' if (num(col['n_orders']) or 0) == 0 else ('Kết luận ticket: trạng thái giao hàng RSA khớp nhà vận chuyển — phản hồi người báo kèm trạng thái hiện tại (Bước 8).' if col['to_reply'] == 1 else 'Kết luận ticket: không thấy lệch — phản hồi Requester (Bước 8).')))"
+                "expr": "('*Kết luận:* lệch trạng thái giao hàng ở ' + cell_text(col['n_mismatch']) + '/' + cell_text(len(col['rows'])) + ' đơn ⇒ chuyển ' + (col['handoff_pl'] if cell_text(col['handoff_pl']) != '' else 'team dự án (AMS chọn PL trên phiếu)') + ((', nhờ team ' + upper_text(cell_text(col['handoff_team'])[:1]) + cell_text(col['handoff_team'])[1:]) if cell_text(col['handoff_team']) != '' else ', nhờ') + ((' kiểm lại cập nhật trạng thái từ ' + col['mismatch_providers'] + ' và đồng bộ lại.') if cell_text(map_value('check_id', col['ranked'][0])) == 'carrier_mismatch' else ' đồng bộ lại trạng thái giao hàng shipment → RSA.')) if col['has_pl'] == 1 else (('*Kết luận:* chưa đọc được trạng thái ở nhà vận chuyển ⇒ trả Monitor kiểm tay trên trang của nhà vận chuyển rồi phản hồi Requester.' if len([m for m in col['rows'] if cell_text(map_value('check_id', m)) == 'carrier_unreadable']) > 0 else '*Kết luận:* chưa đọc được đơn bằng tài khoản của Monitor ⇒ trả Monitor kiểm quyền xem đơn rồi chạy lại.') if col['to_monitor'] == 1 else ('*Kết luận:* ticket và ô nhập chưa có mã đơn Long Châu 23 chữ số ⇒ Bước 8, hỏi lại Requester mã đơn bị lệch trạng thái giao hàng.' if (num(col['n_orders']) or 0) == 0 else (('*Kết luận:* trạng thái giao hàng RSA khớp nhà vận chuyển' + ((' ở cả ' + cell_text(len(col['rows'])) + ' đơn') if len(col['rows']) > 1 else '') + ', không cần xử lý.') if col['to_reply'] == 1 else '*Kết luận:* không thấy lệch trạng thái giao hàng ⇒ phản hồi Requester.')))"
               },
               {
                 "as": "match_rows",
@@ -1238,11 +1255,15 @@
               },
               {
                 "as": "ticket_note",
-                "expr": "join_text([x for x in [col['ticket_sentence']] + col['order_lines'] + [col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
+                "expr": "join_text([x for x in [col['conclusion_sentence'], (join_text(['||Đơn||Nhà vận chuyển||Trạng thái RSA||Trạng thái ở hãng||Kết quả||'] + col['order_lines'], '\\n') if len(col['order_lines']) > 0 else ''), join_text(col['mismatch_lines'], '\\n'), ('Các đơn khớp không cần xử lý.' if col['has_pl'] == 1 and col['n_match'] > 0 else ''), col['ticket_sentence']] if cell_text(x) != ''], '\\n\\n')"
               },
               {
                 "as": "evidence_files",
                 "expr": "[f for f in [{'ref': map_value('evidence_ref', col), 'filename': map_value('evidence_filename', col)}] if cell_text(f['ref']) != '']"
+              },
+              {
+                "as": "handoff_skip_narrative",
+                "expr": "True"
               }
             ]
           },
@@ -1277,7 +1298,8 @@
               "confirmed": "${s03c_ticket_text.rows_derived.0.handoff_confirmed?}",
               "reply_result": "${s03c_ticket_text.rows_derived.0.reply_result?}",
               "reply_cause": "${s03c_ticket_text.rows_derived.0.reply_cause?}",
-              "evidence_files": "${s03c_ticket_text.rows_derived.0.evidence_files}"
+              "evidence_files": "${s03c_ticket_text.rows_derived.0.evidence_files}",
+              "skip_narrative": "${s03c_ticket_text.rows_derived.0.handoff_skip_narrative?}"
             },
             "item_key": "${issue_key}:conclusion",
             "item_version": "${s00a_jira_get_issue.updated?}",
@@ -1334,7 +1356,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.6.0"
+    "version": "2.7.0"
   },
   "include_blocks": [
     {
