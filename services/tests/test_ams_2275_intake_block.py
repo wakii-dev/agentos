@@ -136,7 +136,7 @@ def test_inc151_carries_the_block_right_before_s00c():
     import _pack_from_template_blocks as BLOCKS
 
     wf = _wf(_w2())
-    assert wf["version"] == "1.11.6" and "ticket_content" in wf["data_classes"]  # #2332 fields_plan@1.1.0; #2333 required_check@1.1.0  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert wf["version"] == "1.11.7" and "ticket_content" in wf["data_classes"]  # #2332 fields_plan@1.1.0; #2333 required_check@1.1.0  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     ids = [s["id"] for s in wf["definition"]["steps"]]
     assert ids[:4] == ["s00a_jira_get_issue", "s00m_monitor_email", "s00n_order_codes",
                        "s00b_ticket_facts"]                       # #2297: s00n before s00b

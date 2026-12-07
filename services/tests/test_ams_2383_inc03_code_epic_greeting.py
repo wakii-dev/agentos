@@ -48,7 +48,7 @@ TXN = "EW-MOCK-2383-1"
 ACCOUNT = "190312345678901"                     # 15-digit bank account number
 LETTER_TXN = "FT26324ABC12345"                  # bank transaction code with letters
 PACKS = [(path, wf) for path in (W2, W2_OVERLAY) for wf in WORKFLOWS]
-VERSIONS = {"wf_ams_inc_03_1": "2.16.0", "wf_ams_inc_03_2": "2.15.0"}  # #2500; #2489; #2426 (detail re-read, partial); #2420 and #2415 bumped both again; #2367 (code in name)
+VERSIONS = {"wf_ams_inc_03_1": "2.16.1", "wf_ams_inc_03_2": "2.15.1"}  # #2500; #2489; #2426 (detail re-read, partial); #2420 and #2415 bumped both again; #2367 (code in name)
 EPIC = "TADS-18205"
 #: the ticket decisions that hand W1-02 a PL (s06i guard) and that the team comment covers
 PAID = {"wf_ams_inc_03_1": "paid", "wf_ams_inc_03_2": "paid_voucher_used"}

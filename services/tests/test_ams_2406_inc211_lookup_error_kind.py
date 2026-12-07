@@ -316,7 +316,7 @@ def test_the_table_kind_column_and_the_copies_agree():
             | {("404", "", ""): "data"}
     assert tables[0]["rows"] == tables[1]["rows"]
     wf = next(w for w in fin["workflows"] if w["id"] == WF)
-    assert wf["version"] == overlay["workflows"][WF]["version"] == "1.13.0"  # #2535: 1.13.0 (không lỗi ⇒ Support Request); #2518: 1.12.0
+    assert wf["version"] == overlay["workflows"][WF]["version"] == "1.13.1"  # #2535: 1.13.0 (không lỗi ⇒ Support Request); #2518: 1.12.0
     assert any(c.startswith("#2406 (2026-11-27") for c in fin["_comment"])
     assert any(c.startswith("#2406 (2026-11-27") for c in overlay["pack"]["_comment"])
     s05h = fx.steps(fin)["s05h_handoff"]["degrade_when_skipped"]["cases"][0]["reason"]

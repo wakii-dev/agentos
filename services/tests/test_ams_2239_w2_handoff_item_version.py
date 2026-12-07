@@ -32,9 +32,9 @@ KNOWN = {("wf_ams_inc_07_1", "s03d_handoff"), ("wf_ams_inc_14_1", "s03e_handoff"
          ("wf_ams_inc_15_2", "s04e_handoff")}
 # #2451: later bumps (INC-07.1 #2177/#2427, INC-14.1 #2171/#2414, INC-15.1 #2297/#2409,
 # INC-15.2 b179bf5c); pack and overlay must still agree (1.7.1 > CI hand-published 1.7.0)
-VERSIONS = {"wf_ams_inc_07_1": "2.1.5", "wf_ams_inc_14_1": "2.2.1",
-            "wf_ams_inc_15_1": "1.11.6",
-            "wf_ams_inc_15_2": "2.2.8"}
+VERSIONS = {"wf_ams_inc_07_1": "2.1.6", "wf_ams_inc_14_1": "2.2.2",
+            "wf_ams_inc_15_1": "1.11.7",
+            "wf_ams_inc_15_2": "2.2.9"}
 
 
 def _finished_steps() -> dict[str, dict[str, dict]]:

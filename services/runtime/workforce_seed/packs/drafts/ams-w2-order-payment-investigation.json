@@ -2934,6 +2934,10 @@
               "s03b_conclusion"
             ],
             "id": "s03e_ticket_text",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
             "skill_ref": {
               "skill_id": "column_derive",
               "version": "1.0.1"
@@ -2946,6 +2950,9 @@
               "s03e_ticket_text"
             ],
             "id": "s03f_evidence",
+            "params": {
+              "columns": "TODO_AUTHOR"
+            },
             "skill_ref": {
               "skill_id": "table_evidence_image",
               "version": "1.0.0"

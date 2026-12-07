@@ -205,8 +205,17 @@
       "wf_ams_sr_02_1": [
         "fptshop"
       ],
+      "wf_ams_sr_02_1_vac": [
+        "long_chau"
+      ],
+      "wf_ams_sr_02_2_vac": [
+        "long_chau"
+      ],
       "wf_ams_sr_03_1": [
         "long_chau"
+      ],
+      "wf_ams_sr_20_1": [
+        "fptshop"
       ],
       "wf_ams_sr_22_1": [
         "long_chau"
@@ -228,15 +237,6 @@
       ],
       "wf_ams_sr_24_1": [
         "long_chau"
-      ],
-      "wf_ams_sr_02_1_vac": [
-        "long_chau"
-      ],
-      "wf_ams_sr_02_2_vac": [
-        "long_chau"
-      ],
-      "wf_ams_sr_20_1": [
-        "fptshop"
       ]
     }
   },
@@ -2163,9 +2163,6 @@
       "version": "1.0.0"
     },
     {
-      "name": "ams_vac_employee_steps",
-      "version": "1.0.1",
-      "description": "Nhãn bước của nhân viên trên đơn tiêm chủng Long Châu (RSA VAC employees[].step), spec SR-02.1 #2086. Tên chờ AMS xác nhận; mỗi nhãn kèm «(bước n)» để AMS đối chiếu. Nguồn: số + mô tả theo OrderStepEnum (vaccine/vaccine-reward-point/vaccine-reward-point-rule src/FRT.VaccineRewardPointRule.Domain.Shared/Enums/OrderStepEnum.cs:5-42); RSA VAC vaccine/vaccine-rsa-v2-service dùng cùng tên thành viên: EmployeeCreate, EmployeeConfirmAndCollectMoney, EmployeeCancel (getStep4, libs/modules/src/modules/orders/services/orders-family-package.service.ts:1772 — là thao tác hủy, KHÔNG có nghĩa đơn đã hủy: gặp cả trên đơn đã hoàn tất), EmployeeUpdateOrderDeposit, EmployeeCancelDeposit, EmployeePushOrder (updateStep12) (print-center/services/printCenter.service.ts:1315-1323, deposit-cancel/services/depositCancel.service.ts:563). Bước ngoài bảng ⇒ 'bước n', không đoán.",
       "columns": [
         {
           "name": "step",
@@ -2176,32 +2173,35 @@
           "type": "string"
         }
       ],
+      "description": "Nhãn bước của nhân viên trên đơn tiêm chủng Long Châu (RSA VAC employees[].step), spec SR-02.1 #2086. Tên chờ AMS xác nhận; mỗi nhãn kèm «(bước n)» để AMS đối chiếu. Nguồn: số + mô tả theo OrderStepEnum (vaccine/vaccine-reward-point/vaccine-reward-point-rule src/FRT.VaccineRewardPointRule.Domain.Shared/Enums/OrderStepEnum.cs:5-42); RSA VAC vaccine/vaccine-rsa-v2-service dùng cùng tên thành viên: EmployeeCreate, EmployeeConfirmAndCollectMoney, EmployeeCancel (getStep4, libs/modules/src/modules/orders/services/orders-family-package.service.ts:1772 — là thao tác hủy, KHÔNG có nghĩa đơn đã hủy: gặp cả trên đơn đã hoàn tất), EmployeeUpdateOrderDeposit, EmployeeCancelDeposit, EmployeePushOrder (updateStep12) (print-center/services/printCenter.service.ts:1315-1323, deposit-cancel/services/depositCancel.service.ts:563). Bước ngoài bảng ⇒ 'bước n', không đoán.",
+      "name": "ams_vac_employee_steps",
       "rows": [
         {
-          "step": "1",
-          "label": "Tạo đơn (bước 1)"
+          "label": "Tạo đơn (bước 1)",
+          "step": "1"
         },
         {
-          "step": "2",
-          "label": "Hoàn tất đơn (bước 2)"
+          "label": "Hoàn tất đơn (bước 2)",
+          "step": "2"
         },
         {
-          "step": "4",
-          "label": "Thao tác hủy (bước 4)"
+          "label": "Thao tác hủy (bước 4)",
+          "step": "4"
         },
         {
-          "step": "5",
-          "label": "Thu tiền đặt cọc (bước 5)"
+          "label": "Thu tiền đặt cọc (bước 5)",
+          "step": "5"
         },
         {
-          "step": "10",
-          "label": "Hủy cọc (bước 10)"
+          "label": "Hủy cọc (bước 10)",
+          "step": "10"
         },
         {
-          "step": "12",
-          "label": "Đẩy đơn (bước 12)"
+          "label": "Đẩy đơn (bước 12)",
+          "step": "12"
         }
-      ]
+      ],
+      "version": "1.0.1"
     },
     {
       "columns": [
@@ -4481,70 +4481,70 @@
           "sub_status": ""
         },
         {
+          "phase": "progress",
           "source": "lcd",
           "status": "PROCESSING",
-          "sub_status": "",
-          "phase": "progress"
+          "sub_status": ""
         },
         {
+          "phase": "progress",
           "source": "lcd",
           "status": "PICKING",
-          "sub_status": "",
-          "phase": "progress"
+          "sub_status": ""
         },
         {
+          "phase": "progress",
           "source": "lcd",
           "status": "INDELIVERY",
-          "sub_status": "",
-          "phase": "progress"
+          "sub_status": ""
         },
         {
+          "phase": "progress",
           "source": "lcd",
           "status": "ATHOME",
-          "sub_status": "",
-          "phase": "progress"
+          "sub_status": ""
         },
         {
+          "phase": "progress",
           "source": "lcd",
           "status": "REDELIVERY",
-          "sub_status": "",
-          "phase": "progress"
+          "sub_status": ""
         },
         {
+          "phase": "progress",
           "source": "lcd",
           "status": "ATRECEIVERSHOP",
-          "sub_status": "",
-          "phase": "progress"
+          "sub_status": ""
         },
         {
+          "phase": "delivered",
           "source": "lcd",
           "status": "DELIVERED",
-          "sub_status": "",
-          "phase": "delivered"
+          "sub_status": ""
         },
         {
+          "phase": "delivered",
           "source": "lcd",
           "status": "COMPLETED",
-          "sub_status": "",
-          "phase": "delivered"
+          "sub_status": ""
         },
         {
+          "phase": "canceled",
           "source": "lcd",
           "status": "CANCELLED",
-          "sub_status": "",
-          "phase": "canceled"
+          "sub_status": ""
         },
         {
+          "phase": "return",
           "source": "lcd",
           "status": "FAILED",
-          "sub_status": "",
-          "phase": "return"
+          "sub_status": ""
         },
         {
+          "phase": "return",
           "source": "lcd",
           "status": "RETURN",
-          "sub_status": "",
-          "phase": "return"
+          "sub_status": ""
         }
       ],
       "version": "1.1.0"
@@ -4659,6 +4659,33 @@
           {
             "advanced": true,
             "handoff_only": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "Hình thức thanh toán",
             "name": "payment_method",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4740,8 +4767,8 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã voucher",
-            "name": "voucher_code",
+            "label": "Monitor (AMS)",
+            "name": "monitor",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -4803,7 +4830,7 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã KH còn lại",
+            "label": "Mã KH còn lại (mã cần gỡ mã TCQG)",
             "name": "customer_code_other",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
@@ -4812,8 +4839,17 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã TCQG",
+            "label": "Mã TCQG cần chuyển",
             "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -4875,15 +4911,6 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Thông tin mũi tiêm cần cập nhật",
-            "name": "dose_info",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
             "label": "Mã mũi tiêm cần xoá",
             "name": "dose_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -4920,29 +4947,11 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Thông tin shop từ KSNH",
-            "name": "shop_info",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "object"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
             "label": "Giá trị shop đã mã hoá (DSMS)",
             "name": "shop_value",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "object"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã kết nối kho",
-            "name": "connector_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
           },
           {
             "advanced": true,
@@ -5012,15 +5021,6 @@
             "handoff_only": true,
             "label": "Vai trò trong project Jira (vd: Users, Developers)",
             "name": "jira_role",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Người Monitor (tài khoản Jira)",
-            "name": "monitor",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -7419,8 +7419,12 @@
                 {
                   "asks": "${s06e_order_lines.rows_derived.*.requester_ask?}",
                   "bad_codes_text": "${s00b_ticket_facts.rows_derived.0.bad_codes_text?}",
-                  "codes_text": "${s00b_ticket_facts.rows_derived.0.codes_text?}",
                   "codes_phrase": "${s00b_ticket_facts.rows_derived.0.codes_phrase?}",
+                  "codes_text": "${s00b_ticket_facts.rows_derived.0.codes_text?}",
+                  "concluded_checks": [
+                    "paid",
+                    "not_paid"
+                  ],
                   "decision": "${s06c_ticket_decision.decisions.0.check_id?}",
                   "decision_key": "${s06c_ticket_decision.decisions.0.conclusion_key?}",
                   "decision_reason": "${s06c_ticket_decision.decisions.0.reason?}",
@@ -7438,14 +7442,10 @@
                   "requester_lines": "${s06e_order_lines.rows_derived.*.requester_line?}",
                   "sys_note": "${s04i_order_facts.rows_derived.0.sys_note?}",
                   "unconfirmed_text": "${s04i_order_facts.rows_derived.0.unconfirmed_text?}",
-                  "unusable_text": "${s02e_image_rows.rows_derived.0.unusable_text?}",
-                  "concluded_checks": [
-                    "paid",
-                    "not_paid"
-                  ],
                   "unpaid_checks": [
                     "not_paid"
-                  ]
+                  ],
+                  "unusable_text": "${s02e_image_rows.rows_derived.0.unusable_text?}"
                 }
               ]
             },
@@ -7614,8 +7614,8 @@
             "depends_on": [
               "s06f_ticket_text"
             ],
-            "id": "s06f2_w102_rows",
             "guard": "s06c_ticket_decision.decisions.0.check_id in ['paid', 'not_paid', 'mixed', 'partial']",
+            "id": "s06f2_w102_rows",
             "inputs": {
               "rows": "${s06f_ticket_text.rows_derived}"
             },
@@ -7790,23 +7790,23 @@
               "cases": [
                 {
                   "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
-                  "when": "s06c_ticket_decision.decisions.0.check_id == 'text_too_long'",
-                  "review": "text_too_long"
+                  "review": "text_too_long",
+                  "when": "s06c_ticket_decision.decisions.0.check_id == 'text_too_long'"
                 },
                 {
                   "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
-                  "when": "s06c_ticket_decision.decisions.0.check_id == 'too_many_codes'",
-                  "review": "too_many_codes"
+                  "review": "too_many_codes",
+                  "when": "s06c_ticket_decision.decisions.0.check_id == 'too_many_codes'"
                 },
                 {
                   "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
-                  "when": "s06c_ticket_decision.decisions.0.check_id == 'no_image'",
-                  "review": "no_image"
+                  "review": "no_image",
+                  "when": "s06c_ticket_decision.decisions.0.check_id == 'no_image'"
                 },
                 {
                   "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
-                  "when": "s06c_ticket_decision.decisions.0.check_id == 'too_many_images'",
-                  "review": "too_many_images"
+                  "review": "too_many_images",
+                  "when": "s06c_ticket_decision.decisions.0.check_id == 'too_many_images'"
                 },
                 {
                   "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
@@ -7814,23 +7814,23 @@
                 },
                 {
                   "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
-                  "when": "s06c_ticket_decision.decisions.0.check_id == 'lookup_error'",
-                  "review": "lookup_error"
+                  "review": "lookup_error",
+                  "when": "s06c_ticket_decision.decisions.0.check_id == 'lookup_error'"
                 },
                 {
                   "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
-                  "when": "s06c_ticket_decision.decisions.0.check_id == 'fetch_failed'",
-                  "review": "fetch_failed"
+                  "review": "fetch_failed",
+                  "when": "s06c_ticket_decision.decisions.0.check_id == 'fetch_failed'"
                 },
                 {
                   "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
-                  "when": "s06c_ticket_decision.decisions.0.check_id == 'read_unconfirmed'",
-                  "review": "read_unconfirmed"
+                  "review": "read_unconfirmed",
+                  "when": "s06c_ticket_decision.decisions.0.check_id == 'read_unconfirmed'"
                 },
                 {
                   "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
-                  "when": "s06c_ticket_decision.decisions.0.check_id == 'no_result'",
-                  "review": "no_result"
+                  "review": "no_result",
+                  "when": "s06c_ticket_decision.decisions.0.check_id == 'no_result'"
                 }
               ],
               "reason": "Chưa có kết luận cấp ticket — AMS kiểm tra ticket rồi chạy lại.",
@@ -7905,7 +7905,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.16.0"
+      "version": "2.16.1"
     },
     {
       "data_classes": [
@@ -8012,6 +8012,24 @@
           {
             "advanced": true,
             "handoff_only": true,
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "Hình thức thanh toán",
             "name": "payment_method",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -8093,6 +8111,15 @@
           {
             "advanced": true,
             "handoff_only": true,
+            "label": "Monitor (AMS)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "SĐT khách hàng",
             "name": "customer_phone",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -8147,7 +8174,7 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã KH còn lại",
+            "label": "Mã KH còn lại (mã cần gỡ mã TCQG)",
             "name": "customer_code_other",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
@@ -8156,8 +8183,17 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã TCQG",
+            "label": "Mã TCQG cần chuyển",
             "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -8219,15 +8255,6 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Thông tin mũi tiêm cần cập nhật",
-            "name": "dose_info",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
             "label": "Mã mũi tiêm cần xoá",
             "name": "dose_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -8264,29 +8291,11 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Thông tin shop từ KSNH",
-            "name": "shop_info",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "object"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
             "label": "Giá trị shop đã mã hoá (DSMS)",
             "name": "shop_value",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "object"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã kết nối kho",
-            "name": "connector_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
           },
           {
             "advanced": true,
@@ -8356,15 +8365,6 @@
             "handoff_only": true,
             "label": "Vai trò trong project Jira (vd: Users, Developers)",
             "name": "jira_role",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Người Monitor (tài khoản Jira)",
-            "name": "monitor",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -11067,8 +11067,13 @@
                 {
                   "asks": "${s06e_order_lines.rows_derived.*.requester_ask?}",
                   "bad_codes_text": "${s00b_ticket_facts.rows_derived.0.bad_codes_text?}",
-                  "codes_text": "${s00b_ticket_facts.rows_derived.0.codes_text?}",
                   "codes_phrase": "${s00b_ticket_facts.rows_derived.0.codes_phrase?}",
+                  "codes_text": "${s00b_ticket_facts.rows_derived.0.codes_text?}",
+                  "concluded_checks": [
+                    "paid_voucher_used",
+                    "paid_voucher_unused",
+                    "not_paid"
+                  ],
                   "decision": "${s06c_ticket_decision.decisions.0.check_id?}",
                   "decision_key": "${s06c_ticket_decision.decisions.0.conclusion_key?}",
                   "decision_reason": "${s06c_ticket_decision.decisions.0.reason?}",
@@ -11085,17 +11090,12 @@
                   "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
                   "requester_lines": "${s06e_order_lines.rows_derived.*.requester_line?}",
                   "sys_note": "${s04i_order_facts.rows_derived.0.sys_note?}",
-                  "vouchers": "${s05b_voucher_facts.rows_derived.0.serial_rows?}",
                   "unconfirmed_text": "${s04i_order_facts.rows_derived.0.unconfirmed_text?}",
-                  "unusable_text": "${s02e_image_rows.rows_derived.0.unusable_text?}",
-                  "concluded_checks": [
-                    "paid_voucher_used",
-                    "paid_voucher_unused",
-                    "not_paid"
-                  ],
                   "unpaid_checks": [
                     "not_paid"
-                  ]
+                  ],
+                  "unusable_text": "${s02e_image_rows.rows_derived.0.unusable_text?}",
+                  "vouchers": "${s05b_voucher_facts.rows_derived.0.serial_rows?}"
                 }
               ]
             },
@@ -11264,8 +11264,8 @@
             "depends_on": [
               "s06f_ticket_text"
             ],
-            "id": "s06f2_w102_rows",
             "guard": "s06c_ticket_decision.decisions.0.check_id in ['paid_voucher_used', 'not_paid', 'paid_voucher_unused', 'mixed', 'partial']",
+            "id": "s06f2_w102_rows",
             "inputs": {
               "rows": "${s06f_ticket_text.rows_derived}"
             },
@@ -11447,23 +11447,23 @@
               "cases": [
                 {
                   "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
-                  "when": "s06c_ticket_decision.decisions.0.check_id == 'text_too_long'",
-                  "review": "text_too_long"
+                  "review": "text_too_long",
+                  "when": "s06c_ticket_decision.decisions.0.check_id == 'text_too_long'"
                 },
                 {
                   "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
-                  "when": "s06c_ticket_decision.decisions.0.check_id == 'too_many_codes'",
-                  "review": "too_many_codes"
+                  "review": "too_many_codes",
+                  "when": "s06c_ticket_decision.decisions.0.check_id == 'too_many_codes'"
                 },
                 {
                   "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
-                  "when": "s06c_ticket_decision.decisions.0.check_id == 'no_image'",
-                  "review": "no_image"
+                  "review": "no_image",
+                  "when": "s06c_ticket_decision.decisions.0.check_id == 'no_image'"
                 },
                 {
                   "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
-                  "when": "s06c_ticket_decision.decisions.0.check_id == 'too_many_images'",
-                  "review": "too_many_images"
+                  "review": "too_many_images",
+                  "when": "s06c_ticket_decision.decisions.0.check_id == 'too_many_images'"
                 },
                 {
                   "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
@@ -11471,28 +11471,28 @@
                 },
                 {
                   "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
-                  "when": "s06c_ticket_decision.decisions.0.check_id == 'lookup_error'",
-                  "review": "lookup_error"
+                  "review": "lookup_error",
+                  "when": "s06c_ticket_decision.decisions.0.check_id == 'lookup_error'"
                 },
                 {
                   "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
-                  "when": "s06c_ticket_decision.decisions.0.check_id == 'fetch_failed'",
-                  "review": "fetch_failed"
+                  "review": "fetch_failed",
+                  "when": "s06c_ticket_decision.decisions.0.check_id == 'fetch_failed'"
                 },
                 {
                   "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
-                  "when": "s06c_ticket_decision.decisions.0.check_id == 'read_unconfirmed'",
-                  "review": "read_unconfirmed"
+                  "review": "read_unconfirmed",
+                  "when": "s06c_ticket_decision.decisions.0.check_id == 'read_unconfirmed'"
                 },
                 {
                   "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
-                  "when": "s06c_ticket_decision.decisions.0.check_id == 'no_voucher'",
-                  "review": "no_voucher"
+                  "review": "no_voucher",
+                  "when": "s06c_ticket_decision.decisions.0.check_id == 'no_voucher'"
                 },
                 {
                   "reason": "${s06f_ticket_text.rows_derived.0.review_reason}",
-                  "when": "s06c_ticket_decision.decisions.0.check_id == 'no_result'",
-                  "review": "no_result"
+                  "review": "no_result",
+                  "when": "s06c_ticket_decision.decisions.0.check_id == 'no_result'"
                 }
               ],
               "reason": "Chưa có kết luận cấp ticket — AMS kiểm tra ticket rồi chạy lại.",
@@ -11559,7 +11559,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.15.0"
+      "version": "2.15.1"
     },
     {
       "data_classes": [
@@ -11639,6 +11639,29 @@
             "x-agentos-pattern-reason": "Mỗi mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
           },
           {
+            "label": "Monitor (AMS)",
+            "name": "monitor",
+            "note": "Bắt buộc: chọn Monitor trong danh sách đội AMS (bảng ams_monitors). Mọi tra cứu aegis của lượt đứng tên Monitor này (phiên SSO theo email tài khoản Jira của họ); kết luận chuyển WF-W1-02 với Monitor này để ghi lên ticket, thay Monitor cũ của ticket.",
+            "pattern": "^[A-Za-z0-9._-]{2,64}$",
+            "required": true,
+            "type": "string",
+            "x-agentos-options-from": {
+              "label": "label",
+              "table": "ams_monitors",
+              "value": "username"
+            },
+            "x-agentos-pattern-reason": "Chọn Monitor AMS trong danh sách (username Jira trong bảng ams_monitors): người này đứng tên mọi tra cứu aegis của lượt và thay Monitor cũ trên ticket."
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
             "label": "PL (AMS chọn tay)",
             "name": "pl",
             "note": "Tuỳ chọn: PL AMS muốn chuyển, thắng PL tra từ bảng kết luận.",
@@ -11646,6 +11669,24 @@
             "required": false,
             "type": "string",
             "x-agentos-pattern-reason": "Chỉ nhập mã PL ngắn, không dấu, tối đa 25 ký tự (ví dụ PL2.2, PL1.1, ICT1); để trống để em tự lấy PL theo kết luận."
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
           },
           {
             "advanced": true,
@@ -11765,29 +11806,6 @@
             "type": "date"
           },
           {
-            "label": "Monitor (AMS)",
-            "name": "monitor",
-            "note": "Bắt buộc: chọn Monitor trong danh sách đội AMS (bảng ams_monitors). Mọi tra cứu aegis của lượt đứng tên Monitor này (phiên SSO theo email tài khoản Jira của họ); kết luận chuyển WF-W1-02 với Monitor này để ghi lên ticket, thay Monitor cũ của ticket.",
-            "pattern": "^[A-Za-z0-9._-]{2,64}$",
-            "required": true,
-            "type": "string",
-            "x-agentos-options-from": {
-              "label": "label",
-              "table": "ams_monitors",
-              "value": "username"
-            },
-            "x-agentos-pattern-reason": "Chọn Monitor AMS trong danh sách (username Jira trong bảng ams_monitors): người này đứng tên mọi tra cứu aegis của lượt và thay Monitor cũ trên ticket."
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã voucher",
-            "name": "voucher_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
             "advanced": true,
             "handoff_only": true,
             "label": "Mã sản phẩm",
@@ -11808,7 +11826,7 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã KH còn lại",
+            "label": "Mã KH còn lại (mã cần gỡ mã TCQG)",
             "name": "customer_code_other",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
@@ -11817,8 +11835,17 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã TCQG",
+            "label": "Mã TCQG cần chuyển",
             "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -11880,15 +11907,6 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Thông tin mũi tiêm cần cập nhật",
-            "name": "dose_info",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
             "label": "Mã mũi tiêm cần xoá",
             "name": "dose_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -11925,29 +11943,11 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Thông tin shop từ KSNH",
-            "name": "shop_info",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "object"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
             "label": "Giá trị shop đã mã hoá (DSMS)",
             "name": "shop_value",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "object"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã kết nối kho",
-            "name": "connector_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
           },
           {
             "advanced": true,
@@ -12676,32 +12676,13 @@
             "inputs": {
               "rows": [
                 {
-                  "issue_key": "${issue_key}",
-                  "issue_type": "${s00a_jira_get_issue.issuetype?}",
-                  "mapped": "${s03b_conclusion.rows_mapped?}",
-                  "n_orders": "${s00b_ticket_facts.rows_derived.0.n_orders}",
-                  "n_dropped": "${s00b_ticket_facts.rows_derived.0.n_dropped}",
-                  "voucher_codes": "${s00b_ticket_facts.rows_derived.0.voucher_codes}",
-                  "facts": "${s02b_exchange_facts.rows_derived.0.facts?}",
-                  "incident": "${s02b_exchange_facts.rows_derived.0.incident?}",
-                  "n_voucher_orders": "${s02b_exchange_facts.rows_derived.0.n_voucher_orders?}",
-                  "pl_rank": [
-                    "pl_pl2_2",
-                    "pl_pl1"
-                  ],
-                  "pl_in": "${pl?}",
-                  "evidence_ref": "${s02d_exchange_evidence.report.ref?}",
-                  "evidence_filename": "voucher-evidence-${run_id}.png",
-                  "team_by_pl": {
-                    "PL2.2": "loyalty"
-                  },
-                  "team_names": {
-                    "loyalty": "Loyalty"
-                  },
                   "ask_by_conclusion": {
-                    "pl_pl2_2": "clear voucher + hoàn điểm cho đơn có voucher đang treo",
-                    "pl_pl1": "kiểm tra voucher đổi điểm đã dùng của đơn"
+                    "pl_pl1": "kiểm tra voucher đổi điểm đã dùng của đơn",
+                    "pl_pl2_2": "clear voucher + hoàn điểm cho đơn có voucher đang treo"
                   },
+                  "evidence_filename": "voucher-evidence-${run_id}.png",
+                  "evidence_ref": "${s02d_exchange_evidence.report.ref?}",
+                  "facts": "${s02b_exchange_facts.rows_derived.0.facts?}",
                   "group_labels": [
                     [
                       "pl_pl2_2",
@@ -12727,7 +12708,26 @@
                       "order_read_failed",
                       "Chưa đọc được đơn"
                     ]
-                  ]
+                  ],
+                  "incident": "${s02b_exchange_facts.rows_derived.0.incident?}",
+                  "issue_key": "${issue_key}",
+                  "issue_type": "${s00a_jira_get_issue.issuetype?}",
+                  "mapped": "${s03b_conclusion.rows_mapped?}",
+                  "n_dropped": "${s00b_ticket_facts.rows_derived.0.n_dropped}",
+                  "n_orders": "${s00b_ticket_facts.rows_derived.0.n_orders}",
+                  "n_voucher_orders": "${s02b_exchange_facts.rows_derived.0.n_voucher_orders?}",
+                  "pl_in": "${pl?}",
+                  "pl_rank": [
+                    "pl_pl2_2",
+                    "pl_pl1"
+                  ],
+                  "team_by_pl": {
+                    "PL2.2": "loyalty"
+                  },
+                  "team_names": {
+                    "loyalty": "Loyalty"
+                  },
+                  "voucher_codes": "${s00b_ticket_facts.rows_derived.0.voucher_codes}"
                 }
               ]
             },
@@ -12865,7 +12865,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.5"
+      "version": "2.1.6"
     },
     {
       "data_classes": [
@@ -12955,6 +12955,33 @@
           {
             "advanced": true,
             "handoff_only": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "Hình thức thanh toán",
             "name": "payment_method",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -13036,8 +13063,8 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã voucher",
-            "name": "voucher_code",
+            "label": "Monitor (AMS)",
+            "name": "monitor",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -13099,7 +13126,7 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã KH còn lại",
+            "label": "Mã KH còn lại (mã cần gỡ mã TCQG)",
             "name": "customer_code_other",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
@@ -13108,8 +13135,17 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã TCQG",
+            "label": "Mã TCQG cần chuyển",
             "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -13171,15 +13207,6 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Thông tin mũi tiêm cần cập nhật",
-            "name": "dose_info",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
             "label": "Mã mũi tiêm cần xoá",
             "name": "dose_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -13216,20 +13243,11 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Thông tin shop từ KSNH",
-            "name": "shop_info",
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "object"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã kết nối kho",
-            "name": "connector_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
           },
           {
             "advanced": true,
@@ -13299,15 +13317,6 @@
             "handoff_only": true,
             "label": "Vai trò trong project Jira (vd: Users, Developers)",
             "name": "jira_role",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Người Monitor (tài khoản Jira)",
-            "name": "monitor",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -14750,11 +14759,11 @@
               "rows": [
                 {
                   "note_lines": "${s03d_order_lines.rows_derived.*.note_line}",
+                  "note_reasons": "${s03d_order_lines.rows_derived.*.note_reason?}",
                   "reply_causes": "${s03d_order_lines.rows_derived.*.reply_cause_line?}",
                   "reply_results": "${s03d_order_lines.rows_derived.*.reply_result_line?}",
                   "title_parts": "${s03d_order_lines.rows_derived.*.title_part}",
-                  "title_parts_order": "${s03d_order_lines.rows_derived.*.title_part_order}",
-                  "note_reasons": "${s03d_order_lines.rows_derived.*.note_reason?}"
+                  "title_parts_order": "${s03d_order_lines.rows_derived.*.title_part_order}"
                 }
               ]
             },
@@ -14978,7 +14987,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.11.0"
+      "version": "1.11.1"
     },
     {
       "data_classes": [
@@ -15080,6 +15089,33 @@
           {
             "advanced": true,
             "handoff_only": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "Hình thức thanh toán",
             "name": "payment_method",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -15161,8 +15197,8 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã voucher",
-            "name": "voucher_code",
+            "label": "Monitor (AMS)",
+            "name": "monitor",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -15188,7 +15224,7 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã KH còn lại",
+            "label": "Mã KH còn lại (mã cần gỡ mã TCQG)",
             "name": "customer_code_other",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
@@ -15197,8 +15233,17 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã TCQG",
+            "label": "Mã TCQG cần chuyển",
             "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -15260,15 +15305,6 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Thông tin mũi tiêm cần cập nhật",
-            "name": "dose_info",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
             "label": "Mã mũi tiêm cần xoá",
             "name": "dose_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -15305,20 +15341,11 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Thông tin shop từ KSNH",
-            "name": "shop_info",
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "object"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã kết nối kho",
-            "name": "connector_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
           },
           {
             "advanced": true,
@@ -15388,15 +15415,6 @@
             "handoff_only": true,
             "label": "Vai trò trong project Jira (vd: Users, Developers)",
             "name": "jira_role",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Người Monitor (tài khoản Jira)",
-            "name": "monitor",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -15626,7 +15644,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.7"
+      "version": "1.1.8"
     },
     {
       "data_classes": [
@@ -15803,8 +15821,8 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã voucher",
-            "name": "voucher_code",
+            "label": "Monitor (AMS)",
+            "name": "monitor",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -15866,7 +15884,7 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã KH còn lại",
+            "label": "Mã KH còn lại (mã cần gỡ mã TCQG)",
             "name": "customer_code_other",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
@@ -15875,8 +15893,17 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã TCQG",
+            "label": "Mã TCQG cần chuyển",
             "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -15938,15 +15965,6 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Thông tin mũi tiêm cần cập nhật",
-            "name": "dose_info",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
             "label": "Mã mũi tiêm cần xoá",
             "name": "dose_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -15983,20 +16001,11 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Thông tin shop từ KSNH",
-            "name": "shop_info",
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "object"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã kết nối kho",
-            "name": "connector_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
           },
           {
             "advanced": true,
@@ -16069,15 +16078,6 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Người Monitor (tài khoản Jira)",
-            "name": "monitor",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
           }
         ],
         "mcp_server_strategies": {
@@ -16129,10 +16129,10 @@
             "labels": {
               "deposited_text": "Đã trả",
               "order_code": "Mã đơn",
+              "payment_methods_text": "Phương thức thanh toán",
               "status_text": "Trạng thái đơn",
               "ticket_code": "Mã phiếu khám",
               "total_bill_text": "Tổng tiền đơn",
-              "payment_methods_text": "Phương thức thanh toán",
               "total_matches_paid": "Tổng tiền bằng số đã trả?"
             },
             "step": "s01b_order_facts"
@@ -16458,11 +16458,11 @@
                   "pay_real": "${s02a_get_payment_history.items.0.totalRealAmount?}",
                   "pay_total": "${s02a_get_payment_history.items.0.total?}",
                   "payment_code": "${s01b_order_facts.rows_derived.0.payment_code}",
+                  "project": "${project_key}",
                   "remaining_payment": "${s02a_get_payment_history.items.0.remainingAmount?}",
                   "remaining_rsa": "${s01b_order_facts.rows_derived.0.remaining_rsa?}",
                   "remaining_rsa_text": "${s01b_order_facts.rows_derived.0.remaining_rsa_text}",
                   "ticket_code": "${s00b_ticket_facts.rows_derived.0.ticket_code}",
-                  "project": "${project_key}",
                   "use_case": "INC-11.1"
                 }
               ]
@@ -16719,17 +16719,17 @@
             "inputs": {
               "rows": [
                 {
-                  "order_code": "${s01b_order_facts.rows_derived.0.order_code}",
-                  "ticket_code": "${s01b_order_facts.rows_derived.0.ticket_code}",
-                  "status_text": "${s01b_order_facts.rows_derived.0.status_text}",
-                  "payment_methods_text": "${s01b_order_facts.rows_derived.0.payment_methods_text}",
                   "deposited_text": "${s01b_order_facts.rows_derived.0.deposited_text}",
-                  "total_bill_text": "${s01b_order_facts.rows_derived.0.total_bill_text}",
-                  "total_matches_paid": "${s01b_order_facts.rows_derived.0.total_matches_paid}",
                   "is_payment_text": "${s02b_payment_facts.rows_derived.0.is_payment_text}",
-                  "payment_code": "${s02b_payment_facts.rows_derived.0.payment_code}",
                   "money_text": "${s02b_payment_facts.rows_derived.0.money_text}",
-                  "reason": "${s03a_detect.decisions.0.reason}"
+                  "order_code": "${s01b_order_facts.rows_derived.0.order_code}",
+                  "payment_code": "${s02b_payment_facts.rows_derived.0.payment_code}",
+                  "payment_methods_text": "${s01b_order_facts.rows_derived.0.payment_methods_text}",
+                  "reason": "${s03a_detect.decisions.0.reason}",
+                  "status_text": "${s01b_order_facts.rows_derived.0.status_text}",
+                  "ticket_code": "${s01b_order_facts.rows_derived.0.ticket_code}",
+                  "total_bill_text": "${s01b_order_facts.rows_derived.0.total_bill_text}",
+                  "total_matches_paid": "${s01b_order_facts.rows_derived.0.total_matches_paid}"
                 }
               ]
             },
@@ -16914,7 +16914,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.1"
+      "version": "2.1.2"
     },
     {
       "data_classes": [
@@ -16995,6 +16995,24 @@
             "label": "PL do AMS kết luận",
             "name": "pl",
             "note": "PL lấy theo kết luận ở bảng ams_w2_conclusions (isPayment = true ⇒ PL1.1, team Payment); chỉ khai khi AMS muốn dùng PL khác cho kết luận đó. Kết luận Bước 8 không chuyển PL.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
           },
@@ -17082,6 +17100,15 @@
           {
             "advanced": true,
             "handoff_only": true,
+            "label": "Monitor (AMS)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "SĐT khách hàng",
             "name": "customer_phone",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -17136,7 +17163,7 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã KH còn lại",
+            "label": "Mã KH còn lại (mã cần gỡ mã TCQG)",
             "name": "customer_code_other",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
@@ -17145,8 +17172,17 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã TCQG",
+            "label": "Mã TCQG cần chuyển",
             "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -17208,15 +17244,6 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Thông tin mũi tiêm cần cập nhật",
-            "name": "dose_info",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
             "label": "Mã mũi tiêm cần xoá",
             "name": "dose_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -17253,20 +17280,11 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Thông tin shop từ KSNH",
-            "name": "shop_info",
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "object"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã kết nối kho",
-            "name": "connector_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
           },
           {
             "advanced": true,
@@ -17336,15 +17354,6 @@
             "handoff_only": true,
             "label": "Vai trò trong project Jira (vd: Users, Developers)",
             "name": "jira_role",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Người Monitor (tài khoản Jira)",
-            "name": "monitor",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -17441,6 +17450,7 @@
             "inputs": {
               "rows": [
                 {
+                  "agent_comment_times": "${s00r_required_agent_comments.rows}",
                   "attachments": "${s00a_jira_get_issue.attachments?}",
                   "comments": "${s00a_jira_get_issue.comments?}",
                   "description": "${s00a_jira_get_issue.description?}",
@@ -17449,8 +17459,7 @@
                   },
                   "required": "${table.ams_required_fields}",
                   "summary": "${s00a_jira_get_issue.summary?}",
-                  "use_case": "INC-14.1",
-                  "agent_comment_times": "${s00r_required_agent_comments.rows}"
+                  "use_case": "INC-14.1"
                 }
               ]
             },
@@ -17470,14 +17479,14 @@
             "inputs": {
               "rows": [
                 {
-                  "key": "${s00r_required.rows_derived.0.key}",
-                  "req_rules": "${s00r_required.rows_derived.0.rules}",
                   "attachments": "${s00a_jira_get_issue.attachments?}",
+                  "issue_key": "${issue_key}",
+                  "key": "${s00r_required.rows_derived.0.key}",
                   "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
-                  "ticket_error": "${s00a_jira_get_issue.tool_error?}",
-                  "typed": "${order_code?}",
+                  "req_rules": "${s00r_required.rows_derived.0.rules}",
                   "text": "${s00r_required.rows_derived.0.text}",
-                  "issue_key": "${issue_key}"
+                  "ticket_error": "${s00a_jira_get_issue.tool_error?}",
+                  "typed": "${order_code?}"
                 }
               ]
             },
@@ -17615,11 +17624,11 @@
               "s00b_ticket_facts"
             ],
             "for_each": {
-              "over": "${s00b_ticket_facts.rows_derived.0.lookup}",
+              "actor_from": "${lookup.monitor_email}",
               "as": "lookup",
               "max_items": 1,
-              "actor_from": "${lookup.monitor_email}",
-              "on_item_error": "continue"
+              "on_item_error": "continue",
+              "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
             },
             "id": "s01a_get_order_history",
             "params": {
@@ -17637,20 +17646,20 @@
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 1",
-                  "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error}) nên chưa biết Monitor và thông tin ticket — chưa tra đơn, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại."
+                  "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error}) nên chưa biết Monitor và thông tin ticket — chưa tra đơn, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại.",
+                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 1"
                 },
                 {
-                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor != 1",
-                  "reason": "Ticket chưa có Monitor — INC-14.1 tra RSA bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${s00b_ticket_facts.rows_derived.0.code}, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại."
+                  "reason": "Ticket chưa có Monitor — INC-14.1 tra RSA bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${s00b_ticket_facts.rows_derived.0.code}, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại.",
+                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor != 1"
                 },
                 {
-                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor == 1 and s00b_ticket_facts.rows_derived.0.code_valid != 1 and s00b_ticket_facts.rows_derived.0.typed_rejected != ''",
-                  "reason": "Mã đơn nhập tay «${s00b_ticket_facts.rows_derived.0.typed_rejected}» không phải số đơn (sai dạng hoặc là mã ticket) và ticket chưa có số đơn — chưa tra RSA. AMS nhập đúng mã đơn rồi chạy lại."
+                  "reason": "Mã đơn nhập tay «${s00b_ticket_facts.rows_derived.0.typed_rejected}» không phải số đơn (sai dạng hoặc là mã ticket) và ticket chưa có số đơn — chưa tra RSA. AMS nhập đúng mã đơn rồi chạy lại.",
+                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor == 1 and s00b_ticket_facts.rows_derived.0.code_valid != 1 and s00b_ticket_facts.rows_derived.0.typed_rejected != ''"
                 },
                 {
-                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor == 1 and s00b_ticket_facts.rows_derived.0.code_valid != 1 and s00b_ticket_facts.rows_derived.0.typed_rejected == ''",
-                  "reason": "Ticket chưa có số đơn — chưa tra RSA. AMS nhập mã đơn rồi chạy lại."
+                  "reason": "Ticket chưa có số đơn — chưa tra RSA. AMS nhập mã đơn rồi chạy lại.",
+                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor == 1 and s00b_ticket_facts.rows_derived.0.code_valid != 1 and s00b_ticket_facts.rows_derived.0.typed_rejected == ''"
                 }
               ],
               "reason": "Chưa tra đơn, chưa kết luận: chưa đọc được ticket, ticket chưa có Monitor hoặc chưa có số đơn — AMS kiểm ticket rồi chạy lại."
@@ -17764,11 +17773,11 @@
               "s01b_order_facts"
             ],
             "for_each": {
-              "over": "${s01b_order_facts.rows_derived.0.pay_items}",
+              "actor_from": "${pay.monitor_email}",
               "as": "pay",
               "max_items": 1,
-              "actor_from": "${pay.monitor_email}",
-              "on_item_error": "continue"
+              "on_item_error": "continue",
+              "over": "${s01b_order_facts.rows_derived.0.pay_items}"
             },
             "guard": "s01b_order_facts.rows_derived.0.go_pay == 1",
             "id": "s02a_get_payment_history",
@@ -17905,8 +17914,8 @@
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "when": "s02b_check.rows_derived.0.ready == 0",
-                  "reason": "Chưa đọc được isPayment của đơn ${s00b_ticket_facts.rows_derived.0.code} (đơn không có mã thanh toán hoặc tra lịch sử thanh toán lỗi) — chưa kết luận; chạy lại sau."
+                  "reason": "Chưa đọc được isPayment của đơn ${s00b_ticket_facts.rows_derived.0.code} (đơn không có mã thanh toán hoặc tra lịch sử thanh toán lỗi) — chưa kết luận; chạy lại sau.",
+                  "when": "s02b_check.rows_derived.0.ready == 0"
                 }
               ],
               "reason": "Chưa đủ dữ kiện để kết luận — chạy lại sau.",
@@ -17920,54 +17929,51 @@
             "inputs": {
               "facts": [
                 {
-                  "use_case": "INC-14.1",
-                  "project": "${project_key}",
-                  "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
-                  "shop": "${s00b_ticket_facts.rows_derived.0.shop}",
-                  "order_ok": "${s02b_check.rows_derived.0.order_ok}",
+                  "amount_text": "${s02b_check.rows_derived.0.amount_text}",
                   "is_payment": "${s02b_check.rows_derived.0.is_payment}",
                   "is_payment_text": "${s02b_check.rows_derived.0.is_payment_text}",
-                  "amount_text": "${s02b_check.rows_derived.0.amount_text}",
+                  "method_text": "${s01b_order_facts.rows_derived.0.method_text?}",
+                  "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
+                  "order_ok": "${s02b_check.rows_derived.0.order_ok}",
                   "order_status_text": "${s01b_order_facts.rows_derived.0.status_text?}",
-                  "method_text": "${s01b_order_facts.rows_derived.0.method_text?}"
+                  "project": "${project_key}",
+                  "shop": "${s00b_ticket_facts.rows_derived.0.shop}",
+                  "use_case": "INC-14.1"
                 }
               ]
             },
             "params": {
               "rules": [
                 {
+                  "conditions": [
+                    {
+                      "column": "order_ok",
+                      "op": "==",
+                      "value": 0
+                    }
+                  ],
                   "id": "order_not_found",
-                  "severity": "info",
                   "reason": "Bước 4.1 → Bước 8: RSA không trả đơn hoặc đơn không khớp shop trên ticket — nhờ Requester kiểm tra lại số đơn, shop",
+                  "severity": "info"
+                },
+                {
                   "conditions": [
                     {
                       "column": "order_ok",
                       "op": "==",
-                      "value": 0
+                      "value": 1
+                    },
+                    {
+                      "column": "is_payment",
+                      "op": "==",
+                      "value": 1
                     }
-                  ]
-                },
-                {
+                  ],
                   "id": "paid",
-                  "severity": "info",
                   "reason": "Bước 4.2 → Bước 5: isPayment = true — đơn đã ghi nhận thanh toán nhưng hoàn tất báo lỗi; chuyển PL theo bảng kết luận (team Payment)",
-                  "conditions": [
-                    {
-                      "column": "order_ok",
-                      "op": "==",
-                      "value": 1
-                    },
-                    {
-                      "column": "is_payment",
-                      "op": "==",
-                      "value": 1
-                    }
-                  ]
+                  "severity": "info"
                 },
                 {
-                  "id": "not_paid",
-                  "severity": "info",
-                  "reason": "Bước 4.2 → Bước 8: isPayment = false — đơn chưa ghi nhận thanh toán đủ; phản hồi Requester",
                   "conditions": [
                     {
                       "column": "order_ok",
@@ -17979,7 +17985,10 @@
                       "op": "==",
                       "value": 0
                     }
-                  ]
+                  ],
+                  "id": "not_paid",
+                  "reason": "Bước 4.2 → Bước 8: isPayment = false — đơn chưa ghi nhận thanh toán đủ; phản hồi Requester",
+                  "severity": "info"
                 }
               ]
             },
@@ -17998,8 +18007,8 @@
             "guard": "s02b_check.rows_derived.0.ready == 1",
             "id": "s03b_conclusion",
             "inputs": {
-              "rows": "${s03a_detect.decisions}",
-              "reference": "${table.ams_w2_conclusions}"
+              "reference": "${table.ams_w2_conclusions}",
+              "rows": "${s03a_detect.decisions}"
             },
             "params": {
               "left_on": [
@@ -18028,30 +18037,23 @@
             "guard": "s02b_check.rows_derived.0.order_ok == 1 and s02b_check.rows_derived.0.ready == 1",
             "id": "s03c_evidence",
             "inputs": {
-              "rows": "${s02b_check.rows_derived.0.evidence_rows}",
+              "filename": "ispayment-check-${run_id}.png",
               "header": [
                 {
-                  "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
-                  "shop": "${s00b_ticket_facts.rows_derived.0.shop}",
-                  "status_text": "${s01b_order_facts.rows_derived.0.status_text}",
-                  "method_text": "${s01b_order_facts.rows_derived.0.method_text}",
-                  "is_payment_text": "${s02b_check.rows_derived.0.is_payment_text}",
                   "amount_text": "${s02b_check.rows_derived.0.amount_text}",
-                  "qr_text": "${s02b_check.rows_derived.0.qr_text}"
+                  "is_payment_text": "${s02b_check.rows_derived.0.is_payment_text}",
+                  "method_text": "${s01b_order_facts.rows_derived.0.method_text}",
+                  "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
+                  "qr_text": "${s02b_check.rows_derived.0.qr_text}",
+                  "shop": "${s00b_ticket_facts.rows_derived.0.shop}",
+                  "status_text": "${s01b_order_facts.rows_derived.0.status_text}"
                 }
               ],
-              "title": "Kiểm tra isPayment đơn ${s00b_ticket_facts.rows_derived.0.code}",
+              "rows": "${s02b_check.rows_derived.0.evidence_rows}",
               "source_note": "Đọc từ RSA Long Châu qua aegis (lc-rsa-order-read.getOrderHistory, lc-payment-read.getPaymentHistory) bằng phiên đăng nhập của Monitor ticket lúc chạy lượt ${run_id}; không phải ảnh chụp màn hình, không thanh toán thử.",
-              "filename": "ispayment-check-${run_id}.png"
+              "title": "Kiểm tra isPayment đơn ${s00b_ticket_facts.rows_derived.0.code}"
             },
             "params": {
-              "columns": [
-                "Loại",
-                "Mã giao dịch",
-                "Số tiền",
-                "Trạng thái",
-                "Thời điểm"
-              ],
               "column_map": [
                 {
                   "as": "Loại",
@@ -18075,34 +18077,41 @@
                   "from": "time"
                 }
               ],
+              "columns": [
+                "Loại",
+                "Mã giao dịch",
+                "Số tiền",
+                "Trạng thái",
+                "Thời điểm"
+              ],
               "info": [
                 {
-                  "label": "Mã đơn",
-                  "from": "order_code"
+                  "from": "order_code",
+                  "label": "Mã đơn"
                 },
                 {
-                  "label": "Shop",
-                  "from": "shop"
+                  "from": "shop",
+                  "label": "Shop"
                 },
                 {
-                  "label": "Trạng thái đơn",
-                  "from": "status_text"
+                  "from": "status_text",
+                  "label": "Trạng thái đơn"
                 },
                 {
-                  "label": "Phương thức thanh toán",
-                  "from": "method_text"
+                  "from": "method_text",
+                  "label": "Phương thức thanh toán"
                 },
                 {
-                  "label": "isPayment",
-                  "from": "is_payment_text"
+                  "from": "is_payment_text",
+                  "label": "isPayment"
                 },
                 {
-                  "label": "Số tiền",
-                  "from": "amount_text"
+                  "from": "amount_text",
+                  "label": "Số tiền"
                 },
                 {
-                  "label": "QR gần nhất",
-                  "from": "qr_text"
+                  "from": "qr_text",
+                  "label": "QR gần nhất"
                 }
               ]
             },
@@ -18133,15 +18142,15 @@
                   "order_found": "${s01b_order_facts.rows_derived.0.order_found?}",
                   "order_note": "${s01b_order_facts.rows_derived.0.order_note?}",
                   "order_sentence": "${s01b_order_facts.rows_derived.0.order_sentence?}",
+                  "order_shop": "${s01b_order_facts.rows_derived.0.order_shop?}",
                   "payment_note": "${s02b_check.rows_derived.0.payment_note?}",
                   "payment_sentence": "${s02b_check.rows_derived.0.payment_sentence?}",
                   "pl_in": "${pl?}",
                   "pl_row": "${s03b_conclusion.rows_mapped.0.pl?}",
-                  "shop": "${s00b_ticket_facts.rows_derived.0.shop}",
-                  "team_row": "${s03b_conclusion.rows_mapped.0.team?}",
-                  "order_shop": "${s01b_order_facts.rows_derived.0.order_shop?}",
                   "real_amount": "${s02a_get_payment_history.items.0.totalRealAmount?}",
-                  "reporter_user": "${s00a_jira_get_issue.reporter_name?}"
+                  "reporter_user": "${s00a_jira_get_issue.reporter_name?}",
+                  "shop": "${s00b_ticket_facts.rows_derived.0.shop}",
+                  "team_row": "${s03b_conclusion.rows_mapped.0.team?}"
                 }
               ]
             },
@@ -18222,8 +18231,8 @@
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "when": "s03b_conclusion.rows_mapped.0.check_id == 'paid' and not pl and not s03b_conclusion.rows_mapped.0.conclusion",
-                  "reason": "Không tra được PL + đội cho kết luận paid của project ${project_key} trong bảng ams_w2_conclusions — chưa chuyển WF-W1-02; AMS bổ sung bảng hoặc khai PL rồi chạy lại."
+                  "reason": "Không tra được PL + đội cho kết luận paid của project ${project_key} trong bảng ams_w2_conclusions — chưa chuyển WF-W1-02; AMS bổ sung bảng hoặc khai PL rồi chạy lại.",
+                  "when": "s03b_conclusion.rows_mapped.0.check_id == 'paid' and not pl and not s03b_conclusion.rows_mapped.0.conclusion"
                 }
               ],
               "reason": "Chưa chuyển WF-W1-02: không tra được PL + đội theo kết luận trong bảng ams_w2_conclusions; AMS bổ sung bảng hoặc khai PL rồi chạy lại.",
@@ -18248,20 +18257,20 @@
                 "confirmed"
               ],
               "handoff_inputs": {
+                "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
+                "assignee_team": "${s03b_conclusion.rows_mapped.0.team?}",
+                "confirmed": "${s03d_ticket_text.rows_derived.0.handoff_confirmed?}",
+                "evidence_files": "${s03d_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
-                "project_key": "${project_key}",
-                "pl": "${s03d_ticket_text.rows_derived.0.handoff_pl?}",
-                "assignee_team": "${s03b_conclusion.rows_mapped.0.team?}",
                 "labels": "${s03b_conclusion.rows_mapped.0.labels?}",
                 "monitor": "${s00a_jira_get_issue.monitor_name?}",
-                "evidence_files": "${s03d_ticket_text.rows_derived.0.evidence_files}",
-                "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}",
-                "reply_result": "${s03d_ticket_text.rows_derived.0.reply_result}",
-                "reply_cause": "${s03d_ticket_text.rows_derived.0.reply_cause}",
+                "pl": "${s03d_ticket_text.rows_derived.0.handoff_pl?}",
+                "project_key": "${project_key}",
                 "reply_action": "${s03d_ticket_text.rows_derived.0.reply_action}",
-                "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
-                "confirmed": "${s03d_ticket_text.rows_derived.0.handoff_confirmed?}"
+                "reply_cause": "${s03d_ticket_text.rows_derived.0.reply_cause}",
+                "reply_result": "${s03d_ticket_text.rows_derived.0.reply_result}",
+                "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
@@ -18309,7 +18318,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.2.1"
+      "version": "2.2.2"
     },
     {
       "data_classes": [
@@ -18408,6 +18417,33 @@
           {
             "advanced": true,
             "handoff_only": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "Hình thức thanh toán",
             "name": "payment_method",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -18489,15 +18525,6 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã voucher",
-            "name": "voucher_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
             "label": "Mã chương trình khuyến mãi voucher ORCA",
             "name": "promotion_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -18543,7 +18570,7 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã KH còn lại",
+            "label": "Mã KH còn lại (mã cần gỡ mã TCQG)",
             "name": "customer_code_other",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
@@ -18552,8 +18579,17 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã TCQG",
+            "label": "Mã TCQG cần chuyển",
             "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -18615,15 +18651,6 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Thông tin mũi tiêm cần cập nhật",
-            "name": "dose_info",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
             "label": "Mã mũi tiêm cần xoá",
             "name": "dose_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -18660,20 +18687,11 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Thông tin shop từ KSNH",
-            "name": "shop_info",
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "object"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã kết nối kho",
-            "name": "connector_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
           },
           {
             "advanced": true,
@@ -20890,7 +20908,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.11.6"
+      "version": "1.11.7"
     },
     {
       "data_classes": [
@@ -20969,6 +20987,33 @@
             "label": "PL do AMS kết luận",
             "name": "pl",
             "note": "PL lấy theo kết luận ở bảng ams_w2_conclusions (chỉ kết luận 'điểm bị book' có PL); chỉ khai khi AMS muốn dùng PL khác cho kết luận đó. Kết luận Bước 8 không chuyển PL.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
           },
@@ -21056,8 +21101,8 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã voucher",
-            "name": "voucher_code",
+            "label": "Monitor (AMS)",
+            "name": "monitor",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -21110,7 +21155,7 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã KH còn lại",
+            "label": "Mã KH còn lại (mã cần gỡ mã TCQG)",
             "name": "customer_code_other",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
@@ -21119,8 +21164,17 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã TCQG",
+            "label": "Mã TCQG cần chuyển",
             "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -21182,15 +21236,6 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Thông tin mũi tiêm cần cập nhật",
-            "name": "dose_info",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
             "label": "Mã mũi tiêm cần xoá",
             "name": "dose_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -21227,20 +21272,11 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Thông tin shop từ KSNH",
-            "name": "shop_info",
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "object"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã kết nối kho",
-            "name": "connector_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
           },
           {
             "advanced": true,
@@ -21310,15 +21346,6 @@
             "handoff_only": true,
             "label": "Vai trò trong project Jira (vd: Users, Developers)",
             "name": "jira_role",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Người Monitor (tài khoản Jira)",
-            "name": "monitor",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -22384,7 +22411,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.2.8"
+      "version": "2.2.9"
     },
     {
       "data_classes": [
@@ -22477,366 +22504,6 @@
             "label": "PL do AMS kết luận",
             "name": "pl",
             "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ không chuyển WF-W1-02, lý do được ghi.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Hình thức thanh toán",
-            "name": "payment_method",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
-            "name": "attachment_id",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
-            "name": "return_order_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mục đích xuất dữ liệu",
-            "name": "export_purpose",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Kỳ cần xuất (YYYY-MM)",
-            "name": "period",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Thư công ty của người yêu cầu (nhận link)",
-            "name": "requester_email",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Tài khoản cần phân quyền",
-            "name": "username",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Vai trò IAM cần cấp",
-            "name": "role",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Phạm vi cấp quyền",
-            "name": "scope",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã voucher",
-            "name": "voucher_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "SĐT khách hàng",
-            "name": "customer_phone",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã chương trình khuyến mãi voucher ORCA",
-            "name": "promotion_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Từ ngày kiểm tra tin PTT",
-            "name": "date_from",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "date"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Đến ngày kiểm tra tin PTT",
-            "name": "date_to",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "date"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã sản phẩm",
-            "name": "sku",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã KH đúng (nhận mã TCQG)",
-            "name": "customer_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã KH còn lại",
-            "name": "customer_code_other",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã TCQG",
-            "name": "tcqg_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Ngày nhận tin (YYYY-MM-DD)",
-            "name": "message_date",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Kênh nhận tin",
-            "name": "channel",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Nội dung tin",
-            "name": "message_content",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã shop",
-            "name": "shop_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Địa chỉ (theo ticket)",
-            "name": "shop_address",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Account shop (theo ticket)",
-            "name": "shop_account",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Thông tin mũi tiêm cần cập nhật",
-            "name": "dose_info",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã mũi tiêm cần xoá",
-            "name": "dose_id",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Phòng ban",
-            "name": "department",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Email user",
-            "name": "user_email",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Group mail phân quyền phê duyệt (FLC@…)",
-            "name": "approval_group_mail",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Thông tin shop từ KSNH",
-            "name": "shop_info",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "object"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã kết nối kho",
-            "name": "connector_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Link/space/project cần phân quyền",
-            "name": "access_request",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
-            "name": "request_reason",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Group cần add (Confluence)",
-            "name": "group",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Account NCC",
-            "name": "supplier_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã PO",
-            "name": "po_no",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Khu vực mới",
-            "name": "new_region",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Project Jira cần cấp quyền",
-            "name": "jira_project",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Vai trò trong project Jira (vd: Users, Developers)",
-            "name": "jira_role",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Người Monitor (tài khoản Jira)",
-            "name": "monitor",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
           }
@@ -23258,7 +22925,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.9"
+      "version": "1.2.10"
     },
     {
       "data_classes": [
@@ -23411,6 +23078,33 @@
           {
             "advanced": true,
             "handoff_only": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "Mã đơn hàng",
             "name": "order_code",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -23501,8 +23195,8 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã voucher",
-            "name": "voucher_code",
+            "label": "Monitor (AMS)",
+            "name": "monitor",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -23555,7 +23249,7 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã KH còn lại",
+            "label": "Mã KH còn lại (mã cần gỡ mã TCQG)",
             "name": "customer_code_other",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
@@ -23564,8 +23258,17 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã TCQG",
+            "label": "Mã TCQG cần chuyển",
             "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -23618,15 +23321,6 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Thông tin mũi tiêm cần cập nhật",
-            "name": "dose_info",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
             "label": "Mã mũi tiêm cần xoá",
             "name": "dose_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -23663,29 +23357,11 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Thông tin shop từ KSNH",
-            "name": "shop_info",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "object"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
             "label": "Giá trị shop đã mã hoá (DSMS)",
             "name": "shop_value",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "object"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã kết nối kho",
-            "name": "connector_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
           },
           {
             "advanced": true,
@@ -23755,15 +23431,6 @@
             "handoff_only": true,
             "label": "Vai trò trong project Jira (vd: Users, Developers)",
             "name": "jira_role",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Người Monitor (tài khoản Jira)",
-            "name": "monitor",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -25559,7 +25226,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.13.0"
+      "version": "1.13.1"
     },
     {
       "data_classes": [
@@ -25712,6 +25379,33 @@
           {
             "advanced": true,
             "handoff_only": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "Hình thức thanh toán",
             "name": "payment_method",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -25793,8 +25487,8 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã voucher",
-            "name": "voucher_code",
+            "label": "Monitor (AMS)",
+            "name": "monitor",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -25829,7 +25523,7 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã KH còn lại",
+            "label": "Mã KH còn lại (mã cần gỡ mã TCQG)",
             "name": "customer_code_other",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
@@ -25838,8 +25532,17 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã TCQG",
+            "label": "Mã TCQG cần chuyển",
             "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -25901,15 +25604,6 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Thông tin mũi tiêm cần cập nhật",
-            "name": "dose_info",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
             "label": "Mã mũi tiêm cần xoá",
             "name": "dose_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -25946,29 +25640,11 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Thông tin shop từ KSNH",
-            "name": "shop_info",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "object"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
             "label": "Giá trị shop đã mã hoá (DSMS)",
             "name": "shop_value",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "object"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã kết nối kho",
-            "name": "connector_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
           },
           {
             "advanced": true,
@@ -26038,15 +25714,6 @@
             "handoff_only": true,
             "label": "Vai trò trong project Jira (vd: Users, Developers)",
             "name": "jira_role",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Người Monitor (tài khoản Jira)",
-            "name": "monitor",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -26975,7 +26642,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.4"
+      "version": "2.1.5"
     },
     {
       "data_classes": [
@@ -27045,6 +26712,33 @@
             "label": "PL do AMS kết luận",
             "name": "pl",
             "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ không chuyển WF-W1-02, lý do được ghi.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã voucher",
+            "name": "voucher_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin shop từ KSNH",
+            "name": "shop_info",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Mã kết nối kho",
+            "name": "connector_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
           },
@@ -27132,8 +26826,8 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã voucher",
-            "name": "voucher_code",
+            "label": "Monitor (AMS)",
+            "name": "monitor",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -27195,7 +26889,7 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã KH còn lại",
+            "label": "Mã KH còn lại (mã cần gỡ mã TCQG)",
             "name": "customer_code_other",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
@@ -27204,8 +26898,17 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã TCQG",
+            "label": "Mã TCQG cần chuyển",
             "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -27267,15 +26970,6 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Thông tin mũi tiêm cần cập nhật",
-            "name": "dose_info",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
             "label": "Mã mũi tiêm cần xoá",
             "name": "dose_id",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
@@ -27312,20 +27006,11 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Thông tin shop từ KSNH",
-            "name": "shop_info",
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "object"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Mã kết nối kho",
-            "name": "connector_code",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
           },
           {
             "advanced": true,
@@ -27395,15 +27080,6 @@
             "handoff_only": true,
             "label": "Vai trò trong project Jira (vd: Users, Developers)",
             "name": "jira_role",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Người Monitor (tài khoản Jira)",
-            "name": "monitor",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -27559,7 +27235,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.7"
+      "version": "1.1.8"
     },
     {
       "data_classes": [
@@ -35115,21 +34791,21 @@
               "check_id"
             ],
             "labels": {
-              "order_code": "Mã đơn",
               "check_id": "Kết luận",
+              "order_code": "Mã đơn",
               "reason": "Lý do"
             },
             "step": "s03a_detect",
             "value_labels": {
               "check_id": {
-                "missing_info": "Thiếu mã đơn",
-                "order_not_found": "Chưa tra được đơn",
-                "info_incomplete": "Ticket chưa đủ thông tin — chưa kết luận",
-                "not_compared": "Chưa đối chiếu được mã ticket nêu",
-                "mismatch_found": "Mã KM ticket nêu không có trên đơn",
+                "conditions_met": "Điều kiện CTKM đạt",
                 "conditions_not_met": "Có điều kiện CTKM không đạt",
-                "promotion_not_read": "Chưa đọc được CTKM",
-                "conditions_met": "Điều kiện CTKM đạt"
+                "info_incomplete": "Ticket chưa đủ thông tin — chưa kết luận",
+                "mismatch_found": "Mã KM ticket nêu không có trên đơn",
+                "missing_info": "Thiếu mã đơn",
+                "not_compared": "Chưa đối chiếu được mã ticket nêu",
+                "order_not_found": "Chưa tra được đơn",
+                "promotion_not_read": "Chưa đọc được CTKM"
               }
             }
           },
@@ -35142,15 +34818,15 @@
               "discount",
               "result"
             ],
-            "step": "s02f_code_table",
             "labels": {
               "code": "Mã CTKM",
+              "discount": "Giảm trên đơn (đ)",
               "name": "Tên",
               "on_order": "Có trên đơn",
-              "updated_vn": "Sửa cấu hình lần cuối (giờ VN)",
-              "discount": "Giảm trên đơn (đ)",
-              "result": "Kết quả đối chiếu (cấu hình hiện tại)"
-            }
+              "result": "Kết quả đối chiếu (cấu hình hiện tại)",
+              "updated_vn": "Sửa cấu hình lần cuối (giờ VN)"
+            },
+            "step": "s02f_code_table"
           },
           {
             "columns": [
@@ -35158,46 +34834,46 @@
               "employee_code",
               "ts_vn"
             ],
-            "step": "s01c_step_people",
             "labels": {
-              "step_label": "Bước (chỉ lần cuối mỗi bước)",
               "employee_code": "Mã NV",
+              "step_label": "Bước (chỉ lần cuối mỗi bước)",
               "ts_vn": "Lúc (giờ VN)"
-            }
+            },
+            "step": "s01c_step_people"
           },
           {
             "columns": [
               "ticket_note"
             ],
-            "step": "s03d_ticket_text",
             "labels": {
               "ticket_note": "Ghi chú lên ticket (Bước 5 / 8)"
-            }
+            },
+            "step": "s03d_ticket_text"
           },
           {
-            "step": "s00r_required",
             "columns": [
               "agent_comment_note"
             ],
             "labels": {
               "agent_comment_note": "Ghi chú lịch sử bình luận"
-            }
+            },
+            "step": "s00r_required"
           }
         ],
         "steps": [
           {
             "depends_on": [],
             "id": "s00a_jira_get_issue",
+            "params": {
+              "issue_key": "${issue_key}"
+            },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_issue",
               "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#0.1",
             "title": "Đọc ticket Jira: thông tin requester cung cấp (Bước 2.1; Monitor do người chạy chọn, #2218) — đọc mềm: không đọc được ticket thì lượt vẫn chạy và nói rõ",
-            "type": "ai_generated",
-            "params": {
-              "issue_key": "${issue_key}"
-            }
+            "type": "ai_generated"
           },
           {
             "depends_on": [
@@ -35251,20 +34927,20 @@
             "type": "ai_generated"
           },
           {
-            "id": "s00r_required_agent_comments",
-            "type": "ai_generated",
-            "title": "Đọc lịch sử bình luận đã ghi trên ticket (#2403)",
             "depends_on": [
               "s00a_jira_get_issue",
               "s00p_chat_inputs"
             ],
+            "id": "s00r_required_agent_comments",
+            "inputs": {
+              "issue_key": "${issue_key}"
+            },
             "skill_ref": {
               "skill_id": "ticket_agent_comments",
               "version": "1.0.0"
             },
-            "inputs": {
-              "issue_key": "${issue_key}"
-            }
+            "title": "Đọc lịch sử bình luận đã ghi trên ticket (#2403)",
+            "type": "ai_generated"
           },
           {
             "depends_on": [
@@ -35276,6 +34952,7 @@
             "inputs": {
               "rows": [
                 {
+                  "agent_comment_times": "${s00r_required_agent_comments.rows}",
                   "attachments": "${s00a_jira_get_issue.attachments?}",
                   "comments": "${s00a_jira_get_issue.comments?}",
                   "description": "${s00a_jira_get_issue.description?}",
@@ -35285,8 +34962,7 @@
                   },
                   "required": "${table.ams_required_fields}",
                   "summary": "${s00a_jira_get_issue.summary?}",
-                  "use_case": "SR-22.2",
-                  "agent_comment_times": "${s00r_required_agent_comments.rows}"
+                  "use_case": "SR-22.2"
                 }
               ]
             },
@@ -35307,16 +34983,16 @@
               "rows": [
                 {
                   "code": "${s00p_chat_inputs.rows_derived.0.code}",
+                  "description": "${s00a_jira_get_issue.description?}",
                   "goal": "${requester_goal?}",
                   "input_codes": "${s00p_chat_inputs.rows_derived.0.input_codes}",
                   "key": "${s00r_required.rows_derived.0.key}",
                   "monitor_email": "${s00m_monitor_email.email?}",
                   "req_present": "${s00r_required.rows_derived.0.present?}",
                   "req_rules": "${s00r_required.rows_derived.0.rules?}",
-                  "text": "${s00r_required.rows_derived.0.text}",
-                  "ticket_error": "${s00a_jira_get_issue.tool_error?}",
                   "summary": "${s00a_jira_get_issue.summary?}",
-                  "description": "${s00a_jira_get_issue.description?}"
+                  "text": "${s00r_required.rows_derived.0.text}",
+                  "ticket_error": "${s00a_jira_get_issue.tool_error?}"
                 }
               ]
             },
@@ -35398,14 +35074,6 @@
             "type": "ai_generated"
           },
           {
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#1.1",
-            "title": "Tra RSA Thuốc › Lịch sử đơn hàng: giờ tạo, user thao tác theo bước, KM trên đơn (Bước 4.1) — bằng phiên SSO của Monitor",
-            "type": "ai_generated",
-            "id": "s01a_get_order_history",
-            "skill_ref": {
-              "skill_id": "mcp_lc_rsa_order_read_get_order_history",
-              "version": "1.0.0"
-            },
             "depends_on": [
               "s00b_ticket_facts"
             ],
@@ -35416,56 +35084,57 @@
               "on_item_error": "continue",
               "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
             },
+            "id": "s01a_get_order_history",
             "params": {
               "order_code": "${lookup.order_code}"
-            }
+            },
+            "skill_ref": {
+              "skill_id": "mcp_lc_rsa_order_read_get_order_history",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#1.1",
+            "title": "Tra RSA Thuốc › Lịch sử đơn hàng: giờ tạo, user thao tác theo bước, KM trên đơn (Bước 4.1) — bằng phiên SSO của Monitor",
+            "type": "ai_generated"
           },
           {
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#1.2",
-            "title": "Dữ kiện đơn: trạng thái (bảng ams_oms_order_status), giờ tạo / chốt (giờ VN), mã NV tạo, KM trên đơn; mã requester nêu có trên đơn không; mã CTKM cần tra (≤ 5)",
-            "type": "ai_generated",
-            "id": "s01b_order_facts",
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error}) nên chưa tra đơn ${order_code}, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại.",
+                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 1"
+                },
+                {
+                  "reason": "Monitor ${monitor} đã chọn không có email trên tài khoản Jira (hoặc không tìm thấy tài khoản) — SR-22.2 tra đơn và CTKM bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${order_code}, chưa kết luận. Chọn Monitor khác trong danh sách AMS (hoặc bổ sung email cho tài khoản Jira) rồi chạy lại.",
+                  "when": "s00b_ticket_facts.rows_derived.0.can_conclude != 1 and s00b_ticket_facts.rows_derived.0.ticket_unread != 1"
+                }
+              ],
+              "reason": "Monitor ${monitor} đã chọn không có email trên Jira — chưa tra đơn, chưa kết luận; chọn Monitor khác rồi chạy lại."
             },
             "depends_on": [
               "s01a_get_order_history"
             ],
             "guard": "s00b_ticket_facts.rows_derived.0.can_conclude == 1",
-            "degrade_when_skipped": {
-              "cases": [
-                {
-                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 1",
-                  "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error}) nên chưa tra đơn ${order_code}, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại."
-                },
-                {
-                  "when": "s00b_ticket_facts.rows_derived.0.can_conclude != 1 and s00b_ticket_facts.rows_derived.0.ticket_unread != 1",
-                  "reason": "Monitor ${monitor} đã chọn không có email trên tài khoản Jira (hoặc không tìm thấy tài khoản) — SR-22.2 tra đơn và CTKM bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${order_code}, chưa kết luận. Chọn Monitor khác trong danh sách AMS (hoặc bổ sung email cho tài khoản Jira) rồi chạy lại."
-                }
-              ],
-              "reason": "Monitor ${monitor} đã chọn không có email trên Jira — chưa tra đơn, chưa kết luận; chọn Monitor khác rồi chạy lại."
-            },
+            "id": "s01b_order_facts",
             "inputs": {
               "rows": [
                 {
-                  "lookup": "${s00b_ticket_facts.rows_derived.0.lookup}",
-                  "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
-                  "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
-                  "item_status": "${s01a_get_order_history.report.0.status?}",
-                  "item_reason": "${s01a_get_order_history.report.0.reason?}",
-                  "item_code": "${s01a_get_order_history.report.0.code?}",
+                  "asked": "${s00b_ticket_facts.rows_derived.0.asked_codes}",
+                  "commit": "${s01a_get_order_history.items.0.commitTime?}",
+                  "created": "${s01a_get_order_history.items.0.createdDate?}",
+                  "created_by": "${s01a_get_order_history.items.0.createdBy?}",
                   "found_code": "${s01a_get_order_history.items.0.orderCode?}",
+                  "item_code": "${s01a_get_order_history.report.0.code?}",
+                  "item_reason": "${s01a_get_order_history.report.0.reason?}",
+                  "item_status": "${s01a_get_order_history.report.0.status?}",
+                  "lookup": "${s00b_ticket_facts.rows_derived.0.lookup}",
+                  "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
+                  "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
+                  "promotions": "${s01a_get_order_history.items.0.promotions?}",
+                  "shop": "${s01a_get_order_history.items.0.shopCode?}",
+                  "source": "Đọc từ RSA Thuốc (lc-rsa-order-read) và Promotion Thuốc (lc-promotion-read) qua aegis lúc chạy lượt ${run_id} bằng phiên SSO của Monitor — cấu hình CTKM HIỆN TẠI, không phải lúc tạo đơn; giờ Việt Nam; không phải ảnh chụp màn hình",
                   "status": "${s01a_get_order_history.items.0.orderStatus?}",
                   "status_name": "${s01a_get_order_history.items.0.orderStatusName?}",
-                  "status_table": "${table.ams_oms_order_status}",
-                  "created": "${s01a_get_order_history.items.0.createdDate?}",
-                  "commit": "${s01a_get_order_history.items.0.commitTime?}",
-                  "created_by": "${s01a_get_order_history.items.0.createdBy?}",
-                  "shop": "${s01a_get_order_history.items.0.shopCode?}",
-                  "promotions": "${s01a_get_order_history.items.0.promotions?}",
-                  "asked": "${s00b_ticket_facts.rows_derived.0.asked_codes}",
-                  "source": "Đọc từ RSA Thuốc (lc-rsa-order-read) và Promotion Thuốc (lc-promotion-read) qua aegis lúc chạy lượt ${run_id} bằng phiên SSO của Monitor — cấu hình CTKM HIỆN TẠI, không phải lúc tạo đơn; giờ Việt Nam; không phải ảnh chụp màn hình"
+                  "status_table": "${table.ams_oms_order_status}"
                 }
               ]
             },
@@ -35605,24 +35274,24 @@
                   "expr": "'' if col['looked'] == 0 else (('Đơn ' + col['order_code'] + ': chưa tra được đơn trên RSA Thuốc (' + col['failure_text'] + ') — chưa kiểm được khuyến mãi; chạy lại sau.') if col['lookup_failed'] == 1 else (('RSA Thuốc không trả đơn ' + col['order_code'] + ' (không có đơn hoặc đơn không được xem) — chưa kiểm được khuyến mãi.') if col['order_found'] == 0 else ('Đơn ' + col['order_code'] + ' trên RSA Thuốc (giờ VN): nhà thuốc ' + (col['order_shop'] or 'chưa có') + ', trạng thái ' + col['status_text'] + ', tạo lúc ' + col['created_vn'] + ' (mã NV tạo ' + col['created_by_text'] + '), giờ chốt đơn ' + col['commit_vn'] + '; hoàn tất: ' + col['completion_text'] + '; KM trên đơn: ' + (join_text(col['order_codes'], ', ') if len(col['order_codes']) > 0 else 'không có') + '.' + ((' Mã requester nêu — ' + col['asked_text'] + '.') if col['asked_text'] != '' else ''))))"
                 }
               ]
-            }
-          },
-          {
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#1.3",
-            "title": "User thao tác theo từng bước OMS (nhãn từ bảng ams_oms_employee_steps, mã NV, giờ VN — chỉ lần cuối mỗi bước; bước đứng thay «hoàn tất» do cột finish_substitute chỉ định)",
-            "type": "ai_generated",
-            "id": "s01c_step_people",
+            },
             "skill_ref": {
               "skill_id": "column_derive",
-              "version": "1.1.0"
+              "version": "1.0.1"
             },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#1.2",
+            "title": "Dữ kiện đơn: trạng thái (bảng ams_oms_order_status), giờ tạo / chốt (giờ VN), mã NV tạo, KM trên đơn; mã requester nêu có trên đơn không; mã CTKM cần tra (≤ 5)",
+            "type": "ai_generated"
+          },
+          {
             "depends_on": [
               "s01b_order_facts"
             ],
             "guard": "s01b_order_facts.rows_derived.0.order_found == 1 and s01a_get_order_history.items.0.employees.0",
+            "id": "s01c_step_people",
             "inputs": {
-              "rows": "${s01a_get_order_history.items.0.employees}",
-              "replacements": "${table.ams_oms_employee_steps}"
+              "replacements": "${table.ams_oms_employee_steps}",
+              "rows": "${s01a_get_order_history.items.0.employees}"
             },
             "params": {
               "column_formats": {},
@@ -35632,11 +35301,11 @@
                   "expr": "cell_text(int(step)) if not_null(step) else ''"
                 },
                 {
-                  "op": "replace_by_table",
-                  "column": "step_text",
                   "as": "step_named",
-                  "table": "replacements",
+                  "column": "step_text",
                   "from": "step",
+                  "op": "replace_by_table",
+                  "table": "replacements",
                   "to": "label"
                 },
                 {
@@ -35656,11 +35325,11 @@
                   "expr": "(ts_n[8:10] + '/' + ts_n[5:7] + '/' + ts_n[:4] + ' ' + ts_n[11:16]) if ts_n != '' else (cell_text(createdDate) or None)"
                 },
                 {
-                  "op": "replace_by_table",
-                  "column": "step_text",
                   "as": "finish_named",
-                  "table": "replacements",
+                  "column": "step_text",
                   "from": "step",
+                  "op": "replace_by_table",
+                  "table": "replacements",
                   "to": "finish_substitute"
                 },
                 {
@@ -35668,21 +35337,19 @@
                   "expr": "1 if step_text != '' and finish_named != step_text and finish_named != '' else 0"
                 }
               ]
-            }
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#1.3",
+            "title": "User thao tác theo từng bước OMS (nhãn từ bảng ams_oms_employee_steps, mã NV, giờ VN — chỉ lần cuối mỗi bước; bước đứng thay «hoàn tất» do cột finish_substitute chỉ định)",
+            "type": "ai_generated"
           },
           {
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#2.1",
-            "title": "Tra Promotion Thuốc › Danh sách CTKM theo mã: hiệu lực, user + giờ cập nhật, CTKM loại trừ, shop / kênh áp dụng (Bước 4.2) — bằng phiên SSO của Monitor",
-            "type": "ai_generated",
-            "id": "s02a_find_promotion_by_code",
-            "skill_ref": {
-              "skill_id": "mcp_lc_promotion_read_find_promotion_by_code",
-              "version": "1.0.0"
-            },
             "depends_on": [
               "s01c_step_people"
             ],
-            "guard": "s01b_order_facts.rows_derived.0.promo_count",
             "for_each": {
               "actor_from": "${promo.monitor_email}",
               "as": "promo",
@@ -35690,30 +35357,32 @@
               "on_item_error": "continue",
               "over": "${s01b_order_facts.rows_derived.0.promo_lookup}"
             },
+            "guard": "s01b_order_facts.rows_derived.0.promo_count",
+            "id": "s02a_find_promotion_by_code",
             "params": {
               "promotion_code": "${promo.promo_code}"
-            }
+            },
+            "skill_ref": {
+              "skill_id": "mcp_lc_promotion_read_find_promotion_by_code",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#2.1",
+            "title": "Tra Promotion Thuốc › Danh sách CTKM theo mã: hiệu lực, user + giờ cập nhật, CTKM loại trừ, shop / kênh áp dụng (Bước 4.2) — bằng phiên SSO của Monitor",
+            "type": "ai_generated"
           },
           {
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#2.2",
-            "title": "CTKM tìm được đúng một bản ghi theo mã ⇒ danh sách id cần đọc điều kiện (giữ thứ tự mã)",
-            "type": "ai_generated",
-            "id": "s02b_promo_found",
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
             "depends_on": [
               "s02a_find_promotion_by_code"
             ],
             "guard": "s01b_order_facts.rows_derived.0.promo_count",
+            "id": "s02b_promo_found",
             "inputs": {
               "rows": [
                 {
                   "codes": "${s01b_order_facts.rows_derived.0.promo_codes}",
                   "finds": "${s02a_find_promotion_by_code.items?}",
-                  "report": "${s02a_find_promotion_by_code.report?}",
-                  "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}"
+                  "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}",
+                  "report": "${s02a_find_promotion_by_code.report?}"
                 }
               ]
             },
@@ -35729,21 +35398,19 @@
                   "expr": "len(col['cond_lookup'])"
                 }
               ]
-            }
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#2.2",
+            "title": "CTKM tìm được đúng một bản ghi theo mã ⇒ danh sách id cần đọc điều kiện (giữ thứ tự mã)",
+            "type": "ai_generated"
           },
           {
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#2.3",
-            "title": "Tra Promotion Thuốc › điều kiện CTKM theo id: điều kiện đầu vào (sản phẩm áp dụng / loại trừ), điều kiện đầu ra (Bước 4.2)",
-            "type": "ai_generated",
-            "id": "s02c_get_promotion_condition",
-            "skill_ref": {
-              "skill_id": "mcp_lc_promotion_read_get_promotion_condition_by_id",
-              "version": "1.0.0"
-            },
             "depends_on": [
               "s02b_promo_found"
             ],
-            "guard": "s02b_promo_found.rows_derived.0.cond_count",
             "for_each": {
               "actor_from": "${cond.monitor_email}",
               "as": "cond",
@@ -35751,38 +35418,40 @@
               "on_item_error": "continue",
               "over": "${s02b_promo_found.rows_derived.0.cond_lookup}"
             },
+            "guard": "s02b_promo_found.rows_derived.0.cond_count",
+            "id": "s02c_get_promotion_condition",
             "params": {
               "promotion_id": "${cond.promotion_id}"
-            }
+            },
+            "skill_ref": {
+              "skill_id": "mcp_lc_promotion_read_get_promotion_condition_by_id",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#2.3",
+            "title": "Tra Promotion Thuốc › điều kiện CTKM theo id: điều kiện đầu vào (sản phẩm áp dụng / loại trừ), điều kiện đầu ra (Bước 4.2)",
+            "type": "ai_generated"
           },
           {
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#2.4",
-            "title": "Đối chiếu điều kiện CTKM (cấu hình hiện tại) với đơn: hiệu lực, giờ, shop, sản phẩm áp dụng / loại trừ, số lượng, CTKM loại trừ, điều kiện đầu ra, người / giờ cập nhật (sửa sau khi tạo đơn?)",
-            "type": "ai_generated",
-            "id": "s02d_promo_conditions",
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
             "depends_on": [
               "s02c_get_promotion_condition"
             ],
             "guard": "s01b_order_facts.rows_derived.0.promo_count",
+            "id": "s02d_promo_conditions",
             "inputs": {
               "rows": [
                 {
-                  "codes": "${s01b_order_facts.rows_derived.0.promo_codes}",
-                  "finds": "${s02a_find_promotion_by_code.items?}",
-                  "report": "${s02a_find_promotion_by_code.report?}",
-                  "cond_lookup": "${s02b_promo_found.rows_derived.0.cond_lookup?}",
-                  "conds": "${s02c_get_promotion_condition.items?}",
-                  "cond_report": "${s02c_get_promotion_condition.report?}",
-                  "created": "${s01a_get_order_history.items.0.createdDate?}",
-                  "lines": "${s01a_get_order_history.items.0.lines?}",
-                  "promotions": "${s01a_get_order_history.items.0.promotions?}",
-                  "order_shop": "${s01b_order_facts.rows_derived.0.order_shop?}",
                   "asked_rows": "${s01b_order_facts.rows_derived.0.asked_rows?}",
-                  "err_labels": "${table.ams_tool_error_labels}"
+                  "codes": "${s01b_order_facts.rows_derived.0.promo_codes}",
+                  "cond_lookup": "${s02b_promo_found.rows_derived.0.cond_lookup?}",
+                  "cond_report": "${s02c_get_promotion_condition.report?}",
+                  "conds": "${s02c_get_promotion_condition.items?}",
+                  "created": "${s01a_get_order_history.items.0.createdDate?}",
+                  "err_labels": "${table.ams_tool_error_labels}",
+                  "finds": "${s02a_find_promotion_by_code.items?}",
+                  "lines": "${s01a_get_order_history.items.0.lines?}",
+                  "order_shop": "${s01b_order_facts.rows_derived.0.order_shop?}",
+                  "promotions": "${s01a_get_order_history.items.0.promotions?}",
+                  "report": "${s02a_find_promotion_by_code.report?}"
                 }
               ]
             },
@@ -35902,21 +35571,21 @@
                   "expr": "len([x for x in col['promos'] if x['found'] == 0])"
                 }
               ]
-            }
-          },
-          {
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#2.5",
-            "title": "Bảng điều kiện khuyến mãi: điều kiện · CTKM yêu cầu · đơn thực tế · đạt?",
-            "type": "ai_generated",
-            "id": "s02e_promo_table",
+            },
             "skill_ref": {
-              "skill_id": "template_columns_select",
+              "skill_id": "column_derive",
               "version": "1.0.1"
             },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#2.4",
+            "title": "Đối chiếu điều kiện CTKM (cấu hình hiện tại) với đơn: hiệu lực, giờ, shop, sản phẩm áp dụng / loại trừ, số lượng, CTKM loại trừ, điều kiện đầu ra, người / giờ cập nhật (sửa sau khi tạo đơn?)",
+            "type": "ai_generated"
+          },
+          {
             "depends_on": [
               "s02d_promo_conditions"
             ],
             "guard": "s01b_order_facts.rows_derived.0.promo_count",
+            "id": "s02e_promo_table",
             "inputs": {
               "rows": "${s02d_promo_conditions.rows_derived.0.cond_rows}"
             },
@@ -35943,21 +35612,21 @@
                   "field": "status"
                 }
               ]
-            }
-          },
-          {
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#2.6",
-            "title": "Bảng từng mã CTKM: tên, có trên đơn, sửa cấu hình lần cuối, giảm trên đơn, kết quả đối chiếu",
-            "type": "ai_generated",
-            "id": "s02f_code_table",
+            },
             "skill_ref": {
               "skill_id": "template_columns_select",
               "version": "1.0.1"
             },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#2.5",
+            "title": "Bảng điều kiện khuyến mãi: điều kiện · CTKM yêu cầu · đơn thực tế · đạt?",
+            "type": "ai_generated"
+          },
+          {
             "depends_on": [
               "s02e_promo_table"
             ],
             "guard": "s01b_order_facts.rows_derived.0.promo_count",
+            "id": "s02f_code_table",
             "inputs": {
               "rows": "${s02d_promo_conditions.rows_derived.0.code_rows}"
             },
@@ -35988,43 +35657,44 @@
                   "field": "result"
                 }
               ]
-            }
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#2.6",
+            "title": "Bảng từng mã CTKM: tên, có trên đơn, sửa cấu hình lần cuối, giảm trên đơn, kết quả đối chiếu",
+            "type": "ai_generated"
           },
           {
             "depends_on": [
               "s02f_code_table"
             ],
+            "guard": "s00b_ticket_facts.rows_derived.0.can_conclude == 1",
             "id": "s02g_check",
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.0",
-            "title": "Một dòng dữ kiện cho kết luận + phần đầu ảnh bằng chứng (mã đơn, trạng thái, giờ, người theo bước, KM trên đơn)",
-            "type": "ai_generated",
             "inputs": {
               "rows": [
                 {
-                  "use_case": "SR-22.2",
-                  "project": "${project_key}",
-                  "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
-                  "code_valid": "${s00b_ticket_facts.rows_derived.0.code_valid}",
-                  "complete": "${s00b_ticket_facts.rows_derived.0.complete}",
-                  "order_found": "${s01b_order_facts.rows_derived.0.order_found?}",
-                  "promo_count": "${s01b_order_facts.rows_derived.0.promo_count?}",
-                  "missing_final": "${s01b_order_facts.rows_derived.0.asked_missing?}",
-                  "open": "${s01b_order_facts.rows_derived.0.asked_open?}",
-                  "not_met": "${s02d_promo_conditions.rows_derived.0.not_met_count?}",
-                  "unread": "${s02d_promo_conditions.rows_derived.0.unread_count?}",
-                  "status_text": "${s01b_order_facts.rows_derived.0.status_text?}",
-                  "created_vn": "${s01b_order_facts.rows_derived.0.created_vn?}",
-                  "commit_vn": "${s01b_order_facts.rows_derived.0.commit_vn?}",
-                  "created_by_text": "${s01b_order_facts.rows_derived.0.created_by_text?}",
-                  "order_codes": "${s01b_order_facts.rows_derived.0.order_codes?}",
-                  "people": "${s01c_step_people.rows_derived?}",
                   "code_table": "${s02f_code_table.rows_templated?}",
+                  "code_valid": "${s00b_ticket_facts.rows_derived.0.code_valid}",
+                  "commit_vn": "${s01b_order_facts.rows_derived.0.commit_vn?}",
+                  "complete": "${s00b_ticket_facts.rows_derived.0.complete}",
+                  "created_by_text": "${s01b_order_facts.rows_derived.0.created_by_text?}",
+                  "created_vn": "${s01b_order_facts.rows_derived.0.created_vn?}",
+                  "missing_final": "${s01b_order_facts.rows_derived.0.asked_missing?}",
+                  "not_met": "${s02d_promo_conditions.rows_derived.0.not_met_count?}",
+                  "open": "${s01b_order_facts.rows_derived.0.asked_open?}",
+                  "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
+                  "order_codes": "${s01b_order_facts.rows_derived.0.order_codes?}",
+                  "order_found": "${s01b_order_facts.rows_derived.0.order_found?}",
+                  "order_shop": "${s01b_order_facts.rows_derived.0.order_shop?}",
+                  "people": "${s01c_step_people.rows_derived?}",
+                  "project": "${project_key}",
+                  "promo_count": "${s01b_order_facts.rows_derived.0.promo_count?}",
+                  "status_text": "${s01b_order_facts.rows_derived.0.status_text?}",
                   "steps": "${table.ams_oms_employee_steps}",
-                  "order_shop": "${s01b_order_facts.rows_derived.0.order_shop?}"
+                  "unread": "${s02d_promo_conditions.rows_derived.0.unread_count?}",
+                  "use_case": "SR-22.2"
                 }
               ]
             },
@@ -36097,20 +35767,20 @@
                 }
               ]
             },
-            "guard": "s00b_ticket_facts.rows_derived.0.can_conclude == 1"
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.0",
+            "title": "Một dòng dữ kiện cho kết luận + phần đầu ảnh bằng chứng (mã đơn, trạng thái, giờ, người theo bước, KM trên đơn)",
+            "type": "ai_generated"
           },
           {
             "depends_on": [
               "s02g_check"
             ],
+            "guard": "s00b_ticket_facts.rows_derived.0.can_conclude == 1",
             "id": "s03a_detect",
-            "skill_ref": {
-              "skill_id": "rule_table_decision",
-              "version": "1.1.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.1",
-            "title": "Kết luận tất định (Bước 5 / Bước 8)",
-            "type": "ai_generated",
             "inputs": {
               "facts": "${s02g_check.rows_derived}"
             },
@@ -36319,20 +35989,20 @@
                 }
               ]
             },
-            "guard": "s00b_ticket_facts.rows_derived.0.can_conclude == 1"
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.1",
+            "title": "Kết luận tất định (Bước 5 / Bước 8)",
+            "type": "ai_generated"
           },
           {
             "depends_on": [
               "s03a_detect"
             ],
+            "guard": "s00b_ticket_facts.rows_derived.0.can_conclude == 1",
             "id": "s03b_conclusion",
-            "skill_ref": {
-              "skill_id": "table_lookup",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.2",
-            "title": "Tra PL theo kết luận (bảng ams_w2_conclusions)",
-            "type": "ai_generated",
             "inputs": {
               "reference": "${table.ams_w2_conclusions}",
               "rows": "${s03a_detect.decisions}"
@@ -36349,21 +36019,20 @@
                 "conclusion"
               ]
             },
-            "guard": "s00b_ticket_facts.rows_derived.0.can_conclude == 1"
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.2",
+            "title": "Tra PL theo kết luận (bảng ams_w2_conclusions)",
+            "type": "ai_generated"
           },
           {
             "depends_on": [
               "s03b_conclusion"
             ],
-            "id": "s03c_evidence",
-            "skill_ref": {
-              "skill_id": "table_evidence_image",
-              "version": "1.1.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.3",
-            "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt: phần đầu (mã đơn, trạng thái, giờ, mã NV, người theo bước, KM trên đơn, tên + giờ áp từng CTKM), bảng điều kiện CTKM (dòng không đạt tô vàng)",
-            "type": "ai_generated",
             "guard": "s02g_check.rows_derived.0.order_found == 1",
+            "id": "s03c_evidence",
             "inputs": {
               "filename": "promotion-evidence-${run_id}.png",
               "header": "${s02g_check.rows_derived}",
@@ -36447,69 +36116,69 @@
                   "label": "CTKM trên đơn: tên, giảm"
                 }
               ]
-            }
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.3",
+            "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt: phần đầu (mã đơn, trạng thái, giờ, mã NV, người theo bước, KM trên đơn, tên + giờ áp từng CTKM), bảng điều kiện CTKM (dòng không đạt tô vàng)",
+            "type": "ai_generated"
           },
           {
             "depends_on": [
               "s03c_evidence"
             ],
-            "id": "s03d_ticket_text",
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.4",
-            "title": "Viết ghi chú ticket (mỗi bước kiểm một câu, mục ticket còn thiếu + câu hỏi lại, kết luận) và danh sách ảnh bằng chứng",
-            "type": "ai_generated",
             "guard": "s03b_conclusion.rows_mapped.0.check_id",
+            "id": "s03d_ticket_text",
             "inputs": {
               "rows": [
                 {
+                  "assignee_row": "${s03b_conclusion.rows_mapped.0.assignee?}",
+                  "check_id": "${s03b_conclusion.rows_mapped.0.check_id}",
+                  "code_valid": "${s00b_ticket_facts.rows_derived.0.code_valid}",
+                  "completed": "${s01b_order_facts.rows_derived.0.completed?}",
+                  "created_vn": "${s01b_order_facts.rows_derived.0.created_vn?}",
+                  "desc_order_codes": "${s00b_ticket_facts.rows_derived.0.desc_order_codes?}",
+                  "evidence_filename": "promotion-evidence-${run_id}.png",
+                  "evidence_ref": "${s03c_evidence.report.ref?}",
+                  "finish_sub": "${s02g_check.rows_derived.0.finish_substitute?}",
+                  "finish_text": "${s02g_check.rows_derived.0.finish_text?}",
+                  "finish_time": "${s02g_check.rows_derived.0.finish_time?}",
+                  "has_promo": "${s02g_check.rows_derived.0.has_promo}",
                   "issue_key": "${issue_key}",
                   "issue_type": "${s00a_jira_get_issue.issuetype?}",
-                  "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
-                  "code_valid": "${s00b_ticket_facts.rows_derived.0.code_valid}",
                   "missing": "${s00b_ticket_facts.rows_derived.0.missing}",
-                  "order_sentence": "${s01b_order_facts.rows_derived.0.order_sentence?}",
-                  "people_text": "${s02g_check.rows_derived.0.people_text?}",
-                  "promo_summary": "${s02d_promo_conditions.rows_derived.0.promo_summary?}",
-                  "promo_more": "${s01b_order_facts.rows_derived.0.promo_more?}",
-                  "has_promo": "${s02g_check.rows_derived.0.has_promo}",
+                  "monitor": "${monitor}",
+                  "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
                   "order_found": "${s02g_check.rows_derived.0.order_found}",
-                  "check_id": "${s03b_conclusion.rows_mapped.0.check_id}",
-                  "reason": "${s03b_conclusion.rows_mapped.0.reason}",
-                  "pl_row": "${s03b_conclusion.rows_mapped.0.pl?}",
-                  "assignee_row": "${s03b_conclusion.rows_mapped.0.assignee?}",
-                  "evidence_ref": "${s03c_evidence.report.ref?}",
-                  "evidence_filename": "promotion-evidence-${run_id}.png",
-                  "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
-                  "ticket_unread_text": "${s00b_ticket_facts.rows_derived.0.ticket_unread_text}",
-                  "finish_text": "${s02g_check.rows_derived.0.finish_text?}",
-                  "status_name": "${s01a_get_order_history.items.0.orderStatusName?}",
-                  "created_vn": "${s01b_order_facts.rows_derived.0.created_vn?}",
-                  "finish_time": "${s02g_check.rows_derived.0.finish_time?}",
+                  "order_mismatch": "${s00b_ticket_facts.rows_derived.0.order_mismatch || 0}",
+                  "order_sentence": "${s01b_order_facts.rows_derived.0.order_sentence?}",
                   "people_short": "${s02g_check.rows_derived.0.people_short?}",
+                  "people_text": "${s02g_check.rows_derived.0.people_text?}",
+                  "pl_row": "${s03b_conclusion.rows_mapped.0.pl?}",
                   "promo_lines": "${s02d_promo_conditions.rows_derived.0.promo_lines?}",
-                  "team_row": "${s03b_conclusion.rows_mapped.0.team?}",
+                  "promo_more": "${s01b_order_facts.rows_derived.0.promo_more?}",
+                  "promo_summary": "${s02d_promo_conditions.rows_derived.0.promo_summary?}",
+                  "reason": "${s03b_conclusion.rows_mapped.0.reason}",
+                  "result_by_check": {
+                    "conditions_met": "các điều kiện CTKM đối chiếu được đều đạt (theo cấu hình hiện tại)",
+                    "conditions_not_met": "có điều kiện CTKM không đạt (theo cấu hình hiện tại)",
+                    "info_incomplete": "ticket chưa đủ thông tin — hỏi Requester bổ sung phần còn thiếu",
+                    "mismatch_found": "CTKM requester nêu không được áp trên đơn",
+                    "missing_info": "ticket chưa có mã đơn hợp lệ — hỏi lại Requester mã đơn",
+                    "not_compared": "chưa đối chiếu được mã requester nêu (đơn chưa hoàn tất, hoặc trùng mã giảm giá / voucher)",
+                    "order_not_found": "RSA Thuốc không trả được đơn — AMS kiểm lại mã đơn rồi phản hồi Requester",
+                    "promotion_not_read": "chưa đọc được cấu hình CTKM trên Promotion Thuốc"
+                  },
+                  "status_name": "${s01a_get_order_history.items.0.orderStatusName?}",
+                  "summary_order_codes": "${s00b_ticket_facts.rows_derived.0.summary_order_codes?}",
                   "team_names": {
                     "rsa_offline": "RSA Offline"
                   },
-                  "result_by_check": {
-                    "missing_info": "ticket chưa có mã đơn hợp lệ — hỏi lại Requester mã đơn",
-                    "order_not_found": "RSA Thuốc không trả được đơn — AMS kiểm lại mã đơn rồi phản hồi Requester",
-                    "info_incomplete": "ticket chưa đủ thông tin — hỏi Requester bổ sung phần còn thiếu",
-                    "mismatch_found": "CTKM requester nêu không được áp trên đơn",
-                    "not_compared": "chưa đối chiếu được mã requester nêu (đơn chưa hoàn tất, hoặc trùng mã giảm giá / voucher)",
-                    "conditions_not_met": "có điều kiện CTKM không đạt (theo cấu hình hiện tại)",
-                    "promotion_not_read": "chưa đọc được cấu hình CTKM trên Promotion Thuốc",
-                    "conditions_met": "các điều kiện CTKM đối chiếu được đều đạt (theo cấu hình hiện tại)"
-                  },
-                  "completed": "${s01b_order_facts.rows_derived.0.completed?}",
-                  "finish_sub": "${s02g_check.rows_derived.0.finish_substitute?}",
-                  "monitor": "${monitor}",
-                  "order_mismatch": "${s00b_ticket_facts.rows_derived.0.order_mismatch || 0}",
-                  "summary_order_codes": "${s00b_ticket_facts.rows_derived.0.summary_order_codes?}",
-                  "desc_order_codes": "${s00b_ticket_facts.rows_derived.0.desc_order_codes?}"
+                  "team_row": "${s03b_conclusion.rows_mapped.0.team?}",
+                  "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
+                  "ticket_unread_text": "${s00b_ticket_facts.rows_derived.0.ticket_unread_text}"
                 }
               ]
             },
@@ -36601,21 +36270,21 @@
                   "expr": "True if col['to_monitor'] == 1 else None"
                 }
               ]
-            }
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.4",
+            "title": "Viết ghi chú ticket (mỗi bước kiểm một câu, mục ticket còn thiếu + câu hỏi lại, kết luận) và danh sách ảnh bằng chứng",
+            "type": "ai_generated"
           },
           {
             "depends_on": [
               "s03d_ticket_text"
             ],
-            "id": "s03e_handoff",
-            "skill_ref": {
-              "skill_id": "workflow_handoff",
-              "version": "1.3.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.5",
-            "title": "Kết luận PL / hướng xử lý → WF-W1-02 (ghi chú + ảnh lên ticket sau khi AMS duyệt)",
-            "type": "ai_generated",
             "guard": "s03b_conclusion.rows_mapped.0.check_id",
+            "id": "s03e_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
@@ -36644,7 +36313,14 @@
               "item_version": "${s00a_jira_get_issue.updated?}",
               "single_card": true,
               "target_workflow": "wf_ams_w1_02"
-            }
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.2#3.5",
+            "title": "Kết luận PL / hướng xử lý → WF-W1-02 (ghi chú + ảnh lên ticket sau khi AMS duyệt)",
+            "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -38823,16 +38499,16 @@
             "inputs": {
               "rows": [
                 {
+                  "attachments": "${s00a_jira_get_issue.attachments?}",
+                  "comments": "${s00a_jira_get_issue.comments?}",
                   "description": "${s00a_jira_get_issue.description?}",
                   "max_orders": 10,
                   "monitor_email": "${s00m_monitor_email.email?}",
+                  "monitor_name": "${s00a_jira_get_issue.monitor_name?}",
                   "order_code": "${order_code?}",
                   "order_codes_in": "${order_codes?}",
-                  "summary": "${s00a_jira_get_issue.summary?}",
-                  "comments": "${s00a_jira_get_issue.comments?}",
-                  "attachments": "${s00a_jira_get_issue.attachments?}",
                   "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
-                  "monitor_name": "${s00a_jira_get_issue.monitor_name?}"
+                  "summary": "${s00a_jira_get_issue.summary?}"
                 }
               ]
             },
@@ -39096,6 +38772,7 @@
                   "fr_report": "${s02f_get_fund_report.report?}",
                   "orders": "${s01b_order_facts.rows_derived.0.orders}",
                   "project": "${project_key}",
+                  "proof": "${s00b_ticket_facts.rows_derived.0.proof?}",
                   "refund_status_names": {
                     "0": "Chờ duyệt",
                     "1": "Đã duyệt",
@@ -39103,8 +38780,7 @@
                   },
                   "rf_items": "${s02a_get_refund_by_order_code.items?}",
                   "rf_report": "${s02a_get_refund_by_order_code.report?}",
-                  "use_case": "INC-19.1",
-                  "proof": "${s00b_ticket_facts.rows_derived.0.proof?}"
+                  "use_case": "INC-19.1"
                 }
               ]
             },
@@ -39582,6 +39258,7 @@
                   "evidence_filename": "${s02b_refund_facts.rows_derived.0.evidence_filename}",
                   "evidence_ref": "${s02d_refund_evidence.report.ref?}",
                   "facts": "${s02b_refund_facts.rows_derived.0.facts?}",
+                  "first_check_date": "${s00b_ticket_facts.rows_derived.0.first_check_date?}",
                   "issue_key": "${issue_key}",
                   "issue_type": "${s00a_jira_get_issue.issuetype?}",
                   "mapped": "${s03b_conclusion.rows_mapped?}",
@@ -39592,6 +39269,12 @@
                     "proof_received",
                     "no_refund_line"
                   ],
+                  "proof_text": "${s00b_ticket_facts.rows_derived.0.proof_text?}",
+                  "refund_status_lc": {
+                    "0": "chờ duyệt",
+                    "1": "đã duyệt",
+                    "2": "bị từ chối duyệt"
+                  },
                   "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
                   "short_by_check": {
                     "bcq_refunded": "BCQ đã ghi nhận Chi tiền hủy cọc nhưng AR chưa có phiếu chi, nhờ {reporter} kiểm tra lại giao dịch hoàn qua cổng thanh toán / ví",
@@ -39600,8 +39283,8 @@
                     "not_cancelled": "đơn chưa huỷ, nhờ {reporter} kiểm tra lại trạng thái đơn",
                     "order_not_found": "nhờ {reporter} kiểm tra lại mã đơn",
                     "order_read_failed": "chưa đọc được — AMS kiểm quyền xem của Monitor rồi chạy lại",
-                    "refund_line": "AR đã có phiếu chi — phản hồi {reporter} trạng thái phiếu",
-                    "proof_received": "Đã có chứng từ thanh toán gửi lên ticket (ảnh {proof}). Nhờ team Payment đối soát giao dịch và tạo phiếu chi hoàn cọc cho đơn"
+                    "proof_received": "Đã có chứng từ thanh toán gửi lên ticket (ảnh {proof}). Nhờ team Payment đối soát giao dịch và tạo phiếu chi hoàn cọc cho đơn",
+                    "refund_line": "AR đã có phiếu chi — phản hồi {reporter} trạng thái phiếu"
                   },
                   "status_vi": {
                     "Cancelled": "Đơn hủy",
@@ -39615,14 +39298,7 @@
                   "team_names": {
                     "payment": "Payment"
                   },
-                  "team_pic": "${table.ams_team_pic}",
-                  "refund_status_lc": {
-                    "0": "chờ duyệt",
-                    "1": "đã duyệt",
-                    "2": "bị từ chối duyệt"
-                  },
-                  "proof_text": "${s00b_ticket_facts.rows_derived.0.proof_text?}",
-                  "first_check_date": "${s00b_ticket_facts.rows_derived.0.first_check_date?}"
+                  "team_pic": "${table.ams_team_pic}"
                 }
               ]
             },
@@ -39754,11 +39430,11 @@
                 "monitor": "${monitor}",
                 "pl": "${s03c_ticket_text.rows_derived.0.handoff_pl?}",
                 "project_key": "${project_key}",
-                "skip_narrative": "${s03c_ticket_text.rows_derived.0.handoff_skip_narrative?}",
-                "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}",
-                "start_on_conclusion": "${s03c_ticket_text.rows_derived.0.handoff_start?}",
+                "proof_note": "${s03c_ticket_text.rows_derived.0.handoff_proof_note?}",
                 "reject_asks_reporter": "${s03c_ticket_text.rows_derived.0.handoff_reject_ask?}",
-                "proof_note": "${s03c_ticket_text.rows_derived.0.handoff_proof_note?}"
+                "skip_narrative": "${s03c_ticket_text.rows_derived.0.handoff_skip_narrative?}",
+                "start_on_conclusion": "${s03c_ticket_text.rows_derived.0.handoff_start?}",
+                "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
@@ -39876,14 +39552,14 @@
           {
             "advanced": true,
             "handoff_only": true,
+            "items": {
+              "type": "string"
+            },
             "label": "Các mã đơn hàng",
             "name": "order_codes",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+            "type": "array"
           },
           {
             "advanced": true,
@@ -40614,30 +40290,30 @@
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
-              "handoff_inputs": {
-                "assignee": "${s01c_ticket_text.rows_derived.0.handoff_assignee?}",
-                "assignee_team": "${s01c_ticket_text.rows_derived.0.handoff_team?}",
-                "issue_key": "${issue_key}",
-                "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
-                "labels": "${s01c_ticket_text.rows_derived.0.handoff_labels?}",
-                "monitor": "${monitor}",
-                "pl": "${s01c_ticket_text.rows_derived.0.handoff_pl?}",
-                "project_key": "${project_key}",
-                "ticket_note": "${s01c_ticket_text.rows_derived.0.ticket_note}",
-                "epic": "${s01b_conclusion.rows_mapped.0.epic?}",
-                "confirmed": "${s01c_ticket_text.rows_derived.0.handoff_confirmed?}"
-              },
-              "item_key": "${issue_key}:conclusion",
-              "item_version": "${s00a_jira_get_issue.updated?}",
-              "target_workflow": "wf_ams_w1_02",
-              "single_card": true,
               "business_keys": [
                 "assignee",
                 "assignee_team",
                 "pl",
                 "monitor",
                 "confirmed"
-              ]
+              ],
+              "handoff_inputs": {
+                "assignee": "${s01c_ticket_text.rows_derived.0.handoff_assignee?}",
+                "assignee_team": "${s01c_ticket_text.rows_derived.0.handoff_team?}",
+                "confirmed": "${s01c_ticket_text.rows_derived.0.handoff_confirmed?}",
+                "epic": "${s01b_conclusion.rows_mapped.0.epic?}",
+                "issue_key": "${issue_key}",
+                "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
+                "labels": "${s01c_ticket_text.rows_derived.0.handoff_labels?}",
+                "monitor": "${monitor}",
+                "pl": "${s01c_ticket_text.rows_derived.0.handoff_pl?}",
+                "project_key": "${project_key}",
+                "ticket_note": "${s01c_ticket_text.rows_derived.0.ticket_note}"
+              },
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
+              "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
@@ -41778,6 +41454,8 @@
                 {
                   "assignee_row": "${s04_conclusion.rows_mapped.0.assignee?}",
                   "check_id": "${s04_conclusion.rows_mapped.0.check_id}",
+                  "epic_row": "${s04_conclusion.rows_mapped.0.epic?}",
+                  "excluded_count": "${s02b_count.rows_derived.0.excluded_count || 0}",
                   "lines": "${s02b_count.rows_derived.0.lines || ''}",
                   "msg_count": "${s02b_count.rows_derived.0.msg_count || 0}",
                   "need_text": "${s00c_ticket_fields.rows_derived.0.need_text}",
@@ -41787,10 +41465,8 @@
                   "reporter_user": "${s00a_jira_get_issue.reporter_name?}",
                   "sources": "${s02b_count.rows_derived.0.sources || ''}",
                   "status_counts": "${s02b_count.rows_derived.0.status_counts || ''}",
-                  "window_label": "${s02b_count.rows_derived.0.window_label || ''}",
-                  "epic_row": "${s04_conclusion.rows_mapped.0.epic?}",
-                  "excluded_count": "${s02b_count.rows_derived.0.excluded_count || 0}",
-                  "unchecked_count": "${s02b_count.rows_derived.0.unchecked_count || 0}"
+                  "unchecked_count": "${s02b_count.rows_derived.0.unchecked_count || 0}",
+                  "window_label": "${s02b_count.rows_derived.0.window_label || ''}"
                 }
               ]
             },
@@ -41905,6 +41581,7 @@
               "handoff_inputs": {
                 "assignee": "${s05_text.rows_derived.0.handoff_assignee?}",
                 "confirmed": "${s05_text.rows_derived.0.handoff_confirmed?}",
+                "epic": "${s05_text.rows_derived.0.handoff_epic?}",
                 "evidence_filename": "ptt-evidence-${run_id}.png",
                 "evidence_ref": "${s05h_evidence.report.ref?}",
                 "issue_key": "${issue_key}",
@@ -41914,9 +41591,8 @@
                 "project_key": "${project_key}",
                 "reply_cause": "${s05_text.rows_derived.0.reply_cause}",
                 "reply_result": "${s05_text.rows_derived.0.reply_result}",
-                "ticket_note": "${s05_text.rows_derived.0.ticket_note}",
-                "epic": "${s05_text.rows_derived.0.handoff_epic?}",
-                "reply_to_testing": "${s05_text.rows_derived.0.handoff_to_testing?}"
+                "reply_to_testing": "${s05_text.rows_derived.0.handoff_to_testing?}",
+                "ticket_note": "${s05_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
@@ -42226,7 +41902,7 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã KH còn lại",
+            "label": "Mã KH còn lại (mã cần gỡ mã TCQG)",
             "name": "customer_code_other",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
@@ -42235,8 +41911,17 @@
           {
             "advanced": true,
             "handoff_only": true,
-            "label": "Mã TCQG",
+            "label": "Mã TCQG cần chuyển",
             "name": "tcqg_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Thông tin mũi tiêm cần cập nhật",
+            "name": "dose_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -42282,15 +41967,6 @@
             "handoff_only": true,
             "label": "Account shop (theo ticket)",
             "name": "shop_account",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
-          },
-          {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Thông tin mũi tiêm cần cập nhật",
-            "name": "dose_info",
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
@@ -43453,7 +43129,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.4.2"
+      "version": "1.4.3"
     },
     {
       "data_classes": [
@@ -43918,10 +43594,10 @@
           }
         ],
         "mcp_server_strategies": {
-          "lc-rsa-order-read": "item_actor_sso",
-          "lc-shipment-read": "item_actor_sso",
           "lc-carrier-status-read": "item_actor_sso",
-          "lc-delivery-read": "item_actor_sso"
+          "lc-delivery-read": "item_actor_sso",
+          "lc-rsa-order-read": "item_actor_sso",
+          "lc-shipment-read": "item_actor_sso"
         },
         "name": "INC-06.1 - Lệch trạng thái giao hàng ĐH ↔ NVC",
         "result_steps": [
@@ -44287,14 +43963,14 @@
                   "cr_codes": "${s02c_carrier_lookup.rows_derived.0.carrier_codes?}",
                   "cr_items": "${s02d_get_carrier_delivery.items?}",
                   "cr_report": "${s02d_get_carrier_delivery.report?}",
+                  "lcd_codes": "${s02c_carrier_lookup.rows_derived.0.lcd_codes?}",
+                  "lr_items": "${s02g_get_lcd_delivery.items?}",
+                  "lr_report": "${s02g_get_lcd_delivery.report?}",
                   "orders": "${s01b_order_facts.rows_derived.0.orders2}",
                   "phases": "${table.ams_delivery_status_phase}",
                   "plan_codes": "${s01b_order_facts.rows_derived.0.plan_codes}",
                   "project": "${project_key}",
-                  "use_case": "INC-06.1",
-                  "lcd_codes": "${s02c_carrier_lookup.rows_derived.0.lcd_codes?}",
-                  "lr_items": "${s02g_get_lcd_delivery.items?}",
-                  "lr_report": "${s02g_get_lcd_delivery.report?}"
+                  "use_case": "INC-06.1"
                 }
               ]
             },
@@ -44615,6 +44291,8 @@
             "inputs": {
               "rows": [
                 {
+                  "evidence_filename": "so-sanh-giao-hang-${run_id}.png",
+                  "evidence_ref": "${s02f_delivery_evidence.report.ref?}",
                   "facts": "${s02b_compare_facts.rows_derived.0.facts?}",
                   "issue_key": "${issue_key}",
                   "issue_type": "${s00a_jira_get_issue.issuetype?}",
@@ -44627,9 +44305,7 @@
                     "carrier_mismatch",
                     "rsa_shipment_mismatch",
                     "shipment_missing"
-                  ],
-                  "evidence_ref": "${s02f_delivery_evidence.report.ref?}",
-                  "evidence_filename": "so-sanh-giao-hang-${run_id}.png"
+                  ]
                 }
               ]
             },
@@ -44761,6 +44437,7 @@
                 "assignee": "${s03c_ticket_text.rows_derived.0.handoff_assignee?}",
                 "assignee_team": "${s03c_ticket_text.rows_derived.0.handoff_team?}",
                 "confirmed": "${s03c_ticket_text.rows_derived.0.handoff_confirmed?}",
+                "evidence_files": "${s03c_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
                 "labels": "${s03c_ticket_text.rows_derived.0.handoff_labels?}",
@@ -44769,9 +44446,8 @@
                 "project_key": "${project_key}",
                 "reply_cause": "${s03c_ticket_text.rows_derived.0.reply_cause?}",
                 "reply_result": "${s03c_ticket_text.rows_derived.0.reply_result?}",
-                "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}",
-                "evidence_files": "${s03c_ticket_text.rows_derived.0.evidence_files}",
-                "skip_narrative": "${s03c_ticket_text.rows_derived.0.handoff_skip_narrative?}"
+                "skip_narrative": "${s03c_ticket_text.rows_derived.0.handoff_skip_narrative?}",
+                "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
@@ -44902,13 +44578,13 @@
             "type": "string"
           },
           {
-            "name": "ticket_code",
-            "type": "string",
-            "label": "Mã phiếu khám",
-            "required": false,
             "advanced": true,
             "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "label": "Mã phiếu khám",
+            "name": "ticket_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
           }
         ],
         "mcp_server_strategies": {
@@ -46066,13 +45742,13 @@
             "type": "string"
           },
           {
-            "name": "ticket_code",
-            "type": "string",
-            "label": "Mã phiếu khám",
-            "required": false,
             "advanced": true,
             "handoff_only": true,
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng."
+            "label": "Mã phiếu khám",
+            "name": "ticket_code",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
           }
         ],
         "mcp_server_strategies": {
@@ -46102,22 +45778,22 @@
             "step": "s03a_detect",
             "value_labels": {
               "check_id": {
+                "applied_config_differs": "Có trên đơn, cấu hình hiện tại không khớp",
+                "applied_ok": "Có trên đơn",
+                "applied_promotion_not_found": "Mã trên đơn không có trên hệ thống khuyến mãi",
+                "code_missing_for_name": "Phiếu chưa có mã khuyến mãi",
                 "jira_unread": "Chưa đọc được phiếu",
                 "lookup_denied": "Chưa đọc được đơn",
                 "lookup_error": "Chưa đọc được đơn",
                 "missing_info": "Phiếu thiếu thông tin",
                 "no_monitor": "Phiếu chưa có Monitor",
-                "order_not_found": "Không tìm thấy đơn",
-                "stale_order": "Mã đơn trên phiếu đã thay đổi",
-                "promotion_not_read": "Chưa đọc được cấu hình khuyến mãi",
-                "applied_promotion_not_found": "Mã trên đơn không có trên hệ thống khuyến mãi",
-                "promotion_not_found": "Không tìm thấy mã khuyến mãi",
-                "code_missing_for_name": "Phiếu chưa có mã khuyến mãi",
                 "no_promo_on_order": "Đơn không có khuyến mãi",
-                "applied_config_differs": "Có trên đơn, cấu hình hiện tại không khớp",
                 "not_on_order_reason": "Không có trên đơn, có điều kiện không khớp",
                 "not_on_order_unknown": "Không có trên đơn, chưa rõ lý do",
-                "applied_ok": "Có trên đơn"
+                "order_not_found": "Không tìm thấy đơn",
+                "promotion_not_found": "Không tìm thấy mã khuyến mãi",
+                "promotion_not_read": "Chưa đọc được cấu hình khuyến mãi",
+                "stale_order": "Mã đơn trên phiếu đã thay đổi"
               }
             }
           },
@@ -46131,8 +45807,8 @@
             ],
             "labels": {
               "code": "Mã KM",
-              "item": "Nội dung",
               "config": "Theo cấu hình hiện tại",
+              "item": "Nội dung",
               "order": "Trên đơn",
               "result": "Đối chiếu"
             },
@@ -46375,13 +46051,13 @@
                   "key": "${s00r_required.rows_derived.0.key}",
                   "line_text": "${s00l_line_values.rows_derived.0.line_text}",
                   "monitor_email_raw": "${s00a_jira_get_issue.monitor_email?}",
+                  "order_all": "${s00l_line_values.rows_derived.0.order_all}",
                   "provided": "${s00r_required.rows_derived.0.provided}",
                   "request_pattern": "(?im)^[|*\\s]*m[ôo] t[ảa](?: l[ỗo]i(?: *\\(actual\\))?)?[*\\s]*(?:[|:]+|\\s{2,})[*\\s]*([^|\\n]*[A-Za-zÀ-ỹ0-9][^|\\n]*)",
                   "rules": "${s00r_required.rows_derived.0.rules}",
                   "text": "${s00r_required.rows_derived.0.text}",
                   "ticket_error": "${s00a_jira_get_issue.tool_error?}",
-                  "ticket_raw": "${s00r_required.rows_derived.0.ticket_raw}",
-                  "order_all": "${s00l_line_values.rows_derived.0.order_all}"
+                  "ticket_raw": "${s00r_required.rows_derived.0.ticket_raw}"
                 }
               ]
             },
@@ -47663,6 +47339,8 @@
                 "Trên đơn",
                 "Đối chiếu"
               ],
+              "group_by": "Mã đơn",
+              "header_key": "order_code",
               "info": [
                 {
                   "from": "order_code",
@@ -47681,8 +47359,6 @@
                   "label": "Giờ tạo đơn"
                 }
               ],
-              "group_by": "Mã đơn",
-              "header_key": "order_code",
               "max_groups": 3
             },
             "skill_ref": {
@@ -47707,26 +47383,26 @@
             "inputs": {
               "rows": [
                 {
+                  "codes_w": "${s03b_order_lines.rows_derived.*.order_code?}",
                   "deliverables": "${s03c_evidence.report.deliverables?}",
                   "deliverables_orders": "${s03c_evidence_orders.report.deliverables?}",
                   "evidence_pattern": "(?i)^[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16}[.]png$",
                   "incoming_so": "${order_code?}",
                   "lane": "${s03b_ticket_lane.rows_derived.0.lane}",
                   "lns": "${s03b_order_lines.rows_derived.*.ln}",
-                  "summaries": "${s03b_order_lines.rows_derived.*.summary_line?}",
-                  "pls_w": "${s03b_order_lines.rows_derived.*.pl?}",
-                  "teams_w": "${s03b_order_lines.rows_derived.*.team?}",
-                  "codes_w": "${s03b_order_lines.rows_derived.*.order_code?}",
                   "malformed_note": "${s02c_check.rows_derived.0.malformed_note?}",
                   "more_note": "${s02c_check.rows_derived.0.more_note?}",
                   "n_orders": "${s00b_ticket_facts.rows_derived.0.n_orders}",
                   "orders_note": "${s00b_ticket_facts.rows_derived.0.orders_note}",
                   "over": "${s00b_ticket_facts.rows_derived.0.over}",
+                  "pls_w": "${s03b_order_lines.rows_derived.*.pl?}",
                   "ref_orders": "${s03c_evidence_orders.report.ref?}",
                   "ref_single": "${s03c_evidence.report.ref?}",
                   "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
                   "request_text": "${s00b_ticket_facts.rows_derived.0.request_text?}",
-                  "stale_dropped": "${s00b_ticket_facts.rows_derived.0.stale_dropped}"
+                  "stale_dropped": "${s00b_ticket_facts.rows_derived.0.stale_dropped}",
+                  "summaries": "${s03b_order_lines.rows_derived.*.summary_line?}",
+                  "teams_w": "${s03b_order_lines.rows_derived.*.team?}"
                 }
               ]
             },
@@ -50338,15 +50014,15 @@
             "step": "s02a_detect",
             "value_labels": {
               "check_id": {
-                "read_failed": "Chưa đọc được dữ liệu",
+                "all_failed": "Mọi mã chưa đạt",
+                "all_passed": "Mọi mã đạt, chờ duyệt xuất data",
                 "missing_info": "Ticket thiếu thông tin",
-                "too_many_skus": "Ticket có quá nhiều mã sản phẩm",
+                "mixed": "Có mã đạt và mã chưa đạt",
                 "need_info": "Chưa ghép được số lượng key",
                 "no_monitor": "Ticket chưa có Monitor",
                 "not_on_rsa": "Không thấy đơn, cần tra POS",
-                "all_failed": "Mọi mã chưa đạt",
-                "mixed": "Có mã đạt và mã chưa đạt",
-                "all_passed": "Mọi mã đạt, chờ duyệt xuất data"
+                "read_failed": "Chưa đọc được dữ liệu",
+                "too_many_skus": "Ticket có quá nhiều mã sản phẩm"
               }
             }
           },
@@ -50358,10 +50034,10 @@
               "result"
             ],
             "labels": {
-              "sku": "Mã sản phẩm",
-              "ticket_qty": "Số lượng key (ticket)",
               "order_qty": "Số lượng trên đơn",
-              "result": "Kết quả"
+              "result": "Kết quả",
+              "sku": "Mã sản phẩm",
+              "ticket_qty": "Số lượng key (ticket)"
             },
             "step": "s01c_sku_table"
           },
@@ -50372,9 +50048,9 @@
               "proof_note"
             ],
             "labels": {
-              "ticket_note": "Ghi chú cho ticket",
+              "proof_note": "Ghi chú trên thẻ duyệt",
               "reply_text": "Phản hồi requester",
-              "proof_note": "Ghi chú trên thẻ duyệt"
+              "ticket_note": "Ghi chú cho ticket"
             },
             "step": "s02d_ticket_text"
           },
@@ -50694,12 +50370,12 @@
                   "skus": "${s00b_ticket_facts.rows_derived.0.skus}",
                   "status": "${s01a_get_order_check_snapshot.report.0.status?}",
                   "status_labels": {
-                    "Confirmed": "Đã chốt",
                     "Cancel": "Đã hủy",
-                    "FullReturn": "Đã trả toàn bộ",
                     "Completed": "Đã hoàn tất",
-                    "PartialReturn": "Đã trả một phần",
-                    "FinishDeposit": "Đã đặt cọc"
+                    "Confirmed": "Đã chốt",
+                    "FinishDeposit": "Đã đặt cọc",
+                    "FullReturn": "Đã trả toàn bộ",
+                    "PartialReturn": "Đã trả một phần"
                   },
                   "status_table": "${table.ams_oms_order_status}",
                   "upstream_code": "${s01a_get_order_check_snapshot.report.0.upstream_code?}",
@@ -51000,9 +50676,9 @@
               "rows": [
                 {
                   "cards": {
+                    "all_failed": "Mọi mã chưa đạt ({fail}). Duyệt để gửi phản hồi gộp cho requester.",
                     "all_passed": "Mọi mã đạt ({skus}). Chờ anh Khôi (KhoiPD) duyệt xuất data qua mail: mail đồng ý ⇒ Duyệt (ghi PL, Epic, giao người xuất key); mail từ chối ⇒ Từ chối và ghi lý do trong mail vào ô lý do.",
                     "mixed": "Ticket có cả mã đạt ({pass}) và mã chưa đạt ({fail}), cần quyết trên thẻ: Duyệt để gửi phản hồi liệt kê hai nhóm cho requester.",
-                    "all_failed": "Mọi mã chưa đạt ({fail}). Duyệt để gửi phản hồi gộp cho requester.",
                     "need_info": "Chưa ghép được số lượng key cho từng mã sản phẩm. Duyệt để nhờ requester bổ sung.",
                     "not_on_rsa": "Không thấy đơn trên hệ thống bán hàng ICT — cần tra POS ICT (chưa có kết nối tự động); thẻ không gắn sẵn PL, gắn PL ICT1 khi đơn có trên POS."
                   },
@@ -51024,14 +50700,14 @@
                   "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
                   "sku_text": "${s00b_ticket_facts.rows_derived.0.sku_text}",
                   "texts": {
-                    "intro": "em đã kiểm tra đơn hàng {order} cho yêu cầu xuất key phần mềm:",
-                    "passed": "mã đạt: {skus}; mã chưa đạt:",
+                    "ask": "Nhờ anh/chị kiểm tra và cập nhật lại thông tin trên ticket giúp em.",
                     "c1": "mã sản phẩm {skus} chưa khớp đơn hàng",
                     "c2": "số lượng key của mã {skus} chưa khớp đơn hàng",
                     "c3": "đơn hàng chưa hoàn tất",
-                    "ask": "Nhờ anh/chị kiểm tra và cập nhật lại thông tin trên ticket giúp em.",
-                    "need": "nhờ anh/chị bổ sung trên ticket {items} (mỗi mã sản phẩm một dòng, ghi số lượng key ngay sau mã).",
                     "c6": "Dear anh/chị {assignee},\nYêu cầu xuất key phần mềm của ticket này đã được anh Khôi đồng ý qua mail. Nhờ anh/chị xuất key giúp em:\n- Mã đơn hàng: {order}\n- Mã sản phẩm × số lượng key: {skus}",
+                    "intro": "em đã kiểm tra đơn hàng {order} cho yêu cầu xuất key phần mềm:",
+                    "need": "nhờ anh/chị bổ sung trên ticket {items} (mỗi mã sản phẩm một dòng, ghi số lượng key ngay sau mã).",
+                    "passed": "mã đạt: {skus}; mã chưa đạt:",
                     "pos": "Chưa thấy đơn hàng {order} trên hệ thống bán hàng ICT; cần tra đơn trên POS ICT (chưa có kết nối tự động) rồi xử lý tiếp."
                   },
                   "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
