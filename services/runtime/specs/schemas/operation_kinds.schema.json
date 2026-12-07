@@ -849,6 +849,12 @@
       },
       "additionalProperties": false
     },
+    "params_file_protection": {
+      "type": "object",
+      "description": "Spec file-password-check (#2763): ONE object-store ref → {protected: yes|no|unknown, format, reason}. Structure only (zip member names / CFB directory names, office_container.py): nothing decrypted, decompressed or read from a cell, no model; a file not recognised ⇒ unknown + reason, never a guess (operations/file_protection.py). No parameter.",
+      "properties": {},
+      "additionalProperties": false
+    },
     "params_target_readiness": {
       "type": "object",
       "description": "#2559 (target-readiness): mỗi dòng của bảng tra cứu → target_cause ('' | not_published | not_found) + target_unready_id theo ĐÚNG luật của cổng chuyển giao (tenant, rồi trạng thái published); dòng không chạy được thành dòng left-only (cột bên phải của phép nối = null). Tenant chỉ lấy từ lượt chạy — không có tham số tenant; đọc kho lỗi ⇒ OperationError (operations/target_readiness.py).",
@@ -917,7 +923,7 @@
       "required": ["id", "kind", "params"],
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
-        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness", "requester_version", "path_template_lookup", "plan_time_slices", "target_readiness"] },
+        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness", "requester_version", "path_template_lookup", "plan_time_slices", "target_readiness", "file_protection"] },
         "description": { "type": "string", "description": "Human-readable, one-line summary of what this operation does (shown in the Đầu vào→Thao tác→Đầu ra view); traces to source_br." },
         "source_br": { "type": "array", "items": { "type": "string" }, "description": "Business-rule ids this operation implements." },
         "input_ref": {
@@ -965,7 +971,8 @@
         { "if": { "properties": { "kind": { "const": "requester_version" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_requester_version" } } } },
         { "if": { "properties": { "kind": { "const": "path_template_lookup" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_path_template_lookup" } } } },
         { "if": { "properties": { "kind": { "const": "plan_time_slices" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_plan_time_slices" } } } },
-        { "if": { "properties": { "kind": { "const": "target_readiness" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_target_readiness" } } } }
+        { "if": { "properties": { "kind": { "const": "target_readiness" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_target_readiness" } } } },
+        { "if": { "properties": { "kind": { "const": "file_protection" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_file_protection" } } } }
       ],
       "additionalProperties": false
     }
