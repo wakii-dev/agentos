@@ -35,13 +35,15 @@ def _run(body, image=True, summary="[58184] Vô hiệu hóa profile khách"):
     return _check(summary, _form(body), attachments=IMG if image else [])
 def _route(text, rows=None, project="VADS"):
     return _score_row(text, _rows("ams_use_case_keywords") if rows is None else rows, project=project)
-# ── required data (sheet: mã profile KH = mã LP HOẶC SĐT, ít nhất một; ảnh) ─────────────────────────────────────────────
+# ── required data (sheet: mã profile KH = mã LP HOẶC SĐT, ít nhất một; mô tả lỗi; ảnh) ──────────────────────────────────
 def test_the_sr012_rows_are_the_image_and_one_two_branch_customer_code_row():
     rows = [r for r in _rows("ams_required_fields") if r["use_case"] == UC]
-    assert [(r["field"], r["source"], r["tier"]) for r in rows] == [("image", "image_attachment", ""), ("customer_code", "text", "")]
+    assert [(r["field"], r["source"], r["tier"]) for r in rows] == [
+        ("image", "image_attachment", ""), ("customer_code", "text", ""), ("description", "text", "")]
     assert all(r["ask"].strip() and re.search(r"[À-ỹ]", r["ask"]) for r in rows)
-    code = rows[1]["pattern"]
+    code, desc = rows[1]["pattern"], rows[2]["pattern"]
     assert "|" in code and len(code) <= 200  # ONE row, two branches: «at least one» (SR-18.1 AD-14)
+    assert len(desc) <= 200
 def test_name_action_and_reason_are_not_required_fields():
     # Sheet: only the profile code (LP or phone), the error description and the image are required; name / action / reason are not.
     assert {r["field"] for r in _rows("ams_required_fields") if r["use_case"] == UC}.isdisjoint({"full_name", "name", "action", "reason"})
@@ -81,9 +83,32 @@ def test_a_missing_image_is_asked_once_and_alone():
 def test_missing_both_asks_both():
     assert _missing(_run("Tên Khách", image=False)) == ["image", "customer_code"]
 def test_a_ticket_without_name_action_or_reason_is_complete():
-    # only the LP code and the image: no full name, no action («vô hiệu hóa»…), no reason
+    # only the LP code in Mô tả and the image: no full name, no action («vô hiệu hóa»…), no reason (OQ-12: only blocks empty Mô tả)
     out = _check(f"[58184] {LP}", f"||*Shop*|58184|\n||*Mô tả*|{LP}|", attachments=IMG)
     assert out["complete"] == 1 and _missing(out) == []
+@pytest.mark.parametrize("summary, desc", [
+    ("[58184] Vô hiệu hóa KH", f"|h3. +_*Mã shop*_+|58184|\n|h3. +_*Mã KH*_+|{LP} - Tên Khách|\n|h3. +_*Mô tả lỗi (Actual)*_+|Khách đã mất, người nhà muốn ẩn thông tin|"),
+    ("[58184] Vô hiệu hóa KH", f"|h3. _*Mã shop*_|58184|\n|h3. _*Mã KH*_|{LP}|\n|h3. _*Mô tả lỗi*_|Khách trùng hồ sơ|"),
+    ("[58032] Vô hiệu hóa KH", f"||*Shop*|58032|\n||*Mô tả*|{LP} - Tên Khách nhờ vô hiệu hóa|\n||*Người báo*|tester01|"),
+    ("[58243] Vô hiệu hóa KH", f"||Mã shop|58243|\n||Mã KH|{LP}|\n||Mô tả lỗi (Actual)|Khách yêu cầu khóa profile|"),
+    ("[58032] Vô hiệu hóa KH", f"Mã KH: {LP}\nMô tả lỗi: Khách trùng profile"),
+    ("[58032] Vô hiệu hóa KH", f"Nhờ anh chị khóa profile {LP} giúp em do tạo trùng."),
+])
+def test_non_empty_error_description_passes_in_every_vads_form_shape(summary, desc):
+    out = _check(summary, desc, attachments=IMG)
+    assert out["complete"] == 1 and _missing(out) == [], (summary, desc, out["missing_text"])
+@pytest.mark.parametrize("summary, desc", [
+    ("[58184] Vô hiệu hóa KH", f"|h3. +_*Mã shop*_+|58184|\n|h3. +_*Mã KH*_+|{LP} - Tên Khách|\n|h3. +_*Mô tả lỗi (Actual)*_+||"),
+    ("[58184] Vô hiệu hóa KH", f"|h3. _*Mã shop*_|58184|\n|h3. _*Mã KH*_|{LP}|\n|h3. _*Mô tả lỗi*_||"),
+    (f"[58032] Vô hiệu hóa KH {LP}", "||*Shop*|58032|\n||*Mô tả*||\n||*Người báo*|tester01|"),
+    (f"[58032] Vô hiệu hóa KH {LP}", "||*Shop*|58032|\n||*Mô tả*|   |\n||*Người báo*|tester01|"),
+    ("[58243] Vô hiệu hóa KH", f"||Mã shop|58243|\n||Mã KH|{LP}|\n||Mô tả lỗi (Actual)||"),
+    ("[58032] Vô hiệu hóa KH", f"Mã KH: {LP}\nMô tả lỗi:   "),
+    (f"[58032] Vô hiệu hóa KH {LP}", ""),
+])
+def test_empty_error_description_is_flagged_as_missing_in_every_vads_form_shape(summary, desc):
+    out = _check(summary, desc, attachments=IMG)
+    assert _missing(out) == ["description"] and out["complete"] == 0, (summary, desc, out["missing_text"])
 def test_the_ask_texts_do_not_match_their_own_pattern_so_asking_never_satisfies_the_gate():
     from services.runtime.text_utils import strip_accents_vi
     for r in (r for r in _rows("ams_required_fields") if r["use_case"] == UC and r["pattern"]):
@@ -158,10 +183,10 @@ def test_sr012_is_monitor_first_like_sr181_and_keeps_its_route():
 def test_versions_follow_the_changed_tables_in_both_pack_files():
     pack = _pack()
     versions = {t["name"]: t["version"] for t in pack["tables"]}
-    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.12.2", "1.33.2", "1.38.0")
+    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.12.3", "1.33.2", "1.38.0")
     auth = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
     w01 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"]
-    assert w01 == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.95.7"
+    assert w01 == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.95.8"
 
 @pytest.mark.parametrize("stamp", ["05-08-2025 14:30", "09-12-2025 08:15", "03.12.2025 09:00", "07/08/2025", "2025-05-08 10:00"])
 def test_a_date_or_time_is_not_a_phone_so_a_ticket_without_a_customer_code_is_still_asked(stamp):

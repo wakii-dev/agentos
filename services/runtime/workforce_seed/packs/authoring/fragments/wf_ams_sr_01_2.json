@@ -1,12 +1,12 @@
 {
   "_comment": [
     "SR-01.2 «Inactive Khách hàng», Long Châu / VADS (spec ams-sr-01-2, #2746; B 2026-12-04: phạm vi CHỈ kiểm tra và phản hồi, không ghi RSA, không gọi inactive-person). Hand-written workflow, cùng khuôn wf_ams_sr_18_1: this file is the source (include_workflows of the W5 overlay). 2.0.0 thay 1.2.7 (bản sinh có update_customer và jira_add_comment).",
-    "Luồng: s00a đọc ticket (tài khoản người chạy) → s00r dòng ams_required_fields SR-01.2 (customer_code = MỘT dòng mẫu hai nhánh «mã LP hoặc SĐT, ít nhất một», image; cổng KHÔNG kiểm mô tả lỗi (OQ-12 chưa chốt); giá trị nhập khi chạy thắng) → s00b tách mã LP và SĐT THEO TÊN TRƯỜNG trong luật của cổng (một nguồn #2398): có đúng 1 mã LP ⇒ đi thẳng s01a (0 lần gọi tra SĐT); chỉ có đúng 1 SĐT ⇒ gọi s00p_get_person_by_phone (vac-person-lookup-by-phone.getVaccinePersonByPhone, phiên SSO của Monitor) → s00q_phone_resolved (1 mã LP duy nhất ⇒ gọi tiếp s01a lấy isActive; 0 hồ sơ ⇒ no_customer; >= 2 mã LP trong gia đình ⇒ need_lp xin 1 mã LP; lỗi upstream ⇒ read_failed); nhiều mã LP hoặc nhiều SĐT ⇒ need_lp (0 lần tra). Họ tên ghi trên ticket chỉ khi ticket ghi dạng «<mã LP hoặc SĐT> - Họ tên», chép nguyên văn từ chữ ticket chưa fold (không số, không SĐT) → s01a getVaccinePersonByLcvId (chỉ đọc, phiên SSO của Monitor) → s01b chỉ dùng lcvId + isActive (KHÔNG đọc tên / SĐT / ngày sinh; không dùng nationalVaccineCode) → s02a rule_table_decision → s02c ảnh bằng chứng → s02d ghi chú + phản hồi (không in SĐT, không in mã LP cho requester, không «AMS») → s02e MỘT bàn giao sang wf_ams_w1_02.",
+    "Luồng: s00a đọc ticket (tài khoản người chạy) → s00r dòng ams_required_fields SR-01.2 (customer_code = MỘT dòng mẫu hai nhánh «mã LP hoặc SĐT, ít nhất một», description = mô tả lỗi (mục Mô tả, chỉ chặn khi để trống — OQ-12 đã chốt), image; giá trị nhập khi chạy thắng) → s00b tách mã LP và SĐT THEO TÊN TRƯỜNG trong luật của cổng (một nguồn #2398): có đúng 1 mã LP ⇒ đi thẳng s01a (0 lần gọi tra SĐT); chỉ có đúng 1 SĐT ⇒ gọi s00p_get_person_by_phone (vac-person-lookup-by-phone.getVaccinePersonByPhone, phiên SSO của Monitor) → s00q_phone_resolved (1 mã LP duy nhất ⇒ gọi tiếp s01a lấy isActive; 0 hồ sơ ⇒ no_customer; >= 2 mã LP trong gia đình ⇒ need_lp xin 1 mã LP; lỗi upstream ⇒ read_failed); nhiều mã LP hoặc nhiều SĐT ⇒ need_lp (0 lần tra). Họ tên ghi trên ticket chỉ khi ticket ghi dạng «<mã LP hoặc SĐT> - Họ tên», chép nguyên văn từ chữ ticket chưa fold (không số, không SĐT) → s01a getVaccinePersonByLcvId (chỉ đọc, phiên SSO của Monitor) → s01b chỉ dùng lcvId + isActive (KHÔNG đọc tên / SĐT / ngày sinh; không dùng nationalVaccineCode) → s02a rule_table_decision → s02c ảnh bằng chứng → s02d ghi chú + phản hồi (không in SĐT, không in mã LP cho requester, không «AMS») → s02e MỘT bàn giao sang wf_ams_w1_02.",
     "Kết luận: matched ⇒ pl Vaccine + assignee_team rsa_vaccine + epic VADS-998 (như SR-18.1) + ảnh + ticket_note + reply_result / reply_cause («khớp» = mã LP có trên hệ thống và đang hoạt động; không nói đã inactive, không hứa xử lý); already_inactive / no_customer ⇒ reply_only + reply_text + pl Vaccine với pl_classify_only (W1-02 1.49.0: ghi PL, không giao đội, không «1. Confirm»; spec R-8, B 2026-12-05), epic rỗng; missing_info / no_monitor / read_failed ⇒ không bàn giao, degraded với mã review. Không bước duyệt, không update_customer / rsa-vaccine, không jira_add_comment, không extract / llm_generate. mcp_servers: vac-person-lookup (getVaccinePersonByLcvId) và vac-person-lookup-by-phone (getVaccinePersonByPhone)."
   ],
   "workflow": {
     "id": "wf_ams_sr_01_2",
-    "version": "2.1.0",
+    "version": "2.1.1",
     "status": "published",
     "domain": "ams",
     "name": "SR-01.2 - Inactive khách hàng",
@@ -24,7 +24,7 @@
       "ticket_attachment"
     ],
     "data_purpose": "Đọc ticket và tra khách hàng tiêm chủng Long Châu (RSA Vaccine) theo mã LP ghi trên ticket, bằng tài khoản của Monitor, chỉ để biết mã LP có trên hệ thống không và hồ sơ đang hoạt động hay đã inactive; chỉ lấy khoá người, mã LP và cờ hoạt động, không lấy tên, số điện thoại, ngày sinh hay giấy tờ, không gửi dữ liệu vào LLM ngoài công ty (Nghị định 13/2023, tối thiểu hoá); họ tên ghi trên ticket do người yêu cầu nhập chỉ được chép nguyên văn vào phiếu để AMS tự đối chiếu với ảnh; chỉ đọc, kiểm tra và phản hồi, không ghi RSA, không sửa dữ liệu khách.",
-    "description": "Use case «Inactive Khách hàng» (SR-01.2, phạm vi kiểm tra và phản hồi): ticket đã đủ mã khách hàng (mã LP hoặc SĐT, ít nhất một) và ảnh (cổng W1-01, thiếu ⇒ hỏi requester một lần, Bước 8); Bước 4.1 nếu có 1 mã LP thì tra thẳng RSA Vaccine theo mã LP bằng SSO của Monitor (chỉ đọc); nếu chỉ có 1 SĐT thì tra theo SĐT (vac-person-lookup-by-phone) để lấy mã LP duy nhất rồi tra tiếp trạng thái hoạt động (nếu SĐT gắn nhiều hồ sơ gia đình ⇒ xin 1 mã LP). Bước 4.2 dựng ảnh bảng kết quả (không phải ảnh chụp màn hình). Có hồ sơ và đang hoạt động ⇒ một bàn giao sang WF-W1-02: PL Vaccine, Epic VADS-998, đội RSA Vaccine, ảnh, ghi chú cho dự án, họ tên ghi trên ticket và tên ảnh để AMS tự đối chiếu, báo requester «khớp»; đã inactive hoặc không tìm thấy khách ⇒ PL Vaccine chỉ phân loại + báo requester lý do (Bước 8). Lỗi đọc, thiếu thông tin hoặc thiếu Monitor ⇒ dừng cho người xem. Workflow không ghi RSA, không tự ghi Jira, không có bước duyệt riêng.",
+    "description": "Use case «Inactive Khách hàng» (SR-01.2, phạm vi kiểm tra và phản hồi): ticket đã đủ mã khách hàng (mã LP hoặc SĐT, ít nhất một), mô tả lỗi và ảnh (cổng W1-01, thiếu ⇒ hỏi requester một lần, Bước 8); Bước 4.1 nếu có 1 mã LP thì tra thẳng RSA Vaccine theo mã LP bằng SSO của Monitor (chỉ đọc); nếu chỉ có 1 SĐT thì tra theo SĐT (vac-person-lookup-by-phone) để lấy mã LP duy nhất rồi tra tiếp trạng thái hoạt động (nếu SĐT gắn nhiều hồ sơ gia đình ⇒ xin 1 mã LP). Bước 4.2 dựng ảnh bảng kết quả (không phải ảnh chụp màn hình). Có hồ sơ và đang hoạt động ⇒ một bàn giao sang WF-W1-02: PL Vaccine, Epic VADS-998, đội RSA Vaccine, ảnh, ghi chú cho dự án, họ tên ghi trên ticket và tên ảnh để AMS tự đối chiếu, báo requester «khớp»; đã inactive hoặc không tìm thấy khách ⇒ PL Vaccine chỉ phân loại + báo requester lý do (Bước 8). Lỗi đọc, thiếu thông tin hoặc thiếu Monitor ⇒ dừng cho người xem. Workflow không ghi RSA, không tự ghi Jira, không có bước duyệt riêng.",
     "intent": {
       "examples": [
         "inactive khách hàng",
@@ -544,7 +544,7 @@
             "skill_id": "ams_ticket_required_check",
             "version": "1.2.0"
           },
-          "title": "Kiểm tra mục bắt buộc của SR-01.2 trên ticket: mã khách hàng (mã LP hoặc SĐT, ít nhất một), ảnh đính kèm — cùng kỹ năng, cùng bảng ams_required_fields, cùng chữ ticket với W1-01; giá trị nhập khi chạy thắng",
+          "title": "Kiểm tra mục bắt buộc của SR-01.2 trên ticket: mã khách hàng (mã LP hoặc SĐT, ít nhất một), mô tả lỗi (mục Mô tả) và ảnh đính kèm — cùng kỹ năng, cùng bảng ams_required_fields, cùng chữ ticket với W1-01; giá trị nhập khi chạy thắng",
           "type": "ai_generated"
         },
         {
@@ -616,7 +616,7 @@
             "derivations": [
               {
                 "as": "cfg_ok",
-                "expr": "1 if len(set([cell_text(map_value('field', r, '')) for r in col['rules'] if cell_text(map_value('field', r, '')) in ['customer_code', 'image']])) == 2 else {}['Cấu hình SR-01.2 cần đủ hai dòng ams_required_fields: customer_code, image']"
+                "expr": "1 if len(set([cell_text(map_value('field', r, '')) for r in col['rules'] if cell_text(map_value('field', r, '')) in ['customer_code', 'image', 'description']])) == 3 else {}['Cấu hình SR-01.2 cần đủ ba dòng ams_required_fields: customer_code, image, description']"
               },
               {
                 "as": "ticket_unread",
@@ -977,7 +977,7 @@
             "rules": [
               {
                 "id": "missing_info",
-                "reason": "Ticket chưa đủ mã khách hàng (mã LP hoặc SĐT) hoặc ảnh.",
+                "reason": "Ticket chưa đủ mã khách hàng (mã LP hoặc SĐT), mô tả lỗi hoặc ảnh.",
                 "severity": "info",
                 "conditions": [
                   {

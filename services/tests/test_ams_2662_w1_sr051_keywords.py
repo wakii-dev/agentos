@@ -55,7 +55,7 @@ def test_sr051_rows_versions_and_regex_bounds():
     auth = json.loads((ROOT / "services/runtime/workforce_seed/packs/authoring/ams-w1-ticket-coordination.json")
                       .read_text("utf-8"))
     assert table["version"] == "1.33.2"
-    assert wf["version"] == "1.95.7" and auth["workflows"]["wf_ams_w1_01"]["version"] == "1.95.7"
+    assert wf["version"] == "1.95.8" and auth["workflows"]["wf_ams_w1_01"]["version"] == "1.95.8"
     assert table_problems(table) == []
 
     new = _new_rows(table["rows"])
