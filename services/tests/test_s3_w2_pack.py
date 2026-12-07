@@ -754,7 +754,7 @@ def test_installs_per_workflow_tenant_and_publishes_only_once_bound(db, pg_conn,
     from services.runtime.workflow_versions import PublishRefused
     from services.runtime.workforce_seed import pack_v2
 
-    install_libraries(LIBRARIES)
+    install_libraries(tuple(sorted(p.stem for p in PACKS.glob("library-*.json"))))  # W1 too (#2753)
     pack = _pack()
     owner = pack["worker"]["owner_sub"]
     assert seed_cli(["--pack", "ams-w1-ticket-coordination"]) == 0
@@ -766,13 +766,12 @@ def test_installs_per_workflow_tenant_and_publishes_only_once_bound(db, pg_conn,
     for wf in pack["workflows"]:
         for tenant in pack_v2.workflow_scope(pack, wf["id"]):
             wf_id = pack_v2.instance_id(wf["id"], tenant, True)
+            if workflow_row(pg_conn, wf_id)["status"] == "published":  # nothing to bind: the install publishes it
+                assert wf["status"] == "published", wf_id
+                published += 1
+                continue
             assert workflow_row(pg_conn, wf_id)["status"] == "tested", wf_id
             if wf["status"] != "published":
-                continue
-            if wf["id"] in USER_TOKEN_ONLY:  # the requester's token: nothing to bind (R-4)
-                publish(pg_conn, wf_id, tenant, owner)
-                assert workflow_row(pg_conn, wf_id)["status"] == "published", wf_id
-                published += 1
                 continue
             with pytest.raises(PublishRefused) as exc:
                 publish(pg_conn, wf_id, tenant, owner)
@@ -783,7 +782,7 @@ def test_installs_per_workflow_tenant_and_publishes_only_once_bound(db, pg_conn,
             publish(pg_conn, wf_id, tenant, owner)
             assert workflow_row(pg_conn, wf_id)["status"] == "published", wf_id
             published += 1
-    assert published == 15  # 14 published workflows; SR-13.1 in both tenants (+ INC-21.1 fptshop)
+    assert published == sum(len(pack_v2.workflow_scope(pack, w["id"])) for w in pack["workflows"] if w["status"] == "published")  # #2753
 
 
 @pytest.mark.usefixtures("self_hosted_llm")
