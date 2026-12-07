@@ -53,6 +53,10 @@ def assertReleaseBranch() {
   if (!(env.JOB_NAME ?: '').endsWith('cowork-release-prod')) {
     error("release_job_mismatch: JOB_NAME=${env.JOB_NAME ?: '<unset>'} but this file ships the prod channel; check the job's Script Path")
   }
+  // The Windows job's name ends the same way (Windows-cowork-release-prod) but has its own file (#2462 T-9).
+  if ((env.JOB_NAME ?: '').endsWith('Windows-cowork-release-prod')) {
+    error("release_job_mismatch: JOB_NAME=${env.JOB_NAME} is the Windows job; its Script Path is infra/jenkins/cowork-release-prod-windows.Jenkinsfile")
+  }
 }
 
 pipeline {

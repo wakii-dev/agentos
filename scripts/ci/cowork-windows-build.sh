@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
-# scripts/ci/cowork-windows-build.sh — stage 3 of the Jenkins job Windows-cowork-release-ci (agent MacStudio-iOS-Agent).
-# Spec cowork-app-builds R-6, T-5, §Design 7. The Windows NSIS installer is CROSS-BUILT on the Mac (no Windows
+# scripts/ci/cowork-windows-build.sh — stage '2 · build Windows' of the Jenkins jobs Windows-cowork-release-{ci,prod}
+# (agent MacStudio-iOS-Agent). Spec cowork-app-builds R-6, T-5, T-9, §Design 7, 7b. The Windows NSIS installer is CROSS-BUILT on the Mac (no Windows
 # agent): tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis. Authenticode signing uses
 # the SafeNet USB token plugged into the Mac (SafeNet Authentication Client for macOS, PKCS#11) through jsign.
 #
-#   cowork-windows-build.sh                 build + Authenticode-sign (cowork.exe and the setup.exe) + verify
-#   cowork-windows-build.sh --unsigned      build only, NOT signed (a build check; the publish side refuses it)
+#   cowork-windows-build.sh [--channel ci|prod]   build + Authenticode-sign (cowork.exe and the setup.exe) + verify;
+#                                           the channel is the release-channels/<c>.json baked in (default ci)
+#   cowork-windows-build.sh --unsigned      build only, NOT signed (a build check; App Center refuses it)
 #   cowork-windows-build.sh --sign-file F   Tauri's bundle.windows.signCommand: sign one PE file with the token
 #   cowork-windows-build.sh --cleanup       post { always }: remove temp files, check nothing secret is left
 #
-# Output (channel ci): out/rai-cowork-<v>-x64-setup.exe + <same>.manifest.json — the shape of
-# scripts/cowork/build-windows.ps1 plus `commit`, read by cowork-release.sh --windows-release-artifact.
+# Output: out/rai-cowork-<v>-x64-setup.exe + <same>.manifest.json — the shape of scripts/cowork/build-windows.ps1
+# plus `commit` and `build_number` (BUILD_NUMBER = the App Center VersionCode; null outside Jenkins), read by
+# cowork-appcenter.sh (COWORK_APPCENTER_ARTIFACT=windows) and cowork-release.sh --windows-release-artifact.
 #
 # ENV (names only):
-#   COWORK_WINDOWS_TOKEN_PIN     token PIN — Jenkins credential cowork-windows-token-pin-ci, bound in stage 3 ONLY.
+#   COWORK_WINDOWS_TOKEN_PIN     token PIN — Jenkins credential cowork-windows-token-pin-ci (one PIN, one credential for
+#                                every channel's job, B 2026-12-07), build stage ONLY.
 #                                Handed to jsign as `--storepass env:COWORK_WINDOWS_TOKEN_PIN`: never on argv or in a file.
 #   COWORK_WINDOWS_CERT_LABEL    PKCS#11 label of the code-signing certificate on the token (job environment; public).
 #   COWORK_PKCS11_LIB            default /usr/local/lib/libeTPkcs11.dylib (SafeNet Authentication Client).
@@ -53,10 +56,21 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --cleanup) MODE=cleanup; shift ;;
     --unsigned) SIGN=0; shift ;;
+    --channel) CHANNEL="${2:-}"; [ $# -lt 2 ] || shift; shift ;;
     --sign-file) [ $# -ge 2 ] || die "--sign-file needs a path"; MODE=sign-file; SIGN_FILE="$2"; shift 2 ;;
     *) die "unknown argument: $1" ;;
   esac
 done
+# Tauri runs --sign-file without --channel; the build exports COWORK_RELEASE_CHANNEL for it.
+[ "$MODE" != sign-file ] || CHANNEL="${COWORK_RELEASE_CHANNEL:-$CHANNEL}"
+case "$CHANNEL" in
+  ci|prod) ;;
+  *) die "build_channel_invalid: --channel must be ci or prod, got '$CHANNEL'" ;;
+esac
+if [ "$MODE" = build ] && [ -n "${COWORK_RELEASE_CHANNEL:-}" ] && [ "$COWORK_RELEASE_CHANNEL" != "$CHANNEL" ]; then
+  die "build_channel_mismatch: --channel $CHANNEL but the job's COWORK_RELEASE_CHANNEL is $COWORK_RELEASE_CHANNEL"
+fi
+PIN_CRED="cowork-windows-token-pin-ci"   # one token, one PIN: the same credential for the ci and prod jobs
 
 # Cross-build tools from Homebrew (llvm: clang-cl/llvm-lib, lld: lld-link, nsis: makensis, jsign, osslsigncode,
 # opensc: pkcs11-tool) — added for this process only; the job's own Rust/Node come first (cowork-env.sh).
@@ -90,7 +104,7 @@ if [ "$MODE" = sign-file ]; then
   [ ! -e "$SIGN_FAILED_MARK" ] \
     || die "authenticode_sign_failed: an earlier signature in this run failed; not trying the token PIN again (a wrong PIN locks the token)"
   with_tools
-  [ -n "${COWORK_WINDOWS_TOKEN_PIN:-}" ] || die "windows_token_pin_missing: COWORK_WINDOWS_TOKEN_PIN is not set (credential cowork-windows-token-pin-ci)"
+  [ -n "${COWORK_WINDOWS_TOKEN_PIN:-}" ] || die "windows_token_pin_missing: COWORK_WINDOWS_TOKEN_PIN is not set (credential $PIN_CRED)"
   [ -n "${COWORK_WINDOWS_CERT_LABEL:-}" ] || die "windows_cert_label_missing: COWORK_WINDOWS_CERT_LABEL is not set (job environment)"
   [ -f "$SECRET_TMP/chain.pem" ] && [ -f "$SECRET_TMP/pkcs11.cfg" ] \
     || die "authenticode_sign_failed: chain/pkcs11 config missing in $SECRET_TMP (--sign-file runs inside the build only)"
@@ -101,7 +115,7 @@ if [ "$MODE" = sign-file ]; then
         --alg SHA-256 --tsaurl "$TSA_URL" --tsmode RFC3161 --tsretries 3 --tsretrywait 10 \
         --name "RAI Cowork" "$SIGN_FILE" </dev/null; then
     : > "$SIGN_FAILED_MARK"
-    die "authenticode_sign_failed: jsign could not sign $(basename "$SIGN_FILE") (see its message above; on a PIN error check credential cowork-windows-token-pin-ci BEFORE any rerun)"
+    die "authenticode_sign_failed: jsign could not sign $(basename "$SIGN_FILE") (see its message above; on a PIN error check credential $PIN_CRED BEFORE any rerun)"
   fi
   exit 0
 fi
@@ -157,7 +171,7 @@ fetch_ca() {
 # ── token + certificate (no PIN needed to read public objects) ───────────────
 LEAF_SERIAL=""
 if [ "$SIGN" = 1 ]; then
-  [ -n "${COWORK_WINDOWS_TOKEN_PIN:-}" ] || die "windows_token_pin_missing: COWORK_WINDOWS_TOKEN_PIN is not set (credential cowork-windows-token-pin-ci)"
+  [ -n "${COWORK_WINDOWS_TOKEN_PIN:-}" ] || die "windows_token_pin_missing: COWORK_WINDOWS_TOKEN_PIN is not set (credential $PIN_CRED)"
   [ -n "${COWORK_WINDOWS_CERT_LABEL:-}" ] || die "windows_cert_label_missing: COWORK_WINDOWS_CERT_LABEL is not set (job environment)"
   [ -f "$PKCS11_LIB" ] || die "safenet_client_missing: $PKCS11_LIB not found (install SafeNet Authentication Client for macOS on the agent)"
   pkcs11-tool --module "$PKCS11_LIB" -L 2>/dev/null | awk -v s="Slot $PKCS11_SLOT " 'index($0,s)==1{f=1;next} /^Slot /{f=0} f&&/token label/{ok=1} END{exit !ok}' \
@@ -233,15 +247,17 @@ if [ "$SIGN" = 1 ]; then
   say "Authenticode verified: installer + cowork.exe + uninstall.exe inside it (chain GlobalSign R45, RFC 3161 timestamp)"
 fi
 cp "$BUILT_SETUP" "$OUT_SETUP"
-python3 -I - "$OUT_SETUP" "$VERSION" "$CHANNEL" "$(git -C "$REPO_ROOT" rev-parse HEAD)" "$STATUS" "$SIGNER" <<'PY'
+python3 -I - "$OUT_SETUP" "$VERSION" "$CHANNEL" "$(git -C "$REPO_ROOT" rev-parse HEAD)" "$STATUS" "$SIGNER" \
+  "${BUILD_NUMBER:-}" <<'PY'
 import hashlib, json, os, sys
-path, version, channel, commit, status, signer = sys.argv[1:7]
+path, version, channel, commit, status, signer, build_number = sys.argv[1:8]
 h = hashlib.sha256()
 with open(path, "rb") as f:
     for chunk in iter(lambda: f.read(1 << 20), b""):
         h.update(chunk)
 m = {"artifact": os.path.basename(path), "version": version, "channel": channel, "target": "windows-x86_64",
-     "sha256": h.hexdigest(), "commit": commit, "authenticode": {"status": status, "signer": signer}}
+     "sha256": h.hexdigest(), "commit": commit, "authenticode": {"status": status, "signer": signer},
+     "build_number": int(build_number) if build_number.isdigit() else None}
 with open(path + ".manifest.json", "w", encoding="utf-8") as f:
     json.dump(m, f, indent=2, ensure_ascii=False); f.write("\n")
 PY

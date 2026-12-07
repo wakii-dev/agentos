@@ -17,6 +17,9 @@
 #                             ios = rai-cowork-<version>-ios.ipa (jobs cowork-release-{ci,prod}-ios, #2710)
 #                             android = rai-cowork-<version>-android.apk (jobs cowork-release-{ci,prod}-android,
 #                             #2748); a real upload also needs cert_verified in out/android-build-evidence.json
+#                             windows = rai-cowork-<version>-x64-setup.exe (jobs Windows-cowork-release-{ci,prod},
+#                             #2462 T-9); a real upload needs its .manifest.json to say Authenticode Valid, the same
+#                             sha256, COWORK_RELEASE_CHANNEL and HEAD (else appcenter_windows_unverified)
 #   COWORK_OUT_DIR            default ./out (reads that artifact, writes appcenter-evidence.json)
 #
 # Calls (same two headers on each: accept: application/json, X-Requested-With: XMLHttpRequest):
@@ -74,14 +77,15 @@ case "$FORCE" in
   *) die "appcenter_version_invalid: COWORK_APPCENTER_FORCE must be 0 or 1" ;;
 esac
 
-# The one file this run uploads: the macOS .zip of the signed .app, the iOS .ipa (signed In-House) or the Android
-# .apk (signed release).
+# The one file this run uploads: the macOS .zip of the signed .app, the iOS .ipa (signed In-House), the Android
+# .apk (signed release) or the Windows NSIS installer (Authenticode, USB token).
 ARTIFACT="${COWORK_APPCENTER_ARTIFACT:-macos}"
 case "$ARTIFACT" in
   macos) ART_SUFFIX="-aarch64.zip" ;;
   ios) ART_SUFFIX="-ios.ipa" ;;
   android) ART_SUFFIX="-android.apk" ;;
-  *) die "appcenter_artifact_invalid: COWORK_APPCENTER_ARTIFACT must be macos, ios or android" ;;
+  windows) ART_SUFFIX="-x64-setup.exe" ;;
+  *) die "appcenter_artifact_invalid: COWORK_APPCENTER_ARTIFACT must be macos, ios, android or windows" ;;
 esac
 # The App Center signs the upload link for the file's type: an .apk must go up as an Android package (what the
 # mobile jobs send), anything else as a byte stream. The wrong type is a 403 AccessDenied from S3 (#2748 build #7).
@@ -116,6 +120,43 @@ if [ "$ARTIFACT" = ios ] || [ "$ARTIFACT" = android ]; then
   fi
 fi
 
+# Windows: the installer does not carry the build number, so its manifest (cowork-windows-build.sh) does. Same
+# rule as iOS for the build number; the signature, bytes, channel and commit must match for a real upload.
+WIN_UNVERIFIED=""
+if [ "$ARTIFACT" = windows ]; then
+  MANIFEST="$ZIP.manifest.json"
+  [ -f "$MANIFEST" ] || die "appcenter_build_mismatch: no $(basename "$MANIFEST") next to the installer"
+  WIN_CHECK="$(python3 -I -c '
+import hashlib, json, sys
+manifest, exe, channel, head = sys.argv[1:5]
+try:
+    m = json.load(open(manifest, encoding="utf-8"))
+except Exception:
+    print("build="); print("why=manifest unreadable"); sys.exit(0)
+h = hashlib.sha256()
+with open(exe, "rb") as f:
+    for chunk in iter(lambda: f.read(1 << 20), b""):
+        h.update(chunk)
+why = []
+if (m.get("authenticode") or {}).get("status") != "Valid":
+    why.append("not Authenticode-signed (a COWORK_WINDOWS_SIGN=0 build check?)")
+if m.get("sha256") != h.hexdigest():
+    why.append("sha256 differs from the installer")
+if not channel or m.get("channel") != channel:
+    why.append("channel %s is not the job channel %s" % (m.get("channel"), channel or "<unset>"))
+if not head or m.get("commit") != head:
+    why.append("built from another commit")
+b = m.get("build_number")
+print("build=%s" % ("" if b is None else b))
+print("why=%s" % "; ".join(why))' "$MANIFEST" "$ZIP" "${COWORK_RELEASE_CHANNEL:-}" \
+      "$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || true)" 2>/dev/null)" \
+    || die "appcenter_build_mismatch: could not read $(basename "$MANIFEST")"
+  BUILT="$(printf '%s\n' "$WIN_CHECK" | sed -n 's/^build=//p')"
+  WIN_UNVERIFIED="$(printf '%s\n' "$WIN_CHECK" | sed -n 's/^why=//p')"
+  [ "$BUILT" = "$CODE" ] \
+    || die "appcenter_build_mismatch: the installer was built as ${BUILT:-<no build number>}, this run's BUILD_NUMBER is $CODE (rebuild, do not restart the App Center stage alone)"
+fi
+
 COMMIT="$(git -C "$REPO_ROOT" rev-parse --short=7 HEAD 2>/dev/null || true)"
 NOTES="${COWORK_RELEASE_NOTES:-RAI Cowork $VERSION (${COMMIT:-unknown})}"
 ZIP_SHA="$(shasum -a 256 "$ZIP" | cut -d' ' -f1)"
@@ -127,6 +168,7 @@ if [ "$PLAN" = 1 ]; then
   say "zip sha256 $ZIP_SHA"
   [ "$CERT_VERIFIED" != False ] \
     || say "android_cert_sha256_unset: the .apk's certificate was not checked against COWORK_ANDROID_CERT_SHA256; a real upload refuses it"
+  [ -z "$WIN_UNVERIFIED" ] || say "appcenter_windows_unverified: $WIN_UNVERIFIED; a real upload refuses it"
   say "1 GET  <COWORK_APPCENTER_URL>/api/v1/distribute/link?AppId=$APP_ID&OsId=$OS_ID&VersionName=$VERSION&VersionCode=$CODE"
   say "2 PUT  <pre-signed link> $ZIP_NAME ($UPLOAD_TYPE, expect HTTP 200)"
   say "3 POST <COWORK_APPCENTER_URL>/api/v2/version (PathFileS3, ReleaseNotes, VersionName, VersionCode, OsId, AppId, IsForce=$FORCE_JSON)"
@@ -137,6 +179,8 @@ fi
 # Android: only an .apk whose signing certificate matched the expected SHA-256 is published (R-21d).
 [ "$CERT_VERIFIED" != False ] \
   || die "android_cert_sha256_unset: android-build-evidence.json has no verified certificate (COWORK_ANDROID_CERT_SHA256 unset at build time); not published"
+# Windows: only an installer the build signed and verified, for this channel and commit, is published.
+[ -z "$WIN_UNVERIFIED" ] || die "appcenter_windows_unverified: $WIN_UNVERIFIED; not published"
 command -v curl >/dev/null || die "appcenter_link_failed: curl is not on PATH"
 command -v python3 >/dev/null || die "appcenter_link_failed: python3 is not on PATH"
 
