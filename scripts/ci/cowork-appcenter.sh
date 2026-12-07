@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# scripts/ci/cowork-appcenter.sh — stage '4 · App Center' of the Jenkins job cowork-release-ci (agent MacStudio-iOS-Agent).
+# scripts/ci/cowork-appcenter.sh — stage '4 · App Center' of the Jenkins job cowork-release-ci (agent MacStudio-iOS-Agent),
+# and the App Center stage of the iOS and Android jobs.
 # B 2026-11-23: the ci channel is distributed through the company App Center, like the mobile job
 # oneclickv4-mobile-build does for mRSA, with a .zip of the signed .app (made by cowork-macos-build.sh).
 #
@@ -14,6 +15,8 @@
 #   COWORK_APPCENTER_FORCE    0 (default) | 1  -> IsForce / isForce / isShowPopup / isShowHeader
 #   COWORK_APPCENTER_ARTIFACT macos (default) = rai-cowork-<version>-aarch64.zip (job cowork-release-ci)
 #                             ios = rai-cowork-<version>-ios.ipa (jobs cowork-release-{ci,prod}-ios, #2710)
+#                             android = rai-cowork-<version>-android.apk (jobs cowork-release-{ci,prod}-android,
+#                             #2748); a real upload also needs cert_verified in out/android-build-evidence.json
 #   COWORK_OUT_DIR            default ./out (reads that artifact, writes appcenter-evidence.json)
 #
 # Calls (same two headers on each: accept: application/json, X-Requested-With: XMLHttpRequest):
@@ -71,11 +74,14 @@ case "$FORCE" in
   *) die "appcenter_version_invalid: COWORK_APPCENTER_FORCE must be 0 or 1" ;;
 esac
 
-# The one file this run uploads: the macOS .zip of the signed .app, or the iOS .ipa (signed In-House).
-case "${COWORK_APPCENTER_ARTIFACT:-macos}" in
+# The one file this run uploads: the macOS .zip of the signed .app, the iOS .ipa (signed In-House) or the Android
+# .apk (signed release).
+ARTIFACT="${COWORK_APPCENTER_ARTIFACT:-macos}"
+case "$ARTIFACT" in
   macos) ART_SUFFIX="-aarch64.zip" ;;
   ios) ART_SUFFIX="-ios.ipa" ;;
-  *) die "appcenter_artifact_invalid: COWORK_APPCENTER_ARTIFACT must be macos or ios" ;;
+  android) ART_SUFFIX="-android.apk" ;;
+  *) die "appcenter_artifact_invalid: COWORK_APPCENTER_ARTIFACT must be macos, ios or android" ;;
 esac
 ZIP=""
 for f in "$OUT_DIR"/rai-cowork-*"$ART_SUFFIX"; do
@@ -90,14 +96,20 @@ VERSION="${ZIP_NAME#rai-cowork-}"
 VERSION="${VERSION%"$ART_SUFFIX"}"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
   || die "appcenter_version_invalid: version '$VERSION' taken from $ZIP_NAME is not x.y.z"
-# iOS: VersionCode must be the CFBundleVersion inside the .ipa (the build wrote it in its evidence). A stage restart
-# runs with a new BUILD_NUMBER over the old .ipa; that pair must not reach App Center.
-if [ "${COWORK_APPCENTER_ARTIFACT:-macos}" = ios ]; then
+# iOS / Android: VersionCode must be the CFBundleVersion / versionCode inside the file (the build wrote it in its
+# evidence). A stage restart runs with a new BUILD_NUMBER over the old file; that pair must not reach App Center.
+CERT_VERIFIED=""
+if [ "$ARTIFACT" = ios ] || [ "$ARTIFACT" = android ]; then
+  EVIDENCE="$OUT_DIR/$ARTIFACT-build-evidence.json"
   BUILT="$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["build_number"])' \
-    "$OUT_DIR/ios-build-evidence.json" 2>/dev/null)" \
-    || die "appcenter_build_mismatch: no readable $OUT_DIR/ios-build-evidence.json next to the .ipa"
+    "$EVIDENCE" 2>/dev/null)" \
+    || die "appcenter_build_mismatch: no readable $EVIDENCE next to the $ART_SUFFIX"
   [ "$BUILT" = "$CODE" ] \
-    || die "appcenter_build_mismatch: the .ipa was built as $BUILT, this run's BUILD_NUMBER is $CODE (rebuild, do not restart stage 3 alone)"
+    || die "appcenter_build_mismatch: the $ART_SUFFIX was built as $BUILT, this run's BUILD_NUMBER is $CODE (rebuild, do not restart stage 3 alone)"
+  if [ "$ARTIFACT" = android ]; then
+    CERT_VERIFIED="$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1])).get("cert_verified") is True)' \
+      "$EVIDENCE" 2>/dev/null || echo False)"
+  fi
 fi
 
 COMMIT="$(git -C "$REPO_ROOT" rev-parse --short=7 HEAD 2>/dev/null || true)"
@@ -109,6 +121,8 @@ if [ "$PLAN" = 1 ]; then
   say "plan (no network): App Center upload of $ZIP_NAME"
   say "version $VERSION, version code $CODE, app id $APP_ID, os id $OS_ID, force $FORCE_JSON"
   say "zip sha256 $ZIP_SHA"
+  [ "$CERT_VERIFIED" != False ] \
+    || say "android_cert_sha256_unset: the .apk's certificate was not checked against COWORK_ANDROID_CERT_SHA256; a real upload refuses it"
   say "1 GET  <COWORK_APPCENTER_URL>/api/v1/distribute/link?AppId=$APP_ID&OsId=$OS_ID&VersionName=$VERSION&VersionCode=$CODE"
   say "2 PUT  <pre-signed link> $ZIP_NAME (application/octet-stream, expect HTTP 200)"
   say "3 POST <COWORK_APPCENTER_URL>/api/v2/version (PathFileS3, ReleaseNotes, VersionName, VersionCode, OsId, AppId, IsForce=$FORCE_JSON)"
@@ -116,6 +130,9 @@ if [ "$PLAN" = 1 ]; then
   exit 0
 fi
 
+# Android: only an .apk whose signing certificate matched the expected SHA-256 is published (R-21d).
+[ "$CERT_VERIFIED" != False ] \
+  || die "android_cert_sha256_unset: android-build-evidence.json has no verified certificate (COWORK_ANDROID_CERT_SHA256 unset at build time); not published"
 command -v curl >/dev/null || die "appcenter_link_failed: curl is not on PATH"
 command -v python3 >/dev/null || die "appcenter_link_failed: python3 is not on PATH"
 
