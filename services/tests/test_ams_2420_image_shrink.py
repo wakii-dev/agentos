@@ -43,6 +43,7 @@ LIMITS = {"image_max_bytes": "300000", "image_max_px": "1600"}
 IMAGE_FETCHES = [(W2, "wf_ams_inc_03_1", "s02a_jira_get_attachment", "s00b_ticket_facts"),
                  (W2, "wf_ams_inc_03_2", "s02a_jira_get_attachment", "s00b_ticket_facts"),
                  (W3, "wf_ams_inc_12_1", "s02a_jira_get_attachment", "s00b_ticket_facts"),
+                 (W3, "wf_ams_inc_12_2", "s02a_jira_get_attachment", "s00b_ticket_facts"),
                  (W1, "wf_ams_w1_01", "s08d_confirm_image_fetch", "s08a_confirm_source"),
                  (W4, "wf_ams_inc_02_2", "s01e_jira_get_attachment", "s00b_media_check")]  # #2389
 W7 = "ams-w7-data-export.json"

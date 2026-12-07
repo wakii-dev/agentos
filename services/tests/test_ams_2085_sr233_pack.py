@@ -117,7 +117,7 @@ def test_neighbouring_use_cases_keep_their_required_rows_and_versions():
     pack = _load(W2)
     for use_case, digest, version in (
         ("SR-23.1", "f7bc783d1ef1e4f2", "1.1.1"),  # #2086: + column tier (was 2e706f0993e601f3, 1.1.1)
-        ("SR-23.2", "066153b30d5dab5e", "1.3.11"),  # #2646: 1.3.11 (− user row, AMS FB-0022; − giờ chốt đơn); was adeba0299693928a, 1.3.9; #2630: 1.3.9 (bare KM-dddd-ddd, promo_code row); was 71c7206b21a13310, 1.3.8; #2567: 1.3.8 (comment copy, rows unchanged); was bb3ebfc985b10744, 1.3.7
+        ("SR-23.2", "bbaa2ac24a7c8a0b", "1.3.11"),  # #2646: 1.3.11 (− user row, AMS FB-0022; − giờ chốt đơn); was adeba0299693928a, 1.3.9; #2630: 1.3.9 (bare KM-dddd-ddd, promo_code row); was 71c7206b21a13310, 1.3.8; #2567: 1.3.8 (comment copy, rows unchanged); was bb3ebfc985b10744, 1.3.7
     ):
         bound = [r for r in rows if r["use_case"] == use_case]
         actual = hashlib.sha256(json.dumps(bound, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]

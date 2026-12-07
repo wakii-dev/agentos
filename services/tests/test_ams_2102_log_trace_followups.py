@@ -349,6 +349,10 @@ def test_only_log_trace_references_a_soft_read_definition():
                  "drafts/ams-w3-finance-reconciliation.json:wf_ams_inc_12_1"}
     reviewed |= {f"drafts/ams-w4-channel-integration-check.json:{w}"
                  for w in ("wf_ams_inc_02_1", "wf_ams_inc_02_2", "wf_ams_inc_02_3")}
+    reviewed |= {"ams-w2-order-payment-investigation:" + w for w in ("wf_ams_inc_24_1", "wf_ams_sr_02_1_vac", "wf_ams_sr_02_2_vac")}
+    reviewed |= {"ams-w3-finance-reconciliation:wf_ams_inc_12_2", "ams-w5-customer-vaccination-data:wf_ams_sr_01_1", "ams-w5-customer-vaccination-data:wf_ams_sr_01_2", "ams-w5-customer-vaccination-data:wf_ams_sr_18_1", "ams-w6-access-config-admin:wf_ams_sr_05_1", "ams-w6-access-config-admin:wf_ams_sr_17_1"}
+    reviewed |= {f"ams-w7-data-export:{w}" for w in ("wf_ams_sr_06_1", "wf_ams_sr_07_1", "wf_ams_sr_08_1")}
+    reviewed |= {"authoring/blocks/ams_data_export.json", "drafts/ams-w3-finance-reconciliation.json:wf_ams_inc_12_2", "drafts/ams-w6-access-config-admin.json:wf_ams_sr_05_1", "drafts/ams-w6-access-config-admin.json:wf_ams_sr_17_1"}
     assert users == {f"ams-log-trace.json:{WF}"} | reviewed, users
     assert not [w for sid, ver, w in found if sid in soft_ids and not ver]
 

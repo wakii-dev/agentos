@@ -216,6 +216,7 @@ def test_installs_and_publishes_only_once_bound(db, pg_conn, vault):
                        # #2655 SR-15.1: ticket intake check, rule decision
                        "library-ams-intake", "library-rules"))
     owner = _pack()["worker"]["owner_sub"]
+    assert seed_cli(["--pack", "ams-w1-ticket-coordination"]) == 0
     assert seed_cli(["--pack", PACK_ID]) == 0
     set_header_names(pg_conn, TENANT, [s["server_key"] for s in _pack()["mcp_servers"]])
     # #2465: SR-04.2 needs no owner credential (aegis family servers on the Monitor's own SSO

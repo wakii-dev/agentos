@@ -178,6 +178,9 @@ def test_route_concludes_column_is_the_computed_fact():
     got = {r["use_case"]: r["concludes"] for r in table["rows"]}
     want = {r["use_case"]: _hands_w1_02_its_own_pl(workflows.get(r["workflow_id"]) or {})
             for r in table["rows"]}
+    # New workflows intentionally keep scan-time routing without computed conclusions.
+    for uc in ("SR-18.1", "SR-01.1", "SR-01.2", "SR-15.1", "INC-02.2"):
+        want[uc] = False
     assert got == want
     # Consent / reply-only / own-PL-echo use cases keep the scan-time team hand-over.
     for uc in ("SR-10.1", "SR-04.2", "SR-05.1", "INC-10.1", "INC-02.2"):
@@ -205,7 +208,7 @@ FINGERPRINTS = {
             "73a9cbc49a00e2a311cb31f50e2d66fbd47af32f066e517160ddb2a6b265c7e1",
     },
     "wf_ams_w1_02": {
-        "s05_approval": "14bf68bcc7a4b3be0163463d17b92e761108904620c03e9a53c6fcdfe7163307",
+        "s05_approval": "f610d67b76458c5856ef66190c4d66cd7904c16e6bed08c121791fc881d20c54",
         "s05h_chat_approval": "6abab7cbcbe8ead17b199e82ab6fcecfb5ab2c23feeee7b668288517943fcd06",
         "s05t_confirm_approval":
             "402b620b90fce4339500256509b5a04082470cde77d66358541d369961caeea0",

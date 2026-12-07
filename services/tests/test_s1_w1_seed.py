@@ -19,7 +19,7 @@ from services.runtime.workforce_seed import seed_worker_pack
 ROOT = Path(__file__).resolve().parents[2]
 PACK = ROOT / "services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json"
 LIBRARIES = ("library-jira-confluence", "library-atlassian-aegis", "library-text",
-             "library-rules", "library-table", "library-workflow")
+             "library-rules", "library-table", "library-workflow", "library-ams-intake", "library-report")
 MAINTAINER = "maint.sub-s1w1"
 TENANTS = ("fptshop", "long_chau")
 #: The aegis Jira servers every W1 workflow runs on (W1-04 1.1.0: spec ams-w1-04-reply R-1).

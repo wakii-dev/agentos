@@ -487,8 +487,9 @@ def test_s2a_definitions_are_trialled_and_published_in_both_tenants(db):
     # hr-12c OQ-5 + hr-16 T-4: template_report_fill@1.3.0 (column_map, split_by) is now the
     # current version; hr-16 R-20 fix: template_docx_fill@1.0.0 is a NEW skill_id (1.0.0 row only).
     newer = {"row_rule_check": "1.2.0", "document_ocr_fields": "1.0.1",
-             "row_duplicate_flag": "1.0.1", "table_report_file": "1.0.1",
-             "template_columns_select": "1.0.1", "template_report_fill": "1.3.0"}
+             "row_duplicate_flag": "1.0.1", "table_report_file": "1.1.0",
+             "template_columns_select": "1.0.1", "template_report_fill": "1.4.0",
+             "uploaded_table_intake": "1.2.0"}
     later = {r["id"] for r in _rows(db) if r["version"] != "1.0.0"}
     assert later == {library_row_id(i, t) for i in newer for t in TENANTS}
     rows = [r for r in _rows(db) if r["version"] == "1.0.0"]

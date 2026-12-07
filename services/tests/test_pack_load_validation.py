@@ -31,18 +31,21 @@ def _packs() -> list[Path]:
 
 @pytest.mark.parametrize("pack", _packs(), ids=lambda p: p.stem)
 def test_pack_steps_pass_load_time_param_validation(pack: Path):
+    from services.runtime.workforce_seed.pack_v2 import tenant_bound_workflows
     from services.runtime.workforce_seed.skill_library import apply_params
 
     lib = _library()
     data = json.loads(pack.read_text(encoding="utf-8"))
     problems = []
-    for wf in data.get("workflows", []):
+    for tenant, wf in tenant_bound_workflows(data, data.get("workflows", [])):
         for step in wf.get("definition", wf).get("steps", []):
             ref = step.get("skill_ref")
             if not ref:
                 continue
             spec = lib.get((ref["skill_id"], ref["version"]))
             where = f"{wf['id']}/{step['id']}"
+            if tenant:
+                where = f"{tenant}/{where}"
             if spec is None:
                 problems.append(f"{where}: no library ships {ref['skill_id']}@{ref['version']}")
                 continue

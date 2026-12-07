@@ -249,7 +249,7 @@ def test_a_67272_a_sure_number_of_no_ticket_code_names_the_code_and_the_amounts(
         "ảnh chi tiết đơn (245.000đ) khác ảnh chuyển khoản (184.000đ).")
     route = _ticket(steps, got)
     assert (route["ticket"], route["ran"]) == (
-        "needs_requester", {"s06i_handoff": False, "s06j_handoff": True})
+        "needs_requester", {"s06i_handoff": False, "s06j_handoff": False})
     assert route["text"]["reply_greeting"] == "Dear anh/chị [~nv.mau],"
     assert route["text"]["reply_action"] == (      # #2415 (R-10): the asks joined by «và»
         "Nhờ anh/chị kiểm tra lại mã đơn trên ảnh chi tiết đơn và kiểm tra lại số tiền trên ảnh "
@@ -350,7 +350,7 @@ def test_c_67274_a_disagreeing_read_goes_to_the_monitor_with_both_values(steps):
     assert (route["check"], route["ticket"]) == ("image_read_unconfirmed", "read_unconfirmed")
     text = route["text"]
     assert text["stop_to_monitor"] == 1 and text["reply_greeting"] == ""
-    assert route["ran"] == {"s06i_handoff": False, "s06j_handoff": True}
+    assert route["ran"] == {"s06i_handoff": False, "s06j_handoff": False}
     assert f"Cần Monitor xem ảnh: {sentence}" in text["reply_cause"]
     assert text["reply_result"] == f"Quy trình kiểm tra thanh toán chưa kết luận được đơn {CODE}."
     reply = " ".join((text["reply_result"], text["reply_cause"], text["reply_action"]))
@@ -372,7 +372,7 @@ def test_c_the_monitor_comes_before_the_requester_on_the_ticket(steps):
                     if d["as"] == "stop_ids")
     assert "'read_unconfirmed'" in stop_ids
     when = steps["s06j_handoff"]["degrade_when_skipped"]["cases"][0]["when"]
-    assert "'fetch_failed', 'read_unconfirmed'" in when
+    assert "s06c_ticket_decision.decisions.0.check_id == 'text_too_long'" == when
 
 
 def test_c_red_when_the_unconfirmed_read_is_no_problem(steps):
