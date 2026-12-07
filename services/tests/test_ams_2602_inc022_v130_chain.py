@@ -302,7 +302,7 @@ def test_3b_bare_generic_uc_note_fixed_and_hypothetical_full_copy_locks_behavior
     assert [t for _, t, _ in r_bare["hop2_writes"]] == ["jira_add_attachment", "jira_update_issue"]
     assert [t for _, t, _ in r_bare["hop3_writes"]] == ["jira_add_comment", "jira_transition", "jira_transition", "jira_transition"]
 
-    full_copy = r_bare["hop1_handoff_w102"]["inputs"]["ticket_note"] + "\n\n" + bare_uc
+    full_copy = r_bare["hop1_handoff_w102"]["inputs"]["ticket_note"]  # #2774: the note is not on Jira any more
     r_full = _run_chain_from_inc022(
         tmp_path, monkeypatch,
         inc_case_id="inc022_ci_00907960_water_purifier_match",
@@ -362,11 +362,11 @@ def test_3d_override_comment_empty_diff_and_hypothetical_dup(tmp_path, monkeypat
     )
     s05cz_diff = _row0(r_diff["hop2_vars"]["s05cz_actor"])
     assert s05cz_diff["drop_assignee"] is True and s05cz_diff["posted_dup"] is False
-    assert s05cz_diff["override_comment"] == r_diff["hop1_handoff_w102"]["inputs"]["ticket_note"] + "\n\n" + bare_post_uc
+    assert s05cz_diff["override_comment"] == r_diff["hop1_handoff_w102"]["inputs"]["ticket_note"]  # #2774: no post_uc_note
     assert [t for _, t, _ in r_diff["hop2_writes"]] == ["jira_add_attachment", "jira_update_issue"]
     assert "assignee" not in r_diff["hop2_writes"][1][2]["fields"]
 
-    full_override_copy = r_diff["hop1_handoff_w102"]["inputs"]["ticket_note"] + "\n\n" + bare_post_uc
+    full_override_copy = r_diff["hop1_handoff_w102"]["inputs"]["ticket_note"]
     r_dup = _run_chain_from_inc022(
         tmp_path, monkeypatch, inc_case_id="inc022_ci_00907960_water_purifier_match", tag_prefix="3d_dup",
         jira_comments=[{"id": "c_ov", "body": full_override_copy}],
@@ -394,7 +394,7 @@ def test_3g_reply_ready_false_posts_safe_ticket_note_and_skips_w104(tmp_path, mo
         assert [t for _, t, _ in r["hop2_writes"]] == want_tools
         posted = next(a["comment_body"] for _, t, a in r["hop2_writes"] if t == "jira_add_comment")
         assert posted.startswith(r["hop1_handoff_w102"]["inputs"]["ticket_note"])
-        assert "Kết luận không cần chuyển đội dự án:" in posted and len(posted) <= 4200
+        assert "Kết luận không cần chuyển đội dự án:" not in posted and len(posted) <= 4200  # #2774
         for bad in ("\r", "|", "[~", "{", "}", "aegis", "3. Testing", "8. Re-Open", "xem ảnh"):
             assert bad not in posted
 

@@ -64,7 +64,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent", "description", "source_ref"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.2.1" and shipped["status"] == "published"
+    assert shipped["version"] == "2.2.2" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi RSA" in shipped["data_purpose"]
@@ -94,7 +94,7 @@ def test_nothing_of_the_generated_1_2_7_is_left():
     assert not {"s01_get_customer", "s02a_get_customer", "s02b_jira_get_attachment", "s02c_compare", "s03_approval",
                 "s04_update_customer", "s06a_jira_add_comment", "s06b_handoff"} & set(steps)
     for word in ("update_customer", "jira_add_comment", "jira_get_attachment", "jira-confluence", "rsa-vaccine", "wf_ams_w1_04",
-                 "nationalVaccineCode", "mcp_rsa_"):
+                 "mcp_rsa_"):
         assert word not in text, word
 # ── R-1: reads one tool, writes nothing, asks no approval, runs no model ────────────────────────
 def test_the_workflow_uses_only_the_three_read_tools_asks_no_approval_and_runs_no_model():
@@ -132,7 +132,7 @@ def test_the_customer_is_read_once_as_the_monitor_and_only_the_lcv_and_the_activ
     assert contract["name"] == TOOL and contract["effects"] == "read"
     blob = json.dumps(_steps()["s01b_customer_facts"]["inputs"])
     used = set(re.findall(r"s01a_get_person_by_lcv\.items\.0\.(\w+)", blob))
-    assert used == {"personId", "lcvId", "isActive", "status"} and used <= top  # no name, phone, birth date; no national code
+    assert used == {"personId", "lcvId", "isActive", "status", "nationalVaccineCode"} and used <= top  # no name, phone, birth date
 def test_the_inactive_person_of_the_mock_is_inactive_and_has_no_name_or_phone():
     contract = _load(ROOT / "tools/mcp_mock/fixtures/vac-person-lookup.json")["tools"][0]
     person = contract["fixture_overrides"][LP_INACTIVE]
@@ -268,9 +268,10 @@ def test_s00b_stops_before_any_lookup(kwargs, expect):
     got = _facts(f"||*Mô tả*|{LP} - {NAME}|", **kwargs)
     assert (got["pre_stop"], got["ready"], got["lookup"]) == (expect, 0, [])
 # ── R-3: the verdict, for every case ────────────────────────────────────────────────────────────
-def _s01b(*, person="p-0001", lcv=LP, active=True, rsa_status=None, count=1, failed=0, status="succeeded", pre="", cc=LP) -> dict:
+def _s01b(*, person="p-0001", lcv=LP, active=True, rsa_status=None, tcqg="790000000000001", count=1, failed=0, status="succeeded", pre="", cc=LP) -> dict:
     return _derive("s01b_customer_facts", {"cc": cc, "count": count, "failed": failed, "issue_key": "VADS-1", "pre_stop": pre,
-                                           "rsa_active": active, "rsa_lcv": lcv, "rsa_person": person, "rsa_status": rsa_status, "status": status})
+                                           "rsa_active": active, "rsa_lcv": lcv, "rsa_person": person, "rsa_status": rsa_status,
+                                           "rsa_tcqg": tcqg, "status": status})
 @pytest.mark.parametrize("kwargs, verdict", [
     ({}, "matched"), ({"active": "true"}, "matched"), ({"lcv": f" {LP.lower()} "}, "matched"),
     ({"active": False}, "already_inactive"), ({"active": "false"}, "already_inactive"),
@@ -289,11 +290,12 @@ def test_the_verdict_for_every_case(kwargs, verdict):
     assert got["verdict"] == verdict, got
     assert (len(got["evidence_job"]) == 1) == (verdict in ("matched", "already_inactive"))  # an image only when a record was read
 def test_the_evidence_table_has_only_the_lp_code_the_state_and_the_result():
-    job = _s01b(active=False)["evidence_job"][0]
-    assert job["rows"] == [{"kind": "Mã LP", "code": LP, "state": "Đã inactive", "result": "Có trên hệ thống"}]
+    job = _s01b(active=False, tcqg="790000000000011")["evidence_job"][0]
+    assert job["rows"] == [{"kind": "Mã LP", "code": LP, "tcqg": "790000000000011", "state": "Đã inactive", "result": "Có trên hệ thống"}]
+    assert _s01b(active=True, tcqg=None)["evidence_job"][0]["rows"][0]["tcqg"] == "—"
     ev = _steps()["s02c_evidence"]
     assert ev["skill_ref"] == {"skill_id": "table_evidence_image", "version": "1.1.0"}
-    assert ev["params"]["columns"] == ["Mã", "Mã LP", "Trạng thái", "Kết quả"]
+    assert ev["params"]["columns"] == ["Mã", "Mã LP", "Mã TCQG", "Trạng thái", "Kết quả"]
     assert ev["guard"] == "s01b_customer_facts.rows_derived.0.verdict in ['matched', 'already_inactive']"
     assert re.match(_steps()["s00v_requester_version"]["params"]["evidence_file_pattern"], "vac-customer-check-run_0123456789abcdef.png")
 def test_the_rule_table_is_exclusive_and_returns_the_verdict_for_every_case():
@@ -326,6 +328,7 @@ def test_matched_goes_to_the_project_team_with_pl_vaccine_the_image_a_note_and_t
     assert out["proof_note"] == f"Họ tên ghi trên ticket (nguyên văn, do người yêu cầu nhập): {NAME}. Ảnh trên ticket: chung_tu_1.jpg."
     assert out["handoff_proof_note"].startswith("\n\n" + out["proof_note"]) and "đối chiếu" in out["handoff_proof_note"]
     assert NAME not in out["ticket_note"] and "Ảnh kết quả tra đính kèm ticket" in out["ticket_note"]  # the Jira comment has no name
+    assert "chưa inactive" in out["ticket_note"] and "AnhBLV1" in out["ticket_note"]  # Bước 5: CMT Assignee RSA AnhBLV1 kiểm tra lại
     assert "Không dựng được ảnh" in _s02d("matched", evidence_ref="")["ticket_note"]  # a failed image still hands off
     assert _s02d("matched", evidence_ref="")["evidence_files"] == []
     no_name = _s02d("matched", ticket_name="")
@@ -337,6 +340,9 @@ def test_already_inactive_and_no_customer_only_reply_to_the_requester(verdict):
     assert (out["reply_only"], out["pl"], out["pl_classify_only"], out["assignee_team"], out["ticket_note"]) == (True, "Vaccine", True, "", "")
     assert out["reply_text"].startswith("Dear anh/chị [~sangpt19],") and out["reply_result"] and out["reply_cause"] and out["reply_action"]
     assert ("inactive" in out["reply_result"]) == (verdict == "already_inactive")
+    if verdict == "already_inactive":
+        assert "nhận thông tin" in out["reply_text"] and "ảnh kết quả kiểm tra đính kèm" in out["reply_text"]
+        assert "ảnh kết quả kiểm tra đính kèm" not in _s02d("already_inactive", evidence_ref="")["reply_text"]
 @pytest.mark.parametrize("verdict", ("matched", "already_inactive", "no_customer"))
 def test_every_conclusion_hands_pl_vaccine_to_w1_02_and_only_matched_assigns_a_team(verdict):
     out = _s02d(verdict)

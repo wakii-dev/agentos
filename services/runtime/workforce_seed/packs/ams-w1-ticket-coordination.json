@@ -1,6 +1,7 @@
 {
   "_comment": [
-    "#2618 (2026-12-07, spec ams-w1-01-group-route, quyết định owner item 135, ca gốc FADS-53225 «[INC-12.01] …thẻ nạp…» degraded): W1-01 1.100.1 — s07a_project_key ghim ams_use_case_route 1.2.1 + input mới route_keys (${table.ams_use_case_routes}). Nhận nhóm use case từ mã trên ticket trước (INC-12.01 / INC-12.1 / INC 12 / [INC-12] / inc_12.1), chỉ chấm từ khoá của nhóm đó; từ khoá thắng mã trong nhóm (mã ghi vào route_note); từ khoá không chọn được thì dùng mã đã chuẩn hoá nếu có trong bảng quy trình (so cả khoá SR-24.01); mã không ra nhóm (E2E-1, XYZ) ⇒ chấm toàn bảng + ghi chú; mã kèm phần dư ⇒ lấy mã đầu làm dự phòng + ghi chú; hoà điểm ⇒ lý do «mơ hồ giữa A / B»; nhóm không có use case nào chọn được ⇒ AMS chọn với lý do «đã nhận nhóm X nhưng chưa xác định được use case con». Ticket không ghi mã giữ nguyên chấm toàn bảng. Hệ quả golden: VADS-95006 (mã SR-02.1, nội dung «check thao tác đơn») từ degrade sang bàn giao wf_ams_sr_02_1_vac theo từ khoá nhóm. Review MR !1137 (1.100.0 / route 1.2.0 chỉ có trên nhánh, chưa lên ci ⇒ 1.100.1 / route 1.2.1): s03b_ask_reasons.inputs.route_note đọc cột mới route_note_requester của skill — chữ hỏi requester (ask_body ⇒ s05a_ask_text.body ⇒ comment Jira) chỉ còn nối câu «Chưa chọn được quy trình …» như 1.99.0, KHÔNG nối ghi chú về mã («Ticket ghi mã … — theo nội dung», «mã kèm phần dư», «mã không đọc được»); ghi chú đó chỉ cho AMS / Monitor ở thẻ duyệt s04_approval và nhật ký lượt (s07a route_note). Nhờ vậy ticket đã hỏi ở 1.99.0 không bị hỏi lần hai (posted_before so cùng một chữ). Skill 1.2.1 còn: nhóm và mã dự phòng lấy từ cùng một token, chặn chữ số thứ ba, hậu tố chỉ giữ khi khớp khoá bảng, mã chỉ có khoảng trắng = không ghi mã.",
+    "#2618 (2026-12-07, spec ams-w1-01-group-route, quyết định owner item 135, ca gốc FADS-53225 «[INC-12.01] …thẻ nạp…» degraded): W1-01 1.100.2 (1.100.1 trước khi ghép ci: ci đã lên 1.99.1 ở #2755 nên nội dung W1-01 đổi ⇒ tăng bản) — s07a_project_key ghim ams_use_case_route 1.2.1 + input mới route_keys (${table.ams_use_case_routes}). Nhận nhóm use case từ mã trên ticket trước (INC-12.01 / INC-12.1 / INC 12 / [INC-12] / inc_12.1), chỉ chấm từ khoá của nhóm đó; từ khoá thắng mã trong nhóm (mã ghi vào route_note); từ khoá không chọn được thì dùng mã đã chuẩn hoá nếu có trong bảng quy trình (so cả khoá SR-24.01); mã không ra nhóm (E2E-1, XYZ) ⇒ chấm toàn bảng + ghi chú; mã kèm phần dư ⇒ lấy mã đầu làm dự phòng + ghi chú; hoà điểm ⇒ lý do «mơ hồ giữa A / B»; nhóm không có use case nào chọn được ⇒ AMS chọn với lý do «đã nhận nhóm X nhưng chưa xác định được use case con». Ticket không ghi mã giữ nguyên chấm toàn bảng. Hệ quả golden: VADS-95006 (mã SR-02.1, nội dung «check thao tác đơn») từ degrade sang bàn giao wf_ams_sr_02_1_vac theo từ khoá nhóm. Review MR !1137 (1.100.0 / route 1.2.0 chỉ có trên nhánh, chưa lên ci ⇒ 1.100.1 / route 1.2.1, rồi 1.100.2 khi ghép ci): s03b_ask_reasons.inputs.route_note đọc cột mới route_note_requester của skill — chữ hỏi requester (ask_body ⇒ s05a_ask_text.body ⇒ comment Jira) chỉ còn nối câu «Chưa chọn được quy trình …» như 1.99.0, KHÔNG nối ghi chú về mã («Ticket ghi mã … — theo nội dung», «mã kèm phần dư», «mã không đọc được»); ghi chú đó chỉ cho AMS / Monitor ở thẻ duyệt s04_approval và nhật ký lượt (s07a route_note). Nhờ vậy ticket đã hỏi ở 1.99.0 không bị hỏi lần hai (posted_before so cùng một chữ). Skill 1.2.1 còn: nhóm và mã dự phòng lấy từ cùng một token, chặn chữ số thứ ba, hậu tố chỉ giữ khi khớp khoá bảng, mã chỉ có khoảng trắng = không ghi mã.",
+    "#2774 (2026-12-07, góp ý vận hành TADS-68366): W1-02 1.61.0 — comment Jira không còn dòng «Kết luận không cần chuyển đội dự án: …» / «Kết luận này chưa giao PL/đội…» (s04e_comment_text.comment_body chỉ nối uc_note khi lượt không ra kết luận; s05cz_actor.override_comment = base_body, post_uc_note chỉ còn để đọc trên AgentOS). Ghi chú vẫn hiện trên thẻ duyệt. Không đổi Assignee / trạng thái.",
     "#2771 (2026-12-07, vận hành TADS-68377 «phải bấm 2 lần duyệt»): W1-02 1.60.0 — s00_run_inputs.uc_unassigned coi assignee = Monitor của lượt (nhánh trả Monitor của SR-22.2 #2441, INC-13.1 #2433, INC-06.1) như kết luận không giao ai ⇒ đi làn kết luận s05c_conclusion_approval (tự duyệt được, ADR-0112) thay vì phiếu đầy đủ s05_approval. Assignee vẫn = Monitor (assignee_final lấy assignee của lượt); trạng thái giữ nguyên (confirmed_run sai). Không đổi use case; assignee là người khác (requester, người của PL) vẫn đi s05_approval như cũ.",
     "#2764 (2026-12-07, FADS-53195 / FADS-53202 «Lỗi sai giao diện web FPTShop - Sai kích thước banner»; spec ams-inc-02-3-aegis AD-32): W1-01 1.99.0 (trên ci 1.98.0), ams_use_case_keywords 1.37.0 (trên ci 1.36.0) — INC-02.3 thêm một dòng FADS trọng số 1: «sai giao diện» / «sai kích thước» (có/không dấu), none_of «thông số» như các dòng INC-02.3 khác (AD-26). Trước đó ticket chỉ khớp hai dòng 0.25: INC-02.1 «FPTShop» và SR-17.1 «shop» (không có ranh giới từ nên khớp «shop» bên trong «FPTShop») ⇒ hoà điểm, W1-01 «mơ hồ INC-02.1 / SR-17.1», không chọn được quy trình (run_2f4577b459a34e12). Hai dòng 0.25 đó GIỮ NGUYÊN: sửa riêng «shop» làm 6 ticket mẫu INC-02.2 đang hoà (AMS chọn tay) thành INC-02.1 sai (dòng «FPTShop» một mình đủ thắng, AD-14 của INC-02.1) — để chủ SR-17.1 / INC-02.1 sửa cùng nhau (issue riêng). Không đổi bước nào của W1-01.",
     "#2767 (2026-12-07, E2E AMS VADS-35168 / VADS-35170 «Gỡ <mã TCQG> ra khỏi <mã LCV>» route nhầm SR-17.1 vì chỉ dòng yếu «shop» 0.25 khớp): ams_use_case_keywords 1.36.0 (trên ci 1.35.0 của SR-20.1) — thêm dòng VADS · SR-18.1 trọng số 3 «gỡ [mã] [TCQG] <15 số> (ra) khỏi [profile] [mã] LP<7–18 số>». W1-01 1.98.0 (trên ci 1.97.0) chỉ để đọc bảng mới. Assignee = Monitor có sẵn nhờ monitor_only của dòng SR-18.1.",
@@ -7122,7 +7123,7 @@
                 },
                 {
                   "as": "ask_body",
-                  "expr": "('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề' + ((' (' + col['summary_codes_text'] + ')') if col['summary_codes_text'] != '' else '') + ' và Description' + ((' (' + col['desc_codes_text'] + ')') if col['desc_codes_text'] != '' else ' ') + ', nhờ anh/ chị kiểm tra lại' + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_asks'], '; ') + '.') if len(col['mismatch_other_asks']) > 0 else '')) if num(map_value('order_mismatch', col, 0)) == 1 else (('Dear anh/chị' + ((' ' + col['dear_who']) if col['dear_who'] != '' else '') + ', ' + col['ask_text'] + '.') if col['ask_style'] == 'dear' else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '.\\nĐể xử lý tiếp, nhờ anh/chị bổ sung thêm thông tin ' + col['ask_text'] + cell_text(col['route_note'])) if (col['ask_style'] == 'dear_ams' and col['ask_text'] == 'User thao tác, ví dụ User: baobtg') else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])) if col['ask_style'] == 'dear_ams' else (cell_text(col['mention']) + 'AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])))))"
+                  "expr": "('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề' + ((' (' + col['summary_codes_text'] + ')') if col['summary_codes_text'] != '' else '') + ' và Description' + ((' (' + col['desc_codes_text'] + ')') if col['desc_codes_text'] != '' else ('' if len(col['mismatch_other_asks']) > 0 else ' ')) + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_asks'], '; ') + '.') if len(col['mismatch_other_asks']) > 0 else ', nhờ anh/ chị kiểm tra lại')) if num(map_value('order_mismatch', col, 0)) == 1 else (('Dear anh/chị' + ((' ' + col['dear_who']) if col['dear_who'] != '' else '') + ', ' + col['ask_text'] + '.') if col['ask_style'] == 'dear' else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '.\\nĐể xử lý tiếp, nhờ anh/chị bổ sung thêm thông tin ' + col['ask_text'] + cell_text(col['route_note'])) if (col['ask_style'] == 'dear_ams' and col['ask_text'] == 'User thao tác, ví dụ User: baobtg') else (('Dear ' + (col['dear_who'] if col['dear_who'] != '' else 'anh/chị') + ', AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])) if col['ask_style'] == 'dear_ams' else (cell_text(col['mention']) + 'AMS đã tiếp nhận ticket ' + cell_text(col['key']) + '. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ' + col['ask_text'] + '.' + cell_text(col['route_note'])))))"
                 },
                 {
                   "as": "ask_reporter",
@@ -7952,7 +7953,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.100.1"
+      "version": "1.100.2"
     },
     {
       "data_classes": [
@@ -9096,6 +9097,7 @@
                   "team_comment": "${team_comment || ''}",
                   "uc_note": "${s02e_transform.rows_derived.0.uc_unassigned_note || ''}",
                   "nc_text": "${s00_run_inputs.rows_derived.0.nc_text?}",
+                  "no_conclusion": "${s00_run_inputs.rows_derived.0.no_conclusion_run?}",
                   "existing_comments": "${s02a_jira_get_issue.comments?}"
                 }
               ]
@@ -9129,7 +9131,7 @@
                 },
                 {
                   "as": "comment_body",
-                  "expr": "cell_text(map_value('nc_text', col, '')) if cell_text(map_value('nc_text', col, '')) else (col['base_body'] + cell_text(map_value('uc_note', col, '')))"
+                  "expr": "cell_text(map_value('nc_text', col, '')) if cell_text(map_value('nc_text', col, '')) else (col['base_body'] + (cell_text(map_value('uc_note', col, '')) if cell_text(map_value('no_conclusion', col, '')) in ['True', 'true', '1'] else ''))"
                 },
                 {
                   "as": "body_key",
@@ -10802,7 +10804,7 @@
                 },
                 {
                   "as": "override_comment",
-                  "expr": "(cell_text(col['base_body']) + col['post_uc_note']) if (col['drop_assignee'] and not (cell_text(map_value('no_conclusion', col, '')) in ['True', 'true', '1'])) else None"
+                  "expr": "cell_text(col['base_body']) if (col['drop_assignee'] and not (cell_text(map_value('no_conclusion', col, '')) in ['True', 'true', '1'])) else None"
                 },
                 {
                   "as": "update_items",
@@ -11293,7 +11295,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.60.0"
+      "version": "1.61.0"
     },
     {
       "data_classes": [

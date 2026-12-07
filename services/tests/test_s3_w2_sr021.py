@@ -98,7 +98,7 @@ def test_fads_only_and_every_read_is_aegis_with_the_requester_token():
     # 2.1.2: the plain OMS-snapshot sentences stay SR-02.1's (merge of ci 561e3956: !528 owns only
     # the «log» ones, its negatives point back at these)
     # #2259: 2.1.3 — the W1-02 hand-off carries item_key + item_version + single_card
-    assert next(w for w in pack["workflows"] if w["id"] == WF)["version"] == "2.1.4"  # #2367 (code in name)
+    assert next(w for w in pack["workflows"] if w["id"] == WF)["version"] == "2.1.5"  # #2367 (code in name)
     calls = [st["inputs"] for st in compiled_definition(pack, WF)["steps"]
              if st.get("activity") == "mcp_call"]
     assert [(c["server"], c["tool"], c["compiled_effects"]) for c in calls] == \

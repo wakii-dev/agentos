@@ -15,7 +15,7 @@ conditions, so the exchange can be retried once:
 
 Writes go through the ONE realm-admin client (``KeycloakAdminClient``); any admin-API
 failure ⇒ 503 (``directory_errors``), no step skipped. The tenant group is ensured
-BEFORE the link: the embed IdP has no group mapper (#2605), and a link without the group
+BEFORE the link: an IdP group mapper may not give it (#2605), and a link without the group
 would leave the user tenant-less (R-3); doing it first means a failed link leaves nothing
 that a retry trips over. ``ensure_tenant_group`` does the same for a user Keycloak
 exchanged without the group (a new import, or a user whose group was removed).
@@ -86,8 +86,8 @@ def _ensure_group(admin, uid: str, sso: VerifiedSso,
 def ensure_tenant_group(sso: VerifiedSso, user_id: str,
                         tenant_groups: frozenset[str] = frozenset()) -> list[str]:
     """Give the Keycloak user an exchange was just issued for (``user_id`` = the token's
-    ``sub``) the tenant group of the VERIFIED SSO token (#2605). The embed IdP carries no
-    group mapper — FRT Identity's userinfo has no ``tenantid`` for one to match — so the
+    ``sub``) the tenant group of the VERIFIED SSO token (#2605). The IdP's group mapper
+    is not relied on — it gives nothing when the SSO userinfo lacks ``tenantid`` — so the
     tenant comes from AgentOS's own signature-checked ``tenantid``, the same source that
     picked the IdP; the other configured tenant groups are removed (``_ensure_group``,
     #2614). Admin-API failure ⇒ 503, missing group ⇒ 503 (never a tenant-less session).

@@ -197,6 +197,7 @@ export function CoworkApp() {
         </div>
       </header>
       <div className="flex min-h-0 flex-1 flex-col gap-4 p-5">
+        {/* Every Tauri host — desktop, iOS and Android (`isTauri`); not the plain-web bundle (R-7). */}
         {desktop && <UpdateBanner />}
         {authError && <ErrorNote message={authError} />}
         {linkError && <ErrorNote message={linkError} />}

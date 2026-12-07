@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2774 (2026-12-07, góp ý vận hành chị Ngân TADS-68366): INC-19.1 2.12.0 — (a) tên ảnh tóm tắt không theo run_id nữa mà theo dữ liệu các đơn: tom-tat-evidence-run_<16 số> (s02b_refund_facts.evidence_key = tổng theo 12 số cuối mã đơn và các cờ đọc / huỷ / thanh toán / phiếu chi / Báo cáo quỹ; vẫn khớp evidence_file_pattern của W1) ⇒ requester cập nhật chứng từ, dữ liệu đơn không đổi ⇒ cùng tên ⇒ W1-02 s02d_evidence_check thấy đã có trên ticket, không gắn ảnh trùng; (b) kết luận chuyển đội (has_pl) ⇒ ticket_note chỉ liệt kê đơn được chuyển (note_rows: check trong pl_rank và có PL), câu mở «Kiểm N đơn, chuyển xử lý M đơn:»; Bước 8 / chờ chứng từ vẫn liệt kê mọi đơn. Ảnh vẫn có mọi đơn.",
     "#2752 (2026-12-07, pack_lint R-12 / display_label, tìm ra ở #2495): ảnh bằng chứng không nêu tên hệ thống / API — INC-06.1 2.7.1: tiêu đề «So sánh trạng thái giao hàng: đơn hàng ↔ vận đơn ↔ nhà vận chuyển», chú thích ngắn, cột «Trạng thái RSA» → «Trạng thái giao trên đơn»; INC-19.1 2.11.1: cột «Thanh toán (lịch sử đơn RSA)» → «Thanh toán (lịch sử đơn)». Tên hiển thị lc-carrier-status-read «Long Châu — trạng thái vận đơn tại hãng» (≤ 48 ký tự). Logic không đổi.",
     "#2758 (2026-12-07, vận hành chị Ngân TADS-68252, chat kbc_a16a79496b72 / kbc_373929b9acb7): 2.11.0 — (a) chứng từ thanh toán đính SAU câu hỏi của AMS được tính dù người đính không phải reporter (trừ Monitor và ảnh AgentOS tự tạo khớp evidence_file_pattern của W1); AMS vẫn duyệt thẻ W1-02 trước khi chuyển PL1.1; tệp không có author_name không tính; (b) ngày mua có giờ: order_time = createdDate RSA (giờ VN, cùng mẫu SR-22.2 created_n), không đọc được ⇒ ngày + giờ từ 13 số cuối mã đơn; (c) ảnh: thêm cột «Ngày tạo đơn», cột Huỷ «Đơn hủy lúc … bởi user … do …», tiêu đề + chú thích ngắn (dòng thời gian kiểm tra do skill thêm); (d) comment bỏ câu «Không đơn nào cần chuyển PL.».",
     "#2588 (2026-11-30, vận hành TADS-67870): 2.4.1 — ảnh tóm tắt đổi tên tom-tat-evidence-${run_id}.png, cột «Trạng thái đơn» của ảnh cũng ghi tiếng Việt như comment (khớp evidence_file_pattern của requester_version — ảnh AgentOS tự đính kèm không bị tính là thay đổi của người báo); comment: bỏ dòng «Đính kèm: …»; trạng thái đơn ghi tên RSA tiếng Việt (status_vi: Cancelled ⇒ Đơn hủy, Confirmed ⇒ Chưa hoàn tất, Completed ⇒ Hoàn tất, …; mã lạ giữ nguyên); đơn huỷ chưa có phiếu chi thêm «— nhờ anh/chị [~Assignee] kiểm tra giúp», Assignee của team chuyển giao theo ams_team_pic (project = tiền tố mã ticket + team; khuôn SR-22.1 #2543, external_tables ams_team_pic).",
@@ -875,6 +876,14 @@
               {
                 "as": "n_no_refund",
                 "expr": "len([f for f in col['facts'] if f['cancelled'] == 1 and f['read_failed'] == 0 and f['has_refund'] == 0])"
+              },
+              {
+                "as": "evidence_key",
+                "expr": "('0000000000000000' + str(sum([((int(cell_text(map_value('order_code', f))[-12:]) if regex_match(cell_text(map_value('order_code', f))[-12:], '^[0-9]{12}$') else 0) * 1009 + int('1' + join_text([str(int(num(map_value(k, f)) or 0)) for k in ['order_found', 'read_failed', 'cancelled', 'paid', 'has_refund', 'bcq_read', 'bcq_paid', 'bcq_refunded', 'refund_status']], ''))) * (j + 7) for j, f in enumerate(col['facts'] or [])] + [0]) % 10000000000000000))[-16:]"
+              },
+              {
+                "as": "evidence_filename",
+                "expr": "'tom-tat-evidence-run_' + col['evidence_key'] + '.png'"
               }
             ]
           },
@@ -946,7 +955,7 @@
           ],
           "guard": "s02b_refund_facts.rows_derived.0.n_orders > 0",
           "inputs": {
-            "filename": "tom-tat-evidence-${run_id}.png",
+            "filename": "${s02b_refund_facts.rows_derived.0.evidence_filename}",
             "header": "${s02b_refund_facts.rows_derived}",
             "rows": "${s02c_evidence_rows.rows_derived}",
             "source_note": "AgentOS tạo từ dữ liệu đơn hàng, Báo cáo quỹ và AR đọc bằng phiên của Monitor; không phải ảnh chụp màn hình.",
@@ -1312,7 +1321,7 @@
                   "no_refund_line"
                 ],
                 "evidence_ref": "${s02d_refund_evidence.report.ref?}",
-                "evidence_filename": "tom-tat-evidence-${run_id}.png",
+                "evidence_filename": "${s02b_refund_facts.rows_derived.0.evidence_filename}",
                 "short_by_check": {
                   "order_read_failed": "chưa đọc được — AMS kiểm quyền xem của Monitor rồi chạy lại",
                   "order_not_found": "nhờ {reporter} kiểm tra lại mã đơn",
@@ -1371,6 +1380,10 @@
                 "expr": "1 if len(col['ranked']) > 0 and col['hold_step8'] == 0 else 0"
               },
               {
+                "as": "note_rows",
+                "expr": "[m for m in col['rows'] if col['has_pl'] != 1 or (cell_text(map_value('check_id', m)) in (col['pl_rank'] or []) and cell_text(map_value('pl', m)) != '')]"
+              },
+              {
                 "as": "handoff_pl",
                 "expr": "(cell_text(col['pl_in']) or cell_text(map_value('pl', col['ranked'][0]))) if col['has_pl'] == 1 else None"
               },
@@ -1400,11 +1413,11 @@
               },
               {
                 "as": "ticket_sentence",
-                "expr": "('Kiểm ' + cell_text(col['n_orders']) + ' đơn' + ((' (bỏ ' + cell_text(col['n_dropped']) + ' mã vượt giới hạn mỗi lượt)') if (num(col['n_dropped']) or 0) > 0 else '') + ':') if (num(col['n_orders']) or 0) > 0 else 'Ticket và ô nhập chưa có mã đơn Long Châu 23 chữ số.'"
+                "expr": "('Kiểm ' + cell_text(col['n_orders']) + ' đơn' + ((' (bỏ ' + cell_text(col['n_dropped']) + ' mã vượt giới hạn mỗi lượt)') if (num(col['n_dropped']) or 0) > 0 else '') + ((', chuyển xử lý ' + str(len(col['note_rows'])) + ' đơn') if len(col['note_rows']) < len(col['rows']) else '') + ':') if (num(col['n_orders']) or 0) > 0 else 'Ticket và ô nhập chưa có mã đơn Long Châu 23 chữ số.'"
               },
               {
                 "as": "order_lines",
-                "expr": "[('- Đơn ' + oc + ((', ngày mua ' + od) if od != '' else '') + ', ' + head + ' ⇒ ' + tail + ((' — đủ điều kiện chuyển Payment (Bước 4.4), AMS chuyển khi có chứng từ của đơn chưa ghi nhận thanh toán' if col['hold_step8'] == 1 else ((' ' + cell_text(map_value('order_code', m))) if cid == 'proof_received' else '') + col['ask_pic']) if cid in ('no_refund_line', 'proof_received') else '') + '.') for m in col['rows'] for f in [([x for x in (col['facts'] or []) if cell_text(map_value('order_code', x)) == cell_text(map_value('order_code', m))] or [None])[0]] for oc in [cell_text(map_value('order_code', m))] for od in [cell_text(map_value('order_time', f)) or cell_text(map_value('order_date', f))] for cid in [cell_text(map_value('check_id', m))] for head in [(('trạng thái ' + cell_text(map_value(cell_text(map_value('status_name', f)), col['status_vi'] or {}, map_value('status_name', f))) + ((' lúc ' + cell_text(map_value('cancel_at', f))) if cell_text(map_value('cancel_at', f)) != '' else '') + ((' bởi user ' + cell_text(map_value('cancel_by', f))) if cell_text(map_value('cancel_by', f)) != '' else '') + ((' do ' + cell_text(map_value('cancel_reason', f))) if cell_text(map_value('cancel_reason', f)) != '' else '')) if (num(map_value('order_found', f)) or 0) == 1 else ('chưa đọc được' if (num(map_value('read_failed', f)) or 0) == 1 else 'RSA không trả đơn'))] for tail in [('AR có phiếu chi ' + cell_text(map_value(cell_text(map_value('refund_status', f)), map_value('refund_status_lc', col, {}) or {}, 'trạng thái ' + cell_text(map_value('refund_status', f)))) + ': ' + cell_text(map_value('refund_code', f)) + ((' hoàn ' + cell_text(map_value('refund_amount', f)) + 'đ') if not_null(map_value('refund_amount', f)) else '') + ((' qua đối tác ' + cell_text(map_value('refund_partner', f))) if cell_text(map_value('refund_partner', f)) != '' else '') + ', nhờ ' + col['mention'] + ' kiểm tra lại') if cid == 'refund_line' else text_replace(text_replace(cell_text(map_value(cid, col['short_by_check'] or {}, map_value('reason', m))), '{reporter}', col['mention']), '{proof}', cell_text(map_value('proof_text', col, '')))]]"
+                "expr": "[('- Đơn ' + oc + ((', ngày mua ' + od) if od != '' else '') + ', ' + head + ' ⇒ ' + tail + ((' — đủ điều kiện chuyển Payment (Bước 4.4), AMS chuyển khi có chứng từ của đơn chưa ghi nhận thanh toán' if col['hold_step8'] == 1 else ((' ' + cell_text(map_value('order_code', m))) if cid == 'proof_received' else '') + col['ask_pic']) if cid in ('no_refund_line', 'proof_received') else '') + '.') for m in col['note_rows'] for f in [([x for x in (col['facts'] or []) if cell_text(map_value('order_code', x)) == cell_text(map_value('order_code', m))] or [None])[0]] for oc in [cell_text(map_value('order_code', m))] for od in [cell_text(map_value('order_time', f)) or cell_text(map_value('order_date', f))] for cid in [cell_text(map_value('check_id', m))] for head in [(('trạng thái ' + cell_text(map_value(cell_text(map_value('status_name', f)), col['status_vi'] or {}, map_value('status_name', f))) + ((' lúc ' + cell_text(map_value('cancel_at', f))) if cell_text(map_value('cancel_at', f)) != '' else '') + ((' bởi user ' + cell_text(map_value('cancel_by', f))) if cell_text(map_value('cancel_by', f)) != '' else '') + ((' do ' + cell_text(map_value('cancel_reason', f))) if cell_text(map_value('cancel_reason', f)) != '' else '')) if (num(map_value('order_found', f)) or 0) == 1 else ('chưa đọc được' if (num(map_value('read_failed', f)) or 0) == 1 else 'RSA không trả đơn'))] for tail in [('AR có phiếu chi ' + cell_text(map_value(cell_text(map_value('refund_status', f)), map_value('refund_status_lc', col, {}) or {}, 'trạng thái ' + cell_text(map_value('refund_status', f)))) + ': ' + cell_text(map_value('refund_code', f)) + ((' hoàn ' + cell_text(map_value('refund_amount', f)) + 'đ') if not_null(map_value('refund_amount', f)) else '') + ((' qua đối tác ' + cell_text(map_value('refund_partner', f))) if cell_text(map_value('refund_partner', f)) != '' else '') + ', nhờ ' + col['mention'] + ' kiểm tra lại') if cid == 'refund_line' else text_replace(text_replace(cell_text(map_value(cid, col['short_by_check'] or {}, map_value('reason', m))), '{reporter}', col['mention']), '{proof}', cell_text(map_value('proof_text', col, '')))]]"
               },
               {
                 "as": "conclusion_sentence",
@@ -1524,7 +1537,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.11.1"
+    "version": "2.12.0"
   },
   "external_tables": [
     "ams_team_pic"

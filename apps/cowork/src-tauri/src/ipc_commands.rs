@@ -75,7 +75,6 @@ pub const IPC_COMMANDS: &[&str] = &[
     "site_grant_revoke",
     "update_status",
     "update_install",
-    "update_relaunch",
 ];
 
 /// Commands the **main** window may call: read and send, never decide.
@@ -138,7 +137,6 @@ pub const MAIN_WINDOW_COMMANDS: &[&str] = &[
     "site_grant_revoke",
     "update_status",
     "update_install",
-    "update_relaunch",
 ];
 
 /// Commands the host-owned **approval** window may call: the decisions, only —

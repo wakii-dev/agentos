@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2774 (2026-12-07, góp ý vận hành TADS-68366): W1-02 1.61.0 — comment Jira không còn dòng «Kết luận không cần chuyển đội dự án: …» / «Kết luận này chưa giao PL/đội…» (s04e_comment_text.comment_body chỉ nối uc_note khi lượt không ra kết luận; s05cz_actor.override_comment = base_body, post_uc_note chỉ còn để đọc trên AgentOS). Ghi chú vẫn hiện trên thẻ duyệt. Không đổi Assignee / trạng thái. Bước chỉ sửa ở finished pack (như #2756); overlay chỉ nâng version.",
     "#2771 (2026-12-07, vận hành TADS-68377 «phải bấm 2 lần duyệt»): W1-02 1.60.0 — s00_run_inputs.uc_unassigned coi assignee = Monitor của lượt (nhánh trả Monitor của SR-22.2 #2441, INC-13.1 #2433, INC-06.1) như kết luận không giao ai ⇒ đi làn kết luận s05c_conclusion_approval (tự duyệt được, ADR-0112) thay vì phiếu đầy đủ s05_approval. Assignee vẫn = Monitor (assignee_final lấy assignee của lượt); trạng thái giữ nguyên (confirmed_run sai). Không đổi use case; assignee là người khác (requester, người của PL) vẫn đi s05_approval như cũ. Bước chỉ sửa ở finished pack (như #2756); overlay chỉ nâng version.",
     "#2764 (FADS-53202, spec ams-inc-02-3-aegis AD-32): W1-01 1.99.0 — ams_use_case_keywords 1.37.0 ở finished pack: INC-02.3 thêm dòng «sai giao diện» / «sai kích thước». Overlay chỉ nâng version.",
     "#2767 (2026-12-07, E2E AMS VADS-35168 / VADS-35170 «Gỡ <mã TCQG> ra khỏi <mã LCV>» route nhầm SR-17.1 vì chỉ dòng yếu «shop» 0.25 khớp): ams_use_case_keywords 1.36.0 (trên ci 1.35.0 của SR-20.1) — thêm dòng VADS · SR-18.1 trọng số 3 «gỡ [mã] [TCQG] <15 số> (ra) khỏi [profile] [mã] LP<7–18 số>». W1-01 1.98.0 (trên ci 1.97.0) chỉ để đọc bảng mới. Assignee = Monitor có sẵn nhờ monitor_only của dòng SR-18.1.",
@@ -1566,7 +1567,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.100.1",
+      "version": "1.100.2",
       "status": "published"
     },
     "wf_ams_w1_02": {
@@ -2024,7 +2025,7 @@
         }
       },
       "status": "published",
-      "version": "1.60.0"
+      "version": "1.61.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [

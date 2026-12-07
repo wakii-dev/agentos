@@ -1,5 +1,8 @@
 {
   "_comment": [
+    "#2779 (2026-12-07): pack 0.7.35 — SR-22.2 1.3.0 nhận mã đơn requester bổ sung trong comment; câu báo đơn không tồn tại theo lời AMS.",
+    "#2774 (2026-12-07): ams_w2_conclusions 1.51.0 — INC-06.1 carrier_match có PL1.1 team shipment (vẫn chuyển dự án khi khớp, TADS-68356).",
+    "#2774 (2026-12-07): pack 0.7.34 — INC-19.1 2.12.0 tên ảnh tóm tắt theo dữ liệu đơn (không gắn trùng), comment chuyển đội chỉ nêu đơn được chuyển.",
     "#2752 (2026-12-07): pack 0.7.33 — chữ ảnh bằng chứng INC-06.1 2.7.1 / INC-19.1 2.11.1, tên hiển thị lc-carrier-status-read ngắn.",
     "#2768 (2026-12-07): pack 0.7.31 — wf_ams_inc_06_1 2.7.0 comment Jira ngắn (TADS-68350).",
     "#2756 (SR-20.1 «Cung cấp file KEY phần mềm», FADS, spec ams-sr-20-1-software-key, B duyệt 2026-12-07): wf_ams_sr_20_1 1.0.0 (fragment, include_workflows, chỉ fptshop) — đọc ticket, cổng ams_required_fields SR-20.1 (mã đơn, mã sản phẩm, số lượng key, xác nhận), getOrderCheckSnapshot MỘT lần bằng SSO của Monitor, so từng mã sản phẩm trên lines[] (có trên đơn, đúng số lượng, đơn Completed), MỘT bàn giao WF-W1-02 (mọi mã đạt ⇒ PL ICT5 + Epic FADS-3347 + comment nhờ xuất key sau khi AMS duyệt; chưa đạt ⇒ một phản hồi gộp; không thấy đơn ⇒ thẻ cần tra POS, không PL). Không bảng W2 nào đổi. Pack 0.7.29 → 0.7.30. Lượt 4: wf_ams_sr_20_1 1.1.0 đọc PL / Epic từ ams_w2_conclusions 1.50.0 (+1 dòng SR-20.1 · FADS · all_passed → ICT5 · FADS-3347) bằng bước table_lookup như SR-23.1.",
@@ -79,13 +82,31 @@
   ],
   "pack": {
     "_comment": [
-      "#2758 (2026-12-07, vận hành TADS-68252 / TADS-68322): pack 0.7.30 — wf_ams_inc_19_1 2.11.0 (chứng từ không chỉ của reporter, ngày giờ tạo đơn, ảnh gọn, bỏ «Không đơn nào cần chuyển PL.»); wf_ams_sr_22_2 1.2.0 (Tiêu đề ≠ Description mã đơn ⇒ hỏi lại, khuôn SR-22.1 #2703).",
+      "#2779 (2026-12-07): pack 0.7.35 — SR-22.2 1.3.0 — (a) ô order_code chưa có mã 23 số ⇒ s00b_ticket_facts lấy mã đơn trong các comment gửi SAU câu «nhờ Requester bổ sung … mã đơn hàng Long Châu» gần nhất (nhận theo nội dung, không đọc Monitor của ticket), của bất kỳ ai trừ người đăng câu hỏi: đúng 1 mã ⇒ dùng (ticket ghi «mã đơn Requester bổ sung trong comment»), không có / nhiều mã ⇒ hỏi lại như cũ; mã hợp lệ trên ticket luôn ưu tiên (TADS-68406). (b) đơn RSA không trả về ⇒ «Dear [~Reporter], check thấy đơn hàng X không tồn tại, nhờ anh/chị check lại giúp em.» (TADS-68407).",
+      "#2774 (2026-12-07): INC-06.1 2.8.0 + ams_w2_conclusions 1.51.0 — mọi đơn «khớp» nhà vận chuyển lúc chạy vẫn chuyển dự án (dòng carrier_match có PL1.1 team shipment như carrier_mismatch) vì lúc BU / user báo thì trạng thái đang lệch: s03c ranked lấy các đơn khớp khi không có đơn nào khác (đơn chưa đọc được vẫn trả Monitor trước), kết luận «hiện khớp … nhưng lúc người báo ghi nhận thì đang lệch ⇒ chuyển PL1.1, nhờ team Shipment kiểm tra nguyên nhân lệch tại thời điểm báo»; không còn phản hồi Requester «không cần xử lý». Đơn lệch + đơn khớp: câu «Các đơn khớp không cần xử lý.» đổi thành nhờ team kiểm tra cả đơn đã khớp. Bảng thiếu PL cho carrier_match ⇒ phản hồi Requester như cũ.",
+      "#2774 (2026-12-07): pack 0.7.34 — INC-19.1 2.12.0 — (a) tên ảnh tóm tắt không theo run_id nữa mà theo dữ liệu các đơn: tom-tat-evidence-run_<16 số> (s02b_refund_facts.evidence_key = tổng theo 12 số cuối mã đơn và các cờ đọc / huỷ / thanh toán / phiếu chi / Báo cáo quỹ; vẫn khớp evidence_file_pattern của W1) ⇒ requester cập nhật chứng từ, dữ liệu đơn không đổi ⇒ cùng tên ⇒ W1-02 s02d_evidence_check thấy đã có trên ticket, không gắn ảnh trùng; (b) kết luận chuyển đội (has_pl) ⇒ ticket_note chỉ liệt kê đơn được chuyển (note_rows: check trong pl_rank và có PL), câu mở «Kiểm N đơn, chuyển xử lý M đơn:»; Bước 8 / chờ chứng từ vẫn liệt kê mọi đơn. Ảnh vẫn có mọi đơn.",
+      "#2752 (2026-12-07): pack 0.7.33 — ảnh bằng chứng không nêu tên hệ thống / API — INC-06.1 2.7.1: tiêu đề «So sánh trạng thái giao hàng: đơn hàng ↔ vận đơn ↔ nhà vận chuyển», chú thích ngắn, cột «Trạng thái RSA» → «Trạng thái giao trên đơn»; INC-19.1 2.11.1: cột «Thanh toán (lịch sử đơn RSA)» → «Thanh toán (lịch sử đơn)». Tên hiển thị lc-carrier-status-read «Long Châu — trạng thái vận đơn tại hãng» (≤ 48 ký tự). Logic không đổi.",
+      "#2768 (2026-12-07): pack 0.7.31 — wf_ams_inc_06_1 2.7.0 (comment Jira ngắn: kết luận đầu, bảng một dòng mỗi đơn, bỏ đoạn tóm tắt mô hình).",
+      "#2758 (2026-12-07, vận hành TADS-68252 / TADS-68322): pack 0.7.30 — wf_ams_inc_19_1 2.11.0 (chứng từ đính sau câu hỏi của AMS tính cả khi không phải reporter, trừ Monitor và ảnh AgentOS; ngày mua có giờ; ảnh thêm cột Ngày tạo đơn, cột Huỷ «Đơn hủy lúc … bởi user … do …», tiêu đề/chú thích ngắn; bỏ «Không đơn nào cần chuyển PL.»); wf_ams_sr_22_2 1.2.0 (Tiêu đề ≠ Description mã đơn ⇒ không tra, hỏi lại Requester, khuôn SR-22.1 #2703).",
+      "#2756 (SR-20.1 «Cung cấp file KEY phần mềm», FADS, spec ams-sr-20-1-software-key): wf_ams_sr_20_1 1.0.0 (fragment authoring/fragments/wf_ams_sr_20_1.json, chỉ fptshop) + pack 0.7.30 — chỉ đọc: ticket (jira) → cổng ams_required_fields SR-20.1 → ict-order-read getOrderCheckSnapshot một lần (SSO Monitor) → so từng mã sản phẩm (có trên đơn / số lượng / Completed) → MỘT bàn giao WF-W1-02. Server ict-order-read đã có getOrderCheckSnapshot trong allow_tools. Lượt 4: wf_ams_sr_20_1 1.1.0 + ams_w2_conclusions 1.50.0 (dòng SR-20.1 · FADS · all_passed → PL ICT5, Epic FADS-3347; bước s02b_conclusion table_lookup như SR-23.1).",
       "#2656 (2026-12-02, leader: LCD đọc trực tiếp lcd-service; aegis MR !467): wf_ams_inc_06_1 2.5.0 + pack 0.7.25 + ams_delivery_status_phase 1.1.0 — s02c tách đơn hãng Long Châu Delivery (provider lcd) sang s02g_get_lcd_delivery (lc-delivery-read getLcdDelivery theo shipment.deliveryId, phiên Monitor), hãng ngoài vẫn qua BE Helpdesk s02d; s02b ghép kết quả LCD (statusCode, statusName làm ý nghĩa, mốc assignTime / doDeliveredDate / lastStatusDate) vào cùng cách so giai đoạn; bảng pha thêm 11 mã LCD.",
       "INC-06.1 carrier-status (2026-12-02, NTSALES-7089, aegis MR !464): wf_ams_inc_06_1 2.4.0 + pack 0.7.24 (0.7.21 is held by the INC-19.1 Báo cáo quỹ branch #2645) — s02d đọc trạng thái hãng qua lc-carrier-status-read (BE Helpdesk, theo mã đơn; API tự chọn booking mới nhất và hãng) thay cho lc-carrier-read (POST integration theo providerId + deliveryId): s02c không cần providerId nữa (bảng ams_carrier_providers chỉ còn để biết hãng / detail_read / bảng pha); s02b + s03c thêm statusNote (ý nghĩa tiếng Việt của mã hãng) vào dòng đơn. Lỗi 404 / 422 / 5xx giữ cách cũ: chưa đọc được trạng thái hãng ⇒ Monitor. lc-carrier-read giữ trong pack tới khi tool mới chạy PROD. Người gọi cần role AMS hoặc Support_87333 (lead đã thêm role AMS 02/12). 2.4.1 (rà !970): mã vận đơn hãng trả (deliveryId, booking mới nhất) khác mã vận đơn RSA đang trỏ ⇒ chưa đọc được trạng thái hãng (Monitor), không so nhầm vận đơn.",
       "#2645 (2026-12-02, vận hành TADS-67959: «thanh toán» phải có căn cứ Báo cáo quỹ): wf_ams_inc_19_1 2.7.0 + pack 0.7.23 (server lc-fund-report-read từ fragment, aegis MR !465 chỉ CI) — Bước 4.2: s02e_fund_plan lập 3 khoảng 3 ngày từ ngày tạo đơn (13 số cuối mã đơn = epoch ms, giờ VN; shop = 5 số đầu), s02f_get_fund_report đọc Báo cáo quỹ bằng phiên Monitor; s02b: đã thu = có chứng từ thu (documentTypeId 1_x) trên Báo cáo quỹ HOẶC lịch sử đơn RSA như cũ; «thanh toán» trong comment ghi căn cứ «Báo cáo quỹ: …; lịch sử đơn RSA: …». Báo cáo quỹ lỗi ⇒ chỉ dùng lịch sử đơn RSA. Chưa có ảnh chụp lưới BCQ. 2.8.0 (vận hành đồng ý 02/12): chứng từ «Chi tiền hủy cọc» (documentTypeId 2_7, dữ liệu bcq_cancel_refund_types) của đơn trên Báo cáo quỹ mà AR chưa có phiếu chi ⇒ check bcq_refunded → Bước 8 phản hồi Requester tiền cọc đã được chi trả (thường là hoàn qua cổng thanh toán), không chuyển Payment; «thanh toán» liệt kê cả dòng thu và dòng chi. 2.8.1 (vận hành đồng ý 02/12 dùng ảnh tạo từ API thay ảnh chụp màn hình): ảnh bằng chứng thêm cột «Báo cáo quỹ» (dòng thu / chi của đơn), cột thanh toán ghi rõ «lịch sử đơn RSA». 2.8.2 (rà !971): khoảng Báo cáo quỹ không có báo cáo hoặc báo cáo khác succeeded = chưa đọc được (không còn ghi «không có chứng từ» khi chưa đọc); đơn huỷ chưa có phiếu AR mà Báo cáo quỹ chưa đọc được (vd 429 rate limit 30/phút) ⇒ read_failed → Monitor chạy lại, không đoán sang Payment.",
+      "#2642 (2026-12-02, vận hành chốt câu hỏi ở #2632): wf_ams_inc_19_1 2.6.0 — ticket có cả đơn no_payment (Bước 8) lẫn đơn no_refund_line (Bước 5 Payment) ⇒ Bước 8 thắng vì một ticket chỉ có một trạng thái/người phụ trách: không PL, không gán Payment, không đính ảnh; dòng đơn Payment ghi «đủ điều kiện chuyển Payment (Bước 4.4)», câu kết nhờ requester bổ sung chứng từ, chạy lại có chứng từ thì chuyển Payment cùng lúc.",
+      "#2627 (2026-12-01, tester TADS-67953, chủ dự án chốt Q1–Q3): ams_w2_conclusions 1.47.0 + pack 0.7.20 — SR-13.1 TADS system_sent ⇒ PL2.2 + epic TADS-2424 (Assignee mặc định W1-02 = Monitor; W1-04 phản hồi Requester rồi chuyển 3. Testing); VADS system_sent giữ không PL. wf_ams_sr_13_1 2.3.0 lọc tin ngoài khung giờ ở s02b. Số 1.47.0 / 0.7.20 bỏ qua 1.46.0 / 0.7.19 mà nhánh INC-24.1 (#2536) đang giữ.",
+      "#2632 (2026-12-01, vận hành TADS-67959): wf_ams_inc_19_1 2.5.0 / 2.5.1 — đơn đã huỷ, AR chưa có phiếu chi mà trên đơn (RSA lịch sử đơn, payment.methods) chưa ghi nhận thanh toán ⇒ check no_payment → Bước 8 nhờ requester cung cấp chứng từ đã thanh toán (trước đây đi no_refund_line → Bước 5 Payment). no_refund_line chỉ còn khi đơn có thanh toán. Báo cáo quỹ (Bước 4.2) + ảnh chụp chưa làm. 2.5.1 (rà !957): đã thanh toán tính cả cờ payment.isPayment / isPaymentCompleted khi RSA không trả dòng chi tiết phương thức.",
+      "#2630 (2026-12-01, vận hành FB-0059 TADS-67957): wf_ams_sr_22_2 1.1.9, wf_ams_sr_23_2 1.3.9 — s00b_ticket_facts.text_codes lấy thêm mọi mã CTKM trần KM-dddd-ddd trong ticket (regex_findall), luật mã có nhãn giữ nguyên; cặp với ams_required_fields 1.4.3 (W1).",
+      "#2588 (2026-11-30, vận hành TADS-67870): wf_ams_inc_19_1 2.4.1 — ảnh tóm tắt đổi tên tom-tat-evidence-${run_id}.png, cột «Trạng thái đơn» của ảnh cũng ghi tiếng Việt như comment (khớp evidence_file_pattern của requester_version — ảnh AgentOS tự đính kèm không bị tính là thay đổi của người báo); comment: bỏ dòng «Đính kèm», trạng thái đơn tên RSA tiếng Việt, đơn huỷ chưa có phiếu chi tag Assignee của team (ams_team_pic). Pack 0.7.16, không workflow nào khác đổi.",
       "#2536 (2026-11-30, spec ams-inc-24-1-aegis T-3): wf_ams_inc_24_1 1.0.0 (INC-24.1 «Đơn ecom đã thanh toán / đẩy COD / hoàn tất vẫn phân công về sale ecom», TADS, long_chau) — fragment authoring/fragments/wf_ams_inc_24_1.json; server lc-rsa-ecom-assignment-read (getOrderTickets, L0, aegis, token user). ams_w2_conclusions 1.46.0: + INC-24.1 · TADS · assigned_after_push → PL1.2 · team rsa_ecom_be (not_an_error / order_not_found không có hàng, như not_paid của INC-14.1). Pack 0.7.18 → 0.7.19 (trên 0.7.18 (SR-24.1 1.4.1) của #2623).",
       "SR-22.1 1.4.1 (order_code từ comment): s00b_ticket_facts đọc mã đơn 23 chữ số duy nhất từ text (tiêu đề + mô tả + comment đã lọc comment AgentOS) khi input order_code rỗng/chưa hợp lệ.",
+      "#2569 (2026-11-30, vận hành TADS-67787): wf_ams_inc_19_1 2.3.0 — comment gọn (bỏ dòng «Chuyển PLx — team …» khi chuyển PL), tag thẳng người báo [~reporter_name] thay «Requester», ảnh giữ nhưng ghi rõ «bảng tóm tắt do AgentOS tạo, không phải ảnh chụp màn hình» (tên tệp agentos-tom-tat-<run>.png). Pack 0.7.14, không workflow nào khác đổi.",
       "#2543 (fix SR-22.1 1.4.0): s03ba_team_pic tra ams_team_pic (project + team) để tag Assignee thay Monitor trong Dear [~...]; reply_result và reply_cause đặt rỗng ở mọi nhánh để W1-02 bỏ qua W1-04 không degrade (chỉ 1 comment duy nhất).",
+      "#2558 (SR-02.2 chuỗi Vaccine, nhiều mã đơn): wf_ams_sr_02_2_vac 1.1.0 (tenant long_chau) đọc tối đa 3 mã đơn của phiếu thay vì hỏi lại (mã có nhãn SO luôn đứng đầu, mã thứ 4 trở đi ghi chú cho AMS, không tự gửi phản hồi), mỗi mã khuyến mãi tra một lần cho cả phiếu (tối đa 5), mỗi đơn một kết luận, một ảnh bằng chứng mỗi đơn. ams_w2_conclusions 1.44.0: độ ưu tiên (priority) của 7 hàng SR-02.2-VAC thành 1..7 (order_not_found 1, promotion_not_found 2, not_on_order_unknown 3, not_on_order_reason 4, applied_config_differs 5, no_promo_on_order 6, applied_ok 7; số nhỏ thắng) để chọn kết luận của cả phiếu như INC-21.1. Chỉ hàng SR-02.2-VAC đổi. Pack 0.7.13, không workflow nào khác tăng version. Đơn nào chưa kiểm được ⇒ dừng cả phiếu, nêu từng đơn.",
+      "#2087 (SR-02.2 chuỗi Vaccine, VADS): wf_ams_sr_02_2_vac 1.0.2 (tenant long_chau) kiểm thông tin khuyến mãi trên đơn tiêm chủng — đọc đơn 1 lần (vac-order-check-read) rồi từng mã khuyến mãi người yêu cầu nêu (vac-promotion-read, vòng có chặn tối đa 5 lời gọi), đều bằng phiên SSO của Monitor. Mã KM-MMYY-NNNN (MM 01-12) lấy từ nội dung phiếu, tuỳ chọn; mã sai dạng chỉ hiển thị, không tra. Mã chỉ có trên đơn được tra và hiển thị nhưng KHÔNG quyết định kết luận. Ngày so theo NGÀY giờ Việt Nam (ngày cuối gồm), giờ so theo phút, shop theo shopConditions; sản phẩm, kênh, loại đơn, số tiền chỉ hiện. Không có mã = code null trong câu trả lời thành công; mã trả về khác mã hỏi hoặc lỗi = chưa đọc được. Kết luận «theo cấu hình hiện tại». Chỉ «không tìm thấy đơn» và «không tìm thấy mã khuyến mãi» đi thẳng W1-04; «có trên đơn» đi W1-02 kèm phản hồi; còn lại gợi ý cho AMS (W1-02) hoặc dừng trung tính. ams_w2_conclusions 1.43.0 (+7 hàng SR-02.2-VAC/VADS), library-vac-sales 1.2.0 (+ kỹ năng vac-promotion-read), không workflow nào khác tăng version. Pack 0.7.12.",
+      "#2086 (SR-02.1 chuỗi Vaccine, VADS): wf_ams_sr_02_1_vac 1.0.1 (tenant long_chau) kiểm thao tác trên đơn tiêm chủng — đọc 1 lần getVaccineOrderCheck (server vac-order-check-read, phiên SSO của Monitor), 403 + OMSAPI:00602 = không có đơn, mọi lỗi khác = dừng trung tính cho AMS; giờ có múi giờ (Z) đổi sang giờ Việt Nam, giờ từng bước (employees[], paymentMethods[]) hiển thị đúng như hệ thống trả kèm «giờ theo hệ thống ghi nhận». Bảng ams_vac_employee_steps 1.0.1 — nhãn bước (đều kèm «(bước n)», tên CHỜ AMS xác nhận): số + mô tả theo vaccine/vaccine-reward-point/vaccine-reward-point-rule OrderStepEnum.cs:5-42; tên thành viên dùng thật ở vaccine/vaccine-rsa-v2-service (printCenter.service.ts:1315-1323, orders-family-package.service.ts:1772 getStep4 = EmployeeCancel = «Thao tác hủy», không có nghĩa đơn đã hủy; updateStep12 = đẩy đơn; depositCancel.service.ts:563); mã khác = «bước n». Giờ từng bước đổi định dạng dd/MM/yyyy HH:mm:ss, không đổi múi giờ. ams_w2_conclusions 1.42.0 (+2 hàng SR-02.1-VAC/VADS: đọc được → W1-02 PL Vaccine, không có đơn → W1-04); SR-23.3 1.2.2: s00l_line_values dùng biểu thức chung mới (một luật sau không khớp không còn ghi đè luật trước đã khớp); các workflow khác đọc bảng đổi KHÔNG tăng version (cổng chỉ chặn khi không reader nào tăng; workflow mới + SR-23.3 đã tăng; tránh chạy lại phiếu đã kết luận qua rerun_on_target_upgrade). Pack 0.7.11.",
+      "#2554: SR-23.3 1.2.0 đọc bằng phiên của Monitor, nhận các mục bắt buộc từ phiếu và trình kết luận có ảnh hoặc phản hồi khi đơn không tồn tại. Bảng kết luận 1.41.0.",
+      "#2553: SR-23.1 1.1.1 chỉ nâng phiên bản để nhận các dòng mới của bảng mục bắt buộc 1.1.16 (W1). Bản 1.1.0 đã publish giữ dòng cũ nên vẫn hỏi lại phiếu FADS-52771 đủ thông tin.",
+      "#2552: SR-23.1 1.1.0 tra đơn bằng phiên của Monitor, trình kết luận có ảnh hoặc phản hồi khi hệ thống báo không có đơn. Bảng kết luận 1.40.0.",
       "#2535 (2026-11-27, chủ dự án): INC-21.1 1.13.0 — kết luận không lỗi đổi loại ticket thành «Support Request». Một nguồn «không lỗi» = s05f.reply_to_testing (#2506: boom_shown / no_stock / no_masterdata / no_hotsale_promotion, không SKU need_info / lookup_failed); s05f.issue_type_to = 'Support Request' khi cờ bật, còn lại ''; s05h chuyển issue_type_to cho WF-W1-02 (ghi sau phiếu duyệt). Tái hiện FADS-52710: PUT issuetype Incident → Support Request được, giữ trạng thái 0. OPEN (đã đổi lại Incident).",
       "W2 'Điều tra đơn hàng & thanh toán' — FINISHED pack = draft + this overlay (never hand-edited). Read-only investigation: RSA / RSAECOM / RSA Thuốc / Promotion / PTT / Outbound reads, the ONLY writes are templated Jira comments (L2, no personal data). INC-14.1's payment check is the dry-run read check_order_payment, after AMS's approval (ams.approver — approver-executor-split R-9; was the platform.admin stand-in of OQ-W1-2).",
       "PL: the template names a PL only for INC-07.1 (PL1 / PL2.2, generated table ams_w2_conclusions). Every other use case says 'gán PL (PL chưa nêu)' ⇒ the run input `pl` (AMS) — absent, the hand-back to WF-W1-02 is skipped with a stated reason.",
@@ -128,45 +149,78 @@
       "#2190 (spec ams-inc-03-1-aegis R-20 + ams-inc-03-2-aegis R-15, B approve 2026-11-17, TADS-67107; reverses the #2158 403 decision): INC-03.1 2.2.2 + INC-03.2 2.1.2 — RSA's own 403 (report[i].reason not_permitted AND code upstream_forbidden; s03b derivations refused_reason / not_found_code) = the order does not exist or the customer hid it (aegis contract lc-rsa-ecom-api getOrderHistory) ⇒ not_found ⇒ order_not_found ⇒ needs_requester ⇒ WF-W1-04 asks the requester to check the order code. The gateway's refusal (code forbidden) / no reason ⇒ lookup_error. The state unviewable and every order_unviewable branch are removed; requester sentence 'không tìm thấy đơn trên RSA Long Châu (đơn không tồn tại hoặc khách đã ẩn đơn)'. pack_version stays 0.4.0 (B 2026-11-17, no new RAI).",
       "#2212 (spec ams-inc-03-1-aegis + ams-inc-03-2-aegis, owner 2026-11-17, TADS-67103): INC-03.1 2.2.3 + INC-03.2 2.1.3 — s06i_handoff (WF-W1-02) passes monitor = ${s00a_jira_get_issue.monitor_name?} (the Jira USERNAME), not .monitor (the display name, which W1-02 s04b_monitor_email rejects against ^[A-Za-z0-9._@-]{1,128}$). pack_version stays 0.4.0.",
       "#2217 (spec ams-inc-03-1-aegis R-21 + ams-inc-03-2-aegis R-17, B approve 2026-11-17 phương án A, TADS-67115): INC-03.1 2.3.0 + INC-03.2 2.2.0 — the wallet rule. The payment gateway keeps no wallet code the picture shows (MoMo / ZaloPay), so a picture also matches a WALLET transaction of its order (getPaymentHistory eWallets[] / eWalletsOnline[]) when all three hold: the wallet name on the picture (new OCR field wallet in s02d; s02e wallet_key = fold_text without space / - / . / _) equals transactionVendor normalised the same way (s04b orders_full wallets[].key); the amount is within tolerance of amount / realAmount; |picture time − createdDate| ≤ wallet_minutes (s04b data beside tolerance / window_hours, default 15). The picture × same-name wallet pairs ride the existing s04f / s04g pair table (kind wallet, dt_minutes_between at the declared column format; ok stays the order pairs' flag, wallet_ok is the wallet one; s04f / s04g also run when run_wallet = 1). s04i: a picture is ok by the code rule (unchanged) OR the wallet rule (match_rule code | wallet, matched_wallet); a wallet miss names its field (tên ví / số tiền / thời gian). s06e: a wallet match reads 'khớp theo ví + số tiền + thời gian (không đối chiếu được mã giao dịch ví)' in the result line, the ticket note and the evidence image. A picture with a wallet name and no code is usable. No branch on a wallet's name. pack_version stays 0.4.0.",
+      "#2213 (B 2026-11-17, run CI run_e6d002dc62cb4ad4 / TADS-67139): INC-15.1 1.5.4 — (1) s00c has_points also reads the Jira wiki-table form '||*Điểm*|35|' ('*' / '|' between the word and the amount); before, a complete ticket concluded missing_requester_info. (2) template step 2.1 is a STOP: requester_ok == 0 ⇒ no RSA / voucher / customer / ledger lookup and no evidence image (every lookup + image step is guarded on requester_ok); the conclusion stays missing_requester_info, handed to W1-02 monitor_only with a note of the ticket + the missing items only. s04a facts / s04d order_sentence read the skipped steps optionally. s01b degrade_when_skipped gains an 'unless' for that Bước-8 stop (Monitor present, requester_ok 0) so the run ends succeeded with its conclusion; no Monitor still degrades (s03b's own 'unless' already holds once s01b is skipped).",
+      "#2218 (spec ams-inc-15-1-aegis Draft 5 R-24, B approve 2026-11-17): INC-15.1 1.6.0 — the Monitor is CHOSEN by the person running it: input `monitor` is required, an ams_monitors username (x-agentos-options-from {table: ams_monitors, value: username, label: label}, the W1 table — no copy, OQ-8). New step s00m_monitor_email reads its Jira email (mcp_jira_jira_get_user_access@1.0.2 on server jira, now allowing jira_get_user_access, like W1-02 s04b); s00b_ticket_facts takes monitor_email from it, never from the ticket — every aegis lookup (item_actor_sso) runs as the chosen Monitor. Account without email or unknown (404 = absent) ⇒ has_monitor 0 ⇒ no lookup, no conclusion, run degraded with a sentence naming ${monitor}; any other jira_get_user_access error fails the step (fail-loud). s04e_handoff passes monitor = ${monitor} ⇒ W1-02 pre-fills it and writes it on the ticket (replaces the old Monitor). The ticket's monitor / monitor_email are no longer read. New usage s00m × jira needs the owner's Jira PAT bound once (as T-17).",
       "#2231 (specs ams-inc-03-1-aegis R-22 + ams-inc-03-2-aegis R-18, owner 2026-11-17, TADS-67150): INC-03.1 2.3.1 + INC-03.2 2.2.1 (+ INC-11.1 2.0.2, INC-14.1 2.0.1: pin only) — (1) s04a / s02a pin mcp_lc_payment_read_get_payment_history@1.1.1; the tool contract (tools/mcp_mock/fixtures/lc-payment-read.json) takes every isConfirm / isPayed flag as boolean | integer (0/1) | null, so a real transfers[].isConfirm 0 no longer fails the whole read. (2) A FAILED payment-history read of an order (s04a for_each report[j].status failed / degraded, or items[j] None while the order has a payment code; s04b orders_full h_failed, input hist_report) is that order's state lookup_error ⇒ order_lookup_error ⇒ ticket lookup_error ⇒ the Monitor note, run degraded — never compared further into txn_missing / amount_mismatch / needs_requester. The order's error_text names the failed read. Generic over the for_each report, no per-case branch. pack_version stays 0.4.0.",
       "#2239 (spec ams-w2-handoff-item-version R-1 + R-3, B approve 2026-11-17, E2E TADS-67161 / TADS-67139): INC-07.1 2.0.2 · INC-14.1 2.0.2 · INC-15.1 1.7.1 (CI has a hand-published 1.7.0) · INC-15.2 2.2.3 — every item-keyed handoff (INC-07.1 s03d, INC-14.1 s03e + s03f, INC-15.1 s04e, INC-15.2 s04e) pins workflow_handoff@1.2.0 (1.1.0 has no item_version param) and passes item_version = ${s00a_jira_get_issue.updated?} (the ticket's Jira `updated` read at the start of the run), the #2190 rule W1-01 s07c_action already uses: a ticket changed after the old W1-02 / W1-04 chain ended is handed again (a rerun after the requester added the missing picture reached W1-02 and PL2.2 went to Jira); an unchanged ticket still reuses the old hand (same_version / not_newer). Before, no version ⇒ no_version ⇒ the first hand was reused forever. Ticket read failed ⇒ empty version ⇒ old behaviour.",
       "#2252 (specs ams-inc-03-1-aegis R-7 / R-8 / R-23 + ams-inc-03-2-aegis R-19, B chốt 2026-11-18, TADS-67126 / TADS-67115 / TADS-67150; reverses #2217 and the image-code half of #2158): INC-03.1 2.4.0 + INC-03.2 2.3.0 — the amount rule. (1) A picture is usable when its amount is read (s02e usable; a transaction code is no longer required — a shop screen of the order counts). An order matches (state ok) when one of its pictures is within tolerance (5.000đ) of total_bill or of the amount of one transaction of the order (s04i checks ok); the transaction code is NOT required to match for any payment method — it is still written as matched_ref / image_refs in the result line, the ticket note and the evidence image. txn_missing is gone; an amount off ⇒ amount_mismatch ('số tiền'). (2) The wallet rule of #2217 is removed (s04b wallet_minutes / wallet_lists / orders_full.wallets / wallet_pairs / run_wallet, s04g minutes / wallet_ok, s04i wallet_ok_pairs / w_* / matched_wallet, s06e wallet_match_text); the OCR field wallet stays as shown data (image_wallets in the note). (3) Ticket with several orders — picture ↔ order: a picture whose code is a transaction of exactly one order (s04i code_hits) belongs to it; the others by amount vs total_bill + the existing [order time, +24h] window (s04g ok, s04h ambiguity ≥ 2 orders ⇒ dropped); an order with no picture ⇒ order_no_image ⇒ needs_requester. s04i no longer reads s04e_image_match (input matched removed; s04c–s04e still run, read by nothing). (4) The image order code: only valid (23 digits) or none — code_invalid / the order rule order_code_invalid are removed (a web code of 8 digits no longer blocks); a 23-digit code of no ticket order stays code_mismatch. (5) The ticket text: a digit run of 20–25 digits that is not 23 (s00b bad_code_pattern data, bad_codes, n_bad_codes, bad_codes_text) ⇒ no order is read (codes empty), the new ticket rule order_code_invalid ⇒ WF-W1-04 asks the requester naming the run (keep_status); typed codes skip the check. pack_version stays 0.4.0.",
       "#2253 (2026-11-18, spec ams-inc-20-1-merge): AMS merged INC-20.1 «không map tiền, không đẩy đơn» into INC-03.1 (2026-11-17: same inputs, same isPayment check, same ams_w2_conclusions PL1.2 / PL1.1). INC-03.1 2.3.2 — intent only: the eight INC-20.1 chat examples join its examples, so a chat «không map tiền» proposes INC-03.1; steps unchanged. wf_ams_inc_20_1 1.2.6 keeps its definition, version and golden for its history; status tested (R-2: the loader never publishes it on a new DB; the existing long_chau row is retired by /deprecate, spec T-4). pack_version 0.4.1.",
+      "#2260 (2026-11-18, spec ams-inc-15-1-aegis R-25, B approve 2026-11-18): wf_ams_inc_15_1 1.8.0 — Bước 2.1 thiếu thông tin (missing_requester_info) ⇒ s04f_handoff (template row 4.6, was omit: true) → WF-W1-04 (Bước 8, item_key ${issue_key}:reply, keep_status true: hỏi lại Requester, giữ nguyên trạng thái ticket; comment đứng tên Monitor của ticket như mọi lượt W1-04) with result / cause / requester_action from s04d (reply_*: phần còn thiếu của s00c.missing_text). s04e_handoff (W1-02) no longer runs for that conclusion (replaces #2178 monitor_only for it; the run does not write the chosen Monitor to Jira — B). s04d monitor_only + s04e monitor_only input dropped (always false now). Edited in the finished pack like #2253/#2239.",
       "#2259 (2026-11-18, spec ams-w1-02-single-card R-5): INC-03.1 2.4.2 — s06i_handoff (WF-W1-02) pins workflow_handoff@1.3.0 with single_card true + business_keys [assignee_team, pl, monitor] (one open W1-02 card per ticket conclusion). 2.4.1 was already shipped on ci by #2253 (intent only) with a different definition, so this change takes 2.4.2 on top of it (the #2253 intent examples are kept). pack_version stays 0.4.1.",
+      "#2090 (khuôn #2218 R-24, B chốt 18/11): wf_ams_sr_22_2 1.1.0 — Monitor do người chạy chọn: ô monitor bắt buộc (username trong ams_monitors của W1, x-agentos-options-from), bước mới s00m_monitor_email (jira_get_user_access) ⇒ s00b lấy email Monitor đã chọn làm người đứng tên mọi tra cứu aegis, không đọc Monitor của ticket nữa; câu degrade nêu Monitor đã chọn; s03e_handoff chuyển W1-02 monitor = ${monitor}.",
       "#2177 (khuôn #2218 R-24, B chốt 18/11): wf_ams_inc_07_1 2.1.0 — Monitor do người chạy chọn: ô monitor bắt buộc (username trong ams_monitors của W1, x-agentos-options-from), bước mới s00m_monitor_email (jira_get_user_access) ⇒ s00b lấy email Monitor đã chọn làm người đứng tên mọi tra cứu aegis, không đọc Monitor của ticket nữa; câu degrade nêu Monitor đã chọn; s03d_handoff chuyển W1-02 monitor = ${monitor}.",
-      "#2219 (spec ams-inc-19-1-aegis, AMS v02 INC-19.01): wf_ams_inc_19_1 2.0.1 (2.0.0 + #2259 single_card handoff) MOVED from W3 (1.0.5, mock rsa-by-project / fund-report / ar, PL from the run input) to W2 as a hand-written fragment — «Đơn hàng huỷ cọc không chi tiền», chỉ long_chau, chỉ đọc: Jira (chủ worker) → lần lượt từng đơn (tối đa 10, mã từ ô nhập + ticket) lc-rsa-order-read.getOrderHistory (Bước 4.1: huỷ ⇔ orderStatus trong dữ liệu bước [2], thanh toán trên đơn, giờ / mã NV huỷ) → đơn đã huỷ: lc-refund-read.getRefundByOrderCode (Bước 4.4, phiếu chi AR), cả hai bằng SSO của Monitor; RSA 403 ⇒ order_not_found (#2190 R-20). Kết luận: order_read_failed / order_not_found / not_cancelled / refund_line ⇒ Bước 8; no_refund_line ⇒ Bước 5 = ams_w2_conclusions 1.20.0 TADS · INC-19.1 · PL1.1 · team payment · PayNT. Một chuyển giao WF-W1-02 cho ticket (khuôn INC-07.1, W1-04 bỏ). Không ảnh: Bước 4.2–4.3 (BCQ) thay bằng dữ liệu thanh toán + phiếu chi trong ghi chú (B chốt 18/11). Không đọc getPaymentHistory (không quyết định).",
+      "#2219 (spec ams-inc-19-1-aegis, AMS v02 INC-19.01): wf_ams_inc_19_1 2.0.0 MOVED from W3 (1.0.5, mock rsa-by-project / fund-report / ar, PL from the run input) to W2 as a hand-written fragment — «Đơn hàng huỷ cọc không chi tiền», chỉ long_chau, chỉ đọc: Jira (chủ worker) → lần lượt từng đơn (tối đa 10, mã từ ô nhập + ticket) lc-rsa-order-read.getOrderHistory (Bước 4.1: huỷ ⇔ orderStatus trong dữ liệu bước [2], thanh toán trên đơn, giờ / mã NV huỷ) → đơn đã huỷ: lc-refund-read.getRefundByOrderCode (Bước 4.4, phiếu chi AR), cả hai bằng SSO của Monitor; RSA 403 ⇒ order_not_found (#2190 R-20). Kết luận: order_read_failed / order_not_found / not_cancelled / refund_line ⇒ Bước 8; no_refund_line ⇒ Bước 5 = ams_w2_conclusions 1.20.0 TADS · INC-19.1 · PL1.1 · team payment · PayNT. Một chuyển giao WF-W1-02 cho ticket (khuôn INC-07.1, W1-04 bỏ). Không ảnh: Bước 4.2–4.3 (BCQ) thay bằng dữ liệu thanh toán + phiếu chi trong ghi chú (B chốt 18/11). Không đọc getPaymentHistory (không quyết định).",
+      "#2219 (khuôn #2218 R-24, B chốt 18/11): wf_ams_inc_19_1 2.1.0 — Monitor do người chạy chọn: ô monitor bắt buộc (username trong ams_monitors của W1, x-agentos-options-from), bước mới s00m_monitor_email (jira_get_user_access) ⇒ s00b lấy email Monitor đã chọn làm người đứng tên mọi tra cứu aegis, không đọc Monitor của ticket nữa; câu degrade nêu Monitor đã chọn; s03d_handoff chuyển W1-02 monitor = ${monitor}.",
       "#2275 (spec ams-w1-intake-skills T-2/T-4/T-6, B approve 2026-11-18): wf_ams_inc_15_1 1.9.0 — include_blocks ams_ticket_intake (packs/authoring/blocks, params use_case INC-15.1 / workflow_id wf_ams_inc_15_1 / provided order_code + customer_phone; before s00c_requester_info): ib_* steps read the ticket, check completeness on every run (ams_ticket_required_check on ams_ticket_required_fields 1.6.0 — new column source + 4 INC-15.1 rows replacing s00c's hard-coded regexes) and, on a MANUAL / KB-Chat run only (no _handoff.parent_run_id), detect the use case (mismatch ⇒ AMS approval card, reject ⇒ run stops, no Jira write) and hand WF-W1-02 fields_only (item_key ${issue_key}:intake) when the ticket is Open and its Monitor is not AMS. s00c_requester_info is now a thin mapping of ib_gate (same output columns: requester_ok / missing_list / missing_text / requester_sentence ⇒ s04f W1-04 path unchanged, AD-5); data_classes + ticket_content. Finished pack edited by applying the same overlay values + BLOCKS.insert_blocks to the shipped pack (the overlay is behind the shipped 15.1, see #2213/#2218), like #2253.",
+      "#2287 (2026-11-19, E2E TADS-67248 run_01d10fda11354b9a): wf_ams_inc_15_1 1.10.1 (CI đã publish 1.10.0 bằng route publish sau khi gắn Jira cho ib_get_issue) — ib_use_case_check.confirmed trả boolean (trước: 1/0 ⇒ HandoffInputInvalid ở ib_fields_handoff, W1-02 khai confirmed: boolean); khối ams_ticket_intake sửa cùng chỗ.",
+      "#2332 (2026-11-19, spec ams-use-case-contract R-1): wf_ams_inc_15_1 1.11.1 (on top of #2297 1.11.0) — ib_fields_plan pins ams_ticket_fields_plan@1.1.0; INC-15.1 has a route and a fields row so applies is unchanged.",
       "#2266 (specs ams-inc-03-1-aegis R-24…R-29 / AD-21 + ams-inc-03-2-aegis R-20, B chốt 2026-11-18; replaces the image ↔ order pairing of #2252 R-23 (2)): INC-03.1 2.5.0 + INC-03.2 2.4.0 — enough evidence per order. (1) s00b: order codes come from the DESCRIPTION only (ticket_text; bad_codes / order_code_invalid scan it too); confirmations / confirmed_codes = the 23-digit codes (code_pattern) in the reporter's comments, any time (OQ-27). (2) s02d: OCR fields image_kind (transfer | order_detail | other) and order_suffix (the order number top-left of the RSA Ecom «Chi tiết đơn hàng» screen); amount = «Tổng cộng» on that screen. (3) s02e: kind (empty / unknown ⇒ other), suffix (spaces . - removed, exactly suffix_len = 7 digits, data); usable = transfer with an amount, details = order_detail with suffix + amount, others = other (listed for AMS, never asked); unusable = images not clear enough (transfer without amount, detail without suffix / amount, failed extraction, no text, HEIC/WEBP, > 3 MB) with the to-do «gửi lại ảnh <tệp> rõ nét hơn (JPG/PNG, dưới 3 MB)»; fetch_failed unchanged. (4) s04i (code_hits / pairs and the s04g / s04h reads removed; s04c…s04h stay in the DAG, read by nothing): a transfer with the order's code is the order's; a 23-digit code of no ticket order ⇒ code_mismatch; a transfer without code goes to an order only when the order's code is in confirmed_codes (one-order ticket: every such image; several orders: the single one, else the one within tolerance of the order's detail image, exactly one); detail image of an order = suffix == the last suffix_len digits of its code (a suffix of ≥ 2 codes ⇒ none), detail_other = a suffix of no code. Money: the transfers' sum vs the detail image (≤ tolerance, else detail_amount_mismatch); RSA keeps R-7 (one image or the sum vs total_bill or one transaction, else amount_mismatch). facts.problems (ordered: code_mismatch, transfer_unconfirmed, detail_code_mismatch, unclear, transfer_missing, detail_missing, detail_amount_mismatch, amount_mismatch) + problem_text (one Vietnamese sentence per problem, files / amounts named) + problem_ask; state = not_found → lookup_error → ok (no problem) → fetch_failed → the first problem. States no_image / unreadable are gone. (5) s06a rules transfer_missing / transfer_unconfirmed / detail_missing / detail_code_mismatch / detail_amount_mismatch / image_unclear (order_no_image / image_unreadable removed), all in s06b n_problem ⇒ needs_requester. (6) s06e requester_line = 'Đơn <mã>: ' + problem_text, requester_ask = problem_ask. (7) s06f reply_greeting 'Dear anh/chị [~reporter],' for needs_requester / no_order_code / order_code_invalid (empty for the Monitor notes); one line per order; unclear images asked again; reply_action no longer tags the reporter. (8) s06j hands greeting to WF-W1-04 (1.10.0). INC-03.2: same steps; the voucher reads s05* still run only for orders in state ok. pack_version stays 0.4.1.",
       "#2293 (spec ams-inc-13-1-lech-quy, AMS chốt 18–19/11): wf_ams_inc_13_1 2.0.0 MOVED from W3 (1.2.2: mail search → mock fund compare → FPT Chat → create ticket, cron 08:00) to W2 as a hand-written fragment — «Lệch quỹ — Compare Báo Cáo Quỹ Long Châu», chỉ long_chau, chỉ đọc Jira (không aegis): AMS vẫn tự đọc mail monitor D-1 và log ticket; WF đọc mô tả ticket (bảng 5 dòng của mail), kiểm đủ / đúng định dạng và từng giao dịch lệch. ready / data_mismatch ⇒ ams_w2_conclusions 1.21.0 TADS · INC-13.1 · team payment (KhiemHT, ams_team_pic) · PayNT, không PL; missing_fields ⇒ WF-W1-02 assignee = Monitor đã chọn (AMS sửa mô tả). Một chuyển giao WF-W1-02 (single_card).",
       "#2304 (specs ams-inc-03-1-aegis R-30…R-32 / AD-22 + ams-inc-03-2-aegis T-21, B chốt 2026-11-19, E2E TADS-67272 / 67273 / 67274: all three said «thiếu cả 2 ảnh»): INC-03.1 2.6.0 + INC-03.2 2.5.0 — the OCR field image_kind was a LABEL with no verbatim span on the picture, so the grounded extractor (grounding.verify_span) always dropped it and every picture became «other». (1) s02d: image_kind removed (six fields, each with verbatim text); order_suffix = the order number top-left of the «Chi tiết đơn hàng» screen (the digits at the head of the screen, beside the order status). (2) s02e: the kind is a deterministic rule on the OCR text of the picture (read_items text): data detail_pattern (folded text: «Tổng cộng» with «Giao hàng» / «Kho» / «Kênh bán hàng» / «Nguồn đơn hàng») ⇒ order_detail — it needs «Tổng cộng», so a text matching both patterns is order_detail; else transfer_pattern («Mã giao dịch» / «Chi tiết giao dịch» / «Thành công» / «chuyển tiền» / «chuyển khoản») ⇒ transfer; else, or empty / only «Trống» (blank_pattern) ⇒ unclear (asked again, R-28; the kind «other» is gone, others / others_text removed). The order code and the suffix drop every character of code_strip (whitespace incl. line breaks, '.', '-') before the 23-digit rule; the suffix must then be digits only, suffix_min…suffix_max (6…9) long (suffix_len removed), so a misread «687500đ» is unclear. unusable rows carry their kind. (3) s04i: a detail image is order X's when X's code ends with its suffix (≥ 2 codes ⇒ none, none ⇒ detail_code_mismatch); an unclear transfer / detail picture is not also «missing» (u_kinds); problem_text = one short sentence per problem naming the cause (R-32), joined by '. ', amounts as 184.000đ (money_text); asks without the picture descriptions. (4) s06f: the «not counted» line of others_text removed. pack_version stays 0.6.0.",
       "#2205 (spec ams-sr-24-01 R-10, R-12…R-14, B approve 2026-11-17): wf_ams_sr_24_1 1.0.0 (fragment) — SR-24.01 «MSP bị book nhưng không có phiếu book» (TADS): read-only (lc-inventory-read + lc-booking-read as the Monitor), five conclusions in ams_w2_conclusions 1.23.0 (ci already ships 1.22.0) → WF-W1-02; clearing the booking stays manual (assignee column = the RSA developer's Jira username, checked on TADS-67005). Servers lc-inventory-read, lc-booking-read come with the fragment (aegis, token_strategy user, mock base_url).",
       "#2305 (spec document-image-read T-2: R-5 / R-6, B chốt 2026-11-19 OQ-1 = Monitor, ảnh kém = cạnh dài < 800 px hoặc OCR không ra chữ; E2E TADS-67272 / 67273 / 67274; replaces the keyword rule of #2304 R-30): INC-03.1 2.7.0 + INC-03.2 2.6.0 — the pictures are READ ON THE IMAGE, the business rules (ams-inc-03-1-aegis R-24…R-27, R-31(2) suffix 6–9 digits, R-32 sentences, R-7 amounts) are unchanged. (1) s02c: read_items carry the image ref + mime of the downloaded picture (s02a items, same index). (2) s02d = document_image_extract@1.0.0 per read picture (for_each), cross_text = the OCR text of the SAME picture; fields doc_type (enum transfer | order_detail | other), order_code (code, cross_check), order_number (code, cross_check — the number top-left of the «Chi tiết đơn hàng» screen; was order_suffix), amount (string, cross_check), paid_at, transaction_ref, wallet — a value is kept only when the deterministic checks of the extract op pass (enum ∈ options; a cross_check field found in the OCR text after the type's normalisation), a mismatch keeps evidence.read_value. (3) s02e: detail_pattern / transfer_pattern removed; low = long edge of image.width/height < min_long_edge (800, data) or the OCR text is empty / only «Trống…» (blank_pattern, data) ⇒ unusable (asked again, kind = the doc_type when it is transfer / order_detail, else ''); not low: kind = the verified doc_type (anything else = other, never asked: counts as that kind missing); a cross_check field unverified, or a field the kind needs (transfer: amount; order_detail: order_number + amount) missing ⇒ unconfirmed (field, read_value, the OCR tokens of the same length ±near_len sharing the first near_prefix digits, one sentence 'Chưa đọc chắc <trường> trên ảnh <tệp> (đọc trên ảnh: X; OCR: Y) — nhờ Monitor xem ảnh và xác nhận'); a failed image read of a picture that is not low ⇒ unconfirmed too; details = order_detail pictures with a verified number (a number that is not 6–9 digits matches no code ⇒ detail_code_mismatch, was unclear). (4) s04i: problem read_unconfirmed when the order lacks the piece an unconfirmed picture may be; an unclear / unconfirmed picture of a kind (or of no known kind) is never also «thiếu ảnh» of that kind; on a one-order ticket the detail picture of no code is still compared with the transfers' amount (detail_amount_mismatch next to detail_code_mismatch, TADS-67272); the detail sentence names the number read; state: … fetch_failed → read_unconfirmed → the first problem. (5) s06a image_read_unconfirmed, s06b n_unconfirmed, s06c read_unconfirmed (after lookup_error / fetch_failed, before needs_requester; the concluding rules need n_unconfirmed = 0), s06f stop_ids + the Monitor note 'Cần Monitor xem ảnh: …' in ticket_note / detail_text ⇒ WF-W1-04 comment for the Monitor (s06j), run degraded for AMS (s06i case stop_to_monitor). pack_version stays 0.6.0.",
       "#2323 (E2E TADS-67302: «Chưa đọc chắc … (đọc trên ảnh: 6875008; OCR: 6875008)» — the same digits still unverified): INC-03.1 2.7.1 + INC-03.2 2.6.1 — s02d pins document_image_extract@1.1.0. In 1.0.0 the input cross_text is declared source \"skill\", and the interpreter substitutes a ${name} op param only for a source \"user\" non-table input, so the extract op received the literal \"${cross_text}\" instead of the OCR text of the picture and every cross_check field (order_code, order_number, amount) was unverified. 1.1.0 declares cross_text source \"user\" (string), same op-chain; the s02d wiring (inputs.cross_text = ${img.text}) and fields are unchanged. The extract op now refuses an unsubstituted cross_text token (fail-loud, never a silent unverified read). pack_version stays 0.6.0.",
-      "#2354 (spec document-image-read R-7 / R-9, B chốt 2026-11-20, E2E TADS-67322: a 172×312 transfer read with its amount, 23-digit order code and transaction code all verified was asked again as «ảnh chưa rõ» because its long edge < 800 px): INC-03.1 2.8.0 + INC-03.2 2.7.0 — a picture is usable by WHAT IT READS, never by its size. (1) s02e: low = the OCR text is empty / only «Trống…» (blank_pattern) — the pixel rule is gone from low; new small = long edge < min_long_edge (800, still data) used ONLY for the hint; failed download / > 3 MB / not delivered stay unusable as before. (2) s02e: a field the kind needs (need: transfer amount; order_detail order_number + amount) that was NOT READ (empty, evidence not unverified) is new list missing (kind_labels data) ⇒ an unusable row with cause «<Ảnh chuyển khoản | Ảnh chi tiết đơn hàng> <tệp> chưa thấy <số đơn và số tiền | số tiền>» and the ask «gửi lại ảnh <tệp> thấy rõ <trường>» + « (gửi ảnh gốc, không cắt/thu nhỏ)» when small; a field read on the image that the OCR does not confirm (unverified) or an amount read but not a number stays unconfirmed (Monitor, OQ-1). (3) s04i: u_files = the low / unread pictures only, u_causes = the missing-field sentences, u_sentence = the «chưa rõ nét» sentence (low pictures only) + one sentence per missing-field picture ⇒ problem unclear names the field, never the generic «chưa rõ nét» for a readable picture; the held kind still stops «thiếu ảnh» of the same kind (no duplicate). (4) s06a image_unclear reason, s06f «Ảnh cần gửi lại:» label in ticket_note / detail_text, data_purpose (pixel size = hint only). No rule on a ticket or a file. pack_version stays 0.7.0.",
-      "#2360 (spec document-image-read R-10 / R-11 / R-12; E2E TADS-67321 on INC-03.1 2.8.0: the detail number read on the image 6875008 is the end of the ticket's 23-digit code and 184.000đ is the RSA order total, but the OCR re-read «687500đ» ⇒ read_unconfirmed; the next run also OCR'd the evidence image the process itself had attached): INC-03.1 2.9.0 + INC-03.2 2.8.0 — (1) a key field (order_code, order_number, amount) the OCR does not confirm can be confirmed by SYSTEM data at the decision step. s02e keeps the OCR-only usable / details / unconfirmed and adds pending = the pictures whose only unconfirmed fields are sys_fields (data) with reason cross_check, values from evidence.read_value with the same normalisation. s04i (ticket codes + RSA read) confirms each such field: order_code = a ticket code; order_number (6–9 digits) = the end of a ticket code; amount within tolerance of a found order's total or of one of its transactions. A picture whose fields are all confirmed and that has what its kind needs joins usable_all / details_all with confirm = system (the others confirm = ocr), its unconfirmed rows leave (unconfirmed_left, unconfirmed_text), sys_note names each confirmation; neither confirmation ⇒ unchanged (Monitor). No value is ever filled in for the picture. s06f reads unconfirmed_text from s04i and adds «Xác nhận bằng dữ liệu hệ thống: …» to ticket_note / detail_text. (2) s00b: evidence_file_pattern (data) = the platform's evidence image name <slug>-(check|evidence)-run_<16 hex>.png; such attachments are dropped before the image count, download and OCR (evidence_files lists them). (3) s06g: source_note empty ⇒ the image prints only the title, «Ảnh tạo lúc …» and the table (renderer: a blank source_note = no source line; the title is still required). The input of s02d (document_image_extract) is only the picture and its OCR text — no ticket code, no RSA amount. (4) W2 → W1-02 (R-13): s06f team_comment = the success comment for the project team (Dear anh/chị <who> + Vấn đề / Mã đơn hàng (codes_text) / [INC-03.2: Voucher <serial>: đã sử dụng | chưa sử dụng from s05b serial_rows] / Dữ liệu đã kiểm tra / Việc cần team dự án làm), only for team_ids (INC-03.1 paid; INC-03.2 paid_voucher_used, paid_voucher_unused), else ''; s06i hands it over as team_comment (WF-W1-02 posts it verbatim when non-empty). pack_version stays 0.7.0.",
+      "#2354 (spec document-image-read R-7 / R-9, B chốt 2026-11-20, E2E TADS-67322: a 172×312 transfer read with its amount, 23-digit order code and transaction code all verified was asked again as «ảnh chưa rõ» because its long edge < 800 px): INC-03.1 2.8.0 + INC-03.2 2.7.0 — a picture is usable by WHAT IT READS, never by its size. (1) s02e: low = the OCR text is empty / only «Trống…» (blank_pattern) — the pixel rule is gone from low; new small = long edge < min_long_edge (800, still data) used ONLY for the hint; failed download / > 3 MB / not delivered stay unusable as before. (2) s02e: a field the kind needs (need: transfer amount; order_detail order_number + amount) that was NOT READ (empty, evidence not unverified) is new list missing (kind_labels data) ⇒ an unusable row with cause «<Ảnh chuyển khoản | Ảnh chi tiết đơn hàng> <tệp> chưa thấy <số đơn và số tiền | số tiền>» and the ask «gửi lại ảnh <tệp> thấy rõ <trường>» + « (gửi ảnh gốc, không cắt/thu nhỏ)» when small; a field read on the image that the OCR does not confirm (unverified) or an amount read but not a number stays unconfirmed (Monitor, OQ-1). (3) s04i: u_files = the low / unread pictures only, u_causes = the missing-field sentences, u_sentence = the «chưa rõ nét» sentence (low pictures only) + one sentence per missing-field picture ⇒ problem unclear names the field, never the generic «chưa rõ nét» for a readable picture; the held kind still stops «thiếu ảnh» of the same kind (no duplicate). (4) s06a image_unclear reason, s06f «Ảnh cần gửi lại:» label in ticket_note / detail_text, data_purpose (pixel size = hint only). No rule on a ticket or a file. pack_version stays 0.7.0. Edited in the finished pack like #2260.",
+      "#2360 (spec document-image-read R-10 / R-11 / R-12; E2E TADS-67321 on INC-03.1 2.8.0: the detail number read on the image 6875008 is the end of the ticket's 23-digit code and 184.000đ is the RSA order total, but the OCR re-read «687500đ» ⇒ read_unconfirmed; the next run also OCR'd the evidence image the process itself had attached): INC-03.1 2.9.0 + INC-03.2 2.8.0 — (1) a key field (order_code, order_number, amount) the OCR does not confirm can be confirmed by SYSTEM data at the decision step. s02e keeps the OCR-only usable / details / unconfirmed and adds pending = the pictures whose only unconfirmed fields are sys_fields (data) with reason cross_check, values from evidence.read_value with the same normalisation. s04i (ticket codes + RSA read) confirms each such field: order_code = a ticket code; order_number (6–9 digits) = the end of a ticket code; amount within tolerance of a found order's total or of one of its transactions. A picture whose fields are all confirmed and that has what its kind needs joins usable_all / details_all with confirm = system (the others confirm = ocr), its unconfirmed rows leave (unconfirmed_left, unconfirmed_text), sys_note names each confirmation; neither confirmation ⇒ unchanged (Monitor). No value is ever filled in for the picture. s06f reads unconfirmed_text from s04i and adds «Xác nhận bằng dữ liệu hệ thống: …» to ticket_note / detail_text. (2) s00b: evidence_file_pattern (data) = the platform's evidence image name <slug>-(check|evidence)-run_<16 hex>.png; such attachments are dropped before the image count, download and OCR (evidence_files lists them). (3) s06g: source_note empty ⇒ the image prints only the title, «Ảnh tạo lúc …» and the table (renderer: a blank source_note = no source line; the title is still required). The input of s02d (document_image_extract) is only the picture and its OCR text — no ticket code, no RSA amount. (4) W2 → W1-02 (R-13): s06f team_comment = the success comment for the project team (Dear anh/chị <who> + Vấn đề / Mã đơn hàng (codes_text) / [INC-03.2: Voucher <serial>: đã sử dụng | chưa sử dụng from s05b serial_rows] / Dữ liệu đã kiểm tra / Việc cần team dự án làm), only for team_ids (INC-03.1 paid; INC-03.2 paid_voucher_used, paid_voucher_unused), else ''; s06i hands it over as team_comment (WF-W1-02 posts it verbatim when non-empty). pack_version stays 0.7.0. Edited in the finished pack like #2260.",
+      "#2368 (spec document-image-read R-14; E2E TADS-67352 run_b5d72072e36b43be: the OCR text of the transfer picture reads «Nội dung: <13 + 10 digits> / Mã đơn hàng: <14 + 9 digits>» but the image read (s02d) left order_code empty ⇒ transfer_unconfirmed ⇒ the reporter was asked needlessly): INC-03.1 2.10.0 + INC-03.2 2.9.0 — when the image read leaves a field EMPTY (evidence status empty, never an unverified read) it is taken deterministically from the OCR text of the SAME picture, no model call. s02e: the old fields_raw is now fields_read; data ocr_extract = the fields that may be taken (order_code only, kinds [transfer], labels order_code_labels = Mã đơn hàng / Mã đơn / Nội dung chuyển khoản / Nội dung, pattern code_pattern), label_value (digits + spaces / line breaks / . / - right after the label), scan_chars; fields_raw = fields_read with that field filled when the folded OCR text holds, after a label, candidates that become exactly 23 digits once code_strip is removed and they are ONE distinct value (0 or ≥ 2 ⇒ empty as before); its evidence {status verified, source ocr_extract}. images.code_source (image | ocr_extract | ''), s04i usable_all confirm = ocr_extract for such a picture. The code then follows the ticket rules unchanged (a code on no ticket order ⇒ code_mismatch). Never filled from the ticket. order_number of the detail picture is NOT taken (no label on the RSA screen; position in the OCR text is not sure). pack_version stays 0.7.0. Edited in the finished pack like #2260.",
+      "#2383 phần A (2026-11-20, spec document-image-read R-15 / R-16 / R-17): INC-03.1 2.11.0 + INC-03.2 2.10.0, ams_w2_conclusions 1.26.0 — (1) mã đơn theo DẠNG 23 số, không theo nhãn (thay phần nhãn của R-14): s02e quét chữ OCR của chính ảnh (scan_chars đầu) theo từng dòng (run_long: ≥ 23 chữ số có thể xen khoảng trắng / . / -) và nối đuôi dòng với đầu dòng sau (run_tail + run_head, mã tách 2 dòng); bỏ các ký tự code_strip rồi phải đúng 23 số; trùng nhau gộp; có mã thuộc ticket (input codes = s00b run_codes) thì chỉ giữ mã của ticket; còn đúng MỘT mã ⇒ lấy (2 mã khác ticket ⇒ trống; 1 mã khác ⇒ code_mismatch như cũ); trường ảnh đã đọc không đổi. order_code_labels / label_value bỏ. (2) epic TADS-18205 theo use case: 7 dòng INC-03.1 / INC-03.2 của ams_w2_conclusions, s06i_handoff truyền epic = s06d_conclusion epic cho W1-02. (3) mẫu comment team mới (B chốt nguyên văn): s06f team_text (dữ liệu: lời chào có chỗ giữ {assignee} — W1-02 1.38.0 thay bằng tag người phụ trách —, kênh «Web NT Long Châu», hiện tượng, câu đính kèm, lời cảm ơn) + team_comment = các dòng nối bằng xuống dòng; INC-03.2 thêm «- Voucher: <serial>: đã sử dụng | chưa sử dụng; …» ngay sau «- Mã đơn hàng: …». team_ids không đổi (INC-03.1 paid; INC-03.2 paid_voucher_used, paid_voucher_unused — đều isPayment true, câu «RSA đã map tiền» đúng). pack_version stays 0.7.0.",
+      "#2297 (2026-11-19, spec ams-inc-15-1-aegis, B approve 2026-11-19, stage 1 of the multi-order change): wf_ams_inc_15_1 1.11.0 — (D1) the order code is no longer a required input: new step s00n_order_codes reads the typed order_code (one or MORE codes, comma / space / newline, shape of the old input pattern; a non-empty typed value wins) else every distinct 20-25 digit code in summary + description + comments of the ticket (regex_findall, \\\\b[0-9]{20,25}\\\\b), cap 5 with an explicit scope_note naming the dropped codes; a ticket segment over 10000 chars is skipped and said. s00c_requester_info treats 'mã đơn hàng' as given iff s00n found at least one code (ib_required still reads the typed value; s00c re-derives missing_list / requester_ok / the sentence), none ⇒ missing_requester_info naming 'mã đơn hàng'. Until the per-order loop lands the lookups use the FIRST code (s00b lookup, every ${order_code} became ${s00n_order_codes.rows_derived.0.first_code}) and the ticket note says so when there are several. (D3) conclusions that only comment and upload no evidence image — missing_requester_info, order_not_found, order_not_cancelled, no_voucher_line — go to s04f_handoff (WF-W1-04, keep_status true, item_key ${issue_key}:reply; result / cause / requester_action from s04d is_reply + reply_*), s04e_handoff (WF-W1-02) keeps the ones with PL / images (refunded, history_incomplete, not_refunded, no_phone). Edited in the finished pack like #2260.",
+      "#2297 D2 (2026-11-19, spec ams-inc-15-1-aegis, stage 2 of the multi-order change; library table_row_window 1.1.0 + table_evidence_image 1.2.0): wf_ams_inc_15_1 stays 1.11.0 (one bump for the whole #2297 change, unreleased) — every extracted order code is looked up (cap 5): per-order facts (s01b_order_list / s01b_order_facts), voucher rows + ONE image per order (s02b/s02c), per-order customer phone + ledger (s03a / s03b_ledger_items / s03b / s03c_orders), one merged ledger (s03c_points_ledger) marked per row (s03d: own_code, gap = seconds to the order's cancel time, order_newer_key), windowed per order with table_row_window group_by order_code (s03g: match on own_code, nearest = the row with the smallest gap), per-order STT (s03h), one fact row per order (s04a_facts) → s04a_detect / s04b conclusions per order, ONE points image per order (s04c), s04d_order_text (per-order block + reply lines) and s04d_ticket_text (ONE merged note listing every order, ticket-level route, WORST WINS: any order with PL / evidence images ⇒ s04e W1-02 with every image; only when every order is comment-only ⇒ s04f W1-04, reply lists each order). The 'only the first code was checked' note of D1 is gone; the cap note stays. Edited in the finished pack like #2260.",
       "#2025 (spec ams-inc-06-1, aegis MR !347 merged 19/11, conditions aegis #350): wf_ams_inc_06_1 2.0.0 MOVED from W4 (1.0.3, mock rsa-by-project + replay_web) to W2 as a hand-written fragment — «Lệch trạng thái giao hàng ĐH ↔ NVC», chỉ long_chau, chỉ đọc: Jira → lần lượt từng đơn (tối đa 10) lc-rsa-order-read.getOrderHistory (shipment.statusCodeCurrent, planningId) → lc-shipment-read.getShipmentBooking(planningId), cả hai bằng SSO của Monitor (bước Monitor từ khối ams_monitor_chosen, #2303). Kết luận: read_failed / order_not_found / no_shipment / carrier_unverified ⇒ Bước 8; rsa_shipment_mismatch, shipment_missing ⇒ Bước 5 = ams_w2_conclusions 1.24.0 TADS · INC-06.1 (chưa PL / đội: OQ-2, AMS chọn trên phiếu). Long Châu Delivery (lc-delivery-read) tắt ở aegis ⇒ chưa đọc trạng thái nhà vận chuyển.",
       "#2361 slice 2 (spec ams-use-case-contract R-12, owner layout 2026-11-20): INC-08.1 1.10.0 — the evidence image says only what its reader needs: title 'Kết luận: <kết luận> — đã thu X / tổng đơn Y' (s03d title_part per order → s03e image_title; several orders ⇒ 'Đơn A: …; Đơn B: …'), footer 'Nguồn: hệ thống FPTShop · Lấy lúc dd/mm/yyyy hh:mm' (renderer, no seconds / zone / run id / API), 5 columns Mã đơn · Hình thức · Số tiền · Trạng thái · Ngày thu. Decision (a): ONE image for all orders, 'Mã đơn' kept as the first column — INC-08.1's hand-off s03h passes ONE evidence_ref / evidence_filename (W1-02 can take evidence_files, but s03h does not send them yet); one image with 5 columns is the decision for now, one image per order is tech-debt (s03f for_each + s03h passing the list). Paid dates travel as the source's ISO values and the renderer shows them as dd/mm/yyyy hh:mm in the tenant's time, no zone named (no ' UTC' suffix any more). s03a reason texts and the label of oms_gateway_mismatch lose isPayment / RSA / OMS (the label is now in the title). Empty cell '—' for every image (renderer ABSENT). image_line / image_note are gone (nothing reads them). Skill table_evidence_image stays 1.0.0 (the renderer is code). pack_version unchanged.",
-      "#2368 (spec document-image-read R-14; E2E TADS-67352 run_b5d72072e36b43be: the OCR text of the transfer picture reads «Nội dung: <13 + 10 digits> / Mã đơn hàng: <14 + 9 digits>» but the image read (s02d) left order_code empty ⇒ transfer_unconfirmed ⇒ the reporter was asked needlessly): INC-03.1 2.10.0 + INC-03.2 2.9.0 — when the image read leaves a field EMPTY (evidence status empty, never an unverified read) it is taken deterministically from the OCR text of the SAME picture, no model call. s02e: the old fields_raw is now fields_read; data ocr_extract = the fields that may be taken (order_code only, kinds [transfer], labels order_code_labels = Mã đơn hàng / Mã đơn / Nội dung chuyển khoản / Nội dung, pattern code_pattern), label_value (digits + spaces / line breaks / . / - right after the label), scan_chars; fields_raw = fields_read with that field filled when the folded OCR text holds, after a label, candidates that become exactly 23 digits once code_strip is removed and they are ONE distinct value (0 or ≥ 2 ⇒ empty as before); its evidence {status verified, source ocr_extract}. images.code_source (image | ocr_extract | ''), s04i usable_all confirm = ocr_extract for such a picture. The code then follows the ticket rules unchanged (a code on no ticket order ⇒ code_mismatch). Never filled from the ticket. order_number of the detail picture is NOT taken (no label on the RSA screen; position in the OCR text is not sure). pack_version stays 0.7.0.",
-      "#2025 (spec ams-inc-06-1, aegis MR !347 merged 19/11, conditions aegis #350): wf_ams_inc_06_1 2.0.0 MOVED from W4 (1.0.3, mock rsa-by-project + replay_web) to W2 as a hand-written fragment — «Lệch trạng thái giao hàng ĐH ↔ NVC», chỉ long_chau, chỉ đọc: Jira → lần lượt từng đơn (tối đa 10) lc-rsa-order-read.getOrderHistory (shipment.statusCodeCurrent, planningId) → lc-shipment-read.getShipmentBooking(planningId), cả hai bằng SSO của Monitor (bước Monitor từ khối ams_monitor_chosen, #2303). Kết luận: read_failed / order_not_found / no_shipment / carrier_unverified ⇒ Bước 8; rsa_shipment_mismatch, shipment_missing ⇒ Bước 5 = ams_w2_conclusions 1.24.0 TADS · INC-06.1 (chưa PL / đội: OQ-2, AMS chọn trên phiếu). Long Châu Delivery (lc-delivery-read) tắt ở aegis ⇒ chưa đọc trạng thái nhà vận chuyển.",
+      "#2333 (2026-11-19, spec ams-use-case-contract R-2, B approve 2026-11-19): ams_ticket_required_fields 1.7.0 — one source of required ticket data for every use case: + column `ask` (the question back to the requester; empty ⇒ `label`), + rows for the W1-01 1.48.0 s03_evaluator presence rules (verbatim, ask = the old reason) and for the sheet «Thông tin đầu vào cần có trên ticket» of the Done + Testing use cases (deterministic fields only: order-code pattern of the use case's own WF, image attachment, 8-digit SKU, customer phone). W1-01 1.49.0 reads it BY NAME (s03r_required). No W2 step changed; workflows already bound to 1.6.0 keep it (TD-1976). D-B: wf_ams_inc_15_1 1.11.2 — ib_required (block ams_ticket_intake) pins ams_ticket_required_check@1.1.0 (+ source media_attachment; INC-15.1 rows unchanged); INC-08.1 / INC-11.1 / INC-21.1 image rows → media_attachment «ảnh/clip lỗi đính kèm». [Superseded by the option-iii line below: the content shipped as W1 table ams_required_fields 1.0.0; this pack no longer declares ams_ticket_required_fields.]",
+      "#2333 (2026-11-19, spec ams-use-case-contract R-2, orchestrator decision option iii): table renamed to ams_required_fields owned by W1 because a table name belongs to one pack (pack_tables._install refuses W1 shipping a name W2 installed; W1 installs before W2, so W1 could not read a W2 table on a fresh tenant); the old W2 table ams_ticket_required_fields is no longer declared and is not read. Readers moved to ${table.ams_required_fields}: wf_ams_inc_15_1 1.11.2→1.11.2, wf_ams_sr_22_1 1.0.2→1.0.3, wf_ams_sr_22_2 1.1.0→1.1.1, wf_ams_sr_23_1 1.0.3→1.0.4, wf_ams_sr_23_2 1.3.2→1.3.3, wf_ams_sr_23_3 1.1.2→1.1.3 (rows of their own use case unchanged; INC-15.1 1.11.2 already new on this branch).",
+      "#2333 review P1 (2026-11-19): SR-22.1 / 22.2 / 23.1 / 23.2 / 23.3 — Bước 4.1 completeness is evaluated by the SAME skill as W1-01 (new step s00r_required = ams_ticket_required_check@1.1.0 on the ticket summary + description + comments; chat inputs via `provided`); s00b_ticket_facts keeps its outputs (missing / complete, the promo-code note, the order code, asked codes) but no longer re-evaluates the rows (its `computed` is gone). Versions unchanged (already bumped on this branch, #2333).",
+      "#2333 delta review (2026-11-19): SR-22.1 / 22.2 / 23.1 / 23.2 / 23.3 — ONE ticket text: s00b_ticket_facts reads the normalised text / folded key the shared gate s00r_required (ams_ticket_required_check@1.1.0) built from summary + description + comments, its own ticket_raw / ticket_lines / text / key builders are gone (asked_codes / has_promo / asked_no / asked_user now see an answer given in a comment). Chat inputs count as present only after the SAME validity filter as before — moved verbatim into the new step s00p_chat_inputs (input_codes of SR-22.2 / 23.2; the expected_invoice_number / date part of asked_no / asked_date_iso of SR-23.3), whose result feeds the gate's provided and s00b.",
       "#2395 (2026-11-21, INC-21.1 Pha 2, spec ams-use-case-contract R-10 khuôn #2349 INC-08.1; D-L6 + D-L5 + nửa s00c của D-L1): wf_ams_inc_21_1 1.6.0 — (1) tra RSA ICT bằng SSO của Monitor ticket: draft definition.mcp_server_strategies ict-boom-read = item_actor_sso (chỉ INC-21.1; server vẫn user cho các UC khác); s00c_ticket_fields đọc monitor_email (s00a), has_monitor, lookup = [{sku, monitor_email}] cùng thứ tự / độ dài run_skus, ready = đủ trường VÀ có Monitor; s01 / s02 / s03a for_each over lookup, ${item.sku}, actor_from ${item.monitor_email}; s03b..s05h guard has_monitor == 1 (s03b mang degrade «Ticket chưa có Monitor» hiện ở kết quả lượt, không need_info, 0 chuyển WF-W1-02); s05h truyền monitor = ${s00a_jira_get_issue.monitor_name?} + business_keys monitor (khoá dedupe đổi ⇒ thẻ cũ không tái dùng). (2) D-L5: getShopStock 200 mà không có bản ghi cho kho cần xét ⇒ stock_text «Hệ thống không có bản ghi tồn cho kho <kho>» thay «không (chưa có)»; lỗi đọc vẫn lookup_failed, nhánh kết luận không đổi. (3) D-L1 (nửa s00c): shop_pattern nhận thêm số 5 chữ số đứng đầu tiêu đề có hoặc không ngoặc vuông (^\\s*\\[?\\d{5}), giữ cách đọc markup #2074 / #2107. (4) Chủ UC AMS Q1 2026-11-21: «Loại in bom» BẮT BUỘC — s00c missing thêm «loại in bom (boom giá thường / hotsale / cấu hình)» khi groups_named == 0 (thay hành vi #2120 «ticket không nêu loại boom ⇒ xét mọi nhóm đã định nghĩa»; groups_wanted giữ nguyên khi đã nêu loại). (5) Chủ UC AMS Q2/Q3 2026-11-21 «theo sheet»: ams_w2_conclusions 1.26.0 — INC-21.1 need_info / boom_shown / no_stock / no_hotsale_promotion / no_masterdata có requester_reply_result / requester_reply_cause (khuôn INC-08.1; no_masterdata nhờ requester liên hệ ngành hàng log CR bổ sung định nghĩa in boom); hàng PL (Data / ICT1) giữ nguyên, không thêm epic (epic ở W1 ams_use_case_fields). s05d reply_result_line / reply_cause_line (tiền tố «SKU <mã>: »), s05f reply_result / reply_cause, s05h truyền reply_result / reply_cause + business_keys.",
       "#2400 (2026-11-22): INC-21.1 1.6.4 — typed SKU cells («00922445 - tên SP») contribute only the 8-digit matches of the W1 ams_required_fields INC-21.1 sku row (read from s00r rules; s00c literal removed; missing/duplicate row = config error); no match ⇒ the s00r key; item.sku of every RSA/PIM lookup is always 8 digits. Root: CI run_e21ef11eee7044c8 FADS-52423 sent the raw cell to getProductBySku ⇒ wrong need_info «không có trên PIM». Ticket note says «tồn kho ICT» instead of POS.",
       "#2398 (2026-11-22): INC-21.1 1.6.3 — BoomGia keeps the [/,-] lookahead on the folded key (boom giá / hotsale = hotsale group); s00r_required reuses ams_ticket_required_check@1.1.0 and W1 ams_required_fields (summary, description, all returned comments). s00c reads the same rules/present/key; shop is always five captured digits, typed shop cannot hide a missing ticket field. Groups are classified directly on the folded s00r key, preserving token positions; presence comes only from the W1 print_type row; missing/duplicate required rows fail configuration. Bỏ veto độ dài riêng của s00c: cắt 10.000 ký tự theo W1, nội dung sau mốc này coi như không có. Nhóm in nhập ở chat không thay loại in thiếu trên ticket. Stock wording: Hệ thống không có bản ghi tồn cho kho.",
+      "#2403: đọc sổ bình luận theo tenant/ticket trước ams_ticket_required_check@1.2.0; không đổi nội dung bình luận.",
+      "#2415 (2026-11-23, spec ams-w1-monitor-label-uc-classify R-8..R-10, ticket TADS-67440 run_0c0e8241a0564e79): INC-03.1 2.12.0 + INC-03.2 2.11.0 — (R-8, AD-6) s02c: dãy 20–25 số có độ dài ≠ 23 trong chữ OCR (code_near_run / code_near_bare, bỏ code_near_strip) lệch ≤ code_near_edits (2) chữ số theo khoảng cách sửa so với một mã đơn của ticket (input codes; ảnh có dãy đúng 23 số thì không xét — 23 số khác mã ticket giữ code_mismatch) ⇒ near_items; bước mới s02d2_code_reread (document_image_extract@1.1.0, for_each near_items, guard near_count > 0) đọc lại mã đơn trên chính ảnh; s02e reread: lần đọc lại (bỏ code_strip) TRÙNG ĐÚNG mã ticket ⇒ fields_read nhận mã (evidence source reread, code_source reread, s04i confirm reread) nếu ảnh chuyển khoản chưa có mã; khác / không đọc được / lỗi gọi ⇒ near_unconfirmed (read_unconfirmed, câu nêu chữ OCR + giá trị đọc lại hoặc «lỗi khi đọc lại — lỗi hệ thống»), Monitor xác nhận, không hỏi requester; không bao giờ nhận mã vì gần giống. Bước s02d2 thêm tay vào draft (khung) + overlay (giá trị) + finished pack. (R-9) s02e others: ảnh loại khác (đọc được, không mờ, không phải chuyển khoản / chi tiết đơn) luôn có dòng lý do (other_why); s04i other_lines nối vào mọi đơn có lỗi; s06f ghi chú + detail_text «Ảnh chưa xác định loại: …». (R-10) s04i evid_items (lỗi không kèm lời nhờ) ⇒ fact problem_lines «+…» mỗi lỗi một dòng; ask_labels là dữ liệu (chuyển khoản chưa có mã ⇒ «đính kèm …»), problem_ask nối bằng «và»; s06e requester_line «Đơn <mã>:» + các dòng «+…»; s06f reply_cause không còn «- », reply_action một câu «Nhờ anh/chị A và B.» (gồm câu gửi lại ảnh). pack_version stays 0.7.0.",
+      "#2420 (owner, 2026-11-23; aegis#311 MR !316; TADS-67492 run_75c42de099ae4b06: a 1,57 MB picture ⇒ «Cổng MCP trả mã lỗi 500» ⇒ SystemFaultHeld): INC-03.1 2.13.0 + INC-03.2 2.12.0 — (1) s02a pins mcp_jira_files_jira_get_attachment@1.1.0 and passes max_bytes / max_px = s00b image_max_bytes / image_max_px, which s00b reads from the TENANT data deployment.tenant_params.<tenant>.image_max_bytes (300000) / image_max_px (1600) the way SR-02.1 reads sr021_log_retention_days (expr int of the bound tenant value, bound per instance at install by pack_v2.instance_view); aegis answers the picture shrunk (JPEG, resized, original_size_bytes), other files ignore both. (2) s02c reads each failed download's report[i].code (for_each, as #2190), never its text: refused_codes (data) = ['invalid_arguments'] — the hub's code of an aegis 422 (image_not_shrinkable / image_unreadable / image_too_many_pixels, mcp_aegis_result.CALL_STATUS_REASONS) — ⇒ refused_idx, out of failed_idx, so the picture is ocr_unread (why names the refusal) ⇒ s02e unusable ⇒ the requester is asked for another picture (the image_unclear / needs_requester path); every other failure (503 image_busy ⇒ code upstream_unavailable, 500, transport) stays failed_idx ⇒ download_failed ⇒ fetch_failed (Monitor, system fault, hand-off held). A 422 is a business answer for run_faults, so the W1-04 hand-off is not held. pack_version stays 0.7.0. Edited in the finished pack like #2260.",
+      "#2219 (spec ams-inc-19-1-aegis, AMS v02 INC-19.01): wf_ams_inc_19_1 2.0.1 (2.0.0 + #2259 single_card handoff) MOVED from W3 (1.0.5, mock rsa-by-project / fund-report / ar, PL from the run input) to W2 as a hand-written fragment — «Đơn hàng huỷ cọc không chi tiền», chỉ long_chau, chỉ đọc: Jira (chủ worker) → lần lượt từng đơn (tối đa 10, mã từ ô nhập + ticket) lc-rsa-order-read.getOrderHistory (Bước 4.1: huỷ ⇔ orderStatus trong dữ liệu bước [2], thanh toán trên đơn, giờ / mã NV huỷ) → đơn đã huỷ: lc-refund-read.getRefundByOrderCode (Bước 4.4, phiếu chi AR), cả hai bằng SSO của Monitor; RSA 403 ⇒ order_not_found (#2190 R-20). Kết luận: order_read_failed / order_not_found / not_cancelled / refund_line ⇒ Bước 8; no_refund_line ⇒ Bước 5 = ams_w2_conclusions 1.20.0 TADS · INC-19.1 · PL1.1 · team payment · PayNT. Một chuyển giao WF-W1-02 cho ticket (khuôn INC-07.1, W1-04 bỏ). Không ảnh: Bước 4.2–4.3 (BCQ) thay bằng dữ liệu thanh toán + phiếu chi trong ghi chú (B chốt 18/11). Không đọc getPaymentHistory (không quyết định).",
+      "#2354 (spec document-image-read R-7 / R-9, B chốt 2026-11-20, E2E TADS-67322: a 172×312 transfer read with its amount, 23-digit order code and transaction code all verified was asked again as «ảnh chưa rõ» because its long edge < 800 px): INC-03.1 2.8.0 + INC-03.2 2.7.0 — a picture is usable by WHAT IT READS, never by its size. (1) s02e: low = the OCR text is empty / only «Trống…» (blank_pattern) — the pixel rule is gone from low; new small = long edge < min_long_edge (800, still data) used ONLY for the hint; failed download / > 3 MB / not delivered stay unusable as before. (2) s02e: a field the kind needs (need: transfer amount; order_detail order_number + amount) that was NOT READ (empty, evidence not unverified) is new list missing (kind_labels data) ⇒ an unusable row with cause «<Ảnh chuyển khoản | Ảnh chi tiết đơn hàng> <tệp> chưa thấy <số đơn và số tiền | số tiền>» and the ask «gửi lại ảnh <tệp> thấy rõ <trường>» + « (gửi ảnh gốc, không cắt/thu nhỏ)» when small; a field read on the image that the OCR does not confirm (unverified) or an amount read but not a number stays unconfirmed (Monitor, OQ-1). (3) s04i: u_files = the low / unread pictures only, u_causes = the missing-field sentences, u_sentence = the «chưa rõ nét» sentence (low pictures only) + one sentence per missing-field picture ⇒ problem unclear names the field, never the generic «chưa rõ nét» for a readable picture; the held kind still stops «thiếu ảnh» of the same kind (no duplicate). (4) s06a image_unclear reason, s06f «Ảnh cần gửi lại:» label in ticket_note / detail_text, data_purpose (pixel size = hint only). No rule on a ticket or a file. pack_version stays 0.7.0.",
+      "#2360 (spec document-image-read R-10 / R-11 / R-12; E2E TADS-67321 on INC-03.1 2.8.0: the detail number read on the image 6875008 is the end of the ticket's 23-digit code and 184.000đ is the RSA order total, but the OCR re-read «687500đ» ⇒ read_unconfirmed; the next run also OCR'd the evidence image the process itself had attached): INC-03.1 2.9.0 + INC-03.2 2.8.0 — (1) a key field (order_code, order_number, amount) the OCR does not confirm can be confirmed by SYSTEM data at the decision step. s02e keeps the OCR-only usable / details / unconfirmed and adds pending = the pictures whose only unconfirmed fields are sys_fields (data) with reason cross_check, values from evidence.read_value with the same normalisation. s04i (ticket codes + RSA read) confirms each such field: order_code = a ticket code; order_number (6–9 digits) = the end of a ticket code; amount within tolerance of a found order's total or of one of its transactions. A picture whose fields are all confirmed and that has what its kind needs joins usable_all / details_all with confirm = system (the others confirm = ocr), its unconfirmed rows leave (unconfirmed_left, unconfirmed_text), sys_note names each confirmation; neither confirmation ⇒ unchanged (Monitor). No value is ever filled in for the picture. s06f reads unconfirmed_text from s04i and adds «Xác nhận bằng dữ liệu hệ thống: …» to ticket_note / detail_text. (2) s00b: evidence_file_pattern (data) = the platform's evidence image name <slug>-(check|evidence)-run_<16 hex>.png; such attachments are dropped before the image count, download and OCR (evidence_files lists them). (3) s06g: source_note empty ⇒ the image prints only the title, «Ảnh tạo lúc …» and the table (renderer: a blank source_note = no source line; the title is still required). The input of s02d (document_image_extract) is only the picture and its OCR text — no ticket code, no RSA amount. (4) W2 → W1-02 (R-13): s06f team_comment = the success comment for the project team (Dear anh/chị <who> + Vấn đề / Mã đơn hàng (codes_text) / [INC-03.2: Voucher <serial>: đã sử dụng | chưa sử dụng from s05b serial_rows] / Dữ liệu đã kiểm tra / Việc cần team dự án làm), only for team_ids (INC-03.1 paid; INC-03.2 paid_voucher_used, paid_voucher_unused), else ''; s06i hands it over as team_comment (WF-W1-02 posts it verbatim when non-empty). pack_version stays 0.7.0.",
+      "#2368 (spec document-image-read R-14; E2E TADS-67352 run_b5d72072e36b43be: the OCR text of the transfer picture reads «Nội dung: <13 + 10 digits> / Mã đơn hàng: <14 + 9 digits>» but the image read (s02d) left order_code empty ⇒ transfer_unconfirmed ⇒ the reporter was asked needlessly): INC-03.1 2.10.0 + INC-03.2 2.9.0 — when the image read leaves a field EMPTY (evidence status empty, never an unverified read) it is taken deterministically from the OCR text of the SAME picture, no model call. s02e: the old fields_raw is now fields_read; data ocr_extract = the fields that may be taken (order_code only, kinds [transfer], labels order_code_labels = Mã đơn hàng / Mã đơn / Nội dung chuyển khoản / Nội dung, pattern code_pattern), label_value (digits + spaces / line breaks / . / - right after the label), scan_chars; fields_raw = fields_read with that field filled when the folded OCR text holds, after a label, candidates that become exactly 23 digits once code_strip is removed and they are ONE distinct value (0 or ≥ 2 ⇒ empty as before); its evidence {status verified, source ocr_extract}. images.code_source (image | ocr_extract | ''), s04i usable_all confirm = ocr_extract for such a picture. The code then follows the ticket rules unchanged (a code on no ticket order ⇒ code_mismatch). Never filled from the ticket. order_number of the detail picture is NOT taken (no label on the RSA screen; position in the OCR text is not sure). pack_version stays 0.7.0.",
       "#2383 phần A (2026-11-20, spec document-image-read R-15 / R-16 / R-17): INC-03.1 2.11.0 + INC-03.2 2.10.0, ams_w2_conclusions 1.26.0 — (1) mã đơn theo DẠNG 23 số, không theo nhãn (thay phần nhãn của R-14): s02e quét chữ OCR của chính ảnh (scan_chars đầu) theo từng dòng (run_long: ≥ 23 chữ số có thể xen khoảng trắng / . / -) và nối đuôi dòng với đầu dòng sau (run_tail + run_head, mã tách 2 dòng); bỏ các ký tự code_strip rồi phải đúng 23 số; trùng nhau gộp; có mã thuộc ticket (input codes = s00b run_codes) thì chỉ giữ mã của ticket; còn đúng MỘT mã ⇒ lấy (2 mã khác ticket ⇒ trống; 1 mã khác ⇒ code_mismatch như cũ); trường ảnh đã đọc không đổi. order_code_labels / label_value bỏ. (2) epic TADS-18205 theo use case: 7 dòng INC-03.1 / INC-03.2 của ams_w2_conclusions, s06i_handoff truyền epic = s06d_conclusion epic cho W1-02. (3) mẫu comment team mới (B chốt nguyên văn): s06f team_text (dữ liệu: lời chào có chỗ giữ {assignee} — W1-02 1.41.0 thay bằng tag người phụ trách —, kênh «Web NT Long Châu», hiện tượng, câu đính kèm, lời cảm ơn) + team_comment = các dòng nối bằng xuống dòng; INC-03.2 thêm «- Voucher: <serial>: đã sử dụng | chưa sử dụng; …» ngay sau «- Mã đơn hàng: …». team_ids không đổi (INC-03.1 paid; INC-03.2 paid_voucher_used, paid_voucher_unused — đều isPayment true, câu «RSA đã map tiền» đúng). pack_version stays 0.7.0.",
-      "#2025 (spec ams-inc-06-1, aegis MR !347 merged 19/11, conditions aegis #350): wf_ams_inc_06_1 2.0.0 MOVED from W4 (1.0.3, mock rsa-by-project + replay_web) to W2 as a hand-written fragment — «Lệch trạng thái giao hàng ĐH ↔ NVC», chỉ long_chau, chỉ đọc: Jira → lần lượt từng đơn (tối đa 10) lc-rsa-order-read.getOrderHistory (shipment.statusCodeCurrent, planningId) → lc-shipment-read.getShipmentBooking(planningId), cả hai bằng SSO của Monitor (bước Monitor từ khối ams_monitor_chosen, #2303). Kết luận: read_failed / order_not_found / no_shipment / carrier_unverified ⇒ Bước 8; rsa_shipment_mismatch, shipment_missing ⇒ Bước 5 = ams_w2_conclusions 1.24.0 TADS · INC-06.1 (chưa PL / đội: OQ-2, AMS chọn trên phiếu). Long Châu Delivery (lc-delivery-read) tắt ở aegis ⇒ chưa đọc trạng thái nhà vận chuyển.",
+      "#2426 (2026-11-23, spec ams-inc-03-overlay-detail-partial R-1..R-4, ticket TADS-67497 run_f6e5aad61480481d): INC-03.1 2.14.0 + INC-03.2 2.13.0 (on top of #2420's 2.13.0 / 2.12.0) — (R-1) bước mới s02d3_detail_candidates (column_derive) chọn ảnh cần đọc lại số đơn: ảnh đã đọc được (không chỉ «Trống…»), doc_type không phải transfer / order_detail, hoặc order_detail chưa có số đơn (dữ liệu lẫn read_value trống), và CHỈ khi còn mã đơn của ticket chưa có ảnh chi tiết (detail_codes / missing_codes, cùng luật số cuối suffix_min…suffix_max); bước mới s02d4_detail_reread (document_image_extract@1.1.0, for_each detail_items, on_item_error continue, như s02d2) đọc lại ba trường doc_type + order_number (số đơn góc trên bên trái, kể cả khi nền bị popup / hộp thoại làm tối) + amount (AD-3: ảnh chi tiết chỉ được xác nhận khi có cả số đơn và số tiền; số tiền vẫn chỉ được xác nhận bằng luật hệ thống có sẵn của s04i — khớp tổng tiền đơn hoặc một giao dịch RSA). (R-2) s02e detail_reread / fields_dr: chỉ khi lần đọc lại ra doc_type order_detail VÀ số đơn (bỏ code_strip, 6–9 chữ số) TRÙNG ĐÚNG số cuối một mã đơn của ticket VÀ có số tiền (của lần đọc lại, hoặc của lượt đọc đầu) thì ảnh thành order_detail (evidence source reread_detail; trường OCR không xác nhận ⇒ unverified ⇒ pending ⇒ s04i sys_ok / sys_confirmed như #2360 — không có luật nhận thứ hai); số đơn đúng nhưng không có số tiền ⇒ ảnh giữ nguyên, dòng others nêu dr_no_amount_why thay cho other_why; khác / trống ⇒ ảnh giữ nguyên (others với dòng lý do #2415 R-9); lỗi gọi ⇒ ảnh giữ nguyên + dr_failed_why trong dòng others / missing. (R-3) s06b n_concluded / partial / conclusion_key; s06c luật mới partial (có đơn kết luận được + có đơn cần Requester; INC-03.2 thêm n_no_voucher == 0) trước needs_requester (needs_requester thêm partial == 0, mọi luật vẫn loại trừ nhau); s06d tra ams_w2_conclusions theo conclusion_key (= kết luận paid / not_paid / mixed … của các đơn kết luận được; bảng không đổi); s06d / s06g / s06i (guard + degrade_when_skipped) / s06j nhận partial; s06f concluded_ids (dữ liệu) ⇒ W1-02 chỉ mang đơn kết luận được (ticket_note w102_lines, ảnh bằng chứng w102_rows + w102_phrase, team_comment w102_codes_text), W1-04 chỉ đơn còn thiếu (reply_cause / reply_action vốn chỉ có đơn có lỗi), keep_status giữ nguyên. (R-4, AD-4) s06f reply_result của partial, theo thứ tự: «Đã xác nhận thanh toán của đơn A.» (paid_codes) → «Đơn C khớp ảnh nhưng RSA chưa ghi nhận thanh toán.» (unpaid_codes, unpaid_ids dữ liệu) → «Chưa xác nhận được thanh toán của đơn B.» (ask_codes), câu không có đơn thì bỏ; needs_requester như cũ. (AD-5) INC-03.2 đơn no_voucher + đơn thiếu giữ needs_requester; ghi chú W1-02 của partial chỉ phần đơn đã kết luận. Bước s02d3 / s02d4 thêm tay vào draft (khung) + overlay (giá trị) + finished pack như #2415. pack_version stays 0.7.0.",
+      "#2132 tiếp (SR-22.1 1.1.0, chuẩn INC-08.1): ams_w2_conclusions 1.34.0 (sau ci 1.33.0 SR-13.1 #2172 + SR-24.01 #2377) — SR-22.1 TADS có dòng cho mọi kết luận (order_read PL1.1; order_not_found, info_incomplete, missing_info không PL) kèm requester_reply_result / requester_reply_cause (chữ nháp, chờ AMS duyệt Q-SR221-03); wf_ams_sr_22_1 1.1.0 đọc qua s03b.",
+      "#2485 (khuôn SR-22.2 #2433): ams_w2_conclusions 1.36.0 (sau ci 1.35.0 #2484) — dòng SR-22.1 order_read (PL1.1) mang team rsa_offline: ams_assignee_by_pl TADS·PL1.1 có 3 người nên W1-02 không chọn được Assignee; sheet AMS «Bước 5: PL1.1, Assignee RSA TrungTM7». wf_ams_sr_22_1 1.1.1: s03d_ticket_text thêm cột handoff_team (team của dòng kết luận khi có PL), s03e_handoff truyền assignee_team (business_keys + handoff_inputs).",
+      "#2472 (2026-11-25, comment FADS-52585 của run_f5790183ca8a4f0f → run_c5e24d9e526f44ad nêu kết luận 8c năm lần): INC-21.1 1.6.7 — ticket_note mỗi SKU MỘT dòng: câu theo nhánh ([8c] …) nếu có, không thì dòng «chưa tra được» (s05d ticket_line); bỏ khối «Phản hồi / ghi chú đề xuất» lặp lại và dòng liệt kê mọi mục đã kiểm (vẫn có trong ảnh bằng chứng + bảng kết quả của lượt); «Kết luận của ticket» chỉ khi có từ hai dòng SKU; câu «Chuyển PL …» đứng riêng và không còn bị rớt khi kết luận có PL mà không có đội (handoff_team rỗng làm cả câu thành rỗng — nhánh Data).",
+      "#2171 Pha 3 (2026-11-25, spec ams-inc-14-1-aegis R-10…R-12, thiết kế Pha 2 duyệt msg_91a78393c5f2 + quyết định chủ U7 2026-11-25; live TADS-67594 run_ecf68d5312c249e3): wf_ams_inc_14_1 2.1.0 — (A) MỘT bàn giao WF-W1-02 cho mọi kết luận: s03e_handoff guard mọi check_id, business_keys [assignee_team, pl, monitor, reply_cause, reply_result], truyền reply_result / reply_cause / reply_action; s03f_handoff (thẳng WF-W1-04, item_key :reply) bỏ — kết luận không PL (order_not_found, not_paid) ⇒ W1-02 giữ trạng thái (#2393) rồi chuyển W1-04 phản hồi Requester (keep_status true). (B) dữ liệu bắt buộc ở MỘT nơi: ảnh + mã đơn + shop là dòng ams_required_fields của W1 (cổng W1-01 hỏi Requester một lần); UC bỏ missing / complete / luật missing_info — s00b chỉ còn đọc ticket + Monitor + số đơn tách được (go), thiếu ⇒ dừng có lý do cho AMS, không comment; ticket không ghi shop ⇒ không đối chiếu shop (không suy ra «không khớp»). (403) RSA từ chối (upstream_forbidden) nói «không đọc được đơn» thay «không tìm thấy đơn (đơn không tồn tại hoặc khách đã ẩn đơn)» như SR-22.1 (#2132): 403 không chứng minh đơn không tồn tại. Câu phản hồi Requester cho paid: chưa có (chờ AMS) ⇒ để trống như 2.0.6.",
+      "#2171 Pha 4 (2026-11-25, rà độc lập P2-1 / P2-2 / P3-3 / P3-5): wf_ams_inc_14_1 2.1.0 (chưa phát hành) — s00b đọc số đơn / shop trên CÙNG chữ cổng W1-01 ams_required_fields đọc (tiêu đề + mô tả + mọi comment, 10000 ký tự), nhãn SO đúng dạng ở cả hai bên: «*SO*|», «SO/Chứng từ» (đậm hoặc không, sau đó «|» / «:» hoặc khoảng trắng), «h3. SO» đúng nhãn (không còn khớp «h3. Số điện thoại»); lý do dừng thiếu số đơn không khẳng định cổng đã hỏi Requester; phản hồi order_not_found tách «không đọc được đơn» (RSA từ chối / không trả) với «không khớp ticket» (đơn đọc được, khác shop); s03e dừng có lý do khi paid không có dòng ams_w2_conclusions và không có PL nhập tay (khuôn INC-08.1 s03h).",
+      "#2171 Pha 4 lượt 3 (2026-11-25, rà phần chênh P2-a / P2-b / P3-c…f): wf_ams_inc_14_1 2.1.0 (chưa phát hành) — MỘT nguồn chữ và MỘT mẫu (khuôn SR-22.1 / INC-21.1): thêm s00r_required_agent_comments (ticket_agent_comments 1.0.0) + s00r_required (ams_ticket_required_check 1.2.0, use_case INC-14.1, provided.order_code = ô nhập); s00b_ticket_facts bỏ mọi regex tự viết (so_row / so_h3 / long_code / shop_row / shop_h3 / shop_free) và đọc số đơn / shop bằng chính pattern dòng order_code / shop của bảng ams_required_fields trên key đã chuẩn hoá của kỹ năng (regex_findall, rồi tách giá trị cuối; nhãn SO đứng trước mã 23 số khi cả hai có), nên cổng W1-01 «có» ⇔ UC đọc được giá trị (bỏ markup, nối dòng «nhãn:», bỏ bình luận hệ thống đã ghi — P3-c). Bảng thiếu hoặc thừa dòng ⇒ lỗi to. Câu RSA 403: «tài khoản Monitor của ticket chưa có quyền xem đơn này, hoặc số đơn chưa đúng».",
+      "#2171 Pha 4 rà Pass 4 (2026-11-25): wf_ams_inc_14_1 2.1.0 (chưa phát hành) — s00b tách giá trị sau dấu nối («SO-8662400» ⇒ 8662400, không còn «so-8662400»); giữ chữ hoa / thường của mã theo chữ ticket (key đã viết thường) — đọc thêm cột text của s00r_required. Giá trị có nhãn vẫn đứng trước mã 23 chữ số trơn; nhãn «SO» trần đã bị chặn theo vị trí ở dòng bảng ams_required_fields (một mẫu cho cổng và UC).",
+      "#2489 (2026-11-26, spec ams-needs-review-queue, ca TADS-67626 run_da6892bfa2d742ae): INC-03.1 2.15.0 + INC-03.2 2.14.0 — ca dừng AI chưa chắc (stop_ids, có Monitor) KHÔNG còn chuyển WF-W1-04 comment Jira: s06j_handoff chỉ cho ca cần Requester; s06j degrade_when_skipped tách một case mỗi mã, mỗi case khai review = mã (trừ no_monitor) ⇒ run degraded mở dòng «AI chưa chắc» ở tab «Cần xử lý» của trang Phiếu duyệt (auto_run_failure kind needs_review); bỏ case stop_to_monitor của s06i (câu «đã chuyển WF-W1-04»). Pack 0.7.1 → 0.7.2.",
+      "#2474 (2026-11-26, chủ dự án chọn (a) 2026-11-25: «Cmt ngắn gọn đủ thông tin»): ghi chú ticket cho team dự án = dữ liệu đã kiểm + kết quả + lý do, không câu nhờ requester / việc tiếp theo, không câu lặp — W1-02 1.46.0 bỏ đoạn tóm tắt kết luận của mô hình khi lượt có ghi chú. wf_ams_inc_08_1 1.11.0 — s03d_order_lines.note_reason = phần trước «;» của requester_reply_cause (quy ước «lý do; việc tiếp theo» của các dòng INC-08.1 trong ams_w2_conclusions); s03e_ticket_text nêu mỗi lý do MỘT lần (uniq_reasons): một đơn ⇒ cùng dòng của đơn (một đơn một dòng như cũ), nhiều đơn ⇒ các dòng lý do sau các dòng đơn (không lặp theo từng đơn); dòng đơn chưa tra được chỉ nêu lý do — phần trước dấu phẩy của unresolved_reply («lý do, việc tiếp theo.» của s01b), không câu nhờ anh/chị / shop. wf_ams_sr_13_1 2.2.0 — nhánh system_sent nêu số tin theo trạng thái (s02b_count.status_counts; danh sách chi tiết ở ảnh); lines đọc cùng nhãn trạng thái (status_labels), chữ không đổi; nhánh need_info bỏ câu «Nhờ Requester bổ sung trên ticket.» (lời nhờ requester không thuộc comment cho team dự án). reply_result / reply_cause không đổi.",
       "#2498 / #2496 (2026-11-26, ca FADS-52661 run_6f4118b8feac43f7 + E2E FADS-52638 run_081e205ec9784e01): wf_ams_inc_21_1 1.7.0 — (#2498) s00c giữ mọi mã người dùng ghi ở ô mã sản phẩm (sku / skus) hoặc ở dòng nhãn mã sản phẩm / MSP / SKU của ticket (code_label, chữ đã fold) mà không phải SKU 8 số (code_token: chuỗi chữ số, nối bằng - hoặc _; ngày, giá có dấu . , /, mã shop không tính) ⇒ bad_codes_text; SKU đúng vẫn kiểm như cũ, s05f thêm MỘT dòng «Mã … không phải mã sản phẩm 8 số, chưa kiểm.» vào ghi chú + reply_result và câu nhờ bổ sung đúng mã vào reply_cause (không đổi kết luận của SKU đúng; không có SKU đúng nào thì vẫn 8a thiếu mã sản phẩm như cũ). (#2496) ghi chú cho team dự án = kết quả + lý do: s05d.ticket_line = team_line (không còn câu phản hồi requester «Nhờ …», không tiền tố «Chuyển …»), s03d.missing_reason = phần lý do của missing_info (missing_info không đổi), s05f header không còn tên hệ thống, «Kết luận của ticket (SKU …)» theo team_result của SKU đầu, bỏ câu «Chuyển PL …» (W1-02 tự gắn PL); reply / reply_line / reply_result_line / reply_cause_line giữ nguyên. wf_ams_inc_14_1 2.2.0 — s01b.order_note / s02b.payment_note (câu cho team, không tên hệ thống / trường kỹ thuật), s03d ghi chú dùng hai câu đó + «Kết luận: …» theo check_id, bỏ lý do quy tắc có «nhờ Requester …» và câu «Chuyển …»; reply_result / reply_cause / reply_action giữ nguyên. Rà độc lập vòng 1 (2026-11-26): ô nhập tách theo khoảng trắng , ; (mảnh «a/b» gồm toàn SKU được tách và kiểm cả hai, mọi mảnh có chữ số khác SKU đều nêu); dòng nhãn chỉ nối sang dòng sau khi dòng đó toàn mã, mã đọc từ chữ ticket phải ≥ 5 ký tự hoặc có - / _ và không dạng SĐT / IMEI (bỏ số thứ tự, số lượng); nhãn nhận mã bắt đầu bằng chữ (SP12345); dòng 8a của PIM không còn «thiếu …»; dòng «chưa tra được» giữ lý do; ticket chỉ thiếu vì mã sai dạng chỉ nhờ một câu (bad_only).",
       "#2501 (2026-11-26, E2E FADS-52661 run_50927dab4de24330 sau !821): wf_ams_inc_21_1 1.7.1 — s00c luôn đọc dòng nhãn mã sản phẩm / MSP / SKU của ticket (label_windows, trên key đã cắt 10.000 ký tự) để nêu mã sai dạng (bad_codes), kể cả khi ô sku / skus đã có SKU hợp lệ (form tự điền mã 8 số); bộ SKU để kiểm không đổi (ô nhập thắng). Trong dãy mã sau nhãn: «a/b» gồm toàn SKU được tách và kiểm cả hai (label_skus, chỉ khi không nhập SKU), cụm có / hoặc . chứa dãy ≥ 5 chữ số mà không phải giá (1.990.000) và không toàn SKU được nêu nguyên cụm (label_odd); mã đọc từ chữ ticket được nêu theo chữ gốc của người dùng (label_codes tra trong 10.000 ký tự đầu của text, SP12345 thay vì sp12345), bỏ trùng không phân biệt hoa thường.",
+      "#2500 (2026-11-26, spec ams-needs-review-queue R-6/R-7, ca TADS-67626): INC-03.1 2.16.0 + INC-03.2 2.15.0 — (1) s06i_handoff unless drops the stale «and stop_to_monitor != 1» arm (left by #2489), so a Monitor stop no longer also carries the W1-02 default sentence. (2) s06f stop_title / stop_action (data maps per stop code) + stop_where + review_reason «<chuyện gì>: <ở đâu> ↵ Việc cần làm: … ↵ Chi tiết: <detail_text>»; every s06j case with a review code uses review_reason. Pack 0.7.2 → 0.7.3.",
       "#2506 (2026-11-26): wf_ams_inc_21_1 1.8.0 — s05f derives boolean reply_to_testing once from the top conclusion, every SKU check_id and malformed codes: fully answered 8b/8c/8d/8 without need_info / lookup_failed / bad codes => true (W1-02 hands W1-04 keep_status=false ⇒ 3. Testing + Monitor); all other conclusions => false (keep status). Reuses the W1-02 handoff-only input reply_to_testing added by #2497 (one flag, no new W1 input). s05h hands it to W1-02 and includes it in business_keys so a changed status intent cannot reuse an older single card.",
       "#2513 (2026-11-26, test FADS-52691 run_13d480013e7646a0 + run_9f74eb1daada47bb, FADS-52689 run_618d1c0acad24eeb + run_d6606622e79641e7): wf_ams_inc_21_1 1.9.0 — (1) kết luận không PL / đội (8a / 8b / 8c / 8d / 8 hotsale) chỉ còn MỘT comment cho requester: s05f soạn reply_text = [~reporter] (reply_greeting từ s00a reporter_name) + dòng «Đã kiểm … của shop …» + một dòng mỗi SKU (s05d comment_line: vế đầu của requester_reply_cause, hoặc «SKU <mã> không tìm thấy trên hệ thống. Vui lòng kiểm tra lại mã sản phẩm» khi PIM không có mã) + các câu việc cần làm / «đây là thiết kế» không trùng (s05d comment_actions); s05h gửi reply_only = true (W1-02 không ghi comment đề xuất / ghi chú, chỉ WF-W1-04 ghi đúng reply_text) — dùng lại input reply_only / reply_text / reply_greeting của #2497, không thêm cờ. Kết luận có PL / đội giữ như cũ (reply_only = false, reply_text rỗng). (2) s00c không còn bad_codes: mọi mã ở ô mã sản phẩm hoặc dòng MSP / SKU không phải 8 số (vd mã máy cũ 00030-037672) được tra API như SKU (extra_codes nối vào skus, bỏ trùng không phân biệt hoa thường); bộ lọc SĐT / IMEI / giá / ngày / số thứ tự giữ nguyên (đảo #2498 / #2501 theo chủ dự án 2026-11-26). Mã không có trên PIM là 8a ⇒ reply_to_testing = false (giữ trạng thái). Rà độc lập vòng 1: mọi SKU chưa tra được ⇒ không reply_text / reply_only (giữ ghi chú nội bộ như ci); các việc «nhờ anh/chị …» gộp MỘT câu «Nhờ anh/chị a; b.» (bỏ trùng, giữ thứ tự), câu «đây là thiết kế» một dòng; «/» luôn tách thành từng mã (mỗi mảnh qua bộ lọc dạng mã / SĐT / IMEI); tag [~reporter] chỉ khi reporter_name khớp ^[A-Za-z0-9._-]{2,64}$; dòng 8a thiếu ngành hàng PIM dùng missing_reason (không «nhờ»). Rà vòng 2: mảnh tách (ô nhập + dòng nhãn) bỏ giá (price_shape trên chữ đã fold) và ngày (date_shape); 8a PIM thiếu ngành hàng gộp «nhờ anh/chị liên hệ ngành hàng bổ sung …» vào câu Nhờ duy nhất.",
       "#2515 (2026-11-26, chủ dự án chọn (a); FADS-52689 run_ad841ba930354aee giao người của PL + «1. Confirm» trước kết luận run_618d1c0acad24eeb): wf_ams_inc_21_1 1.10.0 + ams_w2_conclusions 1.38.0 — PL trên ticket là trường PHÂN LOẠI. Bảng ams_w2_conclusions thêm cột boolean pl_classify_only (mặc định false); các kết luận INC-21.1 không giao đội (8a need_info / SKU không tìm thấy, 8b boom_shown, 8c no_stock, 8d no_masterdata, 8 no_hotsale_promotion) mang PL Data + pl_classify_only = true (một nguồn); kết luận lỗi (not_in_boom_data / price_not_positive ⇒ Data, print_config_suspect ⇒ ICT1 + be_rsa) giữ PL / đội, false. s05f: pl_classify_only và handoff_pl lấy từ dòng đầu (s05c), MỘT cờ suy ra team_handover = có PL và không pl_classify_only thay mọi điều kiện «không PL» của #2513 (handoff_team, reply_text, reply_only) ⇒ kết luận không lỗi vẫn đúng MỘT comment WF-W1-04 có tag reporter, reply_to_testing không đổi; ô nhập pl chỉ áp cho lượt giao đội. s05h chuyển pl_classify_only (input handoff_only của W1-02 1.49.0, #2515 W1: ghi PL, không tra người theo PL, không Confirm, Assignee = Monitor) và đưa vào business_keys. Ticket nhiều SKU: dòng đầu quyết.",
       "#2406 (2026-11-27, ca FADS-52688 run_1e6787568ea2466b + FADS-52423 run_c748c31735544e7a): wf_ams_inc_21_1 1.11.0 + ams_tool_error_labels 1.2.0 — mọi lời gọi RSA ICT / PIM bị từ chối (Monitor thuộc đơn vị long_chau chưa được làm việc ở fptshop, câu R-7 của nền tảng) hoặc aegis 503 «failure to get a peer from the ring-balancer» mà lượt vẫn degrade «AMS kiểm tra lại mã shop / mã sản phẩm» — sai nguyên nhân. Chỉ kết luận loại lỗi khi có bằng chứng chắc: system = code của hub trong SYSTEM_CODES của run_faults hoặc reason timeout, hay HTTP 429/5xx qua cột mới kind của ams_tool_error_labels ⇒ «hệ thống tra cứu tạm lỗi, chạy lại sau»; data = not_found hay 404 ⇒ giữ «AMS kiểm tra lại mã shop / mã sản phẩm rồi chạy lại»; MỌI lỗi khác (từ chối đơn vị R-7, R-4 Monitor không có quyền xem, đăng nhập / PAT / SSO, Console, policy, 403 của hệ thống, lỗi chưa rõ) = refused: lời khuyên là chính câu lỗi của nền tảng (câu đầu, ≤ 200 ký tự, từ report[].error) + « — AMS xử lý theo lỗi trên rồi chạy lại». s03b: lookup_kind / lookup_advice cho từng SKU và cho ticket (refused > system > data; không SKU nào lỗi mà bảng ams_boom_masterdata rỗng ⇒ masterdata). Chỉ câu degrade của s05h (và thẻ kết quả s05g trên AgentOS) mang câu lỗi thô + lời khuyên; dòng team_line / ticket_line lookup_failed của s05d (đi vào ticket_note → W1-02 → Jira) là câu trung tính cố định «SKU X: chưa tra được dữ liệu lúc chạy nên chưa kết luận SKU này — xem lý do ở lượt chạy AgentOS.» (không chữ lỗi, không tên người, không tên công cụ); dòng comment requester không đổi. Không có bằng chứng nào và bảng ams_boom_masterdata không rỗng ⇒ câu trung tính «chưa tra được dữ liệu — xem lý do ở lượt chạy AgentOS». Golden every_sku_fails_503 (mới, FADS-2406) + team_handover_with_a_failing_sku_is_neutral (mới, FADS-2407); mock SKU 99000121 / 99000122 trả getProductBySku 503).",
       "#2518 (2026-11-27, luật (a) chủ dự án 2026-11-26): wf_ams_inc_21_1 1.12.0 — ticket vừa thiếu thông tin vừa có lỗi cần đội: need_info (ưu tiên 1, chỉ phân loại) đứng đầu s05c nên s05f (đọc PL / đội / pl_classify_only từ dòng 0) chỉ phân loại, không giao đội, và reply_text mang dòng nội bộ của SKU lỗi («…nghi cấu hình in PRINT_BOOM_TEMPLATE_CONFIG…», «…pipeline update-boom-list-ict…», «Giá bán … 0 đ») vì comment_line của s05d lấy team_line khi dòng không có câu cho requester. Sửa (một nguồn = cột pl / team / pl_classify_only của ams_w2_conclusions trên MỌI dòng s05c đã xếp theo priority): s05d ghi cho mỗi dòng handover = «PL|đội» khi dòng có PL mà không pl_classify_only (rỗng nếu không); s05f đọc ${s05d_sku_lines.rows_derived.*.handover} (theo thứ tự priority của s05c) — dòng đội đầu tiên quyết định: team_handover = có dòng đó; handoff_pl = pl nhập tay hoặc PL của nó, handoff_team = đội của nó; pl_classify_only = dòng đầu có PL và không có dòng đội (ticket chỉ phân loại không đổi). comment_line của s05d không bao giờ là team_line (ticket thiếu trường: câu từ missing_reason; dòng đội: rỗng). Giao đội ⇒ W1-02 ghi chú đội + PL / đội + «1. Confirm»; W1-04 chỉ nhận các dòng requester_reply_* (vd câu nhờ bổ sung của need_info), không dòng nội bộ. Golden mixed_need_info_and_be_rsa_hands_to_team (mới, FADS-2518).",
-      "#2627 (2026-12-01, tester TADS-67953, chủ dự án chốt Q1–Q3): ams_w2_conclusions 1.47.0 + pack 0.7.20 — SR-13.1 TADS system_sent ⇒ PL2.2 + epic TADS-2424 (Assignee mặc định W1-02 = Monitor; W1-04 phản hồi Requester rồi chuyển 3. Testing); VADS system_sent giữ không PL. wf_ams_sr_13_1 2.3.0 lọc tin ngoài khung giờ ở s02b. Số 1.47.0 / 0.7.20 bỏ qua 1.46.0 / 0.7.19 mà nhánh INC-24.1 (#2536) đang giữ.",
-      "#2683 (2026-12-03, AMS chị Ngân: so sánh bằng ảnh sau khi đọc API realtime): wf_ams_inc_06_1 2.6.0 + pack 0.7.26 — s02e_evidence_rows + s02f_delivery_evidence (table_evidence_image 1.1.0) dựng ảnh bảng Mã đơn | Hãng | Mã vận đơn | Trạng thái RSA | Vận đơn (shipment) | Trạng thái ở hãng | Kết quả | Hướng xử lý từ s02b_compare_facts.facts (không đọc thêm API), tô dòng «Lệch»; s03c_ticket_text.evidence_files ⇒ handoff W1-02 đính kèm ảnh vào comment Jira ở mọi nhánh (khớp / lệch / chưa đọc được), như INC-19.1. Kết luận và chữ comment không đổi.",
-      "#2699 (2026-12-03, AMS chị Ngân, TADS-68149): wf_ams_inc_19_1 2.9.0 + pack 0.7.27 — comment gọn mỗi đơn một dòng theo mẫu AMS: «Đơn X, ngày mua dd/MM/yyyy, trạng thái Đơn hủy lúc … bởi user … do … ⇒ AR có phiếu chi đã duyệt: RF… hoàn …đ qua đối tác …, nhờ [~reporter] kiểm tra lại» / «⇒ BCQ, chi tiết đơn hàng RSA chưa ghi nhận line thu, nhờ … cung cấp thêm chứng từ…»; chi tiết từng chứng từ BCQ / RSA / AR chỉ còn trong ảnh. s02b_refund_facts thêm (derivation facts trên facts0, giới hạn 4000 ký tự) order_date (13 số cuối mã đơn, giờ VN), cancel_at / cancel_by / cancel_reason, refund_amount, refund_partner. Ảnh bằng chứng đính kèm ở mọi nhánh (trước chỉ khi chuyển PL). Kết luận / PL không đổi.",
-      "#2704 (2026-12-03, AMS chị Ngân): wf_ams_inc_19_1 2.10.0 + pack 0.7.28 + ams_w2_conclusions 1.49.0 — s00b_ticket_facts: ask_at = comment hỏi chứng từ gần nhất của AgentOS (đứng tên Monitor), proof_files = tệp Reporter đính SAU ask_at (AgentOS không đọc nội dung), proof / proof_text, first_check_date (ngày comment «Kiểm N đơn» đầu tiên của Monitor). s03a: no_payment thêm proof == 0; luật mới proof_received (proof == 1) → PL1.1 team Payment, Epic TADS-2778 (dòng bảng giống no_refund_line). s03c: dòng đơn «Reporter đã gửi chứng từ thanh toán (ảnh <tệp lúc giờ>). Nhờ team Payment đối soát giao dịch và tạo phiếu chi hoàn cọc cho đơn <mã> — nhờ [~PIC]»; handoff W1-02 1.57.0: start_on_conclusion = first_check_date hoặc 'today' ⇒ Start Date = ngày AgentOS kiểm lần đầu (ghi lại mỗi lượt vẫn cùng ngày); reject_asks_reporter + proof_note khi có proof_received ⇒ phiếu kết luận hiện tệp + giờ, AMS từ chối ⇒ comment hỏi lại Reporter theo lý do."
+      "#2172 (2026-11-26, test live TADS-67627 run_20480fe307314fdd + tester TADS-67664): wf_ams_sr_13_1 2.2.1 — s00c bỏ đường dẫn http(s) và ảnh Jira !…! khỏi chữ quét ngày / giờ / SĐT (ảnh upload «…/2026-11-07/6aee…» không còn thành ngày 7/6); ngày-tháng có biên phải (?![0-9A-Za-z]); need_info bàn giao W1-02 assignee = người tạo ticket (reporter_name), confirmed = false, không PL ⇒ W1-02 không chuyển trạng thái.",
+      "#2171 (2026-11-26, test live TADS-67659 run_9a761390ade44c27 / chat TADS-67595 run_d82cfa6089c942cd + tester TADS-67664): wf_ams_inc_14_1 2.2.1 — s00b: mã đơn nhập tay phải qua cùng dòng order_code của bảng W1 ams_required_fields (giá trị đặt sau nhãn «SO» trơn mà chính dòng đó nhận) và khác mã ticket, sai ⇒ coi như không nhập (lấy số đơn trên ticket; không có ⇒ dừng có lý do nêu giá trị bị bỏ). Câu trả lời Requester ngắn (≤ 3 câu, không «tài khoản Monitor», «RSA từ chối trả dữ liệu», «isPayment»): «AMS chưa kiểm được thanh toán của đơn … (shop …)» / «AMS chưa xem được đơn này trên RSA» / «Nhờ anh chị kiểm tra lại số đơn trên ticket; nếu số đơn đúng, anh chị phản hồi để AMS kiểm tiếp.»; ghi chú ticket giữ bản #2498 (2.2.0); order_not_found ⇒ W1-02 assignee = người tạo ticket, confirmed = false, không PL. Lý do dừng thiếu số đơn rút gọn.",
+      "#2523 (spec ams-use-case-contract R-10, E2E FADS-52699 auto run as Monitor khaidd3): wf_ams_sr_23_2 1.3.6 - ict-order-read and ict-promotion-read are item_actor_sso in this workflow only (server level stays user for SR-02.1 / chat): the automatic run has no SSO session of its own, so every read is a for_each item {order_code | promo_code, monitor_email} whose actor_from is the ticket's Monitor (s00a_jira_get_issue.monitor_email, as SR-22.1 / SR-24.1 / INC-08.1 #2349). No Monitor on the ticket => empty lookup (0 aegis calls), the existing order_not_found conclusion.",
+      "#2524 (spec ams-use-case-contract R-2, E2E FADS-52684 asked twice): ams_required_fields 1.1.12 (W1) + SR-23.2 order_code; s00r_required passes the hand-over order code as provided.order_code, so the first round already asks for it.",
+      "#2538 (E2E FADS-52748: mã đơn requester trả lời trong comment không được tính, luồng đứng): wf_ams_sr_23_2 1.3.7 - s00b_ticket_facts: code = mã đơn bàn giao nếu hợp lệ, nếu không thì mã đơn ICT 20–25 chữ số đọc trên chữ ticket (tiêu đề + mô tả + comment, chữ của cổng s00r_required) - cùng pattern với dòng order_code của ams_required_fields 1.1.13.",
+      "#2562 (2026-11-29): wf_ams_sr_13_1 2.2.2 — thẻ kết quả mới cho s00r_required (cột agent_comment_note, nhãn «Ghi chú lịch sử bình luận», như wf_ams_sr_23_3): cảnh báo của kỹ năng ticket_agent_comments (bản ghi lịch sử chưa đọc được thời gian; số bình luận của AgentOS đã bỏ khỏi chữ ticket) từ 2.1.0 không hiện trên thẻ nào nên Monitor không thấy. Chỉ thêm thẻ: bước, bàn giao và kết luận không đổi; pack_version giữ 0.7.13.",
+      "#2567 (chủ use case chốt mẫu 30/11/2026 sau FADS-52746/52747/52793): wf_ams_sr_23_2 1.3.8 - bỏ số bước sheet (Bước 5/8, Bước 4.1) khỏi lý do kết luận + tiêu đề bảng; ghi chú ticket theo mẫu mới (đơn gọn, khuyến mãi mỗi mã một dòng, «chưa tự kiểm được», trỏ ảnh); skip_narrative (khuôn SR-22.1/22.2 #2488) - W1-02 không viết thêm đoạn tóm tắt."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.33",
+    "pack_version": "0.7.35",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -269,7 +323,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.50.0",
+        "version": "1.51.0",
         "columns": [
           {
             "name": "team",
@@ -1389,10 +1443,10 @@
             "use_case": "INC-06.1",
             "project": "TADS",
             "conclusion": "carrier_match",
-            "pl": null,
+            "pl": "PL1.1",
             "in_masterdata": false,
             "labels": [],
-            "team": null,
+            "team": "shipment",
             "priority": null,
             "assignee": null,
             "epic": "",
@@ -4157,6 +4211,33 @@
           "note": "PL và đội lấy theo kết luận cấp ticket ở bảng ams_w2_conclusions; chỉ khai khi AMS muốn dùng PL khác (đội vẫn theo bảng).",
           "required": false,
           "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã voucher",
+          "name": "voucher_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thông tin shop từ KSNH",
+          "name": "shop_info",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã kết nối kho",
+          "name": "connector_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
         }
       ],
       "intent": {
@@ -5047,7 +5128,8 @@
                 "expr": "len(col['pay_items'])"
               }
             ]
-          }
+          },
+          "title": "Gom kết quả tra từng đơn: tìm thấy, không tìm thấy (gồm 403 của RSA), chưa tra được; mã thanh toán của từng đơn"
         },
         "s04a_get_payment_history": {
           "title": "Tra lịch sử thanh toán của từng đơn (aegis lc-payment-read, theo mã thanh toán của đơn) bằng phiên đăng nhập của Monitor ticket",
@@ -6578,7 +6660,7 @@
           }
         }
       },
-      "version": "2.16.0",
+      "version": "2.16.1",
       "result_steps": [
         {
           "step": "s06h_result",
@@ -6683,7 +6765,8 @@
           }
         }
       ],
-      "approver_role": "ams.approver"
+      "approver_role": "ams.approver",
+      "name": "INC-03.1 - Đơn hàng TTOL thành công không đẩy thẳng shop – Đơn hàng nguồn web/app khách hàng thanh toán online CK thành công nhưn"
     },
     "wf_ams_inc_03_2": {
       "data_classes": [
@@ -6731,6 +6814,24 @@
           "label": "PL do AMS kết luận",
           "name": "pl",
           "note": "PL và đội lấy theo kết luận cấp ticket ở bảng ams_w2_conclusions; chỉ khai khi AMS muốn dùng PL khác (đội vẫn theo bảng).",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thông tin shop từ KSNH",
+          "name": "shop_info",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã kết nối kho",
+          "name": "connector_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
           "required": false,
           "type": "string"
         }
@@ -7615,7 +7716,8 @@
                 "expr": "len(col['pay_items'])"
               }
             ]
-          }
+          },
+          "title": "Gom kết quả tra từng đơn: tìm thấy, không tìm thấy (gồm 403 của RSA), chưa tra được; mã thanh toán và serial voucher của từng đơn"
         },
         "s04a_get_payment_history": {
           "title": "Tra lịch sử thanh toán của từng đơn (aegis lc-payment-read, theo mã thanh toán của đơn) bằng phiên đăng nhập của Monitor ticket",
@@ -9410,7 +9512,7 @@
           }
         }
       },
-      "version": "2.15.0",
+      "version": "2.15.1",
       "result_steps": [
         {
           "step": "s06h_result",
@@ -9536,7 +9638,8 @@
           }
         }
       ],
-      "approver_role": "ams.approver"
+      "approver_role": "ams.approver",
+      "name": "INC-03.2 - Đơn hàng TTOL thành công không đẩy thẳng shop – Đơn hàng nguồn web/app khách hàng thanh toán online CK + voucher nhưng"
     },
     "wf_ams_inc_07_1": {
       "data_classes": [
@@ -9596,6 +9699,24 @@
           "note": "Tuỳ chọn: PL AMS muốn chuyển, thắng PL tra từ bảng kết luận.",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9 .:_-]{0,24}$",
           "x-agentos-pattern-reason": "Chỉ nhập mã PL ngắn, không dấu, tối đa 25 ký tự (ví dụ PL2.2, PL1.1, ICT1); để trống để em tự lấy PL theo kết luận."
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thông tin shop từ KSNH",
+          "name": "shop_info",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã kết nối kho",
+          "name": "connector_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
         }
       ],
       "intent": {
@@ -10246,7 +10367,7 @@
           }
         }
       },
-      "version": "2.1.5",
+      "version": "2.1.6",
       "result_steps": [
         {
           "step": "s03a_detect",
@@ -10284,7 +10405,8 @@
             "check_id"
           ]
         }
-      ]
+      ],
+      "name": "INC-07.1 - Lỗi hoàn tất báo \"Đơn hàng của bạn có đính kèm danh sách voucher\""
     },
     "wf_ams_inc_08_1": {
       "data_classes": [
@@ -10319,6 +10441,33 @@
           },
           "x-agentos-pattern-reason": "Mỗi mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng.",
           "note": "Mọi mã đơn của ticket (tối đa 10). Bỏ trống thì đọc mã đơn từ tiêu đề + mô tả ticket."
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã voucher",
+          "name": "voucher_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thông tin shop từ KSNH",
+          "name": "shop_info",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã kết nối kho",
+          "name": "connector_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
         }
       ],
       "intent": {
@@ -11541,7 +11690,7 @@
           }
         }
       },
-      "version": "1.11.0",
+      "version": "1.11.1",
       "result_steps": [
         {
           "step": "s03g_result",
@@ -11674,7 +11823,8 @@
             }
           }
         }
-      ]
+      ],
+      "name": "INC-08.1 - Đơn hoàn tất báo \"Đơn hàng đã được ghi nhận thanh toán bằng Phương thức đã chọn, vui lòng kiểm tra lại thông tin thanh toán trên đơn hàng.\""
     },
     "wf_ams_inc_10_1": {
       "data_classes": [
@@ -11715,6 +11865,33 @@
           "label": "PL do AMS kết luận",
           "name": "pl",
           "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ không chuyển WF-W1-02, lý do được ghi.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã voucher",
+          "name": "voucher_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thông tin shop từ KSNH",
+          "name": "shop_info",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã kết nối kho",
+          "name": "connector_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
           "required": false,
           "type": "string"
         }
@@ -11853,7 +12030,8 @@
           }
         }
       },
-      "version": "1.1.7"
+      "version": "1.1.8",
+      "name": "INC-10.1 - Lỗi khách hàng đủ điều kiện nhưng không nhận được voucher ORCA"
     },
     "wf_ams_inc_11_1": {
       "data_classes": [
@@ -12600,7 +12778,8 @@
           }
         }
       },
-      "version": "2.1.1"
+      "version": "2.1.2",
+      "name": "INC-11.1 - Lỗi hoàn tất báo lỗi \"Pay_Core.0090x\""
     },
     "wf_ams_inc_14_1": {
       "data_classes": [
@@ -12632,6 +12811,24 @@
           "required": false,
           "type": "string",
           "note": "PL lấy theo kết luận ở bảng ams_w2_conclusions (isPayment = true ⇒ PL1.1, team Payment); chỉ khai khi AMS muốn dùng PL khác cho kết luận đó. Kết luận Bước 8 không chuyển PL."
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thông tin shop từ KSNH",
+          "name": "shop_info",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã kết nối kho",
+          "name": "connector_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
         }
       ],
       "intent": {
@@ -13406,7 +13603,7 @@
           "omit": true
         }
       },
-      "version": "2.2.1",
+      "version": "2.2.2",
       "result_steps": [
         {
           "step": "s03a_detect",
@@ -13453,7 +13650,8 @@
           },
           "step": "s00r_required"
         }
-      ]
+      ],
+      "name": "INC-14.1 - Lỗi hoàn tất báo lỗi \"Thanh toán không thành công! Vui lòng thử lại\""
     },
     "wf_ams_inc_15_1": {
       "name": "INC-15.1 - Đơn hàng hủy nhưng không hoàn điểm Fsell – Đơn hàng đã hủy nhưng điểm không hoàn",
@@ -13518,6 +13716,33 @@
           "label": "PL do AMS kết luận",
           "name": "pl",
           "note": "PL + người phụ trách lấy theo kết luận ở bảng ams_w2_conclusions (chỉ kết luận 'chưa hoàn điểm' có PL); chỉ khai khi AMS muốn dùng PL khác cho kết luận đó. Kết luận Bước 8 không chuyển PL.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã voucher",
+          "name": "voucher_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thông tin shop từ KSNH",
+          "name": "shop_info",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã kết nối kho",
+          "name": "connector_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
           "required": false,
           "type": "string"
         }
@@ -13675,7 +13900,8 @@
           "params": {
             "order_code": "${lookup.order_code}"
           },
-          "title": "Tra RSA Thuốc từng đơn của ticket: Trạng thái đơn (huỷ?); line thanh toán Voucher; thời gian huỷ (1.1)"
+          "title": "Tra RSA Thuốc từng đơn của ticket: Trạng thái đơn (huỷ?); line thanh toán Voucher; thời gian huỷ (1.1)",
+          "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1"
         },
         "s01b_order_facts": {
           "inputs": {
@@ -13794,7 +14020,7 @@
               }
             ]
           },
-          "guard": "s00b_ticket_facts.rows_derived.0.has_monitor == 1",
+          "guard": "s00c_requester_info.rows_derived.0.requester_ok == 1 and s00b_ticket_facts.rows_derived.0.has_monitor == 1",
           "degrade_when_skipped": {
             "cases": [
               {
@@ -14912,7 +15138,7 @@
           "guard": "s04b_conclusion.rows_mapped.0.check_id"
         }
       },
-      "version": "1.11.6",
+      "version": "1.11.7",
       "include_blocks": [
         {
           "block": "ams_ticket_intake",
@@ -14998,6 +15224,33 @@
           "label": "PL do AMS kết luận",
           "name": "pl",
           "note": "PL lấy theo kết luận ở bảng ams_w2_conclusions (chỉ kết luận 'điểm bị book' có PL); chỉ khai khi AMS muốn dùng PL khác cho kết luận đó. Kết luận Bước 8 không chuyển PL.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã voucher",
+          "name": "voucher_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thông tin shop từ KSNH",
+          "name": "shop_info",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã kết nối kho",
+          "name": "connector_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
           "required": false,
           "type": "string"
         }
@@ -15793,7 +16046,7 @@
           "omit": true
         }
       },
-      "version": "2.2.8",
+      "version": "2.2.9",
       "result_steps": [
         {
           "step": "s04a_detect",
@@ -15830,7 +16083,8 @@
             "check_id"
           ]
         }
-      ]
+      ],
+      "name": "INC-15.2 - Đơn hàng hủy nhưng không hoàn điểm Fsell – Đơn hàng đã hủy nhưng điểm bị book"
     },
     "wf_ams_inc_20_1": {
       "data_classes": [
@@ -16113,12 +16367,13 @@
           }
         }
       },
-      "version": "1.2.9",
-      "approver_role": "ams.approver"
+      "version": "1.2.10",
+      "approver_role": "ams.approver",
+      "name": "INC-20.1 - Lỗi không map tiền, không đẩy đơn"
     },
     "wf_ams_inc_21_1": {
       "status": "published",
-      "version": "1.13.0",
+      "version": "1.13.1",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_21_1.jsonl",
       "data_classes": [
         "sales_data",
@@ -16231,6 +16486,33 @@
           "label": "Boom hiện trên màn In Bom nhưng in ra không có",
           "required": false,
           "note": "Có ⇒ requester báo boom hiện mà in ra không có / không ra file. Bỏ trống thì đọc từ mô tả ticket."
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã voucher",
+          "name": "voucher_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thông tin shop từ KSNH",
+          "name": "shop_info",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã kết nối kho",
+          "name": "connector_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
         }
       ],
       "steps": {
@@ -17797,7 +18079,8 @@
             "agent_comment_note": "Ghi chú lịch sử bình luận"
           }
         }
-      ]
+      ],
+      "name": "INC-21.1 - Không in được boom giá / boom hotsale / boom cấu hình"
     },
     "wf_ams_sr_02_1": {
       "data_classes": [
@@ -17893,6 +18176,33 @@
             "relative": "D"
           },
           "note": "Mặc định hôm nay (ngày chạy). Mốc tính tuổi khoảng cần xem log so với hạn lưu log, và là as_of chuyển cho Truy vết thao tác. Vắng (lượt chuyển việc không kèm) ⇒ lấy ngày kết thúc khoảng xem log, không có thì ngày tạo đơn."
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã voucher",
+          "name": "voucher_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thông tin shop từ KSNH",
+          "name": "shop_info",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã kết nối kho",
+          "name": "connector_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
         }
       ],
       "intent": {
@@ -18543,7 +18853,7 @@
           }
         }
       },
-      "version": "2.1.4",
+      "version": "2.1.5",
       "tenants": [
         "fptshop"
       ],
@@ -18651,7 +18961,8 @@
             "reply": "Câu trả lời đề xuất (Bước 8)"
           }
         }
-      ]
+      ],
+      "name": "SR-02.1 - Hỗ trợ kiểm tra thông tin đơn hàng"
     },
     "wf_ams_sr_03_1": {
       "data_classes": [
@@ -18666,6 +18977,33 @@
           "label": "PL do AMS kết luận",
           "name": "pl",
           "note": "Template chưa nêu PL cho kết luận của use case này — AMS khai PL khi chạy (hoặc gán ở WF-W1-02); trống ⇒ không chuyển WF-W1-02, lý do được ghi.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã voucher",
+          "name": "voucher_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thông tin shop từ KSNH",
+          "name": "shop_info",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã kết nối kho",
+          "name": "connector_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
           "required": false,
           "type": "string"
         }
@@ -18759,7 +19097,8 @@
           }
         }
       },
-      "version": "1.1.7"
+      "version": "1.1.8",
+      "name": "SR-03.1 - Hỗ trợ kiểm tra INC của user"
     },
     "wf_ams_sr_13_1": {
       "deploy": false

@@ -390,11 +390,11 @@ def test_the_versions_and_the_changelog_follow_the_change():
     # #2323: 2.7.1 / 2.6.1 (cross_text bound); #2305: 2.7.0 / 2.6.0 (pictures read on the image); #2304: 2.6.0 / 2.5.0 (image kind by
     # rule); #2266: 2.5.0 / 2.4.0 (evidence per order);
     # #2259: 2.4.2 / 2.3.1 — s06i/s06j single_card; 2.4.1 = #2253 intent (INC-20.1 merged) on ci
-    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.16.0", "2.15.0")  # #2500; #2489; #2426 (detail re-read, partial); #2420; #2415; #2367 (code in name); #2383; #2368; #2360; #2354
+    assert (w2["wf_ams_inc_03_1"], w2["wf_ams_inc_03_2"]) == ("2.16.1", "2.15.1")  # #2500; #2489; #2426 (detail re-read, partial); #2420; #2415; #2367 (code in name); #2383; #2368; #2360; #2354
     overlay = _load(W2_OVERLAY)
     assert (overlay["workflows"]["wf_ams_inc_03_1"]["version"],
-            overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.16.0", "2.15.0")  # #2500; #2489; #2420; #2415; #2367 (code in name)
-    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.7.33"  # 0.7.21: + INC-24.1 (#2536); 0.7.5: SR-23.2 Monitor SSO (#2523); 0.7.4: INC-06.1 carrier (#2499); 0.7.2: #2489; 0.7.0: + INC-06.1 (#2025); 0.4.1: #2253; 0.5.0: #2219; 0.6.0: #2293
+            overlay["workflows"]["wf_ams_inc_03_2"]["version"]) == ("2.16.1", "2.15.1")  # #2500; #2489; #2420; #2415; #2367 (code in name)
+    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.7.35"  # 0.7.21: + INC-24.1 (#2536); 0.7.5: SR-23.2 Monitor SSO (#2523); 0.7.4: INC-06.1 carrier (#2499); 0.7.2: #2489; 0.7.0: + INC-06.1 (#2025); 0.4.1: #2253; 0.5.0: #2219; 0.6.0: #2293
     for path in (W2, W2_OVERLAY):
         text = path.read_text(encoding="utf-8")
         assert "#2252 (specs ams-inc-03-1-aegis R-7 / R-8 / R-23" in text, path.name

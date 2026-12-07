@@ -1970,7 +1970,7 @@
     },
     {
       "id": "wf_ams_sr_01_2",
-      "version": "2.2.1",
+      "version": "2.2.2",
       "status": "published",
       "domain": "ams",
       "name": "SR-01.2 - Inactive khách hàng",
@@ -1987,7 +1987,7 @@
         "ticket",
         "ticket_attachment"
       ],
-      "data_purpose": "Đọc ticket và tra khách hàng tiêm chủng Long Châu (RSA Vaccine) theo mã LP ghi trên ticket, bằng tài khoản của Monitor, chỉ để biết mã LP có trên hệ thống không và hồ sơ đang hoạt động hay đã inactive; chỉ lấy khoá người, mã LP và cờ hoạt động, không lấy tên, số điện thoại, ngày sinh hay giấy tờ, không gửi dữ liệu vào LLM ngoài công ty (Nghị định 13/2023, tối thiểu hoá); họ tên ghi trên ticket do người yêu cầu nhập chỉ được chép nguyên văn vào phiếu để AMS tự đối chiếu với ảnh; chỉ đọc, kiểm tra và phản hồi, không ghi RSA, không sửa dữ liệu khách.",
+      "data_purpose": "Đọc ticket và tra khách hàng tiêm chủng Long Châu (RSA Vaccine) theo mã LP ghi trên ticket, bằng tài khoản của Monitor, chỉ để biết mã LP có trên hệ thống không, mã TCQG và hồ sơ đang hoạt động hay đã inactive; chỉ lấy khoá người, mã LP, mã TCQG và cờ hoạt động, không lấy tên, số điện thoại, ngày sinh hay giấy tờ, không gửi dữ liệu vào LLM ngoài công ty (Nghị định 13/2023, tối thiểu hoá); họ tên ghi trên ticket do người yêu cầu nhập chỉ được chép nguyên văn vào phiếu để AMS tự đối chiếu với ảnh; chỉ đọc, kiểm tra và phản hồi, không ghi RSA, không sửa dữ liệu khách.",
       "description": "Use case «Inactive Khách hàng» (SR-01.2, phạm vi kiểm tra và phản hồi): ticket đã đủ mã khách hàng (mã LP hoặc SĐT, ít nhất một), mô tả lỗi và ảnh (cổng W1-01, thiếu ⇒ hỏi requester một lần, Bước 8); Bước 4.1 nếu có 1 mã LP thì tra thẳng RSA Vaccine theo mã LP bằng SSO của Monitor (chỉ đọc); nếu chỉ có 1 SĐT thì tra theo SĐT (vac-person-lookup-by-phone) để lấy mã LP duy nhất rồi tra tiếp trạng thái hoạt động (nếu SĐT gắn nhiều hồ sơ gia đình ⇒ xin 1 mã LP). Bước 4.2 dựng ảnh bảng kết quả (không phải ảnh chụp màn hình). Có hồ sơ và đang hoạt động ⇒ một bàn giao sang WF-W1-02: PL Vaccine, Epic VADS-998, đội RSA Vaccine, ảnh, ghi chú cho dự án, họ tên ghi trên ticket và tên ảnh để AMS tự đối chiếu, báo requester «khớp»; đã inactive hoặc không tìm thấy khách ⇒ PL Vaccine chỉ phân loại + báo requester lý do (Bước 8). Lỗi đọc, thiếu thông tin hoặc thiếu Monitor ⇒ dừng cho người xem. Workflow không ghi RSA, không tự ghi Jira, không có bước duyệt riêng.",
       "intent": {
         "examples": [
@@ -2908,7 +2908,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#2",
-            "title": "Bước 4.1: mã LP và trạng thái hoạt động (isActive) của khách trên hệ thống so với mã LP trên ticket; kết luận matched / already_inactive / no_customer / read_failed + các dừng của phần đọc ticket; không đọc họ tên, SĐT, ngày sinh từ hệ thống",
+            "title": "Bước 4.1: mã LP, mã TCQG và trạng thái hoạt động (isActive/status) của khách trên hệ thống so với mã LP trên ticket; kết luận matched / already_inactive / no_customer / read_failed + các dừng của phần đọc ticket; không đọc họ tên, SĐT, ngày sinh từ hệ thống",
             "depends_on": [
               "s00q_phone_resolved",
               "s01a_get_person_by_lcv"
@@ -2925,6 +2925,7 @@
                   "rsa_lcv": "${s01a_get_person_by_lcv.items.0.lcvId?}",
                   "rsa_person": "${s01a_get_person_by_lcv.items.0.personId?}",
                   "rsa_status": "${s01a_get_person_by_lcv.items.0.status?}",
+                  "rsa_tcqg": "${s01a_get_person_by_lcv.items.0.nationalVaccineCode?}",
                   "status": "${s01a_get_person_by_lcv.report.0.status?}"
                 }
               ]
@@ -2943,6 +2944,10 @@
                 {
                   "as": "sys_lcv",
                   "expr": "text_replace(fold_text(cell_text(col['rsa_lcv'])), ' ', '')"
+                },
+                {
+                  "as": "sys_tcqg",
+                  "expr": "cell_text(col['rsa_tcqg']) or '—'"
                 },
                 {
                   "as": "active_text",
@@ -2986,7 +2991,7 @@
                 },
                 {
                   "as": "evidence_rows",
-                  "expr": "[{'kind': 'Mã LP', 'code': col['cc'], 'state': 'Đang hoạt động' if col['is_active'] == 1 else 'Đã inactive', 'result': 'Có trên hệ thống'}]"
+                  "expr": "[{'kind': 'Mã LP', 'code': col['cc'], 'tcqg': col['sys_tcqg'], 'state': 'Đang hoạt động' if col['is_active'] == 1 else 'Đã inactive', 'result': 'Có trên hệ thống'}]"
                 },
                 {
                   "as": "evidence_job",
@@ -3107,7 +3112,7 @@
               "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#3",
-            "title": "Ảnh bằng chứng Bước 4.2 từ kết quả tra (không phải ảnh chụp màn hình; chỉ mã LP, trạng thái hoạt động và kết luận, không tên, SĐT, ngày sinh); dựng ảnh lỗi thì bỏ ảnh, vẫn bàn giao",
+            "title": "Ảnh bằng chứng Bước 4.2 từ kết quả tra (không phải ảnh chụp màn hình; chỉ mã LP, mã TCQG, trạng thái hoạt động và kết luận, không tên, SĐT, ngày sinh); dựng ảnh lỗi thì bỏ ảnh, vẫn bàn giao",
             "depends_on": [
               "s01b_customer_facts"
             ],
@@ -3136,6 +3141,10 @@
                   "from": "code"
                 },
                 {
+                  "as": "Mã TCQG",
+                  "from": "tcqg"
+                },
+                {
                   "as": "Trạng thái",
                   "from": "state"
                 },
@@ -3147,6 +3156,7 @@
               "columns": [
                 "Mã",
                 "Mã LP",
+                "Mã TCQG",
                 "Trạng thái",
                 "Kết quả"
               ],
@@ -3245,15 +3255,15 @@
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "map_value(col['verdict'], {'matched': 'Hệ thống có khách hàng ứng với mã ghi trên ticket và hồ sơ đang hoạt động.', 'already_inactive': 'Hồ sơ này đã inactive từ trước nên không cần inactive lại.', 'no_customer': 'Chưa có khách hàng nào ứng với mã trên ticket.', 'need_lp': 'Cần một mã LP của khách cần xử lý (số điện thoại trên ticket gắn với nhiều hồ sơ khách hàng, hoặc ticket ghi nhiều mã / chưa đúng dạng mã LP). Nhờ anh/chị bổ sung đúng một mã LP trên ticket giúp em.'}, '')"
+                  "expr": "map_value(col['verdict'], {'matched': 'Hệ thống có khách hàng ứng với mã ghi trên ticket và hồ sơ đang hoạt động.', 'already_inactive': 'Hồ sơ khách hàng đã ở trạng thái inactive trên hệ thống tiêm chủng.', 'no_customer': 'Chưa có khách hàng nào ứng với mã trên ticket.', 'need_lp': 'Cần một mã LP của khách cần xử lý (số điện thoại trên ticket gắn với nhiều hồ sơ khách hàng, hoặc ticket ghi nhiều mã / chưa đúng dạng mã LP). Nhờ anh/chị bổ sung đúng một mã LP trên ticket giúp em.'}, '')"
                 },
                 {
                   "as": "reply_action",
-                  "expr": "map_value(col['verdict'], {'already_inactive': 'Nếu cần hỗ trợ thêm, nhờ anh/chị cập nhật thông tin trên ticket giúp em.', 'no_customer': 'Nhờ anh/chị kiểm tra lại mã khách hàng và cập nhật thông tin trên ticket giúp em.'}, '')"
+                  "expr": "map_value(col['verdict'], {'already_inactive': 'Nhờ anh/chị kiểm tra và xác nhận nhận thông tin giúp em.', 'no_customer': 'Nhờ anh/chị kiểm tra lại mã khách hàng và cập nhật thông tin trên ticket giúp em.'}, '')"
                 },
                 {
                   "as": "reply_text",
-                  "expr": "map_value(col['verdict'], {'already_inactive': col['reply_greeting'] + ' hồ sơ khách hàng theo mã ghi trên ticket đã ở trạng thái inactive trên hệ thống tiêm chủng. ' + col['reply_action'], 'no_customer': col['reply_greeting'] + ' hệ thống không tìm thấy khách hàng theo mã ghi trên ticket. ' + col['reply_action']}, '')"
+                  "expr": "map_value(col['verdict'], {'already_inactive': col['reply_greeting'] + ' hồ sơ khách hàng theo mã ghi trên ticket đã ở trạng thái inactive trên hệ thống tiêm chủng' + (' (ảnh kết quả kiểm tra đính kèm).' if cell_text(col['evidence_ref']) != '' else '.') + ' ' + col['reply_action'], 'no_customer': col['reply_greeting'] + ' hệ thống không tìm thấy khách hàng theo mã ghi trên ticket. ' + col['reply_action']}, '')"
                 },
                 {
                   "as": "evidence_files",
@@ -3261,7 +3271,7 @@
                 },
                 {
                   "as": "ticket_note",
-                  "expr": "join_text([x for x in ['SR-01.2 — Chưa tra khách: ticket chưa có đúng một mã LP của khách cần xử lý. Đã nhờ requester bổ sung một mã LP.'] if x != ''], '\\n') if col['verdict'] == 'need_lp' else (join_text([x for x in ['SR-01.2 — Inactive khách hàng.', 'Kết quả Bước 4: đã tra mã khách hàng trên ticket trên hệ thống tiêm chủng, có hồ sơ và đang hoạt động.' + (' Ảnh kết quả tra đính kèm ticket.' if len(col['evidence_files']) > 0 else ' Không dựng được ảnh kết quả tra.'), 'Nhờ dự án xem yêu cầu trên ticket.'] if x != ''], '\\n') if col['is_matched'] == 1 else '')"
+                  "expr": "join_text([x for x in ['SR-01.2 — Chưa tra khách: ticket chưa có đúng một mã LP của khách cần xử lý. Đã nhờ requester bổ sung một mã LP.'] if x != ''], '\\n') if col['verdict'] == 'need_lp' else (join_text([x for x in ['SR-01.2 — Inactive khách hàng.', 'Kết quả Bước 4: đã tra mã khách hàng trên hệ thống tiêm chủng, hồ sơ hiện vẫn đang hoạt động (chưa inactive).' + (' Ảnh kết quả tra đính kèm ticket.' if len(col['evidence_files']) > 0 else ' Không dựng được ảnh kết quả tra.'), 'Bước 5: nhờ dự án (AnhBLV1) kiểm tra lại yêu cầu trên ticket.'] if x != ''], '\\n') if col['is_matched'] == 1 else '')"
                 },
                 {
                   "as": "proof_note",

@@ -345,7 +345,7 @@ Tests: `services/tests/test_migrate_client_roles.py`.
 
 ### `provision-embed-client.py` — token-exchange client of the KB chat embed
 
-Spec `docs/specs/kb-chat-mobile-embed.md` §4.3 (T-1 / T-8). Reconciles, with the same
+Spec `docs/specs/kb-chat-mobile-embed.html` §4.3 (T-1 / T-8). Reconciles, with the same
 transport, realm guard, credentials and `+ / ~ / =` reporter as `provision_ain_realm.py`:
 confidential client `agentos-embed-<env>` (no standard flow, no direct grants, no service
 account; the `agentos-bff` human mappers + default scopes, so an exchanged token carries the
@@ -354,9 +354,10 @@ same tenant/roles as a portal login — with one difference on this client only:
 note a token exchange sets, so the token carries `identity_provider = <alias of the IdP exchanged through>`; the
 shared mapper reads `identity_provider`, set by a browser login only, #2727), the **Permissions**
 of each portal IdP the API exchanges through (default `frt-identity-lc` and `frt-identity`, one
-per tenant; `--idp` to name others), and a realm-management client policy attached to their
+per tenant; `--idp`, repeatable, replaces that list), and a realm-management client policy attached to their
 `token-exchange` permission. The portal IdPs themselves are only read: Store Tokens off on one of
-them is a FAIL (the aegis gateway reads the company token of a session through that IdP's broker).
+them, or a missing / disabled one, is a FAIL (the aegis gateway reads the company token of a session
+through that IdP's broker); `--apply` then refuses before its first write.
 GET / POST / PUT only; never removes.
 
 There is no embed IdP any more (#2772). `frt-identity-embed` existed because FRT Identity's

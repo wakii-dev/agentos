@@ -2,7 +2,7 @@
 //!
 //! Every client this host builds gets the ONE [`reqwest::Proxy`] made here,
 //! through `http::apply_host_policy` — the only place clients are built (core,
-//! OIDC token endpoint, device WebSocket, presigned PUT, updater). Per target URL
+//! OIDC token endpoint, device WebSocket, presigned PUT, update check). Per target URL
 //! it decides, in this order:
 //!
 //! 1. **A sandbox host is always DIRECT** (`cfg(cowork_sandbox)` only): the

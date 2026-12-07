@@ -74,7 +74,7 @@ def test_read_only_on_aegis_as_the_monitor():
     wf = _wf()
     # 2.2.1 (live 26/11): typed code through the W1 row, short reply, need-info back to the reporter;
     # 2.2.0: ghi chú cho team dự án = kết quả + lý do (#2496)
-    assert wf["version"] == "2.2.1" and wf["status"] == "published"  # 2.1.0: one W1-02 hand-off + W1 data gate (#2171 Pha 3); 2.0.5: + voucher_code (handoff_only, #2414); 2.0.3: #2259 (single_card)
+    assert wf["version"] == "2.2.2" and wf["status"] == "published"  # 2.1.0: one W1-02 hand-off + W1 data gate (#2171 Pha 3); 2.0.5: + voucher_code (handoff_only, #2414); 2.0.3: #2259 (single_card)
     assert wf["definition"]["mcp_server_strategies"] == {
         "lc-payment-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso"}
     steps = wf["definition"]["steps"]

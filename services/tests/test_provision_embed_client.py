@@ -94,7 +94,7 @@ def test_grants_on_the_portal_idps_only(mod):
     plan = mod.plan("dev-eks", mod.DEFAULT_IDPS)
     assert list(plan["identity_providers"]) == list(mod.DEFAULT_IDPS)
     assert "embed_identity_provider" not in plan
-    assert mod.parse_args([]).idp is None          # no flag ⇒ main() falls back to DEFAULT_IDPS
+    assert mod.parse_args([]).idp is None
     for gone in ("embed_idp", "source_idp"):
         assert not hasattr(mod.parse_args([]), gone)
     for gone in ("ensure_embed_idp", "desired_embed_idp", "desired_embed_mappers"):
@@ -107,3 +107,51 @@ def test_store_tokens_off_is_reported(mod):
     assert len(off) == 1 and "Store Tokens" in off[0]
     assert mod.idp_problems({"enabled": True}) == off      # absent = off
     assert len(mod.idp_problems({"enabled": False, "storeToken": True})) == 1
+
+
+class _FakeKC:
+    """GET-only stand-in for ``ain.KC``: records failures and writes."""
+
+    realm, dry = "ain-dev", False
+
+    def __init__(self, idps: dict):
+        self.idps, self.failures, self.writes = idps, [], []
+
+    def get(self, path):
+        if path.endswith("/management/permissions"):
+            return {"enabled": True, "scopePermissions": {"token-exchange": "perm-1"}}
+        return self.idps.get(path.rsplit("/", 1)[-1])
+
+    def fail(self, what, why):
+        self.failures.append((what, why))
+
+    def report(self, *_a):
+        pass
+
+    def update(self, path, *_a):
+        self.writes.append(path)
+
+
+def test_apply_refuses_before_any_write_on_a_bad_idp(mod):
+    kc = _FakeKC({"frt-identity-lc": {"enabled": True, "storeToken": False}})
+    problems = mod.preflight_idps(kc, mod.DEFAULT_IDPS)
+    assert len(problems) == 2                       # Store Tokens off + the missing IdP
+    assert "Store Tokens" in problems[0] and "not found" in problems[1]
+    assert kc.writes == []
+    ok = _FakeKC({a: {"enabled": True, "storeToken": True} for a in mod.DEFAULT_IDPS})
+    assert mod.preflight_idps(ok, mod.DEFAULT_IDPS) == []
+
+
+def test_plan_reports_a_bad_idp_as_failed(mod):
+    kc = _FakeKC({"frt-identity-lc": {"enabled": True, "storeToken": False}})
+    assert mod.ensure_idp_permissions(kc, "frt-identity-lc") == "perm-1"
+    assert len(kc.failures) == 1 and "Store Tokens" in kc.failures[0][1]
+    assert mod.ensure_idp_permissions(kc, "frt-identity") is None      # missing IdP
+    assert len(kc.failures) == 2
+
+
+def test_no_idp_flag_means_the_portal_idps(mod, monkeypatch, capsys):
+    monkeypatch.setattr("sys.argv", ["provision-embed-client.py"])
+    mod.main()                                      # offline: prints the desired state
+    out = capsys.readouterr().out
+    assert all(alias in out for alias in mod.DEFAULT_IDPS)

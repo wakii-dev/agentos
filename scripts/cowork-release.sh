@@ -394,8 +394,8 @@ if updater.get("endpoints"):
     bad.append('plugins.updater.endpoints is set — the feed comes from the release channel')
 if updater.get("pubkey"):
     bad.append('plugins.updater.pubkey is set — the key comes from the release channel')
-if "tauri-plugin-updater" not in open(cargo_path).read():
-    bad.append('tauri-plugin-updater is not a dependency in src-tauri/Cargo.toml')
+# The app no longer links tauri-plugin-updater (#2747 R-7): it checks App Center through the core API.
+# The bundler still signs the feed artifacts until the feed is removed (AD-1).
 print("\n".join(bad))
 PY
 )"
