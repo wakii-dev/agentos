@@ -146,6 +146,8 @@ def _plan(rows: Iterable[dict], sub: str, now: float
         for field in row.get("editable_inputs") or []:
             if not isinstance(field, dict) or not field.get("has_options"):
                 continue
+            if field.get("has_source") is False:  # #2760: free text with suggestions — no names to find
+                continue
             prefilled, suggested = _values_of(field)
             # a prefilled value that is also suggested gets its name from the suggestions' read:
             # a second read for it would only spend the call's budget (#2672: a card prefilling
