@@ -13,7 +13,7 @@
 # scripts/cowork/build-windows.ps1 plus `commit`, read by cowork-release.sh --windows-release-artifact.
 #
 # ENV (names only):
-#   COWORK_WINDOWS_TOKEN_PIN     token PIN — Jenkins credential cowork-windows-token-pin, bound in stage 3 ONLY.
+#   COWORK_WINDOWS_TOKEN_PIN     token PIN — Jenkins credential cowork-windows-token-pin-ci, bound in stage 3 ONLY.
 #                                Handed to jsign as `--storepass env:COWORK_WINDOWS_TOKEN_PIN`: never on argv or in a file.
 #   COWORK_WINDOWS_CERT_LABEL    PKCS#11 label of the code-signing certificate on the token (job environment; public).
 #   COWORK_PKCS11_LIB            default /usr/local/lib/libeTPkcs11.dylib (SafeNet Authentication Client).
@@ -90,7 +90,7 @@ if [ "$MODE" = sign-file ]; then
   [ ! -e "$SIGN_FAILED_MARK" ] \
     || die "authenticode_sign_failed: an earlier signature in this run failed; not trying the token PIN again (a wrong PIN locks the token)"
   with_tools
-  [ -n "${COWORK_WINDOWS_TOKEN_PIN:-}" ] || die "windows_token_pin_missing: COWORK_WINDOWS_TOKEN_PIN is not set (credential cowork-windows-token-pin)"
+  [ -n "${COWORK_WINDOWS_TOKEN_PIN:-}" ] || die "windows_token_pin_missing: COWORK_WINDOWS_TOKEN_PIN is not set (credential cowork-windows-token-pin-ci)"
   [ -n "${COWORK_WINDOWS_CERT_LABEL:-}" ] || die "windows_cert_label_missing: COWORK_WINDOWS_CERT_LABEL is not set (job environment)"
   [ -f "$SECRET_TMP/chain.pem" ] && [ -f "$SECRET_TMP/pkcs11.cfg" ] \
     || die "authenticode_sign_failed: chain/pkcs11 config missing in $SECRET_TMP (--sign-file runs inside the build only)"
@@ -101,7 +101,7 @@ if [ "$MODE" = sign-file ]; then
         --alg SHA-256 --tsaurl "$TSA_URL" --tsmode RFC3161 --tsretries 3 --tsretrywait 10 \
         --name "RAI Cowork" "$SIGN_FILE" </dev/null; then
     : > "$SIGN_FAILED_MARK"
-    die "authenticode_sign_failed: jsign could not sign $(basename "$SIGN_FILE") (see its message above; on a PIN error check credential cowork-windows-token-pin BEFORE any rerun)"
+    die "authenticode_sign_failed: jsign could not sign $(basename "$SIGN_FILE") (see its message above; on a PIN error check credential cowork-windows-token-pin-ci BEFORE any rerun)"
   fi
   exit 0
 fi
@@ -157,7 +157,7 @@ fetch_ca() {
 # ── token + certificate (no PIN needed to read public objects) ───────────────
 LEAF_SERIAL=""
 if [ "$SIGN" = 1 ]; then
-  [ -n "${COWORK_WINDOWS_TOKEN_PIN:-}" ] || die "windows_token_pin_missing: COWORK_WINDOWS_TOKEN_PIN is not set (credential cowork-windows-token-pin)"
+  [ -n "${COWORK_WINDOWS_TOKEN_PIN:-}" ] || die "windows_token_pin_missing: COWORK_WINDOWS_TOKEN_PIN is not set (credential cowork-windows-token-pin-ci)"
   [ -n "${COWORK_WINDOWS_CERT_LABEL:-}" ] || die "windows_cert_label_missing: COWORK_WINDOWS_CERT_LABEL is not set (job environment)"
   [ -f "$PKCS11_LIB" ] || die "safenet_client_missing: $PKCS11_LIB not found (install SafeNet Authentication Client for macOS on the agent)"
   pkcs11-tool --module "$PKCS11_LIB" -L 2>/dev/null | awk -v s="Slot $PKCS11_SLOT " 'index($0,s)==1{f=1;next} /^Slot /{f=0} f&&/token label/{ok=1} END{exit !ok}' \
