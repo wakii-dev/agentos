@@ -1,0 +1,2 @@
+{"golden_config": {"pack_id": "mail-worker", "workflow_id": "wf_mail_track_replies", "synthetic": true, "timezone": "Asia/Ho_Chi_Minh", "users": {"requester": "finance.lead", "approver": "ams.approver"}, "mock_servers": {"mail-replies": "http://mcp-mock.agentos.svc.cluster.local:8000/mail-replies"}}}
+{"id": "nothing_pending", "kind": "track", "as_user": "requester", "trigger": {"type": "run", "inputs": {}}, "expect": {"decisions": {"run.status": "succeeded", "outputs.track.delivered": 0}, "evidence": [{"conclusion": "outputs.track.delivered", "no_tools": true}]}}
