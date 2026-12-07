@@ -424,17 +424,24 @@ def _windows(env: Env, **over) -> dict:
     return {"COWORK_APPCENTER_ARTIFACT": "windows", "COWORK_RELEASE_CHANNEL": "ci"}
 
 
-def test_windows_verified_installer_goes_up_as_a_byte_stream(env: Env) -> None:
+def test_windows_verified_installer_goes_up_inside_a_zip(env: Env) -> None:
+    # The App Center ships Windows apps as a .zip (its owner, 2026-12-07): red if the bare .exe goes up again.
+    import zipfile
     e = _windows(env)
     plan = env.run("--plan", env=e)
-    assert plan.returncode == 0 and "rai-cowork-0.2.0-x64-setup.exe" in out(plan), out(plan)
+    assert plan.returncode == 0 and "rai-cowork-0.2.0-x64-setup.zip" in out(plan), out(plan)
     assert "appcenter_windows_unverified" not in out(plan) and env.calls() == []
     r = env.run(env=e)
     assert r.returncode == 0, out(r)
     calls = env.calls()
     assert len(calls) == 4 and "VersionName=0.2.0" in calls[2]["forms"]
     assert "Content-Type: application/octet-stream" in calls[1]["headers"]
-    assert calls[1]["data_binary"].endswith("rai-cowork-0.2.0-x64-setup.exe")
+    sent = calls[1]["data_binary"].lstrip("@")
+    assert sent.endswith("rai-cowork-0.2.0-x64-setup.zip")
+    with zipfile.ZipFile(sent) as z:
+        assert z.namelist() == ["rai-cowork-0.2.0-x64-setup.exe"] and z.read("rai-cowork-0.2.0-x64-setup.exe") == WIN
+    ev = json.loads((env.out / "appcenter-evidence.json").read_text())
+    assert ev["zip"] == "rai-cowork-0.2.0-x64-setup.zip"
 
 
 @pytest.mark.parametrize("over, why", [

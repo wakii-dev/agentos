@@ -203,7 +203,7 @@ pipeline {
             }
           }
         }
-        archiveArtifacts artifacts: 'out/appcenter-evidence.json', allowEmptyArchive: true
+        archiveArtifacts artifacts: 'out/appcenter-evidence.json, out/*-x64-setup.zip', allowEmptyArchive: true
       }
     }
 
