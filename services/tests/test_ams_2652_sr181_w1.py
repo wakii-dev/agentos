@@ -161,13 +161,27 @@ def _vads_rows():
     return [r for r in _rows("ams_use_case_keywords") if r["use_case"] == UC and r["project"] == "VADS"]
 
 
-def test_the_vads_sr181_keyword_rows_are_the_two_sheet_phrases_plus_three_specific_rows():
+def test_the_vads_sr181_keyword_rows_are_the_two_sheet_phrases_plus_four_specific_rows():
     vads = _vads_rows()
-    assert len(vads) == 5 and all(r["weight"] == 3 for r in vads)
+    assert len(vads) == 6 and all(r["weight"] == 3 for r in vads)
     assert sum(1 for r in vads if r["none_of"]) == 1  # only the «active lại» row carries none_of
     shown = [" ".join(r["all_of"]) for r in vads]
-    for part in ("trên\\ profile", "cập\\ nhật\\ thông\\ tin", "thông\\ tin\\ giám\\ hộ", "LSTC", "active\\ lại"):
+    for part in ("trên\\ profile", "cập\\ nhật\\ thông\\ tin", "thông\\ tin\\ giám\\ hộ", "LSTC", "active\\ lại", "khỏi"):
         assert any(part in s for s in shown), part
+
+
+#: #2767 — synthetic copy of VADS-35168/35170 («Gỡ <TCQG> ra khỏi <LCV>», only «shop» hit SR-17.1 before)
+GO_KHOI = (f"[AI TEST] [58005] Gỡ {T1} ra khỏi {LP}",
+           f"||*Shop*|58005|\r\n||*Mô tả*|58005 \r\nGỡ {T1} ra khỏi {LP} \r\n"
+           "Do hôm khách đi tiêm TTTC không tìm được mã cũ ạ|\r\n||*Người báo*|ABC01|\r\n||*OA*|7467000000000000001|")
+
+
+def test_go_tcqg_ra_khoi_lcv_routes_to_sr181_with_a_margin_and_is_red_without_the_row():
+    text = "\n".join(GO_KHOI)
+    use_case, scores = _route(text)
+    assert use_case == UC, scores
+    assert scores[UC] - max((v for k, v in scores.items() if k != UC), default=0) >= 2, scores
+    assert _route(text, _without_row("khỏi"))[0] != UC
 @pytest.mark.parametrize("phrase", sorted(SHEET))
 def test_a_sheet_phrase_routes_to_sr181_and_does_not_tie_with_sr011(phrase):
     use_case, scores = _route(SHEET[phrase] + "\n" + _form("58264", "nhờ anh chị hỗ trợ"))
@@ -228,8 +242,8 @@ def test_sr181_is_monitor_first_and_routes_to_its_workflow():
 def test_versions_follow_the_changed_tables():
     pack = _pack()
     versions = {t["name"]: t["version"] for t in pack["tables"]}
-    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.14.0", "1.35.0", "1.42.0")
-    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.97.0"
+    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.14.0", "1.36.0", "1.42.0")
+    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.98.0"
 
 
 def test_w1_01_republishes_above_ci_so_long_chau_binds_our_keywords_table():
