@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2618 (2026-12-07, spec ams-w1-01-group-route, quyết định owner item 135, ca gốc FADS-53225 «[INC-12.01] …thẻ nạp…» degraded): W1-01 1.100.0 — s07a_project_key ghim ams_use_case_route 1.2.0 + input mới route_keys (${table.ams_use_case_routes}). Nhận nhóm use case từ mã trên ticket trước (INC-12.01 / INC-12.1 / INC 12 / [INC-12] / inc_12.1), chỉ chấm từ khoá của nhóm đó; từ khoá thắng mã trong nhóm (mã ghi vào route_note); từ khoá không chọn được thì dùng mã đã chuẩn hoá nếu có trong bảng quy trình (so cả khoá SR-24.01); mã không ra nhóm (E2E-1, XYZ) ⇒ chấm toàn bảng + ghi chú; mã kèm phần dư ⇒ lấy mã đầu làm dự phòng + ghi chú; hoà điểm ⇒ lý do «mơ hồ giữa A / B»; nhóm không có use case nào chọn được ⇒ AMS chọn với lý do «đã nhận nhóm X nhưng chưa xác định được use case con». Ticket không ghi mã giữ nguyên chấm toàn bảng. Hệ quả golden: VADS-95006 (mã SR-02.1, nội dung «check thao tác đơn») từ degrade sang bàn giao wf_ams_sr_02_1_vac theo từ khoá nhóm.",
     "#2771 (2026-12-07, vận hành TADS-68377 «phải bấm 2 lần duyệt»): W1-02 1.60.0 — s00_run_inputs.uc_unassigned coi assignee = Monitor của lượt (nhánh trả Monitor của SR-22.2 #2441, INC-13.1 #2433, INC-06.1) như kết luận không giao ai ⇒ đi làn kết luận s05c_conclusion_approval (tự duyệt được, ADR-0112) thay vì phiếu đầy đủ s05_approval. Assignee vẫn = Monitor (assignee_final lấy assignee của lượt); trạng thái giữ nguyên (confirmed_run sai). Không đổi use case; assignee là người khác (requester, người của PL) vẫn đi s05_approval như cũ.",
     "#2764 (2026-12-07, FADS-53195 / FADS-53202 «Lỗi sai giao diện web FPTShop - Sai kích thước banner»; spec ams-inc-02-3-aegis AD-32): W1-01 1.99.0 (trên ci 1.98.0), ams_use_case_keywords 1.37.0 (trên ci 1.36.0) — INC-02.3 thêm một dòng FADS trọng số 1: «sai giao diện» / «sai kích thước» (có/không dấu), none_of «thông số» như các dòng INC-02.3 khác (AD-26). Trước đó ticket chỉ khớp hai dòng 0.25: INC-02.1 «FPTShop» và SR-17.1 «shop» (không có ranh giới từ nên khớp «shop» bên trong «FPTShop») ⇒ hoà điểm, W1-01 «mơ hồ INC-02.1 / SR-17.1», không chọn được quy trình (run_2f4577b459a34e12). Hai dòng 0.25 đó GIỮ NGUYÊN: sửa riêng «shop» làm 6 ticket mẫu INC-02.2 đang hoà (AMS chọn tay) thành INC-02.1 sai (dòng «FPTShop» một mình đủ thắng, AD-14 của INC-02.1) — để chủ SR-17.1 / INC-02.1 sửa cùng nhau (issue riêng). Không đổi bước nào của W1-01.",
     "#2767 (2026-12-07, E2E AMS VADS-35168 / VADS-35170 «Gỡ <mã TCQG> ra khỏi <mã LCV>» route nhầm SR-17.1 vì chỉ dòng yếu «shop» 0.25 khớp): ams_use_case_keywords 1.36.0 (trên ci 1.35.0 của SR-20.1) — thêm dòng VADS · SR-18.1 trọng số 3 «gỡ [mã] [TCQG] <15 số> (ra) khỏi [profile] [mã] LP<7–18 số>». W1-01 1.98.0 (trên ci 1.97.0) chỉ để đọc bảng mới. Assignee = Monitor có sẵn nhờ monitor_only của dòng SR-18.1.",
@@ -5883,13 +5884,14 @@
                   "target_user": "${s02_detect.extraction.data.target_user || ''}",
                   "comments": "${s01a_jira_get_issue.comments?}",
                   "kw_rules": "${table.ams_use_case_keywords}",
+                  "route_keys": "${table.ams_use_case_routes}",
                   "attachments": "${s01a_jira_get_issue.attachments?}"
                 }
               ]
             },
             "skill_ref": {
               "skill_id": "ams_use_case_route",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.1",
             "title": "Chuyển sang workflow use case tương ứng (7.1)",
@@ -7950,7 +7952,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.99.0"
+      "version": "1.100.0"
     },
     {
       "data_classes": [

@@ -71,7 +71,7 @@ def test_sr131_rows_versions_and_regex_bounds():
     auth = json.loads((ROOT / "services/runtime/workforce_seed/packs/authoring/ams-w1-ticket-coordination.json")
                       .read_text("utf-8"))
     assert table["version"] == "1.37.0"
-    assert wf["version"] == "1.99.0" and auth["workflows"]["wf_ams_w1_01"]["version"] == "1.99.0"
+    assert wf["version"] == "1.100.0" and auth["workflows"]["wf_ams_w1_01"]["version"] == "1.100.0"  # #2618: W1-01 1.100.0 (s07a ghim route@1.2.0 — nhận nhóm use case từ mã trước, +input route_keys)
     assert table_problems(table) == []
 
     new = _new_rows(table["rows"])

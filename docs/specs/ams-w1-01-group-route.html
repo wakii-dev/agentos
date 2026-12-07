@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AMS W1-01 — nhận nhóm use case trước rồi mới phân loại use case con</title>
+<style>
+  :root { --bg:#f5f5f7; --card:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#e3e3e6; --accent:#0071e3; --ok:#1d8a4e; --warn:#b25000; --err:#c4264a; --code-bg:#f2f2f4; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#000; --card:#1c1c1e; --ink:#f5f5f7; --muted:#98989d; --line:#2c2c2e; --accent:#2997ff; --ok:#30d158; --warn:#ff9f0a; --err:#ff453a; --code-bg:#2c2c2e; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height:1.6; padding:48px 20px; }
+  .wrap { max-width:880px; margin:0 auto; }
+  h1 { font-size:30px; margin:0 0 4px; } .sub { color:var(--muted); font-size:15px; margin-bottom:32px; }
+  h2 { font-size:22px; margin:40px 0 12px; padding-bottom:6px; border-bottom:1px solid var(--line); } h3 { font-size:17px; margin:24px 0 8px; }
+  section.card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:24px 28px; margin-bottom:20px; overflow-x:auto; }
+  code,pre { font-family:ui-monospace,Menlo,Consolas,monospace; } code { background:var(--code-bg); padding:1px 6px; border-radius:5px; font-size:13px; }
+  pre { background:var(--code-bg); padding:14px 16px; border-radius:10px; overflow-x:auto; font-size:12.5px; }
+  table { width:100%; border-collapse:collapse; margin:12px 0; font-size:14px; } th,td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; }
+  .pill { display:inline-block; padding:1px 9px; border-radius:999px; font-size:12px; font-weight:600; } .p1 { background:rgba(178,80,0,.14); color:var(--warn); }
+  .ok { color:var(--ok); font-weight:600; } .muted { color:var(--muted); }
+  .flow { display:flex; flex-wrap:wrap; align-items:stretch; margin:16px 0; } .fnode { flex:1 1 0; min-width:120px; background:var(--code-bg); border:1px solid var(--line); border-radius:12px; padding:12px 14px; font-size:13px; }
+  .fnode .t { font-weight:600; display:block; } .fnode .d { color:var(--muted); font-size:12px; } .fnode.bad { border-color:var(--err); } .fnode.good { border-color:var(--ok); } .fnode.act { border-color:var(--accent); }
+  .farrow { align-self:center; color:var(--muted); font-size:20px; padding:0 10px; } .legend { display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:var(--muted); } .legend span::before { content:""; display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:4px; vertical-align:middle; }
+  .l-ok::before { background:var(--ok); } .l-err::before { background:var(--err); } .l-accent::before { background:var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>W1-01 — nhận nhóm use case trước rồi mới phân loại use case con</h1>
+  <div class="sub">Spec slug <code>ams-w1-01-group-route</code> · Issue <code>(chưa claim — tạo khi nhận việc)</code> · Quyết định owner item 135 (2026-12-07) · Born 2026-12-07 · <b>APPROVED 2026-12-07 (OQ-1..OQ-5)</b></div>
+
+  <h2>Changelog</h2>
+  <section class="card"><table>
+    <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-12-07</td><td>Initial draft từ sự cố FADS-53225 (W1-01 1.97.0 trên CI dừng degraded «mã use case không có trong bảng quy trình») + rà soát từ khoá 07/12 (<code>docs/W1-01-ra-soat-tu-khoa-07-12/</code>) + quyết định owner item 135. Biểu thức trong §Design đã chạy thử thành công trên <code>derive_column</code> thật với bảng <code>ams_use_case_keywords</code>/<code>ams_use_case_routes</code> của pack 1.99.0 (22/23 ca đúng kỳ vọng, 1 ca tự gán sai nhãn kỳ vọng — lượt thật route đúng).</td></tr>
+    <tr><td>2026-12-07</td><td>Owner duyệt spec + trả lời OQ-1..OQ-5: mã không ra nhóm ⇒ chấm toàn bảng + ghi chú; mã phần dư ⇒ lấy mã đầu làm dự phòng + ghi chú; hoà điểm ⇒ lý do có «mơ hồ giữa A / B»; W2 <code>ib_route</code> ⇒ việc riêng; version W1-01 = 1.100.0. Đóng toàn bộ OQ, spec chuyển APPROVED.</td></tr>
+  </table></section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Failure:</b> ticket FADS-53225 «[AI Test] [INC-12.01] Lỗi không đồng bộ trạng thái cuối đơn thẻ nạp», mô tả «Đơn thẻ nạp pending». W1-01 1.97.0 trên CI: <code>s02_detect</code> trích <code>use_case = INC-12.01</code> → <code>s07a_project_key</code> (skill <code>ams_use_case_route</code> 1.1.0) chuẩn hoá thành <code>INC-12.01</code> → <code>s07b_route</code> (table_lookup, join <code>use_case = use_case</code>) không thấy trong <code>ams_use_case_routes</code> (bảng chỉ có <code>INC-12.1 … INC-12.4</code>) → lượt dừng degraded «Chưa nhận diện được quy trình xử lý cho ticket này (mã use case không có trong bảng quy trình) — AMS chọn quy trình và chạy tay».</p>
+    <p><b>Root:</b> biểu thức 1.1.0 cho mã trên ticket <b>thắng tuyệt đối</b>: <code>use_case = use_case_code_norm or (kw pick)</code> — mã đã đọc được thì từ khoá không còn cơ hội, dù mã đó không tồn tại trong bảng quy trình (kể cả mã rác như <code>E2E-1</code> — bài học 01/12). Nếu bỏ mã, từ khoá chọn <code>INC-12.1</code> (điểm 2). AMS hay ghi mã 2 số (<code>INC-19.01</code>, <code>INC-24. 01</code>, <code>INC-25.01</code> trên sheet use case); bảng quy trình lẫn hai kiểu khoá (<code>INC-12.1</code> lẫn <code>SR-24.01</code>, <code>SR-02.1-VAC</code>).</p>
+    <p><b>Why not caught:</b> test phân loại chỉ phủ mã sạch đúng khoá (<code>[INC3.1]</code> → <code>INC-03.1</code>); không có ca «mã có nhóm đúng nhưng số con lệch định dạng bảng» hay «mã kèm phần dư».</p>
+
+    <h3>Quyết định của owner (2026-12-07, item 135)</h3>
+    <table>
+      <tr><th>#</th><th>Quyết định</th><th>Spec ánh xạ</th></tr>
+      <tr><td>1</td><td>Nhận diện nhóm trước: lấy nhóm từ mã trên ticket (<code>INC-12</code>, <code>SR-24</code>…), bỏ phần sau dấu chấm. Chấp nhận <code>INC-12.01</code>, <code>INC-12.1</code>, <code>INC 12</code>, <code>[INC-12]</code>, <code>inc_12.1</code>.</td><td>Cột <code>use_case_group</code> (R-1)</td></tr>
+      <tr><td>2</td><td>Trong nhóm, chỉ chấm điểm từ khoá của các use case thuộc nhóm đó; chọn use case điểm cao nhất duy nhất.</td><td>Lọc nhóm trong <code>kw_hit_rules</code> (R-2)</td></tr>
+      <tr><td>3</td><td>Mã đầy đủ trên ticket khác kết quả từ khoá trong nhóm: <b>theo từ khoá</b>, ghi chú lại mã trên ticket.</td><td><code>use_case</code> = pick; <code>route_note</code> (R-3)</td></tr>
+      <tr><td>4</td><td>Từ khoá trong nhóm không chọn được (0 điểm / hoà): dùng mã đầy đủ nếu mã đó (chuẩn hoá, so cả khoá kiểu <code>SR-24.01</code>) có trong bảng quy trình; không được ⇒ AMS chọn, lý do «đã nhận nhóm &lt;nhóm&gt; nhưng chưa xác định được use case con».</td><td><code>use_case_code_in_table</code> + <code>route_reason</code> (R-4)</td></tr>
+      <tr><td>5</td><td>Ticket không ghi mã: giữ nguyên cách chấm toàn bảng như hiện tại.</td><td>Nhánh <code>group=''</code> (R-5)</td></tr>
+      <tr><td>6</td><td>Mã có phần dư (<code>INC-02.2 1.3.0 E2E-1</code>): spec phải nói rõ có lấy được nhóm không + chọn cách an toàn.</td><td>§Design «Quyết định 6» — nhóm lấy được; OQ-2</td></tr>
+    </table>
+
+    <h3>Luồng hiện tại (W1-01 1.99.0 trên origin/ci)</h3>
+    <div class="flow">
+      <div class="fnode"><span class="t">s02_detect</span><span class="d">AI trích <code>use_case</code> từ tiêu đề + mô tả + chữ ảnh</span></div><span class="farrow">→</span>
+      <div class="fnode bad"><span class="t">s07a_project_key</span><span class="d"><code>ams_use_case_route</code> 1.1.0 — mã ticket thắng tuyệt đối, từ khoá chỉ chấm khi không mã</span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">s07b_route</span><span class="d"><code>table_lookup</code> 1.1.0 join <code>use_case</code> ↔ khoá <code>ams_use_case_routes</code></span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">s07d_fields → s07c_action</span><span class="d">không route ⇒ degraded «AMS chọn tay»</span></div>
+    </div>
+    <div class="legend"><span class="l-err">Điểm lỗi</span></div>
+
+    <h3>Luồng sau sửa</h3>
+    <div class="flow">
+      <div class="fnode"><span class="t">s02_detect</span><span class="d">không đổi</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">s07a_project_key</span><span class="d"><code>ams_use_case_route</code> <b>1.2.0</b> — nhóm → từ khoá trong nhóm → fallback mã đầy đủ có trong bảng → lý do có nhóm</span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">s07b_route</span><span class="d">không đổi — <code>use_case</code> ra luôn là khoá gốc của bảng</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">kết quả</span><span class="d">FADS-53225 → INC-12.1; mã lệch nội dung → theo từ khoá + ghi chú</span></div>
+    </div>
+    <div class="legend"><span class="l-accent">Đổi</span><span class="l-ok">Kết quả mới</span></div>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+    <tr><td>R-1</td><td>Nhận nhóm use case từ mã trên ticket trước khi chấm từ khoá: <code>(inc|sr)</code> + tối đa 2 chữ số, chấp nhận <code>INC-12.01</code>, <code>INC-12.1</code>, <code>INC 12</code>, <code>[INC-12]</code>, <code>inc_12.1</code>, mã kèm phần dư (<code>INC-02.2 1.3.0 E2E-1</code> → nhóm <code>INC-02</code>). Nhóm chuẩn hoá <code>PREFIX-NN</code> pad 2 số (<code>inc-2</code> → <code>INC-02</code>).</td><td>Cột mới <code>use_case_group</code> = <code>PREFIX-NN</code> hoặc <code>''</code>. Đã verify trên <code>derive_column</code> thật (bảng §Verification).</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-2</td><td>Có nhóm ⇒ chỉ chấm từ khoá của các use case thuộc nhóm (lọc <code>kw_rules</code> theo nhóm của <code>r['use_case']</code>, cùng hàm nhóm với mã ticket); chọn điểm cao nhất duy nhất như hiện tại.</td><td>Ticket <code>INC-12</code> + «thu hộ + shop 30298» ⇒ <code>INC-12.4</code> và <code>kw_scores</code> chỉ còn mục nhóm INC-12 (verify: <code>[['INC-12.4', 2.0]]</code> — SR-05.1/INC-05.1 bị lọc ra). Đỏ khi gỡ lọc nhóm.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-3</td><td>Mã đầy đủ trên ticket khác kết quả từ khoá trong nhóm ⇒ theo từ khoá; <code>route_note</code> ghi lại mã trên ticket.</td><td><code>INC-12.2</code> + nội dung thẻ nạp ⇒ <code>INC-12.1</code> + note «Ticket ghi mã INC-12.2 nhưng nội dung chỉ ra INC-12.1 — theo nội dung.» So sánh trên dạng canon (<code>INC-12.01</code> ≡ <code>INC-12.1</code> ⇒ không ghi chú).</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-4</td><td>Từ khoá trong nhóm không chọn được (0 điểm / hoà) ⇒ dùng mã đầy đủ đã chuẩn hoá nếu nó khớp một khoá bảng quy trình (so canon hai phía — <code>SR-24.01</code> ticket tra được khoá <code>SR-24.01</code>, <code>INC-12.01</code> tra được khoá <code>INC-12.1</code>, <code>SR-02.1</code> KHÔNG khớp <code>SR-02.1-VAC</code>). Không được ⇒ <code>use_case</code> rỗng + <code>route_reason</code> «đã nhận nhóm &lt;nhóm&gt; nhưng chưa xác định được use case con».</td><td><code>SR-24.01</code> ⇒ <code>SR-24.01</code>; <code>INC-19.01</code> ⇒ <code>INC-19.1</code>; <code>INC-99.1</code> / <code>INC-12</code>-không-từ-khoá ⇒ degraded lý do nhóm. Đã verify.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-5</td><td>Ticket không mã ⇒ chấm toàn bảng như hiện tại; chuỗi không đọc được nhóm (<code>XYZ</code>, <code>E2E-1</code>, <code>N/A</code>, <code>12.1</code>) cũng đi nhánh «không mã» + ghi chú mã thô.</td><td>FADS-51179 / FADS-51180 ⇒ <code>INC-12.1</code> như hiện tại (verify). <code>XYZ</code> + thẻ nạp ⇒ <code>INC-12.1</code> + note «mã không đọc được». Đỏ khi revert.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-6</td><td><code>use_case</code> ra luôn là khoá gốc của bảng quy trình (kiểu <code>SR-24.01</code> / <code>SR-02.1-VAC</code> / <code>INC-12.1</code>) — <code>s07b_route</code> và các bảng phụ (<code>ams_use_case_fields</code>, <code>ams_required_fields</code>, <code>ams_ask_styles</code>, <code>ams_confirmers</code>, <code>ams_confirm_refusals</code>, <code>ams_reject_replies</code>, <code>ams_line_evidence</code>) join không đổi.</td><td>Không đổi <code>s07b_route</code>; ca thành công ở §Verification join ra đúng <code>workflow_id</code> (verify qua <code>route_keys</code>).</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-7</td><td>Version: <code>ams_use_case_route</code> <b>1.2.0</b> trong <code>library-ams-intake.json</code> (+ trials mirror <code>cases</code>); W1-01 ghim 1.2.0, thêm input <code>route_keys</code>, version lên <b>1.100.0</b> (ci đang 1.99.0 — <b>kiểm lại max trên HEAD lẫn <code>origin/ci</code> lúc code</b>, chỉ cần &gt; max); <code>check_pack_versions.py --base origin/ci</code> = 0.</td><td>Hook pack-versions xanh; block W2 <code>ib_route</code> giữ ghim 1.0.0.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-8</td><td>Ca test chạy bằng <code>derive_column</code> thật (executor + pandas), gồm cả <code>use_case_code</code> = None/NaN và giá trị qua <code>||</code> của executor — không chỉ đọc code.</td><td>Bộ ca §Verification đúng <code>use_case</code>/<code>use_case_group</code>/<code>route_reason</code>/<code>route_note</code>; có ca None.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-9</td><td>Mô phỏng W1-01 thử nhiều giá trị AI trả về cho mã: rỗng, mã lạ, mã có phần dư, mã chỉ nhóm.</td><td><code>uc_preflight.py --w1-route-cases w1.json</code> (đã có sẵn, chạy biến thể none/empty/exact/lower_ws/with_suffix/unknown + <code>extra_ai_codes</code>) PASS với skill 1.2.0 + input mới.</td><td><span class="pill p1">Must</span></td></tr>
+  </table>
+  <p class="muted">Ngoài phạm vi (không làm trong spec này): sửa luật từ khoá «mã shop»/«shop» của SR-05.1 / SR-17.1 và các luật khác — đang chờ owner ở việc rà soát riêng (<code>docs/W1-01-ra-soat-tu-khoa-07-12/</code>). Không đổi bảng <code>ams_use_case_keywords</code> / <code>ams_use_case_routes</code>, không đổi <code>s02_detect</code> (AI vẫn trích mã), không đổi <code>s07b_route</code> / <code>table_lookup</code>, không đổi block W2 <code>ib_route</code> (vẫn ghim 1.0.0 — hành vi cũ, chưa có quyết định cho W2).</p></section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Vị trí &amp; canonical path</h3>
+    <p>Harness: <b>context + validation</b> (tất định, không model — G0: sửa ở tầng generic của skill, không vá per-case). Skill <code>ams_use_case_route</code> ở <code>services/runtime/workforce_seed/packs/library-ams-intake.json</code>: thêm version <b>1.2.0</b> giữ nguyên 1.0.0 / 1.1.0 (block W2 <code>ib_route</code> ghim 1.0.0 không bị ảnh hưởng); mirror <code>packs/trials/library-ams-intake.json</code> (skills nằm trong <code>cases</code>). Pack <code>ams-w1-ticket-coordination.json</code>: <code>s07a_project_key.inputs.rows[0]</code> thêm <code>"route_keys": "${table.ams_use_case_routes}"</code> (để skill so mã với khoá bảng quy trình), <code>skill_ref.version = "1.2.0"</code>, <code>version = "1.100.0"</code>; overlay <code>packs/authoring/ams-w1-ticket-coordination.json</code> kiểm theo quy ước «overlay mang bước nào sửa cả hai nơi» — overlay hiện mang <code>s07a_project_key.inputs</code> dạng thưa (3 trường), xác nhận merge-semantics khi code (nếu replace toàn bộ thì phải thêm <code>route_keys</code> vào overlay; nếu merge thưa thì không cần). <code>packs/drafts/</code> là bản nháp tác giả (s07a là stub <code>column_derive</code>) — không đụng. Không đổi bảng, không đổi bước khác.</p>
+    <p>Các bước downstream đọc <code>s07a_project_key.rows_derived.0.use_case</code> / <code>route_reason</code> / <code>route_note</code> (<code>s07b_route</code>, <code>s07d_fields</code>, <code>s03r_required</code>, <code>s05a_ask_text</code>, <code>s06_chat_confirm</code>, <code>s07e_fields_handoff</code>, degrade cases của <code>s07c_action</code> — case không-route interpolate <code>route_reason</code>). Contract giữ nguyên: <code>use_case</code> = khoá bảng hoặc rỗng; <code>route_reason</code> rỗng khi route được; <code>route_note</code> là văn bản người đọc, bắt đầu bằng « · » như 1.1.0.</p>
+
+    <h3>Chuẩn hoá mã (hai mức) — <span class="ok">đã verify trên expr engine thật</span></h3>
+    <pre># Hai pattern (trong JSON ghi nguyên văn; KHÔNG dùng \b trong literal expr —
+# '\b' là escape hợp lệ của Python ⇒ trở thành chr(8), match không bao giờ đúng;
+# dùng negative lookbehind (?&lt;![0-9A-Za-z_]) thay \b, \s \d \[ \. vẫn an toàn).
+P_GRP = (?i)(?&lt;![0-9A-Za-z_])(inc|sr)\s*[-_ ]?\s*0*([0-9]{1,2})
+P_SUB = (?i)(?&lt;![0-9A-Za-z_])(inc|sr)\s*[-_ ]?\s*0*([0-9]{1,2})\s*\.\s*0*([0-9]{1,2})([-_][A-Za-z0-9]+)?
+
+GROUP(v) = upper_text(regex_extract(v, P_GRP, 1)) + '-' + ('0' + regex_extract(v, P_GRP, 2))[-2:]
+CANON(v) = upper_text(regex_extract(v, P_SUB, 1)) + '-' + ('0' + regex_extract(v, P_SUB, 2))[-2:]
+           + '.' + str(int(regex_extract(v, P_SUB, 3))) + upper_text(regex_extract(v, P_SUB, 4))</pre>
+    <ul>
+      <li>Cả hai pattern là <b>search</b>, không anchor đầu/cuối ⇒ <code>[INC-12]</code>, <code>inc_12.1</code>, <code>INC 12</code>, <code>INC-02.2 1.3.0 E2E-1</code> đều lấy được token đầu tiên; <code>princ-5</code>, <code>E2E-1</code>, <code>12.1</code>, <code>XYZ</code> không match.</li>
+      <li><code>CANON</code>: prefix hoa, nhóm pad 2 số, phần con bỏ số 0 đầu, giữ hậu tố <code>-VAC</code> ⇒ <code>INC-12.01</code>→<code>INC-12.1</code>, <code>SR-24.01</code>→<code>SR-24.1</code>, <code>inc_12.1</code>→<code>INC-12.1</code>, <code>SR-02.1-VAC</code>→<code>SR-02.1-VAC</code> (vẫn khác <code>SR-02.1</code> — không để VAC «cướp» mã thường).</li>
+      <li><b>Quyết định 6 — mã có phần dư:</b> nhóm lấy được (token đầu); mã đầy đủ = token sạch đầu tiên (<code>INC-02.2</code>); phần còn lại chứa chữ/số ⇒ <code>uc_code_extra</code>=1, chỉ đi vào <code>route_note</code>. An toàn vì: (a) từ khoá trong nhóm vẫn quyết định; (b) fallback chỉ dùng khi canon của token khớp đúng khoá bảng — <code>INC-02.2</code> có trong bảng ⇒ vẫn route được thay vì degraded. <i>(OQ-2 hỏi owner có muốn chặt hơn: mã dư ⇒ luôn AMS chọn.)</i></li>
+    </ul>
+
+    <h3>Derivations mới/đổi của <code>ams_use_case_route</code> 1.2.0</h3>
+    <p>Giữ nguyên thứ tự cột; <code>project_key</code>, <code>kw_text</code>, <code>kw_plain</code>, <code>kw_scores</code>, <code>kw_top</code>, <code>kw_hits</code> và toàn bộ đuôi (<code>ticket_username</code>, <code>ticket_project</code>, <code>ticket_role</code>, <code>access_username</code>, <code>asks_jira</code>, <code>asks_confluence</code>, <code>check_jira</code>, <code>image_count</code>) <b>không đổi</b>. <code>&lt;MATCH&gt;</code> = biểu thức fold-pattern nguyên văn của 1.1.0.</p>
+    <pre>+ uc_code_raw        = cell_text(col['use_case_code'])
++ use_case_group     = GROUP(col['uc_code_raw']) if regex_match(col['uc_code_raw'], P_GRP) else ''
+~ use_case_code_norm = CANON(col['uc_code_raw']) if regex_match(col['uc_code_raw'], P_SUB) else ''
+                       # (1.1.0: match anchor toàn chuỗi, giữ số 0 đầu, fallback trả raw —
+                       #  giờ là canon của token đầu; không còn là use_case)
++ uc_code_token      = regex_extract(col['uc_code_raw'], P_SUB, 0) or regex_extract(col['uc_code_raw'], P_GRP, 0)
++ uc_code_extra      = 1 if col['use_case_group'] != '' and
+                          regex_match(text_replace(col['uc_code_raw'], col['uc_code_token'], '', 1), '[0-9A-Za-z]') else 0
+~ kw_hit_rules       = [r for r in (col['kw_rules'] or [])
+                          if len(r['all_of'] or []) > 0
+                          and cell_text(r['project'] if 'project' in r else '') in ['', col['project_key']]
+                          and (col['use_case_group'] == '' or GROUP(cell_text(r['use_case'])) == col['use_case_group'])
+                          and len([t for t in r['all_of'] if not &lt;MATCH&gt;]) == 0
+                          and len([t for t in ((r['none_of'] if 'none_of' in r else None) or []) if &lt;MATCH&gt;]) == 0]
+= kw_scores, kw_top, kw_hits (giữ nguyên)
++ use_case_kw_pick        = col['kw_hits'][0] if col['kw_top'] > 0 and len(col['kw_hits']) == 1 else ''
++ use_case_code_in_table  = first_text([r['use_case'] for r in (col['route_keys'] or [])
+                              if col['use_case_code_norm'] != ''
+                              and regex_match(cell_text(r['use_case']), P_SUB)
+                              and CANON(cell_text(r['use_case'])) == col['use_case_code_norm']])
++ uc_kw_canon             = CANON(col['use_case_kw_pick']) if col['use_case_kw_pick'] != ''
+                              and regex_match(col['use_case_kw_pick'], P_SUB) else ''
+~ use_case                = col['use_case_kw_pick'] or col['use_case_code_in_table']
+                            # từ khoá (trong nhóm, hoặc toàn bảng khi không nhóm) THẮNG;
+                            # mã trên ticket chỉ còn là fallback qua khoá bảng
++ uc_flag_conflict = 1 if (col['use_case_kw_pick'] != '' and col['use_case_code_norm'] != ''
+                         and col['uc_kw_canon'] != '' and col['uc_kw_canon'] != col['use_case_code_norm']) else 0
++ uc_flag_fallback = 1 if (col['use_case'] != '' and col['use_case'] == col['use_case_code_in_table']
+                         and col['use_case_kw_pick'] == '') else 0
++ uc_flag_badcode  = 1 if (col['use_case_group'] == '' and col['uc_code_raw'] != '') else 0
+~ route_reason = '' if col['use_case'] else (
+      # có nhóm nhưng không chọn được con — câu chuẩn của owner
+      ('đã nhận nhóm ' + col['use_case_group'] + ' nhưng chưa xác định được use case con'
+       + ((' (mơ hồ giữa ' + join_text(col['kw_hits'], ' / ') + ' — điểm từ khoá bằng nhau)') if col['kw_top'] > 0 else ''))
+      if col['use_case_group'] != '' else
+      # không nhóm: giữ nguyên 2 nhánh 1.1.0, nhánh không-kw kể mã đọc hỏng
+      (('mơ hồ giữa ' + join_text(col['kw_hits'], ' / ') + ' (điểm từ khoá bằng nhau)'
+        + ((' — mã trên ticket không đọc được: ' + col['uc_code_raw']) if col['uc_code_raw'] != '' else ''))
+       if col['kw_top'] > 0 else
+       (('mã use case trên ticket không đọc được (' + col['uc_code_raw'] + ') và không có từ khoá nào chỉ ra quy trình')
+        if col['uc_code_raw'] != '' else 'không ghi mã use case và không có từ khoá nào chỉ ra quy trình')))
+~ route_note   = (' · ' + join_text(
+        ([('Ticket ghi mã ' + col['uc_code_raw'] + ' nhưng nội dung chỉ ra ' + col['use_case_kw_pick'] + ' — theo nội dung.')] if col['uc_flag_conflict'] == 1 else [])
+      + ([('Từ khoá nhóm ' + col['use_case_group'] + ' không phân biệt được use case con — theo mã trên ticket ('
+           + col['use_case_code_in_table'] + ')' + ('; mã kèm phần dư' if col['uc_code_extra'] == 1 else '') + '.')] if col['uc_flag_fallback'] == 1 else [])
+      + ([('Ticket ghi mã kèm phần dư (' + col['uc_code_raw'] + ').')] if col['uc_code_extra'] == 1
+          and col['uc_flag_conflict'] == 0 and col['uc_flag_fallback'] == 0 and col['use_case'] != '' else [])
+      + ([('Mã trên ticket (' + col['uc_code_raw'] + ') không đọc được — chọn theo từ khoá.')] if col['uc_flag_badcode'] == 1
+          and col['use_case'] != '' else [])
+      + ([('Chưa chọn được quy trình: ' + col['route_reason'] + ' — AMS chọn quy trình và chạy tay.')] if col['route_reason'] != '' else []),
+      ' · ')) if (col['route_reason'] != '' or col['uc_flag_conflict'] == 1 or col['uc_flag_fallback'] == 1
+                  or col['uc_flag_badcode'] == 1 or (col['uc_code_extra'] == 1 and col['use_case'] != '')) else ''</pre>
+    <p class="muted">Nguồn input mới của step: <code>"route_keys": "${table.ams_use_case_routes}"</code> — danh sách row bảng quy trình; <code>use_case_code_in_table</code> so canon hai phía nên khoá <code>SR-24.01</code> (kiểu 2-số) vẫn tra được và <code>use_case</code> trả đúng khoá gốc.</p>
+
+    <h3>Kết quả verify (chạy thật trên <code>derive_column.execute</code> + <code>ExprEngine</code>, kw_rules 258 dòng + route_keys 63 dòng của pack 1.99.0)</h3>
+    <table>
+      <tr><th>Mã AI trả</th><th>Nội dung</th><th>use_case</th><th>Ghi chú thực tế</th></tr>
+      <tr><td><code>INC-12.01</code></td><td>thẻ nạp + pending (FADS-53225)</td><td><code>INC-12.1</code></td><td>grp INC-12, canon trùng pick ⇒ không note</td></tr>
+      <tr><td><code>INC-12.2</code></td><td>thẻ nạp + pending</td><td><code>INC-12.1</code></td><td>«Ticket ghi mã INC-12.2 nhưng nội dung chỉ ra INC-12.1 — theo nội dung.»</td></tr>
+      <tr><td><code>INC-12</code></td><td>thu hộ + shop 30298</td><td><code>INC-12.4</code></td><td>scores chỉ còn nhóm (lọc SR-05.1/INC-05.1)</td></tr>
+      <tr><td><code>INC-12</code></td><td>nội dung trung lập</td><td><code>''</code></td><td>«đã nhận nhóm INC-12 nhưng chưa xác định được use case con»</td></tr>
+      <tr><td><code>SR-24.01</code></td><td>trung lập</td><td><code>SR-24.01</code></td><td>fallback canon → khoá gốc bảng</td></tr>
+      <tr><td><code>INC-19.01</code></td><td>trung lập</td><td><code>INC-19.1</code></td><td>fallback canon (khoá 1 số)</td></tr>
+      <tr><td><code>INC-02.2 1.3.0 E2E-1</code></td><td>trung lập</td><td><code>INC-02.2</code></td><td>grp INC-02, extra=1, «…theo mã trên ticket (INC-02.2); mã kèm phần dư.»</td></tr>
+      <tr><td><code>''</code> / None</td><td>FADS-51179, FADS-51180</td><td><code>INC-12.1</code></td><td>giữ nguyên hiện tại</td></tr>
+      <tr><td><code>INC-99.1</code></td><td>trung lập</td><td><code>''</code></td><td>«đã nhận nhóm INC-99…»</td></tr>
+      <tr><td><code>inc_12.1</code>, <code>[INC-12]</code>, <code>INC 12</code></td><td>thẻ nạp pending</td><td><code>INC-12.1</code></td><td>mọi cách ghi nhóm đều nhận</td></tr>
+      <tr><td><code>XYZ</code>, <code>E2E-1</code>, <code>N/A</code>, <code>12.1</code></td><td>thẻ nạp pending</td><td><code>INC-12.1</code></td><td>note «Mã trên ticket (…) không đọc được — chọn theo từ khoá.»</td></tr>
+      <tr><td><code>SR-02.1</code> / <code>SR-02.1-VAC</code></td><td>trung lập</td><td>chính khoá đó</td><td>-VAC không cướp mã thường và ngược lại</td></tr>
+      <tr><td><code>SR-24</code> / <code>inc-2</code></td><td>trung lập</td><td><code>''</code></td><td>nhóm nhận, con không ⇒ degraded lý do nhóm (SR-24/INC-02)</td></tr>
+      <tr><td colspan="4">Hoà điểm trong nhóm (kw_rules giả lập 2 luật cùng điểm): <code>INC-12</code> + «foo» ⇒ <code>''</code> + «đã nhận nhóm INC-12 nhưng chưa xác định được use case con (mơ hồ giữa INC-12.1 / INC-12.4 — điểm từ khoá bằng nhau)»; <code>XYZ</code> + tie toàn bảng ⇒ «mơ hồ giữa … — mã trên ticket không đọc được: XYZ».</td></tr>
+    </table>
+    <p class="muted">~290ms/row với 258 luật + 63 khoá — chấp nhận được cho bước chạy 1 lần/ticket.</p>
+
+    <h3>Ảnh hưởng tới các nhóm nhiều use case con</h3>
+    <p>Nhóm có ≥ 2 use case con trong <code>ams_use_case_routes</code>: INC-01, INC-02, INC-03, INC-04, INC-12, INC-15, INC-16, INC-17, INC-21, INC-24, SR-01, SR-02(+VAC), SR-04, SR-18, SR-22, SR-23. Với ticket ghi nhóm thuộc danh sách này, từ khoá nhóm khác không còn «cứu» lượt — nếu từ khoá trong nhóm không phân biệt được thì AMS chọn (đúng quyết định 4); mã đầy đủ đúng khoá vẫn route được qua fallback. Nhóm 1 con (vd SR-24 chỉ có SR-24.01): ticket ghi <code>SR-24</code> không đuôi ⇒ degraded lý do nhóm — AMS chọn (an toàn, không tự suy con duy nhất).</p>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>AD-1: chuỗi <code>use_case_code</code> không nhận được nhóm (<code>XYZ</code>, <code>E2E-1</code>, <code>N/A</code>, <code>12.1</code>) ⇒ coi như «không mã»: chấm toàn bảng + <code>route_note</code> nêu mã thô — thay vì để mã rác thắng/degraded như 1.1.0. <i>Cần owner xác nhận (OQ-1).</i></li>
+      <li>AD-2: khi nhóm đã nhận mà kw hoà điểm trong nhóm, <code>route_reason</code> nối «(mơ hồ giữa A / B — điểm từ khoá bằng nhau)» sau câu chuẩn của owner — giữ đúng văn phong reason hiện tại.</li>
+      <li>AD-3: <code>use_case_code_norm</code> (cột trung gian, không consumer ngoài skill) đổi nghĩa thành «canon đầy đủ của token đầu» (bỏ số 0 đầu phần con, trả <code>''</code> khi không parse được — 1.1.0 trả raw). Test nào ghim giá trị cũ của cột này phải cập nhật pin (T-3).</li>
+      <li>AD-4: <code>uc_code_token</code> ưu tiên P_SUB trước P_GRP — token đầu tiên theo thứ tự xuất hiện, đo <code>uc_code_extra</code> bằng phần dư sau token.</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <p>Không thêm thư viện; chỉ dùng hàm có trong <code>SAFE_FUNCTIONS</code> (<code>services/runtime/specs/expr_engine.py</code>): <code>regex_extract</code>, <code>regex_match</code>, <code>cell_text</code>, <code>first_text</code>, <code>text_replace</code>, <code>upper_text</code>, <code>fold_text</code>, <code>join_text</code>, <code>int</code>, <code>str</code>, <code>num</code>, <code>len</code>, <code>sum</code>, <code>max</code>, <code>sorted</code>, <code>set</code>. Bẫy đã né: <code>\b</code> trong literal expr (chr(8)), <code>int('')</code> raise (guard bằng regex_match trước), <code>first_text</code> nhận list. <span class="ok">N/A</span></p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+    <tr><td>T-1</td><td><code>ams_use_case_route</code> 1.2.0 trong <code>packs/library-ams-intake.json</code> + mirror trials (<code>cases</code>) — derivations theo §Design (R-1..R-6)</td><td>M</td><td>—</td><td>⬜</td></tr>
+    <tr><td>T-2</td><td><code>packs/ams-w1-ticket-coordination.json</code>: s07a thêm <code>"route_keys": "${table.ams_use_case_routes}"</code>, ghim 1.2.0, version 1.100.0 (kiểm max HEAD+origin/ci lúc code); overlay authoring + <code>_comment</code> theo quy ước (R-7)</td><td>M</td><td>T-1</td><td>⬜</td></tr>
+    <tr><td>T-3</td><td>Test mới (mẫu <code>test_ams_2613_w1_routing.py</code> + <code>_pack_step_params.effective_step</code>) chạy bộ ca §Verification qua <code>derive_column</code> thật — gồm ca None/NaN và ca tie dùng kw_rules giả lập; cập nhật pin <code>use_case_code_norm</code>/version ở test cũ nếu lệch (AD-3); golden W1-01 chấm lại nếu đổi (R-8)</td><td>M</td><td>T-1, T-2</td><td>⬜</td></tr>
+    <tr><td>T-4</td><td><code>uc_preflight.py --repo . --base origin/ci --pack … --workflow wf_ams_w1_01 --w1-route-cases w1.json</code> (biến thể none/empty/exact/lower_ws/with_suffix/unknown + <code>extra_ai_codes</code> chứa <code>INC-12.01</code>, <code>INC-99.1</code>, <code>XYZ</code>, <code>SR-02.1-VAC</code>) (R-9); <code>pack_lint.py</code> = 0; <code>check_pack_versions.py --base origin/ci</code> = 0</td><td>M</td><td>T-2</td><td>⬜</td></tr>
+    <tr><td>T-5</td><td>EKS: pytest nhánh vs merge-base (danh sách đỏ ⊆ baseline); sau merge seed không <code>seeding failed</code>; E2E ticket [AI TEST] tái hiện FADS-53225 (ghi nhớ preflight chặn mã UC khác/phiên bản trong text ticket test)</td><td>M</td><td>T-3, T-4</td><td>⬜</td></tr>
+  </table><p class="muted">⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p></section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <p>Bộ ca bắt buộc (chạy <code>derive_column.execute</code> trên params hiệu lực của s07a + bảng thật của pack; <code>use_case_code</code> đi qua <code>|| ''</code> của executor và None qua pandas như input thật) — <b>đã chạy xanh trên bản prototype của spec này</b>, cần tái lập trong test pytest:</p>
+    <table>
+      <tr><th>#</th><th>Mã AI trả (<code>use_case_code</code>)</th><th>Nội dung ticket</th><th><code>use_case</code></th><th>Kỳ vọng thêm</th></tr>
+      <tr><td>1</td><td><code>INC-12.01</code></td><td>thẻ nạp + pending (FADS-53225)</td><td><code>INC-12.1</code></td><td>grp INC-12; canon trùng pick ⇒ không ghi chú lệch</td></tr>
+      <tr><td>2</td><td><code>INC-12.2</code></td><td>nội dung thẻ nạp</td><td><code>INC-12.1</code></td><td>route_note «Ticket ghi mã INC-12.2 nhưng nội dung chỉ ra INC-12.1 — theo nội dung.»</td></tr>
+      <tr><td>3</td><td><code>INC-12</code></td><td>thu hộ + shop 30298</td><td><code>INC-12.4</code></td><td><code>kw_scores</code> chỉ mục nhóm INC-12</td></tr>
+      <tr><td>4</td><td><code>INC-12</code></td><td>nội dung không khớp từ khoá nào trong nhóm</td><td><code>''</code></td><td>«đã nhận nhóm INC-12 nhưng chưa xác định được use case con»</td></tr>
+      <tr><td>5</td><td><code>SR-24.01</code></td><td>bất kỳ (kể cả không từ khoá)</td><td><code>SR-24.01</code></td><td>fallback canon; join ra wf_ams_sr_24_1</td></tr>
+      <tr><td>6</td><td><code>INC-19.01</code></td><td>bất kỳ</td><td><code>INC-19.1</code></td><td>fallback canon (khoá 1 số)</td></tr>
+      <tr><td>7</td><td><code>INC-02.2 1.3.0 E2E-1</code></td><td>bất kỳ</td><td>grp INC-02; kw nhóm quyết định, fallback <code>INC-02.2</code></td><td>note «…; mã kèm phần dư.»</td></tr>
+      <tr><td>8</td><td><code>''</code> / None / NaN</td><td>FADS-51179, FADS-51180 «thẻ nạp… đang xử lý»</td><td><code>INC-12.1</code></td><td>giữ nguyên như hiện tại</td></tr>
+      <tr><td>9</td><td><code>INC-99.1</code></td><td>bất kỳ</td><td><code>''</code></td><td>«đã nhận nhóm INC-99…»</td></tr>
+      <tr><td>10</td><td><code>inc_12.1</code> / <code>[INC-12]</code> / <code>INC 12</code></td><td>thẻ nạp pending</td><td><code>INC-12.1</code></td><td>mọi cách ghi nhóm đều nhận</td></tr>
+      <tr><td>11</td><td><code>XYZ</code> / <code>E2E-1</code> / <code>N/A</code> (không nhóm)</td><td>thẻ nạp pending</td><td><code>INC-12.1</code></td><td>note «mã không đọc được» (AD-1/OQ-1)</td></tr>
+      <tr><td>12</td><td><code>SR-02.1</code> / <code>SR-02.1-VAC</code></td><td>trung lập</td><td>đúng khoá đó</td><td>canon giữ hậu tố -VAC, không cross-match</td></tr>
+      <tr><td>13</td><td>kw_rules giả lập 2 luật cùng điểm trong nhóm</td><td><code>INC-12</code> + text khớp cả hai</td><td><code>''</code></td><td>«…(mơ hồ giữa INC-12.1 / INC-12.4 — điểm từ khoá bằng nhau)»</td></tr>
+    </table>
+    <ul>
+      <li>Mỗi ca: đúng <code>use_case</code> + <code>use_case_group</code> + <code>route_reason</code>/<code>route_note</code>; ca thành công join <code>route_keys</code>/<code>table_lookup</code> ra đúng <code>workflow_id</code>.</li>
+      <li>Mutation: gỡ lọc nhóm ⇒ ca 3 lệch (kw ngoài nhóm đổi kết quả: SR-05.1/INC-05.1 lọt vào scores); gỡ fallback ⇒ ca 5/6 mất route; gỡ «kw thắng» ⇒ ca 2 lật về INC-12.2.</li>
+      <li>Pytest EKS (<code>scripts/test-eks.sh</code>): danh sách đỏ ⊆ merge-base. Golden <code>wf_ams_w1_01.jsonl</code> đổi ⇒ chấm lại strict 1.0 / writes 0 / pii 0.</li>
+      <li>Preflight: <code>uc_preflight.py --w1-route-cases</code> — biến thể with_suffix (<code>INC-02.2 1.3.0 E2E-1</code>) giờ route được qua nhóm/fallback thay vì dừng; <code>extra_ai_codes</code> bổ sung <code>INC-12.01</code>, <code>INC-99.1</code>, <code>XYZ</code>, <code>SR-02.1-VAC</code>.</li>
+    </ul>
+  </section>
+
+  <h2>Risks &amp; Rollback</h2>
+  <section class="card">
+    <table>
+      <tr><th>Rủi ro</th><th>Đánh giá</th><th>Giảm thiểu</th></tr>
+      <tr><td>Từ khoá sai nội dung → lật mã đúng trên ticket (kw thắng mã khi mã là đúng). Vd ticket ghi <code>INC-12.2</code> nhưng mô tả lướt «thẻ nạp».</td><td>Có thật — nhưng đây là quyết định 3 của owner (theo nội dung, vì mã AMS ghi hay lệch định dạng hơn là lệch ý).</td><td><code>route_note</code> luôn nêu lại mã trên ticket cho AMS/Monitor thấy; degrade-flow không đổi.</td></tr>
+      <tr><td>Vé ghi nhóm đúng nhưng từ khoá nhóm mỏng ⇒ nhiều lượt degraded hơn 1.1.0 (trước mã nào cũng thắng).</td><td>Trung bình — mã khoá-sai trước đây cũng degraded; mã khoá-đúng vẫn route qua fallback.</td><td>Fallback canon-∈-bảng; reason rõ nhóm để AMS chọn nhanh; theo dõi log «đã nhận nhóm … nhưng chưa xác định được» sau deploy.</td></tr>
+      <tr><td>Thêm input <code>route_keys</code> và overlay merge-semantics chưa chắc (overlay mang inputs thưa).</td><td>Nhỏ.</td><td>T-2 kiểm: nếu overlay replace toàn bộ inputs ⇒ thêm <code>route_keys</code> vào overlay; pack_lint + effective_step trong test sẽ bắt lỗi thiếu input.</td></tr>
+      <tr><td>Skill version mới ảnh hưởng consumer khác của <code>ams_use_case_route</code>.</td><td>Không — W1-01 là consumer duy nhất ghim 1.1.0; W2 <code>ib_route</code> ghim 1.0.0 (giữ nguyên).</td><td>Ghim tường minh theo version; grep consumers trước khi merge.</td></tr>
+    </table>
+    <p><b>Rollback:</b> data-only — trả <code>s07a_project_key.skill_ref.version</code> về <code>1.1.0</code> (giữ nguyên bảng) hoặc revert pack về version cũ trong seed; skill 1.2.0 giữ song song 1.0.0/1.1.0 nên không cần xoá. Không migration, không đổi schema bảng.</p>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+    <tr><td>OQ-1</td><td>Chuỗi mã không nhận được nhóm (<code>XYZ</code>, <code>E2E-1</code>, <code>N/A</code>) — chấm toàn bảng + ghi chú «mã không đọc được» (AD-1, đề xuất) hay giữ degraded như 1.1.0?</td><td><b>Đóng:</b> chấm từ khoá toàn bảng + ghi chú (như AD-1)</td><td>2026-12-07</td></tr>
+    <tr><td>OQ-2</td><td>Mã có phần dư (<code>INC-02.2 1.3.0 E2E-1</code>) khi kw nhóm không chọn được: fallback dùng token đầu <code>INC-02.2</code> nếu canon ∈ bảng (đề xuất — verify: route được + note «mã kèm phần dư»), hay luôn để AMS chọn cho chắc?</td><td><b>Đóng:</b> được lấy mã đầu (vd INC-02.2) làm dự phòng, kèm ghi chú</td><td>2026-12-07</td></tr>
+    <tr><td>OQ-3</td><td>Nhóm nhận được nhưng kw hoà điểm trong nhóm: route_reason kèm «(mơ hồ giữa A / B — điểm từ khoá bằng nhau)» sau câu chuẩn (đề xuất — đã verify), hay chỉ câu chuẩn?</td><td><b>Đóng:</b> lý do có «mơ hồ giữa A / B»</td><td>2026-12-07</td></tr>
+    <tr><td>OQ-4</td><td>Block W2 <code>ib_route</code> (INC-15.1) đang ghim skill 1.0.0 (mã thắng tuyệt đối — cùng lỗi này) — có cần ticket theo dõi nâng W2 lên hành vi mới không?</td><td><b>Đóng:</b> mở việc riêng, không làm trong spec này</td><td>2026-12-07</td></tr>
+    <tr><td>OQ-5</td><td>Version W1-01 dự kiến 1.100.0 (origin/ci đang 1.99.0, task nói 1.97.0 — đã cũ): nếu lúc code ci đã qua 1.99.x thì lấy bản tiếp theo &gt; max — owner đồng ý cách đánh số này?</td><td><b>Đóng:</b> W1-01 1.100.0 như spec</td><td>2026-12-07</td></tr>
+  </table></section>
+
+  <h2>References</h2>
+  <section class="card"><ul>
+    <li>Sự cố: FADS-53225 (W1-01 1.97.0 CI); rà soát <code>~/Workspaces/work/agentos/docs/W1-01-ra-soat-tu-khoa-07-12/</code> (<code>score.py</code> mô phỏng luật; <code>ticket-mau-cham.csv</code>; <code>cum-tu-khoa-sheet.csv</code>; <code>de-xuat-sua-ticket-mau.csv</code>).</li>
+    <li>Quyết định owner item 135 (2026-12-07) — 6 mục trong §Context.</li>
+    <li>Spec liên quan: <code>ams-w1-monitor-label-uc-classify</code> (#2411–#2415 — gốc <code>use_case_code_norm</code>, none_of, gấp dấu), <code>ams-w1-monitor-gate-no-route</code> (#2357), <code>ams-sr-24-01</code> (khoá <code>SR-24.01</code>), <code>ams-w1-intake-skills</code>, <code>ams-sr-data-export</code> (#2613 — khuôn test route).</li>
+    <li>Code: <code>packs/library-ams-intake.json</code> (ams_use_case_route 1.0.0/1.1.0), <code>packs/ams-w1-ticket-coordination.json</code> (s07a/s07b; ci = 1.99.0), <code>packs/trials/library-ams-intake.json</code> (cases), <code>packs/authoring/ams-w1-ticket-coordination.json</code> (overlay), <code>services/runtime/operations/derive_column.py</code>, <code>services/runtime/specs/expr_engine.py</code> + <code>expr_text.py</code>, <code>services/tests/_pack_step_params.py</code> (effective_step), <code>scripts/check_pack_versions.py</code>, <code>~/.claude/skills/ams-usecase-aegis/scripts/uc_preflight.py</code> (--w1-route-cases).</li>
+  </ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card"><h3>Pass 1 — 2026-12-07</h3><p><b>APPROVED.</b> Owner duyệt spec + đóng OQ-1..OQ-5 (quyết định trong bảng §Open Questions). Biểu thức §Design đã chạy thử trên <code>derive_column</code> thật (prototype ngoài repo): 22 ca chính + 8 ca edge (tie, -VAC, phần dư, mã lạ) đúng kỳ vọng.</p></section>
+</div>
+</body>
+</html>

@@ -46,8 +46,10 @@ CHECK = "ams_ticket_required_check"
 #: #2357 (spec ams-w1-monitor-gate-no-route): 1.2.0 — applies = has a project_key;
 #: #2412 / #2413 (spec ams-w1-monitor-label-uc-classify): fields_plan 1.3.0 (assignee from the
 #: Monitor without a route), use_case_route 1.1.0 (none_of, no-diacritics match, code norm)
+#: #2618 (spec ams-w1-01-group-route): use_case_route 1.2.0 — group from the ticket code first,
+#: keywords score only inside the group (code is the fallback via route_keys, table canon)
 VERSION = {"ams_ticket_fields_plan": "1.3.0",
-           "ams_use_case_route": "1.1.0",
+           "ams_use_case_route": "1.2.0",
            # #2333 (D-B): + source media_attachment (image OR clip)
            # #2613: + source template_attachment / + extract field export_rule
            "ams_ticket_required_check": "1.3.0",
@@ -62,7 +64,8 @@ PARAMETERS = {"ams_requester_version": ["mode", "evidence_file_pattern"]}
 #: the block ams_ticket_intake: fields plan 1.1.0 and route 1.0.0 — their chatbot branch always
 #: has a route, #2357 AD-1); fields plan 1.2.0 is kept for the #2357 / #2412 comparison tests.
 KEPT = {("ams_ticket_fields_plan", "1.1.0"), ("ams_ticket_fields_plan", "1.2.0"),
-        ("ams_use_case_route", "1.0.0"), ("ams_requester_ask_text", "1.0.0"),
+        ("ams_use_case_route", "1.0.0"), ("ams_use_case_route", "1.1.0"),
+        ("ams_requester_ask_text", "1.0.0"),
         # #2613: W2, its fragments and the intake block still pin these (W1-01 1.87.0 moved, T-5)
         ("ams_ticket_required_check", "1.2.0"), ("ams_use_case_detect", "1.0.0")}
 #: Operation count per skill: one job each (P1.2). #2403: the required check is still ONE job
