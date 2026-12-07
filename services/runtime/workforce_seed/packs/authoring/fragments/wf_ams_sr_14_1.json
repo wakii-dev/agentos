@@ -6,7 +6,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_14_1",
-    "version": "2.0.0",
+    "version": "2.0.1",
     "status": "published",
     "domain": "ams",
     "name": "SR-14.1 - Hỗ trợ check lịch hẹn tiêm",
@@ -430,7 +430,6 @@
         }
       ],
       "mcp_server_strategies": {
-        "jira-requester-read": "skill_owner_secret",
         "vac-person-lookup": "item_actor_sso",
         "vac-injection-history-read": "item_actor_sso"
       },
