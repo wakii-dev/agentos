@@ -68,7 +68,7 @@ pipeline {
            description: 'Branch to build and ship (default `main`). The pipeline steps come from the branch set in the job; the sources and scripts come from this one.')
     string(name: 'COWORK_RELEASE_DRY_RUN', defaultValue: '1',
            description: '1 (default until the first verified release) = stages 1-2 for real (signed .ipa archived); stage 3 is only a plan (cowork-appcenter.sh --plan), nothing uploaded. Set 0 on purpose to upload.')
-    string(name: 'COWORK_APPCENTER_URL', defaultValue: 'http://uat-app-center-be.lc.frt.local',
+    string(name: 'COWORK_APPCENTER_URL', defaultValue: 'http://app-center-be.lc.frt.local',
            description: 'Base URL of the App Center (http:// or https://), same as the mobile job (B 2026-11-25, exception to P7).')
     string(name: 'COWORK_APPCENTER_OS_ID', defaultValue: '3a0c36d0-c221-de12-22eb-f72fd2a35742',
            description: 'OsId of iOS in the App Center (the value the mobile job uses).')

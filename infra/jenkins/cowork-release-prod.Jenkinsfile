@@ -77,7 +77,7 @@ pipeline {
            description: 'rollback: version already published on the prod feed.')
     string(name: 'COWORK_FIRST_RELEASE', defaultValue: '0',
            description: '1 = the prod feed is EMPTY (no latest.json yet). Check it really is empty before a real run.')
-    string(name: 'COWORK_APPCENTER_URL', defaultValue: 'http://uat-app-center-be.lc.frt.local',
+    string(name: 'COWORK_APPCENTER_URL', defaultValue: 'http://app-center-be.lc.frt.local',
            description: 'Base URL of the App Center (http:// or https://). Default shared with the ci job (B 2026-11-25, exception to P7).')
     string(name: 'COWORK_APPCENTER_OS_ID', defaultValue: '3a2519ba-72a9-fc3e-a3b9-4afb5b4dc62f',
            description: 'OsId of macOS in the App Center.')
