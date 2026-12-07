@@ -1,10 +1,11 @@
 """#2462 T-9: shape of the Windows Jenkinsfiles Windows-cowork-release-{ci,prod} (spec cowork-app-builds R-6, §Design 7b).
 
 Read as text, no Jenkins needed (same helpers as test_cowork_release_jenkinsfile.py). Each test pins one rule, for both
-channels: the one Mac agent (cross-build, no Windows agent); the token PIN of the channel as the only secret, only in
-the build stage, with cleanup; App Center only (no S3 feed, no updater key, no version gate); the channel's AppId fixed
-and the Windows OsId as default; an unsigned build check never reaches App Center; the job-name guards that keep the
-six release files apart (the Windows names end like the macOS ones).
+channels: the one Mac agent (cross-build, no Windows agent); the token PIN bound only in the build stage, with
+cleanup; the channel's AppId fixed and the Windows OsId as default; an unsigned build check never reaches App Center
+or the feed; the job-name guards that keep the six release files apart (the Windows names end like the macOS ones).
+The ci job also has the macOS ci job's optional `s3-feed` target (B 2026-12-07: the installed app checks that feed);
+prod is App Center only.
 """
 from __future__ import annotations
 
@@ -22,10 +23,16 @@ J = ROOT / "infra/jenkins"
 WINDOWS_OS_ID = "3a0c6032-11d0-91ac-5649-a15ea6c61b05"
 CHANNELS = {
     "ci": {"file": J / "cowork-release-ci-windows.Jenkinsfile", "job": "Windows-cowork-release-ci", "branch": "ci",
-           "app_id": "3a2519c9-0ff2-5a27-3e5d-5dcce22dd304", "pin": "cowork-windows-token-pin-ci"},
+           "app_id": "3a2519c9-0ff2-5a27-3e5d-5dcce22dd304", "pin": "cowork-windows-token-pin-ci",
+           "build": "3 · build Windows", "appcenter": "4 · App Center",
+           "stage_names": ["0 · source", "1 · checks", "2 · version gate", "3 · build Windows", "4 · App Center",
+                           "4 · kiểm khô (dry-run)", "4 · ký updater + publish", "5 · smoke"]},
     "prod": {"file": J / "cowork-release-prod-windows.Jenkinsfile", "job": "Windows-cowork-release-prod",
-             "branch": "main", "app_id": "3a2519c8-1eee-63f2-8889-cfd0dbfcae89", "pin": "cowork-windows-token-pin-ci"},
+             "branch": "main", "app_id": "3a2519c8-1eee-63f2-8889-cfd0dbfcae89", "pin": "cowork-windows-token-pin-ci",
+             "build": "2 · build Windows", "appcenter": "3 · App Center",
+             "stage_names": ["0 · source", "1 · checks", "2 · build Windows", "3 · App Center"]},
 }
+FEED_CREDENTIALS = ("cowork-s3-release-nonprod", "cowork-updater-key-ci", "cowork-updater-key-password-ci")
 
 
 @pytest.fixture(scope="module", params=list(CHANNELS))
@@ -39,33 +46,64 @@ def ch(request) -> dict:
 
 def test_stages_and_the_one_mac_agent(ch):
     code = ch["code"]
-    assert list(ch["stages"]) == ["0 · source", "1 · checks", "2 · build Windows", "3 · App Center"]
+    assert list(ch["stages"]) == ch["stage_names"]
     assert re.search(r"def\s+MACOS_AGENT\s*=\s*'MacStudio-iOS-Agent'", code)
     assert len(re.findall(r"\bagent\b", code)) == 1 and "agent none" not in code and "stash" not in code
     assert "disableConcurrentBuilds()" in code and "daysToKeepStr: '30'" in code
 
 
-def test_the_channel_pin_is_the_only_secret_and_only_in_the_build_stage(ch):
-    # Red if the PIN is bound outside the build stage, or another credential appears.
-    code, build = ch["code"], _stage(ch["stages"], "2 · build Windows")
+def test_the_token_pin_is_bound_only_in_the_build_stage(ch):
+    # Red if the PIN is bound outside the build stage.
+    code, build = ch["code"], _stage(ch["stages"], ch["build"])
     assert re.search(r"def\s+PIN_CREDENTIAL_ID\s*=\s*'%s'" % ch["pin"], code)
     assert "cowork-windows-token-pin-prod" not in code, "one PIN, one credential for both jobs (B 2026-12-07)"
-    assert code.count("withCredentials") == 1 and len(re.findall(r"credentialsId:\s*(?!\s|it\.)", code)) == 1
+    assert code.count("PIN_CREDENTIAL_ID") == 2, "declared once, bound once"
     assert "withCredentials([string(credentialsId: PIN_CREDENTIAL_ID, variable: 'COWORK_WINDOWS_TOKEN_PIN')])" in build
     assert f"sh 'bash scripts/ci/cowork-windows-build.sh --channel {ch['name']}'" in build
     assert f"sh 'bash scripts/ci/cowork-windows-build.sh --channel {ch['name']} --unsigned'" in build
     assert "sh 'bash scripts/ci/cowork-windows-build.sh --cleanup'" in _block_after(build, build.index("always"))
     assert "out/*-x64-setup.exe, out/*-x64-setup.exe.manifest.json" in build
+    for cred in FEED_CREDENTIALS:
+        assert cred not in build, cred
 
 
-def test_app_center_only_no_feed_no_updater_key(ch):
+def test_prod_is_app_center_only():
+    code = _strip_comments(CHANNELS["prod"]["file"].read_text(encoding="utf-8"))
+    assert code.count("withCredentials") == 1 and len(re.findall(r"credentialsId:\s*(?!\s|it\.)", code)) == 1
     for word in ("cowork-publish.sh", "s3-feed", "TAURI_SIGNING_PRIVATE_KEY", "cowork-updater-key", "cowork-s3-release",
                  "AWS_", "withVault", "COWORK_FIRST_RELEASE", "COWORK_RELEASE_MODE", "rollback", "set -x"):
-        assert word not in ch["code"], word
+        assert word not in code, word
+
+
+def test_ci_feed_target_like_the_macos_ci_job(ch):
+    # B 2026-12-07: the ci job also publishes the updater feed the installed app checks, like the macOS ci job.
+    if ch["name"] != "ci":
+        pytest.skip("prod is App Center only")
+    code, st = ch["code"], ch["stages"]
+    assert "choice(name: 'COWORK_RELEASE_TARGET', choices: ['appcenter', 's3-feed']" in code, "appcenter is the default"
+    assert "choices: ['publish', 'rollback']" in code, "no bridge: the windows feed has no old key"
+    # Each feed stage runs only for s3-feed; the App Center stage only for appcenter (red if a `when` loses it).
+    for name in ("2 · version gate", "4 · kiểm khô (dry-run)", "4 · ký updater + publish", "5 · smoke"):
+        when = _block_after(st[name], st[name].index("when"))
+        assert "params.COWORK_RELEASE_TARGET == 's3-feed'" in when, name
+    assert "params.COWORK_RELEASE_TARGET == 'appcenter'" in _block_after(st["4 · App Center"], 0)
+    # An unsigned build check reaches neither App Center nor the feed.
+    for name in ("4 · App Center", "4 · kiểm khô (dry-run)", "4 · ký updater + publish", "5 · smoke"):
+        assert "params.COWORK_WINDOWS_SIGN != '0'" in _block_after(st[name], st[name].index("when")), name
+    # The feed credentials exist only in the publish stage, after the tools check; gate/dry-run/smoke bind nothing.
+    pub = st["4 · ký updater + publish"]
+    for cred in FEED_CREDENTIALS:
+        assert cred in pub and code.count(cred) == 1, cred
+    assert pub.index("cowork-tools.sh") < pub.index("withCredentials")
+    assert code.count("withCredentials") == 2
+    for name in ("2 · version gate", "4 · kiểm khô (dry-run)", "5 · smoke"):
+        assert "withCredentials" not in st[name] and "cowork-publish.sh" in st[name] and " windows ci" in st[name], name
+    assert "cowork-publish.sh windows ci" in pub and "set -x" not in code and "withVault" not in code
+    assert "appcenter_mode_unsupported" in code, "rollback exists only for the feed"
 
 
 def test_app_center_stage_uses_the_channel_app_and_skips_an_unsigned_build(ch):
-    st = _stage(ch["stages"], "3 · App Center")
+    st = _stage(ch["stages"], ch["appcenter"])
     assert "'COWORK_APPCENTER_ARTIFACT=windows'" in st
     assert f"'COWORK_APPCENTER_APP_ID={ch['app_id']}'" in st
     other = next(c["app_id"] for n, c in CHANNELS.items() if n != ch["name"])
@@ -91,8 +129,9 @@ def test_parameters_and_defaults(ch):
 
 def test_every_stage_after_source_checks_branch_and_job(ch):
     assert f"endsWith('{ch['job']}')" in ch["code"] and "release_job_mismatch" in ch["code"]
-    for name in ("1 · checks", "2 · build Windows", "3 · App Center"):
-        assert "assertReleaseBranch()" in ch["stages"][name], name
+    for name in ch["stage_names"][1:]:
+        if name != "5 · smoke":  # smoke reads the public feed only
+            assert "assertReleaseBranch()" in ch["stages"][name], name
 
 
 def _accepts(code: str, job_name: str) -> bool:

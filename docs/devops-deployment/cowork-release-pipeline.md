@@ -310,7 +310,7 @@ OQ-15 đã chốt (không dùng agent Linux, B 2026-11-20; đường Vault khôn
 # C. Windows, kênh `ci` và `prod`: job Jenkins `Windows-cowork-release-ci` / `Windows-cowork-release-prod` (build chéo trên Mac, App Center)
 
 Spec `docs/specs/cowork-app-builds.html` R-6, T-5, T-9, §Design 7, 7b · #2462 · `scripts/ci/cowork-windows-build.sh` · `scripts/ci/cowork-appcenter.sh`.
-Hai job riêng, cùng khuôn với job iOS (mục A14): **chỉ App Center**, không feed S3, không khoá updater, không version gate (B 2026-12-07). Không có agent Windows: mọi stage chạy trên `MacStudio-iOS-Agent`. Job macOS không đổi, trừ việc hai file macOS từ chối chạy dưới tên job Windows.
+Hai job riêng. Job **ci** có hai target như job macOS ci (mục A12): `appcenter` (mặc định) và `s3-feed` tùy chọn để publish feed cập nhật `windows-x86_64` mà app đã cài kiểm khi mở (B 2026-12-07: thiếu feed thì app báo đỏ "Không kiểm tra được bản cập nhật"). Job **prod** chỉ App Center, như job iOS (mục A14). Không có agent Windows: mọi stage chạy trên `MacStudio-iOS-Agent`. Job macOS không đổi, trừ việc hai file macOS từ chối chạy dưới tên job Windows.
 
 | Job (thư mục `AgentOS`) | File | Nhánh mặc định | Kênh build | App Center AppId | PIN credential |
 |---|---|---|---|---|---|
@@ -325,8 +325,11 @@ Tên job phải kết thúc đúng như cột Job: mỗi file từ chối job c�
 |---|---|---|---|
 | 0 | source | checkout `COWORK_RELEASE_BRANCH`, kiểm tên job | — |
 | 1 | checks | `scripts/ci/cowork-tauri-checks.sh` (như job macOS) | — |
-| 2 | build Windows | `cowork-windows-build.sh --channel ci\|prod`: `tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis`; Tauri gọi `--sign-file` cho 8 file PE (`cowork.exe`, 5 DLL plugin NSIS, uninstaller, setup) → jsign qua PKCS#11 của token; kiểm bằng `osslsigncode verify` bộ cài + `cowork.exe`/`uninstall.exe` giải nén từ bộ cài bằng `7zz` — chuỗi GlobalSign tải lúc chạy từ URL AIA và ghim SHA-256 trong script, phải có timestamp RFC 3161; ghi `out/rai-cowork-<v>-x64-setup.exe` + manifest (`channel`, `commit`, `sha256`, `authenticode.status`, `build_number` = `BUILD_NUMBER`). `COWORK_WINDOWS_SIGN=0` ⇒ `--unsigned` (build kiểm, không PIN) | `cowork-windows-token-pin-ci` (Secret text, chung cho ci và prod) — **chỉ stage này** |
-| 3 | App Center | `cowork-appcenter.sh` với `COWORK_APPCENTER_ARTIFACT=windows`: 4 lời gọi như mục A12 (`Content-Type: application/octet-stream`). Dry-run chỉ `--plan`. Bỏ qua khi `COWORK_WINDOWS_SIGN=0` | — |
+| 2 | version gate (chỉ ci, `s3-feed`) | `cowork-publish.sh --gate windows ci`; exit 3 = version đã có trên feed ⇒ publish và smoke bỏ qua | — |
+| 3 (ci) / 2 (prod) | build Windows | `cowork-windows-build.sh --channel ci\|prod`: `tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis`; Tauri gọi `--sign-file` cho 8 file PE (`cowork.exe`, 5 DLL plugin NSIS, uninstaller, setup) → jsign qua PKCS#11 của token; kiểm bằng `osslsigncode verify` bộ cài + `cowork.exe`/`uninstall.exe` giải nén từ bộ cài bằng `7zz` — chuỗi GlobalSign tải lúc chạy từ URL AIA và ghim SHA-256 trong script, phải có timestamp RFC 3161; ghi `out/rai-cowork-<v>-x64-setup.exe` + manifest (`channel`, `commit`, `sha256`, `authenticode.status`, `build_number` = `BUILD_NUMBER`). `COWORK_WINDOWS_SIGN=0` ⇒ `--unsigned` (build kiểm, không PIN) | `cowork-windows-token-pin-ci` (Secret text, chung cho ci và prod) — **chỉ stage này** |
+| 4 (ci) / 3 (prod) | App Center (target `appcenter`) | `cowork-appcenter.sh` với `COWORK_APPCENTER_ARTIFACT=windows`: 4 lời gọi như mục A12 (`Content-Type: application/octet-stream`). Dry-run chỉ `--plan`. Bỏ qua khi `COWORK_WINDOWS_SIGN=0` | — |
+| 4 (ci) | kiểm khô / ký updater + publish (target `s3-feed`) | `cowork-publish.sh [--dry-run] windows ci` → `cowork-release.sh --windows-release-artifact` (manifest = bytes, commit = HEAD, Authenticode Valid, ký minisign khoá ci) → `feed-upload.sh --platform windows-x86_64`: setup.exe → `windows-x86_64/releases/<v>.json` → `windows-x86_64/latest.json` | `cowork-s3-release-nonprod`, `cowork-updater-key-ci`, `cowork-updater-key-password-ci` (chung với job macOS ci), **chỉ stage publish** |
+| 5 (ci) | smoke (target `s3-feed`) | `cowork-publish.sh --smoke windows ci` | — |
 
 Artifact của build: `out/rai-cowork-<v>-x64-setup.exe`, `<same>.manifest.json`, `out/appcenter-evidence.json`. Người dùng tải bản cài từ App Center như app mobile/macOS; cũng lấy được ở mục Build Artifacts của build Jenkins.
 
@@ -335,6 +338,9 @@ Artifact của build: `out/rai-cowork-<v>-x64-setup.exe`, `<same>.manifest.json`
 | `COWORK_RELEASE_BRANCH` | `ci` (job ci) / `main` (job prod) | |
 | `COWORK_RELEASE_DRY_RUN` | `1` | chỉ `0` mới đăng lên App Center; stage build vẫn chạy thật và archive bộ cài |
 | `COWORK_WINDOWS_SIGN` | `1` | `0` = build kiểm chưa ký, không bao giờ tới App Center |
+| `COWORK_RELEASE_TARGET` (chỉ ci) | `appcenter` | `s3-feed` = publish feed cập nhật trong app |
+| `COWORK_FIRST_RELEASE` (chỉ ci) | `0` | `1` cho lần publish feed thật đầu tiên (feed `windows-x86_64` đang rỗng) |
+| `COWORK_RELEASE_MODE` / `COWORK_ROLLBACK_TO` (chỉ ci) | `publish` / rỗng | `rollback` trỏ `latest.json` về bản cũ; chỉ với `s3-feed` |
 | `COWORK_APPCENTER_URL` | `http://app-center-be.lc.frt.local` | như job macOS/iOS (OQ-28) |
 | `COWORK_APPCENTER_OS_ID` | `3a0c6032-11d0-91ac-5649-a15ea6c61b05` | OsId Windows (B 2026-12-07) |
 | `COWORK_RELEASE_NOTES` | rỗng | |
@@ -350,7 +356,7 @@ Biến môi trường job: `COWORK_WINDOWS_CERT_LABEL` (nhãn PKCS#11 của ch�
 
 1. Cắm cố định USB token SafeNet (nhãn `FRT`) vào Mac Studio; cài **SafeNet Authentication Client for macOS** (có `/usr/local/lib/libeTPkcs11.dylib`, bản universal arm64).
 2. Cho user chạy Jenkins: `brew install nsis llvm lld jsign osslsigncode opensc sevenzip`, `rustup target add x86_64-pc-windows-msvc`, `cargo install --locked cargo-xwin` (Rust/cargo của `~/cowork-tools`). Lần build đầu `cargo-xwin` tải bộ CRT + Windows SDK của Microsoft về cache (cần internet).
-3. Credential `cowork-windows-token-pin-ci` (Secret text, đã có, ITBU-13154): cho cả job prod dùng được. Không cần credential S3 hay khoá updater.
+3. Credential `cowork-windows-token-pin-ci` (Secret text, đã có, ITBU-13154): cho cả job prod dùng được. Target `s3-feed` của job ci dùng thêm `cowork-s3-release-nonprod`, `cowork-updater-key-ci`, `cowork-updater-key-password-ci` (đã có, job macOS ci đang dùng): cho job Windows ci dùng được.
 4. Kiểm: `pkcs11-tool --module /usr/local/lib/libeTPkcs11.dylib -L` thấy token; chạy job với `COWORK_WINDOWS_SIGN=0` (build kiểm) rồi `1` + `COWORK_RELEASE_DRY_RUN=1` (ký thật, App Center chỉ `--plan`).
 
 ## C3. Mã lỗi
@@ -372,7 +378,7 @@ Biến môi trường job: `COWORK_WINDOWS_CERT_LABEL` (nhãn PKCS#11 của ch�
 
 - Build chéo là tính năng **thử nghiệm** của Tauri: bản đầu tiên của mỗi thay đổi lớn phải được cài thử trên một máy Windows thật (cài, mở, SSO, extension, gỡ) trước khi đăng thật.
 - App Center có nhận `.exe` không (link pre-signed theo loại file): biết ở lần đăng thật đầu tiên; lỗi 403 ở lời gọi 2 ⇒ hỏi chủ App Center loại `Content-Type` họ ký.
-- Feed S3 Windows (`cowork-publish.sh windows`, `cowork-release.sh --windows-release-artifact`) vẫn còn trong code nhưng không job nào gọi; app vẫn nhúng endpoint updater S3 như macOS.
+- Feed S3 Windows chỉ được publish khi chạy job ci với `COWORK_RELEASE_TARGET=s3-feed`. Như macOS, feed không tự đi theo App Center: bản trên feed là bản của lần `s3-feed` gần nhất (OQ-26 của spec `cowork-release-pipeline`).
 - Thử nghiệm 2026-12-02/03 trên MacBook: build chưa ký cài chạy được trên Windows (B); ký thật bằng token: 8 PE ký, bộ cài + `cowork.exe` + `uninstall.exe` kiểm `Signature verification: ok`, timestamp GlobalSign + CRL ok. Job thật: build #1 (2026-12-07) checks + gate xanh, đỏ ở bind credential (tên `-ci`, MR !1112).
 
 ---
