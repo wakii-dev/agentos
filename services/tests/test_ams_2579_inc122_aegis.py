@@ -332,7 +332,9 @@ def test_dropping_the_evidence_files_turns_the_golden_red(tmp_path, monkeypatch)
 # s02e → s04c on the shared fake engine; the golden cases are c122_*short_code*.
 
 SHORT_CASES = {"c122_ict5_short_code_pim_list": "ict5", "c122_ict5_short_code_waiver": "ict5",
+               "c122_ict5_short_code_8_pim_list": "ict5",
                "c122_need_info_short_code_other_tail": "need_info",
+               "c122_need_info_short_code_8_other_tail": "need_info",
                "c122_need_info_short_code_mid_digits": "need_info",
                "c122_need_info_short_code_no_label": "need_info",
                "c122_need_info_short_code_two_codes": "need_info"}
@@ -369,12 +371,15 @@ def _mutate_images(old: str, new: str) -> dict:
 
 @pytest.mark.parametrize("old, new, flipped", [
     # 1.0.0: only the whole code ⇒ the PIM list image never counts
-    ("else sk[0] if len(sk) == 1 and fold_text(lv) in col['pending_labels'] else ''", "else ''",
+    ("else sk[0] if len(sk) == 1 and fold_text(lv) in col['pending_labels'] "
+     "else cit[0] if len(cit) == 1 else ''", "else ''",
      "c122_ict5_short_code_pim_list"),
     # a tail shared by two ticket codes would count
-    ("len(sk) == 1 and", "len(sk) >= 1 and", "c122_need_info_short_code_two_codes"),
-    # without the pending label any 7-character tail would count
-    (" and fold_text(lv) in col['pending_labels'] else ''", " else ''",
+    ("sk[0] if len(sk) == 1 and", "sk[0] if len(sk) >= 1 and",
+     "c122_need_info_short_code_two_codes"),
+    # without the pending label any 7-or-8-character tail would count
+    ("sk[0] if len(sk) == 1 and fold_text(lv) in col['pending_labels'] else cit[0]",
+     "sk[0] if len(sk) == 1 else cit[0]",
      "c122_need_info_short_code_no_label"),
     # any 7 characters of the code instead of its tail
     ("k[-7:] == cn", "cn in k", "c122_need_info_short_code_mid_digits"),
@@ -384,8 +389,8 @@ def test_each_short_code_guard_is_load_bearing(tmp_path, monkeypatch, old, new, 
     assert got[flipped] != SHORT_CASES[flipped], got
 
 def test_the_short_code_mutation_turns_the_full_golden_red(tmp_path, monkeypatch):
-    pack = _mutate_images("else sk[0] if len(sk) == 1 and fold_text(lv) in col['pending_labels'] else ''",
-                          "else ''")
+    pack = _mutate_images("else sk[0] if len(sk) == 1 and fold_text(lv) in col['pending_labels'] "
+                          "else cit[0] if len(cit) == 1 else ''", "else ''")
     code_, _, _ = _run(tmp_path, monkeypatch, pack=pack)
     assert code_ == 1
 
@@ -425,7 +430,12 @@ def test_the_short_code_needs_a_pending_label_on_the_image(label, ok):
 def test_the_short_code_is_case_and_space_tolerant_but_exact_in_length():
     full = code("1220001")
     assert _s02e(" " + full[-7:].lower() + " ", "Đang xử lý", f"Đang xử lý {full[-7:]}", [full])["code_ok"]
-    assert not _s02e(full[-8:], "Đang xử lý", f"Đang xử lý {full[-8:]}", [full])["code_ok"]
+    # #2782 (1.3.5): the PIM web screen shows 8 characters — the real 8-char tail counts
+    got = _s02e(full[-8:], "Đang xử lý", f"Đang xử lý {full[-8:]}", [full])
+    assert got["code_ok"] and got["code_match"] == "short8"
+    # but only the tail, not any 8 characters, and not other lengths
+    assert not _s02e("XBCDEFGH", "Đang xử lý", "Đang xử lý XBCDEFGH", [full])["code_ok"]
+    assert not _s02e(full[-9:], "Đang xử lý", f"Đang xử lý {full[-9:]}", [full])["code_ok"]
     assert not _s02e(full[-6:], "Đang xử lý", f"Đang xử lý {full[-6:]}", [full])["code_ok"]
 
 # ── R-9: ticket_note ≤ 3 900 through W1-02's real s02e_transform ────────────────────────────
@@ -508,7 +518,7 @@ def test_w1_routes_inc122_and_inc124_to_the_same_workflow():
 
 def test_every_pim_read_acts_as_the_tickets_monitor_and_reads_only():
     wf = _wf()
-    assert wf["version"] == "1.3.4" and wf["status"] == "published"
+    assert wf["version"] == "1.3.5" and wf["status"] == "published"
     assert wf["definition"]["mcp_server_strategies"] == {
         "ict-pis-portal-read": "item_actor_sso", "jira-files": "skill_owner_secret",
         "jira-requester-read": "skill_owner_secret"}
