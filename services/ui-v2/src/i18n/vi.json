@@ -10472,7 +10472,7 @@
     "description": "Nhãn ô chọn tệp"
   },
   "kb.faq-import-dialog.format": {
-    "defaultMessage": "Cột: Câu hỏi*, Đáp án*, Mục nguồn, Cách hỏi khác. Để trống Mục nguồn thì đáp án được kiểm với toàn văn bản. Tối đa 300 dòng, 2 MiB.",
+    "defaultMessage": "Cột: Câu hỏi*, Đáp án*, Mục nguồn, Cách hỏi khác. Để trống Mục nguồn thì đáp án được kiểm với toàn văn bản. Tối đa 300 dòng, 2 MB.",
     "description": "Hướng dẫn định dạng tệp"
   },
   "kb.faq-import-dialog.importing": {

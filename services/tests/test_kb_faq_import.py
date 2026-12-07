@@ -391,6 +391,24 @@ def test_an_oversize_file_is_the_import_file_error(seeded):
     res = _import(_client(AUTHOR), seeded["document_id"], b"x" * (MAX_IMPORT_BYTES + 1))
     assert res.status_code == 422, res.text
     assert _error(res) == "FAQ_IMPORT_FILE_INVALID"
+    # Review MR !1090 lượt 3: the bounded read's 413 path names the limit in MB (the ONE
+    # formatter, `_upload_read.size_text`) plus what to do — never a byte count.
+    message = res.json()["detail"]["message_vi"]
+    assert "vượt giới hạn 2 MB" in message and "tách thành nhiều tệp nhỏ hơn" in message
+    assert "byte" not in message and str(MAX_IMPORT_BYTES) not in message
+
+
+def test_the_parse_path_names_file_size_and_limit_in_mb():
+    """Review MR !1090 lượt 3, the `parse_file` path (bytes already read): the file's
+    size rounded UP, the limit DOWN, through `size_text` — "2,1 MB" over "2 MB"."""
+    from services.api._kb_faq_import import MAX_IMPORT_BYTES, ImportFileError, parse_file
+
+    with pytest.raises(ImportFileError) as exc:
+        parse_file(b"x" * (MAX_IMPORT_BYTES + 1), "faq.csv")
+    text = str(exc.value)
+    assert text.startswith("tệp 2,1 MB vượt giới hạn 2 MB"), text
+    assert "tách thành nhiều tệp nhỏ hơn hoặc thử lại với tệp khác" in text
+    assert "byte" not in text and str(MAX_IMPORT_BYTES) not in text
 
 
 def _blank_then_data(blank: int, rows: int) -> bytes:

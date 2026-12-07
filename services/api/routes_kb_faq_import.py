@@ -85,8 +85,8 @@ async def import_faq(
     except HTTPException as exc:   # 413 FILE_TOO_LARGE ⇒ the import's ONE file error
         if exc.status_code != 413:
             raise
-        raise _file_invalid(ImportFileError(
-            f"tệp vượt giới hạn {importer.MAX_IMPORT_BYTES} byte")) from exc
+        # The bounded read stops at the limit: the file's own size is unknown here.
+        raise _file_invalid(ImportFileError(importer.too_large_text())) from exc
     try:
         name = importer.safe_name(file.filename)  # sanitized: basename only (§6.5)
     except ImportFileError as exc:

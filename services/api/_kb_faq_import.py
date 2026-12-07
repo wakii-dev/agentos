@@ -177,6 +177,18 @@ def _table(data: bytes, suffix: str) -> tuple[dict[str, int], list[tuple[int, li
                    for i, rec in enumerate(frame.itertuples(index=False))]
 
 
+def too_large_text(size: int | None = None) -> str:
+    """The over-size reason a person reads (shown verbatim in ``message_vi``): sizes in
+    MB through ``_upload_read.size_text`` — the ONE size formatter (MR !1089); the file
+    size rounded up, the limit down — plus what to do, as the document upload says it.
+    ``size`` is unknown when the bounded read stopped at the limit (only the limit)."""
+    from ._upload_read import size_text
+
+    head = (f"tệp {size_text(size, up=True)} vượt giới hạn {size_text(MAX_IMPORT_BYTES)}"
+            if size is not None else f"tệp vượt giới hạn {size_text(MAX_IMPORT_BYTES)}")
+    return f"{head} — vui lòng tách thành nhiều tệp nhỏ hơn hoặc thử lại với tệp khác"
+
+
 def parse_file(data: bytes, filename: str) -> list[_Item]:
     """The file's data lines as items (blank lines ignored). Raises
     :class:`ImportFileError` for the file as a whole: type, size, unreadable, missing
@@ -188,7 +200,7 @@ def parse_file(data: bytes, filename: str) -> list[_Item]:
     if not data:
         raise ImportFileError("tệp rỗng")
     if len(data) > MAX_IMPORT_BYTES:
-        raise ImportFileError(f"tệp {len(data)} byte vượt giới hạn {MAX_IMPORT_BYTES} byte")
+        raise ImportFileError(too_large_text(len(data)))
     found, lines = _table(data, suffix)
 
     def at(cells: list[str], name: str) -> str:
@@ -427,6 +439,7 @@ def template_xlsx() -> bytes:
 __all__ = [
     "ACTION_ERROR", "ACTION_NEW", "ACTION_SKIP", "ALLOWED_SUFFIXES", "COLUMN_ALIASES",
     "ImportFileError", "MAX_IMPORT_BYTES", "MAX_IMPORT_ROWS", "NothingToApplyError",
+    "too_large_text",
     "REASONS", "RowRefusedError", "TEMPLATE_HEADERS", "apply_plan", "build_plan",
     "columns_of", "parse_file", "safe_name", "summarize", "template_xlsx",
 ]

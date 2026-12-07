@@ -35,7 +35,7 @@ const MSG = defineMessages({
   template: { id: "kb.faq-import-dialog.template", defaultMessage: "Tải tệp mẫu", description: "Nút tải tệp Excel mẫu" },
   templateError: { id: "kb.faq-import-dialog.template-error", defaultMessage: "Không tải được tệp mẫu — vui lòng thử lại.", description: "Lỗi tải tệp mẫu" },
   file: { id: "kb.faq-import-dialog.file", defaultMessage: "Tệp FAQ (.xlsx hoặc .csv)", description: "Nhãn ô chọn tệp" },
-  format: { id: "kb.faq-import-dialog.format", defaultMessage: "Cột: Câu hỏi*, Đáp án*, Mục nguồn, Cách hỏi khác. Để trống Mục nguồn thì đáp án được kiểm với toàn văn bản. Tối đa 300 dòng, 2 MiB.", description: "Hướng dẫn định dạng tệp" },
+  format: { id: "kb.faq-import-dialog.format", defaultMessage: "Cột: Câu hỏi*, Đáp án*, Mục nguồn, Cách hỏi khác. Để trống Mục nguồn thì đáp án được kiểm với toàn văn bản. Tối đa 300 dòng, 2 MB.", description: "Hướng dẫn định dạng tệp" },
   reading: { id: "kb.faq-import-dialog.reading", defaultMessage: "Đang đọc tệp…", description: "Đang xem trước" },
   preview: { id: "kb.faq-import-dialog.preview", defaultMessage: "Xem trước", description: "Nút xem trước" },
   importing: { id: "kb.faq-import-dialog.importing", defaultMessage: "Đang nhập…", description: "Đang nhập" },

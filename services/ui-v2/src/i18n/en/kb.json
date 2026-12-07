@@ -330,7 +330,7 @@
   "kb.faq-import-dialog.done": "Imported {n} FAQs into Pending review.",
   "kb.faq-import-dialog.done-near-dup": "{n} FAQs look like duplicates of existing FAQs. Review them in the list.",
   "kb.faq-import-dialog.file": "FAQ file (.xlsx or .csv)",
-  "kb.faq-import-dialog.format": "Columns: Question*, Answer*, Source section, Other ways to ask. Leave Source section empty to check the answer against the whole document. Up to 300 rows, 2 MiB.",
+  "kb.faq-import-dialog.format": "Columns: Question*, Answer*, Source section, Other ways to ask. Leave Source section empty to check the answer against the whole document. Up to 300 rows, 2 MB.",
   "kb.faq-import-dialog.importing": "Importing…",
   "kb.faq-import-dialog.intro": "Import many FAQs for one document from an Excel or CSV file. Every FAQ imported from a file goes to Pending review, even when you are a department lead.",
   "kb.faq-import-dialog.nothing": "No row can be imported: the file has only skipped or error rows.",
