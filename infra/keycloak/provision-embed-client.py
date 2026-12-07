@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """provision-embed-client.py — the token-exchange client of the KB chat embed (ain-* realm).
 
-Spec ``docs/specs/kb-chat-mobile-embed.md`` §4.3 / §5.3, task T-1 (IaC half). The API swaps a
+Spec ``docs/specs/kb-chat-mobile-embed.html`` §4.3 / §5.3, task T-1 (IaC half). The API swaps a
 company-SSO token for a Keycloak token through ONE confidential client (``agentos-embed-<env>``)
 by an *external → internal* token exchange. This script reconciles, idempotently and
 NON-DESTRUCTIVELY (GET / POST / PUT only, same transport + reporter as
@@ -253,6 +253,20 @@ def _idp_path(alias: str) -> str:
     return "/identity-provider/instances/" + urllib.parse.quote(alias)
 
 
+def preflight_idps(kc: ain.KC, idps: tuple) -> list[str]:
+    """Read-only: every reason the portal IdPs cannot carry the embed flow (missing, disabled,
+    Store Tokens off). ``--apply`` refuses on any of them BEFORE its first write, so a
+    mistyped ``--idp`` leaves no client or policy behind."""
+    problems = []
+    for alias in idps:
+        idp = kc.get(_idp_path(alias))
+        if idp is None:
+            problems.append("identity provider %r not found in realm %s" % (alias, kc.realm))
+            continue
+        problems += ["IdP %s: %s" % (alias, p) for p in idp_problems(idp)]
+    return problems
+
+
 def ensure_idp_permissions(kc: ain.KC, alias: str) -> str | None:
     """IdP Permissions on; returns the id of its ``token-exchange`` scope permission. The
     IdP itself is only read (:func:`idp_problems`)."""
@@ -381,6 +395,9 @@ def main(argv=None) -> None:
         kc.fail("server features", msg)
     else:
         kc.report("=", "server features %s" % ", ".join(REQUIRED_FEATURES))
+    blocked = preflight_idps(kc, idps) if a.apply else []
+    if blocked:
+        sys.exit("REFUSING --apply (nothing written): " + "; ".join(blocked))
     uuid = ensure(kc, cid, idps)
     c = kc.counts
     print("summary: %d create, %d update, %d ok, %d failed"

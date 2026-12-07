@@ -155,11 +155,13 @@ def _exchange(token: str, sso: VerifiedSso, cfg: EmbedConfig, client_ip: str) ->
                      sso.sub_digest)
         raise misconfigured() from None
     if not _has_tenant_group(claims, sso):
-        # A mapper strips the group on every exchange (an IdP group mapper in FORCE mode,
-        # #2605): fail loud — a tenant-less session is never handed out.
+        # A mapper strips the group on every exchange (an IdP group mapper in FORCE mode whose
+        # claim the SSO userinfo does not return, #2605): fail loud — a tenant-less session
+        # is never handed out.
         logger.error("embed exchange: token still not on exactly tenant group %s after it "
-                     "was set — check the IdP %s has no group mapper and the user has no "
-                     "unconfigured /chains/ group (tenantid=%s sub=%s)",
+                     "was set — check the SSO userinfo returns the claim the group mappers "
+                     "of IdP %s match on (tenantid), and the user has no unconfigured "
+                     "/chains/ group (tenantid=%s sub=%s)",
                      sso.tenant.group, sso.tenant.idp_alias, sso.tenant.tenantid,
                      sso.sub_digest)
         raise misconfigured()
