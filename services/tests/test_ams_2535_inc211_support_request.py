@@ -64,7 +64,7 @@ def test_one_derivation_and_the_overlay_agrees():
         "'Support Request' if col['reply_to_testing'] else ''"]
     assert "issue_type_to" in st["s05h_handoff"]["params"]["business_keys"]
     overlay = json.loads((PACKS / f"authoring/{fx.W2}.json").read_text("utf-8"))["workflows"][fx.WF]
-    assert next(w for w in pack["workflows"] if w["id"] == fx.WF)["version"] == overlay["version"] == "1.13.0"
+    assert next(w for w in pack["workflows"] if w["id"] == fx.WF)["version"] == overlay["version"] == "1.13.1"
     for sid in ("s05f_ticket_text", "s05h_handoff"):
         assert {k: st[sid].get(k) for k in overlay["steps"][sid]} == overlay["steps"][sid]
 
