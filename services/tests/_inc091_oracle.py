@@ -1,4 +1,4 @@
-"""INC-09.1 1.7.0 — kỳ vọng VIẾT TAY + dữ liệu dựng của các bảng chân trị (spec ams-inc-09-1-aegis 12.B / 12.C /
+"""INC-09.1 1.8.0 — kỳ vọng VIẾT TAY + dữ liệu dựng của các bảng chân trị (spec ams-inc-09-1-aegis 12.B / 12.C /
 11.B / 11.H / 11.N, CHƯA được duyệt). Chép từ mô phỏng nháp 11 (tmp/inc091-ctx/out/sim-nhap11, -11b, -11d, -11e:
 ``oracle11``, ``oracle_order``, ``scenarios``, ``F1_CASES``, ``HELD``) — Python thuần, KHÔNG có biểu thức nào của
 pack: test chạy biểu thức lấy từ pack thành phẩm (``_inc091_pipeline``) rồi so với các hàm ở đây. Nháp 12: aegis

@@ -32,9 +32,9 @@ ICT_HR_READS: list[tuple] = [
 #: workflow expressions (R-51).
 ICT_RETURN_WARRANTY_READS: list[tuple] = [
     ("ict-warranty-read", "FPTShop — đọc hợp đồng gói bảo hành", "fptshop", "user (token người dùng, aegis kiểm lc-sso tenant fsh)", [
-        ("getWarrantyTransactionsByOrderCode", R, "L0", "orderCodes (bắt buộc, mảng đúng 1 mã 20–25 chữ số — enforce:true tại gateway)", "items[{orderCode, warrantyItemCode, warrantyItemName, statusCode (0 Insert, 1 Hoàn tất, 2 Đã trả hàng), statusName, providerName, startDate, endDate, transType, contractNumberProvider}] (10 khoá thô; số hợp đồng bị bỏ ngay ở s03b, không IMEI / khách)"),
+        ("getWarrantyTransactionsByOrderCode", R, "L0", "orderCodes (bắt buộc, mảng đúng 1 mã 20–25 chữ số — frt-guard tool-args, ADR-029)", "items[{orderCode, warrantyItemCode, warrantyItemName, statusCode (0 Insert, 1 Hoàn tất, 2 Đã trả hàng), statusName, providerName, startDate, endDate, transType, contractNumberProvider}] (10 khoá thô; số hợp đồng bị bỏ ngay ở s03b, không IMEI / khách)"),
     ]),
     ("ict-return-read", "FPTShop — đọc đơn trả hàng", "fptshop", "user (token người dùng, aegis kiểm lc-sso tenant fsh)", [
-        ("getReturnOrdersByOrderCode", R, "L0", "orderCode (bắt buộc, 20–25 chữ số — enforce:true tại gateway; status=all cố định)", "items[{orderCode, Return{OrderReturnId, OrderReturnCode, Status (1/2/3 chưa hoàn tất, 4 hoàn thành, 13 đã hủy), StatusName, CreatedDate, ShopName, Details[{warrantyDetails[{itemCode, itemCodeRoot}]}]}}] (bản ghi OrderReturnIndex thô; Return vắng ⇒ incompleteData do workflow tính; không khách / nhân viên / thanh toán / barcode)"),
+        ("getReturnOrdersByOrderCode", R, "L0", "orderCode (bắt buộc, 20–25 chữ số — frt-guard tool-args, ADR-029; status=all cố định)", "items[{orderCode, Return{OrderReturnId, OrderReturnCode, Status (1/2/3 chưa hoàn tất, 4 hoàn thành, 13 đã hủy), StatusName, CreatedDate, ShopName, Details[{warrantyDetails[{itemCode, itemCodeRoot}]}]}}] (bản ghi OrderReturnIndex thô; Return vắng ⇒ incompleteData do workflow tính; không khách / nhân viên / thanh toán / barcode)"),
     ]),
 ]

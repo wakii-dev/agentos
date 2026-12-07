@@ -2,7 +2,7 @@
   "server_key": "ict-warranty-read",
   "display_name": "FPTShop — đọc hợp đồng gói bảo hành (aegis ict-warranty-read)",
   "_comment": [
-    "aegis ict-warranty-read (spec ams-inc-09-1-aegis 12.B / 12.C / 11.N nháp 12, #2176): ONE read tool getWarrantyTransactionsByOrderCode(orderCodes = mảng đúng 1 mã) → Kong CI POST /api/ICT_Warranty_App_API/productwarrantypackage/get-info-transaction-by-ordercode (enforce:true chờ aegis #508). Chưa có trên aegis; verified_against null.",
+    "aegis ict-warranty-read (spec ams-inc-09-1-aegis 12.B / 12.C / 11.N nháp 12, #2176): ONE read tool getWarrantyTransactionsByOrderCode(orderCodes = mảng đúng 1 mã) → Kong CI POST /api/ICT_Warranty_App_API/productwarrantypackage/get-info-transaction-by-ordercode (ràng buộc inputSchema — aegis frt-guard tool-args kiểm theo ADR-029). Chưa có trên aegis; verified_against null.",
     "Dòng thô 10 khoá: orderCode, warrantyItemCode, warrantyItemName, statusCode, statusName, providerName, startDate, endDate, transType (nguyên kiểu), contractNumberProvider (số HĐ NCC — workflow tính hasProviderContract rồi bỏ ngay ở s03b; không tới output/ảnh/ghi chú/log). KHÔNG có envelope/cờ: lọc trùng khít orderCode, cắt ≥100, emptyUncertain, foreign* tính trong wf_ams_inc_09_1 (R-51).",
     "SYNTHETIC, keyed trên orderCodes: khóa override là str(orderCodes) = \"['<mã>']\"; các đơn golden 1191…/1192… (24 số, dựng). Ca 0040 nhiễm đơn khác (foreign), 0041 100 dòng (truncated), 0042 rỗng. Mode __timeout__ = 504."
   ],
@@ -33,9 +33,9 @@
             "maxItems": 1,
             "items": {
               "type": "string",
-              "pattern": "^[0-9]{20,25}$"
+              "description": "Mã đơn FPTShop 20–25 chữ số — AgentOS kiểm ở cổng s00c, aegis frt-guard tool-args kiểm ở cổng MCP (ADR-029)"
             },
-            "description": "Mảng đúng 1 mã đơn FPTShop 20–25 chữ số (aegis enforce:true, K7; aegis #508 chưa merge nên chỉ là hợp đồng)"
+            "description": "Mảng đúng 1 mã đơn FPTShop 20–25 chữ số — aegis frt-guard tool-args kiểm theo ADR-029 (K7)"
           }
         }
       },

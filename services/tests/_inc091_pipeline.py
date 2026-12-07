@@ -1,4 +1,4 @@
-"""INC-09.1 1.7.0 — chạy biểu thức của PACK THÀNH PHẨM qua engine thật (derive_column, detect = rule_table_decision,
+"""INC-09.1 1.8.0 — chạy biểu thức của PACK THÀNH PHẨM qua engine thật (derive_column, detect = rule_table_decision,
 pandas) trên dữ liệu dựng của ``_inc091_oracle``. Không chép biểu thức nào: mọi derivation / luật đọc từ
 ``packs/ams-w4-channel-integration-check.json`` (hoặc từ một bản pack truyền vào — test lỗi cố ý). Glue Python ở
 đây chỉ làm việc của nền tảng: trả lời lời đọc (vai trò for_each + mock), tách mỗi gói một dòng (table_unnest),

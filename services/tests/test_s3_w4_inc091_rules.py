@@ -1,4 +1,4 @@
-"""INC-09.1 1.7.0 (spec ams-inc-09-1-aegis 12.B / 12.C / 11.B / 11.H / 11.N, #2176; spec CHƯA được duyệt) — bảng chân trị chạy
+"""INC-09.1 1.8.0 (spec ams-inc-09-1-aegis 12.B / 12.C / 11.B / 11.H / 11.N, #2176; spec CHƯA được duyệt) — bảng chân trị chạy
 BIỂU THỨC CỦA PACK THÀNH PHẨM qua engine thật (derive_column, rule_table_decision, pandas — None đi qua pandas), so với
 kỳ vọng VIẾT TAY của mô phỏng nháp 11 (``_inc091_oracle``): 316 kịch bản cả đơn, 375 tổ hợp gói, 43 + 6 ca sai kiểu
 qua cổng output thật của hub (contract_view + drop_undeclared + validate_schema) với output_schema của fixture. Mỗi

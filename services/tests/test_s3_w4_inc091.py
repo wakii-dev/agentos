@@ -1,4 +1,4 @@
-"""INC-09.1 1.7.0 on aegis (spec ams-inc-09-1-aegis bản nháp 12, #2176 — spec CHƯA được duyệt) — the shipped W4
+"""INC-09.1 1.8.0 on aegis (spec ams-inc-09-1-aegis bản nháp 12, #2176 — spec CHƯA được duyệt) — the shipped W4
 pack, offline and PURE (no PG, no conftest: ``pytest --noconftest``).
 
 Pinned (red when the property is broken):
@@ -60,7 +60,7 @@ def _text(obj) -> str:
 def test_version_status_and_the_four_servers_with_their_identity():
     pack = _pack()
     wf = _wf(pack)
-    assert (wf["version"], wf["status"]) == ("1.7.0", "published")
+    assert (wf["version"], wf["status"]) == ("1.8.0", "published")
     assert wf["definition"]["mcp_server_strategies"] == {
         "jira-requester-read": "skill_owner_secret", "ict-order-read": "item_actor_sso",
         "ict-warranty-read": "item_actor_sso", "ict-return-read": "item_actor_sso"}
@@ -103,7 +103,7 @@ def test_at_most_one_linked_order_and_warranty_returns_by_the_origin_code():
     assert st["s01c_get_linked_order"]["guard"] == "s01b_trace.rows_derived.0.need_b == 1"
     assert st["s03a_get_transactions_by_order_code"]["for_each"]["over"] == "${s01d_origin.rows_derived.0.lookup_items}"
     lookup = next(d for d in st["s01d_origin"]["params"]["derivations"] if d["as"] == "lookup_items")
-    assert "col['orig_code']" in lookup["expr"]
+    assert "'order_codes': [col['orig_code']]" in lookup["expr"]
     assert st["s05b_package_rows"]["inputs"]["rows"][0]["lookup"] == "${s01d_origin.rows_derived.0.orig_code}"
     reads = [s for s in st.values() if s.get("for_each") and "order_trace" in json.dumps(s.get("skill_ref"))]
     assert len(reads) == 2  # order A + one linked order, never a third
@@ -353,7 +353,14 @@ def test_only_the_fields_of_11n_are_widened():
     doc = json.loads((P.ROOT / "tools/mcp_mock/fixtures/ict-warranty-read.json").read_text(encoding="utf-8"))
     tool = doc["tools"][0]
     assert tool["name"] == "getWarrantyTransactionsByOrderCode"
-    assert tool["input_schema"]["properties"]["orderCodes"]["type"] == "array"
+    order_codes = tool["input_schema"]["properties"]["orderCodes"]
+    assert (order_codes["type"], order_codes["minItems"], order_codes["maxItems"]) == ("array", 1, 1)
+    # the 20–25-digit constraint lives in the description (the ict-order-read precedent): a
+    # `pattern` here would block the stock engine's example_value synthesis (owner 07/12 —
+    # no shared-engine change; aegis frt-guard tool-args enforces the declared schema, ADR-029,
+    # and the workflow's s00c gate keeps ^[0-9]{20,25}(?!\n)$)
+    assert order_codes["items"]["type"] == "string" and "pattern" not in order_codes["items"]
+    assert "20" in order_codes["items"]["description"]
     item = tool["output_schema"]["properties"]["items"]["items"]
     assert list(item["properties"]) == ["orderCode", "warrantyItemCode", "warrantyItemName", "statusCode",
                                         "statusName", "providerName", "startDate", "endDate", "transType",
@@ -362,6 +369,29 @@ def test_only_the_fields_of_11n_are_widened():
     assert "type" not in item["properties"]["contractNumberProvider"]  # wrong type ⇒ hpc null, not a fault
     assert (item["properties"]["statusCode"]["type"], item["properties"]["warrantyItemCode"]["type"]) == (
         ["integer", "null"], "string")
+
+
+def test_the_warranty_call_sends_the_one_element_array_its_gateway_needs():
+    """R-50 / owner 07/12 (no shared-engine change): the warranty skill's input is the ARRAY
+    `order_codes`; the stock run-time substitution keeps it a list, the hub's render_arguments
+    passes it untouched, the tool's input gate accepts it, and the STOCK contract trial proves
+    the call — `example_value` synthesizes `["X-MOCK-1"]` from the pattern-free items schema."""
+    from services.runtime.skills.contract_trial import bind_usage, trial
+    from services.runtime.tools.mcp_arg_format import render_arguments
+    from services.runtime.workforce_seed import load_pack
+    import tools.mcp_mock as mock
+    from tools.mcp_mock import load_fixture
+
+    entry = next(e for e in load_pack("library-ict-sales")["skills"]
+                 if e["skill_id"] == "mcp_ict_warranty_read_get_warranty_transactions_by_order_codes")
+    spec = bind_usage(entry, {"order_codes": ["000000000000000000000011"]})
+    args = spec["operations"][0]["params"]["arguments"]
+    assert args == {"orderCodes": ["000000000000000000000011"]}  # a real array, not a joined string
+    schema = next(t for t in load_fixture("ict-warranty-read")["tools"]
+                  if t["name"] == "getWarrantyTransactionsByOrderCode")["input_schema"]
+    assert render_arguments(args, schema) == args  # no list-separator annotation: array stays array
+    mock.validate_arguments("ict-warranty-read", "getWarrantyTransactionsByOrderCode", args)
+    assert trial(mock, entry)
 
 
 # ── deliberate structure errors (brief: log step back, actor_from dropped, contract by the split code) ────────

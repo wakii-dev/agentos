@@ -2,7 +2,7 @@
   "server_key": "ict-return-read",
   "display_name": "FPTShop — đọc đơn trả hàng (aegis ict-return-read)",
   "_comment": [
-    "aegis ict-return-read (spec ams-inc-09-1-aegis 12.C / 11.N nháp 12, #2176): ONE read tool getReturnOrdersByOrderCode(orderCode) → Kong CI GET /api/returnhome/Search-Return-By-OrderCode-Status?status=all&orderCode=<mã> (enforce:true chờ aegis #508; ES cap 5.000). Chưa có trên aegis; verified_against null. (Tools !571 order-return-header / getReturnOrderDetail không dùng.)",
+    "aegis ict-return-read (spec ams-inc-09-1-aegis 12.C / 11.N nháp 12, #2176): ONE read tool getReturnOrdersByOrderCode(orderCode) → Kong CI GET /api/returnhome/Search-Return-By-OrderCode-Status?status=all&orderCode=<mã> (aegis frt-guard tool-args kiểm theo ADR-029; ES cap 5.000). Chưa có trên aegis; verified_against null. (Tools !571 order-return-header / getReturnOrderDetail không dùng.)",
     "Dòng thô OrderReturnIndex {orderCode, Return{…}} — casing ES Return.* PascalCase + Details[].warrantyDetails[] camelCase theo spec (owner chưa chốt mẫu JSON, chặn T-29). KHÔNG có envelope/cờ: lọc trùng khít orderCode, sort CreatedDate desc, cắt 50, cờ total_raw / truncated (raw ≥5.000 hoặc sau lọc >50) / incomplete / emptyUncertain / foreign tính trong wf_ams_inc_09_1 s05b (R-51). Không customer/employee/payment/barcode.",
     "SYNTHETIC, keyed trên orderCode: các đơn golden 1191…/1192… (24 số, dựng). Ca 0043 nhiễm đơn khác (foreign), 0010 51 dòng (truncated sau lọc), 0005 rỗng. Mode __timeout__ = 504."
   ],
@@ -29,8 +29,7 @@
         "properties": {
           "orderCode": {
             "type": "string",
-            "pattern": "^[0-9]{20,25}$",
-            "description": "Mã đơn FPTShop 20–25 chữ số (aegis enforce:true trên tham số URL, K7)"
+            "description": "Mã đơn FPTShop 20–25 chữ số — AgentOS kiểm ở cổng s00c, aegis frt-guard tool-args kiểm ở cổng MCP (ADR-029)"
           }
         }
       },

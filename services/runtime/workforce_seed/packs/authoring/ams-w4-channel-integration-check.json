@@ -5869,7 +5869,7 @@
               },
               {
                 "as": "lookup_items",
-                "expr": "[{'order_code': col['orig_code'], 'monitor_email': col['monitor']}] if col['gate'] == '' else []"
+                "expr": "[{'order_codes': [col['orig_code']], 'monitor_email': col['monitor']}] if col['gate'] == '' else []"
               },
               {
                 "as": "a",
@@ -5895,7 +5895,7 @@
             "over": "${s01d_origin.rows_derived.0.lookup_items}"
           },
           "params": {
-            "order_code": "${item.order_code}"
+            "order_codes": "${item.order_codes}"
           }
         },
         "s03b_contracts": {
@@ -7041,7 +7041,7 @@
           }
         }
       },
-      "version": "1.7.0"
+      "version": "1.8.0"
     },
     "wf_ams_inc_18_1": {
       "data_classes": [
