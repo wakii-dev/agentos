@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # scripts/ci/cowork-windows-build.sh — stage '2 · build Windows' of the Jenkins jobs Windows-cowork-release-{ci,prod}
-# (agent MacStudio-iOS-Agent). Spec cowork-app-builds R-6, T-5, T-9, §Design 7, 7b. The Windows NSIS installer is CROSS-BUILT on the Mac (no Windows
-# agent): tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis. Authenticode signing uses
-# the SafeNet USB token plugged into the Mac (SafeNet Authentication Client for macOS, PKCS#11) through jsign.
+# (agent MacStudio-iOS-Agent). Spec cowork-app-builds R-6, T-5, T-9, §Design 7, 7b. The Windows NSIS installer is
+# CROSS-BUILT on the Mac (no Windows agent): tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc
+# --bundles nsis. Authenticode signing uses the SafeNet USB token plugged into the Mac (SafeNet Authentication
+# Client for macOS, PKCS#11) through jsign.
 #
 #   cowork-windows-build.sh [--channel ci|prod]   build + Authenticode-sign (cowork.exe and the setup.exe) + verify;
 #                                           the channel is the release-channels/<c>.json baked in (default ci)
