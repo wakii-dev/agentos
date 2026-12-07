@@ -1,4 +1,4 @@
-"""#2307 — wf_ams_inc_18_1 1.4.0 (spec ams-inc-18-1-aegis bản nháp 14, AD-39..AD-43;
+"""#2307 — wf_ams_inc_18_1 1.4.1 (spec ams-inc-18-1-aegis bản nháp 14, AD-39..AD-43;
 docs/ams-e2e-flow-standard.md).
 
 * Golden: ``wf_ams_inc_18_1.jsonl`` meets strict 1.0 on the fake engine; ``_broken`` fails.
@@ -76,7 +76,7 @@ def test_golden_strict_and_broken_fails(tmp_path):
 
 def test_version_tables_and_servers():
     pack = load_pack(PACK_ID)
-    assert _wf(pack)["version"] == "1.4.0"
+    assert _wf(pack)["version"] == "1.4.1"
     tables = {t["name"]: t for t in pack["tables"]}
     assert {"ams_w4_inc_18_1_conclusions", "ams_w4_status_map", "ams_w4_pos_status"} <= set(tables)
     # owner 2026-11-23: INC-18.1 has its own table; the shared one stays as on ci (no INC-18.1 row)
