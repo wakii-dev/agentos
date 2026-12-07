@@ -125,6 +125,9 @@ print(os.path.join(d, max(subs, key=key)) if subs else "")' "$1"
 }
 
 ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+# Jenkins agents often do not export the SDK path: fall back to the macOS default SDK location (where
+# Android Studio / sdkmanager install it; MacStudio-Android-Agent has it there, #2748).
+if [ -z "$ANDROID_HOME" ] && [ -d "$HOME/Library/Android/sdk" ]; then ANDROID_HOME="$HOME/Library/Android/sdk"; fi
 if [ -n "$ANDROID_HOME" ] && [ -d "$ANDROID_HOME" ]; then
   ver ANDROID_HOME "$ANDROID_HOME"
 else
