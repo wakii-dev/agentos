@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2752 (2026-12-07, pack_lint R-12 / display_label, tìm ra ở #2495): ảnh bằng chứng không nêu tên hệ thống / API — INC-06.1 2.7.1: tiêu đề «So sánh trạng thái giao hàng: đơn hàng ↔ vận đơn ↔ nhà vận chuyển», chú thích ngắn, cột «Trạng thái RSA» → «Trạng thái giao trên đơn»; INC-19.1 2.11.1: cột «Thanh toán (lịch sử đơn RSA)» → «Thanh toán (lịch sử đơn)». Tên hiển thị lc-carrier-status-read «Long Châu — trạng thái vận đơn tại hãng» (≤ 48 ký tự). Logic không đổi.",
     "#2768 (2026-12-07, vận hành chị Ngân TADS-68350 «túm cái cmt»): 2.7.0 — comment Jira ngắn: dòng «*Kết luận:*» lên đầu, bảng Jira một dòng mỗi đơn (Đơn | Nhà vận chuyển | Trạng thái RSA | Trạng thái ở hãng | Kết quả), một câu cho mỗi đơn lệch, «Các đơn khớp không cần xử lý.»; bỏ câu mở đầu «Ticket …: lệch trạng thái…» và chữ «Bước 4.3 …» từng đơn; bỏ đoạn tóm tắt do mô hình viết (skip_narrative, như INC-19.1 #2488 — đoạn đó từng nêu nhầm «Xanh SM»). Giờ dd/mm hh:mm. Logic kết luận / PL / assignee / ảnh so sánh / reply_result / reply_cause không đổi.",
     "#2417 (2026-11-23): 2.2.0 — GỠ luật order_shipment_mismatch của #2414 (giả định của dev, không qua AMS): E2E CI đơn LCD …1874 / TADS-67485 lúc shipper đang giao (RSA Completed, vận đơn inDelivered — luồng bình thường) ra «lệch» ⇒ báo nhầm. Trở về so RSA hiển thị ↔ vận đơn như bản AMS duyệt; luật lệch thêm chờ AMS trả lời (hỏi group 23/11).",
     "INC-06.1 «Lệch trạng thái giao hàng ĐH ↔ NVC» Long Châu (spec ams-inc-06-1, #2025) 2.0.0: hand-written workflow on the INC-19.1 2.1.0 frame (orders one by one, Monitor SSO, one hand-off to WF-W1-02), Monitor step from the shared block ams_monitor_chosen (#2303). Moved from W4 (1.0.3, mock rsa-by-project + replay_web) to W2: W2 holds the LC aegis reads, the Monitor pattern and the conclusion table.",
@@ -924,8 +925,8 @@
             "filename": "so-sanh-giao-hang-${run_id}.png",
             "header": "${s02e_evidence_rows.rows_derived}",
             "rows": "${s02e_evidence_rows.rows_derived.0.rows}",
-            "source_note": "Bảng do AgentOS tạo từ dữ liệu đọc lúc chạy qua API của chính các hệ thống (RSA Nhà thuốc: lịch sử đơn; shipment: vận đơn; nhà vận chuyển: Ahamove / Grab / Xanh SM / GHN qua BE Helpdesk, Long Châu Delivery qua lcd-service) bằng phiên đăng nhập của Monitor. Không phải ảnh chụp màn hình — muốn đối chiếu, mở đơn trên RSA / portal hãng theo mã đơn, mã vận đơn.",
-            "title": "Bảng so sánh do AgentOS tạo — trạng thái giao hàng RSA ↔ vận đơn ↔ nhà vận chuyển (${issue_key})"
+            "source_note": "AgentOS tạo từ dữ liệu đơn hàng, vận đơn và trạng thái tại nhà vận chuyển đọc bằng phiên của Monitor; không phải ảnh chụp màn hình — muốn đối chiếu, mở đơn và trang của hãng theo mã đơn, mã vận đơn.",
+            "title": "So sánh trạng thái giao hàng: đơn hàng ↔ vận đơn ↔ nhà vận chuyển (${issue_key})"
           },
           "params": {
             "column_map": [
@@ -942,7 +943,7 @@
                 "from": "tracking"
               },
               {
-                "as": "Trạng thái RSA",
+                "as": "Trạng thái giao trên đơn",
                 "from": "rsa_text"
               },
               {
@@ -966,7 +967,7 @@
               "Mã đơn",
               "Hãng",
               "Mã vận đơn",
-              "Trạng thái RSA",
+              "Trạng thái giao trên đơn",
               "Vận đơn (shipment)",
               "Trạng thái ở hãng",
               "Kết quả",
@@ -1356,7 +1357,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.7.0"
+    "version": "2.7.1"
   },
   "include_blocks": [
     {
@@ -1396,7 +1397,7 @@
       ],
       "base_url": "http://mcp-mock-lc-carrier-status-read.agentos.svc.cluster.local:8000/mcp/lc-carrier-status-read",
       "delegation_level": "L0",
-      "display_name": "Long Châu — trạng thái vận đơn tại hãng (BE Helpdesk)",
+      "display_name": "Long Châu — trạng thái vận đơn tại hãng",
       "server_key": "lc-carrier-status-read",
       "token_strategy": "user",
       "transport": "aegis"
