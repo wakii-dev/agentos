@@ -56,7 +56,7 @@ def test_channel_and_app_id_are_fixed_not_parameters(code: str) -> None:
 def test_defaults(code: str) -> None:
     assert re.search(r"choices:\s*\['s3-feed',\s*'appcenter'\]", code)
     for name, default in (("COWORK_RELEASE_DRY_RUN", "1"), ("COWORK_APPCENTER_FORCE", "1"),
-                          ("COWORK_APPCENTER_URL", "http://uat-app-center-be.lc.frt.local"), ("COWORK_APPLE_NOTARIZE", "0"), ("COWORK_FIRST_RELEASE", "0")):
+                          ("COWORK_APPCENTER_URL", "http://app-center-be.lc.frt.local"), ("COWORK_APPLE_NOTARIZE", "0"), ("COWORK_FIRST_RELEASE", "0")):
         assert re.search(r"name:\s*'%s',\s*defaultValue:\s*'%s'" % (name, default), code), name
 
 
