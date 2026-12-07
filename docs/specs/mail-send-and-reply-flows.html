@@ -141,7 +141,7 @@
 <h2>Cấu hình môi trường CI</h2>
 <section class="card">
   <ul>
-    <li><b>AgentOS</b> giữ thông tin Microsoft Graph. Secret bootstrap <code>agentos-infra/agentos-dev-eks-bootstrap</code> chứa <code>m365_oshin_mailbox</code>, <code>m365_oshin_tenant_id</code>, <code>m365_oshin_client_id</code>, <code>m365_oshin_client_secret</code> và <code>m365_oshin_refresh_token</code>. Service Mail MCP cần đọc cấu hình được chiếu vào namespace chạy và ghi refresh token xoay vòng vào Secret riêng.</li>
+    <li><b>AgentOS</b> giữ thông tin Microsoft Graph. Secret bootstrap <code>agentos-infra/agentos-dev-eks-bootstrap</code> chứa <code>m365_oshin_mailbox</code>, <code>m365_oshin_tenant_id</code>, <code>m365_oshin_client_id</code>, <code>m365_oshin_client_secret</code> và <code>m365_oshin_refresh_token</code>. Khi bàn giao sang Vault CI, lưu giá trị refresh token bootstrap dưới key <code>M365_OSHIN_REFRESH_TOKEN</code>. Bản triển khai Mail MCP cần đọc key đó khi khởi tạo và lưu refresh token đã xoay vòng vào Secret vận hành riêng. Lấy cấu hình app và mailbox từ Vault của từng môi trường.</li>
     <li><b>Aegis</b> giữ hai khóa xác thực gateway → Mail MCP, <code>TOOL_KEY_MAIL</code> và <code>TOOL_KEY_MAIL_REPLIES</code>, trong Secret <code>ai-runtime/frt-ai-runtime</code>. Phía AgentOS giữ bản tương ứng để provider xác thực bearer trên từng endpoint. AgentOS runtime gọi Aegis bằng service identity <code>client_credentials</code> theo tenant và use case.</li>
     <li><b>Hai quyền riêng</b> qua Aegis. <code>/mcp/mail</code> cho phép gửi và đối soát kết quả gửi. <code>/mcp/mail-replies</code> cho phép quét reply. Cấp theo use case và dùng một đích thử có hợp đồng callback phù hợp nếu bật chờ.</li>
   </ul>
