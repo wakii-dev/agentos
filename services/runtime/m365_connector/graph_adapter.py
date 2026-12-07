@@ -30,6 +30,7 @@ from .connector import (
     Transport,
     TransportResult,
 )
+from .graph_mail_dispatch import DISPATCH_SCOPES, GraphMailDispatchMixin
 from .graph_paths import (
     GRAPH_BASE,
     calendar_view_request,
@@ -75,6 +76,7 @@ _SCOPES: dict[str, tuple[str, ...]] = {
     "list_events": ("Calendars.ReadBasic", "Calendars.Read"),
     "get_schedule": ("Calendars.ReadBasic", "Calendars.Read"),
     "create_event": ("Calendars.ReadWrite",),
+    **DISPATCH_SCOPES,
 }
 _UTC_PREFER = {"Prefer": 'outlook.timezone="UTC"'}
 _TEXT_BODY_PREFER = {"Prefer": 'outlook.body-content-type="text"'}
@@ -100,7 +102,7 @@ def _recipients(addresses: Sequence[str]) -> list[dict[str, Any]]:
     return [{"emailAddress": {"address": a}} for a in addresses]
 
 
-class GraphM365Connector(M365Connector):
+class GraphM365Connector(GraphMailDispatchMixin, M365Connector):
     """Talks to ``graph.microsoft.com/v1.0`` through the injected transport."""
 
     adapter_name = "graph"

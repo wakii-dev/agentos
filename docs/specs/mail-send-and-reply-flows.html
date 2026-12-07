@@ -93,7 +93,7 @@
     <tbody>
       <tr><td><code>request_id</code></td><td>Khóa ổn định cho một lần gửi logic. Mỗi mail khác nhau có khóa riêng. Retry giữ nguyên khóa.</td></tr>
       <tr><td><code>to[]</code>, <code>subject</code>, <code>body_ref</code>, <code>attachments[]</code></td><td>Danh sách To và tiêu đề bắt buộc, nội dung và tệp truyền bằng tham chiếu trong tenant. Tệp đính kèm có thể để trống.</td></tr>
-      <tr><td><code>cc_profile</code></td><td>Tùy chọn. Mail MCP tra cấu hình CC theo tenant.</td></tr>
+      <tr><td><code>cc[]</code></td><td>Tùy chọn. Danh sách địa chỉ CC do use case truyền; người nhận (To và CC) chỉ ở tên miền fpt.com (B 2026-12-07).</td></tr>
       <tr><td><code>wait_for_reply</code></td><td>Boolean, mặc định <code>false</code>.</td></tr>
       <tr><td><code>reply_timeout_seconds</code>, <code>result_target</code>, <code>correlation_id</code></td><td>Bắt buộc khi bật chờ. Thời lượng là số nguyên dương. Đích callback phải được khai trong <code>allowed_targets</code> và được tenant phép dùng. Mã tương quan xác định hồ sơ nghiệp vụ ở UC.</td></tr>
     </tbody>

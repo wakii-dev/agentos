@@ -1,0 +1,113 @@
+{
+  "server_key": "mail",
+  "display_name": "Outlook / Gửi thư theo mã gửi",
+  "_comment": "Copied from tools/mcp_mock/fixtures/mail.json (tool send_tracked_mail, unchanged; spec mail-worker AD-6).",
+  "tools": [
+    {
+      "name": "send_tracked_mail",
+      "description": "Gửi mail bằng draft gắn mã gửi để hỗ trợ đối soát.",
+      "effects": "write",
+      "delegation_level": "L2",
+      "idempotency": "run_step",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "dispatch_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1
+          },
+          "body_ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "cc": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "dispatch_id",
+          "to",
+          "subject",
+          "body_ref"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "failed",
+              "pending",
+              "not_found"
+            ]
+          },
+          "mailbox": {
+            "type": "string",
+            "minLength": 1
+          },
+          "conversation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "internet_message_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sent_at": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "fixtures": {
+        "default": {
+          "status": "sent",
+          "mailbox": "mock-mailbox",
+          "conversation_id": "MOCK-THREAD",
+          "internet_message_id": "<mock-sent@example.invalid>",
+          "message_id": "MOCK-SENT",
+          "sent_at": "2026-12-01T00:00:00+00:00"
+        }
+      }
+    }
+  ]
+}

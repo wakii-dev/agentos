@@ -69,6 +69,11 @@ def _validate(payload: dict, targets: list[str], tenant: str) -> None:
         isinstance(value, str) and value.strip() for value in payload["to"]
     ):
         raise ApplicationError("Missing mail recipients", non_retryable=True)
+    cc = payload.get("cc")
+    if cc is not None and (not isinstance(cc, list) or not all(
+        isinstance(value, str) and value.strip() for value in cc
+    )):
+        raise ApplicationError("Invalid mail cc", non_retryable=True)
     wait = payload.get("wait_for_reply", False)
     if not isinstance(wait, bool):
         raise ApplicationError("Invalid wait_for_reply", non_retryable=True)
@@ -185,7 +190,7 @@ async def send_mail(ctx: dict, *, mail: dict, allowed_targets: list[str]) -> dic
 async def _send(ctx: dict, store: Any, tenant: str, key: tuple, mail: dict,
                 status_args: dict) -> dict | None:
     """Send under the claim. ``None`` = refused before the mailbox saw it (final)."""
-    args = {name: mail[name] for name in ("to", "subject", "body_ref", "attachments", "cc_profile")
+    args = {name: mail[name] for name in ("to", "subject", "body_ref", "attachments", "cc")
             if mail.get(name) is not None}
     try:
         return await _tool(ctx, tenant, "send_tracked_mail", {**args, **status_args}, write=True)

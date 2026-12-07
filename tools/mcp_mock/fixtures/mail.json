@@ -197,9 +197,12 @@
               "minLength": 1
             }
           },
-          "cc_profile": {
-            "type": "string",
-            "minLength": 1
+          "cc": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         },
         "required": [

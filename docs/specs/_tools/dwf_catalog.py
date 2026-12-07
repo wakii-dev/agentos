@@ -223,7 +223,7 @@ SERVERS += [
     ("mail", "Outlook / Mail công ty", "cả hai", "user; client_credentials chỉ đọc cho lịch", [
         ("search_messages", R, "L0", "mailbox, query, since", "messages[{id, subject, received_at, body_ref}]"),
         ("send_mail", W, "L2", "to[], subject, body_ref, attachments[] (file PII ⇒ gửi link có kiểm quyền, workflow có bước duyệt)", "message_id"),
-        ("send_tracked_mail", W, "L2", "dispatch_id, to[], subject, body_ref, attachments?, cc_profile?", "status, message_id?, mailbox?, conversation_id?, internet_message_id?, sent_at?"),
+        ("send_tracked_mail", W, "L2", "dispatch_id, to[], subject, body_ref, attachments?, cc[]? (người nhận chỉ ở fpt.com)", "status, message_id?, mailbox?, conversation_id?, internet_message_id?, sent_at?"),
         ("download_file", R, "L0", "ref", "content_base64, content_type, size_bytes (tệp sau một ref của hệ thống — nền tảng nạp vào kho đối tượng trước bước sau, AD-S5-2)"),
     ]),
     ("mail-dispatch", "Outlook / Trạng thái gửi thư", "cả hai", "client_credentials", [("get_mail_dispatch", R, "L0", "dispatch_id", "status, message_id?, mailbox?, conversation_id?, internet_message_id?, sent_at?")]),
