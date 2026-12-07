@@ -125,6 +125,8 @@ def editable_fields(store: Any, appr: Mapping[str, Any]) -> list[dict[str, Any]]
         # a picker also when the run suggests values (R-11: suggestions are its first options)
         field["has_options"] = _source_of(entry, spec) is not None or any(
             entry.get(k) is not None for k in (SUGGESTED_KEY, SUGGESTED_FROM_KEY))
+        # #2760: only a real list can name a code; suggestions only (an address) = free text
+        field["has_source"] = _source_of(entry, spec) is not None or entry.get(SUGGESTED_FROM_KEY) is not None
         if entry.get(SUGGESTED_KEY) is not None:  # R-11: the run's own candidates
             if board is None:
                 board = _card_board(store, definition, run, current)
@@ -142,6 +144,13 @@ def editable_fields(store: Any, appr: Mapping[str, Any]) -> list[dict[str, Any]]
             field["group"] = str(entry["group"])
         fields.append(field)
     return fields
+
+
+def prefilled_values(store: Any, appr: Mapping[str, Any]) -> dict[str, str]:
+    """``{input: value}`` of the fields the card shows PREFILLED (approval-card-prefill) — what
+    a list filtered by such a field must read before the approver saves anything."""
+    return {str(f["name"]): str(f["value"]) for f in editable_fields(store, appr)
+            if f.get("prefilled") is True and str(f.get("value") or "").strip()}
 
 
 def with_editable_inputs(store: Any, rows: list[dict]) -> list[dict]:
@@ -311,6 +320,13 @@ async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
     raw = _source_of(entry, spec)
     reason = None
     edited = card_edits(edits, allowed)
+    from services.runtime.tools.mcp_options import ARGUMENTS_KEY
+
+    if isinstance(raw, Mapping) and raw.get(ARGUMENTS_KEY) is not None and _bound(
+            store, raw, run, definition, edited)[1]:
+        # TADS-68327: a list filtered by another card field (district ← province) reads that field
+        # as the card SHOWS it (prefilled, not yet saved on the run); the approver's edits win.
+        edited = {**prefilled_values(store, appr), **edited}
     tenant = str(run.get("tenant_id") or "")
     owner_of = {"run": run, "definition": definition, "approval_step": appr["step_id"]}
 
