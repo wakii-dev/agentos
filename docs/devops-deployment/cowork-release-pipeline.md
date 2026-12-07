@@ -170,6 +170,13 @@ Khoá cũ (credential `cowork-updater-key-prev`, nguồn gốc ở Vault) **ch�
 
 Mã `windows_*` / `authenticode_*` của đường Windows nằm ở phần B, không đổi.
 
+## A11a. Tên app theo kênh
+
+Bản ci của macOS, iOS và Android mang tên **RAI Cowork CI**; bản prod giữ **RAI Cowork** (B 2026-12-07, #2748). Tên lấy
+từ khoá `product_name` của `apps/cowork/release-channels/<kênh>.json` (thiếu = `productName` trong `tauri.conf.json`)
+qua `scripts/cowork-product-name.sh`; script build của từng nền tảng truyền nó cho tauri làm `productName`, nên `.app`,
+`.dmg`, tên hiện trên màn hình iOS/Android đều đổi theo. `build.rs` cho phép khoá này, `cowork-product-name.sh` kiểm giá trị. Windows chưa áp dụng.
+
 ## A12. Target `appcenter` (mặc định): App Center
 
 **Làm gì.** Stage 1 (kiểm crate) và stage 3 (build ký Developer ID, notarize khi có credential) chạy như cũ. Sau đó stage "4 · App Center" gọi `scripts/ci/cowork-appcenter.sh`: đóng `out/rai-cowork-<version>-aarch64.zip` bằng `ditto -c -k --sequesterRsrc --keepParent` từ `.app` đã ký (đã staple khi notarize), giải nén kiểm `codesign --verify --deep --strict`, rồi đăng lên App Center bằng 4 lời gọi API. Stage 2 (version gate), kiểm khô S3, stage 4 (ký updater + publish) và stage 5 (smoke) **không chạy**; chế độ `bridge`/`rollback` chỉ có ở `s3-feed`. Dry-run (`COWORK_RELEASE_DRY_RUN=1`) chạy `--plan`: in chuỗi lời gọi, không gọi mạng.

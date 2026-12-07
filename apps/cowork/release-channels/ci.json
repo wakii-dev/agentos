@@ -1,5 +1,6 @@
 {
   "name": "ci",
+  "product_name": "RAI Cowork CI",
   "core_base_url": "https://ci-agentos.frt.vn/api",
   "oidc_issuer": "https://ci-keycloak.frt.vn/realms/ain-dev",
   "updater_endpoint": "https://ci-agentos.frt.vn/cowork/updates/{{target}}-{{arch}}/latest.json",

@@ -52,6 +52,7 @@ const KEYS: &[&str] = &[
     "extension_ids",
     "browser_order",
     "sandbox",
+    "product_name", // optional app name of the channel's builds; checked by scripts/cowork-product-name.sh
 ];
 
 fn main() {
