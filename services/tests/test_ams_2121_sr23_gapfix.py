@@ -253,7 +253,7 @@ def test_b1_one_table_feeds_both_workflows_and_every_pattern_fits_the_expression
         "INC-06.1",  # #2683: mã đơn + ảnh portal NVC (sheet Bước 2.1)
         "SR-17.1",  # #2607: mã shop + khu vực mới (ticket thiếu ⇒ hỏi lại một lần)
         "SR-22.3", "INC-02.3",  # #2451: SR-22.3 W1 rows (67c0d141); INC-02.3 (#2437, 2bbb2b4b)
-        "INC-24.1", "SR-01.1", "SR-01.2", "SR-15.1", "SR-18.1"}  # #2536: ảnh lỗi + mã đơn ecom 23 số
+        "INC-24.1", "SR-01.1", "SR-01.2", "SR-14.1", "SR-15.1", "SR-18.1"}  # #2731: + SR-14.1 lcv_code; #2536: ảnh lỗi + mã đơn ecom 23 số
     for sid in ("s00r_required",):  # #2333: the shared gate reads the table (s00b no longer)
         for wf_id in (SR231, SR232, SR233):
             assert "${table.ams_required_fields}" in json.dumps(_steps(wf_id)["s00l_line_values" if wf_id == SR233 else sid]["inputs"])
