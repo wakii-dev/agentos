@@ -57,6 +57,7 @@ from . import kb_rewrite_standalone as standalone
 from .kb_rewrite_standalone import first_line as _first_line
 from . import kb_scope as scope_mod
 from .injection_defense import defended_prompt
+from .kb_llm_metadata import llm_metadata
 from .kb_rewrite_switch import unit_switch as _unit_switch
 from .llm_service import LLMService
 
@@ -410,14 +411,9 @@ def rewrite_question(
     try:
         raw = _complete(
             system_prompt=final_system, user_prompt=wrapped_user,
-            metadata={
-                "tenant_id": tenant_id or "__default__",
-                "dataset_kind": "synthetic",
-                "turn_id": turn_id,
-                "conversation_id": conversation_id,
-                "redaction_applied": bool(redaction_applied),
-                "redaction_policy_key": "finance/p2_capture_spec_gen",
-            },
+            metadata=llm_metadata(  # #2859: the one per-turn metadata builder
+                tenant_id=tenant_id, turn_id=turn_id, conversation_id=conversation_id,
+                redaction_applied=redaction_applied),
         )
     except Exception as exc:  # noqa: BLE001 — observe + DEGRADE, never fail the turn
         # Degrade-to-resolvable: the raw question still goes through the evidence

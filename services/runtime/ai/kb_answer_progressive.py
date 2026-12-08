@@ -78,6 +78,7 @@ from .kb_answer_verify import (
     stable_boundary,
     verify_answer,
 )
+from .kb_llm_metadata import turn_llm_metadata
 from .llm_service import LLMService
 
 logger = logging.getLogger("agentos.runtime.ai.kb_answer")
@@ -151,14 +152,7 @@ def stream_compose(turn, hits, *, resolution, mock):
         feature=copy.KB_FEATURE,
         system_prompt=final_system,
         user_prompt=wrapped_user,
-        metadata={
-            "tenant_id": turn.tenant_id or "__default__",
-            "dataset_kind": "synthetic",
-            "turn_id": turn.turn_id,
-            "conversation_id": turn.conversation_id,
-            "redaction_applied": bool(turn.red.token_map.items()),
-            "redaction_policy_key": "finance/p2_capture_spec_gen",
-        },
+        metadata=turn_llm_metadata(turn),  # #2859: the one per-turn metadata builder
         history=history or None,
         max_tokens=copy.MAX_TOKENS,
         temperature=copy.TEMPERATURE,
