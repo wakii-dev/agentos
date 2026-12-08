@@ -82,9 +82,11 @@ PICTURES: dict[str, tuple[dict, str]] = {
     CK_NOCODE: (_transfer(), "Lời nhắn thanh toan don hang"),
     # the image read gives a 23-digit code, the OCR text prints only the 22 digits of «Lời nhắn»
     # (``ocr`` hides the code from the OCR double, as on TADS-67440)
-    CK_VISION: (_transfer(order_code=CODE, ocr={"order_code": None}), f"Lời nhắn {OCR_22}"),
-    CK_VISION_OTHER: (_transfer(order_code=CODE[:-1] + "6", ocr={"order_code": None}),
-                      f"Lời nhắn {OCR_22}"),
+    # (ocr-core-quality R-5: the tile re-read sees what the picture prints, the 22 digits)
+    CK_VISION: (_transfer(order_code=CODE, ocr={"order_code": None},
+                          tiles={"order_code": OCR_22}), f"Lời nhắn {OCR_22}"),
+    CK_VISION_OTHER: (_transfer(order_code=CODE[:-1] + "6", ocr={"order_code": None},
+                                tiles={"order_code": OCR_22}), f"Lời nhắn {OCR_22}"),
     OTHER_IMG: ({"screen": "other"}, ""),
     DETAIL: ({"screen": "detail", "order_number": "8242925", "amount": "537,000 đ"}, ""),
 }

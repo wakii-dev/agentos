@@ -905,6 +905,10 @@
           "description": "The independent read (OCR text) of the same document the cross_check fields are verified against: text or a DocumentEnvelope; absent ⇒ every cross_check field is unverified.",
           "oneOf": [{ "type": "string" }, { "type": "object" }, { "type": "null" }]
         },
+        "code_candidates": {
+          "description": "Codes the pack already knows deterministically (typed in the ticket, returned by its source system) — source (c) of spec ocr-core-quality R-5: a `code` field read on an image is verified only when two of (a) the whole-image read, (b) the tile re-read, (c) these candidates agree; the OCR text (cross_text) no longer verifies a code. A still-unbound `${…}` value fails loud at run time.",
+          "anyOf": [{ "type": "array", "items": { "type": "string" } }, { "$ref": "#/$defs/mcpBinding" }, { "type": "null" }]
+        },
         "review": {
           "type": "object",
           "description": "Per-field confidence routing (factory S2a, spec digital-worker-factory R-8): every field gets a DETERMINISTIC confidence (1.0 = value verified against its verbatim quote, 0.0 = empty or unverified — the model's own confidence is never trusted); a `required` field below `min_confidence` routes the document to a person (`review.route = human`).",

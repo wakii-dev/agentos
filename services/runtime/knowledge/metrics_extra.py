@@ -57,7 +57,9 @@ OCR_TOKENS = Counter(
 OCR_SANITIZED = Counter(
     "agentos_kb_ocr_sanitized_total",
     "Model-produced artefacts removed from OCR pages by the deterministic sanitiser",
-    ["kind"],  # fabricated_image | token_cap_hit
+    # fabricated_image | token_cap_hit | degenerate_detected | degenerate_recovered |
+    # degenerate_truncated (ocr_page + ocr_degenerate, R-4)
+    ["kind"],
 )
 OCR_FAILURES = Counter(
     "agentos_kb_ocr_failures_total",

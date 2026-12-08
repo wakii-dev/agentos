@@ -62,6 +62,9 @@ def _entry(version: str) -> dict:
 
 
 class _Gateway:
+    """The vision model on the synthetic picture: it answers the fields the call's tool asks
+    for — every field on the whole image, only the code fields on a tile (ocr-core-quality
+    R-5 re-read) — with what the picture prints."""
     calls: list[dict] = []
 
     def complete_with_tool(self, **kwargs):
@@ -70,6 +73,8 @@ class _Gateway:
                   "order_number": ("6875008", "6875008"),
                   "amount": ("184.000đ", "Tổng cộng 184.000đ"), "paid_at": (None, None),
                   "transaction_ref": (None, None), "wallet": (None, None)}
+        asked = kwargs["tools"][0]["input_schema"]["properties"]["data"]["properties"]
+        answer = {k: v for k, v in answer.items() if k in asked}
         return SimpleNamespace(tool_input={
             "data": {k: v for k, (v, _q) in answer.items()},
             "evidence": {k: {"source_span": {"quote": q} if q else None}
@@ -124,7 +129,13 @@ def _run_step(wf: str, version: str) -> dict:
 def test_the_ocr_text_reaches_the_op_and_agreeing_reads_are_verified(seams, wf):
     out = _run_step(wf, "1.1.0")
     assert seams == [OCR]  # the op got the OCR text of THIS picture, not "${cross_text}"
-    assert len(_Gateway.calls) == 1 and _Gateway.calls[0]["model_tier"] == "vision"
+    # ocr-core-quality R-5: the code order_number read on the whole image (call 1) is re-read
+    # on the 3 tiles of the picture (calls 2-4, only that field) — the OCR text no longer
+    # verifies a code, the agreeing tile read does. Was 1 call before R-5.
+    assert len(_Gateway.calls) == 1 + 3
+    assert {c["model_tier"] for c in _Gateway.calls} == {"vision"}
+    assert [sorted(c["tools"][0]["input_schema"]["properties"]["data"]["properties"])
+            for c in _Gateway.calls[1:]] == [["order_number"]] * 3
     assert out["data"]["order_number"] == "6875008"
     assert out["evidence"]["order_number"]["status"] == "verified"
     assert out["data"]["amount"] == "184.000đ"
@@ -179,7 +190,7 @@ def test_the_library_keeps_1_0_0_and_adds_1_1_0_with_a_user_cross_text():
 def test_the_pack_pins_1_1_0_and_bumps_both_workflows():
     overlay = _load(W2_OVERLAY)["workflows"]
     assert (overlay["wf_ams_inc_03_1"]["version"], overlay["wf_ams_inc_03_2"]["version"]) \
-        == ("2.16.1", "2.15.1")  # #2500; #2489; #2426 (detail re-read, partial); #2420, #2415, #2383, #2368, #2360, #2354 bumped both again on top of #2323's 2.7.1 / 2.6.1
+        == ("2.17.0", "2.16.0")  # #2823; #2500; #2489; #2426 (detail re-read, partial); #2420, #2415, #2383, #2368, #2360, #2354 bumped both again on top of #2323's 2.7.1 / 2.6.1
     for wf in WORKFLOWS:
         assert _wf_steps(W2_OVERLAY, wf)["s02d_image_fields"]["skill_ref"] == {
             "skill_id": "document_image_extract", "version": "1.1.0"}

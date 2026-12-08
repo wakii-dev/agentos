@@ -142,10 +142,12 @@ def test_a_scanned_image_is_ocrd_through_the_kb_path_with_anchors(object_store, 
     [call] = gateway.calls
     [key] = vision["pages"].objects  # page image under the tenant's WORKFLOW area (S2b)
     assert key.startswith(f"tenants/{TENANT}/workflow-ocr/r/") and key.endswith("/page-0001.jpg")
-    # #1120: the model gets the STORED page's own bytes as a data URI (no presigned url)
+    # #1120: the model gets the STORED page's own bytes as a data URI (no presigned url);
+    # R-3 (ocr-core-quality): those bytes ARE the attachment's PNG, not a rendered JPEG
+    assert vision["pages"].objects[key] == _png()
     page = base64.b64encode(vision["pages"].objects[key]).decode()
     assert call["model_tier"] == "vision"
-    assert call["images"] == [f"data:image/jpeg;base64,{page}"]
+    assert call["images"] == [f"data:image/png;base64,{page}"]
     [anchor] = doc["metadata"]["anchors"]
     assert anchor["source"] == "ocr" and doc["text"][anchor["start"]:anchor["end"]] == OCR_TEXT
     assert doc["metadata"]["attachments"][0]["ocr_pages"] == [1]

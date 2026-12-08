@@ -304,6 +304,23 @@ def test_evaluate_routes_to_vision_tier_with_images(monkeypatch):
     assert svc.last["images"] == [_S3]
 
 
+def test_evaluate_sends_the_vision_budget_from_the_settings(monkeypatch):
+    """ocr-core-quality R-2: an image judgement carries ``image_tokens`` chosen by
+    ``image_budget`` (pixels unknown ⇒ the regular budget); a text one carries none."""
+    from services.runtime.ai import image_budget
+
+    monkeypatch.setenv("AGENTOS_SCORING_VISION_ENABLED", "true")
+    sizes: list = []
+    monkeypatch.setattr(image_budget, "image_tokens_for",
+                        lambda size, store=None: sizes.append(size) or 560)
+    svc = _RecordingSvc()
+    conv = f'[10:00] Customer: {{"type":"image","file_url":"{_S3}"}} cần mua thuốc'
+    evaluate_rubric(conv, pharma_chat_v1(), tier="standard", service=svc)
+    assert (svc.last["image_tokens"], sizes) == (560, [None])
+    evaluate_rubric("[10:00] Customer: không có ảnh", pharma_chat_v1(), service=svc)
+    assert svc.last["image_tokens"] is None
+
+
 def test_evaluate_text_path_when_no_images(monkeypatch):
     monkeypatch.setenv("AGENTOS_SCORING_VISION_ENABLED", "true")
     r = pharma_chat_v1()

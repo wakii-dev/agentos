@@ -223,8 +223,11 @@ def test_the_image_read_is_checked_by_the_extract_op_not_by_the_double(steps):
     misread = image_extraction(IMAGES, MISREAD, fields, ocr_text(IMAGES, MISREAD))
     assert misread["data"]["order_number"] is None
     ev = misread["evidence"]["order_number"]
-    assert (ev["status"], ev["reason"], ev["read_value"]) == (
-        "unverified", "cross_check", "0000335")
+    # ocr-core-quality R-5: a code read on the image is checked against the tile re-read, not
+    # the OCR text — reason code_crosscheck, the image read in offered_value, the tile read in
+    # read_value (was: reason cross_check, read_value = the image read 0000335)
+    assert (ev["status"], ev["reason"], ev["offered_value"], ev["read_value"]) == (
+        "unverified", "code_crosscheck", "0000335", "000033")
     assert misread["data"]["doc_type"] == "order_detail"
     assert misread["data"]["amount"] == "184,000 đ"
     assert misread["image"] == {"width": 1919, "height": 916}

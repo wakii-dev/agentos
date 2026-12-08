@@ -40,6 +40,9 @@ _EDITABLE = {
     "kb.faq.max_per_section_aspect",
     # kb-learning-loop R-3 / OQ-3 (nightly regression replay cap)
     "kb.regression.max_cases_per_night",
+    # ocr-core-quality R-2 (vision budget per image, admin/DB-only)
+    "kb.ocr.image_tokens", "kb.ocr.image_tokens_dense", "kb.ocr.dense_min_megapixels",
+    "kb.ocr.image_tokens_retry",
 }
 _READ_ONLY = {"kb.rerank.base_url", "kb.embedding.backend"}
 
@@ -291,3 +294,45 @@ class TestFaqVariantSettings:
         assert opts.tool is faq_gen_prompts.PROPOSE_TOOL_B
         assert opts.extra_body == {"reasoning_effort": "low"}
         assert (opts.max_tokens, opts.include_context) == (8192, False)
+
+
+class TestOcrImageBudgetSettings:
+    """ocr-core-quality R-2: the vision budget knobs are admin/DB-only data in group
+    ``ocr``; every default keeps today's behaviour (280; retry 1120); bad values 422."""
+
+    _DEFAULTS = {"kb.ocr.image_tokens": "280", "kb.ocr.image_tokens_dense": "280",
+                 "kb.ocr.dense_min_megapixels": 1.5, "kb.ocr.image_tokens_retry": "1120"}
+
+    def test_listed_with_defaults_and_choices(self, client):
+        for key, value in self._DEFAULTS.items():
+            row = _row(client, key)
+            assert (row["group"], row["read_only"], row["env_key"]) == ("ocr", False, ""), key
+            assert (row["value"], row["source"]) == (value, "default"), key
+        for key in ("kb.ocr.image_tokens", "kb.ocr.image_tokens_dense",
+                    "kb.ocr.image_tokens_retry"):
+            assert _row(client, key)["choices"] == ["70", "140", "280", "560", "1120"], key
+
+    @pytest.mark.parametrize("key,value", [
+        ("kb.ocr.image_tokens", "300"), ("kb.ocr.image_tokens", 560),
+        ("kb.ocr.image_tokens_dense", "2240"), ("kb.ocr.image_tokens_retry", ""),
+        ("kb.ocr.dense_min_megapixels", 0), ("kb.ocr.dense_min_megapixels", "1.5"),
+        ("kb.ocr.dense_min_megapixels", 101),
+    ])
+    def test_invalid_is_422(self, client, key, value):
+        r = client.put(f"/admin/kb-settings/{key}", json={"value": value}, headers=_hdr(_ADMIN))
+        assert r.status_code == 422, r.text
+        assert _audits() == []
+
+    def test_put_is_audited_and_read_by_the_budget_rule(self, client):
+        from services.runtime.ai.image_budget import image_tokens_for, retry_image_tokens
+
+        for key, value in (("kb.ocr.image_tokens", "560"), ("kb.ocr.image_tokens_dense", "1120"),
+                           ("kb.ocr.dense_min_megapixels", 2.0),
+                           ("kb.ocr.image_tokens_retry", "560")):
+            r = client.put(f"/admin/kb-settings/{key}", json={"value": value},
+                           headers=_hdr(_ADMIN))
+            assert r.status_code == 200, r.text
+        assert {a["payload"]["key"] for a in _audits()} >= set(self._DEFAULTS)
+        assert image_tokens_for((2000, 1000)) == 1120
+        assert image_tokens_for((1999, 1000)) == 560
+        assert retry_image_tokens() == 560

@@ -570,8 +570,7 @@ def test_the_ocr_op_codes_a_non_self_hosted_vision_tier_and_an_empty_image(monke
         rd._require_self_hosted_vision()
     # the vision tier answered, the image has no text ⇒ the FILE code, never the service one
     monkeypatch.setattr(object_refs, "read_ref_bytes", lambda *_a, **_k: b"\x89PNG-mau")
-    monkeypatch.setattr(rd, "_image_to_pdf", lambda _b, _f: b"%PDF")
-    monkeypatch.setattr(rd, "_pdf_pages", lambda *_a: [(1, "", "ocr")])
+    monkeypatch.setattr(rd, "_image_pages", lambda *_a: ([(1, "", "ocr")], "image/png"))
     with pytest.raises(OperationError) as err:
         rd.read_document([{"ref": "minio://b/k/anh.png", "mime": "image/png"}], {},
                          OpContext(expr=ExprEngine(), extra={"run_id": "r"}))
@@ -651,7 +650,7 @@ def test_the_finished_pack_matches_the_overlay_for_the_changed_steps():
         for part in ("params", "inputs"):
             for key, value in (overlay["steps"][sid].get(part) or {}).items():
                 assert finished[sid][part][key] == value, (sid, part, key)
-    assert overlay["version"] == _wf(W2, INC031)["version"] == "2.16.1"  # #2500; #2489; 2.14.0: #2426; 2.13.0: (detail re-read, partial); #2420 (aegis image shrink, 422 asks again); 2.12.0: #2415 (near code ⇒ Monitor, other picture named, reply template); 2.11.1: #2367 (code in name); 2.11.0: #2383 (code by its 23-digit shape, epic TADS-18205, team comment template); 2.10.0: #2368 (code from the picture's OCR text); 2.9.0: #2360; 2.8.0: #2354 (picture usable by its read, size = hint only); 2.7.1: #2323 (cross_text bound); 2.7.0: #2305 (pictures read on the image + double read); 2.6.0: #2304 (image kind by rule); 2.5.0: #2266 (evidence per order); 2.2.0: #2158; 2.2.1: #2175; 2.2.2: #2190; 2.2.3: #2212; 2.3.0: #2217; 2.3.1: #2231; 2.4.0: #2252; 2.4.1: #2253 (intent: INC-20.1 merged); 2.4.2: #2259 (s06i/s06j single_card)
+    assert overlay["version"] == _wf(W2, INC031)["version"] == "2.17.0"  # #2823; #2500; #2489; 2.14.0: #2426; 2.13.0: (detail re-read, partial); #2420 (aegis image shrink, 422 asks again); 2.12.0: #2415 (near code ⇒ Monitor, other picture named, reply template); 2.11.1: #2367 (code in name); 2.11.0: #2383 (code by its 23-digit shape, epic TADS-18205, team comment template); 2.10.0: #2368 (code from the picture's OCR text); 2.9.0: #2360; 2.8.0: #2354 (picture usable by its read, size = hint only); 2.7.1: #2323 (cross_text bound); 2.7.0: #2305 (pictures read on the image + double read); 2.6.0: #2304 (image kind by rule); 2.5.0: #2266 (evidence per order); 2.2.0: #2158; 2.2.1: #2175; 2.2.2: #2190; 2.2.3: #2212; 2.3.0: #2217; 2.3.1: #2231; 2.4.0: #2252; 2.4.1: #2253 (intent: INC-20.1 merged); 2.4.2: #2259 (s06i/s06j single_card)
     # 0.3.0 (#2054); 0.4.0 = SR-02.1 1.3.0 (#2061) — overlay and finished pack stay in step
     assert _load(W2_OVERLAY)["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.7.40"  # 0.7.30: + SR-20.1 (#2756); 0.7.21: + INC-24.1 (#2536); 0.7.5: SR-23.2 Monitor SSO (#2523); 0.7.4: INC-06.1 carrier (#2499); 0.7.2: #2489; 0.7.1: SR-24.01 PL5.2 + fallback assignee (#2377); 0.7.0: + INC-06.1 (#2025); 0.6.0: + INC-13.1 (#2293); 0.5.0: + INC-19.1 (#2219)
 

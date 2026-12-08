@@ -302,20 +302,22 @@ def test_r1_the_popup_picture_is_the_only_one_read_again(pack):
 
 
 def test_r2_a_reread_number_and_amount_confirmed_by_the_system_make_it_that_orders_detail(pack):
-    """TADS-67497 (AD-3): neither the number nor the amount is in the OCR text (the popup) ⇒
-    both unverified ⇒ the #2360 system confirmation (number = end of a ticket code, amount =
-    the order's total ± 5.000đ) ⇒ both orders conclude."""
+    """TADS-67497 (AD-3): neither the number nor the amount is in the OCR text (the popup).
+    ocr-core-quality R-5: the number (a code) is verified by the tile re-read of the same
+    picture, which sees it; the amount stays unverified ⇒ the #2360 system confirmation
+    (amount = the order's total ± 5.000đ) ⇒ both orders conclude. Before R-5 the number was
+    unverified too (only the OCR text could confirm it) and confirmed by the ticket code."""
     wf, steps = pack
     got = _facts(steps, CK_A, DETAIL_A, CK_B, POPUP_B, reread={POPUP_B: SEEN})
     img = next(i for i in got["rows"]["images"] if i["file"] == POPUP_B)
     assert img["kind"] == "order_detail" and rows_others(got) == []
     (pending,) = got["rows"]["pending"]
     assert (pending["file"], sorted(pending["uv"]), pending["amount"]) == (
-        POPUP_B, ["amount", "order_number"], 537000)
+        POPUP_B, ["amount"], 537000)
     assert [p["file"] for p in got["s04i"]["sys_confirmed"]] == [POPUP_B]
     assert got["s04i"]["unconfirmed_text"] == ""
     note = got["s04i"]["sys_note"]
-    assert f"Ảnh {POPUP_B}: " in note and f"số đơn {NUM_B} trùng số cuối mã đơn" in note
+    assert f"Ảnh {POPUP_B}: " in note and "trùng số cuối mã đơn" not in note
     assert "số tiền 537000 khớp tổng tiền đơn" in note
     assert got["state"] == {CODE_A: "ok", CODE_B: "ok"}
     route = _route(wf, steps, got)
