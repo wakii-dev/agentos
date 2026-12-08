@@ -34,12 +34,15 @@ STEPS = {
     "s01a_get_order_history": ("mcp_lc_rsa_order_read_get_order_history", "1.0.0"),
     "s01b_order_facts": ("column_derive", "1.0.1"),
     "s02a_get_shipment_booking": ("mcp_lc_shipment_read_get_shipment_booking", "1.0.0"),
+    "s02h_get_old_bookings": ("mcp_lc_shipment_read_get_shipment_booking", "1.0.0"),  # #2795 lịch sử book NVC
     "s02c_carrier_lookup": ("column_derive", "1.0.1"),
     "s02d_get_carrier_delivery": ("mcp_lc_carrier_status_read_get_carrier_delivery_status", "1.0.0"),
     "s02g_get_lcd_delivery": ("mcp_lc_delivery_read_get_lcd_delivery", "1.0.0"),  # #2656
     "s02b_compare_facts": ("column_derive", "1.0.1"),
     "s02e_evidence_rows": ("column_derive", "1.0.1"),  # #2683: ảnh so sánh RSA ↔ vận đơn ↔ hãng
     "s02f_delivery_evidence": ("table_evidence_image", "1.1.0"),  # #2683
+    "s02i_booking_history": ("column_derive", "1.0.1"),  # #2795
+    "s02j_history_evidence": ("table_evidence_image", "1.1.0"),  # #2795
     "s03a_detect": ("rule_table_decision", "1.1.0"),
     "s03b_conclusion": ("table_lookup", "1.0.0"),
     "s03c_ticket_text": ("column_derive", "1.0.1"),
@@ -66,7 +69,7 @@ def test_moved_to_w2_as_the_fragment_on_the_monitor_block_long_chau_only_read_on
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.8.1" and wf["status"] == "published"  # 2.8.1: câu kết luận bỏ «⇒ chuyển PL1.1» (#2791); 2.7.1: chữ ảnh bằng chứng không nêu tên hệ thống (#2752); 2.7.0: comment Jira ngắn — kết luận đầu, bảng một dòng mỗi đơn, skip_narrative (#2768); 2.6.0: ảnh so sánh đính kèm Jira (#2683); 2.5.0: LCD đọc trực tiếp lcd-service lc-delivery-read (#2656); 2.4.1: deliveryId khác RSA ⇒ chưa đọc được; 2.4.0: carrier read qua BE Helpdesk lc-carrier-status-read theo mã đơn (NTSALES-7089); 2.3.0: carrier compare (#2499); 2.2.0: order_shipment_mismatch removed (#2417); #2367 (code in name); #2414: + order_shipment_mismatch; 2.0.1: #2334/#2335
+    assert wf["version"] == "2.9.0" and wf["status"] == "published"  # 2.9.0: lịch sử book NVC (#2795); 2.8.1: câu kết luận bỏ «⇒ chuyển PL1.1» (#2791); 2.7.1: chữ ảnh bằng chứng không nêu tên hệ thống (#2752); 2.7.0: comment Jira ngắn — kết luận đầu, bảng một dòng mỗi đơn, skip_narrative (#2768); 2.6.0: ảnh so sánh đính kèm Jira (#2683); 2.5.0: LCD đọc trực tiếp lcd-service lc-delivery-read (#2656); 2.4.1: deliveryId khác RSA ⇒ chưa đọc được; 2.4.0: carrier read qua BE Helpdesk lc-carrier-status-read theo mã đơn (NTSALES-7089); 2.3.0: carrier compare (#2499); 2.2.0: order_shipment_mismatch removed (#2417); #2367 (code in name); #2414: + order_shipment_mismatch; 2.0.1: #2334/#2335
     frag = json.loads(FRAGMENT.read_text("utf-8"))
     assert frag["include_blocks"][0]["block"] == "ams_monitor_chosen"
     assert "ib_monitor_email" not in [s["id"] for s in frag["workflow"]["definition"]["steps"]]  # the block, not a copy
