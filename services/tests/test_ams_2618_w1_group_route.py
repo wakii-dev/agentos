@@ -90,7 +90,7 @@ def _derived(key: str, text: str, code: str, rules: list | None = None,
 
 def test_s07a_binds_the_group_route_skill_and_feeds_the_route_keys():
     auth = json.loads(AUTHORING.read_text("utf-8"))
-    assert _wf(_pack())["version"] == auth["workflows"][W1_01]["version"] == "1.105.0"
+    assert _wf(_pack())["version"] == auth["workflows"][W1_01]["version"] == "1.106.0"
     step = _steps()["s07a_project_key"]
     assert step["skill_ref"] == {"skill_id": "ams_use_case_route", "version": "1.2.2"}
     inputs = step["inputs"]["rows"][0]
