@@ -910,6 +910,7 @@
   "kb.faq-gate-dialog.question": "Question",
   "kb.faq-gate-dialog.title": "Could not approve {code}",
   "kb.faq-gate-flow.error": "Could not approve the FAQ.",
+  "kb.faq-gate-flow.override-refused": "Not saved: the grounding gate still blocks it after the override. Make the answer match the source document, then save again.",
   "kb.faq-gate-panel.blocked": "Blocked by the grounding gate: {reason}",
   "kb.faq-gate-panel.counter": "{len}/{max} · The FAQ will carry a “Gate overridden” flag with the person, time, reason and gate result; AI metrics count this group separately.",
   "kb.faq-gate-panel.lead-only": "Only the Department lead (final review step) can override the gate. Edit the answer to match the source document.",

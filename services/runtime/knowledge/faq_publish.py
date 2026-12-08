@@ -26,7 +26,8 @@ import re
 from typing import Any, Sequence
 
 from . import (faq_approval, fact_store, faq_derived, faq_gate as gate, faq_regen,
-               faq_provenance, faq_revise, faq_store, fact_conflict_rules as fcr)
+               faq_provenance, faq_revise, faq_store, fact_conflict_rules as fcr,
+               section_tree)
 from .kb_lifecycle_sql import UPSERT_CONFLICT
 
 logger = logging.getLogger(__name__)
@@ -135,16 +136,15 @@ def _reconcile_existing(
     for row in rows:
         if row["status"] not in ("published", "candidate"):
             continue
-        section_id = row.get("section_id")
-        current_hash = live_hashes.get(int(section_id)) if section_id else None
+        section_id, manual = row.get("section_id"), row["origin"] == "manual"   # #2749
+        current = (section_tree.current_hashes(sections, int(section_id), own_hash_ok=not manual)
+                   if section_id else ())
         stored_hash = row.get("source_content_hash")
-        unchanged = current_hash is not None and (
-            stored_hash is None or stored_hash == current_hash)
-        if unchanged:
-            continue
+        if current and (stored_hash is None or stored_hash in current):
+            continue   # unchanged
         detail = ("mục văn bản nguồn không còn tồn tại"
-                  if current_hash is None else "nội dung mục nguồn đã thay đổi")
-        if row["origin"] == "manual":
+                  if not current else "nội dung mục nguồn đã thay đổi")
+        if manual:
             if not row.get("needs_review"):
                 faq_store.update_faq(conn, tenant_id, int(row["id"]), needs_review=True,
                                      needs_review_reason=gate.REASON_SOURCE_CHANGED)

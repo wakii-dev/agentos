@@ -19,6 +19,7 @@ from services.runtime.ai import kb_citation_compact as compact
 from services.runtime.knowledge import faq_approval, faq_gate as gate
 from services.runtime.knowledge import department_access as access
 from services.runtime.knowledge import faq_lifecycle, faq_provenance, faq_store, kb_events
+from services.runtime.knowledge import section_tree
 from services.runtime.knowledge.faq_lifecycle_store import (
     allocate_display_seq, set_lifecycle_fields,
 )
@@ -51,7 +52,11 @@ def _gate_version() -> str:
 
 def source_text(conn: Any, tenant_id: str, row: dict[str, Any]) -> tuple[str, str]:
     """``(section_text, section_path)`` an FAQ's claims are verified against — the whole
-    document without a section link; ``("", "")`` when the source is gone (⇒ refuse)."""
+    document without a section link; ``("", "")`` when the source is gone (⇒ refuse).
+
+    A linked section's text includes the sections nested under it
+    (:func:`section_tree.nested_run`): an ``Điều`` heading alone is one line while its
+    figures sit in ``Điều 4 › Khoản 1`` … Sibling and following sections stay out (#2749)."""
     document_id = row.get("source_document_id")
     if not document_id:
         return "", ""
@@ -63,12 +68,27 @@ def source_text(conn: Any, tenant_id: str, row: dict[str, Any]) -> tuple[str, st
     if not section_id:
         return content, str(row.get("section_path") or "")
     sections = gate.load_sections(conn, tenant_id, int(document_id), content)
-    for section in sections.values():
-        if int(section["id"]) == int(section_id):
-            return str(section["text"]), str(section.get("section_path") or "")
+    run = section_tree.nested_run(sections, int(section_id))
+    if run:
+        return section_tree.run_text(run), str(run[0].get("section_path") or "")
     # Section row vanished or its hash moved — verify against the full document so a
     # correct edit is still possible, and say so in the path.
     return content, str(row.get("section_path") or "")
+
+
+def source_hash(conn: Any, tenant_id: str, row: dict[str, Any]) -> str | None:
+    """The ``source_content_hash`` to store once a human checked ``row`` against its
+    CURRENT source — the hash of the same run :func:`source_text` reads (R-28)."""
+    document_id, section_id = row.get("source_document_id"), row.get("section_id")
+    if not document_id or not section_id:
+        return None
+    doc = gate.load_document(conn, tenant_id, int(document_id))
+    if doc is None:
+        return None
+    sections = gate.load_sections(conn, tenant_id, int(document_id),
+                                  str(doc.get("content") or ""))
+    run = section_tree.nested_run(sections, int(section_id))
+    return section_tree.run_hash(run) if run else None
 
 
 _NO_SOURCE = NO_SOURCE_VI
@@ -152,7 +172,8 @@ def create_manual(
         effective_from=ctx.document.get("effective_from"),
         effective_to=ctx.document.get("effective_to"),
         published_by=f"manual:{actor}"[:120],
-        source_content_hash=(section or {}).get("content_hash"),
+        source_content_hash=source_hash(conn, tenant_id, {"source_document_id": int(document_id),
+                                                          "section_id": plan.section_id}),
         embedding=faq_store.embed_question(plan.question), edited_by=actor)
     faq_store.write_applicability(conn, tenant_id, faq_id, ctx.scopes)
     faq_store.add_revision(conn, tenant_id, faq_id, note=revision_note, edited_by=actor)
@@ -205,8 +226,9 @@ def update_manual(conn: Any, tenant_id: str, faq_id: int, *, actor: str,
                   override_reason: str = "", **changes: Any) -> dict[str, Any] | None:
     """A human edit — a NEW revision (BR-05). In the chain the row keeps waiting and the
     pending stage's role + ``can_edit`` decide (skip-ahead, owner-lock). Đã duyệt: final
-    stage only, applied at once (UC9) after the grounding gate (D-10) it may override
-    with a reason (D-14). Huỷ / Đã gỡ are never edited. Caller commits."""
+    stage only, applied at once (UC9). Every answer change passes the grounding gate
+    (D-10); only the final stage may override it with a reason (D-14), in the chain or
+    on Đã duyệt. Huỷ / Đã gỡ are never edited. Caller commits."""
     row = access.load_faq(conn, tenant_id, faq_id)
     if row is None:
         return None
@@ -235,7 +257,9 @@ def update_manual(conn: Any, tenant_id: str, faq_id: int, *, actor: str,
     published = status == faq_store.STATUS_PUBLISHED
     verdict = (grounding_verdict(conn, tenant_id, row, answer) if "answer" in patch
                else gate.GateOutcome(True))
-    if not verdict.ok and not (published and override_reason):
+    # D-14: only the final stage gets this far with a reason (checked above). It counts
+    # in the chain too, where ``faq_actions`` offers ``override_gate`` (#2749).
+    if not verdict.ok and not override_reason:
         raise faq_approval.GateBlocked(verdict)
     access.claim(conn, tenant_id, int(faq_id), row_version)
     faq_store.add_revision(conn, tenant_id, faq_id, note="sửa thủ công", edited_by=actor)
@@ -255,6 +279,12 @@ def update_manual(conn: Any, tenant_id: str, faq_id: int, *, actor: str,
     # A manual answer is not a set of verified spans: stale generated spans would make
     # T1 show the OLD wording after the edit.
     fields["answer_spans"] = []
+    if "answer" in patch:   # just checked against the CURRENT source run (R-28, #2749) —
+        # the same check ``acknowledge`` runs, and under a chain saving is the only way to
+        # confirm a still-right answer. No run found ⇒ keep the old hash: NULL would read
+        # as "unchanged" for ever.
+        fields["source_content_hash"] = (source_hash(conn, tenant_id, row)
+                                         or row.get("source_content_hash"))
     if question != str(row.get("question") or ""):
         fields["embedding"] = faq_store.embed_question(question)
     faq_store.update_faq(conn, tenant_id, faq_id, **fields)
@@ -266,11 +296,11 @@ def update_manual(conn: Any, tenant_id: str, faq_id: int, *, actor: str,
     journal_stage = stage or (chain[-1] if chain and published else None)
     faq_approval.journal(conn, tenant_id, row, decision=decision, stage=journal_stage,
                          actor=actor, roles=scoped, reason=gate.REASON_MANUAL, detail=note)
+    if not verdict.ok:
+        faq_approval.record_gate_override(conn, tenant_id, row, actor=actor, roles=scoped,
+                                          stage=journal_stage, reason=override_reason,
+                                          outcome=verdict)
     if published:
-        if not verdict.ok:
-            faq_approval.record_gate_override(conn, tenant_id, row, actor=actor, roles=scoped,
-                                              stage=journal_stage, reason=override_reason,
-                                              outcome=verdict)
         faq_approval.recompute_serving(conn, tenant_id, row.get("source_document_id"),
                                        actor=actor)
     if chain and faq_approval.holds_final(chain, scoped):   # BR-15: Cấp 2 edited it
@@ -297,5 +327,5 @@ from ._kb_faq_doors import (  # noqa: E402
 __all__ = [
     "EDITABLE", "TransitionError", "acknowledge", "approve", "create_manual", "detail",
     "grounding_verdict", "prepare_document", "prepare_manual", "request_changes", "restore",
-    "retract", "row_grounding", "source_text", "submit", "update_manual",
+    "retract", "row_grounding", "source_hash", "source_text", "submit", "update_manual",
 ]

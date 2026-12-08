@@ -21,7 +21,7 @@ import { Modal } from "@/components/sessions/Modal";
 import { FaqParaphraseSuggest } from "@/components/kb/FaqParaphraseSuggest";
 import { FaqAddDialog } from "@/components/kb/FaqAddDialog";
 import { FaqGatePanel } from "@/components/kb/FaqGatePanel";
-import { readWriteError, useFaqRefresh } from "@/components/kb/FaqGateFlow";
+import { readWriteError, saveErrorText, useFaqRefresh } from "@/components/kb/FaqGateFlow";
 import { defineMessages, t, tNode } from "@/lib/i18n";
 
 const MSG = defineMessages({
@@ -108,17 +108,17 @@ function EditExisting({ faqId, allowedActions, onClose, onSaved }: Props & { faq
   const gateStillApplies = !!gate && gate.answer === answer.trim();
 
   const save = useMutation({
-    mutationFn: (): Promise<KbFaq> => kbFaqApi.patchFaq(faqId, {
+    mutationFn: (override: boolean): Promise<KbFaq> => kbFaqApi.patchFaq(faqId, {
       question: question.trim(), answer: answer.trim(), paraphrases: splitParaphrases(paraphrases),
       row_version: detail.data?.row_version,
-      ...(gateStillApplies && canOverride ? { override_gate: true, override_reason: reason.trim() } : {}),
+      ...(override ? { override_gate: true, override_reason: reason.trim() } : {}),
     }),
     onSuccess: (row) => { refresh(); onSaved?.(row); onClose(); },
-    onError: (err) => {
+    onError: (err, override) => {
       const failure = readWriteError(err, t(MSG.saveError));
       if (failure.stale) void detail.refetch();
       if (failure.gate) setGate({ blocked: failure.gate, answer: answer.trim() });
-      else setError(failure.message);
+      setError(saveErrorText(failure, override) ?? "");
     },
   });
 
@@ -127,7 +127,7 @@ function EditExisting({ faqId, allowedActions, onClose, onSaved }: Props & { faq
     if (!question.trim() || !answer.trim()) return setError(t(MSG.empty));
     if (gateStillApplies && canOverride && !reason.trim()) return setError(t(MSG.needReason));
     if (!gateStillApplies) setGate(null);
-    save.mutate();
+    save.mutate(gateStillApplies && canOverride);
   };
 
   /**

@@ -10223,6 +10223,10 @@
     "defaultMessage": "Không duyệt được FAQ.",
     "description": "Lỗi duyệt FAQ"
   },
+  "kb.faq-gate-flow.override-refused": {
+    "defaultMessage": "Chưa lưu được: cổng bám văn bản vẫn chặn sau khi vượt cổng. Sửa đáp án cho khớp văn bản gốc rồi lưu lại.",
+    "description": "Đã gửi vượt cổng nhưng server vẫn trả cổng chặn"
+  },
   "kb.faq-gate-panel.blocked": {
     "defaultMessage": "Cổng bám văn bản chặn: {reason}",
     "description": "Cổng chặn; {reason} = câu của server"
