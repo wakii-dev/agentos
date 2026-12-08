@@ -192,7 +192,7 @@ def _apply_steps(steps: list, authored: dict, where: str) -> None:
 def authored_reads(pack: dict) -> dict[str, set]:
     """``{server: tools}`` the AUTHORED data of the deployed workflows reads with no step of
     its own: ``x-agentos-derive.from_tool`` and ``x-agentos-options-from`` on an input, and
-    ``x-agentos-options-from`` on an approval's ``editable_inputs`` entry (access-request-
+    ``x-agentos-options-from`` / ``suggested_from`` (#2799) on an approval's ``editable_inputs`` entry (access-request-
     chat-self-service T-8). The pack must declare them (``pack_checks`` refuses a derive
     tool it does not declare; a picker's tool must be installed to be called)."""
     from services.runtime.intent.slot_derive import DERIVE_KEY
@@ -210,9 +210,9 @@ def authored_reads(pack: dict) -> dict[str, set]:
             if step.get("type") == "approval":
                 items += [e for e in step.get("editable_inputs") or [] if isinstance(e, dict)]
         for item in items:
-            source = item.get(OPTIONS_FROM_KEY) if isinstance(item, dict) else None
-            if isinstance(source, dict):
-                add(source.get("server"), source.get("tool"))
+            for source in [item.get(k) for k in (OPTIONS_FROM_KEY, "suggested_from")] if isinstance(item, dict) else []:
+                if isinstance(source, dict):
+                    add(source.get("server"), source.get("tool"))
             derive = item.get(DERIVE_KEY) if isinstance(item, dict) else None
             steps = (derive or {}).get("from_tool") if isinstance(derive, dict) else None
             for read in ([steps] if isinstance(steps, dict) else steps or []):

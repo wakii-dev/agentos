@@ -64,7 +64,8 @@
       "#2672 tiếp (2026-12-03, owner 75981, lượt thử TADS-68142): wf_ams_sr_05_1 1.9.1 — tóm tắt phiếu duyệt mỗi shop một dòng (s01j_card_text): dòng đầu đếm tạo mới / cập nhật, mỗi shop một dòng «tạo mới / cập nhật, còn thiếu …», shop 58xxx nhắc mã kết nối kho; bỏ đoạn liệt kê giá trị sẽ ghi (đã có trong từng ô), bỏ dòng danh sách thiếu lặp lại của shop đầu. Giao diện giữ xuống dòng của tóm tắt.",
       "#2672 tiếp (2026-12-03, AMS anh Khải, TADS-68161): wf_ams_sr_05_1 1.9.2 — requester chỉ ghi địa chỉ 2 cấp nên cột «Địa chỉ» / «Địa chỉ viết tắt» của bảng KSNH vào regulatedAddress / regulatedShortAddress (trước: address / shortAddress); địa chỉ 3 cấp (address, shortAddress, province, district, ward) AMS nhập trên phiếu. Phiếu xếp nhóm «Địa chỉ cũ (3 cấp)» (+ Vùng) rồi nhóm «Địa chỉ mới (2 cấp)» (Tỉnh phân cấp, địa chỉ / tỉnh / phường hành chính), thêm ô Địa chỉ hành chính mới viết tắt (regulated_short_address).",
       "#2672 tiếp (2026-12-04, owner 75981 + AMS anh Khải, ảnh form Shop trên DSMS): wf_ams_sr_05_1 1.9.3 — nhãn ô trên phiếu duyệt và trong tóm tắt «Còn thiếu» = đúng nhãn của form DSMS kèm tên trường, vd «Phạm vi cửa hàng (shopScope)». Ô chọn hiện tên của mã đề xuất (nền tảng: merge_suggested lấy tên nguồn cho đề xuất chỉ có mã).",
-      "#2792 (2026-12-08, owner 75981 + AMS anh Khải, TADS-68327 / TADS-68418 / TADS-68437): wf_ams_sr_05_1 1.9.4 — (1) ô Loại cửa hàng chọn nhiều mã (multiple, bỏ prefill), workflow đọc mỗi dòng một mã; gợi ý = loại DSMS đang có + loại trong bảng KSNH. (2) Địa chỉ (address) là địa chỉ 3 cấp (cũ): ô trên phiếu dùng đầu vào mới old_address, gợi ý = địa chỉ DSMS đang có; shop_address (địa chỉ 2 cấp W1-01 chuyển sang) không lên phiếu, chỉ đổ vào Địa chỉ hành chính (regulatedAddress) khi bảng KSNH không có — TADS-68418 giá trị 2 cấp đã đè địa chỉ shop 58287. (3) Shop đã có: câu trả lời «Shop X đã tồn tại trên hệ thống nên không tạo mới, đã cập nhật thông tin theo yêu cầu». (4) Năm ô địa chính đọc danh mục chuẩn Province / District / Ward / RegulatedProvince / RegulatedWard thay vì bảng đối chiếu Map* (DSMS CI 08/12/2026: MapRegulatedProvince 7 dòng, RegulatedProvince 34 dòng có 01 Hà Nội)."
+      "#2792 (2026-12-08, owner 75981 + AMS anh Khải, TADS-68327 / TADS-68418 / TADS-68437): wf_ams_sr_05_1 1.9.4 — (1) ô Loại cửa hàng chọn nhiều mã (multiple, bỏ prefill), workflow đọc mỗi dòng một mã; gợi ý = loại DSMS đang có + loại trong bảng KSNH. (2) Địa chỉ (address) là địa chỉ 3 cấp (cũ): ô trên phiếu dùng đầu vào mới old_address, gợi ý = địa chỉ DSMS đang có; shop_address (địa chỉ 2 cấp W1-01 chuyển sang) không lên phiếu, chỉ đổ vào Địa chỉ hành chính (regulatedAddress) khi bảng KSNH không có — TADS-68418 giá trị 2 cấp đã đè địa chỉ shop 58287. (3) Shop đã có: câu trả lời «Shop X đã tồn tại trên hệ thống nên không tạo mới, đã cập nhật thông tin theo yêu cầu». (4) Năm ô địa chính đọc danh mục chuẩn Province / District / Ward / RegulatedProvince / RegulatedWard thay vì bảng đối chiếu Map* (DSMS CI 08/12/2026: MapRegulatedProvince 7 dòng, RegulatedProvince 34 dòng có 01 Hà Nội).",
+      "#2799 (2026-12-08, spec ams-sr-05-1-go-live R-20, sau aegis#522 / !504): wf_ams_sr_05_1 1.9.5 — ô Phường / xã, Quận / huyện, Tỉnh / thành (địa chỉ cũ, 3 cấp) có đề xuất đọc từ dsms-master-data.findDsmsMasterDataByRegulatedWard (danh mục Ward theo mã phường mới, cùng danh mục ô Phường / xã đang đọc) theo ô Phường / xã hành chính (regulated_ward) đang chọn trên phiếu: phường cũ ứng với phường mới, kèm quận và tỉnh cũ của từng phường (nhiều phường cũ ⇒ nhiều đề xuất, không tự chọn). Đề xuất đứng đầu danh sách chọn của từng ô, danh sách đầy đủ theo ô cha giữ nguyên; ô Phường / xã hành chính còn trống hoặc tool lỗi ⇒ giữ đề xuất cũ (KSNH / DSMS đang có). Nền tảng: nguồn danh sách nhận value / label là JSON pointer vào dòng và distinct."
     ],
     "pack_version": "1.2.0",
     "requested_by": "khoipd",
@@ -897,6 +898,23 @@
             {
               "name": "province",
               "suggested": "${s01f_shop_value.rows_derived.{i}.sug_province}",
+              "suggested_from": {
+                "server": "dsms-master-data",
+                "tool": "findDsmsMasterDataByRegulatedWard",
+                "arguments": {
+                  "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_ward}",
+                  "regulatedWard": "${regulated_ward{s}}"
+                },
+                "items": "/items",
+                "value": "/province/code",
+                "label": "/province/name",
+                "label_fields": [
+                  "/province/name",
+                  "/province/code"
+                ],
+                "distinct": true
+              },
               "x-agentos-options-from": {
                 "server": "dsms-master-data",
                 "tool": "getDsmsMasterData",
@@ -924,6 +942,23 @@
             {
               "name": "district",
               "suggested": "${s01f_shop_value.rows_derived.{i}.sug_district}",
+              "suggested_from": {
+                "server": "dsms-master-data",
+                "tool": "findDsmsMasterDataByRegulatedWard",
+                "arguments": {
+                  "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_ward}",
+                  "regulatedWard": "${regulated_ward{s}}"
+                },
+                "items": "/items",
+                "value": "/district/code",
+                "label": "/district/name",
+                "label_fields": [
+                  "/district/name",
+                  "/district/code"
+                ],
+                "distinct": true
+              },
               "x-agentos-options-from": {
                 "server": "dsms-master-data",
                 "tool": "findDsmsMasterDataByProvince",
@@ -952,6 +987,22 @@
             {
               "name": "ward",
               "suggested": "${s01f_shop_value.rows_derived.{i}.sug_ward}",
+              "suggested_from": {
+                "server": "dsms-master-data",
+                "tool": "findDsmsMasterDataByRegulatedWard",
+                "arguments": {
+                  "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_ward}",
+                  "regulatedWard": "${regulated_ward{s}}"
+                },
+                "items": "/items",
+                "value": "code",
+                "label": "name",
+                "label_fields": [
+                  "name",
+                  "code"
+                ]
+              },
               "x-agentos-options-from": {
                 "server": "dsms-master-data",
                 "tool": "findDsmsMasterDataByDistrict",
@@ -2438,7 +2489,7 @@
           }
         }
       },
-      "version": "1.9.4",
+      "version": "1.9.5",
       "tenants": [
         "long_chau"
       ]

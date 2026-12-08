@@ -48,7 +48,7 @@ def _derive(step_id: str, row: dict) -> dict:
 
 def test_version_table_card_and_write_arguments():
     pack = _pack()
-    assert _workflow("wf_ams_sr_05_1")["version"] == "1.9.4"
+    assert _workflow("wf_ams_sr_05_1")["version"] == "1.9.5"
     table = next(t for t in pack["tables"] if t["name"] == "dsms_warehouse_ho_vaccine")
     assert [(r["code"], r["name"]) for r in table["rows"]] == [
         ("57000", "Kho tổng Vaccine Miền Nam"), ("57002", "Kho tổng Vaccine Hà Nội")]

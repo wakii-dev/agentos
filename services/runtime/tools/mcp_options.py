@@ -11,6 +11,13 @@ The contract is DATA on a tool ``input_schema`` property or a workflow input ite
                                "items": "/<json pointer to the array>",
                                "value": "<field sent>", "label": "<field shown>"}
 
+``value`` / ``label`` (and ``label_fields``) normally name a field of the item. One that starts
+with ``/`` is a JSON pointer INTO the item instead (GitLab #2799: a ward row carries its old
+district as ``{"code", "name"}``, so ``"value": "/district/code"`` lists the districts of the
+rows), read strictly: a missing key is an error, never an empty choice. ``"distinct": true``
+lets rows that give the SAME value and label collapse into one choice (first seen wins);
+without it a repeated value or label stays an error.
+
 ``value`` and ``label`` both :data:`ITSELF` (``"."``) read a list of TEXTS (e.g. aegis
 ``jira_list_groups`` → ``{"groups": ["bo-fptshop", …]}``): each text is its own value and
 label (access-request-chat-self-service T-8 — group lists are plain names on the wire).
@@ -33,6 +40,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Mapping, NamedTuple
+from .option_pointer import pointer as _pointer
 
 #: The schema keyword (an ``x-agentos-*`` contract key: kept across a catalog refresh,
 #: ``mcp_contract_keys.merge_contract_keys``).
@@ -97,6 +105,7 @@ class OptionsSource:
     policy_patterns: tuple[str, ...] = ()
     paging: OptionsPaging | None = None
     label_fields: tuple[str, ...] = ()
+    distinct: bool = False
 
 class Choice(NamedTuple):
     """One loaded choice: the ``value`` sent, the ``label`` shown, an optional ``hint``."""
@@ -184,11 +193,14 @@ def parse_source(raw: Any, *, default_server: str | None,
     if not isinstance(fields, list) or (fields and (
             len(fields) != 2 or not all(isinstance(f, str) and f for f in fields))):
         raise OptionsSourceError("label_fields must contain two field names")
+    distinct = raw.get("distinct", False)
+    if not isinstance(distinct, bool):
+        raise OptionsSourceError(f"{OPTIONS_FROM_KEY}.distinct phải là true hoặc false.")
     return OptionsSource(server, str(raw["tool"]), items, str(raw["value"]),
                          str(raw["label"]), _parse_hint(raw.get("hint")),
                          _parse_exclude(raw.get(EXCLUDE_KEY)), patterns, OptionsPaging(**{k: paging[k] for k in
                              ("start", "limit", "results", "size")}) if paging is not None
-                             else None, tuple(fields))
+                             else None, tuple(fields), distinct)
 
 
 #: Optional source key (GitLab #1831): ``{"<tool argument>": "${<input or step path>}"}`` —
@@ -241,38 +253,12 @@ def source_tool_problem(effects: str, level: str) -> str | None:
     return None
 
 
-_SELECT = re.compile(r"^\[([^=\]]+)=([^\]]*)\]$")
-
-
-def _pointer(doc: Any, pointer: str) -> Any:
-    """RFC 6901, strict: a missing key or index is an error (never ``None``).
-
-    One extension (spec ams-w1-auto-access-monitor R-25): a segment ``[key=value]`` on an
-    array selects its FIRST object whose ``key`` equals ``value`` — e.g.
-    ``/items/[id=customfield_10530]/allowed_values`` (the allowed values of one field in a
-    list of fields). No match is the same loud error as a missing key."""
-    node = doc
-    for raw in pointer.split("/")[1:] if pointer else ():
-        part = raw.replace("~1", "/").replace("~0", "~")
-        sel = _SELECT.match(part) if isinstance(node, list) else None
-        if sel is not None:
-            key, want = sel.group(1), sel.group(2)
-            hit = next((n for n in node if isinstance(n, Mapping)
-                        and str(n.get(key, "")) == want), None)
-            if hit is None:
-                raise OptionsSourceError(f"kết quả không có {pointer!r}.")
-            node = hit
-        elif isinstance(node, list) and part.isdigit() and int(part) < len(node):
-            node = node[int(part)]
-        elif isinstance(node, Mapping) and part in node:
-            node = node[part]
-        else:
-            raise OptionsSourceError(f"kết quả không có {pointer!r}.")
-    return node
 
 
 def _scalar(item: Mapping[str, Any], key: str) -> str:
-    value = item.get(key)
+    """The text of ``item[key]``; a ``key`` starting with ``/`` is a JSON pointer into the item
+    (:func:`_pointer`, strict: a missing key is the same loud error as a missing field)."""
+    value = _pointer(item, key) if key.startswith("/") else item.get(key)
     if isinstance(value, bool) or not isinstance(value, (str, int)) or not str(value).strip():
         raise OptionsSourceError(f"một mục của kết quả thiếu trường {key!r}.")
     return str(value).strip()
@@ -292,6 +278,7 @@ def pick(output: Any, source: OptionsSource, *, allow_empty: bool = False) -> li
     pairs: list[Choice] = []
     values: set[str] = set()
     labels: set[str] = set()
+    seen: set[tuple[str, str]] = set()  # (value, folded label) already listed: ``distinct``
     texts = source.value == ITSELF and source.label == ITSELF
     for row in rows:
         if texts:  # a list of texts: the text is the value and the label
@@ -306,7 +293,10 @@ def pick(output: Any, source: OptionsSource, *, allow_empty: bool = False) -> li
         if excluded(source, value):  # #2052: a banned value is never a choice
             continue
         if value in values or fold(label) in labels:  # a label must name ONE code
+            if source.distinct and (value, fold(label)) in seen:
+                continue  # the same choice again (rows of one parent): listed once
             raise OptionsSourceError(f"lựa chọn «{label}» bị trùng.")
+        seen.add((value, fold(label)))
         values.add(value)
         labels.add(fold(label))
         hint = source.hint.render(row) if source.hint is not None else None
