@@ -1,9 +1,9 @@
 /**
- * Entry của trang chat nhúng trong WebView của app di động (`embed-kb-chat.html`).
+ * Entry của trang chat nhúng (`embed-kb-chat.html`) trong WebView của app di động hoặc iframe của web nội bộ.
  *
  * Thứ tự quan trọng: (1) cài cầu nối — `window.__kbChat` phải tồn tại TRƯỚC khi gửi `ready`, vì
  * host chỉ đưa token sau khi thấy `ready`; (2) cài transport bearer — từ đây mọi `call`/`streamSse`
- * đi tới API bằng `Authorization: Bearer` (token Keycloak đổi từ token SSO, `embedSession.ts`), không cookie, không CSRF; (3) mới dựng React.
+ * đi tới API bằng `Authorization: Bearer` (kênh WebView: token Keycloak đổi từ token SSO, `embedSession.ts`; kênh iframe: token Keycloak của web host — `embedTransport.ts`), không cookie, không CSRF; (3) mới dựng React.
  *
  * Gốc API chỉ lấy từ cấu hình triển khai và phải qua `resolveEmbedApiBase`: token sẽ được gửi tới
  * đúng địa chỉ đó. Không cấu hình ⇒ API cùng origin của portal (`/api`); cấu hình sai ⇒ KHÔNG cài
@@ -19,31 +19,26 @@ import { initTheme } from "@/lib/theme";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { EmbedApp } from "@/embed/EmbedApp";
 import { resolveEmbedApiBase } from "@/embed/embedApiBase";
-import { createEmbedSession } from "@/embed/embedSession";
-import { hasHostChannel, installWindowBridge } from "@/embed/hostBridge";
+import { setupEmbedTransport } from "@/embed/embedTransport";
+import { installWindowBridge, selectHostChannel } from "@/embed/hostBridge";
 import { installExternalOpen, installLinkInterceptor } from "@/embed/hostLinks";
 import "../styles.css";
 
-const bridge = installWindowBridge();
-// Trong WebView của app: mọi lối ra khỏi trang (window.open, bấm link) đi qua app host. Ngoài WebView
-// (vite dev trong trình duyệt) giữ hành vi gốc của trình duyệt để còn thử được.
-if (hasHostChannel()) {
+// Chọn kênh MỘT lần (spec §3b): WebView (`KbChatHost`) · iframe (`postMessage` tới trang cha) · không có.
+const hostChannel = selectHostChannel();
+const bridge = installWindowBridge(window, hostChannel);
+// Trong WebView của app hoặc iframe của web host: mọi lối ra khỏi trang (window.open, bấm link) đi qua host
+// (`open_url` / `open_portal`, R-11) — `bridge.notify` gửi đúng kênh đã chọn. Không có host (vite dev trong
+// trình duyệt) giữ hành vi gốc của trình duyệt để còn thử được.
+if (hostChannel !== "none") {
   installExternalOpen(window, bridge.notify);
   installLinkInterceptor(document, bridge.notify);
 }
 const apiBase = resolveEmbedApiBase(getEmbedApiBase(), getApiBase());
-// Token SSO của app host → token Keycloak qua `POST {apiBase}/embed/session` (spec §5); transport gắn
-// token Keycloak, KHÔNG gắn token SSO.
-const session = apiBase ? createEmbedSession({ base: apiBase, bridge }) : undefined;
-if (apiBase && session) {
-  installTransport({
-    kind: "bearer",
-    base: apiBase,
-    getToken: session.getToken,
-    refreshToken: session.refreshToken,
-    onAuthFailed: session.onAuthFailed,
-  });
-}
+// Token Bearer theo kênh (R-13, AD-26 — `embedTransport.ts`): WebView/none đổi token SSO lấy token Keycloak
+// qua `POST {apiBase}/embed/session`; iframe dùng thẳng token Keycloak của web host, KHÔNG gọi `/embed/session`.
+const { transport, session } = setupEmbedTransport({ channel: hostChannel, bridge, base: apiBase });
+if (transport) installTransport(transport);
 
 /** Vẽ lại khi đổi ngôn ngữ (host gọi `__kbChat.setLocale`), như `main.tsx` của portal. */
 function LocaleRoot() {

@@ -26,14 +26,29 @@ Security response headers of every route (#2327 H-8): `headers.response.set` fro
 .Values.securityHeaders (sorted, so the render is stable). Empty map ⇒ renders nothing.
 HSTS is NOT here: TLS ends at Cloudflare, which owns Strict-Transport-Security.
 Usage (at the route's indentation): {{- include "agentos-public-route.responseHeaders" . | nindent 6 }}
+A route that must drop some keys (embed-page, kb-chat-mobile-embed §3c, #2849) passes a dict:
+  {{- include "agentos-public-route.responseHeaders" (dict "root" . "omit" (list "X-Frame-Options")) | nindent 6 }}
+— still ONE source of headers: the set is .Values.securityHeaders minus the listed keys.
 */}}
 {{- define "agentos-public-route.responseHeaders" -}}
-{{- with .Values.securityHeaders -}}
+{{- $root := . -}}
+{{- $omit := list -}}
+{{- if hasKey . "root" -}}
+{{- $root = .root -}}
+{{- $omit = .omit | default list -}}
+{{- end -}}
+{{- $h := dict -}}
+{{- range $k, $v := $root.Values.securityHeaders -}}
+{{- if not (has $k $omit) -}}
+{{- $_ := set $h $k $v -}}
+{{- end -}}
+{{- end -}}
+{{- with $h -}}
 headers:
   response:
     set:
-      {{- range $k := keys . | sortAlpha }}
-      {{ $k }}: {{ index $.Values.securityHeaders $k | quote }}
+      {{- range $k := keys $h | sortAlpha }}
+      {{ $k }}: {{ index $h $k | quote }}
       {{- end }}
 {{- end }}
 {{- end -}}

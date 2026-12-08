@@ -19,6 +19,12 @@ export interface AppConfig {
    * đặt — KHÔNG đọc từ URL/query vì token sẽ được gửi tới đúng địa chỉ này.
    */
   embedApiBase?: string;
+  /**
+   * Giá trị CSP `frame-ancestors` đã kiểm của môi trường (vd `'none'`, `https: http://localhost:*`), do
+   * `ui-entrypoint.sh` ghi cùng lúc với header khung (spec AD-30). Nguồn DUY NHẤT để kênh iframe nhận
+   * trang cha `http://localhost` / `http://127.0.0.1`.
+   */
+  embedFrameAncestors?: string;
 }
 
 function appConfig(): AppConfig {
@@ -50,6 +56,14 @@ export function getWsBase(): string {
  */
 export function getEmbedApiBase(): string {
   return firstNonEmpty(appConfig().embedApiBase, import.meta.env.VITE_EMBED_API_BASE, "");
+}
+
+/**
+ * Danh sách `frame-ancestors` của môi trường (spec AD-30), trống nếu không đặt. Chỉ đọc runtime: giá trị phải
+ * khớp đúng header khung mà nginx trả, nên không có mặc định build-time. Trống ⇒ không nhận trang cha localhost.
+ */
+export function getEmbedFrameAncestors(): string {
+  return firstNonEmpty(appConfig().embedFrameAncestors, "");
 }
 
 /** Gốc Jira theo môi trường; trống ⇒ portal không dựng link Jira (R-11). */
