@@ -200,6 +200,11 @@ def strip_list_ordinals(text: str) -> str:
     return _LIST_ORDINAL_RE.sub(r"\1", text or "")
 
 
+def passage_claim_set(source: str) -> set[str]:
+    """Claims a cited PASSAGE grounds; a "3." list item is layout there too (#2835 V)."""
+    return claim_set(strip_list_ordinals(source))
+
+
 def number_token(value: Any) -> str:
     """One numeric tool value as a comparable token.
 
@@ -354,7 +359,7 @@ def calculation_block(
     numbers = from_plan(plan)
     if not numbers:
         return None
-    passage_claims = claim_set(source) if source else set()
+    passage_claims = passage_claim_set(source) if source else set()
     question_claims = claim_set(question) if question else set()
     lookup_claims = {t for n in numbers if n.from_row
                      for t in (number_token(n.value),
@@ -478,7 +483,7 @@ def ungrounded_numbers(
     claims = claim_set(strip_list_ordinals(text))
     if not claims:
         return ()
-    passage_claims = claim_set(source)
+    passage_claims = passage_claim_set(source)
     grounded = passage_claims | tool_claims(
         tool_numbers, passage_claims=passage_claims,
         question_claims=claim_set(question) if question else None)
@@ -486,11 +491,10 @@ def ungrounded_numbers(
 
 
 __all__ = [
-    "CALCULATOR_TOOLS", "CALC_BLOCK_HEADER", "REJECT_NO_CITATION",
-    "REJECT_UNGROUNDED_ARGUMENT", "SOURCE_ASKED", "SOURCE_LOOKUP", "SOURCE_PASSAGE",
-    "TOOL_TEXT_FIELDS", "TOOL_VALUE_FIELDS", "TURN_ATTR", "UNCITED_REASON", "UNLOCATED",
-    "Offence", "ToolNumber", "Walked", "calculation_block", "claim_offences",
-    "claim_set", "from_plan", "from_turn", "normalize_claim", "number_token",
-    "strip_list_ordinals", "tool_claims", "uncited_offences", "ungrounded_numbers",
-    "unlocated_offences",
+    "CALCULATOR_TOOLS", "CALC_BLOCK_HEADER", "REJECT_NO_CITATION", "REJECT_UNGROUNDED_ARGUMENT",
+    "SOURCE_ASKED", "SOURCE_LOOKUP", "SOURCE_PASSAGE", "TOOL_TEXT_FIELDS", "TOOL_VALUE_FIELDS",
+    "TURN_ATTR", "UNCITED_REASON", "UNLOCATED", "Offence", "ToolNumber", "Walked",
+    "calculation_block", "claim_offences", "claim_set", "from_plan", "from_turn",
+    "normalize_claim", "number_token", "passage_claim_set", "strip_list_ordinals", "tool_claims",
+    "uncited_offences", "ungrounded_numbers", "unlocated_offences",
 ]

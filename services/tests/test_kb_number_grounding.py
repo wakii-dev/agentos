@@ -617,3 +617,76 @@ class TestKbCalcOperandProvenance:
     def test_a_rejected_kb_calc_builds_no_block(self):
         assert grounding.calculation_block(_calc_plan(total=14), source=_RULE,
                                            question=_ASKED) is None
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# #2835 (V) — list numbering is layout on the SOURCE side too
+# ══════════════════════════════════════════════════════════════════════════════
+
+#: The RC s4 shape: three numbered items; the figures are 6, 9 and 11, and the "3."
+#: is only the number of the third item.
+_NUMBERED = ("Điều 2. Nhân viên nam có vợ sinh con\n"
+             "1. Vợ sinh thường: nghỉ 6 ngày làm việc hưởng nguyên lương.\n"
+             "2. Vợ sinh phẫu thuật: nghỉ 9 ngày làm việc hưởng nguyên lương.\n"
+             "3. Vợ sinh đôi: nghỉ 11 ngày làm việc hưởng nguyên lương.")
+
+
+class TestSourceListOrdinals:
+    def test_a_source_ordinal_does_not_ground_a_derived_figure(self):
+        """9 − 6 = 3 was "grounded" by the third item's number, not by any source."""
+        assert grounding.ungrounded_numbers(
+            "Sinh mổ được nghỉ nhiều hơn sinh thường 3 ngày", _NUMBERED) == ("3",)
+        result = verify_answer(
+            "Sinh mổ được nghỉ nhiều hơn sinh thường 3 ngày [c:1].", _hits(_NUMBERED))
+        assert (result.ok, result.reason) == (False, REASON_UNGROUNDED_CLAIM)
+        assert result.detail == ("3",)
+
+    @pytest.mark.parametrize("ordinal", ["3.", "3)", "**3.", "  3."])
+    def test_every_ordinal_shape_the_answer_side_strips_is_stripped(self, ordinal):
+        source = f"Các bước:\n{ordinal} Nộp đơn cho quản lý trực tiếp."
+        assert grounding.ungrounded_numbers("Cần 3 chữ ký", source) == ("3",)
+
+    def test_the_figures_of_a_numbered_item_still_ground(self):
+        assert grounding.ungrounded_numbers(
+            "Vợ sinh phẫu thuật được nghỉ 9 ngày, sinh đôi 11 ngày", _NUMBERED) == ()
+        assert verify_answer(
+            "- Vợ sinh đôi: nghỉ 11 ngày làm việc hưởng nguyên lương [c:1].",
+            _hits(_NUMBERED)).ok
+
+    @pytest.mark.parametrize("label", ["Điều 3", "mục 3", "khoản 3", "Phụ lục 3"])
+    def test_a_copied_reference_number_still_grounds(self, label):
+        """A reference the passage WRITES ("Điều 3") is mid-line text, not numbering."""
+        source = f"1. Hồ sơ nộp theo quy định tại {label} của quy chế này.\n2. Thời hạn 12 ngày."
+        assert grounding.ungrounded_numbers(
+            f"Hồ sơ nộp theo {label}, thời hạn 12 ngày", source) == ()
+
+    def test_a_heading_number_at_line_start_after_its_label_still_grounds(self):
+        assert grounding.ungrounded_numbers(
+            "Theo Điều 3, nghỉ 12 ngày", "Điều 3. Nghỉ phép\n1. Được nghỉ 12 ngày.") == ()
+
+    def test_a_mid_line_number_before_a_full_stop_is_not_an_ordinal(self):
+        assert grounding.ungrounded_numbers(
+            "Được nghỉ 12 ngày", "Số ngày nghỉ là 12. Áp dụng từ năm sau.") == ()
+
+    def test_a_calculator_argument_is_not_grounded_by_a_source_ordinal(self):
+        """The same passage set feeds ``tool_claims``: an ordinal must not make a
+        ``tbl_rate_total`` argument look passage-grounded."""
+        assert "3" not in grounding.passage_claim_set(_NUMBERED)
+        assert {"6", "9", "11", "2"} <= grounding.passage_claim_set(_NUMBERED)
+
+    def test_a_calculation_input_is_not_labelled_by_a_source_ordinal(self):
+        """``calculation_block`` reads the same passage set: a quantity 3 that only the
+        third item's number "states" leaves the input unlabelled ⇒ no block."""
+        plan = TestTheCalculationBlockIsCodeBuilt()._plan(quantity=3)
+        assert grounding.calculation_block(plan, source=_NUMBERED) is None
+        assert grounding.calculation_block(plan, source="Đi công tác 3 ngày.") is not None
+
+    def test_a_lead_in_figure_is_not_grounded_by_a_source_ordinal(self):
+        """``kb_verify_leadin._grounded`` reads the same passage set too."""
+        from services.runtime.ai import kb_verify_leadin as leadin
+
+        items = ["- Vợ sinh thường: 6 ngày [c:1]", "- Vợ sinh phẫu thuật: 9 ngày [c:1]"]
+        assert not leadin.is_list_lead_in("Có 3 trường hợp:", items,
+                                          by_id={1: {"text": _NUMBERED}})
+        assert leadin.is_list_lead_in("Có 3 trường hợp:", items,
+                                      by_id={1: {"text": "Có 3 trường hợp. " + _NUMBERED}})
