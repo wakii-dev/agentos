@@ -569,18 +569,22 @@ class UnclassifiedBaselineRatchetTests(unittest.TestCase):
         result = self.check(tracked, ["vendor/family/", "vendor/family/a.rs"])
         self.assertEqual(result, {"new": [], "stale": ["vendor/family/a.rs"]})
 
-    def test_repo_families_are_exactly_the_documented_no_manifest_job_trees(self) -> None:
+    def test_repo_baseline_has_no_family_prefix(self) -> None:
+        # #2844: a family tree is unclassified, so any release touching it failed
+        # assurance-bootstrap and never reached prod-plan. Classify the tree instead.
         families = [e for e in assurance.load_unclassified_baseline() if e.endswith("/")]
-        self.assertEqual(
-            families,
-            [
-                "apps/cowork-extension/",
-                "apps/cowork/",
-                "services/bff/",
-                "services/edge-gateway/",
-            ],
-            "a new family prefix needs the same documented reason as these four",
-        )
+        self.assertEqual(families, [], "classify the tree in assurance-manifest.json instead")
+
+    def test_former_family_trees_pass_bootstrap_selection(self) -> None:
+        # The 2026-12-07 prod release (pipeline 70628) failed with these paths unknown.
+        paths = [
+            "apps/cowork/src-tauri/Cargo.toml",
+            "apps/cowork-extension/src/sw.ts",
+            "services/bff/src/main.ts",
+            "services/edge-gateway/src/main.rs",
+        ]
+        selection = assurance.select_requirements(paths, assurance.load_manifest())
+        self.assertIn("security-test", selection["required_jobs"])
 
     def _write(self, text: str) -> Path:
         handle = tempfile.NamedTemporaryFile(
