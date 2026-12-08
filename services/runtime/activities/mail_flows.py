@@ -61,6 +61,29 @@ async def _tool(ctx: dict, tenant: str, tool: str, args: dict, *, write: bool = 
                           compiled_effects="write" if write else "read")
 
 
+def _with_request_id(mail: dict, run_row: dict | None) -> dict:
+    """``mail`` with its send key (#2827). A key the use case passes is kept as is. Without
+    one, the key comes from the ``_handoff`` stamp of this run: the calling workflow, its
+    step and the item key. It holds no run id, so a re-run of this mail run or of the use
+    case on the same item gets the same key and the mail is not sent twice. No stamp or an
+    empty item key ⇒ refuse: nothing would stop a second send."""
+    given = mail.get("request_id")
+    if given is not None:
+        if not isinstance(given, str) or not given.strip():
+            raise ApplicationError("Missing mail input request_id", non_retryable=True)
+        return mail
+    from .handoff import _inputs_of
+
+    stamp = _inputs_of((run_row or {}).get("inputs_json")).get("_handoff")
+    parts = [stamp.get(k) if isinstance(stamp, dict) else None
+             for k in ("from_workflow", "step_id", "item_key")]
+    if not all(isinstance(p, str) and p.strip() for p in parts):
+        raise ApplicationError(
+            "Mail request_id missing: pass request_id, or call this flow through a handoff "
+            "step with a non-empty item_key", non_retryable=True)
+    return {**mail, "request_id": "handoff:" + ":".join(p.strip() for p in parts)}
+
+
 def _validate(payload: dict, targets: list[str], tenant: str) -> None:
     for key in ("request_id", "subject", "body_ref"):
         if not isinstance(payload.get(key), str) or not payload[key].strip():
@@ -131,6 +154,7 @@ def _record_result(store: Any, key: tuple, payload: dict, metadata: dict) -> dic
 @register("mail_send")
 async def send_mail(ctx: dict, *, mail: dict, allowed_targets: list[str]) -> dict:
     store, tenant, run_id = _scope(ctx)
+    mail = _with_request_id(mail, _run_row(store, run_id))
     _validate(mail, allowed_targets, tenant)
     if (ctx.get("approval_decision") or {}).get("status") != "approved":
         raise ApplicationError("Mail sending requires approval", non_retryable=True)
