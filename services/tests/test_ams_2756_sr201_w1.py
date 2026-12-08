@@ -232,8 +232,8 @@ def test_versions_follow_the_changed_tables_and_workflows_in_both_pack_files():
     versions = {t["name"]: t["version"] for t in _pack()["tables"]}
     assert {k: versions[k] for k in ("ams_use_case_routes", "ams_confirmers", "ams_required_fields", "ams_use_case_keywords",
                                      "ams_use_case_fields", "ams_reject_replies")} == {
-        "ams_use_case_routes": "1.22.0", "ams_confirmers": "1.1.0", "ams_required_fields": "1.20.0",
+        "ams_use_case_routes": "1.22.0", "ams_confirmers": "1.1.0", "ams_required_fields": "1.21.0",
         "ams_use_case_keywords": "1.41.0", "ams_use_case_fields": "1.48.0", "ams_reject_replies": "1.0.0"}
     auth = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
-    assert _wf(W1_01)["version"] == auth["workflows"][W1_01]["version"] == "1.107.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert _wf(W1_01)["version"] == auth["workflows"][W1_01]["version"] == "1.109.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
     assert _wf(W1_02)["version"] == auth["workflows"][W1_02]["version"] == "1.62.1"

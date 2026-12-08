@@ -109,7 +109,7 @@ def _field_names(node):
 
 def test_the_pack_holds_the_published_definitions_and_is_synced_after_deploy():
     pack = load_pack(PACK_ID)
-    assert (pack["pack_version"], pack["deployment"]["kind"]) == ("1.7.0", "ho_shared")  # SR-03.1 VAC (1.7.0): + vac-reward-rule-read, vac-reward-transaction-read; #2746 (1.6.0): + vac-person-lookup 1.1.0 (status V2); #2731 (1.5.0): + vac-injection-history-read (getInjectionSchedules, listInjectionHistory); #2652: + vac-person-lookup (getVaccinePersonByLcvId, #2652 bản 6); #2087: + vac-promotion-read; #2086: + vac-order-check-read
+    assert (pack["pack_version"], pack["deployment"]["kind"]) == ("1.8.0", "ho_shared")  # #2848 (1.8.0): + vac-order-read getVaccineOrderByCode (INC-11.1 without «mã phiếu khám»); SR-03.1 VAC (1.7.0): + vac-reward-rule-read, vac-reward-transaction-read; #2746 (1.6.0): + vac-person-lookup 1.1.0 (status V2); #2731 (1.5.0): + vac-injection-history-read (getInjectionSchedules, listInjectionHistory); #2652: + vac-person-lookup (getVaccinePersonByLcvId, #2652 bản 6); #2087: + vac-promotion-read; #2086: + vac-order-check-read
     assert [(e["skill_id"], e["version"]) for e in pack["skills"]] == [
         (SKILL_ID, "1.0.0"), ("mcp_vac_order_check_read_get_vaccine_order_check", "1.0.0"), ("mcp_vac_promotion_read_get_vaccine_promotion_by_code", "1.0.0"),
         ("mcp_vac_person_lookup_get_vaccine_person_by_lcv_id", "1.0.0"),
@@ -118,7 +118,8 @@ def test_the_pack_holds_the_published_definitions_and_is_synced_after_deploy():
         ("mcp_vac_person_lookup_by_phone_get_vaccine_person_by_phone", "1.0.0"),
         ("mcp_vac_person_lookup_get_vaccine_person_by_lcv_id", "1.1.0"),
         ("mcp_vac_reward_rule_read_get_vaccine_reward_rules_by_sku", "1.0.0"),
-        ("mcp_vac_reward_transaction_read_get_vaccine_reward_transactions_by_order_codes", "1.0.0")]
+        ("mcp_vac_reward_transaction_read_get_vaccine_reward_transactions_by_order_codes", "1.0.0"),
+        ("mcp_vac_order_read_get_vaccine_order_by_code", "1.0.0")]
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     assert PACK_ID in manifest["libraries"]
 
@@ -297,7 +298,7 @@ def test_vac_order_read_mock_publishes_the_aegis_wire():
         False, False, f"/mcp/{server}")
     assert server not in mcp_mock.contract_server_keys()
     served = {t["name"]: t for t in mcp_mock.wire_tools(server)}
-    assert set(served) == {tool}
+    assert set(served) == {tool, "getVaccineOrderByCode"}  # #2848: the second tool, same server
     schema = served[tool]["inputSchema"]
     args = ["orderCode", "ticketCode"]
     assert (list(schema["properties"]), schema["required"]) == (args, args)
@@ -333,3 +334,92 @@ def test_every_fixture_input_is_synthesizable_by_the_stock_trial(mock):
             except ContractTrialError as exc:
                 unsynthesizable.append(f"{server}.{tool['name']}: {exc}")
     assert not unsynthesizable
+
+
+# ── getVaccineOrderByCode (#2848: INC-11.1 without «mã phiếu khám») ─────────────────────────────
+BY_CODE_SKILL, BY_CODE_TOOL = "mcp_vac_order_read_get_vaccine_order_by_code", "getVaccineOrderByCode"
+#: ticket-scoped (CI 2026-12-08, order …0222234: 3885000 by ticket, 0 on for-stc while totalDeposit was 3885000):
+#: not part of the by-code answer, so no workflow can read them as the amount paid
+TICKET_SCOPED = ("depositedAmount", "remainingAmount")
+#: aegis tools.yaml getVaccineOrderByCode response.select (aegis MR !515, feat/vac-order-by-code), restated on purpose
+BY_CODE_SELECT = [(k, ty) for k, ty in SELECT if k not in TICKET_SCOPED]
+
+
+def _by_code_tool() -> dict:
+    (found,) = [t for t in _doc()["tools"] if t["name"] == BY_CODE_TOOL]
+    return found
+
+
+def _by_code_entry() -> dict:
+    (entry,) = [e for e in load_pack(PACK_ID)["skills"] if e["skill_id"] == BY_CODE_SKILL]
+    return entry
+
+
+def test_by_code_is_the_by_ticket_select_minus_the_two_ticket_scoped_fields():
+    """The three-way contract of the second tool: skill outputs == fixture keys == the aegis select, in order, and
+    the select is the getVaccineOrderByTicket select WITHOUT depositedAmount / remainingAmount."""
+    entry, tool, ticket = _by_code_entry(), _by_code_tool(), _tool()
+    outputs = [(o["name"], o["type"]) for o in entry["spec"]["outputs"]]
+    props = tool["output_schema"]["properties"]
+    assert outputs == BY_CODE_SELECT == [(k, _non_null(v)) for k, v in props.items()]
+    assert [k for k in ticket["output_schema"]["properties"] if k not in props] == list(TICKET_SCOPED)
+    assert not set(TICKET_SCOPED) & set(props)
+    for name, fields in NESTED.items():
+        assert [(k, _non_null(v)) for k, v in props[name]["items"]["properties"].items()] == fields, name
+    assert tool["output_schema"]["required"] == [] and tool["output_schema"]["additionalProperties"] is False
+
+
+def test_by_code_is_one_aegis_read_by_order_code_alone():
+    e, t = _by_code_entry(), _by_code_tool()
+    assert (e["mcp_server"], e["tools"], e["status"], e["version"], e["credential"], e["delegation_level"]) == (
+        SERVER, [BY_CODE_TOOL], "published", "1.0.0", "required", "L0")
+    assert (t["effects"], t["delegation_level"], t["idempotency"], t["verified_against"]) == ("read", "L0", "none", None)
+    spec = e["spec"]
+    assert spec["skill_id"] == BY_CODE_SKILL and spec["provenance"] == {"library_key": f"mcp:{SERVER}.{BY_CODE_TOOL}"}
+    assert [(i["name"], i["type"], i["required"]) for i in spec["inputs"]] == [("order_code", "string", True)]
+    assert [(p["name"], p["required"]) for p in e["parameters"]] == [("order_code", True)]
+    (op,) = spec["operations"]
+    assert (op["params"]["server"], op["params"]["tool"], op["params"]["arguments"]) == (
+        SERVER, BY_CODE_TOOL, {"orderCode": "${order_code}"})
+    schema = t["input_schema"]
+    assert (list(schema["properties"]), schema["required"], schema["additionalProperties"]) == (
+        ["orderCode"], ["orderCode"], False)
+    assert t["fixture_by_argument"] == "orderCode"
+    # the mission says why the two numbers are missing and where to get them
+    assert "depositedAmount" in spec["mission"] and "mcp_vac_order_read_get_vaccine_order_by_ticket" in spec["mission"]
+    # the ticket skill is untouched (1.0.0, two arguments, both numbers)
+    assert [o["name"] for o in _entry()["spec"]["outputs"] if o["name"] in TICKET_SCOPED] == list(TICKET_SCOPED)
+
+
+def test_by_code_fixture_has_no_ticket_scoped_field_no_cut_field_and_is_pii_free(mock):
+    t = _by_code_tool()
+    answers = [a for a in _canned(t) if "$tool_error" not in a]
+    assert answers
+    for answer in answers:
+        assert not set(TICKET_SCOPED) & set(answer)
+        jsonschema.validate(contract_view(hub_view(answer), t["output_schema"]), t["output_schema"])
+    names = {n.casefold() for n in (*_field_names(t["output_schema"]["properties"]), *_field_names(answers))}
+    assert names & CUT_FIELDS == set()
+    assert trial(mock, _by_code_entry())
+
+
+def test_by_code_orders_of_the_golden_and_the_real_shape_of_order_0222234(mock):
+    """VAC-MOCK-1101 etc. are the by-ticket orders of the same code minus the two cut fields; VAC-MOCK-1120 has the
+    shape of the real order …0222234 (totalDeposit 3885000, two PAID codes of type 1 and 2, no depositedAmount);
+    an unknown code is a tool ERROR (403 + OMSAPI:00602), not {}."""
+    def by_code(code: str) -> dict:
+        out = mock.resolve_output(SERVER, BY_CODE_TOOL, {"orderCode": code})
+        return contract_view(hub_view(out), _by_code_tool()["output_schema"])
+
+    ticket_side = {code: _order(mock, code, f"TK-MOCK-{code[-4:]}") for code in
+                   ("VAC-MOCK-1101", "VAC-MOCK-1102", "VAC-MOCK-1103", "VAC-MOCK-1104", "VAC-MOCK-1106", "VAC-MOCK-1112")}
+    for code, want in ticket_side.items():
+        assert by_code(code) == {k: v for k, v in want.items() if k not in TICKET_SCOPED}, code
+    real = by_code("VAC-MOCK-1120")
+    assert (real["totalDeposit"], real["isCompleted"]) == (3885000, True)
+    assert not set(TICKET_SCOPED) & set(real)
+    assert [(p["paymentAmount"], p["paymentType"], p["paymentStatus"]) for p in real["orderPayments"]] == [
+        (3885000, 1, PAID), (2035000, 2, PAID)]
+    assert by_code("VAC-MOCK-9999")["orderCode"] == "VAC-MOCK-1100"  # any other code: the default order
+    gone = mock.resolve_output(SERVER, BY_CODE_TOOL, {"orderCode": "VAC-MOCK-1105"})
+    assert set(gone) == {"$tool_error"} and "status: 403" in gone["$tool_error"] and "OMSAPI:00602" in gone["$tool_error"]

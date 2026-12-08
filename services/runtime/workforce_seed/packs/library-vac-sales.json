@@ -1,8 +1,9 @@
 {
   "pack_id": "library-vac-sales",
-  "pack_version": "1.7.0",
+  "pack_version": "1.8.0",
   "schema": 2,
   "_comment": [
+    "#2848 (INC-11.1 không có mã phiếu khám, 2026-12-08): 1.8.0 thêm mcp_vac_order_read_get_vaccine_order_by_code@1.0.0 (server vac-order-read, tool getVaccineOrderByCode — aegis MR !515, kong-routes/apis/vac-rsa-be-v2, nhánh feat/vac-order-by-code): đọc đơn chỉ theo mã đơn (GET /api/v1/orders/es/for-stc/{orderCode}), cùng select với getVaccineOrderByTicket TRỪ depositedAmount và remainingAmount (hai số thuộc về một phiếu khám: không có mã phiếu khám thì không phải số đã trả của đợt). Không đổi skill getVaccineOrderByTicket@1.0.0.",
     "SR-03.1 VAC (2026-12-08): 1.7.0 thêm 2 skill đọc cho vac-reward-point-service (aegis kong-routes/apis/vac-reward-point-service, nhánh feat/vac-reward-point-read, CHỈ CI): mcp_vac_reward_rule_read_get_vaccine_reward_rules_by_sku@1.0.0 (server vac-reward-rule-read, dataClass internal — tra toàn bộ cơ cấu điểm thưởng theo SKU, gồm cả đang hiệu lực và đã hết hạn; bare JSON array ⇒ {items}) và mcp_vac_reward_transaction_read_get_vaccine_reward_transactions_by_order_codes@1.0.0 (server vac-reward-transaction-read, dataClass pii+phi — tra giao dịch điểm thưởng thực tế đã tính theo danh sách mã đơn, chỉ mã nhân viên, không tên nhân viên / không dữ liệu khách; bare JSON array ⇒ {items}).",
     "#2746 (SR-01.2 E2E CI 2026-12-07): 1.6.0 thêm mcp_vac_person_lookup_get_vaccine_person_by_lcv_id@1.1.0 (giữ nguyên 1.0.0 cho SR-18.1 / SR-14.1) — bổ sung output status (integer, EmmPersonStatus của PersonFullOuputDTOV2: 0 = UnVerify / 1 = Verified đang hoạt động, 2 = Inactive) vì DTO V2 thực tế trên CI không trả isActive.",
     "Shared skill-library definitions for the Long Châu vaccination (RSA VAC) sales reads served by aegis (spec ams-inc-11-1-aegis T-2; aegis MR !154, kong-routes/apis/vac-rsa-be-v2): vac-order-read (getVaccineOrderByTicket — the order of an examination ticket: status, amounts, its payment codes, payment methods, vaccine lines) and vac-order-check-read (getVaccineOrderCheck — the order by its code alone: who created / collected / completed it and when, employee codes per step; SR-02.1 VAC, aegis !220); vac-person-lookup (getVaccinePersonByLcvId — RSA Vaccine person lookup by LCV code, aegis MR !463: personId, lcvId, customerId, isHost, isActive, lastSyncTcqg, plus nationalVaccineCode which a follow-up aegis MR adds to the select; no name / phone / birthday / ID card / address / guardian; SR-18.1, spec ams-sr-18-1 R-12; PII class, a workflow using it declares customer_personal_data). The payment side of a payment code is mcp_lc_payment_read_get_payment_history@1.1.0 of library-lc, not redefined here. SR-02.2 VAC (#2087): vac-promotion-read (getVaccinePromotionByCode — the CURRENT configuration of a vaccine promotion by its code: dates, hours, shops, inputs / outputs; aegis vac-promotion-service).",
@@ -964,6 +965,117 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:vac-reward-transaction-read.getVaccineRewardTransactionsByOrderCodes"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_vac_order_read_get_vaccine_order_by_code",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "vac-order-read",
+      "tools": [
+        "getVaccineOrderByCode"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "order_code",
+          "description": "Mã đơn hàng tiêm chủng Long Châu",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_vac_order_read_get_vaccine_order_by_code",
+        "name": "Đọc đơn tiêm chủng Long Châu chỉ theo mã đơn (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc một đơn tiêm chủng Long Châu (RSA VAC) chỉ theo mã đơn qua aegis (vac-order-read, getVaccineOrderByCode), khi ticket không có mã phiếu khám: trạng thái đơn (orderStatus, orderStatusName, isCompleted), tổng tiền (totalBill, total), số tiền thanh toán (payment), tiền cọc (totalDeposit), các mã thanh toán của đơn (orderPayments: paymentCode, số tiền, loại, trạng thái, ngày), các lần thu theo phương thức (paymentMethods) và các dòng mũi tiêm (lines) — chỉ đọc; không có thông tin khách hàng, nhân viên, hạch toán hay dữ liệu khám sàng lọc. KHÔNG có số khách đã trả (depositedAmount) và số cần trả thêm (remainingAmount): hai số đó thuộc về một phiếu khám, đọc theo mã đơn một mình không phải số đã trả của đợt — cần số đó và có mã phiếu khám thì dùng mcp_vac_order_read_get_vaccine_order_by_ticket; mọi trường có thể vắng: đơn chưa có mã thanh toán ⇒ orderPayments vắng, null hoặc rỗng; mã đơn không tồn tại ⇒ lỗi (status 403, OMSAPI:00602), không phải {}.",
+        "inputs": [
+          {
+            "name": "order_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã đơn hàng tiêm chủng Long Châu"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "orderCode",
+            "type": "string"
+          },
+          {
+            "name": "orderStatus",
+            "type": "number"
+          },
+          {
+            "name": "orderStatusName",
+            "type": "string"
+          },
+          {
+            "name": "orderType",
+            "type": "string"
+          },
+          {
+            "name": "isCompleted",
+            "type": "boolean"
+          },
+          {
+            "name": "totalBill",
+            "type": "number"
+          },
+          {
+            "name": "total",
+            "type": "number"
+          },
+          {
+            "name": "payment",
+            "type": "number"
+          },
+          {
+            "name": "totalDeposit",
+            "type": "number"
+          },
+          {
+            "name": "paymentRequestCode",
+            "type": "string"
+          },
+          {
+            "name": "totalBillAfterVoucher",
+            "type": "number"
+          },
+          {
+            "name": "orderPayments",
+            "type": "array"
+          },
+          {
+            "name": "paymentMethods",
+            "type": "array"
+          },
+          {
+            "name": "lines",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_vaccine_order_by_code",
+            "kind": "fetch",
+            "description": "Đọc một đơn tiêm chủng Long Châu (RSA VAC) chỉ theo mã đơn qua aegis (vac-order-read, getVaccineOrderByCode), khi ticket không có mã phiếu khám: trạng thái đơn (orderStatus, orderStatusName, isCompleted), tổng tiền (totalBill, total), số tiền thanh toán (payment), tiền cọc (totalDeposit), các mã thanh toán của đơn (orderPayments: paymentCode, số tiền, loại, trạng thái, ngày), các lần thu theo phương thức (paymentMethods) và các dòng mũi tiêm (lines) — chỉ đọc; không có thông tin khách hàng, nhân viên, hạch toán hay dữ liệu khám sàng lọc. KHÔNG có số khách đã trả (depositedAmount) và số cần trả thêm (remainingAmount): hai số đó thuộc về một phiếu khám, đọc theo mã đơn một mình không phải số đã trả của đợt — cần số đó và có mã phiếu khám thì dùng mcp_vac_order_read_get_vaccine_order_by_ticket; mọi trường có thể vắng: đơn chưa có mã thanh toán ⇒ orderPayments vắng, null hoặc rỗng; mã đơn không tồn tại ⇒ lỗi (status 403, OMSAPI:00602), không phải {}.",
+            "params": {
+              "source": "mcp",
+              "server": "vac-order-read",
+              "tool": "getVaccineOrderByCode",
+              "idempotency": "none",
+              "arguments": {
+                "orderCode": "${order_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:vac-order-read.getVaccineOrderByCode"
         }
       }
     }
