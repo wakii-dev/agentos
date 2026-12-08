@@ -85,11 +85,12 @@ env:
   AGENTOS_EMBED_KEYCLOAK_CLIENT_ID: "agentos-embed-dev-eks"
   # RAI Cowork new-version check via App Center (spec cowork-appcenter-distribution §Design 4,
   # #2747). AppId/OsIds are the public ids the cowork-release-ci* Jenkinsfiles publish under.
-  # AGENTOS_COWORK_APPCENTER_URL is NOT here: an internal host (rules P7) — set it in the
-  # gitignored tmp/dev-eks/secrets/agentos-api.secret.yaml (`env:` block, loaded last by
-  # deploy-fast.sh --helm). Until EKS reaches App Center (OQ-1: DNS + route, B 2026-12-07: later)
-  # the routes answer 503/502 with a reason. Download hosts: OQ-6 still open (ci links seen on
+  # AGENTOS_COWORK_APPCENTER_URL: the App Center API host, committed here by B's decision
+  # (2026-12-08, rules P7 exception, same host as the cowork-release-* Jenkinsfile defaults).
+  # Until EKS resolves and reaches it (ITBU-13203: DNS + route) the routes answer 502
+  # cowork_release_source_failed. Download hosts: OQ-6 still open (ci links seen on
   # download.frt.vn; add uat-download.frt.vn only if App Center ci returns it).
+  AGENTOS_COWORK_APPCENTER_URL: "http://app-center-be.lc.frt.local"
   AGENTOS_COWORK_APPCENTER_APP_ID: "3a2519c9-0ff2-5a27-3e5d-5dcce22dd304"
   AGENTOS_COWORK_APPCENTER_OS_IDS: '{"macos":"3a2519ba-72a9-fc3e-a3b9-4afb5b4dc62f","windows":"3a0c6032-11d0-91ac-5649-a15ea6c61b05","ios":"3a0c36d0-c221-de12-22eb-f72fd2a35742","android":"3a0c36d0-9413-c9a4-1937-7d3ae77cf7c6"}'
   AGENTOS_COWORK_DOWNLOAD_HOSTS: "download.frt.vn"
