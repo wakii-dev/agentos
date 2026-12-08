@@ -1975,7 +1975,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.0"
+      "version": "2.2.0"
     },
     {
       "id": "wf_ams_sr_01_2",
@@ -7226,7 +7226,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.0"
+      "version": "2.2.0"
     },
     {
       "data_classes": [

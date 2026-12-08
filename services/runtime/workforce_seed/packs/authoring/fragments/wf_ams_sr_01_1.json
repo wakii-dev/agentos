@@ -7,7 +7,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_01_1",
-    "version": "2.1.0",
+    "version": "2.2.0",
     "status": "published",
     "domain": "ams",
     "name": "SR-01.1 - Hỗ trợ cập nhật thông tin khách hàng – Cập nhật/gỡ mã TCQG (Tiêm chủng Quốc gia) trên profile khách hàng.",
