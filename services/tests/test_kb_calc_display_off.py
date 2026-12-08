@@ -345,6 +345,40 @@ class TestTheEvalLanes:
         assert (row["key_facts_total"], row["key_facts_hit"]) == (1, 0)
         assert row["key_facts_missing"] == [computed.MISSING_GAP]
 
+    def test_the_generic_partial_gap_line_is_a_gap_line_too(self):
+        """#2885: when the composer's own partial-answer phrase fails its fact-free check
+        the product writes the GENERIC gap line (``PARTIAL_GAP_REPLY``) — measured on ci
+        for ``mt_calc_prior_01`` t1. RED WHEN REVERTED to matching ``CALC_GAP_ABOUT`` only."""
+        row = self._row(self.DERIVED, tail=kb_persona.PARTIAL_GAP_REPLY)
+        assert (row["calc_gap_said"], row["computed_total_shown"]) == (True, False)
+        assert (row["key_facts_total"], row["key_facts_hit"]) == (1, 1)
+
+    def test_the_gap_lines_are_the_ones_the_product_writes(self):
+        """One source: every line a calculation turn can carry comes from the product's
+        own writers, so a reworded copy moves the scorer with it."""
+        from services.runtime.ai import kb_answer_partial as partial
+
+        assert calc_mod.CalcPart(gap=True).gap_line() in computed.GAP_LINES
+        assert partial.Partial(body="", gap="").gap_line() in computed.GAP_LINES
+        assert len(set(computed.GAP_LINES)) == len(computed.GAP_LINES) == 2
+
+    def test_a_gap_line_does_not_excuse_a_shown_total(self):
+        row = self._row(self.DERIVED, tail="Vậy anh chị được 13 ngày phép.\n\n"
+                                           + kb_persona.PARTIAL_GAP_REPLY)
+        assert (row["calc_gap_said"], row["computed_total_shown"]) == (True, True)
+        assert row["key_facts_missing"] == [computed.TOTAL_SHOWN]
+
+    @pytest.mark.parametrize("tail", [
+        "",
+        "Riêng phần kết quả tính cụ thể",  # a fragment of the line is not the line
+        kb_persona.partial_gap_line("mức cho khối văn phòng"),  # another missing part
+    ])
+    def test_nothing_that_is_not_a_gap_line_counts_as_one(self, tail):
+        row = self._row(self.DERIVED, tail=tail)
+        assert row["calc_gap_said"] is False
+        assert (row["key_facts_total"], row["key_facts_hit"]) == (1, 0)
+        assert row["key_facts_missing"] == [computed.MISSING_GAP]
+
     def test_the_chain_scorer_sees_it_as_a_wrong_turn(self):
         from services.runtime.ai.eval import kb_golden_chain as chain
 
