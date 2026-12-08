@@ -1,0 +1,218 @@
+{
+  "server_key": "iam-user-access",
+  "display_name": "Long Châu — quyền của nhân viên trong ứng dụng IAM (aegis iam-user-access)",
+  "_comment": [
+    "aegis iam-user-access (spec ams-sr-09-1 R-2 / R-6 / AD-8, #2757; contract aegis origin/main 7973fe15 (kong-routes/apis/lc-iam-service/tools.yaml, api.yaml, openapi.yaml)): ONE tool findIamUserAccess = POST /api/Common/GetUsersByApplicationId (a search: the POST only carries the condition, nothing is written). Body fields tenantId, applicationId, searchText, pageIndex; pageSize is fixed to 20 by aegis. Answer = response.select {total:data.totalResult,users:data.data.#.{name,employeeCode,title,roles,permissions,functions}}: email and accountName are dropped by aegis, so a user cannot be matched by mail (AD-8). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text). auth lc-sso-user => the caller's own SSO token (SR-09.1: the ticket Monitor's). Read only (L0). Data class pii: names and employee codes of other people. NOT yet called on CI: verified_against stays null (spec T-4).",
+    "UNVERIFIED: whether pageIndex starts at 0 or 1 (tools.yaml: confirm on the first real call). The mock ignores pageIndex (it is not the fixture key); the skill passes it through unchanged.",
+    "SYNTHETIC (employee codes 9000x, names 'NV Mau nn'), keyed by searchText (fixture_by_argument supports ONE argument; the tenantId / applicationId / pageIndex are not part of the key): 90001 = one user holding the role 'Mock Editor'; 90002 = one user holding only 'Mock Viewer' (found WITHOUT the editor role); 90003 = not found ({total: 0, users: []}); 90004 = TWO users (total 2: employeeCode 90004 and 90041 — a free-text search also matches other people, the consumer keeps only the row whose employeeCode equals the code it searched); 90005 = an upstream failure (tool error, status 500); 90006 = one user found WITHOUT any role (roles / permissions / functions empty: 'user found, no role'). Any other searchText answers not found (total 0)."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/iam-user-access",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "findIamUserAccess",
+      "description": "Tìm nhân viên trong một ứng dụng IAM theo tên đăng nhập, tên hoặc mã nhân viên, và xem vai trò, quyền, chức năng họ đang có trong ứng dụng đó. Truyền tenantId và applicationId lấy từ listIamApplications. Mỗi lần trả tối đa 20 người; nếu tổng (total) lớn hơn thì gọi lại với pageIndex tiếp theo. Chỉ đọc (POST chỉ để gửi điều kiện tìm). Trả tên và mã nhân viên của người khác; không có email hay tên tài khoản.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "tenantId",
+          "applicationId",
+          "searchText",
+          "pageIndex"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "description": "tenantId lấy từ listIamApplications"
+          },
+          "applicationId": {
+            "type": "string",
+            "description": "applicationId lấy từ listIamApplications"
+          },
+          "searchText": {
+            "type": "string",
+            "description": "Tên đăng nhập, tên hoặc mã nhân viên cần tìm"
+          },
+          "pageIndex": {
+            "type": "integer",
+            "description": "Số trang, bắt đầu từ trang đầu tiên của IAM (xác nhận 0 hay 1 khi gọi thử)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "employeeCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "roles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "permissions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "functions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "total": 0,
+          "users": []
+        }
+      },
+      "fixture_by_argument": "searchText",
+      "fixture_overrides": {
+        "90001": {
+          "total": 1,
+          "users": [
+            {
+              "name": "NV Mau 01",
+              "employeeCode": "90001",
+              "title": "Mock Staff",
+              "roles": [
+                "Mock Editor"
+              ],
+              "permissions": [
+                "billing.read",
+                "billing.write"
+              ],
+              "functions": [
+                "Mock Billing Screen"
+              ]
+            }
+          ]
+        },
+        "90002": {
+          "total": 1,
+          "users": [
+            {
+              "name": "NV Mau 02",
+              "employeeCode": "90002",
+              "title": "Mock Staff",
+              "roles": [
+                "Mock Viewer"
+              ],
+              "permissions": [
+                "billing.read"
+              ],
+              "functions": [
+                "Mock Billing Screen"
+              ]
+            }
+          ]
+        },
+        "90003": {
+          "total": 0,
+          "users": []
+        },
+        "90004": {
+          "total": 2,
+          "users": [
+            {
+              "name": "NV Mau 04",
+              "employeeCode": "90004",
+              "title": "Mock Staff",
+              "roles": [
+                "Mock Viewer"
+              ],
+              "permissions": [
+                "billing.read"
+              ],
+              "functions": []
+            },
+            {
+              "name": "NV Mau 41",
+              "employeeCode": "90041",
+              "title": "Mock Lead",
+              "roles": [
+                "Mock Editor"
+              ],
+              "permissions": [
+                "billing.read",
+                "billing.write"
+              ],
+              "functions": [
+                "Mock Billing Screen"
+              ]
+            }
+          ]
+        },
+        "90006": {
+          "total": 1,
+          "users": [
+            {
+              "name": "NV Mau 06",
+              "employeeCode": "90006",
+              "title": "Mock Staff",
+              "roles": [],
+              "permissions": [],
+              "functions": []
+            }
+          ]
+        },
+        "90005": {
+          "$tool_error": "call failed, status: 500, response: {\"status\":500,\"error\":\"Internal Server Error\"}"
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

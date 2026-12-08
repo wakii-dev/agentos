@@ -247,5 +247,5 @@ def test_contract_keys_select_by_wire_data():
                 "lc-inventory-read", "lc-booking-read",
                 "lc-loyalty-exchange-read",
                 "ict-boom-read", "ict-pim-category-read", "ict-einvoice-read",
-                "ict-promotion-read", "vac-order-read", "vac-order-check-read", "vac-promotion-read", "vac-person-lookup"} & keys
+                "ict-promotion-read", "vac-order-read", "vac-order-check-read", "vac-promotion-read", "vac-person-lookup", "iam-catalog", "iam-user-access"} & keys
 
