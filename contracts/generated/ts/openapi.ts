@@ -9141,10 +9141,14 @@ export interface components {
         };
         /** @description Processing finished but some content was left out of answers. */
         KbDocumentProcessingWarning: {
+            /** @description Figures (flowchart, diagram, screenshot) on pages that DO carry text, which ingest did not read (`quality_flags.figures_unread`, #2780). */
+            figures_unextracted: number;
             /** @description Pages a reader sees that ingest could not read (`quality_flags.image_pages_unread`). */
             pages_unextracted: number;
             /** @description Tables the ingest gate holds (`kb_table.status = quarantined`). */
             tables_quarantined: number;
+            /** @description Document detail only — where each unread page / figure is, in page order (a DOCX figure has no page and comes last). */
+            unread_parts?: components["schemas"]["KbDocumentUnreadPart"][];
         };
         KbDocumentReasonBody: {
             /** @description Mandatory (empty ⇒ 422). */
@@ -9207,6 +9211,20 @@ export interface components {
             document: components["schemas"]["KbDocumentDetail"];
             result: components["schemas"]["KbDocumentTransition"];
         };
+        KbDocumentUnreadPart: {
+            /** @description The text line right before the figure, only when it appears verbatim in the stored text. */
+            after: string | null;
+            kind: components["schemas"]["KbDocumentUnreadPartKind"];
+            /** @description 1-based PDF page; null for DOCX. */
+            page: number | null;
+            /** @description Section of the stored text the part falls in; null when nothing places it. */
+            section_path: string | null;
+        };
+        /**
+         * @description `page` = the whole page is a picture with no readable text; `figure` = a picture inside a page that has text.
+         * @enum {string}
+         */
+        KbDocumentUnreadPartKind: "page" | "figure";
         KbDocumentVersionBody: {
             row_version: components["schemas"]["KbRowVersion"];
         };
@@ -13395,6 +13413,8 @@ export type SchemaKbDocumentScopeRef = components['schemas']['KbDocumentScopeRef
 export type SchemaKbDocumentStatus = components['schemas']['KbDocumentStatus'];
 export type SchemaKbDocumentTransition = components['schemas']['KbDocumentTransition'];
 export type SchemaKbDocumentTransitionResult = components['schemas']['KbDocumentTransitionResult'];
+export type SchemaKbDocumentUnreadPart = components['schemas']['KbDocumentUnreadPart'];
+export type SchemaKbDocumentUnreadPartKind = components['schemas']['KbDocumentUnreadPartKind'];
 export type SchemaKbDocumentVersionBody = components['schemas']['KbDocumentVersionBody'];
 export type SchemaKbDuplicateCheckBody = components['schemas']['KbDuplicateCheckBody'];
 export type SchemaKbDuplicateCheckResult = components['schemas']['KbDuplicateCheckResult'];

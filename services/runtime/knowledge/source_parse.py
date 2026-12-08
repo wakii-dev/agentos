@@ -39,9 +39,15 @@ from services.api.config import settings
 from services.runtime.content_formats import FORMATS, classify_content
 from services.runtime.document_content import DocumentHasNoText, materialize_document
 from services.runtime.document_transport import resolve_document
+from services.runtime.knowledge.figures_unread import (
+    UnreadFigure,
+    docx_figures_unread,
+    note_figures_unread,
+)
 from services.runtime.knowledge.pdf_pages import (
     MIN_PDF_CHARS_PER_PAGE,
     PdfPage,
+    figures_unread,
     image_pages_unread,
     inspect_pdf_pages,
     note_image_pages_unread,
@@ -105,10 +111,14 @@ class ParsedSource(NamedTuple):
     #: 1-based page numbers that draw an image and carry no readable text, on a PDF
     #: kept on the TEXT-LAYER path (R-3 correction). Not an error and not OCR work:
     #: the document stays in service with the status it has today, and these pages are
-    #: recorded on ``kb_document.quality_flags`` + the ``pdf_pages`` counters, which is
-    #: where the fact is observable (no API/UI surface reads ``quality_flags`` yet).
+    #: recorded on ``kb_document.quality_flags`` + the ``pdf_pages`` counters; the
+    #: document screen shows them as "Xử lý một phần" (``processing_warning``).
     #: Always ``()`` on the OCR branch — OCR read those pages.
     image_pages_unread: tuple[int, ...] = ()
+    #: Figures (flowchart, diagram, screenshot) on pages / in a body that DO carry text,
+    #: which the text layer does not read (#2780) — PDF text-layer branch and DOCX.
+    #: Recorded like ``image_pages_unread``; ``()`` on the OCR branch.
+    figures_unread: tuple[UnreadFigure, ...] = ()
 
 
 class _InlineCapture:
@@ -257,8 +267,11 @@ def to_markdown(
     if descriptor.id == "pdf":
         return _pdf_source(content, markdown, filename=filename,
                            page_count=page_count, tenant_id=tenant_id)
+    figures = docx_figures_unread(content) if descriptor.id == "docx" else ()
+    note_figures_unread(filename, figures)
     return ParsedSource(markdown=markdown, format_id=descriptor.id,
-                        page_markers=find_page_markers(markdown), page_count=page_count)
+                        page_markers=find_page_markers(markdown), page_count=page_count,
+                        figures_unread=figures)
 
 
 def _unreadable(filename: str, format_id: str, exc: Exception) -> str:
@@ -301,10 +314,13 @@ def _pdf_source(content: bytes, markdown: str, *, filename: str, page_count: int
         )
     unread = image_pages_unread(pages)
     note_image_pages_unread(filename, unread)
+    figures = figures_unread(pages)
+    note_figures_unread(filename, figures)
     markdown = _repaired_pdf_text(clean_text_layer(content, filename, markdown), filename)
     return ParsedSource(markdown=markdown, format_id="pdf",
                         page_markers=find_page_markers(markdown),
-                        page_count=page_count, image_pages_unread=unread)
+                        page_count=page_count, image_pages_unread=unread,
+                        figures_unread=figures)
 
 
 def _repaired_pdf_text(markdown: str, filename: str) -> str:

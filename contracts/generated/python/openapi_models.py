@@ -7223,19 +7223,13 @@ class Provenance(Enum):
     NoneType_None = None
 
 
-class KbDocumentProcessingWarning(BaseModel):
+class KbDocumentUnreadPartKind(StrEnum):
     """
-    Processing finished but some content was left out of answers.
+    `page` = the whole page is a picture with no readable text; `figure` = a picture inside a page that has text.
     """
 
-    pages_unextracted: Annotated[int, Field(ge=0)]
-    """
-    Pages a reader sees that ingest could not read (`quality_flags.image_pages_unread`).
-    """
-    tables_quarantined: Annotated[int, Field(ge=0)]
-    """
-    Tables the ingest gate holds (`kb_table.status = quarantined`).
-    """
+    page = 'page'
+    figure = 'figure'
 
 
 class KbDocumentAction(StrEnum):
@@ -9729,6 +9723,169 @@ class KbApprovalQueue(BaseModel):
     """
 
 
+class KbDocumentUnreadPart(BaseModel):
+    kind: KbDocumentUnreadPartKind
+    page: Annotated[int | None, Field(ge=1)]
+    """
+    1-based PDF page; null for DOCX.
+    """
+    section_path: str | None
+    """
+    Section of the stored text the part falls in; null when nothing places it.
+    """
+    after: str | None
+    """
+    The text line right before the figure, only when it appears verbatim in the stored text.
+    """
+
+
+class KbShorthandCreated(KbShorthandItem):
+    """
+    `POST /kb/shorthand` — the stored row; `set` only when `kind=synonym` (the 2-term set it created).
+    """
+
+    set: KbSynonymSet | None = None
+
+
+class KbShorthandList(BaseModel):
+    shorthand: list[KbShorthandItem]
+    count: int
+    """
+    Rows in this response (after `q`), not a table total.
+    """
+    statuses: list[KbShorthandStatus]
+    kinds: list[KbShorthandKind]
+    my_level: KbDictionaryLevel
+
+
+class RecordingParamSchema(BaseModel):
+    """
+    Mirror of `contracts/schemas/recording-param-schema.schema.json`
+    (RecordingParamSchema), field for field — that file is the owner and
+    documents every rule; this copy exists because the HTTP generators read
+    the OpenAPI document only.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    schema_version: SchemaVersion
+    params: Annotated[list[RecordingParam], Field(max_length=50)]
+    expectations: RecordingParamExpectations | None = None
+
+
+class RecordingParamsView(BaseModel):
+    """
+    `GET/PUT /recordings/{recording_id}/params` response.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    recording_id: str
+    skill_id: str | None = None
+    """
+    Null for a temporary recording taught inside a session.
+    """
+    version: Annotated[int, Field(ge=1)]
+    """
+    The recording version this schema belongs to.
+    """
+    param_schema_hash: Sha256Hex
+    param_schema: RecordingParamSchema
+    updated_at: AwareDatetime | None = None
+
+
+class TeachSessionEvent(BaseModel):
+    """
+    The JSON of one `data:` frame of `GET /teach/{session_id}/events`. `seq` equals the SSE `id`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    seq: Annotated[int, Field(ge=1)]
+    kind: TeachSessionEventKind
+    at: AwareDatetime
+    door: Door | None = None
+    """
+    Where the write that produced the event came from; `server` for Tím / background work.
+    """
+    payload: TeachChatTurnPayload | TeachDraftPatchPayload | TeachRecordingSavedPayload | TeachTestReplayPayload
+
+
+class RunSummary(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    run_id: RunId
+    numbers: RunSummaryNumbers
+    narrative: str | None = None
+    """
+    Verified narrative; null unless `narrative_status = verified`.
+    """
+    narrative_status: NarrativeStatus
+    artifacts: list[Artifact] | None = None
+    """
+    Result files of the shift, by artifact id — download through
+    `GET /artifacts/{artifact_id}/download-url` (owner/permission checked,
+    short-lived presign). The storage key is never given to a client (review UI-9).
+
+    """
+    diff: list[RunSummaryDiffRow] | None = None
+    """
+    Present only for a run that updated a COPY of the person's sheet row by row
+    (spec cowork-sheet-row-enrich H7/H10): one item per cell, `old → new`,
+    read from the report step's outputs — the same items the chat `run_result`
+    card carries. Bounded to the cells of the first 200 sheet rows (by
+    `row_key`); the downloaded copy holds every row.
+
+    """
+    summary: RunSummaryRowCounts | None = None
+    recovery: RunSummaryRecovery | None = None
+    results: list[RunSummaryResultTable] | None = None
+    """
+    Present only when the run's pinned workflow definition declares
+    `result_steps: [step_id, …]` (spec ams-inc-08-1-aegis T-15): the "Kết quả"
+    tables — one item per declared step, in declared order, read at request time
+    from that step's own persisted table output (never stored, never computed).
+
+    """
+    notes: list[str] | None = None
+    """
+    Present only when a step of the run left a note (`outputs._warnings`: an op skipped
+    because its input table had no rows, a `split_by` that made no file, a report that
+    was not stored — spec hr-16-work-assignment-decision AD-13, #1931). Distinct texts in
+    step order, read at request time (never stored), at most 20 of at most 300 characters.
+
+    """
+    created_at: AwareDatetime
+
+
+class KbDocumentProcessingWarning(BaseModel):
+    """
+    Processing finished but some content was left out of answers.
+    """
+
+    pages_unextracted: Annotated[int, Field(ge=0)]
+    """
+    Pages a reader sees that ingest could not read (`quality_flags.image_pages_unread`).
+    """
+    figures_unextracted: Annotated[int, Field(ge=0)]
+    """
+    Figures (flowchart, diagram, screenshot) on pages that DO carry text, which ingest did not read (`quality_flags.figures_unread`, #2780).
+    """
+    tables_quarantined: Annotated[int, Field(ge=0)]
+    """
+    Tables the ingest gate holds (`kb_table.status = quarantined`).
+    """
+    unread_parts: list[KbDocumentUnreadPart] | None = None
+    """
+    Document detail only — where each unread page / figure is, in page order (a DOCX figure has no page and comes last).
+    """
+
+
 class KbDocument(BaseModel):
     """
     The admin projection of one `kb_document` row (`_kb_docs_db.DOC_COLS` +
@@ -9878,130 +10035,6 @@ class KbOcrReviewResult(BaseModel):
     """
     Lifecycle-managed document only — the transition (`KbDocumentTransition`).
     """
-
-
-class KbShorthandCreated(KbShorthandItem):
-    """
-    `POST /kb/shorthand` — the stored row; `set` only when `kind=synonym` (the 2-term set it created).
-    """
-
-    set: KbSynonymSet | None = None
-
-
-class KbShorthandList(BaseModel):
-    shorthand: list[KbShorthandItem]
-    count: int
-    """
-    Rows in this response (after `q`), not a table total.
-    """
-    statuses: list[KbShorthandStatus]
-    kinds: list[KbShorthandKind]
-    my_level: KbDictionaryLevel
-
-
-class RecordingParamSchema(BaseModel):
-    """
-    Mirror of `contracts/schemas/recording-param-schema.schema.json`
-    (RecordingParamSchema), field for field — that file is the owner and
-    documents every rule; this copy exists because the HTTP generators read
-    the OpenAPI document only.
-
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    schema_version: SchemaVersion
-    params: Annotated[list[RecordingParam], Field(max_length=50)]
-    expectations: RecordingParamExpectations | None = None
-
-
-class RecordingParamsView(BaseModel):
-    """
-    `GET/PUT /recordings/{recording_id}/params` response.
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    recording_id: str
-    skill_id: str | None = None
-    """
-    Null for a temporary recording taught inside a session.
-    """
-    version: Annotated[int, Field(ge=1)]
-    """
-    The recording version this schema belongs to.
-    """
-    param_schema_hash: Sha256Hex
-    param_schema: RecordingParamSchema
-    updated_at: AwareDatetime | None = None
-
-
-class TeachSessionEvent(BaseModel):
-    """
-    The JSON of one `data:` frame of `GET /teach/{session_id}/events`. `seq` equals the SSE `id`.
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    seq: Annotated[int, Field(ge=1)]
-    kind: TeachSessionEventKind
-    at: AwareDatetime
-    door: Door | None = None
-    """
-    Where the write that produced the event came from; `server` for Tím / background work.
-    """
-    payload: TeachChatTurnPayload | TeachDraftPatchPayload | TeachRecordingSavedPayload | TeachTestReplayPayload
-
-
-class RunSummary(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    run_id: RunId
-    numbers: RunSummaryNumbers
-    narrative: str | None = None
-    """
-    Verified narrative; null unless `narrative_status = verified`.
-    """
-    narrative_status: NarrativeStatus
-    artifacts: list[Artifact] | None = None
-    """
-    Result files of the shift, by artifact id — download through
-    `GET /artifacts/{artifact_id}/download-url` (owner/permission checked,
-    short-lived presign). The storage key is never given to a client (review UI-9).
-
-    """
-    diff: list[RunSummaryDiffRow] | None = None
-    """
-    Present only for a run that updated a COPY of the person's sheet row by row
-    (spec cowork-sheet-row-enrich H7/H10): one item per cell, `old → new`,
-    read from the report step's outputs — the same items the chat `run_result`
-    card carries. Bounded to the cells of the first 200 sheet rows (by
-    `row_key`); the downloaded copy holds every row.
-
-    """
-    summary: RunSummaryRowCounts | None = None
-    recovery: RunSummaryRecovery | None = None
-    results: list[RunSummaryResultTable] | None = None
-    """
-    Present only when the run's pinned workflow definition declares
-    `result_steps: [step_id, …]` (spec ams-inc-08-1-aegis T-15): the "Kết quả"
-    tables — one item per declared step, in declared order, read at request time
-    from that step's own persisted table output (never stored, never computed).
-
-    """
-    notes: list[str] | None = None
-    """
-    Present only when a step of the run left a note (`outputs._warnings`: an op skipped
-    because its input table had no rows, a `split_by` that made no file, a report that
-    was not stored — spec hr-16-work-assignment-decision AD-13, #1931). Distinct texts in
-    step order, read at request time (never stored), at most 20 of at most 300 characters.
-
-    """
-    created_at: AwareDatetime
 
 
 class KbDocumentDatesResult(BaseModel):

@@ -60,6 +60,7 @@ from .text_repair import BROKEN_RATIO_MAX, broken_ratio
 from .text_repair import measure as measure_broken
 
 if TYPE_CHECKING:          # typing only — this module must stay import-light on the
+    from .figures_unread import UnreadFigure
     from .table_verify import TableVerdict   # ingest path (no metric registration)
 
 logger = logging.getLogger(__name__)
@@ -86,10 +87,10 @@ EMPTY_TEXT_ERROR_CODE = "incomplete_empty_text"
 #: would take 27 measured ``ready`` documents out of service to report a partial gap.
 #: No silent loss either — the page numbers are ON THE ROW and the counters
 #: ``agentos_kb_pdf_image_pages_unread_total`` / ``…docs_image_pages_unread_total``
-#: (:mod:`pdf_pages`) make the corpus-wide number observable. Note: as of this wave
-#: NO API/UI surface reads ``quality_flags`` yet (grep: the column has writers only),
-#: so reaching the page list means querying the row or the metric — surfacing it on
-#: the document screen is tracked separately.
+#: (:mod:`pdf_pages`) make the corpus-wide number observable. The admin document read
+#: (``services/api/_kb_docs_db.py``) counts this list into ``processing_warning``
+#: (R-29 / D-24), so the document screen shows "Xử lý một phần" with the pages; the
+#: figure list ``figures_unread`` (#2780) is read the same way.
 IMAGE_PAGES_UNREAD_FLAG = "image_pages_unread"
 
 #: ``quality_flags`` key for the TABLE gate's verdicts on this document (R-1 /
@@ -366,6 +367,7 @@ def write_terminal_status(
 
 def record_parse_flags(
     conn: Any, document_id: int, *, image_pages_unread: Sequence[int] = (),
+    figures_unread: Sequence["UnreadFigure"] = (),
 ) -> dict[str, Any]:
     """Merge PARSE-time quality flags onto the document row. Caller commits.
 
@@ -383,12 +385,29 @@ def record_parse_flags(
     ``write_terminal_status`` first, so a page list that no longer applies is cleared
     rather than left stale, and this call re-adds only what the new parse found.
 
+    ``figures_unread`` (#2780) — figures on pages / in a body that DO carry text — are
+    located against the stored chunks first (``figures_unread.locate``: page, section,
+    the line before the picture), so the document screen can say WHERE the gap is. That
+    is why this must run after the chunks are written, which the ingest activity does.
+
     Returns the flags written (``{}`` ⇒ nothing to record and no write issued).
     """
+    from .figures_unread import FIGURES_UNREAD_FLAG, locate, unplaced
+
     pages = [int(page) for page in (image_pages_unread or ())]
-    if not pages:
+    figures = list(figures_unread or ())
+    if not pages and not figures:
         return {}
-    flags: dict[str, Any] = {IMAGE_PAGES_UNREAD_FLAG: pages}
+    flags: dict[str, Any] = {IMAGE_PAGES_UNREAD_FLAG: pages} if pages else {}
+    if figures:
+        try:
+            with conn.transaction():   # SAVEPOINT: a failed locate must not abort the write
+                flags[FIGURES_UNREAD_FLAG] = locate(conn, int(document_id), figures)
+        except Exception as exc:  # noqa: BLE001 — advisory: keep the count + pages, unplaced
+            logger.warning("kb ingest: locating %d figure(s) of document %s failed (%s: %s) "
+                           "— recorded unplaced", len(figures), document_id,
+                           type(exc).__name__, exc)
+            flags[FIGURES_UNREAD_FLAG] = unplaced(figures)
     with conn.cursor() as cur:
         cur.execute(
             "UPDATE kb_document SET quality_flags = "
@@ -396,9 +415,9 @@ def record_parse_flags(
             "WHERE id = %s",
             (json.dumps(flags, ensure_ascii=False), int(document_id)),
         )
-    logger.info("kb ingest flagged document %s: %s=%s (kept in service — the text "
-                "layer passed the content gate)", document_id, IMAGE_PAGES_UNREAD_FLAG,
-                pages[:10])
+    logger.info("kb ingest flagged document %s: %s=%s, %s=%d (kept in service — the "
+                "text layer passed the content gate)", document_id, IMAGE_PAGES_UNREAD_FLAG,
+                pages[:10], FIGURES_UNREAD_FLAG, len(figures))
     return flags
 
 

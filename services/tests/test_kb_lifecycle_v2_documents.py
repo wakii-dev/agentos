@@ -314,10 +314,97 @@ def test_processing_warning_counts_pages_and_held_tables(people):
     with kb_connection() as conn:
         assert get_document(conn, TENANT, plain)["processing_warning"] is None
         assert get_document(conn, TENANT, partial)["processing_warning"] == {
-            "pages_unextracted": 2, "tables_quarantined": 1}
+            "pages_unextracted": 2, "figures_unextracted": 0, "tables_quarantined": 1,
+            "unread_parts": [
+                {"kind": "page", "page": 3, "section_path": None, "after": None},
+                {"kind": "page", "page": 7, "section_path": None, "after": None}]}
         listed = {r["id"]: r for r in list_documents(conn, TENANT, limit=100)}
     assert "pw_pages" not in listed[partial]
     assert listed[partial]["processing_warning"]["tables_quarantined"] == 1
+    assert "unread_parts" not in listed[partial]["processing_warning"]   # detail only
+
+
+def get_document(conn, tenant, document_id):
+    from services.api._kb_docs_db import get_document as read
+
+    return read(conn, tenant, document_id)
+
+
+def list_documents(conn, tenant, **kwargs):
+    from services.api._kb_docs_db import list_documents as read
+
+    return read(conn, tenant, **kwargs)
+
+
+FIGURE_BODY = """<!-- page: 1 -->
+Mục 1. Phạm vi
+Quy trình áp dụng cho nhân viên chính thức của công ty khi sinh con, kể cả nhân viên
+đang trong thời gian nghỉ phép năm theo quy định của công ty.
+Mục 4. Trình tự thực hiện
+4.1. Lưu đồ
+Các bước thực hiện theo lưu đồ dưới đây:
+<!-- page: 2 -->
+4.2. Thời hạn
+Hồ sơ nộp trong 30 ngày kể từ ngày sinh, qua bộ phận nhân sự của đơn vị.
+Mục 5. Hồ sơ
+Hồ sơ gồm giấy khai sinh bản sao và đơn đề nghị theo mẫu của công ty.
+"""
+
+
+def test_unread_figures_are_located_on_the_stored_sections(people):
+    """#2780: WHERE the gap is, read off the stored chunks — page, section and the line
+    before the figure. The line is kept only when it is in the stored (redacted) text:
+    a line the parser saw that the store does not hold must not leak through the flag,
+    and the figure is then placed by its page alone. RED on ``origin/ci``
+    (``record_parse_flags`` has no ``figures_unread``)."""
+    from services.runtime.knowledge.doc_quality import record_parse_flags
+    from services.runtime.knowledge.figures_unread import FIGURES_UNREAD_FLAG, UnreadFigure
+
+    doc = ingest(body=FIGURE_BODY)
+    figures = [
+        UnreadFigure(page=1, after="Các bước thực hiện theo lưu đồ dưới đây:"),
+        UnreadFigure(page=2, after="Liên hệ chị Lan 0901234567"),   # not in the store
+        UnreadFigure(page=None, after="Hồ sơ gồm giấy khai sinh bản sao và đơn đề nghị "
+                                      "theo mẫu của công ty."),       # a DOCX figure
+    ]
+    with kb_connection() as conn:
+        written = record_parse_flags(conn, doc, figures_unread=figures)
+        conn.commit()
+        warning = get_document(conn, TENANT, doc)["processing_warning"]
+
+    assert written == {FIGURES_UNREAD_FLAG: [
+        {"page": 1, "section_path": "Mục 4", "after": figures[0].after},
+        {"page": 2, "section_path": "Mục 4", "after": None},
+        {"page": None, "section_path": "Mục 5", "after": figures[2].after},
+    ]}
+    assert warning["figures_unextracted"] == 3 and warning["pages_unextracted"] == 0
+    assert [(p["kind"], p["page"], p["section_path"]) for p in warning["unread_parts"]] == [
+        ("figure", 1, "Mục 4"), ("figure", 2, "Mục 4"), ("figure", None, "Mục 5")]
+    with kb_connection() as conn:   # a list row carries the counts, never the arrays
+        listed = {r["id"]: r for r in list_documents(conn, TENANT, limit=100)}[doc]
+    assert listed["processing_warning"] == {
+        "pages_unextracted": 0, "figures_unextracted": 3, "tables_quarantined": 0}
+
+
+def test_a_failed_figure_locate_still_records_the_pages_and_the_count(people, monkeypatch):
+    """Locating is advisory: a failure there must not cost the picture-page flag (which
+    was recorded on its own before #2780) nor the figure count."""
+    from services.runtime.knowledge import figures_unread
+    from services.runtime.knowledge.doc_quality import record_parse_flags
+
+    def boom(*_a, **_k):
+        raise RuntimeError("locate failed")
+
+    monkeypatch.setattr(figures_unread, "locate", boom)
+    doc = ingest(body=FIGURE_BODY)
+    with kb_connection() as conn:
+        record_parse_flags(conn, doc, image_pages_unread=(3,), figures_unread=[
+            figures_unread.UnreadFigure(page=1, after="Các bước thực hiện theo lưu đồ dưới đây:")])
+        conn.commit()
+        warning = get_document(conn, TENANT, doc)["processing_warning"]
+    assert (warning["pages_unextracted"], warning["figures_unextracted"]) == (1, 1)
+    assert {"kind": "figure", "page": 1, "section_path": None, "after": None} \
+        in warning["unread_parts"]
 
 
 # ── R-34 / D-20: ops tools refuse lifecycle documents ───────────────────────

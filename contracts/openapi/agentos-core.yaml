@@ -16440,10 +16440,34 @@ components:
     KbDocumentProcessingWarning:
       type: object
       description: Processing finished but some content was left out of answers.
-      required: [pages_unextracted, tables_quarantined]
+      required: [pages_unextracted, figures_unextracted, tables_quarantined]
       properties:
         pages_unextracted: { type: integer, minimum: 0, description: 'Pages a reader sees that ingest could not read (`quality_flags.image_pages_unread`).' }
+        figures_unextracted: { type: integer, minimum: 0, description: 'Figures (flowchart, diagram, screenshot) on pages that DO carry text, which ingest did not read (`quality_flags.figures_unread`, #2780).' }
         tables_quarantined: { type: integer, minimum: 0, description: 'Tables the ingest gate holds (`kb_table.status = quarantined`).' }
+        unread_parts:
+          type: array
+          description: Document detail only — where each unread page / figure is, in page order (a DOCX figure has no page and comes last).
+          items: { $ref: '#/components/schemas/KbDocumentUnreadPart' }
+    KbDocumentUnreadPart:
+      type: object
+      required: [kind, page, section_path, after]
+      properties:
+        kind: { $ref: '#/components/schemas/KbDocumentUnreadPartKind' }
+        page:
+          type: [integer, 'null']
+          minimum: 1
+          description: 1-based PDF page; null for DOCX.
+        section_path:
+          type: [string, 'null']
+          description: Section of the stored text the part falls in; null when nothing places it.
+        after:
+          type: [string, 'null']
+          description: The text line right before the figure, only when it appears verbatim in the stored text.
+    KbDocumentUnreadPartKind:
+      type: string
+      enum: [page, figure]
+      description: '`page` = the whole page is a picture with no readable text; `figure` = a picture inside a page that has text.'
     KbDocumentAction:
       type: string
       enum: [dates, remove, reupload, replacement_confirm, replacement_reject, ocr_approve,
