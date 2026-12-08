@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2746 (2026-12-08, góp ý E2E VADS-35211): W1-02 1.62.0 — thêm đầu vào handoff_only boolean skip_chain (mặc định false) ở finished pack để bỏ ghi trường Chuỗi (customfield_11408) riêng cho SR-01.2. Overlay chỉ nâng version.",
     "#2803 (FADS-53247 / 53248 / 53257, spec ams-inc-02-3-aegis AD-33): W1-01 1.102.0 — ams_use_case_keywords 1.38.0 + ams_use_case_fields 1.44.0 ở finished pack (hết hoà «mơ hồ», từ khoá UI chung, INC-02.3 monitor_only). Overlay chỉ nâng version.",
     "#2805 (2026-12-08, vận hành VADS-35171): W1-01 1.101.1 — chỉ đổi câu `ask` của dòng INC-11.1 / media ở finished pack (ams_required_fields 1.15.1); overlay chỉ nâng version.",
     "#2793 (2026-12-08, góp ý AMS VADS-35208): ams_required_fields 1.15.0 — câu hỏi lại ảnh của SR-18.1 hỏi đúng «ảnh chụp màn hình mã khách trên RSA và mã TCQG» thay câu chung. W1-01 1.101.0 chỉ để đọc bảng mới.",
@@ -2028,7 +2029,7 @@
         }
       },
       "status": "published",
-      "version": "1.61.0"
+      "version": "1.62.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [

@@ -1970,7 +1970,7 @@
     },
     {
       "id": "wf_ams_sr_01_2",
-      "version": "2.2.3",
+      "version": "2.2.4",
       "status": "published",
       "domain": "ams",
       "name": "SR-01.2 - Inactive khách hàng",
@@ -2910,6 +2910,7 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#2",
             "title": "Bước 4.1: mã LP, mã TCQG và trạng thái hoạt động (isActive/status) của khách trên hệ thống so với mã LP trên ticket; kết luận matched / already_inactive / no_customer / read_failed + các dừng của phần đọc ticket; không đọc họ tên, SĐT, ngày sinh từ hệ thống",
             "depends_on": [
+              "s00b_ticket_facts",
               "s00q_phone_resolved",
               "s01a_get_person_by_lcv"
             ],
@@ -2926,7 +2927,8 @@
                   "rsa_person": "${s01a_get_person_by_lcv.items.0.personId?}",
                   "rsa_status": "${s01a_get_person_by_lcv.items.0.status?}",
                   "rsa_tcqg": "${s01a_get_person_by_lcv.items.0.nationalVaccineCode?}",
-                  "status": "${s01a_get_person_by_lcv.report.0.status?}"
+                  "status": "${s01a_get_person_by_lcv.report.0.status?}",
+                  "ticket_name": "${s00b_ticket_facts.rows_derived.0.ticket_name}"
                 }
               ]
             },
@@ -2948,6 +2950,10 @@
                 {
                   "as": "sys_tcqg",
                   "expr": "cell_text(col['rsa_tcqg']) or '—'"
+                },
+                {
+                  "as": "customer_name",
+                  "expr": "cell_text(map_value('ticket_name', col, '')) or '—'"
                 },
                 {
                   "as": "active_text",
@@ -2991,7 +2997,7 @@
                 },
                 {
                   "as": "evidence_rows",
-                  "expr": "[{'kind': 'Mã LP', 'code': col['cc'], 'tcqg': col['sys_tcqg'], 'state': 'Đang hoạt động' if col['is_active'] == 1 else 'Đã inactive', 'result': 'Có trên hệ thống'}]"
+                  "expr": "[{'kind': 'Mã LP', 'code': col['cc'], 'name': col['customer_name'], 'tcqg': col['sys_tcqg'], 'state': 'Đang hoạt động' if col['is_active'] == 1 else 'Đã inactive', 'result': 'Có trên hệ thống RSA Vaccine'}]"
                 },
                 {
                   "as": "evidence_job",
@@ -3128,7 +3134,7 @@
               "header": "${job.header}",
               "rows": "${job.rows}",
               "source_note": "Dữ liệu đọc từ hệ thống tiêm chủng Long Châu bằng phiên đăng nhập của Monitor",
-              "title": "Kết quả tra mã khách hàng theo ticket ${job.key}"
+              "title": "Kết quả kiểm tra thông tin KH theo ticket ${job.key}"
             },
             "params": {
               "column_map": [
@@ -3139,6 +3145,10 @@
                 {
                   "as": "Mã LP",
                   "from": "code"
+                },
+                {
+                  "as": "Tên KH",
+                  "from": "name"
                 },
                 {
                   "as": "Mã TCQG",
@@ -3156,6 +3166,7 @@
               "columns": [
                 "Mã",
                 "Mã LP",
+                "Tên KH",
                 "Mã TCQG",
                 "Trạng thái",
                 "Kết quả"
@@ -3244,6 +3255,10 @@
                 {
                   "as": "handoff_confirmed",
                   "expr": "False if col['verdict'] == 'need_lp' else None"
+                },
+                {
+                  "as": "skip_chain",
+                  "expr": "True"
                 },
                 {
                   "as": "skip_narrative",
@@ -3363,6 +3378,7 @@
                 "reply_only": "${s02d_ticket_text.rows_derived.0.reply_only}",
                 "reply_result": "${s02d_ticket_text.rows_derived.0.reply_result}",
                 "reply_text": "${s02d_ticket_text.rows_derived.0.reply_text}",
+                "skip_chain": "${s02d_ticket_text.rows_derived.0.skip_chain}",
                 "skip_narrative": "${s02d_ticket_text.rows_derived.0.skip_narrative}",
                 "team_comment": "${s02d_ticket_text.rows_derived.0.team_comment}",
                 "ticket_note": "${s02d_ticket_text.rows_derived.0.ticket_note}"
