@@ -21,7 +21,8 @@
     "INC-12.4 wf_ams_inc_12_2 1.3.2 (#2715, QC CI): tiêu đề bước s00b_ticket_facts («Cách quy trình hoạt động» bước 7) bỏ chữ cũ «INC-12.4 chưa làm», nêu nhánh từng mã (shop 30298 trên ticket hoặc 5 số đầu mã ⇒ INC-12.4; trộn hai nhánh ⇒ AMS chọn) và câu «đã thu tiền» của requester. Chỉ đổi chữ tiêu đề.",
     "INC-12.4 wf_ams_inc_12_2 1.3.3 (#2715, CI FADS-53102): paid_quote của s00b không còn cắt cụt câu requester. Nguyên nhân: cửa sổ 60 ký tự sau từ khoá «đã thanh toán / …» cắt giữa câu (câu FADS-53102 dừng ở «…Pending trên »); không phải luật chữ cấm. Sửa: lấy hết câu tới dấu chấm / xuống dòng; chữ tên hệ thống bị pack_lint ticket_note cấm thay bằng «màn giao dịch thu hộ online» (kèm chữ Ecom ngay sau), chữ tên tool bỏ đi; dài hơn 160 ký tự thì cắt ở ranh giới từ và thêm «…». Che dãy ≥ 9 số, giới hạn 160, luật bỏ câu phủ định, 80 ký tự trước từ khoá giữ nguyên.",
     "INC-12.4 / INC-12.2 wf_ams_inc_12_2 1.3.4 (#2715, owner item 125 e3298, spec Nháp 13): comment kết luận của cả hai nhánh theo khuôn *Kết quả* / *Đã kiểm* / bảng / *Kết luận* (như INC-12.1 2.1.7). s06e: bảng 5 cột Mã giao dịch | Dịch vụ | Trạng thái trên PIM | Cập nhật gần nhất (giờ PIM) | Kết quả (bỏ cột Nhánh, «Khớp luật ICT5» ghi «Chờ ICT5 xử lý», bỏ đuôi «(giờ theo PIM)» trong ô); «Đã kiểm» gồm dòng nguồn PIM rút gọn, ảnh requester, mã nhập khi chạy, câu requester, câu trên ticket, cảnh báo mã chưa tra; bỏ câu lặp giờ cập nhật và câu nguồn dài; lý do cần chọn + câu nhắc kiểm lại + ảnh bằng chứng nằm trong «Kết luận». W1-04 (need_code / need_info / not_matched) nhận reply_body cùng khuôn (thêm lời chào); result / cause / requester_action giữ nguyên. Ảnh bằng chứng: câu nguồn rút gọn, chung hai nhánh. s04c asks 12.4: «màn giao dịch thu hộ online / PIM». Luật kết luận, PL, Assignee, chuyển trạng thái, đích handoff, 4 bậc rút gọn ≤ 3.900, che số giữ nguyên.",
-    "#2782 (spec ams-inc-12-image-check-fix; E2E clone 07/12 FADS-53235/53236): wf_ams_inc_12_1 2.1.8 — s02d_image_fields.order_code instruction siết: trích NGUYÊN VĂN toàn bộ dãy số mã đơn, không chỉ 5 số đầu mã shop (màn chỉ có 7 số thì để order_suffix); s02e_image_rows thêm dự phòng tất định (dẫn xuất code_in_text): một mã của ticket còn nguyên văn trong chữ OCR (s02c whitelist mã ticket khỏi mặt nạ) ⇒ code_ok kể cả khi extractor trích thiếu — chỉ khi đúng MỘT mã khớp (len(ks)==1), trường mới code_source extract/ocr_text. wf_ams_inc_12_2 1.3.5 — s00b thêm image_max_px_ocr = max(image_max_px, 2400) (sàn riêng workflow này; OQ-1 spec, ảnh desktop 1920px thu 1600px OCR ra rỗng), s02a truyền nó; s02e nhận 7 HOẶC 8 ký tự cuối của mã ticket (màn PIM web hiển thị 8 số; OQ-4 đổi nhãn), code_match 'short7'/'short8'/'ocr_text'; cùng dự phòng chữ OCR cho mã nguyên văn. Không nới ca âm: mã lạ / nhiều mã ticket trong chữ / thiếu nhãn pending vẫn need_info."
+    "#2782 (spec ams-inc-12-image-check-fix; E2E clone 07/12 FADS-53235/53236): wf_ams_inc_12_1 2.1.8 — s02d_image_fields.order_code instruction siết: trích NGUYÊN VĂN toàn bộ dãy số mã đơn, không chỉ 5 số đầu mã shop (màn chỉ có 7 số thì để order_suffix); s02e_image_rows thêm dự phòng tất định (dẫn xuất code_in_text): một mã của ticket còn nguyên văn trong chữ OCR (s02c whitelist mã ticket khỏi mặt nạ) ⇒ code_ok kể cả khi extractor trích thiếu — chỉ khi đúng MỘT mã khớp (len(ks)==1), trường mới code_source extract/ocr_text. wf_ams_inc_12_2 1.3.5 — s00b thêm image_max_px_ocr = max(image_max_px, 2400) (sàn riêng workflow này; OQ-1 spec, ảnh desktop 1920px thu 1600px OCR ra rỗng), s02a truyền nó; s02e nhận 7 HOẶC 8 ký tự cuối của mã ticket (màn PIM web hiển thị 8 số; OQ-4 đổi nhãn), code_match 'short7'/'short8'/'ocr_text'; cùng dự phòng chữ OCR cho mã nguyên văn. Không nới ca âm: mã lạ / nhiều mã ticket trong chữ / thiếu nhãn pending vẫn need_info.",
+    "#2783 (spec ams-inc-12-pim-type-check): wf_ams_inc_12_1 2.1.8→2.2.0, wf_ams_inc_12_2 1.3.5→1.4.0 — kiểm loại GD thật trên PIM sau định tuyến; mọi GD khớp thuộc họ workflow anh em ⇒ workflow_handoff 1 lần (input rerouted_from chống vòng lặp, item_key '<issue>:reroute'); 12_1 thêm s04a2 portal-read khi không có đơn trên PIS; câu chuyển hướng trong ticket_note của lượt anh em."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -2564,10 +2565,20 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Đã chuyển từ quy trình",
+            "name": "rerouted_from",
+            "note": "workflow_handoff của workflow anh em truyền id nguồn — chống vòng lặp (mỗi ticket chuyển tối đa 1 lần).",
+            "required": false,
+            "type": "string"
           }
         ],
         "mcp_server_strategies": {
           "ict-order-read": "item_actor_sso",
+          "ict-pis-portal-read": "item_actor_sso",
           "ict-pis-read": "item_actor_sso",
           "jira-files": "skill_owner_secret",
           "jira-requester-read": "skill_owner_secret"
@@ -2817,6 +2828,7 @@
                   "handoff_parent": "${_handoff.parent_run_id?}",
                   "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
                   "monitor_reassign": "${ib_fields_plan.rows_derived.0.monitor_reassign?}",
+                  "rerouted_from": "${rerouted_from?}",
                   "summary": "${s00a_jira_get_issue.summary?}",
                   "typed_code": "${order_code?}",
                   "typed_shop": "${shop_code?}"
@@ -3011,6 +3023,10 @@
                   "expr": "0 if cell_text(col['handoff_parent']) != '' else 1"
                 },
                 {
+                  "as": "rerouted",
+                  "expr": "1 if cell_text(map_value('rerouted_from', col, '')) != '' else 0"
+                },
+                {
                   "as": "summary",
                   "expr": "None"
                 },
@@ -3028,6 +3044,10 @@
                 },
                 {
                   "as": "monitor_reassign",
+                  "expr": "None"
+                },
+                {
+                  "as": "rerouted_from",
                   "expr": "None"
                 }
               ]
@@ -3529,6 +3549,7 @@
                   "branch": "${s00b_ticket_facts.rows_derived.0.branch}",
                   "items": "${s04a_get_transaction_status_by_order_code.items?}",
                   "report": "${s04a_get_transaction_status_by_order_code.report?}",
+                  "rerouted": "${s00b_ticket_facts.rows_derived.0.rerouted}",
                   "statuses": "${table.ams_w3_pis_status}",
                   "types": "${table.ams_w3_pis_type}"
                 }
@@ -3656,6 +3677,26 @@
                   "expr": "None"
                 },
                 {
+                  "as": "all_thu_ho",
+                  "expr": "1 if map_value('rerouted', col, 0) == 0 and col['found'] == 1 and len(col['txns']) > 0 and len([t for t in col['txns'] if t['type'] not in [5, 8, 10, 16]]) == 0 else 0"
+                },
+                {
+                  "as": "src_code",
+                  "expr": "cell_text(col['txns'][0]['code']) if col['all_thu_ho'] == 1 else ''"
+                },
+                {
+                  "as": "src_type",
+                  "expr": "col['txns'][0]['type'] if col['all_thu_ho'] == 1 else ''"
+                },
+                {
+                  "as": "src_name",
+                  "expr": "cell_text(map_value('name', ([r for r in (col['types'] or []) if col['all_thu_ho'] == 1 and cell_text(map_value('code', r, '')) == cell_text(col['src_type'])] + [None])[0], ''))"
+                },
+                {
+                  "as": "rerouted",
+                  "expr": "None"
+                },
+                {
                   "as": "types",
                   "expr": "None"
                 }
@@ -3673,6 +3714,165 @@
             "depends_on": [
               "s04b_pis_facts"
             ],
+            "for_each": {
+              "actor_from": "${txn.monitor_email}",
+              "as": "txn",
+              "max_items": 5,
+              "on_item_error": "continue",
+              "over": "${s00b_ticket_facts.rows_derived.0.lookup_items}"
+            },
+            "guard": "s00b_ticket_facts.rows_derived.0.lookup == 1 and s04b_pis_facts.rows_derived.0.not_found == 1 and s00b_ticket_facts.rows_derived.0.rerouted == 0",
+            "id": "s04a2_find_transaction_status_by_code",
+            "params": {
+              "keyword": "${txn.code}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_pis_portal_read_find_transaction_status_by_code",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#4.3",
+            "title": "Tra PIM «Quản lý tình trạng đơn hàng» (aegis ict-pis-portal-read) khi mã trên ticket không có đơn trên PIS — có thể là mã giao dịch thu hộ",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04a2_find_transaction_status_by_code"
+            ],
+            "id": "s04b2_find_facts",
+            "inputs": {
+              "rows": [
+                {
+                  "all_thu_ho": "${s04b_pis_facts.rows_derived.0.all_thu_ho?}",
+                  "code": "${s00b_ticket_facts.rows_derived.0.code}",
+                  "items": "${s04a2_find_transaction_status_by_code.items?}",
+                  "not_found": "${s04b_pis_facts.rows_derived.0.not_found?}",
+                  "report": "${s04a2_find_transaction_status_by_code.report?}",
+                  "rerouted": "${s00b_ticket_facts.rows_derived.0.rerouted}",
+                  "src_code": "${s04b_pis_facts.rows_derived.0.src_code?}",
+                  "src_name": "${s04b_pis_facts.rows_derived.0.src_name?}",
+                  "src_type": "${s04b_pis_facts.rows_derived.0.src_type?}",
+                  "types": "${table.ams_w3_pis_type}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "o1",
+                  "expr": "(col['items'] or [None])[0]"
+                },
+                {
+                  "as": "rws",
+                  "expr": "map_value('items', col['o1'], []) or []"
+                },
+                {
+                  "as": "cn",
+                  "expr": "upper_text(text_replace(cell_text(col['code']), ' ', ''))"
+                },
+                {
+                  "as": "exact",
+                  "expr": "[r for r in col['rws'] if col['cn'] in [upper_text(text_replace(cell_text(map_value(f, r, '')), ' ', '')) for f in ['transactionCode', 'internalReferenceCode', 'partnerTransactionCode']]]"
+                },
+                {
+                  "as": "hit",
+                  "expr": "([r for r in col['exact'] if map_value('transactionType', r, None) in [5, 8, 10, 16]] + [None])[0]"
+                },
+                {
+                  "as": "found_thu_ho",
+                  "expr": "1 if len(col['exact']) > 0 and len([r for r in col['exact'] if map_value('transactionType', r, None) not in [5, 8, 10, 16]]) == 0 else 0"
+                },
+                {
+                  "as": "find_error",
+                  "expr": "1 if col['not_found'] == 1 and map_value('rerouted', col, 0) == 0 and (col['o1'] == None or cell_text(map_value('tool_error', (col['report'] or [None])[0], '')) != '' or cell_text(map_value('status', (col['report'] or [None])[0], '')) == 'failed') else 0"
+                },
+                {
+                  "as": "hit_type",
+                  "expr": "map_value('transactionType', col['hit'], '')"
+                },
+                {
+                  "as": "hit_name",
+                  "expr": "cell_text(map_value('name', ([r for r in (col['types'] or []) if col['hit'] != None and cell_text(map_value('code', r, '')) == cell_text(col['hit_type'])] + [None])[0], ''))"
+                },
+                {
+                  "as": "hit_code",
+                  "expr": "cell_text(map_value('transactionCode', col['hit'], ''))"
+                },
+                {
+                  "as": "wrong_family",
+                  "expr": "1 if map_value('rerouted', col, 0) == 0 and map_value('find_error', col, 0) == 0 and (col['all_thu_ho'] == 1 or col['found_thu_ho'] == 1) else 0"
+                },
+                {
+                  "as": "target_raw",
+                  "expr": "(col['src_code'] if col['all_thu_ho'] == 1 else col['hit_code']) or cell_text(map_value('code', col, ''))"
+                },
+                {
+                  "as": "target_code",
+                  "expr": "col['target_raw'] if col['wrong_family'] == 1 and regex_match(col['target_raw'], '^(?:[0-9]{5}[A-Za-z0-9]{20,35}|[0-9]{24})$') else ''"
+                },
+                {
+                  "as": "type_name",
+                  "expr": "col['src_name'] if col['all_thu_ho'] == 1 else col['hit_name']"
+                },
+                {
+                  "as": "reroute_note",
+                  "expr": "('Ticket được kiểm lại qua quy trình thu hộ vì loại giao dịch trên PIM là ' + col['type_name'] + ' (' + cell_text((col['src_type'] if col['all_thu_ho'] == 1 else col['hit_type'])) + ').') if col['target_code'] != '' else ''"
+                },
+                {
+                  "as": "all_thu_ho",
+                  "expr": "None"
+                },
+                {
+                  "as": "code",
+                  "expr": "None"
+                },
+                {
+                  "as": "items",
+                  "expr": "None"
+                },
+                {
+                  "as": "not_found",
+                  "expr": "None"
+                },
+                {
+                  "as": "rerouted",
+                  "expr": "None"
+                },
+                {
+                  "as": "report",
+                  "expr": "None"
+                },
+                {
+                  "as": "src_code",
+                  "expr": "None"
+                },
+                {
+                  "as": "src_name",
+                  "expr": "None"
+                },
+                {
+                  "as": "src_type",
+                  "expr": "None"
+                },
+                {
+                  "as": "types",
+                  "expr": "None"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#4.4",
+            "title": "Dòng khớp chính xác trên PIM + hợp nhất hai nguồn loại (đơn PIS / mã GD thu hộ) — cờ chuyển sang quy trình thu hộ",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_pis_facts",
+              "s04b2_find_facts"
+            ],
             "id": "s04c_facts",
             "inputs": {
               "rows": [
@@ -3684,6 +3884,7 @@
                   "ex": "${s02d_image_fields.items?}",
                   "fetch_failed_count": "${s02e_image_rows.rows_derived.0.fetch_failed_count?}",
                   "fetch_failed_text": "${s02e_image_rows.rows_derived.0.fetch_failed_text?}",
+                  "find_error": "${s04b2_find_facts.rows_derived.0.find_error?}",
                   "image_count": "${s00b_ticket_facts.rows_derived.0.image_count}",
                   "images": "${s02e_image_rows.rows_derived.0.images?}",
                   "images_over": "${s00b_ticket_facts.rows_derived.0.images_over}",
@@ -3918,6 +4119,10 @@
                 {
                   "as": "imgs",
                   "expr": "None"
+                },
+                {
+                  "as": "find_error",
+                  "expr": "None"
                 }
               ]
             },
@@ -4114,7 +4319,7 @@
             "depends_on": [
               "s06c_result"
             ],
-            "guard": "s00b_ticket_facts.rows_derived.0.lookup == 1 and s06a_detect.decisions.0.check_id in ['lookup_error', 'need_info', 'ict5', 'pis_not_found', 'not_matched']",
+            "guard": "s00b_ticket_facts.rows_derived.0.lookup == 1 and s06a_detect.decisions.0.check_id in ['lookup_error', 'need_info', 'ict5', 'pis_not_found', 'not_matched'] and s04b2_find_facts.rows_derived.0.target_code == ''",
             "id": "s06d_evidence",
             "inputs": {
               "filename": "pis-check-${run_id}.png",
@@ -4214,6 +4419,8 @@
                   "reason": "${s06a_detect.decisions.0.reason}",
                   "reporter": "${s00a_jira_get_issue.reporter?}",
                   "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
+                  "request_reason": "${request_reason?}",
+                  "rerouted_from": "${rerouted_from?}",
                   "sales_channel": "${s04c_facts.rows_derived.0.system?}",
                   "service": "${s04c_facts.rows_derived.0.service_text?}",
                   "service_type": "${s04c_facts.rows_derived.0.type_text?}",
@@ -4325,6 +4532,10 @@
                   "expr": "('Đơn ' + col['order_ref'][4:] + ' có giao dịch đang chờ nhà cung cấp trả kết quả — chuyển ICT5 cập nhật giao dịch treo.') if col['cid'] == 'ict5' else ('Đơn ' + col['order_ref'][4:] + ' chưa đúng điều kiện cập nhật giao dịch treo.') if col['cid'] == 'not_matched' else ('Đơn ' + col['order_ref'][4:] + ' chưa phát sinh giao dịch với nhà cung cấp trên PIS.') if col['cid'] == 'pis_not_found' else ('Chưa kết luận được giao dịch của ' + col['order_ref'] + ' vì còn thiếu thông tin.') if col['cid'] == 'need_info' else ('Chưa kiểm tra được giao dịch vì ticket chưa đủ thông tin.') if col['cid'] == 'need_code' else ('Quy trình chưa kết luận được ' + col['order_ref'] + ' (lỗi hệ thống khi tra).') if col['cid'] == 'lookup_error' else ''"
                 },
                 {
+                  "as": "reroute_line",
+                  "expr": "('- ' + cell_text(map_value('request_reason', col, ''))) if cell_text(map_value('rerouted_from', col, '')) != '' and cell_text(map_value('request_reason', col, '')) != '' else ''"
+                },
+                {
                   "as": "checked",
                   "expr": "'Đã kiểm: mô tả ticket; chưa tra đơn và giao dịch vì thiếu thông tin.' if col['cid'] == 'need_code' else ('Đã kiểm: trạng thái đơn, giao dịch PIS, ảnh requester gửi (' + ('đạt' if cell_text(col['images_ok']) == '1' else 'chưa kiểm được' if cell_text(col['ticket_read']) == '0' or num(col['fetch_failed_count'] or 0) > 0 else 'chưa đạt') + ')' + ('; chưa tra log nhà cung cấp.' if regex_match(cell_text(col['log_note']), '^chưa tra log') else ', log gọi nhà cung cấp.'))"
                 },
@@ -4346,11 +4557,11 @@
                 },
                 {
                   "as": "ticket_note",
-                  "expr": "join_text([x for x in [col['greet'], 'Kết quả: ' + col['lead'], col['checked'], col['table'], 'Kết luận: ' + col['concl']] if x != ''], '\\n\\n') if col['cid'] == 'ict5' else ''"
+                  "expr": "join_text([x for x in [col['greet'], 'Kết quả: ' + col['lead'], col['checked'], col['reroute_line'], col['table'], 'Kết luận: ' + col['concl']] if x != ''], '\\n\\n') if col['cid'] == 'ict5' else ''"
                 },
                 {
                   "as": "reply_body",
-                  "expr": "join_text([x for x in [col['greet'], 'Kết quả: ' + col['lead'], col['checked'], col['table'], 'Kết luận: ' + (col['concl'] or col['concl_err']), col['todo']] if x != ''], '\\n\\n') if col['cid'] in ['need_code', 'need_info', 'lookup_error', 'pis_not_found', 'not_matched'] else ''"
+                  "expr": "join_text([x for x in [col['greet'], 'Kết quả: ' + col['lead'], col['checked'], col['reroute_line'], col['table'], 'Kết luận: ' + (col['concl'] or col['concl_err']), col['todo']] if x != ''], '\\n\\n') if col['cid'] in ['need_code', 'need_info', 'lookup_error', 'pis_not_found', 'not_matched'] else ''"
                 },
                 {
                   "as": "txns",
@@ -4379,12 +4590,12 @@
                 }
               ],
               "reason": "Chưa có kết luận của lượt — AMS kiểm tra ticket rồi chạy lại.",
-              "unless": "s06a_detect.decisions.0.check_id == 'ict5'"
+              "unless": "s06a_detect.decisions.0.check_id == 'ict5' or s04b2_find_facts.rows_derived.0.target_code != ''"
             },
             "depends_on": [
               "s06e_ticket_text"
             ],
-            "guard": "s06a_detect.decisions.0.check_id in ['need_code', 'need_info', 'lookup_error', 'pis_not_found', 'not_matched']",
+            "guard": "s06a_detect.decisions.0.check_id in ['need_code', 'need_info', 'lookup_error', 'pis_not_found', 'not_matched'] and s04b2_find_facts.rows_derived.0.target_code == ''",
             "id": "s06f_reply_handoff",
             "params": {
               "allowed_targets": [
@@ -4419,12 +4630,12 @@
                 }
               ],
               "reason": "Khớp luật ICT5 nhưng không tra được PL cho ${s00b_ticket_facts.rows_derived.0.branch} của project ${project_key} trong bảng ams_w3_conclusions — chưa chuyển WF-W1-02; AMS bổ sung bảng rồi chạy lại.",
-              "unless": "s06a_detect.decisions.0.check_id not in ['ict5', 'lookup_error']"
+              "unless": "s06a_detect.decisions.0.check_id not in ['ict5', 'lookup_error'] or s04b2_find_facts.rows_derived.0.target_code != ''"
             },
             "depends_on": [
               "s06f_reply_handoff"
             ],
-            "guard": "s06a_detect.decisions.0.check_id == 'ict5' and s06b_conclusion.rows_mapped.0.pl",
+            "guard": "(s06a_detect.decisions.0.check_id == 'ict5' and s06b_conclusion.rows_mapped.0.pl) and s04b2_find_facts.rows_derived.0.target_code == ''",
             "id": "s06g_handoff",
             "params": {
               "allowed_targets": [
@@ -4458,6 +4669,38 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#6.7",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (6.7)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b2_find_facts"
+            ],
+            "guard": "s04b2_find_facts.rows_derived.0.target_code != ''",
+            "id": "s06h_reroute_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_inc_12_2"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}",
+                "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
+                "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "order_code": "${s04b2_find_facts.rows_derived.0.target_code}",
+                "project_key": "${project_key}",
+                "request_reason": "${s04b2_find_facts.rows_derived.0.reroute_note}",
+                "rerouted_from": "wf_ams_inc_12_1",
+                "shop_code": "${s00b_ticket_facts.rows_derived.0.shop?}"
+              },
+              "item_key": "${issue_key}:reroute",
+              "target_workflow": "wf_ams_inc_12_2",
+              "allow_reentry": true
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.7.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#6.8",
+            "title": "Chuyển wf_ams_inc_12_2 khi loại giao dịch thuộc họ thu hộ",
             "type": "ai_generated"
           }
         ],
@@ -4495,7 +4738,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.8"
+      "version": "2.2.0"
     },
     {
       "data_classes": [
@@ -4929,6 +5172,15 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Đã chuyển từ quy trình",
+            "name": "rerouted_from",
+            "note": "workflow_handoff của workflow anh em truyền id nguồn — chống vòng lặp (mỗi ticket chuyển tối đa 1 lần).",
+            "required": false,
+            "type": "string"
           }
         ],
         "mcp_server_strategies": {
@@ -5159,6 +5411,7 @@
                   "handoff_parent": "${_handoff.parent_run_id?}",
                   "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
                   "monitor_reassign": "${ib_fields_plan.rows_derived.0.monitor_reassign?}",
+                  "rerouted_from": "${rerouted_from?}",
                   "shop_code": "${shop_code?}",
                   "summary": "${s00a_jira_get_issue.summary?}",
                   "typed_code": "${order_code?}"
@@ -5401,6 +5654,10 @@
                   "expr": "0 if cell_text(col['handoff_parent']) != '' else 1"
                 },
                 {
+                  "as": "rerouted",
+                  "expr": "1 if cell_text(map_value('rerouted_from', col, '')) != '' else 0"
+                },
+                {
                   "as": "summary",
                   "expr": "None"
                 },
@@ -5426,6 +5683,10 @@
                 },
                 {
                   "as": "shop_code",
+                  "expr": "None"
+                },
+                {
+                  "as": "rerouted_from",
                   "expr": "None"
                 }
               ]
@@ -5744,6 +6005,7 @@
                   "items": "${s04a_find_transaction_status_by_code.items?}",
                   "online_shop": "${s00b_ticket_facts.rows_derived.0.online_shop}",
                   "report": "${s04a_find_transaction_status_by_code.report?}",
+                  "rerouted": "${s00b_ticket_facts.rows_derived.0.rerouted}",
                   "statuses": "${table.ams_w3_pis_status}",
                   "types": "${table.ams_w3_pis_type}"
                 }
@@ -5803,6 +6065,18 @@
                 {
                   "as": "branches",
                   "expr": "None"
+                },
+                {
+                  "as": "ok_rows",
+                  "expr": "[r for r in col['code_results'] if r['result'] != 'lookup_error']"
+                },
+                {
+                  "as": "wrong_family",
+                  "expr": "1 if map_value('rerouted', col, 0) == 0 and len(col['code_results'] or []) > 0 and len([r for r in (col['code_results'] or []) if r['result'] == 'lookup_error' or r['type'] not in [1, 2, 3, 4, 7, 9, 14]]) == 0 else 0"
+                },
+                {
+                  "as": "rerouted",
+                  "expr": "None"
                 }
               ]
             },
@@ -5812,6 +6086,96 @@
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2#4.2",
             "title": "PIM từng mã: dòng khớp chính xác, loại dịch vụ, trạng thái (bảng ams_w3_pis_status), NCC, giờ theo PIM; không thấy / nhiều dòng / lỗi tra",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_pis_facts"
+            ],
+            "id": "s04d_reroute_facts",
+            "inputs": {
+              "rows": [
+                {
+                  "matched": "${s04b_pis_facts.rows_derived.0.matched?}",
+                  "types": "${table.ams_w3_pis_type}",
+                  "wrong_family": "${s04b_pis_facts.rows_derived.0.wrong_family?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "hits",
+                  "expr": "[e for m in (col['matched'] or []) for e in (m['exact'] or []) if map_value('transactionType', e, None) in [1, 2, 3, 4, 7, 9, 14]]"
+                },
+                {
+                  "as": "hit",
+                  "expr": "(col['hits'] + [None])[0]"
+                },
+                {
+                  "as": "type_name",
+                  "expr": "cell_text(map_value('name', ([r for r in (col['types'] or []) if col['hit'] != None and cell_text(map_value('code', r, '')) == cell_text(map_value('transactionType', col['hit'], ''))] + [None])[0], ''))"
+                },
+                {
+                  "as": "target_code",
+                  "expr": "cell_text(map_value('internalReferenceCode', col['hit'], '')) if col['wrong_family'] == 1 and col['hit'] != None and regex_match(cell_text(map_value('internalReferenceCode', col['hit'], '')), '^[0-9]{5}[A-Za-z0-9_-]{4,59}$') else ''"
+                },
+                {
+                  "as": "reroute_note",
+                  "expr": "('Ticket được kiểm lại qua quy trình đơn hàng / thẻ nạp / SIM / key vì loại giao dịch trên PIM là ' + col['type_name'] + ' (' + cell_text(map_value('transactionType', col['hit'], '')) + ').') if col['target_code'] != '' else ''"
+                },
+                {
+                  "as": "matched",
+                  "expr": "None"
+                },
+                {
+                  "as": "wrong_family",
+                  "expr": "None"
+                },
+                {
+                  "as": "types",
+                  "expr": "None"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2#4.4",
+            "title": "Mã đơn + câu chuyển hướng khi mọi giao dịch thuộc họ nạp / SIM / key (reroute)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04d_reroute_facts"
+            ],
+            "guard": "s04d_reroute_facts.rows_derived.0.target_code != ''",
+            "id": "s04e_reroute_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_inc_12_1"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${issue_key}",
+                "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
+                "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "order_code": "${s04d_reroute_facts.rows_derived.0.target_code}",
+                "project_key": "${project_key}",
+                "request_reason": "${s04d_reroute_facts.rows_derived.0.reroute_note}",
+                "rerouted_from": "wf_ams_inc_12_2"
+              },
+              "item_key": "${issue_key}:reroute",
+              "target_workflow": "wf_ams_inc_12_1",
+              "allow_reentry": true
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.7.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2#4.5",
+            "title": "Chuyển wf_ams_inc_12_1 khi loại giao dịch thuộc họ nạp / SIM / key",
             "type": "ai_generated"
           },
           {
@@ -6142,7 +6506,7 @@
             "depends_on": [
               "s06c_result"
             ],
-            "guard": "s00b_ticket_facts.rows_derived.0.lookup == 1 and s06a_detect.decisions.0.check_id in ['lookup_error', 'ams_choose', 'not_matched', 'need_info', 'ict5']",
+            "guard": "s00b_ticket_facts.rows_derived.0.lookup == 1 and s06a_detect.decisions.0.check_id in ['lookup_error', 'ams_choose', 'not_matched', 'need_info', 'ict5'] and s04d_reroute_facts.rows_derived.0.target_code == ''",
             "id": "s06d_evidence",
             "inputs": {
               "filename": "inc122-check-${run_id}.png",
@@ -6244,6 +6608,8 @@
                   "missing_text": "${s00b_ticket_facts.rows_derived.0.missing_text}",
                   "paid_quote": "${s00b_ticket_facts.rows_derived.0.paid_quote}",
                   "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
+                  "request_reason": "${request_reason?}",
+                  "rerouted_from": "${rerouted_from?}",
                   "rows": "${s04c_facts.rows_derived.0.evidence_rows?}",
                   "ticket_branch": "${s00b_ticket_facts.rows_derived.0.ticket_branch}",
                   "total_codes": "${s00b_ticket_facts.rows_derived.0.total_codes}",
@@ -6318,8 +6684,12 @@
                   "expr": "('- ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(regex_extract(cell_text(col['typed_note']), '^\\\\s*([\\\\s\\\\S]*)$', 1), '\\r', ' '), '\\n', ' '), '\\t', ' '), '[~', '(@'), '[', '('), ']', ')'), '{', '('), '}', ')'), '|', '/'), '!', ''), '*', '∗'), '_', ' '), '~', ' ')) if cell_text(col['typed_note']) != '' else ''"
                 },
                 {
+                  "as": "reroute_line",
+                  "expr": "('- ' + cell_text(map_value('request_reason', col, ''))) if cell_text(map_value('rerouted_from', col, '')) != '' and cell_text(map_value('request_reason', col, '')) != '' else ''"
+                },
+                {
                   "as": "checked",
-                  "expr": "join_text([x for x in ['*Đã kiểm:*', col['src_line'], col['img_line'], col['typed_line'], col['paid_line'], col['quote_line'], col['warn_line']] if x != ''], '\\n')"
+                  "expr": "join_text([x for x in ['*Đã kiểm:*', col['src_line'], col['reroute_line'], col['img_line'], col['typed_line'], col['paid_line'], col['quote_line'], col['warn_line']] if x != ''], '\\n')"
                 },
                 {
                   "as": "note_1",
@@ -6404,12 +6774,12 @@
                 }
               ],
               "reason": "Chưa có kết luận của lượt — AMS kiểm tra ticket rồi chạy lại.",
-              "unless": "s06a_detect.decisions.0.check_id in ['ict5', 'ams_choose']"
+              "unless": "s06a_detect.decisions.0.check_id in ['ict5', 'ams_choose'] or s04d_reroute_facts.rows_derived.0.target_code != ''"
             },
             "depends_on": [
               "s06e_ticket_text"
             ],
-            "guard": "s06a_detect.decisions.0.check_id in ['need_code', 'need_info', 'not_matched']",
+            "guard": "s06a_detect.decisions.0.check_id in ['need_code', 'need_info', 'not_matched'] and s04d_reroute_facts.rows_derived.0.target_code == ''",
             "id": "s06f_reply_handoff",
             "params": {
               "allowed_targets": [
@@ -6438,12 +6808,12 @@
           {
             "degrade_when_skipped": {
               "reason": "Khớp luật ICT5 nhưng không tra được PL của ${s04c_facts.rows_derived.0.use_case} / project ${project_key} trong bảng ams_w3_conclusions — chưa chuyển WF-W1-02; AMS bổ sung bảng rồi chạy lại.",
-              "unless": "s06a_detect.decisions.0.check_id != 'ict5'"
+              "unless": "s06a_detect.decisions.0.check_id != 'ict5' or s04d_reroute_facts.rows_derived.0.target_code != ''"
             },
             "depends_on": [
               "s06f_reply_handoff"
             ],
-            "guard": "(s06a_detect.decisions.0.check_id == 'ict5' and s06b_conclusion.rows_mapped.0.pl) or s06a_detect.decisions.0.check_id == 'ams_choose'",
+            "guard": "((s06a_detect.decisions.0.check_id == 'ict5' and s06b_conclusion.rows_mapped.0.pl) or s06a_detect.decisions.0.check_id == 'ams_choose') and s04d_reroute_facts.rows_derived.0.target_code == ''",
             "id": "s06g_handoff",
             "params": {
               "allowed_targets": [
@@ -6515,7 +6885,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.3.5"
+      "version": "1.4.0"
     },
     {
       "data_classes": [

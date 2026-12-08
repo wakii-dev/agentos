@@ -172,7 +172,7 @@ def test_an_unknown_order_stays_a_403_with_its_code_and_is_a_business_answer(too
 
 def test_pack_reads_both_answers():
     pack = load_pack(PACK_ID)
-    assert _wf(pack)["version"] == "2.1.8"  # 2.1.8 #2782; 2.1.6 AD-69; 2.1.7 AD-70 (comment dạng bảng)
+    assert _wf(pack)["version"] == "2.2.0"  # 2.1.8 #2782; 2.1.6 AD-69; 2.1.7 AD-70 (comment dạng bảng)
     assert f"== '{OMS_GONE}'" in _derivation(pack, "s03c_order_facts", "not_found")["expr"]
     assert "col['not_found'] == 0" in _derivation(pack, "s03c_order_facts", "lookup_failed")["expr"]
     pis = _derivation(pack, "s04b_pis_facts", "not_found")["expr"]

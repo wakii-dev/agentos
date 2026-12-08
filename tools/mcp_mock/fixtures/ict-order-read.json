@@ -4313,6 +4313,132 @@
             }
           ]
         },
+        "11201-MOCK-ORDER-1210022": {
+          "orderCode": "11201-MOCK-ORDER-1210022",
+          "orderStatus": 6,
+          "orderStatusName": "FinishDeposit",
+          "orderType": "1",
+          "createdDate": "2026-11-04T02:10:00+00:00",
+          "modifiedDate": "2026-11-04T02:40:00.155623+00:00",
+          "commitTime": "2026-11-04T02:10:00.000Z",
+          "createdBy": "NV-MOCK-001",
+          "modifiedBy": "NV-MOCK-003",
+          "subTotal": 100000,
+          "totalDiscount": 0,
+          "totalTax": 0,
+          "totalBill": 100000,
+          "totalBillWithoutVoucher": 100000,
+          "lines": [
+            {
+              "itemCode": "MOCK-SKU-121",
+              "itemName": "Thẻ nạp mẫu 100.000đ",
+              "quantity": 1,
+              "unitName": "Thẻ",
+              "price": 100000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "priceAfterDiscount": 100000,
+              "total": 100000,
+              "totalBill": 100000,
+              "lineNum": 1
+            }
+          ],
+          "reasonCancel": "",
+          "promotions": [],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-001",
+              "step": 1,
+              "createdDate": "2026-11-04T02:10:00.742732",
+              "orderCancelChannel": 0
+            }
+          ]
+        },
+        "11201-MOCK-ORDER-1210023": {
+          "orderCode": "11201-MOCK-ORDER-1210023",
+          "orderStatus": 6,
+          "orderStatusName": "FinishDeposit",
+          "orderType": "1",
+          "createdDate": "2026-11-04T02:10:00+00:00",
+          "modifiedDate": "2026-11-04T02:40:00.155623+00:00",
+          "commitTime": "2026-11-04T02:10:00.000Z",
+          "createdBy": "NV-MOCK-001",
+          "modifiedBy": "NV-MOCK-003",
+          "subTotal": 100000,
+          "totalDiscount": 0,
+          "totalTax": 0,
+          "totalBill": 100000,
+          "totalBillWithoutVoucher": 100000,
+          "lines": [
+            {
+              "itemCode": "MOCK-SKU-121",
+              "itemName": "Thẻ nạp mẫu 100.000đ",
+              "quantity": 1,
+              "unitName": "Thẻ",
+              "price": 100000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "priceAfterDiscount": 100000,
+              "total": 100000,
+              "totalBill": 100000,
+              "lineNum": 1
+            }
+          ],
+          "reasonCancel": "",
+          "promotions": [],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-001",
+              "step": 1,
+              "createdDate": "2026-11-04T02:10:00.742732",
+              "orderCancelChannel": 0
+            }
+          ]
+        },
+        "11201-MOCK-ORDER-1210024": {
+          "orderCode": "11201-MOCK-ORDER-1210024",
+          "orderStatus": 6,
+          "orderStatusName": "FinishDeposit",
+          "orderType": "1",
+          "createdDate": "2026-11-04T02:10:00+00:00",
+          "modifiedDate": "2026-11-04T02:40:00.155623+00:00",
+          "commitTime": "2026-11-04T02:10:00.000Z",
+          "createdBy": "NV-MOCK-001",
+          "modifiedBy": "NV-MOCK-003",
+          "subTotal": 100000,
+          "totalDiscount": 0,
+          "totalTax": 0,
+          "totalBill": 100000,
+          "totalBillWithoutVoucher": 100000,
+          "lines": [
+            {
+              "itemCode": "MOCK-SKU-121",
+              "itemName": "Thẻ nạp mẫu 100.000đ",
+              "quantity": 1,
+              "unitName": "Thẻ",
+              "price": 100000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "priceAfterDiscount": 100000,
+              "total": 100000,
+              "totalBill": 100000,
+              "lineNum": 1
+            }
+          ],
+          "reasonCancel": "",
+          "promotions": [],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-001",
+              "step": 1,
+              "createdDate": "2026-11-04T02:10:00.742732",
+              "orderCancelChannel": 0
+            }
+          ]
+        },
         "11201-MOCK-ORDER-1210018": {
           "$tool_error": "call failed, status: 403, response: {\"coreUrl\":\"/api/v1/order/11201-MOCK-ORDER-1210018?isReal=true\",\"status\":403,\"error\":{\"code\":\"OMSAPI:00403\",\"message\":\"Mock: không được xem đơn này\",\"details\":\"Lỗi hệ thống tích hợp (mẫu)\",\"validationErrors\":null,\"config\":{\"method\":\"get\",\"url\":\"api/oms/order/11201-MOCK-ORDER-1210018\"}},\"path\":\"/api/v1/order/11201-MOCK-ORDER-1210018?isReal=true\",\"method\":\"GET\"}"
         },
